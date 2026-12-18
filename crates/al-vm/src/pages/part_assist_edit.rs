@@ -9,7 +9,7 @@
 //! OpenNew (corpus PRs 2105 and 2374, pages/parts/TestOpenNewCardPartAssistEdit.al): the test
 //! writes a positive Integer key then an uppercase Code link and immediately invokes the
 //! empty part's key AssistEdit. Its row trigger and the extension's only copy fields to globals.
-//! The three controls still display blank after insert. Reads keep the marker action on the stored row.
+//! The three controls still display blank after insert. A later action uses the linked detail behind the blank display.
 
 use super::*;
 use al_builtins::filter::FilterExpr;
@@ -23,6 +23,17 @@ pub(super) struct LinkedAssistSeed {
 }
 
 impl Session {
+    fn part_link_key(rec: &Rec, field: usize) -> Option<Value> {
+        rec.borrow().filters.iter().find_map(|f| match &f.expr {
+            FilterExpr::Range(Some(Value::Code(a)), Some(Value::Code(b)))
+                if f.field == field && f.group == super::parts::LINK_GROUP && a == b && !a.is_empty() =>
+            {
+                Some(Value::Code(a.clone()))
+            }
+            _ => None,
+        })
+    }
+
     pub(super) fn seed_empty_card_part_assist_edit(
         &mut self,
         st: &St,
@@ -73,14 +84,7 @@ impl Session {
             if !blank.is_empty() {
                 return Ok(None);
             }
-            let Some(key) = r.filters.iter().find_map(|f| match &f.expr {
-                FilterExpr::Range(Some(Value::Code(a)), Some(Value::Code(b)))
-                    if f.field == field && f.group == super::parts::LINK_GROUP && a == b && !a.is_empty() =>
-                {
-                    Some(Value::Code(a.clone()))
-                }
-                _ => None,
-            }) else {
+            let Some(key) = Self::part_link_key(&rec, field) else {
                 return Ok(None);
             };
             (key, Value::Code(blank.clone()))
@@ -150,14 +154,10 @@ impl Session {
             })
         {
             if let Some(empty) = empty_fields {
-                // Corpus PR 2374, TestOpenNewCardPartAssistEdit.al:557-680. The stored
-                // detail belongs in xRec until the follow-up action. Leave Rec empty so
-                // an unrelated call cannot accidentally use the row behind the blank display.
+                // Keep the display empty. Only the identity, not the inserted image, survives
+                // for a later action on this part (corpus PR 2374, TestOpenNewCardPartAssistEdit.al).
                 rec.borrow_mut().fields = empty.into();
-                let (host, part) = Self::tree_root(st);
-                if let Some(part) = part {
-                    host.borrow_mut().assist_writes = Some(AssistWrites::Inserted(part));
-                }
+                st.borrow_mut().inserted_assist_key = Some((field, key));
             } else {
                 st.borrow_mut().cursor = Cursor::Row;
             }
@@ -228,32 +228,17 @@ const ASSIST_DETAIL: &[&str] = &[
     "key \"Code\" {Clustered=true}",
 ];
 
-/// Successful host writes, the linked key action and the inserted detail that
-/// can be used after reading the part. Independent of the bounded test call log.
+/// Only the initial key AssistEdit depends on the order of the host writes.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum AssistWrites {
     First(usize),
     Pair(usize, usize),
     KeyAssist(usize, usize),
-    Inserted(usize),
-    RepeatKey(usize),
     Other,
 }
 
 impl Session {
-    /// A failed read cannot preserve the inserted detail for the next action.
-    pub(super) fn end_failed_assist_read(st: &St) {
-        let (root, part) = Self::tree_root(st);
-        let mut state = root.borrow_mut();
-        if let Some(AssistWrites::Inserted(link)) = state.assist_writes
-            && part == Some(link)
-        {
-            state.assist_writes = Some(AssistWrites::Other);
-        }
-    }
-
-    /// The first key AssistEdit consumes the host writes. Only the measured reads
-    /// on this part keep the follow-up action available.
+    /// The first key AssistEdit consumes the host writes.
     pub(super) fn end_assist_writes(
         &self,
         st: &St,
@@ -274,63 +259,73 @@ impl Session {
                 // Even a failed dispatch consumes this opportunity on the next page call.
                 state.assist_writes = Some(AssistWrites::KeyAssist(first, second));
             }
-            (
-                Some(AssistWrites::Inserted(link)),
-                Some(idx),
-                TestCall::Read | TestCall::Other(PageMethod::AssertEquals),
-            ) if link == idx
-                && let Some(ControlTarget::Control(control)) = target
-                && self
-                    .control_field(st, *control)
-                    .is_some_and(|field| matches!(field.id, 1..=3)) => {}
-            (Some(AssistWrites::Inserted(link)), Some(idx), TestCall::Other(PageMethod::AssistEdit))
-                if link == idx
-                    && let Some(ControlTarget::Control(control)) = target
-                    && let Some(field) = self.control_field(st, *control)
-                    && matches!(field.id, 1 | 3) =>
-            {
-                // Only Marker updates the display. A repeat on Code runs the original
-                // insert trigger against this same key, so the table reports the duplicate.
-                self.page_rec(st).borrow_mut().fields = self.page_xrec_fields(st).into();
-                if field.id == 3 {
-                    state.assist_writes = Some(AssistWrites::Other);
-                    st.borrow_mut().cursor = Cursor::Row;
-                } else {
-                    state.assist_writes = Some(AssistWrites::RepeatKey(idx));
-                }
-            }
             _ => state.assist_writes = Some(AssistWrites::Other),
         }
     }
 
-    /// Corpus PR 2374, TestOpenNewCardPartAssistEdit.al:642. The repeated Code
-    /// action reports the duplicate inside the call, including through a try method.
+    /// Corpus PR 2374, TestOpenNewCardPartAssistEdit.al:701-988. Host and part reads
+    /// preserve the link. A duplicate reveals the stored row and keeps the same key.
+    fn take_inserted_assist_key(&self, st: &St, control: usize, method: PageMethod) -> Option<(usize, Value, bool)> {
+        if method != PageMethod::AssistEdit {
+            return None;
+        }
+        let (field, key) = st.borrow_mut().inserted_assist_key.take()?;
+        let state = st.borrow();
+        if !state.open || state.draft || state.dirty {
+            return None;
+        }
+        let rec = self.page_rec(st);
+        if !Self::same_key(&[Self::part_link_key(&rec, field)?], std::slice::from_ref(&key)) {
+            return None;
+        }
+        let row = rec.borrow();
+        match state.cursor {
+            Cursor::None if matches!(&row.fields[field], Value::Code(code) if code.is_empty()) => {}
+            Cursor::Row if Self::same_key(&row.fields[field..=field], std::slice::from_ref(&key)) => {}
+            _ => return None,
+        }
+        match self.control_field(st, control)?.id {
+            1 => Some((field, key, true)),
+            3 => Some((field, key, false)),
+            _ => None,
+        }
+    }
+
     pub(super) fn run_field_navigation_trigger(
         &mut self,
         st: &St,
+        control: usize,
         method: PageMethod,
         owner: Option<usize>,
         routine: usize,
     ) -> Result<Value, Signal> {
-        if method != PageMethod::AssistEdit || !Self::take_repeated_assist_key(st) {
+        let Some((field, key, repeat_key)) = self.take_inserted_assist_key(st, control, method) else {
+            return self.owner_routine(st, owner, routine).map(|_| Value::Null);
+        };
+        let rec = self.page_rec(st);
+        // A blank display is not a snapshot. Marker sees a later Modify and reports
+        // its own missing-key error after Delete or DeleteAll (PR 2374:907-1038).
+        if st.borrow().cursor == Cursor::None {
+            if let Some(row) = self.view_rows(&rec, 1)?.pop() {
+                rec.borrow_mut().fields = row.into();
+                st.borrow_mut().cursor = Cursor::Row;
+            } else {
+                rec.borrow_mut().fields[field] = key.clone();
+            }
+        }
+        if !repeat_key {
             return self.owner_routine(st, owner, routine).map(|_| Value::Null);
         }
+
+        // Every duplicate is raised in this call, including through a try method.
+        // On failure the stored row stays visible for reads and the next action.
         let previous = std::mem::replace(&mut self.tx.immediate_errors, true);
         let result = self.owner_routine(st, owner, routine);
         self.tx.immediate_errors = previous;
-        result.map(|_| Value::Null)
-    }
-
-    fn take_repeated_assist_key(st: &St) -> bool {
-        let (root, Some(part)) = Self::tree_root(st) else {
-            return false;
-        };
-        let mut state = root.borrow_mut();
-        if matches!(state.assist_writes, Some(AssistWrites::RepeatKey(link)) if link == part) {
-            state.assist_writes = Some(AssistWrites::Other);
-            return true;
+        if result.is_err() {
+            st.borrow_mut().inserted_assist_key = Some((field, key));
         }
-        false
+        result.map(|_| Value::Null)
     }
 
     /// Check the argument before SetValue converts it to Code. PR 2374 covers the full Code[20]

@@ -421,6 +421,12 @@ codeunit 59070 "PAG OpenNew Assist Tests"
     end;
 
     [TryFunction]
+    local procedure TryMarker(var Host: TestPage "PAG ON Assist Document")
+    begin
+        Host.Detail.Marker.AssistEdit();
+    end;
+
+    [TryFunction]
     local procedure TryRepeatKey(var Host: TestPage "PAG ON Assist Document")
     begin
         Host.Detail.Code.AssistEdit();
@@ -450,6 +456,348 @@ codeunit 59070 "PAG OpenNew Assist Tests"
         Detail.Get('DETAIL-A');
         Detail.TestField("Before Assist", 'DETAIL-A');
         Detail.TestField(Marker, 2);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure AssistEdit_HostIdRead_ThenMarker()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        if Host.Id.Value() <> '1' then
+            Error('Expected the saved header.');
+        CheckStoredMarker(Host);
+    end;
+
+    [Test]
+    procedure AssistEdit_HostIdAssertion_ThenMarker()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Host.Id.AssertEquals(1);
+        CheckStoredMarker(Host);
+    end;
+
+    [Test]
+    procedure AssistEdit_HostLinkRead_ThenMarker()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        if Host."Detail Code".Value() <> 'DETAIL-A' then
+            Error('Expected the saved link.');
+        CheckStoredMarker(Host);
+    end;
+
+    [Test]
+    procedure AssistEdit_HostLinkAssertion_ThenMarker()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Host."Detail Code".AssertEquals('DETAIL-A');
+        CheckStoredMarker(Host);
+    end;
+
+    [Test]
+    procedure AssistEdit_Visible_ThenMarker()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        if not Host.Detail.Code.Visible() then
+            Error('Expected a visible key.');
+        CheckStoredMarker(Host);
+    end;
+
+    [Test]
+    procedure AssistEdit_Enabled_ThenMarker()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        if not Host.Detail.Marker.Enabled() then
+            Error('Expected an enabled marker.');
+        CheckStoredMarker(Host);
+    end;
+
+    [Test]
+    procedure AssistEdit_Editable_ThenMarker()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        if Host.Detail.Code.Editable() then
+            Error('The key should be read-only.');
+        CheckStoredMarker(Host);
+    end;
+
+    [Test]
+    procedure AssistEdit_TypedMarker_ThenMarker()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        if Host.Detail.Marker.AsInteger() <> 0 then
+            Error('Expected the blank marker to read as zero.');
+        CheckStoredMarker(Host);
+    end;
+
+    [Test]
+    procedure AssistEdit_HostFirst_ThenMarker()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        if not Host.First() then
+            Error('Expected the saved header to be first.');
+        CheckStoredMarker(Host);
+    end;
+
+    [Test]
+    procedure AssistEdit_HostNext_ThenMarker()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        if Host.Next() then
+            Error('Expected only the saved header.');
+        CheckStoredMarker(Host);
+    end;
+
+    [Test]
+    procedure AssistEdit_ThirdKey_ReportsDuplicate()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        CheckDuplicateKey(Host);
+        CheckDuplicateKey(Host);
+        CheckPart(Host, 'DETAIL-A', '1', 'DETAIL-A');
+        CheckOriginalDetail();
+        Host.Close();
+    end;
+
+    [Test]
+    procedure AssistEdit_FailedKey_ThenMarker()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        CheckDuplicateKey(Host);
+        CheckStoredMarker(Host);
+    end;
+
+    [Test]
+    procedure AssistEdit_ReadsAfterFailedKey_ThenMarker()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        CheckDuplicateKey(Host);
+        CheckPart(Host, 'DETAIL-A', '1', 'DETAIL-A');
+        CheckStoredMarker(Host);
+    end;
+
+    [Test]
+    procedure AssistEdit_MixedReads_ThenThirdKey()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Host.Id.AssertEquals(1);
+        CheckPart(Host, '', '', '');
+        CheckDuplicateKey(Host);
+        CheckPart(Host, 'DETAIL-A', '1', 'DETAIL-A');
+        CheckDuplicateKey(Host);
+        CheckPart(Host, 'DETAIL-A', '1', 'DETAIL-A');
+        CheckOriginalDetail();
+        Host.Close();
+    end;
+
+    local procedure CheckDuplicateKey(var Host: TestPage "PAG ON Assist Document")
+    var
+        MessageText: Text;
+    begin
+        ClearLastError();
+        if TryRepeatKey(Host) then
+            Error('Expected the key action to reject the duplicate.');
+        MessageText := GetLastErrorText();
+        if (StrPos(MessageText, 'already exists') = 0) or (StrPos(MessageText, 'DETAIL-A') = 0) then
+            Error('Unexpected duplicate error: %1', MessageText);
+    end;
+
+    local procedure CheckOriginalDetail()
+    var
+        Detail: Record "PAG ON Assist Detail Row";
+    begin
+        Detail.Get('DETAIL-A');
+        Detail.TestField(Marker, 1);
+        Detail.TestField("Before Assist", 'DETAIL-A');
+    end;
+
+    local procedure CheckPart(var Host: TestPage "PAG ON Assist Document"; ExpectedCode: Text; ExpectedMarker: Text; ExpectedInput: Text)
+    var
+        ShownCode: Text;
+        ShownMarker: Text;
+        ShownInput: Text;
+    begin
+        ShownCode := Host.Detail.Code.Value();
+        ShownMarker := Host.Detail.Marker.Value();
+        ShownInput := Host.Detail.AssistInput.Value();
+        if (ShownCode <> ExpectedCode) or (ShownMarker <> ExpectedMarker) or (ShownInput <> ExpectedInput) then
+            Error('The part shows code "%1", marker "%2", input "%3".', ShownCode, ShownMarker, ShownInput);
+    end;
+
+    [Test]
+    procedure AssistEdit_Modify_ThenMarker()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        CheckModifiedDetail(Host, false);
+    end;
+
+    [Test]
+    procedure AssistEdit_ReadThenModify_ThenMarker()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Host.Detail.AssistInput.AssertEquals('');
+        CheckModifiedDetail(Host, false);
+    end;
+
+    [Test]
+    procedure AssistEdit_ModifyBothFields_ThenMarker()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        CheckModifiedDetail(Host, true);
+    end;
+
+    [Test]
+    procedure AssistEdit_ReadThenModifyBothFields_ThenMarker()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Host.Detail.AssistInput.AssertEquals('');
+        CheckModifiedDetail(Host, true);
+    end;
+
+    [Test]
+    procedure AssistEdit_Delete_ThenMarker()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        CheckDeletedDetail(Host, false);
+    end;
+
+    [Test]
+    procedure AssistEdit_ReadThenDelete_ThenMarker()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Host.Detail.AssistInput.AssertEquals('');
+        CheckDeletedDetail(Host, false);
+    end;
+
+    [Test]
+    procedure AssistEdit_DeleteAll_ThenMarker()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        CheckDeletedDetail(Host, true);
+    end;
+
+    [Test]
+    procedure AssistEdit_ReadThenDeleteAll_ThenMarker()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Host.Detail.AssistInput.AssertEquals('');
+        CheckDeletedDetail(Host, true);
+    end;
+
+    local procedure CheckModifiedDetail(var Host: TestPage "PAG ON Assist Document"; ChangeInput: Boolean)
+    var
+        Detail: Record "PAG ON Assist Detail Row";
+        ExpectedInput: Code[20];
+    begin
+        // [GIVEN] A test write after the key action, independent of the page buffer.
+        Detail.Get('DETAIL-A');
+        Detail.Marker := 5;
+        if ChangeInput then
+            Detail."Before Assist" := 'EXTERNAL';
+        ExpectedInput := Detail."Before Assist";
+        Detail.Modify();
+
+        // [WHEN] Increment the marker on the linked part.
+        Host.Detail.Marker.AssistEdit();
+
+        // [THEN] Check the stored image and the page after the update.
+        Detail.Get('DETAIL-A');
+        if (Detail.Marker <> 6) or (Detail."Before Assist" <> ExpectedInput) then
+            Error('Stored marker %1 with input "%2".', Detail.Marker, Detail."Before Assist");
+        Host.Detail.Marker.AssertEquals(6);
+        Host.Detail.AssistInput.AssertEquals(ExpectedInput);
+        Host.Detail.Code.AssertEquals('DETAIL-A');
+        Host.Close();
+    end;
+
+    local procedure CheckDeletedDetail(var Host: TestPage "PAG ON Assist Document"; AllRows: Boolean)
+    var
+        Detail: Record "PAG ON Assist Detail Row";
+        MessageText: Text;
+    begin
+        // [GIVEN] Remove the inserted row outside the page.
+        Detail.Get('DETAIL-A');
+        if AllRows then
+            Detail.DeleteAll()
+        else
+            Detail.Delete();
+
+        // [WHEN] Observe the action without rolling back the deletion.
+        ClearLastError();
+        if TryMarker(Host) then
+            Error('Marker unexpectedly succeeded after deletion.');
+        MessageText := GetLastErrorText();
+
+        // [THEN] The missing record error names the key and no row is recreated.
+        if (StrPos(MessageText, 'does not exist') = 0) or (StrPos(MessageText, 'DETAIL-A') = 0) then
+            Error('Unexpected marker error: %1', MessageText);
+        if not Detail.IsEmpty() then
+            Error('The marker action recreated the deleted detail.');
         Host.Close();
     end;
 }

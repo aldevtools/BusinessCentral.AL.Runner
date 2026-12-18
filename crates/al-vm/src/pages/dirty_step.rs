@@ -394,9 +394,6 @@ impl Session {
             || (method.method() == PageMethod::Value && !args.is_empty());
         let eligible = write && Self::assist_argument(&c.page, method.method(), args);
         let result = self.test_control_step(method, c, args);
-        if result.is_err() && matches!(method.method(), PageMethod::Value | PageMethod::AssertEquals) {
-            Self::end_failed_assist_read(&c.page);
-        }
         if write && let ControlTarget::Control(idx) = c.target {
             self.note_assist_write(&c.page, idx, eligible && result.is_ok());
         }

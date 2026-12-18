@@ -1013,6 +1013,8 @@ pub struct PageState {
     pub set_controls: Vec<usize>,
     /// The two successful host writes measured before a linked CardPart key AssistEdit.
     pub assist_writes: Option<crate::pages::part_assist_edit::AssistWrites>,
+    /// The linked key inserted by the part's AssistEdit, independent of the displayed fields.
+    pub inserted_assist_key: Option<(usize, Value)>,
     /// The key of the row the page's OnAfterGetRecord ran with last: what the page's variables hold was computed for that
     /// row (see `Session::control_value`).
     pub agr_row: Option<Vec<Value>>,
