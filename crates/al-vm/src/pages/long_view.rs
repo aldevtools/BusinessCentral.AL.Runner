@@ -2,12 +2,10 @@
 //! list longer than a window (`draft.rs`), and the open of a tree whose view is longer than the window
 //! (corpus:"PNL Last On Long List", al-runner issues 7475 and 7421).
 //!
-//! Reads past the window of 20 rows that run to the end of a long view: `Last` past a full window
-//! (one block, or the whole view on the scenario corpus:"PNL Last On Long List" pins,
-//! `last_reads_long_view_pinned`; any list, find page or not, on the state it starts from, `last_walks_to_end`, assumption
-//! `last-long-list-code`), the read `New` makes on a long list, and the open of a collapsed
-//! tree over a temporary source longer than a window. Entry points: `last_past_the_window`,
-//! `read_block_past_the_window`, `tree_open_reads_on`.
+//! `Last` past a full window is one rule for any number of rows (`last_walks_to_end`, assumption `last-long-list-code`): at
+//! most 20 rows read only the shown row again; from 21 rows on the client reads the last row of its window again, every row
+//! after it with the function columns of the page and of its extensions, then the shown row. Entry points:
+//! `last_past_the_window`, `read_block_past_the_window`, `tree_open_reads_on`.
 
 use super::pinned_shape::{PinnedCode, TestCall};
 use super::*;
@@ -37,39 +35,52 @@ impl Session {
             return Ok(None);
         }
         let before = self.xrec_before_move(st);
-        // An editable list that offers the blank line ends the walk on it: OnAfterGetCurrRecord runs once on an empty record, then
-        // the last row is read again; a view of exactly one window runs no walk at all (probe cells walk steps topic 4, assumption
-        // `last-long-list-code`).
+        let columns = if walked.is_some() {
+            self.expression_columns(st, true)
+        } else {
+            Vec::new()
+        };
+        // An editable list that offers the blank line ends the walk on it (`blank_line_read`); a view of exactly one window runs
+        // no walk at all and reads the blank line first (probe cells FnColumnCounts topics 7 and 9: `C0;R20;R20;C20`).
         let blank_end = walked.is_some() && st.borrow().new_line;
         if blank_end && walked == Some(0) {
-            self.blank_row_current_record(st)?;
+            self.blank_line_read(st, &columns)?;
             let mut s = st.borrow_mut();
             s.window_eof = true;
             s.window_whole = true;
         } else {
             self.read_block_past_the_window(st, whole, walked.is_some())?;
             if blank_end {
-                self.blank_row_current_record(st)?;
+                self.blank_line_read(st, &columns)?;
             }
         }
         // A view of exactly one window on a find page reads its last row once more before the `=` ask (cell Traced_OpenView_20Rows).
         if walked == Some(0) && find_page && !blank_end {
             self.populate_current(st)?;
         }
-        // A function column runs after the OnAfterGetRecord of the row read again and after the OnAfterGetCurrRecord of the shown row
-        // (assumption `last-long-list-code`, probe cells walk steps 1a); `last_walks_to_end` served only a page that declares both.
-        let columns = if walked.is_some() {
-            self.expression_columns(st)
-        } else {
-            Vec::new()
-        };
         if walked.is_some() {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LastLongListCode);
+            // The walk of 21 to 39 rows with no function column and no blank line, whose last row the triggers left as stored, is
+            // the block read main pins (corpus:"LT PnF Find List Moves"/FindList_Ascending_25Rows, "LT SG List Key Moves"/
+            // SG_Pk_ThirtyRows_Moves): no assumption.
+            let new_rows = st.borrow().window.len() - Self::WINDOW;
+            let unchanged = st.borrow().window.last().is_some_and(|w| Self::same_values(&w.shown, &w.stored));
+            if !columns.is_empty() || blank_end || !(1..Self::WINDOW).contains(&new_rows) || !unchanged {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LastLongListCode);
+            }
         }
-        st.borrow_mut().function_columns_walked = !columns.is_empty();
+        {
+            let mut s = st.borrow_mut();
+            s.function_columns_walked = !columns.is_empty();
+            // The walk noted the value every row it read showed; Previous, Next and First after it note the row they go to.
+            s.row_exprs_live |= !columns.is_empty();
+        }
         // Without OnAfterGetCurrRecord the move ends with the block: `=` is not asked and the row is not read again
-        // (pages/list-order/AiListOrderTests.al:958 Paging_Last_Nav `last_log` ends `R:R1025;N:1=0`).
+        // (pages/list-order/AiListOrderTests.al:958 Paging_Last_Nav `last_log` ends `R:R1025;N:1=0`; probe cells FnColumnCounts topic 8).
         if !self.declares(st, "onaftergetcurrrecord") {
+            // A view of exactly one window ran no read: the cursor goes to the last row of the window as it showed it.
+            if let Some(shown) = st.borrow().window.last().map(|w| w.shown.clone()) {
+                rec.borrow_mut().fields = shown.into();
+            }
             return Ok(Some(true));
         }
         if find_page {
@@ -94,22 +105,35 @@ impl Session {
         Ok(Some(true))
     }
 
-    /// OnAfterGetCurrRecord on an empty record, then Rec back on the last row of the window: what the client does when the walk
-    /// of an editable list reaches the blank line (probe cells walk steps topic 4: `...;R41;C0;R41;R41;C41`).
-    fn blank_row_current_record(&mut self, st: &St) -> Result<(), Signal> {
+    /// What the client does when the walk of an editable list reaches the blank line: the function columns on the empty record,
+    /// OnAfterGetCurrRecord on it, the columns again, then the last row is read again (probe cells FnColumnCounts topics 7 to 10:
+    /// `...;R41;F0;C0;F0;R41;R41;F41;C41;F41`, no OnAfterGetRecord on the empty record). A page without OnAfterGetCurrRecord runs
+    /// the columns once and reads nothing more (`R20;{R,F}21..<n>;F0`).
+    fn blank_line_read(&mut self, st: &St, columns: &[usize]) -> Result<(), Signal> {
         let rec = self.page_rec(st);
         let table = rec.borrow().table as usize;
         let last = st.borrow().window.last().map(|w| w.stored.clone());
         let held = rec.borrow().fields.clone();
+        let has_current = self.declares(st, "onaftergetcurrrecord");
         rec.borrow_mut().fields = self.initial_fields(table);
-        let ran = self.page_trigger(st, "onaftergetcurrrecord", vec![]);
-        rec.borrow_mut().fields = last.map_or(held, Into::into);
+        self.run_row_exprs(st, columns);
+        let ran = if has_current {
+            let r = self.page_trigger(st, "onaftergetcurrrecord", vec![]);
+            self.run_row_exprs(st, columns);
+            r.map(|_| ())
+        } else {
+            Ok(())
+        };
+        rec.borrow_mut().fields = if has_current { last.map_or(held, Into::into) } else { held };
         ran?;
-        self.populate_current(st)
+        if has_current {
+            self.populate_current(st)?;
+        }
+        Ok(())
     }
 
     /// Runs the function columns `columns` for the row Rec stands on (none: nothing).
-    fn note_current_row_exprs(&mut self, st: &St, columns: &[usize]) -> Result<(), Signal> {
+    pub(super) fn note_current_row_exprs(&mut self, st: &St, columns: &[usize]) -> Result<(), Signal> {
         if columns.is_empty() {
             return Ok(());
         }
@@ -136,7 +160,7 @@ impl Session {
         // The walk's rows run the function columns after each row's OnAfterGetRecord, but the first one, the row read again
         // (`read_row_into_window`; probe cells walk steps 1a). The 21 to 39 rows of main's path keep main's answer: they run none.
         let columns = if guarded {
-            self.expression_columns(st)
+            self.expression_columns(st, true)
         } else {
             Vec::new()
         };
@@ -238,22 +262,23 @@ impl Session {
         Ok(rows.contains(&n).then(|| n as usize - Self::WINDOW))
     }
 
-    /// `Last` on a list whose first window of 20 rows is full and whose view holds 40 rows or more in total (the one place where
-    /// `read_block_past_the_window` refuses without `pinned_rows`): the client reads the last row of the window again, then every
-    /// row after it, then the last row once more (assumption `last-long-list-code`, corpus PR 2357 LastOnLongListCode.al, 27 cells
-    /// at 41, 61 and 100 rows; `ReadTriggerLongListCells.al` at 61 rows). The walk does not read the row count (measured at 41,
-    /// 61 and 100 with no difference), the page's code, its parts, extensions, properties or how the page was opened: the entry
-    /// reads only the state the walk starts from. Every fact is required:
-    /// - the page: PageType List, not a tree, on its own (not a part). A page with OnFindRecord and OnNextRecord walks the same
-    ///   way: `read_block_past_the_window` asks OnNextRecord(1) per row and `last_past_the_window` asks OnFindRecord('=') once
-    ///   at the end (LastOnLongListFindPage.al of the probe, BC 27.5, 28.5 and 29.0 equal: `R20;N(1)=1;R21;...;R<last>;N(1)=0;F(=)=Yes;R<last>;C<last>`);
-    /// - the view: a table the program stores (`source_is_platform_table`), no column whose source is an expression
-    ///   (`expression_columns`: a function column runs after each row read, probe cells walk steps 1a), the primary key, ascending, no filter, no marks (`rec_view_is`), no blank line;
-    /// - how it came to be: opened by the test or run modally (cell RT), the test having made only the calls of `CALLS` since (cell PC);
+    /// The one rule of `Last` on a list whose first window of 20 rows is full, for any number of rows (assumption
+    /// `last-long-list-code`; probe cells LastOnLongListFnColumnCounts.al 20 to 60 rows, identical on BC 27.5, 28.5 and 29.0;
+    /// LastOnLongListCode.al and LastOnLongListFindPage.al at 40 to 100 rows). At most 20 rows read only the shown row. From 21
+    /// rows on the client reads the last row of the window again, every row after it, then the shown row; the function columns of
+    /// the page and of its extensions run after each row of the walk but the first and after the reads of the shown row. The
+    /// walk does not read the row count, the page's code, its parts, extensions, properties or how the page was opened: the
+    /// entry reads only the state the walk starts from. Every fact is required:
+    /// - the page: PageType List, not a tree, on its own (not a part), not temporary, the primary key, ascending, no marks
+    ///   (`plain_order`), a filter being part of the view; with OnFindRecord and OnNextRecord or without them
+    ///   (`read_block_past_the_window` asks OnNextRecord(1) per row, `last_past_the_window` asks OnFindRecord('=') once);
+    /// - the blank line: a list that offers it with OnNewRecord keeps main's answer (the cells have no OnNewRecord);
+    /// - function columns: with a part, without OnAfterGetRecord, or on a page that has neither OnAfterGetCurrRecord nor the
+    ///   blank line, main's answer stays (the cells have none of these); the calls before `Last` are those of `CALLS_FN`;
+    /// - the calls the test made since the open: only those of `CALLS` (cell PC);
     /// - where it stands: on the first row of the view, the window the first 20 rows as stored, nothing typed.
     ///
-    /// A row trigger that moves Rec, changes its view or writes the row is not read from its body: `walk_row_undisturbed` checks the
-    /// state after each row (cell TB). The rows the view holds past the window, else `None`: the answer of `last_reads_long_view_pinned` or the earlier behavior.
+    /// The rows the view holds past the window, else `None`: the answer of `last_reads_long_view_pinned` or main's.
     fn last_walks_to_end(&mut self, st: &St) -> Result<Option<usize>, Signal> {
         // The calls the test made since the open: reads and moves inside the rows the client holds (corpus:"LT ListRows OpenAG"/OpenView_OnlyRec5Rows_ReadsAtOpen,
         // "LT F3 List Cursor"/Nav_TwelveRows_OpenLastPreviousFirstNext, ReadTriggerLongListCells.al:190-192),
@@ -277,7 +302,7 @@ impl Session {
             TestCall::Page(PageMethod::Last),
         ];
         let rec = self.page_rec(st);
-        let columns = self.expression_columns(st);
+        let columns = self.expression_columns(st, true);
         let plain_order = {
             let r = rec.borrow();
             r.key == 0 && r.adhoc.is_none() && r.ascending && r.field_descending == 0 && !r.marked_only && !r.temporary
@@ -294,16 +319,12 @@ impl Session {
         let columns_measured = columns.is_empty()
             || (st.borrow().parts.is_empty()
                 && self.declares(st, "onaftergetrecord")
-                && self.declares(st, "onaftergetcurrrecord"));
+                && (self.declares(st, "onaftergetcurrrecord") || st.borrow().new_line));
         if !shape || !columns_measured || !self.stands_on_first_row_of_view(st)? {
             return Ok(None);
         }
         let n = self.view_row_count(st)? as usize;
-        // 21 to 39 rows: main's block read answers (corpus:"LT PnF Find List Moves"/FindList_Ascending_25Rows, "LT SG List Key Moves"/
-        // SG_Pk_ThirtyRows_Moves, pass clean). The walk takes only what that read does not do: the blank line and the function columns.
-        let past = n.saturating_sub(Self::WINDOW);
-        let main_reads = (1..Self::WINDOW).contains(&past) && !st.borrow().new_line && columns.is_empty();
-        Ok((n >= Self::WINDOW && !main_reads).then_some(past))
+        Ok((n >= Self::WINDOW).then(|| n - Self::WINDOW))
     }
 
     /// Whether the page stands as a pinned long view does right after it opened: on the first row of the view, a stored row with

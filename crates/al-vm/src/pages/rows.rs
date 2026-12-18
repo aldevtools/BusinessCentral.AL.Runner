@@ -1229,11 +1229,6 @@ impl Session {
         if !(how == PageMethod::Next || how == PageMethod::Previous && st.borrow().cursor == Cursor::NewLine) {
             st.borrow_mut().refreshed_after_gone_move = false;
         }
-        if st.borrow().function_columns_walked {
-            return unsupported(format!(
-                "{how}() after Last walked a list with a function column (the function's calls of that step are not pinned)"
-            ));
-        }
         if let Some(answer) = self.move_after_refused_save(st, how)? {
             return Ok(answer);
         }
@@ -2085,6 +2080,14 @@ impl Session {
     pub(super) fn page_go_to_key(&mut self, st: &St, key: &mut [Value]) -> Result<Value, Signal> {
         if !self.has_source(st) {
             return unsupported("GoToKey on a page without a source table");
+        }
+        // The one rule of GoToKey and GoToRecord on a long list is the GoToKey owner's of the corpus bump (probe cells GoToKey
+        // steps, LastOnLongListGoToAfterLast.al); until it lands, a list whose `Last` walked function columns keeps main's
+        // answer (main refuses that `Last`): follow-up in handoffs/followup-10951-gotokey.md.
+        if st.borrow().function_columns_walked {
+            return unsupported(
+                "GoToKey or GoToRecord after Last walked a list with a function column (the function's calls of that step wait for the GoToKey rule)",
+            );
         }
         let result_used = self.ret_used;
         // A TestPart raises when the key has the wrong number of fields, and when the key is

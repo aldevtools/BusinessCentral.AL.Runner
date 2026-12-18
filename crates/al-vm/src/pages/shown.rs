@@ -138,7 +138,9 @@ impl Session {
                 (Ok(_), None) => self.shown_effect(method, st, target, &root, p, &notes, &tree),
                 (Err(_), _) => Effect::Doubt,
             };
-            if p.borrow().row_exprs_live && !row_exprs_kept(method, target, r.is_ok() && notes.is_empty()) {
+            if p.borrow().row_exprs_live
+                && !row_exprs_kept(method, target, r.is_ok() && notes.is_empty(), p.borrow().function_columns_walked)
+            {
                 p.borrow_mut().row_exprs_live = false;
             }
             if effect == Effect::Refresh {
@@ -626,10 +628,11 @@ impl Session {
         true
     }
 
-    /// The expression columns of the page: its own controls of the repeater whose source is an expression, but those the page
-    /// keeps across its refreshes (`kept_controls`) and elements of a page array. The one filter of `row_expr_controls` (the
-    /// open's rows) and of `long_view.rs` `last_walks_to_end`, which runs them for the rows of its walk.
-    pub(super) fn expression_columns(&mut self, st: &St) -> Vec<usize> {
+    /// The expression columns of the repeater, but those the page keeps across its refreshes (`kept_controls`) and elements of a
+    /// page array: the page's own controls, and with `extensions` those of its page extensions too. The one filter of
+    /// `row_expr_controls` (the open's rows, own controls) and of `long_view.rs` (the walk's rows, probe cells walk steps 1a and
+    /// LastOnLongListFnColumnCounts.al: a column of a page extension runs as the page's own does).
+    pub(super) fn expression_columns(&mut self, st: &St, extensions: bool) -> Vec<usize> {
         let kept = self.kept_controls(st);
         let engine = self.engine();
         let page = page_of(&engine, st);
@@ -637,7 +640,7 @@ impl Session {
             .filter(|&i| {
                 let c = &page.controls[i];
                 matches!(c.binding, ir::Binding::Expr(_))
-                    && c.owner.is_none()
+                    && (extensions || c.owner.is_none())
                     && c.array_element.is_none()
                     && !kept.contains(&i)
                     && self.in_repeater(st, i)
@@ -663,7 +666,7 @@ impl Session {
         {
             return None;
         }
-        let controls = self.expression_columns(st);
+        let controls = self.expression_columns(st, false);
         (!controls.is_empty()).then(|| Rc::new(controls))
     }
 
@@ -672,17 +675,22 @@ impl Session {
         if st.borrow().cursor != Cursor::Row || st.borrow().draft {
             return Ok(());
         }
+        let values = self.run_row_exprs(st, controls);
+        st.borrow_mut().row_exprs.insert(key, values);
+        Ok(())
+    }
+
+    /// Runs the expression controls `controls` on Rec as it is and gives their values (`None`: the expression failed; what BC
+    /// shows for an expression that fails when the row is read is not pinned: its reads are refused).
+    pub(super) fn run_row_exprs(&mut self, st: &St, controls: &[usize]) -> Vec<(usize, Option<Value>)> {
         let mut values = Vec::with_capacity(controls.len());
         for &idx in controls {
             let ir::Binding::Expr(r) = page_of(&self.engine(), st).controls[idx].binding else {
                 continue;
             };
-            // What BC shows for an expression that fails when the row is read is not pinned: its reads are refused.
             values.push((idx, self.control_routine(st, idx, r).ok()));
         }
-        let mut s = st.borrow_mut();
-        s.row_exprs.insert(key, values);
-        Ok(())
+        values
     }
 
     /// The value control `idx` of `st` showed when the list read the row the cursor stands on (module comment); `None` when the
@@ -706,6 +714,12 @@ impl Session {
             .get(&key)
             .and_then(|v| v.iter().find(|(c, _)| *c == idx).map(|(_, v)| v.clone()));
         match held {
+            // A walked list ran no function of its own for a row it did not read (the open reads the rows of its first window
+            // only when the page keeps their values): what BC shows there is not pinned.
+            None if st.borrow().function_columns_walked => unsupported(format!(
+                "control {} on a list whose Last walked it, for a row whose value the list did not note (not pinned)",
+                page_of(&self.engine(), st).controls[idx].name
+            )),
             None => Ok(None),
             Some(Some(v)) => Ok(Some(v)),
             Some(None) => unsupported(format!(
@@ -822,13 +836,17 @@ fn pure_expr(program: &ir::Program, object: usize, routine: &ir::Routine, e: &ir
 
 /// A TestPage call (`ok`: it succeeded and the page's code called no `CurrPage` method) pinned to leave the values a list
 /// noted per row as they are (module comment): a control's Value, FindFirstField, FindNextField and Next; an open reads the
-/// rows again and a close ends the page.
-fn row_exprs_kept(method: PageOp, target: Option<&ControlTarget>, ok: bool) -> bool {
+/// rows again and a close ends the page. On a list whose `Last` walked its function columns (`walked`) the moves after it note
+/// the row they go to and keep the rest (LastOnLongListFnColumnCounts.al: Previous, Next and First).
+fn row_exprs_kept(method: PageOp, target: Option<&ControlTarget>, ok: bool, walked: bool) -> bool {
     let on_control = matches!(target, Some(ControlTarget::Control(_)));
     ok && match method.method() {
         PageMethod::Value => on_control,
         PageMethod::FindFirstField | PageMethod::FindNextField => method.recv() == PageRecv::TestPage,
         PageMethod::Next => target.is_none() && method.recv() == PageRecv::TestPage,
+        PageMethod::First | PageMethod::Previous | PageMethod::Last => {
+            walked && target.is_none() && method.recv() == PageRecv::TestPage
+        }
         PageMethod::OpenView | PageMethod::OpenEdit | PageMethod::Close => target.is_none(),
         _ => false,
     }

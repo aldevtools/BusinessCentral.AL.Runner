@@ -57,12 +57,20 @@ impl Session {
             self.set_xrec(st);
             return Ok(());
         }
+        // The function columns of a list whose `Last` walked them run after the row's last read and after the current-record
+        // trigger (probe cells LastOnLongListFnColumnCounts.al: Previous, Next and First after Last log `R<p>;R<p>;F<p>;C<p>;F<p>`).
+        let columns = if st.borrow().function_columns_walked {
+            self.expression_columns(st, true)
+        } else {
+            Vec::new()
+        };
         self.reread_held_row(st, target)?;
         self.populate_current_pair_first(st)?;
         if self.declares(st, "onfindrecord") {
             self.nav_find(st, "=")?;
         }
         self.populate_current(st)?;
+        self.note_current_row_exprs(st, &columns)?;
         if once_more {
             self.populate_current(st)?;
         }
@@ -70,7 +78,8 @@ impl Session {
         if let Some(w) = st.borrow_mut().window.get_mut(target) {
             w.shown = shown.into_vec();
         }
-        self.current_record_trigger(st, before)
+        self.current_record_trigger(st, before)?;
+        self.note_current_row_exprs(st, &columns)
     }
 
     pub(super) fn go_to_key_in_client_rows(&mut self, st: &St, want: &[Value]) -> Result<Option<bool>, Signal> {
