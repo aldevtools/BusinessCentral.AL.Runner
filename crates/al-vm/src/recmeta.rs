@@ -1575,7 +1575,7 @@ impl Session {
         }
         let mut r = rec.borrow_mut();
         for (pos, v) in values {
-            r.fields[pos] = v;
+            crate::platform::relation_field_no_readers::al_write(&mut r.fields, pos, v);
         }
         Ok(())
     }
@@ -2063,7 +2063,7 @@ impl Session {
         }
         let mut r = rec.borrow_mut();
         for (p, v) in updates {
-            r.fields[*p] = v.clone();
+            crate::platform::relation_field_no_readers::al_write(&mut r.fields, *p, v.clone());
         }
         let (to, src) = (&t.fields[dp].name, &from.fields[sp].name);
         Some(crate::transactions::al_error_code(
@@ -2106,7 +2106,7 @@ impl Session {
         }
         let mut r = rec.borrow_mut();
         for (p, v) in updates {
-            r.fields[p] = v;
+            crate::platform::relation_field_no_readers::al_write(&mut r.fields, p, v);
         }
         let (to, src) = (&t.fields[dp].name, &from.fields[sp].name);
         // `Type: Text5 <-- Code10` for a Code source (corpus:"LT Y38 TF XApp Tests"/SA_TF_Pairs_NoSkip_2 p41_long).
