@@ -550,7 +550,8 @@ impl Session {
             Err(Signal::Error(mut e)) => {
                 self.cap_stmt_truncate(open);
                 self.add_top_frame(&mut e);
-                self.catch_error(*e)?;
+                // No cell of `runner_rollback::statements_kept` has an error in the arguments.
+                self.catch_error(*e, crate::caught_errors::TrappedBy::TryArguments)?;
                 set(&mut f.locals[d as usize], Value::Boolean(false));
                 Ok(stop + 1)
             }
@@ -597,7 +598,7 @@ impl Session {
                 // The statements the error left open are closed.
                 self.cap_stmt_truncate(open);
                 self.add_top_frame(&mut e);
-                self.catch_error(*e)?;
+                self.catch_error(*e, crate::caught_errors::TrappedBy::AssertError)?;
                 // Temporaries of the body that the error left behind hold nothing alive.
                 for r in from.max(nl) as usize..f.locals.len() {
                     f.locals[r] = Value::Null;
@@ -1427,7 +1428,8 @@ impl Session {
         Ok(())
     }
 
-    /// `Op::Builtin`: runs the builtin on its short or full path, then lets the profiler book a pending tick to it.
+    /// `Op::Builtin`: runs the builtin on its short or full path, lets an error leave it (`leave_builtin`), then lets the
+    /// profiler book a pending tick to it.
     #[inline(always)]
     fn op_builtin(&mut self, site: &BuiltinSite, f: &mut Frame, nl: u16) -> Result<Value, Signal> {
         let v = match (site.plain, site.native, site.stream_local) {
@@ -1437,6 +1439,9 @@ impl Session {
             }
             _ => self.run_builtin(site, f, nl),
         };
+        // The one place an error crosses a builtin (al-builtins `leave_builtin`): it notes the call that raised it and keeps
+        // the answer of `Error(<global Text variable>)` only where measured.
+        let v = al_builtins::native::leave_builtin(site.id, v);
         if let Some(g) = site.single_write {
             self.single_written(&f.instance, g as usize);
         }
