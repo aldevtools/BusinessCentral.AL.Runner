@@ -1701,15 +1701,16 @@ fn carry_disabled(
     // step may have made other writes than BC's (it copied what the refused install code did not leave): the tables it
     // names count too, so a later reader of them is refused or flagged (`carry_after.rs` `After::mark`).
     let mut unbounded = false;
-    if unfinished.is_some() || after_refused.is_some() {
+    let partial = unfinished.is_some() || after_refused.is_some();
+    if partial {
         for r in routines.clone() {
             tables.extend(tables_touched(lowered, object, r));
             unbounded |= unfinished.is_some() && super::not_run_link::writes_unbounded(engine, lowered, object, r);
         }
     }
     // Isolated storage and number sequences carry over as well, but who reads them later is not followed.
-    let everything = session.storage_or_sequences_differ(&start);
-    let storage_why = everything.then(|| {
+    let storage = super::carry_after::widen_if_partial(partial, session.storage_kinds_differ(&start));
+    let storage_why = (!storage.is_empty()).then(|| {
         format!(
             "an earlier codeunit under {mode}, {}, changed isolated storage or a number sequence, which every \
                  later codeunit sees: that is not followed",
@@ -1730,7 +1731,7 @@ fn carry_disabled(
         unbounded,
         unfinished,
         storage_why,
-        everything,
+        storage,
         storage_by_reach: false,
         after_refused,
         as_started: false,
@@ -1752,7 +1753,7 @@ fn ended(
     if scratch.driver.watches_reads() {
         scratch.note_reads(session.take_impact_trace());
     }
-    scratch.storage_calls = session.storage_calls() > 0;
+    scratch.storage_calls = session.storage_calls();
     let out = singles_out(session, execute, scratch.refused_mid_run, scratch.hands_on_none());
     // Notes taken only for the partner login subscribers' SingleInstance globals (`run_codeunit_inner`) are not the lane's.
     out.filter(|_| scratch.watch)
@@ -2097,14 +2098,14 @@ pub(crate) struct Carried {
     /// that did not run to its end left it. Every table of `tables` counts as not known (`carry_after.rs` `After::new`),
     /// those later links add included (`carry_after.rs` `follow`): main's answer.
     pub unbounded: bool,
-    /// It changed isolated storage or a number sequence: a later codeunit whose run makes a NumberSequence or
-    /// IsolatedStorage call counts as reading what it left (`carry_after.rs` `After::read_storage`).
-    pub everything: bool,
+    /// The stores it changed, number sequences and isolated storage apart (`al_vm::StorageKinds`): a later codeunit whose
+    /// run makes a call of one of these kinds counts as reading what it left (`carry_after.rs` `After::read_storage`).
+    pub storage: al_vm::StorageKinds,
     /// A BcContainerHelper discovery pass that did not run to its end left it (`discovery::not_known`): a later codeunit
     /// whose static reach can touch number sequences or isolated storage also counts as reading them
     /// (`discovery::reach_reads_storage`).
     pub storage_by_reach: bool,
-    /// Why what it left there is not followed (set with `everything`): such a later codeunit is not run.
+    /// Why what it left there is not followed (set with `storage`): such a later codeunit is not run.
     pub storage_why: Option<String>,
     /// A test of it ran after a refused step (ADR-083): what it left is not BC's. A later codeunit that reads `tables`
     /// runs, its tests flagged `ran-after-refused-step` with this step (`carry_after.rs` `After::mark`).
@@ -2124,7 +2125,7 @@ impl Carried {
             unfinished: None,
             unknown: BTreeSet::new(),
             unbounded: false,
-            everything: false,
+            storage: al_vm::StorageKinds::NONE,
             storage_by_reach: false,
             storage_why: None,
             after_refused: None,
