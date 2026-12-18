@@ -1,2 +1,19 @@
 # key	entry
-# No test differs: a host without public base addresses (every run of the runner binary) keeps main's answers.
+# Main's answers stay for every shape the https cells serve on a tier with public base addresses (the settings come only from a corpus job's `server_settings`); only the closed RecordRef forms differ.
+N6924 GetUrl Closed::Closed_Default_FiveArguments	ASSUMED geturl-closed-recordref (no open probe pull request: GetUrlMissingIdsAndStates)
+N6924 GetUrl Closed::Closed_Windows_FiveArguments	ASSUMED geturl-closed-recordref (no open probe pull request: GetUrlMissingIdsAndStates)
+N6924 GetUrl Closed::Closed_Web_FiveArguments	PINNED corpus:"LT P109 GetUrl"/P109_GetUrl_Overload3_ClosedRecordRef
+N6924 GetUrl Closed::Closed_Current_FiveArguments	ASSUMED geturl-closed-recordref (no open probe pull request: GetUrlMissingIdsAndStates)
+N6924 GetUrl Closed::Closed_SOAP_FiveArguments	ASSUMED geturl-closed-recordref (no open probe pull request: GetUrlMissingIdsAndStates)
+N6924 GetUrl Closed::Closed_OData_FiveArguments	ASSUMED geturl-closed-recordref (no open probe pull request: GetUrlMissingIdsAndStates)
+N6924 GetUrl Closed::Closed_ODataV4_FiveArguments	ASSUMED geturl-closed-recordref (no open probe pull request: GetUrlMissingIdsAndStates)
+N6924 GetUrl Closed::Closed_Api_FiveArguments	ASSUMED geturl-closed-recordref (no open probe pull request: GetUrlMissingIdsAndStates)
+N6924 GetUrl Closed::Closed_Tablet_FiveArguments	ASSUMED geturl-closed-recordref (no open probe pull request: GetUrlMissingIdsAndStates)
+N6924 GetUrl Closed::Closed_Phone_FiveArguments	ASSUMED geturl-closed-recordref (no open probe pull request: GetUrlMissingIdsAndStates)
+N6924 GetUrl Closed::Closed_Desktop_FiveArguments	ASSUMED geturl-closed-recordref (no open probe pull request: GetUrlMissingIdsAndStates)
+N6924 GetUrl Closed::Closed_Web_UseFiltersFalse	ASSUMED geturl-closed-recordref (no open probe pull request: GetUrlMissingIdsAndStates)
+N6924 GetUrl Closed::Closed_Web_UseFiltersTrue	ASSUMED geturl-closed-recordref (no open probe pull request: GetUrlMissingIdsAndStates)
+N6924 GetUrl Closed::Closed_Default_UseFiltersTrue	ASSUMED geturl-closed-recordref (no open probe pull request: GetUrlMissingIdsAndStates)
+N6924 GetUrl Closed::Closed_Web_Report	ASSUMED geturl-closed-recordref (no open probe pull request: GetUrlMissingIdsAndStates)
+N6924 GetUrl Closed::Closed_Web_Table	ASSUMED geturl-closed-recordref (no open probe pull request: GetUrlMissingIdsAndStates)
+N6924 GetUrl Closed::NeverOpened_Web_FiveArguments	ASSUMED geturl-closed-recordref (no open probe pull request: GetUrlMissingIdsAndStates)

@@ -301,9 +301,18 @@ impl Session {
                     return Ok(url);
                 }
                 let pinned = args.len() == 1 || (args.len() == 4 && member(args.get(2)).as_deref() == Some("Page"));
-                // With public base addresses Current is measured as Web (cells `Base_Current_To_Desktop`, base.rs).
-                let measured = pinned || public;
-                if !measured {
+                // With public base addresses Current is measured as Web for no address, a company, a page, report, codeunit or
+                // table with or without a record (cells `Base_Current_To_Desktop`, `Company_Current_To_Desktop`, `Page21_`,
+                // `Report1_`, `Codeunit6_Current_To_Desktop`, `Open_False_`, `Open_True_Current_To_Desktop` of
+                // tests/al-language-https-geturl-shapes-a; corpus PR 2176 `Table18_Current_To_Desktop`). A query or an xmlport has no
+                // Current cell and keeps the flag.
+                let current_cells = public
+                    && (args.len() <= 2
+                        || matches!(
+                            member(args.get(2)).as_deref(),
+                            Some("Page" | "Report" | "Codeunit" | "Table")
+                        ));
+                if !pinned && !current_cells {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GetUrlCurrentIsWeb);
                 }
             }

@@ -417,6 +417,8 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `group1_sessions/worker.rs`: What a page background task's worker may do… Entry: `Session::worker_call_measured`.
 - `geturl.rs`: `GetUrl` for `ClientType::Web`, Default, Windows. Entry: `Session::get_url`.
 - `geturl/base.rs`: The base of a `GetUrl` address, from the server address or the public settings. Entry: `Session::url_base`.
+- `geturl/address.rs`: One public base address setting read into scheme, host, port and instance. Entry: `Address::parse`.
+- `geturl/api_company.rs`: The Api address of a company with public base addresses. Entry: `Session::api_company`.
 - `globaltriggers.rs`: Events of the platform codeunit `Global Triggers`. Entry: `global_setup`.
 - `setup_ask_cells.rs`: The two measured setup-ask cells of a partner table's first Insert. Entry: `Session::insert_setup`.
 - `hostvalues.rs`: Builtins that answer from the host. Entry: `datetime_of_unix_millis`.

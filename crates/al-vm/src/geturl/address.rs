@@ -37,13 +37,19 @@ fn host_shape(host: &str) -> Host {
     if name.is_empty() || host.len() > 253 {
         return Host::NotMeasured;
     }
+    let digits = |l: &str| l.bytes().all(|b| b.is_ascii_digit());
     if labels.iter().any(|l| l.is_empty()) {
-        return Host::NoAddress;
+        // The cells measured letters only (`b..web.test`, `.soap.test`, `soap.test..`); a digit label next to an empty one
+        // (`10.1..3`) reads as no IPv4 form and is not measured.
+        return if labels.iter().any(|l| !l.is_empty() && digits(l)) {
+            Host::NotMeasured
+        } else {
+            Host::NoAddress
+        };
     }
     if !name.starts_with(|c: char| c.is_ascii_alphanumeric()) {
         return Host::NotMeasured;
     }
-    let digits = |l: &str| l.bytes().all(|b| b.is_ascii_digit());
     let measured = if labels.iter().any(|l| digits(l)) {
         // An IPv4 address: four decimal octets without a leading zero, none above 255; every label is digits. With a
         // trailing dot it is not measured.
