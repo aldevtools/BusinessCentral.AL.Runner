@@ -171,9 +171,14 @@ impl Session {
         if !Self::field_class_measured(field) {
             return Ok(false);
         }
-        // The cells hold a field with no table extension validate trigger or with one OnBeforeValidate and one OnAfterValidate
-        // (`Aux_*`, `PreName_*`); two extensions on one field keep main's xRec and view.
-        if !matches!((field.ext_before_validate.len(), field.ext_after_validate.len()), (0 | 1, 0 | 1)) {
+        // The cells hold a field with no table extension validate trigger, or with one OnBeforeValidate and one OnAfterValidate
+        // in one table extension (`Aux_*`, `PreName_*`: "XV Row Ext"); triggers of two extension objects, or two of one kind, keep
+        // main's xRec and view (cells wanted: handoffs/cells-10963-two-extensions.md).
+        let ext_objects = || field.ext_before_validate.iter().chain(&field.ext_after_validate).map(|&(o, _)| o);
+        if field.ext_before_validate.len() > 1
+            || field.ext_after_validate.len() > 1
+            || ext_objects().any(|o| Some(o) != ext_objects().next())
+        {
             return Ok(false);
         }
         if !rec.borrow().temporary {

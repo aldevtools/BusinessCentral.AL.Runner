@@ -354,18 +354,6 @@ codeunit 56360 "NVX Tests"
     end;
 
     [Test]
-    procedure View_Stored_BeforeEvent()
-    var
-        R: Record "NVX Row";
-    begin
-        Util.Seed(R);
-        R.Get('A');
-        R.SetRange(Val, 'a');
-        R.Validate(BefTmp, 'x');
-        Util.Check('B [Val: A] k=Code asc=Yes mo=No mk=No n=2 A/A/n0 | [Val: A] k=Code asc=Yes mo=No mk=No n=2 A/A/n0');
-    end;
-
-    [Test]
     procedure View_Temporary_DecimalField()
     var
         T: Record "NVX Row" temporary;
@@ -425,28 +413,6 @@ codeunit 56360 "NVX Tests"
         Util.Check('A [Val: A] k=Code asc=Yes mo=No mk=No n=2 A/A/n0 | [Val: A] k=Code asc=Yes mo=No mk=No n=2 A/A/n0');
     end;
 
-    [Test]
-    procedure View_Temporary_DurationField()
-    var
-        T: Record "NVX Row" temporary;
-    begin
-        Util.SeedTemp(T);
-        T.SetRange(Val, 'a');
-        T.Validate(Dur, 5);
-        Util.Check('A [Val: A] k=Code asc=Yes mo=No mk=No n=2 A/A/n0 | [Val: A] k=Code asc=Yes mo=No mk=No n=2 A/A/n0');
-    end;
-
-    [Test]
-    procedure View_Temporary_SubscriberByValue()
-    var
-        T: Record "NVX Row" temporary;
-    begin
-        Util.SeedTemp(T);
-        T.SetRange(Val, 'a');
-        T.Validate(ByVal, 'x');
-        if Log.Take() = '' then
-            Error('no log');
-    end;
 }
 
 // Its own codeunit: a refused test marks the tests that run after it in the same codeunit.
@@ -569,13 +535,15 @@ codeunit 56365 "NVX Refused 5"
     end;
 }
 
-// The xRec of a temporary record with a view, and no subscriber reads its view: a clean pass on main stays clean.
+// Tests whose result is the same on main and head (a clean pass on main stays clean). Their own codeunit: a refusal on main in
+// another codeunit marks the tests that run after it (ran-after-refused-step).
 codeunit 56366 "NVX Clean"
 {
     Subtype = Test;
     TestPermissions = Disabled;
 
     var
+        Log: Codeunit "NVX Log";
         Util: Codeunit "NVX Util";
 
     [Test]
@@ -589,6 +557,55 @@ codeunit 56366 "NVX Clean"
         Before := T;
         T.Validate(Trig, 'x');
         Util.SameXRec(Before, T);
+    end;
+
+    [Test]
+    procedure View_Stored_BeforeEvent()
+    var
+        R: Record "NVX Row";
+    begin
+        Util.Seed(R);
+        R.Get('A');
+        R.SetRange(Val, 'a');
+        R.Validate(BefTmp, 'x');
+        Util.Check('B [Val: A] k=Code asc=Yes mo=No mk=No n=2 A/A/n0 | [Val: A] k=Code asc=Yes mo=No mk=No n=2 A/A/n0');
+    end;
+
+    [Test]
+    procedure View_Temporary_DurationField()
+    var
+        T: Record "NVX Row" temporary;
+    begin
+        Util.SeedTemp(T);
+        T.SetRange(Val, 'a');
+        T.Validate(Dur, 5);
+        Util.Check('A [Val: A] k=Code asc=Yes mo=No mk=No n=2 A/A/n0 | [Val: A] k=Code asc=Yes mo=No mk=No n=2 A/A/n0');
+    end;
+
+    [Test]
+    procedure View_Temporary_SubscriberByValue()
+    var
+        T: Record "NVX Row" temporary;
+    begin
+        Util.SeedTemp(T);
+        T.SetRange(Val, 'a');
+        T.Validate(ByVal, 'x');
+        if Log.Take() = '' then
+            Error('no log');
+    end;
+
+    // The same procedure called on a copy of Rec: no cell measures it, so no value is asserted; main's answer is kept.
+    [Test]
+    procedure ExtTrigger_TableProcedureOnCopy()
+    var
+        R: Record "NVX Row";
+        Before: Record "NVX Row";
+    begin
+        Util.Seed(R);
+        R.Get('A');
+        Before := R;
+        R.Validate(ExtOther, 'x');
+        Log.Take();
     end;
 
 }
@@ -672,17 +689,4 @@ codeunit 56367 "NVX Refused 6"
         Util.Check('X ' + Line + ' ## X ' + Line);
     end;
 
-    // The same procedure called on a copy of Rec: no cell measures it, so no value is asserted; main's answer is kept.
-    [Test]
-    procedure ExtTrigger_TableProcedureOnCopy()
-    var
-        R: Record "NVX Row";
-        Before: Record "NVX Row";
-    begin
-        Util.Seed(R);
-        R.Get('A');
-        Before := R;
-        R.Validate(ExtOther, 'x');
-        Log.Take();
-    end;
 }
