@@ -513,6 +513,9 @@ pub struct PageState {
     /// `Last` walked a list with a function column (`last_walks_to_end`, assumption `last-long-list-code`): the moves after it and
     /// a read of a column the page does not keep a value for are refused (probe cells walk steps 1a measured the walk only).
     pub function_columns_walked: bool,
+    /// The walk of `function_columns_walked` went past main's one block of 20 rows (main refuses that `Last`: `read_block_past_the_window`);
+    /// GoToKey and GoToRecord after it wait for the GoToKey rule of the corpus bump, below it they keep main's answer.
+    pub function_columns_walked_past_main_block: bool,
     /// The page opened as a temporary Worksheet whose rows a procedure set before the open (`open_temp_ws_preloaded`).
     pub temp_ws_preloaded: bool,
     /// The control validation that runs is an edit of that page the corpus pins, noted with the number of moves and writes

@@ -58,19 +58,20 @@ impl Session {
         if walked == Some(0) && find_page && !blank_end {
             self.populate_current(st)?;
         }
+        let new_rows = st.borrow().window.len().saturating_sub(Self::WINDOW);
         if walked.is_some() {
-            // The walk of 21 to 39 rows with no function column and no blank line, whose last row the triggers left as stored, is
-            // the block read main pins (corpus:"LT PnF Find List Moves"/FindList_Ascending_25Rows, "LT SG List Key Moves"/
-            // SG_Pk_ThirtyRows_Moves): no assumption.
-            let new_rows = st.borrow().window.len() - Self::WINDOW;
+            // A view of 20 to 39 rows with no function column and no blank line, whose last row the triggers left as stored, is
+            // the read main pins (corpus:"LT PnF Find List Moves"/FindList_Ascending_20Rows and FindList_Ascending_25Rows
+            // (PnF06FindListMoves.al:435), "LT SG List Key Moves"/SG_Pk_ThirtyRows_Moves): no assumption.
             let unchanged = st.borrow().window.last().is_some_and(|w| Self::same_values(&w.shown, &w.stored));
-            if !columns.is_empty() || blank_end || !(1..Self::WINDOW).contains(&new_rows) || !unchanged {
+            if !columns.is_empty() || blank_end || new_rows >= Self::WINDOW || !unchanged {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LastLongListCode);
             }
         }
         {
             let mut s = st.borrow_mut();
             s.function_columns_walked = !columns.is_empty();
+            s.function_columns_walked_past_main_block = !columns.is_empty() && new_rows >= Self::WINDOW;
             // The walk noted the value every row it read showed; Previous, Next and First after it note the row they go to.
             s.row_exprs_live |= !columns.is_empty();
         }

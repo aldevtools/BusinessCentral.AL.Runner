@@ -2082,9 +2082,9 @@ impl Session {
             return unsupported("GoToKey on a page without a source table");
         }
         // The one rule of GoToKey and GoToRecord on a long list is the GoToKey owner's of the corpus bump (probe cells GoToKey
-        // steps, LastOnLongListGoToAfterLast.al); until it lands, a list whose `Last` walked function columns keeps main's
-        // answer (main refuses that `Last`): follow-up in handoffs/followup-10951-gotokey.md.
-        if st.borrow().function_columns_walked {
+        // steps, LastOnLongListGoToAfterLast.al); until it lands, a list keeps main's answer: main answers after a `Last` of 21 to 39
+        // rows (one block) and refuses the `Last` of a second block, which is where a walk over function columns refuses.
+        if st.borrow().function_columns_walked_past_main_block {
             return unsupported(
                 "GoToKey or GoToRecord after Last walked a list with a function column (the function's calls of that step wait for the GoToKey rule)",
             );
