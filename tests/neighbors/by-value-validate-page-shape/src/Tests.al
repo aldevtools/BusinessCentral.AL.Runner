@@ -4900,6 +4900,282 @@ page 51991 "PS List ProcOtherObject"
         Host: Codeunit "PS Proc Host";
 }
 
+page 52000 "PS List GoToKeyMissedChain1"
+{
+    PageType = List;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    P1();
+                end;
+            }
+        }
+    }
+
+    local procedure P1()
+    begin
+        Rec.Validate(Code, 'X');
+    end;
+}
+
+page 52001 "PS List TrapMissedChain1"
+{
+    PageType = List;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    P1();
+                end;
+            }
+        }
+    }
+
+    local procedure P1()
+    begin
+        Rec.Validate(Code, 'X');
+    end;
+}
+
+page 52002 "PS Card SpreadAssignThenCall"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    layout
+    {
+        area(Content)
+        {
+            group(General) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Mode := 1;
+                    P1();
+                end;
+            }
+        }
+    }
+
+    local procedure P1()
+    begin
+        Rec.Validate(Code, 'X');
+    end;
+}
+
+page 52003 "PS Card SpreadCallThenValidate"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    layout
+    {
+        area(Content)
+        {
+            group(General) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    P1();
+                    Rec.Validate(Code, 'X');
+                end;
+            }
+        }
+    }
+
+    local procedure P1()
+    begin
+        Rec.Mode := 1;
+    end;
+}
+
+page 52004 "PS Card SpreadForwardAssign"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    layout
+    {
+        area(Content)
+        {
+            group(General) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    P1();
+                end;
+            }
+        }
+    }
+
+    local procedure P1()
+    begin
+        Rec.Mode := 1;
+        P2();
+    end;
+
+    local procedure P2()
+    begin
+        Rec.Validate(Code, 'X');
+    end;
+}
+
+page 52005 "PS Card EmptyProcBefore"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableView = sorting(Name) where(Status = const(Open));
+    layout
+    {
+        area(Content)
+        {
+            group(General) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    P1();
+                    Rec.Validate(Code, 'X');
+                end;
+            }
+        }
+    }
+
+    local procedure P1()
+    begin
+
+    end;
+}
+
+page 52006 "PS Card ProcUnnamedNoExit"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableView = sorting(Name) where(Status = const(Open));
+    layout
+    {
+        area(Content)
+        {
+            group(General) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    P1();
+                end;
+            }
+        }
+    }
+
+    local procedure P1(): Integer
+    begin
+        Rec.Validate(Code, 'X');
+    end;
+}
+
+page 52007 "PS List ProcUnnamedNoExit"
+{
+    PageType = List;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableView = sorting(Name) where(Status = const(Open));
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) { field(Id; Rec.Id) { } field(Name; Rec.Name) { } }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    P1();
+                end;
+            }
+        }
+    }
+
+    local procedure P1(): Integer
+    begin
+        Rec.Validate(Code, 'X');
+    end;
+}
+
 codeunit 51853 "PS Test"
 {
     Subtype = Test;
@@ -6183,6 +6459,116 @@ codeunit 51853 "PS Test"
     procedure List_OpenEdit_ProcOtherObject()
     var
         P: TestPage "PS List ProcOtherObject";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    // Rows the cells have no procedure twin of, statements spread over routines, an unread return value: main's answer.
+
+    [TryFunction]
+    local procedure TryInvokeOpenMissed(var P: TestPage "PS List GoToKeyMissedChain1")
+    begin
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure List_OpenEdit_GoToKeyMissed_Chain1()
+    var
+        P: TestPage "PS List GoToKeyMissedChain1";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.GoToKey(99);
+        if not TryInvokeOpenMissed(P) then
+            Error(GetLastErrorText());
+    end;
+
+    [TryFunction]
+    local procedure TryInvokeTrapMissed(var P: TestPage "PS List TrapMissedChain1")
+    begin
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure List_TrappedRun_GoToKeyMissed_Chain1()
+    var
+        P: TestPage "PS List TrapMissedChain1";
+        Row: Record "PS Row";
+    begin
+        Seed();
+        Row.SetRange(Status, Row.Status::Open);
+        P.Trap();
+        Page.Run(Page::"PS List TrapMissedChain1", Row);
+        P.GoToKey(99);
+        if not TryInvokeTrapMissed(P) then
+            Error(GetLastErrorText());
+    end;
+
+    [Test]
+    procedure Card_TrappedRun_SpreadAssignThenCall()
+    var
+        P: TestPage "PS Card SpreadAssignThenCall";
+        Row: Record "PS Row";
+    begin
+        Seed();
+        Row.SetRange(Status, Row.Status::Open);
+        P.Trap();
+        Page.Run(Page::"PS Card SpreadAssignThenCall", Row);
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure Card_TrappedRun_SpreadCallThenValidate()
+    var
+        P: TestPage "PS Card SpreadCallThenValidate";
+        Row: Record "PS Row";
+    begin
+        Seed();
+        Row.SetRange(Status, Row.Status::Open);
+        P.Trap();
+        Page.Run(Page::"PS Card SpreadCallThenValidate", Row);
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure Card_TrappedRun_SpreadForwardAssign()
+    var
+        P: TestPage "PS Card SpreadForwardAssign";
+        Row: Record "PS Row";
+    begin
+        Seed();
+        Row.SetRange(Status, Row.Status::Open);
+        P.Trap();
+        Page.Run(Page::"PS Card SpreadForwardAssign", Row);
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure Card_OpenEdit_EmptyProcBefore()
+    var
+        P: TestPage "PS Card EmptyProcBefore";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure Card_OpenEdit_ProcUnnamedReturnNoExit()
+    var
+        P: TestPage "PS Card ProcUnnamedNoExit";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure List_OpenEdit_ProcUnnamedReturnNoExit()
+    var
+        P: TestPage "PS List ProcUnnamedNoExit";
     begin
         Seed();
         P.OpenEdit();

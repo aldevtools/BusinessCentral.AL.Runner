@@ -19,15 +19,21 @@
 //!   field a Boolean Normal field of the base table in no key (ByValueHandOnView.al :5963-5965, field Flag); the row `CELLS`
 //!   marks `open_filter` is the one cell with it (:2445). The Name and Status fields of the SourceTableView are not read: a
 //!   view that does not compile is refused before a page opens;
-//! - each OnAction, with the page procedures it calls without arguments followed to the end (a procedure that calls itself
-//!   keeps main; so does a followed procedure with an attribute such as `[TryFunction]`), holds over the whole chain exactly
-//!   one `Rec.Validate(<Code Normal field of the base table in no key>, 'X')` (ByValueHandOnTableProcedure.al :278,
-//!   ByValueHandOnView.al :5911, field Code[10]; the length is not read: the OnValidate's view does not depend on it), and before it at most one `Rec.<Integer Normal field of the base table in no
-//!   key> := 1` (:5910, field Mode); the row `CELLS` marks `assign` is the two cells with it (:2445, :2466). The hop into a page procedure is measured: a followed procedure is a `local` procedure of the page with no parameter, no local, no
-//!   return value and no attribute, in a chain of one or two procedures (ByValueHandOnPageProcedure.al at 7087546c0c :2476-3652 (Tab and Own) and :3691-3774 (Act), codeunit "BVP Page Procedure Tests", the
-//!   tests `Pg_Tab_*`, `Pg_Own_*` and `Pg_Act_*` ending `_OneProcedure` and `_TwoProcedures`: the page rec, the copy, the trigger rec and the caller
-//!   after read as the direct form in 54 of 54 comparisons; the procedure runs in its own frame, `records/nested_validate.rs:333`,
-//!   on the same page instance); a longer chain is the same step again. A second Invoke of an action on one page
+//! - each OnAction holds, over the whole chain of page procedures it calls, exactly one `Rec.Validate(<Code Normal field of the
+//!   base table in no key>, 'X')` (ByValueHandOnTableProcedure.al :278, ByValueHandOnView.al :5911, field Code[10]; the length is
+//!   not read: the OnValidate's view does not depend on it), and before it at most one `Rec.<Integer Normal field of the base
+//!   table in no key> := 1` (:5910, field Mode); the row `CELLS` marks `assign` is the two cells with it (:2445, :2466). A routine
+//!   of the chain is the leaf, whose statements are all those steps, or a forwarder, whose one statement is the call, without
+//!   arguments, of a `local` procedure of the page with no local, no return value and no attribute; that procedure is again a
+//!   leaf or a forwarder. This is the shape of every `Pg_Tab_*` and `Pg_Own_*` cell, `_OneProcedure` and `_TwoProcedures`, of
+//!   ByValueHandOnPageProcedure.al (corpus PR 2060 at 7087546c0c, codeunit "BVP Page Procedure Tests", :2476-3652): the statements
+//!   sit in the leaf and each routine above it holds the call alone, and the page rec, the copy, the trigger rec and the caller after read as the
+//!   direct form in 54 of 54 comparisons (the procedure runs in its own frame, `records/nested_validate.rs:333`, on the same page
+//!   instance). A longer chain is the same step again. Statements spread over routines, an empty procedure, a recursive one, a
+//!   public one and one with an attribute such as `[TryFunction]` keep main. A page that calls a procedure is served only on a row
+//!   of `CELLS` with `procedure` (the rows that have a twin); the two rows of a missed GoToKey have none. The cells are BC's evidence
+//!   that the procedure form equals the direct form; their pages call `Reader.Record` (below), so none of them runs through this
+//!   walk, and the neighbor rows `*_Chain*` run the served path. A second Invoke of an action on one page
 //!   instance keeps main (`PageState::hand_on_invokes`; the codeunit cells :2600-2946 measure two Validates, no page does).
 //!
 //! The cells' own pages call an observation codeunit (`Reader.Record`), a helper (`Helper.Pass`, `FillOwn`): a call of another
@@ -48,6 +54,15 @@ pub(super) struct PageFacts {
     pub assign: bool,
     /// OnOpenPage holds the filter groups and the SetRange of the cells' flag list (ByValueHandOnView.al :5963-5965).
     pub open_filter: bool,
+    /// An action reaches the Validate through a local page procedure (`Pg_*_OneProcedure`, `_TwoProcedures`).
+    pub procedure: bool,
+}
+
+/// What `action_ok` reads of one action.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct ActionFacts {
+    assign: bool,
+    procedure: bool,
 }
 
 /// The statements of `stmts` without the markers the lowering adds.
@@ -125,16 +140,18 @@ impl Session {
             [(n, r)] if n == "onopenpage" => self.open_page_ok(object, *r)?,
             _ => return None,
         };
-        // Every action does the same: all assign, or none does (the row states which).
+        // Every action does the same: all assign, or none does, all call a page procedure or none does (the row states which).
         let mut assigns = page
             .controls
             .iter()
             .flat_map(|c| c.triggers.iter())
             .map(|(_, r)| self.action_ok(object, *r));
-        let assign = assigns.next().flatten()?;
-        assigns
-            .all(|a| a == Some(assign))
-            .then_some(PageFacts { assign, open_filter })
+        let first = assigns.next().flatten()?;
+        assigns.all(|a| a == Some(first)).then_some(PageFacts {
+            assign: first.assign,
+            open_filter,
+            procedure: first.procedure,
+        })
     }
 
     /// Whether a place is the page's Rec.
@@ -206,32 +223,74 @@ impl Session {
         }
     }
 
-    /// OnAction `routine` of page `object`, with the page procedures it calls: `Some(assigns)` when it does exactly what the
-    /// cells' actions do to Rec (one Validate of a Code field in no key with 'X', and before it at most one `:= 1` of an Integer
-    /// field in no key), `assigns` telling whether it assigns; `None` otherwise.
-    fn action_ok(&self, object: usize, routine: usize) -> Option<bool> {
+    /// OnAction `routine` of page `object`, with the page procedures it calls: `Some` of the facts of the action when it does
+    /// exactly what the cells' actions do to Rec (one Validate of a Code field in no key with 'X', and before it at most one
+    /// `:= 1` of an Integer field in no key), `None` otherwise.
+    fn action_ok(&self, object: usize, routine: usize) -> Option<ActionFacts> {
         let mut steps = Vec::new();
         let mut active = Vec::new();
-        if !self.walk_action(object, routine, &mut active, &mut steps) {
+        let mut procedure = false;
+        if !self.walk_action(object, routine, &mut active, &mut steps, &mut procedure) {
             return None;
         }
         match steps.as_slice() {
-            [Step::Validate] => Some(false),
-            [Step::Assign, Step::Validate] => Some(true),
+            [Step::Validate] => Some(ActionFacts {
+                assign: false,
+                procedure,
+            }),
+            [Step::Assign, Step::Validate] => Some(ActionFacts {
+                assign: true,
+                procedure,
+            }),
             _ => None,
         }
     }
 
-    /// Appends the steps of routine `routine` to `steps` in the order they run; false for a statement that is no cell's, and
-    /// for a routine that is already running (recursion). `active` holds the routines of the chain being walked.
-    fn walk_action(&self, object: usize, routine: usize, active: &mut Vec<usize>, steps: &mut Vec<Step>) -> bool {
+    /// Appends the steps of routine `routine` to `steps` in the order they run, and sets `procedure` when a page procedure is
+    /// followed. A routine is either a forwarder, whose one statement is the call of a local procedure of the page, or the leaf,
+    /// whose statements are all steps: in every `Pg_*_OneProcedure` and `_TwoProcedures` cell of ByValueHandOnPageProcedure.al
+    /// the statements sit in the leaf and each routine above it holds the call alone. False for any other body, for a
+    /// routine already running (recursion), and for a routine that is not the cells' (`active` holds the routines of the chain).
+    fn walk_action(
+        &self,
+        object: usize,
+        routine: usize,
+        active: &mut Vec<usize>,
+        steps: &mut Vec<Step>,
+        procedure: &mut bool,
+    ) -> bool {
         let o = &self.engine.program.objects[object];
         let r = &o.routines[routine];
-        if active.contains(&routine) || r.locals.len() > r.params || !r.attributes.is_empty() {
+        if active.contains(&routine) || r.locals.len() > r.params || !r.attributes.is_empty() || r.ret.is_some() {
             return false;
         }
         active.push(routine);
-        let ok = code(&r.body).all(|s| match s {
+        let body: Vec<&Stmt> = code(&r.body).collect();
+        let ok = match body.as_slice() {
+            [
+                Stmt::Expr(Expr::Call {
+                    object: callee,
+                    routine: next,
+                    instance: None,
+                    args,
+                    try_call: false,
+                }),
+            ] => {
+                *procedure = true;
+                *callee == object
+                    && args.is_empty()
+                    && o.routines[*next].local
+                    && self.walk_action(object, *next, active, steps, procedure)
+            }
+            _ => body.iter().all(|s| self.leaf_step(object, s, steps)),
+        };
+        active.pop();
+        ok
+    }
+
+    /// Appends the step of statement `s` of a leaf routine; false when it is no step of the cells.
+    fn leaf_step(&self, object: usize, s: &Stmt, steps: &mut Vec<Step>) -> bool {
+        match s {
             Stmt::Assign(Place::Field(base, pos), Expr::Const(Const::Integer(1)))
                 if self.is_page_rec(object, base)
                     && self
@@ -256,21 +315,7 @@ impl Session {
                 }
                 on_rec && validate
             }
-            Stmt::Expr(Expr::Call {
-                object: callee,
-                routine: next,
-                instance: None,
-                args,
-                try_call: false,
-            }) => {
-                *callee == object
-                    && args.is_empty()
-                    && o.routines[*next].local
-                    && self.walk_action(object, *next, active, steps)
-            }
             _ => false,
-        });
-        active.pop();
-        ok
+        }
     }
 }

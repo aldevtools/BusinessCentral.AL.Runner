@@ -54,6 +54,10 @@ struct Cell {
     assign: bool,
     /// OnOpenPage holds the flag filter (`PageFacts::open_filter`).
     open_filter: bool,
+    /// An action may reach the Validate through a local page procedure (`PageFacts::procedure`): the row has a `Pg_*_OneProcedure`
+    /// and `_TwoProcedures` twin in ByValueHandOnPageProcedure.al (corpus PR 2060 at 7087546c0c, the line of the one-procedure test in the
+    /// row's comment). A page that calls a procedure is served only on such a row.
+    procedure: bool,
 }
 
 const fn cell(kind: Kind, view: bool, route: Route, after: HandOnMove) -> Cell {
@@ -64,6 +68,7 @@ const fn cell(kind: Kind, view: bool, route: Route, after: HandOnMove) -> Cell {
         after,
         assign: false,
         open_filter: false,
+        procedure: false,
     }
 }
 
@@ -71,6 +76,12 @@ impl Cell {
     /// The page of the cell has an action that assigns before the Validate.
     const fn assigns(mut self) -> Self {
         self.assign = true;
+        self
+    }
+
+    /// The row has procedure twins (`Cell::procedure`).
+    const fn procedure(mut self) -> Self {
+        self.procedure = true;
         self
     }
 
@@ -96,47 +107,50 @@ use Route::{OpenEdit, OpenNew, OpenView, RunModalWithRecord, TrappedRunWithRecor
 /// :5910-5911, :5996-5997). The pages whose OnOpenPage calls `Helper.FillOwn` (the cells with a temporary Rec, ByValueHandOnView.al :3805,
 /// :3868) have no row: that call is no cell statement, so a temporary Rec of a page keeps main.
 const CELLS: &[Cell] = &[
-    // A_Validate_TabPage_CardSourceTableView_OpenEdit :426
-    cell(Card, true, OpenEdit, M::None),
-    // A_Validate_TabPage_CardSourceTableView_OpenView :448
-    cell(Card, true, OpenView, M::None),
-    // A_Validate_TabPage_CardSourceTableView_OpenNew :470
-    cell(Card, true, OpenNew, M::None),
-    // A_Validate_TabPage_Card_OpenEdit :515
-    cell(Card, false, OpenEdit, M::None),
-    // A_Validate_TabPage_Card_OpenNewIdTyped :559
-    cell(Card, false, OpenNew, M::KeyTyped),
-    // A_Validate_TabPage_CardSourceTableView_OpenEditGoToKey :582
-    cell(Card, true, OpenEdit, M::GoToKey),
-    // ByValueHandOnView.al A_Validate_Proc_PageAction_CardRunFiltered :2466 (page BVH Own Card :5969-6000: Mode := 1, Validate)
-    cell(Card, false, TrappedRunWithRecord, M::None).assigns(),
-    // A_Validate_TabPage_Card_RunModalFiltered :814
-    cell(Card, false, RunModalWithRecord, M::None),
-    // A_Validate_TabPage_ListSourceTableView_OpenEditGoToKeySecondRow :605
-    cell(List, true, OpenEdit, M::GoToKey),
-    // A_Validate_TabPage_ListSourceTableView_OpenEditFirstRow :628
-    cell(List, true, OpenEdit, M::None),
-    // A_Validate_TabPage_ListSourceTableView_OpenViewGoToKeySecondRow :650
-    cell(List, true, OpenView, M::GoToKey),
-    // A_Validate_TabPage_List_OpenEditGoToKeySecondRow :673
-    cell(List, false, OpenEdit, M::GoToKey),
-    // A_Validate_TabPage_List_OpenEditFirstRow :696
-    cell(List, false, OpenEdit, M::None),
-    // A_Validate_TabPage_List_OpenEditNext :718
-    cell(List, false, OpenEdit, M::Next),
-    // A_Validate_TabPage_List_OpenEditLast :741
-    cell(List, false, OpenEdit, M::Last),
-    // A_Validate_TabPage_List_RunFilteredGoToKeyThirdRow :787
-    cell(List, false, TrappedRunWithRecord, M::GoToKey),
-    // A_Validate_TabPage_List_RunModalFilteredGoToKeyThirdRow :881
-    cell(List, false, RunModalWithRecord, M::GoToKey),
+    // A_Validate_TabPage_CardSourceTableView_OpenEdit :426; twin Pg_Tab_CardSourceTableView_OpenEdit :2476
+    cell(Card, true, OpenEdit, M::None).procedure(),
+    // A_Validate_TabPage_CardSourceTableView_OpenView :448; twin Pg_Tab_CardSourceTableView_OpenView :2524
+    cell(Card, true, OpenView, M::None).procedure(),
+    // A_Validate_TabPage_CardSourceTableView_OpenNew :470; twin Pg_Tab_CardSourceTableView_OpenNew :2572
+    cell(Card, true, OpenNew, M::None).procedure(),
+    // A_Validate_TabPage_Card_OpenEdit :515; twin Pg_Tab_Card_OpenEdit :2668
+    cell(Card, false, OpenEdit, M::None).procedure(),
+    // A_Validate_TabPage_Card_OpenNewIdTyped :559; twin Pg_Tab_Card_OpenNewIdTyped :2764
+    cell(Card, false, OpenNew, M::KeyTyped).procedure(),
+    // A_Validate_TabPage_CardSourceTableView_OpenEditGoToKey :582; twin Pg_Tab_CardSourceTableView_OpenEditGoToKey :2812
+    cell(Card, true, OpenEdit, M::GoToKey).procedure(),
+    // ByValueHandOnView.al A_Validate_Proc_PageAction_CardRunFiltered :2466 (page BVH Own Card :5969-6000: Mode := 1, Validate); twin Pg_Own_CardRunFiltered :3630
+    cell(Card, false, TrappedRunWithRecord, M::None).assigns().procedure(),
+    // A_Validate_TabPage_Card_RunModalFiltered :814; twin Pg_Tab_Card_RunModalFiltered :3293
+    cell(Card, false, RunModalWithRecord, M::None).procedure(),
+    // A_Validate_TabPage_ListSourceTableView_OpenEditGoToKeySecondRow :605; twin Pg_Tab_ListSourceTableView_OpenEditGoToKeySecondRow :2860
+    cell(List, true, OpenEdit, M::GoToKey).procedure(),
+    // A_Validate_TabPage_ListSourceTableView_OpenEditFirstRow :628; twin Pg_Tab_ListSourceTableView_OpenEditFirstRow :2908
+    cell(List, true, OpenEdit, M::None).procedure(),
+    // A_Validate_TabPage_ListSourceTableView_OpenViewGoToKeySecondRow :650; twin Pg_Tab_ListSourceTableView_OpenViewGoToKeySecondRow :2956
+    cell(List, true, OpenView, M::GoToKey).procedure(),
+    // A_Validate_TabPage_List_OpenEditGoToKeySecondRow :673; twin Pg_Tab_List_OpenEditGoToKeySecondRow :3004
+    cell(List, false, OpenEdit, M::GoToKey).procedure(),
+    // A_Validate_TabPage_List_OpenEditFirstRow :696; twin Pg_Tab_List_OpenEditFirstRow :3052
+    cell(List, false, OpenEdit, M::None).procedure(),
+    // A_Validate_TabPage_List_OpenEditNext :718; twin Pg_Tab_List_OpenEditNext :3100
+    cell(List, false, OpenEdit, M::Next).procedure(),
+    // A_Validate_TabPage_List_OpenEditLast :741; twin Pg_Tab_List_OpenEditLast :3148
+    cell(List, false, OpenEdit, M::Last).procedure(),
+    // A_Validate_TabPage_List_RunFilteredGoToKeyThirdRow :787; twin Pg_Tab_List_RunFilteredGoToKeyThirdRow :3244
+    cell(List, false, TrappedRunWithRecord, M::GoToKey).procedure(),
+    // A_Validate_TabPage_List_RunModalFilteredGoToKeyThirdRow :881; twin Pg_Tab_List_RunModalFilteredGoToKeyThirdRow :3443
+    cell(List, false, RunModalWithRecord, M::GoToKey).procedure(),
     // ByValueHandOnView.al A_Validate_Proc_PageAction_ListFilteredInOnOpenPage :2445 (page BVH Own Flag List :5925-5966: Mode := 1, Validate,
-    // OnOpenPage FilterGroup(2), SetRange(Flag, true), FilterGroup(0))
-    cell(List, false, OpenView, M::GoToKey).assigns().open_filter(),
+    // OnOpenPage FilterGroup(2), SetRange(Flag, true), FilterGroup(0)); twin Pg_Own_ListFilteredInOnOpenPage :3586
+    cell(List, false, OpenView, M::GoToKey)
+        .assigns()
+        .open_filter()
+        .procedure(),
     // ByValueHandOnEdgeCells.al A_Validate_EdgeListMove_TrappedRunFilteredGoToKeyMissing :1014 (page BVH Edge List :329-378, the Validate at :357), _TrappedRunUnfilteredGoToKeyMissing :1046 and
-    // _TrappedRunFilteredGoToKeyOutsideFilter :1077
+    // _TrappedRunFilteredGoToKeyOutsideFilter :1077; no procedure twin
     cell(List, false, TrappedRunWithRecord, M::GoToKeyMissed),
-    // ByValueHandOnEdgeCells.al A_Validate_EdgeListMove_OpenEditGoToKeyMissing :1109
+    // ByValueHandOnEdgeCells.al A_Validate_EdgeListMove_OpenEditGoToKeyMissing :1109; no procedure twin
     cell(List, false, OpenEdit, M::GoToKeyMissed),
 ];
 
@@ -192,6 +206,8 @@ impl Session {
                 && c.after == s.hand_on_move
                 && c.assign == page.assign
                 && c.open_filter == page.open_filter
+                // A page without a procedure is a direct cell of any row; a page with one needs a row with a twin.
+                && (c.procedure || !page.procedure)
         })
     }
 }
