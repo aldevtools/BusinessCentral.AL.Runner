@@ -140,6 +140,9 @@ fn issue_10396_a_const_of_a_kind_no_cell_has_keeps_mains_answer() {
         "ThreeConditions",
     ] {
         let (_, _, hits) = outcome(&o, n);
-        assert!(!hits.contains(&Assumption::RelationColumnsFilterBranch), "{n}: {hits:?}");
+        assert!(
+            !hits.contains(&Assumption::RelationColumnsFilterBranch),
+            "{n}: {hits:?}"
+        );
     }
 }
