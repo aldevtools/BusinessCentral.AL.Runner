@@ -622,7 +622,12 @@ impl Session {
                     // A part linked through a Provider whose row did not change keeps what it shows (see `keeps_provider_link`).
                     .or_else(|| (has_provider(*i) && self.link_by_fields_only(st, *i)).then_some(true))
                     .or_else(|| (how == Sync::Landed).then_some(true));
+                    // A part with OnFindRecord asks `-` for the row it lands on (probe 8230 cells M, hosts F and U: `F.Find:-`).
+                    if how == Sync::Landed && self.declares(child, "onfindrecord") {
+                        child.borrow_mut().part_first_find = Some("-");
+                    }
                     let r = self.sync_part(st, *i, child);
+                    child.borrow_mut().part_first_find = None;
                     self.part_sync_keeps_same_link = None;
                     r?;
                     if kept_view_back {

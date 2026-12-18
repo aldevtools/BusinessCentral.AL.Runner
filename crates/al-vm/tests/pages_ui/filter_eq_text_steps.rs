@@ -63,6 +63,33 @@ page 69986 "ES Part Host"
     layout { area(Content) { repeater(Rows) { field(IdCtl; Rec.Id) { ApplicationArea = All; } field(NameCtl; Rec.Name) { ApplicationArea = All; } } } area(FactBoxes) { part(InfoPart; "ES Reading Part") { ApplicationArea = All; SubPageLink = Id = field(Id); } } }
     actions { area(Processing) { action(Fill) { ApplicationArea = All; trigger OnAction() begin Rec.Rows(); if Rec.FindFirst() then; CurrPage.Update(false); end; } } }
 }
+codeunit 69990 "ES Task" { trigger OnRun() var R: Dictionary of [Text, Text]; begin R.Add('k', 'v'); Page.SetBackgroundTaskResult(R); end; }
+page 69991 "ES Find Part"
+{
+    PageType = CardPart; SourceTable = "ES Other";
+    layout { area(Content) { field(NoteCtl; Rec.Note) { ApplicationArea = All; } } }
+    trigger OnFindRecord(Which: Text): Boolean var Log: Codeunit "ES Log"; begin Log.Add('F.Find:' + Which); exit(Rec.Find(Which)); end;
+}
+page 69992 "ES Task Part"
+{
+    PageType = CardPart; SourceTable = "ES Other";
+    layout { area(Content) { field(NoteCtl; Rec.Note) { ApplicationArea = All; } } }
+    var TaskId: Integer;
+    trigger OnAfterGetCurrRecord() var Log: Codeunit "ES Log"; begin Log.Add('F.AGCR:' + Format(Rec.Id)); CurrPage.EnqueueBackgroundTask(TaskId, Codeunit::"ES Task"); Log.Add('F.Enq'); end;
+    trigger OnPageBackgroundTaskCompleted(TaskId: Integer; Results: Dictionary of [Text, Text]) var Log: Codeunit "ES Log"; begin Log.Add('F.Done:' + Format(Rec.Id)); end;
+}
+page 69993 "ES Find Host"
+{
+    PageType = Worksheet; SourceTable = "ES Line"; SourceTableTemporary = true; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { repeater(Rows) { field(IdCtl; Rec.Id) { ApplicationArea = All; } field(NameCtl; Rec.Name) { ApplicationArea = All; } } } area(FactBoxes) { part(InfoPart; "ES Find Part") { ApplicationArea = All; SubPageLink = Id = field(Id); } } }
+    actions { area(Processing) { action(Fill) { ApplicationArea = All; trigger OnAction() begin Rec.Rows(); if Rec.FindFirst() then; CurrPage.Update(false); end; } } }
+}
+page 69994 "ES Task Host"
+{
+    PageType = Worksheet; SourceTable = "ES Line"; SourceTableTemporary = true; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { repeater(Rows) { field(IdCtl; Rec.Id) { ApplicationArea = All; } field(NameCtl; Rec.Name) { ApplicationArea = All; } } } area(FactBoxes) { part(InfoPart; "ES Task Part") { ApplicationArea = All; SubPageLink = Id = field(Id); } } }
+    actions { area(Processing) { action(Fill) { ApplicationArea = All; trigger OnAction() begin Rec.Rows(); if Rec.FindFirst() then; CurrPage.Update(false); end; } } }
+}
 codeunit 69989 "ES Log"
 {
     SingleInstance = true;
@@ -128,6 +155,37 @@ codeunit 69988 C
         P.GoToKey(3);
         exit(R + '|' + P.NameCtl.Value());
     end;
+    procedure FindPart(): Text
+    var P: TestPage "ES Find Host"; Log: Codeunit "ES Log"; Other: Record "ES Other"; I: Integer;
+    begin
+        Other.DeleteAll();
+        for I := 1 to 4 do begin Other.Init(); Other.Id := I; Other.Note := 'N' + Format(I); Other.Insert(); end;
+        P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Next(); P.Next(); Log.Take();
+        P.Filter.SetFilter(IsHist, '=1');
+        exit(P.IdCtl.Value() + '|' + Log.Take());
+    end;
+    procedure TaskPart(): Text
+    var P: TestPage "ES Task Host"; Log: Codeunit "ES Log"; Other: Record "ES Other"; I: Integer;
+    begin
+        Other.DeleteAll();
+        for I := 1 to 4 do begin Other.Init(); Other.Id := I; Other.Note := 'N' + Format(I); Other.Insert(); end;
+        P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Next(); P.Next(); Log.Take();
+        P.Filter.SetFilter(IsHist, '=1');
+        exit(P.IdCtl.Value() + '|' + Log.Take());
+    end;
+    procedure KeepsFilter(): Text
+    var P: TestPage "ES Host";
+    begin
+        P.OpenEdit(); P.Fill.Invoke(); P.Filter.SetFilter(IsHist, 'Yes'); P.Filter.SetFilter(IsHist, '=No');
+        exit(P.Filter.GetFilter(IsHist) + '|' + Walk(P));
+    end;
+    procedure ChangedRowWithPart(): Text
+    var P: TestPage "ES Find Host";
+    begin
+        P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Next(); P.Next();
+        P.NameCtl.SetValue('X3');
+        P.Filter.SetFilter(IsHist, '=1');
+    end;
     procedure NewRow(): Text
     var P: TestPage "ES Host";
     begin
@@ -185,4 +243,40 @@ fn changed_row_is_modified_at_the_drop() {
 fn new_row_refuses() {
     let why = al_testkit::refusal(al_testkit::run_in(SRC, "C", "NewRow"));
     assert!(why.contains("New() or typed into"), "{why}");
+}
+
+// A part with OnFindRecord asks `-` for the row the dropped text lands on, once (probe 8230 cells M, host F: `F.Find:-`).
+#[test]
+fn part_with_on_find_record_asks_minus_at_the_landing() {
+    assert_eq!(
+        al_testkit::text(al_testkit::run_in(SRC, "C", "FindPart")),
+        "1|F.Find:-;"
+    );
+}
+
+// A part whose OnAfterGetCurrRecord enqueues a page background task: the completion runs before Enqueue returns (probe 8230 cells M,
+// host T: `F.AGCR:R1;F.Done:R1;F.Enq`).
+#[test]
+fn part_with_a_background_task_completes_before_enqueue_returns() {
+    assert_eq!(
+        al_testkit::text(al_testkit::run_in(SRC, "C", "TaskPart")),
+        "1|F.AGCR:1;F.Done:1;F.Enq;"
+    );
+}
+
+// The dropped text keeps a filter the test typed on the field (probe 8230 cell M sequences: `Yes` then `=No` keeps `Yes`).
+#[test]
+fn dropped_text_keeps_the_filter_on_the_field() {
+    assert_eq!(
+        al_testkit::text(al_testkit::run_in(SRC, "C", "KeepsFilter")),
+        "Yes|3:R3,4:R4,"
+    );
+}
+
+// A SetValue of a field of the row with a part on the page: BC runs the part's OnAfterGetCurrRecord at the SetValue (probe 8230
+// cell L, Changed_*), the runner does not: the drop refuses.
+#[test]
+fn drop_after_a_row_field_was_written_with_a_part_refuses() {
+    let why = al_testkit::refusal(al_testkit::run_in(SRC, "C", "ChangedRowWithPart"));
+    assert!(why.contains("after the test wrote a value into the page"), "{why}");
 }

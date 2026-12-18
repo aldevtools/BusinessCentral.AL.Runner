@@ -8,6 +8,17 @@ use al_builtins::describe::Describe;
 use al_builtins::filter::FieldFilter;
 use al_builtins::page_op::PageMethod;
 
+/// What changed the page's view (`Session::filter_changed`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FilterStep {
+    /// `SetCurrentKey` or `Ascending`.
+    Key,
+    /// `SetFilter` with a text that sets or clears a filter.
+    Text,
+    /// `SetFilter` with a text that starts with `=`: BC sets no filter and reads the view again (`filter_eq_text.rs`).
+    DroppedText,
+}
+
 impl Session {
     pub(super) fn filter_handle(&self, st: &St) -> Value {
         test_control(st.clone(), ControlTarget::Filter)
@@ -164,7 +175,7 @@ impl Session {
                 if text.trim().is_empty() {
                     rec.borrow_mut().filters.retain(|f| !(f.field == pos && f.group == 0));
                     st.borrow_mut().note_test_filter(pos, None);
-                    self.filter_changed(st, true)?;
+                    self.filter_changed(st, FilterStep::Text)?;
                     return Ok(Value::Null);
                 }
                 // A text that starts with `=` sets no filter in the cells `eq_text_sets_no_filter` measured and leaves an earlier
@@ -172,7 +183,7 @@ impl Session {
                 // corpus:"WEQ Tests"/TempWorksheet_BareFilterThenEqFilter). The page then reads its view again as after the empty text: the modify of a changed
                 // row first, all rows, the first row, the record-read triggers (assumption `testfilter-eq-text-open-edit`, probe 8230 cell L).
                 if self.eq_text_sets_no_filter(st, &rec, &table, pos, &text)? {
-                    self.filter_changed(st, true)?;
+                    self.filter_changed(st, FilterStep::DroppedText)?;
                     return Ok(Value::Null);
                 }
                 self.relation_field_no_page_filter(&rec, pos, self.field_page_open(st))?;
@@ -200,7 +211,7 @@ impl Session {
                     }
                 }
                 crate::consistent_marks::page_view_group0_follow(&rec, page_view_kept, Some(pos));
-                self.filter_changed(st, true)?;
+                self.filter_changed(st, FilterStep::Text)?;
                 Ok(Value::Null)
             }
             PageMethod::CurrentKey => {
@@ -221,13 +232,13 @@ impl Session {
                     return unsupported("TestFilter.SetCurrentKey without a matching key (error text not pinned)");
                 };
                 rec.borrow_mut().key = key;
-                self.filter_changed(st, false)?;
+                self.filter_changed(st, FilterStep::Key)?;
                 Ok(Value::Null)
             }
             PageMethod::Ascending => match args.first() {
                 Some(v) => {
                     rec.borrow_mut().ascending = ops::truthy(v)?;
-                    self.filter_changed(st, false)?;
+                    self.filter_changed(st, FilterStep::Key)?;
                     Ok(Value::Null)
                 }
                 None => Ok(Value::Boolean(rec.borrow().ascending)),
@@ -253,7 +264,8 @@ impl Session {
     /// match (corpus testpage/TestPageFilterPosition_Tests.al:SetFilter_ExcludingTheCurrentRow_*,
     /// SetFilter_EvenWhenCurrentRowStillQualifies_RepositionsToTheFirstMatch). `set_filter`: the change came from
     /// `Filter.SetFilter` (not `SetCurrentKey` or `Ascending`).
-    fn filter_changed(&mut self, st: &St, set_filter: bool) -> Result<(), Signal> {
+    fn filter_changed(&mut self, st: &St, step: FilterStep) -> Result<(), Signal> {
+        let set_filter = step != FilterStep::Key;
         let quiet_from = match set_filter {
             true => self.quiet_parts_key_before_filter(st)?,
             false => None,
@@ -277,9 +289,10 @@ impl Session {
         self.torn_down_on_error(st, r)?;
         // A card with OnFindRecord asks `-` after a TestPage filter, not `=><` as it opens (corpus:"LT DCE Tests"/DCE_TestPage_OpenEdit_Rows
         // DCE_TestPage_OpenView_Rows `OnFindRecord(-)`, DCE_TestPage_OpenEdit_Rows, DCE_TestPage_OpenView_Empty); a list keeps `=><`.
-        // A Worksheet with OnFindRecord asks `-` after a filter text as well, and lands on the first row of the new view, empty text,
-        // dropped `=` text and real filter alike (probe 8230 cell L: Cell_{T,F}_{Edit,View}_row3_*; assumption `testfilter-eq-text-open-edit`).
-        let worksheet = set_filter
+        // A Worksheet with OnFindRecord asks `-` after a dropped `=` text and lands on the first row of the view (probe 8230 cell L:
+        // Cell_{T,F}_{Edit,View}_row3_drop_*; assumption `testfilter-eq-text-open-edit`). An empty text and a real filter keep main's
+        // landing until a probe measures them as steps of their own.
+        let worksheet = step == FilterStep::DroppedText
             && self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Worksheet);
         let worksheet_find = worksheet && self.declares(st, "onfindrecord");
         let r = if worksheet_find {

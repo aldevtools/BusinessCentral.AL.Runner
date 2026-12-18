@@ -482,10 +482,13 @@ fn nb(proc: &str, args: &[&str]) -> Result<al_builtins::value::Value, al_builtin
 fn shapes_next_to_the_eq_cells_refuse_or_keep_main_filter() {
     let t = |p: &str, a: &[&str]| al_testkit::text(nb(p, a));
     let refused = |p: &str, a: &[&str]| refusal(nb(p, a));
-    assert!(refused("TempWs", &["T", "", "=Order"]).contains("shows captions"));
+    // On the temporary Worksheet the drop is a step of its own, whatever the captions, the words of the name or the test's earlier
+    // filter on the field (probe 8230 cell M, assumption `testfilter-eq-text-open-edit`): the filter stays as it was.
+    assert_eq!(t("TempWs", &["T", "", "=Order"]), "filter= rows=1,2,3,");
+    assert_eq!(t("TempWs", &["P", "", "=Credit Memo"]), "filter= rows=1,2,3,");
+    assert_eq!(t("TempWs", &["P", "<>Quote", "=Order"]), "filter=<>0 rows=2,3,");
+    // An Option is not measured there, with captions or not.
     assert!(refused("TempWs", &["K", "", "=Order"]).contains("shows captions"));
-    assert!(refused("TempWs", &["P", "", "=Credit Memo"]).contains("more than one word"));
-    assert!(refused("TempWs", &["P", "<>Quote", "=Order"]).contains("after a filter on the field"));
     assert!(refused("TempWs", &["B", "", "=Yes"]).contains("Boolean word not measured"));
     assert!(refused("TempList", &["P", "=1"]).contains("Enum ordinal"));
     assert!(refused("OpenFlt", &[]).contains("after a filter on the field"));
@@ -516,12 +519,14 @@ fn an_option_first_member_with_captions_on_a_list_refuses() {
 // and another Boolean word refuse there, as the other database shapes do.
 #[test]
 fn unmeasured_database_worksheet_texts_refuse() {
-    for (field, text) in [("O", "=Quote"), ("B", "=Yes"), ("B", "=0")] {
+    for (field, text) in [("O", "=Quote"), ("B", "=Yes")] {
         assert!(
             refusal(nb("PhysWs", &[field, text])).contains("Worksheet page over a database table"),
             "{field} {text}"
         );
     }
+    // The Boolean `=0` is the drop of probe 8230 cell L, also over a database table (assumption `testfilter-eq-text-open-edit`).
+    assert_eq!(al_testkit::text(nb("PhysWs", &["B", "=0"])), "rows=1,2,3,");
 }
 
 const GAP_SRC: &str = r#"
@@ -579,11 +584,9 @@ fn an_enum_whose_ordinals_are_not_its_positions_is_not_a_measured_cell() {
             "{t}"
         );
     }
+    // On the temporary Worksheet a member's name is a drop whatever its ordinal is (probe 8230 cell M: `=ExtVal`, `=10`).
     for t in ["=Alpha", "=Beta"] {
-        assert!(
-            refusal(gap("TempWs", t)).contains("Enum or Option that is not measured"),
-            "{t}"
-        );
+        assert_eq!(al_testkit::text(gap("TempWs", t)), "[]1,2,3,", "{t}");
     }
 }
 
@@ -650,14 +653,9 @@ fn an_enum_or_option_of_another_size_is_not_a_measured_cell() {
             "{field} {t}"
         );
     }
-    for (field, t) in [(3, "=Three"), (4, "=D")] {
-        let r = size("TempWs", field, t);
-        assert!(r.is_err(), "{field} {t}: {r:?}");
-        assert!(
-            refusal(r).contains("Enum or Option that is not measured"),
-            "{field} {t}"
-        );
-    }
+    // An enumextension member's name on the temporary Worksheet is a drop (probe 8230 cell M: `=ExtVal`); an Option of four members is not.
+    assert_eq!(al_testkit::text(size("TempWs", 3, "=Three")), "1,2,");
+    assert!(refusal(size("TempWs", 4, "=D")).contains("Enum or Option that is not measured"));
 }
 
 // An Enum of four members whose captions are its names, on a Worksheet the test opened with OpenView: the text sets no filter

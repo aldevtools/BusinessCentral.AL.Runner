@@ -377,4 +377,3 @@ fn full_read_only_page_runs() {
     assert_eq!(ran("FullRoEq0").0, expected("<>1", false));
     assert_eq!(ran("FullRoEq1SetTen").0, expected("<>4", false));
 }
-
