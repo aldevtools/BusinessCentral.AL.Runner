@@ -318,8 +318,11 @@ pub fn unsupported<T>(what: impl Into<Refusal>) -> Result<T, Signal> {
 
 /// Raises "The date is not valid." (code DateInvalid). Each caller cites the pin of its raise site.
 pub(crate) fn date_invalid<T>() -> Result<T, Signal> {
-    raise("The date is not valid.", "DateInvalid")
+    raise(DATE_INVALID.0, DATE_INVALID.1)
 }
+
+/// The message and code of [`date_invalid`], for a lowering that raises it as an IR expression.
+pub const DATE_INVALID: (&str, &str) = ("The date is not valid.", "DateInvalid");
 
 /// Raises "The operation cannot be performed on a closing date value." (code ClosingDateOperation; the text and code of a
 /// for loop over a closing date, corpus:"LT SyT Control Flow"/QX_ForLoop_DateControlVariable). Each caller cites the pin of its raise site.

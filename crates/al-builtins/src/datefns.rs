@@ -19,6 +19,8 @@ mod brackets;
 mod numbers;
 mod range;
 
+pub use range::literal_day_invalid;
+
 pub const REGISTRY: &[(&str, NativeFn)] = &[
     ("System.DMY2Date#1", dmy2date),
     ("System.CreateDateTime#1", create_datetime),
@@ -1085,8 +1087,8 @@ fn outside_range<T>() -> Result<T, Signal> {
 enum Applied {
     /// The result, a day in 0001-01-01..9999-12-31.
     Day(i32),
-    /// The last term, a step, left the range ([`range::past_edge`] decides).
-    PastEdge,
+    /// A step, edge or weekday term gave a day outside 0001-01-02..9999-12-31 ([`range::out_of_range`] decides).
+    OutOfRange,
 }
 
 /// The day a step term moves to, `None` when it leaves 0001-01-01..9999-12-31.
@@ -1104,13 +1106,12 @@ fn step(day: i32, unit: Unit, n: i32) -> Option<i32> {
 
 fn apply(terms: &[Term], from: i32) -> Result<Applied, Signal> {
     let mut day = from;
-    for (i, term) in terms.iter().enumerate() {
+    for term in terms {
         let (y, m, d) = civil_from_day(day);
         day = match *term {
             Term::Step(unit, n) => match step(day, unit, n) {
                 Some(to) => to,
-                None if i + 1 == terms.len() => return Ok(Applied::PastEdge),
-                None => return outside_range(),
+                None => return Ok(Applied::OutOfRange),
             },
             Term::Edge { unit: Unit::Day, .. } => day,
             Term::Edge { unit: Unit::Week, end } => {
@@ -1215,6 +1216,9 @@ fn apply(terms: &[Term], from: i32) -> Result<Applied, Signal> {
                 }
             }
         };
+        if range::term_out_of_range(term, day) {
+            return Ok(Applied::OutOfRange);
+        }
         if !(1..=LAST_DAY).contains(&day) {
             return outside_range();
         }
@@ -1250,6 +1254,7 @@ fn calcdate(ctx: &dyn Ctx, formula: &str, base: Option<&Value>, overload: range:
     let terms = parsed?;
     // Without a date the calculation counts from TODAY, not from WorkDate (types/
     // corpus:"Probe DateTime Int CalcDate"/CalcDateWithoutADate_UsesToday_NotWorkDate).
+    let from_today = base.is_none();
     let today = base
         .is_none()
         .then(|| ctx.today_day())
@@ -1274,15 +1279,16 @@ fn calcdate(ctx: &dyn Ctx, formula: &str, base: Option<&Value>, overload: range:
         Value::Date(n, closing) if *n > 0 => range::Base {
             day: *n,
             closing: *closing,
+            given: !from_today,
         },
         other => return plain_date(other, "CalcDate").map(|_| unreachable!()),
     };
     range::low_base(&terms, base, overload)?;
     range::year_step_too_large(formula, base, overload)?;
     match apply(&terms, base.day)? {
-        Applied::PastEdge => range::past_edge(&terms, base, overload),
+        Applied::OutOfRange => range::out_of_range(&terms, base, overload),
         Applied::Day(day) => {
-            range::first_day_result(day)?;
+            range::checked_result(day, base)?;
             Ok(Value::Date(day, range::closing_result(&terms, base, overload)))
         }
     }
