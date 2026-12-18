@@ -39,7 +39,7 @@ impl Session {
         let card_start = (before_ext.is_empty() && after.is_empty())
             .then(|| self.action_body_measured(st, idx, r))
             .flatten()
-            .and_then(|end| self.card_action_start(st).map(|start| (start, end)));
+            .and_then(|measured| self.card_action_start(st).map(|start| (start, measured)));
         let hidden_before = self.before_action_body(st, no_edit)?;
         let v = match self
             .page_action_event(st, "onbeforeactionevent", element)

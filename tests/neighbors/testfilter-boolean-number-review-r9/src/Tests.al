@@ -422,6 +422,363 @@ codeunit 52252 "R9 Tests"
     end;
 
     [Test]
+    procedure All_GoToRecordIn()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.Go.Invoke();
+        R.Get(4);
+        C.GoToRecord(R);
+        Error('OBS %1', C.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure All_GoToRecordOut()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.Go.Invoke();
+        R.Get(3);
+        if C.GoToRecord(R) then;
+        Error('OBS %1', C.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure All_ActionEnabled()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.Go.Invoke();
+        Error('OBS %1', C.Go.Enabled());
+    end;
+
+    [Test]
+    procedure All_PageCaption()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.Go.Invoke();
+        Error('OBS %1', C.Caption());
+    end;
+
+    [Test]
+    procedure All_AsBoolean()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.Go.Invoke();
+        Error('OBS %1', C.FlagCtl.AsBoolean());
+    end;
+
+    [Test]
+    procedure All_AsInteger()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.Go.Invoke();
+        Error('OBS %1', C.IdCtl.AsInteger());
+    end;
+
+    [Test]
+    procedure IdAll_SecondSame()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.GoThree.Invoke();
+        C.GoThree.Invoke();
+        Error('OBS %1', C.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure IdAll_SecondRange()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.GoThree.Invoke();
+        C.GoTwoToThree.Invoke();
+        Error('OBS %1', StrSubstNo('%1 %2', C.IdCtl.Value(), C.Filter.GetFilter(Id)));
+    end;
+
+    [Test]
+    procedure IdAll_Props()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.GoThree.Invoke();
+        Error('OBS %1', StrSubstNo('%1 %2 %3 %4', C.IdCtl.Editable(), C.TxtCtl.Visible(), C.FlagCtl.Caption(), C.Editable()));
+    end;
+
+    [Test]
+    procedure IdAll_GoToRecord()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.GoThree.Invoke();
+        R.Get(1);
+        if C.GoToRecord(R) then;
+        Error('OBS %1', C.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure IdAll_Enabled()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.GoThree.Invoke();
+        Error('OBS %1', C.GoTwoToThree.Enabled());
+    end;
+
+    [Test]
+    procedure IdAll_Caption()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.GoThree.Invoke();
+        Error('OBS %1', C.Caption());
+    end;
+
+    [Test]
+    procedure IdAll_SetFilterGet()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.GoThree.Invoke();
+        C.Filter.SetFilter(Id, '2..3');
+        Error('OBS %1', StrSubstNo('%1 %2', C.IdCtl.Value(), C.Filter.GetFilter(Id)));
+    end;
+
+    [Test]
+    procedure IdAll_AsInteger()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.GoThree.Invoke();
+        Error('OBS %1', C.IdCtl.AsInteger());
+    end;
+
+    [Test]
+    procedure Body_ModifyTxt_GoToKey_S1()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.ModifyTxt.Invoke();
+        C.GoToKey(4);
+        Error('OBS %1', C.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure Body_ModifyTxt_Previous_S1()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.ModifyTxt.Invoke();
+        if C.Previous() then;
+        Error('OBS %1', C.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure Body_GetTwo_Previous_S1()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.GetTwo.Invoke();
+        if C.Previous() then;
+        Error('OBS %1', C.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure Body_GetTwo_Previous_S4()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.GoToKey(4);
+        C.GetTwo.Invoke();
+        if C.Previous() then;
+        Error('OBS %1', C.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure Body_NextAct_AsInteger_S1()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.NextAct.Invoke();
+        Error('OBS %1', C.IdCtl.AsInteger());
+    end;
+
+    [Test]
+    procedure Body_ModifyTxt_Next_S1()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.ModifyTxt.Invoke();
+        if C.Next() then;
+        Error('OBS %1', C.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure Body_ModifyTxt_GetFilter_S1()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.ModifyTxt.Invoke();
+        Error('OBS %1', C.Filter.GetFilter(Flag));
+    end;
+
+    [Test]
+    procedure Read_UpdateFalse_Value()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.UpdateAct.Invoke();
+        Error('OBS %1', C.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure Read_UpdateFalse_Next()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.UpdateAct.Invoke();
+        if C.Next() then;
+        Error('OBS %1', C.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure Read_UpdateFalse_Close()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.UpdateAct.Invoke();
+        C.Close();
+        C.OpenView();
+        Error('OBS %1', C.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure Read_UpdateFalse_GetFilter()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.UpdateAct.Invoke();
+        Error('OBS %1', C.Filter.GetFilter(Flag));
+    end;
+
+    [Test]
+    procedure Stay_FindFirst_GoToKey()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.FindFirstAct.Invoke();
+        C.GoToKey(4);
+        Error('OBS %1', C.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure Stay_GetTwo_Enabled()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.GetTwo.Invoke();
+        Error('OBS %1', C.Go.Enabled());
+    end;
+
+    [Test]
+    procedure Stay_NextAct_GoToRecord()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.NextAct.Invoke();
+        R.Get(4);
+        C.GoToRecord(R);
+        Error('OBS %1', C.IdCtl.Value());
+    end;
+
+    [Test]
     procedure Landed_SetFilterGetFilterFlag()
     var
         R: Record "R9 Row";
@@ -445,5 +802,183 @@ codeunit 52252 "R9 Tests"
         C.Go.Invoke();
         C.TxtCtl.SetValue('x');
         Error('OBS %1', C.TxtCtl.Value());
+    end;
+
+    [Test]
+    procedure IdAll_SecondFlagBody()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.GoThree.Invoke();
+        C.Go.Invoke();
+        Error('OBS %1', C.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure All_SecondOther()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.Go.Invoke();
+        C.SecOther.Invoke();
+        Error('OBS %1', C.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure Body_ModifyTxt_First_S1()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.ModifyTxt.Invoke();
+        if C.First() then;
+        Error('OBS %1', C.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure Body_ModifyTxt_Enabled_S1()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.ModifyTxt.Invoke();
+        Error('OBS %1', C.Go.Enabled());
+    end;
+
+    [Test]
+    procedure Body_ModifyTxt_GoToRecord_S1()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.ModifyTxt.Invoke();
+        R.Get(4);
+        C.GoToRecord(R);
+        Error('OBS %1', C.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure Body_ModifyTxt_SetFilter_S1()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.ModifyTxt.Invoke();
+        C.Filter.SetFilter(Flag, '1');
+        Error('OBS %1', C.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure Body_ModifyTxt_Caption_S1()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.ModifyTxt.Invoke();
+        Error('OBS %1', C.Caption());
+    end;
+
+    [Test]
+    procedure Body_ModifyTxt_SecondInvoke_S1()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.ModifyTxt.Invoke();
+        C.Go.Invoke();
+        Error('OBS %1', C.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure Body_ModifyTxt_ControlEditable_S1()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.ModifyTxt.Invoke();
+        Error('OBS %1', C.IdCtl.Editable());
+    end;
+
+    [Test]
+    procedure Read_UpdateFalse_GoToKey()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.UpdateAct.Invoke();
+        C.GoToKey(4);
+        Error('OBS %1', C.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure Read_UpdateFalse_Previous()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.UpdateAct.Invoke();
+        if C.Previous() then;
+        Error('OBS %1', C.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure Read_UpdateFalse_AsInteger()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.UpdateAct.Invoke();
+        Error('OBS %1', C.IdCtl.AsInteger());
+    end;
+
+    [Test]
+    procedure Read_UpdateFalse_First()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.UpdateAct.Invoke();
+        if C.First() then;
+        Error('OBS %1', C.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure Read_UpdateFalse_Caption()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.UpdateAct.Invoke();
+        Error('OBS %1', C.Caption());
     end;
 }

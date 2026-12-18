@@ -28,7 +28,7 @@
 //! Assumption card-action-filtered-row-lands. Entry points: `card_action_start` and `card_lands_after_action` (by
 //! `run_action_body`).
 
-use super::card_action_body::BodyEnd;
+use super::card_action_body::{BodyEnd, Calls, Measured};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::{PageMethod, PageRecv};
@@ -51,11 +51,12 @@ impl Session {
     pub(super) fn card_lands_after_action(
         &mut self,
         st: &St,
-        start: Option<(Vec<Value>, BodyEnd)>,
+        start: Option<(Vec<Value>, Measured)>,
     ) -> Result<(), Signal> {
-        let Some((start, end)) = start else {
+        let Some((start, measured)) = start else {
             return Ok(());
         };
+        let end = measured.end;
         if !self.card_landing_page(st) {
             return Ok(());
         }
@@ -90,7 +91,7 @@ impl Session {
             rec.borrow_mut().fields = fields;
             // The runner moved Rec: the Card stands as the cells Card did after its action (`Calls_*`, start rows 1 and 4), and the calls
             // that follow are the cells (`refuse_after_card_landing`). A Card that stays keeps main state and no mark.
-            st.borrow_mut().card_landed = Some(end);
+            st.borrow_mut().card_landed = Some(measured);
         } else {
             self.mark_closed(st);
         }
@@ -189,44 +190,47 @@ impl Session {
             }
     }
 
-    /// The calls a landed Card answers (`PageState::card_landed`), by the cells `Calls_*` of corpus PR 2058 at d993559723 (HandedFilterCardLanding.al,
-    /// codeunit "TP CL Tests", end of the codeunit): GoToKey (:1730-:1831), First, Last, Previous (:1832-:1921), Close and OpenView on the
-    /// same variable (:2124-:2191) in both views; in the Boolean view also a second Invoke (:1922-:1989) and the Editable, Visible and
-    /// Caption of a control and the Editable of the page after OpenView (:2058-:2101). The runner's answers on the landed state equal the
-    /// cells' (the neighbor rows mirror them), and so is `Filter.SetFilter` (:1990-:2057). Not measured, so refused: the second Invoke and
-    /// the properties in the Integer view, the read of a Boolean field's filter after a SetFilter on it (BC reads 0, the runner `<no>`:
-    /// `refuse_get_filter_after_card_set_filter`), GoToRecord, the Find...Field calls and the rest. A page the landing closed answers as every closed page does (the cells :1922-:2191 `IdNone`: TestPageNotOpened
-    /// on each call, OpenView opens row 1), so it is never refused. The mark ends with the open: `mark_closed`, `forget_flags_at_reopen`.
+    /// The calls a landed Card answers (`PageState::card_landed`), by the cells `Calls_*` of corpus PR 2058 (HandedFilterCardLanding.al, codeunit
+    /// "TP CL Tests"; round 1 at d993559723, round 2 at 259c15ffd5) and the old cells `Card_A*`. Which calls, by the body that landed the Card
+    /// (`Calls`): after every body the reads of the landed row, Next, Filter.GetFilter and Close (the old cells :853-:973); after `Txt := 'M'`
+    /// with Modify, `Get(2)` and `Next()` also GoToKey, Previous, AsBoolean and AsInteger (`Calls_Body_*` :2810-:2907); after `SetRange(Flag, true)`
+    /// alone and `SetRange(Id, 3)` every call of the cells: GoToKey :1730-:1831, First, Last, Previous :1832-:1921, a second Invoke :1922-:1989
+    /// and :2432-:2477, Filter.SetFilter :1990-:2057, Editable, Visible and Caption of a control and Editable of the page :2058-:2123 and
+    /// :2444-:2500, Close and OpenView on the same variable :2124-:2191, GoToRecord :2502-:2518 and :2776-:2792, Enabled of an action, the page
+    /// Caption and the readers :2519-:2533 and :2793-:2807. The runner's answers on the landed state equal the cells'. Not measured, so
+    /// refused: the read of a Boolean field's filter after a SetFilter on it (BC reads 0, the runner `<no>`:
+    /// `refuse_get_filter_after_card_set_filter`), SetValue, AssertEquals, the Find...Field calls, the field readers other than Value, AsBoolean and
+    /// AsInteger, and every call after a landing through a body whose cells did not run it. A page the landing closed answers as every closed
+    /// page does (the cells `Calls_IdNone_*`: TestPageNotOpened on each call, OpenView opens row 1), so it is never refused. The mark ends with
+    /// the open: `mark_closed`, `forget_flags_at_reopen`.
     pub(super) fn refuse_after_card_landing(&self, st: &St, recv: PageRecv, name: PageMethod) -> Result<(), Signal> {
-        let Some(end) = st.borrow().card_landed else {
+        let Some(landed) = st.borrow().card_landed else {
             return Ok(());
         };
         if recv == PageRecv::Page || !st.borrow().open {
             return Ok(());
         }
-        let flag = end == BodyEnd::Flag;
-        let measured = match recv {
-            PageRecv::TestField => {
-                Self::field_read(name)
-                    || flag && matches!(name, PageMethod::Editable | PageMethod::Visible | PageMethod::Caption)
-            }
-            PageRecv::TestPage => {
-                matches!(
-                    name,
-                    PageMethod::Next
-                        | PageMethod::Previous
-                        | PageMethod::First
-                        | PageMethod::Last
-                        | PageMethod::GoToKey
-                        | PageMethod::Close
-                        | PageMethod::Filter
-                        | PageMethod::OpenView
-                        | PageMethod::OpenEdit
-                        | PageMethod::OpenNew
-                ) || flag && name == PageMethod::Editable
-            }
-            PageRecv::TestFilter => matches!(name, PageMethod::GetFilter | PageMethod::SetFilter),
-            PageRecv::TestAction => flag && name == PageMethod::Invoke,
+        let (body, all) = (landed.calls >= Calls::Body, landed.calls == Calls::All);
+        let measured = match (recv, name) {
+            (PageRecv::TestField, PageMethod::Value) => true,
+            (PageRecv::TestField, PageMethod::AsBoolean | PageMethod::AsInteger) => body,
+            (PageRecv::TestField, PageMethod::Editable | PageMethod::Visible | PageMethod::Caption) => all,
+            (PageRecv::TestPage, PageMethod::Next | PageMethod::Close | PageMethod::Filter) => true,
+            (PageRecv::TestPage, PageMethod::GoToKey | PageMethod::Previous) => body,
+            (
+                PageRecv::TestPage,
+                PageMethod::First
+                | PageMethod::Last
+                | PageMethod::GoToRecord
+                | PageMethod::Editable
+                | PageMethod::Caption
+                | PageMethod::OpenView
+                | PageMethod::OpenEdit
+                | PageMethod::OpenNew,
+            ) => all,
+            (PageRecv::TestFilter, PageMethod::GetFilter) => true,
+            (PageRecv::TestFilter, PageMethod::SetFilter) => all,
+            (PageRecv::TestAction, PageMethod::Invoke | PageMethod::Enabled) => all,
             _ => false,
         };
         if !measured {

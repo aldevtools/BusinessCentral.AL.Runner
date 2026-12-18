@@ -76,6 +76,60 @@ page 52251 "R9 Card"
                     Rec.SetRange(Id, 1, 4);
                 end;
             }
+            action(GoTwoToThree)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Id, 2, 3);
+                end;
+            }
+            action(ModifyTxt)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Flag, true);
+                    Rec.Txt := 'M';
+                    Rec.Modify();
+                end;
+            }
+            action(GetTwo)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Flag, true);
+                    Rec.Get(2);
+                end;
+            }
+            action(NextAct)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Flag, true);
+                    if Rec.Next() = 0 then;
+                end;
+            }
+            action(FindFirstAct)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Flag, true);
+                    if Rec.FindFirst() then;
+                end;
+            }
+            action(UpdateAct)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Flag, true);
+                    CurrPage.Update(false);
+                end;
+            }
             action(SecDelete)
             {
                 ApplicationArea = All;

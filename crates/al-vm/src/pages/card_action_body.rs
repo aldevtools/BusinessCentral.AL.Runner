@@ -31,6 +31,25 @@ pub(in crate::pages) enum BodyEnd {
     Id,
 }
 
+/// Which calls a landed Card answers, by the body that landed it: the cells ran different calls after different bodies
+/// (`Measured::calls_after`). Ordered: each tier answers what the one before it answers.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub(in crate::pages) enum Calls {
+    /// A body only the cells `Card_A*` ran (HCL:853-:973): the landed row read as `start` and `after` (Value), Next, GetFilter, Close.
+    Read,
+    /// The bodies `Calls_Body_*` landed through (HandedFilterCardLanding.al :2810-:2907 at 259c15ffd5): also GoToKey, Previous, AsBoolean, AsInteger.
+    Body,
+    /// The bodies `Calls_Flag_*`, `Calls_Id_*` landed through (`SetRange(Flag, true)` alone, `SetRange(Id, 3)`): every call of the cells.
+    All,
+}
+
+/// What a measured action body leaves: the end view and the calls the landed Card answers (`PageState::card_landed`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(in crate::pages) struct Measured {
+    pub end: BodyEnd,
+    pub calls: Calls,
+}
+
 /// One statement of a measured body, as the lowered IR holds it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Op {
@@ -38,6 +57,8 @@ enum Op {
     SetRangeFlag,
     /// `Rec.SetRange(Id, n)`.
     SetRangeId(i32),
+    /// `Rec.SetRange(Id, 2, 3)` (HCL page 62264 IdTwoToThree): only a second action runs it (`SECOND_INVOKE`).
+    SetRangeIdTwoToThree,
     /// `if Rec.FindFirst() then;`
     FindFirst,
     /// `if Rec.FindLast() then;`
@@ -124,14 +145,28 @@ const BODIES: &[(&[Op], BodyEnd, &str)] = &[
     ),
 ];
 
-/// The bodies the cells `Calls_Flag_Invoke_*` invoked as a second action on the landed Card (HandedFilterCardLanding.al :1922-:1959 at
-/// d993559723): `inv-same` and `inv-update`, `inv-first`, `inv-last`, `inv-modtxt`.
-const SECOND_INVOKE: &[&[Op]] = &[
-    &[SetRangeFlag],
-    &[SetRangeFlag, UpdateFalse],
-    &[SetRangeFlag, FindFirst],
-    &[SetRangeFlag, FindLast],
-    &[SetRangeFlag, TxtM, Modify],
+/// The calls the Card answers after the body `ops` landed it (`Measured::calls`): every call of the cells after `SetRange(Flag, true)` alone
+/// (`Calls_Flag_*`) and `SetRange(Id, 3)` (`Calls_Id_*`, :2186-:2807 at 259c15ffd5), those of `Calls_Body_*` (:2810-:2907) after `Txt := 'M'` with
+/// Modify, `Get(2)` and `Next()` in the Boolean view, and the reads of the old cells `Card_A*` after every other body of `BODIES`.
+fn calls_after(ops: &[Op], end: BodyEnd) -> Calls {
+    match (end, ops) {
+        (BodyEnd::Flag, [SetRangeFlag]) | (BodyEnd::Id, [SetRangeId(3)]) => Calls::All,
+        (BodyEnd::Flag, [SetRangeFlag, TxtM, Modify] | [SetRangeFlag, Get(2)] | [SetRangeFlag, NextIsZero]) => Calls::Body,
+        _ => Calls::Read,
+    }
+}
+
+/// The bodies the cells invoked as a second action on the landed Card, with the view of the Card: `Calls_Flag_Invoke_*` (HandedFilterCardLanding.al
+/// :1922-:1959 at d993559723) `inv-same`, `inv-update`, `inv-first`, `inv-last`, `inv-modtxt`; `Calls_Id_Invoke_*` (:2432-:2477 at 259c15ffd5)
+/// `inv-same` (IdThree) and `inv-range` (IdTwoToThree).
+const SECOND_INVOKE: &[(BodyEnd, &[Op])] = &[
+    (BodyEnd::Flag, &[SetRangeFlag]),
+    (BodyEnd::Flag, &[SetRangeFlag, UpdateFalse]),
+    (BodyEnd::Flag, &[SetRangeFlag, FindFirst]),
+    (BodyEnd::Flag, &[SetRangeFlag, FindLast]),
+    (BodyEnd::Flag, &[SetRangeFlag, TxtM, Modify]),
+    (BodyEnd::Id, &[SetRangeId(3)]),
+    (BodyEnd::Id, &[SetRangeIdTwoToThree]),
 ];
 
 /// The facts of the table of Rec that the cells' fields had.
@@ -183,6 +218,9 @@ impl Facts<'_> {
     }
 
     fn set_range(&self, args: &[Arg]) -> Option<Op> {
+        if let [Arg::Value(Expr::Const(Const::FieldPos(p))), Arg::Value(Expr::Const(Const::Integer(2))), Arg::Value(Expr::Const(Const::Integer(3)))] = args {
+            return (self.integer_key() == Some(*p as usize)).then_some(SetRangeIdTwoToThree);
+        }
         let [Arg::Value(Expr::Const(Const::FieldPos(p))), Arg::Value(Expr::Const(v))] = args else {
             return None;
         };
@@ -417,33 +455,43 @@ impl<'a> Observer<'a> {
 }
 
 impl Session {
-    /// The end view the OnAction routine `r` of control `idx` of page `st` leaves when its body is one the Card cells ran (module header),
+    /// What the OnAction routine `r` of control `idx` of page `st` leaves when its body is one the Card cells ran (module header),
     /// else `None`: the body, the action and the table keep main's row.
-    pub(super) fn action_body_measured(&self, st: &St, idx: usize, r: usize) -> Option<BodyEnd> {
-        self.measured_body(st, idx, r).map(|(_, end)| end)
+    pub(super) fn action_body_measured(&self, st: &St, idx: usize, r: usize) -> Option<Measured> {
+        self.measured_body(st, idx, r)
+            .map(|(ops, end)| Measured { end, calls: calls_after(ops, end) })
     }
 
     /// Before a second action runs on a Card the landing measured (`PageState::card_landed`): its body must be one the cells
-    /// `Calls_Flag_Invoke_*` invoked after a landing (`SECOND_INVOKE`), on an action with no extension trigger; any other body
+    /// invoked after a landing in that view (`SECOND_INVOKE`), on an action with no extension trigger; any other body
     /// (a Delete, an Insert, a body no cell ran) keeps the refusal.
     pub(super) fn refuse_second_invoke(&self, st: &St, idx: usize, r: usize, ext: bool) -> Result<(), Signal> {
-        if st.borrow().card_landed.is_none() {
+        let Some(landed) = st.borrow().card_landed else {
             return Ok(());
-        }
+        };
         let measured = !ext
+            && landed.calls == Calls::All
             && self
-                .measured_body(st, idx, r)
-                .is_some_and(|(ops, _)| SECOND_INVOKE.contains(&ops));
+                .routine_ops(st, idx, r)
+                .is_some_and(|ops| SECOND_INVOKE.iter().any(|(end, body)| *end == landed.end && **body == *ops));
         if measured {
             return Ok(());
         }
         unsupported(
-            "a second action on a Card the landing measured, whose body no cell invoked after a landing (HandedFilterCardLanding.al Calls_Flag_Invoke_*)",
+            "a second action on a Card the landing measured, whose body no cell invoked after a landing in that view (HandedFilterCardLanding.al Calls_Flag_Invoke_*, Calls_Id_Invoke_*)",
         )
     }
 
     /// The row of `BODIES` the OnAction routine `r` of control `idx` equals, with the facts of its table (`action_body_measured`).
     fn measured_body(&self, st: &St, idx: usize, r: usize) -> Option<(&'static [Op], BodyEnd)> {
+        let ops = self.routine_ops(st, idx, r)?;
+        let (body, end, _) = BODIES.iter().find(|(body, _, _)| **body == *ops)?;
+        Some((*body, *end))
+    }
+
+    /// The statements of the OnAction routine `r` of control `idx` as measured ops (the `Op` it is built of, each with the facts of its
+    /// table), else `None`; a Modify needs a table that runs no trigger on it.
+    fn routine_ops(&self, st: &St, idx: usize, r: usize) -> Option<Vec<Op>> {
         let engine = self.engine();
         let page = page_of(&engine, st);
         let object = st.borrow().object as usize;
@@ -468,7 +516,6 @@ impl Session {
                 .map(|s| facts.op(s))
                 .collect::<Option<Vec<_>>>()
         })?;
-        let (body, end, _) = BODIES.iter().find(|(body, _, _)| **body == *ops)?;
         if ops.contains(&Modify) {
             let rec = self.page_rec(st);
             let quiet = self.table_runs_no_trigger(table)
@@ -479,6 +526,6 @@ impl Session {
                 return None;
             }
         }
-        Some((*body, *end))
+        Some(ops)
     }
 }
