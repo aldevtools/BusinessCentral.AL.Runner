@@ -917,11 +917,6 @@ impl Session {
     }
 
     fn query_read(&mut self, def: &ir::Query, qs: &Qs) -> Result<Value, Signal> {
-        // Corpus PR 2037, FailedInsertDatabaseHookEffects.al: a buffered second Read can
-        // return a row without touching the store. Neither query read is a permitted Record.Get.
-        if let Some(read) = &mut self.tx.open.locks.failed_insert_hook_get {
-            *read = crate::stale_own_modify::HookGet::Unmeasured;
-        }
         // Read on a query that is not open returns false
         // (corpus:"Probe Query Contracts"/Query_StateMisuse_DoesNotThrow).
         // With the result unused the statement raises (corpus:"LT XpT Query Basic"/Read_BeforeOpen, Read_AfterClose).

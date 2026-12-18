@@ -26,6 +26,27 @@ pub(crate) enum HookGet {
     Unmeasured,
 }
 
+impl HookGet {
+    /// Corpus PR 2037, FailedInsertDatabaseHookEffects.al. A held TestPage row and
+    /// a buffered Query row can be read without another store access. Admit only
+    /// the calls used to inspect the callback key, set its range or issue Get.
+    /// The buffer and read checks still validate the effect of those calls.
+    pub(crate) fn note_call(&mut self, id: al_builtins::builtin_id::BuiltinId) {
+        use al_builtins::builtin_id::ids;
+        if !matches!(
+            id.written_base(),
+            ids::RECORDREF_NUMBER_1
+                | ids::RECORDREF_FIELD_2
+                | ids::FIELDREF_VALUE_1
+                | ids::FIELDREF_SETRANGE_1
+                | ids::FIELDREF_GETFILTER_1
+                | ids::RECORD_GET_1
+        ) {
+            *self = Self::Unmeasured;
+        }
+    }
+}
+
 struct DatabaseHookBuffer {
     before: RecordState,
     db_reads: u32,

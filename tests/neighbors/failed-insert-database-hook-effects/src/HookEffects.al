@@ -65,6 +65,26 @@ query 59494 "REC Hook Effect Read"
     }
 }
 
+// local object: this list holds both quantities before the database hook advances to the second row.
+page 59496 "REC Hook Held Quantities"
+{
+    PageType = List;
+    SourceTable = "REC Hook Effect Other Row";
+    SourceTableView = sorting(Id);
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Qty; Rec.Qty) { ApplicationArea = All; }
+            }
+        }
+    }
+}
+
 // local object: the observer selects and records one callback effect for this test codeunit.
 codeunit 59492 "REC Hook Effect Observer"
 {
@@ -75,6 +95,7 @@ codeunit 59492 "REC Hook Effect Observer"
         ObserveModifyOnly: Boolean;
         Observed: Integer;
         Hits: Integer;
+        Held: TestPage "REC Hook Held Quantities";
         Prepared: Query "REC Hook Effect Read";
 
     internal procedure Observe(WhenModify: Boolean; Effect: Integer)
@@ -83,6 +104,18 @@ codeunit 59492 "REC Hook Effect Observer"
         ObserveModifyOnly := WhenModify;
         Observed := 0;
         Hits := 0;
+    end;
+
+    internal procedure PreparePage()
+    begin
+        Clear(Held);
+        Held.OpenView();
+        Held.Qty.AssertEquals(123);
+    end;
+
+    internal procedure ClosePage()
+    begin
+        Held.Close();
     end;
 
     internal procedure PrepareQuery(ReadFirst: Boolean)
@@ -243,6 +276,12 @@ codeunit 59492 "REC Hook Effect Observer"
                 begin
                     CodeRow.Get(123);
                     Observed := CodeRow.Qty;
+                end;
+            19:
+                begin
+                    if not Held.Next() then
+                        Error('Expected the second list row in the database hook.');
+                    Observed := Held.Qty.AsInteger();
                 end;
         end;
     end;
@@ -574,6 +613,22 @@ codeunit 59493 "REC Hook Effect Tests"
         CheckCallback(true, 18, 789);
     end;
 
+    [Test]
+    procedure Record_Modify_DuplicateInsertCallbackHeldPageNext_Saves()
+    // CLAIM: Only the Insert hook advances the open list and reads 456. Modify saves 99 on the duplicate target.
+    begin
+        Initialize();
+        CheckCallback(false, 19, 456);
+    end;
+
+    [Test]
+    procedure Record_Modify_DuplicateModifyCallbackHeldPageNext_Saves()
+    // CLAIM: Only the Modify hook advances the open list and reads 456. Modify saves 99 on the duplicate target.
+    begin
+        Initialize();
+        CheckCallback(true, 19, 456);
+    end;
+
     local procedure Initialize()
     var
         Row: Record "REC Hook Effect Row";
@@ -629,14 +684,18 @@ codeunit 59493 "REC Hook Effect Tests"
     var
         Observer: Codeunit "REC Hook Effect Observer";
     begin
-        if Mode in [15 .. 18] then
+        if Mode in [15 .. 19] then
             SeedCallbackRead(Mode);
         SeedPair(10, 20);
         InsertRow(5);
         if Mode in [15, 16] then
             Observer.PrepareQuery(Mode = 16);
+        if Mode = 19 then
+            Observer.PreparePage();
         Observer.Observe(WhenModify, Mode);
         CopyFromScan(10, 20, true, false);
+        if Mode = 19 then
+            Observer.ClosePage();
         Observer.AssertObserved(Expected);
         AssertSaved(20);
     end;
