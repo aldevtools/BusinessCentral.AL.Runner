@@ -835,6 +835,9 @@ impl Session {
                     b.have = al_builtins::value::FieldSet::All;
                     b.unsure = al_builtins::value::FieldSet::Of(Vec::new());
                 }
+                if run && caller == ModifyCaller::Statement {
+                    self.note_statement_operation(rec);
+                }
                 let (xrec, _write_call) = self.modify_xrec(rec, run && caller == ModifyCaller::Statement);
                 let xrec = Some(xrec);
                 self.serve_modify_all_pk_xrec(caller, xrec.as_ref());
@@ -1977,6 +1980,9 @@ impl Session {
                 // (corpus:"Test Table Event Dispatch"/TableEvent_OnAfterRename_Subscriber_FiresWithOldAndNewKeys).
                 let old_fields = old.clone();
                 rec.borrow_mut().fields = new.clone().into();
+                if from_al {
+                    self.note_statement_operation(rec);
+                }
                 let (xrec, _write_call) = self.write_call_xrec(CallKind::Rename, from_al, rec, old.clone());
                 // Rename always runs the trigger; RunTrigger is true (docs/probes-needed.md).
                 self.table_event(&t, "onbeforerenameevent", rec, Some(&xrec), true, None)?;

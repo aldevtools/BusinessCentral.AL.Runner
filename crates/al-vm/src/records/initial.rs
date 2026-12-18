@@ -159,7 +159,7 @@ impl Session {
             inserted: false,
             fields_from_other: false,
             copied_in: false,
-            by_value_param: false,
+            array_element: false,
             dirty_base: None,
             is_dirty_base: al_builtins::value::DirtyBase::Fresh,
             last_modify: None,

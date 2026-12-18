@@ -77,8 +77,6 @@ pub(crate) enum ExtXrecMiss {
     NotAlStatement,
     InTryFunction,
     NoTestMethod,
-    /// A call already runs on this very record (`write_call_xrec.rs` `Session::nested_statement_miss`).
-    CallRunning,
     /// A statement runs inside a call of its table that is not a single `Insert` or `Delete` statement in its measured shape
     /// (`write_call_xrec.rs` `Session::nested_statement_miss`).
     NestedCall,
@@ -106,11 +104,10 @@ pub(crate) enum ExtXrecMiss {
 }
 
 impl ExtXrecMiss {
-    const ALL: [Self; 22] = [
+    const ALL: [Self; 21] = [
         Self::NotAlStatement,
         Self::InTryFunction,
         Self::NoTestMethod,
-        Self::CallRunning,
         Self::NestedCall,
         Self::NestedFrame,
         Self::TriggerFrame,
@@ -141,7 +138,6 @@ impl ExtXrecMiss {
             }
             Self::InTryFunction => ext_trigger_mark!("the call runs in a TryFunction"),
             Self::NoTestMethod => ext_trigger_mark!("no [Test] method runs below the call"),
-            Self::CallRunning => ext_trigger_mark!("an insert or delete already runs on this record"),
             Self::NestedCall => ext_trigger_mark!(
                 "the call that runs on a record of the table is not a single insert or delete statement in its measured shape"
             ),

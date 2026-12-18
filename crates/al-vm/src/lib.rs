@@ -1856,6 +1856,11 @@ impl Session {
                 } else {
                     (0..n).map(|_| self.default_value(el)).collect()
                 };
+                for c in &cells {
+                    if let Value::Record(rc) = c {
+                        rc.borrow_mut().array_element = true;
+                    }
+                }
                 // The elements of an array of temporary records share one temporary table: Inventory Profile
                 // Offsetting keeps demand and supply in `InventoryProfile: array[2] of Record "Inventory Profile"
                 // temporary`, fills element 1 and plans with element 2 (Base Application, Microsoft's Tests-SCM-Planning

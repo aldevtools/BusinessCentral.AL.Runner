@@ -323,7 +323,7 @@ pub(crate) mod tests {
             inserted: false,
             fields_from_other: false,
             copied_in: false,
-            by_value_param: false,
+            array_element: false,
             dirty_base: None,
             is_dirty_base: Default::default(),
             last_modify: None,

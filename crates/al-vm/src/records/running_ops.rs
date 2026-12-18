@@ -10,23 +10,26 @@
 use crate::Session;
 use crate::records::Rec;
 use al_builtins::record_op::RecordOp;
-use al_builtins::value::{RecordState, Value};
-use std::cell::RefCell;
+use al_builtins::value::RecordState;
+use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
 /// The operations of [`RunningOp`] still running (`Session::running_ops`), newest last.
 pub(crate) type RunningOps = Rc<RefCell<Vec<Rc<RunningOp>>>>;
 
-/// One running operation: the table, the record it runs on, the frame depth it started at and the row it started on.
+/// One running operation: the table, the record it runs on and the frame depth it started at. The row it runs on is no fact:
+/// the nested statement's Rec and xRec are the buffer at its call for the same row and for another (corpus PR 2358 `*_Same`,
+/// `*_Other`).
 pub(crate) struct RunningOp {
     pub(crate) table: u32,
     pub(crate) rec: Weak<RefCell<RecordState>>,
     /// `Session::frames.len()` when the operation began: a statement's own gate runs at this depth, every statement of its
     /// triggers and subscribers runs deeper.
     pub(crate) depth: usize,
-    /// The primary key and the company of the buffer when the operation began (an AutoIncrement key comes later and is read
-    /// from the buffer); `None` for a `DeleteAll`, which has no one row.
-    pub(crate) start_row: Option<(Vec<Value>, Option<String>)>,
+    /// The operation is a single statement of AL code with its triggers (`Insert(true)`, `Modify(true)`, `Delete(true)`,
+    /// `Rename`; not a row of `ModifyAll` or `DeleteAll`): set by [`Session::note_statement_operation`] at the places that
+    /// know it. The only operations the nested cells measure.
+    pub(crate) statement: Cell<bool>,
 }
 
 impl RunningOp {
@@ -56,31 +59,32 @@ impl Session {
             method,
             RecordOp::Insert | RecordOp::Modify | RecordOp::Rename | RecordOp::Delete | RecordOp::DeleteAll
         )
-        .then(|| self.begin_operation(rec, method != RecordOp::DeleteAll))
+        .then(|| self.begin_operation(rec))
     }
 
     /// Records the operation that now runs on `rec`, once, at the entry every `Insert`, `Modify`, `Rename`, `Delete` and
     /// `DeleteAll` passes (`record_op_inner`), before any check, event or trigger. Keep the guard until the operation ends.
     /// A statement's own gate (`write_call_xrec.rs`) skips the operations of its own depth, so it does not see itself.
-    fn begin_operation(&self, rec: &Rec, one_row: bool) -> RunningOpGuard {
+    fn begin_operation(&self, rec: &Rec) -> RunningOpGuard {
         let table = rec.borrow().table;
-        let start_row = one_row
-            .then(|| {
-                let def = self.engine.tables.get(table as usize)?.clone()?;
-                let r = rec.try_borrow().ok()?;
-                Some((def.primary_key(&r.fields), r.company.clone()))
-            })
-            .flatten();
         let op = Rc::new(RunningOp {
             table,
             rec: Rc::downgrade(rec),
             depth: self.frames.len(),
-            start_row,
+            statement: Cell::new(false),
         });
         self.running_ops.borrow_mut().push(op.clone());
         RunningOpGuard {
             op,
             ops: self.running_ops.clone(),
+        }
+    }
+
+    /// Marks the newest operation on `rec` as a single statement of AL code with its triggers ([`RunningOp::statement`]).
+    pub(crate) fn note_statement_operation(&self, rec: &Rec) {
+        let handle = Rc::as_ptr(rec) as usize;
+        if let Some(op) = self.running_ops.borrow().iter().rev().find(|o| o.handle() == handle) {
+            op.statement.set(true);
         }
     }
 }

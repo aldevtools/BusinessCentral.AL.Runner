@@ -53,7 +53,7 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::{AlError, Signal};
 use al_builtins::record_op::RecordOp;
-use al_builtins::value::{RecordState, RtType, Value, VersionHow, VersionVia};
+use al_builtins::value::{RecordState, Value, VersionHow, VersionVia};
 use al_data::{Store, TableDef};
 use al_ir::ObjKind;
 use std::cell::{Cell, RefCell};
@@ -963,6 +963,9 @@ impl Session {
         {
             call.subscribers_unmeasured();
         }
+        if matches!(call.scope, CallScope::Statement) {
+            self.note_statement_operation(rec);
+        }
         self.write_calls.borrow_mut().push(call.clone());
         WriteCallGuard {
             call,
@@ -985,43 +988,25 @@ impl Session {
         })
     }
 
-    /// Whether the procedure that runs the statement takes a Record by `var`. A record handed on by `var` is a transfer no cell
-    /// measures (round 4 HIGH 3); the frame knows the signature, not which record is which, so the procedure keeps main's
-    /// answer for every statement of the table's rows, whichever variable it works on.
-    fn running_in_var_record_procedure(&self) -> bool {
-        let (Some(&object), Some(frame)) = (self.frames.last(), self.call_stack.last()) else {
-            return false;
-        };
-        let routine = &self.engine.program.objects[object].routines[frame.routine];
-        (0..routine.params).any(|i| {
-            routine.by_var.get(i).copied().unwrap_or(false) && matches!(routine.locals[i].ty, RtType::Record(..))
-        })
-    }
-
-    /// The facts of a statement that runs while an operation of its table runs (corpus PR 2358 XRecNestedInsertTests.Codeunit.al: an
-    /// `Insert(true)`, `Insert(false)` or `Delete(true)` of another row on a local variable `N`, in a codeunit procedure that the
-    /// trigger of the call called, or one procedure deeper; assumption `xrec-insert-delete-call`). No operation of the table runs
-    /// ([`Self::running_ops`]): nothing to check, unless a field's `OnValidate` of the table stands in the frames from the test
-    /// method `test` up ([`ExtXrecMiss::NestedCall`]). Otherwise each running operation of the table, by equality:
-    /// - it does not run on this record (`caller`): a statement on Rec itself has no cell ([`ExtXrecMiss::CallRunning`]); a
-    ///   procedure that takes a Record by `var` has none either ([`Self::running_in_var_record_procedure`], no cell passes a
-    ///   record by `var`), whichever record the statement works on;
-    /// - a call admitted it, and it runs on another row than the statement's, by the primary key and company the operation began
-    ///   on and by those its buffer holds now (a trigger may move the buffer): the cells work on another row, and
-    ///   an operation no call admitted has no cell for a statement in its triggers or subscribers ([`ExtXrecMiss::NestedCall`]);
-    /// - the statement's record is no by-value parameter copy (`RecordState::by_value_param`): a copy of Rec a procedure got
-    ///   by value has no cell (corpus PR 2358 runs the statement on a local variable only), so it keeps main's answer
-    ///   ([`ExtXrecMiss::NestedCall`]);
-    /// - each admitted call of the table is a single `Insert` or `Delete` statement that no record method outside
-    ///   [`MEASURED_ACTS`] touched ([`ExtXrecMiss::NestedCall`]);
+    /// The facts of a statement that runs while an operation of its table runs (corpus PR 2358 XRecNestedInsertTests.Codeunit.al and
+    /// the var-transfer cells, local commit 9b5829dff, no open probe PR; assumption `xrec-insert-delete-call`). No operation of the
+    /// table runs ([`Self::running_ops`]): nothing to check, unless a field's `OnValidate` of the table stands in the frames from
+    /// the test method `test` up ([`ExtXrecMiss::NestedCall`]). Otherwise, by equality:
+    /// - the statement's record is not temporary and no element of an array of records (`RecordState::array_element`);
+    /// - each running operation of the table was admitted as a call, a single statement that no record method outside
+    ///   [`MEASURED_ACTS`] touched ([`ExtXrecMiss::NestedCall`]); an operation no call admitted has no cell for a statement in its
+    ///   triggers or subscribers;
     /// - the newest of them has its trigger right above its statement (not an event subscriber) and only procedures without
     ///   attribute, trigger or subscription above that trigger, at least one, each a codeunit's (the cells call `LT XRN Nest`; a procedure
     ///   of the table extension itself has no cell): no `Codeunit.Run`, no trigger of another table, no
     ///   subscriber ([`ExtXrecMiss::NestedFrame`]).
+    ///
+    /// No fact of the statement's record or of the row: Rec and xRec of the nested statement's triggers are the buffer at its call
+    /// for a local record or Rec, handed on by `var` or by value, through one or two procedures, on the row of the running
+    /// operation and on another (rule 1 of the cells: `EI_L1V_InsOther`, `EM_R1V_ModOther`, `ED_R2V_DelOther`; the row only
+    /// decides the error of the statement, which the database raises).
     fn nested_statement_miss(&self, test: usize, table: usize, caller: &Rec) -> Result<(), ExtXrecMiss> {
-        let table_def = self.engine.tables[table].clone();
         let (table_index, table) = (table, u32::try_from(table).ok());
-        let handle = Rc::as_ptr(caller) as usize;
         let ops = self.running_ops.borrow();
         // The operations of this table that run above the statement: its own registration, at its own depth, is no operation to it.
         let depth = self.frames.len();
@@ -1038,55 +1023,36 @@ impl Session {
                 Ok(())
             };
         }
-        if caller.borrow().temporary || caller.borrow().by_value_param || self.running_in_var_record_procedure() {
+        // A record of the cells is a normal record that is no array element (a source no cell runs).
+        if caller.borrow().temporary || caller.borrow().array_element {
             return Err(ExtXrecMiss::NestedCall);
         }
-        let nested_row = table_def.as_ref().and_then(|t| {
-            let r = caller.try_borrow().ok()?;
-            Some((t.primary_key(&r.fields), r.company.clone()))
-        });
         let calls = self.write_calls.borrow();
-        // One company, or one that cannot be told from the other: the session's own is `None`.
-        let same_row = |(ka, ca): &(Vec<Value>, Option<String>), (kb, cb): &(Vec<Value>, Option<String>)| {
-            crate::records::stale_rule::same_key(ka, kb) && (ca == cb || ca.is_none() || cb.is_none())
-        };
+        // Each running operation of the table is a single statement with its triggers (an operation no statement started
+        // has no cell for a statement in its triggers or subscribers, XRecNestedInsertObjects.al:202-207), and the call it
+        // opened, where it opened one, is on a normal record that no record method outside [`MEASURED_ACTS`] touched.
+        // Which row it runs on and which record the statement works on are no facts: Rec = xRec = the buffer at the call
+        // for the same row and another, for a local record, a by-value copy, one and two procedures, `var` and by value
+        // (cells `*_Same`, `*_Other`, `*_L1V`, `*_L1B`, `*_R1B`, `*_L2V`, `*_L2B`).
+        let mut newest = None;
         for op in operations {
-            if op.handle() == handle {
-                return Err(ExtXrecMiss::CallRunning);
-            }
-            // An operation no call admitted has no cell for a statement in its triggers or subscribers; one on the same row
-            // is a different state from the cells' other row (XRecNestedInsertObjects.al:202-207). The row is the one the
-            // operation began on and the one its buffer holds now: a trigger may move the buffer.
-            let admitted = calls.iter().any(|c| c.handle == op.handle());
-            let now = op.rec.upgrade().and_then(|rc| {
-                let r = rc.try_borrow().ok()?;
-                Some((table_def.as_ref()?.primary_key(&r.fields), r.company.clone()))
-            });
-            let other_row = match (&nested_row, &op.start_row, &now) {
-                (Some(n), Some(start), Some(now)) => !same_row(n, start) && !same_row(n, now),
-                _ => false,
-            };
-            if !admitted || !other_row {
+            if !op.statement.get() {
                 return Err(ExtXrecMiss::NestedCall);
             }
+            newest = Some(op.depth);
         }
         let running = calls
             .iter()
             .filter(|c| same_table(c.rec.upgrade().and_then(|rc| table_of(&rc)), table));
-        let mut newest = None;
         for c in running {
-            let statement =
-                matches!(c.kind, CallKind::Insert | CallKind::Delete) && matches!(c.scope, CallScope::Statement);
             let normal = c.rec.upgrade().is_some_and(|rc| !rc.borrow().temporary);
-            if !statement || !normal || c.touched.get() {
+            if !matches!(c.scope, CallScope::Statement) || !normal || c.touched.get() {
                 return Err(ExtXrecMiss::NestedCall);
             }
-            newest = Some(c);
         }
-        let Some(call) = newest else { return Ok(()) };
+        let Some(trigger_at) = newest else { return Ok(()) };
         let objects = &self.engine.program.objects;
         let routine_of = |i: usize| &objects[self.frames[i]].routines[self.call_stack[i].routine];
-        let trigger_at = call.depth;
         let above = self.frames.len();
         let trigger_runs =
             trigger_at < above && !self.call_stack[trigger_at].event && routine_of(trigger_at).is_trigger;
