@@ -4,7 +4,7 @@
 //!
 //! Reads past the window of 20 rows that run to the end of a long view: `Last` past a full window
 //! (one block, or the whole view on the scenario corpus:"PNL Last On Long List" pins,
-//! `last_reads_long_view_pinned`; any list that is not a find page, on the state it starts from, `last_walks_to_end`, assumption
+//! `last_reads_long_view_pinned`; any list, find page or not, on the state it starts from, `last_walks_to_end`, assumption
 //! `last-long-list-code`), the read `New` makes on a long list, and the open of a collapsed
 //! tree over a temporary source longer than a window. Entry points: `last_past_the_window`,
 //! `read_block_past_the_window`, `tree_open_reads_on`.
@@ -37,7 +37,7 @@ impl Session {
             return Ok(None);
         }
         let before = self.xrec_before_move(st);
-        self.read_block_past_the_window(st, whole)?;
+        self.read_block_past_the_window(st, whole, walked.is_some())?;
         if walked.is_some() {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LastLongListCode);
         }
@@ -66,23 +66,35 @@ impl Session {
     /// of exactly one window, are refused. With `pinned_rows` (the rows a pinned long view holds past the window, see
     /// `last_reads_long_view_pinned` and `tree_open_reads_on_pinned`) the reads go on to the end of the view in one go; a view
     /// that then gives more rows than that is not the pinned one and is refused (a safety net, the predicates counted the rows).
-    pub(super) fn read_block_past_the_window(&mut self, st: &St, pinned_rows: Option<usize>) -> Result<(), Signal> {
+    pub(super) fn read_block_past_the_window(
+        &mut self,
+        st: &St,
+        pinned_rows: Option<usize>,
+        guarded: bool,
+    ) -> Result<(), Signal> {
         let rec = self.page_rec(st);
-        let last = st.borrow().window[Self::WINDOW - 1].stored.clone();
-        rec.borrow_mut().fields = last.into();
+        let (last_key, last_stored) = {
+            let w = &st.borrow().window[Self::WINDOW - 1];
+            (w.key.clone(), w.stored.clone())
+        };
+        rec.borrow_mut().fields = last_stored.clone().into();
+        // The walk's rows run the expression columns as the open's do (`read_row_into_window`); `last_walks_to_end` refuses a page that has
+        // one until cell FN. The 21 to 39 rows of main's path keep main's answer: they note none (a runner issue, the same cell).
+        let controls = if guarded { self.row_expr_controls(st) } else { None };
         self.populate_current(st)?;
+        if guarded {
+            self.walk_row_undisturbed(st, &last_key, &last_stored)?;
+        }
         let mut new_rows = 0;
         loop {
             if !self.nav_next(st, 1)? {
                 break;
             }
-            let key = self.row_key(&rec)?;
-            let stored = rec.borrow().fields.to_vec();
-            self.populate_current(st)?;
-            let shown = rec.borrow().fields.to_vec();
-            st.borrow_mut()
-                .window
-                .push(crate::pages::WindowRow { key, stored, shown });
+            let row = self.read_row_into_window(st, controls.as_deref().map(Vec::as_slice))?;
+            if guarded {
+                self.walk_row_undisturbed(st, &row.key, &row.stored)?;
+            }
+            st.borrow_mut().window.push(row);
             new_rows += 1;
             match pinned_rows {
                 None if new_rows == Self::WINDOW => {
@@ -102,6 +114,24 @@ impl Session {
             return unsupported("a list of exactly one window (the reads past it are not pinned)");
         }
         Ok(())
+    }
+
+    /// The walk's own check after each row it reads: a row trigger (OnAfterGetRecord, an extension's, OnNextRecord, OnFindRecord) left
+    /// Rec on the row just read, with the plain view and the row as stored. A body that moves Rec, changes its filters or writes the row
+    /// has no cell (`docs/probes-needed.md`, `last-long-list-code`, cell TB): the walk then refuses mid-run. No body is read.
+    fn walk_row_undisturbed(&mut self, st: &St, key: &[Value], stored: &[Value]) -> Result<(), Signal> {
+        let rec = self.page_rec(st);
+        let on_row = Self::same_key(key, &self.row_key(&rec)?) && self.rec_view_is(st, 0);
+        let as_stored = on_row
+            && self
+                .stored_row(&rec)?
+                .is_some_and(|now| Self::same_values(stored, &now));
+        if as_stored {
+            return Ok(());
+        }
+        unsupported(
+            "a row trigger moved Rec, changed its view or wrote the row during the walk to the end (not measured)",
+        )
     }
 
     /// `Last` past a full window reads the last row it holds again, then every row after it in one go (corpus
@@ -172,29 +202,52 @@ impl Session {
         Ok(rows.contains(&n).then(|| n as usize - Self::WINDOW))
     }
 
-    /// `Last` on a list whose first window of 20 rows is full and whose view holds 40 rows or more past it (the one place where
+    /// `Last` on a list whose first window of 20 rows is full and whose view holds 40 rows or more in total (the one place where
     /// `read_block_past_the_window` refuses without `pinned_rows`): the client reads the last row of the window again, then every
     /// row after it, then the last row once more (assumption `last-long-list-code`, corpus PR 2357 LastOnLongListCode.al, 27 cells
     /// at 41, 61 and 100 rows; `ReadTriggerLongListCells.al` at 61 rows). The walk does not read the row count (measured at 41,
     /// 61 and 100 with no difference), the page's code, its parts, extensions, properties or how the page was opened: the entry
     /// reads only the state the walk starts from. Every fact is required:
-    /// - the page: PageType List, not a tree, on its own (not a part), declaring neither OnFindRecord nor OnNextRecord (the
-    ///   walk of such a page past 19 new rows is not measured: `docs/probes-needed.md`, `last-long-list-code`);
-    /// - the view: a stored table, the primary key, ascending, no filter, no marks (`rec_view_is`), no blank line;
+    /// - the page: PageType List, not a tree, on its own (not a part). A page with OnFindRecord and OnNextRecord walks the same
+    ///   way: `read_block_past_the_window` asks OnNextRecord(1) per row and `last_past_the_window` asks OnFindRecord('=') once
+    ///   at the end (LastOnLongListFindPage.al of the probe, BC 27.5, 28.5 and 29.0 equal: `R20;N(1)=1;R21;...;R<last>;N(1)=0;F(=)=Yes;R<last>;C<last>`);
+    /// - the view: a table the program stores (`source_is_platform_table`), no column whose source is an expression
+    ///   (`expression_columns`, cell FN), the primary key, ascending, no filter, no marks (`rec_view_is`), no blank line;
+    /// - how it came to be: opened by the test or run modally (cell RT), the test having made only the calls of `CALLS` since (cell PC);
     /// - where it stands: on the first row of the view, the window the first 20 rows as stored, nothing typed.
     ///
-    /// The rows the view holds past the window, else `None`: the answer of `last_reads_long_view_pinned` or the earlier behavior.
+    /// A row trigger that moves Rec, changes its view or writes the row is not read from its body: `walk_row_undisturbed` checks the
+    /// state after each row (cell TB). The rows the view holds past the window, else `None`: the answer of `last_reads_long_view_pinned` or the earlier behavior.
     fn last_walks_to_end(&mut self, st: &St) -> Result<Option<usize>, Signal> {
+        // The calls the test made since the open: reads and moves inside the rows the client holds (corpus:"LT ListRows OpenAG"/
+        // OpenView_OnlyRec5Rows_ReadsAtOpen, "LT F3 List Cursor"/Nav_TwelveRows_OpenLastPreviousFirstNext, ReadTriggerLongListCells.al:190-192),
+        // `Editable` (LastOnLongList.al:341), and this `Last`. An action, a typed value or a write has no cell (cell PC).
+        const CALLS: &[TestCall] = &[
+            TestCall::Read,
+            TestCall::Page(PageMethod::Editable),
+            TestCall::Page(PageMethod::Next),
+            TestCall::Page(PageMethod::Previous),
+            TestCall::Page(PageMethod::First),
+            TestCall::Page(PageMethod::Last),
+        ];
         let rec = self.page_rec(st);
-        let shape = self.is_list_page(st)
+        // The routes with a cell: OpenView and OpenEdit of the test, a Page variable or the static RunModal (LastOnLongList.al:253-411,
+        // LastOnLongListCode.al). A page run by `Page.Run` and caught by a trap or a handler has none (cell RT).
+        let route = {
+            let s = st.borrow();
+            s.opened_by_test || s.modal
+        };
+        let shape = route
+            && self.is_list_page(st)
             && self.tree_indentation(st).is_none()
             && st.borrow().host.is_none()
             && !st.borrow().new_line
             && !rec.borrow().temporary
-            && !self.declares(st, "onfindrecord")
-            && !self.declares(st, "onnextrecord")
-            && self.rec_view_is(st, 0);
-        if !shape {
+            && self.rec_view_is(st, 0)
+            && Self::test_calls_since_open_only(st, CALLS);
+        // A table the platform computes (cell VT) and a column whose source is an expression (cell FN: `read_row_into_window` runs it
+        // for a walked row as for the open's, but no cell has it on a long list) keep main's answer.
+        if !shape || self.source_is_platform_table(&rec)? || !self.expression_columns(st).is_empty() {
             return Ok(None);
         }
         let n = self.view_row_count(st)? as usize;
@@ -202,6 +255,12 @@ impl Session {
             return Ok(None);
         }
         Ok(Some(n - Self::WINDOW))
+    }
+
+    /// Whether the table the page reads is one the platform computes.
+    fn source_is_platform_table(&mut self, rec: &Rec) -> Result<bool, Signal> {
+        let table = self.table(rec)?;
+        Ok(self.store.is_virtual(&table))
     }
 
     /// Whether the page stands as a pinned long view does right after it opened: on the first row of the view, a stored row with
@@ -257,7 +316,7 @@ impl Session {
         };
         let rec = self.page_rec(st);
         let opened_on = rec.borrow().fields.clone();
-        self.read_block_past_the_window(st, Some(rows))?;
+        self.read_block_past_the_window(st, Some(rows), false)?;
         rec.borrow_mut().fields = opened_on;
         Ok(())
     }

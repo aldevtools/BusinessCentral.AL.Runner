@@ -341,6 +341,25 @@ impl Session {
         Ok(())
     }
 
+    /// The one read of a row the client takes into its window, for the open and for the walk past the window
+    /// (`long_view.rs`): the row's key and stored fields, then OnAfterGetRecord, then the expression columns `controls`
+    /// (`row_expr_controls`) and what the row shows.
+    pub(super) fn read_row_into_window(
+        &mut self,
+        st: &St,
+        controls: Option<&[usize]>,
+    ) -> Result<crate::pages::WindowRow, Signal> {
+        let rec = self.page_rec(st);
+        let key = self.row_key(&rec)?;
+        let stored = rec.borrow().fields.to_vec();
+        self.populate_window_row(st)?;
+        if let Some(controls) = controls {
+            self.note_row_exprs(st, key.clone(), controls)?;
+        }
+        let shown = rec.borrow().fields.to_vec();
+        Ok(crate::pages::WindowRow { key, stored, shown })
+    }
+
     /// Populates the current row: the control expressions, then OnAfterGetRecord.
     pub(super) fn populate_current(&mut self, st: &St) -> Result<(), Signal> {
         st.borrow_mut().dirty = false;
@@ -486,17 +505,7 @@ impl Session {
             s.row_exprs_live = row_exprs.is_some();
         }
         for i in 0..Self::WINDOW {
-            let key = self.row_key(&rec)?;
-            let stored = rec.borrow().fields.to_vec();
-            self.populate_window_row(st)?;
-            if let Some(controls) = &row_exprs {
-                self.note_row_exprs(st, key.clone(), controls)?;
-            }
-            keys.push(crate::pages::WindowRow {
-                key,
-                stored,
-                shown: rec.borrow().fields.to_vec(),
-            });
+            keys.push(self.read_row_into_window(st, row_exprs.as_deref().map(Vec::as_slice))?);
             if i + 1 == Self::WINDOW {
                 break;
             }

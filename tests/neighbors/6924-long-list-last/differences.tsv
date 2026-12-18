@@ -23,3 +23,15 @@ NB LL Tests::NoPart_StaticRunModal_41Rows_Last	ASSUMED last-long-list-code (corp
 NB LL Tests::NoPart_OpenEdit_41Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListCode.al NoPart_OpenView_41Rows_Last: the page is Editable = false, so the OpenEdit shows no blank line)
 # On main the 41-row tests before it in the codeunit are refused, which flags the later passes; on the head they run.
 NB LL Tests::NoPart_OpenView_25Rows_Last	PINNED corpus:"LT PnF Find List Moves"/FindList_Ascending_25Rows
+# The find page (OnFindRecord and OnNextRecord that pass through to Rec, OnAfterGetRecord, OnAfterGetCurrRecord): the walk of
+# LastOnLongListFindPage.al (the probe branch of corpus PR 2357, not pushed yet), 27.5, 28.5 and 29.0 equal. Main refuses from 40 rows.
+NB LL Tests::FindFull_OpenView_41Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFindPage.al Traced_OpenView_41Rows_Last `47:`)
+NB LL Tests::FindFull_OpenView_100Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFindPage.al Traced_OpenView_100Rows_Last `165:`)
+NB LL Tests::FindFull_LookupVar_61Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFindPage.al Traced_LookupVar_61Rows_Last `87:`)
+# A part and a page extension on a find page: the two measured steps in a row (the walk of the find page, the part's follow to the last
+# row and the extension's OnAfterGetRecord per row, LastOnLongListCode.al PartExt cells); the order of their triggers against OnFindRecord has no cell.
+NB LL Tests::FindPart_OpenView_41Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFindPage.al Traced_OpenView_41Rows_Last, then LastOnLongListCode.al Part_OpenView_41Rows_Last)
+NB LL Tests::FindExt_OpenView_41Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFindPage.al Traced_OpenView_41Rows_Last, then LastOnLongListCode.al PartExt_OpenView_41Rows_Last)
+# A row trigger that changes the view of Rec during the walk: main ran the 41 rows on a shortened view (it reads the 10 rows to row 30 as one
+# block and shows row 30); the head refuses in the walk (no cell for a body that moves Rec, filters it or writes the row: cell TB).
+NB LL Refused::MovesView_OpenView_41Rows_Last	REFUSED a row trigger moved Rec

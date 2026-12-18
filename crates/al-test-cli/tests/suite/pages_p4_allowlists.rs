@@ -21,7 +21,8 @@
 //! `Last` past a full window on any list that starts from the state of `long_view.rs` `last_walks_to_end` (assumption
 //! `last-long-list-code`, corpus PR 2357: the walk does not read the row count, the page's code, parts, extensions,
 //! actions, subscribers or properties) also runs: View40_T, ExtPage45View_T, SubPage45View_T, View101_T, NSub45_T, NMan45_T,
-//! NPart45_T, NFn45_T, NView101_T, Act45View_T, Cap45View_T, LookupVar101_T, LookupVarEditable45_T, StaticModal45_T.
+//! NPart45_T, NView101_T, Act45View_T, Cap45View_T, LookupVar101_T, LookupVarEditable45_T, StaticModal45_T. A function column on the page (NFn45_T), a row trigger that changes Rec's view or writes the row, an action since the
+//! open and a table the platform computes keep main's refusal.
 //!
 //! Everything else keeps main's outcome: a filter, a descending view, a table with triggers, a Rec OnOpenPage moved, three
 //! tree levels, a non-modal Page.Run, a blank key, another typing order.

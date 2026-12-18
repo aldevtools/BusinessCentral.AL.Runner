@@ -626,6 +626,25 @@ impl Session {
         true
     }
 
+    /// The expression columns of the page: its own controls of the repeater whose source is an expression, but those the page
+    /// keeps across its refreshes (`kept_controls`) and elements of a page array. The one filter of `row_expr_controls` (the
+    /// open's rows) and of `long_view.rs` `last_walks_to_end`, which refuses a page that has one.
+    pub(super) fn expression_columns(&mut self, st: &St) -> Vec<usize> {
+        let kept = self.kept_controls(st);
+        let engine = self.engine();
+        let page = page_of(&engine, st);
+        (0..page.controls.len())
+            .filter(|&i| {
+                let c = &page.controls[i];
+                matches!(c.binding, ir::Binding::Expr(_))
+                    && c.owner.is_none()
+                    && c.array_element.is_none()
+                    && !kept.contains(&i)
+                    && self.in_repeater(st, i)
+            })
+            .collect()
+    }
+
     /// The controls whose value list `st` keeps per row as it reads its rows (module comment), when the page's shape is pinned:
     /// the page's own controls of the repeater whose source is an expression, but those the page keeps across its refreshes
     /// (`kept_controls`) and elements of a page array.
@@ -644,19 +663,7 @@ impl Session {
         {
             return None;
         }
-        let kept = self.kept_controls(st);
-        let engine = self.engine();
-        let page = page_of(&engine, st);
-        let controls: Vec<usize> = (0..page.controls.len())
-            .filter(|&i| {
-                let c = &page.controls[i];
-                matches!(c.binding, ir::Binding::Expr(_))
-                    && c.owner.is_none()
-                    && c.array_element.is_none()
-                    && !kept.contains(&i)
-                    && self.in_repeater(st, i)
-            })
-            .collect();
+        let controls = self.expression_columns(st);
         (!controls.is_empty()).then(|| Rc::new(controls))
     }
 
