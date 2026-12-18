@@ -77,10 +77,9 @@ pub enum Virtual {
     /// A table of the platform app that is not in [`REGISTRY`]: it lowers, a temporary record of it is
     /// an ordinary temporary table, and every read or write of its persistent rows is refused.
     Unprovided,
-    /// No rows (corpus:"LT Y21 Env Columns"/Y21_Printer_NoRows Y21_Printer_NoRows).
+    /// No rows (corpus:"LT Y21 Env Columns"/Y21_Printer_NoRows).
     Printer,
-    /// No rows, and every write refused: Table Synch. Setup (al-language-onprem metadata/TableSynchSetupRows.al:275-304, 98208
-    /// TableSynchSetup_RowsAtTestTime; no row at install either, :243-273). Insert and Delete are not measured (:20).
+    /// No rows, and every write refused: Table Synch. Setup (corpus:"MD TableSync Tests"/TableSynchSetup_RowsAtTestTime, codeunit 98208; no row at install either, corpus:"MD TableSync Tests"/TableSynchSetup_AtInstallPerDatabase, corpus:"MD TableSync Tests"/TableSynchSetup_AtInstallPerCompany). Insert and Delete are not measured (the file header of corpus:"MD TableSync Tests").
     TableSynchSetup,
     /// One row, the server instance the session runs on (al-language-onprem
     /// metadata/platform-tables/Y21EnvColumnsOnPrem.al:276-301 Y21_ServerInstance_OwnRow).
@@ -271,7 +270,7 @@ pub const REGISTRY: &[(u32, &str, Provider)] = &[
     (2_000_000_184, "Tenant Media", Provider::Virtual(Virtual::TenantMedia)),
     (2_000_000_181, "Media", Provider::Virtual(Virtual::Media)),
     // An ordinary table: rows inserted, read by code (also lower case), duplicate Insert false, Count and DeleteAll
-    // (corpus:"LT PT Cloud Tables"/QX_MediaResources_ImportStreamAndBlob QX_MediaResources_ImportStreamAndBlob). The rows a tenant
+    // (corpus:"LT PT Cloud Tables"/QX_MediaResources_ImportStreamAndBlob). The rows a tenant
     // holds before any AL runs (corpus:"LT PT Cloud Tables"/QX_MediaResources_FreshTenantCodes) and the Tenant Media row of its media (corpus:"LT PT Cloud Tables"/QX_MediaResources_ImportStreamAndBlob) are refused elsewhere.
     (2_000_000_182, "Media Resources", Provider::Stored),
     (2_000_000_121, "User Property", Provider::Stored),
@@ -381,7 +380,7 @@ pub const LATER_MAJORS: &[(u32, &str, Provider)] = &[
 
 /// The registered tables of scope OnPrem whose `RecordRef.Open` depends on the target of the app that opens them
 /// (`al-vm` refs/open_target.rs): an OnPrem app opens them; from a Cloud app Document Service Scenario fails from BC 28 on
-/// and opens on BC 27 (al-language-onprem corpus:"LT PT OnPrem Tables"/Y17_PowerBIBlob_InsertModifyDelete, corpus:"LT PT OnPrem Tables"/Y17_PowerBIBlob_BlobRoundTrip, corpus:"LT PT Cloud Runner OnPrem"/CloudRunner_RefusesOnPremTables CloudRunner_RefusesOnPremTables),
+/// and opens on BC 27 (al-language-onprem corpus:"LT PT OnPrem Tables"/Y17_PowerBIBlob_InsertModifyDelete, corpus:"LT PT OnPrem Tables"/Y17_PowerBIBlob_BlobRoundTrip, corpus:"LT PT Cloud Runner OnPrem"/CloudRunner_RefusesOnPremTables),
 /// and the others are not pinned and refuse. A new provider of an OnPrem-scope table is added here with its registry row.
 pub const ONPREM_OPEN_BY_TARGET: &[u32] = &[
     2_000_000_112,

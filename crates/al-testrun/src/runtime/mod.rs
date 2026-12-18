@@ -853,10 +853,10 @@ pub(crate) struct Scratch {
     leak: Option<Arc<std::collections::BTreeSet<u32>>>,
     /// The tables of `leak` a test or the `OnRun` trigger read or wrote.
     leak_hits: std::collections::BTreeSet<u32>,
-    /// The codeunit's OnRun, tests or their handlers made a NumberSequence or IsolatedStorage call (al-vm
+    /// The kinds of NumberSequence and IsolatedStorage call the codeunit's OnRun, tests or their handlers made (al-vm
     /// `Session::storage_calls`; `carry_after.rs` `After::read_storage`, `discovery.rs` `unpinned_reach`). The other
     /// runner steps do not count, as main's static reach did not walk them.
-    storage_calls: bool,
+    storage_calls: al_vm::StorageKinds,
     /// Runner 130450 runs the codeunit and its `OnRun` can write: what OnRun left reaches the later codeunits
     /// (`corpus.rs` `onrun_writes`; run.rs sets CARRIED).
     onrun_carry: bool,
@@ -970,7 +970,7 @@ impl Scratch {
             hub_leg: Default::default(),
             leak: Default::default(),
             leak_hits: Default::default(),
-            storage_calls: false,
+            storage_calls: al_vm::StorageKinds::NONE,
             onrun_carry: Default::default(),
             driver: Default::default(),
             read_tables: Default::default(),
