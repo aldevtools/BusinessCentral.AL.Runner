@@ -545,7 +545,9 @@ impl Session {
 
     pub(super) fn bump_row_version(&mut self, t: &TableDef, rec: &Rec) -> Option<(usize, Value)> {
         let i = t.fields.iter().position(|f| f.id == 2_000_000_005)?;
-        if self.temp_never_stamps(t, rec) {
+        // Two temporary branches differ in what they keep of main. A temporary record of a table with an SQLTimestamp field takes
+        // no version and leaves no mark (pinned, `temp_never_stamps`); this early return is main's.
+        if rec.borrow().temporary && !self.engine.table_facts[t.object as usize].sql_timestamp.is_empty() {
             return None;
         }
         self.next_row_version += 1;
@@ -553,6 +555,11 @@ impl Session {
         if !rec.borrow().temporary {
             self.tx.open.row_versions.handed_out += 1;
             self.tx.open.row_versions.last = self.next_row_version;
+        }
+        // Any other temporary record counts a version and marks its row (`marked`) as on main (unmeasured, so main's result stays),
+        // but the buffer keeps its own version (pinned, `temp_never_stamps`).
+        if self.temp_never_stamps(rec) {
+            return Some((i, rec.borrow().fields[i].clone()));
         }
         let old = std::mem::replace(
             &mut rec.borrow_mut().fields[i],
@@ -588,12 +595,21 @@ impl Session {
         Ok(())
     }
 
-    /// A temporary record of a table with an SQLTimestamp field never stamps: the field and SystemRowVersion keep what the buffer
-    /// holds through Insert, Modify and Rename (0 for a new row, the database row's values for a copy of one, a value code assigned
-    /// to the field), and Init keeps them (corpus:"LT QR Temp Timestamp"/QR_Temp_InsertModifyGet, corpus:"LT QR Temp Timestamp"/QR_Temp_AssignStamp, corpus:"LT QR Temp Timestamp"/QR_Temp_CopyOfDatabaseRow, corpus:"LT QR Temp Timestamp"/QR_Temp_ModifyAllStamp).
-    /// A temporary record of a table without one is not pinned and keeps its own row versions.
-    pub(super) fn temp_never_stamps(&self, t: &TableDef, rec: &Rec) -> bool {
-        rec.borrow().temporary && !self.engine.table_facts[t.object as usize].sql_timestamp.is_empty()
+    /// A temporary record never stamps: SystemRowVersion and the SQLTimestamp fields keep what the buffer holds (0 for a new row,
+    /// the database row's values for a copy of one, a value code assigned to the field) through Insert, Modify, Rename, ModifyAll
+    /// with and without a filter or RunTrigger, DeleteAll then Insert, RecordRef writes, `:=`, Copy with and without ShareTable,
+    /// TransferFields, GetTable and SetTable, a parameter and a temporary buffer assigned to a database record; readers are
+    /// Record.SystemRowVersion, FieldRef.Value and Format, TestField, filters, keys and page controls. Pinned for a table with and
+    /// without an SQLTimestamp field (corpus:"LT QR Temp Timestamp"/QR_Temp_InsertModifyGet, QR_Temp_ModifyAllStamp;
+    /// corpus tests/al-language/record/temporary/TempRowVersionCopies.al:23-44 codeunits 76924-76927 and 76931,
+    /// TempRowVersionSingleInstance.al codeunit 76933; corpus:"LT FTS Timestamp Tests"/Field0_NotInsertedAndTemporary).
+    /// The buffer and the stored row hold that one value from the start of the write, so code that runs inside the write reads it
+    /// from every reader (pinned for the OnModify and OnDelete trigger: corpus:"TRV Shown Tests"/ModifyAll_Filtered_RunTrigger,
+    /// DeleteAll_Filtered_RunTrigger). This is the only rule about a temporary row's version: no reader has one of its own.
+    /// A table extension's OnAfter trigger and an After subscriber read that value too, by the chain rule (CLAUDE.md rule 3): the
+    /// source step is pinned at TempRowVersionCopies.al:23-44 and the After reader adds no code of its own.
+    pub(super) fn temp_never_stamps(&self, rec: &Rec) -> bool {
+        rec.borrow().temporary
     }
 
     /// The SQLTimestamp fields take the row version the write gives the row (see `sql_timestamp_before`).

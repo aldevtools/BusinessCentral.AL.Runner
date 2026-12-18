@@ -172,9 +172,9 @@ pub(super) fn leak(carry: Option<&Carried>) -> Leak {
     carry.map(|c| Arc::new(c.tables.clone()))
 }
 
-/// Why a codeunit outside the chain with handlers is refused after a member on the TestRunnerHub (`leg` 0): BC's CI
-/// runs a codeunit with handlers through another runner than the TestRunnerHub (the file header of corpus:"LT QU Codeunit A"), so whether
-/// it runs before or after the member is not pinned.
+/// Why a codeunit outside the chain with handlers is refused after a member on the TestRunnerHub
+/// (`leg` 0): the CI runs it through another runner than the TestRunnerHub (the file header of corpus:"LT QU Codeunit A"), so
+/// whether it runs before or after the member is not pinned.
 fn handlers_unpinned(lowered: &Lowered, oi: usize, leg: u8) -> Option<String> {
     (leg == 0 && has_handlers(lowered, oi)).then(|| HANDLERS_UNPINNED.to_string())
 }

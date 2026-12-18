@@ -2251,7 +2251,7 @@ impl Session {
     /// and SystemRowVersion (corpus:"LT QR Temp Timestamp"/QR_Temp_ModifyAllStamp, `shared copy insert`).
     fn init_fields(&mut self, t: &TableDef, rec: &Rec) -> al_builtins::record_fields::Fields {
         let mut fresh = self.initial_fields(t.object as usize);
-        if self.temp_never_stamps(t, rec) {
+        if self.temp_never_stamps(rec) {
             let r = rec.borrow();
             let facts = &self.engine.table_facts[t.object as usize].sql_timestamp;
             for (i, f) in t.fields.iter().enumerate() {
