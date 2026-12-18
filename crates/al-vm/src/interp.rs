@@ -97,6 +97,9 @@ impl Session {
         ret_used: bool,
         f: &mut Frame,
     ) -> Result<Value, Signal> {
+        if let Some(hook) = &mut self.tx.open.locks.failed_insert_hook_get {
+            hook.note_call(id);
+        }
         self.ret_used = ret_used;
         // The global a query method is called on, for `query_reopen`; cleared once the native returns.
         let query_call = matches!(recv, Some(Value::Query(_)));
