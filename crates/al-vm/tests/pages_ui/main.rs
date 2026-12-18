@@ -126,6 +126,7 @@ mod part_both_later_row;
 mod part_field_gate;
 mod part_find_record_both_later_row;
 mod part_host_move;
+mod part_host_state;
 mod part_keeps_row_after_update;
 mod part_kept_view;
 mod part_next_read_only;
