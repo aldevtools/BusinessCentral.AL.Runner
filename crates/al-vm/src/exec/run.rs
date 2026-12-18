@@ -514,12 +514,7 @@ impl Session {
                 // A `var` Decimal store reads the value in its register (`var_decimal_aux`).
                 Op::Aux { s, d, a } if let Some(r) = self.var_decimal_aux(&chunk.aux[s as usize], f, d, a) => r?,
                 Op::Aux { s, d, a } => self.op_aux(&chunk.aux[s as usize], f, d, a, nl)?,
-                Op::Assert {
-                    end: stop,
-                    from,
-                    lone,
-                    run_modal,
-                } => pc = self.op_assert(chunk, f, pc, stop as usize, from, (lone, run_modal))?,
+                Op::Assert { .. } => pc = self.op_assert(chunk, f, pc, op)?,
                 Op::TryArgs { end: stop, d } => pc = self.op_try_args(chunk, f, pc, stop as usize, d)?,
                 Op::ForeachInit { s } => self.op_foreach_init(&chunk.foreachs[s as usize], f, nl)?,
                 Op::ForeachNext { s, t } => {
@@ -568,15 +563,17 @@ impl Session {
     /// `refuse_pending_at_assert_end`; an `exit` with a value that left it is refused. The lowering turns every other leave into a
     /// refusal that runs where the leave would (al-sema `refuse_assert_error_leaves`).
     #[inline(never)]
-    fn op_assert(
-        &mut self,
-        chunk: &Chunk,
-        f: &mut Frame,
-        pc: usize,
-        stop: usize,
-        from: u16,
-        (lone, run_modal): (bool, bool),
-    ) -> Result<usize, Signal> {
+    fn op_assert(&mut self, chunk: &Chunk, f: &mut Frame, pc: usize, op: Op) -> Result<usize, Signal> {
+        let Op::Assert {
+            end,
+            from,
+            lone,
+            run_modal,
+        } = op
+        else {
+            unreachable!("run_range sends only Op::Assert here")
+        };
+        let stop = end as usize;
         let nl = chunk.nlocals;
         let open = self.cap_stmt_depth();
         self.tx.assert_frames.push(self.call_stack.len());
