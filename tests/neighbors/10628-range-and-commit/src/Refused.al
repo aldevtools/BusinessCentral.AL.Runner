@@ -394,3 +394,32 @@ codeunit 55687 "RC OnRun Run C"
         Calls.Read('OnRun Run C');
     end;
 }
+
+// A test that fails between the draws and a read: no cell of corpus PRs 2260 and 2286 has one, so the read keeps main's
+// refusal (review of PR 10908, MED 3).
+codeunit 55791 "RC Failed Between C"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Steps('Failed Between C', 'R3');
+    end;
+
+    [Test]
+    procedure B_Fails()
+    begin
+        if Calls.Read('Failed Between C') = 0 then;
+        Error('on purpose');
+    end;
+
+    [Test]
+    procedure C_Reads()
+    begin
+        Calls.Expect('Failed Between C', 3);
+    end;
+}
