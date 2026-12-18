@@ -685,9 +685,7 @@ impl Session {
                 if let Some(first) = keys.first() {
                     rec.borrow_mut().fields = first.stored.clone().into();
                 }
-                if !st.borrow().landed_from_view_start {
-                    self.nav_next(st, -1)?;
-                }
+                self.step_back_unless_landed(st)?;
                 if ascending_find_list_ended {
                     st.borrow_mut().view_read_to_end = true;
                 }

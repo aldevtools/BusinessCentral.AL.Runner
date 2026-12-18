@@ -247,6 +247,14 @@ impl Session {
         }
     }
 
+    /// The open read's tail asks OnNextRecord(-1) once, except in a landing from the view's start (probe 8230 cell L, Cell_F_*_drop_*).
+    pub(super) fn step_back_unless_landed(&mut self, st: &St) -> Result<(), Signal> {
+        if st.borrow().landed_from_view_start {
+            return Ok(());
+        }
+        self.nav_next(st, -1).map(drop)
+    }
+
     /// A landing whose window starts at the first row of the view (`landed_from_view_start`).
     fn land_from_view_start(&mut self, st: &St) -> Result<(), Signal> {
         st.borrow_mut().landed_from_view_start = true;
