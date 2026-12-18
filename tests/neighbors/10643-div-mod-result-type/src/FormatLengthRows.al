@@ -20,7 +20,7 @@ codeunit 73003 "NB10643 Format Length Rows"
             Error('expected %1, got %2', Expected, Actual);
     end;
 
-    // Integer cells (corpus branch p1218-format-cells-10661, FormatIntegerLengths.al; the same on BC 27.5, 28.5 and 29.0): the text is
+    // Integer cells (corpus branch p1218-format-cells-10661, FormatIntegerLengths.al; the same on every measured major): the text is
     // right-aligned in the length and cut to its first characters when longer, in format 9, 0 and none.
     [Test]
     procedure Format_Integer_Std9_LongerLength()
