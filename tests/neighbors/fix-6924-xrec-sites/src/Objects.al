@@ -139,7 +139,7 @@ table 56300 "NXS Row"
             15:
                 OnRecUnbound(Rec, IsHandled, CurrFieldNo);
             16:
-                OnRecFullUnbound(Rec, IsHandled, CurrFieldNo);
+                OnRecFullUnbound(Rec, IsHandled);
         end;
     end;
 
@@ -196,7 +196,7 @@ table 56300 "NXS Row"
     end;
 
     [IntegrationEvent(false, false)]
-    local procedure OnRecFullUnbound(var Row: Record "NXS Row"; var IsHandled: Boolean; CallingFieldNo: Integer)
+    local procedure OnRecFullUnbound(var Row: Record "NXS Row"; var IsHandled: Boolean)
     begin
     end;
 
@@ -334,9 +334,9 @@ codeunit 56304 "NXS Subs"
         Row.HandOn();
     end;
 
-    // The reader declares all parameters; the other running subscriber (NXS Subs Other Unbound) declares only the record.
+    // The event has two parameters. The reader declares both; the other running subscriber (NXS Subs Other Unbound) declares only the record.
     [EventSubscriber(ObjectType::Table, Database::"NXS Row", 'OnRecFullUnbound', '', false, false)]
-    local procedure RecFullUnbound(var Row: Record "NXS Row"; var IsHandled: Boolean; CallingFieldNo: Integer)
+    local procedure RecFullUnbound(var Row: Record "NXS Row"; var IsHandled: Boolean)
     begin
         Row.HandOn();
     end;
