@@ -2,7 +2,7 @@
 // Fixtures used: local behavior-defining objects
 // BC versions: 27, 28, 29
 // Matrix: 0, 1, 2 and 257 PackageCode assertions, a Description assertion, scans without drilldown,
-// 1, 2, 256 and 257 Scan or Description reads, host writes and First before a linked drilldown.
+// reads and assertions on all host controls, writes and First with 1, 2 and 257 headers before drilldown.
 // Not measured: Other page types, custom navigation, propagation modes, and SetValue on the scan variable.
 
 // local object: the saved Document, linked CardPart, layout extension and scan control are the measured shape.
@@ -487,6 +487,194 @@ codeunit 59061 "PAG OpenNew Drilldown Tests"
 
         Header.Get('HOST');
         Header.TestField("Scanned Package", Expected);
+        Document.Close();
+    end;
+
+    [Test]
+    procedure Scan_NoRead_UsesSecondPackage()
+    var
+        Document: TestPage "PAG ON Refresh Document";
+    begin
+        Initialize();
+        StartScan(Document);
+        if Document.No.Value() <> 'HOST' then
+            Error('Expected No to show HOST after the first scan.');
+        CheckScanAfterDrilldown(Document, 'SECOND');
+    end;
+
+    [Test]
+    procedure Scan_PackageCodeRead_UsesSecondPackage()
+    var
+        Document: TestPage "PAG ON Refresh Document";
+    begin
+        Initialize();
+        StartScan(Document);
+        if Document.PackageCode.Value() <> 'FIRST' then
+            Error('Expected PackageCode to show FIRST after the first scan.');
+        CheckScanAfterDrilldown(Document, 'SECOND');
+    end;
+
+    [Test]
+    procedure Scan_ScannedPackageRead_UsesSecondPackage()
+    var
+        Document: TestPage "PAG ON Refresh Document";
+    begin
+        Initialize();
+        StartScan(Document);
+        if Document.ScannedPackage.Value() <> 'FIRST' then
+            Error('Expected ScannedPackage to show FIRST after the first scan.');
+        CheckScanAfterDrilldown(Document, 'SECOND');
+    end;
+
+    [Test]
+    procedure Scan_NoAssertion_UsesSecondPackage()
+    var
+        Document: TestPage "PAG ON Refresh Document";
+    begin
+        Initialize();
+        StartScan(Document);
+        Document.No.AssertEquals('HOST');
+        CheckScanAfterDrilldown(Document, 'SECOND');
+    end;
+
+    [Test]
+    procedure Scan_ScannedPackageAssertion_UsesSecondPackage()
+    var
+        Document: TestPage "PAG ON Refresh Document";
+    begin
+        Initialize();
+        StartScan(Document);
+        Document.ScannedPackage.AssertEquals('FIRST');
+        CheckScanAfterDrilldown(Document, 'SECOND');
+    end;
+
+    [Test]
+    procedure Scan_ScanAssertion_UsesSecondPackage()
+    var
+        Document: TestPage "PAG ON Refresh Document";
+    begin
+        Initialize();
+        StartScan(Document);
+        Document.Scan.AssertEquals('');
+        CheckScanAfterDrilldown(Document, 'SECOND');
+    end;
+
+    [Test]
+    procedure Scan_FirstAlone_UsesSecondPackage()
+    var
+        Document: TestPage "PAG ON Refresh Document";
+    begin
+        Initialize();
+        StartScan(Document);
+        Document.First();
+        CheckScanAfterDrilldown(Document, 'SECOND');
+    end;
+
+    [Test]
+    procedure Scan_DescriptionReadThenFirst_UsesSecondPackage()
+    var
+        Document: TestPage "PAG ON Refresh Document";
+    begin
+        Initialize();
+        StartScan(Document);
+        if Document.Description.Value() <> 'READY' then
+            Error('Expected the saved description.');
+        Document.First();
+        CheckScanAfterDrilldown(Document, 'SECOND');
+    end;
+
+    [Test]
+    procedure Scan_DescriptionAssertionThenFirst_UsesSecondPackage()
+    var
+        Document: TestPage "PAG ON Refresh Document";
+    begin
+        Initialize();
+        StartScan(Document);
+        Document.Description.AssertEquals('READY');
+        Document.First();
+        CheckScanAfterDrilldown(Document, 'SECOND');
+    end;
+
+    [Test]
+    procedure Scan_MixedReadsAndFirst_UsesSecondPackage()
+    var
+        Document: TestPage "PAG ON Refresh Document";
+    begin
+        Initialize();
+        StartScan(Document);
+        Document.No.AssertEquals('HOST');
+        Document.First();
+        Document.Description.AssertEquals('READY');
+        Document.First();
+        Document.Scan.AssertEquals('');
+        CheckScanAfterDrilldown(Document, 'SECOND');
+    end;
+
+    [Test]
+    procedure Scan_FirstOf2_KeepsScannedHeader()
+    begin
+        Initialize();
+        CheckFirstAcrossHeaders(2, false);
+    end;
+
+    [Test]
+    procedure Scan_FirstOf2_MovesToEarlierHeader()
+    begin
+        Initialize();
+        CheckFirstAcrossHeaders(2, true);
+    end;
+
+    [Test]
+    procedure Scan_FirstOf257_KeepsScannedHeader()
+    begin
+        Initialize();
+        CheckFirstAcrossHeaders(257, false);
+    end;
+
+    [Test]
+    procedure Scan_FirstOf257_MovesToEarlierHeader()
+    begin
+        Initialize();
+        CheckFirstAcrossHeaders(257, true);
+    end;
+
+    local procedure CheckFirstAcrossHeaders(HeaderCount: Integer; Moves: Boolean)
+    var
+        Document: TestPage "PAG ON Refresh Document";
+        Header: Record "PAG ON Refresh Header";
+        Index: Integer;
+        FirstNo: Code[20];
+    begin
+        // [GIVEN] HOST sorts first unless an earlier header was inserted.
+        for Index := 1 to HeaderCount - 1 do begin
+            Header.Init();
+            Header."No." := 'Z' + Format(Index);
+            if Moves and (Index = 1) then
+                Header."No." := 'EARLIER';
+            Header."Package Code" := 'OTHER';
+            Header.Insert();
+        end;
+        StartScan(Document);
+        Document.PackageCode.AssertEquals('FIRST');
+        if Header.Count() <> HeaderCount then
+            Error('Expected %1 headers.', HeaderCount);
+        Header.FindFirst();
+        FirstNo := Header."No.";
+
+        // [WHEN] No page read intervenes between First, drilldown and the second scan.
+        Document.First();
+        Document.PackageActions.NewPackage.DrillDown();
+        Document.Scan.Value('ORDER-2');
+
+        // [THEN] The selected header receives the scan, and the original keeps its first scan if we moved.
+        Header.Get(FirstNo);
+        Header.TestField("Package Code", 'SECOND');
+        Header.TestField("Scanned Package", 'SECOND');
+        if Moves then begin
+            Header.Get('HOST');
+            Header.TestField("Package Code", 'FIRST');
+            Header.TestField("Scanned Package", 'FIRST');
+        end;
         Document.Close();
     end;
 }

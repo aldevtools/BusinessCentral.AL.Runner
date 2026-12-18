@@ -58,11 +58,10 @@ impl Session {
             h.opened_by_test && h.mode == PageMode::New && h.draft_from_open && !h.modal
         };
         let scan = if saved_open_new {
-            let Some(SavedScan::Drilling { idx, after_first }) = host.borrow_mut().saved_scan.replace(SavedScan::Spent)
-            else {
+            let Some(SavedScan::Drilling(idx)) = host.borrow_mut().saved_scan.replace(SavedScan::Spent) else {
                 return Ok(());
             };
-            if !self.saved_scan_document(&host, part, index, idx) || (after_first && self.view_row_count(&host)? != 1) {
+            if !self.saved_scan_document(&host, part, index, idx) {
                 return Ok(());
             }
             Some(idx)
@@ -328,30 +327,20 @@ pub(crate) enum SavedScan {
     Writing,
     Written(usize),
     Checking(usize),
-    PackageChecked(usize),
     Finding(usize),
-    Found(usize),
-    Drilling { idx: usize, after_first: bool },
+    Drilling(usize),
     Spent,
 }
 
 impl SavedScan {
     fn before_call(self, part: Option<usize>, call: TestCall) -> Self {
+        // Corpus PR 2373, PAGONRefreshWorker.Codeunit.al:495-680. First can keep the
+        // scanned header or move to another. At drilldown the live host and cue keys
+        // must agree. Neither the number of rows nor an earlier assertion picks the key.
         match (self, part, call) {
-            (
-                Self::Written(i) | Self::PackageChecked(i),
-                None,
-                TestCall::Read | TestCall::Other(PageMethod::AssertEquals),
-            ) => Self::Checking(i),
-            (Self::PackageChecked(i), None, TestCall::Page(PageMethod::First)) => Self::Finding(i),
-            (
-                Self::Written(idx) | Self::PackageChecked(idx) | Self::Found(idx),
-                Some(_),
-                TestCall::Other(PageMethod::DrillDown),
-            ) => Self::Drilling {
-                idx,
-                after_first: matches!(self, Self::Found(_)),
-            },
+            (Self::Written(i), None, TestCall::Read | TestCall::Other(PageMethod::AssertEquals)) => Self::Checking(i),
+            (Self::Written(i), None, TestCall::Page(PageMethod::First)) => Self::Finding(i),
+            (Self::Written(i), Some(_), TestCall::Other(PageMethod::DrillDown)) => Self::Drilling(i),
             _ => Self::Spent,
         }
     }
@@ -362,7 +351,7 @@ impl Session {
         let mut state = st.borrow_mut();
         if let Some(SavedScan::Finding(idx)) = state.saved_scan {
             state.saved_scan = Some(if matches!(answer, Ok(Value::Boolean(true))) {
-                SavedScan::Found(idx)
+                SavedScan::Written(idx)
             } else {
                 SavedScan::Spent
             });
@@ -380,17 +369,12 @@ impl Session {
             && let ControlTarget::Control(idx) = target
         {
             let engine = self.engine();
-            let name = &page_of(&engine, st).controls.get(*idx)?.name;
-            return match method {
-                PageMethod::AssertEquals if name.eq_ignore_ascii_case("PackageCode") => {
-                    Some(SavedScan::PackageChecked(scan))
-                }
-                PageMethod::AssertEquals | PageMethod::Value if name.eq_ignore_ascii_case("Description") => {
-                    Some(SavedScan::Written(scan))
-                }
-                PageMethod::Value if *idx == scan => Some(SavedScan::Written(scan)),
-                _ => None,
-            };
+            // The complete layout check in saved_scan_document limits these to the
+            // four host fields and the validated scan variable. Only success restores Written.
+            let binding = &page_of(&engine, st).controls.get(*idx)?.binding;
+            return (matches!(method, PageMethod::Value | PageMethod::AssertEquals)
+                && (*idx == scan || matches!(binding, ir::Binding::Field(_))))
+            .then_some(SavedScan::Written(scan));
         }
         let Some(TestCall::Write(idx)) = call else { return None };
         let engine = self.engine();
