@@ -386,3 +386,64 @@ pageextension 52036 "R5 Card Ext" extends "R5 Card"
         }
     }
 }
+
+// The anchor: a table with plain stored fields only, which lands (a table with a FlowField keeps main's row, so the rows above equal main).
+table 52040 "R5 Plain Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Flag; Boolean) { }
+    }
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+    }
+
+    procedure Seed()
+    var
+        I: Integer;
+    begin
+        DeleteAll();
+        for I := 1 to 4 do begin
+            Rec.Init();
+            Rec.Id := I;
+            Rec.Flag := (I mod 2) = 0;
+            Rec.Insert();
+        end;
+    end;
+}
+
+page 52041 "R5 Plain Card"
+{
+    PageType = Card;
+    SourceTable = "R5 Plain Row";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(IdCtl; Rec.Id) { ApplicationArea = All; }
+                field(FlagCtl; Rec.Flag) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Go)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Flag, true);
+                end;
+            }
+        }
+    }
+}

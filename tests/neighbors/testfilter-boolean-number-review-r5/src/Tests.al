@@ -194,4 +194,16 @@ codeunit 52037 "R5 Tests"
         C.SetTableFromGlobalAct.Invoke();
         Error('OBS %1', C.IdCtl.Value());
     end;
+
+    [Test]
+    procedure Anchor_PlainTableLands()
+    var
+        R: Record "R5 Plain Row";
+        C: TestPage "R5 Plain Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.Go.Invoke();
+        Error('OBS %1', C.IdCtl.Value());
+    end;
 }
