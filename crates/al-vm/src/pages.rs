@@ -339,6 +339,7 @@ mod modify_denied;
 pub(crate) mod modify_record_xrec;
 mod moved_onto_deleted;
 mod never_run_update;
+mod new_denied_caption;
 mod next_held_row_read;
 mod no_source_events;
 use no_source_events::NoSourceNew;
@@ -414,7 +415,7 @@ pub(crate) mod watched_calls;
 pub(crate) mod ws_trigger_order;
 pub(crate) use shown::ShownNote;
 pub(crate) use state::{
-    ActionSaveCaptions, ById, ChainRefill, ClosedBy, ControlRef, ControlTarget, Cursor, HeldAbove,
+    ActionSaveCaptions, ById, CellRoute, ChainRefill, ClosedBy, ControlRef, ControlTarget, Cursor, HeldAbove,
     LiteralClassesAtOpen, LookupKind, ModalRun, OpenEditable, PageMode, PageState, ReadBackwards, ReadUpFromLast,
     UnreadEdges, WindowRow, control_of, into_st, page_value, st_of, test_control, test_control_by_id,
 };
