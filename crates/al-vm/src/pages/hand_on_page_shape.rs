@@ -11,22 +11,21 @@
 //!   through `CELLS` (a temporary Rec of a page has no row: the cell pages that have one fill it with `Helper.FillOwn`);
 //! - no page extension, no page trigger but OnOpenPage, no control trigger but OnAction, no subscriber of the page's events
 //!   (every cell page);
-//! - controls: Group, Repeater, Action, and fields bound to a field of Rec. The cells bind Id and Name only. A field bound to
-//!   a FlowField, a FlowFilter, a Blob or Media field or a field of a table extension keeps main. A bound Normal field of the
-//!   base table of a scalar type is served: the control has no property and no trigger, so it runs no code and calculates
-//!   nothing, and the Validate's copy of Rec carries the row and the view of the Rec, not the page's bindings. That is an
-//!   argument, not a measurement, and it is the first thing to measure when a probe can;
+//! - controls: Group, Repeater, Action, and fields bound to a field of Rec. The cells bind Id (Integer) and Name (Text) only,
+//!   so a bound field is a Normal field of the base table of type Integer or Text; any other type, a FlowField, a FlowFilter, a
+//!   Blob, a Media and a field of a table extension keeps main (`bound_field_ok`; ByValueHandOnTableProcedure.al :249-406);
 //! - OnOpenPage: absent, or exactly `Rec.FilterGroup(2)`, `Rec.SetRange(<field>, true)`, `Rec.FilterGroup(0)` in that order, the
 //!   field a Boolean Normal field of the base table in no key (ByValueHandOnView.al :5963-5965, field Flag); the row `CELLS`
-//!   marks `open_filter` is the one cell with it (:2445);
+//!   marks `open_filter` is the one cell with it (:2445). The Name and Status fields of the SourceTableView are not read: a
+//!   view that does not compile is refused before a page opens;
 //! - each OnAction, with the page procedures it calls without arguments followed to the end (a procedure that calls itself
-//!   keeps main), holds over the whole chain exactly one `Rec.Validate(<Code or Text field of the base table>, <text
-//!   constant>)` (ByValueHandOnTableProcedure.al :278, ByValueHandOnView.al :5911, field Code), and before it at most one
-//!   `Rec.<Integer Normal field of the base table in no key> := <integer constant>` (:5910, field Mode); the row `CELLS` marks
-//!   `assign` is the two cells with it (:2445, :2466). No cell calls a page procedure: that hop is argued from the IR walk (the
-//!   procedure's statements are the action's statements, run in the same frame of the same instance), not measured. A second
-//!   Invoke of an action on one page instance keeps main (`PageState::hand_on_invokes`; the codeunit cells :2600-2946 measure
-//!   two Validates, no page does).
+//!   keeps main; so does a followed procedure with an attribute such as `[TryFunction]`), holds over the whole chain exactly
+//!   one `Rec.Validate(<Code Normal field of the base table in no key>, 'X')` (ByValueHandOnTableProcedure.al :278,
+//!   ByValueHandOnView.al :5911, field Code[10]), and before it at most one `Rec.<Integer Normal field of the base table in no
+//!   key> := 1` (:5910, field Mode); the row `CELLS` marks `assign` is the two cells with it (:2445, :2466). The one argued
+//!   shape, not measured: no cell calls a page procedure, so that hop is argued from the IR walk (the procedure's statements
+//!   are the action's statements, run in the same frame of the same instance). A second Invoke of an action on one page
+//!   instance keeps main (`PageState::hand_on_invokes`; the codeunit cells :2600-2946 measure two Validates, no page does).
 //!
 //! The cells' own pages call an observation codeunit (`Reader.Record`), a helper (`Helper.Pass`, `FillOwn`): a call of another
 //! object is no cell statement, so those pages keep main's answer; the served shape stands for the page without those calls.
@@ -157,24 +156,10 @@ impl Session {
         (f.stored && !f.flow_filter && f.declared_in.is_none_or(|d| d == table_object)).then_some(f)
     }
 
-    /// A control bound to field `pos`: a Normal base field of a scalar type (not a Blob or a Media).
+    /// A control bound to field `pos`: a Normal base field of the type the cells bind, Integer (Id) or Text (Name).
     fn bound_field_ok(&self, object: usize, pos: usize) -> bool {
-        self.base_normal_field(object, pos).is_some_and(|f| {
-            matches!(
-                f.ty,
-                RtType::Boolean
-                    | RtType::Integer
-                    | RtType::BigInteger
-                    | RtType::Decimal
-                    | RtType::Text(_)
-                    | RtType::Code(_)
-                    | RtType::Date
-                    | RtType::Time
-                    | RtType::DateTime
-                    | RtType::Option(_)
-                    | RtType::Enum(_)
-            )
-        })
+        self.base_normal_field(object, pos)
+            .is_some_and(|f| matches!(f.ty, RtType::Integer | RtType::Text(_)))
     }
 
     /// Whether field `pos` of the page's table is a key field.
@@ -212,8 +197,8 @@ impl Session {
     }
 
     /// OnAction `routine` of page `object`, with the page procedures it calls: `Some(assigns)` when it does exactly what the
-    /// cells' actions do to Rec (one Validate with a text constant of a Code or Text field, and before it at most one assignment
-    /// of an integer constant to an Integer field in no key), `assigns` telling whether it assigns; `None` otherwise.
+    /// cells' actions do to Rec (one Validate of a Code field in no key with 'X', and before it at most one `:= 1` of an Integer
+    /// field in no key), `assigns` telling whether it assigns; `None` otherwise.
     fn action_ok(&self, object: usize, routine: usize) -> Option<bool> {
         let mut steps = Vec::new();
         let mut active = Vec::new();
@@ -232,12 +217,12 @@ impl Session {
     fn walk_action(&self, object: usize, routine: usize, active: &mut Vec<usize>, steps: &mut Vec<Step>) -> bool {
         let o = &self.engine.program.objects[object];
         let r = &o.routines[routine];
-        if active.contains(&routine) || r.locals.len() > r.params {
+        if active.contains(&routine) || r.locals.len() > r.params || !r.attributes.is_empty() {
             return false;
         }
         active.push(routine);
         let ok = code(&r.body).all(|s| match s {
-            Stmt::Assign(Place::Field(base, pos), Expr::Const(Const::Integer(_)))
+            Stmt::Assign(Place::Field(base, pos), Expr::Const(Const::Integer(1)))
                 if self.is_page_rec(object, base)
                     && self
                         .base_normal_field(object, *pos)
@@ -251,9 +236,11 @@ impl Session {
                 let on_rec = matches!(receiver.as_deref(), Some(Arg::Ref(p)) if self.is_page_rec(object, p));
                 let validate = *id == ids::RECORD_VALIDATE_1
                     && matches!(args.as_slice(),
-                        [Arg::Value(Expr::Const(Const::FieldPos(f))), Arg::Value(Expr::Const(Const::Text(_)))]
-                            if self.base_normal_field(object, *f as usize)
-                                .is_some_and(|x| matches!(x.ty, RtType::Text(_) | RtType::Code(_))));
+                        [Arg::Value(Expr::Const(Const::FieldPos(f))), Arg::Value(Expr::Const(Const::Text(t)))]
+                            if t == "X"
+                                && self.base_normal_field(object, *f as usize)
+                                    .is_some_and(|x| matches!(x.ty, RtType::Code(_)))
+                                && !self.in_a_key(object, *f as usize));
                 if on_rec && validate {
                     steps.push(Step::Validate);
                 }

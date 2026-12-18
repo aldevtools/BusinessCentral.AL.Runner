@@ -11,10 +11,8 @@ PS Served Test::List_OpenEdit_Chain3	ASSUMED by-value-validate-hand-on (corpus P
 PS Served Test::List_OpenEdit_Chain5	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_ListSourceTableView_OpenEditFirstRow :628)	29
 PS Served Test::Card_OpenEdit_BoundNormalFields	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_CardSourceTableView_OpenEdit :426)	29
 PS Served Test::Card_OpenEdit_DelayedInsertFalse	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_CardSourceTableView_OpenEdit :426)	29
-PS Served Test::Card_OpenEdit_ValidateText	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_CardSourceTableView_OpenEdit :426)	29
 PS Served Test::List_OpenEdit_BoundNormalFields	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_ListSourceTableView_OpenEditFirstRow :628)	29
 PS Served Test::List_OpenEdit_DelayedInsertFalse	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_ListSourceTableView_OpenEditFirstRow :628)	29
-PS Served Test::List_OpenEdit_ValidateText	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_ListSourceTableView_OpenEditFirstRow :628)	29
 PS Served Test::List_OpenView_GoToKey_AssignFlagGroups	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_PageAction_ListFilteredInOnOpenPage :2445)	29
 PS Served Test::Card_TrappedRun_Assign	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_PageAction_CardRunFiltered :2466)	29
 PS Test::Card_OpenEdit_InvokeTwice	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_CardSourceTableView_OpenEdit :426; the first Validate only)	29

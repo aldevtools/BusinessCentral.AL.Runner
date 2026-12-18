@@ -30,6 +30,16 @@ table 51850 "PS Row"
             end;
         }
         field(12; Flag2; Boolean) { }
+        field(15; Amt; Decimal) { }
+        field(16; Dt; Date) { }
+        field(17; Kind; Enum "PS Kind") { }
+        field(18; KeyCode; Code[10])
+        {
+            trigger OnValidate()
+            begin
+                Check(Rec);
+            end;
+        }
         field(13; Pic; Blob) { }
         field(14; Code2; Code[10])
         {
@@ -51,6 +61,7 @@ table 51850 "PS Row"
         key(PK; Id) { Clustered = true; }
         key(ByName; Name) { }
         key(ByCnt; Cnt) { }
+        key(ByKeyCode; KeyCode) { }
         key(ByFlag2; Flag2) { }
     }
 
@@ -75,6 +86,13 @@ tableextension 51855 "PS Row Ext" extends "PS Row"
             end;
         }
     }
+}
+
+enum 51858 "PS Kind"
+{
+    Extensible = true;
+    value(0; A) { }
+    value(1; B) { }
 }
 
 codeunit 51851 "PS Sub"
@@ -2685,10 +2703,8 @@ page 51929 "PS Card BoundNormal"
             group(General) {
                 field(Id; Rec.Id) {  }
                 field(Name; Rec.Name) { }
-                field(Code; Rec.Code) { }
-                field(Note; Rec.Note) { }
                 field(Mode; Rec.Mode) { }
-                field(Flag; Rec.Flag) { }
+                field(Note; Rec.Note) { }
             }
         }
     }
@@ -3118,10 +3134,8 @@ page 51942 "PS List BoundNormal"
             repeater(Rows) {
                 field(Id; Rec.Id) {  }
                 field(Name; Rec.Name) { }
-                field(Code; Rec.Code) { }
-                field(Note; Rec.Note) { }
                 field(Mode; Rec.Mode) { }
-                field(Flag; Rec.Flag) { }
+                field(Note; Rec.Note) { }
             }
         }
     }
@@ -3460,6 +3474,832 @@ page 51952 "PS List ValidateExt"
                 trigger OnAction()
                 begin
                     Rec.Validate(ExtCode, 'X');
+                end;
+            }
+        }
+    }
+}
+
+table 51859 "PS Code Row"
+{
+    fields
+    {
+        field(1; Code; Code[10])
+        {
+            trigger OnValidate()
+            begin
+                CheckCode(Rec);
+            end;
+        }
+        field(2; Name; Text[20]) { }
+    }
+    keys { key(PK; Code) { Clustered = true; } }
+
+    procedure CheckCode(Row: Record "PS Code Row")
+    begin
+        if Row.GetFilters() <> '' then
+            Error('filtered');
+    end;
+}
+
+page 51995 "PS Code Card"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Code Row";
+    layout { area(Content) { group(General) { field(Name; Rec.Name) { } } } }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Validate(Code, 'X');
+                end;
+            }
+        }
+    }
+}
+
+page 51953 "PS Card ChainTry"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableView = sorting(Name) where(Status = const(Open));
+    layout
+    {
+        area(Content)
+        {
+            group(General) {
+                field(Id; Rec.Id) {  }
+                field(Name; Rec.Name) { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    P1();
+                end;
+            }
+        }
+    }
+
+    [TryFunction]
+    local procedure P1()
+    begin
+        Rec.Validate(Code, 'X');
+    end;
+}
+
+page 51954 "PS Card ChainTryDeep"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableView = sorting(Name) where(Status = const(Open));
+    layout
+    {
+        area(Content)
+        {
+            group(General) {
+                field(Id; Rec.Id) {  }
+                field(Name; Rec.Name) { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    P1();
+                end;
+            }
+        }
+    }
+
+    local procedure P1()
+    begin
+        P2();
+    end;
+
+    [TryFunction]
+    local procedure P2()
+    begin
+        Rec.Validate(Code, 'X');
+    end;
+}
+
+page 51955 "PS Card ValidateKeyCode"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableView = sorting(Name) where(Status = const(Open));
+    layout
+    {
+        area(Content)
+        {
+            group(General) {
+                field(Id; Rec.Id) {  }
+                field(Name; Rec.Name) { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Validate(KeyCode, 'X');
+                end;
+            }
+        }
+    }
+}
+
+page 51956 "PS Card ValidateY"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableView = sorting(Name) where(Status = const(Open));
+    layout
+    {
+        area(Content)
+        {
+            group(General) {
+                field(Id; Rec.Id) {  }
+                field(Name; Rec.Name) { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Validate(Code, 'Y');
+                end;
+            }
+        }
+    }
+}
+
+page 51957 "PS Card BoundBoolean"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableView = sorting(Name) where(Status = const(Open));
+    layout
+    {
+        area(Content)
+        {
+            group(General) {
+                field(Id; Rec.Id) {  }
+                field(Name; Rec.Name) { }
+                field(Flag; Rec.Flag) { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Validate(Code, 'X');
+                end;
+            }
+        }
+    }
+}
+
+page 51958 "PS Card BoundCode"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableView = sorting(Name) where(Status = const(Open));
+    layout
+    {
+        area(Content)
+        {
+            group(General) {
+                field(Id; Rec.Id) {  }
+                field(Name; Rec.Name) { }
+                field(Code; Rec.Code) { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Validate(Code, 'X');
+                end;
+            }
+        }
+    }
+}
+
+page 51959 "PS Card BoundDecimal"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableView = sorting(Name) where(Status = const(Open));
+    layout
+    {
+        area(Content)
+        {
+            group(General) {
+                field(Id; Rec.Id) {  }
+                field(Name; Rec.Name) { }
+                field(Amt; Rec.Amt) { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Validate(Code, 'X');
+                end;
+            }
+        }
+    }
+}
+
+page 51960 "PS Card BoundOption"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableView = sorting(Name) where(Status = const(Open));
+    layout
+    {
+        area(Content)
+        {
+            group(General) {
+                field(Id; Rec.Id) {  }
+                field(Name; Rec.Name) { }
+                field(Status; Rec.Status) { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Validate(Code, 'X');
+                end;
+            }
+        }
+    }
+}
+
+page 51961 "PS Card BoundDate"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableView = sorting(Name) where(Status = const(Open));
+    layout
+    {
+        area(Content)
+        {
+            group(General) {
+                field(Id; Rec.Id) {  }
+                field(Name; Rec.Name) { }
+                field(Dt; Rec.Dt) { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Validate(Code, 'X');
+                end;
+            }
+        }
+    }
+}
+
+page 51962 "PS Card BoundEnum"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableView = sorting(Name) where(Status = const(Open));
+    layout
+    {
+        area(Content)
+        {
+            group(General) {
+                field(Id; Rec.Id) {  }
+                field(Name; Rec.Name) { }
+                field(Kind; Rec.Kind) { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Validate(Code, 'X');
+                end;
+            }
+        }
+    }
+}
+
+page 51963 "PS List ChainTry"
+{
+    PageType = List;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableView = sorting(Name) where(Status = const(Open));
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) {
+                field(Id; Rec.Id) {  }
+                field(Name; Rec.Name) { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    P1();
+                end;
+            }
+        }
+    }
+
+    [TryFunction]
+    local procedure P1()
+    begin
+        Rec.Validate(Code, 'X');
+    end;
+}
+
+page 51964 "PS List ChainTryDeep"
+{
+    PageType = List;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableView = sorting(Name) where(Status = const(Open));
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) {
+                field(Id; Rec.Id) {  }
+                field(Name; Rec.Name) { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    P1();
+                end;
+            }
+        }
+    }
+
+    local procedure P1()
+    begin
+        P2();
+    end;
+
+    [TryFunction]
+    local procedure P2()
+    begin
+        Rec.Validate(Code, 'X');
+    end;
+}
+
+page 51965 "PS List ValidateKeyCode"
+{
+    PageType = List;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableView = sorting(Name) where(Status = const(Open));
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) {
+                field(Id; Rec.Id) {  }
+                field(Name; Rec.Name) { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Validate(KeyCode, 'X');
+                end;
+            }
+        }
+    }
+}
+
+page 51966 "PS List ValidateY"
+{
+    PageType = List;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableView = sorting(Name) where(Status = const(Open));
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) {
+                field(Id; Rec.Id) {  }
+                field(Name; Rec.Name) { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Validate(Code, 'Y');
+                end;
+            }
+        }
+    }
+}
+
+page 51967 "PS List BoundBoolean"
+{
+    PageType = List;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableView = sorting(Name) where(Status = const(Open));
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) {
+                field(Id; Rec.Id) {  }
+                field(Name; Rec.Name) { }
+                field(Flag; Rec.Flag) { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Validate(Code, 'X');
+                end;
+            }
+        }
+    }
+}
+
+page 51968 "PS List BoundCode"
+{
+    PageType = List;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableView = sorting(Name) where(Status = const(Open));
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) {
+                field(Id; Rec.Id) {  }
+                field(Name; Rec.Name) { }
+                field(Code; Rec.Code) { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Validate(Code, 'X');
+                end;
+            }
+        }
+    }
+}
+
+page 51969 "PS List BoundDecimal"
+{
+    PageType = List;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableView = sorting(Name) where(Status = const(Open));
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) {
+                field(Id; Rec.Id) {  }
+                field(Name; Rec.Name) { }
+                field(Amt; Rec.Amt) { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Validate(Code, 'X');
+                end;
+            }
+        }
+    }
+}
+
+page 51970 "PS List BoundOption"
+{
+    PageType = List;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableView = sorting(Name) where(Status = const(Open));
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) {
+                field(Id; Rec.Id) {  }
+                field(Name; Rec.Name) { }
+                field(Status; Rec.Status) { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Validate(Code, 'X');
+                end;
+            }
+        }
+    }
+}
+
+page 51971 "PS List BoundDate"
+{
+    PageType = List;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableView = sorting(Name) where(Status = const(Open));
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) {
+                field(Id; Rec.Id) {  }
+                field(Name; Rec.Name) { }
+                field(Dt; Rec.Dt) { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Validate(Code, 'X');
+                end;
+            }
+        }
+    }
+}
+
+page 51972 "PS List BoundEnum"
+{
+    PageType = List;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    SourceTableView = sorting(Name) where(Status = const(Open));
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) {
+                field(Id; Rec.Id) {  }
+                field(Name; Rec.Name) { }
+                field(Kind; Rec.Kind) { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Validate(Code, 'X');
+                end;
+            }
+        }
+    }
+}
+
+page 51973 "PS Card AssignZero"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    layout
+    {
+        area(Content)
+        {
+            group(General) {
+                field(Id; Rec.Id) {  }
+                field(Name; Rec.Name) { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Mode := 0;
+                    Rec.Validate(Code, 'X');
+                end;
+            }
+        }
+    }
+}
+
+page 51974 "PS Card AssignTwo"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    layout
+    {
+        area(Content)
+        {
+            group(General) {
+                field(Id; Rec.Id) {  }
+                field(Name; Rec.Name) { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Mode := 2;
+                    Rec.Validate(Code, 'X');
+                end;
+            }
+        }
+    }
+}
+
+page 51975 "PS Card TrapY"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PS Row";
+    layout
+    {
+        area(Content)
+        {
+            group(General) {
+                field(Id; Rec.Id) {  }
+                field(Name; Rec.Name) { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Mode := 1;
+                    Rec.Validate(Code, 'Y');
                 end;
             }
         }
@@ -3839,6 +4679,16 @@ codeunit 51853 "PS Test"
     end;
 
     [Test]
+    procedure Card_OpenEdit_ValidateText()
+    var
+        P: TestPage "PS Card ValidateText";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
     procedure Card_OpenEdit_ValidateInteger()
     var
         P: TestPage "PS Card ValidateInt";
@@ -3919,6 +4769,16 @@ codeunit 51853 "PS Test"
     end;
 
     [Test]
+    procedure List_OpenEdit_ValidateText()
+    var
+        P: TestPage "PS List ValidateText";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
     procedure List_OpenEdit_ValidateInteger()
     var
         P: TestPage "PS List ValidateInt";
@@ -3932,6 +4792,206 @@ codeunit 51853 "PS Test"
     procedure List_OpenEdit_ValidateExtensionField()
     var
         P: TestPage "PS List ValidateExt";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure Card_OpenEdit_ChainTryFunction()
+    var
+        P: TestPage "PS Card ChainTry";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure Card_OpenEdit_ChainTryFunctionDeep()
+    var
+        P: TestPage "PS Card ChainTryDeep";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure Card_OpenEdit_ValidateKeyCode()
+    var
+        P: TestPage "PS Card ValidateKeyCode";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure Card_OpenEdit_ValidateValueY()
+    var
+        P: TestPage "PS Card ValidateY";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure Card_OpenEdit_BoundBoolean()
+    var
+        P: TestPage "PS Card BoundBoolean";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure Card_OpenEdit_BoundCode()
+    var
+        P: TestPage "PS Card BoundCode";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure Card_OpenEdit_BoundDecimal()
+    var
+        P: TestPage "PS Card BoundDecimal";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure Card_OpenEdit_BoundOption()
+    var
+        P: TestPage "PS Card BoundOption";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure Card_OpenEdit_BoundDate()
+    var
+        P: TestPage "PS Card BoundDate";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure Card_OpenEdit_BoundEnum()
+    var
+        P: TestPage "PS Card BoundEnum";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure List_OpenEdit_ChainTryFunction()
+    var
+        P: TestPage "PS List ChainTry";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure List_OpenEdit_ChainTryFunctionDeep()
+    var
+        P: TestPage "PS List ChainTryDeep";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure List_OpenEdit_ValidateKeyCode()
+    var
+        P: TestPage "PS List ValidateKeyCode";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure List_OpenEdit_ValidateValueY()
+    var
+        P: TestPage "PS List ValidateY";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure List_OpenEdit_BoundBoolean()
+    var
+        P: TestPage "PS List BoundBoolean";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure List_OpenEdit_BoundCode()
+    var
+        P: TestPage "PS List BoundCode";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure List_OpenEdit_BoundDecimal()
+    var
+        P: TestPage "PS List BoundDecimal";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure List_OpenEdit_BoundOption()
+    var
+        P: TestPage "PS List BoundOption";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure List_OpenEdit_BoundDate()
+    var
+        P: TestPage "PS List BoundDate";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure List_OpenEdit_BoundEnum()
+    var
+        P: TestPage "PS List BoundEnum";
     begin
         Seed();
         P.OpenEdit();
@@ -4229,6 +5289,45 @@ codeunit 51853 "PS Test"
     end;
 
     [Test]
+    procedure Card_TrappedRun_AssignZero()
+    var
+        P: TestPage "PS Card AssignZero";
+        Row: Record "PS Row";
+    begin
+        Seed();
+        Row.SetRange(Status, Row.Status::Open);
+        P.Trap();
+        Page.Run(Page::"PS Card AssignZero", Row);
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure Card_TrappedRun_AssignTwo()
+    var
+        P: TestPage "PS Card AssignTwo";
+        Row: Record "PS Row";
+    begin
+        Seed();
+        Row.SetRange(Status, Row.Status::Open);
+        P.Trap();
+        Page.Run(Page::"PS Card AssignTwo", Row);
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure Card_TrappedRun_ValidateValueY()
+    var
+        P: TestPage "PS Card TrapY";
+        Row: Record "PS Row";
+    begin
+        Seed();
+        Row.SetRange(Status, Row.Status::Open);
+        P.Trap();
+        Page.Run(Page::"PS Card TrapY", Row);
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
     procedure Card_OpenEdit_InvokeTwice()
     var
         P: TestPage "PS Card InvokeTwice";
@@ -4270,6 +5369,20 @@ codeunit 51853 "PS Test"
         P.OpenEdit();
         P.ValidateCode.Invoke();
         P.ValidateCode2.Invoke();
+    end;
+
+    [Test]
+    procedure Card_OpenEdit_ValidateCodeInPrimaryKey()
+    var
+        P: TestPage "PS Code Card";
+        R: Record "PS Code Row";
+    begin
+        R.DeleteAll();
+        R.Code := 'A';
+        R.Name := 'A';
+        R.Insert();
+        P.OpenEdit();
+        P.ValidateCode.Invoke();
     end;
 
     // Runs on main and on head: no Validate statement, so the app compares one test on every version.
@@ -4423,16 +5536,6 @@ codeunit 51854 "PS Served Test"
     end;
 
     [Test]
-    procedure Card_OpenEdit_ValidateText()
-    var
-        P: TestPage "PS Card ValidateText";
-    begin
-        Seed();
-        P.OpenEdit();
-        P.ValidateCode.Invoke();
-    end;
-
-    [Test]
     procedure List_OpenEdit_BoundNormalFields()
     var
         P: TestPage "PS List BoundNormal";
@@ -4446,16 +5549,6 @@ codeunit 51854 "PS Served Test"
     procedure List_OpenEdit_DelayedInsertFalse()
     var
         P: TestPage "PS List DelayedFalse";
-    begin
-        Seed();
-        P.OpenEdit();
-        P.ValidateCode.Invoke();
-    end;
-
-    [Test]
-    procedure List_OpenEdit_ValidateText()
-    var
-        P: TestPage "PS List ValidateText";
     begin
         Seed();
         P.OpenEdit();
