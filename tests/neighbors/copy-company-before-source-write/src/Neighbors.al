@@ -1,5 +1,6 @@
 // Neighbors of Database.CopyCompany where a subscriber of the Company OnBeforeInsert event writes a row. Pinned: the copy of an
-// untouched source (corpus session-system/company/LtCsCombinedTests.al:109-139). The write into the source company is not
+// untouched source (corpus session-system/company/LtCsCombinedTests.al:109-139), and a write of the session company (LtCsModeTests.al
+// Before_AllEffects). The write into the source company is not
 // measured, so the head refuses it; a write into another company, or no write, copies as on main.
 table 97900 "NB CB Row"
 {
