@@ -76,7 +76,12 @@ impl Session {
 
     /// Whether `t` is the Company table.
     pub(crate) fn is_company_table(&self, t: &TableDef) -> bool {
-        self.engine.program.objects[t.object as usize].id == Some(COMPANY_TABLE)
+        self.is_company_object(t.object)
+    }
+
+    /// Whether the table of object index `object` is the Company table.
+    pub(crate) fn is_company_object(&self, object: u32) -> bool {
+        self.engine.program.objects[object as usize].id == Some(COMPANY_TABLE)
     }
 
     /// A Rename of the Company row of a company `--companies` selected is refused (ADR-046), and so is one of the

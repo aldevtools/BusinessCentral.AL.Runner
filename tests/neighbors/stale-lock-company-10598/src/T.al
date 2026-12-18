@@ -1,7 +1,7 @@
 // A Modify through a buffer made stale by another variable's committed Modify, after a LockTable (al-runner issue 10598).
 // Q1 and Q2 are the cells of corpus PR 2293, "REC Stale Lock Company"; Q3 to Q8 those of corpus PR 2313, "REC Stale Lock Company Beside".
 // E_ tests: the shapes of corpus PR 2325, "REC FailEd Stale Lock Tests". Refused_ tests: shapes beside such a lock that no cell has.
-// RefLock_ tests: a RecordRef lock beside a step no cell has.
+// RefLock_ tests: a RecordRef lock beside a step no cell has. ThirdCompany_ tests: a lock in a third company, as on main.
 table 53100 "SLC Row"
 {
     fields
@@ -24,6 +24,30 @@ table 53102 "SLC Side"
     keys
     {
         key(PK; "No.") { Clustered = true; }
+    }
+}
+
+table 53103 "SLC Rel"
+{
+    fields
+    {
+        field(1; "No."; Integer) { }
+        field(2; RowNo; Integer) { TableRelation = "SLC Row"; }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+}
+
+query 53104 "SLC Rows"
+{
+    elements
+    {
+        dataitem(Row; "SLC Row")
+        {
+            column(No; "No.") { }
+        }
     }
 }
 
@@ -242,6 +266,19 @@ codeunit 53101 "SLC Tests"
     begin
         MakeStale(Stale);
         RR.Open(Database::"SLC Row", false, 'SLC Other Co');
+        RR.LockTable();
+        ModifyRaises(Stale);
+    end;
+
+    // F1 as the cell names the other company, by a read of the Company table before the lock.
+    [Test]
+    procedure E_LockThroughRecordRefOfTheReadCompany()
+    var
+        Stale: Record "SLC Row";
+        RR: RecordRef;
+    begin
+        MakeStale(Stale);
+        RR.Open(Database::"SLC Row", false, OtherCompany());
         RR.LockTable();
         ModifyRaises(Stale);
     end;
@@ -720,6 +757,149 @@ codeunit 53101 "SLC Tests"
         LockByRef();
         asserterror Stale.Delete(false);
         RecordChanged();
+    end;
+
+    [Test]
+    procedure RefLock_GetBySystemIdThroughRecordRef()
+    var
+        Stale: Record "SLC Row";
+        Sys: RecordRef;
+    begin
+        MakeStale(Stale);
+        LockByRef();
+        Sys.Open(Database::"SLC Row");
+        Sys.GetBySystemId(Stale.SystemId);
+        ModifyRaises(Stale);
+    end;
+
+    [Test]
+    procedure RefLock_GetBySystemIdThroughRecordRefBeforeTheLock()
+    var
+        Stale: Record "SLC Row";
+        Sys: RecordRef;
+    begin
+        MakeStale(Stale);
+        Sys.Open(Database::"SLC Row");
+        Sys.GetBySystemId(Stale.SystemId);
+        LockByRef();
+        ModifyRaises(Stale);
+    end;
+
+    [Test]
+    procedure RefLock_GetBySystemIdThroughRecord()
+    var
+        Stale: Record "SLC Row";
+        Any: Record "SLC Row";
+    begin
+        MakeStale(Stale);
+        LockByRef();
+        Any.GetBySystemId(Stale.SystemId);
+        ModifyRaises(Stale);
+    end;
+
+    [Test]
+    procedure RefLock_GetThroughRecordRef()
+    var
+        Stale: Record "SLC Row";
+        Sys: RecordRef;
+    begin
+        MakeStale(Stale);
+        LockByRef();
+        Sys.Open(Database::"SLC Row");
+        Sys.Get(Stale.RecordId());
+        ModifyRaises(Stale);
+    end;
+
+    [Test]
+    procedure RefLock_QueryRead()
+    var
+        Stale: Record "SLC Row";
+        Rows: Query "SLC Rows";
+    begin
+        MakeStale(Stale);
+        LockByRef();
+        Rows.Open();
+        while Rows.Read() do;
+        Rows.Close();
+        ModifyRaises(Stale);
+    end;
+
+    [Test]
+    procedure RefLock_TableRelationCheck()
+    var
+        Stale: Record "SLC Row";
+        Rel: Record "SLC Rel";
+    begin
+        MakeStale(Stale);
+        LockByRef();
+        Rel."No." := 1;
+        Rel.Validate(RowNo, 1);
+        ModifyRaises(Stale);
+    end;
+
+    [Test]
+    procedure RefLock_CompanyReadAfterTheLock()
+    var
+        Stale: Record "SLC Row";
+        Name: Text;
+    begin
+        MakeStale(Stale);
+        LockByRef();
+        Name := OtherCompany();
+        ModifyRaises(Stale);
+    end;
+
+    [Test]
+    procedure ThirdCompany_RecordRefLock()
+    var
+        Stale: Record "SLC Row";
+        RR: RecordRef;
+    begin
+        MakeStaleInOther(Stale);
+        RR.Open(Database::"SLC Row", false, 'SLC Third Co');
+        RR.LockTable();
+        ModifyRaises(Stale);
+    end;
+
+    // A buffer of the other company and a Record lock in a third one: contact, written, as on main. It runs after tests both
+    // binaries refuse.
+    [Test]
+    procedure ThirdCompany_RecordLock()
+    var
+        Stale: Record "SLC Row";
+        Third: Record "SLC Row";
+    begin
+        MakeStaleInOther(Stale);
+        Third.ChangeCompany('SLC Third Co');
+        Third.LockTable();
+        Stale.Body := 'stale';
+        Stale.Modify(false);
+    end;
+
+    // The first company that is not the session's, as the cells find it (FailedInsertEdgeShapes.al:3211-3218).
+    local procedure OtherCompany(): Text[30]
+    var
+        Company: Record Company;
+    begin
+        Company.SetFilter(Name, '<>%1', CompanyName());
+        Company.FindFirst();
+        exit(Company.Name);
+    end;
+
+    // Row 1 in the other company from the variable's own Insert, modified there by another variable, and a Commit.
+    local procedure MakeStaleInOther(var Stale: Record "SLC Row")
+    var
+        Writer: Record "SLC Row";
+    begin
+        Stale.ChangeCompany('SLC Other Co');
+        Stale.DeleteAll();
+        Stale."No." := 1;
+        Stale.Insert(false);
+        Writer.ChangeCompany('SLC Other Co');
+        Writer.Get(1);
+        Writer.Body := 'other';
+        Writer.Modify(false);
+        Commit();
     end;
 
     local procedure ReadLocking()
