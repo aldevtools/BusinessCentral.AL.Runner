@@ -631,7 +631,7 @@ impl Session {
         let of_company = self.is_company_object(r.table);
         let locks_before = self.tx.open.locked_tables.len();
         let reads = &mut self.tx.open.reads;
-        if source != ReadSource::RecordRefBySystemId {
+        if matches!(source, ReadSource::Record | ReadSource::RecordRefGet) {
             reads.rollback.note(r.table, &r.company, key, locks_before, source);
         }
         if of_company {

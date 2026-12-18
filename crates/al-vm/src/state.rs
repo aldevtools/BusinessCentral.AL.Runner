@@ -1246,7 +1246,8 @@ impl OpenTx {
         let Some(first) = of_table.next() else {
             return false;
         };
-        first.company.is_none() != company.is_none() && of_table.all(|l| l.company == first.company)
+        matches!((&first.company, company), (Some(_), None) | (None, Some(_)))
+            && of_table.all(|l| l.company == first.company)
     }
 
     /// Whether a LockTable of `table` is contact with the table for a stale buffer of `company`: any lock of it but one
