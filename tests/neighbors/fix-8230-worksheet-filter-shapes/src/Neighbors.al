@@ -24,6 +24,7 @@ table 82305 "NB Line"
         field(6; Shown; Enum "NB Shown") { }
         field(7; Gap; Enum "NB Gap") { }
         field(8; Amount; Integer) { }
+        field(9; Opt; Option) { OptionMembers = A,B,C; }
     }
     keys { key(PK; Id) { Clustered = true; } }
     trigger OnInsert() begin end;
@@ -111,6 +112,33 @@ page 82315 "NB Database"
     layout { area(Content) { repeater(Rows) { field(IdCtl; Rec.Id) { ApplicationArea = All; } field(DocCtl; Rec.Doc) { ApplicationArea = All; } field(NameCtl; Rec.Name) { ApplicationArea = All; } } } }
     trigger OnOpenPage() begin Rec.Rows(); end;
 }
+page 82318 "NB Find Part"
+{
+    PageType = CardPart; SourceTable = "NB Other";
+    layout { area(Content) { field(NoteCtl; Rec.Note) { ApplicationArea = All; } } }
+    trigger OnFindRecord(Which: Text): Boolean begin exit(Rec.Find(Which)); end;
+}
+codeunit 82320 "NB Task" { trigger OnRun() var R: Dictionary of [Text, Text]; begin R.Add('k', 'v'); Page.SetBackgroundTaskResult(R); end; }
+page 82319 "NB Task Part"
+{
+    PageType = CardPart; SourceTable = "NB Other";
+    layout { area(Content) { field(NoteCtl; Rec.Note) { ApplicationArea = All; } } }
+    var TaskId: Integer;
+    trigger OnAfterGetCurrRecord() begin CurrPage.EnqueueBackgroundTask(TaskId, Codeunit::"NB Task"); end;
+    trigger OnPageBackgroundTaskCompleted(TaskId: Integer; Results: Dictionary of [Text, Text]) begin end;
+}
+page 82321 "NB Find Host"
+{
+    PageType = Worksheet; SourceTable = "NB Line"; SourceTableTemporary = true; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { repeater(Rows) { field(IdCtl; Rec.Id) { ApplicationArea = All; } field(NameCtl; Rec.Name) { ApplicationArea = All; } } } area(FactBoxes) { part(InfoPart; "NB Find Part") { ApplicationArea = All; SubPageLink = Id = field(Id); } } }
+    actions { area(Processing) { action(Fill) { ApplicationArea = All; trigger OnAction() begin Rec.Rows(); if Rec.FindFirst() then; CurrPage.Update(false); end; } } }
+}
+page 82322 "NB Task Host"
+{
+    PageType = Worksheet; SourceTable = "NB Line"; SourceTableTemporary = true; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { repeater(Rows) { field(IdCtl; Rec.Id) { ApplicationArea = All; } field(NameCtl; Rec.Name) { ApplicationArea = All; } } } area(FactBoxes) { part(InfoPart; "NB Task Part") { ApplicationArea = All; SubPageLink = Id = field(Id); } } }
+    actions { area(Processing) { action(Fill) { ApplicationArea = All; trigger OnAction() begin Rec.Rows(); if Rec.FindFirst() then; CurrPage.Update(false); end; } } }
+}
 codeunit 82316 "NB Subscriber"
 {
     [EventSubscriber(ObjectType::Page, Page::"NB Rich", 'OnClearFilters', '', false, false)]
@@ -150,4 +178,22 @@ codeunit 82317 "NB Neighbors"
     [Test] procedure EarlierFilterOnTheField() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Filter.SetFilter(Doc, 'Quote'); P.Filter.SetFilter(Doc, '=Order'); end;
     [Test] procedure ListOpenedWithOpenEdit() var P: TestPage "NB List"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Filter.SetFilter(IsHist, '=1'); end;
     [Test] procedure DatabaseWorksheetOpenEdit() var P: TestPage "NB Database"; begin P.OpenEdit(); P.First(); P.Filter.SetFilter(IsHist, '=1'); end;
+
+    // The landing after a dropped text (probe 8230 cells L and M): parts with OnFindRecord and a page background task, a filter the
+    // test typed that stays, the Enum texts of a Worksheet over a temporary table.
+    [Test] procedure FactBoxWithOnFindRecord() var P: TestPage "NB Find Host"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Next(); P.Next(); P.Filter.SetFilter(IsHist, '=1'); Check(P.IdCtl.Value(), '1'); end;
+    [Test] procedure FactBoxWithBackgroundTask() var P: TestPage "NB Task Host"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Next(); P.Next(); P.Filter.SetFilter(IsHist, '=1'); Check(P.IdCtl.Value(), '1'); end;
+    [Test] procedure BooleanFilterStays() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.Filter.SetFilter(IsHist, 'Yes'); P.Filter.SetFilter(IsHist, '=No'); Check(P.Filter.GetFilter(IsHist), 'Yes'); end;
+    [Test] procedure EnumFilterStays() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.Filter.SetFilter(Doc, '<>Order'); P.Filter.SetFilter(Doc, '=Order'); Check(P.Filter.GetFilter(Doc), '<>1'); end;
+    [Test] procedure EnumNameOfSeveralWordsAndWordOfIt() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.Filter.SetFilter(Doc, '=Credit Memo'); P.Filter.SetFilter(Doc, '=Credit'); P.Filter.SetFilter(Doc, '="Credit Memo"'); Check(P.Filter.GetFilter(Doc), ''); end;
+    [Test] procedure EnumTextsJoinedByBar() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.Filter.SetFilter(Doc, '=Order|=Quote'); Check(P.Filter.GetFilter(Doc), ''); end;
+    [Test] procedure EnumNameOfAnUnknownWord() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.Filter.SetFilter(Doc, '=Foo'); end;
+    [Test] procedure EnumTextOnTheDatabaseWorksheet() var P: TestPage "NB Database"; begin P.OpenView(); P.Filter.SetFilter(Doc, '=Order'); end;
+    [Test] procedure BooleanTextOnTheDatabaseWorksheet() var P: TestPage "NB Database"; begin P.OpenView(); P.Filter.SetFilter(IsHist, '=0'); Check(P.Filter.GetFilter(IsHist), ''); end;
+    [Test] procedure OptionFieldOnTheWorksheet() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.Filter.SetFilter(Opt, '=B'); end;
+    [Test] procedure RowFieldWrittenWithAFactBox() var P: TestPage "NB Find Host"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Next(); P.Next(); P.NameCtl.SetValue('X3'); P.Filter.SetFilter(IsHist, '=1'); end;
+    [Test] procedure PageVariableWrittenWithAFactBox() var P: TestPage "NB Rich"; begin P.OpenEdit(); P.CustFld.SetValue('A'); P.Fill.Invoke(); P.First(); P.Filter.SetFilter(IsHist, '=1'); Check(P.Filter.GetFilter(IsHist), ''); end;
+    [Test] procedure PlainEnumNameWithoutTheEquals() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.Filter.SetFilter(Shown, 'Quote'); end;
+    [Test] procedure RealFilterOnTheWorksheetWithAFactBox() var P: TestPage "NB Find Host"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Next(); P.Next(); P.Filter.SetFilter(IsHist, 'Yes'); end;
+    [Test] procedure EmptyTextOnTheWorksheetWithAFactBox() var P: TestPage "NB Find Host"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Next(); P.Next(); P.Filter.SetFilter(IsHist, ''); end;
 }

@@ -6,11 +6,14 @@
 //! types keep the filter `filter.rs` parses.
 //!
 //! On a temporary Worksheet the test opened with OpenEdit the drop is one step (`eq_text_open_edit_cell`, assumption
-//! `testfilter-eq-text-open-edit`, corpus PR 1946 corpus:"WOE Tests"): the page, its properties, controls, triggers and the
-//! calls before it are not part of it. It needs a Boolean `0`/`1` or an Enum member name, no filter on the field, and a page that is
-//! not on a new row the test started with New() or typed into. The page then reads like after `SetFilter('')` (`filter_changed`):
-//! the modify of a changed row first, a re-read of all rows, the landing on the first row, the record-read triggers of the host and
-//! its parts (corpus probe 8230 cell L, assumption `testfilter-eq-text-open-edit`). The calls after the drop are each their own step.
+//! `testfilter-eq-text-open-edit`, corpus PR 1946 corpus:"WOE Tests"): the page, its properties, controls, triggers and the calls
+//! before it are not part of it. On a Worksheet opened with OpenView or OpenEdit a Boolean `0`, `1` or `No`, and on a temporary
+//! source an Enum text of every form (name, caption, ordinal, a word of a longer name, quoted, `|` lists) is the same step
+//! (`eq_text_landing_cell`, probe 8230 cells L and M, same assumption); a filter the test typed on the field stays. The page then
+//! reads like after `SetFilter('')` (`filter_changed`, `FilterStep::DroppedText`): the modify of a changed row first, a re-read of
+//! all rows, the landing on the first row, the record-read triggers of the host and its parts. A Worksheet with a part that the
+//! test wrote a row field into refuses (`wrote_row_field`: BC runs the part's OnAfterGetCurrRecord at the SetValue). The calls
+//! after the drop are each their own step.
 
 use super::pinned_shape::TestCall;
 use super::shown::shown_tree;
