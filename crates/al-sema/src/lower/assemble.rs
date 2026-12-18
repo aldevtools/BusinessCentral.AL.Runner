@@ -909,20 +909,6 @@ fn dotnet_decl(d: &crate::workspace::DotNetSym) -> ir::DotNetDecl {
     }
 }
 
-/// The assumptions every test of the program runs through: a moved table stub of a dependency's table compiles
-/// (`alcodes::duplicate_ids`, al-runner issue 7914); a property value or attribute argument written `@'...'`
-/// (`workspace/verbatim.rs`).
-fn dotnet_decl(d: &crate::workspace::DotNetSym) -> ir::DotNetDecl {
-    ir::DotNetDecl {
-        alias: d.decl.alias.clone(),
-        assembly: d.decl.assembly.clone(),
-        version: d.decl.version.clone(),
-        culture: d.decl.culture.clone(),
-        public_key_token: d.decl.public_key_token.clone(),
-        type_name: d.decl.type_name.clone(),
-    }
-}
-
 /// The apps of the program, as far as the workspace knows them: the runner reads the rest from the manifests.
 fn app_infos(ws: &Workspace) -> Vec<ir::AppInfo> {
     ws.apps
@@ -945,6 +931,9 @@ fn app_infos(ws: &Workspace) -> Vec<ir::AppInfo> {
         .collect()
 }
 
+/// The assumptions every test of the program runs through: a moved table stub of a dependency's table compiles
+/// (`alcodes::duplicate_ids`, al-runner issue 7914); a property value or attribute argument written `@'...'`
+/// (`workspace/verbatim.rs`).
 fn program_assumes(ws: &Workspace) -> Vec<al_builtins::assumptions::Assumption> {
     use al_builtins::assumptions::Assumption;
     [
