@@ -23,6 +23,12 @@ table 97943 "FNN Row Twenty" { fields { field(1; No; Integer) { } field(2; Qty; 
 table 97944 "FNN Row Twentyone" { fields { field(1; Posted; Date) { } field(2; Qty; Integer) { } } keys { key(PK; Posted) { } } }
 table 97945 "FNN Row Twentytwo" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
 tableextension 97946 "FNN Row Twentytwo Ext" extends "FNN Row Twentytwo" { fields { field(97946; ExtQty; Integer) { } } }
+table 97947 "FNN Row TwoFieldKey" { fields { field(1; DocType; Integer) { } field(2; LineNo; Integer) { } } keys { key(PK; DocType, LineNo) { } } }
+table 97948 "FNN Row DateTimeKey" { fields { field(1; At; DateTime) { } field(2; Qty; Integer) { } } keys { key(PK; At) { } } }
+table 97949 "FNN Row TwoExtensions" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
+tableextension 97950 "FNN Row TwoExtensions A" extends "FNN Row TwoExtensions" { fields { field(97950; ExtA; Integer) { } } }
+tableextension 97951 "FNN Row TwoExtensions B" extends "FNN Row TwoExtensions" { fields { field(97951; ExtB; Integer) { } } }
+table 97952 "FNN Row Duration" { fields { field(1; No; Integer) { } field(2; Span; Duration) { } } keys { key(PK; No) { } } }
 codeunit 97942 "FNN Subscriber"
 {
     [EventSubscriber(ObjectType::Table, Database::"FNN Row Nineteen", 'OnAfterInsertEvent', '', false, false)]
@@ -186,7 +192,7 @@ codeunit 97924 "FNN Tests"
     end;
 
     [Test]
-    procedure FieldNo_FreshVariable_CodePrimaryKeyFilterStaysRefused()
+    procedure FieldNo_FreshVariable_CodePrimaryKeyFilterInGroup1()
     var R: Record "FNN Row Fifteen"; Fresh: Record "FNN Row Fifteen";
     begin
         R.FilterGroup(1);
@@ -196,7 +202,7 @@ codeunit 97924 "FNN Tests"
     end;
 
     [Test]
-    procedure FieldNo_FreshVariable_GuidFilterStaysRefused()
+    procedure FieldNo_FreshVariable_GuidFilterInGroup1()
     var R: Record "FNN Row Sixteen"; Fresh: Record "FNN Row Sixteen";
     begin
         R.FilterGroup(1);
@@ -206,7 +212,7 @@ codeunit 97924 "FNN Tests"
     end;
 
     [Test]
-    procedure FieldNo_FreshVariable_TableExtensionTriggerStaysRefused()
+    procedure FieldNo_FreshVariable_TableExtensionTriggerInGroup1()
     var R: Record "FNN Row Seventeen"; Fresh: Record "FNN Row Seventeen";
     begin
         R.FilterGroup(1);
@@ -216,7 +222,7 @@ codeunit 97924 "FNN Tests"
     end;
 
     [Test]
-    procedure FieldNo_FreshVariable_TableOwnTriggerStaysRefused()
+    procedure FieldNo_FreshVariable_TableOwnTriggerInGroup1()
     var R: Record "FNN Row Twenty"; Fresh: Record "FNN Row Twenty";
     begin
         R.FilterGroup(1);
@@ -226,7 +232,7 @@ codeunit 97924 "FNN Tests"
     end;
 
     [Test]
-    procedure FieldNo_FreshVariable_DatePrimaryKeyFilterStaysRefused()
+    procedure FieldNo_FreshVariable_DatePrimaryKeyFilterInGroup1()
     var R: Record "FNN Row Twentyone"; Fresh: Record "FNN Row Twentyone";
     begin
         R.FilterGroup(1);
@@ -236,7 +242,7 @@ codeunit 97924 "FNN Tests"
     end;
 
     [Test]
-    procedure FieldNo_FreshVariable_TableExtensionFieldFilterStaysRefused()
+    procedure FieldNo_FreshVariable_TableExtensionFieldFilterInGroup1()
     var R: Record "FNN Row Twentytwo"; Fresh: Record "FNN Row Twentytwo";
     begin
         R.FilterGroup(1);
@@ -258,12 +264,52 @@ codeunit 97924 "FNN Tests"
     end;
 
     [Test]
-    procedure FieldNo_FreshVariable_TableWithSubscriberStaysRefused()
+    procedure FieldNo_FreshVariable_TableWithSubscriberInGroup1()
     var R: Record "FNN Row Nineteen"; Fresh: Record "FNN Row Nineteen";
     begin
         R.FilterGroup(1);
         R.SetRange(Qty, 1);
         R.FilterGroup(0);
         if Fresh.FieldNo(Qty) <> 2 then Error('FieldNo');
+    end;
+
+    [Test]
+    procedure FieldNo_FreshVariable_SecondFieldOfTwoFieldKeyInGroup1()
+    var R: Record "FNN Row TwoFieldKey"; Fresh: Record "FNN Row TwoFieldKey";
+    begin
+        R.FilterGroup(1);
+        R.SetRange(LineNo, 1);
+        R.FilterGroup(0);
+        if Fresh.FieldNo(LineNo) <> 2 then Error('FieldNo');
+    end;
+
+    [Test]
+    procedure FieldNo_FreshVariable_DateTimePrimaryKeyFilterInGroup1()
+    var R: Record "FNN Row DateTimeKey"; Fresh: Record "FNN Row DateTimeKey";
+    begin
+        R.FilterGroup(1);
+        R.SetRange(At, CreateDateTime(20260101D, 120000T));
+        R.FilterGroup(0);
+        if Fresh.FieldNo(Qty) <> 2 then Error('FieldNo');
+    end;
+
+    [Test]
+    procedure FieldNo_FreshVariable_TwoTableExtensionsStaysRefused()
+    var R: Record "FNN Row TwoExtensions"; Fresh: Record "FNN Row TwoExtensions";
+    begin
+        R.FilterGroup(1);
+        R.SetRange(Qty, 1);
+        R.FilterGroup(0);
+        if Fresh.FieldNo(Qty) <> 2 then Error('FieldNo');
+    end;
+
+    [Test]
+    procedure FieldNo_FreshVariable_DurationFilterStaysRefused()
+    var R: Record "FNN Row Duration"; Fresh: Record "FNN Row Duration";
+    begin
+        R.FilterGroup(1);
+        R.SetRange(Span, 1000);
+        R.FilterGroup(0);
+        if Fresh.FieldNo(Span) <> 2 then Error('FieldNo');
     end;
 }

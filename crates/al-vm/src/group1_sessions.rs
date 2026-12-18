@@ -909,30 +909,36 @@ impl Session {
         self.group1_refusal(taken_back, op)
     }
 
-    /// The tables and filters the cells of corpus PR 2363 measured: a table without an event subscriber, a trigger of its own or
-    /// a table extension, and every filter of the entry on a field of a measured type (Text, Code, Decimal, Date, Boolean, Option
-    /// or Enum outside the primary key; Integer anywhere, the primary key of every cell was an Integer). The matrix has no cell
-    /// of a table with its own trigger, of a table extension (a field or a trigger) or of a non-Integer primary key field.
+    /// The tables and filters the cells of corpus PR 2363 measured (`FieldNoGlobalFilterMatrix*.al` and the keys file
+    /// `FieldNoGlobalFilterMatrixKeys.al`): a table with or without triggers of its own, event subscribers, and none or one table
+    /// extension; every filter of the entry on a field of a measured type (Integer, BigInteger, Decimal, Date, Time, DateTime,
+    /// Boolean, Option, Enum, Text, Code or Guid), in the primary key (one field or two) or outside it, an extension field
+    /// included. The cells have no table with two table extensions, nor a filter on another type (Duration, Byte, Char,
+    /// DateFormula): those keep the refusal.
     fn entry_definition_read_measured(&self, rec: &Rec, e: &Entry) -> bool {
         let Ok(t) = self.table(rec) else {
             return false;
         };
         let object = &self.engine.program.objects[t.object as usize];
-        let plain_table = !object.routines.iter().any(|r| r.is_trigger)
-            && object.table.as_ref().is_some_and(|schema| schema.extensions.is_empty());
-        plain_table
-            && !self.engine.events.any_subscriber_of(t.object as usize)
+        let extensions = object.table.as_ref().map(|schema| schema.extensions.len());
+        matches!(extensions, Some(0 | 1))
             && e.filters.iter().all(|f| {
-                t.fields.get(f.field).is_some_and(|d| match d.ty {
-                    RtType::Integer => true,
-                    RtType::Decimal
-                    | RtType::Date
-                    | RtType::Boolean
-                    | RtType::Option(_)
-                    | RtType::Enum(_)
-                    | RtType::Text(_)
-                    | RtType::Code(_) => outside_key(&t, f.field),
-                    _ => false,
+                t.fields.get(f.field).is_some_and(|d| {
+                    matches!(
+                        d.ty,
+                        RtType::Integer
+                            | RtType::BigInteger
+                            | RtType::Decimal
+                            | RtType::Date
+                            | RtType::Time
+                            | RtType::DateTime
+                            | RtType::Boolean
+                            | RtType::Option(_)
+                            | RtType::Enum(_)
+                            | RtType::Text(_)
+                            | RtType::Code(_)
+                            | RtType::Guid
+                    )
                 })
             })
     }

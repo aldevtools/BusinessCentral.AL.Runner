@@ -2,13 +2,18 @@
 //! filter, so a table whose filter group 1 (the global group) another record set does not change their answers: they are
 //! not refused (corpus: FieldNoGlobalFilter.al, PR 1751, FieldNoGlobalFilterForms.al, and the matrix of PR 2363). The
 //! calls that already ran before stay clean passes; only the call that needs the exception carries the assumption mark.
-//! The shapes the matrix does not measure (a table with a subscriber, its own trigger or a table extension, a Guid filter, a
-//! Code or Date primary key) keep the refusal.
+//! Tables with a subscriber, triggers of their own or one table extension, and filters on a Guid, Code, Date or table extension
+//! field are measured by `FieldNoGlobalFilterMatrixKeys.al` (PR 2363) and run through the assumption. The shapes no cell measures
+//! (two table extensions, a Duration filter) keep the refusal.
 
 use al_builtins::assumptions::Assumption;
 use al_test_cli::report::Outcome;
 
 const SRC: &str = r#"
+table 71090 "FN Row Two Ext" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
+tableextension 71091 "FN Row Two Ext A" extends "FN Row Two Ext" { fields { field(71091; ExtA; Integer) { } } }
+tableextension 71092 "FN Row Two Ext B" extends "FN Row Two Ext" { fields { field(71092; ExtB; Integer) { } } }
+table 71093 "FN Row Duration" { fields { field(1; No; Integer) { } field(2; Span; Duration) { } } keys { key(PK; No) { } } }
 table 70970 "FN Row A" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
 table 70972 "FN Row B" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
 table 70973 "FN Row C" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
@@ -116,7 +121,7 @@ codeunit 70971 T
     end;
 
     [Test]
-    procedure Fresh_GuidFilter_StaysRefused()
+    procedure Fresh_GuidFilter_Runs()
     var R: Record "FN Row G"; Fresh: Record "FN Row G";
     begin
         R.FilterGroup(1);
@@ -126,7 +131,7 @@ codeunit 70971 T
     end;
 
     [Test]
-    procedure Fresh_CodePrimaryKeyFilter_StaysRefused()
+    procedure Fresh_CodePrimaryKeyFilter_Runs()
     var R: Record "FN Row H"; Fresh: Record "FN Row H";
     begin
         R.FilterGroup(1);
@@ -136,7 +141,7 @@ codeunit 70971 T
     end;
 
     [Test]
-    procedure Fresh_TableExtensionTrigger_StaysRefused()
+    procedure Fresh_TableExtensionTrigger_Runs()
     var R: Record "FN Row I"; Fresh: Record "FN Row I";
     begin
         R.FilterGroup(1);
@@ -145,10 +150,8 @@ codeunit 70971 T
         if Fresh.FieldNo(Qty) <> 2 then Error('FieldNo');
     end;
 
-    // Not measured by corpus PR 2363 (cells to add: a filter on a primary key field of each non-Integer type, a table with its own
-    // OnInsert body, a table extension that adds a field and no trigger, a filter on that field).
     [Test]
-    procedure Fresh_TableOwnTrigger_StaysRefused()
+    procedure Fresh_TableOwnTrigger_Runs()
     var R: Record "FN Row L"; Fresh: Record "FN Row L";
     begin
         R.FilterGroup(1);
@@ -158,7 +161,7 @@ codeunit 70971 T
     end;
 
     [Test]
-    procedure Fresh_DatePrimaryKeyFilter_StaysRefused()
+    procedure Fresh_DatePrimaryKeyFilter_Runs()
     var R: Record "FN Row M"; Fresh: Record "FN Row M";
     begin
         R.FilterGroup(1);
@@ -168,7 +171,7 @@ codeunit 70971 T
     end;
 
     [Test]
-    procedure Fresh_TableExtensionField_StaysRefused()
+    procedure Fresh_TableExtensionField_Runs()
     var R: Record "FN Row N"; Fresh: Record "FN Row N";
     begin
         R.FilterGroup(1);
@@ -178,7 +181,27 @@ codeunit 70971 T
     end;
 
     [Test]
-    procedure Fresh_TableWithSubscriber_StaysRefused()
+    procedure Fresh_TwoTableExtensions_StaysRefused()
+    var R: Record "FN Row Two Ext"; Fresh: Record "FN Row Two Ext";
+    begin
+        R.FilterGroup(1);
+        R.SetRange(Qty, 1);
+        R.FilterGroup(0);
+        if Fresh.FieldNo(Qty) <> 2 then Error('FieldNo');
+    end;
+
+    [Test]
+    procedure Fresh_DurationFilter_StaysRefused()
+    var R: Record "FN Row Duration"; Fresh: Record "FN Row Duration";
+    begin
+        R.FilterGroup(1);
+        R.SetRange(Span, 1000);
+        R.FilterGroup(0);
+        if Fresh.FieldNo(Span) <> 2 then Error('FieldNo');
+    end;
+
+    [Test]
+    procedure Fresh_TableWithSubscriber_Runs()
     var R: Record "FN Row J"; Fresh: Record "FN Row J";
     begin
         R.FilterGroup(1);
@@ -192,7 +215,7 @@ codeunit 70971 T
 #[test]
 fn field_no_on_a_table_with_an_integer_global_filter_runs_and_marks_only_the_exception() {
     let o = al_testkit::outcomes_and_marks_in(SRC, "T");
-    assert_eq!(o.len(), 14, "{o:?}");
+    assert_eq!(o.len(), 16, "{o:?}");
     let marked = vec![Assumption::TableDefinitionIgnoresGlobalFilterGroupOne];
     for (name, outcome, marks) in &o {
         let (want_pass, want_marks) = match name.as_str() {
