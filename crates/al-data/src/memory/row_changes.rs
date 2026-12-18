@@ -50,23 +50,26 @@ impl MemStore {
 }
 
 impl MemStore {
-    /// Whether this store's committed rows are `base`'s plus exactly one new row in every table that differs (and one table at least differs): no row changed or
+    /// Whether this store's committed rows are `base`'s plus new rows in every table that differs (and one table at least differs): no row changed or
     /// gone, no table gone, no table `base` holds no entry for. A row that is not the same entry in both stores counts as
     /// changed (the rows are not compared by value), so `false` is the answer where that could matter. `None` as
     /// [`MemStore::committed_row_changes_from`].
-    pub fn one_row_added_per_table_from(&self, base: &MemStore) -> Option<bool> {
+    pub fn only_rows_added_from(&self, base: &MemStore) -> Option<bool> {
         let changes = self.committed_row_changes_from(base, &mut |_, _| Some(false))?;
         let len = |s: &MemStore, t: &TableRows| {
             s.committed
                 .get(&(std::sync::Arc::<str>::from(t.company.as_str()), t.object))
                 .map(|rows| rows.len())
         };
+        // Every row that differs is new: the table grew by as many rows as it holds that `base`'s does not (a Modify is a row that
+        // differs and does not grow the table).
         Some(
             changes.gone.is_empty()
                 && !changes.tables.is_empty()
-                && changes.tables.iter().all(|t| {
-                    t.gone.is_empty() && t.put.len() == 1 && len(base, t).is_some_and(|n| len(self, t) == Some(n + 1))
-                }),
+                && changes
+                    .tables
+                    .iter()
+                    .all(|t| t.gone.is_empty() && !t.put.is_empty() && len(base, t).is_some_and(|n| len(self, t) == Some(n + t.put.len()))),
         )
     }
 }

@@ -1,5 +1,5 @@
-//! `MemStore::one_row_added_per_table_from` and `MemStore::company_stamp`: the facts the runner reads of a store that moved on from a
-//! baseline (al-vm `Baseline::adds_one_row_per_table_to`, `Session::copy_company_rows`). Logic the corpus cannot reach.
+//! `MemStore::only_rows_added_from` and `MemStore::company_stamp`: the facts the runner reads of a store that moved on from a
+//! baseline (al-vm `Baseline::only_adds_rows_to`, `Session::copy_company_rows`). Logic the corpus cannot reach.
 
 use super::*;
 use crate::contract::{cx, row, table};
@@ -24,35 +24,41 @@ fn after(change: impl FnOnce(&mut MemStore, &TableDef)) -> (MemStore, MemStore) 
 }
 
 #[test]
-fn one_new_row_is_added_and_nothing_else() {
+fn one_or_several_new_rows_are_added_and_nothing_else() {
     let (s, b) = after(|s, t| {
         s.insert(&cx("C"), t, row("Z", 1, 1)).unwrap();
     });
-    assert_eq!(s.one_row_added_per_table_from(&b), Some(true));
-}
-
-#[test]
-fn no_change_two_rows_a_modify_and_a_delete_are_not_one_added_row() {
-    let (s, b) = after(|_, _| {});
-    assert_eq!(s.one_row_added_per_table_from(&b), Some(false));
+    assert_eq!(s.only_rows_added_from(&b), Some(true));
     let (s, b) = after(|s, t| {
         s.insert(&cx("C"), t, row("Y", 1, 1)).unwrap();
         s.insert(&cx("C"), t, row("Z", 1, 1)).unwrap();
     });
-    assert_eq!(s.one_row_added_per_table_from(&b), Some(false));
+    assert_eq!(s.only_rows_added_from(&b), Some(true));
+}
+
+#[test]
+fn no_change_a_modify_and_a_delete_are_not_added_rows() {
+    let (s, b) = after(|_, _| {});
+    assert_eq!(s.only_rows_added_from(&b), Some(false));
     let (s, b) = after(|s, t| {
         s.modify(&cx("C"), t, row("A", 2, 1)).unwrap();
     });
-    assert_eq!(s.one_row_added_per_table_from(&b), Some(false));
+    assert_eq!(s.only_rows_added_from(&b), Some(false));
     let (s, b) = after(|s, t| {
         s.delete(&cx("C"), t, &[Value::Code("A".into())]).unwrap();
     });
-    assert_eq!(s.one_row_added_per_table_from(&b), Some(false));
+    assert_eq!(s.only_rows_added_from(&b), Some(false));
     let (s, b) = after(|s, t| {
         s.insert(&cx("C"), t, row("Z", 1, 1)).unwrap();
         s.modify(&cx("C"), t, row("A", 2, 1)).unwrap();
     });
-    assert_eq!(s.one_row_added_per_table_from(&b), Some(false));
+    assert_eq!(s.only_rows_added_from(&b), Some(false));
+    let (s, b) = after(|s, t| {
+        s.insert(&cx("C"), t, row("Y", 1, 1)).unwrap();
+        s.insert(&cx("C"), t, row("Z", 1, 1)).unwrap();
+        s.delete(&cx("C"), t, &[Value::Code("A".into())]).unwrap();
+    });
+    assert_eq!(s.only_rows_added_from(&b), Some(false));
 }
 
 #[test]

@@ -538,9 +538,9 @@ pub(super) fn onrun_rows_rolled_back(
     let (Some(login_tables), Some(baseline)) = (login_tables, left.baseline.as_ref()) else {
         return left;
     };
-    // Only an Insert of one row is measured (LgnRunnerSessions.al:848, :887, :930 INSERT row 0; :888, :931 COMMIT row 0): a Modify, a
-    // Delete or a second row keeps main's answer.
-    if left.tables.is_empty() || !left.tables.is_subset(&login_tables) || !baseline.adds_one_row_per_table_to(start) {
+    // Only Inserts are measured (LgnRunnerSessions.al:848, :887, :930 INSERT row 0; :888, :931 COMMIT row 0; an Insert of several
+    // rows is that step again): a Modify or a Delete keeps main's answer.
+    if left.tables.is_empty() || !left.tables.is_subset(&login_tables) || !baseline.only_adds_rows_to(start) {
         return left;
     }
     left.baseline = Some(baseline.with_rows_of(start));
