@@ -654,7 +654,6 @@ mod tests {
             (Value::Date(day, true), 11, 0),
             (Value::Null, 5, 0),
             // A measured type and sign in a standard format no case measures it in.
-            (Value::Integer(42), 5, 9),
             (Value::Integer(42), 5, 2),
             (Value::Integer(42), 5, 1),
             (Value::Date(day, false), 20, 0),
@@ -664,6 +663,7 @@ mod tests {
             (Value::Boolean(true), -10, 2),
             // A text exactly as long as the length, where no case measures that cell.
             (Value::Integer(123), 3, 0),
+            (Value::Integer(12), 2, 9),
             (dec, 3, 0),
             (stamp, 20, 9),
             (Value::Code("AB".into()), 2, 0),
@@ -686,6 +686,8 @@ mod tests {
         assert_eq!(ok(&Value::Integer(42), -10, 0), "42");
         assert_eq!(ok(&Value::Decimal(Decimal::new(15, 1)), 5, 0), "  1.5");
         assert_eq!(ok(&Value::Decimal(Decimal::new(15, 1)), -10, 0), "1.5");
+        // Assumed (decimal-in-integer-parameter): an Integer in format 9 in a longer positive length.
+        assert_eq!(ok(&Value::Integer(5), 3, 9), "  5");
         assert_eq!(ok(&day, 11, 9), " 2024-03-05");
         assert_eq!(ok(&day, 10, 9), "2024-03-05");
         assert_eq!(ok(&stamp, 30, 9), "          2024-03-05T13:45:06Z");

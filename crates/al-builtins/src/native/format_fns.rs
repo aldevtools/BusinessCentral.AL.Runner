@@ -589,7 +589,10 @@ mod tests {
         };
         let mut ctx = TestCtx::default();
         for std in [Value::Integer(0), t("<Standard Format,0>")] {
-            for len in [3, -3, 20] {
+            for len in [3, -3, 20]
+                .into_iter()
+                .filter(|l| *l != 20 || matches!(std, Value::Text(_)))
+            {
                 assert!(
                     refused(call(&mut ctx, "System.FormatDecimalField#1", field(len, std.clone()))),
                     "{len} {std:?}"
@@ -600,6 +603,15 @@ mod tests {
                 "1,234.50"
             );
         }
+        // Assumed (decimal-in-integer-parameter): standard format 0 in a positive length not shorter than the text.
+        assert_eq!(
+            text(call(
+                &mut ctx,
+                "System.FormatDecimalField#1",
+                field(20, Value::Integer(0))
+            )),
+            "            1,234.50"
+        );
     }
 
     /// Issue 8389: a RecordRef, open or not, and a Record with a negative length refuse a length; a Record's text longer than a
