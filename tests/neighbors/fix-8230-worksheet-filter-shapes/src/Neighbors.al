@@ -182,7 +182,6 @@ codeunit 82317 "NB Neighbors"
     [Test] procedure EnumCaptionDiffersFromName() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Filter.SetFilter(Shown, '=Quote'); end;
     [Test] procedure EnumOrdinalsNotPlaces() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Filter.SetFilter(Gap, '=Order'); end;
     [Test] procedure EnumOrdinalTextOpenEdit() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Filter.SetFilter(Doc, '=1'); end;
-    [Test] procedure EqTextOnAnIntegerField() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Filter.SetFilter(Amount, '=2'); Check(P.Filter.GetFilter(Amount), '2'); end;
     [Test] procedure EarlierFilterOnTheField() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Filter.SetFilter(Doc, 'Quote'); P.Filter.SetFilter(Doc, '=Order'); end;
 
     // The landing after a dropped text (probe 8230 cells L and M): parts with OnFindRecord and a page background task, a filter the
@@ -198,9 +197,6 @@ codeunit 82317 "NB Neighbors"
     [Test] procedure EnumTextOnTheDatabaseWorksheet() var P: TestPage "NB Database"; begin P.OpenView(); P.Filter.SetFilter(Doc, '=Order'); end;
     [Test] procedure BooleanTextOnTheDatabaseWorksheet() var P: TestPage "NB Database"; begin P.OpenView(); P.Filter.SetFilter(IsHist, '=0'); Check(P.Filter.GetFilter(IsHist), ''); end;
     [Test] procedure PageVariableWrittenWithAFactBox() var P: TestPage "NB Rich"; begin P.OpenEdit(); P.CustFld.SetValue('A'); P.Fill.Invoke(); P.First(); P.Filter.SetFilter(IsHist, '=1'); Check(P.Filter.GetFilter(IsHist), ''); end;
-    [Test] procedure PlainEnumNameWithoutTheEquals() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.Filter.SetFilter(Shown, 'Quote'); end;
-    [Test] procedure RealFilterOnTheWorksheetWithAFactBox() var P: TestPage "NB Find Host"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Next(); P.Next(); P.Filter.SetFilter(IsHist, 'Yes'); end;
-    [Test] procedure EmptyTextOnTheWorksheetWithAFactBox() var P: TestPage "NB Find Host"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Next(); P.Next(); P.Filter.SetFilter(IsHist, ''); end;
 
     // Refused at head (declared last: a test after a refused step is flagged).
     [Test] procedure OpenViewEnumFourMembers() var P: TestPage "NB Base"; begin P.OpenView(); P.Fill.Invoke(); P.First(); P.Filter.SetFilter(Doc, '=Order'); Check(P.Filter.GetFilter(Doc), ''); end;
@@ -213,4 +209,17 @@ codeunit 82317 "NB Neighbors"
     [Test] procedure RowFieldWrittenWithAFactBox() var P: TestPage "NB Find Host"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Next(); P.Next(); P.NameCtl.SetValue('X3'); P.Filter.SetFilter(IsHist, '=1'); end;
     [Test] procedure EnumCreditMemoOnTheDatabaseWorksheet() var P: TestPage "NB Database"; begin P.OpenView(); P.Filter.SetFilter(Doc, '=Credit Memo'); end;
     [Test] procedure DatabaseWorksheetOpenEdit() var P: TestPage "NB Database"; begin P.OpenEdit(); P.First(); P.Filter.SetFilter(IsHist, '=1'); end;
+}
+codeunit 82325 "NB Neighbors Stay"
+{
+    Subtype = Test;
+    local procedure Check(Got: Text; Want: Text)
+    begin
+        if Got <> Want then Error('got [%1] want [%2]', Got, Want);
+    end;
+
+    [Test] procedure EqTextOnAnIntegerField() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Filter.SetFilter(Amount, '=2'); Check(P.Filter.GetFilter(Amount), '2'); end;
+    [Test] procedure PlainEnumNameWithoutTheEquals() var P: TestPage "NB Base"; begin P.OpenEdit(); P.Fill.Invoke(); P.Filter.SetFilter(Shown, 'Quote'); end;
+    [Test] procedure RealFilterOnTheWorksheetWithAFactBox() var P: TestPage "NB Find Host"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Next(); P.Next(); P.Filter.SetFilter(IsHist, 'Yes'); end;
+    [Test] procedure EmptyTextOnTheWorksheetWithAFactBox() var P: TestPage "NB Find Host"; begin P.OpenEdit(); P.Fill.Invoke(); P.First(); P.Next(); P.Next(); P.Filter.SetFilter(IsHist, ''); end;
 }
