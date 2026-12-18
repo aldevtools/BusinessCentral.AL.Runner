@@ -20,14 +20,14 @@ Dependencies point down. Core crates do no OS access (ADR-006); the host seam is
 al-test-cli    corpus job: oracle, corpus, not-passing lists, pass-rate report           alrunner-cli  user command line `al-runner test`
 al-testrun     test runner (runtime), install baseline, dependency loading, sidecar host, explain, refusal ranking
 al-vm          interpreter over the IR: Engine (immutable), Session (all mutable state), test client
-al-sema        workspace -> members -> check (+ demand) -> lower; produces al-ir
+al-sema        workspace -> members -> check (+ demand) -> lower; produces al-ir; takes dependency objects from a compile cache (provided.rs)
 al-cache       the compile cache file (ADR-022): key, per-object zstd blocks, index; bytes in, bytes out
 al-builtins    values, builtin functions by catalog overload id, filters, JSON/XML, platform table registry
 al-data        Store trait and the in-memory store         al-host   clock, identity, files, DotNet seam
 al-ir          the typed IR (plain data)                   al-version  BC versions, run target, gates
 al-syntax      lexer, preprocessor, parser, rowan tree, AST views, cheap declaration scan
 al-deps        dependency apps: .alpackages, Microsoft artifact feed, cache, package/zip reading
-al-testkit     dev only: compile AL from a string and run a routine     al-testfiles  dev only: Microsoft's files of the pinned build,
+al-testkit     dev only: compile AL from a string and run a routine     al-testfiles  dev only: Microsoft's files of the pinned build, for tests
 ```
 
 ## Crates and modules
@@ -92,7 +92,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `evaluate.rs`: `Evaluate(var Variable, String [, Number])`. Entry: `evaluate`.
 - `evaluate/short_us_date.rs`: `Evaluate` into a Date or DateTime local or parameter. Entry: `measured`.
 - `evaluate/option_blank.rs`: `Evaluate` of a blank text into an Option field with an OptionCaption. Entry: `blank_text`.
-- `evaluate/guid_hex_groups.rs`: `Evaluate` into a Guid of the hex-group text Entry: `read`, `NUMBERS`.
+- `evaluate/guid_hex_groups.rs`: `Evaluate` into a Guid of the hex-group text .NET's `Guid.ToString("X")` writes. Entry: `read`, `NUMBERS`.
 - `evaluate/table_filter_names.rs`: `Evaluate` into a TableFilter: the field a condition names. Entries: `field`, `unknown_table`, `field_not_found`.
 - `evaluate/table_filter_value.rs`: `Evaluate` into a TableFilter: one condition's filter value. Entry: `table_filter_value`.
 - `evaluate/translated_caption.rs`: `Evaluate` into an Option field with translated captions (`translated_member_text`, `field`).
@@ -484,6 +484,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `storage_checkpoint.rs`: Isolated storage and number sequences at a test…
 - `storage_checkpoint/` (2 files): what Function rollback leaves. Files: `runner_rollback.rs`, `hub_rollback.rs`
 - `sequence_start.rs`: Number sequences as a test codeunit's tests… Entry: `SequenceStart`.
+- `storage_kind.rs`: Kinds of storage. Entry: `StorageKinds`.
 - `sequence_tx.rs`: Number sequences as transactional state.
 - `sequence_tx/commit_site.rs`: Measured sites of a test-body commit. Entry: `CommitSite::fit`.
 - `setrange_convert.rs`: SetRange/SetFilter values of another type. Entries: `fieldref_setrange_convert`, `record_setrange_convert`.
