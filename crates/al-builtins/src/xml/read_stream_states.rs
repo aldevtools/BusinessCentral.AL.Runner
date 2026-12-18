@@ -120,9 +120,7 @@ fn before_e9(c: &mut dyn Ctx, before: &str, last: bool) -> Option<Result<String,
     match super::parse::parse_document_detail(head, false, false) {
         Ok(Ok(_)) if last => Some(Ok(before.to_string())),
         Ok(Ok(_)) if !last => failed_at_byte(c, before),
-        Ok(Err(Some(f)))
-            if measured_syntax(&f.message) && ((f.line, f.pos) < (line, pos) || last) =>
-        {
+        Ok(Err(Some(f))) if measured_syntax(&f.message) && ((f.line, f.pos) < (line, pos) || last) => {
             failed(c, &f.message, f.line, f.pos)
         }
         Ok(Err(Some(f))) if last => {
