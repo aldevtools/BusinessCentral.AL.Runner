@@ -87,6 +87,45 @@ codeunit 51790 "NXV Tests Z"
     end;
 
     [Test]
+    procedure Modify_FilterViewsAfter()
+    var
+        R: Record "NXV Row";
+    begin
+        Seed(R);
+        Log.Reset('fafter');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'post VERSION(1) SORTING(Field1) WHERE(Field2=1(xf)) | VERSION(1) SORTING(Field1) WHERE(Field2=1(xf)) | VERSION(1) SORTING(Field1) WHERE(Field2=1(a)) ; T! x=buf' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Modify_FilterAssignDropsFilter()
+    var
+        R: Record "NXV Row";
+    begin
+        Seed(R);
+        Log.Reset('fassign');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'asg VERSION(1) SORTING(Field1) ; T! x=buf' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Modify_FilterCopyKeepsFilter()
+    var
+        R: Record "NXV Row";
+    begin
+        Seed(R);
+        Log.Reset('fcopy');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'cpy VERSION(1) SORTING(Field1) WHERE(Field2=1(xf)) ; T! x=buf' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
     procedure Delete_SameAppExtProcRead()
     var
         R: Record "NXV Five";
@@ -125,6 +164,45 @@ codeunit 51790 "NXV Tests Z"
         R.V := 'buf';
         R.Modify(true);
         if Log.Dump() <> 'af VERSION(1) SORTING(Field1) WHERE(Field2=1(xf)) ; T! x=buf' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Modify_WriteNamedAddRecordRef()
+    var
+        R: Record "NXV Row";
+    begin
+        Seed(R);
+        Log.Reset('wrr');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'rr VERSION(1) SORTING(Field1) ; T! x=xch' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Modify_WriteNamedAddField()
+    var
+        R: Record "NXV Row";
+    begin
+        Seed(R);
+        Log.Reset('waf');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'af VERSION(1) SORTING(Field1) WHERE(Field2=1(a)) ; T! x=xch' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Modify_WriteNamedViewsAfter()
+    var
+        R: Record "NXV Row";
+    begin
+        Seed(R);
+        Log.Reset('wafter');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'post VERSION(1) SORTING(Field1) | VERSION(1) SORTING(Field1) | VERSION(1) SORTING(Field1) WHERE(Field2=1(a)) ; T! x=xch' then
             Error('log: %1', Log.Dump());
     end;
 

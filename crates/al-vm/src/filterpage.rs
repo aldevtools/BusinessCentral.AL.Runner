@@ -6,7 +6,6 @@
 //! Entry points: `filter_page_builder_op`.
 
 use crate::Session;
-use crate::records::Rec;
 use al_builtins::builtin_id::ids;
 use al_builtins::describe::Describe;
 use al_builtins::filter::FieldFilter;
@@ -17,20 +16,6 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 type Lib = Rc<RefCell<LibraryValue>>;
-
-/// A filter page builder that takes the buffer of a shared xRec (assumption `xrec-var-param-alias`) other than through
-/// `AddRecord` (corpus PR 2360 `Fpb` and `FpbNamed`) while the buffer holds a value that main answers differently
-/// (`SharedXrecWatch::handle_differs`): `AddRecordRef` and `AddField` are not measured there, so they refuse. With no such
-/// value the buffer is what main's copy holds and main's answer stands.
-fn refuse_shared_xrec(r: &Rec, what: &str) -> Result<(), Signal> {
-    let rs = r.borrow();
-    if rs.alias_watch.handle_differs(&rs) {
-        return unsupported(format!(
-            "{what} of the xRec a procedure on Rec shares with its trigger, after a write by name (not measured)"
-        ));
-    }
-    Ok(())
-}
 
 /// An argument error: code `Argument` (corpus:"W3 FilterPage Probe", BC 27.5 and 29.0).
 fn arg_error(message: String) -> Signal {
@@ -179,7 +164,6 @@ impl Session {
                             // builder's view, where AddRecord copies a Record (corpus:"W3 FilterPage Probe":
                             // AddRecord_CopiesTheFiltersOfTheRecord, BC 27.5 and 29.0).
                             LibraryValue::RecordRef(r) => {
-                                refuse_shared_xrec(r, "FilterPageBuilder.AddRecordRef")?;
                                 self.by_value_view_handed(r, || {
                                     "FilterPageBuilder.AddRecordRef of a RecordRef".into()
                                 })?;
@@ -262,13 +246,11 @@ impl Session {
                         if r.borrow().table != control.table {
                             return unsupported("FilterPageBuilder.AddField with a field of another table");
                         }
-                        refuse_shared_xrec(r, "FilterPageBuilder.AddField")?;
                         (*pos as usize, 3)
                     }
                     Some(Value::Library(_, l)) => match &*l.borrow() {
                         LibraryValue::FieldRef(r, pos) if r.borrow().table == control.table => {
-                            refuse_shared_xrec(r, "FilterPageBuilder.AddField")?;
-                            (*pos, 2)
+                                (*pos, 2)
                         }
                         LibraryValue::FieldRef(..) => {
                             return unsupported("FilterPageBuilder.AddField with a field of another table");

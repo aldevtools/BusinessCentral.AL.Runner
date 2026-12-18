@@ -37,6 +37,21 @@ table 51780 "NXV Row"
         Route();
     end;
 
+    // The views a filter page builder takes of the trigger's xRec after the procedure ran: AddRecord, AddRecordRef and an
+    // AddField with a text on a builder that holds Rec.
+    local procedure PostViews()
+    var
+        Fpb: FilterPageBuilder;
+        R: RecordRef;
+    begin
+        Fpb.AddRecord('T', xRec);
+        R.GetTable(xRec);
+        Fpb.AddRecordRef('U', R);
+        Fpb.AddRecord('W', Rec);
+        Fpb.AddField('W', xRec.V, 'a');
+        Log.Add('post ' + Fpb.GetView('T', false) + ' | ' + Fpb.GetView('U', false) + ' | ' + Fpb.GetView('W', false));
+    end;
+
     local procedure Route()
     var
         Cu: Codeunit "NXV Cu";
@@ -122,6 +137,24 @@ table 51780 "NXV Row"
                 Rec.PAddRecordRefPlain(xRec);
             'addfieldplain':
                 Rec.PAddFieldPlain(xRec);
+            'wrr':
+                Rec.PWriteRR(xRec);
+            'waf':
+                Rec.PWriteAF(xRec);
+            'wafter':
+                begin
+                    Rec.PWriteName(xRec);
+                    PostViews();
+                end;
+            'fafter':
+                begin
+                    Rec.PFilterOnly(xRec);
+                    PostViews();
+                end;
+            'fassign':
+                Rec.PFilterAssign(xRec);
+            'fcopy':
+                Rec.PFilterCopy(xRec);
             'deadname':
                 Rec.PDeadName(xRec);
             'xrecwritenoread':
@@ -392,6 +425,62 @@ table 51780 "NXV Row"
         Fpb.AddRecord('T', xRec);
         Fpb.AddField('T', X.V);
         Log.Add('af ' + Fpb.GetView('T', false));
+    end;
+
+    // A write by the name xRec, then the shared buffer handed to AddRecordRef and AddField (corpus PR 2360 cells of local
+    // commit 77998c8a7: the value never reaches the view).
+    procedure PWriteRR(var X: Record "NXV Row")
+    var
+        Fpb: FilterPageBuilder;
+        R: RecordRef;
+    begin
+        xRec.V := 'xch';
+        R.GetTable(X);
+        Fpb.AddRecordRef('T', R);
+        Log.Add('rr ' + Fpb.GetView('T', false));
+    end;
+
+    procedure PWriteAF(var X: Record "NXV Row")
+    var
+        Fpb: FilterPageBuilder;
+    begin
+        xRec.V := 'xch';
+        Fpb.AddRecord('T', Rec);
+        Fpb.AddField('T', X.V, 'a');
+        Log.Add('af ' + Fpb.GetView('T', false));
+    end;
+
+    procedure PWriteName(var X: Record "NXV Row")
+    begin
+        xRec.V := 'xch';
+    end;
+
+    procedure PFilterOnly(var X: Record "NXV Row")
+    begin
+        X.SetRange(V, 'xf');
+    end;
+
+    // A copy by := takes the values, not the filter; Copy takes the filter.
+    procedure PFilterAssign(var X: Record "NXV Row")
+    var
+        C: Record "NXV Row";
+        Fpb: FilterPageBuilder;
+    begin
+        X.SetRange(V, 'xf');
+        C := X;
+        Fpb.AddRecord('T', C);
+        Log.Add('asg ' + Fpb.GetView('T', false));
+    end;
+
+    procedure PFilterCopy(var X: Record "NXV Row")
+    var
+        C: Record "NXV Row";
+        Fpb: FilterPageBuilder;
+    begin
+        X.SetRange(V, 'xf');
+        C.Copy(X);
+        Fpb.AddRecord('T', C);
+        Log.Add('cpy ' + Fpb.GetView('T', false));
     end;
 
     // The same two sinks with nothing written to the shared xRec: its buffer is what main's copy holds.
