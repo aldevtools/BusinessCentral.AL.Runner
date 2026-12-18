@@ -472,7 +472,10 @@ fn order_of_apps(apps: Vec<(&str, Vec<&str>, Vec<(&str, String)>)>) -> (String, 
     let mut b = al_testkit::Built::new(al_testkit::compile_apps(apps));
     assumptions::clear_hits();
     let order = text(b.run_in("C", "Order"));
-    (order, assumptions::take_hits().contains(&Assumption::RecordRefFieldIndexOrder))
+    (
+        order,
+        assumptions::take_hits().contains(&Assumption::RecordRefFieldIndexOrder),
+    )
 }
 
 const SHAPES: &str = r#"
@@ -490,7 +493,9 @@ codeunit 69890 C
 
 /// A table extension of "FIO Shapes" with id `id` that adds field `field`, or no field.
 fn shape_ext(id: u32, field: Option<u32>) -> String {
-    let fields = field.map_or(String::new(), |f| format!("fields {{ field({f}; F{f}; Integer) {{ }} }}"));
+    let fields = field.map_or(String::new(), |f| {
+        format!("fields {{ field({f}; F{f}; Integer) {{ }} }}")
+    });
     format!(r#"tableextension {id} "FIO Shape {id}" extends "FIO Shapes" {{ {fields} }}"#)
 }
 
@@ -506,7 +511,10 @@ fn unmeasured_shapes_keep_the_order_by_number() {
         (
             "ext",
             vec!["base"],
-            vec![("Beta.al", shape_ext(69891, Some(69898))), ("alpha.al", shape_ext(69892, Some(69899)))],
+            vec![
+                ("Beta.al", shape_ext(69891, Some(69898))),
+                ("alpha.al", shape_ext(69892, Some(69899))),
+            ],
         ),
     ]);
     assert_eq!(other_app, by_number, "a table of another app");
@@ -523,7 +531,11 @@ fn unmeasured_shapes_keep_the_order_by_number() {
         ("other", vec!["app"], vec![("Ext.al", shape_ext(69893, None))]),
     ]);
     assert_eq!(fieldless, by_number, "an extension of a second app without fields");
-    for (first, second) in [("a b.al", "b.al"), ("b.al", "\u{e4}.al"), ("Stra\u{df}e.al", "Strasse1.al")] {
+    for (first, second) in [
+        ("a b.al", "b.al"),
+        ("b.al", "\u{e4}.al"),
+        ("Stra\u{df}e.al", "Strasse1.al"),
+    ] {
         let files = order_of_apps(vec![(
             "app",
             vec![],
@@ -536,4 +548,3 @@ fn unmeasured_shapes_keep_the_order_by_number() {
         assert_eq!(files, by_number, "{first} and {second}");
     }
 }
-

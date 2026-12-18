@@ -136,7 +136,8 @@ fn file_key(path: &str) -> String {
 /// Whether every character of `path` is one the cells of corpus PR 2336 order (Order_Characters, Order_PathParts): a letter or digit of
 /// ASCII, `-`, `.`, `_` and the folder separator. Any other (a space, a letter with an accent, ß) no cell orders.
 fn measured_path(path: &str) -> bool {
-    path.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_' | '/' | '\\'))
+    path.chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_' | '/' | '\\'))
 }
 
 /// Every table with two or more table extensions, with them by file ([`file_key`]) and then by place in the file (corpus PR 2321,
@@ -151,7 +152,9 @@ pub(crate) fn table_extension_order(ws: &Workspace) -> Vec<(u32, Option<Vec<u32>
             return None;
         }
         let path = |e: usize| ws.files[ws.objects[e].file].path.as_str();
-        let measured = exts.iter().all(|&e| ws.objects[e].app == ws.objects[t].app && measured_path(path(e)));
+        let measured = exts
+            .iter()
+            .all(|&e| ws.objects[e].app == ws.objects[t].app && measured_path(path(e)));
         let by_file = measured.then(|| {
             exts.sort_by_cached_key(|&e| (file_key(path(e)), ws.objects[e].offset));
             exts.iter().map(|&e| e as u32).collect()
