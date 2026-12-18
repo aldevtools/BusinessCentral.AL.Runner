@@ -136,7 +136,7 @@ impl PageRun {
 }
 
 /// More calls than this are not kept in `PageState::code_calls`: a longer list is no pinned run.
-const KEPT_CODE_CALLS: usize = 3;
+pub(super) const KEPT_CODE_CALLS: usize = 3;
 
 /// Where the run of a `PageRun` page is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

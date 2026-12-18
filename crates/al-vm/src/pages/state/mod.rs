@@ -7,7 +7,7 @@
 //! out of a value this code owns with `into_st`, and build a value with `page_value` (one new reference, as
 //! `Value::TestPage(st.clone())` was).
 //!
-//! The test client's state of one page (`PageState`, 282 fields, `Default`; `PageState::closed` names
+//! The test client's state of one page (`PageState`, 322 fields, `Default`; `PageState::closed` names
 //! only the starting values that are not the default), its helper types (`PageMode`, `LookupKind`
 //! (what put the page into lookup mode), `WindowRow`, `Cursor`, `ReadBackwards`, `ControlRef`,
 //! `ControlTarget`) and the bridge to the handles in a `Value` (ADR-072 decision 3; moved here from
@@ -17,6 +17,7 @@
 
 mod after_go_to_key;
 mod calls_after_open;
+mod caption_set;
 mod close;
 mod control_onvalidate;
 mod list_view;
@@ -29,6 +30,7 @@ mod row_keyed;
 mod stages;
 pub use after_go_to_key::AfterGoToKey;
 pub use calls_after_open::{AfterOpenCall, CallsAfterOpen};
+pub use caption_set::CaptionSet;
 pub use close::{CloseOutcome, veto_error};
 pub use control_onvalidate::{ControlOnValidate, CurrPageSave, RecCall};
 pub use list_view::ListViewSwitch;
@@ -1057,6 +1059,8 @@ pub struct PageState {
     pub editable_preset: Option<bool>,
     /// `CurrPage.Caption := x` (corpus:page:"TP Dynamic Caption Card"/OnOpenPage); reset when the page opens.
     pub caption: Option<String>,
+    /// Where `caption` was set: the page's OnOpenPage or elsewhere (`state/caption_set.rs`); reset when the page opens.
+    pub caption_set: CaptionSet,
     /// The pages shown by the part controls of this page: (control index, child page). Only parts
     /// that are in the control tree at open have one.
     pub parts: Vec<(usize, Rc<RefCell<PageState>>)>,

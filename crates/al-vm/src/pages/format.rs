@@ -1283,8 +1283,12 @@ impl Session {
         if let Some(c) = &st.borrow().caption {
             return c.clone();
         }
+        self.declared_page_caption(st.borrow().object as usize)
+    }
+
+    /// The caption page `object` declares: its `Caption` property, else the ENU text of its `CaptionML`, else its name.
+    pub(super) fn declared_page_caption(&self, object: usize) -> String {
         let engine = self.engine();
-        let object = st.borrow().object as usize;
         let o = &engine.program.objects[object];
         o.properties
             .iter()
@@ -1366,6 +1370,10 @@ impl Session {
                 .iter()
                 .any(|(k, _)| k.eq_ignore_ascii_case(name))
         };
+        // A part shows its own caption alone on the shapes `part_caption.rs` measures.
+        if let Some(caption) = self.part_caption(st)? {
+            return Ok(caption);
+        }
         // A request page with a source table shows its caption alone on a stored row, whatever DataCaptionFields or
         // DataCaptionExpression say (corpus:"LT Y Request Page Tests"/SourceTableView_RequestPageRecord_HasTheView, corpus:"LT Y Request Page Tests"/DeleteAllowedModifyAllowed_False_Refuse, corpus:"LT Y Request Page Tests"/DeleteAllowedModifyAllowed_True_Succeed, corpus:"LT Y Request Page Tests"/DataCaptionFields_RequestPage_Caption, corpus:"LT Y Request Page Tests"/DataCaptionExpression_RequestPage_Caption, corpus:"LT Y Request Page Tests"/CardPageIdLinksAllowedPopulateAllFields_RequestPage_Opens, corpus:"LT Y Request Page Tests"/LinksAllowed_True_RequestPage_Opens). On a new
         // row it is not pinned.

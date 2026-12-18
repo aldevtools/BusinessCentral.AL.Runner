@@ -262,7 +262,12 @@ impl Session {
     fn on_open_page(&mut self, st: &St, linked: bool) -> Result<Option<Value>, Signal> {
         self.pages.run_page_link_opening += u32::from(linked);
         let before = self.rec_key_before_open(st)?;
+        let caption_before = st.borrow().caption.clone();
         let opened = self.page_trigger(st, "onopenpage", vec![]);
+        // A caption OnOpenPage replaces (set in OnInit, say) stays `Elsewhere`: only OnOpenPage's own is measured.
+        if caption_before.is_none() && st.borrow().caption.is_some() {
+            st.borrow_mut().caption_set.changed_by_on_open_page();
+        }
         self.pages.run_page_link_opening -= u32::from(linked);
         self.note_handed_rec_moved(st, before)?;
         opened
@@ -368,12 +373,7 @@ impl Session {
             reset_host_row_flags(&mut s);
             s.expanded = Vec::new();
             s.tree_shown = Vec::new();
-            // A caption assigned to the variable before its first run stays.
-            // It stays for a second run too (corpus:"LT CapOpen Tests"/P187_SecondRun_NoReassign,
-            // `OnOpenPage [Assigned One]` twice); a caption assigned while the page ran is dropped.
-            if !first_run && !s.caption_assigned_closed {
-                s.caption = None;
-            }
+            s.caption_at_open(first_run);
             s.opening = true;
             s.or_group_dropped = false;
             s.unpinned_filter_fields = Vec::new();
