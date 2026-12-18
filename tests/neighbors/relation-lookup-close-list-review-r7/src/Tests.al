@@ -6646,3 +6646,497 @@ codeunit 53501 "NB7 T301"
         Handlers.ModalP(P);
     end;
 }
+
+codeunit 53502 "NB7 T302"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_Edit2_DeleteC2_MissThenC2_OkNotInvoked()
+    begin
+        Error('OBS %1', Help.RunCaught('pedit', 2, 143));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+}
+
+codeunit 53503 "NB7 T303"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_Edit2_DeleteC2_MissThenC2_CancelNotInvoked()
+    begin
+        Error('OBS %1', Help.RunCaught('pedit', 2, 144));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+}
+
+codeunit 53504 "NB7 T304"
+{
+    Subtype = Test;
+
+    var
+        Cfg: Codeunit "NB7 Cfg";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_Edit2_C1ThenC2_Ok_ModifyOriginRowBefore()
+    var
+        Row: Record "NB7 Row";
+        Rl: Record "NB7 Code";
+        L: TestPage "NB7 List";
+        Result: Text;
+    begin
+        Rl.DeleteAll();
+        Row.DeleteAll();
+        Row."Code" := 'R1';
+        Row.Name := 'start';
+        Row.Insert();
+        Commit();
+        Rl."Code" := 'C1';
+        Rl.Description := 'first';
+        Rl.Insert();
+        Rl."Code" := 'C2';
+        Rl.Description := 'second';
+        Rl.Insert();
+        Commit();
+        Cfg.Take();
+        L.OpenEdit();
+        L.First();
+        L.Ref.Lookup();
+        Result := Cfg.Take() + '| value=' + L.Ref.Value() + '| ';
+        L.Close();
+        Result += 'close ' + Cfg.Take() + '| host rows=' + Format(Row.Count()) + ' codes=' + Format(Rl.Count());
+        if Row.Get('R1') then
+            Result += ' R1.Ref=' + Row.Ref + ' R1.Name=' + Row.Name;
+        Error('OBS %1', Result);
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes")
+    var
+        Rl: Record "NB7 Code";
+        Rw: Record "NB7 Row";
+    begin
+        Rw.Get('R1');
+        Rw.Name := 'changed';
+        Rw.Modify();
+        if P.GoToKey('C1') then;
+        if P.GoToKey('C2') then;
+        P.OK().Invoke();
+    end;
+}
+
+codeunit 53505 "NB7 T305"
+{
+    Subtype = Test;
+
+    var
+        Cfg: Codeunit "NB7 Cfg";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_Edit2_C1ThenC2_Ok_ModifyOriginRowBetween()
+    var
+        Row: Record "NB7 Row";
+        Rl: Record "NB7 Code";
+        L: TestPage "NB7 List";
+        Result: Text;
+    begin
+        Rl.DeleteAll();
+        Row.DeleteAll();
+        Row."Code" := 'R1';
+        Row.Name := 'start';
+        Row.Insert();
+        Commit();
+        Rl."Code" := 'C1';
+        Rl.Description := 'first';
+        Rl.Insert();
+        Rl."Code" := 'C2';
+        Rl.Description := 'second';
+        Rl.Insert();
+        Commit();
+        Cfg.Take();
+        L.OpenEdit();
+        L.First();
+        L.Ref.Lookup();
+        Result := Cfg.Take() + '| value=' + L.Ref.Value() + '| ';
+        L.Close();
+        Result += 'close ' + Cfg.Take() + '| host rows=' + Format(Row.Count()) + ' codes=' + Format(Rl.Count());
+        if Row.Get('R1') then
+            Result += ' R1.Ref=' + Row.Ref + ' R1.Name=' + Row.Name;
+        Error('OBS %1', Result);
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes")
+    var
+        Rl: Record "NB7 Code";
+        Rw: Record "NB7 Row";
+    begin
+        if P.GoToKey('C1') then;
+        Rw.Get('R1');
+        Rw.Name := 'changed';
+        Rw.Modify();
+        if P.GoToKey('C2') then;
+        P.OK().Invoke();
+    end;
+}
+
+codeunit 53506 "NB7 T306"
+{
+    Subtype = Test;
+
+    var
+        Cfg: Codeunit "NB7 Cfg";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_Edit2_C1ThenC2_Ok_ModifyOriginRowAfter()
+    var
+        Row: Record "NB7 Row";
+        Rl: Record "NB7 Code";
+        L: TestPage "NB7 List";
+        Result: Text;
+    begin
+        Rl.DeleteAll();
+        Row.DeleteAll();
+        Row."Code" := 'R1';
+        Row.Name := 'start';
+        Row.Insert();
+        Commit();
+        Rl."Code" := 'C1';
+        Rl.Description := 'first';
+        Rl.Insert();
+        Rl."Code" := 'C2';
+        Rl.Description := 'second';
+        Rl.Insert();
+        Commit();
+        Cfg.Take();
+        L.OpenEdit();
+        L.First();
+        L.Ref.Lookup();
+        Result := Cfg.Take() + '| value=' + L.Ref.Value() + '| ';
+        L.Close();
+        Result += 'close ' + Cfg.Take() + '| host rows=' + Format(Row.Count()) + ' codes=' + Format(Rl.Count());
+        if Row.Get('R1') then
+            Result += ' R1.Ref=' + Row.Ref + ' R1.Name=' + Row.Name;
+        Error('OBS %1', Result);
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes")
+    var
+        Rl: Record "NB7 Code";
+        Rw: Record "NB7 Row";
+    begin
+        if P.GoToKey('C1') then;
+        if P.GoToKey('C2') then;
+        Rw.Get('R1');
+        Rw.Name := 'changed';
+        Rw.Modify();
+        P.OK().Invoke();
+    end;
+}
+
+codeunit 53507 "NB7 T307"
+{
+    Subtype = Test;
+
+    var
+        Cfg: Codeunit "NB7 Cfg";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_Edit2_C1ThenC2_Ok_DeleteOriginRowBefore()
+    var
+        Row: Record "NB7 Row";
+        Rl: Record "NB7 Code";
+        L: TestPage "NB7 List";
+        Result: Text;
+    begin
+        Rl.DeleteAll();
+        Row.DeleteAll();
+        Row."Code" := 'R1';
+        Row.Name := 'start';
+        Row.Insert();
+        Commit();
+        Rl."Code" := 'C1';
+        Rl.Description := 'first';
+        Rl.Insert();
+        Rl."Code" := 'C2';
+        Rl.Description := 'second';
+        Rl.Insert();
+        Commit();
+        Cfg.Take();
+        L.OpenEdit();
+        L.First();
+        L.Ref.Lookup();
+        Result := Cfg.Take() + '| value=' + L.Ref.Value() + '| ';
+        L.Close();
+        Result += 'close ' + Cfg.Take() + '| host rows=' + Format(Row.Count()) + ' codes=' + Format(Rl.Count());
+        if Row.Get('R1') then
+            Result += ' R1.Ref=' + Row.Ref + ' R1.Name=' + Row.Name;
+        Error('OBS %1', Result);
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes")
+    var
+        Rl: Record "NB7 Code";
+        Rw: Record "NB7 Row";
+    begin
+        Rw.Get('R1');
+        Rw.Delete();
+        if P.GoToKey('C1') then;
+        if P.GoToKey('C2') then;
+        P.OK().Invoke();
+    end;
+}
+
+codeunit 53508 "NB7 T308"
+{
+    Subtype = Test;
+
+    var
+        Cfg: Codeunit "NB7 Cfg";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_Edit2_C1ThenC2_Ok_DeleteOriginRowBetween()
+    var
+        Row: Record "NB7 Row";
+        Rl: Record "NB7 Code";
+        L: TestPage "NB7 List";
+        Result: Text;
+    begin
+        Rl.DeleteAll();
+        Row.DeleteAll();
+        Row."Code" := 'R1';
+        Row.Name := 'start';
+        Row.Insert();
+        Commit();
+        Rl."Code" := 'C1';
+        Rl.Description := 'first';
+        Rl.Insert();
+        Rl."Code" := 'C2';
+        Rl.Description := 'second';
+        Rl.Insert();
+        Commit();
+        Cfg.Take();
+        L.OpenEdit();
+        L.First();
+        L.Ref.Lookup();
+        Result := Cfg.Take() + '| value=' + L.Ref.Value() + '| ';
+        L.Close();
+        Result += 'close ' + Cfg.Take() + '| host rows=' + Format(Row.Count()) + ' codes=' + Format(Rl.Count());
+        if Row.Get('R1') then
+            Result += ' R1.Ref=' + Row.Ref + ' R1.Name=' + Row.Name;
+        Error('OBS %1', Result);
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes")
+    var
+        Rl: Record "NB7 Code";
+        Rw: Record "NB7 Row";
+    begin
+        if P.GoToKey('C1') then;
+        Rw.Get('R1');
+        Rw.Delete();
+        if P.GoToKey('C2') then;
+        P.OK().Invoke();
+    end;
+}
+
+codeunit 53509 "NB7 T309"
+{
+    Subtype = Test;
+
+    var
+        Cfg: Codeunit "NB7 Cfg";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_Edit2_C1ThenC2_Ok_DeleteOriginRowAfter()
+    var
+        Row: Record "NB7 Row";
+        Rl: Record "NB7 Code";
+        L: TestPage "NB7 List";
+        Result: Text;
+    begin
+        Rl.DeleteAll();
+        Row.DeleteAll();
+        Row."Code" := 'R1';
+        Row.Name := 'start';
+        Row.Insert();
+        Commit();
+        Rl."Code" := 'C1';
+        Rl.Description := 'first';
+        Rl.Insert();
+        Rl."Code" := 'C2';
+        Rl.Description := 'second';
+        Rl.Insert();
+        Commit();
+        Cfg.Take();
+        L.OpenEdit();
+        L.First();
+        L.Ref.Lookup();
+        Result := Cfg.Take() + '| value=' + L.Ref.Value() + '| ';
+        L.Close();
+        Result += 'close ' + Cfg.Take() + '| host rows=' + Format(Row.Count()) + ' codes=' + Format(Rl.Count());
+        if Row.Get('R1') then
+            Result += ' R1.Ref=' + Row.Ref + ' R1.Name=' + Row.Name;
+        Error('OBS %1', Result);
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes")
+    var
+        Rl: Record "NB7 Code";
+        Rw: Record "NB7 Row";
+    begin
+        if P.GoToKey('C1') then;
+        if P.GoToKey('C2') then;
+        Rw.Get('R1');
+        Rw.Delete();
+        P.OK().Invoke();
+    end;
+}
+
+codeunit 53510 "NB7 T310"
+{
+    Subtype = Test;
+
+    var
+        Cfg: Codeunit "NB7 Cfg";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_Edit2_RollbackInHandler_C1ThenC2_Returns()
+    var
+        Row: Record "NB7 Row";
+        Rl: Record "NB7 Code";
+        L: TestPage "NB7 List";
+        Result: Text;
+    begin
+        Rl.DeleteAll();
+        Row.DeleteAll();
+        Row."Code" := 'R1';
+        Row.Name := 'start';
+        Row.Insert();
+        Commit();
+        Rl."Code" := 'C1';
+        Rl.Description := 'first';
+        Rl.Insert();
+        Rl."Code" := 'C2';
+        Rl.Description := 'second';
+        Rl.Insert();
+        Cfg.Take();
+        L.OpenEdit();
+        L.First();
+        L.Ref.Lookup();
+        Result := Cfg.Take() + '| value=' + L.Ref.Value() + '| ';
+        L.Close();
+        Result += 'close ' + Cfg.Take() + '| host rows=' + Format(Row.Count()) + ' codes=' + Format(Rl.Count());
+        if Row.Get('R1') then
+            Result += ' R1.Ref=' + Row.Ref + ' R1.Name=' + Row.Name;
+        Error('OBS %1', Result);
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes")
+    var
+        Rl: Record "NB7 Code";
+        Rw: Record "NB7 Row";
+    begin
+        Rl.Get('C2');
+        Rl.Delete();
+        Cfg.Add('deleted, rows=' + Format(Rl.Count()));
+        asserterror Error('rollback');
+        ClearLastError();
+        Cfg.Add('rolled back, rows=' + Format(Rl.Count()));
+        Cfg.Add('goto C1=' + Format(P.GoToKey('C1')));
+        Cfg.Add('goto C2=' + Format(P.GoToKey('C2')));
+    end;
+}
+
+codeunit 53511 "NB7 T311"
+{
+    Subtype = Test;
+
+    var
+        Cfg: Codeunit "NB7 Cfg";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_Edit2_RollbackInHandler_C1ThenC2_Ok()
+    var
+        Row: Record "NB7 Row";
+        Rl: Record "NB7 Code";
+        L: TestPage "NB7 List";
+        Result: Text;
+    begin
+        Rl.DeleteAll();
+        Row.DeleteAll();
+        Row."Code" := 'R1';
+        Row.Name := 'start';
+        Row.Insert();
+        Commit();
+        Rl."Code" := 'C1';
+        Rl.Description := 'first';
+        Rl.Insert();
+        Rl."Code" := 'C2';
+        Rl.Description := 'second';
+        Rl.Insert();
+        Cfg.Take();
+        L.OpenEdit();
+        L.First();
+        L.Ref.Lookup();
+        Result := Cfg.Take() + '| value=' + L.Ref.Value() + '| ';
+        L.Close();
+        Result += 'close ' + Cfg.Take() + '| host rows=' + Format(Row.Count()) + ' codes=' + Format(Rl.Count());
+        if Row.Get('R1') then
+            Result += ' R1.Ref=' + Row.Ref + ' R1.Name=' + Row.Name;
+        Error('OBS %1', Result);
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes")
+    var
+        Rl: Record "NB7 Code";
+        Rw: Record "NB7 Row";
+    begin
+        Rl.Get('C2');
+        Rl.Delete();
+        Cfg.Add('deleted, rows=' + Format(Rl.Count()));
+        asserterror Error('rollback');
+        ClearLastError();
+        Cfg.Add('rolled back, rows=' + Format(Rl.Count()));
+        Cfg.Add('goto C1=' + Format(P.GoToKey('C1')));
+        Cfg.Add('goto C2=' + Format(P.GoToKey('C2')));
+        P.OK().Invoke();
+    end;
+}

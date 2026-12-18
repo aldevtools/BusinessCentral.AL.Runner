@@ -363,6 +363,9 @@ impl Session {
                         "a second GoToKey on a TableRelation lookup page of a cell that measures one call (not measured)",
                     );
                 }
+                if cell.repeats_goto() {
+                    self.relation_refuse_pair_rollback(st)?;
+                }
                 if cell.repeats_goto() && self.relation_table_changed_since(st, first.counter)? {
                     return unsupported(
                         "a TableRelation lookup from a List whose related table changed between two GoToKey calls (not measured)",
@@ -417,12 +420,33 @@ impl Session {
                 "a TableRelation lookup from a List whose related table changed after two GoToKey calls (not measured)",
             );
         }
-        let pinned_mode = matches!(Self::served_mode(st), Some((_, Some((_, mode)))) if mode == PO || mode == PR);
+        self.relation_refuse_pair_rollback(st)?;
+        // The endings of the exception, as :1830 and :1849 have them: OK invoked (`PO`), or a plain return (`PR` with no call after the
+        // GoToKey calls; an action obtained and not invoked is no cell).
+        let only_goto_calls =
+            || Self::test_calls(st).is_some_and(|c| c.iter().all(|x| *x == TestCall::Page(PageMethod::GoToKey)));
+        let pinned_mode = match Self::served_mode(st) {
+            Some((_, Some((_, mode)))) if mode == PO => true,
+            Some((_, Some((_, mode)))) if mode == PR => only_goto_calls(),
+            _ => false,
+        };
         if self.relation_table_changed_since(st, open)?
             && !(pinned_mode && Self::relation_miss_then_c2(st) && self.relation_only_c2_deleted(st)?)
         {
             return unsupported(
                 "a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls (not measured)",
+            );
+        }
+        Ok(())
+    }
+
+    /// A rollback after the open of the lookup page hides a change from the counters (a table whose rows it took back looks as the
+    /// committed copy, the page's window still holds the rows): the two GoToKey calls of a pair then answer from rows that are gone,
+    /// which no cell measures.
+    fn relation_refuse_pair_rollback(&self, st: &St) -> Result<(), Signal> {
+        if self.rollbacks != st.borrow().relation_open_rollbacks {
+            return unsupported(
+                "a TableRelation lookup from a List with a rollback between its open and two GoToKey calls (not measured)",
             );
         }
         Ok(())

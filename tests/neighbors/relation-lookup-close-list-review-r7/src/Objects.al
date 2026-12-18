@@ -1642,6 +1642,22 @@ codeunit 53099 "NB7 Help"
                     if P.GoToKey(1) then;
                     if P.GoToKey('C2') then;
                 end;
+            143:
+                begin
+                    Rl.Get('C2');
+                    Rl.Delete();
+                    if P.GoToKey('C9') then;
+                    if P.GoToKey('C2') then;
+                    P.OK();
+                end;
+            144:
+                begin
+                    Rl.Get('C2');
+                    Rl.Delete();
+                    if P.GoToKey('C9') then;
+                    if P.GoToKey('C2') then;
+                    P.Cancel();
+                end;
             31 .. 35:
                 begin
                     if Cfg.Mode() in [31, 32, 34] then begin

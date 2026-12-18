@@ -741,6 +741,9 @@ pub struct PageState {
     pub relation_goto: Option<usize>,
     /// The change counter of the store when the lookup page opened (`lookup_through_page`).
     pub relation_open_counter: u64,
+    /// The number of rollbacks of the session when the lookup page opened: a rollback restores the versions of the tables to the
+    /// committed copy, so a table whose rows a rollback took back can look unchanged to the counter.
+    pub relation_open_rollbacks: u64,
     /// Each GoToKey call of the handler, in order, a miss too (`relation_note_go_to_key`).
     pub relation_calls: Vec<RelationCall>,
     /// The related table was no longer the rows the open took when the handler's last GoToKey hit a row (`relation_note_go_to_key`).
