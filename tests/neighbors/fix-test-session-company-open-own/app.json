@@ -1,0 +1,13 @@
+{
+  "id": "5e1c9a07-3f42-4b6d-9d8e-a10000000002",
+  "name": "Neighbors test session company open own",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [ { "from": 50350, "to": 50399 } ],
+  "dependencies": [
+    { "id": "63ca2fa4-4f03-4f2b-a480-172fef340d3f", "name": "System Application", "publisher": "Microsoft", "version": "27.0.0.0" }
+  ]
+}
