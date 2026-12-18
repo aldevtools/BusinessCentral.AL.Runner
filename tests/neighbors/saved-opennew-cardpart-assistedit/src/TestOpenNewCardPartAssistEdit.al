@@ -1,7 +1,7 @@
 // Scope: in-scope (Cloud-compatible)
 // Fixtures used: local behavior-defining objects
 // BC versions: 27, 28, 29
-// Facts: The linked Code primary key is supplied to AssistEdit, and the next AssistEdit can use the returned row.
+// Facts: Corpus PR 2374 measures the empty display, part reads and the follow-up key and marker actions.
 // Not measured: Other part types, other key shapes, and write paths outside the two AssistEdit calls.
 
 // local object: the saved Document, linked CardPart, row trigger and layout extension are the measured shape.
@@ -306,6 +306,150 @@ codeunit 59070 "PAG OpenNew Assist Tests"
 
         Detail.Get(Expected);
         Detail.TestField("Before Assist", Expected);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure AssistEdit_ImmediateCodeRead_ThenMarker()
+    var
+        Host: TestPage "PAG ON Assist Document";
+        Shown: Text;
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Shown := Host.Detail.Code.Value();
+        CheckMarkerAfterRead(Host, Shown);
+    end;
+
+    [Test]
+    procedure AssistEdit_ImmediateMarkerRead_ThenMarker()
+    var
+        Host: TestPage "PAG ON Assist Document";
+        Shown: Text;
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Shown := Host.Detail.Marker.Value();
+        CheckMarkerAfterRead(Host, Shown);
+    end;
+
+    [Test]
+    procedure AssistEdit_ImmediateInputRead_ThenMarker()
+    var
+        Host: TestPage "PAG ON Assist Document";
+        Shown: Text;
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Shown := Host.Detail.AssistInput.Value();
+        CheckMarkerAfterRead(Host, Shown);
+    end;
+
+    [Test]
+    procedure AssistEdit_AssertCode_ThenMarker()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Host.Detail.Code.AssertEquals('');
+        CheckStoredMarker(Host);
+    end;
+
+    [Test]
+    procedure AssistEdit_AssertMarker_ThenMarker()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Host.Detail.Marker.AssertEquals('');
+        CheckStoredMarker(Host);
+    end;
+
+    [Test]
+    procedure AssistEdit_AssertAssistInput_ThenMarker()
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Host.Detail.AssistInput.AssertEquals('');
+        CheckStoredMarker(Host);
+    end;
+
+    [Test]
+    procedure AssistEdit_MixedReads_ThenMarker()
+    var
+        Host: TestPage "PAG ON Assist Document";
+        Index: Integer;
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        for Index := 1 to 3 do begin
+            Host.Detail.Code.AssertEquals('');
+            Host.Detail.Marker.AssertEquals('');
+            Host.Detail.AssistInput.AssertEquals('');
+        end;
+        CheckStoredMarker(Host);
+    end;
+
+    [Test]
+    procedure AssistEdit_SecondKey_PreservesInsertedRow()
+    var
+        Host: TestPage "PAG ON Assist Document";
+        Detail: Record "PAG ON Assist Detail Row";
+        MessageText: Text;
+    begin
+        Initialize();
+        // [GIVEN] The linked key has already been inserted.
+        InsertLinkedDetail(Host);
+
+        // [WHEN] The same key action is invoked again without reading the part.
+        ClearLastError();
+        if TryRepeatKey(Host) then
+            Error('The second key action completed without a duplicate-key error.');
+        MessageText := GetLastErrorText();
+
+        // [THEN] The duplicate names the detail key and leaves the original row intact.
+        if (StrPos(MessageText, 'already exists') = 0) or (StrPos(MessageText, 'DETAIL-A') = 0) then
+            Error('Unexpected second key error: %1', MessageText);
+        Detail.Get('DETAIL-A');
+        Detail.TestField("Before Assist", 'DETAIL-A');
+        Detail.TestField(Marker, 1);
+        Host.Close();
+    end;
+
+    [TryFunction]
+    local procedure TryRepeatKey(var Host: TestPage "PAG ON Assist Document")
+    begin
+        Host.Detail.Code.AssistEdit();
+    end;
+
+    local procedure InsertLinkedDetail(var Host: TestPage "PAG ON Assist Document")
+    begin
+        OpenHost(Host, 1, 'DETAIL-A');
+        Host.Detail.Code.AssistEdit();
+    end;
+
+    local procedure CheckMarkerAfterRead(var Host: TestPage "PAG ON Assist Document"; Shown: Text)
+    begin
+        if Shown <> '' then
+            Error('The field showed "%1" before the marker action.', Shown);
+        CheckStoredMarker(Host);
+    end;
+
+    local procedure CheckStoredMarker(var Host: TestPage "PAG ON Assist Document")
+    var
+        Detail: Record "PAG ON Assist Detail Row";
+    begin
+        Host.Detail.Marker.AssistEdit();
+        Host.Detail.AssistInput.AssertEquals('DETAIL-A');
+        Host.Detail.Code.AssertEquals('DETAIL-A');
+        Host.Detail.Marker.AssertEquals(2);
+        Detail.Get('DETAIL-A');
+        Detail.TestField("Before Assist", 'DETAIL-A');
+        Detail.TestField(Marker, 2);
         Host.Close();
     end;
 }
