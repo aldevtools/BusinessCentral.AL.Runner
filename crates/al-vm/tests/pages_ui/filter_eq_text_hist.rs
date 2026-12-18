@@ -205,7 +205,7 @@ page 69978 "EH Full RO"
 }
 codeunit 69979 C
 {
-    // The sequence of corpus:"WOE Tests"/HistPlain_EqText_OpenEdit and its siblings: OpenEdit, optionally SetValue on the filter
+    // The sequence of corpus PR 1946, "WOE Tests" HistPlain_EqText_OpenEdit and its siblings: OpenEdit, optionally SetValue on the filter
     // controls, the action, First and a value read, then '=0' or '=1' on IsHist (no control), '=Order' on an Enum field with a control,
     // a walk, '<>Order' on it, a walk.
     local procedure WalkP(var P: TestPage "EH Plain"): Text
@@ -342,20 +342,20 @@ fn expected(ne: &str, new_line: bool) -> String {
     format!("first=Yes:1 hist= eq= rows={ALL_ROWS}{extra} ne={ne} rows={NO_ORDER}{extra}")
 }
 
-// corpus:"WOE Tests"/HistPlain_EqText_OpenEdit (pdoc and doc), HistPlain_TenEnum_OpenEdit.
+// corpus PR 1946, "WOE Tests" HistPlain_EqText_OpenEdit (pdoc and doc), HistPlain_TenEnum_OpenEdit.
 #[test]
 fn plain_page_runs() {
     assert_eq!(ran("PlainEq0").0, expected("<>1", true));
     assert_eq!(ran("PlainEq1Ten").0, expected("<>4", true));
 }
 
-// corpus:"WOE Tests"/HistProps_EqText_OpenEdit: the five properties.
+// corpus PR 1946, "WOE Tests" HistProps_EqText_OpenEdit: the five properties.
 #[test]
 fn props_page_runs() {
     assert_eq!(ran("PropsEq1").0, expected("<>1", false));
 }
 
-// corpus:"WOE Tests"/HistCtls_EqText_OpenEdit: variable controls (one with OnLookup), a repeater with Editable = false, OnDrillDown,
+// corpus PR 1946, "WOE Tests" HistCtls_EqText_OpenEdit: variable controls (one with OnLookup), a repeater with Editable = false, OnDrillDown,
 // a FactBox part and two system parts; with and without the SetValue calls before the action.
 #[test]
 fn ctls_page_runs() {
@@ -363,7 +363,7 @@ fn ctls_page_runs() {
     assert_eq!(ran("CtlsEq1Set").0, expected("<>1", false));
 }
 
-// corpus:"WOE Tests"/HistFull_EqText_OpenEdit and HistFull_TenEnum_OpenEdit: everything, plus OnOpenPage and a second action.
+// corpus PR 1946, "WOE Tests" HistFull_EqText_OpenEdit and HistFull_TenEnum_OpenEdit: everything, plus OnOpenPage and a second action.
 #[test]
 fn full_page_runs() {
     assert_eq!(ran("FullEq0").0, expected("<>1", false));
@@ -371,7 +371,7 @@ fn full_page_runs() {
     assert_eq!(ran("FullEq1Ten").0, expected("<>4", false));
 }
 
-// corpus:"WOE Tests"/HistFullRo_EqText_OpenEdit: the Full page with CurrPage.Editable := false.
+// corpus PR 1946, "WOE Tests" HistFullRo_EqText_OpenEdit: the Full page with CurrPage.Editable := false.
 #[test]
 fn full_read_only_page_runs() {
     assert_eq!(ran("FullRoEq0").0, expected("<>1", false));

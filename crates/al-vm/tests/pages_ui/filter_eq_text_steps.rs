@@ -196,7 +196,7 @@ codeunit 69988 C
 "#;
 
 // The drop on a page with a subscriber on its integration event, an Editable computed by a procedure, a part over another table,
-// five SetValue calls and two actions before the filter: all rows stay (corpus:"WOE Tests"/HistFull_EqText_OpenEdit and siblings).
+// five SetValue calls and two actions before the filter: all rows stay (corpus PR 1946, "WOE Tests" HistFull_EqText_OpenEdit and siblings).
 #[test]
 fn drop_is_independent_of_page_and_calls() {
     take_hits();

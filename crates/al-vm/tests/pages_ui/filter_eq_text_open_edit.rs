@@ -152,7 +152,7 @@ fn a_new_row_the_test_started_or_typed_into_refuses() {
     }
 }
 
-// The page's triggers, properties and the calls around the filter are no facts of the step (corpus:"WOE Tests"/HistFull_EqText_OpenEdit
+// The page's triggers, properties and the calls around the filter are no facts of the step (corpus PR 1946, "WOE Tests" HistFull_EqText_OpenEdit
 // and siblings): a filter on another field before, a SetValue and a second Invoke after, a TableType = Temporary table and
 // DelayedInsert run.
 #[test]
