@@ -138,9 +138,9 @@ pub(crate) struct OpenTx {
     /// Per table and company, what those writes and LockTable did to it, kept as each is noted, so a load reads it
     /// without a scan of `writes` (`Session::load_version_entry`).
     pub(crate) table_writes: TableWrites,
-    /// The database reads (table object, company, the key a Get named; `None` for any other read) since the last rollback, while
-    /// the transaction then open began at it (`Session::note_read_after_rollback`).
-    pub(crate) reads_after_rollback: Vec<(u32, Option<String>, Option<Vec<Value>>)>,
+    /// The database reads of the open transaction, in order (`Session::note_open_read`): what a stale write after a rollback
+    /// (`after_rollback`) and beside a RecordRef lock (`recordref_steps_measured`) reads.
+    pub(crate) reads: Vec<OpenRead>,
     /// A duplicate-key Insert into a table without a Blob field does not fail where it is
     /// called: the table (object index) and the error come out at the next access to the table
     /// or at Commit (corpus:"Probe Record Texts":
@@ -198,6 +198,23 @@ pub(crate) struct TxLocks {
     /// (a FindFirst, FindSet, FindLast or another Find under an isolation set in an earlier transaction): `lock_unpinned`
     /// then refuses IsInWriteTransaction. Without it, the pinned reads that set `lock_unpinned` open no write transaction.
     pub(crate) locking_read_tx_unpinned: bool,
+    /// The `RecordRef.LockTable` calls on database tables since the last Commit, in order (al-vm `records/stale_rule.rs`
+    /// `recordref_lock_shape` reads them against the shapes of corpus PR 2335).
+    pub(crate) recordref_locks: Vec<RecordRefLock>,
+}
+
+/// One `RecordRef.LockTable` on a database table (`TxLocks::recordref_locks`).
+#[derive(Debug)]
+pub(crate) struct RecordRefLock {
+    pub(crate) table: u32,
+    pub(crate) company: Option<String>,
+    /// No Wait argument and no filter on the RecordRef: corpus PR 2335 opens or GetTables and locks at once.
+    pub(crate) plain: bool,
+    /// The RecordRef held a current row when it locked (`RecordState::position`): no cell reads a row before the lock (review of
+    /// PR 10898, round 3, MED 1).
+    pub(crate) positioned: bool,
+    /// Its place in `OpenTx::locked_tables`, which holds the Record and the RecordRef locks in order.
+    pub(crate) at: usize,
 }
 
 /// Why a lock's effect on the write transaction is not pinned (`TxLocks::lock_unpinned`).
@@ -1101,6 +1118,17 @@ pub(crate) enum ReportStart {
     RequestOnly,
 }
 
+/// One database read of the open transaction (`OpenTx::reads`).
+#[derive(Debug)]
+pub(crate) struct OpenRead {
+    pub(crate) table: u32,
+    pub(crate) company: Option<String>,
+    /// The key a Get named; `None` for any other read.
+    pub(crate) key: Option<Vec<Value>>,
+    /// How many LockTable calls of the open transaction ran before it (`OpenTx::locked_tables`).
+    pub(crate) locks_before: usize,
+}
+
 /// One LockTable of the open transaction.
 #[derive(Debug)]
 pub(crate) struct LockedTable {
@@ -1109,7 +1137,7 @@ pub(crate) struct LockedTable {
 }
 
 impl OpenTx {
-    /// A LockTable through `r` ran.
+    /// A LockTable through `r`, a Record or a RecordRef, ran.
     pub(crate) fn note_locked_table(&mut self, r: &al_builtins::value::RecordState) {
         self.locked_tables.push(LockedTable {
             table: r.table,
@@ -1117,10 +1145,16 @@ impl OpenTx {
         });
     }
 
-    /// Whether a LockTable of `table` holds, in any company. What a lock in another company does to a stale buffer is in no
-    /// corpus test; the one rule that tells the locks apart is the one of `records/followed_target.rs`.
+    /// Whether a LockTable of `table` holds, in any company.
     pub(crate) fn table_locked(&self, table: u32) -> bool {
         self.locked_tables.iter().any(|l| l.table == table)
+    }
+
+    /// Whether a LockTable of `table` holds in `company` (as `RecordState::company`). A lock in another company does not count
+    /// for a stale buffer (assumption `stale-buffer-lock-other-company`).
+    pub(crate) fn table_locked_in(&self, table: u32, company: &Option<String>) -> bool {
+        let locks = &self.locked_tables;
+        locks.iter().any(|l| l.table == table && l.company == *company)
     }
 
     /// Holds what a new session holds (`install_left.rs`). Every field is named: a new one does not compile here until it is
@@ -1133,7 +1167,7 @@ impl OpenTx {
             writes,
             writers_kept,
             table_writes,
-            reads_after_rollback,
+            reads,
             deferred_insert,
             insert_buffer,
             row_versions,
@@ -1148,6 +1182,7 @@ impl OpenTx {
                     locking_reads,
                     db_reads,
                     locking_read_tx_unpinned,
+                    recordref_locks,
                 },
             // `Session::start_test_method` sets them before any test code runs.
             moment: _,
@@ -1159,7 +1194,7 @@ impl OpenTx {
             && writes.is_empty()
             && !writers_kept
             && table_writes.0.is_empty()
-            && reads_after_rollback.is_empty()
+            && reads.is_empty()
             && deferred_insert.is_none()
             && insert_buffer.is_empty()
             && row_versions.pending_inserts.is_empty()
@@ -1177,6 +1212,7 @@ impl OpenTx {
             && locking_reads.is_empty()
             && *db_reads == 0
             && !locking_read_tx_unpinned
+            && recordref_locks.is_empty()
     }
 }
 

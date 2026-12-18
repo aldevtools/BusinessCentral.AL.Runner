@@ -1945,8 +1945,8 @@ impl Session {
         let entry = self.load_version_entry(&t, rec, version, [via_get, via_sysid, via_find], &pk);
         let own_read = self.own_read_after_load(&t, rec, &row, via_get && !via_sysid && !via_find && passes);
         let temporary = rec.borrow().temporary;
-        if via_get && !temporary && self.tx.open.table_locked(t.object) {
-            let company = rec.borrow().company.clone();
+        let company = rec.borrow().company.clone();
+        if via_get && !temporary && self.tx.open.table_locked_in(t.object, &company) {
             self.tx.open.rows_touched.push((t.object, company, pk.to_vec()));
         }
         let rolled_read = self.rolled_read_of_load(&row, &pk, via_get && !via_sysid && !via_find, temporary);
@@ -2572,7 +2572,7 @@ impl Session {
         };
         // A page background task's locking read of a row the test codeunit wrote (bg_readisolation_lock.rs).
         self.row_locks_read(method, rec, args)?;
-        self.note_read_after_rollback(method, rec, args);
+        self.note_open_read(method, rec, args);
         // The queued Insert of this record puts its row into the queue at its store write (`queue_stored_row`).
         let queued = (insert == InsertKind::Queued).then_some(Rc::as_ptr(rec) as usize);
         let outer = std::mem::replace(&mut self.tx.queue_pending, queued);
