@@ -306,6 +306,24 @@ codeunit 72995 "NB10643 Div Integer Sinks"
     end;
 
     [Test]
+    procedure DivNext_IntegerByAbsOfDecimal()
+    var
+        R: Record "NB10643 Amount";
+        Step: Integer;
+        D: Decimal;
+    begin
+        R.DeleteAll();
+        R.Id := 1;
+        R.Insert();
+        R.Id := 2;
+        R.Insert();
+        R.FindFirst();
+        Step := 1;
+        D := 1;
+        Expect('1', Format(R.Next(Step div Abs(D))));
+    end;
+
+    [Test]
     procedure DivNext_IntegerByLiteral()
     var
         R: Record "NB10643 Amount";

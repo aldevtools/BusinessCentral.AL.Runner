@@ -585,7 +585,8 @@ pub(crate) fn lone_standard_format(
 
 /// `text` of a Decimal field with places in standard format 0 (the default) or 9, in a positive length that is not shorter
 /// than the text: right-aligned (assumption `decimal-in-integer-parameter`, corpus pull request 2110 ArgVariantFld.al, `Len_*`,
-/// `LenNum0_*` and `LenNum9_*`: `   12.30` in 8 and `12.34568` in 8; lengths 8 and 16). Any other length keeps `none_measured`.
+/// `LenNum0_*` and `LenNum9_*`: `   12.30` in 8 and `12.34568` in 8; lengths 8 and 16). The length is no part of the shape: every positive length not shorter than
+/// the text is served, the cells measure lengths 8 and 16. A shorter or a negative length keeps `none_measured`.
 pub(crate) fn decimal_field_places(text: String, standard: i32, length: i32) -> Result<String, FormatFail> {
     if matches!(standard, 0 | 9) && length > 0 && text.chars().count() <= length as usize {
         crate::assumptions::assume(crate::assumptions::Assumption::DecimalInIntegerParameter);
