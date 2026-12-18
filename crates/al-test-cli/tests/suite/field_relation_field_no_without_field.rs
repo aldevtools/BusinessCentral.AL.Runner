@@ -310,3 +310,65 @@ fn issue_10396_relation_without_field_reads_field_no_zero() {
         );
     }
 }
+
+/// Two facts that each have a cell, in a pair no cell measured together: main's answer (review of PR 10861, round 3, HIGH 2).
+/// One pair a cell measured stays flagged.
+const PAIRS: &str = r#"
+table 50170 "Temp Box" { TableType = Temporary; fields { field(1; Code; Code[20]) { } field(2; Name; Text[50]) { } } keys { key(PK; Code) { Clustered = true; } } }
+table 50171 "Inner Box" { Access = Internal; fields { field(1; Code; Code[20]) { } field(2; Name; Text[50]) { } } keys { key(PK; Code) { Clustered = true; } } }
+table 50172 "Pair Source"
+{
+    fields
+    {
+        field(1; No; Code[20]) { }
+        field(2; Name; Text[50]) { }
+        // A temporary related table (corpus PR 2287, FieldRelationFieldNoMoreShapes.al:2337, no where) with one const where().
+        field(3; TempWhere; Code[20]) { TableRelation = "Temp Box" where(Name = const('X')); }
+        // An Internal related table (FieldRelationFieldNoMoreShapes.al:2351, no where) with one field where().
+        field(4; InnerWhereField; Code[20]) { TableRelation = "Inner Box" where(Name = field(Name)); }
+        // A disabled field (FieldRelationFieldNoMoreShapes.al:2390, no where) with one const where() onto a table of another app.
+        field(5; DisabledWhere; Code[20]) { TableRelation = Bin where(Name = const('X')); Enabled = false; }
+        // A FlowFilter field with one const where() onto a table of another app: FieldRelationFieldNoMoreShapes.al:2460.
+        field(6; FilterWhere; Code[20]) { FieldClass = FlowFilter; TableRelation = Bin where(Name = const('X')); }
+    }
+    keys { key(PK; No) { Clustered = true; } }
+}
+
+codeunit 50173 P
+{
+    Subtype = Test;
+
+    local procedure Expect(FieldNo: Integer; Expected: Text)
+    var
+        F: Record Field;
+    begin
+        F.Get(Database::"Pair Source", FieldNo);
+        if Format(F.RelationTableNo) + '/' + Format(F.RelationFieldNo) <> Expected then
+            Error('row %1/%2, expected %3', F.RelationTableNo, F.RelationFieldNo, Expected);
+    end;
+
+    [Test] procedure TemporaryRelatedWithWhere() begin Expect(3, '50170/0'); end;
+    [Test] procedure InternalRelatedWithFieldWhere() begin Expect(4, '50171/0'); end;
+    [Test] procedure DisabledFieldWithWhereOntoOtherApp() begin Expect(5, '50100/0'); end;
+    [Test] procedure FlowFilterWithWhereOntoOtherApp() begin Expect(6, '50100/0'); end;
+}
+"#;
+
+#[test]
+fn issue_10396_relation_without_field_unmeasured_pair_keeps_mains_answer() {
+    let o = run_alone(&[(OTHER_ID, AppKind::Workspace, OTHER), (APP_ID, AppKind::Workspace, PAIRS)]);
+    // Main's answer: a read of RelationFieldNo is refused with main's reason.
+    for n in [
+        "TemporaryRelatedWithWhere",
+        "InternalRelatedWithFieldWhere",
+        "DisabledFieldWithWhereOntoOtherApp",
+    ] {
+        let r = &outcome(&o, n).1;
+        assert!(
+            matches!(r, Outcome::NotRun(why) if why.contains("RelationFieldNo")
+                && why.contains("a TableRelation without a field of a shape not measured: ")),
+            "{n}: {r:?}"
+        );
+    }
+    assert_assumed(&o, &["FlowFilterWithWhereOntoOtherApp"]);
+}
