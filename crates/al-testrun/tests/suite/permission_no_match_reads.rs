@@ -529,9 +529,10 @@ fn mains_clean_reads_stay_clean() {
         assert_eq!(got, (Outcome::Pass, vec![]), "{table} {mask}");
     }
     // One fact away, the license is part of the cells' context: one that gives Read keeps the flagged answer, one that limits
-    // Read keeps main's refusal.
+    // Read keeps main's refusal. 139 is direct Read, Insert and Delete with an indirect Modify: the tests of the codeunit share
+    // their rows, so `Seed`'s DeleteAll finds the rows of the test before it and needs a direct Delete.
     let direct = |mask| outcomes(&run(limits(52531, mask)), "PinnedDirectIsEmpty");
-    assert_eq!(direct(387), (Outcome::Pass, vec!["read-no-match-without-grant"]));
+    assert_eq!(direct(139), (Outcome::Pass, vec!["read-no-match-without-grant"]));
     match direct(62).0 {
         Outcome::NotRun(why) if why.contains(MAINS_REASON) => {}
         other => panic!("{other:?}"),
