@@ -95,12 +95,8 @@ impl Session {
     }
 
     /// OnAfterGetCurrRecord on an empty record, then Rec back on the last row of the window: what the client does when the walk
-    /// of an editable list reaches the blank line (probe cells walk steps topic 4: `...;R41;C0;R41;R41;C41`). A page with
-    /// OnNewRecord is not measured there and refuses.
+    /// of an editable list reaches the blank line (probe cells walk steps topic 4: `...;R41;C0;R41;R41;C41`).
     fn blank_row_current_record(&mut self, st: &St) -> Result<(), Signal> {
-        if self.declares(st, "onnewrecord") {
-            return unsupported("the walk of Last to the blank line of a list with OnNewRecord (not measured)");
-        }
         let rec = self.page_rec(st);
         let table = rec.borrow().table as usize;
         let last = st.borrow().window.last().map(|w| w.stored.clone());
@@ -290,6 +286,8 @@ impl Session {
             && self.is_list_page(st)
             && self.tree_indentation(st).is_none()
             && st.borrow().host.is_none()
+            // A list with the blank line and OnNewRecord keeps main's answer: the cells have no OnNewRecord.
+            && !(st.borrow().new_line && self.declares(st, "onnewrecord"))
             && Self::test_calls_since_open_only(st, if columns.is_empty() { CALLS } else { CALLS_FN });
         // A page with a function column that the cells do not have keeps main's answer: those have OnAfterGetRecord and
         // OnAfterGetCurrRecord and no part.
