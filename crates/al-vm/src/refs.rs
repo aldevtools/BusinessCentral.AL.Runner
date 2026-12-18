@@ -311,11 +311,7 @@ fn field_order(s: &Session, t: &TableDef) -> FieldOrder {
         owner.filter(|&o| o != t.object)
     };
     fields.sort_by_key(|&i| (class(i), t.fields[i].id));
-    // A table with TableType = Temporary: no cell reads its order yet (Order_TableTypeTemporary of corpus PR 2321 is to come), so
-    // main's order (review of PR 10891, HIGH 1).
-    let temporary_type = s.engine.object_facts[t.object as usize].table_type == Some(al_ir::TableType::Temporary);
-    let by_file = extension_places(s, t.object, fields.iter().filter_map(|&i| extension(i)));
-    let Some(by_file) = by_file.filter(|_| !temporary_type) else {
+    let Some(by_file) = extension_places(s, t.object, fields.iter().filter_map(|&i| extension(i))) else {
         return FieldOrder {
             fields: fields.into(),
             assumed: Box::default(),
@@ -332,8 +328,13 @@ fn field_order(s: &Session, t: &TableDef) -> FieldOrder {
 
 /// The table extensions of `table` by file and then by place in the file (`Program::table_extension_order`), empty for a table with one,
 /// when the cells measure their shape. `None` keeps main's order: no cell measures the shape, or one of `used` (the extensions that
-/// declare a field) is not among them (review of pull request 10899, LOW 2).
+/// declare a field) is not among them (review of pull request 10899, LOW 2). A table with TableType = Temporary has `None` too, also with
+/// one extension or none: no cell reads its order yet (Order_TableTypeTemporary of corpus PR 2321 is to come; review of pull request
+/// 10891, HIGH 1).
 fn extension_places(s: &Session, table: u32, mut used: impl Iterator<Item = u32>) -> Option<&[u32]> {
+    if s.engine.object_facts[table as usize].temporary() {
+        return None;
+    }
     let orders = &s.engine.program.table_extension_order;
     let Ok(at) = orders.binary_search_by_key(&table, |(t, _)| *t) else {
         return Some(&[]);
