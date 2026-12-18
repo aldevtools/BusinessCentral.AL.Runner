@@ -152,7 +152,9 @@ pub(super) fn format_decimal_field(
         if std != 0 {
             text.retain(|c| c != ',');
         }
-        return unmeasured_length("a Decimal field with places", text, len);
+        return crate::format::length::decimal_field_places(text, std, len)
+            .map(|s| Value::Text(s.into()))
+            .map_err(format_fail);
     }
     plain(ctx, r, args)
 }
@@ -572,10 +574,10 @@ mod tests {
         }
     }
 
-    /// Issue 8389: a Decimal field with places, in a standard format or a `<Standard Format,N>` string, takes no length: no
-    /// case measures one.
+    /// Issue 8389: a Decimal field with places takes no length where no case measures one: a negative length, a `<Standard Format,N>`
+    /// string, and a text with a thousands separator, `1,234.50` in format 0 (the cells of FormatDecimalFieldLengths.al hold digits, `.` and `-` only).
     #[test]
-    fn a_decimal_field_with_places_and_a_length_refuses() {
+    fn a_decimal_field_with_places_and_an_unmeasured_length_refuses() {
         let field = |len: i32, std: Value| {
             vec![
                 Value::Decimal(Decimal::new(12345, 1)),
@@ -597,6 +599,31 @@ mod tests {
                 text(call(&mut ctx, "System.FormatDecimalField#1", field(0, std))),
                 "1,234.50"
             );
+        }
+    }
+
+    /// The measured cells (decimal-in-integer-parameter, FormatDecimalFieldLengths.al): the text right-aligned in a positive length,
+    /// cut to it when longer, in format 0 and 9.
+    #[test]
+    fn a_decimal_field_with_places_is_right_aligned_and_cut() {
+        let field = |d: Decimal, len: i32, std: i32| {
+            vec![
+                Value::Decimal(d),
+                Value::Integer(len),
+                Value::Integer(std),
+                t("2:5"),
+                Value::Integer(0),
+            ]
+        };
+        let mut ctx = TestCtx::default();
+        for (d, len, std, want) in [
+            (Decimal::new(1230, 2), 8, 9, "   12.30"),
+            (Decimal::new(1234568, 5), 4, 0, "12.3"),
+            (Decimal::new(-1234568, 5), 8, 0, "-12.3456"),
+            (Decimal::new(0, 0), 8, 9, "    0.00"),
+        ] {
+            let r = call(&mut ctx, "System.FormatDecimalField#1", field(d, len, std));
+            assert_eq!(text(r), want, "{d} {len} {std}");
         }
     }
 

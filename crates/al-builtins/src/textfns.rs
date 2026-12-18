@@ -109,21 +109,23 @@ pub(crate) fn int_or_decimal(a: &[Value], i: usize) -> Result<i64, Signal> {
 
 /// A Decimal where one of these text functions takes an Integer: a whole value is that Integer, a fraction raises
 /// ConversionCast with the value as written (text/text-methods/
-/// PadStr.Codeunit.al:122-235, CopyStr, DelStr, InsStr and SelectStr `*Decimal*` tests).
-/// A whole value beyond the Integer range is not pinned.
+/// PadStr.Codeunit.al:122-235, CopyStr, DelStr, InsStr and SelectStr `*Decimal*` tests). A whole value beyond the Integer
+/// range raises the same error (assumption `decimal-in-integer-parameter`, corpus pull request 2110 ArgDecCopyStr.al:117 `CopyPos_D3e9` and ArgDecOther.al:250 for PadStr; DelStr, InsStr and SelectStr convert a Decimal with the same cast: DelStr.Codeunit.al:128, InsStr.Codeunit.al:110, SelectStr.Codeunit.al:196).
 pub(crate) fn decimal_as_int(d: &rust_decimal::Decimal) -> Result<i64, Signal> {
-    if !d.fract().is_zero() {
-        return raise(
-            format!("Overflow under conversion of Microsoft.Dynamics.Nav.Runtime.Decimal18 value {d} to System.Int32."),
-            "ConversionCast",
-        );
+    let whole = d
+        .fract()
+        .is_zero()
+        .then(|| i32::try_from(d.trunc().mantissa() / 10i128.pow(d.trunc().scale())));
+    if let Some(Ok(n)) = whole {
+        return Ok(i64::from(n));
     }
-    match i32::try_from(d.trunc().mantissa() / 10i128.pow(d.trunc().scale())) {
-        Ok(n) => Ok(i64::from(n)),
-        Err(_) => unsupported(format!(
-            "a whole Decimal {d} beyond the Integer range as a text function argument (not pinned)"
-        )),
+    if whole.is_some() {
+        crate::assumptions::assume(crate::assumptions::Assumption::DecimalInIntegerParameter);
     }
+    raise(
+        format!("Overflow under conversion of Microsoft.Dynamics.Nav.Runtime.Decimal18 value {d} to System.Int32."),
+        "ConversionCast",
+    )
 }
 
 /// Index of `needle` in `hay` at or after `from` (0-based), by UTF-16 code units.

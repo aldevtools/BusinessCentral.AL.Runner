@@ -261,7 +261,8 @@ impl Lowerer<'_> {
     ///   named members (corpus:"COL List Index Types"/TryOther the declarations, corpus:"COL List Index Types"/TryOther the calls, corpus:"COL List Index Types"/List_CharOptionByteIndex; `char_option_byte_get`). Any other argument
     ///   reaches the method as it is: a Variant, and a Char, Option or Byte in any other call (a platform option type such as
     ///   TextEncoding, a global, a parameter, a field, a function result, an Option without members, a List of another type,
-    ///   `exit(L.Get(X))`, `L.Get(X)` as a statement or inside an expression).
+    ///   `exit(L.Get(X))`, `L.Get(X)` as a statement or inside an expression);
+    /// - any other Integer parameter takes a Decimal argument as a checked cast (the arm below), except the text functions.
     fn builtin_arg_slot(&self, id: &str, param: &str, receiver: Option<&SyntaxNode>, a: &SyntaxNode) -> Option<Ty> {
         match (param, receiver.map(|r| self.ty_of(r))) {
             ("T", Some(Ty::List(el))) => Some(*el),
@@ -284,8 +285,50 @@ impl Lowerer<'_> {
                 };
                 pinned.then_some(Ty::Integer)
             }
+            // A Decimal in the Integer parameter of any other builtin converts by its value, whatever the expression: a checked
+            // cast, a fraction or a value past Int32 raises ConversionCast (assumption `decimal-in-integer-parameter`, corpus pull
+            // request 2110 ArgDecFormat.al, ArgDecOther.al, ArgFormsFormat.al).
+            ("Integer", _) if *self.ty_ref(a) == Ty::Decimal && !builtin_reads_decimal_itself(id) => {
+                self.assume(al_builtins::assumptions::Assumption::DecimalInIntegerParameter);
+                Some(Ty::Integer)
+            }
             _ => None,
         }
+    }
+
+    /// The argument `a` of a builtin parameter `param`, converted before the call when it converts: to the type
+    /// `builtin_arg_slot` names, or, for a Variant argument of an Integer parameter, through `System.HeldDecimalAsInteger#1`,
+    /// which converts a Variant that holds a Decimal and passes any other kind on (assumption `decimal-in-integer-parameter`, set
+    /// when a Decimal is held). The builtins of `builtin_reads_decimal_itself` and the List methods but `List.Get` read a Decimal
+    /// themselves as main did, so their Variant is passed as it is. `List.Get` reads a Variant that holds a BigInteger itself.
+    fn builtin_arg_conversion(
+        &mut self,
+        id: &str,
+        param: &str,
+        receiver: Option<&SyntaxNode>,
+        a: &SyntaxNode,
+    ) -> Result<Option<ir::Expr>, String> {
+        if let Some(el) = self.builtin_arg_slot(id, param, receiver, a) {
+            return Ok(Some(ir::Expr::Convert(self.rt(&el)?, Box::new(self.expr(a)?))));
+        }
+        let variant_in_integer = param == "Integer"
+            && *self.ty_ref(a) == Ty::Variant
+            && !builtin_reads_decimal_itself(id)
+            && (id == "List.Get#1" || !matches!(receiver.map(|r| self.ty_of(r)), Some(Ty::List(_))));
+        if !variant_in_integer {
+            return Ok(None);
+        }
+        Ok(Some(ir::Expr::Builtin {
+            id: builtin_id("System.HeldDecimalAsInteger#1")?,
+            receiver: None,
+            args: vec![ir::Arg::Value(self.expr(a)?)],
+            ret_used: true,
+        }))
+    }
+
+    /// Whether `name` is a variable of the routine's own `var` section: not a parameter, a return value or a global.
+    pub(crate) fn is_local_var_section_name(&self, name: &str) -> bool {
+        self.local_var_section_names.contains(name)
     }
 
     /// Keeps the names of the routine's local variables whose declaration writes `Char`, `Byte`, or `Option` with named
@@ -415,7 +458,7 @@ impl Lowerer<'_> {
         receiver: Option<&SyntaxNode>,
         value: Option<&SyntaxNode>,
     ) -> Option<&'static str> {
-        let declared = |n: &String| self.local_var_section_names.contains(n.as_str());
+        let declared = |n: &String| self.is_local_var_section_name(n);
         let param = |n: &String, by_var: bool| {
             self.locals
                 .get(n)
@@ -1019,13 +1062,13 @@ impl Lowerer<'_> {
                             a.text()
                         ));
                     }
-                    let elem = self.builtin_arg_slot(&id, &p.ty, receiver_node.as_ref(), a);
+                    let elem = self.builtin_arg_conversion(&id, &p.ty, receiver_node.as_ref(), a)?;
                     // CopyArray writes into its destination in place, so both arrays are passed as places: the destination can be a
                     // row of a two-dimensional array (a copy that is written back), and the source's dimensions are checked at run time.
                     out.push(if p.by_var || (id == "System.CopyArray#1" && i < 2) {
                         self.ref_arg(&id, i, a)?
-                    } else if let Some(el) = elem {
-                        ir::Arg::Value(ir::Expr::Convert(self.rt(&el)?, Box::new(self.expr(a)?)))
+                    } else if let Some(converted) = elem {
+                        ir::Arg::Value(converted)
                     // A Variant argument with a standard format number 3 to 8 raises an error that names the type
                     // 'Variant' (corpus:"LT ScT Fmt Integer"): `System.FormatVariant#1` checks the number when it runs,
                     // a literal, a variable or an expression alike.
@@ -1411,6 +1454,28 @@ impl Lowerer<'_> {
             _ => ErrorTextForm::Other,
         }
     }
+}
+
+/// The builtins whose Integer parameter reads a Decimal itself and has a clean pin, so they get no conversion and no
+/// assumption here: the text functions (al-builtins `textfns::int_or_decimal`; text/text-methods/PadStr.Codeunit.al:122-235 and
+/// the CopyStr, DelStr, InsStr and SelectStr `*Decimal*` tests) and `Enum.FromInteger`, whose Variant holding a Decimal is
+/// pinned (al-language/types/enum-option/EnumFromIntegerVariant.al:41 `FromInteger_VariantHolding`, answered by the Decimal
+/// arm of `enum_from_integer`), `Random` (format-evaluate/AjScalars.al:393 `Random_Decimal_1_5`, ConversionCast), `Record.Next`
+/// (record/NextFraction_risky.al:26 `P98_Next_FractionLiteral`) and `DMY2Date` (types/Y81DMY2Date.al:183
+/// `Y81_DMY2Date_DecimalArguments`, format-evaluate/Y71EvaluateDashedDates.al:207 `DMY2Date_ArgumentKinds`).
+fn builtin_reads_decimal_itself(id: &str) -> bool {
+    matches!(
+        id,
+        "Text.CopyStr#1"
+            | "Text.DelStr#1"
+            | "Text.InsStr#1"
+            | "Text.PadStr#1"
+            | "Text.SelectStr#1"
+            | "Enum.FromInteger#1"
+            | "System.Random#1"
+            | "System.DMY2Date#1"
+            | "Record.Next#1"
+    )
 }
 
 pub(super) fn builtin_id(id: &str) -> Result<ir::BuiltinId, String> {

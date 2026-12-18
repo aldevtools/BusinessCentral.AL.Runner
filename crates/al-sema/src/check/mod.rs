@@ -1490,6 +1490,9 @@ fn is_numeric(t: &Ty) -> bool {
 }
 
 fn binary_ty(op: &str, l: &Ty, r: &Ty) -> Ty {
+    if let Some(t) = div_mod_type::result_ty(op, l, r) {
+        return t;
+    }
     // An Enum operand of `+ - * / div mod` is its ordinal, an Integer (warning AL0603 in alc), next to a number or another Enum
     // (corpus:"LT UF Enum Arithmetic"/Variable_Operators, corpus:"LT UF Enum Arithmetic"/Field_Operators, corpus:"LT UF Enum Arithmetic"/ResultIntoOtherTypes `Usage / 2` is a Decimal; al-runner issue 6156).
     if matches!(op, "+" | "-" | "*" | "/" | "div" | "mod")
@@ -1622,6 +1625,7 @@ mod builtin_args;
 mod compile_parity_tests;
 mod conv;
 mod diag_index;
+pub(crate) mod div_mod_type;
 mod enum_overload;
 mod field_enum;
 pub(crate) use enum_overload::EnumFit;

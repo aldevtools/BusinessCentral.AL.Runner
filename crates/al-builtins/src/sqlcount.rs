@@ -275,6 +275,16 @@ fn certain_sum(a: i64, b: i64) -> Option<i64> {
     (a.signum() * b.signum() >= 0).then(|| a + b)
 }
 
+/// `l div r` or `l mod r` of the typed operators (`op` is `Arith::IntDiv` or `Arith::Mod`) where either side is a counter
+/// value: a counter difference of the `Exact` form is read as its number and the pair takes the result type of
+/// `ops::div_mod_typed` (a Decimal operand gives a Decimal, al-runner issue 10643); any other form answers as `arith` does.
+pub fn arith_typed(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
+    match read_exact_pair(l, r) {
+        Some((l, r)) if !either_count(&l, &r) => crate::ops::div_mod_typed(op, &l, &r),
+        _ => arith(op, l, r),
+    }
+}
+
 /// `l op r` where either side is a counter value.
 pub fn arith(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
     if let Some((l, r)) = read_exact_pair(l, r) {

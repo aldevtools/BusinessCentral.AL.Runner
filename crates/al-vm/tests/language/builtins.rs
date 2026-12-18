@@ -1384,10 +1384,9 @@ fn a_fractional_decimal_index_of_an_element_read_as_a_value_raises_conversion_ca
 #[test]
 fn a_list_index_outside_the_pinned_static_types_keeps_the_list_error() {
     // corpus:"COL List Index Types" declares every index Decimal, BigInteger, Char, Option or Byte. A Variant
-    // holding a Decimal, a Char index of Set and a Decimal index of the GetRange form with a var result are not pinned and
-    // keep main's list error.
+    // holding a Decimal in `List.Get` converts (assumption `decimal-in-integer-parameter`); a Char index of Set and a Decimal
+    // index of the GetRange form with a var result are not pinned and keep main's list error.
     for body in [
-        "l.Add(1); l.Add(2); d := 2; v := d; l.Get(v); exit('');",
         "l.Add(1); l.Add(2); c := 2; l.Set(c, 9); exit('');",
         "l.Add(1); l.Add(2); d := 1; l.GetRange(d, 1, r); exit('');",
     ] {

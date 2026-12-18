@@ -45,7 +45,15 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
         read_list(r, |l| Ok(Value::Integer(l.len() as i32)))
     }),
     ("List.Get#1", |_, r, a| {
-        let i = index(&a[0])?;
+        let i = match &a[0] {
+            // A Variant that holds a BigInteger within Int32 is the index it names (assumption `decimal-in-integer-parameter`,
+            // corpus pull request 2110, ArgVariantOther.al `ListGet_VBig3`); a static BigInteger is converted at lowering.
+            Value::BigInteger(n) if i32::try_from(*n).is_ok() => {
+                crate::assumptions::assume(crate::assumptions::Assumption::DecimalInIntegerParameter);
+                index(&Value::Integer(*n as i32))?
+            }
+            other => index(other)?,
+        };
         // GetLastErrorText(true) of this site: the text for an error without a privacy classification
         // (corpus:"ERR LastErr Codes Test"/ArgumentOutOfRange_ExcludeFlag). The `Get(Index, var Value)` form is not measured.
         crate::native::with_origin(

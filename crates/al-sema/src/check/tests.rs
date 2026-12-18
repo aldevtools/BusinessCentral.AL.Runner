@@ -1650,3 +1650,61 @@ fn a_named_or_var_fieldref_receiver_and_a_named_recordref_record_are_rejected() 
         ]
     );
 }
+
+// al-runner issue 10643: an Enum operand of `div` or `mod` beside a BigInteger, a Decimal or a Duration (variable or literal,
+// either side) is AL0175 (corpus pull request 2110, must-not-compile 5300 and 5301: tests/must-not-compile/cases/
+// 5300-div-enum-operand-with-biginteger-decimal-duration.al, 5301-mod-enum-operand-with-biginteger-decimal-duration.al).
+// An Enum beside an Integer, a Char, an Option or another Enum compiles (tests/al-language/types/operators-expressions/
+// div-mod-result-type/DivEnum.al, ModEnum.al).
+#[test]
+fn an_enum_beside_a_biginteger_decimal_or_duration_in_div_or_mod_is_al0175() {
+    let e = "enum 50997 K { value(0; Zero) { } value(1; One) { } }";
+    let codes = |body: &str| -> Vec<String> {
+        diags(&[
+            e,
+            &cu(&format!(
+                "procedure P() var E: Enum K; B: BigInteger; D: Decimal; U: Duration; I: Integer; C: Char; O: Option A,B; V: Variant; begin {body} end;"
+            )),
+        ])
+        .into_iter()
+        .filter(|d| d.starts_with("AL"))
+        .collect()
+    };
+    for op in ["div", "mod"] {
+        for (l, r, a, b) in [
+            ("B", "E", "BigInteger", "Enum \"K\""),
+            ("D", "E", "Decimal", "Enum \"K\""),
+            ("U", "E", "Duration", "Enum \"K\""),
+            ("E", "B", "Enum \"K\"", "BigInteger"),
+            ("E", "D", "Enum \"K\"", "Decimal"),
+            ("E", "U", "Enum \"K\"", "Duration"),
+            ("7L", "E", "BigInteger", "Enum \"K\""),
+            ("7.0", "E", "Decimal", "Enum \"K\""),
+            ("E", "7L", "Enum \"K\"", "BigInteger"),
+            ("E", "7.0", "Enum \"K\"", "Decimal"),
+        ] {
+            assert_eq!(
+                codes(&format!("V := {l} {op} {r};")),
+                vec![format!(
+                    "AL0175 Operator '{op}' cannot be applied to operands of type '{a}' and '{b}'"
+                )],
+                "{l} {op} {r}"
+            );
+        }
+        for (l, r) in [
+            ("E", "I"),
+            ("I", "E"),
+            ("E", "C"),
+            ("O", "E"),
+            ("E", "E"),
+            ("E", "7"),
+            ("7", "E"),
+        ] {
+            assert_eq!(
+                codes(&format!("V := {l} {op} {r};")),
+                Vec::<String>::new(),
+                "{l} {op} {r}"
+            );
+        }
+    }
+}
