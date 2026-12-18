@@ -286,8 +286,8 @@ NB7 T303::P_Edit2_DeleteC2_MissThenC2_CancelNotInvoked	REFUSED a TableRelation l
 NB7 T304::P_Edit2_C1ThenC2_Ok_ModifyOriginRowBefore	ASSUMED relation-lookup-close-list (a write to the row of the origin List: no cell measures it; the result is main's, which is kept; the pair of GoToKey calls: corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerGoToC1ThenGoToC2_Ok_NoError)
 NB7 T305::P_Edit2_C1ThenC2_Ok_ModifyOriginRowBetween	ASSUMED relation-lookup-close-list (a write to the row of the origin List: no cell measures it; the result is main's, which is kept; the pair of GoToKey calls: corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerGoToC1ThenGoToC2_Ok_NoError)
 NB7 T306::P_Edit2_C1ThenC2_Ok_ModifyOriginRowAfter	ASSUMED relation-lookup-close-list (a write to the row of the origin List: no cell measures it; the result is main's, which is kept; the pair of GoToKey calls: corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerGoToC1ThenGoToC2_Ok_NoError)
-NB7 T307::P_Edit2_C1ThenC2_Ok_DeleteOriginRowBefore	SKIPPED ASSUMED relation-lookup-close-list a page saves a changed row that is no longer stored (the refusal is main's, the same text)
-NB7 T308::P_Edit2_C1ThenC2_Ok_DeleteOriginRowBetween	SKIPPED ASSUMED relation-lookup-close-list a page saves a changed row that is no longer stored (the refusal is main's, the same text)
-NB7 T309::P_Edit2_C1ThenC2_Ok_DeleteOriginRowAfter	SKIPPED ASSUMED relation-lookup-close-list a page saves a changed row that is no longer stored (the refusal is main's, the same text)
+NB7 T307::P_Edit2_C1ThenC2_Ok_DeleteOriginRowBefore	REFUSED a page saves a changed row that is no longer stored
+NB7 T308::P_Edit2_C1ThenC2_Ok_DeleteOriginRowBetween	REFUSED a page saves a changed row that is no longer stored
+NB7 T309::P_Edit2_C1ThenC2_Ok_DeleteOriginRowAfter	REFUSED a page saves a changed row that is no longer stored
 NB7 T310::P_Edit2_RollbackInHandler_C1ThenC2_Returns	REFUSED a TableRelation lookup from a List with a rollback between its open and two GoToKey calls
 NB7 T311::P_Edit2_RollbackInHandler_C1ThenC2_Ok	REFUSED a TableRelation lookup from a List with a rollback between its open and two GoToKey calls
