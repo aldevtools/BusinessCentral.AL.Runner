@@ -999,7 +999,8 @@ impl Session {
     /// - it is a single `Insert` or `Delete` statement that no record method outside [`MEASURED_ACTS`] touched
     ///   ([`ExtXrecMiss::NestedCall`]);
     /// - the newest of them has its trigger right above its statement (not an event subscriber) and only procedures without
-    ///   attribute, trigger or subscription above that trigger, at least one: no `Codeunit.Run`, no trigger of another table, no
+    ///   attribute, trigger or subscription above that trigger, at least one, each a codeunit's (the cells call `LT XRN Nest`; a procedure
+    ///   of the table extension itself has no cell): no `Codeunit.Run`, no trigger of another table, no
     ///   subscriber ([`ExtXrecMiss::NestedFrame`]).
     fn nested_statement_miss(&self, test: usize, table: usize, caller: &Rec) -> Result<(), ExtXrecMiss> {
         let in_trigger = self.table_trigger_runs(test, table);
@@ -1045,7 +1046,8 @@ impl Session {
         let plain_above = (trigger_at + 1..above).all(|i| {
             let (o, f) = (self.frames[i], &self.call_stack[i]);
             let routine = routine_of(i);
-            !f.event
+            objects[o].kind == ObjKind::Codeunit
+                && !f.event
                 && !routine.is_trigger
                 && routine.attributes.is_empty()
                 && self.engine.events.subscriptions_of(o, f.routine).is_empty()
