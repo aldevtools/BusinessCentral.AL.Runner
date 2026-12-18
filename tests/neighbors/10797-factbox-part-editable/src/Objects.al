@@ -183,12 +183,25 @@ page 50104 "NB FB Card"
                 SubPageLink = Head = field("No.");
                 Editable = true;
             }
-            // A ListPart behind a part control that says Editable = true: the cells read the literal on a CardPart only.
+            // A ListPart behind a part control that says Editable = true: no cell has a literal on a ListPart; main's answer stays.
             part(FbListTrue; "NB FB Lines")
             {
                 ApplicationArea = All;
                 SubPageLink = Head = field("No.");
                 Editable = true;
+            }
+            // A CardPart and a ListPart behind a part control that says Editable = false: main's pinned gate answers a field No.
+            part(FbCardFalse; "NB FB Line Card")
+            {
+                ApplicationArea = All;
+                SubPageLink = Head = field("No.");
+                Editable = false;
+            }
+            part(FbListFalse; "NB FB Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = Head = field("No.");
+                Editable = false;
             }
         }
     }

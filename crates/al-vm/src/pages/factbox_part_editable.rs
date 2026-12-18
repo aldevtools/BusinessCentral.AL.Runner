@@ -16,8 +16,11 @@
 //!   `Card_OpenEdit_ViewAction`); its own answer on a CardPart that opened for view or new (OpenView, OpenNew, also after
 //!   the Edit action: `Card_OpenView_EditAction` `..Y.`), whatever its own Editable (`FbCardFields`); No on a ListPart
 //!   (`FbList`, `FbListFields`: `..N.` after OpenView and OpenNew), which is the FactBoxes area's doing (the content ListPart
-//!   `MainList` reads `..Y.` there); No behind a part control that says `Editable = false` (`False_OpenView`,
-//!   `False_OpenNew`).
+//!   `MainList` reads `..Y.` there).
+//! - A field behind a part control that says the literal `Editable = false` reads No in every cell (`False_OpenView`,
+//!   `False_OpenNew`). That read is not this module's: `part_field_gate` answers it on its pin (corpus:"LT PnG Part
+//!   Rows"/ReadOnlyPartSetValue `ro-descr-editable`) before every other fact, clean, so `factbox_field_editable` leaves it to
+//!   the gate. `TestPart.Editable()` behind that control is read here (the last letter of those cells).
 //! - `Enabled()` is not changed: it reads Yes in every cell, as the runner's own answer does.
 //!
 //! Gated on what the cells have (`measured_factbox`), every fact by equality; every other shape keeps the earlier answer:
@@ -30,7 +33,7 @@
 //!   table (`NoSrc_*`) only with OpenEdit or OpenView; a part on no row only on a Card opened with OpenEdit
 //!   (`Card_OpenEdit_NoLines`) or OpenNew (`Card_OpenNew`), and on OpenNew only on no row; a host that says
 //!   `Editable = false` only as in `CardRO_OpenEdit`: a Card with a source table opened with OpenEdit, the host and the
-//!   part on a row; a part control's literal `Editable = true` only on a CardPart on a Card with a source table opened with OpenEdit,
+//!   part on a row; a part control's literal `Editable = true` only on a Card with a source table opened with OpenEdit,
 //!   OpenView, OpenNew or Run behind Trap (`FbCardTrue`), its `Editable = false` only on a Card with a source table opened
 //!   with OpenEdit or OpenView, the part on a row, or OpenNew (`FbCardFalse`);
 //! - no code that set the Editable of the host or the part; a host and a part page without SourceTableTemporary or
@@ -49,9 +52,10 @@ use al_builtins::assumptions::{Assumption, assume};
 
 /// The facts of a measured FactBox part that decide the answer of a page-variable field.
 struct FactBox {
-    /// A page variable reads No: the host opened for edit, the part is a ListPart, or its part control says
-    /// `Editable = false`. Else it keeps its own answer.
+    /// A page variable reads No: the host opened for edit or the part is a ListPart. Else it keeps its own answer.
     variable_no: bool,
+    /// The part control's literal `Editable`, if it says one.
+    control_editable: Option<bool>,
 }
 
 impl Session {
@@ -68,6 +72,11 @@ impl Session {
     /// rule answers No, `None` where the control answers by itself.
     fn factbox_field_editable(&mut self, st: &St, read: usize) -> Option<bool> {
         let fb = self.measured_factbox(st)?;
+        // A part control that says the literal `Editable = false` is `part_field_gate`'s: it answers No for any field behind
+        // it, on its pin (corpus:"LT PnG Part Rows"/ReadOnlyPartSetValue `ro-descr-editable`), and the pass stays clean.
+        if fb.control_editable == Some(false) {
+            return None;
+        }
         let engine = self.engine();
         let control = &page_of(&engine, st).controls[read];
         // No cell has a control bound to an element of a page array or to a field of another record variable.
@@ -150,7 +159,6 @@ impl Session {
             card,
             says_read_only: self.says_editable_false(&host),
             control_editable,
-            list_part,
             has_source: self.has_source(&host),
             on_row: host_on_row,
             part_on_row,
@@ -162,8 +170,8 @@ impl Session {
             variable_no: matches!(
                 route,
                 CellRoute::OpenEdit | CellRoute::RunTrapped | CellRoute::RunModal | CellRoute::ViewAfterEdit
-            ) || list_part
-                || control_editable == Some(false),
+            ) || list_part,
+            control_editable,
         })
     }
 }
@@ -195,8 +203,6 @@ struct HostState {
     says_read_only: bool,
     /// The part control's literal `Editable`, if it says one.
     control_editable: Option<bool>,
-    /// The part is a ListPart (else a CardPart).
-    list_part: bool,
     has_source: bool,
     /// The host is on a row (OpenNew: its new row).
     on_row: bool,
@@ -240,8 +246,8 @@ fn pair_measured(route: CellRoute, s: &HostState) -> bool {
     if !(s.card || open_edit_or_view) {
         return false;
     }
-    // A part control with a literal Editable: only where the cells read one (review round 3), a CardPart on a Card with a
-    // source table that does not say `Editable = false` (review round 4: both cells show a CardPart). `Editable = true`: FactBoxPartEditable.al `FbCardTrue`, opened with OpenEdit
+    // A part control with a literal Editable: only where the cells read one (review round 3), on a Card with a source table
+    // that does not say `Editable = false`. `Editable = true`: FactBoxPartEditable.al `FbCardTrue`, opened with OpenEdit
     // (also on no row), OpenView, OpenNew and Run behind Trap. `Editable = false`: FactBoxPartNeighbours.al `FbCardFalse`,
     // opened with OpenEdit or OpenView on a row, and with OpenNew.
     if let Some(literal) = s.control_editable {
@@ -257,7 +263,7 @@ fn pair_measured(route: CellRoute, s: &HostState) -> bool {
                 _ => false,
             }
         };
-        if !(s.card && !s.list_part && s.has_source && !s.says_read_only && route_measured) {
+        if !(s.card && s.has_source && !s.says_read_only && route_measured) {
             return false;
         }
     }

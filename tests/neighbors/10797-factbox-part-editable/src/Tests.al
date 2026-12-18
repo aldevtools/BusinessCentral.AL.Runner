@@ -310,7 +310,7 @@ codeunit 50110 "NB FB Tests"
     // A ListPart behind a part control that says Editable = true: the cells read the literal on a CardPart only (review
     // round 4, LOW 1).
     [Test]
-    procedure Unmeasured_ControlEditableTrue_ListPart()
+    procedure Kept_ControlEditableTrue_ListPart()
     var
         TP: TestPage "NB FB Card";
     begin
@@ -332,6 +332,45 @@ codeunit 50110 "NB FB Tests"
         TP.GoToKey('H1');
         TP.Edit().Invoke();
         Error(L(TP.FbTrue.Quantity.Editable()) + L(TP.FbTrue.NoteField.Editable()) + L(TP.FbTrue.Editable()));
+    end;
+
+    // A field behind a part control that says Editable = false: main's gate answers No on its pin
+    // (corpus:"LT PnG Part Rows"/ReadOnlyPartSetValue `ro-descr-editable`), clean. The FactBoxes rule leaves the read to it, so
+    // the pass is no longer flagged. These two tests pass on head only.
+    [Test]
+    procedure Pinned_ControlEditableFalse_CardPart_FieldsRead()
+    var
+        TP: TestPage "NB FB Card";
+    begin
+        Initialize();
+        TP.OpenEdit();
+        TP.GoToKey('H1');
+        if TP.FbCardFalse.Quantity.Editable() or TP.FbCardFalse.NoteField.Editable() then
+            Error('A field behind Editable = false reads Yes');
+    end;
+
+    [Test]
+    procedure Pinned_ControlEditableFalse_ListPart_FieldsRead()
+    var
+        TP: TestPage "NB FB Card";
+    begin
+        Initialize();
+        TP.OpenEdit();
+        TP.GoToKey('H1');
+        if TP.FbListFalse.Quantity.Editable() or TP.FbListFalse.NoteField.Editable() then
+            Error('A field behind Editable = false reads Yes');
+    end;
+
+    // TestPart.Editable() behind the same control: stays the FactBoxes rule's answer, flagged (no pin for the part read).
+    [Test]
+    procedure Kept_ControlEditableFalse_TestPartRead()
+    var
+        TP: TestPage "NB FB Card";
+    begin
+        Initialize();
+        TP.OpenEdit();
+        TP.GoToKey('H1');
+        Error(L(TP.FbCardFalse.Editable()));
     end;
 
     // The field bound to an expression: the gate leaves it to its own answer (refused on main; last, so no test runs after it).
