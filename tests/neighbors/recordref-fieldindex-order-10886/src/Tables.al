@@ -120,11 +120,6 @@ tableextension 50868 "NFI Ext Of App Three" extends "NFI Base Two Exts"
         field(50874; "NFI Three B"; Integer) { }
         field(50873; "NFI Three A"; Integer) { }
     }
-
-    keys
-    {
-        key(ByThreeA; "NFI Three A") { }
-    }
 }
 
 table 50867 "NFI Ext Flow"
