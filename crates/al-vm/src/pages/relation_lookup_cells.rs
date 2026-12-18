@@ -42,7 +42,7 @@ const TW1: Modes = 16384;
 /// (`PC`) or Cancel invoked (`PX`): corpus-pr2114:"CEM Lookup Read Matrix Tests" `ListField_Lookup_Rows2HandlerGoTo*ThenGoTo*_{Ok,Returns}_NoError`,
 /// `*GoToC{1,2}Twice_{Ok,Close,Cancel}_NoError`. Only the normal completion is measured: none of them is in an error, veto or
 /// write-before-error set, whatever a single GoToKey does there.
-const PR: Modes = 32768;
+pub(super) const PR: Modes = 32768;
 pub(super) const PO: Modes = 65536;
 const PC: Modes = 131072;
 const PX: Modes = 262144;

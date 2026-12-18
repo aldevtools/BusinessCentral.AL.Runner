@@ -386,6 +386,18 @@ impl ValidateStart {
     }
 }
 
+/// One GoToKey call of the handler on a relation lookup page (`relation_note_go_to_key`).
+#[derive(Clone, Copy)]
+pub struct RelationCall {
+    /// The change counter of the store at the call: the related table changed after it when it is in `tables_changed_since`.
+    pub counter: u64,
+    /// The window position the call hit; `None`: a miss.
+    pub hit: Option<usize>,
+    /// The key converted to the key's type, so a miss is a key that is no row (C9). False: the key was refused as no key before the
+    /// search (a lowercase text for a Code key, a value of another type), a miss of another kind.
+    pub converts: bool,
+}
+
 /// The test client's state for one page (ADR-012). Fields grow with the
 /// behaviours the corpus pins. A new field starts at its type's default (`PageState::closed`).
 #[derive(Default)]
@@ -727,13 +739,10 @@ pub struct PageState {
     pub relation_cell: Option<&'static crate::pages::relation_lookup_cells::Cell>,
     /// The window position of the row the last `GoToKey` on a relation lookup page with a cell moved to.
     pub relation_goto: Option<usize>,
-    /// The window position every GoToKey that hit a row of the window went to, in order (`relation_note_go_to_key`).
-    pub relation_hits: Vec<usize>,
     /// The change counter of the store when the lookup page opened (`lookup_through_page`).
     pub relation_open_counter: u64,
-    /// Each GoToKey call of the handler, in order, a miss too: the change counter of the store at the call and the window
-    /// position the call hit (`None`: a miss), `relation_note_go_to_key`.
-    pub relation_calls: Vec<(u64, Option<usize>)>,
+    /// Each GoToKey call of the handler, in order, a miss too (`relation_note_go_to_key`).
+    pub relation_calls: Vec<RelationCall>,
     /// The related table was no longer the rows the open took when the handler's last GoToKey hit a row (`relation_note_go_to_key`).
     pub relation_changed_at_goto: bool,
     /// A read of a field raised TestFieldNotFound after the handler's last GoToKey (`relation_read_after_goto_raises`).

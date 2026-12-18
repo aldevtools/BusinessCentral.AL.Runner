@@ -231,6 +231,8 @@ impl Session {
             }
         };
         Self::relation_note_draft_extra(&related, true)?;
+        // A write to the related table after the pair ended (after OK or Close inside the handler) is no measured shape either.
+        self.relation_pair_change_check(&related)?;
         if let Some(stored) = related.borrow_mut().relation_draft_error.take() {
             return Err(stored);
         }

@@ -260,8 +260,24 @@ NB7 T276::P_Edit2_DeleteC2_C2ThenC2_Close	REFUSED a TableRelation lookup from a 
 NB7 T277::P_Edit2_DeleteC2_C1ThenC2_Returns	REFUSED a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls
 NB7 T278::P_Edit2_DeleteC2_C1ThenC2_Ok	REFUSED a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls
 NB7 T279::P_Edit2_DeleteC2_C1ThenC2_Close	REFUSED a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls
-NB7 T280::P_Edit2_DeleteC2_MissThenC2_Returns	REFUSED a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls
+NB7 T280::P_Edit2_DeleteC2_MissThenC2_Returns	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerMissThenGoToC2DeletedC2_Returns_NoError)
 NB7 T282::P_Edit2_DeleteC2_MissThenC2_Close	REFUSED a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls
 NB7 T283::P_Edit2_C1ThenMiss_DeletePickedFirst_Ok	REFUSED a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls
 NB7 T284::P_Edit2_C2ThenMiss_DeletePickedFirst_Ok	REFUSED a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls
 NB7 T285::P_Edit2_MissThenC1_DeletePickedFirst_Ok	REFUSED a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls
+NB7 T286::P_Edit2_C2ThenC1_Ok_WriteOtherTableBefore	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerGoToC2ThenGoToC1_Ok_NoError)
+NB7 T287::P_Edit2_C2ThenC1_Ok_WriteOtherTableBetween	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerGoToC2ThenGoToC1_Ok_NoError)
+NB7 T288::P_Edit2_C2ThenC1_Ok_WriteOtherTableAfter	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerGoToC2ThenGoToC1_Ok_NoError)
+NB7 T289::P_Edit2_C2ThenC1_Ok_ThenWriteOtherTable	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerGoToC2ThenGoToC1_Ok_NoError)
+NB7 T290::P_Edit2_C1ThenC2_Ok_ThenModifyC2	REFUSED a TableRelation lookup from a List whose related table changed after two GoToKey calls
+NB7 T291::P_Edit2_C1ThenC2_Ok_ThenInsertC3	REFUSED a TableRelation lookup from a List whose related table changed after two GoToKey calls
+NB7 T292::P_Edit2_C1ThenC2_Ok_ThenDeleteC1	REFUSED a TableRelation lookup from a List whose related table changed after two GoToKey calls
+NB7 T293::P_Edit2_C1ThenC2_Ok_ThenDeleteC2	REFUSED a TableRelation lookup from a List whose related table changed after two GoToKey calls
+NB7 T294::P_Edit2_MissThenC2_Ok_ThenModifyC2	REFUSED a TableRelation lookup from a List whose related table changed after two GoToKey calls
+NB7 T295::P_Edit2_MissThenC2_Ok_ThenInsertC3	REFUSED a TableRelation lookup from a List whose related table changed after two GoToKey calls
+NB7 T296::P_Edit2_MissThenC2_Ok_ThenDeleteC1	REFUSED a TableRelation lookup from a List whose related table changed after two GoToKey calls
+NB7 T297::P_Edit2_MissThenC2_Ok_ThenDeleteC2	REFUSED a TableRelation lookup from a List whose related table changed after two GoToKey calls
+NB7 T298::P_Edit2_DeleteC2_LowercaseThenC2_Ok	REFUSED a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls
+NB7 T299::P_Edit2_DeleteC2_LowercaseThenC2_Returns	REFUSED a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls
+NB7 T300::P_Edit2_DeleteC2_WrongTypeThenC2_Ok	REFUSED a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls
+NB7 T301::P_Edit2_DeleteC2_WrongTypeThenC2_Returns	REFUSED a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls

@@ -258,7 +258,7 @@ impl Session {
             }
             (s.relation_origin?, s.relation_cell, s.relation_goto)
         };
-        let hits = st.borrow().relation_hits.clone();
+        let hits = Self::relation_hits(st);
         let calls = Self::test_calls(st)?;
         if let Some(cell) = cell {
             let mode = mode_of(&calls, goto, cell.is_plain_blank_view(), cell.repeats_goto(), &hits)?;

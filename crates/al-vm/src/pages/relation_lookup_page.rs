@@ -10,8 +10,9 @@
 
 use super::pinned_body::{Callees, Names, callees_with_calls_are, routine_text};
 use super::pinned_shape::TestCall;
-use super::relation_lookup_cells::{CellOrigin, CodePage, GotoAfterChange, MAX_ROWS, PO};
+use super::relation_lookup_cells::{CellOrigin, CodePage, GotoAfterChange, MAX_ROWS, PO, PR};
 use super::relation_lookup_close::{RelationClose, RelationOrigin};
+use super::state::RelationCall;
 use super::*;
 use al_builtins::page_op::PageMethod;
 
@@ -350,40 +351,45 @@ impl Session {
             c.iter().filter(|x| **x == TestCall::Page(PageMethod::GoToKey)).count()
         });
         let at = st.borrow().window.iter().position(|w| Self::same_key(&w.key, want));
+        // The early returns of the key (a lowercase text, a value of another type) note with no key: a miss of another kind.
+        let converts = !want.is_empty();
         if st.borrow().relation_calls.len() < calls {
             let rec = self.page_rec(st);
             let counter = self.store_changes(&rec);
             let first = st.borrow().relation_calls.first().copied();
-            if let (Some(cell), Some((first_counter, first_hit))) = (cell, first) {
+            if let (Some(cell), Some(first)) = (cell, first) {
                 if cell.is_plain_blank_view() && !cell.repeats_goto() {
                     return unsupported(
                         "a second GoToKey on a TableRelation lookup page of a cell that measures one call (not measured)",
                     );
                 }
-                if cell.repeats_goto() && counter != first_counter {
+                if cell.repeats_goto() && self.relation_table_changed_since(st, first.counter)? {
                     return unsupported(
                         "a TableRelation lookup from a List whose related table changed between two GoToKey calls (not measured)",
                     );
                 }
-                // A change before the first call: only the pair the cell measures, a miss and then C2 (`relation_miss_then_c2`).
+                // A change before the first call: only the pair the cell measures, a missing key (C9) and then C2
+                // (`relation_miss_then_c2`).
+                let open = st.borrow().relation_open_counter;
                 if cell.repeats_goto()
-                    && st.borrow().relation_open_counter != first_counter
-                    && !(first_hit.is_none() && at == Some(1))
+                    && self.relation_table_changed_since(st, open)?
+                    && !(first.hit.is_none() && first.converts && at == Some(1))
                 {
                     return unsupported(
                         "a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls (not measured)",
                     );
                 }
             }
-            st.borrow_mut().relation_calls.push((counter, at));
+            st.borrow_mut().relation_calls.push(RelationCall {
+                counter,
+                hit: at,
+                converts,
+            });
         }
         let changed = !self.relation_store_is_snapshot(st)?;
         let mut s = st.borrow_mut();
         // On the plain page a key that is no row leaves the page where it was (corpus-pr2114:"CEM Lookup Read Matrix Tests"
         // `ListField_Lookup_Rows2HandlerGoTo{C1,C2,Miss}ThenGoTo{C1,C2,Miss}_Ok_NoError`).
-        if let Some(row) = at {
-            s.relation_hits.push(row);
-        }
         if !(plain && at.is_none()) {
             s.relation_goto = at;
             s.relation_changed_at_goto = changed;
@@ -392,30 +398,29 @@ impl Session {
         Ok(())
     }
 
-    /// A pair of GoToKey calls of the handler is measured with the related table unchanged from the open of the lookup page to its
-    /// end (`relation_open_counter`, the counter of each call, the counter now), but for one change: C2 deleted before a miss and a hit
-    /// on C2 that ends with OK (corpus-pr2114:"CEM Lookup Read Matrix Tests" `ListField_Lookup_Rows2HandlerMissThenGoToC2DeletedC2_Ok_NoError`;
-    /// `relation_note_go_to_key` has refused a change between the calls). The close, and an error of the handler, refuse any other
-    /// change: before the first call, between the calls or after the last.
+    /// A pair of GoToKey calls of the handler is measured with the related table (a write to another table is no change of it)
+    /// unchanged from the open of the lookup page to the end of the handler, but for one change: C2 deleted before a missing key (C9) and
+    /// a hit on C2, ended with OK or with a return (corpus-pr2114:"CEM Lookup Read Matrix Tests"
+    /// `ListField_Lookup_Rows2HandlerMissThenGoToC2DeletedC2_Ok_NoError`, CemLookupMatrixReadMatrixTests.al:1830, and `..Returns_NoError`, :1849;
+    /// `relation_note_go_to_key` has refused a change between the calls). This refuses any other change: before the first call, between the
+    /// calls, after the last, and (run again when the handler has ended) after the ending.
     pub(super) fn relation_pair_change_check(&mut self, st: &St) -> Result<(), Signal> {
         let (open, calls) = {
             let s = st.borrow();
             (s.relation_open_counter, s.relation_calls.clone())
         };
-        let (Some(&(first, _)), Some(&(last, _))) = (calls.first(), calls.last()) else {
+        let (Some(last), true) = (calls.last(), calls.len() >= 2) else {
             return Ok(());
         };
-        if calls.len() < 2 {
-            return Ok(());
-        }
-        let rec = self.page_rec(st);
-        if self.store_changes(&rec) != last {
+        if self.relation_table_changed_since(st, last.counter)? {
             return unsupported(
                 "a TableRelation lookup from a List whose related table changed after two GoToKey calls (not measured)",
             );
         }
-        let pinned_mode = matches!(Self::served_mode(st), Some((_, Some((_, mode)))) if mode == PO);
-        if open != first && !(pinned_mode && Self::relation_miss_then_c2(st) && self.relation_only_c2_deleted(st)?) {
+        let pinned_mode = matches!(Self::served_mode(st), Some((_, Some((_, mode)))) if mode == PO || mode == PR);
+        if self.relation_table_changed_since(st, open)?
+            && !(pinned_mode && Self::relation_miss_then_c2(st) && self.relation_only_c2_deleted(st)?)
+        {
             return unsupported(
                 "a TableRelation lookup from a List whose related table changed before the first of two GoToKey calls (not measured)",
             );
@@ -423,9 +428,32 @@ impl Session {
         Ok(())
     }
 
-    /// The handler's GoToKey calls were a miss, then a hit on the second row of the window (C2), in that order.
+    /// The related table (not another table) was written after the change counter was `since`.
+    fn relation_table_changed_since(&mut self, st: &St, since: u64) -> Result<bool, Signal> {
+        let rec = self.page_rec(st);
+        let object = self.table(&rec)?.object;
+        Ok(self.table_changed_since(&rec, object, since))
+    }
+
+    /// The window positions the handler's GoToKey calls hit, in order.
+    pub(super) fn relation_hits(st: &St) -> Vec<usize> {
+        st.borrow().relation_calls.iter().filter_map(|c| c.hit).collect()
+    }
+
+    /// The handler's GoToKey calls were a missing key (C9: a key that converts and is no row), then a hit on the second row of the
+    /// window (C2), in that order.
     pub(super) fn relation_miss_then_c2(st: &St) -> bool {
-        st.borrow().relation_calls.iter().map(|c| c.1).eq([None, Some(1)])
+        matches!(
+            st.borrow().relation_calls.as_slice(),
+            [
+                RelationCall {
+                    hit: None,
+                    converts: true,
+                    ..
+                },
+                RelationCall { hit: Some(1), .. }
+            ]
+        )
     }
 
     /// The related table is the rows the open took without the second one (C2 deleted, nothing else changed).
@@ -630,7 +658,7 @@ impl Session {
         // A Cancel after C2 was modified before the GoToKey is measured on the plain cells (`Cell::cancel_after_modified_c2_measured`).
         let c2_modified = served.is_some_and(|(c, mode)| c.cancel_after_modified_c2_measured(mode))
             && st.borrow().relation_changed_at_goto
-            && st.borrow().relation_hits.len() == 1
+            && Self::relation_hits(st).len() == 1
             && self.relation_only_second_row_modified(st)?;
         let refused_change = served.is_some_and(|(c, mode)| c.refuses_changed_table(mode)) && !c2_modified;
         let measured_change = match served {
