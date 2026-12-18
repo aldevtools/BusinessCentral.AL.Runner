@@ -1,3 +1,4 @@
+use super::empty_view_open::SILENT_READ_UNPINNED;
 use super::*;
 use al_builtins::record_op::RecordOp;
 
@@ -603,7 +604,16 @@ impl Session {
             || (statement && (a == "OK" || a == "Cancel"))));
         let picked = st.borrow_mut().selection.take();
         // The test's Cancel of `Page.RunModal(0, Rec)` over a served empty view hands back the page's Rec (`empty_view_open.rs`).
-        let picked = picked.or_else(|| self.empty_open_hand_back(st));
+        let picked = picked.or_else(|| {
+            let (fields, silent) = self.empty_open_hand_back(st)?;
+            if silent {
+                if let Some(r) = handed {
+                    r.borrow_mut().unpinned_buffer = Some(SILENT_READ_UNPINNED);
+                }
+                return None;
+            }
+            Some(fields)
+        });
         // LookupOK from a page that shows no row (an empty view of a list without a new-row line,
         // corpus:"Test Modal New Row Line"/NotEditable_RunModalById_HasNoNewRowLine): what Rec holds then is not
         // pinned (only GetRecord of a page variable after OK on an empty table is, corpus:"LT P129 Page Misc"/P129_GetRecord_AfterRunModalOkOnEmptyTable

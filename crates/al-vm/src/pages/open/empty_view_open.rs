@@ -1,6 +1,6 @@
-//! The open of a top-level page over an empty view in the cells corpus PR 1873 measured (al-runner issue 10118; assumption
-//! `empty-view-open-stamps-key` until the probe is pinned), and what `Page.GetRecord` and the record of `Page.RunModal(0, Rec)`
-//! hold after it (corpus PR 1882, al-runner issue 10142, the same assumption). Files: pages/run-modal/empty-lookup-validate/
+//! The open of a top-level page over an empty view in the cells corpus PR 1873 measured (al-runner issue 10118;
+//! pinned), and what `Page.GetRecord` and the record of `Page.RunModal(0, Rec)`
+//! hold after it (corpus PR 1882, al-runner issue 10142). Files: pages/run-modal/empty-lookup-validate/
 //! EmptyLookupValidate.al (1873 at 917c1753b, the `:` lines below) and pages/run-modal/empty-lookup-getrecord/ (1882 at db4db9015;
 //! the other closes of the lookup: `empty_open_left_on_cancel`, `empty_open_left_in`, `empty_open_test_close_measured`).
 //!
@@ -42,7 +42,7 @@ pub(in crate::pages) enum EmptyOpen {
 
 /// How the page was run, read from its state by equality.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Opener {
+pub(super) enum Opener {
     /// `Page.RunModal(0, Rec)` with its return value used.
     StaticZeroLookup,
     /// `Page.RunModal(Id, Rec)` with its return value used.
@@ -65,6 +65,10 @@ const MEASURED_PAGE_PROPERTIES: &[&str] = &[
     "InsertAllowed",
     "SourceTableTemporary",
 ];
+
+/// What a read of the values a silent open left refuses with: the corpus pins only the cancelled-lookup value of such an open.
+pub(in crate::pages) const SILENT_READ_UNPINNED: &str =
+    "a read of the values a silent static lookup open left (only the cancelled-lookup value is pinned)";
 
 impl Session {
     /// The measured cell the open of `st` over its empty view is, or `None` (main's landing).
@@ -147,7 +151,7 @@ impl Session {
     }
 
     /// The opener of `st`, when it is one the probe ran: a top-level page, a record handed, no field number.
-    fn empty_view_opener(&self, st: &St) -> Option<Opener> {
+    pub(super) fn empty_view_opener(&self, st: &St) -> Option<Opener> {
         let s = st.borrow();
         if s.host.is_some() || s.field_run || s.mode != PageMode::Edit {
             return None;
@@ -174,7 +178,7 @@ impl Session {
 
     /// The page code and layout of the probe's pages: no extension, no OnFindRecord or OnNextRecord, no tree, a repeater
     /// without Editable, only the measured properties.
-    fn empty_view_page_measured(&self, st: &St) -> bool {
+    pub(super) fn empty_view_page_measured(&self, st: &St) -> bool {
         let engine = self.engine();
         let object = st.borrow().object as usize;
         let page = page_of(&engine, st);
@@ -201,7 +205,12 @@ impl Session {
     /// before OnOpenPage). A filter in group 1 holds for every record of the table for the session (`group1_sessions.rs`).
     fn empty_view_record_measured(&mut self, st: &St) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
-        let table = self.table(&rec)?;
+        self.lookup_record_measured(st, &rec)
+    }
+
+    /// `empty_view_record_measured` of the record `rec` (the one handed in, where the page has not taken it yet).
+    pub(super) fn lookup_record_measured(&mut self, st: &St, rec: &Rec) -> Result<bool, Signal> {
+        let table = self.table(rec)?;
         let engine = self.engine();
         let schema = engine.program.objects[table.object as usize]
             .table
@@ -238,15 +247,11 @@ impl Session {
         for pass in 0..if twice { 2 } else { 1 } {
             self.set_xrec_fields(st, blank.to_vec());
             if let Some(e) = self.land_on_new_line_as(st, true)? {
-                Self::assume_empty_view_open();
                 return self.empty_view_validate_failed(st, cell, e, pass == 1);
             }
         }
         // No AL code ran: the stamped values stay unseen until a reader of them (`empty_open_left_on_cancel`) marks the assumption.
         let silent = quiet_page && self.calls_made == calls;
-        if !silent {
-            Self::assume_empty_view_open();
-        }
         if shows_line {
             let stamped = !Self::same_values(&self.page_rec(st).borrow().fields, &blank);
             let mut s = st.borrow_mut();
@@ -260,10 +265,6 @@ impl Session {
             s.empty_open_silent = silent;
         }
         self.populate_expressions(st)
-    }
-
-    fn assume_empty_view_open() {
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EmptyViewOpenStampsKey);
     }
 
     /// Whether `st` is the page of corpus:"LT Y68 Pg Tests"/Q3_TestPageHandler_OK_NoRow_NonEditableList and corpus:"LT Y68 Pg Tests"/Q3_TestPageHandler_Cancel_NoRow_NonEditableList
@@ -368,8 +369,9 @@ impl Session {
     /// action, also after it caught the error of OK on no row (1882 at db4db9015, GetRecordPageVarCloseKinds.al
     /// PageVar_Empty_KeyFg0_New_TpNoAction, _TpOKCaught: the values of the test's Cancel). A Page-typed handler runs no
     /// trigger and hands back a blank record (1882 GetRecordPageVarEmpty.al:40-:231), main's answer.
-    /// After a silent open (`silent_lookup_page`) the read marks the assumption, unless `pinned` answers it with the same values.
-    fn empty_open_left_on_cancel(&self, st: &St, pinned: Option<&[Value]>) -> Option<Vec<Value>> {
+    /// Returns the values and whether the open was silent (`silent_lookup_page`): a silent open's values are pinned only where
+    /// they equal the cancelled-lookup rule's, so a reader of a silent open refuses otherwise (`SILENT_READ_UNPINNED`).
+    fn empty_open_left_on_cancel(&self, st: &St) -> Option<(Vec<Value>, bool)> {
         let s = st.borrow();
         let left = s.empty_open_fields.as_ref()?;
         let by_test_or_platform = matches!(s.closed_by, Some(ClosedBy::Action | ClosedBy::Platform));
@@ -378,10 +380,7 @@ impl Session {
         if !(s.ran && cancelled && kept) {
             return None;
         }
-        if s.empty_open_silent && pinned.is_none_or(|p| !Self::same_values(p, left)) {
-            Self::assume_empty_view_open();
-        }
-        Some(left.clone())
+        Some((left.clone(), s.empty_open_silent))
     }
 
     /// `Page.GetRecord` of a Page variable's lookup closed by the test's Cancel after a served open: the page's Rec as the open
@@ -401,8 +400,17 @@ impl Session {
         if !variable {
             return Ok(None);
         }
-        let pinned = self.cancelled_lookup_filter_keys(st, src)?;
-        Ok(self.empty_open_left_on_cancel(st, pinned.as_deref()))
+        let Some((left, silent)) = self.empty_open_left_on_cancel(st) else {
+            return Ok(None);
+        };
+        // A silent open's values are pinned only where they equal what the cancelled-lookup rule gives (Y68LookupGetRecord.al:446).
+        if silent {
+            let pinned = self.cancelled_lookup_filter_keys(st, src)?;
+            if pinned.is_none_or(|p| !Self::same_values(&p, &left)) {
+                return unsupported(SILENT_READ_UNPINNED);
+            }
+        }
+        Ok(Some(left))
     }
 
     /// Whether the page's Rec still holds what a served open left: main read a blank Rec there, so a reader no measured rule
@@ -422,7 +430,8 @@ impl Session {
     /// SourceTableTemporary, a database record (1882 at db4db9015, GetRecordRunModalIdCloseKinds.al RunModalId_Empty_KeyFg0_*
     /// and RunModalId_Hidden_* `TpCancel`, `TpNoAction`, `TpOKCaught`). Every other page, and a temporary record handed to
     /// `Page.RunModal(0, Rec)` (1882 handed only database records), keeps main's answer: Rec unchanged.
-    pub(in crate::pages) fn empty_open_hand_back(&self, st: &St) -> Option<Vec<Value>> {
+    /// A silent open's values are not pinned there (the second field): the caller marks the handed record unpinned.
+    pub(in crate::pages) fn empty_open_hand_back(&self, st: &St) -> Option<(Vec<Value>, bool)> {
         let (static_lookup, zero) = {
             let s = st.borrow();
             let static_lookup = s.lookup && s.lookup_kind == LookupKind::StaticRunModal && !s.statement_run;
@@ -430,7 +439,7 @@ impl Session {
         };
         let measured =
             static_lookup && (zero && !self.page_rec(st).borrow().temporary || self.empty_open_probe_list(st));
-        measured.then(|| self.empty_open_left_on_cancel(st, None)).flatten()
+        measured.then(|| self.empty_open_left_on_cancel(st)).flatten()
     }
 
     /// Whether a `TestPage.Close()` in the ModalPageHandler of `st` is one 1882 measured on its List over a view with no rows:
@@ -452,9 +461,6 @@ impl Session {
                     && !self.page_view_has_rows(st)
                     && self.empty_view_page_measured(st)
                     && self.empty_view_record_measured(st)?);
-        if measured {
-            Self::assume_empty_view_open();
-        }
         Ok(measured)
     }
 
