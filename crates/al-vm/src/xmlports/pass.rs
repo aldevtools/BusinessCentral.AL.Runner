@@ -210,13 +210,8 @@ impl Session {
             // `xmlport-root-once-zero-rows`). The read ahead comes after OnAfterGetRecord, from the position the record holds then, and
             // sees the table as the trigger left it (ROR_Write_* of the same file: another variable's Modify or Delete of the second
             // row, a Delete of the current row, a Get or Next in the body). A Break ends the read at the first row.
-            // With a line element below it the UTF-16 cells have at most two heads (ROZL_Utf16*_TwoHeads); with Encoding = UTF8
-            // the cells run three (ROZM_Existing_ThreeHeads).
-            if zero_once_root_with_lines(schema, node) && !schema.xp().xml_utf8 && rows.len() > 2 {
-                return unsupported(
-                    "XmlPort export of a UTF-16 root with MaxOccurs = Once and a linked line element over three or more rows (not pinned)",
-                );
-            }
+            // With a line element below it the rule is the same for any number of heads: the first head is written and the rest
+            // are read ahead (ROZM_Existing_ThreeHeads with Encoding = UTF8; the UTF-16 cells ROZL_Utf16*_TwoHeads, NoHead, OneHead*).
             read_ahead = true;
             rows.truncate(1);
         } else if n.max_unbounded == Some(false) && rows.len() > 1 {
@@ -487,10 +482,21 @@ impl Session {
         let Some(link) = n.link_node else { return Ok(()) };
         let rec = self.xp_record(inst, n)?;
         let parent = self.xp_record(inst, schema.node(link))?;
+        // The passed record of the line table with a filter on a link field (corpus PR 2361, XpRtFilters.al:33 Filter_*_LineRecord, "line
+        // filter Head No. H03": the head H01 written with one empty line): the link is ANDed with that filter, in a filter group of its
+        // own, instead of replacing it. Every other port keeps the replacing SetRange.
+        let anded = shape::zero_once_root_with_lines(schema, link);
         for &(own, other) in &n.link_fields {
             let v = parent.borrow().fields[other].clone();
             self.ret_used = false;
-            self.record_op(RecordOp::SetRange, &rec, &mut [Value::Integer(own as i32), v])?;
+            let own_filter = anded && rec.borrow().filters.iter().any(|f| f.group == 0 && f.field == own);
+            let group = rec.borrow().filter_group;
+            if own_filter {
+                rec.borrow_mut().filter_group = XP_VIEW_GROUP;
+            }
+            let set = self.record_op(RecordOp::SetRange, &rec, &mut [Value::Integer(own as i32), v]);
+            rec.borrow_mut().filter_group = group;
+            set?;
         }
         Ok(())
     }

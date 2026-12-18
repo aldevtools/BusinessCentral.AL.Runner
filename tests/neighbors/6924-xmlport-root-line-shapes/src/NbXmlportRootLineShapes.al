@@ -2353,16 +2353,48 @@ codeunit 88412 "NB RL Refused"
 {
     Subtype = Test;
 
+    var
+        Buf: Record "NB RL Blob" temporary;
+
+    local procedure NewOut(var OutS: OutStream)
+    begin
+        Clear(Buf);
+        Buf.Data.CreateOutStream(OutS);
+    end;
+
+    local procedure Doc() Text: Text
+    var
+        InS: InStream;
+        Part: Text;
+    begin
+        Buf.Data.CreateInStream(InS, TextEncoding::UTF16);
+        while not InS.EOS() do begin
+            InS.ReadText(Part);
+            Text += Part;
+        end;
+    end;
+
+    local procedure Has(Part: Text)
+    begin
+        if StrPos(Doc(), Part) = 0 then
+            Error('missing %1 in %2', Part, Doc());
+    end;
+
+    local procedure HasNot(Part: Text)
+    begin
+        if StrPos(Doc(), Part) <> 0 then
+            Error('unexpected %1 in %2', Part, Doc());
+    end;
+
     local procedure Run(PortId: Integer)
     var
-        TempBlob: Codeunit "NB RL Temp Blob";
         Head: Record "NB RL Head";
         OutS: OutStream;
     begin
         Seed();
         Head.Get('H1');
         Head.SetRecFilter();
-        TempBlob.CreateOutStream(OutS);
+        NewOut(OutS);
         Xmlport.Export(PortId, OutS, Head);
     end;
 
@@ -2398,21 +2430,27 @@ codeunit 88412 "NB RL Refused"
     end;
 
     [Test]
-    procedure Refused_U16RootConstField()
+    procedure Served_U16RootConstField()
     begin
         Run(Xmlport::"NB RL U16 Root Const Field");
+        Has('<DocumentNumber>root H1</DocumentNumber>');
+        Has('<Reference>10/5</Reference>');
     end;
 
     [Test]
-    procedure Refused_U16RootSetsSender()
+    procedure Served_U16RootSetsSender()
     begin
         Run(Xmlport::"NB RL U16 Root Sets Sender");
+        Has('<SenderID>H1</SenderID>');
+        Has('<Reference>10/5</Reference>');
     end;
 
     [Test]
-    procedure Refused_U16LineSetsStatus()
+    procedure Served_U16LineSetsStatus()
     begin
         Run(Xmlport::"NB RL U16 Line Sets Status");
+        Has('<DocumentNumber>H1</DocumentNumber>');
+        Has('<Status>10/5</Status>');
     end;
 
     [Test]
@@ -2448,11 +2486,11 @@ codeunit 88412 "NB RL Refused"
     [Test]
     procedure Refused_PreFilterNoRecord()
     var
-        TempBlob: Codeunit "NB RL Temp Blob";
+        Buf: Record "NB RL Blob" temporary;
         OutS: OutStream;
     begin
         Seed();
-        TempBlob.CreateOutStream(OutS);
+        NewOut(OutS);
         Xmlport.Export(Xmlport::"NB RL Pre Filter Unfiltered", OutS);
     end;
 
@@ -2463,45 +2501,61 @@ codeunit 88412 "NB RL Refused"
     end;
 
     [Test]
-    procedure Refused_U16Instance()
+    procedure Served_U16Instance()
     var
         Head: Record "NB RL Head";
         Xp: XmlPort "NB RL U16 Pinned";
-        TempBlob: Codeunit "NB RL Temp Blob";
         OutS: OutStream;
     begin
         Seed();
         Head.Get('H1');
         Head.SetRecFilter();
-        TempBlob.CreateOutStream(OutS);
+        NewOut(OutS);
         Xp.SetTableView(Head);
         Xp.SetDestination(OutS);
         Xp.Export();
+        Has('<DocumentNumber>H1</DocumentNumber>');
+        Has('<Reference>10/5</Reference>');
     end;
 
     [Test]
-    procedure Refused_U16Unfiltered()
+    procedure Served_U16Unfiltered()
     var
         Head: Record "NB RL Head";
-        TempBlob: Codeunit "NB RL Temp Blob";
         OutS: OutStream;
     begin
         Seed();
-        TempBlob.CreateOutStream(OutS);
+        NewOut(OutS);
         Xmlport.Export(Xmlport::"NB RL U16 Pinned", OutS, Head);
+        Has('<DocumentNumber>H1</DocumentNumber>');
+        Has('<Reference>10/5</Reference>');
     end;
 
     [Test]
-    procedure Refused_U16ThreeHeads()
+    procedure Served_U16ThreeHeads()
     var
         Head: Record "NB RL Head";
-        TempBlob: Codeunit "NB RL Temp Blob";
         OutS: OutStream;
     begin
         Seed();
         Head.SetFilter("No.", 'H1|H2|H3');
-        TempBlob.CreateOutStream(OutS);
+        NewOut(OutS);
         Xmlport.Export(Xmlport::"NB RL U16 Pinned", OutS, Head);
+        Has('<DocumentNumber>H1</DocumentNumber>');
+        Has('<Reference>10/5</Reference>');
+        HasNot('H2');
+        HasNot('H3');
+    end;
+
+    [Test]
+    procedure Refused_U16StaticNoRecord()
+    var
+        OutS: OutStream;
+    begin
+        // UTF-16 static Export without a record: not measured, refused.
+        Seed();
+        NewOut(OutS);
+        Xmlport.Export(Xmlport::"NB RL U16 Pinned", OutS);
     end;
 
     [Test]
@@ -2539,10 +2593,10 @@ codeunit 88412 "NB RL Refused"
 
     local procedure RunWith(PortId: Integer; var Head: Record "NB RL Head")
     var
-        TempBlob: Codeunit "NB RL Temp Blob";
+        Buf: Record "NB RL Blob" temporary;
         OutS: OutStream;
     begin
-        TempBlob.CreateOutStream(OutS);
+        NewOut(OutS);
         Xmlport.Export(PortId, OutS, Head);
     end;
 

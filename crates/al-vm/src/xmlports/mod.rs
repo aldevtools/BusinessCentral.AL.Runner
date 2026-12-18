@@ -442,7 +442,7 @@ impl Session {
             return unsupported(format!("XmlPort \"{}\": {why}", schema.name()));
         }
         if dir == Dir::Export && !static_form {
-            root_lines::refuse_unmeasured_run_form(&schema, None)?;
+            root_lines::refuse_unmeasured_run_form(&schema, root_lines::RunForm::Instance)?;
         }
         for a in &schema.xp().assumes {
             al_builtins::assumptions::assume(*a);
@@ -685,6 +685,9 @@ const XP_IMPORTED: u8 = 15;
 
 /// The `Instance::xp_text` kind that says an Import of the instance ended in an error.
 const XP_IMPORT_FAILED: u8 = 16;
+
+/// The `Instance::xp_text` kind that says a trigger of the export ended in an error (`root_lines::xp_run_lines_trigger`).
+const XP_NODE_FAILED: u8 = 31;
 
 /// The `Instance::xp_text` kind that says an export ended in a Break of a leaf text element below the root: nothing else is passed.
 const XP_STOPPED: u8 = 30;
