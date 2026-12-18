@@ -22,6 +22,30 @@ pub(super) enum CarriedMove {
 }
 
 impl Session {
+    /// Whether part control `i` of `page` shows `q`, a page of type `page_type` (lower case, `listpart`) without a part of its own,
+    /// and is linked by exactly `links` `field(..)` entries (no view, no provider); `links` 0 is an unlinked part.
+    pub(super) fn part_linked_by_fields(
+        engine: &crate::Engine,
+        page: &ir::Page,
+        i: usize,
+        q: &St,
+        page_type: &str,
+        links: usize,
+    ) -> bool {
+        let q = q.borrow();
+        matches!(&engine.object_facts[q.object as usize].page_type, Some(ir::PageType::Other(o)) if o == page_type)
+            && q.parts.is_empty()
+            && match &page.controls[i].part_link {
+                None => links == 0,
+                Some(l) => {
+                    l.view.is_none()
+                        && l.provider.is_none()
+                        && l.entries.len() == links
+                        && l.entries.iter().all(|e| matches!(e, ir::LinkEntry::Field(..)))
+                }
+            }
+    }
+
     /// Before the refresh after the SetValue of TestField.Lookup on `st` (`control_set_value`): on a page with OnAfterGetRecord or OnAfterGetCurrRecord whose OnValidate
     /// asked for `CurrPage.Update(false)` and whose one part is a ListPart it hosts with a SubPageLink of two or three
     /// `field(..)` entries, BC leaves the refresh for later. The Lookup runs no OnAfterGetRecord or OnAfterGetCurrRecord on the host or
@@ -64,19 +88,7 @@ impl Session {
             _ => true,
         });
         let part = |i: usize, q: &St, page_type: &str, links: usize| {
-            let q = q.borrow();
-            let c = &page.controls[i];
-            matches!(&engine.object_facts[q.object as usize].page_type, Some(ir::PageType::Other(o)) if o == page_type)
-                && q.parts.is_empty()
-                && match &c.part_link {
-                    None => links == 0,
-                    Some(l) => {
-                        l.view.is_none()
-                            && l.provider.is_none()
-                            && l.entries.len() == links
-                            && l.entries.iter().all(|e| matches!(e, ir::LinkEntry::Field(..)))
-                    }
-                }
+            Self::part_linked_by_fields(&engine, page, i, q, page_type, links)
         };
         let factbox = |i: usize| page.controls[i].factbox;
         let parts: Vec<(usize, St)> = st.borrow().parts.iter().map(|(i, q)| (*i, q.clone())).collect();
