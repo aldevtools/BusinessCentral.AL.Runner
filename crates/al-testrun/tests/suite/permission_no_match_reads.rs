@@ -1,6 +1,6 @@
 //! al-runner issue 7854: a read whose filter matches no row of a table that has rows, when the session has no Read on the table.
 //! Main answers the shape corpus:"LT PC Probes"/PC_C_NoMatchReadsAndDelete pins, clean. A read one fact away from it, with the
-//! value a cell of corpus PR 2294, 2318 or 2329 (open) measures, answers as the cell, flagged; one test per fact value here. A
+//! value a cell of corpus PR 2294 or 2329 (open) measures, answers as the cell, flagged; one test per fact value here. A
 //! read two facts away, or outside the cells' context, keeps main's refusal. Another company needs `--companies`, so its cell is
 //! in the neighbor app `7854-no-match-reads` only.
 

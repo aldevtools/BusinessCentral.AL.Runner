@@ -2875,8 +2875,8 @@ codeunit 78814 "NMN Cell 66"
     end;
 }
 
-// Cell 67: Find('-') without a match in a codeunit whose grant is r or R, which corpus PR 2318 measures for FindSet and IsEmpty only. It
-// keeps main's refusal, so no row lists it.
+// Cell 67: Find('-') without a match in a codeunit whose grant is r or R, which corpus PR 2318 measures only with a Code key. It keeps
+// main's refusal, so no row lists it.
 codeunit 78815 "NMN Cell 67"
 {
     Subtype = Test;
