@@ -333,7 +333,9 @@ mod tests {
             ("\u{100}1", &[0, 1, 0x31, 0][..]),
         ] {
             let (_, data) = wide(&guid, code, 83651, true);
-            assert_eq!(&data[25..25 + bytes.len()], bytes, "Code {code:?}");
+            // Zero bytes at the end of a bookmark are dropped.
+            let kept = bytes.iter().rposition(|&b| b != 0).map_or(0, |i| i + 1);
+            assert_eq!(&data[25..], &bytes[..kept], "Code {code:?}");
         }
     }
 
