@@ -176,6 +176,7 @@ mod tests {
                 commits_before,
                 all_commits_before: commits_before,
                 world_commits_before: 0,
+                taken: 0,
             })
             .collect();
         Stretch::of(Kind::Storage, k.clone(), list, commits)
