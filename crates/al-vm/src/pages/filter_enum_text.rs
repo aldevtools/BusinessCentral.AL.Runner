@@ -55,7 +55,10 @@ impl Session {
         if atoms.iter().all(|a| a.trim().is_empty()) {
             return self.enum_text_dropped(st, rec, pos, text, &atoms);
         }
-        if atoms.iter().any(|a| a.trim_start().starts_with('=') && !a.starts_with('=')) {
+        if atoms
+            .iter()
+            .any(|a| a.trim_start().starts_with('=') && !a.starts_with('='))
+        {
             return unsupported(format!(
                 "TestPage.Filter.SetFilter: the text '{text}' on an Enum field has a blank before a '=' (only a text with the '=' first is measured)"
             ));
@@ -78,12 +81,13 @@ impl Session {
         let captions = &members[..members.len() - object.enum_values.len()];
         let shown = |atom: &str| {
             captions.iter().any(|(_, c)| c == atom)
-                || object
-                    .enum_values
-                    .iter()
-                    .any(|(o, n)| (n == atom && !captions.iter().any(|(co, _)| co == o)) || o.to_string() == atom.trim())
+                || object.enum_values.iter().any(|(o, n)| {
+                    (n == atom && !captions.iter().any(|(co, _)| co == o)) || o.to_string() == atom.trim()
+                })
         };
-        let sets_filter = |a: &&&str| !a.is_empty() && !a.starts_with('=') && (a.contains(['<', '>', '*', '?', '@', '&', '.']) || shown(a));
+        let sets_filter = |a: &&&str| {
+            !a.is_empty() && !a.starts_with('=') && (a.contains(['<', '>', '*', '?', '@', '&', '.']) || shown(a))
+        };
         let kept: Vec<&str> = rest.iter().filter(sets_filter).copied().collect();
         if kept.len() == atoms.len() {
             return Ok(EnumText::Unchanged);
@@ -106,11 +110,16 @@ impl Session {
     ) -> Result<EnumText, Signal> {
         let blank = atoms.iter().all(|a| a.trim().is_empty());
         let r = rec.borrow();
-        let page_filter = r.filters.iter().any(|f| f.field == pos && f.group == 0) && st.borrow().test_typed_filter(&r, pos).is_none();
+        let page_filter = r.filters.iter().any(|f| f.field == pos && f.group == 0)
+            && st.borrow().test_typed_filter(&r, pos).is_none();
         if page_filter || new_row_unmeasured(st) {
             return unsupported(format!(
                 "TestPage.Filter.SetFilter: the text '{text}' on an Enum field {} (a text of which no atom sets a filter is measured with no filter on the field or the test's own, and not on a new row the test started with New() or typed into)",
-                if page_filter { "that a filter of page code is on" } else { "on a new row" },
+                if page_filter {
+                    "that a filter of page code is on"
+                } else {
+                    "on a new row"
+                },
             ));
         }
         if !blank {

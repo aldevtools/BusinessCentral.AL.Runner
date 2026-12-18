@@ -206,9 +206,7 @@ impl Session {
         if unfiltered {
             return Ok(Self::eq_text_cell(list, temporary, kind));
         }
-        Ok(EqCell::Unmeasured(
-            "after a filter on the field (not measured)",
-        ))
+        Ok(EqCell::Unmeasured("after a filter on the field (not measured)"))
     }
 
     /// The drop on a page the test opened with its own `OpenEdit` (corpus PR 1946, corpus:"WOE Tests", WorksheetOpenEditTemp.al,

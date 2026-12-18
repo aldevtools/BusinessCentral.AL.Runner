@@ -2,9 +2,9 @@
 //! rows an open page has and in what order. It writes the page's user filter, filter group 0
 //! (corpus:"Test TestFilter", corpus:"Test TestFilter Filter Groups").
 
+use super::filter_enum_text::EnumText;
 use super::part_filter_find::FindPartAt;
 use super::*;
-use super::filter_enum_text::EnumText;
 use al_builtins::describe::Describe;
 use al_builtins::filter::FieldFilter;
 use al_builtins::page_op::PageMethod;
@@ -175,7 +175,11 @@ impl Session {
                 // (corpus:"LT AO TestPage Probes"/TestFilter_SetFilterSpace, corpus:"LT AO TestPage Probes"/TestFilter_SetFilterEmpty TestFilter_SetFilterSpace, _SetFilterEmpty, corpus:"LT AO TestPage Probes"/SF_TestFilter_SetFilterTwoSpaces
                 // SF_TestFilter_SetFilterTwoSpaces).
                 let enum_text = self.enum_text_shape(st, &table, pos);
-                let step = if enum_text { FilterStep::Landing } else { FilterStep::Text };
+                let step = if enum_text {
+                    FilterStep::Landing
+                } else {
+                    FilterStep::Text
+                };
                 if text.trim().is_empty() {
                     rec.borrow_mut().filters.retain(|f| !(f.field == pos && f.group == 0));
                     st.borrow_mut().note_test_filter(pos, None);
@@ -380,12 +384,15 @@ impl Session {
             Some(key) => self.quiet_parts_after_set_filter(st, &key)?,
             None => None,
         };
-        let worksheet = self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Worksheet);
+        let worksheet =
+            self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Worksheet);
         match quiet {
             Some(super::host_moves_quiet_parts::QuietParts::Linked { backward }) => {
                 self.sync_parts_after_move(st, backward)
             }
-            Some(super::host_moves_quiet_parts::QuietParts::None) | None if landing && worksheet => self.sync_parts_landed(st),
+            Some(super::host_moves_quiet_parts::QuietParts::None) | None if landing && worksheet => {
+                self.sync_parts_landed(st)
+            }
             Some(super::host_moves_quiet_parts::QuietParts::None) | None => self.sync_parts(st),
         }
     }
