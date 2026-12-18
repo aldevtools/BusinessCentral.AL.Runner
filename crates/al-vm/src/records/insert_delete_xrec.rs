@@ -12,7 +12,9 @@
 //! of the xRec (every layout of corpus PR 1912 sets S and O1-O3 gives the record at the call; the extensions run in the
 //! order of `ext_validate_order.rs` `ext_triggers_in_order`), the record had no `Record.Copy` into it, and the call stands in a test method or procedures without attributes it called
 //! (no handler), or in another table's insert or delete trigger or an integration event subscriber called from there
-//! (`Session::call_site_miss`). Every other shape keeps main's xRec: the blank marked xRec of `ext_trigger_xrec.rs` in
+//! (`Session::call_site_miss`). A single `Insert(true)` or `Delete(true)` statement instead ignores the frames above the
+//! test method and the write history of its buffer (`write_call_xrec.rs` `Session::write_call_miss`, owner decision 2026-12-17),
+//! but not a trigger of its own table in them or a call running on the table (`Session::table_trigger_runs`). Every other shape keeps main's xRec: the blank marked xRec of `ext_trigger_xrec.rs` in
 //! the extension's triggers (its mark names the first fact that does not hold, `ExtXrecMiss`), and the table's own xRec of
 //! the insert or delete arm (with the rule of corpus PR 1611 there,
 //! `Session::xrec_after_ext_before`); on a Microsoft table the table's own trigger always keeps it, but in a call of an

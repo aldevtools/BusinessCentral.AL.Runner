@@ -21,6 +21,16 @@ table 52300 "XA NXH Line"
         }
         field(3; Description; Text[50]) { }
         field(4; Extra; Text[30]) { }
+        // A same-table field trigger that inserts a row of the table (the Insert(true) runs in this trigger's frame).
+        field(5; Nest; Code[10])
+        {
+            trigger OnValidate()
+            var
+                Hook: Codeunit "XA NXH Hook";
+            begin
+                Hook.InsertLine(500);
+            end;
+        }
     }
 
     keys

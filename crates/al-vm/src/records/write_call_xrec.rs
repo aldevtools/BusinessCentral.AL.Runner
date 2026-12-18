@@ -55,6 +55,7 @@ use al_builtins::native::{AlError, Signal};
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RecordState, Value, VersionHow, VersionVia};
 use al_data::{Store, TableDef};
+use al_ir::ObjKind;
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
@@ -857,8 +858,8 @@ impl Session {
         }
         let statement = matches!(kind, CallKind::Insert | CallKind::Delete) && run_trigger && !delete_all;
         if statement {
-            self.test_method_below(self.frames.len())?;
-            if self.write_call_on_table(table) {
+            let test = self.test_method_below(self.frames.len())?;
+            if self.table_trigger_runs(test, table) || self.write_call_on_table(table) {
                 return Err(ExtXrecMiss::CallRunning);
             }
         } else {
@@ -967,6 +968,22 @@ impl Session {
             call,
             calls: self.write_calls.clone(),
         }
+    }
+
+    /// Whether a trigger of table object `table` or of one of its table extensions (a table-level trigger or a field's
+    /// `OnValidate`) stands among the frames from the test method `test` up. Decided from the frames, not from the calls
+    /// admitted ([`Self::write_call_on_table`]): an `Insert`, `Delete`, `Modify`, `Rename` or `DeleteAll` row that no call
+    /// admitted runs the table's triggers too, and a field's `OnValidate` is no call at all. A statement inside such a
+    /// trigger has no cell ([`Self::write_call_miss`]).
+    fn table_trigger_runs(&self, test: usize, table: usize) -> bool {
+        let objects = &self.engine.program.objects;
+        let table_id = objects[table].id;
+        (test..self.frames.len()).any(|i| {
+            let o = &objects[self.frames[i]];
+            let of_table = self.frames[i] == table
+                || (o.kind == ObjKind::TableExtension && table_id.is_some() && o.extends_id == table_id);
+            of_table && o.routines[self.call_stack[i].routine].is_trigger
+        })
     }
 
     /// Whether a call runs on a record of table object `table`, or on one that cannot be read now
