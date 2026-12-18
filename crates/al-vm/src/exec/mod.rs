@@ -367,11 +367,13 @@ pub(crate) enum Op {
         d: u16,
     },
     /// `asserterror`: the body is the code up to `end`; a caught error rolls back, anything else leaves as it would.
-    /// `lone`: the body is one `FieldRef.Value` write (`fieldref_value_into::lone_write`).
+    /// `lone`: the body is one `FieldRef.Value` write (`fieldref_value_into::lone_write`). `run_modal`: the body is one
+    /// Page variable `RunModal()` held by the statement itself (`pages::run_modal_held`).
     Assert {
         end: u32,
         from: u16,
         lone: bool,
+        run_modal: bool,
     },
     /// `foreach`: evaluates the collection in `a` once into the items held in the site's register.
     ForeachInit {

@@ -272,7 +272,7 @@ codeunit 69282 "NB Modal 69282"
         T.Reset(false);
         asserterror P.RunModal();
         Msg := GetLastErrorText() + ';' + GetLastErrorCode() + ';' + T.GetTrace();
-        if Msg <> 'Handler failure;Dialog;Part:None' then Error('got ' + Msg);
+        if Msg <> 'The page cannot be closed at this time.;FormCloseNotAllowed;Part:None' then Error('got ' + Msg);
     end;
     [ModalPageHandler] procedure H_NBCard_Herr(var Modal: TestPage "NB Card") begin Error('Handler failure'); end;
 }
@@ -500,7 +500,7 @@ codeunit 69294 "NB Modal 69294"
         
         asserterror P.RunModal();
         Msg := GetLastErrorText() + ';' + GetLastErrorCode() + ';' + T.GetTrace();
-        if Msg <> 'Handler failure;Dialog;PartB:None|PartA:None' then Error('got ' + Msg);
+        if Msg <> 'The page cannot be closed at this time.;FormCloseNotAllowed;PartB:None|PartA:None' then Error('got ' + Msg);
     end;
     [ModalPageHandler] procedure H_69294(var Modal: TestPage "NB Doc Two TrigTrig") begin Error('Handler failure'); end;
 }
@@ -517,7 +517,7 @@ codeunit 69295 "NB Modal 69295"
         
         asserterror P.RunModal();
         Msg := GetLastErrorText() + ';' + GetLastErrorCode() + ';' + T.GetTrace();
-        if Msg <> 'Handler failure;Dialog;PartB:None' then Error('got ' + Msg);
+        if Msg <> 'The page cannot be closed at this time.;FormCloseNotAllowed;PartB:None' then Error('got ' + Msg);
     end;
     [ModalPageHandler] procedure H_69295(var Modal: TestPage "NB Doc Two TrigTrig") begin Error('Handler failure'); end;
 }
@@ -534,7 +534,7 @@ codeunit 69296 "NB Modal 69296"
         
         asserterror P.RunModal();
         Msg := GetLastErrorText() + ';' + GetLastErrorCode() + ';' + T.GetTrace();
-        if Msg <> 'Handler failure;Dialog;PartB:None|PartA:None|Page:OK' then Error('got ' + Msg);
+        if Msg <> 'The page cannot be closed at this time.;FormCloseNotAllowed;PartB:None|PartA:None|Page:OK' then Error('got ' + Msg);
     end;
     [ModalPageHandler] procedure H_69296(var Modal: TestPage "NB Doc Two TrigTrig") begin Error('Handler failure'); end;
 }
@@ -551,7 +551,7 @@ codeunit 69297 "NB Modal 69297"
         
         asserterror P.RunModal();
         Msg := GetLastErrorText() + ';' + GetLastErrorCode() + ';' + T.GetTrace();
-        if Msg <> 'Handler failure;Dialog;PartC:None|PartB:None' then Error('got ' + Msg);
+        if Msg <> 'The page cannot be closed at this time.;FormCloseNotAllowed;PartC:None|PartB:None' then Error('got ' + Msg);
     end;
     [ModalPageHandler] procedure H_69297(var Modal: TestPage "NB Doc Three TrigTrigTrig") begin Error('Handler failure'); end;
 }

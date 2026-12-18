@@ -39,17 +39,20 @@ impl Session {
     /// parts, or one where no close trigger is declared, closes as before without asking (a part the page refilled after its
     /// CurrPage.Update reads the row it stands on first, `read_refilled_parts_after_handler_error`); another allowed close, or one with an
     /// unsaved row, is refused. `caught_before`: the session's count of caught errors before the handler ran (caught_errors.rs).
+    /// `Some(error)`: RunModal raises that error in place of the handler's (a refused close, `close_outside_lookup_pinned`).
     pub(super) fn close_modal_after_handler_error(
         &mut self,
         st: &St,
         e: &Signal,
         caught_before: u64,
-    ) -> Result<(), Signal> {
+    ) -> Result<Option<AlError>, Signal> {
         if self.relation_closed_in_handler(st) {
-            return self.close_relation_lookup_after_handler_error(st);
+            return self.close_relation_lookup_after_handler_error(st).map(|()| None);
         }
         if self.document_close_pinned(st)? {
-            return self.close_document_after_handler_error(st, e, caught_before);
+            return self
+                .close_document_after_handler_error(st, e, caught_before)
+                .map(|()| None);
         }
         let parts: Vec<St> = st
             .borrow()
@@ -62,12 +65,12 @@ impl Session {
         // corpus:"MQC Tests" PlainModal_HasNoBuiltInCancelAction, codeunit 60338's dialog cases,
         // corpus:"QCE Query Close Error Tests" ErrorInQueryClosePage_*, corpus:"LT P106 Run Instance" P106_Inst_RunModal_List pass through it).
         if parts.is_empty() && self.no_source_handler_error_close_pinned(st) {
-            return self.close_no_source_modal_after_handler_error(st);
+            return self.close_no_source_modal_after_handler_error(st).map(|()| None);
         }
         let asks = self.declares(st, "onqueryclosepage") || parts.iter().any(|p| self.declares(p, "onqueryclosepage"));
         if !asks || parts.is_empty() {
             // A part the host refilled after CurrPage.Update reads the row it stands on first (part_refill_from_host.rs).
-            return self.read_refilled_parts_after_handler_error(st);
+            return self.read_refilled_parts_after_handler_error(st).map(|()| None);
         }
         if st.borrow().dirty || st.borrow().draft || !st.borrow().hidden_parts.is_empty() {
             return unsupported(
@@ -80,30 +83,35 @@ impl Session {
         let outside_lookup = self.close_outside_lookup_pinned(st, &parts, e);
         self.pages.parts_last_first = outside_lookup;
         match self.close_with(st, a, false, false) {
-            // A refused close keeps main's answer (the handler's error is raised; corpus PR 2352 shows the platform raises
-            // FormCloseNotAllowed, a difference with corpus PR 2350 whose cause is not measured). Only the walk order is
-            // the measured one, and a pass depends on it when two parts declare the trigger.
+            // A refused close outside lookup mode (`close_outside_lookup_pinned`): RunModal raises FormCloseNotAllowed when the
+            // asserterror of the calling frame holds the RunModal call itself (corpus PR 2352 `NoLookup_*_Refused`, the probe
+            // ModalCloseErrorOrigin.al `Direct_*_Refused`), and the handler's or the action's error otherwise (corpus PR 2350
+            // `Var*_Refused`, `Twin2352_*_Refused`: RunModal in a procedure below the asserterror). The walk order is the measured one
+            // and a pass depends on it when two parts declare the trigger. Every other refused close keeps the handler's error.
             Ok(_) if st.borrow().open && st.borrow().close.vetoed() => {
                 self.refuse_unpinned_modal_veto(st)?;
-                if outside_lookup && parts.iter().filter(|p| self.declares(p, "onqueryclosepage")).count() >= 2 {
+                let asserted = outside_lookup && st.borrow().run_asserted;
+                if asserted
+                    || (outside_lookup && parts.iter().filter(|p| self.declares(p, "onqueryclosepage")).count() >= 2)
+                {
                     al_builtins::assumptions::assume(
                         al_builtins::assumptions::Assumption::ModalHandlerErrorCloseOutsideLookup,
                     );
                 }
-                Ok(())
+                Ok(asserted.then(crate::pages::state::veto_error))
             }
             // Allowed in lookup mode: the part answers None, the page LookupCancel, the page closes and RunModal raises the
             // handler's error, also an error of a page action the handler invoked (corpus:"LT WB Modal Close Tests"/HandlerErrorLeavesPageOpenAndCloseIsAllowed, corpus:"LT WB Modal Close Tests"/PageActionErrorLeavesPageOpenAndCloseIsAllowed
             // `Part:None|Page:LookupCancel`, al-runner issue 6291). Outside lookup mode the measured shapes close the same way through assumption
             // `modal-handler-error-close-outside-lookup` (`close_outside_lookup_pinned`, corpus PRs 2350 and 2352); every other shape refuses.
-            Ok(_) if lookup && !st.borrow().open => Ok(()),
+            Ok(_) if lookup && !st.borrow().open => Ok(None),
             Ok(_) if outside_lookup && !st.borrow().open => {
                 al_builtins::assumptions::assume(
                     al_builtins::assumptions::Assumption::ModalHandlerErrorCloseOutsideLookup,
                 );
-                Ok(())
+                Ok(None)
             }
-            Ok(_) if close_three_drafts && !st.borrow().open => Ok(()),
+            Ok(_) if close_three_drafts && !st.borrow().open => Ok(None),
             Err(Signal::Error(_)) | Ok(_) => unsupported(
                 "a page left open by a ModalPageHandler that raised an error, whose close is allowed (not pinned)",
             ),

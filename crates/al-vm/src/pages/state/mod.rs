@@ -674,6 +674,9 @@ pub struct PageState {
     pub close: CloseOutcome,
     /// How the current modal run started (`stages.rs`).
     pub modal_run: ModalRun,
+    /// The current run is a Page variable's `RunModal()` that an `asserterror` of the calling frame holds itself
+    /// (`Session::run_modal_asserted`, set by `page_var_run_modal` at each run).
+    pub run_asserted: bool,
     /// The row the page was left on when it closed with LookupOK (`Page.RunModal(Id, Rec)` hands it back to `Rec`).
     pub selection: Option<Vec<Value>>,
     pub pending: Option<Vec<Value>>,
@@ -1458,6 +1461,7 @@ impl PageState {
     /// as a lookup (corpus:"LT BE RunModal OnLookup Tests"/Shape_ReturnNotUsed_WalkOnly, corpus:"LT BE RunModal OnLookup Tests"/Shape_ReturnInIf_WalkOnly).
     pub(crate) fn static_run_modal(&mut self, used: bool, record: bool, field: bool, from_table: bool) {
         self.modal_run = ModalRun::Static;
+        self.run_asserted = false;
         if used {
             self.open_as_lookup(LookupKind::StaticRunModal);
         }

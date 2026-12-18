@@ -514,7 +514,12 @@ impl Session {
                 // A `var` Decimal store reads the value in its register (`var_decimal_aux`).
                 Op::Aux { s, d, a } if let Some(r) = self.var_decimal_aux(&chunk.aux[s as usize], f, d, a) => r?,
                 Op::Aux { s, d, a } => self.op_aux(&chunk.aux[s as usize], f, d, a, nl)?,
-                Op::Assert { end: stop, from, lone } => pc = self.op_assert(chunk, f, pc, stop as usize, from, lone)?,
+                Op::Assert {
+                    end: stop,
+                    from,
+                    lone,
+                    run_modal,
+                } => pc = self.op_assert(chunk, f, pc, stop as usize, from, (lone, run_modal))?,
                 Op::TryArgs { end: stop, d } => pc = self.op_try_args(chunk, f, pc, stop as usize, d)?,
                 Op::ForeachInit { s } => self.op_foreach_init(&chunk.foreachs[s as usize], f, nl)?,
                 Op::ForeachNext { s, t } => {
@@ -570,14 +575,17 @@ impl Session {
         pc: usize,
         stop: usize,
         from: u16,
-        lone: bool,
+        (lone, run_modal): (bool, bool),
     ) -> Result<usize, Signal> {
         let nl = chunk.nlocals;
         let open = self.cap_stmt_depth();
         self.tx.assert_frames.push(self.call_stack.len());
         // Whether this body is one `FieldRef.Value` write (`Session::lone_assert`), restored when it ends.
         let outer = std::mem::replace(&mut self.lone_assert, lone.then_some(self.tx.assert_frames.len()));
+        // The call depth of this asserterror while its body is one `RunModal()` it holds itself (`Session::run_modal_asserted`).
+        let outer_run_modal = std::mem::replace(&mut self.assert_run_modal, run_modal.then_some(self.call_stack.len()));
         let body = self.run_range::<true>(chunk, f, pc, stop);
+        self.assert_run_modal = outer_run_modal;
         self.lone_assert = outer;
         self.tx.assert_frames.pop();
         match body {

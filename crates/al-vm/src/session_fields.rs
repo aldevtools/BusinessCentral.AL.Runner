@@ -392,6 +392,7 @@ macro_rules! session_fields {
                 set_value_from_variant => |s: &Session| !s.set_value_from_variant,
                 written_arg => |s: &Session| s.written_arg.is_none(),
                 lone_assert => |s: &Session| s.lone_assert.is_none(),
+                assert_run_modal => |s: &Session| s.assert_run_modal.is_none(),
                 host_new_running => |s: &Session| s.host_new_running.is_none(),
                 part_open_running => |s: &Session| !s.part_open_running,
                 host_move_running => |s: &Session| s.host_move_running.is_none(),

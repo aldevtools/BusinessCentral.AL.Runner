@@ -40,7 +40,11 @@ impl Session {
 
     /// `P.RunModal()` on page variable `st`.
     pub(super) fn page_var_run_modal(&mut self, st: &St) -> Result<Value, Signal> {
-        st.borrow_mut().modal_run = ModalRun::Variable;
+        let asserted = self.run_modal_asserted();
+        let mut s = st.borrow_mut();
+        s.modal_run = ModalRun::Variable;
+        s.run_asserted = asserted;
+        drop(s);
         self.note_kept_run_modal(st);
         self.run_page_var(st, true)
     }

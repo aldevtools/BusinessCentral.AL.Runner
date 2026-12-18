@@ -77,6 +77,42 @@ codeunit 50104 T
         T.Reset(true);
         asserterror W.RunModal();
     end;
+    [Test] [HandlerFunctions('LeaveOpenHandler')]
+    procedure RefusedCloseDirectUnderAsserterror()
+    var T: Codeunit "MW Trace"; W: Page "MW Worksheet";
+    begin
+        T.Reset(false);
+        asserterror W.RunModal();
+        if GetLastErrorCode() <> 'FormCloseNotAllowed' then Error('code %1', GetLastErrorCode());
+        if T.GetTrace() <> 'Part:None' then Error('trace %1', T.GetTrace());
+    end;
+    [Test] [HandlerFunctions('LeaveOpenHandler')]
+    procedure RefusedCloseInAnArgumentKeepsTheHandlerError()
+    var T: Codeunit "MW Trace"; W: Page "MW Worksheet";
+    begin
+        T.Reset(false);
+        asserterror Take(W.RunModal());
+        if GetLastErrorText() <> 'Handler failure' then Error('error %1', GetLastErrorText());
+    end;
+    [Test] [HandlerFunctions('LeaveOpenHandler')]
+    procedure RefusedCloseInAProcedureKeepsTheHandlerError()
+    var T: Codeunit "MW Trace";
+    begin
+        T.Reset(false);
+        asserterror RunModalWorksheet(false);
+        if GetLastErrorText() <> 'Handler failure' then Error('error %1', GetLastErrorText());
+    end;
+    [Test] [HandlerFunctions('LeaveOpenHandler')]
+    procedure RefusedCloseOfTwoStatementsKeepsTheHandlerError()
+    var T: Codeunit "MW Trace"; W: Page "MW Worksheet";
+    begin
+        T.Reset(false);
+        asserterror begin W.RunModal(); W.RunModal(); end;
+        if GetLastErrorText() <> 'Handler failure' then Error('error %1', GetLastErrorText());
+    end;
+    local procedure Take(Answer: Action)
+    begin
+    end;
     local procedure Check(Expected: Text; Trace: Text)
     begin
         if GetLastErrorText() <> Expected then Error('error %1', GetLastErrorText());
@@ -101,6 +137,13 @@ fn a_handler_error_closes_a_modal_page_with_a_part_whose_close_is_allowed() {
     assert_eq!(get("HandlerError"), "Some(Pass)");
     assert_eq!(get("PageActionError"), "Some(Pass)");
     assert_eq!(get("NotLookupModeCloses"), "Some(Pass)");
+    // A refused close raises FormCloseNotAllowed only when the asserterror statement itself holds the RunModal call (the probe
+    // ModalCloseErrorOrigin.al of the corpus); a call in an argument, in a procedure or one of two statements keeps the
+    // handler's error (not measured, main's answer).
+    assert_eq!(get("RefusedCloseDirectUnderAsserterror"), "Some(Pass)");
+    assert_eq!(get("RefusedCloseInAnArgumentKeepsTheHandlerError"), "Some(Pass)");
+    assert_eq!(get("RefusedCloseInAProcedureKeepsTheHandlerError"), "Some(Pass)");
+    assert_eq!(get("RefusedCloseOfTwoStatementsKeepsTheHandlerError"), "Some(Pass)");
     let g = get("CardPartIsRefused");
     assert!(g.contains("NotRun") && g.contains("whose close is allowed"), "{g}");
 }

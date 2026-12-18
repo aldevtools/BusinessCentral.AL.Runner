@@ -2853,11 +2853,15 @@ impl Session {
         let handled = self.call(hobject, hroutine, hinst, vec![page_value(&st)]);
         self.ui_state.page_handler_depth -= 1;
         if let Err(e) = handled {
-            if matches!(e, Signal::Error(_)) && st.borrow().open {
-                self.close_page_after_handler_error(&st, &e, modal, caught_before)?;
+            let mut raised = e;
+            if matches!(raised, Signal::Error(_)) && st.borrow().open {
+                // The close the platform refused may raise its own error in place of the handler's (`modal_close_outside_lookup`).
+                if let Some(close_error) = self.close_page_after_handler_error(&st, &raised, modal, caught_before)? {
+                    raised = Signal::Error(Box::new(close_error));
+                }
             }
             self.mark_closed(&st);
-            return Err(e);
+            return Err(raised);
         }
         if modal && st.borrow_mut().close.take_test_vetoed_in_handler() {
             // A TestPage.Close() the page's OnQueryClosePage refused in the handler: RunModal raises, no OnClosePage runs
