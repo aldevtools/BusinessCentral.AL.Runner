@@ -19,6 +19,21 @@ fn measured_on(spans: &[(Span, ())], target: Option<&Target>) -> Option<Resolved
     target.map(|t| resolve(spans, Key::of(t, 0)))
 }
 
+/// Whether the twin cells of reports that declare `InherentPermissions` or `InherentEntitlements` (the unlowered arm; the lowered arm
+/// serves on every major; open corpus PR 2136,
+/// tests/al-language/permissions/report-substitute/ReportInherentTwins.al, a local BC 29) answer for the target: measured on 29
+/// alone. A later major inherits them ([`measured_on`], flagged); 27 and 28 are `None` (main's refusal stands until the corpus CI
+/// has run the cells there). No target runs as the newest major, measured (as `crate::has` does) (assumption
+/// `report-inherent-permissions-execute`, al-vm `reports/permission_gates.rs`).
+pub fn report_inherent_twins_measured(target: Option<&Target>) -> Option<Resolved<()>> {
+    const SPANS: &[(Span, ())] = &[(Span::major(29), ())];
+    match target {
+        Some(t) if t.bc.major < 29 => None,
+        None => Some(resolve(SPANS, Key::new(29, 0, 0))),
+        t => measured_on(SPANS, t),
+    }
+}
+
 /// Whether a temporary part that a Visible expression hid, on the Worksheet or List host of the journal shape, reads its rows
 /// once more after the host's refresh that follows an action, and runs OnAfterGetCurrRecord on its blank row when a host move
 /// emptied it and left it hidden (corpus:"PG6 HJ Journal Shape", the `#if BC29PLUS` guards of corpus:"PG6 HJ Journal Shape"/Worksheet_OpenViewGoToRecord_SendByValueThenNextClose, corpus:"PG6 HJ Journal Shape"/Worksheet_OpenViewGoToRecord_SendByVarThenNextClose, corpus:"PG6 HJ Journal Shape"/List_OpenViewGoToRecord_SendByValueThenNextClose,
@@ -342,6 +357,16 @@ mod tests {
             assert_eq!(at(v), Some(true), "{v}");
         }
         assert_eq!(is(http_probe_1424_measured(None)), None);
+    }
+
+    #[test]
+    fn the_report_inherent_twins_are_measured_on_29_and_later_majors_inherit() {
+        let at = |v: &str| is(report_inherent_twins_measured(Some(&target(v))));
+        assert_eq!(at("27.5"), None);
+        assert_eq!(at("28.5"), None);
+        assert_eq!(at("29.0"), Some(false));
+        assert_eq!(at("30.0"), Some(true));
+        assert_eq!(is(report_inherent_twins_measured(None)), Some(false));
     }
 
     #[test]

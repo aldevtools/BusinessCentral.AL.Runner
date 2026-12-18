@@ -54,7 +54,8 @@ mod tenant_compose;
 mod tenant_media_row;
 mod windows_language_rows;
 pub(crate) use permissions::{
-    RawSet, inherent_attribute, object_grants, parse_guard, raw_sets, system_entry_level, table_inherent,
+    RawSet, first_inherent_property, inherent_attribute, inherent_text, object_grants, parse_guard, raw_sets,
+    system_entry_level, table_inherent,
 };
 pub(crate) use seed::SESSION_USER_FULL_NAME;
 

@@ -12,6 +12,15 @@ use al_builtins::native::Signal;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RtType, Value};
 
+/// What a test method says of TestPermissions in a test codeunit with `TestPermissions = Disabled` (`Session::test_method_state`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum MethodState {
+    /// The codeunit's property stands, or the method says Disabled too.
+    Disabled,
+    /// The method's attribute says Restrictive or NonRestrictive.
+    Attribute,
+}
+
 /// Who calls a record method that the permission gate checks.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum RecordCaller {
@@ -253,6 +262,31 @@ impl Session {
             (Some((i, _)), None) => Some(i),
             _ => None,
         }
+    }
+
+    /// What the running test method says of TestPermissions in a test codeunit with `TestPermissions = Disabled` (the method's attribute
+    /// wins for the runner, `effective_test_permissions`, and decides whether the runner assigns its sets): `Disabled` is the state of
+    /// every cell of corpus PR 2136 but cell 28, `Attribute` that of cell 28 (`[TestPermissions(Restrictive)]` and `(NonRestrictive)`,
+    /// Twin10 G5_28 :3246-:3345). A codeunit without the property, and any other value, is no cell's state: `None`. Outside a test method
+    /// of the running test codeunit, the codeunit's property alone.
+    pub(crate) fn test_method_state(&self) -> Option<MethodState> {
+        if !self.test_permissions_disabled() {
+            return None;
+        }
+        match &self.test_method_permissions {
+            Some((object, v)) if *object == self.test_object => match v.to_ascii_lowercase().as_str() {
+                "disabled" => Some(MethodState::Disabled),
+                "restrictive" | "nonrestrictive" => Some(MethodState::Attribute),
+                _ => None,
+            },
+            _ => Some(MethodState::Disabled),
+        }
+    }
+
+    /// The test codeunit has `TestPermissions = Disabled` and the running method does not override it: the state of the lowered arm's
+    /// cells (corpus PR 2075) and of the unlowered arm's but cell 28 (`test_method_state`).
+    pub(crate) fn test_method_permissions_disabled(&self) -> bool {
+        self.test_method_state() == Some(MethodState::Disabled)
     }
 
     /// Whether the test codeunit of the running test (its first frame) has `TestPermissions = Disabled`.
