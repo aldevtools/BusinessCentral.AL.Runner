@@ -325,21 +325,6 @@ codeunit 50873 "TF2 Main Tests"
         Error('OBS %1', C.IdCtl.Value());
     end;
 
-    // A second action: the first one's filter is on the view when the second starts.
-    [Test]
-    procedure CardAction_AfterAnotherAction()
-    var
-        R: Record "TF2 Row";
-        C: TestPage "TF2 Card";
-    begin
-        R.Seed();
-        C.OpenView();
-        C.GoToKey(2);
-        C.FlagTrue.Invoke();
-        C.IdNine.Invoke();
-        Error('OBS %1', C.IdCtl.Value());
-    end;
-
     // The mark of a temporary page handed a database record: a page whose OnOpenPage filled its temporary table walks it.
     [Test]
     procedure TempFilledList_HandedDatabaseRecord_Walk()
@@ -389,6 +374,21 @@ codeunit 50873 "TF2 Main Tests"
         P.Close();
         P.OpenView();
         Error('OBS %1', P.First());
+    end;
+
+    // A second action: the first one's filter is on the view when the second starts.
+    [Test]
+    procedure CardAction_AfterAnotherAction()
+    var
+        R: Record "TF2 Row";
+        C: TestPage "TF2 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.GoToKey(2);
+        C.FlagTrue.Invoke();
+        C.IdNine.Invoke();
+        Error('OBS %1', C.IdCtl.Value());
     end;
 }
 
