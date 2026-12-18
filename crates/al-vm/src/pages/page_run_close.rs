@@ -826,14 +826,14 @@ impl Session {
         e: &Signal,
         modal: bool,
         caught_before: u64,
-    ) -> Result<(), Signal> {
+    ) -> Result<Option<AlError>, Signal> {
         if modal {
             return self.close_modal_after_handler_error(st, e, caught_before);
         }
         let end = match e {
             Signal::Error(e) if error_with_text(e) => HandlerEnd::Error,
             Signal::Error(e) if e.code == "TestActionNotFound" => HandlerEnd::Cancel,
-            _ => return Ok(()),
+            _ => return Ok(None),
         };
         if let Some(run) = st.borrow_mut().page_run.as_mut() {
             run.phase = PageRunPhase::HandlerFailed(end);
@@ -841,10 +841,10 @@ impl Session {
         let a = self.unattended_action(st);
         let c = self.page_run_close(st, a, false, false)?;
         if self.page_run_cell(st, c, None).is_none() {
-            return Ok(());
+            return Ok(None);
         }
         match self.close_with(st, a, false, false) {
-            Ok(_) if !st.borrow().open && self.page_run_cell(st, c, None).is_some() => Ok(()),
+            Ok(_) if !st.borrow().open && self.page_run_cell(st, c, None).is_some() => Ok(None),
             Ok(_) | Err(Signal::Error(_)) => unsupported(HANDLER_ERROR_CLOSE),
             Err(other) => Err(other),
         }

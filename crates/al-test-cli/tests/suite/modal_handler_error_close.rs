@@ -1,6 +1,7 @@
 //! A ModalPageHandler that raised an error left a modal page with an open part: the platform asks the part (None), then the
 //! page (its own action); when both allow the close, the page closes and RunModal raises the handler's error
-//! (corpus:"LT WB Modal Close Tests"/HandlerErrorLeavesPageOpenAndCloseIsAllowed, corpus:"LT WB Modal Close Tests"/PageActionErrorLeavesPageOpenAndCloseIsAllowed, al-runner issue 6291). Outside lookup mode it is not pinned.
+//! (corpus:"LT WB Modal Close Tests"/HandlerErrorLeavesPageOpenAndCloseIsAllowed, corpus:"LT WB Modal Close Tests"/PageActionErrorLeavesPageOpenAndCloseIsAllowed, al-runner issue 6291). Outside lookup mode (a Page variable's RunModal) it runs through assumption
+//! `modal-handler-error-close-outside-lookup` (corpus PRs 2350 and 2352 and the probe files ModalForms*.al, which pin the statement forms, CardParts and part counts).
 
 use al_testkit::outcomes_in;
 
@@ -49,11 +50,30 @@ codeunit 50104 T
         Check('Page failure', T.GetTrace());
     end;
     [Test] [HandlerFunctions('LeaveOpenHandler')]
-    procedure NotLookupModeIsRefused()
+    procedure NotLookupModeCloses()
     var T: Codeunit "MW Trace";
     begin
         T.Reset(true);
         asserterror RunModalWorksheet(false);
+        if GetLastErrorText() <> 'Handler failure' then Error('error %1', GetLastErrorText());
+        if T.GetTrace() <> 'Part:None|Page:OK' then Error('trace %1', T.GetTrace());
+    end;
+    [Test] [HandlerFunctions('LeaveOpenHandler')]
+    procedure RefusedCloseDirectUnderAsserterror()
+    var T: Codeunit "MW Trace"; W: Page "MW Worksheet";
+    begin
+        T.Reset(false);
+        asserterror W.RunModal();
+        if GetLastErrorCode() <> 'FormCloseNotAllowed' then Error('code %1', GetLastErrorCode());
+        if T.GetTrace() <> 'Part:None' then Error('trace %1', T.GetTrace());
+    end;
+    [Test] [HandlerFunctions('LeaveOpenHandler')]
+    procedure RefusedCloseInAProcedureKeepsTheHandlerError()
+    var T: Codeunit "MW Trace";
+    begin
+        T.Reset(false);
+        asserterror RunModalWorksheet(false);
+        if GetLastErrorText() <> 'Handler failure' then Error('error %1', GetLastErrorText());
     end;
     local procedure Check(Expected: Text; Trace: Text)
     begin
@@ -77,6 +97,9 @@ fn a_handler_error_closes_a_modal_page_with_a_part_whose_close_is_allowed() {
     let get = |n: &str| format!("{:?}", o.iter().find(|(name, _)| name == n).map(|(_, x)| x));
     assert_eq!(get("HandlerError"), "Some(Pass)");
     assert_eq!(get("PageActionError"), "Some(Pass)");
-    let g = get("NotLookupModeIsRefused");
-    assert!(g.contains("NotRun") && g.contains("whose close is allowed"), "{g}");
+    assert_eq!(get("NotLookupModeCloses"), "Some(Pass)");
+    // A refused close raises FormCloseNotAllowed when the RunModal call is in the method body of the asserterror and leaves the
+    // handler's error one frame below (the probe ModalFormsStatement.al of the corpus pins every statement form).
+    assert_eq!(get("RefusedCloseDirectUnderAsserterror"), "Some(Pass)");
+    assert_eq!(get("RefusedCloseInAProcedureKeepsTheHandlerError"), "Some(Pass)");
 }

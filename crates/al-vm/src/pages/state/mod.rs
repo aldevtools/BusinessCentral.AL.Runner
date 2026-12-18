@@ -687,6 +687,9 @@ pub struct PageState {
     pub close: CloseOutcome,
     /// How the current modal run started (`stages.rs`).
     pub modal_run: ModalRun,
+    /// The current run is a `RunModal` compiled in the method body of the innermost running `asserterror`
+    /// (`Session::run_modal_asserted`, set by `page_var_run_modal` and by the static `Page.RunModal` at each run).
+    pub run_asserted: bool,
     /// The row the page was left on when it closed with LookupOK (`Page.RunModal(Id, Rec)` hands it back to `Rec`).
     pub selection: Option<Vec<Value>>,
     pub pending: Option<Vec<Value>>,

@@ -76,6 +76,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         run_page_link_open_moved,
         run_page_link_opening,
         test_close,
+        parts_last_first,
         close_save_error,
         set_value_insert_error,
         close_save_raised_in,
@@ -118,6 +119,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && !run_page_link_open_moved
         && *run_page_link_opening == 0
         && !test_close
+        && !parts_last_first
         && close_save_error.is_none()
         && set_value_insert_error.is_none()
         && close_save_raised_in.is_none()
