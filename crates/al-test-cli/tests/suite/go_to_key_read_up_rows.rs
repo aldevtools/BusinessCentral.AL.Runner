@@ -78,7 +78,15 @@ fn assert_flagged(rows: u32, want: &str) {
 // WdModalGoToKeyDescSecondary.al (BC 28.4).
 #[test]
 fn the_pinned_counts_run_clean() {
-    for (rows, want) in [(30, "D01"), (30, "D30"), (5, "D02"), (45, "D45"), (45, "D30"), (45, "D03"), (60, "D60")] {
+    for (rows, want) in [
+        (30, "D01"),
+        (30, "D30"),
+        (5, "D02"),
+        (45, "D45"),
+        (45, "D30"),
+        (45, "D03"),
+        (60, "D60"),
+    ] {
         assert_clean(rows, want);
     }
 }
