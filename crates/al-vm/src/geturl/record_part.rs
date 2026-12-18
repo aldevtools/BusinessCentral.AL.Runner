@@ -79,8 +79,9 @@ impl Session {
             );
         }
         let values: Vec<&Value> = key.iter().map(|&p| &r.fields[p]).collect();
-        let (size, data) = al_builtins::bookmark::encode(table_id, &shape, &values, al_builtins::bookmark::CodeChars::Any)
-            .map_err(Signal::unsupported)?;
+        let (size, data) =
+            al_builtins::bookmark::encode(table_id, &shape, &values, al_builtins::bookmark::CodeChars::Any)
+                .map_err(Signal::unsupported)?;
         // The keys main pins are a clean pass; every other served key is flagged.
         if !al_builtins::bookmark::url_shape_pinned(&shape) || al_builtins::bookmark::has_non_ascii_code(&values) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GetUrlGuidKeyBookmark);

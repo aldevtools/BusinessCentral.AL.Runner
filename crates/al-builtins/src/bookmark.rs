@@ -100,7 +100,9 @@ pub enum CodeChars {
 
 /// Whether a key value is a Code with a character that is not ASCII, which no pinned key of main holds ([`CodeChars::Any`]).
 pub fn has_non_ascii_code(values: &[&Value]) -> bool {
-    values.iter().any(|v| matches!(v, Value::Code(c) if !c.as_str().is_ascii()))
+    values
+        .iter()
+        .any(|v| matches!(v, Value::Code(c) if !c.as_str().is_ascii()))
 }
 
 /// The size and the bytes (zero bytes at the end dropped) of the bookmark of table `table_id` with the key `values` of the
@@ -313,7 +315,10 @@ mod tests {
         let code_ty = RtType::Code(Some(10));
         for code in ["1", "1A", "12"] {
             let (g, c) = (Value::Guid(G1), Value::Code(code.into()));
-            assert!(encode(83651, &[&guid, &code_ty], &[&g, &c], CodeChars::Any).is_err(), "Code {code:?}");
+            assert!(
+                encode(83651, &[&guid, &code_ty], &[&g, &c], CodeChars::Any).is_err(),
+                "Code {code:?}"
+            );
         }
     }
 
