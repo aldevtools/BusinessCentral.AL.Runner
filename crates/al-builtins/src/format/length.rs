@@ -20,16 +20,14 @@ pub(super) fn rest(v: &Value, standard: i32, s: String, length: i32) -> Result<S
     }
     if measured(v, standard, fit, length > 0) || measured_length(v, standard, chars, length) {
         // Of the measured cells only a Time's text can be longer than the length here (`time_cell`): cut to it.
-        return Ok(pad(s.chars().take(length.unsigned_abs() as usize).collect(), length));
+        return Ok(align_cut(s, length));
     }
-    // An Integer in format 9 with a longer positive length is right-aligned (assumption `decimal-in-integer-parameter`, corpus
-    // pull request 2110 ArgDecFormat.al `FormatLenNum_D3p0`, `Format(5, D, 9)` is `  5`; the length carrier never decides).
-    if matches!(
-        (v, standard, length > 0, fit),
-        (Value::Integer(_), 9, true, Ordering::Less)
-    ) {
+    // An Integer in format 0 or 9 in a positive length: the text right-aligned, a longer one cut (assumption
+    // `decimal-in-integer-parameter`, corpus branch p1218-format-cells-10661 FormatIntegerLengths.al: values 5, 1234, -5, 0 and -1234,
+    // lengths 1 to 100, format 0, 9 and none, the same for every length source). `format_value` cuts a longer text before this point.
+    if matches!((v, standard), (Value::Integer(_), 0 | 9)) && length > 0 {
         crate::assumptions::assume(crate::assumptions::Assumption::DecimalInIntegerParameter);
-        return Ok(pad(s, length));
+        return Ok(align_cut(s, length));
     }
     Err(FormatFail::Unsupported(format!(
         "Format of {} with length {length} in standard format {standard} (not pinned)",
@@ -583,16 +581,22 @@ pub(crate) fn lone_standard_format(
     Some(Err(refused()))
 }
 
-/// `text` of a Decimal field with places in standard format 0 (the default) or 9, in a positive length that is not shorter
-/// than the text: right-aligned (assumption `decimal-in-integer-parameter`, corpus pull request 2110 ArgVariantFld.al, `Len_*`,
-/// `LenNum0_*` and `LenNum9_*`: `   12.30` in 8 and `12.34568` in 8; lengths 8 and 16). The length is no part of the shape: every positive length not shorter than
-/// the text is served, the cells measure lengths 8 and 16. A shorter or a negative length keeps `none_measured`.
+/// `text` of a Decimal field with places in standard format 0 (the default) or 9 in a positive length: right-aligned, a longer
+/// text cut (assumption `decimal-in-integer-parameter`, corpus branch p1218-format-cells-10661 FormatDecimalFieldLengths.al:
+/// DecimalPlaces 2:5, texts `12.30`, `12.34568`, `-12.30`, `-12.34568` and `0.00`, lengths 4 to 100, formats 0, 9 and none, the same
+/// for every length source; `Fld_N12p3456789_Int_F0`: `-12.3456` in 8). The cells' texts hold digits, `.` and `-` only: a text with
+/// a thousands separator, a negative length and other formats keep `none_measured`.
 pub(crate) fn decimal_field_places(text: String, standard: i32, length: i32) -> Result<String, FormatFail> {
-    if matches!(standard, 0 | 9) && length > 0 && text.chars().count() <= length as usize {
+    if matches!(standard, 0 | 9) && length > 0 && text.chars().all(|c| c.is_ascii_digit() || matches!(c, '.' | '-')) {
         crate::assumptions::assume(crate::assumptions::Assumption::DecimalInIntegerParameter);
-        return Ok(pad(text, length));
+        return Ok(align_cut(text, length));
     }
     none_measured("a Decimal field with places", text, length)
+}
+
+/// `s` in `length` characters: right-aligned in a positive length, cut to its first `length` characters when longer.
+fn align_cut(s: String, length: i32) -> String {
+    pad(s.chars().take(length.unsigned_abs() as usize).collect(), length)
 }
 
 /// A length no cited line measures where `what` is formatted: `text` with a length of 0, else refused.
@@ -663,8 +667,6 @@ mod tests {
             (dec.clone(), -10, 9),
             (Value::Boolean(true), -10, 2),
             // A text exactly as long as the length, where no case measures that cell.
-            (Value::Integer(123), 3, 0),
-            (Value::Integer(12), 2, 9),
             (dec, 3, 0),
             (stamp, 20, 9),
             (Value::Code("AB".into()), 2, 0),
@@ -687,8 +689,12 @@ mod tests {
         assert_eq!(ok(&Value::Integer(42), -10, 0), "42");
         assert_eq!(ok(&Value::Decimal(Decimal::new(15, 1)), 5, 0), "  1.5");
         assert_eq!(ok(&Value::Decimal(Decimal::new(15, 1)), -10, 0), "1.5");
-        // Assumed (decimal-in-integer-parameter): an Integer in format 9 in a longer positive length.
+        // Assumed (decimal-in-integer-parameter, FormatIntegerLengths.al): an Integer in format 0 or 9 in a positive length, right-aligned.
         assert_eq!(ok(&Value::Integer(5), 3, 9), "  5");
+        assert_eq!(ok(&Value::Integer(123), 3, 0), "123");
+        assert_eq!(ok(&Value::Integer(12), 2, 9), "12");
+        assert_eq!(ok(&Value::Integer(-5), 4, 9), "  -5");
+        assert_eq!(ok(&Value::Integer(5), 100, 0), format!("{}5", " ".repeat(99)));
         assert_eq!(ok(&day, 11, 9), " 2024-03-05");
         assert_eq!(ok(&day, 10, 9), "2024-03-05");
         assert_eq!(ok(&stamp, 30, 9), "          2024-03-05T13:45:06Z");
@@ -796,7 +802,6 @@ mod tests {
             let r = fmt_string(&v, length, template);
             assert!(refused_by_string(&r), "{v:?} {length} {template}: {r:?}");
         }
-        assert!(refused(fmt(&Value::Integer(123), 3, 0)));
         assert!(refused(fmt(&time, 30, 0)));
         // The pinned cells: corpus:"LT P86 Format Decimal"/Len_WithFormatString, no mark.
         for (length, template, want) in [
