@@ -35,8 +35,11 @@ impl Session {
             PageMethod::Last => HandOnMove::Last,
             PageMethod::First => HandOnMove::First,
             PageMethod::SetValue if self.types_a_new_key(page, target, args) => HandOnMove::KeyTyped,
-            PageMethod::Invoke
-            | PageMethod::Close
+            PageMethod::Invoke => {
+                page.borrow_mut().hand_on_invokes += 1;
+                return None;
+            }
+            PageMethod::Close
             | PageMethod::Trap
             | PageMethod::OpenEdit
             | PageMethod::OpenView

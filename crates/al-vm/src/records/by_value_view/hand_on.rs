@@ -122,6 +122,8 @@ impl Session {
         let validated = || {
             (self.validate_statement_measured()
                 && self.validate_rec_measured(&rec)
+                // xRec handed on from a page's action: no page cell hands xRec on (the xRec cells run from codeunits and tables).
+                && !(handed(callee.xrec_slot) && self.validate_runs_under_page_code())
                 && source.borrow().row_source.is_measured())
             .then(|| view(RowOrigin::ValidateStatement))
             .flatten()

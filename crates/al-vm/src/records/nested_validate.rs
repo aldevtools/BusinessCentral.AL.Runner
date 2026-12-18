@@ -344,6 +344,13 @@ impl Session {
         })
     }
 
+    /// Whether the code of a page runs now (a frame of a page object is on the stack): a page's action or a procedure of it.
+    pub(super) fn validate_runs_under_page_code(&self) -> bool {
+        self.frames
+            .iter()
+            .any(|&o| self.engine.program.objects[o].kind == ObjKind::Page)
+    }
+
     /// [`Session::sole_validate_from_al_at`] for the Validate of a TestPage control on the line of a trapped static list
     /// (`ValidateSite::TestPageControl::trapped_static_list_line`, and no other page flag).
     pub(super) fn sole_validate_list_line_at(&self, handle: usize, depth: usize) -> bool {

@@ -35,4 +35,3 @@ BR3 Served Tests::Route_List_TrappedRunFiltered_GoToKey	ASSUMED by-value-validat
 BR3 Served Tests::Route_Card_RunModalFiltered	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_Card_RunModalFiltered :814)	29
 BR3 Served Tests::Route_Card_RunModalFilteredAfterGet	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_Card_RunModalFilteredAfterGet :836)	29
 BR3 Served Tests::Route_List_RunModalFiltered_GoToKey	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_List_RunModalFilteredGoToKeyThirdRow :881)	29
-BR3 Served Tests::Route_Card_TrappedRunFiltered	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_PageAction_CardRunFiltered :2466)	29

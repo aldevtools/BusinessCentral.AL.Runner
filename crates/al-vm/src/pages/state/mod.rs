@@ -950,6 +950,9 @@ pub struct PageState {
     pub mode_switched_since_open: bool,
     /// What the test did to the page since it opened, for the hand-on cells (`pages/hand_on_route.rs`).
     pub hand_on_move: super::hand_on_cells::HandOnMove,
+    /// How many times the test invoked an action of the page since it opened: no page cell has a second Invoke
+    /// (`pages/hand_on_cells.rs` `page_is_one_of`).
+    pub hand_on_invokes: u32,
     /// The mode the page had before the first such switch since it opened; read only while `mode_switched_since_open`
     /// (`opened_in`).
     pub mode_before_switch: PageMode,
@@ -1493,6 +1496,7 @@ impl PageState {
         self.test_calls_overflow = false;
         self.first_last_stay = false;
         self.hand_on_move = Default::default();
+        self.hand_on_invokes = 0;
         self.stay_answered = false;
         self.next_answered_no = false;
         self.cells_calls_served = 0;

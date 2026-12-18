@@ -151,7 +151,9 @@ impl Session {
     /// cell's page passes its Rec on by value: the cells that do call another object, and a page of that shape keeps main,
     /// `hand_on_page_shape.rs`.)
     pub(crate) fn row_source_carried(&self, src: &Rec) -> RowSource {
-        match self.every_page_holding_rec(src, |_| false) {
+        // No page passes: a copy keeps the source only when `src` is the Rec of no page.
+        let no_page_measures_a_copy = |_: &_| false;
+        match self.every_page_holding_rec(src, no_page_measures_a_copy) {
             true => src.borrow().row_source,
             false => RowSource::Unmeasured,
         }

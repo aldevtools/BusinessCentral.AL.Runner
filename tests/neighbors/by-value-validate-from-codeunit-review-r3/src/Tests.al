@@ -548,22 +548,6 @@ codeunit 51749 "BR3 Served Tests"
         Log.Check(3);
     end;
 
-    // A_Validate_Proc_PageAction_CardRunFiltered :2466.
-    [Test]
-    procedure Route_Card_TrappedRunFiltered()
-    var
-        P: TestPage "BR3 Card";
-        Row: Record "BR3 Row";
-    begin
-        Log.Seed();
-        Row.SetRange(Status, Row.Status::Open);
-        P.Trap();
-        Page.Run(Page::"BR3 Card", Row);
-        P.ValidateCode.Invoke();
-        P.Close();
-        Log.Check(1);
-    end;
-
     // A_Validate_TabPage_Card_RunModalFiltered :814.
     [Test]
     [HandlerFunctions('CardHandler')]
@@ -617,6 +601,22 @@ codeunit 51749 "BR3 Served Tests"
         P.GoToKey(3);
         P.ValidateCode.Invoke();
         P.OK().Invoke();
+    end;
+
+    // The page has no assignment before the Validate, which the cell page of :2466 has: main's answer.
+    [Test]
+    procedure Route_Card_TrappedRunFiltered_NoAssignment_Refused()
+    var
+        P: TestPage "BR3 Card";
+        Row: Record "BR3 Row";
+    begin
+        Log.Seed();
+        Row.SetRange(Status, Row.Status::Open);
+        P.Trap();
+        Page.Run(Page::"BR3 Card", Row);
+        P.ValidateCode.Invoke();
+        P.Close();
+        Log.Check(1);
     end;
 }
 

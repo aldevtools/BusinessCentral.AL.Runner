@@ -52,6 +52,10 @@ struct Cell {
     view: bool,
     route: Route,
     after: HandOnMove,
+    /// An action assigns before the Validate (`PageFacts::assign`).
+    assign: bool,
+    /// OnOpenPage holds the flag filter (`PageFacts::open_filter`).
+    open_filter: bool,
 }
 
 const fn cell(kind: Kind, temporary: bool, view: bool, route: Route, after: HandOnMove) -> Cell {
@@ -61,6 +65,22 @@ const fn cell(kind: Kind, temporary: bool, view: bool, route: Route, after: Hand
         view,
         route,
         after,
+        assign: false,
+        open_filter: false,
+    }
+}
+
+impl Cell {
+    /// The page of the cell has an action that assigns before the Validate.
+    const fn assigns(mut self) -> Self {
+        self.assign = true;
+        self
+    }
+
+    /// The page of the cell has the OnOpenPage filter.
+    const fn open_filter(mut self) -> Self {
+        self.open_filter = true;
+        self
     }
 }
 
@@ -92,7 +112,7 @@ const CELLS: &[Cell] = &[
     // A_Validate_TabPage_CardSourceTableView_OpenEditGoToKey :582
     cell(Card, false, true, OpenEdit, M::GoToKey),
     // ByValueHandOnView.al A_Validate_Proc_PageAction_CardRunFiltered :2466 (page BVH Own Card :5969-6000: Mode := 1, Validate)
-    cell(Card, false, false, TrappedRunWithRecord, M::None),
+    cell(Card, false, false, TrappedRunWithRecord, M::None).assigns(),
     // A_Validate_TabPage_Card_RunModalFiltered :814
     cell(Card, false, false, RunModalWithRecord, M::None),
     // A_Validate_TabPage_ListSourceTableView_OpenEditGoToKeySecondRow :605
@@ -115,8 +135,8 @@ const CELLS: &[Cell] = &[
     cell(List, false, false, RunModalWithRecord, M::GoToKey),
     // ByValueHandOnView.al A_Validate_Proc_PageAction_ListFilteredInOnOpenPage :2445 (page BVH Own Flag List :5925-5966: Mode := 1, Validate,
     // OnOpenPage FilterGroup(2), SetRange(Flag, true), FilterGroup(0))
-    cell(List, false, false, OpenView, M::GoToKey),
-    // ByValueHandOnEdgeCells.al A_Validate_EdgeListMove_TrappedRunFilteredGoToKeyMissing :1014 (page BVH Edge List :340-370: Validate), _TrappedRunUnfilteredGoToKeyMissing :1046 and
+    cell(List, false, false, OpenView, M::GoToKey).assigns().open_filter(),
+    // ByValueHandOnEdgeCells.al A_Validate_EdgeListMove_TrappedRunFilteredGoToKeyMissing :1014 (page BVH Edge List :329-378, the Validate at :357), _TrappedRunUnfilteredGoToKeyMissing :1046 and
     // _TrappedRunFilteredGoToKeyOutsideFilter :1077
     cell(List, false, false, TrappedRunWithRecord, M::GoToKeyMissed),
     // ByValueHandOnEdgeCells.al A_Validate_EdgeListMove_OpenEditGoToKeyMissing :1109
@@ -157,7 +177,11 @@ impl Session {
             Some(PageType::List) => List,
             _ => return false,
         };
-        if !self.page_has_cell_shape(s.object as usize) {
+        let Some(page) = self.page_cell_facts(s.object as usize) else {
+            return false;
+        };
+        // A second Invoke on the page instance: no page cell has it (the codeunit cells :2600-2946 measure two Validates).
+        if s.hand_on_invokes > 1 {
             return false;
         }
         let Some(route) = s.hand_on_route() else {
@@ -169,6 +193,8 @@ impl Session {
                 && c.view == facts.has_source_table_view
                 && c.route == route
                 && c.after == s.hand_on_move
+                && c.assign == page.assign
+                && c.open_filter == page.open_filter
         })
     }
 }
