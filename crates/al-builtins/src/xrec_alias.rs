@@ -16,6 +16,13 @@ use crate::value::{RecordState, Value};
 use crate::view_same::XrecView;
 
 /// The alias state of a record buffer ([`crate::value::RecordState::alias_watch`]).
+///
+/// A plain `clone()` of the buffer keeps a [`SharedXrecWatch::Window`] as it is, and that is safe: every reader judges the
+/// clone from what it holds (`handle_differs`, `name_read_differs`, `live_at` compare the buffer's fields with the by-name
+/// writes and with main's copy), so a clone that holds a by-name value flags a read exactly as the original does, and one that
+/// does not hold it flags nothing. The `alias_copied` calls at the copy sites (a page, a filter page builder, a by-value
+/// parameter) make the copy a `Carried` one, which flags every read of a value that was there at the copy even after the
+/// copy changes; a copy site that misses it keeps the `Window`, which judges by the fields it holds at the read.
 #[derive(Clone, Debug, Default)]
 pub enum SharedXrecWatch {
     /// No alias: the buffer is not a shared xRec and holds nothing a write by name put there.
@@ -37,6 +44,9 @@ pub struct Window {
     /// The fields that held another value than the copy when code handed the buffer on by the name `xRec`: a copy taken from it
     /// holds a value main hands differently (main hands the copy); the trigger's own xRec does not (it is the parameter there too).
     handed: Vec<NameWrite>,
+    /// The view the buffer had when the procedure started: main's copy has it, so code that hands the buffer on by the name
+    /// `xRec` after the procedure changed it (a `SetRange` through the parameter) hands a view main does not.
+    start: XrecView,
     /// The buffer held a value an earlier procedure of the same call wrote by name, when this one started.
     carried: bool,
     /// The buffer when code reached it by name other than a field read or write (`xRec.SetRange`, `Format(xRec)`, `xRec := R`):
@@ -66,9 +76,10 @@ struct Escape {
 impl SharedXrecWatch {
     /// The state of an xRec a procedure starts to share: `copy` the call's fields, `carried` the buffer holds a value written by
     /// name already.
-    pub fn window(copy: Vec<Value>, carried: bool) -> SharedXrecWatch {
+    pub fn window(copy: Vec<Value>, carried: bool, r: &RecordState) -> SharedXrecWatch {
         SharedXrecWatch::Window(Box::new(Window {
             copy,
+            start: XrecView::of(r),
             named: Vec::new(),
             handed: Vec::new(),
             carried,
@@ -192,9 +203,14 @@ impl SharedXrecWatch {
 /// handle changes it again); a field or a view that differs afterwards from what `r` holds at the first such access counts as
 /// written by name.
 pub fn note_escape(r: &mut RecordState) {
+    let view = XrecView::of(r);
     let SharedXrecWatch::Window(w) = &mut r.alias_watch else {
         return;
     };
+    // A view that differs from the one the procedure started with is one main's copy does not have: it counts as written by name.
+    if !view.same(&w.start) {
+        w.carried = true;
+    }
     w.handed = (w.copy.iter().zip(r.fields.iter()).enumerate())
         .filter(|(_, (c, f))| !c.identical(f))
         .map(|(pos, (_, f))| NameWrite { pos, wrote: f.clone() })

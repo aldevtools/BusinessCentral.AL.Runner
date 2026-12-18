@@ -1242,7 +1242,7 @@ impl Session {
             && let Value::Record(x) = &v
             && self.engine.program.objects[f.object].xrec_slot == Some(i)
         {
-            al_builtins::xrec_alias::note_escape(&mut x.borrow_mut());
+            crate::records::write_call_xrec::note_name_handon(x);
         }
         Ok(v)
     }

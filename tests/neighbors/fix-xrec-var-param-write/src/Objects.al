@@ -118,6 +118,10 @@ table 51780 "NXV Row"
                 Rec.PAddRecordRef(xRec);
             'addfield':
                 Rec.PAddField(xRec);
+            'addrecrefplain':
+                Rec.PAddRecordRefPlain(xRec);
+            'addfieldplain':
+                Rec.PAddFieldPlain(xRec);
             'deadname':
                 Rec.PDeadName(xRec);
             'xrecwritenoread':
@@ -388,6 +392,26 @@ table 51780 "NXV Row"
         Fpb.AddRecord('T', xRec);
         Fpb.AddField('T', X.V);
         Log.Add('af ' + Fpb.GetView('T', false));
+    end;
+
+    // The same two sinks with nothing written to the shared xRec: its buffer is what main's copy holds.
+    procedure PAddRecordRefPlain(var X: Record "NXV Row")
+    var
+        Fpb: FilterPageBuilder;
+        R: RecordRef;
+    begin
+        R.GetTable(X);
+        Fpb.AddRecordRef('T', R);
+        Log.Add('rrp ' + Fpb.GetView('T', false));
+    end;
+
+    procedure PAddFieldPlain(var X: Record "NXV Row")
+    var
+        Fpb: FilterPageBuilder;
+    begin
+        Fpb.AddRecord('T', xRec);
+        Fpb.AddField('T', X.V);
+        Log.Add('afp ' + Fpb.GetView('T', false));
     end;
 
     procedure PIgnore(var X: Record "NXV Row")

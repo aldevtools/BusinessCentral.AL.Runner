@@ -856,10 +856,19 @@ pub(crate) fn note_alias_read(rec: &Rec) {
     }
 }
 
+/// Code hands the shared xRec on by its name (`xRec.SetRange`, `Format(xRec)`, `xRec := R`, `Cu.P(xRec)`): main hands the procedure's
+/// own copy there, which carries the mark the buffer was handed on with; the watch records what the buffer holds at that point
+/// ([`al_builtins::xrec_alias::note_escape`]).
+pub(crate) fn note_name_handon(x: &Rec) {
+    note_buffer_assumption(x);
+    al_builtins::xrec_alias::note_escape(&mut x.borrow_mut());
+}
+
 /// A read of field `pos` by the name `xRec` in a procedure that shares the trigger's xRec: main reads the procedure's own copy
 /// there and flags that (`xrec-copy-at-call`); a value the buffer holds that the copy does not (a write through the parameter)
 /// is the one this runner answers differently, so it marks `xrec-var-param-alias`.
 pub(crate) fn note_name_read(rec: &Rec, pos: usize) {
+    note_buffer_assumption(rec);
     let r = rec.borrow();
     if r.alias_watch.name_read_differs(&r, pos) {
         assume(Assumption::XrecVarParamAlias);
@@ -1169,26 +1178,6 @@ impl Session {
         }
         self.subscriber_of_call_at(&call, object, rc, f)
             .then_some((call, CopyPlace::Subscriber))
-    }
-
-    /// Whether the table extension's trigger the newest frame stands in (or a procedure it called unqualified) is the extension's
-    /// `OnBefore<Op>` or `OnAfter<Op>` of the call's operation: the positions EB and EA of corpus PR 2360
-    /// (`XRecVarSinksTests.al`), where `Rec.P(xRec)` runs. The extension's own `On<Op>` is not one of them.
-    pub(super) fn ext_event_trigger_at(&self, call: &WriteCall, rc: &Rec) -> bool {
-        let Some(d) = self.frames.len().checked_sub(1) else {
-            return false;
-        };
-        let Some(t) = self.trigger_of_call_at(call, rc, d, Reader::ProcedureOrModify) else {
-            return false;
-        };
-        let (before, after) = match call.kind {
-            CallKind::Insert => ("OnBeforeInsert", "OnAfterInsert"),
-            CallKind::Delete => ("OnBeforeDelete", "OnAfterDelete"),
-            CallKind::Modify => ("OnBeforeModify", "OnAfterModify"),
-            CallKind::Rename => ("OnBeforeRename", "OnAfterRename"),
-        };
-        let name = &self.routine_at(t).1.name;
-        name.eq_ignore_ascii_case(before) || name.eq_ignore_ascii_case(after)
     }
 
     /// Where frame `d` stands in a call on `rc` whose trigger runs in frame `t` ([`Self::trigger_of_call_at`]): the table's

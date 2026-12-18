@@ -1,5 +1,5 @@
 // Neighbors of the shapes corpus PR 2360 measured with a page, a handler and the extension's OnBefore and OnAfter triggers, and of the
-// shapes it did not measure (a filter page builder's AddRecordRef and AddField, the extension's own OnModify, an event subscriber).
+// shapes it did not measure (a filter page builder's AddRecordRef and AddField, an event subscriber).
 codeunit 51793 "NXV Tests Y"
 {
     Subtype = Test;

@@ -1,6 +1,6 @@
-// The extension's own OnModify and the table's OnModify hand their xRec to a table procedure that copies it by value: the cells of
-// corpus PR 2360 run the sinks from the table's own trigger and from an extension's OnBefore and OnAfter trigger, not from the
-// extension's own On<Op> trigger.
+// The extension's own OnModify and the table's OnModify hand their xRec to a procedure that copies it by value: the cells of
+// corpus PR 2360 run the sinks from the table's own trigger and from an extension's OnBefore and OnAfter trigger; the sharing
+// at the extension's own On<Op> trigger is measured by corpus PR 1912 (EM, EI, ED, ER cells).
 table 51791 "NXV Ext Row"
 {
     fields

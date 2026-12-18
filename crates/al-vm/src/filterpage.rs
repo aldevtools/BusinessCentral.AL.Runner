@@ -18,18 +18,21 @@ use std::rc::Rc;
 
 type Lib = Rc<RefCell<LibraryValue>>;
 
-/// An argument error: code `Argument` (corpus:"W3 FilterPage Probe", BC 27.5 and 29.0).
 /// A filter page builder that takes the buffer of a shared xRec (assumption `xrec-var-param-alias`) other than through
-/// `AddRecord` (corpus PR 2360 `Fpb` and `FpbNamed`): `AddRecordRef` and `AddField` are not measured there, so they refuse.
+/// `AddRecord` (corpus PR 2360 `Fpb` and `FpbNamed`) while the buffer holds a value that main answers differently
+/// (`SharedXrecWatch::handle_differs`): `AddRecordRef` and `AddField` are not measured there, so they refuse. With no such
+/// value the buffer is what main's copy holds and main's answer stands.
 fn refuse_shared_xrec(r: &Rec, what: &str) -> Result<(), Signal> {
-    if r.borrow().alias_watch.is_shared() {
+    let rs = r.borrow();
+    if rs.alias_watch.handle_differs(&rs) {
         return unsupported(format!(
-            "{what} of the xRec a procedure on Rec shares with its trigger (not measured)"
+            "{what} of the xRec a procedure on Rec shares with its trigger, after a write by name (not measured)"
         ));
     }
     Ok(())
 }
 
+/// An argument error: code `Argument` (corpus:"W3 FilterPage Probe", BC 27.5 and 29.0).
 fn arg_error(message: String) -> Signal {
     Signal::Error(Box::new(AlError {
         message,

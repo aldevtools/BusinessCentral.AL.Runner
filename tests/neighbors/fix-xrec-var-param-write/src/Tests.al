@@ -403,7 +403,7 @@ codeunit 51783 "NXV Tests"
         Log.Reset('own');
         R.V := 'buf';
         R.Modify(true);
-        if Log.Dump() <> 'c x=xch' then
+        if Log.Dump() <> 'EB! x=buf ; c x=xch ; EA! x=xch' then
             Error('log: %1', Log.Dump());
     end;
 

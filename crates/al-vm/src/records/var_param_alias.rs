@@ -59,12 +59,12 @@ impl Session {
         };
         let by_var = &self.engine.program.objects[object].routines[routine].by_var;
         let shared = match place {
-            CopyPlace::OwnTrigger => call.var_bound_trigger_xrec(by_var, values),
-            // The extension's OnBefore and OnAfter trigger (corpus PR 2360 EB and EA); its own On<Op> is not measured.
-            CopyPlace::ExtTrigger | CopyPlace::ExtProcedure if self.ext_event_trigger_at(&call, rc) => {
+            // The table's trigger, an extension's OnBefore, own and OnAfter trigger and the procedures below them: corpus PR 1912
+            // `XRecParam*Tests.al` (`{S,O}_*_{T,EB,E,EA}*_{TPVar,EPVar,Ch*}`); the sinks of PR 2360 reach T, EB and EA.
+            CopyPlace::OwnTrigger | CopyPlace::ExtTrigger | CopyPlace::ExtProcedure => {
                 call.var_bound_trigger_xrec(by_var, values)
             }
-            CopyPlace::ExtTrigger | CopyPlace::ExtProcedure | CopyPlace::Subscriber => None,
+            CopyPlace::Subscriber => None,
         };
         let Some((x, base)) = shared else {
             return (proc_xrec, None);
@@ -74,7 +74,14 @@ impl Session {
             return (ProcXrec::Shared(x), None);
         }
         let carried = x.borrow().alias_watch.is_carried();
-        x.borrow_mut().alias_watch = SharedXrecWatch::window(base, carried);
+        // What main's xRec of the procedure holds: the copy of the running trigger's xRec for a call under a nested Validate
+        // (`ProcXrec::PlainWith`), else the call's fields.
+        let base = match &proc_xrec {
+            ProcXrec::PlainWith(copy) => copy.to_vec(),
+            _ => base,
+        };
+        let watch = SharedXrecWatch::window(base, carried, &x.borrow());
+        x.borrow_mut().alias_watch = watch;
         (ProcXrec::Shared(x.clone()), Some(VarParamAlias { x }))
     }
 }

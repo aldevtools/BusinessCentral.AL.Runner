@@ -56,7 +56,49 @@ codeunit 51790 "NXV Tests Z"
         Log.Reset('ext');
         R.V := 'buf';
         R.Modify(true);
-        if Log.Dump() <> 'c x=xch' then
+        if Log.Dump() <> 'EB! x=buf ; c x=xch ; EA! x=xch' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Modify_AddRecordRefPlain()
+    var
+        R: Record "NXV Row";
+    begin
+        Seed(R);
+        Log.Reset('addrecrefplain');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'rrp VERSION(1) SORTING(Field1) ; T! x=buf' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Modify_AddFieldPlain()
+    var
+        R: Record "NXV Row";
+    begin
+        Seed(R);
+        Log.Reset('addfieldplain');
+        R.V := 'buf';
+        R.Modify(true);
+        if Log.Dump() <> 'afp VERSION(1) SORTING(Field1) ; T! x=buf' then
+            Error('log: %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure Delete_SameAppExtProcRead()
+    var
+        R: Record "NXV Five";
+    begin
+        R.DeleteAll();
+        R.K := 'OLD';
+        R.V := 'sto';
+        R.Insert();
+        Log.Reset('');
+        R.V := 'buf';
+        R.Delete(true);
+        if Log.Dump() <> 'e x=buf ; b' then
             Error('log: %1', Log.Dump());
     end;
 
@@ -83,22 +125,6 @@ codeunit 51790 "NXV Tests Z"
         R.V := 'buf';
         R.Modify(true);
         if Log.Dump() <> 'af VERSION(1) SORTING(Field1) WHERE(Field2=1(xf)) ; T! x=buf' then
-            Error('log: %1', Log.Dump());
-    end;
-
-    [Test]
-    procedure Delete_SameAppExtProcRead()
-    var
-        R: Record "NXV Five";
-    begin
-        R.DeleteAll();
-        R.K := 'OLD';
-        R.V := 'sto';
-        R.Insert();
-        Log.Reset('');
-        R.V := 'buf';
-        R.Delete(true);
-        if Log.Dump() <> 'e x=buf ; b' then
             Error('log: %1', Log.Dump());
     end;
 
