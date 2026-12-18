@@ -242,6 +242,7 @@ mod sql_counter_sizes;
 mod sql_counter_stored;
 mod sql_counter_unknown_change;
 mod sql_counters;
+mod stale_lock_company;
 mod stream_length_forms;
 mod strsubstno_decimal_field_places;
 mod strsubstno_unit_amount_field;
