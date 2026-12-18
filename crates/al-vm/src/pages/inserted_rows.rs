@@ -2,6 +2,7 @@
 //! test stored itself (corpus branch al-runtime-rs-staging-y65 eefaf01b, pages/actions/
 //! corpus:"LT Y65 GTR Tests", al-runner issue 6671).
 
+use super::actions::ListView;
 use super::*;
 use al_builtins::record_op::RecordOp;
 
@@ -155,5 +156,77 @@ impl Session {
         let fields = self.page_rec(st).borrow().fields.clone();
         let s = st.borrow();
         Ok((fields.into_vec(), s.cursor, s.draft))
+    }
+
+    /// An action that changed the filters, the key or the order of a list without row triggers: the client drops the window of
+    /// the old view and stands on the row of the new view nearest the one it stood on.
+    pub(super) fn drop_window_of_the_old_view(&mut self, st: &St, before: Option<ListView>) -> Result<(), Signal> {
+        let Some(before) = before else {
+            return Ok(());
+        };
+        if !st.borrow().open
+            || !self.is_list(st)
+            || ["onaftergetrecord", "onfindrecord", "onnextrecord"]
+                .iter()
+                .any(|t| self.declares(st, t))
+        {
+            return Ok(());
+        }
+        let rec = self.page_rec(st);
+        let now = ListView::of(&rec.borrow());
+        let same_filters = self.same_filters(&before, &now);
+        // A key change applies at once (corpus:"LT Y5 GK2 Tests"/Y5_GoToKeyAfterAction_SetCurrentKeyOnly on branch al-runtime-rs-staging-y5b), and
+        // so does `Rec.Ascending(false)` (corpus:"SPR Tests"/Action_AscendingFalse_ThenTestPageReadsRows_ShowsDescending, corpus:"SPR Tests"/Action_AscendingFalse_ReadByALaterAction_IsDescending: the list shows the rows
+        // descending). `SetAscending` of one field has no visible effect on the list (corpus:"LT Y5 GK2 Tests":
+        // 236-268: Next, First and Last stay ascending), so it is not compared.
+        if self.same_list_view(&before, &now) {
+            return Ok(());
+        }
+        {
+            let mut s = st.borrow_mut();
+            s.window.clear();
+            s.window_from_start = false;
+            s.window_top_unread = false;
+        }
+        if same_filters || st.borrow().cursor != Cursor::Row || st.borrow().draft || st.borrow().dirty {
+            return Ok(());
+        }
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        self.ret_used = true;
+        if matches!(
+            self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".into())])?,
+            Value::Boolean(true)
+        ) {
+            return Ok(());
+        }
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        self.ret_used = true;
+        if matches!(self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(1)])?, Value::Integer(n) if n != 0) {
+            let fields = probe.borrow().fields.clone();
+            rec.borrow_mut().fields = fields;
+            return Ok(());
+        }
+        // No row of the new view follows: the page stands on the nearest row before it, and moves go on from there
+        // (corpus:"LT Y15 NV Tests"/Y15_NV_ReporterShape `after show included` `2/Yes`, `next end`
+        // `false/2`; corpus:"LT Y15 NV Tests"/Y15_NV_MovesStraightAfterAction Next `false/2`, Previous `true/1`; corpus:"LT Y15 NV Tests"/Y15_NV_GoToAfterAction GoToRecord and GoToKey; corpus:"LT Y15 NV Tests"/Y15_NV_NarrowWithoutUpdate the same without
+        // CurrPage.Update). A view left without rows shows a blank row, and First and Last answer false (corpus:"LT Y15 NV Tests"/Y15_NV_MiddleRowAndEmptyView
+        // `after none` `[]`, `none first` `false/[]`; al-runner issue 6468).
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        self.ret_used = true;
+        if matches!(self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(-1)])?, Value::Integer(n) if n != 0) {
+            let fields = probe.borrow().fields.clone();
+            rec.borrow_mut().fields = fields;
+            return Ok(());
+        }
+        {
+            let mut s = st.borrow_mut();
+            s.cursor = Cursor::None;
+            s.focus = None;
+            s.focus_in_row = false;
+        }
+        let table = rec.borrow().table as usize;
+        let fresh = self.initial_fields(table);
+        rec.borrow_mut().fields = fresh;
+        Ok(())
     }
 }

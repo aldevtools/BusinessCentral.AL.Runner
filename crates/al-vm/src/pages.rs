@@ -324,6 +324,7 @@ mod list_view_switch;
 mod long_view;
 mod lookup_editable;
 mod new_document_insert;
+mod open_read_on;
 mod rendered_field;
 use lookup_editable::LookupLock;
 mod lookup_next;
@@ -659,6 +660,9 @@ impl Session {
             let key = self.row_key(&rec)?;
             let mut s = st.borrow_mut();
             s.agr_rows.insert(key.clone(), ());
+            // What OnAfterGetCurrRecord left for the row a tree's open landed on ends with any OnAfterGetRecord after that open
+            // (`open_reads_on_tree` notes it once its read on ends).
+            s.agcr_prop_row = None;
             s.agr_row = Some(key);
         }
         // What the repeater's page-variable controls show for the row: what the variables hold after its OnAfterGetRecord, and for
@@ -680,8 +684,9 @@ impl Session {
             self.run_fn_controls(st, name == "onaftergetrecord")?;
         }
         // What the Editable and Enabled expressions of the repeater's controls read for the row: the variables as its
-        // OnAfterGetRecord left them (`row_prop_vars`).
-        if name == "onaftergetrecord" && declared && result.is_ok() {
+        // OnAfterGetRecord left them (`row_prop_vars`), and for the current row as OnAfterGetCurrRecord left them (`agcr_prop_row`).
+        if declared && result.is_ok() && (name == "onaftergetrecord" || (name == "onaftergetcurrrecord" && stored_row))
+        {
             self.note_row_prop_vars(st)?;
         }
         // The platform's OnAfterGetRecordEvent follows the page's trigger and the extensions' (corpus:"LT CL Event Leads"/PageTriggers_ExtensionsAndSubscribers_Order,
@@ -731,7 +736,7 @@ impl Session {
     }
 
     /// Notes, for the row the page's record holds, the page variables the Editable and Enabled expressions of the repeater's
-    /// controls read (see `row_prop_vars`).
+    /// controls read (see `row_prop_vars`), after OnAfterGetRecord or OnAfterGetCurrRecord ran with it.
     fn note_row_prop_vars(&mut self, st: &St) -> Result<(), Signal> {
         if !self.has_source(st) || st.borrow().cursor != Cursor::Row || st.borrow().draft {
             return Ok(());
