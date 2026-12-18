@@ -60,11 +60,12 @@ impl Session {
         }
         let new_rows = st.borrow().window.len().saturating_sub(Self::WINDOW);
         if walked.is_some() {
-            // A view of 20 to 39 rows with no function column and no blank line, whose last row the triggers left as stored, is
-            // the read main pins (corpus:"LT PnF Find List Moves"/FindList_Ascending_20Rows and FindList_Ascending_25Rows
-            // (PnF06FindListMoves.al:435), "LT SG List Key Moves"/SG_Pk_ThirtyRows_Moves): no assumption.
+            // A view of 21 to 39 rows with no function column and no blank line, whose last row the triggers left as stored, is
+            // the block read main pins (corpus:"LT PnF Find List Moves"/FindList_Ascending_25Rows, "LT SG List Key Moves"/
+            // SG_Pk_ThirtyRows_Moves): no assumption. OPEN: corpus:"LT PnF Find List Moves"/PW_FindList_Ascending_20Rows (Next, then
+            // Last on a find list of exactly 20 rows) passes clean on main and is flagged here; main does not reach this walk there.
             let unchanged = st.borrow().window.last().is_some_and(|w| Self::same_values(&w.shown, &w.stored));
-            if !columns.is_empty() || blank_end || new_rows >= Self::WINDOW || !unchanged {
+            if !columns.is_empty() || blank_end || !(1..Self::WINDOW).contains(&new_rows) || !unchanged {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LastLongListCode);
             }
         }
