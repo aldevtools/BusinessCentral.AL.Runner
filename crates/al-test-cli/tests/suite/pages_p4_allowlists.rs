@@ -18,9 +18,13 @@
 //!   - A key typed on a `CurrPage.Run()` list is dropped (`currpage_run_typed_key.rs`, corpus:"PNL Page Var Open Row"/TempPick_TwoRowsPreloaded_CurrPageRun_HandlerTypesRow: PinKeyNext_T,
 //!     NPick2Pin_T); a later call of the test is refused (NPick2After_T).
 //!
-//! Everything else keeps main's outcome: a filter, a descending view, a part, an action, a function source, another property,
-//! a table with triggers, a page extension, a subscriber, other row counts, a Rec OnOpenPage moved, three tree levels, a
-//! non-modal Page.Run, a blank key, another typing order.
+//! `Last` past a full window on any list that starts from the state of `long_view.rs` `last_walks_to_end` (assumption
+//! `last-long-list-code`, corpus PR 2357: the walk does not read the row count, the page's code, parts, extensions,
+//! actions, subscribers or properties) also runs: View40_T, ExtPage45View_T, SubPage45View_T, View101_T, NSub45_T, NMan45_T,
+//! NPart45_T, NFn45_T, NView101_T, Act45View_T, Cap45View_T, LookupVar101_T, LookupVarEditable45_T, StaticModal45_T.
+//!
+//! Everything else keeps main's outcome: a filter, a descending view, a table with triggers, a Rec OnOpenPage moved, three
+//! tree levels, a non-modal Page.Run, a blank key, another typing order.
 
 use al_testrun::Outcome;
 use std::collections::BTreeMap;
