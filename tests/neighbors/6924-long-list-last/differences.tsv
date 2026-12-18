@@ -40,4 +40,18 @@ NB LL Tests::FindPart_OpenView_41Rows_Last	ASSUMED last-long-list-code (corpus P
 NB LL Tests::FindExt_OpenView_41Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFindPage.al Traced_OpenView_41Rows_Last, then LastOnLongListCode.al PartExt_OpenView_41Rows_Last)
 # A row trigger that changes the view of Rec during the walk: main ran the 41 rows on a shortened view (it reads the 10 rows to row 30 as one
 # block and shows row 30); the head refuses in the walk (no cell for a body that moves Rec, filters it or writes the row: cell TB).
-NB LL Refused::MovesView_OpenView_41Rows_Last	REFUSED a row trigger moved Rec
+# Served since the walk reads the state after each row instead of refusing: the cells of the probe branch (corpus PR 2357), 27.5, 28.5 and 29.0 equal.
+NB LL Refused::MovesView_OpenView_41Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListRowChanges.al T3_Flt_OpenView_41: SetRange(Id, 1, 30) in OnAfterGetRecord, Last shows 30)
+NB LL Refused::WritesRow_OpenView_41Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListRowChanges.al T3_Mod_OpenView_41)
+NB LL Refused::NoPart_PageRunTrap_41Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListRowChanges.al T2_Plain_PageRunTrap_41)
+NB LL Refused::Part_OpenView_41Rows_ActionThenLast	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListRowChanges.al T4_Action_Last_41, with a part)
+NB LL Refused::Virtual_OpenView_Last	ASSUMED allobjwithcaption-tabledata-columns,last-long-list-code (corpus PR 2357, LastOnLongListRowChanges.al T5_VT_OpenView_Last)
+NB LL Refused::FindFull_OpenView_20Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFindPage.al Traced_OpenView_20Rows_Last)
+NB LL Refused::FindFull_OpenView_41Rows_NextThenLast	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFindPage.al Traced_OpenView_41Rows_Last, LastOnLongListRowChanges.al T4_NextPrevious_Last_41)
+NB LL Tests::NoPart_OpenView_41Rows_NextThenLast	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListRowChanges.al T4_NextPrevious_Last_41)
+NB LL Tests::NoPart_OpenView_41Rows_TwoNextThenLast	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListRowChanges.al T4_NextPrevious_Last_41)
+NB LL Tests::FnC_OpenView_41Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumn.al Fn_Plain_OpenView_41 `log`)
+NB LL Tests::FnFind_OpenView_41Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumn.al Fn_Find_OpenView_41 `log`)
+# Still refused: the calls of the step after a walked function column are not pinned.
+NB LL Refused::FnC_OpenView_41Rows_LastThenPrevious	REFUSED Previous() after Last walked a list with a function column
+NB LL Refused::FnC_OpenView_41Rows_LastThenReadCalc	REFUSED a read of a function column on a list whose Last walked it

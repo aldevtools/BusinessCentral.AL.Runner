@@ -107,7 +107,7 @@ pub(super) fn xml_data_error(message: &str, line: usize, pos: usize) -> Signal {
 }
 
 /// `Microsoft.Dynamics.Nav.Runtime.NavXmlDocumentType variable not initialized.` (code NotInitialized): a variable nobody assigned,
-/// used where the type is known (xml/xml/DocTypeErrors.al:Uninitialised_*).
+/// used where the type is known (corpus:"LT P83 DocType Errors" Uninitialised_*).
 pub fn uninitialized(nav_type: &str) -> Signal {
     error(
         format!("Microsoft.Dynamics.Nav.Runtime.Nav{nav_type} variable not initialized."),
@@ -159,7 +159,7 @@ pub(super) fn recv_text_kind_or_uninit(r: Option<&mut Value>) -> Result<Handle, 
 }
 
 /// The node behind the receiver of `WriteTo`: an unassigned node of the kinds [`recv_or_uninit`] names, or an unassigned
-/// `XmlNode`, raises `NotInitialized` naming `XmlNode` (corpus:"LT P104 Write Node"/P104_WriteTo_Uninitialised P104_WriteTo_Uninitialised,
+/// `XmlNode`, raises `NotInitialized` naming `XmlNode` (corpus:"LT P104 Write Node"/P104_WriteTo_Uninitialised,
 /// `WriteTo(Text)`, `WriteTo(XmlWriteOptions, Text)`, `WriteTo(OutStream)` and `WriteTo(XmlWriteOptions, OutStream)`; the
 /// same for a document type, corpus:"LT P104 Write DocType"/P104_WriteTo_Uninitialised).
 pub(super) fn recv_write_to(r: Option<&mut Value>) -> Result<Handle, Signal> {
