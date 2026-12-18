@@ -96,6 +96,7 @@ pub struct BlobBuf {
     /// The buffer is the content of a `File` (on-premises): writes of a Record, a RecordId or a BigText raise another text
     /// there (corpus:"LT Q File Probes"/Write_Record_RecordId_BinaryAndTextMode `invalid stream mode: FileBinary`).
     pub file: bool,
+    pub file_streams: crate::file_streams::FileStreams,
     /// The id of the `DotNet` System.IO.Stream an `OutStream` on this buffer was given to (al-vm `dotnet/blob_stream.rs`), or 0.
     /// `CreateOutStream` and `Import` set it back to 0: what the .NET stream does after that is not pinned.
     pub dotnet_view: u32,
@@ -470,8 +471,7 @@ pub fn new_blob() -> BlobRef {
         utf16_binary: false,
         unicode_read: None,
         content_edits: 0,
-        line_breaks: Default::default(),
-        live_view: Default::default(),
+        ..Default::default()
     }))
 }
 
@@ -565,6 +565,14 @@ pub fn note_write(buf: &mut BlobBuf) {
 /// append into a buffer a marked text was written to leaves bytes that no longer stand for what BC holds: the buffer's mark
 /// becomes `rendered_text::WRITTEN_OVER_KIND` (ADR-040 amendment 2026-11-12, A4).
 pub(crate) fn write_bytes_at(b: &BlobRef, bytes: &[u8]) -> bool {
+    let at = b.borrow().write_pos;
+    write_bytes_at_pos(b, at, bytes).0
+}
+
+/// Writes `bytes` at byte `at` (over what is there, then past the end), moves the buffer's write position to the end, and
+/// answers whether the write started at the end of what the buffer held and the position it ended at. `at` is clamped to the
+/// length; a buffer whose first write replaces an unloaded row's content writes from 0.
+pub(crate) fn write_bytes_at_pos(b: &BlobRef, mut at: usize, bytes: &[u8]) -> (bool, usize) {
     let mut buf = b.borrow_mut();
     buf.unicode_read = None;
     buf.assigned_unsaved = false;
@@ -581,11 +589,12 @@ pub(crate) fn write_bytes_at(b: &BlobRef, bytes: &[u8]) -> bool {
             // corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_ShorterWrite_Modify, corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_LongerWrite_Modify, corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_EmptyStoredBlob_Write_Modify: the record held none of the stored content, the write is all of it.
             buf.bytes.clear();
             buf.write_pos = 0;
+            at = 0;
             buf.render_pending = None;
         }
     }
     note_write(&mut buf);
-    let at = buf.write_pos.min(buf.bytes.len());
+    let at = at.min(buf.bytes.len());
     let appended = at == buf.bytes.len();
     if !appended
         && !bytes.is_empty()
@@ -610,7 +619,7 @@ pub(crate) fn write_bytes_at(b: &BlobRef, bytes: &[u8]) -> bool {
     if buf.write_pos == buf.bytes.len() && buf.render_pending.as_deref() == Some(UNLOADED_WRITE) {
         buf.render_pending = None;
     }
-    appended
+    (appended, buf.write_pos)
 }
 
 /// How text becomes bytes in a stream. MSDos is code page 437 and the default (corpus:"Probe Streams Contracts":
@@ -1344,8 +1353,7 @@ pub(crate) fn create_empty_in_stream(a: &mut [Value]) -> Result<(), Signal> {
         utf16_binary: false,
         unicode_read: None,
         content_edits: 0,
-        line_breaks: Default::default(),
-        live_view: Default::default(),
+        ..Default::default()
     });
     set_stream(
         &a[0],
@@ -1742,6 +1750,7 @@ fn with_in_core<T>(
                     return Err(render_pending_error(report));
                 }
                 buf.line_breaks.in_uses += 1;
+                crate::file_streams::in_use_check(&mut buf)?;
             }
             s.uses += 1;
             refuse_use(s, handed_ok, unknown_ok, past_end_ok)?;
@@ -1786,6 +1795,9 @@ fn read_fixed(r: Option<&mut Value>, width: usize, byte: bool) -> Option<Result<
         Source::Live(b) => Some(b.borrow_mut()).filter(|buf| buf.render_pending.is_none())?.into(),
         Source::Snapshot(_) => None,
     };
+    if let Err(e) = crate::file_streams::read_check(&mut live) {
+        return Some(Err(e));
+    }
     let count_use = |live: &mut Option<std::sync::RwLockWriteGuard<'_, BlobBuf>>, uses: &mut u32| {
         if let Some(buf) = live {
             buf.line_breaks.in_uses += 1;
@@ -2392,8 +2404,9 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
 pub(crate) fn out_buf(r: Option<&mut Value>) -> Result<(BlobRef, Encoding), Signal> {
     match r {
         Some(Value::Library(_, h)) => match &mut *h.borrow_mut() {
-            LibraryValue::OutStream(b, e, _, _, view) => {
+            LibraryValue::OutStream(b, e, _, stream_gen, view) => {
                 crate::stream_live_view::follow_out(b, view)?;
+                crate::file_streams::out_write_check(b, *stream_gen)?;
                 Ok((b.clone(), *e))
             }
             _ => unsupported("use of an OutStream that was never created"),
