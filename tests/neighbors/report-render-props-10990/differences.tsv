@@ -1,0 +1,7 @@
+# key	entry
+NBR Tests::ExtImg_SaveAsXml	PINNED corpus:"LT Y Report Props Tests"/EnableExternalImages_SaveAsXml_SameAsWithout
+NBR Tests::ExtImg_ProcessingOnly_Run	PINNED corpus:"LT Y Report Props Tests"/EnableExternalImages_SaveAsXml_SameAsWithout
+NBR Tests::ExtImg_Renders_Run	PINNED corpus:"LT RCF Tests"/RCF_EnableExternalImages_SaveAsAndExecute
+NBR Tests::ExtImg_Metadata	PINNED corpus:"LT Y Report Props Tests"/Props_Metadata_PaperSourcesExternalImagesMultiSheet
+NBR Tests::ExtRdlc_LayoutList	PINNED corpus:"LT Y Report Ext Tests"/ReportExtension_RDLCLayout_IsSelectedAndUsed
+NBR Tests::ExtWord_LayoutList	PINNED corpus:"LT Y Report Ext Tests"/ReportExtension_WordLayout_IsSelectedAndUsed
