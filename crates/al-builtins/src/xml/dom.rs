@@ -30,15 +30,8 @@ pub enum XData {
         ns: String,
         attrs: Vec<Handle>,
         children: Vec<Handle>,
-        /// Parsed from `<a></a>`: written with an end tag although empty (corpus:"PA Xml Contracts":
-        /// WriteTo_EmptyElementFromParsedText); `<a/>` and a created element are written `<a />`.
-        open: bool,
-        /// A child was inserted into it (`edit::insert`). IsEmpty answers from `open` only while this is false: an open
-        /// element that got a child is not measured and keeps the answer of an element without children.
-        filled: bool,
-        /// `open` because an empty string was given as content (`element_content`), not parsed from `<a></a>`: nothing but the
-        /// written text and IsEmpty (both pinned) shows it until a node goes in or the children are listed (`observed_children`).
-        held_empty_string: bool,
+        /// Whether the end tag is written although the element has no child node (`end_tag.rs`).
+        end_tag: EndTag,
     },
     Attribute {
         prefix: String,
@@ -323,18 +316,14 @@ pub(super) fn deep_clone(h: &Handle) -> Handle {
             ns,
             attrs,
             children,
-            open,
-            filled,
-            held_empty_string,
+            end_tag,
         } => XData::Element {
             prefix: prefix.clone(),
             local: local.clone(),
             ns: ns.clone(),
             attrs: attrs.iter().map(deep_clone).collect(),
             children: children.iter().map(deep_clone).collect(),
-            open: *open,
-            filled: *filled,
-            held_empty_string: *held_empty_string,
+            end_tag: *end_tag,
         },
         XData::Attribute {
             prefix,

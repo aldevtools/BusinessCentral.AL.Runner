@@ -102,53 +102,6 @@ impl Content {
     }
 }
 
-/// An element that was given an empty string and has no child node now holds it as its content (`Content`). Its written text
-/// and its IsEmpty answer are what main answered for the empty text node it kept (corpus:"LT XmT Element"/IsEmpty_States
-/// `create_empty_text`), so a run that only writes it or asks IsEmpty stays unflagged (`held_empty_string`). An empty string
-/// next to other content, or into a container that has children, is a difference main shows in the written text (flagged).
-pub(super) fn settle_empty_string(container: &Handle, empty_string: bool) {
-    if !empty_string {
-        return;
-    }
-    let held = children_of(container).is_empty()
-        && with(container, |d| {
-            if let XData::Element {
-                open,
-                filled,
-                held_empty_string,
-                ..
-            } = d
-            {
-                *open = true;
-                *filled = false;
-                *held_empty_string = true;
-                true
-            } else {
-                false
-            }
-        });
-    if !held {
-        assume(Assumption::XmlEmptyStringContent);
-    }
-}
-
-/// The child nodes of `h`, for a reader that lists them: an element that holds an empty string lists none where main listed an
-/// empty text node (flagged).
-pub(super) fn observed_children(h: &Handle) -> Vec<Handle> {
-    if with(h, |d| {
-        matches!(
-            d,
-            XData::Element {
-                held_empty_string: true,
-                ..
-            }
-        )
-    }) {
-        assume(Assumption::XmlEmptyStringContent);
-    }
-    children_of(h)
-}
-
 /// Whether `node` may be added to `container`. `removed` are children that go first (a replace).
 pub(super) fn check_fits(
     container: &Handle,
@@ -273,24 +226,16 @@ pub(super) fn insert(container: &Handle, at: Option<usize>, nodes: Vec<Handle>) 
                     }
                 });
             }
-            _ => with(container, |d| {
-                if let XData::Element {
-                    filled,
-                    held_empty_string,
-                    ..
-                } = d
-                {
-                    *filled = true;
-                    if std::mem::take(held_empty_string) {
-                        assume(Assumption::XmlEmptyStringContent);
+            _ => {
+                with(container, |d| {
+                    if let XData::Document { children, .. } | XData::Element { children, .. } = d {
+                        let pos = at.unwrap_or(children.len()).min(children.len());
+                        children.insert(pos, n.clone());
+                        at = Some(pos + 1);
                     }
-                }
-                if let XData::Document { children, .. } | XData::Element { children, .. } = d {
-                    let pos = at.unwrap_or(children.len()).min(children.len());
-                    children.insert(pos, n.clone());
-                    at = Some(pos + 1);
-                }
-            }),
+                });
+                child_inserted(container);
+            }
         }
         set_parent(&n, Some(container));
     }
@@ -309,20 +254,26 @@ pub(super) fn same_attr_name(a: &Handle, b: &Handle) -> bool {
 
 pub(super) fn detach(h: &Handle) {
     let Some(p) = parent_of(h) else { return };
-    with(&p, |d| match d {
+    let was_child = with(&p, |d| match d {
         XData::Document { decl, children } => {
             children.retain(|c| !Rc::ptr_eq(c, h));
             if decl.as_ref().is_some_and(|x| Rc::ptr_eq(x, h)) {
                 *decl = None;
             }
+            false
         }
         XData::Element { attrs, children, .. } => {
+            let before = children.len();
             children.retain(|c| !Rc::ptr_eq(c, h));
             attrs.retain(|c| !Rc::ptr_eq(c, h));
+            children.len() < before
         }
-        _ => {}
+        _ => false,
     });
     set_parent(h, None);
+    if was_child {
+        children_gone(&p);
+    }
 }
 
 /// A text, CDATA, comment, processing instruction or document type without a parent: every sibling operation and `Remove` on it

@@ -1,6 +1,7 @@
 //! Constructors and properties of the document, name, text, doctype, declaration and processing-instruction nodes.
 
 use super::*;
+use crate::assumptions::{Assumption, assume};
 
 pub(super) fn doc_create(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let doc = new_node(XData::Document {
@@ -75,15 +76,19 @@ pub(super) fn element_create_name(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mu
         ns: String::new(),
         attrs: Vec::new(),
         children: Vec::new(),
-        open: false,
-        filled: false,
-        held_empty_string: false,
+        end_tag: EndTag::No,
     });
     element_content(&a[1..])?.insert_into(&el, None)?;
     Ok(tagged("XmlElement", el))
 }
 
-pub(super) fn element_create_ns(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
+pub(super) fn element_create_ns(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    // A node as the second argument is content, not a namespace: `Create(Name, XmlText, '')` is `Create(Name, content...)`
+    // (corpus-pr2393:"LT PnA Xml Empty Text"/Element_Create_EmptyStringBesideOtherContent_KeepsOtherContent `c17`, `c18`).
+    if a.get(1).is_some_and(|v| crate::native::text_of(v).is_none()) {
+        assume(Assumption::XmlEmptyStringContent);
+        return element_create_name(c, r, a);
+    }
     let (local, ns) = (arg_text(a, 0)?, arg_text(a, 1)?);
     if a.len() == 2 {
         create_names::check_create_name(&local, create_names::Site::ElementNs(&ns))?;
@@ -95,9 +100,7 @@ pub(super) fn element_create_ns(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut 
         ns,
         attrs: Vec::new(),
         children: Vec::new(),
-        open: false,
-        filled: false,
-        held_empty_string: false,
+        end_tag: EndTag::No,
     });
     element_content(&a[2..])?.insert_into(&el, None)?;
     Ok(tagged("XmlElement", el))

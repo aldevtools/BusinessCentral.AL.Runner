@@ -1,7 +1,6 @@
 //! Natives that test node kinds and list children and descendants.
 
 use super::*;
-use crate::assumptions::{Assumption, assume};
 
 pub(super) fn as_token(tag: &'static str, r: Option<&mut Value>) -> NResult {
     Ok(tagged(tag, recv(r)?))
@@ -126,31 +125,7 @@ pub(super) fn has_elements(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Valu
 pub(super) fn is_empty(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     unassigned_element::check(&r, unassigned_element::Member::IsEmpty, a, c.ret_used())?;
     let h = recv(r)?;
-    // corpus:"LT XmT Element"/IsEmpty_States IsEmpty_States: `<a/>` and `<a x="1"/>` are empty, a parsed root `<a></a>` is not.
-    // An element that holds the empty string (`open`: parsed `<a></a>`, or given an empty string, see `element_content`) answers
-    // No with its attributes, namespace and prefix, at the root and nested (corpus-pr2393:"LT PnA Xml Empty Text" `c1`..`c11`, `c95`..`c99`,
-    // `read3`..`read5`). One that got a child later (`filled`) is not measured and answers from its children, as every other node.
-    let (holds_empty_string, held, plain) = with(&h, |d| match d {
-        XData::Element {
-            open,
-            filled,
-            held_empty_string,
-            attrs,
-            prefix,
-            ns,
-            ..
-        } => (
-            *open && !*filled,
-            *held_empty_string,
-            attrs.is_empty() && prefix.is_empty() && ns.is_empty(),
-        ),
-        _ => (false, false, false),
-    });
-    let pinned_root = plain && parent_of(&h).is_some_and(|p| with(&p, |d| matches!(d, XData::Document { .. })));
-    if holds_empty_string && !held && !pinned_root {
-        assume(Assumption::XmlEmptyStringContent);
-    }
-    Ok(Value::Boolean(!holds_empty_string && children_of(&h).is_empty()))
+    Ok(Value::Boolean(element_is_empty(&h)))
 }
 
 pub(super) fn inner_text_fn(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult {

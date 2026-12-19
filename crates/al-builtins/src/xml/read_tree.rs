@@ -2,11 +2,11 @@
 
 use super::*;
 
-/// A parsed element written `<x />`: no children, and not `<x></x>` (`open`).
+/// A parsed element written `<x />`: no children, and not `<x></x>` (`end_tag`).
 pub(super) fn closed_in_start_tag(h: &Handle) -> bool {
     with(
         h,
-        |d| matches!(d, XData::Element { open: false, children, .. } if children.is_empty()),
+        |d| matches!(d, XData::Element { end_tag: EndTag::No, children, .. } if children.is_empty()),
     )
 }
 

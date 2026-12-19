@@ -150,9 +150,7 @@ mod tests {
             ns: String::new(),
             attrs: Vec::new(),
             children: Vec::new(),
-            open: false,
-            filled: false,
-            held_empty_string: false,
+            end_tag: EndTag::No,
         })
     }
 
