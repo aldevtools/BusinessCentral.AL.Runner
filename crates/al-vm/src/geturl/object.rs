@@ -131,7 +131,10 @@ impl Session {
     /// no error raised, and the last error left as "The record is not open." with the code RecordNotOpened. Pinned for Web,
     /// a page and 5 arguments by corpus:"LT P109 GetUrl"/P109_GetUrl_Overload3_ClosedRecordRef; every other form is
     /// assumption `geturl-closed-recordref`. With public base addresses the empty text is measured and the last error is
-    /// not (assumption `geturl-public-base-urls` too). `None`: another call, or a web-service session, which keeps main's path.
+    /// not (assumption `geturl-public-base-urls` too). The object may be published as a web service: a page 42, codeunit 1801 and
+    /// query 100 with a closed RecordRef give the empty text for every client type and form too (rule R6, cells of codeunit
+    /// 200109 in GetUrlShapesAServices.al and of 200184 in tests/al-language-geturl-service-objects, corpus branch
+    /// p1219-geturl-public); only a page is published among the object types served here (`service_row_type`). `None`: another call, or a web-service session, which keeps main's path.
     pub(super) fn closed_recordref_url(&mut self, args: &[Value]) -> Option<Value> {
         use al_builtins::assumptions::{Assumption, assume};
         const CLIENTS: [&str; 11] = [

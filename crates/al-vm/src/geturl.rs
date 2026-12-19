@@ -396,7 +396,10 @@ impl Session {
                 // UseFilters: the empty text for every service type and company (corpus:"SS UrlSvc Record Tests"/ClientCases,
                 // corpus:"SS UrlSvc Record Tests"/ClientCases, corpus:"SS UrlSvc Record Tests"/GetUrl_ODataV4_ObjectAndRecord and the three other client types).
                 // With public base addresses a page with a Record or an open RecordRef (corpus PR 2176 `Rec_*`; cells
-                // `SOAP recordref` of GetUrlShapesARecords.al and GetUrlShapesAPrefix.al, tests/al-language-https-geturl-shapes-a).
+                // `SOAP recordref` of GetUrlShapesARecords.al and GetUrlShapesAPrefix.al, tests/al-language-https-geturl-shapes-a),
+                // stored or temporary (a temporary Record, `RecordRef.Open(.., true)`: cells `Page21_*` and `Page22_*` of codeunit
+                // 200108 in GetUrlShapesAServices.al, corpus branch p1219-geturl-public, rule R5: the empty text as for a stored one).
+                // A published page does not get here: the row check above refuses it (its address, rule R4, is not built).
                 (Some("Page"), _, 5)
                     if public && (matches!(args.get(4), Some(Value::Record(_))) || is_open_recordref(args.get(4))) =>
                 {

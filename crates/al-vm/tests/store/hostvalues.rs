@@ -1664,7 +1664,7 @@ fn get_url_public_rows(body: &str, rows: &[&str], urls: Option<al_host::PublicBa
         .collect();
     // A stand-in of the platform table Company (the unit test program has no platform tables); the session's own row is seeded.
     let (engine, oi) = compile(&format!(
-        "procedure F(): Text var C: Record {COMPANY_STANDIN}; R: Record \"ALT HGA Row\"; P: Record \"ALT Plus Row\"; I: Record \"ALT T\"; RR: RecordRef; begin {inserts} {body} end;"
+        "procedure F(): Text var C: Record {COMPANY_STANDIN}; R: Record \"ALT HGA Row\"; TR: Record \"ALT HGA Row\" temporary; P: Record \"ALT Plus Row\"; I: Record \"ALT T\"; RR: RecordRef; begin {inserts} {body} end;"
     ));
     let host = al_host::Host::deterministic().with_public_base_urls(urls);
     al_builtins::assumptions::clear_hits();
@@ -1833,17 +1833,20 @@ fn geturl_with_other_public_base_addresses_or_cells_is_refused() {
         // Host forms and paths no cell measured (round 3 of the review).
         ("web", "https://a-.test/BC/"),
         ("web", "https://a.-b.test/BC/"),
-        ("web", "https://1/BC/"),
-        ("web", "https://10.1/BC/"),
         ("web", "https://web.1.test/BC/"),
-        ("web", "https://0x7f.0.0.1/BC/"),
         ("web", "https://010.1.1.1/BC/"),
-        ("web", "https://999.1.1.1/BC/"),
-        ("web", "https://1.2.3.4.5/BC/"),
-        (
-            "web",
-            "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.test/BC/",
-        ),
+        // Shapes of the host bounds probe (R2) that no cell measures: octal and hex forms outside the cell, shorthands out of
+        // range, five labels beyond the cell, a host above 4000 characters.
+        ("web", "https://0x7f.0.0/BC/"),
+        ("web", "https://1.0x7f.0.1/BC/"),
+        ("web", "https://0x100.0.0.1/BC/"),
+        ("web", "https://1.2.3.4.5.6/BC/"),
+        ("web", "https://256.1/BC/"),
+        ("web", "https://1.16777216/BC/"),
+        ("web", "https://1.2.65536/BC/"),
+        ("web", "https://4294967296/BC/"),
+        ("web", "https://1.2.3.1000/BC/"),
+        ("web", "https://1.2.3./BC/"),
         ("web", "https://web.example.com/BC//x"),
         ("web", "web.example.com/BC/"),
         ("win", "http://win.example.com:8443/BC/"),
@@ -1864,7 +1867,8 @@ fn geturl_with_other_public_base_addresses_or_cells_is_refused() {
         let r = get_url_public(&format!("exit(GetUrl(ClientType::{client}));"), Some(other));
         assert!(matches!(r, Err(Signal::Unsupported(_))), "{bad}: {r:?}");
     }
-    // Calls no cell measures on the public tier: two leading blanks of an Api name, a table with SOAP, a page with a layout.
+    // Calls no cell measures on the public tier: two leading blanks of an Api name, a table with SOAP, a page with a layout and a
+    // text that is no record.
     for call in [
         "GetUrl(ClientType::Api, '  My Company')",
         "GetUrl(ClientType::SOAP, 'My Company', ObjectType::Table, 18)",
@@ -1873,6 +1877,21 @@ fn geturl_with_other_public_base_addresses_or_cells_is_refused() {
         let r = get_url_public(&format!("exit({call});"), Some(measured_urls()));
         assert!(matches!(r, Err(Signal::Unsupported(_))), "{call}: {r:?}");
     }
+    // A page with a record and a layout name: the 7-argument Web form of the tier without the settings (the layout changes
+    // nothing, corpus:"LT P95 GetUrl Layout"/GetUrl_Record_Layout) is written on the base of the setting.
+    let with_layout = get_url_public(
+        &format!("{ROW} exit(GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, R, false, 'Layout'));"),
+        Some(measured_urls()),
+    );
+    let without = get_url_public(
+        &format!("{ROW} exit(GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, R, false));"),
+        Some(measured_urls()),
+    );
+    assert!(
+        matches!(&without, Ok(Value::Text(t)) if t.contains("bookmark=")),
+        "{without:?}"
+    );
+    assert_eq!(format!("{with_layout:?}"), format!("{without:?}"));
 }
 
 // Cells `Report1_NoCompany`, `Session_Name_One_Trailing_Blank`, `Unknown_Name` and `Page21_Unknown_And_Blanks` of
@@ -2167,10 +2186,104 @@ fn geturl_with_a_host_with_an_empty_label_follows_the_cells() {
         one(good, good, good, "https://.odata.test/BC", "GetUrl(ClientType::Api)"),
         ""
     );
-    // No cell has a digit label next to an empty one: refused.
-    let mut other = measured_urls();
-    other.web = "https://10.1..3/BC/".into();
-    let r = get_url_public("exit(GetUrl(ClientType::Web));", Some(other));
+    // The empty label decides first (cells `a-..test`, `-a..test`, `a..-b.test` of the bounds probe): the other labels are not read.
+    for host in ["a-..test", "-a..test", "a..-b.test", "10.1..3", "0x7f..1"] {
+        let r = get_url_public(
+            "exit(GetUrl(ClientType::Web));",
+            Some(urls(
+                &format!("https://{host}/BC/"),
+                "https://w.test/",
+                "https://s.test/",
+                "https://o.test/",
+            )),
+        );
+        assert!(matches!(&r, Ok(Value::Text(t)) if t.is_empty()), "{host}: {r:?}");
+    }
+}
+
+// Bounds probe (corpus branch p1219-geturl-public): a label is served as written up to 256 characters and is the empty text from 257;
+// a host has no limit up to the measured 4000; no octet bound; IPv4 shorthands are written as the dotted quad.
+#[test]
+fn geturl_with_host_bounds_and_ipv4_shorthands_follows_the_cells() {
+    let label = |n: usize| "a".repeat(n);
+    let long_host = std::iter::repeat_n(label(63), 62).collect::<Vec<_>>().join(".");
+    assert!(long_host.len() <= 4000 && long_host.len() > 3900);
+    let mut cells: Vec<(String, String)> = Vec::new();
+    for host in [
+        format!("{}.test", label(63)),
+        format!("{}.test", label(64)),
+        format!("{}.test", label(255)),
+        format!("{}.test", label(256)),
+        label(256),
+        long_host.clone(),
+        "0.0.0.0".into(),
+        "255.255.255.255".into(),
+        "1.2.3.0".into(),
+        "1.2.3.255".into(),
+        "1.2.3.256".into(),
+        "256.2.3.4".into(),
+        "999.1.1.1".into(),
+        "1.2.3.4.5".into(),
+    ] {
+        cells.push((host.clone(), host));
+    }
+    for (host, canonical) in [
+        ("1.2.3", "1.2.0.3"),
+        ("1.2", "1.0.0.2"),
+        ("1", "0.0.0.1"),
+        ("127.1", "127.0.0.1"),
+        ("0x7f.0.0.1", "127.0.0.1"),
+        ("16909060", "1.2.3.4"),
+    ] {
+        cells.push((host.into(), canonical.into()));
+    }
+    for (host, want) in cells {
+        let r = get_url_public(
+            "exit(GetUrl(ClientType::Web));",
+            Some(urls(
+                &format!("https://{host}/BC/"),
+                "https://w.test/",
+                "https://s.test/",
+                "https://o.test/",
+            )),
+        );
+        let want = format!("https://{want}:443/BC");
+        assert!(matches!(&r, Ok(Value::Text(t)) if **t == *want), "{host}: {r:?}");
+    }
+    // From 257 characters a label gives the empty text, on each setting (the four are read apart).
+    let long = format!("https://{}.test/BC/", label(257));
+    for (client, set) in [
+        (
+            "Web",
+            urls(&long, "https://w.test/", "https://s.test/", "https://o.test/"),
+        ),
+        (
+            "Default",
+            urls("https://w.test/", &long, "https://s.test/", "https://o.test/"),
+        ),
+        (
+            "SOAP",
+            urls("https://w.test/", "https://w.test/", &long, "https://o.test/"),
+        ),
+        (
+            "OData",
+            urls("https://w.test/", "https://w.test/", "https://s.test/", &long),
+        ),
+    ] {
+        let r = get_url_public(&format!("exit(GetUrl(ClientType::{client}));"), Some(set));
+        assert!(matches!(&r, Ok(Value::Text(t)) if t.is_empty()), "{client}: {r:?}");
+    }
+    // Above 4000 characters of host nothing is measured.
+    let huge = std::iter::repeat_n(label(63), 64).collect::<Vec<_>>().join(".");
+    let r = get_url_public(
+        "exit(GetUrl(ClientType::Web));",
+        Some(urls(
+            &format!("https://{huge}/BC/"),
+            "https://w.test/",
+            "https://s.test/",
+            "https://o.test/",
+        )),
+    );
     assert!(matches!(r, Err(Signal::Unsupported(_))), "{r:?}");
 }
 
@@ -2194,6 +2307,49 @@ fn geturl_with_a_closed_recordref_is_empty_with_the_last_error_of_the_tier_witho
                 urls.is_some()
             );
         }
+    }
+}
+
+// Bounds probe cells R4, R5 and R6 (corpus branch p1219-geturl-public, tests/al-language-https-geturl-shapes-a codeunits 200108 and
+// 200109): a temporary Record or RecordRef.Open(.., true) behaves as a stored one. Page 21 is not published: the empty text for the four
+// service client types. Page 42 is published: an address with the service name, which is not built (refused). A closed RecordRef is the
+// empty text for every client type, also for the published page 42.
+#[test]
+fn geturl_with_a_temporary_record_or_a_closed_recordref_follows_the_cells() {
+    for client in ["SOAP", "OData", "ODataV4", "Api"] {
+        for rec in ["R", "TR", "RR"] {
+            let setup = if rec == "RR" { "RR.Open(81900, true);" } else { "" };
+            let r = get_url_public(
+                &format!("{setup} exit(GetUrl(ClientType::{client}, 'My Company', ObjectType::Page, 21, {rec}));"),
+                Some(measured_urls()),
+            );
+            assert!(
+                matches!(&r, Ok(Value::Text(t)) if t.is_empty()),
+                "{client} {rec}: {r:?}"
+            );
+            assert!(
+                al_builtins::assumptions::take_hits()
+                    .contains(&al_builtins::assumptions::Assumption::GetUrlPublicBaseUrls)
+            );
+            let r = get_url_public(
+                &format!("{setup} exit(GetUrl(ClientType::{client}, 'My Company', ObjectType::Page, 42, {rec}));"),
+                Some(measured_urls()),
+            );
+            assert!(
+                matches!(r, Err(Signal::Unsupported(_))),
+                "{client} {rec} published: {r:?}"
+            );
+        }
+    }
+    for client in ["Web", "SOAP", "OData", "ODataV4", "Api", "Default"] {
+        let r = get_url_public(
+            &format!("exit(GetUrl(ClientType::{client}, 'My Company', ObjectType::Page, 42, RR));"),
+            Some(measured_urls()),
+        );
+        assert!(
+            matches!(&r, Ok(Value::Text(t)) if t.is_empty()),
+            "{client} closed published: {r:?}"
+        );
     }
 }
 

@@ -13,7 +13,8 @@ table 50111 "NG Row"
 
 // A RecordRef that is not open gives the empty text for every client type, with the last error RecordNotOpened (corpus commit d65e697d0 of the
 // probe branch of corpus PR 2365, tests/al-language/metadata/platform-tables/GetUrlMissingIdsAndStates.al, codeunit GUM Closed RecordRef, BC 27.5,
-// 28.5 and 29.0; the Web form with Page 21 and 5 arguments: corpus:"LT P109 GetUrl"/P109_GetUrl_Overload3_ClosedRecordRef).
+// 28.5 and 29.0; also page 42, published as a web service, and page 43 (corpus branch p1219-geturl-public, rule R6, cells of codeunit 200184 in
+// tests/al-language-geturl-service-objects); the Web form with Page 21 and 5 arguments: corpus:"LT P109 GetUrl"/P109_GetUrl_Overload3_ClosedRecordRef).
 codeunit 50112 "NG Closed Tests"
 {
     Subtype = Test;
@@ -207,5 +208,115 @@ codeunit 50112 "NG Closed Tests"
     begin
         ClearLastError();
         Closed(GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RR));
+    end;
+
+    [Test]
+    procedure Closed_Web_PublishedPage42()
+    var
+        RR: RecordRef;
+    begin
+        ClearLastError();
+        RR.Open(Database::"NG Row");
+        RR.Close();
+        Closed(GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 42, RR));
+    end;
+
+    [Test]
+    procedure Closed_SOAP_PublishedPage42()
+    var
+        RR: RecordRef;
+    begin
+        ClearLastError();
+        RR.Open(Database::"NG Row");
+        RR.Close();
+        Closed(GetUrl(ClientType::SOAP, 'My Company', ObjectType::Page, 42, RR));
+    end;
+
+    [Test]
+    procedure Closed_OData_PublishedPage42()
+    var
+        RR: RecordRef;
+    begin
+        ClearLastError();
+        RR.Open(Database::"NG Row");
+        RR.Close();
+        Closed(GetUrl(ClientType::OData, 'My Company', ObjectType::Page, 42, RR));
+    end;
+
+    [Test]
+    procedure Closed_ODataV4_PublishedPage42()
+    var
+        RR: RecordRef;
+    begin
+        ClearLastError();
+        RR.Open(Database::"NG Row");
+        RR.Close();
+        Closed(GetUrl(ClientType::ODataV4, 'My Company', ObjectType::Page, 42, RR));
+    end;
+
+    [Test]
+    procedure Closed_Api_PublishedPage42()
+    var
+        RR: RecordRef;
+    begin
+        ClearLastError();
+        RR.Open(Database::"NG Row");
+        RR.Close();
+        Closed(GetUrl(ClientType::Api, 'My Company', ObjectType::Page, 42, RR));
+    end;
+
+    [Test]
+    procedure Closed_Web_UnpublishedPage43()
+    var
+        RR: RecordRef;
+    begin
+        ClearLastError();
+        RR.Open(Database::"NG Row");
+        RR.Close();
+        Closed(GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 43, RR));
+    end;
+
+    [Test]
+    procedure Closed_SOAP_UnpublishedPage43()
+    var
+        RR: RecordRef;
+    begin
+        ClearLastError();
+        RR.Open(Database::"NG Row");
+        RR.Close();
+        Closed(GetUrl(ClientType::SOAP, 'My Company', ObjectType::Page, 43, RR));
+    end;
+
+    [Test]
+    procedure Closed_OData_UnpublishedPage43()
+    var
+        RR: RecordRef;
+    begin
+        ClearLastError();
+        RR.Open(Database::"NG Row");
+        RR.Close();
+        Closed(GetUrl(ClientType::OData, 'My Company', ObjectType::Page, 43, RR));
+    end;
+
+    [Test]
+    procedure Closed_ODataV4_UnpublishedPage43()
+    var
+        RR: RecordRef;
+    begin
+        ClearLastError();
+        RR.Open(Database::"NG Row");
+        RR.Close();
+        Closed(GetUrl(ClientType::ODataV4, 'My Company', ObjectType::Page, 43, RR));
+    end;
+
+    [Test]
+    procedure Closed_Api_UnpublishedPage43()
+    var
+        RR: RecordRef;
+    begin
+        ClearLastError();
+        RR.Open(Database::"NG Row");
+        RR.Close();
+        Closed(GetUrl(ClientType::Api, 'My Company', ObjectType::Page, 43, RR));
     end;
 }
