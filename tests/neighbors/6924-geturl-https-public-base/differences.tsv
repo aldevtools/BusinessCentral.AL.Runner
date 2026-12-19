@@ -17,4 +17,13 @@ NG Closed Tests::Closed_Default_UseFiltersTrue	ASSUMED geturl-closed-recordref (
 NG Closed Tests::Closed_Web_Report	ASSUMED geturl-closed-recordref (no open probe pull request: GetUrlMissingIdsAndStates)
 NG Closed Tests::Closed_Web_Table	ASSUMED geturl-closed-recordref (no open probe pull request: GetUrlMissingIdsAndStates)
 NG Closed Tests::NeverOpened_Web_FiveArguments	PINNED corpus:"LT P109 GetUrl"/P109_GetUrl_Overload3_ClosedRecordRef
-NG Closed Tests::Closed_Web_PublishedPage42	ASSUMED geturl-closed-recordref (no open probe pull request: GetUrlShapesAServices)
+NG Closed Tests::Closed_Web_PublishedPage42	PINNED corpus:"LT P109 GetUrl"/P109_GetUrl_Overload3_ClosedRecordRef
+NG Closed Tests::Closed_SOAP_PublishedPage42	ASSUMED geturl-closed-recordref (no open probe pull request: GetUrlShapesAServices)
+NG Closed Tests::Closed_OData_PublishedPage42	ASSUMED geturl-closed-recordref (no open probe pull request: GetUrlShapesAServices)
+NG Closed Tests::Closed_ODataV4_PublishedPage42	ASSUMED geturl-closed-recordref (no open probe pull request: GetUrlShapesAServices)
+NG Closed Tests::Closed_Api_PublishedPage42	ASSUMED geturl-closed-recordref (no open probe pull request: GetUrlShapesAServices)
+NG Closed Tests::Closed_Web_UnpublishedPage43	PINNED corpus:"LT P109 GetUrl"/P109_GetUrl_Overload3_ClosedRecordRef
+NG Closed Tests::Closed_SOAP_UnpublishedPage43	ASSUMED geturl-closed-recordref (no open probe pull request: GetUrlShapesAServices)
+NG Closed Tests::Closed_OData_UnpublishedPage43	ASSUMED geturl-closed-recordref (no open probe pull request: GetUrlShapesAServices)
+NG Closed Tests::Closed_ODataV4_UnpublishedPage43	ASSUMED geturl-closed-recordref (no open probe pull request: GetUrlShapesAServices)
+NG Closed Tests::Closed_Api_UnpublishedPage43	ASSUMED geturl-closed-recordref (no open probe pull request: GetUrlShapesAServices)
