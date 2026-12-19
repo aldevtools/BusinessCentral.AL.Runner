@@ -73,35 +73,4 @@ impl Session {
             .any(|(k, v)| k.eq_ignore_ascii_case("Editable") && v.trim().eq_ignore_ascii_case("false"));
         Ok(worksheet && only_view && !page_says_read_only && self.repeater_line(st)? == RepeaterLine::Denied)
     }
-
-    /// A page opened for edit over an empty view whose repeater's Editable is false, the literal or a page variable that is
-    /// false, runs OnNewRecord and OnAfterGetCurrRecord once on a blank record at the open, as a Card does, and shows no row.
-    /// - A List (corpus:"LT Y42 Nr Repeater Editable"/NrEd_ListRepeaterFalse_Empty `log open` = `new;agcr ;`,
-    ///   corpus:"LT Y42 Nr Repeater Editable"/NrEd_ListRepeaterVarFalse_Empty `open editable=No;new;agcr ;`).
-    /// - A Worksheet or a ListPlus page whose own Editable is not false (assumption `blank-row-repeater-editable`, corpus branch
-    ///   p1218-blank-row-editable, W_E5, P_E5: one run, `Init;Open;New`; the repeater's Editable decides only whether a second
-    ///   run follows) and whose frame is the measured one (`new_record_frame_measured`).
-    pub(in crate::pages) fn blank_landing_of_denied_repeater(&mut self, st: &St) -> Result<bool, Signal> {
-        let object = st.borrow().object as usize;
-        let page_type = self.engine.object_facts[object].page_type.clone();
-        let shape = {
-            let s = st.borrow();
-            s.mode == PageMode::Edit && s.host.is_none() && !s.new_line
-        } && self.tree_indentation(st).is_none()
-            && self.has_source(st);
-        if !shape || self.repeater_line(st)? != RepeaterLine::Denied {
-            return Ok(false);
-        }
-        match page_type {
-            Some(al_ir::PageType::List) => Ok(true),
-            Some(al_ir::PageType::Worksheet | al_ir::PageType::ListPlus) => {
-                let measured = !st.borrow().lookup && self.page_editable(st) && self.new_record_frame_measured(st);
-                if measured {
-                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlankRowRepeaterEditable);
-                }
-                Ok(measured)
-            }
-            _ => Ok(false),
-        }
-    }
 }

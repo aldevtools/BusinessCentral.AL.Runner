@@ -349,7 +349,7 @@ impl Session {
             s.focus_in_row = false;
             s.errors = Vec::new();
             s.trigger_errors = Vec::new();
-            s.blank_on_open = false;
+            s.no_row = Default::default();
             s.reset_empty_open();
             s.refused = false;
             s.pending = None;

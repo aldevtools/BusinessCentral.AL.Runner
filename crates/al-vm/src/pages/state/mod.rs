@@ -625,9 +625,9 @@ pub struct PageState {
     /// The columns (control indices) that first OnAfterGetRecord turned from hidden to shown (`pages/ext_column_visible.rs`
     /// `ext_column_shown`); set anew by every open.
     pub ext_columns_shown: Vec<usize>,
-    /// The page opened for edit over an empty view and ran its new-record triggers on a blank record; it shows no row and its
-    /// field controls are not editable.
-    pub blank_on_open: bool,
+    /// What the page shows when its view holds no row, and whether a landing ran (`blank_record.rs`, the only writer of the
+    /// landing states). Set anew by every open.
+    pub no_row: crate::pages::blank_record::NoRow,
     /// The Rec values a measured open over an empty view left on a page that shows no row (`empty_view_open.rs`); set anew by
     /// every open. `cancelled_lookup_key_fields` reads a Rec that still holds them as main read the blank Rec.
     pub empty_open_fields: Option<Vec<Value>>,
@@ -919,12 +919,6 @@ pub struct PageState {
     /// A rule pinned for one scenario ran on this page or one of its parts, and the scenario does nothing after it but the
     /// calls `PinnedEnd` lets through: every other test call is refused (`Session::refuse_after_pinned_end`).
     pub pinned_end: Option<crate::pages::pinned_shape::PinnedEnd>,
-    /// The open's blank-row landing is running (`load_first_row_at_open`): the one landing whose OnNewRecord error
-    /// `open/new_record_error.rs` holds (a landing after a test filter emptied the view is another source).
-    pub open_landing: bool,
-    /// An error of OnNewRecord was held at the open or at a Card's First (`open-edit-new-record-error`): only First and
-    /// Close are measured on the page now (`refuse_after_held_landing`). Cleared at every open.
-    pub landing_error_held: bool,
     /// The steps of the cells of `validate_view_refresh.rs` the test took on this page since it opened.
     pub validate_view: crate::pages::validate_view_refresh::ValidateView,
     /// `SetSelectionFilter` on the empty modal Worksheet answered once since the page opened
@@ -1547,7 +1541,6 @@ impl PageState {
         self.test_writes = Vec::new();
         self.typed_key_dropped = false;
         self.pinned_end = None;
-        self.landing_error_held = false;
         self.validate_view = Default::default();
         self.data_caption_at_open = false;
         self.data_caption_open_kept = None;

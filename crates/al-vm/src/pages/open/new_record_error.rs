@@ -24,6 +24,7 @@
 //! error (a field assigned before the raise, SetValue, New, an action), the same error at a landing that is not the open, at a modal
 //! or a lookup open, at OpenView.
 use super::*;
+use crate::pages::blank_record::NoRow;
 use crate::pages::pinned_shape::TestCall;
 use al_builtins::page_op::PageMethod;
 
@@ -58,7 +59,7 @@ impl Session {
     ) -> bool {
         let at_open_edit = {
             let s = st.borrow();
-            s.test_open_edit() && !s.lookup && s.open_landing
+            s.test_open_edit() && !s.lookup && s.open_read
         };
         at_open_edit && e.code == "TestField" && self.write_mark() == writes && self.new_record_frame_measured(st)
     }
@@ -110,7 +111,7 @@ impl Session {
     pub(in crate::pages) fn card_first_lands_again(&mut self, st: &St) -> bool {
         let on_blank = {
             let s = st.borrow();
-            s.test_open_edit() && !s.lookup && s.blank_on_open && s.cursor == Cursor::None
+            s.test_open_edit() && !s.lookup && s.no_row.shows_blank() && s.cursor == Cursor::None
         };
         on_blank && self.is_card(st) && self.new_record_frame_measured(st)
     }
@@ -121,12 +122,12 @@ impl Session {
         if !self.card_first_lands_again(st) {
             return Ok(None);
         }
-        self.land_on_new_line_over_empty_view(st, true)?;
+        let held = self.land_on_new_line_over_empty_view(st, true)?;
         {
             let mut s = st.borrow_mut();
             s.cursor = Cursor::None;
             s.draft = false;
-            s.blank_on_open = true;
+            s.no_row = if held { NoRow::Held } else { NoRow::Blank };
         }
         // The second landing of a Card's open is itself unpinned (main answers No without running OnNewRecord again; corpus PR 2359
         // Card_OpenEdit is the only measure), so every run through it is flagged, quiet or raising.
@@ -139,7 +140,7 @@ impl Session {
     /// SetValue raises `The row does not exist on the TestPage.` Any other call of the test on the page is refused; `call` is the
     /// test's call (`note_test_call`).
     pub(in crate::pages) fn refuse_after_held_landing(&self, st: &St, call: Option<TestCall>) -> Result<(), Signal> {
-        if !st.borrow().landing_error_held {
+        if st.borrow().no_row != NoRow::Held {
             return Ok(());
         }
         match call {

@@ -91,7 +91,7 @@ impl Session {
         }
         // After an error of OnNewRecord was held at the open, New() raises what a page that denies inserts raises (corpus branch
         // p1218-blank-row-editable SEQ cells, raising OnNewRecord; the text only, `refuse_after_held_landing`).
-        if insert_denied || st.borrow().landing_error_held {
+        if insert_denied || st.borrow().no_row == super::blank_record::NoRow::Held {
             return Err(self.new_denied_error(st)?);
         }
         self.part_new_on_view_host(st)?;
