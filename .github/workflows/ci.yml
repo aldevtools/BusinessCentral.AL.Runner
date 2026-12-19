@@ -908,16 +908,8 @@ jobs:
         with:
           submodules: true
       - uses: ./.github/actions/setup
-      # The runner has 16 GB. One run over the whole pinned corpus takes up to 6 GB for a moment, and several test processes
-      # start one each (measured 2026-12-19: four at once ended the machine without swap). The swap file covers the peaks.
-      - name: Swap space
-        run: |
-          sudo fallocate -l 16G /mnt/ci.swap
-          sudo chmod 600 /mnt/ci.swap
-          sudo mkswap /mnt/ci.swap
-          sudo swapon /mnt/ci.swap
-          free -g
-          df -h / /mnt
+      # 16 GB of swap for the peaks of several corpus processes (the action says why).
+      - uses: ./.github/actions/swap
       - name: Build release binary
         run: cargo build --release -p al-test-cli
       - name: Microsoft apps of the pinned builds
@@ -964,16 +956,8 @@ jobs:
         with:
           submodules: true
       - uses: ./.github/actions/setup
-      # The runner has 16 GB. One run over the whole pinned corpus takes up to 6 GB for a moment, and several test processes
-      # start one each (measured 2026-12-19: four at once ended the machine without swap). The swap file covers the peaks.
-      - name: Swap space
-        run: |
-          sudo fallocate -l 16G /mnt/ci.swap
-          sudo chmod 600 /mnt/ci.swap
-          sudo mkswap /mnt/ci.swap
-          sudo swapon /mnt/ci.swap
-          free -g
-          df -h / /mnt
+      # 16 GB of swap for the peaks of several corpus processes (the action says why).
+      - uses: ./.github/actions/swap
       # The Microsoft apps of the pinned builds: a `--no-deps` run loads the platform layer of the major it runs.
       - name: Build release binary
         run: cargo build --release -p al-test-cli
@@ -997,16 +981,8 @@ jobs:
         with:
           submodules: true
       - uses: ./.github/actions/setup
-      # The runner has 16 GB. One run over the whole pinned corpus takes up to 6 GB for a moment, and several test processes
-      # start one each (measured 2026-12-19: four at once ended the machine without swap). The swap file covers the peaks.
-      - name: Swap space
-        run: |
-          sudo fallocate -l 16G /mnt/ci.swap
-          sudo chmod 600 /mnt/ci.swap
-          sudo mkswap /mnt/ci.swap
-          sudo swapon /mnt/ci.swap
-          free -g
-          df -h / /mnt
+      # 16 GB of swap for the peaks of several corpus processes (the action says why).
+      - uses: ./.github/actions/swap
 
       # corpus_resolve_deps, platform_tables and the perf budgets read Microsoft's apps of the pinned builds from the
       # artifact cache and never download (ADR-013 amendment of 2026-11-10). The release binary is the one
