@@ -81,15 +81,10 @@ fn an_integer_of_four_digits_as_sibling_content_is_refused() {
     let r = al_testkit::run_with(src, "C", "F", vec![]).map(|(v, _)| v);
     assert!(matches!(&r, Err(al_builtins::native::Signal::Unsupported(_))), "{r:?}");
     // An element receiver is not pinned for an Integer (its empty text is served, corpus:"LT PnA Xml Empty Text").
-    for arg in ["42"] {
-        let src = format!("codeunit 50100 C {{ procedure F(): Text var E: XmlElement; N: XmlNode; begin
-            E := XmlElement.Create('r'); E.Add(XmlElement.Create('a')); E.GetChildNodes().Get(1, N); N.AddAfterSelf({arg}); exit('ok'); end; }}");
-        let r = al_testkit::run_with(&src, "C", "F", vec![]).map(|(v, _)| v);
-        assert!(
-            matches!(&r, Err(al_builtins::native::Signal::Unsupported(_))),
-            "{arg}: {r:?}"
-        );
-    }
+    let src = "codeunit 50100 C { procedure F(): Text var E: XmlElement; N: XmlNode; begin
+        E := XmlElement.Create('r'); E.Add(XmlElement.Create('a')); E.GetChildNodes().Get(1, N); N.AddAfterSelf(42); exit('ok'); end; }";
+    let r = al_testkit::run_with(src, "C", "F", vec![]).map(|(v, _)| v);
+    assert!(matches!(&r, Err(al_builtins::native::Signal::Unsupported(_))), "{r:?}");
 }
 
 #[test]
