@@ -2,8 +2,8 @@
 //!
 //! BC writes an element with no child node `<P />` and answers IsEmpty Yes, unless the element carries the mark: then it writes
 //! `<P></P>` and answers IsEmpty No. With a child node the mark shows nowhere. The measured rules, identical on the three
-//! supported majors (corpus branch p1219-probe-train, tests/al-language/xml/XmlEmptyStringStates.al; corpus-pr2393:"LT PnA Xml
-//! Empty Text"):
+//! supported majors (corpus branch p1219-probe-train, tests/al-language/xml/XmlEmptyStringStates.al, and the test codeunit
+//! corpus-pr2393:"LT PnA Xml Empty Text"):
 //! - set by an empty string given as content (`give`: `Create`, `Add`, `AddFirst`, `ReplaceNodes`, `ReplaceWith` of the only
 //!   child) and by reading `<a></a>` (`EndTag::Parsed`, set in `parse.rs`); both give the same state;
 //! - cleared when the element loses its last child node (`children_gone`: `Remove`, `ReplaceWith`) and by `RemoveNodes` and
