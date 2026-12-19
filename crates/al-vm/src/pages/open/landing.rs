@@ -40,12 +40,12 @@ impl Session {
     }
 
     /// Notes the assumption `testfilter-eq-text-open-edit` for a walk onto the blank line of a Worksheet over a database table that only
-    /// probe 8230 measures (rule 2): opened for view, or asking the host's OnNextRecord nothing on the way (the temporary Worksheet's
-    /// line is pinned: `offers_new_line`).
-    pub(in crate::pages) fn note_unpinned_worksheet_line(&self, st: &St) {
+    /// probe 8230 measures (rule 2): opened for view, or (`unasked`) answered without asking the host's OnNextRecord. The temporary
+    /// Worksheet's line is pinned (`offers_new_line`), and a walk that asks OnNextRecord is main's.
+    pub(in crate::pages) fn note_unpinned_worksheet_line(&self, st: &St, unasked: bool) {
         let unpinned = self.is_worksheet(st)
             && !self.page_rec(st).borrow().temporary
-            && (st.borrow().mode == PageMode::View || self.declares(st, "onnextrecord"));
+            && (st.borrow().mode == PageMode::View || unasked);
         if unpinned {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEqTextOpenEdit);
         }

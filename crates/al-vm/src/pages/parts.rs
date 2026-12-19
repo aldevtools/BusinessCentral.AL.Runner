@@ -202,7 +202,7 @@ impl Session {
         if self.part_control_read_only(st) {
             return Ok(false);
         }
-        self.note_unpinned_worksheet_line(st);
+        self.note_unpinned_worksheet_line(st, false);
         self.land_on_new_line(st)?;
         Ok(true)
     }

@@ -65,12 +65,11 @@ codeunit 82348 "NB NewLine Neighbors"
 
     // Served: a database Worksheet without a part opened for view has the line (Cell_Dfnac_drop_View).
     [Test] procedure DatabaseWorksheetView_NextPastLast() var P: TestPage "NB NL Db Plain"; begin Seed(); P.OpenView(); P.Last(); Check(Format(P.Next()), 'Yes'); end;
-    // Served: opened for edit with OnNextRecord, Next onto the line asks the host nothing (Cell_Dfnac_drop_Edit).
-    [Test] procedure DatabaseWorksheetEdit_OnNextRecord_NextPastLast() var P: TestPage "NB NL Db Next"; Log: Codeunit "NB Log"; begin Seed(); P.OpenEdit(); P.Last(); Log.Take(); Check(Format(P.Next()), 'Yes'); Check(Log.Take(), ''); end;
-    // Served: the same for view.
-    [Test] procedure DatabaseWorksheetView_OnNextRecord_NextPastLast() var P: TestPage "NB NL Db Next"; Log: Codeunit "NB Log"; begin Seed(); P.OpenView(); P.Last(); Log.Take(); Check(Format(P.Next()), 'Yes'); Check(Log.Take(), ''); end;
+    // Main's answer (no assertion: the plain walk of a host with OnNextRecord and no other record trigger is not measured; Cell_Dfn___drop measures it after a drop).
+    [Test] procedure DatabaseWorksheetEdit_OnNextRecord_NextPastLast() var P: TestPage "NB NL Db Next"; begin Seed(); P.OpenEdit(); P.Last(); if P.Next() then; end;
+    [Test] procedure DatabaseWorksheetView_OnNextRecord_NextPastLast() var P: TestPage "NB NL Db Next"; begin Seed(); P.OpenView(); P.Last(); if P.Next() then; end;
     // Served: a one-row view that a dropped text landed on: Next goes onto the line without OnNextRecord, First comes back to the row (Cell_Wfnac_drop_unch_r3).
-    [Test] procedure LandedOneRow_NextThenFirst() var P: TestPage "NB NL Land One"; Log: Codeunit "NB Log"; begin P.OpenEdit(); P.Fill.Invoke(); P.Filter.SetFilter(Doc, '=Order'); Log.Take(); Check(Format(P.Next()), 'Yes'); Check(Log.Take(), ''); Check(Format(P.First()), 'Yes'); Check(Log.Take(), 'H.AGR:3;H.Find:=;H.AGR:3;H.AGCR:3;'); end;
+    [Test] procedure LandedOneRow_NextThenFirst() var P: TestPage "NB NL Land One"; Log: Codeunit "NB Log"; begin P.OpenEdit(); P.Fill.Invoke(); P.Filter.SetFilter(Doc, '=Order'); Log.Take(); Check(Format(P.Next()), 'Yes'); Check(Log.Take(), 'H.AGCR:0;'); Check(Format(P.First()), 'Yes'); Check(Log.Take(), 'H.AGR:3;H.Find:=;H.AGR:3;H.AGCR:3;'); end;
     // Main's answer: a database Worksheet with a part keeps its view without a line (no assertion: the shape is not measured).
     [Test] procedure DatabaseWorksheetView_WithPart_NextPastLast() var P: TestPage "NB NL Db Part"; begin Seed(); P.OpenView(); P.Last(); if P.Next() then; end;
     // Main's answer: a List over a database table opened for view has no line (Cell_Lfnac_drop_View).
