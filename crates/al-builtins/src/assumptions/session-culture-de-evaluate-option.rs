@@ -5,7 +5,11 @@ SessionCultureDeEvaluateOption => {
     probe: "A corpus case run in a de-DE session: Evaluate into an Option variable and into an Option field by name and through a FieldRef, with '', ' ', member names in any case and ordinals, a text that names nothing with the result used and as a statement, and a format number other than 0.",
     awaiting: Awaiting {
         issues: &[10444, 10456],
-        cases: &["no-open-probe:SessionCultureProbe"],
+        cases: &[
+            r#"corpus-pr2093:"LT Session Culture De"/De_Evaluate_Option_Variable"#,
+            r#"corpus-pr2093:"LT Session Culture De"/De_Evaluate_Option_Field_Direct"#,
+            r#"corpus-pr2093:"LT Session Culture De"/De_Evaluate_Option_FieldRef"#,
+        ],
         since: "2026-12-12",
     },
 }
