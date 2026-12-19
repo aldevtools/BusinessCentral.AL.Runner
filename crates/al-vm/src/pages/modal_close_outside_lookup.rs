@@ -116,7 +116,11 @@ impl Session {
         // `H.q(OK)|H.c`; `HTNN_P0_O_*`), and the Card and the List (over a table or not) run by the static form with its result used
         // are pinned by corpus:"CEM Modal Handler Tests"/CardStaticRunModal_HandlerError_NoError and
         // corpus:"CEM Modal Handler Tests"/ListStaticRunModal_HandlerError_NoError (`Q-list LookupCancel; C-list; `). Every other page without parts keeps main's answer.
-        let p0_measured = (host_kind == "card" && !source) || {
+        let p0_measured = (host_kind == "card" && !source)
+            // A List over a table, its row not unsaved (ModalCloseEventsLookup.al `LH0_Var_Err`, `LH0_VarLookup_Err`; the caller
+            // refuses a row that is dirty or a draft, a blank one apart).
+            || (host_kind == "list" && source)
+            || {
             let h = st.borrow();
             matches!(host_kind, "card" | "list") && h.lookup && h.modal_run == ModalRun::Static
         };
