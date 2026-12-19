@@ -3,6 +3,7 @@
 use crate::Session;
 use crate::isolated_storage_reads::{isolated_long_key, refuse_missing_key_form};
 use crate::storage_checkpoint::runner_rollback::{Kind, writes};
+use crate::storage_kind::StorageKind;
 use al_builtins::builtin_id::ids;
 use al_builtins::describe::Describe;
 use al_builtins::native::{AlError, Signal, unsupported};
@@ -350,13 +351,13 @@ impl Session {
             return v;
         }
         if let Some((method, n)) = isolated_storage_method(id) {
-            self.note_storage_call();
+            self.note_storage_call(StorageKind::IsolatedStorage);
             return self.isolated_storage_op(method, n, args);
         }
         let Some(method) = number_sequence_method(id) else {
             return unsupported(format!("builtin {id}"));
         };
-        self.note_storage_call();
+        self.note_storage_call(StorageKind::Sequences);
         // The position of the optional CompanySpecific argument per overload.
         let scope = match id {
             ids::NUMBERSEQUENCE_INSERT_1 | ids::NUMBERSEQUENCE_RANGE_2 => 3,
@@ -457,10 +458,12 @@ impl Session {
                     return unsupported("a number sequence past the BigInteger range (error not pinned)");
                 };
                 s.last = Some(last);
+                let descending = s.increment < 0;
                 if id == ids::NUMBERSEQUENCE_RANGE_2 {
                     args[2] = Value::BigInteger(s.increment);
                 }
                 self.note_numbers_taken(&key);
+                self.runner_log_drew(descending);
                 Ok(Value::BigInteger(first))
             }
             "Restart" => {

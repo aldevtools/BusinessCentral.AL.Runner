@@ -140,7 +140,7 @@ fn asks_all_off(s: &mut al_vm::Session, tables: &BTreeSet<u32>, watched: BTreeSe
     take_hit_bits();
     let off = tables.iter().all(|&t| s.write_raises_no_global_event(t));
     off && s.store_mut().change_counter() == from
-        && s.storage_calls() == 0
+        && s.storage_calls().is_empty()
         && s.store_mut().watch_hits().is_empty()
         && s.store_mut().watch_again().is_empty()
         && take_hit_bits() == HitBits::EMPTY
@@ -252,7 +252,11 @@ pub(super) fn not_run_link(
         tables,
         unbounded,
         unfinished: Some(reason.clone()),
-        everything: storage,
+        storage: if storage {
+            al_vm::StorageKinds::ALL
+        } else {
+            al_vm::StorageKinds::NONE
+        },
         storage_by_reach: false,
         storage_why: storage.then_some(reason),
         after_refused: None,
