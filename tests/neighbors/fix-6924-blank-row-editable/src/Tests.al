@@ -1221,8 +1221,8 @@ codeunit 79971 "NB BR T 79971"
     var
         Log: Codeunit "NB BR Log";
 
-    // A temporary source keeps main's raw error text at OpenNew (corpus:"Confirm No Handler Tests"/
-    // Confirm_BoundHandler_PageTrigger_ReplyBeatsDefaultTrue); no difference to main, so no entry.
+    // A temporary source keeps main's raw error text at OpenNew; no difference to main, so no entry
+    // (corpus:"Confirm No Handler Tests"/Confirm_BoundHandler_PageTrigger_ReplyBeatsDefaultTrue).
     [Test]
     procedure CardTemp_OpenNew_Raise_KeepsMain()
     var

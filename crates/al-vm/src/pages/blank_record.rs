@@ -115,8 +115,8 @@ impl Session {
     pub(in crate::pages) fn open_new_draft(&mut self, st: &St) -> Result<(), Signal> {
         self.pages.failed_trigger = None;
         match self.start_draft(st, false) {
-            // A temporary source keeps main's raw error text (corpus:"Confirm No Handler Tests"/
-            // Confirm_BoundHandler_PageTrigger_ReplyBeatsDefaultTrue); the abort cells measure stored sources only.
+            // A temporary source keeps main's raw error text; the abort cells measure stored sources only
+            // (corpus:"Confirm No Handler Tests"/Confirm_BoundHandler_PageTrigger_ReplyBeatsDefaultTrue).
             Err(Signal::Error(e))
                 if self.raise_of_page_new_record(st, &e).is_some()
                     && !self.page_property_true(st, "SourceTableTemporary") =>
