@@ -1,6 +1,7 @@
 //! Natives that add, remove, replace and navigate to nodes.
 
 use super::*;
+use crate::assumptions::{Assumption, assume};
 
 // ----- structure
 
@@ -16,6 +17,7 @@ pub(super) fn add(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
     // (corpus:"PA Xml Contracts"/AdjacentTextNodes_NotMerged).
     let single_statement = matches!(a, [Value::Library(n, _)] if n.as_str() == "XmlElement") && !c.ret_used();
     let last = a.len().saturating_sub(1);
+    let mut empty_string = false;
     for (i, arg) in a.iter().enumerate() {
         // An XmlWriteOptions after a node, given to Add of a document or an element, is accepted and adds nothing
         // (writer TV, corpus branch al-runtime-rs-staging-tv 8ae7ac0b, corpus:"LT DE Xml Declaration Encoding"/TV_XmlWriteOptions_AsContent_DocumentAdd
@@ -42,13 +44,17 @@ pub(super) fn add(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
                 continue;
             }
         }
-        let nodes: Vec<Handle> = content_nodes(std::slice::from_ref(arg))?
+        let content = element_content(std::slice::from_ref(arg))?;
+        empty_string |= content.empty_string;
+        let nodes: Vec<Handle> = content
+            .nodes
             .into_iter()
             .map(|n| self_copy(&h, n, single_statement))
             .collect();
         reject_declaration_in_document(&h, &nodes)?;
         insert(&h, None, nodes)?;
     }
+    settle_empty_string(&h, empty_string);
     Ok(Value::Boolean(true))
 }
 
@@ -94,12 +100,12 @@ pub(super) fn reject_attributes(nodes: &[Handle]) -> Result<(), Signal> {
 pub(super) fn add_first(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = recv(r)?;
     reject_unassigned_element_content(&h, a, "AddFirst")?;
-    let nodes = content_nodes(a)?;
-    reject_declaration_in_document(&h, &nodes)?;
-    if !c.ret_used() && add_first_attribute_raises(&h, &nodes) {
+    let content = element_content(a)?;
+    reject_declaration_in_document(&h, &content.nodes)?;
+    if !c.ret_used() && add_first_attribute_raises(&h, &content.nodes) {
         return Err(nav_argument());
     }
-    insert(&h, Some(0), nodes)?;
+    content.insert_into(&h, Some(0))?;
     Ok(Value::Boolean(true))
 }
 
@@ -142,20 +148,30 @@ fn add_first_attribute_raises(h: &Handle, nodes: &[Handle]) -> bool {
 ///   (.NET) is not pinned, nor is the sign of a negative;
 /// - an empty text adds nothing (corpus:"LT P104 Tree1 Comment"/P104_AddAfterSelf_Contents#'c15', corpus:"LT P104 Tree1 Comment"/P104_AddBeforeSelf_Contents#'c15' `c15`; corpus:"LT P104 Tree2 Comment"/P104_ReplaceWith_Contents#'c15' `c15`).
 ///
+/// An element whose parent is an element takes an empty string as `Create`, `Add` and the others do (`element_content`;
+/// corpus:"LT PnA Xml Empty Text" `c70`..`c80`): it adds nothing, and `ReplaceWith` of the only child leaves the parent holding
+/// the empty string. An Integer there is not pinned and is refused by `content_nodes`.
+///
 /// For other receivers neither is pinned: an Integer is refused by content_nodes and an empty text here.
-pub(super) fn sibling_content_nodes(h: &Handle, args: &[Value]) -> Result<Vec<Handle>, Signal> {
+pub(super) fn sibling_content_nodes(h: &Handle, args: &[Value]) -> Result<Content, Signal> {
     let pinned = with(h, |d| {
         !matches!(
             d,
             XData::Element { .. } | XData::Document { .. } | XData::Attribute { .. }
         )
     });
+    let element_in_element =
+        kind(h) == "XmlElement" && parent_of(h).is_some_and(|p| kind(&p) == "XmlElement");
     let mut conv: Vec<Value> = Vec::with_capacity(args.len());
+    let mut empty_string = false;
     for a in args {
         conv.push(match a {
             Value::Integer(n) if pinned && (0..=999).contains(n) => Value::Text(n.to_string().into()),
-            Value::Text(t) | Value::Code(t) if t.is_empty() => {
-                if !pinned {
+            a if is_empty_string(a) => {
+                if element_in_element {
+                    assume(Assumption::XmlEmptyStringContent);
+                    empty_string = true;
+                } else if !pinned {
                     return unsupported(format!(
                         "an empty text as sibling content of a {} (not pinned)",
                         kind(h)
@@ -166,7 +182,10 @@ pub(super) fn sibling_content_nodes(h: &Handle, args: &[Value]) -> Result<Vec<Ha
             other => other.clone(),
         });
     }
-    content_nodes(&conv)
+    Ok(Content {
+        nodes: content_nodes(&conv)?,
+        empty_string,
+    })
 }
 
 /// A text, CDATA, comment or processing instruction whose sibling operation gets one unassigned `XmlNode` raises
@@ -246,7 +265,7 @@ pub(super) fn add_after_self(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Va
     reject_unassigned_sibling_arg(&h, a)?;
     reject_unassigned_element_content(&h, a, "AddAfterSelf")?;
     let (p, i) = position_in_parent(&h, a)?;
-    let nodes = sibling_content_nodes(&h, a)?;
+    let nodes = sibling_content_nodes(&h, a)?.nodes;
     insert_siblings(&h, &p, i + 1, nodes)?;
     Ok(Value::Boolean(true))
 }
@@ -256,7 +275,7 @@ pub(super) fn add_before_self(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [V
     reject_unassigned_sibling_arg(&h, a)?;
     reject_unassigned_element_content(&h, a, "AddBeforeSelf")?;
     let (p, i) = position_in_parent(&h, a)?;
-    let nodes = sibling_content_nodes(&h, a)?;
+    let nodes = sibling_content_nodes(&h, a)?.nodes;
     insert_siblings(&h, &p, i, nodes)?;
     Ok(Value::Boolean(true))
 }
@@ -321,7 +340,7 @@ pub(super) fn replace_with(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Valu
     // DocLevel_BeforeSelf_AndReplace, corpus:"LT P90 PI Read").
     if kind(&p) == "XmlDocument" && with(&h, |d| matches!(d, XData::Comment(_) | XData::Pi { .. })) {
         detach(&h);
-        let nodes = sibling_content_nodes(&h, a)?;
+        let nodes = sibling_content_nodes(&h, a)?.nodes;
         reject_attributes(&nodes)?;
         for n in &nodes {
             check_fits(&p, n, &[], Some(i))?;
@@ -335,11 +354,11 @@ pub(super) fn replace_with(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Valu
     // ReplaceWith_Attached_ExistingNodes `k11`, ReplaceWith_ThreeNodes_OneInvalid `t1_6_3`).
     if is_text_like(&h) {
         detach(&h);
-        let nodes = sibling_content_nodes(&h, a)?;
+        let nodes = sibling_content_nodes(&h, a)?.nodes;
         insert_siblings(&h, &p, i, nodes)?;
         return Ok(Value::Boolean(true));
     }
-    let nodes = sibling_content_nodes(&h, a)?;
+    let Content { nodes, empty_string } = sibling_content_nodes(&h, a)?;
     reject_attributes(&nodes)?;
     // A document type that cannot be replaced is removed all the same (corpus:"LT P83 DocType Node"/ReplaceWith_Element: the document
     // is `<a />` afterwards).
@@ -357,6 +376,7 @@ pub(super) fn replace_with(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Valu
     }
     detach(&h);
     insert(&p, Some(i), nodes)?;
+    settle_empty_string(&p, empty_string);
     Ok(Value::Boolean(true))
 }
 
@@ -365,18 +385,36 @@ pub(super) fn remove_nodes(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Valu
     for c in children_of(&h) {
         detach(&c);
     }
+    // An element emptied by `RemoveNodes` is `<a />` again, also one that held the empty string (corpus:"LT PnA Xml Empty
+    // Text" `c84`, `c90`, `c91`, `c93`).
+    with(&h, |d| {
+        if let XData::Element {
+            open,
+            filled,
+            held_empty_string,
+            ..
+        } = d
+        {
+            if *open && !*held_empty_string {
+                assume(Assumption::XmlEmptyStringContent);
+            }
+            *open = false;
+            *filled = false;
+            *held_empty_string = false;
+        }
+    });
     Ok(Value::Null)
 }
 
 pub(super) fn replace_nodes(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = recv(r)?;
-    let nodes = content_nodes(a)?;
+    let content = element_content(a)?;
     let old = children_of(&h);
-    for n in &nodes {
+    for n in &content.nodes {
         check_fits(&h, n, &old, None)?;
     }
     remove_nodes(c, Some(&mut tagged("XmlElement", h.clone())), &mut [])?;
-    insert(&h, None, nodes)?;
+    content.insert_into(&h, None)?;
     Ok(Value::Boolean(true))
 }
 

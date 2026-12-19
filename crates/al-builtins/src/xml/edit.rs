@@ -1,6 +1,7 @@
 //! Inserting, detaching and replacing nodes in a tree.
 
 use super::*;
+use crate::assumptions::{Assumption, assume};
 use crate::refusal::keys;
 use crate::refuse;
 
@@ -41,6 +42,99 @@ pub(super) fn content_nodes(args: &[Value]) -> Result<Vec<Handle>, Signal> {
         out.push(if parent_of(&h).is_some() { deep_clone(&h) } else { h });
     }
     Ok(out)
+}
+
+/// Nodes of content arguments given to an element, and whether one of them was an empty string.
+///
+/// An empty string gives an element no node: BC keeps the element without child nodes, and an element that ends with no
+/// child node, no matter where the empty string stood, holds the empty string as its content: it is written `<P></P>` and
+/// `IsEmpty` is No (`open`; `Create`, `Add`, `AddFirst`, `ReplaceNodes` and `ReplaceWith` of the only child, measured on
+/// 27.5, 28.5 and 29.0 by corpus:"LT PnA Xml Empty Text" `c1`..`c69` and `c72`). Next to other content the empty string
+/// leaves no trace (`c5`, `c36`, `c38`, `c80`).
+/// A document drops it too and holds nothing for it (`c100`..`c107`, `c109`; `Create` and `Add` also corpus:"LT PnA Xml NodeAdds"
+/// TT_EmptyOrBlankTextIntoXmlDocument).
+pub(super) struct Content {
+    pub(super) nodes: Vec<Handle>,
+    pub(super) empty_string: bool,
+}
+
+pub(super) fn is_empty_string(a: &Value) -> bool {
+    matches!(a, Value::Text(t) | Value::Code(t) if t.is_empty())
+}
+
+pub(super) fn element_content(args: &[Value]) -> Result<Content, Signal> {
+    // Strings given one after the other make one text node (an XmlText node stays its own; corpus:"LT PnA Xml Empty Text"
+    // `c7`, `c110`..`c116`).
+    let mut joined: Vec<Value> = Vec::with_capacity(args.len());
+    let mut strings = 0;
+    for a in args.iter().filter(|a| !is_empty_string(a)) {
+        strings += usize::from(matches!(a, Value::Text(_) | Value::Code(_)));
+        match (joined.last_mut(), a) {
+            (Some(Value::Text(prev) | Value::Code(prev)), Value::Text(t) | Value::Code(t))
+                if !prev.has_lone() && !t.has_lone() =>
+            {
+                *prev = format!("{prev}{t}").into();
+            }
+            _ => joined.push(a.clone()),
+        }
+    }
+    let empty_string = args.iter().any(is_empty_string);
+    let strings_joined = joined.iter().filter(|a| matches!(a, Value::Text(_) | Value::Code(_))).count() < strings;
+    if strings_joined {
+        assume(Assumption::XmlEmptyStringContent);
+    }
+    Ok(Content {
+        empty_string,
+        nodes: content_nodes(&joined)?,
+    })
+}
+
+impl Content {
+    /// Inserts the nodes, then lets the empty string settle (`settle_empty_string`).
+    pub(super) fn insert_into(self, container: &Handle, at: Option<usize>) -> Result<(), Signal> {
+        insert(container, at, self.nodes)?;
+        settle_empty_string(container, self.empty_string);
+        Ok(())
+    }
+}
+
+/// An element that was given an empty string and has no child node now holds it as its content (`Content`). Its written text
+/// and its IsEmpty answer are what main answered for the empty text node it kept (corpus:"LT XmT Element"/IsEmpty_States
+/// `create_empty_text`), so a run that only writes it or asks IsEmpty stays unflagged (`held_empty_string`). An empty string
+/// next to other content, or into a container that has children, is a difference main shows in the written text (flagged).
+pub(super) fn settle_empty_string(container: &Handle, empty_string: bool) {
+    if !empty_string {
+        return;
+    }
+    let held = children_of(container).is_empty()
+        && with(container, |d| {
+            if let XData::Element {
+                open,
+                filled,
+                held_empty_string,
+                ..
+            } = d
+            {
+                *open = true;
+                *filled = false;
+                *held_empty_string = true;
+                true
+            } else {
+                false
+            }
+        });
+    if !held {
+        assume(Assumption::XmlEmptyStringContent);
+    }
+}
+
+/// The child nodes of `h`, for a reader that lists them: an element that holds an empty string lists none where main listed an
+/// empty text node (flagged).
+pub(super) fn observed_children(h: &Handle) -> Vec<Handle> {
+    if with(h, |d| matches!(d, XData::Element { held_empty_string: true, .. })) {
+        assume(Assumption::XmlEmptyStringContent);
+    }
+    children_of(h)
 }
 
 /// Whether `node` may be added to `container`. `removed` are children that go first (a replace).
@@ -168,8 +262,16 @@ pub(super) fn insert(container: &Handle, at: Option<usize>, nodes: Vec<Handle>) 
                 });
             }
             _ => with(container, |d| {
-                if let XData::Element { filled, .. } = d {
+                if let XData::Element {
+                    filled,
+                    held_empty_string,
+                    ..
+                } = d
+                {
                     *filled = true;
+                    if std::mem::take(held_empty_string) {
+                        assume(Assumption::XmlEmptyStringContent);
+                    }
                 }
                 if let XData::Document { children, .. } | XData::Element { children, .. } = d {
                     let pos = at.unwrap_or(children.len()).min(children.len());

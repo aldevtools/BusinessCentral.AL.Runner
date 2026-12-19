@@ -1,0 +1,11 @@
+XmlEmptyStringContent => {
+    id: "xml-empty-string-content",
+    assumed: "An empty string given to an XmlElement as content adds no child node: `XmlElement.Create` (with and without a namespace), `Add`, `AddFirst`, `ReplaceNodes`, and for an element in an element `AddAfterSelf`, `AddBeforeSelf` and `ReplaceWith`; an XmlDocument drops it too. An element that ends without a child node holds the empty string: it is written `<P></P>` and IsEmpty answers No, also nested, with attributes, a namespace or a prefix, and also for `<a></a>` read from text at any depth; a child added later is written indented. `RemoveNodes` clears that state (`<P />`, IsEmpty Yes). Strings given one after the other in one call make one text node (an XmlText node stays its own). Flagged: an empty string given next to other content or to a container that already has children; strings joined; an empty string as sibling content; a document given an empty string by AddFirst or ReplaceNodes; a node added to, or the child nodes or descendants (also by XPath) listed of, an element that holds the empty string; RemoveNodes of a parsed `<a></a>`, and IsEmpty of one other than the root. Not flagged: writing an element that holds the empty string, and its IsEmpty (pinned: XmlElement.al IsEmpty_States, create_empty_text). Not served and unchanged: ReplaceWith of an element whose parent is a document, a child removed with `Remove` from an element that held the empty string, XmlText as the first content argument of Create.",
+    tests: "No Microsoft test run on BC for this shape here. The reporter of al-runner issue 10977 measured 11 parent forms on BC 28.5 and found the 13 failing tests of a private app (Microsoft's XML DOM Management AddElement creates the element with XmlElement.Create(Name, Namespace, Text)).",
+    probe: "Corpus PR 2393, tests/al-language/xml/PnAXmlEmptyTextContent.al: Create1, Create2 (Create with an empty string, namespace, attributes, controls), Add1, Add2, AddFirst, Replace1, Replace2, Sibling, Join, Doc1, More1, More2, More3, More4 (states, copies, RemoveNodes, parsed elements) and ReadNested (`<a></a>` at depth 1 and 2); observed on local BC 27.5, 28.5 and 29.0, the same on all three.",
+    awaiting: Awaiting {
+        issues: &[10977],
+        cases: &[r#"corpus-pr2393:"LT PnA Xml Empty Text""#],
+        since: "2026-12-19",
+    },
+}

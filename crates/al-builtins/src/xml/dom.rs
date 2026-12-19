@@ -36,6 +36,9 @@ pub enum XData {
         /// A child was inserted into it (`edit::insert`). IsEmpty answers from `open` only while this is false: an open
         /// element that got a child is not measured and keeps the answer of an element without children.
         filled: bool,
+        /// `open` because an empty string was given as content (`element_content`), not parsed from `<a></a>`: nothing but the
+        /// written text and IsEmpty (both pinned) shows it until a node goes in or the children are listed (`observed_children`).
+        held_empty_string: bool,
     },
     Attribute {
         prefix: String,
@@ -322,6 +325,7 @@ pub(super) fn deep_clone(h: &Handle) -> Handle {
             children,
             open,
             filled,
+            held_empty_string,
         } => XData::Element {
             prefix: prefix.clone(),
             local: local.clone(),
@@ -330,6 +334,7 @@ pub(super) fn deep_clone(h: &Handle) -> Handle {
             children: children.iter().map(deep_clone).collect(),
             open: *open,
             filled: *filled,
+            held_empty_string: *held_empty_string,
         },
         XData::Attribute {
             prefix,
