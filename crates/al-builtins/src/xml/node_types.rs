@@ -64,7 +64,12 @@ pub(super) fn check_name(n: &str) -> Result<(), Signal> {
     }
 }
 
-pub(super) fn element_create_name(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
+pub(super) fn element_create_name(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    // A list among the content is new; a node alone is main's path and gives what `Add` gives.
+    if a[1..].iter().any(|v| list_nodes(v).is_some()) && node_as_content(a) {
+        assume(Assumption::XmlEmptyStringContent);
+        return create_with_node_content(c, a);
+    }
     let name = arg_text(a, 0)?;
     if a.len() == 1 {
         create_names::check_create_name(&name, create_names::Site::Element)?;
@@ -86,8 +91,8 @@ pub(super) fn element_create_name(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mu
 /// `Add(Node, Content...)`, the owner of what content does ([`add`]). Measured per fact on 27.5, 28.5 and 29.0, the same
 /// (corpus branch probe-10977-xml-attr-create-cells, not pushed, tests/al-language/xml/XmlEmptyStringAttrCreate.al, codeunit
 /// "LT Xml CreateVsAdd Tests": each cell run as `Create` and as `Add` on a new element, and the two are the same in every cell):
-/// the node kind (XmlText, XmlElement, XmlComment, XmlCData, XmlProcessingInstruction, XmlAttribute, an XmlNode that holds an
-/// element or a text); the node never attached, attached in another tree, attached then removed, the root of a document (a node
+/// the node kind (XmlText, XmlElement, XmlComment, XmlCData, XmlProcessingInstruction, XmlAttribute, an XmlNode that holds one
+/// of them; cells `X.N*`); the node never attached, attached in another tree, attached then removed, the root of a document (a node
 /// with a parent is copied, the others are taken over, so the variable points into the new element); the same variable twice or
 /// three times (the later ones are copies); nothing, an empty string, a text, an element, a text node or an attribute after it
 /// (a text after a text node is appended to that node); three or four node arguments. Gate: the second argument is such a node
@@ -97,7 +102,7 @@ fn node_as_content(a: &[Value]) -> bool {
     a.get(1).is_some_and(is_content_node) && a[2..].iter().all(|v| is_content_node(v) || is_plain_text(v))
 }
 
-/// An XML node variable of a kind measured as content: typed as its own kind, or an XmlNode that holds an element or a text; or an
+/// An XML node variable of a kind measured as content: typed as its own kind, or an XmlNode that holds one of those kinds; or an
 /// XmlNodeList that was assigned ([`list_content`]).
 fn is_content_node(v: &Value) -> bool {
     let Value::Library(name, h) = v else { return false };
@@ -108,16 +113,11 @@ fn is_content_node(v: &Value) -> bool {
         return false;
     }
     let k = kind(h);
-    match name.as_str() {
-        "XmlNode" => matches!(k, "XmlElement" | "XmlText"),
-        n => {
-            n == k
-                && matches!(
-                    k,
-                    "XmlText" | "XmlElement" | "XmlComment" | "XmlCData" | "XmlProcessingInstruction" | "XmlAttribute"
-                )
-        }
-    }
+    let measured = matches!(
+        k,
+        "XmlText" | "XmlElement" | "XmlComment" | "XmlCData" | "XmlProcessingInstruction" | "XmlAttribute"
+    );
+    measured && (name.as_str() == "XmlNode" || name.as_str() == k)
 }
 
 /// The nodes of an assigned XmlNodeList; `None` for every other value, also a list nobody assigned.
@@ -151,7 +151,7 @@ fn is_plain_text(v: &Value) -> bool {
     matches!(v, Value::Text(t) | Value::Code(t) if !t.has_marker() && !t.has_lone())
 }
 
-pub(super) fn element_create_ns(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+pub(super) fn element_create_ns(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
     if node_as_content(a) {
         assume(Assumption::XmlEmptyStringContent);
         return create_with_node_content(c, a);
