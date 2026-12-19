@@ -107,7 +107,7 @@ impl Session {
     /// `Ok(false)`: main's later branches follow). A shape BC's count of which no cell measures lands main's count.
     pub(super) fn land_over_empty_view(&mut self, st: &St, cause: Cause) -> Result<bool, Signal> {
         let Some(f) = self.facts(st)? else {
-            return Ok(false);
+            return self.landing_as_main_ran(st);
         };
         let main = main_runs(&f, cause);
         let measured = self.blank_row_measured(st);
@@ -127,6 +127,39 @@ impl Session {
         } else {
             self.second_new_line_landing(st)?;
         }
+        Ok(true)
+    }
+
+    /// A page `facts` does not own (a lookup, DelayedInsert on a list, an Unknown repeater, a tree): main's two landing branches
+    /// as they were, `runs_on_blank_record` and `list_without_line_on_empty_view`, so no shape main ran loses its run.
+    /// Delete with `main_runs` when the corpus bump pins the cells.
+    fn landing_as_main_ran(&mut self, st: &St) -> Result<bool, Signal> {
+        let object = st.borrow().object as usize;
+        let (edit, top_level, new_line) = {
+            let s = st.borrow();
+            (s.mode == PageMode::Edit, s.host.is_none(), s.new_line)
+        };
+        let page_type = self.engine.object_facts[object].page_type.clone();
+        let list = self.is_list(st);
+        let card = matches!(
+            page_type,
+            Some(al_ir::PageType::Card | al_ir::PageType::Document | al_ir::PageType::ListPlus)
+        ) && !list;
+        let worksheet_without_insert = page_type == Some(al_ir::PageType::Worksheet)
+            && self.tree_indentation(st).is_none()
+            && !self.repeater_says_editable(st)
+            && flag_denied(&self.engine(), object, "InsertAllowed").unwrap_or(false);
+        let mut runs = edit && top_level && self.has_source(st) && (card || worksheet_without_insert);
+        if !runs && edit && top_level && !new_line && page_type == Some(al_ir::PageType::List) {
+            runs = self.tree_indentation(st).is_none()
+                && self.has_source(st)
+                && self.repeater_line(st)? == RepeaterLine::Denied;
+        }
+        if !runs {
+            return Ok(false);
+        }
+        self.land_on_new_line_over_empty_view(st)?;
+        st.borrow_mut().set_no_row(NoRow::Blank);
         Ok(true)
     }
 
