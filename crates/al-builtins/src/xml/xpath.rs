@@ -643,7 +643,7 @@ pub(super) fn node_matches(h: &Handle, test: &Test, principal_attr: bool, ctx: &
 }
 
 pub(super) fn descendants(h: &Handle, out: &mut Vec<Handle>) {
-    for c in children_of(h) {
+    for c in observed_children(h) {
         out.push(c.clone());
         descendants(&c, out);
     }
@@ -659,7 +659,7 @@ pub(super) fn sort_dedup(mut v: Vec<Handle>, ctx: &XCtx) -> Vec<Handle> {
 pub(super) fn axis_nodes(node: &Handle, step: &Step, ctx: &XCtx) -> XRes<Vec<Handle>> {
     let mut cand: Vec<Handle> = Vec::new();
     match step.axis {
-        Axis::Child => cand = children_of(node),
+        Axis::Child => cand = observed_children(node),
         Axis::Descendant => descendants(node, &mut cand),
         Axis::DescendantOrSelf => {
             cand.push(node.clone());

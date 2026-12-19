@@ -77,8 +77,9 @@ pub(super) fn element_create_name(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mu
         children: Vec::new(),
         open: false,
         filled: false,
+        held_empty_string: false,
     });
-    insert(&el, None, content_nodes(&a[1..])?)?;
+    element_content(&a[1..])?.insert_into(&el, None)?;
     Ok(tagged("XmlElement", el))
 }
 
@@ -96,8 +97,9 @@ pub(super) fn element_create_ns(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut 
         children: Vec::new(),
         open: false,
         filled: false,
+        held_empty_string: false,
     });
-    insert(&el, None, content_nodes(&a[2..])?)?;
+    element_content(&a[2..])?.insert_into(&el, None)?;
     Ok(tagged("XmlElement", el))
 }
 

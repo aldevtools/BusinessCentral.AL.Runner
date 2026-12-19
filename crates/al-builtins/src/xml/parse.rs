@@ -544,6 +544,7 @@ impl Parser<'_> {
             children,
             open,
             filled: false,
+            held_empty_string: false,
         }))
     }
 

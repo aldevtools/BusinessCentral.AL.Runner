@@ -36,11 +36,10 @@ fn a_copy_of_it_keeps_that_answer() {
 }
 
 #[test]
-fn only_the_pinned_parsed_root_without_attributes_answers_no() {
-    // The pin's element is a parsed root with no attribute and no namespace; a nested one, one with an attribute and a
-    // namespaced one are not measured and answer from their children.
+fn a_nested_one_one_with_an_attribute_and_a_namespaced_one_answer_no_too() {
+    // Measured on BC 27.5, 28.5 and 29.0 (corpus-pr2393:"LT PnA Xml Empty Text" `read3`..`read5`; flagged xml-empty-string-content).
     let r = run("XmlDocument.ReadFrom('<r><a></a></r>', Doc); Doc.GetRoot(R); R.SelectSingleNode('a', N); S := Format(N.AsXmlElement().IsEmpty());
          XmlDocument.ReadFrom('<a x=\"1\"></a>', Doc); Doc.GetRoot(E); S += ' ' + Format(E.IsEmpty());
          XmlDocument.ReadFrom('<p:a xmlns:p=\"u\"></p:a>', Doc); Doc.GetRoot(E); S += ' ' + Format(E.IsEmpty()); exit(S);");
-    assert_eq!(r, "Yes Yes Yes");
+    assert_eq!(r, "No No No");
 }

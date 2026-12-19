@@ -799,8 +799,9 @@ impl Render<'_> {
                     children,
                     open,
                     filled,
+                    held_empty_string,
                 } => Ok(format!(
-                    "element {} attributes {} children {} open {open} filled {filled}",
+                    "element {} attributes {} children {} open {open} filled {filled} held {held_empty_string}",
                     content(&(prefix, local, ns)),
                     kids(self, attrs)?,
                     kids(self, children)?

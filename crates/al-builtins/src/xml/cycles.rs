@@ -152,6 +152,7 @@ mod tests {
             children: Vec::new(),
             open: false,
             filled: false,
+            held_empty_string: false,
         })
     }
 
