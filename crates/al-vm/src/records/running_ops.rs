@@ -11,9 +11,11 @@
 
 use crate::Session;
 use crate::records::Rec;
-use al_builtins::record_op::RecordOp;
+use crate::records::insert_delete_xrec::CallKind;
+use crate::records::write_call_xrec::outer_record_miss;
 use crate::state::WriteOfAl;
 use al_builtins::native::Signal;
+use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RecordState, Value};
 use al_data::TableDef;
 use std::cell::{Cell, RefCell};
@@ -34,19 +36,28 @@ pub(crate) struct OpFacts {
     pub(crate) of_al: bool,
     /// The statement's return value is used (`if not R.Modify(true)`): no cell has an outer statement of that form.
     pub(crate) guarded: bool,
+    /// The record is a normal one in the shape the cells run: no filter form, whole write, temporary or marked record
+    /// ([`outer_record_miss`]).
+    pub(crate) record_ok: bool,
 }
 
 impl OpFacts {
-    /// A single `Insert(true)`, `Modify(true)`, `Delete(true)` or `Rename` statement of AL code whose result nobody reads, the
-    /// outer operations of the nested cells (corpus PR 2358, `XRecVarTransferObjects.al:621-:641`).
-    pub(crate) fn statement(&self) -> bool {
+    /// A statement of AL code on an ordinary record, `Insert`, `Modify`, `Delete` or `Rename`, whose result nobody reads, with
+    /// either RunTrigger value: the nested statements of the key-first cells (corpus PR 2358, `EI_R1V_InsOther_NoTrig`).
+    pub(crate) fn nested_shape(&self) -> bool {
         self.of_al
+            && self.record_ok
             && !self.guarded
-            && self.run_trigger
             && matches!(
                 self.method,
                 RecordOp::Insert | RecordOp::Modify | RecordOp::Delete | RecordOp::Rename
             )
+    }
+
+    /// A single `Insert(true)`, `Modify(true)`, `Delete(true)` or `Rename` statement of that shape, the outer operations of the
+    /// nested cells (corpus PR 2358, `XRecVarTransferObjects.al:621-:641`).
+    pub(crate) fn statement(&self) -> bool {
+        self.nested_shape() && self.run_trigger
     }
 }
 
@@ -57,13 +68,10 @@ impl OpFacts {
 pub(crate) struct Served {
     pub(crate) insert: bool,
     pub(crate) modify: bool,
-    pub(crate) other: bool,
-}
-
-impl Served {
-    pub(crate) fn any(self) -> bool {
-        self.insert || self.modify || self.other
-    }
+    /// A nested statement of any of the four kinds, host and record admitted but a record method outside the measured acts may
+    /// have touched Rec (the statement's own `Insert` or `Rename` on Rec does): the key's error before the SystemId's
+    /// (`key_first_insert`; cells `EI_R1V_RenOther`, `EI_R1V_InsOther_NoTrig`) does not read an xRec.
+    pub(crate) key: bool,
 }
 
 /// One running operation: the table, the record it runs on, the frame depth it started at and its [`OpFacts`]. The row it
@@ -119,11 +127,24 @@ impl Session {
                 RecordOp::Rename => self.tx.rename_from_al,
                 _ => false,
             };
+            let kind = match method {
+                RecordOp::Insert => CallKind::Insert,
+                RecordOp::Modify => CallKind::Modify,
+                RecordOp::Rename => CallKind::Rename,
+                _ => CallKind::Delete,
+            };
             let facts = OpFacts {
                 method,
                 run_trigger: method == RecordOp::Rename || matches!(args.first(), Some(Value::Boolean(true))),
                 of_al,
                 guarded: self.ret_used,
+                record_ok: outer_record_miss(
+                    kind,
+                    &rec.borrow(),
+                    false,
+                    kind == CallKind::Insert || kind == CallKind::Delete,
+                )
+                .is_ok(),
             };
             self.begin_operation(rec, facts)
         })
@@ -135,8 +156,8 @@ impl Session {
     /// the gate admits under the operations of its table is noted on them ([`Served`]).
     fn begin_operation(&self, rec: &Rec, facts: OpFacts) -> RunningOpGuard {
         let table = rec.borrow().table;
-        if facts.statement() {
-            self.serve_nested_statement(table, rec, facts.method);
+        if facts.nested_shape() {
+            self.serve_nested_statement(table, rec, &facts);
         }
         let op = Rc::new(RunningOp {
             table,
@@ -154,26 +175,28 @@ impl Session {
 
     /// Notes the statement `method` on `rec` as served on every operation of its table that runs above it, when the gate admits it
     /// (`Session::nested_statement_miss`). With no such operation there is nothing to note.
-    fn serve_nested_statement(&self, table: u32, rec: &Rec, method: RecordOp) {
+    fn serve_nested_statement(&self, table: u32, rec: &Rec, nested: &OpFacts) {
         let depth = self.frames.len();
         let above = |o: &Rc<RunningOp>| o.depth != depth && o.table == table;
         if !self.running_ops.borrow().iter().any(above) {
             return;
         }
-        let admitted = self
-            .test_method_below(depth)
-            .and_then(|test| self.nested_statement_miss(test, table as usize, rec))
-            .is_ok();
-        if admitted {
-            for op in self.running_ops.borrow().iter().filter(|o| above(o)) {
-                let mut served = op.served.get();
-                match method {
-                    RecordOp::Insert => served.insert = true,
-                    RecordOp::Modify => served.modify = true,
-                    _ => served.other = true,
-                }
-                op.served.set(served);
+        let miss = |touched_ok| {
+            self.test_method_below(depth)
+                .and_then(|test| self.nested_statement_miss(test, table as usize, rec, touched_ok))
+                .is_ok()
+        };
+        let (admitted, key) = (miss(false), miss(true));
+        for op in self.running_ops.borrow().iter().filter(|o| above(o)) {
+            let mut served = op.served.get();
+            served.key |= key;
+            let admitted = admitted && nested.run_trigger;
+            match nested.method {
+                RecordOp::Insert => served.insert |= admitted,
+                RecordOp::Modify => served.modify |= admitted,
+                _ => {}
             }
+            op.served.set(served);
         }
     }
 
@@ -219,6 +242,6 @@ impl Session {
     /// whose nested statement was served.
     pub(crate) fn key_first_insert(&self, rec: &Rec) -> bool {
         self.operation_on(rec)
-            .is_some_and(|(facts, served)| facts.statement() && facts.method == RecordOp::Insert && served.any())
+            .is_some_and(|(facts, served)| facts.statement() && facts.method == RecordOp::Insert && served.key)
     }
 }

@@ -793,6 +793,21 @@ impl Drop for WriteCallGuard {
     }
 }
 
+/// The facts of the record a call of `kind` runs on that no frame decides (`record_miss`; a `Modify` also admits the filter forms
+/// of [`caller_group_2_measured`]). `statement`: a single `Insert(true)` or `Delete(true)`. Read by [`Session::write_call_miss`]
+/// and, at the entry of every operation, for `OpFacts::record_ok`.
+pub(crate) fn outer_record_miss(
+    kind: CallKind,
+    r: &RecordState,
+    delete_all: bool,
+    statement: bool,
+) -> Result<(), ExtXrecMiss> {
+    match record_miss(r, delete_all, statement || !r.fields_from_other, statement) {
+        Err(ExtXrecMiss::Filters) if kind == CallKind::Modify && caller_group_2_measured(r) => Ok(()),
+        other => other,
+    }
+}
+
 /// Filters the caller set before a `Modify(true)` in filter group 2, which corpus PR 1938 measures (XRecCallShapesTests.al
 /// `RunFg` shapes 4 and 5, `Flt_TabM_CallerFilterGroup2_*` :2349-2359, `Flt_ExtBM_*`, `Flt_ExtAM_*`, `Flt_SubBM_*`,
 /// `Flt_SubAM_*` to :2609): a normal record, a `SetRange` of one value in group 0 and one in group 2, the current group 2
@@ -861,15 +876,11 @@ impl Session {
         let statement = matches!(kind, CallKind::Insert | CallKind::Delete) && run_trigger && !delete_all;
         if statement {
             let test = self.test_method_below(self.frames.len())?;
-            self.nested_statement_miss(test, table, caller)?;
+            self.nested_statement_miss(test, table, caller, false)?;
         } else {
             self.call_site_miss(kind, table)?;
         }
-        let r = caller.borrow();
-        match record_miss(&r, delete_all, statement || !r.fields_from_other, statement) {
-            Err(ExtXrecMiss::Filters) if kind == CallKind::Modify && caller_group_2_measured(&r) => Ok(()),
-            other => other,
-        }
+        outer_record_miss(kind, &caller.borrow(), delete_all, statement)
     }
 
     /// Opens the call of `kind` on `rec`, whose xRec is a copy of `fields`, when [`Self::write_call_miss`] admits it; `None`
@@ -1002,7 +1013,17 @@ impl Session {
     /// for a local record or Rec, handed on by `var` or by value, through one or two procedures, on the row of the running
     /// operation and on another (rule 1 of the cells: `EI_L1V_InsOther`, `EM_R1V_ModOther`, `ED_R2V_DelOther`; the row only
     /// decides the error of the statement, which the database raises).
-    pub(crate) fn nested_statement_miss(&self, test: usize, table: usize, caller: &Rec) -> Result<(), ExtXrecMiss> {
+    ///
+    /// `touched_ok`: a call that a record method outside [`MEASURED_ACTS`] touched does not refuse (the nested statement's own
+    /// `Insert` or `Rename` on Rec touches it). It admits the host and the record, not an xRec: the answer of the key's error
+    /// before the SystemId's does not read the xRec (`OpFacts`, `Served::key`).
+    pub(crate) fn nested_statement_miss(
+        &self,
+        test: usize,
+        table: usize,
+        caller: &Rec,
+        touched_ok: bool,
+    ) -> Result<(), ExtXrecMiss> {
         let (table_index, table) = (table, u32::try_from(table).ok());
         let ops = self.running_ops.borrow();
         // The operations of this table that run above the statement: its own registration, at its own depth, is no operation to it.
@@ -1034,7 +1055,10 @@ impl Session {
         // (cells `*_Same`, `*_Other`, `*_L1V`, `*_L1B`, `*_R1B`, `*_L2V`, `*_L2B`).
         let mut newest = None;
         for op in operations {
-            let admitted = calls.iter().any(|c| c.handle == op.handle() && c.depth == op.depth);
+            // An Insert or Delete opened its call at this depth; a Modify or Rename opens none under `Codeunit.Run`'s OnRun
+            // (`call_site_miss`), the cells' outer statement, so its record facts (`OpFacts::record_ok`) admit it.
+            let admitted = matches!(op.facts.method, RecordOp::Modify | RecordOp::Rename)
+                || calls.iter().any(|c| c.handle == op.handle() && c.depth == op.depth);
             if !op.facts.statement() || !admitted {
                 return Err(ExtXrecMiss::NestedCall);
             }
@@ -1045,7 +1069,7 @@ impl Session {
             .filter(|c| same_table(c.rec.upgrade().and_then(|rc| table_of(&rc)), table));
         for c in running {
             let normal = c.rec.upgrade().is_some_and(|rc| !rc.borrow().temporary);
-            if !matches!(c.scope, CallScope::Statement) || !normal || c.touched.get() {
+            if !matches!(c.scope, CallScope::Statement) || !normal || (c.touched.get() && !touched_ok) {
                 return Err(ExtXrecMiss::NestedCall);
             }
         }
