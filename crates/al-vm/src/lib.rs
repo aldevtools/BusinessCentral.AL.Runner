@@ -57,6 +57,7 @@ mod ctx;
 mod debug;
 mod exec;
 mod interp;
+mod isolated_commit;
 mod isolated_storage_reads;
 pub use baseline::{Baseline, NotShared, SharedBaseline, SkippedInstall};
 pub use capture::{

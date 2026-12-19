@@ -444,7 +444,9 @@ impl Session {
             self.events.subscriber_stack.push(recursion_text);
             self.raise_watch_subscriber(Some((s.object, s.routine)));
             self.runner_log_subscriber(isolate, true);
+            self.isolated_subscriber_enter(before);
             let called = self.call(s.object, s.routine, inst, call_args);
+            let isolated_frame = self.isolated_subscriber_leave(isolate);
             self.runner_log_subscriber(isolate, false);
             self.raise_watch_subscriber(None);
             self.events.subscriber_stack.pop();
@@ -463,7 +465,9 @@ impl Session {
                 Err(Signal::Error(e)) if isolate => {
                     // The subscriber's own transaction is gone with its writes, and so are its writes of demo tables (al-runner
                     // issue 9277). Put back as they were, not rolled back to the last commit: `isolate` reads pending rows only.
-                    (self.store, self.demo_written) = before.expect("snapshot taken when isolating");
+                    // What it committed itself stays in the measured shape (`isolated_commit.rs`).
+                    let frame = isolated_frame.expect("frame pushed when isolating");
+                    (self.store, self.demo_written) = self.isolated_subscriber_restore(frame);
                     self.tx.phase = phase;
                     self.catch_error(*e, crate::caught_errors::TrappedBy::IsolatedSubscriber)?;
                     continue;

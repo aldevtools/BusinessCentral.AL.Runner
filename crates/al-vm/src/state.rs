@@ -778,6 +778,8 @@ pub(crate) struct EventState {
     /// the shapes whose event recursion error text is pinned, `None` for another (the call-depth error names event
     /// recursion when any is on the stack).
     pub(crate) subscriber_stack: Vec<Option<(usize, usize, usize)>>,
+    /// The isolated event subscribers that run, innermost last, with what an error of each puts back (`isolated_commit.rs`).
+    pub(crate) isolated_subscribers: Vec<crate::isolated_commit::IsolatedFrame>,
     /// Set by `finish_call` just before the call, taken by the callee's frame (`Frame::var_lens`).
     pub(crate) next_var_lens: Vec<Option<i32>>,
     /// Set by `finish_call` just before the call, taken by the callee's frame (`Frame::var_codeunits`).

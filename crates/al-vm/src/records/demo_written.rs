@@ -43,4 +43,9 @@ impl DemoWritten {
     pub(crate) fn rollback(&mut self) {
         self.now = self.committed.clone();
     }
+
+    /// Whether the written demo tables that stand are those of `other` (`isolated_commit.rs`: no demo write since).
+    pub(crate) fn same_writes(&self, other: &DemoWritten) -> bool {
+        self.now == other.now
+    }
 }
