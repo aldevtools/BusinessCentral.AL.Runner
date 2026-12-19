@@ -730,7 +730,7 @@ impl Session {
         if o >= i || i != self.frames.len() {
             return None;
         }
-        let measured = runs.len() < NESTED_VALIDATES_MEASURED
+        let structure_measured = runs.len() < NESTED_VALIDATES_MEASURED
             && runs.iter().all(|r| Rc::ptr_eq(&r.xrec, &first.xrec))
             && first.site == from_al
             && first.with_value
@@ -738,12 +738,21 @@ impl Session {
             && self.field_on_validate_at(table, o)
             && i - o - 1 <= super::running_call_xrec::NESTING_PROCEDURES_MEASURED
             && self.own_procedures_between(table, o, i)
-            && ((o + 1)..i).all(|d| self.routine_at(d).1.attributes.is_empty())
+            && ((o + 1)..i).all(|d| self.routine_at(d).1.attributes.is_empty());
+        let measured = structure_measured
             && Self::buffer_of_own_insert(&rec.borrow())
             && self.buffer_version_measured(&rec.borrow(), first.depth, &runs)
             && super::XrecView::of(&rec.borrow()).untouched()
             && super::XrecView::of(&first.xrec.borrow()).untouched();
-        (measured && assumptions::hit(Assumption::XrecOneAcrossNestedValidate)).then(|| first.xrec.clone())
+        if measured {
+            return assumptions::hit(Assumption::XrecOneAcrossNestedValidate).then(|| first.xrec.clone());
+        }
+        // The view cells (R4, corpus PR 2398 `NestS1`..`NestS6` of XRecViewNestedValidate.al, a record read by Get, a view of
+        // the caller's and of any reader's change): the nest, called by the table's own OnValidate triggers alone, hands the one xRec of the
+        // outermost Validate, whatever view a reader gave it before; every other fact is those above.
+        let nest_of_own_triggers = runs.iter().all(|r| r.only_own_trigger_validates && !r.whole_write);
+        (structure_measured && nest_of_own_triggers && assumptions::hit(Assumption::XrecValidateEventFieldKinds))
+            .then(|| first.xrec.clone())
     }
 
     /// Whether the buffer `r` of the nest whose outermost Validate's trigger runs in frame `o` (the nest's Validates `runs`)

@@ -138,6 +138,9 @@ impl Session {
                     | RtType::Text(_)
                     | RtType::Decimal
                     | RtType::Date
+                    | RtType::DateTime
+                    | RtType::Duration
+                    | RtType::Integer
                     | RtType::Boolean
                     | RtType::Option(_)
                     | RtType::Enum(_)
@@ -170,7 +173,10 @@ impl Session {
         let xrec = nested
             .or(call_xrec)
             .unwrap_or_else(|| Self::validate_xrec_handle(rec, before));
-        let shares_view = hands_own_xrec && self.validate_xrec_view(t, rec, &xrec, field)?;
+        // A Validate that the table's own OnInsert, OnModify, OnRename or OnDelete runs keeps main's xRec and view (R6 is not built
+        // on: corpus PR 2398 `Trg*` cannot tell a by-value subscriber's view on a temporary variable from a buffer's).
+        let shares_view =
+            hands_own_xrec && self.write_calls_on(rec) == 0 && self.validate_xrec_view(t, rec, &xrec, field)?;
         let start = ValidateStart {
             entry,
             with_value,
@@ -202,21 +208,6 @@ impl Session {
         field: &al_ir::Field,
     ) -> Result<bool, Signal> {
         if !Self::field_class_measured(field) {
-            return Ok(false);
-        }
-        // The cells hold a field with no table extension validate trigger, or with one OnBeforeValidate and one OnAfterValidate
-        // in one table extension (`Aux_*`, `PreName_*`: "XV Row Ext"); triggers of two extension objects, or two of one kind, keep
-        // main's xRec and view (cells wanted: handoffs/cells-10963-two-extensions.md).
-        let mut ext_objects = field
-            .ext_before_validate
-            .iter()
-            .chain(&field.ext_after_validate)
-            .map(|&(o, _)| o);
-        let first = ext_objects.next();
-        if field.ext_before_validate.len() > 1
-            || field.ext_after_validate.len() > 1
-            || ext_objects.any(|o| Some(o) != first)
-        {
             return Ok(false);
         }
         if !rec.borrow().temporary {
@@ -384,6 +375,9 @@ impl Session {
             && sub.by_var.first() == Some(&true)
             && calls
             && self.table_or_its_extension(object, table)
+            // A Validate that the table's own OnInsert, OnModify, OnRename or OnDelete runs keeps main's answer: the cells
+            // (R6, corpus PR 2398 `Trg*_`) do not tell a by-value subscriber's view on a temporary variable from a buffer's.
+            && self.write_calls_on(rc) == 0
             && (untouched
                 || (ev.after && (self.changed_after_before_event(run, rc) || self.validated_by_own_trigger(run, rc))));
         // Every cell of assumption `xrec-table-proc-routes` validates by `Record.Validate` from its test codeunit's own
