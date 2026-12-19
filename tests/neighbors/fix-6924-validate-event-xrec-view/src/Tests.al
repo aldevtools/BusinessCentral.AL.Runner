@@ -701,7 +701,7 @@ codeunit 56367 "NVX Refused 6"
         Util.Check('A ' + Log.Fmt(Before) + ' | ' + Log.Fmt(R) + ' ## S ' + Log.Fmt(After));
     end;
 
-    // A procedure that stores the whole record into xRec (`xRec := Rec`): as on main, not marked (cells AsgRc_*).
+    // A procedure that stores the whole record into xRec (`xRec := Rec`): every later reader sees the stored values, StoreW included.
     [Test]
     procedure Kind_ProcedureStoresWholeXRec()
     var
@@ -712,7 +712,7 @@ codeunit 56367 "NVX Refused 6"
         R.Get('A');
         Before := R;
         R.Validate(StoreW, 'x');
-        Util.Check('A ' + Log.Fmt(Before) + ' | ' + Log.Fmt(R) + ' ## S ' + Log.Fmt(Before));
+        Util.Check('A ' + Log.Fmt(Before) + ' | ' + Log.Fmt(R) + ' ## S ' + Log.Fmt(R));
     end;
 
     // A table procedure called on Rec from the OnBeforeValidate and OnAfterValidate triggers of a table extension reads the

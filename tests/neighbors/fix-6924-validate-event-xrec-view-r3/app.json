@@ -5,7 +5,7 @@
   "version": "1.0.0.0",
   "platform": "27.0.0.0",
   "application": "27.0.0.0",
-  "runtime": "17.1",
+  "runtime": "16.1",
   "target": "Cloud",
   "idRanges": [ { "from": 89400, "to": 89499 } ],
   "dependencies": []

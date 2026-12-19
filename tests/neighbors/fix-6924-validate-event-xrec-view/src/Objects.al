@@ -37,14 +37,14 @@ table 56350 "NVX Row"
             FieldClass = FlowField;
             CalcFormula = count("NVX Row" where(Val = field(Val)));
         }
-        field(23; NestOne; Code[20])
+        field(27; NestOne; Code[20])
         {
             trigger OnValidate()
             begin
                 Validate(Man, 'm');
             end;
         }
-        field(24; NestFive; Code[20])
+        field(28; NestFive; Code[20])
         {
             trigger OnValidate()
             begin
@@ -56,7 +56,7 @@ table 56350 "NVX Row"
             end;
         }
         field(25; ExtT; Code[20]) { }
-        field(26; ExtOther; Code[20]) { }
+        field(29; ExtOther; Code[20]) { }
         field(14; TrigSingle; Code[20])
         {
             trigger OnValidate()
@@ -230,7 +230,7 @@ codeunit 56352 "NVX Log"
 
     procedure Fmt(R: Record "NVX Row"): Text
     begin
-        exit(R."Code" + '/' + R.Val + '/' + R.Name + '/' + R.Trig + '/' + R.Guarded + '/' + R.OnlyRec + '/' + R.Two + '/' + R.Series + '/' + R.Pre + '/' + R.Man + '/' + R.Help + '/' + R.Chg + '/' + R.Own + '/' + R.ExtPlain + '/' + R.ExtTrig + '/' + R.ExtSingle);
+        exit(R."Code" + '/' + R.Val + '/' + R.Name + '/' + R.Trig + '/' + R.Guarded + '/' + R.OnlyRec + '/' + R.Two + '/' + R.Series + '/' + R.Pre + '/' + R.Man + '/' + R.Help + '/' + R.Chg + '/' + R.Own + '/' + R.ExtPlain + '/' + R.ExtTrig + '/' + R.ExtSingle + '/' + R.StoreW);
     end;
 
     procedure View(var R: Record "NVX Row"): Text
@@ -325,7 +325,8 @@ codeunit 56353 "NVX Subs"
         Log.Put('S ' + Log.Fmt(xRec));
     end;
 
-    // A store of the whole record (`xRec := Rec`): not marked, as on main (cells AsgRc_* of corpus PR 2398).
+    // A store of the whole record (`xRec := Rec`): the subscriber reads the stored record afterwards, StoreW being the one field
+    // that differs between Rec and the before-image (cells H1_*_RC, _NM and _VW of corpus PR 2401).
     [EventSubscriber(ObjectType::Table, Database::"NVX Row", 'OnAfterValidateEvent', 'StoreW', false, false)]
     local procedure AfterStoreW(var Rec: Record "NVX Row"; var xRec: Record "NVX Row"; CurrFieldNo: Integer)
     var
