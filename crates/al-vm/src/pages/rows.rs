@@ -341,6 +341,25 @@ impl Session {
         Ok(())
     }
 
+    /// The one read of a row the client takes into its window, for the open and for the walk past the window
+    /// (`long_view.rs`): the row's key and stored fields, then OnAfterGetRecord, then the expression columns `controls`
+    /// (`row_expr_controls`) and what the row shows.
+    pub(super) fn read_row_into_window(
+        &mut self,
+        st: &St,
+        controls: Option<&[usize]>,
+    ) -> Result<crate::pages::WindowRow, Signal> {
+        let rec = self.page_rec(st);
+        let key = self.row_key(&rec)?;
+        let stored = rec.borrow().fields.to_vec();
+        self.populate_window_row(st)?;
+        if let Some(controls) = controls {
+            self.note_row_exprs(st, key.clone(), controls)?;
+        }
+        let shown = rec.borrow().fields.to_vec();
+        Ok(crate::pages::WindowRow { key, stored, shown })
+    }
+
     /// Populates the current row: the control expressions, then OnAfterGetRecord.
     pub(super) fn populate_current(&mut self, st: &St) -> Result<(), Signal> {
         st.borrow_mut().dirty = false;
@@ -482,21 +501,10 @@ impl Session {
         let row_exprs = self.row_expr_controls(st);
         {
             let mut s = st.borrow_mut();
-            s.row_exprs.clear();
-            s.row_exprs_live = row_exprs.is_some();
+            s.reset_row_exprs(row_exprs.is_some());
         }
         for i in 0..Self::WINDOW {
-            let key = self.row_key(&rec)?;
-            let stored = rec.borrow().fields.to_vec();
-            self.populate_window_row(st)?;
-            if let Some(controls) = &row_exprs {
-                self.note_row_exprs(st, key.clone(), controls)?;
-            }
-            keys.push(crate::pages::WindowRow {
-                key,
-                stored,
-                shown: rec.borrow().fields.to_vec(),
-            });
+            keys.push(self.read_row_into_window(st, row_exprs.as_deref().map(Vec::as_slice))?);
             if i + 1 == Self::WINDOW {
                 break;
             }
@@ -1955,7 +1963,21 @@ impl Session {
         self.read_client_row(st, idx)
     }
 
+    /// A move of the page. After a walk of `Last` over function columns, Previous, Next and First run them (cells
+    /// LastOnLongListFnColumnCounts.al); no other move does (`LastWalk::on_move`).
     pub(super) fn page_move_inner(&mut self, st: &St, how: PageMethod) -> Result<bool, Signal> {
+        let runs_columns = matches!(how, PageMethod::Next | PageMethod::Previous | PageMethod::First);
+        if let Some(w) = st.borrow_mut().last_walk.as_mut() {
+            w.on_move = runs_columns;
+        }
+        let moved = self.page_move_steps(st, how);
+        if let Some(w) = st.borrow_mut().last_walk.as_mut() {
+            w.on_move = false;
+        }
+        moved
+    }
+
+    fn page_move_steps(&mut self, st: &St, how: PageMethod) -> Result<bool, Signal> {
         self.refuse_descending_filtered_find_move(st)?;
         if st.borrow().window_top_unread {
             if how == PageMethod::First {
@@ -2071,6 +2093,14 @@ impl Session {
     pub(super) fn page_go_to_key(&mut self, st: &St, key: &mut [Value]) -> Result<Value, Signal> {
         if !self.has_source(st) {
             return unsupported("GoToKey on a page without a source table");
+        }
+        // The one rule of GoToKey and GoToRecord on a long list is the GoToKey owner's of the corpus bump (probe cells GoToKey
+        // steps, LastOnLongListGoToAfterLast.al); until it lands, a list keeps main's answer: main answers after a `Last` of 21 to 39
+        // rows (one block) and refuses the `Last` of a second block, which is where a walk over function columns refuses.
+        if st.borrow().last_walk.as_ref().is_some_and(|w| w.past_main_block) {
+            return unsupported(
+                "GoToKey or GoToRecord after Last walked a list with a function column (the function's calls of that step wait for the GoToKey rule)",
+            );
         }
         let result_used = self.ret_used;
         // A TestPart raises when the key has the wrong number of fields, and when the key is
