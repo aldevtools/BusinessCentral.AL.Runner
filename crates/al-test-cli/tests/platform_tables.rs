@@ -1501,8 +1501,11 @@ codeunit 50000 "T" { Subtype = Test;
 
 /// A tableextension `modify(..) { TableRelation }` on a field whose base relation is unconditional: the Field row keeps
 /// the base's table when the extension adds an unconditional relation (corpus:"Test TableExt Field Relation"/TableExt_ModifyTableRelation_Unconditional_ValidateUsesWhichTable)
-/// or a conditional one with an else arm (corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseUnconditional_ExtElseArm_XY). With an extension relation without an else arm it keeps it too, and its RelationFieldNo is 0,
-/// both through assumption `relation-field-no-without-field` (corpus PR 2287: FieldRelationFieldNoMoreShapes.al, FieldTable_Modify_VendorThenVendor and FieldTable_Modify_VendorThenConditional).
+/// or a conditional one with an else arm (corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseUnconditional_ExtElseArm_XY). Its RelationFieldNo is 0
+/// through assumption `relation-field-no-without-field` (corpus PR 2287: FieldRelationFieldNoMoreShapes.al, FieldTable_Modify_VendorThenVendor).
+/// An extension relation without an else arm over a relation onto a table of the same app: the only cell of that shape,
+/// FieldTable_Modify_VendorThenConditional, relates to a table of Base Application, so no measured family holds it and the
+/// row keeps main's refusal (owner's decision on PR 10861, 2026-12-18).
 /// A conditional base relation reads 0 (corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseConditional_ExtUnconditional_XY, corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseElseArm_ExtConditional_XY, corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_TwoExtensions_Conditional_XY, corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_TwoExtensions_Unconditional_XY).
 /// A base relation that names a field, its table's key field or another, and an extension relation that ends in a condition:
 /// no cell (FieldTable_Modify_VendorThenConditional names no field), so the row is refused, as main does.
@@ -1530,14 +1533,15 @@ codeunit 50000 "T" { Subtype = Test;
     passes(&o, "Uncond");
     passes(&o, "ElseArm");
     let hits = ext_event_hits(src, None);
-    for name in ["UncondFieldNo", "NoElse"] {
-        let (_, o, ids) = hits.iter().find(|(n, _, _)| n == name).expect(name);
-        assert_eq!(*o, Outcome::Pass, "{name}: {o:?}");
-        assert_eq!(*ids, ["relation-field-no-without-field"], "{name}");
-    }
+    let (_, o_field_no, ids) = hits
+        .iter()
+        .find(|(n, _, _)| n == "UncondFieldNo")
+        .expect("UncondFieldNo");
+    assert_eq!(*o_field_no, Outcome::Pass, "UncondFieldNo: {o_field_no:?}");
+    assert_eq!(*ids, ["relation-field-no-without-field"], "UncondFieldNo");
     // A conditional base relation reads 0 whatever the extension adds (:368, :409, :450, :491).
     passes(&o, "CondBase");
-    for name in ["KeyFieldNoElse", "OtherFieldNoElse"] {
+    for name in ["NoElse", "KeyFieldNoElse", "OtherFieldNoElse"] {
         let why = not_run(&o, name);
         assert!(why.contains("ends in a condition"), "{name}: {why}");
     }
