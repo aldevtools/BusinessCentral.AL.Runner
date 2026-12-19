@@ -173,10 +173,8 @@ impl Session {
         let xrec = nested
             .or(call_xrec)
             .unwrap_or_else(|| Self::validate_xrec_handle(rec, before));
-        // A Validate that the table's own OnInsert, OnModify, OnRename or OnDelete runs keeps main's xRec and view (R6 is not built
-        // on: corpus PR 2398 `Trg*` cannot tell a by-value subscriber's view on a temporary variable from a buffer's).
         let shares_view =
-            hands_own_xrec && self.write_calls_on(rec) == 0 && self.validate_xrec_view(t, rec, &xrec, field)?;
+            hands_own_xrec && !self.write_runs_on(rec) && self.validate_xrec_view(t, rec, &xrec, field)?;
         let start = ValidateStart {
             entry,
             with_value,
@@ -231,6 +229,33 @@ impl Session {
             x.view_assumption = Some(Assumption::XrecValidateEventTemporaryView);
         }
         Ok(false)
+    }
+
+    /// Whether a write of `rec` runs: an Insert, Modify, Rename or Delete call `write_call_xrec.rs` admitted (also while its
+    /// events run), or a table-level trigger (no field trigger) of the record's table or of one of its table extensions in a
+    /// running frame whose instance holds `rec` as Rec. The second half is what the first cannot say: a call on a view
+    /// `write_call_miss` does not admit (marks, MarkedOnly, another key) opens no `WriteCall`. The one question of the three
+    /// sites that give a Validate's xRec its measured view (`validate_start`, `validate_event_xrec`,
+    /// `validate_event_by_value_view`): a Validate under such a write keeps main's xRec and view. Its rule (R6,
+    /// record/validate/XRecViewValidateFromTableTrigger.al of corpus PR 2398, `Trg*`: the trigger's xRec, a by-value
+    /// subscriber on a temporary variable counting the stored table's rows) is not built.
+    pub(super) fn write_runs_on(&self, rec: &Rec) -> bool {
+        if self.write_calls_on(rec) != 0 {
+            return true;
+        }
+        let table = rec.borrow().table as usize;
+        let table_trigger = |d: usize| {
+            let (o, r) = self.routine_at(d);
+            r.is_trigger
+                && r.field.is_none()
+                && matches!(o.kind, ObjKind::Table | ObjKind::TableExtension)
+                && self.table_or_its_extension(self.frames[d], table)
+        };
+        let triggers: Vec<usize> = (0..self.frames.len().min(self.call_stack.len()))
+            .filter(|&d| table_trigger(d))
+            .map(|d| self.frames[d])
+            .collect();
+        !triggers.is_empty() && self.running_xrecs(table, rec).iter().any(|(o, _)| triggers.contains(o))
     }
 
     /// Whether `x` has the default view: no filter, no RunPageLink filter, filter group 0, no marks, not MarkedOnly, the primary
@@ -375,9 +400,7 @@ impl Session {
             && sub.by_var.first() == Some(&true)
             && calls
             && self.table_or_its_extension(object, table)
-            // A Validate that the table's own OnInsert, OnModify, OnRename or OnDelete runs keeps main's answer: the cells
-            // (R6, corpus PR 2398 `Trg*_`) do not tell a by-value subscriber's view on a temporary variable from a buffer's.
-            && self.write_calls_on(rc) == 0
+            && !self.write_runs_on(rc)
             && (untouched
                 || (ev.after && (self.changed_after_before_event(run, rc) || self.validated_by_own_trigger(run, rc))));
         // Every cell of assumption `xrec-table-proc-routes` validates by `Record.Validate` from its test codeunit's own

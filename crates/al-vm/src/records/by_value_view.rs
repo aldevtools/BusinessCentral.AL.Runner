@@ -403,7 +403,7 @@ impl Session {
             .validate_events
             .last()
             .is_some_and(|e| e.raised_on(source) && e.class_measured() && e.depth_is(self.call_stack.len()));
-        if !raised || arg != EventArg::Main || s.unpinned_buffer.is_some() || self.write_calls_on(source) != 0 {
+        if !raised || arg != EventArg::Main || s.unpinned_buffer.is_some() || self.write_runs_on(source) {
             return false;
         }
         let mut c = copy.borrow_mut();
