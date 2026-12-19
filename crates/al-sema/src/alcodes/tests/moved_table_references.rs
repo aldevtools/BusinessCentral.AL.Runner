@@ -267,6 +267,35 @@ fn the_unmeasured_neighbors_give_no_al0797() {
     );
 }
 
+// A table of the name in view is found by the fold name resolution uses (Unicode lower case), not by ASCII case alone: the
+// Moved `Über Row` of `lib` and the table `über Row` of `live` are one name, so the name finds `live`'s table.
+#[test]
+fn the_table_of_a_name_in_view_is_found_with_the_fold_of_name_resolution() {
+    let lib = app("lib", &[], &[moved(MOVED).replace("Moved Row", "Über Row")]);
+    let live = |name: &str| {
+        app(
+            "live",
+            &[],
+            &[format!(
+                "table 50150 \"{name}\" {{ fields {{ field(1; Code; Code[20]) {{ }} }} keys {{ key(PK; Code) {{ }} }} }}"
+            )],
+        )
+    };
+    let user = relation("\"über Row\"");
+    let run = |live: AppSource| {
+        got_apps(
+            vec![
+                live,
+                lib.clone(),
+                app("main", &["lib", "live"], std::slice::from_ref(&user)),
+            ],
+            &[("lib", false), ("live", false)],
+        )
+    };
+    assert!(run(live("über Row")).is_empty());
+    assert_eq!(run(live("Else Row")), vec![AL0797.replace("Moved Row", "Über Row")]);
+}
+
 // The visibility of BC (`propagateDependencies`), the table of a dependency, a table of its name in view. Each shape of the
 // matrix (`vis/` cases) was the same on BC 27, 28 and 29; `MovedTo` names an app that is not loaded in the first rows.
 #[test]
@@ -646,44 +675,127 @@ fn a_moved_table_bound_over_a_table_of_an_unseen_app_flags_the_program() {
     assert!(!flagged(two, &no_propagation));
 }
 
-// Corpus 5620 to 5628 (same on BC 27, 28 and 29): a modify block cannot carry a state of its own (AL0246, 5620 to 5622), so
-// in a trigger the state of the base field decides. A Record variable gives AL0797 in each state of the base field;
-// `Database::` in each but `Removed` (AL0433 hides it, 5626). A base field the extended table does not declare, and an
-// extension that is not a table extension, keep main's answer.
+// Corpus 5620 to 5628 and 5633 to 5681 (same on BC 27, 28 and 29): a modify block cannot carry a state of its own (AL0246,
+// 5620 to 5622). A name in its trigger gives AL0797 in a table extension (a base field), a page extension (a control, an
+// action) and a report extension (a data item, a request page control), whatever the state of the base member, of the
+// extension and of the extended table. `Database::` is not judged where another error hides it: a `Removed` base member
+// (5626, 5656), a column (5664), a `Moved` extended table (5674). A request page action's trigger is not analyzed (5647,
+// 5648), a member the extended object does not declare was not measured.
 #[test]
-fn a_modify_block_follows_the_state_of_its_base_field() {
-    let host = |field_state: &str| {
-        format!(
-            "table 50102 \"Host\" {{ fields {{ field(1; Id; Integer) {{ }} field(2; X; Code[20]) {{ {field_state} }} }} keys {{ key(PK; Id) {{ }} }} }}"
-        )
-    };
-    let ext = |modify: &str, trigger: &str| {
-        format!(
-            "tableextension 50103 \"Ext\" extends \"Host\" {{ fields {{ modify({modify}) {{ trigger OnAfterValidate() {trigger} }} }} }}"
-        )
-    };
+fn a_modify_block_in_an_extension_is_judged_whatever_the_state_of_its_base_member() {
     let pending = "ObsoleteState = Pending; ObsoleteReason = 'r'; ObsoleteTag = '1';";
     let removed = "ObsoleteState = Removed; ObsoleteReason = 'r'; ObsoleteTag = '1';";
-    let moved_field = format!("ObsoleteState = Moved; ObsoleteReason = 'r'; ObsoleteTag = '1'; MovedTo = '{GUID}';");
-    for (base, record, database) in [
-        ("", true, true),
-        (pending, true, true),
-        (removed, true, false),
-        (moved_field.as_str(), true, true),
-    ] {
-        for (trigger, want) in [(RECORD, record), (DATABASE, database)] {
-            let got = got(&[&moved(MOVED), &host(base), &ext("X", trigger)]);
+    let moved_state = format!("ObsoleteState = Moved; ObsoleteReason = 'r'; ObsoleteTag = '1'; MovedTo = '{GUID}';");
+    let host = |table: &str, field: &str| {
+        format!(
+            "table 50102 \"Host\" {{ {table} fields {{ field(1; Id; Integer) {{ }} field(2; X; Code[20]) {{ {field} }} }} keys {{ key(PK; Id) {{ }} }} }}"
+        )
+    };
+    let page = |control: &str, action: &str| {
+        format!(
+            "page 50104 \"Base\" {{ PageType = Card; SourceTable = \"Host\"; layout {{ area(Content) {{ field(X; Rec.X) {{ {control} }} }} }} \
+             actions {{ area(Processing) {{ action(A) {{ {action} }} }} }} }}"
+        )
+    };
+    let report = |item: &str, control: &str, action: &str| {
+        format!(
+            "report 50106 \"Rp\" {{ dataset {{ dataitem(Hst; \"Host\") {{ {item} column(Id; Id) {{ }} }} }} requestpage {{ layout {{ area(Content) {{ \
+             field(Flt; Flt) {{ {control} }} }} }} actions {{ area(Processing) {{ action(Act) {{ {action} }} }} }} }} var Flt: Text[10]; }}"
+        )
+    };
+    // The answer of a name `body` in the trigger of a modify block whose base member is judged with `Database::` or not.
+    let want = |body: &str, judged_with_database: bool| {
+        if body == DATABASE && !judged_with_database {
+            vec![]
+        } else {
+            vec![AL0797.to_string()]
+        }
+    };
+    for body in [RECORD, DATABASE] {
+        // A table extension, the base field and the extended table in each state.
+        for (table, field, judged) in [
+            ("", "", true),
+            (pending, "", true),
+            ("", pending, true),
+            ("", removed, false),
+            (removed, "", true),
+            ("", moved_state.as_str(), true),
+            (moved_state.as_str(), "", false),
+        ] {
+            let ext = format!(
+                "tableextension 50103 \"Ext\" extends \"Host\" {{ fields {{ modify(X) {{ trigger OnAfterValidate() {body} }} }} }}"
+            );
             assert_eq!(
-                got,
-                if want { vec![AL0797.to_string()] } else { vec![] },
-                "{base} {trigger}"
+                got(&[&moved(MOVED), &host(table, field), &ext]),
+                want(body, judged),
+                "table extension {table} {field} {body}"
             );
         }
+        // A page extension: the base control and the base action in each state, the extension itself Pending.
+        for (control, action, ext_state) in [
+            ("", "", ""),
+            (pending, pending, ""),
+            ("", "", pending),
+            (removed, removed, ""),
+        ] {
+            let layout = format!("layout {{ modify(X) {{ trigger OnAfterValidate() {body} }} }}");
+            let actions = format!("actions {{ modify(A) {{ trigger OnAfterAction() {body} }} }}");
+            for (member_state, members) in [(control, layout), (action, actions)] {
+                let ext = format!("pageextension 50105 \"PExt\" extends \"Base\" {{ {ext_state} {members} }}");
+                assert_eq!(
+                    got(&[&moved(MOVED), &host("", ""), &page(control, action), &ext]),
+                    want(body, member_state != removed),
+                    "page extension {control} {action} {ext_state} {body}"
+                );
+            }
+        }
+        // A report extension: a data item and a request page control are judged; a request page action is not analyzed and a
+        // column with `Database::` has AL0162 first.
+        let rp_ext = |dataset: &str, layout: &str, actions: &str| {
+            format!(
+                "reportextension 50107 \"RExt\" extends \"Rp\" {{ dataset {{ {dataset} }} requestpage {{ layout {{ {layout} }} actions {{ {actions} }} }} }}"
+            )
+        };
+        let trigger = |name: &str| format!("modify(%) {{ trigger {name}() {body} }}");
+        for state in ["", pending, removed] {
+            let item = rp_ext(&trigger("OnAfterAfterGetRecord").replace('%', "Hst"), "", "");
+            let control = rp_ext("", &trigger("OnAfterValidate").replace('%', "Flt"), "");
+            let action = rp_ext("", "", &trigger("OnAfterAction").replace('%', "Act"));
+            let judged = state != removed;
+            assert_eq!(
+                got(&[&moved(MOVED), &host("", ""), &report(state, "", ""), &item]),
+                want(body, judged),
+                "{state} {body}"
+            );
+            assert_eq!(
+                got(&[&moved(MOVED), &host("", ""), &report("", state, ""), &control]),
+                want(body, judged),
+                "{state} {body}"
+            );
+            assert!(
+                got(&[&moved(MOVED), &host("", ""), &report("", "", state), &action]).is_empty(),
+                "{state} {body}"
+            );
+        }
+        let column = rp_ext(&trigger("OnAfterAfterGetRecord").replace('%', "Id"), "", "");
+        assert_eq!(
+            got(&[&moved(MOVED), &host("", ""), &report("", "", ""), &column]),
+            want(body, false),
+            "{body}"
+        );
     }
-    // A name of a field the table does not declare (5623 to 5628 modify base fields), and a modify block with a state.
-    assert!(got(&[&moved(MOVED), &host(""), &ext("Nope", RECORD)]).is_empty());
-    let own = format!(
-        "tableextension 50103 \"Ext\" extends \"Host\" {{ fields {{ modify(X) {{ {pending} trigger OnAfterValidate() {RECORD} }} }} }}"
+    // A member the extended object does not declare, an own state of the block (AL0246 comes first), and an extended page
+    // that is marked: not measured, main's answer.
+    let ext = |member: &str, state: &str| {
+        format!(
+            "tableextension 50103 \"Ext\" extends \"Host\" {{ fields {{ modify({member}) {{ {state} trigger OnAfterValidate() {RECORD} }} }} }}"
+        )
+    };
+    assert!(got(&[&moved(MOVED), &host("", ""), &ext("Nope", "")]).is_empty());
+    assert!(got(&[&moved(MOVED), &host("", ""), &ext("X", pending)]).is_empty());
+    let page_ext = format!(
+        "pageextension 50105 \"PExt\" extends \"Base\" {{ layout {{ modify(X) {{ trigger OnAfterValidate() {RECORD} }} }} }}"
     );
-    assert!(got(&[&moved(MOVED), &host(""), &own]).is_empty());
+    let marked_page = page("", "").replace("PageType = Card;", &format!("PageType = Card; {pending}"));
+    assert!(got(&[&moved(MOVED), &host("", ""), &marked_page, &page_ext]).is_empty());
 }
