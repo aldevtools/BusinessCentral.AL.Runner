@@ -82,70 +82,79 @@ pub(super) fn element_create_name(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mu
     Ok(tagged("XmlElement", el))
 }
 
-/// A node as the second argument is content, not a namespace: `Create(Name, Node, ...)` is `Create(Name, content...)`
-/// (corpus branch probe-10977-xml-attr-create-cells, not pushed, Create_*;
-/// corpus-pr2393:"LT PnA Xml Empty Text"/Element_Create_EmptyStringBesideOtherContent_KeepsOtherContent `c17`, `c18`).
-/// Measured on 27.5, 28.5 and 29.0 the same: the second
-/// argument an XmlText, XmlElement, XmlComment, XmlCData, XmlProcessingInstruction or XmlAttribute variable, or an XmlNode variable
-/// that holds an element, and after it either texts only (none, empty, one, two) or one XmlElement or XmlText variable. Every other
-/// call keeps main's path: the second argument is a namespace text (an XmlNodeList, a document, a node of another kind in an
-/// XmlNode, a marked text, a Char) and a node there raises as before.
+/// A node as the second argument is content, not a namespace: `Create(Name, Node, Content...)` is `Create(Name)` then
+/// `Add(Node, Content...)`, the owner of what content does ([`add`]). Measured per fact on 27.5, 28.5 and 29.0, the same
+/// (corpus branch probe-10977-xml-attr-create-cells, not pushed, tests/al-language/xml/XmlEmptyStringAttrCreate.al, codeunit
+/// "LT Xml CreateVsAdd Tests": each cell run as `Create` and as `Add` on a new element, and the two are the same in every cell):
+/// the node kind (XmlText, XmlElement, XmlComment, XmlCData, XmlProcessingInstruction, XmlAttribute, an XmlNode that holds an
+/// element or a text); the node never attached, attached in another tree, attached then removed, the root of a document (a node
+/// with a parent is copied, the others are taken over, so the variable points into the new element); the same variable twice or
+/// three times (the later ones are copies); nothing, an empty string, a text, an element, a text node or an attribute after it
+/// (a text after a text node is appended to that node); three or four node arguments. Gate: the second argument is such a node
+/// and each other argument is such a node or a text without marker. Every other call keeps main's path: a namespace text, an
+/// unassigned XmlNodeList, a document, a node of another kind in an XmlNode, a marked text, a Char.
 fn node_as_content(a: &[Value]) -> bool {
-    let xml = |v: &Value| match v {
-        Value::Library(name, h) if is_xml(h) => Some((name.as_str().to_owned(), h.clone())),
-        _ => None,
-    };
-    let Some((name, h)) = a.get(1).and_then(xml) else {
-        return false;
-    };
-    let k = kind(&h);
-    let second = matches!(
-        k,
-        "XmlText" | "XmlElement" | "XmlComment" | "XmlCData" | "XmlProcessingInstruction" | "XmlAttribute"
-    ) && (name == k || (name == "XmlNode" && k == "XmlElement"));
-    let rest = &a[2..];
-    let texts = rest
-        .iter()
-        .all(|v| matches!(v, Value::Text(t) | Value::Code(t) if !t.has_marker() && !t.has_lone()));
-    let one_node = matches!(rest, [v] if matches!(xml(v), Some((n, h)) if n == kind(&h) && matches!(n.as_str(), "XmlText" | "XmlElement")));
-    // A text after an XmlText is appended to that node (`appended_to_text_node`): measured for one never attached only.
-    let appends = k == "XmlText" && rest.iter().any(|v| !is_empty_string(v));
-    second && (texts || one_node) && (!appends || never_attached(&h))
+    a.get(1).is_some_and(is_content_node) && a[2..].iter().all(|v| is_content_node(v) || is_plain_text(v))
 }
 
-/// `Create(Name, XmlText, 'x', ...)`: the texts after the XmlText variable are appended to that node, which holds them afterwards
-/// (`Tx.Value` is `tx`; the same node is the one child), and the call goes on without them. Gate: [`node_as_content`].
-fn appended_to_text_node(a: &[Value]) -> Vec<Value> {
-    let mut args = a.to_vec();
-    let Some(Value::Library(name, h)) = a.get(1) else {
-        return args;
-    };
-    let tail: String = a[2..]
-        .iter()
-        .filter_map(|v| match v {
-            Value::Text(t) | Value::Code(t) => Some(t.to_string()),
-            _ => None,
-        })
-        .collect();
-    // The texts alone (a second node after the XmlText is not appended to it).
-    if name.as_str() == "XmlText"
-        && !tail.is_empty()
-        && a[2..].iter().all(|v| matches!(v, Value::Text(_) | Value::Code(_)))
-    {
-        with(h, |d| {
-            if let XData::Text(t) = d {
-                t.push_str(&tail);
-            }
-        });
-        args.truncate(2);
+/// An XML node variable of a kind measured as content: typed as its own kind, or an XmlNode that holds an element or a text; or an
+/// XmlNodeList that was assigned ([`list_content`]).
+fn is_content_node(v: &Value) -> bool {
+    let Value::Library(name, h) = v else { return false };
+    if list_nodes(v).is_some() {
+        return true;
     }
-    args
+    if !is_xml(h) {
+        return false;
+    }
+    let k = kind(h);
+    match name.as_str() {
+        "XmlNode" => matches!(k, "XmlElement" | "XmlText"),
+        n => {
+            n == k
+                && matches!(
+                    k,
+                    "XmlText" | "XmlElement" | "XmlComment" | "XmlCData" | "XmlProcessingInstruction" | "XmlAttribute"
+                )
+        }
+    }
+}
+
+/// The nodes of an assigned XmlNodeList; `None` for every other value, also a list nobody assigned.
+fn list_nodes(v: &Value) -> Option<Vec<Handle>> {
+    match v {
+        Value::Library(name, h) if name.as_str() == "XmlNodeList" => match &*h.borrow() {
+            LibraryValue::XmlList(items, _) => Some(items.clone()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// An XmlNodeList as content is the text of its nodes, each written as by `WriteTo(Text)` and joined, added as text (an empty list
+/// adds nothing, not even the end-tag mark); a text node of the list stays one text (cells `L.*`, `S.L*`, `C.*L*`).
+fn list_content(nodes: &[Handle]) -> Result<Option<Value>, Signal> {
+    if nodes.is_empty() {
+        return Ok(None);
+    }
+    let mut text = String::new();
+    for n in nodes {
+        match serialize_checked(n, true)? {
+            Ok(t) => text.push_str(&t),
+            Err(_) => return unsupported("a node with a character XML 1.0 does not allow in an XmlNodeList given as content (not pinned)"),
+        }
+    }
+    Ok(Some(Value::Text(text.into())))
+}
+
+fn is_plain_text(v: &Value) -> bool {
+    matches!(v, Value::Text(t) | Value::Code(t) if !t.has_marker() && !t.has_lone())
 }
 
 pub(super) fn element_create_ns(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     if node_as_content(a) {
         assume(Assumption::XmlEmptyStringContent);
-        return element_create_name(c, r, &mut appended_to_text_node(a));
+        return create_with_node_content(c, a);
     }
     let (local, ns) = (arg_text(a, 0)?, arg_text(a, 1)?);
     if a.len() == 2 {
@@ -162,6 +171,32 @@ pub(super) fn element_create_ns(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut 
     });
     element_content(&a[2..])?.insert_into(&el, None)?;
     Ok(tagged("XmlElement", el))
+}
+
+/// `Create(Name, Node, Content...)` as `Create(Name)` then `Add(Node, Content...)` (see [`node_as_content`]).
+fn create_with_node_content(c: &mut dyn Ctx, a: &mut [Value]) -> NResult {
+    let name = arg_text(a, 0)?;
+    check_name(&name)?;
+    let mut el = tagged(
+        "XmlElement",
+        new_node(XData::Element {
+            prefix: String::new(),
+            local: name,
+            ns: String::new(),
+            attrs: Vec::new(),
+            children: Vec::new(),
+            end_tag: EndTag::No,
+        }),
+    );
+    let mut content = Vec::with_capacity(a.len() - 1);
+    for v in &a[1..] {
+        match list_nodes(v) {
+            Some(nodes) => content.extend(list_content(&nodes)?),
+            None => content.push(v.clone()),
+        }
+    }
+    add(c, Some(&mut el), &mut content)?;
+    Ok(el)
 }
 
 pub(super) fn plain_attribute(name: String, value: String) -> NResult {
