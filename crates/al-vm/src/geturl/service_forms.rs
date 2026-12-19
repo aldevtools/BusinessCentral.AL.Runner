@@ -4,18 +4,20 @@
 //! - a company with no object is percent-encoded (`encode`; OData and ODataV4 double the apostrophe first) into `/WS/<company>/Services`
 //!   or `/ODataV4/Company('<company>')`; measured characters: letters, digits, space and `. , & ' / + ( ) %` and `Ü`;
 //! - Api with a company that does not exist (`Session::company_exists`; a name of letters, digits, space or any measured character)
-//!   gives the empty text; with a company that exists it keeps main's refusal (`service_address`): the probe masks the id in
-//!   `companies(<id>)`, and corpus:TV_GetUrl_ClientApi says it is not the company's SystemId;
-//! - an object (codeunit, query, table, page, report; a positive id) with the session company, or the empty company for a codeunit,
-//!   with no record or a Record variable, UseFilters absent, false or true, gives the empty text; only OData and ODataV4 with the
-//!   query of a fresh tenant's Web Service row (query 100) give the service address with the service name. The probe's ids are
-//!   those of objects that exist: a codeunit, query or table without a record needs an id the program declares, and a record
-//!   cell needs `Session::record_cell_object`.
+//!   gives the empty text; with a company that exists it keeps main's refusal (`service_address`): the address ends in
+//!   `companies(<id>)`, the id being the company's `Company.Id` (equal to its SystemId) in lower case without braces for the session
+//!   company, `My Company` and a company the test inserts (corpus branch p1219-geturl-useFilters, case "GU7586 Api Company Ids"), and
+//!   the runner has no such id for the session company or `My Company`;
+//! - an object (codeunit, query, table, page, report; a positive id, an id of an object the program has or 2147483647) with the session
+//!   company, or the empty company for a codeunit, with no record or a Record variable of a stored table (of any table: Customer, Sales
+//!   Line, Item Ledger Entry, a table of the probe, whatever the object), UseFilters absent, false or true, gives the empty text; only OData
+//!   and ODataV4 with the query of a fresh tenant's Web Service row (query 100) and no record give the service address with the service
+//!   name (a query without such a row gives the empty text) (corpus branch p1219-geturl-useFilters, case "GU7586 Record Cells", on BC 27.5, 28.5 and 29.0).
 //!
 //! Entries: `Session::service_company_address`, `Session::service_object_form`.
 
 use super::no_client::object_kind;
-use super::{encode, member, service_row_type};
+use super::{encode, member, service_row_type, stored_record_var};
 use crate::Session;
 use crate::platform::seed::{ServiceRow, ServiceTable};
 use al_builtins::assumptions::{Assumption, assume};
@@ -88,12 +90,14 @@ impl Session {
             Some(Value::Integer(n)) if *n > 0 => *n,
             _ => return Ok(None),
         };
-        let obj_kind = match object_kind(object.as_deref()) {
-            Some(k @ (ObjKind::Codeunit | ObjKind::Query | ObjKind::Table | ObjKind::Page | ObjKind::Report)) => k,
-            _ => return Ok(None),
-        };
+        if !matches!(
+            object_kind(object.as_deref()),
+            Some(ObjKind::Codeunit | ObjKind::Query | ObjKind::Table | ObjKind::Page | ObjKind::Report)
+        ) {
+            return Ok(None);
+        }
         let own = company == &*self.cx.company;
-        let measured_company = own || (company.is_empty() && object.as_deref() == Some("Codeunit") && args.len() == 4);
+        let measured_company = own || (company.is_empty() && object.as_deref() == Some("Codeunit"));
         if !measured_company {
             return Ok(None);
         }
@@ -115,25 +119,17 @@ impl Session {
         };
         let odata = matches!(kind, "OData" | "ODataV4");
         let answer = match args.len() {
-            4 if odata && object.as_deref() == Some("Query") => {
-                // An unpublished query is not measured for OData (ODataV4 is pinned by the caller).
-                let Some(name) = service_name else { return Ok(None) };
+            // OData and ODataV4 write the service address of a published query (the Web Service row of query 100 in a fresh tenant);
+            // a query without a row, the app's own or one no object has, gives the empty text like the other types.
+            4 if odata && object.as_deref() == Some("Query") && service_name.is_some() => {
+                let name = service_name.unwrap_or_default();
                 let base = self.service_address(kind, &encode(&company.replace('\'', "''"))?, 4)?;
                 let Value::Text(base) = base else { return Ok(None) };
                 Value::Text(format!("{}/{name}", base.as_str()).into())
             }
-            // The probe's codeunit, query and table exist; an id no object has is not measured (page and report of any id are
-            // pinned by the caller).
-            4 if self.object_declared(obj_kind, id) => Value::Text("".into()),
-            5 | 6 => {
-                let stored = matches!(args.get(4), Some(Value::Record(r)) if !r.borrow().temporary);
-                let flag = matches!(args.get(5), None | Some(Value::Boolean(_)));
-                let Some(Value::Record(rec)) = args.get(4) else {
-                    return Ok(None);
-                };
-                if !stored || !flag || !self.record_cell_object(object.as_deref().unwrap_or_default(), id, rec)? {
-                    return Ok(None);
-                }
+            // The probe's ids are objects the program has and 2147483647; an id below one is not measured.
+            4 => Value::Text("".into()),
+            5 | 6 if stored_record_var(args.get(4)) && matches!(args.get(5), None | Some(Value::Boolean(_))) => {
                 Value::Text("".into())
             }
             _ => return Ok(None),

@@ -20,9 +20,6 @@ use al_builtins::describe::Describe;
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::value::{LibraryValue, RtType, Value};
 
-/// The id of the table Customer, the table of the probe's record (`Session::record_cell_object`).
-const CUSTOMER_TABLE: u32 = 18;
-
 mod forms;
 mod no_client;
 mod service_forms;
@@ -39,48 +36,6 @@ impl Session {
         (program.objects.heads().iter())
             .position(|o| o.kind == kind && o.id == Some(id as u32))
             .filter(|&p| !program.objects[p].uncompiled)
-    }
-
-    /// Whether a call that names the object `kind` (an `ObjectType` member) `id` and passes the Record `rec` is a cell the
-    /// probe of assumption `geturl-client-forms` measured (corpus PR 2323, "GU7586 Desktop Clients" and "GU7586 Service
-    /// Clients": a Customer record against the existing objects Customer Card and Customer List (page 21, 22), table 18, codeunit
-    /// 80, report 101 and query 100). Read here, for every client family:
-    /// - a page: a Card or List page that the program declares, whose `SourceTable` property names the record's table, with no
-    ///   `SourceTableTemporary`, no `SourceTableView` and no page extension (the probe's pages have none; the facts are not measured);
-    /// - a table: the record's own table;
-    /// - a codeunit: one the program declares (the probe's record is unrelated to it);
-    /// - a report or query: one the program declares, with a record of the table Customer (18), as the probe's.
-    ///
-    /// Every other cell keeps main's refusal: an id no object has with a record, another table, another page type.
-    pub(super) fn record_cell_object(&self, kind: &str, id: i32, rec: &Rec) -> Result<bool, Signal> {
-        let heads = self.engine.program.objects.heads();
-        let table = self.table(rec)?.object as usize;
-        let id = id as u32;
-        Ok(match kind {
-            "Page" => heads.iter().enumerate().any(|(p, o)| {
-                let property = |name: &str| o.properties.iter().find(|(k, _)| k.eq_ignore_ascii_case(name));
-                o.kind == al_ir::ObjKind::Page
-                    && o.id == Some(id)
-                    && matches!(
-                        self.engine.object_facts[p].page_type,
-                        Some(al_ir::PageType::Card | al_ir::PageType::List)
-                    )
-                    && o.page_extensions.is_empty()
-                    && property("SourceTableTemporary").is_none()
-                    && property("SourceTableView").is_none()
-                    && property("SourceTable")
-                        .is_some_and(|(_, v)| v.trim().trim_matches('"').eq_ignore_ascii_case(&heads[table].name))
-            }),
-            "Table" => heads[table].id == Some(id),
-            "Codeunit" => self.object_declared(al_ir::ObjKind::Codeunit, id as i32),
-            "Report" => {
-                self.object_declared(al_ir::ObjKind::Report, id as i32) && heads[table].id == Some(CUSTOMER_TABLE)
-            }
-            "Query" => {
-                self.object_declared(al_ir::ObjKind::Query, id as i32) && heads[table].id == Some(CUSTOMER_TABLE)
-            }
-            _ => false,
-        })
     }
 
     /// Whether the source table of page `page` (an object index) is the table of object index `table`.
@@ -162,6 +117,12 @@ fn base64(bytes: &[u8]) -> String {
         }
     }
     out
+}
+
+/// Whether a `GetUrl` record argument is a Record variable of a stored table (no RecordRef, not temporary): the state of the
+/// probe's records for every cell of assumption `geturl-client-forms` that has a Record.
+fn stored_record_var(v: Option<&Value>) -> bool {
+    matches!(v, Some(Value::Record(r)) if !r.borrow().temporary)
 }
 
 /// The record argument of `GetUrl`: a Record or an open RecordRef.
@@ -427,7 +388,11 @@ impl Session {
             ("SOAP", true) => format!("{base}/WS/Services"),
             ("SOAP", false) => format!("{base}/WS/{company}/Services"),
             ("Api", true) => format!("{base}/api/"),
-            ("Api", false) => return refuse("a company (the id in companies(...) is not pinned)"),
+            ("Api", false) => {
+                return refuse(
+                    "a company that exists (the address ends in the company's Company.Id, which the runner does not hold for it)",
+                );
+            }
             (_, true) => format!("{base}/ODataV4"),
             (_, false) => format!("{base}/ODataV4/Company('{company}')"),
         };

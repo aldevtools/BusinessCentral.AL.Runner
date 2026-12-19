@@ -81,3 +81,31 @@ page 50203 "N7586 Worksheet"
     PageType = Worksheet;
     SourceTable = "N7586 Row";
 }
+
+table 50204 "N7586 Int Row"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Tag; Text[30]) { }
+    }
+    keys { key(PK; "Entry No.") { Clustered = true; } }
+}
+
+page 50204 "N7586 Int List"
+{
+    PageType = List;
+    SourceTable = "N7586 Int Row";
+}
+
+table 50205 "N7586 Triple"
+{
+    fields
+    {
+        field(1; Id; Code[20]) { }
+        field(2; A; Integer) { }
+        field(3; B; Integer) { }
+        field(4; Tag; Text[30]) { }
+    }
+    keys { key(PK; Id, A, B) { Clustered = true; } }
+}

@@ -15,9 +15,15 @@
 //! with a record) and metadata/session-system/TGetUrl.al:248-285 (Phone, Tablet and Desktop: a page and a report, a page
 //! with a record and UseFilters false). Every other cell of the rule is assumption `geturl-client-forms` (corpus PR 2323,
 //! the case "GU7586 Desktop Clients": Default, Windows, Phone, Tablet and Desktop x codeunit, query, table, page, report, with and
-//! without a company, with a Record, UseFilters absent, false and true, and for a codeunit, query and table without a record an id no object has; a record needs `Session::record_cell_object`). Entry: `Session::object_form`.
+//! without a company, with a Record, UseFilters absent, false and true, and for a codeunit, query and table without a record an id no object has)
+//! and the case "GU7586 Record Cells" (corpus branch p1219-geturl-useFilters, not yet a pull request: a Record of the tables Customer, Sales Line
+//! (key: enum, Code, Integer), Item Ledger Entry (key: Integer) and a table of the case, against every object type with an id the
+//! program has, an id no object has, a page over another table and a page of every type, with a temporary source table, a source table view,
+//! a page extension, no source table, an API page, UseFilters absent, false and true). The facts: the page is never read (the record alone
+//! decides the bookmark or filter), an object type other than a page with a Record writes the empty text for every id and every table.
+//! Entry: `Session::object_form`.
 
-use super::{encode, member, record_arg};
+use super::{encode, member, record_arg, stored_record_var};
 use crate::Session;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::{Signal, unsupported};
@@ -89,18 +95,11 @@ impl Session {
         };
         let kind = kind.unwrap_or_default();
         let record = if args.len() > 4 {
-            // A cell that only the probe measures took a Record variable of a stored table, not a RecordRef, against an object
-            // `record_cell_object` names.
-            if !pinned {
-                let measured = match args.get(4) {
-                    Some(Value::Record(r)) => !r.borrow().temporary && self.record_cell_object(&kind, id, r)?,
-                    _ => false,
-                };
-                if !measured {
-                    return unsupported(format!(
-                        "GetUrl(ClientType::Default, Windows, Phone, Tablet or Desktop) of a {kind} with this record (only a stored Customer record against an existing object, a Card or List page over its table or its own table, is measured)"
-                    ));
-                }
+            // A cell that only the probe measures took a Record variable of a stored table, not a RecordRef.
+            if !pinned && !stored_record_var(args.get(4)) {
+                return unsupported(format!(
+                    "GetUrl(ClientType::Default, Windows, Phone, Tablet or Desktop) of a {kind} with a RecordRef or a temporary record (only a Record variable of a stored table is measured)"
+                ));
             }
             Some(record_arg(self, args.get(4))?)
         } else {
