@@ -46,7 +46,7 @@
 //! `Session::write_call_validate_xrec`, `Session::pull_xrec_view`, `Session::note_write_call_touch`.
 
 use super::ext_trigger_xrec::ExtXrecMiss;
-use super::insert_delete_xrec::{CallKind, LiveCall, record_miss};
+use super::insert_delete_xrec::{CallKind, LiveCall, XREC_OF_INSERT_DELETE_CALL, record_miss};
 use crate::records::{Rec, same_filters};
 use crate::{Frame, Session};
 use al_builtins::assumptions::{Assumption, assume};
@@ -628,6 +628,23 @@ impl WriteCall {
             if self.holds_call_fields(&xs) {
                 xs.fields = main.fields.into();
                 xs.buffer_assumption = main.assumption;
+            }
+        }
+    }
+
+    /// A `Rename` ran on Rec of an insert or delete call: the xRec the call handed out refuses on its read. BC's xRec of the
+    /// trigger changes with the Rename (corpus PR 2358 `EAI_R1V_RenOther` XRecVarTransferTests:10816, `EAD_R1V_RenOther`
+    /// :11224: `X=OLD2/put`, not the copy at the call) and no cell measures how; main refuses a call a record method ran on
+    /// ([`ExtXrecMiss::RecTouched`]). Another act keeps the xRec as it was handed out.
+    fn refuse_handed_xrecs(&self) {
+        if self.insert_delete.is_none() {
+            return;
+        }
+        for x in self.xrecs.borrow().iter().filter_map(|h| h.x.upgrade()) {
+            if let Ok(mut xs) = x.try_borrow_mut()
+                && matches!(xs.unpinned_buffer, None | Some(XREC_OF_INSERT_DELETE_CALL))
+            {
+                xs.unpinned_buffer = Some(ExtXrecMiss::RecTouched.mark());
             }
         }
     }
@@ -1493,6 +1510,9 @@ impl Session {
                 call.cell_touched.set(true);
             } else {
                 call.end_measured_shape();
+                if method == Some(RecordOp::Rename) {
+                    call.refuse_handed_xrecs();
+                }
             }
         }
     }

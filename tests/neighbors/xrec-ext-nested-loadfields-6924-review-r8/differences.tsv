@@ -1,0 +1,6 @@
+# key	entry
+NR8 Tests::Delete_RenameOther_ReadXRec	REFUSED xRec in a table extension's insert or delete trigger
+NR8 Tests::Insert_RenameOther_ReadXRec	REFUSED xRec in a table extension's insert or delete trigger
+NR8 Tests::Delete_RenameOther_NoXRecRead	ASSUMED ran-after-refused-step
+NR8 Tests::Insert_RenameOther_NoXRecRead	ASSUMED ran-after-refused-step
+NR8 Tests::Modify_RenameOther_ReadXRec	ASSUMED ran-after-refused-step
