@@ -532,3 +532,74 @@ fn issue_10396_relation_without_field_page_routine_reads_restored_row() {
         ],
     );
 }
+
+const XREC_ROWS_ID: &str = "10396e00-0000-4000-8000-000000010396";
+
+/// The xRec a Modify or a Rename of a temporary Field record hands its subscribers. Nothing before the subscriber reads
+/// RelationFieldNo, so its read of xRec is the only one.
+const XREC_ROWS: &str = r#"
+table 50130 "Parcel"
+{
+    fields
+    {
+        field(1; No; Code[20]) { }
+        // The base cell of corpus PR 2274 (FieldRelationFieldNoOtherApp.al:410), as in the suite's Parcel.
+        field(14; CodeToBin; Code[20]) { TableRelation = Bin; }
+    }
+    keys { key(PK; No) { Clustered = true; } }
+}
+
+codeunit 50193 "Field XRec Reader"
+{
+    [EventSubscriber(ObjectType::Table, Database::Field, 'OnAfterModifyEvent', '', false, false)]
+    local procedure OnAfterModify(var Rec: Record Field; var xRec: Record Field; RunTrigger: Boolean)
+    begin
+        if xRec.RelationFieldNo <> 0 then
+            Error('modify xRec read %1', xRec.RelationFieldNo);
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::Field, 'OnAfterRenameEvent', '', false, false)]
+    local procedure OnAfterRename(var Rec: Record Field; var xRec: Record Field; RunTrigger: Boolean)
+    begin
+        if xRec.RelationFieldNo <> 0 then
+            Error('rename xRec read %1', xRec.RelationFieldNo);
+    end;
+}
+
+codeunit 50194 T
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ModifySubscriberReadsXRecOfCopy()
+    var
+        F: Record Field;
+        Temp: Record Field temporary;
+    begin
+        F.Get(Database::Parcel, 14);
+        Temp := F;
+        Temp.Insert();
+        Temp.Modify(true);
+    end;
+
+    [Test]
+    procedure RenameSubscriberReadsXRecOfCopy()
+    var
+        F: Record Field;
+        Temp: Record Field temporary;
+    begin
+        F.Get(Database::Parcel, 14);
+        Temp := F;
+        Temp.Insert();
+        Temp.Rename(Database::Parcel, 9999);
+    end;
+}
+"#;
+
+/// The xRec of a Modify of a temporary Field record is a copy of Rec, so it keeps Rec's mark, as the xRec of a Rename keeps it
+/// (`records/write_call_xrec.rs` `modify_xrec`): a subscriber's read of the 0 there is flagged.
+#[test]
+fn issue_10396_relation_without_field_subscriber_reads_xrec_of_copy() {
+    let o = run_alone(&[(OTHER_ID, AppKind::Workspace, OTHER), (XREC_ROWS_ID, AppKind::Workspace, XREC_ROWS)]);
+    assert_assumed(&o, &["ModifySubscriberReadsXRecOfCopy", "RenameSubscriberReadsXRecOfCopy"]);
+}
