@@ -2228,7 +2228,9 @@ mod tests {
         let root = ast::SourceFile::cast(parse.syntax()).unwrap();
         let obj = root.objects().next().unwrap();
         let r = ast::routines_in(obj.syntax()).into_iter().next().unwrap();
-        source_syntax(&r, &|n| n.eq_ignore_ascii_case("GetV"), &|v, n| v == "Helper" && n == "GetV")
+        source_syntax(&r, &|n| n.eq_ignore_ascii_case("GetV"), &|v, n| {
+            v == "Helper" && n == "GetV"
+        })
     }
 
     /// The syntax of a column source (corpus:report:"RPT DecCol Stored" `D05`, corpus:report:"RPT DecCol Stored" `Row.D05`, corpus:report:"RPT DecCol Memory"

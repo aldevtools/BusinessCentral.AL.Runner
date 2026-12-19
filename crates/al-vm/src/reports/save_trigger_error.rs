@@ -681,7 +681,10 @@ impl Session {
             (ir::ReportLayout::None, false) => {
                 if std::mem::take(&mut self.report.zero_date_view_failed) {
                     self.last_error = *e;
-                } else if matches!(cover, Cover::Pinned | Cover::Assumed(Assumption::ReportColumnSourceError)) {
+                } else if matches!(
+                    cover,
+                    Cover::Pinned | Cover::Assumed(Assumption::ReportColumnSourceError)
+                ) {
                     self.hold_error(*e)?;
                 } else {
                     self.last_error = al_builtins::native::unpinned_error();
