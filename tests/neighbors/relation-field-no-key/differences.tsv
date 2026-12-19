@@ -16,4 +16,4 @@ NB RFN Tests::Shape_BigIntegerToIntCode	ASSUMED relation-field-no-without-field,
 NB RFN Tests::Rule_SourceKeyOnId_CodeToIntCode	ASSUMED relation-field-no-without-field (corpus PRs 1546 and 1688; main served it under the old entry)
 NB RFN Tests::Rule_SourceKeyOnId_IntToCodeInt	ASSUMED relation-field-no-without-field (corpus PRs 1546 and 1688; main served it under the old entry)
 NB RFN Tests::Rule_WholeOwnIntKey	ASSUMED relation-field-no-without-field (corpus PRs 1546 and 1688; main served it under the old entry)
-NB RFN Tests::Rule_OutsideCodeIntKeyIntToOneCode	ASSUMED relation-field-no-without-field,ran-after-refused-step (corpus PR 2324: an Integer field onto a table keyed by one Code[20] field of the same app)
+NB RFN Tests::Rule_OutsideCodeIntKeyIntToOneCode	ASSUMED relation-field-no-without-field,ran-after-refused-step (corpus PR 2324, run 49773946017 at 42c75fba: FieldRelationFieldNoTypePairs.al:1976, FieldTable_Type_Integer cell integer_code20, an Integer field outside its key onto a table of the same app keyed by one Code[20] field)
