@@ -1202,6 +1202,147 @@ codeunit 88961 "CT Owner ListOfList"
     end;
 }
 
+// Shared containers (corpus branch p1219-probe-train, ClearAllShared*.al): the SingleInstance codeunit hands its List and
+// Dictionaries to a global of the store and to globals of a plain codeunit the store holds. ClearAll() gives the reset
+// globals a fresh empty container and the SingleInstance codeunit keeps its own, then the two are no longer the same object.
+codeunit 88962 "CT SI Shared"
+{
+    SingleInstance = true;
+
+    var
+        L: List of [Integer];
+        DI: Dictionary of [Integer, Integer];
+        DT: Dictionary of [Text, Text];
+
+    procedure Fill()
+    begin
+        // The codeunit lives for the session: every test starts from fresh containers.
+        Clear(L);
+        Clear(DI);
+        Clear(DT);
+        L.Add(10);
+        DI.Add(1, 10);
+        DT.Add('k', 'v');
+    end;
+
+    procedure GetList(var Result: List of [Integer])
+    begin
+        Result := L;
+    end;
+
+    procedure GetDI(var Result: Dictionary of [Integer, Integer])
+    begin
+        Result := DI;
+    end;
+
+    procedure GetDT(var Result: Dictionary of [Text, Text])
+    begin
+        Result := DT;
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Format(L.Count()) + '/' + Format(DI.Count()) + '/' + Format(DT.Count()));
+    end;
+}
+
+codeunit 88963 "CT Mid Shared"
+{
+    var
+        MidDI: Dictionary of [Integer, Integer];
+        MidDT: Dictionary of [Text, Text];
+
+    procedure Share(var A: Dictionary of [Integer, Integer]; var B: Dictionary of [Text, Text])
+    begin
+        MidDI := A;
+        MidDT := B;
+    end;
+
+    procedure AddDI()
+    begin
+        MidDI.Add(2, 20);
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Format(MidDI.Count()) + '/' + Format(MidDT.Count()));
+    end;
+}
+
+codeunit 88964 "CT Store Shared"
+{
+    TableNo = "CT Doc";
+
+    var
+        TempRow: Record "CT Row" temporary;
+        Mid: Codeunit "CT Mid Shared";
+        Sess: Codeunit "CT SI Shared";
+        StoreL: List of [Integer];
+        StoreDI: Dictionary of [Integer, Integer];
+        StoreDT: Dictionary of [Text, Text];
+
+    procedure Prepare()
+    begin
+        TempRow.Id := 1;
+        TempRow.Insert();
+        Sess.Fill();
+        Sess.GetList(StoreL);
+        Sess.GetDI(StoreDI);
+        Sess.GetDT(StoreDT);
+        Mid.Share(StoreDI, StoreDT);
+    end;
+
+    procedure AddStore()
+    begin
+        StoreL.Add(11);
+        StoreDI.Add(3, 30);
+    end;
+
+    procedure AddMid()
+    begin
+        Mid.AddDI();
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Format(TempRow.Count()) + '/' + Format(StoreL.Count()) + '/' + Format(StoreDI.Count()) + '/' + Format(StoreDT.Count()) + '/' + Mid.State());
+    end;
+}
+
+codeunit 88965 "CT Owner Shared"
+{
+    TableNo = "CT Doc";
+
+    var
+        Store: Codeunit "CT Store Shared";
+        Sess: Codeunit "CT SI Shared";
+
+    procedure Prepare()
+    begin
+        Store.Prepare();
+    end;
+
+    procedure Reset()
+    begin
+        ClearAll();
+    end;
+
+    procedure AddStore()
+    begin
+        Store.AddStore();
+    end;
+
+    procedure AddMid()
+    begin
+        Store.AddMid();
+    end;
+
+    procedure State(): Text
+    begin
+        exit(Store.State() + '|' + Sess.State());
+    end;
+}
+
 codeunit 88999 "CT Tests"
 {
     Subtype = Test;
@@ -1401,4 +1542,45 @@ codeunit 88999 "CT Tests"
             Error('after: %1', O.State());
     end;
 
+    [Test]
+    procedure Shared_ClearAll_ResetGlobalsAreFresh_SiKeeps()
+    var
+        O: Codeunit "CT Owner Shared";
+    begin
+        O.Prepare();
+        if O.State() <> '1/1/1/1/1/1|1/1/1' then
+            Error('before: %1', O.State());
+        // List 1 entry and DI 1, DT 1 on both sides; reset globals are empty, the SingleInstance codeunit keeps its entries.
+        O.Reset();
+        if O.State() <> '1/0/0/0/0/0|1/1/1' then
+            Error('after: %1', O.State());
+    end;
+
+    [Test]
+    procedure Shared_ClearAll_NoLongerTheSameObject()
+    var
+        O: Codeunit "CT Owner Shared";
+    begin
+        O.Prepare();
+        O.Reset();
+        O.AddStore();
+        // L and DI of the store got one entry each; the SingleInstance codeunit did not see them.
+        if O.State() <> '1/1/1/0/0/0|1/1/1' then
+            Error('after store add: %1', O.State());
+        O.AddMid();
+        if O.State() <> '1/1/1/0/1/0|1/1/1' then
+            Error('after mid add: %1', O.State());
+    end;
+
+    [Test]
+    procedure Shared_NoClearAll_SameObject()
+    var
+        O: Codeunit "CT Owner Shared";
+    begin
+        O.Prepare();
+        O.AddStore();
+        // Before ClearAll the store global and the SingleInstance codeunit hold one list.
+        if O.State() <> '1/2/2/1/2/1|2/2/1' then
+            Error('shared: %1', O.State());
+    end;
 }

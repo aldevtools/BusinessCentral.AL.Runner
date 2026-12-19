@@ -184,6 +184,10 @@ impl Session {
             (RtType::Record(..), _) => Ok(()),
             (RtType::Codeunit(_), Value::Codeunit(n)) => self.tableno_nested(site, n, tree),
             (RtType::List(e), _) => kind(list_element(e), &format!("a List of {}", e.describe())),
+            (RtType::Dictionary(k, v), _) => kind(
+                reset_dictionary(k, v),
+                &format!("a Dictionary of [{}, {}]", k.describe(), v.describe()),
+            ),
             (RtType::Array(d, e), _) => kind(
                 array_dims_element(d.len(), e),
                 &format!("an array of {} dimensions of {}", d.len(), e.describe()),
@@ -222,7 +226,7 @@ impl Session {
             // The instance of a SingleInstance codeunit holds no globals (its state is the session's): read the declared ones.
             return match o.globals.iter().find(|g| !self.si_global(g)) {
                 Some(g) => Err(format!(
-                    "the nested SingleInstance codeunit \"{name}\" has global \"{}\", which is no record, scalar, Label or unbound Manual codeunit of such kinds",
+                    "the nested SingleInstance codeunit \"{name}\" has global \"{}\", which is no record, scalar, Label, List of Integer or Text, Dictionary of [Integer, Integer], [Integer, Text], [Text, Integer], [Text, Decimal], [Text, Text] or [Text, Guid], or unbound Manual codeunit of such kinds",
                     g.name
                 )),
                 None => Ok(()),
@@ -401,6 +405,18 @@ fn list_element(t: &RtType) -> bool {
             | RtType::Time
             | RtType::Duration
             | RtType::Char
+    )
+}
+
+/// Whether `[k, v]` is a Dictionary the cells reset to an empty one, as a global of the store or of a plain codeunit it holds
+/// (ClearAllSharedDictInt.al "CSL DI Nest" and "CSL DI Store" `Own_*`, `Nest_*`, `Both_*`, `None_*`: Dictionary of [Integer, Integer];
+/// ClearAllSharedDictText.al, the same cells, `Nest_*`, `Both_*`, `None_*`: Dictionary of [Text, Text]; corpus branch
+/// `p1219-probe-train`, no pull request yet: `no-open-probe:ClearAllShared`; 27.5, 28.5, 29.0, the same), whether a SingleInstance
+/// codeunit shares it ([`si_container`]) or not. Every other Dictionary keeps main's refusal.
+fn reset_dictionary(k: &RtType, v: &RtType) -> bool {
+    matches!(
+        (k, v),
+        (RtType::Integer, RtType::Integer) | (RtType::Text(_), RtType::Text(_))
     )
 }
 
