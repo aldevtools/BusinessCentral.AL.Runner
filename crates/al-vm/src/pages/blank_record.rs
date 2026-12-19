@@ -12,10 +12,13 @@
 //!   false runs the landing a second time, without a second OnFindRecord, and stands on the new row. A repeater with Editable false
 //!   (literal or variable) or InsertAllowed = false stays blank after one run.
 //!
-//! The error an OnNewRecord raises while landing (`Held`) is served by `open/new_record_error.rs` (phase 2 of the design); the calls on
-//! the blank record (First, Next, New, SetValue) keep the answers they had (phase 3).
+//! - R13/R14, the error an OnNewRecord raises while landing: held (`Held`) or the page's abort (`land_blank_record`, `landing_abort`).
+//! - R4, First on the blank record (`first_in_blank_list`, `first_on_blank_card`); the other calls on a held record
+//!   (`call_on_held_record`) answer as measured or refuse.
 use super::open::{Landing, RepeaterLine};
+use super::pinned_shape::TestCall;
 use super::*;
+use al_builtins::page_op::PageMethod;
 
 /// What a page shows over a view with no row, and what ran to get there.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -216,6 +219,36 @@ impl Session {
         let stamped = !Self::same_values(&self.page_rec(st).borrow().fields, &blank);
         st.borrow_mut().split_starts_low = stamped;
         Ok(())
+    }
+
+    /// After an error of OnNewRecord was held (`NoRow::Held`), the cells measure First, Next, Close, New, a SetValue and the read of a
+    /// Rec field's Value and Editable (corpus branch p1218-blank-row-r5 T_C_5.al:367 `o.id`, `o.name`, `o.edId`): the blank record reads
+    /// blank and not editable. New raises the insert-denied error (`new_record`), SetValue raises `The row does not exist on the
+    /// TestPage.` Any other call of the test on the page is refused; `call` is the test's call (`note_test_call`), `target` the control
+    /// it went to.
+    pub(in crate::pages) fn call_on_held_record(
+        &self,
+        st: &St,
+        call: Option<TestCall>,
+        target: Option<&ControlTarget>,
+    ) -> Result<(), Signal> {
+        if st.borrow().no_row != NoRow::Held {
+            return Ok(());
+        }
+        let rec_field = match target {
+            Some(ControlTarget::Control(i)) => self.control_field(st, *i).is_some(),
+            _ => false,
+        };
+        match call {
+            None | Some(TestCall::Page(PageMethod::First | PageMethod::Next | PageMethod::Close | PageMethod::New)) => {
+                Ok(())
+            }
+            Some(TestCall::Read | TestCall::Other(PageMethod::Editable)) if rec_field => Ok(()),
+            Some(TestCall::Write(_)) => Err(crate::pages::row_not_found()),
+            Some(_) => unsupported(
+                "a call on a page after the error of its OnNewRecord was held at the open (only First, Next, Close, New, SetValue and the read of a record field are measured; what the blank record holds afterwards is not)",
+            ),
+        }
     }
 
     /// A page without a repeater of the type Card, Document or ListPlus: it shows one record.
