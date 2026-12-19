@@ -497,18 +497,13 @@ impl Session {
         });
     }
 
-    /// Whether `touch` is a Validate called by a field OnValidate trigger of the table `table` itself (not of an extension, not
-    /// an event, not another object's code).
+    /// Whether `touch` is a Validate called by a trigger that is the table `table`'s own code (`own_validate_trigger`: not an
+    /// event, not another object's code).
     fn validate_from_own_trigger(&self, touch: &Touch, table: usize) -> bool {
         touch.op == Some(RecordOp::Validate)
-            && touch.caller.is_some_and(|(o, r, event)| {
-                let routine = &self.engine.program.objects[o].routines[r];
-                o == table
-                    && !event
-                    && routine.is_trigger
-                    && routine.field.is_some()
-                    && routine.name.eq_ignore_ascii_case("OnValidate")
-            })
+            && touch
+                .caller
+                .is_some_and(|(o, r, event)| self.own_validate_trigger(table, o, r, event))
     }
 
     /// Runs `note` on each running Validate of `rec`, telling it whether it is the innermost one (`ValidateRun::own_level`).
@@ -736,15 +731,15 @@ impl Session {
         if o >= i || i != self.frames.len() {
             return None;
         }
-        let structure_measured = runs.len() < NESTED_VALIDATES_MEASURED
+        let structure = runs.len() < NESTED_VALIDATES_MEASURED
             && runs.iter().all(|r| Rc::ptr_eq(&r.xrec, &first.xrec))
             && first.site == from_al
             && first.with_value
             && self.outer_callers_measured(first.depth)
-            && self.field_on_validate_at(table, o)
             && i - o - 1 <= super::running_call_xrec::NESTING_PROCEDURES_MEASURED
             && self.own_procedures_between(table, o, i)
             && ((o + 1)..i).all(|d| self.routine_at(d).1.attributes.is_empty());
+        let structure_measured = structure && self.field_on_validate_at(table, o);
         let measured = structure_measured
             && Self::buffer_of_own_insert(&rec.borrow())
             && self.buffer_version_measured(&rec.borrow(), first.depth, &runs)
@@ -757,7 +752,10 @@ impl Session {
         // the caller's and of any reader's change): the nest, called by the table's own OnValidate triggers alone, hands the one xRec of the
         // outermost Validate, whatever view a reader gave it before; every other fact is those above.
         let nest_of_own_triggers = runs.iter().all(|r| r.only_own_trigger_validates && !r.whole_write);
-        (structure_measured && nest_of_own_triggers && assumptions::hit(Assumption::XrecValidateEventFieldKinds))
+        (structure
+            && self.own_validate_trigger_at(table, o)
+            && nest_of_own_triggers
+            && assumptions::hit(Assumption::XrecValidateEventFieldKinds))
             .then(|| first.xrec.clone())
     }
 

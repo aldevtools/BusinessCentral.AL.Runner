@@ -126,7 +126,7 @@ pub(crate) struct WriteTriggerRun {
 
 /// The names of the triggers of `write_trigger_below`: the table's OnInsert, OnModify and OnDelete, a table extension's
 /// OnBeforeModify.
-const WRITE_TRIGGERS: [&str; 4] = ["OnInsert", "OnModify", "OnDelete", "OnBeforeModify"];
+pub(super) const WRITE_TRIGGERS: [&str; 4] = ["OnInsert", "OnModify", "OnDelete", "OnBeforeModify"];
 
 impl Session {
     /// Notes the trigger `routine` of `object` starting on `rec` when it is one of `WRITE_TRIGGERS` (no field trigger): pushes
@@ -1042,6 +1042,27 @@ impl Session {
     /// Whether frame `i` (from the outside in) runs the field OnValidate trigger of table `table`, not as an event.
     pub(crate) fn field_on_validate_at(&self, table: usize, i: usize) -> bool {
         self.on_validate_at(i, |o| o == table)
+    }
+
+    /// Whether the routine `r` of object `o`, called as an event or not (`event`), is a trigger of a Validate that is the
+    /// table's own code: the OnValidate of a field of table `table`, or the OnBeforeValidate or OnAfterValidate of a table
+    /// extension of it on a field (`modify(X)`). The one rule of "the table's own trigger" for the nest arm of
+    /// `nested_validate_xrec` and for `validate_from_own_trigger`; a Validate it calls on the same record nests in the running
+    /// one (cells H2_* and H3_*EBrec, EArec of corpus PR 2401: the nest has one xRec).
+    pub(super) fn own_validate_trigger(&self, table: usize, o: usize, r: usize, event: bool) -> bool {
+        let routine = &self.engine.program.objects[o].routines[r];
+        let on_validate = o == table && routine.field.is_some() && routine.name.eq_ignore_ascii_case("OnValidate");
+        let ext_validate = self.objects_extension_of(o, table)
+            && routine.container.as_ref().is_some_and(|(sec, _)| sec == "modify")
+            && ["OnBeforeValidate", "OnAfterValidate"]
+                .iter()
+                .any(|n| routine.name.eq_ignore_ascii_case(n));
+        !event && routine.is_trigger && (on_validate || ext_validate)
+    }
+
+    /// [`Session::own_validate_trigger`] for the routine running in frame `i`.
+    pub(super) fn own_validate_trigger_at(&self, table: usize, i: usize) -> bool {
+        self.own_validate_trigger(table, self.frames[i], self.call_stack[i].routine, self.call_stack[i].event)
     }
 
     /// Whether frame `i` runs a field OnValidate trigger, not as an event, of an object `object_is` accepts.

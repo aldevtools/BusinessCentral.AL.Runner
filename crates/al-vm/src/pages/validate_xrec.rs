@@ -338,10 +338,9 @@ fn routine_names_xrec(program: &ir::Program, base: usize, e: usize, r: usize, sc
         let mut found = false;
         if scope == Scope::Table {
             ir::types::for_each_assigned_place(routine.body.stmts(), &mut |p| {
-                // A store of the whole record (`xRec := Rec`) keeps main's answer (cells AsgRc_*: main passes them clean); a
-                // store into a part of it (`xRec.Name := ..`) shares the Validate's xRec.
-                found |= !matches!(p, ir::Place::Global(_) | ir::Place::BaseGlobal(_))
-                    && place_names_xrec(p, own_slot, base_slot);
+                // A store into xRec, a part of it or the whole record (`xRec := Rec`), is seen by every later reader of the
+                // Validate (cells H1_*_RC, _NM and _VW of corpus PR 2401: one xRec for every reader, any field kind and form).
+                found |= place_names_xrec(p, own_slot, base_slot);
             });
         }
         ir::types::for_each_expr_post(routine.body.stmts(), &mut |x| {

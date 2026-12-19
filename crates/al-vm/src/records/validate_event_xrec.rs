@@ -20,6 +20,7 @@
 //! `running_call_xrec`).
 
 use crate::records::by_value_view::primary_view;
+use crate::records::running_call_xrec::WRITE_TRIGGERS;
 use crate::records::nested_validate::ValidateStart;
 use crate::records::{BeforeImage, Rec, ValidateRun, ValidateSite, same_filters};
 use crate::{Frame, Session};
@@ -128,7 +129,8 @@ impl Session {
     /// trigger of the field being the pin: the field is stored or a FlowFilter (a FlowField is not: an Integer one raises after
     /// its events, a Decimal one raises inside BC), of a value type the cells measured (record/validate/XRecViewOfValidateEvent.al of
     /// corpus branch p1218-xrec-view: Code, Text, Decimal, Date, Boolean, Option, Enum, Guid, Blob, Media; the Code fields of
-    /// corpus PR 1870 K and V).
+    /// corpus PR 1870 K and V; also BigInteger, Time and DateFormula, cells H2T_* of corpus PR 2401's
+    /// sibling probe `XRecSharedXRec.al`).
     fn field_class_measured(field: &al_ir::Field) -> bool {
         // An Integer FlowField runs the events and raises FlowFieldValidation after them (`Cnt_*`, `CntOne_*`, `CntT_*`).
         (!field.stored && !field.flow_filter && field.id < 2_000_000_000 && field.ty == RtType::Integer)
@@ -140,6 +142,9 @@ impl Session {
                     | RtType::Date
                     | RtType::DateTime
                     | RtType::Duration
+                    | RtType::BigInteger
+                    | RtType::Time
+                    | RtType::DateFormula
                     | RtType::Integer
                     | RtType::Boolean
                     | RtType::Option(_)
@@ -248,8 +253,14 @@ impl Session {
         let table = rec.borrow().table as usize;
         (0..self.frames.len().min(self.call_stack.len())).any(|d| {
             let (o, r) = self.routine_at(d);
+            // A write trigger by name: a table extension's field trigger (`modify(X)` OnBeforeValidate) has no field either, and
+            // a Validate it calls is no write's (corpus PR 2401 cells H3_*, review of PR 10963 round 3, MED 1).
             r.is_trigger
                 && r.field.is_none()
+                && WRITE_TRIGGERS
+                    .iter()
+                    .chain(&["OnRename"])
+                    .any(|n| r.name.eq_ignore_ascii_case(n))
                 && matches!(o.kind, ObjKind::Table | ObjKind::TableExtension)
                 && self.table_or_its_extension(self.frames[d], table)
         })
