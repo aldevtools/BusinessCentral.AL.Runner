@@ -122,6 +122,18 @@ codeunit 50510 "NSCD Neighbors"
         Check(Format(DT, 0, 2), '');
         Check(Format(DT, 0, 9), '');
     end;
+
+    [Test]
+    procedure Option_Nope_ResultUsed()
+    var
+        Opt: Option Draft,Active;
+        Ok: Boolean;
+    begin
+        Opt := Opt::Draft;
+        Ok := Evaluate(Opt, 'Nope');
+        if Ok then
+            Error('Evaluate returned true');
+    end;
 }
 
 // An Integer placeholder is the measured en-US text (2026-12-12), with percent and hash placeholders.
@@ -252,12 +264,23 @@ table 50517 "NSCD Opt"
         field(1; No; Integer) { }
         field(2; Status; Option) { OptionMembers = Draft,Active; }
         field(3; Capped; Option) { OptionMembers = Red,Green; OptionCaption = 'Rouge,Vert'; }
+        field(4; Kind; Enum "NSCD Enum") { }
+        field(5; Ok; Boolean) { }
     }
 
     keys
     {
         key(PK; No) { Clustered = true; }
     }
+}
+
+// The Enum whose caption equals another member's name (a caption-first reader names Alpha for `Beta`).
+enum 50520 "NSCD Enum"
+{
+    Extensible = true;
+
+    value(0; Alpha) { Caption = 'Beta'; }
+    value(1; Beta) { }
 }
 
 codeunit 50518 "NSCD Option Eval"
@@ -323,6 +346,45 @@ codeunit 50518 "NSCD Option Eval"
         GlobalLanguage(1033);
         Evaluate(Rec.Status, 'Draft');
     end;
+
+    [Test]
+    procedure Option_PlusOne()
+    var
+        Rec: Record "NSCD Opt";
+    begin
+        GlobalLanguage(1031);
+        Evaluate(Rec.Status, '+1');
+    end;
+
+    [Test]
+    procedure Option_PlusThree()
+    var
+        Rec: Record "NSCD Opt";
+    begin
+        GlobalLanguage(1031);
+        Evaluate(Rec.Status, '+3');
+    end;
+
+    [Test]
+    procedure Option_ZeroPadded()
+    var
+        Rec: Record "NSCD Opt";
+    begin
+        GlobalLanguage(1031);
+        Evaluate(Rec.Status, '01');
+    end;
+
+    [Test]
+    procedure Option_FieldRef_ChangedLanguage()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        GlobalLanguage(1033);
+        RR.Open(Database::"NSCD Opt");
+        FR := RR.Field(2);
+        Evaluate(FR, 'Draft');
+    end;
 }
 
 // The measured format-string lengths and the placeholder substitution routes (review round 4): an initialized Date and
@@ -369,5 +431,146 @@ codeunit 50519 "NSCD Format And Placeholder"
     begin
         C := 65;
         StrSubstNo('##1##', C);
+    end;
+}
+
+// Enum filters: the caption-first reader is unmeasured in a culture session, so every Enum route refuses in the
+// startup language 1031 and after GlobalLanguage(1033).
+codeunit 50521 "NSCD Enum Filter"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Enum_SetFilter_Startup()
+    var
+        Rec: Record "NSCD Opt";
+    begin
+        GlobalLanguage(1031);
+        Rec.SetFilter(Kind, 'Beta');
+    end;
+
+    [Test]
+    procedure Enum_SetFilter_ChangedLanguage()
+    var
+        Rec: Record "NSCD Opt";
+    begin
+        GlobalLanguage(1033);
+        Rec.SetFilter(Kind, 'Beta');
+    end;
+
+    [Test]
+    procedure Enum_SetView_Startup()
+    var
+        Rec: Record "NSCD Opt";
+    begin
+        GlobalLanguage(1031);
+        Rec.SetView('VERSION(1) SORTING(No) WHERE(Kind=FILTER(Beta))');
+    end;
+
+    [Test]
+    procedure Enum_SetView_ChangedLanguage()
+    var
+        Rec: Record "NSCD Opt";
+    begin
+        GlobalLanguage(1033);
+        Rec.SetView('VERSION(1) SORTING(No) WHERE(Kind=FILTER(Beta))');
+    end;
+
+    [Test]
+    procedure Enum_GetView_Startup()
+    var
+        Rec: Record "NSCD Opt";
+    begin
+        GlobalLanguage(1031);
+        Rec.SetView('VERSION(1) SORTING(No) WHERE(Kind=FILTER(Beta))');
+        Rec.GetView();
+    end;
+
+    [Test]
+    procedure Enum_GetView_ChangedLanguage()
+    var
+        Rec: Record "NSCD Opt";
+    begin
+        GlobalLanguage(1033);
+        Rec.SetView('VERSION(1) SORTING(No) WHERE(Kind=FILTER(Beta))');
+        Rec.GetView();
+    end;
+
+    [Test]
+    procedure Enum_CopyFilters_Startup()
+    var
+        Rec: Record "NSCD Opt";
+        Dst: Record "NSCD Opt";
+    begin
+        GlobalLanguage(1031);
+        Rec.SetView('VERSION(1) SORTING(No) WHERE(Kind=FILTER(Beta))');
+        Dst.CopyFilters(Rec);
+    end;
+
+    [Test]
+    procedure Enum_CopyFilters_ChangedLanguage()
+    var
+        Rec: Record "NSCD Opt";
+        Dst: Record "NSCD Opt";
+    begin
+        GlobalLanguage(1033);
+        Rec.SetView('VERSION(1) SORTING(No) WHERE(Kind=FILTER(Beta))');
+        Dst.CopyFilters(Rec);
+    end;
+}
+
+// Boolean GetFilters after GlobalLanguage(1033) (a probe of the language word route) and in an unpinned language.
+codeunit 50522 "NSCD Boolean GetFilters"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Boolean_GetFilters_ChangedLanguage()
+    var
+        Rec: Record "NSCD Opt";
+        Saved: Integer;
+    begin
+        Saved := GlobalLanguage();
+        GlobalLanguage(1033);
+        Rec.SetFilter(Ok, 'Yes');
+        if Rec.GetFilters() <> 'Ok: Yes' then
+            Error('got [%1], want [Ok: Yes]', Rec.GetFilters());
+        GlobalLanguage(Saved);
+    end;
+
+    [Test]
+    procedure Boolean_GetFilters_UnpinnedLanguage()
+    var
+        Rec: Record "NSCD Opt";
+    begin
+        GlobalLanguage(1031);
+        Rec.SetFilter(Ok, 'Ja');
+        GlobalLanguage(1030);
+        Rec.GetFilters();
+    end;
+}
+
+// The measured format-string outer lengths are 0 and 7 only: the shorthand `<@5,1@>` at 6 and 8 and the expanded
+// template at 7 refuse.
+codeunit 50523 "NSCD Format String Length Others"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Format_String_Shorthand_Length6()
+    begin
+        Format(13.5671, 6, '<@5,1@>');
+    end;
+
+    [Test]
+    procedure Format_String_Shorthand_Length8()
+    begin
+        Format(13.5671, 8, '<@5,1@>');
+    end;
+
+    [Test]
+    procedure Format_String_Expanded_Length7()
+    begin
+        Format(13.5671, 7, '<Precision,1:1><Sign><Integer,5><Filler Character,0><Decimals>');
     end;
 }

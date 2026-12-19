@@ -1138,9 +1138,10 @@ impl Session {
                 culture,
             ));
         }
+        let language = self.global_language();
         let measured = match method {
-            "GetFilters" | "GetView" => crate::Session::culture_filters_measured(&rec, &table),
-            "SetRecFilter" => crate::Session::culture_rec_filter_fields_measured(&rec, &table),
+            "GetFilters" | "GetView" => crate::Session::culture_filters_measured(&rec, &table, language),
+            "SetRecFilter" => crate::Session::culture_rec_filter_fields_measured(&rec, &table, language),
             _ => args
                 .first()
                 .and_then(al_builtins::native::text_of)

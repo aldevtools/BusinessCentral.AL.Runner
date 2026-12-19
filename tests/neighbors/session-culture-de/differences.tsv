@@ -19,7 +19,13 @@ NSCD Format String Length 10::Format_String_Length_Ten	REFUSED Format with a for
 #   NSCD Option Eval::Option_ChangedLanguage	Evaluate into an Option in session culture de-DE
 #   NSCD Format And Placeholder::StrSubstNo_Hash_BigInteger	a placeholder of type BigInteger in session culture de-DE
 #   NSCD Format And Placeholder::StrSubstNo_Hash_Char	a placeholder of type Char in session culture de-DE
+#   NSCD Option Eval::Option_PlusOne, Option_PlusThree, Option_ZeroPadded, Option_FieldRef_ChangedLanguage
+#   NSCD Enum Filter::Enum_SetFilter_Startup, Enum_SetFilter_ChangedLanguage, Enum_SetView_Startup, Enum_SetView_ChangedLanguage, Enum_GetView_Startup, Enum_GetView_ChangedLanguage, Enum_CopyFilters_Startup, Enum_CopyFilters_ChangedLanguage
+#   NSCD Boolean GetFilters::Boolean_GetFilters_UnpinnedLanguage
+#   NSCD Format String Length Others::Format_String_Shorthand_Length6, Format_String_Shorthand_Length8, Format_String_Expanded_Length7
 # and these are served, passing:
+#   NSCD Neighbors::Option_Nope_ResultUsed
 #   NSCD Option Eval::Option_Variable, Option_Field_Direct, Option_FieldRef
+#   NSCD Boolean GetFilters::Boolean_GetFilters_ChangedLanguage
 #   NSCD Format And Placeholder::Format_String_Initialized_Date, Format_String_Closing_Date, Format_String_Expanded_Decimal
 

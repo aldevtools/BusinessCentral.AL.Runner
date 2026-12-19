@@ -33,17 +33,6 @@ fn two_digits(s: &str) -> Option<i64> {
         .flatten()
 }
 
-/// The dotted `DD.MM.YYYY` shape (two, two and four digits), without the calendar check: a text of this shape whose
-/// day the calendar lacks is the measured invalid-date error; any other shape is a grammar error.
-pub(crate) fn de_date_shape(t: &str) -> bool {
-    let p: Vec<&str> = t.split('.').collect();
-    matches!(p.as_slice(), [d, m, y]
-        if d.len() == 2 && m.len() == 2 && y.len() == 4
-            && d.bytes().all(|b| b.is_ascii_digit())
-            && m.bytes().all(|b| b.is_ascii_digit())
-            && y.bytes().all(|b| b.is_ascii_digit()))
-}
-
 /// Whether `c` is a clock of the measured shape (`HH:MM` or `HH:MM:SS`, two digits each), ignoring the component
 /// ranges: an invalid date followed by this shape keeps the measured date error, followed by any other text is a
 /// grammar error.
@@ -53,6 +42,26 @@ pub(crate) fn clock_shape(c: &str) -> bool {
         [h, m, s] => two_digits(h).is_some() && two_digits(m).is_some() && two_digits(s).is_some(),
         _ => false,
     }
+}
+
+/// Whether a de-DE dotted `DD.MM.YYYY` text has a month 1 to 12, a year 1000 to 9999 and a day 1 to 31 that the month
+/// lacks (31 February, 29 February in a common year, 31 April): the measured invalid-date error shape. A text outside
+/// the calendar ranges (month 00 or 13, day 00 or 32, a year below 1000) is not this shape.
+pub(crate) fn de_date_invalid_calendar(t: &str) -> bool {
+    let p: Vec<&str> = t.split('.').collect();
+    let Ok([d, m, y]) = <[&str; 3]>::try_from(p) else {
+        return false;
+    };
+    if d.len() != 2 || m.len() != 2 || y.len() != 4 {
+        return false;
+    }
+    let (Some(d), Some(m), Some(y)) = (digits(d), digits(m), digits(y)) else {
+        return false;
+    };
+    if !(1..=12).contains(&m) || !(1000..=9999).contains(&y) || !(1..=31).contains(&d) {
+        return false;
+    }
+    d > i64::from(crate::datefns::days_in_month(y as i32, m as u32))
 }
 
 /// The day a de-DE DateTime filter text names: `DD.MM.YYYY` (measured 2026-12-09). `None` for any other text, and for
@@ -94,7 +103,7 @@ pub(crate) fn de_datetime_filter_text(t: &str) -> Option<Value> {
 
 #[cfg(test)]
 mod tests {
-    use super::de_datetime_filter_text;
+    use super::{de_date_invalid_calendar, de_datetime_filter_text};
     use crate::filter::{DATE_CONTEXT, DateFilterContext, datetime_filter_day};
 
     /// The de-DE DateTime filter forms of 2026-12-09: a date alone, a date with a clock and a date range; every other
@@ -115,6 +124,20 @@ mod tests {
         assert!(de_datetime_filter_text("04/01/2026 12:00").is_none());
         assert!(de_datetime_filter_text("01.04.2026").is_none());
         // A day the month does not have is no day; a leap day in a leap year is.
+        assert!(de_date_invalid_calendar("31.02.2026"));
+        assert!(de_date_invalid_calendar("31.04.2026"));
+        assert!(de_date_invalid_calendar("29.02.2025"));
+        assert!(!de_date_invalid_calendar("29.02.2024"));
+        for text in [
+            "32.01.2026",
+            "00.01.2026",
+            "01.13.2026",
+            "01.00.2026",
+            "01.01.0999",
+            "aa.bb.cc",
+        ] {
+            assert!(!de_date_invalid_calendar(text), "{text}");
+        }
         assert!(datetime_filter_day("31.02.2026").is_none());
         assert!(de_datetime_filter_text("31.02.2026 12:00").is_none());
         assert!(datetime_filter_day("29.02.2026").is_none());

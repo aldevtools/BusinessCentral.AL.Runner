@@ -617,3 +617,284 @@ codeunit 50751 "NSCG Eval Decimal Dollar Stmt"
         Evaluate(D, '$5');
     end;
 }
+
+// The calendar-boundary DateTime filter cells: only a month 1 to 12, a year 1000 to 9999 and a day 1 to 31 the
+// month lacks raises the measured German date-format error; values outside those ranges refuse; a valid leap day
+// serves. Each cell sets a prior filter.
+codeunit 50760 "NSCG DateTime Calendar Cells"
+{
+    Subtype = Test;
+
+    local procedure Check(Got: Text; Want: Text)
+    begin
+        if Got <> Want then
+            Error('got [%1], want [%2]', Got, Want);
+    end;
+
+    local procedure Prior(var R: Record "NSCG Entry")
+    begin
+        R.SetFilter(WorkStamp, '01.04.2026 12:00');
+    end;
+
+    local procedure RaisesDateError(Text: Text)
+    var
+        R: Record "NSCG Entry";
+    begin
+        Prior(R);
+        asserterror R.SetFilter(WorkStamp, Text);
+        Check(GetLastErrorCode(), 'Filter:CSide');
+        if StrPos(GetLastErrorText(), Text) = 0 then
+            Error('the error text does not name the value: %1', GetLastErrorText());
+        Check(R.GetFilter(WorkStamp), '01.04.26 12:00');
+    end;
+
+    local procedure Refused(Text: Text)
+    var
+        R: Record "NSCG Entry";
+    begin
+        Prior(R);
+        R.SetFilter(WorkStamp, Text);
+        Error('the shape was served');
+    end;
+
+    [Test]
+    procedure SetFilter_31Apr_RaisesTheDateError_AndKeepsTheOldFilter()
+    begin
+        RaisesDateError('31.04.2026 12:00');
+    end;
+
+    [Test]
+    procedure SetFilter_29Feb_CommonYear_RaisesTheDateError_AndKeepsTheOldFilter()
+    begin
+        RaisesDateError('29.02.2025 12:00');
+    end;
+
+    [Test]
+    procedure SetFilter_29Feb_LeapDay_Served()
+    var
+        R: Record "NSCG Entry";
+    begin
+        Prior(R);
+        R.SetFilter(WorkStamp, '29.02.2024 12:00');
+        Check(R.GetFilter(WorkStamp), '29.02.24 12:00');
+    end;
+
+    [Test]
+    procedure SetFilter_32Jan_Refused()
+    begin
+        Refused('32.01.2026 12:00');
+    end;
+
+    [Test]
+    procedure SetFilter_00Jan_Refused()
+    begin
+        Refused('00.01.2026 12:00');
+    end;
+
+    [Test]
+    procedure SetFilter_13Month_Refused()
+    begin
+        Refused('01.13.2026 12:00');
+    end;
+
+    [Test]
+    procedure SetFilter_00Month_Refused()
+    begin
+        Refused('01.00.2026 12:00');
+    end;
+
+    [Test]
+    procedure SetFilter_NonNumeric_GrammarError_WithClock()
+    begin
+        Refused('aa.bb.cc 12:00');
+    end;
+}
+
+// The malformed-decimal matrix: `1,5.5` is the measured error; the other shapes and the same texts in a Decimal
+// SetFilter are outside the measured shape and refuse. Each used/statement cell has a prior last error and a nonzero
+// destination.
+codeunit 50761 "NSCG Eval Decimal Matrix"
+{
+    Subtype = Test;
+
+    local procedure German(Txt: Text): Text
+    begin
+        exit('Der Wert „' + Txt + '“ kann nicht in Typ Decimal ausgewertet werden.');
+    end;
+
+    local procedure Prior(var D: Decimal)
+    begin
+        D := 77;
+        asserterror Error('prior');
+    end;
+
+    local procedure UsedRefused(Txt: Text)
+    var
+        D: Decimal;
+        Ok: Boolean;
+    begin
+        Prior(D);
+        Ok := Evaluate(D, Txt);
+        Error('the shape was served: %1|%2', Format(Ok), Format(D));
+    end;
+
+    local procedure StatementRefused(Txt: Text)
+    var
+        D: Decimal;
+    begin
+        Prior(D);
+        Evaluate(D, Txt);
+        Error('the shape was served');
+    end;
+
+    local procedure SetFilterCell(Txt: Text)
+    var
+        R: Record "NSCG Entry";
+    begin
+        R.SetFilter(Amount, Txt);
+        Error('the shape was served');
+    end;
+
+    [Test]
+    procedure Evaluate_Decimal_1_5_5_Used_WithPriorError()
+    var
+        D: Decimal;
+        Ok: Boolean;
+    begin
+        Prior(D);
+        Ok := Evaluate(D, '1,5.5');
+        if Ok then
+            Error('Evaluate returned true');
+        if D <> 77 then
+            Error('the used form changed the variable to %1', D);
+        if GetLastErrorText() <> German('1,5.5') then
+            Error('the used form left the last error [%1]', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure Evaluate_Decimal_1_5_5_Statement_WithPriorError()
+    var
+        D: Decimal;
+    begin
+        Prior(D);
+        asserterror Evaluate(D, '1,5.5');
+        if D <> 77 then
+            Error('the statement form changed the variable to %1', D);
+        if GetLastErrorText() <> German('1,5.5') then
+            Error('the statement form raised [%1]', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure Evaluate_Decimal_Minus_Used()
+    begin
+        UsedRefused('-1,5.5');
+    end;
+
+    [Test]
+    procedure Evaluate_Decimal_Minus_Statement()
+    begin
+        StatementRefused('-1,5.5');
+    end;
+
+    [Test]
+    procedure Evaluate_Decimal_Plus_Used()
+    begin
+        UsedRefused('+1,5.5');
+    end;
+
+    [Test]
+    procedure Evaluate_Decimal_Plus_Statement()
+    begin
+        StatementRefused('+1,5.5');
+    end;
+
+    [Test]
+    procedure Evaluate_Decimal_Grouped_Used()
+    begin
+        UsedRefused('1.234,5.5');
+    end;
+
+    [Test]
+    procedure Evaluate_Decimal_Grouped_Statement()
+    begin
+        StatementRefused('1.234,5.5');
+    end;
+
+    [Test]
+    procedure Evaluate_Decimal_LeadingPoint_Used()
+    begin
+        UsedRefused('.1,5.5');
+    end;
+
+    [Test]
+    procedure Evaluate_Decimal_LeadingPoint_Statement()
+    begin
+        StatementRefused('.1,5.5');
+    end;
+
+    [Test]
+    procedure Evaluate_Decimal_DoublePoint_Used()
+    begin
+        UsedRefused('1..2,5.5');
+    end;
+
+    [Test]
+    procedure Evaluate_Decimal_DoublePoint_Statement()
+    begin
+        StatementRefused('1..2,5.5');
+    end;
+
+    [Test]
+    procedure Evaluate_Decimal_TwoPoints_Used()
+    begin
+        UsedRefused('1,5.5.5');
+    end;
+
+    [Test]
+    procedure Evaluate_Decimal_TwoPoints_Statement()
+    begin
+        StatementRefused('1,5.5.5');
+    end;
+
+    [Test]
+    procedure SetFilter_Decimal_1_5_5()
+    begin
+        SetFilterCell('1,5.5');
+    end;
+
+    [Test]
+    procedure SetFilter_Decimal_Minus()
+    begin
+        SetFilterCell('-1,5.5');
+    end;
+
+    [Test]
+    procedure SetFilter_Decimal_Plus()
+    begin
+        SetFilterCell('+1,5.5');
+    end;
+
+    [Test]
+    procedure SetFilter_Decimal_Grouped()
+    begin
+        SetFilterCell('1.234,5.5');
+    end;
+
+    [Test]
+    procedure SetFilter_Decimal_LeadingPoint()
+    begin
+        SetFilterCell('.1,5.5');
+    end;
+
+    [Test]
+    procedure SetFilter_Decimal_DoublePoint()
+    begin
+        SetFilterCell('1..2,5.5');
+    end;
+
+    [Test]
+    procedure SetFilter_Decimal_TwoPoints()
+    begin
+        SetFilterCell('1,5.5.5');
+    end;
+}

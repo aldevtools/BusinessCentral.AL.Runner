@@ -247,7 +247,7 @@ pub fn format_with_field_places(
                 return None;
             }
             // `<@n,m@>` expands to the precision family (customer file: `<@4,0@>` -> `0014`, `<@5,1@>` -> `00013,6`).
-            let shorthand = template.starts_with("<@");
+            let raw_template = template;
             let expanded;
             let template = if let Some(inner) = template.strip_prefix("<@") {
                 let inner = inner.strip_suffix("@>")?;
@@ -325,10 +325,9 @@ pub fn format_with_field_places(
             };
             let comma = if decimals && !frac.is_empty() { "," } else { "" };
             let text = format!("{int}{comma}{frac}");
-            // The measured outer length: length 0 for every cell, and the one measured text `00013,6` from the
-            // shorthand `<@5,1@>` also at its own seven characters. Another template, value or length is not measured
-            // and refuses (review round 4).
-            if length != 0 && !(shorthand && length == 7 && text == "00013,6") {
+            // The measured outer lengths are 0 for every cell and 7 for the shorthand `<@5,1@>` with `00013,6`
+            // (measured 2026-12-09). Another template, value or length is not measured and refuses.
+            if length != 0 && !(raw_template == "<@5,1@>" && length == 7 && text == "00013,6") {
                 return None;
             }
             Some(text)
@@ -359,7 +358,7 @@ pub fn format_with_field_places(
             && template == "<Precision,1:1><Sign><Integer,5><Filler Character,0><Decimals>"
             && length == 0;
         // The measured date-code families are served at length 0 only: no probe measured a padded or cut date-code
-        // text (review round 4).
+        // text.
         let date_codes = matches!(v, Value::Date(..)) && de_date_codes_only(template) && length == 0;
         // The measured clock template on a Time (2026-12-09, probe app 51100, test P33) falls through to the ordinary
         // code path; every other Time template and length refuses with it.

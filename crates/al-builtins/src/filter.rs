@@ -678,17 +678,16 @@ fn dotted_datetime_text(t: &str) -> bool {
         && clock.is_none_or(|c| digit_groups(c, ':', 2) && c.split(':').all(|p| p.len() == 2))
 }
 
-/// Whether a de-DE text's date part is dotted (`DD.MM.YYYY`) and names no day the calendar has, so it is the measured
-/// date-format error rather than a grammar the filter cannot read. A clock after the date keeps the date error only in
-/// the measured `HH:MM`/`HH:MM:SS` shape; any other clock text is a grammar error (review round 4).
+/// Whether a de-DE text's date part is dotted (`DD.MM.YYYY`) with a month 1 to 12, a year in range and a day 1 to 31
+/// the month lacks (`31.04.2026`, `29.02.2025`), so it is the measured date-format error rather than a grammar the
+/// filter cannot read. A clock after the date keeps the date error only in the measured `HH:MM`/`HH:MM:SS` shape; any
+/// other clock text is a grammar error.
 fn de_date_text_invalid(t: &str) -> bool {
     let (date, clock) = match t.split_once(' ') {
         Some((date, clock)) => (date, Some(clock)),
         None => (t, None),
     };
-    crate::filter_culture::de_date_shape(date)
-        && crate::filter_culture::de_date_day(date).is_none()
-        && clock.is_none_or(crate::filter_culture::clock_shape)
+    crate::filter_culture::de_date_invalid_calendar(date) && clock.is_none_or(crate::filter_culture::clock_shape)
 }
 
 /// Whether the Date filter context is an English session.

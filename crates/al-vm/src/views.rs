@@ -409,69 +409,72 @@ impl Session {
         v
     }
 
-    /// Whether a filter on field `pos` is within the one culture cell the view methods serve (assumption
+    /// Whether a filter on a field of type `ty` is within the one culture cell the view methods serve (assumption
     /// `session-culture-de-view-text`, a real de-DE session on 2026-12-09): a field whose filter text no culture changes
-    /// (Text, Code, Guid, Option, Integer, BigInteger, Enum), and a Decimal field, whose value a view writes with a point
-    /// (`FILTER(>20.5)`) while `GetFilter` and `GetFilters` read the culture text (`>20,5`).
-    fn culture_filter_text_measured(t: &TableDef, pos: usize) -> bool {
-        matches!(
-            t.fields[pos].ty,
+    /// (Text, Code, Guid, Option, Integer, BigInteger), a Decimal field, whose value a view writes with a point
+    /// (`FILTER(>20.5)`) while `GetFilter` and `GetFilters` read the culture text (`>20,5`), and a Boolean field when
+    /// the session language's words are pinned (measured 2026-12-09: `Ja`/`Nein` in German). An Enum filter refuses in
+    /// every culture (the caption-first reader is unmeasured in a culture session).
+    fn culture_type_measured(ty: &RtType, language: i32) -> bool {
+        match ty {
             RtType::Text(_)
-                | RtType::Code(_)
-                | RtType::Guid
-                | RtType::Option(_)
-                | RtType::Integer
-                | RtType::BigInteger
-                | RtType::Enum(_)
-                | RtType::Decimal
-                | RtType::Boolean
-        )
+            | RtType::Code(_)
+            | RtType::Guid
+            | RtType::Option(_)
+            | RtType::Integer
+            | RtType::BigInteger
+            | RtType::Decimal => true,
+            RtType::Boolean => al_builtins::filter_boolean_words::words_pinned(Some(language)),
+            _ => false,
+        }
+    }
+
+    /// Whether a field type is within the culture filter cell (the CopyFilter target check in `ctx.rs`).
+    pub(crate) fn culture_ty_measured(ty: &RtType, language: i32) -> bool {
+        Self::culture_type_measured(ty, language)
+    }
+
+    /// Whether a filter on field `pos` is within the view cell: [`Self::culture_type_measured`].
+    fn culture_filter_text_measured(t: &TableDef, pos: usize, language: i32) -> bool {
+        Self::culture_type_measured(&t.fields[pos].ty, language)
     }
 
     /// Whether the current filter group holds only filters [`Self::culture_filter_text_measured`] serves: the shape
     /// `GetView`, `GetFilters` and `CopyFilter` read in a session culture. A filter on another field type refuses.
-    pub(crate) fn culture_filters_measured(rec: &Rec, t: &TableDef) -> bool {
+    pub(crate) fn culture_filters_measured(rec: &Rec, t: &TableDef, language: i32) -> bool {
         Self::filters_in_field_order(rec)
             .iter()
-            .all(|f| Self::culture_filter_text_measured(t, f.field))
+            .all(|f| Self::culture_filter_text_measured(t, f.field, language))
     }
 
     /// Whether a filter on field `pos` is served when a copy writes no text of its own (`CopyFilters`, `SetRecFilter`):
     /// a type whose filter text a culture cell serves, the Decimal and Date texts measured (assumption
-    /// `session-culture-de-filter-texts`). A DateTime, Time, Boolean or other type refuses.
-    pub(crate) fn culture_copy_field_measured(t: &TableDef, pos: usize) -> bool {
-        matches!(
-            t.fields[pos].ty,
-            RtType::Text(_)
-                | RtType::Code(_)
-                | RtType::Guid
-                | RtType::Option(_)
-                | RtType::Integer
-                | RtType::BigInteger
-                | RtType::Enum(_)
-                | RtType::Decimal
-                | RtType::Date
-                | RtType::Boolean
-        )
+    /// `session-culture-de-filter-texts`). A DateTime, Time, Enum or other type refuses; a Boolean word is served only
+    /// for a pinned session language.
+    pub(crate) fn culture_copy_field_measured(t: &TableDef, pos: usize, language: i32) -> bool {
+        match t.fields[pos].ty {
+            RtType::Date => true,
+            _ => Self::culture_type_measured(&t.fields[pos].ty, language),
+        }
     }
 
     /// Whether every filter `src` holds, in every group as `CopyFilters` copies them, is on a field
     /// [`Self::culture_copy_field_measured`] serves.
-    pub(crate) fn culture_copied_filters_measured(src: &Rec, t: &TableDef) -> bool {
+    pub(crate) fn culture_copied_filters_measured(src: &Rec, t: &TableDef, language: i32) -> bool {
         src.borrow()
             .filters
             .iter()
-            .all(|f| Self::culture_copy_field_measured(t, f.field))
+            .all(|f| Self::culture_copy_field_measured(t, f.field, language))
     }
 
     /// Whether the fields `SetRecFilter` filters (the primary key's fields and the current key's) are all served by
     /// [`Self::culture_copy_field_measured`].
-    pub(crate) fn culture_rec_filter_fields_measured(rec: &Rec, t: &TableDef) -> bool {
+    pub(crate) fn culture_rec_filter_fields_measured(rec: &Rec, t: &TableDef, language: i32) -> bool {
         let current = rec.borrow().key;
         t.keys[0]
             .iter()
             .chain(t.keys.get(current).into_iter().flatten())
-            .all(|&p| Self::culture_copy_field_measured(t, p))
+            .all(|&p| Self::culture_copy_field_measured(t, p, language))
     }
 
     /// Whether `view` holds only filter text a session culture serves: a field [`Self::culture_filter_text_measured`]
@@ -491,7 +494,7 @@ impl Session {
                         let Ok(pos) = self.view_field(t, field.trim()) else {
                             return false;
                         };
-                        if !Self::culture_filter_text_measured(t, pos) {
+                        if !Self::culture_filter_text_measured(t, pos, self.global_language()) {
                             return false;
                         }
                         let Some(open) = cond.find('(') else { return false };

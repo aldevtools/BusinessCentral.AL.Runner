@@ -475,8 +475,8 @@ impl al_builtins::native::Ctx for Session {
         self.personalization_of_session_user()
     }
     fn session_locale(&self) -> Option<(i32, i32, String)> {
-        // A measured session culture reports its LCID as the locale (de-DE: 1031/1031; review round 2, measured
-        // 2026-12-09). The identity's own profile locale stays untouched; a culture whose locale is not measured
+        // A measured session culture reports its LCID as the locale (de-DE: 1031/1031; measured 2026-12-09). The
+        // identity's own profile locale stays untouched; a culture whose locale is not measured
         // keeps the profile value here, and `SessionSettings.Init` refuses that culture.
         let locale = self
             .session_culture
@@ -1080,10 +1080,11 @@ impl Session {
         // the culture owner serves only in a culture a probe measured. A Text, Code, Guid, Option or Integer
         // filter text has no culture effect (measured in a de-DE session on 2026-12-09): SetFilter `ABC|DE` and
         // SetRange `ABC` read back as written, a Guid filter as its canonical `{...}` text and an Option or Integer
-        // filter as its name or digits. A Boolean filter reads the language's word and an Enum filter the current
-        // language's captions before the names, so both are served only in a culture a probe measured. Every other
-        // field type's filter text is culture-dependent and unmeasured, and so is every operation that lists several
-        // fields.
+        // filter as its name or digits. A Boolean filter reads the language's word (measured in de-DE on 2026-12-09),
+        // so it is served only in a culture a probe measured and a pinned language; an Enum filter reads the current
+        // language's captions before the names, which no probe measured in a culture session, so it refuses in every
+        // culture. Every other field type's filter text is culture-dependent and unmeasured, and so is every operation
+        // that lists several fields.
         if matches!(method, RecordOp::SetFilter | RecordOp::SetRange | RecordOp::GetFilter)
             && let Ok(table) = self.table(rec)
             && let Some(field) = match args.first() {
@@ -1097,7 +1098,7 @@ impl Session {
             use al_builtins::value::RtType;
             // A Boolean filter text is the session language's word (`Ja`/`Nein` in German, measured 2026-12-09); the
             // words are language-dependent, so only a culture a probe measured is served, even when AL set a measured
-            // language in another culture (review round 4).
+            // language in another culture.
             if matches!(field.ty, RtType::Boolean) {
                 if !al_builtins::culture::measured(al_builtins::culture::CultureBuiltin::FilterText, culture) {
                     return Some(al_builtins::culture::refusal(
@@ -1126,7 +1127,7 @@ impl Session {
             }
             // An Enum filter reads the current language's captions before the member names (al-builtins
             // `filter.rs` `parse_filter`, al-vm `views.rs` `enum_filter_members`); no probe measured that ordering in a
-            // culture session, so every Enum filter refuses there (review round 4, rule 3).
+            // culture session, so every Enum filter refuses there.
             if matches!(field.ty, RtType::Enum(_)) {
                 return Some(al_builtins::culture::refusal(
                     al_builtins::culture::CultureBuiltin::FilterText,
@@ -1162,9 +1163,22 @@ impl Session {
             ));
         }
         if let Ok(table) = self.table(rec) {
+            let language = self.global_language();
             let measured = match method {
-                RecordOp::GetView | RecordOp::GetFilters | RecordOp::CopyFilter => {
-                    crate::Session::culture_filters_measured(rec, &table)
+                RecordOp::GetView | RecordOp::GetFilters => {
+                    crate::Session::culture_filters_measured(rec, &table, language)
+                }
+                RecordOp::CopyFilter => {
+                    crate::Session::culture_filters_measured(rec, &table, language)
+                        && match args {
+                            [_, Value::Record(dst), Value::Integer(to)] => self.table(dst).is_ok_and(|dt| {
+                                usize::try_from(*to)
+                                    .ok()
+                                    .and_then(|to| dt.fields.get(to))
+                                    .is_some_and(|f| crate::Session::culture_ty_measured(&f.ty, language))
+                            }),
+                            _ => false,
+                        }
                 }
                 RecordOp::SetView => args
                     .first()
@@ -1175,10 +1189,10 @@ impl Session {
                 RecordOp::CopyFilters => match args.first() {
                     Some(Value::Record(src)) => self
                         .table(src)
-                        .is_ok_and(|st| crate::Session::culture_copied_filters_measured(src, &st)),
+                        .is_ok_and(|st| crate::Session::culture_copied_filters_measured(src, &st, language)),
                     _ => false,
                 },
-                RecordOp::SetRecFilter => crate::Session::culture_rec_filter_fields_measured(rec, &table),
+                RecordOp::SetRecFilter => crate::Session::culture_rec_filter_fields_measured(rec, &table, language),
                 _ => false,
             };
             if measured {

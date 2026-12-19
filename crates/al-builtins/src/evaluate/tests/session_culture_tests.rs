@@ -31,7 +31,7 @@ fn a_de_de_session_reads_the_measured_decimal_forms() {
         |ctx: &mut crate::native::tests::TestCtx, text: &str| match de_read(ctx, Value::Decimal(Decimal::ZERO), text) {
             Ok((Value::Boolean(true), Value::Decimal(d))) => Some(d),
             Ok((Value::Boolean(false), _)) => None,
-            other => panic!("{text}: the read answered neither a value nor false"),
+            _ => panic!("{text}: the read answered neither a value nor false"),
         };
     let half = Decimal::new(5, 1);
     assert_eq!(dec(&mut ctx, "-0,5"), Some(-half));
@@ -63,8 +63,22 @@ fn a_de_de_session_reads_the_measured_decimal_forms() {
         _ => panic!("1,5.5 as a statement did not raise the German Decimal text"),
     }
     // A text outside the measured number shapes refuses, the empty text and `$5` included: no probe measured a
-    // Decimal error text for it.
-    for text in ["12.5pt", "$5", "", " 12,5", "1;5", "1 5"] {
+    // Decimal error text for it. The other malformed shapes (`-1,5.5`, `+1,5.5`, `1.234,5.5`, `.1,5.5`,
+    // `1..2,5.5`, `1,5.5.5`) refuse instead of taking the measured error.
+    for text in [
+        "12.5pt",
+        "$5",
+        "",
+        " 12,5",
+        "1;5",
+        "1 5",
+        "-1,5.5",
+        "+1,5.5",
+        "1.234,5.5",
+        ".1,5.5",
+        "1..2,5.5",
+        "1,5.5.5",
+    ] {
         assert!(
             matches!(
                 de_read(&mut ctx, Value::Decimal(Decimal::ZERO), text),
@@ -283,6 +297,6 @@ fn a_de_de_session_raises_the_measured_temporal_error_texts() {
     ctx.result_ignored = true;
     match de_read(&mut ctx, Value::Date(0, false), "00.00.0000") {
         Err(Signal::Error(e)) => assert_eq!(e.message, entity),
-        other => panic!("statement date error: the read did not raise"),
+        _ => panic!("statement date error: the read did not raise"),
     }
 }
