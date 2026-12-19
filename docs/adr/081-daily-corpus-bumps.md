@@ -175,15 +175,18 @@ amendment is in force.
    one is wrong, the runner is fixed first if it passes the old case today.
 8. **The bump bot runs every day a green corpus master run exists.** An unmerged bump is replaced by the next one, not
    extended by hand.
-9. **A refusal in shared setup code never stops the whole run.** Shared setup code is everything that runs before or
-   around every test: install and upgrade code, login and company-open subscribers, and the test runner's events. This
-   holds for every pull request, not only for a bump. When such code is refused, the tests still run, and the tests
-   that the missing state can affect are flagged (ADR-083). Install code does this since ADR-083; a refused login
-   subscriber still stops every test (issues 10125, 9512 and 10428). Until that is built, a pull request that adds a
-   refusal such code can reach does not merge if it stops tests that pass on main.
+9. **No new blocker in shared setup code as a side effect.** Shared setup code is everything that runs before or around
+   every test: install and upgrade code, login and company-open subscribers, and the test runner's events. One refusal
+   there can stop every test. This holds for every pull request, not only for a bump:
+   - "Not measured yet" and "measured but not implemented yet" are no reasons to refuse there. The runner keeps the
+     answer main gives, flagged through the assumption registry.
+   - The only reason is a false pass that the refusal stops. The pull request names that false pass, lists the passes
+     it costs on the suites of point 2, and the owner accepts it before it merges.
+   - A bump never adds one (point 1). Its report names every reason that newly stops tests, with the number of tests
+     per reason, so a blocker cannot go unnoticed.
 
-Still to build: the login part of point 9, the awaiting check must list a wrong value that main already gives (it fails today), and the bump must
-run the suites of point 2 against main.
+Still to build: the awaiting check must list a wrong value that main already gives (it fails today), and the bump must
+run the suites of point 2 against main and print the new reasons of point 9.
 
 ## What it replaces in CLAUDE.md
 
