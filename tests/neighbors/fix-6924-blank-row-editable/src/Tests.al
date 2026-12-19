@@ -1213,3 +1213,24 @@ codeunit 79970 "NB BR T 79970"
             Error('runs %1', Log.NewRecords());
     end;
 }
+
+codeunit 79971 "NB BR T 79971"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB BR Log";
+
+    // A temporary source keeps main's raw error text at OpenNew (corpus:"Confirm No Handler Tests"/
+    // Confirm_BoundHandler_PageTrigger_ReplyBeatsDefaultTrue); no difference to main, so no entry.
+    [Test]
+    procedure CardTemp_OpenNew_Raise_KeepsMain()
+    var
+        P: TestPage "NB BR CardTemp";
+    begin
+        Log.Start('error');
+        asserterror P.OpenNew();
+        if GetLastErrorText() <> 'NB BR new record raised' then
+            Error('text %1', GetLastErrorText());
+    end;
+}

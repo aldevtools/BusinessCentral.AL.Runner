@@ -829,3 +829,30 @@ page 79919 "NB BR CardBase"
             Rec.TestField(Id);
     end;
 }
+
+page 79971 "NB BR CardTemp"
+{
+    PageType = Card;
+    SourceTable = "NB BR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(Id; Rec.Id) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    var
+        Log: Codeunit "NB BR Log";
+    begin
+        Log.NewRecordRan();
+    end;
+}
