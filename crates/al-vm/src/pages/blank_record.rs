@@ -118,7 +118,8 @@ impl Session {
             // A temporary source keeps main's raw error text (corpus:"Confirm No Handler Tests"/
             // Confirm_BoundHandler_PageTrigger_ReplyBeatsDefaultTrue); the abort cells measure stored sources only.
             Err(Signal::Error(e))
-                if self.raise_of_page_new_record(st, &e).is_some() && !self.page_property_true(st, "SourceTableTemporary") =>
+                if self.raise_of_page_new_record(st, &e).is_some()
+                    && !self.page_property_true(st, "SourceTableTemporary") =>
             {
                 let object = st.borrow().object as usize;
                 if self.has_caption(object) {
