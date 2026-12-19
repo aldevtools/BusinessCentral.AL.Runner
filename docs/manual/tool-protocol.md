@@ -378,9 +378,9 @@ Each commit and each rollback that AL code reached in the test is an event in th
 |---|---|
 | `operation` | `commit` or `rollback`. |
 | `by` | What ended the transaction: `statement` (a `Commit()`), `guardedRun` (a `Codeunit.Run` whose result is used: its commit, or its rollback when it fails), `failedCommit` (a guarded run that fails at its own commit, such as a deferred duplicate insert), `isolatedEvent` (the commit of an isolated event's subscriber), `isolatedSubscriber` (the rollback of an isolated event's subscriber that raised), `assertError` (the rollback of an `asserterror`), `run` (the commit or rollback of a report, XMLport or TestPage transaction, or the commit of an unguarded run that began a transaction). |
-| `undone` | On a rollback: the `seq` of the writes it undid, those with `ok: true` since the transaction end before. A write of a temporary record is not undone and is not listed. An empty list: it undid nothing new, as an `asserterror` around a report that already rolled back. |
+| `undone` | On a rollback: the `seq` of the writes it undid: every write since the transaction end before whose row reached the store, whatever its `ok` (an `Insert` whose `OnAfterInsertEvent` subscriber raised, a `ModifyAll` that wrote rows and then raised). A write that never reached the store (`ok: false` without `fields`, `errorDeferred`) is not listed, nor is a write of a temporary record, which is not undone. An empty list: it undid nothing new, as an `asserterror` around a report that already rolled back. |
 | `undoneIncomplete` | `true`: some writes the rollback undid were dropped by the bound of 50 000 writes, so `undone` names only those the line has. |
-| `scopeName`, `statementId`, `file`, `line`, `column`, `loop`, `iteration` | The statement that ended the transaction: the `Commit()`, the `Codeunit.Run`, the `asserterror` (not the statement inside it that raised), the statement that raised the isolated event, the report's `Run`. |
+| `scopeName`, `statementId`, `file`, `line`, `column`, `loop`, `iteration` | The statement that ended the transaction: the `Commit()`, the `Codeunit.Run`, the `asserterror` (not the statement inside it that raised, and no loop of its body), the statement that raised the isolated event, the report's `Run`. |
 
 **Not reported as a transaction end**:
 
@@ -389,6 +389,10 @@ Each commit and each rollback that AL code reached in the test is an event in th
   also undoes the test's commits) and the commits that seed data. They come after the test's last statement; a missing event
   does not mean that nothing was rolled back after the test.
 - A background session (`StartSession`): its commit or rollback.
+
+**Not covered**: an isolated event's subscriber that commits (`Commit()`) and then raises. The runner puts back the
+store as it was before the subscriber, so the committed row is gone, while the events show the `statement` commit and an
+`isolatedSubscriber` rollback with `undone: []`. What Business Central keeps there is not measured yet.
 
 The transaction ends have a bound of 50 000 of their own: an end after the bound of the writes is still in the list.
 Past it the line has `transactionEndsTruncated: true`, so a missing end is never read as "nothing was rolled back". A

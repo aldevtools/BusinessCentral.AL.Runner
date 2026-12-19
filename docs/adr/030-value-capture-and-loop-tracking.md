@@ -134,13 +134,19 @@ same list and the same count (`seq`) as the writes. Capability `recordTransactio
   risk 2 ("an effect that does not reach the log") names this gap, and moving it to the owner belongs to ADR-087.
 - **`RollbackBy::FailedCommit`** (additive): a guarded run that fails at its own commit (a deferred duplicate Insert) is told
   apart from a report's rollback. Every other reader treats it as `OtherInRun`, so no answer changes.
-- **What a rollback undid.** A rollback lists the `seq` of the writes it undid: the writes to the session's store (not a
-  temporary record's, not a CRM connection's) since the end before, that the store kept (`ok`). The client does not compute
-  it, because a guarded run and an isolated subscriber have transactions of their own. When the bound of events dropped
+- **What a rollback undid.** A rollback lists the `seq` of the writes it undid: the writes since the end before whose rows
+  reached the session's store (not a temporary record's, not a CRM connection's), whatever their `ok`: an `Insert` whose
+  `OnAfterInsertEvent` subscriber raised and a `ModifyAll` that wrote rows and then raised are listed, a write that never
+  reached the store is not. The recorder notes it where the row reaches the store (`Recorder::reached`). The client does
+  not compute it, because a guarded run and an isolated subscriber have transactions of their own. When the bound of events dropped
   some of those writes, the event says its list is incomplete (`undoneIncomplete`). A rollback that undoes nothing new (an
   asserterror around a report that already rolled back) is an event with an empty list.
-- **The place.** The statement that ended the transaction; of an asserterror, the `asserterror` statement: `op_assert`
-  closes the statements the error left open before it rolls back.
+- **The place.** The statement that ended the transaction; of an asserterror, the `asserterror` statement and no loop of
+  its body: `op_assert` closes the statements and the loops the error left open (the loops as `Unfinished`) before it
+  rolls back (`Session::cap_close_to`).
+- **Not covered.** An isolated subscriber that commits and then raises: the restore puts back the store as it was before
+  the subscriber, as on main, so the committed row is gone while its write is not in `undone`. No corpus test measures
+  what Business Central keeps there; a corpus probe for it is drafted.
 - **The bound.** The ends have a bound of their own, equal to that of the writes (`MAX_RECORD_EVENTS`), so an end after
   the writes' bound is still kept (proposal (a), accepted by the maintainer on al-runner issue 10894). One rule serves both
   lists (`room` in `capture/events.rs`): past its bound an event is dropped, its list's flag is set
