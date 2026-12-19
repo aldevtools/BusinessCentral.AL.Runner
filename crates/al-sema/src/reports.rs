@@ -51,6 +51,11 @@ const INERT_OBJECT_PROPERTIES: &[&str] = &[
     // triggers in the same order with it true and false (corpus:"LT Y13 SP Tests", corpus master,
     // BC 27.5, 28.5 and 29.0); Report Metadata shows it (al-vm platform/reports.rs).
     "usesystemprinter",
+    // Whether an RDLC layout loads images from a URL. SaveAs Xml and Execute give the same dataset, columns, errors and
+    // ReportNoLayout with it true and unset (corpus:"LT Y Report Props Tests"/EnableExternalImages_SaveAsXml_SameAsWithout,
+    // corpus:"LT RCF Tests"/RCF_EnableExternalImages_SaveAsAndExecute); Report Metadata shows it as declared
+    // (al-vm platform/reports.rs).
+    "enableexternalimages",
 ];
 
 /// Data item properties that change nothing a processing run can observe: they steer the request
@@ -872,7 +877,15 @@ pub fn ext_layout(obj: &ast::Object) -> ExtLayout {
     };
     for p in obj.properties() {
         let name = p.name().to_ascii_lowercase();
-        if !INERT_OBJECT_PROPERTIES.contains(&name.as_str()) {
+        // The legacy layout properties add a layout to the base report, as a layout section does: a run that renders
+        // output refuses, and the layout list shows its row (corpus:"LT Y Report Ext Tests"/ReportExtension_RDLCLayout_IsSelectedAndUsed,
+        // al-vm platform/reports.rs `layout_list_rows`).
+        if ["rdlclayout", "wordlayout", "excellayout"].contains(&name.as_str()) {
+            out.output.push(format!(
+                "reportextension property {name} (a layout) is not supported yet"
+            ));
+            out.layouts.push(name);
+        } else if !INERT_OBJECT_PROPERTIES.contains(&name.as_str()) {
             out.reasons
                 .push(format!("reportextension property {name} is not supported yet"));
         }
