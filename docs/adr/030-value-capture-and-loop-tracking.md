@@ -141,9 +141,12 @@ same list and the same count (`seq`) as the writes. Capability `recordTransactio
   asserterror around a report that already rolled back) is an event with an empty list.
 - **The place.** The statement that ended the transaction; of an asserterror, the `asserterror` statement: `op_assert`
   closes the statements the error left open before it rolls back.
-- **The bound (open point on the issue).** The ends have a bound of their own, equal to that of the writes, so an end
-  after the writes' bound is still kept and `seq` counts on. This is proposal (a) on al-runner issue 10894; the maintainer
-  has not answered on the bound yet.
+- **The bound.** The ends have a bound of their own, equal to that of the writes (`MAX_RECORD_EVENTS`), so an end after
+  the writes' bound is still kept (proposal (a), accepted by the maintainer on al-runner issue 10894). One rule serves both
+  lists (`room` in `capture/events.rs`): past its bound an event is dropped, its list's flag is set
+  (`recordEventsTruncated` for the writes, `transactionEndsTruncated` for the ends), and the dropped event still uses up
+  its `seq`. So a kept end's `seq` comes after that of every kept write, and a client never reads "no more ends" as
+  "nothing was rolled back".
 - **Not reported:** a TryFunction, which never ends a transaction; a background session's ends
   (`Session::background_session`), which no corpus test pins yet (a probe is welcome; the event follows its pin).
 - **No effect.** The hook reads no store and changes no count; without the flag it is the same `capture.is_some()` check as

@@ -331,7 +331,7 @@ nothing changes in the output or in the work a run does. It needs neither `captu
 
 | Field | Meaning |
 |---|---|
-| `seq` | The place in the order of the test, from 0. With `recordEvents`, each `capturedValues` record and each tagged message has a `seq` of the same count, so a client can put all three in one order. A number may be missing (see `recordEventsTruncated`). |
+| `seq` | The place in the order of the test, from 0. With `recordEvents`, each `capturedValues` record and each tagged message has a `seq` of the same count, so a client can put all three in one order. A number may be missing (see `recordEventsTruncated` and `transactionEndsTruncated`). |
 | `kind` | `write`. **Skip a `kind` and an `operation` you do not know**: later builds may add some. |
 | `operation` | `insert`, `modify`, `delete`, `rename`, `modifyAll`, `deleteAll` or `truncate`. |
 | `ok` | `false`: the call failed, with an error or with the answer `false`. |
@@ -363,7 +363,8 @@ An event with `ok: false` and `fields` is a write that reached the store before 
 subscriber, raised an error. A write that is rolled back later, by an error, an `asserterror` or the end of the test, stays
 in the list: it took place.
 
-At most 50 000 events are kept per test; past that the line has `recordEventsTruncated: true`, and `seq` counts on.
+At most 50 000 writes are kept per test; past that the line has `recordEventsTruncated: true`. A dropped write still uses
+up its `seq`: `seq` counts on, so the missing numbers are the dropped writes.
 
 **Transaction ends** (al-runner issue 10894 part 3; check the capability `recordTransactionEnds`).
 Each commit and each rollback that AL code reached in the test is an event in the same list and the same `seq` count:
@@ -389,8 +390,10 @@ Each commit and each rollback that AL code reached in the test is an event in th
   does not mean that nothing was rolled back after the test.
 - A background session (`StartSession`): its commit or rollback.
 
-The transaction ends have a bound of 50 000 of their own (DRAFT: this bound is an open point on issue 10894): an end
-after the bound of the writes is still in the list.
+The transaction ends have a bound of 50 000 of their own: an end after the bound of the writes is still in the list.
+Past it the line has `transactionEndsTruncated: true`, so a missing end is never read as "nothing was rolled back". A
+dropped end still uses up its `seq`, as a dropped write does, so a kept end's `seq` comes after that of every write
+before it, kept or dropped.
 
 **Not reported**: what is written without a record method.
 
