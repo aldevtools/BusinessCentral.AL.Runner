@@ -67,7 +67,7 @@ const LANDINGS: &[(Kind, bool, RepeaterLine, Option<bool>, u8)] = &[
     (Kind::Worksheet, true, RepeaterLine::Denied, None, 1), // TestBlankRowWorksheetEditableLiteralFalse, BRY WNIF_*, WDen_*
     (Kind::ListPlus, false, RepeaterLine::Free, Some(true), 2), // TestBlankRowListPlusPlain, BRY XFind_PageRun_Quiet_First
     (Kind::ListPlus, false, RepeaterLine::Free, Some(false), 1), // TestBlankRowListPlusInsertNotAllowed
-    (Kind::ListPlus, false, RepeaterLine::Denied, None, 1), // TestBlankRowListPlusEditableLiteralFalse
+    (Kind::ListPlus, false, RepeaterLine::Denied, None, 1),     // TestBlankRowListPlusEditableLiteralFalse
 ];
 
 /// BC's count for `f`: `Some(0)` for a page that is not editable as a whole (TestBlankRow*PageEditableFalse,
@@ -118,9 +118,10 @@ impl Session {
         if runs == 0 {
             return Ok(served.is_some());
         }
-        let held = self.land_blank_record(st, &f, cause, served.is_some() && measured)?;
+        let held = self.land_blank_record(st, cause, served.is_some() && measured)?;
         if runs == 1 || held {
-            st.borrow_mut().set_no_row(if held { NoRow::Held } else { NoRow::Blank });
+            st.borrow_mut()
+                .set_no_row(if held { NoRow::Held } else { NoRow::Blank });
         } else {
             self.second_new_line_landing(st)?;
         }
@@ -180,10 +181,15 @@ impl Session {
     fn blank_row_measured(&self, st: &St) -> bool {
         let engine = self.engine();
         let part_free = st.borrow().parts.is_empty()
-            && !page_of(&engine, st).controls.iter().any(|c| c.kind == ir::ControlKind::Part);
+            && !page_of(&engine, st)
+                .controls
+                .iter()
+                .any(|c| c.kind == ir::ControlKind::Part);
         let rec = self.page_rec(st);
         let rec = rec.borrow();
-        let table = engine.program.objects[rec.table as usize].id.and_then(|id| self.table_def(id));
+        let table = engine.program.objects[rec.table as usize]
+            .id
+            .and_then(|id| self.table_def(id));
         part_free
             && rec.filters.iter().all(|f| {
                 table
@@ -196,11 +202,11 @@ impl Session {
     /// One landing of the blank record: OnFindRecord's record re-initialized, OnNewRecord and its followers. `true`: OnNewRecord
     /// raised an error that is held. An error of the page's own OnNewRecord is held or aborts only when `serve` (the shape and its
     /// facts are measured); every other error keeps main's refusal.
-    fn land_blank_record(&mut self, st: &St, f: &Facts, cause: Cause, serve: bool) -> Result<bool, Signal> {
+    fn land_blank_record(&mut self, st: &St, cause: Cause, serve: bool) -> Result<bool, Signal> {
         self.pages.failed_trigger = None;
         match self.land_on_new_line_staged(st, false) {
             Ok(Landing::Done) => Ok(false),
-            Ok(Landing::NewRecordFailed(e)) => self.hold_or_abort(st, f, cause, serve, e),
+            Ok(Landing::NewRecordFailed(e)) => self.hold_or_abort(st, cause, serve, e),
             Ok(Landing::NewRecordEventFailed(e) | Landing::StampFailed(e)) => {
                 Self::refuse_empty_view_landing_error(Err(Signal::Error(e))).map(|()| false)
             }
@@ -209,7 +215,7 @@ impl Session {
     }
 
     /// What an error `e` of the landing's OnNewRecord does, by the facts the cells measure: the page's own trigger raised it (not an
-    /// extension's: the frame ends at the page's body), and RunModal reads OnFindRecord only once on a list-like page here, BC twice.
+    /// extension's: the frame ends at the page's body), and RunModal reads OnFindRecord twice in BC and once here.
     /// `Dialog` (`Error(text)`, `Error('')`, `Error(ErrorInfo)`): held, the open succeeds, the code is `Dialog:TargetInvocation`
     /// (TestBlankRowWorksheetEditableLiteralFalse ErrorText cells, BRY *_ErrorText_*). `TestField` at the open ends the page: the
     /// test's OpenEdit raises `Page <name> has to close.` with the code `FormAbort:TestField`, RunModal raises the TestField error
@@ -218,20 +224,27 @@ impl Session {
     fn hold_or_abort(
         &mut self,
         st: &St,
-        f: &Facts,
         cause: Cause,
         serve: bool,
         e: Box<al_builtins::native::AlError>,
     ) -> Result<bool, Signal> {
         let object = st.borrow().object as usize;
-        let own = self.pages.failed_trigger.as_ref().is_some_and(|(o, n)| *o as usize == object && n == "onnewrecord");
-        let modal_find = st.borrow().modal && self.declares(st, "onfindrecord") && f.kind != Kind::Card;
+        let own = self
+            .pages
+            .failed_trigger
+            .as_ref()
+            .is_some_and(|(o, n)| *o as usize == object && n == "onnewrecord");
+        let modal_find = st.borrow().modal && self.declares(st, "onfindrecord");
         if !(serve && own) || modal_find {
             return Self::refuse_empty_view_landing_error(Err(Signal::Error(e))).map(|()| false);
         }
         let (modal, page_run, test_page) = {
             let s = st.borrow();
-            (s.modal, s.page_run.is_some(), s.opened_by_test && !s.lookup && s.host.is_none())
+            (
+                s.modal,
+                s.page_run.is_some(),
+                s.opened_by_test && !s.lookup && s.host.is_none(),
+            )
         };
         match e.code.as_str() {
             "Dialog" => {
@@ -281,7 +294,9 @@ impl Session {
                     && !self.page_property_true(st, "SourceTableTemporary")
                     && !self.has_caption(st.borrow().object as usize) =>
             {
-                let name = self.engine.program.objects.heads()[st.borrow().object as usize].name.clone();
+                let name = self.engine.program.objects.heads()[st.borrow().object as usize]
+                    .name
+                    .clone();
                 let abort = Signal::Error(Box::new(al_builtins::native::AlError {
                     message: format!("Page New - {name} has to close."),
                     code: format!("FormAbort:{}", e.code),
@@ -295,7 +310,10 @@ impl Session {
 
     fn own_new_record_failed(&self, st: &St) -> bool {
         let object = st.borrow().object as usize;
-        self.pages.failed_trigger.as_ref().is_some_and(|(o, n)| *o as usize == object && n == "onnewrecord")
+        self.pages
+            .failed_trigger
+            .as_ref()
+            .is_some_and(|(o, n)| *o as usize == object && n == "onnewrecord")
     }
 
     /// The page object declares a Caption or CaptionML property (the abort texts are measured without one).
@@ -361,17 +379,34 @@ impl Session {
         }
         let list = self.is_list(st);
         match call {
-            None | Some(TestCall::Page(PageMethod::First | PageMethod::Next | PageMethod::Close) | TestCall::Read) => Ok(()),
-            Some(TestCall::Other(PageMethod::Editable)) => Ok(()),
-            Some(TestCall::Page(PageMethod::New)) => Err(self.new_denied_error(st)?),
-            Some(TestCall::Write(i)) if self.control_field(st, i).is_some() || (list && self.in_repeater(st, i)) => {
-                Err(crate::pages::row_not_found())
+            None
+            | Some(TestCall::Page(PageMethod::First | PageMethod::Next | PageMethod::Close | PageMethod::SetFilter)) => {
+                Ok(())
             }
-            Some(TestCall::Write(_)) => Ok(()),
+            Some(TestCall::Read | TestCall::Other(PageMethod::Editable)) => Ok(()),
+            Some(TestCall::Page(PageMethod::New)) => Err(self.new_denied_error(st)?),
             Some(TestCall::Page(PageMethod::GoToKey)) if list => Err(crate::pages::row_not_found()),
+            Some(TestCall::Write(i)) => self.set_value_on_held(st, i, list),
             Some(_) => unsupported(
-                "a call on a page after the error of its OnNewRecord was held at the open (First, Next, Close, New, SetValue, the read of a control and GoToKey of a list are measured; what the blank record holds after an action or a Card's GoToKey is not)",
+                "a call on a page after the error of its OnNewRecord was held at the open (First, Next, Close, New, SetValue, the read of a control, a test filter and GoToKey of a list are measured; what the blank record holds after an action or a Card's GoToKey is not)",
             ),
+        }
+    }
+
+    /// SetValue on control `i` of a held page: a Rec field and a page variable inside a list's repeater raise `The row does not exist
+    /// on the TestPage.`, a page variable elsewhere writes. With a row in a list's view BC lands on it first (`AGR;AGR;AGCR;AGR;AGCR`,
+    /// the call still raises inside the repeater); that read is not built.
+    fn set_value_on_held(&mut self, st: &St, i: usize, list: bool) -> Result<(), Signal> {
+        let rec_field = self.control_field(st, i).is_some();
+        if !rec_field && list && self.first_view_row_key(st)?.is_some() {
+            return unsupported(
+                "a page variable SetValue on a list whose OnNewRecord error was held, with a row in its view (BC reads the row; not built)",
+            );
+        }
+        if rec_field || (list && self.in_repeater(st, i)) {
+            Err(crate::pages::row_not_found())
+        } else {
+            Ok(())
         }
     }
 

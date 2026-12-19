@@ -1,5 +1,5 @@
-use super::*;
 use super::super::blank_record::{Cause, NoRow};
+use super::*;
 use al_builtins::record_op::RecordOp;
 
 /// How `land_on_new_line_staged` ended.
@@ -240,6 +240,17 @@ impl Session {
         self.page_first_row_from(st, which, false)
     }
 
+    /// The key of the first row of the page's view, read on a copy of the record (the page's own is not moved).
+    pub(in crate::pages) fn first_view_row_key(&mut self, st: &St) -> Result<Option<Vec<Value>>, Signal> {
+        let rec = self.page_rec(st);
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        self.ret_used = true;
+        match self.record_op(RecordOp::FindFirst, &probe, &mut [])? {
+            Value::Boolean(true) => Ok(Some(self.row_key(&probe)?)),
+            _ => Ok(None),
+        }
+    }
+
     /// `page_first_row`, finding the first row with `which`. With `handed` (a `=><` from a handed record) a row other than the
     /// first of the view starts a window that does not begin at the view's start.
     pub(in crate::pages) fn page_first_row_from(&mut self, st: &St, which: &str, handed: bool) -> Result<(), Signal> {
@@ -249,17 +260,7 @@ impl Session {
         self.clear_served_part(st);
         // The first row of the view, to tell whether a `=><` landed on it (a copy of the record, so the page's own is not moved).
         let first_key = if handed && self.is_list(st) {
-            let rec = self.page_rec(st);
-            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-            self.ret_used = true;
-            if matches!(
-                self.record_op(RecordOp::FindFirst, &probe, &mut [])?,
-                Value::Boolean(true)
-            ) {
-                Some(self.row_key(&probe)?)
-            } else {
-                None
-            }
+            self.first_view_row_key(st)?
         } else {
             None
         };
@@ -270,7 +271,11 @@ impl Session {
         // R6920_CardOpenPage_BlankRows_OpenEdit_EditableFirst and the other R6920_*_BlankRows_OpenEdit_* tests `description=[]`,
         // `open=[] fired at least once: LP.OnNewRecord` as without rows (:2727, :2733).
         // The open's own read is the first read of the page; a later one follows a test filter (`blank_record.rs` `Cause`).
-        let cause = if st.borrow().before_first_open_row { Cause::Open } else { Cause::Filter };
+        let cause = if st.borrow().before_first_open_row {
+            Cause::Open
+        } else {
+            Cause::Filter
+        };
         let engine = self.engine();
         let part_temporary = self.page_rec(st).borrow().temporary;
         let host_shows_no_row_as = |view: bool| {
