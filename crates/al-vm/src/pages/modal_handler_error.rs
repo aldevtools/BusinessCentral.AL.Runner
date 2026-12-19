@@ -79,7 +79,9 @@ impl Session {
         // A walk that runs events or extension triggers, and a page without parts whose own close triggers run, are the
         // measured shape's (ModalCloseEventsParts.al `HTNN_P0_Err_VarPlain`: `H.q(OK)|H.c`); main answers neither.
         let events = pinned && self.close_walk_has_events(st, &parts);
-        let asks = self.declares(st, "onqueryclosepage") || parts.iter().any(|p| self.declares(p, "onqueryclosepage")) || events;
+        let asks = self.declares(st, "onqueryclosepage")
+            || parts.iter().any(|p| self.declares(p, "onqueryclosepage"))
+            || events;
         if !asks || (parts.is_empty() && !pinned) {
             // A part the host refilled after CurrPage.Update reads the row it stands on first (part_refill_from_host.rs).
             return self.read_refilled_parts_after_handler_error(st).map(|()| None);

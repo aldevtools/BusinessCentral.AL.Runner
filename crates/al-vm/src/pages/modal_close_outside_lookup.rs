@@ -112,6 +112,11 @@ impl Session {
         }
         drop(host);
         let source = self.has_source(st);
+        // A page without open parts: only the Card over no table has cells (ModalCloseEventsParts.al `HTNN_P0_Err_VarPlain`:
+        // `H.q(OK)|H.c`; `HTNN_P0_O_*`); a List, Worksheet or Document, or a Card over a table, keeps main's answer.
+        if parts.is_empty() && !(host_kind == "card" && !source) {
+            return false;
+        }
         // Close code beyond the pages' own triggers (an extension, a subscriber of a close event): measured on a Card over no
         // table (ModalCloseEventsParts.al `H*_Err_*`, the six forms) and, in `list_form_measured`'s forms, on the parts of a List
         // over a table (`*_LST_Err_*`). On the host page itself only the Card has cells with it.
@@ -161,7 +166,12 @@ impl Session {
         let own = |name: &str| page.triggers.iter().filter(|(n, _)| n == name).count();
         let ext = |name: &str| page.ext_triggers.iter().filter(|(n, _, _)| n == name).count();
         let subscribers = |event: &str| engine.events.subscribers_at(object, event).map_or(0, Vec::len);
-        let (own_q, own_c, ext_q, ext_c) = (own("onqueryclosepage"), own("onclosepage"), ext("onqueryclosepage"), ext("onclosepage"));
+        let (own_q, own_c, ext_q, ext_c) = (
+            own("onqueryclosepage"),
+            own("onclosepage"),
+            ext("onqueryclosepage"),
+            ext("onclosepage"),
+        );
         let (sub_q, sub_c) = (subscribers("onqueryclosepageevent"), subscribers("onclosepageevent"));
         let complete = own_q == own_c && ext_q == ext_c;
         let shape = own_q <= 1 && own_c <= 1 && ext_q <= 1 && ext_c <= 1 && sub_q <= 1 && sub_c <= 1;

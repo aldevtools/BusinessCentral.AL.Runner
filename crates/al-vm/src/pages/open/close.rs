@@ -363,14 +363,7 @@ impl Session {
             );
         }
         let mut open_parts: Vec<St> = open_parts.into_iter().map(|(_, c, _)| c).collect();
-        // The close after a handler's error in a measured form (`handler_error_close_pinned`) asks the parts last first, for any
-        // number of them and whatever the host and the form (lookup mode or not: ModalLookupParts*.al, ModalCloseEventsParts.al);
-        // every other close keeps the order `no_source_host_part_close_order` pins.
-        if measured_close_walk {
-            open_parts.reverse();
-        } else {
-            self.no_source_host_part_close_order(st, &mut open_parts)?;
-        }
+        self.order_parts_for_close(st, &mut open_parts, measured_close_walk)?;
         let none_ordinal = al_builtins::value::ACTION_MEMBERS
             .iter()
             .position(|m| *m == "None")
@@ -385,14 +378,8 @@ impl Session {
                 }
                 other => other?,
             };
-            // The close after a handler's error in a measured form: an element's subscriber of OnQueryClosePageEvent runs after its
-            // trigger and its extension's, whatever they answered, and a refusal by the trigger or by the subscriber stops the walk
-            // after it (ModalCloseEventsParts.al `HTNN_LTBN_LTBN_Err_VarPlain_R2LTBN`: `2LTBN.q(None)|2LTBN.qe(Yes)`).
             if measured_close_walk {
-                let allowed = self.page_event(part, "onqueryclosepageevent", Some(true), None)?;
-                if answer == Some(false) || !allowed {
-                    self.refuse_veto_after_previous_on_top_row(st)?;
-                    st.borrow_mut().close.vetoed_by_part();
+                if self.measured_part_vetoes(st, part, answer)? {
                     return Ok(Value::Null);
                 }
                 continue;
@@ -458,16 +445,11 @@ impl Session {
         if veto == Some(false) {
             self.refuse_veto_after_previous_on_top_row(st)?;
             self.refuse_relation_close_veto(st)?;
-            if measured_close_walk {
-                // The page's own subscriber runs after its refusing trigger (`H.q(OK)|H.qe(Yes)`).
-                self.page_event(st, "onqueryclosepageevent", Some(true), None)?;
-            }
+            self.host_event_after_refusing_trigger(st, measured_close_walk)?;
             return Ok(Value::Null);
         }
         if !self.page_event(st, "onqueryclosepageevent", Some(true), None)? {
-            if measured_close_walk {
-                st.borrow_mut().close.query_answered(true);
-            }
+            Self::note_subscriber_refused(st, measured_close_walk);
             return Ok(Value::Null);
         }
         // Only an AL error of the page's own OnClosePage at TestPage.Close() is pinned (CcPageLeads.al:624-633, wrapped in
@@ -716,6 +698,46 @@ impl Session {
                 .any(|c| c.kind == ir::ControlKind::SystemAction && c.name.eq_ignore_ascii_case("OK")),
             (_, "Cancel") => false,
             _ => true,
+        }
+    }
+
+    /// The order the parts of a closing host are asked in. The close after a handler's error in a measured form
+    /// (`handler_error_close_pinned`) asks them last first, for any number of them and whatever the host and the form (lookup mode
+    /// or not: ModalLookupParts*.al, ModalCloseEventsParts.al); every other close keeps the order `no_source_host_part_close_order` pins.
+    fn order_parts_for_close(&self, st: &St, parts: &mut [St], measured_close_walk: bool) -> Result<(), Signal> {
+        if measured_close_walk {
+            parts.reverse();
+            Ok(())
+        } else {
+            self.no_source_host_part_close_order(st, parts)
+        }
+    }
+
+    /// The measured walk asks a part's subscriber of OnQueryClosePageEvent after its trigger and its extension's, whatever they
+    /// answered; a refusal by the trigger or by the subscriber stops the walk after it and is the host's veto by a part
+    /// (ModalCloseEventsParts.al `HTNN_LTBN_LTBN_Err_VarPlain_R2LTBN`: `2LTBN.q(None)|2LTBN.qe(Yes)`).
+    fn measured_part_vetoes(&mut self, st: &St, part: &St, answer: Option<bool>) -> Result<bool, Signal> {
+        let allowed = self.page_event(part, "onqueryclosepageevent", Some(true), None)?;
+        if answer == Some(false) || !allowed {
+            self.refuse_veto_after_previous_on_top_row(st)?;
+            st.borrow_mut().close.vetoed_by_part();
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    /// The measured walk runs the host's own subscriber of OnQueryClosePageEvent after its refusing trigger (`H.q(OK)|H.qe(Yes)`).
+    fn host_event_after_refusing_trigger(&mut self, st: &St, measured_close_walk: bool) -> Result<(), Signal> {
+        if measured_close_walk {
+            self.page_event(st, "onqueryclosepageevent", Some(true), None)?;
+        }
+        Ok(())
+    }
+
+    /// In the measured walk a refusal by the host's subscriber counts as an answered query.
+    fn note_subscriber_refused(st: &St, measured_close_walk: bool) {
+        if measured_close_walk {
+            st.borrow_mut().close.query_answered(true);
         }
     }
 
