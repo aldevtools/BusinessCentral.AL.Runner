@@ -1,5 +1,5 @@
 # key	entry
-NXE Neighbors Refused::Neighbor_Create_XmlTextBeforeNamespace	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977); Create(Name, XmlText, '') was refused, now served (cells c17, c18)
+NXE Neighbors Refused::Neighbor_Create_XmlTextBeforeNamespace	ASSUMED ran-after-refused-step,xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977); Create(Name, XmlText, '') was refused, now served (cells c17, c18)
 NXE Rules::Create_ElementNamespaceCreate_XmlTextAsSecondArgument	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977); refused on main, served
 NXE Rules::Rule10_AddFirst_Self_Lone_ElementWithText	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977); AddFirst of a lone element to itself adds a copy (Element_RemoveAndAddSelf_ElementWithTextChild); refused on main
 NXE Rules::Rule10_Add_Self_Lone_ElementGivenEmptyString_ResultUsed	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977); Add(P) of a lone element with the result used (Element_RemoveAndAddSelf_EmptyStringFromCreate); refused on main
