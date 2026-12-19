@@ -10,6 +10,10 @@
     {
       "from": 54390,
       "to": 54429
+    },
+    {
+      "from": 54430,
+      "to": 54499
     }
   ],
   "dependencies": [
@@ -22,6 +26,12 @@
     {
       "id": "104390a0-0000-4000-8000-0000000000c2",
       "name": "NB39 Third Ext App",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "104390a0-0000-4000-8000-0000000000c3",
+      "name": "NB39 Fourth Ext App",
       "publisher": "al-runner neighbors",
       "version": "1.0.0.0"
     }

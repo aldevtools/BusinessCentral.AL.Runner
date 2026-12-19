@@ -6,9 +6,10 @@
 //! Measured on 27.5, 28.5 and 29.0 (assumption `permission-set-relations`; corpus-pr2029:"LT PS Perm Set Relations",
 //! corpus-pr2029:"LT PS Tenant Relations"):
 //! - depth first walk; each node's relations are listed in the order of the related Role ID, then App ID, then scope; an item
-//!   carries Indent = level (0 for the set's own relations) and is listed when Indent <= maxLevel; a negative maxLevel, an
-//!   unknown role and a set without relations answer an empty array; an excluded set's own relations are listed under it, and
-//!   a set that two parents include is listed under both;
+//!   carries Indent = level (0 for the set's own relations) and is listed when Indent <= maxLevel, while a relation at
+//!   Indent 5 or more refuses (the measured depth cells end at 4); a negative maxLevel, an unknown role and a set without
+//!   relations answer an empty array; an excluded set's own relations are listed under it, and a set that two parents
+//!   include is listed under both;
 //! - an edge to a set on the path from the root (the root included) is left out in the Tenant rows; in the Metadata rows it
 //!   refuses, because an extension of another app can include a set that includes the base set and form a cycle no probe
 //!   measured;
@@ -16,7 +17,12 @@
 //!   Unicode case folding, Code comparison and truncation to the Role ID column were not measured (corpus PR 2029 cells
 //!   for these shapes are proposed, not run);
 //! - Scope System answers the Metadata rows, Scope Tenant the Tenant rows (a row needs no Tenant Permission Set row, a missing
-//!   target is listed); a scope other than 0 and 1 fails with `DotNetInvoke:NotImplemented`, message `Scope`;
+//!   target is listed); scope 2 and -1 with a known Role ID, the null App ID and maxLevel 0 fail with
+//!   `DotNetInvoke:NotImplemented`, message `Scope`; any other combination refuses naming the combination;
+//! - punctuation sorts only in Tenant scope after a shared prefix and before a further character; other punctuation
+//!   differences refuse naming the characters and position;
+//! - only an unrestricted TestPermissions = Disabled session with no set assigned is served; a Restrictive test codeunit,
+//!   an active mock and any assigned set refuse;
 //! - a Tenant row answers none when the App ID argument is not the null App ID (corpus-pr2029:"LT PS Tenant Relations");
 //! - a Metadata set that extensions of other apps extend lists their includes with its own, merged and ordered by Role ID
 //!   (corpus-pr2029:"LT PS Other App Extensions"); an include that the set and an extension, or two extensions, both name is
@@ -38,12 +44,13 @@
 //!
 //! The Metadata rows are built from the catalog alone, so the member does not need the table's compiled definition (review of
 //! PR 10443, HIGH 1). An extension is matched by the resolved base object, id and app, not by the numeric id alone, so a
-//! sibling app's set of the same id never picks it up (HIGH 2). A restricted permission session (a mock that assigns a set
-//! lacking the grants behind these rows) refuses (HIGH 6). A Tenant row whose stored Type or Related Scope is outside the
-//! measured ordinals poisons its set (HIGH 5). A bad scope beside an empty or malformed role, or a negative maxLevel, refuses
-//! instead of raising `Scope` (the precedence was not measured, HIGH 4), and a maxLevel of -2147483648 refuses (HIGH 8). A
-//! base set extended by its own app's extension beside another app's, or by more than two, refuses (HIGH 8). These cells are
-//! named for the corpus in the review answer.
+//! sibling app's set of the same id never picks it up (HIGH 2). A permission session other than an unrestricted one (a
+//! Restrictive test codeunit, an active mock, direct, indirect or missing grants) refuses (HIGH 2). A Tenant row whose stored
+//! Type or Related Scope is outside the measured ordinals poisons its set (HIGH 5). A bad scope outside the measured
+//! combination (scope 2 and -1, known Role ID, null App ID, maxLevel 0), or beside an empty or malformed role or a negative
+//! maxLevel, refuses (HIGH 1 and HIGH 4), and a maxLevel of -2147483648 refuses (HIGH 8). Any extension layout other than
+//! none, one or two of two other apps refuses naming the layout (HIGH 5). These cells are named for the corpus in the review
+//! answer.
 
 use super::registry::{MemberKind, Pin, RegistryMember, RegistryType};
 use crate::Session;
@@ -68,6 +75,8 @@ const TENANT_REL: u32 = 2_000_000_253;
 const SYSTEM_APPLICATION_APP_ID: &str = "63ca2fa4-4f03-4f2b-a480-172fef340d3f";
 const SYSTEM: i32 = 0;
 const TENANT: i32 = 1;
+/// The deepest Indent the measured depth cells (0 to 4) pin.
+const MAX_MEASURED_INDENT: i32 = 4;
 
 /// One relation row.
 struct Rel {
@@ -243,12 +252,21 @@ fn rank(c: char) -> Option<u32> {
     }
 }
 
+/// Whether `c` is one of the punctuation characters the measured rank covers (space, `_`, `-`, `.`, `(`); digits and
+/// letters sort after them.
+fn punctuation_rank(c: char) -> bool {
+    matches!(rank(c), Some(r) if r < 10)
+}
+
 /// The order of two sibling nodes: Role ID, then App ID (a null App ID first), then scope. Two different non-null App IDs,
 /// an unmeasured character at the first difference, and a difference after a shared character whose sort position was not
 /// measured are refused (review of PR 10443, HIGH 7: the shared unmeasured character must not be skipped unranked).
+/// Punctuation rank is used only at the measured position and scope: Tenant scope, after a shared prefix and before a
+/// further character (review of PR 10443, HIGH 3).
 fn order(a: &Node, b: &Node) -> Result<Ordering, Signal> {
-    let (mut x, mut y) = (a.role.chars(), b.role.chars());
+    let (mut x, mut y) = (a.role.chars().peekable(), b.role.chars().peekable());
     let mut shared_unmeasured = false;
+    let mut pos = 0usize;
     loop {
         match (x.next(), y.next()) {
             (None, None) => break,
@@ -268,13 +286,32 @@ fn order(a: &Node, b: &Node) -> Result<Ordering, Signal> {
                 if rank(p).is_none() {
                     shared_unmeasured = true;
                 }
+                pos += 1;
             }
             (Some(p), Some(q)) => {
                 if shared_unmeasured {
                     return refuse(SHARED_UNMEASURED_WHY);
                 }
                 match (rank(p), rank(q)) {
-                    (Some(p), Some(q)) => return Ok(p.cmp(&q)),
+                    (Some(pr), Some(qr)) => {
+                        if punctuation_rank(p) || punctuation_rank(q) {
+                            let more = x.peek().is_some() && y.peek().is_some();
+                            let measured = a.scope == TENANT && b.scope == TENANT && pos > 0 && more;
+                            if !measured {
+                                let scope = match (a.scope, b.scope) {
+                                    (SYSTEM, SYSTEM) => "System",
+                                    (TENANT, TENANT) => "Tenant",
+                                    _ => "mixed",
+                                };
+                                return refuse(&format!(
+                                    "two related sets whose Role IDs differ by punctuation '{p}' and '{q}' at position \
+                                     {pos} in {scope} scope: punctuation is measured only in the Tenant scope after a \
+                                     shared prefix and before a further character"
+                                ));
+                            }
+                        }
+                        return Ok(pr.cmp(&qr));
+                    }
                     _ => return refuse(UNMEASURED_DIFFERENCE_WHY),
                 }
             }
@@ -436,6 +473,13 @@ impl Walk {
             if path_edge(&child, path)? {
                 continue;
             }
+            if indent > MAX_MEASURED_INDENT {
+                return refuse(&format!(
+                    "a relation at Indent {indent} ({}>{}): the measured depth cells end at Indent \
+                     {MAX_MEASURED_INDENT}",
+                    node.role, child.role
+                ));
+            }
             let listed = item(&tables.of(s, node.scope)?[i], node.scope, indent, self.root_app);
             self.items.push(listed);
             if indent < self.depth {
@@ -472,6 +516,66 @@ fn item(r: &Rel, scope: i32, indent: i32, root_app: [u8; 16]) -> Value {
     )
 }
 
+/// The permission sessions the probe measured: only an unrestricted session (TestPermissions = Disabled with no set
+/// assigned). A restricted or active mock session, a Restrictive test codeunit, runner permission sets, or any grant
+/// shape (direct, indirect, missing) refuses until measured (review of PR 10443, HIGH 2).
+fn permission_session_refusal(s: &Session) -> Option<String> {
+    let restrictive_test = s
+        .test_object
+        .is_some_and(|test| s.frames.get(s.test_frame_base()) == Some(&test) && !s.test_permissions_disabled());
+    if s.permissions.is_none() && s.permission_roles.is_empty() && !s.runner_permission_sets && !restrictive_test {
+        return None;
+    }
+    let mut states = Vec::new();
+    if let Some(p) = s.permissions.as_ref() {
+        let level = |id: u32| {
+            p.level(crate::permissions::Access {
+                kind: 0,
+                id,
+                op: crate::permissions::Op::Read,
+            })
+        };
+        let word = |l: u8| match l {
+            0 => "missing",
+            1 => "direct",
+            2 => "indirect",
+            _ => "other",
+        };
+        states.push(format!(
+            "the assigned sets give {} Read on Metadata Permission Set Rel. and {} Read on Tenant Permission Set Rel.",
+            word(level(METADATA_REL)),
+            word(level(TENANT_REL))
+        ));
+    }
+    if !s.permission_roles.is_empty() {
+        states.push(format!("an active mock assigned {}", s.permission_roles.join(", ")));
+    }
+    if s.runner_permission_sets {
+        states.push("the test runner's permission sets are assigned".into());
+    }
+    if restrictive_test {
+        states.push("the test codeunit's TestPermissions is not Disabled".into());
+    }
+    Some(format!(
+        "a restricted permission session ({}): the probe measured only an unrestricted TestPermissions = Disabled \
+         session with no set assigned",
+        states.join("; ")
+    ))
+}
+
+/// Whether `role` names a role the relation tables hold (Metadata catalog rows or stored Tenant rows).
+fn scope_role_known(s: &mut Session, role: &str) -> Result<bool, Signal> {
+    let meta = metadata_relations(&s.engine, Extensions::OtherApps);
+    if meta.iter().any(|r| r.role.eq_ignore_ascii_case(role)) {
+        return Ok(true);
+    }
+    if s.table_def(TENANT_REL).is_none() {
+        return Ok(false);
+    }
+    let rows = rel_rows(s, TENANT_REL)?;
+    Ok(rows.iter().any(|r| r.role.eq_ignore_ascii_case(role)))
+}
+
 /// `GetPermissionSetRelations(roleId, appId, scope, maxLevel)`.
 pub(super) fn get_permission_set_relations(
     s: &mut Session,
@@ -485,29 +589,13 @@ pub(super) fn get_permission_set_relations(
         return refuse("takes (Text or Code, Guid, Integer or Option, Integer)");
     };
     assume(Assumption::PermissionSetRelations);
-    // The member reads the Metadata and Tenant relation tables. The probe cells ran as an unrestricted user
-    // (`TestPermissions = Disabled`) and under a mock granting `All Objects` and SUPER; a session that a permission set
-    // restricts and that cannot read both tables (a user whose access the probe did not measure) refuses rather than serve
-    // the same answer (review of PR 10443, HIGH 6).
-    if let Some(p) = s.permissions.as_ref() {
-        let reads = |id: u32| {
-            p.level(crate::permissions::Access {
-                kind: 0,
-                id,
-                op: crate::permissions::Op::Read,
-            }) > 0
-        };
-        if !reads(METADATA_REL) || !reads(TENANT_REL) {
-            return refuse(
-                "a restricted permission session that cannot read the relation tables: the member's result for such a \
-                 user was not measured",
-            );
-        }
+    if let Some(why) = permission_session_refusal(s) {
+        return refuse(&why);
     }
     if scope != SYSTEM && scope != TENANT {
-        // Measured with an ordinary non-empty ASCII role and a depth of 0 (corpus-pr2029 M_Scope_2, M_Scope_Minus1,
-        // T_Chain_Scope2, T_Chain_ScopeMinus1). The error's precedence over the other argument checks was not measured, so a
-        // malformed or empty role, or a negative depth, beside a bad scope refuses instead (review of PR 10443, HIGH 4).
+        // Measured with an ordinary known non-empty ASCII role, the null App ID and a depth of 0 (corpus-pr2029
+        // M_Scope_2, M_Scope_Minus1, T_Chain_Scope2, T_Chain_ScopeMinus1). Every other combination refuses until
+        // measured (review of PR 10443, HIGH 1).
         if role.is_empty() {
             return refuse(
                 "a scope other than System and Tenant beside an empty Role ID: their error precedence was not measured",
@@ -518,6 +606,24 @@ pub(super) fn get_permission_set_relations(
             return refuse(
                 "a scope other than System and Tenant beside a negative maxLevel: their error precedence was not measured",
             );
+        }
+        let role_known = scope_role_known(s, &role)?;
+        let measured = matches!(scope, 2 | -1) && *depth == 0 && *app == [0; 16] && role_known;
+        if !measured {
+            let app_kind = if *app == [0; 16] {
+                "the null App ID"
+            } else {
+                "a non-null App ID"
+            };
+            let role_kind = if role_known {
+                "a known Role ID"
+            } else {
+                "an absent Role ID"
+            };
+            return refuse(&format!(
+                "a scope error for scope {scope} at maxLevel {depth} with {role_kind} and {app_kind}: the measured \
+                 cells name only scope 2 and -1 at maxLevel 0 with a known Role ID and the null App ID"
+            ));
         }
         return raise(
             format!("A call to {USER_ACCOUNT_HELPER}.GetPermissionSetRelations failed with this message: Scope"),

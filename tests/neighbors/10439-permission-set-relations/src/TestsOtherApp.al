@@ -105,6 +105,45 @@ codeunit 54410 "NB39 Other App Extensions"
         Check('4:NBX TEN>NBX BASE2/0/0;NBX BASE2>NBX ADD1/0/1;NBX BASE2>NBX ADD2/0/1;NBX BASE2>NBX LEAF/0/1;', Walk('NBX TEN', Null, 1, 2));
     end;
 
+    // Extension layout matrix (review of PR 10443, HIGH 5): one own-app extension, two extensions in one other app, two
+    // in the base app, three in three other apps, five across three other apps (distinct and duplicate includes), and an
+    // own-app extension beside another app's. Only the measured layouts stay served.
+    [Test]
+    procedure OneOwnExtension()
+    begin
+        Check('2:NBX OWN1>NBX ADD1/0/0;NBX OWN1>NBX LEAF/0/0;', Walk('NBX OWN1', Fixture(), 0, 1));
+    end;
+
+    [Test]
+    procedure TwoExtensionsOneOtherApp()
+    begin
+        Check('3:NBX TWOONE>NBX ADD1/0/0;NBX TWOONE>NBX ADD2/0/0;NBX TWOONE>NBX LEAF/0/0;', Walk('NBX TWOONE', Fixture(), 0, 1));
+    end;
+
+    [Test]
+    procedure TwoExtensionsOwnApp()
+    begin
+        Check('3:NBX TWOOWN>NBX ADD1/0/0;NBX TWOOWN>NBX ADD2/0/0;NBX TWOOWN>NBX LEAF/0/0;', Walk('NBX TWOOWN', Fixture(), 0, 1));
+    end;
+
+    [Test]
+    procedure ThreeExtensionsThreeOtherApps()
+    begin
+        Check('4:NBX THREE>NBX ADD1/0/0;NBX THREE>NBX ADD2/0/0;NBX THREE>NBX ADD3/0/0;NBX THREE>NBX LEAF/0/0;', Walk('NBX THREE', Fixture(), 0, 1));
+    end;
+
+    [Test]
+    procedure ManyExtensionsManyApps()
+    begin
+        Check('4:NBX MANY>NBX ADD1/0/0;NBX MANY>NBX ADD2/0/0;NBX MANY>NBX ADD3/0/0;NBX MANY>NBX LEAF/0/0;', Walk('NBX MANY', Fixture(), 0, 1));
+    end;
+
+    [Test]
+    procedure OwnAppExtensionBesideOtherApp()
+    begin
+        Check('3:NBX MIX>NBX ADD1/0/0;NBX MIX>NBX ADD2/0/0;NBX MIX>NBX LEAF/0/0;', Walk('NBX MIX', Fixture(), 0, 1));
+    end;
+
     [Test]
     procedure DirectRead_Refused()
     var

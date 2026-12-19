@@ -2245,8 +2245,8 @@ fn the_declared_result_types_match_the_registry() {
     }
 }
 
-// The relation tables are read from the compiled program: a session that compiled none refuses instead of answering
-// an empty array (review of PR 10443).
+// The Tenant relation table is read from the compiled program: a session that compiled none refuses instead of
+// answering an empty array (review of PR 10443, MED 1: the Metadata catalog path answers empty in an empty program).
 #[test]
 fn permission_set_relations_without_a_relation_table_refuses() {
     let reg = Registry::builtin();
@@ -2261,7 +2261,7 @@ fn permission_set_relations_without_a_relation_table_refuses() {
     let args = [
         Value::Text("X".into()),
         Value::Guid([0; 16]),
-        Value::Integer(0),
+        Value::Integer(1),
         Value::Integer(0),
     ];
     let why = match (m.call)(&mut s, None, &args) {

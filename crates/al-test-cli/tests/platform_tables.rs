@@ -3534,6 +3534,8 @@ permissionset 50108 "EX DUP2" { IncludedPermissionSets = "EX LEAF"; }
 permissionset 50109 "EX ADD1" { }
 permissionset 50110 "EX DUPX" { ExcludedPermissionSets = "EX ADD1"; }
 permissionset 50111 "EX ADD2" { }
+permissionset 50113 "EX TWOONE" { IncludedPermissionSets = "EX A"; }
+permissionset 50114 "EX THREE" { IncludedPermissionSets = "EX A"; }
 permissionsetextension 50112 "EX EXT SAME DUP2" extends "EX DUP2" { IncludedPermissionSets = "EX ADD1"; }"#;
 
 const OTHER_APP_EXTENSION_SOURCE: &str = r#"dotnet { assembly("Microsoft.Dynamics.Nav.NavUserAccount") {
@@ -3544,6 +3546,11 @@ permissionsetextension 50200 "EX EXT MAIN ROOT" extends "EX ROOT" { IncludedPerm
 permissionsetextension 50201 "EX EXT MAIN DUPB" extends "EX DUPB" { IncludedPermissionSets = "EX LEAF"; }
 permissionsetextension 50202 "EX EXT MAIN DUP2" extends "EX DUP2" { IncludedPermissionSets = "EX ADD1"; }
 permissionsetextension 50203 "EX EXT MAIN DUPX" extends "EX DUPX" { IncludedPermissionSets = "EX ADD1"; }
+permissionsetextension 50204 "EX EXT MAIN TWOONE A" extends "EX TWOONE" { IncludedPermissionSets = "EX ADD1"; }
+permissionsetextension 50205 "EX EXT MAIN TWOONE B" extends "EX TWOONE" { IncludedPermissionSets = "EX ADD2"; }
+permissionsetextension 50206 "EX EXT MAIN THREE A" extends "EX THREE" { IncludedPermissionSets = "EX ADD1"; }
+permissionsetextension 50207 "EX EXT MAIN THREE B" extends "EX THREE" { IncludedPermissionSets = "EX ADD2"; }
+permissionsetextension 50208 "EX EXT MAIN THREE C" extends "EX THREE" { IncludedPermissionSets = "EX ADD1"; }
 codeunit 50000 "T" { Subtype = Test; TestPermissions = Disabled;
   local procedure Walk(Role: Text; App: Guid; Scope: Integer; Depth: Integer): Text
   var H: DotNet NavUserAccountHelper; Arr: DotNet NavPermissionSetRelationArray; Rel: DotNet NavPermissionSetRelation;
@@ -3570,6 +3577,8 @@ codeunit 50000 "T" { Subtype = Test; TestPermissions = Disabled;
   [Test] procedure TwoExtensionsOneInclude() var N: Guid; S: Text; begin
     S := Walk('EX DUP2', N, 0, 1);
     if S <> 'n=2|EX DUP2>EX ADD1/0/0/0/0|EX DUP2>EX LEAF/0/0/0/0' then Error('%1', S); end;
+  [Test] procedure TwoExtensionsOneOtherApp() var N: Guid; begin Walk('EX TWOONE', N, 0, 1); end;
+  [Test] procedure ThreeExtensionsRefused() var N: Guid; begin Walk('EX THREE', N, 0, 1); end;
   [Test] procedure TenantSetIncludesExtendedSet() var N: Guid; R: Record "Tenant Permission Set Rel."; S: Text;
   begin
     R."Role ID" := 'EX TEN'; R."Related App ID" := N; R."Related Role ID" := 'EX ROOT'; R."Related Scope" := 0; R.Insert();
@@ -3607,6 +3616,16 @@ fn get_permission_set_relations_serves_a_set_that_another_apps_extension_extends
     // (review of PR 10443, HIGH 8).
     assert!(
         not_run(&o, "TwoExtensionsOneInclude").contains("own app and one of another app"),
+        "{:?}",
+        o
+    );
+    assert!(
+        not_run(&o, "TwoExtensionsOneOtherApp").contains("two extensions in one other app"),
+        "{:?}",
+        o
+    );
+    assert!(
+        not_run(&o, "ThreeExtensionsRefused").contains("3 extensions in 1 other app"),
         "{:?}",
         o
     );
@@ -3665,9 +3684,8 @@ fn get_permission_set_relations_refuses_the_unmeasured_role_arguments() {
     }
 }
 
-// The cells of corpus PR 2029 ran under TestPermissions = Disabled. A Restrictive test codeunit leaves the session
-// unrestricted, so it answers as the Disabled cells do; a Permissions Mock session serves only when its sets let it read the
-// relation tables, and the member refuses a restricted session whose sets cannot (review of PR 10443, HIGH 6).
+// The cells of corpus PR 2029 ran under TestPermissions = Disabled without an active mock. A Restrictive test codeunit,
+// an active mock and any grant shape (direct, indirect, missing) refuse until measured (review of PR 10443, HIGH 2).
 const RESTRICTIVE_SOURCE: &str = r#"dotnet { assembly("Microsoft.Dynamics.Nav.NavUserAccount") {
     type("Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper"; "NavUserAccountHelper") { }
     type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation"; "NavPermissionSetRelation") { }
@@ -3714,9 +3732,12 @@ codeunit 50000 "T" { Subtype = Test;
 }"#;
 
 #[test]
-fn get_permission_set_relations_serves_a_restrictive_and_a_permissions_mock_session() {
-    passes(&outcomes(RESTRICTIVE_SOURCE), "ServedUnderRestrictive");
-    passes(&outcomes(PERMISSIONS_MOCK_SOURCE), "ServedUnderMock");
+fn get_permission_set_relations_refuses_a_restrictive_and_a_permissions_mock_session() {
+    let why = not_run(&outcomes(RESTRICTIVE_SOURCE), "ServedUnderRestrictive");
+    assert!(why.contains("restricted permission session"), "{why}");
+    let why = not_run(&outcomes(PERMISSIONS_MOCK_SOURCE), "ServedUnderMock");
+    assert!(why.contains("restricted permission session"), "{why}");
+    assert!(why.contains("direct Read"), "{why}");
 }
 
 // A Metadata cycle that only the merge of another app's extension forms: the extension adds a set that includes the base set.
@@ -3802,6 +3823,13 @@ const REFUSAL_SOURCE: &str = r#"dotnet { assembly("Microsoft.Dynamics.Nav.NavUse
     type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation[]"; "NavPermissionSetRelationArray") { } } }
 permissionset 50001 "LTPS ROOT" { IncludedPermissionSets = "LTPS A"; }
 permissionset 50002 "LTPS A" { }
+permissionset 50010 "LTPS L1" { IncludedPermissionSets = "LTPS L2"; }
+permissionset 50011 "LTPS L2" { IncludedPermissionSets = "LTPS L3"; }
+permissionset 50012 "LTPS L3" { IncludedPermissionSets = "LTPS L4"; }
+permissionset 50013 "LTPS L4" { IncludedPermissionSets = "LTPS L5"; }
+permissionset 50014 "LTPS L5" { IncludedPermissionSets = "LTPS L6"; }
+permissionset 50015 "LTPS L6" { IncludedPermissionSets = "LTPS L7"; }
+permissionset 50016 "LTPS L7" { }
 codeunit 50000 "T" { Subtype = Test; TestPermissions = Disabled;
   local procedure Call(Role: Text; Scope: Integer; Depth: Integer): Text
   var H: DotNet NavUserAccountHelper; Arr: DotNet NavPermissionSetRelationArray; N: Guid; S: Text; I: Integer;
@@ -3816,6 +3844,20 @@ codeunit 50000 "T" { Subtype = Test; TestPermissions = Disabled;
   end;
   [Test] procedure ScopeWithEmptyRoleRefuses() begin Call('', 2, 0); end;
   [Test] procedure ScopeWithNegativeDepthRefuses() begin Call('LTPS ROOT', 2, -1); end;
+  [Test] procedure ScopeOrdinalThreeRefuses() begin Call('LTPS ROOT', 3, 0); end;
+  [Test] procedure ScopeDepthOneRefuses() begin Call('LTPS ROOT', 2, 1); end;
+  [Test] procedure ScopeAbsentRoleRefuses() begin Call('LTPS NOSUCH', 2, 0); end;
+  [Test] procedure ScopeNonNilAppRefuses() var H: DotNet NavUserAccountHelper; Arr: DotNet NavPermissionSetRelationArray; A: Guid;
+  begin
+    Evaluate(A, '22222222-2222-2222-2222-222222222222');
+    Arr := H.GetPermissionSetRelations('LTPS ROOT', A, 2, 0);
+  end;
+  [Test] procedure DepthFourServed() var S: Text;
+  begin
+    S := Call('LTPS L1', 0, 4);
+    if S <> 'n=5|LTPS L1>LTPS L2|LTPS L2>LTPS L3|LTPS L3>LTPS L4|LTPS L4>LTPS L5|LTPS L5>LTPS L6' then Error('%1', S);
+  end;
+  [Test] procedure DepthFiveRefuses() begin Call('LTPS L1', 0, 5); end;
   [Test] procedure TenantBadRelatedScopeRefuses() var N: Guid; R: Record "Tenant Permission Set Rel.";
   begin
     R."Role ID" := 'LTPS BAD'; R."Related App ID" := N; R."Related Role ID" := 'LTPS A'; R."Related Scope" := 2; R.Type := 0; R.Insert();
@@ -3848,6 +3890,17 @@ fn get_permission_set_relations_refuses_the_unmeasured_argument_and_row_shapes()
         "{:?}",
         o
     );
+    let why = not_run(&o, "ScopeOrdinalThreeRefuses");
+    assert!(why.contains("scope 3 at maxLevel 0"), "{why}");
+    let why = not_run(&o, "ScopeDepthOneRefuses");
+    assert!(why.contains("scope 2 at maxLevel 1"), "{why}");
+    let why = not_run(&o, "ScopeAbsentRoleRefuses");
+    assert!(why.contains("absent Role ID"), "{why}");
+    let why = not_run(&o, "ScopeNonNilAppRefuses");
+    assert!(why.contains("non-null App ID"), "{why}");
+    passes(&o, "DepthFourServed");
+    let why = not_run(&o, "DepthFiveRefuses");
+    assert!(why.contains("Indent 5"), "{why}");
     assert!(
         not_run(&o, "TenantBadRelatedScopeRefuses").contains("Related Scope 2"),
         "{:?}",

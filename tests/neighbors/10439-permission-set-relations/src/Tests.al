@@ -66,17 +66,22 @@ codeunit 54400 "NB39 Relations"
         Check('3:NB39 ROOT>NB39 EXCL/1/0;NB39 ROOT>NB39 MID/0/0;NB39 ROOT>NB39 ZLEAF/0/0;', Walk('nb39 root', Own(), 0, 0));
     end;
 
+    // Measured Scope error: scope 2 and -1, a known Role ID, the null App ID and maxLevel 0 (review of PR 10443, HIGH 1).
     [Test]
     procedure UnknownScope_Errors()
+    var
+        Null: Guid;
     begin
-        asserterror Walk('NB39 ROOT', Own(), 2, 0);
+        asserterror Walk('NB39 ROOT', Null, 2, 0);
         if GetLastErrorCode <> 'DotNetInvoke:NotImplemented' then
             Error('Wrong error code %1', GetLastErrorCode);
+        if GetLastErrorText <> 'A call to Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations failed with this message: Scope' then
+            Error('Wrong error text %1', GetLastErrorText);
     end;
 
-    // The review of PR 10443 (HIGH 4) asks for the Scope error's precedence over the other argument checks. The probe
-    // measured it only with an ordinary non-empty role and depth 0 (UnknownScope_Errors); an empty or malformed role, or a
-    // negative maxLevel, beside a bad scope refuses. main refused the member, so a refusal here is not a difference.
+    // The review of PR 10443 (HIGH 1) asks for the Scope error's precedence over the other argument checks. The probe
+    // measured it only with an ordinary non-empty role and depth 0; an empty or malformed role, or a negative maxLevel,
+    // beside a bad scope refuses.
     [Test]
     procedure ScopeWithEmptyRole_Refused()
     begin
@@ -95,14 +100,24 @@ codeunit 54400 "NB39 Relations"
         Walk('NB39 ROOT', Own(), 2, -1);
     end;
 
-    // Scope -1 and a non-null App ID beside scope 2, each with an ordinary role and depth 0: the measured Scope error comes
-    // first (review of PR 10443, HIGH 4).
     [Test]
     procedure ScopeMinusOne_Errors()
+    var
+        Null: Guid;
     begin
-        asserterror Walk('NB39 ROOT', Own(), -1, 0);
+        asserterror Walk('NB39 ROOT', Null, -1, 0);
         if GetLastErrorCode <> 'DotNetInvoke:NotImplemented' then
             Error('Wrong error code %1', GetLastErrorCode);
+    end;
+
+    // Unmeasured argument combinations: invalid ordinal 3, depth 1, an absent Role ID and the owning and unrelated App
+    // IDs. Runtime refuses them naming the combination; BC measures the error code and text (review of PR 10443, HIGH 1).
+    [Test]
+    procedure ScopeWithOwningAppId_Errors()
+    begin
+        asserterror Walk('NB39 ROOT', Own(), 2, 0);
+        if GetLastErrorCode <> 'DotNetInvoke:NotImplemented' then
+            Error('Wrong error code %1 text %2', GetLastErrorCode, GetLastErrorText);
     end;
 
     [Test]
@@ -113,27 +128,120 @@ codeunit 54400 "NB39 Relations"
         Evaluate(Other, '22222222-2222-2222-2222-222222222222');
         asserterror Walk('NB39 ROOT', Other, 2, 0);
         if GetLastErrorCode <> 'DotNetInvoke:NotImplemented' then
-            Error('Wrong error code %1', GetLastErrorCode);
+            Error('Wrong error code %1 text %2', GetLastErrorCode, GetLastErrorText);
     end;
 
-    // The depth boundary beyond the measured chain: Indent <= maxLevel at depth 4 lists five relations, at depth 5 six
-    // (review of PR 10443, HIGH 8).
     [Test]
-    procedure DepthBoundary_FourAndFive()
+    procedure ScopeOrdinalThree_Errors()
+    var
+        Null: Guid;
+    begin
+        asserterror Walk('NB39 ROOT', Null, 3, 0);
+        if GetLastErrorCode <> 'DotNetInvoke:NotImplemented' then
+            Error('Wrong error code %1 text %2', GetLastErrorCode, GetLastErrorText);
+    end;
+
+    [Test]
+    procedure ScopeDepthOne_Errors()
+    var
+        Null: Guid;
+    begin
+        asserterror Walk('NB39 ROOT', Null, 2, 1);
+        if GetLastErrorCode <> 'DotNetInvoke:NotImplemented' then
+            Error('Wrong error code %1 text %2', GetLastErrorCode, GetLastErrorText);
+    end;
+
+    [Test]
+    procedure ScopeAbsentRole_Errors()
+    var
+        Null: Guid;
+    begin
+        asserterror Walk('NB39 NOSUCH', Null, 2, 0);
+        if GetLastErrorCode <> 'DotNetInvoke:NotImplemented' then
+            Error('Wrong error code %1 text %2', GetLastErrorCode, GetLastErrorText);
+    end;
+
+    // The depth boundary: depth 4 ends at the last measured Indent (4); depth 5 reaches Indent 5 and refuses, depth 6
+    // is past the final edge, and the negative minimum boundary is measured apart (review of PR 10443, HIGH 4).
+    [Test]
+    procedure DepthBoundary_Four()
     begin
         Check('5:NB39 L1>NB39 L2/0/0;NB39 L2>NB39 L3/0/1;NB39 L3>NB39 L4/0/2;NB39 L4>NB39 L5/0/3;NB39 L5>NB39 L6/0/4;',
             Walk('NB39 L1', Own(), 0, 4));
+    end;
+
+    [Test]
+    procedure DepthBoundary_Five()
+    begin
         Check('6:NB39 L1>NB39 L2/0/0;NB39 L2>NB39 L3/0/1;NB39 L3>NB39 L4/0/2;NB39 L4>NB39 L5/0/3;NB39 L5>NB39 L6/0/4;NB39 L6>NB39 L7/0/5;',
             Walk('NB39 L1', Own(), 0, 5));
     end;
 
-    // Siblings that differ by measured punctuation at one position: the proper prefix first, then space, underscore and
-    // hyphen (review of PR 10443, HIGH 7).
+    [Test]
+    procedure DepthBoundary_Six()
+    begin
+        Check('6:NB39 L1>NB39 L2/0/0;NB39 L2>NB39 L3/0/1;NB39 L3>NB39 L4/0/2;NB39 L4>NB39 L5/0/3;NB39 L5>NB39 L6/0/4;NB39 L6>NB39 L7/0/5;',
+            Walk('NB39 L1', Own(), 0, 6));
+    end;
+
+    [Test]
+    procedure DepthMinInteger_Refused()
+    begin
+        Walk('NB39 L1', Own(), 0, -2147483648);
+    end;
+
+    // Punctuation matrix (review of PR 10443, HIGH 3): the measured cell is Tenant scope after a shared prefix with a
+    // character after the punctuation; System, beginning and end are probes on BC.
     [Test]
     procedure SiblingOrder_PunctuationPositions()
     begin
         Check('4:NB39 ORDER>NB39 TB/0/0;NB39 ORDER>NB39 TB 2/0/0;NB39 ORDER>NB39 TB_3/0/0;NB39 ORDER>NB39 TB-4/0/0;',
             Walk('NB39 ORDER', Own(), 0, 0));
+    end;
+
+    [Test]
+    procedure SiblingOrder_PunctuationBeginning()
+    begin
+        Check('2:NB39 POSB>_NB39 A/0/0;NB39 POSB>-NB39 A/0/0;', Walk('NB39 POSB', Own(), 0, 0));
+    end;
+
+    [Test]
+    procedure SiblingOrder_PunctuationEnd()
+    begin
+        Check('2:NB39 POSE>NB39 END_/0/0;NB39 POSE>NB39 END-/0/0;', Walk('NB39 POSE', Own(), 0, 0));
+    end;
+
+    [Test]
+    procedure SiblingOrder_TenantMiddle()
+    var
+        Null: Guid;
+    begin
+        InsertRel('NB39 TORD', 'NB39 TB');
+        InsertRel('NB39 TORD', 'NB39 TB 2');
+        InsertRel('NB39 TORD', 'NB39 TB_3');
+        InsertRel('NB39 TORD', 'NB39 TB-4');
+        Check('4:NB39 TORD>NB39 TB/0/0;NB39 TORD>NB39 TB 2/0/0;NB39 TORD>NB39 TB_3/0/0;NB39 TORD>NB39 TB-4/0/0;',
+            Walk('NB39 TORD', Null, 1, 0));
+    end;
+
+    [Test]
+    procedure SiblingOrder_TenantBeginning()
+    var
+        Null: Guid;
+    begin
+        InsertRel('NB39 TPOSB', '_NB39 A');
+        InsertRel('NB39 TPOSB', '-NB39 A');
+        Check('2:NB39 TPOSB>_NB39 A/0/0;NB39 TPOSB>-NB39 A/0/0;', Walk('NB39 TPOSB', Null, 1, 0));
+    end;
+
+    [Test]
+    procedure SiblingOrder_TenantEnd()
+    var
+        Null: Guid;
+    begin
+        InsertRel('NB39 TEND', 'NB39 END_');
+        InsertRel('NB39 TEND', 'NB39 END-');
+        Check('2:NB39 TEND>NB39 END_/0/0;NB39 TEND>NB39 END-/0/0;', Walk('NB39 TEND', Null, 1, 0));
     end;
 
     // Two siblings whose Role IDs share '@', whose sort position was not measured: the order refuses (review of PR 10443,
@@ -214,6 +322,17 @@ codeunit 54400 "NB39 Relations"
         Null: Guid;
     begin
         Check('0:', Walk('NB39 ROOT', Null, 1, 3));
+    end;
+
+    [Test]
+    procedure TenantScope_UnknownScope_Errors()
+    var
+        Null: Guid;
+    begin
+        InsertRel('NB39 TC', 'NB39 TD');
+        asserterror Walk('NB39 TC', Null, 2, 0);
+        if GetLastErrorCode <> 'DotNetInvoke:NotImplemented' then
+            Error('Wrong error code %1 text %2', GetLastErrorCode, GetLastErrorText);
     end;
 
     [Test]

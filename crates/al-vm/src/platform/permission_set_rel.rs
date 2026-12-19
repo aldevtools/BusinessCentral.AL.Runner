@@ -116,30 +116,35 @@ pub(crate) fn metadata_relations(engine: &crate::Engine, extensions: Extensions)
             })
             .collect();
         // The measured extension shapes are none, one (its own app or another), and two of two other apps
-        // (corpus-pr2029:"LT PS Other App Extensions" X_NoExtension, X_OneExtension, X_TwoExtensions). A base app's extension
-        // beside another app's, more than two extensions, or more than two other apps are not measured: refuse the set
-        // (review of PR 10443, HIGH 8).
+        // (corpus-pr2029:"LT PS Other App Extensions" X_NoExtension, X_OneExtension, X_TwoExtensions). Every other
+        // layout refuses by its own shape: two in one other app, two in the base app, three or more extensions, and an
+        // own-app extension beside another app's (review of PR 10443, HIGH 5).
         if extensions == Extensions::OtherApps {
-            let mut same = 0usize;
-            let mut other = 0usize;
-            let mut other_apps: HashSet<[u8; 16]> = HashSet::new();
-            for e in &exts {
-                let owner = c.owner(*e);
-                if owner == base_owner {
-                    same += 1;
-                } else {
-                    other += 1;
-                    other_apps.insert(owner);
-                }
-            }
-            let beyond = if same > 0 && other > 0 {
-                Some("an extension of the set's own app and one of another app")
-            } else if other > 2 || other_apps.len() > 2 || same > 1 {
-                Some("more than two extensions, or extensions of more than two other apps")
-            } else {
+            let owners: Vec<[u8; 16]> = exts.iter().map(|e| c.owner(*e)).collect();
+            let own = owners.iter().filter(|&&owner| owner == base_owner).count();
+            let other: Vec<[u8; 16]> = owners.into_iter().filter(|&owner| owner != base_owner).collect();
+            let other_apps: HashSet<[u8; 16]> = other.iter().copied().collect();
+            let shape = if exts.len() <= 1 {
                 None
+            } else if own > 0 && !other.is_empty() {
+                Some("an extension of the set's own app and one of another app".to_string())
+            } else if exts.len() == 2 {
+                match (own, other_apps.len()) {
+                    (2, _) => Some("two extensions of the set's own app".to_string()),
+                    (_, 1) => Some("two extensions in one other app".to_string()),
+                    _ => None,
+                }
+            } else if own > 0 {
+                Some(format!("{} extensions of the set's own app", exts.len()))
+            } else {
+                let apps = other_apps.len();
+                Some(format!(
+                    "{} extensions in {apps} other app{}",
+                    exts.len(),
+                    if apps == 1 { "" } else { "s" }
+                ))
             };
-            if let Some(shape) = beyond {
+            if let Some(shape) = shape {
                 unpinned = Some(format!(
                     "Metadata Permission Set Rel.: permission set '{}' is extended by {shape}, a shape the probe did not \
                      measure (not pinned)",
