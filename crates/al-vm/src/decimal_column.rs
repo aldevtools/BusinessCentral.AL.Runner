@@ -290,12 +290,12 @@ fn key_form(e: &FilterExpr) -> Option<(bool, FilterExpr)> {
 /// (`filter_lt` to `filter_ne`). Any other filter form or read keeps the filter as it is. No shorter rule fits the cells (the primary key compares
 /// an equal filter uncut for FindFirst but an operator filter cut for it), so each row of the match is one measured cell.
 fn key_filter_cut(shape: Shape, equal: bool, read: Read) -> bool {
-    match (shape, equal, read) {
-        (Shape::Unique, true, _) => true,
-        (Shape::PrimaryKey, true, Read::Count | Read::IsEmpty | Read::DeleteAll) => true,
-        (Shape::PrimaryKey | Shape::Unique, false, Read::Count | Read::FindFirst) => true,
-        _ => false,
-    }
+    matches!(
+        (shape, equal, read),
+        (Shape::Unique, true, _)
+            | (Shape::PrimaryKey, true, Read::Count | Read::IsEmpty | Read::DeleteAll)
+            | (Shape::PrimaryKey | Shape::Unique, false, Read::Count | Read::FindFirst)
+    )
 }
 
 /// The filters a database table's read compares. The plain shape: a filter value the column cuts is compared cut when the read is a `Count()`,
