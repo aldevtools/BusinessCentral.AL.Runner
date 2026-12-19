@@ -43,7 +43,7 @@ fn the_neighbor_job_checks_out_the_corpus_only_for_apps() {
 
 #[test]
 fn a_push_to_main_uploads_the_main_binary_the_neighbor_job_fetches() {
-    let corpus = job(&read(".github/workflows/ci.yml"), "corpus");
+    let corpus = job(&read(".github/workflows/ci.yml"), "corpus-run");
     before(
         &corpus,
         "cargo build --release -p alrunner-cli",
@@ -53,7 +53,7 @@ fn a_push_to_main_uploads_the_main_binary_the_neighbor_job_fetches() {
     let step = &corpus[..corpus.find("name: al-runner-main-").unwrap()];
     let condition = step.lines().rev().find(|l| l.trim_start().starts_with("if:")).unwrap();
     assert!(
-        condition.contains("github.event_name == 'push' && github.ref == 'refs/heads/main'"),
+        condition.contains("github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.v == 29"),
         "{condition}"
     );
     assert!(upload.contains("path: target/release/al-runner"));

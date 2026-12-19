@@ -47,6 +47,7 @@ mod card_onfindrecord;
 mod ci_bc_artifacts;
 mod ci_compile_cache;
 mod ci_neighbors;
+mod ci_per_version_legs;
 mod ci_strict_order;
 mod citation_convert;
 mod citations;
