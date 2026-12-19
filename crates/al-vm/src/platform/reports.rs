@@ -55,8 +55,8 @@ pub(super) fn layout_list_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
         // A layout of the legacy RDLCLayout, WordLayout or ExcelLayout property is a row named with the LayoutFile as written
         // (corpus:"LT Y17 Layout Export Tests"/Export_LegacyProperties, corpus master: `rows 1`, layout name
         // `./report/lt-y17-layout-export/Y17LayR2.rdl`, HasValue of Layout No). Its other columns are not pinned.
-        // A reportextension's property gives a row of the report it extends (corpus:"LT Y Report Ext Tests"/
-        // ReportExtension_RDLCLayout_IsSelectedAndUsed, ReportExtension_WordLayout_IsSelectedAndUsed: name and format).
+        // A reportextension's property gives a row of the report it extends: name and format
+        // (corpus:"LT Y Report Ext Tests"/ReportExtension_RDLCLayout_IsSelectedAndUsed, corpus:"LT Y Report Ext Tests"/ReportExtension_WordLayout_IsSelectedAndUsed).
         for (property, format) in [("RDLCLayout", 0), ("WordLayout", 1), ("ExcelLayout", 2)] {
             let Some(file) = prop(o, property).and_then(string_lit) else {
                 continue;
