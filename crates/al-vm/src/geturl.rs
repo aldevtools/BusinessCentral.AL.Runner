@@ -61,7 +61,10 @@ impl Session {
                 let property = |name: &str| o.properties.iter().find(|(k, _)| k.eq_ignore_ascii_case(name));
                 o.kind == al_ir::ObjKind::Page
                     && o.id == Some(id)
-                    && matches!(self.engine.object_facts[p].page_type, Some(al_ir::PageType::Card | al_ir::PageType::List))
+                    && matches!(
+                        self.engine.object_facts[p].page_type,
+                        Some(al_ir::PageType::Card | al_ir::PageType::List)
+                    )
                     && o.page_extensions.is_empty()
                     && property("SourceTableTemporary").is_none()
                     && property("SourceTableView").is_none()
@@ -70,8 +73,12 @@ impl Session {
             }),
             "Table" => heads[table].id == Some(id),
             "Codeunit" => self.object_declared(al_ir::ObjKind::Codeunit, id as i32),
-            "Report" => self.object_declared(al_ir::ObjKind::Report, id as i32) && heads[table].id == Some(CUSTOMER_TABLE),
-            "Query" => self.object_declared(al_ir::ObjKind::Query, id as i32) && heads[table].id == Some(CUSTOMER_TABLE),
+            "Report" => {
+                self.object_declared(al_ir::ObjKind::Report, id as i32) && heads[table].id == Some(CUSTOMER_TABLE)
+            }
+            "Query" => {
+                self.object_declared(al_ir::ObjKind::Query, id as i32) && heads[table].id == Some(CUSTOMER_TABLE)
+            }
             _ => false,
         })
     }

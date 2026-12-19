@@ -17,11 +17,11 @@
 use super::no_client::object_kind;
 use super::{encode, member, service_row_type};
 use crate::Session;
-use al_ir::ObjKind;
 use crate::platform::seed::{ServiceRow, ServiceTable};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
+use al_ir::ObjKind;
 
 /// How a character of a service company is known.
 #[derive(PartialEq)]
@@ -64,7 +64,10 @@ impl Session {
             company.replace('\'', "''")
         };
         let address = self.service_address(kind, &encode(&text)?, arg_count)?;
-        if company.chars().any(|c| company_char(c, false) == Some(CompanyChar::Assumed)) {
+        if company
+            .chars()
+            .any(|c| company_char(c, false) == Some(CompanyChar::Assumed))
+        {
             assume(Assumption::GetUrlClientForms);
         }
         Ok(address)
