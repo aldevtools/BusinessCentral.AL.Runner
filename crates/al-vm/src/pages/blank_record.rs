@@ -113,6 +113,10 @@ impl Session {
         let measured = self.blank_row_measured(st);
         let served = bc_runs(&f).filter(|bc| *bc == main || measured);
         let runs = served.unwrap_or(main);
+        // BC's count differs from main's and a body would run: a flagged pass, also when BC runs none (a page not editable).
+        if served.is_some_and(|bc| bc != main) && self.landing_dispatches_a_body(st) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlankRecordLanding);
+        }
         if runs == 0 {
             return Ok(served.is_some());
         }
@@ -122,9 +126,6 @@ impl Session {
                 .set_no_row(if held { NoRow::Held } else { NoRow::Blank });
         } else {
             self.second_new_line_landing(st)?;
-        }
-        if served.is_some_and(|bc| bc != main) && self.landing_dispatches_a_body(st) {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlankRecordLanding);
         }
         Ok(true)
     }

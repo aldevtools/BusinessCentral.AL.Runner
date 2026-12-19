@@ -114,7 +114,6 @@ impl Session {
             .any(|(k, _)| k.eq_ignore_ascii_case("Caption") || k.eq_ignore_ascii_case("CaptionML"))
     }
 
-
     /// The editable of a control bound to a Rec field while the page shows no row: a blank record is not editable on a Card and when
     /// held; a quiet list's keeps the repeater's Editable (`None`: the caller decides).
     pub(in crate::pages) fn blank_field_editable(&self, st: &St, idx: usize) -> Option<bool> {
@@ -168,5 +167,4 @@ impl Session {
             Ok(())
         }
     }
-
 }

@@ -26,7 +26,7 @@ const PAGE_PROPERTIES: [&str; 4] = ["applicationarea", "pagetype", "sourcetable"
 const EXT_TRIGGERS: [&str; 3] = ["onaftergetcurrrecord", "onaftergetrecord", "onopenpage"];
 
 impl Session {
-    /// `load_first_row` for the open itself: the read the measured columns take their Visible in,.
+    /// `load_first_row` for the open itself: the read the measured columns take their Visible in.
     pub(super) fn load_first_row_at_open(&mut self, st: &St, mode: PageMode, with_record: bool) -> Result<(), Signal> {
         st.borrow_mut().ext_columns_shown = Vec::new();
         st.borrow_mut().before_first_open_row = true;

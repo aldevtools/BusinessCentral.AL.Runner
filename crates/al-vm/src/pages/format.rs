@@ -1656,7 +1656,7 @@ impl Session {
         }
         // A page that opened for edit over an empty view shows no row, and its fields read No (pages/properties/
         // corpus:"LT PTE Tests"/Card_OpenEdit_EmptyTable `codeEditable`).
-        // A list's blank record keeps the repeater's Editable (R11, corpus branch p1218-blank-row-r5 T_L_NoIns.al `Edit_ok_s0_F_F_F` edId = Yes);
+        // A list's blank record keeps the repeater's Editable (R11, corpus PR 2392 TestBlankRowListInsertNotAllowed);
         // a held one is not editable.
         if let Some(editable) = self.blank_field_editable(st, idx) {
             return Ok(editable);
