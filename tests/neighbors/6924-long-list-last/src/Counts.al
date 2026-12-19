@@ -413,14 +413,16 @@ codeunit 63542 "NB LL Counts"
     end;
 
     [Test]
-    procedure FnC_OpenView_41Rows_LastThenGoToKey()
+    procedure Plain_OpenView_39Rows_Last_Last()
     var
-        P: TestPage "NB LL FnC";
+        P: TestPage "NB LL NoPart";
     begin
-        Initialize(41);
+        Initialize(39);
         P.OpenView();
         Moved := P.Last();
-        Moved := P.GoToKey(30);
-        ShownId := P.Id.Value();
+        Log.Take();
+        Moved := P.Last();
+        Check('shown', '39', P.Id.Value());
+        Check('log of the second Last', '0:', Count());
     end;
 }
