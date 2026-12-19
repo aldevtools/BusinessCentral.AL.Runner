@@ -70,7 +70,11 @@ impl Session {
     /// row it opened on, asks OnFindRecord(`=`) and reads it again; OnAfterGetCurrRecord follows (misc/lt-probes-needed-6/
     /// corpus:"LT PnF Find List Moves"/FindList_Descending_3Rows `F(=><);R1;N(1);N(-1);R2;N(-1);R3;N(-1);R1;F(=);R1;C`, corpus:"LT PnF Find List Moves"/FindList_Descending_25Rows
     /// _25Rows `...;R20;N(-1);R21;R1;F(=);R1;C`). The window holds the rows in client order, the cursor on its last row.
-    pub(super) fn read_rows_up_from_the_last(&mut self, st: &St, forward: Vec<crate::pages::WindowRow>) -> Result<(), Signal> {
+    pub(super) fn read_rows_up_from_the_last(
+        &mut self,
+        st: &St,
+        forward: Vec<crate::pages::WindowRow>,
+    ) -> Result<(), Signal> {
         let rec = self.page_rec(st);
         let mut above = Vec::new();
         let mut whole = true;

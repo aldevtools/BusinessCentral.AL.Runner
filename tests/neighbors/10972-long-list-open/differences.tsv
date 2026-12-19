@@ -1,0 +1,4 @@
+# Served on the head: the open of a list with a function column and a full window (corpus PR 2357, LastOnLongListFnColumnCounts.al
+# Fn_OpenView_*, ExtBase_OpenView_*; equal on BC 27.5, 28.5 and 29.0). Main runs the own columns of a list opened for view only.
+NB O Tests::Served_OpenView_25Rows	ASSUMED long-list-open-columns (corpus PR 2357, LastOnLongListFnColumnCounts.al Fn_OpenView_25Rows)
+NB O Tests::Served_Extension_OpenView_25Rows	ASSUMED long-list-open-columns (corpus PR 2357, LastOnLongListFnColumnCounts.al ExtBase_OpenView_25Rows)

@@ -58,7 +58,10 @@ impl Session {
                 s.new_line,
             )
         };
-        let (agr, agcr) = (self.declares(st, "onaftergetrecord"), self.declares(st, "onaftergetcurrrecord"));
+        let (agr, agcr) = (
+            self.declares(st, "onaftergetrecord"),
+            self.declares(st, "onaftergetcurrrecord"),
+        );
         let (find, next) = (self.declares(st, "onfindrecord"), self.declares(st, "onnextrecord"));
         let route_ok = match (agcr, find && next, !find && !next) {
             (true, false, true) => route_view || route_edit || route_lookup,
