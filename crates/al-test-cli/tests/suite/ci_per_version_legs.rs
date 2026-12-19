@@ -159,8 +159,10 @@ fn the_required_names_are_gates_that_fail_when_a_leg_fails() {
         };
         for leg in &legs {
             let l = job(&ci, leg);
+            // The gate runs on a cancelled run too (`always()`), where its legs do not: a skipped gate would report
+            // success for the required check.
             assert_eq!(
-                condition(&l),
+                condition(&l).replace("!cancelled()", "always()"),
                 condition(&g),
                 "`{leg}` and `{gate}` run under different conditions"
             );

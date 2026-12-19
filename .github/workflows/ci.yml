@@ -2,7 +2,7 @@ name: CI
 
 # Every push and PR: lint, unit + contract tests, then the corpus pass-rate report. The daily
 # schedule produces one report per day even without pushes, which gives the pass-rate curve (one
-# `pass-rate-<date>` artifact per day).
+# `pass-rate-<date>-<run>-<version>` artifact per BC version per day).
 #
 # Split on 2026-12-19 (the corpus pin of cd242e12e7 had added about 20,900 test results per version, and the corpus job
 # took 58 minutes, the release-tests job 52): the jobs below run in parallel, each on its own runner, so the wall time is
@@ -930,10 +930,12 @@ jobs:
 
   # The required check `corpus` of the main ruleset. A matrix job reports `corpus run BC 27` and so on, so this job
   # carries the name: it runs under the condition of its jobs (a skipped job reports success, like before) and fails
-  # when one of them did not succeed.
+  # when one of them did not succeed. `always()` and not `!cancelled()`: when a person cancels the run, a gate skipped
+  # by `!cancelled()` would report success for the required check; with `always()` it runs and fails on the result
+  # `cancelled`. (The jobs it waits for keep `!cancelled()`: a cancelled run needs no new work.)
   corpus:
     needs: [docs-check, corpus-run, cli-end-to-end]
-    if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.docs-check.outputs.docs_only != 'true' }}
+    if: ${{ always() && github.event.pull_request.draft != true && needs.docs-check.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     env:
       RESULTS: ${{ needs.corpus-run.result }} ${{ needs.cli-end-to-end.result }}
@@ -1068,7 +1070,7 @@ jobs:
   # The required check `release-tests` of the main ruleset (see the gate `corpus`).
   release-tests:
     needs: [merge-check, docs-check, release-tests-paths, release-tests-harness, release-tests-threads-and-misc]
-    if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.merge-check.outputs.skip != 'true' && needs.docs-check.outputs.docs_only != 'true' && needs.release-tests-paths.outputs.run != 'false' }}
+    if: ${{ always() && github.event.pull_request.draft != true && needs.merge-check.outputs.skip != 'true' && needs.docs-check.outputs.docs_only != 'true' && needs.release-tests-paths.outputs.run != 'false' }}
     runs-on: ubuntu-latest
     env:
       RESULTS: ${{ needs.release-tests-harness.result }} ${{ needs.release-tests-threads-and-misc.result }}
