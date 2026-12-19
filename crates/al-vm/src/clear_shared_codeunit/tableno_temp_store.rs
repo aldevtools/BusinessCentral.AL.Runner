@@ -374,7 +374,10 @@ fn si_container(t: &RtType) -> bool {
         RtType::Dictionary(k, v) => matches!(
             (&**k, &**v),
             (RtType::Integer, RtType::Integer | RtType::Text(_))
-                | (RtType::Text(_), RtType::Integer | RtType::Decimal | RtType::Text(_) | RtType::Guid)
+                | (
+                    RtType::Text(_),
+                    RtType::Integer | RtType::Decimal | RtType::Text(_) | RtType::Guid
+                )
         ),
         _ => false,
     }
