@@ -140,7 +140,7 @@ impl Session {
     /// Puts `row`, read by the cursor of `cr`, into the cursor as `load` says: as the caller's record (the buffer as it
     /// was), under the load fields a row's code set (a fresh partial fetch, as `partial.rs` `Session::note_partial_fetch`
     /// reads one: the list, the current key, the filters' fields and the system fields) or whole. The row starts with the
-    /// whole-write marks the cursor started with (`RecordState::fields_from_other`, `whole_write_unmeasured`), as a row
+    /// whole-write marks the cursor started with (`RecordState::fields_from_other`), as a row
     /// of main's snapshot does (`delete_all.rs` `row_record`, a copy of the statement's record): a whole write an
     /// earlier row's code made into the cursor (`Rec := Other`) stays with that row, since the next row is read from the
     /// table.
@@ -157,7 +157,6 @@ impl Session {
         let mut c = cursor.borrow_mut();
         c.fields = row.into();
         c.fields_from_other = cr.at_start.fields_from_other;
-        c.whole_write_unmeasured = cr.at_start.whole_write_unmeasured;
         Ok(())
     }
 

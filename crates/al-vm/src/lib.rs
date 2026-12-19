@@ -1079,6 +1079,9 @@ pub struct Session {
     pub(crate) insert_delete_calls: crate::records::insert_delete_xrec::InsertDeleteCalls,
     /// The running calls of `records/write_call_xrec.rs`, newest last.
     pub(crate) write_calls: crate::records::write_call_xrec::WriteCalls,
+    /// Every running `Insert`, `Delete`, `Modify`, `Rename` and `DeleteAll` row, admitted as a call or not, newest last
+    /// (`records/running_ops.rs`).
+    pub(crate) running_ops: crate::records::running_ops::RunningOps,
     /// The `call_stack` lengths at which a table's own `OnInsert` or `OnDelete` of a single statement runs, innermost last
     /// (`records/insert_delete_xrec.rs` `Session::run_insert_delete_table_trigger`).
     pub(crate) statement_table_triggers: Vec<usize>,
@@ -1576,6 +1579,7 @@ impl Session {
             ext_before_watch: Default::default(),
             insert_delete_calls: Default::default(),
             write_calls: Default::default(),
+            running_ops: Default::default(),
             statement_table_triggers: Vec::new(),
             modify_all_pk_xrec: false,
             row_code_unmeasured: Default::default(),
@@ -1852,6 +1856,11 @@ impl Session {
                 } else {
                     (0..n).map(|_| self.default_value(el)).collect()
                 };
+                for c in &cells {
+                    if let Value::Record(rc) = c {
+                        rc.borrow_mut().array_element = true;
+                    }
+                }
                 // The elements of an array of temporary records share one temporary table: Inventory Profile
                 // Offsetting keeps demand and supply in `InventoryProfile: array[2] of Record "Inventory Profile"
                 // temporary`, fills element 1 and plans with element 2 (Base Application, Microsoft's Tests-SCM-Planning
