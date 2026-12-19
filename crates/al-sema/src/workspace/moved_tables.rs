@@ -53,17 +53,20 @@ impl Naming {
     /// `modify` block), whose own `ObsoleteState` counts, a `modify` block's not (5578). The one place that reads the holder, so
     /// that a relation, a formula, a variable and `Database::` in a trigger all get it.
     pub(crate) fn held_at(self, node: &SyntaxNode) -> Self {
-        let holder = node.ancestors().find_map(ast::Section::cast).map_or(Holder::Object, |section| {
-            let own = (!section.name().eq_ignore_ascii_case("modify"))
-                .then(|| {
-                    section
-                        .properties()
-                        .find(|p| p.name().eq_ignore_ascii_case("ObsoleteState"))
-                        .map(|p| p.value_text().trim().to_string())
-                })
-                .flatten();
-            Holder::Member(own)
-        });
+        let holder = node
+            .ancestors()
+            .find_map(ast::Section::cast)
+            .map_or(Holder::Object, |section| {
+                let own = (!section.name().eq_ignore_ascii_case("modify"))
+                    .then(|| {
+                        section
+                            .properties()
+                            .find(|p| p.name().eq_ignore_ascii_case("ObsoleteState"))
+                            .map(|p| p.value_text().trim().to_string())
+                    })
+                    .flatten();
+                Holder::Member(own)
+            });
         Naming { holder, ..self }
     }
 
@@ -274,14 +277,24 @@ impl Workspace {
     /// or field) the binding is the compiler's and its run-time behavior is not measured: the program is flagged (assumption
     /// `moved-table-without-live-app`, `lower/assemble.rs`). Where it does not compile the program is refused first.
     pub fn binds_moved_table_over_unseen(&self) -> bool {
-        let by_id = self.by_id.iter().filter(|(k, v)| k.0 == ObjKind::Table && v.len() > 1).map(|(_, v)| (true, v));
-        let by_name = self.by_name.iter().filter(|(k, v)| k.0 == ObjKind::Table && v.len() > 1).map(|(_, v)| (false, v));
+        let by_id = self
+            .by_id
+            .iter()
+            .filter(|(k, v)| k.0 == ObjKind::Table && v.len() > 1)
+            .map(|(_, v)| (true, v));
+        let by_name = self
+            .by_name
+            .iter()
+            .filter(|(k, v)| k.0 == ObjKind::Table && v.len() > 1)
+            .map(|(_, v)| (false, v));
         by_id.chain(by_name).any(|(by_id, group)| {
             group.iter().any(|&moved| {
                 self.is_moved_table(moved)
                     && (0..self.apps.len()).any(|from| {
                         self.binds_moved_table(from, moved, by_id)
-                            && group.iter().any(|&o| o != moved && self.sees(from, self.objects[o].app))
+                            && group
+                                .iter()
+                                .any(|&o| o != moved && self.sees(from, self.objects[o].app))
                     })
             })
         })

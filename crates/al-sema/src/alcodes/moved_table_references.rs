@@ -158,12 +158,15 @@ impl PermissionForms {
     /// (AL0246, AL0124): `None`, main's result.
     fn of(kind: ObjKind) -> Option<Self> {
         match kind {
-            ObjKind::Table | ObjKind::Page | ObjKind::XmlPort | ObjKind::Query | ObjKind::Codeunit | ObjKind::Report => {
-                Some(Self {
-                    words: &["tabledata"],
-                    by_id: true,
-                })
-            }
+            ObjKind::Table
+            | ObjKind::Page
+            | ObjKind::XmlPort
+            | ObjKind::Query
+            | ObjKind::Codeunit
+            | ObjKind::Report => Some(Self {
+                words: &["tabledata"],
+                by_id: true,
+            }),
             ObjKind::PermissionSet | ObjKind::PermissionSetExtension => Some(Self {
                 words: &["tabledata", "table"],
                 by_id: false,

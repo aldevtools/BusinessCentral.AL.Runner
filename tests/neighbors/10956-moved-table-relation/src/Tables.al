@@ -30,6 +30,7 @@ table 50102 "NB Moved Host"
     ObsoleteReason = 'Moved to another app.';
     ObsoleteTag = '1.0';
     MovedTo = '5c6d7e8f-1a2b-4c3d-9e0f-a1b2c3d4e5f8';
+    Permissions = tabledata "NB Moved Target" = R, tabledata 50101 = R;
     fields
     {
         field(1; Id; Integer) { }
@@ -38,19 +39,17 @@ table 50102 "NB Moved Host"
     keys { key(PK; Id) { Clustered = true; } }
 
     // Every name below sits in a Moved table: a global variable, a parameter, a return value, a procedure variable,
-    // `Database::` in a procedure and a `Permissions` entry by name and by id compile (5592, 5593).
-    Permissions = tabledata "NB Moved Target" = R, tabledata 50101 = R;
-
+    // `Database::` in a procedure and the `Permissions` entry above, by name and by id, compile (5592, 5593).
     var
         Global: Record "NB Moved Target";
 
     procedure Roundtrip(Param: Record "NB Moved Target") Result: Record "NB Moved Target"
     var
-        Local: Record "NB Moved Target";
+        Held: Record "NB Moved Target";
     begin
         if Database::"NB Moved Target" = 0 then
-            Local := Param;
-        Result := Local;
+            Held := Param;
+        Result := Held;
     end;
 }
 

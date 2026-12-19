@@ -4,3 +4,6 @@
 # member that has no ObsoleteState (or Pending or Removed), written plain or by id. The shapes here: NB Twin (a live
 # table of the name in view, must-not-compile 5584), NB Moved Host and MovedField (5581), the NbNs qualified name
 # (5580), NB No MovedTo and NB Pending (main's result).
+# Not here: a name that binds a Moved table over a same-named table of an app BC does not let the naming app see. A
+# dependency package's propagateDependencies is not read (main's result), so the shape needs app folders: Rust test
+# a_moved_table_bound_over_a_table_of_an_unseen_app_flags_the_program.

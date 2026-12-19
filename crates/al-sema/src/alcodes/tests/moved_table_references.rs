@@ -411,7 +411,11 @@ fn a_name_in_a_trigger_follows_the_state_of_the_member_that_holds_it() {
                 state(host)
             )
         };
-        let want = if host == Some("Moved") { vec![] } else { vec![AL0797.to_string()] };
+        let want = if host == Some("Moved") {
+            vec![]
+        } else {
+            vec![AL0797.to_string()]
+        };
         for b in [RECORD, DATABASE] {
             assert_eq!(got(&[&moved(MOVED), &body(b)]), want, "host {host:?} {b}");
         }
@@ -425,9 +429,7 @@ fn a_name_in_a_trigger_of_an_extension_or_a_page_is_al0797() {
     let base = "table 50102 \"Host\" { fields { field(1; Id; Integer) { } field(2; X; Code[20]) { } } keys { key(PK; Id) { } } }";
     for trigger in [RECORD, DATABASE] {
         let ext = |member: &str| format!("tableextension 50103 \"Ext\" extends \"Host\" {{ fields {{ {member} }} }}");
-        let page = |member: &str| {
-            format!("page 50104 \"P\" {{ PageType = Card; SourceTable = \"Host\"; {member} }}")
-        };
+        let page = |member: &str| format!("page 50104 \"P\" {{ PageType = Card; SourceTable = \"Host\"; {member} }}");
         let field = |s: Option<&str>| {
             format!(
                 "layout {{ area(Content) {{ field(X; Rec.X) {{ {} trigger OnValidate() {trigger} }} }} }}",
@@ -435,7 +437,9 @@ fn a_name_in_a_trigger_of_an_extension_or_a_page_is_al0797() {
             )
         };
         let wants_al0797 = [
-            ext(&format!("field(50103; Y; Code[20]) {{ trigger OnValidate() {trigger} }}")),
+            ext(&format!(
+                "field(50103; Y; Code[20]) {{ trigger OnValidate() {trigger} }}"
+            )),
             ext(&format!(
                 "field(50103; Y; Code[20]) {{ {} trigger OnValidate() {trigger} }}",
                 state(Some("Pending"))
@@ -471,10 +475,14 @@ fn permissions_are_judged_in_the_object_kinds_that_compile_them() {
     for entry in entries {
         let by_id = entry.contains("50100");
         let kinds = [
-            format!("table 50104 \"T\" {{ Permissions = {entry}; fields {{ field(1; Id; Integer) {{ }} }} keys {{ key(PK; Id) {{ }} }} }}"),
+            format!(
+                "table 50104 \"T\" {{ Permissions = {entry}; fields {{ field(1; Id; Integer) {{ }} }} keys {{ key(PK; Id) {{ }} }} }}"
+            ),
             format!("page 50104 \"P\" {{ PageType = Card; Permissions = {entry}; }}"),
             format!("xmlport 50104 \"X\" {{ Permissions = {entry}; schema {{ textelement(Root) {{ }} }} }}"),
-            format!("query 50104 \"Q\" {{ Permissions = {entry}; elements {{ dataitem(D; \"Other Row\") {{ column(Code; Code) {{ }} }} }} }}"),
+            format!(
+                "query 50104 \"Q\" {{ Permissions = {entry}; elements {{ dataitem(D; \"Other Row\") {{ column(Code; Code) {{ }} }} }} }}"
+            ),
             format!("codeunit 50104 \"U\" {{ Permissions = {entry}; }}"),
             format!("report 50104 \"R\" {{ Permissions = {entry}; }}"),
         ];
@@ -486,7 +494,9 @@ fn permissions_are_judged_in_the_object_kinds_that_compile_them() {
         assert_eq!(got(&[&moved(MOVED), &other(), &set]), want, "{set}");
         let not_compiled = [
             format!("tableextension 50104 \"E\" extends \"Other Row\" {{ Permissions = {entry}; }}"),
-            format!("page 50104 \"P\" {{ PageType = Card; }} pageextension 50105 \"E\" extends \"P\" {{ Permissions = {entry}; }}"),
+            format!(
+                "page 50104 \"P\" {{ PageType = Card; }} pageextension 50105 \"E\" extends \"P\" {{ Permissions = {entry}; }}"
+            ),
             format!("report 50104 \"R\" {{ }} reportextension 50105 \"E\" extends \"R\" {{ Permissions = {entry}; }}"),
         ];
         for extra in &not_compiled {
@@ -508,13 +518,20 @@ fn the_unloaded_aggregate_hides_nothing_once_base_application_is_seen() {
     let live = "table 50150 \"Moved Row\" { fields { field(1; Code; Code[20]) { } } keys { key(PK; Code) { } } }";
     let apps = |deps: &[&str]| {
         vec![
-            app(BASE_APPLICATION_APP_ID, &[APPLICATION_AGGREGATE_APP_ID], &["codeunit 50199 \"Base\" { }".to_string()]),
+            app(
+                BASE_APPLICATION_APP_ID,
+                &[APPLICATION_AGGREGATE_APP_ID],
+                &["codeunit 50199 \"Base\" { }".to_string()],
+            ),
             app("lib", &[], &[moved(MOVED)]),
             app("live", &[], &[live.to_string()]),
             app("main", deps, std::slice::from_ref(&user)),
         ]
     };
-    assert_eq!(got_apps(apps(&["lib", BASE_APPLICATION_APP_ID]), &[("lib", false)]), vec![AL0797]);
+    assert_eq!(
+        got_apps(apps(&["lib", BASE_APPLICATION_APP_ID]), &[("lib", false)]),
+        vec![AL0797]
+    );
     // An app on the way that lists an id nobody loaded may declare the table.
     let mut missing = apps(&["lib", "elsewhere"]);
     missing[1].dependencies.clear();
@@ -527,7 +544,9 @@ fn the_unloaded_aggregate_hides_nothing_once_base_application_is_seen() {
 #[test]
 fn a_moved_table_bound_over_a_table_of_an_unseen_app_flags_the_program() {
     let live = |name: &str| {
-        format!("table 50100 \"{name}\" {{ fields {{ field(1; Code; Code[20]) {{ }} }} keys {{ key(PK; Code) {{ }} }} }}")
+        format!(
+            "table 50100 \"{name}\" {{ fields {{ field(1; Code; Code[20]) {{ }} }} keys {{ key(PK; Code) {{ }} }} }}"
+        )
     };
     let apps = |live_name: &str, main_deps: &[&str]| {
         vec![
@@ -548,16 +567,29 @@ fn a_moved_table_bound_over_a_table_of_an_unseen_app_flags_the_program() {
     // `live` has the name, `main` sees `lib` and `mid` only, and `mid` does not propagate `live`: the Moved table is alone.
     assert!(flagged(apps("Moved Row", &["lib", "mid"]), &no_propagation));
     // `mid` propagates `live`: BC sees a table of the name, nothing binds the Moved table.
-    assert!(!flagged(apps("Moved Row", &["lib", "mid"]), &[("live", false), ("lib", false), ("mid", true)]));
+    assert!(!flagged(
+        apps("Moved Row", &["lib", "mid"]),
+        &[("live", false), ("lib", false), ("mid", true)]
+    ));
     // No table of the name elsewhere, or the table of the name is a dependency of `main`.
     assert!(!flagged(apps("Else Row", &["lib", "mid"]), &no_propagation));
     assert!(!flagged(apps("Moved Row", &["lib", "live"]), &no_propagation));
     // No flag where main binds no other table: the Moved table alone in the workspace, or the table of its name in the
     // naming app itself.
-    assert!(!flagged(vec![app("lib", &[], &[moved(MOVED)]), app("main", &["lib"], &[relation("\"Other Row\"")])], &no_propagation));
+    assert!(!flagged(
+        vec![
+            app("lib", &[], &[moved(MOVED)]),
+            app("main", &["lib"], &[relation("\"Other Row\"")])
+        ],
+        &no_propagation
+    ));
     let own = vec![
         app("lib", &[], &[moved(MOVED)]),
-        app("main", &["lib"], &[live("Moved Row").replace("50100", "50102"), relation("\"Other Row\"")]),
+        app(
+            "main",
+            &["lib"],
+            &[live("Moved Row").replace("50100", "50102"), relation("\"Other Row\"")],
+        ),
     ];
     assert!(!flagged(own, &no_propagation));
     // A table of the id and another name in BC's view is a table of the id: the id finds it.

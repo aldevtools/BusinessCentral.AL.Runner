@@ -1714,7 +1714,8 @@ impl Workspace {
         }
         // A Moved table that BC's view finds alone: the others are tables of apps it does not see.
         if tier.len() > 1
-            && let Some(bound) = from.and_then(|from| tier.iter().copied().find(|&i| self.binds_moved_table(from, i, by_id)))
+            && let Some(bound) =
+                from.and_then(|from| tier.iter().copied().find(|&i| self.binds_moved_table(from, i, by_id)))
         {
             return vec![bound];
         }

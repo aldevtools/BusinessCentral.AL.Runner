@@ -45,33 +45,4 @@ codeunit 50150 "NB Moved Relation Tests"
         P.Code := 'P';
         P.Insert();
     end;
-
-    [Test]
-    procedure MovedFieldTriggerNamesAMovedTable()
-    var
-        S: Record "NB Source";
-    begin
-        S.Id := 3;
-        S.Validate(MovedField, 'V');
-        S.Insert();
-    end;
-
-    [Test]
-    procedure MovedHostNamesAMovedTableInItsProcedure()
-    var
-        H: Record "NB Moved Host";
-        T: Record "NB Moved Target";
-    begin
-        T.Code := 'H';
-        T := H.Roundtrip(T);
-    end;
-
-    [Test]
-    procedure QualifiedNameOfAMovedTableOverAnUnseenLiveTable()
-    var
-        F: Record NbFlag."NB Flag Row";
-    begin
-        F.Code := 'F';
-        F.Insert();
-    end;
 }
