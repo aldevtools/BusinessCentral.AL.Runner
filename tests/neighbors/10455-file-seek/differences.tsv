@@ -8,3 +8,6 @@ Neighbors File Seek Tests::SeekThenSameOutStreamAppends	ASSUMED file-seek-write-
 Neighbors File Seek Tests::SeekBeforeOutStreamWritesText	ASSUMED file-seek-write-lands
 Neighbors File Seek Tests::InStreamAfterSeekReadsFromStart	ASSUMED file-seek-write-lands
 Neighbors File Seek Tests::InStreamBeforeSeekReadsFromStart	ASSUMED file-seek-write-lands
+Neighbors File Seek Tests::SeekThenWriteAtStartRefuses	REFUSED File.Write after File.Seek to a position that is not the end of an opened text file
+Neighbors File Seek Tests::SeekThenWriteAtMiddleRefuses	REFUSED File.Write after File.Seek to a position that is not the end of an opened text file
+Neighbors File Seek Tests::SeekThenWritePastEndRefuses	REFUSED File.Write after File.Seek to a position that is not the end of an opened text file

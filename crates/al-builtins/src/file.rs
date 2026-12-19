@@ -408,12 +408,16 @@ fn seek(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
         other => return unsupported(format!("File.Seek with {}", other.describe())),
     };
     with_file(r, |s| {
-        // Only the binary named `Create` cell (corpus:"LT P110 File Read Seek"/P110_Seek) and the never-opened and closed
-        // `Create` cells (corpus:"LT P110 File Errors"/P110_ClosedFileUse, P110_NeverOpenedUse) are pinned. Every other
-        // file state runs through assumption `file-seek-write-lands`.
-        let pinned =
-            s.handle.created && !s.text_mode && !s.temp && s.handle.in_streams == 0 && s.handle.out_streams == 0;
-        let closed_pinned = s.name.is_empty() || (s.handle.created && !s.temp);
+        // Only the binary named `Create` cell with bytes (corpus:"LT P110 File Read Seek"/P110_Seek) and the never-opened
+        // and closed binary `Create` cells (corpus:"LT P110 File Errors"/P110_ClosedFileUse, P110_NeverOpenedUse) are pinned.
+        // Every other file state runs through assumption `file-seek-write-lands`.
+        let pinned = s.handle.created
+            && !s.text_mode
+            && !s.temp
+            && s.handle.in_streams == 0
+            && s.handle.out_streams == 0
+            && !s.blob.borrow().bytes.is_empty();
+        let closed_pinned = s.name.is_empty() || (s.handle.created && !s.temp && !s.text_mode && !s.write_mode);
         if !s.open {
             if !closed_pinned {
                 crate::assumptions::assume(crate::assumptions::Assumption::FileSeekWriteLands);
@@ -483,7 +487,10 @@ fn create_out_stream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) ->
                 0
             };
             buf.write_pos = at;
-            buf.file_streams.stream_gen = buf.file_streams.stream_gen.wrapping_add(1);
+            // Without a Seek both streams write in turn, as on main; after a Seek an older stream's place is not measured.
+            if s.seeked {
+                buf.file_streams.stream_gen = buf.file_streams.stream_gen.wrapping_add(1);
+            }
             buf.file_streams.stream_gen
         };
         if s.seeked {

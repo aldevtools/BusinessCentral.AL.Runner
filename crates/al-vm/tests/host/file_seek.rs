@@ -8,8 +8,9 @@
 //! `P51FileSameOutStreamSeek`).
 
 use super::files::{refused, run_on, text};
-use al_builtins::assumptions::{self, Assumption};
+use al_builtins::assumptions::{self, Assumption, clear_hits, take_hits};
 use al_builtins::native::Signal;
+use al_builtins::value::Value;
 use al_host::MemFileSystem;
 
 /// The logging shape of the issue: an existing text file is opened, its length is read and the next line is written from
@@ -226,4 +227,86 @@ fn the_same_outstream_appends_writetext_after_a_seek_to_the_start() {
     );
     assert!(r.is_ok(), "{r:?}");
     assert_eq!(s.files().read("f.bin").unwrap(), b"ABCD");
+}
+
+/// Two `OutStream`s created before anything was written and without a seek both write in turn, as on main: the second
+/// stream does not make the first refuse.
+#[test]
+fn two_outstreams_without_a_seek_both_write() {
+    let (r, s) = run_on(
+        MemFileSystem::default(),
+        "F: File; O: OutStream; O2: OutStream;",
+        "F.Create('j.bin'); F.CreateOutStream(O); F.CreateOutStream(O2); O.Write('AB'); O2.Write('CD'); F.Close();",
+    );
+    assert!(r.is_ok(), "{r:?}");
+    assert_eq!(s.files().read("j.bin").unwrap(), b"AB\0CD\0");
+}
+
+/// An `OutStream` created before a seek still refuses after a newer stream was created after the seek.
+#[test]
+fn an_older_outstream_refuses_after_a_newer_stream_was_created_after_a_seek() {
+    let r = refused(
+        "F: File; O: OutStream; O2: OutStream;",
+        "F.Create('k.bin'); F.CreateOutStream(O); F.Seek(0); F.CreateOutStream(O2); O.Write('AB');",
+    );
+    assert!(
+        r.contains("OutStream.Write on a file after a newer OutStream was created on it"),
+        "{r}"
+    );
+}
+
+/// A binary `Create` file with no bytes is not the P110_Seek cell, which writes bytes first: its seek runs through the
+/// assumption and changes no length.
+#[test]
+fn a_seek_on_an_empty_binary_created_file_is_flagged() {
+    clear_hits();
+    let (r, _) = run_on(
+        MemFileSystem::default(),
+        "F: File;",
+        "F.Create('empty.bin'); F.Seek(10); exit(Format(F.Len()));",
+    );
+    assert!(matches!(r, Ok(Value::Text(ref t)) if t == "0"), "{r:?}");
+    assert!(take_hits().contains(&Assumption::FileSeekWriteLands));
+}
+
+/// A seek after closing a text-mode `Create` file raises the pinned error and runs through the assumption, as the probe
+/// measures only the binary `Create` file closed.
+#[test]
+fn a_seek_after_closing_a_text_mode_created_file_is_flagged() {
+    clear_hits();
+    let (r, _) = run_on(
+        MemFileSystem::default(),
+        "F: File; R: Text;",
+        "F.TextMode := true; F.Create('closed.txt'); F.Close();
+         if not TrySeek(F, 0) then R := GetLastErrorText() + '|' + GetLastErrorCode();
+         exit(R);
+         end;
+         [TryFunction] local procedure TrySeek(var F: File; P: Integer) begin F.Seek(P);",
+    );
+    assert!(
+        matches!(r, Ok(Value::Text(ref t)) if t == "The file is not open.|FileNotOpened"),
+        "{r:?}"
+    );
+    assert!(take_hits().contains(&Assumption::FileSeekWriteLands));
+}
+
+/// A seek after closing a binary `Create` file (default modes, the P110_ClosedFileUse shape) raises the pinned error
+/// without an assumption flag.
+#[test]
+fn a_seek_after_closing_a_binary_created_file_is_not_flagged() {
+    clear_hits();
+    let (r, _) = run_on(
+        MemFileSystem::default(),
+        "F: File; R: Text;",
+        "F.Create('closed.bin'); F.Close();
+         if not TrySeek(F, 0) then R := GetLastErrorText() + '|' + GetLastErrorCode();
+         exit(R);
+         end;
+         [TryFunction] local procedure TrySeek(var F: File; P: Integer) begin F.Seek(P);",
+    );
+    assert!(
+        matches!(r, Ok(Value::Text(ref t)) if t == "The file is not open.|FileNotOpened"),
+        "{r:?}"
+    );
+    assert!(!take_hits().contains(&Assumption::FileSeekWriteLands));
 }

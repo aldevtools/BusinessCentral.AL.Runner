@@ -48,6 +48,47 @@ codeunit 78610 "Neighbors File Seek Tests"
     end;
 
     [Test]
+    procedure FileWriteAfterOutStreamKeepsCursor()
+    var
+        F: File;
+        O: OutStream;
+        H: Text;
+    begin
+        F.Create('neighbor-seek-h.bin');
+        F.TextMode(true);
+        F.CreateOutStream(O);
+        O.Write('AB');
+        F.Write('Z');
+        F.Close();
+        FileHex('neighbor-seek-h.bin', H);
+        if H <> '4142005A0D0A' then
+            Error('bytes %1', H);
+    end;
+
+    // Two OutStreams created before any write and without a seek both write in turn, as on main.
+    [Test]
+    procedure TwoOutStreamsWithoutSeekBothWrite()
+    var
+        F: File;
+        O: OutStream;
+        O2: OutStream;
+        H: Text;
+    begin
+        F.Create('neighbor-seek-f.bin');
+        F.CreateOutStream(O);
+        F.CreateOutStream(O2);
+        O.Write('AB');
+        O2.Write('CD');
+        if F.Len() <> 6 then
+            Error('Len %1', F.Len());
+        F.Close();
+        FileHex('neighbor-seek-f.bin', H);
+        if H <> '414200434400' then
+            Error('bytes %1', H);
+    end;
+
+    // A second OutStream after a write keeps the first stream's cursor: it refuses instead of rewinding the shared position.
+    [Test]
     procedure SeekAppendTextMode()
     var
         F: File;
@@ -67,45 +108,6 @@ codeunit 78610 "Neighbors File Seek Tests"
 
     // A write on a File that never sought lands where the buffer position is: after the OutStream's bytes and terminator,
     // not over them from zero.
-    [Test]
-    procedure FileWriteAfterOutStreamKeepsCursor()
-    var
-        F: File;
-        O: OutStream;
-        H: Text;
-    begin
-        F.Create('neighbor-seek-h.bin');
-        F.TextMode(true);
-        F.CreateOutStream(O);
-        O.Write('AB');
-        F.Write('Z');
-        F.Close();
-        FileHex('neighbor-seek-h.bin', H);
-        if H <> '4142005A0D0A' then
-            Error('bytes %1', H);
-    end;
-
-    // A second OutStream after a write keeps the first stream's cursor: it refuses instead of rewinding the shared position.
-    [Test]
-    procedure SecondOutStreamAfterWriteKeepsFirstCursor()
-    var
-        F: File;
-        O: OutStream;
-        O2: OutStream;
-        H: Text;
-    begin
-        F.Create('neighbor-seek-g.bin');
-        F.TextMode(true);
-        F.CreateOutStream(O);
-        O.Write('AB');
-        if TryCreateOutStream(F, O2) then
-            Error('a second OutStream after a write did not fail');
-        F.Close();
-        FileHex('neighbor-seek-g.bin', H);
-        if H <> '414200' then
-            Error('bytes %1', H);
-    end;
-
     [Test]
     procedure SeekNegativeCode()
     var
@@ -262,6 +264,26 @@ codeunit 78610 "Neighbors File Seek Tests"
     end;
 
     // A write after a seek to the start refuses.
+    [Test]
+    procedure SecondOutStreamAfterWriteKeepsFirstCursor()
+    var
+        F: File;
+        O: OutStream;
+        O2: OutStream;
+        H: Text;
+    begin
+        F.Create('neighbor-seek-g.bin');
+        F.TextMode(true);
+        F.CreateOutStream(O);
+        O.Write('AB');
+        if TryCreateOutStream(F, O2) then
+            Error('a second OutStream after a write did not fail');
+        F.Close();
+        FileHex('neighbor-seek-g.bin', H);
+        if H <> '414200' then
+            Error('bytes %1', H);
+    end;
+
     [Test]
     procedure SeekThenWriteAtStartRefuses()
     var
