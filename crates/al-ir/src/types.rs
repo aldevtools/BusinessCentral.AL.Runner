@@ -69,6 +69,34 @@ pub fn for_each_expr_post(body: &[Stmt], f: &mut dyn FnMut(&Expr)) {
     }
 }
 
+/// Calls `f` on every place `body` writes: the target of an assignment and the variable of a `for` or `foreach`, in nested
+/// statements too. (A place a call or builtin writes through a `var` argument is an expression: [`for_each_expr_post`].)
+pub fn for_each_assigned_place(body: &[Stmt], f: &mut dyn FnMut(&Place)) {
+    for s in body {
+        match s {
+            Stmt::Assign(p, _) => f(p),
+            Stmt::If(_, a, b) => {
+                for_each_assigned_place(a, f);
+                for_each_assigned_place(b, f);
+            }
+            Stmt::While(_, b) | Stmt::Repeat(b, _) | Stmt::AssertError(b) => for_each_assigned_place(b, f),
+            Stmt::For { var, body, .. } | Stmt::Foreach { var, body, .. } => {
+                f(var);
+                for_each_assigned_place(body, f);
+            }
+            Stmt::Case {
+                branches, otherwise, ..
+            } => {
+                for (_, b) in branches {
+                    for_each_assigned_place(b, f);
+                }
+                for_each_assigned_place(otherwise, f);
+            }
+            _ => {}
+        }
+    }
+}
+
 fn post(e: &Expr, f: &mut dyn FnMut(&Expr)) {
     children(e, &mut |c| post(c, f));
     f(e);

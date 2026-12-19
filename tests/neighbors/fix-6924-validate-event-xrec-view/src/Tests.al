@@ -672,6 +672,36 @@ codeunit 56367 "NVX Refused 6"
         Util.SameXRec(Before, T);
     end;
 
+    // A procedure that names no xRec: not marked (neighbor of the call-site mark). One that stores xRec: marked.
+    [Test]
+    procedure Kind_ProcedureNamesNoXRec()
+    var
+        R: Record "NVX Row";
+        Before: Record "NVX Row";
+    begin
+        Util.Seed(R);
+        R.Get('A');
+        Before := R;
+        R.Validate(PlainP, 'x');
+        Util.Check('A ' + Log.Fmt(Before) + ' | ' + Log.Fmt(R) + ' ## P A');
+    end;
+
+    [Test]
+    procedure Kind_ProcedureStoresXRec()
+    var
+        R: Record "NVX Row";
+        Before: Record "NVX Row";
+        After: Record "NVX Row";
+    begin
+        Util.Seed(R);
+        R.Get('A');
+        Before := R;
+        After := R;
+        After.Name := 'STORED';
+        R.Validate(StoreP, 'x');
+        Util.Check('A ' + Log.Fmt(Before) + ' | ' + Log.Fmt(R) + ' ## S ' + Log.Fmt(After));
+    end;
+
     // A table procedure called on Rec from the OnBeforeValidate and OnAfterValidate triggers of a table extension reads the
     // xRec of the Validate (Aux_* cells, the EBX and EAX reads).
     [Test]

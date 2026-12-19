@@ -305,6 +305,24 @@ impl Session {
 /// Whether routine `r` of page extension `e` reads the page's xRec: it names xRec, passes it to a `var` parameter or calls a
 /// procedure of its own object or of the base page `base` that does.
 fn reads_xrec(program: &ir::Program, base: usize, e: usize, r: usize) -> bool {
+    routine_names_xrec(program, base, e, r, Scope::Page)
+}
+
+/// How far [`routine_names_xrec`] looks: a page extension's reads of the page's xRec (`Page`), or every use of a table's xRec
+/// (`Table`: also the stores to it, and the calls on any record variable, since which record a call runs on is not known here).
+#[derive(Clone, Copy, PartialEq)]
+enum Scope {
+    Page,
+    Table,
+}
+
+/// Whether routine `r` of table object `e` (the table `table` or one of its extensions) reads or stores the table's xRec, or
+/// calls a procedure of the table or of `e` that does. A routine that does neither cannot see an xRec the caller handed it.
+pub(crate) fn table_routine_uses_xrec(program: &ir::Program, table: usize, e: usize, r: usize) -> bool {
+    routine_names_xrec(program, table, e, r, Scope::Table)
+}
+
+fn routine_names_xrec(program: &ir::Program, base: usize, e: usize, r: usize, scope: Scope) -> bool {
     let objects = &program.objects;
     let base_slot = objects[base].xrec_slot;
     let mut todo = vec![(e, r)];
@@ -318,6 +336,11 @@ fn reads_xrec(program: &ir::Program, base: usize, e: usize, r: usize) -> bool {
         };
         let own_slot = objects[o].xrec_slot;
         let mut found = false;
+        if scope == Scope::Table {
+            ir::types::for_each_assigned_place(routine.body.stmts(), &mut |p| {
+                found |= place_names_xrec(p, own_slot, base_slot);
+            });
+        }
         ir::types::for_each_expr_post(routine.body.stmts(), &mut |x| {
             found |= expr_names_xrec(x, own_slot, base_slot);
             if let ir::Expr::Call {
@@ -327,11 +350,12 @@ fn reads_xrec(program: &ir::Program, base: usize, e: usize, r: usize) -> bool {
                 ..
             } = x
             {
-                let same_page = matches!(
-                    instance.as_deref(),
-                    None | Some(ir::Expr::ThisInstance | ir::Expr::BaseInstance)
-                );
-                if same_page && (*object == o || *object == base) {
+                let same_object = scope == Scope::Table
+                    || matches!(
+                        instance.as_deref(),
+                        None | Some(ir::Expr::ThisInstance | ir::Expr::BaseInstance)
+                    );
+                if same_object && (*object == o || *object == base) {
                     todo.push((*object, *routine));
                 }
             }

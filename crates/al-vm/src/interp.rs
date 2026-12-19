@@ -829,7 +829,7 @@ impl Session {
                 Value::Record(rc) => {
                     // The caller's xRec the procedure shares (`table_proc_xrec`: the page's, the field trigger's or the running
                     // call's), else none.
-                    let proc_xrec = self.table_proc_xrec(object, &rc, f);
+                    let proc_xrec = self.table_proc_xrec(object, routine, &rc, f);
                     let caller_xrec = match &proc_xrec {
                         crate::records::ProcXrec::Shared(x) | crate::records::ProcXrec::SharedReadOnly(x) => {
                             Some(x.clone())

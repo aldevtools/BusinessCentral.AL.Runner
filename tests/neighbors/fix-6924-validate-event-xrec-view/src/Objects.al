@@ -29,6 +29,8 @@ table 56350 "NVX Row"
         field(19; Dual; Code[20]) { }
         field(20; ExtV; Code[20]) { }
         field(22; XChg; Code[20]) { }
+        field(23; PlainP; Code[20]) { }
+        field(24; StoreP; Code[20]) { }
         field(21; Cnt; Integer)
         {
             FieldClass = FlowField;
@@ -72,6 +74,18 @@ table 56350 "NVX Row"
         Log: Codeunit "NVX Log";
     begin
         Log.Put('X ' + Log.Fmt(xRec) + ' | ' + Log.Fmt(Rec));
+    end;
+
+    procedure PlainProc()
+    var
+        Log: Codeunit "NVX Log";
+    begin
+        Log.Put('P ' + Format(Rec.Code));
+    end;
+
+    procedure StoreXProc()
+    begin
+        xRec.Name := 'STORED';
     end;
 
     procedure ReadXView()
@@ -283,6 +297,26 @@ codeunit 56353 "NVX Subs"
     begin
         Log.Put('A ' + Log.Fmt(xRec) + ' | ' + Log.Fmt(Rec));
         Rec.ReadX();
+    end;
+
+    // The called procedure names no xRec (PlainP) or stores it (StoreP): the mark is for the store only.
+    [EventSubscriber(ObjectType::Table, Database::"NVX Row", 'OnAfterValidateEvent', 'PlainP', false, false)]
+    local procedure AfterPlainP(var Rec: Record "NVX Row"; var xRec: Record "NVX Row"; CurrFieldNo: Integer)
+    var
+        Log: Codeunit "NVX Log";
+    begin
+        Log.Put('A ' + Log.Fmt(xRec) + ' | ' + Log.Fmt(Rec));
+        Rec.PlainProc();
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NVX Row", 'OnAfterValidateEvent', 'StoreP', false, false)]
+    local procedure AfterStoreP(var Rec: Record "NVX Row"; var xRec: Record "NVX Row"; CurrFieldNo: Integer)
+    var
+        Log: Codeunit "NVX Log";
+    begin
+        Log.Put('A ' + Log.Fmt(xRec) + ' | ' + Log.Fmt(Rec));
+        Rec.StoreXProc();
+        Log.Put('S ' + Log.Fmt(xRec));
     end;
 
     [EventSubscriber(ObjectType::Table, Database::"NVX Row", 'OnAfterValidateEvent', 'ExtTrig', false, false)]

@@ -208,7 +208,7 @@ impl Session {
     /// - Any other shape, when one of those xRecs holds other values than the blank record a plain call gets: the blank xRec
     ///   marked `XREC_OF_RUNNING_CALL`, so a read of it refuses.
     /// - Else, and when no call on the record runs: a plain call (corpus:"PW Table Globals Probe"/XRecPlainProc_ChangedInMemory_NotModified, corpus:"PW Table Globals Probe"/XRecPlainProc_AfterGet, corpus:"PW Table Globals Probe"/XRecPlainProc_AfterModify, corpus:"PW Table Globals Probe"/XRecPlainProc_GlobalsSetThroughXRecStayVisible, corpus:"PW Table Globals Probe"/Rename_OnRenameSeesTheVariablesGlobals XRecPlainProc_*).
-    pub(super) fn running_call_xrec(&mut self, object: usize, rc: &Rec, f: &Frame) -> ProcXrec {
+    pub(super) fn running_call_xrec(&mut self, object: usize, routine: usize, rc: &Rec, f: &Frame) -> ProcXrec {
         let table = rc.borrow().table as usize;
         let ext_trigger = self.ext_trigger_xrec_running(table, rc);
         let own = self.table_or_its_extension(f.object, table);
@@ -229,7 +229,7 @@ impl Session {
             return ProcXrec::PlainUnpinned(mark);
         }
         if own {
-            if let Some(x) = self.ext_validate_trigger_xrec(object, table, rc, f) {
+            if let Some(x) = self.ext_validate_trigger_xrec(object, routine, table, rc, f) {
                 return ProcXrec::Shared(x);
             }
             let Some(x) = self.shared_xrec_of_own_procedure(rc, f) else {
@@ -272,7 +272,14 @@ impl Session {
     /// EBX and EAX reads of the cells Aux_*, FRefAux_*, PreNameAux_*, NestAux_*, AuxOwn_* and Page_*Aux. `None` when the
     /// xRec holds the values of a blank record on a stored record: the blank xRec of a plain call reads the same there, as on
     /// main. The OnAfterValidate call under one `Record.Validate` from AL code is pinned and answered before (`frame_xrec`).
-    fn ext_validate_trigger_xrec(&mut self, object: usize, table: usize, rc: &Rec, f: &Frame) -> Option<Rec> {
+    fn ext_validate_trigger_xrec(
+        &mut self,
+        object: usize,
+        routine: usize,
+        table: usize,
+        rc: &Rec,
+        f: &Frame,
+    ) -> Option<Rec> {
         let trigger = self.engine.program.objects[f.object]
             .routines
             .get(f.routine)
@@ -296,7 +303,9 @@ impl Session {
         }
         let blank = self.initial_fields(table);
         let differs = rc.borrow().temporary || !Self::same_values(&x.borrow().fields, &blank);
-        (differs && assumptions::hit(Assumption::XrecValidateEventFieldKinds)).then_some(x)
+        // Only a procedure that names or stores xRec can see it; any other keeps main's answer, unmarked.
+        let sees = crate::pages::validate_xrec::table_routine_uses_xrec(&self.engine.program, table, object, routine);
+        (differs && sees && assumptions::hit(Assumption::XrecValidateEventFieldKinds)).then_some(x)
     }
 
     /// The xRec of the procedure in frame `f`, of the table or of one of its table extensions, when it runs on `rc` with an xRec

@@ -215,6 +215,7 @@ tableextension 50402 "VE Line Ext" extends "VE Line"
     procedure ExtCallsRecProc() begin Rec.TableRead('R'); end;
     procedure ExtCallsOwnProc() begin ExtRead('U'); end;
     procedure ExtAssign() begin xRec.Series := 'SET'; end;
+    procedure ExtNoXRec() var Log: Codeunit "VE Log"; begin Log.Add('N'); end;
     procedure ExtThroughHelper() var Helper: Codeunit "VE Helper"; begin Helper.CallExt(Rec); end;
 }
 
@@ -359,6 +360,10 @@ codeunit 50408 "VE Single Subscriber"
     begin
         if Log.Mode() = 'no-trigger' then
             Rec.ExtRead('X');
+        if Log.Mode() = 'no-xrec' then
+            Rec.ExtNoXRec();
+        if Log.Mode() = 'store-xrec' then
+            Rec.ExtAssign();
     end;
 
     [EventSubscriber(ObjectType::Table, Database::"VE Line", 'OnAfterValidateEvent', 'ExtField', false, false)]
@@ -502,6 +507,9 @@ codeunit 50407 "VE Tests"
     [Test] procedure Refused_ModifyBeforeCall() var L: Record "VE Line"; begin AfterInsert(L); ValidateMode(L, 'after-modify', ''); end;
     [Test] procedure Refused_GetBeforeCall() var L: Record "VE Line"; begin AfterInsert(L); ValidateMode(L, 'after-get', ''); end;
     [Test] procedure Refused_FieldWrittenBeforeCall() var L: Record "VE Line"; begin AfterInsert(L); ValidateMode(L, 'after-write', ''); end;
+    // The mark is for a procedure that can see the xRec: one that names no xRec keeps main's answer, one that stores it is marked.
+    [Test] procedure KeepsMain_ProcedureNamesNoXRec() var L: Record "VE Line"; begin AfterInsert(L); Log.Set('no-xrec'); L.Validate(Series, 'NEW'); Check('N;'); end;
+    [Test] procedure Flagged_ProcedureStoresXRec() var L: Record "VE Line"; begin AfterInsert(L); Log.Set('store-xrec'); L.Validate(Series, 'NEW'); Check(''); end;
     [Test] procedure Flagged_FieldWithoutOnValidate() var L: Record "VE Line"; begin AfterInsert(L); Log.Set('no-trigger'); L.Validate(Series, 'NEW'); end;
     [Test] procedure Flagged_TableExtensionField() var L: Record "VE Line"; begin AfterInsert(L); Log.Set('ext-field'); L.Validate(ExtField, 1); end;
     [Test] procedure Served_ValidateFromCodeunitRun() var L: Record "VE Line"; begin AfterInsert(L); Log.Set('rec-only'); Codeunit.Run(Codeunit::"VE Runner", L); end;
@@ -537,6 +545,6 @@ fn validate_event_subscribers_share_the_validate_xrec_clean_and_their_neighbors_
             wrong.push(format!("{name}: {outcome} {hits:?}"));
         }
     }
-    assert_eq!(o.len(), 34);
+    assert_eq!(o.len(), 36);
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

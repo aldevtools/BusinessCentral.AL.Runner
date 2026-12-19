@@ -345,7 +345,7 @@ impl Session {
     ///
     /// `None` for any other call; `running_call_xrec` then refuses a read of xRec while a validate event of `rc` is raised
     /// (`raised_validate_event_xrec`).
-    pub(super) fn validate_event_xrec(&self, object: usize, rc: &Rec, f: &Frame) -> Option<Rec> {
+    pub(super) fn validate_event_xrec(&self, object: usize, routine: usize, rc: &Rec, f: &Frame) -> Option<Rec> {
         let ev = self.validate_events.last()?;
         let ValidateEvent {
             handle,
@@ -434,7 +434,12 @@ impl Session {
         if measured && routes && !plain {
             assumptions::assume(Assumption::XrecTableProcRoutes);
         }
-        if measured && !pinned_form && !plain {
+        // The mark only where the procedure can see the xRec: its own code or a procedure it calls names or stores it.
+        if measured
+            && !pinned_form
+            && !plain
+            && crate::pages::validate_xrec::table_routine_uses_xrec(&self.engine.program, table, object, routine)
+        {
             assumptions::assume(Assumption::XrecValidateEventFieldKinds);
         }
         measured.then(|| xrec.clone())

@@ -622,14 +622,14 @@ impl Session {
     /// OnRename, another record variable, a table extension's own procedure), but for a table extension's OnBeforeValidate
     /// or OnAfterValidate calling a procedure of the table (`running_call_xrec.rs` `ext_validate_trigger_xrec`). A subscriber of a validate event calling it on Rec: [`Session::validate_event_xrec`].
     /// A call from other code: [`Session::running_call_xrec`].
-    pub(crate) fn table_proc_xrec(&mut self, object: usize, rc: &Rec, f: &Frame) -> ProcXrec {
+    pub(crate) fn table_proc_xrec(&mut self, object: usize, routine: usize, rc: &Rec, f: &Frame) -> ProcXrec {
         if let Some(x) = self.frame_xrec(object, rc, f) {
             return ProcXrec::Shared(x);
         }
-        if let Some(x) = self.validate_event_xrec(object, rc, f) {
+        if let Some(x) = self.validate_event_xrec(object, routine, rc, f) {
             return ProcXrec::Shared(x);
         }
-        match self.running_call_xrec(object, rc, f) {
+        match self.running_call_xrec(object, routine, rc, f) {
             // A table procedure called on a record variable after its Rename (`xrec_operation.rs`, clause (2)).
             ProcXrec::Plain => self
                 .rename_rest_xrec(object, rc)
