@@ -202,7 +202,14 @@ impl Session {
         // The nested statement's rules (a row written during the statement, a pending duplicate Insert, the key's error before the
         // SystemId's) have cells only where the trigger above the statement is a trigger of a table that a table extension extends
         // (`XRecVarTransferObjects.al`: the table's and the extension's triggers). A table without an extension has no cell: main's answer.
-        let Some(host) = self.running_ops.borrow().iter().rev().find(|o| above(o)).map(|o| o.depth) else {
+        let Some(host) = self
+            .running_ops
+            .borrow()
+            .iter()
+            .rev()
+            .find(|o| above(o))
+            .map(|o| o.depth)
+        else {
             return Serving::default();
         };
         let miss = |touched_ok| {
@@ -225,7 +232,12 @@ impl Session {
         if !serving.statement && !serving.row {
             return;
         }
-        let pending = self.tx.open.deferred_insert.as_ref().filter(|_| !serving.pending_before);
+        let pending = self
+            .tx
+            .open
+            .deferred_insert
+            .as_ref()
+            .filter(|_| !serving.pending_before);
         let key = Self::sql_key(rec, t, &rec.borrow().fields);
         let mut produced = Vec::new();
         if serving.statement {
@@ -240,11 +252,18 @@ impl Session {
             }
         }
         // A duplicate Insert left no row; a Delete leaves none either.
-        if serving.row && pending.is_none() && matches!(op.facts.method, RecordOp::Insert | RecordOp::Modify | RecordOp::Rename)
+        if serving.row
+            && pending.is_none()
+            && matches!(op.facts.method, RecordOp::Insert | RecordOp::Modify | RecordOp::Rename)
         {
             produced.push(Produced::Row(key));
         }
-        for above in self.running_ops.borrow().iter().filter(|o| o.depth != op.depth && o.table == op.table) {
+        for above in self
+            .running_ops
+            .borrow()
+            .iter()
+            .filter(|o| o.depth != op.depth && o.table == op.table)
+        {
             above.produced.borrow_mut().extend(produced.iter().cloned());
         }
     }
@@ -277,7 +296,10 @@ impl Session {
         if !facts.statement() {
             return Ok(());
         }
-        if produced.iter().any(|p| matches!(p, Produced::Pending(n) if *n == self.tx.deferred_raised)) {
+        if produced
+            .iter()
+            .any(|p| matches!(p, Produced::Pending(n) if *n == self.tx.deferred_raised))
+        {
             self.send_queue_at_write(t, rec)?;
         }
         if let (Some(entry), RecordOp::Modify | RecordOp::Delete) = (entry, facts.method) {

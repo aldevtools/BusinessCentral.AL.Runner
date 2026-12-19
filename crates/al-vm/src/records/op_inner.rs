@@ -117,7 +117,13 @@ impl Session {
     }
 
     /// The rest of [`Self::record_op_inner`], past the entry of the operation (`begin_operation_of`).
-    fn record_op_checked(&mut self, t: std::sync::Arc<TableDef>, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
+    fn record_op_checked(
+        &mut self,
+        t: std::sync::Arc<TableDef>,
+        method: RecordOp,
+        rec: &Rec,
+        args: &mut [Value],
+    ) -> Result<Value, Signal> {
         crate::blob_transfer::record_write_starts(method, &rec.borrow());
         Self::refuse_filter_in_unpinned_group(method, rec)?;
         if !rec.borrow().temporary {

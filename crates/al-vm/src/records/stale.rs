@@ -4,8 +4,8 @@
 //! Rename, Truncate), `modify_row_version` and `bump_row_version`; `raise_if_written_since`: the Modify or Delete whose row another
 //! variable wrote while the statement ran (assumption `row-written-during-statement`).
 
-use super::*;
 use super::running_ops::Produced;
+use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
 /// Why `Database.LastUsedRowVersion` is refused after a write of these kinds that follows an Insert (`note_row_versions`).
@@ -503,7 +503,8 @@ impl Session {
         };
         let mine = matches!(&rec.borrow().fields[i], Value::BigInteger(m) if *m == now);
         // Only the version a served statement wrote counts: a write by any other code keeps main's answer.
-        let written = |p: &Produced| matches!(p, Produced::Version(k, v) if *v == now && super::stale_rule::same_key(k, pk));
+        let written =
+            |p: &Produced| matches!(p, Produced::Version(k, v) if *v == now && super::stale_rule::same_key(k, pk));
         if now == *at_entry || mine || !produced.iter().any(written) {
             return Ok(());
         }
