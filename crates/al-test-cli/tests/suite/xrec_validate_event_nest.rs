@@ -66,11 +66,8 @@ fn the_xrec_a_table_procedure_reads_after_nested_validates_does_not_depend_on_th
     for (name, outcome, hits) in &o {
         assert_eq!(outcome, "Pass", "{name}");
         // The after event of an outer Validate in a nest of own OnValidate triggers reads the outer xRec, as the cells NestS4 to
-        // NestS6 of corpus branch p1219-probe-train (corpus PR 2401) show: marked with the field-kinds assumption.
-        assert_eq!(
-            hits,
-            &[Assumption::XrecTableProcRoutes, Assumption::XrecValidateEventFieldKinds],
-            "{name}"
-        );
+        // NestS6 of corpus branch p1219-probe-train (corpus PR 2401) show. The nest changes nothing in xRec, so the measured
+        // nest carries no assumption of its own: only the table procedure route.
+        assert_eq!(hits, &[Assumption::XrecTableProcRoutes], "{name}");
     }
 }
