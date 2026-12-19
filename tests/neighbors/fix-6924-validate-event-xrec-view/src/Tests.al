@@ -365,6 +365,28 @@ codeunit 56360 "NVX Tests"
     end;
 
     [Test]
+    procedure View_Temporary_TwoExtensionsOnOneField()
+    var
+        T: Record "NVX Row" temporary;
+    begin
+        Util.SeedTemp(T);
+        T.SetRange(Val, 'a');
+        T.Validate(Dual, 'x');
+        Util.Check('A [] k=Code asc=Yes mo=No mk=No n=3 A/A/n0 | [Val: A] k=Code asc=Yes mo=No mk=No n=2 A/A/n0');
+    end;
+
+    [Test]
+    procedure View_Temporary_DurationField()
+    var
+        T: Record "NVX Row" temporary;
+    begin
+        Util.SeedTemp(T);
+        T.SetRange(Val, 'a');
+        T.Validate(Dur, 5);
+        Util.Check('A [] k=Code asc=Yes mo=No mk=No n=3 A/A/n0 | [Val: A] k=Code asc=Yes mo=No mk=No n=2 A/A/n0');
+    end;
+
+    [Test]
     procedure View_Temporary_FieldRefValidate()
     var
         T: Record "NVX Row" temporary;
@@ -547,18 +569,6 @@ codeunit 56366 "NVX Clean"
         Util.SameXRec(Before, T);
     end;
 
-    // Not measured: kept as main answers it.
-    [Test]
-    procedure View_Temporary_TwoExtensionsOnOneField()
-    var
-        T: Record "NVX Row" temporary;
-    begin
-        Util.SeedTemp(T);
-        T.SetRange(Val, 'a');
-        T.Validate(Dual, 'x');
-        Util.Check('A [Val: A] k=Code asc=Yes mo=No mk=No n=2 A/A/n0 | [Val: A] k=Code asc=Yes mo=No mk=No n=2 A/A/n0');
-    end;
-
     [Test]
     procedure View_Stored_BeforeEvent()
     var
@@ -569,17 +579,6 @@ codeunit 56366 "NVX Clean"
         R.SetRange(Val, 'a');
         R.Validate(BefTmp, 'x');
         Util.Check('B [Val: A] k=Code asc=Yes mo=No mk=No n=2 A/A/n0 | [Val: A] k=Code asc=Yes mo=No mk=No n=2 A/A/n0');
-    end;
-
-    [Test]
-    procedure View_Temporary_DurationField()
-    var
-        T: Record "NVX Row" temporary;
-    begin
-        Util.SeedTemp(T);
-        T.SetRange(Val, 'a');
-        T.Validate(Dur, 5);
-        Util.Check('A [Val: A] k=Code asc=Yes mo=No mk=No n=2 A/A/n0 | [Val: A] k=Code asc=Yes mo=No mk=No n=2 A/A/n0');
     end;
 
     [Test]
@@ -700,6 +699,20 @@ codeunit 56367 "NVX Refused 6"
         After.Name := 'STORED';
         R.Validate(StoreP, 'x');
         Util.Check('A ' + Log.Fmt(Before) + ' | ' + Log.Fmt(R) + ' ## S ' + Log.Fmt(After));
+    end;
+
+    // A procedure that stores the whole record into xRec (`xRec := Rec`): as on main, not marked (cells AsgRc_*).
+    [Test]
+    procedure Kind_ProcedureStoresWholeXRec()
+    var
+        R: Record "NVX Row";
+        Before: Record "NVX Row";
+    begin
+        Util.Seed(R);
+        R.Get('A');
+        Before := R;
+        R.Validate(StoreW, 'x');
+        Util.Check('A ' + Log.Fmt(Before) + ' | ' + Log.Fmt(R) + ' ## S ' + Log.Fmt(Before));
     end;
 
     // A table procedure called on Rec from the OnBeforeValidate and OnAfterValidate triggers of a table extension reads the

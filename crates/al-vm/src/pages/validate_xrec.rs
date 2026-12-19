@@ -316,7 +316,7 @@ enum Scope {
     Table,
 }
 
-/// Whether routine `r` of table object `e` (the table `table` or one of its extensions) reads or stores the table's xRec, or
+/// Whether routine `r` of table object `e` (the table `table` or one of its extensions) reads or stores into the table's xRec, or
 /// calls a procedure of the table or of `e` that does. A routine that does neither cannot see an xRec the caller handed it.
 pub(crate) fn table_routine_uses_xrec(program: &ir::Program, table: usize, e: usize, r: usize) -> bool {
     routine_names_xrec(program, table, e, r, Scope::Table)
@@ -338,7 +338,10 @@ fn routine_names_xrec(program: &ir::Program, base: usize, e: usize, r: usize, sc
         let mut found = false;
         if scope == Scope::Table {
             ir::types::for_each_assigned_place(routine.body.stmts(), &mut |p| {
-                found |= place_names_xrec(p, own_slot, base_slot);
+                // A store of the whole record (`xRec := Rec`) keeps main's answer (cells AsgRc_*: main passes them clean); a
+                // store into a part of it (`xRec.Name := ..`) shares the Validate's xRec.
+                found |= !matches!(p, ir::Place::Global(_) | ir::Place::BaseGlobal(_))
+                    && place_names_xrec(p, own_slot, base_slot);
             });
         }
         ir::types::for_each_expr_post(routine.body.stmts(), &mut |x| {

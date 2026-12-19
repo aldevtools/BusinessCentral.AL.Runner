@@ -31,6 +31,7 @@ table 56350 "NVX Row"
         field(22; XChg; Code[20]) { }
         field(23; PlainP; Code[20]) { }
         field(24; StoreP; Code[20]) { }
+        field(26; StoreW; Code[20]) { }
         field(21; Cnt; Integer)
         {
             FieldClass = FlowField;
@@ -86,6 +87,11 @@ table 56350 "NVX Row"
     procedure StoreXProc()
     begin
         xRec.Name := 'STORED';
+    end;
+
+    procedure StoreWholeXProc()
+    begin
+        xRec := Rec;
     end;
 
     procedure ReadXView()
@@ -316,6 +322,17 @@ codeunit 56353 "NVX Subs"
     begin
         Log.Put('A ' + Log.Fmt(xRec) + ' | ' + Log.Fmt(Rec));
         Rec.StoreXProc();
+        Log.Put('S ' + Log.Fmt(xRec));
+    end;
+
+    // A store of the whole record (`xRec := Rec`): not marked, as on main (cells AsgRc_* of corpus PR 2398).
+    [EventSubscriber(ObjectType::Table, Database::"NVX Row", 'OnAfterValidateEvent', 'StoreW', false, false)]
+    local procedure AfterStoreW(var Rec: Record "NVX Row"; var xRec: Record "NVX Row"; CurrFieldNo: Integer)
+    var
+        Log: Codeunit "NVX Log";
+    begin
+        Log.Put('A ' + Log.Fmt(xRec) + ' | ' + Log.Fmt(Rec));
+        Rec.StoreWholeXProc();
         Log.Put('S ' + Log.Fmt(xRec));
     end;
 
