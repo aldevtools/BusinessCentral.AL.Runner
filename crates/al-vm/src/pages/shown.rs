@@ -643,7 +643,7 @@ impl Session {
         let kept = self.kept_controls(st);
         let engine = self.engine();
         let page = page_of(&engine, st);
-        (0..page.controls.len())
+        let mut columns: Vec<usize> = (0..page.controls.len())
             .filter(|&i| {
                 let c = &page.controls[i];
                 matches!(c.binding, ir::Binding::Expr(_))
@@ -653,7 +653,23 @@ impl Session {
                     && !matches!(c.prop("visible"), Some(ir::PropVal::Lit(v)) if v.trim().eq_ignore_ascii_case("false"))
                     && self.in_repeater(st, i)
             })
-            .collect()
+            .collect();
+        // The columns one page extension adds run in the reverse of their order in its layout block (three columns `XZ, XT, XP`
+        // of one `addafter` run `XP, XT, XZ`; corpus branch p1219-long-open-facts, the Ext_OpenView cells). Each extension's own
+        // run of columns is reversed; the order of the extensions and of the page's own columns stays.
+        let mut start = 0;
+        while start < columns.len() {
+            let owner = &page.controls[columns[start]].owner;
+            let len = columns[start..]
+                .iter()
+                .take_while(|&&i| &page.controls[i].owner == owner)
+                .count();
+            if owner.is_some() {
+                columns[start..start + len].reverse();
+            }
+            start += len;
+        }
+        columns
     }
 
     /// The controls whose value list `st` keeps per row as it reads its rows (module comment), when the page's shape is pinned:

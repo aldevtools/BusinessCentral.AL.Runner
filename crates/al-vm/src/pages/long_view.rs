@@ -41,10 +41,12 @@ impl Session {
         } else {
             Vec::new()
         };
-        // An editable list that offers the blank line ends the walk on it (`blank_line_read`); a view of exactly one window runs
-        // no walk at all and reads the blank line first (probe cells FnColumnCounts topics 7 and 9: `C0;R20;R20;C20`).
+        // An editable list that offers the blank line ends the walk on it (`blank_line_read`); a view of exactly one window the client
+        // knows to end (not a find page) runs no walk at all and reads the blank line first (probe cells FnColumnCounts topics 7 and 9:
+        // `C0;R20;R20;C20`); a find page learns the end from OnNextRecord first (corpus branch p1219-long-open-facts, the EditFind cells:
+        // `R20;N(1)=0;C0;R20;F(=);R20;C20`).
         let blank_end = walked.is_some() && st.borrow().new_line;
-        if blank_end && walked == Some(0) {
+        if blank_end && walked == Some(0) && !find_page {
             self.blank_line_read(st, &columns)?;
             let mut s = st.borrow_mut();
             s.window_eof = true;
