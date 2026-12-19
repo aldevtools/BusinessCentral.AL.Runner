@@ -1147,7 +1147,7 @@ impl Session {
         // A Delete through a stale buffer follows the rule of a Modify (corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_Delete_NothingAfterCommit, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_Delete_OtherGetModifyUnchanged); with
         // triggers or events, where the check falls among them is pinned for the shapes below only.
         if !rec.borrow().temporary && t.fields.iter().any(|f| f.id == 2_000_000_005) {
-            let pk = Self::sql_key(rec, t, &rec.borrow().fields);
+            let pk = self.sql_key(rec, t, &rec.borrow().fields);
             let stored = self
                 .store_for(rec)?
                 .get(&cx, t, &pk)
@@ -1235,7 +1235,7 @@ impl Session {
         }
         let row = rec.borrow().fields.clone();
         // A key value the column rounds finds the rounded row (corpus:"LT P130 Date Filters"/RH_TimeKey_Milliseconds_ModifyRenameDelete, `delete unrounded`).
-        let pk = Self::sql_key(rec, t, &row);
+        let pk = self.sql_key(rec, t, &row);
         let company = if self.is_company_table(t) && !rec.borrow().temporary {
             let name = al_builtins::native::text_of(&row[0]).unwrap_or_default();
             self.before_company_row_delete(&name, run)?;
@@ -1374,8 +1374,18 @@ impl Session {
             return Ok(None);
         }
         let cx = self.cx_for(rec, t)?;
+        // The unique keys of a database table compare the values the columns hold: a Decimal value of more than 20 decimals cut
+        // (RcAGetFind.al Record_Insert_UniqueDecimalCollision_ReturnsFalse, Record_Modify_UniqueDecimalCollision_ReturnsFalse, Record_Rename_UniqueDecimalCollision_ThrowsRecordExists).
+        let mut held = row.to_vec();
+        if let (false, Some(schema)) = (
+            rec.borrow().temporary,
+            self.engine.program.objects[t.object as usize].table.as_ref(),
+        ) {
+            crate::decimal_column::cut_keys(t, schema, &mut held);
+        }
+        let row = held.as_slice();
         if own.is_none() {
-            let pk = Self::sql_key(rec, t, row);
+            let pk = self.sql_key(rec, t, row);
             if self
                 .store_for(rec)?
                 .get(&cx, t, &pk)
@@ -2006,25 +2016,52 @@ impl Session {
     }
 
     /// The primary key the row of `fields` stands under in the record's store: for a database table with its Time and DateTime
-    /// values rounded as the SQL columns hold them (`sqltime::rounded_key`).
-    pub(crate) fn sql_key(rec: &Rec, t: &TableDef, fields: &[Value]) -> Vec<Value> {
-        let pk = t.primary_key(fields);
+    /// values rounded as the SQL columns hold them (`sqltime::rounded_key`) and its Decimal key value cut as the column holds it
+    /// (`decimal_column::stored_key`).
+    pub(crate) fn sql_key(&self, rec: &Rec, t: &TableDef, fields: &[Value]) -> Vec<Value> {
+        self.stored_key(rec, t, t.primary_key(fields))
+    }
+
+    /// `pk`, a primary key looked up in the record's store, as the SQL columns hold it (see [`Session::sql_key`]); a temporary table keeps it.
+    pub(crate) fn stored_key(&self, rec: &Rec, t: &TableDef, pk: Vec<Value>) -> Vec<Value> {
         if rec.borrow().temporary {
-            pk
-        } else {
-            crate::sqltime::rounded_key(&pk)
+            return pk;
+        }
+        let pk = crate::sqltime::rounded_key(&pk);
+        match self.engine.program.objects[t.object as usize].table.as_ref() {
+            Some(schema) => crate::decimal_column::stored_key(t, schema, pk),
+            None => pk,
         }
     }
 
+    /// The scan position `pos` of key `key` of the record's table as the SQL columns compare it (`decimal_column::stored_position`); a temporary table keeps it.
+    pub(crate) fn stored_position(&self, rec: &Rec, t: &TableDef, key: usize, pos: Vec<Value>) -> Vec<Value> {
+        match self.engine.program.objects[t.object as usize].table.as_ref() {
+            Some(schema) if !rec.borrow().temporary => crate::decimal_column::stored_position(t, schema, key, pos),
+            _ => pos,
+        }
+    }
+
+    /// Whether `Find('=')` of `rec`, whose current key is a secondary key, finds no row because of a Decimal key value of more than 20 decimals
+    /// (`decimal_column::unique_lookup_misses`): `row` is the row the primary key reached.
+    pub(crate) fn unique_lookup_misses(&self, rec: &Rec, t: &TableDef, row: &[Value]) -> bool {
+        let r = rec.borrow();
+        r.key != 0
+            && self.engine.program.objects[t.object as usize]
+                .table
+                .as_ref()
+                .is_some_and(|schema| crate::decimal_column::unique_lookup_misses(t, schema, r.key, &r.fields, row))
+    }
+
     /// The primary key of `fields` where a key value the SQL column rounds is not pinned (`what` names the operation).
-    fn exact_key(rec: &Rec, t: &TableDef, fields: &[Value], what: &str) -> Result<Vec<Value>, Signal> {
+    fn exact_key(&self, rec: &Rec, t: &TableDef, fields: &[Value], what: &str) -> Result<Vec<Value>, Signal> {
         let pk = t.primary_key(fields);
         if !rec.borrow().temporary && crate::sqltime::key_rounds(&pk) {
             return Err(Signal::unsupported(format!(
                 "{what} of a record whose Time or DateTime primary key value the SQL column rounds (not pinned)"
             )));
         }
-        Ok(pk)
+        Ok(self.stored_key(rec, t, pk))
     }
 
     /// The row to hand to the store: a database table keeps its own copy of every Blob.
@@ -2067,7 +2104,7 @@ impl Session {
             let keeps_content = buf.borrow().fetched && (!buf.borrow().refetch || copied_write) && !temporary;
             if stored.is_none() {
                 let fields = rec.borrow().fields.clone();
-                let pk = Self::exact_key(rec, &t, &fields, "a Blob read")?;
+                let pk = self.exact_key(rec, &t, &fields, "a Blob read")?;
                 self.refuse_blob_of_replayed(rec, &t, &pk)?;
                 stored = self
                     .store_for(rec)?
@@ -2526,11 +2563,13 @@ impl Session {
         self.bg_watched_read(method, rec)?;
         let hidden = self.hide_queued_from_worker(method, rec)?;
         let recorded = self.cap_write_open(method, rec, args);
+        let read_before = self.begin_decimal_read(method, rec);
         let mut r = if self.coverage.profiler.is_some() {
             self.record_op_profiled(method, rec, args)
         } else {
             self.record_op_unprofiled(method, rec, args)
         };
+        self.end_decimal_read(read_before);
         if let Err(Signal::Error(e)) = &mut r {
             e.note_raised_on(&rec.borrow());
         }

@@ -430,7 +430,7 @@ impl Session {
     /// The row of `t` stored under the primary key of `fields`.
     fn row_under_key(&mut self, rec: &Rec, t: &TableDef, fields: &[Value]) -> Result<Option<Vec<Value>>, Signal> {
         let cx = self.cx_for(rec, t)?;
-        let key = Self::sql_key(rec, t, fields);
+        let key = self.sql_key(rec, t, fields);
         let row = self
             .store_for(rec)?
             .get(&cx, t, &key)

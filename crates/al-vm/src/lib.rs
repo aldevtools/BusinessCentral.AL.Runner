@@ -1233,6 +1233,8 @@ pub struct Session {
     /// `Session::begin_al_record_call`): the one fact of an AL call site the system FlowField permission reads
     /// (permission_system_flowfield.rs).
     pub(crate) al_record_call: Option<(usize, al_builtins::record_op::RecordOp)>,
+    /// The record method that runs on a record, whoever calls it (`Session::begin_decimal_read`): read by `decimal_column` only.
+    pub(crate) decimal_read_op: Option<(usize, al_builtins::record_op::RecordOp)>,
     /// The source table (object index) of a page while it opens (`open_page_as`): a read the page makes of it, when the table is
     /// empty, raises nothing (`Session::page_open_read_allowed`).
     pub(crate) permission_opening_source: Option<usize>,
@@ -1700,6 +1702,7 @@ impl Session {
             permission_page_calc: false,
             find_first_read: false,
             al_record_call: None,
+            decimal_read_op: None,
             permission_opening_source: None,
             report_refusal_after_denial: None,
             permission_caller: None,

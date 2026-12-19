@@ -113,7 +113,7 @@ impl Session {
     /// since is another row (al-runner issue 10598).
     fn same_target(&self, t: &TableDef, rec: &Rec, before: &[Value]) -> Result<bool, Signal> {
         let cx = self.cx_for(rec, t)?;
-        let key = Self::sql_key(rec, t, &rec.borrow().fields);
+        let key = self.sql_key(rec, t, &rec.borrow().fields);
         let row = (self.store.get(&cx, t, &key)).map_err(|e| Signal::unsupported(format!("{e}")))?;
         let Some(row) = row else {
             return Ok(false);

@@ -60,7 +60,7 @@ impl Session {
         if held.as_deref() != Some(crate::partial::row_id(&t, &fields).as_str()) {
             return Ok(None);
         }
-        let pk = Self::sql_key(rec, &t, &fields);
+        let pk = self.sql_key(rec, &t, &fields);
         let cx = self.cx.clone();
         self.note_row_code_read();
         let stored = self

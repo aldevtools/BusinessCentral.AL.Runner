@@ -84,7 +84,15 @@ codeunit 69962 C
     begin
         R.Id := 1; R.Amount := 1000 / 3600000; R.Insert();
         R.SetRange(Amount, 1000 / 3600000);
-        R.FindFirst();
+        R.FindSet();
+    end;
+
+    procedure FindFirstThroughCutFilter(): Text
+    var R: Record "DS Row";
+    begin
+        R.Id := 1; R.Amount := 1000 / 3600000; R.Insert();
+        R.SetRange(Amount, 1000 / 3600000);
+        exit(Format(R.FindFirst()));
     end;
 
     procedure FieldRefSetRangeCount()
@@ -168,11 +176,26 @@ fn unmeasured_readers_writers_and_setters_of_the_field_are_refused() {
     refused("ModifyAllCut");
 }
 
-// Other field shapes keep the value as main did: a field without a key, a Decimal primary key.
+// RcAGetFind.al Record_SetFilter_HighScaleDecimal_UsesStoredPrecision: FindFirst reads the filter value cut as Count does.
+#[test]
+fn find_first_compares_filter_values_cut() {
+    clear_hits();
+    assert_eq!(text(run("FindFirstThroughCutFilter")), "Yes");
+    assert!(take_hits().contains(&Assumption::DecimalColumnCutsTwentyPlaces));
+}
+
+// Another field shape keeps the value as main did: a field without a key.
 #[test]
 fn other_field_shapes_keep_the_value() {
     clear_hits();
     assert_eq!(text(run("PlainFieldKeepsValue")), "Yes");
-    assert_eq!(text(run("DecimalKeyKeepsValue")), "Yes");
     assert!(!take_hits().contains(&Assumption::DecimalColumnCutsTwentyPlaces));
+}
+
+// RcAGetFind.al Record_Get_HighScaleDecimalKey_UsesStoredPrecision: a Decimal primary key is stored cut and looked up cut.
+#[test]
+fn decimal_primary_key_serves_insert_and_get() {
+    clear_hits();
+    assert_eq!(text(run("DecimalKeyKeepsValue")), "Yes");
+    assert!(take_hits().contains(&Assumption::DecimalColumnCutsTwentyPlaces));
 }

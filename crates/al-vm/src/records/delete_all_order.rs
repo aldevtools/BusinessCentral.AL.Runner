@@ -107,7 +107,7 @@ impl Session {
         run: bool,
         delete_all: Option<RowOf>,
     ) -> Result<(), Signal> {
-        let pk = Self::sql_key(row, t, &row.borrow().fields);
+        let pk = self.sql_key(row, t, &row.borrow().fields);
         let mark = self.tx.write_log_mark();
         let temp_writes = self.temp_table_writes(rec)?;
         self.row_code_unmeasured.borrow_mut().push(false);
