@@ -48,8 +48,9 @@ pub(super) fn content_nodes(args: &[Value]) -> Result<Vec<Handle>, Signal> {
 ///
 /// An empty string gives an element no node: BC keeps the element without child nodes, and an element that ends with no
 /// child node, no matter where the empty string stood, holds the empty string as its content: it is written `<P></P>` and
-/// `IsEmpty` is No (`open`; `Create`, `Add`, `AddFirst`, `ReplaceNodes` and `ReplaceWith` of the only child, measured on
-/// 27.5, 28.5 and 29.0 by corpus-pr2393:"LT PnA Xml Empty Text" `c1`..`c69` and `c72`). Next to other content the empty string
+/// `IsEmpty` is No (the end-tag mark; `Create`, `Add`, `AddFirst`, `ReplaceNodes` and `ReplaceWith` of the only child, measured on
+/// 27.5, 28.5 and 29.0 by corpus-pr2393:"LT PnA Xml Empty Text" `c1`, `c2`, `c4`, `c8`..`c11`, `c18`, `c23`, `c30`, `c31`,
+/// `c34`, `c35`, `c42`, `c50`, `c53`, `c56`, `c60`..`c64`, `c67`, `c68` and `c72`). Next to other content the empty string
 /// leaves no trace (`c5`, `c36`, `c38`, `c80`).
 /// A document drops it too and holds nothing for it (`c100`..`c107`, `c109`; `Create` and `Add` also corpus:"LT PnA Xml NodeAdds"
 /// TT_EmptyOrBlankTextIntoXmlDocument).

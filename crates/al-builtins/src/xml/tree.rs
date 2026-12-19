@@ -15,7 +15,7 @@ pub(super) fn add(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
     reject_unassigned_element_content(&h, a, "Add")?;
     // A text given as a string joins the text node it follows; an XmlText node is its own node
     // (corpus:"PA Xml Contracts"/AdjacentTextNodes_NotMerged).
-    let single_element = matches!(a, [Value::Library(n, _)] if n.as_str() == "XmlElement");
+    let single_element = is_single_element(a);
     let last = a.len().saturating_sub(1);
     let mut empty_string = false;
     for (i, arg) in a.iter().enumerate() {
@@ -58,6 +58,11 @@ pub(super) fn add(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
     Ok(Value::Boolean(true))
 }
 
+/// One argument, typed XmlElement.
+fn is_single_element(a: &[Value]) -> bool {
+    matches!(a, [Value::Library(n, _)] if n.as_str() == "XmlElement")
+}
+
 /// `E.Add(E)` and `E.AddFirst(E)`, one argument typed XmlElement, of a [`lone_created_element`] add a copy of `E` as it was before
 /// the call, with no error, as a statement and with the result used (Yes): corpus:"LT XmT Element"/Add_Self_Error Add_Self_Error
 /// (`<a>` then holds `<a />`), and for the states of `lone_created_element` XmlEmptyStringStates.al
@@ -83,12 +88,12 @@ fn lone_created_element(h: &Handle) -> bool {
     never_attached(h)
         && with(h, |d| {
             matches!(d, XData::Element { prefix, ns, attrs, children, .. }
-                if prefix.is_empty() && ns.is_empty() && attrs.is_empty()
-                    && match children.as_slice() {
-                        [] => true,
-                        [only] => with(only, |c| matches!(c, XData::Text(_))),
-                        _ => false,
-                    })
+            if prefix.is_empty() && ns.is_empty() && attrs.is_empty()
+                && match children.as_slice() {
+                    [] => true,
+                    [only] => with(only, |c| matches!(c, XData::Text(_))),
+                    _ => false,
+                })
         })
 }
 
@@ -119,14 +124,17 @@ pub(super) fn reject_attributes(nodes: &[Handle]) -> Result<(), Signal> {
 pub(super) fn add_first(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = recv(r)?;
     reject_unassigned_element_content(&h, a, "AddFirst")?;
-    let single_element = matches!(a, [Value::Library(n, _)] if n.as_str() == "XmlElement");
+    let single_element = is_single_element(a);
     let Content { nodes, empty_string } = element_content(a)?;
     reject_declaration_in_document(&h, &nodes)?;
     if never_attached(&h) && attribute_refused(&h, &nodes) {
         // The pin: an element with child nodes and an attribute; the statement form.
         return attribute_refusal(c, !children_of(&h).is_empty() && !attrs_of(&h).is_empty());
     }
-    let nodes: Vec<Handle> = nodes.into_iter().map(|n| self_copy(&h, n, single_element, false)).collect();
+    let nodes: Vec<Handle> = nodes
+        .into_iter()
+        .map(|n| self_copy(&h, n, single_element, false))
+        .collect();
     insert(&h, Some(0), nodes)?;
     settle_empty_string(&h, empty_string);
     Ok(Value::Boolean(true))
