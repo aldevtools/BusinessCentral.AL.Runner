@@ -1230,11 +1230,7 @@ impl Session {
         if self.open_new_list_untouched(st) {
             return self.move_on_open_new_list(how);
         }
-        let read_up = st.borrow().read_up_from_last;
-        if read_up == ReadUpFromLast::WalkedFromFirst && how == PageMethod::Next {
-            return self.next_after_the_walk(st);
-        }
-        if read_up != ReadUpFromLast::Off {
+        if st.borrow().read_up_from_last != ReadUpFromLast::Off {
             return unsupported(format!(
                 "{how}() on a list that opened on the last row of its descending view in a key other than the primary key (not pinned)"
             ));
@@ -2150,11 +2146,8 @@ impl Session {
                 return Ok(Value::Boolean(true));
             }
         }
-        let read_up = st.borrow().read_up_from_last;
-        match read_up {
-            ReadUpFromLast::Off => {}
-            ReadUpFromLast::Opened => return self.go_to_key_from_the_last_row_read_up(st, &want),
-            ReadUpFromLast::WalkedFromFirst => return self.go_to_key_after_the_walk(st, &want),
+        if st.borrow().read_up_from_last != ReadUpFromLast::Off {
+            return self.go_to_key_from_the_last_row_read_up(st, &want);
         }
         self.refuse_descending_filtered_find_move(st)?;
         if st
