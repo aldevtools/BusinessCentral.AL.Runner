@@ -32,6 +32,9 @@ pub(crate) struct CopyCompanyInsert {
     /// [`al_data::memory::MemStore::company_stamp`] of the source when the copy started: a Before subscriber that wrote into the
     /// source (ChangeCompany, committed or not) changes it (not measured: refused where the rows are copied).
     source_stamp: u64,
+    /// Whether the rows are copied (the Before insert event is over). A Company insert or a `Database.CopyCompany` of a
+    /// subscriber of the After event is main's answer; one of a Before subscriber is refused (main refused every Before subscriber).
+    copied: bool,
 }
 
 /// The object id of the platform's Company table.
@@ -368,7 +371,7 @@ impl Session {
     /// of a copy: session-system/company/Y22CopyCompany.al (corpus pin 92031e20, BC 27-29). Every other shape is
     /// refused.
     pub(crate) fn copy_company(&mut self, args: &[Value]) -> Result<Value, Signal> {
-        if self.copy_company.is_some() {
+        if self.copy_company.as_ref().is_some_and(|c| !c.copied) {
             return unsupported(
                 "Database.CopyCompany inside a subscriber of a Database.CopyCompany (no stable result: LtCsModeTests.al header)",
             );
@@ -530,20 +533,21 @@ impl Session {
                 })?;
             c.fields[evaluation_at] = source_row[evaluation_at].clone();
         }
-        self.copy_company = Some(CopyCompanyInsert {
+        let outer = self.copy_company.replace(CopyCompanyInsert {
             rec: company.clone(),
             source: source.to_string(),
             destination: destination.to_string(),
             name_at,
             id_at,
             source_stamp: self.store.company_stamp(source),
+            copied: false,
         });
         let inserted = self.record_op(
             al_builtins::record_op::RecordOp::Insert,
             &company,
             &mut [Value::Boolean(false)],
         );
-        self.copy_company = None;
+        self.copy_company = outer;
         inserted?;
         Ok(Value::Null)
     }
@@ -569,7 +573,7 @@ impl Session {
         if !self.is_company_table(t) {
             return Ok(());
         }
-        if self.copy_company.is_none() {
+        if self.copy_company.as_ref().is_none_or(|c| c.copied) {
             // A plain Company insert: Rec.Id is empty in the Before event and set in the After event, as for the copy
             // (LtCsCombinedTests.al header and `setup log 5`, BC 27-29). Only the insert with RunTrigger false is measured
             // (`setup log 3`, rt=No); an `Insert(true)` keeps main's result, and a preset Id stays.
@@ -608,6 +612,9 @@ impl Session {
         }
         rec.borrow_mut().fields[id_at] = Value::Guid(self.fresh_guid());
         self.store.copy_company(&source, &name);
+        if let Some(c) = self.copy_company.as_mut() {
+            c.copied = true;
+        }
         if source == *self.cx.company || self.full_copies.contains(&source) {
             self.full_copies.insert(name);
         }

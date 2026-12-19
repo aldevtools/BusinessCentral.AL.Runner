@@ -29,7 +29,12 @@ impl Session {
             let s = st.borrow();
             let card = s.open && s.mode == PageMode::New && s.draft && s.host.is_none() && s.parts.is_empty();
             drop(s);
-            let delayed = if card { self.card_draft_delayed(st)? } else { None };
+            // An error of the property read (several page extensions set DelayedInsert) keeps main's plain insert: no refusal here.
+            let delayed = if card {
+                self.card_draft_delayed(st).unwrap_or(None)
+            } else {
+                None
+            };
             (delayed.is_some_and(|(d, _)| self.insert_cause_measured(st, d)) && self.key_typed(rec))
                 .then(|| self.card_insert_caller(rec, self.page_xrec_fields(st)))
                 .flatten()
