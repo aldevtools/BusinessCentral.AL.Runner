@@ -138,6 +138,12 @@ impl Session {
         Ok(true)
     }
 
+    /// Whether Next from the last row onto the new-row line asks a host with OnNextRecord that is no Worksheet: only the temporary
+    /// Worksheet is pinned (`C:;`), so this walk is refused (`NEW_LINE_WITH_NEXT_RECORD`).
+    pub(super) fn next_onto_line_unpinned(&self, st: &St) -> bool {
+        st.borrow().new_line && self.declares(st, "onnextrecord") && !self.is_worksheet(st)
+    }
+
     /// Whether the rows a landing holds end on the blank line of a Worksheet: Next from the last row goes onto it and asks the host
     /// nothing, whichever triggers it declares (probe 8230 rule 2, WorksheetLandingTriggers.al Cell_Wfn___drop_unch_r3,
     /// Cell_Wfnac_drop_unch_r3 `nextlog` = `-`; assumption `testfilter-eq-text-open-edit`). A List keeps its own end.

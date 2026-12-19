@@ -54,6 +54,15 @@ page 82347 "NB NL Land One"
     trigger OnAfterGetRecord() begin Log.Add('H.AGR:' + Format(Rec.Id)); end;
     trigger OnAfterGetCurrRecord() begin Log.Add('H.AGCR:' + Format(Rec.Id)); end;
 }
+page 82349 "NB NL List Next Get"
+{
+    PageType = List; SourceTable = "NB Log Line"; SourceTableTemporary = true; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { repeater(Rows) { field(IdCtl; Rec.Id) { ApplicationArea = All; } } } }
+    actions { area(Processing) { action(Fill) { ApplicationArea = All; trigger OnAction() begin Rec.Rows(); if Rec.FindFirst() then; CurrPage.Update(false); end; } } }
+    var Log: Codeunit "NB Log";
+    trigger OnNextRecord(Steps: Integer): Integer var Moved: Integer; begin Moved := Rec.Next(Steps); Log.Add('H.Next:' + Format(Steps) + '>' + Format(Moved)); exit(Moved); end;
+    trigger OnAfterGetRecord() begin Log.Add('H.AGR:' + Format(Rec.Id)); end;
+}
 codeunit 82348 "NB NewLine Neighbors"
 {
     Subtype = Test;
@@ -78,4 +87,6 @@ codeunit 82348 "NB NewLine Neighbors"
     [Test] procedure TempListEdit_OnNextRecord_NextPastLast() var P: TestPage "NB NL List Next"; begin P.OpenEdit(); P.Fill.Invoke(); P.Last(); if P.Next() then; end;
     // Main's answer: the temporary Worksheet with OnNextRecord (pinned, QR_TempWsNext_OpenView_NoMove).
     [Test] procedure TempWorksheetEdit_OnNextRecord_NextPastLast() var P: TestPage "NB NL Temp Next"; begin P.OpenEdit(); P.Fill.Invoke(); P.Last(); if P.Next() then; end;
+    // Main's answer: a temporary List with OnNextRecord and OnAfterGetRecord, filled by an action, then Last and Next onto the line (the fill walk is not served there: Next onto the line of a List with OnNextRecord is refused where the client rows end).
+    [Test] procedure TempListEdit_OnNextRecordAndGetRecord_FillThenNext() var P: TestPage "NB NL List Next Get"; begin P.OpenEdit(); P.Fill.Invoke(); P.Last(); if P.Next() then; end;
 }

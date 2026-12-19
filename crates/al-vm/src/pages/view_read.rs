@@ -28,7 +28,14 @@ impl Session {
         let object = st.borrow().object as usize;
         let page_type = engine.object_facts[object].page_type.clone();
         drop(engine);
+        // A List whose fill walk would leave the client rows that end on a line main refuses to walk onto (`next_onto_line_unpinned`:
+        // OnNextRecord and OnAfterGetRecord, no OnAfterGetCurrRecord, so that the walk reads to the end) keeps main's answer,
+        // which ran: a fill walk there would turn a run into a refusal.
+        let ends_unpinned = self.next_onto_line_unpinned(st)
+            && self.declares(st, "onaftergetrecord")
+            && !self.declares(st, "onaftergetcurrrecord");
         held.is_none()
+            && !ends_unpinned
             && !self.host_shows_part(st)
             && matches!(page_type, Some(al_ir::PageType::Worksheet | al_ir::PageType::List))
             && self.has_source(st)

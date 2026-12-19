@@ -1585,10 +1585,10 @@ impl Session {
             // DocPart_OpenEdit_LinesOfH1 `part_walk = 10000,20000,0`); the page is asked nothing (corpus:"LT AI List Navigation Order"/Next_TwoRows_Nav). Whether a
             // page with OnNextRecord is asked before the line is pinned only for a temporary Worksheet: it is not (`C:;`).
             if st.borrow().new_line {
+                if self.next_onto_line_unpinned(st) {
+                    return unsupported(NEW_LINE_WITH_NEXT_RECORD);
+                }
                 if self.declares(st, "onnextrecord") {
-                    if !self.is_worksheet(st) {
-                        return unsupported(NEW_LINE_WITH_NEXT_RECORD);
-                    }
                     self.note_unpinned_worksheet_line(st, true);
                 }
                 return Ok(Some(self.walk_onto_new_line(st)?));
