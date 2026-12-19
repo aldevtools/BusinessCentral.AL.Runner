@@ -174,19 +174,26 @@ amendment is in force.
    case adds a new case and keeps the old one when the old one is still true on real Business Central. When the old
    one is wrong, the runner is fixed first if it passes the old case today.
 8. **The bump bot runs every day a green corpus master run exists.** An unmerged bump is replaced by the next one, not
-   extended by hand.
+   extended with runtime
+   changes. A person may fix citations and generated files on its branch.
 9. **No new blocker in shared setup code as a side effect.** Shared setup code is everything that runs before or around
    every test: install and upgrade code, login and company-open subscribers, and the test runner's events. One refusal
    there can stop every test. This holds for every pull request, not only for a bump:
-   - "Not measured yet" and "measured but not implemented yet" are no reasons to refuse there. The runner keeps the
-     answer main gives, flagged through the assumption registry.
+   - "Not measured yet" and "measured but not implemented yet" are no reasons to refuse there. For a
+     shape that main runs today, the runner keeps main's answer, and the gap gets a probe and an issue. A shape that
+     main does not run follows hard rule 3 of `CLAUDE.md` as everywhere else.
    - The only reason is a false pass that the refusal stops. The pull request names that false pass, lists the passes
      it costs on the suites of point 2, and the owner accepts it before it merges.
    - A bump never adds one (point 1). Its report names every reason that newly stops tests, with the number of tests
      per reason, so a blocker cannot go unnoticed.
 
-Still to build: the awaiting check must list a wrong value that main already gives (it fails today), and the bump must
-run the suites of point 2 against main and print the new reasons of point 9.
+Still to build; until then a person checks these by hand before a bump lands:
+
+- The awaiting check lists a wrong value that main already gives. It fails today.
+- Every lost flagged pass blocks. `pass_loss.rs`, `tools/corpus_bump.sh` and `tools/corpus_bump_bot.sh` still let one go
+  when the awaiting check blocks its assumption.
+- The bump runs the suites of point 2 against main and prints the new reasons of point 9.
+- The bot replaces its open, unmerged bump. Today it opens no new bump while one is open.
 
 ## What it replaces in CLAUDE.md
 

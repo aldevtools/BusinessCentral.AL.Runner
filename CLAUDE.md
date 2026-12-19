@@ -84,6 +84,11 @@ question, choose the better long-term solution over the quicker one.
    `al-sema`, so the runner reports the test as not run before it starts.
    What can only be discovered mid-run raises `Signal::Unsupported`. A
    guessed or partial behaviour is never an acceptable stand-in.
+   Exception for shared setup code (owner, 2026-12-19; ADR-081 amendment 2, point 9): install, upgrade, login,
+   company-open and test runner event code runs around every test, so one new refusal there can stop them all. Do not
+   add a refusal there for a shape that main runs today only because it is unmeasured or not implemented (this goes
+   before rule 3): keep main's answer, write the probe, open an issue. Refuse only to stop a false pass that you
+   name; list the passes it costs, and the owner accepts it first.
 5. **Seams change only through an ADR** in `docs/adr/`. Draft it as Proposed
    and ask the project owner (AskUserQuestion; a sub-agent stops that part and reports it,
    `docs/agents/brief.md` rule 15) to accept it before building on
