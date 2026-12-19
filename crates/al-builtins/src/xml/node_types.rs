@@ -82,9 +82,10 @@ pub(super) fn element_create_name(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mu
     Ok(tagged("XmlElement", el))
 }
 
-/// A node as the second argument is content, not a namespace: `Create(Name, Node, ...)` is `Create(Name, content...)` (corpus branch
-/// probe-10977-xml-attr-create-cells, not pushed, Create_*; corpus-pr2393:"LT PnA Xml Empty Text"/
-/// Element_Create_EmptyStringBesideOtherContent_KeepsOtherContent `c17`, `c18`). Measured on 27.5, 28.5 and 29.0 the same: the second
+/// A node as the second argument is content, not a namespace: `Create(Name, Node, ...)` is `Create(Name, content...)`
+/// (corpus branch probe-10977-xml-attr-create-cells, not pushed, Create_*;
+/// corpus-pr2393:"LT PnA Xml Empty Text"/Element_Create_EmptyStringBesideOtherContent_KeepsOtherContent `c17`, `c18`).
+/// Measured on 27.5, 28.5 and 29.0 the same: the second
 /// argument an XmlText, XmlElement, XmlComment, XmlCData, XmlProcessingInstruction or XmlAttribute variable, or an XmlNode variable
 /// that holds an element, and after it either texts only (none, empty, one, two) or one XmlElement or XmlText variable. Every other
 /// call keeps main's path: the second argument is a namespace text (an XmlNodeList, a document, a node of another kind in an
