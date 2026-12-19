@@ -417,3 +417,118 @@ fn issue_10396_relation_without_field_unmeasured_pair_keeps_mains_answer() {
     }
     assert_assumed(&o, &["FlowFilterWithWhereOntoOtherApp"]);
 }
+
+const PAGE_ROWS_ID: &str = "10396d00-0000-4000-8000-000000010396";
+
+/// A page keeps its rows as values alone and puts them back into its record (pages/state `WindowRow`). The page shows no
+/// RelationFieldNo, so the only read of it is the routine's read of the record the page put back.
+const PAGE_ROWS: &str = r#"
+table 50130 "Parcel"
+{
+    fields
+    {
+        field(1; No; Code[20]) { }
+        // The base cell of corpus PR 2274 (FieldRelationFieldNoOtherApp.al:410), as in the suite's Parcel.
+        field(14; CodeToBin; Code[20]) { TableRelation = Bin; }
+    }
+    keys { key(PK; No) { Clustered = true; } }
+}
+
+page 50190 "Parcel Field Rows"
+{
+    PageType = List;
+    SourceTable = Field;
+    SourceTableView = where(TableNo = const(50130));
+    Editable = false;
+    layout { area(Content) { repeater(Rows) { field(TableNo; Rec.TableNo) { } field("No."; Rec."No.") { } } } }
+    actions
+    {
+        area(Processing)
+        {
+            action(ReadRel) { trigger OnAction() begin if Rec.RelationFieldNo <> 0 then Error('action read %1', Rec.RelationFieldNo); end; }
+        }
+    }
+}
+
+page 50191 "Temp Parcel Field Rows"
+{
+    PageType = List;
+    SourceTable = Field;
+    SourceTableTemporary = true;
+    Editable = false;
+    layout { area(Content) { repeater(Rows) { field(TableNo; Rec.TableNo) { } field("No."; Rec."No.") { } } } }
+    actions
+    {
+        area(Processing)
+        {
+            action(ReadRel) { trigger OnAction() begin if Rec.RelationFieldNo <> 0 then Error('action read %1', Rec.RelationFieldNo); end; }
+        }
+    }
+    trigger OnOpenPage()
+    var
+        F: Record Field;
+    begin
+        F.Get(Database::Parcel, 1);
+        Rec := F;
+        Rec.Insert();
+        F.Get(Database::Parcel, 14);
+        Rec := F;
+        Rec.Insert();
+    end;
+}
+
+codeunit 50192 T
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ReadsTheRowDirectly()
+    var
+        F: Record Field;
+    begin
+        F.Get(Database::Parcel, 14);
+        if F.RelationFieldNo <> 0 then
+            Error('direct read %1', F.RelationFieldNo);
+    end;
+
+    [Test]
+    procedure ActionReadsRowThePagePutBack()
+    var
+        P: TestPage "Parcel Field Rows";
+    begin
+        P.OpenView();
+        P.GoToKey(Database::Parcel, 14);
+        P.First();
+        P.GoToKey(Database::Parcel, 14);
+        P.ReadRel.Invoke();
+    end;
+
+    [Test]
+    procedure ActionReadsTemporaryRowThePagePutBack()
+    var
+        P: TestPage "Temp Parcel Field Rows";
+    begin
+        P.OpenView();
+        P.Last();
+        P.First();
+        P.Last();
+        P.ReadRel.Invoke();
+    end;
+}
+"#;
+
+/// A page routine reads RelationFieldNo off the row its page put back: the 0 is the platform's, so the read is flagged as a
+/// read of the row is (`marks.rs` `relation_field_no_page_row_mark`). Without the row's mark it would be a clean pass where
+/// main refuses the row (a shape main measured no cell of).
+#[test]
+fn issue_10396_relation_without_field_page_routine_reads_restored_row() {
+    let o = run_alone(&[(OTHER_ID, AppKind::Workspace, OTHER), (PAGE_ROWS_ID, AppKind::Workspace, PAGE_ROWS)]);
+    assert_assumed(
+        &o,
+        &[
+            "ReadsTheRowDirectly",
+            "ActionReadsRowThePagePutBack",
+            "ActionReadsTemporaryRowThePagePutBack",
+        ],
+    );
+}
