@@ -36,26 +36,26 @@ codeunit 77103 "NB IsoCommit Tests"
     end;
 
     [Test]
-    procedure TwoCommitsThenErrorKeepMainsAnswer()
+    procedure TwoCommitsThenErrorKeepBothCommits()
     begin
-        Check(3, 'NoNoNo0 fails');
+        Check(3, 'YesYesNo2 fails');
     end;
 
     [Test]
-    procedure CommitInACalledProcedureKeepsMainsAnswer()
+    procedure CommitInACalledProcedureKeepsTheCommittedRow()
     begin
-        Check(4, 'NoNoNo0 fails');
+        Check(4, 'YesNoNo1 fails');
     end;
 
     [Test]
-    procedure RollbackAfterTheCommitKeepsMainsAnswer()
+    procedure RollbackAfterTheCommitKeepsTheCommittedRow()
     begin
-        Check(5, 'NoNoNo0 fails');
+        Check(5, 'YesNoNo1 fails');
     end;
 
     [Test]
-    procedure NestedIsolatedEventKeepsMainsAnswer()
+    procedure NestedIsolatedEventKeepsTheInnerCommit()
     begin
-        Check(6, 'NoNoNo0 fails');
+        Check(6, 'YesNoNo1 fails');
     end;
 }

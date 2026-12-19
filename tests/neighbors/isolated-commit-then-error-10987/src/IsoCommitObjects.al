@@ -1,8 +1,7 @@
-// An isolated event's subscriber that commits and then raises (al-runner issue 10987). The measured shape (corpus PR 2400,
-// CommitThenError_RowsAfterTheEvent) keeps the committed row; the shapes next to it are not measured and keep main's answer,
-// the store as it was when the subscriber started: two commits, a commit in a procedure the subscriber calls, a rollback
+// An isolated event's subscriber that commits and then raises (al-runner issue 10987). The rule (corpus PR 2400,
+// CommitThenError_RowsAfterTheEvent; draft corpus PR 2405, the H cells): the error undoes the writes since the last Commit
+// and every Commit is durable, wherever the Commit runs: two commits, a commit in a procedure the subscriber calls, a rollback
 // after the commit, a commit in a nested isolated event. The control without the error keeps both rows.
-
 table 77100 "NB IsoCommit Row"
 {
     fields { field(1; "No."; Integer) { } }
