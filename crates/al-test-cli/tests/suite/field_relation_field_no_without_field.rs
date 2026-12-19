@@ -379,7 +379,7 @@ table 50172 "Pair Source"
     keys { key(PK; No) { Clustered = true; } }
 }
 
-codeunit 50173 P
+codeunit 50173 T
 {
     Subtype = Test;
 
