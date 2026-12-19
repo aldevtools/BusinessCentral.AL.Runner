@@ -397,7 +397,10 @@ impl Session {
             && !self.engine.object_facts[sub_o].manual_subscriber
             && self.measured_validate_caller(*handle, *depth, table)
             && self.running_xrecs(table, rc).is_empty();
-        let measured = measured && (untouched && !helper || pinned_form && routes_measured);
+        // The OnAfterValidateEvent of an outer Validate of a nest of the table's own OnValidate triggers, read after the nested
+        // Validates ran: it hands the one xRec of the nest (R4, corpus PR 2398 `NestS4`..`NestS6`, three levels).
+        let after_own_nest = ev.after && !helper && self.validated_by_own_trigger(run, rc);
+        let measured = measured && (untouched && !helper || after_own_nest || pinned_form && routes_measured);
         // A blank xRec with the default view is what a plain call (main) hands too, so the read has main's value: no assumption.
         let plain = Self::view_is_default(&xrec.borrow())
             && self.is_blank_record_values(table, &xrec.borrow().fields)
