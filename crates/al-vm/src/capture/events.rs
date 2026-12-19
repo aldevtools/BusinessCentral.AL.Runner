@@ -14,8 +14,9 @@
 //! path this module does not know shows itself.
 //!
 //! **Transaction ends** (ADR-030 amendment 2026-12-19, al-runner issue 10894 part 3): `cap_tx_end` hears every commit and
-//! rollback, takes the writes to the session's store since the end before, and keeps an event for each end that AL code
-//! reached, with the `seq` of those writes when it is a rollback.
+//! rollback, takes the writes whose rows reached the session's store since the end before (`Recorder::reached`, fed
+//! where the row reaches the store), and keeps an event for each end that AL code reached, with the `seq` of those
+//! writes when it is a rollback.
 //!
 //! The recorder only looks: it changes no value, no outcome, no count of the store and nothing its watch sees
 //! (`al_data::memory::MemStore::read_silently`).
@@ -131,7 +132,8 @@ pub struct TxEndEvent {
     pub seq: u32,
     pub operation: TxEndOp,
     pub by: TxEndBy,
-    /// Of a rollback: the `seq` of the kept writes it undid, in order.
+    /// Of a rollback: the `seq` of the kept writes it undid, in order: those whose row reached the session's store
+    /// since the end before, whatever their `ok`.
     pub undone: Vec<u32>,
     /// The bound dropped writes the rollback undid: `undone` names only those that were kept.
     pub undone_incomplete: bool,
@@ -179,6 +181,8 @@ struct OpenWrite {
     made: bool,
     /// Its event in `RecordEvents::writes`.
     event: Option<usize>,
+    /// A row of it reached the store (`Recorder::row_reached`).
+    reached: bool,
 }
 
 /// A write of many rows, which is one event with a count.
@@ -203,7 +207,6 @@ struct Call {
     table: u32,
     temporary: bool,
     by_platform: bool,
-    in_session_store: bool,
 }
 
 impl OpenWrite {
@@ -214,7 +217,6 @@ impl OpenWrite {
             table: self.table,
             temporary: self.temporary,
             by_platform: self.by_platform,
-            in_session_store: self.in_session_store,
         }
     }
 }
@@ -230,13 +232,35 @@ pub(super) struct Recorder {
     al_write: Option<usize>,
     /// The variable each statement asked about so far calls a write method on, by position id.
     variables: HashMap<u32, Option<String>>,
-    /// The kept writes to the session's store since the last transaction end, by index in `RecordEvents::writes`.
+    /// The kept writes whose rows reached the session's store since the last transaction end, by index in
+    /// `RecordEvents::writes`: what a rollback undoes.
     tx_writes: Vec<usize>,
-    /// The bound dropped a write to the session's store since the last transaction end.
+    /// The bound dropped a write whose rows reached the session's store since the last transaction end.
     tx_dropped: bool,
 }
 
 impl Recorder {
+    /// A row of the write whose event is `event` reached the store; `in_store`: the session's store, which a rollback
+    /// ends. `None`: its event was dropped. The one place that says a write is one a rollback undoes.
+    fn reached(&mut self, event: Option<usize>, in_store: bool) {
+        match (in_store, event) {
+            (true, Some(i)) => self.tx_writes.push(i),
+            (true, None) => self.tx_dropped = true,
+            (false, _) => {}
+        }
+    }
+
+    /// A row of the open write at `at` (an index in `open`) reached the store: its first row makes it a write a
+    /// rollback undoes, also when the call fails afterwards.
+    fn row_reached(&mut self, at: usize) {
+        let Some(w) = self.open.get_mut(at) else { return };
+        if std::mem::replace(&mut w.reached, true) {
+            return;
+        }
+        let (event, in_store) = (w.event, w.in_session_store);
+        self.reached(event, in_store);
+    }
+
     fn number(&mut self) -> u32 {
         let n = self.next;
         self.next += 1;
@@ -414,6 +438,7 @@ impl Session {
             rows: 0,
             made: false,
             event: None,
+            reached: false,
         };
         let call = write.call();
         r.open.push(write);
@@ -465,7 +490,8 @@ impl Session {
         let failed = matches!(result, Err(_) | Ok(Value::Boolean(false)));
         if w.made {
             if let Some(e) = w.event.and_then(|i| r.out.writes.get_mut(i)) {
-                // Code after the store write raised: the error undoes the row (part of the same statement).
+                // Code after the store write raised: the call failed, and its row stays in the store until a rollback
+                // undoes it (`Recorder::reached`).
                 e.ok &= !failed;
                 e.rows = of_many_rows(w.operation).then_some(w.rows);
             }
@@ -483,7 +509,11 @@ impl Session {
             key,
             fields: None,
         };
-        self.cap_event(w.call(), parts);
+        let event = self.cap_event(w.call(), parts);
+        // A write that succeeded without a row the recorder saw put its row in the store all the same.
+        if ok && let Some(r) = self.recorder() {
+            r.reached(event, w.in_session_store);
+        }
     }
 
     /// The error of the Insert that runs comes out later (`Session::defer_insert`).
@@ -543,15 +573,20 @@ impl Session {
     #[inline(never)]
     fn cap_stored(&mut self, t: &TableDef, before: Option<Vec<Value>>, after: Option<Vec<Value>>) {
         let Some(r) = self.recorder() else { return };
+        let top = r.open.len().wrapping_sub(1);
         let Some(w) = r.open.last_mut() else { return };
         if of_many_rows(w.operation) {
             w.rows += 1;
+            r.row_reached(top);
             return;
         }
         if w.row_of_bulk {
             let under = r.open.len().checked_sub(2);
-            if let Some(all) = under.and_then(|i| r.open.get_mut(i)) {
+            if let Some(i) = under
+                && let Some(all) = r.open.get_mut(i)
+            {
                 all.rows += 1;
+                r.row_reached(i);
             }
             return;
         }
@@ -572,12 +607,20 @@ impl Session {
         };
         let event = self.cap_event(call, parts);
         self.cap_made(event);
+        if let Some(r) = self.recorder() {
+            r.row_reached(r.open.len().wrapping_sub(1));
+        }
     }
 
     /// The store deleted `n` rows in one step (`cap_rows_before`) for the write that runs.
     pub(crate) fn cap_rows_deleted(&mut self, n: Option<usize>) {
-        if let (Some(n), Some(w)) = (n, self.recorder().and_then(|r| r.open.last_mut())) {
+        let Some(r) = self.recorder() else { return };
+        let top = r.open.len().wrapping_sub(1);
+        if let (Some(n), Some(w)) = (n, r.open.last_mut()) {
             w.rows += n;
+            if n > 0 {
+                r.row_reached(top);
+            }
         }
     }
 
@@ -591,8 +634,6 @@ impl Session {
             table: t.object,
             temporary: false,
             by_platform: true,
-            // `Session::propagate_rename` writes the related rows to the session's store.
-            in_session_store: true,
         };
         let parts = Parts {
             ok: true,
@@ -600,7 +641,11 @@ impl Session {
             fields: Some(self.cap_changes(t, Some(before), Some(&after), renamed)),
             ..Parts::default()
         };
-        self.cap_event(call, parts);
+        let event = self.cap_event(call, parts);
+        // `Session::propagate_rename` writes the related rows to the session's store.
+        if let Some(r) = self.recorder() {
+            r.reached(event, true);
+        }
     }
 
     /// The primary key of `row`.
@@ -673,7 +718,6 @@ impl Session {
         let r = c.events.as_mut()?;
         let seq = r.number();
         if !room(&r.out.writes, &mut r.out.truncated) {
-            r.tx_dropped |= call.in_session_store && parts.ok;
             return None;
         }
         let variable = match (statement, routine) {
@@ -713,11 +757,7 @@ impl Session {
             loop_id,
             iteration,
         });
-        let index = r.out.writes.len() - 1;
-        if call.in_session_store {
-            r.tx_writes.push(index);
-        }
-        Some(index)
+        Some(r.out.writes.len() - 1)
     }
 
     /// A transaction ended, as `op`, by `by`: `Session::note_tx_end` (before its notes are taken) or
@@ -746,10 +786,10 @@ impl Session {
             return;
         }
         let rollback = op == TxEndOp::Rollback;
-        // What a rollback undid: the writes since the last end that the store kept (`ok`); a write that failed left no row.
+        // What a rollback undid: the writes whose rows reached the session's store since the last end
+        // (`Recorder::reached`), also those whose call failed after the store write.
         let undone = match rollback {
             true => (written.iter().filter_map(|&i| r.out.writes.get(i)))
-                .filter(|w| w.ok)
                 .map(|w| w.seq)
                 .collect(),
             false => Vec::new(),
