@@ -49,7 +49,7 @@ pub(super) fn content_nodes(args: &[Value]) -> Result<Vec<Handle>, Signal> {
 /// An empty string gives an element no node: BC keeps the element without child nodes, and an element that ends with no
 /// child node, no matter where the empty string stood, holds the empty string as its content: it is written `<P></P>` and
 /// `IsEmpty` is No (`open`; `Create`, `Add`, `AddFirst`, `ReplaceNodes` and `ReplaceWith` of the only child, measured on
-/// 27.5, 28.5 and 29.0 by corpus:"LT PnA Xml Empty Text" `c1`..`c69` and `c72`). Next to other content the empty string
+/// 27.5, 28.5 and 29.0 by corpus-pr2393:"LT PnA Xml Empty Text" `c1`..`c69` and `c72`). Next to other content the empty string
 /// leaves no trace (`c5`, `c36`, `c38`, `c80`).
 /// A document drops it too and holds nothing for it (`c100`..`c107`, `c109`; `Create` and `Add` also corpus:"LT PnA Xml NodeAdds"
 /// TT_EmptyOrBlankTextIntoXmlDocument).
@@ -63,7 +63,7 @@ pub(super) fn is_empty_string(a: &Value) -> bool {
 }
 
 pub(super) fn element_content(args: &[Value]) -> Result<Content, Signal> {
-    // Strings given one after the other make one text node (an XmlText node stays its own; corpus:"LT PnA Xml Empty Text"
+    // Strings given one after the other make one text node (an XmlText node stays its own; corpus-pr2393:"LT PnA Xml Empty Text"
     // `c7`, `c110`..`c116`).
     let mut joined: Vec<Value> = Vec::with_capacity(args.len());
     let mut strings = 0;

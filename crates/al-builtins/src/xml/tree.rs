@@ -149,7 +149,7 @@ fn add_first_attribute_raises(h: &Handle, nodes: &[Handle]) -> bool {
 /// - an empty text adds nothing (corpus:"LT P104 Tree1 Comment"/P104_AddAfterSelf_Contents#'c15', corpus:"LT P104 Tree1 Comment"/P104_AddBeforeSelf_Contents#'c15' `c15`; corpus:"LT P104 Tree2 Comment"/P104_ReplaceWith_Contents#'c15' `c15`).
 ///
 /// An element whose parent is an element takes an empty string as `Create`, `Add` and the others do (`element_content`;
-/// corpus:"LT PnA Xml Empty Text" `c70`..`c80`): it adds nothing, and `ReplaceWith` of the only child leaves the parent holding
+/// corpus-pr2393:"LT PnA Xml Empty Text" `c70`..`c80`): it adds nothing, and `ReplaceWith` of the only child leaves the parent holding
 /// the empty string. An Integer there is not pinned and is refused by `content_nodes`.
 ///
 /// For other receivers neither is pinned: an Integer is refused by content_nodes and an empty text here.
@@ -384,8 +384,8 @@ pub(super) fn remove_nodes(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Valu
     for c in children_of(&h) {
         detach(&c);
     }
-    // An element emptied by `RemoveNodes` is `<a />` again, also one that held the empty string (corpus:"LT PnA Xml Empty
-    // Text" `c84`, `c90`, `c91`, `c93`).
+    // An element emptied by `RemoveNodes` is `<a />` again, also one that held the empty string
+    // (corpus-pr2393:"LT PnA Xml Empty Text" `c84`, `c90`, `c91`, `c93`).
     with(&h, |d| {
         if let XData::Element {
             open,
