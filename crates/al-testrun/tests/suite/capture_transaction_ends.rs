@@ -734,6 +734,155 @@ fn a_rollback_lists_a_modify_all_that_raised_part_way() {
     assert_eq!(rows, Some(Some(1)));
 }
 
+/// A table whose OnModify and OnDelete triggers commit at the row with Id 2 and refuse the row with Id 3.
+const COMMITTING: &str = r#"
+table 50202 Committing
+{
+    fields { field(1; Id; Integer) { } field(2; Note; Text[20]) { } }
+    keys { key(PK; Id) { } }
+    trigger OnModify()
+    begin
+        if Id = 2 then
+            Commit();
+        if Id = 3 then
+            Error('modify refused');
+    end;
+    trigger OnDelete()
+    begin
+        if Id = 2 then
+            Commit();
+        if Id = 3 then
+            Error('delete refused');
+    end;
+}
+"#;
+
+/// The `OnRun` of `Sender` with rows 1 to 3 of `Committing`, a commit, and then `asserterror R.<bulk>;`.
+fn bulk_over_a_commit(bulk: &str) -> TestResult {
+    let body = format!(
+        "        for i := 1 to 3 do begin\n            R.Id := i;\n            R.Insert();\n        end;\n        Commit();\n        asserterror R.{bulk};"
+    );
+    run_on_run(&[COMMITTING, &sender("R: Record Committing; i: Integer;", &body)].concat())
+}
+
+/// A ModifyAll whose rows reach the store on both sides of a commit in its trigger: the commit ends the transaction
+/// of row 1, row 2 reaches the store after it, and the asserterror's rollback undoes row 2, so it lists the ModifyAll
+/// again. A commit moves the rollback's boundary: corpus pin al-language/errors/TestAssertErrorRollback.al:72 (asserts
+/// :89-90). No corpus test pins a commit inside the trigger of a bulk write; the nearest pins of a ModifyAll that raises
+/// in its trigger raise at the first row (al-language/events/binding-senders/DbtEvents.al:711, asserted :730;
+/// al-language/errors/error-texts/ErTTriggerErrors.al:126).
+#[test]
+fn a_rollback_lists_a_modify_all_again_after_a_commit_in_its_trigger() {
+    let r = bulk_over_a_commit("ModifyAll(Note, 'x', true)");
+    assert_eq!(r.outcome, Outcome::Pass);
+    assert_eq!(
+        timeline(&r),
+        [
+            "0 Insert Committing[Int(1)]",
+            "1 Insert Committing[Int(2)]",
+            "2 Insert Committing[Int(3)]",
+            "3 Commit Statement",
+            "4 ModifyAll Committing[] failed",
+            "5 Commit Statement",
+            "6 Rollback AssertError undone=[4]",
+        ]
+    );
+}
+
+/// The DeleteAll form of `a_rollback_lists_a_modify_all_again_after_a_commit_in_its_trigger`, with the same pins.
+#[test]
+fn a_rollback_lists_a_delete_all_again_after_a_commit_in_its_trigger() {
+    let r = bulk_over_a_commit("DeleteAll(true)");
+    assert_eq!(r.outcome, Outcome::Pass);
+    assert_eq!(
+        timeline(&r),
+        [
+            "0 Insert Committing[Int(1)]",
+            "1 Insert Committing[Int(2)]",
+            "2 Insert Committing[Int(3)]",
+            "3 Commit Statement",
+            "4 DeleteAll Committing[] failed",
+            "5 Commit Statement",
+            "6 Rollback AssertError undone=[4]",
+        ]
+    );
+}
+
+/// The ModifyAll of `a_rollback_lists_a_modify_all_again_after_a_commit_in_its_trigger` after the bound dropped its
+/// event: the rollback after the commit in its trigger undid a dropped write, so it says its list is incomplete
+/// (maintainer, issue 10894, answer 4). Same pins.
+#[test]
+fn a_rollback_after_a_commit_in_a_dropped_bulk_write_says_its_list_is_incomplete() {
+    let body = format!(
+        "        for i := 1 to 3 do begin\n            R.Id := i;\n            R.Insert();\n        end;\n        Commit();\n        for i := 1 to {} do begin\n            B.Id := i;\n            B.Insert();\n        end;\n        asserterror R.ModifyAll(Note, 'x', true);",
+        MAX_RECORD_EVENTS
+    );
+    let objects = [
+        COMMITTING,
+        &sender("R: Record Committing; B: Record Box; i: Integer;", &body),
+    ]
+    .concat();
+    let r = run_on_run(&objects);
+    assert_eq!(r.outcome, Outcome::Pass);
+    let e = events_of(&r);
+    assert!(e.truncated && !e.ends_truncated);
+    let ops: Vec<(TxEndOp, TxEndBy)> = e.ends.iter().map(|t| (t.operation, t.by)).collect();
+    assert_eq!(
+        ops,
+        [
+            (TxEndOp::Commit, TxEndBy::Statement),
+            (TxEndOp::Commit, TxEndBy::Statement),
+            (TxEndOp::Rollback, TxEndBy::AssertError),
+        ]
+    );
+    let rollback = &e.ends[2];
+    assert_eq!(rollback.undone, Vec::<u32>::new());
+    assert!(rollback.undone_incomplete);
+}
+
+/// A table whose OnModify trigger inserts a `Box` row with its own Id.
+const LOGGING: &str = r#"
+table 50203 Logging
+{
+    fields { field(1; Id; Integer) { } field(2; Note; Text[20]) { } }
+    keys { key(PK; Id) { } }
+    trigger OnModify()
+    var
+        B: Record Box;
+    begin
+        B.Id := Id;
+        B.Insert();
+    end;
+}
+"#;
+
+/// `undone` is in `seq` order: the ModifyAll takes its `seq` when the call starts, and the Insert of its trigger reaches
+/// the store before the ModifyAll's own row does. corpus pin of the rollback of every write since the last commit:
+/// al-language/errors/TestAssertErrorRollback.al:72 (asserts :89-90).
+#[test]
+fn a_rollback_lists_its_writes_in_seq_order() {
+    let objects = [
+        LOGGING,
+        &sender(
+            "L: Record Logging;",
+            "        L.Id := 1;\n        L.Insert();\n        Commit();\n        asserterror begin\n            L.ModifyAll(Note, 'x', true);\n            Error('undone');\n        end;",
+        ),
+    ]
+    .concat();
+    let r = run_on_run(&objects);
+    assert_eq!(r.outcome, Outcome::Pass);
+    assert_eq!(
+        timeline(&r),
+        [
+            "0 Insert Logging[Int(1)]",
+            "1 Commit Statement",
+            "2 ModifyAll Logging[]",
+            "3 Insert Box[Int(1)]",
+            "4 Rollback AssertError undone=[2, 3]",
+        ]
+    );
+}
+
 /// The loop an error left inside an asserterror ends there (an error went through it), before the rollback: the rollback
 /// has the `asserterror` as its statement and no loop or pass of the loop inside it, and the loop is `Unfinished`, not
 /// ended later with the routine. Corpus pin of the rollback: al-language/errors/TestAssertErrorRollback.al:198 (writes
