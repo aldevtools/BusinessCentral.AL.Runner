@@ -287,7 +287,8 @@ fn key_form(e: &FilterExpr) -> Option<(bool, FilterExpr)> {
 /// cut for every read of the unique key, and for Count, IsEmpty and DeleteAll of the primary key, whose FindFirst, FindLast and FindSet compare the
 /// uncut value (Count 1, and no row found, for a value of 21 and 28 decimals; DecimalKeyCutPk.al `range`, `range_findlast`, `range_findset`,
 /// `range_isempty`, `filter_eq`, `deleteall_range`, DecimalKeyCutUq.al the same); '<', '>', '<=', '>=' and '<>' are cut for Count and FindFirst
-/// (`filter_lt` to `filter_ne`). Any other filter form or read keeps the filter as it is.
+/// (`filter_lt` to `filter_ne`). Any other filter form or read keeps the filter as it is. No shorter rule fits the cells (the primary key compares
+/// an equal filter uncut for FindFirst but an operator filter cut for it), so each row of the match is one measured cell.
 fn key_filter_cut(shape: Shape, equal: bool, read: Read) -> bool {
     match (shape, equal, read) {
         (Shape::Unique, true, _) => true,
