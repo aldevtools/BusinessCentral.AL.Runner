@@ -88,15 +88,15 @@ pub(super) fn element_create_name(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mu
 }
 
 /// A node as the second argument is content, not a namespace: `Create(Name, Node, Content...)` is `Create(Name)` then
-/// `Add(Node, Content...)`, the owner of what content does ([`add`]). Measured per fact on 27.5, 28.5 and 29.0, the same
-/// (corpus branch probe-10977-xml-attr-create-cells, not pushed, tests/al-language/xml/XmlEmptyStringAttrCreate.al, codeunit
-/// "LT Xml CreateVsAdd Tests": each cell run as `Create` and as `Add` on a new element, and the two are the same in every cell):
-/// the node kind (XmlText, XmlElement, XmlComment, XmlCData, XmlProcessingInstruction, XmlAttribute, an XmlNode that holds one
-/// of them; cells `X.N*`); the node never attached, attached in another tree, attached then removed, the root of a document (a node
-/// with a parent is copied, the others are taken over, so the variable points into the new element); the same variable twice or
-/// three times (the later ones are copies); nothing, an empty string, a text, an element, a text node or an attribute after it
-/// (a text after a text node is appended to that node); three or four node arguments. Gate: the second argument is such a node
-/// and each other argument is such a node or a text without marker. Every other call keeps main's path: a namespace text, an
+/// `Add(Node, Content...)`, the owner of what content does ([`add`]). Measured on 27.5, 28.5 and 29.0, the same (corpus branch
+/// probe-10977-xml-attr-create-cells, not pushed, tests/al-language/xml/XmlEmptyStringCreateVsAdd.al, codeunit "LT Xml CreateVsAdd
+/// Tests", 339 cells: each run as `Create` and as `Add` on a new element, the same in every cell): the node kind (XmlText,
+/// XmlElement, XmlComment, XmlCData, XmlProcessingInstruction, XmlAttribute, an XmlNode that holds one of them); the node never
+/// attached, attached in another tree, attached then removed, the root of a document (a node with a parent is copied, the others
+/// are taken over, so the variable points into the new element); the same variable more than once (the later ones are copies);
+/// nothing, an empty string, a text, an element or a text node after it (a text after a text node is appended to that node); more
+/// nodes after it. An assigned XmlNodeList is content too ([`list_content`]). Gate: the second argument is such a node or list and
+/// each other argument is such a node, a list or a text without marker. Every other call keeps main's path: a namespace text, an
 /// unassigned XmlNodeList, a document, a node of another kind in an XmlNode, a marked text, a Char.
 fn node_as_content(a: &[Value]) -> bool {
     a.get(1).is_some_and(is_content_node) && a[2..].iter().all(|v| is_content_node(v) || is_plain_text(v))
