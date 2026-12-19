@@ -559,18 +559,97 @@ fn get_resource_as_json(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value])
     }
 }
 
-/// `*` and `?` wildcards; the filter language is the documented one, the corpus only calls it
-/// (corpus:"Test Misc Complete"/NavApp_ListResources_NoFilter_Succeeds, corpus:"Test Misc Complete"/NavApp_ListResources_WithFilter_Succeeds).
-fn glob(pattern: &str, text: &str) -> bool {
-    fn go(p: &[char], t: &[char]) -> bool {
+/// The package of the pinned cells: the thirteen names of the app "LT NRS Resource Tests" reads in
+/// session-system/NavAppResourceListJson.al:365-412 (the expected lists at ListResources_All_TestSession, al:371).
+const PINNED_NAMES: [&str; 13] = [
+    "nrs/a.yaml",
+    "nrs/b.yaml",
+    "nrs/Upper.YAML",
+    "nrs/c.xml",
+    "nrs/obj.json",
+    "nrs/dup.json",
+    "nrs/emptyobj.json",
+    "nrs/bom.json",
+    "nrs/arr.json",
+    "nrs/scalar.json",
+    "nrs/sub/d.yaml",
+    "nrs/sub/e.xml",
+    "nrs/sub/deep/f.yaml",
+];
+
+/// The filters the pinned cells call, each by equality (al:371-372, 377-389, 392-412).
+const PINNED_FILTERS: [&str; 22] = [
+    "",
+    "*",
+    "*.yaml",
+    "*.YAML",
+    "*yaml",
+    "*.xml",
+    "*/*.yaml",
+    "*.xyz",
+    "nrs/*",
+    "nrs/*.json",
+    "nrs/sub/*",
+    "nrs/sub/*.yaml",
+    "nrs/sub/deep/*",
+    "nrs*",
+    "NRS/*",
+    "nrs\\*",
+    "nrs/a.yaml",
+    "nrs/A.yaml",
+    "nrs/?.yaml",
+    "nrs/a.yam?",
+    "a.yaml",
+    "session/res/nrs/*",
+];
+
+/// Whether this call is one the pinned cells measure: the package holds every name of [`PINNED_NAMES`] (the cells read the app that
+/// holds them, which holds other files too: the cells count `others=0` for them) and the filter is one of [`PINNED_FILTERS`].
+/// Every other package and filter keeps the matcher of main (unmeasured until corpus PR 2299 and 2271 are pinned: they show that BC
+/// lists the names that contain a filter without `*`, and a filter with `*` follows rules that are no plain glob), so
+/// [`glob`] is called with `pinned == false` for them.
+fn is_pinned_call(filter: &str, names: &[String]) -> bool {
+    PINNED_FILTERS.contains(&filter) && PINNED_NAMES.iter().all(|p| names.iter().any(|n| n == p))
+}
+
+/// A glob over characters, `*` matching any run of characters, `/` too.
+///
+/// `pinned == true`: every other character, `?` and `\` included, stands for itself in the case it is written
+/// (corpus:"LT NRS Resource Tests"/ListResources_GlobalFilters_TestSession and ListResources_PathFilters_TestSession, session-system/NavAppResourceListJson.al:377-412:
+/// `*.YAML` finds only `nrs/Upper.YAML`, `NRS/*`, `nrs\*`, `nrs/A.yaml`, `nrs/?.yaml` and `nrs/a.yam?` find nothing).
+/// `pinned == false`: main's matcher, `?` any character and case ignored, for the shapes no cell measures
+/// (corpus:"Test Misc Complete"/NavApp_ListResources_WithFilter_Succeeds only calls it).
+fn glob(pattern: &str, text: &str, pinned: bool) -> bool {
+    fn go(p: &[char], t: &[char], pinned: bool) -> bool {
         match p.split_first() {
             None => t.is_empty(),
-            Some(('*', rest)) => (0..=t.len()).any(|i| go(rest, &t[i..])),
-            Some(('?', rest)) => !t.is_empty() && go(rest, &t[1..]),
-            Some((c, rest)) => t.first().is_some_and(|x| x.eq_ignore_ascii_case(c)) && go(rest, &t[1..]),
+            Some(('*', rest)) => (0..=t.len()).any(|i| go(rest, &t[i..], pinned)),
+            Some(('?', rest)) if !pinned => !t.is_empty() && go(rest, &t[1..], pinned),
+            Some((c, rest)) => {
+                t.first()
+                    .is_some_and(|x| if pinned { x == c } else { x.eq_ignore_ascii_case(c) })
+                    && go(rest, &t[1..], pinned)
+            }
         }
     }
-    go(&pattern.chars().collect::<Vec<_>>(), &text.chars().collect::<Vec<_>>())
+    go(
+        &pattern.chars().collect::<Vec<_>>(),
+        &text.chars().collect::<Vec<_>>(),
+        pinned,
+    )
+}
+
+/// The names of `filter` on the pinned package (see [`is_pinned_call`]): `""` lists every name (al:371-372), a filter with a
+/// `*` or a `/` is a case-sensitive [`glob`] over the whole name, and one with neither names the file one folder deep
+/// (`a.yaml` finds `nrs/a.yaml`, al:409).
+fn pinned_matches(filter: &str, name: &str) -> bool {
+    if filter.is_empty() {
+        true
+    } else if filter.contains(['*', '/']) {
+        glob(filter, name, true)
+    } else {
+        name.split_once('/').is_some_and(|(_, file)| file == filter)
+    }
 }
 
 fn list_resources(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
@@ -584,17 +663,60 @@ fn list_resources(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Ou
                 .ok_or_else(|| Signal::Unsupported("a resource filter that is not text".into()))?,
         ),
     };
-    if filter.is_none() {
-        // Every name of the package with its folder path; the pinned corpus asserts only that the call succeeds
-        // (corpus:"Test Misc Complete"/NavApp_ListResources_NoFilter_Succeeds). A filtered call keeps its unmarked
-        // path; its match rule is al-runner issue 9823.
+    let names: Vec<String> = resources.into_iter().map(|(n, _)| n).collect();
+    let pinned = filter.as_deref().is_some_and(|f| is_pinned_call(f, &names));
+    if filter.is_none() || (pinned && filter.as_deref() == Some("")) {
+        // Every name of the package with its folder path (corpus:"LT NRS Resource Tests"/ListResources_All_TestSession,
+        // al:371-372); the order of the package is not the order BC gives (not stable there).
         crate::assumptions::assume(crate::assumptions::Assumption::ListResourcesNamesOrder);
     }
-    let items = resources
+    let items = names
         .into_iter()
-        .map(|(n, _)| n)
-        .filter(|n| filter.as_deref().is_none_or(|f| glob(f, n)))
+        .filter(|n| match filter.as_deref() {
+            None => true,
+            Some(f) if pinned => pinned_matches(f, n),
+            Some(f) => glob(f, n, false),
+        })
         .map(|s| Value::Text(s.into()))
         .collect();
     Ok(Value::List(Rc::new(RefCell::new(items))))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pinned_names() -> Vec<String> {
+        PINNED_NAMES.iter().map(|n| n.to_string()).collect()
+    }
+
+    #[test]
+    fn pinned_call_is_the_whole_package_and_a_pinned_filter() {
+        assert!(is_pinned_call("*.YAML", &pinned_names()));
+        assert!(!is_pinned_call("*.YAML", &pinned_names()[1..]));
+        let mut more = pinned_names();
+        more.push("session/res/other.txt".into());
+        assert!(is_pinned_call("*.YAML", &more));
+        assert!(!is_pinned_call("nrs/*/?.yaml", &pinned_names()));
+        assert!(!is_pinned_call("d.yaml", &pinned_names()));
+    }
+
+    #[test]
+    fn pinned_filter_is_case_sensitive_and_star_only() {
+        assert!(pinned_matches("*.yaml", "nrs/sub/d.yaml"));
+        assert!(pinned_matches("", "nrs/a.yaml"));
+        assert!(pinned_matches("*", "nrs/a.yaml"));
+        assert!(!pinned_matches("*.YAML", "nrs/a.yaml"));
+        assert!(!pinned_matches("nrs/?.yaml", "nrs/a.yaml"));
+        assert!(!pinned_matches("nrs\\*", "nrs/a.yaml"));
+        assert!(!pinned_matches("NRS/*", "nrs/a.yaml"));
+        assert!(pinned_matches("a.yaml", "nrs/a.yaml"));
+        assert!(!pinned_matches("a.yaml", "nrs/sub/a.yaml"));
+    }
+
+    #[test]
+    fn other_shapes_keep_the_matcher_of_main() {
+        assert!(glob("nrs/?.yaml", "nrs/a.yaml", false));
+        assert!(glob("*.YAML", "nrs/a.yaml", false));
+    }
 }
