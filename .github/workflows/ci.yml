@@ -625,14 +625,15 @@ jobs:
           exit $status
 
       # The loose guard (docs/architecture.md, "Work ratchet and step time guard"): the step above fails the job when its normal
-      # run took more than 1.5 times the median of the same step in main's last 10 successful push runs; with fewer than 5 it
-      # only notes it.
+      # run took more than 1.5 times the median of the same step in main's last 10 successful push runs on the same corpus
+      # version; with fewer than 5 of them (after a corpus bump) it only prints the time.
       - name: Corpus step time, against main's last runs
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           python3 tools/step_time_guard.py "${{ steps.corpus_step.outputs.seconds }}" \
-            --step "Corpus pass rate, and the demand-driven compile against the eager compile"
+            --step "Corpus pass rate, and the demand-driven compile against the eager compile" \
+            --corpus "$(git rev-parse HEAD:corpus)"
 
       # The developer-tool tests that run `al-test-cli` over the corpus (about 1 min), against the release binary built
       # above. In the release-tests job they made it end 2 to 3 minutes after this one; here they reuse the release
@@ -920,9 +921,22 @@ jobs:
             -p al-test-cli --test perf_vm \
             -p al-data --lib \
             -- --ignored --nocapture
-      # Four groups of release tests, side by side (tools/run_test_binaries.sh builds them in one cargo call, then
+      # The runner has 16 GB. One run over the whole pinned corpus takes up to 6 GB for a moment, corpus_harness starts up
+      # to four at once (16 GB on four cores, measured 2026-12-19), and corpus_resolve_deps takes 12 GB: together they ended
+      # the machine. So corpus_resolve_deps runs alone, and the swap file covers the short peak of corpus_harness.
+      - name: Swap space for the release tests
+        run: |
+          sudo fallocate -l 16G /mnt/release-tests.swap
+          sudo chmod 600 /mnt/release-tests.swap
+          sudo mkswap /mnt/release-tests.swap
+          sudo swapon /mnt/release-tests.swap
+          free -g
+          df -h / /mnt
+      - name: Release tests (corpus_resolve_deps)
+        run: tools/run_test_binaries.sh --release -- "al-test-cli:corpus_resolve_deps:--ignored --nocapture"
+      # The other groups of release tests, side by side (tools/run_test_binaries.sh builds them in one cargo call, then
       # starts every binary at once; `cargo test` ran one after the other):
-      #   corpus_resolve_deps, platform_tables  the ignored release checks that are not budgets.
+      #   platform_tables                       an ignored release check that is not a budget, like corpus_resolve_deps.
       #   corpus_harness                        runs `al-test-cli` over the whole pinned corpus and its oracle
       #                                         (`--no-deps`), against the release binary. The `test` job leaves it out
       #                                         (see the header); `dev_tooling` runs in the corpus job. Its tests share
@@ -932,10 +946,9 @@ jobs:
       #   network, network_deps                 the only tests that use the network: Microsoft's artifact feed, read
       #                                         by range. They use fresh cache directories, so they check the
       #                                         protocol and the real archives, not a cache.
-      - name: Release tests (corpus_resolve_deps, platform_tables, corpus_harness, must_not_compile, network)
+      - name: Release tests (platform_tables, corpus_harness, must_not_compile, network)
         run: |
           tools/run_test_binaries.sh --release -- \
-            "al-test-cli:corpus_resolve_deps:--ignored --nocapture" \
             "al-test-cli:platform_tables:--ignored --nocapture" \
             al-test-cli:corpus_harness \
             al-test-cli:must_not_compile \

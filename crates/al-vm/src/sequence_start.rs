@@ -116,6 +116,10 @@ pub(crate) struct Notes {
     taken: std::collections::BTreeSet<Key>,
     /// The kinds of NumberSequence and IsolatedStorage calls since [`Session::start_counting_storage_calls`].
     storage_calls: StorageKinds,
+    /// The sequences (company, name) those NumberSequence calls named ([`Session::sequence_calls`]).
+    sequence_calls: std::collections::BTreeSet<Key>,
+    /// The isolated storage slots those IsolatedStorage calls named ([`Session::isolated_calls`]).
+    isolated_calls: crate::IsoScope,
     /// The runner-step depth up to which a call counts ([`Session::in_counted_runner_step`]).
     storage_counted_steps: u32,
 }
@@ -482,6 +486,20 @@ impl Session {
     /// Counts the NumberSequence and IsolatedStorage calls of this session from zero ([`Session::storage_calls`]).
     pub fn start_counting_storage_calls(&mut self) {
         self.access_notes.storage_calls = StorageKinds::NONE;
+        self.access_notes.sequence_calls.clear();
+        self.access_notes.isolated_calls = Default::default();
+    }
+
+    /// The isolated storage slots the counted IsolatedStorage calls named ([`Session::storage_calls`]); `Any` when a call
+    /// named none ([`crate::IsoScope`]).
+    pub fn isolated_calls(&self) -> &crate::IsoScope {
+        &self.access_notes.isolated_calls
+    }
+
+    /// The sequences (company, name) the counted NumberSequence calls named ([`Session::storage_calls`]): a call reads
+    /// only the sequence it names, so a run that named none of the sequences a carry changed saw what a fresh store holds.
+    pub fn sequence_calls(&self) -> &std::collections::BTreeSet<(String, String)> {
+        &self.access_notes.sequence_calls
     }
 
     /// The kinds of NumberSequence and IsolatedStorage calls of this session since [`Session::start_counting_storage_calls`],
@@ -516,6 +534,22 @@ impl Session {
     pub(crate) fn note_storage_call(&mut self, kind: StorageKind) {
         if self.outside_uncounted_step() {
             self.access_notes.storage_calls = self.access_notes.storage_calls.with(kind);
+        }
+    }
+
+    /// A NumberSequence call named the sequence `key` ([`Session::sequence_calls`]), counted as [`Session::note_storage_call`].
+    pub(crate) fn note_sequence_named(&mut self, key: &Key) {
+        if self.outside_uncounted_step() {
+            self.access_notes.sequence_calls.insert(key.clone());
+        }
+    }
+
+    /// An IsolatedStorage call named the slot `slot` (`None`: a method that names no slot, [`crate::IsoScope`]), counted as
+    /// [`Session::note_storage_call`].
+    pub(crate) fn note_isolated_named(&mut self, slot: Option<(String, String)>) {
+        if self.outside_uncounted_step() {
+            let named = slot.map_or(crate::IsoScope::Any, |s| crate::IsoScope::Keys([s].into()));
+            self.access_notes.isolated_calls.merge(&named);
         }
     }
 

@@ -50,6 +50,7 @@ pub(crate) mod ext_trigger_xrec;
 pub(crate) mod insert_delete_cells;
 pub(crate) mod insert_delete_xrec;
 mod nested_validate;
+pub(crate) mod page_insert_xrec;
 mod running_call_xrec;
 pub(crate) mod same_dep_cell;
 pub(crate) mod transfer_removed;
@@ -58,15 +59,19 @@ pub(crate) mod whole_write_cells;
 pub(crate) mod write_call_xrec;
 pub(crate) mod xrec_operation;
 mod xrec_route_cells;
+mod xrec_view_to_rec;
+mod xrec_written;
 use ext_trigger_xrec::unmeasured_trigger_xrec;
 use insert_delete_xrec::{ByStatement, CallKind, RowOf, XREC_OF_INSERT_DELETE_CALL};
 pub(crate) use nested_validate::{BeforeImage, ProcXrec, ValidateRun, ValidateSite, XREC_OF_RUNNING_CALL};
+use page_insert_xrec::served_page_xrec_read;
 pub(crate) use running_call_xrec::{WriteTriggerRun, XREC_CHANGED_UNDER_NESTED_VALIDATE, XrecView};
 mod by_value_view;
 mod codeunit_read;
 pub(crate) use by_value_view::{ArgOrigin, ByValueCall, EventArg, RefStep, by_value_mark, primary_view};
 mod appended_key;
 mod op_inner;
+mod other_company_stale;
 mod own_rolled_back_modify;
 mod platform_rows;
 mod restamped;
@@ -78,7 +83,7 @@ mod time_rollover;
 pub(crate) use stale_rule::{TrappedRollback, same_key};
 pub(crate) use time_rollover::rolled_read_end_for_operands;
 mod guarded_run_body;
-mod initial;
+pub(crate) mod initial;
 pub(crate) use guarded_run_body::GuardedBody;
 pub(crate) use initial::{InitialFields, declared_view, state_with_fields};
 mod locking_read_cells;
@@ -236,7 +241,9 @@ pub(crate) fn buffer_read_refused(rec: &Rec) -> Option<&'static str> {
         insert_delete_xrec::served_xrec_read();
         return None;
     }
-    why.filter(|w| !run_page_link_fields_read(w) && *w != HELD_PART_REC && !by_value_mark(w))
+    why.filter(|w| {
+        !run_page_link_fields_read(w) && *w != HELD_PART_REC && !by_value_mark(w) && !served_page_xrec_read(w)
+    })
 }
 
 /// Whether field reads of a record whose buffer has the reason `why` run.
@@ -658,7 +665,9 @@ impl Session {
         facts.unknown.get(&(object as usize)).map(String::as_str)
     }
 
-    /// Marks the assumption the install rows of table `object` rely on (`InstallFacts::assumed`), outside install code.
+    /// Marks the assumption the install rows of table `object` rely on (`InstallFacts::assumed`), outside install code. In
+    /// the code the test session runs when it opens the company the marks are kept apart (`company_open_assumed`): what
+    /// that step wrote carries them to the tests that see it, not every test (al-testrun `install::company_open_marks`).
     pub(crate) fn install_assumed(&self, object: u32) {
         if self.install_scope {
             return;
@@ -666,8 +675,11 @@ impl Session {
         let Some(facts) = self.engine.install_facts.get() else {
             return;
         };
-        for &a in facts.assumed.get(&(object as usize)).into_iter().flatten() {
-            al_builtins::assumptions::assume(a);
+        for a in facts.assumed_for(object) {
+            match self.opening_company {
+                true => self.company_open_assumed.set(self.company_open_assumed.get().with(a)),
+                false => al_builtins::assumptions::assume(a),
+            }
         }
     }
 
@@ -895,10 +907,10 @@ impl Session {
         // A temporary record raises the table events and runs the triggers like any other
         // (corpus:"Probe Table Events"/TemporaryRecord_RaisesTheEventsAndRunsTheTriggers).
         let (names, tail): (&[&str], Value) = match event {
-            "onbeforeinsertevent" | "onafterinsertevent" if self.run_trigger_unknown.is_some() => (
-                &["Rec", "RunTrigger"],
-                Value::Unknown(self.run_trigger_unknown.unwrap_or_default().into()),
-            ),
+            // The Company row `Database.CopyCompany` inserts gets RunTrigger true, a plain Insert() false (corpus:"LT CS Combined Steps", LtCsCombinedTests.al:124, :110, BC 27-29).
+            "onbeforeinsertevent" | "onafterinsertevent" if self.is_copy_company_row(rec) => {
+                (&["Rec", "RunTrigger"], Value::Boolean(true))
+            }
             "onbeforeinsertevent" | "onafterinsertevent" | "onbeforedeleteevent" | "onafterdeleteevent" => {
                 (&["Rec", "RunTrigger"], Value::Boolean(run_trigger))
             }
@@ -2527,6 +2539,9 @@ impl Session {
         }
         self.share_validate_view(rec);
         self.show_queued_to_test_session(hidden);
+        if r.is_ok() {
+            self.xrec_view_to_rec(method, rec, args);
+        }
         if let Some(tally) = self.pages.action_tally.as_mut() {
             tally.note_record_op(method, rec.borrow().table as usize, args.is_empty());
         }
@@ -2921,28 +2936,6 @@ impl Session {
 #[allow(dead_code)]
 fn _uses(_: RtType, a: &[Value], b: &[Value]) -> std::cmp::Ordering {
     key_cmp(a, b)
-}
-
-/// The error BC raises when it evaluates the `InitValue` of `f`, for the two forms the corpus pins as
-/// unevaluable (corpus:"Test DateTime InitValue"): `0DT` on a DateTime, and a closing-date
-/// literal (`C20260101D`) on a Date. Every other form is `None`.
-pub(crate) fn unevaluable_init_value(f: &al_ir::Field) -> Option<String> {
-    use al_builtins::value::RtType;
-    let text = f.init_text.as_deref()?.trim();
-    if f.init.is_some() {
-        return None;
-    }
-    match &f.ty {
-        RtType::DateTime if text.eq_ignore_ascii_case("0DT") => {
-            Some("The value \"01/01/0001 00:00:00\" can't be evaluated into type DateTime.".into())
-        }
-        RtType::Date => {
-            let inner = text.strip_prefix(['C', 'c'])?.strip_suffix(['D', 'd'])?;
-            (inner.len() == 8 && inner.chars().all(|c| c.is_ascii_digit()))
-                .then(|| format!("The format of the Date '{text}' does not match your device's date settings."))
-        }
-        _ => None,
-    }
 }
 
 impl Session {

@@ -1,0 +1,2 @@
+{ "id": "e8000000-0000-4000-8000-0000000000c1", "name": "NB XCO Q", "publisher": "Alpha Neighbor", "version": "1.0.0.0", "platform": "27.0.0.0", "runtime": "15.0",
+  "idRanges": [ { "from": 50700, "to": 50749 } ], "dependencies": [ { "id": "e8000000-0000-4000-8000-0000000000a1", "name": "NB XCO T", "publisher": "Mid Neighbor", "version": "1.0.0.0" } ] }
