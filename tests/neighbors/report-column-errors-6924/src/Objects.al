@@ -65,6 +65,18 @@ codeunit 72701 "NB6924 Meth"
                     Info.Message := 'Info text';
                     Error(Info);
                 end;
+            11:
+                Setup.FieldError("Report Id");
+            12:
+                begin
+                    Other.Init();
+                    Other.Id := 700;
+                    Other.Insert();
+                    Error('Failed after write');
+                end;
+            13:
+                if No = 2 then
+                    Error('Failed on row 2');
         end;
         exit('Title ' + Format(No));
     end;
@@ -253,4 +265,29 @@ report 72710 "NB6924 No Layout"
     begin
         exit(Meth.Title(Setup, Mode, No));
     end;
+}
+
+// A report with no failing column of its own; its extension adds the failing one.
+report 72711 "NB6924 Ext Plain"
+{
+    ProcessingOnly = false;
+    DefaultLayout = RDLC;
+    UseRequestPage = false;
+    dataset
+    {
+        dataitem(Row; "NB6924 Row")
+        {
+            column(Id; Row.Id) { }
+        }
+    }
+}
+
+reportextension 72712 "NB6924 Ext Failing" extends "NB6924 Ext Plain"
+{
+    dataset
+    {
+        add(Row) { column(ExtVal; Meth.Title(Row, Row.Mode, Row.Id)) { } }
+    }
+    var
+        Meth: Codeunit "NB6924 Meth";
 }

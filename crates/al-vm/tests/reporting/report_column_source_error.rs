@@ -1,9 +1,9 @@
 //! An error in a report column's source expression is wrapped: "The SourceExpr for report control '<column>' is not valid. The
 //! following error occurred: <error>", code ReportSourceExpression (corpus:"LT QW Tern Column Tests"/QW_TernaryColumn_IntegerOrDecimal, corpus:"LT QW Tern Column Tests"/QW_TernaryColumn_BooleanOptionEnum,
-//! a ternary column whose Integer true branch makes a Decimal 12.5 false branch overflow). Any other error in a column's source
-//! expression runs only through the assumption `report-column-source-error` (corpus pull request 2404), for a source that is
-//! a call of a procedure and a SaveAs in one TryFunction (`reports/column_source_error.rs`); the cells themselves are the
-//! corpus' (run with tools/run-corpus-pr.sh). Every other shape is refused: the tests below.
+//! a ternary column whose Integer true branch makes a Decimal 12.5 false branch overflow). Any other error with a message in a
+//! column's source expression is wrapped the same way, through the assumption `report-column-source-error` (corpus pull
+//! request 2404 and its follow-up cells; `reports/column_source_error.rs`); the cells themselves are the corpus' (run with
+//! tools/run-corpus-pr.sh). The tests below are the plumbing: an error of a procedure, of an operator, and a refusal.
 
 use al_testkit::text;
 
@@ -28,13 +28,6 @@ fn a_conversion_error_in_a_column_is_wrapped_with_the_column_name() {
     );
 }
 
-fn refused(app: &str) {
-    match al_testkit::run_in(app, "C", "F") {
-        Err(al_builtins::native::Signal::Unsupported(why)) => assert!(why.contains("IntOrDec"), "{why}"),
-        other => panic!("expected a refusal, got {other:?}"),
-    }
-}
-
 #[test]
 fn an_error_of_a_called_procedure_is_wrapped_and_flagged() {
     assert_eq!(
@@ -44,16 +37,22 @@ fn an_error_of_a_called_procedure_is_wrapped_and_flagged() {
 }
 
 #[test]
-fn an_error_of_a_source_that_is_no_call_is_refused() {
-    // The cells' sources are calls of a procedure; an operator raising the same kind is not measured.
-    refused(&src("1 div (Row.Id - Row.Id)"));
+fn an_error_of_an_operator_source_is_refused() {
+    // ColumnSourceErrorsMore.al, Inline_DivZero_*: BC 27.5 leaves it unwrapped (AL:DivideByZero), 28.5 and 29.0 wrap it.
+    match al_testkit::run_in(&src("1 div (Row.Id - Row.Id)"), "C", "F") {
+        Err(al_builtins::native::Signal::Unsupported(why)) => assert!(why.contains("IntOrDec"), "{why}"),
+        other => panic!("expected a refusal, got {other:?}"),
+    }
 }
 
 #[test]
-fn an_error_of_a_call_outside_a_try_function_is_refused() {
-    let outside = src("Fail()").replace(
-        "if TrySave(OutStr) then exit('ok');",
-        "Report.SaveAs(Report::R, '', ReportFormat::Xml, OutStr); exit('ok'); if TrySave(OutStr) then exit('ok');",
-    );
-    refused(&outside);
+fn a_report_with_a_word_layout_saved_as_pdf_keeps_main_s_refusal() {
+    // ColumnSourceErrorsMore.al measures a Word layout as Xml only (its Pdf cells ran into ReportNoLayout).
+    let word = src("Fail()")
+        .replace("DefaultLayout = RDLC;", "WordLayout = 'x.docx';")
+        .replace("ReportFormat::Xml", "ReportFormat::Pdf");
+    match al_testkit::run_in(&word, "C", "F") {
+        Err(al_builtins::native::Signal::Unsupported(_)) => {}
+        other => assert_eq!(text(other), "refused"),
+    }
 }

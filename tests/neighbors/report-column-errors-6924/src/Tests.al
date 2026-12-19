@@ -382,4 +382,99 @@ codeunit 72711 "NB6924 Tests"
         Saved := Report.SaveAs(Report::"NB6924 Direct", '', ReportFormat::Xml, OutStr);
         Check(Saved, 'Val', 'Report Id must have a value');
     end;
+
+    local procedure InitializeTwoRows(Mode: Integer)
+    var
+        Row: Record "NB6924 Row";
+    begin
+        Initialize(0);
+        Row.Init();
+        Row.Id := 2;
+        Row.Mode := Mode;
+        Row.Insert();
+    end;
+
+    [Test]
+    procedure Direct_FieldErrorNoText_Try()
+    var
+        Ok: Boolean;
+    begin
+        Initialize(11);
+        Ok := TrySaveAs(Report::"NB6924 Direct");
+        Check(Ok, 'Val', 'Report Id must not be 0');
+    end;
+
+    [Test]
+    procedure Direct_WriteInColumn_Try()
+    var
+        Ok: Boolean;
+        Row: Record "NB6924 Row";
+    begin
+        Initialize(12);
+        Ok := TrySaveAs(Report::"NB6924 Direct");
+        Check(Ok, 'Val', 'Failed after write');
+        if not Row.Get(700) then
+            Error('the write of the column source is gone');
+    end;
+
+    [Test]
+    procedure Direct_LaterRow_Try()
+    var
+        Ok: Boolean;
+    begin
+        InitializeTwoRows(13);
+        Ok := TrySaveAs(Report::"NB6924 Direct");
+        Check(Ok, 'Val', 'Failed on row 2');
+    end;
+
+    [Test]
+    procedure ExtColumn_Try()
+    var
+        Ok: Boolean;
+    begin
+        Initialize(1);
+        Ok := TrySaveAs(Report::"NB6924 Ext Plain");
+        Check(Ok, 'ExtVal', 'Report Id must have a value');
+    end;
+
+    [Test]
+    procedure Direct_Run_Asserterror()
+    var
+        Row: Record "NB6924 Row";
+    begin
+        Initialize(2);
+        asserterror Report.Run(Report::"NB6924 Direct", false, false, Row);
+        Check(false, 'Val', 'Column source failed for 1');
+    end;
+
+    [Test]
+    procedure Direct_Execute_Asserterror()
+    begin
+        Initialize(2);
+        asserterror Report.Execute(Report::"NB6924 Direct", '');
+        Check(false, 'Val', 'Column source failed for 1');
+    end;
+
+    [Test]
+    procedure Direct_BoolResult_NoTryFunction()
+    var
+        Ok: Boolean;
+        OutStr: OutStream;
+    begin
+        Holder.Data.CreateOutStream(OutStr);
+        Initialize(2);
+        Ok := Report.SaveAs(Report::"NB6924 Direct", '', ReportFormat::Xml, OutStr);
+        Check(Ok, 'Val', 'Column source failed for 1');
+    end;
+
+    [Test]
+    procedure Direct_ErrorLiteral_Asserterror_Stmt()
+    var
+        OutStr: OutStream;
+    begin
+        Holder.Data.CreateOutStream(OutStr);
+        Initialize(8);
+        asserterror Report.SaveAs(Report::"NB6924 Direct", '', ReportFormat::Xml, OutStr);
+        Check(false, 'Val', 'Literal text');
+    end;
 }

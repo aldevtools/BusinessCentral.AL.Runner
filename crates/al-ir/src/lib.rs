@@ -962,7 +962,8 @@ pub enum SourceSyntax {
     /// Two names joined by one dot: `Row.D05`, `RecLiteral.D05`.
     Member,
     /// A call with an argument list of a procedure of the report itself (`Value(Row.Mode, Row.Id)`) or of the table of a
-    /// global Record variable of the report (`Setup.Title(Row.Mode, Row.Id)`).
+    /// global Record or Codeunit variable of the report (`Setup.Title(Row.Mode, Row.Id)`). The error of an operator or builtin in the
+    /// source is not that of a procedure: BC 27.5 leaves it unwrapped, 28.5 and 29.0 wrapped.
     Call,
 }
 

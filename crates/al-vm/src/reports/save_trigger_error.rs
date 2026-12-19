@@ -170,7 +170,7 @@ impl Session {
         body: impl FnOnce(&mut Self) -> Result<T, Signal>,
     ) -> (SaveRunEnd, Result<T, Signal>) {
         self.clear_trigger_origin();
-        self.report.column_error = None;
+        self.report.column_error = false;
         // The report body the SaveAs is about to start counts one.
         let expected = self.report.reports_started + 1;
         // A SaveAs by number always runs a new instance; one on a report variable, a fresh one only when the variable was not
@@ -656,11 +656,14 @@ impl Session {
         schema: &Schema,
         call: FailedSave<'_>,
     ) -> Result<Value, Signal> {
-        self.check_column_error(schema, &call)?;
         // Read, not taken: a statement form re-raises the error, and the origin stays for the triggers of an outer report it
         // unwinds through; the Boolean form clears it right after the cover is computed (below).
         let site = self.report.failed_trigger;
-        let cover = self.trigger_error_cover(&e, site, schema, &call);
+        let cover = if self.column_error_served(&e, schema, &call) {
+            Cover::Assumed(Assumption::ReportColumnSourceError)
+        } else {
+            self.trigger_error_cover(&e, site, schema, &call)
+        };
         // A false answer catches the error: it unwinds no further.
         if call.result_used {
             self.clear_trigger_origin();
@@ -678,7 +681,7 @@ impl Session {
             (ir::ReportLayout::None, false) => {
                 if std::mem::take(&mut self.report.zero_date_view_failed) {
                     self.last_error = *e;
-                } else if cover == Cover::Pinned {
+                } else if matches!(cover, Cover::Pinned | Cover::Assumed(Assumption::ReportColumnSourceError)) {
                     self.hold_error(*e)?;
                 } else {
                     self.last_error = al_builtins::native::unpinned_error();

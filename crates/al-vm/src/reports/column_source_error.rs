@@ -1,45 +1,32 @@
-//! An error raised while a report column's source expression runs, as `Report.SaveAs` leaves it. The platform wraps the
-//! error: "The SourceExpr for report control '<column>' is not valid. The following error occurred: <message>", code
-//! ReportSourceExpression. A conversion error is pinned (corpus:"LT QW Tern Column Tests"/QW_TernaryColumn_IntegerOrDecimal,
-//! `Session::dataset_column`). Every other kind and every call form below runs only through the assumption
-//! `report-column-source-error` (the cells of corpus pull request 2404, ColumnSourceErrors.al at c8930eaec: 26 cells, the
-//! same on the three supported majors); this file is the one place that decides it.
+//! An error raised while a report column's source expression runs, as the platform leaves it: "The SourceExpr for report
+//! control '<column>' is not valid. The following error occurred: <message>", code ReportSourceExpression. A conversion error
+//! is pinned (corpus:"LT QW Tern Column Tests"/QW_TernaryColumn_IntegerOrDecimal, `Session::dataset_column`). Every other
+//! error runs through the assumption `report-column-source-error` (corpus pull request 2404, ColumnSourceErrors.al, 26
+//! cells on BC 27.5, 28.5 and 29.0, and ColumnSourceErrorsMore.al); this file is the one place that decides it.
 //!
-//! The cells: report 82742 (the column calls a procedure of the report itself) and 82743 (the column calls a table procedure
-//! on a global Record of the report, which calls a codeunit, under an Integer data item nested in the first one), both with
-//! `DefaultLayout = RDLC`, no layout block, no extension, no request page. The error kind (TestField of a blank field, Error
-//! with a label and an argument, FieldError with a text, Get of a missing row, Integer div 0, `Error('')`), raised in
-//! `RPT ColErr Row` / `RPT ColErr Meth` or in the report (:46-98). The call: the static
-//! `Report.SaveAs(Id, '', ReportFormat::Xml, OutStream)` (:171-182), as a statement (:231 `Try`) or as `Ok := Report.SaveAs(..)`
-//! (:241 `TryOk`), inside one TryFunction that an `if` reads, with no write in the run. Where a cell's step differs from
-//! another shape, that shape keeps main's refusal ("only a conversion error is pinned").
+//! The step the cells measure is the wrap: an error with a message that leaves a column's source leaves the report run as the
+//! wrapped text and code, whatever raised it (TestField, Error with a label or a literal or an ErrorInfo, FieldError with and
+//! without a text, Get of a missing row, a division by zero; a procedure of the report, of a table or of a codeunit variable,
+//! not an operator in the source: BC 27.5 leaves that one unwrapped; a column of the report or of its extension; the first row or a later one). What the call does
+//! with the error afterwards is the normal error handling of the call (a TryFunction, asserterror, a used result, the
+//! statement), pinned for the conversion error and measured again by the cells for `Report.SaveAs` (static or by variable,
+//! Xml or Pdf, with a RecordRef), `Report.Run` and `Report.Execute`. Writes before the error stay (TryFunction, used result)
+//! or roll back (asserterror), as for any error.
 
-use super::save_trigger_error::{FailedSave, RunWrites};
+use super::save_trigger_error::FailedSave;
 use super::*;
-use crate::report_save::{self as save, DataItems, Extensions};
-use al_builtins::native::{AlError, ExceptionKind};
+use crate::report_save::{self as save, Extensions, Kind};
+use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::native::AlError;
 
-/// The text of the empty message of `Error('')` once the platform wraps it (ColumnSourceErrors.al:376, :389).
+/// The text of the empty message of `Error('')` once the platform wraps it (ColumnSourceErrors.al, `ColumnSource_*_ErrorEmpty_*`).
 const EMPTY_MESSAGE: &str =
     "Exception of type 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException' was thrown.";
 
-/// Whether `e` is of a kind the cells raise (ColumnSourceErrors.al:46-73, :104-124): TestField of a blank field
-/// (`TestField`, its message form), Error with a label and an argument (`Dialog` of the computed kind, not of a global Text
-/// variable) or `Error('')` (`Dialog` with no message), FieldError with a text (`NCLCSRTS:TableErrorStr`), Get of a missing
-/// row (`DB:RecordNotFound`), Integer div 0 (`AL:DivideByZero`).
-fn measured_kind(e: &AlError) -> bool {
-    match e.code.as_str() {
-        "TestField" => crate::recmeta::is_empty_field_error(e),
-        "Dialog" => !e.global_text && (e.exception == ExceptionKind::DialogComputed || e.message.is_empty()),
-        "NCLCSRTS:TableErrorStr" | "DB:RecordNotFound" | "AL:DivideByZero" => true,
-        _ => false,
-    }
-}
-
 impl Session {
-    /// What a failed column source leaves: the conversion error wrapped as pinned, an error of a measured kind from a source
-    /// that is a call of a procedure (the cells' sources) wrapped and held for [`Session::column_error_measured`], any other
-    /// error refused.
+    /// What a failed column source leaves: the conversion error wrapped as pinned, any other error with a message wrapped
+    /// under the assumption (a fresh error: only the text and the code are measured, not the exception, the origin or the
+    /// frames of the wrapped error), an error with no message other than `Error('')` refused.
     pub(super) fn column_source_error(&mut self, c: &ir::ReportColumn, name: &str, mut e: Box<AlError>) -> Signal {
         let wrap = |message: &str| {
             format!("The SourceExpr for report control '{name}' is not valid. The following error occurred: {message}")
@@ -49,22 +36,26 @@ impl Session {
             e.code = "ReportSourceExpression".into();
             return Signal::Error(e);
         }
-        if c.source_syntax != ir::SourceSyntax::Call || !measured_kind(&e) {
+        // BC 27.5 leaves an error of an operator or a builtin in the source unwrapped (code AL:DivideByZero, ColumnSourceErrorsMore.al
+        // Inline_DivZero_*), 28.5 and 29.0 wrap it: only the error of a called procedure is the same on the three majors.
+        if c.source_syntax != ir::SourceSyntax::Call {
             return Signal::unsupported(format!(
-                "report column {}: an error in its source expression ({}): only a conversion error is pinned",
+                "report column {}: an error in its source expression ({}): only a conversion error and the error of a called \
+                 procedure are pinned",
                 c.name, e.code
             ));
         }
-        self.report.column_error = Some(format!(
-            "report column {}: an error in its source expression ({}) in a SaveAs that is not the cells' call (not pinned)",
-            c.name, e.code
-        ));
-        let message = if e.message.is_empty() {
-            EMPTY_MESSAGE
-        } else {
-            &e.message
+        let message = match (e.message.is_empty(), e.code.as_str()) {
+            (false, _) => e.message.as_str(),
+            (true, "Dialog") => EMPTY_MESSAGE,
+            (true, code) => {
+                return Signal::unsupported(format!(
+                    "report column {name}: an error in its source expression ({code}) with no message is not pinned"
+                ));
+            }
         };
-        // Only the text and the code are measured: the exception, the origin and the frames of the wrapped error are not.
+        assume(Assumption::ReportColumnSourceError);
+        self.report.column_error = true;
         Signal::Error(Box::new(AlError {
             message: wrap(message),
             code: "ReportSourceExpression".into(),
@@ -72,42 +63,19 @@ impl Session {
         }))
     }
 
-    /// The SaveAs a failed column left: serves the wrapped error where the call is the cells' and marks the assumption;
-    /// every other call refuses with the column's text.
-    pub(super) fn check_column_error(&mut self, schema: &Schema, call: &FailedSave) -> Result<(), Signal> {
-        let Some(refusal) = self.report.column_error.take() else {
-            return Ok(());
-        };
-        if !self.column_error_measured(schema, call) {
-            return Err(Signal::unsupported(refusal));
+    /// Whether the error a SaveAs left is a column source error of the assumption (set by [`Session::column_source_error`],
+    /// cleared at the start of each run), and the call and report are ones the cells measure: the format Xml or Pdf, a report
+    /// with an RDLC or no layout, or a Word layout saved as Xml, with no extension or one that only adds columns.
+    /// Anything else keeps main's answer.
+    pub(super) fn column_error_served(&mut self, e: &AlError, schema: &Schema, call: &FailedSave) -> bool {
+        if !std::mem::take(&mut self.report.column_error) || e.code != "ReportSourceExpression" {
+            return false;
         }
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportColumnSourceError);
-        Ok(())
-    }
-
-    /// Each fact of the cells by equality (see the file header): the call, the one TryFunction that catches, the run, the
-    /// session and the report.
-    fn column_error_measured(&self, schema: &Schema, call: &FailedSave) -> bool {
-        let report = schema.report();
         let r = save::report_facts_of(&self.engine.program, schema);
-        let tx = &self.tx;
-        !call.by_variable
-            && call.plain_stream
-            && call.format == "Xml"
-            && call.page.is_none()
-            && tx.used_tries.len() == 1
-            && tx.assert_frames.is_empty()
-            && tx.guarded_runs.is_empty()
-            && self.run_writes(&call.changes) == RunWrites::Nothing
-            && self.caught_errors() == call.changes.caught
-            && self.measured_session(schema, call, false)
-            && report.layout == ir::ReportLayout::Rdlc
-            && report.rendering_layouts.is_empty()
-            && report.layout_properties.is_empty()
-            && report.extension_layouts.is_empty()
-            && r.extensions == Extensions::None
-            && !r.processing_only
-            && !r.init_triggers
-            && matches!(r.data_items, DataItems::One | DataItems::ParentAndChild)
+        let layout = match schema.report().layout {
+            ir::ReportLayout::None | ir::ReportLayout::Rdlc => matches!(call.format, "Xml" | "Pdf"),
+            ir::ReportLayout::Other => r.kind == Kind::Word && call.format == "Xml",
+        };
+        layout && matches!(r.extensions, Extensions::None | Extensions::OneAddingColumns)
     }
 }

@@ -1064,14 +1064,24 @@ impl<'a> Owner<'a> {
                 column_routine_nodes.insert(ordinal, r);
             }
         }
+        // The global Record and Codeunit variables, by name, with the object whose procedures a call of the variable names.
+        let mut procedure_globals = HashMap::default();
         let mut record_globals = HashMap::default();
         for d in obj.var_decls() {
-            let Some(t) = d.type_ref().filter(|t| t.type_name().eq_ignore_ascii_case("record")) else {
+            let Some(t) = d.type_ref() else {
                 continue;
             };
-            if let Resolution::Found(table) = ws.resolve_ref(file, ObjKind::Table, &t.object_name_parts()) {
+            let kind = match t.type_name().to_ascii_lowercase().as_str() {
+                "record" => ObjKind::Table,
+                "codeunit" => ObjKind::Codeunit,
+                _ => continue,
+            };
+            if let Resolution::Found(target) = ws.resolve_ref(file, kind, &t.object_name_parts()) {
                 for name in d.names() {
-                    record_globals.insert(name.to_lowercase(), table);
+                    procedure_globals.insert(name.to_lowercase(), target);
+                    if kind == ObjKind::Table {
+                        record_globals.insert(name.to_lowercase(), target);
+                    }
                 }
             }
         }
@@ -1084,7 +1094,7 @@ impl<'a> Owner<'a> {
                         r,
                         &|name| members[oi].procedures.iter().any(|p| p.name.eq_ignore_ascii_case(name)),
                         &|var, name| {
-                            record_globals.get(&var.to_lowercase()).is_some_and(|&t| {
+                            procedure_globals.get(&var.to_lowercase()).is_some_and(|&t| {
                                 members[t].procedures.iter().any(|p| p.name.eq_ignore_ascii_case(name))
                             })
                         },
@@ -1254,7 +1264,7 @@ impl<'a> Owner<'a> {
 }
 
 /// The syntax of the source expression of a column routine (`exit(<source>)`, `pages.rs`): one name, two names joined by a dot,
-/// a call of a procedure of the report (`own_procedure`) or of a global Record variable's table (`record_procedure`: variable
+/// a call of a procedure of the report (`own_procedure`) or of a global Record or Codeunit variable's object (`record_procedure`: variable
 /// name, procedure name), or anything else (parentheses, an operator, an index, another call, a literal).
 fn source_syntax(
     r: &ast::Routine,
