@@ -132,8 +132,8 @@ pub struct TxEndEvent {
     pub seq: u32,
     pub operation: TxEndOp,
     pub by: TxEndBy,
-    /// Of a rollback: the `seq` of the kept writes it undid, in order: those whose row reached the session's store
-    /// since the end before, whatever their `ok`.
+    /// Of a rollback: the `seq` of the kept writes it undid, in `seq` order: those a row of which reached the session's
+    /// store since the end before, whatever their `ok`.
     pub undone: Vec<u32>,
     /// The bound dropped writes the rollback undid: `undone` names only those that were kept.
     pub undone_incomplete: bool,
@@ -181,7 +181,8 @@ struct OpenWrite {
     made: bool,
     /// Its event in `RecordEvents::writes`.
     event: Option<usize>,
-    /// A row of it reached the store (`Recorder::row_reached`).
+    /// A row of it reached the store since the last transaction end (`Recorder::row_reached`; `Session::cap_end`
+    /// clears it).
     reached: bool,
 }
 
@@ -250,8 +251,8 @@ impl Recorder {
         }
     }
 
-    /// A row of the open write at `at` (an index in `open`) reached the store: its first row makes it a write a
-    /// rollback undoes, also when the call fails afterwards.
+    /// A row of the open write at `at` (an index in `open`) reached the store: its first row since the last
+    /// transaction end makes it a write the next rollback undoes, also when the call fails afterwards.
     fn row_reached(&mut self, at: usize) {
         let Some(w) = self.open.get_mut(at) else { return };
         if std::mem::replace(&mut w.reached, true) {
@@ -779,6 +780,11 @@ impl Session {
         let Some(r) = c.events.as_mut() else { return };
         let written = std::mem::take(&mut r.tx_writes);
         let dropped = std::mem::replace(&mut r.tx_dropped, false);
+        // A write still running when the transaction ends is one the next rollback undoes again once another of its
+        // rows reaches the store (`Recorder::row_reached`).
+        for w in &mut r.open {
+            w.reached = false;
+        }
         let Some(by) = by else { return };
         let seq = r.number();
         // The ends have a bound of their own, so an end past the bound of the writes is kept.
@@ -788,10 +794,16 @@ impl Session {
         let rollback = op == TxEndOp::Rollback;
         // What a rollback undid: the writes whose rows reached the session's store since the last end
         // (`Recorder::reached`), also those whose call failed after the store write.
+        // A bulk write takes its `seq` when the call starts, before the writes of its triggers, and is put in the
+        // list when its first row reaches the store: sort, so `undone` is in `seq` order.
         let undone = match rollback {
-            true => (written.iter().filter_map(|&i| r.out.writes.get(i)))
-                .map(|w| w.seq)
-                .collect(),
+            true => {
+                let mut seqs: Vec<u32> = (written.iter().filter_map(|&i| r.out.writes.get(i)))
+                    .map(|w| w.seq)
+                    .collect();
+                seqs.sort_unstable();
+                seqs
+            }
             false => Vec::new(),
         };
         r.out.ends.push(TxEndEvent {
