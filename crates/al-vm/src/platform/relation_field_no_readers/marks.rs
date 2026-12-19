@@ -5,7 +5,8 @@
 //!
 //! - A buffer carries it in its values (`Fields::value_mark`). Set where the buffer takes a row of the database Field table,
 //!   whose key is the field it describes ([`Session::relation_field_no_load`]); copied by every copy of the buffer (a clone,
-//!   an assignment through [`copied`], TransferFields from a Field record through [`transferred`]); dropped by an AL
+//!   an assignment through [`copied`], TransferFields from a Field record through [`transferred`], the xRec of a
+//!   Modify or a Rename); dropped by an AL
 //!   write of the value ([`al_write`]).
 //! - A stored row of a temporary Field table is values alone, so its mark is kept beside it ([`StoredMarks`]): copied with
 //!   the rows into a background session's table, moved with the tables to the next session, dropped with a freed table.
@@ -223,9 +224,10 @@ impl Session {
         }
     }
 
-    /// A page routine starts (pages.rs `page_call`) on the page's record and xRec, which the page put back from its rows:
-    /// each takes the mark of the row under its key, as a load gives it ([`Session::relation_field_no_load`]).
-    pub(crate) fn relation_field_no_page_call(&self, recs: &[Rec]) {
+    /// Records `recs` hold values a page put back from its rows: the page's record and xRec when a page routine starts
+    /// (pages.rs `page_call`), the image a page left for the xRec of a Modify (`modify_xrec`). Each takes the mark of the
+    /// row under its key, as a load gives it ([`Session::relation_field_no_load`]).
+    pub(crate) fn relation_field_no_put_back(&self, recs: &[Rec]) {
         for rec in recs {
             if let Some(m) = self.relation_field_no_page_row_mark(rec) {
                 rec.borrow_mut().fields.set_value_mark(Some(m));

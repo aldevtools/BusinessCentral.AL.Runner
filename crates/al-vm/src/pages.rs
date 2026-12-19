@@ -1196,7 +1196,7 @@ impl Session {
         let hidden = self.hide_tree_cut(st);
         // A routine the page runs reads its row from the server again (`server_row_lag`).
         st.borrow_mut().server_lag = None;
-        self.relation_field_no_page_call(&self.page_records(st));
+        self.relation_field_no_put_back(&self.page_records(st));
         let result = self.call(object, r, inst, args);
         if let Some(saved) = hidden
             && st.borrow().instance.is_some()
