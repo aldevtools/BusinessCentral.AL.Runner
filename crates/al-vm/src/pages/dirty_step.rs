@@ -65,6 +65,7 @@ impl Session {
         if filter_linked && edited && self.has_source(st) {
             self.save_row(st)?;
         }
+        self.save_delayed_card_before_action(st, idx)?;
         self.save_before_run_object(st, idx)
     }
 
@@ -480,7 +481,7 @@ impl Session {
     /// corpus:"LT HS Shape Hidden Raw"/HS07_ShapeHiddenRaw_OpenNewSetKeyInvokeAction HS07 `T:set;h3.getrec(2);sub.hold;action(2);h3.getrec(2);sub.hold;h3.getrec(2)`).
     /// Not implemented: refused before the action saves anything. A new row whose key nobody typed is not stored before the
     /// action (corpus:"TP HX Hidden Ext Part"/Hidden_OpenNew_ActionsBeforeTheKey#'plain' Hidden_OpenNew_ActionsBeforeTheKey `plain` `2 [act-plain]`) and runs as before;
-    /// so does a card without parts (`plain_card_draft`).
+    /// so does a card without parts (`card_draft_delayed`).
     fn refuse_action_on_new_host_with_parts(&mut self, st: &St) -> Result<(), Signal> {
         let new_row = {
             let s = st.borrow();

@@ -796,7 +796,7 @@ impl Session {
     /// (XRecPartialDepTests.al header: one, none, some or all six give the same xRec). Main served the xRec of these
     /// placements; outside them the extensions' order rests on `same-app-table-ext-order-by-id` where code names xRec
     /// ([`Self::run_insert_delete_ext_trigger`]).
-    fn placement_pinned(&self, t: &TableDef) -> bool {
+    pub(super) fn placement_pinned(&self, t: &TableDef) -> bool {
         let table = t.object as usize;
         let objects = &self.engine.program.objects;
         let role = |app: u32| app_role(&self.engine.program, app);
@@ -1220,7 +1220,13 @@ impl Session {
                 self.xrec_operation.note_delete_all_row_xrec();
             }
             self.ext_xrec_triggers += 1;
-            let ran = self.run_trigger(o, r, rec, Some(&x));
+            // A trigger that only wrote what it read of the xRec into a SingleInstance codeunit hands the mark to that
+            // instance (`xrec_written.rs`).
+            let ran = if measured && live.xrec_named {
+                self.follow_xrec_marks(rec, |s| s.run_trigger(o, r, rec, Some(&x)))
+            } else {
+                self.run_trigger(o, r, rec, Some(&x))
+            };
             self.ext_xrec_triggers -= 1;
             ran?;
             if measured && !Self::xrec_as_given(live, &x) {

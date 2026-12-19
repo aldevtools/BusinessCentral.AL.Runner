@@ -95,8 +95,8 @@ const FEATURE_KEY_DESCRIPTIONS_291: &[(&str, &str)] = &[
 /// (FeatureKey_RowsPerId_PerMeasuredVersion; the state is per tenant); `Enabled` and `Data Update Required` of the first major
 /// also corpus:"Probe Field Len Feature Key"/FieldLen_OfEveryType, corpus:"Probe Field Len Feature Key"/FeatureKey_Columns_AndRows_OfThe27Platform. The three lists are the newest minor of each major; 27.0 and
 /// 28.0 differ in one row. The fourth list, the 29.0 list and NewNotificationBar, is served on an assumption
-/// ([`feature_key_list`]). Other minors inherit the nearest measured one (`al_version::feature_key_rows`). The Description columns are pinned for
-/// the keys of `FEATURE_KEY_TEXTS` only.
+/// ([`feature_key_list`]). Other minors inherit the nearest measured one (`al_version::feature_key_rows`). The three text columns are pinned for every key of the
+/// lists 27.5, 28.5 and 29.0 (`feature_key_texts`), for the keys of `FEATURE_KEY_TEXTS` only on the other lists.
 pub(super) fn feature_key_rows(t: &TableDef, engine: &crate::Engine) -> Vec<Entry> {
     // (ID, Enabled is All Users, Mandatory By Version major, Can Try, Is One Way, Data Update Required)
     type Row = (&'static str, bool, u32, bool, bool, bool);
@@ -216,21 +216,31 @@ pub(super) fn feature_key_rows(t: &TableDef, engine: &crate::Engine) -> Vec<Entr
             r[pos(t, 7)] = Value::Boolean(one_way);
             r[pos(t, 8)] = Value::Boolean(data_update);
             r[pos(t, 9)] = Value::Text(format!("{version}.0").into());
-            // Description (3), "Learn More Link" (4) and "Description In English" (10) of the keys
-            // FEATURE_KEY_TEXTS names (corpus:"LT BA Feature Key Texts" pins them on 27.5, 28.5 and 29.0, and
+            // Description (3), "Learn More Link" (4) and "Description In English" (10) of every key of the lists 27.5, 28.5 and
+            // 29.0 (`feature_key_texts`, corpus record/FeatureKeyTexts275.al, FeatureKeyTexts285.al, FeatureKeyRowsReads290.al); of the
+            // other lists the keys FEATURE_KEY_TEXTS names (corpus:"LT BA Feature Key Texts" pins them on 27.5, 28.5 and 29.0, and
             // record/FeatureKeyRowsReads291.al:81-104 measured the same texts with the fourth list); the Description of the other keys of
             // the fourth list from FEATURE_KEY_DESCRIPTIONS_291; unknown for any other column and key.
+            let measured = super::feature_key_texts::measured(which, id);
             let texts = FEATURE_KEY_TEXTS.iter().find(|(k, _, _)| *k == id);
             for col in [3, 4, 10] {
                 if t.fields.iter().any(|f| f.id == col) {
                     let only_desc = (which == FeatureKeyRows::Bc29NotificationBar && col == 3)
                         .then(|| FEATURE_KEY_DESCRIPTIONS_291.iter().find(|(k, _)| *k == id))
                         .flatten();
-                    r[pos(t, col)] = match (texts, only_desc) {
-                        (Some((_, desc, _)), _) if col != 4 => Value::Text((*desc).into()),
-                        (Some((_, _, link)), _) => Value::Text((*link).into()),
-                        (None, Some((_, desc))) => Value::Text((*desc).into()),
-                        (None, None) => super::unknown(t, col, &format!("feature key '{id}'")),
+                    r[pos(t, col)] = match (measured, texts, only_desc) {
+                        (Some((desc, link, eng)), _, _) => Value::Text(
+                            match col {
+                                3 => desc,
+                                4 => link,
+                                _ => eng,
+                            }
+                            .into(),
+                        ),
+                        (None, Some((_, desc, _)), _) if col != 4 => Value::Text((*desc).into()),
+                        (None, Some((_, _, link)), _) => Value::Text((*link).into()),
+                        (None, None, Some((_, desc))) => Value::Text((*desc).into()),
+                        (None, None, None) => super::unknown(t, col, &format!("feature key '{id}'")),
                     };
                 }
             }
@@ -636,14 +646,17 @@ fn language_listing(t: &TableDef, filters: &[FieldFilter]) -> Result<Mat, StoreE
     Ok(Mat::new(t, rows))
 }
 
+/// Whether the corpus pins the whole table for `target`'s major ([`pinned_windows_languages`]).
+pub(super) fn windows_languages_are_pinned(target: Option<&al_version::Target>) -> bool {
+    target.is_some_and(|v| super::windows_language_rows::MAJORS.contains(&v.bc.major))
+}
+
 /// The whole table of `target`'s major when the corpus pins it (`windows_language_rows.rs`, generated from the corpus):
-/// every row and every column, so a read never refuses and an id with no row is no row.
-fn pinned_table(t: &TableDef, target: Option<&al_version::Target>) -> Option<Mat> {
-    use super::windows_language_rows::{FIELDS, MAJORS, ROWS};
-    let major = target?.bc.major;
-    if !MAJORS.contains(&major) {
-        return None;
-    }
+/// every row and every column, so a read never refuses and an id with no row is no row. A session keeps the table
+/// (`Providers::pinned_languages`): building it for each row read made a scan quadratic.
+pub(super) fn pinned_windows_languages(t: &TableDef, target: Option<&al_version::Target>) -> Mat {
+    use super::windows_language_rows::{FIELDS, ROWS};
+    let major = target.map_or(0, |v| v.bc.major);
     let rows = ROWS
         .iter()
         .filter(|r| (r.0..=r.1).contains(&major))
@@ -660,15 +673,15 @@ fn pinned_table(t: &TableDef, target: Option<&al_version::Target>) -> Option<Mat
             Entry::ok(row)
         })
         .collect();
-    Some(Mat::new(t, rows))
+    Mat::new(t, rows)
 }
 
 pub(super) fn windows_language_get(
     t: &TableDef,
     pk: &[Value],
-    target: Option<&al_version::Target>,
+    pinned: Option<&Mat>,
 ) -> Result<Option<Row>, StoreError> {
-    if let Some(m) = pinned_table(t, target) {
+    if let Some(m) = pinned {
         return m.get(t, pk);
     }
     let id = pk
@@ -692,9 +705,9 @@ pub(super) fn windows_language_get(
 pub(super) fn windows_language_next(
     t: &TableDef,
     scan: &Scan,
-    target: Option<&al_version::Target>,
+    pinned: Option<&Mat>,
 ) -> Result<Option<Row>, StoreError> {
-    if let Some(m) = pinned_table(t, target) {
+    if let Some(m) = pinned {
         return m.next(t, scan);
     }
     language_listing(t, scan.filters)?.next(t, scan)
@@ -703,9 +716,9 @@ pub(super) fn windows_language_next(
 pub(super) fn windows_language_count(
     t: &TableDef,
     filters: &[FieldFilter],
-    target: Option<&al_version::Target>,
+    pinned: Option<&Mat>,
 ) -> Result<usize, StoreError> {
-    if let Some(m) = pinned_table(t, target) {
+    if let Some(m) = pinned {
         return m.count(t, filters);
     }
     language_listing(t, filters)?.count(t, filters)
