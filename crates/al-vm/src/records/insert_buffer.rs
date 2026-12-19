@@ -497,11 +497,14 @@ impl Session {
     /// Leaves the error `e` of an Insert of `rec` into table `object` pending, of kind `kind`, unless one is pending already, and
     /// notes which record's Insert it was (`TxState::deferred_by`).
     pub(super) fn defer_insert(&mut self, rec: &Rec, object: u32, e: AlError, kind: DeferredKind) {
-        self.tx.open.deferred_insert.get_or_insert(DeferredInsert {
-            table: object as usize,
-            error: e,
-            kind,
-        });
+        if self.tx.open.deferred_insert.is_none() {
+            self.tx.open.deferred_insert = Some(DeferredInsert {
+                table: object as usize,
+                error: e,
+                kind,
+            });
+            self.note_insert_deferred(rec);
+        }
         self.tx.deferred_by = Some(Rc::as_ptr(rec) as usize);
         self.cap_write_deferred();
     }

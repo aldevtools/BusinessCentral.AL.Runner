@@ -108,12 +108,8 @@ impl Session {
         }
         self.view_and_source_marks(method, rec, args)?;
         let t = self.table_reached(rec)?;
-        let operation = self.begin_operation_of(method, rec, args);
-        let result = self.record_op_checked(t.clone(), method, rec, args);
-        if let (Ok(_), Some(operation)) = (&result, &operation) {
-            self.note_produced(operation, rec, &t);
-        }
-        result
+        let _operation = self.begin_operation_of(method, rec, args);
+        self.record_op_checked(t, method, rec, args)
     }
 
     /// The rest of [`Self::record_op_inner`], past the entry of the operation (`begin_operation_of`).
@@ -569,7 +565,7 @@ impl Session {
                                     "a SystemId an Insert trigger sets on a temporary record that another of its rows holds (not pinned)",
                                 );
                             }
-                        } else if let Err(e) = self.check_system_id_unique(rec, &t, self.key_first_insert(rec, &t)) {
+                        } else if let Err(e) = self.check_system_id_unique(rec, &t, &self.key_first_versions(rec, &t)) {
                             if self.ret_used && matches!(e, Signal::Error(_)) {
                                 rec.borrow_mut().fields[i] = platform;
                                 return Ok(Value::Boolean(false));
@@ -579,7 +575,7 @@ impl Session {
                     }
                 }
                 if keep_id {
-                    self.check_system_id_unique(rec, &t, false)?;
+                    self.check_system_id_unique(rec, &t, &[])?;
                 }
                 self.check_code_storage(&t, rec, false)?;
                 self.sql_timestamp_before(&t, rec, None)?;
@@ -651,6 +647,7 @@ impl Session {
                         let plain = !run && auto.is_none() && rec.borrow().company.is_none();
                         self.sql.pre_insert(t.object, plain, pre_ops);
                         self.note_insert(rec, &t, before, run);
+                        self.note_row_written(rec, &t);
                         self.queue_stored_row(rec, &t);
                         Self::blobs_after_insert(rec, &t, empty_blob, &never_loaded);
                         rec.borrow_mut().inserted = true;
@@ -915,6 +912,7 @@ impl Session {
                 match self.store_modify(rec, &cx, &t, stored, mark)? {
                     WriteOutcome::Done => {
                         self.note_modify(rec, &t, &pk, before, (run, changed));
+                        self.note_row_written(rec, &t);
                         Self::clear_blob_written(rec);
                         Self::take_stored_system_id(rec, &t, stored_row.as_deref());
                         if !rec.borrow().temporary {
@@ -2034,6 +2032,8 @@ impl Session {
                 let before_store = self.store.change_counter();
                 match self.store_rename(rec, &cx, &t, (&old_pk, same_key), stored, mark)? {
                     RenameOutcome::Renamed => {
+                        self.note_row_written(rec, &t);
+                        self.rename_handed_xrecs(rec, &old);
                         // A Rename of another key with nothing written before it (no trigger write) is noted as one write of the
                         // row (`table_writes_known`). Fields of other tables that relate to the table do not matter while no row
                         // follows the rename: the rows of ALT Universal, which fields of other tables relate to, are renamed this way

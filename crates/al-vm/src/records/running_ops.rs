@@ -7,9 +7,9 @@
 //! and so does a statement of its table that runs inside it: an outer operation no call admitted has no cell for the
 //! statement in its subscribers or triggers. The facts of an operation (`OpFacts`) are recorded once, here, at the entry; the
 //! rules that change a statement's answer (a row written during the statement, a pending duplicate Insert, the key's error
-//! before the SystemId's) fire only for what a nested statement served from a trigger of a table that a table extension extends
-//! itself produced (`Produced`, `Session::before_row_write`): the row version it wrote, the Insert error it left pending, the
-//! row it left. A write by any other code keeps main's answer, and so do a table without an extension and an event subscriber.
+//! before the SystemId's) fire only for what the store write of a nested statement, served from a trigger of a table that a
+//! table extension extends, itself produced (`Produced`): the row and version it stored, the Insert error the store gave it.
+//! Each is noted in the arm of that store write, never at the statement's return: its triggers and subscribers run in between. A write by any other code keeps main's answer, and so do a table without an extension and an event subscriber.
 
 use crate::Session;
 use crate::records::Rec;
@@ -48,7 +48,7 @@ pub(crate) struct OpFacts {
 
 impl OpFacts {
     /// A statement of AL code on an ordinary record, `Insert`, `Modify`, `Delete` or `Rename`, whose result nobody reads, with
-    /// either RunTrigger value: the nested statements of the key-first cells (corpus PR 2358, `EI_R1V_InsOther_NoTrig`).
+    /// either RunTrigger value: the nested statements of the key-first cells (corpus PR 2401, `EI_R1V_InsOther_NoTrig`).
     pub(crate) fn nested_shape(&self) -> bool {
         self.of_al
             && self.record_ok
@@ -61,14 +61,15 @@ impl OpFacts {
     }
 
     /// A single `Insert(true)`, `Modify(true)`, `Delete(true)` or `Rename` statement of that shape, the outer operations of the
-    /// nested cells (corpus PR 2358, `XRecVarTransferObjects.al:621-:641`).
+    /// nested cells (corpus PR 2401, `XRecVarTransferObjects.al:621-:641`).
     pub(crate) fn statement(&self) -> bool {
         self.nested_shape() && self.run_trigger
     }
 }
 
 /// What a nested statement, which `Session::nested_statement_miss` admitted while the operations above it ran, may leave on
-/// them; decided at its entry ([`Session::serving_of`]), read when it ends ([`Session::note_produced`]).
+/// them; decided at its entry ([`Session::serving_of`]), read at its own store write ([`Session::note_row_written`],
+/// [`Session::note_insert_deferred`]).
 #[derive(Clone, Copy, Default)]
 struct Serving {
     /// Admitted as a statement with RunTrigger true, standing in a trigger of a table extension's table: the row version it
@@ -77,17 +78,16 @@ struct Serving {
     /// Admitted with a record method outside the measured acts allowed to have touched Rec (the statement's own `Insert` or
     /// `Rename` on Rec does): the row it leaves is its product.
     row: bool,
-    /// An Insert error was already pending when the statement began, so a pending error afterwards is not its own.
-    pending_before: bool,
 }
 
-/// What a served nested statement itself produced, kept on the operations above it. The rules that change a statement's
-/// answer ([`Session::before_row_write`], [`Session::key_first_insert`]) fire for these and for no other write.
+/// What the store write of a served nested statement itself produced, kept on the operations above it. The rules that change a statement's
+/// answer ([`Session::before_row_write`], [`Session::key_first_versions`]) fire for these and for no other write.
 #[derive(Clone)]
 pub(crate) enum Produced {
-    /// The row (its primary key) an `Insert`, `Modify` or `Rename` left in the store: an `Insert` of that key reports the key's
-    /// error before the SystemId's (cells `EI_R1V_RenOther`, `EI_R1V_InsOther_NoTrig`).
-    Row(Vec<Value>),
+    /// The row (its primary key and the row version stored) an `Insert`, `Modify` or `Rename` wrote: an `Insert` of that key
+    /// reports the key's error before the SystemId's while the row at the key still has that version (cells `EI_R1V_RenOther`,
+    /// `EI_R1V_InsOther_NoTrig`).
+    Row(Vec<Value>, i64),
     /// The version a `Modify(true)` wrote to the row with this primary key: a later `Modify` or `Delete` of that row through a
     /// buffer that does not hold it raises DB:RecordChanged (`EM_L1V_ModSame`).
     Version(Vec<Value>, i64),
@@ -221,43 +221,52 @@ impl Session {
         Serving {
             statement: ext_host && nested.run_trigger && miss(false),
             row: ext_host && miss(true),
-            pending_before: self.tx.open.deferred_insert.is_some(),
         }
     }
 
-    /// The end of an operation that returned `Ok`: what its statement produced is noted on every operation of its table that
-    /// runs above it ([`Produced`]).
-    pub(crate) fn note_produced(&self, guard: &RunningOpGuard, rec: &Rec, t: &TableDef) {
-        let (op, serving) = (&guard.op, guard.op.serving);
-        if !serving.statement && !serving.row {
+    /// The successful store write of the `Insert`, `Modify` or `Rename` that runs on `rec`, called in the arm of that write,
+    /// before the triggers and subscribers after it: the row it stored, by key and row version, is noted on every operation of
+    /// its table that runs above it ([`Produced`]). Nothing is read later: a callback that writes the row again or loads another
+    /// into Rec, and the body of the trigger above, supply no product.
+    pub(crate) fn note_row_written(&self, rec: &Rec, t: &TableDef) {
+        let Some(op) = self.op_on(rec) else { return };
+        if !op.serving.statement && !op.serving.row {
             return;
         }
-        let pending = self
-            .tx
-            .open
-            .deferred_insert
-            .as_ref()
-            .filter(|_| !serving.pending_before);
+        let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_005) else {
+            return;
+        };
+        let Value::BigInteger(version) = rec.borrow().fields[i] else {
+            return;
+        };
         let key = Self::sql_key(rec, t, &rec.borrow().fields);
         let mut produced = Vec::new();
-        if serving.statement {
-            if pending.is_some() && op.facts.method == RecordOp::Insert {
-                produced.push(Produced::Pending(self.tx.deferred_raised));
-            }
-            let version = t.fields.iter().position(|f| f.id == 2_000_000_005);
-            if let (RecordOp::Modify, Some(i)) = (op.facts.method, version)
-                && let Value::BigInteger(v) = rec.borrow().fields[i]
-            {
-                produced.push(Produced::Version(key.clone(), v));
-            }
+        if op.serving.statement && op.facts.method == RecordOp::Modify {
+            produced.push(Produced::Version(key.clone(), version));
         }
-        // A duplicate Insert left no row; a Delete leaves none either.
-        if serving.row
-            && pending.is_none()
-            && matches!(op.facts.method, RecordOp::Insert | RecordOp::Modify | RecordOp::Rename)
+        if op.serving.row {
+            produced.push(Produced::Row(key, version));
+        }
+        self.leave_above(&op, &produced);
+    }
+
+    /// The store refused the row of the `Insert` that runs on `rec` and its error is now the one pending (`defer_insert`, which
+    /// calls this only when it set the error): noted on the operations above, as [`Self::note_row_written`] does.
+    pub(crate) fn note_insert_deferred(&self, rec: &Rec) {
+        if let Some(op) = self.op_on(rec)
+            && op.serving.statement
+            && op.facts.method == RecordOp::Insert
         {
-            produced.push(Produced::Row(key));
+            self.leave_above(&op, &[Produced::Pending(self.tx.deferred_raised)]);
         }
+    }
+
+    /// Whether the operation that runs on `rec` was admitted as a nested statement of the measured route ([`Serving::row`]).
+    pub(crate) fn nested_route(&self, rec: &Rec) -> bool {
+        self.op_on(rec).is_some_and(|op| op.serving.row)
+    }
+
+    fn leave_above(&self, op: &RunningOp, produced: &[Produced]) {
         for above in self
             .running_ops
             .borrow()
@@ -268,11 +277,20 @@ impl Session {
         }
     }
 
+    /// The newest operation that runs on `rec`.
+    fn op_on(&self, rec: &Rec) -> Option<Rc<RunningOp>> {
+        let handle = Rc::as_ptr(rec) as usize;
+        self.running_ops
+            .borrow()
+            .iter()
+            .rev()
+            .find(|o| o.handle() == handle)
+            .cloned()
+    }
+
     /// The facts and products of the newest operation that runs on `rec`.
     pub(crate) fn operation_on(&self, rec: &Rec) -> Option<(OpFacts, Vec<Produced>)> {
-        let handle = Rc::as_ptr(rec) as usize;
-        let ops = self.running_ops.borrow();
-        let op = ops.iter().rev().find(|o| o.handle() == handle)?;
+        let op = self.op_on(rec)?;
         Some((op.facts, op.produced.borrow().clone()))
     }
 
@@ -308,16 +326,23 @@ impl Session {
         Ok(())
     }
 
-    /// Whether the Insert that runs on `rec` of table `t` reports a row's primary key before the SystemId's unique index
-    /// (`system_id_unique.rs`, assumption `insert-key-error-before-system-id`): a single `Insert(true)` statement of AL code
-    /// whose key is that of a row a served nested statement left.
-    pub(crate) fn key_first_insert(&self, rec: &Rec, t: &TableDef) -> bool {
-        self.operation_on(rec).is_some_and(|(facts, produced)| {
-            facts.statement()
-                && facts.method == RecordOp::Insert
-                && produced.iter().any(|p| {
-                    matches!(p, Produced::Row(k) if super::stale_rule::same_key(k, &Self::sql_key(rec, t, &rec.borrow().fields)))
-                })
-        })
+    /// The row versions that let the Insert on `rec` of table `t` report the row's primary key before the SystemId's unique
+    /// index (`system_id_unique.rs`, assumption `insert-key-error-before-system-id`): a single `Insert(true)` statement of AL code,
+    /// and the versions of the rows with its key that served nested statements wrote. Empty: main's answer.
+    pub(crate) fn key_first_versions(&self, rec: &Rec, t: &TableDef) -> Vec<i64> {
+        let Some((facts, produced)) = self.operation_on(rec) else {
+            return Vec::new();
+        };
+        if !facts.statement() || facts.method != RecordOp::Insert {
+            return Vec::new();
+        }
+        let key = Self::sql_key(rec, t, &rec.borrow().fields);
+        let same = |k: &[Value]| super::stale_rule::same_key(k, &key);
+        (produced.iter())
+            .filter_map(|p| match p {
+                Produced::Row(k, v) if same(k) => Some(*v),
+                _ => None,
+            })
+            .collect()
     }
 }

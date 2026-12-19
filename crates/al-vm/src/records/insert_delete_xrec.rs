@@ -38,7 +38,7 @@
 //! table trigger's xRec when its fields differ, or its view differs and the trigger can read the view; the subscriber
 //! procedure's xRec when a procedure of the table names xRec.
 //!
-//! Two shapes of a single `Insert(true)` or `Delete(true)` statement come from corpus PR 2358 (assumption
+//! Two shapes of a single `Insert(true)` or `Delete(true)` statement come from corpus PR 2401 (assumption
 //! `xrec-insert-delete-call`, open probe): a statement on a record other than the running one, on another row, inside an operation of its table
 //! (`write_call_xrec.rs` `Session::nested_statement_miss`), and a record with a `SetLoadFields` list that fetched nothing
 //! (`record_miss` `load_fields`); a record that fetched a row under a list keeps main's answer.
@@ -653,7 +653,7 @@ pub(super) fn record_as_measured(r: &RecordState, delete_all: bool) -> bool {
 
 /// [`record_as_measured`], with the first fact that does not hold. `fields_own`: the answer of the fact about whole writes
 /// into the record. `load_fields`: a single `Insert(true)` or `Delete(true)` statement, which may hold a load list when
-/// nothing was fetched into the record (corpus PR 2358 XRecLoadFieldsTests.Codeunit.al `Ins_LoadA_Init`, `Ins_LoadB_Init`,
+/// nothing was fetched into the record (corpus PR 2401 XRecLoadFieldsTests.Codeunit.al `Ins_LoadA_Init`, `Ins_LoadB_Init`,
 /// `Ins_LoadA_KeyOnly`, `Ins_LoadA_NoInit` for `Insert(true)`; `Del_LoadA_KeyOnly` :556 for `Delete(true)`, control `Del_None_KeyOnly` :585: no read of an unloaded field loads from a row there). A record that fetched a row
 /// under a load list keeps main's answer: the cells that read an unloaded field of it in a trigger need the load model's
 /// InconsistentRead of a changed loaded field and of a new key after the fetch, which `partial.rs` does not reproduce.

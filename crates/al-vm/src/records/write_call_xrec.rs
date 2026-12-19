@@ -632,20 +632,18 @@ impl WriteCall {
         }
     }
 
-    /// A `Rename` runs on Rec of an insert or delete call: the xRec the call handed out takes the fields Rec has at the
-    /// Rename, the xRec the Rename's own triggers get (corpus PR 2358 `EAI_R1V_RenOther` XRecVarTransferTests:10816,
-    /// `EAD_R1V_RenOther` :11224: `X=OLD2/put` after the call's trigger, not the copy at the call). Another act keeps the
-    /// xRec as it was handed out.
-    fn rename_handed_xrecs(&self, rec: &Rec) {
+    /// A `Rename` renamed the row of Rec of an insert or delete call: the xRec the call handed out takes `fields`, the fields
+    /// Rec had at the Rename, the xRec the Rename's own triggers got (corpus PR 2401 `EAI_R1V_RenOther`
+    /// XRecVarTransferTests:10816, `EAD_R1V_RenOther` :11224: `X=OLD2/put` after the call's trigger, not the copy at the call).
+    fn rename_handed_xrecs(&self, fields: &[Value]) {
         if self.insert_delete.is_none() {
             return;
         }
-        let fields = rec.borrow().fields.clone();
         for x in self.xrecs.borrow().iter().filter_map(|h| h.x.upgrade()) {
             if let Ok(mut xs) = x.try_borrow_mut()
                 && matches!(xs.unpinned_buffer, None | Some(XREC_OF_INSERT_DELETE_CALL))
             {
-                xs.fields = fields.clone();
+                xs.fields = fields.to_vec().into();
             }
         }
     }
@@ -870,7 +868,7 @@ impl Session {
     ///   168 cells, header "the frame makes no difference"; `Codeunit.Run`: XRecMsTablesTests.al:1291-1359). A [Test] method
     ///   runs below the statement, as in every cell.
     /// - A call already runs on a record of the table: a statement of the table inside its own call is served as the cells of
-    ///   corpus PR 2358 XRecNestedInsertTests.Codeunit.al and the var-transfer cells measure it
+    ///   corpus PR 2401 XRecNestedInsertTests.Codeunit.al and the var-transfer cells measure it
     ///   ([`Session::nested_statement_miss`]: an `Insert(true)`, `Insert(false)` or `Delete(true)` on a local variable, on a copy
     ///   of Rec handed on by value or by `var`, in a procedure the trigger called or one deeper). The same statement on Rec
     ///   itself, on an element of an array of records, in another frame or inside another kind of call keeps main's answer, the
@@ -1015,8 +1013,8 @@ impl Session {
         })
     }
 
-    /// The facts of a statement that runs while an operation of its table runs (corpus PR 2358 XRecNestedInsertTests.Codeunit.al and
-    /// the var-transfer cells, commit 9b5829dff of corpus PR 2358 (open); assumption `xrec-insert-delete-call`). No operation of the
+    /// The facts of a statement that runs while an operation of its table runs (corpus PR 2401 XRecNestedInsertTests.Codeunit.al and
+    /// the var-transfer cells, commit 9b5829dff of corpus PR 2401 (open); assumption `xrec-insert-delete-call`). No operation of the
     /// table runs ([`Self::running_ops`]): nothing to check, unless a field's `OnValidate` of the table stands in the frames from
     /// the test method `test` up ([`ExtXrecMiss::NestedCall`]). Otherwise, by equality:
     /// - the statement's record is not temporary and no element of an array of records (`RecordState::array_element`);
@@ -1118,7 +1116,7 @@ impl Session {
 
     /// Whether the frame at `depth` runs a trigger of a table that a table extension extends, the table's own or the
     /// extension's, and an extension of the table declares the trigger of the same name (the outer triggers of the var-transfer
-    /// cells of corpus PR 2358, `XRecVarTransferObjects.al`: the table `LT XRV Row` and its extension, which declare the same
+    /// cells of corpus PR 2401, `XRecVarTransferObjects.al`: the table `LT XRV Row` and its extension, which declare the same
     /// triggers of the four operations; cells `TI_*`, `TM_*`, `TD_*`, `TR_*` and `EI_*`, `EM_*`, `ED_*`, `ER_*`). A table
     /// whose extension does not declare the host's trigger has no cell: main's answer (neighbor row
     /// `Keep_EarlyRolledBackModify_NestedInsert`). An event subscriber is not a trigger.
@@ -1497,6 +1495,21 @@ impl Session {
         own.then_some(call)
     }
 
+    /// The store renamed the row of `rec`, whose fields before the Rename were `old`: the insert and delete calls that run on
+    /// `rec` hand the Rename's xRec on ([`WriteCall::rename_handed_xrecs`]). Only for a Rename admitted as a nested statement
+    /// of the measured route (`Session::nested_route`: a codeunit's procedure that the extension's trigger of the call runs,
+    /// outside a TryFunction; the two cells). A Rename in the trigger itself, in a subscriber or one that fails keeps the xRec
+    /// as it was handed out, main's answer (no cell).
+    pub(crate) fn rename_handed_xrecs(&self, rec: &Rec, old: &[Value]) {
+        if !self.nested_route(rec) {
+            return;
+        }
+        let handle = Rc::as_ptr(rec) as usize;
+        for call in self.write_calls.borrow().iter().filter(|c| c.handle == handle) {
+            call.rename_handed_xrecs(old);
+        }
+    }
+
     /// [`Self::note_write_call_touch`] for a method outside [`MEASURED_ACTS`].
     fn touch_write_calls(&self, method: Option<RecordOp>, rec: &Rec) {
         let handle = Rc::as_ptr(rec) as usize;
@@ -1511,9 +1524,6 @@ impl Session {
                 call.cell_touched.set(true);
             } else {
                 call.end_measured_shape();
-                if method == Some(RecordOp::Rename) {
-                    call.rename_handed_xrecs(rec);
-                }
             }
         }
     }

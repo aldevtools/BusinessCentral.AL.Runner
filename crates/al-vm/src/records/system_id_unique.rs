@@ -25,10 +25,12 @@ impl Session {
     /// Refuses an explicit SystemId another row already holds. The wording after the pinned
     /// fragments is docs/probes-needed.md (record/TestRecordSystemId.al:86-168, TestAutoIncrementEdges.al:282).
     ///
-    /// `key_first`: a SystemId that the table's triggers or subscribers put into the record (the cells of assumption
-    /// `insert-key-error-before-system-id`) answers nothing when a row with the record's primary key exists too, the Insert then raises
-    /// the key's error. An `InsertWithSystemId` Insert keeps main's answer, the SystemId's error (not measured).
-    pub(super) fn check_system_id_unique(&mut self, rec: &Rec, t: &TableDef, key_first: bool) -> Result<(), Signal> {
+    /// `key_first`: the row versions a served nested statement stored at the record's primary key
+    /// (`Session::key_first_versions`). A SystemId that the table's triggers put into the record (the cells of assumption
+    /// `insert-key-error-before-system-id`) answers nothing when the row with the record's primary key still has one of them, the
+    /// Insert then raises the key's error. A row another write put there and an `InsertWithSystemId` Insert keep main's answer,
+    /// the SystemId's error (not measured).
+    pub(super) fn check_system_id_unique(&mut self, rec: &Rec, t: &TableDef, key_first: &[i64]) -> Result<(), Signal> {
         let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_000) else {
             return Ok(());
         };
@@ -37,13 +39,14 @@ impl Session {
         }
         // A row with the record's primary key exists as well: the Insert reports the primary key, at its write (assumption
         // `insert-key-error-before-system-id`: cells `EI_R1V_ModOther`, `EI_R1V_RenOther`, `EI_R1V_InsOther_NoTrig`).
-        if key_first {
+        if let (false, Some(v)) = (
+            key_first.is_empty(),
+            t.fields.iter().position(|f| f.id == 2_000_000_005),
+        ) {
             let pk = Self::sql_key(rec, t, &rec.borrow().fields);
             let cx = self.cx_for(rec, t)?;
-            let key_exists = (self.store_for(rec)?.get(&cx, t, &pk))
-                .map_err(|e| Signal::unsupported(format!("{e}")))?
-                .is_some();
-            if key_exists {
+            let at_key = (self.store_for(rec)?.get(&cx, t, &pk)).map_err(|e| Signal::unsupported(format!("{e}")))?;
+            if at_key.is_some_and(|row| matches!(row[v], Value::BigInteger(now) if key_first.contains(&now))) {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::InsertKeyErrorBeforeSystemId);
                 return Ok(());
             }
