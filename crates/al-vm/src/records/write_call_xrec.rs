@@ -1060,7 +1060,7 @@ impl Session {
             // (`call_site_miss`), the cells' outer statement: its record facts (`OpFacts::record_ok`) admit it where the
             // trigger above it is a table extension's, as in those cells (`EM_*`, `ER_*`); any other Modify or Rename needs a call.
             let admitted = calls.iter().any(|c| c.handle == op.handle() && c.depth == op.depth)
-                || (matches!(op.facts.method, RecordOp::Modify | RecordOp::Rename) && self.extension_trigger_at(op.depth));
+                || (matches!(op.facts.method, RecordOp::Modify | RecordOp::Rename) && self.extended_table_trigger_at(op.depth));
             if !op.facts.statement() || !admitted {
                 return Err(ExtXrecMiss::NestedCall);
             }
@@ -1097,14 +1097,26 @@ impl Session {
         }
     }
 
-    /// Whether the frame at `depth` runs a trigger of a table extension (the outer triggers of the var-transfer cells of corpus
-    /// PR 2358, `XRecVarTransferObjects.al`); a table's own trigger and an event subscriber are not.
-    pub(crate) fn extension_trigger_at(&self, depth: usize) -> bool {
-        self.frames.get(depth).is_some_and(|&o| {
-            let object = &self.engine.program.objects[o];
-            let frame = &self.call_stack[depth];
-            object.kind == ObjKind::TableExtension && !frame.event && object.routines[frame.routine].is_trigger
-        })
+    /// Whether the frame at `depth` runs a trigger of a table that a table extension extends, the table's own or the
+    /// extension's (the outer triggers of the var-transfer cells of corpus PR 2358, `XRecVarTransferObjects.al`: the table
+    /// `LT XRV Row` and its extension, cells `TI_*`, `TM_*`, `TD_*`, `TR_*` and `EI_*`, `EM_*`, `ED_*`, `ER_*`). A table without
+    /// an extension has no cell: main's answer. An event subscriber is not a trigger.
+    pub(crate) fn extended_table_trigger_at(&self, depth: usize) -> bool {
+        let objects = &self.engine.program.objects;
+        let Some(&o) = self.frames.get(depth) else { return false };
+        let frame = &self.call_stack[depth];
+        let object = &objects[o];
+        let table_id = match object.kind {
+            ObjKind::Table => object.id,
+            ObjKind::TableExtension => object.extends_id,
+            _ => None,
+        };
+        !frame.event
+            && object.routines[frame.routine].is_trigger
+            && table_id.is_some()
+            && objects
+                .iter()
+                .any(|x| x.kind == ObjKind::TableExtension && x.extends_id == table_id)
     }
 
     /// The newest call running on `rc` while it is still in its measured shape.

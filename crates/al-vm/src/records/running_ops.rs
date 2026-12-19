@@ -7,8 +7,8 @@
 //! and so does a statement of its table that runs inside it: an outer operation no call admitted has no cell for the
 //! statement in its subscribers or triggers. The facts of an operation (`OpFacts`) are recorded once, here, at the entry; the
 //! rules that change a statement's answer (a row written during the statement, a pending duplicate Insert, the key's error
-//! before the SystemId's) fire only for an operation whose nested statement was served from a table extension's trigger
-//! (`Served`, `Session::before_row_write`): the table's own trigger and an event subscriber have no cell for them.
+//! before the SystemId's) fire only for an operation whose nested statement was served from a trigger of a table that a table
+//! extension extends (`Served`, `Session::before_row_write`): a table without an extension and an event subscriber have no cell.
 
 use crate::Session;
 use crate::records::Rec;
@@ -188,15 +188,15 @@ impl Session {
                 .is_ok()
         };
         // The nested statement's rules (a row written during the statement, a pending duplicate Insert, the key's error before the
-        // SystemId's) have cells only where the trigger above the statement is a table extension's (`XRecVarTransferObjects.al`:
-        // the extension's OnInsert, OnModify, OnDelete and OnRename). The table's own trigger has no cell: main's answer.
+        // SystemId's) have cells only where the trigger above the statement is a trigger of a table that a table extension extends
+        // (`XRecVarTransferObjects.al`: the table's and the extension's triggers). A table without an extension has no cell: main's answer.
         let ext_host = self
             .running_ops
             .borrow()
             .iter()
             .rev()
             .find(|o| above(o))
-            .is_some_and(|o| self.extension_trigger_at(o.depth));
+            .is_some_and(|o| self.extended_table_trigger_at(o.depth));
         let (admitted, key) = (ext_host && miss(false), ext_host && miss(true));
         for op in self.running_ops.borrow().iter().filter(|o| above(o)) {
             let mut served = op.served.get();
