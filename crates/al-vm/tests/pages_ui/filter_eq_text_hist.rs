@@ -355,25 +355,20 @@ fn props_page_runs() {
     assert_eq!(ran("PropsEq1").0, expected("<>1", false));
 }
 
-// corpus PR 1946, "WOE Tests" HistCtls_EqText_OpenEdit: variable controls (one with OnLookup), a repeater with Editable = false, OnDrillDown,
-// a FactBox part and two system parts; with and without the SetValue calls before the action.
-#[test]
-fn ctls_page_runs() {
-    assert_eq!(ran("CtlsEq0").0, expected("<>1", false));
-    assert_eq!(ran("CtlsEq1Set").0, expected("<>1", false));
+/// The refusal reason of a page with a shown part: main's answer, the part reads of the landing are not measured (al-runner issue 6924, phase 3).
+fn refused_with_part(proc: &str) -> String {
+    match al_testkit::run_in(SRC, "C", proc) {
+        Err(al_builtins::native::Signal::Unsupported(why)) => why.into_reason(),
+        other => panic!("{proc}: expected a refusal, got {other:?}"),
+    }
 }
 
-// corpus PR 1946, "WOE Tests" HistFull_EqText_OpenEdit and HistFull_TenEnum_OpenEdit: everything, plus OnOpenPage and a second action.
+// corpus PR 1946 (open probe, not pinned), "WOE Tests" HistCtls_EqText_OpenEdit, HistFull_*_OpenEdit and HistFullRo_*_OpenEdit: the pages have a
+// FactBox part. A part shown at the landing reads the target view in an order no pinned cell covers, so the drop keeps main's refusal.
 #[test]
-fn full_page_runs() {
-    assert_eq!(ran("FullEq0").0, expected("<>1", false));
-    assert_eq!(ran("FullEq1Set").0, expected("<>1", false));
-    assert_eq!(ran("FullEq1Ten").0, expected("<>4", false));
-}
-
-// corpus PR 1946, "WOE Tests" HistFullRo_EqText_OpenEdit: the Full page with CurrPage.Editable := false.
-#[test]
-fn full_read_only_page_runs() {
-    assert_eq!(ran("FullRoEq0").0, expected("<>1", false));
-    assert_eq!(ran("FullRoEq1SetTen").0, expected("<>4", false));
+fn pages_with_a_shown_part_keep_main_refusal() {
+    for proc in ["CtlsEq0", "CtlsEq1Set", "FullEq0", "FullEq1Set", "FullEq1Ten", "FullRoEq0", "FullRoEq1SetTen"] {
+        let why = refused_with_part(proc);
+        assert!(why.contains("not a measured Boolean word, member name or ordinal"), "{proc}: {why}");
+    }
 }

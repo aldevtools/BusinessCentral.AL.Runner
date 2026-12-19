@@ -48,6 +48,12 @@ page 69984 "ES Host"
     [IntegrationEvent(true, false)]
     local procedure OnClearFilters(var Line: Record "ES Line") begin end;
 }
+page 69995 "ES Bare Host"
+{
+    PageType = Worksheet; SourceTable = "ES Line"; SourceTableTemporary = true; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { repeater(Rows) { Editable = false; field(IdCtl; Rec.Id) { ApplicationArea = All; } field(NameCtl; Rec.Name) { ApplicationArea = All; } } } }
+    actions { area(Processing) { action(Fill) { ApplicationArea = All; trigger OnAction() begin Rec.Rows(); if Rec.FindFirst() then; CurrPage.Update(false); end; } } }
+}
 page 69985 "ES Reading Host"
 {
     PageType = Worksheet; SourceTable = "ES Line"; SourceTableTemporary = true; ApplicationArea = All; UsageCategory = None;
@@ -174,10 +180,16 @@ codeunit 69988 C
         exit(P.IdCtl.Value() + '|' + Log.Take());
     end;
     procedure KeepsFilter(): Text
+    var P: TestPage "ES Bare Host"; Rows: Text;
+    begin
+        P.OpenEdit(); P.Fill.Invoke(); P.Filter.SetFilter(IsHist, 'Yes'); P.Filter.SetFilter(IsHist, '=No');
+        if P.First() then repeat Rows += P.IdCtl.Value() + ':' + P.NameCtl.Value() + ','; until not P.Next();
+        exit(P.Filter.GetFilter(IsHist) + '|' + Rows);
+    end;
+    procedure KeepsFilterWithPart(): Text
     var P: TestPage "ES Host";
     begin
         P.OpenEdit(); P.Fill.Invoke(); P.Filter.SetFilter(IsHist, 'Yes'); P.Filter.SetFilter(IsHist, '=No');
-        exit(P.Filter.GetFilter(IsHist) + '|' + Walk(P));
     end;
     procedure ChangedRowWithPart(): Text
     var P: TestPage "ES Find Host";
@@ -271,6 +283,15 @@ fn dropped_text_keeps_the_filter_on_the_field() {
         al_testkit::text(al_testkit::run_in(SRC, "C", "KeepsFilter")),
         "Yes|3:R3,4:R4,"
     );
+}
+
+// The same on a host with a shown part: the part's reads at the landing are not measured, main's refusal stays.
+#[test]
+fn dropped_text_on_a_host_with_a_part_keeps_main_refusal() {
+    match al_testkit::run_in(SRC, "C", "KeepsFilterWithPart") {
+        Err(al_builtins::native::Signal::Unsupported(_)) => {}
+        other => panic!("expected a refusal, got {other:?}"),
+    }
 }
 
 // A SetValue of a field of the row with a part on the page: the part's row write is discarded at the drop, the part runs no trigger

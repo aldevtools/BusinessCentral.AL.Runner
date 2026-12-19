@@ -164,13 +164,21 @@ fn a_field_typed_into_a_stored_row_is_the_changed_row_cell() {
 fn page_and_calls_around_the_drop_are_not_facts_of_it() {
     for proc in [
         "OtherFieldFirst",
-        "SetValueAfter",
-        "SecondInvoke",
         "TemporaryTable",
         "DelayedInsertPage",
         "NextNext",
         "AgrPage",
     ] {
         al_testkit::run_in(SRC, "C", proc).unwrap_or_else(|e| panic!("{proc}: {e:?}"));
+    }
+}
+
+// A SetValue or a second Invoke after the drop on the page of corpus:"WOE Tests" is not one of the calls that page pins (`OPEN_EDIT_END`):
+// main's refusal stays.
+#[test]
+fn a_set_value_or_second_invoke_after_the_drop_keeps_main_refusal() {
+    for proc in ["SetValueAfter", "SecondInvoke"] {
+        let why = refusal(proc);
+        assert!(why.contains("other than GetFilter, First, Next, GoToKey"), "{proc}: {why}");
     }
 }
