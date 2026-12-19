@@ -2228,7 +2228,7 @@ mod tests {
         let root = ast::SourceFile::cast(parse.syntax()).unwrap();
         let obj = root.objects().next().unwrap();
         let r = ast::routines_in(obj.syntax()).into_iter().next().unwrap();
-        source_syntax(&r)
+        source_syntax(&r, &|n| n.eq_ignore_ascii_case("GetV"), &|v, n| v == "Helper" && n == "GetV")
     }
 
     /// The syntax of a column source (corpus:report:"RPT DecCol Stored" `D05`, corpus:report:"RPT DecCol Stored" `Row.D05`, corpus:report:"RPT DecCol Memory"
@@ -2236,7 +2236,7 @@ mod tests {
     /// corpus:"RPT DecRound Source Tests").
     #[test]
     fn a_column_source_is_a_name_two_names_or_other() {
-        use ir::SourceSyntax::{Member, Name, Other};
+        use ir::SourceSyntax::{Call, Member, Name, Other};
         for (source, want) in [
             ("D05", Name),
             ("\"Quantity Invoiced\"", Name),
@@ -2248,8 +2248,11 @@ mod tests {
             ("(V)", Other),
             ("-V", Other),
             ("Arr[1]", Other),
-            ("GetV()", Other),
-            ("Helper.GetV()", Other),
+            ("GetV()", Call),
+            ("Helper.GetV()", Call),
+            ("Other()", Other),
+            ("Helper.Other()", Other),
+            ("Foo.GetV()", Other),
             ("A.B.C", Other),
             ("1.5", Other),
             ("'text'", Other),
