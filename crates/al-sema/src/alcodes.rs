@@ -286,7 +286,7 @@ pub const NOT_CHECKED: &[(&str, &str)] = &[
     ),
     (
         "AL0797",
-        "reported only for a Record variable, parameter or return value by plain name or id (alcodes/moved_stub_variables.rs) and `Database::` by name (check/infer.rs) that finds a Moved stub from an app that names the stub's app and does not see the live table's app (cases 4120 to 4132 and 4136 to 4138 of corpus pull request 1939, assumption `moved-table-stub-of-dependency`); a member of the stub only (4139) is checked against the live table",
+        "reported only for a Record variable, parameter or return value by plain name or id (alcodes/moved_stub_variables.rs) and `Database::` by name (check/infer.rs) that finds a Moved stub from an app that names the stub's app and does not see the live table's app (cases 4120 to 4132 and 4136 to 4138 of corpus pull request 1939, assumption `moved-table-stub-of-dependency`); a member of the stub only (4139) is checked against the live table; a table that is Moved, with a `MovedTo`, that the naming app sees and no table of its name is in view, named by a relation, a formula, a data item, a Permissions entry of a table, page, XmlPort, query, codeunit, report or permission set, a SourceTable, a TableNo, a Record type or `Database::` (alcodes/moved_table_references.rs, `Workspace::moved_table_named`; the shapes listed under assumption `moved-table-without-live-app`), not when the table that holds a Record variable, relation, formula or Permissions entry is Moved, nor when the field that holds it is Moved, and `Database::` follows the member that holds it alone (`Naming::held_at`, `Workspace::judged_by_holder`); not for an id in a relation, a formula or `Database::` (a syntax error), and not for an app in view that is not loaded",
     ),
     (
         "AL0185",
@@ -677,6 +677,7 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
             keyword_option_members::check(ws, oi, &obj, &types, &mut out);
         }
         keyword_member_names::check(ws, oi, &obj, &mut out);
+        moved_table_references::check(ws, oi, &obj, &mut out);
         match o.kind {
             ObjKind::XmlPort => xmlport_elements(ws, o.file, obj.sections(), &unread, &mut out),
             ObjKind::PageExtension => {
@@ -2728,6 +2729,7 @@ mod member_order;
 mod var_recovery;
 pub(crate) use member_order::Unread;
 mod moved_stub_variables;
+mod moved_table_references;
 mod page_layout_properties;
 mod page_views;
 mod permissions_property;

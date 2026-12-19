@@ -5,13 +5,91 @@
 //! clash of the pair, `pick_real` resolves to the dependency's table, `lower/assemble.rs` puts the
 //! assumption on `ir::Program::assumes` (marked for every test). Entry points: `moved_table_of_dependency`.
 
-use super::{AppKind, Diagnostic, ObjKind, Workspace};
+use super::{AppKind, Diagnostic, ObjKind, Workspace, fold_name};
+use al_syntax::{SyntaxKind, SyntaxNode, ast};
 
 /// An AR0001 clash of `object` with the earlier objects `with` (`Workspace::add_object`), reported as `diagnostic`.
 pub(super) struct Duplicate {
     pub object: usize,
     pub with: Vec<usize>,
     pub diagnostic: Diagnostic,
+}
+
+/// What holds a name that finds a table (`Workspace::moved_table_named`).
+#[derive(Clone)]
+pub(crate) enum Holder {
+    /// The object: a property, a variable section, a procedure, an attribute.
+    Object,
+    /// The field, control, action or `modify` block that contains the name (its trigger, its relation or formula), with its
+    /// `ObsoleteState` as written.
+    Member(Option<String>),
+    /// A `modify` block of the field `field`, which carries no state of its own (`has_state`: it sets one, which the compiler
+    /// answers with AL0246 before anything else, 5620 to 5622). The state of the base field decides (5623 to 5628).
+    Modify { field: String, has_state: bool },
+}
+
+/// How a name that finds a table is written and what holds it (`Workspace::moved_table_named`).
+pub(crate) struct Naming {
+    /// The name carries its namespace (`Ns."Name"`).
+    pub qualified: bool,
+    /// The name is a table id (`Record 50100`, `SourceTable = 50100`).
+    pub by_id: bool,
+    /// The name follows `Database::` (or an `EventSubscriber`'s `Database::`): a qualified name finds AL0797 there too, and
+    /// the member that holds it excuses it alone (the object's `Moved` state does not).
+    pub database_const: bool,
+    /// What holds the name.
+    pub holder: Holder,
+}
+
+impl Naming {
+    /// A name written as `parts` (the parts of `Ns."Name"` or one part), held by the object.
+    pub(crate) fn of_parts(parts: &[String]) -> Self {
+        Naming {
+            qualified: parts.len() > 1,
+            by_id: parts.len() == 1 && parts[0].parse::<u32>().is_ok(),
+            database_const: false,
+            holder: Holder::Object,
+        }
+    }
+
+    /// The same, held by the member that contains `node`: the nearest enclosing section (a field, a page control or action, a
+    /// `modify` block), whose own `ObsoleteState` counts; a `modify` block's is that of its base field
+    /// ([`Self::judged_by_holder`]). The one place that reads the holder, so that a relation, a formula, a variable and
+    /// `Database::` in a trigger all get it.
+    pub(crate) fn held_at(self, node: &SyntaxNode) -> Self {
+        let holder = node
+            .ancestors()
+            .find_map(ast::Section::cast)
+            .map_or(Holder::Object, |section| {
+                let own = section
+                    .properties()
+                    .find(|p| p.name().eq_ignore_ascii_case("ObsoleteState"))
+                    .map(|p| p.value_text().trim().to_string());
+                // A name in a trigger of a `modify` block follows its base field; a relation or a formula there is the
+                // block's own (5572, 5578: AL0797 whatever state the block sets, which AL0246 does not hide).
+                let in_trigger = node
+                    .ancestors()
+                    .take_while(|n| n.kind() != SyntaxKind::Section)
+                    .any(|n| n.kind() == SyntaxKind::Trigger);
+                if in_trigger && section.name().eq_ignore_ascii_case("modify") {
+                    Holder::Modify {
+                        field: section.args().into_iter().next().unwrap_or_default(),
+                        has_state: own.is_some(),
+                    }
+                } else {
+                    Holder::Member(own.filter(|_| !section.name().eq_ignore_ascii_case("modify")))
+                }
+            });
+        Naming { holder, ..self }
+    }
+
+    /// The same, written after `Database::`.
+    pub(crate) fn after_database(self) -> Self {
+        Naming {
+            database_const: true,
+            ..self
+        }
+    }
 }
 
 impl Workspace {
@@ -89,16 +167,130 @@ impl Workspace {
         if !self.binds_moved_stub(self.files[file].app, stub) {
             return None;
         }
+        Some(self.moved_message(stub))
+    }
+
+    /// The AL0797 text of the Moved table `stub`: `Table 'X' is moved. ` and then `Reason: R.` and `Tag: T.` for its
+    /// `ObsoleteReason` and `ObsoleteTag`, each when it sets it, joined by a space (corpus PR 1939, must-not-compile 4120
+    /// both, 4136 no reason, 4137 no tag, 4138 neither: the text ends in the space).
+    fn moved_message(&self, stub: usize) -> String {
         let text = |name: &str| Some(self.object_property(stub, name)?.trim_matches('\'').replace("''", "'"));
         let parts: Vec<String> = [("Reason", "ObsoleteReason"), ("Tag", "ObsoleteTag")]
             .into_iter()
             .filter_map(|(label, property)| Some(format!("{label}: {}.", text(property)?)))
             .collect();
-        Some(format!(
-            "Table '{}' is moved. {}",
-            self.objects[stub].name,
-            parts.join(" ")
-        ))
+        format!("Table '{}' is moved. {}", self.objects[stub].name, parts.join(" "))
+    }
+
+    /// AL0797 for object `from` (a workspace object) that names table `found` in the way `naming` says:
+    /// [`Self::moved_stub_named_alone`] first, then [`Self::moved_without_live_app`]. The one answer of every site that
+    /// resolves a table name (a Record type, `Database::`, a `TableRelation`, a CalcFormula, a `SourceTable`, a data item,
+    /// a `TableNo`, a `Permissions` entry); the caller only says how the name is written and who holds it.
+    pub(crate) fn moved_table_named(&self, from: usize, found: usize, naming: &Naming) -> Option<String> {
+        // 4133 and 4134 of corpus PR 1939 and the matrix of assumption `moved-table-without-live-app`: a name written with
+        // its namespace compiles at every site but `Database::`.
+        if naming.qualified && !naming.database_const {
+            return None;
+        }
+        self.moved_stub_named_alone(self.objects[from].file, found)
+            .or_else(|| self.moved_without_live_app(from, found, naming))
+    }
+
+    /// The AL0797 text for object `from` naming table `target`, when every fact of the measured shape holds
+    /// (assumption `moved-table-without-live-app`; al-runner issue 10956; the matrix of the compiler on BC 27, 28 and 29,
+    /// each fact the same on all three, in the PR's table):
+    /// - `target` is a table with `ObsoleteState = Moved` and a `MovedTo`; its `ObsoleteReason` and `ObsoleteTag` only
+    ///   shape the text ([`Self::moved_message`]: the compiler's text without a reason or a tag);
+    /// - `from`'s app is the app of `target` or names it as a dependency, or an app that propagates it ([`Self::sees_on_bc`]
+    ///   is `Some(true)`; a dependency one level down that does not propagate gives AL0185, not AL0797);
+    /// - no other table of the same name (of the same id, when the name is an id) is in `from`'s view: every app that
+    ///   declares one is known not to be seen ([`Self::sees_on_bc`] is `Some(false)`). The name then finds that table.
+    ///   `MovedTo` does not decide: a table of the same name finds no AL0797 whichever app `MovedTo` names, and with none
+    ///   the compiler reports AL0797 also when the app `MovedTo` names is seen;
+    /// - the holder of the name is judged ([`Self::judged_by_holder`]): the compiler accepts the name in an object or a
+    ///   field that is itself Moved.
+    ///
+    /// Every other shape (another obsolete state of the target, no `MovedTo`, an app on the way that is not loaded or
+    /// whose manifest was not read) is `None`: main's result.
+    pub(crate) fn moved_without_live_app(&self, from: usize, target: usize, naming: &Naming) -> Option<String> {
+        let f = &self.objects[from];
+        let pinned = self.is_moved_table(target)
+            && self.judged_by_holder(from, naming)
+            && self.alone_in_view(f.app, target, naming.by_id);
+        pinned.then(|| self.moved_message(target))
+    }
+
+    /// Whether app `from` sees table `target` by BC's rule ([`Self::sees_on_bc`]) and no other table of its name (of its id,
+    /// when the name is an id) is in `from`'s view: every app that declares one is known not to be seen (and no app in view is missing: it may declare one). The name then
+    /// finds `target`.
+    pub(super) fn alone_in_view(&self, from: usize, target: usize, by_id: bool) -> bool {
+        let t = &self.objects[target];
+        self.sees_on_bc(from, t.app) == Some(true)
+            && !self.has_unloaded_dependency(from)
+            && self.objects.iter().enumerate().all(|(j, o)| {
+                let same = o.kind == ObjKind::Table
+                    && (o.name.eq_ignore_ascii_case(&t.name) || (by_id && o.id.is_some() && o.id == t.id));
+                j == target || !same || self.sees_on_bc(from, o.app) == Some(false)
+            })
+    }
+
+    /// Whether the holder of `naming` is in a state the compiler judges the name in (the matrix of assumption
+    /// `moved-table-without-live-app`, same on BC 27, 28 and 29): a Record variable, parameter, return value, relation and
+    /// formula compile in a Moved table or a Moved field and nowhere else; `Database::` in a member's trigger compiles in a
+    /// Moved member only, so a field of a Moved table that is not Moved gives AL0797.
+    fn judged_by_holder(&self, from: usize, naming: &Naming) -> bool {
+        let object = Self::reports_in_state(self.object_property(from, "ObsoleteState").as_deref());
+        match &naming.holder {
+            Holder::Object => object,
+            Holder::Member(state) if naming.database_const => Self::reports_in_state(state.as_deref()),
+            Holder::Member(state) => object && Self::reports_in_state(state.as_deref()),
+            // 5623 to 5628, a modify block of a field of a table: the state of the base field. A Record variable gives AL0797
+            // in each state; `Database::` in none but `Removed`, which AL0433 hides (5626). A base field that is not a field
+            // of the extended table (a field of another extension, a page control) was not measured: main's result.
+            Holder::Modify { field, has_state } => {
+                !has_state
+                    && self.modified_field_state(from, field).is_some_and(|state| {
+                        let state = state.as_deref();
+                        if naming.database_const {
+                            state.is_none_or(|s| !s.eq_ignore_ascii_case("Removed"))
+                                && Self::reports_in_state_or_moved(state)
+                        } else {
+                            object && Self::reports_in_state_or_moved(state)
+                        }
+                    })
+            }
+        }
+    }
+
+    /// Whether `ObsoleteState` is one the matrix measured on a field: none, `Pending`, `Removed` or `Moved`.
+    fn reports_in_state_or_moved(state: Option<&str>) -> bool {
+        state.is_none_or(|s| Self::reports_in_state(Some(s)) || s.eq_ignore_ascii_case("Moved"))
+    }
+
+    /// The `ObsoleteState` as written of the field `field` that table extension `ext` modifies, when `ext` extends a table that
+    /// declares the field (`None`: it is not one). The inner `None` is a field with no state.
+    fn modified_field_state(&self, ext: usize, field: &str) -> Option<Option<String>> {
+        if self.objects[ext].kind != ObjKind::TableExtension {
+            return None;
+        }
+        let table = self.extension_target(ext)?;
+        ast::sections_in(self.object_ast(table).syntax())
+            .into_iter()
+            .find(|f| {
+                f.name().eq_ignore_ascii_case("field") && f.args().get(1).is_some_and(|n| n.eq_ignore_ascii_case(field))
+            })
+            .map(|f| {
+                f.properties()
+                    .find(|p| p.name().eq_ignore_ascii_case("ObsoleteState"))
+                    .map(|p| p.value_text().trim().to_string())
+            })
+    }
+
+    /// Whether a name inside an object or a member with this `ObsoleteState` is judged: none, `Pending` and `Removed` give
+    /// AL0797 and `Moved` compiles (the matrix: a table, a table field and a table extension's field with each state; no
+    /// other object kind takes `Moved`, AL0169, AL0124). Any other value is not judged.
+    fn reports_in_state(state: Option<&str>) -> bool {
+        state.is_none_or(|s| s.eq_ignore_ascii_case("Pending") || s.eq_ignore_ascii_case("Removed"))
     }
 
     /// Whether a name written in app `from` that finds table `stub` binds it: `stub` is the Moved stub of a pair
@@ -112,6 +304,79 @@ impl Workspace {
         };
         self.sees_on_bc(from, self.objects[stub].app) == Some(true)
             && self.sees_on_bc(from, self.objects[live].app) == Some(false)
+    }
+
+    /// Whether table `i` is one the matrix of assumption `moved-table-without-live-app` measured: a table with
+    /// `ObsoleteState = Moved` and a `MovedTo`.
+    fn is_moved_table(&self, i: usize) -> bool {
+        self.objects[i].kind == ObjKind::Table
+            && self
+                .object_property(i, "ObsoleteState")
+                .is_some_and(|s| s.eq_ignore_ascii_case("Moved"))
+            && self.object_property(i, "MovedTo").is_some()
+    }
+
+    /// Whether a name written in app `from` that finds table `moved` binds it: it is a Moved table with a `MovedTo` that
+    /// is alone in `from`'s view ([`Self::alone_in_view`]; assumption `moved-table-without-live-app`, must-not-compile
+    /// 5583 and 5585). A table of its name that the runner's wider view finds is not in BC's. `by_id`: the name is an id.
+    pub(crate) fn binds_moved_table(&self, from: usize, moved: usize, by_id: bool) -> bool {
+        self.is_moved_table(moved) && self.alone_in_view(from, moved, by_id)
+    }
+
+    /// Whether the text of a file of app `from` can hold a name of table `table`: its name as written in source (a `"` is
+    /// doubled; its id when `by_id`) is written anywhere, folded like [`fold_name`], the fold of `by_name`; in the file that
+    /// declares the table, one more time than the declaration. A superset of the name sites on purpose: the flag of
+    /// [`Self::binds_moved_table_over_unseen`] is set before any name is resolved (a cached run resolves none of them), so
+    /// it reads the text and never misses a name. An app with no such text binds nothing.
+    fn names_table(&self, from: usize, table: usize, by_id: bool) -> bool {
+        let t = &self.objects[table];
+        let needle = match (by_id, t.id) {
+            (true, Some(id)) => id.to_string(),
+            _ => fold_name(&t.name.replace('"', "\"\"")),
+        };
+        self.files
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| f.app == from)
+            .any(|(fi, _)| {
+                let declared = usize::from(fi == t.file);
+                let text = fold_name(self.text(fi));
+                // Overlapping matches, as a superset.
+                (0..text.len())
+                    .filter(|&i| text.is_char_boundary(i) && text[i..].starts_with(&needle))
+                    .nth(declared)
+                    .is_some()
+            })
+    }
+
+    /// Whether a name of the workspace binds a Moved table where main bound another table: the Moved table is alone in an
+    /// app's view ([`Self::binds_moved_table`]) and the runner's wider view finds a table of the same name or id in an app
+    /// that BC does not let that app see, and a file of that app names the table ([`Self::names_table`]). Where such a name compiles (a namespace-qualified name, a name held by a Moved table
+    /// or field) the binding is the compiler's and its run-time behavior is not measured: the program is flagged (assumption
+    /// `moved-table-without-live-app`, `lower/assemble.rs`). Where it does not compile the program is refused first.
+    pub fn binds_moved_table_over_unseen(&self) -> bool {
+        let by_id = self
+            .by_id
+            .iter()
+            .filter(|(k, v)| k.0 == ObjKind::Table && v.len() > 1)
+            .map(|(_, v)| (true, v));
+        let by_name = self
+            .by_name
+            .iter()
+            .filter(|(k, v)| k.0 == ObjKind::Table && v.len() > 1)
+            .map(|(_, v)| (false, v));
+        by_id.chain(by_name).any(|(by_id, group)| {
+            group.iter().any(|&moved| {
+                self.is_moved_table(moved)
+                    && (0..self.apps.len()).any(|from| {
+                        self.binds_moved_table(from, moved, by_id)
+                            && self.names_table(from, moved, by_id)
+                            && group
+                                .iter()
+                                .any(|&o| o != moved && self.sees(from, self.objects[o].app))
+                    })
+            })
+        })
     }
 
     /// Sets `propagateDependencies` of the apps whose manifest the caller read: (app id, value).
@@ -129,9 +394,19 @@ impl Workspace {
         if from == target || self.declares_dependency(from, target_id) {
             return Some(true);
         }
-        let index = |id: &String| self.apps.iter().position(|a| a.id.eq_ignore_ascii_case(id));
-        let mut stack: Vec<usize> = self.apps[from].dependencies.iter().filter_map(index).collect();
-        let (mut seen, mut unknown) = (Vec::new(), false);
+        // The loaded apps `app` names, and whether it names one that is not loaded (that one may propagate anything: the
+        // rule of `has_unloaded_dependency`, with the apps `from` sees deciding about the aggregate).
+        let sees_base = self.visible_has_base_application(&self.visible[from]);
+        let dependencies = |app: usize| {
+            let ids = &self.apps[app].dependencies;
+            let loaded: Vec<usize> = ids
+                .iter()
+                .filter_map(|id| self.apps.iter().position(|a| a.id.eq_ignore_ascii_case(id)))
+                .collect();
+            (loaded, self.names_unloaded(ids, sees_base))
+        };
+        let (mut stack, mut unknown) = dependencies(from);
+        let mut seen = Vec::new();
         while let Some(d) = stack.pop() {
             if seen.contains(&d) {
                 continue;
@@ -144,9 +419,13 @@ impl Workspace {
                 .map(|&(_, p)| p);
             match propagates {
                 Some(true) if self.declares_dependency(d, target_id) => return Some(true),
-                Some(true) => stack.extend(self.apps[d].dependencies.iter().filter_map(index)),
+                Some(true) => {
+                    let (loaded, unloaded) = dependencies(d);
+                    stack.extend(loaded);
+                    unknown |= unloaded;
+                }
                 Some(false) => {}
-                None => unknown |= self.visible[d].contains(&target),
+                None => unknown |= self.visible[d].contains(&target) || dependencies(d).1,
             }
         }
         (!unknown).then_some(false)

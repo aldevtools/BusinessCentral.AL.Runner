@@ -938,6 +938,8 @@ fn program_assumes(ws: &Workspace) -> Vec<al_builtins::assumptions::Assumption> 
     [
         ws.has_moved_table_stub()
             .then_some(Assumption::MovedTableStubOfDependency),
+        ws.binds_moved_table_over_unseen()
+            .then_some(Assumption::MovedTableWithoutLiveApp),
         ws.has_verbatim_literal_in_metadata()
             .then_some(Assumption::VerbatimLiteralPositions),
     ]
