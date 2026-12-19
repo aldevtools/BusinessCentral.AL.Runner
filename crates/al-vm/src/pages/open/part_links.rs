@@ -144,7 +144,7 @@ impl Session {
             .host
             .as_ref()
             .and_then(|(h, _)| h.upgrade())
-            .is_some_and(|h| h.borrow().no_row.shows_blank() && h.borrow().host.is_none())
+            .is_some_and(|h| h.borrow().no_row() != crate::pages::blank_record::NoRow::Off && h.borrow().host.is_none())
             && !rec.borrow().temporary;
         for (n, validate) in [true, false, true].into_iter().take(runs).enumerate() {
             let first = n == 0;

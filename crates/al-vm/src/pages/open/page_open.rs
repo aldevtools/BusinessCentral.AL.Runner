@@ -349,7 +349,7 @@ impl Session {
             s.focus_in_row = false;
             s.errors = Vec::new();
             s.trigger_errors = Vec::new();
-            s.no_row = Default::default();
+            s.set_no_row(crate::pages::blank_record::NoRow::Off);
             s.reset_empty_open();
             s.refused = false;
             s.pending = None;
@@ -947,8 +947,8 @@ impl Session {
             // (corpus:"LT OpenNew FindRecord", a card and a list, empty and with rows).
             self.ret_used = true;
             let rec = self.page_rec(st);
-            self.record_op(RecordOp::FindLast, &rec, &mut [])?;
-            self.open_new_draft(st)?;
+            let last = self.record_op(RecordOp::FindLast, &rec, &mut [])?;
+            self.open_new_draft(st, !matches!(last, Value::Boolean(true)))?;
             st.borrow_mut().draft_from_open = true;
             return Ok(());
         }

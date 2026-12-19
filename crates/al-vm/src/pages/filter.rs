@@ -294,7 +294,7 @@ impl Session {
             let new_mode = st.borrow().mode == PageMode::New && self.has_source(st);
             // A list whose landing held the error of OnNewRecord stands on the blank record and lands no second time (corpus branch
             // p1218-blank-row-r5 T_L_0.al `Edit_err_s2nf_FILT_F`: `<FILT>;New(0|);<F>`, probe PR 2392).
-            let held = st.borrow().no_row == super::blank_record::NoRow::Held;
+            let held = st.borrow().no_row() == super::blank_record::NoRow::Held;
             if new_mode || (st.borrow().new_line && self.is_list(st) && !held) {
                 if new_mode {
                     self.start_draft(st, false)?;

@@ -1748,7 +1748,7 @@ impl Session {
                 s.cursor = Cursor::Row;
                 s.draft = false;
                 s.dirty = false;
-                s.no_row = Default::default();
+                s.set_no_row(super::blank_record::NoRow::Off);
             }
             for r in rows.iter().chain([&rows[0], &rows[0]]) {
                 rec.borrow_mut().fields = r.clone();
@@ -1797,7 +1797,7 @@ impl Session {
             s.cursor = Cursor::Row;
             s.draft = false;
             s.dirty = false;
-            s.no_row = Default::default();
+            s.set_no_row(super::blank_record::NoRow::Off);
         }
         if shape == EmptyShape::ViewCard {
             self.set_xrec(st);

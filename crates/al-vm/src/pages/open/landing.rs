@@ -1,4 +1,5 @@
 use super::*;
+use super::super::blank_record::{Cause, NoRow};
 use al_builtins::record_op::RecordOp;
 
 /// How `land_on_new_line_staged` ended.
@@ -63,6 +64,19 @@ impl Session {
             kind,
             LookupKind::Variable | LookupKind::StaticRunModal | LookupKind::Relation
         ) && self.is_list_page(st)
+    }
+
+    /// Whether a repeater of the page declares `Editable` with anything but the literal `true`.
+    pub(in crate::pages) fn repeater_says_editable(&self, st: &St) -> bool {
+        let engine = self.engine();
+        page_of(&engine, st).controls.iter().any(|c| {
+            c.kind == ir::ControlKind::Repeater
+                && match c.prop("editable") {
+                    Some(ir::PropVal::Lit(v)) => !v.trim().eq_ignore_ascii_case("true"),
+                    Some(_) => true,
+                    None => false,
+                }
+        })
     }
 
     // ---- rows ---------------------------------------------------------------------------
@@ -230,6 +244,7 @@ impl Session {
     /// first of the view starts a window that does not begin at the view's start.
     pub(in crate::pages) fn page_first_row_from(&mut self, st: &St, which: &str, handed: bool) -> Result<(), Signal> {
         st.borrow_mut().find_window_at_view_start = false;
+        st.borrow_mut().drop_held();
         self.end_empty_list_landing(st);
         self.clear_served_part(st);
         // The first row of the view, to tell whether a `=><` landed on it (a copy of the record, so the page's own is not moved).
@@ -254,6 +269,8 @@ impl Session {
         // (`runs_on_blank_record`): :2720 R6920_DocAfterGet_BlankRows_OpenEdit_VisibleFirst, :3578
         // R6920_CardOpenPage_BlankRows_OpenEdit_EditableFirst and the other R6920_*_BlankRows_OpenEdit_* tests `description=[]`,
         // `open=[] fired at least once: LP.OnNewRecord` as without rows (:2727, :2733).
+        // The open's own read is the first read of the page; a later one follows a test filter (`blank_record.rs` `Cause`).
+        let cause = if st.borrow().before_first_open_row { Cause::Open } else { Cause::Filter };
         let engine = self.engine();
         let part_temporary = self.page_rec(st).borrow().temporary;
         let host_shows_no_row_as = |view: bool| {
@@ -268,7 +285,7 @@ impl Session {
                     } else {
                         // Pinned for a part linked by a field to the host's table, over a table of its own (the R6920 pages);
                         // an unlinked or temporary part of such a host keeps what it was handed, as before.
-                        hb.no_row.shows_blank()
+                        hb.no_row() != NoRow::Off
                             && !part_temporary
                             && page_of(&engine, &h).controls[c]
                                 .part_link
@@ -348,8 +365,8 @@ impl Session {
         } else if let Some(cell) = self.empty_view_open_cell(st)? {
             // A measured open over an empty view (`empty_view_open.rs`, al-runner issue 10118).
             self.open_empty_view_cell(st, cell)
-        } else if self.land_over_empty_view(st)? {
-            // The landing of a top-level page over an empty view (`blank_record.rs`, rules R1-R3).
+        } else if self.land_over_empty_view(st, cause)? {
+            // The landing of a top-level page over an empty view (`blank_record.rs`).
             self.populate_expressions(st)
         } else if st.borrow().new_line {
             // After the failed step of `failed_step_blank.rs` the page shows the new-row line one time fewer.

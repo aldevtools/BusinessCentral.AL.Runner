@@ -1,106 +1,206 @@
-//! A page over an empty view: whether it lands on a blank record, how often, and the state it is in afterwards (al-runner issue
-//! 6924, corpus branch p1218-blank-row-r5, tests/al-language/pages/newrecord-blank-row/r5, assumption `blank-record-landing`).
-//! This module owns `PageState::no_row` and the landing rules R1-R3 of the design (handoffs/redesign-10950-1218.md); the open
-//! (`open/landing.rs`) and the test filter (`filter.rs`) reach it through `page_first_row_from` and hold no rule of their own.
+//! A page over an empty view: whether it lands on a blank record, how often, what it shows afterwards, and what the test
+//! can call on it (al-runner issue 6924, corpus PR 2392 and corpus branch p1219-probe-train, tests/al-language/pages/
+//! newrecord-blank-row-shapes; assumptions `blank-record-landing`, `new-record-error-held`, `new-record-abort`).
+//! This module owns `PageState::no_row` and every rule about it; `open/landing.rs` (open and filter), `rows.rs` (First) and
+//! `dirty_step.rs` (the test's calls) reach it through `land_over_empty_view`, `first_on_no_row` and `call_on_held`.
 //!
-//! - R1, who lands: a top-level page over a source, not a tree, not a lookup, opened with Edit (or View on a Worksheet), lands only when
-//!   it is editable as a whole (no page `Editable = false`, no `CurrPage.Editable(false)`). Otherwise no trigger runs
-//!   (`NoRow::NotLanded`). InsertAllowed, SourceTableTemporary, the repeater's Editable and rows outside the view do not change that.
-//! - R2, one landing: OnFindRecord, a re-initialized record, OnNewRecord (page, subscriber, extension) and OnAfterGetCurrRecord, then the
-//!   page shows a blank record (`NoRow::Blank`), on every page type.
-//! - R3, a new row: a list-like page (List, Worksheet, ListPlus with a repeater) whose repeater is editable and whose InsertAllowed is not
-//!   false runs the landing a second time, without a second OnFindRecord, and stands on the new row. A repeater with Editable false
-//!   (literal or variable) or InsertAllowed = false stays blank after one run.
-//!
-//! - R13/R14, the error an OnNewRecord raises while landing: held (`Held`) or the page's abort (`land_blank_record`, `landing_abort`).
-//! - R4, First on the blank record (`first_in_blank_list`, `first_on_blank_card`); the other calls on a held record
-//!   (`call_on_held_record`) answer as measured or refuse.
+//! - `NoRow`: `Off` (a row, the new-row line, or no landing ran), `Blank` (one quiet landing ran: the fields read blank), `Held`
+//!   (OnNewRecord raised `Dialog`, the open returned ok, the error is the last error).
+//! - `facts`, `LANDINGS`: how often BC runs the landing for a page; `main_runs`: what main ran, so a shape no cell measured
+//!   keeps main's count (`measured`).
 use super::open::{Landing, RepeaterLine};
 use super::pinned_shape::TestCall;
 use super::*;
 use al_builtins::page_op::PageMethod;
 
-/// What a page shows over a view with no row, and what ran to get there.
+/// What a page shows when its view holds no row.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum NoRow {
-    /// A row or the new-row line is shown, or the page never opened over an empty view.
+    /// A row or the new-row line is shown, or no landing ran.
     #[default]
-    None,
-    /// The view is empty and no landing ran (the page is not editable as a whole, R1).
-    NotLanded,
-    /// A landing ran and the page shows a blank record: the fields read blank and are not editable.
+    Off,
+    /// One quiet landing ran; the fields read blank (a Card: not editable; a list: the repeater's Editable).
     Blank,
-    /// `Blank`, and OnNewRecord raised: the error is the last error and the page takes no insert.
+    /// OnNewRecord raised `Dialog`: the error is the last error, the page holds no record and takes no insert.
     Held,
 }
 
-impl NoRow {
-    /// The page shows a blank record, `Blank` or `Held`.
-    pub fn shows_blank(self) -> bool {
-        matches!(self, NoRow::Blank | NoRow::Held)
-    }
-}
-
-/// What an error of the landing's own OnNewRecord does.
-enum Raised {
-    /// R13: the error is the last error and the open succeeds.
-    Held,
-    /// R14: the page is gone.
-    Abort,
-}
-
-/// How often the landing runs over an empty view.
+/// Why the landing runs: the open, a read after a test filter, or First on a blank record.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Plan {
-    /// R1: no landing.
-    Skip,
-    /// R2: one run, the page shows a blank record.
-    Once,
-    /// R3: two runs, the page stands on the new row.
-    Twice,
+pub(in crate::pages) enum Cause {
+    Open,
+    Filter,
+    First,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    /// Card, Document, or ListPlus without a repeater.
+    Card,
+    List,
+    Worksheet,
+    /// ListPlus with a repeater.
+    ListPlus,
+}
+
+/// The facts of a page the landing rules read.
+struct Facts {
+    kind: Kind,
+    mode: PageMode,
+    editable: bool,
+    repeater: RepeaterLine,
+    insert: bool,
+    new_line: bool,
+    /// Main's `repeater_says_editable`: the repeater declares Editable with anything but the literal true.
+    repeater_declares_editable: bool,
+}
+
+/// How often BC runs OnNewRecord at the landing over an empty view, by page: (kind, also when opened for view, repeater, InsertAllowed
+/// (None: any), runs, pin). Corpus PR 2392 file:line are in the entries of `blank-record-landing`; cells of the branch p1219-probe-train.
+const LANDINGS: &[(Kind, bool, RepeaterLine, Option<bool>, u8)] = &[
+    (Kind::Card, false, RepeaterLine::Free, None, 1), // TestBlankRowCardPlain, BRY C0_*_Quiet_*
+    (Kind::List, false, RepeaterLine::Free, Some(true), 2), // TestBlankRowListPlain, BRY LFind_PageRun_Quiet_First
+    (Kind::List, false, RepeaterLine::Free, Some(false), 1), // TestBlankRowListInsertNotAllowed, BRY LNIT_PageRun_*_Quiet_First
+    (Kind::List, false, RepeaterLine::Denied, None, 1), // TestBlankRowListEditableLiteralFalse, BRY LNIF_OpenEdit_*, LDen_*
+    (Kind::Worksheet, true, RepeaterLine::Free, Some(true), 2), // TestBlankRowWorksheetPlain, BRY W0_*_Quiet_*
+    (Kind::Worksheet, true, RepeaterLine::Free, Some(false), 1), // BRY WNIT_OpenView_*_Quiet_First
+    (Kind::Worksheet, true, RepeaterLine::Denied, None, 1), // TestBlankRowWorksheetEditableLiteralFalse, BRY WNIF_*, WDen_*
+    (Kind::ListPlus, false, RepeaterLine::Free, Some(true), 2), // TestBlankRowListPlusPlain, BRY XFind_PageRun_Quiet_First
+    (Kind::ListPlus, false, RepeaterLine::Free, Some(false), 1), // TestBlankRowListPlusInsertNotAllowed
+    (Kind::ListPlus, false, RepeaterLine::Denied, None, 1), // TestBlankRowListPlusEditableLiteralFalse
+];
+
+/// BC's count for `f`: `Some(0)` for a page that is not editable as a whole (TestBlankRow*PageEditableFalse,
+/// BRY CPgEd_*), the `LANDINGS` row, `None` for a shape no row names (also a two-run row without the new-row line).
+fn bc_runs(f: &Facts) -> Option<u8> {
+    if !f.editable {
+        return Some(0);
+    }
+    let view = f.mode == PageMode::View;
+    let runs = LANDINGS
+        .iter()
+        .find(|(k, v, r, i, _)| *k == f.kind && (!view || *v) && *r == f.repeater && i.is_none_or(|i| i == f.insert))?
+        .4;
+    (runs < 2 || f.new_line).then_some(runs)
+}
+
+/// What main ran for `f`: the branch chain of `page_first_row_from` before this module (`new_line`, `runs_on_blank_record`,
+/// `list_without_line_on_empty_view`). First on a blank record ran nothing.
+fn main_runs(f: &Facts, cause: Cause) -> u8 {
+    let edit = f.mode == PageMode::Edit;
+    let card = f.kind == Kind::Card;
+    if cause == Cause::First {
+        0
+    } else if f.new_line && !card {
+        2
+    } else if edit
+        && (card
+            || (f.kind == Kind::Worksheet && !f.insert && !f.repeater_declares_editable)
+            || (f.kind == Kind::List && f.repeater == RepeaterLine::Denied && !f.new_line))
+    {
+        1
+    } else {
+        0
+    }
 }
 
 impl Session {
-    /// The landing of a page over an empty view, when this module owns the page (`Ok(true)`: it ran or was skipped, and the caller
-    /// has nothing left to do but read the expressions). `Ok(false)`: a part, a lookup, a tree, a page without source, another page
-    /// type or mode, a repeater whose Editable is an expression, the failed-step line of `failed_step_blank.rs`: main's branches follow.
-    pub(super) fn land_over_empty_view(&mut self, st: &St) -> Result<bool, Signal> {
-        let Some(plan) = self.blank_record_plan(st)? else {
+    /// The landing of a page over an empty view (`Ok(true)`: it ran or BC runs none, the caller reads the expressions;
+    /// `Ok(false)`: main's later branches follow). A shape BC's count of which no cell measures lands main's count.
+    pub(super) fn land_over_empty_view(&mut self, st: &St, cause: Cause) -> Result<bool, Signal> {
+        let Some(f) = self.facts(st)? else {
             return Ok(false);
         };
-        if plan == Plan::Skip {
-            st.borrow_mut().no_row = NoRow::NotLanded;
-            return Ok(true);
+        let main = main_runs(&f, cause);
+        let measured = self.blank_row_measured(st);
+        let served = bc_runs(&f).filter(|bc| *bc == main || measured);
+        let runs = served.unwrap_or(main);
+        if runs == 0 {
+            return Ok(served.is_some());
         }
-        let held = self.land_blank_record(st)?;
-        if plan == Plan::Once || held {
-            Self::show_blank_record(st, held);
+        let held = self.land_blank_record(st, &f, cause, served.is_some() && measured)?;
+        if runs == 1 || held {
+            st.borrow_mut().set_no_row(if held { NoRow::Held } else { NoRow::Blank });
         } else {
             self.second_new_line_landing(st)?;
         }
-        self.note_landing(st, plan);
+        if served.is_some_and(|bc| bc != main) && self.landing_dispatches_a_body(st) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlankRecordLanding);
+        }
         Ok(true)
     }
 
+    /// The facts of a top-level page this module owns; `None`: a part, a lookup, a tree, a page without source, DelayedInsert,
+    /// an Unknown repeater, the failed-step line, another page type or mode: main's later branches follow.
+    fn facts(&mut self, st: &St) -> Result<Option<Facts>, Signal> {
+        let object = st.borrow().object as usize;
+        let (mode, top_level, lookup, new_line, failed_step) = {
+            let s = st.borrow();
+            (s.mode, s.host.is_none(), s.lookup, s.new_line, s.failed_step.is_some())
+        };
+        let page_type = self.engine.object_facts[object].page_type.clone();
+        let list = self.is_list(st);
+        let kind = match page_type {
+            Some(al_ir::PageType::Card | al_ir::PageType::Document) if !list => Kind::Card,
+            Some(al_ir::PageType::ListPlus) if !list => Kind::Card,
+            Some(al_ir::PageType::List) if list => Kind::List,
+            Some(al_ir::PageType::Worksheet) if list => Kind::Worksheet,
+            Some(al_ir::PageType::ListPlus) => Kind::ListPlus,
+            _ => return Ok(None),
+        };
+        let mode_lands = mode == PageMode::Edit || (mode == PageMode::View && kind == Kind::Worksheet);
+        if !top_level
+            || lookup
+            || !mode_lands
+            || (new_line && failed_step)
+            || !self.has_source(st)
+            || self.tree_indentation(st).is_some()
+            || (kind != Kind::Card && self.page_property_true(st, "DelayedInsert"))
+        {
+            return Ok(None);
+        }
+        let repeater = self.repeater_line(st)?;
+        if repeater == RepeaterLine::Unknown {
+            return Ok(None);
+        }
+        let insert = kind == Kind::Card || !flag_denied(&self.engine(), object, "InsertAllowed")?;
+        Ok(Some(Facts {
+            kind,
+            mode,
+            editable: self.editable_as_a_whole(st),
+            repeater,
+            insert,
+            new_line,
+            repeater_declares_editable: self.repeater_says_editable(st),
+        }))
+    }
+
+    /// The facts the cells hold beyond the page's own: no part control, and a record handed over with no filter or with filters on
+    /// Integer fields only (BRY *_HandedFilter*Blank). A page outside them lands main's count.
+    fn blank_row_measured(&self, st: &St) -> bool {
+        let engine = self.engine();
+        let part_free = st.borrow().parts.is_empty()
+            && !page_of(&engine, st).controls.iter().any(|c| c.kind == ir::ControlKind::Part);
+        let rec = self.page_rec(st);
+        let rec = rec.borrow();
+        let table = engine.program.objects[rec.table as usize].id.and_then(|id| self.table_def(id));
+        part_free
+            && rec.filters.iter().all(|f| {
+                table
+                    .as_ref()
+                    .and_then(|t| t.fields.get(f.field))
+                    .is_some_and(|d| d.ty == RtType::Integer)
+            })
+    }
+
     /// One landing of the blank record: OnFindRecord's record re-initialized, OnNewRecord and its followers. `true`: OnNewRecord
-    /// raised an error that is held (R13): it is the last error (code `Dialog:TargetInvocation`), the landing ends there (no
-    /// subscriber, no extension trigger, no OnAfterGetCurrRecord) and the open succeeds (T_W_5.al:367, T_W_Ext.al:364
-    /// `Edit_err_s0_F_F`). A TestField aborts the page (R14, `landing_abort`). Every other error keeps main's refusal.
-    pub(in crate::pages) fn land_blank_record(&mut self, st: &St) -> Result<bool, Signal> {
+    /// raised an error that is held. An error of the page's own OnNewRecord is held or aborts only when `serve` (the shape and its
+    /// facts are measured); every other error keeps main's refusal.
+    fn land_blank_record(&mut self, st: &St, f: &Facts, cause: Cause, serve: bool) -> Result<bool, Signal> {
         self.pages.failed_trigger = None;
         match self.land_on_new_line_staged(st, false) {
             Ok(Landing::Done) => Ok(false),
-            Ok(Landing::NewRecordFailed(e)) => match self.raise_of_page_new_record(st, &e) {
-                Some(Raised::Held) => {
-                    let mut e = *e;
-                    e.code = "Dialog:TargetInvocation".into();
-                    self.hold_error(e)?;
-                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NewRecordErrorHeld);
-                    Ok(true)
-                }
-                Some(Raised::Abort) => Err(self.landing_abort(st, *e)),
-                None => Self::refuse_empty_view_landing_error(Err(Signal::Error(e))).map(|()| false),
-            },
+            Ok(Landing::NewRecordFailed(e)) => self.hold_or_abort(st, f, cause, serve, e),
             Ok(Landing::NewRecordEventFailed(e) | Landing::StampFailed(e)) => {
                 Self::refuse_empty_view_landing_error(Err(Signal::Error(e))).map(|()| false)
             }
@@ -108,42 +208,94 @@ impl Session {
         }
     }
 
-    /// TestPage.OpenNew: the draft's OnNewRecord. An error with the code Dialog or TestField from the page's own trigger ends the
-    /// page (R14, T_C_0.al:482 `AeNew_err_s0` and the `AeNew_tf`, `AeNew_empty` cells of every page type but a Worksheet, whose
-    /// OpenNew main already refuses): `Page New - <page name> has to close.`, the code `FormAbort:` and the error's own code, no
-    /// close trigger. A page with a Caption keeps main's error (the text is measured without one).
-    pub(in crate::pages) fn open_new_draft(&mut self, st: &St) -> Result<(), Signal> {
+    /// What an error `e` of the landing's OnNewRecord does, by the facts the cells measure: the page's own trigger raised it (not an
+    /// extension's: the frame ends at the page's body), and RunModal reads OnFindRecord only once on a list-like page here, BC twice.
+    /// `Dialog` (`Error(text)`, `Error('')`, `Error(ErrorInfo)`): held, the open succeeds, the code is `Dialog:TargetInvocation`
+    /// (TestBlankRowWorksheetEditableLiteralFalse ErrorText cells, BRY *_ErrorText_*). `TestField` at the open ends the page: the
+    /// test's OpenEdit raises `Page <name> has to close.` with the code `FormAbort:TestField`, RunModal raises the TestField error
+    /// with the code `ClientPageAbort:FormAbort`. A TestField after a filter or on First, a page with a Caption and every other
+    /// route keep main's refusal (the cells end the test there, nothing is assertable).
+    fn hold_or_abort(
+        &mut self,
+        st: &St,
+        f: &Facts,
+        cause: Cause,
+        serve: bool,
+        e: Box<al_builtins::native::AlError>,
+    ) -> Result<bool, Signal> {
+        let object = st.borrow().object as usize;
+        let own = self.pages.failed_trigger.as_ref().is_some_and(|(o, n)| *o as usize == object && n == "onnewrecord");
+        let modal_find = st.borrow().modal && self.declares(st, "onfindrecord") && f.kind != Kind::Card;
+        if !(serve && own) || modal_find {
+            return Self::refuse_empty_view_landing_error(Err(Signal::Error(e))).map(|()| false);
+        }
+        let (modal, page_run, test_page) = {
+            let s = st.borrow();
+            (s.modal, s.page_run.is_some(), s.opened_by_test && !s.lookup && s.host.is_none())
+        };
+        match e.code.as_str() {
+            "Dialog" => {
+                let mut e = *e;
+                e.code = "Dialog:TargetInvocation".into();
+                self.hold_error(e)?;
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NewRecordErrorHeld);
+                Ok(true)
+            }
+            "TestField" if cause == Cause::Open && modal && !page_run => {
+                let mut abort = *e;
+                abort.code = "ClientPageAbort:FormAbort".into();
+                Err(self.abort_landing(st, Signal::Error(Box::new(abort))))
+            }
+            "TestField" if cause == Cause::Open && test_page && !modal && !self.has_caption(object) => {
+                match self.page_close_for_permission(object) {
+                    Signal::Error(mut abort) => {
+                        abort.code = "FormAbort:TestField".into();
+                        Err(self.abort_landing(st, Signal::Error(abort)))
+                    }
+                    other => Err(other),
+                }
+            }
+            _ => Self::refuse_empty_view_landing_error(Err(Signal::Error(e))).map(|()| false),
+        }
+    }
+
+    /// The page is gone: no close trigger runs.
+    fn abort_landing(&mut self, st: &St, abort: Signal) -> Signal {
+        self.mark_closed(st);
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NewRecordAbort);
+        abort
+    }
+
+    /// TestPage.OpenNew: the draft's OnNewRecord. Over an empty view an error with the code Dialog or TestField from the page's own
+    /// trigger ends the page: `Page New - <page name> has to close.`, the code `FormAbort:` and the error's own code, no close
+    /// trigger (TestBlankRow*PageEditableFalse aside, the `AeNew_err_s0` cells of every page type but a Worksheet, whose OpenNew
+    /// main already refuses). A page with a Caption, a temporary source and a view with rows keep main's raw error (the text is
+    /// measured without a caption, on a stored source, over no row).
+    pub(in crate::pages) fn open_new_draft(&mut self, st: &St, view_empty: bool) -> Result<(), Signal> {
         self.pages.failed_trigger = None;
         match self.start_draft(st, false) {
-            // A temporary source keeps main's raw error text; the abort cells measure stored sources only
-            // (corpus:"Confirm No Handler Tests"/Confirm_BoundHandler_PageTrigger_ReplyBeatsDefaultTrue).
             Err(Signal::Error(e))
-                if self.raise_of_page_new_record(st, &e).is_some()
-                    && !self.page_property_true(st, "SourceTableTemporary") =>
+                if view_empty
+                    && matches!(e.code.as_str(), "Dialog" | "TestField")
+                    && self.own_new_record_failed(st)
+                    && !self.page_property_true(st, "SourceTableTemporary")
+                    && !self.has_caption(st.borrow().object as usize) =>
             {
-                let object = st.borrow().object as usize;
-                if self.has_caption(object) {
-                    return Err(Signal::Error(e));
-                }
-                let name = self.engine.program.objects.heads()[object].name.clone();
-                self.mark_closed(st);
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NewRecordAbort);
-                Err(Signal::Error(Box::new(al_builtins::native::AlError {
+                let name = self.engine.program.objects.heads()[st.borrow().object as usize].name.clone();
+                let abort = Signal::Error(Box::new(al_builtins::native::AlError {
                     message: format!("Page New - {name} has to close."),
                     code: format!("FormAbort:{}", e.code),
                     ..Default::default()
-                })))
+                }));
+                Err(self.abort_landing(st, abort))
             }
             other => other,
         }
     }
 
-    /// The page shows the blank record of its landing: no row under the cursor, no draft, held when OnNewRecord raised.
-    fn show_blank_record(st: &St, held: bool) {
-        let mut s = st.borrow_mut();
-        s.cursor = Cursor::None;
-        s.draft = false;
-        s.no_row = if held { NoRow::Held } else { NoRow::Blank };
+    fn own_new_record_failed(&self, st: &St) -> bool {
+        let object = st.borrow().object as usize;
+        self.pages.failed_trigger.as_ref().is_some_and(|(o, n)| *o as usize == object && n == "onnewrecord")
     }
 
     /// The page object declares a Caption or CaptionML property (the abort texts are measured without one).
@@ -152,72 +304,6 @@ impl Session {
             .properties
             .iter()
             .any(|(k, _)| k.eq_ignore_ascii_case("Caption") || k.eq_ignore_ascii_case("CaptionML"))
-    }
-
-    /// What error `e` of the landing's OnNewRecord is, by the facts the cells measure: the page's own trigger raised it (not a
-    /// page extension's trigger: the frame ends at the page's body), the page has no part control and no OnFindRecord on a RunModal (not served), and the code is `Dialog` (`Error(text)`, `Error('')`,
-    /// `Error(ErrorInfo)`, T_W_5.al:367/574/617/660/685) or `TestField` (T_W_5.al:536). A row the trigger inserted before the raise
-    /// stays (probe cells M3, pages `W_Ins` and `C_Ins`): neither the held error nor the abort undoes it.
-    fn raise_of_page_new_record(&self, st: &St, e: &al_builtins::native::AlError) -> Option<Raised> {
-        let object = st.borrow().object as usize;
-        let own = self
-            .pages
-            .failed_trigger
-            .as_ref()
-            .is_some_and(|(o, n)| *o as usize == object && n == "onnewrecord");
-        // RunModal reads OnFindRecord twice before the landing (T_W_Find.al:455 `Init;Open;Find;Find;New`); main reads it once.
-        let modal_find = st.borrow().modal && self.declares(st, "onfindrecord");
-        let engine = self.engine();
-        let part_free = st.borrow().parts.is_empty()
-            && !page_of(&engine, st)
-                .controls
-                .iter()
-                .any(|c| c.kind == ir::ControlKind::Part);
-        if !(own && part_free) || modal_find {
-            return None;
-        }
-        match e.code.as_str() {
-            "Dialog" => Some(Raised::Held),
-            "TestField" => Some(Raised::Abort),
-            _ => None,
-        }
-    }
-
-    /// R14: the TestField of the landing's OnNewRecord ends the page (no close trigger runs), worded by the route that opened it:
-    /// the test's OpenEdit (and OpenView on a Worksheet) raises `Page <name> has to close.` with the code `FormAbort:TestField`
-    /// (T_W_5.al:536, :710), RunModal raises the TestField error itself with the code `ClientPageAbort:FormAbort` (T_W_5.al:869).
-    /// A page with a Caption and every other route are not measured and refuse.
-    fn landing_abort(&mut self, st: &St, e: al_builtins::native::AlError) -> Signal {
-        let (modal, page_run, test_page) = {
-            let s = st.borrow();
-            (
-                s.modal,
-                s.page_run.is_some(),
-                s.opened_by_test && !s.lookup && s.host.is_none(),
-            )
-        };
-        let object = st.borrow().object as usize;
-        let has_caption = self.has_caption(object);
-        let abort = if modal && !page_run {
-            let mut abort = e;
-            abort.code = "ClientPageAbort:FormAbort".into();
-            Signal::Error(Box::new(abort))
-        } else if test_page && !modal && !has_caption {
-            match self.page_close_for_permission(object) {
-                Signal::Error(mut abort) => {
-                    abort.code = "FormAbort:TestField".into();
-                    Signal::Error(abort)
-                }
-                other => other,
-            }
-        } else {
-            return Signal::unsupported(
-                "a TestField in OnNewRecord at the landing of a page that is neither the test's own page without a Caption nor a RunModal (the text and code of the abort are not measured)",
-            );
-        };
-        self.mark_closed(st);
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NewRecordAbort);
-        abort
     }
 
     /// The second run of a list's landing: xRec is blank again at the second OnNewRecord
@@ -232,144 +318,60 @@ impl Session {
         Ok(())
     }
 
-    /// After an error of OnNewRecord was held (`NoRow::Held`), the cells measure First, Next, Close, New, a SetValue and the read of a
-    /// Rec field's Value and Editable (corpus branch p1218-blank-row-r5 T_C_5.al:367 `o.id`, `o.name`, `o.edId`): the blank record reads
-    /// blank and not editable. New raises the insert-denied error (`new_record`), SetValue raises `The row does not exist on the
-    /// TestPage.` Any other call of the test on the page is refused; `call` is the test's call (`note_test_call`), `target` the control
-    /// it went to.
-    pub(in crate::pages) fn call_on_held_record(
-        &self,
-        st: &St,
-        call: Option<TestCall>,
-        target: Option<&ControlTarget>,
-    ) -> Result<(), Signal> {
-        if st.borrow().no_row != NoRow::Held {
+    /// First on a page showing no row. Before the find (`found` None): a list-like page answers No and reads nothing, and a row
+    /// the test inserted since is not found (`Some(false)`). After a find that found no row (`found` Some(false)): a card-like page
+    /// lands again, as at the open, and answers No. A row found is first on any page (`None` here, state `Off`).
+    pub(in crate::pages) fn first_on_no_row(&mut self, st: &St, found: Option<bool>) -> Result<Option<bool>, Signal> {
+        if st.borrow().no_row() == NoRow::Off {
+            return Ok(None);
+        }
+        let Some(f) = self.facts(st)? else {
+            return Ok(None);
+        };
+        match (f.kind == Kind::Card, found) {
+            (false, None) => Ok(Some(false)),
+            (true, Some(false)) => {
+                self.land_over_empty_view(st, Cause::First)?;
+                Ok(Some(false))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// The editable of a control bound to a Rec field while the page shows no row: a blank record is not editable on a Card and when
+    /// held; a quiet list's keeps the repeater's Editable (`None`: the caller decides).
+    pub(in crate::pages) fn blank_field_editable(&self, st: &St, idx: usize) -> Option<bool> {
+        let no_row = st.borrow().no_row();
+        let on_field = matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Field(_));
+        (no_row != NoRow::Off && on_field && !(no_row == NoRow::Blank && self.is_list(st))).then_some(false)
+    }
+
+    /// A call of the test on a page whose OnNewRecord error was held (`NoRow::Held`); `call` is the test's call
+    /// (`note_test_call`). The calls of a row start a new life: a row under the cursor ends `Held`. Next and Close take main's
+    /// path, First is `first_on_no_row`; New raises what a page that denies inserts raises; SetValue on a Rec field and on a page
+    /// variable inside the repeater raise `The row does not exist on the TestPage.`, on a page variable outside it writes it;
+    /// GoToKey on a list raises it too; reads answer from the blank record (`blank_field_editable`); anything else is refused
+    /// (a Card's GoToKey, an action).
+    pub(in crate::pages) fn call_on_held(&mut self, st: &St, call: Option<TestCall>) -> Result<(), Signal> {
+        if st.borrow().cursor != Cursor::None {
+            st.borrow_mut().drop_held();
+        }
+        if st.borrow().no_row() != NoRow::Held {
             return Ok(());
         }
-        let rec_field = match target {
-            Some(ControlTarget::Control(i)) => self.control_field(st, *i).is_some(),
-            _ => false,
-        };
+        let list = self.is_list(st);
         match call {
-            None | Some(TestCall::Page(PageMethod::First | PageMethod::Next | PageMethod::Close | PageMethod::New)) => {
-                Ok(())
+            None | Some(TestCall::Page(PageMethod::First | PageMethod::Next | PageMethod::Close) | TestCall::Read) => Ok(()),
+            Some(TestCall::Other(PageMethod::Editable)) => Ok(()),
+            Some(TestCall::Page(PageMethod::New)) => Err(self.new_denied_error(st)?),
+            Some(TestCall::Write(i)) if self.control_field(st, i).is_some() || (list && self.in_repeater(st, i)) => {
+                Err(crate::pages::row_not_found())
             }
-            Some(TestCall::Read | TestCall::Other(PageMethod::Editable)) if rec_field => Ok(()),
-            Some(TestCall::Write(_)) => Err(crate::pages::row_not_found()),
+            Some(TestCall::Write(_)) => Ok(()),
+            Some(TestCall::Page(PageMethod::GoToKey)) if list => Err(crate::pages::row_not_found()),
             Some(_) => unsupported(
-                "a call on a page after the error of its OnNewRecord was held at the open (only First, Next, Close, New, SetValue and the read of a record field are measured; what the blank record holds afterwards is not)",
+                "a call on a page after the error of its OnNewRecord was held at the open (First, Next, Close, New, SetValue, the read of a control and GoToKey of a list are measured; what the blank record holds after an action or a Card's GoToKey is not)",
             ),
-        }
-    }
-
-    /// A page without a repeater of the type Card, Document or ListPlus: it shows one record.
-    fn card_like(&self, st: &St) -> bool {
-        matches!(
-            self.engine.object_facts[st.borrow().object as usize].page_type,
-            Some(al_ir::PageType::Card | al_ir::PageType::Document | al_ir::PageType::ListPlus)
-        ) && !self.is_list(st)
-    }
-
-    /// The page stands on the blank record of its landing, with no row under the cursor: the state R4 and R6 read.
-    fn on_blank_record(&self, st: &St) -> bool {
-        let s = st.borrow();
-        s.mode == PageMode::Edit && s.host.is_none() && !s.lookup && s.no_row.shows_blank() && s.cursor == Cursor::None
-    }
-
-    /// R4, list-like: First() on the blank record of a list answers No and reads nothing, not even OnFindRecord, and a row the
-    /// test inserted since is not found (T_L_Find.al `Edit_eimsg_s0_F`: `<F>;<close>`, T_L_5.al `Edit_err_s0_INS_F_F`; probe PR 2392).
-    pub(in crate::pages) fn first_in_blank_list(&self, st: &St) -> bool {
-        self.on_blank_record(st) && self.is_list(st)
-    }
-
-    /// R4, card-like: First() found no row on the blank record of a Card, Document or ListPlus without repeater: the landing runs
-    /// again (OnFindRecord's record re-initialized, OnNewRecord and OnAfterGetCurrRecord, an error of OnNewRecord is held as at
-    /// the open, R13) and the answer is No (corpus PR 2359 Card_OpenEdit `OnOpenPage;OnNewRecord;open;OnNewRecord;first=No`;
-    /// T_C_0.al:343 `Edit_ok_s0_F_F_F`, T_C_5.al:367 `Edit_err_s0_F_F_F`, T_C_Find.al `Edit_eimsg_s0_F`, probe PR 2392). A row in view
-    /// is found first (T_C_0.al:1388 `Edit_ok_s0_INS_F_F`). `None`: not this state.
-    pub(in crate::pages) fn first_on_blank_card(&mut self, st: &St) -> Result<Option<bool>, Signal> {
-        if !(self.on_blank_record(st) && self.card_like(st)) {
-            return Ok(None);
-        }
-        let held = self.land_blank_record(st)?;
-        Self::show_blank_record(st, held);
-        // The second landing of a Card's open is itself unpinned in the shapes beyond Card_OpenEdit (main answers No without running
-        // OnNewRecord again), so every run through it is flagged, quiet or raising.
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NewRecordErrorHeld);
-        Ok(Some(false))
-    }
-
-    /// R1-R3 for `st`, from the facts the rules read: top level, source, no tree, no lookup, the mode, the page type, the page's own
-    /// editability, the repeater's Editable and InsertAllowed.
-    fn blank_record_plan(&mut self, st: &St) -> Result<Option<Plan>, Signal> {
-        let object = st.borrow().object as usize;
-        let page_type = self.engine.object_facts[object].page_type.clone();
-        let (mode, top_level, lookup, new_line, failed_step) = {
-            let s = st.borrow();
-            (s.mode, s.host.is_none(), s.lookup, s.new_line, s.failed_step.is_some())
-        };
-        let worksheet = page_type == Some(al_ir::PageType::Worksheet);
-        let mode_lands = mode == PageMode::Edit || (mode == PageMode::View && worksheet);
-        if !top_level || lookup || !mode_lands || !self.has_source(st) || self.tree_indentation(st).is_some() {
-            return Ok(None);
-        }
-        let has_repeater = self.is_list(st);
-        let card_like = self.card_like(st);
-        let list_like = has_repeater
-            && matches!(
-                page_type,
-                Some(al_ir::PageType::List | al_ir::PageType::Worksheet | al_ir::PageType::ListPlus)
-            );
-        if !(card_like || list_like) || (new_line && failed_step) {
-            return Ok(None);
-        }
-        if !self.editable_as_a_whole(st) {
-            return Ok(Some(Plan::Skip));
-        }
-        if card_like {
-            return Ok(Some(Plan::Once));
-        }
-        let insert_allowed = !flag_denied(&self.engine(), object, "InsertAllowed")?;
-        // The probe pages declare no DelayedInsert: a page with it keeps main's answer (ws_trigger_order.rs
-        // `NewDelayed_View_Empty_KeepsMain`), which runs one landing only for an Edit-mode Worksheet without InsertAllowed
-        // (corpus:"LT Y50 NL Tests"/G520_NoNewLine_EmptyView_ToBatchWithRows).
-        if self.page_property_true(st, "DelayedInsert") {
-            let once =
-                worksheet && mode == PageMode::Edit && !insert_allowed && self.repeater_line(st)? == RepeaterLine::Free;
-            return Ok(once.then_some(Plan::Once));
-        }
-        Ok(match self.repeater_line(st)? {
-            RepeaterLine::Unknown => None,
-            RepeaterLine::Denied => Some(Plan::Once),
-            RepeaterLine::Free if !insert_allowed => Some(Plan::Once),
-            // A list that offers no new-row line for another reason (a handed record filtered to a value the blank row does not
-            // hold) keeps main's answer.
-            RepeaterLine::Free if new_line || mode == PageMode::View => Some(Plan::Twice),
-            RepeaterLine::Free => None,
-        })
-    }
-
-    /// Rule F: a landing is flagged when it dispatches a body the corpus pins in no shape of its own. The shapes main ran before
-    /// this module (a Card-like page once, a List or Worksheet with an editable repeater twice, a List with a repeater that says
-    /// Editable false once, a Worksheet without InsertAllowed once) pass without an id; a landing that dispatches no body sets the
-    /// state silently.
-    fn note_landing(&self, st: &St, plan: Plan) {
-        let object = st.borrow().object as usize;
-        let page_type = self.engine.object_facts[object].page_type.clone();
-        let pinned_shape = match plan {
-            Plan::Skip => true,
-            Plan::Once => match page_type {
-                Some(al_ir::PageType::Card | al_ir::PageType::Document | al_ir::PageType::List) => true,
-                Some(al_ir::PageType::ListPlus) => !self.is_list(st),
-                Some(al_ir::PageType::Worksheet) => {
-                    flag_denied(&self.engine(), object, "InsertAllowed").unwrap_or(false)
-                }
-                _ => false,
-            },
-            Plan::Twice => st.borrow().mode == PageMode::Edit,
-        };
-        if !pinned_shape && self.landing_dispatches_a_body(st) {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlankRecordLanding);
         }
     }
 

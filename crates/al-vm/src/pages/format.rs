@@ -3,7 +3,6 @@
 //! `visible-names-row-field-reads-yes`; `freeze_visible` evaluates them at open, and before BC 29
 //! raises the client error for such a Card).
 use super::auto_format_writer_cell::ControlRead;
-use super::blank_record::NoRow;
 use super::*;
 use crate::platform::relation_field_no_readers as rfn;
 
@@ -1659,13 +1658,8 @@ impl Session {
         // corpus:"LT PTE Tests"/Card_OpenEdit_EmptyTable `codeEditable`).
         // A list's blank record keeps the repeater's Editable (R11, corpus branch p1218-blank-row-r5 T_L_NoIns.al `Edit_ok_s0_F_F_F` edId = Yes);
         // a held one is not editable.
-        let list_blank = self.is_list(st) && st.borrow().no_row != NoRow::Held;
-        if st.borrow().no_row.shows_blank()
-            && !list_blank
-            && st.borrow().cursor == Cursor::None
-            && matches!(page_of(&engine, st).controls[idx].binding, ir::Binding::Field(_))
-        {
-            return Ok(false);
+        if let Some(editable) = self.blank_field_editable(st, idx) {
+            return Ok(editable);
         }
         // ModifyAllowed = false makes the fields of a stored row read-only (corpus:"LT P113 ModifyAllowed":
         // P113_MA_CardEditable: the page is editable, its controls are not; a new row, which can be inserted, is).
