@@ -929,10 +929,9 @@ pub struct PageState {
     pub empty_selection_given: bool,
     /// The fields of a part's Rec when the test's last SetValue on it began (`control_set_value`).
     pub row_before_write: Option<Vec<Value>>,
-    /// The next first read of this part asks OnFindRecord with this text instead of `=><`: `=>` after its own CurrPage.Update
-    /// (`part_refresh_find_forward.rs`, al-runner issue 7820), `-` when its Worksheet host landed on the first row of a
-    /// re-read view (`Sync::Landed`); taken by `page_first_row`.
-    pub part_first_find: Option<&'static str>,
+    /// The next first read of this part asks OnFindRecord `=>` instead of `=><` (`part_refresh_find_forward.rs`, al-runner
+    /// issue 7820); taken by `page_first_row`.
+    pub part_refind_forward: bool,
     /// A List with Editable = false opened for view lost its only row to an action and shows no row: a later action is not
     /// pinned and is refused (corpus:"LT RM Ws Gone Row Tests" SH_ListViewNotEditable_, awaiting).
     pub gone_view_list: bool,

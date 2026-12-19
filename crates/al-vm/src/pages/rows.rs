@@ -1193,7 +1193,9 @@ impl Session {
         } else {
             self.populate_current(st)?;
         }
-        self.find_before_current_record(st)?;
+        if !self.host_shows_part(st) {
+            self.find_before_current_record(st)?;
+        }
         self.current_record_trigger(st, before)
     }
 

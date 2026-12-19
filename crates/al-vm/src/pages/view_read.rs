@@ -1,7 +1,10 @@
-//! The reads of a temporary Worksheet or List after an action that refilled its rows and left Rec on the first row of the view
-//! (`reread_after_refill_by_action`, called by `action_invoke_body`), one rule for every set of the host's record triggers
-//! (probe 8230, WorksheetLandingTriggers.al Cell_*_drop `fill`, 6 rows, and Cell_*_drop_r3, 3 rows; assumption
-//! `testfilter-eq-text-open-edit`). With f, n, a, c = OnFindRecord, OnNextRecord, OnAfterGetRecord, OnAfterGetCurrRecord:
+//! The reads of a view by a host: after an action that refilled the rows of a temporary Worksheet or List and left Rec on the first
+//! row (`reread_after_refill_by_action`, called by `action_invoke_body`), and after a filter text that sets no filter or a real filter
+//! on a Worksheet with OnFindRecord and OnNextRecord (`filter_changed`, `land_from_view_start`): one rule for every set of the
+//! host's record triggers (probe 8230, WorksheetLandingTriggers.al Cell_*_drop `fill`, 6 rows, and Cell_*_drop_r3, 3 rows;
+//! assumption `testfilter-eq-text-open-edit`). Phase 1 of the redesign: hosts without a shown part (`host_shows_part`); a host with
+//! one keeps main's answer until the part cells are measured. With f, n, a, c = OnFindRecord, OnNextRecord, OnAfterGetRecord,
+//! OnAfterGetCurrRecord:
 //! - start: AGR on Rec if a; then OnFindRecord(`=>`) if f (`=><` on a List opened for view);
 //! - walk: AGR on the first row if a; for each next row OnNextRecord(1) if n, then AGR on it if a; at the end OnNextRecord(1)
 //!   answering 0 if n;
@@ -9,6 +12,8 @@
 //! - arrival, only with c: OnFindRecord(`=`) if f, AGR on the first row if a, OnAfterGetCurrRecord.
 //!
 //! The pinned shape (a and c, neither f nor n, the client standing on a row: RmTempRefill.al:323) reads the same way.
+//! Not built yet (redesign section 3): the field `at` (the row the server record stands on) that would replace the flags
+//! `landed_from_view_start` and `landing_holds_view`.
 
 use super::*;
 use crate::pages::WindowRow;
@@ -24,6 +29,7 @@ impl Session {
         let page_type = engine.object_facts[object].page_type.clone();
         drop(engine);
         held.is_none()
+            && !self.host_shows_part(st)
             && matches!(page_type, Some(al_ir::PageType::Worksheet | al_ir::PageType::List))
             && self.has_source(st)
             && self.is_list(st)
@@ -34,13 +40,48 @@ impl Session {
             && self.temp_unfiltered_rec(st)
     }
 
+    /// Whether the page shows a part (a visible one at any depth, or one hidden by a `Visible` that is no literal). The reads of a landing or a fill walk are measured on hosts
+    /// without one (phase 1 of the redesign, WorksheetLandingTriggers.al); on a host with one, main's answer stays until the part
+    /// cells are measured (phase 3).
+    pub(super) fn host_shows_part(&self, st: &St) -> bool {
+        if shown_tree(st).len() > 1 {
+            return true;
+        }
+        // A part hidden by a `Visible` that is no literal can show later: it counts as shown. One hidden by `Visible = false`
+        // reads no row (WorksheetLandingParts.al Cell_hsW_*: the host's lines only).
+        let engine = self.engine();
+        let page = page_of(&engine, st);
+        let hidden = st.borrow().hidden_parts.iter().map(|(i, _)| *i).collect::<Vec<_>>();
+        hidden
+            .iter()
+            .any(|i| !matches!(page.controls[*i].prop("visible"), Some(al_ir::PropVal::Lit(_))))
+    }
+
+    /// Whether the landing after a dropped filter text is measured on this host: no shown part (`host_shows_part`). A Worksheet
+    /// opened for view over a database table lands too, but its new-row line and blank record are not built (R-NEWROW and R-BLANK
+    /// of the redesign, phase 2: WorksheetLandingTriggers.al Cell_Df____drop `ids`, WorksheetEnumSizes.al Cell_WD_F4_f_second_plain
+    /// `s2` fail on head; main refused them).
+    pub(super) fn landing_measured(&self, st: &St) -> bool {
+        !self.host_shows_part(st)
+    }
+
+    /// Whether a real filter reads like a landing: a Worksheet the test opened, without a shown part, whose host declares
+    /// OnFindRecord and OnNextRecord (the sets measured: Wfn___ and Wfnac). The sets with OnFindRecord and no OnNextRecord, and
+    /// the Lists, keep main's `=><`.
+    pub(super) fn real_filter_lands(&self, st: &St) -> bool {
+        self.is_worksheet(st)
+            && st.borrow().host.is_none()
+            && self.declares(st, "onfindrecord")
+            && self.declares(st, "onnextrecord")
+            && !self.host_shows_part(st)
+    }
+
     /// Notes the assumption `testfilter-eq-text-open-edit` for a landing or a walk the test can see: through one of the host's four
-    /// record triggers or through a part. A page with neither reads nothing observable there, and its pass stays clean.
+    /// record triggers. A page with none reads nothing observable there, and its pass stays clean.
     pub(super) fn assume_landing_reads(&self, st: &St) {
         let seen = ["onfindrecord", "onnextrecord", "onaftergetrecord", "onaftergetcurrrecord"]
             .iter()
-            .any(|t| self.declares(st, t))
-            || shown_tree(st).len() > 1;
+            .any(|t| self.declares(st, t));
         if seen {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEqTextOpenEdit);
         }

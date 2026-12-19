@@ -208,11 +208,9 @@ impl Session {
                     matches!(s.lookup_kind, LookupKind::Variable | LookupKind::StaticRunModal),
                 )
             };
-            let part_find = st.borrow_mut().part_first_find.take();
-            if let Some(which) = part_find {
-                // A part's read again after its own CurrPage.Update(true) (`part_refresh_find_forward.rs`, al-runner issue 7820),
-                // or after its Worksheet host landed on the first row of a re-read view (`Sync::Landed`).
-                which
+            if std::mem::take(&mut st.borrow_mut().part_refind_forward) {
+                // A part's read again after its own CurrPage.Update(true) (`part_refresh_find_forward.rs`, al-runner issue 7820).
+                "=>"
             } else if lookup && asks_forward && self.is_list(st) {
                 "=>"
             } else if !lookup && self.is_list(st) && self.onopenpage_left_rec_past_the_first_row(st)? {

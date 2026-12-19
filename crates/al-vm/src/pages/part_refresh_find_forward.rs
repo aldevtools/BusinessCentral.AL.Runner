@@ -1,6 +1,6 @@
 //! A ListPart with OnFindRecord reads again after its own `CurrPage.Update(true)` in
 //! a field's OnValidate (al-runner issue 7820): the read asks `=>`, not the open read's `=><`
-//! (`PageState::part_first_find`, taken by `page_first_row` on the first-row cells). Only for the exact original
+//! (`PageState::part_refind_forward`, taken by `page_first_row` on the first-row cells). Only for the exact original
 //! and standalone reporter/probe cells: their pages, tables and trigger bodies line for line (`pinned_body.rs`), their
 //! calls, values and rows; names use the measured slots. They run under assumption
 //! `part-update-first-row-find-forward`; after the read the test only reads and closes (`PinnedEnd`). Entry:
@@ -156,9 +156,9 @@ impl Session {
         });
         match read {
             RefreshRead::First => {
-                st.borrow_mut().part_first_find = Some("=>");
+                st.borrow_mut().part_refind_forward = true;
                 let r = self.sync_part(host, c, st);
-                st.borrow_mut().part_first_find = None;
+                st.borrow_mut().part_refind_forward = false;
                 r?;
             }
             RefreshRead::Second { rows } => self.read_part_rows_around(st, &rows, 1)?,

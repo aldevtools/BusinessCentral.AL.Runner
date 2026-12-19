@@ -331,6 +331,11 @@ impl Session {
         let r = if landing {
             self.assume_landing_reads(st);
             self.land_from_view_start(st, self.declares(st, "onfindrecord"))
+        } else if step == FilterStep::Text && self.real_filter_lands(st) {
+            self.assume_landing_reads(st);
+            // A real filter on a Worksheet with OnFindRecord and OnNextRecord reads like the landing: `-`, no step back (probe 8230,
+            // WorksheetLandingTriggers.al Cell_Wfn___drop_unch_r3, Cell_Wfnac_drop_unch, Cell_Wfnac_drop_unch_r3 `log2`).
+            self.land_from_view_start(st, true)
         } else if !self.is_list(st) && self.declares(st, "onfindrecord") {
             self.page_first_row_from(st, "-", false)
         } else if set_filter && Self::find_part_calls(st, FindPartAt::FilterLanding) && self.find_list_part(st)? {
@@ -387,14 +392,9 @@ impl Session {
             Some(key) => self.quiet_parts_after_set_filter(st, &key)?,
             None => None,
         };
-        let worksheet =
-            self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Worksheet);
         match quiet {
             Some(super::host_moves_quiet_parts::QuietParts::Linked { backward }) => {
                 self.sync_parts_after_move(st, backward)
-            }
-            Some(super::host_moves_quiet_parts::QuietParts::None) | None if landing && worksheet => {
-                self.sync_parts_landed(st)
             }
             Some(super::host_moves_quiet_parts::QuietParts::None) | None => self.sync_parts(st),
         }

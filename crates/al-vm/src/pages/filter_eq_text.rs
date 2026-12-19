@@ -10,18 +10,38 @@
 //! before it are not part of it. On a Worksheet opened with OpenView or OpenEdit a Boolean `0` or `No`, and on a temporary
 //! source an Enum text of every form (name, caption, ordinal, a word of a longer name, quoted, `|` lists) is the same step
 //! (`eq_text_landing_cell`, probe 8230 cells L and M, same assumption); a filter the test typed on the field stays. The page then
-//! reads like after `SetFilter('')` (`filter_changed`, `FilterStep::DroppedText`): the modify of a changed row first, a re-read of
-//! all rows, the landing on the first row, the record-read triggers of the host and its parts. A Worksheet with a part that the
-//! test wrote a row field into refuses (`wrote_row_field`: BC runs the part's OnAfterGetCurrRecord at the SetValue). The calls
-//! after the drop are each their own step.
+//! reads like after `SetFilter('')` (`filter_changed`, `FilterStep::Landing`): the modify of a changed row first, a re-read of
+//! all rows, the landing on the first row, the record-read triggers of the host. A Worksheet that shows a part keeps main's answer
+//! (`host_shows_part`). The calls after the drop are each their own step; only the page of corpus:"WOE Tests" keeps main's limit on
+//! them (`OPEN_EDIT_END`).
 
 use super::filter::FilterStep;
-use super::pinned_shape::TestCall;
-use al_builtins::page_op::PageMethod;
-use super::shown::shown_tree;
+use super::pinned_shape::{NextEnd, PinnedEnd, Reads, TestCall};
 use super::*;
+use al_builtins::page_op::PageMethod;
 use al_builtins::value::RtType;
 use al_data::TableDef;
+
+/// What a page lets through after the OpenEdit cell of corpus:"WOE Tests": the filter's GetFilter, First, Next and GoToKey
+/// (WalkEq corpus:"WOE Tests"/WalkEq, GoToEq corpus:"WOE Tests"/GoToEq), the control reads of the walk, the Fill action's Invoke when it did not come before the
+/// filter (BeforeEq corpus:"WOE Tests"/BeforeEq), and Close (corpus:"WOE Tests"/AfterEq, corpus:"WOE Tests"/BeforeEq, corpus:"WOE Tests"/GoToEq).
+const OPEN_EDIT_END: PinnedEnd = PinnedEnd {
+    reason: "a call of the test on a temporary Worksheet it opened with OpenEdit, after the '=0' or '=1' filter, other than \
+             GetFilter, First, Next, GoToKey, a control's value read, one action Invoke or Close (not measured; al-runner issue \
+             6924)",
+    reads: Reads::Any,
+    caption: false,
+    part_reads: false,
+    one_action: false,
+    first_ends: false,
+    part_visible: false,
+    part_moves: false,
+    no_writes: false,
+    next: NextEnd::Refused,
+    close: true,
+    ok: false,
+    walk: true,
+};
 
 /// The Boolean words after the `=` the corpus measured on a List, as written: corpus:"TP TmpFilter Tests"/TempList_Fill_FieldWithoutControl_BooleanTexts
 /// (Hidden, no control), corpus:"TP TmpFilter Tests"/TempList_Fill_FieldWithControl_BooleanTexts (Shown, a control), corpus:"TP TmpFilter Tests"/DatabaseList_FieldWithoutControl_BooleanTexts (database list), corpus:"TP TmpFilter Tests"/DatabaseList_FieldWithControl_BooleanTexts.
@@ -128,18 +148,6 @@ impl Session {
         }
     }
 
-    /// Whether the test wrote a field of the host's row since it opened: the row is changed and not saved (`dirty`), or a SetValue
-    /// of the host's own calls (`tree_call_kinds`, however many) went to a control bound to a field. A control bound to a variable
-    /// (a filter field of the page) changes no row.
-    fn wrote_row_field(&self, st: &St) -> bool {
-        let engine = self.engine();
-        let s = st.borrow();
-        s.dirty
-            || s.tree_call_kinds.iter().any(|c| {
-                matches!(c, TestCall::Write(i) if matches!(page_of(&engine, st).controls[*i].binding, ir::Binding::Field(_)))
-            })
-    }
-
     /// The cell of the text after the `=` (`rest`): the pinned cells, else the Worksheet landing of cells L and M.
     fn eq_text_measured(
         &mut self,
@@ -242,9 +250,16 @@ impl Session {
         // The page and the calls of corpus:"WOE Tests" are pinned; any other page or call sequence is the probe's rule.
         let pinned = self
             .eq_text_open_edit_page(st, rec)
-            .is_some_and(|action| Self::eq_text_open_edit_calls(st, action).is_some());
-        if !pinned {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEqTextOpenEdit);
+            .and_then(|action| Self::eq_text_open_edit_calls(st, action).map(|before| action && !before));
+        match pinned {
+            // The page of corpus:"WOE Tests" keeps main's limit on the calls after the drop: only the walks the corpus made.
+            Some(one_action) => {
+                st.borrow_mut().pinned_end = Some(PinnedEnd {
+                    one_action,
+                    ..OPEN_EDIT_END
+                });
+            }
+            None => al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEqTextOpenEdit),
         }
         Ok(EqCell::Pinned)
     }
@@ -322,7 +337,7 @@ impl Session {
     /// stays main's (`cell`) on a new row the test started with New() or typed into, and after a write into the row of a page with
     /// a part (BC runs the part's OnAfterGetCurrRecord at the SetValue; the runner logs none).
     fn eq_text_landing_cell(&self, st: &St, cell: EqCell) -> EqCell {
-        if new_row_unmeasured(st) || (self.wrote_row_field(st) && shown_tree(st).len() > 1) {
+        if new_row_unmeasured(st) || !self.landing_measured(st) {
             return cell;
         }
         // A cell the corpus pins (`Pinned`: its drop sets no filter) is no assumption; the reads of the landing note their own
