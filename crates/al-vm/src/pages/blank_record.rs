@@ -138,7 +138,7 @@ impl Session {
     }
 
     /// What error `e` of the landing's OnNewRecord is, by the facts the cells measure: the page's own trigger raised it (not a
-    /// page extension's trigger: the frame ends at the page's body), the page has no part control (not measured), and the code is `Dialog` (`Error(text)`, `Error('')`,
+    /// page extension's trigger: the frame ends at the page's body), the page has no part control and no OnFindRecord on a RunModal (not served), and the code is `Dialog` (`Error(text)`, `Error('')`,
     /// `Error(ErrorInfo)`, T_W_5.al:367/574/617/660/685) or `TestField` (T_W_5.al:536). A row the trigger inserted before the raise
     /// stays (probe cells M3, pages `W_Ins` and `C_Ins`): neither the held error nor the abort undoes it.
     fn raise_of_page_new_record(&self, st: &St, e: &al_builtins::native::AlError) -> Option<Raised> {
@@ -148,13 +148,15 @@ impl Session {
             .failed_trigger
             .as_ref()
             .is_some_and(|(o, n)| *o as usize == object && n == "onnewrecord");
+        // RunModal reads OnFindRecord twice before the landing (T_W_Find.al:455 `Init;Open;Find;Find;New`); main reads it once.
+        let modal_find = st.borrow().modal && self.declares(st, "onfindrecord");
         let engine = self.engine();
         let part_free = st.borrow().parts.is_empty()
             && !page_of(&engine, st)
                 .controls
                 .iter()
                 .any(|c| c.kind == ir::ControlKind::Part);
-        if !(own && part_free) {
+        if !(own && part_free) || modal_find {
             return None;
         }
         match e.code.as_str() {
