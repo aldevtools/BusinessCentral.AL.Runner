@@ -28,7 +28,7 @@ enum Ends {
     /// None yet.
     None,
     /// One, the measured `Commit()`: the store after it.
-    Committed(MemStore),
+    Committed(Box<MemStore>),
     /// Another shape: its error puts back the save from its start, as on main.
     Unmeasured,
 }
@@ -73,7 +73,7 @@ impl Session {
         match frame.ends {
             Ends::Committed(committed) if demo.same_writes(&self.demo_written) => {
                 assume(Assumption::IsolatedSubscriberCommitKept);
-                (committed, demo)
+                (*committed, demo)
             }
             _ => (store, demo),
         }
@@ -88,7 +88,7 @@ impl Session {
         match &mut self.events.isolated_subscribers[..] {
             [] => {}
             [only] if statement && only.depth == depth && matches!(only.ends, Ends::None) => {
-                only.ends = Ends::Committed(self.store.clone());
+                only.ends = Ends::Committed(Box::new(self.store.clone()));
             }
             frames => frames.iter_mut().for_each(|f| f.ends = Ends::Unmeasured),
         }
