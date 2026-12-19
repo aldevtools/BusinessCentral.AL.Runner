@@ -407,6 +407,80 @@ mod tests {
         );
     }
 
+    /// Al-runner issue 10894 part 3: a transaction end in `recordEvents`, in the order of `seq`. A rollback
+    /// has `undone`, and `undoneIncomplete` only when the bound dropped some of the writes it undid (maintainer, answer 4); a
+    /// commit has neither.
+    #[test]
+    fn a_transaction_end_has_its_shape_and_its_place_in_the_order() {
+        use al_vm::{TxEndBy, TxEndEvent, TxEndOp};
+        let end = |seq, operation, by, undone: Vec<u32>, undone_incomplete| TxEndEvent {
+            seq,
+            operation,
+            by,
+            undone,
+            undone_incomplete,
+            scope: Some("OnRun".into()),
+            statement: Some(12),
+            loop_id: Some(0),
+            iteration: Some(2),
+        };
+        let mut c = sample();
+        c.events = Some(RecordEvents {
+            ends: vec![
+                end(0, TxEndOp::Commit, TxEndBy::Statement, vec![], false),
+                end(2, TxEndOp::Rollback, TxEndBy::AssertError, vec![1], true),
+            ],
+            truncated: true,
+            ..Default::default()
+        });
+        let events = CaptureConfig {
+            values: false,
+            loops: false,
+            events: true,
+        };
+        let j = json(&c, events, 7, &labels);
+        assert_eq!(
+            j["recordEvents"],
+            json!([
+                {"seq": 0, "kind": "transactionEnd", "operation": "commit", "by": "statement",
+                 "scopeName": "OnRun", "statementId": 12, "file": "/w/a.al", "line": 5, "column": 9, "loop": 7, "iteration": 2},
+                {"seq": 2, "kind": "transactionEnd", "operation": "rollback", "by": "assertError",
+                 "undone": [1], "undoneIncomplete": true,
+                 "scopeName": "OnRun", "statementId": 12, "file": "/w/a.al", "line": 5, "column": 9, "loop": 7, "iteration": 2}
+            ])
+        );
+        let names: Vec<Value> = [
+            TxEndBy::Statement,
+            TxEndBy::GuardedRun,
+            TxEndBy::IsolatedEvent,
+            TxEndBy::Run,
+            TxEndBy::AssertError,
+            TxEndBy::FailedCommit,
+            TxEndBy::IsolatedSubscriber,
+        ]
+        .into_iter()
+        .map(|by| {
+            c.events = Some(RecordEvents {
+                ends: vec![end(0, TxEndOp::Rollback, by, vec![], false)],
+                ..Default::default()
+            });
+            json(&c, events, 7, &labels)["recordEvents"][0]["by"].clone()
+        })
+        .collect();
+        assert_eq!(
+            names,
+            [
+                "statement",
+                "guardedRun",
+                "isolatedEvent",
+                "run",
+                "assertError",
+                "failedCommit",
+                "isolatedSubscriber"
+            ]
+        );
+    }
+
     #[test]
     fn values_loops_and_messages_have_the_shape_of_v2_and_ids_start_at_the_base() {
         let both = CaptureConfig {
