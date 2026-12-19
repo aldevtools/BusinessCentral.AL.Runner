@@ -407,8 +407,9 @@ pub(super) fn replace_with(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Valu
         detach(&h);
         let nodes = sibling_content_nodes(&h, a)?.nodes;
         insert_siblings(&h, &p, i, nodes)?;
-        if text_in_element && a.iter().any(is_empty_string) {
-            // Main left the element without a child node and not holding the empty string (flagged).
+        if text_in_element && a.iter().any(is_empty_string) && children_of(&p).is_empty() {
+            // The only child gone: main left the element without a child node and not holding the empty string (flagged). With
+            // siblings left both answer the same (corpus:"LT P104 Tree2 Text"/P104_ReplaceWith_Contents `c15`).
             assume(Assumption::XmlEmptyStringContent);
             settle_empty_string(&p, true);
         }
