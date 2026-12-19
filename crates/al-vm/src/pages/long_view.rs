@@ -496,6 +496,12 @@ impl Session {
 /// The steps after the walk of a `Last` (assumption `last-long-list-code`): a second `Last`, GoToKey and GoToRecord, and the
 /// calls that keep main's answer there.
 impl Session {
+    /// The client holds the whole view, from its first row to its end, and the view is at least one window long (the shapes the
+    /// cells of `last-long-list-code` measure; a shorter view keeps main's answer).
+    pub(super) fn view_held_whole(s: &PageState) -> bool {
+        s.window_eof && s.window_from_start && s.window.len() >= Self::WINDOW
+    }
+
     /// `Last` on the last row of a view the client holds whole, of at least one window, with no blank line below it: Yes, nothing
     /// read (probe cells LastOnLongListStepsAfterLast.al: a second `Last` at 21, 30, 39, 40 and 41 rows, with and without function
     /// columns; the cells with Next, Editable() and control reads between). Read from the window and the cursor, not from how the
@@ -510,9 +516,7 @@ impl Session {
             && !s.draft
             && !s.dirty
             && !s.new_line
-            && s.window_eof
-            && s.window_from_start
-            && s.window.len() >= Self::WINDOW
+            && Self::view_held_whole(&s)
             && s.window.last().is_some_and(|w| Self::same_key(&w.key, &key));
         if on_last {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LastLongListCode);
