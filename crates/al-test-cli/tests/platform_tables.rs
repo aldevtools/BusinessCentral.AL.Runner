@@ -1072,6 +1072,30 @@ codeunit 50000 "T" { Subtype = Test;
     passes(&o, "Columns");
 }
 
+/// A reportextension's RDLCLayout, WordLayout or ExcelLayout property is a row of the report it extends: the file as written,
+/// the format, and the sheet configuration Default (corpus:"LT Y Report Ext Tests"/ReportExtension_RDLCLayout_IsSelectedAndUsed,
+/// corpus:"LT Y Report Ext Tests"/ReportExtension_WordLayout_IsSelectedAndUsed, `multi=0`). The extension's layout is no row of
+/// the extension's own id.
+#[test]
+fn report_layout_list_row_of_a_reportextension_layout_property() {
+    let o = outcomes_app(
+        "ms-ext-prop",
+        r#"report 50002 "R" { UseRequestPage = false; dataset { dataitem(I; Integer) { } } }
+reportextension 50003 "RX" extends "R" { RDLCLayout = './x.rdlc'; }
+codeunit 50000 "T" { Subtype = Test;
+  [Test] procedure Row() var L: Record "Report Layout List"; begin L.SetRange("Report ID", 50002);
+    if L.Count() <> 1 then Error('count %1', L.Count());
+    L.FindFirst();
+    if L.Name <> './x.rdlc' then Error('name %1', L.Name);
+    if L."Layout Format" <> L."Layout Format"::RDLC then Error('format');
+    if L.ExcelLayoutMultipleDataSheets <> L.ExcelLayoutMultipleDataSheets::Default then Error('sheets');
+    L.SetRange("Report ID", 50003);
+    if not L.IsEmpty() then Error('own id'); end; }"#,
+        al_sema::check::Roots::default(),
+    );
+    passes(&o, "Row");
+}
+
 /// Report Layout List, Report Metadata and Report Data Items (corpus:"Test Source Rpt Layout Flags",
 /// corpus:"Test Precompiled Rpt Layouts", corpus:"Test Report Metadata Columns").
 #[test]
