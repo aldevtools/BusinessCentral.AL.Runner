@@ -401,7 +401,10 @@ codeunit 50173 T
 
 #[test]
 fn issue_10396_relation_without_field_unmeasured_pair_keeps_mains_answer() {
-    let o = run_alone(&[(OTHER_ID, AppKind::Workspace, OTHER), (APP_ID, AppKind::Workspace, PAIRS)]);
+    let o = run_alone(&[
+        (OTHER_ID, AppKind::Workspace, OTHER),
+        (APP_ID, AppKind::Workspace, PAIRS),
+    ]);
     // Main's answer: a read of RelationFieldNo is refused with main's reason.
     for n in [
         "TemporaryRelatedWithWhere",
@@ -522,7 +525,10 @@ codeunit 50192 T
 /// main refuses the row (a shape main measured no cell of).
 #[test]
 fn issue_10396_relation_without_field_page_routine_reads_restored_row() {
-    let o = run_alone(&[(OTHER_ID, AppKind::Workspace, OTHER), (PAGE_ROWS_ID, AppKind::Workspace, PAGE_ROWS)]);
+    let o = run_alone(&[
+        (OTHER_ID, AppKind::Workspace, OTHER),
+        (PAGE_ROWS_ID, AppKind::Workspace, PAGE_ROWS),
+    ]);
     assert_assumed(
         &o,
         &[
@@ -600,6 +606,12 @@ codeunit 50194 T
 /// (`records/write_call_xrec.rs` `modify_xrec`): a subscriber's read of the 0 there is flagged.
 #[test]
 fn issue_10396_relation_without_field_subscriber_reads_xrec_of_copy() {
-    let o = run_alone(&[(OTHER_ID, AppKind::Workspace, OTHER), (XREC_ROWS_ID, AppKind::Workspace, XREC_ROWS)]);
-    assert_assumed(&o, &["ModifySubscriberReadsXRecOfCopy", "RenameSubscriberReadsXRecOfCopy"]);
+    let o = run_alone(&[
+        (OTHER_ID, AppKind::Workspace, OTHER),
+        (XREC_ROWS_ID, AppKind::Workspace, XREC_ROWS),
+    ]);
+    assert_assumed(
+        &o,
+        &["ModifySubscriberReadsXRecOfCopy", "RenameSubscriberReadsXRecOfCopy"],
+    );
 }

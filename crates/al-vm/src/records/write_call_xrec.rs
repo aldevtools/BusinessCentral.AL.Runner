@@ -896,7 +896,9 @@ impl Session {
         if from_page {
             self.relation_field_no_put_back(std::slice::from_ref(&xrec));
         } else {
-            xrec.borrow_mut().fields.set_value_mark(rec.borrow().fields.value_mark());
+            xrec.borrow_mut()
+                .fields
+                .set_value_mark(rec.borrow().fields.value_mark());
         }
         (xrec, call)
     }

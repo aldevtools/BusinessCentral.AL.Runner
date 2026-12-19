@@ -54,7 +54,10 @@ impl Session {
             }
             for &(own, other) in &n.link_fields {
                 let v = parent.borrow().fields[other].clone();
-                crate::platform::relation_field_no_readers::relation_field_no_value_read(&parent.borrow().fields, other);
+                crate::platform::relation_field_no_readers::relation_field_no_value_read(
+                    &parent.borrow().fields,
+                    other,
+                );
                 let ty = self.engine.tables[table]
                     .as_ref()
                     .expect("a table element has a schema")

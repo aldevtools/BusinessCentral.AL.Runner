@@ -263,7 +263,9 @@ impl Session {
     fn relation_field_no_row_mark(&self, r: &RecordState, t: &TableDef, row: &[Value]) -> Option<ValueMark> {
         let at = self.engine.table_facts[r.table as usize].relation_field_no?;
         if r.temporary {
-            return self.relation_field_no_stored.get(r.temp_id.as_ref()?.id(), &t.primary_key(row));
+            return self
+                .relation_field_no_stored
+                .get(r.temp_id.as_ref()?.id(), &t.primary_key(row));
         }
         // Only a relation that names a table and no field can rest on the entry: the rest of the rows skip the lookup.
         if !super::no_field_zero(t, row) {
@@ -330,7 +332,12 @@ impl Session {
 
     /// After the record method `step` was worked out for ran on `rec` with result `r`: a method that wrote no row (an error,
     /// or `false`) changes no mark.
-    pub(crate) fn relation_field_no_after_op(&mut self, step: Option<StoredStep>, rec: &Rec, r: &Result<Value, Signal>) {
+    pub(crate) fn relation_field_no_after_op(
+        &mut self,
+        step: Option<StoredStep>,
+        rec: &Rec,
+        r: &Result<Value, Signal>,
+    ) {
         let Some(step) = step else {
             return;
         };
@@ -367,7 +374,11 @@ impl Session {
                 let Ok(store) = self.store_for(rec) else {
                     return;
                 };
-                let left: Vec<Vec<Value>> = store.stored_rows(&cx, &t).iter().map(|row| t.primary_key(row)).collect();
+                let left: Vec<Vec<Value>> = store
+                    .stored_rows(&cx, &t)
+                    .iter()
+                    .map(|row| t.primary_key(row))
+                    .collect();
                 if let Some(rows) = self.relation_field_no_stored.0.get_mut(&id) {
                     rows.retain(|(k, _)| left.iter().any(|l| same_key(l, k)));
                 }

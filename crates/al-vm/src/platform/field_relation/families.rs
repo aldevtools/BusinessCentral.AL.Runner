@@ -182,7 +182,11 @@ fn type_token(t: &RtType) -> String {
 /// The types of `schema`'s primary key, joined by `,`.
 fn key_token(schema: &Table) -> String {
     let types: Vec<String> = super::key_types(schema).into_iter().map(type_token).collect();
-    if types.is_empty() { "?".to_string() } else { types.join(",") }
+    if types.is_empty() {
+        "?".to_string()
+    } else {
+        types.join(",")
+    }
 }
 
 /// Property `name` of table `o`, lowercase, or `default`.
@@ -284,7 +288,11 @@ fn set_by_token(f: &Field, table_too: bool) -> String {
         (RelationSetBy::OneModify, []) => "gives".to_string(),
         (RelationSetBy::OneModify, [_, added]) => {
             let cond = if table_too { "adds-cond" } else { "adds" };
-            let wh = if added.to_lowercase().contains("where") { "-where" } else { "" };
+            let wh = if added.to_lowercase().contains("where") {
+                "-where"
+            } else {
+                ""
+            };
             format!("{cond}{wh}")
         }
         _ => "?".to_string(),
@@ -740,11 +748,16 @@ mod tests {
                 .collect();
             let tuples = tuples(fam);
             for t in &tuples {
-                assert!(ours.iter().any(|c| c[4..] == t[..]), "corpus PR {pr}, lines {:?}: no cell {t:?}", fam.lines);
+                assert!(
+                    ours.iter().any(|c| c[4..] == t[..]),
+                    "corpus PR {pr}, lines {:?}: no cell {t:?}",
+                    fam.lines
+                );
             }
             for l in fam.lines {
                 assert!(
-                    ours.iter().any(|c| c[1] == l.to_string() && tuples.iter().any(|t| c[4..] == t[..])),
+                    ours.iter()
+                        .any(|c| c[1] == l.to_string() && tuples.iter().any(|t| c[4..] == t[..])),
                     "corpus PR {pr}: line {l} is no cell of the family"
                 );
             }
@@ -769,6 +782,9 @@ mod tests {
         let mut moved = read.clone();
         moved[Where as usize] = "1:const".to_string();
         moved[RType as usize] = "temporary".to_string();
-        assert!(measured_family(&moved).is_none(), "a temporary related table with a where() has no cell");
+        assert!(
+            measured_family(&moved).is_none(),
+            "a temporary related table with a where() has no cell"
+        );
     }
 }
