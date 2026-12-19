@@ -160,8 +160,7 @@ pub(super) fn sibling_content_nodes(h: &Handle, args: &[Value]) -> Result<Conten
             XData::Element { .. } | XData::Document { .. } | XData::Attribute { .. }
         )
     });
-    let element_in_element =
-        kind(h) == "XmlElement" && parent_of(h).is_some_and(|p| kind(&p) == "XmlElement");
+    let element_in_element = kind(h) == "XmlElement" && parent_of(h).is_some_and(|p| kind(&p) == "XmlElement");
     let mut conv: Vec<Value> = Vec::with_capacity(args.len());
     let mut empty_string = false;
     for a in args {

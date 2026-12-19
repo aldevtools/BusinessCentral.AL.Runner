@@ -130,11 +130,23 @@ pub(super) fn is_empty(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) 
     // An element that holds the empty string (`open`: parsed `<a></a>`, or given an empty string, see `element_content`) answers
     // No with its attributes, namespace and prefix, at the root and nested (corpus:"LT PnA Xml Empty Text" `c1`..`c11`, `c95`..`c99`,
     // `read3`..`read5`). One that got a child later (`filled`) is not measured and answers from its children, as every other node.
-    let holds_empty_string = with(&h, |d| matches!(d, XData::Element { open: true, filled: false, .. }));
-    let pinned_root = with(&h, |d| {
-        matches!(d, XData::Element { attrs, prefix, ns, .. } if attrs.is_empty() && prefix.is_empty() && ns.is_empty())
-    }) && parent_of(&h).is_some_and(|p| with(&p, |d| matches!(d, XData::Document { .. })));
-    let held = with(&h, |d| matches!(d, XData::Element { held_empty_string: true, .. }));
+    let (holds_empty_string, held, plain) = with(&h, |d| match d {
+        XData::Element {
+            open,
+            filled,
+            held_empty_string,
+            attrs,
+            prefix,
+            ns,
+            ..
+        } => (
+            *open && !*filled,
+            *held_empty_string,
+            attrs.is_empty() && prefix.is_empty() && ns.is_empty(),
+        ),
+        _ => (false, false, false),
+    });
+    let pinned_root = plain && parent_of(&h).is_some_and(|p| with(&p, |d| matches!(d, XData::Document { .. })));
     if holds_empty_string && !held && !pinned_root {
         assume(Assumption::XmlEmptyStringContent);
     }

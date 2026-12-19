@@ -79,7 +79,11 @@ pub(super) fn element_content(args: &[Value]) -> Result<Content, Signal> {
         }
     }
     let empty_string = args.iter().any(is_empty_string);
-    let strings_joined = joined.iter().filter(|a| matches!(a, Value::Text(_) | Value::Code(_))).count() < strings;
+    let strings_joined = joined
+        .iter()
+        .filter(|a| matches!(a, Value::Text(_) | Value::Code(_)))
+        .count()
+        < strings;
     if strings_joined {
         assume(Assumption::XmlEmptyStringContent);
     }
@@ -131,7 +135,15 @@ pub(super) fn settle_empty_string(container: &Handle, empty_string: bool) {
 /// The child nodes of `h`, for a reader that lists them: an element that holds an empty string lists none where main listed an
 /// empty text node (flagged).
 pub(super) fn observed_children(h: &Handle) -> Vec<Handle> {
-    if with(h, |d| matches!(d, XData::Element { held_empty_string: true, .. })) {
+    if with(h, |d| {
+        matches!(
+            d,
+            XData::Element {
+                held_empty_string: true,
+                ..
+            }
+        )
+    }) {
         assume(Assumption::XmlEmptyStringContent);
     }
     children_of(h)
