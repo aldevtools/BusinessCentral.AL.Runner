@@ -113,12 +113,12 @@ impl Session {
         drop(host);
         let source = self.has_source(st);
         // A page without open parts: the Card over no table has cells (ModalCloseEventsParts.al `HTNN_P0_Err_VarPlain`:
-        // `H.q(OK)|H.c`; `HTNN_P0_O_*`), and the Card and the List over no table run by the static form with its result used
+        // `H.q(OK)|H.c`; `HTNN_P0_O_*`), and the Card and the List (over a table or not) run by the static form with its result used
         // are pinned by corpus:"CEM Modal Handler Tests"/CardStaticRunModal_HandlerError_NoError and
         // corpus:"CEM Modal Handler Tests"/ListStaticRunModal_HandlerError_NoError (`Q-list LookupCancel; C-list; `). Every other page without parts keeps main's answer.
         let p0_measured = (host_kind == "card" && !source) || {
             let h = st.borrow();
-            host_kind == "list" && !source && h.lookup && h.modal_run == ModalRun::Static
+            matches!(host_kind, "card" | "list") && h.lookup && h.modal_run == ModalRun::Static
         };
         if parts.is_empty() && !p0_measured {
             return false;
