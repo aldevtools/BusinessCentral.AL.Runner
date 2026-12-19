@@ -208,6 +208,13 @@ fn source_lengths_shape(table: &Object, f: &Field, key: &[&RtType], wh: Where) -
         (RtType::Code(Some(20 | 250)), [RtType::Code(Some(10))], Where::None) => flow,
         (RtType::Code(Some(30 | 2048)), [RtType::Code(Some(10))], Where::None) => flow || normal,
         (RtType::Code(Some(50)), [RtType::Code(Some(10))], Where::None) => normal,
+        (RtType::Text(Some(100)) | RtType::Integer, [RtType::Code(Some(10))], Where::None) => flow,
+        (RtType::Code(Some(2048)), [RtType::Code(Some(20)) | RtType::Text(Some(50))], Where::None) => flow,
+        (RtType::Code(Some(2048)), [RtType::Code(Some(10)), RtType::Code(Some(10))], Where::None) => flow,
+        (RtType::Code(Some(2048)), [RtType::Code(Some(10))], Where::OneConst) => flow,
+        _ => false,
+    }
+}
 
 /// Whether a relation with the one arm `arm` and no relation text of a table extension (the caller) is one of main's flagged
 /// shapes: [`ASSUMED_SHAPES`] (issue 8592) or [`source_lengths_shape`] (issue 9803). The tail of main's `no_field_measured`
