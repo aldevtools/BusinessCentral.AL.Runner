@@ -1055,13 +1055,13 @@ impl<'a> Owner<'a> {
             .map(|(i, _)| (crate::pages::column_name(i), i))
             .collect();
         let mut column_routines = HashMap::default();
-        let mut column_syntax = HashMap::default();
+        let mut column_routine_nodes = HashMap::default();
         for r in ast::routines_in(obj.syntax()) {
             if let Some(&ordinal) = names.get(&r.name()) {
                 if let Some(idx) = routine_at.get(&(oi, usize::from(r.syntax().text_range().start()))) {
                     column_routines.insert(ordinal, idx);
                 }
-                column_syntax.insert(ordinal, source_syntax(&r));
+                column_routine_nodes.insert(ordinal, r);
             }
         }
         let mut record_globals = HashMap::default();
@@ -1075,6 +1075,23 @@ impl<'a> Owner<'a> {
                 }
             }
         }
+        let column_syntax = column_routine_nodes
+            .iter()
+            .map(|(&ordinal, r)| {
+                (
+                    ordinal,
+                    source_syntax(
+                        r,
+                        &|name| members[oi].procedures.iter().any(|p| p.name.eq_ignore_ascii_case(name)),
+                        &|var, name| {
+                            record_globals.get(&var.to_lowercase()).is_some_and(|&t| {
+                                members[t].procedures.iter().any(|p| p.name.eq_ignore_ascii_case(name))
+                            })
+                        },
+                    ),
+                )
+            })
+            .collect();
         Owner {
             ws,
             members,
@@ -1237,8 +1254,13 @@ impl<'a> Owner<'a> {
 }
 
 /// The syntax of the source expression of a column routine (`exit(<source>)`, `pages.rs`): one name, two names joined by a dot,
-/// or anything else (parentheses, an operator, an index, a call with an argument list, a literal).
-fn source_syntax(r: &ast::Routine) -> ir::SourceSyntax {
+/// a call of a procedure of the report (`own_procedure`) or of a global Record variable's table (`record_procedure`: variable
+/// name, procedure name), or anything else (parentheses, an operator, an index, another call, a literal).
+fn source_syntax(
+    r: &ast::Routine,
+    own_procedure: &dyn Fn(&str) -> bool,
+    record_procedure: &dyn Fn(&str, &str) -> bool,
+) -> ir::SourceSyntax {
     let source = r
         .body()
         .and_then(|b| b.children().find(|n| n.kind() == SyntaxKind::ExitStmt))
@@ -1247,6 +1269,7 @@ fn source_syntax(r: &ast::Routine) -> ir::SourceSyntax {
         return ir::SourceSyntax::Other;
     };
     let is_name = |n: &al_syntax::SyntaxNode| n.kind() == SyntaxKind::NameRef;
+    let text = |n: &al_syntax::SyntaxNode| n.text().to_string().trim().to_string();
     match source.kind() {
         SyntaxKind::NameRef => ir::SourceSyntax::Name,
         SyntaxKind::MemberExpr => {
@@ -1257,6 +1280,19 @@ fn source_syntax(r: &ast::Routine) -> ir::SourceSyntax {
                 ir::SourceSyntax::Other
             }
         }
+        SyntaxKind::CallExpr => match source.first_child() {
+            Some(callee) if is_name(&callee) && own_procedure(&text(&callee)) => ir::SourceSyntax::Call,
+            Some(callee) if callee.kind() == SyntaxKind::MemberExpr => {
+                let parts: Vec<_> = callee.children().collect();
+                match parts.as_slice() {
+                    [var, name] if is_name(var) && is_name(name) && record_procedure(&text(var), &text(name)) => {
+                        ir::SourceSyntax::Call
+                    }
+                    _ => ir::SourceSyntax::Other,
+                }
+            }
+            _ => ir::SourceSyntax::Other,
+        },
         _ => ir::SourceSyntax::Other,
     }
 }

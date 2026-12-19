@@ -82,14 +82,14 @@ pub(super) struct WriteMark {
     crm: Vec<(String, u64)>,
     reports: u64,
     /// The errors AL code caught so far (`Session::caught_errors`): the cells catch none inside the run.
-    caught: u64,
+    pub(super) caught: u64,
     /// The end of the open transaction's Record write log (`TxState::write_log_mark`), to tell what a run wrote.
     log: Option<WriteLogMark>,
 }
 
 /// What the run of a SaveAs wrote to the database since its start mark ([`Session::run_writes`]).
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum RunWrites {
+pub(super) enum RunWrites {
     Nothing,
     /// One Record Insert into the company's tables, with RunTrigger false and no other write, as the OnPreReport of the
     /// cells of corpus pull request 2083 (`SOW Mode.Fire`, site 6).
@@ -170,6 +170,7 @@ impl Session {
         body: impl FnOnce(&mut Self) -> Result<T, Signal>,
     ) -> (SaveRunEnd, Result<T, Signal>) {
         self.clear_trigger_origin();
+        self.report.column_error = None;
         // The report body the SaveAs is about to start counts one.
         let expected = self.report.reports_started + 1;
         // A SaveAs by number always runs a new instance; one on a report variable, a fresh one only when the variable was not
@@ -568,7 +569,7 @@ impl Session {
     /// What the run wrote since `start` (the mark `save_run` took): nothing in any store, or exactly one Record Insert
     /// into the company's tables (no CRM table connection, no report started), run without triggers, that is the store's last
     /// change (an Insert a failed Isolated subscriber rolled back is not: the rollback restores the change counter).
-    fn run_writes(&self, start: &WriteMark) -> RunWrites {
+    pub(super) fn run_writes(&self, start: &WriteMark) -> RunWrites {
         let now = self.save_write_mark();
         if (now.store, &now.crm, now.reports) == (start.store, &start.crm, start.reports) {
             return RunWrites::Nothing;
@@ -655,6 +656,7 @@ impl Session {
         schema: &Schema,
         call: FailedSave<'_>,
     ) -> Result<Value, Signal> {
+        self.check_column_error(schema, &call)?;
         // Read, not taken: a statement form re-raises the error, and the origin stays for the triggers of an outer report it
         // unwinds through; the Boolean form clears it right after the cover is computed (below).
         let site = self.report.failed_trigger;
@@ -819,7 +821,7 @@ impl Session {
 
     /// The session facts of the assumed cells, both entries: for Pdf and Word the fact vector the save table computed
     /// (`variable`: the call may be a fresh report variable's `Rep.SaveAs`), for Xml the company build and the allow-list.
-    fn measured_session(&self, schema: &Schema, call: &FailedSave, variable: bool) -> bool {
+    pub(super) fn measured_session(&self, schema: &Schema, call: &FailedSave, variable: bool) -> bool {
         match call.output {
             SaveOutput::Rendered(plan) if matches!(call.format, "Pdf" | "Word") => {
                 let f = plan.facts();

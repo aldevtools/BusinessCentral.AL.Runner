@@ -922,6 +922,9 @@ pub(crate) struct ReportState {
     /// The run failed on a DataItemTableView `const(0D)` (`report_prepare`): a SaveAs whose answer is used keeps that error
     /// as the last error (corpus:"LT CJ Dataset Tests"/ZeroDateView_ConstZeroDate_SaveAsXml).
     pub(crate) zero_date_view_failed: bool,
+    /// The refusal text of a column whose source raised an error of a kind that only a measured SaveAs serves
+    /// (`reports/column_source_error.rs`): `save_trigger_error` takes it, and serves the error or refuses with it.
+    pub(crate) column_error: Option<String>,
     pub(crate) report_executed: Vec<std::rc::Weak<RefCell<Instance>>>,
     /// The parameters string of the `Execute` about to run (taken by `report_body`).
     pub(crate) execute_parameters: Option<String>,

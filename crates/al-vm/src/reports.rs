@@ -3483,23 +3483,10 @@ impl Session {
         }
         let routine = c.routine.expect("a column without a routine is unsupported");
         // An error in the source expression is wrapped with the column's name, code ReportSourceExpression
-        // (corpus:"LT QW Tern Column Tests"/QW_TernaryColumn_IntegerOrDecimal, corpus:"LT QW Tern Column Tests"/QW_TernaryColumn_BooleanOptionEnum: a Decimal that does not convert to Integer). Only that
-        // conversion error is pinned; any other error there is refused.
+        // (corpus:"LT QW Tern Column Tests"/QW_TernaryColumn_IntegerOrDecimal, corpus:"LT QW Tern Column Tests"/QW_TernaryColumn_BooleanOptionEnum: a Decimal that does not convert to Integer).
+        // Another kind of error is `column_source_error.rs`'s.
         let (value, _) = match self.call(object, routine, owner.clone(), Vec::new()) {
-            Err(Signal::Error(mut e)) if e.code == "ConversionCast" => {
-                e.message = format!(
-                    "The SourceExpr for report control '{name}' is not valid. The following error occurred: {}",
-                    e.message
-                );
-                e.code = "ReportSourceExpression".into();
-                return Err(Signal::Error(e));
-            }
-            Err(Signal::Error(e)) => {
-                return unsupported(format!(
-                    "report column {}: an error in its source expression ({}): only a conversion error is pinned",
-                    c.name, e.code
-                ));
-            }
+            Err(Signal::Error(e)) => return Err(self.column_source_error(c, &name, e)),
             r => r?,
         };
         let t = self.engine.tables[table].clone();
@@ -3694,6 +3681,7 @@ fn report_numbered(objects: &al_ir::Objects, n: i32) -> Option<usize> {
 mod ignored_output_tests;
 
 mod blob_column;
+mod column_source_error;
 mod dataset_header;
 pub(crate) mod dependency_items;
 use dependency_items::item_anchor;

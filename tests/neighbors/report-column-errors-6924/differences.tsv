@@ -1,0 +1,8 @@
+# key	entry
+# The six cells' shapes (corpus pull request 2404): a call of a procedure as the column source, one of the six error kinds, the static Xml SaveAs in one TryFunction.
+NB6924 Tests::Direct_ErrorEmpty_Try	ASSUMED report-column-source-error (corpus PR 2404)
+NB6924 Tests::Direct_FieldError_TryOk	ASSUMED report-column-source-error (corpus PR 2404)
+NB6924 Tests::Direct_GetNotFound_Try	ASSUMED report-column-source-error (corpus PR 2404)
+NB6924 Tests::Direct_TestField_Try	ASSUMED report-column-source-error (corpus PR 2404)
+NB6924 Tests::ViaTable_DivByZero_Try	ASSUMED report-column-source-error (corpus PR 2404)
+NB6924 Tests::ViaTable_ErrorLabel_TryOk	ASSUMED report-column-source-error (corpus PR 2404)

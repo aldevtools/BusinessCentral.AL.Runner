@@ -915,8 +915,7 @@ pub struct ReportColumn {
     pub auto_format_type: Option<String>,
     #[serde(default)]
     pub auto_format_expression: Option<String>,
-    /// The syntax of the source expression. No runtime path reads it since every dataset Decimal shape is pinned
-    /// (corpus:"RPT DecRound Source Tests"); kept until it is removed from the IR.
+    /// The syntax of the source expression. Only the error wrap of `dataset_column` (al-vm `reports.rs`) reads it.
     #[serde(default)]
     pub source_syntax: SourceSyntax,
     /// The table (object index) and field position whose `DecimalPlaces` decide the `decimalformatter` when the column states
@@ -952,8 +951,8 @@ pub enum MeasuredField {
     OptionCaption,
 }
 
-/// The syntax tree of a report column's source expression, as written: parentheses, operators, indexes and calls with an
-/// argument list are `Other`. A name may still lower to a call (a procedure without parentheses); the lowered routine tells.
+/// The syntax tree of a report column's source expression, as written: parentheses, operators, indexes and calls other than
+/// `Call` are `Other`. A name may still lower to a call (a procedure without parentheses); the lowered routine tells.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SourceSyntax {
     #[default]
@@ -962,6 +961,9 @@ pub enum SourceSyntax {
     Name,
     /// Two names joined by one dot: `Row.D05`, `RecLiteral.D05`.
     Member,
+    /// A call with an argument list of a procedure of the report itself (`Value(Row.Mode, Row.Id)`) or of the table of a
+    /// global Record variable of the report (`Setup.Title(Row.Mode, Row.Id)`).
+    Call,
 }
 
 /// What a reportextension adds to a run of the report it extends.
