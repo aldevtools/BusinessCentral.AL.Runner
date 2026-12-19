@@ -315,8 +315,7 @@ impl Session {
                 page_type,
                 Some(al_ir::PageType::List | al_ir::PageType::Worksheet | al_ir::PageType::ListPlus)
             );
-        // The probe pages declare no DelayedInsert: a page with it keeps main's answer (ws_trigger_order.rs `NewDelayed_View_Empty_KeepsMain`).
-        if !(card_like || list_like) || (new_line && failed_step) || self.page_property_true(st, "DelayedInsert") {
+        if !(card_like || list_like) || (new_line && failed_step) {
             return Ok(None);
         }
         if !self.editable_as_a_whole(st) {
@@ -326,6 +325,14 @@ impl Session {
             return Ok(Some(Plan::Once));
         }
         let insert_allowed = !flag_denied(&self.engine(), object, "InsertAllowed")?;
+        // The probe pages declare no DelayedInsert: a page with it keeps main's answer (ws_trigger_order.rs
+        // `NewDelayed_View_Empty_KeepsMain`), which runs one landing only for an Edit-mode Worksheet without InsertAllowed
+        // (corpus:"LT Y50 NL Tests"/G520_NoNewLine_EmptyView_ToBatchWithRows).
+        if self.page_property_true(st, "DelayedInsert") {
+            let once =
+                worksheet && mode == PageMode::Edit && !insert_allowed && self.repeater_line(st)? == RepeaterLine::Free;
+            return Ok(once.then_some(Plan::Once));
+        }
         Ok(match self.repeater_line(st)? {
             RepeaterLine::Unknown => None,
             RepeaterLine::Denied => Some(Plan::Once),
