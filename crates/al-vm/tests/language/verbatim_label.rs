@@ -1,8 +1,8 @@
 //! A Label or TextConst declared with a multiline text literal `@'...'` (al-runner issue 10185): its text is the text
 //! between the quotes, a doubled quote read as one and the source line ends kept, as for the literal in an expression
 //! (language/PLiteralExpressions.al:152-173 LF, corpus:"LT BU Multiline CRLF"/LT_BU_Literal_MultilineTextCrlfSource CRLF), cut by MaxLength as a
-//! plain Label is (corpus:"LT TxC Label Attributes"/Label_MaxLength). The declaration forms are measured by corpus pull request 1892
-//! (assumption `verbatim-literal-positions`, text/verbatim-literals/VerbatimLiteralDeclarations.al:41-193).
+//! plain Label is (corpus:"LT TxC Label Attributes"/Label_MaxLength). The declaration forms are pinned by
+//! text/verbatim-literals/VerbatimLiteralDeclarations.al:41-193.
 
 use al_testkit::{run_in, text};
 
