@@ -1,5 +1,21 @@
 // Neighbors of the report properties that only change how a report renders (issue 10990). Every report has one data item
 // over Integer with one column.
+table 97620 "NBR Buffer"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; Code; Code[20]) { }
+        field(2; Data; Blob) { }
+    }
+
+    keys
+    {
+        key(PK; Code) { Clustered = true; }
+    }
+}
+
 codeunit 97600 "NBR Seen"
 {
     SingleInstance = true;
@@ -152,4 +168,59 @@ report 97609 "NBR Base Plain"
             column(NumCol; Number) { }
         }
     }
+}
+
+// An extension with code that also sets a layout property.
+report 97611 "NBR Base Rdlc Code"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+
+    dataset
+    {
+        dataitem(Row; Integer)
+        {
+            DataItemTableView = where(Number = const(1));
+            column(NumCol; Number) { }
+        }
+    }
+}
+
+reportextension 97612 "NBR Ext Rdlc Code" extends "NBR Base Rdlc Code"
+{
+    RDLCLayout = './NbrLayout.rdlc';
+
+    trigger OnPreReport()
+    var
+        Seen: Codeunit "NBR Seen";
+    begin
+        Seen.SetPosted();
+    end;
+}
+
+report 97613 "NBR Base Word Code"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+
+    dataset
+    {
+        dataitem(Row; Integer)
+        {
+            DataItemTableView = where(Number = const(1));
+            column(NumCol; Number) { }
+        }
+    }
+}
+
+reportextension 97614 "NBR Ext Word Code" extends "NBR Base Word Code"
+{
+    WordLayout = './NbrLayout.docx';
+
+    trigger OnPreReport()
+    var
+        Seen: Codeunit "NBR Seen";
+    begin
+        Seen.SetPosted();
+    end;
 }

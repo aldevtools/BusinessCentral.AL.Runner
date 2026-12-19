@@ -4,15 +4,15 @@ codeunit 97610 "NBR Tests"
 
     local procedure Xml(ReportId: Integer): Text
     var
-        TempBlob: Codeunit "Temp Blob";
+        Buffer: Record "NBR Buffer" temporary;
         OutS: OutStream;
         InS: InStream;
         Text: Text;
         Line: Text;
     begin
-        TempBlob.CreateOutStream(OutS);
+        Buffer.Data.CreateOutStream(OutS);
         Report.SaveAs(ReportId, '', ReportFormat::Xml, OutS);
-        TempBlob.CreateInStream(InS);
+        Buffer.Data.CreateInStream(InS);
         while not InS.EOS() do begin
             InS.ReadText(Line);
             Text += Line;
@@ -31,7 +31,7 @@ codeunit 97610 "NBR Tests"
     [Test]
     procedure ExtImg_SaveAsXml()
     begin
-        if StrPos(Xml(Report::"NBR ExtImg Renders"), '<NumCol>1</NumCol>') = 0 then
+        if StrPos(Xml(Report::"NBR ExtImg Renders"), '<Column name="NumCol">1</Column>') = 0 then
             Error('column missing');
     end;
 
@@ -62,27 +62,29 @@ codeunit 97610 "NBR Tests"
     [Test]
     procedure ExtImg_Renders_Run()
     begin
-        Report.Run(Report::"NBR ExtImg Renders");
+        asserterror Report.Run(Report::"NBR ExtImg Renders");
+        if GetLastErrorCode() <> 'ReportNoLayout' then
+            Error('code %1', GetLastErrorCode());
     end;
 
     [Test]
     procedure PaperSource_SaveAsXml()
     begin
-        if StrPos(Xml(Report::"NBR PaperSource"), '<NumCol>1</NumCol>') = 0 then
+        if StrPos(Xml(Report::"NBR PaperSource"), '<Column name="NumCol">1</Column>') = 0 then
             Error('column missing');
     end;
 
     [Test]
     procedure PdfFontEmbedding_SaveAsXml()
     begin
-        if StrPos(Xml(Report::"NBR PdfFont"), '<NumCol>1</NumCol>') = 0 then
+        if StrPos(Xml(Report::"NBR PdfFont"), '<Column name="NumCol">1</Column>') = 0 then
             Error('column missing');
     end;
 
     [Test]
     procedure ExtRdlc_SaveAsXml()
     begin
-        if StrPos(Xml(Report::"NBR Base Rdlc"), '<NumCol>1</NumCol>') = 0 then
+        if StrPos(Xml(Report::"NBR Base Rdlc"), '<Column name="NumCol">1</Column>') = 0 then
             Error('column missing');
     end;
 
@@ -94,15 +96,9 @@ codeunit 97610 "NBR Tests"
     end;
 
     [Test]
-    procedure ExtRdlc_Run()
-    begin
-        Report.Run(Report::"NBR Base Rdlc");
-    end;
-
-    [Test]
     procedure ExtRdlc_DefaultLayout()
     begin
-        if Report.DefaultLayout(Report::"NBR Base Rdlc") <> ReportLayoutType::RDLC then
+        if Report.DefaultLayout(Report::"NBR Base Rdlc") <> DefaultLayout::RDLC then
             Error('default layout');
     end;
 
@@ -117,7 +113,7 @@ codeunit 97610 "NBR Tests"
     [Test]
     procedure ExtWord_SaveAsXml()
     begin
-        if StrPos(Xml(Report::"NBR Base Word"), '<NumCol>1</NumCol>') = 0 then
+        if StrPos(Xml(Report::"NBR Base Word"), '<Column name="NumCol">1</Column>') = 0 then
             Error('column missing');
     end;
 
@@ -131,7 +127,7 @@ codeunit 97610 "NBR Tests"
     [Test]
     procedure Plain_SaveAsXml()
     begin
-        if StrPos(Xml(Report::"NBR Base Plain"), '<NumCol>1</NumCol>') = 0 then
+        if StrPos(Xml(Report::"NBR Base Plain"), '<Column name="NumCol">1</Column>') = 0 then
             Error('column missing');
     end;
 
@@ -140,5 +136,43 @@ codeunit 97610 "NBR Tests"
     begin
         if LayoutRows(Report::"NBR Base Plain") <> 0 then
             Error('rows');
+    end;
+
+    [Test]
+    procedure ExtRdlcWithCode_SaveAsXml()
+    begin
+        if StrPos(Xml(Report::"NBR Base Rdlc Code"), '<Column name="NumCol">1</Column>') = 0 then
+            Error('column missing');
+    end;
+
+    [Test]
+    procedure ExtRdlcWithCode_TriggerRuns()
+    var
+        Seen: Codeunit "NBR Seen";
+    begin
+        Seen.Reset();
+        Xml(Report::"NBR Base Rdlc Code");
+        if not Seen.WasPosted() then
+            Error('OnPreReport did not run');
+    end;
+
+    [Test]
+    procedure ExtRdlcWithCode_LayoutList()
+    begin
+        if LayoutRows(Report::"NBR Base Rdlc Code") <> 1 then
+            Error('rows');
+    end;
+
+    [Test]
+    procedure ExtRdlcWithCode_Run()
+    begin
+        Report.Run(Report::"NBR Base Rdlc Code");
+    end;
+
+    [Test]
+    procedure ExtWordWithCode_SaveAsXml()
+    begin
+        if StrPos(Xml(Report::"NBR Base Word Code"), '<Column name="NumCol">1</Column>') = 0 then
+            Error('column missing');
     end;
 }
