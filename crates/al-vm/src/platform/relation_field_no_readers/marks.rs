@@ -9,8 +9,8 @@
 //!   write of the value ([`al_write`]).
 //! - A stored row of a temporary Field table is values alone, so its mark is kept beside it ([`StoredMarks`]): copied with
 //!   the rows into a background session's table, moved with the tables to the next session, dropped with a freed table.
-//! - A page keeps its rows as values alone and puts them back into its record: a page control's read of such a 0 is
-//!   marked by the row's key ([`Session::relation_field_no_page_row_read`], `relation_field_no_row_read`).
+//! - A page keeps its rows as values alone and puts them back into its records: a page control's read of such a 0, and the
+//!   page's record and xRec when a page routine starts, are told by the row's key ([`Session::relation_field_no_page_row_mark`]).
 //! - A read marks the assumption only where the read value carries the mark ([`relation_field_no_value_read`]). A row
 //!   the database holds is read by its key ([`relation_field_no_database_row_read`]).
 
@@ -213,26 +213,40 @@ impl Session {
         Some((r.temp_id.as_ref()?.id(), at))
     }
 
-    /// A page control's read of the field at `at` of page record `rec`, a record of a temporary Field table: the page puts
-    /// its rows back into `rec` as values alone (pages/state `WindowRow`), so an unmarked RelationFieldNo 0 there marks
-    /// what the stored row under the buffer's key was stored with. A 0 AL wrote into the page's record under such a key is
-    /// marked too: a flag more, never a clean answer less.
+    /// A page control's read of the field at `at` of page record `rec` marks what the row under the buffer's key rests on
+    /// ([`Session::relation_field_no_page_row_mark`]).
     pub(super) fn relation_field_no_page_row_read(&self, rec: &Rec, at: usize) {
-        let Some((id, p)) = self.temporary_field_table(rec).filter(|&(_, p)| p == at) else {
-            return;
-        };
-        let r = rec.borrow();
-        if r.fields.value_mark().is_some() || !matches!(r.fields.get(p), Some(Value::Integer(0))) {
-            return;
-        }
-        let Ok(t) = self.table(rec) else {
-            return;
-        };
-        if let Some((m, a)) = self.relation_field_no_stored.get(id, &t.primary_key(&r.fields))
-            && m as usize == p
+        if let Some((m, a)) = self.relation_field_no_page_row_mark(rec)
+            && m as usize == at
         {
             assume(a);
         }
+    }
+
+    /// A page routine starts (pages.rs `page_call`) on the page's record and xRec, which the page put back from its rows:
+    /// each takes the mark of the row under its key, as a load gives it ([`Session::relation_field_no_load`]).
+    pub(crate) fn relation_field_no_page_call(&self, recs: &[Rec]) {
+        for rec in recs {
+            if let Some(m) = self.relation_field_no_page_row_mark(rec) {
+                rec.borrow_mut().fields.set_value_mark(Some(m));
+            }
+        }
+    }
+
+    /// The mark of the row under the key of page record `rec`, when it holds an unmarked RelationFieldNo 0 of a Field table:
+    /// the page keeps its rows as values alone and puts them back into its records (pages/state `WindowRow`), so the mark
+    /// of a row the page put back is told by its key, as a load tells it ([`Session::relation_field_no_load`]). Without it
+    /// a 0 read off a restored row would be a clean answer where main refuses the row (al-test-cli suite
+    /// `field_relation_field_no_without_field`, `page_routine_reads_restored_row`). A 0 AL wrote into the page's record
+    /// under such a key is marked too: a flag more, never a clean answer less.
+    fn relation_field_no_page_row_mark(&self, rec: &Rec) -> Option<ValueMark> {
+        let r = rec.borrow();
+        let at = self.engine.table_facts[r.table as usize].relation_field_no?;
+        if r.fields.value_mark().is_some() || !matches!(r.fields.get(at), Some(Value::Integer(0))) {
+            return None;
+        }
+        let t = self.table(rec).ok()?;
+        self.relation_field_no_row_mark(&r, &t, &r.fields[..])
     }
 
     /// Buffer `r` takes `row` of table `t` (records.rs `load`): with the mark of the row of the database Field table, told by
