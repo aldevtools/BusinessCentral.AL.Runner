@@ -1,5 +1,6 @@
 //! `XmlElement.IsEmpty` of an element parsed from `<a></a>` (corpus:"LT XmT Element"/IsEmpty_States IsEmpty_States pins No)
-//! after a child was added to it: not measured, so it keeps the answer of an element without children.
+//! after a child was added to it and removed again: the end-tag mark goes with the last child (XmlEmptyStringStates.al
+//! `Element_ReplaceNodes_ParsedEndTag`).
 
 use al_testkit::text;
 
@@ -18,12 +19,12 @@ fn a_parsed_open_element_is_not_empty() {
 }
 
 #[test]
-fn a_parsed_open_element_after_a_child_was_added_and_removed_keeps_the_answer_of_no_children() {
+fn a_parsed_open_element_after_a_child_was_added_and_removed_is_empty() {
     let r = run(
         "XmlDocument.ReadFrom('<a></a>', Doc); Doc.GetRoot(E); C := XmlElement.Create('b'); E.Add(C); C.Remove();
          E.WriteTo(W); exit(Format(E.IsEmpty()) + ' ' + W);",
     );
-    assert_eq!(r, "Yes <a></a>");
+    assert_eq!(r, "Yes <a />");
 }
 
 #[test]

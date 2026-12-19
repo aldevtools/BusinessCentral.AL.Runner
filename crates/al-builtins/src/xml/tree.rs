@@ -5,7 +5,7 @@ use crate::assumptions::{Assumption, assume};
 
 // ----- structure
 
-pub(super) fn add(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+pub(super) fn add(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     // Add of one node to an unassigned XmlElement raises NotInitialized (corpus:"LT XmT Element"/Default_Element_Uninitialized Default_Element_Uninitialized
     // `add`, an XmlText); other arguments are not pinned and stay refused below.
     if unassigned(&r, "XmlElement") && matches!(a, [Value::Library(_, v)] if is_xml(v)) {
@@ -49,7 +49,7 @@ pub(super) fn add(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
         let nodes: Vec<Handle> = content
             .nodes
             .into_iter()
-            .map(|n| self_copy(&h, n, single_element))
+            .map(|n| self_copy(&h, n, single_element, !c.ret_used()))
             .collect();
         reject_declaration_in_document(&h, &nodes)?;
         insert(&h, None, nodes)?;
@@ -63,8 +63,12 @@ pub(super) fn add(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
 /// (`<a>` then holds `<a />`), and for the states of `lone_created_element` XmlEmptyStringStates.al
 /// `Element_RemoveAndAddSelf_*` (the copy keeps the mark and the text). An element with a parent is already copied by
 /// `content_nodes`; every other self add is not pinned and keeps `check_fits`'s refusal.
-fn self_copy(container: &Handle, node: Handle, single_element: bool) -> Handle {
+/// Only `Add` as a statement of an element with no child and no mark (`pinned_call`) is pinned; every other state or call is flagged.
+fn self_copy(container: &Handle, node: Handle, single_element: bool, pinned_call: bool) -> Handle {
     if single_element && Rc::ptr_eq(container, &node) && lone_created_element(&node) {
+        if !(pinned_call && lone_pin_state(&node)) {
+            assume(Assumption::XmlEmptyStringContent);
+        }
         deep_clone(&node)
     } else {
         node
@@ -86,6 +90,12 @@ fn lone_created_element(h: &Handle) -> bool {
                         _ => false,
                     })
         })
+}
+
+/// The state both pins have: no child node and no end-tag mark. Every other [`lone_created_element`] is measured by the corpus
+/// branch p1219-probe-train only (flagged).
+fn lone_pin_state(h: &Handle) -> bool {
+    end_tag_of(h) == EndTag::No && children_of(h).is_empty()
 }
 
 /// `Add` of an XML declaration to a document raises (a declaration comes with `Create` or `SetDeclaration`:
@@ -113,9 +123,10 @@ pub(super) fn add_first(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value])
     let Content { nodes, empty_string } = element_content(a)?;
     reject_declaration_in_document(&h, &nodes)?;
     if never_attached(&h) && attribute_refused(&h, &nodes) {
-        return attribute_refusal(c);
+        // The pin: an element with child nodes and an attribute; the statement form.
+        return attribute_refusal(c, !children_of(&h).is_empty() && !attrs_of(&h).is_empty());
     }
-    let nodes: Vec<Handle> = nodes.into_iter().map(|n| self_copy(&h, n, single_element)).collect();
+    let nodes: Vec<Handle> = nodes.into_iter().map(|n| self_copy(&h, n, single_element, false)).collect();
     insert(&h, Some(0), nodes)?;
     settle_empty_string(&h, empty_string);
     Ok(Value::Boolean(true))
@@ -123,7 +134,10 @@ pub(super) fn add_first(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value])
 
 /// What `AddFirst` and `AddAfterSelf` of an [`attribute_refused`] attribute do: raise an Argument error as a statement, and answer No
 /// with the result used (nothing is added either way).
-fn attribute_refusal(c: &mut dyn Ctx) -> NResult {
+fn attribute_refusal(c: &mut dyn Ctx, pinned: bool) -> NResult {
+    if c.ret_used() || !pinned {
+        assume(Assumption::XmlEmptyStringContent);
+    }
     if c.ret_used() {
         Ok(Value::Boolean(false))
     } else {
@@ -288,7 +302,7 @@ pub(super) fn add_after_self(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Va
     let (p, i) = position_in_parent(&h, a)?;
     let nodes = sibling_content_nodes(&h, a)?.nodes;
     if kind(&h) == "XmlElement" && kind(&p) == "XmlElement" && attribute_refused(&h, &nodes) {
-        return attribute_refusal(c);
+        return attribute_refusal(c, true);
     }
     insert_siblings(&h, &p, i + 1, nodes)?;
     Ok(Value::Boolean(true))
@@ -329,6 +343,9 @@ pub(super) fn remove(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) ->
         // A [`lone_created_element`] through an XmlElement variable, statement form (corpus:"LT XmT Element"/Remove_Root_Lone
         // Remove_Root_Lone `lone_remove`).
         let lone_element = element_receiver && lone_created_element(&h);
+        if lone_element && !c.ret_used() && !lone_pin_state(&h) {
+            assume(Assumption::XmlEmptyStringContent);
+        }
         if (detached_is_invalid(&h) || lone_attribute || lone_element) && !c.ret_used() {
             return Err(error(
                 "The requested operation cannot be performed in this context.",

@@ -1,20 +1,39 @@
 # key	entry
-NXE Served Refused::Served_Document_AddFirst_EmptyString	ASSUMED xml-empty-string-content (corpus PR 2393, issue 10977)
-NXE Served Refused::Served_Sibling_AddAfterSelf_EmptyString	ASSUMED xml-empty-string-content (corpus PR 2393, issue 10977)
-NXE Served Refused::Served_Sibling_ReplaceWith_EmptyStringOfOneChildOfTwo	ASSUMED xml-empty-string-content (corpus PR 2393, issue 10977)
-NXE Served Refused::Served_Sibling_ReplaceWith_EmptyStringOfOnlyChild	ASSUMED xml-empty-string-content (corpus PR 2393, issue 10977)
-NXE Served::Repro_ParentCreatedWithEmptyText_ChildIsIndented	ASSUMED xml-empty-string-content (corpus PR 2393, issue 10977)
-NXE Served::Repro_ParentCreatedWithEmptyText_HasOnlyTheChildNode	ASSUMED xml-empty-string-content (corpus PR 2393, issue 10977)
-NXE Served::Served_Add_EmptyString	ASSUMED xml-empty-string-content (corpus PR 2393, issue 10977)
-NXE Served::Served_AddFirst_EmptyString	ASSUMED xml-empty-string-content (corpus PR 2393, issue 10977)
-NXE Served::Served_AddFirst_EmptyStringBeforeText	ASSUMED xml-empty-string-content (corpus PR 2393, issue 10977)
-NXE Served::Served_Create_AttributeThenEmptyString	ASSUMED xml-empty-string-content (corpus PR 2393, issue 10977)
-NXE Served::Served_Create_EmptyString	ASSUMED xml-empty-string-content (corpus PR 2393, issue 10977)
-NXE Served::Served_Create_EmptyStringAfterElement	ASSUMED xml-empty-string-content (corpus PR 2393, issue 10977)
-NXE Served::Served_Create_NamespaceAndEmptyString	ASSUMED xml-empty-string-content (corpus PR 2393, issue 10977)
-NXE Served::Served_Create_StringsJoin	ASSUMED xml-empty-string-content (corpus PR 2393, issue 10977)
-NXE Served::Served_Create_TwoEmptyStrings	ASSUMED xml-empty-string-content (corpus PR 2393, issue 10977)
-NXE Served::Served_ReadFrom_NestedOpenElement_IsEmpty	ASSUMED xml-empty-string-content (corpus PR 2393, issue 10977)
-NXE Served::Served_ReadFrom_NestedOpenElementWithAttribute_IsEmpty	ASSUMED xml-empty-string-content (corpus PR 2393, issue 10977)
-NXE Served::Served_ReplaceNodes_EmptyString	ASSUMED xml-empty-string-content (corpus PR 2393, issue 10977)
-NXE Served::Served_ReplaceNodes_EmptyStringOverElement	ASSUMED xml-empty-string-content (corpus PR 2393, issue 10977)
+NXE Neighbors Refused::Neighbor_Create_XmlTextBeforeNamespace	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977); Create(Name, XmlText, '') was refused, now served (cells c17, c18)
+NXE Rules::Create_ElementNamespaceCreate_XmlTextAsSecondArgument	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977); refused on main, served
+NXE Rules::Rule10_AddFirst_Self_Lone_ElementWithText	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977); AddFirst of a lone element to itself adds a copy (Element_RemoveAndAddSelf_ElementWithTextChild); refused on main
+NXE Rules::Rule10_Add_Self_Lone_ElementGivenEmptyString_ResultUsed	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977); Add(P) of a lone element with the result used (Element_RemoveAndAddSelf_EmptyStringFromCreate); refused on main
+NXE Rules::Rule2_ReplaceNodes_EmptyString_OnParsedSelfClosing	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977); main kept an empty text node (child count 1)
+NXE Rules::Rule2_ReplaceWith_EmptyString_OnlyTextChild	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977); main answered IsEmpty Yes and <P />
+NXE Rules::Rule3_Remove_OneOfTwoChildren_KeepsTheOther	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977); main kept the empty text node (child count 2, no indentation)
+NXE Rules::Rule3_Remove_OnlyChild_OfElementGivenEmptyString	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977); main kept the empty text node (IsEmpty No)
+NXE Rules::Rule3_Remove_OnlyChild_OfElementGivenEmptyString_ByAddFirst	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977); main kept the empty text node (IsEmpty No)
+NXE Rules::Rule4_ReplaceNodes_Attribute_OnParsedEndTag	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977); main kept the end tag of the parsed element
+NXE Rules::Rule4_ReplaceNodes_Element_OnParsedEndTag_ThenRemoved	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977); main kept the end tag of the parsed element
+NXE Rules::Rule5_ReplaceWith_EmptyString_TextChildOfTwo_KeepsTheOther	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977); passes on both, flagged on the head (the other child stays, the empty string is not a node)
+NXE Rules::Rule7_Add_Attribute_KeepsTheEndTag	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977); main kept the empty text node (child count 1)
+NXE Rules::Rule8_AddAfterSelf_Attribute_ResultUsed_AnswersNo	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977); main raised with the result used, BC answers No (Element_AddAttribute_*)
+NXE Rules::Rule8_AddFirst_Attribute_NoChild_Raises	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977); main added the attribute of an element without child nodes (Element_AddAttribute_NoAttributeNoChild)
+NXE Rules::Rule8_AddFirst_Attribute_OfElementGivenEmptyString_Raises	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977); main kept the empty text node (child count 1)
+NXE Rules::Rule8_AddFirst_Attribute_ResultUsed_AnswersNo	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977); main added the attribute and answered Yes with the result used
+NXE Rules::Rule9_Remove_Lone_ElementGivenEmptyString_Raises	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977); Remove of a lone element raises in every lone state (Element_RemoveAndAddSelf_*); refused on main
+NXE Rules::Rule9_Remove_Lone_ElementWithText_Raises	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977); Remove of a lone element with a text child raises (Element_RemoveAndAddSelf_ElementWithTextChild); refused on main
+NXE Served Refused::Served_Document_AddFirst_EmptyString	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977)
+NXE Served Refused::Served_Sibling_AddAfterSelf_EmptyString	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977)
+NXE Served Refused::Served_Sibling_ReplaceWith_EmptyStringOfOneChildOfTwo	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977)
+NXE Served Refused::Served_Sibling_ReplaceWith_EmptyStringOfOnlyChild	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977)
+NXE Served::Repro_ParentCreatedWithEmptyText_ChildIsIndented	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977)
+NXE Served::Repro_ParentCreatedWithEmptyText_HasOnlyTheChildNode	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977)
+NXE Served::Served_AddFirst_EmptyString	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977)
+NXE Served::Served_AddFirst_EmptyStringBeforeText	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977)
+NXE Served::Served_Add_EmptyString	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977)
+NXE Served::Served_Create_AttributeThenEmptyString	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977)
+NXE Served::Served_Create_EmptyString	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977)
+NXE Served::Served_Create_EmptyStringAfterElement	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977)
+NXE Served::Served_Create_NamespaceAndEmptyString	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977)
+NXE Served::Served_Create_StringsJoin	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977)
+NXE Served::Served_Create_TwoEmptyStrings	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977)
+NXE Served::Served_ReadFrom_NestedOpenElementWithAttribute_IsEmpty	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977)
+NXE Served::Served_ReadFrom_NestedOpenElement_IsEmpty	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977)
+NXE Served::Served_ReplaceNodes_EmptyString	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977)
+NXE Served::Served_ReplaceNodes_EmptyStringOverElement	ASSUMED xml-empty-string-content (corpus PR 2393 and branch p1219-probe-train, issue 10977)

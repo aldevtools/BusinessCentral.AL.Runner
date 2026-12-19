@@ -413,3 +413,279 @@ codeunit 50793 "NXE Neighbors Refused"
     end;
 }
 
+
+codeunit 50796 "NXE Rules"
+{
+    // The rules of the end-tag mark, one test per state (corpus branch p1219-probe-train, tests/al-language/xml/XmlEmptyStringStates.al).
+    Subtype = Test;
+
+    var
+        H: Codeunit "NXE Helpers";
+
+    [Test]
+    procedure Rule3_Remove_OnlyChild_OfElementGivenEmptyString()
+    var
+        P: XmlElement;
+        C: XmlElement;
+    begin
+        P := XmlElement.Create('P', '', '');
+        C := XmlElement.Create('c');
+        P.Add(C);
+        C.Remove();
+        H.Check(H.Shape(P), '0||Yes|<P />');
+    end;
+
+    [Test]
+    procedure Rule3_Remove_OneOfTwoChildren_KeepsTheOther()
+    var
+        P: XmlElement;
+        C1: XmlElement;
+    begin
+        P := XmlElement.Create('P', '', '');
+        C1 := XmlElement.Create('c1');
+        P.Add(C1);
+        P.Add(XmlElement.Create('c2'));
+        C1.Remove();
+        H.Check(H.Shape(P), '1|E|No|<P>' + H.CrLf() + '  <c2 />' + H.CrLf() + '</P>');
+    end;
+
+    [Test]
+    procedure Rule3_Remove_OnlyChild_OfElementGivenEmptyString_ByAddFirst()
+    var
+        P: XmlElement;
+        C: XmlElement;
+    begin
+        P := XmlElement.Create('P');
+        P.AddFirst('');
+        C := XmlElement.Create('c');
+        P.Add(C);
+        C.Remove();
+        H.Check(H.Shape(P), '0||Yes|<P />');
+    end;
+
+    [Test]
+    procedure Rule4_ReplaceNodes_Attribute_OnParsedEndTag()
+    var
+        D: XmlDocument;
+        P: XmlElement;
+    begin
+        XmlDocument.ReadFrom('<a></a>', D);
+        D.GetRoot(P);
+        P.ReplaceNodes(XmlAttribute.Create('k', 'v'));
+        H.Check(H.Shape(P), '0||Yes|<a k="v" />');
+    end;
+
+    [Test]
+    procedure Rule4_ReplaceNodes_Element_OnParsedEndTag_ThenRemoved()
+    var
+        D: XmlDocument;
+        P: XmlElement;
+        C: XmlElement;
+    begin
+        XmlDocument.ReadFrom('<a></a>', D);
+        D.GetRoot(P);
+        C := XmlElement.Create('b');
+        P.ReplaceNodes(C);
+        C.Remove();
+        H.Check(H.Shape(P), '0||Yes|<a />');
+    end;
+
+    [Test]
+    procedure Rule2_ReplaceNodes_EmptyString_OnParsedSelfClosing()
+    var
+        D: XmlDocument;
+        P: XmlElement;
+    begin
+        XmlDocument.ReadFrom('<a/>', D);
+        D.GetRoot(P);
+        P.ReplaceNodes('');
+        H.Check(H.Shape(P), '0||No|<a></a>');
+    end;
+
+    [Test]
+    procedure Rule2_ReplaceWith_EmptyString_OnlyTextChild()
+    var
+        P: XmlElement;
+        N: XmlNode;
+    begin
+        P := XmlElement.Create('P', '', 'x');
+        foreach N in P.GetChildNodes() do
+            N.ReplaceWith('');
+        H.Check(H.Shape(P), '0||No|<P></P>');
+    end;
+
+    [Test]
+    procedure Rule5_ReplaceWith_EmptyString_TextChildOfTwo_KeepsTheOther()
+    var
+        P: XmlElement;
+        T: XmlText;
+    begin
+        P := XmlElement.Create('P');
+        T := XmlText.Create('x');
+        P.Add(T);
+        P.Add(XmlElement.Create('c1'));
+        T.ReplaceWith('');
+        H.Check(H.Shape(P), '1|E|No|<P>' + H.CrLf() + '  <c1 />' + H.CrLf() + '</P>');
+    end;
+
+    [Test]
+    procedure Rule7_Add_Attribute_KeepsTheEndTag()
+    var
+        P: XmlElement;
+    begin
+        P := XmlElement.Create('a', '', XmlAttribute.Create('k', 'v'), '');
+        P.Add(XmlAttribute.Create('k2', 'v2'));
+        H.Check(H.Shape(P), '0||No|<a k="v" k2="v2"></a>');
+    end;
+
+    [Test]
+    procedure Rule8_AddFirst_Attribute_NoChild_Raises()
+    var
+        P: XmlElement;
+    begin
+        P := XmlElement.Create('a');
+        asserterror P.AddFirst(XmlAttribute.Create('k2', 'v2'));
+        H.Check(GetLastErrorText(), 'Exception of type ''Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLArgumentException'' was thrown.');
+        H.Check(H.Shape(P), '0||Yes|<a />');
+    end;
+
+    [Test]
+    procedure Rule8_AddFirst_Attribute_OfElementGivenEmptyString_Raises()
+    var
+        P: XmlElement;
+    begin
+        P := XmlElement.Create('a', '', XmlAttribute.Create('k', 'v'), '');
+        asserterror P.AddFirst(XmlAttribute.Create('k2', 'v2'));
+        H.Check(GetLastErrorText(), 'Exception of type ''Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLArgumentException'' was thrown.');
+        H.Check(H.Shape(P), '0||No|<a k="v"></a>');
+    end;
+
+    [Test]
+    procedure Rule8_AddFirst_Attribute_ResultUsed_AnswersNo()
+    var
+        P: XmlElement;
+        Ok: Boolean;
+    begin
+        P := XmlElement.Create('a', '', XmlAttribute.Create('k', 'v'), 'x');
+        Ok := P.AddFirst(XmlAttribute.Create('k2', 'v2'));
+        H.Check(Format(Ok), 'No');
+        H.Check(H.Shape(P), '1|T|No|<a k="v">x</a>');
+    end;
+
+    [Test]
+    procedure Rule8_AddAfterSelf_Attribute_ResultUsed_AnswersNo()
+    var
+        R: XmlElement;
+        P: XmlElement;
+        Ok: Boolean;
+    begin
+        R := XmlElement.Create('R');
+        P := XmlElement.Create('a');
+        R.Add(P);
+        Ok := P.AddAfterSelf(XmlAttribute.Create('k2', 'v2'));
+        H.Check(Format(Ok), 'No');
+        H.Check(H.Shape(P), '0||Yes|<a />');
+    end;
+
+    [Test]
+    procedure Rule9_Remove_Lone_ElementGivenEmptyString_Raises()
+    var
+        P: XmlElement;
+    begin
+        P := XmlElement.Create('a', '', '');
+        asserterror P.Remove();
+        H.Check(GetLastErrorText(), 'The requested operation cannot be performed in this context.');
+        H.Check(H.Shape(P), '0||No|<a></a>');
+    end;
+
+    [Test]
+    procedure Rule9_Remove_Lone_ElementWithText_Raises()
+    var
+        P: XmlElement;
+    begin
+        P := XmlElement.Create('a', '', 'x');
+        asserterror P.Remove();
+        H.Check(GetLastErrorText(), 'The requested operation cannot be performed in this context.');
+        H.Check(H.Shape(P), '1|T|No|<a>x</a>');
+    end;
+
+    [Test]
+    procedure Rule10_Add_Self_Lone_ElementGivenEmptyString_ResultUsed()
+    var
+        P: XmlElement;
+        Ok: Boolean;
+    begin
+        P := XmlElement.Create('a', '', '');
+        Ok := P.Add(P);
+        H.Check(Format(Ok), 'Yes');
+        H.Check(H.Shape(P), '1|E|No|<a>' + H.CrLf() + '  <a></a>' + H.CrLf() + '</a>');
+    end;
+
+    [Test]
+    procedure Rule10_AddFirst_Self_Lone_ElementWithText()
+    var
+        P: XmlElement;
+    begin
+        P := XmlElement.Create('a', '', 'x');
+        P.AddFirst(P);
+        H.Check(H.Shape(P), '2|ET|No|<a>' + H.CrLf() + '  <a>x</a>x</a>');
+    end;
+
+    [Test]
+    procedure Create_ElementNamespaceCreate_XmlTextAsSecondArgument()
+    begin
+        H.Check(H.Shape(XmlElement.Create('P', XmlText.Create('a'), '')), '1|T|No|<P>a</P>');
+    end;
+}
+
+codeunit 50797 "NXE Rules Unchanged"
+{
+    // Shapes next to the rules that the head answers as main does (no entry).
+    Subtype = Test;
+
+    var
+        H: Codeunit "NXE Helpers";
+
+    [Test]
+    procedure Neighbor_Remove_Lone_ElementWithAttribute_StaysRefused()
+    var
+        P: XmlElement;
+    begin
+        P := XmlElement.Create('a', '', XmlAttribute.Create('k', 'v'));
+        asserterror P.Remove();
+        H.Check(Format(GetLastErrorText() <> ''), 'Yes');
+    end;
+
+    [Test]
+    procedure Neighbor_AddFirst_Attribute_SameNameAsExisting_KeepsMain()
+    var
+        P: XmlElement;
+    begin
+        P := XmlElement.Create('a', '', XmlAttribute.Create('k', 'v'));
+        asserterror P.AddFirst(XmlAttribute.Create('k', 'w'));
+        H.Check(Format(GetLastErrorText() <> ''), 'Yes');
+    end;
+
+    [Test]
+    procedure Neighbor_ReplaceWith_EmptyString_OnlyCDataChild_KeepsMain()
+    var
+        P: XmlElement;
+        N: XmlNode;
+    begin
+        P := XmlElement.Create('P', '', XmlCData.Create('x'));
+        foreach N in P.GetChildNodes() do
+            N.ReplaceWith('');
+        H.Check(Format(P.GetChildNodes().Count()), '0');
+    end;
+
+    [Test]
+    procedure Neighbor_Add_Self_ElementWithElementChild_StaysRefused()
+    var
+        P: XmlElement;
+    begin
+        P := XmlElement.Create('a');
+        P.Add(XmlElement.Create('b'));
+        asserterror P.Add(P);
+        H.Check(Format(GetLastErrorText() <> ''), 'Yes');
+    end;
+}
