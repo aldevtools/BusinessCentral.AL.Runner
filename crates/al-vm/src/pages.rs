@@ -321,6 +321,7 @@ mod leave_new_line;
 mod list_factbox_new_line;
 mod list_refresh;
 mod list_view_switch;
+mod long_open;
 mod long_view;
 mod lookup_editable;
 mod new_document_insert;

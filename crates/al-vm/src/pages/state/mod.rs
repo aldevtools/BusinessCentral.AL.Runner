@@ -1257,6 +1257,8 @@ pub struct PageState {
     pub fn_skip_agr: bool,
     /// `row_exprs` holds what the page shows: the list read its rows, and only pinned calls followed.
     pub row_exprs_live: bool,
+    /// The columns the open of a long list still runs after its OnAfterGetCurrRecord (`pages/long_open.rs`); empty otherwise.
+    pub open_tail_columns: Vec<usize>,
     /// Since that refresh only events happened that are pinned to leave this page as it is.
     pub shown_current: bool,
     /// The kinds of unpinned events since that refresh (bits of al-vm `pages/shown.rs`).

@@ -320,11 +320,7 @@ impl Session {
         ];
         let rec = self.page_rec(st);
         let columns = self.expression_columns(st, true);
-        let plain_order = {
-            let r = rec.borrow();
-            r.key == 0 && r.adhoc.is_none() && r.ascending && r.field_descending == 0 && !r.marked_only && !r.temporary
-        };
-        let shape = plain_order
+        let shape = Self::plain_order(&rec)
             && self.is_list_page(st)
             && self.tree_indentation(st).is_none()
             && st.borrow().host.is_none()
@@ -360,8 +356,14 @@ impl Session {
         Ok((n >= Self::WINDOW).then(|| n - Self::WINDOW))
     }
 
+    /// The record reads its view in the primary key, ascending, with no mark and not temporary: the order of every pinned long view.
+    pub(super) fn plain_order(rec: &Rec) -> bool {
+        let r = rec.borrow();
+        r.key == 0 && r.adhoc.is_none() && r.ascending && r.field_descending == 0 && !r.marked_only && !r.temporary
+    }
+
     /// Whether a control of page `st`, of the page or of one of its extensions, declares property `name` (lower case).
-    fn page_has_control_property(&self, st: &St, name: &str) -> bool {
+    pub(super) fn page_has_control_property(&self, st: &St, name: &str) -> bool {
         let engine = self.engine();
         page_of(&engine, st)
             .controls

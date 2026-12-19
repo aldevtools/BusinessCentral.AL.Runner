@@ -498,7 +498,7 @@ impl Session {
         {
             return Ok(());
         }
-        let row_exprs = self.row_expr_controls(st);
+        let row_exprs = self.open_row_columns(st, opening)?;
         {
             let mut s = st.borrow_mut();
             s.reset_row_exprs(row_exprs.is_some());
@@ -616,6 +616,7 @@ impl Session {
             st.borrow_mut().window = above;
             if reread {
                 self.page_trigger(st, "onaftergetrecord", vec![])?;
+                self.run_open_tail_columns(st, false)?;
             }
             if reread && self.temp_worksheet_next_in_key(st) {
                 self.page_trigger(st, "onaftergetrecord", vec![])?;
@@ -752,6 +753,7 @@ impl Session {
             && !st.borrow().lookup_left.next_plain()
         {
             self.page_trigger(st, "onaftergetrecord", vec![])?;
+            self.run_open_tail_columns(st, false)?;
         }
         // In a key other than the primary key each row is read once more than in the primary key (`reads_once_more_in_its_key`);
         // the reads of a refill of the window there are not pinned (the pinned moves and the refresh after an action do not
@@ -1200,7 +1202,8 @@ impl Session {
         } else {
             self.populate_current(st)?;
         }
-        self.current_record_trigger(st, before)
+        self.current_record_trigger(st, before)?;
+        self.run_open_tail_columns(st, true)
     }
 
     /// The xRec the page holds before a move: the row the cursor stood on.
