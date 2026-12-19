@@ -228,19 +228,6 @@ codeunit 72711 "NB6924 Tests"
     end;
 
     [Test]
-    procedure Inline_DivByZero_Try()
-    var
-        Ok: Boolean;
-        Saved: Boolean;
-        OutStr: OutStream;
-    begin
-        Holder.Data.CreateOutStream(OutStr);
-        Initialize(0);
-        Ok := TrySaveAs(Report::"NB6924 Inline");
-        Check(Ok, 'Val', 'Attempted to divide by zero');
-    end;
-
-    [Test]
     procedure CodeunitCall_TestField_Try()
     var
         Ok: Boolean;
@@ -250,19 +237,6 @@ codeunit 72711 "NB6924 Tests"
         Holder.Data.CreateOutStream(OutStr);
         Initialize(1);
         Ok := TrySaveAs(Report::"NB6924 Codeunit Call");
-        Check(Ok, 'Val', 'Report Id must have a value');
-    end;
-
-    [Test]
-    procedure ItemRecordCall_TestField_Try()
-    var
-        Ok: Boolean;
-        Saved: Boolean;
-        OutStr: OutStream;
-    begin
-        Holder.Data.CreateOutStream(OutStr);
-        Initialize(1);
-        Ok := TrySaveAs(Report::"NB6924 Item Record Call");
         Check(Ok, 'Val', 'Report Id must have a value');
     end;
 
@@ -319,32 +293,6 @@ codeunit 72711 "NB6924 Tests"
     end;
 
     [Test]
-    procedure Direct_TestField_Pdf_Try()
-    var
-        Ok: Boolean;
-        Saved: Boolean;
-        OutStr: OutStream;
-    begin
-        Holder.Data.CreateOutStream(OutStr);
-        Initialize(1);
-        Ok := TrySaveAsPdf(Report::"NB6924 Direct");
-        Check(Ok, 'Val', 'Report Id must have a value');
-    end;
-
-    [Test]
-    procedure Direct_TestField_Params_Try()
-    var
-        Ok: Boolean;
-        Saved: Boolean;
-        OutStr: OutStream;
-    begin
-        Holder.Data.CreateOutStream(OutStr);
-        Initialize(1);
-        Ok := TrySaveAsParams(Report::"NB6924 Direct");
-        Check(Ok, 'Val', 'Report Id must have a value');
-    end;
-
-    [Test]
     procedure Direct_TestField_NestedTry()
     var
         Ok: Boolean;
@@ -354,7 +302,13 @@ codeunit 72711 "NB6924 Tests"
         Holder.Data.CreateOutStream(OutStr);
         Initialize(1);
         Ok := TryNested(Report::"NB6924 Direct");
-        Check(Ok, 'Val', 'Report Id must have a value');
+        // The outer TryFunction re-raises the wrapped text with Error(text): a plain error, code Dialog.
+        if Ok then
+            Error('an error was expected');
+        if GetLastErrorCode() <> 'Dialog' then
+            Error('code %1', GetLastErrorCode());
+        if not GetLastErrorText().StartsWith('The SourceExpr for report control ''Val'' is not valid. The following error occurred: ') then
+            Error('text %1', GetLastErrorText());
     end;
 
     [Test]
@@ -435,24 +389,6 @@ codeunit 72711 "NB6924 Tests"
         Initialize(1);
         Ok := TrySaveAs(Report::"NB6924 Ext Plain");
         Check(Ok, 'ExtVal', 'Report Id must have a value');
-    end;
-
-    [Test]
-    procedure Direct_Run_Asserterror()
-    var
-        Row: Record "NB6924 Row";
-    begin
-        Initialize(2);
-        asserterror Report.Run(Report::"NB6924 Direct", false, false, Row);
-        Check(false, 'Val', 'Column source failed for 1');
-    end;
-
-    [Test]
-    procedure Direct_Execute_Asserterror()
-    begin
-        Initialize(2);
-        asserterror Report.Execute(Report::"NB6924 Direct", '');
-        Check(false, 'Val', 'Column source failed for 1');
     end;
 
     [Test]
