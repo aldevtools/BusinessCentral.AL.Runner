@@ -179,6 +179,7 @@ impl Session {
             entry,
             with_value,
             shares_view,
+            class_measured: Self::field_class_measured(field),
         };
         Ok((xrec, start))
     }
@@ -231,31 +232,27 @@ impl Session {
         Ok(false)
     }
 
-    /// Whether a write of `rec` runs: an Insert, Modify, Rename or Delete call `write_call_xrec.rs` admitted (also while its
-    /// events run), or a table-level trigger (no field trigger) of the record's table or of one of its table extensions in a
-    /// running frame whose instance holds `rec` as Rec. The second half is what the first cannot say: a call on a view
-    /// `write_call_miss` does not admit (marks, MarkedOnly, another key) opens no `WriteCall`. The one question of the three
+    /// Whether a write runs under a Validate of `rec`: an Insert, Modify, Rename or Delete call `write_call_xrec.rs` admitted on
+    /// it (also while its events run), or a table-level trigger (no field trigger) of the record's table or of one of its table
+    /// extensions in a running frame, whatever record variable it runs on. The second half is what the first cannot say: a call
+    /// on a view `write_call_miss` does not admit (marks, MarkedOnly, another key) opens no `WriteCall`; a trigger on another
+    /// variable (`Other.Validate(..)` in OnModify) is no cell's shape and keeps main's answer too. The one question of the three
     /// sites that give a Validate's xRec its measured view (`validate_start`, `validate_event_xrec`,
     /// `validate_event_by_value_view`): a Validate under such a write keeps main's xRec and view. Its rule (R6,
-    /// record/validate/XRecViewValidateFromTableTrigger.al of corpus PR 2398, `Trg*`: the trigger's xRec, a by-value
-    /// subscriber on a temporary variable counting the stored table's rows) is not built.
+    /// record/validate/XRecViewValidateFromTableTrigger.al of corpus branch p1219-probe-train, no pull request yet, `Trg*`: the
+    /// trigger's xRec, a by-value subscriber on a temporary variable counting the stored table's rows) is not built.
     pub(super) fn write_runs_on(&self, rec: &Rec) -> bool {
         if self.write_calls_on(rec) != 0 {
             return true;
         }
         let table = rec.borrow().table as usize;
-        let table_trigger = |d: usize| {
+        (0..self.frames.len().min(self.call_stack.len())).any(|d| {
             let (o, r) = self.routine_at(d);
             r.is_trigger
                 && r.field.is_none()
                 && matches!(o.kind, ObjKind::Table | ObjKind::TableExtension)
                 && self.table_or_its_extension(self.frames[d], table)
-        };
-        let triggers: Vec<usize> = (0..self.frames.len().min(self.call_stack.len()))
-            .filter(|&d| table_trigger(d))
-            .map(|d| self.frames[d])
-            .collect();
-        !triggers.is_empty() && self.running_xrecs(table, rec).iter().any(|(o, _)| triggers.contains(o))
+        })
     }
 
     /// Whether `x` has the default view: no filter, no RunPageLink filter, filter group 0, no marks, not MarkedOnly, the primary
@@ -400,7 +397,6 @@ impl Session {
             && sub.by_var.first() == Some(&true)
             && calls
             && self.table_or_its_extension(object, table)
-            && !self.write_runs_on(rc)
             && (untouched
                 || (ev.after && (self.changed_after_before_event(run, rc) || self.validated_by_own_trigger(run, rc))));
         // Every cell of assumption `xrec-table-proc-routes` validates by `Record.Validate` from its test codeunit's own
@@ -423,7 +419,11 @@ impl Session {
         // The OnAfterValidateEvent of an outer Validate of a nest of the table's own OnValidate triggers, read after the nested
         // Validates ran: it hands the one xRec of the nest (R4, corpus PR 2398 `NestS4`..`NestS6`, three levels).
         let after_own_nest = ev.after && !helper && self.validated_by_own_trigger(run, rc);
-        let measured = measured && (untouched && !helper || after_own_nest || pinned_form && routes_measured);
+        // A Validate under a running write keeps main's answer, except the pinned shapes main answers itself (a Validate from a
+        // subscriber of OnAfterModifyEvent, XRecTableProcThroughSubscriber.al :1294): `write_runs_on`.
+        let measured = measured
+            && (pinned_form || !self.write_runs_on(rc))
+            && (untouched && !helper || after_own_nest || pinned_form && routes_measured);
         // A blank xRec with the default view is what a plain call (main) hands too, so the read has main's value: no assumption.
         let plain = Self::view_is_default(&xrec.borrow())
             && self.is_blank_record_values(table, &xrec.borrow().fields)

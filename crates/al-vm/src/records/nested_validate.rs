@@ -112,6 +112,8 @@ pub(crate) struct ValidateRun {
     /// an xRec of its own, None when the view is not shared (a temporary record, the xRec of a running call, a field class no
     /// cell measures).
     pub(crate) view_peer: Option<Rec>,
+    /// Whether the field is of a measured class and type (`ValidateStart::class_measured`).
+    pub(crate) class_measured: bool,
     /// The record's fields when its triggers start, the new value in.
     pub(crate) entered: Vec<Value>,
     /// The record methods that write the record or read it again run on it since (`Session::note_record_op_under_validate`),
@@ -180,6 +182,8 @@ pub(crate) struct ValidateStart {
     pub(crate) with_value: bool,
     /// Whether its xRec shares its view with the record (`ValidateRun::view_peer`).
     pub(crate) shares_view: bool,
+    /// Whether its field is of a class and value type the cells measure (`Session::field_class_measured`).
+    pub(crate) class_measured: bool,
 }
 
 /// A Validate's field position, its call site (`Session::validate_at`) and whether it hands a value (`Touch::validate`).
@@ -277,6 +281,7 @@ impl Session {
             entry,
             with_value,
             shares_view,
+            class_measured,
         } = start;
         let pushed = outermost.is_some();
         if let Some(before) = outermost {
@@ -289,6 +294,7 @@ impl Session {
             depth: self.call_stack.len(),
             xrec: xrec.clone(),
             view_peer: shares_view.then(|| rec.clone()),
+            class_measured,
             entered: rec.borrow().fields.to_vec(),
             touches: Vec::new(),
             only_own_trigger_validates: true,

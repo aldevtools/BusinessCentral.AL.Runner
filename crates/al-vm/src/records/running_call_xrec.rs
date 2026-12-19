@@ -284,6 +284,7 @@ impl Session {
         let (instance, r, x) = self.instance_rec_xrec(f)?;
         let run = self.innermost_validate_run(Rc::as_ptr(rc) as usize)?;
         let measured = object == table
+            && run.class_measured
             && self.objects_extension_of(f.object, table)
             && instance == f.object
             && modify
