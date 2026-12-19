@@ -359,8 +359,10 @@ never (the value is `null`, and `captureError` says why).
 | the same with `ok: false` and no `fields`, or with `incomplete` | When the call ends: there is no moment at the store. |
 | `modifyAll`, `deleteAll`, `truncate` | When the call starts. The writes its triggers do come after it. |
 
-An event with `ok: false` and `fields` is a write that reached the store before code after it, such as an `OnAfter...`
-subscriber, raised an error. A write that is rolled back later, by an error, an `asserterror` or the end of the test, stays
+An `insert`, `modify`, `delete` or `rename` event with `ok: false` and `fields` is a write that reached the store before
+code after it, such as an `OnAfter...` subscriber, raised an error. For `modifyAll`, `deleteAll` and `truncate` this does
+not hold: a `deleteAll` or `truncate` never has `fields`, and a `modifyAll` has them from the start of the call. There,
+`rows` above 0 tells that rows reached the store before the error. A write that is rolled back later, by an error, an `asserterror` or the end of the test, stays
 in the list: it took place.
 
 At most 50 000 writes are kept per test; past that the line has `recordEventsTruncated: true`. A dropped write still uses
@@ -378,7 +380,7 @@ Each commit and each rollback that AL code reached in the test is an event in th
 |---|---|
 | `operation` | `commit` or `rollback`. |
 | `by` | What ended the transaction: `statement` (a `Commit()`), `guardedRun` (a `Codeunit.Run` whose result is used: its commit, or its rollback when it fails), `failedCommit` (a guarded run that fails at its own commit, such as a deferred duplicate insert), `isolatedEvent` (the commit of an isolated event's subscriber), `isolatedSubscriber` (the rollback of an isolated event's subscriber that raised), `assertError` (the rollback of an `asserterror`), `run` (the commit or rollback of a report, XMLport or TestPage transaction, or the commit of an unguarded run that began a transaction). |
-| `undone` | On a rollback: the `seq` of the writes it undid: every write since the transaction end before whose row reached the store, whatever its `ok` (an `Insert` whose `OnAfterInsertEvent` subscriber raised, a `ModifyAll` that wrote rows and then raised). A write that never reached the store (`ok: false` without `fields`, `errorDeferred`) is not listed, nor is a write of a temporary record, which is not undone. An empty list: it undid nothing new, as an `asserterror` around a report that already rolled back. |
+| `undone` | On a rollback: the `seq` of the writes it undid, in `seq` order: every write a row of which reached the store since the transaction end before, whatever its `ok` (an `Insert` whose `OnAfterInsertEvent` subscriber raised, a `ModifyAll` that wrote rows and then raised). A `modifyAll` or `deleteAll` whose trigger commits is listed by the rollback of each transaction its rows reached. A one-row write that never reached the store (`ok: false` without `fields`, `errorDeferred`) is not listed, nor a bulk write with no row in the store (`rows` 0), nor a write of a temporary record, which is not undone. An empty list: it undid nothing new, as an `asserterror` around a report that already rolled back. |
 | `undoneIncomplete` | `true`: some writes the rollback undid were dropped by the bound of 50 000 writes, so `undone` names only those the line has. |
 | `scopeName`, `statementId`, `file`, `line`, `column`, `loop`, `iteration` | The statement that ended the transaction: the `Commit()`, the `Codeunit.Run`, the `asserterror` (not the statement inside it that raised, and no loop of its body), the statement that raised the isolated event, the report's `Run`. |
 
@@ -392,7 +394,8 @@ Each commit and each rollback that AL code reached in the test is an event in th
 
 **Not covered**: an isolated event's subscriber that commits (`Commit()`) and then raises. The runner puts back the
 store as it was before the subscriber, so the committed row is gone, while the events show the `statement` commit and an
-`isolatedSubscriber` rollback with `undone: []`. What Business Central keeps there is not measured yet.
+`isolatedSubscriber` rollback with `undone: []`. Business Central keeps the committed row (corpus PR 2400); issue 10987
+tracks the fix.
 
 The transaction ends have a bound of 50 000 of their own: an end after the bound of the writes is still in the list.
 Past it the line has `transactionEndsTruncated: true`, so a missing end is never read as "nothing was rolled back". A
