@@ -2114,8 +2114,8 @@ impl Session {
         }
         // The way back is a step like every other: a scan over a view the client holds whole that ended on the row it started on
         // (a miss from the last row) is already there and reads nothing (probe cells LastOnLongListStepsAfterLast.al `Ff5`: one scan).
-        let back_is_a_step = Self::view_held_whole(&st.borrow())
-            && Self::same_key(&origin, &self.row_key(&self.page_rec(st))?);
+        let back_is_a_step =
+            Self::view_held_whole(&st.borrow()) && Self::same_key(&origin, &self.row_key(&self.page_rec(st))?);
         if back_is_a_step {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LastLongListCode);
         } else {

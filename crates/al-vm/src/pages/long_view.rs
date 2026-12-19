@@ -548,7 +548,11 @@ impl Session {
             return Ok(None);
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LastLongListCode);
-        let columns = st.borrow().last_walk.as_ref().map_or_else(Vec::new, |w| w.columns.clone());
+        let columns = st
+            .borrow()
+            .last_walk
+            .as_ref()
+            .map_or_else(Vec::new, |w| w.columns.clone());
         let before = self.xrec_before_move(st);
         self.blank_read(st, &columns)?;
         self.blank_line_read(st, &columns)?;
