@@ -157,7 +157,7 @@ fn issue_8339_relation_to_a_temporary_table_keeps_the_typed_text() {
 /// the open succeeds. Evidence: the reporter's own repro (this fixture), green on BC 29.1 (issue 8340), and the open probe's Card cell
 /// (corpus PR 2359, NreOpenModes.al Plain_Card_OpenEdit_NoRows_Raise: OpenEdit does not raise, the text is the last error, First
 /// answers No), which hides the rows by a filter where the repro has an empty table; the empty table lands as main's pinned step
-/// (PageTypesEmptyTable.al:260 Card_OpenEdit_EmptyTable). Assumption `open-edit-new-record-error`; the run is a flagged pass.
+/// (PageTypesEmptyTable.al:260 Card_OpenEdit_EmptyTable). Assumption `new-record-error-held`; the run is a flagged pass.
 #[test]
 fn issue_8340_error_in_on_new_record_at_open_is_held() {
     let o = outcomes(
@@ -399,7 +399,7 @@ codeunit 50219 "ALR P CompanyRelationMore"
 /// Issue 8340 on a List, a Worksheet and a Document page: the same error at the open over an empty table is held too (the page
 /// type is not read: the landing is main's own step, the error's boundary is the same). Measured: the List cell (corpus PR 2359,
 /// Plain_List_OpenEdit_NoRows_Raise). Worksheet and Document have no cell yet: they are assumed from the landing step, open under
-/// `open-edit-new-record-error` ("still to measure"), and the reporter's repro is a Card.
+/// `new-record-error-held` ("still to measure"), and the reporter's repro is a Card.
 #[test]
 fn issue_8340_on_list_worksheet_and_document_is_held() {
     let repeater = (

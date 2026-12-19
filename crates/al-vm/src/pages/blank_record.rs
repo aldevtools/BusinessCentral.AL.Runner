@@ -14,8 +14,8 @@
 //!
 //! The error an OnNewRecord raises while landing (`Held`) is served by `open/new_record_error.rs` (phase 2 of the design); the calls on
 //! the blank record (First, Next, New, SetValue) keep the answers they had (phase 3).
+use super::open::{Landing, RepeaterLine};
 use super::*;
-use super::open::RepeaterLine;
 
 /// What a page shows over a view with no row, and what ran to get there.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -36,6 +36,14 @@ impl NoRow {
     pub fn shows_blank(self) -> bool {
         matches!(self, NoRow::Blank | NoRow::Held)
     }
+}
+
+/// What an error of the landing's own OnNewRecord does.
+enum Raised {
+    /// R13: the error is the last error and the open succeeds.
+    Held,
+    /// R14: the page is gone.
+    Abort,
 }
 
 /// How often the landing runs over an empty view.
@@ -61,22 +69,141 @@ impl Session {
             st.borrow_mut().no_row = NoRow::NotLanded;
             return Ok(true);
         }
-        let first_landing = st.borrow().open_read;
-        let held = self.land_on_new_line_over_empty_view(st, first_landing)?;
-        let outcome = if plan == Plan::Once || held {
+        let held = self.land_blank_record(st)?;
+        if plan == Plan::Once || held {
             let mut s = st.borrow_mut();
             if plan == Plan::Once {
                 s.cursor = Cursor::None;
                 s.draft = false;
             }
             s.no_row = if held { NoRow::Held } else { NoRow::Blank };
-            held
         } else {
             self.second_new_line_landing(st)?;
-            false
-        };
-        self.note_landing(st, plan, outcome);
+        }
+        self.note_landing(st, plan);
         Ok(true)
+    }
+
+    /// One landing of the blank record: OnFindRecord's record re-initialized, OnNewRecord and its followers. `true`: OnNewRecord
+    /// raised an error that is held (R13): it is the last error (code `Dialog:TargetInvocation`), the landing ends there (no
+    /// subscriber, no extension trigger, no OnAfterGetCurrRecord) and the open succeeds (T_W_5.al:367, T_W_Ext.al:364
+    /// `Edit_err_s0_F_F`). A TestField aborts the page (R14, `landing_abort`). Every other error keeps main's refusal.
+    pub(in crate::pages) fn land_blank_record(&mut self, st: &St) -> Result<bool, Signal> {
+        self.pages.failed_trigger = None;
+        match self.land_on_new_line_staged(st, false) {
+            Ok(Landing::Done) => Ok(false),
+            Ok(Landing::NewRecordFailed(e)) => match self.raise_of_page_new_record(st, &e) {
+                Some(Raised::Held) => {
+                    let mut e = *e;
+                    e.code = "Dialog:TargetInvocation".into();
+                    self.hold_error(e)?;
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NewRecordErrorHeld);
+                    Ok(true)
+                }
+                Some(Raised::Abort) => Err(self.landing_abort(st, *e)),
+                None => Self::refuse_empty_view_landing_error(Err(Signal::Error(e))).map(|()| false),
+            },
+            Ok(Landing::NewRecordEventFailed(e) | Landing::StampFailed(e)) => {
+                Self::refuse_empty_view_landing_error(Err(Signal::Error(e))).map(|()| false)
+            }
+            Err(e) => Self::refuse_empty_view_landing_error(Err(e)).map(|()| false),
+        }
+    }
+
+    /// TestPage.OpenNew: the draft's OnNewRecord. An error with the code Dialog or TestField from the page's own trigger ends the
+    /// page (R14, T_C_0.al:482 `AeNew_err_s0` and the `AeNew_tf`, `AeNew_empty` cells of every page type but a Worksheet, whose
+    /// OpenNew main already refuses): `Page New - <page name> has to close.`, the code `FormAbort:` and the error's own code, no
+    /// close trigger. A page with a Caption keeps main's error (the text is measured without one).
+    pub(in crate::pages) fn open_new_draft(&mut self, st: &St) -> Result<(), Signal> {
+        self.pages.failed_trigger = None;
+        match self.start_draft(st, false) {
+            Err(Signal::Error(e)) if self.raise_of_page_new_record(st, &e).is_some() => {
+                let object = st.borrow().object as usize;
+                let props = &self.engine.program.objects[object].properties;
+                if props
+                    .iter()
+                    .any(|(k, _)| k.eq_ignore_ascii_case("Caption") || k.eq_ignore_ascii_case("CaptionML"))
+                {
+                    return Err(Signal::Error(e));
+                }
+                let name = self.engine.program.objects.heads()[object].name.clone();
+                self.mark_closed(st);
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NewRecordAbort);
+                Err(Signal::Error(Box::new(al_builtins::native::AlError {
+                    message: format!("Page New - {name} has to close."),
+                    code: format!("FormAbort:{}", e.code),
+                    ..Default::default()
+                })))
+            }
+            other => other,
+        }
+    }
+
+    /// What error `e` of the landing's OnNewRecord is, by the facts the cells measure: the page's own trigger raised it (not a
+    /// page extension's trigger: the frame ends at the page's body), the page has no part control (not measured), and the code is `Dialog` (`Error(text)`, `Error('')`,
+    /// `Error(ErrorInfo)`, T_W_5.al:367/574/617/660/685) or `TestField` (T_W_5.al:536). A row the trigger inserted before the raise
+    /// stays (probe cells M3, pages `W_Ins` and `C_Ins`): neither the held error nor the abort undoes it.
+    fn raise_of_page_new_record(&self, st: &St, e: &al_builtins::native::AlError) -> Option<Raised> {
+        let object = st.borrow().object as usize;
+        let own = self
+            .pages
+            .failed_trigger
+            .as_ref()
+            .is_some_and(|(o, n)| *o as usize == object && n == "onnewrecord");
+        let engine = self.engine();
+        let part_free = st.borrow().parts.is_empty()
+            && !page_of(&engine, st)
+                .controls
+                .iter()
+                .any(|c| c.kind == ir::ControlKind::Part);
+        if !(own && part_free) {
+            return None;
+        }
+        match e.code.as_str() {
+            "Dialog" => Some(Raised::Held),
+            "TestField" => Some(Raised::Abort),
+            _ => None,
+        }
+    }
+
+    /// R14: the TestField of the landing's OnNewRecord ends the page (no close trigger runs), worded by the route that opened it:
+    /// the test's OpenEdit (and OpenView on a Worksheet) raises `Page <name> has to close.` with the code `FormAbort:TestField`
+    /// (T_W_5.al:536, :710), RunModal raises the TestField error itself with the code `ClientPageAbort:FormAbort` (T_W_5.al:869).
+    /// A page with a Caption and every other route are not measured and refuse.
+    fn landing_abort(&mut self, st: &St, e: al_builtins::native::AlError) -> Signal {
+        let (modal, page_run, test_page) = {
+            let s = st.borrow();
+            (
+                s.modal,
+                s.page_run.is_some(),
+                s.opened_by_test && !s.lookup && s.host.is_none(),
+            )
+        };
+        let object = st.borrow().object as usize;
+        let has_caption = self.engine.program.objects[object]
+            .properties
+            .iter()
+            .any(|(k, _)| k.eq_ignore_ascii_case("Caption") || k.eq_ignore_ascii_case("CaptionML"));
+        let abort = if modal && !page_run {
+            let mut abort = e;
+            abort.code = "ClientPageAbort:FormAbort".into();
+            Signal::Error(Box::new(abort))
+        } else if test_page && !modal && !has_caption {
+            match self.page_close_for_permission(object) {
+                Signal::Error(mut abort) => {
+                    abort.code = "FormAbort:TestField".into();
+                    Signal::Error(abort)
+                }
+                other => other,
+            }
+        } else {
+            return Signal::unsupported(
+                "a TestField in OnNewRecord at the landing of a page that is neither the test's own page without a Caption nor a RunModal (the text and code of the abort are not measured)",
+            );
+        };
+        self.mark_closed(st);
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NewRecordAbort);
+        abort
     }
 
     /// The second run of a list's landing: xRec is blank again at the second OnNewRecord (corpus:"LT PnG Refresh"/
@@ -85,7 +212,7 @@ impl Session {
         let table = self.page_rec(st).borrow().table as usize;
         let blank = self.initial_fields(table);
         self.set_xrec_fields(st, blank.to_vec());
-        self.land_on_new_line_over_empty_view(st, false)?;
+        self.land_on_new_line_over_empty_view(st)?;
         let stamped = !Self::same_values(&self.page_rec(st).borrow().fields, &blank);
         st.borrow_mut().split_starts_low = stamped;
         Ok(())
@@ -140,7 +267,7 @@ impl Session {
     /// this module (a Card-like page once, a List or Worksheet with an editable repeater twice, a List with a repeater that says
     /// Editable false once, a Worksheet without InsertAllowed once) pass without an id; a landing that dispatches no body sets the
     /// state silently.
-    fn note_landing(&self, st: &St, plan: Plan, held: bool) {
+    fn note_landing(&self, st: &St, plan: Plan) {
         let object = st.borrow().object as usize;
         let page_type = self.engine.object_facts[object].page_type.clone();
         let pinned_shape = match plan {
@@ -155,7 +282,7 @@ impl Session {
             },
             Plan::Twice => st.borrow().mode == PageMode::Edit,
         };
-        if (!pinned_shape || held) && self.landing_dispatches_a_body(st) {
+        if !pinned_shape && self.landing_dispatches_a_body(st) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlankRecordLanding);
         }
     }
