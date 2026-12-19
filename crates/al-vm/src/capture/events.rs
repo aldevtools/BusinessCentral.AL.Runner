@@ -84,11 +84,57 @@ pub struct WriteEvent {
     pub iteration: Option<u32>,
 }
 
+/// How a transaction ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TxEndOp {
+    Commit,
+    Rollback,
+}
+
+/// What ended a transaction: the note of `Session::note_tx_end` (`CommitBy`, `RollbackBy`), or the failing isolated
+/// subscriber (`Session::undo_isolated_subscriber`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TxEndBy {
+    /// An AL `Commit()`.
+    Statement,
+    /// A guarded `Codeunit.Run`: its commit, or its rollback when its run raised.
+    GuardedRun,
+    /// A guarded `Codeunit.Run` that failed at its own commit (a deferred duplicate Insert).
+    FailedCommit,
+    /// The commit of an isolated event's subscriber.
+    IsolatedEvent,
+    /// The rollback of an isolated event's subscriber that raised.
+    IsolatedSubscriber,
+    /// An `asserterror` whose body raised.
+    AssertError,
+    /// A report, XMLport or TestPage transaction, or an unguarded run that began one.
+    Run,
+}
+
+/// A commit or a rollback that AL code reached (ADR-030 amendment 2026-12-19, al-runner issue 10894 part 3).
+#[derive(Debug, Clone, PartialEq)]
+pub struct TxEndEvent {
+    pub seq: u32,
+    pub operation: TxEndOp,
+    pub by: TxEndBy,
+    /// Of a rollback: the `seq` of the kept writes it undid, in order.
+    pub undone: Vec<u32>,
+    /// The bound dropped writes the rollback undid: `undone` names only those that were kept.
+    pub undone_incomplete: bool,
+    pub scope: Option<String>,
+    /// The statement that ended the transaction: its position id.
+    pub statement: Option<u32>,
+    pub loop_id: Option<u32>,
+    pub iteration: Option<u32>,
+}
+
 /// The record events of a test, with the numbers of what `Captured` holds.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct RecordEvents {
     /// In the order of `seq`.
     pub writes: Vec<WriteEvent>,
+    /// The transaction ends, in the order of `seq`.
+    pub ends: Vec<TxEndEvent>,
     /// The `seq` of `Captured::values`, one per record.
     pub value_seq: Vec<u32>,
     /// The `seq` of `Captured::messages`, one per message.

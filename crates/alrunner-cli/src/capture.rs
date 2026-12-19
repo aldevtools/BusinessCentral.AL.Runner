@@ -375,6 +375,7 @@ mod tests {
                 loop_id: Some(0),
                 iteration: Some(2),
             }],
+            ends: Vec::new(),
             value_seq: vec![0, 2],
             message_seq: vec![3],
             truncated: false,
