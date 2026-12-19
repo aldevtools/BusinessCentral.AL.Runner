@@ -204,7 +204,7 @@ impl Session {
     /// twice `@1`). A key no row has is not pinned.
     pub(super) fn page_go_to_key_captions(&mut self, st: &St, key: &mut [Value]) -> Result<Value, Signal> {
         if !self.caption_moves_pinned(st, false) || st.borrow().field_captions_row.is_none() {
-            return self.page_go_to_key(st, key);
+            return self.page_go_to_key_walking(st, key);
         }
         let saves = {
             let s = st.borrow();
@@ -212,7 +212,7 @@ impl Session {
         } && !Self::same_values(&self.page_rec(st).borrow().fields, &self.page_xrec_fields(st));
         let saved_row = self.page_rec(st).borrow().fields.clone();
         st.borrow_mut().field_captions_quiet = true;
-        let r = self.page_go_to_key(st, key);
+        let r = self.page_go_to_key_walking(st, key);
         st.borrow_mut().field_captions_quiet = false;
         let r = r?;
         if !matches!(r, Value::Boolean(true)) {
@@ -1224,6 +1224,12 @@ impl Session {
 
     /// Moves the cursor; the Boolean the move methods return.
     pub(super) fn page_move(&mut self, st: &St, how: PageMethod) -> Result<Value, Signal> {
+        // A second Last on the row a Last of a long list ended on: Yes, the same row and column, nothing read (probe cells
+        // LastOnLongListStepsAfterLast.al: 21, 30, 39, 40 and 41 rows, with and without function columns).
+        if how == PageMethod::Last && st.borrow().on_walked_last {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LastLongListCode);
+            return Ok(Value::Boolean(true));
+        }
         let result_used = self.ret_used;
         if !(how == PageMethod::Next || how == PageMethod::Previous && st.borrow().cursor == Cursor::NewLine) {
             st.borrow_mut().refreshed_after_gone_move = false;
@@ -1967,14 +1973,26 @@ impl Session {
     /// LastOnLongListFnColumnCounts.al); no other move does (`LastWalk::on_move`).
     pub(super) fn page_move_inner(&mut self, st: &St, how: PageMethod) -> Result<bool, Signal> {
         let runs_columns = matches!(how, PageMethod::Next | PageMethod::Previous | PageMethod::First);
+        self.with_walk_columns(st, runs_columns, |s| s.page_move_steps(st, how))
+    }
+
+    /// GoToKey and GoToRecord of a TestPage: after the walk of a `Last` on the page of the cells, the scan runs the walk's function
+    /// columns on every row it reads (LastOnLongListStepsAfterLast.al: `R<j>;R<j>;F<j>;C<j>;F<j>`, also at 21 to 39 rows).
+    fn page_go_to_key_walking(&mut self, st: &St, key: &mut [Value]) -> Result<Value, Signal> {
+        let runs = st.borrow().last_walk.as_ref().is_some_and(|w| w.steps_measured);
+        self.with_walk_columns(st, runs, |s| s.page_go_to_key(st, key))
+    }
+
+    /// Runs `f` with the function columns of the page's `Last` walk running on every row it reads (`runs`), or none.
+    fn with_walk_columns<T>(&mut self, st: &St, runs: bool, f: impl FnOnce(&mut Self) -> T) -> T {
         if let Some(w) = st.borrow_mut().last_walk.as_mut() {
-            w.on_move = runs_columns;
+            w.on_move = runs;
         }
-        let moved = self.page_move_steps(st, how);
+        let r = f(self);
         if let Some(w) = st.borrow_mut().last_walk.as_mut() {
             w.on_move = false;
         }
-        moved
+        r
     }
 
     fn page_move_steps(&mut self, st: &St, how: PageMethod) -> Result<bool, Signal> {
@@ -2094,12 +2112,11 @@ impl Session {
         if !self.has_source(st) {
             return unsupported("GoToKey on a page without a source table");
         }
-        // The one rule of GoToKey and GoToRecord on a long list is the GoToKey owner's of the corpus bump (probe cells GoToKey
-        // steps, LastOnLongListGoToAfterLast.al); until it lands, a list keeps main's answer: main answers after a `Last` of 21 to 39
-        // rows (one block) and refuses the `Last` of a second block, which is where a walk over function columns refuses.
-        if st.borrow().last_walk.as_ref().is_some_and(|w| w.past_main_block) {
+        // A walk past main's block (main refuses that `Last`) on a page the cells of the steps do not measure (a page extension's
+        // column, an editable page): the calls of the step are not pinned.
+        if st.borrow().last_walk.as_ref().is_some_and(|w| w.past_main_block && !w.steps_measured) {
             return unsupported(
-                "GoToKey or GoToRecord after Last walked a list with a function column (the function's calls of that step wait for the GoToKey rule)",
+                "GoToKey or GoToRecord after Last walked a list with a function column of an editable page or of a page extension (not pinned)",
             );
         }
         let result_used = self.ret_used;
@@ -2413,6 +2430,13 @@ impl Session {
             at = self.page_move(st, step)?;
         }
         let mut key = origin;
+        // The way back to the row the search started on of a list whose `Last` walked past main's block: no cell measures the
+        // calls of that step (the GoToKey cells of LastOnLongListStepsAfterLast.al are the test's own steps).
+        if st.borrow().last_walk.as_ref().is_some_and(|w| w.past_main_block) {
+            return unsupported(
+                "FindFirstField, FindNextField or FindPreviousField after Last walked a list with a function column (the calls of the way back are not pinned)",
+            );
+        }
         self.page_go_to_key(st, &mut key)?;
         // A Find...Field whose result is not used raises when no row carries the value
         // (corpus:"Test Page Platform Src Tests"/MissingValueRaisesRowDoesNotExist, the whole message; pages/controls/W2FindFieldAssign.al:

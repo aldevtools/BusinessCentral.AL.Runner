@@ -1,5 +1,5 @@
 // The state a walk of `Last` leaves on a page (round 4): it belongs to the open that walked, it covers the walked function columns
-// only, and the moves the cells did not measure (GoToKey, GoToRecord, a second Last) keep main's answer. The pages have the shape of
+// only, and the calls the cells did not measure (Editable, Previous, a search that finds nothing) keep main's answer. The pages have the shape of
 // the cells: a list with OnAfterGetRecord, OnAfterGetCurrRecord and a function column that reads Rec.
 page 63543 "NB LL FnOut"
 {
@@ -90,6 +90,14 @@ codeunit 63545 "NB LL Walk"
     begin
         if Expected <> Actual then
             Error('%1: expected %2, got %3', What, Expected, Actual);
+    end;
+
+    local procedure Count(): Text
+    var
+        LogText: Text;
+    begin
+        LogText := Log.Take();
+        exit(CopyStr(LogText, 1, StrPos(LogText, ':')));
     end;
 
     // The log of the step holds no function column: the step runs none of its own (main's answer).
@@ -203,87 +211,78 @@ codeunit 63545 "NB LL Walk"
         Check('Outside', 'o21', P.Outside.Value());
     end;
 
+    // The second Last of the cells (LastOnLongListStepsAfterLast.al) follows the walk's Last, and the control reads between them. A call
+    // that is not a Last or a control's Value moves or may change the page: the step after it is main's answer.
     [Test]
-    procedure FnC_OpenView_21Rows_Last_GoToKey()
+    procedure FnC_OpenView_21Rows_Last_Editable_Last()
     var
         P: TestPage "NB LL FnOut";
+        IsEditable: Boolean;
     begin
         Initialize(21);
         P.OpenView();
         Moved := P.Last();
-        Log.Take();
-        Moved := P.GoToKey(5);
-        CheckNoFunctionColumn('GoToKey');
-        Check('shown', '5', P.Id.Value());
-    end;
-
-    [Test]
-    procedure FnC_OpenView_39Rows_Last_GoToKey()
-    var
-        P: TestPage "NB LL FnOut";
-    begin
-        Initialize(39);
-        P.OpenView();
-        Moved := P.Last();
-        Log.Take();
-        Moved := P.GoToKey(5);
-        CheckNoFunctionColumn('GoToKey');
-        Check('shown', '5', P.Id.Value());
-    end;
-
-    [Test]
-    procedure FnC_OpenView_39Rows_Last_GoToKey_ReadCalc()
-    var
-        P: TestPage "NB LL FnOut";
-    begin
-        Initialize(39);
-        P.OpenView();
-        Moved := P.Last();
-        Moved := P.GoToKey(5);
-        Check('Calc', 'v5', P.Calc.Value());
-    end;
-
-    [Test]
-    procedure FnC_OpenView_21Rows_Last_GoToRecord()
-    var
-        P: TestPage "NB LL FnOut";
-        Row: Record "NB LL Row";
-    begin
-        Initialize(21);
-        P.OpenView();
-        Moved := P.Last();
-        Log.Take();
-        Row.Get(5);
-        Moved := P.GoToRecord(Row);
-        CheckNoFunctionColumn('GoToRecord');
-        Check('shown', '5', P.Id.Value());
-    end;
-
-    [Test]
-    procedure FnC_OpenView_39Rows_Last_Last()
-    var
-        P: TestPage "NB LL FnOut";
-    begin
-        Initialize(39);
-        P.OpenView();
-        Moved := P.Last();
+        IsEditable := P.Editable();
         Log.Take();
         Moved := P.Last();
         CheckNoFunctionColumn('second Last');
-        Check('shown', '39', P.Id.Value());
+        Check('shown', '21', P.Id.Value());
     end;
 
     [Test]
-    procedure FnC_OpenView_21Rows_Last_Last()
+    procedure FnC_OpenView_21Rows_Last_Previous_Last()
     var
         P: TestPage "NB LL FnOut";
     begin
         Initialize(21);
         P.OpenView();
         Moved := P.Last();
+        Moved := P.Previous();
         Log.Take();
         Moved := P.Last();
-        CheckNoFunctionColumn('second Last');
+        CheckNoFunctionColumn('Last after Previous');
+        Check('shown', '21', P.Id.Value());
+    end;
+
+    [Test]
+    procedure FnC_OpenView_21Rows_Last_Close_OpenView_Last_Last()
+    var
+        P: TestPage "NB LL FnOut";
+    begin
+        Initialize(21);
+        P.OpenView();
+        Moved := P.Last();
+        P.Close();
+        P.OpenView();
+        Moved := P.Last();
+        Log.Take();
+        Moved := P.Last();
+        Check('log of the second Last', '0:', Count());
+        Check('shown', '21', P.Id.Value());
+    end;
+
+    // The way back of a search that found nothing, after a walk past main's block: no cell measures it.
+    [Test]
+    procedure FnC_OpenView_41Rows_Last_FindFirstField_Miss()
+    var
+        P: TestPage "NB LL FnOut";
+    begin
+        Initialize(41);
+        P.OpenView();
+        Moved := P.Last();
+        Moved := P.FindFirstField(P.Id, '999');
+    end;
+
+    // The way back of a search that found nothing, after a walk within main's block: main's answer.
+    [Test]
+    procedure FnC_OpenView_21Rows_Last_FindFirstField_Miss()
+    var
+        P: TestPage "NB LL FnOut";
+    begin
+        Initialize(21);
+        P.OpenView();
+        Moved := P.Last();
+        Moved := P.FindFirstField(P.Id, '999');
         Check('shown', '21', P.Id.Value());
     end;
 }

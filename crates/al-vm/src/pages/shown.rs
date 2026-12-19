@@ -143,10 +143,14 @@ impl Session {
                     method,
                     target,
                     r.is_ok() && notes.is_empty(),
-                    p.borrow().last_walk.is_some(),
+                    notes.is_empty() && matches!(&r, Err(Signal::Error(e)) if e.code == "TestRowNotFound"),
+                    p.borrow().last_walk.as_ref().map(|w| w.steps_measured),
                 )
             {
                 p.borrow_mut().row_exprs_live = false;
+            }
+            if p.borrow().on_walked_last && !last_row_kept(method, target, r.is_ok() && notes.is_empty()) {
+                p.borrow_mut().on_walked_last = false;
             }
             if effect == Effect::Refresh {
                 self.shown_refresh(p);
@@ -847,20 +851,41 @@ fn pure_expr(program: &ir::Program, object: usize, routine: &ir::Routine, e: &ir
     }
 }
 
-/// A TestPage call (`ok`: it succeeded and the page's code called no `CurrPage` method) pinned to leave the values a list
-/// noted per row as they are (module comment): a control's Value, FindFirstField, FindNextField and Next; an open reads the
-/// rows again and a close ends the page. On a list whose `Last` left a walk (`walked`: `PageState::last_walk`) the moves after it
-/// note the row they go to and keep the rest (LastOnLongListFnColumnCounts.al: Previous, Next and First).
-fn row_exprs_kept(method: PageOp, target: Option<&ControlTarget>, ok: bool, walked: bool) -> bool {
+/// A TestPage call (`ok`: it succeeded and the page's code called no `CurrPage` method; `missed`: it raised the error of a row the
+/// page does not have, with no `CurrPage` call) pinned to leave the values a list noted per row as they are (module comment): a
+/// control's Value, FindFirstField, FindNextField and Next; an open reads the rows again and a close ends the page. On a list
+/// whose `Last` left a walk (`walk`: `PageState::last_walk`, with `LastWalk::steps_measured`) the moves after it note the row they
+/// go to and keep the rest (LastOnLongListFnColumnCounts.al: Previous, Next and First; LastOnLongListStepsAfterLast.al: GoToKey and
+/// GoToRecord on the page of its cells, also the miss of a row).
+fn row_exprs_kept(
+    method: PageOp,
+    target: Option<&ControlTarget>,
+    ok: bool,
+    missed: bool,
+    walk: Option<bool>,
+) -> bool {
+    let walked = walk.is_some();
     let on_control = matches!(target, Some(ControlTarget::Control(_)));
+    let client_move = target.is_none() && method.recv() == PageRecv::TestPage;
+    if matches!(method.method(), PageMethod::GoToKey | PageMethod::GoToRecord) {
+        return (ok || missed) && walk == Some(true) && client_move;
+    }
     ok && match method.method() {
         PageMethod::Value => on_control,
         PageMethod::FindFirstField | PageMethod::FindNextField => method.recv() == PageRecv::TestPage,
-        PageMethod::Next => target.is_none() && method.recv() == PageRecv::TestPage,
-        PageMethod::First | PageMethod::Previous | PageMethod::Last => {
-            walked && target.is_none() && method.recv() == PageRecv::TestPage
-        }
+        PageMethod::Next => client_move,
+        PageMethod::First | PageMethod::Previous | PageMethod::Last => walked && client_move,
         PageMethod::OpenView | PageMethod::OpenEdit | PageMethod::Close => target.is_none(),
+        _ => false,
+    }
+}
+
+/// A TestPage call that leaves a list standing on the row its long `Last` ended on (`PageState::on_walked_last`): a second `Last`
+/// and a control's Value (LastOnLongListStepsAfterLast.al reads the row's controls between the two).
+fn last_row_kept(method: PageOp, target: Option<&ControlTarget>, ok: bool) -> bool {
+    ok && match method.method() {
+        PageMethod::Value => matches!(target, Some(ControlTarget::Control(_))),
+        PageMethod::Last => target.is_none() && method.recv() == PageRecv::TestPage,
         _ => false,
     }
 }

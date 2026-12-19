@@ -74,21 +74,21 @@ NB LL Counts::FnExt_OpenView_41Rows_Last_Moves	ASSUMED last-long-list-code (corp
 NB LL Counts::FnExtEdit_OpenEdit_41Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumnCounts.al ExtEditBase_OpenEdit_41Rows)
 NB LL Counts::Plain_OpenView_40Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumnCounts.al Plain_OpenView_40Rows)
 NB LL Counts::Plain_OpenView_39Rows_Last	PINNED corpus:"LT SG List Key Moves"/SG_Pk_ThirtyRows_Moves
-NB LL Counts::FnC_OpenView_41Rows_LastThenGoToKey	REFUSED GoToKey or GoToRecord after Last walked a list with a function column
-# WalkState.al (round 4): the walk's state belongs to the open and covers the walked columns only; GoToKey, GoToRecord and a second Last after a walk of
-# 21 to 39 rows run no function column (no cell measures them: main's answer). The `Last` of 21 rows with a function column carries the id (the cells
+# WalkState.al (round 4): the walk's state belongs to the open and covers the walked columns only. The `Last` of 21 rows with a function column carries the id (the cells
 # Fn_OpenView_21Rows and Fn_OpenView_39Rows measure its log, which main's block read does not give), so a test that makes it is flagged on the head.
-NB LL Walk::FnC_OpenView_21Rows_Last_GoToKey	ASSUMED last-long-list-code,ran-after-refused-step (the Last is the walk of corpus PR 2357, LastOnLongListFnColumnCounts.al Fn_OpenView_21Rows; GoToKey logs no function column, as on main: no cell measures it)
-NB LL Walk::FnC_OpenView_21Rows_Last_GoToRecord	ASSUMED last-long-list-code,ran-after-refused-step (the Last is the walk of corpus PR 2357, LastOnLongListFnColumnCounts.al Fn_OpenView_21Rows; GoToRecord logs no function column, as on main: no cell measures it)
-NB LL Walk::FnC_OpenView_21Rows_Last_Last	ASSUMED last-long-list-code,ran-after-refused-step (the Last is the walk of corpus PR 2357, LastOnLongListFnColumnCounts.al Fn_OpenView_21Rows; a second Last logs no function column, as on main: no cell measures it)
 NB LL Walk::FnC_OpenView_21Rows_Last_ReadFixed	ASSUMED last-long-list-code,ran-after-refused-step (the Last is the walk of corpus PR 2357, LastOnLongListFnColumnCounts.al Fn_OpenView_21Rows; a column the walk did not note keeps main's answer)
-NB LL Walk::FnC_OpenView_39Rows_Last_GoToKey	ASSUMED last-long-list-code,ran-after-refused-step (the Last is the walk of corpus PR 2357, LastOnLongListFnColumnCounts.al Fn_OpenView_39Rows; GoToKey logs no function column, as on main: no cell measures it)
-NB LL Walk::FnC_OpenView_39Rows_Last_Last	ASSUMED last-long-list-code,ran-after-refused-step (the Last is the walk of corpus PR 2357, LastOnLongListFnColumnCounts.al Fn_OpenView_39Rows; a second Last logs no function column, as on main: no cell measures it)
 NB LL Walk::FnC_OpenView_21Rows_Last_Editable_ReadOutside	REFUSED control Outside shows an expression computed when it is read, after TestPage.Last
 NB LL Walk::FnC_OpenView_21Rows_Last_ReadOutside	REFUSED control Outside shows an expression computed when it is read, after TestPage.Last
-NB LL Walk::FnC_OpenView_39Rows_Last_GoToKey_ReadCalc	REFUSED control Calc shows an expression computed when it is read, after TestPage.Last
 NB LL Walk::FnC_Reopen_OpenEdit_21Rows_Last_Close_OpenEdit_ReadCalc	ASSUMED last-long-list-code (the Last is the walk of corpus PR 2357, Fn_OpenView_21Rows; the reopen drops the walk, the read is main's)
 NB LL Walk::FnC_Reopen_OpenEdit_21Rows_Last_Close_OpenEdit_ReadOutside	ASSUMED last-long-list-code (the Last is the walk of corpus PR 2357, Fn_OpenView_21Rows; the reopen drops the walk, the read is main's)
 NB LL Walk::FnC_Reopen_OpenView_21Rows_Last_Close_OpenView_ReadCalc	ASSUMED last-long-list-code (the Last is the walk of corpus PR 2357, Fn_OpenView_21Rows; the reopen drops the walk, the read is main's)
 NB LL Walk::FnC_Reopen_OpenEdit_41Rows_Last_Close_OpenEdit_ReadCalc	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumnCounts.al Fn_OpenView_41Rows for the Last; main refuses it; the reopen drops the walk)
 NB LL Walk::FnC_Reopen_OpenView_41Rows_Last_Close_OpenView_GoToKey	ASSUMED last-long-list-code (corpus PR 2357, Fn_OpenView_41Rows for the Last; main refuses it; the reopen drops the walk, so GoToKey is main's)
+# The second Last after a walk (round 6): the cells LastOnLongListStepsAfterLast.al (corpus branch p1219-longlist-steps at d076b7067, 120 cells equal on BC 27.5, 28.5
+# and 29.0) measure it for 21, 30, 39, 40 and 41 rows with and without a function column; a call that is no Last and no control's Value in between keeps main's answer.
+NB LL Counts::Plain_OpenView_39Rows_Last_Last	ASSUMED last-long-list-code (corpus branch p1219-longlist-steps d076b7067, LastOnLongListStepsAfterLast.al Plain_39Rows_AfterLast_Last_Again: Yes, the same row, no log entry)
+NB LL Walk::FnC_OpenView_21Rows_Last_Close_OpenView_Last_Last	ASSUMED last-long-list-code,ran-after-refused-step (corpus branch p1219-longlist-steps d076b7067, LastOnLongListStepsAfterLast.al Fn_21Rows_AfterLast_Last_Again; the reopen drops the mark, the second Last of the new open is the cell's)
+NB LL Walk::FnC_OpenView_21Rows_Last_Editable_Last	ASSUMED last-long-list-code,ran-after-refused-step (the Last is the walk of corpus PR 2357, Fn_OpenView_21Rows; Editable() is no kept call, the second Last is main's)
+NB LL Walk::FnC_OpenView_21Rows_Last_Previous_Last	ASSUMED last-long-list-code,ran-after-refused-step (the Last is the walk of corpus PR 2357, Fn_OpenView_21Rows; Previous moved the cursor, the second Last is main's)
+NB LL Walk::FnC_OpenView_21Rows_Last_FindFirstField_Miss	ASSUMED last-long-list-code,ran-after-refused-step (the Last is the walk of corpus PR 2357, Fn_OpenView_21Rows; the search is main's)
+NB LL Walk::FnC_OpenView_41Rows_Last_FindFirstField_Miss	REFUSED FindFirstField, FindNextField or FindPreviousField after Last walked a list with a function column

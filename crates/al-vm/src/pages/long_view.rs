@@ -74,15 +74,18 @@ impl Session {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LastLongListCode);
             }
         }
+        let steps_measured = walked.is_some() && self.steps_after_last_measured(st, &columns);
         {
             let mut s = st.borrow_mut();
             s.last_walk = (!columns.is_empty()).then(|| LastWalk {
                 columns: columns.clone(),
                 past_main_block: new_rows >= Self::WINDOW,
+                steps_measured,
                 on_move: false,
             });
             // The walk noted the value every row it read showed; Previous, Next and First after it note the row they go to.
             s.row_exprs_live |= !columns.is_empty();
+            s.on_walked_last = steps_measured;
         }
         // Without OnAfterGetCurrRecord the move ends with the block: `=` is not asked and the row is not read again
         // (pages/list-order/AiListOrderTests.al:958 Paging_Last_Nav `last_log` ends `R:R1025;N:1=0`; probe cells FnColumnCounts topic 8).
@@ -113,6 +116,13 @@ impl Session {
         self.current_record_trigger(st, before)?;
         self.note_current_row_exprs(st, &columns)?;
         Ok(Some(true))
+    }
+
+    /// The page of the cells of the steps after a walk (LastOnLongListStepsAfterLast.al): opened for view, `Editable = false`, every
+    /// function column its own (no page extension's). A second `Last` and GoToKey and GoToRecord are served on it; on every other
+    /// page they keep main's answer (no cell measures them).
+    fn steps_after_last_measured(&mut self, st: &St, columns: &[usize]) -> bool {
+        st.borrow().mode == PageMode::View && self.says_editable_false(st) && columns == self.expression_columns(st, false)
     }
 
     /// What the client does when the walk of an editable list reaches the blank line: the function columns on the empty record,
