@@ -416,6 +416,25 @@ fn a_read_of_a_single_the_session_held_marks_the_held_entries() {
     );
 }
 
+// The session runner 130450 runs its codeunits in ran its login itself (`LoginPlan::HoldRunner`): its SingleInstance
+// codeunits hold what a login of its own leaves, so a read of one carries no mark; a session that did not take the held
+// login from its image and did not run its own (`NotCompared`) marks every one.
+#[test]
+fn a_session_that_ran_its_own_login_marks_no_single_and_one_not_compared_marks_every_one() {
+    use super::held_login::AgainstFresh::{NotCompared, OwnLogin};
+    use al_builtins::assumptions::{Assumption, HitBits};
+    let (l, engine) = super::tests::engine_for(MARKS_SRC);
+    let held = held_in(&l, &mut Session::new(engine));
+    let hits = HitBits::EMPTY.with(Assumption::HubLoginLaterRunners);
+    let singles = |against| {
+        let mut wrote = CompanyOpenWrites::default();
+        super::held_login::held_marks(Some(&held), true, hits, &mut wrote, against);
+        wrote.held_marks.expect("held marks").singles
+    };
+    assert_eq!(singles(OwnLogin), Some(Default::default()));
+    assert_eq!(singles(NotCompared), None);
+}
+
 // A session whose held login the runner noted nothing of, or that holds no login, keeps its marks as they are.
 #[test]
 fn without_a_noted_held_login_the_session_keeps_its_marks() {

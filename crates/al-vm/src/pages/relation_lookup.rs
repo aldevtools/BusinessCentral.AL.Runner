@@ -325,7 +325,9 @@ pub(super) fn tables_named(engine: &Engine, name: &str) -> Vec<usize> {
 
 /// Whether object `o` is the one a relation or a page property names as `n` (its name or its id).
 pub(super) fn named(o: &al_ir::Object, n: &str) -> bool {
-    o.name.eq_ignore_ascii_case(n) || o.id.is_some_and(|i| i.to_string() == n)
+    // The id is written out only for a name of digits: this runs for every object of the workspace.
+    o.name.eq_ignore_ascii_case(n)
+        || n.starts_with(|c: char| c.is_ascii_digit()) && o.id.is_some_and(|i| i.to_string() == n)
 }
 
 /// A `TableRelation` of the plain shape `Table` or `Table.Field` (each name bare or in double quotes): the table and

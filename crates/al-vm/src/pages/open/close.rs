@@ -52,6 +52,9 @@ impl Session {
         if let Some(r) = self.after_failed_close_save(st, &r) {
             return r;
         }
+        if let Some(r) = self.after_open_new_temp_insert_failed(st, &r) {
+            return r;
+        }
         // A refused TestPage.Close() leaves the variable not open all the same (corpus
         // corpus:"QCV Close Veto Tests": PlainVeto_SecondCloseRaisesNotOpen), and so does an error of OnQueryClosePage
         // shown as an unhandled message (testpage/CcPageLeads.al:611-621 TriggerError_OnQueryClosePage).
