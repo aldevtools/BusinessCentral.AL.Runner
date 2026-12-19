@@ -149,9 +149,6 @@ impl Session {
             {
                 p.borrow_mut().row_exprs_live = false;
             }
-            if p.borrow().on_walked_last && !last_row_kept(method, target, r.is_ok() && notes.is_empty()) {
-                p.borrow_mut().on_walked_last = false;
-            }
             if effect == Effect::Refresh {
                 self.shown_refresh(p);
                 continue;
@@ -870,16 +867,6 @@ fn row_exprs_kept(method: PageOp, target: Option<&ControlTarget>, ok: bool, miss
         PageMethod::Next => client_move,
         PageMethod::First | PageMethod::Previous | PageMethod::Last => walked && client_move,
         PageMethod::OpenView | PageMethod::OpenEdit | PageMethod::Close => target.is_none(),
-        _ => false,
-    }
-}
-
-/// A TestPage call that leaves a list standing on the row its long `Last` ended on (`PageState::on_walked_last`): a second `Last`
-/// and a control's Value (LastOnLongListStepsAfterLast.al reads the row's controls between the two).
-fn last_row_kept(method: PageOp, target: Option<&ControlTarget>, ok: bool) -> bool {
-    ok && match method.method() {
-        PageMethod::Value => matches!(target, Some(ControlTarget::Control(_))),
-        PageMethod::Last => target.is_none() && method.recv() == PageRecv::TestPage,
         _ => false,
     }
 }

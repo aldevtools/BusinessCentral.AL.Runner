@@ -939,7 +939,7 @@ impl Session {
 
     /// Moves the cursor; the Boolean the move methods return.
     pub(super) fn page_move(&mut self, st: &St, how: PageMethod) -> Result<Value, Signal> {
-        if self.second_last_on_walked_row(st, how) {
+        if self.last_on_last_held_row(st, how)? {
             return Ok(Value::Boolean(true));
         }
         let result_used = self.ret_used;

@@ -532,11 +532,6 @@ pub struct PageState {
     /// What the `Last` of this open left when it walked a list with function columns (`LastWalk`); dropped wherever `row_exprs` is
     /// cleared (`reset_row_exprs`: a new open and a refill of the window), so it never outlives the window it describes.
     pub last_walk: Option<LastWalk>,
-    /// The cursor stands on the row a `Last` of a long list ended on (`last_past_the_window`) and no call since moved or changed
-    /// anything (`shown_client_call`: only `Last` and a control's Value keep it), on the page of `LastWalk::steps_measured`: a second
-    /// `Last` reads nothing. Dropped with
-    /// `row_exprs` (`reset_row_exprs`).
-    pub on_walked_last: bool,
     /// The page opened as a temporary Worksheet whose rows a procedure set before the open (`open_temp_ws_preloaded`).
     pub temp_ws_preloaded: bool,
     /// The control validation that runs is an edit of that page the corpus pins, noted with the number of moves and writes
@@ -1303,7 +1298,6 @@ impl PageState {
         self.row_exprs = Default::default();
         self.row_exprs_live = live;
         self.last_walk = None;
-        self.on_walked_last = false;
     }
 
     /// Forget what a measured open over an empty view left; every open starts from none.

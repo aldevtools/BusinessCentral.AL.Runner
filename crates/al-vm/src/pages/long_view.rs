@@ -85,7 +85,6 @@ impl Session {
             });
             // The walk noted the value every row it read showed; Previous, Next and First after it note the row they go to.
             s.row_exprs_live |= !columns.is_empty();
-            s.on_walked_last = steps_measured;
         }
         // Without OnAfterGetCurrRecord the move ends with the block: `=` is not asked and the row is not read again
         // (pages/list-order/AiListOrderTests.al:958 Paging_Last_Nav `last_log` ends `R:R1025;N:1=0`; probe cells FnColumnCounts topic 8).
@@ -528,14 +527,28 @@ impl Session {
         r
     }
 
-    /// A second `Last` on the row a `Last` of a long list ended on: Yes, the same row and column, nothing read (probe cells
-    /// LastOnLongListStepsAfterLast.al: 21, 30, 39, 40 and 41 rows, with and without function columns).
-    pub(super) fn second_last_on_walked_row(&self, st: &St, how: PageMethod) -> bool {
-        let second = how == PageMethod::Last && st.borrow().on_walked_last;
-        if second {
+    /// `Last` on the last row of a view the client holds whole, longer than one window, with no blank line below it: Yes, nothing
+    /// read (probe cells LastOnLongListStepsAfterLast.al: a second `Last` at 21, 30, 39, 40 and 41 rows, with and without function
+    /// columns; the cells with Next, Editable() and control reads between). Read from the window and the cursor, not from how the
+    /// rows were read.
+    pub(super) fn last_on_last_held_row(&mut self, st: &St, how: PageMethod) -> Result<bool, Signal> {
+        if how != PageMethod::Last {
+            return Ok(false);
+        }
+        let key = self.row_key(&self.page_rec(st))?;
+        let s = st.borrow();
+        let on_last = s.cursor == Cursor::Row
+            && !s.draft
+            && !s.dirty
+            && !s.new_line
+            && s.window_eof
+            && s.window_whole
+            && s.window.len() > Self::WINDOW
+            && s.window.last().is_some_and(|w| Self::same_key(&w.key, &key));
+        if on_last {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LastLongListCode);
         }
-        second
+        Ok(on_last)
     }
 
     /// A walk past main's block (main refuses that `Last`) on a page the cells of the steps do not measure (a page extension's
