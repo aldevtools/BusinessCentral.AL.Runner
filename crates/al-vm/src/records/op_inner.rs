@@ -108,7 +108,16 @@ impl Session {
         }
         self.view_and_source_marks(method, rec, args)?;
         let t = self.table_reached(rec)?;
-        let _operation = self.begin_operation_of(method, rec, args);
+        let operation = self.begin_operation_of(method, rec, args);
+        let result = self.record_op_checked(t.clone(), method, rec, args);
+        if let (Ok(_), Some(operation)) = (&result, &operation) {
+            self.note_produced(operation, rec, &t);
+        }
+        result
+    }
+
+    /// The rest of [`Self::record_op_inner`], past the entry of the operation (`begin_operation_of`).
+    fn record_op_checked(&mut self, t: std::sync::Arc<TableDef>, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
         crate::blob_transfer::record_write_starts(method, &rec.borrow());
         Self::refuse_filter_in_unpinned_group(method, rec)?;
         if !rec.borrow().temporary {
@@ -554,7 +563,7 @@ impl Session {
                                     "a SystemId an Insert trigger sets on a temporary record that another of its rows holds (not pinned)",
                                 );
                             }
-                        } else if let Err(e) = self.check_system_id_unique(rec, &t, self.key_first_insert(rec)) {
+                        } else if let Err(e) = self.check_system_id_unique(rec, &t, self.key_first_insert(rec, &t)) {
                             if self.ret_used && matches!(e, Signal::Error(_)) {
                                 rec.borrow_mut().fields[i] = platform;
                                 return Ok(Value::Boolean(false));

@@ -1017,7 +1017,7 @@ impl Session {
     ///
     /// `touched_ok`: a call that a record method outside [`MEASURED_ACTS`] touched does not refuse (the nested statement's own
     /// `Insert` or `Rename` on Rec touches it). It admits the host and the record, not an xRec: the answer of the key's error
-    /// before the SystemId's does not read the xRec (`OpFacts`, `Served::key`).
+    /// before the SystemId's does not read the xRec (`Serving::row`).
     pub(crate) fn nested_statement_miss(
         &self,
         test: usize,

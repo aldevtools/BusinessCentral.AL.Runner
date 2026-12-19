@@ -5,6 +5,7 @@
 //! variable wrote while the statement ran (assumption `row-written-during-statement`).
 
 use super::*;
+use super::running_ops::Produced;
 use al_builtins::assumptions::{Assumption, assume};
 
 /// Why `Database.LastUsedRowVersion` is refused after a write of these kinds that follows an Insert (`note_row_versions`).
@@ -474,12 +475,14 @@ impl Session {
     /// the row keeps what that statement wrote (assumption `row-written-during-statement`: cells `TM_L1V_ModSame`,
     /// `EM_L1V_ModSame`, `ED_L1V_ModSame`). A write through the statement's own record gave the buffer the new version and
     /// raises nothing (`EM_R1V_ModSame`). `entry`: the row's key and its stored version when the statement began, and the
-    /// store's change counter then. A buffer whose key a trigger changed keeps main's answer.
+    /// store's change counter then. `produced`: what the served nested statements left; only the version one of them wrote, still
+    /// the stored one, raises. A buffer whose key a trigger changed keeps main's answer.
     pub(crate) fn raise_if_written_since(
         &mut self,
         t: &TableDef,
         rec: &Rec,
         (pk, version, before): (&[Value], Option<&Value>, u64),
+        produced: &[Produced],
     ) -> Result<(), Signal> {
         let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_005) else {
             return Ok(());
@@ -499,7 +502,9 @@ impl Session {
             return Ok(());
         };
         let mine = matches!(&rec.borrow().fields[i], Value::BigInteger(m) if *m == now);
-        if now == *at_entry || mine {
+        // Only the version a served statement wrote counts: a write by any other code keeps main's answer.
+        let written = |p: &Produced| matches!(p, Produced::Version(k, v) if *v == now && super::stale_rule::same_key(k, pk));
+        if now == *at_entry || mine || !produced.iter().any(written) {
             return Ok(());
         }
         assume(Assumption::RowWrittenDuringStatement);
