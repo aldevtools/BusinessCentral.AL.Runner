@@ -896,9 +896,7 @@ impl Session {
         if from_page {
             self.relation_field_no_put_back(std::slice::from_ref(&xrec));
         } else {
-            xrec.borrow_mut()
-                .fields
-                .set_value_mark(rec.borrow().fields.value_mark());
+            crate::platform::relation_field_no_readers::xrec_copy(rec, &xrec);
         }
         (xrec, call)
     }

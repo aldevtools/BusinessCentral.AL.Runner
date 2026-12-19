@@ -34,7 +34,7 @@ use crate::{Session, Signal};
 mod marks;
 pub(crate) use marks::{
     StoredMarks, al_write, copied, relation_field_no_database_row_read, relation_field_no_value_read, renamed,
-    transferred,
+    transferred, xrec_copy,
 };
 
 type Rec = Rc<RefCell<RecordState>>;

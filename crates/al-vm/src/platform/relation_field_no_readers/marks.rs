@@ -49,6 +49,13 @@ pub(crate) fn al_write(fields: &mut Fields, at: usize, v: Value) {
     }
 }
 
+/// The xRec `xrec` of a Modify or a Rename of `rec` holds a copy of Rec's values (records/write_call_xrec.rs `modify_xrec`,
+/// op_inner.rs Rename): it keeps Rec's mark.
+pub(crate) fn xrec_copy(rec: &Rec, xrec: &Rec) {
+    let mark = rec.borrow().fields.value_mark();
+    xrec.borrow_mut().fields.set_value_mark(mark);
+}
+
 /// The buffer `values` that an assignment (`:=`) of buffer `from` gives buffer `to`: of the same table, the copied value
 /// keeps its mark, whatever key the copy then gets; of another table (through a Variant) it has none.
 pub(crate) fn copied(values: Vec<Value>, from: &RecordState, to: &RecordState) -> Fields {
