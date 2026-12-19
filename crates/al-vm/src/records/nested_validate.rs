@@ -174,6 +174,14 @@ pub(crate) enum WholeWriter {
 /// `validated_by_codeunit`), so a longer sequence matches none.
 const TOUCHES_KEPT: usize = 4;
 
+/// The outer Validate's xRec a nested Validate gets (`Session::nested_validate_xrec`).
+pub(crate) struct NestShare {
+    pub(crate) xrec: Rec,
+    /// The nest of the R4 view cells (assumption `xrec-validate-event-field-kinds`): it answers as main does until a writer
+    /// changes the xRec's values or view, so `Session::while_validating` marks it only then.
+    pub(crate) marked_when_changed: bool,
+}
+
 /// What a Validate that starts says about itself to `Session::while_validating`.
 pub(crate) struct ValidateStart {
     /// Its call site (`Session::take_validate_site`): the record's handle and the site.
@@ -184,6 +192,8 @@ pub(crate) struct ValidateStart {
     pub(crate) shares_view: bool,
     /// Whether its field is of a class and value type the cells measure (`Session::field_class_measured`).
     pub(crate) class_measured: bool,
+    /// The before-image values of the nest it shares the outer xRec in (`NestShare::marked_when_changed`).
+    pub(crate) mark_if_changed_from: Option<Vec<Value>>,
 }
 
 /// A Validate's field position, its call site (`Session::validate_at`) and whether it hands a value (`Touch::validate`).
@@ -282,6 +292,7 @@ impl Session {
             with_value,
             shares_view,
             class_measured,
+            mark_if_changed_from,
         } = start;
         let pushed = outermost.is_some();
         if let Some(before) = outermost {
@@ -305,7 +316,16 @@ impl Session {
             own_level: OwnLevel::default(),
             at_start: (self.tx.write_log_mark(), Self::origin_facts(&rec.borrow())),
         });
+        let changed = || {
+            mark_if_changed_from.as_ref().is_some_and(|b| {
+                !Self::same_values(&xrec.borrow().fields, b) || !super::XrecView::of(&xrec.borrow()).untouched()
+            })
+        };
+        let mark = changed();
         let r = hooks(self);
+        if mark || changed() {
+            assumptions::assume(Assumption::XrecValidateEventFieldKinds);
+        }
         self.validate_sites.pop();
         if pushed {
             self.validating.pop();
@@ -719,7 +739,7 @@ impl Session {
         site: Option<ValidateSite>,
         with_value: bool,
         rec: &Rec,
-    ) -> Option<Rec> {
+    ) -> Option<NestShare> {
         let from_al = Some(ValidateSite::AlRecordValidate);
         if site != from_al || !with_value || self.stamp_validating.contains(&handle) {
             return None;
@@ -746,17 +766,21 @@ impl Session {
             && super::XrecView::of(&rec.borrow()).untouched()
             && super::XrecView::of(&first.xrec.borrow()).untouched();
         if measured {
-            return assumptions::hit(Assumption::XrecOneAcrossNestedValidate).then(|| first.xrec.clone());
+            return assumptions::hit(Assumption::XrecOneAcrossNestedValidate).then(|| NestShare {
+                xrec: first.xrec.clone(),
+                marked_when_changed: false,
+            });
         }
         // The view cells (R4, corpus PR 2398 `NestS1`..`NestS6` of XRecViewNestedValidate.al, a record read by Get, a view of
         // the caller's and of any reader's change): the nest, called by the table's own OnValidate triggers alone, hands the one xRec of the
         // outermost Validate, whatever view a reader gave it before; every other fact is those above.
         let nest_of_own_triggers = runs.iter().all(|r| r.only_own_trigger_validates && !r.whole_write);
-        (structure
-            && self.own_validate_trigger_at(table, o)
-            && nest_of_own_triggers
-            && assumptions::hit(Assumption::XrecValidateEventFieldKinds))
-            .then(|| first.xrec.clone())
+        // The result differs from main's copy only when a writer changes the shared xRec (before the nest or inside it), so
+        // the assumption is marked then (`Session::while_validating`, `NestShare::marked_when_changed`), not at every nest.
+        (structure && self.own_validate_trigger_at(table, o) && nest_of_own_triggers).then(|| NestShare {
+            xrec: first.xrec.clone(),
+            marked_when_changed: true,
+        })
     }
 
     /// Whether the buffer `r` of the nest whose outermost Validate's trigger runs in frame `o` (the nest's Validates `runs`)

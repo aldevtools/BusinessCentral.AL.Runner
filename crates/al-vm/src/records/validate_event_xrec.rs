@@ -168,7 +168,11 @@ impl Session {
         with_value: bool,
         before: &BeforeImage,
     ) -> Result<(Rec, ValidateStart), Signal> {
-        let nested = self.nested_validate_xrec(entry.0, entry.1, with_value, rec);
+        let share = self.nested_validate_xrec(entry.0, entry.1, with_value, rec);
+        let mark_if_changed_from = share
+            .as_ref()
+            .and_then(|n| n.marked_when_changed.then(|| before.0.clone()));
+        let nested = share.map(|n| n.xrec);
         let call_xrec = if nested.is_none() {
             self.write_call_validate_xrec(rec)
         } else {
@@ -185,6 +189,7 @@ impl Session {
             with_value,
             shares_view,
             class_measured: Self::field_class_measured(field),
+            mark_if_changed_from,
         };
         Ok((xrec, start))
     }
