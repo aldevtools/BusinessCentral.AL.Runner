@@ -88,6 +88,7 @@ pub(crate) use guarded_run_body::GuardedBody;
 pub(crate) use initial::{InitialFields, declared_view, state_with_fields};
 mod locking_read_cells;
 pub(crate) use locking_read_cells::{LockingReadNote, StaleWrite};
+mod stored_key;
 mod write_notes;
 mod xrec_buffer_cells;
 
@@ -2020,37 +2021,6 @@ impl Session {
     /// (`decimal_column::stored_key`).
     pub(crate) fn sql_key(&self, rec: &Rec, t: &TableDef, fields: &[Value]) -> Vec<Value> {
         self.stored_key(rec, t, t.primary_key(fields))
-    }
-
-    /// `pk`, a primary key looked up in the record's store, as the SQL columns hold it (see [`Session::sql_key`]); a temporary table keeps it.
-    pub(crate) fn stored_key(&self, rec: &Rec, t: &TableDef, pk: Vec<Value>) -> Vec<Value> {
-        if rec.borrow().temporary {
-            return pk;
-        }
-        let pk = crate::sqltime::rounded_key(&pk);
-        match self.engine.program.objects[t.object as usize].table.as_ref() {
-            Some(schema) => crate::decimal_column::stored_key(t, schema, pk),
-            None => pk,
-        }
-    }
-
-    /// The scan position `pos` of key `key` of the record's table as the SQL columns compare it (`decimal_column::stored_position`); a temporary table keeps it.
-    pub(crate) fn stored_position(&self, rec: &Rec, t: &TableDef, key: usize, pos: Vec<Value>) -> Vec<Value> {
-        match self.engine.program.objects[t.object as usize].table.as_ref() {
-            Some(schema) if !rec.borrow().temporary => crate::decimal_column::stored_position(t, schema, key, pos),
-            _ => pos,
-        }
-    }
-
-    /// Whether `Find('=')` of `rec`, whose current key is a secondary key, finds no row because of a Decimal key value of more than 20 decimals
-    /// (`decimal_column::unique_lookup_misses`): `row` is the row the primary key reached.
-    pub(crate) fn unique_lookup_misses(&self, rec: &Rec, t: &TableDef, row: &[Value]) -> bool {
-        let r = rec.borrow();
-        r.key != 0
-            && self.engine.program.objects[t.object as usize]
-                .table
-                .as_ref()
-                .is_some_and(|schema| crate::decimal_column::unique_lookup_misses(t, schema, r.key, &r.fields, row))
     }
 
     /// The primary key of `fields` where a key value the SQL column rounds is not pinned (`what` names the operation).
