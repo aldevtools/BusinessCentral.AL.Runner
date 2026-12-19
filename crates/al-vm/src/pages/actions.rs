@@ -892,7 +892,7 @@ impl Session {
         // Pinned for an action with OnAction only; before a RunObject action it is not pinned and stays as it was.
         let plain_draft = page_of(&engine, st).controls[idx].run_object.is_none()
             && page_of(&engine, st).controls[idx].trigger("onaction").is_some()
-            && self.plain_card_draft(st)?;
+            && self.card_draft_delayed(st)? == Some((false, true));
         if was_dirty && plain_draft && self.draft_key_changed(st)? {
             let rec = self.page_rec(st);
             self.reset_table_globals(&rec);
@@ -1836,30 +1836,6 @@ impl Session {
             st.borrow_mut().set_row_behind(true, left.into_vec(), pinned);
         }
         Ok(true)
-    }
-
-    /// The new row of an open card over a table, not a part, without DelayedInsert, extensions or a view of its own: the shape
-    /// corpus:"LT P165 Page Globals" pins for when an action stores it.
-    fn plain_card_draft(&self, st: &St) -> Result<bool, Signal> {
-        if !st.borrow().open || !st.borrow().draft || st.borrow().host.is_some() || !st.borrow().parts.is_empty() {
-            return Ok(false);
-        }
-        if !self.has_source(st) || !self.is_card(st) || self.is_request_page(st) {
-            return Ok(false);
-        }
-        let engine = self.engine();
-        let object = st.borrow().object as usize;
-        let delayed =
-            effective_prop(&engine, object, "DelayedInsert")?.is_some_and(|v| v.trim().eq_ignore_ascii_case("true"));
-        let extended = engine.program.objects[object]
-            .page
-            .as_ref()
-            .is_some_and(|p| !p.extensions.is_empty());
-        // A filtered view stamps the new row (corpus:"W2 Glob Tests" FilterStamp_*): not this shape.
-        let own_props_pinned = ["SourceTableView", "SourceTableTemporary", "Editable", "InsertAllowed"]
-            .iter()
-            .all(|p| effective_prop(&engine, object, p).ok().flatten().is_none());
-        Ok(!delayed && !extended && own_props_pinned)
     }
 
     /// Whether the primary key of the page's new row differs from a new record's.
