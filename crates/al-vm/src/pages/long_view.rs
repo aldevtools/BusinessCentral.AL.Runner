@@ -62,8 +62,7 @@ impl Session {
         if walked.is_some() {
             // A view of 21 to 39 rows with no function column and no blank line, whose last row the triggers left as stored, is
             // the block read main pins (corpus:"LT PnF Find List Moves"/FindList_Ascending_25Rows, "LT SG List Key Moves"/
-            // SG_Pk_ThirtyRows_Moves): no assumption. A view of exactly 20 rows carries it: corpus:"LT PnF Find List Moves"/
-            // PW_FindList_Ascending_20Rows (Next, then Last on a find list of exactly 20 rows) is not run on main (it is in
+            // SG_Pk_ThirtyRows_Moves): no assumption. A view of exactly 20 rows carries it: corpus:"LT PnF Find List Moves"/PW_FindList_Ascending_20Rows (Next, then Last on a find list of exactly 20 rows) is not run on main (it is in
             // metrics/<major>/not-passing.txt) and passes flagged here.
             let unchanged = st
                 .borrow()
