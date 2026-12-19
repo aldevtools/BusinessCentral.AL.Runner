@@ -18,6 +18,18 @@
       "name": "Neighbors moved table relation lib",
       "publisher": "AL Runner",
       "version": "1.0.0.0"
+    },
+    {
+      "id": "1a2b3c4d-0002-4a5b-8c6d-7e8f9a0b1c02",
+      "name": "Neighbors flag moved",
+      "publisher": "AL Runner",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "1a2b3c4d-0003-4a5b-8c6d-7e8f9a0b1c03",
+      "name": "Neighbors flag mid",
+      "publisher": "AL Runner",
+      "version": "1.0.0.0"
     }
   ]
 }

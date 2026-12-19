@@ -1,6 +1,6 @@
 // Shapes that keep compiling and give the same result on main and on head: a name that finds a Moved table the check
 // does not judge. The shapes that give AL0797 cannot sit in this app (a compile error fails the whole app): they are
-// Rust tests in crates/al-sema/src/alcodes/tests/moved_table_references.rs and must-not-compile cases 5527 to 5585.
+// Rust tests in crates/al-sema/src/alcodes/tests/moved_table_references.rs and must-not-compile cases 5527 to 5611.
 
 // The Moved table of the same name as a live table of the dependency: the name finds the live table (5584).
 table 50100 "NB Twin"
@@ -36,6 +36,22 @@ table 50102 "NB Moved Host"
         field(2; Rel; Code[20]) { TableRelation = "NB Moved Target"; }
     }
     keys { key(PK; Id) { Clustered = true; } }
+
+    // Every name below sits in a Moved table: a global variable, a parameter, a return value, a procedure variable,
+    // `Database::` in a procedure and a `Permissions` entry by name and by id compile (5592, 5593).
+    Permissions = tabledata "NB Moved Target" = R, tabledata 50101 = R;
+
+    var
+        Global: Record "NB Moved Target";
+
+    procedure Roundtrip(Param: Record "NB Moved Target") Result: Record "NB Moved Target"
+    var
+        Local: Record "NB Moved Target";
+    begin
+        if Database::"NB Moved Target" = 0 then
+            Local := Param;
+        Result := Local;
+    end;
 }
 
 // A Moved table without a MovedTo (the compiler also gives AL0834) and a Pending table (AL0432): main's result.
@@ -70,6 +86,15 @@ table 50105 "NB Source"
             ObsoleteTag = '1.0';
             MovedTo = '5c6d7e8f-1a2b-4c3d-9e0f-a1b2c3d4e5f8';
             TableRelation = "NB Moved Target";
+
+            // A name in the trigger of a Moved field: a variable and `Database::` compile (5588, 5589).
+            trigger OnValidate()
+            var
+                Target: Record "NB Moved Target";
+            begin
+                if Database::"NB Moved Target" = 0 then
+                    Target.Init();
+            end;
         }
         field(3; ToTwin; Code[20]) { TableRelation = "NB Twin"; }
         field(4; ToNoMovedTo; Code[20]) { TableRelation = "NB No MovedTo"; }

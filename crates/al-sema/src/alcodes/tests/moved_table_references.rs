@@ -552,6 +552,14 @@ fn a_moved_table_bound_over_a_table_of_an_unseen_app_flags_the_program() {
     // No table of the name elsewhere, or the table of the name is a dependency of `main`.
     assert!(!flagged(apps("Else Row", &["lib", "mid"]), &no_propagation));
     assert!(!flagged(apps("Moved Row", &["lib", "live"]), &no_propagation));
+    // No flag where main binds no other table: the Moved table alone in the workspace, or the table of its name in the
+    // naming app itself.
+    assert!(!flagged(vec![app("lib", &[], &[moved(MOVED)]), app("main", &["lib"], &[relation("\"Other Row\"")])], &no_propagation));
+    let own = vec![
+        app("lib", &[], &[moved(MOVED)]),
+        app("main", &["lib"], &[live("Moved Row").replace("50100", "50102"), relation("\"Other Row\"")]),
+    ];
+    assert!(!flagged(own, &no_propagation));
     // A table of the id and another name in BC's view is a table of the id: the id finds it.
     let id_view = |deps: &[&str]| {
         let mut a = apps("Else Row", deps);
