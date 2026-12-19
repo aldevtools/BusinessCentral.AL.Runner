@@ -25,7 +25,11 @@ fn guard_on(earlier: &str, seconds: &str, samples: &[f64]) -> (i32, String) {
     ));
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("samples.txt");
-    std::fs::write(&file, samples.iter().map(|s| format!("{s} {earlier}\n")).collect::<String>()).unwrap();
+    std::fs::write(
+        &file,
+        samples.iter().map(|s| format!("{s} {earlier}\n")).collect::<String>(),
+    )
+    .unwrap();
     let o = Command::new("python3")
         .arg("-I")
         .arg(root().join("tools/step_time_guard.py"))
