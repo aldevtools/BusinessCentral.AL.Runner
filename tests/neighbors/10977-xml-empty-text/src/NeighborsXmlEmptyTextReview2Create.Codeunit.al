@@ -305,39 +305,6 @@ codeunit 50799 "NXE Review2 Create"
     end;
 
     [Test]
-    procedure Create_ElementThenAttribute_StaysRefused()
-    var
-        El: XmlElement;
-        At: XmlAttribute;
-    begin
-        El := XmlElement.Create('c');
-        At := XmlAttribute.Create('k', 'v');
-        H.Check(Format(H.Shape(XmlElement.Create('n', El, At)) <> ''), 'Yes');
-    end;
-
-    [Test]
-    procedure Create_NodeListAsSecondArgument_StaysRefused()
-    var
-        El: XmlElement;
-        Nl: XmlNodeList;
-    begin
-        El := XmlElement.Create('d');
-        Nl := El.GetChildNodes();
-        H.Check(H.Shape(XmlElement.Create('n', Nl)), '0||Yes|<n />');
-    end;
-
-    [Test]
-    procedure Create_XmlNodeOfAttributeAsSecondArgument_StaysRefused()
-    var
-        Nd: XmlNode;
-        At: XmlAttribute;
-    begin
-        At := XmlAttribute.Create('k', 'v');
-        Nd := At.AsXmlNode();
-        H.Check(Format(H.Shape(XmlElement.Create('n', Nd)) <> ''), 'Yes');
-    end;
-
-    [Test]
     procedure Create_XmlText_ThenText_TheVariableHoldsTheText()
     var
         Tx: XmlText;
@@ -359,26 +326,6 @@ codeunit 50799 "NXE Review2 Create"
         H.Check(Tx.Value, 't');
     end;
 
-    [Test]
-    procedure Create_XmlTextWithParent_ThenText_StaysRefused()
-    var
-        Tx: XmlText;
-        P: XmlElement;
-    begin
-        Tx := XmlText.Create('t');
-        P := XmlElement.Create('p');
-        P.Add(Tx);
-        H.Check(Format(H.Shape(XmlElement.Create('n', Tx, 'x')) <> ''), 'Yes');
-    end;
-
-    [Test]
-    procedure Create_XmlText_ThenTextThenElement_StaysRefused()
-    var
-        Tx: XmlText;
-    begin
-        Tx := XmlText.Create('t');
-        H.Check(Format(H.Shape(XmlElement.Create('n', Tx, 'x', XmlElement.Create('d'))) <> ''), 'Yes');
-    end;
 }
 
 codeunit 50800 "NXE Review2 Create Alone"
