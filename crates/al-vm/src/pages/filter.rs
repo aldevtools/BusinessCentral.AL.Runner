@@ -292,8 +292,8 @@ impl Session {
             // value on it (corpus:"LT FltNew Lands On New Line": OpenNew_*, OpenEdit_EmptyTable_*,
             // OpenEdit_FilterToEmptyResult_*, OpenEdit_FilterOnNonKeyField_*).
             let new_mode = st.borrow().mode == PageMode::New && self.has_source(st);
-            // A list whose landing held the error of OnNewRecord stands on the blank record and lands no second time (corpus branch
-            // corpus PR 2401, BRY cells *_ErrorText_FilterFirst, probe PRs 2392 and 2401).
+            // A list whose landing held the error of OnNewRecord stands on the blank record and lands no second time
+            // (corpus PR 2401, BRY cells *_ErrorText_FilterFirst).
             let held = st.borrow().no_row() == super::blank_record::NoRow::Held;
             if new_mode || (st.borrow().new_line && self.is_list(st) && !held) {
                 if new_mode {

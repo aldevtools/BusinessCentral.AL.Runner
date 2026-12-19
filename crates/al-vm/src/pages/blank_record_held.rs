@@ -9,7 +9,7 @@ use al_builtins::page_op::PageMethod;
 
 impl Session {
     /// What an error `e` of the landing's OnNewRecord does, by the facts the cells measure: the page's own trigger raised it (not an
-    /// extension's: the frame ends at the page's body), and RunModal reads OnFindRecord twice in BC and once here.
+    /// extension's: the frame ends at the page's body) and `serve`, the gate `blank_row_measured`.
     /// `Dialog` (`Error(text)`, `Error('')`, `Error(ErrorInfo)`): held, the open succeeds, the code is `Dialog:TargetInvocation`
     /// (TestBlankRowWorksheetEditableLiteralFalse ErrorText cells, BRY *_ErrorText_*). `TestField` at the open ends the page: the
     /// test's OpenEdit raises `Page <name> has to close.` with the code `FormAbort:TestField`, RunModal raises the TestField error
@@ -24,8 +24,7 @@ impl Session {
     ) -> Result<bool, Signal> {
         let object = st.borrow().object as usize;
         let own = self.own_new_record_failed(st);
-        let modal_find = st.borrow().modal && self.declares(st, "onfindrecord");
-        if !(serve && own) || modal_find {
+        if !(serve && own) {
             return Self::refuse_empty_view_landing_error(Err(Signal::Error(e))).map(|()| false);
         }
         let (modal, page_run, test_page) = {
@@ -72,7 +71,7 @@ impl Session {
     /// TestPage.OpenNew: the draft's OnNewRecord. Over an empty view an error with the code Dialog or TestField from the page's own
     /// trigger ends the page: `Page New - <page name> has to close.`, the code `FormAbort:` and the error's own code, no close
     /// trigger (TestBlankRow*PageEditableFalse aside, the `AeNew_err_s0` cells of every page type but a Worksheet, whose OpenNew
-    /// main already refuses). A page with a Caption, a temporary source and a view with rows keep main's raw error (the text is
+    /// main already refuses). A page outside `blank_row_measured` (a part, a filter on another type), with a Caption, a temporary source and a view with rows keep main's raw error (the text is
     /// measured without a caption, on a stored source, over no row).
     pub(in crate::pages) fn open_new_draft(&mut self, st: &St, view_empty: bool) -> Result<(), Signal> {
         self.pages.failed_trigger = None;
@@ -81,6 +80,7 @@ impl Session {
                 if view_empty
                     && matches!(e.code.as_str(), "Dialog" | "TestField")
                     && self.own_new_record_failed(st)
+                    && self.blank_row_measured(st)
                     && !self.page_property_true(st, "SourceTableTemporary")
                     && !self.has_caption(st.borrow().object as usize) =>
             {

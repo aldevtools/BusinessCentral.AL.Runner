@@ -68,8 +68,9 @@ const LANDINGS: &[(Kind, bool, RepeaterLine, Option<bool>, u8)] = &[
     (Kind::ListPlus, false, RepeaterLine::Denied, None, 1),     // TestBlankRowListPlusEditableLiteralFalse
 ];
 
-/// BC's count for `f`: `Some(0)` for a page that is not editable as a whole (TestBlankRow*PageEditableFalse,
-/// BRY CPgEd_*), the `LANDINGS` row, `None` for a shape no row names (also a two-run row without the new-row line).
+/// BC's count for `f`: `Some(0)` for a page that is not editable as a whole (TestBlankRow*PageEditableFalse, BRY CPgEd_*
+/// of every route, CPgEd_PageRunModal_EmptyView_Quiet_First included), the `LANDINGS` row, `None` for a shape no row names (also a
+/// two-run row without the new-row line).
 fn bc_runs(f: &Facts) -> Option<u8> {
     if !f.editable {
         return Some(0);
@@ -208,21 +209,26 @@ impl Session {
         }))
     }
 
-    /// The facts the cells hold beyond the page's own: no part control, and a record handed over with no filter or with filters on
-    /// Integer fields only (BRY *_HandedFilter*Blank). A page outside them lands main's count.
-    fn blank_row_measured(&self, st: &St) -> bool {
+    /// The one gate of `blank-record-landing`, `new-record-error-held` and `new-record-abort`: every fact the cells hold beyond the
+    /// page type and mode. The landing's count, a held or aborting error and `OpenNew`'s abort all ask it; a page outside it gets
+    /// main's answer. The facts: no part control, a record handed over with no filter or with filters on Integer fields only
+    /// (BRY *_HandedFilter*Blank), and not a list page that declares OnFindRecord under RunModal (BC reads OnFindRecord twice there,
+    /// BRY LFind/WFind/XFind_PageRunModal_EmptyView_Quiet_First; the runner reads it once).
+    pub(super) fn blank_row_measured(&self, st: &St) -> bool {
         let engine = self.engine();
         let part_free = st.borrow().parts.is_empty()
             && !page_of(&engine, st)
                 .controls
                 .iter()
                 .any(|c| c.kind == ir::ControlKind::Part);
+        let modal_find = st.borrow().modal && self.is_list(st) && self.declares_or_ext_declares(st, "onfindrecord");
         let rec = self.page_rec(st);
         let rec = rec.borrow();
         let table = engine.program.objects[rec.table as usize]
             .id
             .and_then(|id| self.table_def(id));
         part_free
+            && !modal_find
             && rec.filters.iter().all(|f| {
                 table
                     .as_ref()
