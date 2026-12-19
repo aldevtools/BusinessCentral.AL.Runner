@@ -632,19 +632,20 @@ impl WriteCall {
         }
     }
 
-    /// A `Rename` ran on Rec of an insert or delete call: the xRec the call handed out refuses on its read. BC's xRec of the
-    /// trigger changes with the Rename (corpus PR 2358 `EAI_R1V_RenOther` XRecVarTransferTests:10816, `EAD_R1V_RenOther`
-    /// :11224: `X=OLD2/put`, not the copy at the call) and no cell measures how; main refuses a call a record method ran on
-    /// ([`ExtXrecMiss::RecTouched`]). Another act keeps the xRec as it was handed out.
-    fn refuse_handed_xrecs(&self) {
+    /// A `Rename` runs on Rec of an insert or delete call: the xRec the call handed out takes the fields Rec has at the
+    /// Rename, the xRec the Rename's own triggers get (corpus PR 2358 `EAI_R1V_RenOther` XRecVarTransferTests:10816,
+    /// `EAD_R1V_RenOther` :11224: `X=OLD2/put` after the call's trigger, not the copy at the call). Another act keeps the
+    /// xRec as it was handed out.
+    fn rename_handed_xrecs(&self, rec: &Rec) {
         if self.insert_delete.is_none() {
             return;
         }
+        let fields = rec.borrow().fields.clone();
         for x in self.xrecs.borrow().iter().filter_map(|h| h.x.upgrade()) {
             if let Ok(mut xs) = x.try_borrow_mut()
                 && matches!(xs.unpinned_buffer, None | Some(XREC_OF_INSERT_DELETE_CALL))
             {
-                xs.unpinned_buffer = Some(ExtXrecMiss::RecTouched.mark());
+                xs.fields = fields.clone().into();
             }
         }
     }
@@ -1511,7 +1512,7 @@ impl Session {
             } else {
                 call.end_measured_shape();
                 if method == Some(RecordOp::Rename) {
-                    call.refuse_handed_xrecs();
+                    call.rename_handed_xrecs(rec);
                 }
             }
         }
