@@ -20,6 +20,9 @@ use al_builtins::describe::Describe;
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::value::{LibraryValue, RtType, Value};
 
+/// The id of the table Customer, the table of the probe's record (`Session::record_cell_object`).
+const CUSTOMER_TABLE: u32 = 18;
+
 mod forms;
 mod no_client;
 mod service_forms;
@@ -36,6 +39,41 @@ impl Session {
         (program.objects.heads().iter())
             .position(|o| o.kind == kind && o.id == Some(id as u32))
             .filter(|&p| !program.objects[p].uncompiled)
+    }
+
+    /// Whether a call that names the object `kind` (an `ObjectType` member) `id` and passes the Record `rec` is a cell the
+    /// probe of assumption `geturl-client-forms` measured (corpus PR 2323, "GU7586 Desktop Clients" and "GU7586 Service
+    /// Clients": a Customer record against the existing objects Customer Card and Customer List (page 21, 22), table 18, codeunit
+    /// 80, report 101 and query 100). Read here, for every client family:
+    /// - a page: a Card or List page that the program declares, whose `SourceTable` property names the record's table, with no
+    ///   `SourceTableTemporary`, no `SourceTableView` and no page extension (the probe's pages have none; the facts are not measured);
+    /// - a table: the record's own table;
+    /// - a codeunit: one the program declares (the probe's record is unrelated to it);
+    /// - a report or query: one the program declares, with a record of the table Customer (18), as the probe's.
+    ///
+    /// Every other cell keeps main's refusal: an id no object has with a record, another table, another page type.
+    pub(super) fn record_cell_object(&self, kind: &str, id: i32, rec: &Rec) -> Result<bool, Signal> {
+        let heads = self.engine.program.objects.heads();
+        let table = self.table(rec)?.object as usize;
+        let id = id as u32;
+        Ok(match kind {
+            "Page" => heads.iter().enumerate().any(|(p, o)| {
+                let property = |name: &str| o.properties.iter().find(|(k, _)| k.eq_ignore_ascii_case(name));
+                o.kind == al_ir::ObjKind::Page
+                    && o.id == Some(id)
+                    && matches!(self.engine.object_facts[p].page_type, Some(al_ir::PageType::Card | al_ir::PageType::List))
+                    && o.page_extensions.is_empty()
+                    && property("SourceTableTemporary").is_none()
+                    && property("SourceTableView").is_none()
+                    && property("SourceTable")
+                        .is_some_and(|(_, v)| v.trim().trim_matches('"').eq_ignore_ascii_case(&heads[table].name))
+            }),
+            "Table" => heads[table].id == Some(id),
+            "Codeunit" => self.object_declared(al_ir::ObjKind::Codeunit, id as i32),
+            "Report" => self.object_declared(al_ir::ObjKind::Report, id as i32) && heads[table].id == Some(CUSTOMER_TABLE),
+            "Query" => self.object_declared(al_ir::ObjKind::Query, id as i32) && heads[table].id == Some(CUSTOMER_TABLE),
+            _ => false,
+        })
     }
 
     /// Whether the source table of page `page` (an object index) is the table of object index `table`.
@@ -160,7 +198,7 @@ impl Session {
     /// by corpus:"LT GetUrl Shape"/QA_GetUrl_Web_NoArgument_Whole (`default alone`) and corpus:"LT T GetUrl Tests"/GetUrl_ClientDefault
     /// (GetUrl_ClientDefault: a company with a space, the empty company, page 21, report 69367, a page with a record and
     /// UseFilters false). Any company the probes cover and a page with a record and UseFilters true are pinned for Default by
-    /// corpus:"R7002 GetUrl Default Company" (corpus branch al-runtime-rs-staging-r6985). Every other form is refused.
+    /// corpus:"R7002 GetUrl Default Company" (corpus branch al-runtime-rs-staging-r6985). The other cells are `forms::cell`; what it does not name is refused.
     fn get_url_default(&mut self, args: &[Value], windows: bool) -> Result<Value, Signal> {
         let base = self.host.identity.server_base_url();
         if !base.starts_with("http://") {
@@ -281,9 +319,9 @@ impl Session {
     /// `/api/`; with a company `/WS/<company>/Services` or `/ODataV4/Company('<company>')`, the empty company as none;
     /// with an object or a record the empty text. Pinned by metadata/session-system/TGetUrl.al:481-559 on corpus master
     /// (TV_GetUrl_ClientSOAP, _ClientOData, _ClientODataV4, _ClientApi): the company `My Company`, page 21, report 69367,
-    /// a page with a record and UseFilters false, a codeunit (SOAP, ODataV4) and a query (ODataV4). Refused: Api with a
-    /// company (the id in `companies(...)` is not pinned), other company characters (`.` only with an object) and every other
-    /// form.
+    /// a page with a record and UseFilters false, a codeunit (SOAP, ODataV4) and a query (ODataV4). The other company and
+    /// object cells are `service_forms.rs` (assumption `geturl-client-forms`). Refused: Api with a company that exists (the id in
+    /// `companies(...)` is not pinned) and every cell neither file names.
     fn get_url_service(&mut self, kind: &str, args: &[Value]) -> Result<Value, Signal> {
         let refuse = |why: &str| {
             unsupported(format!(
@@ -299,7 +337,7 @@ impl Session {
                 if !t.has_marker()
                     && t.as_str()
                         .chars()
-                        .all(|c| service_forms::company_char_measured(c, args.len() > 2)) =>
+                        .all(|c| service_forms::company_char(c, args.len() > 2).is_some()) =>
             {
                 t.as_str().to_string()
             }
@@ -393,8 +431,8 @@ impl Session {
     /// without a trailing slash, then the query of the web form directly after it (no `/` before the `?`). Pinned by
     /// metadata/session-system/TGetUrl.al:248-255, 263-270, 278-285 (alone, a company, the empty company, page 21, report
     /// 69367, a page with a record and UseFilters false), lt-system-database-members/GetUrlCtMain.al:111-115, 153-157,
-    /// 195-199 (CompanyName()) and corpus:"LT P109 GetUrl"/P109_GetUrl_Overload1_ClientTypes (a company and page 99999). Every other form
-    /// is refused.
+    /// 195-199 (CompanyName()) and corpus:"LT P109 GetUrl"/P109_GetUrl_Overload1_ClientTypes (a company and page 99999). The other cells are
+    /// `forms::cell`; what it does not name is refused.
     fn get_url_mobile(&mut self, args: &[Value]) -> Result<Value, Signal> {
         // Tablet, page 0 with a record and UseFilters true: no address (corpus:"LT P95 GetUrl Objects" GetUrl_ObjectIdZero_Record_2
         // `tablet_page0_true`, corpus PR 1248). Phone and Desktop are not probed with it.

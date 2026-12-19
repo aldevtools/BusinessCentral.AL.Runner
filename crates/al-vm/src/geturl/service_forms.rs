@@ -3,31 +3,44 @@
 //! the case "GU7586 Service Clients"):
 //! - a company with no object is percent-encoded (`encode`; OData and ODataV4 double the apostrophe first) into `/WS/<company>/Services`
 //!   or `/ODataV4/Company('<company>')`; measured characters: letters, digits, space and `. , & ' / + ( ) %` and `Ü`;
-//! - Api with a company gives `/api//companies(<id>)` when the company exists (`Session::company_id_of`) and the empty text when it
-//!   does not;
+//! - Api with a company that does not exist (`Session::company_exists`; a name of letters, digits, space or any measured character)
+//!   gives the empty text; with a company that exists it keeps main's refusal (`service_address`): the probe masks the id in
+//!   `companies(<id>)`, and corpus:TV_GetUrl_ClientApi says it is not the company's SystemId;
 //! - an object (codeunit, query, table, page, report; a positive id) with the session company, or the empty company for a codeunit,
 //!   with no record or a Record variable, UseFilters absent, false or true, gives the empty text; only OData and ODataV4 with the
-//!   query of a fresh tenant's Web Service row (query 100) give the service address with the service name.
+//!   query of a fresh tenant's Web Service row (query 100) give the service address with the service name. The probe's ids are
+//!   those of objects that exist: a codeunit, query or table without a record needs an id the program declares, and a record
+//!   cell needs `Session::record_cell_object`.
 //!
 //! Entries: `Session::service_company_address`, `Session::service_object_form`.
 
+use super::no_client::object_kind;
 use super::{encode, member, service_row_type};
 use crate::Session;
+use al_ir::ObjKind;
 use crate::platform::seed::{ServiceRow, ServiceTable};
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::native::{Signal, unsupported};
+use al_builtins::native::Signal;
 use al_builtins::value::Value;
 
-/// Whether `c` is a measured character of a service company: letters, digits and space always; `.` with an object (pinned) and
-/// `. , & ' / + ( ) %` and `Ü` without one (assumption `geturl-client-forms`).
-pub(super) fn company_char_measured(c: char, with_object: bool) -> bool {
-    c.is_ascii_alphanumeric()
-        || c == ' '
-        || if with_object {
-            c == '.'
-        } else {
-            ".,&'/+()%Ü".contains(c)
-        }
+/// How a character of a service company is known.
+#[derive(PartialEq)]
+pub(super) enum CompanyChar {
+    /// Letters, digits and space always, `.` with an object: pinned by the corpus.
+    Pinned,
+    /// `.` without an object, `, & ' / + ( ) %` and `Ü`: measured only by the probe (assumption `geturl-client-forms`).
+    Assumed,
+}
+
+/// The class of `c` in a service company, `None` for a character no probe measured (the call is refused).
+pub(super) fn company_char(c: char, with_object: bool) -> Option<CompanyChar> {
+    if c.is_ascii_alphanumeric() || c == ' ' || (with_object && c == '.') {
+        Some(CompanyChar::Pinned)
+    } else if !with_object && ".,&'/+()%Ü".contains(c) {
+        Some(CompanyChar::Assumed)
+    } else {
+        None
+    }
 }
 
 impl Session {
@@ -38,57 +51,23 @@ impl Session {
         company: &str,
         arg_count: usize,
     ) -> Result<Value, Signal> {
-        let beyond_pinned = company.chars().any(|c| !(c.is_ascii_alphanumeric() || c == ' '));
-        if kind == "Api" && !company.is_empty() {
-            let measured_missing = company.chars().any(|c| !c.is_ascii_alphanumeric());
-            return self.api_company_address(company, arg_count, measured_missing);
-        }
-        if beyond_pinned {
+        // Api names a company that does not exist by the empty text, whatever its characters (the probe's missing companies of
+        // letters, letters and digits, spaces, a space alone, and each measured character); one that exists keeps the refusal of
+        // `service_address`.
+        if kind == "Api" && !company.is_empty() && !self.company_exists(company)? {
             assume(Assumption::GetUrlClientForms);
+            return Ok(Value::Text("".into()));
         }
         let text = if kind == "SOAP" {
             company.to_string()
         } else {
             company.replace('\'', "''")
         };
-        self.service_address(kind, &encode(&text)?, arg_count)
-    }
-
-    /// Api with a company: the company's id in `companies(...)`, the empty text for a company that does not exist
-    /// (measured only with names that have a character beyond letters and digits, a space included; a plain-letter missing
-    /// company keeps main's refusal until the probe cell of corpus PR 2323 measures it, it is not a measured rule that the
-    /// result depends on the character class).
-    fn api_company_address(
-        &mut self,
-        company: &str,
-        arg_count: usize,
-        measured_missing: bool,
-    ) -> Result<Value, Signal> {
-        match self.company_id_of(company)? {
-            Some(id) => {
-                let Value::Text(base) = self.service_address("Api", "", arg_count)? else {
-                    return unsupported("GetUrl address of ClientType::Api");
-                };
-                assume(Assumption::GetUrlClientForms);
-                let h: String = id.iter().map(|b| format!("{b:02x}")).collect();
-                let guid = format!(
-                    "{}-{}-{}-{}-{}",
-                    &h[0..8],
-                    &h[8..12],
-                    &h[12..16],
-                    &h[16..20],
-                    &h[20..32]
-                );
-                Ok(Value::Text(format!("{}/companies({guid})", base.as_str()).into()))
-            }
-            None if measured_missing => {
-                assume(Assumption::GetUrlClientForms);
-                Ok(Value::Text("".into()))
-            }
-            None => unsupported(format!(
-                "GetUrl(ClientType::Api; the call had {arg_count} arguments): a company that does not exist, of letters and digits only (not pinned)"
-            )),
+        let address = self.service_address(kind, &encode(&text)?, arg_count)?;
+        if company.chars().any(|c| company_char(c, false) == Some(CompanyChar::Assumed)) {
+            assume(Assumption::GetUrlClientForms);
         }
+        Ok(address)
     }
 
     /// The answer of a call with an object that the pinned cells of `get_url_service` do not serve, or `None` (refused).
@@ -106,12 +85,10 @@ impl Session {
             Some(Value::Integer(n)) if *n > 0 => *n,
             _ => return Ok(None),
         };
-        if !matches!(
-            object.as_deref(),
-            Some("Codeunit" | "Query" | "Table" | "Page" | "Report")
-        ) {
-            return Ok(None);
-        }
+        let obj_kind = match object_kind(object.as_deref()) {
+            Some(k @ (ObjKind::Codeunit | ObjKind::Query | ObjKind::Table | ObjKind::Page | ObjKind::Report)) => k,
+            _ => return Ok(None),
+        };
         let own = company == &*self.cx.company;
         let measured_company = own || (company.is_empty() && object.as_deref() == Some("Codeunit") && args.len() == 4);
         if !measured_company {
@@ -142,45 +119,16 @@ impl Session {
                 let Value::Text(base) = base else { return Ok(None) };
                 Value::Text(format!("{}/{name}", base.as_str()).into())
             }
-            4 => Value::Text("".into()),
+            // The probe's codeunit, query and table exist; an id no object has is not measured (page and report of any id are
+            // pinned by the caller).
+            4 if self.object_declared(obj_kind, id) => Value::Text("".into()),
             5 | 6 => {
                 let stored = matches!(args.get(4), Some(Value::Record(r)) if !r.borrow().temporary);
                 let flag = matches!(args.get(5), None | Some(Value::Boolean(_)));
-                if !stored || !flag {
-                    return Ok(None);
-                }
-                // The probe measured a Card or List page over the record's table and the record's own table (Customer); another table
-                // keeps main's refusal.
                 let Some(Value::Record(rec)) = args.get(4) else {
                     return Ok(None);
                 };
-                let table = self.table(rec)?.object as usize;
-                let related = match (object.as_deref(), id) {
-                    (Some("Page"), id) => (self.engine.program.objects.heads().iter())
-                        .position(|o| o.kind == al_ir::ObjKind::Page && o.id == Some(id as u32))
-                        .is_some_and(|p| {
-                            // Card and List pages are measured, an API page is not; the source table is read as the
-                            // `SourceTable` property names it, for a page of the platform too.
-                            let heads = self.engine.program.objects.heads();
-                            let source = heads[p]
-                                .properties
-                                .iter()
-                                .find(|(k, _)| k.eq_ignore_ascii_case("SourceTable"));
-                            matches!(
-                                self.engine.object_facts[p].page_type,
-                                Some(al_ir::PageType::Card | al_ir::PageType::List)
-                            ) && source.is_some_and(|(_, v)| {
-                                v.trim().trim_matches('"').eq_ignore_ascii_case(&heads[table].name)
-                            })
-                        }),
-                    (Some("Table"), id) => self.engine.program.objects.heads()[table].id == Some(id as u32),
-                    (Some("Codeunit"), id) => self.object_declared(al_ir::ObjKind::Codeunit, id),
-                    // A report or query of the platform is not a program object: its id is not checked (a record with a
-                    // report or query id no object has is not measured).
-                    (Some("Report" | "Query"), _) => true,
-                    _ => false,
-                };
-                if !related {
+                if !stored || !flag || !self.record_cell_object(object.as_deref().unwrap_or_default(), id, rec)? {
                     return Ok(None);
                 }
                 Value::Text("".into())

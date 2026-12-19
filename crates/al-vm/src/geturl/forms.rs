@@ -15,7 +15,7 @@
 //! with a record) and metadata/session-system/TGetUrl.al:248-285 (Phone, Tablet and Desktop: a page and a report, a page
 //! with a record and UseFilters false). Every other cell of the rule is assumption `geturl-client-forms` (corpus PR 2323,
 //! the case "GU7586 Desktop Clients": Default, Windows, Phone, Tablet and Desktop x codeunit, query, table, page, report, with and
-//! without a company, with a Record, UseFilters absent, false and true, and an id no object has). Entry: `Session::object_form`.
+//! without a company, with a Record, UseFilters absent, false and true, and for a codeunit, query and table without a record an id no object has; a record needs `Session::record_cell_object`). Entry: `Session::object_form`.
 
 use super::{encode, member, record_arg};
 use crate::Session;
@@ -89,11 +89,18 @@ impl Session {
         };
         let kind = kind.unwrap_or_default();
         let record = if args.len() > 4 {
-            // A cell that only the probe measures took a Record variable, not a RecordRef.
-            if !pinned && !matches!(args.get(4), Some(Value::Record(r)) if !r.borrow().temporary) {
-                return unsupported(format!(
-                    "GetUrl(ClientType::Default, Windows, Phone, Tablet or Desktop) of a {kind} with this record (only a stored table's Record variable is measured)"
-                ));
+            // A cell that only the probe measures took a Record variable of a stored table, not a RecordRef, against an object
+            // `record_cell_object` names.
+            if !pinned {
+                let measured = match args.get(4) {
+                    Some(Value::Record(r)) => !r.borrow().temporary && self.record_cell_object(&kind, id, r)?,
+                    _ => false,
+                };
+                if !measured {
+                    return unsupported(format!(
+                        "GetUrl(ClientType::Default, Windows, Phone, Tablet or Desktop) of a {kind} with this record (only a stored Customer record against an existing object, a Card or List page over its table or its own table, is measured)"
+                    ));
+                }
             }
             Some(record_arg(self, args.get(4))?)
         } else {
