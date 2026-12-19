@@ -239,7 +239,7 @@ codeunit 52410 "NNL Tests"
 
     // A whole write into the outer record before its Modify(true): the nested statement's xRec does not read it (history-free).
     [Test]
-    procedure Nested_OuterModifyAfterWholeWrite()
+    procedure Keep_Nested_OuterModifyAfterWholeWrite()
     var
         Row: Record "NNL Row";
         Src: Record "NNL Row";
@@ -572,5 +572,30 @@ codeunit 52410 "NNL Tests"
             Error('expected DB:RecordExists, got %1', ErrorCode());
         if GetLastErrorText() = '' then
             Error('no error text');
+    end;
+
+    // Cells ED_L1V_InsSame and ER_L1V_InsSame: the same, from the extension's OnDelete and OnRename, with a Delete(true) and a Rename.
+    [Test]
+    procedure Nested_LocalVariable_InsertOfOuterRow_DeleteOuter()
+    var
+        Row: Record "NNL Row";
+    begin
+        Start('ED', 17);
+        Row.Get('OLD2');
+        asserterror Row.Delete(true);
+        if ErrorCode() <> 'DB:RecordExists' then
+            Error('expected DB:RecordExists, got %1', ErrorCode());
+    end;
+
+    [Test]
+    procedure Nested_LocalVariable_InsertOfOuterRow_RenameOuter()
+    var
+        Row: Record "NNL Row";
+    begin
+        Start('ER', 17);
+        Row.Get('OLD2');
+        asserterror Row.Rename('REN');
+        if ErrorCode() <> 'DB:RecordExists' then
+            Error('expected DB:RecordExists, got %1', ErrorCode());
     end;
 }

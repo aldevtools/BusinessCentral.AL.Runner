@@ -57,6 +57,7 @@ tableextension 52401 "NNL Row Ext" extends "NNL Row"
         end;
         Log.Add('E.OnInsert', Rec, xRec);
         Nest.Run('EI', Rec);
+        Nest.RunVarGet('EIG', Rec);
         Log.Add('E.OnInsert after', Rec, xRec);
     end;
 
@@ -83,6 +84,7 @@ tableextension 52401 "NNL Row Ext" extends "NNL Row"
     begin
         if Setup.Quiet(Rec.K) then begin
             Nest.Run('EM', Rec);
+            Nest.RunVarInsert('EMV', Rec);
             exit;
         end;
         Log.Add('E.OnModify', Rec, xRec);
@@ -129,6 +131,16 @@ codeunit 52402 "NNL Log"
     procedure Add(Where: Text; R: Record "NNL Row"; X: Record "NNL Row")
     begin
         Lines.Add(StrSubstNo('%1 R=%2/%3 X=%4/%5', Where, R.K, R.V, X.K, X.V));
+    end;
+
+    procedure Dump(): Text
+    var
+        L: Text;
+        All: Text;
+    begin
+        foreach L in Lines do
+            All += ' | ' + L;
+        exit(All);
     end;
 
     procedure Has(Line: Text)
@@ -213,6 +225,16 @@ codeunit 52404 "NNL Nest"
         R.K := 'INR';
         R.V := 'inner';
         R.Insert(true);
+    end;
+
+    // Rec by var, a row of the table fetched into it: the outer Insert goes on with a key and a SystemId that both exist.
+    procedure RunVarGet(Where: Text; var R: Record "NNL Row")
+    var
+        Setup: Codeunit "NNL Setup";
+    begin
+        if not Setup.Take(Where) then
+            exit;
+        R.Get('OLD2');
     end;
 
     local procedure Act(Which: Integer; R: Record "NNL Row")
@@ -305,6 +327,24 @@ codeunit 52404 "NNL Nest"
                     N := R;
                     N.K := 'INA';
                     N.Insert(true);
+                end;
+            19:
+                begin
+                    N.Get(R.K);
+                    N.V := 'other';
+                    N.Modify(false);
+                end;
+            20:
+                begin
+                    N.SetRange(K, R.K);
+                    N.ModifyAll(V, 'other', false);
+                end;
+            21:
+                begin
+                    N.Init();
+                    N.K := R.K;
+                    N.V := 'dup';
+                    N.Insert(false);
                 end;
         end;
     end;
@@ -473,5 +513,182 @@ codeunit 52422 "NNL Auto Moved"
     begin
         N.Get(K);
         N.Delete(true);
+    end;
+}
+
+// A table without an extension: its own trigger and a subscriber write the row of the running statement, or leave a duplicate
+// Insert pending (round 6, HIGH 3 and 4). No cell measures these writers; main's answer stays.
+table 52430 "NNL Plain"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; K; Code[20]) { }
+        field(2; V; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; K) { Clustered = true; }
+    }
+
+    trigger OnModify()
+    var
+        PlainAct: Codeunit "NNL Plain Act";
+    begin
+        PlainAct.Run('T', Rec.K);
+    end;
+
+    trigger OnDelete()
+    var
+        PlainAct: Codeunit "NNL Plain Act";
+    begin
+        PlainAct.Run('T', Rec.K);
+    end;
+}
+
+codeunit 52431 "NNL Plain Act"
+{
+    SingleInstance = true;
+
+    var
+        ArmedSource: Text;
+        ArmedAct: Integer;
+
+    procedure Arm(Source: Text; Act: Integer)
+    begin
+        ArmedSource := Source;
+        ArmedAct := Act;
+    end;
+
+    procedure Run(Source: Text; K: Code[20])
+    var
+        N: Record "NNL Plain";
+        Act: Integer;
+    begin
+        if (ArmedSource <> Source) or (ArmedAct = 0) then
+            exit;
+        // Once per arm: the nested write of the same table runs the trigger and the subscriber again.
+        Act := ArmedAct;
+        ArmedAct := 0;
+        case Act of
+            1:
+                begin
+                    N.Get(K);
+                    N.V := 'w';
+                    N.Modify(true);
+                end;
+            2:
+                begin
+                    N.Get(K);
+                    N.V := 'w';
+                    N.Modify(false);
+                end;
+            3:
+                begin
+                    N.SetRange(K, K);
+                    N.ModifyAll(V, 'w', false);
+                end;
+            4:
+                begin
+                    N.Init();
+                    N.K := K;
+                    N.V := 'dup';
+                    N.Insert(true);
+                end;
+            5:
+                begin
+                    N.Init();
+                    N.K := K;
+                    N.V := 'dup';
+                    N.Insert(false);
+                end;
+            6:
+                begin
+                    N.Init();
+                    N.K := 'OTHER';
+                    N.V := 'dup';
+                    N.Insert(true);
+                end;
+        end;
+    end;
+}
+
+codeunit 52432 "NNL Plain Subs"
+{
+    [EventSubscriber(ObjectType::Table, Database::"NNL Plain", 'OnBeforeModifyEvent', '', false, false)]
+    local procedure BeforeModify(var Rec: Record "NNL Plain")
+    var
+        PlainAct: Codeunit "NNL Plain Act";
+    begin
+        PlainAct.Run('S', Rec.K);
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NNL Plain", 'OnBeforeDeleteEvent', '', false, false)]
+    local procedure BeforeDelete(var Rec: Record "NNL Plain")
+    var
+        PlainAct: Codeunit "NNL Plain Act";
+    begin
+        PlainAct.Run('S', Rec.K);
+    end;
+}
+
+// A table whose trigger or subscriber puts a stored row's SystemId into the record that an Insert works on, the key being a
+// stored row's too (round 6, HIGH 5): the table's own source, no extension.
+table 52433 "NNL Sys"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; K; Code[20]) { }
+        field(2; V; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; K) { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    var
+        SysAct: Codeunit "NNL Sys Act";
+    begin
+        SysAct.Take('T', Rec);
+    end;
+}
+
+codeunit 52434 "NNL Sys Act"
+{
+    SingleInstance = true;
+
+    var
+        ArmedSource: Text;
+
+    procedure Arm(Source: Text)
+    begin
+        ArmedSource := Source;
+    end;
+
+    procedure Take(Source: Text; var R: Record "NNL Sys")
+    var
+        N: Record "NNL Sys";
+    begin
+        if ArmedSource <> Source then
+            exit;
+        N.Get('A');
+        R.SystemId := N.SystemId;
+    end;
+}
+
+codeunit 52435 "NNL Sys Subs"
+{
+    [EventSubscriber(ObjectType::Table, Database::"NNL Sys", 'OnBeforeInsertEvent', '', false, false)]
+    local procedure BeforeInsert(var Rec: Record "NNL Sys")
+    var
+        SysAct: Codeunit "NNL Sys Act";
+    begin
+        SysAct.Take('S', Rec);
     end;
 }

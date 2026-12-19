@@ -852,9 +852,10 @@ impl Session {
     ///   168 cells, header "the frame makes no difference"; `Codeunit.Run`: XRecMsTablesTests.al:1291-1359). A [Test] method
     ///   runs below the statement, as in every cell.
     /// - A call already runs on a record of the table: a statement of the table inside its own call is served as the cells of
-    ///   corpus PR 2358 XRecNestedInsertTests.Codeunit.al measure it ([`Session::nested_statement_miss`]: an `Insert(true)`,
-    ///   `Insert(false)` or `Delete(true)` on a local variable, in a procedure the trigger called or one deeper). The same
-    ///   statement on a by-value parameter, on Rec, in another frame or inside another kind of call keeps main's answer, the
+    ///   corpus PR 2358 XRecNestedInsertTests.Codeunit.al and the var-transfer cells measure it
+    ///   ([`Session::nested_statement_miss`]: an `Insert(true)`, `Insert(false)` or `Delete(true)` on a local variable, on a copy
+    ///   of Rec handed on by value or by `var`, in a procedure the trigger called or one deeper). The same statement on Rec
+    ///   itself, on an element of an array of records, in another frame or inside another kind of call keeps main's answer, the
     ///   refusal (assumption `xrec-insert-delete-call`).
     ///
     /// Every other statement (`Modify(true)`, `Rename`, `Insert(false)`, `Delete(false)`, a row of a `DeleteAll`) keeps main's
@@ -1055,10 +1056,11 @@ impl Session {
         // (cells `*_Same`, `*_Other`, `*_L1V`, `*_L1B`, `*_R1B`, `*_L2V`, `*_L2B`).
         let mut newest = None;
         for op in operations {
-            // An Insert or Delete opened its call at this depth; a Modify or Rename opens none under `Codeunit.Run`'s OnRun
-            // (`call_site_miss`), the cells' outer statement, so its record facts (`OpFacts::record_ok`) admit it.
-            let admitted = matches!(op.facts.method, RecordOp::Modify | RecordOp::Rename)
-                || calls.iter().any(|c| c.handle == op.handle() && c.depth == op.depth);
+            // An Insert or Delete opened its call at this depth. A Modify or Rename opens none under `Codeunit.Run`'s OnRun
+            // (`call_site_miss`), the cells' outer statement: its record facts (`OpFacts::record_ok`) admit it where the
+            // trigger above it is a table extension's, as in those cells (`EM_*`, `ER_*`); any other Modify or Rename needs a call.
+            let admitted = calls.iter().any(|c| c.handle == op.handle() && c.depth == op.depth)
+                || (matches!(op.facts.method, RecordOp::Modify | RecordOp::Rename) && self.extension_trigger_at(op.depth));
             if !op.facts.statement() || !admitted {
                 return Err(ExtXrecMiss::NestedCall);
             }
@@ -1093,6 +1095,16 @@ impl Session {
         } else {
             Err(ExtXrecMiss::NestedFrame)
         }
+    }
+
+    /// Whether the frame at `depth` runs a trigger of a table extension (the outer triggers of the var-transfer cells of corpus
+    /// PR 2358, `XRecVarTransferObjects.al`); a table's own trigger and an event subscriber are not.
+    pub(crate) fn extension_trigger_at(&self, depth: usize) -> bool {
+        self.frames.get(depth).is_some_and(|&o| {
+            let object = &self.engine.program.objects[o];
+            let frame = &self.call_stack[depth];
+            object.kind == ObjKind::TableExtension && !frame.event && object.routines[frame.routine].is_trigger
+        })
     }
 
     /// The newest call running on `rc` while it is still in its measured shape.

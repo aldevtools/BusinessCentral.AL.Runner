@@ -7,7 +7,8 @@
 //! and so does a statement of its table that runs inside it: an outer operation no call admitted has no cell for the
 //! statement in its subscribers or triggers. The facts of an operation (`OpFacts`) are recorded once, here, at the entry; the
 //! rules that change a statement's answer (a row written during the statement, a pending duplicate Insert, the key's error
-//! before the SystemId's) fire only for an operation whose nested statement was served (`Served`, `Session::before_row_write`).
+//! before the SystemId's) fire only for an operation whose nested statement was served from a table extension's trigger
+//! (`Served`, `Session::before_row_write`): the table's own trigger and an event subscriber have no cell for them.
 
 use crate::Session;
 use crate::records::Rec;
@@ -61,8 +62,8 @@ impl OpFacts {
     }
 }
 
-/// Which kinds of nested statement a running operation served: statements that [`OpFacts::statement`] accepts and
-/// `Session::nested_statement_miss` admitted while the operation ran. The rules that change a statement's answer read it
+/// Which kinds of nested statement a running operation served: statements that [`OpFacts::nested_shape`] accepts and
+/// `Session::nested_statement_miss` admitted while the operation ran, standing in a trigger of a table extension. The rules that change a statement's answer read it
 /// ([`Session::before_row_write`]).
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Served {
@@ -186,7 +187,17 @@ impl Session {
                 .and_then(|test| self.nested_statement_miss(test, table as usize, rec, touched_ok))
                 .is_ok()
         };
-        let (admitted, key) = (miss(false), miss(true));
+        // The nested statement's rules (a row written during the statement, a pending duplicate Insert, the key's error before the
+        // SystemId's) have cells only where the trigger above the statement is a table extension's (`XRecVarTransferObjects.al`:
+        // the extension's OnInsert, OnModify, OnDelete and OnRename). The table's own trigger has no cell: main's answer.
+        let ext_host = self
+            .running_ops
+            .borrow()
+            .iter()
+            .rev()
+            .find(|o| above(o))
+            .is_some_and(|o| self.extension_trigger_at(o.depth));
+        let (admitted, key) = (ext_host && miss(false), ext_host && miss(true));
         for op in self.running_ops.borrow().iter().filter(|o| above(o)) {
             let mut served = op.served.get();
             served.key |= key;
