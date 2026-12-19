@@ -330,6 +330,7 @@ impl Session {
         let rec = self.page_rec(st);
         let columns = self.expression_columns(st, true);
         let shape = Self::plain_order(&rec)
+            && self.extension_columns_measured(st, &columns)
             && self.is_list_page(st)
             && self.tree_indentation(st).is_none()
             && st.borrow().host.is_none()
@@ -521,7 +522,7 @@ impl Session {
         st: &St,
         how: PageMethod,
     ) -> Result<Option<bool>, Signal> {
-        if how != PageMethod::Last {
+        if how != PageMethod::Last || !self.has_source(st) {
             return Ok(None);
         }
         let rec = self.page_rec(st);
@@ -565,6 +566,7 @@ impl Session {
         if found || st.borrow().parts.is_empty() || !Self::view_held_whole(&st.borrow()) {
             return Ok(());
         }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LastLongListCode);
         self.sync_parts(st)
     }
 
@@ -573,7 +575,7 @@ impl Session {
     /// columns; the cells with Next, Editable() and control reads between). Read from the window and the cursor, not from how the
     /// rows were read.
     pub(super) fn last_on_last_held_row(&mut self, st: &St, how: PageMethod) -> Result<bool, Signal> {
-        if how != PageMethod::Last {
+        if how != PageMethod::Last || !self.has_source(st) {
             return Ok(false);
         }
         let key = self.row_key(&self.page_rec(st))?;

@@ -215,6 +215,239 @@ pageextension 63607 "NB O BaseExt" extends "NB O Base"
         Log: Codeunit "NB O Log";
 }
 
+page 63609 "NB O Hidden"
+{
+    PageType = List;
+    SourceTable = "NB O Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Id; Rec.Id) { ApplicationArea = All; }
+                field(Shown; Shown()) { ApplicationArea = All; }
+                field(Hid; Hid()) { ApplicationArea = All; Visible = false; }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('R', Rec.Id);
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('C', Rec.Id);
+    end;
+
+    local procedure Shown(): Text
+    begin
+        Log.Add('F', Rec.Id);
+        exit('x');
+    end;
+
+    local procedure Hid(): Text
+    begin
+        Log.Add('H', Rec.Id);
+        exit('x');
+    end;
+
+    var
+        Log: Codeunit "NB O Log";
+}
+
+page 63610 "NB O Base3"
+{
+    PageType = List;
+    SourceTable = "NB O Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Id; Rec.Id) { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('R', Rec.Id);
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('C', Rec.Id);
+    end;
+
+    var
+        Log: Codeunit "NB O Log";
+}
+
+// One extension, one block of three columns: the measured shape (they run in the reverse of their layout order).
+pageextension 63611 "NB O Block Ext" extends "NB O Base3"
+{
+    layout
+    {
+        addafter(Id)
+        {
+            field(XZ; Col('Z', Rec.Id)) { ApplicationArea = All; }
+            field(XT; Col('T', Rec.Id)) { ApplicationArea = All; }
+            field(XP; Col('P', Rec.Id)) { ApplicationArea = All; }
+        }
+    }
+
+    local procedure Col(Kind: Text; Id: Integer): Text
+    begin
+        Log.Add(Kind, Id);
+        exit('x');
+    end;
+
+    var
+        Log: Codeunit "NB O Log";
+}
+
+page 63612 "NB O Base4"
+{
+    PageType = List;
+    SourceTable = "NB O Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Id; Rec.Id) { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('R', Rec.Id);
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('C', Rec.Id);
+    end;
+
+    var
+        Log: Codeunit "NB O Log";
+}
+
+// Two extensions with two columns each: the cells have one extension block.
+pageextension 63613 "NB O First Ext" extends "NB O Base4"
+{
+    layout
+    {
+        addafter(Id)
+        {
+            field(A1; Col('A', Rec.Id)) { ApplicationArea = All; }
+            field(A2; Col('B', Rec.Id)) { ApplicationArea = All; }
+        }
+    }
+
+    local procedure Col(Kind: Text; Id: Integer): Text
+    begin
+        Log.Add(Kind, Id);
+        exit('x');
+    end;
+
+    var
+        Log: Codeunit "NB O Log";
+}
+
+// The second extension.
+pageextension 63614 "NB O Second Ext" extends "NB O Base4"
+{
+    layout
+    {
+        addlast(Rows)
+        {
+            field(B1; Col('D', Rec.Id)) { ApplicationArea = All; }
+            field(B2; Col('E', Rec.Id)) { ApplicationArea = All; }
+        }
+    }
+
+    local procedure Col(Kind: Text; Id: Integer): Text
+    begin
+        Log.Add(Kind, Id);
+        exit('x');
+    end;
+
+    var
+        Log: Codeunit "NB O Log";
+}
+
+page 63615 "NB O Base5"
+{
+    PageType = List;
+    SourceTable = "NB O Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Id; Rec.Id) { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('R', Rec.Id);
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('C', Rec.Id);
+    end;
+
+    var
+        Log: Codeunit "NB O Log";
+}
+
+// One extension in two blocks (after Id and after Name): the cells have one block.
+pageextension 63616 "NB O Split Ext" extends "NB O Base5"
+{
+    layout
+    {
+        addafter(Id)
+        {
+            field(S1; Col('S', Rec.Id)) { ApplicationArea = All; }
+        }
+        addafter(Name)
+        {
+            field(S2; Col('U', Rec.Id)) { ApplicationArea = All; }
+        }
+    }
+
+    local procedure Col(Kind: Text; Id: Integer): Text
+    begin
+        Log.Add(Kind, Id);
+        exit('x');
+    end;
+
+    var
+        Log: Codeunit "NB O Log";
+}
+
 codeunit 63608 "NB O Tests"
 {
     Subtype = Test;
@@ -329,10 +562,60 @@ codeunit 63608 "NB O Tests"
 
     [Test]
     [HandlerFunctions('RunHandler')]
-    procedure Neighbor_PageRun_25Rows()
+    procedure Served_PageRun_25Rows()
     begin
         Initialize(25);
         Page.Run(Page::"NB O Fn");
+        Check('45:R1;F1;R2;F2;R3;F3;R4;F4;R5;F5;R6;F6;R7;F7;R8;F8;R9;F9;R10;F10;R11;F11;R12;F12;R13;F13;R14;F14;R15;F15;R16;F16;R17;F17;R18;F18;R19;F19;R20;F20;R1;R1;F1;C1;F1');
+    end;
+
+    [Test]
+    procedure Served_HiddenColumn_25Rows()
+    var
+        P: TestPage "NB O Hidden";
+    begin
+        Initialize(25);
+        P.OpenView();
+        Check('45:R1;F1;R2;F2;R3;F3;R4;F4;R5;F5;R6;F6;R7;F7;R8;F8;R9;F9;R10;F10;R11;F11;R12;F12;R13;F13;R14;F14;R15;F15;R16;F16;R17;F17;R18;F18;R19;F19;R20;F20;R1;R1;F1;C1;F1');
+    end;
+
+    [Test]
+    procedure Neighbor_HiddenColumn_5Rows()
+    var
+        P: TestPage "NB O Hidden";
+    begin
+        Initialize(5);
+        P.OpenView();
+        Check('18:R1;F1;H1;R2;F2;H2;R3;F3;H3;R4;F4;H4;R5;F5;H5;R1;R1;C1');
+    end;
+
+    [Test]
+    procedure Served_ExtensionBlock_25Rows()
+    var
+        P: TestPage "NB O Base3";
+    begin
+        Initialize(25);
+        P.OpenView();
+        Check('89:R1;P1;T1;Z1;R2;P2;T2;Z2;R3;P3;T3;Z3;R4;P4;T4;Z4;R5;P5;T5;Z5;R6;P6;T6;Z6;R7;P7;T7;Z7;R8;P8;T8;Z8;R9;P9;T9;Z9;R10;P10;T10;Z10;R11;P11;T11;Z11;R12;P12;T12;Z12;R13;P13;T13;Z13;R14;P14;T14;Z14;R15;P15;T15;Z15;R16;P16;T16;Z16;R17;P17;T17;Z17;R18;P18;T18;Z18;R19;P19;T19;Z19;R20;P20;T20;Z...');
+    end;
+
+    [Test]
+    procedure Neighbor_TwoExtensions_25Rows()
+    var
+        P: TestPage "NB O Base4";
+    begin
+        Initialize(25);
+        P.OpenView();
+        Check('23:R1;R2;R3;R4;R5;R6;R7;R8;R9;R10;R11;R12;R13;R14;R15;R16;R17;R18;R19;R20;R1;R1;C1');
+    end;
+
+    [Test]
+    procedure Neighbor_ExtensionSplitBlocks_25Rows()
+    var
+        P: TestPage "NB O Base5";
+    begin
+        Initialize(25);
+        P.OpenView();
         Check('23:R1;R2;R3;R4;R5;R6;R7;R8;R9;R10;R11;R12;R13;R14;R15;R16;R17;R18;R19;R20;R1;R1;C1');
     end;
 

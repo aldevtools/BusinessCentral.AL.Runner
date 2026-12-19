@@ -2,3 +2,8 @@
 # Fn_OpenView_*, ExtBase_OpenView_*; equal on BC 27.5, 28.5 and 29.0). Main runs the own columns of a list opened for view only.
 NB O Tests::Served_OpenView_25Rows	ASSUMED long-list-open-columns (corpus PR 2357, LastOnLongListFnColumnCounts.al Fn_OpenView_25Rows)
 NB O Tests::Served_Extension_OpenView_25Rows	ASSUMED long-list-open-columns (corpus PR 2357, LastOnLongListFnColumnCounts.al ExtBase_OpenView_25Rows)
+# Served on the head, from the cells of the probe branch p1219-long-open-facts (its pull request follows): the route does not decide the
+# columns, a column with a static Visible = false never runs, the columns of one extension block run in reverse layout order.
+NB O Tests::Served_PageRun_25Rows	ASSUMED long-list-open-columns (corpus PR 2357, LastOnLongListFnColumnCounts.al WindowRoutes cells: Page.Run with a handler reads as OpenView)
+NB O Tests::Served_HiddenColumn_25Rows	ASSUMED long-list-open-columns (probe branch p1219-long-open-facts, the Visible cells: a column with Visible = false is never run)
+NB O Tests::Served_ExtensionBlock_25Rows	ASSUMED long-list-open-columns (probe branch p1219-long-open-facts, Ext_OpenView: the three columns of one addafter run in reverse order)

@@ -45,7 +45,8 @@ impl Session {
     /// - the rows: a full window and rows after it (`view_row_count` of 20 or more), the list opened on the first row of its view;
     /// - the triggers and the way it opened: with OnAfterGetCurrRecord opened for view, for edit (the blank line) or as a lookup
     ///   variable, without OnFindRecord and OnNextRecord; with both of them only opened for view; without OnAfterGetCurrRecord
-    ///   only opened for edit, with the blank line, without them.
+    ///   only opened for edit, with the blank line, without them;
+    /// - the extension columns: the shapes of `extension_columns_measured`; every other mix keeps main's open.
     fn long_open_columns(&mut self, st: &St, opening: bool) -> Result<Option<Vec<usize>>, Signal> {
         let (own_page, new_line) = {
             let s = st.borrow();
@@ -78,7 +79,11 @@ impl Session {
             return Ok(None);
         }
         let columns = self.expression_columns(st, true);
-        if columns.is_empty() || (self.view_row_count(st)? as usize) < Self::WINDOW {
+        // A page whose only columns are hidden runs none (the cells: Only_OpenView_*); a page with no column at all has no long open.
+        if (columns.is_empty() && self.expression_columns(st, false).is_empty())
+            || !self.extension_columns_measured(st, &columns)
+            || (self.view_row_count(st)? as usize) < Self::WINDOW
+        {
             return Ok(None);
         }
         Ok(Some(columns))

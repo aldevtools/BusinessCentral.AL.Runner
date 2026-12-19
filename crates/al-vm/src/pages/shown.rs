@@ -634,12 +634,14 @@ impl Session {
         true
     }
 
-    /// The expression columns of the repeater, but those the page keeps across its refreshes (`kept_controls`), elements of a
-    /// page array and a control with `Visible = false` (the client never runs a column it does not show; `Visible = <variable>`
-    /// is a column; corpus branch p1219-long-open-facts, the Visible cells): the page's own controls, and with `extensions` those of its page extensions too. The one filter of
-    /// `row_expr_controls` (the open's rows, own controls) and of `long_view.rs` (the walk's rows, probe cells walk steps 1a and
-    /// LastOnLongListFnColumnCounts.al: a column of a page extension runs as the page's own does).
-    pub(super) fn expression_columns(&mut self, st: &St, extensions: bool) -> Vec<usize> {
+    /// The expression columns of the repeater, but those the page keeps across its refreshes (`kept_controls`) and elements of a
+    /// page array. `long: false` is main's filter (`row_expr_controls`: the page's own controls). `long: true` is the long list's
+    /// (`long_view.rs`, `long_open.rs`; corpus branch p1219-long-open-facts, the Visible and Ext_OpenView cells, probe cells walk
+    /// steps 1a and LastOnLongListFnColumnCounts.al): the controls of the page extensions too, and no control with
+    /// `Visible = false` (the client never runs a column it does not show; `Visible = <variable>` is a column). The columns of
+    /// one page extension run in the reverse of their order in its layout block (three columns `XZ, XT, XP` of one `addafter`
+    /// run `XP, XT, XZ`); the page's own columns keep their order.
+    pub(super) fn expression_columns(&mut self, st: &St, long: bool) -> Vec<usize> {
         let kept = self.kept_controls(st);
         let engine = self.engine();
         let page = page_of(&engine, st);
@@ -647,29 +649,45 @@ impl Session {
             .filter(|&i| {
                 let c = &page.controls[i];
                 matches!(c.binding, ir::Binding::Expr(_))
-                    && (extensions || c.owner.is_none())
+                    && (long || c.owner.is_none())
                     && c.array_element.is_none()
                     && !kept.contains(&i)
-                    && !matches!(c.prop("visible"), Some(ir::PropVal::Lit(v)) if v.trim().eq_ignore_ascii_case("false"))
+                    && !(long
+                        && matches!(c.prop("visible"), Some(ir::PropVal::Lit(v)) if v.trim().eq_ignore_ascii_case("false")))
                     && self.in_repeater(st, i)
             })
             .collect();
-        // The columns one page extension adds run in the reverse of their order in its layout block (three columns `XZ, XT, XP`
-        // of one `addafter` run `XP, XT, XZ`; corpus branch p1219-long-open-facts, the Ext_OpenView cells). Each extension's own
-        // run of columns is reversed; the order of the extensions and of the page's own columns stays.
-        let mut start = 0;
-        while start < columns.len() {
-            let owner = &page.controls[columns[start]].owner;
-            let len = columns[start..]
-                .iter()
-                .take_while(|&&i| &page.controls[i].owner == owner)
-                .count();
-            if owner.is_some() {
-                columns[start..start + len].reverse();
+        if long {
+            for run in columns.chunk_by_mut(|a, b| page.controls[*a].owner == page.controls[*b].owner) {
+                if page.controls[run[0]].owner.is_some() {
+                    run.reverse();
+                }
             }
-            start += len;
         }
         columns
+    }
+
+    /// The long list's `columns` (`expression_columns` with `long`) have a shape the cells measure for page extensions (probe
+    /// branch p1219-long-open-facts, LongOpenExtensions.al and Ext_OpenView): no extension column; the columns of one page
+    /// extension that stand next to each other in the page's controls (one block, any number); or the columns of several page
+    /// extensions with one column each (2 and 3 extensions). All extensions are of the page's own app. Every other mix (an
+    /// extension with several columns next to another extension's, one extension in two blocks, an extension of another app)
+    /// keeps main's answer.
+    pub(super) fn extension_columns_measured(&self, st: &St, columns: &[usize]) -> bool {
+        let engine = self.engine();
+        let page = page_of(&engine, st);
+        let objects = &engine.program.objects;
+        let app = objects[st.borrow().object as usize].app;
+        let blocks: Vec<&[usize]> = columns
+            .chunk_by(|a, b| page.controls[*a].owner == page.controls[*b].owner && a.abs_diff(*b) == 1)
+            .filter(|block| page.controls[block[0]].owner.is_some())
+            .collect();
+        let mut owners: Vec<usize> = blocks.iter().filter_map(|b| page.controls[b[0]].owner).collect();
+        owners.sort_unstable();
+        owners.dedup();
+        owners.len() == blocks.len()
+            && owners.iter().all(|&o| objects[o].app == app)
+            && (blocks.len() <= 1 || blocks.iter().all(|b| b.len() == 1))
     }
 
     /// The controls whose value list `st` keeps per row as it reads its rows (module comment), when the page's shape is pinned:

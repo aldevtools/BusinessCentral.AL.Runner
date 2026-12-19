@@ -91,7 +91,13 @@ NB LL Walk::FnC_OpenView_21Rows_Last_Close_OpenView_Last_Last	ASSUMED last-long-
 NB LL Walk::FnC_OpenView_21Rows_Last_Editable_Last	ASSUMED last-long-list-code,long-list-open-columns,ran-after-refused-step (the Last is the walk of corpus PR 2357, Fn_OpenView_21Rows; Editable() is no kept call, the second Last is main's)
 NB LL Walk::FnC_OpenView_21Rows_Last_Previous_Last	ASSUMED last-long-list-code,long-list-open-columns,ran-after-refused-step (the Last is the walk of corpus PR 2357, Fn_OpenView_21Rows; Previous moved the cursor, the second Last is main's)
 NB LL Walk::FnC_OpenView_21Rows_Last_FindFirstField_Miss	ASSUMED last-long-list-code,long-list-open-columns,ran-after-refused-step (the Last is the walk of corpus PR 2357, Fn_OpenView_21Rows; the search is main's)
-NB LL Walk::FnC_OpenView_41Rows_Last_FindFirstField_Miss	REFUSED FindFirstField, FindNextField or FindPreviousField after Last walked a list with a function column
+NB LL Walk::FnC_OpenView_41Rows_Last_FindFirstField_Miss	ASSUMED last-long-list-code,long-list-open-columns,ran-after-refused-step (the Last is the walk of corpus PR 2357, Fn_OpenView_41Rows; the search runs once to the end, the way back is a step: probe cells LastOnLongListStepsAfterLast.al Ff5 at 41 rows)
 # The open of a list with a function column and a full window runs the columns as BC reads them (rows 1 to 20, the row again, after
 # OnAfterGetCurrRecord): the same tests carry one more assumption id, their results are unchanged (#10972, corpus PR 2357 LastOnLongListFnColumnCounts.al, `open` of each cell).
 NB LL Refused::FnC_OpenView_41Rows_NextThenLast	REFUSED a list with a second full block of rows past the window (the reads are not pinned)
+# The window model: the gates read the view held whole (its end and its start, 20 rows or more). A view of 12 or 19 rows keeps main's answer for the
+# second Last, the way back of FindFirstField and the parts of the GoToKey scan (the Short_* tests do not differ). 25 rows are served (probe cells
+# LastOnLongListStepsAfterLast.al: L,L, L,Ff5 and L,Gk5 of the pages with and without function columns and with a part).
+NB LL Model::Served_25Rows_Last_Last	ASSUMED last-long-list-code,long-list-open-columns (probe cells LastOnLongListStepsAfterLast.al L,L: a second Last on the last row reads nothing)
+NB LL Model::Served_25Rows_Last_FindFirstField_Miss	ASSUMED last-long-list-code,long-list-open-columns (probe cells LastOnLongListStepsAfterLast.al Ff5: one scan, the way back from the last row reads nothing)
+NB LL Model::Served_25Rows_Part_Last_GoToKey	ASSUMED last-long-list-code (probe cells LastOnLongListStepsAfterLast.al Shape_Part Gk5: each step of the scan refreshes the part, R;R;F;C;F;P;Q)

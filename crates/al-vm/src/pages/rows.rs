@@ -2116,7 +2116,9 @@ impl Session {
         // (a miss from the last row) is already there and reads nothing (probe cells LastOnLongListStepsAfterLast.al `Ff5`: one scan).
         let back_is_a_step = Self::view_held_whole(&st.borrow())
             && Self::same_key(&origin, &self.row_key(&self.page_rec(st))?);
-        if !back_is_a_step {
+        if back_is_a_step {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LastLongListCode);
+        } else {
             let mut key = origin;
             self.page_go_to_key(st, &mut key)?;
         }
