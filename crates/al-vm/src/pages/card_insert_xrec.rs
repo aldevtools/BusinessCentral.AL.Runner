@@ -109,11 +109,12 @@ impl Session {
     pub(super) fn save_delayed_card_before_action(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
         let engine = self.engine();
         let control = &page_of(&engine, st).controls[idx];
-        if !st.borrow().dirty
-            || self.card_draft_delayed(st)? != Some((true, true))
-            || control.run_object.is_some()
-            || control.trigger("onaction").is_none()
-        {
+        // Main read no page property before an action: check the action first, and a failed DelayedInsert read (several page
+        // extensions set it) keeps main's answer, the row stays until Close.
+        if !st.borrow().dirty || control.run_object.is_some() || control.trigger("onaction").is_none() {
+            return Ok(());
+        }
+        if self.card_draft_delayed(st).unwrap_or(None) != Some((true, true)) {
             return Ok(());
         }
         let rec = self.page_rec(st);
