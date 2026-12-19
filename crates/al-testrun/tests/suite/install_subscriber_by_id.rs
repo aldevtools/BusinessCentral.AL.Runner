@@ -105,9 +105,28 @@ pub(super) fn result_of(
 
 const NAME: &str = "Codeunit::\"Extension Triggers\"";
 
+/// The same source with the subscriber's Skip flags `true, false`: a shape no pinned cell asserts (SbiFixtures.al:269-709 write
+/// `false, false`), so the by-id mark stays.
+fn skipping_on_missing_license(src: String) -> String {
+    src.replace("'', false, false)]", "'', true, false)]")
+}
+
+/// The pinned cell (SbiSubscriberByIdTests.al:276): the subscriber of the app under test written with the defaults runs as the
+/// name form does, and marks nothing.
 #[test]
-fn a_test_reading_the_row_of_a_bare_id_install_subscriber_of_the_app_under_test_is_flagged() {
+fn a_test_reading_the_row_of_a_bare_id_install_subscriber_of_the_app_under_test_is_a_clean_pass() {
     let (o, flagged) = run("2000000010", false);
+    assert!(matches!(o, Outcome::Pass) && !flagged, "{o:?}, flagged {flagged}");
+}
+
+#[test]
+fn a_test_reading_the_row_of_a_bare_id_install_subscriber_with_other_skip_flags_is_flagged() {
+    let apps = vec![app(
+        "test",
+        &[],
+        skipping_on_missing_license(format!("{}{TEST}", installer("2000000010"))),
+    )];
+    let (o, flagged) = run_apps(apps, vec![al_sema::AppKind::Workspace], "ReadsRow");
     assert!(matches!(o, Outcome::Pass) && flagged, "{o:?}, flagged {flagged}");
 }
 
@@ -176,7 +195,10 @@ codeunit 50943 "BI Delete Tests"
 /// The mark covers the tables the subscriber deletes from too.
 #[test]
 fn a_test_reading_a_table_a_bare_id_install_subscriber_emptied_is_flagged() {
-    let apps = vec![app("test", &["lib"], DELETER.into()), app("lib", &[], SEEDER.into())];
+    let apps = vec![
+        app("test", &["lib"], skipping_on_missing_license(DELETER.into())),
+        app("lib", &[], SEEDER.into()),
+    ];
     let kinds = vec![al_sema::AppKind::Workspace, al_sema::AppKind::Dependency];
     let (o, flagged) = run_apps(apps, kinds, "SeesNoRow");
     assert!(matches!(o, Outcome::Pass) && flagged, "{o:?}, flagged {flagged}");

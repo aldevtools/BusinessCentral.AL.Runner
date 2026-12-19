@@ -414,3 +414,26 @@
 28 1376-table-metadata-after-procedure
 27 1500-table-fieldgroups-before-keys
 28 1500-table-fieldgroups-before-keys
+# corpus bump 1211 (corpus pin 600cb7324): new cases the front end does not decide yet. Subscriber kind::id literal 3216-3218: issue 10318;
+# Char for-loop bounds 3801-3802: issue 8798; field named If as a SetRange argument 3330: issue 9688 (keyword names); report column source 3840: issue 10928.
+27 3216-subscriber-codeunit-kind-id-literal
+28 3216-subscriber-codeunit-kind-id-literal
+29 3216-subscriber-codeunit-kind-id-literal
+27 3217-subscriber-database-kind-id-literal
+28 3217-subscriber-database-kind-id-literal
+29 3217-subscriber-database-kind-id-literal
+27 3218-subscriber-page-kind-id-literal
+28 3218-subscriber-page-kind-id-literal
+29 3218-subscriber-page-kind-id-literal
+27 3330-setrange-field-named-if
+28 3330-setrange-field-named-if
+29 3330-setrange-field-named-if
+27 3801-for-char-multi-char-literal-bound
+28 3801-for-char-multi-char-literal-bound
+29 3801-for-char-multi-char-literal-bound
+27 3802-for-char-empty-literal-bound
+28 3802-for-char-empty-literal-bound
+29 3802-for-char-empty-literal-bound
+27 3840-report-column-dotted-qualifier-three-part
+28 3840-report-column-dotted-qualifier-three-part
+29 3840-report-column-dotted-qualifier-three-part

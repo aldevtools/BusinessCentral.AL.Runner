@@ -30,6 +30,9 @@ impl Session {
                 return Err(self.api_open_new_denied(st)?);
             }
         }
+        if let Some(e) = self.report_preview_open_error(st, mode) {
+            return Err(e);
+        }
         // A reopened variable shows a fresh page.
         st.borrow_mut().instance = None;
         st.borrow_mut().inited = false;

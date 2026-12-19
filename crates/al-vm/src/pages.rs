@@ -269,6 +269,7 @@ mod caption_class;
 mod caption_expr_list;
 mod caption_relation;
 mod caption_runs;
+mod card_insert_xrec;
 pub(crate) use caption_runs::{CaptionDialogs, CaptionWriteGuard};
 mod caption_translation;
 mod clear_test_page;
@@ -287,6 +288,7 @@ mod triggerless_action;
 pub(crate) use code_close_veto::{CodeCloseVeto, PageTrigger, TriggerKind};
 mod client_arithmetic;
 mod controls;
+mod cue_part_visible;
 mod cue_value;
 mod currpage_run_typed_key;
 mod data_caption_get_body;
@@ -300,6 +302,7 @@ mod dirty_step;
 mod draft;
 mod empty_after_action;
 mod empty_view_update;
+mod report_preview_open;
 use empty_view_update::EmptyViewMove;
 mod ext_column_visible;
 mod ext_validate_part_reads;
@@ -412,7 +415,7 @@ pub(crate) mod watched_calls;
 pub(crate) mod ws_trigger_order;
 pub(crate) use shown::ShownNote;
 pub(crate) use state::{
-    ActionSaveCaptions, ById, ChainRefill, ClosedBy, ControlRef, ControlTarget, Cursor, HeldAbove,
+    ActionSaveCaptions, ById, CellRoute, ChainRefill, ClosedBy, ControlRef, ControlTarget, Cursor, HeldAbove,
     LiteralClassesAtOpen, LookupKind, ModalRun, OpenEditable, PageMode, PageState, ReadBackwards, ReadUpFromLast,
     UnreadEdges, WindowRow, control_of, into_st, page_value, st_of, test_control, test_control_by_id,
 };
