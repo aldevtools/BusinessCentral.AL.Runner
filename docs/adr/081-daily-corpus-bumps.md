@@ -1,6 +1,6 @@
 # ADR-081: Daily corpus bumps that block only on wrong values and lost true passes
 
-- Status: Accepted (owner, 2026-11-30)
+- Status: Accepted (owner, 2026-11-30); amendment 2 is Proposed
 - Date: 2026-11-30
 
 ## Context
@@ -148,15 +148,46 @@ there without contradicting the assumption. The check now reads them so:
   (`metrics/awaiting-pending.txt`), `--update-awaiting-pending` may delete lines and link issues, not add (as with the
   serving list), so the growth shows in the history of the pin.
 
+## Amendment 2 (Proposed, 2026-12-19): a bump only moves the pin
+
+Why: bump 10747 grew to 464 corpus merges because runtime rules were written inside the bump, and each review round
+found new problems in those rules. Some of the new rules refused code that main runs, and partner suites lost passing
+tests. Nothing measured the partner suites during a bump. Where this amendment and the text above differ, this
+amendment is in force.
+
+1. **No runtime behavior in a bump.** A bump pull request holds the pin, the oracle, the tables and golden files that
+   are generated from the corpus, the not-passing lists, citations and the removal of assumptions whose tests all
+   pass. New behavior and new refusals go in pull requests of their own, before or after the bump.
+2. **What blocks a bump: a test that passes on main and does not pass after it.** This holds for the corpus and for the
+   partner and Microsoft suites of the edge gate (SCM, ERM-Purchase, cold-deps, NP Retail, Gardens), with main as the
+   baseline. "Does not pass" includes failed and not run. A suite we cannot run ourselves does not block.
+3. **A wrong value that main already gives does not block.** This replaces decision 1 (a) and point 1 of amendment 1
+   for that case. The new corpus case goes on the not-passing list, main keeps its answer, the assumption stays and its
+   passes stay flagged. The case gets an issue with the label `wrong-result`, and these issues go before new features.
+4. **A false pass is not shut off in a bump.** It is fixed by serving the measured behavior, in its own pull request.
+5. **When a bump is blocked,** the fix lands first as its own pull request, and the bump is made again on the new main.
+   The bump never waits for a feature, only for the repair of a test that would be lost.
+6. **The corpus may be ahead of the runner.** A corpus pull request merges when real Business Central passes it and its
+   review is done. It does not wait for the runner. New cases the runner does not pass are tracked by the lists
+   (`metrics/<major>/not-passing*.txt`, `metrics/awaiting-pending.txt`) and by one issue per area.
+7. **Existing corpus cases are the exception.** A corpus pull request that changes the expected result of an existing
+   case adds a new case and keeps the old one when the old one is still true on real Business Central. When the old
+   one is wrong, the runner is fixed first if it passes the old case today.
+8. **The bump bot runs every day a green corpus master run exists.** An unmerged bump is replaced by the next one, not
+   extended by hand.
+
+Still to build: the awaiting check must list a wrong value that main already gives (it fails today), and the bump must
+run the suites of point 2 against main.
+
 ## What it replaces in CLAUDE.md
 
 Hard rule 3, bullet "When a corpus bump pins the probe, delete the assumption and cite the pin. If the probe
 disagrees, fix the code. The probe always wins." The new text:
 
-> When a corpus bump pins the probe (ADR-081): a wrong value blocks the bump (fix the code); tests that do not run
-> yet go on the not-passing lists and stay with the assumption until their area issue serves them; when every pinned
-> test passes, apply the edits the check prints (delete the assumption, cite the pin). A true pass never becomes
-> failed or not run. The probe always wins.
+> When a corpus bump pins the probe (ADR-081): when every pinned test passes, delete the assumption and cite the pin.
+> Tests that do not pass yet go on the not-passing lists with an issue, and the assumption stays. A bump holds no
+> runtime behavior, and no test that passes on main may fail or stop running. The probe always wins: fix a wrong
+> value in its own pull request.
 
 The owner changes `CLAUDE.md` himself; the pull request that implements this ADR leaves it as it is.
 

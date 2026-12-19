@@ -73,8 +73,10 @@ question, choose the better long-term solution over the quicker one.
      their assumption ids. An unmeasured step still refuses. Depth and hop count are never shapes, and neither is the app of
      the code a value passes through. Where the app decides a step's own result (extension order, an
      object of another app), that step is its own shape.
-   - When a corpus bump pins the probe, delete the assumption and cite the pin. If the probe
-     disagrees, fix the code. The probe always wins.
+   - When a corpus bump pins the probe (ADR-081): when every pinned test passes, delete the assumption and cite the pin.
+     Tests that do not pass yet go on the not-passing lists with an issue, and the assumption stays. A bump holds no
+     runtime behavior, and no test that passes on main may fail or stop running. The probe always wins: fix a wrong
+     value in its own pull request.
    - No probe written: refuse. Never run a behavior that has neither a pin nor an assumption id.
    - Error texts come only from the corpus. Never invent one.
 4. **Unsupported is refused explicitly, never run silently.** Refuse
