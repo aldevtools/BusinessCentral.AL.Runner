@@ -774,7 +774,10 @@ impl Session {
         // marked then (`Session::while_validating`, `NestShare::marked_when_changed`), not at every nest.
         let table = rec.borrow().table as usize;
         let nest_of_own_triggers = runs.iter().all(|r| r.only_own_trigger_validates && !r.whole_write);
-        (one_xrec && self.nest_structure_measured(table, &runs) && self.own_validate_trigger_at(table, o) && nest_of_own_triggers)
+        (one_xrec
+            && self.nest_structure_measured(table, &runs)
+            && self.own_validate_trigger_at(table, o)
+            && nest_of_own_triggers)
             .then(|| NestShare {
                 xrec: first.xrec.clone(),
                 marked_when_changed: true,

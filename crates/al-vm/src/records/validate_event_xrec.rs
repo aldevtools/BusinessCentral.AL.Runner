@@ -20,8 +20,8 @@
 //! `running_call_xrec`).
 
 use crate::records::by_value_view::primary_view;
-use crate::records::running_call_xrec::WRITE_TRIGGERS;
 use crate::records::nested_validate::ValidateStart;
+use crate::records::running_call_xrec::WRITE_TRIGGERS;
 use crate::records::{BeforeImage, Rec, ValidateRun, ValidateSite, same_filters};
 use crate::{Frame, Session};
 use al_builtins::assumptions::{self, Assumption};
@@ -605,9 +605,7 @@ impl Session {
                 Self::same_values(std::slice::from_ref(now), std::slice::from_ref(then))
                     || facts.get(i).is_some_and(|f| f.class == al_ir::FieldClass::Normal)
             });
-        r.fields.len() == run.entered.len()
-            && normal_changes
-            && r.row_origin.is_none_or(|o| !o.lock_only)
+        r.fields.len() == run.entered.len() && normal_changes && r.row_origin.is_none_or(|o| !o.lock_only)
     }
 
     /// Whether the record `rc` is as the Validate `run` found it: no record method ran on it since, its fields are those it had

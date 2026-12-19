@@ -1062,7 +1062,12 @@ impl Session {
 
     /// [`Session::own_validate_trigger`] for the routine running in frame `i`.
     pub(super) fn own_validate_trigger_at(&self, table: usize, i: usize) -> bool {
-        self.own_validate_trigger(table, self.frames[i], self.call_stack[i].routine, self.call_stack[i].event)
+        self.own_validate_trigger(
+            table,
+            self.frames[i],
+            self.call_stack[i].routine,
+            self.call_stack[i].event,
+        )
     }
 
     /// Whether frame `i` runs a field OnValidate trigger, not as an event, of an object `object_is` accepts.
