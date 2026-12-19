@@ -328,6 +328,21 @@ pub enum ReadBackwards {
     AfterMove,
 }
 
+/// What a `Last` that walked a list with function columns (`last_walks_to_end`, assumption `last-long-list-code`) leaves on the
+/// page, owned by `PageState::last_walk` together with the values the walk noted (`row_exprs`). The rules that follow it apply to
+/// the columns the walk ran only: every other control and call keeps the answer of the page without a walk.
+#[derive(Clone, Debug, Default)]
+pub struct LastWalk {
+    /// The function columns the walk ran and noted.
+    pub columns: Vec<usize>,
+    /// The walk went past main's one block of 20 rows (main refuses that `Last`: `read_block_past_the_window`): a read of a walked
+    /// column whose value was not noted, and GoToKey and GoToRecord, wait for what the cells do not measure.
+    pub past_main_block: bool,
+    /// A Previous, Next or First is running: only these run the columns after the row's reads (LastOnLongListFnColumnCounts.al);
+    /// GoToKey, GoToRecord and a second Last keep the reads of a page without a walk.
+    pub on_move: bool,
+}
+
 /// What the repeater's page-variable controls show for a row: (control index, value) (`PageState::row_vars`).
 pub type RowVars = Vec<(usize, Value)>;
 
@@ -510,12 +525,9 @@ pub struct PageState {
     pub window_eof: bool,
     /// The window holds every row of the view, read by `Last` past a full window (see `last_past_the_window`).
     pub window_whole: bool,
-    /// `Last` walked a list with a function column (`last_walks_to_end`, assumption `last-long-list-code`): the moves after it and
-    /// a read of a column the page does not keep a value for are refused (probe cells walk steps 1a measured the walk only).
-    pub function_columns_walked: bool,
-    /// The walk of `function_columns_walked` went past main's one block of 20 rows (main refuses that `Last`: `read_block_past_the_window`);
-    /// GoToKey and GoToRecord after it wait for the GoToKey rule of the corpus bump, below it they keep main's answer.
-    pub function_columns_walked_past_main_block: bool,
+    /// What the `Last` of this open left when it walked a list with function columns (`LastWalk`); dropped wherever `row_exprs` is
+    /// cleared (`reset_row_exprs`: a new open and a refill of the window), so it never outlives the window it describes.
+    pub last_walk: Option<LastWalk>,
     /// The page opened as a temporary Worksheet whose rows a procedure set before the open (`open_temp_ws_preloaded`).
     pub temp_ws_preloaded: bool,
     /// The control validation that runs is an edit of that page the corpus pins, noted with the number of moves and writes
@@ -1275,6 +1287,13 @@ impl std::fmt::Debug for PageState {
 }
 
 impl PageState {
+    /// Drops what the list noted per row and the walk that noted it (`last_walk`); `live`: the list notes again from now on.
+    pub fn reset_row_exprs(&mut self, live: bool) {
+        self.row_exprs = Default::default();
+        self.row_exprs_live = live;
+        self.last_walk = None;
+    }
+
     /// Forget what a measured open over an empty view left; every open starts from none.
     pub fn reset_empty_open(&mut self) {
         self.empty_open_fields = None;

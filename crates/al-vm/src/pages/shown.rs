@@ -143,7 +143,7 @@ impl Session {
                     method,
                     target,
                     r.is_ok() && notes.is_empty(),
-                    p.borrow().function_columns_walked,
+                    p.borrow().last_walk.is_some(),
                 )
             {
                 p.borrow_mut().row_exprs_live = false;
@@ -701,9 +701,17 @@ impl Session {
     /// The value control `idx` of `st` showed when the list read the row the cursor stands on (module comment); `None` when the
     /// page keeps no such value for it.
     pub(super) fn row_expr_value(&mut self, st: &St, idx: usize) -> Result<Option<Value>, Signal> {
+        // A column the walk ran and noted, of a `Last` that went past main's block: the one control the walk's rules cover. Every
+        // other control, and every walk within main's block, keeps main's answer.
+        let walked_past_block = {
+            let s = st.borrow();
+            s.last_walk
+                .as_ref()
+                .is_some_and(|w| w.past_main_block && w.columns.contains(&idx))
+        };
         {
             let s = st.borrow();
-            if !s.row_exprs_live && s.function_columns_walked {
+            if !s.row_exprs_live && walked_past_block {
                 return unsupported(
                     "a read of a function column on a list whose Last walked it (the calls of the read are not pinned)",
                 );
@@ -721,7 +729,7 @@ impl Session {
         match held {
             // A walked list ran no function of its own for a row it did not read (the open reads the rows of its first window
             // only when the page keeps their values): what BC shows there is not pinned.
-            None if st.borrow().function_columns_walked => unsupported(format!(
+            None if walked_past_block => unsupported(format!(
                 "control {} on a list whose Last walked it, for a row whose value the list did not note (not pinned)",
                 page_of(&self.engine(), st).controls[idx].name
             )),
@@ -841,8 +849,8 @@ fn pure_expr(program: &ir::Program, object: usize, routine: &ir::Routine, e: &ir
 
 /// A TestPage call (`ok`: it succeeded and the page's code called no `CurrPage` method) pinned to leave the values a list
 /// noted per row as they are (module comment): a control's Value, FindFirstField, FindNextField and Next; an open reads the
-/// rows again and a close ends the page. On a list whose `Last` walked its function columns (`walked`) the moves after it note
-/// the row they go to and keep the rest (LastOnLongListFnColumnCounts.al: Previous, Next and First).
+/// rows again and a close ends the page. On a list whose `Last` left a walk (`walked`: `PageState::last_walk`) the moves after it
+/// note the row they go to and keep the rest (LastOnLongListFnColumnCounts.al: Previous, Next and First).
 fn row_exprs_kept(method: PageOp, target: Option<&ControlTarget>, ok: bool, walked: bool) -> bool {
     let on_control = matches!(target, Some(ControlTarget::Control(_)));
     ok && match method.method() {

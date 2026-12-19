@@ -8,6 +8,7 @@
 //! `last_past_the_window`, `read_block_past_the_window`, `tree_open_reads_on`.
 
 use super::pinned_shape::{PinnedCode, TestCall};
+use super::state::LastWalk;
 use super::*;
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
@@ -75,8 +76,11 @@ impl Session {
         }
         {
             let mut s = st.borrow_mut();
-            s.function_columns_walked = !columns.is_empty();
-            s.function_columns_walked_past_main_block = !columns.is_empty() && new_rows >= Self::WINDOW;
+            s.last_walk = (!columns.is_empty()).then(|| LastWalk {
+                columns: columns.clone(),
+                past_main_block: new_rows >= Self::WINDOW,
+                on_move: false,
+            });
             // The walk noted the value every row it read showed; Previous, Next and First after it note the row they go to.
             s.row_exprs_live |= !columns.is_empty();
         }
