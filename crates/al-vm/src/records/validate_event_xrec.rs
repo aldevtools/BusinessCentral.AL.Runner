@@ -239,7 +239,7 @@ impl Session {
     /// variable (`Other.Validate(..)` in OnModify) is no cell's shape and keeps main's answer too. The one question of the three
     /// sites that give a Validate's xRec its measured view (`validate_start`, `validate_event_xrec`,
     /// `validate_event_by_value_view`): a Validate under such a write keeps main's xRec and view. Its rule (R6,
-    /// record/validate/XRecViewValidateFromTableTrigger.al of corpus branch p1219-probe-train, no pull request yet, `Trg*`: the
+    /// record/validate/XRecViewValidateFromTableTrigger.al of corpus branch p1219-probe-train, corpus PR 2401, `Trg*`: the
     /// trigger's xRec, a by-value subscriber on a temporary variable counting the stored table's rows) is not built.
     pub(super) fn write_runs_on(&self, rec: &Rec) -> bool {
         if self.write_calls_on(rec) != 0 {

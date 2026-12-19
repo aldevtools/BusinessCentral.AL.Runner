@@ -496,7 +496,7 @@ codeunit 50407 "VE Tests"
     [Test] procedure Refused_CurrFieldNoSecondXRecThird() var L: Record "VE Line"; begin AfterInsert(L); ValidateMode(L, 'fieldno-second', 'X=NEW;'); end;
     [Test] procedure Served_ManualSubscriber() var L: Record "VE Line"; M: Codeunit "VE Manual Subscriber"; begin AfterInsert(L); BindSubscription(M); ValidateMode(L, 'manual', 'X=NEW;'); end;
     // A Validate that the table's own OnModify or OnInsert runs keeps main's answer (rule R6, record/validate/XRecViewValidateFromTableTrigger.al
-    // of corpus branch p1219-probe-train, no pull request yet: not built).
+    // of corpus branch p1219-probe-train, corpus PR 2401: not built).
     [Test] procedure Refused_ValidateFromOwnOnModify() var L: Record "VE Line"; begin AfterInsert(L); Log.Set('own-modify'); L.Modify(true); end;
     [Test] procedure Refused_ValidateFromOwnOnInsert() var L: Record "VE Line"; begin Log.Set(''); L.DeleteAll(); L."Line No." := 1; L.Series := 'NEW'; Log.Set('own-insert'); L.Insert(true); end;
     [Test] procedure Served_NestedInTrigger() var L: Record "VE Line"; begin AfterInsert(L); Log.Set('rec-only'); L.Validate(Outer, 1); end;
