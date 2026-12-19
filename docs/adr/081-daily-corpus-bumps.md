@@ -1,6 +1,6 @@
 # ADR-081: Daily corpus bumps that block only on wrong values and lost true passes
 
-- Status: Accepted (owner, 2026-11-30); amendment 2 is Proposed
+- Status: Accepted (owner, 2026-11-30; amendment 2 on 2026-12-19)
 - Date: 2026-11-30
 
 ## Context
@@ -148,7 +148,7 @@ there without contradicting the assumption. The check now reads them so:
   (`metrics/awaiting-pending.txt`), `--update-awaiting-pending` may delete lines and link issues, not add (as with the
   serving list), so the growth shows in the history of the pin.
 
-## Amendment 2 (Proposed, 2026-12-19): a bump only moves the pin
+## Amendment 2 (owner, 2026-12-19): a bump only moves the pin
 
 Why: bump 10747 grew to 464 corpus merges because runtime rules were written inside the bump, and each review round
 found new problems in those rules. Some of the new rules refused code that main runs, and partner suites lost passing
@@ -175,8 +175,14 @@ amendment is in force.
    one is wrong, the runner is fixed first if it passes the old case today.
 8. **The bump bot runs every day a green corpus master run exists.** An unmerged bump is replaced by the next one, not
    extended by hand.
+9. **A refusal in shared setup code never stops the whole run.** Shared setup code is everything that runs before or
+   around every test: install and upgrade code, login and company-open subscribers, and the test runner's events. This
+   holds for every pull request, not only for a bump. When such code is refused, the tests still run, and the tests
+   that the missing state can affect are flagged (ADR-083). Install code does this since ADR-083; a refused login
+   subscriber still stops every test (issues 10125, 9512 and 10428). Until that is built, a pull request that adds a
+   refusal such code can reach does not merge if it stops tests that pass on main.
 
-Still to build: the awaiting check must list a wrong value that main already gives (it fails today), and the bump must
+Still to build: the login part of point 9, the awaiting check must list a wrong value that main already gives (it fails today), and the bump must
 run the suites of point 2 against main.
 
 ## What it replaces in CLAUDE.md
