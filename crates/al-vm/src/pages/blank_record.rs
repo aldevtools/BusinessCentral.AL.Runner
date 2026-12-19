@@ -1,5 +1,5 @@
 //! A page over an empty view: whether it lands on a blank record, how often, what it shows afterwards, and what the test
-//! can call on it (al-runner issue 6924, corpus PR 2392 and corpus branch p1219-probe-train, tests/al-language/pages/
+//! can call on it (al-runner issue 6924, corpus PR 2392 and corpus PR 2401, tests/al-language/pages/
 //! newrecord-blank-row-shapes; assumptions `blank-record-landing`, `new-record-error-held`, `new-record-abort`).
 //! This module owns `PageState::no_row` and every rule about it; `open/landing.rs` (open and filter), `rows.rs` (First) and
 //! `dirty_step.rs` (the test's calls) reach it through `land_over_empty_view`, `first_on_no_row` and `call_on_held`.
@@ -54,7 +54,7 @@ struct Facts {
 }
 
 /// How often BC runs OnNewRecord at the landing over an empty view, by page: (kind, also when opened for view, repeater, InsertAllowed
-/// (None: any), runs, pin). Corpus PR 2392 file:line are in the entries of `blank-record-landing`; cells of the branch p1219-probe-train.
+/// (None: any), runs, pin). Corpus PR 2392 file:line are in the entries of `blank-record-landing`; cells of the PR 2401.
 const LANDINGS: &[(Kind, bool, RepeaterLine, Option<bool>, u8)] = &[
     (Kind::Card, false, RepeaterLine::Free, None, 1), // TestBlankRowCardPlain, BRY C0_*_Quiet_*
     (Kind::List, false, RepeaterLine::Free, Some(true), 2), // TestBlankRowListPlain, BRY LFind_PageRun_Quiet_First

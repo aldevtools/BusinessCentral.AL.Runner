@@ -1,5 +1,5 @@
 //! The errors of a blank-record landing and the test's calls on a page that holds one (al-runner issue 6924, corpus PR 2392 and
-//! corpus branch p1219-probe-train; assumptions `new-record-error-held`, `new-record-abort`). `blank_record.rs` owns the state
+//! corpus PR 2401; assumptions `new-record-error-held`, `new-record-abort`). `blank_record.rs` owns the state
 //! (`NoRow`) and the landing; this module owns what an error of OnNewRecord does (`hold_or_abort`, `open_new_draft`) and what the
 //! test can call while the error is held (`call_on_held`, `blank_field_editable`).
 use super::blank_record::{Cause, NoRow};
