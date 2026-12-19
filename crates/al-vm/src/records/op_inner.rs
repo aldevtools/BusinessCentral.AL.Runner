@@ -108,7 +108,7 @@ impl Session {
         }
         self.view_and_source_marks(method, rec, args)?;
         let t = self.table_reached(rec)?;
-        let _operation = self.begin_operation_of(method, rec);
+        let _operation = self.begin_operation_of(method, rec, args);
         crate::blob_transfer::record_write_starts(method, &rec.borrow());
         Self::refuse_filter_in_unpinned_group(method, rec)?;
         if !rec.borrow().temporary {
@@ -554,7 +554,7 @@ impl Session {
                                     "a SystemId an Insert trigger sets on a temporary record that another of its rows holds (not pinned)",
                                 );
                             }
-                        } else if let Err(e) = self.check_system_id_unique(rec, &t, true) {
+                        } else if let Err(e) = self.check_system_id_unique(rec, &t, self.key_first_insert(rec)) {
                             if self.ret_used && matches!(e, Signal::Error(_)) {
                                 rec.borrow_mut().fields[i] = platform;
                                 return Ok(Value::Boolean(false));
@@ -827,9 +827,6 @@ impl Session {
                     b.have = al_builtins::value::FieldSet::All;
                     b.unsure = al_builtins::value::FieldSet::Of(Vec::new());
                 }
-                if run && caller == ModifyCaller::Statement {
-                    self.note_statement_operation(rec);
-                }
                 let (xrec, _write_call) = self.modify_xrec(rec, run && caller == ModifyCaller::Statement);
                 let xrec = Some(xrec);
                 self.serve_modify_all_pk_xrec(caller, xrec.as_ref());
@@ -842,8 +839,7 @@ impl Session {
                     self.run_ext_trigger(&t, "OnModify", rec, xrec.as_ref())?;
                 }
                 self.global_trigger(&t, GlobalOp::Modify, rec, xrec.as_ref())?;
-                self.send_queue_at_write(&t, rec)?;
-                self.raise_if_written_since(&t, rec, (&pk, entry_version.as_ref(), entry_counter))?;
+                self.before_row_write(&t, rec, Some((&pk, entry_version.as_ref(), entry_counter)))?;
                 if self.is_user_row(&t, rec.borrow().temporary) {
                     self.user_before_modify(&t, rec)?;
                 }
@@ -1974,9 +1970,6 @@ impl Session {
                 // (corpus:"Test Table Event Dispatch"/TableEvent_OnAfterRename_Subscriber_FiresWithOldAndNewKeys).
                 let old_fields = old.clone();
                 rec.borrow_mut().fields = new.clone().into();
-                if from_al {
-                    self.note_statement_operation(rec);
-                }
                 let (xrec, _write_call) = self.write_call_xrec(CallKind::Rename, from_al, rec, old.clone());
                 // Rename always runs the trigger; RunTrigger is true (docs/probes-needed.md).
                 self.table_event(&t, "onbeforerenameevent", rec, Some(&xrec), true, None)?;
@@ -1985,7 +1978,7 @@ impl Session {
                     self.run_trigger(t.object as usize, tr, rec, Some(&xrec))?;
                 }
                 self.run_ext_trigger(&t, "OnRename", rec, Some(&xrec))?;
-                self.send_queue_at_write(&t, rec)?;
+                self.before_row_write(&t, rec, None)?;
                 self.raise_deferred_auto_increment(&cx, &t, rec, &xrec, (&old_pk, &old), auto_increment_refusal)?;
                 self.blank_key_rename_raise(&t, rec, blank_key, &old)?;
                 let (_, mark) = self.marked(|s| s.bump_row_version(&t, rec));

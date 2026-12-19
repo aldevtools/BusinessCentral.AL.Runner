@@ -963,9 +963,6 @@ impl Session {
         {
             call.subscribers_unmeasured();
         }
-        if matches!(call.scope, CallScope::Statement) {
-            self.note_statement_operation(rec);
-        }
         self.write_calls.borrow_mut().push(call.clone());
         WriteCallGuard {
             call,
@@ -1005,7 +1002,7 @@ impl Session {
     /// for a local record or Rec, handed on by `var` or by value, through one or two procedures, on the row of the running
     /// operation and on another (rule 1 of the cells: `EI_L1V_InsOther`, `EM_R1V_ModOther`, `ED_R2V_DelOther`; the row only
     /// decides the error of the statement, which the database raises).
-    fn nested_statement_miss(&self, test: usize, table: usize, caller: &Rec) -> Result<(), ExtXrecMiss> {
+    pub(crate) fn nested_statement_miss(&self, test: usize, table: usize, caller: &Rec) -> Result<(), ExtXrecMiss> {
         let (table_index, table) = (table, u32::try_from(table).ok());
         let ops = self.running_ops.borrow();
         // The operations of this table that run above the statement: its own registration, at its own depth, is no operation to it.
@@ -1029,14 +1026,16 @@ impl Session {
         }
         let calls = self.write_calls.borrow();
         // Each running operation of the table is a single statement with its triggers (an operation no statement started
-        // has no cell for a statement in its triggers or subscribers, XRecNestedInsertObjects.al:202-207), and the call it
-        // opened, where it opened one, is on a normal record that no record method outside [`MEASURED_ACTS`] touched.
-        // Which row it runs on and which record the statement works on are no facts: Rec = xRec = the buffer at the call
-        // for the same row and another, for a local record, a by-value copy, one and two procedures, `var` and by value
+        // has no cell for a statement in its triggers or subscribers, XRecNestedInsertObjects.al:202-207), and it opened a
+        // call of its own (the call of its handle at its frame depth): an operation no call admitted is a filtered, temporary
+        // or whole-written record, no cell. A call is on a normal record that no record method outside [`MEASURED_ACTS`]
+        // touched. Which row it runs on and which record the statement works on are no facts: Rec = xRec = the buffer at the
+        // call for the same row and another, for a local record, a by-value copy, one and two procedures, `var` and by value
         // (cells `*_Same`, `*_Other`, `*_L1V`, `*_L1B`, `*_R1B`, `*_L2V`, `*_L2B`).
         let mut newest = None;
         for op in operations {
-            if !op.statement.get() {
+            let admitted = calls.iter().any(|c| c.handle == op.handle() && c.depth == op.depth);
+            if !op.facts.statement() || !admitted {
                 return Err(ExtXrecMiss::NestedCall);
             }
             newest = Some(op.depth);

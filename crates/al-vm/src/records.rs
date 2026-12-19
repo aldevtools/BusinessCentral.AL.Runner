@@ -1133,7 +1133,7 @@ impl Session {
     fn delete_row(&mut self, t: &TableDef, rec: &Rec, run: bool, delete_all: Option<RowOf>) -> Result<Value, Signal> {
         let of_al = self.take_write_of_al(crate::state::WriteOfAl::Delete) || delete_all.is_some();
         let cx = self.cx_for(rec, t)?;
-        // The row's key and stored version when the statement begins (`raise_if_written_since`).
+        // The row's key and stored version when the statement begins (`before_row_write`).
         let mut entry = (Vec::new(), None, self.store.change_counter());
         // A Delete through a stale buffer follows the rule of a Modify (corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_Delete_NothingAfterCommit, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_Delete_OtherGetModifyUnchanged); with
         // triggers or events, where the check falls among them is pinned for the shapes below only.
@@ -1221,8 +1221,7 @@ impl Session {
             self.run_insert_delete_ext_trigger(t, "OnDelete", rec, call.0.as_ref())?;
         }
         self.global_trigger(t, GlobalOp::Delete, rec, None)?;
-        self.send_queue_at_write(t, rec)?;
-        self.raise_if_written_since(t, rec, (&entry.0, entry.1.as_ref(), entry.2))?;
+        self.before_row_write(t, rec, Some((&entry.0, entry.1.as_ref(), entry.2)))?;
         let user_row = self.is_user_row(t, rec.borrow().temporary);
         if user_row {
             self.user_before_delete(t, rec)?;
