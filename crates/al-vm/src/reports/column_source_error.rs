@@ -3,7 +3,7 @@
 //! ReportSourceExpression. A conversion error is pinned (corpus:"LT QW Tern Column Tests"/QW_TernaryColumn_IntegerOrDecimal,
 //! `Session::dataset_column`). Every other kind and every call form below runs only through the assumption
 //! `report-column-source-error` (the cells of corpus pull request 2404, ColumnSourceErrors.al at c8930eaec: 26 cells, the
-//! same on BC 27.5, 28.5 and 29.0); this file is the one place that decides it.
+//! same on the three supported majors); this file is the one place that decides it.
 //!
 //! The cells: report 82742 (the column calls a procedure of the report itself) and 82743 (the column calls a table procedure
 //! on a global Record of the report, which calls a codeunit, under an Integer data item nested in the first one), both with
