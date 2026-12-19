@@ -2052,25 +2052,7 @@ impl Session {
                             let company = rec.borrow().company.clone();
                             self.end_row_version_write(t.object, &company);
                         }
-                        // The variable's own Rename after its own Insert, in that transaction, makes the buffer's new version its own
-                        // write (record/crud/SbStaleOwnModify.al:268-298). After a Get it is not pinned: the origin
-                        // is left behind, as before.
-                        if !rec.borrow().temporary
-                            && let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_005)
-                        {
-                            let mut r = rec.borrow_mut();
-                            let (was, now) = match (&old[i], &r.fields[i]) {
-                                (Value::BigInteger(a), Value::BigInteger(b)) => (*a, *b),
-                                _ => (0, 0),
-                            };
-                            if let Some(o) = r.row_origin
-                                && o.version == was
-                                && now != was
-                            {
-                                let keep = o.own_write && !o.read_in_write_tx && o.commits == self.commits;
-                                r.row_origin = keep.then_some(al_builtins::value::RowOrigin { version: now, ..o });
-                            }
-                        }
+                        self.origin_after_rename(&t, rec, &old);
                         self.note_own_rename(&t, rec, rename_note);
                         // The record itself shows no Blob value after a Rename of a temporary record; the row keeps one only when a write came
                         // after the last Insert or Modify (record/PnABlobAssignRename.al:RenameTemporary_* `A..E-rec-content`).
