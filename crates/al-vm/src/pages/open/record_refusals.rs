@@ -35,7 +35,16 @@ impl Session {
             );
         }
         let page_temp = self.page_rec(st).borrow().temporary;
-        if !page_temp || r.borrow().temporary || self.is_list(st) {
+        if !page_temp || r.borrow().temporary {
+            return Ok(());
+        }
+        if self.is_list(st) {
+            if self.temp_list_shows_stored_row(st, r)? {
+                let rec = self.page_rec(st);
+                let mut rec = rec.borrow_mut();
+                rec.temporary = false;
+                rec.temp_id = None;
+            }
             return Ok(());
         }
         let page_type = self.engine.object_facts[st.borrow().object as usize].page_type.clone();
