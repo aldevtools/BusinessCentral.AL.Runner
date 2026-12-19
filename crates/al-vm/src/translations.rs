@@ -76,6 +76,17 @@ enum RecordIdCaptionShape {
     OwnAppExtensionTranslates,
 }
 
+/// The table extensions of a table in the measured extension sets: none, only extensions of the owning app, exactly one
+/// extension of another app, or a set no probe measured (an extension of the owning app together with a foreign one, or
+/// two or more foreign extensions).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ExtensionSet {
+    None,
+    OwnAppOnly,
+    OneForeignExtension,
+    Mixed,
+}
+
 /// The reader of a table caption. Only the readers a probe measured get the own-app extension shape; every other reader
 /// keeps the step 1 refusal.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -106,25 +117,43 @@ impl CaptionReader {
 }
 
 impl Session {
+    /// The extension set of table `object`: the one function that decides whether every extension belongs to the table's
+    /// own app, for the gate ([`Self::own_app_extension_only`]) and the assumption flag ([`Self::table_caption_translation`]).
+    fn extension_set(&self, object: usize) -> ExtensionSet {
+        let p = &self.engine.program;
+        let Some(o) = p.objects.get(object) else {
+            return ExtensionSet::None;
+        };
+        let mut own = false;
+        let mut foreign = 0usize;
+        for e in extensions_of(p, o) {
+            if e.app == o.app {
+                own = true;
+            } else {
+                foreign += 1;
+            }
+        }
+        match (own, foreign) {
+            (false, 0) => ExtensionSet::None,
+            (true, 0) => ExtensionSet::OwnAppOnly,
+            (false, 1) => ExtensionSet::OneForeignExtension,
+            _ => ExtensionSet::Mixed,
+        }
+    }
+
     /// Whether every extension of table `object` belongs to the table's own app and none declares a `Caption` or
     /// `CaptionML`: the shape whose caption read takes the owning app's unit (BC 27.6, GlobalLanguage 1031, probe
     /// `Table Caption Own Probe` codeunit 51870: one extension with and without a field, two extensions, and a namespace
     /// table, read by `TableCaption`, `RecordRef.Caption`, the `Get(RecordId)` error text and `Format(RecordId, 0, 1)`).
     /// A table no extension extends: `false`.
     pub(crate) fn own_app_extension_only(&self, object: usize) -> bool {
-        let p = &self.engine.program;
-        let Some(o) = p.objects.get(object) else {
+        if self.extension_set(object) != ExtensionSet::OwnAppOnly {
+            return false;
+        }
+        let Some(o) = self.engine.program.objects.get(object) else {
             return false;
         };
-        let extensions = extensions_of(p, o);
-        let mut any = false;
-        for e in extensions {
-            any = true;
-            if e.app != o.app || extension_declares_caption(e) {
-                return false;
-            }
-        }
-        any
+        !extensions_of(&self.engine.program, o).any(extension_declares_caption)
     }
 
     /// Whether the app of object `object` may translate its texts in `language` (`translates_into`): it ships a translation
@@ -153,23 +182,6 @@ impl Session {
         let base = p.objects.get(object)?;
         let hit = translated(base) || (base.id.is_some() && extensions_of(p, base).any(translated));
         hit.then(|| refusal(&what(), language))
-    }
-
-    /// The table's caption inside an error text (`records.rs` `fail`, and the TableRelation check of `relations.rs`): the caption
-    /// [`Self::caption_checked`] reads where the only reason `caption` refuses is a translation file of the language in force
-    /// (the `TableCaption` read, corpus:"LT TA Xliff Tests"/TA_Captions_And_Options), else `caption`'s answer. The name inside a
-    /// translated error text is not corpus-pinned: assumption `error-text-translated-caption`.
-    pub(crate) fn error_text_caption(&self, t: &al_data::TableDef) -> String {
-        if self.caption_refused(t.object as usize).is_none() {
-            return self.caption(t);
-        }
-        match self.caption_checked(t, CaptionReader::Other) {
-            Ok(caption) => {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ErrorTextTranslatedCaption);
-                caption
-            }
-            Err(_) => self.caption(t),
-        }
     }
 
     /// The measured shape of the table with object index `object` whose caption [`Self::translated_read_refusal`] refuses, for
@@ -841,13 +853,13 @@ impl Session {
     /// `allow_foreign_extension`, else any extension [`Self::extended`]), and a caption step 1 refuses for another reason
     /// (`al_ir::CAPTION_REFUSED`).
     /// `allow_own_app`: a table that only its own app's extensions extend, none declaring a Caption or CaptionML, still
-    /// reads the owning app's unit. `allow_foreign_extension`: a foreign extension that declares no caption and holds no unit
-    /// leaves the owning app's unit (`xliff-foreign-extension-base-unit`, measured for TableCaption and RecordRef.Caption
-    /// only). The readers a probe measured (`CaptionReader`) pass what it measured; every other reader (another error text,
-    /// the `Get(RecordId)` of an unknown table number) passes `false, false` and keeps the step 1 refusal.
+    /// reads the owning app's unit. `allow_foreign_extension`: a table that exactly one foreign extension extends, that
+    /// declares no caption and holds no unit, reads the owning app's unit (`xliff-foreign-extension-base-unit`, measured
+    /// for TableCaption and RecordRef.Caption only). A set of extensions of both the owning app and a foreign app, or two
+    /// or more foreign extensions, is refused; a table whose own app ships no file of the language is refused as before.
+    /// The readers a probe measured (`CaptionReader`) pass what it measured; every other reader (another error text, the
+    /// `Get(RecordId)` of an unknown table number) passes `false, false` and keeps the step 1 refusal.
     /// `Format(RecordId, 0, 1)` decides the shape itself (`record_id_caption`, T09/T10/T17/T18).
-    /// A foreign extension that declares no caption, of a table whose app ships no translation file of the language and
-    /// which only apps that do extend, gives `Ok(None)` (its source caption, `xliff-foreign-extension-base-caption`).
     pub(crate) fn table_caption_translation(
         &self,
         object: usize,
@@ -868,12 +880,12 @@ impl Session {
         {
             return Err(why);
         }
-        // A caption read of a table whose own app ships no translation file of the language, extended only by apps that do and
-        // that change no caption: BC leaves the caption at its source. The extensions' files hold no unit for the base table's
-        // caption, and the corpus reads the source caption for `Format(RecordId, 0, 1)` of such a table
-        // (corpus:"LT R7184 Base App Caption"/R8123_RecordIdFormat1_Dutch_SourceCaptions Item and Sales Invoice Header under
-        // 1043), the caption read itself being the assumption `xliff-foreign-extension-base-caption`. `Format(RecordId, 0, 1)`
-        // keeps its own measured shapes (`record_id_caption`), extension captions included.
+        // The owning app must ship the language's file and no extension may change the caption: its unit gives it, as for a
+        // table no extension extends. Only the measured extension sets are served: extensions of the owning app only
+        // (`xliff-own-app-extension-caption`) or exactly one foreign extension that declares no caption and holds no unit
+        // (`xliff-foreign-extension-base-unit`). The assumption is marked only when the lookup below returns a unit (a
+        // source caption is not the measured behavior). `Format(RecordId, 0, 1)` keeps its own measured shapes
+        // (`record_id_caption`).
         let base_translates = self
             .engine
             .program
@@ -881,38 +893,22 @@ impl Session {
             .get(o.app as usize)
             .is_some_and(|a| translates_into(a, al_builtins::format::FormatCtx::language(self)));
         let mut extension_assumption = None;
-        if allow_own_app || allow_foreign_extension {
+        if self.extended(object) {
+            if !base_translates || (!allow_own_app && !allow_foreign_extension) {
+                return Err(why);
+            }
             if self.extension_decides_table_caption(object) {
                 return Err(why);
             }
-            if !base_translates {
-                // Only a foreign extension's app can translate here, so this shape is the foreign one.
-                if !allow_foreign_extension || !self.only_foreign_translating_extensions(object) {
-                    return Err(why);
-                }
-                al_builtins::assumptions::assume(
-                    al_builtins::assumptions::Assumption::XliffForeignExtensionBaseCaption,
-                );
-                return Ok(None);
-            }
-            // The owning app ships the language's file and no extension changes the caption: its unit gives it, as for a
-            // table no extension extends. A foreign extension that declares no caption is the assumption
-            // `xliff-foreign-extension-base-unit`; an extension of the owning app is `xliff-own-app-extension-caption`.
-            // The assumption is marked only when the lookup below returns a unit (a source caption is not the measured
-            // behavior).
-            if self.extended(object) {
-                let owned = o.id.is_some() && extensions_of(&self.engine.program, o).all(|e| e.app == o.app);
-                if !owned && !allow_foreign_extension {
-                    return Err(why);
-                }
-                extension_assumption = Some(if owned {
+            extension_assumption = Some(match self.extension_set(object) {
+                ExtensionSet::OwnAppOnly if allow_own_app => {
                     al_builtins::assumptions::Assumption::XliffOwnAppExtensionCaption
-                } else {
+                }
+                ExtensionSet::OneForeignExtension if allow_foreign_extension => {
                     al_builtins::assumptions::Assumption::XliffForeignExtensionBaseUnit
-                });
-            }
-        } else if self.extended(object) {
-            return Err(why);
+                }
+                _ => return Err(why),
+            });
         }
         let xliff = format!(
             "{} - {}",
@@ -933,9 +929,9 @@ impl Session {
     /// this table's caption unit or could not be read (a package whose files are not read included) — which unit BC applies
     /// there is not pinned. An extension of the owning app that declares no caption sets none, and the owning app's unit
     /// gives it (BC 27.5, GlobalLanguage 1031: table "No. Series" in Business Foundation, extended by that app's own
-    /// tableextension 308, reads `Nummernserie` from the app's de-DE unit); a foreign extension that declares no caption and
-    /// whose files hold no such unit leaves the owning app's unit too (`xliff-foreign-extension-base-unit`). A table no
-    /// extension extends: `false`.
+    /// tableextension 308, reads `Nummernserie` from the app's de-DE unit); a single foreign extension that declares no
+    /// caption and whose files hold no such unit leaves the owning app's unit too (`xliff-foreign-extension-base-unit`).
+    /// A table no extension extends: `false`.
     fn extension_decides_table_caption(&self, object: usize) -> bool {
         let p = &self.engine.program;
         let language = al_builtins::format::FormatCtx::language(self);

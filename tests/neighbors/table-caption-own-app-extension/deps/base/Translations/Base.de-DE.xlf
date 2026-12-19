@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file datatype="xml" source-language="en-US" target-language="de-DE" original="Table Caption Own Probe Base">
+    <body>
+      <group id="body">
+        <trans-unit id="Table 1216221941 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>TCO Foreign Base</source>
+          <target>DE Foreign Base</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table TCO Foreign Base - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 3870699404 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>TCO Mixed Base</source>
+          <target>DE Mixed Base</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table TCO Mixed Base - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 3446473649 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>TCO Two Foreign Base</source>
+          <target>DE Two Foreign Base</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table TCO Two Foreign Base - Property Caption</note>
+        </trans-unit>
+      </group>
+    </body>
+  </file>
+</xliff>

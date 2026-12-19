@@ -199,4 +199,50 @@ codeunit 51870 "TCO Tests"
         GlobalLanguage(1031);
         Error('T19|' + Format(R.RecordId, 0, 9));
     end;
+
+    [Test]
+    procedure T20TableCaptionForeignExtension()
+    var
+        R: Record "TCO Foreign Base";
+    begin
+        GlobalLanguage(1031);
+        Error('T20|' + R.TableCaption());
+    end;
+
+    [Test]
+    procedure T21RecordRefCaptionForeignExtension()
+    var
+        RR: RecordRef;
+    begin
+        GlobalLanguage(1031);
+        RR.Open(DATABASE::"TCO Foreign Base");
+        Error('T21|' + RR.Caption());
+    end;
+
+    [Test]
+    procedure T22TableCaptionMixedExtensions()
+    var
+        R: Record "TCO Mixed Base";
+    begin
+        GlobalLanguage(1031);
+        Error('T22|' + R.TableCaption());
+    end;
+
+    [Test]
+    procedure T23TableCaptionTwoForeignExtensions()
+    var
+        R: Record "TCO Two Foreign Base";
+    begin
+        GlobalLanguage(1031);
+        Error('T23|' + R.TableCaption());
+    end;
+
+    [Test]
+    procedure T24TableCaptionForeignExtensionOfNoFileBase()
+    var
+        R: Record "TCO No File Base";
+    begin
+        GlobalLanguage(1031);
+        Error('T24|' + R.TableCaption());
+    end;
 }

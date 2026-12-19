@@ -1,0 +1,11 @@
+{
+  "id": "5c1d7e2a-8f4b-4a96-b3c5-1d2e4f6a8b90",
+  "name": "Table Caption Own Probe Base",
+  "publisher": "alrunner",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "application": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [{ "from": 51900, "to": 51919 }]
+}

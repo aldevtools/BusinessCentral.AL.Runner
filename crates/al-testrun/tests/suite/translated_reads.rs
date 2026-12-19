@@ -1051,7 +1051,8 @@ fn an_option_without_a_unit_of_an_extended_table_keeps_its_caption() {
 /// Caption or CaptionML, takes its caption from the owning app's translation unit. Table 308 "No. Series" (Business
 /// Foundation) is extended by that app's own legacy tableextension 308 and reads `Nummernserie` from the app's de-DE unit
 /// `Table 1351594800 - Property 2879900210`. An extension from another app that declares no caption leaves the owning app's
-/// unit (assumption `xliff-foreign-extension-base-unit`; measured on BC 27.6, Culture Probe P41BaseCaptionForeignExtension).
+/// unit (assumption `xliff-foreign-extension-base-unit`; measured on BC 27.6, Culture Probe P41BaseCaptionForeignExtension,
+/// reproduced by tests/neighbors/table-caption-own-app-extension).
 const OWN_EXT_APP: &str = r#"
 table 50830 "ALR Own Captioned"
 {
@@ -1075,12 +1076,36 @@ table 50835 "ALR Plain Captioned"
     fields { field(1; "No."; Code[20]) { } }
     keys { key(PK; "No") { } }
 }
+table 50850 "ALR Own And Foreign Captioned"
+{
+    Caption = 'Own And Foreign Captioned';
+    fields { field(1; "No."; Code[20]) { } }
+    keys { key(PK; "No") { } }
+}
+tableextension 50851 "ALR Mixed Own Ext" extends "ALR Own And Foreign Captioned"
+{
+}
+table 50852 "ALR Two Foreign Captioned"
+{
+    Caption = 'Two Foreign Captioned';
+    fields { field(1; "No."; Code[20]) { } }
+    keys { key(PK; "No") { } }
+}
 "#;
 
 const OWN_EXT_FOREIGN_APP: &str = r#"
 tableextension 50833 "ALR Cross Captioned Ext" extends "ALR Cross Captioned"
 {
     fields { field(50833; Note; Text[30]) { } }
+}
+tableextension 50853 "ALR Mixed Foreign Ext" extends "ALR Own And Foreign Captioned"
+{
+}
+tableextension 50854 "ALR Two Foreign Ext A" extends "ALR Two Foreign Captioned"
+{
+}
+tableextension 50855 "ALR Two Foreign Ext B" extends "ALR Two Foreign Captioned"
+{
 }
 "#;
 
@@ -1160,6 +1185,39 @@ codeunit 50834 "ALR Own Caption Tests"
         GlobalLanguage(1031);
         Own.Get(Other.RecordId);
     end;
+
+    [Test]
+    procedure MissingRowError_KeepsUnpinnedMark()
+    var
+        R: Record "ALR Plain Captioned";
+    begin
+        GlobalLanguage(1031);
+        R.Get;
+    end;
+
+    [Test]
+    procedure OwnAndForeignExtension_TableCaption_Refused()
+    var
+        R: Record "ALR Own And Foreign Captioned";
+        Observed: Text;
+    begin
+        GlobalLanguage(1031);
+        Observed := R.TableCaption();
+        GlobalLanguage(1033);
+        Error('%1', Observed);
+    end;
+
+    [Test]
+    procedure TwoForeignExtensions_TableCaption_Refused()
+    var
+        R: Record "ALR Two Foreign Captioned";
+        Observed: Text;
+    begin
+        GlobalLanguage(1031);
+        Observed := R.TableCaption();
+        GlobalLanguage(1033);
+        Error('%1', Observed);
+    end;
 }
 "#;
 
@@ -1181,6 +1239,14 @@ fn run_own_extension_caption(own_unit: bool) -> Vec<(String, Outcome, Vec<al_tes
                 (
                     unit(&[("Table", "ALR Plain Captioned"), ("Property", "Caption")]),
                     "Schlicht Beschriftung".to_string(),
+                ),
+                (
+                    unit(&[("Table", "ALR Own And Foreign Captioned"), ("Property", "Caption")]),
+                    "Gemischt Beschriftung".to_string(),
+                ),
+                (
+                    unit(&[("Table", "ALR Two Foreign Captioned"), ("Property", "Caption")]),
+                    "Zwei Fremd Beschriftung".to_string(),
                 ),
             ];
             if !own_unit {
@@ -1292,7 +1358,7 @@ fn an_own_app_extension_without_a_unit_keeps_the_source_caption_without_a_mark()
 
 /// A foreign extension that declares no caption and ships no translation file leaves the owning app's unit (measured on
 /// BC 27.6, Culture Probe P41BaseCaptionForeignExtension: a foreign tableextension without a Caption reads the base
-/// table's de-DE unit in TableCaption and RecordRef.Caption).
+/// table's de-DE unit in TableCaption and RecordRef.Caption; reproduced by tests/neighbors/table-caption-own-app-extension).
 #[test]
 fn a_foreign_app_extension_takes_the_owning_apps_unit() {
     let got = run_own_extension_caption(true);
@@ -1307,9 +1373,49 @@ fn a_foreign_app_extension_takes_the_owning_apps_unit() {
     );
 }
 
-/// A base app with no translation file and a table with a Caption, extended by another app that ships a de-DE file. Under
-/// 1031 `TableCaption`/`RecordRef.Caption` name the table by its source caption: the extension's file has no unit for the
-/// base table's caption (assumption `xliff-foreign-extension-base-caption`).
+/// A record error text whose table caption a translation file could change keeps the unpinned-error mark: main's answer,
+/// the error text is not translated (no probe pins the caption inside BC's error sentence).
+#[test]
+fn a_translated_record_error_text_keeps_the_unpinned_mark() {
+    let got = run_own_extension_caption(true);
+    let (_, outcome, assumed) = find(&got, "MissingRowError_KeepsUnpinnedMark");
+    assert!(
+        matches!(
+            &outcome,
+            Outcome::NotRun(why) if why.contains("not pinned")
+        ),
+        "{outcome:?}"
+    );
+    assert!(assumed.is_empty(), "{assumed:?}");
+}
+
+/// A set that mixes extensions of the owning app and a foreign app, or extends a table with two foreign extensions,
+/// keeps the step 1 refusal: no probe measured these sets.
+#[test]
+fn mixed_and_two_foreign_extension_sets_keep_the_refusal() {
+    let got = run_own_extension_caption(true);
+    for (test, table) in [
+        (
+            "OwnAndForeignExtension_TableCaption_Refused",
+            "ALR Own And Foreign Captioned",
+        ),
+        ("TwoForeignExtensions_TableCaption_Refused", "ALR Two Foreign Captioned"),
+    ] {
+        let (_, outcome, assumed) = find(&got, test);
+        assert!(
+            matches!(
+                &outcome,
+                Outcome::NotRun(why)
+                    if why.contains(&format!("the caption of table {table} under GlobalLanguage 1031"))
+            ),
+            "{test}: {outcome:?}"
+        );
+        assert!(assumed.is_empty(), "{test}: {assumed:?}");
+    }
+}
+
+/// A base app with no translation file and a table with a Caption, extended by another app that ships a de-DE file: under
+/// 1031 `TableCaption`/`RecordRef.Caption` keep the step 1 refusal (not measured, no probe).
 const FOREIGN_BASE_APP: &str = r#"
 table 50840 "ALR Base Captioned"
 {
@@ -1359,7 +1465,7 @@ codeunit 50842 "ALR Foreign Base Caption Tests"
 "#;
 
 #[test]
-fn a_foreign_app_extension_of_a_base_table_keeps_the_source_caption() {
+fn a_foreign_extension_of_a_base_table_without_a_file_keeps_the_refusal() {
     let mut m = manifest(true);
     m.translation_files = vec![al_ir::TranslationFile {
         name: "Translations/Ext.de-DE.xlf".into(),
@@ -1394,20 +1500,21 @@ fn a_foreign_app_extension_of_a_base_table_keeps_the_source_caption() {
     ] {
         let (_, outcome, assumed) = find(&got, test);
         assert!(
-            matches!(outcome, Outcome::Fail(m) if m == "Base Captioned"),
+            matches!(
+                &outcome,
+                Outcome::NotRun(why)
+                    if why.contains("the caption of table ALR Base Captioned under GlobalLanguage 1031")
+            ),
             "{test}: {outcome:?}"
         );
-        assert_eq!(
-            assumed,
-            &[al_testrun::assumptions::Assumption::XliffForeignExtensionBaseCaption],
-            "{test}"
-        );
+        assert!(assumed.is_empty(), "{test}: {assumed:?}");
     }
 }
 
 /// A base app that ships a de-DE file with a unit for its table's caption, extended by another app whose de-DE file holds no
 /// unit for that caption: under 1031 `TableCaption`/`RecordRef.Caption` give the owning app's unit (assumption
-/// `xliff-foreign-extension-base-unit`; measured on BC 27.6, Culture Probe P41BaseCaptionForeignExtension).
+/// `xliff-foreign-extension-base-unit`; measured on BC 27.6, Culture Probe P41BaseCaptionForeignExtension, reproduced by
+/// tests/neighbors/table-caption-own-app-extension).
 const BASE_UNIT_APP: &str = r#"
 table 50845 "ALR Unit Captioned"
 {

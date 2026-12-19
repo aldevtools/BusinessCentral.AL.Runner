@@ -675,12 +675,12 @@ impl Session {
             return Ok(Value::Boolean(false));
         }
         let identification = self.identification(t, fields)?;
-        let caption = self.error_text_caption(t);
         let (message, code) = if exists {
             (
                 format!(
                     "The record in table {} already exists. Identification fields and values: {}",
-                    caption, identification
+                    self.caption(t),
+                    identification
                 ),
                 "DB:RecordExists",
             )
@@ -688,7 +688,8 @@ impl Session {
             (
                 format!(
                     "The {} does not exist. Identification fields and values: {}",
-                    caption, identification
+                    self.caption(t),
+                    identification
                 ),
                 "DB:RecordNotFound",
             )
@@ -700,7 +701,7 @@ impl Session {
         } else {
             al_builtins::native::ErrorOrigin::Redacted(format!(
                 "The {} does not exist. Identification fields and values: <redacted>",
-                caption
+                self.caption(t)
             ))
         };
         Err(Signal::Error(Box::new(AlError {

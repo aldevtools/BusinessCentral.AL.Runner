@@ -28,11 +28,11 @@ impl Session {
             .unwrap_or_else(|| t.name.clone())
     }
 
-    /// The related table's caption in the TableRelation error of a Validate: [`Self::error_text_caption`], which names a table
-    /// one tableextension gives a Caption over its own by the extension's caption (al-runner issue 5955; corpus writer Y5, branch
-    /// al-runtime-rs-staging-y5, corpus:"LT Y5 MC Caption Tests", codeunit 90986).
+    /// The related table's caption in the TableRelation error of a Validate: [`Self::caption`]. A tableextension's Caption
+    /// over the table's own names the table by the extension's source caption (al-runner issue 5955; corpus writer Y5,
+    /// branch al-runtime-rs-staging-y5, corpus:"LT Y5 MC Caption Tests", codeunit 90986, source captions only).
     pub(crate) fn relation_error_caption(&self, t: &TableDef) -> String {
-        self.error_text_caption(t)
+        self.caption(t)
     }
 
     /// The caption a read of it gives (`Format(RecordId, 0, 1)` reads `Self::record_id_caption`): refused where a
