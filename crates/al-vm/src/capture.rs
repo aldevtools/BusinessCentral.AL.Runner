@@ -20,7 +20,7 @@
 
 mod events;
 
-pub use events::{FieldChange, FieldValue, MAX_RECORD_EVENTS, RecordEvents, WriteEvent};
+pub use events::{FieldChange, FieldValue, MAX_RECORD_EVENTS, RecordEvents, TxEndBy, TxEndEvent, TxEndOp, WriteEvent};
 
 use crate::exec::CapSite;
 use crate::{Frame, Session};
@@ -163,6 +163,15 @@ struct CapFrame {
     stmt_base: usize,
 }
 
+/// Where a record event takes place (`Capture::place`).
+struct Place {
+    scope: Option<String>,
+    /// The object and the index of the routine.
+    routine: Option<(usize, usize)>,
+    /// The statement: its position id.
+    statement: Option<u32>,
+}
+
 pub(crate) struct Capture {
     cfg: CaptureConfig,
     out: Captured,
@@ -180,6 +189,16 @@ impl Capture {
     /// Whether the routine running now is captured.
     pub(crate) fn tracking(&self) -> bool {
         self.frames.last().is_some_and(|f| f.tracked)
+    }
+
+    /// The routine of the app under test whose statement runs, and that statement: a frame without an open statement has none.
+    fn place(&self) -> Place {
+        let at = (self.frames.iter().rev()).find(|f| f.tracked && self.stmt.len() > f.stmt_base);
+        Place {
+            scope: at.map(|f| f.scope.clone()),
+            routine: at.map(|f| (f.object, f.routine)),
+            statement: at.and(self.stmt.last().copied()),
+        }
     }
 
     fn innermost(&self) -> (Option<u32>, Option<u32>) {

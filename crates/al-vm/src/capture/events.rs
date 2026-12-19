@@ -13,10 +13,14 @@
 //! store when the call ends. A successful call that handed over no row is an event all the same, marked `incomplete`: a
 //! path this module does not know shows itself.
 //!
+//! **Transaction ends** (ADR-030 amendment 2026-12-19, al-runner issue 10894 part 3): `cap_tx_end` hears every commit and
+//! rollback, takes the writes to the session's store since the end before, and keeps an event for each end that AL code
+//! reached, with the `seq` of those writes when it is a rollback.
+//!
 //! The recorder only looks: it changes no value, no outcome, no count of the store and nothing its watch sees
 //! (`al_data::memory::MemStore::read_silently`).
 
-use super::Rendered;
+use super::{Place, Rendered};
 use crate::Session;
 use crate::records::Rec;
 use al_builtins::filter::FieldFilter;
@@ -84,11 +88,57 @@ pub struct WriteEvent {
     pub iteration: Option<u32>,
 }
 
+/// How a transaction ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TxEndOp {
+    Commit,
+    Rollback,
+}
+
+/// What ended a transaction: the note of `Session::note_tx_end` (`CommitBy`, `RollbackBy`), or the failing isolated
+/// subscriber (`Session::undo_isolated_subscriber`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TxEndBy {
+    /// An AL `Commit()`.
+    Statement,
+    /// A guarded `Codeunit.Run`: its commit, or its rollback when its run raised.
+    GuardedRun,
+    /// A guarded `Codeunit.Run` that failed at its own commit (a deferred duplicate Insert).
+    FailedCommit,
+    /// The commit of an isolated event's subscriber.
+    IsolatedEvent,
+    /// The rollback of an isolated event's subscriber that raised.
+    IsolatedSubscriber,
+    /// An `asserterror` whose body raised.
+    AssertError,
+    /// A report, XMLport or TestPage transaction, or an unguarded run that began one.
+    Run,
+}
+
+/// A commit or a rollback that AL code reached (ADR-030 amendment 2026-12-19, al-runner issue 10894 part 3).
+#[derive(Debug, Clone, PartialEq)]
+pub struct TxEndEvent {
+    pub seq: u32,
+    pub operation: TxEndOp,
+    pub by: TxEndBy,
+    /// Of a rollback: the `seq` of the kept writes it undid, in order.
+    pub undone: Vec<u32>,
+    /// The bound dropped writes the rollback undid: `undone` names only those that were kept.
+    pub undone_incomplete: bool,
+    pub scope: Option<String>,
+    /// The statement that ended the transaction: its position id.
+    pub statement: Option<u32>,
+    pub loop_id: Option<u32>,
+    pub iteration: Option<u32>,
+}
+
 /// The record events of a test, with the numbers of what `Captured` holds.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct RecordEvents {
     /// In the order of `seq`.
     pub writes: Vec<WriteEvent>,
+    /// The transaction ends, in the order of `seq`.
+    pub ends: Vec<TxEndEvent>,
     /// The `seq` of `Captured::values`, one per record.
     pub value_seq: Vec<u32>,
     /// The `seq` of `Captured::messages`, one per message.
@@ -104,6 +154,8 @@ struct OpenWrite {
     table: u32,
     temporary: bool,
     by_platform: bool,
+    /// Its rows are in the session's store, which a commit and a rollback end (`Session::rows_in_session_store`).
+    in_session_store: bool,
     /// The length of `Capture::frames` when the call started.
     depth: usize,
     /// The Modify of one row of the ModifyAll under it: it counts as a row there.
@@ -139,6 +191,7 @@ struct Call {
     table: u32,
     temporary: bool,
     by_platform: bool,
+    in_session_store: bool,
 }
 
 impl OpenWrite {
@@ -149,6 +202,7 @@ impl OpenWrite {
             table: self.table,
             temporary: self.temporary,
             by_platform: self.by_platform,
+            in_session_store: self.in_session_store,
         }
     }
 }
@@ -164,6 +218,10 @@ pub(super) struct Recorder {
     al_write: Option<usize>,
     /// The variable each statement asked about so far calls a write method on, by position id.
     variables: HashMap<u32, Option<String>>,
+    /// The kept writes to the session's store since the last transaction end, by index in `RecordEvents::writes`.
+    tx_writes: Vec<usize>,
+    /// The bound dropped a write to the session's store since the last transaction end.
+    tx_dropped: bool,
 }
 
 impl Recorder {
@@ -260,6 +318,8 @@ impl Session {
         r.next = 0;
         r.open.clear();
         r.al_write = None;
+        r.tx_writes.clear();
+        r.tx_dropped = false;
         Some(std::mem::take(&mut r.out))
     }
 
@@ -315,6 +375,7 @@ impl Session {
             let r = rec.borrow();
             (r.table, r.temporary)
         };
+        let in_session_store = self.rows_in_session_store(rec);
         let depth = self.capture.as_ref().map_or(0, |c| c.frames.len());
         let Some(r) = self.recorder() else { return false };
         let by_platform = r.al_write.take() != Some(Rc::as_ptr(rec) as usize);
@@ -334,6 +395,7 @@ impl Session {
             table,
             temporary,
             by_platform,
+            in_session_store,
             depth,
             row_of_bulk,
             deferred: false,
@@ -517,6 +579,8 @@ impl Session {
             table: t.object,
             temporary: false,
             by_platform: true,
+            // `Session::propagate_rename` writes the related rows to the session's store.
+            in_session_store: true,
         };
         let parts = Parts {
             ok: true,
@@ -589,14 +653,16 @@ impl Session {
         let c = self.capture.as_mut()?;
         let (loop_id, iteration) = c.innermost();
         let in_dependency = c.frames.last().is_some_and(|f| !f.tracked);
-        // The routine of the app under test whose statement runs: a frame without an open statement has none.
-        let at = (c.frames.iter().rev()).find(|f| f.tracked && c.stmt.len() > f.stmt_base);
-        let (scope, routine) = (at.map(|f| f.scope.clone()), at.map(|f| (f.object, f.routine)));
-        let statement = at.and(c.stmt.last().copied());
+        let Place {
+            scope,
+            routine,
+            statement,
+        } = c.place();
         let r = c.events.as_mut()?;
         let seq = r.number();
         if r.out.writes.len() >= MAX_RECORD_EVENTS {
             r.out.truncated = true;
+            r.tx_dropped |= call.in_session_store && parts.ok;
             return None;
         }
         let variable = match (statement, routine) {
@@ -636,6 +702,59 @@ impl Session {
             loop_id,
             iteration,
         });
-        Some(r.out.writes.len() - 1)
+        let index = r.out.writes.len() - 1;
+        if call.in_session_store {
+            r.tx_writes.push(index);
+        }
+        Some(index)
+    }
+
+    /// A transaction ended, as `op`, by `by`: `Session::note_tx_end` (before its notes are taken) or
+    /// `Session::undo_isolated_subscriber`. `None`: an end that is not reported, the runner's, the platform's or a background
+    /// session's (maintainer, al-runner issue 10894, answers 2 and 7). Every end starts the writes of the next transaction.
+    #[inline]
+    pub(crate) fn cap_tx_end(&mut self, op: TxEndOp, by: Option<TxEndBy>) {
+        if self.capture.is_some() {
+            self.cap_end(op, by);
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn cap_end(&mut self, op: TxEndOp, by: Option<TxEndBy>) {
+        let Some(c) = self.capture.as_mut() else { return };
+        let (loop_id, iteration) = c.innermost();
+        let Place { scope, statement, .. } = c.place();
+        let Some(r) = c.events.as_mut() else { return };
+        let written = std::mem::take(&mut r.tx_writes);
+        let dropped = std::mem::replace(&mut r.tx_dropped, false);
+        let Some(by) = by else { return };
+        let seq = r.number();
+        // The ends have a bound of their own, so an end past the bound of the writes is kept (proposal (a) on al-runner issue
+        // 10894; the bound is an open point there).
+        if r.out.ends.len() >= MAX_RECORD_EVENTS {
+            r.out.truncated = true;
+            return;
+        }
+        let rollback = op == TxEndOp::Rollback;
+        // What a rollback undid: the writes since the last end that the store kept (`ok`); a write that failed left no row.
+        let undone = match rollback {
+            true => (written.iter().filter_map(|&i| r.out.writes.get(i)))
+                .filter(|w| w.ok)
+                .map(|w| w.seq)
+                .collect(),
+            false => Vec::new(),
+        };
+        r.out.ends.push(TxEndEvent {
+            seq,
+            operation: op,
+            by,
+            undone,
+            undone_incomplete: rollback && dropped,
+            scope,
+            statement,
+            loop_id,
+            iteration,
+        });
     }
 }
