@@ -24,9 +24,9 @@ use std::collections::HashSet;
 /// `Some(order)` only for the request page of report `oi` that the corpus pins with triggers on its extensions' request
 /// pages; each fact is required by equality:
 /// - the report's request page is the measured one (`base_anchor`; corpus:report:"RPT XA Indep One");
-/// - its request page extensions `request_exts` are its run-changing extensions `changing`, and there are two
+/// - its request page extensions `request_exts` are its run-changing extensions `changing`, and there are two or more
 ///   (corpus:reportextension:"RPT Indep One Zulu", corpus:reportextension:"RPT Indep One Alpha");
-/// - they are of two apps with no dependency path between them (`ExtOrder::independent_pair`; xapp-b and xapp-d app.json);
+/// - they are of apps with no dependency path between any two (`ExtOrder::independent_apps`; xapp-b, -d, -f and -m app.json), two or more;
 /// - each extension's request page is the measured one (`extension_anchor`), and both add after the one field of the
 ///   report's request page (corpus:report:"RPT XA Indep One", corpus:reportextension:"RPT Indep One Zulu", corpus:reportextension:"RPT Indep One Alpha").
 ///
@@ -48,11 +48,11 @@ pub(crate) fn pinned_request_page(
     let (mut a, mut b) = (request_exts.to_vec(), changing.to_vec());
     a.sort_unstable();
     b.sort_unstable();
-    if a != b || a.len() != 2 {
+    if a != b || a.len() < 2 {
         return None;
     }
     let order = super::ext_order::report_extension_order(ws, oi, changing).ok()?;
-    if !order.independent_pair {
+    if !order.independent_apps {
         return None;
     }
     let anchors: Vec<String> = order
