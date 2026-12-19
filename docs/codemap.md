@@ -284,6 +284,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `main.rs`: The binary: run each oracle version, report. Entry: `main`.
 - `oracle.rs`: The oracle: JUnit and xUnit cases of real BC, identified by. Entry: `CaseId`.
 - `output.rs`: Renders a report as Markdown and the runtime's… Entry: `markdown`.
+- `pass.rs`: Passes of a version's corpus run. Entry: `passes`.
 - `pin.rs`: The per-version corpus pin check. Entry: `check`.
 - `report.rs`: The pass-rate report. Entry: `Outcome`.
 - `runner.rs`: The seam between the harness and the runtime. Entry: `Runner`.
@@ -320,6 +321,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `install_reliance.rs`: Install writes relying on earlier code. Entry: `relying_writes`.
 - `impact_static.rs`: Static selection: routine and object graph. Entry: `Graph`.
 - `login.rs`: The test session's login. Entry: `decide`.
+- `company_open_marks.rs`: Install marks of the company-open step, carried by what it wrote. Entry: `Followed::finish`.
 - `login_replay.rs`: Checks that replaying the raised login would… Entry: `Key::of`, `StartKey`.
 - `login_replay/` (3 files): The login replay report's parts. Entry: `differences`, `KeyParts::of`. Files: `difference.rs`, `key_parts.rs`, `rows_digest.rs`
 - `login_start.rs`: Replaying the raised login from a kept start (opt-in). Entry: `replay`.
@@ -484,7 +486,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `storage_checkpoint.rs`: Isolated storage and number sequences at a test…
 - `storage_checkpoint/` (2 files): what Function rollback leaves. Files: `runner_rollback.rs`, `hub_rollback.rs`
 - `sequence_start.rs`: Number sequences as a test codeunit's tests… Entry: `SequenceStart`.
-- `storage_kind.rs`: Kinds of storage. Entry: `StorageKinds`.
+- `storage_kind.rs`: Sequences and isolated storage kept apart. Entry: `StorageKinds`, `StorageSet`.
 - `sequence_tx.rs`: Number sequences as transactional state.
 - `sequence_tx/commit_site.rs`: Measured sites of a test-body commit. Entry: `CommitSite::fit`.
 - `setrange_convert.rs`: SetRange/SetFilter values of another type. Entries: `fieldref_setrange_convert`, `record_setrange_convert`.

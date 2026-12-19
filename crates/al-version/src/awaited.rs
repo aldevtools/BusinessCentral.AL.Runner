@@ -129,12 +129,14 @@ pub fn web_service_client_type_measured(target: Option<&Target>) -> Resolved<()>
 }
 
 /// Whether `Base64Convert.ToBase64(InStream, true)` of a temporary table's own Blob field is measured on the target's major:
-/// the reporter of al-runner issue 9322 ran the repro on BC 28.4 (a CR LF at position 77, 138 characters, as the Temp Blob
-/// stream of corpus:"B64 LineBreaks InStream"/ToBase64_InStream100Bytes_TwoLines gives). Measured on 28; another major inherits it
-/// ([`measured_on`]); no target is `None`. The probe that measures 27, 28 and 29 is still to come (assumption
-/// `base-convert-line-breaks-temporary-table-blob`, al-builtins `stream_line_breaks`).
+/// the line breaks of corpus:"STR B64 Blob Holders"/ToBase64_TempTableLocalNotInserted_LineBreaks (a CR LF at position 77,
+/// 138 characters) are the same on BC 27.5, 28.5 and 29.0. Another major inherits the nearest one ([`measured_on`]); no target is `None`
+/// (assumption `base-convert-line-breaks-temporary-table-blob`, al-builtins `stream_line_breaks`).
 pub fn temporary_table_blob_line_breaks_measured(target: Option<&Target>) -> Option<Resolved<()>> {
-    measured_on(&[(Span::major(28), ())], target)
+    measured_on(
+        &[(Span::major(27), ()), (Span::major(28), ()), (Span::major(29), ())],
+        target,
+    )
 }
 
 /// Whether the end of a test under al-runner's own runner with TestIsolation = Function is measured on the target's major:
@@ -359,9 +361,8 @@ mod tests {
     #[test]
     fn the_reporter_measured_majors_inherit_to_the_others() {
         type Measured = fn(Option<&Target>) -> Option<Resolved<()>>;
-        let tables: [(Measured, &str); 3] = [
+        let tables: [(Measured, &str); 2] = [
             (web_service_session_measured, "web service"),
-            (temporary_table_blob_line_breaks_measured, "line breaks"),
             (runner_function_storage_measured, "runner storage"),
         ];
         for (f, name) in tables {
@@ -372,6 +373,16 @@ mod tests {
             }
             assert_eq!(is(f(None)), None, "{name}");
         }
+    }
+
+    #[test]
+    fn the_temporary_table_blob_line_breaks_are_measured_on_27_28_and_29_and_others_inherit() {
+        let at = |v: &str| is(temporary_table_blob_line_breaks_measured(Some(&target(v))));
+        for v in ["27.5", "28.4", "28.5", "29.0"] {
+            assert_eq!(at(v), Some(false), "{v}");
+        }
+        assert_eq!(at("30.0"), Some(true));
+        assert_eq!(is(temporary_table_blob_line_breaks_measured(None)), None);
     }
 
     #[test]
