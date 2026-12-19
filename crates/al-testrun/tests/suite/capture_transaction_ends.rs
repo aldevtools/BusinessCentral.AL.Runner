@@ -163,6 +163,26 @@ fn an_asserterror_rollback_lists_the_writes_it_undid_and_has_the_asserterror_sta
     assert_eq!(line_of(&r, rollback), line_in(&objects, "asserterror begin"));
 }
 
+/// A temporary record's rows are not in the session's store (`Session::rows_in_session_store`), which is what a rollback
+/// undoes: its write is no part of the list. Corpus pin of the rollback: al-language/errors/TestAssertErrorRollback.al:36.
+#[test]
+fn a_rollback_does_not_list_a_write_of_a_temporary_record() {
+    let objects = sender(
+        "B: Record Box; T: Record Box temporary;",
+        "        T.Id := 1;\n        T.Insert();\n        B.Id := 2;\n        B.Insert();\n        asserterror Error('undone');",
+    );
+    let r = run_on_run(&objects);
+    assert_eq!(r.outcome, Outcome::Pass);
+    assert_eq!(
+        timeline(&r),
+        [
+            "0 Insert Box[Int(1)]",
+            "1 Insert Box[Int(2)]",
+            "2 Rollback AssertError undone=[1]",
+        ]
+    );
+}
+
 /// corpus pin: al-language/errors/TestAssertErrorRollback.al:72 (asserts :89-90): only the write after the last commit is
 /// rolled back.
 #[test]
@@ -231,7 +251,10 @@ fn a_successful_guarded_run_is_a_commit_and_a_later_rollback_undoes_nothing_of_i
         ]
     );
     let ends = &events_of(&r).ends;
-    assert_eq!(line_of(&r, &ends[0]), line_in(&objects, "Ok := Codeunit.Run(Codeunit::Keeper);"));
+    assert_eq!(
+        line_of(&r, &ends[0]),
+        line_in(&objects, "Ok := Codeunit.Run(Codeunit::Keeper);")
+    );
 }
 
 /// corpus pin: al-language/record/TestTransactionModelAutoRollback.al:175 (Test07, asserted :186-187): an ignored `Commit()`
@@ -351,7 +374,8 @@ fn a_succeeding_isolated_subscriber_is_a_commit() {
 }
 
 /// corpus pin: al-language/record/TestTxModelReportRun.al:253 (Test12): a report with a request page that raises in its
-/// world commits nothing; the asserterror around the run rolls back after it. Both rollbacks happen, so both are events;
+/// world commits nothing (the corpus writes in `OnAfterGetRecord` of an Integer data item; this run has no Integer table, so
+/// `OnPreReport` writes, inside the same world); the asserterror around the run rolls back after it. Both rollbacks happen, so both are events;
 /// the second undoes nothing new (maintainer, issue 10894, answer 6).
 #[test]
 fn a_report_that_raises_under_asserterror_is_two_rollbacks() {
@@ -359,20 +383,14 @@ fn a_report_that_raises_under_asserterror_is_two_rollbacks() {
 report 50200 "Box Marker"
 {
     ProcessingOnly = true;
-    dataset
-    {
-        dataitem(Loop; Integer)
-        {
-            DataItemTableView = sorting(Number) where(Number = const(1));
-            trigger OnAfterGetRecord()
-            var B: Record Box;
-            begin
-                B.Id := 1;
-                B.Insert();
-                Error('report fails');
-            end;
-        }
-    }
+    dataset { dataitem(Loop; Box) { } }
+    trigger OnPreReport()
+    var B: Record Box;
+    begin
+        B.Id := 1;
+        B.Insert();
+        Error('report fails');
+    end;
     requestpage
     {
         layout { area(Content) { group(Options) { field(Echo; Echo) { ApplicationArea = All; } } } }
@@ -580,7 +598,10 @@ fn a_rollback_after_the_cap_says_its_list_is_incomplete() {
     assert!(e.truncated && e.writes.len() == MAX_RECORD_EVENTS);
     assert_eq!(e.ends.len(), 1, "{:?}", e.ends);
     let rollback = &e.ends[0];
-    assert_eq!((rollback.operation, rollback.by), (TxEndOp::Rollback, TxEndBy::AssertError));
+    assert_eq!(
+        (rollback.operation, rollback.by),
+        (TxEndOp::Rollback, TxEndBy::AssertError)
+    );
     assert_eq!(rollback.seq, MAX_RECORD_EVENTS as u32 + 1);
     assert!(rollback.undone_incomplete);
     let kept: Vec<u32> = e.writes.iter().map(|w| w.seq).collect();
@@ -630,5 +651,8 @@ fn transaction_ends_share_the_one_count() {
     seqs.sort_unstable();
     assert_eq!(seqs, (0..seqs.len() as u32).collect::<Vec<_>>());
     // The commit comes between the two messages.
-    assert!(e.message_seq[0] < e.ends[0].seq && e.ends[0].seq < e.message_seq[1], "{e:?}");
+    assert!(
+        e.message_seq[0] < e.ends[0].seq && e.ends[0].seq < e.message_seq[1],
+        "{e:?}"
+    );
 }

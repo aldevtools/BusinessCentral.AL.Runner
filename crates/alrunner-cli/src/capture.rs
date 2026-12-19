@@ -1,7 +1,7 @@
 //! `captureValues` and `iterationTracking` (ADR-030): what a test's code did, as the JSON of AL Runner v2's `execute`.
 
 use al_testrun::events::CapturedAt;
-use al_vm::{CaptureConfig, ClosedBy, FieldChange, FieldValue, Rendered, WriteEvent};
+use al_vm::{CaptureConfig, ClosedBy, FieldChange, FieldValue, Rendered, TxEndBy, TxEndEvent, TxEndOp, WriteEvent};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeSet;
 
@@ -128,6 +128,44 @@ fn write_event(w: &WriteEvent, c: &CapturedAt, base: u32, files: &dyn Fn(usize, 
     Value::Object(m)
 }
 
+/// What ended a transaction, as clients read it (docs/manual/tool-protocol.md, section 4c).
+fn ended_by(by: TxEndBy) -> &'static str {
+    match by {
+        TxEndBy::Statement => "statement",
+        TxEndBy::GuardedRun => "guardedRun",
+        TxEndBy::FailedCommit => "failedCommit",
+        TxEndBy::IsolatedEvent => "isolatedEvent",
+        TxEndBy::IsolatedSubscriber => "isolatedSubscriber",
+        TxEndBy::AssertError => "assertError",
+        TxEndBy::Run => "run",
+    }
+}
+
+/// One transaction end (al-runner issue 10894 part 3). A rollback has `undone`, and `undoneIncomplete` only when it is true.
+fn end_event(t: &TxEndEvent, c: &CapturedAt, base: u32, files: &dyn Fn(usize, &str) -> Option<String>) -> Value {
+    let mut m = Map::new();
+    m.insert("seq".into(), json!(t.seq));
+    m.insert("kind".into(), json!("transactionEnd"));
+    let rollback = t.operation == TxEndOp::Rollback;
+    m.insert("operation".into(), json!(if rollback { "rollback" } else { "commit" }));
+    m.insert("by".into(), json!(ended_by(t.by)));
+    if rollback {
+        m.insert("undone".into(), json!(t.undone));
+    }
+    if t.undone_incomplete {
+        m.insert("undoneIncomplete".into(), json!(true));
+    }
+    if let Some(scope) = &t.scope {
+        m.insert("scopeName".into(), json!(scope));
+    }
+    if let Some(s) = t.statement {
+        m.insert("statementId".into(), json!(s));
+        place(&mut m, c, s, files);
+    }
+    tag(&mut m, base, t.loop_id, t.iteration);
+    Value::Object(m)
+}
+
 /// `seq` on a value or a message, when the request asked for record events too.
 fn number_of(m: &mut Map<String, Value>, seq: Option<&u32>) {
     if let Some(seq) = seq {
@@ -138,7 +176,8 @@ fn number_of(m: &mut Map<String, Value>, seq: Option<&u32>) {
 /// The capture of one test as v2 puts it into a test result: `capturedValues` with `captureValues`, `loops` with
 /// `iterationTracking`, and (with `iterationTracking`) `messages`, the tagged `Message` calls. The value of a statement that
 /// assigned one field of a record has `field` and `fieldValue` too. Each value and message has
-/// the place of its statement, as a loop has. `recordEvents` with `recordEvents`: the writes of records, and then `seq` on each
+/// the place of its statement, as a loop has. `recordEvents` with `recordEvents`: the writes of records and the transaction ends
+/// in the order of `seq`, and then `seq` on each
 /// value and message. Loop ids are `base` and above, so the ids of a response do not repeat.
 /// `files` names the files (`coverage::AppFiles::absolute`); `None` leaves a place out.
 pub fn json(c: &CapturedAt, cfg: CaptureConfig, base: u32, files: &dyn Fn(usize, &str) -> Option<String>) -> Value {
@@ -152,8 +191,11 @@ pub fn json(c: &CapturedAt, cfg: CaptureConfig, base: u32, files: &dyn Fn(usize,
         if e.truncated {
             out.insert("recordEventsTruncated".into(), json!(true));
         }
-        let writes = e.writes.iter().map(|w| write_event(w, c, base, files)).collect();
-        out.insert("recordEvents".into(), writes);
+        let writes = e.writes.iter().map(|w| (w.seq, write_event(w, c, base, files)));
+        let ends = e.ends.iter().map(|t| (t.seq, end_event(t, c, base, files)));
+        let mut all: Vec<(u32, Value)> = writes.chain(ends).collect();
+        all.sort_by_key(|(seq, _)| *seq);
+        out.insert("recordEvents".into(), all.into_iter().map(|(_, v)| v).collect());
     }
     if cfg.values {
         let values: Vec<Value> = cap

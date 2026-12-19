@@ -593,10 +593,11 @@ impl Session {
             // An `exit` with a value that left the body (al-sema `refuse_assert_error_leaves` turns every other leave into a refusal).
             Ok(_) | Err(Signal::Exit(_)) => Err(Signal::unsupported(ir::ASSERT_ERROR_LEAVE)),
             Err(Signal::Error(mut e)) => {
+                // The statements the error left open are closed first: the record events place the rollback at the
+                // `asserterror` (al-runner issue 10894 part 3). Nothing in between reads the open statements.
+                self.cap_stmt_truncate(open);
                 self.guarded_bodies_leave_pin();
                 self.trapped_error_rollback(&e, crate::records::TrappedRollback::AssertError)?;
-                // The statements the error left open are closed.
-                self.cap_stmt_truncate(open);
                 self.add_top_frame(&mut e);
                 self.catch_error(*e, crate::caught_errors::TrappedBy::AssertError)?;
                 // Temporaries of the body that the error left behind hold nothing alive.

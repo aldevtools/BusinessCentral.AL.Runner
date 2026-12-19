@@ -114,7 +114,7 @@ the store, each with its key, its changed fields and its statement. The wire for
 - **No effect.** The read of the row before a write is not counted as an operation of the store, so the SQL counters AL
   can read are the same. Records taken without the flag do not change, in content or in cost.
 
-## Amendment 2026-12-19: transaction ends (DRAFT, not built yet)
+## Amendment 2026-12-19: transaction ends
 
 Additive, tooling only (ADR-009), al-runner issue 10894 part 3; the maintainer's answers on the issue, 2026-12-19. With
 `recordEvents`, each commit and each rollback that AL code reached in the test is an event of kind `transactionEnd` in the
@@ -128,23 +128,30 @@ same list and the same count (`seq`) as the writes. Capability `recordTransactio
   `TestIsolation = Function`, seeding commits) and is not reported. When ADR-087 step 2 replaces `note_tx_end` and
   `CommitBy`, the log's transaction-end entry calls the same hook; the recorder and the wire stay.
 - **The isolated subscriber.** The rollback of an isolated subscriber that raised puts back a copy of the store
-  (`dispatch.rs`) and does not pass `note_tx_end`. A named function there restores the copy and calls only the recorder hook,
+  (`dispatch.rs`) and does not pass `note_tx_end`. A named function (`Session::undo_isolated_subscriber`, `transactions.rs`)
+  restores the copy and calls only the recorder hook,
   so `tx_log` and `settle_tx_changes` see what they saw before. It is the one transaction end outside the owner: ADR-087
   risk 2 ("an effect that does not reach the log") names this gap, and moving it to the owner belongs to ADR-087.
 - **`RollbackBy::FailedCommit`** (additive): a guarded run that fails at its own commit (a deferred duplicate Insert) is told
   apart from a report's rollback. Every other reader treats it as `OtherInRun`, so no answer changes.
-- **What a rollback undid.** A rollback lists the `seq` of the writes it undid, as the recorder saw them reach the store;
-  the client does not compute it, because a guarded run and an isolated subscriber have transactions of their own. When the
-  bound of events dropped some of those writes, the event says its list is incomplete. A rollback that undoes nothing new
-  (an asserterror around a report that already rolled back) is an event with an empty list.
-- **Not reported:** a TryFunction, which never ends a transaction; a background session's ends, which no corpus test pins
-  yet (a probe is welcome; the event follows its pin).
+- **What a rollback undid.** A rollback lists the `seq` of the writes it undid: the writes to the session's store (not a
+  temporary record's, not a CRM connection's) since the end before, that the store kept (`ok`). The client does not compute
+  it, because a guarded run and an isolated subscriber have transactions of their own. When the bound of events dropped
+  some of those writes, the event says its list is incomplete (`undoneIncomplete`). A rollback that undoes nothing new (an
+  asserterror around a report that already rolled back) is an event with an empty list.
+- **The place.** The statement that ended the transaction; of an asserterror, the `asserterror` statement: `op_assert`
+  closes the statements the error left open before it rolls back.
+- **The bound (open point on the issue).** The ends have a bound of their own, equal to that of the writes, so an end
+  after the writes' bound is still kept and `seq` counts on. This is proposal (a) on al-runner issue 10894; the maintainer
+  has not answered on the bound yet.
+- **Not reported:** a TryFunction, which never ends a transaction; a background session's ends
+  (`Session::background_session`), which no corpus test pins yet (a probe is welcome; the event follows its pin).
 - **No effect.** The hook reads no store and changes no count; without the flag it is the same `capture.is_some()` check as
   the write hooks.
 
 ## Conformance
 
-`crates/al-testrun/tests/suite/capture.rs` (values, parameters, callee scopes, loop passes and tags, nesting across calls and
+`crates/al-testrun/tests/suite/capture_transaction_ends.rs` (the transaction ends); `crates/al-testrun/tests/suite/capture.rs` (values, parameters, callee scopes, loop passes and tags, nesting across calls and
 `closedBy`, an error through a loop, each flag alone, the bound) and `capture_assigned_field.rs` and `capture_enum.rs` beside it (the assigned field, the Enum values); `crates/alrunner-cli/src/capture.rs` (the JSON shapes);
 `crates/alrunner-cli/tests/serve.rs` (`execute` with both flags against the example of v2's documentation, and `runTests`
 lines).
