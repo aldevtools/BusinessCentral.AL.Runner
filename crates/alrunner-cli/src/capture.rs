@@ -492,6 +492,14 @@ mod tests {
                  "scopeName": "OnRun", "statementId": 12, "file": "/w/a.al", "line": 5, "column": 9, "loop": 7, "iteration": 2}
             ])
         );
+        // Ends past their own bound are missing: the line says so apart from the writes (maintainer, issue 10894, the bound).
+        c.events = Some(RecordEvents {
+            ends_truncated: true,
+            ..Default::default()
+        });
+        let j = json(&c, events, 7, &labels);
+        assert_eq!(j["transactionEndsTruncated"], json!(true));
+        assert!(j.get("recordEventsTruncated").is_none(), "{j}");
         let names: Vec<Value> = [
             TxEndBy::Statement,
             TxEndBy::GuardedRun,

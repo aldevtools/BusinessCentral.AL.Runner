@@ -585,7 +585,9 @@ codeunit 50211 "Session Tests"
 }
 
 /// Past `MAX_RECORD_EVENTS` writes are dropped and `seq` counts on. A rollback after that still comes, lists the writes the
-/// line has and says that its list is incomplete (maintainer, issue 10894, answer 4).
+/// line has and says that its list is incomplete (maintainer, issue 10894, answer 4). The ends have a bound of their own
+/// (maintainer, issue 10894, the bound: proposal (a)), so only the writes are marked as missing, and the kept end's `seq`
+/// comes after that of every kept write: a dropped write still uses up its `seq`.
 #[test]
 fn a_rollback_after_the_cap_says_its_list_is_incomplete() {
     let body = format!(
@@ -596,6 +598,7 @@ fn a_rollback_after_the_cap_says_its_list_is_incomplete() {
     assert_eq!(r.outcome, Outcome::Pass);
     let e = events_of(&r);
     assert!(e.truncated && e.writes.len() == MAX_RECORD_EVENTS);
+    assert!(!e.ends_truncated);
     assert_eq!(e.ends.len(), 1, "{:?}", e.ends);
     let rollback = &e.ends[0];
     assert_eq!(
@@ -603,9 +606,28 @@ fn a_rollback_after_the_cap_says_its_list_is_incomplete() {
         (TxEndOp::Rollback, TxEndBy::AssertError)
     );
     assert_eq!(rollback.seq, MAX_RECORD_EVENTS as u32 + 1);
+    assert!(e.writes.iter().all(|w| w.seq < rollback.seq));
     assert!(rollback.undone_incomplete);
     let kept: Vec<u32> = e.writes.iter().map(|w| w.seq).collect();
     assert_eq!(rollback.undone, kept);
+}
+
+/// More ends than `MAX_RECORD_EVENTS`: the ends past their own bound are dropped, and the events say that transaction ends are
+/// missing, apart from the writes, so a client does not read "no more ends" as "nothing was rolled back" (maintainer, issue
+/// 10894, the bound). A dropped end still uses up its `seq`. Each `Commit()` is a commit: corpus pin
+/// al-language/record/TestTransactionModelAutoRollback.al:148 (Test06).
+#[test]
+fn ends_past_their_bound_are_dropped_and_said_to_be_missing() {
+    let body = format!(
+        "        for i := 1 to {} do\n            Commit();\n        B.Id := 1;\n        B.Insert();",
+        MAX_RECORD_EVENTS + 1
+    );
+    let r = run_on_run(&sender("B: Record Box; i: Integer;", &body));
+    assert_eq!(r.outcome, Outcome::Pass);
+    let e = events_of(&r);
+    assert!(e.ends_truncated && e.ends.len() == MAX_RECORD_EVENTS);
+    assert!(!e.truncated && e.writes.len() == 1);
+    assert_eq!(e.writes[0].seq, MAX_RECORD_EVENTS as u32 + 1);
 }
 
 /// Without the flag there is nothing; with it, the ends are in the one count with the values and messages.
