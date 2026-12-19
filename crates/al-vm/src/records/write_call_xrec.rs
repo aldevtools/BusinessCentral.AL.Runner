@@ -645,7 +645,7 @@ impl WriteCall {
             if let Ok(mut xs) = x.try_borrow_mut()
                 && matches!(xs.unpinned_buffer, None | Some(XREC_OF_INSERT_DELETE_CALL))
             {
-                xs.fields = fields.clone().into();
+                xs.fields = fields.clone();
             }
         }
     }
