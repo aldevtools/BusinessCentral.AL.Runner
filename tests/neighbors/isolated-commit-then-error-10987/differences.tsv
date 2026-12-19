@@ -1,0 +1,2 @@
+# key	entry
+NB IsoCommit Tests::CommitThenErrorKeepsTheCommittedRow	ASSUMED isolated-subscriber-commit-kept (corpus PR 2400)
