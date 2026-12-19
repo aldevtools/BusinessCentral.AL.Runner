@@ -3,8 +3,8 @@
 //! `visible-names-row-field-reads-yes`; `freeze_visible` evaluates them at open, and before BC 29
 //! raises the client error for such a Card).
 use super::auto_format_writer_cell::ControlRead;
-use super::*;
 use super::blank_record::NoRow;
+use super::*;
 use crate::platform::relation_field_no_readers as rfn;
 
 impl Session {

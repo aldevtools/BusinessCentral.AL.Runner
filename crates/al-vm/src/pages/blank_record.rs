@@ -11,6 +11,7 @@
 //! - R3, a new row: a list-like page (List, Worksheet, ListPlus with a repeater) whose repeater is editable and whose InsertAllowed is not
 //!   false runs the landing a second time, without a second OnFindRecord, and stands on the new row. A repeater with Editable false
 //!   (literal or variable) or InsertAllowed = false stays blank after one run.
+//!
 //! The error an OnNewRecord raises while landing (`Held`) is served by `open/new_record_error.rs` (phase 2 of the design); the calls on
 //! the blank record (First, Next, New, SetValue) keep the answers they had (phase 3).
 use super::*;

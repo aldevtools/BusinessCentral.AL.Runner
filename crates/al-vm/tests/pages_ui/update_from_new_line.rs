@@ -146,6 +146,6 @@ fn an_empty_worksheet_without_insert_runs_on_a_blank_record() {
 
 #[test]
 fn an_empty_worksheet_without_insert_whose_repeater_editable_is_false_runs_once_on_a_blank_record() {
-    // assumption blank-row-repeater-editable (corpus branch p1218-blank-row-editable, W_E5): one run, as for a List.
+    // assumption blank-record-landing (corpus branch p1218-blank-row-editable, W_E5): one run, as for a List.
     assert_eq!(run("NoInsEditable"), ":N:/0;C:/0;");
 }
