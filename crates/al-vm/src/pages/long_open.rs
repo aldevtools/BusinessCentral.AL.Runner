@@ -10,7 +10,6 @@
 //! Entry points: `open_row_columns` (the columns the open's loop runs per row), `run_open_tail_columns` (the two runs after
 //! the row's last reads).
 
-use super::state::LookupKind;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
@@ -48,30 +47,25 @@ impl Session {
     ///   variable, without OnFindRecord and OnNextRecord; with both of them only opened for view; without OnAfterGetCurrRecord
     ///   only opened for edit, with the blank line, without them.
     fn long_open_columns(&mut self, st: &St, opening: bool) -> Result<Option<Vec<usize>>, Signal> {
-        let (route_view, route_edit, route_lookup, new_line) = {
+        let (own_page, new_line) = {
             let s = st.borrow();
-            let test = s.opened_by_test && !s.modal && !s.lookup && s.host.is_none() && s.parts.is_empty();
-            (
-                test && s.mode == PageMode::View,
-                test && s.mode == PageMode::Edit,
-                s.modal && s.lookup && s.lookup_kind == LookupKind::Variable && s.host.is_none() && s.parts.is_empty(),
-                s.new_line,
-            )
+            (s.host.is_none() && s.parts.is_empty(), s.new_line)
         };
         let (agr, agcr) = (
             self.declares(st, "onaftergetrecord"),
             self.declares(st, "onaftergetcurrrecord"),
         );
         let (find, next) = (self.declares(st, "onfindrecord"), self.declares(st, "onnextrecord"));
-        let route_ok = match (agcr, find && next, !find && !next) {
-            (true, false, true) => route_view || route_edit || route_lookup,
-            (true, true, false) => route_view && !new_line,
-            (false, false, true) => route_edit && new_line,
+        // The way the page was opened (OpenView, OpenEdit, a lookup variable, RunModal, Page.Run) does not decide the reads.
+        let triggers_ok = match (agcr, find && next, !find && !next) {
+            (true, false, true) | (true, true, false) => true,
+            (false, false, true) => new_line,
             _ => false,
         };
         let rec = self.page_rec(st);
         if !(opening
-            && route_ok
+            && own_page
+            && triggers_ok
             && agr
             && self.is_list_page(st)
             && self.has_source(st)

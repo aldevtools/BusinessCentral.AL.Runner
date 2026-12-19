@@ -634,8 +634,9 @@ impl Session {
         true
     }
 
-    /// The expression columns of the repeater, but those the page keeps across its refreshes (`kept_controls`) and elements of a
-    /// page array: the page's own controls, and with `extensions` those of its page extensions too. The one filter of
+    /// The expression columns of the repeater, but those the page keeps across its refreshes (`kept_controls`), elements of a
+    /// page array and a control with `Visible = false` (the client never runs a column it does not show; `Visible = <variable>`
+    /// is a column; corpus branch p1219-long-open-facts, the Visible cells): the page's own controls, and with `extensions` those of its page extensions too. The one filter of
     /// `row_expr_controls` (the open's rows, own controls) and of `long_view.rs` (the walk's rows, probe cells walk steps 1a and
     /// LastOnLongListFnColumnCounts.al: a column of a page extension runs as the page's own does).
     pub(super) fn expression_columns(&mut self, st: &St, extensions: bool) -> Vec<usize> {
@@ -649,6 +650,7 @@ impl Session {
                     && (extensions || c.owner.is_none())
                     && c.array_element.is_none()
                     && !kept.contains(&i)
+                    && !matches!(c.prop("visible"), Some(ir::PropVal::Lit(v)) if v.trim().eq_ignore_ascii_case("false"))
                     && self.in_repeater(st, i)
             })
             .collect()
