@@ -464,8 +464,8 @@ impl Session {
             let (_, finals) = match called {
                 Err(Signal::Error(e)) if isolate => {
                     // The subscriber's own transaction is gone with its writes, and so are its writes of demo tables (al-runner
-                    // issue 9277). Put back as they were, not rolled back to the last commit: `isolate` reads pending rows only.
-                    // What it committed itself stays in the measured shape (`isolated_commit.rs`).
+                    // issue 9277): the save of the last Commit while it ran, or its start (`isolated_commit.rs`, the one owner
+                    // of every isolated subscriber's restore, a nested one's too).
                     let frame = isolated_frame.expect("frame pushed when isolating");
                     (self.store, self.demo_written) = self.isolated_subscriber_restore(frame);
                     self.tx.phase = phase;

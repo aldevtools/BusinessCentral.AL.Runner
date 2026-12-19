@@ -14,12 +14,21 @@ use std::collections::BTreeSet;
 pub(crate) struct DemoWritten {
     now: BTreeSet<u32>,
     committed: BTreeSet<u32>,
+    /// How many demo writes were noted, a table already written included (`isolated_commit.rs`: a write during an isolated
+    /// subscriber invocation).
+    notes: u64,
 }
 
 impl DemoWritten {
     /// The running test's own code wrote demo table `object` (object index).
     pub(crate) fn note(&mut self, object: u32) {
         self.now.insert(object);
+        self.notes += 1;
+    }
+
+    /// How many demo writes were noted so far.
+    pub(crate) fn notes(&self) -> u64 {
+        self.notes
     }
 
     /// Whether a write of demo table `object` by the running test stands.
@@ -42,10 +51,5 @@ impl DemoWritten {
 
     pub(crate) fn rollback(&mut self) {
         self.now = self.committed.clone();
-    }
-
-    /// Whether the written demo tables that stand are those of `other` (`isolated_commit.rs`: no demo write since).
-    pub(crate) fn same_writes(&self, other: &DemoWritten) -> bool {
-        self.now == other.now
     }
 }

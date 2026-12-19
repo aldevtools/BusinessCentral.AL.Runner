@@ -1,19 +1,20 @@
-//! What the error of an isolated event's subscriber puts back when the subscriber committed (al-runner issue 10987).
+//! What the error of an isolated event's subscriber puts back (al-runner issue 10987).
 //!
 //! An isolated event runs each subscriber in its own transaction, and a subscriber's error is swallowed with its writes
-//! (`Session::raise_to_subscribers`, corpus:"Test Isolated Event Sub Error"). On main the error puts back the store and
-//! the demo writes saved when the subscriber started. Business Central keeps what the subscriber committed: a subscriber
-//! that inserts row 1, calls `Commit()`, inserts row 2 and raises leaves row 1 and not row 2, and the caller sees no
-//! error (corpus PR 2400, `TransactionEndShapes.al`, `CommitThenError_RowsAfterTheEvent`, the same on BC 27.5, 28.5 and
-//! 29.0; assumption `isolated-subscriber-commit-kept` until it is pinned).
+//! (`Session::raise_to_subscribers`, corpus:"Test Isolated Event Sub Error"). Business Central's rule: the error undoes
+//! exactly the writes since the last Commit, and every Commit is durable (corpus PR 2400, `TransactionEndShapes.al`,
+//! `CommitThenError_RowsAfterTheEvent`; draft corpus PR 2405, `TransactionBoundaryShapes.al`, the H cells, the same on BC
+//! 27.5, 28.5 and 29.0; assumption `isolated-subscriber-commit-kept` until they are pinned). The cells vary where the
+//! Commit runs (in a helper, levels down: H1), what was written before it (none, a Modify, a Delete, one to five rows, a
+//! trigger's write to a second table: H2), the other subscribers of the raise (the rollback is done before the next one
+//! runs: H3), a nested isolated event (its Commit is durable for the outer subscriber too: H4), rows the caller committed
+//! (H5) and the error and publisher route (a helper, a table trigger, inside a used Codeunit.Run: H6).
 //!
-//! One frame per isolated subscriber that runs holds the save from its start. Every transaction end inside it reaches
-//! [`Session::isolated_subscriber_tx_end`]. Its own `Commit()` saves the committed store beside the start, in the measured
-//! shape only: one isolated subscriber runs, the end is a `Commit()` statement in its own body, and it is the first end
-//! inside it. The error takes the committed store only when no demo table write stands, and the demo writes from the
-//! start ([`Session::isolated_subscriber_restore`]). Every other shape (a second commit, a commit in a procedure it calls
-//! or in a guarded run, a nested isolated event, a rollback inside it, a demo table write) is not measured and keeps
-//! main's answer, the save from its start.
+//! The owner: one frame per isolated subscriber invocation that runs, nested ones included, holds the save from its start
+//! and, after any Commit while it runs, the save at that Commit ([`Session::isolated_subscriber_tx_end`]). Its error puts
+//! back the save of its last Commit, or the start when none ran ([`Session::isolated_subscriber_restore`], every restore
+//! of a subscriber error). No cell reaches the runner's own demo-table bookkeeping (`records/demo_written.rs`): a write of a
+//! demo table during the invocation keeps the answer from before, the save from its start.
 
 use crate::Session;
 use crate::records::demo_written::DemoWritten;
@@ -23,23 +24,14 @@ use al_data::memory::MemStore;
 /// The store and the demo writes an isolated subscriber's error puts back.
 pub(crate) type Saved = (MemStore, DemoWritten);
 
-/// The transaction ends inside a running isolated subscriber.
-enum Ends {
-    /// None yet.
-    None,
-    /// One, the measured `Commit()`: the store after it.
-    Committed(Box<MemStore>),
-    /// Another shape: its error puts back the save from its start, as on main.
-    Unmeasured,
-}
-
-/// One isolated subscriber that runs (`EventState::isolated_subscribers`).
+/// One isolated subscriber invocation that runs (`EventState::isolated_subscribers`).
 pub(crate) struct IsolatedFrame {
-    /// The save from its start: what its error puts back on main.
+    /// The save from its start: what its error puts back when no Commit ran while it ran.
     start: Saved,
-    /// The length of `Session::call_stack` while its own body runs.
-    depth: usize,
-    ends: Ends,
+    /// The save at the last Commit that ran while it ran.
+    committed: Option<Box<Saved>>,
+    /// `DemoWritten::notes` at its start: a later count is a demo write during the invocation.
+    demo_notes: u64,
 }
 
 impl Session {
@@ -47,13 +39,12 @@ impl Session {
     /// (`None`: the event is not isolated for it, and nothing is pushed).
     pub(crate) fn isolated_subscriber_enter(&mut self, start: Option<Saved>) {
         if let Some(start) = start {
-            let depth = self.call_stack.len() + 1;
-            let frame = IsolatedFrame {
+            let demo_notes = self.demo_written.notes();
+            self.events.isolated_subscribers.push(IsolatedFrame {
                 start,
-                depth,
-                ends: Ends::None,
-            };
-            self.events.isolated_subscribers.push(frame);
+                committed: None,
+                demo_notes,
+            });
         }
     }
 
@@ -65,32 +56,28 @@ impl Session {
         }
     }
 
-    /// What the error of the subscriber of `frame` puts back: in the measured shape the store after its `Commit()` (corpus
-    /// PR 2400, `CommitThenError_RowsAfterTheEvent`) with the demo writes from its start, which no demo write changed;
-    /// else the save from its start, as on main.
+    /// What the error of the subscriber of `frame` puts back: the save of the last Commit that ran while it ran (draft corpus
+    /// PR 2405, the H cells), else the save from its start. A demo table write during the invocation keeps the save from
+    /// its start, as before (no cell).
     pub(crate) fn isolated_subscriber_restore(&self, frame: IsolatedFrame) -> Saved {
-        let (store, demo) = frame.start;
-        match frame.ends {
-            Ends::Committed(committed) if demo.same_writes(&self.demo_written) => {
+        match frame.committed {
+            Some(committed) if self.demo_written.notes() == frame.demo_notes => {
                 assume(Assumption::IsolatedSubscriberCommitKept);
-                (*committed, demo)
+                *committed
             }
-            _ => (store, demo),
+            _ => frame.start,
         }
     }
 
-    /// A transaction ended while isolated subscribers may run (`Session::note_tx_end`, after the store committed or rolled
-    /// back); `statement`: a commit by an AL `Commit()` statement. The store after it is saved when exactly one isolated
-    /// subscriber runs, the end is a `Commit()` statement in its own body, and it is the first end inside it; any other end
-    /// marks every running frame as not measured.
-    pub(crate) fn isolated_subscriber_tx_end(&mut self, statement: bool) {
-        let depth = self.call_stack.len();
-        match &mut self.events.isolated_subscribers[..] {
-            [] => {}
-            [only] if statement && only.depth == depth && matches!(only.ends, Ends::None) => {
-                only.ends = Ends::Committed(Box::new(self.store.clone()));
+    /// A transaction ended (`Session::note_tx_end`, after the store committed or rolled back); `commit`: by a commit. A
+    /// Commit is durable for every isolated subscriber that runs, the nested ones and those around them (H4a, H4c): each
+    /// frame takes the save at it. A rollback changes no save.
+    pub(crate) fn isolated_subscriber_tx_end(&mut self, commit: bool) {
+        if commit && !self.events.isolated_subscribers.is_empty() {
+            let saved = (self.store.clone(), self.demo_written.clone());
+            for frame in &mut self.events.isolated_subscribers {
+                frame.committed = Some(Box::new(saved.clone()));
             }
-            frames => frames.iter_mut().for_each(|f| f.ends = Ends::Unmeasured),
         }
     }
 }
