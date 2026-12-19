@@ -27,6 +27,7 @@ mod part_kept_view;
 mod refresh;
 mod row_keyed;
 mod stages;
+mod window_find;
 pub use after_go_to_key::AfterGoToKey;
 pub use calls_after_open::{AfterOpenCall, CallsAfterOpen};
 pub use close::{CloseOutcome, veto_error};
@@ -503,6 +504,8 @@ pub struct PageState {
     pub field_captions_action_save: ActionSaveCaptions,
     /// Primary keys of the rows a repeater page has populated (its window).
     pub window: Vec<WindowRow>,
+    /// Where `window_at` found its last row (`window_find.rs`).
+    window_found: std::cell::Cell<usize>,
     /// The window holds the rows from the first row of the view on, with none missing: the page
     /// opened on its first row, or read on from there. A GoToKey reads on in blocks only then.
     pub window_from_start: bool,
