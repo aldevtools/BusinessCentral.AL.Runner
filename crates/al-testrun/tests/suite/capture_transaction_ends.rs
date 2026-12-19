@@ -12,7 +12,7 @@ use al_sema::AppKind;
 use al_testrun::Outcome;
 use al_testrun::isolation::TestIsolation;
 use al_testrun::runtime::{CorpusRuntime, RunOptions, SuiteRun, TestResult};
-use al_vm::{CaptureConfig, MAX_RECORD_EVENTS, RecordEvents, TxEndBy, TxEndEvent, TxEndOp, WriteEvent};
+use al_vm::{CaptureConfig, ClosedBy, MAX_RECORD_EVENTS, RecordEvents, TxEndBy, TxEndEvent, TxEndOp, WriteEvent};
 
 const EVENTS: CaptureConfig = CaptureConfig {
     values: false,
@@ -30,9 +30,18 @@ table 50200 Box
 }
 "#;
 
-/// Every result of a run of `objects` (with `TABLES`): the `OnRun` of codeunit `Sender` with `execute`, else the test
-/// codeunits.
+/// Every result of a run of `objects` (with `TABLES`) with the record events: the `OnRun` of codeunit `Sender` with
+/// `execute`, else the test codeunits.
 fn run_all(objects: &str, execute: bool, opts: RunOptions) -> Vec<TestResult> {
+    let opts = RunOptions {
+        capture: EVENTS,
+        ..opts
+    };
+    run_capturing(objects, execute, opts)
+}
+
+/// Every result of a run of `objects` (with `TABLES`) with the capture `opts` names.
+fn run_capturing(objects: &str, execute: bool, opts: RunOptions) -> Vec<TestResult> {
     let code = [TABLES, objects].concat();
     let rt = CorpusRuntime::try_run_suites_with(
         vec![app("a", &[], code)],
@@ -47,15 +56,18 @@ fn run_all(objects: &str, execute: bool, opts: RunOptions) -> Vec<TestResult> {
             runner: None,
             driver: None,
         }],
-        &RunOptions {
-            execute,
-            capture: EVENTS,
-            ..opts
-        },
+        &RunOptions { execute, ..opts },
     )
     .expect("the run starts");
     rt.results().to_vec()
 }
+
+/// The values, the loops and the record events.
+const ALL: CaptureConfig = CaptureConfig {
+    values: true,
+    loops: true,
+    events: true,
+};
 
 /// A codeunit `Sender` whose `OnRun` has the variables `vars` and the statements `body`, each line of `body` on its own line.
 fn sender(vars: &str, body: &str) -> String {
@@ -637,33 +649,12 @@ fn transaction_ends_share_the_one_count() {
         "B: Record Box;",
         "        B.Id := 1;\n        B.Insert();\n        Message('one');\n        Commit();\n        Message('two');",
     );
-    let all = CaptureConfig {
-        values: true,
-        loops: true,
-        events: true,
+    let all = RunOptions {
+        capture: ALL,
+        ..RunOptions::default()
     };
-    let code = [TABLES, objects.as_str()].concat();
-    let rt = CorpusRuntime::try_run_suites_with(
-        vec![app("a", &[], code)],
-        vec![AppKind::Workspace],
-        &[Default::default()],
-        &Default::default(),
-        None,
-        Default::default(),
-        &[SuiteRun {
-            name: String::new(),
-            app: Some(0),
-            runner: None,
-            driver: None,
-        }],
-        &RunOptions {
-            execute: true,
-            capture: all,
-            ..RunOptions::default()
-        },
-    )
-    .expect("the run starts");
-    let r = &rt.results()[0];
+    let results = run_capturing(&objects, true, all);
+    let r = &results[0];
     assert_eq!(r.outcome, Outcome::Pass);
     let e = events_of(r);
     let mut seqs: Vec<u32> = e.writes.iter().map(|w| w.seq).collect();
@@ -677,4 +668,91 @@ fn transaction_ends_share_the_one_count() {
         e.message_seq[0] < e.ends[0].seq && e.ends[0].seq < e.message_seq[1],
         "{e:?}"
     );
+}
+
+/// corpus pin: al-language/events/binding-senders/DbtEvents.al:897 (`Error_AfterInsert`, asserted :916): an Insert whose
+/// `OnAfterInsertEvent` subscriber raises is rolled back by the asserterror around it (count 0). The row reached the
+/// store before the subscriber raised, so the write is `ok: false` and the rollback lists it all the same.
+#[test]
+fn a_rollback_lists_a_failed_write_whose_row_reached_the_store() {
+    let objects = [
+        "codeunit 50212 \"After Insert Fails\"\n{\n    [EventSubscriber(ObjectType::Table, Database::Box, 'OnAfterInsertEvent', '', false, false)]\n    local procedure Fail(var Rec: Record Box; RunTrigger: Boolean)\n    begin\n        Error('after insert fails');\n    end;\n}\n",
+        &sender("B: Record Box;", "        B.Id := 1;\n        asserterror B.Insert(true);"),
+    ]
+    .concat();
+    let r = run_on_run(&objects);
+    assert_eq!(r.outcome, Outcome::Pass);
+    assert_eq!(
+        timeline(&r),
+        ["0 Insert Box[Int(1)] failed", "1 Rollback AssertError undone=[0]"]
+    );
+}
+
+/// A table whose OnModify trigger refuses the row with Id 2.
+const REFUSING: &str = r#"
+table 50201 Refusing
+{
+    fields { field(1; Id; Integer) { } field(2; Note; Text[20]) { } }
+    keys { key(PK; Id) { } }
+    trigger OnModify()
+    begin
+        if Id = 2 then
+            Error('modify refused');
+    end;
+}
+"#;
+
+/// A ModifyAll that wrote row 1 and then raised in the trigger of row 2: its row reached the store, so the asserterror's
+/// rollback lists it although the call failed. No corpus test pins the rollback of a ModifyAll that raises part way: the
+/// nearest pins raise at the first row (al-language/events/binding-senders/DbtEvents.al:711 `ModifyAll_ErrorRollback`,
+/// asserted :730; al-language/errors/error-texts/ErTTriggerErrors.al:126). The rollback of every write since the last
+/// commit is pinned by al-language/errors/TestAssertErrorRollback.al:154 (two inserts, asserted :169-170).
+#[test]
+fn a_rollback_lists_a_modify_all_that_raised_part_way() {
+    let objects = [
+        REFUSING,
+        &sender(
+            "R: Record Refusing;",
+            "        R.Id := 1;\n        R.Insert();\n        R.Id := 2;\n        R.Insert();\n        Commit();\n        asserterror R.ModifyAll(Note, 'x', true);",
+        ),
+    ]
+    .concat();
+    let r = run_on_run(&objects);
+    assert_eq!(r.outcome, Outcome::Pass);
+    assert_eq!(
+        timeline(&r),
+        [
+            "0 Insert Refusing[Int(1)]",
+            "1 Insert Refusing[Int(2)]",
+            "2 Commit Statement",
+            "3 ModifyAll Refusing[] failed",
+            "4 Rollback AssertError undone=[3]",
+        ]
+    );
+    assert_eq!(events_of(&r).writes[3].rows, Some(1));
+}
+
+/// The loop an error left inside an asserterror ends there (an error went through it), before the rollback: the rollback
+/// has the `asserterror` as its statement and no loop or pass of the loop inside it, and the loop is `Unfinished`, not
+/// ended later with the routine. Corpus pin of the rollback: al-language/errors/TestAssertErrorRollback.al:198 (writes
+/// inside the asserterror body).
+#[test]
+fn an_asserterror_rollback_has_no_loop_of_its_body() {
+    let objects = sender(
+        "B: Record Box; i: Integer;",
+        "        asserterror begin\n            for i := 1 to 3 do begin\n                B.Id := i;\n                B.Insert();\n                Error('undone');\n            end;\n        end;",
+    );
+    let opts = RunOptions {
+        capture: ALL,
+        ..RunOptions::default()
+    };
+    let mut results = run_capturing(&objects, true, opts);
+    let r = results.remove(0);
+    assert_eq!(r.outcome, Outcome::Pass);
+    let rollback = &events_of(&r).ends[0];
+    assert_eq!(line_of(&r, rollback), line_in(&objects, "asserterror begin"));
+    assert_eq!((rollback.loop_id, rollback.iteration), (None, None));
+    let loops = &r.captured.as_ref().expect("a capture").captured.loops;
+    assert_eq!(loops.len(), 1, "{loops:?}");
+    assert_eq!(loops[0].closed_by, ClosedBy::Unfinished);
 }
