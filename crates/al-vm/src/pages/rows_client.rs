@@ -58,12 +58,12 @@ impl Session {
             return Ok(());
         }
         // The function columns of a list whose `Last` walked them run after the row's last read and after the current-record
-        // trigger (probe cells LastOnLongListFnColumnCounts.al: Previous, Next and First after Last log `R<p>;R<p>;F<p>;C<p>;F<p>`).
+        // trigger on every step onto a held row (probe cells LastOnLongListFnColumnCounts.al: Previous, Next and First after Last log
+        // `R<p>;R<p>;F<p>;C<p>;F<p>`; LastOnLongListStepsAfterLast.al: GoToKey, GoToRecord and a second Last the same).
         let columns = st
             .borrow()
             .last_walk
             .as_ref()
-            .filter(|w| w.on_move)
             .map_or_else(Vec::new, |w| w.columns.clone());
         self.reread_held_row(st, target)?;
         self.populate_current_pair_first(st)?;

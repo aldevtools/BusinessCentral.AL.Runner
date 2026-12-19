@@ -74,14 +74,11 @@ impl Session {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LastLongListCode);
             }
         }
-        let steps_measured = walked.is_some() && self.steps_after_last_measured(st, &columns);
         {
             let mut s = st.borrow_mut();
             s.last_walk = (!columns.is_empty()).then(|| LastWalk {
                 columns: columns.clone(),
                 past_main_block: new_rows >= Self::WINDOW,
-                steps_measured,
-                on_move: false,
             });
             // The walk noted the value every row it read showed; Previous, Next and First after it note the row they go to.
             s.row_exprs_live |= !columns.is_empty();
@@ -115,15 +112,6 @@ impl Session {
         self.current_record_trigger(st, before)?;
         self.note_current_row_exprs(st, &columns)?;
         Ok(Some(true))
-    }
-
-    /// The page of the cells of the steps after a walk (LastOnLongListStepsAfterLast.al): opened for view, `Editable = false`, every
-    /// function column its own (no page extension's). A second `Last` and GoToKey and GoToRecord are served on it; on every other
-    /// page they keep main's answer (no cell measures them).
-    fn steps_after_last_measured(&mut self, st: &St, columns: &[usize]) -> bool {
-        st.borrow().mode == PageMode::View
-            && self.says_editable_false(st)
-            && columns == self.expression_columns(st, false)
     }
 
     /// What the client does when the walk of an editable list reaches the blank line: the function columns on the empty record,
@@ -508,26 +496,7 @@ impl Session {
 /// The steps after the walk of a `Last` (assumption `last-long-list-code`): a second `Last`, GoToKey and GoToRecord, and the
 /// calls that keep main's answer there.
 impl Session {
-    /// GoToKey and GoToRecord of a TestPage: after the walk of a `Last` on the page of the cells, the scan runs the walk's function
-    /// columns on every row it reads (LastOnLongListStepsAfterLast.al: `R<j>;R<j>;F<j>;C<j>;F<j>`, also at 21 to 39 rows).
-    pub(super) fn page_go_to_key_walking(&mut self, st: &St, key: &mut [Value]) -> Result<Value, Signal> {
-        let runs = st.borrow().last_walk.as_ref().is_some_and(|w| w.steps_measured);
-        self.with_walk_columns(st, runs, |s| s.page_go_to_key(st, key))
-    }
-
-    /// Runs `f` with the function columns of the page's `Last` walk running on every row it reads (`runs`), or none.
-    pub(super) fn with_walk_columns<T>(&mut self, st: &St, runs: bool, f: impl FnOnce(&mut Self) -> T) -> T {
-        if let Some(w) = st.borrow_mut().last_walk.as_mut() {
-            w.on_move = runs;
-        }
-        let r = f(self);
-        if let Some(w) = st.borrow_mut().last_walk.as_mut() {
-            w.on_move = false;
-        }
-        r
-    }
-
-    /// `Last` on the last row of a view the client holds whole, longer than one window, with no blank line below it: Yes, nothing
+    /// `Last` on the last row of a view the client holds whole, of at least one window, with no blank line below it: Yes, nothing
     /// read (probe cells LastOnLongListStepsAfterLast.al: a second `Last` at 21, 30, 39, 40 and 41 rows, with and without function
     /// columns; the cells with Next, Editable() and control reads between). Read from the window and the cursor, not from how the
     /// rows were read.
@@ -542,40 +511,12 @@ impl Session {
             && !s.dirty
             && !s.new_line
             && s.window_eof
-            && s.window_whole
-            && s.window.len() > Self::WINDOW
+            && s.window_from_start
+            && s.window.len() >= Self::WINDOW
             && s.window.last().is_some_and(|w| Self::same_key(&w.key, &key));
         if on_last {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LastLongListCode);
         }
         Ok(on_last)
-    }
-
-    /// A walk past main's block (main refuses that `Last`) on a page the cells of the steps do not measure (a page extension's
-    /// column, an editable page): the GoToKey and GoToRecord calls of the step are not pinned.
-    pub(super) fn refuse_go_to_after_unmeasured_walk(&self, st: &St) -> Result<(), Signal> {
-        if st
-            .borrow()
-            .last_walk
-            .as_ref()
-            .is_some_and(|w| w.past_main_block && !w.steps_measured)
-        {
-            return unsupported(
-                "GoToKey or GoToRecord after Last walked a list with a function column of an editable page or of a page extension (not pinned)",
-            );
-        }
-        Ok(())
-    }
-
-    /// The way back to the row a FindFirstField, FindNextField or FindPreviousField started on, of a list whose `Last` walked past
-    /// main's block: no cell measures the calls of that step (the GoToKey cells of LastOnLongListStepsAfterLast.al are the test's
-    /// own steps).
-    pub(super) fn refuse_way_back_after_long_walk(&self, st: &St) -> Result<(), Signal> {
-        if st.borrow().last_walk.as_ref().is_some_and(|w| w.past_main_block) {
-            return unsupported(
-                "FindFirstField, FindNextField or FindPreviousField after Last walked a list with a function column (the calls of the way back are not pinned)",
-            );
-        }
-        Ok(())
     }
 }

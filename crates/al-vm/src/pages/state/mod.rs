@@ -336,15 +336,8 @@ pub struct LastWalk {
     /// The function columns the walk ran and noted.
     pub columns: Vec<usize>,
     /// The walk went past main's one block of 20 rows (main refuses that `Last`: `read_block_past_the_window`): a read of a walked
-    /// column whose value was not noted, and the way back of FindFirstField, FindNextField and FindPreviousField, wait for what the cells
-    /// do not measure.
+    /// column whose value was not noted waits for what the cells do not measure.
     pub past_main_block: bool,
-    /// The page is the one the steps after a walk are measured on (`Session::steps_after_last_measured`): GoToKey and GoToRecord run
-    /// the columns only there.
-    pub steps_measured: bool,
-    /// A Previous, Next, First, GoToKey or GoToRecord is running: only these run the columns after each row they read
-    /// (LastOnLongListFnColumnCounts.al, LastOnLongListStepsAfterLast.al).
-    pub on_move: bool,
 }
 
 /// What the repeater's page-variable controls show for a row: (control index, value) (`PageState::row_vars`).
