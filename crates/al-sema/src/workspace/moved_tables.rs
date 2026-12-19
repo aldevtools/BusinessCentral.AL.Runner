@@ -5,8 +5,8 @@
 //! clash of the pair, `pick_real` resolves to the dependency's table, `lower/assemble.rs` puts the
 //! assumption on `ir::Program::assumes` (marked for every test). Entry points: `moved_table_of_dependency`.
 
-use super::{AppKind, Diagnostic, ObjKind, Workspace};
-use al_syntax::{SyntaxNode, ast};
+use super::{AppKind, Diagnostic, ObjKind, Workspace, fold_name};
+use al_syntax::{SyntaxKind, SyntaxNode, ast};
 
 /// An AR0001 clash of `object` with the earlier objects `with` (`Workspace::add_object`), reported as `diagnostic`.
 pub(super) struct Duplicate {
@@ -23,6 +23,9 @@ pub(crate) enum Holder {
     /// The field, control, action or `modify` block that contains the name (its trigger, its relation or formula), with its
     /// `ObsoleteState` as written.
     Member(Option<String>),
+    /// A `modify` block of the field `field`, which carries no state of its own (`has_state`: it sets one, which the compiler
+    /// answers with AL0246 before anything else, 5620 to 5622). The state of the base field decides (5623 to 5628).
+    Modify { field: String, has_state: bool },
 }
 
 /// How a name that finds a table is written and what holds it (`Workspace::moved_table_named`).
@@ -50,22 +53,32 @@ impl Naming {
     }
 
     /// The same, held by the member that contains `node`: the nearest enclosing section (a field, a page control or action, a
-    /// `modify` block), whose own `ObsoleteState` counts, a `modify` block's not (5578). The one place that reads the holder, so
-    /// that a relation, a formula, a variable and `Database::` in a trigger all get it.
+    /// `modify` block), whose own `ObsoleteState` counts; a `modify` block's is that of its base field
+    /// ([`Self::judged_by_holder`]). The one place that reads the holder, so that a relation, a formula, a variable and
+    /// `Database::` in a trigger all get it.
     pub(crate) fn held_at(self, node: &SyntaxNode) -> Self {
         let holder = node
             .ancestors()
             .find_map(ast::Section::cast)
             .map_or(Holder::Object, |section| {
-                let own = (!section.name().eq_ignore_ascii_case("modify"))
-                    .then(|| {
-                        section
-                            .properties()
-                            .find(|p| p.name().eq_ignore_ascii_case("ObsoleteState"))
-                            .map(|p| p.value_text().trim().to_string())
-                    })
-                    .flatten();
-                Holder::Member(own)
+                let own = section
+                    .properties()
+                    .find(|p| p.name().eq_ignore_ascii_case("ObsoleteState"))
+                    .map(|p| p.value_text().trim().to_string());
+                // A name in a trigger of a `modify` block follows its base field; a relation or a formula there is the
+                // block's own (5572, 5578: AL0797 whatever state the block sets, which AL0246 does not hide).
+                let in_trigger = node
+                    .ancestors()
+                    .take_while(|n| n.kind() != SyntaxKind::Section)
+                    .any(|n| n.kind() == SyntaxKind::Trigger);
+                if in_trigger && section.name().eq_ignore_ascii_case("modify") {
+                    Holder::Modify {
+                        field: section.args().into_iter().next().unwrap_or_default(),
+                        has_state: own.is_some(),
+                    }
+                } else {
+                    Holder::Member(own.filter(|_| !section.name().eq_ignore_ascii_case("modify")))
+                }
             });
         Naming { holder, ..self }
     }
@@ -231,7 +244,46 @@ impl Workspace {
             Holder::Object => object,
             Holder::Member(state) if naming.database_const => Self::reports_in_state(state.as_deref()),
             Holder::Member(state) => object && Self::reports_in_state(state.as_deref()),
+            // 5623 to 5628, a modify block of a field of a table: the state of the base field. A Record variable gives AL0797
+            // in each state; `Database::` in none but `Removed`, which AL0433 hides (5626). A base field that is not a field
+            // of the extended table (a field of another extension, a page control) was not measured: main's result.
+            Holder::Modify { field, has_state } => {
+                !has_state
+                    && self.modified_field_state(from, field).is_some_and(|state| {
+                        let state = state.as_deref();
+                        if naming.database_const {
+                            state.is_none_or(|s| !s.eq_ignore_ascii_case("Removed"))
+                                && Self::reports_in_state_or_moved(state)
+                        } else {
+                            object && Self::reports_in_state_or_moved(state)
+                        }
+                    })
+            }
         }
+    }
+
+    /// Whether `ObsoleteState` is one the matrix measured on a field: none, `Pending`, `Removed` or `Moved`.
+    fn reports_in_state_or_moved(state: Option<&str>) -> bool {
+        state.is_none_or(|s| Self::reports_in_state(Some(s)) || s.eq_ignore_ascii_case("Moved"))
+    }
+
+    /// The `ObsoleteState` as written of the field `field` that table extension `ext` modifies, when `ext` extends a table that
+    /// declares the field (`None`: it is not one). The inner `None` is a field with no state.
+    fn modified_field_state(&self, ext: usize, field: &str) -> Option<Option<String>> {
+        if self.objects[ext].kind != ObjKind::TableExtension {
+            return None;
+        }
+        let table = self.extension_target(ext)?;
+        ast::sections_in(self.object_ast(table).syntax())
+            .into_iter()
+            .find(|f| {
+                f.name().eq_ignore_ascii_case("field") && f.args().get(1).is_some_and(|n| n.eq_ignore_ascii_case(field))
+            })
+            .map(|f| {
+                f.properties()
+                    .find(|p| p.name().eq_ignore_ascii_case("ObsoleteState"))
+                    .map(|p| p.value_text().trim().to_string())
+            })
     }
 
     /// Whether a name inside an object or a member with this `ObsoleteState` is judged: none, `Pending` and `Removed` give
@@ -271,16 +323,16 @@ impl Workspace {
         self.is_moved_table(moved) && self.alone_in_view(from, moved, by_id)
     }
 
-    /// Whether the text of a file of app `from` can hold a name of table `table`: its name (its id, when `by_id`) is written
-    /// anywhere, in any case; in the file that declares the table, one more time than the declaration. A superset of the
-    /// name sites on purpose: the flag of [`Self::binds_moved_table_over_unseen`] is set before any name is resolved (a
-    /// cached run resolves none of them), so it reads the text and never misses a name. An app with no such text binds
-    /// nothing.
+    /// Whether the text of a file of app `from` can hold a name of table `table`: its name as written in source (a `"` is
+    /// doubled; its id when `by_id`) is written anywhere, folded like [`fold_name`], the fold of `by_name`; in the file that
+    /// declares the table, one more time than the declaration. A superset of the name sites on purpose: the flag of
+    /// [`Self::binds_moved_table_over_unseen`] is set before any name is resolved (a cached run resolves none of them), so
+    /// it reads the text and never misses a name. An app with no such text binds nothing.
     fn names_table(&self, from: usize, table: usize, by_id: bool) -> bool {
         let t = &self.objects[table];
         let needle = match (by_id, t.id) {
             (true, Some(id)) => id.to_string(),
-            _ => t.name.clone(),
+            _ => fold_name(&t.name.replace('"', "\"\"")),
         };
         self.files
             .iter()
@@ -288,10 +340,10 @@ impl Workspace {
             .filter(|(_, f)| f.app == from)
             .any(|(fi, _)| {
                 let declared = usize::from(fi == t.file);
-                let text = self.text(fi).as_bytes();
-                let n = needle.as_bytes();
-                text.windows(n.len())
-                    .filter(|w| w.eq_ignore_ascii_case(n))
+                let text = fold_name(self.text(fi));
+                // Overlapping matches, as a superset.
+                (0..text.len())
+                    .filter(|&i| text.is_char_boundary(i) && text[i..].starts_with(&needle))
                     .nth(declared)
                     .is_some()
             })

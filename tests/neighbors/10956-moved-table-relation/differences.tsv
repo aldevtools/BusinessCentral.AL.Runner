@@ -7,3 +7,7 @@
 # Not here: a name that binds a Moved table over a same-named table of an app BC does not let the naming app see. A
 # dependency package's propagateDependencies is not read (main's result), so the shape needs app folders: Rust test
 # a_moved_table_bound_over_a_table_of_an_unseen_app_flags_the_program.
+# Modify blocks (5620 to 5628): a name in the trigger of a modify block is AL0797 on BC in every shape that is not held by a
+# Moved base field (Database::) or a Moved table, so no compiling app holds one. The shapes are Rust tests: a_modify_block_follows_the_state_of_its_base_field
+# (base field none, Pending, Removed, Moved; unknown base field; block with own state keep main's result).
+# Names written with a non-ASCII case or a doubled quote in the flag text check: a_moved_table_bound_over_a_table_of_an_unseen_app_flags_the_program.

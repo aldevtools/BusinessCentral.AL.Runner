@@ -257,7 +257,7 @@ fn the_unmeasured_neighbors_give_no_al0797() {
         assert!(got(&[&moved(props), &other(), &rel]).is_empty(), "{props}");
     }
     assert!(got(&[&moved(MOVED), &other(), &relation("\"Other Row\"")]).is_empty());
-    // A `modify` block with `ObsoleteState = Moved` gives AL0797 (5578).
+    // A relation in a `modify` block with `ObsoleteState = Moved` gives AL0797 (5578; it hides the AL0246 of the state).
     let ext = format!(
         "tableextension 50103 \"Ext\" extends \"Source Row\" {{ fields {{ modify(Rel) {{ ObsoleteState = Moved; ObsoleteReason = 'r'; ObsoleteTag = '1'; MovedTo = '{GUID}'; TableRelation = \"Moved Row\"; }} }} }}"
     );
@@ -422,7 +422,7 @@ fn a_name_in_a_trigger_follows_the_state_of_the_member_that_holds_it() {
     }
 }
 
-// The same holders in a table extension (the new fields; a `modify` block holds no state: AL0797 in each) and on a page
+// The same holders in a table extension (the new fields; a `modify` block holds no state, its base field's decides: `a_modify_block_follows_the_state_of_its_base_field`) and on a page
 // (a control and an action with `Pending` or no state; a page cannot be Moved).
 #[test]
 fn a_name_in_a_trigger_of_an_extension_or_a_page_is_al0797() {
@@ -457,7 +457,7 @@ fn a_name_in_a_trigger_of_an_extension_or_a_page_is_al0797() {
         for extra in &wants_al0797 {
             assert_eq!(got(&[&moved(MOVED), base, extra]), vec![AL0797], "{extra}");
         }
-        // A new field of a table extension that is Moved compiles; a modify block that is Moved does not (5578).
+        // A new field of a table extension that is Moved compiles.
         let moved_field = ext(&format!(
             "field(50103; Y; Code[20]) {{ {} trigger OnValidate() {trigger} }}",
             state(Some("Moved"))
@@ -606,6 +606,28 @@ fn a_moved_table_bound_over_a_table_of_an_unseen_app_flags_the_program() {
     let mut unnamed = apps("Moved Row", &["lib", "mid"]);
     unnamed[3] = app("main", &["lib", "mid"], &[relation("\"Other Row\"")]);
     assert!(!flagged(unnamed, &no_propagation));
+    // The name is found as the compiler finds it: Unicode case folds, and a `"` in the name is written `""` in source.
+    for (declared, written) in [("Über Row", "über Row"), ("Quote \"Row", "quote \"row")] {
+        let escaped = |n: &str| n.replace('"', "\"\"");
+        let mut a = apps("Moved Row", &["lib", "mid"]);
+        a[0] = app("live", &[], &[live(&escaped(declared))]);
+        a[1] = app(
+            "lib",
+            &[],
+            &[moved(MOVED)
+                .replace("Moved Row", &escaped(declared))
+                .replace("50100", "50101")],
+        );
+        a[3] = app(
+            "main",
+            &["lib", "mid"],
+            &[relation(&format!("\"{}\"", escaped(written)))],
+        );
+        assert!(flagged(a.clone(), &no_propagation), "{written}");
+        // The same names without a site of the table in `main`.
+        a[3] = app("main", &["lib", "mid"], &[relation("\"Other Row\"")]);
+        assert!(!flagged(a, &no_propagation), "{written}");
+    }
     // Two unrelated pairs, no name of either table in any app.
     let pair = |tag: &str| {
         let renamed = |n: u32, name: &str| live(name).replace("50100", &n.to_string());
@@ -622,4 +644,46 @@ fn a_moved_table_bound_over_a_table_of_an_unseen_app_flags_the_program() {
     two.extend(pair("b"));
     two.push(app("main", &["liba", "libb"], &[relation("\"Other Row\"")]));
     assert!(!flagged(two, &no_propagation));
+}
+
+// Corpus 5620 to 5628 (same on BC 27, 28 and 29): a modify block cannot carry a state of its own (AL0246, 5620 to 5622), so
+// in a trigger the state of the base field decides. A Record variable gives AL0797 in each state of the base field;
+// `Database::` in each but `Removed` (AL0433 hides it, 5626). A base field the extended table does not declare, and an
+// extension that is not a table extension, keep main's answer.
+#[test]
+fn a_modify_block_follows_the_state_of_its_base_field() {
+    let host = |field_state: &str| {
+        format!(
+            "table 50102 \"Host\" {{ fields {{ field(1; Id; Integer) {{ }} field(2; X; Code[20]) {{ {field_state} }} }} keys {{ key(PK; Id) {{ }} }} }}"
+        )
+    };
+    let ext = |modify: &str, trigger: &str| {
+        format!(
+            "tableextension 50103 \"Ext\" extends \"Host\" {{ fields {{ modify({modify}) {{ trigger OnAfterValidate() {trigger} }} }} }}"
+        )
+    };
+    let pending = "ObsoleteState = Pending; ObsoleteReason = 'r'; ObsoleteTag = '1';";
+    let removed = "ObsoleteState = Removed; ObsoleteReason = 'r'; ObsoleteTag = '1';";
+    let moved_field = format!("ObsoleteState = Moved; ObsoleteReason = 'r'; ObsoleteTag = '1'; MovedTo = '{GUID}';");
+    for (base, record, database) in [
+        ("", true, true),
+        (pending, true, true),
+        (removed, true, false),
+        (moved_field.as_str(), true, true),
+    ] {
+        for (trigger, want) in [(RECORD, record), (DATABASE, database)] {
+            let got = got(&[&moved(MOVED), &host(base), &ext("X", trigger)]);
+            assert_eq!(
+                got,
+                if want { vec![AL0797.to_string()] } else { vec![] },
+                "{base} {trigger}"
+            );
+        }
+    }
+    // A name of a field the table does not declare (5623 to 5628 modify base fields), and a modify block with a state.
+    assert!(got(&[&moved(MOVED), &host(""), &ext("Nope", RECORD)]).is_empty());
+    let own = format!(
+        "tableextension 50103 \"Ext\" extends \"Host\" {{ fields {{ modify(X) {{ {pending} trigger OnAfterValidate() {RECORD} }} }} }}"
+    );
+    assert!(got(&[&moved(MOVED), &host(""), &own]).is_empty());
 }

@@ -245,6 +245,12 @@ pub struct DotNetSym {
     pub decl: ast::DotNetTypeDecl,
 }
 
+/// The case fold of an object name: the key of `by_name` and of every name lookup, and the fold that the text check of
+/// `moved_tables` uses. Unicode lower case, so a non-ASCII letter folds too.
+pub(crate) fn fold_name(name: &str) -> String {
+    name.to_lowercase()
+}
+
 pub struct Workspace {
     pub apps: Vec<AppSource>,
     pub files: Vec<SourceFileData>,
@@ -1394,7 +1400,7 @@ impl Workspace {
             ids.push(oi);
         }
         // One object of a kind per name in a module, and per name in a namespace.
-        let names = self.by_name.entry((o.kind, o.name.to_lowercase())).or_default();
+        let names = self.by_name.entry((o.kind, fold_name(&o.name))).or_default();
         let with: Vec<usize> = names
             .iter()
             .copied()
@@ -1485,7 +1491,7 @@ impl Workspace {
     pub fn in_scope_tiers(&self, file: usize, kind: ObjKind, name: &str) -> bool {
         let f = &self.files[file];
         self.by_name
-            .get(&(kind, name.to_lowercase()))
+            .get(&(kind, fold_name(name)))
             .into_iter()
             .flatten()
             .filter(|&&i| self.sees(f.app, self.objects[i].app))
@@ -1499,7 +1505,7 @@ impl Workspace {
     pub fn named_objects_visible(&self, file: usize, kind: ObjKind, name: &str) -> Vec<usize> {
         let app = self.files[file].app;
         self.by_name
-            .get(&(kind, name.to_lowercase()))
+            .get(&(kind, fold_name(name)))
             .into_iter()
             .flatten()
             .copied()
@@ -1632,7 +1638,7 @@ impl Workspace {
         }
         let cands: Vec<usize> = self
             .by_name
-            .get(&(kind, name.to_lowercase()))
+            .get(&(kind, fold_name(name)))
             .into_iter()
             .flatten()
             .copied()
@@ -1747,7 +1753,7 @@ impl Workspace {
         };
         let hits = match name_or_id.parse::<u32>() {
             Ok(id) => self.by_id.get(&(kind, id)),
-            Err(_) => self.by_name.get(&(kind, name_or_id.to_lowercase())),
+            Err(_) => self.by_name.get(&(kind, fold_name(name_or_id))),
         };
         // A stub marked Moved gives way to the object it moved to (`pick_real`).
         let mut seen = hits?.iter().filter(visible).copied();
