@@ -1,0 +1,12 @@
+{
+  "id": "5b1e0c52-7a3f-4d6e-9c11-3f2a8d7e4b61",
+  "name": "NVX shared xRec neighbors",
+  "publisher": "probe",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "application": "27.0.0.0",
+  "runtime": "17.1",
+  "target": "Cloud",
+  "idRanges": [ { "from": 89400, "to": 89499 } ],
+  "dependencies": []
+}
