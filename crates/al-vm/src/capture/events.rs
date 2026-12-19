@@ -33,8 +33,18 @@ use al_ir as ir;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-/// The most events a test keeps. Past it events are dropped and `RecordEvents::truncated` says so; `seq` counts on.
+/// The most writes a test keeps, and the most transaction ends: each list has this bound of its own (maintainer,
+/// al-runner issue 10894, the bound: proposal (a)). Past it an event is dropped, a flag of `RecordEvents` says so,
+/// and the dropped event still uses up its `seq` (`room`).
 pub const MAX_RECORD_EVENTS: usize = 50_000;
+
+/// Whether `kept` has room for one more event under `MAX_RECORD_EVENTS`. When it has none, `missing` is set: the
+/// line says that events of the list are missing. The caller has taken the event's `seq` before.
+fn room<T>(kept: &[T], missing: &mut bool) -> bool {
+    let room = kept.len() < MAX_RECORD_EVENTS;
+    *missing |= !room;
+    room
+}
 
 /// A field of a record with its value.
 #[derive(Debug, Clone, PartialEq)]
@@ -143,8 +153,10 @@ pub struct RecordEvents {
     pub value_seq: Vec<u32>,
     /// The `seq` of `Captured::messages`, one per message.
     pub message_seq: Vec<u32>,
-    /// Events were dropped because `MAX_RECORD_EVENTS` was reached.
+    /// Writes were dropped because `MAX_RECORD_EVENTS` was reached.
     pub truncated: bool,
+    /// Transaction ends were dropped because their own `MAX_RECORD_EVENTS` was reached.
+    pub ends_truncated: bool,
 }
 
 /// A write call that runs.
@@ -660,8 +672,7 @@ impl Session {
         } = c.place();
         let r = c.events.as_mut()?;
         let seq = r.number();
-        if r.out.writes.len() >= MAX_RECORD_EVENTS {
-            r.out.truncated = true;
+        if !room(&r.out.writes, &mut r.out.truncated) {
             r.tx_dropped |= call.in_session_store && parts.ok;
             return None;
         }
@@ -730,10 +741,8 @@ impl Session {
         let dropped = std::mem::replace(&mut r.tx_dropped, false);
         let Some(by) = by else { return };
         let seq = r.number();
-        // The ends have a bound of their own, so an end past the bound of the writes is kept (proposal (a) on al-runner issue
-        // 10894; the bound is an open point there).
-        if r.out.ends.len() >= MAX_RECORD_EVENTS {
-            r.out.truncated = true;
+        // The ends have a bound of their own, so an end past the bound of the writes is kept.
+        if !room(&r.out.ends, &mut r.out.ends_truncated) {
             return;
         }
         let rollback = op == TxEndOp::Rollback;

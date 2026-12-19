@@ -188,8 +188,15 @@ pub fn json(c: &CapturedAt, cfg: CaptureConfig, base: u32, files: &dyn Fn(usize,
     }
     let events = c.events.as_ref().filter(|_| cfg.events);
     if let Some(e) = events {
-        if e.truncated {
-            out.insert("recordEventsTruncated".into(), json!(true));
+        // What the bound of each list dropped (`al_vm::MAX_RECORD_EVENTS`): writes, transaction ends.
+        let missing = [
+            ("recordEventsTruncated", e.truncated),
+            ("transactionEndsTruncated", e.ends_truncated),
+        ];
+        for (name, missing) in missing {
+            if missing {
+                out.insert(name.into(), json!(true));
+            }
         }
         let writes = e.writes.iter().map(|w| (w.seq, write_event(w, c, base, files)));
         let ends = e.ends.iter().map(|t| (t.seq, end_event(t, c, base, files)));
@@ -421,6 +428,7 @@ mod tests {
             value_seq: vec![0, 2],
             message_seq: vec![3],
             truncated: false,
+            ends_truncated: false,
         });
         let all = CaptureConfig {
             values: true,
@@ -492,7 +500,8 @@ mod tests {
                  "scopeName": "OnRun", "statementId": 12, "file": "/w/a.al", "line": 5, "column": 9, "loop": 7, "iteration": 2}
             ])
         );
-        // Ends past their own bound are missing: the line says so apart from the writes (maintainer, issue 10894, the bound).
+        // Ends past their own bound are missing: the line says so apart from the writes (maintainer, issue 10894, the
+        // bound).
         c.events = Some(RecordEvents {
             ends_truncated: true,
             ..Default::default()

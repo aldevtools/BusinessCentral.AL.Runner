@@ -585,9 +585,9 @@ codeunit 50211 "Session Tests"
 }
 
 /// Past `MAX_RECORD_EVENTS` writes are dropped and `seq` counts on. A rollback after that still comes, lists the writes the
-/// line has and says that its list is incomplete (maintainer, issue 10894, answer 4). The ends have a bound of their own
-/// (maintainer, issue 10894, the bound: proposal (a)), so only the writes are marked as missing, and the kept end's `seq`
-/// comes after that of every kept write: a dropped write still uses up its `seq`.
+/// line has and says that its list is incomplete (maintainer, issue 10894, answer 4). The ends have a bound of their
+/// own (maintainer, issue 10894, the bound: proposal (a)), so only the writes are marked as missing, and the kept
+/// end's `seq` comes after that of every kept write: a dropped write still uses up its `seq`.
 #[test]
 fn a_rollback_after_the_cap_says_its_list_is_incomplete() {
     let body = format!(
@@ -612,9 +612,9 @@ fn a_rollback_after_the_cap_says_its_list_is_incomplete() {
     assert_eq!(rollback.undone, kept);
 }
 
-/// More ends than `MAX_RECORD_EVENTS`: the ends past their own bound are dropped, and the events say that transaction ends are
-/// missing, apart from the writes, so a client does not read "no more ends" as "nothing was rolled back" (maintainer, issue
-/// 10894, the bound). A dropped end still uses up its `seq`. Each `Commit()` is a commit: corpus pin
+/// More ends than `MAX_RECORD_EVENTS`: the ends past their own bound are dropped, and the events say that transaction
+/// ends are missing, apart from the writes, so a client does not read "no more ends" as "nothing was rolled back"
+/// (maintainer, issue 10894, the bound). A dropped end still uses up its `seq`. Each `Commit()` is a commit: corpus pin
 /// al-language/record/TestTransactionModelAutoRollback.al:148 (Test06).
 #[test]
 fn ends_past_their_bound_are_dropped_and_said_to_be_missing() {
