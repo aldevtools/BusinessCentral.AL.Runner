@@ -62,7 +62,7 @@ impl Session {
         let program = &self.engine.program;
         // A subscriber the test cannot see (it names neither the subscriber's codeunit nor a SingleInstance codeunit the
         // subscriber holds) cannot tell whether the event ran, as for CaptionClassTranslate (`Registry::unraised_subscriber`).
-        let test = self.test_object.and_then(|t| program.objects.get(t));
+        let test = self.test_object().and_then(|t| program.objects.get(t));
         for (key, name) in LAYOUT_EVENTS.iter().filter(|(k, _)| !except.contains(k)) {
             let raised = al_ir::REPORT_MANAGEMENT_LAYOUT_EVENTS
                 .iter()
@@ -72,7 +72,7 @@ impl Session {
                 &crate::events::unraised_key(al_ir::REPORTING_CODEUNIT),
                 Some(key),
                 test,
-                self.test_object,
+                self.test_object(),
                 but,
             ) {
                 return Some(format!("a subscriber to {name} ({sub})"));
@@ -90,7 +90,7 @@ impl Session {
             .filter(|e| !except.contains(e))
             .find_map(|e| {
                 events
-                    .unraised_subscriber("reportmanagement", Some(e), test, self.test_object)
+                    .unraised_subscriber("reportmanagement", Some(e), test, self.test_object())
                     .map(|(_, sub)| format!("a subscriber to ReportManagement's {e} ({sub})"))
             })
     }

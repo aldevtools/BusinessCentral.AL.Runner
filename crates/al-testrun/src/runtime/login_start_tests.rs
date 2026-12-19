@@ -149,6 +149,77 @@ fn the_switch_off_runs_every_login() {
     assert_eq!(starts(&engine).line(), None);
 }
 
+// ADR-073 amendment 2026-12-19: a start made for one test codeunit serves another when its login did not read the codeunit,
+// and each session holds after the open what a real login leaves.
+#[test]
+fn a_start_serves_another_test_codeunit_when_its_login_did_not_read_the_codeunit() {
+    let (engine, l) = compiled();
+    let a = sessions(&engine, &l, "RPL Tests A", 1, &on());
+    let b = sessions(&engine, &l, "RPL Tests B", 1, &on());
+    assert_eq!(starts(&engine).replayed(), 1, "B takes the start of A");
+    assert_eq!(starts(&engine).kept(), 1);
+    assert_eq!(first_difference(&a.states[0], &b.states[0]), None);
+    // The same sessions with the switch off: the same outcomes.
+    let (off_engine, l) = compiled();
+    let off = RunOptions::default();
+    let (a_off, b_off) = (
+        sessions(&off_engine, &l, "RPL Tests A", 1, &off),
+        sessions(&off_engine, &l, "RPL Tests B", 1, &off),
+    );
+    assert_eq!((a.outcomes, b.outcomes), (a_off.outcomes, b_off.outcomes));
+    assert_eq!(starts(&off_engine).replayed(), 0);
+}
+
+// A set clock start is no longer a gate: `Key::clock` holds the session's clock, so equal starts replay and other starts
+// are other keys.
+#[test]
+fn a_set_clock_start_replays_into_a_session_of_the_same_clock_only() {
+    let (engine, l) = compiled();
+    let at = |ms: i64| move |s: &mut Scratch| s.clock = crate::host::RunClock::At(ms);
+    let (t1, t2) = (at(1_700_000_000_000), at(1_700_000_060_000));
+    let run = |name: &str, tweak: &dyn Fn(&mut Scratch)| {
+        let setup = Setup {
+            tweak: Some(tweak),
+            ..Default::default()
+        };
+        sessions_with(&engine, &l, name, 1, &on(), &setup);
+    };
+    run("RPL Tests A", &t1);
+    run("RPL Tests B", &t1);
+    assert_eq!(starts(&engine).replayed(), 1, "the same clock start");
+    run("RPL Tests A", &t2);
+    assert_eq!(starts(&engine).replayed(), 1, "another clock start is another key");
+    assert_eq!(starts(&engine).kept(), 2);
+}
+
+// The note of a read of the test codeunit decides which codeunits find a start: entering clears it, a read sets it, and the
+// start keeps the codeunit only when it was set.
+#[test]
+fn a_start_holds_the_test_codeunit_only_when_the_open_read_it() {
+    let (engine, _) = compiled();
+    let key_for = |codeunit: usize| {
+        let mut s = target(&engine);
+        s.enter_test_object(codeunit);
+        Key::of(&mut s, Default::default(), SessionFlags::default(), &[], Some(false)).expect("a key")
+    };
+    let (key3, key4) = (key_for(3), key_for(4));
+    assert_eq!(key3, key4, "the codeunit is not a field of the key");
+    let found = |session: &al_vm::Session, wanted: &Key| {
+        crate::login_replay::StartKey::of(key3.clone(), session).fits(wanted, &engine)
+    };
+    let mut session = target(&engine);
+    session.enter_test_object(3);
+    assert!(found(&session, &key4), "nothing read the codeunit: another codeunit finds it");
+    assert_eq!(session.test_object_by_content(), Some(3));
+    assert!(!session.test_object_was_read(), "reading by content is not a read");
+    assert_eq!(session.test_object(), Some(3));
+    assert!(session.test_object_was_read());
+    assert!(!found(&session, &key4), "the login read the codeunit: another codeunit does not find it");
+    assert!(found(&session, &key3), "the same codeunit does");
+    session.enter_test_object(3);
+    assert!(found(&session, &key4), "entering a codeunit clears the note");
+}
+
 // The check replays nothing: every session runs the login, and each later session of a key is compared with a thaw of the
 // Key's start.
 #[test]
@@ -180,7 +251,7 @@ fn the_check_replays_nothing_and_compares_each_later_session_with_a_thaw_of_its_
     // GUARD: the first two lines keep the shape of the check line and the image line.
     assert!(
         report.starts_with(
-            "login replay check: 3 sessions over 1 keys (a key seen before: 2 sessions, 66%), 2 compared, 0 differ; across test codeunits: 0 compared, 0 differ\nlogin image: 1 keys, 1 imaged, 0 not imaged; round trips 1, 0 differ"
+            "login replay check: 3 sessions over 1 keys (a key seen before: 2 sessions, 66%), 2 compared, 0 differ\nlogin image: 1 keys, 1 imaged, 0 not imaged; round trips 1, 0 differ"
         ),
         "{report}"
     );
@@ -617,7 +688,7 @@ fn the_image_line_reports_the_kept_bytes_and_the_nodes_per_kind() {
 /// test session's are before its login; a session whose counters are not has no comparable form and no key).
 fn key_skipping(engine: &Arc<Engine>, skipped: &[al_vm::SkippedInstall]) -> Key {
     let mut session = target(engine);
-    Key::of(&mut session, Default::default(), SessionFlags::default(), skipped).expect("a key")
+    Key::of(&mut session, Default::default(), SessionFlags::default(), skipped, Some(false)).expect("a key")
 }
 
 // The open runs under the watch of the skipped installs, whose hit marks or refuses: another list is another key.
@@ -658,7 +729,7 @@ fn another_session_id_is_another_key() {
         });
         let mut session = al_vm::Session::with_host(engine.clone(), host);
         session.commit_transaction();
-        Key::of(&mut session, Default::default(), SessionFlags::default(), &[]).expect("a key")
+        Key::of(&mut session, Default::default(), SessionFlags::default(), &[], Some(false)).expect("a key")
     };
     assert_eq!(key_in(Some(1001)), key_in(Some(1001)), "GUARD");
     assert_ne!(key_in(None), key_in(Some(1001)));
@@ -681,7 +752,7 @@ fn a_session_with_a_value_of_no_comparable_form_before_its_login_has_no_key() {
     let (engine, _) = compiled_with(&format!("{MAIN}{OPAQUE_INSIDE}{OPAQUE_BEFORE}"));
     let mut session = target(&engine);
     assert!(
-        Key::of(&mut session, Default::default(), SessionFlags::default(), &[]).is_ok(),
+        Key::of(&mut session, Default::default(), SessionFlags::default(), &[], Some(false)).is_ok(),
         "GUARD: a new session has a key"
     );
     assert!(session.run_codeunit_by_id(77490).is_ok());
@@ -691,7 +762,7 @@ fn a_session_with_a_value_of_no_comparable_form_before_its_login_has_no_key() {
         "GUARD: the holder has no comparable form"
     );
     assert!(matches!(
-        Key::of(&mut session, Default::default(), SessionFlags::default(), &[]),
+        Key::of(&mut session, Default::default(), SessionFlags::default(), &[], Some(false)),
         Err(crate::login_replay::NoKey::NotComparable(_))
     ));
 }
@@ -909,19 +980,14 @@ fn gated_line(tweak: &dyn Fn(&mut Scratch), observed: bool) -> (u64, Option<Stri
     (starts(&engine).replayed(), crate::login_replay::report(&engine))
 }
 
-// At run level: a run that follows the code it runs, a perturbation and a set clock start never take a start, and the
+// At run level: a run that follows the code it runs and a perturbation never take a start, and the
 // Report counts the sessions the gate refused.
 #[test]
 fn a_session_the_gate_refuses_runs_its_login_and_is_counted() {
     let perturbed = |s: &mut Scratch| s.perturb.library_seed = Some(3);
-    let clocked = |s: &mut Scratch| {
-        s.clock = crate::host::RunClock::At(1_700_000_000_000);
-        s.clock_set = true;
-    };
-    let cases: [(&str, (u64, Option<String>)); 3] = [
+    let cases: [(&str, (u64, Option<String>)); 2] = [
         ("--explain or an observer", gated_line(&|_| {}, true)),
         ("a stability perturbation", gated_line(&perturbed, false)),
-        ("a set clock start", gated_line(&clocked, false)),
     ];
     for (what, (replayed, line)) in cases {
         assert_eq!(replayed, 0, "{what}");
@@ -941,7 +1007,7 @@ fn a_session_the_gate_refuses_runs_its_login_and_is_counted() {
 fn numbered_key(engine: &Arc<Engine>, n: i32) -> Key {
     let mut session = target(engine);
     session.set_work_date(1000 + n);
-    Key::of(&mut session, Default::default(), SessionFlags::default(), &[]).expect("a key")
+    Key::of(&mut session, Default::default(), SessionFlags::default(), &[], Some(false)).expect("a key")
 }
 
 /// [`numbered_key`] as a start is kept under it: by a session that read no resource file.
@@ -1238,7 +1304,7 @@ fn the_numbers_mark_the_runner_sets_is_another_key_and_the_thaw_keeps_the_target
         if let Some(why) = mark {
             session.mark_numbers_unmeasured(std::rc::Rc::from(why));
         }
-        Key::of(&mut session, Default::default(), SessionFlags::default(), &[]).expect("a key")
+        Key::of(&mut session, Default::default(), SessionFlags::default(), &[], Some(false)).expect("a key")
     };
     assert_eq!(key_of(None), key_of(None), "GUARD");
     assert_ne!(key_of(None), key_of(Some("an earlier codeunit took numbers")));
@@ -1285,7 +1351,7 @@ fn a_tables_digest_is_kept_per_state_and_a_write_makes_another() {
     };
     assert!(session.store_mut().insert(&cx, &table, row(1)).is_ok());
     session.commit_transaction();
-    let key = |s: &mut al_vm::Session| Key::of(s, Default::default(), SessionFlags::default(), &[]).expect("a key");
+    let key = |s: &mut al_vm::Session| Key::of(s, Default::default(), SessionFlags::default(), &[], Some(false)).expect("a key");
     let first = key(&mut session);
     assert_eq!(
         key(&mut session),

@@ -37,7 +37,7 @@ impl Session {
         // A subscriber the test cannot see (it holds no variable of the subscriber's codeunit or of a SingleInstance codeunit
         // the subscriber logs to) changes nothing the test can observe: the translation runs as it did before the event was
         // raised (decided without owner review, 2026-10-19, `Registry::unraised_subscriber`).
-        let test = self.test_object.and_then(|t| self.engine.program.objects.get(t));
+        let test = self.test_object().and_then(|t| self.engine.program.objects.get(t));
         let visible = self
             .engine
             .events
@@ -45,7 +45,7 @@ impl Session {
                 &crate::events::unraised_key(al_ir::UI_HELPER_CODEUNIT),
                 Some(&event),
                 test,
-                self.test_object,
+                self.test_object(),
             )
             .is_some();
         if !visible {

@@ -4672,11 +4672,11 @@ fn the_login_replay_check_finds_no_difference_across_entries_and_requests() {
     // makes two more keys: the seed moves the clock the login reads (without the seed in the key: "3 differ", the clock).
     assert_eq!(
         checks[0],
-        "login replay check: 3 sessions over 2 keys (a key seen before: 1 sessions, 33%), 1 compared, 0 differ; across test codeunits: 0 compared, 0 differ"
+        "login replay check: 3 sessions over 2 keys (a key seen before: 1 sessions, 33%), 1 compared, 0 differ"
     );
     assert_eq!(
         checks[1],
-        "login replay check: 6 sessions over 4 keys (a key seen before: 2 sessions, 33%), 2 compared, 0 differ; across test codeunits: 0 compared, 0 differ"
+        "login replay check: 6 sessions over 4 keys (a key seen before: 2 sessions, 33%), 2 compared, 0 differ"
     );
 }
 
@@ -5197,7 +5197,7 @@ fn a_large_install_base_gives_one_verdict_with_the_replay_on_off_and_under_the_c
         let lines = if login_row { requests.len() } else { 0 };
         assert_eq!(check.len(), lines, "{shape}: check lines: {check:?}");
         for line in &check {
-            assert!(line.contains(", 0 differ;"), "{shape}: {line}");
+            assert!(line.contains(", 0 differ"), "{shape}: {line}");
         }
         let replays = login_replays(&on[2]).unwrap_or(0);
         assert_eq!(

@@ -390,28 +390,23 @@ fn run_login(
     // raised login can be replayed: a session whose login is not raised takes no key. A retry on a new session
     // (`Start::again`, `after_refusal`) takes its own key; the call that refused ends at `?` below unnoted, so only the
     // session that opens the company is checked or recorded.
-    let raises = || {
-        (session.test_object).is_some_and(|t| {
-            crate::login::raises(
-                &engine,
-                lowered,
-                t,
-                crate::login::watched(session, disabled),
-                after_refusal,
-            )
-        })
+    // The test codeunit is read by content here: `login::decide`'s answer is a field of the key (`Key::login_raise`).
+    let raised = || {
+        (session.test_object_by_content())
+            .and_then(|t| crate::login::raised(&engine, lowered, t, crate::login::watched(session, disabled), after_refusal))
     };
     // No key (a value with no comparable form, a row with no byte form): the session runs its login, counted below
     // when the login is raised.
-    let (key, no_key) = match (check || (flags.login_replay() && raises()))
-        .then(|| crate::login_replay::Key::of(session, (isolation, scratch.hub), flags, skipped_installs))
-    {
+    let login_raise = (check || flags.login_replay()).then(raised).flatten();
+    let (key, no_key) = match (check || login_raise.is_some()).then(|| {
+        crate::login_replay::Key::of(session, (isolation, scratch.hub), flags, skipped_installs, login_raise)
+    }) {
         Some(Ok(key)) => (Some(key), None),
         Some(Err(no_key)) => (None, Some(no_key)),
         None => (None, None),
     };
     let notes_code = observed || session.notes_code_run() || crate::profiling::active();
-    let perturbed = *perturb != crate::stability::Perturb::default() || scratch.clock_set;
+    let perturbed = *perturb != crate::stability::Perturb::default();
     let facts = crate::login_start::RunFacts {
         notes_code,
         perturbed,
@@ -477,7 +472,7 @@ fn enter_test_codeunit(session: &mut Session, scratch: &Scratch, object: usize, 
     // (corpus PR 735, the file header of corpus:"LT SD Isol StartSession"): refused there, as no second session is modelled.
     session.hub_disabled = isolation == TestIsolation::Disabled;
     session.set_isolation_codeunit(isolation == TestIsolation::Codeunit);
-    session.test_object = Some(object);
+    session.enter_test_object(object);
 }
 
 /// Every test of the codeunit (`all`) not run, when the code that opens the company did not end (`not`). `--explain`:

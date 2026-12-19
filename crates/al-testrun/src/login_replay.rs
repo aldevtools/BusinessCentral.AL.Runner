@@ -6,14 +6,14 @@
 //! The key ([`Key::of`]) holds the inputs the login reads, each by content or by a SHA-256 digest; its doc lists them,
 //! and `login_start/outside.rs` names what it does with every input outside `Session`. A session that holds a value
 //! with no comparable form has no key. What no key holds keeps a run from the starts instead (`login_start::run_gate`:
-//! the code a run notes, a stability perturbation or a set clock start, single instances moved in, the real clock, a
+//! the code a run notes, a stability perturbation, single instances moved in, the real clock, a
 //! real files directory).
 //!
 //! The check, under `RunOptions::login_replay_check` (`ALRUNNER_LOGIN_REPLAY_CHECK=1`, read by the front ends):
 //! `runtime/run.rs` `open_company` takes the key of each test session before its login and, when the login was raised
 //! (`install::CompanyOpenWrites::raised`), what the session holds after it ([`LoginState`]: committed rows, al-vm
 //! `Session::state_lines`, assumption marks, the open's writes). [`Check`] (on the engine) compares each with the first
-//! session of its key, and across test codeunits; a new key's session is also frozen, thawn into a twin and compared
+//! session of its key (of any test codeunit, unless its login read the codeunit); a new key's session is also frozen, thawn into a twin and compared
 //! (the round trip), and a later session is compared with a thaw of its key's start (replay vs run). Outcomes do not
 //! change. `login_replay/difference.rs` owns [`differences`] and their text: where two states differ, never a value.
 //! The keys line ([`Check::keys_line`]) counts each new key by the key fields in which it differs from its nearest
@@ -66,10 +66,10 @@ impl NoKey {
 /// check lives on the engine (`Engine::derived`). What a run sets on it is, where a kept engine of a warm server may
 /// take another value in a later request (`emit_version`, `refused_reads`).
 ///
-/// The maintainer's two conditions for the replay (al-runner issue 8211): every field holds its input by content or by a
-/// SHA-256 digest ([`LinesDigest`]), never a 64-bit hash; and the test codeunit stays a field until a repeat across test
-/// codeunits is measured on a real app. Tests `every_key_field_is_content_or_a_sha256_digest` and
-/// `two_test_codeunits_never_share_a_key`.
+/// The maintainer's condition for the replay (al-runner issue 8211): every field holds its input by content or by a
+/// SHA-256 digest ([`LinesDigest`]), never a 64-bit hash. Test `every_key_field_is_content_or_a_sha256_digest`. His
+/// second condition, that the test codeunit stays a field until a repeat across test codeunits is measured, is met by the
+/// ADR-073 amendment 2026-12-19: test `a_start_is_shared_across_test_codeunits_unless_its_login_read_the_codeunit`.
 ///
 /// The resource texts of the entry (`Engine::resource_overrides`) are not a field: a start is found by the texts its login
 /// read ([`StartKey`]).
@@ -105,9 +105,14 @@ pub(crate) struct Key {
     /// `SessionId()`: a login may write it into a row or a SingleInstance global (a runner 130450 session after the held
     /// login answers its own, `runtime/held_login.rs` `own_session_id`).
     session_id: i32,
-    /// The test codeunit the session opens for: `login::decide` reads it, and a replay may not cross codeunits until a
-    /// repeat across test codeunits is measured on a real app (the maintainer's second condition, al-runner issue 8211).
-    test_codeunit: Option<usize>,
+    /// `login::decide`'s answer for the session's test codeunit when it raises the login: `Some(fallback)`, else `None`.
+    /// It reads the codeunit before the login runs, so two codeunits with other answers never share a key (ADR-073
+    /// amendment 2026-12-19). The login code that runs after it reads the codeunit only through
+    /// `Session::test_object`, which notes the read ([`StartKey`]).
+    login_raise: Option<bool>,
+    /// The test codeunit of the session. Not a field of the key: a start holds it only when its login read it
+    /// ([`StartKey::fits`]).
+    test_codeunit: key_parts::NotCompared<Option<usize>>,
     /// The session has a client (BC's login code runs only then), runs without one (`--no-client`), and runs under
     /// RequiredTestIsolation = Disabled: these choose what the login does (`install::open_test_session_company`).
     client: (bool, bool, bool),
@@ -198,6 +203,7 @@ impl Key {
         isolation: (crate::isolation::TestIsolation, bool),
         flags: crate::runtime::session_flags::SessionFlags,
         skipped: &[al_vm::SkippedInstall],
+        login_raise: Option<bool>,
     ) -> Result<Key, NoKey> {
         let state = session.state_lines();
         if let Some(opaque) = state.opaque.first() {
@@ -222,7 +228,8 @@ impl Key {
             clock: session.clock_now_millis(),
             user: session.user_id(),
             session_id: session.session_id(),
-            test_codeunit: session.test_object,
+            login_raise,
+            test_codeunit: key_parts::NotCompared(session.test_object_by_content()),
             client: (
                 session.has_interactive_client(),
                 session.is_clientless_session(),
@@ -245,23 +252,30 @@ impl Key {
 /// (`al_vm::TextsRead`, as `runtime/install_once.rs` keeps them for install code; `NavApp.ListResources` reads every file
 /// of the app). A later session of the base key finds it only when its texts of those files are the same; a login that
 /// read none is found under any texts. Each text read is held as its SHA-256 digest, so a start's key does not grow
-/// with the texts.
+/// with the texts. Also the test codeunit, when its login read it (ADR-073 amendment 2026-12-19): only a session of that
+/// codeunit finds the start; a login that did not read it is found by a session of any codeunit.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct StartKey {
     pub(crate) key: Key,
     read: al_vm::TextsRead,
+    /// The codeunit of the session that made the start, when `Session::test_object` was read since it entered it.
+    codeunit: Option<usize>,
 }
 
 impl StartKey {
     /// `key` with what `session` read up to now (after its login).
     pub(crate) fn of(key: Key, session: &Session) -> StartKey {
         let read = al_vm::TextsRead::now(session.resource_reads(), &session.engine);
-        StartKey { key, read }
+        let codeunit = session.test_object_was_read().then(|| session.test_object_by_content()).flatten();
+        StartKey { key, read, codeunit }
     }
 
-    /// Whether a session of `key` on `engine` finds this: the same base key, and the texts of the files read the same now.
+    /// Whether a session of `key` on `engine` finds this: the same base key, the texts of the files read the same now,
+    /// and, when the login read the test codeunit, the same codeunit.
     pub(crate) fn fits(&self, key: &Key, engine: &Engine) -> bool {
-        self.key == *key && self.read.same_now(engine)
+        self.key == *key
+            && self.codeunit.is_none_or(|c| key.test_codeunit.0 == Some(c))
+            && self.read.same_now(engine)
     }
 
     /// `key` of a session that read no resource file: it is found under any texts (tests plant what a key that missed the
@@ -269,7 +283,7 @@ impl StartKey {
     #[cfg(test)]
     pub(crate) fn reading_nothing(key: Key) -> StartKey {
         let read = Default::default();
-        StartKey { key, read }
+        StartKey { key, read, codeunit: None }
     }
 
     /// [`Key::differs_in`], with `resources` when the files read or their texts differ.
@@ -331,7 +345,9 @@ impl Key {
             clock,
             user,
             session_id,
-            test_codeunit,
+            login_raise,
+            // Not a field: a start holds it only when its login read it (`StartKey`).
+            test_codeunit: _,
             client,
             flags,
             license,
@@ -353,7 +369,7 @@ impl Key {
             (*clock != other.clock, "clock"),
             (*user != other.user, "user"),
             (*session_id != other.session_id, "session_id"),
-            (*test_codeunit != other.test_codeunit, "test_codeunit"),
+            (*login_raise != other.login_raise, "login_raise"),
             (*client != other.client, "client"),
             (*flags != other.flags, "flags"),
             (*license != other.license, "license"),
@@ -445,8 +461,9 @@ pub(crate) fn first_difference(a: &LoginState, b: &LoginState) -> Option<String>
     differences(a, b).into_iter().next().map(|(_, what)| what)
 }
 
-/// The check on one engine: per key, the first state and the sessions compared with it; and, for evidence about the
-/// test codeunit field, the first state of each key compared across test codeunits (the key without the codeunit).
+/// The check on one engine: per key, the first state and the sessions compared with it. A key holds no test codeunit
+/// (ADR-073 amendment 2026-12-19), so a session of another codeunit is compared with the first state of a start whose
+/// login did not read its codeunit ([`StartKey::fits`]).
 #[derive(Default)]
 pub(crate) struct Check {
     inner: Mutex<CheckState>,
@@ -455,7 +472,6 @@ pub(crate) struct Check {
 #[derive(Default)]
 struct CheckState {
     exact: Tally,
-    across_codeunits: Tally,
     image: ImageTally,
     /// Each later session of a key with a start against a thaw of the start (`Check::replay_vs_run`).
     replay_vs_run: Differences,
@@ -671,18 +687,7 @@ impl Check {
     /// Notes the state of a session of `key` on `engine` after the raised login. `true`: the key was new.
     pub(crate) fn note(&self, engine: &Engine, key: StartKey, state: LoginState) -> bool {
         let mut s = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
-        let across = StartKey {
-            key: Key {
-                test_codeunit: None,
-                ..key.key.clone()
-            },
-            ..key.clone()
-        };
-        let new = s.exact.note(engine, key, state.clone());
-        if new {
-            s.across_codeunits.note(engine, across, state);
-        }
-        new
+        s.exact.note(engine, key, state)
     }
 
     /// A new key's session after the raised login: frozen ([`Session::login_image`]), thawn into a twin that starts from
@@ -791,13 +796,11 @@ impl Check {
         }
         let sessions = s.exact.compared + s.exact.firsts.len() as u64;
         Some(format!(
-            "login replay check: {sessions} sessions over {} keys (a key seen before: {} sessions, {}%), {}; across test \
-             codeunits: {}",
+            "login replay check: {sessions} sessions over {} keys (a key seen before: {} sessions, {}%), {}",
             s.exact.firsts.len(),
             s.exact.compared,
             s.exact.compared * 100 / sessions,
-            s.exact.counts(),
-            s.across_codeunits.counts()
+            s.exact.counts()
         ))
     }
 }
@@ -1060,7 +1063,8 @@ mod tests {
             clock: 0,
             user: "U".into(),
             session_id: 1,
-            test_codeunit: Some(test_codeunit),
+            login_raise: Some(false),
+            test_codeunit: key_parts::NotCompared(Some(test_codeunit)),
             client: (true, false, false),
             flags: Default::default(),
             license: None,
@@ -1095,6 +1099,7 @@ mod tests {
             clock,
             user,
             session_id,
+            login_raise,
             test_codeunit,
             client,
             flags,
@@ -1109,8 +1114,10 @@ mod tests {
         let digests: [&LinesDigest; 3] = [database, session, refused_reads];
         let _: &Option<LinesDigest> = uncommitted;
         let _: &BackingKey = backing;
-        let _: (&String, &i32, &i64, &String, &i32, &Option<usize>) =
-            (company, seed, clock, user, session_id, test_codeunit);
+        let _: (&String, &i32, &i64, &String, &i32, &Option<bool>) =
+            (company, seed, clock, user, session_id, login_raise);
+        // Not compared: only a start whose login read the codeunit holds it (`StartKey`).
+        let _: &key_parts::NotCompared<Option<usize>> = test_codeunit;
         let _: &(bool, bool, bool) = client;
         let _: &crate::runtime::session_flags::SessionFlags = flags;
         let _: &Option<std::sync::Arc<al_host::license::License>> = license;
@@ -1138,9 +1145,6 @@ mod tests {
         }
     }
 
-    // Condition 2 of the maintainer's acceptance on al-runner issue 8211: the test codeunit stays in the key. Two sessions
-    // that differ only in their test codeunit have other keys, so neither is compared with (nor, later, replayed from) the
-    // other's first state; only the evidence tally across test codeunits sees them together.
     // The server base address a request sets, and the codeunit's isolation and hub, are inputs of
     // the login (`GetUrl`, the isolation fields `enter_test_codeunit` sets): another value is another key.
     #[test]
@@ -1157,19 +1161,60 @@ mod tests {
         assert_ne!(key(1), function);
     }
 
+    // ADR-073 amendment 2026-12-19: the test codeunit is not a key field. A start whose login did not read it is found by a
+    // session of any codeunit and is compared with it; one whose login read it is found by that codeunit only. The
+    // answer of `login::decide` for the codeunit is a field: another answer is another key.
     #[test]
-    fn two_test_codeunits_never_share_a_key() {
-        assert_ne!(key(1), key(2));
+    fn a_start_is_shared_across_test_codeunits_unless_its_login_read_the_codeunit() {
+        assert_eq!(key(1), key(2));
+        let engine = Engine::new(al_ir::Program::default(), Vec::new());
+        let unread = StartKey::reading_nothing(key(1));
+        assert!(unread.fits(&key(2), &engine));
+        let read = StartKey {
+            codeunit: Some(1),
+            ..unread.clone()
+        };
+        assert!(read.fits(&key(1), &engine));
+        assert!(!read.fits(&key(2), &engine));
+        let mut other_answer = key(2);
+        other_answer.login_raise = Some(true);
+        assert_ne!(key(1), other_answer);
+        assert_eq!(key(1).differs_in(&other_answer), vec!["login_raise"]);
         let check = Check::default();
         note(&check, key(1), state(&["r"], &["s"]));
         note(&check, key(2), state(&["other"], &["s"]));
         let line = check.line().unwrap();
         assert!(
             line.starts_with(
-                "login replay check: 2 sessions over 2 keys (a key seen before: 0 sessions, 0%), 0 compared"
+                "login replay check: 2 sessions over 1 keys (a key seen before: 1 sessions, 50%), 1 compared, 1 differ"
             ),
             "{line}"
         );
+    }
+
+    // The reads of the test codeunit that are not noted (`Session::test_object_by_content`) are the key's and the decision's,
+    // which hold the codeunit by content. A new caller here is a read the start does not know of: it needs its place in
+    // ADR-073 (amendment 2026-12-19) first. The same list for al-vm is the test `unnoted_reads_are_listed`.
+    #[test]
+    fn unnoted_reads_of_the_test_codeunit_are_listed() {
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut found = Vec::new();
+        let mut dirs = vec![src.clone()];
+        while let Some(dir) = dirs.pop() {
+            for e in std::fs::read_dir(dir).unwrap().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    dirs.push(p);
+                } else if p.extension().is_some_and(|x| x == "rs")
+                    && !p.to_string_lossy().ends_with("_tests.rs")
+                    && std::fs::read_to_string(&p).unwrap().contains(".test_object_by_content()")
+                {
+                    found.push(p.strip_prefix(&src).unwrap().to_string_lossy().replace('\\', "/"));
+                }
+            }
+        }
+        found.sort();
+        assert_eq!(found, ["install.rs", "login_replay.rs", "runtime/run.rs"]);
     }
 
     // A key field is a SHA-256 of its lines (each line its length, then its bytes), not a 64-bit hash: two inputs that
@@ -1241,16 +1286,14 @@ mod tests {
         assert_eq!(
             check.line().as_deref(),
             Some(
-                "login replay check: 3 sessions over 2 keys (a key seen before: 1 sessions, 33%), 1 compared, 0 differ; across test codeunits: 1 compared, \
-                 1 differ (not comparable 0, rows 1, session state 0, marks 0, open writes 0; first: row 1 (table object 1): field 1)"
+                "login replay check: 3 sessions over 1 keys (a key seen before: 2 sessions, 66%), 2 compared, 1 differ (not comparable 0, rows 1, session state 0, marks 0, open writes 0; first: row 1 (table object 1): field 1)"
             )
         );
         note(&check, key(1), b);
         assert_eq!(
             check.line().as_deref(),
             Some(
-                "login replay check: 4 sessions over 2 keys (a key seen before: 2 sessions, 50%), 2 compared, 1 differ (not comparable 0, rows 1, session state 0, marks 0, open writes 0; first: row 1 (table object 1): field 1); across test \
-                 codeunits: 1 compared, 1 differ (not comparable 0, rows 1, session state 0, marks 0, open writes 0; first: row 1 (table object 1): field 1)"
+                "login replay check: 4 sessions over 1 keys (a key seen before: 3 sessions, 75%), 3 compared, 2 differ (not comparable 0, rows 2, session state 0, marks 0, open writes 0; first: row 1 (table object 1): field 1)"
             )
         );
     }
@@ -1478,7 +1521,7 @@ mod tests {
         assert_eq!(
             check.keys_line().as_deref(),
             Some(
-                "login replay keys: 3 keys, 2 new after the first; each differs from its nearest earlier key in: database+session 1, test_codeunit 1"
+                "login replay keys: 2 keys, 1 new after the first; each differs from its nearest earlier key in: database+session 1"
             )
         );
         assert_eq!(key(1).differs_in(&key(1)), Vec::<&str>::new());

@@ -125,7 +125,7 @@ fn the_check_line_keeps_its_shape_and_the_image_line_follows() {
     // The check line's text, exactly (`login_replay_tests.rs`, `sessions_of_one_key_hold_the_same_after_the_raised_login`).
     assert_eq!(
         check,
-        "login replay check: 3 sessions over 1 keys (a key seen before: 2 sessions, 66%), 2 compared, 0 differ; across test codeunits: 0 compared, 0 differ"
+        "login replay check: 3 sessions over 1 keys (a key seen before: 2 sessions, 66%), 2 compared, 0 differ"
     );
     // One key, so one image and one round trip, however many sessions came.
     assert!(

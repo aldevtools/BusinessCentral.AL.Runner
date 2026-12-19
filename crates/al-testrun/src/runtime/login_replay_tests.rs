@@ -168,7 +168,7 @@ fn sessions_of_one_key_hold_the_same_after_the_raised_login() {
     assert_eq!(
         check_line(&engine).as_deref(),
         Some(
-            "login replay check: 3 sessions over 1 keys (a key seen before: 2 sessions, 66%), 2 compared, 0 differ; across test codeunits: 0 compared, 0 differ"
+            "login replay check: 3 sessions over 1 keys (a key seen before: 2 sessions, 66%), 2 compared, 0 differ"
         )
     );
     // What the login wrote is in the state compared: the subscriber's row (77400 + 1).
@@ -181,14 +181,14 @@ fn sessions_of_one_key_hold_the_same_after_the_raised_login() {
 }
 
 #[test]
-fn another_test_codeunit_is_another_key() {
+fn another_test_codeunit_shares_the_key_when_the_login_did_not_read_it() {
     let (engine, l) = compiled();
     run(&engine, &l, "RPL Tests A");
     run(&engine, &l, "RPL Tests B");
     assert_eq!(
         check_line(&engine).as_deref(),
         Some(
-            "login replay check: 2 sessions over 2 keys (a key seen before: 0 sessions, 0%), 0 compared, 0 differ; across test codeunits: 1 compared, 0 differ"
+            "login replay check: 2 sessions over 1 keys (a key seen before: 1 sessions, 50%), 1 compared, 0 differ"
         )
     );
 }
@@ -207,7 +207,7 @@ fn an_entrys_resource_text_is_part_of_the_key_and_changes_what_the_login_leaves(
     assert_eq!(
         check_line(&engine).as_deref(),
         Some(
-            "login replay check: 3 sessions over 2 keys (a key seen before: 1 sessions, 33%), 1 compared, 0 differ; across test codeunits: 0 compared, 0 differ"
+            "login replay check: 3 sessions over 2 keys (a key seen before: 1 sessions, 33%), 1 compared, 0 differ"
         )
     );
     let firsts = crate::login_replay::check(&engine).firsts();
@@ -240,7 +240,7 @@ fn temporary_records_the_login_leaves_compare_by_their_rows_and_view_and_a_share
     run(&engine, &l, "RPL Tests A");
     run(&engine, &l, "RPL Tests A");
     let line = crate::login_replay::report(&engine).unwrap();
-    assert!(line.contains(", 1 compared, 0 differ;"), "{line}");
+    assert!(line.contains(", 1 compared, 0 differ\n"), "{line}");
     let firsts = crate::login_replay::check(&engine).firsts();
     let state = firsts[0].1.state_lines();
     assert!(state.opaque.is_empty(), "{:?}", state.opaque);
@@ -292,8 +292,7 @@ fn another_session_flag_or_license_is_another_key() {
     assert_eq!(
         check_line(&engine).as_deref(),
         Some(
-            "login replay check: 5 sessions over 4 keys (a key seen before: 1 sessions, 20%), 1 compared, 0 differ; \
-             across test codeunits: 0 compared, 0 differ"
+            "login replay check: 5 sessions over 4 keys (a key seen before: 1 sessions, 20%), 1 compared, 0 differ"
         )
     );
 }
@@ -370,7 +369,7 @@ fn a_value_with_no_comparable_form_inside_an_instance_is_named_with_its_path() {
     run(&engine, &l, "RPL Tests A");
     let line = crate::login_replay::report(&engine).unwrap();
     assert!(
-        line.contains("first: not comparable: codeunit 77411 global 0); across"),
+        line.contains("first: not comparable: codeunit 77411 global 0)"),
         "{line}"
     );
 }
@@ -515,7 +514,7 @@ fn every_kind_of_value_the_login_leaves_compares_exactly() {
     run(&engine, &l, "RPL Tests A");
     run(&engine, &l, "RPL Tests A");
     let line = crate::login_replay::report(&engine).unwrap();
-    assert!(line.contains(", 1 compared, 0 differ;"), "{line}");
+    assert!(line.contains(", 1 compared, 0 differ\n"), "{line}");
     let firsts = crate::login_replay::check(&engine).firsts();
     let state = firsts[0].1.state_lines();
     assert!(state.opaque.is_empty(), "{:?}", state.opaque);
@@ -592,7 +591,7 @@ fn two_backings_that_do_not_say_who_they_are_are_never_one_key() {
         *s.store_mut() = store.with_backing(std::rc::Rc::new(Unnamed));
         // At rest, as a test session is before its login: SQL counters not at rest have no comparable form (no key).
         s.commit_transaction();
-        crate::login_replay::Key::of(&mut s, (TestIsolation::Codeunit, false), Default::default(), &[]).expect("a key")
+        crate::login_replay::Key::of(&mut s, (TestIsolation::Codeunit, false), Default::default(), &[], Some(false)).expect("a key")
     };
     assert_ne!(key(), key());
 }
@@ -704,7 +703,7 @@ fn key_with_uncommitted_row(engine: &Arc<Engine>, id: i32) -> (Option<crate::log
     let flags = super::session_flags::SessionFlags::of(&RunOptions::default());
     let opaque = session.state_lines().opaque.iter().map(|o| o.path.clone()).collect();
     (
-        crate::login_replay::Key::of(&mut session, Default::default(), flags, &[]).ok(),
+        crate::login_replay::Key::of(&mut session, Default::default(), flags, &[], Some(false)).ok(),
         opaque,
     )
 }
@@ -754,7 +753,7 @@ fn planted(plant: &str, base: &str, others: &[&str]) -> Vec<Planted> {
         run(&engine, &l, "RPL Gap Tests");
     }
     let line = crate::login_replay::report(&engine).unwrap();
-    assert!(line.contains(", 1 compared, 0 differ;"), "{line}");
+    assert!(line.contains(", 1 compared, 0 differ\n"), "{line}");
     let firsts = crate::login_replay::check(&engine).firsts();
     assert_eq!(firsts.len(), 1 + others.len());
     (firsts[1..].iter())

@@ -1740,7 +1740,7 @@ fn open_test_session_company(
     // leaves; else the apps under test's own login subscribers run where the login is raised, watched in a session the
     // pin does not cover (`login::decide`).
     let watched = crate::login::watched(session, disabled);
-    let mut decision = session.test_object.map_or(crate::login::Login::None, |t| {
+    let mut decision = session.test_object_by_content().map_or(crate::login::Login::None, |t| {
         crate::login::decide(&engine, lowered, t, watched, after_refusal)
     });
     // Microsoft's code raises OnRegisterAssistedSetup only while the checklist is not set up (the pin measured a session
