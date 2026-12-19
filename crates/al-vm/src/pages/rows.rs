@@ -450,7 +450,6 @@ impl Session {
         st.borrow_mut().tree_hidden.clear();
         st.borrow_mut().window_from_start = false;
         st.borrow_mut().landing_holds_view = false;
-        st.borrow_mut().landed_by_drop = false;
         st.borrow_mut().window_eof = false;
         st.borrow_mut().window_whole = false;
         st.borrow_mut().view_read_to_end = false;
@@ -1505,10 +1504,12 @@ impl Session {
         if let Some(edges) = partial {
             return self.move_after_long_moved_rec_open(st, how, edges).map(Some);
         }
+        if how == PageMethod::First && st.borrow().cursor == Cursor::NewLine && self.landing_ends_on_new_line(st) {
+            return self.first_off_landed_new_line(st).map(Some);
+        }
         let find_page = self.declares(st, "onfindrecord");
-        let landed = self.landed_view_move(st, how)?;
         let holds = self.declares(st, "onaftergetrecord") || self.filtered_find_list_without_row_triggers(st);
-        if !(holds || landed)
+        if !(holds || self.landed_view_move(st, how)?)
             || !self.is_list(st)
             || st.borrow().cursor != Cursor::Row
             || st.borrow().draft
@@ -1576,14 +1577,15 @@ impl Session {
         // see `PageState::view_read_to_end`.
         let read_to_end =
             (st.borrow().window_eof && !self.declares(st, "onaftergetcurrrecord") && window.len() < Self::WINDOW)
-                || st.borrow().view_read_to_end;
+                || st.borrow().view_read_to_end
+                || self.landing_ends_on_new_line(st);
         if how == PageMethod::Next && at + 1 == window.len() && read_to_end {
             // An editable, insert-allowed page walks on from its last row onto the blank new-row line (handlers/
             // corpus:"Test Page New Row Line Tests"/EditableInsertable_NextPastLastDataRow_LandsOnTheNewRowLine), a part with OnFindRecord too (corpus:"LT QC Find View Tests"/DocPart_OpenEdit_LinesOfH1
             // DocPart_OpenEdit_LinesOfH1 `part_walk = 10000,20000,0`); the page is asked nothing (corpus:"LT AI List Navigation Order"/Next_TwoRows_Nav). Whether a
             // page with OnNextRecord is asked before the line is pinned only for a temporary Worksheet: it is not (`C:;`).
             if st.borrow().new_line {
-                if self.declares(st, "onnextrecord") && !self.temp_worksheet_last_row_open(st, 1) {
+                if self.declares(st, "onnextrecord") && !self.is_worksheet(st) {
                     return unsupported(NEW_LINE_WITH_NEXT_RECORD);
                 }
                 return Ok(Some(self.walk_onto_new_line(st)?));

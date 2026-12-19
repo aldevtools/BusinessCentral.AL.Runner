@@ -21,10 +21,13 @@ impl Session {
         let tree = self.tree_indentation(st).is_some();
         // A Worksheet over a temporary source carries it opened with OpenView too: Next from its last row answers true on the
         // blank line (corpus:"LT QR Moved Tests" QR_TempWs_OpenView_NoMove `next` `Yes|`, `next log`
-        // `C:;`, _FindLast, _RangeFindLast, _GetOutsideRange, QR_TempWsNext_OpenView_NoMove, writer Y57).
-        let temp_worksheet_view = st.borrow().mode == PageMode::View
-            && engine.object_facts[object].page_type == Some(al_ir::PageType::Worksheet)
-            && self.page_rec(st).borrow().temporary;
+        // `C:;`, _FindLast, _RangeFindLast, _GetOutsideRange, QR_TempWsNext_OpenView_NoMove, writer Y57). So does one over a
+        // database table that has no part control (probe 8230 rule 2, WorksheetLandingTriggers.al Cell_Df____drop `ids` = `...,0`
+        // in View; assumption `testfilter-eq-text-open-edit`, noted by `note_unpinned_worksheet_line`); with a part main's answer stays.
+        let worksheet_view = st.borrow().mode == PageMode::View
+            && engine.object_facts[object].page_type == Some(al_ir::PageType::Worksheet);
+        let temp_worksheet_view = worksheet_view
+            && (self.page_rec(st).borrow().temporary || page.controls.iter().all(|c| c.kind != ir::ControlKind::Part));
         let offered = has_repeater
             && !tree
             && (st.borrow().mode == PageMode::Edit || temp_worksheet_view)
@@ -34,6 +37,18 @@ impl Session {
         drop(engine);
         // A repeater whose Editable is false shows no line (`repeater_line`).
         Ok(offered && self.repeater_line(st)? != RepeaterLine::Denied)
+    }
+
+    /// Notes the assumption `testfilter-eq-text-open-edit` for a walk onto the blank line of a Worksheet over a database table that only
+    /// probe 8230 measures (rule 2): opened for view, or asking the host's OnNextRecord nothing on the way (the temporary Worksheet's
+    /// line is pinned: `offers_new_line`).
+    pub(in crate::pages) fn note_unpinned_worksheet_line(&self, st: &St) {
+        let unpinned = self.is_worksheet(st)
+            && !self.page_rec(st).borrow().temporary
+            && (st.borrow().mode == PageMode::View || self.declares(st, "onnextrecord"));
+        if unpinned {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEqTextOpenEdit);
+        }
     }
 
     /// Whether `st` is a List page in lookup mode. Such a list has no new-row line, pinned for each kind of lookup:
@@ -233,7 +248,6 @@ impl Session {
     pub(in crate::pages) fn page_first_row_from(&mut self, st: &St, which: &str, handed: bool) -> Result<(), Signal> {
         st.borrow_mut().find_window_at_view_start = false;
         st.borrow_mut().landing_holds_view = false;
-        st.borrow_mut().landed_by_drop = false;
         self.end_empty_list_landing(st);
         self.clear_served_part(st);
         // The first row of the view, to tell whether a `=><` landed on it (a copy of the record, so the page's own is not moved).

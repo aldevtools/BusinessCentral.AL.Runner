@@ -276,7 +276,7 @@ impl Session {
     }
 
     /// A landing whose window starts at the first row of the view (`landed_from_view_start`).
-    fn land_from_view_start(&mut self, st: &St, ask_find: bool, by_drop: bool) -> Result<(), Signal> {
+    fn land_from_view_start(&mut self, st: &St, ask_find: bool) -> Result<(), Signal> {
         st.borrow_mut().landed_from_view_start = true;
         let r = if ask_find {
             self.page_first_row_from(st, "-", false)
@@ -288,7 +288,6 @@ impl Session {
         // The walk of a view shorter than a window ran to `OnNextRecord(1) > 0`: the client holds every row (probe 8230,
         // WorksheetLandingTriggers.al Cell_*_drop `log2`, 6 rows, and Cell_*_drop_r3, 3 rows; a full window is not measured).
         s.landing_holds_view = r.is_ok() && s.cursor == Cursor::Row && s.window.len() < Self::WINDOW;
-        s.landed_by_drop = s.landing_holds_view && by_drop;
         // A landing that found no row holds an empty window from the view's start (`end_move_without_read`).
         if s.cursor != Cursor::Row {
             s.find_window_at_view_start = true;
@@ -331,16 +330,16 @@ impl Session {
         let landing = step == FilterStep::Landing;
         let r = if landing {
             self.assume_landing_reads(st);
-            self.land_from_view_start(st, self.declares(st, "onfindrecord"), true)
+            self.land_from_view_start(st, self.declares(st, "onfindrecord"))
         } else if step == FilterStep::Text && self.real_filter_lands(st) {
             self.assume_landing_reads(st);
             // A real filter on a Worksheet with OnFindRecord and OnNextRecord reads like the landing: `-`, no step back (probe 8230,
             // WorksheetLandingTriggers.al Cell_Wfn___drop_unch_r3, Cell_Wfnac_drop_unch, Cell_Wfnac_drop_unch_r3 `log2`).
-            self.land_from_view_start(st, true, false)
+            self.land_from_view_start(st, true)
         } else if !self.is_list(st) && self.declares(st, "onfindrecord") {
             self.page_first_row_from(st, "-", false)
         } else if set_filter && Self::find_part_calls(st, FindPartAt::FilterLanding) && self.find_list_part(st)? {
-            self.land_from_view_start(st, true, false)
+            self.land_from_view_start(st, true)
         } else {
             self.page_first_row(st)
         };

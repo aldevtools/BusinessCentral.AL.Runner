@@ -31,9 +31,9 @@ pub(super) enum EnumText {
 
 impl Session {
     /// Whether the field at `pos` of `st` is an Enum field of a List or Worksheet the test opened with its own OpenView or OpenEdit.
-    /// A host whose landing is not measured keeps main's answer (`landing_measured`).
+    /// A host that shows a part keeps main's answer (`host_shows_part`).
     pub(super) fn enum_text_shape(&self, st: &St, table: &TableDef, pos: usize) -> bool {
-        if !self.landing_measured(st) {
+        if self.host_shows_part(st) {
             return false;
         }
         let page_type = self.engine.object_facts[st.borrow().object as usize].page_type.clone();

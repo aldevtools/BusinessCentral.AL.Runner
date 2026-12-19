@@ -544,8 +544,6 @@ pub struct PageState {
     /// The window is the whole view a landing walked to its end (`land_from_view_start`): Next onto a held row and First
     /// from one ask neither OnFindRecord nor OnNextRecord (`landed_view_move`); cleared by the next window read.
     pub landing_holds_view: bool,
-    /// The landing that holds the view came from a dropped text (`FilterStep::Landing`), not from a real filter.
-    pub landed_by_drop: bool,
     /// The window the page holds starts at the first row of the view: such a landing read, or the open read of the same part
     /// whose OnNextRecord(-1) answered 0 (`part_filter_find.rs`); cleared by the next window read.
     pub find_window_at_view_start: bool,

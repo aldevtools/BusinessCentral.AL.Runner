@@ -337,7 +337,7 @@ impl Session {
     /// stays main's (`cell`) on a new row the test started with New() or typed into, and after a write into the row of a page with
     /// a part (BC runs the part's OnAfterGetCurrRecord at the SetValue; the runner logs none).
     fn eq_text_landing_cell(&self, st: &St, cell: EqCell) -> EqCell {
-        if new_row_unmeasured(st) || !self.landing_measured(st) {
+        if new_row_unmeasured(st) || self.host_shows_part(st) {
             return cell;
         }
         // A cell the corpus pins (`Pinned`: its drop sets no filter) is no assumption; the reads of the landing note their own

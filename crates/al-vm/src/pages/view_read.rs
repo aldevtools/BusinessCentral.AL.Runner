@@ -57,17 +57,6 @@ impl Session {
             .any(|i| !matches!(page.controls[*i].prop("visible"), Some(al_ir::PropVal::Lit(_))))
     }
 
-    /// Whether the landing after a dropped filter text is measured on this host: no shown part (`host_shows_part`), and not a
-    /// Worksheet over a database table opened for edit. The cells of that shape are pairs of an Edit and a View run; the View
-    /// run's new-row line and blank record are not built (R-NEWROW and R-BLANK of the redesign, phase 2: WorksheetLandingTriggers.al
-    /// Cell_Df____drop `ids`, WorksheetEnumSizes.al Cell_WD_F4_f_second_plain `s2` fail on head), and main refused the Edit run.
-    /// A Worksheet opened for view over a database table keeps the corpus-pinned drops (WorksheetEnumEqFilter.al PhysWorksheet_Texts).
-    pub(super) fn landing_measured(&self, st: &St) -> bool {
-        let database_edit =
-            self.is_worksheet(st) && st.borrow().test_open_edit() && !self.page_rec(st).borrow().temporary;
-        !self.host_shows_part(st) && !database_edit
-    }
-
     /// Whether a real filter reads like a landing: a Worksheet the test opened, without a shown part, whose host declares
     /// OnFindRecord and OnNextRecord (the sets measured: Wfn___ and Wfnac). The sets with OnFindRecord and no OnNextRecord, and
     /// the Lists, keep main's `=><`.

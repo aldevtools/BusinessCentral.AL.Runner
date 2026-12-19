@@ -335,29 +335,11 @@ fn worksheet_shapes_outside_the_cells_keep_the_filter() {
     assert_eq!(ws("WsEnum", "Order"), "[Order]2,4,");
 }
 
-// A database Worksheet opened with OpenEdit keeps main's refusal for a dropped Enum text: its View twin's new-row line and blank
-// record are not built yet (`landing_measured`, redesign phase 2).
-#[test]
-fn a_database_worksheet_opened_for_edit_keeps_main_refusal() {
-    match al_testkit::run_with(
-        WS_SRC,
-        "C",
-        "WsEditEnum",
-        vec![al_builtins::value::Value::Text("=Order".into())],
-    )
-    .map(|(v, _)| v)
-    {
-        Err(al_builtins::native::Signal::Unsupported(why)) => {
-            assert!(why.into_reason().contains("not a measured Boolean word"));
-        }
-        other => panic!("expected a refusal, got {other:?}"),
-    }
-}
-
-// An Enum text of the atom rule on the database Worksheet opened with OpenView: an ordinal other than 0 and 1, a name with another case
+// An Enum text of the atom rule on the database Worksheet: opened with OpenEdit, an ordinal other than 0 and 1, a name with another case
 // are dropped like the measured names; an earlier filter the test typed stays (probe 8230 cells L and M).
 #[test]
 fn enum_texts_next_to_the_measured_names_are_dropped() {
+    assert_eq!(ws("WsEditEnum", "=Order"), "1,2,3,4,");
     for t in ["=2", "=order"] {
         assert_eq!(ws("WsEnum", t), "[]1,2,3,4,", "{t}");
     }

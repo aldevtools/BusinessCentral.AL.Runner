@@ -116,18 +116,34 @@ impl Session {
         let Some(at) = s.window.iter().position(|w| Self::same_key(&w.key, &key)) else {
             return Ok(false);
         };
-        // Next on the row of a one-row view that a dropped text landed on goes onto the new-row line, which BC does not ask
-        // OnNextRecord for (R-NEWROW of the redesign, phase 2: WorksheetLandingTriggers.al Cell_Wfn___drop_unch_r3 `nextlog` = `-`,
-        // Cell_Wfnac_drop_unch_r3; the run read `H.Next:1>0`). Main refused these drops: its refusal for OnNextRecord stays.
-        if how == PageMethod::Next && s.landed_by_drop && s.window.len() == 1 && self.declares(st, "onnextrecord") {
-            drop(s);
-            return unsupported(super::rows::NEW_LINE_WITH_NEXT_RECORD);
-        }
+        let last = at + 1 == s.window.len();
+        drop(s);
         Ok(match how {
-            PageMethod::Next => at + 1 < s.window.len(),
+            PageMethod::Next => !last || self.landing_ends_on_new_line(st),
             PageMethod::First => at > 0,
             _ => false,
         })
+    }
+
+    /// First from the blank line the walk of `landing_ends_on_new_line` reached: the first row the landing holds, read as an arrival
+    /// from the client's rows (probe 8230 rule 2, WorksheetLandingTriggers.al Cell_Wfn___drop_unch_r3 `firstlog` = `-`,
+    /// Cell_Wfnac_drop_unch_r3 `H.AGR:3;H.Find:=;H.AGR:3;H.AGCR:3;`; assumption `testfilter-eq-text-open-edit`).
+    pub(super) fn first_off_landed_new_line(&mut self, st: &St) -> Result<bool, Signal> {
+        {
+            let mut s = st.borrow_mut();
+            s.draft = false;
+            s.cursor = Cursor::Row;
+        }
+        self.read_client_row(st, 0)?;
+        Ok(true)
+    }
+
+    /// Whether the rows a landing holds end on the blank line of a Worksheet: Next from the last row goes onto it and asks the host
+    /// nothing, whichever triggers it declares (probe 8230 rule 2, WorksheetLandingTriggers.al Cell_Wfn___drop_unch_r3,
+    /// Cell_Wfnac_drop_unch_r3 `nextlog` = `-`; assumption `testfilter-eq-text-open-edit`). A List keeps its own end.
+    pub(super) fn landing_ends_on_new_line(&self, st: &St) -> bool {
+        let s = st.borrow();
+        s.landing_holds_view && s.new_line && self.is_worksheet(st)
     }
 
     pub(super) fn go_to_key_in_client_rows(&mut self, st: &St, want: &[Value]) -> Result<Option<bool>, Signal> {
