@@ -998,7 +998,7 @@ impl Session {
     }
 
     /// The facts of a statement that runs while an operation of its table runs (corpus PR 2358 XRecNestedInsertTests.Codeunit.al and
-    /// the var-transfer cells, local commit 9b5829dff, no open probe PR; assumption `xrec-insert-delete-call`). No operation of the
+    /// the var-transfer cells, commit 9b5829dff of corpus PR 2358 (open); assumption `xrec-insert-delete-call`). No operation of the
     /// table runs ([`Self::running_ops`]): nothing to check, unless a field's `OnValidate` of the table stands in the frames from
     /// the test method `test` up ([`ExtXrecMiss::NestedCall`]). Otherwise, by equality:
     /// - the statement's record is not temporary and no element of an array of records (`RecordState::array_element`);
@@ -1060,7 +1060,8 @@ impl Session {
             // (`call_site_miss`), the cells' outer statement: its record facts (`OpFacts::record_ok`) admit it where the
             // trigger above it is a table extension's, as in those cells (`EM_*`, `ER_*`); any other Modify or Rename needs a call.
             let admitted = calls.iter().any(|c| c.handle == op.handle() && c.depth == op.depth)
-                || (matches!(op.facts.method, RecordOp::Modify | RecordOp::Rename) && self.extended_table_trigger_at(op.depth));
+                || (matches!(op.facts.method, RecordOp::Modify | RecordOp::Rename)
+                    && self.extended_table_trigger_at(op.depth));
             if !op.facts.statement() || !admitted {
                 return Err(ExtXrecMiss::NestedCall);
             }
@@ -1119,7 +1120,9 @@ impl Session {
             && objects.iter().any(|x| {
                 x.kind == ObjKind::TableExtension
                     && x.extends_id == table_id
-                    && x.routines.iter().any(|r| r.is_trigger && r.field.is_none() && r.name == host.name)
+                    && x.routines
+                        .iter()
+                        .any(|r| r.is_trigger && r.field.is_none() && r.name == host.name)
             })
     }
 
