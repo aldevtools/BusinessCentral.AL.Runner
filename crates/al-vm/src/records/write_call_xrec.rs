@@ -1098,25 +1098,29 @@ impl Session {
     }
 
     /// Whether the frame at `depth` runs a trigger of a table that a table extension extends, the table's own or the
-    /// extension's (the outer triggers of the var-transfer cells of corpus PR 2358, `XRecVarTransferObjects.al`: the table
-    /// `LT XRV Row` and its extension, cells `TI_*`, `TM_*`, `TD_*`, `TR_*` and `EI_*`, `EM_*`, `ED_*`, `ER_*`). A table without
-    /// an extension has no cell: main's answer. An event subscriber is not a trigger.
+    /// extension's, and an extension of the table declares the trigger of the same name (the outer triggers of the var-transfer
+    /// cells of corpus PR 2358, `XRecVarTransferObjects.al`: the table `LT XRV Row` and its extension, which declare the same
+    /// triggers of the four operations; cells `TI_*`, `TM_*`, `TD_*`, `TR_*` and `EI_*`, `EM_*`, `ED_*`, `ER_*`). A table
+    /// whose extension does not declare the host's trigger has no cell: main's answer (neighbor row
+    /// `Keep_EarlyRolledBackModify_NestedInsert`). An event subscriber is not a trigger.
     pub(crate) fn extended_table_trigger_at(&self, depth: usize) -> bool {
         let objects = &self.engine.program.objects;
         let Some(&o) = self.frames.get(depth) else { return false };
         let frame = &self.call_stack[depth];
-        let object = &objects[o];
+        let (object, host) = (&objects[o], &objects[o].routines[frame.routine]);
         let table_id = match object.kind {
             ObjKind::Table => object.id,
             ObjKind::TableExtension => object.extends_id,
             _ => None,
         };
         !frame.event
-            && object.routines[frame.routine].is_trigger
+            && host.is_trigger
             && table_id.is_some()
-            && objects
-                .iter()
-                .any(|x| x.kind == ObjKind::TableExtension && x.extends_id == table_id)
+            && objects.iter().any(|x| {
+                x.kind == ObjKind::TableExtension
+                    && x.extends_id == table_id
+                    && x.routines.iter().any(|r| r.is_trigger && r.field.is_none() && r.name == host.name)
+            })
     }
 
     /// The newest call running on `rc` while it is still in its measured shape.
