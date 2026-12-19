@@ -1,8 +1,9 @@
-//! The cells of draft corpus PR 2405 (TransactionBoundaryShapes.al, codeunit "TxB Event Tests") that settle the review of
-//! al-runner PR 10992 (issue 10987, al-vm `isolated_commit.rs`), one test per cell, each with the readings of BC 27.5,
-//! 28.5 and 29.0 (the same on all three): an isolated subscriber's error undoes its writes since the last Commit, and every
-//! Commit is durable, whatever the Commit's call depth (H1), the writes before it (H2), the other subscribers (H3), a
-//! nested isolated event (H4), rows the caller committed (H5) or the error and publisher route (H6). Each restore that
+//! The cells of corpus PR 2405 (open), TransactionBoundaryShapes.al, codeunit corpus-pr2405:"TxB Event Tests", that
+//! settle the review of al-runner PR 10992 (issue 10987, al-vm `isolated_commit.rs`), one test per cell, each with the
+//! readings of BC 27.5, 28.5 and 29.0 (the same on all three): an isolated subscriber's error undoes its writes since
+//! the last Commit, and every Commit is durable, whatever the Commit's call depth (H1), the writes before it (H2), the
+//! other subscribers (H3), a nested isolated event (H4), rows the caller committed (H5) or the error and publisher
+//! route (H6). Each test is named for its cell (`h1b_...` for H1b_CommitInHelper_RowsAfterTheEvent). Each restore that
 //! keeps a commit is flagged `isolated-subscriber-commit-kept` until a corpus bump pins the cells.
 
 use al_builtins::assumptions::{Assumption, take_hits};
@@ -187,7 +188,7 @@ fn reads(name: &str, expected: &str) {
     assert!(flagged, "{name}: not flagged");
 }
 
-// HIGH 1: the Commit in a helper keeps what it committed, as in the body (H1a).
+// HIGH 1: the Commit in a helper keeps what it committed, as in the body (H1a_CommitInBody_RowsAfterTheEvent).
 #[test]
 fn h1b_commit_in_a_helper() {
     reads("H1b", "1=Yes 20=No count=1 error=subscriber fails");

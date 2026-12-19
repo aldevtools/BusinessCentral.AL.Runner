@@ -1,6 +1,6 @@
 # key	entry
 NB IsoCommit Tests::CommitThenErrorKeepsTheCommittedRow	ASSUMED isolated-subscriber-commit-kept (corpus PR 2400)
-NB IsoCommit Tests::TwoCommitsThenErrorKeepBothCommits	ASSUMED isolated-subscriber-commit-kept (draft corpus PR 2405: the rule of the H cells)
-NB IsoCommit Tests::CommitInACalledProcedureKeepsTheCommittedRow	ASSUMED isolated-subscriber-commit-kept (draft corpus PR 2405 H1b)
-NB IsoCommit Tests::RollbackAfterTheCommitKeepsTheCommittedRow	ASSUMED isolated-subscriber-commit-kept (draft corpus PR 2405: the rule of the H cells)
-NB IsoCommit Tests::NestedIsolatedEventKeepsTheInnerCommit	ASSUMED isolated-subscriber-commit-kept (draft corpus PR 2405 H4c)
+NB IsoCommit Tests::TwoCommitsThenErrorKeepBothCommits	ASSUMED isolated-subscriber-commit-kept (corpus PR 2405 (open): the rule of the H cells)
+NB IsoCommit Tests::CommitInACalledProcedureKeepsTheCommittedRow	ASSUMED isolated-subscriber-commit-kept (corpus PR 2405 (open) H1b)
+NB IsoCommit Tests::RollbackAfterTheCommitKeepsTheCommittedRow	ASSUMED isolated-subscriber-commit-kept (corpus PR 2405 (open): the rule of the H cells)
+NB IsoCommit Tests::NestedIsolatedEventKeepsTheInnerCommit	ASSUMED isolated-subscriber-commit-kept (corpus PR 2405 (open) H4c)

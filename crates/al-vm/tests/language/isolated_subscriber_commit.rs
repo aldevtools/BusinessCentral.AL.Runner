@@ -1,10 +1,12 @@
 //! An isolated event's subscriber that commits and then raises (al-runner issue 10987, al-vm `isolated_commit.rs`).
 //!
-//! The rule: the error undoes the subscriber's writes since the last Commit, and every Commit is durable (corpus PR 2400,
-//! `TransactionEndShapes.al`, `CommitThenError_RowsAfterTheEvent`; draft corpus PR 2405, `TransactionBoundaryShapes.al`,
-//! the H cells, reproduced in `isolated_subscriber_cells.rs`), served under the assumption `isolated-subscriber-commit-kept`.
-//! The shapes here are the first ones the runner met; a write of a demo table inside the subscriber is the one shape no
-//! cell reaches and keeps the answer from before, the store as it was when the subscriber started, with no mark.
+//! The rule: the error undoes the subscriber's writes since the last Commit, and every Commit is durable (corpus PR
+//! 2400, `TransactionEndShapes.al`, `CommitThenError_RowsAfterTheEvent`; corpus PR 2405 (open, corpus-pr2405:"TxB Event
+//! Tests"), `TransactionBoundaryShapes.al`, the H cells, reproduced in `isolated_subscriber_cells.rs`), served under
+//! the assumption `isolated-subscriber-commit-kept`. The shapes here are the first ones the runner met; a write of a
+//! demo table inside the subscriber is the one shape no cell reaches and keeps the answer from before, the store as it
+//! was when the subscriber started, with no mark.
+
 use al_builtins::assumptions::{Assumption, take_hits};
 use al_testkit::text;
 
@@ -109,7 +111,8 @@ fn a_commit_without_an_error_keeps_both_rows_unmarked() {
     assert!(!marked(&hits), "{hits:?}");
 }
 
-// Two commits: both are durable, the row after the second is undone (the rule; draft corpus PR 2405 S17 for a session).
+// Two commits: both are durable, the row after the second is undone (the rule; corpus PR 2405 (open)
+// S17_TwoCommits_RowsAfterSession for a session).
 #[test]
 fn two_commits_then_an_error_keep_both_commits() {
     let (got, hits) = run("TwoCommits");
@@ -117,7 +120,7 @@ fn two_commits_then_an_error_keep_both_commits() {
     assert!(marked(&hits), "{hits:?}");
 }
 
-// The Commit() in a procedure the subscriber calls: the same as in its body (draft corpus PR 2405 H1b-H1d).
+// The Commit() in a procedure the subscriber calls: the same as in its body (corpus PR 2405 (open) H1b-H1d).
 #[test]
 fn a_commit_in_a_called_procedure_keeps_the_committed_row() {
     let (got, hits) = run("CommitInACalledProcedure");
@@ -133,8 +136,8 @@ fn a_rollback_after_the_commit_keeps_the_committed_row() {
     assert!(marked(&hits), "{hits:?}");
 }
 
-// The commit in the subscriber of an isolated event raised inside another isolated subscriber is durable for the outer one
-// too (draft corpus PR 2405 H4c): row 1 stays after both errors.
+// The commit in the subscriber of an isolated event raised inside another isolated subscriber is durable for the outer
+// one too (corpus PR 2405 (open) H4c_NestedInnerCommitsThenErrors_RowsAfterTheEvent): row 1 stays after both errors.
 #[test]
 fn a_commit_in_a_nested_isolated_event_stays_after_the_outer_error() {
     let (got, hits) = run("NestedIsolatedEvent");
