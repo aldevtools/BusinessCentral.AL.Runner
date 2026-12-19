@@ -28,7 +28,16 @@ codeunit 50795 "NXE Helpers"
                 if N.IsXmlText() then
                     Types += 'T'
                 else
-                    Types += '?';
+                    if N.IsXmlCData() then
+                        Types += 'D'
+                    else
+                        if N.IsXmlComment() then
+                            Types += 'C'
+                        else
+                            if N.IsXmlProcessingInstruction() then
+                                Types += 'P'
+                            else
+                                Types += '?';
         E.WriteTo(T);
         exit(Format(E.GetChildNodes().Count()) + '|' + Types + '|' + Format(E.IsEmpty()) + '|' + T);
     end;

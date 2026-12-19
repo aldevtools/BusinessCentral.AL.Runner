@@ -127,9 +127,12 @@ pub(super) fn add_first(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value])
     let single_element = is_single_element(a);
     let Content { nodes, empty_string } = element_content(a)?;
     reject_declaration_in_document(&h, &nodes)?;
-    if never_attached(&h) && attribute_refused(&h, &nodes) {
-        // The pin: an element with child nodes and an attribute; the statement form.
-        return attribute_refusal(c, !children_of(&h).is_empty() && !attrs_of(&h).is_empty());
+    if never_attached(&h) && attribute_refused(&h, &nodes, a) {
+        // The pin: an element with child nodes and an attribute, the attribute the only argument; the statement form.
+        return attribute_refusal(
+            c,
+            a.len() == 1 && !children_of(&h).is_empty() && !attrs_of(&h).is_empty(),
+        );
     }
     let nodes: Vec<Handle> = nodes
         .into_iter()
@@ -154,17 +157,24 @@ fn attribute_refusal(c: &mut dyn Ctx, pinned: bool) -> NResult {
 }
 
 /// `AddFirst` of an attribute to an element, and `AddAfterSelf` of one next to an element, raise an Argument error as a statement and
-/// answer No with the result used, in every state of the element measured: with and without an attribute, with a text or an element
-/// child, and with the end-tag mark (corpus:"LT XmT Element"/Add_Basic Add_Basic `af296`, `addfirstattr`; XmlEmptyStringStates.al
-/// `Element_AddAttribute_*`). The gate checks:
-/// - the element `a`: no prefix or namespace, and its attributes none with one (callers add where it stands: `AddFirst` on one
+/// answer No with the result used, adding nothing, in every state of the element measured: with and without an attribute, with a
+/// text, element, comment, CDATA or processing instruction child, with the end-tag mark, and in an element with siblings. The
+/// attribute may stand alone or next to empty strings, before or after them (1 to 5 arguments)
+/// (corpus:"LT XmT Element"/Add_Basic Add_Basic `af296`, `addfirstattr`; XmlEmptyStringStates.al `Element_AddAttribute_*`;
+/// the corpus branch probe-10977-xml-attr-create-cells, not pushed, AddFirst_* and AddAfterSelf_* and More_*). The gate checks:
+/// - the element `h`: no prefix or namespace, and its attributes none with one (callers add where it stands: `AddFirst` on one
 ///   never attached, `AddAfterSelf` on one inside an element);
-/// - one argument, the attribute `k2`: made by `XmlAttribute.Create`, never had a parent, no prefix or namespace, and no
+/// - the arguments as written `a`: one XmlAttribute and nothing but empty strings otherwise (the nodes `nodes` are the one
+///   attribute, as `element_content` dropped the empty strings);
+/// - the attribute `k2`: made by `XmlAttribute.Create`, never had a parent, no prefix or namespace, and no
 ///   attribute of the element has its name.
 ///
 /// Every other shape keeps main's path (the attribute is added, or a duplicate name raises).
-fn attribute_refused(h: &Handle, nodes: &[Handle]) -> bool {
+fn attribute_refused(h: &Handle, nodes: &[Handle], a: &[Value]) -> bool {
     let [n] = nodes else { return false };
+    let only_attribute = a.iter().filter(|v| !is_empty_string(v)).count() == 1
+        && a.iter()
+            .any(|v| matches!(v, Value::Library(name, _) if name.as_str() == "XmlAttribute"));
     let element_plain = with(
         h,
         |d| matches!(d, XData::Element { prefix, ns, .. } if prefix.is_empty() && ns.is_empty()),
@@ -176,7 +186,8 @@ fn attribute_refused(h: &Handle, nodes: &[Handle]) -> bool {
             _ => String::new(),
         })
     };
-    element_plain
+    only_attribute
+        && element_plain
         && attrs.iter().all(attribute_without_namespace)
         && kind(n) == "XmlAttribute"
         && never_attached(n)
@@ -309,8 +320,9 @@ pub(super) fn add_after_self(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Va
     reject_unassigned_element_content(&h, a, "AddAfterSelf")?;
     let (p, i) = position_in_parent(&h, a)?;
     let nodes = sibling_content_nodes(&h, a)?.nodes;
-    if kind(&h) == "XmlElement" && kind(&p) == "XmlElement" && attribute_refused(&h, &nodes) {
-        return attribute_refusal(c, true);
+    if kind(&h) == "XmlElement" && kind(&p) == "XmlElement" && attribute_refused(&h, &nodes, a) {
+        // Main raised for the attribute as the only argument: the statement form is its answer (the arguments as written).
+        return attribute_refusal(c, a.len() == 1);
     }
     insert_siblings(&h, &p, i + 1, nodes)?;
     Ok(Value::Boolean(true))
