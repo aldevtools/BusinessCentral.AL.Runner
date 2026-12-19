@@ -394,6 +394,7 @@ mod refill;
 mod refresh_new_line;
 mod rows;
 mod rows_above;
+mod rows_up;
 mod rows_client;
 mod runobject;
 mod server_row_lag;
