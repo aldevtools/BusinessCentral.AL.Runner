@@ -115,6 +115,7 @@ impl Session {
             let r = self.arrive_held(st, 0);
             self.torn_down_on_error(st, r)?;
             found = at_key(self, 0) == Some(true);
+            self.sync_parts_on_scan_step(st, found)?;
         }
         let mut idx = 1;
         let mut gone_seen = false;
@@ -131,6 +132,7 @@ impl Session {
             let r = self.arrive_held(st, idx);
             self.torn_down_on_error(st, r)?;
             found = at_key(self, idx) == Some(true);
+            self.sync_parts_on_scan_step(st, found)?;
             idx += 1;
         }
         // A miss whose walk ended on the row the list stood on stays there without another move (pages/

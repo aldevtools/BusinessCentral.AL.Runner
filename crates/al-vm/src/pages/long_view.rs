@@ -558,6 +558,16 @@ impl Session {
         Ok(Some(true))
     }
 
+    /// A step of the GoToKey scan over a view the client holds whole refreshes the parts, as every step onto a held row is a current
+    /// record there (probe cells LastOnLongListStepsAfterLast.al `Shape_Part*` `...;C1;P1;Q1;R2;...`). The row the scan lands on is
+    /// refreshed by the move itself (`found`).
+    pub(super) fn sync_parts_on_scan_step(&mut self, st: &St, found: bool) -> Result<(), Signal> {
+        if found || st.borrow().parts.is_empty() || !Self::view_held_whole(&st.borrow()) {
+            return Ok(());
+        }
+        self.sync_parts(st)
+    }
+
     /// `Last` on the last row of a view the client holds whole, of at least one window, with no blank line below it: Yes, nothing
     /// read (probe cells LastOnLongListStepsAfterLast.al: a second `Last` at 21, 30, 39, 40 and 41 rows, with and without function
     /// columns; the cells with Next, Editable() and control reads between). Read from the window and the cursor, not from how the
