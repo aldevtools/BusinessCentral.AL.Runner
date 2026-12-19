@@ -776,9 +776,10 @@ impl Session {
                 marked_when_changed: false,
             });
         }
-        // The view cells (R4, corpus PR 2398 `NestS1`..`NestS6` of XRecViewNestedValidate.al, a record read by Get, a view of
-        // the caller's and of any reader's change): the nest, called by the table's own OnValidate triggers alone, hands the one xRec of the
-        // outermost Validate, whatever view a reader gave it before; every other fact is those above.
+        // The nest of the table's own triggers (a field OnValidate trigger or a table extension OnBeforeValidate or OnAfterValidate)
+        // hands the one xRec of the outermost Validate, for a record in any state and a field of any measured class and type
+        // (cells H2_*, H2T_* and H3_* of record/validate/XRecSharedXRec.al, corpus branch p1219-xrec-validate-shared, 27.5, 28.5
+        // and 29.0; the view cells NestS1..NestS6 of corpus PR 2398): no fact of the buffer is a condition.
         let nest_of_own_triggers = runs.iter().all(|r| r.only_own_trigger_validates && !r.whole_write);
         // The result differs from main's copy only when a writer changes the shared xRec (before the nest or inside it), so
         // the assumption is marked then (`Session::while_validating`, `NestShare::marked_when_changed`), not at every nest.
