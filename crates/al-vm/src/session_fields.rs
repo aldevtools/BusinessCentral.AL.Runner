@@ -346,6 +346,7 @@ macro_rules! session_fields {
                 company_build => |s: &Session| !s.company_build,
                 // Set around the test session's company open (al-testrun `install::test_session_company_open`).
                 opening_company => |s: &Session| !s.opening_company,
+                company_open_assumed => |s: &Session| s.company_open_assumed.get() == al_builtins::assumptions::HitBits::EMPTY,
                 background_session => |s: &Session| !s.background_session,
                 install_without_client => |s: &Session| !s.install_without_client,
                 dirty_ops_open => |s: &Session| s.dirty_ops_open == 0,
@@ -396,7 +397,7 @@ macro_rules! session_fields {
                 part_open_running => |s: &Session| !s.part_open_running,
                 host_move_running => |s: &Session| s.host_move_running.is_none(),
                 part_sync_keeps_same_link => |s: &Session| s.part_sync_keeps_same_link.is_none(),
-                run_trigger_unknown => |s: &Session| s.run_trigger_unknown.is_none(),
+                copy_company => |s: &Session| s.copy_company.is_none(),
                 package_load => |s: &Session| !s.package_load,
                 get_load => |s: &Session| !s.get_load,
                 sysid_load => |s: &Session| !s.sysid_load,

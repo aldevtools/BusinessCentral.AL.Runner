@@ -348,6 +348,7 @@ fn the_answer_follows_the_company_table() {
              exit(a + Format(L.ChangeCompany('OTHER')));"
         ),
     );
+    // Once the Company row is deleted the answer is false (record/TestRecordChangeCompanyRows.al:167).
     assert_eq!(out, "YesNo");
 }
 
@@ -923,8 +924,9 @@ fn copy_company_rows_are_apart_from_the_source_after_the_copy() {
 }
 
 #[test]
-fn copy_company_refuses_a_company_subscriber_that_reads_run_trigger() {
-    // Y22CopyCompany.al logs the Company OnAfterInsertEvent but not its RunTrigger.
+fn copy_company_gives_a_company_insert_subscriber_run_trigger_true() {
+    // LtCsCombinedTests.al:124 (`rt=Yes` of the copy): the copy's Company insert events get
+    // RunTrigger true (4000), the plain insert of the source in the setup false (4001).
     let extra = r#"
 codeunit 50932 "CP Run Trigger"
 {
@@ -941,13 +943,12 @@ codeunit 50932 "CP Run Trigger"
     end;
 }
 "#;
-    let tables = format!("{TABLES}{COPY_OBJECTS}{extra}");
-    let r = run_with(
-        &tables,
-        COPY_VARS,
-        &format!("{COPY_SETUP} CopyCompany('Source', 'Dst');"),
+    let out = copy_text(
+        extra,
+        "",
+        "CopyCompany('Source', 'Dst'); exit(Format(L.Get(4000)) + Format(L.Get(4001)));",
     );
-    assert!(matches!(r, Err(Signal::Unsupported(_))), "{r:?}");
+    assert_eq!(out, "YesYes");
 }
 
 #[test]
