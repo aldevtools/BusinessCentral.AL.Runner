@@ -857,13 +857,7 @@ fn pure_expr(program: &ir::Program, object: usize, routine: &ir::Routine, e: &ir
 /// whose `Last` left a walk (`walk`: `PageState::last_walk`, with `LastWalk::steps_measured`) the moves after it note the row they
 /// go to and keep the rest (LastOnLongListFnColumnCounts.al: Previous, Next and First; LastOnLongListStepsAfterLast.al: GoToKey and
 /// GoToRecord on the page of its cells, also the miss of a row).
-fn row_exprs_kept(
-    method: PageOp,
-    target: Option<&ControlTarget>,
-    ok: bool,
-    missed: bool,
-    walk: Option<bool>,
-) -> bool {
+fn row_exprs_kept(method: PageOp, target: Option<&ControlTarget>, ok: bool, missed: bool, walk: Option<bool>) -> bool {
     let walked = walk.is_some();
     let on_control = matches!(target, Some(ControlTarget::Control(_)));
     let client_move = target.is_none() && method.recv() == PageRecv::TestPage;

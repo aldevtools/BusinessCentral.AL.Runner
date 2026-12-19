@@ -122,7 +122,9 @@ impl Session {
     /// function column its own (no page extension's). A second `Last` and GoToKey and GoToRecord are served on it; on every other
     /// page they keep main's answer (no cell measures them).
     fn steps_after_last_measured(&mut self, st: &St, columns: &[usize]) -> bool {
-        st.borrow().mode == PageMode::View && self.says_editable_false(st) && columns == self.expression_columns(st, false)
+        st.borrow().mode == PageMode::View
+            && self.says_editable_false(st)
+            && columns == self.expression_columns(st, false)
     }
 
     /// What the client does when the walk of an editable list reaches the blank line: the function columns on the empty record,
