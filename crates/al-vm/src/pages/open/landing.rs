@@ -26,8 +26,10 @@ impl Session {
         // in View; assumption `testfilter-eq-text-open-edit`, noted by `note_unpinned_worksheet_line`); with a part main's answer stays.
         let worksheet_view = st.borrow().mode == PageMode::View
             && engine.object_facts[object].page_type == Some(al_ir::PageType::Worksheet);
+        // A database view without rows is not measured there: it keeps main's answer.
         let temp_worksheet_view = worksheet_view
-            && (self.page_rec(st).borrow().temporary || page.controls.iter().all(|c| c.kind != ir::ControlKind::Part));
+            && (self.page_rec(st).borrow().temporary
+                || (page.controls.iter().all(|c| c.kind != ir::ControlKind::Part) && self.view_row_count(st)? > 0));
         let offered = has_repeater
             && !tree
             && (st.borrow().mode == PageMode::Edit || temp_worksheet_view)

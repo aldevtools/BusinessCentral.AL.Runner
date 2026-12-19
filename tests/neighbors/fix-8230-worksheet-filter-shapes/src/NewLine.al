@@ -89,4 +89,6 @@ codeunit 82348 "NB NewLine Neighbors"
     [Test] procedure TempWorksheetEdit_OnNextRecord_NextPastLast() var P: TestPage "NB NL Temp Next"; begin P.OpenEdit(); P.Fill.Invoke(); P.Last(); if P.Next() then; end;
     // Main's answer: a temporary List with OnNextRecord and OnAfterGetRecord, filled by an action, then Last and Next onto the line (the fill walk is not served there: Next onto the line of a List with OnNextRecord is refused where the client rows end).
     [Test] procedure TempListEdit_OnNextRecordAndGetRecord_FillThenNext() var P: TestPage "NB NL List Next Get"; begin P.OpenEdit(); P.Fill.Invoke(); P.Last(); if P.Next() then; end;
+    // Main's answer: a database Worksheet opened for view over an empty table has no line (only a view with rows is measured); no assertion.
+    [Test] procedure DatabaseWorksheetView_EmptyView_Next() var P: TestPage "NB NL Db Plain"; L: Record "NB Log Line"; begin L.DeleteAll(); P.OpenView(); if P.Next() then; end;
 }
