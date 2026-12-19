@@ -50,8 +50,8 @@ NB LL Refused::FindFull_OpenView_41Rows_NextThenLast	ASSUMED last-long-list-code
 NB LL Tests::NoPart_OpenView_41Rows_NextThenLast	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListRowChanges.al T4_NextPrevious_Last_41)
 NB LL Tests::NoPart_OpenView_41Rows_TwoNextThenLast	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListRowChanges.al T4_NextPrevious_Last_41)
 # The moves and a column read after a walked function column: the cells FnColumnCounts (Previous, Next, First read only their row; a read runs no call).
-NB LL Refused::FnC_OpenView_41Rows_LastThenPrevious	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumnCounts.al Fn_OpenView_41Rows: Previous and a read of the column after Last log and show what the cell shows)
-NB LL Refused::FnC_OpenView_41Rows_LastThenReadCalc	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumnCounts.al Fn_OpenView_41Rows: Previous and a read of the column after Last log and show what the cell shows)
+NB LL Refused::FnC_OpenView_41Rows_LastThenPrevious	ASSUMED last-long-list-code,ran-after-refused-step (corpus PR 2357, LastOnLongListFnColumnCounts.al Fn_OpenView_41Rows: Previous and a read of the column after Last log and show what the cell shows)
+NB LL Refused::FnC_OpenView_41Rows_LastThenReadCalc	ASSUMED last-long-list-code,ran-after-refused-step (corpus PR 2357, LastOnLongListFnColumnCounts.al Fn_OpenView_41Rows: Previous and a read of the column after Last log and show what the cell shows)
 # Counts.al: the cells of LastOnLongListFnColumnCounts.al (20 to 60 rows, own and extension function column, editable list, no OnAfterGetCurrRecord), identical on BC 27.5, 28.5 and 29.0.
 NB LL Counts::Edit_OpenEdit_20Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumnCounts.al Edit_OpenEdit_20Rows)
 NB LL Counts::Edit_OpenEdit_21Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumnCounts.al Edit_OpenEdit_21Rows)
@@ -61,10 +61,10 @@ NB LL Counts::EditNoC_OpenEdit_20Rows_Last	ASSUMED last-long-list-code (corpus P
 NB LL Counts::EditNoC_OpenEdit_21Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumnCounts.al EditNoC_OpenEdit_21Rows)
 NB LL Counts::EditNoC_OpenEdit_41Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumnCounts.al EditNoC_OpenEdit_41Rows)
 NB LL Counts::FnC_OpenView_20Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumnCounts.al Fn_OpenView_20Rows)
-NB LL Counts::FnC_OpenView_21Rows_Last	ASSUMED last-long-list-code,ran-after-refused-step (corpus PR 2357, LastOnLongListFnColumnCounts.al Fn_OpenView_21Rows)
-NB LL Counts::FnC_OpenView_21Rows_Last_Moves	ASSUMED last-long-list-code,ran-after-refused-step (corpus PR 2357, LastOnLongListFnColumnCounts.al Fn_OpenView_21Rows)
-NB LL Counts::FnC_OpenView_25Rows_Last	ASSUMED last-long-list-code,ran-after-refused-step (corpus PR 2357, LastOnLongListFnColumnCounts.al Fn_OpenView_25Rows)
-NB LL Counts::FnC_OpenView_39Rows_Last	ASSUMED last-long-list-code,ran-after-refused-step (corpus PR 2357, LastOnLongListFnColumnCounts.al Fn_OpenView_39Rows)
+NB LL Counts::FnC_OpenView_21Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumnCounts.al Fn_OpenView_21Rows)
+NB LL Counts::FnC_OpenView_21Rows_Last_Moves	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumnCounts.al Fn_OpenView_21Rows)
+NB LL Counts::FnC_OpenView_25Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumnCounts.al Fn_OpenView_25Rows)
+NB LL Counts::FnC_OpenView_39Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumnCounts.al Fn_OpenView_39Rows)
 NB LL Counts::FnC_OpenView_40Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumnCounts.al Fn_OpenView_40Rows)
 NB LL Counts::FnC_OpenView_41Rows_Last_Moves	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumnCounts.al Fn_OpenView_41Rows)
 NB LL Counts::FnEdit_OpenEdit_20Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumnCounts.al FnEdit_OpenEdit_20Rows)
@@ -76,7 +76,7 @@ NB LL Counts::FnEditNoC_OpenEdit_30Rows_Last	ASSUMED last-long-list-code (corpus
 NB LL Counts::FnEditNoC_OpenEdit_41Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumnCounts.al FnEditNoC_OpenEdit_41Rows)
 NB LL Counts::FnExt_OpenView_41Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumnCounts.al ExtBase_OpenView_41Rows)
 NB LL Counts::FnExt_OpenView_41Rows_Last_Moves	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumnCounts.al ExtBase_OpenView_41Rows)
-NB LL Counts::FnExtEdit_OpenEdit_41Rows_Last	ASSUMED last-long-list-code,ran-after-refused-step (corpus PR 2357, LastOnLongListFnColumnCounts.al ExtEditBase_OpenEdit_41Rows)
+NB LL Counts::FnExtEdit_OpenEdit_41Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumnCounts.al ExtEditBase_OpenEdit_41Rows)
 NB LL Counts::Plain_OpenView_40Rows_Last	ASSUMED last-long-list-code (corpus PR 2357, LastOnLongListFnColumnCounts.al Plain_OpenView_40Rows)
 NB LL Counts::Plain_OpenView_39Rows_Last	PINNED corpus:"LT SG List Key Moves"/SG_Pk_ThirtyRows_Moves
 NB LL Counts::FnC_OpenView_41Rows_LastThenGoToKey	REFUSED GoToKey or GoToRecord after Last walked a list with a function column

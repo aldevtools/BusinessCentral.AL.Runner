@@ -21,8 +21,11 @@
 //! `Last` past a full window on any list that starts from the state of `long_view.rs` `last_walks_to_end` (assumption
 //! `last-long-list-code`, corpus PR 2357: the walk does not read the row count, the page's code, parts, extensions,
 //! actions, subscribers or properties) also runs: View40_T, ExtPage45View_T, SubPage45View_T, View101_T, NSub45_T, NMan45_T,
-//! NPart45_T, NView101_T, Act45View_T, Cap45View_T, LookupVar101_T, LookupVarEditable45_T, StaticModal45_T. A function column on a page with OnAfterGetCurrRecord and no part runs too (NFnC41_T, NFnFind41_T, NFnCLookup41_T; NFnCPrevious41_T refuses the Previous after it); one on a page without it (NFn45_T), a row trigger that changes Rec's view or writes the row, an action since the
-//! open and a table the platform computes keep main's refusal.
+//! NPart45_T, NView101_T, Act45View_T, Cap45View_T, LookupVar101_T, LookupVarEditable45_T, StaticModal45_T. A function column on a page with OnAfterGetCurrRecord and no part runs too (NFnC41_T, NFnFind41_T, NFnCLookup41_T; NFnCPrevious41_T refuses the Previous after it); one on a page without it (NFn45_T), a row trigger
+//! that changes a row of the first window (it shows another value than stored), a control with StyleExpr, and a move before
+//! `Last` on a page with a function column or a part keep main's refusal; an action since the open and a table the
+//! platform computes (a virtual table) run, as the walk reads only the state it starts from (neighbor rows `Part_OpenView_41Rows_ActionThenLast`,
+//! `Virtual_OpenView_Last` in tests/neighbors/6924-long-list-last).
 //!
 //! Everything else keeps main's outcome: a filter, a descending view, a table with triggers, a Rec OnOpenPage moved, three
 //! tree levels, a non-modal Page.Run, a blank key, another typing order.

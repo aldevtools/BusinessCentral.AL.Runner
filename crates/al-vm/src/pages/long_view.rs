@@ -62,8 +62,9 @@ impl Session {
         if walked.is_some() {
             // A view of 21 to 39 rows with no function column and no blank line, whose last row the triggers left as stored, is
             // the block read main pins (corpus:"LT PnF Find List Moves"/FindList_Ascending_25Rows, "LT SG List Key Moves"/
-            // SG_Pk_ThirtyRows_Moves): no assumption. OPEN: corpus:"LT PnF Find List Moves"/PW_FindList_Ascending_20Rows (Next, then
-            // Last on a find list of exactly 20 rows) passes clean on main and is flagged here; main does not reach this walk there.
+            // SG_Pk_ThirtyRows_Moves): no assumption. A view of exactly 20 rows carries it: corpus:"LT PnF Find List Moves"/
+            // PW_FindList_Ascending_20Rows (Next, then Last on a find list of exactly 20 rows) is not run on main (it is in
+            // metrics/<major>/not-passing.txt) and passes flagged here.
             let unchanged = st.borrow().window.last().is_some_and(|w| Self::same_values(&w.shown, &w.stored));
             if !columns.is_empty() || blank_end || !(1..Self::WINDOW).contains(&new_rows) || !unchanged {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LastLongListCode);
@@ -276,8 +277,10 @@ impl Session {
     ///   (`read_block_past_the_window` asks OnNextRecord(1) per row, `last_past_the_window` asks OnFindRecord('=') once);
     /// - the blank line: a list that offers it with OnNewRecord keeps main's answer (the cells have no OnNewRecord);
     /// - function columns: with a part, without OnAfterGetRecord, or on a page that has neither OnAfterGetCurrRecord nor the
-    ///   blank line, main's answer stays (the cells have none of these); the calls before `Last` are those of `CALLS_FN`;
-    /// - the calls the test made since the open: only those of `CALLS` (cell PC);
+    ///   blank line, main's answer stays (the cells have none of these);
+    /// - the calls the test made since the open: those of `CALLS`; with a function column or a part those of `CALLS_FN`;
+    /// - the open: a control with StyleExpr, or a first window whose rows a row trigger changed, keeps main's answer (the open of
+    ///   those pages differs from BC's);
     /// - where it stands: on the first row of the view, the window the first 20 rows as stored, nothing typed.
     ///
     /// The rows the view holds past the window, else `None`: the answer of `last_reads_long_view_pinned` or main's.
@@ -296,8 +299,9 @@ impl Session {
             TestCall::Other(PageMethod::SetFilter),
             TestCall::Page(PageMethod::Last),
         ];
-        // With a function column no move comes before this `Last`: a move's own calls of the function are not pinned (probe cells walk
-        // steps 1a measured `Last` right after the open).
+        // With a function column or a part no move comes before this `Last`: a move's own calls of the function are not pinned (probe
+        // cells walk steps 1a measured `Last` right after the open), and the log of a GoToKey on a page with parts differs from BC's
+        // (LastOnLongListItemListShape.al Part_GoToKey5_41 `logGoto`; main refuses that test at its `Last`).
         const CALLS_FN: &[TestCall] = &[
             TestCall::Read,
             TestCall::Page(PageMethod::Editable),
@@ -315,18 +319,39 @@ impl Session {
             && st.borrow().host.is_none()
             // A list with the blank line and OnNewRecord keeps main's answer: the cells have no OnNewRecord.
             && !(st.borrow().new_line && self.declares(st, "onnewrecord"))
-            && Self::test_calls_since_open_only(st, if columns.is_empty() { CALLS } else { CALLS_FN });
+            && Self::test_calls_since_open_only(
+                st,
+                if columns.is_empty() && st.borrow().parts.is_empty() {
+                    CALLS
+                } else {
+                    CALLS_FN
+                },
+            );
         // A page with a function column that the cells do not have keeps main's answer: those have OnAfterGetRecord and
         // OnAfterGetCurrRecord and no part.
         let columns_measured = columns.is_empty()
             || (st.borrow().parts.is_empty()
                 && self.declares(st, "onaftergetrecord")
                 && (self.declares(st, "onaftergetcurrrecord") || st.borrow().new_line));
-        if !shape || !columns_measured || !self.stands_on_first_row_of_view(st)? {
+        // Two pages keep main's answer, whose open differs from what BC shows (cells StyleExpr P_Style_OpenView_40 `open` reads two windows
+        // and goes back to row 1; RowChanges T3_Asg_OpenView_41 `row1` is `N1x`, the open runs the trigger again on the row it changed):
+        // a control with StyleExpr, and a first window whose rows a row trigger changed. Follow-up: the open of those pages.
+        let open_measured = !self.page_has_control_property(st, "styleexpr")
+            && st.borrow().window.iter().all(|w| Self::same_values(&w.shown, &w.stored));
+        if !shape || !columns_measured || !open_measured || !self.stands_on_first_row_of_view(st)? {
             return Ok(None);
         }
         let n = self.view_row_count(st)? as usize;
         Ok((n >= Self::WINDOW).then(|| n - Self::WINDOW))
+    }
+
+    /// Whether a control of page `st`, of the page or of one of its extensions, declares property `name` (lower case).
+    fn page_has_control_property(&self, st: &St, name: &str) -> bool {
+        let engine = self.engine();
+        page_of(&engine, st)
+            .controls
+            .iter()
+            .any(|c| c.props.iter().any(|(k, _)| k.eq_ignore_ascii_case(name)))
     }
 
     /// Whether the page stands as a pinned long view does right after it opened: on the first row of the view, a stored row with
