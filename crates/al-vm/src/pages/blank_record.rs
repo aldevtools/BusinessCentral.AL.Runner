@@ -74,10 +74,7 @@ impl Session {
         }
         let held = self.land_blank_record(st)?;
         if plan == Plan::Once || held {
-            let mut s = st.borrow_mut();
-            s.cursor = Cursor::None;
-            s.draft = false;
-            s.no_row = if held { NoRow::Held } else { NoRow::Blank };
+            Self::show_blank_record(st, held);
         } else {
             self.second_new_line_landing(st)?;
         }
@@ -120,11 +117,7 @@ impl Session {
         match self.start_draft(st, false) {
             Err(Signal::Error(e)) if self.raise_of_page_new_record(st, &e).is_some() => {
                 let object = st.borrow().object as usize;
-                let props = &self.engine.program.objects[object].properties;
-                if props
-                    .iter()
-                    .any(|(k, _)| k.eq_ignore_ascii_case("Caption") || k.eq_ignore_ascii_case("CaptionML"))
-                {
+                if self.has_caption(object) {
                     return Err(Signal::Error(e));
                 }
                 let name = self.engine.program.objects.heads()[object].name.clone();
@@ -138,6 +131,22 @@ impl Session {
             }
             other => other,
         }
+    }
+
+    /// The page shows the blank record of its landing: no row under the cursor, no draft, held when OnNewRecord raised.
+    fn show_blank_record(st: &St, held: bool) {
+        let mut s = st.borrow_mut();
+        s.cursor = Cursor::None;
+        s.draft = false;
+        s.no_row = if held { NoRow::Held } else { NoRow::Blank };
+    }
+
+    /// The page object declares a Caption or CaptionML property (the abort texts are measured without one).
+    fn has_caption(&self, object: usize) -> bool {
+        self.engine.program.objects[object]
+            .properties
+            .iter()
+            .any(|(k, _)| k.eq_ignore_ascii_case("Caption") || k.eq_ignore_ascii_case("CaptionML"))
     }
 
     /// What error `e` of the landing's OnNewRecord is, by the facts the cells measure: the page's own trigger raised it (not a
@@ -183,10 +192,7 @@ impl Session {
             )
         };
         let object = st.borrow().object as usize;
-        let has_caption = self.engine.program.objects[object]
-            .properties
-            .iter()
-            .any(|(k, _)| k.eq_ignore_ascii_case("Caption") || k.eq_ignore_ascii_case("CaptionML"));
+        let has_caption = self.has_caption(object);
         let abort = if modal && !page_run {
             let mut abort = e;
             abort.code = "ClientPageAbort:FormAbort".into();
@@ -281,12 +287,7 @@ impl Session {
             return Ok(None);
         }
         let held = self.land_blank_record(st)?;
-        {
-            let mut s = st.borrow_mut();
-            s.cursor = Cursor::None;
-            s.draft = false;
-            s.no_row = if held { NoRow::Held } else { NoRow::Blank };
-        }
+        Self::show_blank_record(st, held);
         // The second landing of a Card's open is itself unpinned in the shapes beyond Card_OpenEdit (main answers No without running
         // OnNewRecord again), so every run through it is flagged, quiet or raising.
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NewRecordErrorHeld);
