@@ -15,7 +15,7 @@ NB BR T 79944::Base_View_Raise	ASSUMED blank-record-landing,new-record-error-hel
 NB BR T 79945::Base_Edit_Raise_Next	ASSUMED blank-record-landing,new-record-error-held (T_W_E5 after the held error: Next answers No)
 NB BR T 79946::Base_Edit_Asserterror	ASSUMED blank-record-landing,new-record-error-held (T_W_E5 Edit_err: asserterror around OpenEdit catches nothing; main passes it because no error is raised at all)
 NB BR T 79947::NoProp_Edit_Asserterror	ASSUMED new-record-error-held (T_W_E0: asserterror around OpenEdit catches nothing)
-NB BR T 79948::Base_Edit_TestField	ASSUMED new-record-abort (corpus PR 2392 T_W_E5: TestField in OnNewRecord at OpenEdit raises FormAbort:TestField, `Page <name> has to close.`)
+NB BR T 79948::Base_Edit_TestField	ASSUMED blank-record-landing,new-record-abort (corpus PR 2392 T_W_E5: TestField in OnNewRecord at OpenEdit raises FormAbort:TestField, `Page <name> has to close.`)
 NB BR T 79949::NoProp_Edit_TestField	ASSUMED new-record-abort (corpus PR 2392 T_W_E0: the same abort)
 NB BR T 79950::Agcr_Edit	ASSUMED blank-record-landing (T_W_E5_Agcr: New;AGCR)
 NB BR T 79951::Agcr_Edit_Raise	ASSUMED blank-record-landing,new-record-error-held (T_W_E5_Agcr: New only, AGCR does not run after the raise)
