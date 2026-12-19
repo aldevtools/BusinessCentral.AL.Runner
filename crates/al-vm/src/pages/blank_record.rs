@@ -209,8 +209,8 @@ impl Session {
         abort
     }
 
-    /// The second run of a list's landing: xRec is blank again at the second OnNewRecord (corpus:"LT PnG Refresh"/
-    /// QL_Jnl_SheetFG2_OpenOnNoRow `P.NEW(T1/B1/0 x=//0 below=Yes);P.AGCR(T1/B1/0 x=T1/B1/0)` twice).
+    /// The second run of a list's landing: xRec is blank again at the second OnNewRecord
+    /// (corpus:"LT PnG Refresh"/QL_Jnl_SheetFG2_OpenOnNoRow `P.NEW(T1/B1/0 x=//0 below=Yes);P.AGCR(T1/B1/0 x=T1/B1/0)` twice).
     pub(super) fn second_new_line_landing(&mut self, st: &St) -> Result<(), Signal> {
         let table = self.page_rec(st).borrow().table as usize;
         let blank = self.initial_fields(table);
@@ -314,7 +314,8 @@ impl Session {
                 page_type,
                 Some(al_ir::PageType::List | al_ir::PageType::Worksheet | al_ir::PageType::ListPlus)
             );
-        if !(card_like || list_like) || (new_line && failed_step) {
+        // The probe pages declare no DelayedInsert: a page with it keeps main's answer (ws_trigger_order.rs `NewDelayed_View_Empty_KeepsMain`).
+        if !(card_like || list_like) || (new_line && failed_step) || self.page_property_true(st, "DelayedInsert") {
             return Ok(None);
         }
         if !self.editable_as_a_whole(st) {
