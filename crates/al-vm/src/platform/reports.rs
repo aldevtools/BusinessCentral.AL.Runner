@@ -28,6 +28,14 @@ fn lprop<'a>(l: &'a al_ir::LayoutDecl, name: &str) -> Option<&'a str> {
 
 const FORMATS: &[&str] = &["RDLC", "Word", "Excel", "Custom"];
 
+/// Whether report `o` has the state of every cell of corpus:"LT RLP Layout List Tests": `UseRequestPage = false`, no
+/// `ProcessingOnly` and no `DefaultLayout`.
+fn measured_layout_list_base(o: &Object) -> bool {
+    prop(o, "UseRequestPage").is_some_and(|v| v.eq_ignore_ascii_case("false"))
+        && prop(o, "ProcessingOnly").is_none()
+        && prop(o, "DefaultLayout").is_none()
+}
+
 /// Report Layout List: "Report ID" (1), Name (2), "Layout Format" (7), IsObsolete (16),
 /// ExcelLayoutMultipleDataSheets (17), and the columns `layout_row` cites; the key also holds "Runtime Package ID" (5):
 /// a non-null guid other than the app id (metadata/platform-tables/UgReportLayoutList.al:101, :135).
@@ -54,26 +62,51 @@ pub(super) fn layout_list_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
         let pkg = ids::package_id(c.owner(o));
         // A layout of the legacy RDLCLayout, WordLayout or ExcelLayout property is a row named with the LayoutFile as written
         // (corpus:"LT Y17 Layout Export Tests"/Export_LegacyProperties, corpus master: `rows 1`, layout name
-        // `./report/lt-y17-layout-export/Y17LayR2.rdl`, HasValue of Layout No). Its other columns are not pinned.
-        // A reportextension's property gives a row of the report it extends: name and format
-        // (corpus:"LT Y Report Ext Tests"/ReportExtension_RDLCLayout_IsSelectedAndUsed, corpus:"LT Y Report Ext Tests"/ReportExtension_WordLayout_IsSelectedAndUsed).
+        // `./report/lt-y17-layout-export/Y17LayR2.rdl`, HasValue of Layout No). Its other columns: see below; the rest are not pinned.
+        // A property of a reportextension gives a row of the report it extends, next to the rows of the base report and of
+        // other extensions (no replace, no merge), one row per property, in the order of the Name, with the extended
+        // report's id and none under the extension's own id (corpus:"LT RLP Layout List Tests"/ReportLayoutList_BaseRdlcAndExtensionRdlc_TwoRows,
+        // corpus:"LT RLP Layout List Tests"/ReportLayoutList_ThreeExtensionsRdlcWordExcel_ThreeRows, corpus:"LT RLP Layout List Tests"/ReportLayoutList_OneExtensionRdlcWordExcel_ThreeRows,
+        // corpus:"LT RLP Layout List Tests"/ReportLayoutList_TwoExtensions_RowsSortedByNameNotByExtensionOrder; the single row on a base report without layout:
+        // corpus:"LT Y Report Ext Tests"/ReportExtension_RDLCLayout_IsSelectedAndUsed, corpus:"LT Y Report Ext Tests"/ReportExtension_WordLayout_IsSelectedAndUsed,
+        // corpus:"LT Y Report Ext Tests"/ReportExtension_ExcelLayout_IsSelectedAndUsed). Every such row, of a base report too, has the Name as
+        // Caption, `multi=0` (the enum's Default) and the app that declares it as Application ID
+        // (corpus:"LT RLP Layout List Tests"/ReportLayoutList_BaseRdlcProperty_OneRow, corpus:"LT RLP Layout List Tests"/ReportLayoutList_BaseWordProperty_OneRow, corpus:"LT RLP Layout List Tests"/ReportLayoutList_BaseExcelProperty_OneRow).
+        // Measured only for a base report with `UseRequestPage = false`, no `ProcessingOnly` and no `DefaultLayout` (every cell is
+        // one), and an extension of the app of its base report (all cells are one app). An extension of another shape gives no
+        // row, and a base report of another shape keeps main's row (its other columns not known), as on main.
+        let extension = o.kind == al_ir::ObjKind::ReportExtension;
+        let base_report = if extension {
+            c.objects
+                .iter()
+                .position(|b| b.kind == al_ir::ObjKind::Report && b.id == Some(id) && b.app == o.app)
+                .map(|i| &c.full[i])
+        } else {
+            Some(o)
+        };
+        let measured = base_report.is_some_and(measured_layout_list_base);
         for (property, format) in [("RDLCLayout", 0), ("WordLayout", 1), ("ExcelLayout", 2)] {
-            let Some(file) = prop(o, property).and_then(string_lit) else {
+            let Some(file) = prop(o, property).and_then(string_lit).filter(|_| measured || !extension) else {
                 continue;
             };
+            let name: al_builtins::text::Txt = file.chars().take(250).collect::<String>().into();
             let mut r = blank(t);
             r[pos(t, 1)] = Value::Integer(id as i32);
-            r[pos(t, 2)] = Value::Text(file.chars().take(250).collect());
+            r[pos(t, 2)] = Value::Text(name.clone());
             r[pos(t, 5)] = Value::Guid(pkg);
             r[pos(t, 7)] = option(t, 7, format);
-            let whose = format!("the layout of the {property} property of '{}'", o.name);
-            // A reportextension's row has no sheet configuration (`multi=0`, the enum's Default; the same two corpus cases).
-            let extension = o.kind == al_ir::ObjKind::ReportExtension;
-            if extension && let RtType::Enum(e) = &t.fields[pos(t, 17)].ty {
-                r[pos(t, 17)] = Value::Enum(*e, 0);
+            let mut known = vec![1, 2, 5, 6, 7];
+            if measured {
+                r[pos(t, 3)] = Value::Text(name);
+                r[pos(t, 11)] = Value::Guid(c.owner(o));
+                if let RtType::Enum(e) = &t.fields[pos(t, 17)].ty {
+                    r[pos(t, 17)] = Value::Enum(*e, 0);
+                }
+                known.extend([3, 11, 17]);
             }
+            let whose = format!("the layout of the {property} property of '{}'", o.name);
             for f in &t.fields {
-                if ![1, 2, 5, 6, 7].contains(&f.id) && !(extension && f.id == 17) {
+                if !known.contains(&f.id) {
                     r[pos(t, f.id)] = unknown(t, f.id, &whose);
                 }
             }

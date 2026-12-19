@@ -51,10 +51,13 @@ const INERT_OBJECT_PROPERTIES: &[&str] = &[
     // triggers in the same order with it true and false (corpus:"LT Y13 SP Tests", corpus master,
     // BC 27.5, 28.5 and 29.0); Report Metadata shows it (al-vm platform/reports.rs).
     "usesystemprinter",
-    // Whether an RDLC layout loads images from a URL. SaveAs Xml and Execute give the same dataset, columns, errors and
-    // ReportNoLayout with it true and unset (corpus:"LT Y Report Props Tests"/EnableExternalImages_SaveAsXml_SameAsWithout,
-    // corpus:"LT RCF Tests"/RCF_EnableExternalImages_SaveAsAndExecute); Report Metadata shows it as declared
-    // (al-vm platform/reports.rs).
+    // Whether an RDLC layout loads images from a URL. It changes nothing a run can observe on Run, RunModal, Execute and SaveAs
+    // (Xml, Pdf, Word, Excel, Html) of a report with no layout, an RDLCLayout property, a rendering section or ProcessingOnly:
+    // same results, errors and triggers with it true and unset (corpus:"LT RLP Render Tests"/EnableExternalImages_*_SameAsWithout,
+    // local corpus branch p1219-report-layout-props, probe pull request not open yet; BC 27.5, 28.5, 29.0;
+    // corpus:"LT Y Report Props Tests"/EnableExternalImages_SaveAsXml_SameAsWithout, corpus:"LT RCF Tests"/RCF_EnableExternalImages_SaveAsAndExecute).
+    // An RDLC layout with an external image item and the bytes of a Pdf are not measured. Report Metadata shows the declared
+    // value (al-vm platform/reports.rs).
     "enableexternalimages",
 ];
 
@@ -851,6 +854,49 @@ pub struct ExtLayout {
     /// The `Type` of each layout of its `rendering` section, lower-case, and the name of each layout section of another
     /// kind (`ir::Report::extension_layouts`).
     pub layouts: Vec<String>,
+    /// The kinds (`rdlc`, `word`, `excel`) of its `RDLCLayout`, `WordLayout` and `ExcelLayout` properties
+    /// ([`extension_layout_properties`]); `ext_layouts_served` says whether the report takes them.
+    pub layout_properties: Vec<&'static str>,
+}
+
+/// The kinds of the layout properties of reportextension `ext`, in the order `rdlc`, `word`, `excel`.
+pub fn extension_layout_properties(ext: &ast::Object) -> Vec<&'static str> {
+    [("RDLCLayout", "rdlc"), ("WordLayout", "word"), ("ExcelLayout", "excel")]
+        .iter()
+        .filter(|(n, _)| ext.properties().any(|p| p.name().eq_ignore_ascii_case(n)))
+        .map(|(_, kind)| *kind)
+        .collect()
+}
+
+/// Whether report `base` takes the layout properties `exts` of its reportextensions (one entry per extension that has any)
+/// as its own: the shapes measured on BC 27.5, 28.5 and 29.0 (corpus:"LT RLP Render Tests", local corpus branch
+/// p1219-report-layout-props, probe pull request not open yet; assumption-free once pinned), each with `UseRequestPage = false`
+/// and without `ProcessingOnly`:
+/// - a base report with no layout and one or two extensions with only `RDLCLayout`: the report has an RDLC layout, runs and
+///   saves, the extensions' triggers in order (ReportExtension_RdlcLayoutOnly_RunsAndSavesAndTriggerOrder,
+///   ReportExtension_TwoRdlcExtensions_BothTriggersRun);
+/// - a base report with no layout and one extension with only `WordLayout`, or only `ExcelLayout`: the report still has no layout
+///   (ReportExtension_WordLayoutOnly_NoLayoutExceptXml, ReportExtension_ExcelLayoutOnly_NoLayoutExceptXml);
+/// - a base report with only `RDLCLayout` and one extension with only `RDLCLayout` (ReportExtension_RdlcLayoutOverBaseRdlc_RunsAndSaves).
+///
+/// Any other shape keeps main's answer: the extension's properties are not supported where it has a trigger, and ignored
+/// where it has nothing else.
+pub fn ext_layouts_served(base: &Layout, exts: &[Vec<&'static str>]) -> bool {
+    if base.processing_only || base.use_request_page != Some(false) {
+        return false;
+    }
+    let none = base.default_layout == ir::ReportLayout::None;
+    let rdlc_only = base.layout_properties == ["rdlc"]
+        && base.rendering.is_empty()
+        && base.default_rendering.is_none()
+        && base.default_layout_kind == "rdlc"
+        && !base.layout_file_missing;
+    match exts {
+        [one] if one == &["rdlc"] => none || rdlc_only,
+        [one] if one == &["word"] || one == &["excel"] => none,
+        [a, b] if a == &["rdlc"] && b == &["rdlc"] => none,
+        _ => false,
+    }
 }
 
 /// Whether a reportextension changes the run: a routine or trigger of its own, or a section other than `requestpage`. The
@@ -874,10 +920,12 @@ pub fn ext_layout(obj: &ast::Object) -> ExtLayout {
         labels: Vec::new(),
         output: Vec::new(),
         layouts: Vec::new(),
+        layout_properties: extension_layout_properties(obj),
     };
     for p in obj.properties() {
         let name = p.name().to_ascii_lowercase();
-        if !INERT_OBJECT_PROPERTIES.contains(&name.as_str()) {
+        // The layout properties are the report's to take or refuse (`ext_layouts_served`).
+        if !INERT_OBJECT_PROPERTIES.contains(&name.as_str()) && !["rdlclayout", "wordlayout", "excellayout"].contains(&name.as_str()) {
             out.reasons
                 .push(format!("reportextension property {name} is not supported yet"));
         }

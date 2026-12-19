@@ -584,9 +584,29 @@ pub(crate) fn build_shared<'a>(
         let obj = ws.object_ast(oi);
         let timer_trigger = super::with_events::timer_elapsed_trigger(ws, oi);
         let mut l = crate::reports::layout(&obj, timer_trigger.as_deref());
+        // The layout properties of its reportextensions, one entry per extension that has any (also one that changes nothing else).
+        let ext_properties: Vec<Vec<&'static str>> = ws
+            .extensions_of(oi)
+            .iter()
+            .filter(|&&e| !prov(e) && ws.usable(e) && (active(e) || active(oi)))
+            .map(|&e| crate::reports::extension_layout_properties(&ws.object_ast(e)))
+            .filter(|k| !k.is_empty())
+            .collect();
+        let ext_properties_served = crate::reports::ext_layouts_served(&l, &ext_properties);
+        if ext_properties_served && ext_properties.iter().any(|k| k == &["rdlc"]) && l.layout_properties.is_empty() {
+            // The extension gives a report that had none the layout of a report with only an RDLCLayout property.
+            l.layout_properties = vec!["rdlc".to_string()];
+            l.default_layout = ir::ReportLayout::Other;
+            l.default_layout_kind = "rdlc".to_string();
+        }
         // The layouts a reportextension adds refuse a run that renders output, as the report's own do.
         for &e in changing.get(&oi).into_iter().flatten() {
-            if let Some(el) = ext_layouts[e].as_ref() {
+            if let Some(el) = ext_layouts[e].as_mut() {
+                if !ext_properties_served {
+                    for kind in &el.layout_properties {
+                        el.reasons.push(format!("reportextension property {kind}layout is not supported yet"));
+                    }
+                }
                 l.extension_layouts.extend(el.layouts.iter().cloned());
                 l.output.extend(
                     el.output
