@@ -784,8 +784,7 @@ fn a_modify_block_in_an_extension_is_judged_whatever_the_state_of_its_base_membe
             "{body}"
         );
     }
-    // A member the extended object does not declare, an own state of the block (AL0246 comes first), and an extended page
-    // that is marked: not measured, main's answer.
+    // A member that nothing declares and an own state of the block (AL0246 comes first): not measured, main's answer.
     let ext = |member: &str, state: &str| {
         format!(
             "tableextension 50103 \"Ext\" extends \"Host\" {{ fields {{ modify({member}) {{ {state} trigger OnAfterValidate() {RECORD} }} }} }}"
@@ -793,9 +792,241 @@ fn a_modify_block_in_an_extension_is_judged_whatever_the_state_of_its_base_membe
     };
     assert!(got(&[&moved(MOVED), &host("", ""), &ext("Nope", "")]).is_empty());
     assert!(got(&[&moved(MOVED), &host("", ""), &ext("X", pending)]).is_empty());
-    let page_ext = format!(
-        "pageextension 50105 \"PExt\" extends \"Base\" {{ layout {{ modify(X) {{ trigger OnAfterValidate() {RECORD} }} }} }}"
-    );
-    let marked_page = page("", "").replace("PageType = Card;", &format!("PageType = Card; {pending}"));
-    assert!(got(&[&moved(MOVED), &host("", ""), &marked_page, &page_ext]).is_empty());
+}
+
+const PENDING: &str = "ObsoleteState = Pending; ObsoleteReason = 'r'; ObsoleteTag = '1';";
+const REMOVED: &str = "ObsoleteState = Removed; ObsoleteReason = 'r'; ObsoleteTag = '1';";
+
+/// The answer for a name `body` in a trigger whose judged member holds `Removed` or sits in an object that holds one:
+/// `Database::` has AL0169 first (5626, 5656, and the cells of round 8), a Record variable is judged.
+fn want_unless_removed(body: &str, removed: bool) -> Vec<String> {
+    if body == DATABASE && removed {
+        vec![]
+    } else {
+        vec![AL0797.to_string()]
+    }
+}
+
+// Corpus PR 2394, round 8: the part of the block (`dataset`, `layout`, `actions`) decides where the member is looked up. A
+// report's column and its request page control may share a name (a page's control and action may not: AL0155), and the
+// `modify` of the control gets the answer of the control, not of the column found first in the source.
+#[test]
+fn a_modify_block_changes_the_member_of_its_own_part() {
+    let host = "table 50102 \"Host\" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }";
+    let report = |item: &str, column: &str, control: &str| {
+        format!(
+            "report 50106 \"Rp\" {{ dataset {{ dataitem(Hst; \"Host\") {{ {item} column(Flt; Id) {{ {column} }} }} }} \
+             requestpage {{ layout {{ area(Content) {{ field(Flt; Fx) {{ {control} }} }} }} }} var Fx: Text[10]; }}"
+        )
+    };
+    let in_control = |body: &str| {
+        format!(
+            "reportextension 50107 \"RExt\" extends \"Rp\" {{ requestpage {{ layout {{ modify(Flt) {{ trigger OnAfterValidate() {body} }} }} }} }}"
+        )
+    };
+    for body in [RECORD, DATABASE] {
+        // The control is judged whatever the column of its name holds (T17 to T22, T31 to T36 of the round).
+        for (column, control, removed) in [
+            ("", "", false),
+            (REMOVED, "", true),
+            (PENDING, "", false),
+            ("", PENDING, false),
+            ("", REMOVED, true),
+        ] {
+            assert_eq!(
+                got(&[&moved(MOVED), host, &report("", column, control), &in_control(body)]),
+                want_unless_removed(body, removed),
+                "column {column} control {control} {body}"
+            );
+        }
+    }
+    // A data item that shares its name with a request page control: the block in `dataset` finds the data item.
+    let item_report = |item: &str, control: &str| {
+        format!(
+            "report 50106 \"Rp\" {{ dataset {{ dataitem(Flt; \"Host\") {{ {item} column(Cc; Id) {{ }} }} }} \
+             requestpage {{ layout {{ area(Content) {{ field(Flt; Fx) {{ {control} }} }} }} }} var Fx: Text[10]; }}"
+        )
+    };
+    for body in [RECORD, DATABASE] {
+        let in_item = format!(
+            "reportextension 50107 \"RExt\" extends \"Rp\" {{ dataset {{ modify(Flt) {{ trigger OnAfterAfterGetRecord() {body} }} }} }}"
+        );
+        for (item, control, removed) in [
+            ("", PENDING, false),
+            (PENDING, "", false),
+            (REMOVED, "", true),
+            ("", REMOVED, true),
+        ] {
+            assert_eq!(
+                got(&[&moved(MOVED), host, &item_report(item, control), &in_item]),
+                want_unless_removed(body, removed),
+                "item {item} control {control} {body}"
+            );
+        }
+    }
+}
+
+// Corpus PR 2394, round 8 (U1 to U8, U24 to U31): a page or a report that is `Pending` or `Removed` is extended like one
+// that is not marked. `Removed` is no value of a page or a report (AL0169): `Database::` has that error first.
+#[test]
+fn a_modify_block_of_an_extended_page_or_report_in_any_state() {
+    let host = "table 50102 \"Host\" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }";
+    for state in ["", PENDING, REMOVED] {
+        let page = format!(
+            "page 50104 \"Base\" {{ {state} PageType = Card; SourceTable = \"Host\"; layout {{ area(Content) {{ field(Id; Rec.Id) {{ }} }} }} \
+             actions {{ area(Processing) {{ action(A) {{ }} }} }} }}"
+        );
+        let report = format!(
+            "report 50106 \"Rp\" {{ {state} dataset {{ dataitem(Hst; \"Host\") {{ column(Id; Id) {{ }} }} }} \
+             requestpage {{ layout {{ area(Content) {{ field(Flt; Fx) {{ }} }} }} }} var Fx: Text[10]; }}"
+        );
+        for body in [RECORD, DATABASE] {
+            let blocks = [
+                (
+                    "pageextension 50105 \"PExt\" extends \"Base\"",
+                    "layout { modify(Id) { trigger OnAfterValidate() % } }",
+                    &page,
+                ),
+                (
+                    "pageextension 50105 \"PExt\" extends \"Base\"",
+                    "actions { modify(A) { trigger OnAfterAction() % } }",
+                    &page,
+                ),
+                (
+                    "reportextension 50107 \"RExt\" extends \"Rp\"",
+                    "dataset { modify(Hst) { trigger OnAfterAfterGetRecord() % } }",
+                    &report,
+                ),
+                (
+                    "reportextension 50107 \"RExt\" extends \"Rp\"",
+                    "requestpage { layout { modify(Flt) { trigger OnAfterValidate() % } } }",
+                    &report,
+                ),
+            ];
+            for (head, members, base) in blocks {
+                let ext = format!("{head} {{ {} }}", members.replace('%', body));
+                assert_eq!(
+                    got(&[&moved(MOVED), host, base, &ext]),
+                    want_unless_removed(body, state == REMOVED),
+                    "{state} {head} {members} {body}"
+                );
+            }
+        }
+    }
+}
+
+// Corpus PR 2394, round 8: the compiler accepts the `modify` of a member another extension adds, and gives AL0797 in its
+// trigger as in a base member (U9 to U46, X-D0, X-D1, Y-M0, Y-M1). The other extension is of the same app, or a table
+// extension of a dependency (the cases hold no page or report extension of a dependency).
+#[test]
+fn a_modify_block_changes_a_member_another_extension_adds() {
+    let host = "table 50102 \"Host\" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }";
+    let page = "page 50104 \"Base\" { PageType = Card; SourceTable = \"Host\"; layout { area(Content) { field(Id; Rec.Id) { } } } \
+                actions { area(Processing) { action(A) { } } } }";
+    let report = "report 50106 \"Rp\" { dataset { dataitem(Hst; \"Host\") { column(Id; Id) { } } } \
+                  requestpage { layout { area(Content) { field(Flt; Fx) { } } } } var Fx: Text[10]; }";
+    let moved_field = format!("ObsoleteState = Moved; ObsoleteReason = 'r'; ObsoleteTag = '1'; MovedTo = '{GUID}';");
+    for body in [RECORD, DATABASE] {
+        for (state, judged) in [("", true), (PENDING, true), (REMOVED, false)] {
+            let cases = [
+                (
+                    page,
+                    format!(
+                        "pageextension 50105 \"PA\" extends \"Base\" {{ layout {{ addlast(Content) {{ field(Added; Rec.Id) {{ {state} }} }} }} }}"
+                    ),
+                    format!(
+                        "pageextension 50108 \"PB\" extends \"Base\" {{ layout {{ modify(Added) {{ trigger OnAfterValidate() {body} }} }} }}"
+                    ),
+                ),
+                (
+                    page,
+                    format!(
+                        "pageextension 50105 \"PA\" extends \"Base\" {{ actions {{ addlast(Processing) {{ action(Added) {{ {state} }} }} }} }}"
+                    ),
+                    format!(
+                        "pageextension 50108 \"PB\" extends \"Base\" {{ actions {{ modify(Added) {{ trigger OnAfterAction() {body} }} }} }}"
+                    ),
+                ),
+                (
+                    report,
+                    format!(
+                        "reportextension 50105 \"RA\" extends \"Rp\" {{ requestpage {{ layout {{ addlast(Content) {{ field(Added; Fy) {{ {state} }} }} }} }} var Fy: Text[10]; }}"
+                    ),
+                    format!(
+                        "reportextension 50108 \"RB\" extends \"Rp\" {{ requestpage {{ layout {{ modify(Added) {{ trigger OnAfterValidate() {body} }} }} }} }}"
+                    ),
+                ),
+                (
+                    report,
+                    format!(
+                        "reportextension 50105 \"RA\" extends \"Rp\" {{ dataset {{ addlast(Hst) {{ dataitem(Added; \"Host\") {{ {state} }} }} }} }}"
+                    ),
+                    format!(
+                        "reportextension 50108 \"RB\" extends \"Rp\" {{ dataset {{ modify(Added) {{ trigger OnAfterAfterGetRecord() {body} }} }} }}"
+                    ),
+                ),
+                (
+                    "",
+                    format!(
+                        "tableextension 50105 \"TA\" extends \"Host\" {{ fields {{ field(50500; Added; Integer) {{ {state} }} }} }}"
+                    ),
+                    format!(
+                        "tableextension 50108 \"TB\" extends \"Host\" {{ fields {{ modify(Added) {{ trigger OnAfterValidate() {body} }} }} }}"
+                    ),
+                ),
+            ];
+            for (base, adds, modifies) in &cases {
+                assert_eq!(
+                    got(&[&moved(MOVED), host, base, adds, modifies]),
+                    want_unless_removed(body, !judged),
+                    "{state} {adds} {modifies}"
+                );
+            }
+        }
+        // A field another table extension adds with `Moved`: judged like a base field of that state (Y-M0, Y-M1).
+        let adds = format!(
+            "tableextension 50105 \"TA\" extends \"Host\" {{ fields {{ field(50500; Added; Integer) {{ {moved_field} }} }} }}"
+        );
+        let modifies = format!(
+            "tableextension 50108 \"TB\" extends \"Host\" {{ fields {{ modify(Added) {{ trigger OnAfterValidate() {body} }} }} }}"
+        );
+        assert_eq!(got(&[&moved(MOVED), host, &adds, &modifies]), vec![AL0797], "{body}");
+        // The other extension is in a dependency: a table extension is judged (X-D0, X-D1); a page or a report extension was
+        // not measured: main's answer.
+        let lib = |files: Vec<String>| app("lib", &[], &files);
+        let main = |files: Vec<String>| app("main", &["lib"], &files);
+        let table_ext =
+            "tableextension 50105 \"TA\" extends \"Host\" { fields { field(50500; Added; Integer) { } } }".to_string();
+        let modify_table = format!(
+            "tableextension 50108 \"TB\" extends \"Host\" {{ fields {{ modify(Added) {{ trigger OnAfterValidate() {body} }} }} }}"
+        );
+        assert_eq!(
+            got_apps(
+                vec![
+                    lib(vec![host.to_string(), table_ext]),
+                    main(vec![moved(MOVED), modify_table])
+                ],
+                &[]
+            ),
+            vec![AL0797],
+            "{body}"
+        );
+        let page_ext =
+            "pageextension 50105 \"PA\" extends \"Base\" { layout { addlast(Content) { field(Added; Rec.Id) { } } } }"
+                .to_string();
+        let modify_page = format!(
+            "pageextension 50108 \"PB\" extends \"Base\" {{ layout {{ modify(Added) {{ trigger OnAfterValidate() {body} }} }} }}"
+        );
+        assert!(
+            got_apps(
+                vec![
+                    lib(vec![host.to_string(), page.to_string(), page_ext]),
+                    main(vec![moved(MOVED), modify_page])
+                ],
+                &[]
+            )
+            .is_empty(),
+            "{body}"
+        );
+    }
 }

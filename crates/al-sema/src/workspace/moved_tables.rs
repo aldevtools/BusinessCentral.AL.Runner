@@ -23,11 +23,45 @@ pub(crate) enum Holder {
     /// The field, control, action or `modify` block that contains the name (its trigger, its relation or formula), with its
     /// `ObsoleteState` as written.
     Member(Option<String>),
-    /// A `modify` block of the member `member` of the extended object (a table field, a page control or action, a report data
-    /// item or request page control). Its trigger is judged whatever the state of the base member (5623 to 5628, 5633 to 5681;
-    /// [`Workspace::judged_by_holder`]), unless `judged` is false: the block sets a state of its own (AL0246 comes first,
-    /// 5620 to 5622) or it modifies a request page action (the body of its triggers is not analyzed, 5647, 5648, 5668, 5669).
-    Modify { member: String, judged: bool },
+    /// A `modify` block of the member `member` of the extended object or of another extension of it, in the part `place` of
+    /// the extension (a table field, a page control or action, a report data item or request page control). Its trigger is
+    /// judged whatever the state of the base member (5623 to 5628, 5633 to 5681; [`Workspace::judged_by_holder`]), unless
+    /// `judged` is false: the block sets a state of its own (AL0246 comes first, 5620 to 5622) or it modifies a request page
+    /// action (the body of its triggers is not analyzed, 5647, 5648, 5668, 5669).
+    Modify { member: String, place: Place, judged: bool },
+}
+
+/// The part of an object that holds a member: the first of its `dataset`, `layout`, `actions` and `fields` sections around
+/// it, and whether that is inside a `requestpage`. A `modify` block changes a member of its own part only: a report's column
+/// and its request page control, or a page's control and its action, may share a name (corpus PR 2394 and
+/// [`Workspace::modified_member`]).
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct Place {
+    part: Option<String>,
+    request: bool,
+}
+
+impl Place {
+    /// The place of the section or member at `node`.
+    fn of(node: &SyntaxNode) -> Self {
+        let outer: Vec<String> = node
+            .ancestors()
+            .filter_map(ast::Section::cast)
+            .map(|s| s.name().to_ascii_lowercase())
+            .collect();
+        Place {
+            part: outer
+                .iter()
+                .find(|n| matches!(n.as_str(), "dataset" | "layout" | "actions" | "fields"))
+                .cloned(),
+            request: outer.iter().any(|n| n == "requestpage"),
+        }
+    }
+
+    /// Whether this is the actions of a request page.
+    fn is_request_actions(&self) -> bool {
+        self.request && self.part.as_deref() == Some("actions")
+    }
 }
 
 /// How a name that finds a table is written and what holds it (`Workspace::moved_table_named`).
@@ -74,18 +108,12 @@ impl Naming {
                     .take_while(|n| n.kind() != SyntaxKind::Section)
                     .any(|n| n.kind() == SyntaxKind::Trigger);
                 if in_trigger && section.name().eq_ignore_ascii_case("modify") {
-                    // 5647, 5648, 5668, 5669: `requestpage { actions { modify(..) } }`.
-                    let outer: Vec<String> = node
-                        .ancestors()
-                        .filter_map(ast::Section::cast)
-                        .skip(1)
-                        .map(|s| s.name().to_ascii_lowercase())
-                        .collect();
-                    let request_action =
-                        outer.iter().any(|n| n == "actions") && outer.iter().any(|n| n == "requestpage");
+                    let place = Place::of(section.syntax());
                     Holder::Modify {
                         member: section.args().into_iter().next().unwrap_or_default(),
-                        judged: own.is_none() && !request_action,
+                        // 5647, 5648, 5668, 5669: `requestpage { actions { modify(..) } }`.
+                        judged: own.is_none() && !place.is_request_actions(),
+                        place,
                     }
                 } else {
                     Holder::Member(own.filter(|_| !section.name().eq_ignore_ascii_case("modify")))
@@ -256,19 +284,24 @@ impl Workspace {
             Holder::Object => object,
             Holder::Member(state) if naming.database_const => Self::reports_in_state(state.as_deref()),
             Holder::Member(state) => object && Self::reports_in_state(state.as_deref()),
-            Holder::Modify { member, judged } => *judged && self.judged_in_modify(from, member, naming, object),
+            Holder::Modify { member, place, judged } => {
+                *judged && self.judged_in_modify(from, member, place, naming, object)
+            }
         }
     }
 
     /// Whether a name in a trigger of a `modify` block of `member` in extension `ext` is judged, by the matrix of corpus PR
-    /// 2394 (5623 to 5628 and 5633 to 5681: a table field, a page control or action, a report data item or request page
-    /// control; a Record variable and `Database::`, the same on BC 27, 28 and 29). The compiler gives AL0797 whatever the
-    /// state of the base member and of the extension; the extended object is one of the kinds the cases hold (a table in
-    /// each state, a page or a report with no state) and is in the workspace. A Record variable is judged there (`object`:
-    /// the extension's own state is judged). `Database::` is not judged where another error hides it: a base member that is
-    /// `Removed` (AL0169, AL0433, 5626, 5635, 5656), a report column (AL0162), an extended table that is `Moved` (AL0797 at
-    /// its `extends` clause only, 5653 and 5674); another state of the base member was not measured. A base member that the extended object does not declare keeps main's result.
-    fn judged_in_modify(&self, ext: usize, member: &str, naming: &Naming, object: bool) -> bool {
+    /// 2394 (5623 to 5628, 5633 to 5681 and the cells of its review round 8: a table field, a page control or action, a
+    /// report data item or request page control; a Record variable and `Database::`, the same on BC 27, 28 and 29). The
+    /// compiler gives AL0797 whatever the state of the base member and of the extension, and whatever the state of the
+    /// extended object: a table in each state, a page or a report that is not marked, `Pending` or `Removed`. The member is
+    /// the one of the block's own part ([`Self::modified_member`]). A Record variable is judged there (`object`: the
+    /// extension's own state is judged). `Database::` is not judged where another error hides it: a base member that is
+    /// `Removed` (AL0169, AL0433, 5626, 5635, 5656), a page or a report that is or holds a `Removed` (AL0169: the object, a
+    /// member, whichever member the block changes), a report column (AL0162), an extended table that is `Moved` (AL0797 at its `extends` clause only, 5653 and 5674); another state of
+    /// the base member was not measured. A member that neither the extended object nor another extension declares keeps
+    /// main's result.
+    fn judged_in_modify(&self, ext: usize, member: &str, place: &Place, naming: &Naming, object: bool) -> bool {
         let extension = &self.objects[ext];
         let table = extension.kind == ObjKind::TableExtension;
         let Some(extended) = self
@@ -279,25 +312,39 @@ impl Workspace {
         };
         let extended_state = self.object_property(extended, "ObsoleteState");
         let extended_state = extended_state.as_deref();
-        // A page or a report that is not marked; a table in each state the matrix has.
+        // A table in each state the matrix has; a page or a report with none, `Pending` or `Removed`.
         if !(if table {
             Self::reports_in_state_or_moved(extended_state)
         } else {
-            extended_state.is_none()
+            Self::reports_in_state(extended_state)
         }) {
             return false;
         }
-        let Some((kind, state)) = self.modified_member(extended, member) else {
+        let Some((kind, state)) = self.modified_member(ext, extended, member, place) else {
             return false;
         };
         if !naming.database_const {
             return object;
         }
         !extended_state.is_some_and(|s| s.eq_ignore_ascii_case("Moved"))
+            && (table || !self.declares_removed(extended))
             && !kind.eq_ignore_ascii_case("column")
             // A base member with no state or `Pending`; `Moved` only on a table field (5627, 5628).
             && state.as_deref().is_none_or(|s| {
                 s.eq_ignore_ascii_case("Pending") || (table && s.eq_ignore_ascii_case("Moved"))
+            })
+    }
+
+    /// Whether the object `i` or one of its members sets `ObsoleteState = Removed`. `Removed` is no value of a page or a
+    /// report, or of their members (AL0169); the compiler then reports no AL0797 for a `Database::` of a trigger of an
+    /// extension, also of a member that is not the `Removed` one (round 8 of corpus PR 2394).
+    fn declares_removed(&self, i: usize) -> bool {
+        let removed = |state: Option<&str>| state.is_some_and(|s| s.eq_ignore_ascii_case("Removed"));
+        removed(self.object_property(i, "ObsoleteState").as_deref())
+            || ast::sections_in(self.object_ast(i).syntax()).iter().any(|m| {
+                m.properties()
+                    .find(|p| p.name().eq_ignore_ascii_case("ObsoleteState"))
+                    .is_some_and(|p| removed(Some(p.value_text().trim())))
             })
     }
 
@@ -306,27 +353,45 @@ impl Workspace {
         state.is_none_or(|s| Self::reports_in_state(Some(s)) || s.eq_ignore_ascii_case("Moved"))
     }
 
-    /// The keyword and the `ObsoleteState` as written (`None`: none) of the member `name` of object `target` that a
-    /// `modify` block of an extension changes: a table `field`, a page `field` or `action`, a report `dataitem`, `column` or
-    /// request page `field` or `action`. `None` when `target` declares no such member.
-    fn modified_member(&self, target: usize, name: &str) -> Option<(String, Option<String>)> {
-        let in_table = self.objects[target].kind == ObjKind::Table;
-        ast::sections_in(self.object_ast(target).syntax())
-            .into_iter()
-            .find(|m| {
-                let keyword = m.name().to_ascii_lowercase();
-                // A table field is `field(Id; Name; Type)`, every other member `keyword(Name; ...)`.
-                let at = usize::from(in_table && keyword == "field");
-                matches!(keyword.as_str(), "field" | "action" | "dataitem" | "column")
-                    && m.args().get(at).is_some_and(|n| n.eq_ignore_ascii_case(name))
-            })
-            .map(|m| {
-                let state = m
-                    .properties()
-                    .find(|p| p.name().eq_ignore_ascii_case("ObsoleteState"))
-                    .map(|p| p.value_text().trim().to_string());
-                (m.name().to_string(), state)
-            })
+    /// The keyword and the `ObsoleteState` as written (`None`: none) of the member `name` that a `modify` block of
+    /// extension `ext` changes: a table `field`, a page `field` or `action`, a report `dataitem`, `column` or request page
+    /// `field` or `action`. The member is in the same part of the object as the block (`place`: a report's column and its
+    /// request page control may share a name) and is declared by `extended` or by another extension of it (the compiler
+    /// accepts the `modify` of a member another extension adds, corpus PR 2394 round 8). Another extension counts when it
+    /// is in `ext`'s own app, or when it is a table extension (measured with one of a dependency; the page and report
+    /// extensions of a dependency were not measured, no fixture app adds such a member). `None` when no such member is found.
+    fn modified_member(
+        &self,
+        ext: usize,
+        extended: usize,
+        name: &str,
+        place: &Place,
+    ) -> Option<(String, Option<String>)> {
+        let others = self.extensions_of(extended).iter().copied().filter(|&o| {
+            o != ext
+                && self.objects[o].kind == self.objects[ext].kind
+                && (self.objects[o].app == self.objects[ext].app || self.objects[o].kind == ObjKind::TableExtension)
+        });
+        std::iter::once(extended).chain(others).find_map(|target| {
+            let with_id = matches!(self.objects[target].kind, ObjKind::Table | ObjKind::TableExtension);
+            ast::sections_in(self.object_ast(target).syntax())
+                .into_iter()
+                .find(|m| {
+                    let keyword = m.name().to_ascii_lowercase();
+                    // A table field is `field(Id; Name; Type)`, every other member `keyword(Name; ...)`.
+                    let at = usize::from(with_id && keyword == "field");
+                    matches!(keyword.as_str(), "field" | "action" | "dataitem" | "column")
+                        && m.args().get(at).is_some_and(|n| n.eq_ignore_ascii_case(name))
+                        && Place::of(m.syntax()) == *place
+                })
+                .map(|m| {
+                    let state = m
+                        .properties()
+                        .find(|p| p.name().eq_ignore_ascii_case("ObsoleteState"))
+                        .map(|p| p.value_text().trim().to_string());
+                    (m.name().to_string(), state)
+                })
+        })
     }
 
     /// Whether a name inside an object or a member with this `ObsoleteState` is judged: none, `Pending` and `Removed` give
