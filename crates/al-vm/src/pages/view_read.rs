@@ -15,9 +15,9 @@
 //! Not built yet (redesign section 3): the field `at` (the row the server record stands on) that would replace the flags
 //! `landed_from_view_start` and `landing_holds_view`.
 
+use super::shown::shown_tree;
 use super::*;
 use crate::pages::WindowRow;
-use super::shown::shown_tree;
 
 impl Session {
     /// The shapes of `reread_after_refill_by_action` beside the pinned one: a Worksheet or a List over an unfiltered temporary
@@ -57,12 +57,15 @@ impl Session {
             .any(|i| !matches!(page.controls[*i].prop("visible"), Some(al_ir::PropVal::Lit(_))))
     }
 
-    /// Whether the landing after a dropped filter text is measured on this host: no shown part (`host_shows_part`). A Worksheet
-    /// opened for view over a database table lands too, but its new-row line and blank record are not built (R-NEWROW and R-BLANK
-    /// of the redesign, phase 2: WorksheetLandingTriggers.al Cell_Df____drop `ids`, WorksheetEnumSizes.al Cell_WD_F4_f_second_plain
-    /// `s2` fail on head; main refused them).
+    /// Whether the landing after a dropped filter text is measured on this host: no shown part (`host_shows_part`), and not a
+    /// Worksheet over a database table opened for edit. The cells of that shape are pairs of an Edit and a View run; the View
+    /// run's new-row line and blank record are not built (R-NEWROW and R-BLANK of the redesign, phase 2: WorksheetLandingTriggers.al
+    /// Cell_Df____drop `ids`, WorksheetEnumSizes.al Cell_WD_F4_f_second_plain `s2` fail on head), and main refused the Edit run.
+    /// A Worksheet opened for view over a database table keeps the corpus-pinned drops (WorksheetEnumEqFilter.al PhysWorksheet_Texts).
     pub(super) fn landing_measured(&self, st: &St) -> bool {
-        !self.host_shows_part(st)
+        let database_edit =
+            self.is_worksheet(st) && st.borrow().test_open_edit() && !self.page_rec(st).borrow().temporary;
+        !self.host_shows_part(st) && !database_edit
     }
 
     /// Whether a real filter reads like a landing: a Worksheet the test opened, without a shown part, whose host declares
@@ -79,9 +82,14 @@ impl Session {
     /// Notes the assumption `testfilter-eq-text-open-edit` for a landing or a walk the test can see: through one of the host's four
     /// record triggers. A page with none reads nothing observable there, and its pass stays clean.
     pub(super) fn assume_landing_reads(&self, st: &St) {
-        let seen = ["onfindrecord", "onnextrecord", "onaftergetrecord", "onaftergetcurrrecord"]
-            .iter()
-            .any(|t| self.declares(st, t));
+        let seen = [
+            "onfindrecord",
+            "onnextrecord",
+            "onaftergetrecord",
+            "onaftergetcurrrecord",
+        ]
+        .iter()
+        .any(|t| self.declares(st, t));
         if seen {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEqTextOpenEdit);
         }

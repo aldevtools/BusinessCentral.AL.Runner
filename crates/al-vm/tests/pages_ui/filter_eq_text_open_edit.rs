@@ -179,6 +179,9 @@ fn page_and_calls_around_the_drop_are_not_facts_of_it() {
 fn a_set_value_or_second_invoke_after_the_drop_keeps_main_refusal() {
     for proc in ["SetValueAfter", "SecondInvoke"] {
         let why = refusal(proc);
-        assert!(why.contains("other than GetFilter, First, Next, GoToKey"), "{proc}: {why}");
+        assert!(
+            why.contains("other than GetFilter, First, Next, GoToKey"),
+            "{proc}: {why}"
+        );
     }
 }

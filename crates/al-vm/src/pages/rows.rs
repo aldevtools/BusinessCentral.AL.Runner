@@ -4,6 +4,7 @@ use super::*;
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
 
+pub(super) const NEW_LINE_WITH_NEXT_RECORD: &str = "Next from the last row onto the new-row line of a page with OnNextRecord (whether the page is asked is not pinned)";
 const FIELD_ARGUMENT_WITH_HANDLER: &str = "Page.Run or Page.RunModal with a field argument and a handler for the page (what the handler sees and what the field takes is not pinned)";
 
 impl Session {
@@ -449,6 +450,7 @@ impl Session {
         st.borrow_mut().tree_hidden.clear();
         st.borrow_mut().window_from_start = false;
         st.borrow_mut().landing_holds_view = false;
+        st.borrow_mut().landed_by_drop = false;
         st.borrow_mut().window_eof = false;
         st.borrow_mut().window_whole = false;
         st.borrow_mut().view_read_to_end = false;
@@ -1504,8 +1506,9 @@ impl Session {
             return self.move_after_long_moved_rec_open(st, how, edges).map(Some);
         }
         let find_page = self.declares(st, "onfindrecord");
+        let landed = self.landed_view_move(st, how)?;
         let holds = self.declares(st, "onaftergetrecord") || self.filtered_find_list_without_row_triggers(st);
-        if !(holds || self.landed_view_move(st, how)?)
+        if !(holds || landed)
             || !self.is_list(st)
             || st.borrow().cursor != Cursor::Row
             || st.borrow().draft
@@ -1581,9 +1584,7 @@ impl Session {
             // page with OnNextRecord is asked before the line is pinned only for a temporary Worksheet: it is not (`C:;`).
             if st.borrow().new_line {
                 if self.declares(st, "onnextrecord") && !self.temp_worksheet_last_row_open(st, 1) {
-                    return unsupported(
-                        "Next from the last row onto the new-row line of a page with OnNextRecord (whether the page is asked is not pinned)",
-                    );
+                    return unsupported(NEW_LINE_WITH_NEXT_RECORD);
                 }
                 return Ok(Some(self.walk_onto_new_line(st)?));
             }

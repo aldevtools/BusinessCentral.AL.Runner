@@ -116,6 +116,13 @@ impl Session {
         let Some(at) = s.window.iter().position(|w| Self::same_key(&w.key, &key)) else {
             return Ok(false);
         };
+        // Next on the row of a one-row view that a dropped text landed on goes onto the new-row line, which BC does not ask
+        // OnNextRecord for (R-NEWROW of the redesign, phase 2: WorksheetLandingTriggers.al Cell_Wfn___drop_unch_r3 `nextlog` = `-`,
+        // Cell_Wfnac_drop_unch_r3; the run read `H.Next:1>0`). Main refused these drops: its refusal for OnNextRecord stays.
+        if how == PageMethod::Next && s.landed_by_drop && s.window.len() == 1 && self.declares(st, "onnextrecord") {
+            drop(s);
+            return unsupported(super::rows::NEW_LINE_WITH_NEXT_RECORD);
+        }
         Ok(match how {
             PageMethod::Next => at + 1 < s.window.len(),
             PageMethod::First => at > 0,

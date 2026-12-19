@@ -367,8 +367,19 @@ fn refused_with_part(proc: &str) -> String {
 // FactBox part. A part shown at the landing reads the target view in an order no pinned cell covers, so the drop keeps main's refusal.
 #[test]
 fn pages_with_a_shown_part_keep_main_refusal() {
-    for proc in ["CtlsEq0", "CtlsEq1Set", "FullEq0", "FullEq1Set", "FullEq1Ten", "FullRoEq0", "FullRoEq1SetTen"] {
+    for proc in [
+        "CtlsEq0",
+        "CtlsEq1Set",
+        "FullEq0",
+        "FullEq1Set",
+        "FullEq1Ten",
+        "FullRoEq0",
+        "FullRoEq1SetTen",
+    ] {
         let why = refused_with_part(proc);
-        assert!(why.contains("not a measured Boolean word, member name or ordinal"), "{proc}: {why}");
+        assert!(
+            why.contains("not a measured Boolean word, member name or ordinal"),
+            "{proc}: {why}"
+        );
     }
 }

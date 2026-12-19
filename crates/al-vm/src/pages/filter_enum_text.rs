@@ -167,7 +167,11 @@ impl Session {
                 .all(|(i, (o, _))| usize::try_from(*o) == Ok(i));
         let name_at = |t: &str| {
             let one_word = !t.is_empty() && t.chars().all(|c| c.is_ascii_alphanumeric());
-            object.enum_values.iter().position(|(_, n)| n.as_str() == t).filter(|_| one_word)
+            object
+                .enum_values
+                .iter()
+                .position(|(_, n)| n.as_str() == t)
+                .filter(|_| one_word)
         };
         let ordinal = ["0", "1"].contains(&rest);
         let name = name_at(rest);
