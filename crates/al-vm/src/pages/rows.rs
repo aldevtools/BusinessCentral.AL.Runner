@@ -1986,10 +1986,8 @@ impl Session {
         if how == PageMethod::First && self.first_on_first_row(st)? {
             return Ok(true);
         }
-        if how == PageMethod::First {
-            if let Some(answer) = self.first_on_blank_card(st)? {
-                return Ok(answer);
-            }
+        if how == PageMethod::First && self.first_in_blank_list(st) {
+            return Ok(false);
         }
         let cursor = st.borrow().cursor;
         let landed = match how {
@@ -2064,6 +2062,10 @@ impl Session {
         if landed {
             st.borrow_mut().cursor = Cursor::Row;
             self.arrive(st)?;
+        } else if how == PageMethod::First {
+            if let Some(answer) = self.first_on_blank_card(st)? {
+                return Ok(answer);
+            }
         }
         Ok(landed)
     }

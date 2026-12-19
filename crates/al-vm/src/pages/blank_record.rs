@@ -72,10 +72,8 @@ impl Session {
         let held = self.land_blank_record(st)?;
         if plan == Plan::Once || held {
             let mut s = st.borrow_mut();
-            if plan == Plan::Once {
-                s.cursor = Cursor::None;
-                s.draft = false;
-            }
+            s.cursor = Cursor::None;
+            s.draft = false;
             s.no_row = if held { NoRow::Held } else { NoRow::Blank };
         } else {
             self.second_new_line_landing(st)?;
@@ -218,6 +216,48 @@ impl Session {
         Ok(())
     }
 
+    /// A page without a repeater of the type Card, Document or ListPlus: it shows one record.
+    fn card_like(&self, st: &St) -> bool {
+        matches!(
+            self.engine.object_facts[st.borrow().object as usize].page_type,
+            Some(al_ir::PageType::Card | al_ir::PageType::Document | al_ir::PageType::ListPlus)
+        ) && !self.is_list(st)
+    }
+
+    /// The page stands on the blank record of its landing, with no row under the cursor: the state R4 and R6 read.
+    fn on_blank_record(&self, st: &St) -> bool {
+        let s = st.borrow();
+        s.mode == PageMode::Edit && s.host.is_none() && !s.lookup && s.no_row.shows_blank() && s.cursor == Cursor::None
+    }
+
+    /// R4, list-like: First() on the blank record of a list answers No and reads nothing, not even OnFindRecord, and a row the
+    /// test inserted since is not found (T_L_Find.al `Edit_eimsg_s0_F`: `<F>;<close>`, T_L_5.al `Edit_err_s0_INS_F_F`; probe PR 2392).
+    pub(in crate::pages) fn first_in_blank_list(&self, st: &St) -> bool {
+        self.on_blank_record(st) && self.is_list(st)
+    }
+
+    /// R4, card-like: First() found no row on the blank record of a Card, Document or ListPlus without repeater: the landing runs
+    /// again (OnFindRecord's record re-initialized, OnNewRecord and OnAfterGetCurrRecord, an error of OnNewRecord is held as at
+    /// the open, R13) and the answer is No (corpus PR 2359 Card_OpenEdit `OnOpenPage;OnNewRecord;open;OnNewRecord;first=No`;
+    /// T_C_0.al:343 `Edit_ok_s0_F_F_F`, T_C_5.al:367 `Edit_err_s0_F_F_F`, T_C_Find.al `Edit_eimsg_s0_F`, probe PR 2392). A row in view
+    /// is found first (T_C_0.al:1388 `Edit_ok_s0_INS_F_F`). `None`: not this state.
+    pub(in crate::pages) fn first_on_blank_card(&mut self, st: &St) -> Result<Option<bool>, Signal> {
+        if !(self.on_blank_record(st) && self.card_like(st)) {
+            return Ok(None);
+        }
+        let held = self.land_blank_record(st)?;
+        {
+            let mut s = st.borrow_mut();
+            s.cursor = Cursor::None;
+            s.draft = false;
+            s.no_row = if held { NoRow::Held } else { NoRow::Blank };
+        }
+        // The second landing of a Card's open is itself unpinned in the shapes beyond Card_OpenEdit (main answers No without running
+        // OnNewRecord again), so every run through it is flagged, quiet or raising.
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NewRecordErrorHeld);
+        Ok(Some(false))
+    }
+
     /// R1-R3 for `st`, from the facts the rules read: top level, source, no tree, no lookup, the mode, the page type, the page's own
     /// editability, the repeater's Editable and InsertAllowed.
     fn blank_record_plan(&mut self, st: &St) -> Result<Option<Plan>, Signal> {
@@ -233,10 +273,7 @@ impl Session {
             return Ok(None);
         }
         let has_repeater = self.is_list(st);
-        let card_like = matches!(
-            page_type,
-            Some(al_ir::PageType::Card | al_ir::PageType::Document | al_ir::PageType::ListPlus)
-        ) && !has_repeater;
+        let card_like = self.card_like(st);
         let list_like = has_repeater
             && matches!(
                 page_type,
