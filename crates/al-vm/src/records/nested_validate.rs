@@ -126,6 +126,10 @@ pub(crate) struct ValidateRun {
     /// The OnBeforeValidateEvent returned with the fields in `entered`, the field having no table extension validate trigger
     /// (`Session::validate_event`).
     pub(crate) kept_by_before_event: bool,
+    /// The OnBeforeValidateEvent returned with the fields in `entered`, whatever table extension validate triggers the field has
+    /// (`Session::validated_by_own_trigger`: the xRec of the nest is the one shared object, cells H3_*_EBrec and H3_*_EArec of
+    /// corpus PR 2401, so the triggers' own Validates change nothing about it).
+    pub(crate) event_returned_entered: bool,
     /// Whether another record's fields replaced the record's own since the Validate started
     /// (`Session::note_fields_from_other_record`: an assignment or a write-back, `RecordRef.SetTable`, `Page.GetRecord`,
     /// `Page.SetSelectionFilter`, `TransferFields`); no cell of assumption `xrec-table-proc-routes` measures those writers.
@@ -310,6 +314,7 @@ impl Session {
             touches: Vec::new(),
             only_own_trigger_validates: true,
             kept_by_before_event: false,
+            event_returned_entered: false,
             whole_write: false,
             version_at_start: rec.borrow().version_entry.0.as_ref().map(|h| Rc::clone(&h.source)),
             raises: Vec::new(),

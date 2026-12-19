@@ -87,7 +87,7 @@ impl Session {
         let no_ext_validate = field.ext_before_validate.is_empty() && field.ext_after_validate.is_empty();
         if !self.listened(t, event, Some(&field.name))? {
             if before {
-                self.note_kept_by_before_event(handle, no_ext_validate);
+                self.note_kept_by_before_event(handle, true, no_ext_validate);
             }
             return self.table_event(t, event, rec, Some(xrec), false, Some(&field.name));
         }
@@ -116,11 +116,10 @@ impl Session {
         self.validate_events.pop();
         if before && r.is_ok() {
             // The innermost Validate of the record: a nested one too (`cell_facts` in `running_call_xrec.rs` reads it).
-            let kept = no_ext_validate
-                && self
-                    .innermost_validate_run(handle)
-                    .is_some_and(|run| Self::same_as_entered(&rec.borrow().fields, &run.entered));
-            self.note_kept_by_before_event(handle, kept);
+            let returned_entered = self
+                .innermost_validate_run(handle)
+                .is_some_and(|run| Self::same_as_entered(&rec.borrow().fields, &run.entered));
+            self.note_kept_by_before_event(handle, returned_entered, no_ext_validate);
         }
         r
     }
@@ -326,9 +325,10 @@ impl Session {
 
     /// Notes on the innermost Validate of the record at `handle` whether its OnBeforeValidateEvent returned with the fields
     /// the Validate started with and the field has no table extension validate trigger (`ValidateRun::kept_by_before_event`).
-    fn note_kept_by_before_event(&mut self, handle: usize, kept: bool) {
+    fn note_kept_by_before_event(&mut self, handle: usize, returned_entered: bool, no_ext_validate: bool) {
         if let Some(run) = self.validate_sites.iter_mut().rev().find(|v| v.handle == handle) {
-            run.kept_by_before_event = kept;
+            run.event_returned_entered = returned_entered;
+            run.kept_by_before_event = returned_entered && no_ext_validate;
         }
     }
 
@@ -571,7 +571,11 @@ impl Session {
     /// xRec, and a table procedure its subscriber calls on Rec reads it (record/validate/XRecViewOfValidateEvent.al of corpus
     /// branch p1218-xrec-view, cells Nest_* and NestAux_*, the last A and AX reads; assumption `xrec-table-proc-routes`).
     fn validated_by_own_trigger(&self, run: &ValidateRun, rc: &Rec) -> bool {
-        run.touched() && run.only_own_trigger_validates && self.changed_by_measured_writers(run, rc)
+        run.touched()
+            && run.only_own_trigger_validates
+            && !run.whole_write
+            && run.event_returned_entered
+            && self.normal_field_changes(run, rc)
     }
 
     /// [`Session::changed_after_before_event`] but for the record methods that ran (`ValidateRun::touches`), which the caller
@@ -585,6 +589,11 @@ impl Session {
     /// [`Session::changed_by_measured_writers`] but for the writes of other records' fields (`ValidateRun::whole_write`), which
     /// the caller checks: `record_since` in `xrec_route_cells.rs` checks them on the Validate's own level only.
     pub(super) fn fields_changed_by_assignment(&self, run: &ValidateRun, rc: &Rec) -> bool {
+        run.kept_by_before_event && self.normal_field_changes(run, rc)
+    }
+
+    /// Every changed field of `rc` since the Validate `run` started is a Normal field, and its buffer holds no lock-only read.
+    fn normal_field_changes(&self, run: &ValidateRun, rc: &Rec) -> bool {
         let r = rc.borrow();
         let facts = &self.engine.field_facts[r.table as usize];
         let normal_changes = r
@@ -596,8 +605,7 @@ impl Session {
                 Self::same_values(std::slice::from_ref(now), std::slice::from_ref(then))
                     || facts.get(i).is_some_and(|f| f.class == al_ir::FieldClass::Normal)
             });
-        run.kept_by_before_event
-            && r.fields.len() == run.entered.len()
+        r.fields.len() == run.entered.len()
             && normal_changes
             && r.row_origin.is_none_or(|o| !o.lock_only)
     }
