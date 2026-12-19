@@ -625,9 +625,9 @@ pub struct PageState {
     /// The columns (control indices) that first OnAfterGetRecord turned from hidden to shown (`pages/ext_column_visible.rs`
     /// `ext_column_shown`); set anew by every open.
     pub ext_columns_shown: Vec<usize>,
-    /// The page opened for edit over an empty view and ran its new-record triggers on a blank record; it shows no row and its
-    /// field controls are not editable.
-    pub blank_on_open: bool,
+    /// What the page shows when its view holds no row, and whether a landing ran (`blank_record.rs`, the only writer of the
+    /// landing states). Set anew by every open.
+    pub no_row: crate::pages::blank_record::NoRow,
     /// The Rec values a measured open over an empty view left on a page that shows no row (`empty_view_open.rs`); set anew by
     /// every open. `cancelled_lookup_key_fields` reads a Rec that still holds them as main read the blank Rec.
     pub empty_open_fields: Option<Vec<Value>>,

@@ -349,7 +349,7 @@ impl Session {
             s.focus_in_row = false;
             s.errors = Vec::new();
             s.trigger_errors = Vec::new();
-            s.blank_on_open = false;
+            s.no_row = Default::default();
             s.reset_empty_open();
             s.refused = false;
             s.pending = None;
@@ -948,7 +948,7 @@ impl Session {
             self.ret_used = true;
             let rec = self.page_rec(st);
             self.record_op(RecordOp::FindLast, &rec, &mut [])?;
-            self.start_draft(st, false)?;
+            self.open_new_draft(st)?;
             st.borrow_mut().draft_from_open = true;
             return Ok(());
         }

@@ -308,7 +308,7 @@ impl Session {
         let mut s = st.borrow_mut();
         s.cursor = Cursor::None;
         s.draft = false;
-        s.blank_on_open = true;
+        s.no_row = super::super::blank_record::NoRow::Blank;
     }
 
     /// A stamped key value failed its validation (`second_pass`: in the second landing, after the first passed): OnNewRecord

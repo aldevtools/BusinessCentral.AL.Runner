@@ -1,6 +1,17 @@
 use super::*;
 use al_builtins::record_op::RecordOp;
 
+/// How `land_on_new_line_staged` ended.
+pub(in crate::pages) enum Landing {
+    Done,
+    /// A stamped key value failed its validation, before OnNewRecord ran.
+    StampFailed(Box<al_builtins::native::AlError>),
+    /// The page's OnNewRecord trigger raised.
+    NewRecordFailed(Box<al_builtins::native::AlError>),
+    /// An OnNewRecordEvent subscriber raised.
+    NewRecordEventFailed(Box<al_builtins::native::AlError>),
+}
+
 impl Session {
     /// Whether the page carries the blank line past its data: an editable,
     /// insert-allowed repeater opened with OpenEdit (corpus
@@ -52,19 +63,6 @@ impl Session {
             kind,
             LookupKind::Variable | LookupKind::StaticRunModal | LookupKind::Relation
         ) && self.is_list_page(st)
-    }
-
-    /// Whether a repeater of the page declares `Editable` with anything but the literal `true`.
-    pub(super) fn repeater_says_editable(&self, st: &St) -> bool {
-        let engine = self.engine();
-        page_of(&engine, st).controls.iter().any(|c| {
-            c.kind == ir::ControlKind::Repeater
-                && match c.prop("editable") {
-                    Some(ir::PropVal::Lit(v)) => !v.trim().eq_ignore_ascii_case("true"),
-                    Some(_) => true,
-                    None => false,
-                }
-        })
     }
 
     // ---- rows ---------------------------------------------------------------------------
@@ -270,7 +268,7 @@ impl Session {
                     } else {
                         // Pinned for a part linked by a field to the host's table, over a table of its own (the R6920 pages);
                         // an unlinked or temporary part of such a host keeps what it was handed, as before.
-                        hb.blank_on_open
+                        hb.no_row.shows_blank()
                             && !part_temporary
                             && page_of(&engine, &h).controls[c]
                                 .part_link
@@ -350,6 +348,9 @@ impl Session {
         } else if let Some(cell) = self.empty_view_open_cell(st)? {
             // A measured open over an empty view (`empty_view_open.rs`, al-runner issue 10118).
             self.open_empty_view_cell(st, cell)
+        } else if self.land_over_empty_view(st)? {
+            // The landing of a top-level page over an empty view (`blank_record.rs`, rules R1-R3).
+            self.populate_expressions(st)
         } else if st.borrow().new_line {
             // After the failed step of `failed_step_blank.rs` the page shows the new-row line one time fewer.
             let once = self.failed_step_lands_on_new_line(st);
@@ -368,27 +369,7 @@ impl Session {
             // xRec is blank again at the second OnNewRecord (corpus:"LT PnG Refresh"/QL_Jnl_SheetFG2_OpenOnNoRow
             // `P.NEW(T1/B1/0 x=//0 below=Yes);P.AGCR(T1/B1/0 x=T1/B1/0)` twice).
             if self.is_list(st) && st.borrow().host.is_none() && !once {
-                let table = self.page_rec(st).borrow().table as usize;
-                let blank = self.initial_fields(table);
-                self.set_xrec_fields(st, blank.to_vec());
-                self.land_on_new_line_over_empty_view(st)?;
-                let stamped = !Self::same_values(&self.page_rec(st).borrow().fields, &blank);
-                st.borrow_mut().split_starts_low = stamped;
-            }
-            self.populate_expressions(st)
-        } else if self.runs_on_blank_record(st) || self.list_without_line_on_empty_view(st)? {
-            // A Card, a Document or a ListPlus page without a repeater, opened for edit over an empty view, runs OnNewRecord and
-            // OnAfterGetCurrRecord on a blank record after OnOpenPage (no OnAfterGetRecord), and shows no row afterwards: the controls
-            // read blank and are not editable (corpus:"LT PTE Tests"/Card_OpenEdit_EmptyTable,
-            // Document_OpenEdit_EmptyTable, ListPlus_OpenEdit_EmptyTable; the same pages opened with OpenView run OnOpenPage only,
-            // *_OpenView_EmptyTable).
-            // An error those triggers raise there: `land_on_new_line_over_empty_view`.
-            self.land_on_new_line_over_empty_view(st)?;
-            {
-                let mut s = st.borrow_mut();
-                s.cursor = Cursor::None;
-                s.draft = false;
-                s.blank_on_open = true;
+                self.second_new_line_landing(st)?;
             }
             self.populate_expressions(st)
         } else if self.empty_temp_navigate_page_by_set_record(st) {
@@ -469,46 +450,22 @@ impl Session {
         }
     }
 
-    /// A top-level Card, Document or ListPlus page with a source table, no repeater, opened for edit.
-    pub(super) fn runs_on_blank_record(&self, st: &St) -> bool {
-        let object = st.borrow().object as usize;
-        let card = matches!(
-            self.engine.object_facts[object].page_type,
-            Some(al_ir::PageType::Card | al_ir::PageType::Document | al_ir::PageType::ListPlus)
-        ) && !self.is_list(st);
-        (card || self.empty_worksheet_without_insert(st))
-            && st.borrow().mode == PageMode::Edit
-            && st.borrow().host.is_none()
-            && self.has_source(st)
-    }
-
-    /// A Worksheet with `InsertAllowed = false`, opened for edit over an empty view, runs OnNewRecord and OnAfterGetCurrRecord
-    /// once on a blank record, as a Card does, and shows no row (corpus:"LT Y50 NL Tests"/G520_NoNewLine_EmptyView_ToBatchWithRows
-    /// G520_NoNewLine_EmptyView_ToBatchWithRows `open` = `/:N:B3/0 below=Yes;C:B3/0`). A List, a tree and a repeater that says
-    /// Editable are not pinned: they open as before (Tests-SCM-Warehouse SCM Warehouse VII
-    /// PickWithUnreservedQuantityWithAlwaysCreatePickLine opens such a page).
-    fn empty_worksheet_without_insert(&self, st: &St) -> bool {
-        let object = st.borrow().object as usize;
-        matches!(
-            self.engine.object_facts[object].page_type,
-            Some(al_ir::PageType::Worksheet)
-        ) && self.tree_indentation(st).is_none()
-            && !self.repeater_says_editable(st)
-            && flag_denied(&self.engine(), object, "InsertAllowed").unwrap_or(false)
-    }
-
-    /// The landing of a top-level page on its new-row line or blank record over an empty view. OnNewRecord runs there
-    /// (pages/properties/PageTypesEmptyTable.al:260 Card_OpenEdit_EmptyTable). An error it or OnAfterGetCurrRecord raises
-    /// there: the reporter of al-runner issue 8340 measured an OnNewRecord that raises an error on a Card opened with OpenEdit
-    /// over an empty table, and the open succeeded on BC 29.1. What becomes of the error is not pinned (no corpus case raises
-    /// one there), so it is refused, on every page type, also when a filter emptied the view after the open.
-    fn land_on_new_line_over_empty_view(&mut self, st: &St) -> Result<(), Signal> {
-        let landed = self.land_on_new_line(st);
-        Self::refuse_empty_view_landing_error(landed)
+    /// The landing of a top-level page on its new-row line over an empty view that `blank_record.rs` does not own (a failed-step
+    /// line, a second run of a list's landing). OnNewRecord runs there (pages/properties/PageTypesEmptyTable.al:260
+    /// Card_OpenEdit_EmptyTable). An error it or OnAfterGetCurrRecord raises there is not pinned for these shapes, so it is
+    /// refused (`blank_record.rs` `land_blank_record` serves the error of the landing it owns).
+    pub(in crate::pages) fn land_on_new_line_over_empty_view(&mut self, st: &St) -> Result<(), Signal> {
+        match self.land_on_new_line_staged(st, false) {
+            Ok(Landing::Done) => Ok(()),
+            Ok(Landing::NewRecordFailed(e) | Landing::NewRecordEventFailed(e) | Landing::StampFailed(e)) => {
+                Self::refuse_empty_view_landing_error(Err(Signal::Error(e)))
+            }
+            Err(e) => Self::refuse_empty_view_landing_error(Err(e)),
+        }
     }
 
     /// The refusal of `land_on_new_line_over_empty_view` for an error its landing raised.
-    pub(super) fn refuse_empty_view_landing_error(landed: Result<(), Signal>) -> Result<(), Signal> {
+    pub(in crate::pages) fn refuse_empty_view_landing_error(landed: Result<(), Signal>) -> Result<(), Signal> {
         match landed {
             Err(Signal::Error(_)) => unsupported(
                 "an error raised by OnNewRecord or OnAfterGetCurrRecord at the open of a page over an empty view, or at a read of it after a filter emptied it (what BC does with the error is not pinned)",
@@ -532,6 +489,20 @@ impl Session {
         st: &St,
         empty_view_cell: bool,
     ) -> Result<Option<Box<al_builtins::native::AlError>>, Signal> {
+        match self.land_on_new_line_staged(st, empty_view_cell)? {
+            Landing::Done => Ok(None),
+            Landing::StampFailed(e) => Ok(Some(e)),
+            Landing::NewRecordFailed(e) | Landing::NewRecordEventFailed(e) => Err(Signal::Error(e)),
+        }
+    }
+
+    /// `land_on_new_line_as`, telling an error of OnNewRecord (or its event) from one of the stamped key values; an error
+    /// of OnAfterGetCurrRecord comes out as `Err`.
+    pub(in crate::pages) fn land_on_new_line_staged(
+        &mut self,
+        st: &St,
+        empty_view_cell: bool,
+    ) -> Result<Landing, Signal> {
         // A repeater whose Editable is false or true by its value is pinned (`repeater_line`; New() on a repeater that says
         // false lands on a blank row and raises nothing, corpus:"LT Y65 RO Tests"/Y65_RO_List `new=ok:`).
         // Another expression is not pinned: Tests-ERM 139846 ShouldOpenJobQueueEntriesForCreatedJobQueuesIfOptionSelected walks
@@ -583,17 +554,27 @@ impl Session {
             None => self.stamp_from_filters(st, true),
         };
         match stamped {
-            Err(Signal::Error(e)) => return Ok(Some(e)),
+            Err(Signal::Error(e)) => return Ok(Landing::StampFailed(e)),
             other => other?,
         }
-        self.page_trigger(st, "onnewrecord", vec![Value::Boolean(true)])?;
-        self.page_event(st, "onnewrecordevent", None, Some(true))?;
+        match self.page_trigger(st, "onnewrecord", vec![Value::Boolean(true)]) {
+            Err(Signal::Error(e)) => return Ok(Landing::NewRecordFailed(e)),
+            other => {
+                other?;
+            }
+        }
+        match self.page_event(st, "onnewrecordevent", None, Some(true)) {
+            Err(Signal::Error(e)) => return Ok(Landing::NewRecordEventFailed(e)),
+            other => {
+                other?;
+            }
+        }
         // xRec is the new record itself there (corpus:"LT PnG New Record"/HandedRecordNoFilters `AGCR(,)`,
         // PnGHandedRecord `AGCR(FILTERED,FILTERED)`).
         self.set_xrec(st);
         self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
         self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
-        Ok(None)
+        Ok(Landing::Done)
     }
 }
 
