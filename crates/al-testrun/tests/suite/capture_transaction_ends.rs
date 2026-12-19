@@ -729,7 +729,9 @@ fn a_rollback_lists_a_modify_all_that_raised_part_way() {
             "4 Rollback AssertError undone=[3]",
         ]
     );
-    assert_eq!(events_of(&r).writes[3].rows, Some(1));
+    // `writes` holds only the writes; the commit at seq 2 is in the ends, so the ModifyAll is found by its seq.
+    let rows = events_of(&r).writes.iter().find(|w| w.seq == 3).map(|w| w.rows);
+    assert_eq!(rows, Some(Some(1)));
 }
 
 /// The loop an error left inside an asserterror ends there (an error went through it), before the rollback: the rollback
