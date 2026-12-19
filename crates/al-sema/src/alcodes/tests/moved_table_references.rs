@@ -553,7 +553,7 @@ fn a_moved_table_bound_over_a_table_of_an_unseen_app_flags_the_program() {
             app("live", &[], &[live(live_name)]),
             app("lib", &[], &[moved(MOVED).replace("50100", "50101")]),
             app("mid", &["live"], &["codeunit 50199 \"Mid\" { }".to_string()]),
-            app("main", main_deps, &[relation("\"Other Row\"")]),
+            app("main", main_deps, &[relation("\"Moved Row\"")]),
         ]
     };
     let flagged = |apps: Vec<AppSource>, propagate: &[(&str, bool)]| {
@@ -579,7 +579,7 @@ fn a_moved_table_bound_over_a_table_of_an_unseen_app_flags_the_program() {
     assert!(!flagged(
         vec![
             app("lib", &[], &[moved(MOVED)]),
-            app("main", &["lib"], &[relation("\"Other Row\"")])
+            app("main", &["lib"], &[relation("\"Moved Row\"")])
         ],
         &no_propagation
     ));
@@ -588,7 +588,7 @@ fn a_moved_table_bound_over_a_table_of_an_unseen_app_flags_the_program() {
         app(
             "main",
             &["lib"],
-            &[live("Moved Row").replace("50100", "50102"), relation("\"Other Row\"")],
+            &[live("Moved Row").replace("50100", "50102"), relation("\"Moved Row\"")],
         ),
     ];
     assert!(!flagged(own, &no_propagation));
@@ -596,9 +596,30 @@ fn a_moved_table_bound_over_a_table_of_an_unseen_app_flags_the_program() {
     let id_view = |deps: &[&str]| {
         let mut a = apps("Else Row", deps);
         a[1] = app("lib", &[], &[moved(MOVED)]);
-        a[3] = app("main", deps, &[relation("\"Other Row\"")]);
+        a[3] = app("main", deps, &[relation("50100")]);
         flagged(a, &no_propagation)
     };
     assert!(id_view(&["lib", "mid"]));
     assert!(!id_view(&["lib", "live"]));
+    // No name of the Moved table anywhere (the apps of `mid` and `main` only declare tables and name "Other Row"): the
+    // declarations alone bind nothing.
+    let mut unnamed = apps("Moved Row", &["lib", "mid"]);
+    unnamed[3] = app("main", &["lib", "mid"], &[relation("\"Other Row\"")]);
+    assert!(!flagged(unnamed, &no_propagation));
+    // Two unrelated pairs, no name of either table in any app.
+    let pair = |tag: &str| {
+        let renamed = |n: u32, name: &str| live(name).replace("50100", &n.to_string());
+        vec![
+            app(&format!("live{tag}"), &[], &[renamed(50300, "Pair Row")]),
+            app(
+                &format!("lib{tag}"),
+                &[],
+                &[moved(MOVED).replace("50100", "50301").replace("Moved Row", "Pair Row")],
+            ),
+        ]
+    };
+    let mut two = pair("a");
+    two.extend(pair("b"));
+    two.push(app("main", &["liba", "libb"], &[relation("\"Other Row\"")]));
+    assert!(!flagged(two, &no_propagation));
 }

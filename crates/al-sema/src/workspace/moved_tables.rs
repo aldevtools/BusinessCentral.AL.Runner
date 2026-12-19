@@ -271,9 +271,35 @@ impl Workspace {
         self.is_moved_table(moved) && self.alone_in_view(from, moved, by_id)
     }
 
+    /// Whether the text of a file of app `from` can hold a name of table `table`: its name (its id, when `by_id`) is written
+    /// anywhere, in any case; in the file that declares the table, one more time than the declaration. A superset of the
+    /// name sites on purpose: the flag of [`Self::binds_moved_table_over_unseen`] is set before any name is resolved (a
+    /// cached run resolves none of them), so it reads the text and never misses a name. An app with no such text binds
+    /// nothing.
+    fn names_table(&self, from: usize, table: usize, by_id: bool) -> bool {
+        let t = &self.objects[table];
+        let needle = match (by_id, t.id) {
+            (true, Some(id)) => id.to_string(),
+            _ => t.name.clone(),
+        };
+        self.files
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| f.app == from)
+            .any(|(fi, _)| {
+                let declared = usize::from(fi == t.file);
+                let text = self.text(fi).as_bytes();
+                let n = needle.as_bytes();
+                text.windows(n.len())
+                    .filter(|w| w.eq_ignore_ascii_case(n))
+                    .nth(declared)
+                    .is_some()
+            })
+    }
+
     /// Whether a name of the workspace binds a Moved table where main bound another table: the Moved table is alone in an
     /// app's view ([`Self::binds_moved_table`]) and the runner's wider view finds a table of the same name or id in an app
-    /// that BC does not let that app see. Where such a name compiles (a namespace-qualified name, a name held by a Moved table
+    /// that BC does not let that app see, and a file of that app names the table ([`Self::names_table`]). Where such a name compiles (a namespace-qualified name, a name held by a Moved table
     /// or field) the binding is the compiler's and its run-time behavior is not measured: the program is flagged (assumption
     /// `moved-table-without-live-app`, `lower/assemble.rs`). Where it does not compile the program is refused first.
     pub fn binds_moved_table_over_unseen(&self) -> bool {
@@ -292,6 +318,7 @@ impl Workspace {
                 self.is_moved_table(moved)
                     && (0..self.apps.len()).any(|from| {
                         self.binds_moved_table(from, moved, by_id)
+                            && self.names_table(from, moved, by_id)
                             && group
                                 .iter()
                                 .any(|&o| o != moved && self.sees(from, self.objects[o].app))
