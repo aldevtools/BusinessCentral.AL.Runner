@@ -189,6 +189,24 @@ codeunit 79530 "R5 T 79530"
         Row: Record "R5 Row";
 
     [Test]
+    procedure WsDelayedNoInsert_MainsCount()
+    var
+        P: TestPage "R5 WsDelayedNoIns";
+    begin
+        Log.Start('');
+        P.OpenEdit(); if Log.NewRecords() <> 1 then Error('runs %1', Log.NewRecords());
+    end;
+}
+
+codeunit 79531 "R5 T 79531"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "R5 Log";
+        Row: Record "R5 Row";
+
+    [Test]
     procedure ListFind_RunModal_Quiet()
     begin
         Log.Start('');

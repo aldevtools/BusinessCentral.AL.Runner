@@ -212,3 +212,21 @@ page 79510 "R5 ListFind"
         Log.NewRecordRan(Rec);
     end;
 }
+
+page 79511 "R5 WsDelayedNoIns"
+{
+    PageType = Worksheet;
+    SourceTable = "R5 Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+    DelayedInsert = true;
+    InsertAllowed = false;
+    layout { area(Content) { repeater(Rows) { field(Id; Rec.Id) { ApplicationArea = All; } } } }
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    var
+        Log: Codeunit "R5 Log";
+    begin
+        Log.NewRecordRan(Rec);
+    end;
+}
