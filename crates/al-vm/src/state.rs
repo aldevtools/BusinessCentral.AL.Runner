@@ -693,7 +693,7 @@ pub(crate) struct PageClients {
     pub(crate) test_close: bool,
     /// The close that starts next asks the open parts last layout position first (taken by `close_with`;
     /// `Session::handler_error_close_pinned`).
-    pub(crate) parts_last_first: bool,
+    pub(crate) measured_close_walk: bool,
     /// The AL Error the save of the close running now failed with (`pages/close_save_failed.rs`,
     /// `pages/modal_close_save_error.rs`).
     pub(crate) close_save_error: Option<al_builtins::native::AlError>,

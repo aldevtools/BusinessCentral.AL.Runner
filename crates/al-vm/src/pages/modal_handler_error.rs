@@ -67,12 +67,24 @@ impl Session {
         if parts.is_empty() && self.no_source_handler_error_close_pinned(st) {
             return self.close_no_source_modal_after_handler_error(st).map(|()| None);
         }
-        let asks = self.declares(st, "onqueryclosepage") || parts.iter().any(|p| self.declares(p, "onqueryclosepage"));
-        if !asks || parts.is_empty() {
+        let unsaved = {
+            let s = st.borrow();
+            s.dirty || s.draft || !s.hidden_parts.is_empty()
+        };
+        // The blank row a List over an empty table shows is no unsaved row (ModalCloseEventsParts.al `*_LST_Err_VarPlain`,
+        // ModalCloseEventsLookup.al `LH*_Var_Err`): not dirty, no hidden part.
+        let blank_row = unsaved && self.blank_list_row(st);
+        // A page without parts and with an unsaved row is not measured: main's answer.
+        let pinned = self.handler_error_close_pinned(st, &parts, e) && !(parts.is_empty() && unsaved && !blank_row);
+        // A walk that runs events or extension triggers, and a page without parts whose own close triggers run, are the
+        // measured shape's (ModalCloseEventsParts.al `HTNN_P0_Err_VarPlain`: `H.q(OK)|H.c`); main answers neither.
+        let events = pinned && self.close_walk_has_events(st, &parts);
+        let asks = self.declares(st, "onqueryclosepage") || parts.iter().any(|p| self.declares(p, "onqueryclosepage")) || events;
+        if !asks || (parts.is_empty() && !pinned) {
             // A part the host refilled after CurrPage.Update reads the row it stands on first (part_refill_from_host.rs).
             return self.read_refilled_parts_after_handler_error(st).map(|()| None);
         }
-        if st.borrow().dirty || st.borrow().draft || !st.borrow().hidden_parts.is_empty() {
+        if unsaved && !(pinned && blank_row) {
             return unsupported(
                 "a page left open by a ModalPageHandler that raised an error, with an unsaved row or a hidden part (not pinned)",
             );
@@ -80,10 +92,9 @@ impl Session {
         let close_three_drafts = self.three_draft_parts_close_pinned(st, &parts, e);
         let a = self.unattended_action(st);
         let lookup = st.borrow().lookup;
-        let pinned = self.handler_error_close_pinned(st, &parts, e);
-        self.pages.parts_last_first = pinned;
+        self.pages.measured_close_walk = pinned;
         // Where head answers differently from main the path passes the assumption; where both answer alike it is a clean pass.
-        let order_differs = pinned && self.main_close_order_not_last_first(st, &parts);
+        let differs = pinned && (events || parts.is_empty() || self.main_close_order_not_last_first(st, &parts));
         let assume_pinned = || {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ModalHandlerErrorCloseOutsideLookup)
         };
@@ -98,9 +109,11 @@ impl Session {
             // asserterror). The walk order is the measured one (last part first, stop at the first refusal) and a pass depends on
             // it when two parts declare the trigger. Every other refused close keeps the handler's error.
             Ok(_) if st.borrow().open && st.borrow().close.vetoed() => {
-                self.refuse_unpinned_modal_veto(st)?;
+                if !pinned {
+                    self.refuse_unpinned_modal_veto(st)?;
+                }
                 let asserted = pinned && st.borrow().run_asserted;
-                if asserted || order_differs {
+                if asserted || differs {
                     assume_pinned();
                 }
                 Ok(asserted.then(crate::pages::state::veto_error))
@@ -111,7 +124,7 @@ impl Session {
             // another order than BC does (last first, ModalLookupParts*.al `<Host>_AllAllow_VarLookupStmt`, `_StaticAct`): then the
             // answer is the assumption's.
             Ok(_) if lookup && !st.borrow().open => {
-                if order_differs {
+                if differs {
                     assume_pinned();
                 }
                 Ok(None)

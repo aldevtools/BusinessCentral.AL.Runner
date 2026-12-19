@@ -205,7 +205,7 @@ impl Session {
         via_action: bool,
     ) -> Result<Value, Signal> {
         let test_close = std::mem::take(&mut self.pages.test_close);
-        let parts_last_first = std::mem::take(&mut self.pages.parts_last_first);
+        let measured_close_walk = std::mem::take(&mut self.pages.measured_close_walk);
         self.require_open(st)?;
         self.rows_held_above_read_at_close(st, action, test_close || via_action)?;
         // After the read above a refilled part stands on the row it read last: it reads nothing more.
@@ -364,9 +364,9 @@ impl Session {
         }
         let mut open_parts: Vec<St> = open_parts.into_iter().map(|(_, c, _)| c).collect();
         // The close after a handler's error in a measured form (`handler_error_close_pinned`) asks the parts last first, for any
-        // number of them and whatever the host and the form (lookup mode or not: ModalLookupParts*.al); every other close keeps the
-        // order `no_source_host_part_close_order` pins.
-        if parts_last_first {
+        // number of them and whatever the host and the form (lookup mode or not: ModalLookupParts*.al, ModalCloseEventsParts.al);
+        // every other close keeps the order `no_source_host_part_close_order` pins.
+        if measured_close_walk {
             open_parts.reverse();
         } else {
             self.no_source_host_part_close_order(st, &mut open_parts)?;
@@ -385,6 +385,18 @@ impl Session {
                 }
                 other => other?,
             };
+            // The close after a handler's error in a measured form: an element's subscriber of OnQueryClosePageEvent runs after its
+            // trigger and its extension's, whatever they answered, and a refusal by the trigger or by the subscriber stops the walk
+            // after it (ModalCloseEventsParts.al `HTNN_LTBN_LTBN_Err_VarPlain_R2LTBN`: `2LTBN.q(None)|2LTBN.qe(Yes)`).
+            if measured_close_walk {
+                let allowed = self.page_event(part, "onqueryclosepageevent", Some(true), None)?;
+                if answer == Some(false) || !allowed {
+                    self.refuse_veto_after_previous_on_top_row(st)?;
+                    st.borrow_mut().close.vetoed_by_part();
+                    return Ok(Value::Null);
+                }
+                continue;
+            }
             // A modal page whose part's own OnQueryClosePage answers false is refused like the host's own veto, and the host
             // is not asked (pages/triggers/PageModalQueryCloseVeto.al:530 RP_ListWithFactBox_PartVetoes_HostAllows:
             // `part_noinvoke_hostcount` 0, None, FormCloseNotAllowed). A part's veto of a page not run modally is not pinned.
@@ -446,9 +458,16 @@ impl Session {
         if veto == Some(false) {
             self.refuse_veto_after_previous_on_top_row(st)?;
             self.refuse_relation_close_veto(st)?;
+            if measured_close_walk {
+                // The page's own subscriber runs after its refusing trigger (`H.q(OK)|H.qe(Yes)`).
+                self.page_event(st, "onqueryclosepageevent", Some(true), None)?;
+            }
             return Ok(Value::Null);
         }
         if !self.page_event(st, "onqueryclosepageevent", Some(true), None)? {
+            if measured_close_walk {
+                st.borrow_mut().close.query_answered(true);
+            }
             return Ok(Value::Null);
         }
         // Only an AL error of the page's own OnClosePage at TestPage.Close() is pinned (CcPageLeads.al:624-633, wrapped in

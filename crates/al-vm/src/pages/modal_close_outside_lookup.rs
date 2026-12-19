@@ -22,6 +22,12 @@
 //! TestWrapped:Dialog). A write before the error changes no answer (ModalFormsWrites.al), so the gate reads none. Every other run
 //! form or part kind keeps main's answer.
 //!
+//! Events (assumption text; corpus branch p1219-modal-parts-events, ModalCloseEvents*.al, no pull request yet): per element the
+//! trigger, its page extension's trigger, then its OnQueryClosePageEvent subscriber, whatever the trigger answered; a refusal by a
+//! trigger or a subscriber stops the walk after that element's own events; the close phase runs OnClosePage, the extension's, then
+//! OnClosePageEvent in the same order. A page without parts runs its own triggers and events. Measured on a Card over no table
+//! (host and parts) and on the parts of a List over a table (`close_code`, `blank_list_row`).
+//!
 //! A refused close (a part or the page answered false) raises FormCloseNotAllowed ("The page cannot be closed at this time.")
 //! from RunModal when the RunModal call is compiled in the method body of the `asserterror` (`Session::run_modal_asserted`, the
 //! frame rule: ModalFormsStatement.al `<Form>_{Herr,Aerr}_Refused`, 45 statement forms, none decides but the frame), and leaves the
@@ -83,19 +89,105 @@ impl Session {
             ) => true,
             _ => false,
         };
-        handler_calls
+        let host_kind = engine.object_facts[host.object as usize].page_type_lower();
+        let list_host = host_kind == "list";
+        // List host: the run forms of the cells (ModalCloseEventsParts.al `*_LST_Err_{VarPlain,VarLookupStmt,StaticAct}`,
+        // ModalCloseEventsLookup.al `LH*`). Another form with two or more parts that run close code keeps main's order.
+        let list_form_ok = !list_host || list_form_measured(&host);
+        if !(handler_calls
             && host.modal
             && run_form_measured(&host)
             && host.host.is_none()
             && !host.tree_calls_unknown
-            && PAGE_TYPES.contains(&engine.object_facts[host.object as usize].page_type_lower())
-            && !self.close_trigger_extended(st)
+            && PAGE_TYPES.contains(&host_kind)
             && parts.iter().all(|part| {
                 matches!(
                     engine.object_facts[part.borrow().object as usize].page_type_lower(),
                     "listpart" | "cardpart"
-                ) && !self.close_trigger_extended(part)
+                )
             })
-            && !self.is_request_page(st)
+            && !self.is_request_page(st))
+        {
+            return false;
+        }
+        drop(host);
+        let source = self.has_source(st);
+        // Close code beyond the pages' own triggers (an extension, a subscriber of a close event): measured on a Card over no
+        // table (ModalCloseEventsParts.al `H*_Err_*`, the six forms) and, in `list_form_measured`'s forms, on the parts of a List
+        // over a table (`*_LST_Err_*`). On the host page itself only the Card has cells with it.
+        let events_here = |host_side: bool| match (host_kind, source) {
+            ("card", false) => true,
+            ("list", true) => !host_side && list_form_measured(&st.borrow()),
+            _ => false,
+        };
+        // With events in the walk every element has both close triggers or none (the cells' `T` and `U`): a page that declares
+        // one of them is not measured next to events.
+        let with_events = self.close_walk_has_events(st, parts);
+        let element = |x: &St, host_side: bool| match self.close_code(x) {
+            Some((CloseCode::Triggers, complete)) => complete || !with_events,
+            Some((CloseCode::WithEvents, complete)) => complete && events_here(host_side),
+            None => false,
+        };
+        element(st, true)
+            && parts.iter().all(|part| element(part, false))
+            && (list_form_ok || !self.main_close_order_not_last_first(st, parts))
     }
+
+    /// The only unsaved state of the cells: a List page over a table shows its blank row (`draft`) with nothing typed.
+    pub(super) fn blank_list_row(&self, st: &St) -> bool {
+        let s = st.borrow();
+        s.draft
+            && !s.dirty
+            && s.hidden_parts.is_empty()
+            && self.engine().object_facts[s.object as usize].page_type_lower() == "list"
+            && self.has_source(st)
+    }
+
+    /// Whether an element runs events or extension triggers in its close (`close_code`) anywhere in the walk of host `st`.
+    pub(super) fn close_walk_has_events(&self, st: &St, parts: &[St]) -> bool {
+        std::iter::once(st)
+            .chain(parts)
+            .any(|x| matches!(self.close_code(x), Some((CloseCode::WithEvents, _))))
+    }
+
+    /// What page `st` runs when it closes, by equality with the cells (ModalCloseEventsParts.al: per element `T`/`U` trigger, `N`,
+    /// `B`, `Q`, `C` subscriber, `E` extension): its own triggers (both of OnQueryClosePage and OnClosePage, or none), at most one
+    /// page extension that declares both, at most one subscriber of each close event. Any other mix is not measured (`None`). The flag
+    /// tells whether the page and its extension each declare both triggers or none.
+    fn close_code(&self, st: &St) -> Option<(CloseCode, bool)> {
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        let page = page_of(&engine, st);
+        let own = |name: &str| page.triggers.iter().filter(|(n, _)| n == name).count();
+        let ext = |name: &str| page.ext_triggers.iter().filter(|(n, _, _)| n == name).count();
+        let subscribers = |event: &str| engine.events.subscribers_at(object, event).map_or(0, Vec::len);
+        let (own_q, own_c, ext_q, ext_c) = (own("onqueryclosepage"), own("onclosepage"), ext("onqueryclosepage"), ext("onclosepage"));
+        let (sub_q, sub_c) = (subscribers("onqueryclosepageevent"), subscribers("onclosepageevent"));
+        let complete = own_q == own_c && ext_q == ext_c;
+        let shape = own_q <= 1 && own_c <= 1 && ext_q <= 1 && ext_c <= 1 && sub_q <= 1 && sub_c <= 1;
+        match (shape, ext_q + ext_c + sub_q + sub_c) {
+            (false, _) => None,
+            (true, 0) => Some((CloseCode::Triggers, complete)),
+            (true, _) => Some((CloseCode::WithEvents, complete)),
+        }
+    }
+}
+
+/// What a page runs at its close (`Session::close_code`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CloseCode {
+    /// Its own OnQueryClosePage and OnClosePage, or nothing.
+    Triggers,
+    /// An extension's triggers or a subscriber of a close event besides.
+    WithEvents,
+}
+
+/// The run forms of the List host cells: a Page variable's `RunModal()` outside lookup mode, with `LookupMode(true)`, and the
+/// static `Page.RunModal(Id)` or `Page.RunModal(Id, Rec)` with its result used (a lookup the platform opens; `run_form_measured`
+/// has the record and field rule).
+fn list_form_measured(s: &PageState) -> bool {
+    matches!(
+        (s.modal_run, s.lookup, s.lookup_kind),
+        (ModalRun::Variable, false, LookupKind::None) | (ModalRun::Variable, true, LookupKind::Variable)
+    ) || (s.modal_run == ModalRun::Static && s.lookup && s.lookup_kind == LookupKind::StaticRunModal)
 }
