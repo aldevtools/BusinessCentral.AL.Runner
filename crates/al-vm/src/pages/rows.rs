@@ -942,6 +942,9 @@ impl Session {
         if self.last_on_last_held_row(st, how)? {
             return Ok(Value::Boolean(true));
         }
+        if let Some(answer) = self.last_on_last_row_before_blank_line(st, how)? {
+            return Ok(Value::Boolean(answer));
+        }
         let result_used = self.ret_used;
         if !(how == PageMethod::Next || how == PageMethod::Previous && st.borrow().cursor == Cursor::NewLine) {
             st.borrow_mut().refreshed_after_gone_move = false;

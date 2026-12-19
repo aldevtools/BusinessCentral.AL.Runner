@@ -119,6 +119,16 @@ impl Session {
     /// `...;R41;F0;C0;F0;R41;R41;F41;C41;F41`, no OnAfterGetRecord on the empty record). A page without OnAfterGetCurrRecord runs
     /// the columns once and reads nothing more (`R20;{R,F}21..<n>;F0`).
     fn blank_line_read(&mut self, st: &St, columns: &[usize]) -> Result<(), Signal> {
+        self.blank_read(st, columns)?;
+        if self.declares(st, "onaftergetcurrrecord") {
+            self.populate_current(st)?;
+        }
+        Ok(())
+    }
+
+    /// The client's read of the blank line alone: the function columns on the empty record, OnAfterGetCurrRecord on it and the
+    /// columns again (`F0;C0;F0`). Rec stands on the last row again after it (when the page has OnAfterGetCurrRecord).
+    fn blank_read(&mut self, st: &St, columns: &[usize]) -> Result<(), Signal> {
         let rec = self.page_rec(st);
         let table = rec.borrow().table as usize;
         let last = st.borrow().window.last().map(|w| w.stored.clone());
@@ -138,11 +148,7 @@ impl Session {
         } else {
             held
         };
-        ran?;
-        if has_current {
-            self.populate_current(st)?;
-        }
-        Ok(())
+        ran
     }
 
     /// Runs the function columns `columns` for the row Rec stands on (none: nothing).
@@ -500,6 +506,52 @@ impl Session {
     /// cells of `last-long-list-code` measure; a shorter view keeps main's answer).
     pub(super) fn view_held_whole(s: &PageState) -> bool {
         s.window_eof && s.window_from_start && s.window.len() >= Self::WINDOW
+    }
+
+    /// A second `Last` of an editable list (blank line, no OnNewRecord, OnAfterGetCurrRecord, rows from the table) whose view the
+    /// client holds whole and that stands on the last row: the blank line is read to reach the end and again to settle, then the
+    /// last row is read again and becomes current (probe cells LastOnLongListStepsAfterLast.al, topics `Edit_Edit L,L`: `F0;C0;F0;
+    /// F0;C0;F0;R;R;F;C;F`, without function columns `C0;C0;R;R;C`). `None`: not that shape.
+    pub(super) fn last_on_last_row_before_blank_line(
+        &mut self,
+        st: &St,
+        how: PageMethod,
+    ) -> Result<Option<bool>, Signal> {
+        if how != PageMethod::Last {
+            return Ok(None);
+        }
+        let rec = self.page_rec(st);
+        let key = self.row_key(&rec)?;
+        let on_last = {
+            let s = st.borrow();
+            s.cursor == Cursor::Row
+                && !s.draft
+                && !s.dirty
+                && s.new_line
+                && s.host.is_none()
+                && Self::view_held_whole(&s)
+                && s.window.last().is_some_and(|w| Self::same_key(&w.key, &key))
+        };
+        if !on_last
+            || !Self::plain_order(&rec)
+            || !self.is_list_page(st)
+            || self.declares(st, "onnewrecord")
+            || self.declares(st, "onfindrecord")
+            || self.declares(st, "onnextrecord")
+            || !self.declares(st, "onaftergetcurrrecord")
+        {
+            return Ok(None);
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LastLongListCode);
+        let columns = st.borrow().last_walk.as_ref().map_or_else(Vec::new, |w| w.columns.clone());
+        let before = self.xrec_before_move(st);
+        self.blank_read(st, &columns)?;
+        self.blank_line_read(st, &columns)?;
+        self.populate_current(st)?;
+        self.note_current_row_exprs(st, &columns)?;
+        self.current_record_trigger(st, before)?;
+        self.note_current_row_exprs(st, &columns)?;
+        Ok(Some(true))
     }
 
     /// `Last` on the last row of a view the client holds whole, of at least one window, with no blank line below it: Yes, nothing
