@@ -173,6 +173,10 @@ amendment is in force.
 7. **Existing corpus cases are the exception.** A corpus pull request that changes the expected result of an existing
    case adds a new case and keeps the old one when the old one is still true on real Business Central. When the old
    one is wrong, the runner is fixed first if it passes the old case today.
+   The same holds for setup code in the corpus's shared apps (install, login and company-open code of the helper apps):
+   it runs before every test of the suite, so one statement the runner refuses there stops them all. Example: corpus
+   pull request 2092 added a login subscriber bound by id, and main (`ea26b3cf35`) ran none of 26 install-session
+   tests of corpus master on BC 29.2 (2026-12-19). The runner serves such a shape before the pin moves past it.
 8. **The bump bot runs every day a green corpus master run exists.** An unmerged bump is replaced by the next one, not
    extended with runtime
    changes. A person may fix citations and generated files on its branch.
@@ -192,6 +196,8 @@ Still to build; until then a person checks these by hand before a bump lands:
 - The awaiting check lists a wrong value that main already gives. It fails today.
 - Every lost flagged pass blocks. `pass_loss.rs`, `tools/corpus_bump.sh` and `tools/corpus_bump_bot.sh` still let one go
   when the awaiting check blocks its assumption.
+- A daily run of main against the newest corpus master, with the newly refused and failed cases that pass at the pin. It
+  shows a case of point 7 the day it merges, not at the next bump.
 - The bump runs the suites of point 2 against main and prints the new reasons of point 9.
 - The bot replaces its open, unmerged bump. Today it opens no new bump while one is open.
 
