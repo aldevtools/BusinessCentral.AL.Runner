@@ -186,7 +186,9 @@ impl Session {
             Vec::new()
         };
         let controls = (!columns.is_empty()).then_some(columns);
-        self.populate_current(st)?;
+        // The row read again is the client's read of a row it holds: the function controls of a page with parts do not run after it
+        // (`populate_current_pair_first`; probe cells walk steps, `Shape_Part*`: `R20;R21;F21...`).
+        self.populate_current_pair_first(st)?;
         let mut new_rows = 0;
         loop {
             if !self.nav_next(st, 1)? {
