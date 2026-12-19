@@ -47,6 +47,8 @@ codeunit 78610 "Neighbors File Seek Tests"
         F.Close();
     end;
 
+    // A write on a File that never sought lands where the buffer position is: after the OutStream's bytes and terminator,
+    // not over them from zero.
     [Test]
     procedure FileWriteAfterOutStreamKeepsCursor()
     var
@@ -87,7 +89,6 @@ codeunit 78610 "Neighbors File Seek Tests"
             Error('bytes %1', H);
     end;
 
-    // A second OutStream after a write keeps the first stream's cursor: it refuses instead of rewinding the shared position.
     [Test]
     procedure SeekAppendTextMode()
     var
@@ -106,8 +107,6 @@ codeunit 78610 "Neighbors File Seek Tests"
         F.Close();
     end;
 
-    // A write on a File that never sought lands where the buffer position is: after the OutStream's bytes and terminator,
-    // not over them from zero.
     [Test]
     procedure SeekNegativeCode()
     var
@@ -263,7 +262,7 @@ codeunit 78610 "Neighbors File Seek Tests"
             Error('read %1', V);
     end;
 
-    // A write after a seek to the start refuses.
+    // A second OutStream after a write keeps the first stream's cursor: it refuses instead of rewinding the shared position.
     [Test]
     procedure SecondOutStreamAfterWriteKeepsFirstCursor()
     var
@@ -284,6 +283,7 @@ codeunit 78610 "Neighbors File Seek Tests"
             Error('bytes %1', H);
     end;
 
+    // A write after a seek to the start refuses.
     [Test]
     procedure SeekThenWriteAtStartRefuses()
     var
@@ -323,5 +323,53 @@ codeunit 78610 "Neighbors File Seek Tests"
         if TrySeekAndWrite(F, F.Len() + 10) then
             Error('a write after Seek(Len+10) did not fail');
         F.Close();
+    end;
+
+    // A further OutStream after a stream wrote since Seek(0) writes from the start and keeps its terminator there.
+    [Test]
+    procedure FurtherOutStreamAfterSeekStreamWrote()
+    var
+        F: File;
+        O: OutStream;
+        O2: OutStream;
+        H: Text;
+    begin
+        F.Create('neighbor-seek-i.bin');
+        F.Seek(0);
+        F.CreateOutStream(O);
+        O.Write('AB');
+        F.CreateOutStream(O2);
+        O2.Write('CD');
+        if F.Len() <> 3 then
+            Error('Len %1', F.Len());
+        F.Close();
+        FileHex('neighbor-seek-i.bin', H);
+        if H <> '434400' then
+            Error('bytes %1', H);
+    end;
+
+    // A third OutStream after the measured overwrite case writes from the start and keeps its terminator there.
+    [Test]
+    procedure ThirdOutStreamAfterSeekOverwriteWritesAtStart()
+    var
+        F: File;
+        O: OutStream;
+        O2: OutStream;
+        H: Text;
+    begin
+        F.Create('neighbor-seek-j.bin');
+        F.CreateOutStream(O);
+        O.Write('AB');
+        F.Seek(0);
+        F.CreateOutStream(O);
+        O.Write('CD');
+        F.CreateOutStream(O2);
+        O2.Write('EF');
+        if F.Len() <> 3 then
+            Error('Len %1', F.Len());
+        F.Close();
+        FileHex('neighbor-seek-j.bin', H);
+        if H <> '454600' then
+            Error('bytes %1', H);
     end;
 }

@@ -310,3 +310,31 @@ fn a_seek_after_closing_a_binary_created_file_is_not_flagged() {
     );
     assert!(!take_hits().contains(&Assumption::FileSeekWriteLands));
 }
+
+/// A further `OutStream` after a stream wrote since a `Seek(0)` writes from the start and keeps its terminator there
+/// (measured on Business Central, probe `P52FileSeekFurtherStreams`).
+#[test]
+fn a_further_outstream_after_a_stream_wrote_since_a_seek_writes_from_the_start() {
+    let (r, s) = run_on(
+        MemFileSystem::default(),
+        "F: File; O: OutStream; O2: OutStream; L: Integer;",
+        "F.Create('l.bin'); F.Seek(0); F.CreateOutStream(O); O.Write('AB'); F.CreateOutStream(O2); O2.Write('CD');
+         L := F.Len(); F.Close(); exit(Format(L));",
+    );
+    assert!(matches!(r, Ok(Value::Text(ref t)) if t == "3"), "{r:?}");
+    assert_eq!(s.files().read("l.bin").unwrap(), b"CD\0");
+}
+
+/// A third `OutStream` after the measured overwrite case writes from the start too (measured on Business Central, probe
+/// `P52FileSeekFurtherStreams`).
+#[test]
+fn a_third_outstream_after_the_measured_overwrite_writes_from_the_start() {
+    let (r, s) = run_on(
+        MemFileSystem::default(),
+        "F: File; O: OutStream; O2: OutStream; L: Integer;",
+        "F.Create('m.bin'); F.CreateOutStream(O); O.Write('AB'); F.Seek(0); F.CreateOutStream(O); O.Write('CD');
+         F.CreateOutStream(O2); O2.Write('EF'); L := F.Len(); F.Close(); exit(Format(L));",
+    );
+    assert!(matches!(r, Ok(Value::Text(ref t)) if t == "3"), "{r:?}");
+    assert_eq!(s.files().read("m.bin").unwrap(), b"EF\0");
+}
