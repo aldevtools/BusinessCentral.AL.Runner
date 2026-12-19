@@ -210,10 +210,22 @@ impl Session {
     /// (RmTempRefill.al:323 RM_Action_Recalculate_FromRow23 `R:A23;R:A1;R:A1;R:A2;...;R:A20;R:A1;R:A1;C:A1;`, :367 with
     /// CurrPage.Update(false) the same, corpus:"LT RM Refill Tests"/RM_Action_Recalculate_FromRow2 from row 2 `R:A2;R:A1;...`, corpus:"LT RM Refill Tests"/RM_Action_Recalculate_AfterFilterB after filter B `R:B2;R:B1;R:B1;R:B2;R:B1;R:B1;C:B1;`).
     /// It shows Rec's row. Rec on a row other than the first of the view, and a row the client stood on that the table no longer
-    /// has, are not pinned. `held` is the key of the row the client stood on, none when it stood on no row (`fill_walk_shape`).
+    /// has, are not pinned. `before` is the row the client stood on, none when it stood on no row (`fill_walk_shape`).
     /// Answers whether it handled the action: a shape of `fill_walk_shape` whose Rec is not on the first row of a view of up to a
     /// window keeps main's result, except the pinned shape above, which refuses.
-    pub(super) fn reread_after_refill_by_action(&mut self, st: &St, held: Option<&[Value]>) -> Result<bool, Signal> {
+    pub(super) fn reread_after_refill_by_action(&mut self, st: &St, before: Option<&[Value]>) -> Result<bool, Signal> {
+        let held = match before {
+            Some(before) => Some(self.table(&self.page_rec(st))?.primary_key(before)),
+            None => None,
+        };
+        let moved = match &held {
+            Some(held) => !Self::same_key(held, &self.row_key(&self.page_rec(st))?),
+            None => true,
+        };
+        let held = held.as_deref();
+        if !moved {
+            return Ok(false);
+        }
         let pinned = held.is_some() && self.temp_refill_shape(st);
         if !pinned && !self.fill_walk_shape(st, held) {
             return Ok(false);
