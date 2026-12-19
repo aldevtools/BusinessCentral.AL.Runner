@@ -259,8 +259,9 @@ impl Session {
     }
 
     /// Whether global `g` of a SingleInstance codeunit the store holds is one the cells measure kept as it is
-    /// (ClearAllTableNoStoreKinds.al `Si_*`, ClearAllTableNoStoreDiamond.al `Lece*`): a record, a scalar, a Label, or an unbound
-    /// Manual codeunit whose globals are records, scalars, Labels or a RecordID (`LeceDirect_*`, `LeceDeep_*`).
+    /// (ClearAllTableNoStoreKinds.al `Si_*`, ClearAllTableNoStoreDiamond.al `Lece*`): a record, a scalar, a Label, a List or
+    /// Dictionary of [`si_container`], or an unbound Manual codeunit whose globals are records, scalars, Labels or a RecordID
+    /// (`LeceDirect_*`, `LeceDeep_*`).
     fn si_global(&self, g: &al_ir::Slot) -> bool {
         // A Manual codeunit, by the kinds of its globals (never their count); bound keeps main's answer: the SingleInstance
         // codeunit's own instance holds no state, so the binding is read from the session.
@@ -276,7 +277,7 @@ impl Session {
                     .iter()
                     .all(|g| kept_kind(g) || matches!(g.ty, RtType::Library(LibraryKind::RecordId)))
         };
-        kept_kind(g) || matches!(g.ty, RtType::Codeunit(c) if element(c))
+        kept_kind(g) || si_container(&g.ty) || matches!(g.ty, RtType::Codeunit(c) if element(c))
     }
 
     /// Whether the plain codeunit `n`, held by `inside` (more than one) variables of the store tree, is the diamond of
@@ -356,6 +357,27 @@ fn owner_aliases(site: &ClearAllSite<'_>, n: &Rc<RefCell<Instance>>, copies: usi
     (site.globals.iter())
         .filter(|g| matches!(g, Value::Codeunit(c) if Rc::ptr_eq(c, n)))
         .count()
+}
+
+/// Whether `t` is a List or Dictionary global that a SingleInstance codeunit keeps through `ClearAll()` of a holder, each by a
+/// cell that measures a SingleInstance codeunit (or a codeunit only it holds) keeping that value (27.5, 28.5, 29.0, the same):
+/// - List of Integer: ClearSharedCodeunitSelfTreeKinds.al "CSK A Setup" `LI` :1062 (corpus PR 1673, "The SingleInstance Setup
+///   keeps every value", header :28); List of Text and Dictionary of [Text, Integer]: ClearSharedCodeunitSiInSi.al "CSS a L0"
+///   `L` :27, `D` :28 (corpus PR 1606, header :9-10); Dictionary of [Integer, Text]: "CSK A Setup" `DI` :1063;
+/// - Dictionary of [Text, Integer], [Text, Decimal], [Text, Text] and [Text, Guid]: ClearSharedCodeunitSaleTree.al "CSB Sess"
+///   `IntMap`, `DecMap`, `TxtMap`, `GuidMap` :334-337 (corpus PR 1789, header :20);
+/// - Dictionary of [Integer, Integer]: the step of "CSB TaskMgr" `Map` :203, a codeunit only the session holds, which keeps its
+///   state (header :20-21), composed with the SingleInstance codeunit keeping its globals above.
+fn si_container(t: &RtType) -> bool {
+    match t {
+        RtType::List(e) => matches!(**e, RtType::Integer | RtType::Text(_)),
+        RtType::Dictionary(k, v) => matches!(
+            (&**k, &**v),
+            (RtType::Integer, RtType::Integer | RtType::Text(_))
+                | (RtType::Text(_), RtType::Integer | RtType::Decimal | RtType::Text(_) | RtType::Guid)
+        ),
+        _ => false,
+    }
 }
 
 /// Whether `t` is the element of a List the cells reset: ClearAllTableNoStoreKinds.al `Lists_*` (Integer, Text, Code[20],
