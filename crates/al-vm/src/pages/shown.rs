@@ -139,7 +139,12 @@ impl Session {
                 (Err(_), _) => Effect::Doubt,
             };
             if p.borrow().row_exprs_live
-                && !row_exprs_kept(method, target, r.is_ok() && notes.is_empty(), p.borrow().function_columns_walked)
+                && !row_exprs_kept(
+                    method,
+                    target,
+                    r.is_ok() && notes.is_empty(),
+                    p.borrow().function_columns_walked,
+                )
             {
                 p.borrow_mut().row_exprs_live = false;
             }

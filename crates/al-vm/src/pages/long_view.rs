@@ -65,7 +65,11 @@ impl Session {
             // SG_Pk_ThirtyRows_Moves): no assumption. A view of exactly 20 rows carries it: corpus:"LT PnF Find List Moves"/
             // PW_FindList_Ascending_20Rows (Next, then Last on a find list of exactly 20 rows) is not run on main (it is in
             // metrics/<major>/not-passing.txt) and passes flagged here.
-            let unchanged = st.borrow().window.last().is_some_and(|w| Self::same_values(&w.shown, &w.stored));
+            let unchanged = st
+                .borrow()
+                .window
+                .last()
+                .is_some_and(|w| Self::same_values(&w.shown, &w.stored));
             if !columns.is_empty() || blank_end || !(1..Self::WINDOW).contains(&new_rows) || !unchanged {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LastLongListCode);
             }
@@ -127,7 +131,11 @@ impl Session {
         } else {
             Ok(())
         };
-        rec.borrow_mut().fields = if has_current { last.map_or(held, Into::into) } else { held };
+        rec.borrow_mut().fields = if has_current {
+            last.map_or(held, Into::into)
+        } else {
+            held
+        };
         ran?;
         if has_current {
             self.populate_current(st)?;
@@ -337,7 +345,11 @@ impl Session {
         // and goes back to row 1; RowChanges T3_Asg_OpenView_41 `row1` is `N1x`, the open runs the trigger again on the row it changed):
         // a control with StyleExpr, and a first window whose rows a row trigger changed. Follow-up: the open of those pages.
         let open_measured = !self.page_has_control_property(st, "styleexpr")
-            && st.borrow().window.iter().all(|w| Self::same_values(&w.shown, &w.stored));
+            && st
+                .borrow()
+                .window
+                .iter()
+                .all(|w| Self::same_values(&w.shown, &w.stored));
         if !shape || !columns_measured || !open_measured || !self.stands_on_first_row_of_view(st)? {
             return Ok(None);
         }
