@@ -237,7 +237,10 @@ varies by half between runs of the same code. Two checks of the corpus job catch
 - **Step time guard** (`tools/step_time_guard.py`). The step of the normal run fails when it took more than 1.5 times
   the median of the same step in main's last 10 successful CI runs on a push (read with the workflow token through the GitHub
   API). Only the time of the normal run counts, so the nightly run, whose step also holds the eager and fresh runs
-  (owner, 2026-11-04), is compared like for like. With fewer than 5 earlier runs, or when the API cannot be read, it prints a note and passes.
+  (owner, 2026-11-04), is compared like for like. Only runs on the same corpus version count
+  (2026-12-19): a time on another set of tests measures the corpus, not the runner. With fewer than 5 of
+  them, as after a corpus bump, or when the API cannot be read, it prints the time with a note and passes. The pull
+  request of a corpus bump therefore states the old and the new time of the step, per test and with its reason.
 
 `cargo run --release -p al-test-cli --example phases` prints timings per
 phase. `--example compile_dump` dumps every compile output so a performance
