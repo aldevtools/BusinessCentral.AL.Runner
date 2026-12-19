@@ -354,7 +354,8 @@ impl Session {
                 _ => false,
             };
             if !pinned {
-                if let Some(answer) = self.service_object_form(kind, args, &company, published)? {
+                // Not published here (the branch above returned), so only the unpublished cells apply.
+                if let Some(answer) = self.service_object_form(kind, args, &company, false)? {
                     return Ok(answer);
                 }
                 return refuse("this object type or argument list");
