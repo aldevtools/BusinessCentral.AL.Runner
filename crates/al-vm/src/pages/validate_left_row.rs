@@ -20,7 +20,8 @@
 use super::pinned_shape::PLAIN_PROPERTIES;
 use super::*;
 use crate::pages::state::{CurrPageSave, LookupKind, OpenEditable, ValidateStart};
-use al_builtins::filter::FilterExpr;
+use al_builtins::filter::{FieldFilter, FilterExpr};
+use al_builtins::record_op::RecordOp;
 
 /// The cell a page is in, and whether the cell pins the view left without rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -134,12 +135,25 @@ impl Session {
             && !without_curr
             && onvalidate.positioned.is_none()
             && Self::same_values(&start.fields, &rec.borrow().fields)
-            && self.var_control_written_after(st, false, true)
-            && start.filters.is_empty())
+            && self.var_control_written_after(st, false, true))
         {
             return Ok(None);
         }
         let table = self.table(&rec)?;
+        // The filters when the OnValidate began: none (the corpus cells), or the one range filter on the primary key that OnOpenPage
+        // sets and that holds every row of the table (SetFilter("No.", 'A..F') over rows A to F: SpPropertyTests1.al:254 P04, :311 P05,
+        // SpExtensionTests.al:478 E5), which leaves the view as it was.
+        match start.filters.as_slice() {
+            [] => {}
+            [k] if k.group == 0
+                && table.keys[0].contains(&k.field)
+                && matches!(&k.expr, FilterExpr::Range(Some(_), Some(_)))
+                && self.filter_admits_every_row(&rec, k)? =>
+            {
+                assumed = true;
+            }
+            _ => return Ok(None),
+        }
         // Nothing of the page's table written since the OnValidate began (a write to another table, the log of the corpus pages, does
         // not move the view); a Commit or rollback since then emptied the log: not measured.
         let page_table = table.object;
@@ -162,9 +176,15 @@ impl Session {
         {
             return Ok(None);
         }
-        let [f] = r.filters.as_slice() else {
+        // The filter the OnValidate set is the one after the filters it began with.
+        let Some((f, before)) = r.filters.split_last() else {
             return Ok(None);
         };
+        if before.len() != start.filters.len()
+            || !before.iter().zip(&start.filters).all(|(a, b)| a.field == b.field && a.group == b.group)
+        {
+            return Ok(None);
+        }
         let combo = (f.group, onvalidate.update_on_filtered_view == Some(true));
         assumed |= !pinned.contains(&combo);
         let single_filter = matches!(f.group, 0 | 2)
@@ -180,6 +200,32 @@ impl Session {
         // after the Update in filter group 2.
         let ends_pinned = open_view || combo == (2, false);
         Ok(single_filter.then_some(LeftRow { ends_pinned, assumed }))
+    }
+
+    /// Whether `filter` alone leaves every row of the table in the view of `rec` (counted from the table).
+    fn filter_admits_every_row(&mut self, rec: &Rec, filter: &FieldFilter) -> Result<bool, Signal> {
+        let [all, filtered] = [false, true].map(|with| {
+            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+            {
+                let mut p = probe.borrow_mut();
+                p.filters.clear();
+                p.marks.clear();
+                p.marked_only = false;
+                if with {
+                    p.filters.push(filter.clone());
+                }
+            }
+            probe
+        });
+        let mut counts = [0i64; 2];
+        for (n, probe) in counts.iter_mut().zip([&all, &filtered]) {
+            self.ret_used = true;
+            let Value::Integer(c) = self.record_op(RecordOp::Count, probe, &mut [])? else {
+                return Ok(false);
+            };
+            *n = c.into();
+        }
+        Ok(counts[0] == counts[1])
     }
 
     /// `None` when the page declares a property the cells do not measure; else whether it declares one outside page 88915
