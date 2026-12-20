@@ -1,6 +1,7 @@
 //! Import of table elements: record assignment, text inside a table, linked containers, save.
 
 use super::*;
+use crate::platform::relation_field_no_readers::{al_write, relation_field_no_value_read};
 
 impl Session {
     /// One element of a table element: a fresh record, its link fields, `OnAfterInitRecord`,
@@ -54,10 +55,7 @@ impl Session {
             }
             for &(own, other) in &n.link_fields {
                 let v = parent.borrow().fields[other].clone();
-                crate::platform::relation_field_no_readers::relation_field_no_value_read(
-                    &parent.borrow().fields,
-                    other,
-                );
+                relation_field_no_value_read(&parent.borrow().fields, other);
                 let ty = self.engine.tables[table]
                     .as_ref()
                     .expect("a table element has a schema")
@@ -66,7 +64,7 @@ impl Session {
                     .clone();
                 let v = al_builtins::ops::convert(v, &ty)?;
                 links.push((own, v.clone()));
-                crate::platform::relation_field_no_readers::al_write(&mut rec.borrow_mut().fields, own, v);
+                al_write(&mut rec.borrow_mut().fields, own, v);
                 assigned.push(own);
             }
         }
@@ -841,7 +839,7 @@ impl Session {
         self.record_op(RecordOp::Get, rec, &mut pk.to_vec())?;
         let mut r = rec.borrow_mut();
         for &p in assigned {
-            crate::platform::relation_field_no_readers::al_write(&mut r.fields, p, imported[p].clone());
+            al_write(&mut r.fields, p, imported[p].clone());
         }
         Ok(imported)
     }
