@@ -271,6 +271,44 @@ codeunit 50100 C { procedure F(): Text var P: Codeunit "System Initialization"; 
     assert!(m.contains("by the id 150"), "{m}");
 }
 
+/// :149 :168: a dependency app's subscriber to System Initialization is raised at the login only, which the runtime does not model
+/// for it; it keeps main's refusal, for either event and either Skip flags.
+#[test]
+fn a_dependency_apps_system_initialization_subscriber_by_id_refuses() {
+    for (event, flags) in [
+        ("OnAfterLogin", "false, false"),
+        ("OnAfterLogin", "true, true"),
+        ("OnAfterInitialization", "false, false"),
+    ] {
+        let sub = format!(
+            r#"
+codeunit 50201 Sub
+{{
+    [EventSubscriber(ObjectType::Codeunit, 150, '{event}', '', {flags})]
+    local procedure W(var Log: Text) begin Log += 'login;'; end;
+}}
+"#
+        );
+        let publisher = SYSTEM_INITIALIZATION.replace(
+            "[IntegrationEvent(false, false)] procedure OnAfterLogin",
+            &format!("[IntegrationEvent(false, false)] procedure {event}"),
+        )
+        .replace("OnAfterLogin(L)", &format!("{event}(L)"));
+        let apps = [
+            (al_ir::SYSTEM_APPLICATION_APP_ID, "Microsoft", true, publisher.as_str()),
+            ("lib", "Partner", true, sub.as_str()),
+            (
+                "ws",
+                "",
+                false,
+                r#"codeunit 50100 C { procedure F(): Text var P: Codeunit "System Initialization"; begin exit(P.Go()); end; }"#,
+            ),
+        ];
+        let m = refused(run(&apps, ("C", "F")));
+        assert!(m.contains("by the id 150"), "{event} {flags}: {m}");
+    }
+}
+
 /// A manual subscriber of a Microsoft codeunit is not measured: it refuses while bound.
 #[test]
 fn a_manual_subscriber_to_format_address_refuses_while_bound() {

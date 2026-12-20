@@ -9,17 +9,20 @@
 //!   one only while bound): `Own_IntegrationEvent_Order` :46, `Own_BusinessEvent_Order` :59, `Own_IncludeSender_Order` :72,
 //!   `Own_ManualSubscribers_BindUnbind` :85.
 //! - Base Application's "Format Address" 365 OnBeforeFormatAddr, OnFormatAddrOnAfterGetCountry and OnAfterFormatAddress
-//!   (`Microsoft_FormatAddress_OneCallSequence` :110, `Microsoft_FormatAddress_HandledByVarParameter` :128) and the System
-//!   Application's "System Initialization" 150 OnAfterInitialization and OnAfterLogin (`SystemInitialization_Login_Sequence`
-//!   :149, `SystemInitialization_Login_SameAfterTests` :168) for a static subscriber of the app under test or of a dependency
-//!   app ([`microsoft_event`]).
+//!   (`Microsoft_FormatAddress_OneCallSequence` :110, `Microsoft_FormatAddress_HandledByVarParameter` :128), for a static
+//!   subscriber of the app under test or of a dependency app (the cells' subscribers XI, DI and CI are those of the dependency
+//!   apps XApp A, B and C, AIL to ANH those of the app under test) ([`microsoft_event`]).
+//! - The System Application's "System Initialization" 150 OnAfterInitialization and OnAfterLogin for a static subscriber of the
+//!   app under test (`SystemInitialization_Login_Sequence` :149, `SystemInitialization_Login_SameAfterTests` :168). The same
+//!   subscriber of a dependency app is raised at the login only, which the runtime models for the name form on its own terms;
+//!   cells :149 and :168 observe it and fail there, so a dependency app's subscriber keeps main's refusal.
 //!
 //! The Skip flags of the attribute are `false, false` or `true, true` in every cell (`SI` and `SN` against `I` and `N`):
 //! equal flags are served, mixed flags are not measured and refuse. Not measured, so refused: BusinessEvent and IncludeSender
 //! of a Microsoft codeunit, a manual subscriber of a Microsoft codeunit, other events of a Microsoft codeunit, a dependency
-//! app's subscriber to the codeunit of another dependency app, Global Triggers and Company Triggers by id from a dependency app
-//! (the login of :149 raises them to a dependency app's subscriber; the runtime does not, name form included). Line numbers are
-//! those of SbiCodeunitTests.al at bff63fcf0.
+//! app's subscriber to the codeunit of another dependency app, a dependency app's subscriber to "System Initialization", Global
+//! Triggers and Company Triggers by id from a dependency app (the login of :149 raises them to a dependency app's subscriber; the
+//! runtime does not, name form included). Line numbers are those of SbiCodeunitTests.al at bff63fcf0.
 
 use super::{flag, is_manual, microsoft_app, split_args};
 use al_ir as ir;
@@ -60,7 +63,7 @@ pub(super) fn measured<'a>(
     if of_dependency && !microsoft_app(publisher_app) {
         return dependency_event(p, event);
     }
-    !is_manual(o) && microsoft_event(p, publisher_app, event)
+    !is_manual(o) && microsoft_event(p, (subscriber_app, publisher_app), event)
 }
 
 /// `event` is an IntegrationEvent (IncludeSender true or false, GlobalVarAccess false, not isolated) or a BusinessEvent
@@ -77,14 +80,18 @@ fn dependency_event(p: &ir::ObjectHead, event: &str) -> bool {
     })
 }
 
-/// `event` of codeunit `p` of app `publisher_app` is one of the events measured of Microsoft's codeunits: "Format Address" of Base
-/// Application and "System Initialization" of the System Application, each by id, name and app id.
-fn microsoft_event(p: &ir::ObjectHead, publisher_app: &ir::AppInfo, event: &str) -> bool {
+/// `event` of codeunit `p` of app `publisher_app` is one of the events measured of Microsoft's codeunits for a subscriber of
+/// `subscriber_app`: "Format Address" of Base Application for either kind of app, and "System Initialization" of the System
+/// Application for the app under test only, each by id, name and app id. A dependency app's subscriber to "System Initialization"
+/// is raised at the login only, which the runtime models for the name form on its own terms (`login.rs`, `partner_login.rs`); the
+/// cells :149 and :168 that observe it fail there, so it keeps main's refusal (al-runner issue 8470).
+fn microsoft_event(p: &ir::ObjectHead, (subscriber_app, publisher_app): (&ir::AppInfo, &ir::AppInfo), event: &str) -> bool {
     let named = |(id, name): (u32, &str)| p.id == Some(id) && p.name.eq_ignore_ascii_case(name);
     (named(FORMAT_ADDRESS)
         && publisher_app.id.eq_ignore_ascii_case(ir::BASE_APPLICATION_APP_ID)
         && FORMAT_ADDRESS_EVENTS.contains(&event))
         || (named(SYSTEM_INITIALIZATION)
+            && !subscriber_app.dependency
             && ir::is_system_application_codeunit(SYSTEM_INITIALIZATION.1, &p.name, &publisher_app.id)
             && SYSTEM_INITIALIZATION_EVENTS.contains(&event))
 }
