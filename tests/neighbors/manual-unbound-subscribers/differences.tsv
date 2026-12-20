@@ -1,0 +1,3 @@
+# key	entry
+NMU Caption Unbound::Caption_Unbound	PINNED corpus:"LT NF Tests" (the case passes on BC with the Manual subscriber "LT Y71 CC Subs" to CaptionClassTranslate in the app and never bound)
+NMU Caption AfterUnbind::Caption_AfterUnbind	PINNED file:line tests/al-language/record/TestEventSubscriptionColumnsReportLayoutListContracts.al:9 (an unbound Manual instance is 0 again after UnbindSubscription)
