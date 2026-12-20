@@ -2060,16 +2060,13 @@ impl Session {
                             .borrow()
                             .version_entry
                             .carried(al_builtins::value::VersionVia::Assigned);
-                        let write = match how {
-                            Store::Assign | Store::AssignRecordOfVariant => {
-                                crate::records::whole_write_cells::WholeWrite::Assign {
-                                    same_table: dst.borrow().table == src.borrow().table,
-                                    source: crate::records::whole_write_cells::AssignSource::of(&src.borrow()),
-                                    from_variant: how == Store::AssignRecordOfVariant,
-                                }
-                            }
-                            _ => crate::records::whole_write_cells::WholeWrite::WriteBack,
-                        };
+                        let assign = matches!(how, Store::Assign | Store::AssignRecordOfVariant)
+                            .then_some(how == Store::AssignRecordOfVariant);
+                        let write = crate::records::whole_write_cells::WholeWrite::of_store(
+                            assign,
+                            &dst.borrow(),
+                            &src.borrow(),
+                        );
                         let mut d = dst.borrow_mut();
                         let fields = crate::platform::relation_field_no_readers::copied(fields, &src.borrow(), &d);
                         self.replace_record_fields(&dst, &mut d, fields, write);
