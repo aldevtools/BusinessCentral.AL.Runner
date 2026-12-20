@@ -541,8 +541,11 @@ mod tests {
             Default::default(),
         );
         let reads = |c: &Carried, n: &str| {
-            c.unpinned
-                .read_by(StorageKinds::only(StorageKind::Sequences), &[key(n)].into(), &al_vm::IsoScope::Any)
+            c.unpinned.read_by(
+                StorageKinds::only(StorageKind::Sequences),
+                &[key(n)].into(),
+                &al_vm::IsoScope::Any,
+            )
         };
         let (mut refused, mut known) = (Carried::nothing(), Carried::nothing());
         follow(&mut refused, &before, false);
