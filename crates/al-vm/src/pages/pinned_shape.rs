@@ -1023,10 +1023,10 @@ pub(super) fn trace_log_routine(engine: &crate::Engine, callee: usize, routine: 
         && r.by_var == [false]
         && r.locals.len() == 2
         && matches!(r.locals[0].ty, RtType::Text(_));
-    let RtType::Record(table, false) = r.locals[1].ty else {
+    let Some(RtType::Record(table, false)) = r.locals.get(1).map(|l| &l.ty) else {
         return false;
     };
-    let table = table as usize;
+    let table = *table as usize;
     let global = |g: usize, want: fn(&RtType) -> bool| o.globals.get(g).is_some_and(|s| want(&s.ty));
     let param = |e: &ir::Expr| matches!(e.unconverted(), ir::Expr::Load(ir::Place::Local(0)));
     let int = |a: &ir::Arg, v: i32| matches!(a, ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(i))) if *i == v);
