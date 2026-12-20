@@ -1235,10 +1235,14 @@ fn published_app(root: &Path, cfg: &config::OracleFile, version: &config::Versio
 
 /// The corpus apps published before the main app (`deps::corpus_publish_dirs`), without the apps that run as suites.
 ///
-/// The folders some suite lists in `extra_dirs` are left out (CI publishes them in that suite's job only); `own` is
-/// the pass's own list, which follows the internals fixture in its order.
+/// The app of every suite of every pass is left out, not only those of this pass: CI publishes a suite's app in the job
+/// of that suite only (corpus `.github/workflows/ci.yml`, job `test-trywrite-allowed`), so its install code never runs in
+/// the main job (corpus tests/al-language-trywrite-allowed/TryWriteInstall.al header: "This app runs only in the CI job
+/// BC TryWrites"). The folders some suite lists in `extra_dirs` are left out too (CI publishes them in that suite's job
+/// only); `own` is the pass's own list, which follows the internals fixture in its order.
 fn publish_dirs(root: &Path, cfg: &config::OracleFile, suites: &[config::SuiteEntry]) -> Result<Vec<PathBuf>, String> {
-    let mut skip: Vec<PathBuf> = suites.iter().map(|s| root.join(&s.app)).collect();
+    let all_suites = cfg.versions.iter().flat_map(|v| &v.suites);
+    let mut skip: Vec<PathBuf> = all_suites.map(|s| root.join(&s.app)).collect();
     let all_extra = cfg.versions.iter().flat_map(|v| &v.suites).flat_map(|s| &s.extra_dirs);
     skip.extend(all_extra.map(|d| root.join(d)));
     let mut dirs = deps::corpus_publish_dirs_without(&root.join(&cfg.corpus_app), &skip)?;
@@ -2971,5 +2975,50 @@ mod tests {
         // Neighbor: without the error the stale line is pruned, as before.
         assert_eq!(check_lists(&args, d.path(), &[target(&first)], None).unwrap(), 0);
         assert!(!std::fs::read_to_string(&first).unwrap().contains("1 A"));
+    }
+
+    // The app of a suite of another pass is not published with the main app: corpus CI installs the try-writes app in the job
+    // "BC TryWrites" only (corpus tests/al-language-trywrite-allowed/TryWriteInstall.al header), so its install code
+    // (`LT TW Install`) must not run, refused, in the main pass and flag the tests that touch what it writes. Its
+    // dependencies are all published apps, which is what made `corpus_publish_dirs_without` take it with the neighbors.
+    #[test]
+    fn the_app_of_a_suite_of_another_pass_is_not_published_with_the_main_app() {
+        let d = tempfile::tempdir().unwrap();
+        let tests = d.path().join("corpus/tests");
+        let app = |dir: &str, id: &str, deps: &[&str]| {
+            let deps: Vec<String> = deps.iter().map(|d| format!(r#"{{"id":"{d}","name":"{d}","publisher":"X","version":"1"}}"#)).collect();
+            std::fs::create_dir_all(tests.join(dir)).unwrap();
+            let json = format!(r#"{{"id":"{id}","name":"{id}","publisher":"X","version":"1","dependencies":[{}]}}"#, deps.join(","));
+            std::fs::write(tests.join(dir).join("app.json"), json).unwrap();
+        };
+        app("main", "m", &["s"]);
+        app("support", "s", &[]);
+        app("trywrite", "t", &["s"]);
+        let oracle = r#"
+corpus_repo = "corpus"
+corpus_app = "corpus/tests/main"
+corpus_commit = "x"
+[[version]]
+major = 29
+app_runtime = "18.0"
+bc_version = "29.0"
+bc_build = "29.0.1.1"
+workflow_run = 1
+artifact_id = 1
+junit = "j.xml"
+baseline = "b.txt"
+[[version.suite]]
+name = "trywrite-allowed"
+app = "corpus/tests/trywrite"
+oracle = "o.xml"
+baseline = "n.txt"
+server_settings = ["DisableWriteInsideTryFunctions=false"]
+"#;
+        let cfg = config::OracleFile::parse(oracle).unwrap();
+        let main_pass: &[config::SuiteEntry] = &[];
+        let names = |dirs: Vec<PathBuf>| -> Vec<String> {
+            dirs.iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect()
+        };
+        assert_eq!(names(publish_dirs(d.path(), &cfg, main_pass).unwrap()), ["support"]);
     }
 }
