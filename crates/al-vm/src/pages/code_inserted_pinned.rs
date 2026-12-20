@@ -23,6 +23,7 @@
 use super::pinned_body::{
     Callees, Names, callees_are, object_code_reads_as, page_is, page_reads_as, table_is, table_reads_as,
 };
+use super::pinned_shape::trace_log_routine;
 use super::state::CodedObjects;
 use super::*;
 
@@ -361,19 +362,33 @@ impl Session {
         let codeunits = set
             .codeunits
             .iter()
-            .map(|&(slot, lines)| (named(program, ir::ObjKind::Codeunit, names.bound(slot)), lines))
-            .chain([(task, set.task)])
+            .map(|&(slot, lines)| (slot, named(program, ir::ObjKind::Codeunit, names.bound(slot)), lines))
+            .chain([('N', task, set.task)])
             .collect::<Vec<_>>();
-        for (o, lines) in codeunits {
+        // The log codeunit (slot `L`) may be the shared trace instead: then every procedure of it the code calls is its Add
+        // (`trace_log_routine`); the rest of the codeunit is not called by the pages.
+        let mut traced = None;
+        for (slot, o, lines) in codeunits {
             let Some(o) = o else {
                 return false;
             };
-            if engine.events.any_subscriber_of(o) || !object_code_reads_as(program, o, lines, &mut callees, names) {
+            if engine.events.any_subscriber_of(o) {
+                return false;
+            }
+            let mut own = Callees::new();
+            if object_code_reads_as(program, o, lines, &mut own, names) {
+                callees.extend(own);
+            } else if slot == 'L' {
+                traced = Some(o);
+            } else {
                 return false;
             }
             compared.push(o);
         }
         callees.iter().all(|&(o, r)| {
+            if Some(o) == traced {
+                return trace_log_routine(&engine, o, r);
+            }
             compared.contains(&o)
                 || CODED_OUTSIDE.iter().any(|&(object, routine)| {
                     program.objects[o].name == object
