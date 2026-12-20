@@ -232,6 +232,21 @@ codeunit 50812 "NXE R4 XPath"
     end;
 
     [Test]
+    procedure XPath_SlashSlashDot_WithDocType_CleanPass()
+    var
+        L: XmlNodeList;
+    begin
+        // Round 6: the `.` step is added by the parser, not written as node(): same count as on main, no assumption.
+        BuildDoc(true);
+        Check(Format(Doc.SelectNodes('//.', L)), 'Yes');
+        Check(Format(L.Count()), '5');
+        Check(Format(Doc.SelectNodes('/.', L)), 'Yes');
+        Check(Format(L.Count()), '1');
+        Check(Format(Root.SelectNodes('..', L)), 'Yes');
+        Check(Format(L.Count()), '1');
+    end;
+
+    [Test]
     procedure XPath_ElementTest_WithDocType_Unchanged()
     var
         L: XmlNodeList;

@@ -88,8 +88,8 @@ pub(super) fn element_create_name(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mu
 }
 
 /// A node as the second argument is content, not a namespace: `Create(Name, Node, Content...)` is `Create(Name)` then
-/// `Add(Node, Content...)`, the owner of what content does ([`add`]). Measured on 27.5, 28.5 and 29.0, the same (corpus branch
-/// corpus PR 2410 (branch p1220-probe-train-c), tests/al-language/xml/XmlEmptyStringCreateVsAdd.al, codeunit "LT Xml CreateVsAdd
+/// `Add(Node, Content...)`, the owner of what content does ([`add`]). Measured on 27.5, 28.5 and 29.0, the same (corpus
+/// PR 2410 (branch p1220-probe-train-c), tests/al-language/xml/XmlEmptyStringCreateVsAdd.al, codeunit "LT Xml CreateVsAdd
 /// Tests", 339 cells: each run as `Create` and as `Add` on a new element, the same in every cell): the node kind (XmlText,
 /// XmlElement, XmlComment, XmlCData, XmlProcessingInstruction, XmlAttribute, an XmlNode that holds one of them); the node never
 /// attached, attached in another tree, attached then removed, the root of a document (a node with a parent is copied, the others

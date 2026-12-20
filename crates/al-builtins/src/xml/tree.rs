@@ -161,7 +161,7 @@ fn attribute_refusal(c: &mut dyn Ctx, pinned: bool) -> NResult {
 /// text, element, comment, CDATA or processing instruction child, with the end-tag mark, and in an element with siblings. The
 /// attribute may stand alone or next to empty strings, before or after them (1 to 5 arguments)
 /// (corpus:"LT XmT Element"/Add_Basic Add_Basic `af296`, `addfirstattr`; XmlEmptyStringStates.al `Element_AddAttribute_*`;
-/// the corpus PR 2410 (branch p1220-probe-train-c), AddFirst_* and AddAfterSelf_* and More_*). The gate checks:
+/// corpus PR 2406 (merged), tests/al-language/xml/XmlEmptyStringAttrCreate.al, AddFirst_* and AddAfterSelf_* and More_*). The gate checks:
 /// - the element `h`: no prefix or namespace, and its attributes none with one (callers add where it stands: `AddFirst` on one
 ///   never attached, `AddAfterSelf` on one inside an element);
 /// - the arguments as written `a`: one XmlAttribute and nothing but empty strings otherwise (the nodes `nodes` are the one

@@ -1,7 +1,7 @@
 codeunit 50799 "NXE Review2 Create"
 {
-    // Round 2: a node as the second argument of XmlElement.Create is content, not a namespace (corpus branch
-    // corpus PR 2410 (branch p1220-probe-train-c), Create_*; 27.5, 28.5 and 29.0 the same).
+    // Round 2: a node as the second argument of XmlElement.Create is content, not a namespace (corpus PR 2406 (merged),
+    // XmlEmptyStringAttrCreate.al, Create_*; 27.5, 28.5 and 29.0 the same).
     Subtype = Test;
 
     var
