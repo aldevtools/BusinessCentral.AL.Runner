@@ -91,49 +91,6 @@ codeunit 50810 "NXE R4 Lists"
         El := XmlElement.Create('n', L);
         Check(Format(Children(El)), '1');
     end;
-
-    [Test]
-    procedure XPath_NodeTest_SkipsDocType()
-    var
-        L: XmlNodeList;
-    begin
-        BuildDoc(true);
-        Check(Format(Doc.GetChildNodes().Count()), '4');
-        Check(Format(Doc.SelectNodes('/node()', L)), 'Yes');
-        Check(Format(L.Count()), '3');
-        Check(Format(Doc.SelectNodes('//node()', L)), 'Yes');
-        Check(Format(L.Count()), '3');
-    end;
-
-    [Test]
-    procedure XPath_PrecedingSibling_SkipsDocType()
-    var
-        L: XmlNodeList;
-    begin
-        BuildDoc(true);
-        Check(Format(Root.SelectNodes('preceding-sibling::node()', L)), 'Yes');
-        Check(Format(L.Count()), '2');
-    end;
-
-    [Test]
-    procedure XPath_NodeTest_NoDocType_Unchanged()
-    var
-        L: XmlNodeList;
-    begin
-        BuildDoc(false);
-        Check(Format(Doc.SelectNodes('/node()', L)), 'Yes');
-        Check(Format(L.Count()), '3');
-    end;
-
-    [Test]
-    procedure XPath_ElementTest_WithDocType_Unchanged()
-    var
-        L: XmlNodeList;
-    begin
-        BuildDoc(true);
-        Check(Format(Doc.SelectNodes('/*', L)), 'Yes');
-        Check(Format(L.Count()), '1');
-    end;
 }
 
 codeunit 50811 "NXE R4 Lists Refused"
@@ -195,5 +152,77 @@ codeunit 50811 "NXE R4 Lists Refused"
         Build();
         El := XmlElement.Create('n');
         El.Add(Doc.GetChildNodes());
+    end;
+}
+
+codeunit 50812 "NXE R4 XPath"
+{
+    // The XPath test node() with a document type (main lists the document type, BC does not), and the neighbors that keep main's answer.
+    // A codeunit of its own: the tests of a codeunit run in one session and one refusal marks the ones after it.
+    Subtype = Test;
+
+    var
+        Doc: XmlDocument;
+        Root: XmlElement;
+
+    local procedure Check(Actual: Text; Expected: Text)
+    begin
+        if Actual <> Expected then
+            Error('Expected [%1] but was [%2]', Expected, Actual);
+    end;
+
+    local procedure BuildDoc(WithDocType: Boolean)
+    begin
+        Doc := XmlDocument.Create();
+        Root := XmlElement.Create('r');
+        Root.SetAttribute('a', '1');
+        if WithDocType then
+            Doc.Add(XmlDocumentType.Create('r', '', '', '<!ELEMENT r ANY>'));
+        Doc.Add(XmlComment.Create('cmC'));
+        Doc.Add(XmlProcessingInstruction.Create('piP', 'data'));
+        Doc.Add(Root);
+    end;
+
+    [Test]
+    procedure XPath_NodeTest_SkipsDocType()
+    var
+        L: XmlNodeList;
+    begin
+        BuildDoc(true);
+        Check(Format(Doc.GetChildNodes().Count()), '4');
+        Check(Format(Doc.SelectNodes('/node()', L)), 'Yes');
+        Check(Format(L.Count()), '3');
+        Check(Format(Doc.SelectNodes('//node()', L)), 'Yes');
+        Check(Format(L.Count()), '3');
+    end;
+
+    [Test]
+    procedure XPath_PrecedingSibling_SkipsDocType()
+    var
+        L: XmlNodeList;
+    begin
+        BuildDoc(true);
+        Check(Format(Root.SelectNodes('preceding-sibling::node()', L)), 'Yes');
+        Check(Format(L.Count()), '2');
+    end;
+
+    [Test]
+    procedure XPath_NodeTest_NoDocType_Unchanged()
+    var
+        L: XmlNodeList;
+    begin
+        BuildDoc(false);
+        Check(Format(Doc.SelectNodes('/node()', L)), 'Yes');
+        Check(Format(L.Count()), '3');
+    end;
+
+    [Test]
+    procedure XPath_ElementTest_WithDocType_Unchanged()
+    var
+        L: XmlNodeList;
+    begin
+        BuildDoc(true);
+        Check(Format(Doc.SelectNodes('/*', L)), 'Yes');
+        Check(Format(L.Count()), '1');
     end;
 }
