@@ -101,7 +101,9 @@ Built as decided, with these points the proposal did not foresee. None changes a
 1. **The main pass's own suite apps leave the kept compile.** The main pass also compiles the OnPrem suites, which the
    testlibraries pass does not have. The main pass puts the apps a later pass also has first in its program and its own
    suite apps after them (the compile cache reorders the same way). The program order is observable in one place: the
-   install order of apps with no dependency path between them (ADR-082). A pass that keeps or grows a compile gives each
+   install order of apps with no dependency path between them (ADR-082). The order subscribers of one event in such apps
+   run in is not the program's: `al-vm` `dispatch.rs` `app_order` takes the dependencies and the app ids, so a grown pass
+   and a pass compiled from source agree there (`install_order_grown.rs`). A pass that keeps or grows a compile gives each
    app its place in the list the same pass has compiled from source (`AppInfo::list_position`, al-runner issue 11002), and
    the install order sorts by it. After the main
    pass ran, the kept compile is cut back to the shared apps (`Workspace::truncate_apps`, `lower::Growable::truncate`).

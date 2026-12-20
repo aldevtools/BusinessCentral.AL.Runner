@@ -1126,7 +1126,8 @@ pub(crate) struct InstallView {
 }
 
 impl InstallView {
-    /// The view of the run's apps installed in the order of the sort of `Program::apps` ([`install_ranks`]), arranged by
+    /// The view of the run's apps installed in the order of the sort of the run's list ([`install_ranks`]; the list is
+    /// `Program::apps` in its order, or the order of `AppInfo::list_position` for a pass that keeps or grows a compile), arranged by
     /// `order` (the stability dimension `order.installs`, [`arranged_ranks`]; `Declared` in a normal run).
     pub(crate) fn new(lowered: &Lowered, order: MethodOrder) -> Self {
         InstallView::of(lowered, AppGraph::new(&lowered.program.apps).view_all(), order)
