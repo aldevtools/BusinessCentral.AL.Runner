@@ -85,6 +85,39 @@ fn punctuation_rank_only_in_the_measured_tenant_position() {
 }
 
 #[test]
+fn proper_prefix_and_equal_names_serve_only_the_measured_arms() {
+    let null = [0u8; 16];
+    let own = [7u8; 16];
+    let node = |role: &str, app: [u8; 16], scope: i32| Node {
+        role: role.into(),
+        app,
+        scope,
+    };
+    // System proper prefix measured in the local on-prem probe (cell O_SYS_PFX: R3 TA, R3 TB, R3 TBZ, R3 TBZQ).
+    let short = node("NB39 TB", null, SYSTEM);
+    let long = node("NB39 TBZ", null, SYSTEM);
+    assert_eq!(order(&short, &long).unwrap(), Ordering::Less);
+    // Tenant proper prefix measured by corpus-pr2029:"LT PS Tenant Relations"/T_OrderPunctuation ("LTPS TB" first).
+    let short = node("LTPS TB", null, TENANT);
+    let long = node("LTPS TB 2", null, TENANT);
+    assert_eq!(order(&short, &long).unwrap(), Ordering::Less);
+    // Equal names in Tenant scope: the null App ID first (T_Order; local cell O_TEN_EQ1).
+    let null_side = node("LTPS T4B", null, TENANT);
+    let own_side = node("LTPS T4B", own, SYSTEM);
+    assert_eq!(order(&null_side, &own_side).unwrap(), Ordering::Less);
+    assert_eq!(order(&own_side, &null_side).unwrap(), Ordering::Greater);
+    // Equal names in System scope, two non-null App IDs, and one App ID in two scopes refuse.
+    let sys_a = node("NB39 EQ", null, SYSTEM);
+    let sys_b = node("NB39 EQ", own, SYSTEM);
+    assert!(matches!(order(&sys_a, &sys_b), Err(Signal::Unsupported(_))));
+    let other = node("LTPS T4B", [9u8; 16], SYSTEM);
+    assert!(matches!(order(&own_side, &other), Err(Signal::Unsupported(_))));
+    let scoped = node("LTPS T4B", own, TENANT);
+    assert!(matches!(order(&own_side, &scoped), Err(Signal::Unsupported(_))));
+    assert_eq!(order(&sys_a, &sys_a).unwrap(), Ordering::Equal);
+}
+
+#[test]
 fn only_an_unrestricted_session_is_served() {
     use crate::permissions::{Content, EffectivePermissions};
     use std::sync::Arc;

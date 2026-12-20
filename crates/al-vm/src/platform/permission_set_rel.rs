@@ -15,10 +15,10 @@
 //!
 //! `NavUserAccountHelper.GetPermissionSetRelations` reads the same rows with [`Extensions::OtherApps`]: the includes of every
 //! extension of another app are listed with the set's own, merged by Role ID, one item per include
-//! (`permission-set-relations`, corpus-pr2029:"LT PS Other App Extensions"). An extension is matched by the resolved base
-//! object (its id and app, `Object::extends_app`), not by its numeric id alone, so a sibling app's set of the same id never
-//! picks up the include (review of PR 10443). The table itself is not read for such a set in any corpus case, so a direct
-//! read of the table keeps refusing it.
+//! (`permission-set-relations`, corpus-pr2029:"LT PS Other App Extensions" and local probe cells X_*). An extension is
+//! matched by the resolved base object (its id and app, `Object::extends_app`), not by its numeric id alone, so a sibling
+//! app's set of the same id never picks up the include (review of PR 10443). The table itself is not read for such a set in
+//! any corpus case, so a direct read of the table keeps refusing it.
 
 use super::mat::Entry;
 use super::objects::{Catalog, prop};
@@ -97,7 +97,6 @@ pub(crate) fn metadata_relations(engine: &crate::Engine, extensions: Extensions)
     let mut out = Vec::new();
     for o in &sets {
         let app = app_of(o);
-        let base_owner = c.owner(*o);
         let mut includes = name_list(*o, "IncludedPermissionSets");
         let excludes = name_list(*o, "ExcludedPermissionSets");
         // BC does not compile a name twice in one list, or a set both included and excluded in one object (AL0261, AL0740:
@@ -107,7 +106,10 @@ pub(crate) fn metadata_relations(engine: &crate::Engine, extensions: Extensions)
             && (repeats(&includes) || repeats(&excludes) || includes.iter().any(|n| excludes.contains(n))))
         .then(|| not_compilable(&o.name));
         // The extensions of this set, by the resolved base identity (id and app), not the numeric id alone (review of PR
-        // 10443, HIGH 2): a sibling app's set of the same id never picks up another app's extension.
+        // 10443, HIGH 2): a sibling app's set of the same id never picks up another app's extension. Every fan-out layout
+        // merges by the measured rule (local on-prem probe cells X_*: zero to five extensions across one to three apps,
+        // own-app and other-app extensions alike; corpus-pr2029:"LT PS Other App Extensions"); counts and app lists are
+        // not shapes (review round 3, HIGH 2).
         let exts: Vec<&ObjectHead> = c
             .objects
             .iter()
@@ -115,43 +117,6 @@ pub(crate) fn metadata_relations(engine: &crate::Engine, extensions: Extensions)
                 e.kind == ObjKind::PermissionSetExtension && e.extends_id == o.id && e.extends_app == Some(o.app)
             })
             .collect();
-        // The measured extension shapes are none, one (its own app or another), and two of two other apps
-        // (corpus-pr2029:"LT PS Other App Extensions" X_NoExtension, X_OneExtension, X_TwoExtensions). Every other
-        // layout refuses by its own shape: two in one other app, two in the base app, three or more extensions, and an
-        // own-app extension beside another app's (review of PR 10443, HIGH 5).
-        if extensions == Extensions::OtherApps {
-            let owners: Vec<[u8; 16]> = exts.iter().map(|e| c.owner(*e)).collect();
-            let own = owners.iter().filter(|&&owner| owner == base_owner).count();
-            let other: Vec<[u8; 16]> = owners.into_iter().filter(|&owner| owner != base_owner).collect();
-            let other_apps: HashSet<[u8; 16]> = other.iter().copied().collect();
-            let shape = if exts.len() <= 1 {
-                None
-            } else if own > 0 && !other.is_empty() {
-                Some("an extension of the set's own app and one of another app".to_string())
-            } else if exts.len() == 2 {
-                match (own, other_apps.len()) {
-                    (2, _) => Some("two extensions of the set's own app".to_string()),
-                    (_, 1) => Some("two extensions in one other app".to_string()),
-                    _ => None,
-                }
-            } else if own > 0 {
-                Some(format!("{} extensions of the set's own app", exts.len()))
-            } else {
-                let apps = other_apps.len();
-                Some(format!(
-                    "{} extensions in {apps} other app{}",
-                    exts.len(),
-                    if apps == 1 { "" } else { "s" }
-                ))
-            };
-            if let Some(shape) = shape {
-                unpinned = Some(format!(
-                    "Metadata Permission Set Rel.: permission set '{}' is extended by {shape}, a shape the probe did not \
-                     measure (not pinned)",
-                    o.name
-                ));
-            }
-        }
         for e in &exts {
             if prop(*e, "ExcludedPermissionSets").is_some() {
                 unpinned = Some(format!(

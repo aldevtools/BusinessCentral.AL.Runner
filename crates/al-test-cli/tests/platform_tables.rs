@@ -3577,8 +3577,12 @@ codeunit 50000 "T" { Subtype = Test; TestPermissions = Disabled;
   [Test] procedure TwoExtensionsOneInclude() var N: Guid; S: Text; begin
     S := Walk('EX DUP2', N, 0, 1);
     if S <> 'n=2|EX DUP2>EX ADD1/0/0/0/0|EX DUP2>EX LEAF/0/0/0/0' then Error('%1', S); end;
-  [Test] procedure TwoExtensionsOneOtherApp() var N: Guid; begin Walk('EX TWOONE', N, 0, 1); end;
-  [Test] procedure ThreeExtensionsRefused() var N: Guid; begin Walk('EX THREE', N, 0, 1); end;
+  [Test] procedure TwoExtensionsOneOtherApp() var N: Guid; S: Text; begin
+    S := Walk('EX TWOONE', N, 0, 1);
+    if S <> 'n=3|EX TWOONE>EX A/0/0/0/0|EX TWOONE>EX ADD1/0/0/0/0|EX TWOONE>EX ADD2/0/0/0/0' then Error('%1', S); end;
+  [Test] procedure ThreeExtensionsServed() var N: Guid; S: Text; begin
+    S := Walk('EX THREE', N, 0, 1);
+    if S <> 'n=3|EX THREE>EX A/0/0/0/0|EX THREE>EX ADD1/0/0/0/0|EX THREE>EX ADD2/0/0/0/0' then Error('%1', S); end;
   [Test] procedure TenantSetIncludesExtendedSet() var N: Guid; R: Record "Tenant Permission Set Rel."; S: Text;
   begin
     R."Role ID" := 'EX TEN'; R."Related App ID" := N; R."Related Role ID" := 'EX ROOT'; R."Related Scope" := 0; R.Insert();
@@ -3608,27 +3612,12 @@ fn get_permission_set_relations_serves_a_set_that_another_apps_extension_extends
         "IncludeNamedTwice",
         "ExcludedStays",
         "TenantSetIncludesExtendedSet",
+        "TwoExtensionsOneInclude",
+        "TwoExtensionsOneOtherApp",
+        "ThreeExtensionsServed",
     ] {
         passes(&o, t);
     }
-    // EX DUP2 is extended by EX EXT SAME DUP2 (the base's own app) and EX EXT MAIN DUP2 (another app): the probe measured
-    // two extensions of two other apps, not a base app's extension beside another app's, so the walk refuses that set
-    // (review of PR 10443, HIGH 8).
-    assert!(
-        not_run(&o, "TwoExtensionsOneInclude").contains("own app and one of another app"),
-        "{:?}",
-        o
-    );
-    assert!(
-        not_run(&o, "TwoExtensionsOneOtherApp").contains("two extensions in one other app"),
-        "{:?}",
-        o
-    );
-    assert!(
-        not_run(&o, "ThreeExtensionsRefused").contains("3 extensions in 1 other app"),
-        "{:?}",
-        o
-    );
     assert!(not_run(&o, "UnrelatedSetStillServed").contains("which is not one set"));
     assert!(not_run(&o, "DirectReadRefused").contains("has an extension in another app"));
 }
@@ -3857,7 +3846,32 @@ codeunit 50000 "T" { Subtype = Test; TestPermissions = Disabled;
     S := Call('LTPS L1', 0, 4);
     if S <> 'n=5|LTPS L1>LTPS L2|LTPS L2>LTPS L3|LTPS L3>LTPS L4|LTPS L4>LTPS L5|LTPS L5>LTPS L6' then Error('%1', S);
   end;
-  [Test] procedure DepthFiveRefuses() begin Call('LTPS L1', 0, 5); end;
+  [Test] procedure DepthFiveServed() var S: Text;
+  begin
+    S := Call('LTPS L1', 0, 5);
+    if S <> 'n=6|LTPS L1>LTPS L2|LTPS L2>LTPS L3|LTPS L3>LTPS L4|LTPS L4>LTPS L5|LTPS L5>LTPS L6|LTPS L6>LTPS L7' then Error('%1', S);
+  end;
+  [Test] procedure DepthSixAndLargeServed() var S: Text;
+  begin
+    S := Call('LTPS L1', 0, 6);
+    if S <> 'n=6|LTPS L1>LTPS L2|LTPS L2>LTPS L3|LTPS L3>LTPS L4|LTPS L4>LTPS L5|LTPS L5>LTPS L6|LTPS L6>LTPS L7' then Error('%1', S);
+    S := Call('LTPS L1', 0, 2147483647);
+    if S <> 'n=6|LTPS L1>LTPS L2|LTPS L2>LTPS L3|LTPS L3>LTPS L4|LTPS L4>LTPS L5|LTPS L5>LTPS L6|LTPS L6>LTPS L7' then Error('%1', S);
+  end;
+  [Test] procedure TenantDepthFiveServed() var N: Guid; R: Record "Tenant Permission Set Rel."; S: Text; I: Integer;
+  begin
+    for I := 1 to 6 do begin
+      R.Init();
+      R."Role ID" := CopyStr('LTPS TL' + Format(I), 1, 30);
+      R."Related App ID" := N;
+      R."Related Role ID" := CopyStr('LTPS TL' + Format(I + 1), 1, 30);
+      R."Related Scope" := 1;
+      R.Type := 0;
+      R.Insert();
+    end;
+    S := Call('LTPS TL1', 1, 5);
+    if S <> 'n=6|LTPS TL1>LTPS TL2|LTPS TL2>LTPS TL3|LTPS TL3>LTPS TL4|LTPS TL4>LTPS TL5|LTPS TL5>LTPS TL6|LTPS TL6>LTPS TL7' then Error('%1', S);
+  end;
   [Test] procedure TenantBadRelatedScopeRefuses() var N: Guid; R: Record "Tenant Permission Set Rel.";
   begin
     R."Role ID" := 'LTPS BAD'; R."Related App ID" := N; R."Related Role ID" := 'LTPS A'; R."Related Scope" := 2; R.Type := 0; R.Insert();
@@ -3898,9 +3912,14 @@ fn get_permission_set_relations_refuses_the_unmeasured_argument_and_row_shapes()
     assert!(why.contains("absent Role ID"), "{why}");
     let why = not_run(&o, "ScopeNonNilAppRefuses");
     assert!(why.contains("non-null App ID"), "{why}");
-    passes(&o, "DepthFourServed");
-    let why = not_run(&o, "DepthFiveRefuses");
-    assert!(why.contains("Indent 5"), "{why}");
+    for t in [
+        "DepthFourServed",
+        "DepthFiveServed",
+        "DepthSixAndLargeServed",
+        "TenantDepthFiveServed",
+    ] {
+        passes(&o, t);
+    }
     assert!(
         not_run(&o, "TenantBadRelatedScopeRefuses").contains("Related Scope 2"),
         "{:?}",

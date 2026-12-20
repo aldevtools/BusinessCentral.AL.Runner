@@ -24,8 +24,8 @@ NB39 Relations::ScopeOrdinalThree_Errors	REFUSED DotNet Microsoft.Dynamics.Nav.N
 NB39 Relations::ScopeDepthOne_Errors	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: a scope error for scope 2 at maxLevel 1 with a known Role ID and the null App ID
 NB39 Relations::ScopeAbsentRole_Errors	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: a scope error for scope 2 at maxLevel 0 with an absent Role ID and the null App ID
 NB39 Relations::DepthBoundary_Four	ASSUMED permission-set-relations (corpus PR 2029)
-NB39 Relations::DepthBoundary_Five	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: a relation at Indent 5 (NB39 L6>NB39 L7)
-NB39 Relations::DepthBoundary_Six	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: a relation at Indent 5 (NB39 L6>NB39 L7)
+NB39 Relations::DepthBoundary_Five	ASSUMED permission-set-relations (corpus PR 2029, local on-prem probe)
+NB39 Relations::DepthBoundary_Six	ASSUMED permission-set-relations (corpus PR 2029, local on-prem probe)
 NB39 Relations::DepthMinInteger_Refused	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: a maxLevel of -2147483648
 NB39 Relations::SiblingOrder_PunctuationPositions	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: two related sets whose Role IDs differ by punctuation
 NB39 Relations::SiblingOrder_PunctuationBeginning	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: two related sets whose Role IDs differ by punctuation
@@ -57,8 +57,12 @@ NB39 Other App Extensions::TwoExtensionsOneInclude	ASSUMED permission-set-relati
 NB39 Other App Extensions::ExcludedStays	ASSUMED permission-set-relations (corpus PR 2029)
 NB39 Other App Extensions::TenantSetIncludesExtendedSet	ASSUMED permission-set-relations (corpus PR 2029)
 NB39 Other App Extensions::OneOwnExtension	ASSUMED permission-set-relations (corpus PR 2029)
-NB39 Other App Extensions::TwoExtensionsOneOtherApp	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: Metadata Permission Set Rel.: permission set 'NBX TWOONE' is extended by two extensions in one other app
-NB39 Other App Extensions::TwoExtensionsOwnApp	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: Metadata Permission Set Rel.: permission set 'NBX TWOOWN' is extended by two extensions of the set's own app
-NB39 Other App Extensions::ThreeExtensionsThreeOtherApps	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: Metadata Permission Set Rel.: permission set 'NBX THREE' is extended by 3 extensions in 3 other apps
-NB39 Other App Extensions::ManyExtensionsManyApps	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: Metadata Permission Set Rel.: permission set 'NBX MANY' is extended by 5 extensions in 3 other apps
-NB39 Other App Extensions::OwnAppExtensionBesideOtherApp	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: Metadata Permission Set Rel.: permission set 'NBX MIX' is extended by an extension of the set's own app and one of another app
+NB39 Relations::DepthLongChain_System	ASSUMED permission-set-relations (corpus PR 2029, local on-prem probe)
+NB39 Relations::DepthLongChain_Tenant	ASSUMED permission-set-relations (corpus PR 2029, local on-prem probe)
+NB39 Relations::SiblingOrder_SystemProperPrefix	ASSUMED permission-set-relations (corpus PR 2029, local on-prem probe)
+NB39 Relations::SiblingOrder_TenantEqualNames	ASSUMED permission-set-relations (corpus PR 2029, local on-prem probe)
+NB39 Other App Extensions::TwoExtensionsOneOtherApp	ASSUMED permission-set-relations (corpus PR 2029, local on-prem probe)
+NB39 Other App Extensions::TwoExtensionsOwnApp	ASSUMED permission-set-relations (corpus PR 2029, local on-prem probe)
+NB39 Other App Extensions::ThreeExtensionsThreeOtherApps	ASSUMED permission-set-relations (corpus PR 2029, local on-prem probe)
+NB39 Other App Extensions::ManyExtensionsManyApps	ASSUMED permission-set-relations (corpus PR 2029, local on-prem probe)
+NB39 Other App Extensions::OwnAppExtensionBesideOtherApp	ASSUMED permission-set-relations (corpus PR 2029, local on-prem probe)
