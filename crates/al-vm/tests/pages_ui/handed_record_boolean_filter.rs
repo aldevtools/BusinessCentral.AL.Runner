@@ -341,6 +341,16 @@ codeunit 50142 T
                 P.GoToKey(1);
             'value':
                 if P."Entry No.".Value() = '' then;
+            'asinteger':
+                if P."Entry No.".AsInteger() = 0 then;
+            'getid':
+                if P.Filter.GetFilter("Entry No.") = 'x' then;
+            'repeat':
+                if P.Filter.GetFilter(Open) = 'x' then;
+            'ascending':
+                P.Filter.Ascending(false);
+            'setcurrentkey':
+                P.Filter.SetCurrentKey(Open);
             'reopen':
                 begin
                     P.Close();
@@ -1227,8 +1237,7 @@ fn a_landed_card_keeps_mains_exact_read_for_every_other_text_and_order() {
 }
 
 #[test]
-fn a_landed_card_keeps_mains_read_when_anything_comes_between_the_set_filter_and_the_get_filter() {
-    // No cell measures a second action, a second filter, a move or a read in between: the read is main's text.
+fn a_landed_card_keeps_mains_read_when_an_action_a_move_a_write_or_a_filter_call_comes_between() {
     for (chain, want) in [
         ("invoke", "Yes"),
         ("id", "No"),
@@ -1236,10 +1245,19 @@ fn a_landed_card_keeps_mains_read_when_anything_comes_between_the_set_filter_and
         ("last", "No"),
         ("previous", "No"),
         ("goto", "No"),
-        ("value", "No"),
+        ("ascending", "No"),
+        ("setcurrentkey", "No"),
         ("reopen", ""),
     ] {
         assert_eq!(landed_set_filter("0", "", chain, true), want, "chain {chain}");
+    }
+}
+
+#[test]
+fn a_landed_card_keeps_serving_the_number_over_control_reads_and_get_filter() {
+    // The cells' helper reads the controls and Filter.GetFilter(Id) before the Flag read (HandedFilterCardLanding.al :543, :1264).
+    for chain in ["value", "asinteger", "getid", "repeat"] {
+        assert_eq!(landed_set_filter("0", "", chain, true), "0", "chain {chain}");
     }
 }
 

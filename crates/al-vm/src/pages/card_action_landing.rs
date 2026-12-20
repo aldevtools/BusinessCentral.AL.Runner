@@ -37,6 +37,7 @@
 use super::card_action_body::BodyEnd;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
 
 impl Session {
@@ -220,7 +221,7 @@ impl Session {
     /// `Filter.SetFilter(<field>, ...)` ran on the page: the field is marked, so no landing starts after it (`card_action_start`),
     /// and what an earlier SetFilter left to serve ends (`card_number_read_ends`).
     pub(super) fn note_card_set_filter(&self, st: &St, pos: usize) {
-        self.card_number_read_ends(st, false);
+        self.card_number_read_ends(st, None, PageMethod::SetFilter);
         let mut s = st.borrow_mut();
         if !s.card_set_filter_fields.iter().any(|(f, _)| *f == pos) {
             s.card_set_filter_fields.push((pos, false));
@@ -281,13 +282,30 @@ impl Session {
             .inspect(|_| assume(Assumption::CardActionFilteredRowLands))
     }
 
-    /// Anything the test does on the page after a `Filter.SetFilter` other than the `Filter.GetFilter` that reads it (an action,
-    /// a move, a read, a second SetFilter) ends the shape `card_landed_flag_number_read` serves: the cells read the filter text
-    /// right after the SetFilter, nothing in between. Called at the top of every TestPage and TestField call but the `Filter`
-    /// handle's (`page_op`), which pass `true` for the `Filter` handle itself: taking it is the step
-    /// before a SetFilter or GetFilter, not something that happens in between.
-    pub(super) fn card_number_read_ends(&self, st: &St, filter_handle: bool) {
-        if filter_handle {
+    /// What keeps and what ends the read `card_landed_flag_number_read` serves. The cells run, between the SetFilter and the
+    /// `Filter.GetFilter(Flag)` they report, a helper that reads the controls (`IdCtl.Value()`, `FlagCtl.Value()`, `TxtCtl.Value()`)
+    /// and `Filter.GetFilter(Id)` (HandedFilterCardLanding.al :543, :1264, :1427, :1580; `sf0get` :2231 reads GetFilter(Flag) in the
+    /// call and again after). Only those keep the mark: the value readers of a control (`Value`, `AsBoolean`, `AsInteger` and the other
+    /// `As*`), `Filter.GetFilter` of any field (a repeated GetFilter of the same field stays served), `Filter.SetFilter` (which ends
+    /// the earlier mark itself and arms its own) and taking the `Filter` handle. Every other TestPage or TestField call ends it
+    /// (an action invoke, a move, `SetValue`, `Close`, `Filter.SetCurrentKey`, `Filter.Ascending`, and any method not listed here).
+    /// Called by `page_op` for every call of the test on a page.
+    pub(super) fn card_number_read_ends(&self, st: &St, target: Option<&ControlTarget>, m: PageMethod) {
+        use PageMethod::{
+            AsBoolean, AsDate, AsDateTime, AsDecimal, AsInteger, AsTime, Filter, GetFilter, SetFilter, Value,
+        };
+        let keeps = match target {
+            None => m == Filter,
+            Some(ControlTarget::Filter) => matches!(m, GetFilter | SetFilter),
+            Some(ControlTarget::Control(_)) => {
+                matches!(
+                    m,
+                    Value | AsBoolean | AsDate | AsDateTime | AsDecimal | AsInteger | AsTime
+                )
+            }
+            Some(_) => false,
+        };
+        if keeps {
             return;
         }
         let mut s = st.borrow_mut();

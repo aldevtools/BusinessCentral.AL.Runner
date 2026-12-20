@@ -1345,4 +1345,129 @@ codeunit 52252 "R9 Tests"
         C.Filter.SetFilter(Flag, '1');
         Error('OBS %1', C.Filter.GetFilter(Flag));
     end;
+
+    [Test]
+    procedure Chain_FlagValue()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.Go.Invoke();
+        C.Filter.SetFilter(Flag, '0');
+        if C.FlagCtl.Value() = 'x' then;
+        Error('OBS %1', C.Filter.GetFilter(Flag));
+    end;
+
+    [Test]
+    procedure Chain_TxtValue()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.Go.Invoke();
+        C.Filter.SetFilter(Flag, '0');
+        if C.TxtCtl.Value() = 'x' then;
+        Error('OBS %1', C.Filter.GetFilter(Flag));
+    end;
+
+    [Test]
+    procedure Chain_AsInteger()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.Go.Invoke();
+        C.Filter.SetFilter(Flag, '0');
+        if C.IdCtl.AsInteger() = 0 then;
+        Error('OBS %1', C.Filter.GetFilter(Flag));
+    end;
+
+    [Test]
+    procedure Chain_GetFilterId()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.Go.Invoke();
+        C.Filter.SetFilter(Flag, '0');
+        if C.Filter.GetFilter(Id) = 'x' then;
+        Error('OBS %1', C.Filter.GetFilter(Flag));
+    end;
+
+    [Test]
+    procedure Chain_CellHelper()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.Go.Invoke();
+        C.Filter.SetFilter(Flag, '0');
+        if C.IdCtl.Value() + C.FlagCtl.Value() + C.TxtCtl.Value() + C.Filter.GetFilter(Id) = 'x' then;
+        Error('OBS %1', C.Filter.GetFilter(Flag));
+    end;
+
+    [Test]
+    procedure Chain_RepeatedGetFilter()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.Go.Invoke();
+        C.Filter.SetFilter(Flag, '0');
+        Error('OBS %1 %2', C.Filter.GetFilter(Flag), C.Filter.GetFilter(Flag));
+    end;
+
+    [Test]
+    procedure Chain_Ascending()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.Go.Invoke();
+        C.Filter.SetFilter(Flag, '0');
+        C.Filter.Ascending(false);
+        Error('OBS %1', C.Filter.GetFilter(Flag));
+    end;
+
+    [Test]
+    procedure Chain_SetCurrentKey()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.Go.Invoke();
+        C.Filter.SetFilter(Flag, '0');
+        C.Filter.SetCurrentKey(Id);
+        Error('OBS %1', C.Filter.GetFilter(Flag));
+    end;
+
+    [Test]
+    procedure Chain_SetValue()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.Go.Invoke();
+        C.Filter.SetFilter(Flag, '0');
+        C.TxtCtl.SetValue('z');
+        Error('OBS %1', C.Filter.GetFilter(Flag));
+    end;
 }
