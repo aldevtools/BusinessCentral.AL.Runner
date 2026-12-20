@@ -5,8 +5,8 @@
 //! A family is one value set per fact that one probe measured as a full cross product, every other fact at [`BASE`]. Each
 //! family names its corpus pull request and the lines of its cells; `cells.tsv` (written by `tools/relation_field_no_cells.py`
 //! from the probe files) lists every measured cell, and the test below checks that each tuple of each family is one of them.
-//! The where() is measured at one, two and many conditions: a where() is held when each of its kinds (const, filter, field) is
-//! in a value of the family with the same count (`where_held`); any other where() is not.
+//! The where() is one token like any other fact: its count (one, two or many conditions) and its sorted kinds (const, field,
+//! filter), held only when a family lists that token (review of PR 10861, round 5, HIGH 1).
 
 use super::super::objects::prop;
 use super::WithoutField;
@@ -98,32 +98,8 @@ impl Family {
     }
 
     fn holds(&self, read: &[String; FACTS]) -> bool {
-        ALL.iter().all(|&fact| {
-            let (values, r) = (self.values(fact), read[fact as usize].as_str());
-            if fact == Where {
-                where_held(r, values)
-            } else {
-                values.contains(&r)
-            }
-        })
+        ALL.iter().all(|&fact| self.values(fact).contains(&read[fact as usize].as_str()))
     }
-}
-
-/// Whether the where() `read` is held by the where() values of a family: none by `0`; one, two or many conditions when each
-/// of their kinds is in a value of the same count (owner's decision on PR 10861, 2026-12-18).
-fn where_held(read: &str, values: &[&str]) -> bool {
-    if read == "0" {
-        return values.contains(&"0");
-    }
-    let Some((count, kinds)) = read.split_once(':') else {
-        return false;
-    };
-    kinds.split(',').all(|k| {
-        values
-            .iter()
-            .filter_map(|v| v.split_once(':'))
-            .any(|(c, ks)| c == count && ks.split(',').any(|x| x == k))
-    })
 }
 
 /// The family that holds every fact of `read`, if any.
