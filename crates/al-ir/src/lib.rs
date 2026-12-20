@@ -355,6 +355,13 @@ pub struct AppInfo {
     /// on every run (`apply_manifests`); not part of the cache.
     #[serde(skip)]
     pub implied_dependencies: Vec<String>,
+    /// The app's place in the list of the run that installs the apps in list order (ADR-082 decision 1), when the
+    /// program's order is not that list: a pass that keeps or grows the compile of another pass has the kept apps first
+    /// (ADR-063), and installs them in the order the same pass compiled from source does (al-testrun
+    /// `install::InstallView`, al-runner issue 11002). Every app 0 where the program's order is the list. Set by the
+    /// front end on every run (`apply_manifests`); not part of the cache.
+    #[serde(skip)]
+    pub list_position: usize,
     /// What the app's manifest says that `ModuleInfo.Dependencies` lists (al-vm `module_dependencies.rs`); `None` when no
     /// manifest was read. Set by the front end on every run (`apply_manifests`); not part of the cache.
     #[serde(skip)]
