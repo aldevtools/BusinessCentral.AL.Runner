@@ -624,7 +624,10 @@ impl Providers {
         }
         let mut entries = self.list_rows(t, Virtual::ActiveSession);
         if seen >= self.ident.login_millis {
-            let later = Ident { login_millis: seen + 1, ..self.ident.clone() };
+            let later = Ident {
+                login_millis: seen + 1,
+                ..self.ident.clone()
+            };
             entries = vec![mat::Entry::ok(identity::active_session_row(t, &later))];
         }
         entries.extend(stored.into_iter().map(mat::Entry::ok));

@@ -331,7 +331,11 @@ fn in_dependency_order(apps: &[(PathBuf, AppJson)], roots: &[usize]) -> Result<V
         .iter()
         .copied()
         .filter(|a| !order.contains(a))
-        .filter(|&a| needs(apps, a).iter().all(|d| *d == a || !found.contains(d) || order.contains(d)))
+        .filter(|&a| {
+            needs(apps, a)
+                .iter()
+                .all(|d| *d == a || !found.contains(d) || order.contains(d))
+        })
         .min_by_key(|&a| place(a))
     {
         order.push(next);

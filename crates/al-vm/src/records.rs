@@ -726,7 +726,10 @@ impl Session {
                     }
                     return None;
                 }
-                Some(format!("{name} of a row of {} that install code wrote: {why}", def.name))
+                Some(format!(
+                    "{name} of a row of {} that install code wrote: {why}",
+                    def.name
+                ))
             }
             _ => None,
         }
