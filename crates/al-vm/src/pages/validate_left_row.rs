@@ -88,7 +88,7 @@ impl Session {
         let table = self.table(&rec)?;
         // Nothing of the page's table written since the OnValidate began (a write to another table, the log of the corpus pages, does
         // not move the view); a Commit or rollback since then emptied the log: not measured.
-        let page_table = table.object as u32;
+        let page_table = table.object;
         if !self
             .tx
             .writes_since(onvalidate.record_writes)
@@ -100,12 +100,14 @@ impl Session {
         let [f] = r.filters.as_slice() else {
             return Ok(None);
         };
-        let combo = (f.group as i32, onvalidate.update_on_filtered_view == Some(true));
+        let combo = (f.group, onvalidate.update_on_filtered_view == Some(true));
         let single_filter = pinned.contains(&combo)
             && !table.keys[0].contains(&f.field)
             && match &f.expr {
                 FilterExpr::Eq(_) => true,
-                FilterExpr::Range(Some(a), Some(b)) => Self::same_values(std::slice::from_ref(a), std::slice::from_ref(b)),
+                FilterExpr::Range(Some(a), Some(b)) => {
+                    Self::same_values(std::slice::from_ref(a), std::slice::from_ref(b))
+                }
                 _ => false,
             };
         // The empty view: under OpenView in both of its cells, under OpenEdit only in the cell with the filter set after the
@@ -124,9 +126,14 @@ impl Session {
         start: Option<&ValidateStart>,
         without_curr: bool,
     ) -> Result<bool, Signal> {
-        let triggers = ["onfindrecord", "onnextrecord", "onaftergetrecord", "onaftergetcurrrecord"]
-            .iter()
-            .any(|t| self.declares(st, t));
+        let triggers = [
+            "onfindrecord",
+            "onnextrecord",
+            "onaftergetrecord",
+            "onaftergetcurrrecord",
+        ]
+        .iter()
+        .any(|t| self.declares(st, t));
         if !triggers {
             return Ok(true);
         }
@@ -150,7 +157,10 @@ impl Session {
         let Some(start) = start else {
             return Ok(false);
         };
-        if !self.left_row_cell(st, start, without_curr)?.is_some_and(|l| l.empty_view_pinned) {
+        if !self
+            .left_row_cell(st, start, without_curr)?
+            .is_some_and(|l| l.empty_view_pinned)
+        {
             return Ok(false);
         }
         self.show_no_row(st, rec);

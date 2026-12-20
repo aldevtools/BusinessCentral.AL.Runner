@@ -117,14 +117,19 @@ impl Session {
         };
         let counts = &self.tx.write_counts;
         let table_ok = |w: &TxWrite| {
-            w.table as usize != *page_table && w.company.is_none() && !w.through_recordref && !self.engine.events.any_subscriber_of(w.table as usize)
+            w.table as usize != *page_table
+                && w.company.is_none()
+                && !w.through_recordref
+                && !self.engine.events.any_subscriber_of(w.table as usize)
         };
         let Some((first, rest)) = writes.split_first() else {
             return false;
         };
         first.kind == TxWriteKind::DeleteAll
             && first.before == end.counter
-            && first.bulk.is_some_and(|b| b.entries == rest.len() && b.counter == self.store.change_counter())
+            && first
+                .bulk
+                .is_some_and(|b| b.entries == rest.len() && b.counter == self.store.change_counter())
             && writes.iter().all(|w| table_ok(w) && w.table == first.table)
             && rest.iter().all(|w| w.kind == TxWriteKind::Delete)
             && counts.all - end.noted == writes.len() as u64

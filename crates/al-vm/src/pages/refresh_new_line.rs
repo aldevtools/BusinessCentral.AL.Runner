@@ -489,10 +489,11 @@ impl Session {
         let Some((running, earlier)) = s.tree_calls.split_last() else {
             return false;
         };
-        let reads = earlier
-            .iter()
-            .filter(|c| !c.failed)
-            .all(|c| (c.call == TestCall::Read || (left_row_cell && c.call == TestCall::Page(al_builtins::page_op::PageMethod::GoToKey))) && !c.no);
+        let reads = earlier.iter().filter(|c| !c.failed).all(|c| {
+            (c.call == TestCall::Read
+                || (left_row_cell && c.call == TestCall::Page(al_builtins::page_op::PageMethod::GoToKey)))
+                && !c.no
+        });
         let failed: Vec<(usize, TestCall)> = earlier
             .iter()
             .enumerate()

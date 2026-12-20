@@ -1,6 +1,6 @@
 //! Control navigation, lookups, invoking actions, refresh after an action.
-use super::*;
 use super::empty_after_action::SettledRow;
+use super::*;
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
 
@@ -2595,7 +2595,9 @@ impl Session {
                 SettledRow::Moved(fields) if self.settles_left_row(st, validate_start.as_ref(), without_curr)? => {
                     Some(fields)
                 }
-                SettledRow::NoRow if self.refresh_left_row_empty(st, validate_start.as_ref(), without_curr, &rec)? => {
+                SettledRow::NoRow
+                    if self.refresh_left_row_empty(st, validate_start.as_ref(), without_curr, &rec)? =>
+                {
                     return Ok(());
                 }
                 SettledRow::Moved(_) | SettledRow::NoRow => {
@@ -2605,7 +2607,7 @@ impl Session {
                 }
             };
             if let Some(fields) = settled {
-                rec.borrow_mut().fields = fields.into();
+                rec.borrow_mut().fields = fields;
                 left_row_settled = true;
             }
         }
