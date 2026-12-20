@@ -24,8 +24,8 @@
 //! `list_factbox_new_line.rs`.
 
 use super::*;
-use al_builtins::builtin_id::ids;
 use crate::pages::state::PreviousOnTopRow;
+use al_builtins::builtin_id::ids;
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 
 /// One call of the test client on a page (a TestPage, TestField, TestAction or TestFilter method; the page's own `CurrPage`
@@ -908,7 +908,9 @@ pub(super) fn codeunit_var_call(program: &ir::Program, object: usize, e: &ir::Ex
 /// text of its codeunit (`text_log_routine`): the log call of the probe pages of corpus:"PG6 RT Trigger Return" and
 /// corpus:"PG6 FL Reopen State".
 pub(super) fn rec_text_log_call(program: &ir::Program, object: usize, e: &ir::Expr) -> bool {
-    rec_log_call(program, object, e, &|callee, routine| text_log_routine(program, callee, routine))
+    rec_log_call(program, object, e, &|callee, routine| {
+        text_log_routine(program, callee, routine)
+    })
 }
 
 /// As `rec_text_log_call`, and the procedure may also be the shared trace's Add (`trace_log_routine`): the log call of the
@@ -1031,14 +1033,28 @@ pub(super) fn trace_log_routine(engine: &crate::Engine, callee: usize, routine: 
     let param = |e: &ir::Expr| matches!(e.unconverted(), ir::Expr::Load(ir::Place::Local(0)));
     let int = |a: &ir::Arg, v: i32| matches!(a, ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(i))) if *i == v);
     let stmts = code_stmts(program, callee, routine);
-    let [ir::Stmt::Expr(ir::Expr::Builtin { id: add, receiver: Some(list), args: add_args, .. }), ir::Stmt::If(cond, then, otherwise)] =
-        stmts.as_slice()
+    let [
+        ir::Stmt::Expr(ir::Expr::Builtin {
+            id: add,
+            receiver: Some(list),
+            args: add_args,
+            ..
+        }),
+        ir::Stmt::If(cond, then, otherwise),
+    ] = stmts.as_slice()
     else {
         return false;
     };
     let then = without_pos(then);
-    let [ir::Stmt::Assign(ir::Place::Field(base, _), copy), ir::Stmt::Expr(ir::Expr::Builtin { id: insert, receiver: Some(rec), args: insert_args, .. })] =
-        then.as_slice()
+    let [
+        ir::Stmt::Assign(ir::Place::Field(base, _), copy),
+        ir::Stmt::Expr(ir::Expr::Builtin {
+            id: insert,
+            receiver: Some(rec),
+            args: insert_args,
+            ..
+        }),
+    ] = then.as_slice()
     else {
         return false;
     };
@@ -1056,7 +1072,10 @@ pub(super) fn trace_log_routine(engine: &crate::Engine, callee: usize, routine: 
         && *insert == ids::RECORD_INSERT_1
         && matches!(&**rec, ir::Arg::Ref(ir::Place::Local(1)))
         && insert_args.is_empty()
-        && program.objects.get(table).is_some_and(|t| t.table.is_some() && !t.routines.iter().any(|r| r.is_trigger))
+        && program
+            .objects
+            .get(table)
+            .is_some_and(|t| t.table.is_some() && !t.routines.iter().any(|r| r.is_trigger))
         && !engine.events.any_subscriber_of(callee)
         && !engine.events.any_subscriber_of(table)
 }

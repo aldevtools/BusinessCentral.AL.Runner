@@ -648,7 +648,12 @@ pub(super) fn callees_with_calls_are(
 }
 
 /// As `callees_are`, and a callee may also be the shared trace's Add (`trace_log_routine`).
-pub(super) fn callees_are_or_trace(engine: &crate::Engine, callees: &Callees, want: &[&str], names: &mut Names) -> bool {
+pub(super) fn callees_are_or_trace(
+    engine: &crate::Engine,
+    callees: &Callees,
+    want: &[&str],
+    names: &mut Names,
+) -> bool {
     callees
         .iter()
         .all(|c| trace_log_routine(engine, c.0, c.1) || callees_are(engine, &vec![*c], want, names))
