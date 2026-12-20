@@ -295,6 +295,155 @@ codeunit 50110 "NB FB Tests"
         Error(L(TP.FbFalse.Quantity.Editable()) + L(TP.FbFalse.NoteField.Editable()) + L(TP.FbFalse.Editable()));
     end;
 
+    // A part control that says Editable = true on a List host: the cells read the literal on a Card only (review round 4).
+    [Test]
+    procedure Unmeasured_ControlEditableTrue_ListHost()
+    var
+        TP: TestPage "NB FB List";
+    begin
+        Initialize();
+        TP.OpenEdit();
+        TP.GoToKey('H1');
+        Error(L(TP.FbTrue.Quantity.Editable()) + L(TP.FbTrue.NoteField.Editable()) + L(TP.FbTrue.Editable()));
+    end;
+
+    // A ListPart behind a part control that says Editable = true: the cells read the literal on a CardPart only (review
+    // round 4, LOW 1).
+    [Test]
+    procedure Kept_ControlEditableTrue_ListPart()
+    var
+        TP: TestPage "NB FB Card";
+    begin
+        Initialize();
+        TP.OpenEdit();
+        TP.GoToKey('H1');
+        Error(L(TP.FbListTrue.Quantity.Editable()) + L(TP.FbListTrue.NoteField.Editable()) + L(TP.FbListTrue.Editable()));
+    end;
+
+    // A part control that says Editable = true after OpenView and the Edit action: the cells read the literal on OpenEdit,
+    // OpenView, OpenNew and the trapped Run only (review round 4).
+    [Test]
+    procedure Unmeasured_ControlEditableTrue_EditAfterView()
+    var
+        TP: TestPage "NB FB Card";
+    begin
+        Initialize();
+        TP.OpenView();
+        TP.GoToKey('H1');
+        TP.Edit().Invoke();
+        Error(L(TP.FbTrue.Quantity.Editable()) + L(TP.FbTrue.NoteField.Editable()) + L(TP.FbTrue.Editable()));
+    end;
+
+    // A field behind a part control that says Editable = false: main's gate answers No on its pin
+    // (corpus:"LT PnG Part Rows"/ReadOnlyPartSetValue `ro-descr-editable`), clean. The FactBoxes rule leaves the read to it, so
+    // the pass is no longer flagged. These two tests pass on head only.
+    [Test]
+    procedure Pinned_ControlEditableFalse_CardPart_FieldsRead()
+    var
+        TP: TestPage "NB FB Card";
+    begin
+        Initialize();
+        TP.OpenEdit();
+        TP.GoToKey('H1');
+        if TP.FbCardFalse.Quantity.Editable() or TP.FbCardFalse.NoteField.Editable() then
+            Error('A field behind Editable = false reads Yes');
+    end;
+
+    [Test]
+    procedure Pinned_ControlEditableFalse_ListPart_FieldsRead()
+    var
+        TP: TestPage "NB FB Card";
+    begin
+        Initialize();
+        TP.OpenEdit();
+        TP.GoToKey('H1');
+        if TP.FbListFalse.Quantity.Editable() or TP.FbListFalse.NoteField.Editable() then
+            Error('A field behind Editable = false reads Yes');
+    end;
+
+    // TestPart.Editable() behind the same control: stays the FactBoxes rule's answer, flagged (no pin for the part read).
+    [Test]
+    procedure Kept_ControlEditableFalse_TestPartRead()
+    var
+        TP: TestPage "NB FB Card";
+    begin
+        Initialize();
+        TP.OpenEdit();
+        TP.GoToKey('H1');
+        Error(L(TP.FbCardFalse.Editable()));
+    end;
+
+    // The same read on a ListPart behind Editable = false: main's answer stays (no cell has a literal on a ListPart).
+    [Test]
+    procedure Kept_ControlEditableFalse_ListPart_TestPartRead()
+    var
+        TP: TestPage "NB FB Card";
+    begin
+        Initialize();
+        TP.OpenEdit();
+        TP.GoToKey('H1');
+        Error(L(TP.FbListFalse.Editable()));
+    end;
+
+    // A part control that says Editable = true on a Card that says Editable = false: no cell (review round 6, LOW 1).
+    [Test]
+    procedure Unmeasured_ControlEditableTrue_ReadOnlyCard()
+    var
+        TP: TestPage "NB FB RO Card";
+    begin
+        Initialize();
+        TP.OpenEdit();
+        TP.GoToKey('H1');
+        Error(L(TP.FbTrue.Quantity.Editable()) + L(TP.FbTrue.NoteField.Editable()) + L(TP.FbTrue.Editable()));
+    end;
+
+    // A part control that says Editable = false after Page.RunModal(Id, Rec): no cell for the literal on that route.
+    [Test]
+    [HandlerFunctions('CardModalFalse')]
+    procedure Unmeasured_ControlEditableFalse_RunModal()
+    var
+        Head: Record "NB FB Head";
+    begin
+        Initialize();
+        Head.Get('H1');
+        Read := '';
+        Page.RunModal(Page::"NB FB Card", Head);
+        Error(Read);
+    end;
+
+    [ModalPageHandler]
+    procedure CardModalFalse(var TP: TestPage "NB FB Card")
+    begin
+        TP.GoToKey('H1');
+        Read := L(TP.FbCardFalse.Quantity.Editable()) + L(TP.FbCardFalse.NoteField.Editable()) + L(TP.FbCardFalse.Editable());
+    end;
+
+    // A part control that says Editable = false after OpenView and the Edit action: no cell for the literal on that route.
+    [Test]
+    procedure Unmeasured_ControlEditableFalse_EditAfterView()
+    var
+        TP: TestPage "NB FB Card";
+    begin
+        Initialize();
+        TP.OpenView();
+        TP.GoToKey('H1');
+        TP.Edit().Invoke();
+        Error(L(TP.FbCardFalse.Quantity.Editable()) + L(TP.FbCardFalse.NoteField.Editable()) + L(TP.FbCardFalse.Editable()));
+    end;
+
+    // The same after OpenEdit and the View action.
+    [Test]
+    procedure Unmeasured_ControlEditableFalse_ViewAfterEdit()
+    var
+        TP: TestPage "NB FB Card";
+    begin
+        Initialize();
+        TP.OpenEdit();
+        TP.GoToKey('H1');
+        TP.View().Invoke();
+        Error(L(TP.FbCardFalse.Quantity.Editable()) + L(TP.FbCardFalse.NoteField.Editable()) + L(TP.FbCardFalse.Editable()));
+    end;
+
     // The field bound to an expression: the gate leaves it to its own answer (refused on main; last, so no test runs after it).
     [Test]
     procedure Unmeasured_ExpressionField_OpenEdit()
