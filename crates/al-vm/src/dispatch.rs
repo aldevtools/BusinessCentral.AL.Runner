@@ -49,6 +49,10 @@ pub(crate) struct EventCall<'a> {
     pub sender: Option<Value>,
 }
 
+/// The manual bindings as a check read them ([`Session::bound_at`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct BoundAt(u64);
+
 /// One manual subscription: a codeunit instance whose manual subscribers receive events.
 pub(crate) struct Binding {
     pub instance: Weak<RefCell<Instance>>,
@@ -739,28 +743,64 @@ impl Session {
             .any(|i| i.borrow().object as usize == object)
     }
 
-    /// Whether subscriber `u` of an event the runtime does not raise can run in BC now: a static one always, a Manual one
-    /// only while an instance of its codeunit is bound (an unbound Manual subscriber never runs). Pinned by the cases that
-    /// pass on BC with such a subscriber in the app and never bind it: corpus:"LT TK ShowPrintStatus Test"/Layout_T_Run and
-    /// /Layout_T_SaveAsPdf (layout events, "LT SRS Subs"), corpus:"LT NF Tests" (CaptionClassTranslate, "LT Y71 CC Subs");
-    /// the tests that bind them keep the refusal (corpus:"LT Y71 Caption Class Events"/CaptionClass_AfterGlobalLanguage1030).
-    pub(crate) fn unraised_active(&self, u: &crate::events::Unraised) -> bool {
-        !u.manual || self.is_bound_object(u.object)
+    /// What the manual bindings were when a check read them: a bind or an unbind moves it (`EventState::caption_context_revision`).
+    pub(crate) fn bound_at(&self) -> BoundAt {
+        BoundAt(self.events.caption_context_revision)
     }
 
-    /// [`Registry::unraised_subscriber`] for the running test, counting only the subscribers that can run now
-    /// ([`Session::unraised_active`]). Every refusal that asks whether a subscriber of an event the runtime does not raise
-    /// listens asks this.
+    /// Whether subscriber `u` of an event the runtime does not raise can run in BC: a static one always, a Manual one only
+    /// while an instance of its codeunit is bound (an unbound Manual subscriber never runs). When the bindings changed since
+    /// `at` (a bind inside a report trigger, then maybe an unbind) a Manual one counts too: whether it was bound when BC
+    /// raised the event is not known. Pinned by the cases that pass on BC with such a subscriber in the app and never bind
+    /// it: corpus:"LT TK ShowPrintStatus Test"/Layout_T_Run and /Layout_T_SaveAsPdf (layout events, "LT SRS Subs"),
+    /// corpus:"LT NF Tests" (CaptionClassTranslate, "LT Y71 CC Subs"); the tests that bind them keep the refusal
+    /// (corpus:"LT Y71 Caption Class Events"/CaptionClass_AfterGlobalLanguage1030).
+    pub(crate) fn unraised_active(&self, u: &crate::events::Unraised, at: BoundAt) -> bool {
+        !u.manual || self.is_bound_object(u.object) || self.bound_at() != at
+    }
+
+    /// [`Registry::unraised_subscriber`] for the running test, counting only the subscribers that can run
+    /// ([`Session::unraised_active`] at `at`). Every refusal that asks whether a subscriber of an event the runtime does not
+    /// raise listens asks this.
+    pub(crate) fn unraised_subscriber_since(
+        &self,
+        publisher: &str,
+        event: Option<&str>,
+        but: Option<usize>,
+        at: BoundAt,
+    ) -> Option<(&str, &str)> {
+        self.unraised_subscriber_where(publisher, event, but, &|u| self.unraised_active(u, at))
+    }
+
+    /// [`Session::unraised_subscriber_since`] for the bindings as they are now.
     pub(crate) fn unraised_subscriber_active(
         &self,
         publisher: &str,
         event: Option<&str>,
         but: Option<usize>,
     ) -> Option<(&str, &str)> {
+        self.unraised_subscriber_since(publisher, event, but, self.bound_at())
+    }
+
+    /// The subscriber of the event the test can see, bound or not (a Manual one that is not bound now may be bound later).
+    pub(crate) fn unraised_subscriber_listed(
+        &self,
+        publisher: &str,
+        event: Option<&str>,
+        but: Option<usize>,
+    ) -> Option<(&str, &str)> {
+        self.unraised_subscriber_where(publisher, event, but, &|_| true)
+    }
+
+    fn unraised_subscriber_where(
+        &self,
+        publisher: &str,
+        event: Option<&str>,
+        but: Option<usize>,
+        active: &dyn Fn(&crate::events::Unraised) -> bool,
+    ) -> Option<(&str, &str)> {
         let test = self.test_object.and_then(|t| self.engine.program.objects.get(t));
-        (self.engine.events).unraised_subscriber(publisher, event, test, self.test_object, but, &|u| {
-            self.unraised_active(u)
-        })
+        (self.engine.events).unraised_subscriber(publisher, event, test, self.test_object, but, active)
     }
 
     /// Live bound instances of codeunit `object`, oldest binding first.

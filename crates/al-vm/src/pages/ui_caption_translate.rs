@@ -37,14 +37,8 @@ impl Session {
         // A subscriber the test cannot see (it holds no variable of the subscriber's codeunit or of a SingleInstance codeunit
         // the subscriber logs to) changes nothing the test can observe: the translation runs as it did before the event was
         // raised (decided without owner review, 2026-10-19, `Registry::unraised_subscriber`).
-        let visible = self
-            .unraised_subscriber_active(
-                &crate::events::unraised_key(al_ir::UI_HELPER_CODEUNIT),
-                Some(&event),
-                None,
-            )
-            .is_some();
-        if !visible {
+        let key = crate::events::unraised_key(al_ir::UI_HELPER_CODEUNIT);
+        if self.unraised_subscriber_listed(&key, Some(&event), None).is_none() {
             return self.caption_class_translate(text);
         }
         let language = self.global_language();
@@ -57,6 +51,12 @@ impl Session {
             return unsupported(
                 "CaptionClassTranslate of the empty text or of a text translated before, with a UI Helper Triggers subscriber (whether the event is raised is not pinned)",
             );
+        }
+        // A Manual subscriber that is not bound runs no event, so the translation is the plain one (`Session::unraised_active`).
+        // The text is recorded all the same: translated again once the subscriber is bound it is refused, as on main.
+        if self.unraised_subscriber_active(&key, Some(&event), None).is_none() {
+            self.ui_caption_translated.push((text.to_string(), language));
+            return self.caption_class_translate(text);
         }
         let before = match text.split_once(',') {
             Some(("3", rest)) => rest.to_string(),

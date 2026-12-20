@@ -1,0 +1,5 @@
+# key	entry
+# Bind_*_Run: main refuses these too; the head adds only the mark report-run-without-output (set by the first check, before the triggers), so the row differs. Refused after the triggers by Session::refuse_rebound_run_events.
+NMU Bind Pre Run::Bind_Pre_Run	REFUSED a run of report "NMU Bind Rep" with a subscriber to OnDocumentReady
+NMU Bind Item Run::Bind_Item_Run	REFUSED a run of report "NMU Bind Rep" with a subscriber to OnDocumentReady
+NMU Bind Post Run::Bind_Post_Run	REFUSED a run of report "NMU Bind Rep" with a subscriber to OnDocumentReady

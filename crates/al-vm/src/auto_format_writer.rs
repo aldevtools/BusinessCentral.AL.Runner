@@ -116,7 +116,7 @@ impl Session {
             .heads()
             .get(u.object)
             .is_some_and(|h| self.of_microsoft_app(h.app));
-        if microsoft || !self.unraised_active(u) {
+        if microsoft || !self.unraised_active(u, self.bound_at()) {
             return false;
         }
         !self.reads_only(u.object, u.routine)

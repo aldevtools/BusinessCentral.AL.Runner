@@ -2,6 +2,7 @@
 //! save or run (the `events` column of a row, `cell::Events`).
 
 use super::Schema;
+use crate::dispatch::BoundAt;
 use crate::{Session, Signal};
 
 /// The events of codeunit "Reporting Triggers" BC raises around a render (reports/layouts-saveas, events/platform-
@@ -44,8 +45,9 @@ impl Session {
         what: &str,
         except: &[&str],
         report_management: Option<usize>,
+        at: BoundAt,
     ) -> Result<(), Signal> {
-        if let Some(who) = self.layout_event_subscriber(except, report_management) {
+        if let Some(who) = self.layout_event_subscriber(except, report_management, at) {
             return Err(Signal::unsupported(format!(
                 "{what} of report \"{}\" with {who} (BC raises the layout events around a render; this runtime \
                  writes a placeholder or answers without a render and raises none of them)",
@@ -57,7 +59,12 @@ impl Session {
 
     /// The first subscriber to a layout event (other than those in `except`, and those of object `report_management` to the
     /// events `fact_selection` raises to it) that refuses a placeholder, as text for a refusal.
-    fn layout_event_subscriber(&self, except: &[&str], report_management: Option<usize>) -> Option<String> {
+    fn layout_event_subscriber(
+        &self,
+        except: &[&str],
+        report_management: Option<usize>,
+        at: BoundAt,
+    ) -> Option<String> {
         let events = &self.engine.events;
         // A subscriber the test cannot see (it names neither the subscriber's codeunit nor a SingleInstance codeunit the
         // subscriber holds) cannot tell whether the event ran, as for CaptionClassTranslate (`Registry::unraised_subscriber`).
@@ -66,9 +73,12 @@ impl Session {
                 .iter()
                 .any(|e| e.eq_ignore_ascii_case(key));
             let but = report_management.filter(|_| raised);
-            if let Some((_, sub)) =
-                self.unraised_subscriber_active(&crate::events::unraised_key(al_ir::REPORTING_CODEUNIT), Some(key), but)
-            {
+            if let Some((_, sub)) = self.unraised_subscriber_since(
+                &crate::events::unraised_key(al_ir::REPORTING_CODEUNIT),
+                Some(key),
+                but,
+                at,
+            ) {
                 return Some(format!("a subscriber to {name} ({sub})"));
             }
             let key = (crate::events::REPORTING_TRIGGERS, key.to_string());
@@ -83,7 +93,7 @@ impl Session {
             .iter()
             .filter(|e| !except.contains(e))
             .find_map(|e| {
-                self.unraised_subscriber_active("reportmanagement", Some(e), None)
+                self.unraised_subscriber_since("reportmanagement", Some(e), None, at)
                     .map(|(_, sub)| format!("a subscriber to ReportManagement's {e} ({sub})"))
             })
     }

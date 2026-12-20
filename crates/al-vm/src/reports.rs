@@ -1696,8 +1696,19 @@ impl Session {
         self.hand_run_to_report_handler(inst, schema)
     }
 
-    /// Everything of a run after its request page: the triggers and the data items.
+    /// Everything of a run after its request page: the triggers and the data items. A run that renders checks the events BC
+    /// raises around the render before the triggers (`run_without_output`) and again after them, where BC raises them: a
+    /// subscriber a trigger bound is seen there (`refuse_rebound_run_events`).
     pub(crate) fn report_after_page(&mut self, run: &Run, schema: &Schema) -> Result<bool, Signal> {
+        let at = self.bound_at();
+        let done = self.report_triggers_and_items(run, schema)?;
+        if !run.dataset && !schema.report().output.is_empty() {
+            self.refuse_rebound_run_events(schema, at)?;
+        }
+        Ok(done)
+    }
+
+    fn report_triggers_and_items(&mut self, run: &Run, schema: &Schema) -> Result<bool, Signal> {
         let report = schema.report();
         // A report that renders and declares no layout at all stops after OnInitReport and the request page with an error: no
         // OnPreReport, no data item (corpus:"LT RptPreRender Run": P195_ReportRun_PreRenderingOrder,
