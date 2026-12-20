@@ -699,6 +699,9 @@ pub struct PageState {
     /// The first calls AL code made on this page through its Page variable or `CurrPage`, at most three
     /// (`note_page_code_call`, `page_run_close.rs`).
     pub code_calls: Vec<al_builtins::page_op::PageMethod>,
+    /// AL code called `CurrPage.SetTableView` on this page since it opened (not capped like `code_calls`). The left-row cells
+    /// (`validate_left_row.rs`) do not measure it: it replaces the view the filters built.
+    pub set_table_view_called: bool,
     /// Whether the last run of this variable was modal (`None` before the first run): a second non-modal Run runs OnInit again.
     pub last_run_modal: Option<bool>,
     /// The rows of a tree (a repeater with ShowAsTree) expanded with `Expand(true)`, by primary key.

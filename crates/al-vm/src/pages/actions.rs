@@ -2613,7 +2613,12 @@ impl Session {
             };
             if let Some((fields, settle)) = settled {
                 rec.borrow_mut().fields = fields;
-                if let LeftSettle::Cell { first } = settle {
+                if let LeftSettle::Cell { first, assumed } = settle {
+                    if assumed {
+                        al_builtins::assumptions::assume(
+                            al_builtins::assumptions::Assumption::ListLeftRowSettleWidened,
+                        );
+                    }
                     left_row_window_first = Some(first);
                 }
             }
