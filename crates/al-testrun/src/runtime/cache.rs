@@ -305,3 +305,66 @@ pub(crate) fn catalog_for(target: Option<&al_version::Target>) -> al_builtins::c
         None => al_builtins::catalog::Catalog::load(),
     }
 }
+
+/// What a run is given in the caller's order: its apps, their kinds and manifests, the suites and the selection.
+pub(super) struct Caller<'a> {
+    pub(super) apps: Vec<al_sema::workspace::AppSource>,
+    pub(super) kinds: Vec<al_sema::AppKind>,
+    pub(super) manifests: &'a [Manifest],
+    pub(super) suites: &'a [SuiteRun],
+    pub(super) only: Option<&'a Vec<(usize, u32)>>,
+}
+
+/// `caller` in program order (`order`: program app -> caller app; `None`: the caller's own): the apps, kinds and
+/// manifests of each app in its place, and the app of each suite and selection entry as its program index. Gives the
+/// order too (the identity for `None`).
+pub(super) fn in_program_order_of(
+    order: Option<Vec<usize>>,
+    caller: Caller<'_>,
+) -> (
+    Vec<al_sema::workspace::AppSource>,
+    Vec<al_sema::AppKind>,
+    Vec<Manifest>,
+    Vec<SuiteRun>,
+    Option<Vec<(usize, u32)>>,
+    Vec<usize>,
+) {
+    let Caller {
+        apps,
+        kinds,
+        manifests,
+        suites,
+        only,
+    } = caller;
+    let Some(order) = order else {
+        let n_apps = apps.len();
+        return (
+            apps,
+            kinds,
+            manifests.to_vec(),
+            suites.to_vec(),
+            only.cloned(),
+            (0..n_apps).collect(),
+        );
+    };
+    let mut new_of = vec![0; order.len()];
+    for (new, &old) in order.iter().enumerate() {
+        new_of[old] = new;
+    }
+    let mut slots: Vec<Option<al_sema::workspace::AppSource>> = apps.into_iter().map(Some).collect();
+    let apps = order.iter().map(|&i| slots[i].take().expect("each app once")).collect();
+    let kinds = order.iter().map(|&i| kinds[i]).collect();
+    let manifests = order
+        .iter()
+        .map(|&i| manifests.get(i).cloned().unwrap_or_default())
+        .collect();
+    let suites = suites
+        .iter()
+        .map(|s| SuiteRun {
+            app: s.app.map(|a| new_of[a]),
+            ..s.clone()
+        })
+        .collect();
+    let only = only.map(|v| v.iter().map(|&(a, id)| (new_of[a], id)).collect());
+    (apps, kinds, manifests, suites, only, order)
+}

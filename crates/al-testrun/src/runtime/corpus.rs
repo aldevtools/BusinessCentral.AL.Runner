@@ -547,40 +547,16 @@ impl CorpusRuntime {
         } else {
             None
         };
-        let (apps, mut kinds, manifests, suites_in, only, order) = if let Some(order) = order {
-            let mut new_of = vec![0; n_apps];
-            for (new, &old) in order.iter().enumerate() {
-                new_of[old] = new;
-            }
-            let mut slots: Vec<Option<al_sema::workspace::AppSource>> = apps.into_iter().map(Some).collect();
-            let apps: Vec<_> = order.iter().map(|&i| slots[i].take().expect("each app once")).collect();
-            let kinds: Vec<_> = order.iter().map(|&i| kinds[i]).collect();
-            let manifests: Vec<Manifest> = order
-                .iter()
-                .map(|&i| manifests.get(i).cloned().unwrap_or_default())
-                .collect();
-            let suites: Vec<SuiteRun> = suites
-                .iter()
-                .map(|s| SuiteRun {
-                    app: s.app.map(|a| new_of[a]),
-                    ..s.clone()
-                })
-                .collect();
-            let only = opts
-                .only
-                .as_ref()
-                .map(|v| v.iter().map(|&(a, id)| (new_of[a], id)).collect::<Vec<_>>());
-            (apps, kinds, manifests, suites, only, order)
-        } else {
-            (
+        let (apps, mut kinds, manifests, suites_in, only, order) = super::cache::in_program_order_of(
+            order,
+            super::cache::Caller {
                 apps,
                 kinds,
-                manifests.to_vec(),
-                suites.to_vec(),
-                opts.only.clone(),
-                (0..n_apps).collect(),
-            )
-        };
+                manifests,
+                suites,
+                only: opts.only.as_ref(),
+            },
+        );
         let suites = &suites_in[..];
         let manifests = &manifests[..];
         let list_position: Option<Vec<usize>> = list_of_caller.map(|list| order.iter().map(|&c| list[c]).collect());
