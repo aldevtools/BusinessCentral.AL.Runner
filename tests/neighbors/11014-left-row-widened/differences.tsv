@@ -1,0 +1,16 @@
+# key	entry
+# Assumed: the probe of corpus branch p1220-probe-sales-prices-shape (no pull request yet: no-open-probe:SalesPricesShape).
+N11014 Tests::Edit_G0Before_B_G1_ExtensionSameApp	ASSUMED list-left-row-settle-widened
+N11014 Tests::Edit_G0Before_B_G1_OpenCode	ASSUMED list-left-row-settle-widened
+N11014 Tests::Edit_G0Before_B_G1_SubscriberCurr	ASSUMED list-left-row-settle-widened
+N11014 Tests::Edit_G0Before_B_G9_Plain	ASSUMED list-left-row-settle-widened
+N11014 Tests::Edit_G2Before_B_G1_PropsExpressionDelayedInsertFalse	ASSUMED list-left-row-settle-widened
+N11014 Tests::View_G0After_B_G1_ExtensionSameApp	ASSUMED list-left-row-settle-widened
+N11014 Tests::View_G0After_B_G1_Plain	ASSUMED list-left-row-settle-widened
+N11014 Tests::View_G0After_F_G1_Plain	ASSUMED list-left-row-settle-widened
+N11014 Tests::View_G0Before_B_G1_EditableOffInOpen	ASSUMED list-left-row-settle-widened,ran-after-refused-step
+N11014 Tests::View_G2After_B_G1_Plain	PINNED corpus:"LT RZ Update From Validate"/RZG_View_G2After_B_G1_DropsRow
+N11014 Tests::View_G2Before_A_G2_Plain	ASSUMED list-left-row-settle-widened
+N11014 Tests::View_G2Before_B_G1_OpenCode	ASSUMED list-left-row-settle-widened
+N11014 Tests::View_G2Before_B_G1_Plain	ASSUMED list-left-row-settle-widened
+N11014 Tests::View_G2Before_B_G9_Plain	ASSUMED list-left-row-settle-widened
