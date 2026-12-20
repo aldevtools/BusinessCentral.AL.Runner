@@ -582,6 +582,38 @@ What is built:
   has a real login in the check; its state is never imaged (`login_image/freeze.rs`: the image refuses what `state_lines`
   names opaque), so a start of it does not exist and is never replayed.
 
-Evidence (head `@@HEAD@@`, corpus pin of this branch):
+Evidence:
 
-@@EVIDENCE@@
+Measured on the release binaries of the code commits `9fde0e8ac7` (CPU, outcomes) and `f13f81784d` (check); later commits
+change tests and documents only. Every run: cores 0-3, 24 GB memory limit, the corpus of this branch, `--require-dotnet`.
+
+- **Condition 1, the check (0 differences).** `tools/login_replay_check.sh` on one `ALRUNNER_LOGIN_REPLAY_CHECK=1` run per
+  version: BC 27: replay vs run 900 checked, 0 differ, round trips 0 differ, real logins differing in content 0; BC 28:
+  967 checked, 0 differ, round trips 0, real logins 0, 93 not comparable (never imaged); BC 29: 935 checked, 0 differ,
+  round trips 0, real logins 0, 92 not comparable. Two defects were found and fixed on the way, both in the check's twin and
+  not in the replay: a twin that did not start with `Baseline::codeunit_left`, and a twin that took it from `data_now`,
+  which also holds "runs inside its test codeunit" (it differed in every round trip of the main passes).
+- **Condition 2, outcomes switch off against on.** Every junit file of the run (main pass, testlibraries, onprem,
+  onprem-dotnet, install-session, login-session, implied-app, trywrite-allowed; isolation passes on BC 28), per test, all
+  attributes but the time: BC 27 0 of 50,034 main-pass tests differ, BC 28 0 of 50,314, BC 29 0 of 50,489, and 0 in every
+  smaller pass. Two earlier pairs per version (code before the two commits above) also differ in none (BC 29 50,489,
+  BC 28 50,314 and the BC 27 pair).
+- **Condition 3, indirect reads.** By construction (`test_object.rs`, the noting accessor and the two list tests).
+- **Condition 4, the nightly check and its memory.** The check run's peak is 9,456 MB (BC 27), 8,719 MB (BC 28) and
+  9,823 MB (BC 29). The CI form of the normal run (`--all-versions`, one process, 16 GB limit, 4000 starts, 4096 MB): peak
+  10,022 MB with the switch off and 12,060 MB on.
+- **CPU.** The load of the machine made user seconds a poor measure (two runs of one binary differ by 40 %), so the count
+  is user instructions (`perf stat -e instructions:u`), which no load changes; the two runs of a pair ran at the same time.
+  Off against on: BC 27 5.013e12 -> 4.134e12 (-17.5 %), BC 28 6.154e12 -> 4.500e12 (-26.9 %), BC 29 5.451e12 -> 3.381e12
+  (-38.0 %); CPU seconds of the pair (task clock) 1135 -> 954, 1009 -> 771, 979 -> 691. Starts: BC 27 1798 replayed against
+  3547 kept, BC 28 2855 against 2108, BC 29 3458 against 1680.
+  Before `9fde0e8ac7` the switch cost user time on BC 27 (807 and 765 s off, 950 and 916 s on, the code of the earlier
+  measurement). A profile of that run (instructions) put 6.1 % of the whole run into `size::frozen_bytes`, `node_bytes` and
+  `RecordNode::heap_bytes`: `State::bytes` summed `LoginImage::kept_bytes` of every kept start, each a walk over all its
+  nodes, on every session and in every pass of `evict_for`, so the cost grew with the square of the starts kept (3547 on
+  BC 27). The image's own build was 0.1 % of the run. `kept_bytes` is now measured once per image.
+- **Why the key keeps its clock parts.** The start of most keys differs from the nearest earlier one only in the clock
+  (`last_stamp`, the clock offset: 3205 of 3546 new keys on BC 27). Dropping those from the key needs a proof that the login
+  does not read the clock. A probe that noted every read of the session clock (`now_millis`, so every stamp) between the
+  codeunit's entry and the end of the login found a read in every one of 3719 first logins of a BC 27 run. The parts stay in
+  the key.
