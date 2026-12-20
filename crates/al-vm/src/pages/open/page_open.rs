@@ -180,6 +180,12 @@ impl Session {
             let host = child.borrow().host.as_ref().map(|(_, i)| (Rc::downgrade(to), *i));
             child.borrow_mut().host = host;
         }
+        if instance.is_some() {
+            self.pages
+                .trap_adopted
+                .retain(|p| p.strong_count() > 0 && p.as_ptr() != Rc::as_ptr(to));
+            self.pages.trap_adopted.push(Rc::downgrade(to));
+        }
         let mut t = to.borrow_mut();
         t.instance = instance;
         t.ext_instances = exts;
@@ -340,7 +346,7 @@ impl Session {
             s.visible_route_unmeasured = false;
             s.forget_captions_at_open();
             s.moving_next = false;
-            s.window = Vec::new();
+            s.window = Default::default();
             s.window_from_start = false;
             s.window_eof = false;
             s.window_whole = false;

@@ -308,6 +308,9 @@ macro_rules! session_fields {
                 // What the run saw of a RecordRef over the database Field table lives with its buffer. Not held of
                 // install code, whose RecordRefs end with it.
                 relation_field_no_refs [image_only] => |s: &Session| s.relation_field_no_refs.as_new(),
+                // The marks of the stored rows of temporary Field tables live beside those tables: an image takes a login
+                // that left none. Not held of install code, whose temporary tables end with it.
+                relation_field_no_stored [image_only] => |s: &Session| s.relation_field_no_stored.is_empty(),
                 // Set only by a test page call (`pages/part_update_left_view.rs`), which install code never makes.
                 test_filter_steps [image_only] => |s: &Session| s.test_filter_steps.is_none(),
                 pages => |s: &Session| crate::install_left::clients::pages_as_new(&s.pages, crate::install_left::reads::Weaks::All);
@@ -333,9 +336,9 @@ macro_rules! session_fields {
                 runner_steps => |s: &Session| s.runner_steps == 0,
                 // Set and cleared around one interface call (`run_iface`): false whenever no call runs.
                 next_interface_call => |s: &Session| !s.next_interface_call,
-                // Set by `run_call` and taken by the callee's frame or cleared after the call: empty whenever no call
-                // runs.
-                next_arg_origins => |s: &Session| s.next_arg_origins.is_empty(),
+                // Set by `run_call` and taken by the callee's frame or cleared after the call: empty and false whenever no
+                // call runs.
+                next_call => |s: &Session| s.next_call.origins.is_empty() && !s.next_call.receiver,
                 xp_unlinked_passes => |s: &Session| s.xp_unlinked_passes.is_empty(),
                 xp_link_hidden => |s: &Session| s.xp_link_hidden.is_empty(),
                 call_stack => |s: &Session| s.call_stack.is_empty(),

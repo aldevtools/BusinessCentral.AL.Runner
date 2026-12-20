@@ -387,7 +387,7 @@ struct FollowedView {
 impl FollowedView {
     fn of(r: &RecordState) -> Self {
         FollowedView {
-            filters: r.filters.clone(),
+            filters: r.filters.to_vec(),
             group: r.filter_group,
         }
     }
@@ -444,7 +444,7 @@ impl HandedXrec {
             return;
         }
         let now = FollowedView::of(&rec.borrow());
-        xs.filters = now.filters.clone();
+        xs.filters = now.filters.clone().into();
         xs.filter_group = now.group;
         if !now.same(&self.own) && xs.view_assumption.is_none() {
             xs.view_assumption = Some(Assumption::XrecCopyAtCall);
@@ -712,7 +712,7 @@ impl WriteCall {
         let filters = if rec.borrow().temporary { &none } else { filters };
         {
             let mut xs = x.borrow_mut();
-            xs.filters = filters.clone();
+            xs.filters = filters.clone().into();
             if !filters.is_empty() {
                 xs.view_assumption = Some(match reader {
                     Reader::Validate => Assumption::XrecCopyAtCall,
@@ -883,13 +883,30 @@ impl Session {
         (xrec, call)
     }
 
+    /// The xRec of a `Rename` of `rec` from `old`, the row before it ([`Self::write_call_xrec`]); it keeps Rec's
+    /// RelationFieldNo mark, as a copy of Rec for a `Modify` does ([`Self::modify_xrec`], marks.rs `xrec_copy`).
+    pub(crate) fn rename_xrec(&mut self, of_al: bool, rec: &Rec, old: Vec<Value>) -> (Rec, Option<WriteCallGuard>) {
+        let (xrec, call) = self.write_call_xrec(CallKind::Rename, of_al, rec, old);
+        crate::platform::relation_field_no_readers::xrec_copy(rec, &xrec);
+        (xrec, call)
+    }
+
     /// The xRec of a `Modify` of `rec`: the image a page left for it, else a copy of Rec; a `Modify(true)` statement of AL
     /// code (`statement`) without a page image opens a call with it ([`Self::write_call_xrec`]).
     pub(crate) fn modify_xrec(&mut self, rec: &Rec, statement: bool) -> (Rec, Option<WriteCallGuard>) {
         let page_image = self.pages.page_xrec.take();
         let of_al = page_image.is_none() && statement;
+        let from_page = page_image.is_some();
         let image = page_image.unwrap_or_else(|| rec.borrow().fields.to_vec());
-        self.write_call_xrec(CallKind::Modify, of_al, rec, image)
+        let (xrec, call) = self.write_call_xrec(CallKind::Modify, of_al, rec, image);
+        // The RelationFieldNo mark goes with the value (marks.rs): a copy of Rec keeps Rec's, as the xRec of a Rename does
+        // (`rename_xrec`); the image a page left takes the mark of its row.
+        if from_page {
+            self.relation_field_no_put_back(std::slice::from_ref(&xrec));
+        } else {
+            crate::platform::relation_field_no_readers::xrec_copy(rec, &xrec);
+        }
+        (xrec, call)
     }
 
     /// Pushes a call on `rec` with xRec `fields` whose shape the caller checked; `insert_delete`: the call of an `Insert` or

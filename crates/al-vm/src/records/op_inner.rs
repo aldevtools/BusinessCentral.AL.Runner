@@ -471,7 +471,7 @@ impl Session {
                 for (i, v) in fresh.into_iter().enumerate() {
                     // Doc (Record.Init): primary key fields keep their values.
                     if !t.keys[0].contains(&i) {
-                        r.fields[i] = v;
+                        crate::platform::relation_field_no_readers::al_write(&mut r.fields, i, v);
                     }
                 }
                 Ok(Value::Null)
@@ -1380,7 +1380,7 @@ impl Session {
                 let mut r = rec.borrow_mut();
                 r.position = None;
                 let group = r.filter_group;
-                r.filters.retain(|f| !(f.field == pos && f.group == group));
+                r.filters.remove_key(pos, group);
                 r.decimal_cut_filters.retain(|f| !(f.field == pos && f.group == group));
                 // A FlowField filter in the OR group is dropped: GetFilters does not show it and no row is filtered by it
                 // (corpus:"PW FilterGroup Or Probe"/OrGroup_FlowFieldFilter_BQ, `getFilters`, `flowFieldOnly`, `nameOrFlowField`).
@@ -1408,7 +1408,7 @@ impl Session {
                 if text.trim().is_empty() || self.setfilter_equals_text(&t, pos, &text, args.len())? {
                     let mut r = rec.borrow_mut();
                     let group = r.filter_group;
-                    r.filters.retain(|f| !(f.field == pos && f.group == group));
+                    r.filters.remove_key(pos, group);
                     return Ok(Value::Null);
                 }
                 self.check_set_filter_text(&t, pos, &text, &ty)?;
@@ -1569,7 +1569,7 @@ impl Session {
                 let or_flowfield = self.is_flowfield(&t, pos);
                 let mut r = rec.borrow_mut();
                 let group = r.filter_group;
-                r.filters.retain(|f| !(f.field == pos && f.group == group));
+                r.filters.remove_key(pos, group);
                 r.decimal_cut_filters.retain(|f| !(f.field == pos && f.group == group));
                 // corpus:"PW FilterGroup Or Probe"/OrGroup_FlowFieldFilter_BQ (`nameOrFlowField`: SetFilter too).
                 if group == al_builtins::filter::OR_GROUP && or_flowfield {
@@ -1868,7 +1868,7 @@ impl Session {
                     entry.1,
                 )?;
                 if let Some(v) = new_value {
-                    rec.borrow_mut().fields[pos] = v;
+                    crate::platform::relation_field_no_readers::al_write(&mut rec.borrow_mut().fields, pos, v);
                 }
                 let xrec = self
                     .nested_validate_xrec(handle, entry.1, args.get(1).is_some(), rec)
@@ -1980,8 +1980,8 @@ impl Session {
                 // Rec carries the new key and xRec the old row in the events and the trigger
                 // (corpus:"Test Table Event Dispatch"/TableEvent_OnAfterRename_Subscriber_FiresWithOldAndNewKeys).
                 let old_fields = old.clone();
-                rec.borrow_mut().fields = new.clone().into();
-                let (xrec, _write_call) = self.write_call_xrec(CallKind::Rename, from_al, rec, old.clone());
+                crate::platform::relation_field_no_readers::renamed(&mut rec.borrow_mut().fields, new.clone());
+                let (xrec, _write_call) = self.rename_xrec(from_al, rec, old.clone());
                 // Rename always runs the trigger; RunTrigger is true (docs/probes-needed.md).
                 self.table_event(&t, "onbeforerenameevent", rec, Some(&xrec), true, None)?;
                 self.run_ext_trigger(&t, "OnBeforeRename", rec, Some(&xrec))?;

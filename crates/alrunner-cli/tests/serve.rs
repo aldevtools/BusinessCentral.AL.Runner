@@ -1448,6 +1448,75 @@ fn record_events_are_on_the_test_lines_only_when_asked_for() {
     s.line();
 }
 
+const TRANSACTION_END_APP: &str = r#"
+table 50322 "End Row"
+{
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { } }
+}
+codeunit 50322 "End Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure CommitsThenRollsBack()
+    var
+        R: Record "End Row";
+    begin
+        R.Id := 1;
+        R.Insert();
+        Commit();
+        R.Id := 2;
+        R.Insert();
+        asserterror Error('undone');
+    end;
+}
+"#;
+
+/// Al-runner issue 10894 part 3 (capability `recordTransactionEnds`): the commits and rollbacks of a test are events of kind
+/// `transactionEnd` in the same `recordEvents` list and the same `seq` as the writes; a rollback lists the `seq` of the writes
+/// it undid. Only the write after the commit is undone: corpus pin al-language/errors/TestAssertErrorRollback.al:72 (asserts
+/// :89-90). The runner's commit at the end of the passing test is not there.
+#[test]
+fn transaction_ends_are_record_events_with_the_writes_they_undid() {
+    let d = tempfile::tempdir().unwrap();
+    let a = app(d.path(), "ends", TRANSACTION_END_APP);
+    let mut s = started();
+    s.send(json!({"command": "runTests", "sourcePaths": [a], "recordEvents": true}));
+    let lines = s.until_summary();
+    let t = lines.iter().find(|l| l["type"] == "test").unwrap();
+    assert_eq!(t["status"], "pass", "{t}");
+    let events = t["recordEvents"].as_array().unwrap();
+    let kinds: Vec<(u64, &str)> = events
+        .iter()
+        .map(|e| (e["seq"].as_u64().unwrap(), e["kind"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        kinds,
+        [(0, "write"), (1, "transactionEnd"), (2, "write"), (3, "transactionEnd")],
+        "{t}"
+    );
+    let mut ends: Vec<Value> = vec![events[1].clone(), events[3].clone()];
+    for e in &mut ends {
+        let file = e["file"].as_str().unwrap().to_string();
+        assert!(file.ends_with("src/T.al") && !file.starts_with("//?/"), "{file}");
+        for k in ["statementId", "file", "column"] {
+            assert!(e.as_object_mut().unwrap().remove(k).is_some(), "{k}: {t}");
+        }
+    }
+    assert_eq!(
+        ends,
+        [
+            json!({"seq": 1, "kind": "transactionEnd", "operation": "commit", "by": "statement",
+                   "scopeName": "CommitsThenRollsBack", "line": 18}),
+            json!({"seq": 3, "kind": "transactionEnd", "operation": "rollback", "by": "assertError", "undone": [2],
+                   "scopeName": "CommitsThenRollsBack", "line": 21}),
+        ]
+    );
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
 /// `field` and `fieldValue` (ADR-030, amendment 2026-12-13): the field an assignment assigned, beside the key in `value`.
 #[test]
 fn an_assignment_to_a_field_has_the_field_and_its_value() {
@@ -5994,6 +6063,7 @@ fn capabilities_names_the_protocol_additions_and_the_build() {
             "testLineFrames",
             "capturedAssignedField",
             "recordWrites",
+            "recordTransactionEnds",
         ]
     );
     s.send(json!({"command": "capabilities", "extra": 1}));
