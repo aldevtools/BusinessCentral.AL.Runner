@@ -1046,33 +1046,21 @@ fn assume_by_id_install_tables(engine: &Engine, lowered: &Lowered, order: Method
         .flat_map(|dependency| plan(lowered, &engine.events, dependency, &view));
     for app in plans {
         let routines = app.company.iter().chain(&app.database);
-        let mut mark = |tables: BTreeSet<u32>| {
-            for t in tables {
-                let marks = out.assumed.entry(t as usize).or_default();
-                marks.insert(al_builtins::assumptions::Assumption::SubscriberPublisherById);
-            }
-        };
         let routines: Vec<_> = routines.copied().collect();
-        for &(o, r) in routines.iter().filter(|&&(o, r)| engine.events.is_by_id_install(o, r)) {
-            mark(with_subscribers(
-                engine,
-                lowered,
-                (o, r),
-                crate::baseline::tables_changed_or_loaded,
-            ));
-        }
         // A bare-id subscriber of a codeunit event, in a shape corpus PR 2092 measured raised during a test (al-vm
         // `Registry::is_by_id_codeunit`): the install code that raises it is no such cell, so the tables it changes mark too.
-        for &(o, r) in &routines {
-            for (so, sr) in crate::runtime::subscribers_reached(engine, lowered, o, r) {
-                if engine.events.is_by_id_codeunit(so, sr) {
-                    mark(with_subscribers(
-                        engine,
-                        lowered,
-                        (so, sr),
-                        crate::baseline::tables_changed_or_loaded,
-                    ));
-                }
+        let reached = routines
+            .iter()
+            .flat_map(|&(o, r)| crate::runtime::subscribers_reached(engine, lowered, o, r))
+            .filter(|&(so, sr)| engine.events.is_by_id_codeunit(so, sr));
+        let by_id = routines
+            .iter()
+            .copied()
+            .filter(|&(o, r)| engine.events.is_by_id_install(o, r));
+        for routine in by_id.chain(reached) {
+            for t in with_subscribers(engine, lowered, routine, crate::baseline::tables_changed_or_loaded) {
+                let marks = out.assumed.entry(t as usize).or_default();
+                marks.insert(al_builtins::assumptions::Assumption::SubscriberPublisherById);
             }
         }
     }

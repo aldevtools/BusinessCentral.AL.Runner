@@ -289,11 +289,12 @@ codeunit 50201 Sub
 }}
 "#
         );
-        let publisher = SYSTEM_INITIALIZATION.replace(
-            "[IntegrationEvent(false, false)] procedure OnAfterLogin",
-            &format!("[IntegrationEvent(false, false)] procedure {event}"),
-        )
-        .replace("OnAfterLogin(L)", &format!("{event}(L)"));
+        let publisher = SYSTEM_INITIALIZATION
+            .replace(
+                "[IntegrationEvent(false, false)] procedure OnAfterLogin",
+                &format!("[IntegrationEvent(false, false)] procedure {event}"),
+            )
+            .replace("OnAfterLogin(L)", &format!("{event}(L)"));
         let apps = [
             (al_ir::SYSTEM_APPLICATION_APP_ID, "Microsoft", true, publisher.as_str()),
             ("lib", "Partner", true, sub.as_str()),

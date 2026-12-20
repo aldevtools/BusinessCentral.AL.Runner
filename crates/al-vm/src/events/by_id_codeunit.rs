@@ -85,7 +85,11 @@ fn dependency_event(p: &ir::ObjectHead, event: &str) -> bool {
 /// Application for the app under test only, each by id, name and app id. A dependency app's subscriber to "System Initialization"
 /// is raised at the login only, which the runtime models for the name form on its own terms (`login.rs`, `partner_login.rs`); the
 /// cells :149 and :168 that observe it fail there, so it keeps main's refusal (al-runner issue 8470).
-fn microsoft_event(p: &ir::ObjectHead, (subscriber_app, publisher_app): (&ir::AppInfo, &ir::AppInfo), event: &str) -> bool {
+fn microsoft_event(
+    p: &ir::ObjectHead,
+    (subscriber_app, publisher_app): (&ir::AppInfo, &ir::AppInfo),
+    event: &str,
+) -> bool {
     let named = |(id, name): (u32, &str)| p.id == Some(id) && p.name.eq_ignore_ascii_case(name);
     (named(FORMAT_ADDRESS)
         && publisher_app.id.eq_ignore_ascii_case(ir::BASE_APPLICATION_APP_ID)
