@@ -914,7 +914,7 @@ pub(super) fn rec_text_log_call(program: &ir::Program, object: usize, e: &ir::Ex
 }
 
 /// As `rec_text_log_call`, and the procedure may also be the shared trace's Add (`trace_log_routine`): the log call of the
-/// pages of corpus:"LT FB Rows"/"LT FB Peek" (LTFBLog.Codeunit.al:61, :89, :99).
+/// pages of corpus:"LT FB Tests" (LTFBLog.Codeunit.al:61, :89, :99 at corpus b9d177abd).
 pub(super) fn rec_text_or_trace_log_call(engine: &crate::Engine, object: usize, e: &ir::Expr) -> bool {
     rec_log_call(&engine.program, object, e, &|callee, routine| {
         text_log_routine(&engine.program, callee, routine) || trace_log_routine(engine, callee, routine)
