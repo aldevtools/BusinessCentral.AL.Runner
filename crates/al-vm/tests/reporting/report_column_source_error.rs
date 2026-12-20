@@ -73,7 +73,7 @@ fn refused(source: &str) {
 }
 
 // Only Integer div by a zero Integer is measured (ColumnSourceErrorsArgs.al `Arg_*_Op`); the same code and text of mod, of a
-// Decimal quotient and of an overflow keep main's refusal (the list of cells to write: handoffs/cells-1220-report-column-errors.md).
+// Decimal quotient and of an overflow keep main's refusal (the cells still to measure are listed in the entry `report-column-source-error`).
 #[test]
 fn an_integer_div_by_zero_in_the_called_procedure_is_wrapped() {
     assert_eq!(
@@ -112,4 +112,15 @@ fn an_error_that_left_an_error_behavior_collect_procedure_is_refused() {
             "local procedure Fail(): Integer begin Scope(); end; [ErrorBehavior(ErrorBehavior::Collect)] local procedure Scope() var Info: ErrorInfo; begin Info.Message := 'm'; Info.Collectible := true; Error(Info); end;",
         );
     refused(&scoped);
+}
+
+// A raise site that no cell lists is refused, whatever its code and text (`measured_source`): Error with a computed text and with an
+// Internal ErrorInfo here; the neighbor app tests/neighbors/report-column-errors-6924-review-r4 holds TestField and FieldError
+// with an ErrorInfo, Modify, FindFirst and a temporary record.
+#[test]
+fn an_error_raised_where_no_cell_measures_it_is_refused() {
+    refused(&failing("Error('a' + Format(Zero));"));
+    refused(&failing(
+        "Info.Message := 'm'; Info.ErrorType := ErrorType::Internal; Error(Info);",
+    ));
 }

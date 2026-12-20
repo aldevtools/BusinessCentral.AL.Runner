@@ -475,6 +475,11 @@ pub fn raise(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
         _ => return unsupported("Error with an ErrorInfo nobody created"),
     };
     let out = raise_unmarked(c, info, message, internal, collectible);
+    let out = if internal {
+        crate::native::mark_info_internal(out)
+    } else {
+        out
+    };
     if collectible {
         crate::native::mark_collection(out, crate::native::Collection::Collectible)
     } else {

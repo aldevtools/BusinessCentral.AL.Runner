@@ -66,6 +66,9 @@ pub struct RaisedBy {
     /// reader may tell from the same code and text of `mod`, of a Decimal, a BigInteger or a Duration (al-vm
     /// `reports/column_source_error.rs`).
     pub int_div_by_zero: bool,
+    /// Raised by `Error(ErrorInfo)` of an Internal ErrorInfo: its text is a fixed text with a correlation id, not the Message
+    /// ([`mark_info_internal`]).
+    pub info_internal: bool,
     /// How the error relates to the error collection (al-vm `errorcollect.rs`).
     pub collection: Collection,
 }
@@ -119,6 +122,7 @@ impl std::fmt::Debug for RaisedBy {
             .field("record", &self.record)
             .field("relation", &self.relation)
             .field("int_div_by_zero", &self.int_div_by_zero)
+            .field("info_internal", &self.info_internal)
             .field("collection", &self.collection)
             .finish()
     }
@@ -391,6 +395,15 @@ pub fn int_div_by_zero() -> Signal {
 pub fn mark_collection<T>(r: Result<T, Signal>, how: Collection) -> Result<T, Signal> {
     if let Err(Signal::Error(mut e)) = r {
         e.raised_by.collection = how;
+        return Err(Signal::Error(e));
+    }
+    r
+}
+
+/// Marks the error of `r` as raised by `Error(ErrorInfo)` of an Internal ErrorInfo ([`RaisedBy::info_internal`]).
+pub fn mark_info_internal<T>(r: Result<T, Signal>) -> Result<T, Signal> {
+    if let Err(Signal::Error(mut e)) = r {
+        e.raised_by.info_internal = true;
         return Err(Signal::Error(e));
     }
     r
