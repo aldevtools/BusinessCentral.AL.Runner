@@ -566,7 +566,7 @@ impl Session {
         with_filters.filters = a.filters.clone();
         with_filters.decimal_cut_filters = a.decimal_cut_filters.clone();
         let held = a.temporary && b.temporary && same_view_but_filters(&a, &b);
-        (held && self.untouched_temp(rc, &a, &with_filters, 1)).then(|| a.filters.clone())
+        (held && self.untouched_temp(rc, &a, &with_filters, 1)).then(|| a.filters.to_vec())
     }
 
     /// Whether `v`, an array of temporary records whose elements share one table, holds what `fresh` holds: no other variable

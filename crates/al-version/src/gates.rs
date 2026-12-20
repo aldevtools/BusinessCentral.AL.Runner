@@ -1234,6 +1234,20 @@ pub fn host_move_refills_emptied_part(bc_major: u16) -> Resolved<bool> {
     resolve(TABLE, Key::new(bc_major, 0, 0))
 }
 
+/// Whether a `Record.Validate` statement hands Rec on by value as a fresh record on `bc_major` (assumption
+/// `by-value-validate-hand-on`): measured on BC 29 only (corpus PR 2060, open, cells ByValueHandOnView.al,
+/// ByValueHandOnTableProcedure.al and ByValueHandOnEdgeCells.al; its BC 27.5 and 28.5 legs have not run). BC 27 and 28 keep
+/// main's answer until they run, so this is false there on purpose and not a measured `false`. Consumed by `al-vm`
+/// records/by_value_view/hand_on.rs `Session::validate_statement_measured`.
+pub fn by_value_validate_statement_served(bc_major: u16) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), false),
+        (Span::major(29), true),
+    ];
+    resolve(TABLE, Key::new(bc_major, 0, 0))
+}
+
 /// Whether the platform tables of System.app that are `Scope = OnPrem`, internal or removed are known for
 /// this BC major: corpus must-not-compile 0020 to 0024 hold the lists for the symbols of BC 27, and 1240
 /// (`@from 28`, no `@until`) the same 123 tables with the same AL0296 / AL0161 / AL0433 verdicts for BC 28 and

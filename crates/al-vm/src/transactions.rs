@@ -877,7 +877,7 @@ impl Session {
                     let mut e = Box::new(d.error);
                     self.add_top_frame(&mut e);
                     if self.pages.bg_worker.is_none() {
-                        self.rollback_failed_run();
+                        self.rollback_failed_commit();
                     }
                     // No cell of `runner_rollback::statements_kept` has a run that fails at its commit.
                     self.catch_error(*e, TrappedBy::FailedCommit)?;
@@ -971,6 +971,24 @@ impl Session {
             self.commit_world();
         }
         r
+    }
+
+    /// The transaction of an isolated event's subscriber that raised is gone with its writes (corpus
+    /// al-language/codeunits/TestIsolatedEventSubscriberError.al:47, asserted :56), and so are its writes of demo tables
+    /// (al-runner issue 9277). The store and the demo rows are put back as `before` holds them, not rolled back to the last
+    /// commit: the event is isolated only when nothing is pending (`dispatch.rs`).
+    ///
+    /// This end does not pass [`Session::note_tx_end`]: it tells only the record events (al-runner issue 10894 part 3), so
+    /// `tx_log` and `settle_tx_changes` see what they saw before. It is the one transaction end outside that owner, the gap
+    /// ADR-087 names as risk 2 ("an effect that does not reach the log"); moving it there belongs to ADR-087.
+    pub(crate) fn undo_isolated_subscriber(
+        &mut self,
+        before: (al_data::memory::MemStore, crate::records::demo_written::DemoWritten),
+        phase: TxPhase,
+    ) {
+        (self.store, self.demo_written) = before;
+        self.tx.phase = phase;
+        self.cap_tx_end(crate::TxEndOp::Rollback, Some(crate::TxEndBy::IsolatedSubscriber));
     }
 
     /// Makes every change so far durable (and a Truncate of this transaction final).
