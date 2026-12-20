@@ -777,14 +777,35 @@ mod tests {
         }
     }
 
+    /// A where() is held only as a family lists it, whole: kinds that cells measured apart at one count are not served together
+    /// (review of PR 10861, round 5, HIGH 1). The reads are the base shape and the base shape onto a table of the same app.
     #[test]
-    fn a_where_is_held_by_the_kinds_measured_at_its_count() {
-        assert!(where_held("0", &["0", "1:const"]));
-        assert!(!where_held("0", &["1:const"]));
-        assert!(where_held("2:const,filter", &["2:const", "2:filter"]));
-        assert!(!where_held("2:const,field", &["2:const", "1:field"]));
-        assert!(!where_held("many:field", &["many:const", "2:field"]));
-        assert!(!where_held("?", &["0", "1:const"]));
+    fn a_where_is_held_only_as_a_family_lists_it() {
+        let with = |w: &str, apps: Option<&str>| {
+            let mut read: [String; FACTS] = BASE.map(|v| v[0].to_string());
+            read[Where as usize] = w.to_string();
+            if let Some(a) = apps {
+                read[Apps as usize] = a.to_string();
+            }
+            measured_family(&read).is_some()
+        };
+        for (w, apps) in [
+            ("many:filter", None),
+            ("many:field", None),
+            ("many:const,field", None),
+            ("many:const,filter", None),
+            ("2:field", Some("aaa-")),
+            ("many:filter", Some("aaa-")),
+        ] {
+            assert!(!with(w, apps), "{w} {apps:?}: no cell has it");
+        }
+        for (w, apps) in [
+            ("2:const,filter", None),
+            ("many:const,field,filter", None),
+            ("many:field", Some("aaa-")),
+        ] {
+            assert!(with(w, apps), "{w} {apps:?}: a family lists it");
+        }
     }
 
     /// The base shape is a measured cell, so a read of it is served.
