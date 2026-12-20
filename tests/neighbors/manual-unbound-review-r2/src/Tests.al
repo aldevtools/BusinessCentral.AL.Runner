@@ -315,3 +315,129 @@ codeunit 97672 "NMU Translate Twice Unbound"
             Error('differ');
     end;
 }
+
+codeunit 97673 "NMU Page Open Bind Stmt"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Page_Open_Bind_Statement()
+    var
+        Log: Codeunit "NMU Log MC";
+        Subs: Codeunit "NMU Manual Caption";
+        Card: TestPage "NMU Card";
+        First: Text;
+        Second: Text;
+    begin
+        Card.OpenView();
+        Card.Close();
+        BindSubscription(Subs);
+        Second := CaptionClassTranslate('3,Lit cap');
+        UnbindSubscription(Subs);
+    end;
+}
+
+codeunit 97674 "NMU Page Cap Bind Stmt"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Page_Caption_Bind_Statement()
+    var
+        Log: Codeunit "NMU Log MC";
+        Subs: Codeunit "NMU Manual Caption";
+        Card: TestPage "NMU Card";
+        First: Text;
+        Second: Text;
+    begin
+        Card.OpenView();
+        First := Card.ClsCtl.Caption();
+        BindSubscription(Subs);
+        Second := CaptionClassTranslate('3,Lit cap');
+        UnbindSubscription(Subs);
+        Card.Close();
+    end;
+}
+
+codeunit 97675 "NMU Page Open Stmt Unbound"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Page_Open_Statement_Unbound()
+    var
+        Log: Codeunit "NMU Log MC";
+        Subs: Codeunit "NMU Manual Caption";
+        Card: TestPage "NMU Card";
+        First: Text;
+        Second: Text;
+    begin
+        Card.OpenView();
+        Second := CaptionClassTranslate('3,Lit cap');
+        Card.Close();
+    end;
+}
+
+codeunit 97676 "NMU Page Open Bind Other"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Page_Open_Bind_Other_Statement()
+    var
+        Log: Codeunit "NMU Log MC";
+        Subs: Codeunit "NMU Manual Caption";
+        Card: TestPage "NMU Card";
+        First: Text;
+        Second: Text;
+    begin
+        Card.OpenView();
+        Card.Close();
+        BindSubscription(Subs);
+        Second := CaptionClassTranslate('3,Other cap');
+        UnbindSubscription(Subs);
+    end;
+}
+
+codeunit 97677 "NMU Lang Item SaveAs"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Lang_Item_SaveAs()
+    var
+        Log: Codeunit "NMU Log ML";
+        Mode: Codeunit "NMU Mode";
+        TempRow: Record "NMU Row" temporary;
+        OutS: OutStream;
+    begin
+        TempRow.Data.CreateOutStream(OutS);
+        Mode.SetMode(5);
+        Report.SaveAs(Report::"NMU Bind Rep", '', ReportFormat::Pdf, OutS);
+        GlobalLanguage(1033);
+    end;
+}
+
+codeunit 97678 "NMU Lang Item Run"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Lang_Item_Run()
+    var
+        Log: Codeunit "NMU Log ML";
+        Mode: Codeunit "NMU Mode";
+        TempRow: Record "NMU Row" temporary;
+        OutS: OutStream;
+    begin
+        Mode.SetMode(5);
+        Report.Run(Report::"NMU Bind Rep", false, false);
+        GlobalLanguage(1033);
+    end;
+}

@@ -743,9 +743,9 @@ impl Session {
             .any(|i| i.borrow().object as usize == object)
     }
 
-    /// What the manual bindings were when a check read them: a bind or an unbind moves it (`EventState::caption_context_revision`).
+    /// What the manual bindings were when a check read them: only a bind or an unbind moves it (`EventState::binding_revision`).
     pub(crate) fn bound_at(&self) -> BoundAt {
-        BoundAt(self.events.caption_context_revision)
+        BoundAt(self.events.binding_revision)
     }
 
     /// Whether subscriber `u` of an event the runtime does not raise can run in BC: a static one always, a Manual one only
@@ -917,6 +917,7 @@ impl Session {
             self.ensure_initialized(&inst);
             self.forget_page_held(&inst);
             self.events.caption_context_revision += 1;
+            self.events.binding_revision += 1;
             self.events.bindings.push(Binding {
                 instance: Rc::downgrade(&inst),
                 outside_subscriber: self.events.subscriber_stack.is_empty(),
@@ -934,6 +935,7 @@ impl Session {
             if let Some(i) = at {
                 self.events.bindings.remove(i);
                 self.events.caption_context_revision += 1;
+                self.events.binding_revision += 1;
             }
             self.forget_page_held(&inst);
             self.sync_active_instances();

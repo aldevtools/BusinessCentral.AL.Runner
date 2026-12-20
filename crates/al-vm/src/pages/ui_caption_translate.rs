@@ -9,7 +9,8 @@
 //! again; the empty text; a translation that other subscribers (OnResolveCaptionClass, OnAfterCaptionClassResolve) changed
 //! (the order of the events is not observable by the pinned cases). Refused whatever the test can see: a subscriber of a
 //! dependency app other than the System Application's "Caption Class Impl." (compiled or not; a manual one only while bound).
-//! A TestPage control's caption class still refuses (`refuse_caption_class_translate`).
+//! A TestPage control's caption class refuses only while a subscriber can run (`caption_class_translate_refusal`); while a
+//! Manual one is listed but not bound it is translated plainly and its text is recorded (`refuse_caption_class_translate`).
 
 use super::*;
 use crate::events::UI_HELPER_TRIGGERS;
@@ -20,6 +21,25 @@ impl Session {
         match self.caption_class_translate_unrefused(text)? {
             (caption, None) => Ok(caption),
             (_, Some(why)) => unsupported(why),
+        }
+    }
+
+    /// Whether the test can see a subscriber of UI Helper Triggers' CaptionClassTranslate, bound or not.
+    pub(crate) fn ui_helper_caption_subscriber_listed(&self) -> bool {
+        let event = al_ir::CAPTION_CLASS_TRANSLATE.to_ascii_lowercase();
+        let key = crate::events::unraised_key(al_ir::UI_HELPER_CODEUNIT);
+        self.unraised_subscriber_listed(&key, Some(&event), None).is_some()
+    }
+
+    /// Records that `text` was translated in the session language: the one writer of `ui_caption_translated`.
+    pub(crate) fn note_caption_class_translated(&mut self, text: &str) {
+        let language = self.global_language();
+        if !self
+            .ui_caption_translated
+            .iter()
+            .any(|(t, l)| t == text && *l == language)
+        {
+            self.ui_caption_translated.push((text.to_string(), language));
         }
     }
 
@@ -38,7 +58,7 @@ impl Session {
         // the subscriber logs to) changes nothing the test can observe: the translation runs as it did before the event was
         // raised (decided without owner review, 2026-10-19, `Registry::unraised_subscriber`).
         let key = crate::events::unraised_key(al_ir::UI_HELPER_CODEUNIT);
-        if self.unraised_subscriber_listed(&key, Some(&event), None).is_none() {
+        if !self.ui_helper_caption_subscriber_listed() {
             return self.caption_class_translate(text);
         }
         let language = self.global_language();
@@ -55,7 +75,7 @@ impl Session {
         // A Manual subscriber that is not bound runs no event, so the translation is the plain one (`Session::unraised_active`).
         // The text is recorded all the same: translated again once the subscriber is bound it is refused, as on main.
         if self.unraised_subscriber_active(&key, Some(&event), None).is_none() {
-            self.ui_caption_translated.push((text.to_string(), language));
+            self.note_caption_class_translated(text);
             return self.caption_class_translate(text);
         }
         let before = match text.split_once(',') {
@@ -103,7 +123,7 @@ impl Session {
                 );
             }
         }
-        self.ui_caption_translated.push((text.to_string(), language));
+        self.note_caption_class_translated(text);
         Ok(caption)
     }
 }

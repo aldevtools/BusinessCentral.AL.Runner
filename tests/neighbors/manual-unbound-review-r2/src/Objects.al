@@ -114,6 +114,8 @@ report 97641 "NMU Bind Rep"
             column(Num; Number) { }
             trigger OnAfterGetRecord()
             begin
+                if Mode.GetMode() = 5 then
+                    GlobalLanguage(1031);
                 if Mode.GetMode() = 3 then
                     BindSubscription(Subs);
             end;
