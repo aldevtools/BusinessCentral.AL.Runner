@@ -4,7 +4,7 @@
 
 use al_builtins::filter::{FieldFilter, key_cmp};
 use al_builtins::value::Value;
-use al_data::{Row, Scan, StoreError, TableDef, position};
+use al_data::{Row, Scan, StoreError, TableDef, position, position_cmp};
 use std::cmp::Ordering;
 
 /// One row of a listed table. A row that could not be worked out (the declaration says something
@@ -118,6 +118,20 @@ impl Entry {
     }
 }
 
+/// The columns the rows of `assumed_rows` rest on, each once, and the number of different assumptions of those rows.
+fn assumed_summary(
+    assumed: &[Option<al_builtins::assumptions::Assumption>],
+    assumed_rows: &[(u32, Box<[usize]>)],
+) -> (Box<[usize]>, usize) {
+    let mut cols: Vec<usize> = assumed_rows.iter().flat_map(|(_, c)| c.iter().copied()).collect();
+    cols.sort_unstable();
+    cols.dedup();
+    let mut kinds: Vec<_> = assumed_rows.iter().filter_map(|(i, _)| assumed[*i as usize]).collect();
+    kinds.sort_unstable();
+    kinds.dedup();
+    (cols.into_boxed_slice(), kinds.len())
+}
+
 /// Whether a filter keeps exactly one value: `SetRange(F, A)`, `SetRange(F, A, A)` or `SetFilter(F, 'A')`.
 pub(crate) fn single_value(e: &al_builtins::filter::FilterExpr) -> bool {
     use al_builtins::filter::FilterExpr;
@@ -177,6 +191,10 @@ pub(crate) struct Mat {
     unmarked_rows: Vec<u32>,
     /// The rows with columns that rest on their assumption ([`Entry::assuming_in`]), in key order, each with those columns.
     assumed_rows: Vec<(u32, Box<[usize]>)>,
+    /// The columns of `assumed_rows`, each once, and how many different assumptions those rows rest on: a scan that reads
+    /// none of the columns, or has marked every assumption, looks at no more of them (`seen_filtered`).
+    assumed_cols: Box<[usize]>,
+    assumed_kinds: usize,
     /// No row is poisoned. Only then are the values of the key columns all real, so the rows are in the order of
     /// the key and the filters on its leading columns bound a scan (`band`).
     clean: bool,
@@ -264,6 +282,8 @@ thread_local! {
     /// How many rows the bookkeeping of the rows only a lookup by name finds looked at: once per row when the listing is
     /// built ([`Mat::new`]), never per scan ([`Mat::passing`]).
     static NAME_ONLY_ROWS_SCANNED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// How many rows with assumed columns a scan looked at ([`Mat::seen_filtered`]): per scan, not per row of the listing.
+    static ASSUMED_ROWS_LOOKED_AT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 fn passes(row: &Row, filters: &[FieldFilter]) -> bool {
@@ -359,6 +379,7 @@ impl Mat {
         }
         let clean = poison.iter().all(Option::is_none);
         let unknown_cols = unknown_cols(t, &rows, &poison, &name_only);
+        let (assumed_cols, assumed_kinds) = assumed_summary(&assumed, &assumed_rows);
         if assumed.iter().all(Option::is_none) {
             assumed = Vec::new();
         }
@@ -373,6 +394,8 @@ impl Mat {
             assumed,
             unmarked_rows,
             assumed_rows,
+            assumed_cols,
+            assumed_kinds,
             clean,
             unknown_cols,
             key_refusal,
@@ -410,14 +433,20 @@ impl Mat {
     /// first). A real column is one outside the row's assumed ones that holds a value: of a poisoned row only the known key
     /// prefix and the known columns. A filter of the cross-column OR group leaves no row out on its own.
     fn seen_filtered(&self, t: &TableDef, band: std::ops::Range<usize>, filters: &[FieldFilter], order: &[usize]) {
-        if self.assumed_rows.is_empty() {
+        // The usual step reads no assumed column: decided from the listing, not by looking at its rows.
+        if !filters.iter().any(|f| self.assumed_cols.contains(&f.field))
+            && !order.iter().any(|c| self.assumed_cols.contains(c))
+        {
             return;
         }
+        let mut marked: Vec<al_builtins::assumptions::Assumption> = Vec::new();
         let from = self.assumed_rows.partition_point(|(i, _)| (*i as usize) < band.start);
         for (i, cols) in self.assumed_rows[from..]
             .iter()
             .take_while(|(i, _)| (*i as usize) < band.end)
         {
+            #[cfg(test)]
+            ASSUMED_ROWS_LOOKED_AT.with(|n| n.set(n.get() + 1));
             let i = *i as usize;
             let reads_assumed =
                 filters.iter().any(|f| cols.contains(&f.field)) || order.iter().any(|c| cols.contains(c));
@@ -441,6 +470,13 @@ impl Mat {
                 .all(|f| f.expr.matches_checked(&r[f.field]));
             if let (true, Some(Some(a))) = (kept, self.assumed.get(i)) {
                 al_builtins::assumptions::assume(*a);
+                if !marked.contains(a) {
+                    marked.push(*a);
+                }
+                // Another row of an assumption already marked adds nothing.
+                if marked.len() == self.assumed_kinds {
+                    return;
+                }
             }
         }
     }
@@ -458,6 +494,8 @@ impl Mat {
             assumed: self.assumed.clone(),
             unmarked_rows: self.unmarked_rows.clone(),
             assumed_rows: self.assumed_rows.clone(),
+            assumed_cols: self.assumed_cols.clone(),
+            assumed_kinds: self.assumed_kinds,
             clean: self.clean,
             unknown_cols: self.unknown_cols.clone(),
             key_refusal: self.key_refusal.clone(),
@@ -648,7 +686,7 @@ impl Mat {
         let later = |r: &Row| match scan.after {
             None => true,
             Some(a) => {
-                let o = key_cmp(&position(t, scan.key, r), a);
+                let o = position_cmp(t, scan.key, r, a);
                 if scan.ascending {
                     o == Ordering::Greater
                 } else {
@@ -662,7 +700,7 @@ impl Mat {
                 None => 0,
                 Some(a) => self
                     .rows
-                    .partition_point(|r| key_cmp(&position(t, 0, r), a) != Ordering::Greater),
+                    .partition_point(|r| position_cmp(t, 0, r, a) != Ordering::Greater),
             };
             let band = self.band(t, scan.filters);
             self.seen_filtered(t, band.clone(), scan.filters, &t.keys[0]);
@@ -678,7 +716,7 @@ impl Mat {
                 None => self.rows.len(),
                 Some(a) => self
                     .rows
-                    .partition_point(|r| key_cmp(&position(t, 0, r), a) == Ordering::Less),
+                    .partition_point(|r| position_cmp(t, 0, r, a) == Ordering::Less),
             };
             return self.walk(t, band.start..end.min(band.end), false, scan.filters);
         }
@@ -1010,6 +1048,65 @@ mod tests {
         }];
         assert_eq!(m.count(&t, &name).unwrap(), 1);
         assert!(take_hits().contains(&a));
+    }
+
+    /// A page over the Field table steps through 100 000 rows, 20 000 of them assumed in one column (RelationFieldNo): a step
+    /// whose filters and order read no assumed column, or whose filters keep the first assumed row, does not look at the
+    /// other assumed rows (al-runner nightly: a codeunit of the Field table readers took 6.6 s, a step looked at every
+    /// assumed row, so that a walk over the rows was quadratic).
+    #[test]
+    fn a_step_over_many_assumed_rows_does_not_look_at_each_of_them() {
+        use al_builtins::assumptions::{Assumption, take_hits};
+        let a = Assumption::FeatureKeyEnabledModify;
+        let t = table();
+        let m = Mat::new(
+            &t,
+            (1..=5000)
+                .map(|i| {
+                    let e = Entry::ok(row(i, &format!("n{}", i % 7)));
+                    if i % 4 == 0 { e.assuming_in(a, vec![1]) } else { e }
+                })
+                .collect(),
+        );
+        let steps = |filters: &[FieldFilter]| {
+            ASSUMED_ROWS_LOOKED_AT.with(|c| c.set(0));
+            take_hits();
+            let after = position(&t, 0, &row(2000, "x"));
+            assert!(m.next(&t, &scan(filters, Some(&after), true)).unwrap().is_some());
+            (ASSUMED_ROWS_LOOKED_AT.with(|c| c.get()), take_hits().contains(&a))
+        };
+        // No filter, the order by the key: no assumed column is read.
+        assert_eq!(steps(&[]), (0, false));
+        assert_eq!(steps(&[id_filter(1000, 4000)]), (0, false));
+        // A filter on the assumed column that keeps the first assumed row marks it and looks at no other.
+        let name_any = FieldFilter {
+            typed_equal_ends: false,
+            lang: al_builtins::filter::filter_language(),
+            field: 1,
+            expr: FilterExpr::Ne(Value::Text("none".into())),
+            group: 0,
+        };
+        assert_eq!(steps(&[name_any]), (1, true));
+    }
+
+    /// `position_cmp` is `key_cmp` of the position, for the primary key and a secondary one, with a place of any length.
+    #[test]
+    fn position_cmp_is_the_comparison_of_the_position() {
+        let mut t = table();
+        t.keys.push(vec![1]);
+        for key in 0..2 {
+            for (id, name) in [(1, "a"), (2, "b"), (3, "a")] {
+                let r = row(id, name);
+                for at in [
+                    position(&t, key, &row(2, "a")),
+                    position(&t, key, &row(3, "b")),
+                    vec![Value::Integer(2)],
+                    vec![],
+                ] {
+                    assert_eq!(position_cmp(&t, key, &r, &at), key_cmp(&position(&t, key, &r), &at));
+                }
+            }
+        }
     }
 
     /// A listing built from some rows of another keeps their marks: the entry of a row comes back whole.

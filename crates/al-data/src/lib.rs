@@ -299,6 +299,18 @@ pub fn position(t: &TableDef, key: usize, row: &[Value]) -> Vec<Value> {
     t.keys[key].iter().chain(&t.keys[0]).map(|&i| row[i].clone()).collect()
 }
 
+/// `key_cmp(&position(t, key, row), at)` without making the position: the comparison of a scan that looks a row up by its place
+/// in the listing makes one per probe, and a walk over a big listing makes one per row.
+pub fn position_cmp(t: &TableDef, key: usize, row: &[Value], at: &[Value]) -> std::cmp::Ordering {
+    for (&i, y) in t.keys[key].iter().chain(&t.keys[0]).zip(at) {
+        match al_builtins::ops::compare_key_value(&row[i], y).unwrap_or(std::cmp::Ordering::Equal) {
+            std::cmp::Ordering::Equal => continue,
+            o => return o,
+        }
+    }
+    (t.keys[key].len() + t.keys[0].len()).cmp(&at.len())
+}
+
 /// Stores whose whole state can be captured and restored in O(1) (ADR-004).
 pub trait SnapshotStore: Store {
     type Snapshot: Clone;
