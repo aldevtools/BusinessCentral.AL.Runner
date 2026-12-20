@@ -1981,8 +1981,7 @@ impl Session {
                 // (corpus:"Test Table Event Dispatch"/TableEvent_OnAfterRename_Subscriber_FiresWithOldAndNewKeys).
                 let old_fields = old.clone();
                 crate::platform::relation_field_no_readers::renamed(&mut rec.borrow_mut().fields, new.clone());
-                let (xrec, _write_call) = self.write_call_xrec(CallKind::Rename, from_al, rec, old.clone());
-                crate::platform::relation_field_no_readers::xrec_copy(rec, &xrec);
+                let (xrec, _write_call) = self.rename_xrec(from_al, rec, old.clone());
                 // Rename always runs the trigger; RunTrigger is true (docs/probes-needed.md).
                 self.table_event(&t, "onbeforerenameevent", rec, Some(&xrec), true, None)?;
                 self.run_ext_trigger(&t, "OnBeforeRename", rec, Some(&xrec))?;
