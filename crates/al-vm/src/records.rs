@@ -68,7 +68,8 @@ use page_insert_xrec::served_page_xrec_read;
 pub(crate) use running_call_xrec::{WriteTriggerRun, XREC_CHANGED_UNDER_NESTED_VALIDATE, XrecView};
 mod by_value_view;
 mod codeunit_read;
-pub(crate) use by_value_view::{ArgOrigin, ByValueCall, EventArg, RefStep, by_value_mark, primary_view};
+pub(crate) mod row_source;
+pub(crate) use by_value_view::{ByValueCall, EventArg, NextCall, RefStep, by_value_mark, primary_view};
 mod appended_key;
 mod op_inner;
 mod other_company_stale;
@@ -475,7 +476,7 @@ impl Session {
     /// record of no temporary table pays nothing for the mark).
     fn store_of(&mut self, rec: &Rec) -> (&mut MemStore, bool) {
         // A CRM table's rows are its default table connection's (crm.rs).
-        if let Some(name) = self.crm_connection_of(rec)
+        if let Some(name) = self.crm_store_of(rec)
             && let Some(s) = self.crm_stores.get_mut(&name)
         {
             return (&mut s.store, false);
