@@ -33,6 +33,8 @@ pub(crate) fn ui_left_as_new(ui: &UiState) -> bool {
         // Set from the run's session flags before any code runs (`--no-client`), the same in every session of the run.
         clientless: _,
         clientless_login_skipped: _,
+        // Set only around a test codeunit's OnRun (`Session::in_test_onrun`), which install code never is.
+        in_test_onrun: _,
     } = ui;
     // `on`: set from the run's session flags, the same in every session of the run.
     let crate::dev_endpoint_ui::DevEndpointUi { on: _, answered } = dev_endpoint;
@@ -63,6 +65,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         caption_write_guard,
         bg_drain_after_call,
         page_xrec,
+        card_insert,
         modify_record_xrec,
         curr_field_no,
         lenient_bind,
@@ -105,6 +108,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && caption_write_guard.is_none()
         && bg_drain_after_call.is_none()
         && page_xrec.is_none()
+        && card_insert.is_none()
         && modify_record_xrec.is_empty()
         && weaks.none(curr_field_no, |(w, _)| reads::lives(w))
         && !lenient_bind
@@ -216,6 +220,8 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         own_login: _,
         // `Session::mark_identity_reads`: set by al-testrun on a test codeunit's session, never on install code's.
         identity_marks: _,
+        // `Session::mark_binding_reads`: set by al-testrun on a test codeunit's session, never on install code's.
+        binding_marks: _,
     } = &**event_stats;
     vec![
         reads::live_as_new(

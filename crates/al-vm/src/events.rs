@@ -555,14 +555,19 @@ fn by_id_measured(
     id: &str,
     event: &str,
     (found, args): (Option<usize>, &[String]),
-) -> bool {
+) -> Option<ByIdPin> {
     // AppInfo::dependency has two states: a dependency app or the app under test.
     let of_app_under_test = apps.get(o.app as usize).is_some_and(|a| !a.dependency);
+    // The cells of SbiSubscriberByIdTests.al: subscribers of the app under test written with the Skip flags `false, false`, of a
+    // codeunit that is not `EventSubscriberInstance = Manual` (SbiFixtures.al:269-709; the manual subscriber of :348 binds to an own
+    // codeunit's event only, :47).
+    let fixture = of_app_under_test && !flag(args, 4) && !flag(args, 5);
+    let pin = |manual_ok: bool| (fixture && (manual_ok || !is_manual(o))).then_some(ByIdPin::Pinned);
     if platform_by_id_events(kind, id).contains(&event) {
-        return of_app_under_test;
+        return of_app_under_test.then_some(pin(false).unwrap_or(ByIdPin::Assumed));
     }
     if by_id_as_name(apps, o, (kind, id), event).is_some() {
-        return true;
+        return Some(pin(false).unwrap_or(ByIdPin::Assumed));
     }
     let found = found.and_then(|t| heads.get(t));
     let system_application = |p: &ir::ObjectHead| {
@@ -572,11 +577,11 @@ fn by_id_measured(
         && of_app_under_test
         && found.is_some_and(|p| p.id == Some(45) && system_application(p))
     {
-        return ["onresolveautoformat", "onafterresolveautoformat"].contains(&event);
+        return ["onresolveautoformat", "onafterresolveautoformat"]
+            .contains(&event)
+            .then_some(pin(false).unwrap_or(ByIdPin::Assumed));
     }
-    let Some(p) = found.filter(|p| p.kind == kind) else {
-        return false;
-    };
+    let p = found.filter(|p| p.kind == kind)?;
     if kind == ObjKind::Table && other_app_table_event(event) {
         // The app under test's own table (SbiSubscriberByIdTests.al:78), then the measured rows of SbiMsTableTests.al (corpus PR 2079),
         // for a subscriber of a codeunit that is not `EventSubscriberInstance = Manual`, whose table is a table of Microsoft's
@@ -592,11 +597,14 @@ fn by_id_measured(
         let owner_dependency = apps.get(p.app as usize).is_some_and(|a| a.dependency);
         let measured_owner = microsoft || (owner_dependency && (p.app == o.app || of_app_under_test));
         let own_table = p.app == o.app && TABLE_BY_ID_EVENTS.contains(&event);
-        return (of_app_under_test && own_table)
-            || (!is_manual(o) && measured_owner && skip_flags_measured((flag(args, 4), flag(args, 5)), event));
+        if of_app_under_test && own_table {
+            return Some(pin(false).unwrap_or(ByIdPin::Assumed));
+        }
+        return (!is_manual(o) && measured_owner && skip_flags_measured((flag(args, 4), flag(args, 5)), event))
+            .then_some(ByIdPin::Assumed);
     }
     if !of_app_under_test || p.app != o.app {
-        return false;
+        return None;
     }
     let own_event = |attributes: &[&str]| {
         (p.events.iter()).any(|e| {
@@ -604,12 +612,24 @@ fn by_id_measured(
                 && (e.attributes.iter()).any(|a| attributes.iter().any(|n| a.name.eq_ignore_ascii_case(n)))
         })
     };
-    match kind {
-        ObjKind::Codeunit => own_event(&["IntegrationEvent", "BusinessEvent"]),
-        ObjKind::Report => own_event(&["IntegrationEvent"]),
-        ObjKind::Page => ["onopenpageevent", "onaftervalidateevent"].contains(&event),
-        _ => false,
-    }
+    let (measured, manual_ok) = match kind {
+        ObjKind::Codeunit => (own_event(&["IntegrationEvent", "BusinessEvent"]), true),
+        ObjKind::Report => (own_event(&["IntegrationEvent"]), false),
+        ObjKind::Page => (["onopenpageevent", "onaftervalidateevent"].contains(&event), false),
+        _ => (false, false),
+    };
+    measured.then_some(pin(manual_ok).unwrap_or(ByIdPin::Assumed))
+}
+
+/// How far corpus measures a bare-id subscriber shape [`by_id_measured`] accepts.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum ByIdPin {
+    /// The pinned corpus asserts the shape's cell (corpus PR 1466, SbiSubscriberByIdTests.al, on BC 27, 28 and 29): the subscriber runs
+    /// as the name form does, so it marks nothing.
+    Pinned,
+    /// Accepted, but no pinned cell asserts it: the shapes of corpus PR 2079 (a table of another app) and the Skip flags or the
+    /// manual instance of a shape corpus PR 1466 measures with the defaults. The events it receives mark `subscriber-publisher-by-id`.
+    Assumed,
 }
 
 /// The events of a table a bare-id subscriber is measured for (SbiSubscriberByIdTests.al:78, SbiMsTableTests.al:559-:667).
@@ -735,7 +755,7 @@ impl Registry {
                             let Some(found) = reg.publisher_of(heads, (oi, kind), r, a, &event, args.get(3)) else {
                                 continue;
                             };
-                            let measured = by_id.is_some_and(|id| {
+                            let measured = by_id.and_then(|id| {
                                 by_id_measured((heads, &program.apps), o, kind, id, &event, (found, &args))
                             });
                             if reg.list_dependency_platform_by_id(&program.apps, (o, &r.name), (kind, by_id), &event) {
@@ -844,16 +864,13 @@ impl Registry {
                                     });
                             }
                             if let Some(id) = by_id {
-                                let global = kind == ObjKind::Codeunit && is_global_triggers(&target);
-                                if measured {
+                                if measured == Some(ByIdPin::Assumed) {
                                     reg.note_by_id((oi, ri), id, found, &event);
-                                } else if let Some(key) = found.or(global.then_some(reg.global_key)) {
-                                    // Bound to no publisher: raising the event it names refuses.
-                                    reg.has_global_triggers |= global;
-                                    let element = args.get(3).map(|e| unquote(e)).unwrap_or_default();
-                                    let written = with_skip_flags(id, &args);
-                                    reg.refuse_by_id((key, event), element, (oi, o, &r.name), &written);
-                                    continue;
+                                } else if measured.is_none() {
+                                    let global = kind == ObjKind::Codeunit && is_global_triggers(&target);
+                                    if reg.refuse_by_id((found, &event, &args), (oi, o, &r.name), (id, global)) {
+                                        continue;
+                                    }
                                 }
                             }
                             match found {
@@ -1086,17 +1103,22 @@ impl Registry {
     /// [`by_id_measured`] does not cover, as missing for `(publisher key, event)` and `element`: raising the event refuses.
     fn refuse_by_id(
         &mut self,
-        key: (usize, String),
-        element: String,
+        (found, event, args): (Option<usize>, &str, &[String]),
         (oi, o, name): (usize, &ir::ObjectHead, &str),
-        id: &str,
-    ) {
-        self.missing.entry(key).or_default().push(Missing {
-            element,
+        (id, global): (&str, bool),
+    ) -> bool {
+        let Some(key) = found.or(global.then_some(self.global_key)) else {
+            return false;
+        };
+        // Bound to no publisher: raising the event it names refuses.
+        self.has_global_triggers |= global;
+        self.missing.entry((key, event.to_string())).or_default().push(Missing {
+            element: args.get(3).map(|e| unquote(e)).unwrap_or_default(),
             subscriber: format!("{} \"{}\".{}", o.kind, o.name, name),
             from: Some(oi),
-            why: MissingWhy::PublisherByIdNotMeasured(id.to_string(), is_manual(o).then_some(oi)),
+            why: MissingWhy::PublisherByIdNotMeasured(with_skip_flags(id, args), is_manual(o).then_some(oi)),
         });
+        true
     }
 
     /// Subscriber `(object, routine)`, written with the bare publisher id `id` in a shape [`by_id_measured`] covers and bound to
