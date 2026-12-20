@@ -3337,7 +3337,7 @@ pub(super) struct ListView {
 impl ListView {
     pub(super) fn of(r: &al_builtins::value::RecordState) -> ListView {
         ListView {
-            filters: r.filters.clone(),
+            filters: r.filters.to_vec(),
             key: (r.key, r.adhoc.as_ref().map(|(_, f)| f.clone())),
             ascending: r.ascending,
         }
