@@ -114,4 +114,55 @@ codeunit 52920 "NC Tests"
         if T = 0DT then
             Error('no time');
     end;
+
+    [Test]
+    procedure InstallRows_OneRoutineTable_CreatedAt_BeforeSessionLogin()
+    var
+        Row: Record "NC One Log";
+        Latest: DateTime;
+    begin
+        Row.FindSet();
+        repeat
+            if Row.SystemCreatedAt > Latest then
+                Latest := Row.SystemCreatedAt;
+        until Row.Next() = 0;
+        if not (Latest < LoginTime()) then
+            Error('latest row %1, login %2', Latest, LoginTime());
+    end;
+
+    [Test]
+    procedure InstallRows_OneRoutineTable_ModifiedAt_Read()
+    var
+        Row: Record "NC One Log";
+        T: DateTime;
+    begin
+        Row.FindFirst();
+        T := Row.SystemModifiedAt;
+    end;
+
+    [Test]
+    procedure InstallRows_LoginReadFirst_ThenRowTime()
+    var
+        Row: Record "NC One Log";
+        Login: DateTime;
+    begin
+        Login := LoginTime();
+        Row.FindFirst();
+        if not (Row.SystemCreatedAt < Login) then
+            Error('row %1, login %2', Row.SystemCreatedAt, Login);
+    end;
+
+    [Test]
+    procedure InstallRows_LoginReadTwice_AroundARowRead()
+    var
+        Row: Record "NC One Log";
+        First: DateTime;
+        T: DateTime;
+    begin
+        First := LoginTime();
+        Row.FindFirst();
+        T := Row.SystemCreatedAt;
+        if First <> LoginTime() then
+            Error('login changed from %1 to %2', First, LoginTime());
+    end;
 }

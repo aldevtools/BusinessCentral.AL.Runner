@@ -1417,3 +1417,10 @@ Subscription row) when `install_left` accepts the run; a subscriber that writes 
 entries (ADR-028 decision 11) the install code runs again only for an entry whose texts of the resource files it read
 (al-vm `resource_reads.rs`) differ. The decision 7 argument above holds for both paths.
 
+
+## Note 2026-12-20: SystemCreatedAt of install rows is answered, flagged
+
+A2 item d (amendment 3) says a read of `SystemCreatedAt` of a row in a table with unknown install order raises
+`Signal::Unsupported`. That refusal is lifted for `SystemCreatedAt` only: it is answered, flagged by assumption
+`install-row-created-at` (al-runner issue 11009), because the install-session tests of the corpus compare it with the login
+time of the test session, which logs in after the install code ended. `SystemModifiedAt` and `SystemRowVersion` stay refused.

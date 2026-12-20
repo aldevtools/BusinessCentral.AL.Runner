@@ -3,3 +3,7 @@
 NC Tests::InstallRows_LatestCreatedAt_BeforeSessionLogin	ASSUMED install-row-created-at (corpus PR 2395: LTBWSubscriberOrderTests InstallOrder_ThisApp_FiveSubscribersPerCompanyAndPerDatabase pins the latest row time against the session login)
 # Not pinned: the order of two rows of one routine by SystemCreatedAt. A read cannot tell what the test compares, so it is served under the same entry.
 NC Tests::InstallRows_TwoRowsOfOneRoutine_CreatedAtOrder	ASSUMED install-row-created-at (not pinned by corpus PR 2395: named as not covered in the entry text)
+# One install routine in the company part of a dependency app writes NC One Log: it is in no row order. Main does not record the row time, so the Active Session login stays before the row; head moves the login after the latest row time read (IsInstallSessionTests.al:71-74 of corpus b9d177abd).
+NC Tests::InstallRows_OneRoutineTable_CreatedAt_BeforeSessionLogin	ASSUMED install-row-created-at (login after the install rows read; pinned by corpus b9d177abd 75433, not yet in the pin)
+# The login time of the test session is later than the install rows from the start, whether or not a row was read before it.
+NC Tests::InstallRows_LoginReadFirst_ThenRowTime	ASSUMED install-row-created-at (login moved once after install; IsInstallSessionTests.al:71-74 of corpus b9d177abd)

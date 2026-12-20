@@ -42,10 +42,6 @@ impl Session {
                     // Corpus PR 2395 (merged, not pinned): corpus:"LT BW Subscriber Order Tests"/InstallOrder_ThisApp_FiveSubscribersPerCompanyAndPerDatabase,
                     // corpus:"LT IC Install CCT Tests"/XAppAInstall_CanCreateTask_InInstallTriggers.
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::InstallRowCreatedAt);
-                    if let Some(Value::DateTime(v)) = fields.get(pos) {
-                        let seen = &self.events.event_stats.install_row_time_seen;
-                        seen.set(seen.get().max(crate::hostvalues::unix_millis_of_datetime(*v)));
-                    }
                     return None;
                 }
                 Some(format!(

@@ -103,10 +103,11 @@ pub(crate) struct EventStats {
     pub identity_marks: std::cell::Cell<al_builtins::assumptions::HitBits>,
     /// The marks a read of the manual event bindings adds (`Session::mark_binding_reads`, its one writer; held_login.rs).
     pub binding_marks: std::cell::Cell<al_builtins::assumptions::HitBits>,
-    /// The latest SystemCreatedAt of a row install code wrote that this session read, in milliseconds since the Unix
-    /// epoch (0: none; `Session::install_row_order`, its one writer). The session's Active Session row logs in after it:
-    /// the test session logs in after the install code ended (assumption `install-row-created-at`).
-    pub install_row_time_seen: std::cell::Cell<i64>,
+    /// The login time of the test session when install code wrote rows, in milliseconds since the Unix epoch (0: not
+    /// moved; `Session::mark_install_end`, its one writer, once): later than every row the install code stamped, the
+    /// test session logs in after the install code ended. Every reader of the session's login time takes it through
+    /// `Providers::login_ident` (assumption `install-row-created-at`).
+    pub login_after_install: std::cell::Cell<i64>,
 }
 
 /// The apps an install has not reached, and the app whose install runs: the "NAV App Installed App" list leaves them out
@@ -357,6 +358,23 @@ impl Providers {
             media,
             event_index: RefCell::new(None),
             installed_listed: RefCell::default(),
+        }
+    }
+
+    /// The identity of the Session and Active Session rows with their login time after the install rows (`EventStats::login_after_install`): the test
+    /// session logs in after the install code ended (IsInstallSessionTests.al:71-74 of corpus b9d177abd, 75433
+    /// InstallSession_LogSequence_EventsAndInstallCode). Not flagged here: a test that reads the session rows alone sees no
+    /// install time, and 37 corpus tests that read only them would turn from clean to flagged. A test that compares the
+    /// login with the time of an install row reads that time, which is flagged (`Session::install_row_order`). The Server Instance row keeps the session's start: its "Last Active" is in the past
+    /// (corpus:"LT Y21 Env Columns OnPrem"/Y21_ServerInstance_OwnRow).
+    fn login_ident(&self) -> Ident {
+        let after = self.events.login_after_install.get();
+        if after <= self.ident.login_millis {
+            return self.ident.clone();
+        }
+        Ident {
+            login_millis: after,
+            ..self.ident.clone()
         }
     }
 
@@ -617,19 +635,10 @@ impl Providers {
     fn active_session_listing(&self, store: &MemStore, cx: &AccessContext, t: &TableDef) -> Result<Listed, StoreError> {
         self.session_table_read(Virtual::ActiveSession)?;
         let stored = store.stored_rows(cx, t);
-        // The session logged in after the install rows it has read were written (assumption `install-row-created-at`).
-        let seen = self.events.install_row_time_seen.get();
-        if stored.is_empty() && seen < self.ident.login_millis {
+        if stored.is_empty() {
             return self.listed(t, Virtual::ActiveSession);
         }
         let mut entries = self.list_rows(t, Virtual::ActiveSession);
-        if seen >= self.ident.login_millis {
-            let later = Ident {
-                login_millis: seen + 1,
-                ..self.ident.clone()
-            };
-            entries = vec![mat::Entry::ok(identity::active_session_row(t, &later))];
-        }
         entries.extend(stored.into_iter().map(mat::Entry::ok));
         Ok(Listed::Own(Rc::new(mat::Mat::new(t, entries))))
     }
@@ -763,6 +772,10 @@ impl Providers {
         {
             return Ok(Listed::Own(Rc::new(mat::Mat::new(t, self.list_rows(t, kind)))));
         }
+        // The login time moves once, when the install code ends (`login_ident`): rows listed before it are not kept.
+        if matches!(kind, Virtual::Session | Virtual::ActiveSession) {
+            return Ok(Listed::Own(Rc::new(mat::Mat::new(t, self.list_rows(t, kind)))));
+        }
         if let Some(m) = self.listed.borrow().get(&kind) {
             return Ok(m.clone());
         }
@@ -871,8 +884,8 @@ impl Providers {
             Virtual::InstalledApplication => apps::installed_application_rows(self, t),
             Virtual::PublishedApplication => apps::published_application_rows(self, t),
             Virtual::TimeZone => host_tables::time_zone_rows(t, &self.ident),
-            Virtual::Session => vec![mat::Entry::ok(identity::session_row(t, &self.ident))],
-            Virtual::ActiveSession => vec![mat::Entry::ok(identity::active_session_row(t, &self.ident))],
+            Virtual::Session => vec![mat::Entry::ok(identity::session_row(t, &self.login_ident()))],
+            Virtual::ActiveSession => vec![mat::Entry::ok(identity::active_session_row(t, &self.login_ident()))],
             Virtual::ServerInstance => vec![mat::Entry::ok(identity::server_instance_row(t, &self.ident))],
             Virtual::AllObj => objects::all_obj_rows(self, t),
             Virtual::AllObjWithCaption => objects::all_obj_with_caption_rows(self, t),

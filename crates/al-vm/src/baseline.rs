@@ -669,6 +669,11 @@ impl Session {
         // What a test codeunit left is not install code: its last stamp stands, and the clock starts no earlier than it,
         // so stamps stay strictly increasing over the codeunits that carry (ADR-045; the earlier session's clock may
         // have run ahead, `restore_install_left`; the case DLW_G1B_AfterDisabledA of the corpus bump 1210, LgnDisabledLoginWrites.al:470-493).
+        // The test session logs in after the rows install code wrote, whatever the clock the install ran on stamped them
+        // (`EventStats::login_after_install`, assumption `install-row-created-at`).
+        if b.next_row_version > self.restored_row_version {
+            self.events.event_stats.login_after_install.set(b.last_stamp + 1);
+        }
         if b.codeunit_left {
             self.last_stamp = b.last_stamp;
             self.waited_ms += (b.last_stamp - self.now_millis()).max(0);
