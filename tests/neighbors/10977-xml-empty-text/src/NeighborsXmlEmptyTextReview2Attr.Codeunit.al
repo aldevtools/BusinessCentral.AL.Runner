@@ -1,7 +1,7 @@
 codeunit 50798 "NXE Review2 Attr"
 {
     // Round 2 (bot review of head dabe08e5de): an attribute given to AddFirst or AddAfterSelf next to empty strings, in every order and
-    // count, and on elements with every kind of child node. The corpus-pr2410 (branch p1220-probe-train-c) measured
+    // count, and on elements with every kind of child node. The corpus PR 2410 (branch p1220-probe-train-c) measured
     // the same answer on 27.5, 28.5 and 29.0 for each: a statement raises an Argument error, the result used answers No, nothing changes.
     Subtype = Test;
 

@@ -1,7 +1,7 @@
 codeunit 50803 "NXE CreateVsAdd Refused"
 {
-    // Round 3: shapes of Create(Name, Node, ...) that keep main's answer. BC values: corpus-pr2410 (branch p1220-probe-train-c),
-    // tests/al-language/xml/XmlEmptyStringCreateVsAdd.al (corpus-pr2410); BC 27.5, 28.5 and 29.0 the same. A test that is refused or
+    // Round 3: shapes of Create(Name, Node, ...) that keep main's answer. BC values: corpus PR 2410 (branch p1220-probe-train-c),
+    // tests/al-language/xml/XmlEmptyStringCreateVsAdd.al (corpus PR 2410); BC 27.5, 28.5 and 29.0 the same. A test that is refused or
     // fails on both binaries does not differ and has no row.
     Subtype = Test;
 
