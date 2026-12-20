@@ -1,0 +1,1 @@
+Speed only: tables_named answers what its scan answered (al-vm test the_index_answers_what_the_scan_answered compares the two for names, ids, case and non-ASCII); no AL behavior changes.
