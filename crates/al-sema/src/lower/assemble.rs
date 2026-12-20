@@ -634,17 +634,21 @@ pub(crate) fn build_shared<'a>(
         // of the table (corpus:"LT Y Request Page Tests"/SourceTableTemporary_RequestPageRecords_AreNotStored).
         page_temporary[oi] = request_section.as_ref().is_some_and(source_table_temporary);
         // Triggers on the run-changing extensions' request pages in a shape pinned for one app (`ext_request_triggers`).
-        let ext_triggers = pinned.is_none()
-            && super::ext_request_triggers::admitted(ws, oi, &obj, request_section.as_ref(), &exts, &changing_here);
+        let ext_triggers = pinned
+            .is_none()
+            .then(|| {
+                super::ext_request_triggers::admitted(ws, oi, &obj, request_section.as_ref(), &exts, &changing_here)
+            })
+            .flatten();
         let request_page_assumes =
-            Vec::from_iter(super::ext_request_triggers::order_assumption(ws, &exts).filter(|_| ext_triggers));
+            Vec::from_iter(super::ext_request_triggers::order_assumption(ws, &exts).filter(|_| ext_triggers.is_some()));
         page_reasons[oi].extend(super::ext_request_page::reasons(
             ws,
             (&request, request_section.as_ref()),
             (&obj, &l.items),
             &exts,
             &changing_here,
-            pinned.is_some() || ext_triggers,
+            pinned.is_some() || ext_triggers.is_some(),
         ));
         layouts[oi] = Some(request);
         let (order, extension_reasons) =
@@ -664,7 +668,8 @@ pub(crate) fn build_shared<'a>(
             extension_assumes: order.assumes,
             extensions: exts.clone(),
             request_page_ok_only: pinned.is_some(),
-            request_page_ext_triggers: ext_triggers,
+            request_page_ext_triggers: ext_triggers.is_some(),
+            request_page_trace_tables: ext_triggers.unwrap_or_default(),
             request_page_assumes,
         };
         let over = super::shared::over_max_length_with(ws, oi, &exts);

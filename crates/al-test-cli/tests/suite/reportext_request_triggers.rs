@@ -208,3 +208,58 @@ codeunit 50104 "T" {{ Subtype = Test; var L: Codeunit "Log";
     let o = outcomes(&src);
     assert!(matches!(&o[..], [(_, Outcome::Pass)]), "{o:?}");
 }
+
+/// The shared trace of the corpus fixture (corpus:"SH Trace"), named "Log" here: its `Add` writes its table when `WriteTable(true)`
+/// was called. `add` replaces the body of `Add`.
+fn trace_common(add: &str) -> String {
+    format!(
+        r#"
+table 50100 "Row" {{ fields {{ field(1; Id; Integer) {{ }} }} keys {{ key(PK; Id) {{ }} }} }}
+table 50105 "SH Trace Entry" {{ fields {{ field(1; Seq; Integer) {{ AutoIncrement = true; }} field(2; Line; Text[250]) {{ }} }}
+  keys {{ key(PK; Seq) {{ }} }} }}
+codeunit 50101 "Log" {{ SingleInstance = true; var Lines: List of [Text]; AlsoToTable: Boolean; Count: Integer;
+  procedure WriteTable(On: Boolean) begin AlsoToTable := On; end;
+  {add}
+  procedure Take() Result: Text var Line: Text; begin foreach Line in Lines do Result += Line + ';'; Clear(Lines); end; }}
+"#
+    )
+}
+
+const TRACE_ADD: &str = "procedure Add(Line: Text) var Entry: Record \"SH Trace Entry\"; begin Lines.Add(Line);
+    if AlsoToTable then begin Entry.Line := CopyStr(Line, 1, MaxStrLen(Entry.Line)); Entry.Insert(); end; end;";
+
+fn trace_outcome(add: &str, body: &str) -> Outcome {
+    let src = format!(
+        "{}{}{}{}",
+        trace_common(add),
+        report(VALIDATE, ""),
+        extension(PINNED_RP),
+        tests(body)
+    );
+    let o = outcomes(&src);
+    let [(_, outcome)] = &o[..] else { panic!("{o:?}") };
+    outcome.clone()
+}
+
+/// Corpus: "RXO Order Probe"/One_Run_SetBaseFieldThenOk, "W3 RpExt Probe"/Run_ExtensionControls_ReachTheVariablesAndTheRunIsUnchanged,
+/// "LT Y64 LP Tests"/Y64_ReportExt_RequestPageAndExtensionLocals: the triggers log through the shared trace.
+#[test]
+fn the_shared_trace_add_runs_with_its_table_off() {
+    let o = trace_outcome(TRACE_ADD, STATIC_RUN);
+    assert!(matches!(o, Outcome::Pass), "{o:?}");
+}
+
+#[test]
+fn a_write_to_the_shared_traces_table_while_the_page_is_open_refuses() {
+    let body = format!("L.WriteTable(true); {STATIC_RUN}");
+    refused(
+        &trace_outcome(TRACE_ADD, &body),
+        "a write to the shared trace's table while the page is open",
+    );
+}
+
+#[test]
+fn another_add_body_keeps_the_refusal() {
+    let other = TRACE_ADD.replace("Lines.Add(Line);", "Lines.Add(Line); Count += 1;");
+    refused(&trace_outcome(&other, STATIC_RUN), TRIGGER_REFUSAL);
+}
