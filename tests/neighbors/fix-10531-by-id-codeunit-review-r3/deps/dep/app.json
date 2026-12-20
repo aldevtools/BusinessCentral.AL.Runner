@@ -1,0 +1,14 @@
+{
+ "id": "10531cd0-0000-4000-8000-00000000aa02",
+ "name": "NB R3 aa Dep",
+ "publisher": "Neighbor 10531 R3 Dep",
+ "version": "1.0.0.0",
+ "platform": "27.0.0.0",
+ "runtime": "15.0",
+ "target": "OnPrem",
+ "idRanges": [ { "from": 50750, "to": 50799 } ],
+ "dependencies": [
+  { "id": "63ca2fa4-4f03-4f2b-a480-172fef340d3f", "name": "System Application", "publisher": "Microsoft", "version": "27.0.0.0" },
+  { "id": "437dbf0e-84ff-417a-965d-ed2bb9650972", "name": "Base Application", "publisher": "Microsoft", "version": "27.0.0.0" }
+ ]
+}

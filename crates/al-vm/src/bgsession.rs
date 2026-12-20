@@ -102,6 +102,9 @@ impl Session {
                     self.note_row_code_read();
                     let rows = self.store_for(&rc)?.clone();
                     self.temps.insert(to, rows);
+                    if let Some(from) = rc.borrow().temp_id.as_ref().map(|t| t.id()) {
+                        self.relation_field_no_stored.copy_table(from, to);
+                    }
                 }
                 Some(copy)
             }
