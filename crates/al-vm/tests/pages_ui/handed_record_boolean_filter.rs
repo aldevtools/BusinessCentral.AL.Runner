@@ -314,6 +314,19 @@ codeunit 50142 T
         exit(P."Entry No.".Value());
     end;
 
+    procedure CardLandedSetFilter(First: Text; Second: Text): Text
+    var E: Record "Bool Rec Entry"; P: TestPage "Bool Rec Card";
+    begin
+        E."Entry No." := 1; E.Open := false; E.Insert();
+        E."Entry No." := 2; E.Open := true; E.Insert();
+        P.OpenView();
+        P.SetOpen.Invoke();
+        P.Filter.SetFilter(Open, First);
+        if Second <> '' then
+            P.Filter.SetFilter(Open, Second);
+        exit(P.Filter.GetFilter(Open));
+    end;
+
     procedure CardActionAfterAFilter(): Text
     var E: Record "Bool Rec Entry"; P: TestPage "Bool Rec Card";
     begin
@@ -1154,4 +1167,38 @@ fn a_selection_filter_written_into_rec_reads_as_main_reads_it() {
     take_hits();
     assert_eq!(text(run_in(SRC, "T", "SelectionFilterIntoRec")), "Yes");
     assert!(!take_hits().contains(&Assumption::TestFilterViewFilterNumber));
+}
+
+/// Runs `CardLandedSetFilter` and returns the GetFilter text and whether the Flag read was served as 0.
+fn landed_set_filter(first: &str, second: &str) -> (String, bool) {
+    use al_builtins::value::Value;
+    take_hits();
+    let r = al_testkit::run_with(
+        SRC,
+        "T",
+        "CardLandedSetFilter",
+        vec![Value::Text(first.into()), Value::Text(second.into())],
+    )
+    .map(|(v, _)| v);
+    let t = text(r);
+    (t, take_hits().contains(&Assumption::CardActionFilteredRowLands))
+}
+
+#[test]
+fn a_landed_card_reads_a_number_after_the_first_set_filter_zero_or_one_over_the_landing_flag_filter() {
+    // HandedFilterCardLanding.al:1999 and :2016 `sf-flag0`, :2000 and :2017 `sf-flag1`: BC reads 0 and 1, main's code reads No and Yes.
+    assert_eq!(landed_set_filter("0", "").0, "0");
+    assert_eq!(landed_set_filter("1", "").0, "1");
+}
+
+#[test]
+fn a_landed_card_keeps_mains_read_for_every_other_set_filter_text_and_order() {
+    // Not measured: '', 'No', '1' then '0', '0' twice, '' then '0' (main's read: the filter text).
+    for (a, b) in [("", ""), ("No", ""), ("1", "0"), ("0", "0"), ("", "0")] {
+        let (t, _) = landed_set_filter(a, b);
+        assert!(
+            t != "0" && t != "1",
+            "{a:?} then {b:?} must not be served by the landing rule"
+        );
+    }
 }

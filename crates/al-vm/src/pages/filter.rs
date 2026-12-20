@@ -26,11 +26,6 @@ impl Session {
             // (corpus:"LT Y28 Collapsed Tree Tests"/Y28_CollapsedOpenAndWalk#'testpage-filter-indent' Y28_CollapsedOpenAndWalk `testpage-filter-indent` reads ``, `apply_tree_cut`).
             PageMethod::GetFilter => {
                 let pos = field_arg(args, 0)?;
-                self.refuse_get_filter_after_card_set_filter(
-                    st,
-                    pos,
-                    matches!(table.fields[pos].ty, al_builtins::value::RtType::Boolean),
-                )?;
                 self.refuse_link_filter_of_unsaved_host(st, pos)?;
                 let first = rec
                     .borrow()
@@ -49,6 +44,9 @@ impl Session {
                     return unsupported(
                         "TestFilter.GetFilter on a page whose OnOpenPage left FilterGroup(-1) filters (not pinned)",
                     );
+                }
+                if let Some(t) = self.card_landed_flag_number_read(st, pos, first.as_ref()) {
+                    return Ok(Value::Text(t.into()));
                 }
                 // A filter on a Boolean, Option or Enum field of the measured routes reads as its number (`filter_reading.rs`).
                 if let Some(t) = first.as_ref().and_then(|f| self.filter_reading_text(st, &table, f)) {
@@ -153,11 +151,17 @@ impl Session {
             }
             PageMethod::SetFilter => {
                 let pos = field_arg(args, 0)?;
-                self.note_card_set_filter(st, pos);
                 let text = match args.get(1) {
                     Some(Value::Text(t) | Value::Code(t)) => t.clone(),
                     other => return unsupported(format!("TestFilter.SetFilter with {}", other.describe())),
                 };
+                self.note_card_set_filter(
+                    st,
+                    &rec,
+                    pos,
+                    matches!(table.fields[pos].ty, al_builtins::value::RtType::Boolean),
+                    &text,
+                );
                 let ty = table.fields[pos].ty.clone();
                 // An Option field with an OptionCaption reads the captions the test client shows; a member's name applies
                 // nothing (`filter_reading.rs`).

@@ -807,13 +807,13 @@ pub struct PageState {
     /// move reads next is not pinned (corpus:"LT PnG Show Row"/NonEmptyListInsertViaRec `first-after` reads
     /// nothing, the Next after it reads the row it lands on twice); a move is refused.
     pub action_landed_on_new_row: bool,
-    /// An action's filter landed a Card on another row (`card_action_landing.rs`): the calls that follow run main's code; the mark serves `refuse_get_filter_after_card_set_filter`.
+    /// An action's filter landed a Card on another row (`card_action_landing.rs`): the calls that follow run main's code; the mark serves `card_landed_flag_number_read`.
     /// Cleared when the page opens again (`forget_flags_at_reopen`) and when it closes (`mark_closed`): a reopened variable is a fresh page.
     pub(in crate::pages) card_landed: bool,
     /// The fields a `Filter.SetFilter` of the test filtered on the page: no landing starts after one (`card_action_start`), and the
-    /// `Filter.GetFilter` of a Boolean one on a Card the landing moved is refused (`Session::refuse_get_filter_after_card_set_filter`).
+    /// `Filter.GetFilter` of a Boolean one reads 0 or 1 after the first SetFilter '0' or '1' over the landing's Flag filter (the bool, `Session::card_landed_flag_number_read`).
     /// Cleared with `card_landed`.
-    pub(in crate::pages) card_set_filter_fields: Vec<usize>,
+    pub(in crate::pages) card_set_filter_fields: Vec<(usize, bool)>,
     /// The action of a tree part that showed no row left rows and the part read them (al-vm `pages/part_tree_typed.rs`
     /// `land_empty_tree_part_after_action`); read and cleared by `action_invoke`.
     pub empty_tree_part_landed: bool,

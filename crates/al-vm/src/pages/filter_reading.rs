@@ -115,7 +115,7 @@ fn number(v: &Value) -> Option<i64> {
 }
 
 /// The number text of one token: `1`, `0..1`, `<>10` (HFS:988-:1311, HPF:1179, :2736).
-fn number_text(expr: &FilterExpr) -> Option<String> {
+pub(super) fn number_text(expr: &FilterExpr) -> Option<String> {
     match expr {
         FilterExpr::Eq(v) => number(v).map(|n| n.to_string()),
         FilterExpr::Range(Some(a), Some(b)) => match (number(a)?, number(b)?) {
