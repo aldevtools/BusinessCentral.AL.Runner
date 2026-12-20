@@ -167,9 +167,7 @@ fn sessions_of_one_key_hold_the_same_after_the_raised_login() {
     }
     assert_eq!(
         check_line(&engine).as_deref(),
-        Some(
-            "login replay check: 3 sessions over 1 keys (a key seen before: 2 sessions, 66%), 2 compared, 0 differ"
-        )
+        Some("login replay check: 3 sessions over 1 keys (a key seen before: 2 sessions, 66%), 2 compared, 0 differ")
     );
     // What the login wrote is in the state compared: the subscriber's row (77400 + 1).
     let firsts = crate::login_replay::check(&engine).firsts();
@@ -187,9 +185,7 @@ fn another_test_codeunit_shares_the_key_when_the_login_did_not_read_it() {
     run(&engine, &l, "RPL Tests B");
     assert_eq!(
         check_line(&engine).as_deref(),
-        Some(
-            "login replay check: 2 sessions over 1 keys (a key seen before: 1 sessions, 50%), 1 compared, 0 differ"
-        )
+        Some("login replay check: 2 sessions over 1 keys (a key seen before: 1 sessions, 50%), 1 compared, 0 differ")
     );
 }
 
@@ -206,9 +202,7 @@ fn an_entrys_resource_text_is_part_of_the_key_and_changes_what_the_login_leaves(
     run(&engine, &l, "RPL Tests A");
     assert_eq!(
         check_line(&engine).as_deref(),
-        Some(
-            "login replay check: 3 sessions over 2 keys (a key seen before: 1 sessions, 33%), 1 compared, 0 differ"
-        )
+        Some("login replay check: 3 sessions over 2 keys (a key seen before: 1 sessions, 33%), 1 compared, 0 differ")
     );
     let firsts = crate::login_replay::check(&engine).firsts();
     // Named by where it differs, never by the value (77401 against 77404).
@@ -291,9 +285,7 @@ fn another_session_flag_or_license_is_another_key() {
     run(&engine, &l, "RPL Tests A");
     assert_eq!(
         check_line(&engine).as_deref(),
-        Some(
-            "login replay check: 5 sessions over 4 keys (a key seen before: 1 sessions, 20%), 1 compared, 0 differ"
-        )
+        Some("login replay check: 5 sessions over 4 keys (a key seen before: 1 sessions, 20%), 1 compared, 0 differ")
     );
 }
 
@@ -591,7 +583,14 @@ fn two_backings_that_do_not_say_who_they_are_are_never_one_key() {
         *s.store_mut() = store.with_backing(std::rc::Rc::new(Unnamed));
         // At rest, as a test session is before its login: SQL counters not at rest have no comparable form (no key).
         s.commit_transaction();
-        crate::login_replay::Key::of(&mut s, (TestIsolation::Codeunit, false), Default::default(), &[], Some(false)).expect("a key")
+        crate::login_replay::Key::of(
+            &mut s,
+            (TestIsolation::Codeunit, false),
+            Default::default(),
+            &[],
+            Some(false),
+        )
+        .expect("a key")
     };
     assert_ne!(key(), key());
 }
@@ -764,7 +763,9 @@ fn planted(plant: &str, base: &str, others: &[&str]) -> Vec<Planted> {
             check.note(&engine, missed(), state.clone());
             let line = check.line().unwrap();
             let (base, other) = (&firsts[0].1.state_lines().lines, &state.state_lines().lines);
-            let first = (base.iter().zip(other)).find(|(a, b)| a != b).map(|(a, _)| a.to_string());
+            let first = (base.iter().zip(other))
+                .find(|(a, b)| a != b)
+                .map(|(a, _)| a.to_string());
             (line, crate::login_replay::differences(&firsts[0].1, state), first)
         })
         .collect()

@@ -392,15 +392,22 @@ fn run_login(
     // session that opens the company is checked or recorded.
     // The test codeunit is read by content here: `login::decide`'s answer is a field of the key (`Key::login_raise`).
     let raised = || {
-        (session.test_object_by_content())
-            .and_then(|t| crate::login::raised(&engine, lowered, t, crate::login::watched(session, disabled), after_refusal))
+        (session.test_object_by_content()).and_then(|t| {
+            crate::login::raised(
+                &engine,
+                lowered,
+                t,
+                crate::login::watched(session, disabled),
+                after_refusal,
+            )
+        })
     };
     // No key (a value with no comparable form, a row with no byte form): the session runs its login, counted below
     // when the login is raised.
     let login_raise = (check || flags.login_replay()).then(raised).flatten();
-    let (key, no_key) = match (check || login_raise.is_some()).then(|| {
-        crate::login_replay::Key::of(session, (isolation, scratch.hub), flags, skipped_installs, login_raise)
-    }) {
+    let (key, no_key) = match (check || login_raise.is_some())
+        .then(|| crate::login_replay::Key::of(session, (isolation, scratch.hub), flags, skipped_installs, login_raise))
+    {
         Some(Ok(key)) => (Some(key), None),
         Some(Err(no_key)) => (None, Some(no_key)),
         None => (None, None),

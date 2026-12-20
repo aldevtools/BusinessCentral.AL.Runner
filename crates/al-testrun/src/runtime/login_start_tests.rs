@@ -209,12 +209,18 @@ fn a_start_holds_the_test_codeunit_only_when_the_open_read_it() {
     };
     let mut session = target(&engine);
     session.enter_test_object(3);
-    assert!(found(&session, &key4), "nothing read the codeunit: another codeunit finds it");
+    assert!(
+        found(&session, &key4),
+        "nothing read the codeunit: another codeunit finds it"
+    );
     assert_eq!(session.test_object_by_content(), Some(3));
     assert!(!session.test_object_was_read(), "reading by content is not a read");
     assert_eq!(session.test_object(), Some(3));
     assert!(session.test_object_was_read());
-    assert!(!found(&session, &key4), "the login read the codeunit: another codeunit does not find it");
+    assert!(
+        !found(&session, &key4),
+        "the login read the codeunit: another codeunit does not find it"
+    );
     assert!(found(&session, &key3), "the same codeunit does");
     session.enter_test_object(3);
     assert!(found(&session, &key4), "entering a codeunit clears the note");
@@ -688,7 +694,14 @@ fn the_image_line_reports_the_kept_bytes_and_the_nodes_per_kind() {
 /// test session's are before its login; a session whose counters are not has no comparable form and no key).
 fn key_skipping(engine: &Arc<Engine>, skipped: &[al_vm::SkippedInstall]) -> Key {
     let mut session = target(engine);
-    Key::of(&mut session, Default::default(), SessionFlags::default(), skipped, Some(false)).expect("a key")
+    Key::of(
+        &mut session,
+        Default::default(),
+        SessionFlags::default(),
+        skipped,
+        Some(false),
+    )
+    .expect("a key")
 }
 
 // The open runs under the watch of the skipped installs, whose hit marks or refuses: another list is another key.
@@ -729,7 +742,14 @@ fn another_session_id_is_another_key() {
         });
         let mut session = al_vm::Session::with_host(engine.clone(), host);
         session.commit_transaction();
-        Key::of(&mut session, Default::default(), SessionFlags::default(), &[], Some(false)).expect("a key")
+        Key::of(
+            &mut session,
+            Default::default(),
+            SessionFlags::default(),
+            &[],
+            Some(false),
+        )
+        .expect("a key")
     };
     assert_eq!(key_in(Some(1001)), key_in(Some(1001)), "GUARD");
     assert_ne!(key_in(None), key_in(Some(1001)));
@@ -752,7 +772,14 @@ fn a_session_with_a_value_of_no_comparable_form_before_its_login_has_no_key() {
     let (engine, _) = compiled_with(&format!("{MAIN}{OPAQUE_INSIDE}{OPAQUE_BEFORE}"));
     let mut session = target(&engine);
     assert!(
-        Key::of(&mut session, Default::default(), SessionFlags::default(), &[], Some(false)).is_ok(),
+        Key::of(
+            &mut session,
+            Default::default(),
+            SessionFlags::default(),
+            &[],
+            Some(false)
+        )
+        .is_ok(),
         "GUARD: a new session has a key"
     );
     assert!(session.run_codeunit_by_id(77490).is_ok());
@@ -762,7 +789,13 @@ fn a_session_with_a_value_of_no_comparable_form_before_its_login_has_no_key() {
         "GUARD: the holder has no comparable form"
     );
     assert!(matches!(
-        Key::of(&mut session, Default::default(), SessionFlags::default(), &[], Some(false)),
+        Key::of(
+            &mut session,
+            Default::default(),
+            SessionFlags::default(),
+            &[],
+            Some(false)
+        ),
         Err(crate::login_replay::NoKey::NotComparable(_))
     ));
 }
@@ -1007,7 +1040,14 @@ fn a_session_the_gate_refuses_runs_its_login_and_is_counted() {
 fn numbered_key(engine: &Arc<Engine>, n: i32) -> Key {
     let mut session = target(engine);
     session.set_work_date(1000 + n);
-    Key::of(&mut session, Default::default(), SessionFlags::default(), &[], Some(false)).expect("a key")
+    Key::of(
+        &mut session,
+        Default::default(),
+        SessionFlags::default(),
+        &[],
+        Some(false),
+    )
+    .expect("a key")
 }
 
 /// [`numbered_key`] as a start is kept under it: by a session that read no resource file.
@@ -1304,7 +1344,14 @@ fn the_numbers_mark_the_runner_sets_is_another_key_and_the_thaw_keeps_the_target
         if let Some(why) = mark {
             session.mark_numbers_unmeasured(std::rc::Rc::from(why));
         }
-        Key::of(&mut session, Default::default(), SessionFlags::default(), &[], Some(false)).expect("a key")
+        Key::of(
+            &mut session,
+            Default::default(),
+            SessionFlags::default(),
+            &[],
+            Some(false),
+        )
+        .expect("a key")
     };
     assert_eq!(key_of(None), key_of(None), "GUARD");
     assert_ne!(key_of(None), key_of(Some("an earlier codeunit took numbers")));
@@ -1351,7 +1398,9 @@ fn a_tables_digest_is_kept_per_state_and_a_write_makes_another() {
     };
     assert!(session.store_mut().insert(&cx, &table, row(1)).is_ok());
     session.commit_transaction();
-    let key = |s: &mut al_vm::Session| Key::of(s, Default::default(), SessionFlags::default(), &[], Some(false)).expect("a key");
+    let key = |s: &mut al_vm::Session| {
+        Key::of(s, Default::default(), SessionFlags::default(), &[], Some(false)).expect("a key")
+    };
     let first = key(&mut session);
     assert_eq!(
         key(&mut session),

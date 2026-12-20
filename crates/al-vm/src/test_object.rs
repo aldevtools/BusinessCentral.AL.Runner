@@ -114,7 +114,9 @@ mod tests {
                     dirs.push(p);
                 } else if p.extension().is_some_and(|x| x == "rs") {
                     let text = std::fs::read_to_string(&p).unwrap();
-                    let uses = ["by_content()", ".park()", ".restore("].iter().any(|n| text.contains(n))
+                    let uses = ["by_content()", ".park()", ".restore("]
+                        .iter()
+                        .any(|n| text.contains(n))
                         && text.contains("test_object");
                     if uses {
                         found.push(p.strip_prefix(&src).unwrap().to_string_lossy().replace('\\', "/"));

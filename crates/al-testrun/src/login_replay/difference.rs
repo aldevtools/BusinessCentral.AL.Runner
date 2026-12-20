@@ -322,7 +322,10 @@ mod tests {
             Cell::Value(v) => v.clone(),
             Cell::Blob(_) => unreachable!(),
         };
-        assert!(Arc::ptr_eq(&cell(&a[1]), &cell(&b[1])), "the equal cell of a row kept is shared");
+        assert!(
+            Arc::ptr_eq(&cell(&a[1]), &cell(&b[1])),
+            "the equal cell of a row kept is shared"
+        );
         let x = kept.lines(vec!["single 1".into(), "counters 1".into()]);
         let y = kept.lines(vec!["single 1".into(), "counters 2".into()]);
         assert!(Arc::ptr_eq(&x[0], &y[0]));

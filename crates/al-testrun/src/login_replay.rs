@@ -266,16 +266,17 @@ impl StartKey {
     /// `key` with what `session` read up to now (after its login).
     pub(crate) fn of(key: Key, session: &Session) -> StartKey {
         let read = al_vm::TextsRead::now(session.resource_reads(), &session.engine);
-        let codeunit = session.test_object_was_read().then(|| session.test_object_by_content()).flatten();
+        let codeunit = session
+            .test_object_was_read()
+            .then(|| session.test_object_by_content())
+            .flatten();
         StartKey { key, read, codeunit }
     }
 
     /// Whether a session of `key` on `engine` finds this: the same base key, the texts of the files read the same now,
     /// and, when the login read the test codeunit, the same codeunit.
     pub(crate) fn fits(&self, key: &Key, engine: &Engine) -> bool {
-        self.key == *key
-            && self.codeunit.is_none_or(|c| key.test_codeunit.0 == Some(c))
-            && self.read.same_now(engine)
+        self.key == *key && self.codeunit.is_none_or(|c| key.test_codeunit.0 == Some(c)) && self.read.same_now(engine)
     }
 
     /// `key` of a session that read no resource file: it is found under any texts (tests plant what a key that missed the
@@ -283,7 +284,11 @@ impl StartKey {
     #[cfg(test)]
     pub(crate) fn reading_nothing(key: Key) -> StartKey {
         let read = Default::default();
-        StartKey { key, read, codeunit: None }
+        StartKey {
+            key,
+            read,
+            codeunit: None,
+        }
     }
 
     /// [`Key::differs_in`], with `resources` when the files read or their texts differ.
@@ -1217,7 +1222,9 @@ mod tests {
                     dirs.push(p);
                 } else if p.extension().is_some_and(|x| x == "rs")
                     && !p.to_string_lossy().ends_with("_tests.rs")
-                    && std::fs::read_to_string(&p).unwrap().contains(".test_object_by_content()")
+                    && std::fs::read_to_string(&p)
+                        .unwrap()
+                        .contains(".test_object_by_content()")
                 {
                     found.push(p.strip_prefix(&src).unwrap().to_string_lossy().replace('\\', "/"));
                 }

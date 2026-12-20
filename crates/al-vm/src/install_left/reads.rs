@@ -174,7 +174,9 @@ impl Session {
             }),
             value(!self.hub_disabled, "hub_disabled", |s| s.hub_disabled.canon()),
             value(self.blob_saves.is_default(), "blob_saves", |s| s.blob_saves.canon()),
-            value(self.test_object_by_content().is_none(), "test_object", |s| s.test_object_by_content().canon()),
+            value(self.test_object_by_content().is_none(), "test_object", |s| {
+                s.test_object_by_content().canon()
+            }),
             value(self.http_policy.is_none(), "http_policy", |s| s.http_policy.canon()),
             value(self.tdd_reached.is_empty(), "tdd_reached", |s| s.tdd_reached.canon()),
             value(self.media.objects.borrow().is_empty(), "media.objects", |s| {
