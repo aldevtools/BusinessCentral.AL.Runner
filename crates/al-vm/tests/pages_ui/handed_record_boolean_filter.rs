@@ -314,16 +314,39 @@ codeunit 50142 T
         exit(P."Entry No.".Value());
     end;
 
-    procedure CardLandedSetFilter(First: Text; Second: Text): Text
+    procedure CardLandedSetFilter(First: Text; Second: Text; Chain: Text; Action: Boolean): Text
     var E: Record "Bool Rec Entry"; P: TestPage "Bool Rec Card";
     begin
         E."Entry No." := 1; E.Open := false; E.Insert();
         E."Entry No." := 2; E.Open := true; E.Insert();
+        E."Entry No." := 3; E.Open := false; E.Insert();
         P.OpenView();
-        P.SetOpen.Invoke();
+        if Action then
+            P.SetOpen.Invoke();
         P.Filter.SetFilter(Open, First);
         if Second <> '' then
             P.Filter.SetFilter(Open, Second);
+        case Chain of
+            'invoke':
+                P.SetOpen.Invoke();
+            'id':
+                P.Filter.SetFilter("Entry No.", '2..4');
+            'first':
+                if P.First() then;
+            'last':
+                if P.Last() then;
+            'previous':
+                if P.Previous() then;
+            'goto':
+                P.GoToKey(1);
+            'value':
+                if P."Entry No.".Value() = '' then;
+            'reopen':
+                begin
+                    P.Close();
+                    P.OpenView();
+                end;
+        end;
         exit(P.Filter.GetFilter(Open));
     end;
 
@@ -1169,36 +1192,59 @@ fn a_selection_filter_written_into_rec_reads_as_main_reads_it() {
     assert!(!take_hits().contains(&Assumption::TestFilterViewFilterNumber));
 }
 
-/// Runs `CardLandedSetFilter` and returns the GetFilter text and whether the Flag read was served as 0.
-fn landed_set_filter(first: &str, second: &str) -> (String, bool) {
+/// Runs `CardLandedSetFilter`: the GetFilter text and whether the landing assumption ran.
+fn landed_set_filter(first: &str, second: &str, chain: &str, action: bool) -> String {
     use al_builtins::value::Value;
     take_hits();
-    let r = al_testkit::run_with(
-        SRC,
-        "T",
-        "CardLandedSetFilter",
-        vec![Value::Text(first.into()), Value::Text(second.into())],
-    )
-    .map(|(v, _)| v);
-    let t = text(r);
-    (t, take_hits().contains(&Assumption::CardActionFilteredRowLands))
+    let args = vec![
+        Value::Text(first.into()),
+        Value::Text(second.into()),
+        Value::Text(chain.into()),
+        Value::Boolean(action),
+    ];
+    text(al_testkit::run_with(SRC, "T", "CardLandedSetFilter", args).map(|(v, _)| v))
 }
 
 #[test]
 fn a_landed_card_reads_a_number_after_the_first_set_filter_zero_or_one_over_the_landing_flag_filter() {
     // HandedFilterCardLanding.al:1999 and :2016 `sf-flag0`, :2000 and :2017 `sf-flag1`: BC reads 0 and 1, main's code reads No and Yes.
-    assert_eq!(landed_set_filter("0", "").0, "0");
-    assert_eq!(landed_set_filter("1", "").0, "1");
+    assert_eq!(landed_set_filter("0", "", "", true), "0");
+    assert_eq!(landed_set_filter("1", "", "", true), "1");
 }
 
 #[test]
-fn a_landed_card_keeps_mains_read_for_every_other_set_filter_text_and_order() {
-    // Not measured: '', 'No', '1' then '0', '0' twice, '' then '0' (main's read: the filter text).
-    for (a, b) in [("", ""), ("No", ""), ("1", "0"), ("0", "0"), ("", "0")] {
-        let (t, _) = landed_set_filter(a, b);
-        assert!(
-            t != "0" && t != "1",
-            "{a:?} then {b:?} must not be served by the landing rule"
-        );
+fn a_landed_card_keeps_mains_exact_read_for_every_other_text_and_order() {
+    for (a, b, want) in [
+        ("", "", ""),
+        ("No", "", "No"),
+        ("1", "0", "No"),
+        ("0", "0", "No"),
+        ("", "0", "No"),
+        ("0", "1", "Yes"),
+    ] {
+        assert_eq!(landed_set_filter(a, b, "", true), want, "{a:?} then {b:?}");
     }
+}
+
+#[test]
+fn a_landed_card_keeps_mains_read_when_anything_comes_between_the_set_filter_and_the_get_filter() {
+    // No cell measures a second action, a second filter, a move or a read in between: the read is main's text.
+    for (chain, want) in [
+        ("invoke", "Yes"),
+        ("id", "No"),
+        ("first", "No"),
+        ("last", "No"),
+        ("previous", "No"),
+        ("goto", "No"),
+        ("value", "No"),
+        ("reopen", ""),
+    ] {
+        assert_eq!(landed_set_filter("0", "", chain, true), want, "chain {chain}");
+    }
+}
+
+#[test]
+fn a_card_that_did_not_land_keeps_mains_read_after_set_filter() {
+    assert_eq!(landed_set_filter("0", "", "", false), "No");
+    assert_eq!(landed_set_filter("1", "", "", false), "Yes");
 }

@@ -366,6 +366,10 @@ impl Session {
     }
 
     pub(super) fn test_page_op(&mut self, method: PageOp, st: &St, args: &mut [Value]) -> Result<Value, Signal> {
+        // Taking the `Filter` handle is the step before a SetFilter or GetFilter, not something that happens in between.
+        if method.method() != PageMethod::Filter {
+            self.card_number_read_ends(st);
+        }
         let name = self.refuse_after_request_new(st, method.method())?;
         if method.recv() == PageRecv::TestPart && st.borrow().link_validate_failed {
             // corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last_KeyValidateErrors `last = ok No`, `log-last` empty.

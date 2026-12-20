@@ -15,6 +15,17 @@ impl Session {
 
     /// The `TestFilter.*` methods on the page `st`.
     pub(super) fn test_filter_op(&mut self, method: PageMethod, st: &St, args: &mut [Value]) -> Result<Value, Signal> {
+        let number_read = (method == PageMethod::SetFilter)
+            .then(|| self.card_number_read_shape(st, args))
+            .flatten();
+        let result = self.test_filter_op_inner(method, st, args);
+        if let (Some(pos), Ok(_)) = (number_read, &result) {
+            self.card_number_read_arm(st, pos);
+        }
+        result
+    }
+
+    fn test_filter_op_inner(&mut self, method: PageMethod, st: &St, args: &mut [Value]) -> Result<Value, Signal> {
         if !self.has_source(st) {
             return unsupported("TestFilter on a page without a source table");
         }
@@ -155,13 +166,7 @@ impl Session {
                     Some(Value::Text(t) | Value::Code(t)) => t.clone(),
                     other => return unsupported(format!("TestFilter.SetFilter with {}", other.describe())),
                 };
-                self.note_card_set_filter(
-                    st,
-                    &rec,
-                    pos,
-                    matches!(table.fields[pos].ty, al_builtins::value::RtType::Boolean),
-                    &text,
-                );
+                self.note_card_set_filter(st, pos);
                 let ty = table.fields[pos].ty.clone();
                 // An Option field with an OptionCaption reads the captions the test client shows; a member's name applies
                 // nothing (`filter_reading.rs`).
@@ -375,7 +380,7 @@ impl Session {
     }
 }
 
-fn field_arg(args: &[Value], i: usize) -> Result<usize, Signal> {
+pub(super) fn field_arg(args: &[Value], i: usize) -> Result<usize, Signal> {
     match args.get(i) {
         Some(Value::Integer(p)) => Ok(*p as usize),
         other => unsupported(format!("TestFilter field argument {}", other.describe())),
