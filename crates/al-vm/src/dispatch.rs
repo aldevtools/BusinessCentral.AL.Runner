@@ -1168,4 +1168,32 @@ mod login_binding_tests {
             s.events.bindings.clear();
         }
     }
+
+    // Strict order: the single instance the login of the first test codeunit's session bound moves to the next session and
+    // replaces the one that session's own login made. Its binding is still the login's (corpus:"LT Y94 Login Read Only
+    // Server Calls", strict-order nightly of 2026-12-20, codeunit 62409 after 62357); a binding the test added is not.
+    #[test]
+    fn a_login_binding_carried_to_the_next_session_is_still_the_login_binding() {
+        let mut first = crate::session_fields::tests::session();
+        let held = Rc::new(RefCell::new(Instance::default()));
+        bind(&mut first, &held);
+        first.singletons.insert(0, held.clone());
+        first.note_login_end();
+        let extra = Rc::new(RefCell::new(Instance::default()));
+        bind(&mut first, &extra);
+        let moved = first.take_single_instances();
+        let mut second = crate::session_fields::tests::session();
+        let own_login = Rc::new(RefCell::new(Instance::default()));
+        bind(&mut second, &own_login);
+        second.note_login_end();
+        drop(own_login);
+        second.adopt_single_instances(moved);
+        assert!(second.only_login_bindings());
+        drop(extra);
+        bind(&mut second, &Rc::new(RefCell::new(Instance::default())));
+        // The test's own binding of another instance is not the login's.
+        let own = Rc::new(RefCell::new(Instance::default()));
+        bind(&mut second, &own);
+        assert!(!second.only_login_bindings());
+    }
 }
