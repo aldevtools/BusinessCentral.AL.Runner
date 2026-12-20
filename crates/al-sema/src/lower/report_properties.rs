@@ -5,17 +5,17 @@ use crate::workspace::Workspace;
 use al_builtins::assumptions::Assumption;
 use al_syntax::ast;
 
-/// Applies the layout properties of the extensions of report `oi` (object `obj`, layout `l`) that `usable` admits. `changing` are
-/// its reportextensions that change a run. Returns whether the report takes the properties, and the assumptions the report's
-/// run rests on.
+/// Applies the layout properties of the extensions of report `report` (index, object, layout) that `usable` admits, and adds the
+/// layouts of the extensions that change a run (`changing`, with their `ext_layouts`). Returns the assumptions the report's run
+/// rests on.
 pub(super) fn apply(
     ws: &Workspace,
-    oi: usize,
-    obj: &ast::Object,
-    l: &mut crate::reports::Layout,
+    report: (usize, &ast::Object, &mut crate::reports::Layout),
     changing: &[usize],
+    ext_layouts: &mut [Option<crate::reports::ExtLayout>],
     usable: &dyn Fn(usize) -> bool,
-) -> (bool, Vec<Assumption>) {
+) -> Vec<Assumption> {
+    let (oi, obj, l) = report;
     let extensions: Vec<usize> = ws.extensions_of(oi).iter().copied().filter(|&e| usable(e)).collect();
     // The layout properties of the extensions, one entry per extension that has any (also one that changes nothing else).
     let with_properties: Vec<(usize, Vec<&'static str>)> = extensions
@@ -46,5 +46,33 @@ pub(super) fn apply(
     if has_images_property(obj) || extensions.iter().any(|&e| has_images_property(&ws.object_ast(e))) {
         assumes.push(Assumption::ReportEnableExternalImagesInert);
     }
-    (served, assumes)
+    add_extension_layouts(ws, l, changing, ext_layouts, served);
+    assumes
+}
+
+/// The layouts a reportextension adds refuse a run that renders output, as the report's own do; its layout properties
+/// refuse it too unless the report takes them (`served`).
+fn add_extension_layouts(
+    ws: &Workspace,
+    l: &mut crate::reports::Layout,
+    changing: &[usize],
+    ext_layouts: &mut [Option<crate::reports::ExtLayout>],
+    served: bool,
+) {
+    for &e in changing {
+        if let Some(el) = ext_layouts[e].as_mut() {
+            if !served {
+                for kind in &el.layout_properties {
+                    el.reasons
+                        .push(format!("reportextension property {kind}layout is not supported yet"));
+                }
+            }
+            l.extension_layouts.extend(el.layouts.iter().cloned());
+            l.output.extend(
+                el.output
+                    .iter()
+                    .map(|w| format!("reportextension \"{}\": {w}", ws.objects[e].name)),
+            );
+        }
+    }
 }

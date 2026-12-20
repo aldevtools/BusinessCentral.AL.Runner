@@ -584,31 +584,13 @@ pub(crate) fn build_shared<'a>(
         let obj = ws.object_ast(oi);
         let timer_trigger = super::with_events::timer_elapsed_trigger(ws, oi);
         let mut l = crate::reports::layout(&obj, timer_trigger.as_deref());
-        let (ext_properties_served, property_assumes) = super::report_properties::apply(
+        let property_assumes = super::report_properties::apply(
             ws,
-            oi,
-            &obj,
-            &mut l,
+            (oi, &obj, &mut l),
             changing.get(&oi).map_or(&[], Vec::as_slice),
+            &mut ext_layouts,
             &|e| !prov(e) && ws.usable(e) && (active(e) || active(oi)),
         );
-        // The layouts a reportextension adds refuse a run that renders output, as the report's own do.
-        for &e in changing.get(&oi).into_iter().flatten() {
-            if let Some(el) = ext_layouts[e].as_mut() {
-                if !ext_properties_served {
-                    for kind in &el.layout_properties {
-                        el.reasons
-                            .push(format!("reportextension property {kind}layout is not supported yet"));
-                    }
-                }
-                l.extension_layouts.extend(el.layouts.iter().cloned());
-                l.output.extend(
-                    el.output
-                        .iter()
-                        .map(|w| format!("reportextension \"{}\": {w}", ws.objects[e].name)),
-                );
-            }
-        }
         let mut slots = HashMap::default();
         for i in &l.items {
             let next = slots.len();
