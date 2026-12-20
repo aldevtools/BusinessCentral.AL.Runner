@@ -1,0 +1,9 @@
+# key	entry	version
+BN T Commit Insert::Case	ASSUMED failed-session-rolls-back (corpus PR 2399, issue 10993)	28
+BN T Delete::Case	ASSUMED failed-session-rolls-back (corpus PR 2399, issue 10993)	28
+BN T Insert::Case	ASSUMED failed-session-rolls-back (corpus PR 2399, issue 10993)	28
+BN T Modify::Case	ASSUMED failed-session-rolls-back (corpus PR 2399, issue 10993)	28
+BN T Commit Insert::Case	ASSUMED failed-session-rolls-back (corpus PR 2399, issue 10993)	29
+BN T Delete::Case	ASSUMED failed-session-rolls-back (corpus PR 2399, issue 10993)	29
+BN T Insert::Case	ASSUMED failed-session-rolls-back (corpus PR 2399, issue 10993)	29
+BN T Modify::Case	ASSUMED failed-session-rolls-back (corpus PR 2399, issue 10993)	29
