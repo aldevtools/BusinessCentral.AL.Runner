@@ -206,6 +206,9 @@ pub struct LoginBase {
     data: Option<crate::Baseline>,
     shape: BaseShape,
     target: Option<&'static str>,
+    /// The session's own `codeunit_left` flag, not `data`'s (which also holds that the session runs inside its test
+    /// codeunit): the check's twin starts with it.
+    codeunit_left: bool,
 }
 
 impl LoginBase {
@@ -235,7 +238,7 @@ impl LoginBase {
         Some(PortableBase {
             bytes: self.data.as_ref()?.to_bytes()?,
             emptied: marks.emptied.clone(),
-            codeunit_left: self.data.as_ref()?.codeunit_left,
+            codeunit_left: self.codeunit_left,
         })
     }
 
@@ -247,6 +250,7 @@ impl LoginBase {
             data: None,
             shape: BaseShape::default(),
             target: None,
+            codeunit_left: false,
         }
     }
 }
@@ -268,6 +272,7 @@ impl Session {
             data: Some(self.data_now()),
             shape: self.base_shape(),
             target: self.thaw_target_why(),
+            codeunit_left: self.codeunit_left,
         }
     }
 

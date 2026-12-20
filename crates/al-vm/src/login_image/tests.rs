@@ -1750,3 +1750,18 @@ fn the_twin_of_a_session_that_starts_from_what_a_codeunit_left_starts_from_it_to
     twin.start_from(&base);
     assert!(twin.starts_from_what_a_codeunit_left());
 }
+
+// The session's data before its login says "a codeunit left it" also while the session runs inside its test codeunit
+// (`Session::data_now`); the twin starts as the session did, with the session's own flag: a session that did not start
+// from what a codeunit left has a twin that did not either (every round trip of the BC 27, 28 and 29 main passes named
+// `field.codeunit_left`).
+#[test]
+fn the_twin_of_a_session_inside_its_test_codeunit_keeps_the_flag_the_session_had() {
+    let engine = crate::Engine::new(al_ir::Program::default(), Vec::new());
+    let mut s = Session::new(engine.clone());
+    s.in_test_codeunit = true;
+    let base = s.login_base().portable().expect("a base with bytes");
+    let mut twin = Session::new(engine);
+    twin.start_from(&base);
+    assert!(!twin.starts_from_what_a_codeunit_left());
+}
