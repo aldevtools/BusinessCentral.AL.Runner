@@ -30,17 +30,14 @@ use std::collections::{HashMap, HashSet};
 ///   (corpus:reportextension:"LT Y64 LP Report 2 Ext"; corpus:reportextension:"W3 RpExt Ext1", corpus:reportextension:"W3 RpExt Ext2") and OnAfterValidate in a `modify` of a field of
 ///   the report's request page (corpus:reportextension:"LT Y64 LP Report 2 Ext"); the bodies are of the pinned kinds (`pinned_body`).
 ///
-/// `Some` when admitted: the tables (object indices, `ir::Report::request_page_trace_tables`) that the `Add` of the shared trace
-/// writes when the triggers call it (`shared_trace_add`).
+/// `unpinned`: `ext_request_page::pinned_request_page` did not take the report. `Some` when admitted.
 pub(crate) fn admitted(
     ws: &Workspace,
-    oi: usize,
-    base: &ast::Object,
-    request_section: Option<&ast::Section>,
-    exts: &[(usize, ast::Object)],
-    changing: &[usize],
-) -> Option<Vec<u32>> {
-    let rp = request_section?;
+    (oi, base, request_section): (usize, &ast::Object, Option<&ast::Section>),
+    (exts, changing): (&[(usize, ast::Object)], &[usize]),
+    unpinned: bool,
+) -> Option<Admitted> {
+    let rp = request_section.filter(|_| unpinned)?;
     let mut ids: Vec<usize> = exts.iter().map(|(e, _)| *e).collect();
     let mut runs: Vec<usize> = changing.to_vec();
     ids.sort_unstable();
@@ -100,7 +97,17 @@ pub(crate) fn admitted(
             any |= !triggers.is_empty();
         }
     }
-    any.then(|| traces.into_inner())
+    any.then(|| Admitted {
+        trace_tables: traces.into_inner(),
+        assumes: Vec::from_iter(order_assumption(ws, exts)),
+    })
+}
+
+/// What `admitted` found: the tables (object indices, `ir::Report::request_page_trace_tables`) that the `Add` of the shared trace
+/// writes (`shared_trace_add`), and the unprobed assumptions the triggers rest on (`order_assumption`).
+pub(crate) struct Admitted {
+    pub(crate) trace_tables: Vec<u32>,
+    pub(crate) assumes: Vec<al_builtins::assumptions::Assumption>,
 }
 
 /// The triggers of the report's request page `rp` when each is OnOpenPage or OnClosePage of the page or OnValidate of a field;
