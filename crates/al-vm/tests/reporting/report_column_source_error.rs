@@ -113,7 +113,9 @@ fn an_error_info_and_a_computed_text_are_wrapped() {
             "C",
             "F"
         )),
-        format!("{WRAP}Exception of type 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException' was thrown.|ReportSourceExpression")
+        format!(
+            "{WRAP}Exception of type 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException' was thrown.|ReportSourceExpression"
+        )
     );
     assert_eq!(
         text(al_testkit::run_in(&failing("Error('a' + Format(Zero));"), "C", "F")),
