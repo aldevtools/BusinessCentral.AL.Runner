@@ -1091,12 +1091,19 @@ impl<'a> Owner<'a> {
                 }
             }
         }
-        let has_procedure = |object: usize, name: &str| members[object].procedures.iter().any(|p| p.name.eq_ignore_ascii_case(name));
+        let has_procedure = |object: usize, name: &str| {
+            members[object]
+                .procedures
+                .iter()
+                .any(|p| p.name.eq_ignore_ascii_case(name))
+        };
         let column_calls = column_routine_nodes
             .iter()
             .filter(|(_, r)| {
                 source_calls_procedure(r, &|name| has_procedure(oi, name), &|var, name| {
-                    procedure_globals.get(&var.to_lowercase()).is_some_and(|&t| has_procedure(t, name))
+                    procedure_globals
+                        .get(&var.to_lowercase())
+                        .is_some_and(|&t| has_procedure(t, name))
                 })
             })
             .map(|(&ordinal, _)| ordinal)
@@ -2270,7 +2277,9 @@ mod tests {
             let root = ast::SourceFile::cast(parse.syntax()).unwrap();
             let obj = root.objects().next().unwrap();
             let r = ast::routines_in(obj.syntax()).into_iter().next().unwrap();
-            let got = source_calls_procedure(&r, &|n| n.eq_ignore_ascii_case("GetV"), &|v, n| v == "Helper" && n == "GetV");
+            let got = source_calls_procedure(&r, &|n| n.eq_ignore_ascii_case("GetV"), &|v, n| {
+                v == "Helper" && n == "GetV"
+            });
             assert_eq!(got, want, "{source}");
         }
     }

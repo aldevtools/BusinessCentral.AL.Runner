@@ -103,7 +103,10 @@ impl Session {
         // add their own.
         if e.frames().len() == 1 && OPERATOR_CODES.contains(&e.code.as_str()) {
             let major = self.engine.target.as_ref().map_or(29, |t| t.bc.major);
-            if !inherited_in(self.engine.target.as_ref(), al_version::report_column_operator_error_wrapped(major)) {
+            if !inherited_in(
+                self.engine.target.as_ref(),
+                al_version::report_column_operator_error_wrapped(major),
+            ) {
                 return self.unwrapped_operator_error(c, e);
             }
         }
