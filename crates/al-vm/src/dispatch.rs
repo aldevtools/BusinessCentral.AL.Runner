@@ -461,10 +461,7 @@ impl Session {
             self.events.next_var_lens.clear();
             let (_, finals) = match called {
                 Err(Signal::Error(e)) if isolate => {
-                    // The subscriber's own transaction is gone with its writes, and so are its writes of demo tables (al-runner
-                    // issue 9277). Put back as they were, not rolled back to the last commit: `isolate` reads pending rows only.
-                    (self.store, self.demo_written) = before.expect("snapshot taken when isolating");
-                    self.tx.phase = phase;
+                    self.undo_isolated_subscriber(before.expect("snapshot taken when isolating"), phase);
                     self.catch_error(*e, crate::caught_errors::TrappedBy::IsolatedSubscriber)?;
                     continue;
                 }
@@ -710,6 +707,7 @@ impl Session {
 
     /// The live bindings of `inst`.
     pub(crate) fn bindings_of<'s>(&'s self, inst: &'s Inst) -> impl Iterator<Item = &'s Binding> + 's {
+        self.binding_read();
         self.events
             .bindings
             .iter()
@@ -733,6 +731,7 @@ impl Session {
 
     /// Whether an instance of codeunit `object` is bound right now.
     pub(crate) fn is_bound_object(&self, object: usize) -> bool {
+        self.binding_read();
         self.events
             .bindings
             .iter()
@@ -742,6 +741,7 @@ impl Session {
 
     /// Live bound instances of codeunit `object`, oldest binding first.
     pub(crate) fn bound_instances(&mut self, object: usize) -> Vec<Inst> {
+        self.binding_read();
         self.events.bindings.retain(|b| b.instance.strong_count() > 0);
         self.events
             .bindings

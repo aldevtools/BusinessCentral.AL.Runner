@@ -9,7 +9,7 @@
 //! table without one hands out the cached values as a shared `Fields`), with the InitValue of a table
 //! extension field of an app not installed yet cleared (corpus:"LT Y8 Install Order Tests"/Y8_LaterAppTableExtension_DuringEarlierInstall). Also
 //! `state_with_fields`, a copy of a record's state around given field values. Entry points:
-//! `Session::initial_fields`, `state_with_fields`.
+//! `Session::initial_fields`, `state_with_fields`, `unevaluable_init_value` (the two InitValue forms BC cannot evaluate).
 
 use super::Rec;
 use crate::Session;
@@ -179,6 +179,7 @@ impl Session {
             run_page_link: None,
             page_view: Default::default(),
             codeunit_read: Default::default(),
+            row_source: Default::default(),
             value_marks: Default::default(),
             methods: Default::default(),
         }
@@ -239,4 +240,26 @@ pub(crate) fn declared_view(rec: &RecordState) -> bool {
         && rec.declared_security_filtering == 0
         && !rec.security_filtering_unpinned
         && !rec.declared_security_filtering_unpinned
+}
+
+/// The error BC raises when it evaluates the `InitValue` of `f`, for the two forms the corpus pins as
+/// unevaluable (corpus:"Test DateTime InitValue"): `0DT` on a DateTime, and a closing-date
+/// literal (`C20260101D`) on a Date. Every other form is `None`.
+pub(crate) fn unevaluable_init_value(f: &al_ir::Field) -> Option<String> {
+    use al_builtins::value::RtType;
+    let text = f.init_text.as_deref()?.trim();
+    if f.init.is_some() {
+        return None;
+    }
+    match &f.ty {
+        RtType::DateTime if text.eq_ignore_ascii_case("0DT") => {
+            Some("The value \"01/01/0001 00:00:00\" can't be evaluated into type DateTime.".into())
+        }
+        RtType::Date => {
+            let inner = text.strip_prefix(['C', 'c'])?.strip_suffix(['D', 'd'])?;
+            (inner.len() == 8 && inner.chars().all(|c| c.is_ascii_digit()))
+                .then(|| format!("The format of the Date '{text}' does not match your device's date settings."))
+        }
+        _ => None,
+    }
 }

@@ -117,13 +117,13 @@ codeunit 50469 T
 "#;
 
 /// SbiSubscriberByIdTests.al:171: the by-id subscriber is called as the name form is, so the run gives the name form's
-/// result (here its refusal of a changed Translation, the same text) and is flagged.
+/// result (here its refusal of a changed Translation, the same text) and the pinned cell marks nothing.
 #[test]
 fn a_caption_class_translate_subscriber_written_with_the_codeunit_id_gets_the_name_forms_result() {
-    use al_builtins::assumptions::{Assumption, take_hits};
+    use al_builtins::assumptions::take_hits;
     let _ = take_hits();
     let by_id = refused(run_in(UI_HELPER, "T", "F"));
-    assert!(take_hits().contains(&Assumption::SubscriberPublisherById));
+    assert!(take_hits().is_empty(), "a pinned cell marks nothing");
     let by_name = refused(run_in(
         &UI_HELPER.replace("2000000004", "Codeunit::\"UI Helper Triggers\""),
         "T",
@@ -153,13 +153,13 @@ codeunit 50503 U
 "#;
 
 /// SbiSubscriberByIdTests.al:231: the by-id subscriber is called as the name form is (its NewReportId is the substitute) and
-/// the run is flagged.
+/// the pinned cell marks nothing.
 #[test]
-fn a_substitute_report_subscriber_written_with_the_codeunit_id_runs_flagged() {
-    use al_builtins::assumptions::{Assumption, take_hits};
+fn a_substitute_report_subscriber_written_with_the_codeunit_id_runs_pinned() {
+    use al_builtins::assumptions::take_hits;
     let _ = take_hits();
     assert_eq!(text(run_in(REPORTING, "U", "Id")), "50509");
-    assert!(take_hits().contains(&Assumption::SubscriberPublisherById));
+    assert!(take_hits().is_empty(), "a pinned cell marks nothing");
     let by_name = REPORTING.replace("2000000005", "Codeunit::\"Reporting Triggers\"");
     assert_eq!(text(run_in(&by_name, "U", "Id")), "50509");
     assert!(take_hits().is_empty());
@@ -195,13 +195,13 @@ codeunit 50222 DSub
 }
 "#;
 
-/// SbiSubscriberByIdTests.al:245: the by-id subscriber repairs the text as the name form does, and the run is flagged.
+/// SbiSubscriberByIdTests.al:245: the by-id subscriber repairs the text as the name form does, and the pinned cell marks nothing.
 #[test]
-fn a_make_date_filter_subscriber_written_with_the_codeunit_id_runs_flagged() {
-    use al_builtins::assumptions::{Assumption, take_hits};
+fn a_make_date_filter_subscriber_written_with_the_codeunit_id_runs_pinned() {
+    use al_builtins::assumptions::take_hits;
     let _ = take_hits();
     let by_id = text(run_in(&format!("{DATE_FILTER}{BY_ID_DATE_SUB}"), "DC", "Word"));
-    assert!(take_hits().contains(&Assumption::SubscriberPublisherById));
+    assert!(take_hits().is_empty(), "a pinned cell marks nothing");
     let by_name = BY_ID_DATE_SUB.replace("2000000007", "Codeunit::\"Filter Helper Triggers\"");
     assert_eq!(by_id, text(run_in(&format!("{DATE_FILTER}{by_name}"), "DC", "Word")));
     assert!(take_hits().is_empty());
@@ -381,7 +381,7 @@ fn an_own_codeunit_named_like_a_platform_codeunit_subscribed_by_its_id_keeps_mai
 }
 
 /// A table of the subscriber's own app and its OnAfterInsertEvent, the subscriber written with the table's bare id: bound as the
-/// name form is, and the run is flagged (`subscriber-publisher-by-id`, corpus PR 1466 SbiSubscriberByIdTests.al:78).
+/// name form is, and the pinned cell marks nothing (corpus PR 1466 SbiSubscriberByIdTests.al:78).
 const OWN_TABLE: &str = r#"
 table 50300 BRow
 {
@@ -416,11 +416,28 @@ codeunit 50303 C
 "#;
 
 #[test]
-fn an_own_table_subscriber_written_with_the_bare_id_runs_flagged() {
-    use al_builtins::assumptions::{Assumption, take_hits};
+fn an_own_table_subscriber_written_with_the_bare_id_runs_pinned() {
+    use al_builtins::assumptions::take_hits;
     let _ = take_hits();
     assert_eq!(text(run_in(&format!("{OWN_TABLE}{INSERT}"), "C", "Go")), "ins;");
-    assert!(take_hits().contains(&Assumption::SubscriberPublisherById));
+    assert!(take_hits().is_empty(), "a pinned cell marks nothing");
+}
+
+/// The pinned table cell has the Skip flags `false, false` (SbiSubscriberByIdTests.al:78); the same own-table subscriber with
+/// `true, true` runs as the name form does but is measured only by corpus PR 2079's tables of other apps: it marks.
+#[test]
+fn an_own_table_subscriber_with_other_skip_flags_still_marks() {
+    use al_builtins::assumptions::{Assumption, take_hits};
+    for flags in ["true, true", "true, false"] {
+        let _ = take_hits();
+        let src = OWN_TABLE.replace(
+            "'OnAfterInsertEvent', '', false, false",
+            &format!("'OnAfterInsertEvent', '', {flags}"),
+        );
+        let got = run_in(&format!("{src}{INSERT}"), "C", "Go");
+        assert_eq!(text(got), "ins;", "{flags}");
+        assert!(take_hits().contains(&Assumption::SubscriberPublisherById), "{flags}");
+    }
 }
 
 /// The same subscriber in an app that depends on the table's app: a table of a dependency app is measured with the app under test's
@@ -578,16 +595,16 @@ codeunit 50100 C
 }
 "#;
 
-/// The probe measured publisher and bare-id subscriber in one app, the app under test: there it runs, flagged.
+/// The probe measured publisher and bare-id subscriber in one app, the app under test: there it runs, unflagged (pinned).
 #[test]
-fn a_bare_id_subscriber_to_its_own_app_publisher_in_the_app_under_test_runs_flagged() {
-    use al_builtins::assumptions::{Assumption, take_hits};
+fn a_bare_id_subscriber_to_its_own_app_publisher_in_the_app_under_test_runs_pinned() {
+    use al_builtins::assumptions::take_hits;
     let _ = take_hits();
     assert_eq!(
         text(run_with_dependency("", &format!("{OWN_PUB_SUB}{CALL_GO}"), "C", "F")),
         "ran"
     );
-    assert!(take_hits().contains(&Assumption::SubscriberPublisherById));
+    assert!(take_hits().is_empty(), "a pinned cell marks nothing");
 }
 
 /// The same pair in a dependency app: a dependency app's own codeunit and its own subscriber are measured (corpus PR 2092
@@ -625,15 +642,15 @@ codeunit 50100 C
 "#;
 
 /// A subscriber of the app under test to the System Application's Auto Format 45 by the bare id: measured
-/// (SbiSubscriberByIdTests.al:201), runs flagged.
+/// (SbiSubscriberByIdTests.al:201), runs unflagged (pinned).
 #[test]
-fn a_bare_id_auto_format_subscriber_of_the_app_under_test_runs_flagged() {
-    use al_builtins::assumptions::{Assumption, take_hits};
+fn a_bare_id_auto_format_subscriber_of_the_app_under_test_runs_pinned() {
+    use al_builtins::assumptions::take_hits;
     let _ = take_hits();
     let ws = format!("{AUTO_FORMAT_SUB}{CALL_AUTO_FORMAT}");
     let got = run_with_dependency_app(al_ir::SYSTEM_APPLICATION_APP_ID, AUTO_FORMAT, &ws, ("C", "F"));
     assert_eq!(text(got), "ran");
-    assert!(take_hits().contains(&Assumption::SubscriberPublisherById));
+    assert!(take_hits().is_empty(), "a pinned cell marks nothing");
 }
 
 /// A codeunit 45 "Auto Format" of an app other than the System Application is not measured: the raise refuses.

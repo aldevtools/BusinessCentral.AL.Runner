@@ -17,6 +17,7 @@ mod bind_already_bound_kinds;
 mod blob_stale_unsaved_write;
 mod builtin_name_same_arity;
 mod builtins;
+mod by_value_validate_versions;
 mod byte_char_table;
 mod byte_overflow;
 mod calc_const_guid;

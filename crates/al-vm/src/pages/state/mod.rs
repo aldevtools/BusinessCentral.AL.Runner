@@ -27,6 +27,7 @@ mod part_kept_view;
 mod refresh;
 mod row_keyed;
 mod stages;
+mod window_find;
 pub use after_go_to_key::AfterGoToKey;
 pub use calls_after_open::{AfterOpenCall, CallsAfterOpen};
 pub use close::{CloseOutcome, veto_error};
@@ -503,6 +504,8 @@ pub struct PageState {
     pub field_captions_action_save: ActionSaveCaptions,
     /// Primary keys of the rows a repeater page has populated (its window).
     pub window: Vec<WindowRow>,
+    /// Where `window_at` found its last row (`window_find.rs`).
+    window_found: std::cell::Cell<usize>,
     /// The window holds the rows from the first row of the view on, with none missing: the page
     /// opened on its first row, or read on from there. A GoToKey reads on in blocks only then.
     pub window_from_start: bool,
@@ -723,7 +726,9 @@ pub struct PageState {
     pub trapping: bool,
     /// The refresh the page waits for and what was noted for it (`refresh.rs`).
     pub refresh: RefreshRequest,
-    /// The host row to reread before its next SetValue after a CardPart drilldown.
+    /// The first scan on a saved OpenNew Document, independent of the bounded test-call log.
+    pub saved_scan: Option<crate::pages::part_host_update::SavedScan>,
+    /// The host row to reread before SetValue (OpenEdit) or the second scan (saved OpenNew).
     pub deferred_part_drilldown_refresh: Option<crate::pages::part_host_update::DeferredReread>,
     /// `CurrPage.SaveRecord` ran in the action being invoked.
     pub save_record_called: bool,
@@ -961,6 +966,11 @@ pub struct PageState {
     pub opened_by_test: bool,
     /// The built-in Edit or View action switched the page's mode since it opened (`switch_mode`).
     pub mode_switched_since_open: bool,
+    /// What the test did to the page since it opened, for the hand-on cells (`pages/hand_on_route.rs`).
+    pub hand_on_move: super::hand_on_cells::HandOnMove,
+    /// How many times the test invoked an action of the page since it opened: no page cell has a second Invoke
+    /// (`pages/hand_on_cells.rs` `page_is_one_of`).
+    pub hand_on_invokes: u32,
     /// The mode the page had before the first such switch since it opened; read only while `mode_switched_since_open`
     /// (`opened_in`).
     pub mode_before_switch: PageMode,
@@ -1519,6 +1529,8 @@ impl PageState {
         self.test_calls = Vec::new();
         self.test_calls_overflow = false;
         self.first_last_stay = false;
+        self.hand_on_move = Default::default();
+        self.hand_on_invokes = 0;
         self.stay_answered = false;
         self.next_answered_no = false;
         self.cells_calls_served = 0;

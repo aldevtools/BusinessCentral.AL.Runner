@@ -602,6 +602,8 @@ pub(crate) struct UiState {
     pub(crate) clientless: bool,
     /// The login code that sets WorkDate did not run because of `clientless` (`clientless.rs`).
     pub(crate) clientless_login_skipped: bool,
+    /// The OnRun trigger of a test codeunit the bc-linux websocket runner runs is executing (`Session::in_test_onrun`).
+    pub(crate) in_test_onrun: bool,
 }
 
 /// What the TestPage client keeps between calls.
@@ -652,6 +654,9 @@ pub(crate) struct PageClients {
     /// page saving a row passes its own xRec (corpus
     /// corpus:"TPARPR Tests"/HostSaveAfterTheTargetEditedTheRowCarriesXRec).
     pub(crate) page_xrec: Option<Vec<Value>>,
+    /// The insert a top-level card makes now, when its extensions' insert triggers get the page's xRec
+    /// (`pages/card_insert_xrec.rs`).
+    pub(crate) card_insert: Option<crate::records::page_insert_xrec::CardInsert>,
     /// The page whose OnModifyRecord runs now, innermost last: a `Rec.Validate` of its Rec in its own code takes its xRec
     /// (`pages/modify_record_xrec.rs`).
     pub(crate) modify_record_xrec: Vec<crate::pages::modify_record_xrec::ModifyRecordXRec>,
@@ -689,6 +694,9 @@ pub(crate) struct PageClients {
     /// How many OnOpenPage triggers of pages an action opened through RunPageLink are running now: a by-value copy of Rec taken
     /// in one is `records::RUN_PAGE_LINK_OPEN_COPY` (see `Session::record_by_value`).
     pub(crate) run_page_link_opening: u32,
+    /// How many platform page events run now (`Session::page_event`, `Session::page_validate_event`): a `Record.Validate` from a
+    /// subscriber has no page frame under it and no cell (`Session::validate_rec_measured`).
+    pub(crate) page_events_running: u32,
     /// The close that starts next is a TestPage's own Close() (taken by `close_with`).
     pub(crate) test_close: bool,
     /// The AL Error the save of the close running now failed with (`pages/close_save_failed.rs`,
@@ -719,6 +727,9 @@ pub(crate) struct PageClients {
     pub(crate) code_close_vetoes: Vec<crate::pages::CodeCloseVeto>,
     /// Pages whose close, requested by OnAfterGetCurrRecord at OpenView, OnQueryClosePage refused twice (`pages/code_close_veto.rs`).
     pub(crate) open_vetoed: Vec<std::rc::Weak<RefCell<crate::pages::PageState>>>,
+    /// The TestPage variables a `Trap()` gave the instance of the page AL code ran (`adopt_instance`): their state is not in
+    /// `EventState::pages_with_instance`. Read only by `Session::every_page_holding_rec`.
+    pub(crate) trap_adopted: Vec<std::rc::Weak<RefCell<crate::pages::PageState>>>,
     /// The pages whose control OnValidate runs now, innermost last (`Session::run_control_onvalidate`): page code's record calls
     /// on their Rec are recorded in that OnValidate (`Session::note_page_rec_call`).
     pub(crate) onvalidate_pages: Vec<Rc<RefCell<crate::pages::PageState>>>,
