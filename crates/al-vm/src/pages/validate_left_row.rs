@@ -48,6 +48,9 @@ impl Session {
         };
         let object = st.borrow().object as usize;
         let list = self.engine().object_facts[object].page_type == Some(al_ir::PageType::List);
+        if !list {
+            return Ok(None);
+        }
         let [curr, get, new, find, next] = [
             "onaftergetcurrrecord",
             "onaftergetrecord",
@@ -60,7 +63,7 @@ impl Session {
         let (open_edit, open_view) = {
             let s = st.borrow();
             let no_parts = s.parts.is_empty() && s.hidden_parts.is_empty();
-            let opened = list && no_parts && !rec.borrow().temporary;
+            let opened = no_parts && !rec.borrow().temporary;
             (opened && s.test_open_edit(), opened && s.test_open_view())
         };
         // Filter group and whether the filter is set before the Update, per pinned cell.

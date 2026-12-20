@@ -377,7 +377,11 @@ impl Session {
     /// OnValidate records it (`ControlOnValidate::saves`, read by `found_row_cell`).
     pub(super) fn note_currpage_save(&self, st: &St, save_record: bool, save: bool) {
         use crate::pages::state::CurrPageSave;
-        let filtered = !self.page_rec(st).borrow().filters.is_empty();
+        // A page without a source table has no Rec and no filters.
+        let has_rec = self.engine.program.objects[st.borrow().object as usize]
+            .rec_slot
+            .is_some();
+        let filtered = has_rec && !self.page_rec(st).borrow().filters.is_empty();
         if let Some(v) = st.borrow_mut().control_onvalidate.as_mut() {
             if !save_record {
                 v.update_on_filtered_view.get_or_insert(filtered);
