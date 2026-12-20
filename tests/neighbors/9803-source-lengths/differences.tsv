@@ -1,10 +1,7 @@
 # key	entry
-# One rule (issue 10396) replaces the shape lists: the shapes main served change their assumption id, and main refused the Rule_ ones.
+# Main's flagged shapes keep their answer under this entry (main had them under its key-shapes and source-lengths entries); a shape main refused keeps main's refusal unless a measured family of the cited probe holds every fact of the read.
 NB SL Tests::Measured_FlowFilter2048	ASSUMED relation-field-no-without-field (corpus PR 1750; main served it under the old entry)
 NB SL Tests::Measured_FlowFilter250	ASSUMED relation-field-no-without-field (corpus PR 1750; main served it under the old entry)
 NB SL Tests::Measured_Normal50	ASSUMED relation-field-no-without-field (corpus PR 1750; main served it under the old entry)
 NB SL Tests::Measured_FlowFilter2048ToCode20	ASSUMED relation-field-no-without-field (corpus PR 1750; main served it under the old entry)
 NB SL Tests::Measured_FlowFilter2048ConstWhere	ASSUMED relation-field-no-without-field (corpus PR 1750; main served it under the old entry)
-NB SL Tests::Rule_FlowFilter40	ASSUMED relation-field-no-without-field (corpus PRs 1999 and 2274; taken from the rule)
-NB SL Tests::Rule_Normal50Where	ASSUMED relation-field-no-without-field (corpus PRs 1999 and 2274; taken from the rule)
-NB SL Tests::Rule_FlowFilter2048NotBlank	ASSUMED relation-field-no-without-field (corpus PRs 1999 and 2274; taken from the rule)

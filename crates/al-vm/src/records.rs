@@ -486,7 +486,7 @@ impl Session {
                 // Tables whose last record variable is gone are freed first.
                 if !self.temp_release.borrow().is_empty() {
                     for dead in self.temp_release.borrow_mut().drain(..) {
-                        self.temps.remove(&dead);
+                        self.relation_field_no_stored.free(&mut self.temps, dead);
                     }
                 }
                 (self.temps.entry(id).or_default(), unmeasured)
@@ -1809,7 +1809,7 @@ impl Session {
 
     /// Whether `row` passes the record's filters (every group), its FlowField filters and
     /// MarkedOnly. A filter answer that rests on the letters `Æ` or `É` is measured only for the rows of the database.
-    fn row_passes(&mut self, rec: &Rec, t: &TableDef, row: &[Value]) -> Result<bool, Signal> {
+    pub(crate) fn row_passes(&mut self, rec: &Rec, t: &TableDef, row: &[Value]) -> Result<bool, Signal> {
         let (filters, flow_field_filters) = self.split_filters(rec)?;
         let store = self.store_of(rec).0;
         let normal_record = store.holds_normal_records();
@@ -1967,7 +1967,7 @@ impl Session {
             let mut r = rec.borrow_mut();
             r.rolled_read = rolled_read;
             r.position = passes.then_some(pk);
-            r.fields = row.into();
+            self.relation_field_no_load(&mut r, &t, row);
             r.row_origin = origin;
             r.version_entry = entry;
             r.own_read = own_read;
@@ -2511,7 +2511,7 @@ impl Session {
             }
         }
         self.appended_key_record_op(method, rec)?;
-        self.relation_field_no_temporary_scan(method, rec)?;
+        let stored = self.relation_field_no_before_op(method, rec, args)?;
         if !reads_table_metadata(method) {
             write_call_xrec::note_buffer_read(rec);
         }
@@ -2538,6 +2538,7 @@ impl Session {
         if recorded {
             self.cap_write_close(rec, &r);
         }
+        self.relation_field_no_after_op(stored, rec, &r);
         self.show_queued_to_test_session(hidden);
         if r.is_ok() {
             self.xrec_view_to_rec(method, rec, args);

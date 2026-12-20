@@ -28,8 +28,8 @@ pub(crate) struct TableFacts {
     pub(crate) insert_unqueued: bool,
     /// The positions of the Blob fields, ascending, each with its kind (`blob_transfer::FieldKind::of`).
     pub(crate) blob_fields: Box<[(usize, FieldKind)]>,
-    /// In the Field table the position of RelationFieldNo, whose read may mark an assumption
-    /// (`platform::relation_field_no_readers::relation_field_no_value_read`). `None` in every other table.
+    /// In the Field table the position of RelationFieldNo, whose value may carry the mark of an assumption
+    /// (`platform::relation_field_no_readers::marks`). `None` in every other table.
     pub(crate) relation_field_no: Option<usize>,
     /// Some routine of the table or of one of its table extensions names the table's xRec (`records/ext_trigger_xrec.rs`
     /// `table_code_names_xrec`). Worked out on first use: it reads routine bodies, which the heads do not hold.

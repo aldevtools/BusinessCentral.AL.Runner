@@ -1,7 +1,6 @@
-//! al-runner issue 10396: the rule of Field.RelationFieldNo for a TableRelation that names a table and no field
-//! (`WithoutField`): 0 through the assumption `relation-field-no-without-field`, whatever the keys, the source
-//! field's type, the where() and the apps are. One test per fact without a cell keeps the refusal. The measured cells are the
-//! awaited cases of the entry.
+//! al-runner issue 10396: Field.RelationFieldNo of a TableRelation that names a table and no field (`WithoutField`): 0 through
+//! the assumption `relation-field-no-without-field` where a measured family holds every fact of the read, main's answer
+//! everywhere else (owner's decision on PR 10861, 2026-12-18). The measured cells are the awaited cases of the entry.
 //!
 //! Needs `System.app` of the pinned build in the artifact cache (`al_testfiles`).
 
@@ -44,6 +43,9 @@ table 50130 "Parcel"
         field(3; Kind; Option) { OptionMembers = A,B; }
         field(10; LongFilter; Code[2048]) { FieldClass = FlowFilter; TableRelation = Bin where(Name = field(No)); }
         field(11; TextToBin; Text[100]) { TableRelation = Bin; NotBlank = true; TestTableRelation = false; }
+        // The base cell of corpus PR 2274 (FieldRelationFieldNoOtherApp.al:410, a Code[20] field outside its key onto a Public
+        // table of another app keyed by one Code[20] field): the readers and the mark tests read this field.
+        field(14; CodeToBin; Code[20]) { TableRelation = Bin; }
         field(12; NamedBin; Code[20]) { TableRelation = Bin.Name; }
         field(13; CondBin; Code[20]) { TableRelation = if (Kind = const(A)) Bin where(Name = const('X')) else Box; }
         field(20; TwoWheres; Code[20]) { TableRelation = Bin where(Name = const('X'), Code = const('Y')); }
@@ -100,7 +102,23 @@ table 50123 "Old Pair" { ObsoleteState = Pending; ObsoleteReason = 'x'; fields {
 table 50152 "Int Parcel" { fields { field(1; Id; Integer) { } field(2; OldPair; Code[10]) { TableRelation = "Old Pair"; } field(3; OldPairLength; Code[30]) { TableRelation = "Old Pair"; } } keys { key(PK; Id) { Clustered = true; } } }
 
 // Keeps a copy of RelationFieldNo under its number, in a table that is not the Field table.
-table 50153 "Copy" { fields { field(1; Id; Integer) { } field(21; RelTable; Integer) { } field(22; RelField; Integer) { } field(30; MaxRelField; Integer) { FieldClass = FlowField; CalcFormula = max(Field.RelationFieldNo where(TableNo = const(50130), "No." = const(11))); } } keys { key(PK; Id) { Clustered = true; } } }
+table 50153 "Copy" { fields { field(1; Id; Integer) { } field(21; RelTable; Integer) { } field(22; RelField; Integer) { } field(30; MaxRelField; Integer) { FieldClass = FlowField; CalcFormula = max(Field.RelationFieldNo where(TableNo = const(50130), "No." = const(14))); } } keys { key(PK; Id) { Clustered = true; } } }
+
+// Exports the RelationFieldNo of the rows of a temporary Field table.
+table 50154 "Rfn Out" { TableType = Temporary; fields { field(1; Id; Integer) { } field(2; Data; Blob) { } } keys { key(PK; Id) { Clustered = true; } } }
+xmlport 50155 "Rfn Export"
+{
+    Direction = Export;
+    Format = Xml;
+    schema { textelement(Root) { tableelement(FieldRow; Field) { UseTemporary = true; fieldelement(Rel; FieldRow.RelationFieldNo) { } } } }
+
+    procedure AddCopyUnderAnotherKey(var Source: Record Field)
+    begin
+        FieldRow := Source;
+        FieldRow."No." := 9999;
+        FieldRow.Insert();
+    end;
+}
 
 codeunit 50160 T
 {
@@ -131,22 +149,32 @@ codeunit 50160 T
     [Test] procedure CopiesRowReadsNameOnly() var F: Record Field; Temp: Record Field temporary; begin F.Get(Database::Parcel, 11); Temp.TransferFields(F, true); Temp.Insert(); if Temp.FieldName <> 'TextToBin' then Error('name %1', Temp.FieldName); end;
 
     // Every way to its value does.
-    [Test] procedure FiltersOnFieldNo() var F: Record Field; begin F.SetRange(TableNo, Database::Parcel); F.SetRange("No.", 11); F.SetRange(RelationFieldNo, 0); if F.Count() <> 1 then Error('count %1', F.Count()); end;
-    [Test] procedure FiltersFieldNoOut() var F: Record Field; begin F.SetRange(TableNo, Database::Parcel); F.SetRange("No.", 11); F.SetFilter(RelationFieldNo, '<>0'); if not F.IsEmpty() then Error('found'); end;
-    [Test] procedure ReadsAfterFindFirst() var F: Record Field; begin F.SetRange(TableNo, Database::Parcel); F.SetRange("No.", 11); F.FindFirst(); if F.RelationFieldNo <> 0 then Error('field %1', F.RelationFieldNo); end;
-    [Test] procedure ReadsWithLoadFields() var F: Record Field; begin F.SetLoadFields(FieldName); F.Get(Database::Parcel, 11); if F.RelationFieldNo <> 0 then Error('field %1', F.RelationFieldNo); end;
-    [Test] procedure SumsCopyOfRow() var F: Record Field; Temp: Record Field temporary; begin F.Get(Database::Parcel, 11); Temp := F; Temp.Insert(); Temp.CalcSums(RelationFieldNo); end;
+    [Test] procedure FiltersOnFieldNo() var F: Record Field; begin F.SetRange(TableNo, Database::Parcel); F.SetRange("No.", 14); F.SetRange(RelationFieldNo, 0); if F.Count() <> 1 then Error('count %1', F.Count()); end;
+    [Test] procedure FiltersFieldNoOut() var F: Record Field; begin F.SetRange(TableNo, Database::Parcel); F.SetRange("No.", 14); F.SetFilter(RelationFieldNo, '<>0'); if not F.IsEmpty() then Error('found'); end;
+    [Test] procedure ReadsAfterFindFirst() var F: Record Field; begin F.SetRange(TableNo, Database::Parcel); F.SetRange("No.", 14); F.FindFirst(); if F.RelationFieldNo <> 0 then Error('field %1', F.RelationFieldNo); end;
+    [Test] procedure ReadsWithLoadFields() var F: Record Field; begin F.SetLoadFields(FieldName); F.Get(Database::Parcel, 14); if F.RelationFieldNo <> 0 then Error('field %1', F.RelationFieldNo); end;
+    [Test] procedure SumsCopyOfRow() var F: Record Field; Temp: Record Field temporary; begin F.Get(Database::Parcel, 14); Temp := F; Temp.Insert(); Temp.CalcSums(RelationFieldNo); end;
     [Test] procedure FlowFieldOverRow() var C: Record Copy; begin C.CalcFields(MaxRelField); if C.MaxRelField <> 0 then Error('field %1', C.MaxRelField); end;
-    [Test] procedure ReadsCopyOfRow() var F: Record Field; Temp: Record Field temporary; begin F.Get(Database::Parcel, 11); Temp := F; Temp.Insert(); Temp.FindFirst(); if Temp.RelationFieldNo <> 0 then Error('field %1', Temp.RelationFieldNo); end;
-    [Test] procedure FiltersCopyOfRow() var F: Record Field; Temp: Record Field temporary; begin F.Get(Database::Parcel, 11); Temp.TransferFields(F, true); Temp.Insert(); Temp.SetRange(RelationFieldNo, 0); if Temp.IsEmpty() then Error('none'); end;
-    [Test] procedure TransfersToOtherTable() var F: Record Field; C: Record Copy; begin F.Get(Database::Parcel, 11); C.TransferFields(F, false); if C.RelField <> 0 then Error('field %1', C.RelField); end;
-    [Test] procedure TestFieldOnCopy() var F: Record Field; Temp: Record Field temporary; begin F.Get(Database::Parcel, 11); Temp := F; Temp.TestField(RelationFieldNo, 0); end;
-    [Test] procedure FieldRefOnCopy() var F: Record Field; Temp: Record Field temporary; R: RecordRef; N: Integer; begin F.Get(Database::Parcel, 11); Temp := F; R.GetTable(Temp); N := R.Field(22).Value; if N <> 0 then Error('field %1', N); end;
+    [Test] procedure ReadsCopyOfRow() var F: Record Field; Temp: Record Field temporary; begin F.Get(Database::Parcel, 14); Temp := F; Temp.Insert(); Temp.FindFirst(); if Temp.RelationFieldNo <> 0 then Error('field %1', Temp.RelationFieldNo); end;
+    [Test] procedure FiltersCopyOfRow() var F: Record Field; Temp: Record Field temporary; begin F.Get(Database::Parcel, 14); Temp.TransferFields(F, true); Temp.Insert(); Temp.SetRange(RelationFieldNo, 0); if Temp.IsEmpty() then Error('none'); end;
+    [Test] procedure TransfersToOtherTable() var F: Record Field; C: Record Copy; begin F.Get(Database::Parcel, 14); C.TransferFields(F, false); if C.RelField <> 0 then Error('field %1', C.RelField); end;
+    [Test] procedure TestFieldOnCopy() var F: Record Field; Temp: Record Field temporary; begin F.Get(Database::Parcel, 14); Temp := F; Temp.TestField(RelationFieldNo, 0); end;
+    [Test] procedure FieldRefOnCopy() var F: Record Field; Temp: Record Field temporary; R: RecordRef; N: Integer; begin F.Get(Database::Parcel, 14); Temp := F; R.GetTable(Temp); N := R.Field(22).Value; if N <> 0 then Error('field %1', N); end;
 
-    [Test] procedure FormatsCopyOfRow() var Temp: Record Field temporary; begin Temp.TableNo := Database::Parcel; Temp."No." := 11; if Format(Temp) = '' then Error('blank'); end;
-    [Test] procedure TransfersRowAndReads() var F: Record Field; Temp: Record Field temporary; begin F.Get(Database::Parcel, 11); Temp.TransferFields(F); Temp.Insert(); Temp.Get(Database::Parcel, 11); if Temp.RelationFieldNo <> 0 then Error('field %1', Temp.RelationFieldNo); end;
+    [Test] procedure FormatsCopyOfRow() var Temp: Record Field temporary; begin Temp.TableNo := Database::Parcel; Temp."No." := 14; if Format(Temp) = '' then Error('blank'); end;
+    [Test] procedure TransfersRowAndReads() var F: Record Field; Temp: Record Field temporary; begin F.Get(Database::Parcel, 14); Temp.TransferFields(F); Temp.Insert(); Temp.Get(Database::Parcel, 14); if Temp.RelationFieldNo <> 0 then Error('field %1', Temp.RelationFieldNo); end;
+    // The mark goes with the value, not with the key (review of PR 10861, round 3, HIGH 3). A zero AL wrote is clean, also
+    // under the key of a field whose relation names no field; a copy keeps the mark under another key.
+    [Test] procedure WrittenZeroUnderTheKey() var Temp: Record Field temporary; begin Temp.TableNo := Database::Parcel; Temp."No." := 14; Temp.RelationFieldNo := 0; Temp.Insert(); Temp.Get(Database::Parcel, 14); if Temp.RelationFieldNo <> 0 then Error('field %1', Temp.RelationFieldNo); end;
+    [Test] procedure CopyUnderAnotherKey() var F: Record Field; Temp: Record Field temporary; begin F.Get(Database::Parcel, 14); Temp := F; Temp."No." := 9999; Temp.Insert(); Temp.Get(Database::Parcel, 9999); if Temp.RelationFieldNo <> 0 then Error('field %1', Temp.RelationFieldNo); end;
+    [Test] procedure ModifiedCopyReads() var F: Record Field; Temp: Record Field temporary; begin F.Get(Database::Parcel, 14); Temp := F; Temp.Insert(); Temp.RelationFieldNo := 0; Temp.Modify(); Temp.Get(Database::Parcel, 14); if Temp.RelationFieldNo <> 0 then Error('field %1', Temp.RelationFieldNo); end;
+    [Test] procedure RenamedCopyReads() var F: Record Field; Temp: Record Field temporary; begin F.Get(Database::Parcel, 14); Temp := F; Temp.Insert(); Temp.Rename(Database::Parcel, 9999); Temp.Get(Database::Parcel, 9999); if Temp.RelationFieldNo <> 0 then Error('field %1', Temp.RelationFieldNo); end;
+    [Test] procedure ScanExcludesCopiedRow() var F: Record Field; Temp: Record Field temporary; begin F.Get(Database::Parcel, 14); Temp := F; Temp.Insert(); Temp.Init(); Temp.TableNo := Database::Parcel; Temp."No." := 9999; Temp.Insert(); Temp.SetRange(TableNo, Database::Parcel); Temp.SetRange("No.", 9999); Temp.SetRange(RelationFieldNo, 0); if Temp.IsEmpty() then Error('none'); end;
+    [Test] procedure ScanKeepsCopiedRow() var F: Record Field; Temp: Record Field temporary; begin F.Get(Database::Parcel, 14); Temp := F; Temp.Insert(); Temp.Init(); Temp.TableNo := Database::Parcel; Temp."No." := 9999; Temp.Insert(); Temp.SetRange("No.", 14); Temp.SetRange(RelationFieldNo, 0); if Temp.IsEmpty() then Error('none'); end;
+    [Test] procedure SumsWrittenRowOnly() var Temp: Record Field temporary; begin Temp.TableNo := Database::Parcel; Temp."No." := 14; Temp.Insert(); Temp.CalcSums(RelationFieldNo); if Temp.RelationFieldNo <> 0 then Error('sum %1', Temp.RelationFieldNo); end;
+    [Test] procedure ExportsCopyUnderAnotherKey() var F: Record Field; X: XmlPort "Rfn Export"; B: Record "Rfn Out"; O: OutStream; begin F.Get(Database::Parcel, 14); X.AddCopyUnderAnotherKey(F); B.Data.CreateOutStream(O); X.SetDestination(O); X.Export(); end;
     // Rests on the entry of the readers too.
-    [Test] procedure FieldRefAfterGetTable() var F: Record Field; R: RecordRef; N: Integer; begin F.Get(Database::Parcel, 11); R.GetTable(F); N := R.Field(22).Value; if N <> 0 then Error('field %1', N); end;
+    [Test] procedure FieldRefAfterGetTable() var F: Record Field; R: RecordRef; N: Integer; begin F.Get(Database::Parcel, 14); R.GetTable(F); N := R.Field(22).Value; if N <> 0 then Error('field %1', N); end;
 
     // Within one app.
     [Test] procedure OneAppModifyWithWhere() begin Expect(Database::"Own Parcel", 3, '50120/0'); end;
@@ -209,16 +237,22 @@ codeunit 50160 T
 #[test]
 fn issue_10396_relation_without_field_reads_field_no_zero() {
     let o = run_alone(&[(OTHER_ID, AppKind::Workspace, OTHER), (APP_ID, AppKind::Workspace, SRC)]);
+    // A measured family holds every fact of the read (`field_relation/families.rs`), or main's flagged shape
+    // (OneAppObsoleteRelatedMeasuredKeys, `field_relation/main_shapes.rs`).
     assert_assumed(
         &o,
         &[
-            "FirstKeyFieldOntoThreeKeys",
-            "SecondKeyFieldFilterWhere",
-            "FlowFilterFieldWhere",
-            "TextOntoOtherApp",
-            "ExtensionOfOtherAppsTable",
             "ExtensionFieldOntoTheHostApp",
-            "InternalTableOfTheSameApp",
+            "OneAppObsoleteRelatedMeasuredKeys",
+            "TwoWheres",
+            "BigIntegerSource",
+            "GuidSource",
+            "ObsoleteField",
+            "DisabledField",
+            "MediaSetSource",
+            "ModifyAddsAWhere",
+            "RemovedSourceOntoOtherApp",
+            // The readers of field 14, which the base family of corpus PR 2274 holds.
             "FiltersOnFieldNo",
             "FiltersFieldNoOut",
             "ReadsAfterFindFirst",
@@ -230,35 +264,16 @@ fn issue_10396_relation_without_field_reads_field_no_zero() {
             "TransfersToOtherTable",
             "TestFieldOnCopy",
             "FieldRefOnCopy",
-            "OneAppObsoleteRelatedMeasuredKeys",
-            "OneAppObsoleteRelated",
-            "OneAppObsoleteRelatedMeasuredKeysOtherLength",
-            "OneAppUnreadWhere",
-            "OneAppTwoWheresOneUnread",
-            "OneAppModifyGivesRelation",
-            "OneAppModifyWithWhere",
-            "DependentModifyGivesRelation",
-            "TwoWheres",
-            "BigIntegerSource",
-            "GuidSource",
-            "ObsoleteRelatedOfOtherApp",
-            "UnreadWhereOntoOtherApp",
-            "ObsoleteField",
-            "DisabledField",
-            "OwnTable",
-            "ObsoleteSourceOfOtherApp",
-            "ModifyGivesRelation",
-            "ModifyAddsToRelation",
-            "ModifyAddsACondition",
-            "ModifyAddsAConditionTableNo",
-            "FormatsCopyOfRow",
             "TransfersRowAndReads",
-            "MediaSetSource",
-            "ModifyAddsAWhere",
-            "ModifyAddsToAWhere",
-            "RemovedSourceOntoOtherApp",
+            // A copy keeps the mark under another key, and a scan reads it when its filters keep the copied row (review of
+            // PR 10861, round 3, HIGH 3).
+            "CopyUnderAnotherKey",
+            "RenamedCopyReads",
+            "ScanKeepsCopiedRow",
+            "ExportsCopyUnderAnotherKey",
         ],
     );
+    // Rests on the entry of the readers too.
     let (_, read, hits) = outcome(&o, "FieldRefAfterGetTable");
     assert_eq!(*read, Outcome::Pass, "{read:?}");
     assert!(
@@ -274,6 +289,13 @@ fn issue_10396_relation_without_field_reads_field_no_zero() {
             "CopiesRowReadsNameOnly",
             "NamedField",
             "Conditional",
+            // Values AL wrote, also under the key of a field whose relation names no field, and a scan that keeps no copied
+            // row: main's clean pass (review of PR 10861, round 3, HIGH 3).
+            "FormatsCopyOfRow",
+            "WrittenZeroUnderTheKey",
+            "ModifiedCopyReads",
+            "ScanExcludesCopiedRow",
+            "SumsWrittenRowOnly",
             // Main's clean shape (its predicate, `pinned_shape`): an obsolete related table of the same app, a where() the
             // runtime does not read, and a relation that one modify() gives, of the same app and of a dependent one.
             "OneAppObsoleteRelatedPinned",
@@ -283,9 +305,30 @@ fn issue_10396_relation_without_field_reads_field_no_zero() {
             "OneAppModifyGivesPinnedRelation",
         ],
     );
+    // No family holds the read and main refused it: main's answer (owner's decision on PR 10861, 2026-12-18).
     assert_refused(
         &o,
         &[
+            "FirstKeyFieldOntoThreeKeys",
+            "SecondKeyFieldFilterWhere",
+            "FlowFilterFieldWhere",
+            "TextOntoOtherApp",
+            "ExtensionOfOtherAppsTable",
+            "InternalTableOfTheSameApp",
+            "OneAppObsoleteRelated",
+            "OneAppObsoleteRelatedMeasuredKeysOtherLength",
+            "OneAppUnreadWhere",
+            "OneAppTwoWheresOneUnread",
+            "OneAppModifyGivesRelation",
+            "OneAppModifyWithWhere",
+            "DependentModifyGivesRelation",
+            "ObsoleteRelatedOfOtherApp",
+            "UnreadWhereOntoOtherApp",
+            "OwnTable",
+            "ObsoleteSourceOfOtherApp",
+            "ModifyGivesRelation",
+            "ModifyAddsToRelation",
+            "ModifyAddsToAWhere",
             "OneFilterBranch",
             "MovedRelatedOfOtherApp",
             "ExternalRelated",
@@ -297,9 +340,11 @@ fn issue_10396_relation_without_field_reads_field_no_zero() {
             "InternalRelatedOfTheExtensionsApp",
         ],
     );
-    // A conditional modify() over a field or related table of a shape no cell measures keeps main's row refusal, whose
-    // reason names the Field row (`crates/al-vm/src/platform/field_relation.rs:146`), not RelationFieldNo.
+    // A conditional modify() whose read no family holds keeps main's row refusal, whose reason names the Field row
+    // (`conditional_modify_refused` in crates/al-vm/src/platform/field_relation.rs), not RelationFieldNo.
     for n in [
+        "ModifyAddsACondition",
+        "ModifyAddsAConditionTableNo",
         "PendingMoveFieldModifyAddsAConditionTableNo",
         "CrmTargetModifyAddsAConditionTableNo",
     ] {
@@ -309,4 +354,264 @@ fn issue_10396_relation_without_field_reads_field_no_zero() {
             "{n}: {r:?}"
         );
     }
+}
+
+/// Two facts that each have a cell, in a pair no cell measured together: main's answer (review of PR 10861, round 3, HIGH 2).
+/// One pair a cell measured stays flagged.
+const PAIRS: &str = r#"
+table 50170 "Temp Box" { TableType = Temporary; fields { field(1; Code; Code[20]) { } field(2; Name; Text[50]) { } } keys { key(PK; Code) { Clustered = true; } } }
+table 50171 "Inner Box" { Access = Internal; fields { field(1; Code; Code[20]) { } field(2; Name; Text[50]) { } } keys { key(PK; Code) { Clustered = true; } } }
+table 50172 "Pair Source"
+{
+    fields
+    {
+        field(1; No; Code[20]) { }
+        field(2; Name; Text[50]) { }
+        // A temporary related table (corpus PR 2287, FieldRelationFieldNoMoreShapes.al:2337, no where) with one const where().
+        field(3; TempWhere; Code[20]) { TableRelation = "Temp Box" where(Name = const('X')); }
+        // An Internal related table (FieldRelationFieldNoMoreShapes.al:2351, no where) with one field where().
+        field(4; InnerWhereField; Code[20]) { TableRelation = "Inner Box" where(Name = field(Name)); }
+        // A disabled field (FieldRelationFieldNoMoreShapes.al:2390, no where) with one const where() onto a table of another app.
+        field(5; DisabledWhere; Code[20]) { TableRelation = Bin where(Name = const('X')); Enabled = false; }
+        // A FlowFilter field with one const where() onto a table of another app: FieldRelationFieldNoMoreShapes.al:2460.
+        field(6; FilterWhere; Code[20]) { FieldClass = FlowFilter; TableRelation = Bin where(Name = const('X')); }
+    }
+    keys { key(PK; No) { Clustered = true; } }
+}
+
+codeunit 50173 T
+{
+    Subtype = Test;
+
+    local procedure Expect(FieldNo: Integer; Expected: Text)
+    var
+        F: Record Field;
+    begin
+        F.Get(Database::"Pair Source", FieldNo);
+        if Format(F.RelationTableNo) + '/' + Format(F.RelationFieldNo) <> Expected then
+            Error('row %1/%2, expected %3', F.RelationTableNo, F.RelationFieldNo, Expected);
+    end;
+
+    [Test] procedure TemporaryRelatedWithWhere() begin Expect(3, '50170/0'); end;
+    [Test] procedure InternalRelatedWithFieldWhere() begin Expect(4, '50171/0'); end;
+    [Test] procedure DisabledFieldWithWhereOntoOtherApp() begin Expect(5, '50100/0'); end;
+    [Test] procedure FlowFilterWithWhereOntoOtherApp() begin Expect(6, '50100/0'); end;
+}
+"#;
+
+#[test]
+fn issue_10396_relation_without_field_unmeasured_pair_keeps_mains_answer() {
+    let o = run_alone(&[
+        (OTHER_ID, AppKind::Workspace, OTHER),
+        (APP_ID, AppKind::Workspace, PAIRS),
+    ]);
+    // Main's answer: a read of RelationFieldNo is refused with main's reason.
+    for n in [
+        "TemporaryRelatedWithWhere",
+        "InternalRelatedWithFieldWhere",
+        "DisabledFieldWithWhereOntoOtherApp",
+    ] {
+        let r = &outcome(&o, n).1;
+        assert!(
+            matches!(r, Outcome::NotRun(why) if why.contains("RelationFieldNo")
+                && why.contains("a TableRelation without a field of a shape not measured: ")),
+            "{n}: {r:?}"
+        );
+    }
+    assert_assumed(&o, &["FlowFilterWithWhereOntoOtherApp"]);
+}
+
+const PAGE_ROWS_ID: &str = "10396d00-0000-4000-8000-000000010396";
+
+/// A page keeps its rows as values alone and puts them back into its record (pages/state `WindowRow`). The page shows no
+/// RelationFieldNo, so the only read of it is the routine's read of the record the page put back.
+const PAGE_ROWS: &str = r#"
+table 50130 "Parcel"
+{
+    fields
+    {
+        field(1; No; Code[20]) { }
+        // The base cell of corpus PR 2274 (FieldRelationFieldNoOtherApp.al:410), as in the suite's Parcel.
+        field(14; CodeToBin; Code[20]) { TableRelation = Bin; }
+    }
+    keys { key(PK; No) { Clustered = true; } }
+}
+
+page 50190 "Parcel Field Rows"
+{
+    PageType = List;
+    SourceTable = Field;
+    SourceTableView = where(TableNo = const(50130));
+    Editable = false;
+    layout { area(Content) { repeater(Rows) { field(TableNo; Rec.TableNo) { } field("No."; Rec."No.") { } } } }
+    actions
+    {
+        area(Processing)
+        {
+            action(ReadRel) { trigger OnAction() begin if Rec.RelationFieldNo <> 0 then Error('action read %1', Rec.RelationFieldNo); end; }
+        }
+    }
+}
+
+page 50191 "Temp Parcel Field Rows"
+{
+    PageType = List;
+    SourceTable = Field;
+    SourceTableTemporary = true;
+    Editable = false;
+    layout { area(Content) { repeater(Rows) { field(TableNo; Rec.TableNo) { } field("No."; Rec."No.") { } } } }
+    actions
+    {
+        area(Processing)
+        {
+            action(ReadRel) { trigger OnAction() begin if Rec.RelationFieldNo <> 0 then Error('action read %1', Rec.RelationFieldNo); end; }
+        }
+    }
+    trigger OnOpenPage()
+    var
+        F: Record Field;
+    begin
+        F.Get(Database::Parcel, 1);
+        Rec := F;
+        Rec.Insert();
+        F.Get(Database::Parcel, 14);
+        Rec := F;
+        Rec.Insert();
+    end;
+}
+
+codeunit 50192 T
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ReadsTheRowDirectly()
+    var
+        F: Record Field;
+    begin
+        F.Get(Database::Parcel, 14);
+        if F.RelationFieldNo <> 0 then
+            Error('direct read %1', F.RelationFieldNo);
+    end;
+
+    [Test]
+    procedure ActionReadsRowThePagePutBack()
+    var
+        P: TestPage "Parcel Field Rows";
+    begin
+        P.OpenView();
+        P.GoToKey(Database::Parcel, 14);
+        P.First();
+        P.GoToKey(Database::Parcel, 14);
+        P.ReadRel.Invoke();
+    end;
+
+    [Test]
+    procedure ActionReadsTemporaryRowThePagePutBack()
+    var
+        P: TestPage "Temp Parcel Field Rows";
+    begin
+        P.OpenView();
+        P.Last();
+        P.First();
+        P.Last();
+        P.ReadRel.Invoke();
+    end;
+}
+"#;
+
+/// A page routine reads RelationFieldNo off the row its page put back: the 0 is the platform's, so the read is flagged as a
+/// read of the row is (`marks.rs` `relation_field_no_page_row_mark`). Without the row's mark it would be a clean pass where
+/// main refuses the row (a shape main measured no cell of).
+#[test]
+fn issue_10396_relation_without_field_page_routine_reads_restored_row() {
+    let o = run_alone(&[
+        (OTHER_ID, AppKind::Workspace, OTHER),
+        (PAGE_ROWS_ID, AppKind::Workspace, PAGE_ROWS),
+    ]);
+    assert_assumed(
+        &o,
+        &[
+            "ReadsTheRowDirectly",
+            "ActionReadsRowThePagePutBack",
+            "ActionReadsTemporaryRowThePagePutBack",
+        ],
+    );
+}
+
+const XREC_ROWS_ID: &str = "10396e00-0000-4000-8000-000000010396";
+
+/// The xRec a Modify or a Rename of a temporary Field record hands its subscribers. Nothing before the subscriber reads
+/// RelationFieldNo, so its read of xRec is the only one.
+const XREC_ROWS: &str = r#"
+table 50130 "Parcel"
+{
+    fields
+    {
+        field(1; No; Code[20]) { }
+        // The base cell of corpus PR 2274 (FieldRelationFieldNoOtherApp.al:410), as in the suite's Parcel.
+        field(14; CodeToBin; Code[20]) { TableRelation = Bin; }
+    }
+    keys { key(PK; No) { Clustered = true; } }
+}
+
+codeunit 50193 "Field XRec Reader"
+{
+    [EventSubscriber(ObjectType::Table, Database::Field, 'OnAfterModifyEvent', '', false, false)]
+    local procedure OnAfterModify(var Rec: Record Field; var xRec: Record Field; RunTrigger: Boolean)
+    begin
+        if xRec.RelationFieldNo <> 0 then
+            Error('modify xRec read %1', xRec.RelationFieldNo);
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::Field, 'OnAfterRenameEvent', '', false, false)]
+    local procedure OnAfterRename(var Rec: Record Field; var xRec: Record Field; RunTrigger: Boolean)
+    begin
+        if xRec.RelationFieldNo <> 0 then
+            Error('rename xRec read %1', xRec.RelationFieldNo);
+    end;
+}
+
+codeunit 50194 T
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ModifySubscriberReadsXRecOfCopy()
+    var
+        F: Record Field;
+        Temp: Record Field temporary;
+    begin
+        F.Get(Database::Parcel, 14);
+        Temp := F;
+        Temp.Insert();
+        Temp.Modify(true);
+    end;
+
+    [Test]
+    procedure RenameSubscriberReadsXRecOfCopy()
+    var
+        F: Record Field;
+        Temp: Record Field temporary;
+    begin
+        F.Get(Database::Parcel, 14);
+        Temp := F;
+        Temp.Insert();
+        Temp.Rename(Database::Parcel, 9999);
+    end;
+}
+"#;
+
+/// The xRec of a Modify of a temporary Field record is a copy of Rec, so it keeps Rec's mark, as the xRec of a Rename keeps it
+/// (`records/write_call_xrec.rs` `modify_xrec`): a subscriber's read of the 0 there is flagged.
+#[test]
+fn issue_10396_relation_without_field_subscriber_reads_xrec_of_copy() {
+    let o = run_alone(&[
+        (OTHER_ID, AppKind::Workspace, OTHER),
+        (XREC_ROWS_ID, AppKind::Workspace, XREC_ROWS),
+    ]);
+    assert_assumed(
+        &o,
+        &["ModifySubscriberReadsXRecOfCopy", "RenameSubscriberReadsXRecOfCopy"],
+    );
 }

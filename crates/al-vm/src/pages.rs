@@ -459,6 +459,23 @@ impl Session {
         }
     }
 
+    /// The page's `Rec` and `xRec`, those it has: none without a source table or before it opens.
+    fn page_records(&self, st: &St) -> Vec<Rec> {
+        let s = st.borrow();
+        let (Some(inst), object) = (s.instance.as_ref(), &self.engine.program.objects[s.object as usize]) else {
+            return Vec::new();
+        };
+        let globals = &inst.borrow().globals;
+        [object.rec_slot, object.xrec_slot]
+            .into_iter()
+            .flatten()
+            .filter_map(|slot| match globals.get(slot) {
+                Some(Value::Record(r)) => Some(r.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
     fn require_open(&self, st: &St) -> Result<(), Signal> {
         if st.borrow().open {
             Ok(())
@@ -1182,6 +1199,7 @@ impl Session {
         let hidden = self.hide_tree_cut(st);
         // A routine the page runs reads its row from the server again (`server_row_lag`).
         st.borrow_mut().server_lag = None;
+        self.relation_field_no_put_back(&self.page_records(st));
         let result = self.call(object, r, inst, args);
         if let Some(saved) = hidden
             && st.borrow().instance.is_some()

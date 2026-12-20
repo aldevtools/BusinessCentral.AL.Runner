@@ -888,8 +888,17 @@ impl Session {
     pub(crate) fn modify_xrec(&mut self, rec: &Rec, statement: bool) -> (Rec, Option<WriteCallGuard>) {
         let page_image = self.pages.page_xrec.take();
         let of_al = page_image.is_none() && statement;
+        let from_page = page_image.is_some();
         let image = page_image.unwrap_or_else(|| rec.borrow().fields.to_vec());
-        self.write_call_xrec(CallKind::Modify, of_al, rec, image)
+        let (xrec, call) = self.write_call_xrec(CallKind::Modify, of_al, rec, image);
+        // The RelationFieldNo mark goes with the value (marks.rs): a copy of Rec keeps Rec's, as the xRec of a Rename does
+        // (op_inner.rs); the image a page left takes the mark of its row.
+        if from_page {
+            self.relation_field_no_put_back(std::slice::from_ref(&xrec));
+        } else {
+            crate::platform::relation_field_no_readers::xrec_copy(rec, &xrec);
+        }
+        (xrec, call)
     }
 
     /// Pushes a call on `rec` with xRec `fields` whose shape the caller checked; `insert_delete`: the call of an `Insert` or

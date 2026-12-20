@@ -324,6 +324,7 @@ impl Session {
             find_through_recordref: _,
             through_recordref: _,
             relation_field_no_refs: _,
+            relation_field_no_stored: _,
             tx: _,
             ui_state: _,
             pages: _,

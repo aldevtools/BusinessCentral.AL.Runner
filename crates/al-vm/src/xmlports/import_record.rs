@@ -54,6 +54,10 @@ impl Session {
             }
             for &(own, other) in &n.link_fields {
                 let v = parent.borrow().fields[other].clone();
+                crate::platform::relation_field_no_readers::relation_field_no_value_read(
+                    &parent.borrow().fields,
+                    other,
+                );
                 let ty = self.engine.tables[table]
                     .as_ref()
                     .expect("a table element has a schema")
@@ -62,7 +66,7 @@ impl Session {
                     .clone();
                 let v = al_builtins::ops::convert(v, &ty)?;
                 links.push((own, v.clone()));
-                rec.borrow_mut().fields[own] = v;
+                crate::platform::relation_field_no_readers::al_write(&mut rec.borrow_mut().fields, own, v);
                 assigned.push(own);
             }
         }
@@ -804,6 +808,7 @@ impl Session {
                 // The row keeps its system fields.
                 let old = stored.expect("modify implies a stored row");
                 let mut r = rec.borrow_mut();
+                // System fields only: never RelationFieldNo (field 22), so no mark is at stake (`al_write`).
                 for (i, f) in t.fields.iter().enumerate() {
                     if f.id >= 2_000_000_000 {
                         r.fields[i] = old[i].clone();
@@ -836,7 +841,7 @@ impl Session {
         self.record_op(RecordOp::Get, rec, &mut pk.to_vec())?;
         let mut r = rec.borrow_mut();
         for &p in assigned {
-            r.fields[p] = imported[p].clone();
+            crate::platform::relation_field_no_readers::al_write(&mut r.fields, p, imported[p].clone());
         }
         Ok(imported)
     }
