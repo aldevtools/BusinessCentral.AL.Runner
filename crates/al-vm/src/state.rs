@@ -1119,8 +1119,9 @@ pub(crate) struct OpenReads {
     pub(crate) company_read_at: Option<usize>,
     /// How many reads of the Company table (saturating).
     pub(crate) company_reads: u32,
-    /// The first read of the Company table was a FindFirst with a filter, as the cells read it.
-    pub(crate) company_read_filtered_find_first: bool,
+    /// The first read of the Company table was the cells' Record.FindFirst with the filter `Name <> CompanyName()`, and it
+    /// found a row.
+    pub(crate) company_read_as_cells: bool,
     /// A read of a table's rows that no record method noted (a Query, a TableRelation check): only the chains beside a
     /// RecordRef lock read it.
     pub(crate) outside_record_methods: std::cell::Cell<bool>,
@@ -1207,6 +1208,16 @@ pub(crate) enum ReadSource {
     /// The load of a partial record's missing fields, by a field read or by `LoadFields`: main's rollback rule did not see
     /// it.
     FieldLoad,
+    /// A find through a RecordRef (`Session::through_recordref`): seen by main's rollback rule as a Record's; no cell reads the
+    /// Company table this way (review of PR 10874, round 6, HIGH 1).
+    RecordRefFind,
+}
+
+/// A record method [`Session::note_open_read`] saw: whether it reads, and how many reads of the Company table came before it.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ReadCall {
+    pub(crate) reading: bool,
+    pub(crate) company_reads: u32,
 }
 
 /// One LockTable of the open transaction.
