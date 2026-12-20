@@ -2986,9 +2986,15 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let tests = d.path().join("corpus/tests");
         let app = |dir: &str, id: &str, deps: &[&str]| {
-            let deps: Vec<String> = deps.iter().map(|d| format!(r#"{{"id":"{d}","name":"{d}","publisher":"X","version":"1"}}"#)).collect();
+            let deps: Vec<String> = deps
+                .iter()
+                .map(|d| format!(r#"{{"id":"{d}","name":"{d}","publisher":"X","version":"1"}}"#))
+                .collect();
             std::fs::create_dir_all(tests.join(dir)).unwrap();
-            let json = format!(r#"{{"id":"{id}","name":"{id}","publisher":"X","version":"1","dependencies":[{}]}}"#, deps.join(","));
+            let json = format!(
+                r#"{{"id":"{id}","name":"{id}","publisher":"X","version":"1","dependencies":[{}]}}"#,
+                deps.join(",")
+            );
             std::fs::write(tests.join(dir).join("app.json"), json).unwrap();
         };
         app("main", "m", &["s"]);
@@ -3017,7 +3023,9 @@ server_settings = ["DisableWriteInsideTryFunctions=false"]
         let cfg = config::OracleFile::parse(oracle).unwrap();
         let main_pass: &[config::SuiteEntry] = &[];
         let names = |dirs: Vec<PathBuf>| -> Vec<String> {
-            dirs.iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect()
+            dirs.iter()
+                .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+                .collect()
         };
         assert_eq!(names(publish_dirs(d.path(), &cfg, main_pass).unwrap()), ["support"]);
     }
