@@ -3,7 +3,7 @@
 //! (scope System, 2000000252, `platform/permission_set_rel.rs`) and the Tenant Permission Set Rel. rows (scope Tenant,
 //! 2000000253) of the session.
 //!
-//! Measured by corpus PR 2029 on 27.5, 28.5 and 29.0 (assumption `permission-set-relations`;
+//! Measured by corpus PR 2029 on the three measured majors (assumption `permission-set-relations`;
 //! corpus-pr2029:"LT PS Perm Set Relations", corpus-pr2029:"LT PS Tenant Relations") and by the probe-branch cells
 //! named below on 27.6 only:
 //! - depth first walk; each node's relations are listed in the order of the related Role ID, then App ID, then scope; an item
@@ -82,7 +82,7 @@ use std::rc::Rc;
 
 /// The pin every member names: the assumption and the open corpus probe behind it.
 pub(super) const PIN: &str = "assumption permission-set-relations: corpus PR 2029 (open) cells LT PS Perm Set Relations, \
-    LT PS Tenant Relations and LT PS Other App Extensions on 27.5, 28.5 and 29.0, and probe \
+    LT PS Tenant Relations and LT PS Other App Extensions on the three measured majors, and probe \
     tests/al-language-onprem-dotnet/dotnet/permission-set-relations/LtPsR4Probe.al (probe branch \
     probe-perm-set-relations-r4, fork of PR 2029 head 7fa408d44), cells S_DEPTH_*, T_DEPTH_*, O_SYS_PFX, \
     O_SYS_PFX_*, O_TEN_EQ1, O_TEN_EQ2, O_TEN_EQ_SYS_TEN, O_TEN_EQ_TEN_TEN, O_TEN_PFX and X_*, measured on 27.6 only";
@@ -404,7 +404,7 @@ impl Tables {
             }
             if first.app == [0; 16] {
                 // SUPER and SECURITY (null App ID): asked with the null App ID, System Application's or Base Application's, they
-                // answer and echo the argument on 27.5, 28.5 and 29.0 alike (corpus-pr2029:"LT PS Other App Extensions",
+                // answer and echo the argument on the three measured majors alike (corpus-pr2029:"LT PS Other App Extensions",
                 // cells X_Security_SystemAppArgument, X_Security_BaseAppArgument and X_Super_SystemAppArgument). Another
                 // App ID is not measured.
                 if ![SYSTEM_APPLICATION_APP_ID, al_ir::BASE_APPLICATION_APP_ID]
