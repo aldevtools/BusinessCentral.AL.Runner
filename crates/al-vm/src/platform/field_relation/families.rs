@@ -60,8 +60,21 @@ const ALL: [Fact; FACTS] = [
 /// The value of each fact a family does not vary: a Code[20] field outside its table's primary key, declared by the table,
 /// onto a Public table of another app keyed by one Code[20] field, no where() (FieldRelationFieldNoOtherApp.al:410 of corpus
 /// PR 2274, `FieldTable_NoField_VendorNoField`).
-static BASE: [&str; FACTS] = [
-    "Code[20]", "Normal", "-", "-", "0", "Code[20]", "normal", "normal", "no", "no", "public", "aba-", "no", "decl",
+const BASE: [&[&str]; FACTS] = [
+    &["Code[20]"],
+    &["Normal"],
+    &["-"],
+    &["-"],
+    &["0"],
+    &["Code[20]"],
+    &["normal"],
+    &["normal"],
+    &["no"],
+    &["no"],
+    &["public"],
+    &["aba-"],
+    &["no"],
+    &["decl"],
 ];
 
 /// One family of measured cells.
@@ -81,7 +94,7 @@ impl Family {
         self.vary
             .iter()
             .find(|(f, _)| *f == fact)
-            .map_or(std::slice::from_ref(&BASE[fact as usize]), |(_, v)| *v)
+            .map_or(BASE[fact as usize], |(_, v)| *v)
     }
 
     fn holds(&self, read: &[String; FACTS]) -> bool {
@@ -306,7 +319,7 @@ fn set_by_token(f: &Field, table_too: bool) -> String {
 /// FieldRelationFieldNoMoreShapes.al (merged as 239edfcf), 2291 FieldRelationFieldNoAppCombinations.al (open, at 09d15732) and
 /// 2324 FieldRelationFieldNoTypePairs.al (open, at 42c75fba; run 49773946017, green on 27.5/28.5/29.0).
 #[rustfmt::skip] // as `tools/relation_field_no_cells.py --families` writes the families, one fact list per line
-static MEASURED_FAMILIES: &[Family] = &[
+const MEASURED_FAMILIES: &[Family] = &[
     // FieldRelationFieldNoKeyShapes.al: FieldTable_NoField_CodeOutsideCodeKey_OntoCodeTextKey, FieldTable_NoField_CodeOutsideCodeKey_OntoCodeTextKey_NoValidate.
     Family {
         pr: 1999,
@@ -777,7 +790,7 @@ mod tests {
     /// The base shape is a measured cell, so a read of it is served.
     #[test]
     fn the_base_shape_is_held() {
-        let read: [String; FACTS] = BASE.map(str::to_string);
+        let read: [String; FACTS] = BASE.map(|v| v[0].to_string());
         assert!(measured_family(&read).is_some());
         let mut moved = read.clone();
         moved[Where as usize] = "1:const".to_string();
