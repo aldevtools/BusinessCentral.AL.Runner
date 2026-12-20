@@ -79,7 +79,10 @@ impl Session {
         ]
         .map(|t| self.declares(st, t));
         // No page extension and no subscriber (no cell has one), and only the properties and control properties of the cell's page.
-        if !self.unextended_unsubscribed(st) || !self.left_row_page_props_only(st) || !self.left_row_page_run_time_state(st) {
+        if !self.unextended_unsubscribed(st)
+            || !self.left_row_page_props_only(st)
+            || !self.left_row_page_run_time_state(st)
+        {
             return Ok(None);
         }
         let rec = self.page_rec(st);
