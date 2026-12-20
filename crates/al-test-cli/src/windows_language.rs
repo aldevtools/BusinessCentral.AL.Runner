@@ -333,7 +333,11 @@ mod tests {
             "tests/x/Other.al".to_string(),
             "codeunit 1 \"Other\"\n{\n}\n".to_string(),
         );
-        assert!(generate(std::slice::from_ref(&other), &legs(&[29])).unwrap_err().contains(OBJECT));
+        assert!(
+            generate(std::slice::from_ref(&other), &legs(&[29]))
+                .unwrap_err()
+                .contains(OBJECT)
+        );
         assert!(generate(&[], &legs(&[29])).unwrap_err().contains(OBJECT));
         let empty = source("tests/new/Y39.al", "");
         assert!(generate(&[other, empty], &legs(&[29])).unwrap_err().contains("no row"));
