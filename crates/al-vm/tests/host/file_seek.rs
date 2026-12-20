@@ -338,3 +338,60 @@ fn a_third_outstream_after_the_measured_overwrite_writes_from_the_start() {
     assert!(matches!(r, Ok(Value::Text(ref t)) if t == "3"), "{r:?}");
     assert_eq!(s.files().read("m.bin").unwrap(), b"EF\0");
 }
+
+/// A shorter `OutStream` write after `Seek(0)` overwrites the start and keeps the old tail (measured on Business
+/// Central, probe `P53FileSeekShorterWrites`).
+#[test]
+fn a_shorter_outstream_write_after_a_seek_keeps_the_tail() {
+    let (r, s) = run_on(
+        MemFileSystem::default(),
+        "F: File; O: OutStream; O2: OutStream; L: Integer;",
+        "F.Create('shorter.bin'); F.CreateOutStream(O); O.Write('ABCDEFGH'); F.Seek(0);
+         F.CreateOutStream(O2); O2.Write('XY'); L := F.Len(); F.Close(); exit(Format(L));",
+    );
+    assert!(matches!(r, Ok(Value::Text(ref t)) if t == "9"), "{r:?}");
+    assert_eq!(s.files().read("shorter.bin").unwrap(), b"XY\0DEFGH\0");
+}
+
+/// The same on a file opened with `WriteMode` that already holds longer content (measured on Business Central, probe
+/// `P53FileSeekShorterWrites`).
+#[test]
+fn a_shorter_outstream_write_after_a_seek_on_a_write_mode_file_keeps_the_tail() {
+    let (r, s) = run_on(
+        MemFileSystem::default(),
+        "F: File; O: OutStream; O2: OutStream; L: Integer;",
+        "F.Create('wmode.bin'); F.CreateOutStream(O); O.Write('ABCDEFGH'); F.Close();
+         F.WriteMode(true); F.Open('wmode.bin'); F.Seek(0); F.CreateOutStream(O2); O2.Write('XY');
+         L := F.Len(); F.Close(); exit(Format(L));",
+    );
+    assert!(matches!(r, Ok(Value::Text(ref t)) if t == "9"), "{r:?}");
+    assert_eq!(s.files().read("wmode.bin").unwrap(), b"XY\0DEFGH\0");
+}
+
+/// A further `OutStream` that writes less than the stream before it keeps the tail of the longer write (measured on
+/// Business Central, probe `P53FileSeekShorterWrites`).
+#[test]
+fn a_further_outstream_writing_less_than_the_stream_before_keeps_the_tail() {
+    let (r, s) = run_on(
+        MemFileSystem::default(),
+        "F: File; O: OutStream; O2: OutStream; L: Integer;",
+        "F.Create('less.bin'); F.Seek(0); F.CreateOutStream(O); O.Write('ABCD');
+         F.CreateOutStream(O2); O2.Write('E'); L := F.Len(); F.Close(); exit(Format(L));",
+    );
+    assert!(matches!(r, Ok(Value::Text(ref t)) if t == "5"), "{r:?}");
+    assert_eq!(s.files().read("less.bin").unwrap(), b"E\0CD\0");
+}
+
+/// `Seek(0)` and `CreateOutStream` with no write keeps the content and the length (measured on Business Central,
+/// probe `P53FileSeekShorterWrites`).
+#[test]
+fn a_create_outstream_without_a_write_after_a_seek_keeps_the_length() {
+    let (r, s) = run_on(
+        MemFileSystem::default(),
+        "F: File; O: OutStream; O2: OutStream; L: Integer;",
+        "F.Create('nowrite.bin'); F.CreateOutStream(O); O.Write('ABCDEFGH'); F.Seek(0);
+         F.CreateOutStream(O2); L := F.Len(); F.Close(); exit(Format(L));",
+    );
+    assert!(matches!(r, Ok(Value::Text(ref t)) if t == "9"), "{r:?}");
+    assert_eq!(s.files().read("nowrite.bin").unwrap(), b"ABCDEFGH\0");
+}

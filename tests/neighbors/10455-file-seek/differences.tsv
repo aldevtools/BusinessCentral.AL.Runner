@@ -13,3 +13,7 @@ Neighbors File Seek Tests::SeekThenWriteAtMiddleRefuses	REFUSED File.Write after
 Neighbors File Seek Tests::SeekThenWritePastEndRefuses	REFUSED File.Write after File.Seek to a position that is not the end of an opened text file
 Neighbors File Seek Tests::FurtherOutStreamAfterSeekStreamWrote	ASSUMED file-seek-write-lands
 Neighbors File Seek Tests::ThirdOutStreamAfterSeekOverwriteWritesAtStart	ASSUMED file-seek-write-lands
+Neighbors File Seek Tests::SeekThenShorterOutStreamKeepsTail	ASSUMED file-seek-write-lands
+Neighbors File Seek Tests::WriteModeOpenSeekThenShorterOutStreamKeepsTail	ASSUMED file-seek-write-lands
+Neighbors File Seek Tests::FurtherOutStreamShorterThanFirstKeepsTail	ASSUMED file-seek-write-lands
+Neighbors File Seek Tests::SeekThenCreateOutStreamWithoutWriteKeepsLength	ASSUMED file-seek-write-lands

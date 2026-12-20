@@ -372,4 +372,95 @@ codeunit 78610 "Neighbors File Seek Tests"
         if H <> '454600' then
             Error('bytes %1', H);
     end;
+
+    // A shorter OutStream write after Seek(0) overwrites the start and keeps the old tail.
+    [Test]
+    procedure SeekThenShorterOutStreamKeepsTail()
+    var
+        F: File;
+        O: OutStream;
+        H: Text;
+    begin
+        F.Create('neighbor-seek-l.bin');
+        F.CreateOutStream(O);
+        O.Write('ABCDEFGH');
+        F.Seek(0);
+        F.CreateOutStream(O);
+        O.Write('XY');
+        if F.Len() <> 9 then
+            Error('Len %1', F.Len());
+        F.Close();
+        FileHex('neighbor-seek-l.bin', H);
+        if H <> '585900444546474800' then
+            Error('bytes %1', H);
+    end;
+
+    // The same on a file opened with WriteMode that already holds longer content.
+    [Test]
+    procedure WriteModeOpenSeekThenShorterOutStreamKeepsTail()
+    var
+        F: File;
+        O, O2: OutStream;
+        H: Text;
+    begin
+        F.Create('neighbor-seek-m.bin');
+        F.CreateOutStream(O);
+        O.Write('ABCDEFGH');
+        F.Close();
+        F.WriteMode(true);
+        F.Open('neighbor-seek-m.bin');
+        F.Seek(0);
+        F.CreateOutStream(O2);
+        O2.Write('XY');
+        if F.Len() <> 9 then
+            Error('Len %1', F.Len());
+        F.Close();
+        F.WriteMode(false);
+        FileHex('neighbor-seek-m.bin', H);
+        if H <> '585900444546474800' then
+            Error('bytes %1', H);
+    end;
+
+    // A further OutStream that writes less than the stream before it keeps the tail of the longer write.
+    [Test]
+    procedure FurtherOutStreamShorterThanFirstKeepsTail()
+    var
+        F: File;
+        O, O2: OutStream;
+        H: Text;
+    begin
+        F.Create('neighbor-seek-n.bin');
+        F.Seek(0);
+        F.CreateOutStream(O);
+        O.Write('ABCD');
+        F.CreateOutStream(O2);
+        O2.Write('E');
+        if F.Len() <> 5 then
+            Error('Len %1', F.Len());
+        F.Close();
+        FileHex('neighbor-seek-n.bin', H);
+        if H <> '4500434400' then
+            Error('bytes %1', H);
+    end;
+
+    // Seek(0) and CreateOutStream with no write keeps the content and the length.
+    [Test]
+    procedure SeekThenCreateOutStreamWithoutWriteKeepsLength()
+    var
+        F: File;
+        O, O2: OutStream;
+        H: Text;
+    begin
+        F.Create('neighbor-seek-o.bin');
+        F.CreateOutStream(O);
+        O.Write('ABCDEFGH');
+        F.Seek(0);
+        F.CreateOutStream(O2);
+        if F.Len() <> 9 then
+            Error('Len %1', F.Len());
+        F.Close();
+        FileHex('neighbor-seek-o.bin', H);
+        if H <> '414243444546474800' then
+            Error('bytes %1', H);
+    end;
 }
