@@ -70,7 +70,7 @@ impl Session {
     fn one_row_in_view(&mut self, rec: &Rec) -> Result<bool, Signal> {
         let (filters, marks) = {
             let r = rec.borrow();
-            (r.filters.clone(), r.marked_only || !r.marks.is_empty())
+            (r.filters.to_vec(), r.marked_only || !r.marks.is_empty())
         };
         Ok(!marks
             && self.pinned_key_filters(rec)?

@@ -376,7 +376,7 @@ impl ValidateStart {
     pub fn new(rec: &crate::records::Rec) -> Self {
         let r = rec.borrow();
         Self {
-            filters: r.filters.clone(),
+            filters: r.filters.to_vec(),
             fields: r.fields.to_vec(),
             left_new_line: false,
             ran: None,

@@ -55,7 +55,7 @@ impl Session {
         }
         let old = || -> Rec {
             let mut r = rec.borrow().clone();
-            r.filters = Vec::new();
+            r.filters = Default::default();
             r.key = key;
             r.ascending = ascending;
             Rc::new(RefCell::new(r))

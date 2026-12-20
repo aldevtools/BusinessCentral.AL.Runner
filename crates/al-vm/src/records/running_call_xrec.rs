@@ -1321,7 +1321,7 @@ pub(crate) struct XrecView {
 impl XrecView {
     pub(crate) fn of(r: &RecordState) -> Self {
         XrecView {
-            filters: r.filters.clone(),
+            filters: r.filters.to_vec(),
             filter_group: r.filter_group,
             marks: r.marks.len(),
             marked_only: r.marked_only,
