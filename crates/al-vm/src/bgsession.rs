@@ -9,15 +9,33 @@
 //! filter group, no last error, a transaction of its own and its own id. Whatever no probe measures is refused: a start
 //! while the starting session holds an uncommitted write or a lock (whether the new session waits, and what it sees), a
 //! start into another company, a record with filters of another filter group or another key or order, a session that
-//! waits with Sleep or still runs at its Timeout, an error in the new session, a
-//! session started from it, and its reads of session state a new session sets up for itself (WorkDate, GlobalLanguage,
+//! waits with Sleep or still runs at its Timeout, an error in the new session other than the one `Session::failed_session_served`
+//! lists, a session started from it, and its reads of session state a new session sets up for itself (WorkDate, GlobalLanguage,
 //! GuiAllowed, CurrentClientType). Its UI calls are refused as UI outside a test method.
+//!
+//! A session that fails with an `Error` keeps what it committed and loses its writes since its last Commit
+//! (`Session::failed_session_served`).
 //!
 //! A temporary record, filters, marks and unsaved field values are handed over as Y30 measured on BC 29 (probe branch
 //! al-runtime-rs-probe-y30-session, session/lt-y30-startsession-isol-disabled/Y30StartSessionIsolDisabled.al).
 
 use super::*;
 use al_builtins::builtin_id::ids;
+use al_builtins::record_op::RecordOp;
+
+/// What the session held when it started a session: its commit count, isolated storage and number sequences.
+type Held = (
+    u64,
+    std::collections::HashMap<(String, String), (String, bool, bool)>,
+    std::collections::HashMap<(String, String), sessionops::Sequence>,
+);
+
+/// The record writes a started session made: which methods and which tables (`Session::note_background_write`).
+#[derive(Default)]
+pub(crate) struct Writes {
+    methods: Vec<RecordOp>,
+    tables: std::collections::BTreeSet<u32>,
+}
 
 /// What the starting session keeps aside while the new one runs.
 struct Parked {
@@ -61,6 +79,7 @@ impl Session {
         if self.in_write_transaction()? || !self.tx.open.locked_tables.is_empty() {
             return refuse("a start while the starting session holds an uncommitted write or a lock");
         }
+        let mut plain_record = false;
         let record = match record {
             None => None,
             Some(Value::Record(rc)) => {
@@ -79,6 +98,7 @@ impl Session {
                         "a temporary record, or one with filters or marks, handed to the session with filters of another filter group or another key or order",
                     );
                 }
+                plain_record = !shaped;
                 drop(r);
                 let copy = self.record_by_value_unmeasured(&rc);
                 // A temporary record hands over a temporary record with all the caller's rows and its current row; the
@@ -105,6 +125,8 @@ impl Session {
             }
         };
         let id = self.next_background_session_id();
+        let before = (self.commits, self.isolated_storage.clone(), self.sequences.clone());
+        self.background_writes = Writes::default();
         let tx = TxState {
             committed_row_version: self.tx.committed_row_version,
             ..TxState::fresh()
@@ -140,6 +162,8 @@ impl Session {
         if failed && self.store.has_uncommitted() {
             self.rollback_failed_run();
         }
+        // The guarded run caught the session's error: it is the session's last error, which the starting session's replaces below.
+        let session_error = std::mem::take(&mut self.last_error);
         self.background_session = false;
         let committed_row_version = self.tx.committed_row_version;
         self.singletons = parked.singletons;
@@ -180,8 +204,60 @@ impl Session {
         }
         match ran {
             Ok(Value::Boolean(true)) => Ok(id),
+            Ok(Value::Boolean(false))
+                if self.failed_session_served(&session_error, timeout_ms, plain_record, &before) =>
+            {
+                Ok(id)
+            }
             Ok(_) | Err(Signal::Error(_)) => refuse("an error in the new session"),
             Err(other) => Err(other),
+        }
+    }
+
+    /// Whether the session that failed with `e` is one whose end BC measured: its writes since its last Commit are rolled back
+    /// (`codeunit_run` did that) and what it committed stays; the starting session sees no error. Measured cells BR03 to BR06
+    /// of corpus PR 2399 (BgSessionRollback.al, tests BR03_StartSession_InsertThenError_RowAfterSession to
+    /// BR06_StartSession_DeleteThenError_RowAfterSession, BC 28.5 and 29.0; assumption `failed-session-rolls-back`): no
+    /// Timeout, a plain Record handed over, `Error` with a literal text, writes of one kind (Insert, Modify or Delete) to one
+    /// table, at most one Commit, no change of isolated storage or a number sequence. `before` is what the session held at its start.
+    fn failed_session_served(&self, e: &AlError, timeout_ms: Option<i64>, plain_record: bool, before: &Held) -> bool {
+        let w = &self.background_writes;
+        let one_kind = matches!(
+            w.methods.as_slice(),
+            [RecordOp::Insert] | [RecordOp::Modify] | [RecordOp::Delete]
+        );
+        let shape = timeout_ms.is_none()
+            && plain_record
+            && e.exception == al_builtins::native::ExceptionKind::Dialog
+            && one_kind
+            && w.tables.len() == 1
+            && self.commits - before.0 <= 1
+            && self.isolated_storage == before.1
+            && self.sequences == before.2;
+        let target = self.engine.target.as_ref();
+        let served = shape
+            && al_builtins::assumptions::measured_in(target, al_version::failed_session_rollback_measured(target));
+        if served {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FailedSessionRollsBack);
+        }
+        served
+    }
+
+    /// A record method of the session `StartSession` started ended with `result`: a write is noted for
+    /// [`Session::failed_session_served`].
+    #[inline]
+    pub(crate) fn note_background_write(
+        &mut self,
+        method: RecordOp,
+        rec: &Rc<RefCell<RecordState>>,
+        result: &Result<Value, Signal>,
+    ) {
+        if self.background_session && method.writes() && result.is_ok() {
+            let w = &mut self.background_writes;
+            if !w.methods.contains(&method) {
+                w.methods.push(method);
+            }
+            w.tables.insert(rec.borrow().table);
         }
     }
 

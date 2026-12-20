@@ -77,6 +77,8 @@ impl Session {
             depth: _,
             // Spare allocations, no AL value.
             spare_vecs: _,
+            // Scratch of one StartSession call.
+            background_writes: _,
             xrec_operation: _,
             xp_pass_views: _,
             frames: _,
