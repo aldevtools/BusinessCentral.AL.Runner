@@ -209,16 +209,22 @@ impl Session {
     /// sees no error. Measured on BC 28.5 and 29.0, the same on both (assumption `failed-session-rolls-back`): any number of
     /// Insert, Modify and Delete calls on one or two tables, with 0 to 10 Commits, with a Commit before a Modify or a Delete,
     /// ModifyAll, DeleteAll, Truncate and Rename, the same writes through a RecordRef, record links (AddLink, DeleteLink,
-    /// DeleteLinks, CopyLinks on a Record and a RecordRef), scheduled tasks, media and IsolatedStorage (every scope), a
+    /// DeleteLinks, CopyLinks on a Record and a RecordRef), scheduled tasks (CreateTask), media and IsolatedStorage (every scope), a
     /// nested `Codeunit.Run` that commits or fails. Served for a call with no Timeout, a plain Record handed over and an
-    /// error of the kinds below; a call of NumberSequence (a sequence is rolled back by a rule of its own, which the cells
+    /// error of the kinds below; a call of TaskScheduler.CancelTask or NumberSequence (a sequence is rolled back by a rule of its own, which the cells
     /// show to depend on the writes before it) keeps main's answer.
     fn failed_session_served(&self, e: &AlError, timeout_ms: Option<i64>, plain_record: bool) -> bool {
         use al_builtins::native::ExceptionKind as K;
-        let shape = timeout_ms.is_none()
-            && plain_record
-            && matches!(e.exception, K::Dialog | K::DialogComputed | K::RecordNotFound | K::DivideByZero | K::Unknown)
-            && !self.background_unmeasured;
+        // The error kinds, each by a cell: `Error` with a literal text (every cell of the matrix, BgSessionMatrix.al; BR03-BR06),
+        // with a Label (BgSessionBoundaries.al S14), a Text variable and a format text with an argument (E03, E04); `Get`
+        // without a row (E01); a division by zero (E02); an Insert of an existing key, the one `Unknown` kind with the code
+        // `DB:RecordExists` (S15). Any other error raised in the session keeps main's answer.
+        let measured_error = match e.exception {
+            K::Dialog | K::DialogComputed | K::RecordNotFound | K::DivideByZero => true,
+            K::Unknown => e.code == "DB:RecordExists",
+            _ => false,
+        };
+        let shape = timeout_ms.is_none() && plain_record && measured_error && !self.background_unmeasured;
         let target = self.engine.target.as_ref();
         let served = shape
             && al_builtins::assumptions::measured_in(target, al_version::failed_session_rollback_measured(target));
@@ -228,7 +234,7 @@ impl Session {
         served
     }
 
-    /// The session `StartSession` started called NumberSequence: what a failed session leaves of it is not served.
+    /// The session `StartSession` started called NumberSequence or CancelTask: what a failed session leaves of it is not served.
     pub(crate) fn note_background_unmeasured(&mut self) {
         if self.background_session {
             self.background_unmeasured = true;

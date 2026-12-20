@@ -654,9 +654,11 @@ fn start_session_under_a_disabled_runner_refuses_what_no_probe_measures() {
     assert_eq!(o, Outcome::Pass);
 }
 
-// A session that fails with an Error keeps what it committed and loses its writes since its last Commit (corpus PR 2399,
-// BgSessionRollback.al BR03 to BR06, assumption failed-session-rolls-back): served on BC 28 and 29 for the measured shape
-// and refused, as before, for the shapes no cell measures.
+// A session that fails keeps what it committed and loses its writes since its last Commit (corpus PR 2399,
+// BgSessionRollback.al BR03 to BR06, corpus PR 2405 BgSessionBoundaries.al, corpus branch p1220-probe-bg-rollback-matrix
+// BgSessionMatrix.al; assumption failed-session-rolls-back): served on BC 28 and 29 for the measured shapes (here two kinds of
+// write and two Commits) and refused, as before, for what no cell measures (a NumberSequence call, an error raised by TestField,
+// a Timeout).
 const FAILED_SESSION: &str = r#"
 codeunit 50756 "Failing Row Writer"
 {
@@ -666,7 +668,17 @@ codeunit 50756 "Failing Row Writer"
 codeunit 50757 "Two Kinds Writer"
 {
     TableNo = "Row";
-    trigger OnRun() var R: Record "Row"; begin R.K := 'SESSION-A'; R.Insert(); R.Modify(); Error('session fails'); end;
+    trigger OnRun() var R: Record "Row"; begin R.K := 'SESSION-A'; R.Insert(); R.Modify(); Commit(); R.K := 'SESSION-B'; R.Insert(); Commit(); R.K := 'SESSION-C'; R.Insert(); R.Delete(); Error('session fails'); end;
+}
+codeunit 50759 "Number Sequence Writer"
+{
+    TableNo = "Row";
+    trigger OnRun() var R: Record "Row"; begin R.K := 'SESSION-A'; R.Insert(); if NumberSequence.Exists('NS') then; Error('session fails'); end;
+}
+codeunit 50760 "Test Field Writer"
+{
+    TableNo = "Row";
+    trigger OnRun() var R: Record "Row"; begin R.K := 'SESSION-A'; R.Insert(); R.TestField(K, 'OTHER'); end;
 }
 codeunit 50758 "Failed Starter"
 {
@@ -680,11 +692,25 @@ codeunit 50758 "Failed Starter"
         if not Rows.Has('SESSION-A') then Error('the committed row is gone');
         if Rows.Has('SESSION-B') then Error('the open row stayed');
     end;
-    [Test] procedure TwoKinds()
+    [Test] procedure TwoKindsTwoCommits()
     var Id: Integer; R: Record "Row";
     begin
         R.K := 'START';
         Session.StartSession(Id, Codeunit::"Two Kinds Writer", CompanyName(), R);
+        if not (Rows.Has('SESSION-A') and Rows.Has('SESSION-B')) then Error('a committed row is gone');
+        if Rows.Has('SESSION-C') then Error('the open row stayed');
+    end;
+    [Test] procedure NumberSequenceCall()
+    var Id: Integer; R: Record "Row";
+    begin
+        R.K := 'START';
+        Session.StartSession(Id, Codeunit::"Number Sequence Writer", CompanyName(), R);
+    end;
+    [Test] procedure TestFieldError()
+    var Id: Integer; R: Record "Row";
+    begin
+        R.K := 'START';
+        Session.StartSession(Id, Codeunit::"Test Field Writer", CompanyName(), R);
     end;
     [Test] procedure Timeout()
     var Id: Integer; R: Record "Row";
@@ -704,7 +730,9 @@ fn a_failed_session_rolls_back_its_open_writes_on_bc_28_and_29() {
         let served = t("Insert_CommitInsert_Error");
         assert_eq!(served.2, Outcome::Pass, "BC {major}: {o:?}");
         assert!(served.3.contains(&"failed-session-rolls-back"), "BC {major}: {o:?}");
-        for refused in ["TwoKinds", "Timeout"] {
+        let two = t("TwoKindsTwoCommits");
+        assert_eq!(two.2, Outcome::Pass, "BC {major}: {o:?}");
+        for refused in ["NumberSequenceCall", "TestFieldError", "Timeout"] {
             assert!(
                 not_run(&t(refused).2, "an error in the new session"),
                 "BC {major} {refused}: {o:?}"
