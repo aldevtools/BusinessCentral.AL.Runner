@@ -598,6 +598,7 @@ change tests and documents only. Every run: cores 0-3, 24 GB memory limit, the c
   attributes but the time: BC 27 0 of 50,034 main-pass tests differ, BC 28 0 of 50,314, BC 29 0 of 50,489, and 0 in every
   smaller pass. Two earlier pairs per version (code before the two commits above) also differ in none (BC 29 50,489,
   BC 28 50,314 and the BC 27 pair).
+- **Rerun on the merged head** (`d6dc7741df` merged, 2026-12-20, code of `09cd624db3`): check mode BC 27 804 checked, 0 differ, round trips 0, real logins 0; BC 28 890, 0, 0, 0 (93 not comparable); BC 29 920, 0, 0, 0 (92 not comparable). Switch off against on, all junit files: 0 differ of 50,034 (BC 27), 50,314 (BC 28), 50,489 (BC 29) main-pass tests and in every smaller pass. Check peaks 9,608 / 8,825 / 9,822 MB.
 - **Condition 3, indirect reads.** The sources are named above (seven noted readers; three unnoted callers, each with its reason). An unclassified read counts as a read: the object index is a private field of `TestObject` (`test_object.rs`), its only noting reader is `TestObject::get`, which sets the note before it returns the value, and the one way around it, `by_content`, is listed by the tests `unnoted_reads_are_listed` (al-vm) and `unnoted_reads_of_the_test_codeunit_are_listed` (al-testrun), which fail on any new file that calls it.
 - **Condition 4, the nightly check and its memory.** The check run's peak is 9,456 MB (BC 27), 8,719 MB (BC 28) and
   9,823 MB (BC 29). The CI form of the normal run (`--all-versions`, one process, 16 GB limit, 4000 starts, 4096 MB): peak
