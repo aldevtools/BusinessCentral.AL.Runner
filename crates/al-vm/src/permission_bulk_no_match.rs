@@ -254,10 +254,17 @@ impl Session {
         if all != "ALL OBJECTS" {
             return None;
         }
+        self.declaring_set(set)
+    }
+
+    /// The one permission set object that declares role `set` (upper case), by its object index; `None` when no object or
+    /// more than one declares it.
+    pub(crate) fn declaring_set(&self, set: &str) -> Option<usize> {
         let heads = self.engine.program.objects.heads();
-        let mut declaring = heads.iter().enumerate().filter(|(_, o)| {
-            o.kind == al_ir::ObjKind::PermissionSet && o.id.is_some() && o.name.to_uppercase() == *set
-        });
+        let mut declaring = heads
+            .iter()
+            .enumerate()
+            .filter(|(_, o)| o.kind == al_ir::ObjKind::PermissionSet && o.id.is_some() && o.name.to_uppercase() == set);
         match (declaring.next(), declaring.next()) {
             (Some((i, _)), None) => Some(i),
             _ => None,

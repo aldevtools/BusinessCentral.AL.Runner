@@ -1736,14 +1736,6 @@ impl Session {
         )
     }
 
-    /// A denied Read of a record method AL code calls (the checks of `write_denied` have passed). Pinned
-    /// (corpus:"LT Y24 Perm Reads" Y24_P14_ReadShapesWithRows and Y24_P14_ReadShapesEmptyTable, BC 27.5, 28.5, 29.0):
-    /// - on a table with rows, Get of an existing key, Find, FindLast, FindSet, IsEmpty, CountApprox, FindFirst after
-    ///   SetLoadFields, and RecordRef.FindFirst raise `Read`; CalcSums raises `IndirectRead` (code `DB:ClientReadDenied`
-    ///   for both); Get of a missing key raises RecordNotFound, which the method does itself;
-    /// - on an empty table nothing raises a permission error and the method answers as usual.
-    ///
-    /// A method that finds no row on a table that has rows, a Next, and an indirect CalcSums are not pinned: they refuse.
     /// Whether a denied read the runtime makes of `rec` raises nothing: a page that opens reads its own source table, a table of
     /// the app under test with no rows. corpus:"LT Y94 Abp Action Ref" Y94_Ref_GrantsB ('set d365 basic', 'exact d365 basic', 'exact d365 full
     /// access': none of the sets grants Read on "LT Y94 Row", which holds no row; OpenView opens the card and its controls answer),
@@ -1765,6 +1757,15 @@ impl Session {
         Ok(total == 0)
     }
 
+    /// A denied Read of a record method AL code calls (the checks of `write_denied` have passed). Pinned
+    /// (corpus:"LT Y24 Perm Reads" Y24_P14_ReadShapesWithRows and Y24_P14_ReadShapesEmptyTable, BC 27.5, 28.5, 29.0):
+    /// - on a table with rows, Get of an existing key, Find, FindLast, FindSet, IsEmpty, CountApprox, FindFirst after
+    ///   SetLoadFields, and RecordRef.FindFirst raise `Read`; CalcSums raises `IndirectRead` (code `DB:ClientReadDenied`
+    ///   for both); Get of a missing key raises RecordNotFound, which the method does itself;
+    /// - on an empty table nothing raises a permission error and the method answers as usual.
+    ///
+    /// A method that finds no row on a table that has rows: [`Session::read_no_match`]. A Next and an indirect CalcSums are not
+    /// pinned: they refuse.
     #[allow(clippy::too_many_arguments)]
     fn read_denied(
         &mut self,
@@ -1867,17 +1868,11 @@ impl Session {
         let n = al_data::Store::count(&*self.store_for(rec)?, &cx, &t, &filters)
             .map_err(|e| Signal::unsupported(format!("store error {e}")))?;
         if n == 0 {
-            // FindFirst with a filter that matches no row is denied (corpus:"LT AE Dependency Reads" `Customer_filter_no_match`); the
-            // other methods are not pinned for it.
+            // FindFirst with a filter that matches no row is denied (corpus:"LT AE Dependency Reads" `Customer_filter_no_match`).
             if method == R::FindFirst {
                 return Err(self.read_denial_no_match(access, indirect, by));
             }
-            use self::permission_probed::reads::NoMatchRead;
-            return match self.read_no_match_probed(method, rec, args, access, indirect, by, caller, total)? {
-                Some(NoMatchRead::Denied) => Err(self.denial_error(access, "Read", "Read", by)),
-                Some(NoMatchRead::Allowed) => Ok(()),
-                None => refuse("a read other than FindFirst that finds no row on a table that has rows"),
-            };
+            return self.read_no_match(method, rec, args, access, indirect, by, caller, total);
         }
         match method {
             // Next on a fresh record: no filter and a blank key (`Customer_next`).

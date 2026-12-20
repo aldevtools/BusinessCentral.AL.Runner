@@ -1663,8 +1663,8 @@ impl Session {
         self.hand_run_to_report_handler(inst, schema)
     }
 
-    /// Everything of a run after its request page: the triggers and the data items.
-    pub(crate) fn report_after_page(&mut self, run: &Run, schema: &Schema) -> Result<bool, Signal> {
+    /// The triggers and the data items of a run after its request page (`report_after_page`, `report_placeholder/run.rs`).
+    pub(crate) fn report_triggers_and_items(&mut self, run: &Run, schema: &Schema) -> Result<bool, Signal> {
         let report = schema.report();
         // A report that renders and declares no layout at all stops after OnInitReport and the request page with an error: no
         // OnPreReport, no data item (corpus:"LT RptPreRender Run": P195_ReportRun_PreRenderingOrder,
@@ -1980,7 +1980,7 @@ pub(crate) struct Run {
     /// The instance and object index of each extension that changes the run, in object id order.
     exts: Vec<(Inst, usize)>,
     /// The run writes the dataset of a `SaveAs` (into `Session::dataset`).
-    dataset: bool,
+    pub(crate) dataset: bool,
 }
 
 impl Run {

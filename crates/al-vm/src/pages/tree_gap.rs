@@ -38,15 +38,19 @@ pub enum TreeGap {
     None,
     /// One gap, after the `after`-th call, and it was one single-row Insert of a Record.
     OneInsert { after: usize },
+    /// One gap, and it was a DeleteAll of a Record of another table than the page's (`Session::deletes_other_table_since`):
+    /// the log clearing between the calls of the pinned cells of `validate_left_row.rs`.
+    DeletedOtherTable,
     /// Any other write, or a second gap.
     Other,
 }
 
 impl TreeGap {
     /// A gap after `calls` calls, of `inserts_only` (one Insert) writes, joins the gaps so far.
-    pub(super) fn then(self, calls: usize, inserts_only: bool) -> TreeGap {
-        match (self, inserts_only) {
-            (TreeGap::None, true) => TreeGap::OneInsert { after: calls },
+    pub(super) fn then(self, calls: usize, inserts_only: bool, deleted_other_table: bool) -> TreeGap {
+        match (self, inserts_only, deleted_other_table) {
+            (TreeGap::None, true, _) => TreeGap::OneInsert { after: calls },
+            (TreeGap::None, false, true) => TreeGap::DeletedOtherTable,
             _ => TreeGap::Other,
         }
     }
@@ -98,6 +102,39 @@ impl Session {
             && at == self.store.change_counter()
             && counts.all - end.noted == writes.len() as u64
             && counts.unmeasured == end.unmeasured
+    }
+
+    /// Whether the store took, since `end`, only the Record writes of one DeleteAll of a table other than the page's, in the
+    /// session's company, a table no event subscriber listens to, RunTrigger false (the cells call `DeleteAll()`), noted in the write log and in one unbroken run of the store's
+    /// change counter (corpus testpage/RzUpdateFromValidate.al: `Log.Clear()` between `GoToKey` and the `SetValue` of every RZG
+    /// cell: a `DeleteAll` of the log table, a table of another object than the page's).
+    pub(super) fn deletes_other_table_since(&self, end: CallEnd, page: Option<&PageView>) -> bool {
+        let Some((page_table, _)) = page else {
+            return false;
+        };
+        let Some(writes) = self.tx.writes_since(end.log) else {
+            return false;
+        };
+        let counts = &self.tx.write_counts;
+        let table_ok = |w: &TxWrite| {
+            w.table as usize != *page_table
+                && matches!(w.by, Some(WriteBy { run_trigger: false, .. }))
+                && w.company.is_none()
+                && !w.through_recordref
+                && !self.engine.events.any_subscriber_of(w.table as usize)
+        };
+        let Some((first, rest)) = writes.split_first() else {
+            return false;
+        };
+        first.kind == TxWriteKind::DeleteAll
+            && first.before == end.counter
+            && first
+                .bulk
+                .is_some_and(|b| b.entries == rest.len() && b.counter == self.store.change_counter())
+            && writes.iter().all(|w| table_ok(w) && w.table == first.table)
+            && rest.iter().all(|w| w.kind == TxWriteKind::Delete)
+            && counts.all - end.noted == writes.len() as u64
+            && counts.unmeasured - end.unmeasured == 1
     }
 
     /// Whether the Insert `w` has the facts of the cells' writes, each by equality: RunTrigger false (`Insert()` :576,

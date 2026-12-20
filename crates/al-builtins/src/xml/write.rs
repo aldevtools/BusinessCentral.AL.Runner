@@ -315,7 +315,7 @@ impl Writer {
                 ns,
                 attrs,
                 children,
-                open,
+                end_tag,
                 ..
             } => Plan::Element {
                 prefix: prefix.clone(),
@@ -323,7 +323,7 @@ impl Writer {
                 ns: ns.clone(),
                 attrs: attrs.clone(),
                 children: children.clone(),
-                open: *open,
+                open: *end_tag != EndTag::No,
             },
             XData::Text(t) => {
                 let mut s = String::new();

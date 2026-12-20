@@ -214,3 +214,62 @@ fn the_name_form_install_subscriber_keeps_an_unflagged_pass() {
         );
     }
 }
+
+/// A dependency app's codeunit with its own event, which the app under test's install code raises through `Raise`; the
+/// app under test's subscriber to it, written as `publisher`, inserts the row a test reads. Corpus PR 2092
+/// (SbiCodeunitTests.al:46) measured the raise during a test, not in install code (the open probe of
+/// `subscriber-publisher-by-id`), so a test that reads the row is a flagged pass.
+fn raised_in_install(publisher: &str) -> Vec<AppSource> {
+    let lib = r#"
+codeunit 50260 "BI Pub"
+{
+    procedure Raise() begin OnPing(); end;
+    [IntegrationEvent(false, false)]
+    local procedure OnPing() begin end;
+}
+"#;
+    let test = format!(
+        r#"
+table 50261 "BI Ping Row"
+{{
+    fields {{ field(1; Id; Integer) {{ }} }}
+    keys {{ key(PK; Id) {{ Clustered = true; }} }}
+}}
+codeunit 50262 "BI Ping Install"
+{{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    var P: Codeunit "BI Pub";
+    begin
+        P.Raise();
+    end;
+}}
+codeunit 50263 "BI Ping Sub"
+{{
+    [EventSubscriber(ObjectType::Codeunit, {publisher}, 'OnPing', '', false, false)]
+    local procedure OnPing()
+    var R: Record "BI Ping Row";
+    begin
+        R.Id := 9;
+        R.Insert();
+    end;
+}}
+codeunit 50264 "BI Ping Tests"
+{{
+    Subtype = Test;
+    [Test] procedure ReadsPing() var R: Record "BI Ping Row"; begin if not R.Get(9) then Error('no ping row'); end;
+}}
+"#
+    );
+    vec![app("test", &["lib"], test), app("lib", &[], lib.into())]
+}
+
+#[test]
+fn a_test_reading_the_row_a_by_id_codeunit_event_subscriber_wrote_in_install_code_is_flagged() {
+    let kinds = vec![al_sema::AppKind::Workspace, al_sema::AppKind::Dependency];
+    let (o, flagged) = run_apps(raised_in_install("50260"), kinds.clone(), "ReadsPing");
+    assert!(matches!(o, Outcome::Pass) && flagged, "{o:?}, flagged {flagged}");
+    // The name form is the unflagged pass main has.
+    let (o, flagged) = run_apps(raised_in_install("Codeunit::\"BI Pub\""), kinds, "ReadsPing");
+    assert!(matches!(o, Outcome::Pass) && !flagged, "{o:?}, flagged {flagged}");
+}

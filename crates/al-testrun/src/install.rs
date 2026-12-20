@@ -1041,10 +1041,24 @@ fn differing_apps<T: PartialEq>(both: Option<(Vec<T>, Vec<T>)>) -> BTreeSet<u32>
 /// from (`baseline::tables_changed_or_loaded`) marks a test that touches it (`InstallFacts::assumed`).
 fn assume_by_id_install_tables(engine: &Engine, lowered: &Lowered, order: MethodOrder, out: &mut InstallFacts) {
     let view = InstallView::new(lowered, order);
-    for app in plan(lowered, &engine.events, false, &view) {
+    let plans = [false, true]
+        .into_iter()
+        .flat_map(|dependency| plan(lowered, &engine.events, dependency, &view));
+    for app in plans {
         let routines = app.company.iter().chain(&app.database);
-        for &(o, r) in routines.filter(|&&(o, r)| engine.events.is_by_id_install(o, r)) {
-            for t in with_subscribers(engine, lowered, (o, r), crate::baseline::tables_changed_or_loaded) {
+        let routines: Vec<_> = routines.copied().collect();
+        // A bare-id subscriber of a codeunit event, in a shape corpus PR 2092 measured raised during a test (al-vm
+        // `Registry::is_by_id_codeunit`): the install code that raises it is no such cell, so the tables it changes mark too.
+        let reached = routines
+            .iter()
+            .flat_map(|&(o, r)| crate::runtime::subscribers_reached(engine, lowered, o, r))
+            .filter(|&(so, sr)| engine.events.is_by_id_codeunit(so, sr));
+        let by_id = routines
+            .iter()
+            .copied()
+            .filter(|&(o, r)| engine.events.is_by_id_install(o, r));
+        for routine in by_id.chain(reached) {
+            for t in with_subscribers(engine, lowered, routine, crate::baseline::tables_changed_or_loaded) {
                 let marks = out.assumed.entry(t as usize).or_default();
                 marks.insert(al_builtins::assumptions::Assumption::SubscriberPublisherById);
             }
@@ -1126,7 +1140,8 @@ pub(crate) struct InstallView {
 }
 
 impl InstallView {
-    /// The view of the run's apps installed in the order of the sort of `Program::apps` ([`install_ranks`]), arranged by
+    /// The view of the run's apps installed in the order of the sort of the run's list ([`install_ranks`]; the list is
+    /// `Program::apps` in its order, or the order of `AppInfo::list_position` for a pass that keeps or grows a compile), arranged by
     /// `order` (the stability dimension `order.installs`, [`arranged_ranks`]; `Declared` in a normal run).
     pub(crate) fn new(lowered: &Lowered, order: MethodOrder) -> Self {
         InstallView::of(lowered, AppGraph::new(&lowered.program.apps).view_all(), order)
@@ -1135,7 +1150,11 @@ impl InstallView {
     /// [`InstallView::new`] by the edges of `graph`.
     fn of(lowered: &Lowered, graph: View<'_>, order: MethodOrder) -> Self {
         let names: Vec<&str> = lowered.program.apps.iter().map(|a| a.name.as_str()).collect();
-        let mut view = InstallView::declared(graph, &names);
+        // The list the apps are sorted in: the run's list, which a pass that grows a compile does not have as its program
+        // order (`AppInfo::list_position`; apps of one position keep the program's order).
+        let mut listed: Vec<usize> = (0..names.len()).collect();
+        listed.sort_by_key(|&a| lowered.program.apps[a].list_position);
+        let mut view = InstallView::declared(graph, &names, &listed);
         if order != MethodOrder::Declared {
             // Only the partner apps change places (ADR-082 decision 3): Microsoft's apps, the apps they depend on and the
             // test-toolkit apps keep the declared order.
@@ -1151,14 +1170,13 @@ impl InstallView {
     }
 
     /// The view in the order of the sort of the apps `names` by the listed edges of `graph` ([`install_ranks`]).
-    fn declared(graph: View<'_>, names: &[&str]) -> Self {
-        let listed: Vec<usize> = (0..names.len()).collect();
+    fn declared(graph: View<'_>, names: &[&str], listed: &[usize]) -> Self {
         let deps = (0..graph.apps())
             .map(|a| graph.depends_listed(a).into_iter().map(|d| d as u32).collect())
             .collect();
         InstallView {
             deps,
-            rank: install_ranks(&direct_dependencies(graph), names, &listed),
+            rank: install_ranks(&direct_dependencies(graph), names, listed),
         }
     }
 

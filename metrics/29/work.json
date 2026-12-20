@@ -19,7 +19,7 @@
       "tests_run": 4
     },
     "extra apps: ; dirs: al-language-implied-a, al-language-implied-b, al-language-implied-d, al-language-implied-e, al-language-implied-e4, al-language-implied-c, al-language-implied-e5, al-language-implied-p, al-language-implied-e5p, al-language-implied-h, al-language-implied-e6, al-language-implied-e8, al-language-implied-e2a, al-language-implied-e2b, al-language-implied-h4, al-language-implied-p4": {
-      "baseline_rows": 4529,
+      "baseline_rows": 5073,
       "cache_layers_built": 0,
       "cache_layers_hit": 0,
       "compiles": 1,
@@ -33,10 +33,10 @@
       "objects_loaded": 34259,
       "objects_lowered": 31,
       "routines_lowered": 73,
-      "tests_run": 21
+      "tests_run": 23
     },
     "extra apps: ; dirs: al-language-login-a, al-language-login-b, al-language-login-c, al-language-login-d, al-language-login-e, al-language-login-f": {
-      "baseline_rows": 4529,
+      "baseline_rows": 3809,
       "cache_layers_built": 0,
       "cache_layers_hit": 0,
       "compiles": 1,
@@ -53,7 +53,7 @@
       "tests_run": 0
     },
     "extra apps: Tests-TestLibraries, Data Archive; dirs: al-language-xhandler-lib, al-language-xhandler-a, al-language-xhandler-c, al-language-xhandler-d": {
-      "baseline_rows": 4663,
+      "baseline_rows": 4799,
       "cache_layers_built": 0,
       "cache_layers_hit": 0,
       "compiles": 1,
@@ -84,7 +84,7 @@
       "objects_loaded": 34695,
       "objects_lowered": 24630,
       "routines_lowered": 136520,
-      "tests_run": 43999
+      "tests_run": 44022
     },
     "server settings: DisableWriteInsideTryFunctions=false": {
       "baseline_rows": 4567,
@@ -104,7 +104,7 @@
       "tests_run": 33
     },
     "total": {
-      "baseline_rows": 28112,
+      "baseline_rows": 28072,
       "cache_layers_built": 0,
       "cache_layers_hit": 0,
       "compiles": 6,
@@ -118,7 +118,7 @@
       "objects_loaded": 206351,
       "objects_lowered": 30238,
       "routines_lowered": 137518,
-      "tests_run": 44221
+      "tests_run": 44246
     }
   }
 }
