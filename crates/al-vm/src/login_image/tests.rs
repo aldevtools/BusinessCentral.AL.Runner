@@ -1723,3 +1723,17 @@ fn a_json_link_to_a_cell_with_another_payload_refuses_the_thaw() {
             .unwrap_or_else(|why| panic!("a {place} link to a JSON cell: {}", why.reason()));
     }
 }
+
+// The check's twin starts from the bytes of the session's data before its login (`LoginBase::portable`), which do not hold
+// the flag "the data is what a test codeunit left": the twin of such a session lacked it, and the check named
+// `field.codeunit_left` as a difference of the round trip and of the replay against the run (BC 29 testlibraries pass).
+#[test]
+fn the_twin_of_a_session_that_starts_from_what_a_codeunit_left_starts_from_it_too() {
+    let engine = crate::Engine::new(al_ir::Program::default(), Vec::new());
+    let mut s = Session::new(engine.clone());
+    s.codeunit_left = true;
+    let base = s.login_base().portable().expect("a base with bytes");
+    let mut twin = Session::new(engine);
+    twin.start_from(&base);
+    assert!(twin.starts_from_what_a_codeunit_left());
+}

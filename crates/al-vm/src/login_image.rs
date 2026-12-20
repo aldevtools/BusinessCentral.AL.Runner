@@ -233,6 +233,7 @@ impl LoginBase {
         Some(PortableBase {
             bytes: self.data.as_ref()?.to_bytes()?,
             emptied: marks.emptied.clone(),
+            codeunit_left: self.data.as_ref()?.codeunit_left,
         })
     }
 
@@ -253,6 +254,8 @@ impl LoginBase {
 pub struct PortableBase {
     bytes: Vec<u8>,
     emptied: Vec<(String, u32)>,
+    /// `Baseline::codeunit_left`, which the bytes do not hold.
+    codeunit_left: bool,
 }
 
 impl Session {
@@ -292,8 +295,9 @@ impl Session {
     /// the store back is none of the session's (they read the count again, as `restore_install_left` has them do).
     pub fn start_from(&mut self, base: &PortableBase) {
         let at_rest = self.sql.left_inactive();
-        let b = (crate::Baseline::from_bytes(&base.bytes).expect("a base read back from its own bytes"))
+        let mut b = (crate::Baseline::from_bytes(&base.bytes).expect("a base read back from its own bytes"))
             .backed_by(&self.engine);
+        b.codeunit_left = base.codeunit_left;
         self.restore_baseline(&b);
         let marked = rows::marked_as(&self.store, &base.emptied, &Default::default())
             .expect("an emptied table has an entry, and the bytes keep an empty one");

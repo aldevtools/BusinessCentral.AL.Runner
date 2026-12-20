@@ -533,3 +533,55 @@ run. In a one-shot run it only makes a hard stop less likely: the reserve is par
 hard stop. No start is dropped for memory, so the hit rate never depends on timing.
 Measured on a real suite (al-runner issue 8211): 61% of entries replayed at 8 starts, 87% at 32 and 99% at 128, with 0
 differences in the check and identical answers.
+
+### Amendment (Accepted, 2026-12-19): a login start serves other test codeunits; a set clock start no longer gates
+
+Status of this section: Accepted (supervisor, 2026-12-19), on [al-runner issue 8211](https://github.com/aldevtools/BusinessCentral.AL.Runner/issues/8211).
+It changes two earlier texts: the 2026-11-25 sentence "The test codeunit stays in the key" and, with it, the maintainer's
+public condition on issue 8211 ("until a repeat across test codeunits is measured on a real app"); and the gate list of
+2026-11-24 ("a stability perturbation or a set clock start").
+
+What is built:
+
+- **The key holds the test codeunit only when the login read it.** `Session::test_object` is private to al-vm
+  (`test_object.rs`, `TestObject`). Every read by runtime code goes through `Session::test_object()`, which notes the read; the
+  open resets the note when the session enters its codeunit (`Session::enter_test_object`). `StartKey::codeunit` holds the
+  recording session's codeunit when the note is set, else `None`: `StartKey::fits` serves a start with `None` to a session
+  of any test codeunit and a start with `Some(c)` to codeunit `c` only. `Key` has no `test_codeunit` field any more
+  (`Key::test_codeunit` is a `NotCompared` detail the lookup reads).
+- **The read sources, each through the noting accessor:** the AutoFormat writer check (`auto_format_writer.rs`), the page
+  caption class and UI caption translation (`pages/caption_class.rs`, `pages/ui_caption_translate.rs`), the report
+  placeholder and report save checks (`report_placeholder/run.rs`, `report_save/events.rs`), the permission probe
+  (`permissions/permission_probed/runner_sets_insert.rs`) and the partner login's "what a test can see" check (al-testrun
+  `partner_login.rs` `seen_by_test`). AL code has no built-in that names the test codeunit; code that asks for "the current
+  test codeunit", the sessions' test context or the codeunit id through an event reaches one of these sources or none. A
+  read nobody classified cannot exist: the field is private, so a new reader has no way to the value except the noting
+  accessor, and a read that is a read-without-list is a read.
+- **The reads that are not noted, each because its caller holds the answer by content:** the login key (`login::decide`'s
+  answer is the key field `login_raise`, read before the login runs; the codeunit itself for the start's lookup), the
+  state check of a session at rest (`install_left/reads.rs`) and the park and restore of a background session
+  (`bgsession.rs`). The al-vm test `unnoted_reads_are_listed` and the al-testrun test
+  `unnoted_reads_of_the_test_codeunit_are_listed` fail on a new file that calls them.
+- **`login::decide`'s answer is a key field** (`Key::login_raise`: `Some(fallback)` when the login is raised): two codeunits
+  with another answer never share a key. (Proposal 1 of issue 8211 used only this answer and missed the readers above;
+  the noted reads cover them.)
+- **The gate no longer refuses a set clock start.** `Key::clock` holds the session's clock by content, and a set clock start
+  is a `FixedClock` like the run clock. A stability perturbation is still refused. The corpus starts each codeunit's clock at
+  the oracle's JUnit timestamp, so a start serves the sessions with the same start second; the others run their login.
+- **The check** drops its tally "across test codeunits": a key holds no codeunit, so "replay vs run" measures every
+  cross-codeunit replay. A first state is kept once per key and its rows, cells and state lines are shared with the other
+  keys' (`login_replay/difference.rs` `Interned`): the check's memory stays at that of a run without it (see Evidence).
+  The check's twin starts with `Baseline::codeunit_left` too (`PortableBase`): without it, the check named
+  `field.codeunit_left` as a difference of a testlibraries-pass session that starts from what a codeunit left; the replay
+  was never wrong there (the thaw keeps its target's own flag, and the key holds it), the check's twin was.
+- **The replay stays opt-in** (`ALRUNNER_LOGIN_REPLAY=1`). The corpus CI sets it for the normal run with
+  `ALRUNNER_LOGIN_REPLAY_MAX_IMAGES=4000` and `ALRUNNER_LOGIN_REPLAY_MAX_MB=4096`; its eager, fresh and cached comparison
+  runs leave it off, so those comparisons are also an on/off check of every outcome. The nightly set runs
+  `ALRUNNER_LOGIN_REPLAY_CHECK=1` per version (`tools/login_replay_check.sh`) and fails on any difference.
+- A session whose state holds a value with no comparable form ("not comparable": a codeunit global such as an open stream)
+  has a real login in the check; its state is never imaged (`login_image/freeze.rs`: the image refuses what `state_lines`
+  names opaque), so a start of it does not exist and is never replayed.
+
+Evidence (head `@@HEAD@@`, corpus pin of this branch):
+
+@@EVIDENCE@@

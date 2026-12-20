@@ -27,7 +27,7 @@ mod rows_digest;
 
 use al_vm::{Engine, Session};
 pub(crate) use difference::differences;
-use difference::{KINDS, StoredRow, stored_rows};
+use difference::{Interned, KINDS, StateKept, StoredRow, stored_rows};
 pub(crate) use key_parts::differing;
 pub(crate) use rows_digest::committed_tables_digest;
 use std::sync::{Mutex, PoisonError};
@@ -410,8 +410,8 @@ impl Key {
 /// it).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct LoginState {
-    rows: Vec<StoredRow>,
-    state: al_vm::StateLines,
+    rows: Vec<std::sync::Arc<StoredRow>>,
+    state: StateKept,
     hits: al_builtins::assumptions::HitBits,
     open: String,
 }
@@ -419,13 +419,13 @@ pub(crate) struct LoginState {
 impl LoginState {
     /// The committed rows, field by field.
     #[cfg(test)]
-    pub(crate) fn rows(&self) -> &[StoredRow] {
+    pub(crate) fn rows(&self) -> &[std::sync::Arc<StoredRow>] {
         &self.rows
     }
 
     /// The session state lines.
     #[cfg(test)]
-    pub(crate) fn state_lines(&self) -> &al_vm::StateLines {
+    pub(crate) fn state_lines(&self) -> &StateKept {
         &self.state
     }
 
@@ -434,7 +434,7 @@ impl LoginState {
     fn of_twin(twin: &mut Session, (hits, open): (al_builtins::assumptions::HitBits, String)) -> LoginState {
         LoginState {
             rows: stored_rows(&twin.store_mut().export_committed().unwrap_or_default()),
-            state: twin.state_lines(),
+            state: StateKept::of(twin.state_lines()),
             hits,
             open,
         }
@@ -448,7 +448,7 @@ impl LoginState {
     ) -> LoginState {
         LoginState {
             rows: stored_rows(&session.store_mut().export_committed().unwrap_or_default()),
-            state: session.state_lines(),
+            state: StateKept::of(session.state_lines()),
             hits,
             open: format!("{wrote:?}"),
         }
@@ -591,6 +591,8 @@ impl ImageTally {
 #[derive(Default)]
 struct Tally {
     firsts: Vec<(StartKey, LoginState)>,
+    /// The rows of `firsts`, each once (see [`Interned`]).
+    interned: Interned,
     compared: u64,
     differ: u64,
     /// Per kind of [`KINDS`], the compared sessions that differ in it.
@@ -653,6 +655,14 @@ impl Tally {
                     *entry.parts.entry(part).or_default() += 1;
                 }
             }
+            let state = LoginState {
+                rows: self.interned.rows(state.rows),
+                state: StateKept {
+                    lines: self.interned.lines(state.state.lines),
+                    ..state.state
+                },
+                ..state
+            };
             self.firsts.push((key, state));
             return true;
         };
