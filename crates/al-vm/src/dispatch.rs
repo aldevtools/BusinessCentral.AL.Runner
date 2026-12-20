@@ -710,6 +710,7 @@ impl Session {
 
     /// The live bindings of `inst`.
     pub(crate) fn bindings_of<'s>(&'s self, inst: &'s Inst) -> impl Iterator<Item = &'s Binding> + 's {
+        self.binding_read();
         self.events
             .bindings
             .iter()
@@ -733,6 +734,7 @@ impl Session {
 
     /// Whether an instance of codeunit `object` is bound right now.
     pub(crate) fn is_bound_object(&self, object: usize) -> bool {
+        self.binding_read();
         self.events
             .bindings
             .iter()
@@ -742,6 +744,7 @@ impl Session {
 
     /// Live bound instances of codeunit `object`, oldest binding first.
     pub(crate) fn bound_instances(&mut self, object: usize) -> Vec<Inst> {
+        self.binding_read();
         self.events.bindings.retain(|b| b.instance.strong_count() > 0);
         self.events
             .bindings

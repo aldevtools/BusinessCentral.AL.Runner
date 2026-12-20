@@ -1,0 +1,10 @@
+{
+  "id": "3d9a6f2e-1111-4c1b-a7de-000000a00112",
+  "name": "Neighbors: Modify after ChangeCompany, failed Insert with triggers",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{"from": 97980, "to": 97989}]
+}

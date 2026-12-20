@@ -1226,10 +1226,6 @@ impl CorpusRuntime {
         // seed. The baseline itself ran before it knew; with several test threads, which each run
         // the baseline again (its data is not for sharing between threads), the engine that ran it
         // stays as it was and the tests get another.
-        let unseeded = baseline_run
-            .as_ref()
-            .map(crate::baseline::BaselineRun::engine_unseeded)
-            .unwrap_or_default();
         workers = memory.after_baseline(); // The fixed part is loaded (`memory.rs`).
         let baseline_engine = (workers > 1 && baseline_run.is_some()).then(|| engine.clone());
         let mut baseline_ids = crate::baseline::NoteFacts::default();
@@ -1256,9 +1252,7 @@ impl CorpusRuntime {
             if baseline_engine.is_some() {
                 engine = spare_engine.take().unwrap_or_else(|| sibling_of(&engine, opts));
             }
-            if let Some(e) = Arc::get_mut(&mut engine) {
-                e.unseeded = unseeded;
-            }
+            adopt_baseline(&mut engine, lowered, opts, b);
         }
         // A company built by a codeunit in the baseline (`company_data.rs`): when the codeunit did not run to its end, or
         // the baseline did not run, every test runs after it as a refused step (ADR-083, `run.rs`).
@@ -1948,6 +1942,22 @@ fn run_work(
         cache_layers_built: cache_report.map_or(0, |c| c.layers.iter().filter(|l| l.built).count()),
         baseline_rows,
         tests_run: list.iter().filter(|r| !matches!(r.outcome, Outcome::NotRun(_))).count(),
+    }
+}
+
+/// What the install baseline leaves the tests' engine: the tables it could not seed, and the marks its install code
+/// followed (the engine works out the other install facts itself).
+fn adopt_baseline(
+    engine: &mut Arc<Engine>,
+    lowered: &al_sema::lower::Lowered,
+    opts: &RunOptions,
+    b: &crate::baseline::BaselineRun,
+) {
+    if let Some(marks) = &b.company_triggers_marks {
+        crate::company_open_marks::OtherOpens::restore(engine, lowered, opts.perturb.install_order, marks);
+    }
+    if let Some(e) = Arc::get_mut(engine) {
+        e.unseeded = b.engine_unseeded();
     }
 }
 
