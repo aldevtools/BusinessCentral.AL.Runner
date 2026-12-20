@@ -375,9 +375,17 @@ impl Session {
 
     /// Page code called `CurrPage.SaveRecord()` (`save_record`) or `CurrPage.Update(save)` on `st`: the running control
     /// OnValidate records it (`ControlOnValidate::saves`, read by `found_row_cell`).
-    pub(super) fn note_currpage_save(st: &St, save_record: bool, save: bool) {
+    pub(super) fn note_currpage_save(&self, st: &St, save_record: bool, save: bool) {
         use crate::pages::state::CurrPageSave;
+        // A page without a source table has no Rec and no filters.
+        let has_rec = self.engine.program.objects[st.borrow().object as usize]
+            .rec_slot
+            .is_some();
+        let filtered = has_rec && !self.page_rec(st).borrow().filters.is_empty();
         if let Some(v) = st.borrow_mut().control_onvalidate.as_mut() {
+            if !save_record {
+                v.update_on_filtered_view.get_or_insert(filtered);
+            }
             v.saves.push(if save_record {
                 CurrPageSave::SaveRecord
             } else {
@@ -465,20 +473,31 @@ impl Session {
     /// The test's calls on page `st` since the open are value reads and one SetValue of a control bound to a page variable, the
     /// running one, and none of them failed; with `after_one_failed`, one earlier SetValue of a control bound to a page variable
     /// failed too, and it is the call that marked the failed step of `failed_step_blank.rs` (`failed_step_call`).
-    fn only_var_control_written(&self, st: &St, after_one_failed: bool) -> bool {
+    pub(super) fn only_var_control_written(&self, st: &St, after_one_failed: bool) -> bool {
+        self.var_control_written_after(st, after_one_failed, false)
+    }
+
+    /// `only_var_control_written`, with the calls of the left-row cells (`validate_left_row.rs`) when `left_row_cell`: `GoToKey`
+    /// calls among the earlier calls, and one gap of a DeleteAll of another table between two calls (`TreeGap::DeletedOtherTable`).
+    pub(super) fn var_control_written_after(&self, st: &St, after_one_failed: bool, left_row_cell: bool) -> bool {
         let engine = self.engine();
         let var_write = |call: TestCall| matches!(call, TestCall::Write(i) if matches!(page_of(&engine, st).controls[i].binding, ir::Binding::Var(_)));
         let s = st.borrow();
-        if s.host.is_some() || s.tree_calls_unknown || s.tree_calls.iter().any(|c| c.part.is_some()) {
+        let known = !s.tree_calls_unknown
+            || (left_row_cell
+                && s.tree_gap == crate::pages::tree_gap::TreeGap::DeletedOtherTable
+                && crate::pages::pinned_shape::tree_calls_all_kept(&s));
+        if s.host.is_some() || !known || s.tree_calls.iter().any(|c| c.part.is_some()) {
             return false;
         }
         let Some((running, earlier)) = s.tree_calls.split_last() else {
             return false;
         };
-        let reads = earlier
-            .iter()
-            .filter(|c| !c.failed)
-            .all(|c| c.call == TestCall::Read && !c.no);
+        let reads = earlier.iter().filter(|c| !c.failed).all(|c| {
+            (c.call == TestCall::Read
+                || (left_row_cell && c.call == TestCall::Page(al_builtins::page_op::PageMethod::GoToKey)))
+                && !c.no
+        });
         let failed: Vec<(usize, TestCall)> = earlier
             .iter()
             .enumerate()

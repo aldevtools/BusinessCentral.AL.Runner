@@ -1,4 +1,6 @@
 //! Control navigation, lookups, invoking actions, refresh after an action.
+use super::empty_after_action::SettledRow;
+use super::validate_left_row::LeftSettle;
 use super::*;
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
@@ -2487,6 +2489,7 @@ impl Session {
         if self.code_inserted_refresh_due(st, code_inserted_line, by_update)? {
             return self.code_inserted_refresh(st, without_curr, without_parts);
         }
+        let validate_start = filters_before.clone();
         if by_update && self.refresh_after_validate_filter(st, filters_before, without_curr, without_parts)? {
             return Ok(());
         }
@@ -2586,39 +2589,33 @@ impl Session {
         // before it, as after an action (the file header of corpus:"LT RZ Update From Validate": the same row on the Worksheet
         // and the List, with and without OnFindRecord and OnNextRecord; without the row triggers nothing else is seen). The pages
         // with the row triggers go through `refresh_after_validate_filter`; there, or with a view left without rows, it stays refused.
+        let mut left_row_window_first = None;
         if by_update && self.is_list(st) && !st.borrow().dirty {
-            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-            self.ret_used = true;
-            if !matches!(
-                self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".into())])?,
-                Value::Boolean(true)
-            ) {
-                let triggers = [
-                    "onfindrecord",
-                    "onnextrecord",
-                    "onaftergetrecord",
-                    "onaftergetcurrrecord",
-                ]
-                .iter()
-                .any(|t| self.declares(st, t));
-                let mut settled = None;
-                if !triggers {
-                    for step in [1, -1] {
-                        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-                        self.ret_used = true;
-                        if matches!(self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(step)])?, Value::Integer(n) if n != 0)
-                        {
-                            settled = Some(probe.borrow().fields.clone());
-                            break;
-                        }
+            let refused = || {
+                unsupported(
+                    "CurrPage.Update on a list whose filters left the row it stands on, outside an action (which row it shows then is not pinned)",
+                )
+            };
+            let settled = match self.settled_row(&rec)? {
+                SettledRow::InView => None,
+                SettledRow::Moved(fields) => {
+                    match self.settles_left_row(st, validate_start.as_ref(), without_curr, &rec, &fields)? {
+                        Some(settle) => Some((fields, settle)),
+                        None => return refused(),
                     }
                 }
-                let Some(fields) = settled else {
-                    return unsupported(
-                        "CurrPage.Update on a list whose filters left the row it stands on, outside an action (which row it shows then is not pinned)",
-                    );
-                };
+                SettledRow::NoRow => {
+                    if self.refresh_left_row_empty(st, validate_start.as_ref(), without_curr, &rec)? {
+                        return Ok(());
+                    }
+                    return refused();
+                }
+            };
+            if let Some((fields, settle)) = settled {
                 rec.borrow_mut().fields = fields;
+                if let LeftSettle::Cell { first } = settle {
+                    left_row_window_first = Some(first);
+                }
             }
         }
         if !st.borrow().dirty {
@@ -2635,6 +2632,9 @@ impl Session {
             self.page_event(st, "onaftergetcurrrecordevent", None, None)
         })();
         self.torn_down_on_error(st, r)?;
+        if let Some(first) = left_row_window_first {
+            self.window_at_settled_row(st, &rec, first)?;
+        }
         st.borrow_mut().refresh.cancel();
         // The parts read their rows again after the host's own triggers (corpus
         // corpus:"Probe Part Triggers"/HostCurrPageUpdate_ReReadsThePart:
