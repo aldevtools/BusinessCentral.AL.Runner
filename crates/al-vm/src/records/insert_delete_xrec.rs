@@ -405,7 +405,7 @@ impl LiveCall {
     /// A new xRec of the call for `rec`: the fields and xRec's filters at the call, Rec's other state.
     fn xrec(&self, rec: &Rec) -> Rec {
         let x = Session::xrec_handle(rec, self.fields.clone());
-        x.borrow_mut().filters = self.xfilters.clone();
+        x.borrow_mut().filters = self.xfilters.clone().into();
         x
     }
 }
@@ -605,7 +605,7 @@ pub(super) fn entered_view(r: &RecordState, caller: &RecordState) -> EnteredView
         crate::records::same_filters(&r.filters, &caller.filters),
     ) {
         (true, true) => EnteredView::Callers,
-        (true, false) => EnteredView::OtherFilters(r.filters.clone()),
+        (true, false) => EnteredView::OtherFilters(r.filters.to_vec()),
         (false, _) => EnteredView::Other,
     }
 }
@@ -746,7 +746,7 @@ impl Session {
             fields: rec.borrow().fields.to_vec(),
             view: XrecView::of(&rec.borrow()),
             xview,
-            xfilters,
+            xfilters: xfilters.to_vec(),
             app_table: !microsoft,
             after_whole_write: rec.borrow().fields_from_other,
             touched,
@@ -1086,7 +1086,7 @@ impl Session {
             _ => ExtRowCopy::No,
         };
         CallScope::Row(RowCopy {
-            filters: c.filters.clone(),
+            filters: c.filters.to_vec(),
             caller,
             inherited_view,
             own_trigger: !left && (self.microsoft_table(table) || own_measured),
