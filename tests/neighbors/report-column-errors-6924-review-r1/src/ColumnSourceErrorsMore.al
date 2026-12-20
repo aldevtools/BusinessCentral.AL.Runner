@@ -396,6 +396,100 @@ codeunit 82747 "RPT ColErr More Tests"
     end;
 
     // ---- write before the error, later row, message sources, kinds of source
+
+
+
+
+
+
+
+
+
+
+
+
+    // ---- call forms with no TryFunction
+
+
+
+    // ---- a report with a layout
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    // ---- the column of a report extension
+
+
+
+
+
+
+
+
+
+    // ---- controls: a clean run of the same shapes
+
+
+
+
+
+
+
+
+
+    [Test]
+    procedure Layout_Run()
+    // CLAIM: a column of a report with an RDLC layout file leaves the text and code observed here, asserterror Report.Run.
+    begin
+        Form(Report::"RPT ColErr Layout", 'run', ReportFormat::Pdf, 2, 1);
+        Observer.Expect('has output', 'No');
+        Observer.Expect('log', '0');
+        Observer.Expect('run|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Literal failure');
+        Observer.Expect('run|code', 'ReportSourceExpression');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Layout_Execute()
+    // CLAIM: a column of a report with an RDLC layout file leaves the text and code observed here, asserterror Report.Execute.
+    begin
+        Form(Report::"RPT ColErr Layout", 'execute', ReportFormat::Pdf, 2, 1);
+        Observer.Expect('has output', 'No');
+        Observer.Expect('log', '0');
+        Observer.Expect('execute|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Literal failure');
+        Observer.Expect('execute|code', 'ReportSourceExpression');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Layout_Pdf_NoError_TryOk()
+    // CLAIM: a column of a report with an RDLC layout file, no error (control) leaves the text and code observed here, Ok := Report.SaveAs in a TryFunction as Pdf.
+    begin
+        Form(Report::"RPT ColErr Layout", 'tryok', ReportFormat::Pdf, 0, 1);
+        Observer.Expect('try', 'Yes');
+        Observer.Expect('ok', 'Yes');
+        Observer.Expect('has output', 'Yes');
+        Observer.Expect('log', '0');
+        Observer.Expect('tryok|text', '');
+        Observer.Expect('tryok|code', '');
+        Observer.Verify();
+    end;
+
     [Test]
     procedure CuVar_WriteBefore_Try()
     // CLAIM: a column whose source calls a procedure of a codeunit variable, a write before the error leaves the text and code observed here, Report.SaveAs as a statement in a TryFunction.
@@ -503,51 +597,6 @@ codeunit 82747 "RPT ColErr More Tests"
     end;
 
     [Test]
-    procedure Inline_DivZero_Try()
-    // CLAIM: a column whose source is an operator (Row.Id div Row.Mode), Integer div 0 leaves the text and code observed here, Report.SaveAs as a statement in a TryFunction.
-    begin
-        Form(Report::"RPT ColErr Inline", 'try', ReportFormat::Xml, 0, 1);
-#if BC28PLUS
-        Observer.Expect('try', 'No');
-        Observer.Expect('columns', '');
-        Observer.Expect('log', '0');
-        Observer.Expect('try|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Attempted to divide by zero.');
-        Observer.Expect('try|code', 'ReportSourceExpression');
-#else
-        Observer.Expect('try', 'No');
-        Observer.Expect('columns', '');
-        Observer.Expect('log', '0');
-        Observer.Expect('try|text', 'Attempted to divide by zero.');
-        Observer.Expect('try|code', 'AL:DivideByZero');
-#endif
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure Inline_DivZero_TryOk()
-    // CLAIM: a column whose source is an operator (Row.Id div Row.Mode), Integer div 0 leaves the text and code observed here, Ok := Report.SaveAs in a TryFunction.
-    begin
-        Form(Report::"RPT ColErr Inline", 'tryok', ReportFormat::Xml, 0, 1);
-#if BC28PLUS
-        Observer.Expect('try', 'Yes');
-        Observer.Expect('ok', 'No');
-        Observer.Expect('columns', '');
-        Observer.Expect('log', '0');
-        Observer.Expect('tryok|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Attempted to divide by zero.');
-        Observer.Expect('tryok|code', 'ReportSourceExpression');
-#else
-        Observer.Expect('try', 'No');
-        Observer.Expect('ok', 'No');
-        Observer.Expect('columns', '');
-        Observer.Expect('log', '0');
-        Observer.Expect('tryok|text', 'Attempted to divide by zero.');
-        Observer.Expect('tryok|code', 'AL:DivideByZero');
-#endif
-        Observer.Verify();
-    end;
-
-    // ---- call forms with no TryFunction
-    [Test]
     procedure CuVar_Assert()
     // CLAIM: a column whose source calls a procedure of a codeunit variable leaves the text and code observed here, asserterror Report.SaveAs.
     begin
@@ -586,7 +635,6 @@ codeunit 82747 "RPT ColErr More Tests"
         Observer.Verify();
     end;
 
-    // ---- a report with a layout
     [Test]
     procedure Layout_Xml_Try()
     // CLAIM: a column of a report with an RDLC layout file leaves the text and code observed here, Report.SaveAs as a statement in a TryFunction as Xml.
@@ -656,34 +704,6 @@ codeunit 82747 "RPT ColErr More Tests"
     end;
 
     [Test]
-    procedure Layout_Pdf_Params()
-    // CLAIM: a column of a report with an RDLC layout file, whose source raises an error, leaves the text and code observed here, Report.SaveAs as Pdf with a non-empty parameters text and a RecordRef in a TryFunction.
-    begin
-        Form(Report::"RPT ColErr Layout", 'tryparams', ReportFormat::Pdf, 2, 1);
-        Observer.Expect('try', 'Yes');
-        Observer.Expect('ok', 'No');
-        Observer.Expect('has output', 'No');
-        Observer.Expect('log', '0');
-        Observer.Expect('tryparams|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Literal failure');
-        Observer.Expect('tryparams|code', 'ReportSourceExpression');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure LayoutExt_Pdf_Params()
-    // CLAIM: a column that a report extension adds to a report with an RDLC layout file, whose source raises an error, leaves the text and code observed here, Report.SaveAs as Pdf with a non-empty parameters text and a RecordRef in a TryFunction.
-    begin
-        Form(Report::"RPT ColErr Layout Base", 'tryparams', ReportFormat::Pdf, 2, 1);
-        Observer.Expect('try', 'Yes');
-        Observer.Expect('ok', 'No');
-        Observer.Expect('has output', 'No');
-        Observer.Expect('log', '0');
-        Observer.Expect('tryparams|text', 'The SourceExpr for report control ''ExtVal'' is not valid. The following error occurred: Literal failure');
-        Observer.Expect('tryparams|code', 'ReportSourceExpression');
-        Observer.Verify();
-    end;
-
-    [Test]
     procedure Layout_Pdf_Assert()
     // CLAIM: a column of a report with an RDLC layout file leaves the text and code observed here, asserterror Report.SaveAs as Pdf.
     begin
@@ -705,30 +725,6 @@ codeunit 82747 "RPT ColErr More Tests"
         Observer.Expect('log', '0');
         Observer.Expect('bool|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Literal failure');
         Observer.Expect('bool|code', 'ReportSourceExpression');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure Layout_Run()
-    // CLAIM: a column of a report with an RDLC layout file leaves the text and code observed here, asserterror Report.Run.
-    begin
-        Form(Report::"RPT ColErr Layout", 'run', ReportFormat::Pdf, 2, 1);
-        Observer.Expect('has output', 'No');
-        Observer.Expect('log', '0');
-        Observer.Expect('run|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Literal failure');
-        Observer.Expect('run|code', 'ReportSourceExpression');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure Layout_Execute()
-    // CLAIM: a column of a report with an RDLC layout file leaves the text and code observed here, asserterror Report.Execute.
-    begin
-        Form(Report::"RPT ColErr Layout", 'execute', ReportFormat::Pdf, 2, 1);
-        Observer.Expect('has output', 'No');
-        Observer.Expect('log', '0');
-        Observer.Expect('execute|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Literal failure');
-        Observer.Expect('execute|code', 'ReportSourceExpression');
         Observer.Verify();
     end;
 
@@ -862,7 +858,6 @@ codeunit 82747 "RPT ColErr More Tests"
         Observer.Verify();
     end;
 
-    // ---- the column of a report extension
     [Test]
     procedure PlainExt_Xml_Try()
     // CLAIM: a column that a report extension adds to a report with RDLC and no layout file leaves the text and code observed here, Report.SaveAs as a statement in a TryFunction as Xml.
@@ -931,6 +926,78 @@ codeunit 82747 "RPT ColErr More Tests"
     end;
 
     [Test]
+    procedure Inline_DivZero_Try()
+    // CLAIM: a column whose source is an operator (Row.Id div Row.Mode), Integer div 0 leaves the text and code observed here, Report.SaveAs as a statement in a TryFunction.
+    begin
+        Form(Report::"RPT ColErr Inline", 'try', ReportFormat::Xml, 0, 1);
+#if BC28PLUS
+        Observer.Expect('try', 'No');
+        Observer.Expect('columns', '');
+        Observer.Expect('log', '0');
+        Observer.Expect('try|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Attempted to divide by zero.');
+        Observer.Expect('try|code', 'ReportSourceExpression');
+#else
+        Observer.Expect('try', 'No');
+        Observer.Expect('columns', '');
+        Observer.Expect('log', '0');
+        Observer.Expect('try|text', 'Attempted to divide by zero.');
+        Observer.Expect('try|code', 'AL:DivideByZero');
+#endif
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Inline_DivZero_TryOk()
+    // CLAIM: a column whose source is an operator (Row.Id div Row.Mode), Integer div 0 leaves the text and code observed here, Ok := Report.SaveAs in a TryFunction.
+    begin
+        Form(Report::"RPT ColErr Inline", 'tryok', ReportFormat::Xml, 0, 1);
+#if BC28PLUS
+        Observer.Expect('try', 'Yes');
+        Observer.Expect('ok', 'No');
+        Observer.Expect('columns', '');
+        Observer.Expect('log', '0');
+        Observer.Expect('tryok|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Attempted to divide by zero.');
+        Observer.Expect('tryok|code', 'ReportSourceExpression');
+#else
+        Observer.Expect('try', 'No');
+        Observer.Expect('ok', 'No');
+        Observer.Expect('columns', '');
+        Observer.Expect('log', '0');
+        Observer.Expect('tryok|text', 'Attempted to divide by zero.');
+        Observer.Expect('tryok|code', 'AL:DivideByZero');
+#endif
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Layout_Pdf_Params()
+    // CLAIM: a column of a report with an RDLC layout file, whose source raises an error, leaves the text and code observed here, Report.SaveAs as Pdf with a non-empty parameters text and a RecordRef in a TryFunction.
+    begin
+        Form(Report::"RPT ColErr Layout", 'tryparams', ReportFormat::Pdf, 2, 1);
+        Observer.Expect('try', 'Yes');
+        Observer.Expect('ok', 'No');
+        Observer.Expect('has output', 'No');
+        Observer.Expect('log', '0');
+        Observer.Expect('tryparams|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Literal failure');
+        Observer.Expect('tryparams|code', 'ReportSourceExpression');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure LayoutExt_Pdf_Params()
+    // CLAIM: a column that a report extension adds to a report with an RDLC layout file, whose source raises an error, leaves the text and code observed here, Report.SaveAs as Pdf with a non-empty parameters text and a RecordRef in a TryFunction.
+    begin
+        Form(Report::"RPT ColErr Layout Base", 'tryparams', ReportFormat::Pdf, 2, 1);
+        Observer.Expect('try', 'Yes');
+        Observer.Expect('ok', 'No');
+        Observer.Expect('has output', 'No');
+        Observer.Expect('log', '0');
+        Observer.Expect('tryparams|text', 'The SourceExpr for report control ''ExtVal'' is not valid. The following error occurred: Literal failure');
+        Observer.Expect('tryparams|code', 'ReportSourceExpression');
+        Observer.Verify();
+    end;
+
+    [Test]
     procedure CuVar_Xml_Params()
     // CLAIM: a column whose source calls a procedure of a codeunit variable, whose source raises an error, leaves the text and code observed here, Ok := Report.SaveAs as Xml with a non-empty parameters text with a RecordRef in a TryFunction; no column is written.
     begin
@@ -983,21 +1050,6 @@ codeunit 82747 "RPT ColErr More Tests"
         Observer.Expect('log', '0');
         Observer.Expect('tryparamsnoref|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Literal failure');
         Observer.Expect('tryparamsnoref|code', 'ReportSourceExpression');
-        Observer.Verify();
-    end;
-
-    // ---- controls: a clean run of the same shapes
-    [Test]
-    procedure Layout_Pdf_NoError_TryOk()
-    // CLAIM: a column of a report with an RDLC layout file, no error (control) leaves the text and code observed here, Ok := Report.SaveAs in a TryFunction as Pdf.
-    begin
-        Form(Report::"RPT ColErr Layout", 'tryok', ReportFormat::Pdf, 0, 1);
-        Observer.Expect('try', 'Yes');
-        Observer.Expect('ok', 'Yes');
-        Observer.Expect('has output', 'Yes');
-        Observer.Expect('log', '0');
-        Observer.Expect('tryok|text', '');
-        Observer.Expect('tryok|code', '');
         Observer.Verify();
     end;
 }

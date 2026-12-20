@@ -229,6 +229,32 @@ codeunit 82745 "RPT ColErr Tests"
             Observer.ObserveError('saveas');
     end;
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     [Test]
     procedure ColumnSource_Direct_NoError_Try()
     // CLAIM: a column whose source is a procedure of the report itself and raises no error writes its value (Report.SaveAs as a statement in a TryFunction).

@@ -180,6 +180,602 @@ codeunit 98170 "RPT ColErr File Tests"
         Ok := Rep.SaveAsPdf(Target);
     end;
 
+
+
+    [TryFunction]
+    local procedure TryStatic_NoLayout_Xml(Target: Text)
+    begin
+        Report.SaveAsXml(Report::"RPT ColErr File NoLayout", Target);
+    end;
+
+    [TryFunction]
+    local procedure TryStaticOk_NoLayout_Xml(Target: Text; var Ok: Boolean)
+    begin
+        Ok := Report.SaveAsXml(Report::"RPT ColErr File NoLayout", Target);
+    end;
+
+    [TryFunction]
+    local procedure TryVar_NoLayout_Xml(Target: Text)
+    var
+        Rep: Report "RPT ColErr File NoLayout";
+    begin
+        Rep.SaveAsXml(Target);
+    end;
+
+    [TryFunction]
+    local procedure TryVarOk_NoLayout_Xml(Target: Text; var Ok: Boolean)
+    var
+        Rep: Report "RPT ColErr File NoLayout";
+    begin
+        Ok := Rep.SaveAsXml(Target);
+    end;
+
+
+
+    [TryFunction]
+    local procedure TryStatic_NoLayout_Excel(Target: Text)
+    begin
+        Report.SaveAsExcel(Report::"RPT ColErr File NoLayout", Target);
+    end;
+
+    [TryFunction]
+    local procedure TryStaticOk_NoLayout_Excel(Target: Text; var Ok: Boolean)
+    begin
+        Ok := Report.SaveAsExcel(Report::"RPT ColErr File NoLayout", Target);
+    end;
+
+    [TryFunction]
+    local procedure TryVar_NoLayout_Excel(Target: Text)
+    var
+        Rep: Report "RPT ColErr File NoLayout";
+    begin
+        Rep.SaveAsExcel(Target);
+    end;
+
+    [TryFunction]
+    local procedure TryVarOk_NoLayout_Excel(Target: Text; var Ok: Boolean)
+    var
+        Rep: Report "RPT ColErr File NoLayout";
+    begin
+        Ok := Rep.SaveAsExcel(Target);
+    end;
+
+
+
+    [TryFunction]
+    local procedure TryStatic_NoLayout_Word(Target: Text)
+    begin
+        Report.SaveAsWord(Report::"RPT ColErr File NoLayout", Target);
+    end;
+
+    [TryFunction]
+    local procedure TryStaticOk_NoLayout_Word(Target: Text; var Ok: Boolean)
+    begin
+        Ok := Report.SaveAsWord(Report::"RPT ColErr File NoLayout", Target);
+    end;
+
+    [TryFunction]
+    local procedure TryVar_NoLayout_Word(Target: Text)
+    var
+        Rep: Report "RPT ColErr File NoLayout";
+    begin
+        Rep.SaveAsWord(Target);
+    end;
+
+    [TryFunction]
+    local procedure TryVarOk_NoLayout_Word(Target: Text; var Ok: Boolean)
+    var
+        Rep: Report "RPT ColErr File NoLayout";
+    begin
+        Ok := Rep.SaveAsWord(Target);
+    end;
+
+
+
+    [TryFunction]
+    local procedure TryStatic_NoLayout_Html(Target: Text)
+    begin
+        Report.SaveAsHtml(Report::"RPT ColErr File NoLayout", Target);
+    end;
+
+    [TryFunction]
+    local procedure TryStaticOk_NoLayout_Html(Target: Text; var Ok: Boolean)
+    begin
+        Ok := Report.SaveAsHtml(Report::"RPT ColErr File NoLayout", Target);
+    end;
+
+    [TryFunction]
+    local procedure TryVar_NoLayout_Html(Target: Text)
+    var
+        Rep: Report "RPT ColErr File NoLayout";
+    begin
+        Rep.SaveAsHtml(Target);
+    end;
+
+    [TryFunction]
+    local procedure TryVarOk_NoLayout_Html(Target: Text; var Ok: Boolean)
+    var
+        Rep: Report "RPT ColErr File NoLayout";
+    begin
+        Ok := Rep.SaveAsHtml(Target);
+    end;
+
+
+
+    [TryFunction]
+    local procedure TryStatic_RdlcNoFile_Pdf(Target: Text)
+    begin
+        Report.SaveAsPdf(Report::"RPT ColErr File RdlcNoFile", Target);
+    end;
+
+    [TryFunction]
+    local procedure TryStaticOk_RdlcNoFile_Pdf(Target: Text; var Ok: Boolean)
+    begin
+        Ok := Report.SaveAsPdf(Report::"RPT ColErr File RdlcNoFile", Target);
+    end;
+
+    [TryFunction]
+    local procedure TryVar_RdlcNoFile_Pdf(Target: Text)
+    var
+        Rep: Report "RPT ColErr File RdlcNoFile";
+    begin
+        Rep.SaveAsPdf(Target);
+    end;
+
+    [TryFunction]
+    local procedure TryVarOk_RdlcNoFile_Pdf(Target: Text; var Ok: Boolean)
+    var
+        Rep: Report "RPT ColErr File RdlcNoFile";
+    begin
+        Ok := Rep.SaveAsPdf(Target);
+    end;
+
+
+
+    [TryFunction]
+    local procedure TryStatic_RdlcNoFile_Xml(Target: Text)
+    begin
+        Report.SaveAsXml(Report::"RPT ColErr File RdlcNoFile", Target);
+    end;
+
+    [TryFunction]
+    local procedure TryStaticOk_RdlcNoFile_Xml(Target: Text; var Ok: Boolean)
+    begin
+        Ok := Report.SaveAsXml(Report::"RPT ColErr File RdlcNoFile", Target);
+    end;
+
+    [TryFunction]
+    local procedure TryVar_RdlcNoFile_Xml(Target: Text)
+    var
+        Rep: Report "RPT ColErr File RdlcNoFile";
+    begin
+        Rep.SaveAsXml(Target);
+    end;
+
+    [TryFunction]
+    local procedure TryVarOk_RdlcNoFile_Xml(Target: Text; var Ok: Boolean)
+    var
+        Rep: Report "RPT ColErr File RdlcNoFile";
+    begin
+        Ok := Rep.SaveAsXml(Target);
+    end;
+
+
+
+    [TryFunction]
+    local procedure TryStatic_RdlcNoFile_Excel(Target: Text)
+    begin
+        Report.SaveAsExcel(Report::"RPT ColErr File RdlcNoFile", Target);
+    end;
+
+    [TryFunction]
+    local procedure TryStaticOk_RdlcNoFile_Excel(Target: Text; var Ok: Boolean)
+    begin
+        Ok := Report.SaveAsExcel(Report::"RPT ColErr File RdlcNoFile", Target);
+    end;
+
+    [TryFunction]
+    local procedure TryVar_RdlcNoFile_Excel(Target: Text)
+    var
+        Rep: Report "RPT ColErr File RdlcNoFile";
+    begin
+        Rep.SaveAsExcel(Target);
+    end;
+
+    [TryFunction]
+    local procedure TryVarOk_RdlcNoFile_Excel(Target: Text; var Ok: Boolean)
+    var
+        Rep: Report "RPT ColErr File RdlcNoFile";
+    begin
+        Ok := Rep.SaveAsExcel(Target);
+    end;
+
+
+
+    [TryFunction]
+    local procedure TryStatic_RdlcNoFile_Word(Target: Text)
+    begin
+        Report.SaveAsWord(Report::"RPT ColErr File RdlcNoFile", Target);
+    end;
+
+    [TryFunction]
+    local procedure TryStaticOk_RdlcNoFile_Word(Target: Text; var Ok: Boolean)
+    begin
+        Ok := Report.SaveAsWord(Report::"RPT ColErr File RdlcNoFile", Target);
+    end;
+
+    [TryFunction]
+    local procedure TryVar_RdlcNoFile_Word(Target: Text)
+    var
+        Rep: Report "RPT ColErr File RdlcNoFile";
+    begin
+        Rep.SaveAsWord(Target);
+    end;
+
+    [TryFunction]
+    local procedure TryVarOk_RdlcNoFile_Word(Target: Text; var Ok: Boolean)
+    var
+        Rep: Report "RPT ColErr File RdlcNoFile";
+    begin
+        Ok := Rep.SaveAsWord(Target);
+    end;
+
+
+
+    [TryFunction]
+    local procedure TryStatic_RdlcNoFile_Html(Target: Text)
+    begin
+        Report.SaveAsHtml(Report::"RPT ColErr File RdlcNoFile", Target);
+    end;
+
+    [TryFunction]
+    local procedure TryStaticOk_RdlcNoFile_Html(Target: Text; var Ok: Boolean)
+    begin
+        Ok := Report.SaveAsHtml(Report::"RPT ColErr File RdlcNoFile", Target);
+    end;
+
+    [TryFunction]
+    local procedure TryVar_RdlcNoFile_Html(Target: Text)
+    var
+        Rep: Report "RPT ColErr File RdlcNoFile";
+    begin
+        Rep.SaveAsHtml(Target);
+    end;
+
+    [TryFunction]
+    local procedure TryVarOk_RdlcNoFile_Html(Target: Text; var Ok: Boolean)
+    var
+        Rep: Report "RPT ColErr File RdlcNoFile";
+    begin
+        Ok := Rep.SaveAsHtml(Target);
+    end;
+
+
+
+    [TryFunction]
+    local procedure TryStatic_ProcOnly_Pdf(Target: Text)
+    begin
+        Report.SaveAsPdf(Report::"RPT ColErr File ProcOnly", Target);
+    end;
+
+    [TryFunction]
+    local procedure TryStaticOk_ProcOnly_Pdf(Target: Text; var Ok: Boolean)
+    begin
+        Ok := Report.SaveAsPdf(Report::"RPT ColErr File ProcOnly", Target);
+    end;
+
+    [TryFunction]
+    local procedure TryVar_ProcOnly_Pdf(Target: Text)
+    var
+        Rep: Report "RPT ColErr File ProcOnly";
+    begin
+        Rep.SaveAsPdf(Target);
+    end;
+
+    [TryFunction]
+    local procedure TryVarOk_ProcOnly_Pdf(Target: Text; var Ok: Boolean)
+    var
+        Rep: Report "RPT ColErr File ProcOnly";
+    begin
+        Ok := Rep.SaveAsPdf(Target);
+    end;
+
+
+
+    [TryFunction]
+    local procedure TryStatic_ProcOnly_Xml(Target: Text)
+    begin
+        Report.SaveAsXml(Report::"RPT ColErr File ProcOnly", Target);
+    end;
+
+    [TryFunction]
+    local procedure TryStaticOk_ProcOnly_Xml(Target: Text; var Ok: Boolean)
+    begin
+        Ok := Report.SaveAsXml(Report::"RPT ColErr File ProcOnly", Target);
+    end;
+
+    [TryFunction]
+    local procedure TryVar_ProcOnly_Xml(Target: Text)
+    var
+        Rep: Report "RPT ColErr File ProcOnly";
+    begin
+        Rep.SaveAsXml(Target);
+    end;
+
+    [TryFunction]
+    local procedure TryVarOk_ProcOnly_Xml(Target: Text; var Ok: Boolean)
+    var
+        Rep: Report "RPT ColErr File ProcOnly";
+    begin
+        Ok := Rep.SaveAsXml(Target);
+    end;
+
+
+
+    [TryFunction]
+    local procedure TryStatic_ProcOnly_Excel(Target: Text)
+    begin
+        Report.SaveAsExcel(Report::"RPT ColErr File ProcOnly", Target);
+    end;
+
+    [TryFunction]
+    local procedure TryStaticOk_ProcOnly_Excel(Target: Text; var Ok: Boolean)
+    begin
+        Ok := Report.SaveAsExcel(Report::"RPT ColErr File ProcOnly", Target);
+    end;
+
+    [TryFunction]
+    local procedure TryVar_ProcOnly_Excel(Target: Text)
+    var
+        Rep: Report "RPT ColErr File ProcOnly";
+    begin
+        Rep.SaveAsExcel(Target);
+    end;
+
+    [TryFunction]
+    local procedure TryVarOk_ProcOnly_Excel(Target: Text; var Ok: Boolean)
+    var
+        Rep: Report "RPT ColErr File ProcOnly";
+    begin
+        Ok := Rep.SaveAsExcel(Target);
+    end;
+
+
+
+    [TryFunction]
+    local procedure TryStatic_ProcOnly_Word(Target: Text)
+    begin
+        Report.SaveAsWord(Report::"RPT ColErr File ProcOnly", Target);
+    end;
+
+    [TryFunction]
+    local procedure TryStaticOk_ProcOnly_Word(Target: Text; var Ok: Boolean)
+    begin
+        Ok := Report.SaveAsWord(Report::"RPT ColErr File ProcOnly", Target);
+    end;
+
+    [TryFunction]
+    local procedure TryVar_ProcOnly_Word(Target: Text)
+    var
+        Rep: Report "RPT ColErr File ProcOnly";
+    begin
+        Rep.SaveAsWord(Target);
+    end;
+
+    [TryFunction]
+    local procedure TryVarOk_ProcOnly_Word(Target: Text; var Ok: Boolean)
+    var
+        Rep: Report "RPT ColErr File ProcOnly";
+    begin
+        Ok := Rep.SaveAsWord(Target);
+    end;
+
+
+
+    [TryFunction]
+    local procedure TryStatic_ProcOnly_Html(Target: Text)
+    begin
+        Report.SaveAsHtml(Report::"RPT ColErr File ProcOnly", Target);
+    end;
+
+    [TryFunction]
+    local procedure TryStaticOk_ProcOnly_Html(Target: Text; var Ok: Boolean)
+    begin
+        Ok := Report.SaveAsHtml(Report::"RPT ColErr File ProcOnly", Target);
+    end;
+
+    [TryFunction]
+    local procedure TryVar_ProcOnly_Html(Target: Text)
+    var
+        Rep: Report "RPT ColErr File ProcOnly";
+    begin
+        Rep.SaveAsHtml(Target);
+    end;
+
+    [TryFunction]
+    local procedure TryVarOk_ProcOnly_Html(Target: Text; var Ok: Boolean)
+    var
+        Rep: Report "RPT ColErr File ProcOnly";
+    begin
+        Ok := Rep.SaveAsHtml(Target);
+    end;
+
+
+
+    [TryFunction]
+    local procedure TryStatic_RdlcFile_Pdf(Target: Text)
+    begin
+        Report.SaveAsPdf(Report::"RPT ColErr File RdlcFile", Target);
+    end;
+
+    [TryFunction]
+    local procedure TryStaticOk_RdlcFile_Pdf(Target: Text; var Ok: Boolean)
+    begin
+        Ok := Report.SaveAsPdf(Report::"RPT ColErr File RdlcFile", Target);
+    end;
+
+    [TryFunction]
+    local procedure TryVar_RdlcFile_Pdf(Target: Text)
+    var
+        Rep: Report "RPT ColErr File RdlcFile";
+    begin
+        Rep.SaveAsPdf(Target);
+    end;
+
+    [TryFunction]
+    local procedure TryVarOk_RdlcFile_Pdf(Target: Text; var Ok: Boolean)
+    var
+        Rep: Report "RPT ColErr File RdlcFile";
+    begin
+        Ok := Rep.SaveAsPdf(Target);
+    end;
+
+
+
+    [TryFunction]
+    local procedure TryStatic_RdlcFile_Xml(Target: Text)
+    begin
+        Report.SaveAsXml(Report::"RPT ColErr File RdlcFile", Target);
+    end;
+
+    [TryFunction]
+    local procedure TryStaticOk_RdlcFile_Xml(Target: Text; var Ok: Boolean)
+    begin
+        Ok := Report.SaveAsXml(Report::"RPT ColErr File RdlcFile", Target);
+    end;
+
+    [TryFunction]
+    local procedure TryVar_RdlcFile_Xml(Target: Text)
+    var
+        Rep: Report "RPT ColErr File RdlcFile";
+    begin
+        Rep.SaveAsXml(Target);
+    end;
+
+    [TryFunction]
+    local procedure TryVarOk_RdlcFile_Xml(Target: Text; var Ok: Boolean)
+    var
+        Rep: Report "RPT ColErr File RdlcFile";
+    begin
+        Ok := Rep.SaveAsXml(Target);
+    end;
+
+
+
+    [TryFunction]
+    local procedure TryStatic_RdlcFile_Excel(Target: Text)
+    begin
+        Report.SaveAsExcel(Report::"RPT ColErr File RdlcFile", Target);
+    end;
+
+    [TryFunction]
+    local procedure TryStaticOk_RdlcFile_Excel(Target: Text; var Ok: Boolean)
+    begin
+        Ok := Report.SaveAsExcel(Report::"RPT ColErr File RdlcFile", Target);
+    end;
+
+    [TryFunction]
+    local procedure TryVar_RdlcFile_Excel(Target: Text)
+    var
+        Rep: Report "RPT ColErr File RdlcFile";
+    begin
+        Rep.SaveAsExcel(Target);
+    end;
+
+    [TryFunction]
+    local procedure TryVarOk_RdlcFile_Excel(Target: Text; var Ok: Boolean)
+    var
+        Rep: Report "RPT ColErr File RdlcFile";
+    begin
+        Ok := Rep.SaveAsExcel(Target);
+    end;
+
+
+
+    [TryFunction]
+    local procedure TryStatic_RdlcFile_Word(Target: Text)
+    begin
+        Report.SaveAsWord(Report::"RPT ColErr File RdlcFile", Target);
+    end;
+
+    [TryFunction]
+    local procedure TryStaticOk_RdlcFile_Word(Target: Text; var Ok: Boolean)
+    begin
+        Ok := Report.SaveAsWord(Report::"RPT ColErr File RdlcFile", Target);
+    end;
+
+    [TryFunction]
+    local procedure TryVar_RdlcFile_Word(Target: Text)
+    var
+        Rep: Report "RPT ColErr File RdlcFile";
+    begin
+        Rep.SaveAsWord(Target);
+    end;
+
+    [TryFunction]
+    local procedure TryVarOk_RdlcFile_Word(Target: Text; var Ok: Boolean)
+    var
+        Rep: Report "RPT ColErr File RdlcFile";
+    begin
+        Ok := Rep.SaveAsWord(Target);
+    end;
+
+
+
+    [TryFunction]
+    local procedure TryStatic_RdlcFile_Html(Target: Text)
+    begin
+        Report.SaveAsHtml(Report::"RPT ColErr File RdlcFile", Target);
+    end;
+
+    [TryFunction]
+    local procedure TryStaticOk_RdlcFile_Html(Target: Text; var Ok: Boolean)
+    begin
+        Ok := Report.SaveAsHtml(Report::"RPT ColErr File RdlcFile", Target);
+    end;
+
+    [TryFunction]
+    local procedure TryVar_RdlcFile_Html(Target: Text)
+    var
+        Rep: Report "RPT ColErr File RdlcFile";
+    begin
+        Rep.SaveAsHtml(Target);
+    end;
+
+    [TryFunction]
+    local procedure TryVarOk_RdlcFile_Html(Target: Text; var Ok: Boolean)
+    var
+        Rep: Report "RPT ColErr File RdlcFile";
+    begin
+        Ok := Rep.SaveAsHtml(Target);
+    end;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     [Test]
     procedure File_NoLayout_Pdf_Static()
     // CLAIM: Report.SaveAsPdf(ReportId, FileName) of the report RPT ColErr File NoLayout (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
@@ -230,114 +826,6 @@ codeunit 98170 "RPT ColErr File Tests"
         Observer.Expect('bool|file', 'No');
         Observer.Expect('bool|ok', 'No');
         Observer.Verify();
-    end;
-
-    [TryFunction]
-    local procedure TryStatic_NoLayout_Xml(Target: Text)
-    begin
-        Report.SaveAsXml(Report::"RPT ColErr File NoLayout", Target);
-    end;
-
-    [TryFunction]
-    local procedure TryStaticOk_NoLayout_Xml(Target: Text; var Ok: Boolean)
-    begin
-        Ok := Report.SaveAsXml(Report::"RPT ColErr File NoLayout", Target);
-    end;
-
-    [TryFunction]
-    local procedure TryVar_NoLayout_Xml(Target: Text)
-    var
-        Rep: Report "RPT ColErr File NoLayout";
-    begin
-        Rep.SaveAsXml(Target);
-    end;
-
-    [TryFunction]
-    local procedure TryVarOk_NoLayout_Xml(Target: Text; var Ok: Boolean)
-    var
-        Rep: Report "RPT ColErr File NoLayout";
-    begin
-        Ok := Rep.SaveAsXml(Target);
-    end;
-
-    [Test]
-    procedure File_NoLayout_Xml_Static()
-    // CLAIM: Report.SaveAsXml(ReportId, FileName) of the report RPT ColErr File NoLayout (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
-    var
-        Target: Text;
-        Ok: Boolean;
-    begin
-        Initialize(2);
-        Target := FileName('xml');
-        ClearLastError();
-        Tail('stmt', TryStatic_NoLayout_Xml(Target), Target);
-        ClearLastError();
-        Tail('bool', TryStaticOk_NoLayout_Xml(Target, Ok), Target);
-        Observer.Observe('bool|ok', Format(Ok));
-        Observer.Expect('stmt|try', 'No');
-        Observer.Expect('stmt|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Literal failure');
-        Observer.Expect('stmt|code', 'ReportSourceExpression');
-        Observer.Expect('stmt|file', 'No');
-        Observer.Expect('bool|try', 'Yes');
-        Observer.Expect('bool|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Literal failure');
-        Observer.Expect('bool|code', 'ReportSourceExpression');
-        Observer.Expect('bool|file', 'No');
-        Observer.Expect('bool|ok', 'No');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure File_NoLayout_Xml_Var()
-    // CLAIM: SaveAsXml(FileName) on a report variable of RPT ColErr File NoLayout (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
-    var
-        Target: Text;
-        Ok: Boolean;
-    begin
-        Initialize(2);
-        Target := FileName('xml');
-        ClearLastError();
-        Tail('stmt', TryVar_NoLayout_Xml(Target), Target);
-        ClearLastError();
-        Tail('bool', TryVarOk_NoLayout_Xml(Target, Ok), Target);
-        Observer.Observe('bool|ok', Format(Ok));
-        Observer.Expect('stmt|try', 'No');
-        Observer.Expect('stmt|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Literal failure');
-        Observer.Expect('stmt|code', 'ReportSourceExpression');
-        Observer.Expect('stmt|file', 'No');
-        Observer.Expect('bool|try', 'Yes');
-        Observer.Expect('bool|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Literal failure');
-        Observer.Expect('bool|code', 'ReportSourceExpression');
-        Observer.Expect('bool|file', 'No');
-        Observer.Expect('bool|ok', 'No');
-        Observer.Verify();
-    end;
-
-    [TryFunction]
-    local procedure TryStatic_NoLayout_Excel(Target: Text)
-    begin
-        Report.SaveAsExcel(Report::"RPT ColErr File NoLayout", Target);
-    end;
-
-    [TryFunction]
-    local procedure TryStaticOk_NoLayout_Excel(Target: Text; var Ok: Boolean)
-    begin
-        Ok := Report.SaveAsExcel(Report::"RPT ColErr File NoLayout", Target);
-    end;
-
-    [TryFunction]
-    local procedure TryVar_NoLayout_Excel(Target: Text)
-    var
-        Rep: Report "RPT ColErr File NoLayout";
-    begin
-        Rep.SaveAsExcel(Target);
-    end;
-
-    [TryFunction]
-    local procedure TryVarOk_NoLayout_Excel(Target: Text; var Ok: Boolean)
-    var
-        Rep: Report "RPT ColErr File NoLayout";
-    begin
-        Ok := Rep.SaveAsExcel(Target);
     end;
 
     [Test]
@@ -392,34 +880,6 @@ codeunit 98170 "RPT ColErr File Tests"
         Observer.Verify();
     end;
 
-    [TryFunction]
-    local procedure TryStatic_NoLayout_Word(Target: Text)
-    begin
-        Report.SaveAsWord(Report::"RPT ColErr File NoLayout", Target);
-    end;
-
-    [TryFunction]
-    local procedure TryStaticOk_NoLayout_Word(Target: Text; var Ok: Boolean)
-    begin
-        Ok := Report.SaveAsWord(Report::"RPT ColErr File NoLayout", Target);
-    end;
-
-    [TryFunction]
-    local procedure TryVar_NoLayout_Word(Target: Text)
-    var
-        Rep: Report "RPT ColErr File NoLayout";
-    begin
-        Rep.SaveAsWord(Target);
-    end;
-
-    [TryFunction]
-    local procedure TryVarOk_NoLayout_Word(Target: Text; var Ok: Boolean)
-    var
-        Rep: Report "RPT ColErr File NoLayout";
-    begin
-        Ok := Rep.SaveAsWord(Target);
-    end;
-
     [Test]
     procedure File_NoLayout_Word_Static()
     // CLAIM: Report.SaveAsWord(ReportId, FileName) of the report RPT ColErr File NoLayout (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
@@ -470,34 +930,6 @@ codeunit 98170 "RPT ColErr File Tests"
         Observer.Expect('bool|file', 'No');
         Observer.Expect('bool|ok', 'No');
         Observer.Verify();
-    end;
-
-    [TryFunction]
-    local procedure TryStatic_NoLayout_Html(Target: Text)
-    begin
-        Report.SaveAsHtml(Report::"RPT ColErr File NoLayout", Target);
-    end;
-
-    [TryFunction]
-    local procedure TryStaticOk_NoLayout_Html(Target: Text; var Ok: Boolean)
-    begin
-        Ok := Report.SaveAsHtml(Report::"RPT ColErr File NoLayout", Target);
-    end;
-
-    [TryFunction]
-    local procedure TryVar_NoLayout_Html(Target: Text)
-    var
-        Rep: Report "RPT ColErr File NoLayout";
-    begin
-        Rep.SaveAsHtml(Target);
-    end;
-
-    [TryFunction]
-    local procedure TryVarOk_NoLayout_Html(Target: Text; var Ok: Boolean)
-    var
-        Rep: Report "RPT ColErr File NoLayout";
-    begin
-        Ok := Rep.SaveAsHtml(Target);
     end;
 
     [Test]
@@ -552,434 +984,6 @@ codeunit 98170 "RPT ColErr File Tests"
         Observer.Verify();
     end;
 
-    [TryFunction]
-    local procedure TryStatic_RdlcNoFile_Pdf(Target: Text)
-    begin
-        Report.SaveAsPdf(Report::"RPT ColErr File RdlcNoFile", Target);
-    end;
-
-    [TryFunction]
-    local procedure TryStaticOk_RdlcNoFile_Pdf(Target: Text; var Ok: Boolean)
-    begin
-        Ok := Report.SaveAsPdf(Report::"RPT ColErr File RdlcNoFile", Target);
-    end;
-
-    [TryFunction]
-    local procedure TryVar_RdlcNoFile_Pdf(Target: Text)
-    var
-        Rep: Report "RPT ColErr File RdlcNoFile";
-    begin
-        Rep.SaveAsPdf(Target);
-    end;
-
-    [TryFunction]
-    local procedure TryVarOk_RdlcNoFile_Pdf(Target: Text; var Ok: Boolean)
-    var
-        Rep: Report "RPT ColErr File RdlcNoFile";
-    begin
-        Ok := Rep.SaveAsPdf(Target);
-    end;
-
-    [Test]
-    procedure File_RdlcNoFile_Pdf_Static()
-    // CLAIM: Report.SaveAsPdf(ReportId, FileName) of the report RPT ColErr File RdlcNoFile (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
-    var
-        Target: Text;
-        Ok: Boolean;
-    begin
-        Initialize(2);
-        Target := FileName('pdf');
-        ClearLastError();
-        Tail('stmt', TryStatic_RdlcNoFile_Pdf(Target), Target);
-        ClearLastError();
-        Tail('bool', TryStaticOk_RdlcNoFile_Pdf(Target, Ok), Target);
-        Observer.Observe('bool|ok', Format(Ok));
-        Observer.Expect('stmt|try', 'No');
-        Observer.Expect('stmt|text', 'Report 98165 does not have a valid layout. Valid layout types are: Word, RDLC, Excel, and Custom.');
-        Observer.Expect('stmt|code', 'ReportNoLayout');
-        Observer.Expect('stmt|file', 'No');
-        Observer.Expect('bool|try', 'Yes');
-        Observer.Expect('bool|text', 'Report 98165 does not have a valid layout. Valid layout types are: Word, RDLC, Excel, and Custom.');
-        Observer.Expect('bool|code', 'ReportNoLayout');
-        Observer.Expect('bool|file', 'No');
-        Observer.Expect('bool|ok', 'No');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure File_RdlcNoFile_Pdf_Var()
-    // CLAIM: SaveAsPdf(FileName) on a report variable of RPT ColErr File RdlcNoFile (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
-    var
-        Target: Text;
-        Ok: Boolean;
-    begin
-        Initialize(2);
-        Target := FileName('pdf');
-        ClearLastError();
-        Tail('stmt', TryVar_RdlcNoFile_Pdf(Target), Target);
-        ClearLastError();
-        Tail('bool', TryVarOk_RdlcNoFile_Pdf(Target, Ok), Target);
-        Observer.Observe('bool|ok', Format(Ok));
-        Observer.Expect('stmt|try', 'No');
-        Observer.Expect('stmt|text', 'Report 98165 does not have a valid layout. Valid layout types are: Word, RDLC, Excel, and Custom.');
-        Observer.Expect('stmt|code', 'ReportNoLayout');
-        Observer.Expect('stmt|file', 'No');
-        Observer.Expect('bool|try', 'Yes');
-        Observer.Expect('bool|text', 'Report 98165 does not have a valid layout. Valid layout types are: Word, RDLC, Excel, and Custom.');
-        Observer.Expect('bool|code', 'ReportNoLayout');
-        Observer.Expect('bool|file', 'No');
-        Observer.Expect('bool|ok', 'No');
-        Observer.Verify();
-    end;
-
-    [TryFunction]
-    local procedure TryStatic_RdlcNoFile_Xml(Target: Text)
-    begin
-        Report.SaveAsXml(Report::"RPT ColErr File RdlcNoFile", Target);
-    end;
-
-    [TryFunction]
-    local procedure TryStaticOk_RdlcNoFile_Xml(Target: Text; var Ok: Boolean)
-    begin
-        Ok := Report.SaveAsXml(Report::"RPT ColErr File RdlcNoFile", Target);
-    end;
-
-    [TryFunction]
-    local procedure TryVar_RdlcNoFile_Xml(Target: Text)
-    var
-        Rep: Report "RPT ColErr File RdlcNoFile";
-    begin
-        Rep.SaveAsXml(Target);
-    end;
-
-    [TryFunction]
-    local procedure TryVarOk_RdlcNoFile_Xml(Target: Text; var Ok: Boolean)
-    var
-        Rep: Report "RPT ColErr File RdlcNoFile";
-    begin
-        Ok := Rep.SaveAsXml(Target);
-    end;
-
-    [Test]
-    procedure File_RdlcNoFile_Xml_Static()
-    // CLAIM: Report.SaveAsXml(ReportId, FileName) of the report RPT ColErr File RdlcNoFile (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
-    var
-        Target: Text;
-        Ok: Boolean;
-    begin
-        Initialize(2);
-        Target := FileName('xml');
-        ClearLastError();
-        Tail('stmt', TryStatic_RdlcNoFile_Xml(Target), Target);
-        ClearLastError();
-        Tail('bool', TryStaticOk_RdlcNoFile_Xml(Target, Ok), Target);
-        Observer.Observe('bool|ok', Format(Ok));
-        Observer.Expect('stmt|try', 'No');
-        Observer.Expect('stmt|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Literal failure');
-        Observer.Expect('stmt|code', 'ReportSourceExpression');
-        Observer.Expect('stmt|file', 'No');
-        Observer.Expect('bool|try', 'Yes');
-        Observer.Expect('bool|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Literal failure');
-        Observer.Expect('bool|code', 'ReportSourceExpression');
-        Observer.Expect('bool|file', 'No');
-        Observer.Expect('bool|ok', 'No');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure File_RdlcNoFile_Xml_Var()
-    // CLAIM: SaveAsXml(FileName) on a report variable of RPT ColErr File RdlcNoFile (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
-    var
-        Target: Text;
-        Ok: Boolean;
-    begin
-        Initialize(2);
-        Target := FileName('xml');
-        ClearLastError();
-        Tail('stmt', TryVar_RdlcNoFile_Xml(Target), Target);
-        ClearLastError();
-        Tail('bool', TryVarOk_RdlcNoFile_Xml(Target, Ok), Target);
-        Observer.Observe('bool|ok', Format(Ok));
-        Observer.Expect('stmt|try', 'No');
-        Observer.Expect('stmt|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Literal failure');
-        Observer.Expect('stmt|code', 'ReportSourceExpression');
-        Observer.Expect('stmt|file', 'No');
-        Observer.Expect('bool|try', 'Yes');
-        Observer.Expect('bool|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Literal failure');
-        Observer.Expect('bool|code', 'ReportSourceExpression');
-        Observer.Expect('bool|file', 'No');
-        Observer.Expect('bool|ok', 'No');
-        Observer.Verify();
-    end;
-
-    [TryFunction]
-    local procedure TryStatic_RdlcNoFile_Excel(Target: Text)
-    begin
-        Report.SaveAsExcel(Report::"RPT ColErr File RdlcNoFile", Target);
-    end;
-
-    [TryFunction]
-    local procedure TryStaticOk_RdlcNoFile_Excel(Target: Text; var Ok: Boolean)
-    begin
-        Ok := Report.SaveAsExcel(Report::"RPT ColErr File RdlcNoFile", Target);
-    end;
-
-    [TryFunction]
-    local procedure TryVar_RdlcNoFile_Excel(Target: Text)
-    var
-        Rep: Report "RPT ColErr File RdlcNoFile";
-    begin
-        Rep.SaveAsExcel(Target);
-    end;
-
-    [TryFunction]
-    local procedure TryVarOk_RdlcNoFile_Excel(Target: Text; var Ok: Boolean)
-    var
-        Rep: Report "RPT ColErr File RdlcNoFile";
-    begin
-        Ok := Rep.SaveAsExcel(Target);
-    end;
-
-    [Test]
-    procedure File_RdlcNoFile_Excel_Static()
-    // CLAIM: Report.SaveAsExcel(ReportId, FileName) of the report RPT ColErr File RdlcNoFile (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
-    var
-        Target: Text;
-        Ok: Boolean;
-    begin
-        Initialize(2);
-        Target := FileName('xlsx');
-        ClearLastError();
-        Tail('stmt', TryStatic_RdlcNoFile_Excel(Target), Target);
-        ClearLastError();
-        Tail('bool', TryStaticOk_RdlcNoFile_Excel(Target, Ok), Target);
-        Observer.Observe('bool|ok', Format(Ok));
-        Observer.Expect('stmt|try', 'No');
-        Observer.Expect('stmt|text', 'Report 98165 does not have a valid layout. Valid layout types are: Word, RDLC, Excel, and Custom.');
-        Observer.Expect('stmt|code', 'ReportNoLayout');
-        Observer.Expect('stmt|file', 'No');
-        Observer.Expect('bool|try', 'Yes');
-        Observer.Expect('bool|text', 'Report 98165 does not have a valid layout. Valid layout types are: Word, RDLC, Excel, and Custom.');
-        Observer.Expect('bool|code', 'ReportNoLayout');
-        Observer.Expect('bool|file', 'No');
-        Observer.Expect('bool|ok', 'No');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure File_RdlcNoFile_Excel_Var()
-    // CLAIM: SaveAsExcel(FileName) on a report variable of RPT ColErr File RdlcNoFile (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
-    var
-        Target: Text;
-        Ok: Boolean;
-    begin
-        Initialize(2);
-        Target := FileName('xlsx');
-        ClearLastError();
-        Tail('stmt', TryVar_RdlcNoFile_Excel(Target), Target);
-        ClearLastError();
-        Tail('bool', TryVarOk_RdlcNoFile_Excel(Target, Ok), Target);
-        Observer.Observe('bool|ok', Format(Ok));
-        Observer.Expect('stmt|try', 'No');
-        Observer.Expect('stmt|text', 'Report 98165 does not have a valid layout. Valid layout types are: Word, RDLC, Excel, and Custom.');
-        Observer.Expect('stmt|code', 'ReportNoLayout');
-        Observer.Expect('stmt|file', 'No');
-        Observer.Expect('bool|try', 'Yes');
-        Observer.Expect('bool|text', 'Report 98165 does not have a valid layout. Valid layout types are: Word, RDLC, Excel, and Custom.');
-        Observer.Expect('bool|code', 'ReportNoLayout');
-        Observer.Expect('bool|file', 'No');
-        Observer.Expect('bool|ok', 'No');
-        Observer.Verify();
-    end;
-
-    [TryFunction]
-    local procedure TryStatic_RdlcNoFile_Word(Target: Text)
-    begin
-        Report.SaveAsWord(Report::"RPT ColErr File RdlcNoFile", Target);
-    end;
-
-    [TryFunction]
-    local procedure TryStaticOk_RdlcNoFile_Word(Target: Text; var Ok: Boolean)
-    begin
-        Ok := Report.SaveAsWord(Report::"RPT ColErr File RdlcNoFile", Target);
-    end;
-
-    [TryFunction]
-    local procedure TryVar_RdlcNoFile_Word(Target: Text)
-    var
-        Rep: Report "RPT ColErr File RdlcNoFile";
-    begin
-        Rep.SaveAsWord(Target);
-    end;
-
-    [TryFunction]
-    local procedure TryVarOk_RdlcNoFile_Word(Target: Text; var Ok: Boolean)
-    var
-        Rep: Report "RPT ColErr File RdlcNoFile";
-    begin
-        Ok := Rep.SaveAsWord(Target);
-    end;
-
-    [Test]
-    procedure File_RdlcNoFile_Word_Static()
-    // CLAIM: Report.SaveAsWord(ReportId, FileName) of the report RPT ColErr File RdlcNoFile (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
-    var
-        Target: Text;
-        Ok: Boolean;
-    begin
-        Initialize(2);
-        Target := FileName('docx');
-        ClearLastError();
-        Tail('stmt', TryStatic_RdlcNoFile_Word(Target), Target);
-        ClearLastError();
-        Tail('bool', TryStaticOk_RdlcNoFile_Word(Target, Ok), Target);
-        Observer.Observe('bool|ok', Format(Ok));
-        Observer.Expect('stmt|try', 'No');
-        Observer.Expect('stmt|text', 'Report 98165 does not have a valid layout. Valid layout types are: Word, RDLC, Excel, and Custom.');
-        Observer.Expect('stmt|code', 'ReportNoLayout');
-        Observer.Expect('stmt|file', 'No');
-        Observer.Expect('bool|try', 'Yes');
-        Observer.Expect('bool|text', 'Report 98165 does not have a valid layout. Valid layout types are: Word, RDLC, Excel, and Custom.');
-        Observer.Expect('bool|code', 'ReportNoLayout');
-        Observer.Expect('bool|file', 'No');
-        Observer.Expect('bool|ok', 'No');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure File_RdlcNoFile_Word_Var()
-    // CLAIM: SaveAsWord(FileName) on a report variable of RPT ColErr File RdlcNoFile (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
-    var
-        Target: Text;
-        Ok: Boolean;
-    begin
-        Initialize(2);
-        Target := FileName('docx');
-        ClearLastError();
-        Tail('stmt', TryVar_RdlcNoFile_Word(Target), Target);
-        ClearLastError();
-        Tail('bool', TryVarOk_RdlcNoFile_Word(Target, Ok), Target);
-        Observer.Observe('bool|ok', Format(Ok));
-        Observer.Expect('stmt|try', 'No');
-        Observer.Expect('stmt|text', 'Report 98165 does not have a valid layout. Valid layout types are: Word, RDLC, Excel, and Custom.');
-        Observer.Expect('stmt|code', 'ReportNoLayout');
-        Observer.Expect('stmt|file', 'No');
-        Observer.Expect('bool|try', 'Yes');
-        Observer.Expect('bool|text', 'Report 98165 does not have a valid layout. Valid layout types are: Word, RDLC, Excel, and Custom.');
-        Observer.Expect('bool|code', 'ReportNoLayout');
-        Observer.Expect('bool|file', 'No');
-        Observer.Expect('bool|ok', 'No');
-        Observer.Verify();
-    end;
-
-    [TryFunction]
-    local procedure TryStatic_RdlcNoFile_Html(Target: Text)
-    begin
-        Report.SaveAsHtml(Report::"RPT ColErr File RdlcNoFile", Target);
-    end;
-
-    [TryFunction]
-    local procedure TryStaticOk_RdlcNoFile_Html(Target: Text; var Ok: Boolean)
-    begin
-        Ok := Report.SaveAsHtml(Report::"RPT ColErr File RdlcNoFile", Target);
-    end;
-
-    [TryFunction]
-    local procedure TryVar_RdlcNoFile_Html(Target: Text)
-    var
-        Rep: Report "RPT ColErr File RdlcNoFile";
-    begin
-        Rep.SaveAsHtml(Target);
-    end;
-
-    [TryFunction]
-    local procedure TryVarOk_RdlcNoFile_Html(Target: Text; var Ok: Boolean)
-    var
-        Rep: Report "RPT ColErr File RdlcNoFile";
-    begin
-        Ok := Rep.SaveAsHtml(Target);
-    end;
-
-    [Test]
-    procedure File_RdlcNoFile_Html_Static()
-    // CLAIM: Report.SaveAsHtml(ReportId, FileName) of the report RPT ColErr File RdlcNoFile (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
-    var
-        Target: Text;
-        Ok: Boolean;
-    begin
-        Initialize(2);
-        Target := FileName('html');
-        ClearLastError();
-        Tail('stmt', TryStatic_RdlcNoFile_Html(Target), Target);
-        ClearLastError();
-        Tail('bool', TryStaticOk_RdlcNoFile_Html(Target, Ok), Target);
-        Observer.Observe('bool|ok', Format(Ok));
-        Observer.Expect('stmt|try', 'No');
-        Observer.Expect('stmt|text', 'Report 98165 does not have a valid layout. Valid layout types are: Word, RDLC, Excel, and Custom.');
-        Observer.Expect('stmt|code', 'ReportNoLayout');
-        Observer.Expect('stmt|file', 'No');
-        Observer.Expect('bool|try', 'Yes');
-        Observer.Expect('bool|text', 'Report 98165 does not have a valid layout. Valid layout types are: Word, RDLC, Excel, and Custom.');
-        Observer.Expect('bool|code', 'ReportNoLayout');
-        Observer.Expect('bool|file', 'No');
-        Observer.Expect('bool|ok', 'No');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure File_RdlcNoFile_Html_Var()
-    // CLAIM: SaveAsHtml(FileName) on a report variable of RPT ColErr File RdlcNoFile (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
-    var
-        Target: Text;
-        Ok: Boolean;
-    begin
-        Initialize(2);
-        Target := FileName('html');
-        ClearLastError();
-        Tail('stmt', TryVar_RdlcNoFile_Html(Target), Target);
-        ClearLastError();
-        Tail('bool', TryVarOk_RdlcNoFile_Html(Target, Ok), Target);
-        Observer.Observe('bool|ok', Format(Ok));
-        Observer.Expect('stmt|try', 'No');
-        Observer.Expect('stmt|text', 'Report 98165 does not have a valid layout. Valid layout types are: Word, RDLC, Excel, and Custom.');
-        Observer.Expect('stmt|code', 'ReportNoLayout');
-        Observer.Expect('stmt|file', 'No');
-        Observer.Expect('bool|try', 'Yes');
-        Observer.Expect('bool|text', 'Report 98165 does not have a valid layout. Valid layout types are: Word, RDLC, Excel, and Custom.');
-        Observer.Expect('bool|code', 'ReportNoLayout');
-        Observer.Expect('bool|file', 'No');
-        Observer.Expect('bool|ok', 'No');
-        Observer.Verify();
-    end;
-
-    [TryFunction]
-    local procedure TryStatic_ProcOnly_Pdf(Target: Text)
-    begin
-        Report.SaveAsPdf(Report::"RPT ColErr File ProcOnly", Target);
-    end;
-
-    [TryFunction]
-    local procedure TryStaticOk_ProcOnly_Pdf(Target: Text; var Ok: Boolean)
-    begin
-        Ok := Report.SaveAsPdf(Report::"RPT ColErr File ProcOnly", Target);
-    end;
-
-    [TryFunction]
-    local procedure TryVar_ProcOnly_Pdf(Target: Text)
-    var
-        Rep: Report "RPT ColErr File ProcOnly";
-    begin
-        Rep.SaveAsPdf(Target);
-    end;
-
-    [TryFunction]
-    local procedure TryVarOk_ProcOnly_Pdf(Target: Text; var Ok: Boolean)
-    var
-        Rep: Report "RPT ColErr File ProcOnly";
-    begin
-        Ok := Rep.SaveAsPdf(Target);
-    end;
-
     [Test]
     procedure File_ProcOnly_Pdf_Static()
     // CLAIM: Report.SaveAsPdf(ReportId, FileName) of the report RPT ColErr File ProcOnly (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
@@ -1030,354 +1034,6 @@ codeunit 98170 "RPT ColErr File Tests"
         Observer.Expect('bool|file', 'No');
         Observer.Expect('bool|ok', 'No');
         Observer.Verify();
-    end;
-
-    [TryFunction]
-    local procedure TryStatic_ProcOnly_Xml(Target: Text)
-    begin
-        Report.SaveAsXml(Report::"RPT ColErr File ProcOnly", Target);
-    end;
-
-    [TryFunction]
-    local procedure TryStaticOk_ProcOnly_Xml(Target: Text; var Ok: Boolean)
-    begin
-        Ok := Report.SaveAsXml(Report::"RPT ColErr File ProcOnly", Target);
-    end;
-
-    [TryFunction]
-    local procedure TryVar_ProcOnly_Xml(Target: Text)
-    var
-        Rep: Report "RPT ColErr File ProcOnly";
-    begin
-        Rep.SaveAsXml(Target);
-    end;
-
-    [TryFunction]
-    local procedure TryVarOk_ProcOnly_Xml(Target: Text; var Ok: Boolean)
-    var
-        Rep: Report "RPT ColErr File ProcOnly";
-    begin
-        Ok := Rep.SaveAsXml(Target);
-    end;
-
-    [Test]
-    procedure File_ProcOnly_Xml_Static()
-    // CLAIM: Report.SaveAsXml(ReportId, FileName) of the report RPT ColErr File ProcOnly (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
-    var
-        Target: Text;
-        Ok: Boolean;
-    begin
-        Initialize(2);
-        Target := FileName('xml');
-        ClearLastError();
-        Tail('stmt', TryStatic_ProcOnly_Xml(Target), Target);
-        ClearLastError();
-        Tail('bool', TryStaticOk_ProcOnly_Xml(Target, Ok), Target);
-        Observer.Observe('bool|ok', Format(Ok));
-        Observer.Expect('stmt|try', 'No');
-        Observer.Expect('stmt|text', 'Report 98166 is a processing-only report. Output cannot be rendered and saved to a file.');
-        Observer.Expect('stmt|code', 'ReportProcessingOnly');
-        Observer.Expect('stmt|file', 'No');
-        Observer.Expect('bool|try', 'Yes');
-        Observer.Expect('bool|text', 'Report 98166 is a processing-only report. Output cannot be rendered and saved to a file.');
-        Observer.Expect('bool|code', 'ReportProcessingOnly');
-        Observer.Expect('bool|file', 'No');
-        Observer.Expect('bool|ok', 'No');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure File_ProcOnly_Xml_Var()
-    // CLAIM: SaveAsXml(FileName) on a report variable of RPT ColErr File ProcOnly (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
-    var
-        Target: Text;
-        Ok: Boolean;
-    begin
-        Initialize(2);
-        Target := FileName('xml');
-        ClearLastError();
-        Tail('stmt', TryVar_ProcOnly_Xml(Target), Target);
-        ClearLastError();
-        Tail('bool', TryVarOk_ProcOnly_Xml(Target, Ok), Target);
-        Observer.Observe('bool|ok', Format(Ok));
-        Observer.Expect('stmt|try', 'No');
-        Observer.Expect('stmt|text', 'Report 98166 is a processing-only report. Output cannot be rendered and saved to a file.');
-        Observer.Expect('stmt|code', 'ReportProcessingOnly');
-        Observer.Expect('stmt|file', 'No');
-        Observer.Expect('bool|try', 'Yes');
-        Observer.Expect('bool|text', 'Report 98166 is a processing-only report. Output cannot be rendered and saved to a file.');
-        Observer.Expect('bool|code', 'ReportProcessingOnly');
-        Observer.Expect('bool|file', 'No');
-        Observer.Expect('bool|ok', 'No');
-        Observer.Verify();
-    end;
-
-    [TryFunction]
-    local procedure TryStatic_ProcOnly_Excel(Target: Text)
-    begin
-        Report.SaveAsExcel(Report::"RPT ColErr File ProcOnly", Target);
-    end;
-
-    [TryFunction]
-    local procedure TryStaticOk_ProcOnly_Excel(Target: Text; var Ok: Boolean)
-    begin
-        Ok := Report.SaveAsExcel(Report::"RPT ColErr File ProcOnly", Target);
-    end;
-
-    [TryFunction]
-    local procedure TryVar_ProcOnly_Excel(Target: Text)
-    var
-        Rep: Report "RPT ColErr File ProcOnly";
-    begin
-        Rep.SaveAsExcel(Target);
-    end;
-
-    [TryFunction]
-    local procedure TryVarOk_ProcOnly_Excel(Target: Text; var Ok: Boolean)
-    var
-        Rep: Report "RPT ColErr File ProcOnly";
-    begin
-        Ok := Rep.SaveAsExcel(Target);
-    end;
-
-    [Test]
-    procedure File_ProcOnly_Excel_Static()
-    // CLAIM: Report.SaveAsExcel(ReportId, FileName) of the report RPT ColErr File ProcOnly (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
-    var
-        Target: Text;
-        Ok: Boolean;
-    begin
-        Initialize(2);
-        Target := FileName('xlsx');
-        ClearLastError();
-        Tail('stmt', TryStatic_ProcOnly_Excel(Target), Target);
-        ClearLastError();
-        Tail('bool', TryStaticOk_ProcOnly_Excel(Target, Ok), Target);
-        Observer.Observe('bool|ok', Format(Ok));
-        Observer.Expect('stmt|try', 'No');
-        Observer.Expect('stmt|text', 'Report 98166 is a processing-only report. Output cannot be rendered and saved to a file.');
-        Observer.Expect('stmt|code', 'ReportProcessingOnly');
-        Observer.Expect('stmt|file', 'No');
-        Observer.Expect('bool|try', 'Yes');
-        Observer.Expect('bool|text', 'Report 98166 is a processing-only report. Output cannot be rendered and saved to a file.');
-        Observer.Expect('bool|code', 'ReportProcessingOnly');
-        Observer.Expect('bool|file', 'No');
-        Observer.Expect('bool|ok', 'No');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure File_ProcOnly_Excel_Var()
-    // CLAIM: SaveAsExcel(FileName) on a report variable of RPT ColErr File ProcOnly (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
-    var
-        Target: Text;
-        Ok: Boolean;
-    begin
-        Initialize(2);
-        Target := FileName('xlsx');
-        ClearLastError();
-        Tail('stmt', TryVar_ProcOnly_Excel(Target), Target);
-        ClearLastError();
-        Tail('bool', TryVarOk_ProcOnly_Excel(Target, Ok), Target);
-        Observer.Observe('bool|ok', Format(Ok));
-        Observer.Expect('stmt|try', 'No');
-        Observer.Expect('stmt|text', 'Report 98166 is a processing-only report. Output cannot be rendered and saved to a file.');
-        Observer.Expect('stmt|code', 'ReportProcessingOnly');
-        Observer.Expect('stmt|file', 'No');
-        Observer.Expect('bool|try', 'Yes');
-        Observer.Expect('bool|text', 'Report 98166 is a processing-only report. Output cannot be rendered and saved to a file.');
-        Observer.Expect('bool|code', 'ReportProcessingOnly');
-        Observer.Expect('bool|file', 'No');
-        Observer.Expect('bool|ok', 'No');
-        Observer.Verify();
-    end;
-
-    [TryFunction]
-    local procedure TryStatic_ProcOnly_Word(Target: Text)
-    begin
-        Report.SaveAsWord(Report::"RPT ColErr File ProcOnly", Target);
-    end;
-
-    [TryFunction]
-    local procedure TryStaticOk_ProcOnly_Word(Target: Text; var Ok: Boolean)
-    begin
-        Ok := Report.SaveAsWord(Report::"RPT ColErr File ProcOnly", Target);
-    end;
-
-    [TryFunction]
-    local procedure TryVar_ProcOnly_Word(Target: Text)
-    var
-        Rep: Report "RPT ColErr File ProcOnly";
-    begin
-        Rep.SaveAsWord(Target);
-    end;
-
-    [TryFunction]
-    local procedure TryVarOk_ProcOnly_Word(Target: Text; var Ok: Boolean)
-    var
-        Rep: Report "RPT ColErr File ProcOnly";
-    begin
-        Ok := Rep.SaveAsWord(Target);
-    end;
-
-    [Test]
-    procedure File_ProcOnly_Word_Static()
-    // CLAIM: Report.SaveAsWord(ReportId, FileName) of the report RPT ColErr File ProcOnly (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
-    var
-        Target: Text;
-        Ok: Boolean;
-    begin
-        Initialize(2);
-        Target := FileName('docx');
-        ClearLastError();
-        Tail('stmt', TryStatic_ProcOnly_Word(Target), Target);
-        ClearLastError();
-        Tail('bool', TryStaticOk_ProcOnly_Word(Target, Ok), Target);
-        Observer.Observe('bool|ok', Format(Ok));
-        Observer.Expect('stmt|try', 'No');
-        Observer.Expect('stmt|text', 'Report 98166 is a processing-only report. Output cannot be rendered and saved to a file.');
-        Observer.Expect('stmt|code', 'ReportProcessingOnly');
-        Observer.Expect('stmt|file', 'No');
-        Observer.Expect('bool|try', 'Yes');
-        Observer.Expect('bool|text', 'Report 98166 is a processing-only report. Output cannot be rendered and saved to a file.');
-        Observer.Expect('bool|code', 'ReportProcessingOnly');
-        Observer.Expect('bool|file', 'No');
-        Observer.Expect('bool|ok', 'No');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure File_ProcOnly_Word_Var()
-    // CLAIM: SaveAsWord(FileName) on a report variable of RPT ColErr File ProcOnly (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
-    var
-        Target: Text;
-        Ok: Boolean;
-    begin
-        Initialize(2);
-        Target := FileName('docx');
-        ClearLastError();
-        Tail('stmt', TryVar_ProcOnly_Word(Target), Target);
-        ClearLastError();
-        Tail('bool', TryVarOk_ProcOnly_Word(Target, Ok), Target);
-        Observer.Observe('bool|ok', Format(Ok));
-        Observer.Expect('stmt|try', 'No');
-        Observer.Expect('stmt|text', 'Report 98166 is a processing-only report. Output cannot be rendered and saved to a file.');
-        Observer.Expect('stmt|code', 'ReportProcessingOnly');
-        Observer.Expect('stmt|file', 'No');
-        Observer.Expect('bool|try', 'Yes');
-        Observer.Expect('bool|text', 'Report 98166 is a processing-only report. Output cannot be rendered and saved to a file.');
-        Observer.Expect('bool|code', 'ReportProcessingOnly');
-        Observer.Expect('bool|file', 'No');
-        Observer.Expect('bool|ok', 'No');
-        Observer.Verify();
-    end;
-
-    [TryFunction]
-    local procedure TryStatic_ProcOnly_Html(Target: Text)
-    begin
-        Report.SaveAsHtml(Report::"RPT ColErr File ProcOnly", Target);
-    end;
-
-    [TryFunction]
-    local procedure TryStaticOk_ProcOnly_Html(Target: Text; var Ok: Boolean)
-    begin
-        Ok := Report.SaveAsHtml(Report::"RPT ColErr File ProcOnly", Target);
-    end;
-
-    [TryFunction]
-    local procedure TryVar_ProcOnly_Html(Target: Text)
-    var
-        Rep: Report "RPT ColErr File ProcOnly";
-    begin
-        Rep.SaveAsHtml(Target);
-    end;
-
-    [TryFunction]
-    local procedure TryVarOk_ProcOnly_Html(Target: Text; var Ok: Boolean)
-    var
-        Rep: Report "RPT ColErr File ProcOnly";
-    begin
-        Ok := Rep.SaveAsHtml(Target);
-    end;
-
-    [Test]
-    procedure File_ProcOnly_Html_Static()
-    // CLAIM: Report.SaveAsHtml(ReportId, FileName) of the report RPT ColErr File ProcOnly (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
-    var
-        Target: Text;
-        Ok: Boolean;
-    begin
-        Initialize(2);
-        Target := FileName('html');
-        ClearLastError();
-        Tail('stmt', TryStatic_ProcOnly_Html(Target), Target);
-        ClearLastError();
-        Tail('bool', TryStaticOk_ProcOnly_Html(Target, Ok), Target);
-        Observer.Observe('bool|ok', Format(Ok));
-        Observer.Expect('stmt|try', 'No');
-        Observer.Expect('stmt|text', 'Report 98166 is a processing-only report. Output cannot be rendered and saved to a file.');
-        Observer.Expect('stmt|code', 'ReportProcessingOnly');
-        Observer.Expect('stmt|file', 'No');
-        Observer.Expect('bool|try', 'Yes');
-        Observer.Expect('bool|text', 'Report 98166 is a processing-only report. Output cannot be rendered and saved to a file.');
-        Observer.Expect('bool|code', 'ReportProcessingOnly');
-        Observer.Expect('bool|file', 'No');
-        Observer.Expect('bool|ok', 'No');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure File_ProcOnly_Html_Var()
-    // CLAIM: SaveAsHtml(FileName) on a report variable of RPT ColErr File ProcOnly (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
-    var
-        Target: Text;
-        Ok: Boolean;
-    begin
-        Initialize(2);
-        Target := FileName('html');
-        ClearLastError();
-        Tail('stmt', TryVar_ProcOnly_Html(Target), Target);
-        ClearLastError();
-        Tail('bool', TryVarOk_ProcOnly_Html(Target, Ok), Target);
-        Observer.Observe('bool|ok', Format(Ok));
-        Observer.Expect('stmt|try', 'No');
-        Observer.Expect('stmt|text', 'Report 98166 is a processing-only report. Output cannot be rendered and saved to a file.');
-        Observer.Expect('stmt|code', 'ReportProcessingOnly');
-        Observer.Expect('stmt|file', 'No');
-        Observer.Expect('bool|try', 'Yes');
-        Observer.Expect('bool|text', 'Report 98166 is a processing-only report. Output cannot be rendered and saved to a file.');
-        Observer.Expect('bool|code', 'ReportProcessingOnly');
-        Observer.Expect('bool|file', 'No');
-        Observer.Expect('bool|ok', 'No');
-        Observer.Verify();
-    end;
-
-    [TryFunction]
-    local procedure TryStatic_RdlcFile_Pdf(Target: Text)
-    begin
-        Report.SaveAsPdf(Report::"RPT ColErr File RdlcFile", Target);
-    end;
-
-    [TryFunction]
-    local procedure TryStaticOk_RdlcFile_Pdf(Target: Text; var Ok: Boolean)
-    begin
-        Ok := Report.SaveAsPdf(Report::"RPT ColErr File RdlcFile", Target);
-    end;
-
-    [TryFunction]
-    local procedure TryVar_RdlcFile_Pdf(Target: Text)
-    var
-        Rep: Report "RPT ColErr File RdlcFile";
-    begin
-        Rep.SaveAsPdf(Target);
-    end;
-
-    [TryFunction]
-    local procedure TryVarOk_RdlcFile_Pdf(Target: Text; var Ok: Boolean)
-    var
-        Rep: Report "RPT ColErr File RdlcFile";
-    begin
-        Ok := Rep.SaveAsPdf(Target);
     end;
 
     [Test]
@@ -1432,114 +1088,6 @@ codeunit 98170 "RPT ColErr File Tests"
         Observer.Verify();
     end;
 
-    [TryFunction]
-    local procedure TryStatic_RdlcFile_Xml(Target: Text)
-    begin
-        Report.SaveAsXml(Report::"RPT ColErr File RdlcFile", Target);
-    end;
-
-    [TryFunction]
-    local procedure TryStaticOk_RdlcFile_Xml(Target: Text; var Ok: Boolean)
-    begin
-        Ok := Report.SaveAsXml(Report::"RPT ColErr File RdlcFile", Target);
-    end;
-
-    [TryFunction]
-    local procedure TryVar_RdlcFile_Xml(Target: Text)
-    var
-        Rep: Report "RPT ColErr File RdlcFile";
-    begin
-        Rep.SaveAsXml(Target);
-    end;
-
-    [TryFunction]
-    local procedure TryVarOk_RdlcFile_Xml(Target: Text; var Ok: Boolean)
-    var
-        Rep: Report "RPT ColErr File RdlcFile";
-    begin
-        Ok := Rep.SaveAsXml(Target);
-    end;
-
-    [Test]
-    procedure File_RdlcFile_Xml_Static()
-    // CLAIM: Report.SaveAsXml(ReportId, FileName) of the report RPT ColErr File RdlcFile (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
-    var
-        Target: Text;
-        Ok: Boolean;
-    begin
-        Initialize(2);
-        Target := FileName('xml');
-        ClearLastError();
-        Tail('stmt', TryStatic_RdlcFile_Xml(Target), Target);
-        ClearLastError();
-        Tail('bool', TryStaticOk_RdlcFile_Xml(Target, Ok), Target);
-        Observer.Observe('bool|ok', Format(Ok));
-        Observer.Expect('stmt|try', 'No');
-        Observer.Expect('stmt|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Literal failure');
-        Observer.Expect('stmt|code', 'ReportSourceExpression');
-        Observer.Expect('stmt|file', 'No');
-        Observer.Expect('bool|try', 'Yes');
-        Observer.Expect('bool|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Literal failure');
-        Observer.Expect('bool|code', 'ReportSourceExpression');
-        Observer.Expect('bool|file', 'No');
-        Observer.Expect('bool|ok', 'No');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure File_RdlcFile_Xml_Var()
-    // CLAIM: SaveAsXml(FileName) on a report variable of RPT ColErr File RdlcFile (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
-    var
-        Target: Text;
-        Ok: Boolean;
-    begin
-        Initialize(2);
-        Target := FileName('xml');
-        ClearLastError();
-        Tail('stmt', TryVar_RdlcFile_Xml(Target), Target);
-        ClearLastError();
-        Tail('bool', TryVarOk_RdlcFile_Xml(Target, Ok), Target);
-        Observer.Observe('bool|ok', Format(Ok));
-        Observer.Expect('stmt|try', 'No');
-        Observer.Expect('stmt|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Literal failure');
-        Observer.Expect('stmt|code', 'ReportSourceExpression');
-        Observer.Expect('stmt|file', 'No');
-        Observer.Expect('bool|try', 'Yes');
-        Observer.Expect('bool|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Literal failure');
-        Observer.Expect('bool|code', 'ReportSourceExpression');
-        Observer.Expect('bool|file', 'No');
-        Observer.Expect('bool|ok', 'No');
-        Observer.Verify();
-    end;
-
-    [TryFunction]
-    local procedure TryStatic_RdlcFile_Excel(Target: Text)
-    begin
-        Report.SaveAsExcel(Report::"RPT ColErr File RdlcFile", Target);
-    end;
-
-    [TryFunction]
-    local procedure TryStaticOk_RdlcFile_Excel(Target: Text; var Ok: Boolean)
-    begin
-        Ok := Report.SaveAsExcel(Report::"RPT ColErr File RdlcFile", Target);
-    end;
-
-    [TryFunction]
-    local procedure TryVar_RdlcFile_Excel(Target: Text)
-    var
-        Rep: Report "RPT ColErr File RdlcFile";
-    begin
-        Rep.SaveAsExcel(Target);
-    end;
-
-    [TryFunction]
-    local procedure TryVarOk_RdlcFile_Excel(Target: Text; var Ok: Boolean)
-    var
-        Rep: Report "RPT ColErr File RdlcFile";
-    begin
-        Ok := Rep.SaveAsExcel(Target);
-    end;
-
     [Test]
     procedure File_RdlcFile_Excel_Static()
     // CLAIM: Report.SaveAsExcel(ReportId, FileName) of the report RPT ColErr File RdlcFile (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
@@ -1590,34 +1138,6 @@ codeunit 98170 "RPT ColErr File Tests"
         Observer.Expect('bool|file', 'No');
         Observer.Expect('bool|ok', 'No');
         Observer.Verify();
-    end;
-
-    [TryFunction]
-    local procedure TryStatic_RdlcFile_Word(Target: Text)
-    begin
-        Report.SaveAsWord(Report::"RPT ColErr File RdlcFile", Target);
-    end;
-
-    [TryFunction]
-    local procedure TryStaticOk_RdlcFile_Word(Target: Text; var Ok: Boolean)
-    begin
-        Ok := Report.SaveAsWord(Report::"RPT ColErr File RdlcFile", Target);
-    end;
-
-    [TryFunction]
-    local procedure TryVar_RdlcFile_Word(Target: Text)
-    var
-        Rep: Report "RPT ColErr File RdlcFile";
-    begin
-        Rep.SaveAsWord(Target);
-    end;
-
-    [TryFunction]
-    local procedure TryVarOk_RdlcFile_Word(Target: Text; var Ok: Boolean)
-    var
-        Rep: Report "RPT ColErr File RdlcFile";
-    begin
-        Ok := Rep.SaveAsWord(Target);
     end;
 
     [Test]
@@ -1672,32 +1192,576 @@ codeunit 98170 "RPT ColErr File Tests"
         Observer.Verify();
     end;
 
-    [TryFunction]
-    local procedure TryStatic_RdlcFile_Html(Target: Text)
-    begin
-        Report.SaveAsHtml(Report::"RPT ColErr File RdlcFile", Target);
-    end;
-
-    [TryFunction]
-    local procedure TryStaticOk_RdlcFile_Html(Target: Text; var Ok: Boolean)
-    begin
-        Ok := Report.SaveAsHtml(Report::"RPT ColErr File RdlcFile", Target);
-    end;
-
-    [TryFunction]
-    local procedure TryVar_RdlcFile_Html(Target: Text)
+    [Test]
+    procedure File_NoLayout_Xml_Static()
+    // CLAIM: Report.SaveAsXml(ReportId, FileName) of the report RPT ColErr File NoLayout (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
     var
-        Rep: Report "RPT ColErr File RdlcFile";
+        Target: Text;
+        Ok: Boolean;
     begin
-        Rep.SaveAsHtml(Target);
+        Initialize(2);
+        Target := FileName('xml');
+        ClearLastError();
+        Tail('stmt', TryStatic_NoLayout_Xml(Target), Target);
+        ClearLastError();
+        Tail('bool', TryStaticOk_NoLayout_Xml(Target, Ok), Target);
+        Observer.Observe('bool|ok', Format(Ok));
+        Observer.Expect('stmt|try', 'No');
+        Observer.Expect('stmt|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Literal failure');
+        Observer.Expect('stmt|code', 'ReportSourceExpression');
+        Observer.Expect('stmt|file', 'No');
+        Observer.Expect('bool|try', 'Yes');
+        Observer.Expect('bool|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Literal failure');
+        Observer.Expect('bool|code', 'ReportSourceExpression');
+        Observer.Expect('bool|file', 'No');
+        Observer.Expect('bool|ok', 'No');
+        Observer.Verify();
     end;
 
-    [TryFunction]
-    local procedure TryVarOk_RdlcFile_Html(Target: Text; var Ok: Boolean)
+    [Test]
+    procedure File_NoLayout_Xml_Var()
+    // CLAIM: SaveAsXml(FileName) on a report variable of RPT ColErr File NoLayout (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
     var
-        Rep: Report "RPT ColErr File RdlcFile";
+        Target: Text;
+        Ok: Boolean;
     begin
-        Ok := Rep.SaveAsHtml(Target);
+        Initialize(2);
+        Target := FileName('xml');
+        ClearLastError();
+        Tail('stmt', TryVar_NoLayout_Xml(Target), Target);
+        ClearLastError();
+        Tail('bool', TryVarOk_NoLayout_Xml(Target, Ok), Target);
+        Observer.Observe('bool|ok', Format(Ok));
+        Observer.Expect('stmt|try', 'No');
+        Observer.Expect('stmt|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Literal failure');
+        Observer.Expect('stmt|code', 'ReportSourceExpression');
+        Observer.Expect('stmt|file', 'No');
+        Observer.Expect('bool|try', 'Yes');
+        Observer.Expect('bool|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Literal failure');
+        Observer.Expect('bool|code', 'ReportSourceExpression');
+        Observer.Expect('bool|file', 'No');
+        Observer.Expect('bool|ok', 'No');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure File_RdlcNoFile_Pdf_Static()
+    // CLAIM: Report.SaveAsPdf(ReportId, FileName) of the report RPT ColErr File RdlcNoFile (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
+    var
+        Target: Text;
+        Ok: Boolean;
+    begin
+        Initialize(2);
+        Target := FileName('pdf');
+        ClearLastError();
+        Tail('stmt', TryStatic_RdlcNoFile_Pdf(Target), Target);
+        ClearLastError();
+        Tail('bool', TryStaticOk_RdlcNoFile_Pdf(Target, Ok), Target);
+        Observer.Observe('bool|ok', Format(Ok));
+        Observer.Expect('stmt|try', 'No');
+        Observer.Expect('stmt|text', 'Report 98165 does not have a valid layout. Valid layout types are: Word, RDLC, Excel, and Custom.');
+        Observer.Expect('stmt|code', 'ReportNoLayout');
+        Observer.Expect('stmt|file', 'No');
+        Observer.Expect('bool|try', 'Yes');
+        Observer.Expect('bool|text', 'Report 98165 does not have a valid layout. Valid layout types are: Word, RDLC, Excel, and Custom.');
+        Observer.Expect('bool|code', 'ReportNoLayout');
+        Observer.Expect('bool|file', 'No');
+        Observer.Expect('bool|ok', 'No');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure File_RdlcNoFile_Pdf_Var()
+    // CLAIM: SaveAsPdf(FileName) on a report variable of RPT ColErr File RdlcNoFile (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
+    var
+        Target: Text;
+        Ok: Boolean;
+    begin
+        Initialize(2);
+        Target := FileName('pdf');
+        ClearLastError();
+        Tail('stmt', TryVar_RdlcNoFile_Pdf(Target), Target);
+        ClearLastError();
+        Tail('bool', TryVarOk_RdlcNoFile_Pdf(Target, Ok), Target);
+        Observer.Observe('bool|ok', Format(Ok));
+        Observer.Expect('stmt|try', 'No');
+        Observer.Expect('stmt|text', 'Report 98165 does not have a valid layout. Valid layout types are: Word, RDLC, Excel, and Custom.');
+        Observer.Expect('stmt|code', 'ReportNoLayout');
+        Observer.Expect('stmt|file', 'No');
+        Observer.Expect('bool|try', 'Yes');
+        Observer.Expect('bool|text', 'Report 98165 does not have a valid layout. Valid layout types are: Word, RDLC, Excel, and Custom.');
+        Observer.Expect('bool|code', 'ReportNoLayout');
+        Observer.Expect('bool|file', 'No');
+        Observer.Expect('bool|ok', 'No');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure File_RdlcNoFile_Xml_Static()
+    // CLAIM: Report.SaveAsXml(ReportId, FileName) of the report RPT ColErr File RdlcNoFile (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
+    var
+        Target: Text;
+        Ok: Boolean;
+    begin
+        Initialize(2);
+        Target := FileName('xml');
+        ClearLastError();
+        Tail('stmt', TryStatic_RdlcNoFile_Xml(Target), Target);
+        ClearLastError();
+        Tail('bool', TryStaticOk_RdlcNoFile_Xml(Target, Ok), Target);
+        Observer.Observe('bool|ok', Format(Ok));
+        Observer.Expect('stmt|try', 'No');
+        Observer.Expect('stmt|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Literal failure');
+        Observer.Expect('stmt|code', 'ReportSourceExpression');
+        Observer.Expect('stmt|file', 'No');
+        Observer.Expect('bool|try', 'Yes');
+        Observer.Expect('bool|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Literal failure');
+        Observer.Expect('bool|code', 'ReportSourceExpression');
+        Observer.Expect('bool|file', 'No');
+        Observer.Expect('bool|ok', 'No');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure File_RdlcNoFile_Xml_Var()
+    // CLAIM: SaveAsXml(FileName) on a report variable of RPT ColErr File RdlcNoFile (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
+    var
+        Target: Text;
+        Ok: Boolean;
+    begin
+        Initialize(2);
+        Target := FileName('xml');
+        ClearLastError();
+        Tail('stmt', TryVar_RdlcNoFile_Xml(Target), Target);
+        ClearLastError();
+        Tail('bool', TryVarOk_RdlcNoFile_Xml(Target, Ok), Target);
+        Observer.Observe('bool|ok', Format(Ok));
+        Observer.Expect('stmt|try', 'No');
+        Observer.Expect('stmt|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Literal failure');
+        Observer.Expect('stmt|code', 'ReportSourceExpression');
+        Observer.Expect('stmt|file', 'No');
+        Observer.Expect('bool|try', 'Yes');
+        Observer.Expect('bool|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Literal failure');
+        Observer.Expect('bool|code', 'ReportSourceExpression');
+        Observer.Expect('bool|file', 'No');
+        Observer.Expect('bool|ok', 'No');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure File_RdlcNoFile_Excel_Static()
+    // CLAIM: Report.SaveAsExcel(ReportId, FileName) of the report RPT ColErr File RdlcNoFile (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
+    var
+        Target: Text;
+        Ok: Boolean;
+    begin
+        Initialize(2);
+        Target := FileName('xlsx');
+        ClearLastError();
+        Tail('stmt', TryStatic_RdlcNoFile_Excel(Target), Target);
+        ClearLastError();
+        Tail('bool', TryStaticOk_RdlcNoFile_Excel(Target, Ok), Target);
+        Observer.Observe('bool|ok', Format(Ok));
+        Observer.Expect('stmt|try', 'No');
+        Observer.Expect('stmt|text', 'Report 98165 does not have a valid layout. Valid layout types are: Word, RDLC, Excel, and Custom.');
+        Observer.Expect('stmt|code', 'ReportNoLayout');
+        Observer.Expect('stmt|file', 'No');
+        Observer.Expect('bool|try', 'Yes');
+        Observer.Expect('bool|text', 'Report 98165 does not have a valid layout. Valid layout types are: Word, RDLC, Excel, and Custom.');
+        Observer.Expect('bool|code', 'ReportNoLayout');
+        Observer.Expect('bool|file', 'No');
+        Observer.Expect('bool|ok', 'No');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure File_RdlcNoFile_Excel_Var()
+    // CLAIM: SaveAsExcel(FileName) on a report variable of RPT ColErr File RdlcNoFile (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
+    var
+        Target: Text;
+        Ok: Boolean;
+    begin
+        Initialize(2);
+        Target := FileName('xlsx');
+        ClearLastError();
+        Tail('stmt', TryVar_RdlcNoFile_Excel(Target), Target);
+        ClearLastError();
+        Tail('bool', TryVarOk_RdlcNoFile_Excel(Target, Ok), Target);
+        Observer.Observe('bool|ok', Format(Ok));
+        Observer.Expect('stmt|try', 'No');
+        Observer.Expect('stmt|text', 'Report 98165 does not have a valid layout. Valid layout types are: Word, RDLC, Excel, and Custom.');
+        Observer.Expect('stmt|code', 'ReportNoLayout');
+        Observer.Expect('stmt|file', 'No');
+        Observer.Expect('bool|try', 'Yes');
+        Observer.Expect('bool|text', 'Report 98165 does not have a valid layout. Valid layout types are: Word, RDLC, Excel, and Custom.');
+        Observer.Expect('bool|code', 'ReportNoLayout');
+        Observer.Expect('bool|file', 'No');
+        Observer.Expect('bool|ok', 'No');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure File_RdlcNoFile_Word_Static()
+    // CLAIM: Report.SaveAsWord(ReportId, FileName) of the report RPT ColErr File RdlcNoFile (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
+    var
+        Target: Text;
+        Ok: Boolean;
+    begin
+        Initialize(2);
+        Target := FileName('docx');
+        ClearLastError();
+        Tail('stmt', TryStatic_RdlcNoFile_Word(Target), Target);
+        ClearLastError();
+        Tail('bool', TryStaticOk_RdlcNoFile_Word(Target, Ok), Target);
+        Observer.Observe('bool|ok', Format(Ok));
+        Observer.Expect('stmt|try', 'No');
+        Observer.Expect('stmt|text', 'Report 98165 does not have a valid layout. Valid layout types are: Word, RDLC, Excel, and Custom.');
+        Observer.Expect('stmt|code', 'ReportNoLayout');
+        Observer.Expect('stmt|file', 'No');
+        Observer.Expect('bool|try', 'Yes');
+        Observer.Expect('bool|text', 'Report 98165 does not have a valid layout. Valid layout types are: Word, RDLC, Excel, and Custom.');
+        Observer.Expect('bool|code', 'ReportNoLayout');
+        Observer.Expect('bool|file', 'No');
+        Observer.Expect('bool|ok', 'No');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure File_RdlcNoFile_Word_Var()
+    // CLAIM: SaveAsWord(FileName) on a report variable of RPT ColErr File RdlcNoFile (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
+    var
+        Target: Text;
+        Ok: Boolean;
+    begin
+        Initialize(2);
+        Target := FileName('docx');
+        ClearLastError();
+        Tail('stmt', TryVar_RdlcNoFile_Word(Target), Target);
+        ClearLastError();
+        Tail('bool', TryVarOk_RdlcNoFile_Word(Target, Ok), Target);
+        Observer.Observe('bool|ok', Format(Ok));
+        Observer.Expect('stmt|try', 'No');
+        Observer.Expect('stmt|text', 'Report 98165 does not have a valid layout. Valid layout types are: Word, RDLC, Excel, and Custom.');
+        Observer.Expect('stmt|code', 'ReportNoLayout');
+        Observer.Expect('stmt|file', 'No');
+        Observer.Expect('bool|try', 'Yes');
+        Observer.Expect('bool|text', 'Report 98165 does not have a valid layout. Valid layout types are: Word, RDLC, Excel, and Custom.');
+        Observer.Expect('bool|code', 'ReportNoLayout');
+        Observer.Expect('bool|file', 'No');
+        Observer.Expect('bool|ok', 'No');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure File_RdlcNoFile_Html_Static()
+    // CLAIM: Report.SaveAsHtml(ReportId, FileName) of the report RPT ColErr File RdlcNoFile (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
+    var
+        Target: Text;
+        Ok: Boolean;
+    begin
+        Initialize(2);
+        Target := FileName('html');
+        ClearLastError();
+        Tail('stmt', TryStatic_RdlcNoFile_Html(Target), Target);
+        ClearLastError();
+        Tail('bool', TryStaticOk_RdlcNoFile_Html(Target, Ok), Target);
+        Observer.Observe('bool|ok', Format(Ok));
+        Observer.Expect('stmt|try', 'No');
+        Observer.Expect('stmt|text', 'Report 98165 does not have a valid layout. Valid layout types are: Word, RDLC, Excel, and Custom.');
+        Observer.Expect('stmt|code', 'ReportNoLayout');
+        Observer.Expect('stmt|file', 'No');
+        Observer.Expect('bool|try', 'Yes');
+        Observer.Expect('bool|text', 'Report 98165 does not have a valid layout. Valid layout types are: Word, RDLC, Excel, and Custom.');
+        Observer.Expect('bool|code', 'ReportNoLayout');
+        Observer.Expect('bool|file', 'No');
+        Observer.Expect('bool|ok', 'No');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure File_RdlcNoFile_Html_Var()
+    // CLAIM: SaveAsHtml(FileName) on a report variable of RPT ColErr File RdlcNoFile (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
+    var
+        Target: Text;
+        Ok: Boolean;
+    begin
+        Initialize(2);
+        Target := FileName('html');
+        ClearLastError();
+        Tail('stmt', TryVar_RdlcNoFile_Html(Target), Target);
+        ClearLastError();
+        Tail('bool', TryVarOk_RdlcNoFile_Html(Target, Ok), Target);
+        Observer.Observe('bool|ok', Format(Ok));
+        Observer.Expect('stmt|try', 'No');
+        Observer.Expect('stmt|text', 'Report 98165 does not have a valid layout. Valid layout types are: Word, RDLC, Excel, and Custom.');
+        Observer.Expect('stmt|code', 'ReportNoLayout');
+        Observer.Expect('stmt|file', 'No');
+        Observer.Expect('bool|try', 'Yes');
+        Observer.Expect('bool|text', 'Report 98165 does not have a valid layout. Valid layout types are: Word, RDLC, Excel, and Custom.');
+        Observer.Expect('bool|code', 'ReportNoLayout');
+        Observer.Expect('bool|file', 'No');
+        Observer.Expect('bool|ok', 'No');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure File_ProcOnly_Xml_Static()
+    // CLAIM: Report.SaveAsXml(ReportId, FileName) of the report RPT ColErr File ProcOnly (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
+    var
+        Target: Text;
+        Ok: Boolean;
+    begin
+        Initialize(2);
+        Target := FileName('xml');
+        ClearLastError();
+        Tail('stmt', TryStatic_ProcOnly_Xml(Target), Target);
+        ClearLastError();
+        Tail('bool', TryStaticOk_ProcOnly_Xml(Target, Ok), Target);
+        Observer.Observe('bool|ok', Format(Ok));
+        Observer.Expect('stmt|try', 'No');
+        Observer.Expect('stmt|text', 'Report 98166 is a processing-only report. Output cannot be rendered and saved to a file.');
+        Observer.Expect('stmt|code', 'ReportProcessingOnly');
+        Observer.Expect('stmt|file', 'No');
+        Observer.Expect('bool|try', 'Yes');
+        Observer.Expect('bool|text', 'Report 98166 is a processing-only report. Output cannot be rendered and saved to a file.');
+        Observer.Expect('bool|code', 'ReportProcessingOnly');
+        Observer.Expect('bool|file', 'No');
+        Observer.Expect('bool|ok', 'No');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure File_ProcOnly_Xml_Var()
+    // CLAIM: SaveAsXml(FileName) on a report variable of RPT ColErr File ProcOnly (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
+    var
+        Target: Text;
+        Ok: Boolean;
+    begin
+        Initialize(2);
+        Target := FileName('xml');
+        ClearLastError();
+        Tail('stmt', TryVar_ProcOnly_Xml(Target), Target);
+        ClearLastError();
+        Tail('bool', TryVarOk_ProcOnly_Xml(Target, Ok), Target);
+        Observer.Observe('bool|ok', Format(Ok));
+        Observer.Expect('stmt|try', 'No');
+        Observer.Expect('stmt|text', 'Report 98166 is a processing-only report. Output cannot be rendered and saved to a file.');
+        Observer.Expect('stmt|code', 'ReportProcessingOnly');
+        Observer.Expect('stmt|file', 'No');
+        Observer.Expect('bool|try', 'Yes');
+        Observer.Expect('bool|text', 'Report 98166 is a processing-only report. Output cannot be rendered and saved to a file.');
+        Observer.Expect('bool|code', 'ReportProcessingOnly');
+        Observer.Expect('bool|file', 'No');
+        Observer.Expect('bool|ok', 'No');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure File_ProcOnly_Excel_Static()
+    // CLAIM: Report.SaveAsExcel(ReportId, FileName) of the report RPT ColErr File ProcOnly (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
+    var
+        Target: Text;
+        Ok: Boolean;
+    begin
+        Initialize(2);
+        Target := FileName('xlsx');
+        ClearLastError();
+        Tail('stmt', TryStatic_ProcOnly_Excel(Target), Target);
+        ClearLastError();
+        Tail('bool', TryStaticOk_ProcOnly_Excel(Target, Ok), Target);
+        Observer.Observe('bool|ok', Format(Ok));
+        Observer.Expect('stmt|try', 'No');
+        Observer.Expect('stmt|text', 'Report 98166 is a processing-only report. Output cannot be rendered and saved to a file.');
+        Observer.Expect('stmt|code', 'ReportProcessingOnly');
+        Observer.Expect('stmt|file', 'No');
+        Observer.Expect('bool|try', 'Yes');
+        Observer.Expect('bool|text', 'Report 98166 is a processing-only report. Output cannot be rendered and saved to a file.');
+        Observer.Expect('bool|code', 'ReportProcessingOnly');
+        Observer.Expect('bool|file', 'No');
+        Observer.Expect('bool|ok', 'No');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure File_ProcOnly_Excel_Var()
+    // CLAIM: SaveAsExcel(FileName) on a report variable of RPT ColErr File ProcOnly (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
+    var
+        Target: Text;
+        Ok: Boolean;
+    begin
+        Initialize(2);
+        Target := FileName('xlsx');
+        ClearLastError();
+        Tail('stmt', TryVar_ProcOnly_Excel(Target), Target);
+        ClearLastError();
+        Tail('bool', TryVarOk_ProcOnly_Excel(Target, Ok), Target);
+        Observer.Observe('bool|ok', Format(Ok));
+        Observer.Expect('stmt|try', 'No');
+        Observer.Expect('stmt|text', 'Report 98166 is a processing-only report. Output cannot be rendered and saved to a file.');
+        Observer.Expect('stmt|code', 'ReportProcessingOnly');
+        Observer.Expect('stmt|file', 'No');
+        Observer.Expect('bool|try', 'Yes');
+        Observer.Expect('bool|text', 'Report 98166 is a processing-only report. Output cannot be rendered and saved to a file.');
+        Observer.Expect('bool|code', 'ReportProcessingOnly');
+        Observer.Expect('bool|file', 'No');
+        Observer.Expect('bool|ok', 'No');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure File_ProcOnly_Word_Static()
+    // CLAIM: Report.SaveAsWord(ReportId, FileName) of the report RPT ColErr File ProcOnly (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
+    var
+        Target: Text;
+        Ok: Boolean;
+    begin
+        Initialize(2);
+        Target := FileName('docx');
+        ClearLastError();
+        Tail('stmt', TryStatic_ProcOnly_Word(Target), Target);
+        ClearLastError();
+        Tail('bool', TryStaticOk_ProcOnly_Word(Target, Ok), Target);
+        Observer.Observe('bool|ok', Format(Ok));
+        Observer.Expect('stmt|try', 'No');
+        Observer.Expect('stmt|text', 'Report 98166 is a processing-only report. Output cannot be rendered and saved to a file.');
+        Observer.Expect('stmt|code', 'ReportProcessingOnly');
+        Observer.Expect('stmt|file', 'No');
+        Observer.Expect('bool|try', 'Yes');
+        Observer.Expect('bool|text', 'Report 98166 is a processing-only report. Output cannot be rendered and saved to a file.');
+        Observer.Expect('bool|code', 'ReportProcessingOnly');
+        Observer.Expect('bool|file', 'No');
+        Observer.Expect('bool|ok', 'No');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure File_ProcOnly_Word_Var()
+    // CLAIM: SaveAsWord(FileName) on a report variable of RPT ColErr File ProcOnly (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
+    var
+        Target: Text;
+        Ok: Boolean;
+    begin
+        Initialize(2);
+        Target := FileName('docx');
+        ClearLastError();
+        Tail('stmt', TryVar_ProcOnly_Word(Target), Target);
+        ClearLastError();
+        Tail('bool', TryVarOk_ProcOnly_Word(Target, Ok), Target);
+        Observer.Observe('bool|ok', Format(Ok));
+        Observer.Expect('stmt|try', 'No');
+        Observer.Expect('stmt|text', 'Report 98166 is a processing-only report. Output cannot be rendered and saved to a file.');
+        Observer.Expect('stmt|code', 'ReportProcessingOnly');
+        Observer.Expect('stmt|file', 'No');
+        Observer.Expect('bool|try', 'Yes');
+        Observer.Expect('bool|text', 'Report 98166 is a processing-only report. Output cannot be rendered and saved to a file.');
+        Observer.Expect('bool|code', 'ReportProcessingOnly');
+        Observer.Expect('bool|file', 'No');
+        Observer.Expect('bool|ok', 'No');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure File_ProcOnly_Html_Static()
+    // CLAIM: Report.SaveAsHtml(ReportId, FileName) of the report RPT ColErr File ProcOnly (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
+    var
+        Target: Text;
+        Ok: Boolean;
+    begin
+        Initialize(2);
+        Target := FileName('html');
+        ClearLastError();
+        Tail('stmt', TryStatic_ProcOnly_Html(Target), Target);
+        ClearLastError();
+        Tail('bool', TryStaticOk_ProcOnly_Html(Target, Ok), Target);
+        Observer.Observe('bool|ok', Format(Ok));
+        Observer.Expect('stmt|try', 'No');
+        Observer.Expect('stmt|text', 'Report 98166 is a processing-only report. Output cannot be rendered and saved to a file.');
+        Observer.Expect('stmt|code', 'ReportProcessingOnly');
+        Observer.Expect('stmt|file', 'No');
+        Observer.Expect('bool|try', 'Yes');
+        Observer.Expect('bool|text', 'Report 98166 is a processing-only report. Output cannot be rendered and saved to a file.');
+        Observer.Expect('bool|code', 'ReportProcessingOnly');
+        Observer.Expect('bool|file', 'No');
+        Observer.Expect('bool|ok', 'No');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure File_ProcOnly_Html_Var()
+    // CLAIM: SaveAsHtml(FileName) on a report variable of RPT ColErr File ProcOnly (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
+    var
+        Target: Text;
+        Ok: Boolean;
+    begin
+        Initialize(2);
+        Target := FileName('html');
+        ClearLastError();
+        Tail('stmt', TryVar_ProcOnly_Html(Target), Target);
+        ClearLastError();
+        Tail('bool', TryVarOk_ProcOnly_Html(Target, Ok), Target);
+        Observer.Observe('bool|ok', Format(Ok));
+        Observer.Expect('stmt|try', 'No');
+        Observer.Expect('stmt|text', 'Report 98166 is a processing-only report. Output cannot be rendered and saved to a file.');
+        Observer.Expect('stmt|code', 'ReportProcessingOnly');
+        Observer.Expect('stmt|file', 'No');
+        Observer.Expect('bool|try', 'Yes');
+        Observer.Expect('bool|text', 'Report 98166 is a processing-only report. Output cannot be rendered and saved to a file.');
+        Observer.Expect('bool|code', 'ReportProcessingOnly');
+        Observer.Expect('bool|file', 'No');
+        Observer.Expect('bool|ok', 'No');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure File_RdlcFile_Xml_Static()
+    // CLAIM: Report.SaveAsXml(ReportId, FileName) of the report RPT ColErr File RdlcFile (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
+    var
+        Target: Text;
+        Ok: Boolean;
+    begin
+        Initialize(2);
+        Target := FileName('xml');
+        ClearLastError();
+        Tail('stmt', TryStatic_RdlcFile_Xml(Target), Target);
+        ClearLastError();
+        Tail('bool', TryStaticOk_RdlcFile_Xml(Target, Ok), Target);
+        Observer.Observe('bool|ok', Format(Ok));
+        Observer.Expect('stmt|try', 'No');
+        Observer.Expect('stmt|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Literal failure');
+        Observer.Expect('stmt|code', 'ReportSourceExpression');
+        Observer.Expect('stmt|file', 'No');
+        Observer.Expect('bool|try', 'Yes');
+        Observer.Expect('bool|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Literal failure');
+        Observer.Expect('bool|code', 'ReportSourceExpression');
+        Observer.Expect('bool|file', 'No');
+        Observer.Expect('bool|ok', 'No');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure File_RdlcFile_Xml_Var()
+    // CLAIM: SaveAsXml(FileName) on a report variable of RPT ColErr File RdlcFile (its column source raises Error with a text) leaves the observed result, as a statement and as Ok := ... in a TryFunction.
+    var
+        Target: Text;
+        Ok: Boolean;
+    begin
+        Initialize(2);
+        Target := FileName('xml');
+        ClearLastError();
+        Tail('stmt', TryVar_RdlcFile_Xml(Target), Target);
+        ClearLastError();
+        Tail('bool', TryVarOk_RdlcFile_Xml(Target, Ok), Target);
+        Observer.Observe('bool|ok', Format(Ok));
+        Observer.Expect('stmt|try', 'No');
+        Observer.Expect('stmt|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Literal failure');
+        Observer.Expect('stmt|code', 'ReportSourceExpression');
+        Observer.Expect('stmt|file', 'No');
+        Observer.Expect('bool|try', 'Yes');
+        Observer.Expect('bool|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Literal failure');
+        Observer.Expect('bool|code', 'ReportSourceExpression');
+        Observer.Expect('bool|file', 'No');
+        Observer.Expect('bool|ok', 'No');
+        Observer.Verify();
     end;
 
     [Test]

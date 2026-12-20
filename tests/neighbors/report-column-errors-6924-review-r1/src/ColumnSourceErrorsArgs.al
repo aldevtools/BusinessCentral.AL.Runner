@@ -875,6 +875,152 @@ codeunit 64022 "RPT ColErr Arg Tests"
         Observer.ObserveError('bool');
     end;
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    local procedure InfoOne(ReportId: Integer; Name: Text)
+    var
+        Result: Text;
+    begin
+        ClearLastError();
+        if TryStmt(ReportId, Result) then
+            Observer.Observe(Name + '|columns', Result)
+        else
+            Observer.ObserveError(Name);
+    end;
+
+    local procedure NoArgsOne(ReportId: Integer; Name: Text)
+    var
+        Result: Text;
+    begin
+        ClearLastError();
+        if TryStmt(ReportId, Result) then
+            Observer.Observe(Name + '|columns', Result)
+        else
+            Observer.ObserveError(Name);
+    end;
+
+
+    [Test]
+    procedure Arg_Report_Enum()
+    // CLAIM: a column whose source is a call of a procedure of the report whose argument raises: Enum.FromInteger of an undefined value leaves the text and code observed here, Report.SaveAs as Xml in a TryFunction, as a statement and as Ok := Report.SaveAs.
+    begin
+        Initialize('Enum');
+        RunBoth(Report::"RPT ColErr Arg Report");
+        Observer.Expect('stmt|try', 'Yes');
+        Observer.Expect('stmt|columns', '[<Column name="Op">I1</Column>][<Column name="Sub">Tabc</Column>][<Column name="Len">Sabc</Column>][<Column name="Conv">K99</Column>][<Column name="Nes">I7</Column>]');
+        Observer.Expect('stmt|text', '');
+        Observer.Expect('stmt|code', '');
+        Observer.Expect('bool|try', 'Yes');
+        Observer.Expect('bool|ok', 'Yes');
+        Observer.Expect('bool|columns', '[<Column name="Op">I1</Column>][<Column name="Sub">Tabc</Column>][<Column name="Len">Sabc</Column>][<Column name="Conv">K99</Column>][<Column name="Nes">I7</Column>]');
+        Observer.Expect('bool|text', '');
+        Observer.Expect('bool|code', '');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Arg_Cu_Ok()
+    // CLAIM: a column whose source is a call of a procedure of a codeunit variable, with no error in the argument leaves the text and code observed here, Report.SaveAs as Xml in a TryFunction, as a statement and as Ok := Report.SaveAs.
+    begin
+        Initialize('Ok');
+        RunBoth(Report::"RPT ColErr Arg Cu");
+        Observer.Expect('stmt|try', 'Yes');
+        Observer.Expect('stmt|columns', '[<Column name="Op">I1</Column>][<Column name="Sub">Tabc</Column>][<Column name="Len">Sabc</Column>][<Column name="Conv">KZero</Column>][<Column name="Nes">I7</Column>]');
+        Observer.Expect('stmt|text', '');
+        Observer.Expect('stmt|code', '');
+        Observer.Expect('bool|try', 'Yes');
+        Observer.Expect('bool|ok', 'Yes');
+        Observer.Expect('bool|columns', '[<Column name="Op">I1</Column>][<Column name="Sub">Tabc</Column>][<Column name="Len">Sabc</Column>][<Column name="Conv">KZero</Column>][<Column name="Nes">I7</Column>]');
+        Observer.Expect('bool|text', '');
+        Observer.Expect('bool|code', '');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Arg_Cu_Enum()
+    // CLAIM: a column whose source is a call of a procedure of a codeunit variable whose argument raises: Enum.FromInteger of an undefined value leaves the text and code observed here, Report.SaveAs as Xml in a TryFunction, as a statement and as Ok := Report.SaveAs.
+    begin
+        Initialize('Enum');
+        RunBoth(Report::"RPT ColErr Arg Cu");
+        Observer.Expect('stmt|try', 'Yes');
+        Observer.Expect('stmt|columns', '[<Column name="Op">I1</Column>][<Column name="Sub">Tabc</Column>][<Column name="Len">Sabc</Column>][<Column name="Conv">K99</Column>][<Column name="Nes">I7</Column>]');
+        Observer.Expect('stmt|text', '');
+        Observer.Expect('stmt|code', '');
+        Observer.Expect('bool|try', 'Yes');
+        Observer.Expect('bool|ok', 'Yes');
+        Observer.Expect('bool|columns', '[<Column name="Op">I1</Column>][<Column name="Sub">Tabc</Column>][<Column name="Len">Sabc</Column>][<Column name="Conv">K99</Column>][<Column name="Nes">I7</Column>]');
+        Observer.Expect('bool|text', '');
+        Observer.Expect('bool|code', '');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Arg_Rec_Ok()
+    // CLAIM: a column whose source is a call of a method of a global Record variable, with no error in the argument leaves the text and code observed here, Report.SaveAs as Xml in a TryFunction, as a statement and as Ok := Report.SaveAs.
+    begin
+        Initialize('Ok');
+        RunBoth(Report::"RPT ColErr Arg Rec");
+        Observer.Expect('stmt|try', 'Yes');
+        Observer.Expect('stmt|columns', '[<Column name="Op">I1</Column>][<Column name="Sub">Tabc</Column>][<Column name="Len">Sabc</Column>][<Column name="Conv">KZero</Column>][<Column name="Nes">I7</Column>]');
+        Observer.Expect('stmt|text', '');
+        Observer.Expect('stmt|code', '');
+        Observer.Expect('bool|try', 'Yes');
+        Observer.Expect('bool|ok', 'Yes');
+        Observer.Expect('bool|columns', '[<Column name="Op">I1</Column>][<Column name="Sub">Tabc</Column>][<Column name="Len">Sabc</Column>][<Column name="Conv">KZero</Column>][<Column name="Nes">I7</Column>]');
+        Observer.Expect('bool|text', '');
+        Observer.Expect('bool|code', '');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Arg_Rec_Enum()
+    // CLAIM: a column whose source is a call of a method of a global Record variable whose argument raises: Enum.FromInteger of an undefined value leaves the text and code observed here, Report.SaveAs as Xml in a TryFunction, as a statement and as Ok := Report.SaveAs.
+    begin
+        Initialize('Enum');
+        RunBoth(Report::"RPT ColErr Arg Rec");
+        Observer.Expect('stmt|try', 'Yes');
+        Observer.Expect('stmt|columns', '[<Column name="Op">I1</Column>][<Column name="Sub">Tabc</Column>][<Column name="Len">Sabc</Column>][<Column name="Conv">K99</Column>][<Column name="Nes">I7</Column>]');
+        Observer.Expect('stmt|text', '');
+        Observer.Expect('stmt|code', '');
+        Observer.Expect('bool|try', 'Yes');
+        Observer.Expect('bool|ok', 'Yes');
+        Observer.Expect('bool|columns', '[<Column name="Op">I1</Column>][<Column name="Sub">Tabc</Column>][<Column name="Len">Sabc</Column>][<Column name="Conv">K99</Column>][<Column name="Nes">I7</Column>]');
+        Observer.Expect('bool|text', '');
+        Observer.Expect('bool|code', '');
+        Observer.Verify();
+    end;
+
     [Test]
     procedure Arg_Report_Ok()
     // CLAIM: a column whose source is a call of a procedure of the report, with no error in the argument leaves the text and code observed here, Report.SaveAs as Xml in a TryFunction, as a statement and as Ok := Report.SaveAs.
@@ -968,24 +1114,6 @@ codeunit 64022 "RPT ColErr Arg Tests"
     end;
 
     [Test]
-    procedure Arg_Report_Enum()
-    // CLAIM: a column whose source is a call of a procedure of the report whose argument raises: Enum.FromInteger of an undefined value leaves the text and code observed here, Report.SaveAs as Xml in a TryFunction, as a statement and as Ok := Report.SaveAs.
-    begin
-        Initialize('Enum');
-        RunBoth(Report::"RPT ColErr Arg Report");
-        Observer.Expect('stmt|try', 'Yes');
-        Observer.Expect('stmt|columns', '[<Column name="Op">I1</Column>][<Column name="Sub">Tabc</Column>][<Column name="Len">Sabc</Column>][<Column name="Conv">K99</Column>][<Column name="Nes">I7</Column>]');
-        Observer.Expect('stmt|text', '');
-        Observer.Expect('stmt|code', '');
-        Observer.Expect('bool|try', 'Yes');
-        Observer.Expect('bool|ok', 'Yes');
-        Observer.Expect('bool|columns', '[<Column name="Op">I1</Column>][<Column name="Sub">Tabc</Column>][<Column name="Len">Sabc</Column>][<Column name="Conv">K99</Column>][<Column name="Nes">I7</Column>]');
-        Observer.Expect('bool|text', '');
-        Observer.Expect('bool|code', '');
-        Observer.Verify();
-    end;
-
-    [Test]
     procedure Arg_Report_NestErr()
     // CLAIM: a column whose source is a call of a procedure of the report whose argument raises: a nested procedure call that raises Error leaves the text and code observed here, Report.SaveAs as Xml in a TryFunction, as a statement and as Ok := Report.SaveAs.
     begin
@@ -1018,24 +1146,6 @@ codeunit 64022 "RPT ColErr Arg Tests"
         Observer.Expect('bool|columns', '');
         Observer.Expect('bool|text', 'The SourceExpr for report control ''Nes'' is not valid. The following error occurred: The value "x" can''t be evaluated into type Integer.');
         Observer.Expect('bool|code', 'ReportSourceExpression');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure Arg_Cu_Ok()
-    // CLAIM: a column whose source is a call of a procedure of a codeunit variable, with no error in the argument leaves the text and code observed here, Report.SaveAs as Xml in a TryFunction, as a statement and as Ok := Report.SaveAs.
-    begin
-        Initialize('Ok');
-        RunBoth(Report::"RPT ColErr Arg Cu");
-        Observer.Expect('stmt|try', 'Yes');
-        Observer.Expect('stmt|columns', '[<Column name="Op">I1</Column>][<Column name="Sub">Tabc</Column>][<Column name="Len">Sabc</Column>][<Column name="Conv">KZero</Column>][<Column name="Nes">I7</Column>]');
-        Observer.Expect('stmt|text', '');
-        Observer.Expect('stmt|code', '');
-        Observer.Expect('bool|try', 'Yes');
-        Observer.Expect('bool|ok', 'Yes');
-        Observer.Expect('bool|columns', '[<Column name="Op">I1</Column>][<Column name="Sub">Tabc</Column>][<Column name="Len">Sabc</Column>][<Column name="Conv">KZero</Column>][<Column name="Nes">I7</Column>]');
-        Observer.Expect('bool|text', '');
-        Observer.Expect('bool|code', '');
         Observer.Verify();
     end;
 
@@ -1114,24 +1224,6 @@ codeunit 64022 "RPT ColErr Arg Tests"
     end;
 
     [Test]
-    procedure Arg_Cu_Enum()
-    // CLAIM: a column whose source is a call of a procedure of a codeunit variable whose argument raises: Enum.FromInteger of an undefined value leaves the text and code observed here, Report.SaveAs as Xml in a TryFunction, as a statement and as Ok := Report.SaveAs.
-    begin
-        Initialize('Enum');
-        RunBoth(Report::"RPT ColErr Arg Cu");
-        Observer.Expect('stmt|try', 'Yes');
-        Observer.Expect('stmt|columns', '[<Column name="Op">I1</Column>][<Column name="Sub">Tabc</Column>][<Column name="Len">Sabc</Column>][<Column name="Conv">K99</Column>][<Column name="Nes">I7</Column>]');
-        Observer.Expect('stmt|text', '');
-        Observer.Expect('stmt|code', '');
-        Observer.Expect('bool|try', 'Yes');
-        Observer.Expect('bool|ok', 'Yes');
-        Observer.Expect('bool|columns', '[<Column name="Op">I1</Column>][<Column name="Sub">Tabc</Column>][<Column name="Len">Sabc</Column>][<Column name="Conv">K99</Column>][<Column name="Nes">I7</Column>]');
-        Observer.Expect('bool|text', '');
-        Observer.Expect('bool|code', '');
-        Observer.Verify();
-    end;
-
-    [Test]
     procedure Arg_Cu_NestErr()
     // CLAIM: a column whose source is a call of a procedure of a codeunit variable whose argument raises: a nested procedure call that raises Error leaves the text and code observed here, Report.SaveAs as Xml in a TryFunction, as a statement and as Ok := Report.SaveAs.
     begin
@@ -1164,24 +1256,6 @@ codeunit 64022 "RPT ColErr Arg Tests"
         Observer.Expect('bool|columns', '');
         Observer.Expect('bool|text', 'The SourceExpr for report control ''Nes'' is not valid. The following error occurred: The value "x" can''t be evaluated into type Integer.');
         Observer.Expect('bool|code', 'ReportSourceExpression');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure Arg_Rec_Ok()
-    // CLAIM: a column whose source is a call of a method of a global Record variable, with no error in the argument leaves the text and code observed here, Report.SaveAs as Xml in a TryFunction, as a statement and as Ok := Report.SaveAs.
-    begin
-        Initialize('Ok');
-        RunBoth(Report::"RPT ColErr Arg Rec");
-        Observer.Expect('stmt|try', 'Yes');
-        Observer.Expect('stmt|columns', '[<Column name="Op">I1</Column>][<Column name="Sub">Tabc</Column>][<Column name="Len">Sabc</Column>][<Column name="Conv">KZero</Column>][<Column name="Nes">I7</Column>]');
-        Observer.Expect('stmt|text', '');
-        Observer.Expect('stmt|code', '');
-        Observer.Expect('bool|try', 'Yes');
-        Observer.Expect('bool|ok', 'Yes');
-        Observer.Expect('bool|columns', '[<Column name="Op">I1</Column>][<Column name="Sub">Tabc</Column>][<Column name="Len">Sabc</Column>][<Column name="Conv">KZero</Column>][<Column name="Nes">I7</Column>]');
-        Observer.Expect('bool|text', '');
-        Observer.Expect('bool|code', '');
         Observer.Verify();
     end;
 
@@ -1260,24 +1334,6 @@ codeunit 64022 "RPT ColErr Arg Tests"
     end;
 
     [Test]
-    procedure Arg_Rec_Enum()
-    // CLAIM: a column whose source is a call of a method of a global Record variable whose argument raises: Enum.FromInteger of an undefined value leaves the text and code observed here, Report.SaveAs as Xml in a TryFunction, as a statement and as Ok := Report.SaveAs.
-    begin
-        Initialize('Enum');
-        RunBoth(Report::"RPT ColErr Arg Rec");
-        Observer.Expect('stmt|try', 'Yes');
-        Observer.Expect('stmt|columns', '[<Column name="Op">I1</Column>][<Column name="Sub">Tabc</Column>][<Column name="Len">Sabc</Column>][<Column name="Conv">K99</Column>][<Column name="Nes">I7</Column>]');
-        Observer.Expect('stmt|text', '');
-        Observer.Expect('stmt|code', '');
-        Observer.Expect('bool|try', 'Yes');
-        Observer.Expect('bool|ok', 'Yes');
-        Observer.Expect('bool|columns', '[<Column name="Op">I1</Column>][<Column name="Sub">Tabc</Column>][<Column name="Len">Sabc</Column>][<Column name="Conv">K99</Column>][<Column name="Nes">I7</Column>]');
-        Observer.Expect('bool|text', '');
-        Observer.Expect('bool|code', '');
-        Observer.Verify();
-    end;
-
-    [Test]
     procedure Arg_Rec_NestErr()
     // CLAIM: a column whose source is a call of a method of a global Record variable whose argument raises: a nested procedure call that raises Error leaves the text and code observed here, Report.SaveAs as Xml in a TryFunction, as a statement and as Ok := Report.SaveAs.
     begin
@@ -1310,23 +1366,6 @@ codeunit 64022 "RPT ColErr Arg Tests"
         Observer.Expect('bool|columns', '');
         Observer.Expect('bool|text', 'The SourceExpr for report control ''Nes'' is not valid. The following error occurred: The value "x" can''t be evaluated into type Integer.');
         Observer.Expect('bool|code', 'ReportSourceExpression');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure Info_Mode1()
-    // CLAIM: Error(ErrorInfo) with no property set in the procedure of a column source (a procedure of the report, of a codeunit variable and of a global Record variable) leaves the text and code observed here, Report.SaveAs as Xml in a TryFunction (statement form).
-    begin
-        InitializeMode(1, 1);
-        InfoOne(Report::"RPT ColErr Info Report", 'report');
-        InfoOne(Report::"RPT ColErr Info Cu", 'cu');
-        InfoOne(Report::"RPT ColErr Info Rec", 'rec');
-        Observer.Expect('report|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Exception of type ''Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException'' was thrown.');
-        Observer.Expect('report|code', 'ReportSourceExpression');
-        Observer.Expect('cu|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Exception of type ''Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException'' was thrown.');
-        Observer.Expect('cu|code', 'ReportSourceExpression');
-        Observer.Expect('rec|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Exception of type ''Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException'' was thrown.');
-        Observer.Expect('rec|code', 'ReportSourceExpression');
         Observer.Verify();
     end;
 
@@ -1499,25 +1538,20 @@ codeunit 64022 "RPT ColErr Arg Tests"
         Observer.Verify();
     end;
 
-    local procedure InfoOne(ReportId: Integer; Name: Text)
-    var
-        Result: Text;
+    [Test]
+    procedure Info_Mode1()
+    // CLAIM: Error(ErrorInfo) with no property set in the procedure of a column source (a procedure of the report, of a codeunit variable and of a global Record variable) leaves the text and code observed here, Report.SaveAs as Xml in a TryFunction (statement form).
     begin
-        ClearLastError();
-        if TryStmt(ReportId, Result) then
-            Observer.Observe(Name + '|columns', Result)
-        else
-            Observer.ObserveError(Name);
-    end;
-
-    local procedure NoArgsOne(ReportId: Integer; Name: Text)
-    var
-        Result: Text;
-    begin
-        ClearLastError();
-        if TryStmt(ReportId, Result) then
-            Observer.Observe(Name + '|columns', Result)
-        else
-            Observer.ObserveError(Name);
+        InitializeMode(1, 1);
+        InfoOne(Report::"RPT ColErr Info Report", 'report');
+        InfoOne(Report::"RPT ColErr Info Cu", 'cu');
+        InfoOne(Report::"RPT ColErr Info Rec", 'rec');
+        Observer.Expect('report|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Exception of type ''Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException'' was thrown.');
+        Observer.Expect('report|code', 'ReportSourceExpression');
+        Observer.Expect('cu|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Exception of type ''Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException'' was thrown.');
+        Observer.Expect('cu|code', 'ReportSourceExpression');
+        Observer.Expect('rec|text', 'The SourceExpr for report control ''Val'' is not valid. The following error occurred: Exception of type ''Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException'' was thrown.');
+        Observer.Expect('rec|code', 'ReportSourceExpression');
+        Observer.Verify();
     end;
 }
