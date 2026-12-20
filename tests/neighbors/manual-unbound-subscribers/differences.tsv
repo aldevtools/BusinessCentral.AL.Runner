@@ -1,3 +1,5 @@
 # key	entry
-NMU Caption Unbound::Caption_Unbound	PINNED corpus:"LT NF Tests" (the case passes on BC with the Manual subscriber "LT Y71 CC Subs" to CaptionClassTranslate in the app and never bound)
-NMU Caption AfterUnbind::Caption_AfterUnbind	PINNED file:line tests/al-language/record/TestEventSubscriptionColumnsReportLayoutListContracts.al:9 (an unbound Manual instance is 0 again after UnbindSubscription)
+NMU Caption Unbound::Caption_Unbound	PINNED corpus:"LT NF Tests" (passes on BC with the Manual subscriber "LT Y71 CC Subs" to CaptionClassTranslate in the app and never bound)
+NMU Caption AfterUnbind::Caption_AfterUnbind	PINNED tests/al-language/record/TestEventSubscriptionColumnsReportLayoutListContracts.al:9 (an unbound Manual instance is 0 again after UnbindSubscription)
+NMU Layout Unbound::Layout_Unbound	ASSUMED report-pdf-placeholder (the case corpus:"LT TK ShowPrintStatus Test"/Layout_T_Run passes on BC with the Manual subscriber "LT SRS Subs" in the app and never bound; the Pdf is the placeholder)
+NMU Layout AfterUnbind::Layout_AfterUnbind	ASSUMED report-pdf-placeholder (as Layout_Unbound; an unbound Manual instance is 0 again after UnbindSubscription, tests/al-language/record/TestEventSubscriptionColumnsReportLayoutListContracts.al:9)
