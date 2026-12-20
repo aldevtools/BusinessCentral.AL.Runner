@@ -603,8 +603,8 @@ fn the_dropped_save_without_a_recordref_is_served_where_a_cell_ran_it() {
     assert!(!has("K9a"), "G1's structures ran the result used only");
 }
 
-/// Cell 28 (Twin10 G5_28_Restrictive_* :3246, :3279, G5_28_NonRestrictive_* :3312, :3345): the runner reads `read=Yes` where BC reads `No`
-/// on N and does not enforce the set the attribute assigns, so a test method with `[TestPermissions(Restrictive)]` or `(NonRestrictive)`
+/// Cell 28 (Twin10 G5_28_Restrictive_* :3246, :3279, G5_28_NonRestrictive_* :3312, :3345): BC's answer to the attribute differs by host (`read=No`
+/// on a local Windows BC 29.0 container, `read=Yes` on the Linux CI container), so the shape is not measurable and a test method with `[TestPermissions(Restrictive)]` or `(NonRestrictive)`
 /// in a codeunit with `TestPermissions = Disabled` serves nothing: `SaveAs` and `Run(Id, false)` keep main's refusal, while the
 /// Disabled controls (the same forms without the attribute) are served.
 #[test]

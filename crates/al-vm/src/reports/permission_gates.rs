@@ -524,7 +524,8 @@ impl Session {
         let measured = twin.is_some_and(|t| {
             kind.serves(t, pre)
                 && covered.serves(t)
-                // Cell 28 (the method attribute) ran where the runner reads `read=Yes` for BC's `No` on N: refused, not served.
+                // Cell 28 (the method attribute): BC's answer differs by host (No on a local Windows BC 29.0 container, Yes on the Linux CI
+                // container), so the shape is not measurable: refused, not served.
                 && self.test_method_permissions_disabled()
         });
         // The unlowered cells ran on BC 29: there 27 and 28 keep main's refusal, a later major inherits them (flagged, read last). The
@@ -700,7 +701,8 @@ impl Session {
 
     /// The admission before the first trigger of the report, whichever start reaches it (`CurrReport.Quit` in OnInitReport returns before
     /// the start gate). Lowered: the checks of every start form, and the denial of a report outside the 2075 shape. Unlowered: the twin
-    /// cells' reports have no OnInitReport, so an OnInitReport reached by a start no gate admitted is main's refusal.
+    /// cells' reports have an OnInitReport that is empty, that logs, or that logs and then calls `CurrReport.Quit`, so an OnInitReport reached
+    /// by a start no gate admitted is main's refusal.
     pub(super) fn report_admission(&mut self, object: usize, routine: Option<usize>) -> Result<(), Signal> {
         if self.report_inherent(object) == ReportInherent::Absent {
             return Ok(());

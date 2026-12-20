@@ -675,7 +675,7 @@ codeunit 60402 "Attribute Tests"
 "#;
 
 // Under a test runner codeunit (`Steps::Al`) the method's `[TestPermissions(Restrictive)]` is recorded as it is under the built-in steps
-// (`RunnerReset::before`): the method of a Disabled codeunit that says Restrictive is no cell's state (Twin10 G5_28 :3246-:3345), so the
+// (`RunnerReset::before`): the method of a Disabled codeunit that says Restrictive is no cell's state (Twin10 G5_28 :3246-:3345; BC's answer differs by host, so it is not measurable), so the
 // report that declares InherentPermissions keeps main's refusal there, while the method without the attribute is served.
 #[test]
 fn a_runner_codeunit_records_the_method_attribute_for_the_report_gates() {

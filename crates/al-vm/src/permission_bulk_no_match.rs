@@ -274,7 +274,7 @@ impl Session {
     /// What the running test method says of TestPermissions in a test codeunit with `TestPermissions = Disabled` (the method's attribute
     /// wins for the runner, `effective_test_permissions`, and decides whether the runner assigns its sets): `Disabled` is the state of
     /// every cell of corpus PR 2136 but cell 28, `Attribute` that of cell 28 (`[TestPermissions(Restrictive)]` and `(NonRestrictive)`,
-    /// Twin10 G5_28 :3246-:3345). A codeunit without the property, and any other value, is no cell's state: `None`. Outside a test method
+    /// Twin10 G5_28 :3246-:3345; BC's answer to the attribute differs by host, No on a local Windows BC 29.0 container and Yes on the Linux CI container, so it is not measurable and stays refused). A codeunit without the property, and any other value, is no cell's state: `None`. Outside a test method
     /// of the running test codeunit, the codeunit's property alone.
     pub(crate) fn test_method_state(&self) -> Option<MethodState> {
         if !self.test_permissions_disabled() {
