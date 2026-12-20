@@ -1135,7 +1135,11 @@ impl InstallView {
     /// [`InstallView::new`] by the edges of `graph`.
     fn of(lowered: &Lowered, graph: View<'_>, order: MethodOrder) -> Self {
         let names: Vec<&str> = lowered.program.apps.iter().map(|a| a.name.as_str()).collect();
-        let mut view = InstallView::declared(graph, &names);
+        // The list the apps are sorted in: the run's list, which a pass that grows a compile does not have as its program
+        // order (`AppInfo::list_position`; apps of one position keep the program's order).
+        let mut listed: Vec<usize> = (0..names.len()).collect();
+        listed.sort_by_key(|&a| lowered.program.apps[a].list_position);
+        let mut view = InstallView::declared(graph, &names, &listed);
         if order != MethodOrder::Declared {
             // Only the partner apps change places (ADR-082 decision 3): Microsoft's apps, the apps they depend on and the
             // test-toolkit apps keep the declared order.
@@ -1151,14 +1155,13 @@ impl InstallView {
     }
 
     /// The view in the order of the sort of the apps `names` by the listed edges of `graph` ([`install_ranks`]).
-    fn declared(graph: View<'_>, names: &[&str]) -> Self {
-        let listed: Vec<usize> = (0..names.len()).collect();
+    fn declared(graph: View<'_>, names: &[&str], listed: &[usize]) -> Self {
         let deps = (0..graph.apps())
             .map(|a| graph.depends_listed(a).into_iter().map(|d| d as u32).collect())
             .collect();
         InstallView {
             deps,
-            rank: install_ranks(&direct_dependencies(graph), names, &listed),
+            rank: install_ranks(&direct_dependencies(graph), names, listed),
         }
     }
 

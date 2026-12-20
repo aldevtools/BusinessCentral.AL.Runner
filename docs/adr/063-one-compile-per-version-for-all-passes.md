@@ -100,7 +100,10 @@ Built as decided, with these points the proposal did not foresee. None changes a
 
 1. **The main pass's own suite apps leave the kept compile.** The main pass also compiles the OnPrem suites, which the
    testlibraries pass does not have. The main pass puts the apps a later pass also has first in its program and its own
-   suite apps after them (the program order is not observable; the compile cache reorders the same way). After the main
+   suite apps after them (the compile cache reorders the same way). The program order is observable in one place: the
+   install order of apps with no dependency path between them (ADR-082). A pass that keeps or grows a compile gives each
+   app its place in the list the same pass has compiled from source (`AppInfo::list_position`, al-runner issue 11002), and
+   the install order sorts by it. After the main
    pass ran, the kept compile is cut back to the shared apps (`Workspace::truncate_apps`, `lower::Growable::truncate`).
    An object whose lowered form embeds what a cut app added (an extension, an implementer: the `relower_set` rule) is
    lowered again when the compile grows.
