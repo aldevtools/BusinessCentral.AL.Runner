@@ -461,10 +461,7 @@ impl Session {
             self.events.next_var_lens.clear();
             let (_, finals) = match called {
                 Err(Signal::Error(e)) if isolate => {
-                    // The subscriber's own transaction is gone with its writes, and so are its writes of demo tables (al-runner
-                    // issue 9277). Put back as they were, not rolled back to the last commit: `isolate` reads pending rows only.
-                    (self.store, self.demo_written) = before.expect("snapshot taken when isolating");
-                    self.tx.phase = phase;
+                    self.undo_isolated_subscriber(before.expect("snapshot taken when isolating"), phase);
                     self.catch_error(*e, crate::caught_errors::TrappedBy::IsolatedSubscriber)?;
                     continue;
                 }

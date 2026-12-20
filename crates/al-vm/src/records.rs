@@ -476,7 +476,7 @@ impl Session {
     /// record of no temporary table pays nothing for the mark).
     fn store_of(&mut self, rec: &Rec) -> (&mut MemStore, bool) {
         // A CRM table's rows are its default table connection's (crm.rs).
-        if let Some(name) = self.crm_connection_of(rec)
+        if let Some(name) = self.crm_store_of(rec)
             && let Some(s) = self.crm_stores.get_mut(&name)
         {
             return (&mut s.store, false);
