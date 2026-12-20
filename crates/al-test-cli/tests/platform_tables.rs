@@ -1115,7 +1115,7 @@ codeunit 50000 "T" { Subtype = Test;
 
 /// A reportextension's RDLCLayout, WordLayout or ExcelLayout property is a row of the report it extends: the file as written,
 /// the format, and the sheet configuration Default (corpus:"LT Y Report Ext Tests"/ReportExtension_RDLCLayout_IsSelectedAndUsed,
-/// corpus:"LT Y Report Ext Tests"/ReportExtension_WordLayout_IsSelectedAndUsed, `multi=0`). The extension's layout is no row of
+/// corpus:"LT Y Report Ext Tests"/ReportExtension_WordLayout_IsSelectedAndUsed, corpus:"LT Y Report Ext Tests"/ReportExtension_ExcelLayout_IsSelectedAndUsed, `multi=0`). The extension's layout is no row of
 /// the extension's own id.
 #[test]
 fn report_layout_list_row_of_a_reportextension_layout_property() {

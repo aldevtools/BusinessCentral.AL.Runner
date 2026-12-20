@@ -36,6 +36,19 @@ fn measured_layout_list_base(o: &Object) -> bool {
         && prop(o, "DefaultLayout").is_none()
 }
 
+/// Whether a reportextension of the app of report `base` (id `id`) has a layout property, so that it gives a row of the
+/// report ([`layout_list_rows`]).
+fn extension_rows_of(c: &Catalog, base: &Object, id: u32) -> bool {
+    c.full.iter().any(|e| {
+        e.kind == al_ir::ObjKind::ReportExtension
+            && e.extends_id == Some(id)
+            && e.app == base.app
+            && ["RDLCLayout", "WordLayout", "ExcelLayout"]
+                .iter()
+                .any(|n| prop(e, n).and_then(string_lit).is_some())
+    })
+}
+
 /// Report Layout List: "Report ID" (1), Name (2), "Layout Format" (7), IsObsolete (16),
 /// ExcelLayoutMultipleDataSheets (17), and the columns `layout_row` cites; the key also holds "Runtime Package ID" (5):
 /// a non-null guid other than the app id (metadata/platform-tables/UgReportLayoutList.al:101, :135).
@@ -74,7 +87,10 @@ pub(super) fn layout_list_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
         // (corpus:"LT RLP Layout List Tests"/ReportLayoutList_BaseRdlcProperty_OneRow, corpus:"LT RLP Layout List Tests"/ReportLayoutList_BaseWordProperty_OneRow, corpus:"LT RLP Layout List Tests"/ReportLayoutList_BaseExcelProperty_OneRow).
         // Measured only for a base report with `UseRequestPage = false`, no `ProcessingOnly` and no `DefaultLayout` (every cell is
         // one), and an extension of the app of its base report (all cells are one app). An extension of another shape gives no
-        // row, and a base report of another shape keeps main's row (its other columns not known), as on main.
+        // row, and a base report of another shape keeps main's row (its other columns not known), as on main. The columns of a
+        // base report's row are served only next to such a row of an extension (`extension_rows_of`): alone they keep main's
+        // row, so a test that passes on main without reading them is not flagged. The served rows and columns rest on assumption
+        // report-layout-list-property-rows (no open probe pull request yet).
         let extension = o.kind == al_ir::ObjKind::ReportExtension;
         let base_report = if extension {
             c.objects
@@ -85,8 +101,12 @@ pub(super) fn layout_list_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             Some(o)
         };
         let measured = base_report.is_some_and(measured_layout_list_base);
+        let served = measured && (extension || extension_rows_of(&c, o, id));
         for (property, format) in [("RDLCLayout", 0), ("WordLayout", 1), ("ExcelLayout", 2)] {
-            let Some(file) = prop(o, property).and_then(string_lit).filter(|_| measured || !extension) else {
+            let Some(file) = prop(o, property)
+                .and_then(string_lit)
+                .filter(|_| measured || !extension)
+            else {
                 continue;
             };
             let name: al_builtins::text::Txt = file.chars().take(250).collect::<String>().into();
@@ -96,7 +116,7 @@ pub(super) fn layout_list_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             r[pos(t, 5)] = Value::Guid(pkg);
             r[pos(t, 7)] = option(t, 7, format);
             let mut known = vec![1, 2, 5, 6, 7];
-            if measured {
+            if served {
                 r[pos(t, 3)] = Value::Text(name);
                 r[pos(t, 11)] = Value::Guid(c.owner(o));
                 if let RtType::Enum(e) = &t.fields[pos(t, 17)].ty {
@@ -110,7 +130,15 @@ pub(super) fn layout_list_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
                     r[pos(t, f.id)] = unknown(t, f.id, &whose);
                 }
             }
-            out.push(Entry::ok(r));
+            let entry = Entry::ok(r);
+            out.push(if served {
+                entry.assuming_in(
+                    al_builtins::assumptions::Assumption::ReportLayoutListPropertyRows,
+                    vec![pos(t, 3), pos(t, 11), pos(t, 17)],
+                )
+            } else {
+                entry
+            });
         }
         for l in &o.layouts {
             let mut r = blank(t);

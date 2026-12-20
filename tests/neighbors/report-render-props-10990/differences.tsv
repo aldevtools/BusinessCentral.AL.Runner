@@ -1,27 +1,27 @@
 # key	entry
-NBR Tests::ExtImgNone_Run_ReportNoLayout	PINNED corpus:"LT RLP Render Tests"/EnableExternalImages_NoLayout_Run_SameAsWithout (local corpus branch p1219-report-layout-props, probe pull request not open yet)
-NBR Tests::ExtImgProcOnly_Run	PINNED corpus:"LT RLP Render Tests"/EnableExternalImages_ProcessingOnly_Run_SameAsWithout (local corpus branch p1219-report-layout-props, probe pull request not open yet)
-NBR Tests::ExtImgRdlc_Execute	PINNED corpus:"LT RLP Render Tests"/EnableExternalImages_RdlcProperty_Execute_SameAsWithout (local corpus branch p1219-report-layout-props, probe pull request not open yet)
-NBR Tests::ExtImgRdlc_Run	PINNED corpus:"LT RLP Render Tests"/EnableExternalImages_RdlcProperty_Run_SameAsWithout (local corpus branch p1219-report-layout-props, probe pull request not open yet)
-NBR Tests::ExtImgRdlc_SaveAsXml	PINNED corpus:"LT RLP Render Tests"/EnableExternalImages_RdlcProperty_SaveAsXml_SameAsWithout (local corpus branch p1219-report-layout-props, probe pull request not open yet)
-NBR Tests::ExtImgRendering_SaveAsXml	PINNED corpus:"LT RLP Render Tests"/EnableExternalImages_RenderingSection_SaveAsXml_SameAsWithout (local corpus branch p1219-report-layout-props, probe pull request not open yet)
-NBR Tests::NoneExtExcelTrig_ReportNoLayout	PINNED corpus:"LT RLP Render Tests"/ReportExtension_ExcelLayoutOnly_NoLayoutExceptXml (local corpus branch p1219-report-layout-props, probe pull request not open yet)
-NBR Tests::NoneExtExcelTrig_SaveAsXml	PINNED corpus:"LT RLP Render Tests"/ReportExtension_ExcelLayoutOnly_NoLayoutExceptXml (local corpus branch p1219-report-layout-props, probe pull request not open yet)
-NBR Tests::NoneExtWordTrig_ReportNoLayout	PINNED corpus:"LT RLP Render Tests"/ReportExtension_WordLayoutOnly_NoLayoutExceptXml (local corpus branch p1219-report-layout-props, probe pull request not open yet)
-NBR Tests::NoneExtWordTrig_SaveAsXml	PINNED corpus:"LT RLP Render Tests"/ReportExtension_WordLayoutOnly_NoLayoutExceptXml (local corpus branch p1219-report-layout-props, probe pull request not open yet)
-NBR Tests::NoneExtRdlcOnly_Run	PINNED corpus:"LT RLP Render Tests"/ReportExtension_RdlcLayoutOnly_RunsAndSavesAndTriggerOrder (property-only extension: the cell has triggers in it, the layout decides the same) (local corpus branch p1219-report-layout-props, probe pull request not open yet)
-NBR Tests::NoneExtRdlcTrig_Run	PINNED corpus:"LT RLP Render Tests"/ReportExtension_RdlcLayoutOnly_RunsAndSavesAndTriggerOrder (local corpus branch p1219-report-layout-props, probe pull request not open yet)
-NBR Tests::NoneExtRdlcTrig_SaveAsXml	PINNED corpus:"LT RLP Render Tests"/ReportExtension_RdlcLayoutOnly_RunsAndSavesAndTriggerOrder (local corpus branch p1219-report-layout-props, probe pull request not open yet)
-NBR Tests::NoneTwoExtRdlc_Run	PINNED corpus:"LT RLP Render Tests"/ReportExtension_TwoRdlcExtensions_BothTriggersRun (local corpus branch p1219-report-layout-props, probe pull request not open yet)
-NBR Tests::NoneTwoExtRdlc_SaveAsXml	PINNED corpus:"LT RLP Render Tests"/ReportExtension_TwoRdlcExtensions_BothTriggersRun (local corpus branch p1219-report-layout-props, probe pull request not open yet)
-NBR Tests::RdlcExtRdlc_Run	PINNED corpus:"LT RLP Render Tests"/ReportExtension_RdlcLayoutOverBaseRdlc_RunsAndSaves (local corpus branch p1219-report-layout-props, probe pull request not open yet)
-NBR Tests::RdlcExtRdlc_SaveAsXml	PINNED corpus:"LT RLP Render Tests"/ReportExtension_RdlcLayoutOverBaseRdlc_RunsAndSaves (local corpus branch p1219-report-layout-props, probe pull request not open yet)
-NBR Tests::NoneExtRdlcOnly_Rows	PINNED corpus:"LT RLP Layout List Tests"/ReportLayoutList_OneExtensionRdlcAndWord_TwoRows (one row per property; single row of an extension on a base without layout: corpus:"LT Y Report Ext Tests"/ReportExtension_RDLCLayout_IsSelectedAndUsed) (local corpus branch p1219-report-layout-props, probe pull request not open yet)
-NBR Tests::NoneExtRdlcTrig_Rows	PINNED corpus:"LT Y Report Ext Tests"/ReportExtension_RDLCLayout_IsSelectedAndUsed (local corpus branch p1219-report-layout-props, probe pull request not open yet)
-NBR Tests::NoneExtWordTrig_Rows	PINNED corpus:"LT Y Report Ext Tests"/ReportExtension_WordLayout_IsSelectedAndUsed (local corpus branch p1219-report-layout-props, probe pull request not open yet)
-NBR Tests::NoneExtExcelTrig_Rows	PINNED corpus:"LT Y Report Ext Tests"/ReportExtension_ExcelLayout_IsSelectedAndUsed (local corpus branch p1219-report-layout-props, probe pull request not open yet)
-NBR Tests::NoneTwoExtRdlc_Rows	PINNED corpus:"LT RLP Layout List Tests"/ReportLayoutList_TwoExtensionsRdlcRdlc_TwoRows (local corpus branch p1219-report-layout-props, probe pull request not open yet)
-NBR Tests::RdlcExtRdlc_Rows	PINNED corpus:"LT RLP Layout List Tests"/ReportLayoutList_BaseRdlcAndExtensionRdlc_TwoRows (local corpus branch p1219-report-layout-props, probe pull request not open yet)
-NBR Tests::UNSERVED_NoneExtRdlcAndWord_Rows	PINNED corpus:"LT RLP Layout List Tests"/ReportLayoutList_OneExtensionRdlcAndWord_TwoRows (the Run and SaveAs of this report stay refused, as on main: one extension with two layout properties is not measured for a run) (local corpus branch p1219-report-layout-props, probe pull request not open yet)
-NBR Tests::UNSERVED_NoneExtRdlcExtWord_Rows	PINNED corpus:"LT RLP Layout List Tests"/ReportLayoutList_TwoExtensionsRdlcWord_TwoRows (the Run and SaveAs stay refused, as on main: two extensions of different kinds are not measured for a run) (local corpus branch p1219-report-layout-props, probe pull request not open yet)
-NBR Tests::UNSERVED_WordExtRdlc_Rows	NOT directly measured: the pair base WordLayout and extension RDLCLayout is not a cell (the other eight pairs of the three kinds with base and extension are, e.g. corpus:"LT RLP Layout List Tests"/ReportLayoutList_BaseWordAndExtensionExcel_TwoRows); served by the union rule of those cells, named in the pull request body; the Run and SaveAs stay refused, as on main (local corpus branch p1219-report-layout-props, probe pull request not open yet)
+# Every flagged id below names the assumption entry; the cells they rest on are on the local corpus branch p1219-report-layout-props (4a6d29ad0), no probe pull request open yet (no-open-probe in each entry).
+NBR Rows Tests::NoneExtExcelTrig_Rows	ASSUMED report-layout-list-property-rows
+NBR Rows Tests::NoneExtRdlcOnly_Rows	ASSUMED report-layout-list-property-rows
+NBR Rows Tests::NoneExtRdlcTrig_Rows	ASSUMED report-layout-list-property-rows
+NBR Rows Tests::NoneExtWordTrig_Rows	ASSUMED report-layout-list-property-rows
+NBR Rows Tests::NoneTwoExtRdlc_Rows	ASSUMED report-layout-list-property-rows
+NBR Rows Tests::RdlcExtRdlc_Rows	ASSUMED report-layout-list-property-rows
+NBR Tests::ExtImgNone_Run_ReportNoLayout	ASSUMED report-enable-external-images-inert
+NBR Tests::ExtImgProcOnly_Run	ASSUMED report-enable-external-images-inert
+NBR Tests::ExtImgRdlc_Execute	ASSUMED report-enable-external-images-inert,report-run-without-output
+NBR Tests::ExtImgRdlc_Run	ASSUMED report-enable-external-images-inert,report-run-without-output
+NBR Tests::ExtImgRdlc_SaveAsXml	ASSUMED report-enable-external-images-inert
+NBR Tests::ExtImgRendering_SaveAsXml	ASSUMED report-enable-external-images-inert
+NBR Tests::NoneExtExcelTrig_ReportNoLayout	ASSUMED report-extension-layout-properties
+NBR Tests::NoneExtExcelTrig_SaveAsXml	ASSUMED report-extension-layout-properties
+NBR Tests::NoneExtRdlcTrig_Run	ASSUMED report-extension-layout-properties,report-run-without-output
+NBR Tests::NoneExtRdlcTrig_SaveAsXml	ASSUMED report-extension-layout-properties
+NBR Tests::NoneExtWordTrig_ReportNoLayout	ASSUMED report-extension-layout-properties
+NBR Tests::NoneExtWordTrig_SaveAsXml	ASSUMED report-extension-layout-properties
+NBR Tests::NoneTwoExtRdlc_Run	ASSUMED report-extension-layout-properties,report-run-without-output
+NBR Tests::NoneTwoExtRdlc_SaveAsXml	ASSUMED report-extension-layout-properties
+NBR Tests::RdlcExtRdlc_Run	ASSUMED report-extension-layout-properties,report-run-without-output
+NBR Tests::RdlcExtRdlc_SaveAsXml	ASSUMED report-extension-layout-properties
+NBR Unserved Rows Tests::UNSERVED_NoneExtRdlcAndWord_Rows	ASSUMED report-layout-list-property-rows
+NBR Unserved Rows Tests::UNSERVED_NoneExtRdlcExtWord_Rows	ASSUMED report-layout-list-property-rows
+NBR Unserved Rows Tests::UNSERVED_WordExtRdlc_Rows	ASSUMED report-layout-list-property-rows

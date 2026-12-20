@@ -879,8 +879,9 @@ pub fn extension_layout_properties(ext: &ast::Object) -> Vec<&'static str> {
 ///   (ReportExtension_WordLayoutOnly_NoLayoutExceptXml, ReportExtension_ExcelLayoutOnly_NoLayoutExceptXml);
 /// - a base report with only `RDLCLayout` and one extension with only `RDLCLayout` (ReportExtension_RdlcLayoutOverBaseRdlc_RunsAndSaves).
 ///
-/// Any other shape keeps main's answer: the extension's properties are not supported where it has a trigger, and ignored
-/// where it has nothing else.
+/// Every cell has a trigger in each extension with a layout property (the caller, al-sema `lower/assemble.rs`, serves the
+/// shapes only then). Any other shape keeps main's answer: the extension's properties are not supported where it has a
+/// trigger, and ignored where it has nothing else.
 pub fn ext_layouts_served(base: &Layout, exts: &[Vec<&'static str>]) -> bool {
     if base.processing_only || base.use_request_page != Some(false) {
         return false;
@@ -925,7 +926,9 @@ pub fn ext_layout(obj: &ast::Object) -> ExtLayout {
     for p in obj.properties() {
         let name = p.name().to_ascii_lowercase();
         // The layout properties are the report's to take or refuse (`ext_layouts_served`).
-        if !INERT_OBJECT_PROPERTIES.contains(&name.as_str()) && !["rdlclayout", "wordlayout", "excellayout"].contains(&name.as_str()) {
+        if !INERT_OBJECT_PROPERTIES.contains(&name.as_str())
+            && !["rdlclayout", "wordlayout", "excellayout"].contains(&name.as_str())
+        {
             out.reasons
                 .push(format!("reportextension property {name} is not supported yet"));
         }
@@ -2090,6 +2093,50 @@ mod tests {
         );
         assert_eq!(l.default_rendering.as_deref(), Some("Two"));
         assert_eq!(resolve_layout_path("./src/../src/b.x"), "src/b.x");
+    }
+
+    #[test]
+    fn an_extension_layout_property_is_served_in_the_measured_shapes_only() {
+        let base = |props: &str| {
+            layout_of(&format!(
+                "report 1 R {{ UseRequestPage = false; {props} dataset {{ }} }}"
+            ))
+        };
+        let none = base("");
+        let rdlc = base("RDLCLayout = './a.rdlc';");
+        let rdlc_one = vec![vec!["rdlc"]];
+        // The shapes of the cells.
+        assert!(ext_layouts_served(&none, &rdlc_one));
+        assert!(ext_layouts_served(&none, &[vec!["rdlc"], vec!["rdlc"]]));
+        assert!(ext_layouts_served(&none, &[vec!["word"]]));
+        assert!(ext_layouts_served(&none, &[vec!["excel"]]));
+        assert!(ext_layouts_served(&rdlc, &rdlc_one));
+        // The neighbors keep main's answer: another kind over a base layout, two properties in one extension, two extensions of
+        // different kinds, a request page that is not false, ProcessingOnly, a rendering section.
+        assert!(!ext_layouts_served(&rdlc, &[vec!["word"]]));
+        assert!(!ext_layouts_served(&base("WordLayout = './a.docx';"), &rdlc_one));
+        assert!(!ext_layouts_served(&none, &[vec!["rdlc", "word"]]));
+        assert!(!ext_layouts_served(&none, &[vec!["rdlc"], vec!["word"]]));
+        assert!(!ext_layouts_served(&none, &[vec!["rdlc"], vec!["rdlc"], vec!["rdlc"]]));
+        assert!(!ext_layouts_served(&none, &[]));
+        let page = layout_of("report 1 R { dataset { } }");
+        assert!(!ext_layouts_served(&page, &rdlc_one));
+        let proc = layout_of("report 1 R { ProcessingOnly = true; UseRequestPage = false; dataset { } }");
+        assert!(!ext_layouts_served(&proc, &rdlc_one));
+        let rendering = base("rendering { layout(One) { Type = RDLC; LayoutFile = 'a.rdlc'; } }");
+        assert!(!ext_layouts_served(&rendering, &rdlc_one));
+    }
+
+    #[test]
+    fn the_layout_properties_of_an_extension_are_listed_in_the_order_rdlc_word_excel() {
+        let parse = al_syntax::parse(
+            "reportextension 2 X extends R { ExcelLayout = 'a.xlsx'; RDLCLayout = 'a.rdlc'; }",
+            &Default::default(),
+        );
+        let root = ast::SourceFile::cast(parse.syntax()).unwrap();
+        let ext = root.objects().next().unwrap();
+        assert_eq!(extension_layout_properties(&ext), vec!["rdlc", "excel"]);
+        assert!(ext_layout(&ext).reasons.is_empty());
     }
 
     #[test]

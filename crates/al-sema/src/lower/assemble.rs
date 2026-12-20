@@ -585,14 +585,34 @@ pub(crate) fn build_shared<'a>(
         let timer_trigger = super::with_events::timer_elapsed_trigger(ws, oi);
         let mut l = crate::reports::layout(&obj, timer_trigger.as_deref());
         // The layout properties of its reportextensions, one entry per extension that has any (also one that changes nothing else).
-        let ext_properties: Vec<Vec<&'static str>> = ws
+        let with_properties: Vec<(usize, Vec<&'static str>)> = ws
             .extensions_of(oi)
             .iter()
             .filter(|&&e| !prov(e) && ws.usable(e) && (active(e) || active(oi)))
-            .map(|&e| crate::reports::extension_layout_properties(&ws.object_ast(e)))
-            .filter(|k| !k.is_empty())
+            .map(|&e| (e, crate::reports::extension_layout_properties(&ws.object_ast(e))))
+            .filter(|(_, k)| !k.is_empty())
             .collect();
-        let ext_properties_served = crate::reports::ext_layouts_served(&l, &ext_properties);
+        // Every cell has a trigger in each extension with a layout property. One without (main ignores its properties) keeps
+        // main's answer: a test that passes on main with it is not flagged.
+        let all_change_a_run = with_properties.iter().all(|(e, _)| changing.get(&oi).is_some_and(|c| c.contains(e)));
+        let ext_properties: Vec<Vec<&'static str>> = with_properties.into_iter().map(|(_, k)| k).collect();
+        let ext_properties_served = all_change_a_run && crate::reports::ext_layouts_served(&l, &ext_properties);
+        let mut property_assumes = Vec::new();
+        if ext_properties_served {
+            property_assumes.push(al_builtins::assumptions::Assumption::ReportExtensionLayoutProperties);
+        }
+        // `EnableExternalImages` on the report or on one of its extensions: served as inert, no corpus pin for every shape.
+        let has_images_property = |o: &ast::Object| {
+            o.properties()
+                .any(|p| p.name().eq_ignore_ascii_case("EnableExternalImages"))
+        };
+        if has_images_property(&obj)
+            || ws.extensions_of(oi).iter().any(|&e| {
+                !prov(e) && ws.usable(e) && (active(e) || active(oi)) && has_images_property(&ws.object_ast(e))
+            })
+        {
+            property_assumes.push(al_builtins::assumptions::Assumption::ReportEnableExternalImagesInert);
+        }
         if ext_properties_served && ext_properties.iter().any(|k| k == &["rdlc"]) && l.layout_properties.is_empty() {
             // The extension gives a report that had none the layout of a report with only an RDLCLayout property.
             l.layout_properties = vec!["rdlc".to_string()];
@@ -604,7 +624,8 @@ pub(crate) fn build_shared<'a>(
             if let Some(el) = ext_layouts[e].as_mut() {
                 if !ext_properties_served {
                     for kind in &el.layout_properties {
-                        el.reasons.push(format!("reportextension property {kind}layout is not supported yet"));
+                        el.reasons
+                            .push(format!("reportextension property {kind}layout is not supported yet"));
                     }
                 }
                 l.extension_layouts.extend(el.layouts.iter().cloned());
@@ -681,7 +702,7 @@ pub(crate) fn build_shared<'a>(
             routine_at: &routine_at,
             extension_reasons,
             extensions_independent: order.independent_apps,
-            extension_assumes: order.assumes,
+            extension_assumes: order.assumes.into_iter().chain(property_assumes).collect(),
             extensions: exts.clone(),
             request_page_ok_only: pinned.is_some(),
             request_page_ext_triggers: ext_triggers,

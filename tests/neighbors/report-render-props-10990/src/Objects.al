@@ -430,3 +430,8 @@ report 97640 "NBR ExtImg Rendering"
     dataset { dataitem(Row; Integer) { DataItemTableView = where(Number = const(1)); column(NumCol; Number) { } } }
     rendering { layout(L1) { Type = RDLC; LayoutFile = './NbrLayout20.rdlc'; } }
 }
+
+reportextension 97715 "NBR Other App Base X1" extends "NBR Other App Base"
+{
+    RDLCLayout = './NbrLayout21.rdlc';
+}
