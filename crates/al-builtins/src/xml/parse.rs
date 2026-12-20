@@ -4,6 +4,9 @@ use super::*;
 
 // ------------------------------------------------------------ parsing
 
+/// What the message of an undeclared prefix says after the prefix (`is_undeclared_prefix` reads it back).
+pub(crate) const UNDECLARED_PREFIX: &str = "is an undeclared prefix.";
+
 #[derive(Debug)]
 pub(super) enum ParseError {
     Invalid,
@@ -379,7 +382,7 @@ impl Parser<'_> {
             "xmlns" => Ok(XMLNS_URI.to_string()),
             p => match declared(p) {
                 Some(u) => Ok(u),
-                None => self.fail_at(&format!("'{p}' is an undeclared prefix."), at),
+                None => self.fail_at(&format!("'{p}' {UNDECLARED_PREFIX}"), at),
             },
         }
     }
