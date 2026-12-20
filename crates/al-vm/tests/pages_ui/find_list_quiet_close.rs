@@ -377,11 +377,24 @@ codeunit 50125 T3
 
     // The close list over the walker of corpus b9d177abd (its Read calls ErrorIfAt first), no error armed.
     procedure ErrWalkerCloseListClose(StartDayNo: Integer): Text
+    begin
+        exit(ErrWalkerClose(StartDayNo, ''));
+    end;
+
+    // The same with an error armed (not reached) before the open.
+    procedure ErrWalkerArmedCloseListClose(StartDayNo: Integer): Text
+    begin
+        exit(ErrWalkerClose(StartDayNo, 'R'));
+    end;
+
+    local procedure ErrWalkerClose(StartDayNo: Integer; Armed: Text): Text
     var
         List: TestPage "Wide Day Err Close List";
         ErrWalker: Codeunit "Wide Day Err Walker";
     begin
         ErrWalker.SetDays(60, StartDayNo);
+        if Armed <> '' then
+            ErrWalker.SetErrorAt(Armed, 99);
         List.OpenView();
         ErrWalker.Take();
         List.Close();
@@ -563,6 +576,14 @@ fn err_walker_objects() -> String {
     procedure Take(): Text
     begin
         exit(Log.Take());
+    end;
+
+    procedure SetErrorAt(NewErrorTrigger: Text; NewErrorNth: Integer)
+    begin
+        ErrorTrigger := NewErrorTrigger;
+        ErrorNth := NewErrorNth;
+        ErrorCalls := 0;
+        ErrorKind := 0;
     end;
 
     procedure ErrorIfAt(Which: Text; Day: Integer)
@@ -794,4 +815,14 @@ fn close_reads_the_cursor_row_over_the_walker_with_error_arming() {
     assumptions::clear_hits();
     assert_eq!(on_day(&mut b, "ErrWalkerCloseListClose", 30), "R30;Q;C;");
     assert!(assumptions::take_hits().contains(&Assumption::ListCloseReadsCursorRowAfterOpen));
+}
+
+// An error armed with SetErrorAt (not reached before the open) would raise at the close read: not measured (the open cell of the
+// hand-off), Close keeps reading nothing as on main.
+#[test]
+fn an_armed_walker_keeps_mains_close() {
+    let mut b = built();
+    assumptions::clear_hits();
+    assert_eq!(on_day(&mut b, "ErrWalkerArmedCloseListClose", 30), "Q;C;");
+    assert!(!assumptions::take_hits().contains(&Assumption::ListCloseReadsCursorRowAfterOpen));
 }

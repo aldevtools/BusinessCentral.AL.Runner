@@ -135,6 +135,8 @@ struct Code {
     callees: &'static [&'static str],
     signatures: &'static [&'static str],
     objects: &'static [&'static [&'static str]],
+    /// The walker's ErrorIfAt exits only while its trigger global (`«V»`) is empty (`error_unarmed`).
+    arming: bool,
 }
 
 /// The walker and log of corpus-pr2046:"LT CR Day Walker".
@@ -142,6 +144,7 @@ const CELLS: Code = Code {
     callees: CALLEES,
     signatures: SIGNATURES,
     objects: &[WALKER, LOG],
+    arming: false,
 };
 
 /// The walker of corpus:"TP FL Wide Day Walker" since corpus PR 2155, the one the close list of the cell of
@@ -150,6 +153,7 @@ const WIDE_WALKER: Code = Code {
     callees: WIDE_CALLEES,
     signatures: WIDE_SIGNATURES,
     objects: &[WIDE_WALKER_GLOBALS, LOG],
+    arming: true,
 };
 
 /// Each page of the cells with its globals (`declaration_lines`) and its code. The close list over the wide walker is the one
@@ -193,8 +197,10 @@ const WALKER: &[&str] = &[
 ];
 const LOG: &[&str] = &["SingleInstance = true", "var Entries: Text"];
 
-/// `CALLEES` over the wide walker: its Read calls ErrorIfAt first, which exits unless `SetErrorAt` armed the trigger.
+/// `CALLEES` over the wide walker: its Read calls ErrorIfAt first, which exits unless `SetErrorAt` armed the trigger: `«V»` is
+/// its `ErrorTrigger`, which the walker's instance must hold empty (`error_unarmed`); otherwise ErrorIfAt only counts.
 const WIDE_CALLEES: &[&str] = &[
+    "\"«W»\".ErrorIfAt: var Row: Record \"«R»\"; begin if (Which <> «V») then begin exit; end; «C» := («C» + 1); if («C» <> «N») then begin exit; end; «V» := ''; Row.Init(); Row.\"Id\" := 7; case «K» of 12: begin Row.TestField(field#1); end; 14: begin Row.FieldErrorComputed(field#1, 'is wrong'); end; end; Error('WD %1 error on day %2', Which, Day); end",
     "\"«W»\".Read: begin ErrorIfAt('R', DayNo(Row.\"Day\")); Pos := Row.\"Day\"; Log.Add(('R' + Format(DayNo(Row.\"Day\")))); end",
     "\"«W»\".DayNo: begin if (Day = date#0) then begin exit(0); end; exit((Day - date#741077)); end",
     "\"«L»\".Add: begin Entries := (Entries + (Entry + ';')); end",
@@ -298,7 +304,19 @@ impl Session {
                 && callees_of(&mut names).is_some_and(|callees| {
                     callees_with_calls_are(&engine, &callees, code.callees, &mut names)
                         && callee_declarations_are(&engine, object, &callees, code.signatures, code.objects, &mut names)
+                        && (!code.arming || names.bound('V').is_some_and(|trigger| self.error_unarmed(trigger)))
                 })
         }))
+    }
+
+    /// No SingleInstance codeunit the session holds has the global `trigger` (the walker's `ErrorTrigger`) other than empty: no
+    /// `SetErrorAt` armed an error of the walker's procedures (`SetDays` ends it). The close read of a list armed so is not
+    /// measured (assumption list-close-reads-cursor-row-after-open), it keeps reading nothing, as before.
+    fn error_unarmed(&self, trigger: &str) -> bool {
+        let program = &self.engine().program;
+        self.singletons.iter().all(|(&object, inst)| {
+            let at = program.objects[object].globals.iter().position(|g| g.name.eq_ignore_ascii_case(trigger));
+            at.is_none_or(|i| matches!(inst.borrow().globals.get(i), Some(Value::Text(t)) if t.is_empty()))
+        })
     }
 }
