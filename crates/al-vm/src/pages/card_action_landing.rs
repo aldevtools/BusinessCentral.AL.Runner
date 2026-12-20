@@ -285,24 +285,18 @@ impl Session {
     /// What keeps and what ends the read `card_landed_flag_number_read` serves. The cells run, between the SetFilter and the
     /// `Filter.GetFilter(Flag)` they report, a helper that reads the controls (`IdCtl.Value()`, `FlagCtl.Value()`, `TxtCtl.Value()`)
     /// and `Filter.GetFilter(Id)` (HandedFilterCardLanding.al :543, :1264, :1427, :1580; `sf0get` :2231 reads GetFilter(Flag) in the
-    /// call and again after). Only those keep the mark: the value readers of a control (`Value`, `AsBoolean`, `AsInteger` and the other
-    /// `As*`), `Filter.GetFilter` of any field (a repeated GetFilter of the same field stays served), `Filter.SetFilter` (which ends
+    /// call and again after). Only those keep the mark: the `Value` of a control (the `As*` readers appear in no cell between a
+    /// SetFilter and the read, so they end it), `Filter.GetFilter` of any field (a repeated GetFilter of the same field stays served), `Filter.SetFilter` (which ends
     /// the earlier mark itself and arms its own) and taking the `Filter` handle. Every other TestPage or TestField call ends it
-    /// (an action invoke, a move, `SetValue`, `Close`, `Filter.SetCurrentKey`, `Filter.Ascending`, and any method not listed here).
+    /// (an action invoke, a move, `SetValue`, an `As*` reader, `Close`, `Filter.SetCurrentKey`, `Filter.Ascending`, and any method not listed
+    /// here).
     /// Called by `page_op` for every call of the test on a page.
     pub(super) fn card_number_read_ends(&self, st: &St, target: Option<&ControlTarget>, m: PageMethod) {
-        use PageMethod::{
-            AsBoolean, AsDate, AsDateTime, AsDecimal, AsInteger, AsTime, Filter, GetFilter, SetFilter, Value,
-        };
+        use PageMethod::{Filter, GetFilter, SetFilter, Value};
         let keeps = match target {
             None => m == Filter,
             Some(ControlTarget::Filter) => matches!(m, GetFilter | SetFilter),
-            Some(ControlTarget::Control(_)) => {
-                matches!(
-                    m,
-                    Value | AsBoolean | AsDate | AsDateTime | AsDecimal | AsInteger | AsTime
-                )
-            }
+            Some(ControlTarget::Control(_)) => m == Value,
             Some(_) => false,
         };
         if keeps {

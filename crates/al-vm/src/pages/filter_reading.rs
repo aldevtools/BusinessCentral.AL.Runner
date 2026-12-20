@@ -24,9 +24,9 @@
 //!   field's filter, or a fresh `<>` on a Boolean or Enum field. Then every filter reads as above (assumption
 //!   testfilter-test-set-filter-reread).
 //! - The one exception outside this state: a Card an action filter landed on another row reads the number after its first
-//!   Boolean SetFilter of `0` or `1`, in a GetFilter that follows it with only control reads and GetFilter between, as the cells'
-//!   helper does (a repeated GetFilter of the field stays served; an action, a move, SetValue, a SetFilter, SetCurrentKey, Ascending
-//!   or Close ends it; `Session::card_landed_flag_number_read`, assumption card-action-filtered-row-lands); every other read there
+//!   Boolean SetFilter of `0` or `1`, in a GetFilter that follows it with only a control's Value and GetFilter between, as the cells'
+//!   helper does (HandedFilterCardLanding.al :543, :1264, :1427, :1580, and :2231 for a repeated GetFilter of the field, which stays served; an action, a move, SetValue, an As* reader, a SetFilter, SetCurrentKey,
+//!   Ascending or Close ends it; `Session::card_landed_flag_number_read`, assumption card-action-filtered-row-lands); every other read there
 //!   is main's.
 //!
 //! The state is `PageState::filter_reading`: [`FilterReading::Main`] (main's text) at the open's start and at the close; the

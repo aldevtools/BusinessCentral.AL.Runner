@@ -1247,6 +1247,7 @@ fn a_landed_card_keeps_mains_read_when_an_action_a_move_a_write_or_a_filter_call
         ("goto", "No"),
         ("ascending", "No"),
         ("setcurrentkey", "No"),
+        ("asinteger", "No"),
         ("reopen", ""),
     ] {
         assert_eq!(landed_set_filter("0", "", chain, true), want, "chain {chain}");
@@ -1256,7 +1257,7 @@ fn a_landed_card_keeps_mains_read_when_an_action_a_move_a_write_or_a_filter_call
 #[test]
 fn a_landed_card_keeps_serving_the_number_over_control_reads_and_get_filter() {
     // The cells' helper reads the controls and Filter.GetFilter(Id) before the Flag read (HandedFilterCardLanding.al :543, :1264).
-    for chain in ["value", "asinteger", "getid", "repeat"] {
+    for chain in ["value", "getid", "repeat"] {
         assert_eq!(landed_set_filter("0", "", chain, true), "0", "chain {chain}");
     }
 }
