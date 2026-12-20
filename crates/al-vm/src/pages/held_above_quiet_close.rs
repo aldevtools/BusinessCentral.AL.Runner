@@ -28,6 +28,11 @@
 //! between two calls, for any number of calls (`Session::test_calls_since_open_only`); an action, a SetValue, a RunObject
 //! target or any other call keeps the earlier behavior.
 //!
+//! The close list also runs over the walker of corpus:"TP FL Wide Day Walker" since corpus PR 2155 (PnF06FindListMoves.al:7380 to
+//! 7570; the cell WD_DayCloseList_NoMove_Close, :3249): its Read calls ErrorIfAt first, which the pinned body (`WIDE_CALLEES`, by
+//! what it does: exit unless the trigger global equals Which, then count) leaves a no-op while the walker's trigger global is
+//! empty (`error_unarmed`). After a `SetErrorAt` the close read is not measured: Close keeps reading nothing.
+//!
 //! Every other shape keeps reading nothing at Close, as before: another route (OpenEdit, a part, Page.Run), another close
 //! action, another page, table or body (a displayed FlowField, a control expression, a page extension, an event subscriber,
 //! another trigger or close trigger), a descending view, a page that read rows since the open (a read-on, First, a trigger),
