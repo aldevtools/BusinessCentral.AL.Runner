@@ -1,0 +1,6 @@
+# key	entry
+# The four tests that run on head: Integer div by zero (argument and body), a not collectible ErrorInfo with a Message and a collectible one with none. Every other test of this app refuses on main and on head (operators other than Integer div, a collectible ErrorInfo with a Message, with and without an ErrorBehavior(Collect) scope): no difference, no row. Cells to write for them: handoffs/cells-1220-report-column-errors.md.
+RC3 Tests::Arg_IntDiv_Zero	ASSUMED report-column-source-error (corpus PR 2404 merged; the shapes beyond its cells have no open probe PR)
+RC3 Tests::Body_IntDiv_Zero	ASSUMED report-column-source-error (corpus PR 2404 merged; the shapes beyond its cells have no open probe PR)
+RC3 Tests::Info_NotCollectible_WithMessage	ASSUMED report-column-source-error (corpus PR 2404 merged; the shapes beyond its cells have no open probe PR)
+RC3 Tests::Info_Collectible_NoMessage	ASSUMED report-column-source-error (corpus PR 2404 merged; the shapes beyond its cells have no open probe PR)

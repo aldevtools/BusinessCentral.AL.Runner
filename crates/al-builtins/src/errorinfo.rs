@@ -474,6 +474,15 @@ pub fn raise(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
         LibraryValue::ErrorInfo(s) => (s.message.clone(), s.error_type == Some(1), s.collectible),
         _ => return unsupported("Error with an ErrorInfo nobody created"),
     };
+    let out = raise_unmarked(c, info, message, internal, collectible);
+    if collectible {
+        crate::native::mark_collection(out, crate::native::Collection::Collectible)
+    } else {
+        out
+    }
+}
+
+fn raise_unmarked(c: &mut dyn Ctx, info: &Value, message: String, internal: bool, collectible: bool) -> Out {
     if internal {
         return raise_internal(c, info, collectible);
     }

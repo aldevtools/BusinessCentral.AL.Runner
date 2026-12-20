@@ -59,7 +59,7 @@ use super::pinned_shape::TestCall;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::builtin_id::BuiltinId;
-use al_builtins::native::{RaisedBy, RelationShape};
+use al_builtins::native::{Collection, RaisedBy, RelationShape};
 use al_builtins::page_op::PageMethod;
 
 const ENTRY: Assumption = Assumption::PartRefillFromHostVariable;
@@ -140,6 +140,9 @@ fn measured_error(e: &al_builtins::native::AlError, at: ReadsAt) -> bool {
         call: Some(call),
         record,
         relation,
+        // Errors of an operator or of the error collection: not raised by a record method, so no cell raises them here.
+        int_div_by_zero: false,
+        collection: Collection::None,
     } = e.raised_by
     else {
         return false;

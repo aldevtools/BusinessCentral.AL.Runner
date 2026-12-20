@@ -62,6 +62,24 @@ pub struct RaisedBy {
     pub record: Option<RaisedOnRecord>,
     /// The shape of the TableRelation whose check raised it (al-vm `relations.rs`).
     pub relation: Option<RelationShape>,
+    /// Raised by Integer `div` with a zero Integer divisor ([`int_div_by_zero`]), the one operator error an operator-error
+    /// reader may tell from the same code and text of `mod`, of a Decimal, a BigInteger or a Duration (al-vm
+    /// `reports/column_source_error.rs`).
+    pub int_div_by_zero: bool,
+    /// How the error relates to the error collection (al-vm `errorcollect.rs`).
+    pub collection: Collection,
+}
+
+/// [`RaisedBy::collection`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Collection {
+    /// Neither of the others.
+    #[default]
+    None,
+    /// Raised by `Error(ErrorInfo)` of a collectible ErrorInfo, in no collecting scope.
+    Collectible,
+    /// Left a procedure with `[ErrorBehavior(ErrorBehavior::Collect)]`, or was rethrown by the end of its scope.
+    Scope,
 }
 
 /// The state of the record a record method that raised an error ran on ([`RaisedBy::record`]).
@@ -100,6 +118,8 @@ impl std::fmt::Debug for RaisedBy {
             .field("call", &call)
             .field("record", &self.record)
             .field("relation", &self.relation)
+            .field("int_div_by_zero", &self.int_div_by_zero)
+            .field("collection", &self.collection)
             .finish()
     }
 }
@@ -353,6 +373,27 @@ pub fn raise<T>(message: impl Into<String>, code: &str) -> Result<T, Signal> {
         exception,
         ..Default::default()
     })))
+}
+
+/// The error of Integer `div` by a zero Integer: [`raise`]'s error, marked ([`RaisedBy::int_div_by_zero`]).
+#[cold]
+pub fn int_div_by_zero() -> Signal {
+    match raise::<()>("Attempted to divide by zero.", "AL:DivideByZero") {
+        Err(Signal::Error(mut e)) => {
+            e.raised_by.int_div_by_zero = true;
+            Signal::Error(e)
+        }
+        _ => unreachable!("raise always errs"),
+    }
+}
+
+/// Marks the error of `r` as raised from the error collection ([`RaisedBy::collection`] is `how`).
+pub fn mark_collection<T>(r: Result<T, Signal>, how: Collection) -> Result<T, Signal> {
+    if let Err(Signal::Error(mut e)) = r {
+        e.raised_by.collection = how;
+        return Err(Signal::Error(e));
+    }
+    r
 }
 
 /// Non-local control flow (ADR-002, ADR-011).

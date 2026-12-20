@@ -11,6 +11,9 @@
 //!    that leaves it is wrapped, whoever raised it: the procedure the column calls, a procedure that one calls, or the column's
 //!    own arguments (an operator, a builtin, a parameter that is too short, a nested call). The one exception is BC 27: an
 //!    operator error of the arguments (Integer div 0) stays unwrapped there (`al_version::report_column_operator_error_wrapped`).
+//!    Only Integer div by a zero Integer is measured among the operator errors; mod, Decimal, BigInteger and Duration division
+//!    and an overflow refuse (`RaisedBy::int_div_by_zero`), and so does a collectible ErrorInfo with a message and an error that
+//!    left an ErrorBehavior(Collect) procedure (`RaisedBy::collection`).
 //!    The error is built fresh (its text and code are measured, its exception, its origin and its call stack are not copied):
 //!    the call stack the caller reads holds the frames outside the SaveAs only, as BC's does.
 //! 2. What the SaveAs does with it ([`Session::save_column_error`], once, before the layout arms of `save_trigger_error`): the
@@ -36,7 +39,7 @@ use super::*;
 use crate::report_save::{self as save, Extensions};
 use crate::state::ColumnError;
 use al_builtins::assumptions::{Assumption, assume, inherited_in};
-use al_builtins::native::{AlError, UNTRACKED_CALL_STACK};
+use al_builtins::native::{AlError, Collection, UNTRACKED_CALL_STACK};
 
 /// The text of the empty message of `Error('')` once the platform wraps it (ColumnSourceErrors.al, `ColumnSource_*_ErrorEmpty_*`;
 /// ColumnSourceErrorsArgs.al, `Info_*`: an `Error(ErrorInfo)` with no Message, with whatever else is set, gives the same text).
@@ -99,15 +102,36 @@ impl Session {
                 c.name, e.code
             ));
         }
-        // An error raised while an argument is evaluated has the column routine's frame alone: the procedures the call runs
-        // add their own.
-        if e.frames().len() == 1 && OPERATOR_CODES.contains(&e.code.as_str()) {
+        // The error collection is measured for a collectible ErrorInfo with no message (ColumnSourceErrorsArgs.al `Info_*`), not
+        // with one, and not for an error that left an ErrorBehavior(Collect) procedure.
+        if e.raised_by.collection == Collection::Scope
+            || (e.raised_by.collection == Collection::Collectible && !e.message.is_empty())
+        {
+            return Signal::unsupported(format!(
+                "report column {name}: a collectible ErrorInfo or an error that left an ErrorBehavior(Collect) procedure in its \
+                 source expression is not pinned"
+            ));
+        }
+        // An operator code is served only for Integer div by a zero Integer, the one operator error the cells measure
+        // (ColumnSourceErrorsArgs.al `Arg_*_Op`, `Row.Id div Row.Divisor`); the same codes and texts of mod, of a Decimal, a
+        // BigInteger or a Duration, and an overflow, are not.
+        if OPERATOR_CODES.contains(&e.code.as_str()) {
+            if !e.raised_by.int_div_by_zero {
+                return Signal::unsupported(format!(
+                    "report column {name}: an arithmetic error in its source expression ({}): only Integer div by zero is pinned",
+                    e.code
+                ));
+            }
+            // An error raised while an argument is evaluated has the column routine's frame alone: the procedures the call runs
+            // add their own.
             let major = self.engine.target.as_ref().map_or(29, |t| t.bc.major);
-            if !inherited_in(
-                self.engine.target.as_ref(),
-                al_version::report_column_operator_error_wrapped(major),
-            ) {
-                return self.unwrapped_operator_error(c, e);
+            if e.frames().len() == 1
+                && !inherited_in(
+                    self.engine.target.as_ref(),
+                    al_version::report_column_operator_error_wrapped(major),
+                )
+            {
+                return self.unwrapped_operator_error(e);
             }
         }
         let message = match (e.message.is_empty(), e.code.as_str()) {
@@ -127,17 +151,9 @@ impl Session {
         }))
     }
 
-    /// The operator error of a column's arguments on a BC major that does not wrap it: Integer div 0, the one operator error the
-    /// cells measure (ColumnSourceErrorsArgs.al `Arg_*_Op`), is raised as it is. Its call stack is not measured: it reads as
-    /// untracked.
-    fn unwrapped_operator_error(&mut self, c: &ir::ReportColumn, e: Box<AlError>) -> Signal {
-        if e.code != "AL:DivideByZero" {
-            return Signal::unsupported(format!(
-                "report column {}: an operator error in the arguments of its source ({}) on this Business Central version (only a \
-                 division by zero is measured)",
-                c.name, e.code
-            ));
-        }
+    /// The Integer div by zero of a column's arguments on a BC major that does not wrap it (ColumnSourceErrorsArgs.al
+    /// `Arg_*_Op`): raised as it is. Its call stack is not measured: it reads as untracked.
+    fn unwrapped_operator_error(&mut self, e: Box<AlError>) -> Signal {
         self.report.column_error = ColumnError::Unwrapped;
         Signal::Error(Box::new(AlError {
             message: e.message,
