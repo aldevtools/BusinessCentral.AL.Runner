@@ -5476,7 +5476,6 @@
 81978 RunPageBackgroundTask_ReportsWithRequestPage
 81979 RunPageBackgroundTask_WithHandlers
 81983 ExtensionFieldValidate_Group0Filter
-81983 Validate_FindSetSecondRow
 81998 NoSender_CodeunitHandOn_SetRecFilterSetTableView
 81998 PlainReport_NoTableView_SubscriberSetRecFilter
 81998 Sender_NoTableViewFilter_SetRecFilterSetTableView
@@ -7813,7 +7812,6 @@
 96389 Date_Length_OtherFormats
 96389 DecimalField_Length
 96389 Integer_Length_OtherFormats
-96389 Integer_Month_Length
 96389 Record_RecordRef_Length
 96389 StandardFormatString9_Length
 96389 StandardFormatString_Length_1

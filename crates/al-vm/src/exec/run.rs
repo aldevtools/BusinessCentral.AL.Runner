@@ -540,7 +540,7 @@ impl Session {
     /// them; on an error the call answers false and the code goes on after it.
     #[inline(never)]
     fn op_try_args(&mut self, chunk: &Chunk, f: &mut Frame, pc: usize, stop: usize, d: u16) -> Result<usize, Signal> {
-        let open = self.cap_stmt_depth();
+        let open = self.cap_open_now();
         match self.run_range::<true>(chunk, f, pc, stop) {
             Ok(at) => Ok(at),
             // Only an error of a procedure the arguments call is pinned (its frame is in the error's call stack already). An
@@ -548,7 +548,7 @@ impl Session {
             // lane T14 keeps the conversion of a by-value argument there, not pinned (docs/probes-needed.md).
             Err(Signal::Error(e)) if e.call_stack.is_empty() => Err(Signal::Error(e)),
             Err(Signal::Error(mut e)) => {
-                self.cap_stmt_truncate(open);
+                self.cap_close_to(open);
                 self.add_top_frame(&mut e);
                 // No cell of `runner_rollback::statements_kept` has an error in the arguments.
                 self.catch_error(*e, crate::caught_errors::TrappedBy::TryArguments)?;
@@ -573,7 +573,7 @@ impl Session {
         lone: bool,
     ) -> Result<usize, Signal> {
         let nl = chunk.nlocals;
-        let open = self.cap_stmt_depth();
+        let open = self.cap_open_now();
         self.tx.assert_frames.push(self.call_stack.len());
         // Whether this body is one `FieldRef.Value` write (`Session::lone_assert`), restored when it ends.
         let outer = std::mem::replace(&mut self.lone_assert, lone.then_some(self.tx.assert_frames.len()));
@@ -593,10 +593,12 @@ impl Session {
             // An `exit` with a value that left the body (al-sema `refuse_assert_error_leaves` turns every other leave into a refusal).
             Ok(_) | Err(Signal::Exit(_)) => Err(Signal::unsupported(ir::ASSERT_ERROR_LEAVE)),
             Err(Signal::Error(mut e)) => {
+                // The statements and the loops the error left open are closed first: the record events place the
+                // rollback at the `asserterror`, outside the loops of its body (al-runner issue 10894 part 3).
+                // Nothing in between reads them.
+                self.cap_close_to(open);
                 self.guarded_bodies_leave_pin();
                 self.trapped_error_rollback(&e, crate::records::TrappedRollback::AssertError)?;
-                // The statements the error left open are closed.
-                self.cap_stmt_truncate(open);
                 self.add_top_frame(&mut e);
                 self.catch_error(*e, crate::caught_errors::TrappedBy::AssertError)?;
                 // Temporaries of the body that the error left behind hold nothing alive.
@@ -1046,10 +1048,16 @@ impl Session {
         if !site.field_reads.is_empty() {
             self.call_field_reads(site, &mut values, f)?;
         }
-        // Taken by the callee's frame (`records::ByValueCall`); cleared here too when the call ends before its frame.
-        if !site.local_values.is_empty() || self.engine.program.objects[f.object].kind == ir::ObjKind::Page {
-            self.next_arg_origins = self.by_value_arg_origins(site, f, &values);
-        }
+        // Taken once by the callee's frame (`records::ByValueCall`); cleared here too when the call ends before its frame.
+        let from_page = self.engine.program.objects[f.object].kind == ir::ObjKind::Page;
+        self.next_call = crate::records::NextCall {
+            origins: if !site.local_values.is_empty() || from_page {
+                self.by_value_arg_origins(site, f, &values)
+            } else {
+                Vec::new()
+            },
+            receiver: site.instance.is_some(),
+        };
         let r = self.call_site(
             site.object,
             site.routine,
@@ -1059,7 +1067,7 @@ impl Session {
             site.try_call,
             f,
         );
-        self.next_arg_origins.clear();
+        self.next_call = Default::default();
         r
     }
 

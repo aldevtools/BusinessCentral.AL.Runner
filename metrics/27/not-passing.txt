@@ -7532,7 +7532,6 @@
 96389 Date_Length_OtherFormats
 96389 DecimalField_Length
 96389 Integer_Length_OtherFormats
-96389 Integer_Month_Length
 96389 Record_RecordRef_Length
 96389 StandardFormatString9_Length
 96389 StandardFormatString_Length_1
