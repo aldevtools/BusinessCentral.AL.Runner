@@ -379,7 +379,11 @@ impl Session {
                 "a caption class is translated while the subscriber {s} of a dependency app subscribes to CaptionClassTranslate of UI Helper Triggers (what it does is not pinned)"
             ));
         }
-        match self.unraised_subscriber_active(&crate::events::unraised_key(al_ir::UI_HELPER_CODEUNIT), Some(&event), None) {
+        match self.unraised_subscriber_active(
+            &crate::events::unraised_key(al_ir::UI_HELPER_CODEUNIT),
+            Some(&event),
+            None,
+        ) {
             Some((_, sub)) => unsupported(format!(
                 "a caption class is translated while {sub} subscribes to CaptionClassTranslate of UI Helper Triggers, which the runtime does not raise"
             )),

@@ -38,7 +38,11 @@ impl Session {
         // the subscriber logs to) changes nothing the test can observe: the translation runs as it did before the event was
         // raised (decided without owner review, 2026-10-19, `Registry::unraised_subscriber`).
         let visible = self
-            .unraised_subscriber_active(&crate::events::unraised_key(al_ir::UI_HELPER_CODEUNIT), Some(&event), None)
+            .unraised_subscriber_active(
+                &crate::events::unraised_key(al_ir::UI_HELPER_CODEUNIT),
+                Some(&event),
+                None,
+            )
             .is_some();
         if !visible {
             return self.caption_class_translate(text);

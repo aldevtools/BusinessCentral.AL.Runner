@@ -66,11 +66,9 @@ impl Session {
                 .iter()
                 .any(|e| e.eq_ignore_ascii_case(key));
             let but = report_management.filter(|_| raised);
-            if let Some((_, sub)) = self.unraised_subscriber_active(
-                &crate::events::unraised_key(al_ir::REPORTING_CODEUNIT),
-                Some(key),
-                but,
-            ) {
+            if let Some((_, sub)) =
+                self.unraised_subscriber_active(&crate::events::unraised_key(al_ir::REPORTING_CODEUNIT), Some(key), but)
+            {
                 return Some(format!("a subscriber to {name} ({sub})"));
             }
             let key = (crate::events::REPORTING_TRIGGERS, key.to_string());
