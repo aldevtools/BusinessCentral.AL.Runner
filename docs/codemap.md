@@ -409,7 +409,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `dotnet/` (35 files): `DotNet` calls (ADR-014): router and marshalling. Entry: `DotNetConfig`.
 - `errorcollect.rs`: ErrorBehavior::Collect scopes. Entry: `declares_collect`.
 - `object_ids.rs`: Declared object ids. Entry: `declared_id`.
-- `events.rs`: Event publishers and subscribers. Entry: `Registry`.
+- `events.rs`, `events/by_id_codeunit.rs`: Event publishers and subscribers; bare-id codeunit shapes. Entry: `Registry`.
 - `auto_format_writer.rs`: A subscriber outside Microsoft's apps that can… Entry: `auto_format_writer_refusal`.
 - `faultsite.rs`: Where a refusal or a failure was raised. Entry: `FaultFrame`.
 - `filterpage.rs`: FilterPageBuilder. Entry: `filter_page_builder_op`.

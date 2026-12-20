@@ -508,10 +508,25 @@ impl CorpusRuntime {
         // workspace, after the cached dependency apps.
         let on_workspace = dependency_apps_on_workspace(&apps, &kinds);
         let grow_order = grow.order_or_off(&apps, &kinds, manifests, symbols, target);
-        let use_cache = grow_order.is_none()
-            && opts.compile_cache.is_some()
+        let cache_applies = opts.compile_cache.is_some()
             && (0..n_apps).any(|i| kinds[i] == al_sema::AppKind::Dependency && !on_workspace[i])
             && std::env::var_os("AL_EAGER_DEPENDENCIES").is_none();
+        let use_cache = grow_order.is_none() && cache_applies;
+        // A pass that keeps or grows a compile has its kept apps first in its program: its list (the order its apps
+        // install in, ADR-082 decision 1) is the one the same pass compiled from source has (al-runner issue 11002).
+        let list_of_caller: Option<Vec<usize>> =
+            (grow_order.is_some() || (matches!(&*grow, Grow::Keep(_)) && !use_cache)).then(|| {
+                let fresh = if cache_applies {
+                    cache_order(&apps, &kinds, manifests, &on_workspace).0
+                } else {
+                    (0..n_apps).collect()
+                };
+                let mut list = vec![0; n_apps];
+                for (place, &app) in fresh.iter().enumerate() {
+                    list[app] = place;
+                }
+                list
+            });
         // How many apps, from the first of the program, the compile cache holds.
         let mut n_cached = 0;
         let order: Option<Vec<usize>> = if use_cache {
@@ -532,42 +547,26 @@ impl CorpusRuntime {
         } else {
             None
         };
-        let (apps, mut kinds, manifests, suites_in, only, order) = if let Some(order) = order {
-            let mut new_of = vec![0; n_apps];
-            for (new, &old) in order.iter().enumerate() {
-                new_of[old] = new;
-            }
-            let mut slots: Vec<Option<al_sema::workspace::AppSource>> = apps.into_iter().map(Some).collect();
-            let apps: Vec<_> = order.iter().map(|&i| slots[i].take().expect("each app once")).collect();
-            let kinds: Vec<_> = order.iter().map(|&i| kinds[i]).collect();
-            let manifests: Vec<Manifest> = order
-                .iter()
-                .map(|&i| manifests.get(i).cloned().unwrap_or_default())
-                .collect();
-            let suites: Vec<SuiteRun> = suites
-                .iter()
-                .map(|s| SuiteRun {
-                    app: s.app.map(|a| new_of[a]),
-                    ..s.clone()
-                })
-                .collect();
-            let only = opts
-                .only
-                .as_ref()
-                .map(|v| v.iter().map(|&(a, id)| (new_of[a], id)).collect::<Vec<_>>());
-            (apps, kinds, manifests, suites, only, order)
-        } else {
-            (
+        let super::cache::InProgramOrder {
+            apps,
+            mut kinds,
+            manifests,
+            suites: suites_in,
+            only,
+            order,
+        } = super::cache::in_program_order_of(
+            order,
+            super::cache::Caller {
                 apps,
                 kinds,
-                manifests.to_vec(),
-                suites.to_vec(),
-                opts.only.clone(),
-                (0..n_apps).collect(),
-            )
-        };
+                manifests,
+                suites,
+                only: opts.only.as_ref(),
+            },
+        );
         let suites = &suites_in[..];
         let manifests = &manifests[..];
+        let list_position: Option<Vec<usize>> = list_of_caller.map(|list| order.iter().map(|&c| list[c]).collect());
         let dep_symbols = internals_grant::dependency_symbols(&kinds, manifests);
         let load_ws =
             |apps, kinds, lazy| internals_grant::load_workspace(apps, kinds, symbols, &dep_symbols, lazy, manifests);
@@ -922,7 +921,7 @@ impl CorpusRuntime {
             .then(|| (lowered.program.apps.clone(), lowered.program.sources.clone()));
         // Nothing else holds the program yet (a kept compile leaves it to the run, `al_sema::lower::Growable`), so this
         // does not copy it.
-        super::apply_manifests::apply(&mut lowered.program, manifests, opts, &ws);
+        super::apply_manifests::apply(&mut lowered.program, manifests, list_position.as_deref(), opts, &ws);
         // The source lines of an app that includes its source in the symbols (the Code Coverage `Line`).
         {
             let program = std::sync::Arc::make_mut(&mut lowered.program);
