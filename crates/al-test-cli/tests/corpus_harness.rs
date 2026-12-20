@@ -1607,7 +1607,9 @@ fn all_versions_runs_each_oracle_writes_per_version_files_and_compares() {
     // run of main at the old pin with the app layers gives 43. The last merges of main make it 311: 97737
     // ReportPreview_GetFieldMissingId, 87458 RS_ReadH_Rows and 75682
     // KeywordMemberExpressions_TestPage_ReadsVisibleStatesOfQuotedKeywordMembers now pass on more versions.
-    assert!(out.contains("runtime: 311 case(s) differ between versions"), "{out}");
+    // 312 with the by-value Validate hand-on (assumption by-value-validate-hand-on): 81983 Validate_FindSetSecondRow passes on
+    // BC 29, the only version it is served on.
+    assert!(out.contains("runtime: 312 case(s) differ between versions"), "{out}");
     assert!(out.contains("71500 Get_Uses_Primary_Key_Not_Current_Key: 27"), "{out}");
 }
 
