@@ -18,14 +18,14 @@ codeunit 50803 "NXE CreateVsAdd Refused"
     end;
 
     [Test]
-    procedure Refused_TextNamespaceThenList()
+    procedure Served_TextNamespaceThenList_Round4()
     begin
-        // BC: the text is the namespace, the list is content: <n xmlns="x">&lt;ce /&gt;</n>
+        // Served since round 4 (cells F7, F8 of XmlElementCreateNodeList.al): the text is the namespace, the list is content: <n xmlns="x">&lt;ce /&gt;</n>
         H.Check(H.Shape(XmlElement.Create('n', 'x', Children())), '1|T|No|<n xmlns="x">&lt;ce /&gt;</n>');
     end;
 
     [Test]
-    procedure Refused_EmptyTextThenList()
+    procedure Served_EmptyTextThenList_Round4()
     begin
         H.Check(H.Shape(XmlElement.Create('n', '', Children())), '1|T|No|<n>&lt;ce /&gt;</n>');
     end;
