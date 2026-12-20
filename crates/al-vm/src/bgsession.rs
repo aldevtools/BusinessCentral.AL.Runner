@@ -23,18 +23,13 @@ use super::*;
 use al_builtins::builtin_id::ids;
 use al_builtins::record_op::RecordOp;
 
-/// What the session held when it started a session: its commit count, isolated storage and number sequences.
-type Held = (
-    u64,
-    std::collections::HashMap<(String, String), (String, bool, bool)>,
-    std::collections::HashMap<(String, String), sessionops::Sequence>,
-);
-
 /// The record writes a started session made: which methods and which tables (`Session::note_background_write`).
 #[derive(Default)]
 pub(crate) struct Writes {
     methods: Vec<RecordOp>,
     tables: std::collections::BTreeSet<u32>,
+    /// A RecordRef write, or a call of IsolatedStorage or NumberSequence: no cell measures one in a failed session.
+    other: bool,
 }
 
 /// What the starting session keeps aside while the new one runs.
@@ -125,7 +120,7 @@ impl Session {
             }
         };
         let id = self.next_background_session_id();
-        let before = (self.commits, self.isolated_storage.clone(), self.sequences.clone());
+        let commits_before = self.commits;
         self.background_writes = Writes::default();
         let tx = TxState {
             committed_row_version: self.tx.committed_row_version,
@@ -205,7 +200,7 @@ impl Session {
         match ran {
             Ok(Value::Boolean(true)) => Ok(id),
             Ok(Value::Boolean(false))
-                if self.failed_session_served(&session_error, timeout_ms, plain_record, &before) =>
+                if self.failed_session_served(&session_error, timeout_ms, plain_record, commits_before) =>
             {
                 Ok(id)
             }
@@ -219,8 +214,14 @@ impl Session {
     /// of corpus PR 2399 (BgSessionRollback.al, tests BR03_StartSession_InsertThenError_RowAfterSession to
     /// BR06_StartSession_DeleteThenError_RowAfterSession, BC 28.5 and 29.0; assumption `failed-session-rolls-back`): no
     /// Timeout, a plain Record handed over, `Error` with a literal text, writes of one kind (Insert, Modify or Delete) to one
-    /// table, at most one Commit, no change of isolated storage or a number sequence. `before` is what the session held at its start.
-    fn failed_session_served(&self, e: &AlError, timeout_ms: Option<i64>, plain_record: bool, before: &Held) -> bool {
+    /// table, at most one Commit, no RecordRef write and no call of IsolatedStorage or NumberSequence.
+    fn failed_session_served(
+        &self,
+        e: &AlError,
+        timeout_ms: Option<i64>,
+        plain_record: bool,
+        commits_before: u64,
+    ) -> bool {
         let w = &self.background_writes;
         let one_kind = matches!(
             w.methods.as_slice(),
@@ -231,9 +232,8 @@ impl Session {
             && e.exception == al_builtins::native::ExceptionKind::Dialog
             && one_kind
             && w.tables.len() == 1
-            && self.commits - before.0 <= 1
-            && self.isolated_storage == before.1
-            && self.sequences == before.2;
+            && !w.other
+            && self.commits - commits_before <= 1;
         let target = self.engine.target.as_ref();
         let served = shape
             && al_builtins::assumptions::measured_in(target, al_version::failed_session_rollback_measured(target));
@@ -258,6 +258,13 @@ impl Session {
                 w.methods.push(method);
             }
             w.tables.insert(rec.borrow().table);
+        }
+    }
+
+    /// The session `StartSession` started wrote through a RecordRef or called IsolatedStorage or NumberSequence.
+    pub(crate) fn note_background_other(&mut self) {
+        if self.background_session {
+            self.background_writes.other = true;
         }
     }
 

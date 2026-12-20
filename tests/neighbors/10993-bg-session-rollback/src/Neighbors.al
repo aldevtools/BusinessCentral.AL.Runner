@@ -1,9 +1,98 @@
 // Neighbors of al-vm bgsession.rs `failed_session_served` (assumption failed-session-rolls-back, corpus PR 2399, al-runner issue
-// 10993): a background session that fails with an Error. Each test is a codeunit of its own under RequiredTestIsolation =
-// Disabled, so a refusal in one does not reach the others. The worker's Key names the scenario. The first four are the cells
-// BR03 to BR06 of the corpus PR; every other one is a shape no cell measures and keeps main's refusal.
+// 10993): a background session that fails with an Error. Each scenario has a table, a worker codeunit and a test codeunit of
+// its own under RequiredTestIsolation = Disabled, so a refused scenario does not taint the later ones (a later codeunit that
+// reads a table an earlier one wrote and did not finish is refused). The first four are the cells BR03 to BR06 of the corpus
+// PR; every other one is a shape no cell measures and keeps main's refusal. On BC 27 the corpus harness refuses StartSession
+// in a test (RQ_D03's #else branch): each test then checks that text and ends.
 
-table 50100 "BN Row"
+table 50199 "BN Other"
+{
+    DataClassification = SystemMetadata;
+    fields { field(1; "Key"; Code[30]) { } }
+    keys { key(PK; "Key") { Clustered = true; } }
+}
+
+// Starts no record: inserts and fails.
+codeunit 50198 "BN Plain Failer"
+{
+    trigger OnRun()
+    var
+        Row: Record "BN R14";
+    begin
+        Row."Key" := 'ROW';
+        Row.Insert();
+        Error('fails on purpose');
+    end;
+}
+
+codeunit 50197 "BN Helper"
+{
+    procedure Clean(TableNo: Integer; RowKey: Code[30])
+    var
+        RecRef: RecordRef;
+    begin
+        RecRef.Open(TableNo);
+        RecRef.Field(1).SetRange(RowKey);
+        if RecRef.FindFirst() then
+            RecRef.Delete();
+        Commit();
+    end;
+
+    procedure Seed(TableNo: Integer; RowKey: Code[30])
+    var
+        RecRef: RecordRef;
+    begin
+        Clean(TableNo, RowKey);
+        RecRef.Open(TableNo);
+        RecRef.Field(1).Value := RowKey;
+        RecRef.Field(2).Value := 'STARTER';
+        RecRef.Insert();
+        Commit();
+    end;
+
+    procedure Has(TableNo: Integer; RowKey: Code[30]): Boolean
+    var
+        RecRef: RecordRef;
+    begin
+        RecRef.Open(TableNo);
+        RecRef.Field(1).SetRange(RowKey);
+        exit(RecRef.FindFirst());
+    end;
+
+    procedure ValueOf(TableNo: Integer; RowKey: Code[30]): Text
+    var
+        RecRef: RecordRef;
+    begin
+        RecRef.Open(TableNo);
+        RecRef.Field(1).SetRange(RowKey);
+        if not RecRef.FindFirst() then
+            exit('<no row>');
+        exit(RecRef.Field(2).Value);
+    end;
+
+    // The session started: waits for it. False on BC 27, where the harness refuses the start (the tests then end).
+    procedure Started(StartOk: Boolean; SessionId: Integer): Boolean
+    var
+        Tries: Integer;
+    begin
+        if not StartOk then begin
+#if BC28PLUS
+            Error(GetLastErrorText());
+#else
+            if GetLastErrorCode() <> 'TestStartSessionNotAllowed' then
+                Error(GetLastErrorText());
+            exit(false);
+#endif
+        end;
+        while Session.IsSessionActive(SessionId) and (Tries < 300) do begin
+            Sleep(100);
+            Tries += 1;
+        end;
+        exit(true);
+    end;
+}
+
+table 50100 "BN R0"
 {
     DataClassification = SystemMetadata;
     fields
@@ -14,130 +103,24 @@ table 50100 "BN Row"
     keys { key(PK; "Key") { Clustered = true; } }
 }
 
-table 50102 "BN Row Two"
+codeunit 50120 "BN W0"
 {
-    DataClassification = SystemMetadata;
-    fields { field(1; "Key"; Code[30]) { } }
-    keys { key(PK; "Key") { Clustered = true; } }
-}
-
-// Starts no record: inserts and fails.
-codeunit 50103 "BN Plain Failer"
-{
-    trigger OnRun()
-    var
-        Row: Record "BN Row";
-    begin
-        Row."Key" := 'N_NOREC-ROW';
-        Row.Insert();
-        Error('fails on purpose');
-    end;
-}
-
-codeunit 50101 "BN Worker"
-{
-    TableNo = "BN Row";
+    TableNo = "BN R0";
 
     trigger OnRun()
     var
-        Row: Record "BN Row";
-        Row2: Record "BN Row Two";
+        Row: Record "BN R0";
+        Row2: Record "BN Other";
         RecRef: RecordRef;
         Lbl: Label 'a label text';
     begin
-        case Rec."Key" of
-            'S_INS':
-                begin
-                    Put('S_INS-ROW');
-                    Error('fails on purpose');
-                end;
-            'S_INSC':
-                begin
-                    Put('S_INSC-A');
-                    Commit();
-                    Put('S_INSC-B');
-                    Error('fails on purpose');
-                end;
-            'S_MOD':
-                begin
-                    Row.Get('S_MOD-ROW');
-                    Row.Value := 'SESSION';
-                    Row.Modify();
-                    Error('fails on purpose');
-                end;
-            'S_DEL':
-                begin
-                    Row.Get('S_DEL-ROW');
-                    Row.Delete();
-                    Error('fails on purpose');
-                end;
-            'N_TWOKINDS':
-                begin
-                    Put('N_TWOKINDS-ROW');
-                    Row.Get('N_TWOKINDS-SEED');
-                    Row.Value := 'SESSION';
-                    Row.Modify();
-                    Error('fails on purpose');
-                end;
-            'N_MODIFYALL':
-                begin
-                    Row.SetRange("Key", 'N_MODIFYALL-ROW');
-                    Row.ModifyAll(Value, 'SESSION');
-                    Error('fails on purpose');
-                end;
-            'N_TWOCOMMITS':
-                begin
-                    Put('N_TWOCOMMITS-A');
-                    Commit();
-                    Put('N_TWOCOMMITS-B');
-                    Commit();
-                    Put('N_TWOCOMMITS-C');
-                    Error('fails on purpose');
-                end;
-            'N_PLATFORM':
-                begin
-                    Put('N_PLATFORM-ROW');
-                    Row.Get('N_PLATFORM-NONE');
-                end;
-            'N_LABEL':
-                begin
-                    Put('N_LABEL-ROW');
-                    Error(Lbl);
-                end;
-            'N_TWOTABLES':
-                begin
-                    Put('N_TWOTABLES-ROW');
-                    Row2."Key" := 'N_TWOTABLES-ROW2';
-                    Row2.Insert();
-                    Error('fails on purpose');
-                end;
-            'N_RECREF':
-                begin
-                    RecRef.Open(Database::"BN Row");
-                    RecRef.Field(1).Value := 'N_RECREF-ROW';
-                    RecRef.Insert();
-                    Error('fails on purpose');
-                end;
-            'N_ISOLATED':
-                begin
-                    IsolatedStorage.Set('BNKEY', 'value', DataScope::Company);
-                    Put('N_ISOLATED-ROW');
-                    Error('fails on purpose');
-                end;
-            'N_SEQUENCE':
-                begin
-                    NumberSequence.Insert('BN SEQ');
-                    Put('N_SEQUENCE-ROW');
-                    Error('fails on purpose');
-                end;
-            'N_NOERROR':
-                Put('N_NOERROR-ROW');
-        end;
+            Put('ROW');
+            Error('fails on purpose');
     end;
 
     local procedure Put(RowKey: Code[30])
     var
-        Row: Record "BN Row";
+        Row: Record "BN R0";
     begin
         Row."Key" := RowKey;
         Row.Value := 'SESSION';
@@ -145,132 +128,1051 @@ codeunit 50101 "BN Worker"
     end;
 }
 
-codeunit 50104 "BN Helper"
+codeunit 50140 "BN T Insert"
 {
-    procedure Clean(RowKey: Code[30])
-    var
-        Row: Record "BN Row";
-    begin
-        if Row.Get(RowKey) then
-            Row.Delete();
-        Commit();
-    end;
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
 
-    procedure Seed(RowKey: Code[30])
+    [Test]
+    procedure Case()
     var
-        Row: Record "BN Row";
-    begin
-        if Row.Get(RowKey) then
-            Row.Delete();
-        Row."Key" := RowKey;
-        Row.Value := 'STARTER';
-        Row.Insert();
-        Commit();
-    end;
-
-    procedure Has(RowKey: Code[30]): Boolean
-    var
-        Row: Record "BN Row";
-    begin
-        exit(Row.Get(RowKey));
-    end;
-
-    procedure ValueOf(RowKey: Code[30]): Text
-    var
-        Row: Record "BN Row";
-    begin
-        if not Row.Get(RowKey) then
-            exit('<no row>');
-        exit(Row.Value);
-    end;
-
-    // Starts the worker with the scenario key and waits for the session; the start must not raise.
-    procedure Start(Scenario: Code[30])
-    var
-        Row: Record "BN Row";
-    begin
-        Row."Key" := Scenario;
-        StartWith(Row, 0);
-    end;
-
-    procedure StartWithTimeout(Scenario: Code[30])
-    var
-        Row: Record "BN Row";
-    begin
-        Row."Key" := Scenario;
-        StartWith(Row, 30000);
-    end;
-
-    procedure StartFiltered(Scenario: Code[30])
-    var
-        Row: Record "BN Row";
-    begin
-        Row."Key" := Scenario;
-        Row.SetFilter(Value, '<>zzz');
-        StartWith(Row, 0);
-    end;
-
-    procedure StartNoRecord()
-    var
+        H: Codeunit "BN Helper";
+        Row: Record "BN R0";
         SessionId: Integer;
+        T: Integer;
     begin
-        if not TryStartNoRecord(SessionId) then
-            Error(GetLastErrorText());
-        Wait(SessionId);
-    end;
+        T := Database::"BN R0";
+        H.Clean(T, 'ROW');
 
-    local procedure StartWith(var Row: Record "BN Row"; Timeout: Integer)
-    var
-        SessionId: Integer;
-    begin
+        Row."Key" := 'GO';
         ClearLastError();
-        if not TryStart(SessionId, Row, Timeout) then
-            Error(GetLastErrorText());
-        Wait(SessionId);
+        if not H.Started(TryStart(SessionId, Row), SessionId) then
+            exit;
+        if H.Has(T, 'ROW') then
+            Error('the failed session''s row is there');
     end;
 
-    local procedure Wait(SessionId: Integer)
+    [TryFunction]
+    local procedure TryStart(var SessionId: Integer; var Row: Record "BN R0")
+    begin
+        Session.StartSession(SessionId, Codeunit::"BN W0", CompanyName(), Row);
+    end;
+}
+
+table 50101 "BN R1"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; "Key"; Code[30]) { }
+        field(2; Value; Text[30]) { }
+    }
+    keys { key(PK; "Key") { Clustered = true; } }
+}
+
+codeunit 50121 "BN W1"
+{
+    TableNo = "BN R1";
+
+    trigger OnRun()
     var
-        Tries: Integer;
+        Row: Record "BN R1";
+        Row2: Record "BN Other";
+        RecRef: RecordRef;
+        Lbl: Label 'a label text';
     begin
-        while Session.IsSessionActive(SessionId) and (Tries < 300) do begin
-            Sleep(100);
-            Tries += 1;
-        end;
+            Put('A');
+            Commit();
+            Put('B');
+            Error('fails on purpose');
+    end;
+
+    local procedure Put(RowKey: Code[30])
+    var
+        Row: Record "BN R1";
+    begin
+        Row."Key" := RowKey;
+        Row.Value := 'SESSION';
+        Row.Insert();
+    end;
+}
+
+codeunit 50141 "BN T Commit Insert"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    [Test]
+    procedure Case()
+    var
+        H: Codeunit "BN Helper";
+        Row: Record "BN R1";
+        SessionId: Integer;
+        T: Integer;
+    begin
+        T := Database::"BN R1";
+        H.Clean(T, 'A');
+        H.Clean(T, 'B');
+
+        Row."Key" := 'GO';
+        ClearLastError();
+        if not H.Started(TryStart(SessionId, Row), SessionId) then
+            exit;
+        if not H.Has(T, 'A') then
+            Error('the committed row is gone');
+        if H.Has(T, 'B') then
+            Error('the open row stayed');
     end;
 
     [TryFunction]
-    local procedure TryStart(var SessionId: Integer; var Row: Record "BN Row"; Timeout: Integer)
+    local procedure TryStart(var SessionId: Integer; var Row: Record "BN R1")
     begin
-        if Timeout = 0 then
-            Session.StartSession(SessionId, Codeunit::"BN Worker", CompanyName(), Row)
-        else
-            Session.StartSession(SessionId, Codeunit::"BN Worker", CompanyName(), Row, Timeout);
+        Session.StartSession(SessionId, Codeunit::"BN W1", CompanyName(), Row);
+    end;
+}
+
+table 50102 "BN R2"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; "Key"; Code[30]) { }
+        field(2; Value; Text[30]) { }
+    }
+    keys { key(PK; "Key") { Clustered = true; } }
+}
+
+codeunit 50122 "BN W2"
+{
+    TableNo = "BN R2";
+
+    trigger OnRun()
+    var
+        Row: Record "BN R2";
+        Row2: Record "BN Other";
+        RecRef: RecordRef;
+        Lbl: Label 'a label text';
+    begin
+            Row.Get('ROW');
+            Row.Value := 'SESSION';
+            Row.Modify();
+            Error('fails on purpose');
+    end;
+
+    local procedure Put(RowKey: Code[30])
+    var
+        Row: Record "BN R2";
+    begin
+        Row."Key" := RowKey;
+        Row.Value := 'SESSION';
+        Row.Insert();
+    end;
+}
+
+codeunit 50142 "BN T Modify"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    [Test]
+    procedure Case()
+    var
+        H: Codeunit "BN Helper";
+        Row: Record "BN R2";
+        SessionId: Integer;
+        T: Integer;
+    begin
+        T := Database::"BN R2";
+        H.Seed(T, 'ROW');
+
+        Row."Key" := 'GO';
+        ClearLastError();
+        if not H.Started(TryStart(SessionId, Row), SessionId) then
+            exit;
+        if H.ValueOf(T, 'ROW') <> 'STARTER' then
+            Error('the modify stayed');
     end;
 
     [TryFunction]
-    local procedure TryStartNoRecord(var SessionId: Integer)
+    local procedure TryStart(var SessionId: Integer; var Row: Record "BN R2")
+    begin
+        Session.StartSession(SessionId, Codeunit::"BN W2", CompanyName(), Row);
+    end;
+}
+
+table 50103 "BN R3"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; "Key"; Code[30]) { }
+        field(2; Value; Text[30]) { }
+    }
+    keys { key(PK; "Key") { Clustered = true; } }
+}
+
+codeunit 50123 "BN W3"
+{
+    TableNo = "BN R3";
+
+    trigger OnRun()
+    var
+        Row: Record "BN R3";
+        Row2: Record "BN Other";
+        RecRef: RecordRef;
+        Lbl: Label 'a label text';
+    begin
+            Row.Get('ROW');
+            Row.Delete();
+            Error('fails on purpose');
+    end;
+
+    local procedure Put(RowKey: Code[30])
+    var
+        Row: Record "BN R3";
+    begin
+        Row."Key" := RowKey;
+        Row.Value := 'SESSION';
+        Row.Insert();
+    end;
+}
+
+codeunit 50143 "BN T Delete"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    [Test]
+    procedure Case()
+    var
+        H: Codeunit "BN Helper";
+        Row: Record "BN R3";
+        SessionId: Integer;
+        T: Integer;
+    begin
+        T := Database::"BN R3";
+        H.Seed(T, 'ROW');
+
+        Row."Key" := 'GO';
+        ClearLastError();
+        if not H.Started(TryStart(SessionId, Row), SessionId) then
+            exit;
+        if not H.Has(T, 'ROW') then
+            Error('the delete stayed');
+    end;
+
+    [TryFunction]
+    local procedure TryStart(var SessionId: Integer; var Row: Record "BN R3")
+    begin
+        Session.StartSession(SessionId, Codeunit::"BN W3", CompanyName(), Row);
+    end;
+}
+
+table 50104 "BN R4"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; "Key"; Code[30]) { }
+        field(2; Value; Text[30]) { }
+    }
+    keys { key(PK; "Key") { Clustered = true; } }
+}
+
+codeunit 50124 "BN W4"
+{
+    TableNo = "BN R4";
+
+    trigger OnRun()
+    var
+        Row: Record "BN R4";
+        Row2: Record "BN Other";
+        RecRef: RecordRef;
+        Lbl: Label 'a label text';
+    begin
+            Put('NEW');
+            Row.Get('SEED');
+            Row.Value := 'SESSION';
+            Row.Modify();
+            Error('fails on purpose');
+    end;
+
+    local procedure Put(RowKey: Code[30])
+    var
+        Row: Record "BN R4";
+    begin
+        Row."Key" := RowKey;
+        Row.Value := 'SESSION';
+        Row.Insert();
+    end;
+}
+
+codeunit 50144 "BN T Two Kinds"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    [Test]
+    procedure Case()
+    var
+        H: Codeunit "BN Helper";
+        Row: Record "BN R4";
+        SessionId: Integer;
+        T: Integer;
+    begin
+        T := Database::"BN R4";
+        H.Clean(T, 'NEW');
+        H.Seed(T, 'SEED');
+
+        Row."Key" := 'GO';
+        ClearLastError();
+        if not H.Started(TryStart(SessionId, Row), SessionId) then
+            exit;
+        if H.Has(T, 'NEW') or (H.ValueOf(T, 'SEED') <> 'STARTER') then
+            Error('a write stayed');
+    end;
+
+    [TryFunction]
+    local procedure TryStart(var SessionId: Integer; var Row: Record "BN R4")
+    begin
+        Session.StartSession(SessionId, Codeunit::"BN W4", CompanyName(), Row);
+    end;
+}
+
+table 50105 "BN R5"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; "Key"; Code[30]) { }
+        field(2; Value; Text[30]) { }
+    }
+    keys { key(PK; "Key") { Clustered = true; } }
+}
+
+codeunit 50125 "BN W5"
+{
+    TableNo = "BN R5";
+
+    trigger OnRun()
+    var
+        Row: Record "BN R5";
+        Row2: Record "BN Other";
+        RecRef: RecordRef;
+        Lbl: Label 'a label text';
+    begin
+            Row.SetRange("Key", 'ROW');
+            Row.ModifyAll(Value, 'SESSION');
+            Error('fails on purpose');
+    end;
+
+    local procedure Put(RowKey: Code[30])
+    var
+        Row: Record "BN R5";
+    begin
+        Row."Key" := RowKey;
+        Row.Value := 'SESSION';
+        Row.Insert();
+    end;
+}
+
+codeunit 50145 "BN T Modify All"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    [Test]
+    procedure Case()
+    var
+        H: Codeunit "BN Helper";
+        Row: Record "BN R5";
+        SessionId: Integer;
+        T: Integer;
+    begin
+        T := Database::"BN R5";
+        H.Seed(T, 'ROW');
+
+        Row."Key" := 'GO';
+        ClearLastError();
+        if not H.Started(TryStart(SessionId, Row), SessionId) then
+            exit;
+        if H.ValueOf(T, 'ROW') <> 'STARTER' then
+            Error('the ModifyAll stayed');
+    end;
+
+    [TryFunction]
+    local procedure TryStart(var SessionId: Integer; var Row: Record "BN R5")
+    begin
+        Session.StartSession(SessionId, Codeunit::"BN W5", CompanyName(), Row);
+    end;
+}
+
+table 50106 "BN R6"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; "Key"; Code[30]) { }
+        field(2; Value; Text[30]) { }
+    }
+    keys { key(PK; "Key") { Clustered = true; } }
+}
+
+codeunit 50126 "BN W6"
+{
+    TableNo = "BN R6";
+
+    trigger OnRun()
+    var
+        Row: Record "BN R6";
+        Row2: Record "BN Other";
+        RecRef: RecordRef;
+        Lbl: Label 'a label text';
+    begin
+            Put('A');
+            Commit();
+            Put('B');
+            Commit();
+            Put('C');
+            Error('fails on purpose');
+    end;
+
+    local procedure Put(RowKey: Code[30])
+    var
+        Row: Record "BN R6";
+    begin
+        Row."Key" := RowKey;
+        Row.Value := 'SESSION';
+        Row.Insert();
+    end;
+}
+
+codeunit 50146 "BN T Two Commits"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    [Test]
+    procedure Case()
+    var
+        H: Codeunit "BN Helper";
+        Row: Record "BN R6";
+        SessionId: Integer;
+        T: Integer;
+    begin
+        T := Database::"BN R6";
+        H.Clean(T, 'A');
+        H.Clean(T, 'B');
+        H.Clean(T, 'C');
+
+        Row."Key" := 'GO';
+        ClearLastError();
+        if not H.Started(TryStart(SessionId, Row), SessionId) then
+            exit;
+        if not (H.Has(T, 'A') and H.Has(T, 'B')) or H.Has(T, 'C') then
+            Error('rows differ');
+    end;
+
+    [TryFunction]
+    local procedure TryStart(var SessionId: Integer; var Row: Record "BN R6")
+    begin
+        Session.StartSession(SessionId, Codeunit::"BN W6", CompanyName(), Row);
+    end;
+}
+
+table 50107 "BN R7"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; "Key"; Code[30]) { }
+        field(2; Value; Text[30]) { }
+    }
+    keys { key(PK; "Key") { Clustered = true; } }
+}
+
+codeunit 50127 "BN W7"
+{
+    TableNo = "BN R7";
+
+    trigger OnRun()
+    var
+        Row: Record "BN R7";
+        Row2: Record "BN Other";
+        RecRef: RecordRef;
+        Lbl: Label 'a label text';
+    begin
+            Put('ROW');
+            Row.Get('NONE');
+    end;
+
+    local procedure Put(RowKey: Code[30])
+    var
+        Row: Record "BN R7";
+    begin
+        Row."Key" := RowKey;
+        Row.Value := 'SESSION';
+        Row.Insert();
+    end;
+}
+
+codeunit 50147 "BN T Platform Error"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    [Test]
+    procedure Case()
+    var
+        H: Codeunit "BN Helper";
+        Row: Record "BN R7";
+        SessionId: Integer;
+        T: Integer;
+    begin
+        T := Database::"BN R7";
+        H.Clean(T, 'ROW');
+
+        Row."Key" := 'GO';
+        ClearLastError();
+        if not H.Started(TryStart(SessionId, Row), SessionId) then
+            exit;
+        if H.Has(T, 'ROW') then
+            Error('the row is there');
+    end;
+
+    [TryFunction]
+    local procedure TryStart(var SessionId: Integer; var Row: Record "BN R7")
+    begin
+        Session.StartSession(SessionId, Codeunit::"BN W7", CompanyName(), Row);
+    end;
+}
+
+table 50108 "BN R8"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; "Key"; Code[30]) { }
+        field(2; Value; Text[30]) { }
+    }
+    keys { key(PK; "Key") { Clustered = true; } }
+}
+
+codeunit 50128 "BN W8"
+{
+    TableNo = "BN R8";
+
+    trigger OnRun()
+    var
+        Row: Record "BN R8";
+        Row2: Record "BN Other";
+        RecRef: RecordRef;
+        Lbl: Label 'a label text';
+    begin
+            Put('ROW');
+            Error(Lbl);
+    end;
+
+    local procedure Put(RowKey: Code[30])
+    var
+        Row: Record "BN R8";
+    begin
+        Row."Key" := RowKey;
+        Row.Value := 'SESSION';
+        Row.Insert();
+    end;
+}
+
+codeunit 50148 "BN T Label Error"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    [Test]
+    procedure Case()
+    var
+        H: Codeunit "BN Helper";
+        Row: Record "BN R8";
+        SessionId: Integer;
+        T: Integer;
+    begin
+        T := Database::"BN R8";
+        H.Clean(T, 'ROW');
+
+        Row."Key" := 'GO';
+        ClearLastError();
+        if not H.Started(TryStart(SessionId, Row), SessionId) then
+            exit;
+        if H.Has(T, 'ROW') then
+            Error('the row is there');
+    end;
+
+    [TryFunction]
+    local procedure TryStart(var SessionId: Integer; var Row: Record "BN R8")
+    begin
+        Session.StartSession(SessionId, Codeunit::"BN W8", CompanyName(), Row);
+    end;
+}
+
+table 50109 "BN R9"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; "Key"; Code[30]) { }
+        field(2; Value; Text[30]) { }
+    }
+    keys { key(PK; "Key") { Clustered = true; } }
+}
+
+codeunit 50129 "BN W9"
+{
+    TableNo = "BN R9";
+
+    trigger OnRun()
+    var
+        Row: Record "BN R9";
+        Row2: Record "BN Other";
+        RecRef: RecordRef;
+        Lbl: Label 'a label text';
+    begin
+            Put('ROW');
+            Row2."Key" := 'ROW2';
+            Row2.Insert();
+            Error('fails on purpose');
+    end;
+
+    local procedure Put(RowKey: Code[30])
+    var
+        Row: Record "BN R9";
+    begin
+        Row."Key" := RowKey;
+        Row.Value := 'SESSION';
+        Row.Insert();
+    end;
+}
+
+codeunit 50149 "BN T Two Tables"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    [Test]
+    procedure Case()
+    var
+        H: Codeunit "BN Helper";
+        Row: Record "BN R9";
+        SessionId: Integer;
+        T: Integer;
+    begin
+        T := Database::"BN R9";
+        H.Clean(T, 'ROW');
+
+        Row."Key" := 'GO';
+        ClearLastError();
+        if not H.Started(TryStart(SessionId, Row), SessionId) then
+            exit;
+        if H.Has(T, 'ROW') then
+            Error('the row is there');
+    end;
+
+    [TryFunction]
+    local procedure TryStart(var SessionId: Integer; var Row: Record "BN R9")
+    begin
+        Session.StartSession(SessionId, Codeunit::"BN W9", CompanyName(), Row);
+    end;
+}
+
+table 50110 "BN R10"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; "Key"; Code[30]) { }
+        field(2; Value; Text[30]) { }
+    }
+    keys { key(PK; "Key") { Clustered = true; } }
+}
+
+codeunit 50130 "BN W10"
+{
+    TableNo = "BN R10";
+
+    trigger OnRun()
+    var
+        Row: Record "BN R10";
+        Row2: Record "BN Other";
+        RecRef: RecordRef;
+        Lbl: Label 'a label text';
+    begin
+            RecRef.Open(Database::"BN R10");
+            RecRef.Field(1).Value := 'ROW';
+            RecRef.Insert();
+            Error('fails on purpose');
+    end;
+
+    local procedure Put(RowKey: Code[30])
+    var
+        Row: Record "BN R10";
+    begin
+        Row."Key" := RowKey;
+        Row.Value := 'SESSION';
+        Row.Insert();
+    end;
+}
+
+codeunit 50150 "BN T RecordRef"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    [Test]
+    procedure Case()
+    var
+        H: Codeunit "BN Helper";
+        Row: Record "BN R10";
+        SessionId: Integer;
+        T: Integer;
+    begin
+        T := Database::"BN R10";
+        H.Clean(T, 'ROW');
+
+        Row."Key" := 'GO';
+        ClearLastError();
+        if not H.Started(TryStart(SessionId, Row), SessionId) then
+            exit;
+        if H.Has(T, 'ROW') then
+            Error('the row is there');
+    end;
+
+    [TryFunction]
+    local procedure TryStart(var SessionId: Integer; var Row: Record "BN R10")
+    begin
+        Session.StartSession(SessionId, Codeunit::"BN W10", CompanyName(), Row);
+    end;
+}
+
+table 50111 "BN R11"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; "Key"; Code[30]) { }
+        field(2; Value; Text[30]) { }
+    }
+    keys { key(PK; "Key") { Clustered = true; } }
+}
+
+codeunit 50131 "BN W11"
+{
+    TableNo = "BN R11";
+
+    trigger OnRun()
+    var
+        Row: Record "BN R11";
+        Row2: Record "BN Other";
+        RecRef: RecordRef;
+        Lbl: Label 'a label text';
+    begin
+            IsolatedStorage.Set('BNKEY', 'value', DataScope::Company);
+            Put('ROW');
+            Error('fails on purpose');
+    end;
+
+    local procedure Put(RowKey: Code[30])
+    var
+        Row: Record "BN R11";
+    begin
+        Row."Key" := RowKey;
+        Row.Value := 'SESSION';
+        Row.Insert();
+    end;
+}
+
+codeunit 50151 "BN T Isolated Storage"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    [Test]
+    procedure Case()
+    var
+        H: Codeunit "BN Helper";
+        Row: Record "BN R11";
+        SessionId: Integer;
+        T: Integer;
+    begin
+        T := Database::"BN R11";
+        H.Clean(T, 'ROW');
+
+        Row."Key" := 'GO';
+        ClearLastError();
+        if not H.Started(TryStart(SessionId, Row), SessionId) then
+            exit;
+        if H.Has(T, 'ROW') then
+            Error('the row is there');
+    end;
+
+    [TryFunction]
+    local procedure TryStart(var SessionId: Integer; var Row: Record "BN R11")
+    begin
+        Session.StartSession(SessionId, Codeunit::"BN W11", CompanyName(), Row);
+    end;
+}
+
+table 50112 "BN R12"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; "Key"; Code[30]) { }
+        field(2; Value; Text[30]) { }
+    }
+    keys { key(PK; "Key") { Clustered = true; } }
+}
+
+codeunit 50132 "BN W12"
+{
+    TableNo = "BN R12";
+
+    trigger OnRun()
+    var
+        Row: Record "BN R12";
+        Row2: Record "BN Other";
+        RecRef: RecordRef;
+        Lbl: Label 'a label text';
+    begin
+            NumberSequence.Insert('BN SEQ');
+            Put('ROW');
+            Error('fails on purpose');
+    end;
+
+    local procedure Put(RowKey: Code[30])
+    var
+        Row: Record "BN R12";
+    begin
+        Row."Key" := RowKey;
+        Row.Value := 'SESSION';
+        Row.Insert();
+    end;
+}
+
+codeunit 50152 "BN T Number Sequence"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    [Test]
+    procedure Case()
+    var
+        H: Codeunit "BN Helper";
+        Row: Record "BN R12";
+        SessionId: Integer;
+        T: Integer;
+    begin
+        T := Database::"BN R12";
+        H.Clean(T, 'ROW');
+
+        Row."Key" := 'GO';
+        ClearLastError();
+        if not H.Started(TryStart(SessionId, Row), SessionId) then
+            exit;
+        if H.Has(T, 'ROW') then
+            Error('the row is there');
+    end;
+
+    [TryFunction]
+    local procedure TryStart(var SessionId: Integer; var Row: Record "BN R12")
+    begin
+        Session.StartSession(SessionId, Codeunit::"BN W12", CompanyName(), Row);
+    end;
+}
+
+table 50113 "BN R13"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; "Key"; Code[30]) { }
+        field(2; Value; Text[30]) { }
+    }
+    keys { key(PK; "Key") { Clustered = true; } }
+}
+
+codeunit 50133 "BN W13"
+{
+    TableNo = "BN R13";
+
+    trigger OnRun()
+    var
+        Row: Record "BN R13";
+        Row2: Record "BN Other";
+        RecRef: RecordRef;
+        Lbl: Label 'a label text';
+    begin
+            Put('ROW');
+            Error('fails on purpose');
+    end;
+
+    local procedure Put(RowKey: Code[30])
+    var
+        Row: Record "BN R13";
+    begin
+        Row."Key" := RowKey;
+        Row.Value := 'SESSION';
+        Row.Insert();
+    end;
+}
+
+codeunit 50153 "BN T Timeout"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    [Test]
+    procedure Case()
+    var
+        H: Codeunit "BN Helper";
+        Row: Record "BN R13";
+        SessionId: Integer;
+        T: Integer;
+    begin
+        T := Database::"BN R13";
+        H.Clean(T, 'ROW');
+
+        Row."Key" := 'GO';
+        ClearLastError();
+        if not H.Started(TryStart(SessionId, Row), SessionId) then
+            exit;
+        if H.Has(T, 'ROW') then
+            Error('the row is there');
+    end;
+
+    [TryFunction]
+    local procedure TryStart(var SessionId: Integer; var Row: Record "BN R13")
+    begin
+        Session.StartSession(SessionId, Codeunit::"BN W13", CompanyName(), Row, 30000);
+    end;
+}
+
+table 50114 "BN R14"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; "Key"; Code[30]) { }
+        field(2; Value; Text[30]) { }
+    }
+    keys { key(PK; "Key") { Clustered = true; } }
+}
+
+codeunit 50134 "BN W14"
+{
+    TableNo = "BN R14";
+
+    trigger OnRun()
+    var
+        Row: Record "BN R14";
+        Row2: Record "BN Other";
+        RecRef: RecordRef;
+        Lbl: Label 'a label text';
+    begin
+            Put('ROW');
+            Error('fails on purpose');
+    end;
+
+    local procedure Put(RowKey: Code[30])
+    var
+        Row: Record "BN R14";
+    begin
+        Row."Key" := RowKey;
+        Row.Value := 'SESSION';
+        Row.Insert();
+    end;
+}
+
+codeunit 50154 "BN T No Record"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    [Test]
+    procedure Case()
+    var
+        H: Codeunit "BN Helper";
+        Row: Record "BN R14";
+        SessionId: Integer;
+        T: Integer;
+    begin
+        T := Database::"BN R14";
+        H.Clean(T, 'ROW');
+
+        ClearLastError();
+        if not H.Started(TryStart(SessionId, Row), SessionId) then
+            exit;
+        if H.Has(T, 'ROW') then
+            Error('the row is there');
+    end;
+
+    [TryFunction]
+    local procedure TryStart(var SessionId: Integer; var Row: Record "BN R14")
     begin
         Session.StartSession(SessionId, Codeunit::"BN Plain Failer", CompanyName());
     end;
 }
 
-codeunit 50110 "BN T Insert"
+table 50115 "BN R15"
 {
-    Subtype = Test;
-    TestPermissions = Disabled;
-    RequiredTestIsolation = Disabled;
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; "Key"; Code[30]) { }
+        field(2; Value; Text[30]) { }
+    }
+    keys { key(PK; "Key") { Clustered = true; } }
+}
 
-    [Test]
-    procedure Case()
+codeunit 50135 "BN W15"
+{
+    TableNo = "BN R15";
+
+    trigger OnRun()
     var
-        H: Codeunit "BN Helper";
+        Row: Record "BN R15";
+        Row2: Record "BN Other";
+        RecRef: RecordRef;
+        Lbl: Label 'a label text';
     begin
-        H.Clean('S_INS-ROW'); H.Start('S_INS'); if H.Has('S_INS-ROW') then Error('the failed session''s row is there');
+            Put('ROW');
+            Error('fails on purpose');
+    end;
+
+    local procedure Put(RowKey: Code[30])
+    var
+        Row: Record "BN R15";
+    begin
+        Row."Key" := RowKey;
+        Row.Value := 'SESSION';
+        Row.Insert();
     end;
 }
 
-codeunit 50111 "BN T Commit Insert"
+codeunit 50155 "BN T Filtered Record"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -280,27 +1182,65 @@ codeunit 50111 "BN T Commit Insert"
     procedure Case()
     var
         H: Codeunit "BN Helper";
+        Row: Record "BN R15";
+        SessionId: Integer;
+        T: Integer;
     begin
-        H.Clean('S_INSC-A'); H.Clean('S_INSC-B'); H.Start('S_INSC'); if not H.Has('S_INSC-A') then Error('the committed row is gone'); if H.Has('S_INSC-B') then Error('the open row is there');
+        T := Database::"BN R15";
+        H.Clean(T, 'ROW');
+
+        Row."Key" := 'GO';
+        Row.SetFilter(Value, '<>zzz');
+        ClearLastError();
+        if not H.Started(TryStart(SessionId, Row), SessionId) then
+            exit;
+        if H.Has(T, 'ROW') then
+            Error('the row is there');
+    end;
+
+    [TryFunction]
+    local procedure TryStart(var SessionId: Integer; var Row: Record "BN R15")
+    begin
+        Session.StartSession(SessionId, Codeunit::"BN W15", CompanyName(), Row);
     end;
 }
 
-codeunit 50112 "BN T Modify"
+table 50116 "BN R16"
 {
-    Subtype = Test;
-    TestPermissions = Disabled;
-    RequiredTestIsolation = Disabled;
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; "Key"; Code[30]) { }
+        field(2; Value; Text[30]) { }
+    }
+    keys { key(PK; "Key") { Clustered = true; } }
+}
 
-    [Test]
-    procedure Case()
+codeunit 50136 "BN W16"
+{
+    TableNo = "BN R16";
+
+    trigger OnRun()
     var
-        H: Codeunit "BN Helper";
+        Row: Record "BN R16";
+        Row2: Record "BN Other";
+        RecRef: RecordRef;
+        Lbl: Label 'a label text';
     begin
-        H.Seed('S_MOD-ROW'); H.Start('S_MOD'); if H.ValueOf('S_MOD-ROW') <> 'STARTER' then Error('the modify stayed');
+            Put('ROW');
+    end;
+
+    local procedure Put(RowKey: Code[30])
+    var
+        Row: Record "BN R16";
+    begin
+        Row."Key" := RowKey;
+        Row.Value := 'SESSION';
+        Row.Insert();
     end;
 }
 
-codeunit 50113 "BN T Delete"
+codeunit 50156 "BN T No Error"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -310,202 +1250,24 @@ codeunit 50113 "BN T Delete"
     procedure Case()
     var
         H: Codeunit "BN Helper";
+        Row: Record "BN R16";
+        SessionId: Integer;
+        T: Integer;
     begin
-        H.Seed('S_DEL-ROW'); H.Start('S_DEL'); if not H.Has('S_DEL-ROW') then Error('the delete stayed');
+        T := Database::"BN R16";
+        H.Clean(T, 'ROW');
+
+        Row."Key" := 'GO';
+        ClearLastError();
+        if not H.Started(TryStart(SessionId, Row), SessionId) then
+            exit;
+        if not H.Has(T, 'ROW') then
+            Error('the row is gone');
     end;
-}
 
-codeunit 50114 "BN T Two Kinds"
-{
-    Subtype = Test;
-    TestPermissions = Disabled;
-    RequiredTestIsolation = Disabled;
-
-    [Test]
-    procedure Case()
-    var
-        H: Codeunit "BN Helper";
+    [TryFunction]
+    local procedure TryStart(var SessionId: Integer; var Row: Record "BN R16")
     begin
-        H.Clean('N_TWOKINDS-ROW'); H.Seed('N_TWOKINDS-SEED'); H.Start('N_TWOKINDS'); if H.Has('N_TWOKINDS-ROW') or (H.ValueOf('N_TWOKINDS-SEED') <> 'STARTER') then Error('a write stayed');
-    end;
-}
-
-codeunit 50115 "BN T Modify All"
-{
-    Subtype = Test;
-    TestPermissions = Disabled;
-    RequiredTestIsolation = Disabled;
-
-    [Test]
-    procedure Case()
-    var
-        H: Codeunit "BN Helper";
-    begin
-        H.Seed('N_MODIFYALL-ROW'); H.Start('N_MODIFYALL'); if H.ValueOf('N_MODIFYALL-ROW') <> 'STARTER' then Error('the ModifyAll stayed');
-    end;
-}
-
-codeunit 50116 "BN T Two Commits"
-{
-    Subtype = Test;
-    TestPermissions = Disabled;
-    RequiredTestIsolation = Disabled;
-
-    [Test]
-    procedure Case()
-    var
-        H: Codeunit "BN Helper";
-    begin
-        H.Clean('N_TWOCOMMITS-A'); H.Clean('N_TWOCOMMITS-B'); H.Clean('N_TWOCOMMITS-C'); H.Start('N_TWOCOMMITS'); if not (H.Has('N_TWOCOMMITS-A') and H.Has('N_TWOCOMMITS-B')) or H.Has('N_TWOCOMMITS-C') then Error('rows differ');
-    end;
-}
-
-codeunit 50117 "BN T Platform Error"
-{
-    Subtype = Test;
-    TestPermissions = Disabled;
-    RequiredTestIsolation = Disabled;
-
-    [Test]
-    procedure Case()
-    var
-        H: Codeunit "BN Helper";
-    begin
-        H.Clean('N_PLATFORM-ROW'); H.Start('N_PLATFORM'); if H.Has('N_PLATFORM-ROW') then Error('the row is there');
-    end;
-}
-
-codeunit 50118 "BN T Label Error"
-{
-    Subtype = Test;
-    TestPermissions = Disabled;
-    RequiredTestIsolation = Disabled;
-
-    [Test]
-    procedure Case()
-    var
-        H: Codeunit "BN Helper";
-    begin
-        H.Clean('N_LABEL-ROW'); H.Start('N_LABEL'); if H.Has('N_LABEL-ROW') then Error('the row is there');
-    end;
-}
-
-codeunit 50119 "BN T Two Tables"
-{
-    Subtype = Test;
-    TestPermissions = Disabled;
-    RequiredTestIsolation = Disabled;
-
-    [Test]
-    procedure Case()
-    var
-        H: Codeunit "BN Helper";
-    begin
-        H.Clean('N_TWOTABLES-ROW'); H.Start('N_TWOTABLES'); if H.Has('N_TWOTABLES-ROW') then Error('the row is there');
-    end;
-}
-
-codeunit 50120 "BN T RecordRef"
-{
-    Subtype = Test;
-    TestPermissions = Disabled;
-    RequiredTestIsolation = Disabled;
-
-    [Test]
-    procedure Case()
-    var
-        H: Codeunit "BN Helper";
-    begin
-        H.Clean('N_RECREF-ROW'); H.Start('N_RECREF'); if H.Has('N_RECREF-ROW') then Error('the row is there');
-    end;
-}
-
-codeunit 50121 "BN T Isolated Storage"
-{
-    Subtype = Test;
-    TestPermissions = Disabled;
-    RequiredTestIsolation = Disabled;
-
-    [Test]
-    procedure Case()
-    var
-        H: Codeunit "BN Helper";
-    begin
-        H.Clean('N_ISOLATED-ROW'); H.Start('N_ISOLATED'); if H.Has('N_ISOLATED-ROW') then Error('the row is there');
-    end;
-}
-
-codeunit 50122 "BN T Number Sequence"
-{
-    Subtype = Test;
-    TestPermissions = Disabled;
-    RequiredTestIsolation = Disabled;
-
-    [Test]
-    procedure Case()
-    var
-        H: Codeunit "BN Helper";
-    begin
-        H.Clean('N_SEQUENCE-ROW'); H.Start('N_SEQUENCE'); if H.Has('N_SEQUENCE-ROW') then Error('the row is there');
-    end;
-}
-
-codeunit 50123 "BN T Timeout"
-{
-    Subtype = Test;
-    TestPermissions = Disabled;
-    RequiredTestIsolation = Disabled;
-
-    [Test]
-    procedure Case()
-    var
-        H: Codeunit "BN Helper";
-    begin
-        H.Clean('S_INS-ROW'); H.StartWithTimeout('S_INS'); if H.Has('S_INS-ROW') then Error('the failed session''s row is there');
-    end;
-}
-
-codeunit 50124 "BN T Filtered Record"
-{
-    Subtype = Test;
-    TestPermissions = Disabled;
-    RequiredTestIsolation = Disabled;
-
-    [Test]
-    procedure Case()
-    var
-        H: Codeunit "BN Helper";
-    begin
-        H.Clean('S_INS-ROW'); H.StartFiltered('S_INS'); if H.Has('S_INS-ROW') then Error('the failed session''s row is there');
-    end;
-}
-
-codeunit 50125 "BN T No Record"
-{
-    Subtype = Test;
-    TestPermissions = Disabled;
-    RequiredTestIsolation = Disabled;
-
-    [Test]
-    procedure Case()
-    var
-        H: Codeunit "BN Helper";
-    begin
-        H.Clean('N_NOREC-ROW'); H.StartNoRecord(); if H.Has('N_NOREC-ROW') then Error('the row is there');
-    end;
-}
-
-codeunit 50126 "BN T No Error"
-{
-    Subtype = Test;
-    TestPermissions = Disabled;
-    RequiredTestIsolation = Disabled;
-
-    [Test]
-    procedure Case()
-    var
-        H: Codeunit "BN Helper";
-    begin
-        H.Clean('N_NOERROR-ROW'); H.Start('N_NOERROR'); if not H.Has('N_NOERROR-ROW') then Error('the row is gone');
+        Session.StartSession(SessionId, Codeunit::"BN W16", CompanyName(), Row);
     end;
 }
