@@ -27,7 +27,7 @@
 
 use super::*;
 use crate::permission_bulk_no_match::RecordCaller;
-use crate::state::{ReadCall, ReadSource, TxWrite, TxWriteKind};
+use crate::state::{ReadSource, TxWrite, TxWriteKind};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::value::{ReadBy, RowOrigin};
 
@@ -308,7 +308,7 @@ impl Session {
             Some(_) => lone,
         };
         // F3: one Record.Get of the row in its own company, after the lock; the other cells read nothing but the Company table:
-        // one Record.FindFirst with the filter `Name <> CompanyName()` that finds a row, for a buffer of the session's company, in the step of the lock in another company,
+        // one Record.FindFirst with the filter `Name <> CompanyName()`, for a buffer of the session's company, in the step of the lock in another company,
         // directly before it (corpus PR 2325, FailedInsertEdgeShapes.al `lockother`, `reflockother`, `OtherCompany`). Any other
         // read of it keeps main's refusal until corpus PR 2335 reads it (review of PR 10874, round 5, HIGH 2).
         let reads = &open.reads;
@@ -516,13 +516,9 @@ impl Session {
     /// the key it named, any other read without one. A GetBySystemId notes its read where it runs, for a Record and a RecordRef
     /// alike ([`Session::note_system_id_read`]). Returns whether `method` reads: then `OpenReads::in_read_method` counts it
     /// until the caller calls [`Session::left_read_method`], and the table reads it makes are its own.
-    pub(crate) fn note_open_read(&mut self, method: RecordOp, rec: &Rec, args: &[Value]) -> ReadCall {
-        let company_reads = self.tx.open.reads.company_reads;
+    pub(crate) fn note_open_read(&mut self, method: RecordOp, rec: &Rec, args: &[Value]) -> bool {
         if !Self::is_read_call(method) {
-            return ReadCall {
-                reading: false,
-                company_reads,
-            };
+            return false;
         }
         self.tx.open.reads.in_read_method += 1;
         let source = if self.through_recordref {
@@ -537,10 +533,7 @@ impl Session {
             RecordOp::Get => self.push_open_read(rec, Some(args), ReadSource::Record, false),
             _ => self.push_open_read(rec, None, source, cells_find),
         }
-        ReadCall {
-            reading: true,
-            company_reads,
-        }
+        true
     }
 
     /// Whether `rec`'s one filter is the cells' `Name <> CompanyName()` on the Company table's Name field (field 1):
@@ -569,15 +562,10 @@ impl Session {
     }
 
     /// The record method [`Session::note_open_read`] counted as reading has returned.
-    /// With its result `r`: the cells' FindFirst of the Company table found a row (`OtherCompany` returns its name); one that
-    /// found none keeps main's answer (review of PR 10874, round 6, HIGH 1).
-    pub(crate) fn left_read_method(&mut self, call: ReadCall, r: &Result<Value, Signal>) {
-        if call.reading {
-            let reads = &mut self.tx.open.reads;
-            reads.in_read_method = reads.in_read_method.saturating_sub(1);
-            if call.company_reads == 0 && reads.company_reads > 0 && !matches!(r, Ok(Value::Boolean(true))) {
-                reads.company_read_as_cells = false;
-            }
+    pub(crate) fn left_read_method(&mut self, reading: bool) {
+        if reading {
+            let running = &mut self.tx.open.reads.in_read_method;
+            *running = running.saturating_sub(1);
         }
     }
 

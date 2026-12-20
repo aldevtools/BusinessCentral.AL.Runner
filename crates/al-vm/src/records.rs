@@ -2602,7 +2602,7 @@ impl Session {
         // After the method: a `Copy` or `Clear` that replaced the state still counts on the variable.
         rec.borrow_mut().methods.note(method);
         self.tx.queue_pending = outer;
-        self.left_read_method(reading, &r);
+        self.left_read_method(reading);
         self.note_locking_read(method, rec, args, &r);
         self.guarded_body_record_op(method, rec, args, &r);
         let r = self.note_insert_buffer(method, rec, insert, r);
