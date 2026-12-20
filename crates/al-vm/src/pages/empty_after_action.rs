@@ -91,7 +91,7 @@ impl Session {
         {
             let mut s = st.borrow_mut();
             s.cursor = Cursor::None;
-            s.window = Vec::new();
+            s.window = Default::default();
             s.focus = None;
             s.focus_in_row = false;
             s.empty_after_action = true;

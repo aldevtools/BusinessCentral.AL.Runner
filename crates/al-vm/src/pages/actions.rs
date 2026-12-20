@@ -578,7 +578,7 @@ impl Session {
         let want = st.borrow_mut().go_to_want.take();
         {
             let mut s = st.borrow_mut();
-            s.window = rows;
+            s.window = rows.into();
             s.window_from_start = true;
             s.window_whole = true;
             s.window_eof = true;
@@ -1216,7 +1216,7 @@ impl Session {
                         if self.declares(st, "onaftergetrecord") || self.declares(st, "onaftergetcurrrecord") {
                             st.borrow_mut().refresh.ask();
                         } else {
-                            st.borrow_mut().window = Vec::new();
+                            st.borrow_mut().window = Default::default();
                             self.arrive(st)?;
                         }
                     } else if !held.iter().any(|k| Self::same_key(k, &key)) {
@@ -1820,7 +1820,8 @@ impl Session {
                 key,
                 stored: fields,
                 shown,
-            }];
+            }]
+            .into();
             s.window_from_start = true;
             s.settled_first_row = true;
         }
@@ -2113,7 +2114,7 @@ impl Session {
             {
                 let mut s = st.borrow_mut();
                 s.cursor = Cursor::None;
-                s.window = Vec::new();
+                s.window = Default::default();
                 s.focus = None;
                 s.focus_in_row = false;
             }
@@ -2335,7 +2336,7 @@ impl Session {
             }
             rec.borrow_mut().fields = rows[0].stored.clone().into();
             let mut s = st.borrow_mut();
-            s.window = rows;
+            s.window = rows.into();
             s.window_from_start = true;
             s.settled_first_row = true;
         } else if read_first && marked_by_action {
@@ -2351,7 +2352,7 @@ impl Session {
             back.reverse();
             back.extend(rows);
             let mut s = st.borrow_mut();
-            s.window = back;
+            s.window = back.into();
             s.window_from_start = true;
             s.window_whole = true;
             s.marked_rows_held = true;
@@ -2369,7 +2370,7 @@ impl Session {
             back.reverse();
             back.extend(rows);
             let mut s = st.borrow_mut();
-            s.window = back;
+            s.window = back.into();
             s.window_from_start = true;
             s.window_whole = true;
         } else if read_first && (self.view_changed_by_action(st) || walked_past) {
@@ -2386,14 +2387,14 @@ impl Session {
             let held = back.len() + rows.len() > Self::WINDOW;
             let mut s = st.borrow_mut();
             if held && find {
-                s.window = Vec::new();
+                s.window = Default::default();
                 s.window_from_start = false;
                 s.action_refresh_unheld = true;
             } else {
                 back.reverse();
                 back.extend(rows);
                 back.truncate(if walked_past { Self::WINDOW } else { usize::MAX });
-                s.window = back;
+                s.window = back.into();
                 s.window_from_start = true;
             }
         } else if !read_first {
@@ -2407,13 +2408,13 @@ impl Session {
             // RZ_PlainList_F_G1 `rows`). With more rows than a window what the client holds is not pinned: the next move is refused.
             let mut s = st.borrow_mut();
             if back.len() + rows.len() > Self::WINDOW {
-                s.window = Vec::new();
+                s.window = Default::default();
                 s.window_from_start = false;
                 s.validate_refresh_unheld = true;
             } else {
                 back.reverse();
                 back.extend(rows);
-                s.window = back;
+                s.window = back.into();
                 s.window_from_start = true;
             }
         }
@@ -2745,7 +2746,7 @@ impl Session {
                     "CurrPage.Update after the view left the current row, with rows before the first one read (not pinned)",
                 );
             }
-            st.borrow_mut().window = forward;
+            st.borrow_mut().window = forward.into();
             st.borrow_mut().window_from_start = true;
             st.borrow_mut().window_eof = true;
             st.borrow_mut().refresh.cancel();
@@ -2760,7 +2761,7 @@ impl Session {
             // corpus:"LT AI List Update Order"/Same_Nav_OnOpenRow: a First right after this on the first row reads nothing (see `rows.rs`).
             st.borrow_mut().settled_first_row = before.is_empty() && self.declares(st, "onnextrecord");
             before.extend(forward);
-            st.borrow_mut().window = before;
+            st.borrow_mut().window = before.into();
             st.borrow_mut().window_from_start = true;
             st.borrow_mut().refresh.cancel();
             return self.sync_parts(st);
@@ -2783,7 +2784,7 @@ impl Session {
         // corpus:"LT AI List Update Order"/Same_NavCurr_OnOpenRow: a First right after this on the first row reads nothing (see `rows.rs`).
         st.borrow_mut().settled_first_row = before.is_empty() && self.declares(st, "onnextrecord");
         before.extend(forward);
-        st.borrow_mut().window = before;
+        st.borrow_mut().window = before.into();
         st.borrow_mut().window_from_start = true;
         st.borrow_mut().refresh.cancel();
         self.sync_parts(st)
@@ -3204,7 +3205,7 @@ impl Session {
     /// one row while the view holds more is refused.
     pub(super) fn settle_gone_row_with_find(&mut self, st: &St, rec: &Rec) -> Result<(), Signal> {
         let gone = self.row_key(rec)?;
-        let window = st.borrow().window.clone();
+        let window = st.borrow().window.to_vec();
         let at = window.iter().position(|w| Self::same_key(&w.key, &gone));
         if window.len() > 1 {
             let Some(at) = at else {
@@ -3221,7 +3222,7 @@ impl Session {
             if !self.nav_find(st, "=")? {
                 return unsupported("OnFindRecord does not find the row the client settled on");
             }
-            st.borrow_mut().window = Vec::new();
+            st.borrow_mut().window = Default::default();
             st.borrow_mut().window_from_start = false;
             st.borrow_mut().cursor = Cursor::Row;
             let r = self.arrive(st);
@@ -3242,7 +3243,7 @@ impl Session {
         let fresh = self.initial_fields(table);
         rec.borrow_mut().fields = fresh;
         st.borrow_mut().cursor = Cursor::None;
-        st.borrow_mut().window = Vec::new();
+        st.borrow_mut().window = Default::default();
         st.borrow_mut().window_from_start = false;
         self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
         self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
