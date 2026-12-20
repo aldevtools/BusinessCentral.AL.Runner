@@ -647,28 +647,31 @@ pub(super) fn callees_with_calls_are(
     })
 }
 
-/// As `callees_are`, and a callee may also be the shared trace's Add (`trace_log_routine`).
+/// As `callees_are`, and a callee may also be the shared trace's Add (`trace_log_routine`; `page_tables` are the tables the
+/// rule's pages read).
 pub(super) fn callees_are_or_trace(
-    engine: &crate::Engine,
+    sess: &crate::Session,
+    page_tables: &[usize],
     callees: &Callees,
     want: &[&str],
     names: &mut Names,
 ) -> bool {
     callees
         .iter()
-        .all(|c| trace_log_routine(engine, c.0, c.1) || callees_are(engine, &vec![*c], want, names))
+        .all(|c| trace_log_routine(sess, c.0, c.1, page_tables) || callees_are(&sess.engine, &vec![*c], want, names))
 }
 
-/// As `callees_with_calls_are`, and a callee may also be the shared trace's Add (`trace_log_routine`).
+/// As `callees_with_calls_are`, and a callee may also be the shared trace's Add (`trace_log_routine`; `page_tables` as there).
 pub(super) fn callees_with_calls_or_trace_are(
-    engine: &crate::Engine,
+    sess: &crate::Session,
+    page_tables: &[usize],
     callees: &Callees,
     want: &[&str],
     names: &mut Names,
 ) -> bool {
-    callees
-        .iter()
-        .all(|c| trace_log_routine(engine, c.0, c.1) || callees_with_calls_are(engine, &vec![*c], want, names))
+    callees.iter().all(|c| {
+        trace_log_routine(sess, c.0, c.1, page_tables) || callees_with_calls_are(&sess.engine, &vec![*c], want, names)
+    })
 }
 
 /// As `callees_are`, and the procedures they call, at any depth, each once: every one reads as one of `want` and its object

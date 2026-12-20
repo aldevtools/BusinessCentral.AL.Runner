@@ -23,6 +23,7 @@
 //! `post_left_new_line.rs`, `end_move_no_read.rs`, `hidden_part_journal.rs` and
 //! `list_factbox_new_line.rs`.
 
+use super::pinned_body::table_lines;
 use super::*;
 use crate::pages::state::PreviousOnTopRow;
 use al_builtins::builtin_id::ids;
@@ -915,9 +916,15 @@ pub(super) fn rec_text_log_call(program: &ir::Program, object: usize, e: &ir::Ex
 
 /// As `rec_text_log_call`, and the procedure may also be the shared trace's Add (`trace_log_routine`): the log call of the
 /// pages of corpus:"LT FB Tests" (LTFBLog.Codeunit.al:61, :89, :99 at corpus b9d177abd).
-pub(super) fn rec_text_or_trace_log_call(engine: &crate::Engine, object: usize, e: &ir::Expr) -> bool {
-    rec_log_call(&engine.program, object, e, &|callee, routine| {
-        text_log_routine(&engine.program, callee, routine) || trace_log_routine(engine, callee, routine)
+pub(super) fn rec_text_or_trace_log_call(
+    sess: &crate::Session,
+    object: usize,
+    e: &ir::Expr,
+    page_tables: &[usize],
+) -> bool {
+    let program = &sess.engine.program;
+    rec_log_call(program, object, e, &|callee, routine| {
+        text_log_routine(program, callee, routine) || trace_log_routine(sess, callee, routine, page_tables)
     })
 }
 
@@ -1002,15 +1009,32 @@ pub(super) fn text_log_routine(program: &ir::Program, callee: usize, routine: us
         })
 }
 
-/// Routine `routine` of `callee` is the Add of a trace codeunit that keeps its lines in a list (the shared "SH Trace"/Add,
-/// SHTrace.Codeunit.al): one Text value parameter, one local record variable of a table without a trigger, no return value,
-/// no attribute, and exactly two statements: `<List of [Text] global>.Add(<parameter>)`, then
-/// `if <Boolean global> then begin <local>.<field> := CopyStr(<parameter>, 1, <constant>); <local>.Insert(); end;`. Neither
-/// the codeunit nor the table has a subscriber. What it does to its own list and to a table no page of the pins reads cannot
-/// change what a page shows: the pins that call it are the corpus cases of the issue 11008 (PGORLogH.Codeunit.al:540,
-/// OpenNewTempOnOpenPageRow.al:348, PGR7820Log.Codeunit.al:146, ListValidateViewReads.al:443, LTFBLog.Codeunit.al:136 at corpus
-/// b9d177abd), which have the same asserts as the private log they replaced.
-pub(super) fn trace_log_routine(engine: &crate::Engine, callee: usize, routine: usize) -> bool {
+/// The declaration of the shared trace's entry table, as `table_lines` writes it (SHTrace.Codeunit.al, table "SH Trace Entry",
+/// at corpus b9d177abd): an AutoIncrement Integer field, the Text[250] field the trace's Add assigns, and the clustered key on
+/// the first.
+const TRACE_ENTRY_TABLE: &[&str] = &[
+    "DataClassification = SystemMetadata",
+    "field 1 \"Seq\": Integer AutoIncrement",
+    "field 2 \"Line\": Text[250]",
+    "key \"Seq\" {Clustered=true}",
+];
+
+/// Routine `routine` of `callee` is the Add of the shared trace codeunit, as the corpus declares it (SHTrace.Codeunit.al:
+/// codeunit "SH Trace" and its Add, :48-56, at corpus b9d177abd), compared by structure and not by id or name: a SingleInstance
+/// codeunit with a compiled Add of one Text value parameter, one local record variable, no return value, no attribute,
+/// exactly two statements: `<List of [Text] global>.Add(<parameter>)`, then
+/// `if <Boolean global> then begin <local>.<field> := CopyStr(<parameter>, 1, <length of the field>); <local>.Insert(); end;`.
+/// The local's table is declared as the trace's entry table (`TRACE_ENTRY_TABLE`: key, AutoIncrement, the assigned field and
+/// its length), is none of `page_tables` (the tables the rule's pages read: source, part, header, lookup) and neither it nor the
+/// codeunit has a subscriber.
+/// The Boolean is off now: a run-time read of the global of the codeunit's single instance in session `sess` (none made yet is
+/// the default, off). No case of the pinned corpus turns it on (no `WriteTable(true)` outside the trace's own text, corpus
+/// b9d177abd), so a run with it on keeps the answer of main. With it off the call changes nothing a page shows: the pins that
+/// call it are the corpus cases of the issue 11008 (PGORLogH.Codeunit.al:540, OpenNewTempOnOpenPageRow.al:348,
+/// PGR7820Log.Codeunit.al:146, ListValidateViewReads.al:443, LTFBLog.Codeunit.al:136 at corpus b9d177abd), which have the same
+/// asserts as the private log they replaced.
+pub(super) fn trace_log_routine(sess: &crate::Session, callee: usize, routine: usize, page_tables: &[usize]) -> bool {
+    let engine = &sess.engine;
     let program = &engine.program;
     let o = &program.objects[callee];
     let Some(r) = o.routines.get(routine) else {
@@ -1018,6 +1042,7 @@ pub(super) fn trace_log_routine(engine: &crate::Engine, callee: usize, routine: 
     };
     let plain = o.kind == ir::ObjKind::Codeunit
         && !o.uncompiled
+        && engine.object_facts[callee].single_instance
         && !r.is_trigger
         && r.ret.is_none()
         && r.attributes.is_empty()
@@ -1040,14 +1065,14 @@ pub(super) fn trace_log_routine(engine: &crate::Engine, callee: usize, routine: 
             args: add_args,
             ..
         }),
-        ir::Stmt::If(cond, then, otherwise),
+        ir::Stmt::If(ir::Expr::Load(ir::Place::Global(on)), then, otherwise),
     ] = stmts.as_slice()
     else {
         return false;
     };
     let then = without_pos(then);
     let [
-        ir::Stmt::Assign(ir::Place::Field(base, _), copy),
+        ir::Stmt::Assign(ir::Place::Field(base, field), copy),
         ir::Stmt::Expr(ir::Expr::Builtin {
             id: insert,
             receiver: Some(rec),
@@ -1058,26 +1083,46 @@ pub(super) fn trace_log_routine(engine: &crate::Engine, callee: usize, routine: 
     else {
         return false;
     };
+    // The assigned field is a Text of the length the CopyStr constant cuts to.
+    let length = |t: &ir::Object| match t.table.as_ref().and_then(|t| t.fields.get(*field)).map(|f| &f.ty) {
+        Some(RtType::Text(Some(n))) => i32::try_from(*n).ok(),
+        _ => None,
+    };
     plain
         && *add == ids::LIST_ADD_1
         && matches!(&**list, ir::Arg::Ref(ir::Place::Global(g)) if global(*g, |t| matches!(t, RtType::List(i) if matches!(**i, RtType::Text(_)))))
         && matches!(add_args.as_slice(), [ir::Arg::Value(e)] if param(e))
-        && matches!(cond, ir::Expr::Load(ir::Place::Global(g)) if global(*g, |t| matches!(t, RtType::Boolean)))
+        && global(*on, |t| matches!(t, RtType::Boolean))
         && otherwise.is_empty()
         && matches!(**base, ir::Place::Local(1))
         && matches!(copy.unconverted(), ir::Expr::Builtin { id, receiver: None, args, .. }
             if *id == ids::TEXT_COPYSTR_1
-                && matches!(args.as_slice(), [ir::Arg::Value(e), one, ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(_)))]
-                    if param(e) && int(one, 1)))
+                && matches!(args.as_slice(), [ir::Arg::Value(e), one, ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(n)))]
+                    if param(e) && int(one, 1) && Some(*n) == length(&program.objects[table])))
         && *insert == ids::RECORD_INSERT_1
         && matches!(&**rec, ir::Arg::Ref(ir::Place::Local(1)))
         && insert_args.is_empty()
-        && program
-            .objects
-            .get(table)
-            .is_some_and(|t| t.table.is_some() && !t.routines.iter().any(|r| r.is_trigger))
+        && !page_tables.contains(&table)
+        && table_lines(program, table, &mut Vec::new())
+            .is_some_and(|l| l.iter().map(String::as_str).eq(TRACE_ENTRY_TABLE.iter().copied()))
         && !engine.events.any_subscriber_of(callee)
         && !engine.events.any_subscriber_of(table)
+        && trace_is_off(sess, callee, *on)
+}
+
+/// Global `slot` of codeunit `object`, a Boolean, is false in the session's single instance of it; a codeunit with no instance
+/// yet has the default, false. False for a value carried over from another test codeunit that no code of this session has
+/// claimed yet, and for an instance that is borrowed now (the value cannot be read).
+fn trace_is_off(sess: &crate::Session, object: usize, slot: usize) -> bool {
+    if sess.singles_unclaimed.contains(&object) {
+        return false;
+    }
+    match sess.singletons.get(&object) {
+        None => true,
+        Some(i) => i
+            .try_borrow()
+            .is_ok_and(|i| matches!(i.globals.get(slot), Some(Value::Boolean(false)))),
+    }
 }
 
 /// Whether trigger `name` (routine `r`) of page `object` has the body the pages of the close-errors fixtures give it

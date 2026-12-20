@@ -239,10 +239,8 @@ impl Session {
         }
         let host_table = self.page_rec(host).borrow().table as usize;
         let part_table = rec.borrow().table as usize;
-        let engine = self.engine();
-        let original = Self::refresh_code_is(&engine, host, c, st, host_table, part_table, &ORIGINAL_CELL);
-        let standalone = Self::refresh_code_is(&engine, host, c, st, host_table, part_table, &STANDALONE_CELL);
-        drop(engine);
+        let original = self.refresh_code_is(host, c, st, host_table, part_table, &ORIGINAL_CELL);
+        let standalone = self.refresh_code_is(host, c, st, host_table, part_table, &STANDALONE_CELL);
         if let (false, false) = (original, standalone) {
             return Ok(None);
         }
@@ -269,15 +267,9 @@ impl Session {
     }
 
     /// One exact body/property cell, with fresh body-call and name bindings.
-    fn refresh_code_is(
-        engine: &Engine,
-        host: &St,
-        c: usize,
-        st: &St,
-        host_table: usize,
-        part_table: usize,
-        cell: &Cell,
-    ) -> bool {
+    fn refresh_code_is(&self, host: &St, c: usize, st: &St, host_table: usize, part_table: usize, cell: &Cell) -> bool {
+        let engine_arc = self.engine();
+        let engine = &*engine_arc;
         let host_object = host.borrow().object as usize;
         let part_object = st.borrow().object as usize;
         let mut callees = Callees::new();
@@ -288,7 +280,7 @@ impl Session {
             && names.bound('P') == Some(engine.program.objects[part_object].name.as_str())
             && table_is(engine, host_table, HEADER_TABLE, &mut callees, &mut names)
             && table_is(engine, part_table, LINE_TABLE, &mut callees, &mut names)
-            && callees_are_or_trace(engine, &callees, LOG_ADD, &mut names)
+            && callees_are_or_trace(self, &[host_table, part_table], &callees, LOG_ADD, &mut names)
             && no_update_propagation_both
     }
 

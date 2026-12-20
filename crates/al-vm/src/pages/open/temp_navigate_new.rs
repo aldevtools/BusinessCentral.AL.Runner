@@ -66,7 +66,7 @@ impl Session {
         let table = self.table(&rec)?.object as usize;
         Ok(!engine.events.any_subscriber_of(object)
             && !engine.events.any_subscriber_of(table)
-            && measured_page_code(&engine, object, table)
+            && measured_page_code(self, object, table)
             && measured_table(&engine.program, table))
     }
 
@@ -218,8 +218,8 @@ fn opens_on_row(page_type: &al_ir::PageType, temporary: bool) -> bool {
 /// - OnOpenPage present (`inserts_rows`); OnNewRecord, OnAfterGetCurrRecord and OnClosePage that only call procedures which
 ///   change their own variables, with arguments that read (`only_calls`); OnInsertRecord and OnModifyRecord the same, then
 ///   `exit(true)`; no other trigger.
-fn measured_page_code(engine: &crate::Engine, object: usize, table: usize) -> bool {
-    let program = &engine.program;
+fn measured_page_code(sess: &crate::Session, object: usize, table: usize) -> bool {
+    let program = &sess.engine.program;
     let o = &program.objects[object];
     let (Some(page), Some(rec)) = (o.page.as_ref(), o.rec_slot) else {
         return false;
@@ -238,10 +238,10 @@ fn measured_page_code(engine: &crate::Engine, object: usize, table: usize) -> bo
         let b = body(*r);
         match name.to_ascii_lowercase().as_str() {
             "onopenpage" => inserts_rows(&b, rec, nav_temp, &page_var),
-            "onnewrecord" | "onaftergetcurrrecord" | "onclosepage" => only_calls(engine, &b),
+            "onnewrecord" | "onaftergetcurrrecord" | "onclosepage" => only_calls(sess, table, &b),
             "oninsertrecord" | "onmodifyrecord" => match b.split_last() {
                 Some((ir::Stmt::Exit(Some(ir::Expr::Const(ir::Const::Boolean(true)))), calls)) => {
-                    only_calls(engine, calls)
+                    only_calls(sess, table, calls)
                 }
                 _ => false,
             },
@@ -403,10 +403,12 @@ fn inserts_rows(stmts: &[&ir::Stmt], rec: usize, nav_temp: bool, page_var: &dyn 
 }
 
 /// The logging triggers of pages 64864, 64867 and 64868 (`Log.Add('C:' + Rec.Label)`): each statement a call of a procedure
-/// without attributes (so no event publisher) whose statements only assign to its own variables (`own_variable`; the log's
-/// Add, :56), every argument and the instance read only.
-fn only_calls(engine: &crate::Engine, stmts: &[&ir::Stmt]) -> bool {
-    let program = &engine.program;
+/// without attributes (so no event publisher), every argument and the instance read only, and the procedure is one of two:
+/// the private log's Add, whose statements only assign to its own variables (`own_variable`; :56), or the shared trace's Add
+/// (`trace_log_routine`: it adds the line to a list of its own and, with its Boolean on, inserts a row into the trace's entry
+/// table, which is not `table`, the page's source table; the Boolean is read off now).
+fn only_calls(sess: &crate::Session, table: usize, stmts: &[&ir::Stmt]) -> bool {
+    let program = &sess.engine.program;
     stmts.iter().all(|s| match s {
         ir::Stmt::Expr(ir::Expr::Call {
             object,
@@ -428,7 +430,7 @@ fn only_calls(engine: &crate::Engine, stmts: &[&ir::Stmt]) -> bool {
                                 .all(|s| matches!(s, ir::Stmt::Assign(p, e) if own_variable(o, p) && reads(e)))
                     })
                     // The shared trace's Add (PGORLogH.Codeunit.al:540, OpenNewTempOnOpenPageRow.al:348 at corpus b9d177abd).
-                    || trace_log_routine(engine, *object, *routine)
+                    || trace_log_routine(sess, *object, *routine, &[table])
         }
         _ => false,
     })

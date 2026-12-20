@@ -327,6 +327,8 @@ impl Session {
             return false;
         }
         let mut compared = vec![host, table];
+        // The tables the pages read (`trace_log_routine`): the host's, each part's and each table of the set.
+        let mut page_tables = vec![table];
         for &(control, lines, code) in &set.parts {
             let Some(part) = page
                 .controls
@@ -342,6 +344,7 @@ impl Session {
                 return false;
             }
             compared.push(part);
+            page_tables.extend(super::pinned_body::page_table(program, part));
         }
         for &(slot, lines) in set.tables {
             let Some(o) = named(program, ir::ObjKind::Table, names.bound(slot)) else {
@@ -352,6 +355,7 @@ impl Session {
             {
                 return false;
             }
+            page_tables.push(o);
         }
         let task = names.bound('N').and_then(|n| n.parse::<u32>().ok()).and_then(|id| {
             program
@@ -387,7 +391,7 @@ impl Session {
         }
         callees.iter().all(|&(o, r)| {
             if Some(o) == traced {
-                return trace_log_routine(&engine, o, r);
+                return trace_log_routine(self, o, r, &page_tables);
             }
             compared.contains(&o)
                 || CODED_OUTSIDE.iter().any(|&(object, routine)| {
