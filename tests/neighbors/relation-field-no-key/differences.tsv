@@ -1,8 +1,19 @@
 # key	entry
-# Main refused RelationFieldNo of a TableRelation without a field for a source field inside its own (Code[20], Integer) key or
-# its whole Code[20] key. Head answers 0 for the shapes corpus PR 1688 measured, through the assumption. The other inside-key
-# shapes stay refused on both.
-NB RFN Tests::Measured_FirstOfOwnCodeIntKey	ASSUMED relation-field-no-key-shapes (corpus PR 1688, FieldTable_NoField_SourceFirstOfCodeIntegerKey)
-NB RFN Tests::Measured_FirstOfOwnCodeIntKeyNotBlank	ASSUMED relation-field-no-key-shapes (corpus PR 1688, FieldTable_NoField_SourceFirstOfCodeIntegerKeyNotBlank)
-NB RFN Tests::Measured_SecondOfOwnCodeIntKey	ASSUMED relation-field-no-key-shapes (corpus PR 1688, FieldTable_NoField_SourceSecondOfCodeIntegerKey)
-NB RFN Tests::Measured_WholeOwnKey	ASSUMED relation-field-no-key-shapes (corpus PR 1688, FieldTable_NoField_SourceIsWholeCodeKey)
+# Main's flagged shapes keep their answer under this entry (main had them under its key-shapes and source-lengths entries); a shape main refused keeps main's refusal unless a measured family of the cited probe holds every fact of the read.
+NB RFN Tests::Measured_CodeToIntCode	ASSUMED relation-field-no-without-field (corpus PRs 1546 and 1688; main served it under the old entry)
+NB RFN Tests::Measured_CodeToCodeInt	ASSUMED relation-field-no-without-field (corpus PRs 1546 and 1688; main served it under the old entry)
+NB RFN Tests::Measured_IntToIntCode	ASSUMED relation-field-no-without-field (corpus PRs 1546 and 1688; main served it under the old entry)
+NB RFN Tests::Measured_IntToCodeInt	ASSUMED relation-field-no-without-field (corpus PRs 1546 and 1688; main served it under the old entry)
+NB RFN Tests::Measured_CodeToCodeText	ASSUMED relation-field-no-without-field (corpus PRs 1546 and 1688; main served it under the old entry)
+NB RFN Tests::Measured_InsideOwnIntCodeKey	ASSUMED relation-field-no-without-field (corpus PRs 1546 and 1688; main served it under the old entry)
+NB RFN Tests::Measured_CodeToIntCode_FindFirst	ASSUMED relation-field-no-without-field (corpus PRs 1546 and 1688; main served it under the old entry)
+NB RFN Tests::Measured_FirstOfOwnCodeIntKey	ASSUMED relation-field-no-without-field (corpus PRs 1546 and 1688; main served it under the old entry)
+NB RFN Tests::Measured_FirstOfOwnCodeIntKeyNotBlank	ASSUMED relation-field-no-without-field (corpus PRs 1546 and 1688; main served it under the old entry)
+NB RFN Tests::Measured_SecondOfOwnCodeIntKey	ASSUMED relation-field-no-without-field (corpus PRs 1546 and 1688; main served it under the old entry)
+NB RFN Tests::Measured_WholeOwnKey	ASSUMED relation-field-no-without-field (corpus PRs 1546 and 1688; main served it under the old entry)
+NB RFN Tests::Assumed_CodeToIntCodeNotBlank	ASSUMED relation-field-no-without-field (corpus PRs 1546 and 1688; main served it under the old entry)
+NB RFN Tests::Shape_BigIntegerToIntCode	ASSUMED relation-field-no-without-field,ran-after-refused-step (corpus PR 2324)
+NB RFN Tests::Rule_SourceKeyOnId_CodeToIntCode	ASSUMED relation-field-no-without-field (corpus PRs 1546 and 1688; main served it under the old entry)
+NB RFN Tests::Rule_SourceKeyOnId_IntToCodeInt	ASSUMED relation-field-no-without-field (corpus PRs 1546 and 1688; main served it under the old entry)
+NB RFN Tests::Rule_WholeOwnIntKey	ASSUMED relation-field-no-without-field (corpus PRs 1546 and 1688; main served it under the old entry)
+NB RFN Tests::Rule_OutsideCodeIntKeyIntToOneCode	ASSUMED relation-field-no-without-field,ran-after-refused-step (corpus PR 2324, run 49773946017 at 42c75fba: FieldRelationFieldNoTypePairs.al:1976, FieldTable_Type_Integer cell integer_code20, an Integer field outside its key onto a table of the same app keyed by one Code[20] field)

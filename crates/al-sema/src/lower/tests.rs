@@ -1408,6 +1408,49 @@ fn a_relation_a_table_extension_sets_by_modify_resolves_in_the_extensions_app() 
     assert_eq!(target, Some(Some(50101)), "{:?}", code.relation_arms);
 }
 
+/// A relation that a `modify` block set is marked so, by one block or by two or more, in the program a table is lowered into and in
+/// the one it is linked into: the Field platform table reads the mark.
+#[test]
+fn a_relation_a_table_extension_adds_by_modify_is_marked_in_the_lowered_program() {
+    use crate::workspace::AppKind;
+    let src = |id: &str, deps: &[&str], text: &str| AppSource {
+        id: id.into(),
+        name: id.into(),
+        dependencies: deps.iter().map(|d| d.to_string()).collect(),
+        files: vec![(format!("{id}.al"), text.to_string())],
+    };
+    let base = src(
+        "base",
+        &[],
+        "table 50100 Target { fields { field(1; Code; Code[10]) { } } keys { key(PK; Code) { } } } \
+         table 50101 Source { fields { field(1; Id; Integer) { } field(2; Ref; Code[10]) { } \
+             field(3; Own; Code[10]) { TableRelation = Target; } field(4; Twice; Code[10]) { } } keys { key(PK; Id) { } } }",
+    );
+    let main = src(
+        "main",
+        &["base"],
+        "table 50110 Other { fields { field(1; Code; Code[10]) { } } keys { key(PK; Code) { } } } \
+         tableextension 50111 SourceExt extends Source { fields { modify(Ref) { TableRelation = Other; } \
+             modify(Twice) { TableRelation = Other; } } } \
+         tableextension 50113 SourceExtTwo extends Source { fields { modify(Twice) { TableRelation = Other; } } } \
+         codeunit 50112 C { procedure P() var S: Record Source; begin S.Validate(Ref, 'A'); end; }",
+    );
+    let ws = Workspace::load_apps(
+        vec![main, base],
+        vec![AppKind::Workspace, AppKind::Dependency],
+        &Default::default(),
+    );
+    let members = crate::members::build(&ws);
+    let checked = crate::check::check(&ws, &members, &al_builtins::catalog::Catalog::load());
+    let l = lower_with_positions(&ws, &members, &checked, false);
+    let source = l.program.objects.iter().find(|o| o.name == "Source").expect("compiled");
+    let fields = &source.table.as_ref().unwrap().fields;
+    let field = |name: &str| fields.iter().find(|f| f.name == name).unwrap();
+    assert_eq!(field("Ref").relation_set_by, ir::RelationSetBy::OneModify);
+    assert_eq!(field("Own").relation_set_by, ir::RelationSetBy::Declaration);
+    assert_eq!(field("Twice").relation_set_by, ir::RelationSetBy::SeveralModifies);
+}
+
 // Base Application's `AdjustAddReportingCurrency.Report.al` declares
 // `dataitem(Integer; System.Utilities.Integer)`: a data item whose table is written with its namespace.
 #[test]

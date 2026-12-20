@@ -49,19 +49,19 @@ codeunit 50250 "NB SL Tests"
     end;
 
     [Test]
-    procedure NotMeasured_FlowFilter40()
+    procedure Rule_FlowFilter40()
     begin
         Check(20, Database::"NB SL Target", 0);
     end;
 
     [Test]
-    procedure NotMeasured_Normal50Where()
+    procedure Rule_Normal50Where()
     begin
         Check(21, Database::"NB SL Target", 0);
     end;
 
     [Test]
-    procedure NotMeasured_FlowFilter2048NotBlank()
+    procedure Rule_FlowFilter2048NotBlank()
     begin
         Check(22, Database::"NB SL Target", 0);
     end;
