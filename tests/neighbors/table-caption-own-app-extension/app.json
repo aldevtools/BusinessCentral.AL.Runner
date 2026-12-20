@@ -2,7 +2,7 @@
   "id": "b3c9e4a1-7f2d-4c58-9a61-2d4e8f0a6c51",
   "name": "Table Caption Own Probe",
   "publisher": "alrunner",
-  "version": "1.0.0.2",
+  "version": "1.0.0.3",
   "brief": "Own-app table extension caption measurement probe",
   "description": "",
   "privacyStatement": "",
@@ -22,6 +22,12 @@
       "name": "Table Caption Own Probe No File",
       "publisher": "alrunner",
       "version": "1.0.0.0"
+    },
+    {
+      "id": "2a7c4e91-6b3d-4f58-9c0a-7e1d5f2b8a34",
+      "name": "Table Caption Own Probe Foreign",
+      "publisher": "alrunner",
+      "version": "1.0.0.0"
     }
   ],
   "screenshots": [],
@@ -31,6 +37,10 @@
     {
       "from": 51850,
       "to": 51879
+    },
+    {
+      "from": 53700,
+      "to": 53719
     }
   ],
   "resourceExposurePolicy": {

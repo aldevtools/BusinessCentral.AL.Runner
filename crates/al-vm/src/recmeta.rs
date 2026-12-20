@@ -2877,7 +2877,6 @@ pub(crate) enum ExprCaption {
     Plain,
 }
 
-/// The reading of a CaptionClass expression's result `class`.
 impl Session {
     /// The `TableCaption` value: the caption the measured own-app extension reader gives.
     fn table_caption_value(&self, t: &TableDef) -> Result<Value, Signal> {
@@ -2886,6 +2885,7 @@ impl Session {
     }
 }
 
+/// The reading of a CaptionClass expression's result `class`.
 pub(crate) fn expression_class(class: &str) -> ExprCaption {
     match class.split_once(',') {
         _ if class.is_empty() => ExprCaption::FieldCaption,

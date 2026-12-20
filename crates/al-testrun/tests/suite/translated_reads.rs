@@ -1051,8 +1051,8 @@ fn an_option_without_a_unit_of_an_extended_table_keeps_its_caption() {
 /// Caption or CaptionML, takes its caption from the owning app's translation unit. Table 308 "No. Series" (Business
 /// Foundation) is extended by that app's own legacy tableextension 308 and reads `Nummernserie` from the app's de-DE unit
 /// `Table 1351594800 - Property 2879900210`. An extension from another app that declares no caption leaves the owning app's
-/// unit (assumption `xliff-foreign-extension-base-unit`; measured on BC 27.6, Culture Probe P41BaseCaptionForeignExtension,
-/// reproduced by tests/neighbors/table-caption-own-app-extension).
+/// unit (assumption `xliff-foreign-extension-base-unit`; measured on BC 27.6, Culture Probe P41BaseCaptionForeignExtension;
+/// tests/neighbors/table-caption-own-app-extension covers the same shape in the runner).
 const OWN_EXT_APP: &str = r#"
 table 50830 "ALR Own Captioned"
 {
@@ -1091,6 +1091,66 @@ table 50852 "ALR Two Foreign Captioned"
     fields { field(1; "No."; Code[20]) { } }
     keys { key(PK; "No") { } }
 }
+table 50900 "ALR Three Own Captioned"
+{
+    Caption = 'Three Own Captioned';
+    fields { field(1; "No."; Code[20]) { } }
+    keys { key(PK; "No") { } }
+}
+tableextension 50910 "ALR Three Own Ext A" extends "ALR Three Own Captioned"
+{
+}
+tableextension 50911 "ALR Three Own Ext B" extends "ALR Three Own Captioned"
+{
+}
+tableextension 50912 "ALR Three Own Ext C" extends "ALR Three Own Captioned"
+{
+}
+table 50901 "ALR Mixed Own First Captioned"
+{
+    Caption = 'Mixed Own First Captioned';
+    fields { field(1; "No."; Code[20]) { } }
+    keys { key(PK; "No") { } }
+}
+tableextension 50913 "ALR Mixed Own First Own Ext" extends "ALR Mixed Own First Captioned"
+{
+}
+table 50902 "ALR Mixed Foreign Capt"
+{
+    Caption = 'Mixed Foreign First Captioned';
+    fields { field(1; "No."; Code[20]) { } }
+    keys { key(PK; "No") { } }
+}
+tableextension 50914 "ALR Mixed Foreign Own Ext" extends "ALR Mixed Foreign Capt"
+{
+}
+table 50903 "ALR Own Two Foreign Capt"
+{
+    Caption = 'Own And Two Foreign Captioned';
+    fields { field(1; "No."; Code[20]) { } }
+    keys { key(PK; "No") { } }
+}
+tableextension 50915 "ALR Own Two Foreign Own Ext" extends "ALR Own Two Foreign Capt"
+{
+}
+table 50904 "ALR Two Foreign Apps Captioned"
+{
+    Caption = 'Two Foreign Apps Captioned';
+    fields { field(1; "No."; Code[20]) { } }
+    keys { key(PK; "No") { } }
+}
+table 50905 "ALR Three Foreign One App"
+{
+    Caption = 'Three Foreign One App Captioned';
+    fields { field(1; "No."; Code[20]) { } }
+    keys { key(PK; "No") { } }
+}
+table 50906 "ALR Three Foreign Two Apps"
+{
+    Caption = 'Three Foreign Two Apps Captioned';
+    fields { field(1; "No."; Code[20]) { } }
+    keys { key(PK; "No") { } }
+}
 "#;
 
 const OWN_EXT_FOREIGN_APP: &str = r#"
@@ -1105,6 +1165,45 @@ tableextension 50854 "ALR Two Foreign Ext A" extends "ALR Two Foreign Captioned"
 {
 }
 tableextension 50855 "ALR Two Foreign Ext B" extends "ALR Two Foreign Captioned"
+{
+}
+tableextension 50927 "ALR Mixed Own First F Ext" extends "ALR Mixed Own First Captioned"
+{
+}
+tableextension 50928 "ALR Mixed Foreign F Ext" extends "ALR Mixed Foreign Capt"
+{
+}
+tableextension 50920 "ALR Two Foreign Apps F Ext" extends "ALR Two Foreign Apps Captioned"
+{
+}
+tableextension 50921 "ALR Own Two Foreign F Ext" extends "ALR Own Two Foreign Capt"
+{
+}
+tableextension 50922 "ALR Three Frgn One App A" extends "ALR Three Foreign One App"
+{
+}
+tableextension 50923 "ALR Three Frgn One App B" extends "ALR Three Foreign One App"
+{
+}
+tableextension 50924 "ALR Three Frgn One App C" extends "ALR Three Foreign One App"
+{
+}
+tableextension 50925 "ALR Three Frgn Two Apps A" extends "ALR Three Foreign Two Apps"
+{
+}
+tableextension 50926 "ALR Three Frgn Two Apps B" extends "ALR Three Foreign Two Apps"
+{
+}
+"#;
+
+const OWN_EXT_FOREIGN2_APP: &str = r#"
+tableextension 50930 "ALR Two Frgn Apps F2 Ext" extends "ALR Two Foreign Apps Captioned"
+{
+}
+tableextension 50931 "ALR Own Two Frgn F2 Ext" extends "ALR Own Two Foreign Capt"
+{
+}
+tableextension 50932 "ALR Three Frgn Two F2 Ext" extends "ALR Three Foreign Two Apps"
 {
 }
 "#;
@@ -1187,6 +1286,206 @@ codeunit 50834 "ALR Own Caption Tests"
     end;
 
     [Test]
+    procedure OwnAppExtension_ThreeExtensions_TableCaption_German()
+    var
+        R: Record "ALR Three Own Captioned";
+        Observed: Text;
+    begin
+        GlobalLanguage(1031);
+        Observed := R.TableCaption();
+        GlobalLanguage(1033);
+        Error('%1', Observed);
+    end;
+
+    [Test]
+    procedure OwnAppExtension_ThreeExtensions_RecordRefCaption_German()
+    var
+        RecRef: RecordRef;
+        Observed: Text;
+    begin
+        RecRef.Open(DATABASE::"ALR Three Own Captioned");
+        GlobalLanguage(1031);
+        Observed := RecRef.Caption();
+        GlobalLanguage(1033);
+        Error('%1', Observed);
+    end;
+
+    [Test]
+    procedure MixedOwnFirst_TableCaption_German()
+    var
+        R: Record "ALR Mixed Own First Captioned";
+        Observed: Text;
+    begin
+        GlobalLanguage(1031);
+        Observed := R.TableCaption();
+        GlobalLanguage(1033);
+        Error('%1', Observed);
+    end;
+
+    [Test]
+    procedure MixedOwnFirst_RecordRefCaption_German()
+    var
+        RecRef: RecordRef;
+        Observed: Text;
+    begin
+        RecRef.Open(DATABASE::"ALR Mixed Own First Captioned");
+        GlobalLanguage(1031);
+        Observed := RecRef.Caption();
+        GlobalLanguage(1033);
+        Error('%1', Observed);
+    end;
+
+    [Test]
+    procedure MixedForeignFirst_TableCaption_German()
+    var
+        R: Record "ALR Mixed Foreign Capt";
+        Observed: Text;
+    begin
+        GlobalLanguage(1031);
+        Observed := R.TableCaption();
+        GlobalLanguage(1033);
+        Error('%1', Observed);
+    end;
+
+    [Test]
+    procedure MixedForeignFirst_RecordRefCaption_German()
+    var
+        RecRef: RecordRef;
+        Observed: Text;
+    begin
+        RecRef.Open(DATABASE::"ALR Mixed Foreign Capt");
+        GlobalLanguage(1031);
+        Observed := RecRef.Caption();
+        GlobalLanguage(1033);
+        Error('%1', Observed);
+    end;
+
+    [Test]
+    procedure TwoForeignExtensions_TableCaption_German()
+    var
+        R: Record "ALR Two Foreign Captioned";
+        Observed: Text;
+    begin
+        GlobalLanguage(1031);
+        Observed := R.TableCaption();
+        GlobalLanguage(1033);
+        Error('%1', Observed);
+    end;
+
+    [Test]
+    procedure TwoForeignExtensions_RecordRefCaption_German()
+    var
+        RecRef: RecordRef;
+        Observed: Text;
+    begin
+        RecRef.Open(DATABASE::"ALR Two Foreign Captioned");
+        GlobalLanguage(1031);
+        Observed := RecRef.Caption();
+        GlobalLanguage(1033);
+        Error('%1', Observed);
+    end;
+
+    [Test]
+    procedure TwoForeignApps_TableCaption_German()
+    var
+        R: Record "ALR Two Foreign Apps Captioned";
+        Observed: Text;
+    begin
+        GlobalLanguage(1031);
+        Observed := R.TableCaption();
+        GlobalLanguage(1033);
+        Error('%1', Observed);
+    end;
+
+    [Test]
+    procedure TwoForeignApps_RecordRefCaption_German()
+    var
+        RecRef: RecordRef;
+        Observed: Text;
+    begin
+        RecRef.Open(DATABASE::"ALR Two Foreign Apps Captioned");
+        GlobalLanguage(1031);
+        Observed := RecRef.Caption();
+        GlobalLanguage(1033);
+        Error('%1', Observed);
+    end;
+
+    [Test]
+    procedure ThreeForeignOneApp_TableCaption_German()
+    var
+        R: Record "ALR Three Foreign One App";
+        Observed: Text;
+    begin
+        GlobalLanguage(1031);
+        Observed := R.TableCaption();
+        GlobalLanguage(1033);
+        Error('%1', Observed);
+    end;
+
+    [Test]
+    procedure ThreeForeignOneApp_RecordRefCaption_German()
+    var
+        RecRef: RecordRef;
+        Observed: Text;
+    begin
+        RecRef.Open(DATABASE::"ALR Three Foreign One App");
+        GlobalLanguage(1031);
+        Observed := RecRef.Caption();
+        GlobalLanguage(1033);
+        Error('%1', Observed);
+    end;
+
+    [Test]
+    procedure ThreeForeignTwoApps_TableCaption_German()
+    var
+        R: Record "ALR Three Foreign Two Apps";
+        Observed: Text;
+    begin
+        GlobalLanguage(1031);
+        Observed := R.TableCaption();
+        GlobalLanguage(1033);
+        Error('%1', Observed);
+    end;
+
+    [Test]
+    procedure ThreeForeignTwoApps_RecordRefCaption_German()
+    var
+        RecRef: RecordRef;
+        Observed: Text;
+    begin
+        RecRef.Open(DATABASE::"ALR Three Foreign Two Apps");
+        GlobalLanguage(1031);
+        Observed := RecRef.Caption();
+        GlobalLanguage(1033);
+        Error('%1', Observed);
+    end;
+
+    [Test]
+    procedure OwnAndTwoForeign_TableCaption_German()
+    var
+        R: Record "ALR Own Two Foreign Capt";
+        Observed: Text;
+    begin
+        GlobalLanguage(1031);
+        Observed := R.TableCaption();
+        GlobalLanguage(1033);
+        Error('%1', Observed);
+    end;
+
+    [Test]
+    procedure OwnAndTwoForeign_RecordRefCaption_German()
+    var
+        RecRef: RecordRef;
+        Observed: Text;
+    begin
+        RecRef.Open(DATABASE::"ALR Own Two Foreign Capt");
+        GlobalLanguage(1031);
+        Observed := RecRef.Caption();
+        GlobalLanguage(1033);
+        Error('%1', Observed);
+    end;
+
+    [Test]
     procedure MissingRowError_KeepsUnpinnedMark()
     var
         R: Record "ALR Plain Captioned";
@@ -1196,27 +1495,26 @@ codeunit 50834 "ALR Own Caption Tests"
     end;
 
     [Test]
-    procedure OwnAndForeignExtension_TableCaption_Refused()
+    procedure MixedForeignFirst_GetRecordIdOfPlain_Refused()
     var
-        R: Record "ALR Own And Foreign Captioned";
-        Observed: Text;
+        Own: Record "ALR Mixed Foreign Capt";
+        Other: Record "ALR Plain Captioned";
     begin
+        Other.Init();
+        Other."No." := 'X';
         GlobalLanguage(1031);
-        Observed := R.TableCaption();
-        GlobalLanguage(1033);
-        Error('%1', Observed);
+        Own.Get(Other.RecordId);
     end;
 
     [Test]
-    procedure TwoForeignExtensions_TableCaption_Refused()
+    procedure MixedForeignFirst_FormatRecordId1_Refused()
     var
-        R: Record "ALR Two Foreign Captioned";
-        Observed: Text;
+        R: Record "ALR Mixed Foreign Capt";
     begin
+        R.Init();
+        R."No." := 'A';
         GlobalLanguage(1031);
-        Observed := R.TableCaption();
-        GlobalLanguage(1033);
-        Error('%1', Observed);
+        Error('%1', Format(R.RecordId, 0, 1));
     end;
 }
 "#;
@@ -1248,6 +1546,34 @@ fn run_own_extension_caption(own_unit: bool) -> Vec<(String, Outcome, Vec<al_tes
                     unit(&[("Table", "ALR Two Foreign Captioned"), ("Property", "Caption")]),
                     "Zwei Fremd Beschriftung".to_string(),
                 ),
+                (
+                    unit(&[("Table", "ALR Three Own Captioned"), ("Property", "Caption")]),
+                    "Drei Eigene".to_string(),
+                ),
+                (
+                    unit(&[("Table", "ALR Mixed Own First Captioned"), ("Property", "Caption")]),
+                    "Gemischt Eigene Zuerst".to_string(),
+                ),
+                (
+                    unit(&[("Table", "ALR Mixed Foreign Capt"), ("Property", "Caption")]),
+                    "Gemischt Fremde Zuerst".to_string(),
+                ),
+                (
+                    unit(&[("Table", "ALR Own Two Foreign Capt"), ("Property", "Caption")]),
+                    "Eigene Und Zwei Fremde".to_string(),
+                ),
+                (
+                    unit(&[("Table", "ALR Two Foreign Apps Captioned"), ("Property", "Caption")]),
+                    "Zwei App Fremde".to_string(),
+                ),
+                (
+                    unit(&[("Table", "ALR Three Foreign One App"), ("Property", "Caption")]),
+                    "Drei Fremde Eine App".to_string(),
+                ),
+                (
+                    unit(&[("Table", "ALR Three Foreign Two Apps"), ("Property", "Caption")]),
+                    "Drei Fremde Zwei Apps".to_string(),
+                ),
             ];
             if !own_unit {
                 u.retain(|(k, _)| *k != unit(&[("Table", "ALR Own Captioned"), ("Property", "Caption")]));
@@ -1258,14 +1584,24 @@ fn run_own_extension_caption(own_unit: bool) -> Vec<(String, Outcome, Vec<al_tes
         error: None,
         states: Vec::new(),
     }];
+    let mut foreign = manifest(true);
+    foreign.translation_files = vec![al_ir::TranslationFile {
+        name: "Translations/Foreign.de-DE.xlf".into(),
+        target_language: "de-DE".into(),
+        units: Vec::new(),
+        error: None,
+        states: Vec::new(),
+    }];
+    let foreign2 = foreign.clone();
     let rt = CorpusRuntime::try_run_suites_with(
         vec![
-            app("tests", &["app", "foreign"], OWN_EXT_TESTS),
+            app("tests", &["app", "foreign", "foreign2"], OWN_EXT_TESTS),
             app("app", &[], OWN_EXT_APP),
             app("foreign", &["app"], OWN_EXT_FOREIGN_APP),
+            app("foreign2", &["app"], OWN_EXT_FOREIGN2_APP),
         ],
-        vec![al_sema::AppKind::Workspace; 3],
-        &[manifest(false), m, manifest(false)],
+        vec![al_sema::AppKind::Workspace; 4],
+        &[manifest(false), m, foreign, foreign2],
         &Default::default(),
         None,
         Default::default(),
@@ -1358,7 +1694,8 @@ fn an_own_app_extension_without_a_unit_keeps_the_source_caption_without_a_mark()
 
 /// A foreign extension that declares no caption and ships no translation file leaves the owning app's unit (measured on
 /// BC 27.6, Culture Probe P41BaseCaptionForeignExtension: a foreign tableextension without a Caption reads the base
-/// table's de-DE unit in TableCaption and RecordRef.Caption; reproduced by tests/neighbors/table-caption-own-app-extension).
+/// table's de-DE unit in TableCaption and RecordRef.Caption; tests/neighbors/table-caption-own-app-extension covers the
+/// same shape in the runner).
 #[test]
 fn a_foreign_app_extension_takes_the_owning_apps_unit() {
     let got = run_own_extension_caption(true);
@@ -1389,28 +1726,82 @@ fn a_translated_record_error_text_keeps_the_unpinned_mark() {
     assert!(assumed.is_empty(), "{assumed:?}");
 }
 
-/// A set that mixes extensions of the owning app and a foreign app, or extends a table with two foreign extensions,
-/// keeps the step 1 refusal: no probe measured these sets.
+/// Three own-app extensions still take the owning app's unit (measured on BC 27.6, GlobalLanguage 1031, probe `Table
+/// Caption Own Probe` T25/T26).
 #[test]
-fn mixed_and_two_foreign_extension_sets_keep_the_refusal() {
+fn a_three_own_app_extensions_take_the_owning_apps_unit() {
     let got = run_own_extension_caption(true);
-    for (test, table) in [
-        (
-            "OwnAndForeignExtension_TableCaption_Refused",
-            "ALR Own And Foreign Captioned",
-        ),
-        ("TwoForeignExtensions_TableCaption_Refused", "ALR Two Foreign Captioned"),
+    for test in [
+        "OwnAppExtension_ThreeExtensions_TableCaption_German",
+        "OwnAppExtension_ThreeExtensions_RecordRefCaption_German",
     ] {
         let (_, outcome, assumed) = find(&got, test);
         assert!(
-            matches!(
-                &outcome,
-                Outcome::NotRun(why)
-                    if why.contains(&format!("the caption of table {table} under GlobalLanguage 1031"))
-            ),
+            matches!(outcome, Outcome::Fail(m) if m == "Drei Eigene"),
             "{test}: {outcome:?}"
         );
-        assert!(assumed.is_empty(), "{test}: {assumed:?}");
+        assert_eq!(
+            assumed,
+            &[al_testrun::assumptions::Assumption::XliffOwnAppExtensionCaption],
+            "{test}"
+        );
+    }
+}
+
+/// Two and three foreign extensions from one app or two apps, and a foreign extension beside own-app ones in both ID
+/// orders, take the owning app's unit (measured on BC 27.6, GlobalLanguage 1031, probe `Table Caption Own Probe`
+/// T22/T23/T27-T44).
+#[test]
+fn foreign_and_mixed_extension_sets_take_the_owning_apps_unit() {
+    let got = run_own_extension_caption(true);
+    for (test, caption) in [
+        ("MixedOwnFirst_TableCaption_German", "Gemischt Eigene Zuerst"),
+        ("MixedOwnFirst_RecordRefCaption_German", "Gemischt Eigene Zuerst"),
+        ("MixedForeignFirst_TableCaption_German", "Gemischt Fremde Zuerst"),
+        ("MixedForeignFirst_RecordRefCaption_German", "Gemischt Fremde Zuerst"),
+        ("TwoForeignExtensions_TableCaption_German", "Zwei Fremd Beschriftung"),
+        ("TwoForeignExtensions_RecordRefCaption_German", "Zwei Fremd Beschriftung"),
+        ("TwoForeignApps_TableCaption_German", "Zwei App Fremde"),
+        ("TwoForeignApps_RecordRefCaption_German", "Zwei App Fremde"),
+        ("ThreeForeignOneApp_TableCaption_German", "Drei Fremde Eine App"),
+        ("ThreeForeignOneApp_RecordRefCaption_German", "Drei Fremde Eine App"),
+        ("ThreeForeignTwoApps_TableCaption_German", "Drei Fremde Zwei Apps"),
+        ("ThreeForeignTwoApps_RecordRefCaption_German", "Drei Fremde Zwei Apps"),
+        ("OwnAndTwoForeign_TableCaption_German", "Eigene Und Zwei Fremde"),
+        ("OwnAndTwoForeign_RecordRefCaption_German", "Eigene Und Zwei Fremde"),
+    ] {
+        let (_, outcome, assumed) = find(&got, test);
+        assert!(
+            matches!(outcome, Outcome::Fail(m) if m == caption),
+            "{test}: {outcome:?}"
+        );
+        assert_eq!(
+            assumed,
+            &[al_testrun::assumptions::Assumption::XliffForeignExtensionBaseUnit],
+            "{test}"
+        );
+    }
+}
+
+/// Readers a probe did not measure for a mixed or foreign set keep the step 1 refusal.
+#[test]
+fn foreign_and_mixed_sets_keep_the_refusal_in_unmeasured_readers() {
+    let got = run_own_extension_caption(true);
+    for (test, expected) in [
+        (
+            "MixedForeignFirst_GetRecordIdOfPlain_Refused",
+            "the caption of table ALR Mixed Foreign Capt under GlobalLanguage 1031",
+        ),
+        (
+            "MixedForeignFirst_FormatRecordId1_Refused",
+            "Format of a RecordId with standard format 1 where the table caption is not known",
+        ),
+    ] {
+        let (_, outcome, _) = find(&got, test);
+        assert!(
+            matches!(&outcome, Outcome::NotRun(why) if why.contains(expected)),
+            "{test}: {outcome:?}"
+        );
     }
 }
 
@@ -1513,8 +1904,8 @@ fn a_foreign_extension_of_a_base_table_without_a_file_keeps_the_refusal() {
 
 /// A base app that ships a de-DE file with a unit for its table's caption, extended by another app whose de-DE file holds no
 /// unit for that caption: under 1031 `TableCaption`/`RecordRef.Caption` give the owning app's unit (assumption
-/// `xliff-foreign-extension-base-unit`; measured on BC 27.6, Culture Probe P41BaseCaptionForeignExtension, reproduced by
-/// tests/neighbors/table-caption-own-app-extension).
+/// `xliff-foreign-extension-base-unit`; measured on BC 27.6, Culture Probe P41BaseCaptionForeignExtension;
+/// tests/neighbors/table-caption-own-app-extension covers the same shape in the runner).
 const BASE_UNIT_APP: &str = r#"
 table 50845 "ALR Unit Captioned"
 {

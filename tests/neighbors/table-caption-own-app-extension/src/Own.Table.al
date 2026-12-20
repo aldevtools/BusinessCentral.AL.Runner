@@ -15,7 +15,7 @@ tableextension 51860 "TCO One Ext Ext" extends "TCO One Ext"
 {
     fields
     {
-        field(51860; Note; Text[30]) { }
+        field(51860; Note51860; Text[30]) { }
     }
 }
 

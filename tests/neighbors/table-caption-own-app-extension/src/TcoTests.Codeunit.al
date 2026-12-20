@@ -245,4 +245,196 @@ codeunit 51870 "TCO Tests"
         GlobalLanguage(1031);
         Error('T24|' + R.TableCaption());
     end;
+
+    [Test]
+    procedure T25TableCaptionThreeOwnExtensions()
+    var
+        R: Record "TCO Three Own Ext Base";
+    begin
+        GlobalLanguage(1031);
+        Error('T25|' + R.TableCaption());
+    end;
+
+    [Test]
+    procedure T26RecordRefCaptionThreeOwnExtensions()
+    var
+        RR: RecordRef;
+    begin
+        GlobalLanguage(1031);
+        RR.Open(DATABASE::"TCO Three Own Ext Base");
+        Error('T26|' + RR.Caption());
+    end;
+
+    [Test]
+    procedure T27TableCaptionMixedOwnFirst()
+    var
+        R: Record "TCO Mixed Own First Base";
+    begin
+        GlobalLanguage(1031);
+        Error('T27|' + R.TableCaption());
+    end;
+
+    [Test]
+    procedure T28RecordRefCaptionMixedOwnFirst()
+    var
+        RR: RecordRef;
+    begin
+        GlobalLanguage(1031);
+        RR.Open(DATABASE::"TCO Mixed Own First Base");
+        Error('T28|' + RR.Caption());
+    end;
+
+    [Test]
+    procedure T29RecordRefCaptionMixedForeignFirst()
+    var
+        RR: RecordRef;
+    begin
+        GlobalLanguage(1031);
+        RR.Open(DATABASE::"TCO Mixed Base");
+        Error('T29|' + RR.Caption());
+    end;
+
+    [Test]
+    procedure T30RecordRefCaptionTwoForeignExtensions()
+    var
+        RR: RecordRef;
+    begin
+        GlobalLanguage(1031);
+        RR.Open(DATABASE::"TCO Two Foreign Base");
+        Error('T30|' + RR.Caption());
+    end;
+
+    [Test]
+    procedure T31TableCaptionThreeForeignOneApp()
+    var
+        R: Record "TCO Three Foreign One App Base";
+    begin
+        GlobalLanguage(1031);
+        Error('T31|' + R.TableCaption());
+    end;
+
+    [Test]
+    procedure T32RecordRefCaptionThreeForeignOneApp()
+    var
+        RR: RecordRef;
+    begin
+        GlobalLanguage(1031);
+        RR.Open(DATABASE::"TCO Three Foreign One App Base");
+        Error('T32|' + RR.Caption());
+    end;
+
+    [Test]
+    procedure T33TableCaptionTwoAppsMainFirst()
+    var
+        R: Record "TCO Two Apps Foreign First";
+    begin
+        GlobalLanguage(1031);
+        Error('T33|' + R.TableCaption());
+    end;
+
+    [Test]
+    procedure T34RecordRefCaptionTwoAppsMainFirst()
+    var
+        RR: RecordRef;
+    begin
+        GlobalLanguage(1031);
+        RR.Open(DATABASE::"TCO Two Apps Foreign First");
+        Error('T34|' + RR.Caption());
+    end;
+
+    [Test]
+    procedure T35TableCaptionTwoAppsForeignFirst()
+    var
+        R: Record "TCO Two Apps Foreign Swap";
+    begin
+        GlobalLanguage(1031);
+        Error('T35|' + R.TableCaption());
+    end;
+
+    [Test]
+    procedure T36RecordRefCaptionTwoAppsForeignFirst()
+    var
+        RR: RecordRef;
+    begin
+        GlobalLanguage(1031);
+        RR.Open(DATABASE::"TCO Two Apps Foreign Swap");
+        Error('T36|' + RR.Caption());
+    end;
+
+    [Test]
+    procedure T37TableCaptionThreeForeignTwoApps()
+    var
+        R: Record "TCO Three Foreign Two Apps";
+    begin
+        GlobalLanguage(1031);
+        Error('T37|' + R.TableCaption());
+    end;
+
+    [Test]
+    procedure T38RecordRefCaptionThreeForeignTwoApps()
+    var
+        RR: RecordRef;
+    begin
+        GlobalLanguage(1031);
+        RR.Open(DATABASE::"TCO Three Foreign Two Apps");
+        Error('T38|' + RR.Caption());
+    end;
+
+    [Test]
+    procedure T39TableCaptionFourForeignTwoApps()
+    var
+        R: Record "TCO Four Foreign Two Apps Base";
+    begin
+        GlobalLanguage(1031);
+        Error('T39|' + R.TableCaption());
+    end;
+
+    [Test]
+    procedure T40RecordRefCaptionFourForeignTwoApps()
+    var
+        RR: RecordRef;
+    begin
+        GlobalLanguage(1031);
+        RR.Open(DATABASE::"TCO Four Foreign Two Apps Base");
+        Error('T40|' + RR.Caption());
+    end;
+
+    [Test]
+    procedure T41TableCaptionOwnAndTwoForeign()
+    var
+        R: Record "TCO Own And Two Foreign Base";
+    begin
+        GlobalLanguage(1031);
+        Error('T41|' + R.TableCaption());
+    end;
+
+    [Test]
+    procedure T42RecordRefCaptionOwnAndTwoForeign()
+    var
+        RR: RecordRef;
+    begin
+        GlobalLanguage(1031);
+        RR.Open(DATABASE::"TCO Own And Two Foreign Base");
+        Error('T42|' + RR.Caption());
+    end;
+
+    [Test]
+    procedure T43TableCaptionMixedTwoForeign()
+    var
+        R: Record "TCO Mixed Two Foreign Base";
+    begin
+        GlobalLanguage(1031);
+        Error('T43|' + R.TableCaption());
+    end;
+
+    [Test]
+    procedure T44RecordRefCaptionMixedTwoForeign()
+    var
+        RR: RecordRef;
+    begin
+        GlobalLanguage(1031);
+        RR.Open(DATABASE::"TCO Mixed Two Foreign Base");
+        Error('T44|' + RR.Caption());
+    end;
+
 }
