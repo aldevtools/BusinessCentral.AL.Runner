@@ -1,6 +1,6 @@
 //! Owner decision 2026-11-21 (ci.yml header): the job `neighbors` runs `tools/neighbor-diff.sh` on every pull request,
 //! drafts and fork pull requests included, checks the rule before it builds anything, and compares with the main
-//! binary the `corpus` job uploads on a push to main.
+//! binary the BC 29 leg of `corpus-run` uploads on a push to main.
 
 use super::ci_bc_artifacts::{before, job, read};
 

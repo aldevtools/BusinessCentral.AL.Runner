@@ -132,6 +132,42 @@ fn the_step_time_guard_compares_a_leg_with_the_same_leg_of_main() {
     assert!(out.contains("median 600 s"), "{out}");
 }
 
+/// The majors of the `[[version]]` tables of an oracle file, sorted.
+fn oracle_majors(oracle: &str) -> Vec<u32> {
+    let table: toml::Table = oracle.parse().expect("oracle.toml parses");
+    let mut majors: Vec<u32> = table["version"]
+        .as_array()
+        .expect("[[version]] tables")
+        .iter()
+        .map(|v| v["major"].as_integer().expect("major") as u32)
+        .collect();
+    majors.sort();
+    majors
+}
+
+/// The majors in `v: [..]` of a job's matrix, sorted.
+fn matrix_majors(job_text: &str) -> Vec<u32> {
+    let list = job_text
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("v: ["))
+        .and_then(|l| l.split(']').next())
+        .expect("the matrix `v: [..]`");
+    let mut majors: Vec<u32> = list.split(',').map(|n| n.trim().parse().expect("a major")).collect();
+    majors.sort();
+    majors
+}
+
+/// A new major in the oracle (here a temporary text, never the file) is not covered by the matrix.
+#[test]
+fn a_major_missing_from_the_matrix_is_found() {
+    let oracle = read("oracle/oracle.toml");
+    let extra = format!("{oracle}\n[[version]]\nmajor = 30\n");
+    assert_ne!(
+        matrix_majors(&job(&read(".github/workflows/ci.yml"), "corpus-run")),
+        oracle_majors(&extra)
+    );
+}
+
 /// A required check of the main ruleset is a job of this name. A matrix job reports `name (value)`, so the required
 /// names `corpus` and `release-tests` are jobs that wait for the legs. Each runs under the same condition as its legs
 /// (a skipped job reports success) and fails when a leg did not succeed.
@@ -175,7 +211,11 @@ fn the_required_names_are_gates_that_fail_when_a_leg_fails() {
         assert!(g.contains("exit 1"), "{g}");
         assert!(!g.contains("actions/checkout"), "a gate builds nothing:\n{g}");
     }
-    assert!(job(&ci, "corpus-run").contains("v: [27, 28, 29]"));
+    // The legs are exactly the majors of the oracle: a new major without a leg would get no corpus run.
+    assert_eq!(
+        matrix_majors(&job(&ci, "corpus-run")),
+        oracle_majors(&read("oracle/oracle.toml"))
+    );
     assert!(job(&ci, "corpus-run").contains("fail-fast: false"));
 }
 
