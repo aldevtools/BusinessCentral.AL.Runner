@@ -68,14 +68,18 @@ fn run(publisher: &str, dependency: bool) -> (Outcome, bool) {
             vec![al_sema::AppKind::Workspace],
         )
     };
-    run_apps(apps, kinds, "ReadsRow")
+    run_apps(apps, kinds, "ReadsRow", Assumption::SubscriberPublisherById)
 }
 
-/// The outcome of test `test` of a run of `apps` (of the kinds `kinds`) and whether it ran through
-/// `subscriber-publisher-by-id`.
-pub(super) fn run_apps(apps: Vec<AppSource>, kinds: Vec<al_sema::AppKind>, test: &str) -> (Outcome, bool) {
+/// The outcome of test `test` of a run of `apps` (of the kinds `kinds`) and whether it ran through assumption `entry`.
+pub(super) fn run_apps(
+    apps: Vec<AppSource>,
+    kinds: Vec<al_sema::AppKind>,
+    test: &str,
+    entry: Assumption,
+) -> (Outcome, bool) {
     let r = result_of(apps, kinds, test);
-    (r.outcome, r.assumptions.contains(&Assumption::SubscriberPublisherById))
+    (r.outcome, r.assumptions.contains(&entry))
 }
 
 /// The result of test `test` of a run of `apps`.
@@ -126,7 +130,12 @@ fn a_test_reading_the_row_of_a_bare_id_install_subscriber_with_other_skip_flags_
         &[],
         skipping_on_missing_license(format!("{}{TEST}", installer("2000000010"))),
     )];
-    let (o, flagged) = run_apps(apps, vec![al_sema::AppKind::Workspace], "ReadsRow");
+    let (o, flagged) = run_apps(
+        apps,
+        vec![al_sema::AppKind::Workspace],
+        "ReadsRow",
+        Assumption::SubscriberPublisherById,
+    );
     assert!(matches!(o, Outcome::Pass) && flagged, "{o:?}, flagged {flagged}");
 }
 
@@ -200,7 +209,7 @@ fn a_test_reading_a_table_a_bare_id_install_subscriber_emptied_is_flagged() {
         app("lib", &[], SEEDER.into()),
     ];
     let kinds = vec![al_sema::AppKind::Workspace, al_sema::AppKind::Dependency];
-    let (o, flagged) = run_apps(apps, kinds, "SeesNoRow");
+    let (o, flagged) = run_apps(apps, kinds, "SeesNoRow", Assumption::SubscriberPublisherById);
     assert!(matches!(o, Outcome::Pass) && flagged, "{o:?}, flagged {flagged}");
 }
 
@@ -218,7 +227,7 @@ fn the_name_form_install_subscriber_keeps_an_unflagged_pass() {
 /// A dependency app's codeunit with its own event, which the app under test's install code raises through `Raise`; the
 /// app under test's subscriber to it, written as `publisher`, inserts the row a test reads. Corpus PR 2092
 /// (SbiCodeunitTests.al:46) measured the raise during a test, not in install code (the open probe of
-/// `subscriber-publisher-by-id`), so a test that reads the row is a flagged pass.
+/// `by-id-codeunit-from-install`), so a test that reads the row is a flagged pass.
 fn raised_in_install(publisher: &str) -> Vec<AppSource> {
     let lib = r#"
 codeunit 50260 "BI Pub"
@@ -267,9 +276,19 @@ codeunit 50264 "BI Ping Tests"
 #[test]
 fn a_test_reading_the_row_a_by_id_codeunit_event_subscriber_wrote_in_install_code_is_flagged() {
     let kinds = vec![al_sema::AppKind::Workspace, al_sema::AppKind::Dependency];
-    let (o, flagged) = run_apps(raised_in_install("50260"), kinds.clone(), "ReadsPing");
+    let (o, flagged) = run_apps(
+        raised_in_install("50260"),
+        kinds.clone(),
+        "ReadsPing",
+        Assumption::ByIdCodeunitFromInstall,
+    );
     assert!(matches!(o, Outcome::Pass) && flagged, "{o:?}, flagged {flagged}");
     // The name form is the unflagged pass main has.
-    let (o, flagged) = run_apps(raised_in_install("Codeunit::\"BI Pub\""), kinds, "ReadsPing");
+    let (o, flagged) = run_apps(
+        raised_in_install("Codeunit::\"BI Pub\""),
+        kinds,
+        "ReadsPing",
+        Assumption::ByIdCodeunitFromInstall,
+    );
     assert!(matches!(o, Outcome::Pass) && !flagged, "{o:?}, flagged {flagged}");
 }
