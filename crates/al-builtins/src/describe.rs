@@ -300,7 +300,7 @@ pub(crate) mod tests {
             change_company_called: false,
             crm: false,
             fields: Default::default(),
-            filters: Vec::new(),
+            filters: Default::default(),
             decimal_cut_filters: Vec::new(),
             filter_group: 0,
             marks: Vec::new(),

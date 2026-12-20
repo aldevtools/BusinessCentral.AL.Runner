@@ -1,0 +1,12 @@
+# key	entry
+CT Tests::SiKeeps_DictIntInt	ASSUMED clear-all-tableno-temp-store (corpus PR 2345; List and Dictionary kept: corpus PRs 1606, 1673, 1789)
+CT Tests::SiKeeps_DictIntText	ASSUMED clear-all-tableno-temp-store (corpus PR 2345; List and Dictionary kept: corpus PRs 1606, 1673, 1789)
+CT Tests::SiKeeps_DictTextDec	ASSUMED clear-all-tableno-temp-store (corpus PR 2345; List and Dictionary kept: corpus PRs 1606, 1673, 1789)
+CT Tests::SiKeeps_DictTextGuid	ASSUMED clear-all-tableno-temp-store (corpus PR 2345; List and Dictionary kept: corpus PRs 1606, 1673, 1789)
+CT Tests::SiKeeps_DictTextInt	ASSUMED clear-all-tableno-temp-store (corpus PR 2345; List and Dictionary kept: corpus PRs 1606, 1673, 1789)
+CT Tests::SiKeeps_DictTextText	ASSUMED clear-all-tableno-temp-store (corpus PR 2345; List and Dictionary kept: corpus PRs 1606, 1673, 1789)
+CT Tests::SiKeeps_ListInt	ASSUMED clear-all-tableno-temp-store (corpus PR 2345; List and Dictionary kept: corpus PRs 1606, 1673, 1789)
+CT Tests::SiKeeps_ListText	ASSUMED clear-all-tableno-temp-store (corpus PR 2345; List and Dictionary kept: corpus PRs 1606, 1673, 1789)
+CT Tests::SiKeeps_Seq	ASSUMED clear-all-tableno-temp-store (corpus PR 2345; List and Dictionary kept: corpus PRs 1606, 1673, 1789)
+CT Tests::Shared_ClearAll_ResetGlobalsAreFresh_SiKeeps	ASSUMED clear-all-tableno-temp-store,ran-after-refused-step (List and Dictionary shared with a SingleInstance codeunit, reset to empty there, kept there: corpus PR 2401 (open, head 9a3e70ef7) ClearAllShared*.al)
+CT Tests::Shared_ClearAll_NoLongerTheSameObject	ASSUMED clear-all-tableno-temp-store,ran-after-refused-step (List and Dictionary shared with a SingleInstance codeunit, reset to empty there, kept there: corpus PR 2401 (open, head 9a3e70ef7) ClearAllShared*.al)
