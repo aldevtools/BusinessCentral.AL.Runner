@@ -231,8 +231,10 @@ impl Session {
     /// The field a `Filter.SetFilter(args)` about to run is the one shape whose `Filter.GetFilter` right after it the runner
     /// answers apart from main (`card_landed_flag_number_read`): the first SetFilter on a Boolean field since the landing, with
     /// the text `0` or `1`, over the Flag filter the landing left. The cells read `0` and `1` there (HandedFilterCardLanding.al
-    /// `Calls_Flag_Filter_Start1` :1990 and `_Start4` :2007, `sf-flag0` :1999 and :2016, `sf-flag1` :2000 and :2017, and `sf0get`
-    /// :2526 and :2560); main's code reads `No` and `Yes`. Read before the SetFilter runs; `card_number_read_arm` marks it after.
+    /// `Calls_Flag_Filter_Start1` :1990, `sf-flag0` :1999, `sf-flag1` :2000, and `sf0get` :2526); main's code reads `No` and `Yes`.
+    /// The Start4 cells (:2007, :2016, :2017, `sf0get` :2560) are a stay (row 4 already passes `SetRange(Flag, true)`): BC reads `0`
+    /// and `1` there too, and that shape keeps main's read here (no mark on a stay). Read before the SetFilter runs;
+    /// `card_number_read_arm` marks it after.
     pub(super) fn card_number_read_shape(&self, st: &St, args: &[Value]) -> Option<usize> {
         use al_builtins::filter::FilterExpr;
         if !st.borrow().card_landed {
