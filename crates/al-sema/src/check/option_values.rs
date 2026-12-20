@@ -7,11 +7,12 @@
 //! `al0383-11027.md`), for the five places above and Option and Enum fields: corpus must-not-compile 2276 (qualified enum value,
 //! AL0132), 2277 (bare enum value, SubPageLink), 3109 (option const and filter, CalcFormula), corpus pull request 2416 (5764 and
 //! 5765, TableRelation if). The rule:
-//! - Option field: a member name (bare or quoted, any case) must equal one of the members; the blank `" "` and the nameless `""`
-//!   are two members, each matched by its own text; an ordinal must be 0 up to the member count minus 1 (`-1` is refused).
-//! - Enum field: a member name (any case) must be a value of the enum (`" "` too, matched exactly); an ordinal is never judged
-//!   (alc takes `7` on a two-value enum); a qualified `Enum::Member` is judged against the named enum, AL0132.
+//! - Option field: a member name (bare or quoted, any case) must equal one of the members; the blank `" "` and the nameless
+//!   `""` are two members, each matched by its own text; an ordinal must be 0 up to the member count minus 1 (`-1` is refused).
+//! - Enum field: a member name (any case) must be a value of the enum (`" "` too, matched exactly); an ordinal is never
+//!   judged (alc takes `7` on a two-value enum); a qualified `Enum::Member` is judged against the named enum, AL0132.
 //! - `filter(..)` is judged piece by piece: pieces split at `|`, `&` and `..`, an operator `<>` taken off a piece.
+//!
 //! What no run measured is left alone, as on main: other operators and wildcards, a single-quoted literal, an empty `const()`,
 //! `""` on an enum, a quoted number, an enum with extensions or from a dependency app.
 
@@ -119,7 +120,12 @@ impl<'a> Checker<'a> {
         kind: ValueKind,
         raw: &str,
     ) -> Vec<(&'static str, String)> {
-        let not_defined = |text: &str| ("AL0383", format!("The option value '{text}' is not defined on field '{}'.", field.name));
+        let not_defined = |text: &str| {
+            (
+                "AL0383",
+                format!("The option value '{text}' is not defined on field '{}'.", field.name),
+            )
+        };
         let mut out = Vec::new();
         for p in pieces(kind, raw) {
             match (&field.ty, p) {
@@ -134,14 +140,24 @@ impl<'a> Checker<'a> {
                     }
                 }
                 (Ty::Enum(enum_name), Piece::Name(n)) => {
-                    let Some(ei) = self.judged_enum(field_file, enum_name).filter(|_| !n.is_empty()) else { continue };
-                    if !self.members[ei].enum_values.iter().any(|(_, v)| v.eq_ignore_ascii_case(&n)) {
+                    let Some(ei) = self.judged_enum(field_file, enum_name).filter(|_| !n.is_empty()) else {
+                        continue;
+                    };
+                    if !self.members[ei]
+                        .enum_values
+                        .iter()
+                        .any(|(_, v)| v.eq_ignore_ascii_case(&n))
+                    {
                         out.push(not_defined(&n));
                     }
                 }
                 (Ty::Enum(_), Piece::Qualified(e, m)) => {
                     let Some(ei) = self.judged_enum(from, &e) else { continue };
-                    if !self.members[ei].enum_values.iter().any(|(_, v)| v.eq_ignore_ascii_case(&m)) {
+                    if !self.members[ei]
+                        .enum_values
+                        .iter()
+                        .any(|(_, v)| v.eq_ignore_ascii_case(&m))
+                    {
                         let shown = crate::alcodes::quoted_if_needed(&self.ws.objects[ei].name);
                         out.push(("AL0132", format!("'{shown}' does not contain a definition for '{m}'")));
                     }
@@ -241,7 +257,9 @@ impl<'a> Checker<'a> {
                 offset: usize::from(sec.syntax().text_range().start()),
             };
             for item in crate::scan::split_trimmed(&text, ',') {
-                let Ok((left, kind, inner)) = crate::pages::split_link_entry(&item) else { continue };
+                let Ok((left, kind, inner)) = crate::pages::split_link_entry(&item) else {
+                    continue;
+                };
                 let kind = match kind.as_str() {
                     "const" => ValueKind::Const,
                     "filter" => ValueKind::Filter,
@@ -282,17 +300,30 @@ impl<'a> Checker<'a> {
     }
 
     fn table_relation_values(&mut self, site: Site, own: Option<usize>, text: &str) {
-        let Some(arms) = crate::relation::parse_lenient(text) else { return };
+        let Some(arms) = crate::relation::parse_lenient(text) else {
+            return;
+        };
         for arm in arms {
             for (i, (name, _)) in arm.conditions.iter().enumerate() {
-                let kind = if arm.filter_conditions[i] { ValueKind::Filter } else { ValueKind::Const };
+                let kind = if arm.filter_conditions[i] {
+                    ValueKind::Filter
+                } else {
+                    ValueKind::Const
+                };
                 if let Some((field, field_file)) = own.and_then(|ti| self.condition_field(ti, name)) {
                     self.al_option_value(site, &field, field_file, kind, &arm.condition_raw[i]);
                 }
             }
-            let Some(ti) = self.source_table_of(site.file, &arm.path, true) else { continue };
+            let Some(ti) = self.source_table_of(site.file, &arm.path, true) else {
+                continue;
+            };
             for w in arm.wheres.iter().flatten() {
-                let crate::relation::ParsedWhere::Value { related, filter, raw, .. } = w else { continue };
+                let crate::relation::ParsedWhere::Value {
+                    related, filter, raw, ..
+                } = w
+                else {
+                    continue;
+                };
                 let kind = if *filter { ValueKind::Filter } else { ValueKind::Const };
                 if let Some((field, field_file)) = self.condition_field(ti, related) {
                     self.al_option_value(site, &field, field_file, kind, raw);
@@ -303,8 +334,12 @@ impl<'a> Checker<'a> {
 
     fn calc_formula_values(&mut self, site: Site, text: &str) {
         use crate::calcformula::CondValue;
-        let Ok(formula) = crate::calcformula::parse(text) else { return };
-        let Some(ti) = self.source_table_of(site.file, &formula.table_path, false) else { return };
+        let Ok(formula) = crate::calcformula::parse(text) else {
+            return;
+        };
+        let Some(ti) = self.source_table_of(site.file, &formula.table_path, false) else {
+            return;
+        };
         for c in &formula.conds {
             let (kind, raw) = match &c.value {
                 CondValue::Const(t) => (ValueKind::Const, t),

@@ -127,16 +127,39 @@ fn an_option_member_the_field_has_is_accepted_in_every_spelling() {
     ] {
         all_places("Option", OPT, rhs, &[]);
     }
-    all_places("Option", "OptionMembers = \"In Progress\",Closed;", "const(\"In Progress\")", &[]);
-    all_places("Option", "OptionMembers = \"In Progress\",Closed;", "const(Closed)", &[]);
-    all_places("Option", "OptionMembers = \"In Progress\",Closed;", "const(\"In Progress2\")", &[bad("In Progress2")]);
+    all_places(
+        "Option",
+        "OptionMembers = \"In Progress\",Closed;",
+        "const(\"In Progress\")",
+        &[],
+    );
+    all_places(
+        "Option",
+        "OptionMembers = \"In Progress\",Closed;",
+        "const(Closed)",
+        &[],
+    );
+    all_places(
+        "Option",
+        "OptionMembers = \"In Progress\",Closed;",
+        "const(\"In Progress2\")",
+        &[bad("In Progress2")],
+    );
 }
 
 // What no alc run measured keeps main's answer (no diagnostic): other filter operators and wildcards, a single-quoted
 // literal, an empty `const()`, a bare name in a filter that is not an identifier.
 #[test]
 fn unmeasured_spellings_are_not_judged() {
-    for rhs in ["filter(<Z)", "filter(>=Z)", "filter(Z*)", "filter('Z')", "filter(@z)", "const()", "filter(<>)"] {
+    for rhs in [
+        "filter(<Z)",
+        "filter(>=Z)",
+        "filter(Z*)",
+        "filter('Z')",
+        "filter(@z)",
+        "const()",
+        "filter(<>)",
+    ] {
         for place in PLACES {
             let got = run(place, "Option", OPT, rhs);
             assert!(!got.iter().any(|m| m.contains("'Z'")), "{place}: {rhs}: {got:?}");
@@ -152,7 +175,11 @@ fn an_enum_value_the_enum_lacks_is_refused_in_every_place() {
     for place in PLACES {
         let mut f = files(place, "Enum \"My Enum\"", "", "const(Z)");
         f.push(en.into());
-        assert_eq!(findings(&f.iter().map(String::as_str).collect::<Vec<_>>()), [bad("Z")], "{place}");
+        assert_eq!(
+            findings(&f.iter().map(String::as_str).collect::<Vec<_>>()),
+            [bad("Z")],
+            "{place}"
+        );
         let mut f = files(place, "Enum \"My Enum\"", "", "const(\"My Enum\"::Z)");
         f.push(en.into());
         assert_eq!(
@@ -162,14 +189,34 @@ fn an_enum_value_the_enum_lacks_is_refused_in_every_place() {
         );
         let mut f = files(place, "Enum \"My Enum\"", "", "filter(A|Z)");
         f.push(en.into());
-        assert_eq!(findings(&f.iter().map(String::as_str).collect::<Vec<_>>()), [bad("Z")], "{place}");
+        assert_eq!(
+            findings(&f.iter().map(String::as_str).collect::<Vec<_>>()),
+            [bad("Z")],
+            "{place}"
+        );
         let mut f = files(place, "Enum \"My Enum\"", "", "const(\" \")");
         f.push(en.into());
-        assert_eq!(findings(&f.iter().map(String::as_str).collect::<Vec<_>>()), [bad(" ")], "{place}");
-        for ok in ["const(A)", "const(a)", "const(\"A\")", "const(1)", "const(7)", "filter(A..B)", "const(\"My Enum\"::A)"] {
+        assert_eq!(
+            findings(&f.iter().map(String::as_str).collect::<Vec<_>>()),
+            [bad(" ")],
+            "{place}"
+        );
+        for ok in [
+            "const(A)",
+            "const(a)",
+            "const(\"A\")",
+            "const(1)",
+            "const(7)",
+            "filter(A..B)",
+            "const(\"My Enum\"::A)",
+        ] {
             let mut f = files(place, "Enum \"My Enum\"", "", ok);
             f.push(en.into());
-            assert_eq!(findings(&f.iter().map(String::as_str).collect::<Vec<_>>()), Vec::<String>::new(), "{place}: {ok}");
+            assert_eq!(
+                findings(&f.iter().map(String::as_str).collect::<Vec<_>>()),
+                Vec::<String>::new(),
+                "{place}: {ok}"
+            );
         }
     }
 }
@@ -183,16 +230,24 @@ fn an_extended_enum_is_not_judged() {
         let mut f = files(place, "Enum \"My Enum\"", "", "const(Ext)");
         f.push(en.into());
         f.push(ext.into());
-        assert_eq!(findings(&f.iter().map(String::as_str).collect::<Vec<_>>()), Vec::<String>::new(), "{place}");
+        assert_eq!(
+            findings(&f.iter().map(String::as_str).collect::<Vec<_>>()),
+            Vec::<String>::new(),
+            "{place}"
+        );
     }
 }
 
 // The `TableRelation` if-condition names a field of the table itself, which a table extension may add.
 #[test]
 fn a_table_extension_relation_judges_the_field_of_its_base_table() {
-    let t = format!("table 50000 T {{ fields {{ field(1; Id; Integer) {{ }} field(2; Kind; Option) {{ {OPT} }} }} keys {{ key(PK; Id) {{ }} }} }}");
+    let t = format!(
+        "table 50000 T {{ fields {{ field(1; Id; Integer) {{ }} field(2; Kind; Option) {{ {OPT} }} }} keys {{ key(PK; Id) {{ }} }} }}"
+    );
     let ext = |rhs: &str| {
-        format!("tableextension 50001 TE extends T {{ fields {{ field(50000; Rel; Code[20]) {{ TableRelation = if (Kind = {rhs}) T.Id; }} }} }}")
+        format!(
+            "tableextension 50001 TE extends T {{ fields {{ field(50000; Rel; Code[20]) {{ TableRelation = if (Kind = {rhs}) T.Id; }} }} }}"
+        )
     };
     assert_eq!(findings(&[&t, &ext("const(Z)")]), [bad("Z")]);
     assert_eq!(findings(&[&t, &ext("const(A)")]), Vec::<String>::new());
