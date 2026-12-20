@@ -8,7 +8,7 @@
 //! Report objects: dataset walk, columns, and the IR it lowers to. Entry points: `layout`,
 //! `request_layout`, `build`, `build_ext`.
 
-use crate::check::posmap::FxMap as HashMap;
+use crate::check::posmap::{FxMap as HashMap, FxSet as HashSet};
 use crate::workspace::{ObjKind, Resolution, Workspace};
 use al_ir as ir;
 use al_syntax::{SyntaxKind, ast};
@@ -1029,6 +1029,8 @@ struct Owner<'a> {
     column_routines: HashMap<usize, usize>,
     /// The syntax of each column's source expression, by column ordinal.
     column_syntax: HashMap<usize, ir::SourceSyntax>,
+    /// The ordinals of the columns whose source is a call of a procedure (`source_calls_procedure`).
+    column_calls: HashSet<usize>,
     /// The table of each global `Record` variable the object declares, by lower-case name.
     record_globals: HashMap<String, usize>,
     /// The object is a report, not a reportextension: only a report's own columns take a dotted item qualifier.
@@ -1058,15 +1060,17 @@ impl<'a> Owner<'a> {
             .collect();
         let mut column_routines = HashMap::default();
         let mut column_routine_nodes = HashMap::default();
+        let mut column_syntax = HashMap::default();
         for r in ast::routines_in(obj.syntax()) {
             if let Some(&ordinal) = names.get(&r.name()) {
                 if let Some(idx) = routine_at.get(&(oi, usize::from(r.syntax().text_range().start()))) {
                     column_routines.insert(ordinal, idx);
                 }
+                column_syntax.insert(ordinal, source_syntax(&r));
                 column_routine_nodes.insert(ordinal, r);
             }
         }
-        // The global Record and Codeunit variables, by name, with the object whose procedures a call of the variable names.
+        // The global Record and Codeunit variables, by lower-case name: the object whose procedures a call of the variable names.
         let mut procedure_globals = HashMap::default();
         let mut record_globals = HashMap::default();
         for d in obj.var_decls() {
@@ -1087,22 +1091,15 @@ impl<'a> Owner<'a> {
                 }
             }
         }
-        let column_syntax = column_routine_nodes
+        let has_procedure = |object: usize, name: &str| members[object].procedures.iter().any(|p| p.name.eq_ignore_ascii_case(name));
+        let column_calls = column_routine_nodes
             .iter()
-            .map(|(&ordinal, r)| {
-                (
-                    ordinal,
-                    source_syntax(
-                        r,
-                        &|name| members[oi].procedures.iter().any(|p| p.name.eq_ignore_ascii_case(name)),
-                        &|var, name| {
-                            procedure_globals.get(&var.to_lowercase()).is_some_and(|&t| {
-                                members[t].procedures.iter().any(|p| p.name.eq_ignore_ascii_case(name))
-                            })
-                        },
-                    ),
-                )
+            .filter(|(_, r)| {
+                source_calls_procedure(r, &|name| has_procedure(oi, name), &|var, name| {
+                    procedure_globals.get(&var.to_lowercase()).is_some_and(|&t| has_procedure(t, name))
+                })
             })
+            .map(|(&ordinal, _)| ordinal)
             .collect();
         Owner {
             ws,
@@ -1113,6 +1110,7 @@ impl<'a> Owner<'a> {
             column_starts,
             column_routines,
             column_syntax,
+            column_calls,
             record_globals,
             report_itself: obj.kind().eq_ignore_ascii_case("report"),
             dotted_on: false,
@@ -1253,6 +1251,7 @@ impl<'a> Owner<'a> {
                     source_syntax: ordinal
                         .and_then(|o| self.column_syntax.get(&o).copied())
                         .unwrap_or_default(),
+                    source_calls_procedure: ordinal.is_some_and(|o| self.column_calls.contains(&o)),
                     places_table: places.map(|p| p.0),
                     places_field: places.map(|p| p.1),
                     measured_field,
@@ -1263,13 +1262,8 @@ impl<'a> Owner<'a> {
 }
 
 /// The syntax of the source expression of a column routine (`exit(<source>)`, `pages.rs`): one name, two names joined by a dot,
-/// a call of a procedure of the report (`own_procedure`) or of a global Record or Codeunit variable's object (`record_procedure`: variable
-/// name, procedure name), or anything else (parentheses, an operator, an index, another call, a literal).
-fn source_syntax(
-    r: &ast::Routine,
-    own_procedure: &dyn Fn(&str) -> bool,
-    record_procedure: &dyn Fn(&str, &str) -> bool,
-) -> ir::SourceSyntax {
+/// or anything else (parentheses, an operator, an index, a call with an argument list, a literal).
+fn source_syntax(r: &ast::Routine) -> ir::SourceSyntax {
     let source = r
         .body()
         .and_then(|b| b.children().find(|n| n.kind() == SyntaxKind::ExitStmt))
@@ -1278,7 +1272,6 @@ fn source_syntax(
         return ir::SourceSyntax::Other;
     };
     let is_name = |n: &al_syntax::SyntaxNode| n.kind() == SyntaxKind::NameRef;
-    let text = |n: &al_syntax::SyntaxNode| n.text().to_string().trim().to_string();
     match source.kind() {
         SyntaxKind::NameRef => ir::SourceSyntax::Name,
         SyntaxKind::MemberExpr => {
@@ -1289,20 +1282,40 @@ fn source_syntax(
                 ir::SourceSyntax::Other
             }
         }
-        SyntaxKind::CallExpr => match source.first_child() {
-            Some(callee) if is_name(&callee) && own_procedure(&text(&callee)) => ir::SourceSyntax::Call,
-            Some(callee) if callee.kind() == SyntaxKind::MemberExpr => {
-                let parts: Vec<_> = callee.children().collect();
-                match parts.as_slice() {
-                    [var, name] if is_name(var) && is_name(name) && record_procedure(&text(var), &text(name)) => {
-                        ir::SourceSyntax::Call
-                    }
-                    _ => ir::SourceSyntax::Other,
-                }
-            }
-            _ => ir::SourceSyntax::Other,
-        },
         _ => ir::SourceSyntax::Other,
+    }
+}
+
+/// Whether the source expression of a column routine is a call of a procedure of the report (`own_procedure`) or of a global Record or
+/// Codeunit variable's object (`global_procedure`: variable name, procedure name), with an argument list or without
+/// (`Fail(Row.Id)`, `Fail()`, `Fail`, `Meth.Fail`): the error of such a source is wrapped by the platform.
+fn source_calls_procedure(
+    r: &ast::Routine,
+    own_procedure: &dyn Fn(&str) -> bool,
+    global_procedure: &dyn Fn(&str, &str) -> bool,
+) -> bool {
+    let source = r
+        .body()
+        .and_then(|b| b.children().find(|n| n.kind() == SyntaxKind::ExitStmt))
+        .and_then(|e| e.children().next());
+    let Some(source) = source else {
+        return false;
+    };
+    let is_name = |n: &al_syntax::SyntaxNode| n.kind() == SyntaxKind::NameRef;
+    let text = |n: &al_syntax::SyntaxNode| n.text().to_string().trim().trim_matches('"').to_string();
+    let member = |n: &al_syntax::SyntaxNode| match n.children().collect::<Vec<_>>().as_slice() {
+        [var, name] if is_name(var) && is_name(name) => global_procedure(&text(var), &text(name)),
+        _ => false,
+    };
+    let callee = if source.kind() == SyntaxKind::CallExpr {
+        source.first_child()
+    } else {
+        Some(source)
+    };
+    match callee {
+        Some(n) if is_name(&n) => own_procedure(&text(&n)),
+        Some(n) if n.kind() == SyntaxKind::MemberExpr => member(&n),
+        _ => false,
     }
 }
 
@@ -2228,9 +2241,38 @@ mod tests {
         let root = ast::SourceFile::cast(parse.syntax()).unwrap();
         let obj = root.objects().next().unwrap();
         let r = ast::routines_in(obj.syntax()).into_iter().next().unwrap();
-        source_syntax(&r, &|n| n.eq_ignore_ascii_case("GetV"), &|v, n| {
-            v == "Helper" && n == "GetV"
-        })
+        source_syntax(&r)
+    }
+
+    /// Whether a column source is a call of a procedure of the report (`GetV`) or of a global variable's object (`Helper.GetV`), with an
+    /// argument list or without; an operator around the call, parentheses, a field and another name are not (al-runner issue 6924).
+    #[test]
+    fn a_column_source_that_calls_a_procedure_is_told_from_a_field() {
+        for (source, want) in [
+            ("GetV(1, 2)", true),
+            ("GetV()", true),
+            ("GetV", true),
+            ("Helper.GetV(1)", true),
+            ("Helper.GetV()", true),
+            ("Helper.GetV", true),
+            ("Other()", false),
+            ("Helper.Other()", false),
+            ("Foo.GetV()", false),
+            ("Helper.D05", false),
+            ("D05", false),
+            ("Row.D05", false),
+            ("GetV() + 1", false),
+            ("(GetV())", false),
+            ("1.5", false),
+        ] {
+            let src = format!("codeunit 50100 C {{ procedure __column_0(): Variant begin exit({source}); end; }}");
+            let parse = al_syntax::parse(&src, &Default::default());
+            let root = ast::SourceFile::cast(parse.syntax()).unwrap();
+            let obj = root.objects().next().unwrap();
+            let r = ast::routines_in(obj.syntax()).into_iter().next().unwrap();
+            let got = source_calls_procedure(&r, &|n| n.eq_ignore_ascii_case("GetV"), &|v, n| v == "Helper" && n == "GetV");
+            assert_eq!(got, want, "{source}");
+        }
     }
 
     /// The syntax of a column source (corpus:report:"RPT DecCol Stored" `D05`, corpus:report:"RPT DecCol Stored" `Row.D05`, corpus:report:"RPT DecCol Memory"
@@ -2238,7 +2280,7 @@ mod tests {
     /// corpus:"RPT DecRound Source Tests").
     #[test]
     fn a_column_source_is_a_name_two_names_or_other() {
-        use ir::SourceSyntax::{Call, Member, Name, Other};
+        use ir::SourceSyntax::{Member, Name, Other};
         for (source, want) in [
             ("D05", Name),
             ("\"Quantity Invoiced\"", Name),
@@ -2250,11 +2292,8 @@ mod tests {
             ("(V)", Other),
             ("-V", Other),
             ("Arr[1]", Other),
-            ("GetV()", Call),
-            ("Helper.GetV()", Call),
-            ("Other()", Other),
-            ("Helper.Other()", Other),
-            ("Foo.GetV()", Other),
+            ("GetV()", Other),
+            ("Helper.GetV()", Other),
             ("A.B.C", Other),
             ("1.5", Other),
             ("'text'", Other),

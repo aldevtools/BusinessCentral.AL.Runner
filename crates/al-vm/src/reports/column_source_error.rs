@@ -1,32 +1,88 @@
 //! An error raised while a report column's source expression runs, as the platform leaves it: "The SourceExpr for report
 //! control '<column>' is not valid. The following error occurred: <message>", code ReportSourceExpression. A conversion error
 //! is pinned (corpus:"LT QW Tern Column Tests"/QW_TernaryColumn_IntegerOrDecimal, `Session::dataset_column`). Every other
-//! error runs through the assumption `report-column-source-error` (corpus pull request 2404, ColumnSourceErrors.al, 26
-//! cells on BC 27.5, 28.5 and 29.0, and ColumnSourceErrorsMore.al); this file is the one place that decides it.
+//! error runs through the assumption `report-column-source-error` (corpus cells: pull request 2404, ColumnSourceErrors.al,
+//! ColumnSourceErrorsMore.al, and the probe branch p1220-column-errors-rest, ColumnSourceErrorsArgs.al,
+//! ColumnSourceErrorsFormats.al and ColumnSourceErrorsFiles.al, on BC 27.5, 28.5 and 29.0); this file is the one place that
+//! decides it, in two steps.
 //!
-//! The step the cells measure is the wrap: an error with a message that leaves a column's source leaves the report run as the
-//! wrapped text and code, whatever raised it (TestField, Error with a label or a literal or an ErrorInfo, FieldError with and
-//! without a text, Get of a missing row, a division by zero; a procedure of the report, of a table or of a codeunit variable,
-//! not an operator in the source: BC 27.5 leaves that one unwrapped; a column of the report or of its extension; the first row or a later one). What the call does
-//! with the error afterwards is the normal error handling of the call (a TryFunction, asserterror, a used result, the
-//! statement), pinned for the conversion error and measured again by the cells for `Report.SaveAs` (static or by variable,
-//! Xml or Pdf, with a RecordRef), `Report.Run` and `Report.Execute`. Writes before the error stay (TryFunction, used result)
-//! or roll back (asserterror), as for any error.
+//! 1. The wrap ([`Session::column_source_error`]): the source is a call of a procedure of the report or of a global Record or
+//!    Codeunit variable, with an argument list or without (`ir::ReportColumn::source_calls_procedure`). An error with a message
+//!    that leaves it is wrapped, whoever raised it: the procedure the column calls, a procedure that one calls, or the column's
+//!    own arguments (an operator, a builtin, a parameter that is too short, a nested call). The one exception is BC 27: an
+//!    operator error of the arguments (Integer div 0) stays unwrapped there (`al_version::report_column_operator_error_wrapped`).
+//!    The error is built fresh (its text and code are measured, its exception, its origin and its call stack are not copied):
+//!    the call stack the caller reads holds the frames outside the SaveAs only, as BC's does.
+//! 2. What the SaveAs does with it ([`Session::save_column_error`], once, before the layout arms of `save_trigger_error`): the
+//!    cells of format and report below serve it as the call's normal error handling (the statement raises it, a used result
+//!    answers false and leaves it as the last error, a TryFunction or asserterror catches it as for any error); every other cell
+//!    refuses, whatever the layout. No output is written.
+//!
+//! The cells (Report.SaveAs static or on a variable, to a stream or, OnPrem, SaveAsPdf, SaveAsXml, SaveAsExcel and SaveAsWord to
+//! a file; with or without a parameters text or a RecordRef):
+//! - Xml: a report with no layout, an RDLC layout file or `DefaultLayout = RDLC` without one, alone or with one report extension
+//!   that adds columns, a trigger or an RDLC layout; a Word layout alone. Not a processing-only report.
+//! - Pdf, Excel and Word: the column error only where the platform reaches the dataset: a report with an RDLC layout file, alone
+//!   or with such an extension, or one without a layout whose extension adds an RDLC layout. A report without a layout (with
+//!   an extension that adds a trigger or columns), `DefaultLayout = RDLC` without a file, a processing-only report and the format
+//!   Html get an error before the dataset (ReportNoLayout, ReportUnsupportedFormat, ReportProcessingOnly), which is the save
+//!   table's and not this file's.
+//! - Not measured, so refused: a real Word or Excel layout in any other format than Xml, a successful RDLC render, an extension
+//!   with a layout of another kind or several extensions, a layout selection row or a stored layout, the company build, an
+//!   allow-listed report, `Report.Run` and `Report.Execute` (their runs do not evaluate the dataset here).
 
 use super::save_trigger_error::FailedSave;
 use super::*;
-use crate::report_save::{self as save, Extensions, Kind};
-use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::native::AlError;
+use crate::report_save::{self as save, Extensions};
+use crate::state::ColumnError;
+use al_builtins::assumptions::{Assumption, assume, inherited_in};
+use al_builtins::native::{AlError, UNTRACKED_CALL_STACK};
 
-/// The text of the empty message of `Error('')` once the platform wraps it (ColumnSourceErrors.al, `ColumnSource_*_ErrorEmpty_*`).
+/// The text of the empty message of `Error('')` once the platform wraps it (ColumnSourceErrors.al, `ColumnSource_*_ErrorEmpty_*`;
+/// ColumnSourceErrorsArgs.al, `Info_*`: an `Error(ErrorInfo)` with no Message, with whatever else is set, gives the same text).
 const EMPTY_MESSAGE: &str =
     "Exception of type 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException' was thrown.";
 
+/// The codes of the errors an operator raises in the AL runtime (`al-builtins` `ops.rs`).
+const OPERATOR_CODES: [&str; 2] = ["AL:DivideByZero", "AL:Overflow"];
+
+/// What [`Session::save_column_error`] makes of the error a SaveAs run left.
+pub(super) enum ColumnSave {
+    /// Not an error of a column's source: the caller handles it.
+    Other(Box<AlError>),
+    /// The SaveAs's answer: the error raised, the answer false, or a refusal.
+    Answer(Result<Value, Signal>),
+}
+
+/// The layout facts of a report, by equality with the cells that were measured (`Base`, `Ext`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Base {
+    /// No layout property, no rendering section, no default layout.
+    NoLayout,
+    /// `DefaultLayout = RDLC` and no layout file (`ir::Report::layout_file_missing`).
+    RdlcNoFile,
+    /// An `RDLCLayout` property.
+    RdlcFile,
+    /// A `WordLayout` property.
+    Word,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Ext {
+    None,
+    /// One extension that only adds columns.
+    Columns,
+    /// One extension whose only content is a `modify` block with `OnAfterAfterGetRecord`.
+    Trigger,
+    /// One extension that only adds one RDLC layout.
+    RdlcLayout,
+}
+
 impl Session {
-    /// What a failed column source leaves: the conversion error wrapped as pinned, any other error with a message wrapped
-    /// under the assumption (a fresh error: only the text and the code are measured, not the exception, the origin or the
-    /// frames of the wrapped error), an error with no message other than `Error('')` refused.
+    /// What a failed column source leaves: the conversion error wrapped as pinned, any other error of a source that calls a
+    /// procedure wrapped under the assumption (a fresh error: only the text and the code are measured, not the exception, the
+    /// origin or the frames of the wrapped error), the error of an operator of the arguments left as it is on a BC major that does not wrap it, and
+    /// an error with no message other than `Error('')` refused.
     pub(super) fn column_source_error(&mut self, c: &ir::ReportColumn, name: &str, mut e: Box<AlError>) -> Signal {
         let wrap = |message: &str| {
             format!("The SourceExpr for report control '{name}' is not valid. The following error occurred: {message}")
@@ -36,14 +92,20 @@ impl Session {
             e.code = "ReportSourceExpression".into();
             return Signal::Error(e);
         }
-        // BC 27.5 leaves an error of an operator or a builtin in the source unwrapped (code AL:DivideByZero, ColumnSourceErrorsMore.al
-        // Inline_DivZero_*), 28.5 and 29.0 wrap it: only the error of a called procedure is the same on the three majors.
-        if c.source_syntax != ir::SourceSyntax::Call {
+        if !c.source_calls_procedure {
             return Signal::unsupported(format!(
-                "report column {}: an error in its source expression ({}): only a conversion error and the error of a called \
-                 procedure are pinned",
+                "report column {}: an error in its source expression ({}): only a conversion error and the error of a source that \
+                 calls a procedure are pinned",
                 c.name, e.code
             ));
+        }
+        // An error raised while an argument is evaluated has the column routine's frame alone: the procedures the call runs
+        // add their own.
+        if e.frames().len() == 1 && OPERATOR_CODES.contains(&e.code.as_str()) {
+            let major = self.engine.target.as_ref().map_or(29, |t| t.bc.major);
+            if !inherited_in(self.engine.target.as_ref(), al_version::report_column_operator_error_wrapped(major)) {
+                return self.unwrapped_operator_error(c, e);
+            }
         }
         let message = match (e.message.is_empty(), e.code.as_str()) {
             (false, _) => e.message.as_str(),
@@ -54,8 +116,7 @@ impl Session {
                 ));
             }
         };
-        assume(Assumption::ReportColumnSourceError);
-        self.report.column_error = true;
+        self.report.column_error = ColumnError::Wrapped;
         Signal::Error(Box::new(AlError {
             message: wrap(message),
             code: "ReportSourceExpression".into(),
@@ -63,19 +124,129 @@ impl Session {
         }))
     }
 
-    /// Whether the error a SaveAs left is a column source error of the assumption (set by [`Session::column_source_error`],
-    /// cleared at the start of each run), and the call and report are ones the cells measure: the format Xml or Pdf, a report
-    /// with an RDLC or no layout, or a Word layout saved as Xml, with no extension or one that only adds columns.
-    /// Anything else keeps main's answer.
-    pub(super) fn column_error_served(&mut self, e: &AlError, schema: &Schema, call: &FailedSave) -> bool {
-        if !std::mem::take(&mut self.report.column_error) || e.code != "ReportSourceExpression" {
+    /// The operator error of a column's arguments on a BC major that does not wrap it: Integer div 0, the one operator error the
+    /// cells measure (ColumnSourceErrorsArgs.al `Arg_*_Op`), is raised as it is. Its call stack is not measured: it reads as
+    /// untracked.
+    fn unwrapped_operator_error(&mut self, c: &ir::ReportColumn, e: Box<AlError>) -> Signal {
+        if e.code != "AL:DivideByZero" {
+            return Signal::unsupported(format!(
+                "report column {}: an operator error in the arguments of its source ({}) on this Business Central version (only a \
+                 division by zero is measured)",
+                c.name, e.code
+            ));
+        }
+        self.report.column_error = ColumnError::Unwrapped;
+        Signal::Error(Box::new(AlError {
+            message: e.message,
+            code: e.code,
+            call_stack: UNTRACKED_CALL_STACK.into(),
+            ..Default::default()
+        }))
+    }
+
+    /// What a SaveAs makes of the error its run left, when a column's source raised it (set by [`Session::column_source_error`],
+    /// cleared at the start of each run): served as the call's normal error handling in the cells of [`Session::column_cell_served`],
+    /// refused in every other. Any other error is [`ColumnSave::Other`].
+    pub(super) fn save_column_error(&mut self, e: Box<AlError>, schema: &Schema, call: &FailedSave) -> ColumnSave {
+        let (kind, code) = match std::mem::take(&mut self.report.column_error) {
+            ColumnError::Wrapped => (ColumnError::Wrapped, "ReportSourceExpression"),
+            ColumnError::Unwrapped => (ColumnError::Unwrapped, "AL:DivideByZero"),
+            ColumnError::None => return ColumnSave::Other(e),
+        };
+        if e.code != code {
+            return ColumnSave::Other(e);
+        }
+        let served = match kind {
+            ColumnError::Wrapped => self.column_cell_served(schema, call),
+            _ => self.operator_cell_served(schema, call),
+        };
+        if !served {
+            return ColumnSave::Answer(Err(Signal::unsupported(format!(
+                "an error in the source of a column of report \"{}\" in a SaveAs as {} (the report, the layout or the call is not one \
+                 the cells measure): {}",
+                schema.name(),
+                call.format,
+                e.message
+            ))));
+        }
+        assume(Assumption::ReportColumnSourceError);
+        // BC 27 raises the unwrapped operator error out of `Ok := Report.SaveAs(..)` too.
+        if kind == ColumnError::Unwrapped || !call.result_used {
+            return ColumnSave::Answer(Err(Signal::Error(e)));
+        }
+        ColumnSave::Answer(self.hold_error(*e).map(|()| Value::Boolean(false)))
+    }
+
+    /// Whether the cells measure a wrapped column error for this SaveAs (the table in the file header): the session facts the
+    /// cells share, the format, and the report's layout and extension.
+    fn column_cell_served(&self, schema: &Schema, call: &FailedSave) -> bool {
+        let report = schema.report();
+        let (Some(base), Some(ext)) = (self.column_base(schema), self.column_ext(schema)) else {
+            return false;
+        };
+        if report.processing_only || !self.plain_session(schema, call) {
             return false;
         }
-        let r = save::report_facts_of(&self.engine.program, schema);
-        let layout = match schema.report().layout {
-            ir::ReportLayout::None | ir::ReportLayout::Rdlc => matches!(call.format, "Xml" | "Pdf"),
-            ir::ReportLayout::Other => r.kind == Kind::Word && call.format == "Xml",
-        };
-        layout && matches!(r.extensions, Extensions::None | Extensions::OneAddingColumns)
+        match (call.format, base, ext) {
+            ("Xml", Base::NoLayout | Base::RdlcFile, _) => true,
+            ("Xml", Base::RdlcNoFile, Ext::None | Ext::Columns) => true,
+            ("Xml", Base::Word, Ext::None) => true,
+            ("Pdf" | "Excel" | "Word", Base::RdlcFile, _) => true,
+            ("Pdf" | "Excel" | "Word", Base::NoLayout, Ext::RdlcLayout) => true,
+            _ => false,
+        }
+    }
+
+    /// Whether the cells measure the unwrapped operator error (BC 27): Report.SaveAs of the plain static call as Xml, of a report with
+    /// no layout and no extension (ColumnSourceErrorsArgs.al).
+    fn operator_cell_served(&self, schema: &Schema, call: &FailedSave) -> bool {
+        call.format == "Xml"
+            && !call.by_variable
+            && call.plain_stream
+            && !schema.report().processing_only
+            && self.plain_session(schema, call)
+            && self.column_base(schema) == Some(Base::NoLayout)
+            && self.column_ext(schema) == Some(Ext::None)
+    }
+
+    /// The report's own layout declaration as one of the measured [`Base`]s.
+    fn column_base(&self, schema: &Schema) -> Option<Base> {
+        let r = schema.report();
+        let none = r.rendering_layouts.is_empty() && r.default_rendering_layout.is_none();
+        match (r.layout, r.layout_properties.as_slice()) {
+            (ir::ReportLayout::None, []) if none => Some(Base::NoLayout),
+            (ir::ReportLayout::Rdlc, []) if none && r.layout_file_missing => Some(Base::RdlcNoFile),
+            // A layout property alone is a layout "of another kind" to `ir::Report::layout`: the property names the kind.
+            (ir::ReportLayout::Other, [p]) if none && p == "rdlc" && !r.layout_file_missing => Some(Base::RdlcFile),
+            (ir::ReportLayout::Other, [p]) if none && p == "word" && !r.layout_file_missing => Some(Base::Word),
+            _ => None,
+        }
+    }
+
+    /// The report's extensions as one of the measured [`Ext`]s.
+    fn column_ext(&self, schema: &Schema) -> Option<Ext> {
+        let r = schema.report();
+        let facts = save::report_facts_of(&self.engine.program, schema);
+        match (r.extensions.as_slice(), r.extension_layouts.as_slice()) {
+            ([], []) => Some(Ext::None),
+            ([_], []) if facts.extensions == Extensions::OneAddingColumns => Some(Ext::Columns),
+            ([e], []) if self.adds_only_after_get_record(*e) => Some(Ext::Trigger),
+            ([_], [kind]) if facts.layouts_only_extension && kind == "rdlc" => Some(Ext::RdlcLayout),
+            _ => None,
+        }
+    }
+
+    /// The reportextension (object index) has nothing but one `modify` block with an `OnAfterAfterGetRecord` trigger.
+    fn adds_only_after_get_record(&self, ext: usize) -> bool {
+        self.engine.program.objects[ext].report_ext.as_ref().is_some_and(|x| {
+            x.on_pre.is_none()
+                && x.on_post.is_none()
+                && x.added.is_empty()
+                && x.adds.is_empty()
+                && x.labels.is_empty()
+                && matches!(x.modifies.as_slice(), [m] if m.request_filter_fields.is_none()
+                    && m.before.is_none() && m.after.is_some() && m.before_pre.is_none() && m.after_pre.is_none()
+                    && m.before_post.is_none() && m.after_post.is_none())
+        })
     }
 }
