@@ -197,11 +197,7 @@ impl Session {
         }
         match ran {
             Ok(Value::Boolean(true)) => Ok(id),
-            Ok(Value::Boolean(false))
-                if self.failed_session_served(&session_error, timeout_ms, plain_record) =>
-            {
-                Ok(id)
-            }
+            Ok(Value::Boolean(false)) if self.failed_session_served(&session_error, timeout_ms, plain_record) => Ok(id),
             Ok(_) | Err(Signal::Error(_)) => refuse("an error in the new session"),
             Err(other) => Err(other),
         }
