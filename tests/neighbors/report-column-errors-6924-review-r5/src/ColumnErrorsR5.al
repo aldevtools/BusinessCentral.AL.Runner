@@ -1,9 +1,9 @@
-// Neighbors of the round 4 fix of al-runner PR 11000: a column whose source is a call of a procedure of the report, of a global
-// Record variable (a table procedure) or of a global Codeunit variable. The head serves an error only from a raise site that the
-// cells measure (a positive mark on the error: the builtin call that raised it, or the operator mark). Every other raise
-// keeps main's refusal: TestField and FieldError with an ErrorInfo (collectible or not), Modify of a missing row, FindFirst of an empty
-// range, and Error with a local Text variable. Each test raises one kind at one site and saves the report as Xml.
-table 64300 "RC4 Row"
+// Neighbors of round 5 of al-runner PR 11000: a column whose source is a call of a procedure of the report. The head wraps every
+// error AL code raises inside the call (the corpus cells of ColumnSourceErrorsRaise.al); main refuses all of them. These keep
+// main's answer on the head: the error that left an ErrorBehavior(Collect) procedure, a record moved to another company, the
+// duplicate key of a Rename, a TableRelation check, and the Insert of an existing row (BC queues it and raises it after the
+// column's call). Each test raises one kind at one site and saves the report as Xml.
+table 64400 "RC5 Row"
 {
     fields
     {
@@ -12,6 +12,7 @@ table 64300 "RC4 Row"
         field(3; Mode; Integer) { }
         field(4; Name; Text[30]) { }
         field(5; Num; Integer) { }
+        field(6; Rel; Integer) { TableRelation = "RC5 Row".Id; }
     }
     keys
     {
@@ -21,8 +22,8 @@ table 64300 "RC4 Row"
     procedure TblTake(ForSite: Integer; ForMode: Integer): Text
     var
         Info: ErrorInfo;
-        Other: Record "RC4 Row";
-        Temp: Record "RC4 Row" temporary;
+        Other: Record "RC5 Row";
+        Temp: Record "RC5 Row" temporary;
         Msg: Text;
     begin
         if ForSite <> 2 then
@@ -72,13 +73,13 @@ table 64300 "RC4 Row"
     end;
 }
 
-codeunit 64301 "RC4 Meth"
+codeunit 64401 "RC5 Meth"
 {
-    procedure CuTake(var Row: Record "RC4 Row"; ForSite: Integer; ForMode: Integer): Text
+    procedure CuTake(var Row: Record "RC5 Row"; ForSite: Integer; ForMode: Integer): Text
     var
         Info: ErrorInfo;
-        Other: Record "RC4 Row";
-        Temp: Record "RC4 Row" temporary;
+        Other: Record "RC5 Row";
+        Temp: Record "RC5 Row" temporary;
         Msg: Text;
     begin
         if ForSite <> 3 then
@@ -128,13 +129,13 @@ codeunit 64301 "RC4 Meth"
     end;
 }
 
-report 64302 "RC4 Report"
+report 64402 "RC5 Report"
 {
     UseRequestPage = false;
 
     dataset
     {
-        dataitem(Row; "RC4 Row")
+        dataitem(Row; "RC5 Row")
         {
             column(Id; Row.Id) { }
             column(Rep; RepTake(Row.Site, Row.Mode)) { }
@@ -144,15 +145,16 @@ report 64302 "RC4 Report"
     }
 
     var
-        Tbl: Record "RC4 Row";
-        Meth: Codeunit "RC4 Meth";
+        Tbl: Record "RC5 Row";
+        Meth: Codeunit "RC5 Meth";
 
     procedure RepTake(ForSite: Integer; ForMode: Integer): Text
     var
         Info: ErrorInfo;
-        Other: Record "RC4 Row";
-        Temp: Record "RC4 Row" temporary;
+        Other: Record "RC5 Row";
+        Temp: Record "RC5 Row" temporary;
         Msg: Text;
+        Zero: Integer;
     begin
         if ForSite <> 1 then
             exit('ok');
@@ -196,12 +198,53 @@ report 64302 "RC4 Report"
                     Temp.Insert();
                     Temp.TestField(Num);
                 end;
+            10:
+                Scoped();
+            11:
+                begin
+                    Other.ChangeCompany('RC5 Other Company');
+                    Other.Get(999);
+                end;
+            12:
+                begin
+                    Other.Id := 2;
+                    Other.Insert();
+                    Other.Rename(1);
+                end;
+            13:
+                begin
+                    Other.Id := 1;
+                    Other.Insert();
+                end;
+            14:
+                begin
+                    Other.Id := 3;
+                    Other.Validate(Rel, 12345);
+                end;
+            15:
+                begin
+                    Info.Message := 'info message';
+                    Info.Collectible := true;
+                    Error(Info);
+                end;
+            16:
+                Zero := 5 mod Zero;
         end;
         exit('ok');
     end;
+
+    [ErrorBehavior(ErrorBehavior::Collect)]
+    local procedure Scoped()
+    var
+        Info: ErrorInfo;
+    begin
+        Info.Message := 'scoped message';
+        Info.Collectible := true;
+        Error(Info);
+    end;
 }
 
-codeunit 64303 "RC4 Tests"
+codeunit 64403 "RC5 Tests"
 {
     Subtype = Test;
 
@@ -367,11 +410,53 @@ codeunit 64303 "RC4 Tests"
         Check(3, 9);
     end;
 
+    [Test]
+    procedure Report_ErrorBehaviorCollectScope()
+    begin
+        Check(1, 10);
+    end;
+
+    [Test]
+    procedure Report_GetMissingInOtherCompany()
+    begin
+        Check(1, 11);
+    end;
+
+    [Test]
+    procedure Report_RenameToExistingKey()
+    begin
+        Check(1, 12);
+    end;
+
+    [Test]
+    procedure Report_InsertExistingRow()
+    begin
+        Check(1, 13);
+    end;
+
+    [Test]
+    procedure Report_TableRelationCheck()
+    begin
+        Check(1, 14);
+    end;
+
+    [Test]
+    procedure Report_ErrorInfoCollectibleWithMessage()
+    begin
+        Check(1, 15);
+    end;
+
+    [Test]
+    procedure Report_IntegerModByZero()
+    begin
+        Check(1, 16);
+    end;
+
     // The control: no column raises, so the report saves and the test runs on main and on head alike.
     [Test]
     procedure Control_NoError_SavesXml()
     var
-        Row: Record "RC4 Row";
+        Row: Record "RC5 Row";
         TempBlob: Codeunit "Temp Blob";
         OutStr: OutStream;
     begin
@@ -380,7 +465,7 @@ codeunit 64303 "RC4 Tests"
         Row.Id := 1;
         Row.Insert();
         TempBlob.CreateOutStream(OutStr);
-        Report.SaveAs(Report::"RC4 Report", '', ReportFormat::Xml, OutStr);
+        Report.SaveAs(Report::"RC5 Report", '', ReportFormat::Xml, OutStr);
     end;
 
     // Site: 1 the report, 2 a table procedure, 3 a codeunit procedure. Mode: 1 TestField with a collectible ErrorInfo, 2 with one
@@ -388,7 +473,7 @@ codeunit 64303 "RC4 Tests"
     // range, 7 Error with a local Text variable, 8 Error with an Internal ErrorInfo, 9 TestField on a temporary record.
     local procedure Check(Site: Integer; Mode: Integer)
     var
-        Row: Record "RC4 Row";
+        Row: Record "RC5 Row";
         TempBlob: Codeunit "Temp Blob";
         OutStr: OutStream;
     begin
@@ -400,7 +485,7 @@ codeunit 64303 "RC4 Tests"
         Row.Name := 'abc';
         Row.Insert();
         TempBlob.CreateOutStream(OutStr);
-        asserterror Report.SaveAs(Report::"RC4 Report", '', ReportFormat::Xml, OutStr);
+        asserterror Report.SaveAs(Report::"RC5 Report", '', ReportFormat::Xml, OutStr);
         if StrPos(GetLastErrorText(), 'The SourceExpr for report control') <> 1 then
             Error('the error is "%1", expected the wrapped column error (site %2, mode %3)', GetLastErrorText(), Site, Mode);
     end;

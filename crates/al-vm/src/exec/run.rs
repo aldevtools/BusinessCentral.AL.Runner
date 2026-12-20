@@ -300,7 +300,8 @@ impl Session {
                             B::Add => x.checked_add(y).map(Value::Integer),
                             B::Sub => x.checked_sub(y).map(Value::Integer),
                             B::Mul => x.checked_mul(y).map(Value::Integer),
-                            B::Mod if y != 0 => Some(Value::Integer(x.wrapping_rem(y))),
+                            // The smallest Integer mod -1 overflows (corpus:"LT ScT Int Arith"/Integer_Overflow `min_mod_neg`): `None` takes the general path.
+                            B::Mod if y != 0 => x.checked_rem(y).map(Value::Integer),
                             B::Eq => Some(Value::Boolean(x == y)),
                             B::Ne => Some(Value::Boolean(x != y)),
                             B::Lt => Some(Value::Boolean(x < y)),

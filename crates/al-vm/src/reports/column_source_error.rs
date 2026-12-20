@@ -1,21 +1,18 @@
 //! An error raised while a report column's source expression runs, as the platform leaves it: "The SourceExpr for report
 //! control '<column>' is not valid. The following error occurred: <message>", code ReportSourceExpression. A conversion error
 //! is pinned (corpus:"LT QW Tern Column Tests"/QW_TernaryColumn_IntegerOrDecimal, `Session::dataset_column`). Every other
-//! error runs through the assumption `report-column-source-error` (corpus cells: pull request 2404, ColumnSourceErrors.al,
-//! ColumnSourceErrorsMore.al, and the probe branch p1220-column-errors-rest, ColumnSourceErrorsArgs.al,
-//! ColumnSourceErrorsFormats.al and ColumnSourceErrorsFiles.al, on BC 27.5, 28.5 and 29.0); this file is the one place that
-//! decides it, in two steps.
+//! error runs through the assumption `report-column-source-error` (corpus cells: the probe branch
+//! p1220-probe-report-column-errors, ColumnSourceErrorsRaise.al, ColumnSourceErrorsMore.al, ColumnSourceErrorsArgs.al,
+//! ColumnSourceErrorsFormats.al and ColumnSourceErrorsFiles.al, and pull request 2404, ColumnSourceErrors.al, on BC 27.5, 28.5 and
+//! 29.0); this file is the one place that decides it, in two steps.
 //!
 //! 1. The wrap ([`Session::column_source_error`]): the source is a call of a procedure of the report or of a global Record or
 //!    Codeunit variable, with an argument list or without (`ir::ReportColumn::source_calls_procedure`). An error with a message
 //!    that leaves it is wrapped, whoever raised it: the procedure the column calls, a procedure that one calls, or the column's
-//!    own arguments (an operator, a builtin, a parameter that is too short, a nested call). The one exception is BC 27: an
-//!    operator error of the arguments (Integer div 0) stays unwrapped there (`al_version::report_column_operator_error_wrapped`).
-//!    Only an error from a raise site the cells measure is wrapped ([`measured_source`]: the table [`MEASURED_SOURCES`], Integer
-//!    div by a zero Integer, a text too long for a parameter, `Error(ErrorInfo)`): an error raised anywhere else (mod, a Decimal,
-//!    BigInteger or Duration division, an overflow, TestField or FieldError with an ErrorInfo, Modify, Insert, FindFirst, Error
-//!    with a local Text variable, a collectible ErrorInfo with a message, an error that left an ErrorBehavior(Collect)
-//!    procedure) keeps main's refusal, so a raise site nobody listed is never served by accident.
+//!    own arguments (an operator, a builtin, a parameter that is too short, a nested call). The exceptions are [`column_error_wrapped`]'s
+//!    (a `DB:` code the cells do not measure, a TableRelation check, a record in another company, an error that left an
+//!    `ErrorBehavior(Collect)` procedure): they keep main's refusal. On BC 27 an operator or overflow error of the arguments stays
+//!    unwrapped (`al_version::report_column_operator_error_wrapped`).
 //!    The error is built fresh (its text and code are measured, its exception, its origin and its call stack are not copied):
 //!    the call stack the caller reads holds the frames outside the SaveAs only, as BC's does.
 //! 2. What the SaveAs does with it ([`Session::save_column_error`], once, before the layout arms of `save_trigger_error`): the
@@ -41,57 +38,50 @@ use super::*;
 use crate::report_save::{self as save, Extensions};
 use crate::state::ColumnError;
 use al_builtins::assumptions::{Assumption, assume, inherited_in};
-use al_builtins::builtin_id::BuiltinId;
-use al_builtins::native::{AlError, Collection, RaisedBy, UNTRACKED_CALL_STACK};
+use al_builtins::native::{AlError, Collection, RaisedBy};
 
 /// The text of the empty message of `Error('')` once the platform wraps it (ColumnSourceErrors.al, `ColumnSource_*_ErrorEmpty_*`;
 /// ColumnSourceErrorsArgs.al, `Info_*`: an `Error(ErrorInfo)` with no Message, with whatever else is set, gives the same text).
 const EMPTY_MESSAGE: &str =
     "Exception of type 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException' was thrown.";
 
-/// The raise sites whose error the cells measure, as the platform leaves it from a column's source: the error's code and the
-/// builtin calls that raise it (`AlError::raised_by`; the call id names the overload, so `TestField(Field, ErrorInfo)` and
-/// `FieldError(Field, ErrorInfo)` are not among them). A Record call counts on a record of a stored table in the session's
-/// company only. Besides these: Integer `div` by a zero Integer (`RaisedBy::int_div_by_zero`), a text too long for the Text
-/// parameter of the call (no builtin raises it), and `Error(ErrorInfo)` ([`MEASURED_ERROR_INFO`]). An error from any other
-/// raise site keeps main's refusal, whatever its code and text.
-const MEASURED_SOURCES: &[(&str, &[BuiltinId])] = &[
-    // ColumnSourceErrors.al `*_ErrorLabel_*`, `*_ErrorLiteral_*`, `*_ErrorGlobalText_*`, `*_ErrorEmpty_*`: `Error(Label)`, `Error('..')`
-    // and `Error(<global Text>)`; a local Text variable (`Dialog.ErrorComputed#1`) is not measured.
-    (
-        "Dialog",
-        &[
-            BuiltinId::must("Dialog.Error#2"),
-            BuiltinId::must("Dialog.ErrorConstant#1"),
-            BuiltinId::must("Dialog.ErrorGlobalText#1"),
-        ],
-    ),
-    // `*_TestField_*`, `*_TestFieldWithValue_*`: `TestField(Field)` and `TestField(Field, Value)`.
-    (
-        "TestField",
-        &[
-            BuiltinId::must("Record.TestField#1"),
-            BuiltinId::must("Record.TestField#3"),
-        ],
-    ),
-    // `*_FieldError_*`, `*_FieldErrorNoText_*`: `FieldError(Field)` and `FieldError(Field, <text>)`.
-    (
-        "NCLCSRTS:TableErrorStr",
-        &[
-            BuiltinId::must("Record.FieldError#1"),
-            BuiltinId::must("Record.FieldErrorComputed#1"),
-        ],
-    ),
-    // `*_GetNotFound_*`.
-    ("DB:RecordNotFound", &[BuiltinId::must("Record.Get#1")]),
-    // ColumnSourceErrorsArgs.al `Arg_*_Substring`, `Arg_*_NestEval`.
-    ("ArgumentOutOfRange", &[BuiltinId::must("Text.Substring#1")]),
-    ("Evaluate", &[BuiltinId::must("System.Evaluate#1")]),
-];
+/// Whether the cells measure an error that leaves a column's source call as wrapped (ColumnSourceErrorsRaise.al: 74 raise sites in
+/// a procedure of the report, of a table and of a codeunit, 16 in the arguments): the platform wraps what AL code raises inside
+/// the call, whoever raised it, with what it raised it (the builtin, the record, a collectible or an Internal ErrorInfo, a
+/// temporary record). The one error that leaves the call unwrapped in the cells is the Insert of an existing row: BC queues the
+/// Insert and raises its duplicate key when the queue is sent, after the column's call (`records/insert_buffer.rs`); it
+/// does not pass here, and keeps main's answer. The database layer's codes the cells measure raised inside the call are
+/// `DB:RecordNotFound` (Get, Modify, Delete, Rename, GetBySystemId) and `DB:NothingInsideFilter` (FindFirst, FindSet); every other
+/// `DB:` code (`DB:RecordExists` raised inside the call included) keeps main's refusal. No cell measures an error of a
+/// TableRelation check, of a record moved to another company, or one that left an `ErrorBehavior(Collect)` procedure (its call
+/// stack holds a frame of the target, `Scoped_*` cells `target=Yes`, the fresh error here has none). A field that is added to
+/// `RaisedBy` must be decided here.
+fn column_error_wrapped(e: &AlError) -> bool {
+    let RaisedBy {
+        call: _,
+        record,
+        relation: None,
+        collection: Collection::None,
+    } = e.raised_by
+    else {
+        return false;
+    };
+    record.is_none_or(|r| !r.other_company)
+        && match e.code.as_str() {
+            "DB:RecordNotFound" | "DB:NothingInsideFilter" => true,
+            code => !code.starts_with("DB:"),
+        }
+}
 
-/// The one builtin whose error of an ErrorInfo is measured: `Error(ErrorInfo)` of a Client ErrorInfo, not collectible (with a
-/// Message or none) or collectible with no Message (ColumnSourceErrorsMore.al `*_ErrorInfo_Try`; ColumnSourceErrorsArgs.al `Info_*`).
-const MEASURED_ERROR_INFO: BuiltinId = BuiltinId::must("Dialog.Error#1");
+/// The errors a column's arguments raise on a BC major that leaves them unwrapped (ColumnSourceErrorsRaise.al `Arg_*`, 27.5): an
+/// operator or an overflow, raised while the arguments are evaluated (no builtin call, the column routine's frame alone).
+fn argument_operator_error(e: &AlError) -> bool {
+    e.raised_by.call.is_none() && e.frames().len() == 1 && argument_operator_error_code(&e.code)
+}
+
+fn argument_operator_error_code(code: &str) -> bool {
+    matches!(code, "AL:DivideByZero" | "AL:Overflow")
+}
 
 /// What [`Session::save_column_error`] makes of the error a SaveAs run left.
 pub(super) enum ColumnSave {
@@ -125,51 +115,6 @@ enum Ext {
     RdlcLayout,
 }
 
-/// Whether the error was raised where the cells measure it ([`MEASURED_SOURCES`] and the three marks): the one test that
-/// decides what a column serves, by equality with each fact of the cells. A field that is added to `RaisedBy` must be decided here.
-fn measured_source(e: &AlError) -> bool {
-    let RaisedBy {
-        call,
-        record,
-        relation: None,
-        int_div_by_zero,
-        info_internal: false,
-        collection,
-    } = e.raised_by
-    else {
-        return false;
-    };
-    let Some(call) = call else {
-        // No builtin raised it: Integer div by a zero Integer, or the text of an argument that is too long for the parameter
-        // (ColumnSourceErrorsArgs.al `Arg_*_TextLen`, raised while the arguments are evaluated: the column routine's frame alone).
-        return collection == Collection::None
-            && match int_div_by_zero {
-                true => e.code == "AL:DivideByZero",
-                false => e.code == "StringLengthExceeded" && e.frames().len() == 1,
-            };
-    };
-    if int_div_by_zero {
-        return false;
-    }
-    let on_record = call.name().starts_with("Record.");
-    let record_measured = match record {
-        Some(r) => on_record && !r.temporary && !r.other_company,
-        None => !on_record,
-    };
-    let collection_measured = match collection {
-        Collection::None => true,
-        // `Error(ErrorInfo)` of a collectible ErrorInfo with no Message.
-        Collection::Collectible => call == MEASURED_ERROR_INFO && e.message.is_empty(),
-        Collection::Scope => false,
-    };
-    record_measured
-        && collection_measured
-        && (call == MEASURED_ERROR_INFO && e.code == "Dialog"
-            || MEASURED_SOURCES
-                .iter()
-                .any(|&(code, calls)| e.code == code && calls.contains(&call)))
-}
-
 impl Session {
     /// What a failed column source leaves: the conversion error wrapped as pinned, any other error of a source that calls a
     /// procedure wrapped under the assumption (a fresh error: only the text and the code are measured, not the exception, the
@@ -191,16 +136,16 @@ impl Session {
                 c.name, e.code
             ));
         }
-        if !measured_source(&e) {
+        if !column_error_wrapped(&e) {
             return Signal::unsupported(format!(
-                "report column {name}: an error in its source expression ({}) raised where no cell measures it (the raising call, \
-                 an operator other than Integer div by zero, an ErrorInfo or the error collection): not pinned",
+                "report column {name}: an error in its source expression ({}) raised where no cell measures it (an error of the \
+                 database layer other than the cells', of a TableRelation, of a record in another company or of an error collection \
+                 scope): not pinned",
                 e.code
             ));
         }
-        // An error raised while an argument is evaluated has the column routine's frame alone: the procedures the call runs add
-        // their own. BC 27 leaves the Integer div by zero of the arguments unwrapped.
-        if e.raised_by.int_div_by_zero && e.frames().len() == 1 {
+        // BC 27 leaves an operator error of the arguments unwrapped.
+        if argument_operator_error(&e) {
             let major = self.engine.target.as_ref().map_or(29, |t| t.bc.major);
             if !inherited_in(
                 self.engine.target.as_ref(),
@@ -226,14 +171,14 @@ impl Session {
         }))
     }
 
-    /// The Integer div by zero of a column's arguments on a BC major that does not wrap it (ColumnSourceErrorsArgs.al
-    /// `Arg_*_Op`): raised as it is. Its call stack is not measured: it reads as untracked.
+    /// The operator or overflow error of a column's arguments on a BC major that does not wrap it (ColumnSourceErrorsRaise.al
+    /// `Rep_Arg_*`, `Tab_Arg_*`, `Cu_Arg_*`, BC 27.5): raised as it is; its call stack holds the frames outside the SaveAs only
+    /// (`stmt|stack = own=3 target=No`), as the wrapped error's.
     fn unwrapped_operator_error(&mut self, e: Box<AlError>) -> Signal {
         self.report.column_error = ColumnError::Unwrapped;
         Signal::Error(Box::new(AlError {
             message: e.message,
             code: e.code,
-            call_stack: UNTRACKED_CALL_STACK.into(),
             ..Default::default()
         }))
     }
@@ -242,12 +187,13 @@ impl Session {
     /// cleared at the start of each run): served as the call's normal error handling in the cells of [`Session::column_cell_served`],
     /// refused in every other. Any other error is [`ColumnSave::Other`].
     pub(super) fn save_column_error(&mut self, e: Box<AlError>, schema: &Schema, call: &FailedSave) -> ColumnSave {
-        let (kind, code) = match std::mem::take(&mut self.report.column_error) {
-            ColumnError::Wrapped => (ColumnError::Wrapped, "ReportSourceExpression"),
-            ColumnError::Unwrapped => (ColumnError::Unwrapped, "AL:DivideByZero"),
-            ColumnError::None => return ColumnSave::Other(e),
+        let kind = std::mem::take(&mut self.report.column_error);
+        let left = match kind {
+            ColumnError::Wrapped => e.code == "ReportSourceExpression",
+            ColumnError::Unwrapped => argument_operator_error_code(&e.code),
+            ColumnError::None => false,
         };
-        if e.code != code {
+        if !left {
             return ColumnSave::Other(e);
         }
         let served = match kind {
@@ -292,7 +238,7 @@ impl Session {
     }
 
     /// Whether the cells measure the unwrapped operator error (BC 27): Report.SaveAs of the plain static call as Xml, of a report with
-    /// no layout and no extension (ColumnSourceErrorsArgs.al).
+    /// no layout and no extension (ColumnSourceErrorsRaise.al `Arg_*`).
     fn operator_cell_served(&self, schema: &Schema, call: &FailedSave) -> bool {
         call.format == "Xml"
             && !call.by_variable

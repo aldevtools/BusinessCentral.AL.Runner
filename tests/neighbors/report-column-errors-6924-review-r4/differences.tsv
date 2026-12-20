@@ -1,2 +1,0 @@
-# key	entry
-# No difference: every test of this app refuses on main and on head (TestField and FieldError with an ErrorInfo, collectible or not, Modify of a missing row, FindFirst of an empty range, Error with a local Text variable, Error with an Internal ErrorInfo, TestField on a temporary record; each in a procedure of the report, of a table and of a codeunit). Head refused them by a rule that serves only measured raise sites; the cells to measure are listed in the entry report-column-source-error.

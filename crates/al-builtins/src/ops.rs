@@ -569,8 +569,7 @@ pub fn int_arith(op: Arith, a: i32, b: i32) -> Result<i32, Signal> {
         Arith::Add => a.checked_add(b),
         Arith::Sub => a.checked_sub(b),
         Arith::Mul => a.checked_mul(b),
-        Arith::IntDiv if b == 0 => return Err(crate::native::int_div_by_zero()),
-        Arith::Mod if b == 0 => return raise("Attempted to divide by zero.", "AL:DivideByZero"),
+        Arith::IntDiv | Arith::Mod if b == 0 => return raise("Attempted to divide by zero.", "AL:DivideByZero"),
         Arith::IntDiv => a.checked_div(b),
         // The smallest Integer mod -1 overflows, as div does (corpus:"LT ScT Int Arith"/Integer_Overflow `min_mod_neg`).
         Arith::Mod => a.checked_rem(b),

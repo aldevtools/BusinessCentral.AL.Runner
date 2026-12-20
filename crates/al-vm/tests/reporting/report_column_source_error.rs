@@ -61,7 +61,7 @@ fn a_report_with_a_word_layout_saved_as_pdf_keeps_main_s_refusal() {
 fn failing(body: &str) -> String {
     src("Fail()").replace(
         "var Boom: Label 'boom %1'; begin Error(Boom, 1);",
-        &format!("var Zero: Integer; Dec: Decimal; Info: ErrorInfo; begin {body}"),
+        &format!("var Zero: Integer; Dec: Decimal; Info: ErrorInfo; Row2: Record T; begin {body}"),
     )
 }
 
@@ -72,35 +72,52 @@ fn refused(source: &str) {
     }
 }
 
-// Only Integer div by a zero Integer is measured (ColumnSourceErrorsArgs.al `Arg_*_Op`); the same code and text of mod, of a
-// Decimal quotient and of an overflow keep main's refusal (the cells still to measure are listed in the entry `report-column-source-error`).
+const WRAP: &str = "The SourceExpr for report control 'IntOrDec' is not valid. The following error occurred: ";
+
+// ColumnSourceErrorsRaise.al `Rep_IntDiv`, `Rep_IntMod`, `Rep_DecSlash`, `Rep_DecDiv`, `Rep_IntOverflow`: every operator and overflow
+// error of the called procedure is wrapped (corpus cells on BC 27.5, 28.5 and 29.0), not only Integer div.
 #[test]
-fn an_integer_div_by_zero_in_the_called_procedure_is_wrapped() {
+fn every_operator_and_overflow_error_in_the_called_procedure_is_wrapped() {
+    for (body, text_of_error) in [
+        ("Dec := 5 div Zero;", "Attempted to divide by zero."),
+        ("Dec := 5 mod Zero;", "Attempted to divide by zero."),
+        ("Dec := 5 / Zero;", "Attempted to divide by zero."),
+        ("Dec := 5.5 div Zero;", "Attempted to divide by zero."),
+        (
+            "Zero := 2147483647; Zero := Zero + Zero;",
+            "Arithmetic operation resulted in an overflow.",
+        ),
+    ] {
+        assert_eq!(
+            text(al_testkit::run_in(&failing(body), "C", "F")),
+            format!("{WRAP}{text_of_error}|ReportSourceExpression"),
+            "{body}"
+        );
+    }
+}
+
+// ColumnSourceErrorsRaise.al `Rep_EiColl`, `Rep_EiCollEmpty`, `Rep_EiInternal`, `Rep_Error_Local` (Error with a computed text): wrapped.
+#[test]
+fn an_error_info_and_a_computed_text_are_wrapped() {
     assert_eq!(
-        text(al_testkit::run_in(&failing("Dec := 5 div Zero;"), "C", "F")),
-        "The SourceExpr for report control 'IntOrDec' is not valid. The following error occurred: Attempted to divide by zero.|ReportSourceExpression"
+        text(al_testkit::run_in(
+            &failing("Info.Message := 'm'; Info.Collectible := true; Error(Info);"),
+            "C",
+            "F"
+        )),
+        format!("{WRAP}m|ReportSourceExpression")
     );
-}
-
-#[test]
-fn every_other_arithmetic_error_in_the_called_procedure_is_refused() {
-    refused(&failing("Dec := 5 mod Zero;"));
-    refused(&failing("Dec := 5 / Zero;"));
-    refused(&failing("Dec := 5.5 div Zero;"));
-    refused(&failing("Zero := 2147483647; Zero := Zero + Zero;"));
-}
-
-// ColumnSourceErrorsArgs.al `Info_*` measures a collectible ErrorInfo with no Message only.
-#[test]
-fn a_collectible_error_info_with_a_message_is_refused() {
-    refused(&failing("Info.Message := 'm'; Info.Collectible := true; Error(Info);"));
     assert_eq!(
         text(al_testkit::run_in(
             &failing("Info.Message := ''; Info.Collectible := true; Error(Info);"),
             "C",
             "F"
         )),
-        "The SourceExpr for report control 'IntOrDec' is not valid. The following error occurred: Exception of type 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException' was thrown.|ReportSourceExpression"
+        format!("{WRAP}Exception of type 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException' was thrown.|ReportSourceExpression")
+    );
+    assert_eq!(
+        text(al_testkit::run_in(&failing("Error('a' + Format(Zero));"), "C", "F")),
+        format!("{WRAP}a0|ReportSourceExpression")
     );
 }
 
@@ -114,13 +131,10 @@ fn an_error_that_left_an_error_behavior_collect_procedure_is_refused() {
     refused(&scoped);
 }
 
-// A raise site that no cell lists is refused, whatever its code and text (`measured_source`): Error with a computed text and with an
-// Internal ErrorInfo here; the neighbor app tests/neighbors/report-column-errors-6924-review-r4 holds TestField and FieldError
-// with an ErrorInfo, Modify, FindFirst and a temporary record.
+// A `DB:` error that no cell measures, raised inside the call, keeps main's refusal: here the duplicate key of a Rename. (The
+// duplicate key of an Insert is queued by BC and raised after the column's call, `Rep_InsertExisting`: it does not pass here.)
+// The neighbor app tests/neighbors/report-column-errors-6924-review-r5 holds the others.
 #[test]
-fn an_error_raised_where_no_cell_measures_it_is_refused() {
-    refused(&failing("Error('a' + Format(Zero));"));
-    refused(&failing(
-        "Info.Message := 'm'; Info.ErrorType := ErrorType::Internal; Error(Info);",
-    ));
+fn a_database_error_no_cell_measures_is_refused() {
+    refused(&failing("Row2.Id := 2; Row2.Insert(); Row2.Rename(1);"));
 }

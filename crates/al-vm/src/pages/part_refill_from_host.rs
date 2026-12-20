@@ -140,10 +140,7 @@ fn measured_error(e: &al_builtins::native::AlError, at: ReadsAt) -> bool {
         call: Some(call),
         record,
         relation,
-        // Errors of an operator or of the error collection: not raised by a record method, so no cell raises them here.
-        int_div_by_zero: false,
-        // Where main served a part's error before the mark existed: unchanged.
-        info_internal: _,
+        // Errors of the error collection: not raised by a record method, so no cell raises them here.
         collection: Collection::None,
     } = e.raised_by
     else {
