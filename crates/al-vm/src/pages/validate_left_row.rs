@@ -74,6 +74,11 @@ impl Session {
             return Ok(None);
         };
         let object = st.borrow().object as usize;
+        // A page that stores its values and holds some from an earlier test: the probe's tests show none carried over (SpFullTests.al:26
+        // `reopen`), the runner carries them (as for every SaveValues page): not measured, main's refusal stays.
+        if self.pages.test_end_values.is_carried(object as u32) && self.page_property_true(st, "SaveValues") {
+            return Ok(None);
+        }
         let list = self.engine().object_facts[object].page_type == Some(al_ir::PageType::List);
         if !list {
             return Ok(None);
@@ -195,7 +200,10 @@ impl Session {
             if PLAIN_PROPERTIES.contains(&k.as_str()) || k == "delayedinsert" {
                 continue;
             }
-            if k != "datacaptionexpression" {
+            // SaveValues = true (SpPropertyTests2.al:197, SpFullTests.al:26): the moves are the plain page's; a fresh open reads the
+            // header values the page stored (`reopen` h=G9///), which `save_values` and `var_slots` model.
+            let measured = k == "datacaptionexpression" || (k == "savevalues" && self.page_property_true(st, "SaveValues"));
+            if !measured {
                 return None;
             }
             assumed = true;
