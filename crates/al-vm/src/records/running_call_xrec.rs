@@ -126,7 +126,7 @@ pub(crate) struct WriteTriggerRun {
 
 /// The names of the triggers of `write_trigger_below`: the table's OnInsert, OnModify and OnDelete, a table extension's
 /// OnBeforeModify.
-const WRITE_TRIGGERS: [&str; 4] = ["OnInsert", "OnModify", "OnDelete", "OnBeforeModify"];
+pub(super) const WRITE_TRIGGERS: [&str; 4] = ["OnInsert", "OnModify", "OnDelete", "OnBeforeModify"];
 
 impl Session {
     /// Notes the trigger `routine` of `object` starting on `rec` when it is one of `WRITE_TRIGGERS` (no field trigger): pushes
@@ -208,7 +208,7 @@ impl Session {
     /// - Any other shape, when one of those xRecs holds other values than the blank record a plain call gets: the blank xRec
     ///   marked `XREC_OF_RUNNING_CALL`, so a read of it refuses.
     /// - Else, and when no call on the record runs: a plain call (corpus:"PW Table Globals Probe"/XRecPlainProc_ChangedInMemory_NotModified, corpus:"PW Table Globals Probe"/XRecPlainProc_AfterGet, corpus:"PW Table Globals Probe"/XRecPlainProc_AfterModify, corpus:"PW Table Globals Probe"/XRecPlainProc_GlobalsSetThroughXRecStayVisible, corpus:"PW Table Globals Probe"/Rename_OnRenameSeesTheVariablesGlobals XRecPlainProc_*).
-    pub(super) fn running_call_xrec(&mut self, object: usize, rc: &Rec, f: &Frame) -> ProcXrec {
+    pub(super) fn running_call_xrec(&mut self, object: usize, routine: usize, rc: &Rec, f: &Frame) -> ProcXrec {
         let table = rc.borrow().table as usize;
         let ext_trigger = self.ext_trigger_xrec_running(table, rc);
         let own = self.table_or_its_extension(f.object, table);
@@ -229,6 +229,9 @@ impl Session {
             return ProcXrec::PlainUnpinned(mark);
         }
         if own {
+            if let Some(x) = self.ext_validate_trigger_xrec(object, routine, table, rc, f) {
+                return ProcXrec::Shared(x);
+            }
             let Some(x) = self.shared_xrec_of_own_procedure(rc, f) else {
                 return ProcXrec::Plain;
             };
@@ -259,6 +262,50 @@ impl Session {
             };
         }
         ProcXrec::PlainUnpinned(XREC_OF_RUNNING_CALL)
+    }
+
+    /// The xRec of a procedure of table `table` (`object` is the table) that the OnBeforeValidate or OnAfterValidate trigger
+    /// of a table extension on a field, running in frame `f` on `rc`, calls on its Rec: the xRec of the innermost running
+    /// Validate of the record (`innermost_validate_run`), which is the trigger's own xRec, shared, so the procedure reads its
+    /// values and its view (stored: the view of Rec; temporary: the default view, `validate_xrec_view`). Assumption
+    /// `xrec-validate-event-field-kinds`, record/validate/XRecViewOfValidateEvent.al of corpus branch p1218-xrec-view: the
+    /// EBX and EAX reads of the cells Aux_*, FRefAux_*, PreNameAux_*, NestAux_*, AuxOwn_* and Page_*Aux. `None` when the
+    /// xRec holds the values of a blank record on a stored record: the blank xRec of a plain call reads the same there, as on
+    /// main. The OnAfterValidate call under one `Record.Validate` from AL code is pinned and answered before (`frame_xrec`).
+    fn ext_validate_trigger_xrec(
+        &mut self,
+        object: usize,
+        routine: usize,
+        table: usize,
+        rc: &Rec,
+        f: &Frame,
+    ) -> Option<Rec> {
+        let trigger = self.engine.program.objects[f.object]
+            .routines
+            .get(f.routine)
+            .filter(|r| r.is_trigger)?;
+        let modify = trigger.container.as_ref().is_some_and(|(sec, _)| sec == "modify");
+        let validate = ["OnBeforeValidate", "OnAfterValidate"]
+            .iter()
+            .any(|n| trigger.name.eq_ignore_ascii_case(n));
+        let (instance, r, x) = self.instance_rec_xrec(f)?;
+        let run = self.innermost_validate_run(Rc::as_ptr(rc) as usize)?;
+        let measured = object == table
+            && run.class_measured
+            && self.objects_extension_of(f.object, table)
+            && instance == f.object
+            && modify
+            && validate
+            && Rc::ptr_eq(&r, rc)
+            && Rc::ptr_eq(&x, &run.xrec);
+        if !measured {
+            return None;
+        }
+        let blank = self.initial_fields(table);
+        let differs = rc.borrow().temporary || !Self::same_values(&x.borrow().fields, &blank);
+        // Only a procedure that names or stores xRec can see it; any other keeps main's answer, unmarked.
+        let sees = crate::pages::validate_xrec::table_routine_uses_xrec(&self.engine.program, table, object, routine);
+        (differs && sees && assumptions::hit(Assumption::XrecValidateEventFieldKinds)).then_some(x)
     }
 
     /// The xRec of the procedure in frame `f`, of the table or of one of its table extensions, when it runs on `rc` with an xRec
@@ -995,6 +1042,32 @@ impl Session {
     /// Whether frame `i` (from the outside in) runs the field OnValidate trigger of table `table`, not as an event.
     pub(crate) fn field_on_validate_at(&self, table: usize, i: usize) -> bool {
         self.on_validate_at(i, |o| o == table)
+    }
+
+    /// Whether the routine `r` of object `o`, called as an event or not (`event`), is a trigger of a Validate that is the
+    /// table's own code: the OnValidate of a field of table `table`, or the OnBeforeValidate or OnAfterValidate of a table
+    /// extension of it on a field (`modify(X)`). The one rule of "the table's own trigger" for the nest arm of
+    /// `nested_validate_xrec` and for `validate_from_own_trigger`; a Validate it calls on the same record nests in the running
+    /// one (cells H2_* and H3_*EBrec, EArec of corpus PR 2401: the nest has one xRec).
+    pub(super) fn own_validate_trigger(&self, table: usize, o: usize, r: usize, event: bool) -> bool {
+        let routine = &self.engine.program.objects[o].routines[r];
+        let on_validate = o == table && routine.field.is_some() && routine.name.eq_ignore_ascii_case("OnValidate");
+        let ext_validate = self.objects_extension_of(o, table)
+            && routine.container.as_ref().is_some_and(|(sec, _)| sec == "modify")
+            && ["OnBeforeValidate", "OnAfterValidate"]
+                .iter()
+                .any(|n| routine.name.eq_ignore_ascii_case(n));
+        !event && routine.is_trigger && (on_validate || ext_validate)
+    }
+
+    /// [`Session::own_validate_trigger`] for the routine running in frame `i`.
+    pub(super) fn own_validate_trigger_at(&self, table: usize, i: usize) -> bool {
+        self.own_validate_trigger(
+            table,
+            self.frames[i],
+            self.call_stack[i].routine,
+            self.call_stack[i].event,
+        )
     }
 
     /// Whether frame `i` runs a field OnValidate trigger, not as an event, of an object `object_is` accepts.

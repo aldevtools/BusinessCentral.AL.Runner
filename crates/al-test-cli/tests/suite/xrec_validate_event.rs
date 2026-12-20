@@ -215,6 +215,7 @@ tableextension 50402 "VE Line Ext" extends "VE Line"
     procedure ExtCallsRecProc() begin Rec.TableRead('R'); end;
     procedure ExtCallsOwnProc() begin ExtRead('U'); end;
     procedure ExtAssign() begin xRec.Series := 'SET'; end;
+    procedure ExtNoXRec() var Log: Codeunit "VE Log"; begin Log.Add('N'); end;
     procedure ExtThroughHelper() var Helper: Codeunit "VE Helper"; begin Helper.CallExt(Rec); end;
 }
 
@@ -359,6 +360,10 @@ codeunit 50408 "VE Single Subscriber"
     begin
         if Log.Mode() = 'no-trigger' then
             Rec.ExtRead('X');
+        if Log.Mode() = 'no-xrec' then
+            Rec.ExtNoXRec();
+        if Log.Mode() = 'store-xrec' then
+            Rec.ExtAssign();
     end;
 
     [EventSubscriber(ObjectType::Table, Database::"VE Line", 'OnAfterValidateEvent', 'ExtField', false, false)]
@@ -489,19 +494,26 @@ codeunit 50407 "VE Tests"
     [Test] procedure Refused_ThroughCodeunit() var L: Record "VE Line"; begin AfterInsert(L); ValidateMode(L, 'after-helper', 'C=NEW;'); end;
     [Test] procedure Refused_XRecByValue() var L: Record "VE Line"; begin AfterInsert(L); ValidateMode(L, 'xrec-by-value', 'X=NEW;'); end;
     [Test] procedure Refused_CurrFieldNoSecondXRecThird() var L: Record "VE Line"; begin AfterInsert(L); ValidateMode(L, 'fieldno-second', 'X=NEW;'); end;
-    [Test] procedure Refused_ManualSubscriber() var L: Record "VE Line"; M: Codeunit "VE Manual Subscriber"; begin AfterInsert(L); BindSubscription(M); ValidateMode(L, 'manual', 'X=NEW;'); end;
+    [Test] procedure Served_ManualSubscriber() var L: Record "VE Line"; M: Codeunit "VE Manual Subscriber"; begin AfterInsert(L); BindSubscription(M); ValidateMode(L, 'manual', 'X=NEW;'); end;
+    // A Validate that the table's own OnModify or OnInsert runs keeps main's answer (rule R6, record/validate/XRecViewValidateFromTableTrigger.al
+    // of corpus branch p1219-probe-train, corpus PR 2401: not built).
     [Test] procedure Refused_ValidateFromOwnOnModify() var L: Record "VE Line"; begin AfterInsert(L); Log.Set('own-modify'); L.Modify(true); end;
     [Test] procedure Refused_ValidateFromOwnOnInsert() var L: Record "VE Line"; begin Log.Set(''); L.DeleteAll(); L."Line No." := 1; L.Series := 'NEW'; Log.Set('own-insert'); L.Insert(true); end;
-    [Test] procedure Refused_NestedInTrigger() var L: Record "VE Line"; begin AfterInsert(L); Log.Set('rec-only'); L.Validate(Outer, 1); end;
+    [Test] procedure Served_NestedInTrigger() var L: Record "VE Line"; begin AfterInsert(L); Log.Set('rec-only'); L.Validate(Outer, 1); end;
     // Shapes no cell measured (review of PR 8307, 2026-11-20): each refuses a read of xRec.
-    [Test] procedure Refused_SingleInstanceSubscriber() var L: Record "VE Line"; begin AfterInsert(L); ValidateMode(L, 'single', ''); end;
+    // Served since the field-kinds step (flagged pass, XrecValidateEventFieldKinds): a SingleInstance subscriber and a base
+    // field without an OnValidate trigger read the Validate's xRec. A table extension field is served too (assumption text: cells K of corpus PR 1870, :314 and :326).
+    [Test] procedure Flagged_SingleInstanceSubscriber() var L: Record "VE Line"; begin AfterInsert(L); ValidateMode(L, 'single', 'X=NEW;'); end;
     [Test] procedure Refused_ModifyBeforeCall() var L: Record "VE Line"; begin AfterInsert(L); ValidateMode(L, 'after-modify', ''); end;
     [Test] procedure Refused_GetBeforeCall() var L: Record "VE Line"; begin AfterInsert(L); ValidateMode(L, 'after-get', ''); end;
     [Test] procedure Refused_FieldWrittenBeforeCall() var L: Record "VE Line"; begin AfterInsert(L); ValidateMode(L, 'after-write', ''); end;
-    [Test] procedure Refused_FieldWithoutOnValidate() var L: Record "VE Line"; begin AfterInsert(L); Log.Set('no-trigger'); L.Validate(Series, 'NEW'); end;
-    [Test] procedure Refused_TableExtensionField() var L: Record "VE Line"; begin AfterInsert(L); Log.Set('ext-field'); L.Validate(ExtField, 1); end;
-    [Test] procedure Refused_ValidateFromCodeunitRun() var L: Record "VE Line"; begin AfterInsert(L); Log.Set('rec-only'); Codeunit.Run(Codeunit::"VE Runner", L); end;
-    [Test] procedure Refused_ValidateFromTryFunction() var L: Record "VE Line"; begin AfterInsert(L); Log.Set('rec-only'); if TryValidate(L) then; end;
+    // The mark is for a procedure that can see the xRec: one that names no xRec keeps main's answer, one that stores it is marked.
+    [Test] procedure KeepsMain_ProcedureNamesNoXRec() var L: Record "VE Line"; begin AfterInsert(L); Log.Set('no-xrec'); L.Validate(Series, 'NEW'); Check('N;'); end;
+    [Test] procedure Flagged_ProcedureStoresXRec() var L: Record "VE Line"; begin AfterInsert(L); Log.Set('store-xrec'); L.Validate(Series, 'NEW'); Check(''); end;
+    [Test] procedure Flagged_FieldWithoutOnValidate() var L: Record "VE Line"; begin AfterInsert(L); Log.Set('no-trigger'); L.Validate(Series, 'NEW'); end;
+    [Test] procedure Flagged_TableExtensionField() var L: Record "VE Line"; begin AfterInsert(L); Log.Set('ext-field'); L.Validate(ExtField, 1); end;
+    [Test] procedure Served_ValidateFromCodeunitRun() var L: Record "VE Line"; begin AfterInsert(L); Log.Set('rec-only'); Codeunit.Run(Codeunit::"VE Runner", L); end;
+    [Test] procedure Served_ValidateFromTryFunction() var L: Record "VE Line"; begin AfterInsert(L); Log.Set('rec-only'); if TryValidate(L) then; end;
     [TryFunction] local procedure TryValidate(var L: Record "VE Line") begin L.Validate(Mode, L.Mode::Production); end;
     // Rec.OtherProc() inside the procedure that shares the Validate's xRec: not measured; the unqualified call shares it.
     [Test] procedure Refused_RecDotProcInSharedProc() var L: Record "VE Line"; begin AfterInsert(L); ValidateMode(L, 'after-rec-proc', ''); end;
@@ -516,6 +528,13 @@ fn validate_event_subscribers_share_the_validate_xrec_clean_and_their_neighbors_
     for (name, outcome, hits) in &o {
         let ok = if name.starts_with("KeepsMain_") {
             outcome == "Pass" && hits.is_empty()
+        } else if name.starts_with("Flagged_") {
+            outcome == "Pass" && *hits == [Assumption::XrecValidateEventFieldKinds]
+        } else if name.starts_with("Served_") {
+            // Served since the gate no longer reads the caller of the Validate or how the subscriber is bound (cells of corpus
+            // branch p1218-xrec-view XRecViewOfValidateEvent.al: Man_*, Own_*, Nest_*); main refused them. A read through a
+            // shape the pin does not have carries the assumption of the cells (the other ids are those of the Insert, Modify and nest rules).
+            outcome == "Pass" && hits.contains(&Assumption::XrecValidateEventFieldKinds)
         } else if name.starts_with("Refused_") {
             // The test's own refusal, not the distrust a refusal earlier in the codeunit puts on a later failure.
             outcome.starts_with("NotRun(\"xRec in a table procedure called through other code")
@@ -526,6 +545,6 @@ fn validate_event_subscribers_share_the_validate_xrec_clean_and_their_neighbors_
             wrong.push(format!("{name}: {outcome} {hits:?}"));
         }
     }
-    assert_eq!(o.len(), 34);
+    assert_eq!(o.len(), 36);
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

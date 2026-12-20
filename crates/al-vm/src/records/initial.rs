@@ -19,6 +19,14 @@ use al_builtins::value::{RecordState, Value};
 use std::rc::Rc;
 
 impl Session {
+    /// Whether `fields` are the values of a fresh record of `table` (`initial_fields`) as the cache holds them; false when the
+    /// session has not built them yet or the table has a shared object such as a Blob (its values do not compare).
+    pub(crate) fn is_blank_record_values(&self, table: usize, fields: &[Value]) -> bool {
+        self.initial_cache
+            .get(&table)
+            .is_some_and(|t| t.fresh.is_empty() && Self::same_values(fields, &t.values))
+    }
+
     /// Field values of a fresh record: `InitValue` where declared, else the type default.
     pub(crate) fn initial_fields(&mut self, table: usize) -> Fields {
         // The values are the same for every record of the table, so they are worked out once per session and copied

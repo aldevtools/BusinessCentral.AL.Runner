@@ -368,6 +368,8 @@ mod xrec_proc_call_scope;
 mod xrec_table_procedure_from_onvalidate;
 mod xrec_through_subscriber;
 mod xrec_validate_event;
+mod xrec_validate_event_nest;
+mod xrec_validate_event_write_trigger;
 mod y14_pins;
 mod y17_expr_refresh;
 mod y17_page_pins;

@@ -1870,12 +1870,9 @@ impl Session {
                 if let Some(v) = new_value {
                     rec.borrow_mut().fields[pos] = v;
                 }
-                let xrec = self
-                    .nested_validate_xrec(handle, entry.1, args.get(1).is_some(), rec)
-                    .or_else(|| self.write_call_validate_xrec(rec))
-                    .unwrap_or_else(|| Self::validate_xrec_handle(rec, &before));
+                let (xrec, start) = self.validate_start(&t, rec, field, entry, args.get(1).is_some(), &before)?;
                 let outermost = outer.is_none().then_some(before);
-                self.while_validating(entry, args.get(1).is_some(), rec, &xrec, outermost, |s| {
+                self.while_validating(start, rec, &xrec, outermost, |s| {
                     s.validate_hooks(&t, rec, &xrec, field, snapshot)
                 })?;
                 if sum_flowfield {
