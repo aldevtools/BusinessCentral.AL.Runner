@@ -101,17 +101,8 @@ impl Session {
 
     /// The first subscriber the test can see to an event of [`RUN_EVENTS`], as text for a refusal.
     fn run_event_subscriber(&self) -> Option<String> {
-        let program = &self.engine.program;
-        let test = self.test_object.and_then(|t| program.objects.get(t));
         RUN_EVENTS.iter().find_map(|e| {
-            self.engine
-                .events
-                .unraised_subscriber(
-                    &crate::events::unraised_key(al_ir::REPORTING_CODEUNIT),
-                    Some(e),
-                    test,
-                    self.test_object,
-                )
+            self.unraised_subscriber_active(&crate::events::unraised_key(al_ir::REPORTING_CODEUNIT), Some(e), None)
                 .map(|(_, sub)| format!("a subscriber to {e} ({sub})"))
         })
     }

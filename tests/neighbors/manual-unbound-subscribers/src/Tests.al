@@ -10,13 +10,13 @@ codeunit 97620 "NMU Layout Unbound"
     var
         Log: Codeunit "NMU Log ML";
         Subs: Codeunit "NMU Manual Layout";
-        TempBlob: Codeunit "Temp Blob";
+        TempRow: Record "NMU Row" temporary;
         OutS: OutStream;
     begin
-        TempBlob.CreateOutStream(OutS);
+        TempRow.Data.CreateOutStream(OutS);
         if not Report.SaveAs(Report::"NMU Rep", '', ReportFormat::Xml, OutS) then
             Error('SaveAs returned false');
-        if not TempBlob.HasValue() then
+        if not TempRow.Data.HasValue() then
             Error('no document');
     end;
 }
@@ -31,15 +31,15 @@ codeunit 97621 "NMU Layout Bound"
     var
         Log: Codeunit "NMU Log ML";
         Subs: Codeunit "NMU Manual Layout";
-        TempBlob: Codeunit "Temp Blob";
+        TempRow: Record "NMU Row" temporary;
         OutS: OutStream;
     begin
-        TempBlob.CreateOutStream(OutS);
+        TempRow.Data.CreateOutStream(OutS);
         BindSubscription(Subs);
         if not Report.SaveAs(Report::"NMU Rep", '', ReportFormat::Xml, OutS) then
             Error('SaveAs returned false');
         UnbindSubscription(Subs);
-        if not TempBlob.HasValue() then
+        if not TempRow.Data.HasValue() then
             Error('no document');
     end;
 }
@@ -54,15 +54,15 @@ codeunit 97622 "NMU Layout AfterUnbind"
     var
         Log: Codeunit "NMU Log ML";
         Subs: Codeunit "NMU Manual Layout";
-        TempBlob: Codeunit "Temp Blob";
+        TempRow: Record "NMU Row" temporary;
         OutS: OutStream;
     begin
-        TempBlob.CreateOutStream(OutS);
+        TempRow.Data.CreateOutStream(OutS);
         BindSubscription(Subs);
         UnbindSubscription(Subs);
         if not Report.SaveAs(Report::"NMU Rep", '', ReportFormat::Xml, OutS) then
             Error('SaveAs returned false');
-        if not TempBlob.HasValue() then
+        if not TempRow.Data.HasValue() then
             Error('no document');
     end;
 }
@@ -77,13 +77,13 @@ codeunit 97623 "NMU Layout Static"
     var
         Log: Codeunit "NMU Log SL";
         Subs: Codeunit "NMU Static Layout";
-        TempBlob: Codeunit "Temp Blob";
+        TempRow: Record "NMU Row" temporary;
         OutS: OutStream;
     begin
-        TempBlob.CreateOutStream(OutS);
+        TempRow.Data.CreateOutStream(OutS);
         if not Report.SaveAs(Report::"NMU Rep", '', ReportFormat::Xml, OutS) then
             Error('SaveAs returned false');
-        if not TempBlob.HasValue() then
+        if not TempRow.Data.HasValue() then
             Error('no document');
     end;
 }

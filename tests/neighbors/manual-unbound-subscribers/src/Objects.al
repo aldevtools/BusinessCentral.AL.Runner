@@ -7,6 +7,7 @@ table 97600 "NMU Row"
     {
         field(1; Id; Integer) { }
         field(2; Cls; Integer) { CaptionClass = '3,Lit cap'; }
+        field(3; Data; Blob) { }
     }
     keys { key(PK; Id) { Clustered = true; } }
 }
