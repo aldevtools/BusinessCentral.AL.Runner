@@ -538,14 +538,15 @@ impl Session {
 
     /// Whether `rec`'s one filter is the cells' `Name <> CompanyName()` on the Company table's Name field (field 1):
     /// `SetFilter(Name, '<>%1', CompanyName())` in `OtherCompany` (corpus PR 2325, FailedInsertEdgeShapes.al:3211-3218). Any
-    /// other filter keeps main's answer (review of PR 10874, round 6, HIGH 1).
+    /// other filter, and MarkedOnly, which finds no row without marks, keep main's answer (review of PR 10874, round 6, HIGH 1;
+    /// round 7, LOW 1).
     fn not_own_company_filter(&self, rec: &Rec) -> bool {
         let r = rec.borrow();
         let Some(t) = self.engine.tables[r.table as usize].as_ref() else {
             return false;
         };
         match r.filters.as_slice() {
-            [f] => {
+            [f] if !r.marked_only => {
                 t.fields.get(f.field).is_some_and(|d| d.id == 1)
                     && matches!(&f.expr, al_builtins::filter::FilterExpr::Ne(Value::Text(s) | Value::Code(s))
                         if *s.to_string() == *self.cx.company)

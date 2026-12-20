@@ -1119,9 +1119,9 @@ pub(crate) struct OpenReads {
     pub(crate) company_read_at: Option<usize>,
     /// How many reads of the Company table (saturating).
     pub(crate) company_reads: u32,
-    /// The first read of the Company table was the cells' Record.FindFirst with the filter `Name <> CompanyName()`. It finds a
-    /// row whenever the lock in another company runs: that company is a row of the Company table, and a Delete or Rename of
-    /// it is a write, which no chain has.
+    /// The first read of the Company table was the cells' Record.FindFirst with the filter `Name <> CompanyName()` and without
+    /// MarkedOnly. It finds a row whenever the lock in another company runs: that company is a row of the Company table, and a
+    /// Delete or Rename of it is a write, which no chain has.
     pub(crate) company_read_as_cells: bool,
     /// A read of a table's rows that no record method noted (a Query, a TableRelation check): only the chains beside a
     /// RecordRef lock read it.
