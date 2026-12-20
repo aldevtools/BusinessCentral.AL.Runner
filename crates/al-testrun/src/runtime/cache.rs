@@ -315,20 +315,20 @@ pub(super) struct Caller<'a> {
     pub(super) only: Option<&'a Vec<(usize, u32)>>,
 }
 
+/// A run's inputs in program order, see [`in_program_order_of`].
+pub(super) struct InProgramOrder {
+    pub(super) apps: Vec<al_sema::workspace::AppSource>,
+    pub(super) kinds: Vec<al_sema::AppKind>,
+    pub(super) manifests: Vec<Manifest>,
+    pub(super) suites: Vec<SuiteRun>,
+    pub(super) only: Option<Vec<(usize, u32)>>,
+    pub(super) order: Vec<usize>,
+}
+
 /// `caller` in program order (`order`: program app -> caller app; `None`: the caller's own): the apps, kinds and
 /// manifests of each app in its place, and the app of each suite and selection entry as its program index. Gives the
 /// order too (the identity for `None`).
-pub(super) fn in_program_order_of(
-    order: Option<Vec<usize>>,
-    caller: Caller<'_>,
-) -> (
-    Vec<al_sema::workspace::AppSource>,
-    Vec<al_sema::AppKind>,
-    Vec<Manifest>,
-    Vec<SuiteRun>,
-    Option<Vec<(usize, u32)>>,
-    Vec<usize>,
-) {
+pub(super) fn in_program_order_of(order: Option<Vec<usize>>, caller: Caller<'_>) -> InProgramOrder {
     let Caller {
         apps,
         kinds,
@@ -338,14 +338,14 @@ pub(super) fn in_program_order_of(
     } = caller;
     let Some(order) = order else {
         let n_apps = apps.len();
-        return (
+        return InProgramOrder {
             apps,
             kinds,
-            manifests.to_vec(),
-            suites.to_vec(),
-            only.cloned(),
-            (0..n_apps).collect(),
-        );
+            manifests: manifests.to_vec(),
+            suites: suites.to_vec(),
+            only: only.cloned(),
+            order: (0..n_apps).collect(),
+        };
     };
     let mut new_of = vec![0; order.len()];
     for (new, &old) in order.iter().enumerate() {
@@ -366,5 +366,12 @@ pub(super) fn in_program_order_of(
         })
         .collect();
     let only = only.map(|v| v.iter().map(|&(a, id)| (new_of[a], id)).collect());
-    (apps, kinds, manifests, suites, only, order)
+    InProgramOrder {
+        apps,
+        kinds,
+        manifests,
+        suites,
+        only,
+        order,
+    }
 }

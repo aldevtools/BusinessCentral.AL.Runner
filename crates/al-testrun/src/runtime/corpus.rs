@@ -547,7 +547,14 @@ impl CorpusRuntime {
         } else {
             None
         };
-        let (apps, mut kinds, manifests, suites_in, only, order) = super::cache::in_program_order_of(
+        let super::cache::InProgramOrder {
+            apps,
+            mut kinds,
+            manifests,
+            suites: suites_in,
+            only,
+            order,
+        } = super::cache::in_program_order_of(
             order,
             super::cache::Caller {
                 apps,
