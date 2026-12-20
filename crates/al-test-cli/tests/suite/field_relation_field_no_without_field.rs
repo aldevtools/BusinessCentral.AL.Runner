@@ -379,6 +379,21 @@ table 50172 "Pair Source"
     keys { key(PK; No) { Clustered = true; } }
 }
 
+// Fields a table extension of the same app declares. Only eight cells measured that kind (corpus PR 2274
+// FieldRelationFieldNoOtherApp.al:1096, :1110, :1124; corpus PR 2287 FieldRelationFieldNoMoreShapes.al:1254, :2796, :2810,
+// :2824; corpus PR 2324 FieldRelationFieldNoTypePairs.al:2770); a shape measured only on a table's own field keeps main's
+// answer (review of PR 10861, round 5).
+tableextension 50174 "Pair Source Ext" extends "Pair Source"
+{
+    fields
+    {
+        // As FieldRelationFieldNoOtherApp.al:1096 (`ExtVendor`): a Code[20] field onto a Public table of another app.
+        field(50175; ExtCodeToBin; Code[20]) { TableRelation = Bin; }
+        // FilterWhere's shape (FieldRelationFieldNoMoreShapes.al:2460), which no extension cell has.
+        field(50176; ExtFilterWhere; Code[20]) { FieldClass = FlowFilter; TableRelation = Bin where(Name = const('X')); }
+    }
+}
+
 codeunit 50173 T
 {
     Subtype = Test;
@@ -396,6 +411,8 @@ codeunit 50173 T
     [Test] procedure InternalRelatedWithFieldWhere() begin Expect(4, '50171/0'); end;
     [Test] procedure DisabledFieldWithWhereOntoOtherApp() begin Expect(5, '50100/0'); end;
     [Test] procedure FlowFilterWithWhereOntoOtherApp() begin Expect(6, '50100/0'); end;
+    [Test] procedure ExtensionFieldOntoOtherApp() begin Expect(50175, '50100/0'); end;
+    [Test] procedure ExtensionFlowFilterWithWhereOntoOtherApp() begin Expect(50176, '50100/0'); end;
 }
 "#;
 
@@ -410,6 +427,7 @@ fn issue_10396_relation_without_field_unmeasured_pair_keeps_mains_answer() {
         "TemporaryRelatedWithWhere",
         "InternalRelatedWithFieldWhere",
         "DisabledFieldWithWhereOntoOtherApp",
+        "ExtensionFlowFilterWithWhereOntoOtherApp",
     ] {
         let r = &outcome(&o, n).1;
         assert!(
@@ -418,7 +436,7 @@ fn issue_10396_relation_without_field_unmeasured_pair_keeps_mains_answer() {
             "{n}: {r:?}"
         );
     }
-    assert_assumed(&o, &["FlowFilterWithWhereOntoOtherApp"]);
+    assert_assumed(&o, &["FlowFilterWithWhereOntoOtherApp", "ExtensionFieldOntoOtherApp"]);
 }
 
 const PAGE_ROWS_ID: &str = "10396d00-0000-4000-8000-000000010396";
