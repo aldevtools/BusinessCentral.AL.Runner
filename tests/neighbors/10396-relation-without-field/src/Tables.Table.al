@@ -46,6 +46,9 @@ table 50110 "NB RWF Parcel"
         field(39; "MediaSet Source"; MediaSet) { TableRelation = "NB RWF Box"; }
         field(40; "Filter Branch"; Code[20]) { TableRelation = if (Kind = filter(A | B)) Vendor; }
         field(41; "CRM Guid"; Guid) { TableRelation = "CRM Account"; }
+        // Kinds of where() that no family lists at their count (review of PR 10861, round 5, HIGH 1).
+        field(42; "Four Filters"; Code[20]) { TableRelation = Vendor where("Country/Region Code" = filter('XX'), "Currency Code" = filter('YY'), "Vendor Posting Group" = filter('ZZ'), "Language Code" = filter('LL')); }
+        field(43; "Two Field Wheres"; Code[20]) { TableRelation = "NB RWF Box" where(Name = field("No."), "Code" = field(Box)); }
     }
     keys { key(PK; "No.") { Clustered = true; } }
 }

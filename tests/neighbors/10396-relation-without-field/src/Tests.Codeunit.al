@@ -477,4 +477,18 @@ codeunit 50150 "NB RWF Tests"
         if F.RelationTableNo <> Database::"NBO Crm Bin" then
             Error('got %1', F.RelationTableNo);
     end;
+
+    // A where() is held only as a family lists its token: four filter conditions onto another app's table, and two field
+    // conditions within one app, keep main's answer (review of PR 10861, round 5, HIGH 1).
+    [Test]
+    procedure Shape_FourFilterWheresOntoAnotherApp()
+    begin
+        Check(Database::"NB RWF Parcel", 42, Database::Vendor, 0);
+    end;
+
+    [Test]
+    procedure Shape_TwoFieldWheresWithinOneApp()
+    begin
+        Check(Database::"NB RWF Parcel", 43, Database::"NB RWF Box", 0);
+    end;
 }
