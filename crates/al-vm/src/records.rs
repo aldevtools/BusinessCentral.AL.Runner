@@ -757,8 +757,9 @@ impl Session {
     pub(crate) fn unseeded_read(&self, t: &TableDef, temporary: bool, what: &str) -> Result<(), Signal> {
         self.note_row_code_read();
         if !temporary {
-            // Every read of a table's rows passes here, the indirect ones too (FlowField, TableRelation, list caption).
-            self.note_indirect_read(t.object);
+            // Reads of a table's rows pass here, the indirect ones too (FlowField, list caption, a TableRelation check that
+            // finds no row). A TableRelation check notes its read where it reads (`relation_read_cx`).
+            self.note_table_read(t.object);
             self.install_assumed(t.object);
             self.engine.events.apps.mark_reached(t.object as usize);
             if let Some(why) = self.install_unknown(t.object) {
@@ -1955,8 +1956,8 @@ impl Session {
         let entry = self.load_version_entry(&t, rec, version, [via_get, via_sysid, via_find], &pk);
         let own_read = self.own_read_after_load(&t, rec, &row, via_get && !via_sysid && !via_find && passes);
         let temporary = rec.borrow().temporary;
-        if via_get && !temporary && self.tx.open.table_locked(t.object) {
-            let company = rec.borrow().company.clone();
+        let company = rec.borrow().company.clone();
+        if via_get && !temporary && self.tx.open.table_lock_is_contact(t.object, &company) {
             self.tx.open.rows_touched.push((t.object, company, pk.to_vec()));
         }
         let rolled_read = self.rolled_read_of_load(&row, &pk, via_get && !via_sysid && !via_find, temporary);
@@ -2589,7 +2590,7 @@ impl Session {
         };
         // A page background task's locking read of a row the test codeunit wrote (bg_readisolation_lock.rs).
         self.row_locks_read(method, rec, args)?;
-        self.note_read_after_rollback(method, rec, args);
+        let reading = self.note_open_read(method, rec, args);
         // The queued Insert of this record puts its row into the queue at its store write (`queue_stored_row`).
         let queued = (insert == InsertKind::Queued).then_some(Rc::as_ptr(rec) as usize);
         let outer = std::mem::replace(&mut self.tx.queue_pending, queued);
@@ -2602,6 +2603,7 @@ impl Session {
         // After the method: a `Copy` or `Clear` that replaced the state still counts on the variable.
         rec.borrow_mut().methods.note(method);
         self.tx.queue_pending = outer;
+        self.left_read_method(reading);
         self.note_locking_read(method, rec, args, &r);
         self.guarded_body_record_op(method, rec, args, &r);
         let r = self.note_insert_buffer(method, rec, insert, r);

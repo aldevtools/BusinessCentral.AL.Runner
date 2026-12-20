@@ -2129,6 +2129,7 @@ impl Session {
         let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_000) else {
             return unsupported("GetBySystemId on a table without SystemId");
         };
+        self.note_system_id_read(rec, caller);
         if !rec.borrow().temporary {
             let company = rec.borrow().company.clone();
             self.refuse_unmeasured_read_while_deferred(t.object as usize, company.as_deref(), "GetBySystemId")?;
