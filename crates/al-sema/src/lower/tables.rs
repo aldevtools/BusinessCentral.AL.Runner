@@ -244,7 +244,7 @@ impl Lowerer<'_> {
                 (Some(ws), Some(t)) => ws
                     .iter()
                     .map(|w| match w {
-                        crate::relation::ParsedWhere::Value { related, text, filter } => {
+                        crate::relation::ParsedWhere::Value { related, text, filter, .. } => {
                             let p = field_pos(&self.members[t], related)?;
                             let date = matches!(self.members[t].fields[p].ty, Ty::Date);
                             // `Database::"X"` / `Report::"X"` etc.: the object's id, as for a
