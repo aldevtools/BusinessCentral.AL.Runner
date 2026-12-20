@@ -58,6 +58,8 @@ pub struct LoginImage {
     temp_blob_fields: Vec<(arena::NodeId, usize)>,
     /// The shape of the store the login started from ([`Session::base_shape`]): a replay needs the target's to be equal.
     base_shape: BaseShape,
+    /// [`LoginImage::kept_bytes`], measured on the first ask: the image is not changed after it is made.
+    kept: std::sync::OnceLock<u64>,
 }
 
 // The image is kept and given to sessions of other threads: `Send + Sync` by its types, no `unsafe`.
@@ -338,6 +340,7 @@ impl Session {
             bindings: walk.bindings,
             temp_blob_fields: walk.temp_blob_fields,
             base_shape: base.shape.clone(),
+            kept: std::sync::OnceLock::new(),
         })
     }
 

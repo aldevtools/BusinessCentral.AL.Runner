@@ -45,9 +45,12 @@ impl LoginImage {
     }
 
     /// What keeping this image costs in memory, the number the starts' caps count: its rows, its state
-    /// and its base shape.
+    /// and its base shape. Measured once: the starts' caps ask every kept image on each session, and the walk over the
+    /// nodes was the largest cost of keeping starts (6 % of a BC 27 run's instructions).
     pub fn kept_bytes(&self) -> u64 {
-        (self.rows.size() + self.state_bytes() + self.base_shape.bytes()) as u64
+        *self
+            .kept
+            .get_or_init(|| (self.rows.size() + self.state_bytes() + self.base_shape.bytes()) as u64)
     }
 
     /// The plain fields, the nested states, the graph's roots and every node with the heap behind it.

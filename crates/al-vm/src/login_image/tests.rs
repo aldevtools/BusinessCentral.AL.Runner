@@ -832,6 +832,19 @@ fn the_render_takes_every_value_the_image_takes() {
     );
 }
 
+// The starts' caps ask every kept image for its bytes on each session (`login_start.rs` `State::bytes`), so the walk over
+// the nodes is made once: a node added after the first answer does not change it (an image is never changed after it is
+// made; the test plants the node to show the answer is kept).
+#[test]
+fn the_kept_bytes_are_measured_once() {
+    let mut f = fx();
+    f.run("FillTemps");
+    let mut image = image(&mut f.session);
+    let first = image.kept_bytes();
+    image.arena.nodes.push(arena::Node::Array(Vec::new()));
+    assert_eq!(image.kept_bytes(), first);
+}
+
 #[test]
 fn the_size_counts_what_the_image_holds() {
     let mut f = fx();
