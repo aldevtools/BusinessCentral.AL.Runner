@@ -141,7 +141,11 @@ fn list_content(nodes: &[Handle]) -> Result<Option<Value>, Signal> {
     for n in nodes {
         match serialize_checked(n, true)? {
             Ok(t) => text.push_str(&t),
-            Err(_) => return unsupported("a node with a character XML 1.0 does not allow in an XmlNodeList given as content (not pinned)"),
+            Err(_) => {
+                return unsupported(
+                    "a node with a character XML 1.0 does not allow in an XmlNodeList given as content (not pinned)",
+                );
+            }
         }
     }
     Ok(Some(Value::Text(text.into())))
