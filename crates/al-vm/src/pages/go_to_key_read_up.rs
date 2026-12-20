@@ -103,7 +103,7 @@ impl Session {
         }
         {
             let mut s = st.borrow_mut();
-            s.window = rows;
+            s.window = rows.into();
             s.window_from_start = true;
             s.read_up_from_last = ReadUpFromLast::WalkedFromFirst;
         }
