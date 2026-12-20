@@ -476,7 +476,13 @@ codeunit 64403 "RC5 Tests"
         Row: Record "RC5 Row";
         TempBlob: Codeunit "Temp Blob";
         OutStr: OutStream;
+        Company: Record Company;
     begin
+        if Mode = 11 then
+            if not Company.Get('RC5 Other Company') then begin
+                Company.Name := 'RC5 Other Company';
+                Company.Insert();
+            end;
         Row.DeleteAll();
         Row.Init();
         Row.Id := 1;
