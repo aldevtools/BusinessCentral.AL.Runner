@@ -15,6 +15,16 @@ use std::path::{Path, PathBuf};
 /// `(file suffix, the trimmed source line, why the debug format is fine here)`.
 const KEPT: &[(&str, &str, &str)] = &[
     (
+        "al-testrun/src/login_replay/difference.rs",
+        r#"Cell::Blob(b) => format!("{b:?}").hash(state),"#,
+        "a hash of the replay check that only picks the rows to compare; it is never shown",
+    ),
+    (
+        "al-testrun/src/login_replay/difference.rs",
+        r#"v => Cell::Value(format!("{v:?}").into()),"#,
+        "the replay check compares two states by the debug form of a value (equal values, equal form); a difference is reported by field name, not by this text",
+    ),
+    (
         "al-sema/src/lower/tests/namespaced_receiver.rs",
         r#"format!("{:?}", l.program.objects).contains("Assume(NamespacedEnumReceiver)")"#,
         "a test helper that searches the lowered program's dump for the assumption mark, not a message",
