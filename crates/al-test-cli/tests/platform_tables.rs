@@ -800,7 +800,7 @@ fn date_and_time_zone_and_windows_language_answer_from_their_pins() {
     }
 }
 
-/// A major the corpus table of Windows Language (record/table-properties, BC 27 to 29) does not cover: the
+/// A major the corpus table of Windows Language (corpus:"LT Y39 WinLang Table", BC 27 to 29) does not cover: the
 /// runtime keeps its older rows for it, and the tests of those rows run on it (`al_test_cli::windows_language`).
 const FALLBACK_BC: &str = "30.0.0.0";
 
