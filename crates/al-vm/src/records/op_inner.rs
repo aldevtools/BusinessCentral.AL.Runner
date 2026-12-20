@@ -1391,7 +1391,7 @@ impl Session {
                 let mut r = rec.borrow_mut();
                 r.position = None;
                 let group = r.filter_group;
-                r.filters.retain(|f| !(f.field == pos && f.group == group));
+                r.filters.remove_key(pos, group);
                 r.decimal_cut_filters.retain(|f| !(f.field == pos && f.group == group));
                 // A FlowField filter in the OR group is dropped: GetFilters does not show it and no row is filtered by it
                 // (corpus:"PW FilterGroup Or Probe"/OrGroup_FlowFieldFilter_BQ, `getFilters`, `flowFieldOnly`, `nameOrFlowField`).
@@ -1419,7 +1419,7 @@ impl Session {
                 if text.trim().is_empty() || self.setfilter_equals_text(&t, pos, &text, args.len())? {
                     let mut r = rec.borrow_mut();
                     let group = r.filter_group;
-                    r.filters.retain(|f| !(f.field == pos && f.group == group));
+                    r.filters.remove_key(pos, group);
                     return Ok(Value::Null);
                 }
                 self.check_set_filter_text(&t, pos, &text, &ty)?;
@@ -1580,7 +1580,7 @@ impl Session {
                 let or_flowfield = self.is_flowfield(&t, pos);
                 let mut r = rec.borrow_mut();
                 let group = r.filter_group;
-                r.filters.retain(|f| !(f.field == pos && f.group == group));
+                r.filters.remove_key(pos, group);
                 r.decimal_cut_filters.retain(|f| !(f.field == pos && f.group == group));
                 // corpus:"PW FilterGroup Or Probe"/OrGroup_FlowFieldFilter_BQ (`nameOrFlowField`: SetFilter too).
                 if group == al_builtins::filter::OR_GROUP && or_flowfield {

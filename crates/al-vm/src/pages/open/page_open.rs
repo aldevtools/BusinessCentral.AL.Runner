@@ -370,7 +370,7 @@ impl Session {
             s.visible_route_unmeasured = false;
             s.forget_captions_at_open();
             s.moving_next = false;
-            s.window = Vec::new();
+            s.window = Default::default();
             s.window_from_start = false;
             s.window_eof = false;
             s.window_whole = false;

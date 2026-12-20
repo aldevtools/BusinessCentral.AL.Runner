@@ -695,7 +695,7 @@ pub struct RecordState {
     pub crm: bool,
     /// Field values in the table's field order.
     pub fields: crate::record_fields::Fields,
-    pub filters: Vec<crate::filter::FieldFilter>,
+    pub filters: crate::filter_set::FilterSet,
     /// Counts the record methods that write the filters (`SetRange`, `SetFilter`, `Reset`, `SetView`, `CopyFilter`,
     /// `CopyFilters`, `FilterGroup`, `Copy`), bumped by al-vm `record_op`. A page compares it around code it does not measure to
     /// tell a filter write from none, also when the new filter equals the old one (`pages.rs` `page_call`).

@@ -27,7 +27,7 @@ mod part_kept_view;
 mod refresh;
 mod row_keyed;
 mod stages;
-mod window_find;
+mod window;
 pub use after_go_to_key::AfterGoToKey;
 pub use calls_after_open::{AfterOpenCall, CallsAfterOpen};
 pub use close::{CloseOutcome, veto_error};
@@ -40,6 +40,7 @@ pub use part_kept_view::{KeptPartView, PartKeptView};
 pub use refresh::{RefreshRequest, TakenRefresh};
 pub use row_keyed::{RowKeyed, same_key};
 pub use stages::{ActionSaveCaptions, ChainRefill, HeldAbove, ModalRun, PreviousOnTopRow, ReadUpFromLast, UnreadEdges};
+pub use window::Window;
 
 use al_builtins::page_handle::{ControlHandle, PageHandle};
 use al_builtins::value::{Instance, RecordState, RunPageLinkFill, Value};
@@ -376,7 +377,7 @@ impl ValidateStart {
     pub fn new(rec: &crate::records::Rec) -> Self {
         let r = rec.borrow();
         Self {
-            filters: r.filters.clone(),
+            filters: r.filters.to_vec(),
             fields: r.fields.to_vec(),
             left_new_line: false,
             ran: None,
@@ -503,9 +504,7 @@ pub struct PageState {
     /// Where an action of a Document page stands that saved a SetValue of the host before its trigger (`stages.rs`).
     pub field_captions_action_save: ActionSaveCaptions,
     /// Primary keys of the rows a repeater page has populated (its window).
-    pub window: Vec<WindowRow>,
-    /// Where `window_at` found its last row (`window_find.rs`).
-    window_found: std::cell::Cell<usize>,
+    pub window: Window,
     /// The window holds the rows from the first row of the view on, with none missing: the page
     /// opened on its first row, or read on from there. A GoToKey reads on in blocks only then.
     pub window_from_start: bool,

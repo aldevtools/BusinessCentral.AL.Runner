@@ -183,7 +183,7 @@ impl Session {
         let Some(generation) = self.rec_generation(st) else {
             return;
         };
-        let now = self.page_rec(st).borrow().filters.clone();
+        let now = self.page_rec(st).borrow().filters.to_vec();
         if let FilterReading::PageSources {
             held, generation: g, ..
         } = &mut st.borrow_mut().filter_reading
@@ -278,7 +278,7 @@ impl Session {
             return FilterReading::Main;
         }
         let rec = self.page_rec(st);
-        let now = rec.borrow().filters.clone();
+        let now = rec.borrow().filters.to_vec();
         let handed: Vec<FieldFilter> = match record.filter(|_| handed_run) {
             Some(r) => r
                 .borrow()

@@ -387,7 +387,7 @@ struct FollowedView {
 impl FollowedView {
     fn of(r: &RecordState) -> Self {
         FollowedView {
-            filters: r.filters.clone(),
+            filters: r.filters.to_vec(),
             group: r.filter_group,
         }
     }
@@ -444,7 +444,7 @@ impl HandedXrec {
             return;
         }
         let now = FollowedView::of(&rec.borrow());
-        xs.filters = now.filters.clone();
+        xs.filters = now.filters.clone().into();
         xs.filter_group = now.group;
         if !now.same(&self.own) && xs.view_assumption.is_none() {
             xs.view_assumption = Some(Assumption::XrecCopyAtCall);
@@ -712,7 +712,7 @@ impl WriteCall {
         let filters = if rec.borrow().temporary { &none } else { filters };
         {
             let mut xs = x.borrow_mut();
-            xs.filters = filters.clone();
+            xs.filters = filters.clone().into();
             if !filters.is_empty() {
                 xs.view_assumption = Some(match reader {
                     Reader::Validate => Assumption::XrecCopyAtCall,
