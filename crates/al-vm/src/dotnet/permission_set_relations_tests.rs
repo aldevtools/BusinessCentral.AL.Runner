@@ -70,7 +70,7 @@ fn punctuation_rank_only_in_the_measured_tenant_position() {
         message.contains("punctuation '_' and '-' at position 0 in Tenant scope"),
         "{message}"
     );
-    // System scope: punctuation at a middle position is unmeasured.
+    // System scope: punctuation at a middle position is unmeasured (HIGH 2 probes only the proper-prefix arms).
     let message = why(&node("LTPS TB 2", SYSTEM), &node("LTPS TB_3", SYSTEM));
     assert!(
         message.contains("punctuation ' ' and '_' at position 7 in System scope"),
@@ -93,19 +93,44 @@ fn proper_prefix_and_equal_names_serve_only_the_measured_arms() {
         app,
         scope,
     };
-    // System proper prefix measured in the local on-prem probe (cell O_SYS_PFX: R3 TA, R3 TB, R3 TBZ, R3 TBZQ).
+    // System proper prefix measured by probe-branch cell O_SYS_PFX (letters: LTPS TA, TB, TBZ, TBZQ) and O_SYS_PFX_*
+    // (space, `_`, `-`, `.`, `(`, digit, and the unmeasured `+`, `!`, `@`: HIGH 2).
     let short = node("NB39 TB", null, SYSTEM);
     let long = node("NB39 TBZ", null, SYSTEM);
     assert_eq!(order(&short, &long).unwrap(), Ordering::Less);
-    // Tenant proper prefix measured by corpus-pr2029:"LT PS Tenant Relations"/T_OrderPunctuation ("LTPS TB" first).
+    for (short, long) in [
+        ("LTPS QA", "LTPS QA 1"),
+        ("LTPS QB", "LTPS QB_1"),
+        ("LTPS QC", "LTPS QC-1"),
+        ("LTPS QD", "LTPS QD.1"),
+        ("LTPS QE", "LTPS QE(1)"),
+        ("LTPS QF", "LTPS QF1"),
+        ("LTPS QG", "LTPS QG+1"),
+        ("LTPS QH", "LTPS QH!1"),
+        ("LTPS QJ", "LTPS QJ@1"),
+    ] {
+        let (a, b) = (node(short, null, SYSTEM), node(long, null, SYSTEM));
+        assert_eq!(order(&a, &b).unwrap(), Ordering::Less, "{short} < {long}");
+        assert_eq!(order(&b, &a).unwrap(), Ordering::Greater, "{long} > {short}");
+    }
+    // Tenant proper prefix measured by corpus-pr2029:"LT PS Tenant Relations"/T_OrderPunctuation ("LTPS TB" first) and
+    // probe-branch cell O_TEN_PFX (letters).
     let short = node("LTPS TB", null, TENANT);
     let long = node("LTPS TB 2", null, TENANT);
     assert_eq!(order(&short, &long).unwrap(), Ordering::Less);
-    // Equal names in Tenant scope: the null App ID first (T_Order; local cell O_TEN_EQ1).
+    // Equal names in Tenant scope: the null App ID first for both storable pairs (T_Order; probe-branch cells O_TEN_EQ1
+    // null Tenant beside own System, and O_TEN_EQ_TEN_TEN both Tenant). A null App ID row with Related Scope System is
+    // refused by the Tenant relation table (O_TEN_EQ_SYS_TEN), and the order refuses that pair.
     let null_side = node("LTPS T4B", null, TENANT);
     let own_side = node("LTPS T4B", own, SYSTEM);
     assert_eq!(order(&null_side, &own_side).unwrap(), Ordering::Less);
     assert_eq!(order(&own_side, &null_side).unwrap(), Ordering::Greater);
+    let null_tenant = node("LTPS EQ", null, TENANT);
+    let own_tenant = node("LTPS EQ", own, TENANT);
+    assert_eq!(order(&null_tenant, &own_tenant).unwrap(), Ordering::Less);
+    assert_eq!(order(&own_tenant, &null_tenant).unwrap(), Ordering::Greater);
+    let null_system = node("LTPS EQ", null, SYSTEM);
+    assert!(matches!(order(&null_system, &own_tenant), Err(Signal::Unsupported(_))));
     // Equal names in System scope, two non-null App IDs, and one App ID in two scopes refuse.
     let sys_a = node("NB39 EQ", null, SYSTEM);
     let sys_b = node("NB39 EQ", own, SYSTEM);

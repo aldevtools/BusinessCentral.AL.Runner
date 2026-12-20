@@ -3889,6 +3889,23 @@ codeunit 50000 "T" { Subtype = Test; TestPermissions = Disabled;
     R."Role ID" := 'LTPS PAR'; R."Related App ID" := N; R."Related Role ID" := 'LTPS B@B'; R."Related Scope" := 1; R.Type := 0; R.Insert();
     Call('LTPS PAR', 1, 1);
   end;
+  [Test] procedure TenantNullSystemRowRefuses() var N: Guid; R: Record "Tenant Permission Set Rel."; O: Guid;
+  begin
+    Evaluate(O, '22222222-2222-2222-2222-222222222222');
+    R."Role ID" := 'LTPS NS'; R."Related App ID" := N; R."Related Role ID" := 'LTPS A'; R."Related Scope" := 0; R.Type := 0; R.Insert();
+    R.Init();
+    R."Role ID" := 'LTPS NS'; R."Related App ID" := O; R."Related Role ID" := 'LTPS A'; R."Related Scope" := 1; R.Type := 0; R.Insert();
+    Call('LTPS NS', 1, 0);
+  end;
+  [Test] procedure TenantEqualNamesBothTenantServed() var N: Guid; R: Record "Tenant Permission Set Rel."; S: Text; O: Guid;
+  begin
+    Evaluate(O, '22222222-2222-2222-2222-222222222222');
+    R."Role ID" := 'LTPS EQROOT'; R."Related App ID" := N; R."Related Role ID" := 'LTPS EQ'; R."Related Scope" := 1; R.Type := 0; R.Insert();
+    R.Init();
+    R."Role ID" := 'LTPS EQROOT'; R."Related App ID" := O; R."Related Role ID" := 'LTPS EQ'; R."Related Scope" := 1; R.Type := 0; R.Insert();
+    S := Call('LTPS EQROOT', 1, 0);
+    if S <> 'n=2|LTPS EQROOT>LTPS EQ|LTPS EQROOT>LTPS EQ' then Error('%1', S);
+  end;
 }"#;
 
 #[test]
@@ -3917,9 +3934,15 @@ fn get_permission_set_relations_refuses_the_unmeasured_argument_and_row_shapes()
         "DepthFiveServed",
         "DepthSixAndLargeServed",
         "TenantDepthFiveServed",
+        "TenantEqualNamesBothTenantServed",
     ] {
         passes(&o, t);
     }
+    assert!(
+        not_run(&o, "TenantNullSystemRowRefuses").contains("null App ID in System scope"),
+        "{:?}",
+        o
+    );
     assert!(
         not_run(&o, "TenantBadRelatedScopeRefuses").contains("Related Scope 2"),
         "{:?}",

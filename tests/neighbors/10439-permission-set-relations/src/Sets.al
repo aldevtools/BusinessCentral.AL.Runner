@@ -101,3 +101,30 @@ permissionset 54435 "NB39 END-" { Assignable = true; }
 permissionset 54417 "NB39 UNM" { Assignable = true; IncludedPermissionSets = "NB39 B@A", "NB39 B@B"; }
 permissionset 54418 "NB39 B@A" { Assignable = true; }
 permissionset 54419 "NB39 B@B" { Assignable = true; }
+
+// Proper prefix in System scope with each class of character following the shorter name (review of PR 10443,
+// round 4, HIGH 2): space, underscore, hyphen, dot, parenthesis, digit and an unmeasured rank.
+permissionset 54467 "NB39 PS1" { Assignable = true; IncludedPermissionSets = "NB39 QA", "NB39 QA 1"; }
+permissionset 54468 "NB39 QA" { Assignable = true; }
+permissionset 54469 "NB39 QA 1" { Assignable = true; }
+permissionset 54470 "NB39 PS2" { Assignable = true; IncludedPermissionSets = "NB39 QB", "NB39 QB_1"; }
+permissionset 54471 "NB39 QB" { Assignable = true; }
+permissionset 54472 "NB39 QB_1" { Assignable = true; }
+permissionset 54473 "NB39 PS3" { Assignable = true; IncludedPermissionSets = "NB39 QC", "NB39 QC-1"; }
+permissionset 54474 "NB39 QC" { Assignable = true; }
+permissionset 54475 "NB39 QC-1" { Assignable = true; }
+permissionset 54476 "NB39 PS4" { Assignable = true; IncludedPermissionSets = "NB39 QD", "NB39 QD.1"; }
+permissionset 54477 "NB39 QD" { Assignable = true; }
+permissionset 54478 "NB39 QD.1" { Assignable = true; }
+permissionset 54479 "NB39 PS5" { Assignable = true; IncludedPermissionSets = "NB39 QE", "NB39 QE(1)"; }
+permissionset 54480 "NB39 QE" { Assignable = true; }
+permissionset 54481 "NB39 QE(1)" { Assignable = true; }
+permissionset 54482 "NB39 PS6" { Assignable = true; IncludedPermissionSets = "NB39 QF", "NB39 QF1"; }
+permissionset 54483 "NB39 QF" { Assignable = true; }
+permissionset 54484 "NB39 QF1" { Assignable = true; }
+permissionset 54485 "NB39 PS7" { Assignable = true; IncludedPermissionSets = "NB39 QG", "NB39 QG+1"; }
+permissionset 54486 "NB39 QG" { Assignable = true; }
+permissionset 54487 "NB39 QG+1" { Assignable = true; }
+permissionset 54488 "NB39 PS8" { Assignable = true; IncludedPermissionSets = "NB39 QH", "NB39 QH!1"; }
+permissionset 54489 "NB39 QH" { Assignable = true; }
+permissionset 54490 "NB39 QH!1" { Assignable = true; }

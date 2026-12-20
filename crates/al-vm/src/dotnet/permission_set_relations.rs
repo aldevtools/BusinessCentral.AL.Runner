@@ -3,13 +3,14 @@
 //! (scope System, 2000000252, `platform/permission_set_rel.rs`) and the Tenant Permission Set Rel. rows (scope Tenant,
 //! 2000000253) of the session.
 //!
-//! Measured on 27.5, 28.5 and 29.0 (assumption `permission-set-relations`; corpus-pr2029:"LT PS Perm Set Relations",
-//! corpus-pr2029:"LT PS Tenant Relations"):
+//! Measured by corpus PR 2029 on 27.5, 28.5 and 29.0 (assumption `permission-set-relations`;
+//! corpus-pr2029:"LT PS Perm Set Relations", corpus-pr2029:"LT PS Tenant Relations") and by the probe-branch cells
+//! named below on 27.6 only:
 //! - depth first walk; each node's relations are listed in the order of the related Role ID, then App ID, then scope; an item
 //!   carries Indent = level (0 for the set's own relations) and is listed when Indent <= maxLevel, the walk descending along
-//!   the chain until its end (measured on chains longer than Indent 4 in both scopes: the first-depth probe cells S_DEPTH_*
-//!   and T_DEPTH_* of the local on-prem probe, and corpus-pr2029:"LT PS Perm Set Relations"/M_Depth* and
-//!   corpus-pr2029:"LT PS Tenant Relations"/T_Chain_Depths); a negative maxLevel, an unknown role and a set without
+//!   the chain until its end (chains of twelve sets, Indent 0 to 10, in both scopes are measured by the probe-branch cells
+//!   S_DEPTH_* and T_DEPTH_* of LtPsR4Probe.al on 27.6 only; the corpus PR 2029 cells cover depth 0 to 4 on the three
+//!   measured majors); a negative maxLevel, an unknown role and a set without
 //!   relations answer an empty array; an excluded set's own relations are listed under it, and a set that two parents
 //!   include is listed under both;
 //! - an edge to a set on the path from the root (the root included) is left out in the Tenant rows; in the Metadata rows it
@@ -23,19 +24,25 @@
 //!   `DotNetInvoke:NotImplemented`, message `Scope`; any other combination refuses naming the combination;
 //! - punctuation sorts only in Tenant scope after a shared prefix and before a further character; other punctuation
 //!   differences refuse naming the characters and position; a proper prefix over shared measured characters orders the
-//!   shorter name first in both scopes (corpus-pr2029:"LT PS Tenant Relations"/T_OrderPunctuation and the local on-prem
-//!   probe cell O_SYS_PFX); equal Role IDs order the null App ID before a non-null App ID in Tenant scope
-//!   (corpus-pr2029:"LT PS Tenant Relations"/T_Order and local cell O_TEN_EQ1), while two non-null App IDs, equal Role IDs
-//!   in System scope and two scopes under one App ID refuse; the Tenant relation key carries no Related Scope, so two rows
-//!   with one Role ID and one App ID cannot differ in scope (local probe cell O_TEN_EQ2);
+//!   shorter name first in both scopes (Tenant measured by corpus-pr2029:"LT PS Tenant Relations"/T_OrderPunctuation and
+//!   probe-branch cell O_TEN_PFX; System measured by probe-branch cells O_SYS_PFX, next character letters, and
+//!   O_SYS_PFX_* for space, `_`, `-`, `.`, `(`, a digit and the unmeasured `+`, `!`, `@`); equal Role IDs order the null
+//!   App ID before a non-null App ID in Tenant scope for every storable scope pair: null Tenant beside own System
+//!   (corpus-pr2029:"LT PS Tenant Relations"/T_Order and probe-branch cell O_TEN_EQ1), and both Tenant (O_TEN_EQ_TEN_TEN,
+//!   O_TEN_EQ_TEN_TEN_BASE). A Tenant relation row with the null App ID and Related Scope System is refused by the store
+//!   (O_TEN_EQ_SYS_TEN, O_TEN_EQ_SYS_TEN_BASE), so that pair cannot be stored; two non-null App IDs and equal Role IDs in
+//!   System scope refuse. Two Tenant rows with one Role ID, one App ID, one related App ID and one related Role ID and
+//!   different Related Scope can both be stored, but the member fails with DB:RecordExists on that set (O_TEN_EQ2, all
+//!   measured on 27.6 only);
 //! - only an unrestricted TestPermissions = Disabled session with no set assigned is served; a Restrictive test codeunit,
 //!   an active mock and any assigned set refuse;
 //! - a Tenant row answers none when the App ID argument is not the null App ID (corpus-pr2029:"LT PS Tenant Relations");
 //! - a Metadata set that extensions of other apps extend lists the includes of every extension with its own, merged and
-//!   ordered by Role ID (corpus-pr2029:"LT PS Other App Extensions" and the local on-prem probe cells X_*: zero to five
-//!   extensions across one to three apps, own-app and other-app extensions alike); an include that the set and an
-//!   extension, or two extensions, both name is one item, and an extension that includes a set the base set excludes leaves
-//!   the exclude.
+//!   ordered by Role ID (corpus-pr2029:"LT PS Other App Extensions" measured on the three majors for zero, one and two
+//!   extensions; probe-branch cells X_BASE0, X_BASE1, X_BASE2, X_TWOONE, X_TWOOWN, X_MIX, X_THREE, X_MANY, X_DUPB,
+//!   X_DUP2 and X_DUPX measured on 27.6 only for zero to five extensions across one to three apps, own-app and other-app
+//!   extensions alike); an include that the set and an extension, or two extensions, both name is one item, and an
+//!   extension that includes a set the base set excludes leaves the exclude.
 //!
 //! Version difference: a Metadata set asked with an App ID that is not the set's app. 27.5 and 28.5 ignore the argument (the
 //! root items echo it), 29.0 answers none (corpus-pr2029:"LT PS Perm Set Relations"/M_AppMismatch;
@@ -74,10 +81,11 @@ use std::cmp::Ordering;
 use std::rc::Rc;
 
 /// The pin every member names: the assumption and the open corpus probe behind it.
-pub(super) const PIN: &str = "assumption permission-set-relations: corpus PR 2029 (open), probe \
-    tests/al-language-onprem-dotnet/dotnet/permission-set-relations/LtPsPermSetRelations.al, LtPsTenantRelations.al, \
-    LtPsOtherAppExtensions.al (cells LT PS Perm Set Relations, LT PS Tenant Relations, LT PS Other App Extensions; three \
-    majors)";
+pub(super) const PIN: &str = "assumption permission-set-relations: corpus PR 2029 (open) cells LT PS Perm Set Relations, \
+    LT PS Tenant Relations and LT PS Other App Extensions on 27.5, 28.5 and 29.0, and probe \
+    tests/al-language-onprem-dotnet/dotnet/permission-set-relations/LtPsR4Probe.al (probe branch \
+    probe-perm-set-relations-r4, fork of PR 2029 head 7fa408d44), cells S_DEPTH_*, T_DEPTH_*, O_SYS_PFX, \
+    O_SYS_PFX_*, O_TEN_EQ1, O_TEN_EQ2, O_TEN_EQ_SYS_TEN, O_TEN_EQ_TEN_TEN, O_TEN_PFX and X_*, measured on 27.6 only";
 
 const METADATA_REL: u32 = 2_000_000_252;
 const TENANT_REL: u32 = 2_000_000_253;
@@ -270,9 +278,11 @@ fn punctuation_rank(c: char) -> bool {
 /// measured are refused (review of PR 10443, HIGH 7: the shared unmeasured character must not be skipped unranked).
 /// Punctuation rank is used only at the measured position and scope: Tenant scope, after a shared prefix and before a
 /// further character (review of PR 10443, HIGH 3). A proper prefix over shared measured characters orders the shorter
-/// name first in both scopes (corpus-pr2029:"LT PS Tenant Relations"/T_OrderPunctuation, local probe cell O_SYS_PFX).
-/// Equal Role IDs order the null App ID first only in Tenant scope (T_Order, local cell O_TEN_EQ1); the other equal-name
-/// arms refuse (review round 3, HIGH 3).
+/// name first in both scopes (Tenant: corpus-pr2029:"LT PS Tenant Relations"/T_OrderPunctuation and O_TEN_PFX; System
+/// next character letters: O_SYS_PFX, and space, `_`, `-`, `.`, `(`, a digit, `+`, `!`, `@`: O_SYS_PFX_*). Equal Role
+/// IDs order the null App ID first only in Tenant scope (measured pairs O_TEN_EQ1 and O_TEN_EQ_TEN_TEN; a row with the
+/// null App ID and Related Scope System is refused by the table, O_TEN_EQ_SYS_TEN); two non-null App IDs and one App ID in
+/// two scopes refuse (review round 3, HIGH 3; round 4, HIGH 1 and HIGH 2).
 fn order(a: &Node, b: &Node) -> Result<Ordering, Signal> {
     let (mut x, mut y) = (a.role.chars().peekable(), b.role.chars().peekable());
     let mut shared_unmeasured = false;
@@ -330,10 +340,16 @@ fn order(a: &Node, b: &Node) -> Result<Ordering, Signal> {
     let null = [0u8; 16];
     if a.app != b.app {
         let one_null = a.app == null || b.app == null;
-        if one_null && a.scope == SYSTEM && b.scope == SYSTEM {
-            return refuse(
-                "two related sets of one Role ID with the null App ID in System scope: their order was not measured",
-            );
+        if one_null {
+            // The Tenant relation table refuses a row with the null App ID and Related Scope System (field App ID must
+            // not be empty for System scope; probe-branch cells O_TEN_EQ_SYS_TEN and O_TEN_EQ_SYS_TEN_BASE). Every
+            // Metadata row carries Related Scope System, so the null App ID there has Related Scope System as well.
+            let null_scope = if a.app == null { a.scope } else { b.scope };
+            if null_scope == SYSTEM {
+                return refuse(
+                    "two related sets of one Role ID with the null App ID in System scope: the Tenant relation table refuses a null App ID row for System scope and their order was not measured",
+                );
+            }
         }
         return match (a.app == null, b.app == null) {
             (true, _) => Ok(Ordering::Less),

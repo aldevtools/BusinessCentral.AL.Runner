@@ -196,7 +196,7 @@ codeunit 54400 "NB39 Relations"
             Walk('NB39 Q1', Own(), 0, 2147483647));
     end;
 
-    // The same chain in Tenant scope: depth 5 and the large value.
+    // The same chain in Tenant scope: depth 5 and the large value (twelve sets, Indent 0 to 10).
     [Test]
     procedure DepthLongChain_Tenant()
     var
@@ -209,9 +209,13 @@ codeunit 54400 "NB39 Relations"
         InsertRel('NB39 TQ5', 'NB39 TQ6');
         InsertRel('NB39 TQ6', 'NB39 TQ7');
         InsertRel('NB39 TQ7', 'NB39 TQ8');
+        InsertRel('NB39 TQ8', 'NB39 TQ9');
+        InsertRel('NB39 TQ9', 'NB39 TQ10');
+        InsertRel('NB39 TQ10', 'NB39 TQ11');
+        InsertRel('NB39 TQ11', 'NB39 TQ12');
         Check('6:NB39 TQ1>NB39 TQ2/0/0;NB39 TQ2>NB39 TQ3/0/1;NB39 TQ3>NB39 TQ4/0/2;NB39 TQ4>NB39 TQ5/0/3;NB39 TQ5>NB39 TQ6/0/4;NB39 TQ6>NB39 TQ7/0/5;',
             Walk('NB39 TQ1', Null, 1, 5));
-        Check('7:NB39 TQ1>NB39 TQ2/0/0;NB39 TQ2>NB39 TQ3/0/1;NB39 TQ3>NB39 TQ4/0/2;NB39 TQ4>NB39 TQ5/0/3;NB39 TQ5>NB39 TQ6/0/4;NB39 TQ6>NB39 TQ7/0/5;NB39 TQ7>NB39 TQ8/0/6;',
+        Check('11:NB39 TQ1>NB39 TQ2/0/0;NB39 TQ2>NB39 TQ3/0/1;NB39 TQ3>NB39 TQ4/0/2;NB39 TQ4>NB39 TQ5/0/3;NB39 TQ5>NB39 TQ6/0/4;NB39 TQ6>NB39 TQ7/0/5;NB39 TQ7>NB39 TQ8/0/6;NB39 TQ8>NB39 TQ9/0/7;NB39 TQ9>NB39 TQ10/0/8;NB39 TQ10>NB39 TQ11/0/9;NB39 TQ11>NB39 TQ12/0/10;',
             Walk('NB39 TQ1', Null, 1, 2147483647));
     end;
 
@@ -283,6 +287,57 @@ codeunit 54400 "NB39 Relations"
         Check('4:NB39 PFX>NB39 TA/0/0;NB39 PFX>NB39 TB/0/0;NB39 PFX>NB39 TBZ/0/0;NB39 PFX>NB39 TBZQ/0/0;', Walk('NB39 PFX', Own(), 0, 0));
     end;
 
+    // A proper prefix in System scope where the longer name continues with space, `_`, `-`, `.`, `(`, a digit and an
+    // unmeasured character (review of PR 10443, round 4, HIGH 2): the shorter name sorts first, measured on the local
+    // on-prem instance (probe-branch cells O_SYS_PFX_*).
+    [Test]
+    procedure SiblingOrder_SystemProperPrefix_Space()
+    begin
+        Check('2:NB39 PS1>NB39 QA/0/0;NB39 PS1>NB39 QA 1/0/0;', Walk('NB39 PS1', Own(), 0, 0));
+    end;
+
+    [Test]
+    procedure SiblingOrder_SystemProperPrefix_Underscore()
+    begin
+        Check('2:NB39 PS2>NB39 QB/0/0;NB39 PS2>NB39 QB_1/0/0;', Walk('NB39 PS2', Own(), 0, 0));
+    end;
+
+    [Test]
+    procedure SiblingOrder_SystemProperPrefix_Hyphen()
+    begin
+        Check('2:NB39 PS3>NB39 QC/0/0;NB39 PS3>NB39 QC-1/0/0;', Walk('NB39 PS3', Own(), 0, 0));
+    end;
+
+    [Test]
+    procedure SiblingOrder_SystemProperPrefix_Dot()
+    begin
+        Check('2:NB39 PS4>NB39 QD/0/0;NB39 PS4>NB39 QD.1/0/0;', Walk('NB39 PS4', Own(), 0, 0));
+    end;
+
+    [Test]
+    procedure SiblingOrder_SystemProperPrefix_Paren()
+    begin
+        Check('2:NB39 PS5>NB39 QE/0/0;NB39 PS5>NB39 QE(1)/0/0;', Walk('NB39 PS5', Own(), 0, 0));
+    end;
+
+    [Test]
+    procedure SiblingOrder_SystemProperPrefix_Digit()
+    begin
+        Check('2:NB39 PS6>NB39 QF/0/0;NB39 PS6>NB39 QF1/0/0;', Walk('NB39 PS6', Own(), 0, 0));
+    end;
+
+    [Test]
+    procedure SiblingOrder_SystemProperPrefix_UnmeasuredPlus()
+    begin
+        Check('2:NB39 PS7>NB39 QG/0/0;NB39 PS7>NB39 QG+1/0/0;', Walk('NB39 PS7', Own(), 0, 0));
+    end;
+
+    [Test]
+    procedure SiblingOrder_SystemProperPrefix_UnmeasuredBang()
+    begin
+        Check('2:NB39 PS8>NB39 QH/0/0;NB39 PS8>NB39 QH!1/0/0;', Walk('NB39 PS8', Own(), 0, 0));
+    end;
+
     // Equal Role IDs in Tenant scope (review round 3, HIGH 3): the null App ID first, then the own App ID, measured on the
     // local on-prem instance and pinned by corpus PR 2029 T_Order.
     [Test]
@@ -316,6 +371,69 @@ codeunit 54400 "NB39 Relations"
             Error('first RelatedAppId %1 RelatedScope %2', Rel.RelatedAppId, Rel.RelatedScope);
         Rel := Arr.GetValue(1);
         if (Rel.RelatedAppId <> Own()) or (Rel.RelatedScope <> 0) then
+            Error('second RelatedAppId %1 RelatedScope %2', Rel.RelatedAppId, Rel.RelatedScope);
+    end;
+
+    // Equal Role IDs in Tenant scope with the null App ID carrying Related Scope System and the own App ID carrying
+    // Related Scope Tenant (review of PR 10443, round 4, HIGH 1): BC refuses the null-App System row at insert (probe
+    // branch cell O_TEN_EQ_SYS_TEN), so the pair has no measured order and refuses.
+    [Test]
+    procedure SiblingOrder_TenantEqualNames_NullSystemOwnTenant()
+    var
+        Null: Guid;
+        TenantRel: Record "Tenant Permission Set Rel.";
+    begin
+        TenantRel."App ID" := Null;
+        TenantRel."Role ID" := 'NB39 TEQA';
+        TenantRel."Related App ID" := Null;
+        TenantRel."Related Role ID" := 'NB39 EQA';
+        TenantRel."Related Scope" := 0;
+        TenantRel.Type := 0;
+        TenantRel.Insert();
+        TenantRel.Init();
+        TenantRel."App ID" := Null;
+        TenantRel."Role ID" := 'NB39 TEQA';
+        TenantRel."Related App ID" := Own();
+        TenantRel."Related Role ID" := 'NB39 EQA';
+        TenantRel."Related Scope" := 1;
+        TenantRel.Type := 0;
+        TenantRel.Insert();
+        Walk('NB39 TEQA', Null, 1, 0);
+    end;
+
+    // Equal Role IDs in Tenant scope where both related scopes are Tenant (review of PR 10443, round 4, HIGH 1): the null
+    // App ID sorts first, measured on the local on-prem instance (probe-branch cell O_TEN_EQ_TEN_TEN).
+    [Test]
+    procedure SiblingOrder_TenantEqualNames_BothTenant()
+    var
+        Null: Guid;
+        Arr: DotNet NB10439Relations;
+        Rel: DotNet NB10439Relation;
+        TenantRel: Record "Tenant Permission Set Rel.";
+    begin
+        TenantRel."App ID" := Null;
+        TenantRel."Role ID" := 'NB39 TEQB';
+        TenantRel."Related App ID" := Null;
+        TenantRel."Related Role ID" := 'NB39 EQB';
+        TenantRel."Related Scope" := 1;
+        TenantRel.Type := 0;
+        TenantRel.Insert();
+        TenantRel.Init();
+        TenantRel."App ID" := Null;
+        TenantRel."Role ID" := 'NB39 TEQB';
+        TenantRel."Related App ID" := Own();
+        TenantRel."Related Role ID" := 'NB39 EQB';
+        TenantRel."Related Scope" := 1;
+        TenantRel.Type := 0;
+        TenantRel.Insert();
+        Arr := Helper.GetPermissionSetRelations('NB39 TEQB', Null, 1, 0);
+        if Arr.Length <> 2 then
+            Error('Length %1', Arr.Length);
+        Rel := Arr.GetValue(0);
+        if (Rel.RelatedAppId <> Null) or (Rel.RelatedScope <> 1) then
+            Error('first RelatedAppId %1 RelatedScope %2', Rel.RelatedAppId, Rel.RelatedScope);
+        Rel := Arr.GetValue(1);
+        if (Rel.RelatedAppId <> Own()) or (Rel.RelatedScope <> 1) then
             Error('second RelatedAppId %1 RelatedScope %2', Rel.RelatedAppId, Rel.RelatedScope);
     end;
 
