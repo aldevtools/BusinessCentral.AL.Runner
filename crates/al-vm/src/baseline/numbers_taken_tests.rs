@@ -1,6 +1,6 @@
 //! Which sequences `Session::carry_numbers_taken` leaves unfollowed: the ones the session changed otherwise (Delete after
 //! numbers were taken, Restart), and no other (issue 11005). A later codeunit that names none of them finds what `b`
-//! holds. The same name stays refused (`al-testrun` `numbers_taken.rs`; corpus SeqRestartRollback.al:2806-2985).
+//! holds. The same name stays refused (`al-testrun` `numbers_taken.rs`; corpus SeqCarry.al:123-132, 206-211).
 
 use super::Baseline;
 use crate::{Engine, Session};
