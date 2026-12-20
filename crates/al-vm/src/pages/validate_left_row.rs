@@ -285,7 +285,7 @@ impl Session {
         };
         let mut s = st.borrow_mut();
         s.window_from_start = row.is_some();
-        s.window = row.into_iter().collect();
+        s.window = row.into_iter().collect::<Vec<_>>().into();
         Ok(())
     }
 }
