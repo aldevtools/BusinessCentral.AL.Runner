@@ -109,10 +109,19 @@ fn left_after_tests(
         // the same; the carry chain can then tell that it left nothing (`chain.rs`).
         None if left.as_started => left.baseline = None,
         None => {}
-        Some(true) => left.storage.merge(&any_sequence()),
-        Some(false) => {
+        Some(Ok(())) => left.storage.merge(&any_sequence()),
+        // Only the sequences the session changed otherwise are not followed: a later codeunit that names none of them
+        // finds what `b` holds, as the sequences of `b` it left alone. No corpus cell reads a sequence untouched after such a
+        // codeunit; SeqCarry.al:206-277 ("LT Y56 D2 Reads" later_d) reads one it deleted without taking numbers at `b`'s state,
+        // and a sequence outside `names` is `b`'s here too. A later link that read one of `names` is refused and widens the
+        // set (`carry_after.rs` `follow`).
+        Some(Err(names)) => {
             left.storage.merge(&any_sequence());
-            left.unpinned.merge(&any_sequence());
+            left.unpinned.merge(&al_vm::StorageSet::new(
+                al_vm::StorageKinds::only(al_vm::StorageKind::Sequences),
+                al_vm::SeqScope::Keys(names),
+                Default::default(),
+            ));
             left.storage_why.get_or_insert_with(|| {
                 format!(
                     "an earlier codeunit under runner 130450, {}, deleted a number sequence it had taken numbers from \
