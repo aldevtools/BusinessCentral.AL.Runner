@@ -139,7 +139,7 @@ pub(crate) struct OpenTx {
     /// without a scan of `writes` (`Session::load_version_entry`).
     pub(crate) table_writes: TableWrites,
     /// The database reads of the open transaction, as a summary of fixed size (al-vm `records/stale_rule.rs` notes them):
-    /// what a stale write after a rollback (`after_rollback`) and beside a RecordRef lock (`recordref_steps_measured`) reads.
+    /// what a stale write after a rollback (`after_rollback`) and beside a RecordRef lock (`recordref_chain_elsewhere_measured`) reads.
     pub(crate) reads: OpenReads,
     /// A duplicate-key Insert into a table without a Blob field does not fail where it is
     /// called: the table (object index) and the error come out at the next access to the table
@@ -1128,9 +1128,11 @@ pub(crate) enum ReportStart {
 /// list (review of PR 10898, round 4, MED 1).
 #[derive(Debug, Default)]
 pub(crate) struct OpenReads {
-    /// The reads main's rollback rule saw: every noted read but a RecordRef.GetBySystemId (`after_rollback`).
+    /// The reads main's rollback rule saw: every noted read but a RecordRef.GetBySystemId and the field load of a partial
+    /// record (`after_rollback`).
     pub(crate) rollback: ReadSummary,
-    /// The reads the chains beside a RecordRef lock read (`recordref_steps_measured`): every noted read but of the Company table.
+    /// The reads the chains beside a RecordRef lock read (`recordref_chain_elsewhere_measured`): every noted read but of the
+    /// Company table.
     pub(crate) chain: ReadSummary,
     /// How many LockTable calls ran before the first read of the Company table.
     pub(crate) company_read_at: Option<usize>,
