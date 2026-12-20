@@ -41,8 +41,6 @@ pub(super) enum LeftSettle {
     /// `first`: the row settled on is the first of the view, so the client holds that one row (`window_at_settled_row`).
     Cell {
         first: bool,
-        /// The cell runs through assumption `list-left-row-settle-widened`.
-        assumed: bool,
     },
 }
 
@@ -327,10 +325,11 @@ impl Session {
         let at_settled = Rc::new(RefCell::new(rec.borrow().clone()));
         at_settled.borrow_mut().fields = settled.to_vec().into();
         let first = !self.has_row_before(&at_settled)?;
-        Ok(Some(LeftSettle::Cell {
-            first,
-            assumed: cell.assumed || (first && !cell.ends_pinned),
-        }))
+        // The cell runs through assumption `list-left-row-settle-widened` when a fact is outside the corpus pins.
+        if cell.assumed || (first && !cell.ends_pinned) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ListLeftRowSettleWidened);
+        }
+        Ok(Some(LeftSettle::Cell { first }))
     }
 
     /// A list in the cell whose filter leaves no row at all: it shows no row and lists no new line; under OpenEdit it reads
