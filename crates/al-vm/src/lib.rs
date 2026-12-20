@@ -121,6 +121,7 @@ mod hostvalues;
 mod http;
 pub mod impact;
 mod install_left;
+mod install_rows;
 mod login_image;
 mod page_held_bindings;
 mod raise_watch;
