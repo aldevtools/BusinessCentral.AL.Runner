@@ -83,7 +83,7 @@ PROP_NAMES = {"notblank": "NotBlank", "validatetablerelation": "ValidateTableRel
               "enabled": "Enabled", "obsoletestate": "ObsoleteState"}
 
 COLUMNS = ["pr", "line", "test", "cell", "src", "class", "place", "props", "where", "rkey", "stype", "rtype", "sobs", "robs",
-           "raccess", "apps", "own", "setby"]
+           "raccess", "apps", "own", "setby", "decl"]
 
 
 def git(corpus, *args):
@@ -432,6 +432,7 @@ def cell_facts(cat, ref, table_ref, field_ref):
         "apps": pattern([sapp, rapp, declaring["app"]])
         + (pattern_more(sapp, rapp, declaring["app"], mods[0][0]["app"]) if mods else "-"),
         "own": "yes" if own_table else "no", "setby": setby,
+        "decl": "ext" if declaring["kind"] == "tableextension" else "table",
     }
     return facts, (rel["id"] if rel is not None else None)
 
@@ -472,13 +473,13 @@ def expected_field_no(body, cell, table_id):
 
 BASE = {"src": "Code[20]", "class": "Normal", "place": "-", "props": "-", "where": "0", "rkey": "Code[20]",
         "stype": "normal", "rtype": "normal", "sobs": "no", "robs": "no", "raccess": "public", "apps": "aba-", "own": "no",
-        "setby": "decl"}
+        "setby": "decl", "decl": "table"}
 RUST_FACT = {"src": "Src", "class": "Class", "place": "Place", "props": "Props", "where": "Where", "rkey": "RKey",
              "stype": "SType", "rtype": "RType", "sobs": "SObs", "robs": "RObs", "raccess": "RAccess", "apps": "Apps", "own": "Own",
-             "setby": "SetBy"}
+             "setby": "SetBy", "decl": "Decl"}
 FILES = {pr: path.rsplit("/", 1)[1] for pr, _, path in SOURCES}
 # The green CI run a family comment cites, for a pull request still open.
-RUNS = {2324: "Corpus PR 2324 (run 49773946017, green on 27.5/28.5/29.0), "}
+RUNS = {2324: "Corpus PR 2324 (run 50482001671, green on 27.5/28.5/29.0), "}
 
 
 def families(path):

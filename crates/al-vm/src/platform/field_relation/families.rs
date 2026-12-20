@@ -11,7 +11,7 @@
 use super::super::objects::prop;
 use super::WithoutField;
 use al_builtins::value::RtType;
-use al_ir::{Field, ObjectHead as Object, RelationSetBy, RelationWhere, Table};
+use al_ir::{Field, ObjKind, ObjectHead as Object, RelationSetBy, RelationWhere, Table};
 
 /// One fact of a read, in the order of the columns of `cells.tsv` after the cell's place.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -48,13 +48,17 @@ pub(super) enum Fact {
     /// What set the relation: `decl`, `gives` (one modify() on a field without one), `adds`, `adds-where`, `adds-cond` or
     /// `adds-cond-where` (one modify() after the field's own relation; `cond`: it ends in a condition, `where`: it has a where()).
     SetBy,
+    /// What declares the field: `table`, or `ext` for a table extension. [`Apps`] tells the declaring object's app only, so a
+    /// field of a table extension in its table's own app reads as the table's own; only the cells of such fields hold `ext`
+    /// (review of PR 10861, round 5).
+    Decl,
 }
 
 use Fact::*;
 
-const FACTS: usize = 14;
+const FACTS: usize = 15;
 const ALL: [Fact; FACTS] = [
-    Src, Class, Place, Props, Where, RKey, SType, RType, SObs, RObs, RAccess, Apps, Own, SetBy,
+    Src, Class, Place, Props, Where, RKey, SType, RType, SObs, RObs, RAccess, Apps, Own, SetBy, Decl,
 ];
 
 /// The value of each fact a family does not vary: a Code[20] field outside its table's primary key, declared by the table,
@@ -75,6 +79,7 @@ const BASE: [&[&str]; FACTS] = [
     &["aba-"],
     &["no"],
     &["decl"],
+    &["table"],
 ];
 
 /// One family of measured cells.
@@ -98,7 +103,8 @@ impl Family {
     }
 
     fn holds(&self, read: &[String; FACTS]) -> bool {
-        ALL.iter().all(|&fact| self.values(fact).contains(&read[fact as usize].as_str()))
+        ALL.iter()
+            .all(|&fact| self.values(fact).contains(&read[fact as usize].as_str()))
     }
 }
 
@@ -142,6 +148,7 @@ pub(super) fn facts(w: &WithoutField<'_>, table_too: bool) -> Option<[String; FA
         apps_token(w),
         (if same { "yes" } else { "no" }).to_string(),
         set_by_token(f, table_too),
+        decl_token(w),
     ])
 }
 
@@ -247,7 +254,7 @@ fn where_token(w: &WithoutField<'_>) -> String {
 
 /// [`Fact::Apps`]: the apps of the source table, the related table, the declaring object and the modify(), as letters.
 fn apps_token(w: &WithoutField<'_>) -> String {
-    let Some(declaring) = w.declaring else {
+    let Some(declaring) = w.declaring.map(|o| o.app) else {
         return "?".to_string();
     };
     let mut seen: Vec<u32> = Vec::new();
@@ -271,6 +278,16 @@ fn apps_token(w: &WithoutField<'_>) -> String {
 }
 
 /// [`Fact::SetBy`].
+/// [`Fact::Decl`]: what declares the field.
+fn decl_token(w: &WithoutField<'_>) -> String {
+    match w.declaring.map(|o| o.kind) {
+        Some(ObjKind::Table) => "table",
+        Some(ObjKind::TableExtension) => "ext",
+        _ => "?",
+    }
+    .to_string()
+}
+
 fn set_by_token(f: &Field, table_too: bool) -> String {
     match (f.relation_set_by, f.relation_texts.as_slice()) {
         (RelationSetBy::Declaration, []) => "decl".to_string(),
@@ -293,7 +310,7 @@ fn set_by_token(f: &Field, table_too: bool) -> String {
 /// cell left as a family of its own. Files, in tests/al-language/metadata/platform-tables/: corpus PR 1999
 /// FieldRelationFieldNoKeyShapes.al (merged as 1fb99dba), 2274 FieldRelationFieldNoOtherApp.al (merged as 300c9ef3), 2287
 /// FieldRelationFieldNoMoreShapes.al (merged as 239edfcf), 2291 FieldRelationFieldNoAppCombinations.al (open, at 09d15732) and
-/// 2324 FieldRelationFieldNoTypePairs.al (open, at 42c75fba; run 49773946017, green on 27.5/28.5/29.0).
+/// 2324 FieldRelationFieldNoTypePairs.al (open, at cefbcc81: run 50482001671 measured 24939bf9 green on 27.5/28.5/29.0, and cefbcc81 changes comments only).
 #[rustfmt::skip] // as `tools/relation_field_no_cells.py --families` writes the families, one fact list per line
 const MEASURED_FAMILIES: &[Family] = &[
     // FieldRelationFieldNoKeyShapes.al: FieldTable_NoField_CodeOutsideCodeKey_OntoCodeTextKey, FieldTable_NoField_CodeOutsideCodeKey_OntoCodeTextKey_NoValidate.
@@ -314,16 +331,22 @@ const MEASURED_FAMILIES: &[Family] = &[
         lines: &[139],
         vary: &[(Src, &["Integer"]), (RKey, &["Integer,Code[20]"]), (Apps, &["aaa-"])],
     },
-    // FieldRelationFieldNoOtherApp.al: FieldTable_Extension_OfThisAppsTable_ExtVendor and 13 more.
+    // FieldRelationFieldNoOtherApp.al: FieldTable_KeyShape_Code20ToCode10 and 8 more.
     Family {
         pr: 2274,
-        lines: &[410, 704, 718, 732, 760, 774, 844, 886, 914, 928, 942, 970, 984, 1096],
+        lines: &[410, 732, 844, 886, 914, 928, 942, 970, 984],
         vary: &[(RKey, &["Code[10]", "Code[20]", "Code[20],Code[20]", "Code[20],Integer", "Code[20],Text[30]", "Enum,Code[20],Integer", "Enum,Code[20],Integer,Integer", "Integer", "Integer,Code[20],Code[20]"])],
     },
-    // FieldRelationFieldNoOtherApp.al: FieldTable_Extension_OfThisAppsTable_ExtVendor and 9 more.
+    // FieldRelationFieldNoOtherApp.al: FieldTable_Extension_OfThisAppsTable_ExtVendor.
     Family {
         pr: 2274,
-        lines: &[410, 648, 662, 676, 690, 704, 718, 760, 774, 1096],
+        lines: &[1096],
+        vary: &[(Decl, &["ext"])],
+    },
+    // FieldRelationFieldNoOtherApp.al: FieldTable_NoField_VendorNoField and 4 more.
+    Family {
+        pr: 2274,
+        lines: &[410, 648, 662, 676, 690],
         vary: &[(Props, &["-", "NotBlank=true", "TestTableRelation=false", "TestTableRelation=false;ValidateTableRelation=false", "ValidateTableRelation=false"])],
     },
     // FieldRelationFieldNoOtherApp.al: FieldTable_KeyShape_IntegerToCode20 and 4 more.
@@ -332,52 +355,64 @@ const MEASURED_FAMILIES: &[Family] = &[
         lines: &[438, 816, 872, 900, 956],
         vary: &[(Src, &["Integer"]), (RKey, &["Code[20]", "Integer", "Integer,Code[20]", "Integer,Code[20],Code[20]"])],
     },
-    // FieldRelationFieldNoOtherApp.al: FieldTable_Control_OwnNoField and 10 more.
+    // FieldRelationFieldNoOtherApp.al: FieldTable_Control_OwnNoField, FieldTable_NoField_VendorNoField.
     Family {
         pr: 2274,
-        lines: &[410, 452, 704, 718, 760, 774, 1096, 1124, 1138, 1152, 1166],
-        vary: &[(Apps, &["aaa-", "aab-", "aba-", "abb-", "abc-"])],
+        lines: &[410, 452],
+        vary: &[(Apps, &["aaa-", "aba-"])],
     },
-    // FieldRelationFieldNoOtherApp.al: FieldTable_Extension_OfThisAppsTable_ExtVendor and 8 more.
+    // FieldRelationFieldNoOtherApp.al: FieldTable_Extension_OfBaseAppTable_Own and 4 more.
     Family {
         pr: 2274,
-        lines: &[410, 536, 550, 564, 704, 718, 760, 774, 1096],
+        lines: &[1096, 1124, 1138, 1152, 1166],
+        vary: &[(Apps, &["aaa-", "aab-", "aba-", "abb-", "abc-"]), (Decl, &["ext"])],
+    },
+    // FieldRelationFieldNoOtherApp.al: FieldTable_NoField_VendorNoField and 3 more.
+    Family {
+        pr: 2274,
+        lines: &[410, 536, 550, 564],
         vary: &[(Where, &["0", "1:const", "1:field", "1:filter"])],
     },
-    // FieldRelationFieldNoOtherApp.al: FieldTable_Extension_OfThisAppsTable_ExtCurrency and 4 more.
+    // FieldRelationFieldNoOtherApp.al: FieldTable_KeyShape_Code10ToCode20 and 2 more.
     Family {
         pr: 2274,
-        lines: &[424, 746, 788, 830, 1110],
+        lines: &[424, 746, 830],
         vary: &[(Src, &["Code[10]"]), (RKey, &["Code[10]", "Code[10],Code[10]", "Code[20]"])],
     },
-    // FieldRelationFieldNoOtherApp.al: FieldTable_Extension_OfThisAppsTable_ExtVendor and 7 more.
+    // FieldRelationFieldNoOtherApp.al: FieldTable_Extension_OfThisAppsTable_ExtCurrency.
     Family {
         pr: 2274,
-        lines: &[410, 704, 718, 760, 774, 998, 1026, 1096],
+        lines: &[1110],
+        vary: &[(Src, &["Code[10]"]), (RKey, &["Code[10]"]), (Decl, &["ext"])],
+    },
+    // FieldRelationFieldNoOtherApp.al: FieldTable_FlowClass_FilterVendor and 2 more.
+    Family {
+        pr: 2274,
+        lines: &[410, 998, 1026],
         vary: &[(Class, &["FlowField", "FlowFilter", "Normal"])],
     },
-    // FieldRelationFieldNoOtherApp.al: FieldTable_Extension_OfThisAppsTable_ExtVendor and 7 more.
+    // FieldRelationFieldNoOtherApp.al: FieldTable_InOwnKey_FirstOfTwo and 2 more.
     Family {
         pr: 2274,
-        lines: &[410, 704, 718, 760, 774, 1040, 1068, 1096],
+        lines: &[410, 1040, 1068],
         vary: &[(Place, &["-", "0:Code[20]", "0:Code[20],Code[10]"])],
     },
-    // FieldRelationFieldNoOtherApp.al: FieldTable_Extension_OfThisAppsTable_ExtVendor and 8 more.
+    // FieldRelationFieldNoOtherApp.al: FieldTable_KeyShape_Code10ToCode20 and 3 more.
     Family {
         pr: 2274,
-        lines: &[410, 704, 718, 760, 774, 830, 858, 872, 1096],
+        lines: &[410, 830, 858, 872],
         vary: &[(Src, &["Code[10]", "Code[20]", "Integer", "Text[50]"])],
     },
-    // FieldRelationFieldNoOtherApp.al: FieldTable_Extension_OfThisAppsTable_ExtCurrency and 3 more.
+    // FieldRelationFieldNoOtherApp.al: FieldTable_FlowClass_FilterCurrency, FieldTable_NoField_CurrencyNoField.
     Family {
         pr: 2274,
-        lines: &[424, 788, 1012, 1110],
+        lines: &[424, 1012],
         vary: &[(Src, &["Code[10]"]), (Class, &["FlowFilter", "Normal"]), (RKey, &["Code[10]"])],
     },
-    // FieldRelationFieldNoOtherApp.al: FieldTable_Extension_OfThisAppsTable_ExtCurrency and 3 more.
+    // FieldRelationFieldNoOtherApp.al: FieldTable_InOwnKey_SecondOfTwo, FieldTable_NoField_CurrencyNoField.
     Family {
         pr: 2274,
-        lines: &[424, 788, 1082, 1110],
+        lines: &[424, 1082],
         vary: &[(Src, &["Code[10]"]), (Place, &["-", "1:Code[20],Code[10]"]), (RKey, &["Code[10]"])],
     },
     // FieldRelationFieldNoOtherApp.al: FieldTable_InOwnKey_WholeKeyNotBlank, FieldTable_Property_NotBlankVendor.
@@ -404,23 +439,41 @@ const MEASURED_FAMILIES: &[Family] = &[
         lines: &[1828, 1842, 1856, 1870, 1884, 1898, 1912, 1926, 1940, 1954, 1968, 1982, 1996, 2010, 2024, 2418],
         vary: &[(Src, &["BigInteger", "Boolean", "Code[20]", "Code[7]", "Date", "DateFormula", "DateTime", "Decimal", "Duration", "Enum", "Guid", "Media", "Option", "RecordId", "Text[250]", "Time"])],
     },
-    // FieldRelationFieldNoMoreShapes.al: FieldTable_Combined_ExtWhere and 12 more.
+    // FieldRelationFieldNoMoreShapes.al: FieldTable_Namespace_NsVendor and 11 more.
     Family {
         pr: 2287,
-        lines: &[1352, 1366, 1380, 1394, 1408, 1422, 1436, 1450, 1464, 1478, 1492, 2418, 2796],
+        lines: &[1352, 1366, 1380, 1394, 1408, 1422, 1436, 1450, 1464, 1478, 1492, 2418],
         vary: &[(Where, &["0", "1:const", "1:field", "1:filter", "2:const", "2:const,field", "2:const,filter", "2:field", "2:field,filter", "2:filter", "many:const", "many:const,field,filter"])],
     },
-    // FieldRelationFieldNoMoreShapes.al: FieldTable_Combined_ExtTwoKeys and 7 more.
+    // FieldRelationFieldNoMoreShapes.al: FieldTable_Combined_ExtWhere.
     Family {
         pr: 2287,
-        lines: &[1506, 1520, 1534, 1548, 1562, 1576, 2432, 2824],
-        vary: &[(Where, &["0", "1:const", "1:field", "1:filter", "2:const", "2:const,field", "2:field,filter", "many:const,field,filter"]), (RKey, &["Code[20],Code[20]"])],
+        lines: &[2796],
+        vary: &[(Where, &["1:const"]), (Decl, &["ext"])],
     },
-    // FieldRelationFieldNoMoreShapes.al: FieldTable_OwnTable_ExtensionOfOwnTable and 4 more.
+    // FieldRelationFieldNoMoreShapes.al: FieldTable_Namespace_NsDimValueWhere and 6 more.
     Family {
         pr: 2287,
-        lines: &[1114, 1128, 1142, 1156, 1254],
+        lines: &[1506, 1520, 1534, 1548, 1562, 1576, 2432],
+        vary: &[(Where, &["1:const", "1:field", "1:filter", "2:const", "2:const,field", "2:field,filter", "many:const,field,filter"]), (RKey, &["Code[20],Code[20]"])],
+    },
+    // FieldRelationFieldNoMoreShapes.al: FieldTable_Combined_ExtTwoKeys.
+    Family {
+        pr: 2287,
+        lines: &[2824],
+        vary: &[(RKey, &["Code[20],Code[20]"]), (Decl, &["ext"])],
+    },
+    // FieldRelationFieldNoMoreShapes.al: FieldTable_OwnTable_Plain and 3 more.
+    Family {
+        pr: 2287,
+        lines: &[1114, 1128, 1142, 1156],
         vary: &[(Where, &["0", "1:const", "1:field", "1:filter"]), (Apps, &["aaa-"]), (Own, &["yes"])],
+    },
+    // FieldRelationFieldNoMoreShapes.al: FieldTable_OwnTable_ExtensionOfOwnTable.
+    Family {
+        pr: 2287,
+        lines: &[1254],
+        vary: &[(Apps, &["aaa-"]), (Own, &["yes"]), (Decl, &["ext"])],
     },
     // FieldRelationFieldNoMoreShapes.al: FieldTable_Namespace_NsOwnTable and 3 more.
     Family {
@@ -446,10 +499,10 @@ const MEASURED_FAMILIES: &[Family] = &[
         lines: &[1660, 2122],
         vary: &[(Src, &["Code[20]", "Guid"]), (RKey, &["Guid"]), (Apps, &["aaa-"])],
     },
-    // FieldRelationFieldNoMoreShapes.al: FieldTable_Combined_ExtWhere and 3 more.
+    // FieldRelationFieldNoMoreShapes.al: FieldTable_Combined_FilterWhere and 2 more.
     Family {
         pr: 2287,
-        lines: &[1464, 2460, 2488, 2796],
+        lines: &[1464, 2460, 2488],
         vary: &[(Class, &["FlowField", "FlowFilter", "Normal"]), (Where, &["1:const"])],
     },
     // FieldRelationFieldNoMoreShapes.al: FieldTable_OwnTable_KeyFieldOntoTwoKeys, FieldTable_OwnTable_PlainOntoTwoKeys.
@@ -470,23 +523,29 @@ const MEASURED_FAMILIES: &[Family] = &[
         lines: &[2181, 2195],
         vary: &[(RKey, &["Code[20]", "Code[20],Code[20]"]), (Apps, &["aaaa"]), (SetBy, &["gives"])],
     },
-    // FieldRelationFieldNoMoreShapes.al: FieldTable_Combined_ExtFilter, FieldTable_Combined_FilterTwoKeys.
+    // FieldRelationFieldNoMoreShapes.al: FieldTable_Combined_FilterTwoKeys.
     Family {
         pr: 2287,
-        lines: &[2474, 2810],
-        vary: &[(Class, &["FlowFilter"]), (RKey, &["Code[20]", "Code[20],Code[20]"])],
+        lines: &[2474],
+        vary: &[(Class, &["FlowFilter"]), (RKey, &["Code[20],Code[20]"])],
     },
-    // FieldRelationFieldNoMoreShapes.al: FieldTable_OwnTable_ExtensionOfOwnTable and 2 more.
+    // FieldRelationFieldNoMoreShapes.al: FieldTable_Combined_ExtFilter.
     Family {
         pr: 2287,
-        lines: &[1114, 1184, 1254],
+        lines: &[2810],
+        vary: &[(Class, &["FlowFilter"]), (Decl, &["ext"])],
+    },
+    // FieldRelationFieldNoMoreShapes.al: FieldTable_OwnTable_FlowFilter, FieldTable_OwnTable_Plain.
+    Family {
+        pr: 2287,
+        lines: &[1114, 1184],
         vary: &[(Class, &["FlowFilter", "Normal"]), (Apps, &["aaa-"]), (Own, &["yes"])],
     },
-    // FieldRelationFieldNoMoreShapes.al: FieldTable_Combined_ExtTwoKeys, FieldTable_Combined_KeySecondOntoTwoKeys.
+    // FieldRelationFieldNoMoreShapes.al: FieldTable_Combined_KeySecondOntoTwoKeys.
     Family {
         pr: 2287,
-        lines: &[2768, 2824],
-        vary: &[(Place, &["-", "1:Code[20],Code[20]"]), (RKey, &["Code[20],Code[20]"])],
+        lines: &[2768],
+        vary: &[(Place, &["1:Code[20],Code[20]"]), (RKey, &["Code[20],Code[20]"])],
     },
     // FieldRelationFieldNoMoreShapes.al: FieldTable_OwnTable_PlainOntoTwoKeys, FieldTable_OwnTable_WhereKeyFieldOntoTwoKeys.
     Family {
@@ -524,11 +583,17 @@ const MEASURED_FAMILIES: &[Family] = &[
         lines: &[2223, 2237, 2251],
         vary: &[(Apps, &["aaaa", "abaa"]), (SetBy, &["adds"])],
     },
-    // FieldRelationFieldNoMoreShapes.al: FieldTable_Combined_ExtensionOfBusinessFoundation and 3 more.
+    // FieldRelationFieldNoMoreShapes.al: FieldTable_Namespace_NsOwnTable, FieldTable_Namespace_NsVendor.
     Family {
         pr: 2287,
-        lines: &[2418, 2446, 2838, 2852],
-        vary: &[(Apps, &["aaa-", "aba-", "abc-"])],
+        lines: &[2418, 2446],
+        vary: &[(Apps, &["aaa-", "aba-"])],
+    },
+    // FieldRelationFieldNoMoreShapes.al: FieldTable_Combined_ExtensionOfXAppA.
+    Family {
+        pr: 2287,
+        lines: &[2838],
+        vary: &[(Apps, &["abc-"]), (Decl, &["ext"])],
     },
     // FieldRelationFieldNoMoreShapes.al: FieldTable_Type_BigIntegerOntoSameType.
     Family {
@@ -608,82 +673,88 @@ const MEASURED_FAMILIES: &[Family] = &[
         lines: &[1730],
         vary: &[(Src, &["Time"]), (RKey, &["Time"]), (Apps, &["aaa-"])],
     },
-    // FieldRelationFieldNoAppCombinations.al: FieldTable_Dependency_XAppB_BaseApp and 10 more.
+    // FieldRelationFieldNoAppCombinations.al: FieldTable_Dependency_XAppB_BaseApp, FieldTable_Dependency_XAppB_OwnApp.
     Family {
         pr: 2291,
-        lines: &[165, 179, 193, 207, 235, 249, 263, 277, 291, 305, 319],
-        vary: &[(Apps, &["aaa-", "aab-", "aba-", "abb-", "abc-"])],
+        lines: &[263, 277],
+        vary: &[(Apps, &["aaa-", "aba-"])],
     },
-    // Corpus PR 2324 (run 49773946017, green on 27.5/28.5/29.0), FieldRelationFieldNoTypePairs.al: FieldTable_Type_BigInteger and 16 more.
+    // FieldRelationFieldNoAppCombinations.al: FieldTable_Ext_SystemApp_Vendor and 2 more.
+    Family {
+        pr: 2291,
+        lines: &[165, 179, 249],
+        vary: &[(Apps, &["aab-", "abb-", "abc-"]), (Decl, &["ext"])],
+    },
+    // Corpus PR 2324 (run 50482001671, green on 27.5/28.5/29.0), FieldRelationFieldNoTypePairs.al: FieldTable_Type_BigInteger and 16 more.
     Family {
         pr: 2324,
-        lines: &[1894, 1895, 1896, 1897, 1898, 1899, 1900, 1901, 1902, 1903, 1904, 1905, 1906, 1907, 1908, 1909, 1935, 1936, 1937, 1938, 1939, 1940, 1941, 1942, 1943, 1944, 1945, 1946, 1947, 1948, 1949, 1950, 1976, 1977, 1978, 1979, 1980, 1981, 1982, 1983, 1984, 1985, 1986, 1987, 1988, 1989, 1990, 1991, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026, 2027, 2028, 2029, 2030, 2031, 2032, 2058, 2059, 2060, 2061, 2062, 2063, 2064, 2065, 2066, 2067, 2068, 2069, 2070, 2071, 2072, 2073, 2099, 2100, 2101, 2102, 2103, 2104, 2105, 2106, 2107, 2108, 2109, 2110, 2111, 2112, 2113, 2114, 2140, 2141, 2142, 2143, 2144, 2145, 2146, 2147, 2148, 2149, 2150, 2151, 2152, 2153, 2154, 2155, 2181, 2182, 2183, 2184, 2185, 2186, 2187, 2188, 2189, 2190, 2191, 2192, 2193, 2194, 2195, 2196, 2222, 2223, 2224, 2225, 2226, 2227, 2228, 2229, 2230, 2231, 2232, 2233, 2234, 2235, 2236, 2237, 2263, 2264, 2265, 2266, 2267, 2268, 2269, 2270, 2271, 2272, 2273, 2274, 2275, 2276, 2277, 2278, 2304, 2305, 2306, 2307, 2308, 2309, 2310, 2311, 2312, 2313, 2314, 2315, 2316, 2317, 2318, 2319, 2345, 2346, 2347, 2348, 2349, 2350, 2351, 2352, 2353, 2354, 2355, 2356, 2357, 2358, 2359, 2360, 2386, 2387, 2388, 2389, 2390, 2391, 2392, 2393, 2394, 2395, 2396, 2397, 2398, 2399, 2400, 2401, 2427, 2428, 2429, 2430, 2431, 2432, 2433, 2434, 2435, 2436, 2437, 2438, 2439, 2440, 2441, 2442, 2468, 2469, 2470, 2471, 2472, 2473, 2474, 2475, 2476, 2477, 2478, 2479, 2480, 2481, 2482, 2483, 2509, 2510, 2511, 2512, 2513, 2514, 2515, 2516, 2517, 2518, 2519, 2520, 2521, 2522, 2523, 2524, 2550, 2551, 2552, 2553, 2554, 2555, 2556, 2557, 2558, 2559, 2560, 2561, 2562, 2563, 2564, 2565],
+        lines: &[1911, 1912, 1913, 1914, 1915, 1916, 1917, 1918, 1919, 1920, 1921, 1922, 1923, 1924, 1925, 1926, 1952, 1953, 1954, 1955, 1956, 1957, 1958, 1959, 1960, 1961, 1962, 1963, 1964, 1965, 1966, 1967, 1993, 1994, 1995, 1996, 1997, 1998, 1999, 2000, 2001, 2002, 2003, 2004, 2005, 2006, 2007, 2008, 2034, 2035, 2036, 2037, 2038, 2039, 2040, 2041, 2042, 2043, 2044, 2045, 2046, 2047, 2048, 2049, 2075, 2076, 2077, 2078, 2079, 2080, 2081, 2082, 2083, 2084, 2085, 2086, 2087, 2088, 2089, 2090, 2116, 2117, 2118, 2119, 2120, 2121, 2122, 2123, 2124, 2125, 2126, 2127, 2128, 2129, 2130, 2131, 2157, 2158, 2159, 2160, 2161, 2162, 2163, 2164, 2165, 2166, 2167, 2168, 2169, 2170, 2171, 2172, 2198, 2199, 2200, 2201, 2202, 2203, 2204, 2205, 2206, 2207, 2208, 2209, 2210, 2211, 2212, 2213, 2239, 2240, 2241, 2242, 2243, 2244, 2245, 2246, 2247, 2248, 2249, 2250, 2251, 2252, 2253, 2254, 2280, 2281, 2282, 2283, 2284, 2285, 2286, 2287, 2288, 2289, 2290, 2291, 2292, 2293, 2294, 2295, 2321, 2322, 2323, 2324, 2325, 2326, 2327, 2328, 2329, 2330, 2331, 2332, 2333, 2334, 2335, 2336, 2362, 2363, 2364, 2365, 2366, 2367, 2368, 2369, 2370, 2371, 2372, 2373, 2374, 2375, 2376, 2377, 2403, 2404, 2405, 2406, 2407, 2408, 2409, 2410, 2411, 2412, 2413, 2414, 2415, 2416, 2417, 2418, 2444, 2445, 2446, 2447, 2448, 2449, 2450, 2451, 2452, 2453, 2454, 2455, 2456, 2457, 2458, 2459, 2485, 2486, 2487, 2488, 2489, 2490, 2491, 2492, 2493, 2494, 2495, 2496, 2497, 2498, 2499, 2500, 2526, 2527, 2528, 2529, 2530, 2531, 2532, 2533, 2534, 2535, 2536, 2537, 2538, 2539, 2540, 2541, 2567, 2568, 2569, 2570, 2571, 2572, 2573, 2574, 2575, 2576, 2577, 2578, 2579, 2580, 2581, 2582],
         vary: &[(Src, &["BigInteger", "Boolean", "Code[20]", "Date", "DateFormula", "DateTime", "Decimal", "Duration", "Enum", "Guid", "Integer", "Media", "MediaSet", "Option", "RecordId", "Text[50]", "Time"]), (RKey, &["BigInteger", "Boolean", "Code[20]", "Code[20],Code[20]", "Code[20],Code[20],Code[20]", "Date", "DateTime", "Decimal", "Enum", "Guid", "Integer", "Integer,Code[20]", "Option", "RecordId", "Text[50]", "Time"]), (Apps, &["aaa-"])],
     },
-    // Corpus PR 2324 (run 49773946017, green on 27.5/28.5/29.0), FieldRelationFieldNoTypePairs.al: FieldTable_ModifyWhere.
+    // Corpus PR 2324 (run 50482001671, green on 27.5/28.5/29.0), FieldRelationFieldNoTypePairs.al: FieldTable_ModifyWhere.
     Family {
         pr: 2324,
-        lines: &[2686, 2687, 2688, 2689],
+        lines: &[2712, 2713, 2714, 2715],
         vary: &[(Where, &["1:const", "1:field", "1:filter", "many:const"]), (Apps, &["aaaa"]), (SetBy, &["gives"])],
     },
-    // Corpus PR 2324 (run 49773946017, green on 27.5/28.5/29.0), FieldRelationFieldNoTypePairs.al: FieldTable_Type_Code20, FieldTable_Where.
+    // Corpus PR 2324 (run 50482001671, green on 27.5/28.5/29.0), FieldRelationFieldNoTypePairs.al: FieldTable_Type_Code20, FieldTable_Where.
     Family {
         pr: 2324,
-        lines: &[1894, 2608, 2609, 2610, 2611],
+        lines: &[1911, 2625, 2626, 2627, 2628],
         vary: &[(Where, &["0", "many:const", "many:const,field,filter", "many:field"]), (Apps, &["aaa-"])],
     },
-    // Corpus PR 2324 (run 49773946017, green on 27.5/28.5/29.0), FieldRelationFieldNoTypePairs.al: FieldTable_PendingSource.
+    // Corpus PR 2324 (run 50482001671, green on 27.5/28.5/29.0), FieldRelationFieldNoTypePairs.al: FieldTable_PendingSource.
     Family {
         pr: 2324,
-        lines: &[2763, 2764],
+        lines: &[2794, 2795],
         vary: &[(Where, &["0", "1:field"]), (SObs, &["pending"]), (Apps, &["aaa-"])],
     },
-    // Corpus PR 2324 (run 49773946017, green on 27.5/28.5/29.0), FieldRelationFieldNoTypePairs.al: FieldTable_RemovedSource.
+    // Corpus PR 2324 (run 50482001671, green on 27.5/28.5/29.0), FieldRelationFieldNoTypePairs.al: FieldTable_RemovedSource.
     Family {
         pr: 2324,
-        lines: &[2784, 2785],
+        lines: &[2815, 2816],
         vary: &[(Where, &["0", "1:field"]), (SObs, &["removed"]), (Apps, &["aaa-"])],
     },
-    // Corpus PR 2324 (run 49773946017, green on 27.5/28.5/29.0), FieldRelationFieldNoTypePairs.al: FieldTable_RemovedSource.
+    // Corpus PR 2324 (run 50482001671, green on 27.5/28.5/29.0), FieldRelationFieldNoTypePairs.al: FieldTable_RemovedSource.
     Family {
         pr: 2324,
-        lines: &[2787, 2788],
+        lines: &[2818, 2819],
         vary: &[(Where, &["0", "1:field"]), (SObs, &["removed"]), (RObs, &["removed"]), (Apps, &["aaa-"])],
     },
-    // Corpus PR 2324 (run 49773946017, green on 27.5/28.5/29.0), FieldRelationFieldNoTypePairs.al: FieldTable_RemovedField.
+    // Corpus PR 2324 (run 50482001671, green on 27.5/28.5/29.0), FieldRelationFieldNoTypePairs.al: FieldTable_RemovedField.
     Family {
         pr: 2324,
-        lines: &[2807, 2808],
+        lines: &[2838, 2839],
         vary: &[(Props, &["ObsoleteState=removed"]), (Where, &["0", "1:field"]), (RObs, &["removed"]), (Apps, &["aaa-"])],
     },
-    // Corpus PR 2324 (run 49773946017, green on 27.5/28.5/29.0), FieldRelationFieldNoTypePairs.al: FieldTable_PendingSource, FieldTable_RemovedSource.
+    // Corpus PR 2324 (run 50482001671, green on 27.5/28.5/29.0), FieldRelationFieldNoTypePairs.al: FieldTable_PendingSource, FieldTable_RemovedSource.
     Family {
         pr: 2324,
-        lines: &[2761, 2782],
+        lines: &[2792, 2813],
         vary: &[(SObs, &["pending", "removed"])],
     },
-    // Corpus PR 2324 (run 49773946017, green on 27.5/28.5/29.0), FieldRelationFieldNoTypePairs.al: FieldTable_Where.
+    // Corpus PR 2324 (run 50482001671, green on 27.5/28.5/29.0), FieldRelationFieldNoTypePairs.al: FieldTable_Where.
     Family {
         pr: 2324,
-        lines: &[2609, 2611, 2613],
+        lines: &[2626, 2628, 2630],
         vary: &[(Where, &["many:const,field,filter"]), (Apps, &["aaa-", "aba-"])],
     },
-    // Corpus PR 2324 (run 49773946017, green on 27.5/28.5/29.0), FieldRelationFieldNoTypePairs.al: FieldTable_ModifyWhere.
+    // Corpus PR 2324 (run 50482001671, green on 27.5/28.5/29.0), FieldRelationFieldNoTypePairs.al: FieldTable_ModifyWhere.
     Family {
         pr: 2324,
-        lines: &[2688, 2692],
+        lines: &[2714, 2718],
         vary: &[(Where, &["1:field"]), (Apps, &["aaaa"]), (SetBy, &["adds", "gives"])],
     },
-    // Corpus PR 2324 (run 49773946017, green on 27.5/28.5/29.0), FieldRelationFieldNoTypePairs.al: FieldTable_ModifyWhere.
+    // Corpus PR 2324 (run 50482001671, green on 27.5/28.5/29.0), FieldRelationFieldNoTypePairs.al: FieldTable_ModifyWhere.
     Family {
         pr: 2324,
-        lines: &[2691],
+        lines: &[2717],
         vary: &[(Apps, &["abaa"]), (SetBy, &["adds-where"])],
     },
-    // Corpus PR 2324 (run 49773946017, green on 27.5/28.5/29.0), FieldRelationFieldNoTypePairs.al: FieldTable_PendingSource.
+    // Corpus PR 2324 (run 50482001671, green on 27.5/28.5/29.0), FieldRelationFieldNoTypePairs.al: FieldTable_PendingSource.
     Family {
         pr: 2324,
-        lines: &[2766],
+        lines: &[2797],
         vary: &[(SObs, &["pending"]), (RObs, &["pending"]), (Apps, &["aaa-"]), (Own, &["yes"])],
     },
 ];
@@ -695,6 +766,7 @@ mod tests {
     #[rustfmt::skip] // one row, as the header of cells.tsv
     const NAMES: [&str; FACTS] = [
         "src", "class", "place", "props", "where", "rkey", "stype", "rtype", "sobs", "robs", "raccess", "apps", "own", "setby",
+        "decl",
     ];
 
     /// The rows of `cells.tsv` after its header, which must name the facts in the order of [`Fact`].

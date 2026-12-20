@@ -113,7 +113,7 @@ pub(super) fn relation_columns(
         let relation = WithoutField {
             table,
             f,
-            declaring: f.declared_in.and_then(|i| c.objects.get(i as usize)).map(|o| o.app),
+            declaring: f.declared_in.and_then(|i| c.objects.get(i as usize)),
             modifier: extensions_app(c, table),
             arm: f.relation_arms.first(),
             related,
@@ -193,8 +193,8 @@ fn field_prop_in(f: &Field, name: &str, values: &[&str]) -> bool {
 struct WithoutField<'a> {
     table: &'a Object,
     f: &'a Field,
-    /// The app that declares the field.
-    declaring: Option<u32>,
+    /// The object that declares the field: its table, or a table extension.
+    declaring: Option<&'a Object>,
     /// The app of the table extensions of `table`, when they are of one app (`extensions_app`).
     modifier: Option<u32>,
     /// The relation as the runtime applies it; `None`: it does not understand all of it, and the compile found the table.
@@ -265,7 +265,7 @@ impl WithoutField<'_> {
         };
         names_table_alone(arm, related)
             && (f.stored || f.flow_filter)
-            && self.declaring == Some(table.app)
+            && self.declaring.map(|o| o.app) == Some(table.app)
             && field_prop_in(f, "TestTableRelation", &["true"])
             && field_prop_in(f, "ObsoleteState", &["No"])
             && field_prop_in(f, "Enabled", &["true"])
