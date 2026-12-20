@@ -2066,6 +2066,9 @@ impl Session {
             return Ok(false);
         }
         if !self.declares(st, "onaftergetrecord") || !self.declares(st, "onaftergetcurrrecord") {
+            if self.refresh_left_row_get_record(st, &start, without_curr, without_parts)? {
+                return Ok(true);
+            }
             return self.empty_new_line_without_get_record(st, &start, without_curr, without_parts);
         }
         let rec = self.page_rec(st);
@@ -2487,6 +2490,7 @@ impl Session {
         if self.code_inserted_refresh_due(st, code_inserted_line, by_update)? {
             return self.code_inserted_refresh(st, without_curr, without_parts);
         }
+        let validate_start = filters_before.clone();
         if by_update && self.refresh_after_validate_filter(st, filters_before, without_curr, without_parts)? {
             return Ok(());
         }
@@ -2587,38 +2591,19 @@ impl Session {
         // and the List, with and without OnFindRecord and OnNextRecord; without the row triggers nothing else is seen). The pages
         // with the row triggers go through `refresh_after_validate_filter`; there, or with a view left without rows, it stays refused.
         if by_update && self.is_list(st) && !st.borrow().dirty {
-            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-            self.ret_used = true;
-            if !matches!(
-                self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".into())])?,
-                Value::Boolean(true)
-            ) {
-                let triggers = [
-                    "onfindrecord",
-                    "onnextrecord",
-                    "onaftergetrecord",
-                    "onaftergetcurrrecord",
-                ]
-                .iter()
-                .any(|t| self.declares(st, t));
-                let mut settled = None;
-                if !triggers {
-                    for step in [1, -1] {
-                        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-                        self.ret_used = true;
-                        if matches!(self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(step)])?, Value::Integer(n) if n != 0)
-                        {
-                            settled = Some(probe.borrow().fields.clone());
-                            break;
-                        }
-                    }
+            let settled = match self.settled_row(&rec)? {
+                SettledRow::InView => None,
+                SettledRow::Moved(fields) if self.settles_left_row(st, validate_start.as_ref(), without_curr)? => {
+                    Some(fields)
                 }
-                let Some(fields) = settled else {
+                SettledRow::Moved(_) | SettledRow::NoRow => {
                     return unsupported(
                         "CurrPage.Update on a list whose filters left the row it stands on, outside an action (which row it shows then is not pinned)",
                     );
-                };
-                rec.borrow_mut().fields = fields;
+                }
+            };
+            if let Some(fields) = settled {
+                rec.borrow_mut().fields = fields.into();
             }
         }
         if !st.borrow().dirty {
