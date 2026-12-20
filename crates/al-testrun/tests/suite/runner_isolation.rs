@@ -668,7 +668,7 @@ codeunit 50756 "Failing Row Writer"
 codeunit 50757 "Two Kinds Writer"
 {
     TableNo = "Row";
-    trigger OnRun() var R: Record "Row"; begin R.K := 'SESSION-A'; R.Insert(); R.Modify(); Commit(); R.K := 'SESSION-B'; R.Insert(); Commit(); R.K := 'SESSION-C'; R.Insert(); R.Delete(); Error('session fails'); end;
+    trigger OnRun() var R: Record "Row"; begin R.K := 'TWO-A'; R.Insert(); R.Modify(); Commit(); R.K := 'TWO-B'; R.Insert(); Commit(); R.K := 'TWO-C'; R.Insert(); R.Delete(); Error('session fails'); end;
 }
 codeunit 50759 "Number Sequence Writer"
 {
@@ -697,8 +697,8 @@ codeunit 50758 "Failed Starter"
     begin
         R.K := 'START';
         Session.StartSession(Id, Codeunit::"Two Kinds Writer", CompanyName(), R);
-        if not (Rows.Has('SESSION-A') and Rows.Has('SESSION-B')) then Error('a committed row is gone');
-        if Rows.Has('SESSION-C') then Error('the open row stayed');
+        if not (Rows.Has('TWO-A') and Rows.Has('TWO-B')) then Error('a committed row is gone');
+        if Rows.Has('TWO-C') then Error('the open row stayed');
     end;
     [Test] procedure NumberSequenceCall()
     var Id: Integer; R: Record "Row";
