@@ -15,6 +15,7 @@ mod capture;
 mod capture_assigned_field;
 mod capture_enum;
 mod capture_record_events;
+mod capture_transaction_ends;
 mod chain_numbers;
 mod chain_numbers_handed_on;
 mod chain_singles;

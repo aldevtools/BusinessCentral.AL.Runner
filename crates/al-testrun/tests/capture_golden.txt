@@ -1389,12 +1389,8 @@ Some(
                 ),
                 field: None,
                 statement: 24,
-                loop_id: Some(
-                    4,
-                ),
-                iteration: Some(
-                    2,
-                ),
+                loop_id: None,
+                iteration: None,
             },
         ],
         loops: [
@@ -1537,10 +1533,9 @@ Some(
                         19,
                         21,
                         20,
-                        24,
                     ],
                 ],
-                closed_by: ScopeExit,
+                closed_by: Unfinished,
             },
         ],
         messages: [],
