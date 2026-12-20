@@ -51,7 +51,7 @@ mod storage_kind;
 pub use native_rows::TriggersAsked;
 pub use raise_watch::{AskChangers, RaiseChanges, WatchNotes};
 pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, SequenceStart};
-pub use single_unmeasured::MarkedUses;
+pub use single_unmeasured::{HeldSource, MarkedUses};
 pub use storage_kind::{IsoScope, SeqScope, StorageKind, StorageKinds, StorageSet};
 mod storage_checkpoint;
 pub use autoinc::AutoIncrementCounters;

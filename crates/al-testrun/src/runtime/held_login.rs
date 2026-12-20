@@ -433,7 +433,7 @@ pub(super) fn mark_held_singles(
 ) -> al_builtins::assumptions::HitBits {
     let sources: Vec<_> = wrote
         .held_sources()
-        .map(|m| (m.marks, m.singles.as_ref(), None))
+        .map(|m| al_vm::HeldSource(m.marks, m.singles.as_ref(), None))
         .collect();
     hits | session.mark_singles_held(&sources)
 }

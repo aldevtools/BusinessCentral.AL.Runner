@@ -10,6 +10,7 @@
 use super::Rec;
 use super::insert_delete_xrec::fields_identical;
 use crate::Session;
+use crate::single_unmeasured::HeldSource;
 use al_builtins::assumptions::{Assumption, HitBits, add_hit_bits, take_hit_bits};
 use al_builtins::native::Signal;
 use std::collections::BTreeSet;
@@ -46,7 +47,7 @@ impl Session {
             && !self.has_any_ui_handler();
         let kept = if only_singles {
             let written: BTreeSet<usize> = change.singles.keys().copied().collect();
-            self.mark_singles_held(&[(mark, Some(&written), Some(&change.singles))])
+            self.mark_singles_held(&[HeldSource(mark, Some(&written), Some(&change.singles))])
         } else {
             mark
         };

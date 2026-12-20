@@ -34,6 +34,15 @@ pub struct MarkedUses {
     pub wrote_not_single: bool,
 }
 
+/// One source of [`Session::mark_singles_held`]: the marks, the codeunits whose instances carry them (`None`: every one), and
+/// per codeunit the globals the source left something in (`None`: every global of every instance).
+#[derive(Clone, Copy)]
+pub struct HeldSource<'a>(
+    pub al_builtins::assumptions::HitBits,
+    pub Option<&'a std::collections::BTreeSet<usize>>,
+    pub Option<&'a std::collections::BTreeMap<usize, std::collections::BTreeSet<usize>>>,
+);
+
 impl Session {
     /// Marks the single instance of codeunit `object`, if the session has one: what it holds is not BC's value, for `why`.
     pub fn mark_single_unmeasured(&mut self, object: usize, why: Rc<str>) {
@@ -62,19 +71,12 @@ impl Session {
     /// global of it does not mark them (a codeunit it has no entry for: every global). Returned are the marks of the
     /// sources that marked no instance, because one they select already carries another mark (its reads then do what that
     /// mark says, so the caller keeps those marks for every test).
-    pub fn mark_singles_held(
-        &mut self,
-        sources: &[(
-            al_builtins::assumptions::HitBits,
-            Option<&std::collections::BTreeSet<usize>>,
-            Option<&std::collections::BTreeMap<usize, std::collections::BTreeSet<usize>>>,
-        )],
-    ) -> al_builtins::assumptions::HitBits {
+    pub fn mark_singles_held(&mut self, sources: &[HeldSource]) -> al_builtins::assumptions::HitBits {
         use al_builtins::assumptions::HitBits;
         let other = |i: &Rc<RefCell<Instance>>| !matches!(i.borrow().unmeasured, None | Some(SingleMark::Held(_)));
         let mut refused = HitBits::EMPTY;
         let mut marked: std::collections::BTreeMap<usize, HeldGlobals> = Default::default();
-        for &(marks, which, globals) in sources {
+        for &HeldSource(marks, which, globals) in sources {
             let chosen = || {
                 (self.singletons.iter())
                     .filter(|(o, _)| which.is_none_or(|w| w.contains(o)))
@@ -282,6 +284,7 @@ pub(crate) fn read(mark: &SingleMark, global: usize) -> Result<(), Signal> {
 
 #[cfg(test)]
 mod tests {
+    use super::HeldSource;
     use crate::{Engine, Session};
     use al_builtins::assumptions::{self as a, Assumption, HitBits};
     use al_builtins::native::Signal;
@@ -348,7 +351,7 @@ enum 50102 Shade
     #[test]
     fn list_add_on_a_marked_global_reads_nothing() {
         let (mut s, call) = memo();
-        assert_eq!(s.mark_singles_held(&[(held(), None, None)]), HitBits::EMPTY);
+        assert_eq!(s.mark_singles_held(&[HeldSource(held(), None, None)]), HitBits::EMPTY);
         let (r, hit) = call(&mut s, "Add", vec![Integer(1)]);
         assert!(r.is_ok() && !hit, "List.Add marks: {r:?}");
         let (r, hit) = call(&mut s, "Count", vec![]);
@@ -366,7 +369,7 @@ enum 50102 Shade
     fn list_add_on_a_read_only_list_reads_it() {
         let (mut s, call) = memo();
         assert!(call(&mut s, "SetOrdinals", vec![]).0.is_ok());
-        assert_eq!(s.mark_singles_held(&[(held(), None, None)]), HitBits::EMPTY);
+        assert_eq!(s.mark_singles_held(&[HeldSource(held(), None, None)]), HitBits::EMPTY);
         let (r, hit) = call(&mut s, "Add", vec![Integer(1)]);
         assert!(
             matches!(r, Err(Signal::Error(_))) && hit,
@@ -394,16 +397,19 @@ enum 50102 Shade
         let only = std::collections::BTreeSet::from([0]);
         let keyed = wrote(&[1]);
         assert_eq!(
-            s.mark_singles_held(&[(held(), Some(&only), Some(&keyed))]),
+            s.mark_singles_held(&[HeldSource(held(), Some(&only), Some(&keyed))]),
             HitBits::EMPTY
         );
         let (r, hit) = call(&mut s, "Count", vec![]);
-        assert!(r.is_ok() && !hit, "read of an unwritten global marks: {r:?}");
+        assert!(r.is_ok() && !hit, "read of an unwritten global stays clean: {r:?}");
         let (r, hit) = call(&mut s, "AddKey", vec![Integer(1)]);
-        assert!(r.is_ok() && hit, "read of a written global stays clean: {r:?}");
+        assert!(r.is_ok() && hit, "read of a written global marks: {r:?}");
 
         let (mut s, call) = memo();
-        let sources = [(held(), Some(&only), Some(&keyed)), (held(), None, None)];
+        let sources = [
+            HeldSource(held(), Some(&only), Some(&keyed)),
+            HeldSource(held(), None, None),
+        ];
         assert_eq!(s.mark_singles_held(&sources), HitBits::EMPTY);
         let (r, hit) = call(&mut s, "Count", vec![]);
         assert!(r.is_ok() && hit, "a source without names marks every read: {r:?}");
@@ -411,8 +417,8 @@ enum 50102 Shade
         let (mut s, call) = memo();
         let (entries, both) = (wrote(&[0]), wrote(&[1]));
         let sources = [
-            (held(), Some(&only), Some(&entries)),
-            (held(), Some(&only), Some(&both)),
+            HeldSource(held(), Some(&only), Some(&entries)),
+            HeldSource(held(), Some(&only), Some(&both)),
         ];
         assert_eq!(s.mark_singles_held(&sources), HitBits::EMPTY);
         assert!(call(&mut s, "Count", vec![]).1 && call(&mut s, "AddKey", vec![Integer(2)]).1);
