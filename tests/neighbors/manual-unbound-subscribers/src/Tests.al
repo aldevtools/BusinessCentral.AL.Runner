@@ -14,7 +14,7 @@ codeunit 97620 "NMU Layout Unbound"
         OutS: OutStream;
     begin
         TempRow.Data.CreateOutStream(OutS);
-        if not Report.SaveAs(Report::"NMU Rep", '', ReportFormat::Xml, OutS) then
+        if not Report.SaveAs(Report::"NMU Rep", '', ReportFormat::Pdf, OutS) then
             Error('SaveAs returned false');
         if not TempRow.Data.HasValue() then
             Error('no document');
@@ -36,7 +36,7 @@ codeunit 97621 "NMU Layout Bound"
     begin
         TempRow.Data.CreateOutStream(OutS);
         BindSubscription(Subs);
-        if not Report.SaveAs(Report::"NMU Rep", '', ReportFormat::Xml, OutS) then
+        if not Report.SaveAs(Report::"NMU Rep", '', ReportFormat::Pdf, OutS) then
             Error('SaveAs returned false');
         UnbindSubscription(Subs);
         if not TempRow.Data.HasValue() then
@@ -60,7 +60,7 @@ codeunit 97622 "NMU Layout AfterUnbind"
         TempRow.Data.CreateOutStream(OutS);
         BindSubscription(Subs);
         UnbindSubscription(Subs);
-        if not Report.SaveAs(Report::"NMU Rep", '', ReportFormat::Xml, OutS) then
+        if not Report.SaveAs(Report::"NMU Rep", '', ReportFormat::Pdf, OutS) then
             Error('SaveAs returned false');
         if not TempRow.Data.HasValue() then
             Error('no document');
@@ -81,7 +81,7 @@ codeunit 97623 "NMU Layout Static"
         OutS: OutStream;
     begin
         TempRow.Data.CreateOutStream(OutS);
-        if not Report.SaveAs(Report::"NMU Rep", '', ReportFormat::Xml, OutS) then
+        if not Report.SaveAs(Report::"NMU Rep", '', ReportFormat::Pdf, OutS) then
             Error('SaveAs returned false');
         if not TempRow.Data.HasValue() then
             Error('no document');

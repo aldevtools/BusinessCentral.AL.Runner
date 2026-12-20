@@ -30,6 +30,7 @@ page 97601 "NMU Card"
 report 97602 "NMU Rep"
 {
     UsageCategory = None;
+    DefaultRenderingLayout = L;
     dataset
     {
         dataitem(One; Integer)
@@ -38,6 +39,7 @@ report 97602 "NMU Rep"
             column(Num; Number) { }
         }
     }
+    rendering { layout(L) { Type = Word; LayoutFile = './src/NmuRep.docx'; } }
 }
 
 codeunit 97603 "NMU Log ML" { SingleInstance = true; var Hits: Integer; procedure Hit() begin Hits += 1; end; }
