@@ -20,8 +20,5 @@
       "to": 69163
     }
   ],
-  "dependencies": [],
-  "preprocessorSymbols": [
-    "BC28PLUS"
-  ]
+  "dependencies": []
 }

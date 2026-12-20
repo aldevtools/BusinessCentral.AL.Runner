@@ -1,3 +1,3 @@
-# BC 28 and 29 only: the cells of corpus PR 2399 (BgSessionRollback.al) run under RequiredTestIsolation = Disabled.
+# BC 28 and 29 only: the cells run under RequiredTestIsolation = Disabled (on BC 27 the corpus harness refuses StartSession in a test, every test then ends).
 --isolation
 required

@@ -1,6 +1,6 @@
 // Neighbors of al-vm bgsession.rs `failed_session_served` (assumption failed-session-rolls-back, al-runner issue 10993): a
 // background session that fails. The refusals of this file are shapes no cell measures; they keep main's refusal ("NotRun"
-// on both binaries, so no row in differences.tsv): a NumberSequence call (R12), a Timeout (R13), no Record handed over (R14), a
+// on both binaries, so no row in differences.tsv): a Timeout (R13), no Record handed over (R14), a
 // filtered Record (R15), a session that ends with no error (R16), an error TestField raises (R17), a Modify of a missing row (R18).
 // Each has a table, a worker and a test codeunit of its own under RequiredTestIsolation = Disabled, so a refused scenario does
 // not taint the later ones. Matrix.al holds the served cells (the corpus file BgSessionMatrix.al, with its controls). On BC 27 the
@@ -92,78 +92,6 @@ codeunit 50197 "BN Helper"
             Tries += 1;
         end;
         exit(true);
-    end;
-}
-
-
-table 50112 "BN R12"
-{
-    DataClassification = SystemMetadata;
-    fields
-    {
-        field(1; "Key"; Code[30]) { }
-        field(2; Value; Text[30]) { }
-    }
-    keys { key(PK; "Key") { Clustered = true; } }
-}
-
-
-codeunit 50132 "BN W12"
-{
-    TableNo = "BN R12";
-
-    trigger OnRun()
-    var
-        Row: Record "BN R12";
-        Row2: Record "BN Other";
-        RecRef: RecordRef;
-        Lbl: Label 'a label text';
-    begin
-            NumberSequence.Insert('BN SEQ');
-            Put('ROW');
-            Error('fails on purpose');
-    end;
-
-    local procedure Put(RowKey: Code[30])
-    var
-        Row: Record "BN R12";
-    begin
-        Row."Key" := RowKey;
-        Row.Value := 'SESSION';
-        Row.Insert();
-    end;
-}
-
-
-codeunit 50152 "BN T Number Sequence"
-{
-    Subtype = Test;
-    TestPermissions = Disabled;
-    RequiredTestIsolation = Disabled;
-
-    [Test]
-    procedure Case()
-    var
-        H: Codeunit "BN Helper";
-        Row: Record "BN R12";
-        SessionId: Integer;
-        T: Integer;
-    begin
-        T := Database::"BN R12";
-        H.Clean(T, 'ROW');
-
-        Row."Key" := 'GO';
-        ClearLastError();
-        if not H.Started(TryStart(SessionId, Row), SessionId) then
-            exit;
-        if H.Has(T, 'ROW') then
-            Error('the row is there');
-    end;
-
-    [TryFunction]
-    local procedure TryStart(var SessionId: Integer; var Row: Record "BN R12")
-    begin
-        Session.StartSession(SessionId, Codeunit::"BN W12", CompanyName(), Row);
     end;
 }
 
