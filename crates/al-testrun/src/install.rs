@@ -1041,10 +1041,24 @@ fn differing_apps<T: PartialEq>(both: Option<(Vec<T>, Vec<T>)>) -> BTreeSet<u32>
 /// from (`baseline::tables_changed_or_loaded`) marks a test that touches it (`InstallFacts::assumed`).
 fn assume_by_id_install_tables(engine: &Engine, lowered: &Lowered, order: MethodOrder, out: &mut InstallFacts) {
     let view = InstallView::new(lowered, order);
-    for app in plan(lowered, &engine.events, false, &view) {
+    let plans = [false, true]
+        .into_iter()
+        .flat_map(|dependency| plan(lowered, &engine.events, dependency, &view));
+    for app in plans {
         let routines = app.company.iter().chain(&app.database);
-        for &(o, r) in routines.filter(|&&(o, r)| engine.events.is_by_id_install(o, r)) {
-            for t in with_subscribers(engine, lowered, (o, r), crate::baseline::tables_changed_or_loaded) {
+        let routines: Vec<_> = routines.copied().collect();
+        // A bare-id subscriber of a codeunit event, in a shape corpus PR 2092 measured raised during a test (al-vm
+        // `Registry::is_by_id_codeunit`): the install code that raises it is no such cell, so the tables it changes mark too.
+        let reached = routines
+            .iter()
+            .flat_map(|&(o, r)| crate::runtime::subscribers_reached(engine, lowered, o, r))
+            .filter(|&(so, sr)| engine.events.is_by_id_codeunit(so, sr));
+        let by_id = routines
+            .iter()
+            .copied()
+            .filter(|&(o, r)| engine.events.is_by_id_install(o, r));
+        for routine in by_id.chain(reached) {
+            for t in with_subscribers(engine, lowered, routine, crate::baseline::tables_changed_or_loaded) {
                 let marks = out.assumed.entry(t as usize).or_default();
                 marks.insert(al_builtins::assumptions::Assumption::SubscriberPublisherById);
             }
