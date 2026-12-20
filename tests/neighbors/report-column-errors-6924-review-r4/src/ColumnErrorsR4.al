@@ -367,6 +367,22 @@ codeunit 64303 "RC4 Tests"
         Check(3, 9);
     end;
 
+    // The control: no column raises, so the report saves and the test runs on main and on head alike.
+    [Test]
+    procedure Control_NoError_SavesXml()
+    var
+        Row: Record "RC4 Row";
+        TempBlob: Codeunit "Temp Blob";
+        OutStr: OutStream;
+    begin
+        Row.DeleteAll();
+        Row.Init();
+        Row.Id := 1;
+        Row.Insert();
+        TempBlob.CreateOutStream(OutStr);
+        Report.SaveAs(Report::"RC4 Report", '', ReportFormat::Xml, OutStr);
+    end;
+
     // Site: 1 the report, 2 a table procedure, 3 a codeunit procedure. Mode: 1 TestField with a collectible ErrorInfo, 2 with one
     // that is not collectible, 3 and 4 the same for FieldError, 5 Modify of a row that does not exist, 6 FindFirst of an empty
     // range, 7 Error with a local Text variable, 8 Error with an Internal ErrorInfo, 9 TestField on a temporary record.
