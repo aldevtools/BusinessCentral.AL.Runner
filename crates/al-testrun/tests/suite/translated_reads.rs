@@ -1584,7 +1584,7 @@ fn run_own_extension_caption(own_unit: bool) -> Vec<(String, Outcome, Vec<al_tes
         error: None,
         states: Vec::new(),
     }];
-    let foreign = manifest(true);
+    let foreign = manifest(false);
     let mut foreign2 = manifest(true);
     foreign2.translation_files = vec![al_ir::TranslationFile {
         name: "Translations/Foreign.de-DE.xlf".into(),
@@ -1760,7 +1760,10 @@ fn foreign_and_mixed_extension_sets_take_the_owning_apps_unit() {
         ("MixedForeignFirst_TableCaption_German", "Gemischt Fremde Zuerst"),
         ("MixedForeignFirst_RecordRefCaption_German", "Gemischt Fremde Zuerst"),
         ("TwoForeignExtensions_TableCaption_German", "Zwei Fremd Beschriftung"),
-        ("TwoForeignExtensions_RecordRefCaption_German", "Zwei Fremd Beschriftung"),
+        (
+            "TwoForeignExtensions_RecordRefCaption_German",
+            "Zwei Fremd Beschriftung",
+        ),
         ("TwoForeignApps_TableCaption_German", "Zwei App Fremde"),
         ("TwoForeignApps_RecordRefCaption_German", "Zwei App Fremde"),
         ("ThreeForeignOneApp_TableCaption_German", "Drei Fremde Eine App"),
