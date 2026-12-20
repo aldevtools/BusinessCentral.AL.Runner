@@ -1406,6 +1406,8 @@ pub struct Session {
     /// How each RecordRef over the database Field table reached its row and who set its filters on RelationFieldNo
     /// (`platform/relation_field_no_readers.rs`).
     pub(crate) relation_field_no_refs: crate::platform::relation_field_no_readers::RecordRefTraces,
+    /// The marks of the stored rows of temporary Field tables (`platform/relation_field_no_readers/marks.rs`).
+    pub(crate) relation_field_no_stored: crate::platform::relation_field_no_readers::StoredMarks,
     /// Transactions: the depth of transaction-beginning constructs, and where the open transaction stands.
     pub(crate) tx: TxState,
     /// Handler functions and notifications of the running test method.
@@ -1545,6 +1547,7 @@ impl Session {
             find_through_recordref: false,
             through_recordref: false,
             relation_field_no_refs: Default::default(),
+            relation_field_no_stored: Default::default(),
             host,
             waited_ms: 0,
             resource_reads: Default::default(),
@@ -1943,7 +1946,7 @@ impl Session {
     /// variable uses it any more).
     pub fn temporary_tables_held(&mut self) -> usize {
         for dead in self.temp_release.borrow_mut().drain(..) {
-            self.temps.remove(&dead);
+            self.relation_field_no_stored.free(&mut self.temps, dead);
         }
         self.temps.len()
     }

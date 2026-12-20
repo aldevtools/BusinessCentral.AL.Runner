@@ -12,6 +12,13 @@ codeunit 50150 "NB RFN Tests"
             Error('got %1/%2, expected %3/%4', F.RelationTableNo, F.RelationFieldNo, RelTable, RelField);
     end;
 
+    // Pinned before this change, a source keyed (Code, Integer): same on both. First, so that no refused test runs before it.
+    [Test]
+    procedure Pinned_ControlOutsideCodeIntKey()
+    begin
+        Check(Database::"NB RFN Source Code First", 10, Database::"NB RFN One Code", 0);
+    end;
+
     // The shapes corpus PR 1546 measured.
     [Test]
     procedure Measured_CodeToIntCode()
@@ -49,15 +56,15 @@ codeunit 50150 "NB RFN Tests"
         Check(Database::"NB RFN Source", 2, Database::"NB RFN One Code", 0);
     end;
 
-    // The source's own key is read too: a source keyed on Id alone was not measured onto a two-field key.
+    // The source's own key is read too: a source keyed on Id alone, onto a two-field key.
     [Test]
-    procedure Refused_SourceKeyOnId_CodeToIntCode()
+    procedure Rule_SourceKeyOnId_CodeToIntCode()
     begin
         Check(Database::"NB RFN Source Plain", 13, Database::"NB RFN Int Code", 0);
     end;
 
     [Test]
-    procedure Refused_SourceKeyOnId_IntToCodeInt()
+    procedure Rule_SourceKeyOnId_IntToCodeInt()
     begin
         Check(Database::"NB RFN Source Plain", 15, Database::"NB RFN Code Int", 0);
     end;
@@ -88,57 +95,51 @@ codeunit 50150 "NB RFN Tests"
         Check(Database::"NB RFN Source", 16, Database::"NB RFN Int Code", 2);
     end;
 
-    // Not measured: refused on both.
+    // Main refused these.
     [Test]
-    procedure Refused_Code10ToIntCode()
+    procedure Rule_Code10ToIntCode()
     begin
         Check(Database::"NB RFN Source", 20, Database::"NB RFN Int Code", 0);
     end;
 
     [Test]
-    procedure Refused_CodeToIntCode10()
+    procedure Rule_CodeToIntCode10()
     begin
         Check(Database::"NB RFN Source", 21, Database::"NB RFN Int Code10", 0);
     end;
 
     [Test]
-    procedure Refused_CodeToCodeText50()
+    procedure Rule_CodeToCodeText50()
     begin
         Check(Database::"NB RFN Source", 22, Database::"NB RFN Code Text50", 0);
     end;
 
     [Test]
-    procedure Refused_TextToIntCode()
+    procedure Rule_TextToIntCode()
     begin
         Check(Database::"NB RFN Source", 23, Database::"NB RFN Int Code", 0);
     end;
 
     [Test]
-    procedure Refused_CodeToIntCodeWhereConst()
+    procedure Rule_CodeToIntCodeWhereConst()
     begin
         Check(Database::"NB RFN Source", 24, Database::"NB RFN Int Code", 0);
     end;
 
     [Test]
-    procedure Refused_CodeToThreeFieldKey()
+    procedure Rule_CodeToThreeFieldKey()
     begin
         Check(Database::"NB RFN Source", 25, Database::"NB RFN Three", 0);
     end;
 
     [Test]
-    procedure Refused_Code30ToCodeText()
+    procedure Rule_Code30ToCodeText()
     begin
         Check(Database::"NB RFN Source", 26, Database::"NB RFN Code Text", 0);
     end;
 
     [Test]
-    procedure Refused_BigIntegerToIntCode()
-    begin
-        Check(Database::"NB RFN Source", 27, Database::"NB RFN Int Code", 0);
-    end;
-
-    [Test]
-    procedure Refused_InsideOwnKeyOntoTwoFieldKey()
+    procedure Rule_InsideOwnKeyOntoTwoFieldKey()
     begin
         Check(Database::"NB RFN Source Own Two", 2, Database::"NB RFN Int Code", 0);
     end;
@@ -168,58 +169,51 @@ codeunit 50150 "NB RFN Tests"
         Check(Database::"NB RFN Source Own One", 1, Database::"NB RFN One Code", 0);
     end;
 
-    // Pinned before this change, a source keyed (Code, Integer): same on both.
+    // Next to the measured inside-key shapes: main refused them.
     [Test]
-    procedure Pinned_ControlOutsideCodeIntKey()
-    begin
-        Check(Database::"NB RFN Source Code First", 10, Database::"NB RFN One Code", 0);
-    end;
-
-    // Next to the measured inside-key shapes: refused on both.
-    [Test]
-    procedure Refused_SecondOfOwnCodeIntKeyNotBlank()
+    procedure Rule_SecondOfOwnCodeIntKeyNotBlank()
     begin
         Check(Database::"NB RFN Source Code First NB", 2, Database::"NB RFN One Int", 0);
     end;
 
     [Test]
-    procedure Refused_FirstOfOwnCodeCodeKey()
+    procedure Rule_FirstOfOwnCodeCodeKey()
     begin
         Check(Database::"NB RFN Source Code Code", 1, Database::"NB RFN One Code", 0);
     end;
 
     [Test]
-    procedure Refused_FirstOfOwnThreeFieldKey()
+    procedure Rule_FirstOfOwnThreeFieldKey()
     begin
         Check(Database::"NB RFN Source Code Int Int", 1, Database::"NB RFN One Code", 0);
     end;
 
     [Test]
-    procedure Refused_FirstOfOwnCode10IntKey()
+    procedure Rule_FirstOfOwnCode10IntKey()
     begin
         Check(Database::"NB RFN Source Code10 Int", 1, Database::"NB RFN One Code10", 0);
     end;
 
     [Test]
-    procedure Refused_FirstOfOwnCodeIntKeyOntoTwoFieldKey()
+    procedure Rule_FirstOfOwnCodeIntKeyOntoTwoFieldKey()
     begin
         Check(Database::"NB RFN Source Code Int Two", 1, Database::"NB RFN Code Int", 0);
     end;
 
     [Test]
-    procedure Refused_OutsideCodeIntKeyIntToOneCode()
+    procedure Rule_OutsideCodeIntKeyIntToOneCode()
     begin
         Check(Database::"NB RFN Source Code First", 11, Database::"NB RFN One Code", 0);
     end;
 
     [Test]
-    procedure Refused_WholeOwnKeyNotBlank()
+    procedure Rule_WholeOwnKeyNotBlank()
     begin
         Check(Database::"NB RFN Source Own One NB", 1, Database::"NB RFN One Code", 0);
     end;
 
     [Test]
-    procedure Refused_WholeOwnIntKey()
+    procedure Rule_WholeOwnIntKey()
     begin
         Check(Database::"NB RFN Source Own Int", 1, Database::"NB RFN One Int", 0);
     end;
@@ -229,5 +223,12 @@ codeunit 50150 "NB RFN Tests"
     procedure Assumed_CodeToIntCodeNotBlank()
     begin
         Check(Database::"NB RFN Source", 28, Database::"NB RFN Int Code", 0);
+    end;
+
+    // Not measured: refused on both, last so that no test runs after it.
+    [Test]
+    procedure Shape_BigIntegerToIntCode()
+    begin
+        Check(Database::"NB RFN Source", 27, Database::"NB RFN Int Code", 0);
     end;
 }

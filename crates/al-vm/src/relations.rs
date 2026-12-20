@@ -456,9 +456,13 @@ impl Session {
     }
 
     /// The access context of a TableRelation check's read of `related`, for the company of `rec` (`None`: the session's):
-    /// a CRM source is refused and the rows an insert queue holds for that table are sent first.
+    /// a CRM source is refused, the rows an insert queue holds for that table are sent first, and the read is noted
+    /// (`note_table_read`) whether it finds a row or not.
     fn relation_read_cx(&mut self, rec: Option<&Rec>, related: &TableDef) -> Result<al_data::AccessContext, Signal> {
         self.crm_source_refused(related, "the TableRelation check")?;
+        // A check that finds its row returns before `unseeded_read`; the chains beside a RecordRef lock must see that read
+        // too (review of PR 10898, round 4, HIGH 1).
+        self.note_table_read(related.object);
         let company = rec.and_then(|r| r.borrow().company.clone());
         self.note_indirect_read_of_queue(
             related.object as usize,

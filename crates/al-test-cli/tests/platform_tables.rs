@@ -800,7 +800,7 @@ fn date_and_time_zone_and_windows_language_answer_from_their_pins() {
     }
 }
 
-/// A major the corpus table of Windows Language (record/table-properties, BC 27 to 29) does not cover: the
+/// A major the corpus table of Windows Language (corpus:"LT Y39 WinLang Table", BC 27 to 29) does not cover: the
 /// runtime keeps its older rows for it, and the tests of those rows run on it (`al_test_cli::windows_language`).
 const FALLBACK_BC: &str = "30.0.0.0";
 
@@ -1542,42 +1542,50 @@ codeunit 50000 "T" { Subtype = Test;
 
 /// A tableextension `modify(..) { TableRelation }` on a field whose base relation is unconditional: the Field row keeps
 /// the base's table when the extension adds an unconditional relation (corpus:"Test TableExt Field Relation"/TableExt_ModifyTableRelation_Unconditional_ValidateUsesWhichTable)
-/// or a conditional one with an else arm (corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseUnconditional_ExtElseArm_XY). An extension relation without an else arm is not pinned: refused.
+/// or a conditional one with an else arm (corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseUnconditional_ExtElseArm_XY). Its RelationFieldNo is 0
+/// through assumption `relation-field-no-without-field` (corpus PR 2287: FieldRelationFieldNoMoreShapes.al, FieldTable_Modify_VendorThenVendor).
+/// An extension relation without an else arm over a relation onto a table of the same app: the only cell of that shape,
+/// FieldTable_Modify_VendorThenConditional, relates to a table of Base Application, so no measured family holds it and the
+/// row keeps main's refusal (owner's decision on PR 10861, 2026-12-18).
 /// A conditional base relation reads 0 (corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseConditional_ExtUnconditional_XY, corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseElseArm_ExtConditional_XY, corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_TwoExtensions_Conditional_XY, corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_TwoExtensions_Unconditional_XY).
+/// A base relation that names a field, its table's key field or another, and an extension relation that ends in a condition:
+/// no cell (FieldTable_Modify_VendorThenConditional names no field), so the row is refused, as main does.
 #[test]
 fn field_row_of_an_unconditional_base_relation_modified_by_an_extension() {
-    let o = outcomes(
-        r#"table 50001 "A" { fields { field(1; Code; Code[20]) { } } keys { key(PK; Code) { Clustered = true; } } }
+    let src = r#"table 50001 "A" { fields { field(1; Code; Code[20]) { } field(2; Name; Code[20]) { } } keys { key(PK; Code) { Clustered = true; } } }
 table 50002 "B" { fields { field(1; Code; Code[20]) { } } keys { key(PK; Code) { Clustered = true; } } }
 table 50003 "Base" { fields { field(1; Id; Integer) { } field(2; Kind; Option) { OptionMembers = X,Y,Z; }
     field(3; Uncond; Code[20]) { TableRelation = A; } field(4; Else; Code[20]) { TableRelation = A; } field(5; NoElse; Code[20]) { TableRelation = A; }
-    field(6; CondBase; Code[20]) { TableRelation = if (Kind = const(X)) A; } }
+    field(6; CondBase; Code[20]) { TableRelation = if (Kind = const(X)) A; }
+    field(7; KeyFieldNoElse; Code[20]) { TableRelation = A.Code; } field(8; OtherFieldNoElse; Code[20]) { TableRelation = A.Name; } }
   keys { key(PK; Id) { Clustered = true; } } }
 tableextension 50004 "Ext" extends "Base" { fields { modify(Uncond) { TableRelation = B; }
-    modify(Else) { TableRelation = if (Kind = const(Y)) B else B; } modify(NoElse) { TableRelation = if (Kind = const(Y)) B; } modify(CondBase) { TableRelation = B; } } }
+    modify(Else) { TableRelation = if (Kind = const(Y)) B else B; } modify(NoElse) { TableRelation = if (Kind = const(Y)) B; } modify(CondBase) { TableRelation = B; }
+    modify(KeyFieldNoElse) { TableRelation = if (Kind = const(Y)) B; } modify(OtherFieldNoElse) { TableRelation = if (Kind = const(Y)) B; } } }
 codeunit 50000 "T" { Subtype = Test;
   [Test] procedure Uncond() var F: Record "Field"; begin F.Get(50003, 3); if F.RelationTableNo <> 50001 then Error('uncond %1', F.RelationTableNo); end;
-  [Test] procedure UncondFieldNo() var F: Record "Field"; begin F.Get(50003, 3); if F.RelationFieldNo = 0 then; end;
+  [Test] procedure UncondFieldNo() var F: Record "Field"; begin F.Get(50003, 3); if F.RelationFieldNo <> 0 then Error('uncond field %1', F.RelationFieldNo); end;
   [Test] procedure ElseArm() var F: Record "Field"; begin F.Get(50003, 4); if F.RelationTableNo <> 50001 then Error('else %1', F.RelationTableNo); end;
   [Test] procedure NoElse() var F: Record "Field"; begin F.Get(50003, 5); if F.RelationTableNo <> 50001 then Error('noelse %1', F.RelationTableNo); end;
-  [Test] procedure CondBase() var F: Record "Field"; begin F.Get(50003, 6); if (F.RelationTableNo <> 0) or (F.RelationFieldNo <> 0) then Error('condbase %1', F.RelationTableNo); end; }"#,
-    );
+  [Test] procedure CondBase() var F: Record "Field"; begin F.Get(50003, 6); if (F.RelationTableNo <> 0) or (F.RelationFieldNo <> 0) then Error('condbase %1', F.RelationTableNo); end;
+  [Test] procedure KeyFieldNoElse() var F: Record "Field"; begin F.Get(50003, 7); if F.RelationFieldNo = 0 then; end;
+  [Test] procedure OtherFieldNoElse() var F: Record "Field"; begin F.Get(50003, 8); if F.RelationFieldNo = 0 then; end; }"#;
+    let o = outcomes(src);
     passes(&o, "Uncond");
-    // The RelationFieldNo of a modify-extended relation without a field is not measured (metadata/platform-tables/
-    // corpus:"RFN Relation Field No Tests"): a read refuses.
-    assert!(
-        not_run(&o, "UncondFieldNo").contains("RelationFieldNo"),
-        "{:?}",
-        not_run(&o, "UncondFieldNo")
-    );
     passes(&o, "ElseArm");
-    assert!(
-        not_run(&o, "NoElse").contains("TableRelation"),
-        "{:?}",
-        not_run(&o, "NoElse")
-    );
+    let hits = ext_event_hits(src, None);
+    let (_, o_field_no, ids) = hits
+        .iter()
+        .find(|(n, _, _)| n == "UncondFieldNo")
+        .expect("UncondFieldNo");
+    assert_eq!(*o_field_no, Outcome::Pass, "UncondFieldNo: {o_field_no:?}");
+    assert_eq!(*ids, ["relation-field-no-without-field"], "UncondFieldNo");
     // A conditional base relation reads 0 whatever the extension adds (:368, :409, :450, :491).
     passes(&o, "CondBase");
+    for name in ["NoElse", "KeyFieldNoElse", "OtherFieldNoElse"] {
+        let why = not_run(&o, name);
+        assert!(why.contains("ends in a condition"), "{name}: {why}");
+    }
 }
 
 /// The code coverage tables hold nothing until a recording starts; after one they hold what ran

@@ -382,6 +382,7 @@ impl Session {
         };
         let cx = self.cx.clone();
         self.note_row_code_read();
+        self.note_field_load(rec);
         let stored = self
             .store_for(rec)?
             .get(&cx, &t, &pk)
