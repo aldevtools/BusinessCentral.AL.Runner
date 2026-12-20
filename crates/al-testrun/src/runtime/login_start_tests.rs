@@ -419,7 +419,7 @@ fn transaction_line(state: &crate::login_replay::LoginState) -> String {
     lines
         .iter()
         .find(|l| l.starts_with("transaction "))
-        .cloned()
+        .map(ToString::to_string)
         .unwrap_or_default()
 }
 

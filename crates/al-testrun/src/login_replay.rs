@@ -1034,10 +1034,10 @@ mod tests {
             .collect();
         LoginState {
             rows: stored_rows(&tables),
-            state: al_vm::StateLines {
+            state: StateKept::of(al_vm::StateLines {
                 lines: lines.iter().map(|s| s.to_string()).collect(),
                 opaque: Vec::new(),
-            },
+            }),
             hits: Default::default(),
             open: String::new(),
         }

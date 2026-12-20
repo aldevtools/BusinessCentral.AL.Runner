@@ -244,7 +244,7 @@ fn temporary_records_the_login_leaves_compare_by_their_rows_and_view_and_a_share
     let firsts = crate::login_replay::check(&engine).firsts();
     let state = firsts[0].1.state_lines();
     assert!(state.opaque.is_empty(), "{:?}", state.opaque);
-    let rows: Vec<&String> = state
+    let rows: Vec<&std::sync::Arc<str>> = state
         .lines
         .iter()
         .filter(|l| l.starts_with("temp table 0 row "))
@@ -523,7 +523,7 @@ fn every_kind_of_value_the_login_leaves_compares_exactly() {
         let lines = &firsts[k].1.state_lines().lines;
         let line =
             (lines.iter()).find(|l| l.starts_with("instance ") && l.contains(&format!(" codeunit {id} globals")));
-        line.unwrap_or_else(|| panic!("{id}: {lines:?}")).clone()
+        line.unwrap_or_else(|| panic!("{id}: {lines:?}")).to_string()
     }
     // The instance line of codeunit `id` with the lines of the shared handles it names (`shared <n>`), and of the ones
     // those name in turn (an XML node shares its parent).
@@ -531,12 +531,12 @@ fn every_kind_of_value_the_login_leaves_compares_exactly() {
         let lines = &firsts[k].1.state_lines().lines;
         let mut all = of(firsts, k, id);
         loop {
-            let more: Vec<&String> = (lines.iter())
+            let more: Vec<&std::sync::Arc<str>> = (lines.iter())
                 .filter(|l| {
                     let n = l.strip_prefix("shared ").and_then(|t| t.split(' ').next());
                     n.is_some_and(|n| all.contains(&format!("shared {n},")) || all.contains(&format!("shared {n}]")))
                 })
-                .filter(|l| !all.contains(l.as_str()))
+                .filter(|l| !all.contains(&***l))
                 .collect();
             if more.is_empty() {
                 return all;
@@ -764,7 +764,7 @@ fn planted(plant: &str, base: &str, others: &[&str]) -> Vec<Planted> {
             check.note(&engine, missed(), state.clone());
             let line = check.line().unwrap();
             let (base, other) = (&firsts[0].1.state_lines().lines, &state.state_lines().lines);
-            let first = (base.iter().zip(other)).find(|(a, b)| a != b).map(|(a, _)| a.clone());
+            let first = (base.iter().zip(other)).find(|(a, b)| a != b).map(|(a, _)| a.to_string());
             (line, crate::login_replay::differences(&firsts[0].1, state), first)
         })
         .collect()
