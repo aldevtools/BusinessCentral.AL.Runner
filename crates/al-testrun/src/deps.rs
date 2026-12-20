@@ -297,29 +297,47 @@ fn neighbor_apps(parent: &Path, exclude: Option<&Path>) -> Result<Vec<(PathBuf, 
     Ok(apps)
 }
 
-/// `roots` and the apps of `apps` they depend on, each after the apps it depends on: a depth-first post-order over the
-/// declared dependencies in declaration order, so a dependency comes before the first app that needs it.
+/// `roots` and the apps of `apps` they depend on, each after the apps it depends on. Of the apps that may come next, a root
+/// goes by its place in `roots`, before the apps that are no root, and those go in the order a depth-first walk over the
+/// declared dependencies finds them: an app that depends on apps declared after it does not pull them in front of a root
+/// declared before them (corpus main app `dependencies`: the support app, which depends on XApp A and C, is declared
+/// first and is published last, after the internals fixture and XApp A, B, C, D, as ci.yml `app_dirs` publishes them).
 fn in_dependency_order(apps: &[(PathBuf, AppJson)], roots: &[usize]) -> Result<Vec<PathBuf>, String> {
-    fn visit(at: usize, apps: &[(PathBuf, AppJson)], state: &mut [u8], out: &mut Vec<usize>) -> Result<(), String> {
-        match state[at] {
-            2 => return Ok(()),
-            1 => return Err(format!("{}: dependency cycle", apps[at].0.display())),
-            _ => {}
-        }
-        state[at] = 1;
-        for d in &apps[at].1.dependencies {
-            if let Some(next) = apps.iter().position(|(_, j)| j.id.eq_ignore_ascii_case(&d.id)) {
-                visit(next, apps, state, out)?;
+    fn needs(apps: &[(PathBuf, AppJson)], at: usize) -> Vec<usize> {
+        let deps = &apps[at].1.dependencies;
+        deps.iter()
+            .filter_map(|d| apps.iter().position(|(_, j)| j.id.eq_ignore_ascii_case(&d.id)))
+            .collect()
+    }
+    // The apps to place, in the order the walk finds them.
+    fn walk(apps: &[(PathBuf, AppJson)], at: usize, found: &mut Vec<usize>) {
+        if !found.contains(&at) {
+            found.push(at);
+            for d in needs(apps, at) {
+                walk(apps, d, found);
             }
         }
-        state[at] = 2;
-        out.push(at);
-        Ok(())
     }
-    let mut state = vec![0u8; apps.len()];
-    let mut order = Vec::new();
+    let mut found = Vec::new();
     for &r in roots {
-        visit(r, apps, &mut state, &mut order)?;
+        walk(apps, r, &mut found);
+    }
+    let place = |at: usize| {
+        let found_at = found.iter().position(|&f| f == at);
+        (roots.iter().position(|&r| r == at).unwrap_or(usize::MAX), found_at)
+    };
+    let mut order: Vec<usize> = Vec::new();
+    while let Some(next) = found
+        .iter()
+        .copied()
+        .filter(|a| !order.contains(a))
+        .filter(|&a| needs(apps, a).iter().all(|d| *d == a || !found.contains(d) || order.contains(d)))
+        .min_by_key(|&a| place(a))
+    {
+        order.push(next);
+    }
+    if let Some(&stuck) = found.iter().find(|a| !order.contains(a)) {
+        return Err(format!("{}: dependency cycle", apps[stuck].0.display()));
     }
     Ok(order.into_iter().map(|i| apps[i].0.clone()).collect())
 }
@@ -714,6 +732,16 @@ mod tests {
             .map(|d| d.file_name().unwrap().to_string_lossy().into_owned())
             .collect();
         assert_eq!(names, ["xapp-a", "fixture", "xapp-b", "xapp-c"]);
+        // An app declared first that depends on apps declared after it (the support app: on A and C) comes after them,
+        // and does not move A in front of the fixture, which is declared before A (ci.yml `app_dirs`: fixture, A, B, C, support).
+        app_folder(t, "support", &json("s", &["a", "c"]), &[]);
+        let support_first = app_folder(t, "main3", &json("m3", &["s", "f", "a", "b", "c"]), &[]);
+        let names: Vec<String> = corpus_source_dirs(&support_first)
+            .unwrap()
+            .iter()
+            .map(|d| d.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, ["fixture", "xapp-a", "xapp-b", "xapp-c", "support"]);
     }
 
     /// Corpus CI also publishes a cross-app fixture the main app does not depend on (corpus `.github/workflows/ci.yml`,

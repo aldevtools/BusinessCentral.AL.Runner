@@ -226,6 +226,9 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         identity_marks: _,
         // `Session::mark_binding_reads`: set by al-testrun on a test codeunit's session, never on install code's.
         binding_marks: _,
+        // `Session::install_row_order`: what a test codeunit's session read of install rows; install code reads none (its
+        // reads are not refused, `Session::install_scope`).
+        install_row_time_seen: _,
     } = &**event_stats;
     vec![
         reads::live_as_new(

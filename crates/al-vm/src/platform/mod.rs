@@ -103,6 +103,10 @@ pub(crate) struct EventStats {
     pub identity_marks: std::cell::Cell<al_builtins::assumptions::HitBits>,
     /// The marks a read of the manual event bindings adds (`Session::mark_binding_reads`, its one writer; held_login.rs).
     pub binding_marks: std::cell::Cell<al_builtins::assumptions::HitBits>,
+    /// The latest SystemCreatedAt of a row install code wrote that this session read, in milliseconds since the Unix
+    /// epoch (0: none; `Session::install_row_order`, its one writer). The session's Active Session row logs in after it:
+    /// the test session logs in after the install code ended (assumption `install-row-created-at`).
+    pub install_row_time_seen: std::cell::Cell<i64>,
 }
 
 /// The apps an install has not reached, and the app whose install runs: the "NAV App Installed App" list leaves them out
@@ -613,10 +617,16 @@ impl Providers {
     fn active_session_listing(&self, store: &MemStore, cx: &AccessContext, t: &TableDef) -> Result<Listed, StoreError> {
         self.session_table_read(Virtual::ActiveSession)?;
         let stored = store.stored_rows(cx, t);
-        if stored.is_empty() {
+        // The session logged in after the install rows it has read were written (assumption `install-row-created-at`).
+        let seen = self.events.install_row_time_seen.get();
+        if stored.is_empty() && seen < self.ident.login_millis {
             return self.listed(t, Virtual::ActiveSession);
         }
         let mut entries = self.list_rows(t, Virtual::ActiveSession);
+        if seen >= self.ident.login_millis {
+            let later = Ident { login_millis: seen + 1, ..self.ident.clone() };
+            entries = vec![mat::Entry::ok(identity::active_session_row(t, &later))];
+        }
         entries.extend(stored.into_iter().map(mat::Entry::ok));
         Ok(Listed::Own(Rc::new(mat::Mat::new(t, entries))))
     }
