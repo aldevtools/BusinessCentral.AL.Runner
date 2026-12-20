@@ -669,6 +669,7 @@ mod localize;
 mod object_hash_tests;
 mod page_client_expr;
 mod pages;
+mod report_properties;
 mod request_procs;
 mod routine_lists;
 #[cfg(test)]
