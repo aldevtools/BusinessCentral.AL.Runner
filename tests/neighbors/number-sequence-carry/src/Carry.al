@@ -23,6 +23,7 @@ codeunit 53501 "NC Taker"
         NumberSequence.Insert('NC-REINSERT', 1, 1, true);
         NumberSequence.Insert('NC-LOCAL', 1, 1, false);
         NumberSequence.Insert('NC-OTHER', 1, 1, true);
+        NumberSequence.Insert('NC-SHIFT', 1, 1, true);
         Commit();
     end;
 
@@ -149,5 +150,34 @@ codeunit 53517 "NC No Sequence"
     [Test]
     procedure NoSequenceCall()
     begin
+    end;
+}
+
+codeunit 53518 "NC Reads Then Takes"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure ReadsDeletedTakesOther()
+    var
+        Lib: Codeunit "NC Lib";
+    begin
+        Lib.State('NC-DEL', true);
+        NumberSequence.Next('NC-SHIFT', true);
+    end;
+}
+
+codeunit 53519 "NC Reads What It Took"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure ReadsTakenSequence()
+    var
+        Lib: Codeunit "NC Lib";
+    begin
+        Lib.State('NC-SHIFT', true);
     end;
 }

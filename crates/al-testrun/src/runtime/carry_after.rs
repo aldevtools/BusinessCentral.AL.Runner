@@ -161,6 +161,16 @@ pub(super) fn follow(left: &mut Carried, before: &Carried, known_run: bool) {
     left.storage_why = left.storage_why.take().or_else(|| before.storage_why.clone());
     left.storage.merge(&before.storage);
     left.unpinned.merge(&before.unpinned);
+    // A run that was refused for reading one of the sequences `before` did not follow (or that did not end) took its
+    // numbers from a state BC may not have had, so what it leaves of any sequence is not known either (main refused every
+    // later reader of any sequence there: `numbers_taken.rs` named all of them).
+    if !known_run && before.unpinned.kinds.contains(al_vm::StorageKind::Sequences) {
+        left.unpinned.merge(&al_vm::StorageSet::new(
+            al_vm::StorageKinds::only(al_vm::StorageKind::Sequences),
+            al_vm::SeqScope::Any,
+            Default::default(),
+        ));
+    }
     // After the merge: a partial link anywhere in the chain, the earlier one included, widens what the chain changed.
     let partial = left.unfinished.is_some() || left.after_refused.is_some();
     if partial && !left.storage.is_empty() {
@@ -516,6 +526,29 @@ mod tests {
                 .refusal(&run(o, StorageKinds::only(StorageKind::IsolatedStorage), None))
                 .is_none()
         );
+    }
+
+    /// A link whose run was refused for reading a sequence an earlier link did not follow leaves no known state of any
+    /// sequence (issue 11005, review round 1): a later reader of another name is refused as on main. A known run keeps
+    /// the names.
+    #[test]
+    fn a_refused_link_leaves_every_sequence_unpinned() {
+        let key = |n: &str| ("".to_string(), n.to_string());
+        let mut before = Carried::nothing();
+        before.unpinned = al_vm::StorageSet::new(
+            StorageKinds::only(StorageKind::Sequences),
+            al_vm::SeqScope::Keys([key("S1")].into()),
+            Default::default(),
+        );
+        let reads = |c: &Carried, n: &str| {
+            c.unpinned
+                .read_by(StorageKinds::only(StorageKind::Sequences), &[key(n)].into(), &al_vm::IsoScope::Any)
+        };
+        let (mut refused, mut known) = (Carried::nothing(), Carried::nothing());
+        follow(&mut refused, &before, false);
+        follow(&mut known, &before, true);
+        assert!(reads(&refused, "S3") && reads(&refused, "S1"));
+        assert!(reads(&known, "S1") && !reads(&known, "S3"));
     }
 
     /// `follow` keeps the kinds of the links before: two links that changed one store each carry both.
