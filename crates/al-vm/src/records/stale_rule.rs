@@ -373,7 +373,7 @@ impl Session {
             Some(_) => lone,
         };
         // F3: one Record.Get of the row in its own company, after the lock; the other cells read nothing but the Company table:
-        // one FindFirst with a filter, for a buffer of the session's company, in the step of the lock in another company,
+        // one Record.FindFirst with the filter `Name <> CompanyName()`, for a buffer of the session's company, in the step of the lock in another company,
         // directly before it (corpus PR 2325, FailedInsertEdgeShapes.al `lockother`, `reflockother`, `OtherCompany`). Any other
         // read of it keeps main's refusal until corpus PR 2335 reads it (review of PR 10874, round 5, HIGH 2).
         let reads = &open.reads;
@@ -382,7 +382,7 @@ impl Session {
             Some(n) => {
                 company.is_none()
                     && reads.company_reads == 1
-                    && reads.company_read_filtered_find_first
+                    && reads.company_read_as_cells
                     && locks.get(n).is_some_and(|l| l.ends_with("t elsewhere"))
             }
         };
@@ -586,13 +586,37 @@ impl Session {
             return false;
         }
         self.tx.open.reads.in_read_method += 1;
-        let filtered_find_first = matches!(method, RecordOp::FindFirst) && !rec.borrow().filters.is_empty();
+        let source = if self.through_recordref {
+            ReadSource::RecordRefFind
+        } else {
+            ReadSource::Record
+        };
+        let cells_find =
+            matches!(method, RecordOp::FindFirst) && source == ReadSource::Record && self.not_own_company_filter(rec);
         match method {
             RecordOp::GetBySystemId => {}
             RecordOp::Get => self.push_open_read(rec, Some(args), ReadSource::Record, false),
-            _ => self.push_open_read(rec, None, ReadSource::Record, filtered_find_first),
+            _ => self.push_open_read(rec, None, source, cells_find),
         }
         true
+    }
+
+    /// Whether `rec`'s one filter is the cells' `Name <> CompanyName()` on the Company table's Name field (field 1):
+    /// `SetFilter(Name, '<>%1', CompanyName())` in `OtherCompany` (corpus PR 2325, FailedInsertEdgeShapes.al:3211-3218). Any
+    /// other filter keeps main's answer (review of PR 10874, round 6, HIGH 1).
+    fn not_own_company_filter(&self, rec: &Rec) -> bool {
+        let r = rec.borrow();
+        let Some(t) = self.engine.tables[r.table as usize].as_ref() else {
+            return false;
+        };
+        match r.filters.as_slice() {
+            [f] => {
+                t.fields.get(f.field).is_some_and(|d| d.id == 1)
+                    && matches!(&f.expr, al_builtins::filter::FilterExpr::Ne(Value::Text(s) | Value::Code(s))
+                        if *s.to_string() == *self.cx.company)
+            }
+            _ => false,
+        }
     }
 
     /// The load of the missing fields of partial record `rec` from its stored row (`load_missing_fields_of`), by a field
@@ -645,9 +669,9 @@ impl Session {
 
     /// Notes a read of `rec` (`key` for a Get) made by `source`: for the rollback rule when main's saw it (all but a
     /// RecordRef.GetBySystemId and a field load), for the chains beside a RecordRef lock when it is not of the Company table;
-    /// a read of the Company table counts, with whether the first was a FindFirst with a filter (`filtered_find_first`). A
+    /// a read of the Company table counts, with whether the first was the cells' Record.FindFirst (`cells_find`). A
     /// temporary record's read is not noted.
-    fn push_open_read(&mut self, rec: &Rec, key: Option<&[Value]>, source: ReadSource, filtered_find_first: bool) {
+    fn push_open_read(&mut self, rec: &Rec, key: Option<&[Value]>, source: ReadSource, cells_find: bool) {
         let r = rec.borrow();
         if r.temporary {
             return;
@@ -655,13 +679,16 @@ impl Session {
         let of_company = self.is_company_object(r.table);
         let locks_before = self.tx.open.locked_tables.len();
         let reads = &mut self.tx.open.reads;
-        if matches!(source, ReadSource::Record | ReadSource::RecordRefGet) {
+        if matches!(
+            source,
+            ReadSource::Record | ReadSource::RecordRefGet | ReadSource::RecordRefFind
+        ) {
             reads.rollback.note(r.table, &r.company, key, locks_before, source);
         }
         if of_company {
             if reads.company_read_at.is_none() {
                 reads.company_read_at = Some(locks_before);
-                reads.company_read_filtered_find_first = filtered_find_first;
+                reads.company_read_as_cells = cells_find;
             }
             reads.company_reads = reads.company_reads.saturating_add(1);
         } else {
