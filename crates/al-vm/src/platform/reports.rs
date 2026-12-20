@@ -28,7 +28,7 @@ fn lprop<'a>(l: &'a al_ir::LayoutDecl, name: &str) -> Option<&'a str> {
 
 const FORMATS: &[&str] = &["RDLC", "Word", "Excel", "Custom"];
 
-/// Whether report `o` has the state of every cell of corpus:"LT RLP Layout List Tests": `UseRequestPage = false`, no
+/// Whether report `o` has the state of every cell of cell "LT RLP Layout List Tests": `UseRequestPage = false`, no
 /// `ProcessingOnly` and no `DefaultLayout`.
 fn measured_layout_list_base(o: &Object) -> bool {
     prop(o, "UseRequestPage").is_some_and(|v| v.eq_ignore_ascii_case("false"))
@@ -78,13 +78,13 @@ pub(super) fn layout_list_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
         // `./report/lt-y17-layout-export/Y17LayR2.rdl`, HasValue of Layout No). Its other columns: see below; the rest are not pinned.
         // A property of a reportextension gives a row of the report it extends, next to the rows of the base report and of
         // other extensions (no replace, no merge), one row per property, in the order of the Name, with the extended
-        // report's id and none under the extension's own id (corpus:"LT RLP Layout List Tests"/ReportLayoutList_BaseRdlcAndExtensionRdlc_TwoRows,
-        // corpus:"LT RLP Layout List Tests"/ReportLayoutList_ThreeExtensionsRdlcWordExcel_ThreeRows, corpus:"LT RLP Layout List Tests"/ReportLayoutList_OneExtensionRdlcWordExcel_ThreeRows,
-        // corpus:"LT RLP Layout List Tests"/ReportLayoutList_TwoExtensions_RowsSortedByNameNotByExtensionOrder; the single row on a base report without layout:
+        // report's id and none under the extension's own id (cell "LT RLP Layout List Tests"/ReportLayoutList_BaseRdlcAndExtensionRdlc_TwoRows,
+        // cell "LT RLP Layout List Tests"/ReportLayoutList_ThreeExtensionsRdlcWordExcel_ThreeRows, cell "LT RLP Layout List Tests"/ReportLayoutList_OneExtensionRdlcWordExcel_ThreeRows,
+        // cell "LT RLP Layout List Tests"/ReportLayoutList_TwoExtensions_RowsSortedByNameNotByExtensionOrder; the single row on a base report without layout:
         // corpus:"LT Y Report Ext Tests"/ReportExtension_RDLCLayout_IsSelectedAndUsed, corpus:"LT Y Report Ext Tests"/ReportExtension_WordLayout_IsSelectedAndUsed,
         // corpus:"LT Y Report Ext Tests"/ReportExtension_ExcelLayout_IsSelectedAndUsed). Every such row, of a base report too, has the Name as
         // Caption, `multi=0` (the enum's Default) and the app that declares it as Application ID
-        // (corpus:"LT RLP Layout List Tests"/ReportLayoutList_BaseRdlcProperty_OneRow, corpus:"LT RLP Layout List Tests"/ReportLayoutList_BaseWordProperty_OneRow, corpus:"LT RLP Layout List Tests"/ReportLayoutList_BaseExcelProperty_OneRow).
+        // (cell "LT RLP Layout List Tests"/ReportLayoutList_BaseRdlcProperty_OneRow, cell "LT RLP Layout List Tests"/ReportLayoutList_BaseWordProperty_OneRow, cell "LT RLP Layout List Tests"/ReportLayoutList_BaseExcelProperty_OneRow).
         // Measured only for a base report with `UseRequestPage = false`, no `ProcessingOnly` and no `DefaultLayout` (every cell is
         // one), and an extension of the app of its base report (all cells are one app). An extension of another shape gives no
         // row, and a base report of another shape keeps main's row (its other columns not known), as on main. The columns of a

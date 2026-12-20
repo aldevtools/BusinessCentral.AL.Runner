@@ -53,7 +53,7 @@ const INERT_OBJECT_PROPERTIES: &[&str] = &[
     "usesystemprinter",
     // Whether an RDLC layout loads images from a URL. It changes nothing a run can observe on Run, RunModal, Execute and SaveAs
     // (Xml, Pdf, Word, Excel, Html) of a report with no layout, an RDLCLayout property, a rendering section or ProcessingOnly:
-    // same results, errors and triggers with it true and unset (corpus:"LT RLP Render Tests"/EnableExternalImages_*_SameAsWithout,
+    // same results, errors and triggers with it true and unset (cell "LT RLP Render Tests"/EnableExternalImages_*_SameAsWithout,
     // local corpus branch p1219-report-layout-props, probe pull request not open yet; BC 27.5, 28.5, 29.0;
     // corpus:"LT Y Report Props Tests"/EnableExternalImages_SaveAsXml_SameAsWithout, corpus:"LT RCF Tests"/RCF_EnableExternalImages_SaveAsAndExecute).
     // An RDLC layout with an external image item and the bytes of a Pdf are not measured. Report Metadata shows the declared
@@ -869,7 +869,7 @@ pub fn extension_layout_properties(ext: &ast::Object) -> Vec<&'static str> {
 }
 
 /// Whether report `base` takes the layout properties `exts` of its reportextensions (one entry per extension that has any)
-/// as its own: the shapes measured on BC 27.5, 28.5 and 29.0 (corpus:"LT RLP Render Tests", local corpus branch
+/// as its own: the shapes measured on BC 27.5, 28.5 and 29.0 (cell "LT RLP Render Tests", local corpus branch
 /// p1219-report-layout-props, probe pull request not open yet; assumption-free once pinned), each with `UseRequestPage = false`
 /// and without `ProcessingOnly`:
 /// - a base report with no layout and one or two extensions with only `RDLCLayout`: the report has an RDLC layout, runs and
