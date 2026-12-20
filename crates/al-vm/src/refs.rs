@@ -211,6 +211,20 @@ impl Session {
         let started = !locked && self.tx.open.locks.lock_tx;
         self.lock_through_recordref(locked, UnpinnedLock::RecordRefLockTable);
         self.note_recordref_lock(rec, t);
+        if !temporary && r.is_ok() {
+            let at = self.tx.open.locked_tables.len().saturating_sub(1);
+            let lock = {
+                let st = rec.borrow();
+                crate::state::RecordRefLock {
+                    table: st.table,
+                    company: st.company.clone(),
+                    plain: args.is_empty() && st.filters.is_empty(),
+                    positioned: st.position.is_some(),
+                    at,
+                }
+            };
+            self.tx.open.locks.recordref_locks.push(lock);
+        }
         if started {
             self.tx.open.locks.recref_lock_tx = true;
         }
@@ -904,7 +918,7 @@ impl Session {
         let t = self.table(&rec)?;
         self.tenant_media_recordref_get_check(&t, &rec)?;
         let mut a = key;
-        let found = self.record_op(RecordOp::Get, &rec, &mut a)?;
+        let found = self.recordref_get(&rec, &mut a)?;
         match found {
             Value::Boolean(true) => {
                 self.recordref_get_of_field_row(&t, &rec);
@@ -942,7 +956,7 @@ impl Session {
         // RecordRef.Get(RecordId) of an existing row is a denied read like Record.Get (corpus:"LT AE Dependency Reads"
         // `Customer_recref_get_recordid`).
         self.recordref_permission_call();
-        let got = self.record_op(RecordOp::Get, rec, &mut a);
+        let got = self.recordref_get(rec, &mut a);
         rec.borrow_mut().load.list.restore(aside);
         if matches!(got, Ok(Value::Boolean(true))) {
             self.recordref_get_of_field_row(t, rec);
@@ -1869,7 +1883,7 @@ impl Session {
                         Holder::Other,
                         kind,
                     )?;
-                    r.fields[pos] = v;
+                    crate::platform::relation_field_no_readers::al_write(&mut r.fields, pos, v);
                     if r.load.partial {
                         r.load.written(pos);
                     }

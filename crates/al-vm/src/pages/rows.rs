@@ -22,7 +22,10 @@ impl Session {
                             .expect("a routine-valued property");
                         if name == "captionclass" {
                             Self::refuse_rendered_caption_class(&v)?;
-                            self.refuse_caption_class_translate()?;
+                            self.refuse_caption_class_translate(match &v {
+                                Value::Text(t) | Value::Code(t) => t,
+                                _ => "",
+                            })?;
                             // Area 3 raises no event, so '3,' with nothing after it (a matrix column whose caption nobody set)
                             // costs the open nothing; only reading that caption is refused.
                             if let Value::Text(t) | Value::Code(t) = &v {
@@ -37,8 +40,8 @@ impl Session {
                     // An area no built-in resolver claims goes to the Caption Class codeunit's
                     // OnResolveCaptionClass event (corpus the file header of corpus:"AFS Resolver Failure Tests").
                     Some(ir::PropVal::Lit(l)) if name == "captionclass" => {
-                        self.refuse_caption_class_translate()?;
                         let c = unquote(l);
+                        self.refuse_caption_class_translate(&c)?;
                         self.raise_control_area3_after_resolve(&c)?;
                         if !c.starts_with("3,") {
                             self.fill_caption_class(st, idx, &c)?;

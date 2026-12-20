@@ -1,0 +1,7 @@
+# key	entry
+N6924 Tests::Edit_G0Before_B_G1_Pinned	PINNED corpus:"LT RZ Update From Validate"/RZG_Edit_G0Before_B_G1_DropsRow
+N6924 Tests::Edit_G2After_A_G2_Pinned	PINNED corpus:"LT RZ Update From Validate"/RZG_Edit_G2After_A_G2_DropsRow
+N6924 Tests::Edit_G2After_B_G9_Pinned	PINNED corpus:"LT RZ Update From Validate"/RZG_Edit_G2After_B_G9_EmptyView
+N6924 Tests::View_G0Before_B_G1_Pinned	PINNED corpus:"LT RZ Update From Validate"/RZG_View_G0Before_B_G1_DropsRow
+N6924 Tests::View_G0Before_F_G1_Pinned	PINNED corpus:"LT RZ Update From Validate"/RZG_View_G0Before_F_G1_DropsRow
+N6924 Tests::View_G0Before_B_G9_Pinned	PINNED corpus:"LT RZ Update From Validate"/RZG_View_G0Before_B_G9_EmptyView

@@ -18,7 +18,7 @@
 //!
 //! Entry point: `Session::delete_rows_through_cursor`, called by `delete_all_selected` (delete_all.rs).
 
-use super::delete_all::sorted_descending;
+use super::delete_all::{RowsOf, sorted_descending};
 use super::delete_all_shape::{CursorShape, OtherCompanyRow, RowByRow, RowLoad, next_row_load};
 use super::insert_delete_xrec::{EnteredView, RowOf, entered_view, fields_identical};
 use super::same_dep_cell::BulkRow;
@@ -41,6 +41,8 @@ struct CursorRun<'a> {
     ran: Vec<Vec<Value>>,
     /// Over two or more rows of a record sorted descending with row code (`delete_all_order.rs`).
     in_scan_order: bool,
+    /// The statement's rule for the items of the sets of its rows (`delete_all_media.rs`).
+    set_rule: Option<&'a StatementMedia>,
 }
 
 impl Session {
@@ -51,6 +53,7 @@ impl Session {
         rec: &Rec,
         rows: &RowByRow,
         shape: CursorShape,
+        set_rule: Option<&StatementMedia>,
     ) -> Result<(), Signal> {
         let shared = al_builtins::value::TableGlobals::new_shared();
         let cursor = {
@@ -78,6 +81,7 @@ impl Session {
             start,
             ran: Vec::new(),
             in_scan_order,
+            set_rule,
         };
         let mut expected = 0;
         let mut marked = false;
@@ -100,9 +104,9 @@ impl Session {
             let mark = self.tx.write_log_mark();
             let entered = (shape.other_company && cr.ran.len() > 1).then(|| cr.cursor.borrow().clone());
             if in_scan_order {
-                self.delete_row_in_scan_order(t, rec, &cr.cursor, cr.run, Some(RowOf::Cursor(rec)))?;
+                self.delete_row_in_scan_order(t, rec, &cr.cursor, cr.run, Some(RowOf::Cursor(rec)), set_rule)?;
             } else {
-                self.delete_row(t, &cr.cursor, cr.run, Some(RowOf::Cursor(rec)))?;
+                self.delete_row(t, &cr.cursor, cr.run, Some(RowOf::Cursor(rec)), set_rule)?;
             }
             let after = {
                 let c = cr.cursor.borrow();
@@ -203,9 +207,19 @@ impl Session {
             if !cr.at_start.ascending {
                 rest.reverse();
             }
-            self.delete_all_in_scan_order(t, rec, cr.run, rest)?;
+            self.delete_all_in_scan_order(t, rec, cr.run, rest, cr.set_rule)?;
         } else {
-            self.delete_rows_one_by_one(t, rec, &cx, cr.run, true, rest)?;
+            self.delete_rows_one_by_one(
+                t,
+                rec,
+                &cx,
+                cr.run,
+                rest,
+                RowsOf {
+                    of_al: true,
+                    set_rule: cr.set_rule,
+                },
+            )?;
         }
         assume(Assumption::DeleteAllLiveCursor);
         Ok(())
