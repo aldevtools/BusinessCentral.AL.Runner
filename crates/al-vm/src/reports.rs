@@ -1535,7 +1535,7 @@ impl Session {
                     kept.push(f);
                 }
             }
-            rec.borrow_mut().filters = kept;
+            rec.borrow_mut().filters = kept.into();
             any |= dropped;
         }
         Ok(any)

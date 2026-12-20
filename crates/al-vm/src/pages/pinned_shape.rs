@@ -799,7 +799,7 @@ impl Session {
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         {
             let mut rows = probe.borrow_mut();
-            rows.filters = filters;
+            rows.filters = filters.into();
             rows.marks.clear();
             rows.marked_only = false;
         }

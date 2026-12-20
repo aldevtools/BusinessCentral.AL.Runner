@@ -109,7 +109,7 @@ impl Session {
         });
         {
             let mut s = st.borrow_mut();
-            s.window = held;
+            s.window = held.into();
             s.window_from_start = true;
             s.window_whole = true;
             s.window_eof = true;
