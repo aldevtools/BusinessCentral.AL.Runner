@@ -51,6 +51,19 @@ pub(crate) enum WholeWrite {
 }
 
 impl WholeWrite {
+    /// The whole write of a record store in `interp.rs` `write_as_general` from `src` into `dst`: an assignment when `assign`
+    /// is set (`Some(from_variant)`), else the write-back of a `var` argument.
+    pub(crate) fn of_store(assign: Option<bool>, dst: &RecordState, src: &RecordState) -> Self {
+        match assign {
+            Some(from_variant) => Self::Assign {
+                same_table: dst.table == src.table,
+                source: AssignSource::of(src),
+                from_variant,
+            },
+            None => Self::WriteBack,
+        }
+    }
+
     /// The writer, as the running Validates of the record note it (`ValidateRun::own_level`).
     pub(crate) fn writer(self) -> WholeWriter {
         match self {

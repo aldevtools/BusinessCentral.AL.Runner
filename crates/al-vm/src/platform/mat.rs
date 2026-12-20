@@ -25,6 +25,9 @@ pub(crate) struct Entry {
     pub name_set: bool,
     /// The row rests on an unprobed assumption: a read that returns or counts it marks it.
     pub assumed: Option<al_builtins::assumptions::Assumption>,
+    /// Only the values of `assumed_cols` rest on `assumed`: a read that returns or counts the row marks nothing
+    /// ([`Entry::assuming_only_in`]).
+    pub assumed_only_in_cols: bool,
     /// The columns whose values rest on `assumed`: a scan that filters on one of them marks it too ([`Entry::assuming_in`]).
     pub assumed_cols: Vec<usize>,
 }
@@ -39,6 +42,7 @@ impl Entry {
             name_only: None,
             name_set: false,
             assumed: None,
+            assumed_only_in_cols: false,
             assumed_cols: Vec::new(),
         }
     }
@@ -51,6 +55,7 @@ impl Entry {
             name_only: None,
             name_set: false,
             assumed: None,
+            assumed_only_in_cols: false,
             assumed_cols: Vec::new(),
         }
     }
@@ -65,6 +70,7 @@ impl Entry {
             name_only: None,
             name_set: false,
             assumed: None,
+            assumed_only_in_cols: false,
             assumed_cols: Vec::new(),
         }
     }
@@ -103,6 +109,12 @@ impl Entry {
         self.assumed = Some(a);
         self.assumed_cols = cols;
         self
+    }
+    /// [`Entry::assuming_in`] for a row that a read can return without its assumed columns being looked at: only a scan that
+    /// filters or orders on one of `cols` marks `a` here. Whoever reads one of them from the returned row marks `a` itself.
+    pub(crate) fn assuming_only_in(mut self, a: al_builtins::assumptions::Assumption, cols: Vec<usize>) -> Entry {
+        self.assumed_only_in_cols = true;
+        self.assuming_in(a, cols)
     }
 }
 
@@ -161,6 +173,8 @@ pub(crate) struct Mat {
     name_set: Vec<bool>,
     /// Per row: the assumption a read of it marks ([`Entry::assuming`]); empty when no row has one.
     assumed: Vec<Option<al_builtins::assumptions::Assumption>>,
+    /// The rows whose assumption rests on their columns alone ([`Entry::assuming_only_in`]), in key order.
+    unmarked_rows: Vec<u32>,
     /// The rows with columns that rest on their assumption ([`Entry::assuming_in`]), in key order, each with those columns.
     assumed_rows: Vec<(u32, Box<[usize]>)>,
     /// No row is poisoned. Only then are the values of the key columns all real, so the rows are in the order of
@@ -317,9 +331,13 @@ impl Mat {
         let mut name_set = Vec::new();
         let mut assumed = Vec::new();
         let mut assumed_rows = Vec::new();
+        let mut unmarked_rows = Vec::new();
         for (i, (_, e)) in keyed.into_iter().enumerate() {
             if !e.assumed_cols.is_empty() {
                 assumed_rows.push((i as u32, e.assumed_cols.clone().into_boxed_slice()));
+            }
+            if e.assumed_only_in_cols {
+                unmarked_rows.push(i as u32);
             }
             assumed.push(e.assumed);
             rows.push(e.row);
@@ -353,6 +371,7 @@ impl Mat {
             name_only_cols: name_only_cols.into_boxed_slice(),
             name_set,
             assumed,
+            unmarked_rows,
             assumed_rows,
             clean,
             unknown_cols,
@@ -378,7 +397,9 @@ impl Mat {
     /// Row `i` is read: mark the assumption it rests on, if any.
     #[inline]
     fn seen(&self, i: usize) {
-        if let Some(Some(a)) = self.assumed.get(i) {
+        if let Some(Some(a)) = self.assumed.get(i)
+            && self.unmarked_rows.binary_search(&(i as u32)).is_err()
+        {
             al_builtins::assumptions::assume(*a);
         }
     }
@@ -418,8 +439,8 @@ impl Mat {
                 .iter()
                 .filter(|f| f.group != al_builtins::filter::OR_GROUP && real(f.field))
                 .all(|f| f.expr.matches_checked(&r[f.field]));
-            if kept {
-                self.seen(i);
+            if let (true, Some(Some(a))) = (kept, self.assumed.get(i)) {
+                al_builtins::assumptions::assume(*a);
             }
         }
     }
@@ -435,6 +456,7 @@ impl Mat {
             name_only_cols: self.name_only_cols.clone(),
             name_set: self.name_set.clone(),
             assumed: self.assumed.clone(),
+            unmarked_rows: self.unmarked_rows.clone(),
             assumed_rows: self.assumed_rows.clone(),
             clean: self.clean,
             unknown_cols: self.unknown_cols.clone(),
@@ -455,6 +477,7 @@ impl Mat {
             name_only: self.name_only[i].clone(),
             name_set: self.name_set.get(i).copied().unwrap_or(false),
             assumed: self.assumed.get(i).copied().flatten(),
+            assumed_only_in_cols: self.unmarked_rows.binary_search(&(i as u32)).is_ok(),
             assumed_cols: self
                 .assumed_rows
                 .iter()
@@ -951,6 +974,44 @@ mod tests {
         assert!(take_hits().contains(&a));
     }
 
+    /// A row of which only a column is assumed marks nothing when a read returns or counts it, and marks its assumption when
+    /// the scan filters or orders on that column.
+    #[test]
+    fn a_row_assumed_only_in_a_column_marks_on_a_filter_or_an_order_on_it() {
+        use al_builtins::assumptions::{Assumption, take_hits};
+        let a = Assumption::FeatureKeyEnabledModify;
+        let mut t = table();
+        t.keys.push(vec![1]);
+        let m = Mat::new(
+            &t,
+            vec![
+                Entry::ok(row(1, "a")),
+                Entry::ok(row(2, "b")).assuming_only_in(a, vec![1]),
+            ],
+        );
+        take_hits();
+        assert!(m.get(&t, &[Value::Integer(2)]).unwrap().is_some());
+        assert_eq!(m.count(&t, &[]).unwrap(), 2);
+        let own = [id_filter(2, 2)];
+        assert!(m.next(&t, &scan(&own, None, true)).unwrap().is_some());
+        assert!(!take_hits().contains(&a));
+        let by_name = Scan {
+            key: 1,
+            ..scan(&own, None, true)
+        };
+        assert!(m.next(&t, &by_name).unwrap().is_some());
+        assert!(take_hits().contains(&a));
+        let name = [FieldFilter {
+            typed_equal_ends: false,
+            lang: al_builtins::filter::filter_language(),
+            field: 1,
+            expr: FilterExpr::Eq(Value::Text("a".into())),
+            group: 0,
+        }];
+        assert_eq!(m.count(&t, &name).unwrap(), 1);
+        assert!(take_hits().contains(&a));
+    }
+
     /// A listing built from some rows of another keeps their marks: the entry of a row comes back whole.
     #[test]
     fn the_entry_of_a_row_keeps_its_marks() {
@@ -963,7 +1024,13 @@ mod tests {
                 Entry::ok(row(1, "a")).assuming(a),
                 Entry::ok(row(2, "b")).assuming_in(a, vec![1]),
                 Entry::ok(row(3, "c")),
+                Entry::ok(row(5, "e")).assuming_only_in(a, vec![1]),
             ],
+        );
+        let e = m.entry_of(&t, &[Value::Integer(5)]).unwrap();
+        assert_eq!(
+            (e.assumed, e.assumed_only_in_cols, e.assumed_cols),
+            (Some(a), true, vec![1])
         );
         let e = m.entry_of(&t, &[Value::Integer(1)]).unwrap();
         assert!(matches!(e.row[0], Value::Integer(1)));
