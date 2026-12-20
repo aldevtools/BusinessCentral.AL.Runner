@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The loose time guard of the corpus job (.github/workflows/ci.yml, job `corpus`).
+"""The loose time guard of the corpus job (.github/workflows/ci.yml, the jobs `corpus run BC <version>`, one `--job` each).
 
 The work ratchet (al-test-cli, metrics/<major>/work.json) is the exact check: it counts what a run
 compiles and runs. This guard catches what the counts cannot see (a slower routine, a new step of
