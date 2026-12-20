@@ -594,7 +594,9 @@ pub(crate) fn build_shared<'a>(
             .collect();
         // Every cell has a trigger in each extension with a layout property. One without (main ignores its properties) keeps
         // main's answer: a test that passes on main with it is not flagged.
-        let all_change_a_run = with_properties.iter().all(|(e, _)| changing.get(&oi).is_some_and(|c| c.contains(e)));
+        let all_change_a_run = with_properties
+            .iter()
+            .all(|(e, _)| changing.get(&oi).is_some_and(|c| c.contains(e)));
         let ext_properties: Vec<Vec<&'static str>> = with_properties.into_iter().map(|(_, k)| k).collect();
         let ext_properties_served = all_change_a_run && crate::reports::ext_layouts_served(&l, &ext_properties);
         let mut property_assumes = Vec::new();
