@@ -375,7 +375,7 @@ fn token_text(n: &SyntaxNode) -> String {
 }
 
 /// The table (object index) that procedure `name` of codeunit `cu`, called with `arity` arguments, writes when it is the `Add` of
-/// the shared trace of corpus:"SH Trace" (tests/al-language-support/_fixtures/SHTrace.Codeunit.al, the log of the request page
+/// the shared trace "SH Trace" (corpus tests/al-language-support/_fixtures/SHTrace.Codeunit.al, the log of the request page
 /// tests of corpus:"RXO Order Probe", corpus:"W3 RpExt Probe" and corpus:"LT Y64 LP Tests" since corpus PR 2278): the one procedure
 /// of that name, called with one argument, whose tokens equal those of the fixture's, in a codeunit whose globals `Lines` and
 /// `AlsoToTable` are those of the fixture. The tests run it with `AlsoToTable` false (each calls `Reset` first, none calls
