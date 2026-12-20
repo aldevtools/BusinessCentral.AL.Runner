@@ -58,6 +58,9 @@ pub(super) enum Test {
     Any,
     Text,
     Node,
+    /// The `node()` the parser adds for `//`. It matches every node, the document type too: the document type has no children and no
+    /// attributes, so leaving it in the step cannot change the answer and records no assumption.
+    NodeAddedForSlashSlash,
     Comment,
     Pi,
 }
@@ -323,7 +326,7 @@ impl XParser<'_> {
                     self.i += 1;
                     steps.push(Step {
                         axis: Axis::DescendantOrSelf,
-                        test: Test::Node,
+                        test: Test::NodeAddedForSlashSlash,
                         preds: vec![],
                     });
                 }
@@ -346,7 +349,7 @@ impl XParser<'_> {
                 self.i += 1;
                 steps.push(Step {
                     axis: Axis::DescendantOrSelf,
-                    test: Test::Node,
+                    test: Test::NodeAddedForSlashSlash,
                     preds: vec![],
                 });
                 steps.push(self.step()?);
@@ -369,7 +372,7 @@ impl XParser<'_> {
                     self.i += 1;
                     steps.push(Step {
                         axis: Axis::DescendantOrSelf,
-                        test: Test::Node,
+                        test: Test::NodeAddedForSlashSlash,
                         preds: vec![],
                     });
                 }
@@ -644,7 +647,7 @@ pub(super) fn node_matches(h: &Handle, test: &Test, principal_attr: bool, ctx: &
             assume(Assumption::XmlXpathNodeSkipsDocType);
             false
         }
-        Test::Node => true,
+        Test::Node | Test::NodeAddedForSlashSlash => true,
         Test::Text => with(h, |d| matches!(d, XData::Text(_) | XData::CData(_))),
         Test::Comment => with(h, |d| matches!(d, XData::Comment(_))),
         Test::Pi => with(h, |d| matches!(d, XData::Pi { .. })),

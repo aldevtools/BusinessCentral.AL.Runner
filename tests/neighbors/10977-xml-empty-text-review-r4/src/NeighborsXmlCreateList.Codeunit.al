@@ -217,6 +217,21 @@ codeunit 50812 "NXE R4 XPath"
     end;
 
     [Test]
+    procedure XPath_SlashSlashName_WithDocType_CleanPass()
+    var
+        L: XmlNodeList;
+        N: XmlNode;
+    begin
+        // Round 5: the node() the parser adds for `//` matches the document type too and changes nothing, so no assumption is recorded.
+        BuildDoc(true);
+        Check(Format(Doc.SelectNodes('//r', L)), 'Yes');
+        Check(Format(L.Count()), '1');
+        Check(Format(Doc.SelectSingleNode('//r', N)), 'Yes');
+        Check(Format(Root.SelectNodes('//r/@a', L)), 'Yes');
+        Check(Format(L.Count()), '1');
+    end;
+
+    [Test]
     procedure XPath_ElementTest_WithDocType_Unchanged()
     var
         L: XmlNodeList;
