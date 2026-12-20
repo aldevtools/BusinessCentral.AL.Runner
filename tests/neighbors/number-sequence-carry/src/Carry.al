@@ -158,13 +158,20 @@ codeunit 53518 "NC Reads Then Takes"
     Subtype = Test;
     TestPermissions = Disabled;
 
+    trigger OnRun()
+    var
+        Lib: Codeunit "NC Lib";
+    begin
+        Lib.State('NC-DEL', true);
+        NumberSequence.Next('NC-SHIFT', true);
+    end;
+
     [Test]
     procedure ReadsDeletedTakesOther()
     var
         Lib: Codeunit "NC Lib";
     begin
         Lib.State('NC-DEL', true);
-        NumberSequence.Next('NC-SHIFT', true);
     end;
 }
 
