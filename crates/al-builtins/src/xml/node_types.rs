@@ -132,7 +132,12 @@ fn list_nodes(v: &Value) -> Option<Vec<Handle>> {
 }
 
 /// An XmlNodeList as content is the text of its nodes, each written as by `WriteTo(Text)` and joined, added as text (an empty list
-/// adds nothing, not even the end-tag mark); a text node of the list stays one text (cells `L.*`, `S.L*`, `C.*L*`).
+/// adds nothing, not even the end-tag mark); a text node of the list stays one text (cells `L.*`, `S.L*`, `C.*L*`). That holds for
+/// every kind of member, none is refused or copied as a node: an element, text, CDATA, comment, processing instruction, attribute,
+/// a document type, and the document itself (written with its declaration), from `GetChildNodes()` of a document or from XPath; also
+/// followed by a text, an element, an attribute or a second list, and after an element (corpus branch p1220-review-cells,
+/// tests/al-language/xml/XmlElementCreateNodeList.al, "LT Xml CreateList Cells" DocList_* and XPath_*, BC 27.5, 28.5, 29.0, the same;
+/// `no-open-probe:XmlElementCreateNodeList`).
 fn list_content(nodes: &[Handle]) -> Result<Option<Value>, Signal> {
     if nodes.is_empty() {
         return Ok(None);
@@ -165,6 +170,7 @@ pub(super) fn element_create_ns(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut 
         create_names::check_create_name(&local, create_names::Site::ElementNs(&ns))?;
     }
     check_name(&local)?;
+    let content = ns_list_content(a)?;
     let el = new_node(XData::Element {
         prefix: String::new(),
         local,
@@ -173,8 +179,24 @@ pub(super) fn element_create_ns(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut 
         children: Vec::new(),
         end_tag: EndTag::No,
     });
-    element_content(&a[2..])?.insert_into(&el, None)?;
+    element_content(&content)?.insert_into(&el, None)?;
     Ok(tagged("XmlElement", el))
+}
+
+/// `Create(Name, Namespace, List)`: the text second argument is the namespace and the assigned, non-empty list is the content, the text
+/// of its members as for a list after a node ([`list_content`]); measured with the namespaces `x` and the empty text (cells F7, F8 of
+/// corpus branch p1220-review-cells, tests/al-language/xml/XmlElementCreateNodeList.al, `no-open-probe:XmlElementCreateNodeList`).
+/// Any other call with a list after a namespace (an empty list, more content, a text with a marker) keeps main's answer.
+fn ns_list_content(a: &[Value]) -> Result<Vec<Value>, Signal> {
+    if let [_, ns, list] = a
+        && is_plain_text(ns)
+        && let Some(nodes) = list_nodes(list)
+        && let Some(text) = list_content(&nodes)?
+    {
+        assume(Assumption::XmlEmptyStringContent);
+        return Ok(vec![text]);
+    }
+    Ok(a[2..].to_vec())
 }
 
 /// `Create(Name, Node, Content...)` as `Create(Name)` then `Add(Node, Content...)` (see [`node_as_content`]).
