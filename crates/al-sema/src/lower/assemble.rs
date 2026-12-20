@@ -647,15 +647,9 @@ pub(crate) fn build_shared<'a>(
             pinned.is_some() || ext_triggers,
         ));
         layouts[oi] = Some(request);
-        let (exts, extension_reasons, extension_assumes) =
-            match super::ext_order::report_extension_order(ws, oi, &changing.get(&oi).cloned().unwrap_or_default()) {
-                Ok(order) => (order.exts, Vec::new(), order.assumes),
-                Err(why) => {
-                    let mut exts = changing.get(&oi).cloned().unwrap_or_default();
-                    exts.sort_by_key(|&e| (ws.objects[e].id, e));
-                    (exts, vec![why], Vec::new())
-                }
-            };
+        let (order, extension_reasons) =
+            super::ext_order::report_extension_order_or_sorted(ws, oi, changing.get(&oi).cloned().unwrap_or_default());
+        let exts = order.exts;
         let cx = crate::reports::Context {
             ws,
             members,
@@ -666,7 +660,8 @@ pub(crate) fn build_shared<'a>(
             request_flag_slot: slots.len(),
             routine_at: &routine_at,
             extension_reasons,
-            extension_assumes,
+            extensions_independent: order.independent_apps,
+            extension_assumes: order.assumes,
             extensions: exts.clone(),
             request_page_ok_only: pinned.is_some(),
             request_page_ext_triggers: ext_triggers,
@@ -897,9 +892,7 @@ fn export_lazy_facts(program: &ir::Program, out: &mut Lowered, prov: &dyn Fn(usi
     }
 }
 
-/// The assumptions every test of the program runs through: a moved table stub of a dependency's table compiles
-/// (`alcodes::duplicate_ids`, al-runner issue 7914); a property value or attribute argument written `@'...'`
-/// (`workspace/verbatim.rs`).
+/// A `DotNetDecl` of the IR from a workspace's .NET symbol.
 fn dotnet_decl(d: &crate::workspace::DotNetSym) -> ir::DotNetDecl {
     ir::DotNetDecl {
         alias: d.decl.alias.clone(),
@@ -933,17 +926,13 @@ fn app_infos(ws: &Workspace) -> Vec<ir::AppInfo> {
         .collect()
 }
 
+/// The assumptions every test of the program runs through: a moved table stub of a dependency's table compiles
+/// (`alcodes::duplicate_ids`, al-runner issue 7914) in a shape the pinned corpus does not measure.
 fn program_assumes(ws: &Workspace) -> Vec<al_builtins::assumptions::Assumption> {
-    use al_builtins::assumptions::Assumption;
-    [
-        ws.has_moved_table_stub()
-            .then_some(Assumption::MovedTableStubOfDependency),
-        ws.has_verbatim_literal_in_metadata()
-            .then_some(Assumption::VerbatimLiteralPositions),
-    ]
-    .into_iter()
-    .flatten()
-    .collect()
+    ws.has_moved_table_stub_beyond_pin()
+        .then_some(al_builtins::assumptions::Assumption::MovedTableStubOfDependency)
+        .into_iter()
+        .collect()
 }
 
 pub(crate) fn lower_core(

@@ -82,7 +82,7 @@ impl Session {
             frames: _,
             runner_steps: _,
             next_interface_call: _,
-            next_arg_origins: _,
+            next_call: _,
             xp_unlinked_passes: _,
             xp_link_hidden: _,
             call_stack: _,
@@ -106,6 +106,7 @@ impl Session {
             install_scope: _,
             company_build: _,
             opening_company: _,
+            company_open_assumed: _,
             // Set from the run's session flags before any code runs, the same in every session of the run.
             no_client: _,
             background_session: _,
@@ -292,7 +293,7 @@ impl Session {
             company_unknown: _,
             full_copies: _,
             restamped_rows: _,
-            run_trigger_unknown: _,
+            copy_company: _,
             package_load: _,
             // Carried in InstallLeft.
             waited_ms: _,

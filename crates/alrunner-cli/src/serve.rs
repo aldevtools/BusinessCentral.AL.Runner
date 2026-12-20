@@ -98,7 +98,8 @@ const PROTOCOL_VERSION: u32 = 2;
 /// (issue 10252); `testLineFrames`: `frames` on the `test` line of a failed test of `runTests`, and on a failed test
 /// of `execute` (issue 9985); `capturedAssignedField`: `field` and `fieldValue` on a `capturedValues` record of a
 /// statement that assigns one field of a record (ADR-030, amendment 2026-12-13); `recordWrites`: the `recordEvents` field of
-/// `runTests` and `execute`, with events of kind `write` (issue 10894).
+/// `runTests` and `execute`, with events of kind `write` (issue 10894); `recordTransactionEnds`: events of kind
+/// `transactionEnd` in that list (issue 10894 part 3).
 const CAPABILITIES: &[&str] = &[
     "testLineMessages",
     "executeCodeWithSourcePaths",
@@ -112,6 +113,7 @@ const CAPABILITIES: &[&str] = &[
     "testLineFrames",
     "capturedAssignedField",
     "recordWrites",
+    "recordTransactionEnds",
 ];
 
 fn out(v: &Value) {

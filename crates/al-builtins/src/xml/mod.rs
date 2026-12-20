@@ -71,6 +71,7 @@ pub(crate) use dom::uninitialized;
 pub use dom::{XData, XMLNS_URI, XmlCell};
 pub use lists::node_list_items;
 pub use manager::{NsDecl, NsScopes};
+pub(crate) use parse::UNDECLARED_PREFIX;
 pub(crate) use queries::variant_node_is_element;
 pub(crate) use read_tree::{read_tree, read_tree_in};
 pub use unassigned_element::is_node_of_unassigned_element;

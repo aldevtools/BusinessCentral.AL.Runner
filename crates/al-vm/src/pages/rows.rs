@@ -460,9 +460,7 @@ impl Session {
         // the same filters is answered (`group1_sessions.rs` `group1_use`).
         if self.global_group1.has_tables() {
             let table = rec.borrow().table;
-            if self.key_entry_page_over_empty(&rec, table) {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EmptyViewOpenStampsKey);
-            } else {
+            if !self.key_entry_page_over_empty(&rec, table) {
                 self.group1_use(&rec, table, crate::group1_sessions::Group1Op::Page, &[])?;
             }
         }
@@ -1100,7 +1098,7 @@ impl Session {
             };
             {
                 let mut s = st.borrow_mut();
-                match s.window.iter().position(|w| Self::same_key(&w.key, &key)) {
+                match s.window_at(&key) {
                     Some(at) => s.window[at] = row,
                     None => s.window.push(row),
                 }
@@ -1151,7 +1149,7 @@ impl Session {
     }
 
     pub(super) fn in_window(&self, st: &St, key: &[Value]) -> bool {
-        st.borrow().window.iter().any(|k| Self::same_key(&k.key, key))
+        st.borrow().window_at(key).is_some()
     }
 
     pub(super) fn same_key(a: &[Value], b: &[Value]) -> bool {
@@ -1174,13 +1172,13 @@ impl Session {
                 // A row of the window shows the buffer OnAfterGetRecord left, as long as the stored
                 // row is still the one that buffer was made from.
                 let rec = self.page_rec(st);
-                let row = st
-                    .borrow()
-                    .window
-                    .iter()
-                    .find(|w| Self::same_key(&w.key, &key))
+                let s = st.borrow();
+                let row = s
+                    .window_at(&key)
+                    .map(|at| &s.window[at])
                     .filter(|w| Self::same_values(&w.stored, &rec.borrow().fields))
                     .cloned();
+                drop(s);
                 match row {
                     Some(w) => {
                         rec.borrow_mut().fields = w.shown.into();

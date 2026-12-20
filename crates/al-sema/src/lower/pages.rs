@@ -111,12 +111,11 @@ impl Lowerer<'_> {
         };
         let routine_named = |ow: &Owner, name: &str| {
             ow.routines
+                // Reversed, so the first routine of a name is the one that stays.
                 .get_or_init(|| {
-                    let mut map = HashMap::default();
-                    for (i, r) in self.routine_nodes.get(ow.object).iter().enumerate() {
-                        map.entry(r.name()).or_insert(i);
-                    }
-                    map
+                    (self.routine_nodes.get(ow.object).iter().enumerate().rev())
+                        .map(|(i, r)| (r.name(), i))
+                        .collect()
                 })
                 .get(name)
                 .copied()

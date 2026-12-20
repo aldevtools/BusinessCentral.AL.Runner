@@ -336,9 +336,9 @@ macro_rules! session_fields {
                 runner_steps => |s: &Session| s.runner_steps == 0,
                 // Set and cleared around one interface call (`run_iface`): false whenever no call runs.
                 next_interface_call => |s: &Session| !s.next_interface_call,
-                // Set by `run_call` and taken by the callee's frame or cleared after the call: empty whenever no call
-                // runs.
-                next_arg_origins => |s: &Session| s.next_arg_origins.is_empty(),
+                // Set by `run_call` and taken by the callee's frame or cleared after the call: empty and false whenever no
+                // call runs.
+                next_call => |s: &Session| s.next_call.origins.is_empty() && !s.next_call.receiver,
                 xp_unlinked_passes => |s: &Session| s.xp_unlinked_passes.is_empty(),
                 xp_link_hidden => |s: &Session| s.xp_link_hidden.is_empty(),
                 call_stack => |s: &Session| s.call_stack.is_empty(),
@@ -349,6 +349,7 @@ macro_rules! session_fields {
                 company_build => |s: &Session| !s.company_build,
                 // Set around the test session's company open (al-testrun `install::test_session_company_open`).
                 opening_company => |s: &Session| !s.opening_company,
+                company_open_assumed => |s: &Session| s.company_open_assumed.get() == al_builtins::assumptions::HitBits::EMPTY,
                 background_session => |s: &Session| !s.background_session,
                 install_without_client => |s: &Session| !s.install_without_client,
                 dirty_ops_open => |s: &Session| s.dirty_ops_open == 0,
@@ -399,7 +400,7 @@ macro_rules! session_fields {
                 part_open_running => |s: &Session| !s.part_open_running,
                 host_move_running => |s: &Session| s.host_move_running.is_none(),
                 part_sync_keeps_same_link => |s: &Session| s.part_sync_keeps_same_link.is_none(),
-                run_trigger_unknown => |s: &Session| s.run_trigger_unknown.is_none(),
+                copy_company => |s: &Session| s.copy_company.is_none(),
                 package_load => |s: &Session| !s.package_load,
                 get_load => |s: &Session| !s.get_load,
                 sysid_load => |s: &Session| !s.sysid_load,
