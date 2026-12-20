@@ -2103,9 +2103,36 @@ pub enum SingleMark {
     /// Like `Assumed`, for a read from a test method, the code it reaches but handler functions, and session-open code;
     /// a read in a handler function or one of the test runner's steps around a test is refused.
     AssumedInTest(crate::assumptions::Assumption),
-    /// What the run's held login left in it (al-testrun runtime/held_login.rs `mark_held_singles`): every read of one of
-    /// its globals marks these entries.
-    Held(crate::assumptions::HitBits),
+    /// What the run left in it (al-testrun runtime/held_login.rs `mark_held_singles`, al-vm records/xrec_written.rs): a read
+    /// of one of its globals marks the entries held for that global.
+    Held(HeldGlobals),
+}
+
+/// The entries a [`SingleMark::Held`] instance marks at a read of a global, per source: the globals (index) the source
+/// left something in, `None` for every global (the held login's sources).
+#[derive(Debug, Clone, Default)]
+pub struct HeldGlobals(Vec<(crate::assumptions::HitBits, Option<std::collections::BTreeSet<usize>>)>);
+
+impl HeldGlobals {
+    /// Adds a source: `marks` at a read of one of `globals` (`None`: any global). Sources of one set carry their marks together.
+    pub fn add(&mut self, marks: crate::assumptions::HitBits, globals: Option<&std::collections::BTreeSet<usize>>) {
+        match self.0.iter_mut().find(|(_, g)| g.as_ref() == globals) {
+            Some((m, _)) => *m = *m | marks,
+            None => self.0.push((marks, globals.cloned())),
+        }
+    }
+
+    /// The entries a read of global `global` marks.
+    pub fn reading(&self, global: usize) -> crate::assumptions::HitBits {
+        (self.0.iter())
+            .filter(|(_, g)| g.as_ref().is_none_or(|g| g.contains(&global)))
+            .fold(Default::default(), |a, (m, _)| a | *m)
+    }
+
+    /// The entries a read of some global marks (a read whose global is not known: a take of an answer again).
+    pub fn any(&self) -> crate::assumptions::HitBits {
+        self.0.iter().fold(Default::default(), |a, (m, _)| a | *m)
+    }
 }
 
 thread_local! {

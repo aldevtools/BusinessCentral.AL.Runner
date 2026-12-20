@@ -46,7 +46,7 @@ impl Session {
             && !self.has_any_ui_handler();
         let kept = if only_singles {
             let written: BTreeSet<usize> = change.singles.keys().copied().collect();
-            self.mark_singles_held(&[(mark, Some(&written))])
+            self.mark_singles_held(&[(mark, Some(&written), Some(&change.singles))])
         } else {
             mark
         };

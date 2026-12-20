@@ -431,7 +431,10 @@ pub(super) fn mark_held_singles(
     wrote: &crate::install::CompanyOpenWrites,
     hits: al_builtins::assumptions::HitBits,
 ) -> al_builtins::assumptions::HitBits {
-    let sources: Vec<_> = wrote.held_sources().map(|m| (m.marks, m.singles.as_ref())).collect();
+    let sources: Vec<_> = wrote
+        .held_sources()
+        .map(|m| (m.marks, m.singles.as_ref(), None))
+        .collect();
     hits | session.mark_singles_held(&sources)
 }
 
