@@ -1788,8 +1788,6 @@ impl Session {
         self.gl_setup_written = false;
         self.start_test_transaction();
         self.pages.test_methods_started += 1;
-        let stored_before = self.pages.saved_values.keys().copied();
-        self.pages.test_end_values.begin_test(stored_before);
     }
 
     /// The test runner took a checkpoint of the committed data: what was removed before it stays removed.

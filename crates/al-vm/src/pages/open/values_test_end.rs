@@ -35,9 +35,6 @@ pub(crate) struct TestEndValues {
     /// A put-back ran on a BC version that inherits the measured ones (al-version
     /// `page_save_values_function_measured`): the open takes that mark too.
     inherited: bool,
-    /// The pages whose stored values an earlier test of the codeunit left (`Session::start_test_method`): the page a test opens
-    /// shows them, as it does for every SaveValues page on main.
-    carried: HashSet<u32>,
 }
 
 impl TestEndValues {
@@ -46,19 +43,8 @@ impl TestEndValues {
             stored,
             put_back,
             inherited,
-            carried,
         } = self;
-        stored.is_empty() && put_back.is_empty() && !inherited && carried.is_empty()
-    }
-
-    /// A test method starts: the pages that already hold stored values carry them into it.
-    pub(crate) fn begin_test(&mut self, stored_before: impl Iterator<Item = u32>) {
-        self.carried = stored_before.collect();
-    }
-
-    /// An earlier test of the codeunit stored values of `object`.
-    pub(in crate::pages) fn is_carried(&self, object: u32) -> bool {
-        self.carried.contains(&object)
+        stored.is_empty() && put_back.is_empty() && !inherited
     }
 
     pub(in crate::pages) fn note_stored(&mut self, object: u32) {

@@ -64,6 +64,81 @@ codeunit 69339 "N11014 Tests"
         Lst.Close();
     end;
 
+    local procedure RunKeyFilterAll(ViewMode: Boolean; Mode: Integer; StartNo: Code[20]; GroupCode: Code[20]) Current: Text
+    var
+        Lst: TestPage "N11014 KeyFilterAll";
+    begin
+        Log.Seed();
+        if ViewMode then
+            Lst.OpenView()
+        else
+            Lst.OpenEdit();
+        Lst.GoToKey(StartNo);
+        Log.Clear();
+        case Mode of
+            0:
+                Lst.FilterG0Before.SetValue(GroupCode);
+            1:
+                Lst.FilterG0After.SetValue(GroupCode);
+            2:
+                Lst.FilterG2Before.SetValue(GroupCode);
+            3:
+                Lst.FilterG2After.SetValue(GroupCode);
+        end;
+        Current := Lst."No.".Value();
+        Lst.Close();
+    end;
+
+    local procedure RunKeyFilterNarrow(ViewMode: Boolean; Mode: Integer; StartNo: Code[20]; GroupCode: Code[20]) Current: Text
+    var
+        Lst: TestPage "N11014 KeyFilterNarrow";
+    begin
+        Log.Seed();
+        if ViewMode then
+            Lst.OpenView()
+        else
+            Lst.OpenEdit();
+        Lst.GoToKey(StartNo);
+        Log.Clear();
+        case Mode of
+            0:
+                Lst.FilterG0Before.SetValue(GroupCode);
+            1:
+                Lst.FilterG0After.SetValue(GroupCode);
+            2:
+                Lst.FilterG2Before.SetValue(GroupCode);
+            3:
+                Lst.FilterG2After.SetValue(GroupCode);
+        end;
+        Current := Lst."No.".Value();
+        Lst.Close();
+    end;
+
+    local procedure RunKeyFilterG2(ViewMode: Boolean; Mode: Integer; StartNo: Code[20]; GroupCode: Code[20]) Current: Text
+    var
+        Lst: TestPage "N11014 KeyFilterG2";
+    begin
+        Log.Seed();
+        if ViewMode then
+            Lst.OpenView()
+        else
+            Lst.OpenEdit();
+        Lst.GoToKey(StartNo);
+        Log.Clear();
+        case Mode of
+            0:
+                Lst.FilterG0Before.SetValue(GroupCode);
+            1:
+                Lst.FilterG0After.SetValue(GroupCode);
+            2:
+                Lst.FilterG2Before.SetValue(GroupCode);
+            3:
+                Lst.FilterG2After.SetValue(GroupCode);
+        end;
+        Current := Lst."No.".Value();
+        Lst.Close();
+    end;
+
     local procedure RunProps(ViewMode: Boolean; Mode: Integer; StartNo: Code[20]; GroupCode: Code[20]) Current: Text
     var
         Lst: TestPage "N11014 Props";
@@ -437,5 +512,47 @@ codeunit 69339 "N11014 Tests"
     procedure Edit_G0Before_B_G1_OnAfterGetRecord_Kept()
     begin
         Check('A:start B;A:updated B;A:done B;C:C', 'C', RunGetRec(false, 0, 'B', 'G1'));
+    end;
+
+    [Test]
+    procedure Edit_G0Before_B_G1_KeyFilterAll()
+    begin
+        Check('A:start B;A:updated B;A:done B;C:C', 'C', RunKeyFilterAll(false, 0, 'B', 'G1'));
+    end;
+
+    [Test]
+    procedure View_G2After_B_G1_KeyFilterAll()
+    begin
+        Check('A:start B;A:updated B;A:done B;C:C', 'C', RunKeyFilterAll(true, 3, 'B', 'G1'));
+    end;
+
+    [Test]
+    procedure Edit_G0Before_B_G1_KeyFilterNarrow()
+    begin
+        Check('A:start B;A:updated B;A:done B;C:C', 'C', RunKeyFilterNarrow(false, 0, 'B', 'G1'));
+    end;
+
+    [Test]
+    procedure View_G2After_B_G1_KeyFilterNarrow()
+    begin
+        Check('A:start B;A:updated B;A:done B;C:C', 'C', RunKeyFilterNarrow(true, 3, 'B', 'G1'));
+    end;
+
+    [Test]
+    procedure Edit_G0Before_B_G1_KeyFilterG2()
+    begin
+        Check('A:start B;A:updated B;A:done B;C:C', 'C', RunKeyFilterG2(false, 0, 'B', 'G1'));
+    end;
+
+    [Test]
+    procedure View_G2After_B_G1_KeyFilterG2()
+    begin
+        Check('A:start B;A:updated B;A:done B;C:C', 'C', RunKeyFilterG2(true, 3, 'B', 'G1'));
+    end;
+
+    [Test]
+    procedure View_G0Before_B_G1_SaveValues_Carried()
+    begin
+        Check('A:start B;A:updated B;A:done B;C:C', 'C', RunSaveValuesPage(true, 0, 'B', 'G1'));
     end;
 }
