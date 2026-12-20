@@ -412,10 +412,10 @@ impl Session {
     /// Whether a filter on a field of type `ty` is within the one culture cell the view methods serve (assumption
     /// `session-culture-de-view-text`, a real de-DE session on 2026-12-09): a field whose filter text no culture changes
     /// (Text, Code, Guid, Option, Integer, BigInteger), a Decimal field, whose value a view writes with a point
-    /// (`FILTER(>20.5)`) while `GetFilter` and `GetFilters` read the culture text (`>20,5`), and a Boolean field when
-    /// the session language's words are pinned (measured 2026-12-09: `Ja`/`Nein` in German). An Enum filter refuses in
+    /// (`FILTER(>20.5)`) while `GetFilter` and `GetFilters` read the culture text (`>20,5`), and a Boolean field in
+    /// the measured session language 1031 (measured 2026-12-09: `Ja`/`Nein` in German). An Enum filter refuses in
     /// every culture (the caption-first reader is unmeasured in a culture session).
-    fn culture_type_measured(ty: &RtType, language: i32) -> bool {
+    pub(crate) fn culture_type_measured(culture: &str, ty: &RtType, language: i32) -> bool {
         match ty {
             RtType::Text(_)
             | RtType::Code(_)
@@ -424,57 +424,91 @@ impl Session {
             | RtType::Integer
             | RtType::BigInteger
             | RtType::Decimal => true,
-            RtType::Boolean => al_builtins::filter_boolean_words::words_pinned(Some(language)),
+            RtType::Boolean => al_builtins::culture::boolean_filter_language_measured(culture, language),
             _ => false,
         }
     }
 
-    /// Whether a field type is within the culture filter cell (the CopyFilter target check in `ctx.rs`).
-    pub(crate) fn culture_ty_measured(ty: &RtType, language: i32) -> bool {
-        Self::culture_type_measured(ty, language)
-    }
-
     /// Whether a filter on field `pos` is within the view cell: [`Self::culture_type_measured`].
-    fn culture_filter_text_measured(t: &TableDef, pos: usize, language: i32) -> bool {
-        Self::culture_type_measured(&t.fields[pos].ty, language)
+    fn culture_filter_text_measured(culture: &str, t: &TableDef, pos: usize, language: i32) -> bool {
+        t.fields
+            .get(pos)
+            .is_some_and(|f| Self::culture_type_measured(culture, &f.ty, language))
     }
 
     /// Whether the current filter group holds only filters [`Self::culture_filter_text_measured`] serves: the shape
-    /// `GetView`, `GetFilters` and `CopyFilter` read in a session culture. A filter on another field type refuses.
-    pub(crate) fn culture_filters_measured(rec: &Rec, t: &TableDef, language: i32) -> bool {
+    /// `GetView` and `GetFilters` read in a session culture. A filter on another field type refuses.
+    pub(crate) fn culture_filters_measured(rec: &Rec, t: &TableDef, culture: &str, language: i32) -> bool {
         Self::filters_in_field_order(rec)
             .iter()
-            .all(|f| Self::culture_filter_text_measured(t, f.field, language))
+            .all(|f| Self::culture_filter_text_measured(culture, t, f.field, language))
     }
 
     /// Whether a filter on field `pos` is served when a copy writes no text of its own (`CopyFilters`, `SetRecFilter`):
     /// a type whose filter text a culture cell serves, the Decimal and Date texts measured (assumption
     /// `session-culture-de-filter-texts`). A DateTime, Time, Enum or other type refuses; a Boolean word is served only
-    /// for a pinned session language.
-    pub(crate) fn culture_copy_field_measured(t: &TableDef, pos: usize, language: i32) -> bool {
-        match t.fields[pos].ty {
+    /// in the measured session language 1031.
+    pub(crate) fn culture_copy_field_measured(t: &TableDef, pos: usize, culture: &str, language: i32) -> bool {
+        t.fields.get(pos).is_some_and(|f| match f.ty {
             RtType::Date => true,
-            _ => Self::culture_type_measured(&t.fields[pos].ty, language),
-        }
+            _ => Self::culture_type_measured(culture, &f.ty, language),
+        })
     }
 
     /// Whether every filter `src` holds, in every group as `CopyFilters` copies them, is on a field
     /// [`Self::culture_copy_field_measured`] serves.
-    pub(crate) fn culture_copied_filters_measured(src: &Rec, t: &TableDef, language: i32) -> bool {
+    pub(crate) fn culture_copied_filters_measured(src: &Rec, t: &TableDef, culture: &str, language: i32) -> bool {
         src.borrow()
             .filters
             .iter()
-            .all(|f| Self::culture_copy_field_measured(t, f.field, language))
+            .all(|f| Self::culture_copy_field_measured(t, f.field, culture, language))
+    }
+
+    /// Whether a filter `src` holds in any group lies on an Enum field.
+    pub(crate) fn culture_copied_filters_enum(src: &Rec, t: &TableDef) -> bool {
+        src.borrow()
+            .filters
+            .iter()
+            .any(|f| t.fields.get(f.field).is_some_and(|f| matches!(f.ty, RtType::Enum(_))))
     }
 
     /// Whether the fields `SetRecFilter` filters (the primary key's fields and the current key's) are all served by
     /// [`Self::culture_copy_field_measured`].
-    pub(crate) fn culture_rec_filter_fields_measured(rec: &Rec, t: &TableDef, language: i32) -> bool {
+    pub(crate) fn culture_rec_filter_fields_measured(rec: &Rec, t: &TableDef, culture: &str, language: i32) -> bool {
         let current = rec.borrow().key;
         t.keys[0]
             .iter()
             .chain(t.keys.get(current).into_iter().flatten())
-            .all(|&p| Self::culture_copy_field_measured(t, p, language))
+            .all(|&p| Self::culture_copy_field_measured(t, p, culture, language))
+    }
+
+    /// Whether a key field `SetRecFilter` filters (the primary key's or the current key's) is an Enum field.
+    pub(crate) fn culture_rec_filter_enum(rec: &Rec, t: &TableDef) -> bool {
+        let current = rec.borrow().key;
+        t.keys[0]
+            .iter()
+            .chain(t.keys.get(current).into_iter().flatten())
+            .any(|&p| t.fields.get(p).is_some_and(|f| matches!(f.ty, RtType::Enum(_))))
+    }
+
+    /// Whether `CopyFilter` from field `from` of `t` to field `to` of `dt` is within a culture cell: both field types
+    /// are served by [`Self::culture_type_measured`]. A filter on another field of the source is not copied and does
+    /// not refuse the copy.
+    pub(crate) fn culture_copy_filter_measured(
+        t: &TableDef,
+        from: usize,
+        dt: &TableDef,
+        to: usize,
+        culture: &str,
+        language: i32,
+    ) -> bool {
+        t.fields
+            .get(from)
+            .is_some_and(|f| Self::culture_type_measured(culture, &f.ty, language))
+            && dt
+                .fields
+                .get(to)
+                .is_some_and(|f| Self::culture_type_measured(culture, &f.ty, language))
     }
 
     /// Whether `view` holds only filter text a session culture serves: a field [`Self::culture_filter_text_measured`]
@@ -482,6 +516,9 @@ impl Session {
     /// SORTING and ORDER are the en-US view writer's own text and are left to `set_view_in`; any other view part
     /// refuses.
     pub(crate) fn culture_view_text_measured(&self, t: &TableDef, view: &str) -> bool {
+        let Some(culture) = self.session_culture else {
+            return false;
+        };
         let Some(parts) = view_parts(view) else { return false };
         for (word, inner) in parts {
             match word.as_str() {
@@ -494,7 +531,7 @@ impl Session {
                         let Ok(pos) = self.view_field(t, field.trim()) else {
                             return false;
                         };
-                        if !Self::culture_filter_text_measured(t, pos, self.global_language()) {
+                        if !Self::culture_filter_text_measured(culture, t, pos, self.global_language()) {
                             return false;
                         }
                         let Some(open) = cond.find('(') else { return false };
@@ -1861,6 +1898,128 @@ mod tests {
             ),
             other => panic!("{other:?}"),
         }
+    }
+
+    /// The Boolean filter cells were measured only in the de-DE session language 1031: a session that changed
+    /// GlobalLanguage to 1033 or 1036 refuses every Boolean filter route.
+    #[test]
+    fn a_session_culture_refuses_boolean_filters_after_a_language_change() {
+        use crate::Session;
+        use al_builtins::native::Signal;
+        let l = al_testkit::compile(
+            "table 50100 BoolLang {
+                 fields { field(1; K; Integer) { } field(2; Ok; Boolean) { } }
+                 keys { key(PK; K) { } }
+             }
+             codeunit 50101 Probe {
+                 procedure SetFilterYes(): Text
+                 var R: Record BoolLang;
+                 begin
+                     R.SetFilter(Ok, 'Yes');
+                     exit(R.GetFilter(Ok));
+                 end;
+                 procedure SetFilterOui(): Text
+                 var R: Record BoolLang;
+                 begin
+                     R.SetFilter(Ok, 'Oui');
+                     exit(R.GetFilter(Ok));
+                 end;
+                 procedure ListRange(): Text
+                 var R: Record BoolLang;
+                 begin
+                     R.SetRange(Ok, true);
+                     exit(R.GetFilters());
+                 end;
+                 procedure CopiedRange(): Text
+                 var R: Record BoolLang;
+                     T: Record BoolLang;
+                 begin
+                     R.SetRange(Ok, true);
+                     T.CopyFilters(R);
+                     exit(T.GetFilter(Ok));
+                 end;
+             }",
+        );
+        let mut s = Session::new(crate::Engine::new(l.program.clone(), al_testkit::blocked(&l)));
+        s.session_culture = Some("de-DE");
+        let probe = (s.engine.program.objects.iter())
+            .position(|o| o.name == "Probe")
+            .expect("Probe");
+        let call = |s: &mut Session, routine: usize| {
+            let inst = s.codeunit_instance(probe);
+            s.call(probe, routine, inst, vec![])
+        };
+        for language in [1033, 1036] {
+            s.set_language(language);
+            for routine in 0..4 {
+                let reason = match call(&mut s, routine) {
+                    Err(Signal::Unsupported(r)) => r.reason().to_string(),
+                    other => panic!("language {language} routine {routine}: {other:?}"),
+                };
+                assert!(
+                    reason.contains(&format!("language {language}")),
+                    "language {language} routine {routine}: {reason}"
+                );
+            }
+        }
+    }
+
+    /// CopyFilter copies one field, so an Enum filter on another field of the source does not refuse it; a refusal
+    /// of an Enum filter names the Enum field, for a typed Enum SetRange and an Enum primary key's SetRecFilter.
+    #[test]
+    fn a_session_culture_copy_filter_checks_only_the_copied_field() {
+        use crate::Session;
+        use al_builtins::filter::{FieldFilter, FilterExpr};
+        use al_builtins::native::Signal;
+        use al_builtins::record_op::RecordOp;
+        use al_builtins::value::{RtType, Value};
+        let l = al_testkit::compile(
+            "enum 50102 Shade { value(0; Light) { } value(1; Dark) { } }
+             table 50100 CopyEnum {
+                 fields {
+                     field(1; K; Integer) { }
+                     field(2; Dec; Decimal) { }
+                     field(3; Dec2; Decimal) { }
+                     field(4; Kind; Enum Shade) { }
+                 }
+                 keys { key(PK; K) { } }
+             }
+             table 50101 EnumKey {
+                 fields { field(1; Kind; Enum Shade) { } field(2; No; Integer) { } }
+                 keys { key(PK; Kind) { } }
+             }",
+        );
+        let mut s = Session::new(crate::Engine::new(l.program.clone(), al_testkit::blocked(&l)));
+        s.session_culture = Some("de-DE");
+        s.set_language(1031);
+        let table = |name: &str| (l.program.objects.iter()).position(|o| o.name == name).expect(name) as u32;
+        let record = |s: &mut Session, name: &str| match s.default_value(&RtType::Record(table(name), false)) {
+            Value::Record(r) => r,
+            other => panic!("{other:?}"),
+        };
+        let src = record(&mut s, "CopyEnum");
+        let dst = record(&mut s, "CopyEnum");
+        src.borrow_mut().filters.push(FieldFilter {
+            lang: 1031,
+            field: 3,
+            expr: FilterExpr::Eq(Value::Enum(0, 1)),
+            group: 0,
+            typed_equal_ends: false,
+        });
+        let copy = [Value::Integer(1), Value::Record(dst), Value::Integer(2)];
+        assert!(s.culture_filter_refusal(RecordOp::CopyFilter, &src, &copy).is_none());
+        let range = [Value::Integer(3), Value::Enum(0, 1)];
+        let reason = match s.culture_filter_refusal(RecordOp::SetRange, &src, &range) {
+            Some(Signal::Unsupported(r)) => r.reason().to_string(),
+            other => panic!("{other:?}"),
+        };
+        assert!(reason.contains("Enum"), "{reason}");
+        let key = record(&mut s, "EnumKey");
+        let reason = match s.culture_filter_refusal(RecordOp::SetRecFilter, &key, &[]) {
+            Some(Signal::Unsupported(r)) => r.reason().to_string(),
+            other => panic!("{other:?}"),
+        };
+        assert!(reason.contains("Enum"), "{reason}");
     }
 
     /// A culture the culture owner measured no filter or view cell in refuses the culture-dependent filter and view

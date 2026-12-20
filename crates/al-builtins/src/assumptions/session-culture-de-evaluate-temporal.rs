@@ -5,7 +5,7 @@ SessionCultureDeEvaluateTemporal => {
     probe: "A corpus case run in a de-DE session: each Date, Time and DateTime text above, the ambiguous slash date, the three measured errors, the dotted two-digit-year cells with their pivot, and a refused form of each, including the two-digit-year dash and slash forms and a three-digit year.",
     awaiting: Awaiting {
         issues: &[10444, 10456],
-        cases: &["corpus-pr2093:\"SessionCultureDe\"/De_Evaluate"],
+        cases: &["corpus-pr2093:\"LT Session Culture De\"/De_Evaluate"],
         since: "2026-12-08",
     },
 }

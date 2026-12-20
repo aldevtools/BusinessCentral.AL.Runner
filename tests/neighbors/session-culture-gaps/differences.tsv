@@ -5,7 +5,11 @@
 # refused, not run, with the typed refusal:
 #   NSCG DateTime Calendar Cells::SetFilter_32Jan_Refused, SetFilter_00Jan_Refused, SetFilter_13Month_Refused, SetFilter_00Month_Refused, SetFilter_NonNumeric_GrammarError_WithClock	SetFilter of a de-DE DateTime text outside the measured calendar shape
 #   NSCG Eval Decimal Matrix::Evaluate_Decimal_Minus_Used, Evaluate_Decimal_Minus_Statement, Evaluate_Decimal_Plus_Used, Evaluate_Decimal_Plus_Statement, Evaluate_Decimal_Grouped_Used, Evaluate_Decimal_Grouped_Statement, Evaluate_Decimal_LeadingPoint_Used, Evaluate_Decimal_LeadingPoint_Statement, Evaluate_Decimal_DoublePoint_Used, Evaluate_Decimal_DoublePoint_Statement, Evaluate_Decimal_TwoPoints_Used, Evaluate_Decimal_TwoPoints_Statement	Evaluate into a Decimal in session culture de-DE
+#   NSCG Eval Decimal Matrix::Evaluate_Decimal_1_55_5_Used, Evaluate_Decimal_1_55_5_Statement, Evaluate_Decimal_1_55555_5_Used, Evaluate_Decimal_1_55555_5_Statement, Evaluate_Decimal_12_5_5_Used, Evaluate_Decimal_12_5_5_Statement, Evaluate_Decimal_12345_5_5_Used, Evaluate_Decimal_12345_5_5_Statement, Evaluate_Decimal_1_5_55_Used, Evaluate_Decimal_1_5_55_Statement, Evaluate_Decimal_1_5_55555_Used, Evaluate_Decimal_1_5_55555_Statement	Evaluate into a Decimal in session culture de-DE
 #   NSCG Eval Decimal Matrix::SetFilter_Decimal_1_5_5, SetFilter_Decimal_Minus, SetFilter_Decimal_Plus, SetFilter_Decimal_Grouped, SetFilter_Decimal_LeadingPoint, SetFilter_Decimal_DoublePoint, SetFilter_Decimal_TwoPoints	SetFilter of a de-DE Decimal text outside the measured shape
+#   NSCG Eval Decimal Matrix::SetFilter_Decimal_1_55_5, SetFilter_Decimal_1_55555_5, SetFilter_Decimal_12_5_5, SetFilter_Decimal_12345_5_5, SetFilter_Decimal_1_5_55, SetFilter_Decimal_1_5_55555	SetFilter of a de-DE Decimal text outside the measured shape
+#   NSCG Enum Filter Shapes::SetRange_Enum_Typed	a filter on an Enum field in session culture de-DE
+#   NSCG Enum Filter Shapes::SetRecFilter_EnumKey	a filter on an Enum key field in session culture de-DE
 #   NSCG SetValue Decimal::TestPage_SetValue_Decimal	a test page value in session culture de-DE
 #   NSCG Value Decimal::TestPage_Value_Decimal	a test page value in session culture de-DE
 #   NSCG SetValue Date::TestPage_SetValue_Date	a test page value in session culture de-DE

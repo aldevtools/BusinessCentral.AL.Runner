@@ -1108,9 +1108,9 @@ impl Session {
         // filter text has no culture effect (measured in a de-DE session on 2026-12-09): SetFilter `ABC|DE` and
         // SetRange `ABC` read back as written, a Guid filter as its canonical `{...}` text and an Option or Integer
         // filter as its name or digits. A Boolean filter reads the language's word (measured in de-DE on 2026-12-09),
-        // so it is served only in a culture a probe measured and a pinned language; an Enum filter reads the current
-        // language's captions before the names, which no probe measured in a culture session, so it refuses in every
-        // culture. Every other field type's filter text is culture-dependent and unmeasured, and so is every operation
+        // so it is served only in the measured language 1031 of a culture a probe measured; an Enum filter reads the
+        // current language's captions before the names, which no probe measured in a culture session, so it refuses in
+        // every culture. Every other field type's filter text is culture-dependent and unmeasured, and so is every operation
         // that lists several fields.
         if matches!(method, RecordOp::SetFilter | RecordOp::SetRange | RecordOp::GetFilter)
             && let Ok(table) = self.table(rec)
@@ -1124,18 +1124,19 @@ impl Session {
         {
             use al_builtins::value::RtType;
             // A Boolean filter text is the session language's word (`Ja`/`Nein` in German, measured 2026-12-09); the
-            // words are language-dependent, so only a culture a probe measured is served, even when AL set a measured
-            // language in another culture.
+            // words are language-dependent, and only the measured session language 1031 is served, even when AL set a
+            // measured language in another culture.
             if matches!(field.ty, RtType::Boolean) {
+                let language = self.global_language();
                 if !al_builtins::culture::measured(al_builtins::culture::CultureBuiltin::FilterText, culture) {
                     return Some(al_builtins::culture::refusal(
                         al_builtins::culture::CultureBuiltin::FilterText,
                         culture,
                     ));
                 }
-                if !al_builtins::filter_boolean_words::words_pinned(Some(self.global_language())) {
+                if !al_builtins::culture::boolean_filter_language_measured(culture, language) {
                     return Some(al_builtins::culture::refusal_named(
-                        &format!("a filter on a Boolean field in language {}", self.global_language()),
+                        &format!("a filter on a Boolean field in language {language}"),
                         culture,
                     ));
                 }
@@ -1154,10 +1155,11 @@ impl Session {
             }
             // An Enum filter reads the current language's captions before the member names (al-builtins
             // `filter.rs` `parse_filter`, al-vm `views.rs` `enum_filter_members`); no probe measured that ordering in a
-            // culture session, so every Enum filter refuses there.
+            // culture session, so every Enum filter refuses there. A typed Enum value of SetRange reads no text but
+            // sets an Enum filter, so it refuses for that reason.
             if matches!(field.ty, RtType::Enum(_)) {
-                return Some(al_builtins::culture::refusal(
-                    al_builtins::culture::CultureBuiltin::FilterText,
+                return Some(al_builtins::culture::refusal_named(
+                    "a filter on an Enum field",
                     culture,
                 ));
             }
@@ -1193,20 +1195,20 @@ impl Session {
             let language = self.global_language();
             let measured = match method {
                 RecordOp::GetView | RecordOp::GetFilters => {
-                    crate::Session::culture_filters_measured(rec, &table, language)
+                    crate::Session::culture_filters_measured(rec, &table, culture, language)
                 }
-                RecordOp::CopyFilter => {
-                    crate::Session::culture_filters_measured(rec, &table, language)
-                        && match args {
-                            [_, Value::Record(dst), Value::Integer(to)] => self.table(dst).is_ok_and(|dt| {
-                                usize::try_from(*to)
-                                    .ok()
-                                    .and_then(|to| dt.fields.get(to))
-                                    .is_some_and(|f| crate::Session::culture_ty_measured(&f.ty, language))
-                            }),
-                            _ => false,
-                        }
-                }
+                RecordOp::CopyFilter => match args {
+                    [Value::Integer(from), Value::Record(dst), Value::Integer(to)] => {
+                        let from = usize::try_from(*from).ok();
+                        let to = usize::try_from(*to).ok();
+                        from.zip(to).is_some_and(|(from, to)| {
+                            self.table(dst).is_ok_and(|dt| {
+                                crate::Session::culture_copy_filter_measured(&table, from, &dt, to, culture, language)
+                            })
+                        })
+                    }
+                    _ => false,
+                },
                 RecordOp::SetView => args
                     .first()
                     .and_then(al_builtins::native::text_of)
@@ -1216,10 +1218,12 @@ impl Session {
                 RecordOp::CopyFilters => match args.first() {
                     Some(Value::Record(src)) => self
                         .table(src)
-                        .is_ok_and(|st| crate::Session::culture_copied_filters_measured(src, &st, language)),
+                        .is_ok_and(|st| crate::Session::culture_copied_filters_measured(src, &st, culture, language)),
                     _ => false,
                 },
-                RecordOp::SetRecFilter => crate::Session::culture_rec_filter_fields_measured(rec, &table, language),
+                RecordOp::SetRecFilter => {
+                    crate::Session::culture_rec_filter_fields_measured(rec, &table, culture, language)
+                }
                 _ => false,
             };
             if measured {
@@ -1233,6 +1237,46 @@ impl Session {
                 }
                 return None;
             }
+            let reason = match method {
+                RecordOp::CopyFilter => {
+                    use al_builtins::value::RtType;
+                    let enum_field = match args {
+                        [Value::Integer(from), Value::Record(dst), Value::Integer(to)] => {
+                            let source = usize::try_from(*from)
+                                .ok()
+                                .and_then(|p| table.fields.get(p))
+                                .is_some_and(|f| matches!(f.ty, RtType::Enum(_)));
+                            let target = usize::try_from(*to).ok().is_some_and(|to| {
+                                self.table(dst).ok().is_some_and(|dt| {
+                                    dt.fields.get(to).is_some_and(|f| matches!(f.ty, RtType::Enum(_)))
+                                })
+                            });
+                            source || target
+                        }
+                        _ => false,
+                    };
+                    if enum_field {
+                        "a filter on an Enum field"
+                    } else {
+                        "a filter text"
+                    }
+                }
+                RecordOp::CopyFilters => match args.first() {
+                    Some(Value::Record(src))
+                        if self
+                            .table(src)
+                            .is_ok_and(|st| crate::Session::culture_copied_filters_enum(src, &st)) =>
+                    {
+                        "a filter on an Enum field"
+                    }
+                    _ => "a filter text",
+                },
+                RecordOp::SetRecFilter if crate::Session::culture_rec_filter_enum(rec, &table) => {
+                    "a filter on an Enum key field"
+                }
+                _ => "a filter text",
+            };
+            return Some(al_builtins::culture::refusal_named(reason, culture));
         }
         Some(al_builtins::culture::refusal_named("a filter text", culture))
     }

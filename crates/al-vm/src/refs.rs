@@ -1148,8 +1148,8 @@ impl Session {
         }
         let language = self.global_language();
         let measured = match method {
-            "GetFilters" | "GetView" => crate::Session::culture_filters_measured(&rec, &table, language),
-            "SetRecFilter" => crate::Session::culture_rec_filter_fields_measured(&rec, &table, language),
+            "GetFilters" | "GetView" => crate::Session::culture_filters_measured(&rec, &table, culture, language),
+            "SetRecFilter" => crate::Session::culture_rec_filter_fields_measured(&rec, &table, culture, language),
             _ => args
                 .first()
                 .and_then(al_builtins::native::text_of)
@@ -1164,7 +1164,11 @@ impl Session {
             }
             return None;
         }
-        Some(al_builtins::culture::refusal_named("a filter text", culture))
+        let reason = match method {
+            "SetRecFilter" if crate::Session::culture_rec_filter_enum(&rec, &table) => "a filter on an Enum key field",
+            _ => "a filter text",
+        };
+        Some(al_builtins::culture::refusal_named(reason, culture))
     }
 
     fn recordref_op_inner(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {

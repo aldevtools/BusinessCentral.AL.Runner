@@ -137,7 +137,6 @@ pub(crate) fn de_decimal_value(text: &str) -> Option<Result<Decimal, ()>> {
         }
         None => (text, None),
     };
-    let plus = mantissa.starts_with('+');
     let (sign, body) = match mantissa.strip_prefix('-') {
         Some(rest) => ("-", rest),
         None => ("", mantissa.strip_prefix('+').unwrap_or(mantissa)),
@@ -153,19 +152,9 @@ pub(crate) fn de_decimal_value(text: &str) -> Option<Result<Decimal, ()>> {
         return None;
     }
     if let Some(f) = frac {
-        // `1,5.5`: the one measured error shape (digits, comma, one digit, point, digits, no sign, grouping point or
-        // exponent). Any other fractional shape refuses (unmeasured).
-        if let Some((a, b)) = f.split_once('.') {
-            let measured = exp.is_none()
-                && !plus
-                && sign.is_empty()
-                && !int.is_empty()
-                && int.bytes().all(|b| b.is_ascii_digit())
-                && a.len() == 1
-                && a.bytes().all(|b| b.is_ascii_digit())
-                && !b.is_empty()
-                && b.bytes().all(|b| b.is_ascii_digit());
-            return measured.then_some(Err(()));
+        if f.contains('.') {
+            // `1,5.5` is the one measured malformed text; every other digit-run width refuses (unmeasured).
+            return (text == "1,5.5").then_some(Err(()));
         }
         if f.is_empty() || !f.bytes().all(|b| b.is_ascii_digit()) {
             return None;

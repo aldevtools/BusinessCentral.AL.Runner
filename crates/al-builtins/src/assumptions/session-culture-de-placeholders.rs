@@ -5,7 +5,7 @@ SessionCultureDePlaceholders => {
     probe: "A corpus case run in a de-DE session: StrSubstNo with two Text placeholders, a Decimal, a Date, an Integer and a BigInteger placeholder, a Char and a Guid with percent and hash placeholders, and a refused value.",
     awaiting: Awaiting {
         issues: &[10444, 10456],
-        cases: &["corpus-pr2093:\"SessionCultureDe\"/De_Placeholders"],
+        cases: &["corpus-pr2093:\"LT Session Culture De\"/De_Placeholders"],
         since: "2026-12-09",
     },
 }

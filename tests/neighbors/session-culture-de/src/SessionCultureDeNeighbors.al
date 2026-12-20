@@ -266,6 +266,7 @@ table 50517 "NSCD Opt"
         field(3; Capped; Option) { OptionMembers = Red,Green; OptionCaption = 'Rouge,Vert'; }
         field(4; Kind; Enum "NSCD Enum") { }
         field(5; Ok; Boolean) { }
+        field(6; Ok2; Boolean) { }
     }
 
     keys
@@ -519,23 +520,85 @@ codeunit 50521 "NSCD Enum Filter"
     end;
 }
 
-// Boolean GetFilters after GlobalLanguage(1033) (a probe of the language word route) and in an unpinned language.
+// Boolean filters are measured only at session language 1031: after GlobalLanguage(1033) or GlobalLanguage(1036)
+// every Boolean route refuses, and an unpinned language refuses too.
 codeunit 50522 "NSCD Boolean GetFilters"
 {
     Subtype = Test;
 
     [Test]
+    procedure Boolean_SetFilter_ChangedLanguage()
+    var
+        Rec: Record "NSCD Opt";
+    begin
+        GlobalLanguage(1033);
+        Rec.SetFilter(Ok, 'Yes');
+    end;
+
+    [Test]
+    procedure Boolean_SetFilter_French()
+    var
+        Rec: Record "NSCD Opt";
+    begin
+        GlobalLanguage(1036);
+        Rec.SetFilter(Ok, 'Oui');
+    end;
+
+    [Test]
+    procedure Boolean_GetFilter_ChangedLanguage()
+    var
+        Rec: Record "NSCD Opt";
+    begin
+        GlobalLanguage(1031);
+        Rec.SetFilter(Ok, 'Ja');
+        GlobalLanguage(1033);
+        Rec.GetFilter(Ok);
+    end;
+
+    [Test]
     procedure Boolean_GetFilters_ChangedLanguage()
     var
         Rec: Record "NSCD Opt";
-        Saved: Integer;
     begin
-        Saved := GlobalLanguage();
+        GlobalLanguage(1031);
+        Rec.SetFilter(Ok, 'Ja');
         GlobalLanguage(1033);
-        Rec.SetFilter(Ok, 'Yes');
-        if Rec.GetFilters() <> 'Ok: Yes' then
-            Error('got [%1], want [Ok: Yes]', Rec.GetFilters());
-        GlobalLanguage(Saved);
+        Rec.GetFilters();
+    end;
+
+    [Test]
+    procedure Boolean_GetView_ChangedLanguage()
+    var
+        Rec: Record "NSCD Opt";
+    begin
+        GlobalLanguage(1031);
+        Rec.SetFilter(Ok, 'Ja');
+        GlobalLanguage(1033);
+        Rec.GetView();
+    end;
+
+    [Test]
+    procedure Boolean_CopyFilters_ChangedLanguage()
+    var
+        Rec: Record "NSCD Opt";
+        Dst: Record "NSCD Opt";
+    begin
+        GlobalLanguage(1031);
+        Rec.SetFilter(Ok, 'Ja');
+        GlobalLanguage(1033);
+        Dst.CopyFilters(Rec);
+    end;
+
+    [Test]
+    procedure Boolean_CopyFilter_ChangedLanguage()
+    var
+        Rec: Record "NSCD Opt";
+        Dst: Record "NSCD Opt";
+    begin
+        GlobalLanguage(1031);
+        Rec.SetFilter(Ok, 'Ja');
+        GlobalLanguage(1033);
+        Rec.CopyFilter(Ok, Dst.Ok2);
     end;
 
     [Test]
@@ -572,5 +635,17 @@ codeunit 50523 "NSCD Format String Length Others"
     procedure Format_String_Expanded_Length7()
     begin
         Format(13.5671, 7, '<Precision,1:1><Sign><Integer,5><Filler Character,0><Decimals>');
+    end;
+
+    [Test]
+    procedure Format_String_Shorthand_Length7_Value13_6()
+    begin
+        Format(13.6, 7, '<@5,1@>');
+    end;
+
+    [Test]
+    procedure Format_String_Shorthand_Length7_Value13_56()
+    begin
+        Format(13.56, 7, '<@5,1@>');
     end;
 }

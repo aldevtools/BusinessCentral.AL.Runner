@@ -175,4 +175,25 @@ mod tests {
         assert!(crate::filter::parse_filter("C01.04.2024", &[], &RtType::Date).is_err());
         DATE_CONTEXT.with(|c| c.set(old));
     }
+
+    /// The measured malformed-Decimal error is served only for `1,5.5`; another digit-run width refuses with
+    /// the ordinary filter parse error.
+    #[test]
+    fn a_de_de_decimal_filter_reads_the_malformed_text_only_for_one_cell() {
+        use crate::filter::{NOT_EVALUATED, parse_filter};
+        use crate::value::RtType;
+        let ctx = DateFilterContext {
+            language: 1031,
+            culture: Some("de-DE"),
+            ..Default::default()
+        };
+        let old = DATE_CONTEXT.with(|c| c.replace(Some(ctx)));
+        let e = parse_filter("1,5.5", &[], &RtType::Decimal).expect_err("1,5.5 is the measured error");
+        assert!(e.starts_with(NOT_EVALUATED), "{e}");
+        for text in ["1,55.5", "1,55555.5", "12,5.5", "12345,5.5", "1,5.55", "1,5.55555"] {
+            let e = parse_filter(text, &[], &RtType::Decimal).expect_err(text);
+            assert!(!e.starts_with(NOT_EVALUATED), "{text}: {e}");
+        }
+        DATE_CONTEXT.with(|c| c.set(old));
+    }
 }

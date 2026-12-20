@@ -108,6 +108,12 @@ pub fn measured(builtin: CultureBuiltin, culture: &str) -> bool {
         .any(|(name, builtins)| *name == culture && builtins.contains(&builtin))
 }
 
+/// The session language a probe measured the Boolean filter words in: the de-DE session measured
+/// GlobalLanguage 1031 only; a language AL changed to after session start is not measured.
+pub fn boolean_filter_language_measured(culture: &str, language: i32) -> bool {
+    culture == "de-DE" && language == 1031
+}
+
 /// The typed refusal of `builtin` in a culture no probe measured (ADR-012 amendment rule 3, ADR-071). The reason
 /// names the builtin and the culture; the test is reported as not run.
 pub fn refusal(builtin: CultureBuiltin, culture: &str) -> Signal {

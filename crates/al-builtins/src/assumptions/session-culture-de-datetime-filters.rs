@@ -5,7 +5,7 @@ SessionCultureDeDatetimeFilters => {
     probe: "A corpus case run in a de-DE session: SetRange of a DateTime value, SetFilter of a date alone, of a date with a clock and of a date range, each read back with GetFilter, and a refused form.",
     awaiting: Awaiting {
         issues: &[10444, 10456],
-        cases: &["corpus-pr2093:\"SessionCultureDe\"/De_DateTime_And_Integer_Filters"],
+        cases: &["corpus-pr2093:\"LT Session Culture De\"/De_DateTime_And_Integer_Filters"],
         since: "2026-12-09",
     },
 }

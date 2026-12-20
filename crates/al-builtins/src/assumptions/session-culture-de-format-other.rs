@@ -5,7 +5,7 @@ SessionCultureDeFormatOther => {
     probe: "A corpus case run in a de-DE session: Format of a Time, a DateTime, a Boolean and a closing Date in the standard formats above, the unassigned Time and DateTime cells, and the refused shapes.",
     awaiting: Awaiting {
         issues: &[10444, 10456],
-        cases: &["corpus-pr2093:\"SessionCultureDe\"/De_Format"],
+        cases: &["corpus-pr2093:\"LT Session Culture De\"/De_Format"],
         since: "2026-12-09",
     },
 }

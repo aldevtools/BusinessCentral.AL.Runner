@@ -325,9 +325,10 @@ pub fn format_with_field_places(
             };
             let comma = if decimals && !frac.is_empty() { "," } else { "" };
             let text = format!("{int}{comma}{frac}");
-            // The measured outer lengths are 0 for every cell and 7 for the shorthand `<@5,1@>` with `00013,6`
-            // (measured 2026-12-09). Another template, value or length is not measured and refuses.
-            if length != 0 && !(raw_template == "<@5,1@>" && length == 7 && text == "00013,6") {
+            // The measured outer lengths are 0 for every cell and 7 for the shorthand `<@5,1@>` of `13.5671`,
+            // which writes `00013,6` (measured 2026-12-09). Another template, value or length is not measured and
+            // refuses.
+            if length != 0 && !(raw_template == "<@5,1@>" && length == 7 && *d == Decimal::new(135671, 4)) {
                 return None;
             }
             Some(text)
@@ -2797,6 +2798,13 @@ mod tests {
                 super::format_with_string(&v, length, "<@5,1@>", &de),
                 Ok("00013,6".to_string()),
                 "length {length}"
+            );
+        }
+        for other in ["13.6", "13.56"] {
+            let other = Value::Decimal(other.parse().unwrap());
+            assert!(
+                super::format_with_string(&other, 7, "<@5,1@>", &de).is_err(),
+                "value {other:?} at length 7"
             );
         }
         assert_eq!(

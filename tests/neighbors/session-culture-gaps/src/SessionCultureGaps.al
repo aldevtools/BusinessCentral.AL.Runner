@@ -13,11 +13,39 @@ table 50730 "NSCG Entry"
         field(3; WorkDate; Date) { }
         field(4; TextCode; Code[20]) { }
         field(5; WorkStamp; DateTime) { }
+        field(6; Amount2; Decimal) { }
+        field(7; Kind; Enum "NSCG Enum") { }
     }
 
     keys
     {
         key(PK; "No.") { Clustered = true; }
+    }
+}
+
+// local object: the Enum whose filter texts and typed values set the Enum filter route.
+enum 50762 "NSCG Enum"
+{
+    Extensible = false;
+
+    value(0; Alpha) { }
+    value(1; Beta) { }
+}
+
+// local object: the Enum primary key for the SetRecFilter cell.
+table 50763 "NSCG Enum Key Entry"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; Kind; Enum "NSCG Enum") { }
+        field(2; "No."; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; Kind) { Clustered = true; }
     }
 }
 
@@ -896,5 +924,138 @@ codeunit 50761 "NSCG Eval Decimal Matrix"
     procedure SetFilter_Decimal_TwoPoints()
     begin
         SetFilterCell('1,5.5.5');
+    end;
+
+    [Test]
+    procedure Evaluate_Decimal_1_55_5_Used()
+    begin
+        UsedRefused('1,55.5');
+    end;
+
+    [Test]
+    procedure Evaluate_Decimal_1_55_5_Statement()
+    begin
+        StatementRefused('1,55.5');
+    end;
+
+    [Test]
+    procedure Evaluate_Decimal_1_55555_5_Used()
+    begin
+        UsedRefused('1,55555.5');
+    end;
+
+    [Test]
+    procedure Evaluate_Decimal_1_55555_5_Statement()
+    begin
+        StatementRefused('1,55555.5');
+    end;
+
+    [Test]
+    procedure Evaluate_Decimal_12_5_5_Used()
+    begin
+        UsedRefused('12,5.5');
+    end;
+
+    [Test]
+    procedure Evaluate_Decimal_12_5_5_Statement()
+    begin
+        StatementRefused('12,5.5');
+    end;
+
+    [Test]
+    procedure Evaluate_Decimal_12345_5_5_Used()
+    begin
+        UsedRefused('12345,5.5');
+    end;
+
+    [Test]
+    procedure Evaluate_Decimal_12345_5_5_Statement()
+    begin
+        StatementRefused('12345,5.5');
+    end;
+
+    [Test]
+    procedure Evaluate_Decimal_1_5_55_Used()
+    begin
+        UsedRefused('1,5.55');
+    end;
+
+    [Test]
+    procedure Evaluate_Decimal_1_5_55_Statement()
+    begin
+        StatementRefused('1,5.55');
+    end;
+
+    [Test]
+    procedure Evaluate_Decimal_1_5_55555_Used()
+    begin
+        UsedRefused('1,5.55555');
+    end;
+
+    [Test]
+    procedure Evaluate_Decimal_1_5_55555_Statement()
+    begin
+        StatementRefused('1,5.55555');
+    end;
+
+    [Test]
+    procedure SetFilter_Decimal_1_55_5()
+    begin
+        SetFilterCell('1,55.5');
+    end;
+
+    [Test]
+    procedure SetFilter_Decimal_1_55555_5()
+    begin
+        SetFilterCell('1,55555.5');
+    end;
+
+    [Test]
+    procedure SetFilter_Decimal_12_5_5()
+    begin
+        SetFilterCell('12,5.5');
+    end;
+
+    [Test]
+    procedure SetFilter_Decimal_12345_5_5()
+    begin
+        SetFilterCell('12345,5.5');
+    end;
+
+    [Test]
+    procedure SetFilter_Decimal_1_5_55()
+    begin
+        SetFilterCell('1,5.55');
+    end;
+
+    [Test]
+    procedure SetFilter_Decimal_1_5_55555()
+    begin
+        SetFilterCell('1,5.55555');
+    end;
+}
+
+// The Enum filter shapes: a typed Enum value of SetRange refuses with the Enum reason, and SetRecFilter on an Enum
+// primary key refuses naming the Enum key field.
+codeunit 50764 "NSCG Enum Filter Shapes"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure SetRange_Enum_Typed()
+    var
+        R: Record "NSCG Entry";
+    begin
+        R.Kind := R.Kind::Beta;
+        R.SetRange(Kind, R.Kind);
+    end;
+
+    [Test]
+    procedure SetRecFilter_EnumKey()
+    var
+        R: Record "NSCG Enum Key Entry";
+    begin
+        R.Kind := R.Kind::Beta;
+        R.SetRecFilter();
     end;
 }
