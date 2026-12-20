@@ -995,24 +995,16 @@ impl Registry {
     /// variable of one of its witnesses (`Unraised::witnesses`). A test that names none of them cannot tell whether the event
     /// ran, unless the subscriber changes what the raising statement does (decided without owner review, 2026-10-19:
     /// refusing every caption translation of the corpus for one logging fixture would stop corpus cases that cannot see it).
+    /// Only a subscriber for which `active` holds counts (`Session::unraised_active`: a Manual one only while bound). Leaves
+    /// out the subscribers of object `but` (one the runtime raises the event to).
     pub fn unraised_subscriber(
         &self,
         publisher: &str,
         event: Option<&str>,
         test: Option<&ir::Object>,
         test_index: Option<usize>,
-    ) -> Option<(&str, &str)> {
-        self.unraised_subscriber_but(publisher, event, test, test_index, None)
-    }
-
-    /// [`Registry::unraised_subscriber`], leaving out the subscribers of object `but` (one the runtime raises the event to).
-    pub fn unraised_subscriber_but(
-        &self,
-        publisher: &str,
-        event: Option<&str>,
-        test: Option<&ir::Object>,
-        test_index: Option<usize>,
         but: Option<usize>,
+        active: &dyn Fn(&Unraised) -> bool,
     ) -> Option<(&str, &str)> {
         let mut found: Vec<(&str, &str)> = self
             .unraised
@@ -1020,7 +1012,7 @@ impl Registry {
             .filter(|((p, e), _)| p == publisher && event.is_none_or(|want| e == want))
             .flat_map(|((_, e), subs)| {
                 subs.iter()
-                    .filter(|u| Some(u.object) != but && u.seen_by(test, test_index))
+                    .filter(|u| Some(u.object) != but && u.seen_by(test, test_index) && active(u))
                     .map(move |u| (e.as_str(), u.subscriber.as_str()))
             })
             .collect();
