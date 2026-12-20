@@ -1816,12 +1816,11 @@ impl Session {
             let key = self.row_key(&rec)?;
             let shown = rec.borrow().fields.to_vec();
             let mut s = st.borrow_mut();
-            s.window = vec![crate::pages::WindowRow {
+            s.window = crate::pages::Window::from(vec![crate::pages::WindowRow {
                 key,
                 stored: fields,
                 shown,
-            }]
-            .into();
+            }]);
             s.window_from_start = true;
             s.settled_first_row = true;
         }
