@@ -18,10 +18,11 @@ codeunit 69741 C
     procedure Answer(Steps: Text; Write: Text): Text
     var Stale: Record "SLC Row"; Any: Record "SLC Row"; InOther: Record "SLC Row"; InThird: Record "SLC Row"; Side: Record "SLC Side"; SideInOther: Record "SLC Side"; Rel: Record "SLC Rel"; Company: Record Company; Rows: Query "SLC Rows"; RR: RecordRef; Sys: RecordRef; Iso: RecordRef; CR: RecordRef; Part: Record "SLC Row"; Step: Text; N: Integer;
     begin
+        // Without named companies the test makes them; with them (`run_named`) they are there already.
         Company.Name := 'SLC B';
-        Company.Insert();
+        if Company.Insert() then;
         Company.Name := 'SLC C';
-        Company.Insert();
+        if Company.Insert() then;
         Side."No." := 1;
         Side.Insert();
         Any."No." := 2;
@@ -59,6 +60,8 @@ codeunit 69741 C
                 'getsysidref': begin Sys.Open(Database::"SLC Row"); Sys.GetBySystemId(Any.SystemId); end;
                 'getsysidrefmiss': begin Sys.Open(Database::"SLC Row"); if Sys.GetBySystemId(CreateGuid()) then; end;
                 'companyread': begin Company.SetRange(Name, 'SLC B'); Company.FindFirst(); end;
+                'companyreadcells': begin Company.SetFilter(Name, '<>%1', CompanyName()); Company.FindFirst(); end;
+                'companyreadmarked': begin Company.SetFilter(Name, '<>%1', CompanyName()); Company.MarkedOnly(true); if Company.FindFirst() then; end;
                 'companyreadref': begin CR.Open(Database::Company); CR.Field(1).SetRange('SLC B'); CR.FindFirst(); end;
                 'companyget': Company.Get('SLC B');
                 'companycount': N := Company.Count();
@@ -427,4 +430,33 @@ fn a_lock_in_the_company_of_the_buffer_is_contact() {
     for (lock, expected) in [("", "raised"), ("lock", "raised"), ("lockother", "written")] {
         assert_eq!(run("BufferOfOtherCompany", &[lock]), expected, "{lock}");
     }
+}
+
+/// In company SLC A of the named companies SLC A, SLC B and SLC C (`--companies`), where the cells' `Name <> CompanyName()`
+/// read of the Company table is served (corpus PR 2325, FailedInsertEdgeShapes.al:3211-3218 `OtherCompany`).
+fn run_named(steps: &str) -> String {
+    let lowered = al_testkit::compile(SRC);
+    let engine = al_vm::Engine::new(lowered.program.clone(), al_testkit::blocked(&lowered));
+    let host = al_host::Host::default()
+        .in_company("SLC A")
+        .with_companies(al_host::Companies::parse("SLC A,SLC B,SLC C").expect("a company list"));
+    let mut b = Built {
+        session: al_vm::Session::with_host(engine, host),
+        lowered,
+    };
+    let (oi, ri) = b.routine_in("C", "Answer");
+    match b.call(oi, ri, vec![Value::Text(steps.into()), Value::Text("modify".into())]) {
+        Ok((v, _)) => al_testkit::text(Ok(v)),
+        Err(s) => format!("{s:?}"),
+    }
+}
+
+#[test]
+fn a_marked_only_company_read_is_not_the_cells_read() {
+    // The cells' read, served as measured.
+    assert_eq!(run_named("companyreadcells lockrefother"), "raised");
+    // With MarkedOnly and no marks the same filter finds no row: no cell has it, so main's refusal stays (review of PR
+    // 10874, round 7, LOW 1).
+    let marked = run_named("companyreadmarked lockrefother");
+    assert!(marked.starts_with("Unsupported"), "{marked}");
 }
