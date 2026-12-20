@@ -726,7 +726,9 @@ pub struct PageState {
     pub trapping: bool,
     /// The refresh the page waits for and what was noted for it (`refresh.rs`).
     pub refresh: RefreshRequest,
-    /// The host row to reread before its next SetValue after a CardPart drilldown.
+    /// The first scan on a saved OpenNew Document, independent of the bounded test-call log.
+    pub saved_scan: Option<crate::pages::part_host_update::SavedScan>,
+    /// The host row to reread before SetValue (OpenEdit) or the second scan (saved OpenNew).
     pub deferred_part_drilldown_refresh: Option<crate::pages::part_host_update::DeferredReread>,
     /// `CurrPage.SaveRecord` ran in the action being invoked.
     pub save_record_called: bool,
