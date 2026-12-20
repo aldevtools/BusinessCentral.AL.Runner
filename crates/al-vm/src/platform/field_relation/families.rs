@@ -277,7 +277,6 @@ fn apps_token(w: &WithoutField<'_>) -> String {
     out
 }
 
-/// [`Fact::SetBy`].
 /// [`Fact::Decl`]: what declares the field.
 fn decl_token(w: &WithoutField<'_>) -> String {
     match w.declaring.map(|o| o.kind) {
@@ -288,6 +287,7 @@ fn decl_token(w: &WithoutField<'_>) -> String {
     .to_string()
 }
 
+/// [`Fact::SetBy`].
 fn set_by_token(f: &Field, table_too: bool) -> String {
     match (f.relation_set_by, f.relation_texts.as_slice()) {
         (RelationSetBy::Declaration, []) => "decl".to_string(),
