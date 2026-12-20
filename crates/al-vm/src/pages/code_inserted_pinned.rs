@@ -391,7 +391,7 @@ impl Session {
         }
         callees.iter().all(|&(o, r)| {
             if Some(o) == traced {
-                return trace_log_routine(self, o, r, &page_tables);
+                return trace_log_routine(&self.engine, o, r, &page_tables);
             }
             compared.contains(&o)
                 || CODED_OUTSIDE.iter().any(|&(object, routine)| {

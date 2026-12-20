@@ -430,7 +430,7 @@ fn only_calls(sess: &crate::Session, table: usize, stmts: &[&ir::Stmt]) -> bool 
                                 .all(|s| matches!(s, ir::Stmt::Assign(p, e) if own_variable(o, p) && reads(e)))
                     })
                     // The shared trace's Add (PGORLogH.Codeunit.al:540, OpenNewTempOnOpenPageRow.al:348 at corpus b9d177abd).
-                    || trace_log_routine(sess, *object, *routine, &[table])
+                    || trace_log_routine(&sess.engine, *object, *routine, &[table])
         }
         _ => false,
     })

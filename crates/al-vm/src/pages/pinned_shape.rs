@@ -924,7 +924,7 @@ pub(super) fn rec_text_or_trace_log_call(
 ) -> bool {
     let program = &sess.engine.program;
     rec_log_call(program, object, e, &|callee, routine| {
-        text_log_routine(program, callee, routine) || trace_log_routine(sess, callee, routine, page_tables)
+        text_log_routine(program, callee, routine) || trace_log_routine(&sess.engine, callee, routine, page_tables)
     })
 }
 
@@ -1027,14 +1027,13 @@ const TRACE_ENTRY_TABLE: &[&str] = &[
 /// The local's table is declared as the trace's entry table (`TRACE_ENTRY_TABLE`: key, AutoIncrement, the assigned field and
 /// its length), is none of `page_tables` (the tables the rule's pages read: source, part, header, lookup) and neither it nor the
 /// codeunit has a subscriber.
-/// The Boolean is off now: a run-time read of the global of the codeunit's single instance in session `sess` (none made yet is
-/// the default, off). No case of the pinned corpus turns it on (no `WriteTable(true)` outside the trace's own text, corpus
-/// b9d177abd), so a run with it on keeps the answer of main. With it off the call changes nothing a page shows: the pins that
+/// The Boolean is never on: nothing in the program sets it (`trace_boolean::never_on`; no case of the pinned corpus calls
+/// `WriteTable(true)`, corpus b9d177abd), so the answer does not depend on when it is asked; a program that can set it keeps
+/// the answer of main. With it off the call changes nothing a page shows: the pins that
 /// call it are the corpus cases of the issue 11008 (PGORLogH.Codeunit.al:540, OpenNewTempOnOpenPageRow.al:348,
 /// PGR7820Log.Codeunit.al:146, ListValidateViewReads.al:443, LTFBLog.Codeunit.al:136 at corpus b9d177abd), which have the same
 /// asserts as the private log they replaced.
-pub(super) fn trace_log_routine(sess: &crate::Session, callee: usize, routine: usize, page_tables: &[usize]) -> bool {
-    let engine = &sess.engine;
+pub(super) fn trace_log_routine(engine: &crate::Engine, callee: usize, routine: usize, page_tables: &[usize]) -> bool {
     let program = &engine.program;
     let o = &program.objects[callee];
     let Some(r) = o.routines.get(routine) else {
@@ -1107,22 +1106,7 @@ pub(super) fn trace_log_routine(sess: &crate::Session, callee: usize, routine: u
             .is_some_and(|l| l.iter().map(String::as_str).eq(TRACE_ENTRY_TABLE.iter().copied()))
         && !engine.events.any_subscriber_of(callee)
         && !engine.events.any_subscriber_of(table)
-        && trace_is_off(sess, callee, *on)
-}
-
-/// Global `slot` of codeunit `object`, a Boolean, is false in the session's single instance of it; a codeunit with no instance
-/// yet has the default, false. False for a value carried over from another test codeunit that no code of this session has
-/// claimed yet, and for an instance that is borrowed now (the value cannot be read).
-fn trace_is_off(sess: &crate::Session, object: usize, slot: usize) -> bool {
-    if sess.singles_unclaimed.contains(&object) {
-        return false;
-    }
-    match sess.singletons.get(&object) {
-        None => true,
-        Some(i) => i
-            .try_borrow()
-            .is_ok_and(|i| matches!(i.globals.get(slot), Some(Value::Boolean(false)))),
-    }
+        && super::trace_boolean::never_on(engine, callee, *on)
 }
 
 /// Whether trigger `name` (routine `r`) of page `object` has the body the pages of the close-errors fixtures give it

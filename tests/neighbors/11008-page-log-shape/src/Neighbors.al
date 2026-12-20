@@ -272,6 +272,30 @@ table 50503 "PLS Entry Key"
     keys { key(PK; Seq) { Clustered = true; } key(ByLine; Line) { } }
 }
 
+codeunit 50552 "PLS Log SharedOn"
+{
+    SingleInstance = true;
+    var Lines: List of [Text]; AlsoToTable: Boolean;
+    procedure WriteTable(On: Boolean)
+    begin
+        AlsoToTable := On;
+    end;
+    procedure Add(Line: Text)
+    var Entry: Record "PLS Entry";
+    begin
+        Lines.Add(Line);
+        if AlsoToTable then begin
+            Entry.Line := CopyStr(Line, 1, 250);
+            Entry.Insert();
+        end;
+    end;
+    procedure Take() Result: Text
+    var L: Text;
+    begin
+        foreach L in Lines do Result += L + ' '; Clear(Lines);
+    end;
+}
+
 page 50541 "PLS Page BoolOn"
 {
     PageType = NavigatePage;
@@ -291,7 +315,7 @@ page 50541 "PLS Page BoolOn"
     begin
         Log.Add('C:' + Format(Rec.No));
     end;
-    var Log: Codeunit "PLS Log Shared";
+    var Log: Codeunit "PLS Log SharedOn";
 }
 
 codeunit 50542 "PLS Log IntoSource"
@@ -623,7 +647,7 @@ codeunit 50598 "PLS Tests"
         P: TestPage "PLS Page BoolOn";
         R: Record "PLS Numbered";
         E: Record "PLS Entry";
-        Log: Codeunit "PLS Log Shared";
+        Log: Codeunit "PLS Log SharedOn";
         Got: Text;
     begin
         R.DeleteAll();
@@ -631,6 +655,26 @@ codeunit 50598 "PLS Tests"
         Log.Take();
         Log.WriteTable(true);
         P.OpenNew();
+        Got := Log.Take();
+        Log.WriteTable(false);
+        if Got <> 'C:1 ' then Error('open log [%1]', Got);
+    end;
+
+    [Test]
+    procedure Log_SharedBooleanOnAfterOpen()
+    var
+        P: TestPage "PLS Page BoolOn";
+        R: Record "PLS Numbered";
+        E: Record "PLS Entry";
+        Log: Codeunit "PLS Log SharedOn";
+        Got: Text;
+    begin
+        R.DeleteAll();
+        E.DeleteAll();
+        Log.Take();
+        P.OpenNew();
+        Log.WriteTable(true);
+        P.Close();
         Got := Log.Take();
         Log.WriteTable(false);
         if Got <> 'C:1 ' then Error('open log [%1]', Got);
@@ -721,5 +765,31 @@ codeunit 50598 "PLS Tests"
         P.OpenNew();
         Got := Log.Take();
         if Got <> 'C:1 ' then Error('open log [%1]', Got);
+    end;
+}
+
+codeunit 50599 "PLS Tests Second"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Log_SharedSecondCodeunit()
+    var
+        P: TestPage "PLS Page Shared";
+        R: Record "PLS Numbered";
+        Got: Text;
+    begin
+        // No call of the trace before the open: the instance comes from the codeunit that ran before.
+        R.DeleteAll();
+        P.OpenNew();
+        Got := LogTake();
+        if Got <> 'C:1 ' then Error('open log [%1]', Got);
+    end;
+
+    local procedure LogTake(): Text
+    var
+        Log: Codeunit "PLS Log Shared";
+    begin
+        exit(Log.Take());
     end;
 }
