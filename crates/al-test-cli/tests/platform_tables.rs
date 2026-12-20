@@ -176,14 +176,14 @@ fn engine_on_platform(
         dependencies: deps.iter().map(|d| d.to_string()).collect(),
         files,
     };
-    let deps: &[&str] = if dep.is_some() { &["dep"] } else { &[] };
+    let deps: &[&str] = if dep.is_some() { &[DEP_APP_ID] } else { &[] };
     let mut apps = vec![
         app(app_id, "main", deps, vec![("main.al".into(), main.into())]),
         app(al_sema::workspace::PLATFORM_APP_ID, "System", &[], system_app_files()),
     ];
     let mut kinds = vec![AppKind::Workspace, AppKind::Dependency];
     if let Some(dep) = dep {
-        apps.push(app("dep", "dep", &[], vec![("dep.al".into(), dep.into())]));
+        apps.push(app(DEP_APP_ID, "dep", &[], vec![("dep.al".into(), dep.into())]));
         kinds.push(AppKind::Dependency);
     }
     let (_, l) = al_sema::lower::compile_apps_with(apps, kinds, &symbols(), None, roots);
@@ -3538,6 +3538,9 @@ permissionset 50113 "EX TWOONE" { IncludedPermissionSets = "EX A"; }
 permissionset 50114 "EX THREE" { IncludedPermissionSets = "EX A"; }
 permissionsetextension 50112 "EX EXT SAME DUP2" extends "EX DUP2" { IncludedPermissionSets = "EX ADD1"; }"#;
 
+/// The id of the dependency app the other-app extension tests depend on (a real Guid, so a relation row can name it).
+const DEP_APP_ID: &str = "33333333-3333-3333-3333-333333333333";
+
 const OTHER_APP_EXTENSION_SOURCE: &str = r#"dotnet { assembly("Microsoft.Dynamics.Nav.NavUserAccount") {
     type("Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper"; "NavUserAccountHelper") { }
     type("Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation"; "NavPermissionSetRelation") { }
@@ -3583,9 +3586,10 @@ codeunit 50000 "T" { Subtype = Test; TestPermissions = Disabled;
   [Test] procedure ThreeExtensionsServed() var N: Guid; S: Text; begin
     S := Walk('EX THREE', N, 0, 1);
     if S <> 'n=3|EX THREE>EX A/0/0/0/0|EX THREE>EX ADD1/0/0/0/0|EX THREE>EX ADD2/0/0/0/0' then Error('%1', S); end;
-  [Test] procedure TenantSetIncludesExtendedSet() var N: Guid; R: Record "Tenant Permission Set Rel."; S: Text;
+  [Test] procedure TenantSetIncludesExtendedSet() var N: Guid; R: Record "Tenant Permission Set Rel."; S: Text; D: Guid;
   begin
-    R."Role ID" := 'EX TEN'; R."Related App ID" := N; R."Related Role ID" := 'EX ROOT'; R."Related Scope" := 0; R.Insert();
+    Evaluate(D, '33333333-3333-3333-3333-333333333333');
+    R."Role ID" := 'EX TEN'; R."Related App ID" := D; R."Related Role ID" := 'EX ROOT'; R."Related Scope" := 0; R.Insert();
     S := Walk('EX TEN', N, 1, 2);
     if S <> 'n=6|EX TEN>EX ROOT/1/0/0/0|EX ROOT>EX A/0/0/0/1|EX ROOT>EX ADD2/0/0/0/1|EX ROOT>EX DEEP/0/0/0/1|EX DEEP>EX A/0/0/0/2|EX ROOT>EX X/0/0/1/1' then Error('%1', S); end;
   [Test] procedure UnrelatedSetStillServed() var N: Guid; S: Text; begin
@@ -3889,13 +3893,12 @@ codeunit 50000 "T" { Subtype = Test; TestPermissions = Disabled;
     R."Role ID" := 'LTPS PAR'; R."Related App ID" := N; R."Related Role ID" := 'LTPS B@B'; R."Related Scope" := 1; R.Type := 0; R.Insert();
     Call('LTPS PAR', 1, 1);
   end;
-  [Test] procedure TenantNullSystemRowRefuses() var N: Guid; R: Record "Tenant Permission Set Rel."; O: Guid;
+  [Test] procedure TenantNullSystemRowRefuses() var N: Guid; R: Record "Tenant Permission Set Rel.";
   begin
-    Evaluate(O, '22222222-2222-2222-2222-222222222222');
-    R."Role ID" := 'LTPS NS'; R."Related App ID" := N; R."Related Role ID" := 'LTPS A'; R."Related Scope" := 0; R.Type := 0; R.Insert();
-    R.Init();
-    R."Role ID" := 'LTPS NS'; R."Related App ID" := O; R."Related Role ID" := 'LTPS A'; R."Related Scope" := 1; R.Type := 0; R.Insert();
-    Call('LTPS NS', 1, 0);
+    R."Role ID" := 'LTPS NS'; R."Related App ID" := N; R."Related Role ID" := 'LTPS A'; R."Related Scope" := 0; R.Type := 0;
+    asserterror R.Insert();
+    if GetLastErrorCode <> 'DB:Ok' then Error('code %1', GetLastErrorCode);
+    if GetLastErrorText <> 'Das Feld "App-ID" darf für Berechtigungssätze des Bereichs "System" nicht leer sein.' then Error('text %1', GetLastErrorText);
   end;
   [Test] procedure TenantEqualNamesBothTenantServed() var N: Guid; R: Record "Tenant Permission Set Rel."; S: Text; O: Guid;
   begin
@@ -3938,11 +3941,7 @@ fn get_permission_set_relations_refuses_the_unmeasured_argument_and_row_shapes()
     ] {
         passes(&o, t);
     }
-    assert!(
-        not_run(&o, "TenantNullSystemRowRefuses").contains("null App ID in System scope"),
-        "{:?}",
-        o
-    );
+    passes(&o, "TenantNullSystemRowRefuses");
     assert!(
         not_run(&o, "TenantBadRelatedScopeRefuses").contains("Related Scope 2"),
         "{:?}",

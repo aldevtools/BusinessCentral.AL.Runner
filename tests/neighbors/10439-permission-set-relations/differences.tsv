@@ -74,5 +74,5 @@ NB39 Relations::SiblingOrder_SystemProperPrefix_Paren	ASSUMED permission-set-rel
 NB39 Relations::SiblingOrder_SystemProperPrefix_Digit	ASSUMED permission-set-relations (corpus PR 2029, local on-prem probe)
 NB39 Relations::SiblingOrder_SystemProperPrefix_UnmeasuredPlus	ASSUMED permission-set-relations (corpus PR 2029, local on-prem probe)
 NB39 Relations::SiblingOrder_SystemProperPrefix_UnmeasuredBang	ASSUMED permission-set-relations (corpus PR 2029, local on-prem probe)
-NB39 Relations::SiblingOrder_TenantEqualNames_NullSystemOwnTenant	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: two related sets of one Role ID with the null App ID in System scope
+NB39 Relations::SiblingOrder_TenantEqualNames_NullSystemOwnTenant	ASSUMED permission-set-relations (probe branch probe-perm-set-relations-r4, BC 27.6; insert refused with DB:Ok)
 NB39 Relations::SiblingOrder_TenantEqualNames_BothTenant	ASSUMED permission-set-relations (corpus PR 2029, local on-prem probe)

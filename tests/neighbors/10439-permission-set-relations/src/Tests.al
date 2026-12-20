@@ -375,8 +375,9 @@ codeunit 54400 "NB39 Relations"
     end;
 
     // Equal Role IDs in Tenant scope with the null App ID carrying Related Scope System and the own App ID carrying
-    // Related Scope Tenant (review of PR 10443, round 4, HIGH 1): BC refuses the null-App System row at insert (probe
-    // branch cell O_TEN_EQ_SYS_TEN), so the pair has no measured order and refuses.
+    // Related Scope Tenant (review of PR 10443, round 4, HIGH 1; round 5, MED 2): the Tenant relation table refuses the
+    // null-App System row at insert with code DB:Ok (probe-branch cells O_TEN_EQ_SYS_TEN and O_TEN_EQ_SYS_TEN_BASE,
+    // measured on BC 27.6), so the pair cannot be stored and has no measured order.
     [Test]
     procedure SiblingOrder_TenantEqualNames_NullSystemOwnTenant()
     var
@@ -389,16 +390,11 @@ codeunit 54400 "NB39 Relations"
         TenantRel."Related Role ID" := 'NB39 EQA';
         TenantRel."Related Scope" := 0;
         TenantRel.Type := 0;
-        TenantRel.Insert();
-        TenantRel.Init();
-        TenantRel."App ID" := Null;
-        TenantRel."Role ID" := 'NB39 TEQA';
-        TenantRel."Related App ID" := Own();
-        TenantRel."Related Role ID" := 'NB39 EQA';
-        TenantRel."Related Scope" := 1;
-        TenantRel.Type := 0;
-        TenantRel.Insert();
-        Walk('NB39 TEQA', Null, 1, 0);
+        asserterror TenantRel.Insert();
+        if GetLastErrorCode <> 'DB:Ok' then
+            Error('Wrong error code %1 text %2', GetLastErrorCode, GetLastErrorText);
+        if GetLastErrorText <> 'Das Feld "App-ID" darf für Berechtigungssätze des Bereichs "System" nicht leer sein.' then
+            Error('Wrong error text %1', GetLastErrorText);
     end;
 
     // Equal Role IDs in Tenant scope where both related scopes are Tenant (review of PR 10443, round 4, HIGH 1): the null

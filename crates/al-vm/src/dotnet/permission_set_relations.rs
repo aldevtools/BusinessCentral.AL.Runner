@@ -29,8 +29,10 @@
 //!   O_SYS_PFX_* for space, `_`, `-`, `.`, `(`, a digit and the unmeasured `+`, `!`, `@`); equal Role IDs order the null
 //!   App ID before a non-null App ID in Tenant scope for every storable scope pair: null Tenant beside own System
 //!   (corpus-pr2029:"LT PS Tenant Relations"/T_Order and probe-branch cell O_TEN_EQ1), and both Tenant (O_TEN_EQ_TEN_TEN,
-//!   O_TEN_EQ_TEN_TEN_BASE). A Tenant relation row with the null App ID and Related Scope System is refused by the store
-//!   (O_TEN_EQ_SYS_TEN, O_TEN_EQ_SYS_TEN_BASE), so that pair cannot be stored; two non-null App IDs and equal Role IDs in
+//!   O_TEN_EQ_TEN_TEN_BASE). A Tenant relation row with the null App ID, the null Related App ID and Related Scope System fails on Insert with code
+//!   DB:Ok and the text `Das Feld "App-ID" darf für Berechtigungssätze des Bereichs "System" nicht leer sein.`
+//!   (O_TEN_EQ_SYS_TEN, O_TEN_EQ_SYS_TEN_BASE; the runner serves that error on Insert), so that pair cannot be stored; two
+//!   non-null App IDs and equal Role IDs in
 //!   System scope refuse. Two Tenant rows with one Role ID, one App ID, one related App ID and one related Role ID and
 //!   different Related Scope can both be stored, but the member fails with DB:RecordExists on that set (O_TEN_EQ2, all
 //!   measured on 27.6 only);
@@ -341,9 +343,9 @@ fn order(a: &Node, b: &Node) -> Result<Ordering, Signal> {
     if a.app != b.app {
         let one_null = a.app == null || b.app == null;
         if one_null {
-            // The Tenant relation table refuses a row with the null App ID and Related Scope System (field App ID must
-            // not be empty for System scope; probe-branch cells O_TEN_EQ_SYS_TEN and O_TEN_EQ_SYS_TEN_BASE). Every
-            // Metadata row carries Related Scope System, so the null App ID there has Related Scope System as well.
+            // The Tenant relation table refuses a row with the null App ID, the null Related App ID and Related Scope System
+            // on Insert with code DB:Ok (probe-branch cells O_TEN_EQ_SYS_TEN and O_TEN_EQ_SYS_TEN_BASE; records.rs serves
+            // that error). Every Metadata row carries Related Scope System, so the null App ID there has that scope.
             let null_scope = if a.app == null { a.scope } else { b.scope };
             if null_scope == SYSTEM {
                 return refuse(
