@@ -2,7 +2,7 @@
 //! `hub-disabled-login-once`, corpus PR 1642; later runners: `hub-login-later-runners`, corpus PR 1644): which codeunit
 //! holds it (`login_once_on_hub`, `first_login`), how each session logs in (`login_plan`: a later session takes a held
 //! login with `thaw_held`), which later codeunits run their own login (`runs_own_login`), in the one session runner
-//! 130450 runs them in (`own_session_id`; corpus PR 1657), or see other rows (`login_rows_as_held`) and what their tests
+//! 130450 runs them in (`own_session_id`; corpus PR 1657), or see other rows (`login_changed_tables`) and what their tests
 //! may not read (`held_reads`), the data its login runs again on without an image (`runner_login_data`), and how a
 //! Disabled codeunit's login writes meet what it carries (`carried_company_open`). Called by run.rs `open_company` and
 //! `run_codeunit_inner`. Entry points: `login_plan`, `HeldOpened::of`, `held_reads`.
@@ -116,21 +116,35 @@ pub(super) fn login_tables(held: Option<&al_vm::HeldLogin>) -> std::collections:
         .unwrap_or_default()
 }
 
-/// Whether a codeunit on the hub that starts from the run's one login (`held`) sees the rows that login wrote as the
-/// codeunits before it left them, as the probe measured: under Disabled isolation whether or not an earlier Disabled
-/// codeunit changed them (LgnDisabledLoginWrites.al:471, :636); under Codeunit or Function isolation only when the
-/// committed rows of those tables equal the ones the login left (LgnDisabledLoginWrites.al:546; corpus PR 1644,
-/// LgnHeldLoginRunners.al:491, :528). A Codeunit or Function codeunit after a Disabled codeunit changed them: `false`,
-/// and its tests may not read them (`held_reads`), as main refused them; the probe measures only a delete of every
-/// login row (LgnDisabledLoginWrites.al:663, :694, :720), not yet served here.
-pub(super) fn login_rows_as_held(held: &al_vm::HeldLogin, isolation: TestIsolation, session: &mut Session) -> bool {
-    match isolation {
-        TestIsolation::Disabled => true,
-        TestIsolation::Codeunit | TestIsolation::Function => held_opened(held).is_some_and(|opened| {
-            let now = crate::login_replay::committed_tables_digest(session.store_mut(), &written(&opened.wrote));
-            matches!((now, &opened.rows), (Ok(now), Some(left)) if now == *left)
-        }),
+/// The tables of the run's one login (`held`) whose rows a codeunit on the hub does not see as the login left them, as
+/// the probe measured: under Disabled isolation none, whether or not an earlier Disabled codeunit changed them
+/// (LgnDisabledLoginWrites.al:471, :636); under Codeunit or Function isolation each table whose committed rows equal the
+/// ones the login left is seen as left (LgnDisabledLoginWrites.al:546; corpus PR 1644, LgnHeldLoginRunners.al:491, :528),
+/// whatever an earlier Disabled codeunit did to other tables (the rows stay per table, LgnDisabledLoginWrites.al:546 reads
+/// the rows of the login's tables while the probe's own tables change). A Codeunit or Function codeunit after a Disabled
+/// codeunit changed a table: that table is in the set, and its tests may not read it (`held_reads`), as main refused them;
+/// the probe measures only a delete of every login row (LgnDisabledLoginWrites.al:663, :694, :720), not yet served here.
+/// Rows with no byte form: every table the login wrote.
+pub(super) fn login_changed_tables(
+    held: &al_vm::HeldLogin,
+    isolation: TestIsolation,
+    session: &mut Session,
+) -> std::collections::BTreeSet<u32> {
+    let Some(opened) = held_opened(held).filter(|_| isolation != TestIsolation::Disabled) else {
+        return Default::default();
+    };
+    let tables = written(&opened.wrote);
+    let now = crate::login_replay::committed_tables_digest(session.store_mut(), &tables);
+    let (Ok(now), Some(left)) = (now, &opened.rows) else {
+        return tables;
+    };
+    fn rows_of(digests: &RowsDigest, table: u32) -> Vec<(&(String, u32), &crate::login_replay::LinesDigest)> {
+        (digests.iter()).filter(|((_, object), _)| *object == table).collect()
     }
+    tables
+        .into_iter()
+        .filter(|t| rows_of(&now, *t) != rows_of(left, *t))
+        .collect()
 }
 
 /// How the session of a test codeunit logs in when it opens the company (run.rs `open_company`), the one owner of which
@@ -181,8 +195,8 @@ fn shared_login(session: &Session, own_login: bool) -> Option<std::sync::Arc<al_
 }
 
 /// What a test of a session that starts from a login it shares (`held`, see [`thaw_held`]) may not read: on the hub, the
-/// tables the held login wrote when their rows are not as the probe measured them (`rows_as_held` false,
-/// `login_rows_as_held`), and without the held image (`thawed` false) the SingleInstance codeunits the held login left,
+/// tables the held login wrote whose rows are not as the probe measured them (`changed`,
+/// `login_changed_tables`), and without the held image (`thawed` false) the SingleInstance codeunits the held login left,
 /// whose state this session's own login set again. In the session runner 130450 runs its codeunits in after the held
 /// login (`own_login`) nothing: a later codeunit sees the committed rows as the codeunits before it left them, with no
 /// second login row (corpus PR 1657, LgnRunnerSessions.al:429-:434, :792-:794; what an earlier codeunit's OnRun wrote
@@ -194,18 +208,13 @@ pub(super) fn held_reads(
     held: &al_vm::HeldLogin,
     own_login: bool,
     thawed: bool,
-    rows_as_held: bool,
+    changed: &std::collections::BTreeSet<u32>,
 ) -> Option<crate::install::HeldReads> {
     if own_login {
         return None;
     }
     let reads = crate::install::HeldReads {
-        tables: match rows_as_held {
-            true => Default::default(),
-            false => held_opened(held)
-                .map(|opened| written(&opened.wrote))
-                .unwrap_or_default(),
-        },
+        tables: changed.clone(),
         tables_why: "an earlier codeunit with RequiredTestIsolation = Disabled on the TestRunnerHub changed the rows \
                      the run's one login wrote, and what a codeunit with Codeunit or Function isolation sees of them \
                      then is not pinned",
