@@ -105,7 +105,7 @@ impl Session {
     }
 
     /// Whether the store took, since `end`, only the Record writes of one DeleteAll of a table other than the page's, in the
-    /// session's company, a table no event subscriber listens to, noted in the write log and in one unbroken run of the store's
+    /// session's company, a table no event subscriber listens to, RunTrigger false (the cells call `DeleteAll()`), noted in the write log and in one unbroken run of the store's
     /// change counter (corpus testpage/RzUpdateFromValidate.al: `Log.Clear()` between `GoToKey` and the `SetValue` of every RZG
     /// cell: a `DeleteAll` of the log table, a table of another object than the page's).
     pub(super) fn deletes_other_table_since(&self, end: CallEnd, page: Option<&PageView>) -> bool {
@@ -118,6 +118,7 @@ impl Session {
         let counts = &self.tx.write_counts;
         let table_ok = |w: &TxWrite| {
             w.table as usize != *page_table
+                && matches!(w.by, Some(WriteBy { run_trigger: false, .. }))
                 && w.company.is_none()
                 && !w.through_recordref
                 && !self.engine.events.any_subscriber_of(w.table as usize)

@@ -14,6 +14,7 @@
 //! Entry points: `left_row_cell` (the predicate), `settles_left_row` (the gate of `run_refresh`), `refresh_left_row_empty` (a
 //! filter that leaves no row) and `window_at_settled_row` (the rows the client holds after it).
 
+use super::pinned_shape::PLAIN_PROPERTIES;
 use super::*;
 use crate::pages::state::{CurrPageSave, ValidateStart};
 use al_builtins::filter::FilterExpr;
@@ -21,22 +22,39 @@ use al_builtins::filter::FilterExpr;
 /// The cell a page is in, and whether the cell pins the view left without rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct LeftRow {
-    /// RZG_Edit_G2After_B_G9_EmptyView, RZG_View_G0Before_B_G9_EmptyView and RZG_View_G2After_B_G9_EmptyView: the filter leaves no row.
-    empty_view_pinned: bool,
+    /// The cells that measure the two ends of the view: the filter leaves no row (RZG_Edit_G2After_B_G9_EmptyView,
+    /// RZG_View_G0Before_B_G9_EmptyView, RZG_View_G2After_B_G9_EmptyView) and the row settled on is the first of the view
+    /// (RZG_Edit_G2After_A_G2_DropsRow, RZG_View_G0Before_A_G2_DropsRow, RZG_View_G2After_A_G2_DropsRow). The same three cells.
+    ends_pinned: bool,
+}
+
+/// What `settles_left_row` found: the page declares no row trigger (main's refresh), or it is in a left-row cell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum LeftSettle {
+    NoRowTriggers,
+    /// `first`: the row settled on is the first of the view, so the client holds that one row (`window_at_settled_row`).
+    Cell {
+        first: bool,
+    },
 }
 
 impl Session {
     /// The cell page `st` is in after the OnValidate that started at `start`, every fact by equality with its pin (module
     /// comment); `None` for every other page, so that main's refresh stays:
     /// - the page: PageType List, DelayedInsert true, OnAfterGetCurrRecord and none of OnAfterGetRecord, OnNewRecord, OnFindRecord
-    ///   and OnNextRecord; no part;
+    ///   and OnNextRecord; no part; no page extension and no subscriber to an event of the page; no property or control
+    ///   property but those of page 88915 and the ones that only show text (`left_row_page_props_only`);
     /// - how it opened: over a stored table, by the test, with OpenEdit or OpenView;
+    /// - Rec's view: the primary key ascending, no mark, not marked-only, filter group 0 (what every RZG cell reads);
     /// - the OnValidate: only a control bound to a page variable written by the test (`var_control_written_after`), calls
     ///   `[SaveRecord, Update(false)]`, no record call that moved Rec, no field of Rec assigned, nothing of the page's table
     ///   written;
     /// - the filters: none before, after it one single-value filter on a field outside the primary key, set before the Update
     ///   (group 0 or 2) or after it (group 0 or 2) under OpenEdit (RZG_Edit_{G0,G2}{Before,After}_*), and under OpenView
     ///   before it in group 0 or after it in group 2 (RZG_View_G0Before_*, RZG_View_G2After_*).
+    ///
+    /// Not here, on the cell's own pins: the row settled on being the first of the view and the empty view, which only
+    /// `ends_pinned` cells serve (`settles_left_row`, `refresh_left_row_empty`).
     pub(super) fn left_row_cell(
         &mut self,
         st: &St,
@@ -59,6 +77,10 @@ impl Session {
             "onnextrecord",
         ]
         .map(|t| self.declares(st, t));
+        // No page extension and no subscriber (no cell has one), and only the properties and control properties of the cell's page.
+        if !self.unextended_unsubscribed(st) || !self.left_row_page_props_only(st) {
+            return Ok(None);
+        }
         let rec = self.page_rec(st);
         let (open_edit, open_view) = {
             let s = st.borrow();
@@ -100,6 +122,17 @@ impl Session {
             return Ok(None);
         }
         let r = rec.borrow();
+        // The view the cells read: primary key ascending, no marks, filter group 0 (SetGroupFilter puts it back).
+        if !(r.marks.is_empty()
+            && !r.marked_only
+            && r.key == 0
+            && r.adhoc.is_none()
+            && r.ascending
+            && r.field_descending == 0
+            && r.filter_group == 0)
+        {
+            return Ok(None);
+        }
         let [f] = r.filters.as_slice() else {
             return Ok(None);
         };
@@ -113,22 +146,43 @@ impl Session {
                 }
                 _ => false,
             };
-        // The empty view: under OpenView in both of its cells, under OpenEdit only in the cell with the filter set after the
-        // Update in filter group 2.
-        let empty_view_pinned = open_view || combo == (2, false);
-        Ok(single_filter.then_some(LeftRow { empty_view_pinned }))
+        // The two ends of the view: under OpenView in both of its cells, under OpenEdit only in the cell with the filter set
+        // after the Update in filter group 2.
+        let ends_pinned = open_view || combo == (2, false);
+        Ok(single_filter.then_some(LeftRow { ends_pinned }))
+    }
+
+    /// Whether the page declares no property but those of the measured page (page 88915: PageType, SourceTable, ApplicationArea,
+    /// UsageCategory, DelayedInsert) and the properties that only show text (`PLAIN_PROPERTIES`), and its controls none but the
+    /// ones that only show text. A page with Editable, InsertAllowed, ModifyAllowed, SourceTableView, a control property that
+    /// reads an expression or any other property is not measured (the new line and blank-row reads depend on them).
+    fn left_row_page_props_only(&self, st: &St) -> bool {
+        const SHOWS_TEXT: [&str; 4] = ["applicationarea", "tooltip", "caption", "usagecategory"];
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        engine.program.objects[object].properties.iter().all(|(k, _)| {
+            let k = k.to_ascii_lowercase();
+            PLAIN_PROPERTIES.contains(&k.as_str()) || k == "delayedinsert"
+        }) && page_of(&engine, st).controls.iter().all(|c| {
+            c.props
+                .iter()
+                .all(|(k, _)| SHOWS_TEXT.contains(&k.to_ascii_lowercase().as_str()))
+        })
     }
 
     /// Whether a list whose filters left the row it stands on settles on a neighbor row at the refresh of `CurrPage.Update`
     /// (the gate of `run_refresh`): a page that declares none of OnFindRecord, OnNextRecord, OnAfterGetRecord and
     /// OnAfterGetCurrRecord (corpus:"LT RZ Update From Validate", the file header: the same row on the Worksheet and the List without
-    /// the row triggers), or the cell of this module. Any other page keeps the refusal.
+    /// the row triggers), or the cell of this module, and for the cell the row settled on is the first of the view only in the cells
+    /// that measure it (`LeftRow::ends_pinned`). Any other page keeps the refusal.
     pub(super) fn settles_left_row(
         &mut self,
         st: &St,
         start: Option<&ValidateStart>,
         without_curr: bool,
-    ) -> Result<bool, Signal> {
+        rec: &Rec,
+        settled: &[Value],
+    ) -> Result<Option<LeftSettle>, Signal> {
         let triggers = [
             "onfindrecord",
             "onnextrecord",
@@ -138,12 +192,19 @@ impl Session {
         .iter()
         .any(|t| self.declares(st, t));
         if !triggers {
-            return Ok(true);
+            return Ok(Some(LeftSettle::NoRowTriggers));
         }
         let Some(start) = start else {
-            return Ok(false);
+            return Ok(None);
         };
-        Ok(self.left_row_cell(st, start, without_curr)?.is_some())
+        let Some(cell) = self.left_row_cell(st, start, without_curr)? else {
+            return Ok(None);
+        };
+        // The row settled on is the first of the view only in the cells that measure it.
+        let at_settled = Rc::new(RefCell::new(rec.borrow().clone()));
+        at_settled.borrow_mut().fields = settled.to_vec().into();
+        let first = !self.has_row_before(&at_settled)?;
+        Ok((!first || cell.ends_pinned).then_some(LeftSettle::Cell { first }))
     }
 
     /// A list in the cell whose filter leaves no row at all: it shows no row and lists no new line; under OpenEdit it reads
@@ -162,7 +223,7 @@ impl Session {
         };
         if !self
             .left_row_cell(st, start, without_curr)?
-            .is_some_and(|l| l.empty_view_pinned)
+            .is_some_and(|l| l.ends_pinned)
         {
             return Ok(false);
         }
@@ -185,8 +246,7 @@ impl Session {
     /// it in the view (a `First` on it then reads nothing, `plain_list_first_on_first_row`; corpus:"LT RZ Update From Validate"
     /// RZG_Edit_G2After_A_G2_DropsRow `first` `Yes|B|`), else no row (a `First` reads the first row, RZG_Edit_G0Before_B_G1_DropsRow
     /// `Yes|A|C:A`).
-    pub(super) fn window_at_settled_row(&mut self, st: &St, rec: &Rec) -> Result<(), Signal> {
-        let first = !self.has_row_before(rec)?;
+    pub(super) fn window_at_settled_row(&mut self, st: &St, rec: &Rec, first: bool) -> Result<(), Signal> {
         let row = if first {
             let fields = rec.borrow().fields.to_vec();
             Some(crate::pages::WindowRow {

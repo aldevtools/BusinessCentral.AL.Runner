@@ -13,6 +13,7 @@ table 69240 "N6924 Line"
     keys
     {
         key(PK; "No.") { Clustered = true; }
+        key(ByGroup; "Group Code") { }
     }
 }
 
