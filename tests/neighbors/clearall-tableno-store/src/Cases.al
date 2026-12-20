@@ -1202,7 +1202,7 @@ codeunit 88961 "CT Owner ListOfList"
     end;
 }
 
-// Shared containers (corpus branch p1219-probe-train, ClearAllShared*.al): the SingleInstance codeunit hands its List and
+// Shared containers (corpus PR 2401, open, head 9a3e70ef7, ClearAllShared*.al): the SingleInstance codeunit hands its List and
 // Dictionaries to a global of the store and to globals of a plain codeunit the store holds. ClearAll() gives the reset
 // globals a fresh empty container and the SingleInstance codeunit keeps its own, then the two are no longer the same object.
 codeunit 88962 "CT SI Shared"

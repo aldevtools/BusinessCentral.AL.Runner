@@ -409,10 +409,11 @@ fn list_element(t: &RtType) -> bool {
 }
 
 /// Whether `[k, v]` is a Dictionary the cells reset to an empty one, as a global of the store or of a plain codeunit it holds
-/// (ClearAllSharedDictInt.al "CSL DI Nest" and "CSL DI Store" `Own_*`, `Nest_*`, `Both_*`, `None_*`: Dictionary of [Integer, Integer];
-/// ClearAllSharedDictText.al, the same cells, `Nest_*`, `Both_*`, `None_*`: Dictionary of [Text, Text]; corpus branch
-/// `p1219-probe-train`, no pull request yet: `no-open-probe:ClearAllShared`; 27.5, 28.5, 29.0, the same), whether a SingleInstance
-/// codeunit shares it ([`si_container`]) or not. Every other Dictionary keeps main's refusal.
+/// (corpus PR 2401, open, head 9a3e70ef7: ClearAllSharedDictInt.al :325-906, "CSL DI Nest" and "CSL DI Store", Dictionary of
+/// [Integer, Integer]; ClearAllSharedDictText.al :325-906, "CSL DT Nest" and "CSL DT Store", Dictionary of [Text, Text]; both
+/// files the same cells `Own_*`, `OwnVar_*`, `Nest_*`, `Both_*`, `None_*`, `TestGlobal_*`; 27.5, 28.5, 29.0, the same;
+/// assumption `ClearAllTableNoTempStore`), whether a SingleInstance codeunit shares it ([`si_container`]) or not. Every other
+/// Dictionary keeps main's refusal.
 fn reset_dictionary(k: &RtType, v: &RtType) -> bool {
     matches!(
         (k, v),
