@@ -16,7 +16,7 @@
 
 use super::pinned_shape::PLAIN_PROPERTIES;
 use super::*;
-use crate::pages::state::{CurrPageSave, ValidateStart};
+use crate::pages::state::{CurrPageSave, LookupKind, OpenEditable, ValidateStart};
 use al_builtins::filter::FilterExpr;
 
 /// The cell a page is in, and whether the cell pins the view left without rows.
@@ -43,7 +43,8 @@ impl Session {
     /// comment); `None` for every other page, so that main's refresh stays:
     /// - the page: PageType List, DelayedInsert true, OnAfterGetCurrRecord and none of OnAfterGetRecord, OnNewRecord, OnFindRecord
     ///   and OnNextRecord; no part; no page extension and no subscriber to an event of the page; no property or control
-    ///   property but those of page 88915 and the ones that only show text (`left_row_page_props_only`);
+    ///   property but those of page 88915 and the ones that only show text (`left_row_page_props_only`); no OnInit or OnOpenPage,
+    ///   and no run-time `CurrPage.Editable` or `LookupMode` call (`left_row_page_run_time_state`);
     /// - how it opened: over a stored table, by the test, with OpenEdit or OpenView;
     /// - Rec's view: the primary key ascending, no mark, not marked-only, filter group 0 (what every RZG cell reads);
     /// - the OnValidate: only a control bound to a page variable written by the test (`var_control_written_after`), calls
@@ -78,7 +79,7 @@ impl Session {
         ]
         .map(|t| self.declares(st, t));
         // No page extension and no subscriber (no cell has one), and only the properties and control properties of the cell's page.
-        if !self.unextended_unsubscribed(st) || !self.left_row_page_props_only(st) {
+        if !self.unextended_unsubscribed(st) || !self.left_row_page_props_only(st) || !self.left_row_page_run_time_state(st) {
             return Ok(None);
         }
         let rec = self.page_rec(st);
@@ -168,6 +169,28 @@ impl Session {
                 .iter()
                 .all(|(k, _)| SHOWS_TEXT.contains(&k.to_ascii_lowercase().as_str()))
         })
+    }
+
+    /// Whether page `st` still has the run-time state of page 88915 at the end of the OnValidate: the page declares neither OnInit
+    /// nor OnOpenPage (88915 has none; its header lists OnOpenPage as not measured), no `CurrPage.Editable(..)` call ran since the
+    /// page opened (in OnOpenPage, the OnValidate or a row trigger; `editable_off`, `open_editable`, `editable_set_after_open`,
+    /// `editable_set_later`, `editable_preset`), and lookup mode is off (`CurrPage.LookupMode`). No cell sets any of them.
+    /// `left_row_page_props_only` reads what the page declares; this reads what page code did to it. What else page code can set
+    /// is read where the cell reads it: Rec's key, order, marks and filters (`left_row_cell`), the caption (display text, like
+    /// the declared one), a control's Visible, Enabled or Editable (only through a declared expression, refused above), the
+    /// table view (Rec's filters) and the open mode (`test_open_edit`, `test_open_view`).
+    fn left_row_page_run_time_state(&self, st: &St) -> bool {
+        let s = st.borrow();
+        let opens_with_code = ["oninit", "onopenpage"].iter().any(|t| self.declares(st, t));
+        !opens_with_code
+            && !s.editable_off
+            && !s.editable_off_in_open
+            && s.open_editable == OpenEditable::Unset
+            && !s.editable_set_after_open
+            && s.editable_set_later.is_none()
+            && s.editable_preset.is_none()
+            && !s.lookup
+            && s.lookup_kind == LookupKind::None
     }
 
     /// Whether a list whose filters left the row it stands on settles on a neighbor row at the refresh of `CurrPage.Update`
