@@ -352,14 +352,13 @@ impl Session {
         }
         if let Some((method, n)) = isolated_storage_method(id) {
             self.note_storage_call(StorageKind::IsolatedStorage);
-            self.note_background_other();
             return self.isolated_storage_op(method, n, args);
         }
         let Some(method) = number_sequence_method(id) else {
             return unsupported(format!("builtin {id}"));
         };
         self.note_storage_call(StorageKind::Sequences);
-        self.note_background_other();
+        self.note_background_unmeasured();
         // The position of the optional CompanySpecific argument per overload.
         let scope = match id {
             ids::NUMBERSEQUENCE_INSERT_1 | ids::NUMBERSEQUENCE_RANGE_2 => 3,

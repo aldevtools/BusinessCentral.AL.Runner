@@ -989,8 +989,8 @@ pub struct Session {
     no_client: bool,
     /// The code runs in a session `StartSession` started (`bgsession.rs`).
     pub(crate) background_session: bool,
-    /// The record writes the session `StartSession` started made (`bgsession.rs`).
-    pub(crate) background_writes: bgsession::Writes,
+    /// The session `StartSession` started called something whose end in a failed session no cell measured (`bgsession.rs`).
+    pub(crate) background_unmeasured: bool,
     /// How many sessions `StartSession` started in this session (`bgsession.rs`).
     pub(crate) sessions_started: i32,
     /// An install routine runs in BC's install session, which has no client (`set_install_without_client`).
@@ -1662,7 +1662,7 @@ impl Session {
             company_build: false,
             no_client: false,
             background_session: false,
-            background_writes: Default::default(),
+            background_unmeasured: false,
             sessions_started: 0,
             install_without_client: false,
             company_built: false,

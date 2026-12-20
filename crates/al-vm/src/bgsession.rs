@@ -21,16 +21,6 @@
 
 use super::*;
 use al_builtins::builtin_id::ids;
-use al_builtins::record_op::RecordOp;
-
-/// The record writes a started session made: which methods and which tables (`Session::note_background_write`).
-#[derive(Default)]
-pub(crate) struct Writes {
-    methods: Vec<RecordOp>,
-    tables: std::collections::BTreeSet<u32>,
-    /// A RecordRef write, or a call of IsolatedStorage or NumberSequence: no cell measures one in a failed session.
-    other: bool,
-}
 
 /// What the starting session keeps aside while the new one runs.
 struct Parked {
@@ -120,8 +110,8 @@ impl Session {
             }
         };
         let id = self.next_background_session_id();
-        let commits_before = self.commits;
-        self.background_writes = Writes::default();
+        self.background_unmeasured = false;
+        let media_before: std::collections::HashSet<_> = self.media.objects.borrow().keys().copied().collect();
         let tx = TxState {
             committed_row_version: self.tx.committed_row_version,
             ..TxState::fresh()
@@ -159,6 +149,11 @@ impl Session {
         }
         // The guarded run caught the session's error: it is the session's last error, which the starting session's replaces below.
         let session_error = std::mem::take(&mut self.last_error);
+        // A media imported in the session: BC drops the Tenant Media row of an import its failure rolls back (cells Q01, Q02), the
+        // runtime keeps it (`rollback_transaction` restores removed media only), so such a session is not served.
+        if self.media.objects.borrow().keys().any(|id| !media_before.contains(id)) {
+            self.background_unmeasured = true;
+        }
         self.background_session = false;
         let committed_row_version = self.tx.committed_row_version;
         self.singletons = parked.singletons;
@@ -200,7 +195,7 @@ impl Session {
         match ran {
             Ok(Value::Boolean(true)) => Ok(id),
             Ok(Value::Boolean(false))
-                if self.failed_session_served(&session_error, timeout_ms, plain_record, commits_before) =>
+                if self.failed_session_served(&session_error, timeout_ms, plain_record) =>
             {
                 Ok(id)
             }
@@ -209,31 +204,21 @@ impl Session {
         }
     }
 
-    /// Whether the session that failed with `e` is one whose end BC measured: its writes since its last Commit are rolled back
-    /// (`codeunit_run` did that) and what it committed stays; the starting session sees no error. Measured cells BR03 to BR06
-    /// of corpus PR 2399 (BgSessionRollback.al, tests BR03_StartSession_InsertThenError_RowAfterSession to
-    /// BR06_StartSession_DeleteThenError_RowAfterSession, BC 28.5 and 29.0; assumption `failed-session-rolls-back`): no
-    /// Timeout, a plain Record handed over, `Error` with a literal text, writes of one kind (Insert, Modify or Delete) to one
-    /// table, at most one Commit, no RecordRef write and no call of IsolatedStorage or NumberSequence.
-    fn failed_session_served(
-        &self,
-        e: &AlError,
-        timeout_ms: Option<i64>,
-        plain_record: bool,
-        commits_before: u64,
-    ) -> bool {
-        let w = &self.background_writes;
-        let one_kind = matches!(
-            w.methods.as_slice(),
-            [RecordOp::Insert] | [RecordOp::Modify] | [RecordOp::Delete]
-        );
+    /// Whether the session that failed with `e` is one whose end BC measured: whatever it wrote since its last Commit is
+    /// rolled back (`codeunit_run` did that: the rollback of a failed run) and what it committed stays; the starting session
+    /// sees no error. Measured on BC 28.5 and 29.0, the same on both (assumption `failed-session-rolls-back`): any number of
+    /// Insert, Modify and Delete calls on one or two tables, with 0 to 10 Commits, with a Commit before a Modify or a Delete,
+    /// ModifyAll, DeleteAll, Truncate and Rename, the same writes through a RecordRef, record links (AddLink, DeleteLink,
+    /// DeleteLinks, CopyLinks on a Record and a RecordRef), scheduled tasks, media and IsolatedStorage (every scope), a
+    /// nested `Codeunit.Run` that commits or fails. Served for a call with no Timeout, a plain Record handed over and an
+    /// error of the kinds below; a call of NumberSequence (a sequence is rolled back by a rule of its own, which the cells
+    /// show to depend on the writes before it) keeps main's answer.
+    fn failed_session_served(&self, e: &AlError, timeout_ms: Option<i64>, plain_record: bool) -> bool {
+        use al_builtins::native::ExceptionKind as K;
         let shape = timeout_ms.is_none()
             && plain_record
-            && e.exception == al_builtins::native::ExceptionKind::Dialog
-            && one_kind
-            && w.tables.len() == 1
-            && !w.other
-            && self.commits - commits_before <= 1;
+            && matches!(e.exception, K::Dialog | K::DialogComputed | K::RecordNotFound | K::DivideByZero | K::Unknown)
+            && !self.background_unmeasured;
         let target = self.engine.target.as_ref();
         let served = shape
             && al_builtins::assumptions::measured_in(target, al_version::failed_session_rollback_measured(target));
@@ -243,28 +228,10 @@ impl Session {
         served
     }
 
-    /// A record method of the session `StartSession` started ended with `result`: a write is noted for
-    /// [`Session::failed_session_served`].
-    #[inline]
-    pub(crate) fn note_background_write(
-        &mut self,
-        method: RecordOp,
-        rec: &Rc<RefCell<RecordState>>,
-        result: &Result<Value, Signal>,
-    ) {
-        if self.background_session && method.writes() && result.is_ok() {
-            let w = &mut self.background_writes;
-            if !w.methods.contains(&method) {
-                w.methods.push(method);
-            }
-            w.tables.insert(rec.borrow().table);
-        }
-    }
-
-    /// The session `StartSession` started wrote through a RecordRef or called IsolatedStorage or NumberSequence.
-    pub(crate) fn note_background_other(&mut self) {
+    /// The session `StartSession` started called NumberSequence: what a failed session leaves of it is not served.
+    pub(crate) fn note_background_unmeasured(&mut self) {
         if self.background_session {
-            self.background_writes.other = true;
+            self.background_unmeasured = true;
         }
     }
 

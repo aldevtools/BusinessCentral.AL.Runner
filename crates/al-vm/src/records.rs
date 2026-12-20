@@ -2604,7 +2604,6 @@ impl Session {
         self.tx.queue_pending = outer;
         self.note_locking_read(method, rec, args, &r);
         self.guarded_body_record_op(method, rec, args, &r);
-        self.note_background_write(method, rec, &r);
         let r = self.note_insert_buffer(method, rec, insert, r);
         if !counted
             && matches!(r, Ok(Value::Boolean(false)))
