@@ -186,9 +186,7 @@ record-relation-no-relationship
 recordref-get-record-id-no-table-error
 recordref-metadata-global-filter
 relation-condition-enum-of-declaring-file
-relation-field-no-key-shapes
 relation-field-no-readers
-relation-field-no-source-lengths
 rename-short-related-field
 report-html-rendered-text
 report-layout-temp-selection
