@@ -209,7 +209,7 @@ codeunit 50104 "T" {{ Subtype = Test; var L: Codeunit "Log";
     assert!(matches!(&o[..], [(_, Outcome::Pass)]), "{o:?}");
 }
 
-/// The shared trace of the corpus fixture (corpus:"SH Trace"), named "Log" here: its `Add` writes its table when `WriteTable(true)`
+/// The shared trace of the corpus fixture (corpus tests/al-language-support/_fixtures/SHTrace.Codeunit.al), named "Log" here: its `Add` writes its table when `WriteTable(true)`
 /// was called. `add` replaces the body of `Add`.
 fn trace_common(add: &str) -> String {
     format!(
