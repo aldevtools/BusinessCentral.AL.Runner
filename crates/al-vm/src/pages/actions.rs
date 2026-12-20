@@ -1,5 +1,6 @@
 //! Control navigation, lookups, invoking actions, refresh after an action.
 use super::*;
+use super::empty_after_action::SettledRow;
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
 
@@ -2066,9 +2067,6 @@ impl Session {
             return Ok(false);
         }
         if !self.declares(st, "onaftergetrecord") || !self.declares(st, "onaftergetcurrrecord") {
-            if self.refresh_left_row_get_record(st, &start, without_curr, without_parts)? {
-                return Ok(true);
-            }
             return self.empty_new_line_without_get_record(st, &start, without_curr, without_parts);
         }
         let rec = self.page_rec(st);
@@ -2590,11 +2588,15 @@ impl Session {
         // before it, as after an action (the file header of corpus:"LT RZ Update From Validate": the same row on the Worksheet
         // and the List, with and without OnFindRecord and OnNextRecord; without the row triggers nothing else is seen). The pages
         // with the row triggers go through `refresh_after_validate_filter`; there, or with a view left without rows, it stays refused.
+        let mut left_row_settled = false;
         if by_update && self.is_list(st) && !st.borrow().dirty {
             let settled = match self.settled_row(&rec)? {
                 SettledRow::InView => None,
                 SettledRow::Moved(fields) if self.settles_left_row(st, validate_start.as_ref(), without_curr)? => {
                     Some(fields)
+                }
+                SettledRow::NoRow if self.refresh_left_row_empty(st, validate_start.as_ref(), without_curr, &rec)? => {
+                    return Ok(());
                 }
                 SettledRow::Moved(_) | SettledRow::NoRow => {
                     return unsupported(
@@ -2604,6 +2606,7 @@ impl Session {
             };
             if let Some(fields) = settled {
                 rec.borrow_mut().fields = fields.into();
+                left_row_settled = true;
             }
         }
         if !st.borrow().dirty {
@@ -2620,6 +2623,9 @@ impl Session {
             self.page_event(st, "onaftergetcurrrecordevent", None, None)
         })();
         self.torn_down_on_error(st, r)?;
+        if left_row_settled {
+            self.window_at_settled_row(st, &rec)?;
+        }
         st.borrow_mut().refresh.cancel();
         // The parts read their rows again after the host's own triggers (corpus
         // corpus:"Probe Part Triggers"/HostCurrPageUpdate_ReReadsThePart:

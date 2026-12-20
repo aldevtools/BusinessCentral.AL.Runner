@@ -98,6 +98,12 @@ impl Session {
             rec.borrow_mut().fields = fields;
             self.populate_current(st)?;
         }
+        self.show_no_row(st, rec);
+        Ok(())
+    }
+
+    /// The page shows no row: no cursor, no rows held, Rec blank.
+    pub(super) fn show_no_row(&mut self, st: &St, rec: &Rec) {
         {
             let mut s = st.borrow_mut();
             s.cursor = Cursor::None;
@@ -109,7 +115,6 @@ impl Session {
         let table = rec.borrow().table as usize;
         let fresh = self.initial_fields(table);
         rec.borrow_mut().fields = fresh;
-        Ok(())
     }
 
     /// Where the stored row Rec stands is, in the view Rec holds now (the one owner of the row a list settles on): in the view, the
