@@ -578,7 +578,7 @@ impl Session {
             } else {
                 Cursor::Row
             };
-            s.draft = true;
+            s.begin_draft();
             s.new_by_call = true;
             s.new_line_entry = NewLineEntry::Started;
             s.dirty = false;

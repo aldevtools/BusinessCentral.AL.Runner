@@ -13,7 +13,9 @@ impl Session {
     /// on the TestPage.|TestRowNotFound`; corpus:"LT P82 TestPage"/Navigation_GoToKey `wrong-type` on a list). The same for GoToRecord and
     /// GoToKey on a row the list's OnFindRecord and OnNextRecord skip, and for a key no row has (al-runner issue 7409;
     /// corpus:"LT K12 GoTo Skipped Row"/Y7409_StatementForm_HiddenAndShownRow).
-    pub(super) fn go_to_key_miss(&self, st: &St, result_used: bool) -> Result<Value, Signal> {
+    pub(super) fn go_to_key_miss(&mut self, st: &St, result_used: bool) -> Result<Value, Signal> {
+        // A lookup page of the cells counts every GoToKey, a miss of whatever kind too (`relation_note_go_to_key`).
+        self.relation_note_go_to_key(st, &[])?;
         self.refuse_statement_miss_off_list(st, result_used)?;
         if result_used {
             return Ok(Value::Boolean(false));
