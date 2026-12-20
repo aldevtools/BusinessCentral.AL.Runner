@@ -538,15 +538,18 @@ impl Parser<'_> {
         self.scope.truncate(scope_mark);
         self.open.pop();
         self.depth -= 1;
-        let open = !self_closed && children.is_empty();
+        let end_tag = if !self_closed && children.is_empty() {
+            EndTag::Parsed
+        } else {
+            EndTag::No
+        };
         Ok(new_node(XData::Element {
             prefix,
             local,
             ns,
             attrs,
             children,
-            open,
-            filled: false,
+            end_tag,
         }))
     }
 

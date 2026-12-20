@@ -383,7 +383,10 @@ impl Session {
             let inserts_only = r
                 .tree_call_end
                 .is_some_and(|end| self.inserts_only_since(end, page.as_ref()));
-            r.tree_gap = r.tree_gap.then(r.tree_calls.len(), inserts_only);
+            let deleted_other_table = r
+                .tree_call_end
+                .is_some_and(|end| self.deletes_other_table_since(end, page.as_ref()));
+            r.tree_gap = r.tree_gap.then(r.tree_calls.len(), inserts_only, deleted_other_table);
             r.tree_calls_unknown = true;
         }
         if nested || r.tree_calls.len() >= KEPT_TREE_CALLS {
