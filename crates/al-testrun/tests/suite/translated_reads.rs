@@ -1584,15 +1584,15 @@ fn run_own_extension_caption(own_unit: bool) -> Vec<(String, Outcome, Vec<al_tes
         error: None,
         states: Vec::new(),
     }];
-    let mut foreign = manifest(true);
-    foreign.translation_files = vec![al_ir::TranslationFile {
+    let foreign = manifest(true);
+    let mut foreign2 = manifest(true);
+    foreign2.translation_files = vec![al_ir::TranslationFile {
         name: "Translations/Foreign.de-DE.xlf".into(),
         target_language: "de-DE".into(),
         units: Vec::new(),
         error: None,
         states: Vec::new(),
     }];
-    let foreign2 = foreign.clone();
     let rt = CorpusRuntime::try_run_suites_with(
         vec![
             app("tests", &["app", "foreign", "foreign2"], OWN_EXT_TESTS),
@@ -1692,10 +1692,10 @@ fn an_own_app_extension_without_a_unit_keeps_the_source_caption_without_a_mark()
     assert!(assumed.is_empty(), "{assumed:?}");
 }
 
-/// A foreign extension that declares no caption and ships no translation file leaves the owning app's unit (measured on
-/// BC 27.6, Culture Probe P41BaseCaptionForeignExtension: a foreign tableextension without a Caption reads the base
-/// table's de-DE unit in TableCaption and RecordRef.Caption; tests/neighbors/table-caption-own-app-extension covers the
-/// same shape in the runner).
+/// A foreign extension that declares no caption leaves the owning app's unit: the app `foreign` ships no translation
+/// file, `foreign2` a file without units (measured on BC 27.6, Culture Probe P41BaseCaptionForeignExtension: a foreign
+/// tableextension without a Caption reads the base table's de-DE unit in TableCaption and RecordRef.Caption;
+/// tests/neighbors/table-caption-own-app-extension covers the same shape in the runner).
 #[test]
 fn a_foreign_app_extension_takes_the_owning_apps_unit() {
     let got = run_own_extension_caption(true);
