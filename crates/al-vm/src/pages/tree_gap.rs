@@ -76,7 +76,7 @@ impl Session {
         match inst.globals.get(slot)? {
             Value::Record(rec) => {
                 let rec = rec.borrow();
-                Some((rec.table as usize, rec.filters.clone()))
+                Some((rec.table as usize, rec.filters.to_vec()))
             }
             _ => None,
         }

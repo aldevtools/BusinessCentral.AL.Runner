@@ -65,7 +65,7 @@ impl Session {
         }
         let old = || -> Rec {
             let mut r = rec.borrow().clone();
-            r.filters = Vec::new();
+            r.filters = Default::default();
             r.key = key;
             r.ascending = ascending;
             Rc::new(RefCell::new(r))
@@ -107,7 +107,7 @@ impl Session {
         {
             let mut s = st.borrow_mut();
             s.cursor = Cursor::None;
-            s.window = Vec::new();
+            s.window = Default::default();
             s.focus = None;
             s.focus_in_row = false;
             s.empty_after_action = true;

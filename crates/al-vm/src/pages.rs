@@ -421,7 +421,7 @@ pub(crate) use shown::ShownNote;
 pub(crate) use state::{
     ActionSaveCaptions, ById, CellRoute, ChainRefill, ClosedBy, ControlRef, ControlTarget, Cursor, HeldAbove,
     LiteralClassesAtOpen, LookupKind, ModalRun, OpenEditable, PageMode, PageState, ReadBackwards, ReadUpFromLast,
-    UnreadEdges, WindowRow, control_of, into_st, page_value, st_of, test_control, test_control_by_id,
+    UnreadEdges, Window, WindowRow, control_of, into_st, page_value, st_of, test_control, test_control_by_id,
 };
 
 impl Session {

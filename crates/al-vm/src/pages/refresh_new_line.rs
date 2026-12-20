@@ -191,7 +191,7 @@ impl Session {
     ) -> Result<(), Signal> {
         {
             let mut s = st.borrow_mut();
-            s.window = Vec::new();
+            s.window = Default::default();
             s.focus = None;
             s.focus_in_row = false;
         }
