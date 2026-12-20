@@ -656,9 +656,9 @@ pub(super) fn callees_are_or_trace(
     want: &[&str],
     names: &mut Names,
 ) -> bool {
-    callees
-        .iter()
-        .all(|c| trace_log_routine(&sess.engine, c.0, c.1, page_tables) || callees_are(&sess.engine, &vec![*c], want, names))
+    callees.iter().all(|c| {
+        trace_log_routine(&sess.engine, c.0, c.1, page_tables) || callees_are(&sess.engine, &vec![*c], want, names)
+    })
 }
 
 /// As `callees_with_calls_are`, and a callee may also be the shared trace's Add (`trace_log_routine`; `page_tables` as there).
@@ -670,7 +670,8 @@ pub(super) fn callees_with_calls_or_trace_are(
     names: &mut Names,
 ) -> bool {
     callees.iter().all(|c| {
-        trace_log_routine(&sess.engine, c.0, c.1, page_tables) || callees_with_calls_are(&sess.engine, &vec![*c], want, names)
+        trace_log_routine(&sess.engine, c.0, c.1, page_tables)
+            || callees_with_calls_are(&sess.engine, &vec![*c], want, names)
     })
 }
 
