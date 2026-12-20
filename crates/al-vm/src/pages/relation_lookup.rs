@@ -254,14 +254,48 @@ impl Session {
     }
 }
 
-/// The tables of the workspace a control's own TableRelation names as `name` (its name or its id).
-pub(super) fn tables_named(engine: &Engine, name: &str) -> Vec<usize> {
-    (0..engine.program.objects.len())
-        .filter(|&i| {
+/// The table objects of the program by lower-case ASCII name and by id, built once per engine: a page open asks
+/// [`tables_named`] for every control and relation, so a scan of every object per ask grew with the program.
+#[derive(Default)]
+struct TableIndex {
+    by_name: std::collections::HashMap<String, Vec<usize>>,
+    by_id: std::collections::HashMap<u32, Vec<usize>>,
+}
+
+impl TableIndex {
+    fn of(engine: &Engine) -> TableIndex {
+        let mut index = TableIndex::default();
+        for i in 0..engine.program.objects.len() {
             let o = &engine.program.objects[i];
-            o.is_kind(al_ir::ObjKind::Table) && o.table.is_some() && named(o, name)
-        })
-        .collect()
+            if !(o.is_kind(al_ir::ObjKind::Table) && o.table.is_some()) {
+                continue;
+            }
+            index.by_name.entry(o.name.to_ascii_lowercase()).or_default().push(i);
+            if let Some(id) = o.id {
+                index.by_id.entry(id).or_default().push(i);
+            }
+        }
+        index
+    }
+}
+
+/// The tables of the workspace a control's own TableRelation names as `name` (its name or its id), in program order.
+pub(super) fn tables_named(engine: &Engine, name: &str) -> Vec<usize> {
+    let index = engine.derived(|| TableIndex::of(engine));
+    let mut found = index
+        .by_name
+        .get(&name.to_ascii_lowercase())
+        .cloned()
+        .unwrap_or_default();
+    // The id is read only from a name of digits written as the id is (no sign, no leading zero), as `named` does.
+    if name.starts_with(|c: char| c.is_ascii_digit()) {
+        let by_id = name.parse::<u32>().ok().filter(|id| id.to_string() == name);
+        if let Some(ids) = by_id.and_then(|id| index.by_id.get(&id)) {
+            found.extend(ids.iter().filter(|i| !found.contains(i)).copied().collect::<Vec<_>>());
+            found.sort_unstable();
+        }
+    }
+    found
 }
 
 /// Whether object `o` is the one a relation or a page property names as `n` (its name or its id).
@@ -399,4 +433,52 @@ fn split_outside(text: &str, sep: char) -> Vec<&str> {
     }
     out.push(&text[start..]);
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SRC: &str = r#"
+table 50100 Cust { fields { field(1; Id; Integer) { } } }
+table 50101 "50100" { fields { field(1; Id; Integer) { } } }
+table 50102 "Ünï" { fields { field(1; Id; Integer) { } } }
+page 50104 "Cust" { SourceTable = Cust; }
+codeunit 50105 "50100" { }
+"#;
+
+    /// What `tables_named` answered before the index: a scan of every object, each tested with `named`.
+    fn scan(engine: &Engine, name: &str) -> Vec<usize> {
+        (0..engine.program.objects.len())
+            .filter(|&i| {
+                let o = &engine.program.objects[i];
+                o.is_kind(al_ir::ObjKind::Table) && o.table.is_some() && named(o, name)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_index_answers_what_the_scan_answered() {
+        let l = al_testkit::compile(SRC);
+        let engine = Engine::new(l.program.clone(), al_testkit::blocked(&l));
+        for name in [
+            "Cust",
+            "CUST",
+            "cust",
+            "50100",
+            "50101",
+            "050100",
+            "+50100",
+            "5010",
+            "99999999999",
+            "Ünï",
+            "ünï",
+            "ÜNÏ",
+            "Missing",
+            "",
+        ] {
+            assert_eq!(tables_named(&engine, name), scan(&engine, name), "{name:?}");
+        }
+        assert!(tables_named(&engine, "Cust").len() == 1 && tables_named(&engine, "50100").len() == 2);
+    }
 }
