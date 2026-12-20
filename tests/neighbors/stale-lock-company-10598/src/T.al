@@ -949,6 +949,35 @@ codeunit 53101 "SLC Tests"
         ModifyRaises(Stale);
     end;
 
+    // The cells read the Company table with a Record (`OtherCompany`). A RecordRef's FindFirst with the same filter, and a
+    // Record's FindFirst with another filter, keep main's refusal (review of PR 10874, round 6, HIGH 1).
+    [Test]
+    procedure RefLock_RecordRefCompanyReadBeforeTheLock()
+    var
+        Stale: Record "SLC Row";
+        CR: RecordRef;
+    begin
+        MakeStale(Stale);
+        CR.Open(Database::Company);
+        CR.Field(1).SetFilter('<>%1', CompanyName());
+        CR.FindFirst();
+        LockByRef();
+        ModifyRaises(Stale);
+    end;
+
+    [Test]
+    procedure RefLock_CompanyReadByNameBeforeTheLock()
+    var
+        Stale: Record "SLC Row";
+        Company: Record Company;
+    begin
+        MakeStale(Stale);
+        Company.SetRange(Name, 'SLC Other Co');
+        Company.FindFirst();
+        LockByRef();
+        ModifyRaises(Stale);
+    end;
+
     // A buffer of the other company: its cell reads nothing before the RecordRef lock in the session's company.
     [Test]
     procedure RefLock_BufferOfOtherCompanyAfterCompanyRead()

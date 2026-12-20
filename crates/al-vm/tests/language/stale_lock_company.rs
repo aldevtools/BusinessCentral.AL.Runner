@@ -16,7 +16,7 @@ table 2000000006 Company { DataPerCompany = false; fields { field(1; Name; Text[
 codeunit 69741 C
 {
     procedure Answer(Steps: Text; Write: Text): Text
-    var Stale: Record "SLC Row"; Any: Record "SLC Row"; InOther: Record "SLC Row"; InThird: Record "SLC Row"; Side: Record "SLC Side"; SideInOther: Record "SLC Side"; Rel: Record "SLC Rel"; Company: Record Company; Rows: Query "SLC Rows"; RR: RecordRef; Sys: RecordRef; Iso: RecordRef; Part: Record "SLC Row"; Step: Text; N: Integer;
+    var Stale: Record "SLC Row"; Any: Record "SLC Row"; InOther: Record "SLC Row"; InThird: Record "SLC Row"; Side: Record "SLC Side"; SideInOther: Record "SLC Side"; Rel: Record "SLC Rel"; Company: Record Company; Rows: Query "SLC Rows"; RR: RecordRef; Sys: RecordRef; Iso: RecordRef; CR: RecordRef; Part: Record "SLC Row"; Step: Text; N: Integer;
     begin
         Company.Name := 'SLC B';
         Company.Insert();
@@ -59,6 +59,7 @@ codeunit 69741 C
                 'getsysidref': begin Sys.Open(Database::"SLC Row"); Sys.GetBySystemId(Any.SystemId); end;
                 'getsysidrefmiss': begin Sys.Open(Database::"SLC Row"); if Sys.GetBySystemId(CreateGuid()) then; end;
                 'companyread': begin Company.SetRange(Name, 'SLC B'); Company.FindFirst(); end;
+                'companyreadref': begin CR.Open(Database::Company); CR.Field(1).SetRange('SLC B'); CR.FindFirst(); end;
                 'companyget': Company.Get('SLC B');
                 'companycount': N := Company.Count();
                 'companyisempty': begin Company.SetRange(Name, 'SLC B'); if Company.IsEmpty() then; end;
@@ -236,10 +237,6 @@ fn a_lock_in_another_company_is_no_contact() {
         ("lockrefother", "modify", "raised"),
         ("lockside lockrefother", "modify", "raised"),
         ("lockrefother get", "modify", "raised"),
-        // As the cells read the company (FailedInsertEdgeShapes.al:3155-3157, `OtherCompany` :3211-3218): a read of the Company
-        // table before the lock.
-        ("companyread lockrefother", "modify", "raised"),
-        ("companyread lockrefother get", "modify", "raised"),
         // And a RecordRef lock of another table beside it (F4 to F6).
         ("lockother locksideref", "modify", "raised"),
         ("locksideref lockother", "modify", "raised"),
@@ -350,6 +347,13 @@ fn a_recordref_lock_beside_a_step_no_cell_has_keeps_mains_refusal() {
         ("companycount lockrefother", "modify", refused),
         ("companyisempty lockrefother", "modify", refused),
         ("companyread companyread lockrefother", "modify", refused),
+        // The cells read the Company table with a Record's FindFirst and the filter `Name <> CompanyName()` that finds a row
+        // (FailedInsertEdgeShapes.al:3211-3218 `OtherCompany`); only a run that names its companies serves that filter, so the
+        // neighbor app has the served read. Here a Record's FindFirst with another filter, and a RecordRef's, keep main's
+        // refusal (review of PR 10874, round 6, HIGH 1).
+        ("companyread lockrefother", "modify", refused),
+        ("companyread lockrefother get", "modify", refused),
+        ("companyreadref lockrefother", "modify", refused),
     ]);
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
