@@ -1,2 +1,0 @@
-# key	entry
-# Empty: the replay is off by default (ALRUNNER_LOGIN_REPLAY), so main and head run every login; each test asserts what a replayed login must give the same (ADR-073 amendment 2026-12-19).
