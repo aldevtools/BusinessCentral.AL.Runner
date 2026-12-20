@@ -59,12 +59,13 @@ enum Cell {
     Blob(Arc<BlobBuf>),
 }
 
-/// A Blob hashes by its debug form (`BlobBuf` has no `Hash`); the hash only picks the rows to compare in [`Interned`].
+/// A Blob hashes by its bytes (`BlobBuf` has no `Hash`); equal buffers have equal bytes, and the hash only picks the rows
+/// to compare in [`Interned`].
 impl std::hash::Hash for Cell {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         match self {
             Cell::Value(v) => v.hash(state),
-            Cell::Blob(b) => format!("{b:?}").hash(state),
+            Cell::Blob(b) => b.bytes.hash(state),
         }
     }
 }
