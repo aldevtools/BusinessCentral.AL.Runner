@@ -10,6 +10,7 @@ codeunit 50150 "NB Option Tests"
     begin
         Src.Id := 1;
         Src.Opt := Src.Opt::B;
+        Src.Kind := Src.Kind::B;
         Src.Amt := 5;
         Src.Insert();
         Host.Id := 1;
