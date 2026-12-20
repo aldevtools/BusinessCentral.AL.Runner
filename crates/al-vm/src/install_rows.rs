@@ -19,14 +19,9 @@ impl Session {
         pos: usize,
         fields: &[Value],
     ) -> Option<String> {
-        if temporary || self.install_scope {
+        if temporary || self.install_scope || self.install_row_version <= self.restored_row_version {
             return None;
         }
-        let facts = self.engine.install_facts.get()?;
-        if facts.row_order.is_empty() {
-            return None;
-        }
-        let why = facts.row_order.get(&(table as usize))?;
         let def = self.engine.tables.get(table as usize)?.as_ref()?;
         let field = def.fields.get(pos)?;
         let name = match field.id {
@@ -41,9 +36,12 @@ impl Session {
                 if field.id == 2_000_000_001 {
                     // Corpus PR 2395 (merged, not pinned): corpus:"LT BW Subscriber Order Tests"/InstallOrder_ThisApp_FiveSubscribersPerCompanyAndPerDatabase,
                     // corpus:"LT IC Install CCT Tests"/XAppAInstall_CanCreateTask_InInstallTriggers.
+                    // The time of any install row, in a table of one routine too: what a read of it can be compared with is the
+                    // login of the test session (moved after the install rows, `Providers::login_ident`) and rows of other apps.
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::InstallRowCreatedAt);
                     return None;
                 }
+                let why = self.engine.install_facts.get()?.row_order.get(&(table as usize))?;
                 Some(format!(
                     "{name} of a row of {} that install code wrote: {why}",
                     def.name

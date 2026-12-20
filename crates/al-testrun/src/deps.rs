@@ -309,23 +309,27 @@ fn in_dependency_order(apps: &[(PathBuf, AppJson)], roots: &[usize]) -> Result<V
             .filter_map(|d| apps.iter().position(|(_, j)| j.id.eq_ignore_ascii_case(&d.id)))
             .collect()
     }
-    // The apps to place, in the order the walk finds them.
-    fn walk(apps: &[(PathBuf, AppJson)], at: usize, found: &mut Vec<usize>) {
-        if !found.contains(&at) {
-            found.push(at);
+    // The apps to place, in the order the walk finds them, with the place in `roots` of the root whose walk found them.
+    fn walk(apps: &[(PathBuf, AppJson)], at: usize, from: usize, found: &mut Vec<(usize, usize)>) {
+        if !found.iter().any(|f| f.0 == at) {
+            found.push((at, from));
             for d in needs(apps, at) {
-                walk(apps, d, found);
+                walk(apps, d, from, found);
             }
         }
     }
-    let mut found = Vec::new();
-    for &r in roots {
-        walk(apps, r, &mut found);
+    let mut found: Vec<(usize, usize)> = Vec::new();
+    for (place, &r) in roots.iter().enumerate() {
+        walk(apps, r, place, &mut found);
     }
+    // A root goes by its own place in `roots`; an app that is no root goes where the root that needs it first goes, so
+    // its dependencies come in the order of a depth-first walk (the old order where no app is declared before its dependency).
     let place = |at: usize| {
-        let found_at = found.iter().position(|&f| f == at);
-        (roots.iter().position(|&r| r == at).unwrap_or(usize::MAX), found_at)
+        let found_at = found.iter().position(|f| f.0 == at);
+        let from = found.iter().find(|f| f.0 == at).map_or(usize::MAX, |f| f.1);
+        (roots.iter().position(|&r| r == at).unwrap_or(from), found_at)
     };
+    let found: Vec<usize> = found.iter().map(|f| f.0).collect();
     let mut order: Vec<usize> = Vec::new();
     while let Some(next) = found
         .iter()
@@ -746,6 +750,17 @@ mod tests {
             .map(|d| d.file_name().unwrap().to_string_lossy().into_owned())
             .collect();
         assert_eq!(names, ["fixture", "xapp-a", "xapp-b", "xapp-c", "support"]);
+        // The dependency of an earlier root that is no root itself (`x`) comes right before it, ahead of the later root.
+        app_folder(t, "x", &json("x", &[]), &[]);
+        app_folder(t, "needs-x", &json("nx", &["x"]), &[]);
+        app_folder(t, "later", &json("l", &[]), &[]);
+        let via_x = app_folder(t, "main4", &json("m4", &["nx", "l"]), &[]);
+        let names: Vec<String> = corpus_source_dirs(&via_x)
+            .unwrap()
+            .iter()
+            .map(|d| d.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, ["x", "needs-x", "later"]);
     }
 
     /// Corpus CI also publishes a cross-app fixture the main app does not depend on (corpus `.github/workflows/ci.yml`,

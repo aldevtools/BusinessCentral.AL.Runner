@@ -361,12 +361,16 @@ impl Providers {
         }
     }
 
-    /// The identity of the Session and Active Session rows with their login time after the install rows (`EventStats::login_after_install`): the test
-    /// session logs in after the install code ended (IsInstallSessionTests.al:71-74 of corpus b9d177abd, 75433
-    /// InstallSession_LogSequence_EventsAndInstallCode). Not flagged here: a test that reads the session rows alone sees no
-    /// install time, and 37 corpus tests that read only them would turn from clean to flagged. A test that compares the
-    /// login with the time of an install row reads that time, which is flagged (`Session::install_row_order`). The Server Instance row keeps the session's start: its "Last Active" is in the past
-    /// (corpus:"LT Y21 Env Columns OnPrem"/Y21_ServerInstance_OwnRow).
+    /// The identity of the Session and Active Session rows, with the login time after the install rows
+    /// (`EventStats::login_after_install`): the test session logs in after the install code ended (corpus b9d177abd
+    /// IsInstallSessionTests.al:71-74, 75433 InstallSession_LogSequence_EventsAndInstallCode: `Yes`; the pin that goes with the
+    /// bump). Readers of the login are not flagged: that order is the pinned fact, no read of it depends on an unmeasured
+    /// value, and 37 corpus tests that read only the session rows would turn from clean to flagged. What stays assumed is
+    /// the time of the install rows, flagged where it is read (`Session::install_row_order`).
+    /// The Server Instance row is not a login time: its "Last Active" is set and not after the current time and is not
+    /// compared with the login (corpus:"LT Y21 Env Columns OnPrem"/Y21_ServerInstance_OwnRow, `past`), so it keeps the
+    /// session's start (`identity::server_instance_row`). A Session Event row, when it is served, takes this login: its
+    /// "Event Datetime" equals the Active Session "Login Datetime" (corpus:"LT Y21 Env Columns"/Y21_SessionEvent_OwnSession).
     fn login_ident(&self) -> Ident {
         let after = self.events.login_after_install.get();
         if after <= self.ident.login_millis {

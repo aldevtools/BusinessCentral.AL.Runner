@@ -50,56 +50,6 @@ codeunit 52920 "NC Tests"
     end;
 
     [Test]
-    procedure InstallRows_LatestCreatedAt_BeforeSessionLogin()
-    var
-        Row: Record "NC Log";
-        Latest: DateTime;
-    begin
-        Row.FindSet();
-        repeat
-            if Row.SystemCreatedAt > Latest then
-                Latest := Row.SystemCreatedAt;
-        until Row.Next() = 0;
-        if not (Latest < LoginTime()) then
-            Error('latest row %1, login %2', Latest, LoginTime());
-    end;
-
-    [Test]
-    procedure InstallRows_TwoRowsOfOneRoutine_CreatedAtOrder()
-    var
-        Row: Record "NC Log";
-        First: DateTime;
-    begin
-        Row.SetRange(Who, 'A');
-        Row.FindFirst();
-        First := Row.SystemCreatedAt;
-        Row.SetRange(Who, 'A2');
-        Row.FindFirst();
-        if not (First <= Row.SystemCreatedAt) then
-            Error('A %1, A2 %2', First, Row.SystemCreatedAt);
-    end;
-
-    [Test]
-    procedure InstallRows_ModifiedAt_Read()
-    var
-        Row: Record "NC Log";
-        T: DateTime;
-    begin
-        Row.FindFirst();
-        T := Row.SystemModifiedAt;
-    end;
-
-    [Test]
-    procedure InstallRows_RowVersion_Read()
-    var
-        Row: Record "NC Log";
-        V: BigInteger;
-    begin
-        Row.FindFirst();
-        V := Row.SystemRowVersion;
-    end;
-
-    [Test]
     procedure TestWrittenRow_CreatedAt_Read()
     var
         Row: Record "NC Log";
@@ -131,16 +81,6 @@ codeunit 52920 "NC Tests"
     end;
 
     [Test]
-    procedure InstallRows_OneRoutineTable_ModifiedAt_Read()
-    var
-        Row: Record "NC One Log";
-        T: DateTime;
-    begin
-        Row.FindFirst();
-        T := Row.SystemModifiedAt;
-    end;
-
-    [Test]
     procedure InstallRows_LoginReadFirst_ThenRowTime()
     var
         Row: Record "NC One Log";
@@ -164,5 +104,105 @@ codeunit 52920 "NC Tests"
         T := Row.SystemCreatedAt;
         if First <> LoginTime() then
             Error('login changed from %1 to %2', First, LoginTime());
+    end;
+
+    [Test]
+    procedure SessionTable_LoginMatchesActiveSession()
+    var
+        Sess: Record Session;
+    begin
+        Sess.SetRange("My Session", true);
+        Sess.FindFirst();
+        if CreateDateTime(Sess."Login Date", Sess."Login Time") <> LoginTime() then
+            Error('session %1 %2, active session %3', Sess."Login Date", Sess."Login Time", LoginTime());
+    end;
+
+    [Test]
+    procedure ServerInstance_LastActive_NotAfterNow()
+    var
+        Server: Record "Server Instance";
+    begin
+        Server.Get(ServiceInstanceId());
+        if (Server."Last Active" = 0DT) or (Server."Last Active" > CurrentDateTime()) then
+            Error('last active %1, now %2', Server."Last Active", CurrentDateTime());
+    end;
+}
+
+codeunit 52921 "NC Row Order Tests"
+{
+    Subtype = Test;
+
+    local procedure LoginTime(): DateTime
+    var
+        Active: Record "Active Session";
+    begin
+        Active.SetRange("Session ID", SessionId());
+        Active.FindFirst();
+        exit(Active."Login Datetime");
+    end;
+
+    [Test]
+    procedure InstallRows_LatestCreatedAt_BeforeSessionLogin()
+    var
+        Row: Record "NC Log";
+        Latest: DateTime;
+    begin
+        Row.FindSet();
+        repeat
+            if Row.SystemCreatedAt > Latest then
+                Latest := Row.SystemCreatedAt;
+        until Row.Next() = 0;
+        if not (Latest < LoginTime()) then
+            Error('latest row %1, login %2', Latest, LoginTime());
+    end;
+
+    [Test]
+    procedure InstallRows_TwoRowsOfOneRoutine_CreatedAtOrder()
+    var
+        Row: Record "NC Log";
+        First: DateTime;
+    begin
+        Row.SetRange(Who, 'A');
+        Row.FindFirst();
+        First := Row.SystemCreatedAt;
+        Row.SetRange(Who, 'A2');
+        Row.FindFirst();
+        if not (First <= Row.SystemCreatedAt) then
+            Error('A %1, A2 %2', First, Row.SystemCreatedAt);
+    end;
+}
+
+codeunit 52922 "NC Refused Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure InstallRows_ModifiedAt_Read()
+    var
+        Row: Record "NC Log";
+        T: DateTime;
+    begin
+        Row.FindFirst();
+        T := Row.SystemModifiedAt;
+    end;
+
+    [Test]
+    procedure InstallRows_RowVersion_Read()
+    var
+        Row: Record "NC Log";
+        V: BigInteger;
+    begin
+        Row.FindFirst();
+        V := Row.SystemRowVersion;
+    end;
+
+    [Test]
+    procedure InstallRows_OneRoutineTable_ModifiedAt_Read()
+    var
+        Row: Record "NC One Log";
+        T: DateTime;
+    begin
+        Row.FindFirst();
+        T := Row.SystemModifiedAt;
     end;
 }
