@@ -320,7 +320,10 @@ impl Session {
     fn error_unarmed(&self, trigger: &str) -> bool {
         let program = &self.engine().program;
         self.singletons.iter().all(|(&object, inst)| {
-            let at = program.objects[object].globals.iter().position(|g| g.name.eq_ignore_ascii_case(trigger));
+            let at = program.objects[object]
+                .globals
+                .iter()
+                .position(|g| g.name.eq_ignore_ascii_case(trigger));
             at.is_none_or(|i| matches!(inst.borrow().globals.get(i), Some(Value::Text(t)) if t.is_empty()))
         })
     }
