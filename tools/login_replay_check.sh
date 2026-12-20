@@ -7,7 +7,7 @@
 # A value with no comparable form ("not comparable") is never imaged, so no start of it is replayed; the check counts it
 # apart from the others. This fails when a pass has a replay that differs from its run (replay vs run), a round trip
 # that differs, or a real login that differs from an earlier one of its key in rows, session state, marks or open
-# writes; and when the run printed no "replay vs run" line at all (the check did not run).
+# writes; and when the run printed no "replay vs run" line at all or every one says 0 checked (the check compared nothing).
 #   tools/login_replay_check.sh VERSION LOGFILE
 set -uo pipefail
 v=${1:?version}; log=${2:?log file}
@@ -25,5 +25,6 @@ awk -v v="$v" '
   END {
     printf "BC %s: replay vs run %d checked, %d differ; round trips differ %d; real logins differing in content %d; not comparable %d (never imaged)\n", v, checked, replay, trips, real, notcmp
     if (!seen) { print "::error::BC " v ": the check printed no \"replay vs run\" line"; exit 1 }
+    if (checked == 0) { print "::error::BC " v ": the check compared no replay (replay vs run: 0 checked in every pass)"; exit 1 }
     if (replay + trips + real > 0) { print "::error::BC " v ": the login replay check found differences"; exit 1 }
   }' "$log"

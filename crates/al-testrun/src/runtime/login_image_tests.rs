@@ -5,8 +5,8 @@
 //! over the stand-in of Microsoft's login (`login_tests::DEP`) and the sources of `login_replay_tests.rs`.
 //!
 //! The two conditions of the maintainer stay in `login_replay_tests.rs` and `login_replay.rs` (content or SHA-256 in the
-//! key, no 64-bit digest; the test codeunit stays in the key). The image adds no key field: `another_test_codeunit_is_another_key`
-//! there still holds with the image on, and the last test here shows the first report line is unchanged by it.
+//! key, no 64-bit digest). The image adds no key field; the key holds the test codeunit only when the login read it
+//! (ADR-073 amendment 2026-12-19; `login_start_tests.rs`), and the last test here shows the first report line is unchanged by it.
 
 use super::login_replay_tests::{
     GAP, GAP_INSTANCES, GAP_MEDIA, GAP_RANDOM, KINDS_INSIDE, MAIN, OPAQUE_INSIDE, Ran, compiled_with, run, run_as,

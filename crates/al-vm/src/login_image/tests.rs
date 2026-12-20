@@ -2,8 +2,9 @@
 //! what the login replay check compares (`Session::state_lines`), plus direct asserts where the render cannot see.
 //!
 //! Conditions of the maintainer (al-runner issue 8211), kept in al-testrun `login_replay.rs`, not here: the key holds
-//! content or SHA-256, never a 64-bit digest; the test codeunit stays in the key. The image holds `Session::test_object`
-//! by value, so an image is only ever thawed into a session of the same test codeunit.
+//! content or SHA-256, never a 64-bit digest. The image does not hold `Session::test_object` (a target keeps its own);
+//! the start's key holds the codeunit only when the login read it (ADR-073 amendment 2026-12-19), so an image is thawed
+//! into a session of another test codeunit when the login never read it.
 
 use super::*;
 use crate::{Engine, Instance, Session};
