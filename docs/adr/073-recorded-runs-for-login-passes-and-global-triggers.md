@@ -536,7 +536,7 @@ differences in the check and identical answers.
 
 ### Amendment (Accepted, 2026-12-19): a login start serves other test codeunits; a set clock start no longer gates
 
-Status of this section: Accepted (supervisor, 2026-12-19), on [al-runner issue 8211](https://github.com/aldevtools/BusinessCentral.AL.Runner/issues/8211).
+Status of this section: accepted by supervisor, 2026-12-19, on [al-runner issue 8211](https://github.com/aldevtools/BusinessCentral.AL.Runner/issues/8211).
 It changes two earlier texts: the 2026-11-25 sentence "The test codeunit stays in the key" and, with it, the maintainer's
 public condition on issue 8211 ("until a repeat across test codeunits is measured on a real app"); and the gate list of
 2026-11-24 ("a stability perturbation or a set clock start").
@@ -598,7 +598,7 @@ change tests and documents only. Every run: cores 0-3, 24 GB memory limit, the c
   attributes but the time: BC 27 0 of 50,034 main-pass tests differ, BC 28 0 of 50,314, BC 29 0 of 50,489, and 0 in every
   smaller pass. Two earlier pairs per version (code before the two commits above) also differ in none (BC 29 50,489,
   BC 28 50,314 and the BC 27 pair).
-- **Condition 3, indirect reads.** By construction (`test_object.rs`, the noting accessor and the two list tests).
+- **Condition 3, indirect reads.** The sources are named above (seven noted readers; three unnoted callers, each with its reason). An unclassified read counts as a read: the object index is a private field of `TestObject` (`test_object.rs`), its only noting reader is `TestObject::get`, which sets the note before it returns the value, and the one way around it, `by_content`, is listed by the tests `unnoted_reads_are_listed` (al-vm) and `unnoted_reads_of_the_test_codeunit_are_listed` (al-testrun), which fail on any new file that calls it.
 - **Condition 4, the nightly check and its memory.** The check run's peak is 9,456 MB (BC 27), 8,719 MB (BC 28) and
   9,823 MB (BC 29). The CI form of the normal run (`--all-versions`, one process, 16 GB limit, 4000 starts, 4096 MB): peak
   10,022 MB with the switch off and 12,060 MB on.
