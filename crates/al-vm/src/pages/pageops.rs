@@ -23,11 +23,13 @@ impl Session {
         }
         match recv.as_deref() {
             Some(Value::TestPage(st)) => {
+                self.card_number_read_ends(st_of(st), method.method() == PageMethod::Filter);
                 self.request_ok_only_step(st_of(st), method, None)?;
                 self.format_procedure_step(st_of(st), method, None)?;
             }
             Some(Value::TestControl(c)) => {
                 let c = control_of(c);
+                self.card_number_read_ends(&c.page, matches!(c.target, ControlTarget::Filter));
                 self.request_ok_only_step(&c.page, method, Some(&c.target))?;
                 self.format_procedure_step(&c.page, method, Some(&c.target))?;
             }
@@ -366,10 +368,6 @@ impl Session {
     }
 
     pub(super) fn test_page_op(&mut self, method: PageOp, st: &St, args: &mut [Value]) -> Result<Value, Signal> {
-        // Taking the `Filter` handle is the step before a SetFilter or GetFilter, not something that happens in between.
-        if method.method() != PageMethod::Filter {
-            self.card_number_read_ends(st);
-        }
         let name = self.refuse_after_request_new(st, method.method())?;
         if method.recv() == PageRecv::TestPart && st.borrow().link_validate_failed {
             // corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last_KeyValidateErrors `last = ok No`, `log-last` empty.

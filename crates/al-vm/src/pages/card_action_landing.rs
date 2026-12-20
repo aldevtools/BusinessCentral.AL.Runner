@@ -220,7 +220,7 @@ impl Session {
     /// `Filter.SetFilter(<field>, ...)` ran on the page: the field is marked, so no landing starts after it (`card_action_start`),
     /// and what an earlier SetFilter left to serve ends (`card_number_read_ends`).
     pub(super) fn note_card_set_filter(&self, st: &St, pos: usize) {
-        self.card_number_read_ends(st);
+        self.card_number_read_ends(st, false);
         let mut s = st.borrow_mut();
         if !s.card_set_filter_fields.iter().any(|(f, _)| *f == pos) {
             s.card_set_filter_fields.push((pos, false));
@@ -284,8 +284,12 @@ impl Session {
     /// Anything the test does on the page after a `Filter.SetFilter` other than the `Filter.GetFilter` that reads it (an action,
     /// a move, a read, a second SetFilter) ends the shape `card_landed_flag_number_read` serves: the cells read the filter text
     /// right after the SetFilter, nothing in between. Called at the top of every TestPage and TestField call but the `Filter`
-    /// handle's (`test_page_op`, the control dispatch).
-    pub(super) fn card_number_read_ends(&self, st: &St) {
+    /// handle's (`page_op`), which pass `true` for the `Filter` handle itself: taking it is the step
+    /// before a SetFilter or GetFilter, not something that happens in between.
+    pub(super) fn card_number_read_ends(&self, st: &St, filter_handle: bool) {
+        if filter_handle {
+            return;
+        }
         let mut s = st.borrow_mut();
         s.card_set_filter_fields
             .iter_mut()

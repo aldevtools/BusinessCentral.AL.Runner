@@ -1422,9 +1422,6 @@ impl Session {
                 ));
             }
         }
-        if !matches!(c.target, ControlTarget::Filter) {
-            self.card_number_read_ends(st);
-        }
         let idx = match &c.target {
             ControlTarget::Control(i) => *i,
             ControlTarget::BuiltIn(name) if matches!(name.as_str(), "Edit" | "View") => {
