@@ -1,0 +1,5 @@
+# key	entry
+# Two install routines of this app write NC Log in the company part. Main refuses a read of SystemCreatedAt of those rows; head serves it.
+NC Tests::InstallRows_LatestCreatedAt_BeforeSessionLogin	ASSUMED install-row-created-at (corpus PR 2395: LTBWSubscriberOrderTests InstallOrder_ThisApp_FiveSubscribersPerCompanyAndPerDatabase pins the latest row time against the session login)
+# Not pinned: the order of two rows of one routine by SystemCreatedAt. A read cannot tell what the test compares, so it is served under the same entry.
+NC Tests::InstallRows_TwoRowsOfOneRoutine_CreatedAtOrder	ASSUMED install-row-created-at (not pinned by corpus PR 2395: named as not covered in the entry text)

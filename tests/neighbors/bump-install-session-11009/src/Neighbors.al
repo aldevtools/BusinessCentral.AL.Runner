@@ -1,0 +1,117 @@
+// Two install routines of this app write "NC Log" in the company part: SystemCreatedAt of those rows is answered
+// (assumption install-row-created-at); SystemModifiedAt and SystemRowVersion of them stay refused (ADR-046 amendment 3).
+table 52900 "NC Log"
+{
+    DataClassification = SystemMetadata;
+    fields { field(1; "No."; Integer) { } field(2; Who; Text[20]) { } }
+    keys { key(PK; "No.") { Clustered = true; } }
+}
+
+codeunit 52910 "NC Install A"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    var
+        Row: Record "NC Log";
+    begin
+        Row."No." := 1;
+        Row.Who := 'A';
+        Row.Insert();
+        Row."No." := 2;
+        Row.Who := 'A2';
+        Row.Insert();
+    end;
+}
+
+codeunit 52911 "NC Install B"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    var
+        Row: Record "NC Log";
+    begin
+        Row."No." := 3;
+        Row.Who := 'B';
+        Row.Insert();
+    end;
+}
+
+codeunit 52920 "NC Tests"
+{
+    Subtype = Test;
+
+    local procedure LoginTime(): DateTime
+    var
+        Active: Record "Active Session";
+    begin
+        Active.SetRange("Session ID", SessionId());
+        Active.FindFirst();
+        exit(Active."Login Datetime");
+    end;
+
+    [Test]
+    procedure InstallRows_LatestCreatedAt_BeforeSessionLogin()
+    var
+        Row: Record "NC Log";
+        Latest: DateTime;
+    begin
+        Row.FindSet();
+        repeat
+            if Row.SystemCreatedAt > Latest then
+                Latest := Row.SystemCreatedAt;
+        until Row.Next() = 0;
+        if not (Latest < LoginTime()) then
+            Error('latest row %1, login %2', Latest, LoginTime());
+    end;
+
+    [Test]
+    procedure InstallRows_TwoRowsOfOneRoutine_CreatedAtOrder()
+    var
+        Row: Record "NC Log";
+        First: DateTime;
+    begin
+        Row.SetRange(Who, 'A');
+        Row.FindFirst();
+        First := Row.SystemCreatedAt;
+        Row.SetRange(Who, 'A2');
+        Row.FindFirst();
+        if not (First <= Row.SystemCreatedAt) then
+            Error('A %1, A2 %2', First, Row.SystemCreatedAt);
+    end;
+
+    [Test]
+    procedure InstallRows_ModifiedAt_Read()
+    var
+        Row: Record "NC Log";
+        T: DateTime;
+    begin
+        Row.FindFirst();
+        T := Row.SystemModifiedAt;
+    end;
+
+    [Test]
+    procedure InstallRows_RowVersion_Read()
+    var
+        Row: Record "NC Log";
+        V: BigInteger;
+    begin
+        Row.FindFirst();
+        V := Row.SystemRowVersion;
+    end;
+
+    [Test]
+    procedure TestWrittenRow_CreatedAt_Read()
+    var
+        Row: Record "NC Log";
+        T: DateTime;
+    begin
+        Row."No." := 9;
+        Row.Who := 'T';
+        Row.Insert();
+        T := Row.SystemCreatedAt;
+        Row.FindLast();
+        T := Row.SystemCreatedAt;
+        if T = 0DT then
+            Error('no time');
+    end;
+}
