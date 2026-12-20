@@ -20,6 +20,8 @@
 use al_builtins::value::RtType;
 use al_ir as ir;
 
+use super::pinned_shape::trace_log_routine;
+
 /// The calls a rendered body makes to procedures (object, routine): the pin compares their bodies too (`routine_text`).
 pub(super) type Callees = Vec<(usize, usize)>;
 
@@ -643,6 +645,25 @@ pub(super) fn callees_with_calls_are(
             .is_some_and(|text| !engine.events.any_subscriber_of(o) && want.iter().any(|w| names.line_is(&text, w)))
             && callees_are(engine, &inner, want, names)
     })
+}
+
+/// As `callees_are`, and a callee may also be the shared trace's Add (`trace_log_routine`).
+pub(super) fn callees_are_or_trace(engine: &crate::Engine, callees: &Callees, want: &[&str], names: &mut Names) -> bool {
+    callees
+        .iter()
+        .all(|c| trace_log_routine(engine, c.0, c.1) || callees_are(engine, &vec![*c], want, names))
+}
+
+/// As `callees_with_calls_are`, and a callee may also be the shared trace's Add (`trace_log_routine`).
+pub(super) fn callees_with_calls_or_trace_are(
+    engine: &crate::Engine,
+    callees: &Callees,
+    want: &[&str],
+    names: &mut Names,
+) -> bool {
+    callees
+        .iter()
+        .all(|c| trace_log_routine(engine, c.0, c.1) || callees_with_calls_are(engine, &vec![*c], want, names))
 }
 
 /// As `callees_are`, and the procedures they call, at any depth, each once: every one reads as one of `want` and its object

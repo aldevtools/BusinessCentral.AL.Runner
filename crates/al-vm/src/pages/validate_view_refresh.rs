@@ -37,7 +37,7 @@
 
 use super::draft::view_filtered_error;
 use super::open::TREE_GROUP;
-use super::pinned_body::{Callees, Names, callees_with_calls_are, page_is, table_is};
+use super::pinned_body::{Callees, Names, callees_with_calls_or_trace_are, page_is, table_is};
 use super::pinned_shape::TestCall;
 use super::validate_view_cells::{Cell, CellPage, Change, Ctl, Row, Step, Tail, Upd};
 use super::*;
@@ -133,7 +133,7 @@ impl Session {
             let (mut callees, mut names) = (Callees::new(), Names::default());
             page_is(&engine, object, want_page, &mut callees, &mut names)
                 && table_is(&engine, table, want_table, &mut callees, &mut names)
-                && callees_with_calls_are(&engine, &callees, want_callees, &mut names)
+                && callees_with_calls_or_trace_are(&engine, &callees, want_callees, &mut names)
         })
     }
 

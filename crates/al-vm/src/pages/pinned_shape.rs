@@ -24,6 +24,7 @@
 //! `list_factbox_new_line.rs`.
 
 use super::*;
+use al_builtins::builtin_id::ids;
 use crate::pages::state::PreviousOnTopRow;
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 
@@ -907,6 +908,18 @@ pub(super) fn codeunit_var_call(program: &ir::Program, object: usize, e: &ir::Ex
 /// text of its codeunit (`text_log_routine`): the log call of the probe pages of corpus:"PG6 RT Trigger Return" and
 /// corpus:"PG6 FL Reopen State".
 pub(super) fn rec_text_log_call(program: &ir::Program, object: usize, e: &ir::Expr) -> bool {
+    rec_log_call(program, object, e, &|callee, routine| text_log_routine(program, callee, routine))
+}
+
+/// As `rec_text_log_call`, and the procedure may also be the shared trace's Add (`trace_log_routine`): the log call of the
+/// pages of corpus:"LT FB Rows"/"LT FB Peek" (LTFBLog.Codeunit.al:61, :89, :99).
+pub(super) fn rec_text_or_trace_log_call(engine: &crate::Engine, object: usize, e: &ir::Expr) -> bool {
+    rec_log_call(&engine.program, object, e, &|callee, routine| {
+        text_log_routine(&engine.program, callee, routine) || trace_log_routine(engine, callee, routine)
+    })
+}
+
+fn rec_log_call(program: &ir::Program, object: usize, e: &ir::Expr, callee_ok: &dyn Fn(usize, usize) -> bool) -> bool {
     fn rec_text(rec: usize, e: &ir::Expr) -> bool {
         match e {
             ir::Expr::Const(_) => true,
@@ -921,7 +934,7 @@ pub(super) fn rec_text_log_call(program: &ir::Program, object: usize, e: &ir::Ex
     };
     codeunit_var_call(program, object, e)
         && matches!(e, ir::Expr::Call { object: callee, routine, args, .. }
-            if text_log_routine(program, *callee, *routine)
+            if callee_ok(*callee, *routine)
                 && args.iter().all(|a| matches!(a, ir::Arg::Value(v) if rec_text(rec, v))))
 }
 
@@ -985,6 +998,67 @@ pub(super) fn text_log_routine(program: &ir::Program, callee: usize, routine: us
             }
             s => same_log(append(s)),
         })
+}
+
+/// Routine `routine` of `callee` is the Add of a trace codeunit that keeps its lines in a list (the shared "SH Trace"/Add,
+/// SHTrace.Codeunit.al): one Text value parameter, one local record variable of a table without a trigger, no return value,
+/// no attribute, and exactly two statements: `<List of [Text] global>.Add(<parameter>)`, then
+/// `if <Boolean global> then begin <local>.<field> := CopyStr(<parameter>, 1, <constant>); <local>.Insert(); end;`. Neither
+/// the codeunit nor the table has a subscriber. What it does to its own list and to a table no page of the pins reads cannot
+/// change what a page shows: the pins that call it are the corpus cases of the issue 11008 (PGORLogH.Codeunit.al:540,
+/// OpenNewTempOnOpenPageRow.al:348, PGR7820Log.Codeunit.al:146, ListValidateViewReads.al:443, LTFBLog.Codeunit.al:136 at corpus
+/// b9d177abd), which have the same asserts as the private log they replaced.
+pub(super) fn trace_log_routine(engine: &crate::Engine, callee: usize, routine: usize) -> bool {
+    let program = &engine.program;
+    let o = &program.objects[callee];
+    let Some(r) = o.routines.get(routine) else {
+        return false;
+    };
+    let plain = o.kind == ir::ObjKind::Codeunit
+        && !o.uncompiled
+        && !r.is_trigger
+        && r.ret.is_none()
+        && r.attributes.is_empty()
+        && r.params == 1
+        && r.by_var == [false]
+        && r.locals.len() == 2
+        && matches!(r.locals[0].ty, RtType::Text(_));
+    let RtType::Record(table, false) = r.locals[1].ty else {
+        return false;
+    };
+    let table = table as usize;
+    let global = |g: usize, want: fn(&RtType) -> bool| o.globals.get(g).is_some_and(|s| want(&s.ty));
+    let param = |e: &ir::Expr| matches!(e.unconverted(), ir::Expr::Load(ir::Place::Local(0)));
+    let int = |a: &ir::Arg, v: i32| matches!(a, ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(i))) if *i == v);
+    let stmts = code_stmts(program, callee, routine);
+    let [ir::Stmt::Expr(ir::Expr::Builtin { id: add, receiver: Some(list), args: add_args, .. }), ir::Stmt::If(cond, then, otherwise)] =
+        stmts.as_slice()
+    else {
+        return false;
+    };
+    let then = without_pos(then);
+    let [ir::Stmt::Assign(ir::Place::Field(base, _), copy), ir::Stmt::Expr(ir::Expr::Builtin { id: insert, receiver: Some(rec), args: insert_args, .. })] =
+        then.as_slice()
+    else {
+        return false;
+    };
+    plain
+        && *add == ids::LIST_ADD_1
+        && matches!(&**list, ir::Arg::Ref(ir::Place::Global(g)) if global(*g, |t| matches!(t, RtType::List(i) if matches!(**i, RtType::Text(_)))))
+        && matches!(add_args.as_slice(), [ir::Arg::Value(e)] if param(e))
+        && matches!(cond, ir::Expr::Load(ir::Place::Global(g)) if global(*g, |t| matches!(t, RtType::Boolean)))
+        && otherwise.is_empty()
+        && matches!(**base, ir::Place::Local(1))
+        && matches!(copy.unconverted(), ir::Expr::Builtin { id, receiver: None, args, .. }
+            if *id == ids::TEXT_COPYSTR_1
+                && matches!(args.as_slice(), [ir::Arg::Value(e), one, ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(_)))]
+                    if param(e) && int(one, 1)))
+        && *insert == ids::RECORD_INSERT_1
+        && matches!(&**rec, ir::Arg::Ref(ir::Place::Local(1)))
+        && insert_args.is_empty()
+        && program.objects.get(table).is_some_and(|t| t.table.is_some() && !t.routines.iter().any(|r| r.is_trigger))
+        && !engine.events.any_subscriber_of(callee)
+        && !engine.events.any_subscriber_of(table)
 }
 
 /// Whether trigger `name` (routine `r`) of page `object` has the body the pages of the close-errors fixtures give it

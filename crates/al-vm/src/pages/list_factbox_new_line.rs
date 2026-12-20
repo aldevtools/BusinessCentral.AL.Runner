@@ -36,7 +36,7 @@
 //! `controls.rs`), `sync_parts_after_host_step` (by `fn_controls.rs`), `factbox_line_after_set_value`
 //! (by `pageops.rs`: a SetValue that raised an error ends the steps).
 
-use super::pinned_shape::{PinnedCode, TestCall, code_stmts, rec_text_log_call};
+use super::pinned_shape::{PinnedCode, TestCall, code_stmts, rec_text_or_trace_log_call};
 use super::*;
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 
@@ -81,7 +81,7 @@ impl Session {
     ///   OnAfterGetCurrRecord (:78-86), its controls fields of Rec without a trigger and with no property but ApplicationArea
     ///   (:74), no other page property, no page extension, no subscriber; its Rec stored, not marked, filtered by the link only;
     /// - each trigger of both pages only calls a log procedure of a codeunit variable with a text of constants and fields of Rec
-    ///   (`rec_text_log_call`; :57, :80, :85, the procedure :99-102);
+    ///   (`rec_text_or_trace_log_call`; :57, :80, :85, the procedure :99-102);
     /// - the table: no property but DataClassification (:14), its own fields without a property (:18-19), one Code field in its
     ///   primary key (:18, :24), no trigger, no procedure, no table extension, no subscriber.
     pub(super) fn factbox_line_pages(&mut self, host: &St) -> Result<Option<(usize, St)>, Signal> {
@@ -156,7 +156,7 @@ impl Session {
                 !stmts.is_empty()
                     && stmts
                         .iter()
-                        .all(|s| matches!(s, ir::Stmt::Expr(e) if rec_text_log_call(program, object, e)))
+                        .all(|s| matches!(s, ir::Stmt::Expr(e) if rec_text_or_trace_log_call(&engine, object, e)))
             })
         };
         // The field controls carry no property but ApplicationArea (:41-42, :74), the repeater none (:39-40); the one part

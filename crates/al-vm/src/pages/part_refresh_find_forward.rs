@@ -8,7 +8,7 @@
 //! Other OnFindRecord parts keep the open read's `=><`: the same rows are read, and Base Application's sales
 //! subforms take this path under Microsoft's tests.
 
-use super::pinned_body::{Callees, Names, callees_are, page_is, table_is};
+use super::pinned_body::{Callees, Names, callees_are_or_trace, page_is, table_is};
 use super::pinned_shape::{NextEnd, PartStep, PinnedEnd, PinnedPart, Reads, TestCall};
 use super::*;
 use al_builtins::page_op::PageMethod;
@@ -288,7 +288,7 @@ impl Session {
             && names.bound('P') == Some(engine.program.objects[part_object].name.as_str())
             && table_is(engine, host_table, HEADER_TABLE, &mut callees, &mut names)
             && table_is(engine, part_table, LINE_TABLE, &mut callees, &mut names)
-            && callees_are(engine, &callees, LOG_ADD, &mut names)
+            && callees_are_or_trace(engine, &callees, LOG_ADD, &mut names)
             && no_update_propagation_both
     }
 
