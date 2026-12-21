@@ -1157,3 +1157,30 @@ fn a_row_after_an_exit_on_the_dependency_flag_is_refused_in_the_other_company() 
         "{o:?}"
     );
 }
+
+// A report column whose source call raises an error on a record of another company is refused; the same call on the session
+// company's record is wrapped (ColumnSourceErrors.al, corpus PR 2404, and `report-column-source-error`: no cell measures
+// a record moved to another company, so the error keeps main's refusal). The neighbor apps cannot declare a second company.
+#[test]
+fn a_column_error_on_a_record_of_another_company_is_refused() {
+    let src = COMPANY_TABLE.to_string() + "
+        table 60810 ColRow { fields { field(1; Id; Integer) { } field(2; Data; Blob) { } } }
+        report 60811 ColRep { UseRequestPage = false;
+            dataset { dataitem(Row; ColRow) { column(Id; Row.Id) { } column(Fail; Take(Row.Id)) { } } }
+            var Mode: Integer;
+            procedure SetMode(NewMode: Integer) begin Mode := NewMode; end;
+            procedure Take(I: Integer): Text var Other: Record ColRow; begin
+                if Mode = 1 then Other.ChangeCompany('My Company');
+                Other.Get(999); exit('x'); end; }
+        codeunit 60812 T { Subtype = Test;
+            [Test] procedure SessionCompany() var R: Record ColRow; Rep: Report ColRep; O: OutStream; begin
+                R.Id := 1; R.Insert(); R.Data.CreateOutStream(O); Rep.SetMode(0);
+                asserterror Rep.SaveAs('', ReportFormat::Xml, O);
+                if StrPos(GetLastErrorText(), 'The SourceExpr for report control') <> 1 then Error('%1', GetLastErrorText()); end;
+            [Test] procedure OtherCompany() var R: Record ColRow; Rep: Report ColRep; O: OutStream; begin
+                R.Id := 1; R.Insert(); R.Data.CreateOutStream(O); Rep.SetMode(1);
+                Rep.SaveAs('', ReportFormat::Xml, O); end; }";
+    let o = outcomes(&src);
+    assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
+    assert!(matches!(&o[1].1, Outcome::NotRun(_)), "{o:?}");
+}

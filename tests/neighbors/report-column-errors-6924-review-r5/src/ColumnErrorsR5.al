@@ -200,11 +200,6 @@ report 64402 "RC5 Report"
                 end;
             10:
                 Scoped();
-            11:
-                begin
-                    Other.ChangeCompany('RC5 Other Company');
-                    Other.Get(999);
-                end;
             12:
                 begin
                     Other.Id := 2;
@@ -417,12 +412,6 @@ codeunit 64403 "RC5 Tests"
     end;
 
     [Test]
-    procedure Report_GetMissingInOtherCompany()
-    begin
-        Check(1, 11);
-    end;
-
-    [Test]
     procedure Report_RenameToExistingKey()
     begin
         Check(1, 12);
@@ -476,13 +465,7 @@ codeunit 64403 "RC5 Tests"
         Row: Record "RC5 Row";
         TempBlob: Codeunit "Temp Blob";
         OutStr: OutStream;
-        Company: Record Company;
     begin
-        if Mode = 11 then
-            if not Company.Get('RC5 Other Company') then begin
-                Company.Name := 'RC5 Other Company';
-                Company.Insert();
-            end;
         Row.DeleteAll();
         Row.Init();
         Row.Id := 1;
