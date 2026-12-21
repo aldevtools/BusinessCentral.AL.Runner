@@ -153,6 +153,9 @@ impl Session {
                 .and_then(|c| self.measured_step_fate(&key, c, by));
             match fate {
                 Some(Fate::Keep) => {
+                    if let Some(c) = self.sequences_changed.get_mut(&key) {
+                        c.kept_by_asserterror = true;
+                    }
                     self.access_notes.held.insert(key.clone());
                 }
                 Some(Fate::Undo) => {
