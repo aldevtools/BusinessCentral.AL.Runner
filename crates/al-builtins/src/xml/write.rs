@@ -84,7 +84,7 @@ pub(super) struct Unwritable {
     /// What was written before the node that holds it.
     pub(super) written: String,
     /// What was written up to the start of the value that holds it, markup before the value included, in the places 77583 and
-    /// 77586 measured (corpus PR 1867, XmlWriteToStreamWriters.al:155, XmlWriteToStreamReceivers.al:296-:418), with that place:
+    /// 77586 measured (XmlWriteToStreamWriters.al:155, XmlWriteToStreamReceivers.al:296-:418), with that place:
     /// the value of a text, CDATA or comment inside an element or written on its own, of a processing instruction on its own,
     /// beside the root or one level down with no text before it, of the first attribute of an element, or of the second
     /// attribute of the element written on its own, where the element and the attributes have no namespace or prefix
@@ -315,7 +315,7 @@ impl Writer {
                 ns,
                 attrs,
                 children,
-                open,
+                end_tag,
                 ..
             } => Plan::Element {
                 prefix: prefix.clone(),
@@ -323,7 +323,7 @@ impl Writer {
                 ns: ns.clone(),
                 attrs: attrs.clone(),
                 children: children.clone(),
-                open: *open,
+                open: *end_tag != EndTag::No,
             },
             XData::Text(t) => {
                 let mut s = String::new();
@@ -355,7 +355,7 @@ impl Writer {
                 args,
             } => {
                 if !*ready {
-                    // A type made without a subset (xml/xml/P104WriteDocType.al:146..157,
+                    // A type made without a subset (corpus:"LT P104 Write DocType"/P104_Text_Detached,
                     // corpus:"LT P104 DocType Create" `doc1`..`doc3`): `<!DOCTYPE r >` for a name only, `<!DOCTYPE r PUBLIC "pub" "sys">`
                     // with a public identifier. An empty public identifier with Create(Name, Public[, System]) is not pinned.
                     if *args == 1 {
@@ -528,7 +528,7 @@ impl Writer {
                 } else if let Some(p) = scope_prefix(&self.scope, ans) {
                     p
                 } else if ap.is_empty() && outermost && eff.is_empty() {
-                    // The writer makes up `p1` and declares it after the attributes (corpus:"LT XmT Attributes"/Collection_Set Collection_Set
+                    // The writer makes up `p1` and declares it after the attributes (corpus:"LT XmT Attributes"/Collection_Set
                     // `<e a="2" p1:a="3" xmlns:p1="urn:x" />`; Attribute_PrefixNumbering). A number that is taken is not pinned.
                     let made = format!("p{}", bound.len());
                     if mapped(&self.scope, &made).is_some() {
@@ -604,8 +604,8 @@ pub(super) fn serialize(h: &Handle) -> Result<String, Signal> {
 }
 
 /// An attribute written on its own: `name="value"` with the value escaped as in an element
-/// (corpus:"LT P97 Attr WriteTo"/WriteTo_Text_Kinds WriteTo_Text_Kinds `t1`..`t4`, `t9`, `t10`, `newline_tab`;
-/// corpus:"LT P97 Attr WriteTo"/WriteTo_Detached_And_Removed WriteTo_Detached_And_Removed, attached and removed alike; corpus:"LT XmT Attributes"/Attribute_Create Attribute_Create). A namespace
+/// (corpus:"LT P97 Attr WriteTo"/WriteTo_Text_Kinds `t1`..`t4`, `t9`, `t10`, `newline_tab`;
+/// corpus:"LT P97 Attr WriteTo"/WriteTo_Detached_And_Removed, attached and removed alike; corpus:"LT XmT Attributes"/Attribute_Create). A namespace
 /// declaration is `xmlns:prefix="uri"` (`t7`); a detached attribute with a namespace and no prefix gets `p0` (`t5`, `t6`,
 /// `t8`). Other namespaced shapes (a prefix of its own, attached to an element, `xmlns="uri"`) are not pinned. `None` for a
 /// node that is no attribute.
@@ -727,7 +727,7 @@ fn write_tree(h: &Handle, w: &mut Writer) -> Result<(), Signal> {
             }) {
                 Some(s) => {
                     // A line end read right after the document's own declaration (one that names an encoding) is written on a
-                    // line of its own: the declaration ends its line first (corpus:"LT XmT Doc ReadWrite"/WriteTo_OutStream_RoundTrip WriteTo_OutStream_RoundTrip `reread_out`).
+                    // line of its own: the declaration ends its line first (corpus:"LT XmT Doc ReadWrite"/WriteTo_OutStream_RoundTrip `reread_out`).
                     // Other white space there is written as before.
                     if i == 0 && has_decl && s == "\n" {
                         w.push_text("\n");

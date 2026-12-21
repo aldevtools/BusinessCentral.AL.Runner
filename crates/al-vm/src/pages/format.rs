@@ -1841,6 +1841,9 @@ impl Session {
             ir::ControlKind::Group | ir::ControlKind::CueGroup | ir::ControlKind::Part | ir::ControlKind::Action
         ) {
             self.prop_bool_now(st, idx, "visible", true)?
+        } else if let Some(row_state) = self.cue_part_field_visible(st, idx)? {
+            // A field in a cuegroup of a CardPart on BC 29 shows the row's state (`cue_part_visible.rs`).
+            row_state
         } else if self.visible_reads_row(st, idx) {
             // A field control bound to no field of the source table whose own Visible names a field of the record reads Yes
             // on a Card, whatever the row holds (al-runner issue 8660, pages/controls/VisibleExpressionSource.al). On a route
