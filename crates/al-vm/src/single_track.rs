@@ -543,6 +543,9 @@ pub struct MovedSingles {
     temp_release: Rc<RefCell<Vec<u64>>>,
     /// The manual bindings of single instances (and of codeunits they hold), oldest first.
     bindings: Vec<crate::dispatch::Binding>,
+    /// Those of `bindings` the earlier session's login left ([`Session::note_login_end`]): in the session they move to, the
+    /// single instances they bind replace the ones its own login made, so they are its login's bindings.
+    login_bindings: Vec<std::rc::Weak<RefCell<Instance>>>,
     /// The single instances' `Execute` check state, see [`Session::adopt_single_instances`].
     unclaimed: HashSet<usize>,
 }
@@ -586,8 +589,14 @@ impl Session {
                 bound_in: None,
             })
             .collect();
+        let login_bindings = (bindings.iter())
+            .map(|b| &b.instance)
+            .filter(|i| self.events.login_bindings.iter().any(|l| std::rc::Weak::ptr_eq(i, l)))
+            .cloned()
+            .collect();
         MovedSingles {
             bindings,
+            login_bindings,
             singletons: std::mem::take(&mut self.singletons),
             temps: std::mem::take(&mut self.temps),
             relation_field_no_stored: std::mem::take(&mut self.relation_field_no_stored),
@@ -622,6 +631,11 @@ impl Session {
         self.singles_unclaimed.extend(moved.singletons.keys().copied());
         self.singletons.extend(moved.singletons);
         self.events.bindings.splice(0..0, moved.bindings);
+        // The carried instances stand in the place of this session's own login ones (an `only_login_bindings` check
+        // compares the live bindings with the login's, in order): the login's handles of the moved bindings come first
+        // (corpus:"CCA Own Area Tests", CaptionClassOwnArea.al:226, run after codeunit 62357 in BC's order).
+        self.events.login_bindings.retain(|l| l.strong_count() > 0);
+        self.events.login_bindings.splice(0..0, moved.login_bindings);
         self.sync_active_instances();
     }
 
