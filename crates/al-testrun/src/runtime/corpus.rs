@@ -1631,40 +1631,36 @@ impl CorpusRuntime {
                 let after = before.map(|(_, _, leg, c)| (After::new(&engine, lowered, c, units[k].oi, *leg), c));
                 if let Some((after, c)) = after.filter(|(a, _)| a.read(&r)) {
                     let storage = after.read_storage(&r);
-                    let refused = after.outside_refusal(&r);
-                    match refused {
-                        Some(super::carry_after::Refused::All(why)) => {
-                            if let Ok(done) = &mut r.result {
-                                refuse_all(&mut done.0, why);
-                            }
+                    // A refusal of every test ends the run; else the codeunit runs again from what the carry left, and the
+                    // tests a refusal of some tests names are judged again on that run.
+                    if let Some(all @ super::carry_after::Refused::All(_)) = after.outside_refusal(&r) {
+                        if let Ok(done) = &mut r.result {
+                            all.apply(&mut done.0);
                         }
-                        // None, or a refusal of some tests: the codeunit runs again from what the carry left, and the
-                        // refused tests are judged again on that run.
-                        _ => {
-                            // The run again is the one reported, so `--explain` names its site.
-                            let (si, id) = (units[k].si, units[k].id);
-                            let mut observe = |name: &str, _: &Outcome, seen: &Observed| {
-                                details.insert((si, id, name.to_lowercase()), observed_detail(lowered, seen));
-                            };
-                            let trace: Option<&mut Observer> = opts.trace.then_some(&mut observe);
-                            r = run_unit(&engine, lowered, c.baseline.as_ref(), &units[k], trace, limit);
-                            if let (Some(refused), Ok(done)) = (after.refused(&r), &mut r.result) {
-                                refused.apply(&mut done.0);
-                            }
-                            after.mark_read(&mut r);
-                            r.note_carry(at, None);
-                            chain_report.reruns.push(super::ChainEntry {
-                                id,
-                                name: lowered.program.objects[units[k].oi].name.clone(),
-                                why: if storage {
-                                    super::RerunWhy::ReachesCarriedStorage
-                                } else {
-                                    super::RerunWhy::ReadCarriedTable
-                                },
-                                took: r.took,
-                                left: false,
-                            });
+                    } else {
+                        // The run again is the one reported, so `--explain` names its site.
+                        let (si, id) = (units[k].si, units[k].id);
+                        let mut observe = |name: &str, _: &Outcome, seen: &Observed| {
+                            details.insert((si, id, name.to_lowercase()), observed_detail(lowered, seen));
+                        };
+                        let trace: Option<&mut Observer> = opts.trace.then_some(&mut observe);
+                        r = run_unit(&engine, lowered, c.baseline.as_ref(), &units[k], trace, limit);
+                        if let (Some(refused), Ok(done)) = (after.refused(&r), &mut r.result) {
+                            refused.apply(&mut done.0);
                         }
+                        after.mark_read(&mut r);
+                        r.note_carry(at, None);
+                        chain_report.reruns.push(super::ChainEntry {
+                            id,
+                            name: lowered.program.objects[units[k].oi].name.clone(),
+                            why: if storage {
+                                super::RerunWhy::ReachesCarriedStorage
+                            } else {
+                                super::RerunWhy::ReadCarriedTable
+                            },
+                            took: r.took,
+                            left: false,
+                        });
                     }
                 }
                 slots[k] = Some(r);

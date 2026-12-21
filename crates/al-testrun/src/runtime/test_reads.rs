@@ -42,6 +42,32 @@ impl PerTest {
         }
     }
 
+    /// Notes what the run read before its first test, taken from `session`'s counted calls (which stay counted) and
+    /// `leak_hits`: the OnRun trigger and the counted runner steps reach every test.
+    pub(super) fn note_before_tests(&mut self, session: &mut al_vm::Session, leak_hits: &BTreeSet<u32>) {
+        let calls = session.take_storage_calls();
+        session.add_storage_calls(&calls);
+        self.note_before(Reads {
+            calls,
+            tables: leak_hits.clone(),
+        });
+    }
+
+    /// Ends the counting of test `name`: its own calls are taken from `session` and noted with `tables` (the tables of the
+    /// carry it read or wrote), and the calls of the earlier tests (`earlier_calls`) and its own are counted again.
+    pub(super) fn note_test_calls(
+        &mut self,
+        session: &mut al_vm::Session,
+        name: &str,
+        earlier_calls: &al_vm::StorageCalls,
+        tables: BTreeSet<u32>,
+    ) {
+        let calls = session.take_storage_calls();
+        session.add_storage_calls(earlier_calls);
+        session.add_storage_calls(&calls);
+        self.note_test(name, Reads { calls, tables });
+    }
+
     /// What the run read before its first test.
     pub(super) fn before(&self) -> &Reads {
         &self.before

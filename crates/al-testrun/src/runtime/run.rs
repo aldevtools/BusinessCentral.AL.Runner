@@ -8,7 +8,6 @@ use super::held_login::{
     self, LoginPlan, carried_company_open, held_reads, in_own_session, later_runner_marks, login_once_on_hub,
     login_rows_as_held, own_session_id, thaw_held,
 };
-use super::test_reads::Reads;
 use super::written::{ReachIndex, test_reach_facts};
 use super::*;
 // What a reader of a table a skipped install holds on assumption gets (`blocked.rs` `Assumed`).
@@ -1055,36 +1054,17 @@ fn run_codeunit_inner(
         let mut data_driven_rows: Vec<usize> = Vec::new();
         let mut cases_ok = true;
         // What the OnRun trigger and the counted runner steps before the first test read: it reaches every test.
-        let before_tests = session.take_storage_calls();
-        session.add_storage_calls(&before_tests);
-        scratch.per_test.note_before(Reads {
-            calls: before_tests,
-            tables: scratch.leak_hits.clone(),
-        });
+        scratch.per_test.note_before_tests(session, &scratch.leak_hits);
         while let Some(item) = queue.pop_front() {
             let r = item.routine;
             let name = item.name;
             if matches!(item.step, data_driven::Step::Source) {
-                match data_driven::list(session, lowered, object, r, &name) {
-                    data_driven::Listed::Items(items) => {
-                        for it in items.into_iter().rev() {
-                            queue.push_front(it);
-                        }
-                    }
-                    data_driven::Listed::SessionEnds => {
-                        data_driven::end_session(&mut out, &data_driven_rows, &mut queue, r, &obj.routines)
-                    }
+                if data_driven::expand_source(session, lowered, object, r, &name, &mut queue) {
+                    data_driven::end_session(&mut out, &data_driven_rows, &mut queue, r, &obj.routines);
                 }
                 continue;
             }
-            let decided = match &item.step {
-                data_driven::Step::Decided(o) => Some(o.clone()),
-                _ => None,
-            };
-            let case = match item.step {
-                data_driven::Step::Case { source, index, id } => Some((source, index, id)),
-                _ => None,
-            };
+            let (decided, case) = item.step.into_decided_and_case();
             if !matches!((&case, &decided), (None, None)) {
                 data_driven_rows.push(out.len());
             }
@@ -1409,20 +1389,14 @@ fn run_codeunit_inner(
                 }
             };
             session.store_mut().watch(Default::default());
-            let own_calls = session.take_storage_calls();
-            session.add_storage_calls(&earlier_calls);
-            session.add_storage_calls(&own_calls);
-            scratch.per_test.note_test(
-                &name,
-                Reads {
-                    calls: own_calls,
-                    tables: if began {
-                        leak.intersection(&touched).copied().collect()
-                    } else {
-                        Default::default()
-                    },
-                },
-            );
+            let carry_tables = if began {
+                leak.intersection(&touched).copied().collect()
+            } else {
+                Default::default()
+            };
+            scratch
+                .per_test
+                .note_test_calls(session, &name, &earlier_calls, carry_tables);
             let hit_time_limit = began && matches!(&outcome, Outcome::NotRun(m) if is_time_limit(m));
             // ADR-083 decisions 1 and 2: the refused steps this test ran after. An earlier test refused before it started
             // or while it ran (or a runner step around it), and install code that did not run to its end and wrote a table
