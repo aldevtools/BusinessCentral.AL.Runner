@@ -149,7 +149,7 @@ impl Session {
                 by_key(&s.pk).map(|row| PartRead::Row { row, stands: false })
             }
             ([s], []) if s.kind == TxWriteKind::Delete && standing.is_some() => {
-                Some(PartRead::Gone).filter(|_| !Self::same_key(&s.pk, &stand_pk))
+                (!Self::same_key(&s.pk, &stand_pk)).then_some(PartRead::Gone)
             }
             ([s], []) if s.kind == TxWriteKind::Delete => {
                 // The row before the one that went, else the first.
