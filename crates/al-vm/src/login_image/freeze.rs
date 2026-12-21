@@ -421,7 +421,13 @@ impl<'a> Walker<'a> {
                 Ok(_) => node(self, Holder::DotNet(d.clone())),
                 Err(_) => Err(never(path, "DotNet object of the .NET process")),
             },
-            Value::TestPage(_) => Err(never(path, "TestPage")),
+            // A declared TestPage no call touched, held by a login-created SingleInstance codeunit: corpus
+            // FailedInsertDatabaseHookEffects.al:89 (the single, which the login's inserts instantiate) and :98 (its TestPage), and
+            // corpus:"LGN RF Hub"/RF_Hub_Rows (LgnRunnerSessionsFill.al:392-393, the hub codeunit reads the login's single).
+            // A page that was opened, trapped, shared or changed in any other way stays refused as before.
+            Value::TestPage(h) => crate::pages::state::never_opened(h)
+                .map(Frozen::ClosedPage)
+                .ok_or_else(|| never(path, "TestPage")),
             Value::TestControl(_) => Err(never(path, "TestControl")),
             Value::SqlCount(_) => Err(never(path, "SQL counter value")),
             Value::PlaceholderSize(..) => Err(never(path, "byte size of a placeholder report output")),
