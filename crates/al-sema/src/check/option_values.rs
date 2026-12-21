@@ -3,18 +3,25 @@
 //! a `CalcFormula` where-condition, a `TableRelation` if-condition (a field of the table itself) and a `TableRelation`
 //! where-condition (a field of the related table). Entry point: `al_option_value_places`.
 //!
-//! Measured with alc 30 on the symbols of BC 27.5, 28.5 and 29.0 (the same answer on all three; the table is in the hand-off
-//! `al0383-11027.md`), for the five places above and Option and Enum fields: corpus must-not-compile 2276 (qualified enum value,
-//! AL0132), 2277 (bare enum value, SubPageLink), 3109 (option const and filter, CalcFormula), corpus pull request 2416 (5764 and
-//! 5765, TableRelation if). The rule:
-//! - Option field: a member name (bare or quoted, any case) must equal one of the members; the blank `" "` and the nameless
-//!   `""` are two members, each matched by its own text; an ordinal must be 0 up to the member count minus 1 (`-1` is refused).
-//! - Enum field: a member name (any case) must be a value of the enum (`" "` too, matched exactly); an ordinal is never
-//!   judged (alc takes `7` on a two-value enum); a qualified `Enum::Member` is judged against the named enum, AL0132.
-//! - `filter(..)` is judged piece by piece: pieces split at `|`, `&` and `..`, an operator `<>` taken off a piece.
+//! Measured with each supported compiler on its own symbols: alc 16.2 with BC 27.5, alc 17.0 with BC 28.5 and alc 18.0 with
+//! BC 29.0. The three gave the same answer for every cell, in all five places. Pins: corpus must-not-compile 2276 (qualified
+//! enum value, AL0132), 2277 (bare enum value, SubPageLink), 3109 (option const and filter, CalcFormula), corpus pull request
+//! 2416 (5764 and 5765, TableRelation if); every other cell is a local run of the probe matrix in the pull request body. The rule:
+//! - Operands: `filter(..)` is cut at `|`, `&` and `..` outside quotes of both kinds (`scan::filter_operands`), an operator `<>`
+//!   is taken off an operand; a `const(..)` is one operand. A double-quoted operand is a name, also `"1"` and `"A|B"`; a
+//!   single-quoted operand is a text literal that alc does not judge (`const('Z')` is AL0204).
+//! - Option field: a name (any case) must equal a member; the blank `" "` and the nameless `""` are two members, each matched by
+//!   its own text; a bare whole number up to 2147483647 (leading zeros allowed, as written) must be 0 up to the member count
+//!   minus 1 (`-1` is refused, `-0` is 0); a larger number is a syntax error (AL0103), not judged here.
+//! - Enum field: a name (any case) must be a value of the enum (`" "` too, matched exactly); an ordinal is never judged
+//!   (alc takes `7` on a two-value enum).
+//! - A qualified `Enum::Member` operand on an Enum field is judged against the named enum alone (AL0132), at every position,
+//!   whatever the field's enum is (workspace, extended or from a dependency).
+//! - A `TableRelation` where-condition names a field of the table the relation binds: `Workspace::relation_path_target`, as
+//!   lowering binds it (a host of a namespace does not reach a table of another namespace without a using, alc: AL0185).
 //!
-//! What no run measured is left alone, as on main: other operators and wildcards, a single-quoted literal, an empty `const()`,
-//! `""` on an enum, a quoted number, an enum with extensions or from a dependency app.
+//! What no run measured is left alone, as on main: other operators and wildcards, an empty `const()`, `""` on an enum, other
+//! blank text, an enum with extensions or from a dependency app as the judged enum, a field of another type.
 
 use super::*;
 use crate::members::FieldInfo;
@@ -27,79 +34,58 @@ pub(crate) enum ValueKind {
     Filter,
 }
 
-/// One value of a `const(..)` or of one piece of a `filter(..)`.
+/// One operand of a `const(..)` or of a `filter(..)`.
 #[derive(Debug, PartialEq, Eq)]
 enum Piece {
-    /// A bare or quoted member name, unquoted.
+    /// A bare or double-quoted member name, unquoted (a quoted number is a name too).
     Name(String),
-    /// A whole number as written.
-    Ordinal(String),
+    /// A bare whole number, as written, and its value.
+    Ordinal(String, i64),
     /// `Enum::Member`, both unquoted.
     Qualified(String, String),
 }
 
-/// The pieces of the text between the parentheses of a `const(..)` or `filter(..)`; a piece no run measured is left out.
+/// The pieces of the text between the parentheses of a `const(..)` or `filter(..)`; an operand no run measured is left out.
 fn pieces(kind: ValueKind, raw: &str) -> Vec<Piece> {
-    let raw = raw.trim();
-    if raw.len() >= 10 && raw[..10].eq_ignore_ascii_case("database::") {
-        return Vec::new();
-    }
-    if let Some((e, m)) = crate::pages::qualified_enum_value(raw) {
-        return vec![Piece::Qualified(e, m)];
-    }
-    let texts: Vec<&str> = match kind {
+    match kind {
         ValueKind::Const => vec![raw],
-        ValueKind::Filter => split_filter(raw),
-    };
-    texts.into_iter().filter_map(piece).collect()
+        ValueKind::Filter => crate::scan::filter_operands(raw),
+    }
+    .into_iter()
+    .filter_map(piece)
+    .collect()
 }
 
-/// `A|B`, `A..B`, `<>A&<>B` cut at `|`, `&` and `..` outside double quotes.
-fn split_filter(raw: &str) -> Vec<&str> {
-    let (mut out, mut start, mut quote) = (Vec::new(), 0, false);
-    let b = raw.as_bytes();
-    let mut i = 0;
-    while i < b.len() {
-        match b[i] {
-            b'"' => quote = !quote,
-            b'|' | b'&' if !quote => {
-                out.push(&raw[start..i]);
-                start = i + 1;
-            }
-            b'.' if !quote && b.get(i + 1) == Some(&b'.') => {
-                out.push(&raw[start..i]);
-                start = i + 2;
-                i += 1;
-            }
-            _ => {}
-        }
-        i += 1;
-    }
-    out.push(&raw[start..]);
-    out
-}
+/// The largest whole number alc reads (`2147483648` is AL0103, not AL0383).
+const MAX_ORDINAL: i64 = i32::MAX as i64;
 
 fn piece(text: &str) -> Option<Piece> {
     let t = text.trim();
     let t = t.strip_prefix("<>").map_or(t, str::trim);
-    let ident = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_alphanumeric() || c == '_');
-    let digits = |s: &str| !s.is_empty() && s.len() <= 9 && s.chars().all(|c| c.is_ascii_digit());
+    if t.get(..10).is_some_and(|head| head.eq_ignore_ascii_case("database::")) {
+        return None;
+    }
+    // A single-quoted operand is a text literal that alc does not judge (`filter('A|Z')`, `const('Z')` is AL0204).
+    if t.is_empty() || t.starts_with('\'') {
+        return None;
+    }
+    if let Some((e, m)) = crate::pages::qualified_enum_value(t) {
+        return Some(Piece::Qualified(e, m));
+    }
     if t.len() >= 2 && t.starts_with('"') && t.ends_with('"') && !t[1..t.len() - 1].contains('"') {
         let inner = &t[1..t.len() - 1];
-        // `""` and `" "` are members of an option; a quoted number, or other blank text, was not measured.
+        // `""` and `" "` are members of an option; other blank text was not measured.
         let blank = inner.is_empty() || inner == " ";
-        return (blank || !(digits(inner) || inner.trim().is_empty())).then(|| Piece::Name(unquote_double(t)));
+        return (blank || !inner.trim().is_empty()).then(|| Piece::Name(unquote_double(t)));
     }
-    if digits(t) && (t == "0" || !t.starts_with('0')) {
-        return Some(Piece::Ordinal(t.to_string()));
+    let digits = t.strip_prefix('-').unwrap_or(t);
+    if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
+        let magnitude: i64 = digits.parse().ok().filter(|v| *v <= MAX_ORDINAL)?;
+        let value = if t.starts_with('-') { -magnitude } else { magnitude };
+        return Some(Piece::Ordinal(t.to_string(), value));
     }
-    if let Some(n) = t.strip_prefix('-')
-        && digits(n)
-        && !n.starts_with('0')
-    {
-        return Some(Piece::Ordinal(t.to_string()));
-    }
-    (ident(t) && !t.chars().all(|c| c.is_ascii_digit())).then(|| Piece::Name(t.to_string()))
+    let ident = t.chars().all(|c| c.is_alphanumeric() || c == '_') && !t.starts_with(|c: char| c.is_ascii_digit());
+    ident.then(|| Piece::Name(t.to_string()))
 }
 
 /// Where a diagnostic goes: the object's file and the offset of the property's section or field.
@@ -127,6 +113,9 @@ impl<'a> Checker<'a> {
             )
         };
         let mut out = Vec::new();
+        if !matches!(&field.ty, Ty::Enum(_)) && !matches!(&field.ty, Ty::Option(m) if !m.is_empty()) {
+            return out;
+        }
         for p in pieces(kind, raw) {
             match (&field.ty, p) {
                 (Ty::Option(members), Piece::Name(n)) if !members.is_empty() => {
@@ -134,9 +123,9 @@ impl<'a> Checker<'a> {
                         out.push(not_defined(&n));
                     }
                 }
-                (Ty::Option(members), Piece::Ordinal(o)) if !members.is_empty() => {
-                    if o.starts_with('-') || o.parse::<usize>().is_ok_and(|v| v >= members.len()) {
-                        out.push(not_defined(&o));
+                (Ty::Option(members), Piece::Ordinal(text, v)) if !members.is_empty() => {
+                    if v < 0 || v as usize >= members.len() {
+                        out.push(not_defined(&text));
                     }
                 }
                 (Ty::Enum(enum_name), Piece::Name(n)) => {
@@ -199,18 +188,6 @@ impl<'a> Checker<'a> {
         let f = self.members[ti].field(name)?.clone();
         let file = self.ws.objects[f.declared_in.unwrap_or(ti)].file;
         Some((f, file))
-    }
-
-    /// The table a relation or formula source `path` names (a table, or with `with_field` a table and its field).
-    fn source_table_of(&self, file: usize, path: &[String], with_field: bool) -> Option<usize> {
-        [path.len(), path.len().saturating_sub(1)]
-            .into_iter()
-            .take(if with_field { 2 } else { 1 })
-            .filter(|n| *n > 0)
-            .find_map(|n| match self.ws.resolve_ref(file, ObjKind::Table, &path[..n]) {
-                Resolution::Found(i) => Some(i),
-                _ => None,
-            })
     }
 
     /// The rule for every place of object `oi` that names an option or enum value: the `SubPageLink` of a part of a page and the
@@ -314,7 +291,11 @@ impl<'a> Checker<'a> {
                     self.al_option_value(site, &field, field_file, kind, &arm.condition_raw[i]);
                 }
             }
-            let Some(ti) = self.source_table_of(site.file, &arm.path, true) else {
+            let Some(ti) = (match self.ws.relation_path_target(site.file, &arm.path) {
+                Some((t, None)) => Some(t),
+                Some((t, Some(name))) => self.members[t].field(name).map(|_| t),
+                None => None,
+            }) else {
                 continue;
             };
             for w in arm.wheres.iter().flatten() {
@@ -337,7 +318,8 @@ impl<'a> Checker<'a> {
         let Ok(formula) = crate::calcformula::parse(text) else {
             return;
         };
-        let Some(ti) = self.source_table_of(site.file, &formula.table_path, false) else {
+        // As lowering resolves a CalcFormula source (lower/tables.rs).
+        let Resolution::Found(ti) = self.ws.resolve_ref(site.file, ObjKind::Table, &formula.table_path) else {
             return;
         };
         for c in &formula.conds {

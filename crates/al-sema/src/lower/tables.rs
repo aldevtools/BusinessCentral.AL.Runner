@@ -219,19 +219,12 @@ impl Lowerer<'_> {
                 });
             }
             // The whole path names a table, or all but the last part do and the last is a field.
-            let resolve = |parts: &[String]| match self.ws.resolve_relation_target(file, ObjKind::Table, parts) {
-                Resolution::Found(t) => Some(t),
-                _ => None,
-            };
-            let (table, field) = match resolve(&a.path) {
-                Some(t) => (Some(t), None),
-                None if a.path.len() > 1 => match resolve(&a.path[..a.path.len() - 1]) {
-                    Some(t) => match field_pos(&self.members[t], &a.path[a.path.len() - 1]) {
-                        Some(p) => (Some(t), Some(p)),
-                        None => return Vec::new(),
-                    },
-                    None => (None, None),
+            let (table, field) = match self.ws.relation_path_target(file, &a.path) {
+                Some((t, Some(name))) => match field_pos(&self.members[t], name) {
+                    Some(p) => (Some(t), Some(p)),
+                    None => return Vec::new(),
                 },
+                Some((t, None)) => (Some(t), None),
                 None => (None, None),
             };
             // A relation onto SystemRowVersion relates to the primary key instead (BC encodes

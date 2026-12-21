@@ -7,10 +7,10 @@
 
 use super::*;
 
-const OPT: &str = "OptionMembers = A,B,C;";
+pub(super) const OPT: &str = "OptionMembers = A,B,C;";
 
 /// `(code, text)` of the AL0383 and AL0132 diagnostics of `files`, sorted.
-fn findings(files: &[&str]) -> Vec<String> {
+pub(super) fn findings(files: &[&str]) -> Vec<String> {
     let ws = load(files);
     let m = crate::members::build(&ws);
     let r = crate::check::check(&ws, &m, &Catalog::load());
@@ -24,12 +24,12 @@ fn findings(files: &[&str]) -> Vec<String> {
     v
 }
 
-fn bad(member: &str) -> String {
+pub(super) fn bad(member: &str) -> String {
     format!("AL0383: The option value '{member}' is not defined on field 'Kind'.")
 }
 
 /// The source table `T` (field `Kind` of type `ty` with `props`) and `host`, one object that names `Kind` with `rhs`.
-fn files(place: &str, ty: &str, props: &str, rhs: &str) -> Vec<String> {
+pub(super) fn files(place: &str, ty: &str, props: &str, rhs: &str) -> Vec<String> {
     let t = format!(
         "table 50000 T {{ fields {{ field(1; Id; Integer) {{ }} field(2; Kind; {ty}) {{ {props} }} field(4; Amt; Decimal) {{ }} }} keys {{ key(PK; Id) {{ }} }} }}"
     );
@@ -55,15 +55,15 @@ fn files(place: &str, ty: &str, props: &str, rhs: &str) -> Vec<String> {
     vec![t, host]
 }
 
-const PLACES: [&str; 5] = ["tr-if", "tr-where", "calc", "calc-exist", "subpage"];
+pub(super) const PLACES: [&str; 5] = ["tr-if", "tr-where", "calc", "calc-exist", "subpage"];
 
-fn run(place: &str, ty: &str, props: &str, rhs: &str) -> Vec<String> {
+pub(super) fn run(place: &str, ty: &str, props: &str, rhs: &str) -> Vec<String> {
     let f = files(place, ty, props, rhs);
     findings(&f.iter().map(String::as_str).collect::<Vec<_>>())
 }
 
 /// Every place gives `want` for `rhs` on the option field `OptionMembers = props`.
-fn all_places(ty: &str, props: &str, rhs: &str, want: &[String]) {
+pub(super) fn all_places(ty: &str, props: &str, rhs: &str, want: &[String]) {
     for place in PLACES {
         assert_eq!(run(place, ty, props, rhs), want, "{place}: {rhs}");
     }
