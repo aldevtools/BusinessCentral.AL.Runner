@@ -176,58 +176,6 @@ codeunit 51318 "N26 Tests"
         P.Close();
     end;
 
-    // PR 2204 OpenEdit_RoDocHost Linked.Plain No
-    [Test]
-    procedure RoDocHost_LinkedPart_Plain()
-    var
-        P: TestPage "N26 RO Doc Host";
-    begin
-        Initialize();
-        P.OpenEdit();
-        if Format(P.Linked.Plain.Editable()) <> 'No' then
-            Error('RoDocHost_LinkedPart_Plain: Editable() is %1, expected No', Format(P.Linked.Plain.Editable()));
-        P.Close();
-    end;
-
-    // PR 2204 OpenView_RoPlusHost Linked.Plain No
-    [Test]
-    procedure RoPlusHost_LinkedPart_Plain()
-    var
-        P: TestPage "N26 RO Plus Host";
-    begin
-        Initialize();
-        P.OpenView();
-        if Format(P.Linked.Plain.Editable()) <> 'No' then
-            Error('RoPlusHost_LinkedPart_Plain: Editable() is %1, expected No', Format(P.Linked.Plain.Editable()));
-        P.Close();
-    end;
-
-    // PR 2204 OpenEdit_RoDocHost HostPlain No
-    [Test]
-    procedure RoDocHost_HostPlain()
-    var
-        P: TestPage "N26 RO Doc Host";
-    begin
-        Initialize();
-        P.OpenEdit();
-        if Format(P.HostPlain.Editable()) <> 'No' then
-            Error('RoDocHost_HostPlain: Editable() is %1, expected No', Format(P.HostPlain.Editable()));
-        P.Close();
-    end;
-
-    // PR 2204 OpenView_RoPlusHost HostPlain No
-    [Test]
-    procedure RoPlusHost_HostPlain()
-    var
-        P: TestPage "N26 RO Plus Host";
-    begin
-        Initialize();
-        P.OpenView();
-        if Format(P.HostPlain.Editable()) <> 'No' then
-            Error('RoPlusHost_HostPlain: Editable() is %1, expected No', Format(P.HostPlain.Editable()));
-        P.Close();
-    end;
-
     // PR 2204 OpenEdit_RoPropHost EnOffCells.Plain No
     [Test]
     procedure RoHost_PartControlEnOff_Plain()
@@ -467,6 +415,175 @@ codeunit 51319 "N26 Kept Tests"
         P.OpenEdit();
         if Format(P.Cells.Plain.Editable()) <> 'Yes' then
             Error('RoExtHost_ListPart_Plain: Editable() is %1, expected Yes', Format(P.Cells.Plain.Editable()));
+        P.Close();
+    end;
+
+    // measured (PR 2204 OpenEdit_RoDocHost Linked.Plain No), kept on main's path: a Document or ListPlus host is measured only over a table, by OpenEdit and OpenView
+    [Test]
+    procedure RoDocHost_LinkedPart_Plain()
+    var
+        P: TestPage "N26 RO Doc Host";
+    begin
+        Initialize();
+        P.OpenEdit();
+        if Format(P.Linked.Plain.Editable()) <> 'No' then
+            Error('RoDocHost_LinkedPart_Plain: Editable() is %1, expected No', Format(P.Linked.Plain.Editable()));
+        P.Close();
+    end;
+
+    // measured (PR 2204 OpenView_RoPlusHost Linked.Plain No), kept on main's path: a Document or ListPlus host is measured only over a table, by OpenEdit and OpenView
+    [Test]
+    procedure RoPlusHost_LinkedPart_Plain()
+    var
+        P: TestPage "N26 RO Plus Host";
+    begin
+        Initialize();
+        P.OpenView();
+        if Format(P.Linked.Plain.Editable()) <> 'No' then
+            Error('RoPlusHost_LinkedPart_Plain: Editable() is %1, expected No', Format(P.Linked.Plain.Editable()));
+        P.Close();
+    end;
+
+    // measured (PR 2204 OpenEdit_RoDocHost HostPlain No), kept on main's path: a Document or ListPlus host is measured only over a table, by OpenEdit and OpenView
+    [Test]
+    procedure RoDocHost_HostPlain()
+    var
+        P: TestPage "N26 RO Doc Host";
+    begin
+        Initialize();
+        P.OpenEdit();
+        if Format(P.HostPlain.Editable()) <> 'No' then
+            Error('RoDocHost_HostPlain: Editable() is %1, expected No', Format(P.HostPlain.Editable()));
+        P.Close();
+    end;
+
+    // measured (PR 2204 OpenView_RoPlusHost HostPlain No), kept on main's path: a Document or ListPlus host is measured only over a table, by OpenEdit and OpenView
+    [Test]
+    procedure RoPlusHost_HostPlain()
+    var
+        P: TestPage "N26 RO Plus Host";
+    begin
+        Initialize();
+        P.OpenView();
+        if Format(P.HostPlain.Editable()) <> 'No' then
+            Error('RoPlusHost_HostPlain: Editable() is %1, expected No', Format(P.HostPlain.Editable()));
+        P.Close();
+    end;
+
+    // not measured under a read-only host: a part control whose Enabled expression is false (main's answer)
+    [Test]
+    procedure RoHost_PartControlEnExprFalse_Plain()
+    var
+        P: TestPage "N26 RO Mix Host";
+    begin
+        Initialize();
+        P.OpenEdit();
+        if Format(P.EnFalseCells.Plain.Editable()) <> 'Yes' then
+            Error('RoHost_PartControlEnExprFalse_Plain: Editable() is %1, expected Yes', Format(P.EnFalseCells.Plain.Editable()));
+        P.Close();
+    end;
+
+    // not measured under a read-only host: a part control that says Visible = true (main's answer)
+    [Test]
+    procedure RoHost_PartControlVisibleLit_Plain()
+    var
+        P: TestPage "N26 RO Mix Host";
+    begin
+        Initialize();
+        P.OpenEdit();
+        if Format(P.VisLitCells.Plain.Editable()) <> 'Yes' then
+            Error('RoHost_PartControlVisibleLit_Plain: Editable() is %1, expected Yes', Format(P.VisLitCells.Plain.Editable()));
+        P.Close();
+    end;
+
+    // not measured under a read-only host: a part in a group that says Editable = false (main's answer)
+    [Test]
+    procedure RoHost_LockedGroupPart_Plain()
+    var
+        P: TestPage "N26 RO Mix Host";
+    begin
+        Initialize();
+        P.OpenEdit();
+        if Format(P.LockedGrpCells.Plain.Editable()) <> 'Yes' then
+            Error('RoHost_LockedGroupPart_Plain: Editable() is %1, expected Yes', Format(P.LockedGrpCells.Plain.Editable()));
+        P.Close();
+    end;
+
+    // not measured under a read-only host: a part page without InsertAllowed = false and DeleteAllowed = false (main's answer)
+    [Test]
+    procedure RoHost_PartPageInsertAllowed_Plain()
+    var
+        P: TestPage "N26 RO Mix Host";
+    begin
+        Initialize();
+        P.OpenEdit();
+        if Format(P.PlainPageCells.Plain.Editable()) <> 'Yes' then
+            Error('RoHost_PartPageInsertAllowed_Plain: Editable() is %1, expected Yes', Format(P.PlainPageCells.Plain.Editable()));
+        P.Close();
+    end;
+
+    // not measured under a read-only host: CurrPage.Editable(true) in the part's OnInit (main's answer)
+    [Test]
+    procedure RoHost_PartOnInitEditable_Plain()
+    var
+        P: TestPage "N26 RO Mix Host";
+    begin
+        Initialize();
+        P.OpenEdit();
+        if Format(P.InitCells.Plain.Editable()) <> 'Yes' then
+            Error('RoHost_PartOnInitEditable_Plain: Editable() is %1, expected Yes', Format(P.InitCells.Plain.Editable()));
+        P.Close();
+    end;
+
+    // not measured under a read-only host: CurrPage.Editable(true) in the part's OnAfterGetCurrRecord (main's answer)
+    [Test]
+    procedure RoHost_PartRowTriggerEditable_Plain()
+    var
+        P: TestPage "N26 RO Mix Host";
+    begin
+        Initialize();
+        P.OpenEdit();
+        if Format(P.RowCodeCells.Plain.Editable()) <> 'Yes' then
+            Error('RoHost_PartRowTriggerEditable_Plain: Editable() is %1, expected Yes', Format(P.RowCodeCells.Plain.Editable()));
+        P.Close();
+    end;
+
+    // not measured under a read-only host: a field control whose Enabled expression is false (main's answer)
+    [Test]
+    procedure RoHost_FieldEnExprFalse()
+    var
+        P: TestPage "N26 RO Mix Host";
+    begin
+        Initialize();
+        P.OpenEdit();
+        if Format(P.VarOffCells.PlainEnVarOff.Editable()) <> 'Yes' then
+            Error('RoHost_FieldEnExprFalse: Editable() is %1, expected Yes', Format(P.VarOffCells.PlainEnVarOff.Editable()));
+        P.Close();
+    end;
+
+    // not measured under a read-only host: CurrPage.Editable(true) in the host's OnInit (main's answer)
+    [Test]
+    procedure RoInitHost_ListPart_Plain()
+    var
+        P: TestPage "N26 RO Init Host";
+    begin
+        Initialize();
+        P.OpenEdit();
+        if Format(P.Cells.Plain.Editable()) <> 'Yes' then
+            Error('RoInitHost_ListPart_Plain: Editable() is %1, expected Yes', Format(P.Cells.Plain.Editable()));
+        P.Close();
+    end;
+
+    // not measured under a read-only host: a Worksheet host's own page-variable control (main refuses) (main's answer)
+    [Test]
+    procedure RoSheetHost_HostPlain()
+    var
+        P: TestPage "N26 RO Sheet Host";
+    begin
+        Initialize();
+        P.OpenEdit();
+        if Format(P.HostPlain.Editable()) <> 'No' then
+            Error('RoSheetHost_HostPlain: Editable() is %1, expected No', Format(P.HostPlain.Editable()));
         P.Close();
     end;
 

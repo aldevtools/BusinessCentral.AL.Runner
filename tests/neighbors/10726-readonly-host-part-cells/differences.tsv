@@ -1,6 +1,4 @@
 # key	entry
-N26 Tests::RoDocHost_HostPlain	ASSUMED read-only-host-controls (probe corpus PR 2204 OpenEdit_RoDocHost HostPlain)
-N26 Tests::RoDocHost_LinkedPart_Plain	ASSUMED read-only-host-controls (probe corpus PR 2204 OpenEdit_RoDocHost Linked.Plain)
 N26 Tests::RoHost_CardPart_Plain	ASSUMED read-only-host-controls (probe corpus PR 2204 OpenEdit_RoHost CardCells.Plain)
 N26 Tests::RoHost_EdPart_Plain	ASSUMED read-only-host-controls (probe corpus PR 2204 OpenEdit_RoHost EdCells.Plain)
 N26 Tests::RoHost_FactBoxPart_Plain	ASSUMED read-only-host-controls (probe corpus PR 2204 OpenEdit_RoHost FbCells.Plain)
@@ -13,8 +11,6 @@ N26 Tests::RoHost_ListPart_Plain_OpenView	ASSUMED read-only-host-controls (probe
 N26 Tests::RoHost_ListPart_Plain_PageRun	ASSUMED read-only-host-controls (probe corpus PR 2204 PageRun_RoHost Cells.Plain)
 N26 Tests::RoHost_ListPart_Plain_SecondRow	ASSUMED read-only-host-controls (probe corpus PR 2204 OpenEdit_RoHost_PartNext Cells.Plain)
 N26 Tests::RoHost_PartControlEdOn_Plain_OpenView	ASSUMED read-only-host-controls (probe corpus PR 2204 OpenView_RoHost CellsEdOn.Plain)
-N26 Tests::RoPlusHost_HostPlain	ASSUMED read-only-host-controls (probe corpus PR 2204 OpenView_RoPlusHost HostPlain)
-N26 Tests::RoPlusHost_LinkedPart_Plain	ASSUMED read-only-host-controls (probe corpus PR 2204 OpenView_RoPlusHost Linked.Plain)
 N26 Tests::RoSrcHost_LinkedPart_Plain	ASSUMED read-only-host-controls (probe corpus PR 2204 OpenEdit_RoSrcHost Linked.Plain)
 N26 Tests::RoHost_PartControlEnOff_Plain	ASSUMED read-only-host-controls (probe corpus PR 2204 OpenEdit_RoPropHost EnOffCells.Plain)
 N26 Tests::RoHost_PartControlEdVar_Plain	ASSUMED read-only-host-controls (probe corpus PR 2204 OpenEdit_RoPropHost EdVarCells.Plain)

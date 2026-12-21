@@ -1,50 +1,119 @@
-//! Editable() of a field of a part whose host page says `Editable = false`: it reads No, whatever binds it (al-runner issue
-//! 10726). Entry: `read_only_host_part_field`, asked by `TestField.Editable()` (`controls.rs`) before `part_field_gate`.
+//! Editable() of a field of a part whose host Card says `Editable = false`: it reads No, whatever binds it (al-runner
+//! issue 10726). Entry: `read_only_host_part_field`, asked by `TestField.Editable()` (`controls.rs`) before
+//! `part_field_gate`.
 //!
-//! Probe corpus PR 2204, tests/al-language/pages/parts/ReadOnlyHostPartCells.al, codeunit 80792 "LT RHP Tests" (assumption
-//! `read-only-host-controls` until it is in the pin), and corpus PR 2144 `OpenEdit_ReadOnlyCardHost_PartCells`,
-//! `OpenView_ReadOnlyCardHost_PartCells`. Every major of the corpus CI agrees in every cell. The deciding fact is the host page's
-//! own `Editable = false`. Every field of each part reads No under it, and the cells show that no other fact changes that:
-//! - the binding: a field of Rec, a page variable, a page variable whose control says `Editable = true`, an element of a
-//!   page array (`Qty`, `Plain`, `PlainOwnOn`, `Cell1` in every `*Ro*` test; an element of the types PR 2144 measured);
-//! - the host: a Card without a source table (`*_RoHost*`), a Card over a table (`*_RoSrcHost`), a Document
-//!   (`*_RoDocHost`), a ListPlus (`*_RoPlusHost`);
+//! Probe corpus PR 2204 (merged on corpus master as c2be727, not in the pin yet),
+//! tests/al-language/pages/parts/ReadOnlyHostPartCells.al, codeunit 80792 "LT RHP Tests" (assumption
+//! `read-only-host-controls`), and corpus PR 2144 `OpenEdit_ReadOnlyCardHost_PartCells`,
+//! `OpenView_ReadOnlyCardHost_PartCells`. Every major of the corpus CI agrees in every cell. The deciding fact is the host
+//! Card's own `Editable = false`: every field of each part reads No under it. Served are only the facts the cells measured,
+//! each by equality; every other shape takes main's path (`part_field_gate`, `control_editable`):
+//! - the binding: a field of Rec, a page variable, an element of a page array of a type PR 2144 measured (`Qty`, `Plain`,
+//!   `PlainOwnOn`, `Cell1` in every `*Ro*` test);
+//! - the host: a Card that is no part, not in lookup mode, without a source table (`*_RoHost*`) or over a table
+//!   (`*_RoSrcHost`), with no page property but PageType, SourceTable, Editable, ApplicationArea and UsageCategory;
 //! - the route: OpenEdit, OpenView (`OpenEdit_RoHost`, `OpenView_RoHost`), OpenNew (`OpenNew_RoSrcHost`), TestPage.Trap
 //!   with Page.Run (`PageRun_RoHost`), Page.RunModal with a handler (`RunModal_RoHost`);
-//! - the part: a ListPart, a CardPart, a ListPart that says `Editable = true` (`Cells`, `CardCells`, `EdCells`); the part
-//!   control: no property, `Editable = true`, inside a group of the host, in `area(FactBoxes)`, linked by SubPageLink
-//!   (`CellsEdOn`, `GrpCells`, `FbCells`, `Linked`);
-//! - the rows: one row, an empty table (`*_RoHost_Empty`), the part's second row after Next() (`OpenEdit_RoHost_PartNext`);
-//! - the part control's properties (`*_RoPropHost`): ApplicationArea, Caption, UpdatePropagation, Visible, Enabled and
-//!   Editable from a variable that is true, `Enabled = false`, `Editable = false` (`AaCells`, `CapCells`, `UpdCells`,
-//!   `VisCells`, `EnVarCells`, `EdVarCells`, `EnOffCells`, `EdOffCells`), where the same controls read Yes under a host
-//!   that does not say `Editable = false` (`*_PropHost`; `EdOffCells` No);
-//! - the part page: one that says `Editable = false` (`RoCells`), one whose OnOpenPage calls `CurrPage.Editable(true)`
-//!   (`CodeCells`);
-//! - the field control's properties (`Props`): `Enabled = false`, Editable, Enabled and Visible from a variable, ToolTip,
-//!   Caption, ApplicationArea;
-//! - the host's code: OnOpenPage's `CurrPage.Editable(true)` on a host that says `Editable = false` (`*_RoCodeHost`).
+//! - the part: a ListPart or a CardPart that is not in lookup mode (`Cells`, `CardCells`), also one that says
+//!   `Editable = true` or `Editable = false` (`EdCells`, `RoCells`), with no page property but PageType, SourceTable,
+//!   `InsertAllowed = false`, `DeleteAllowed = false`, Editable, ApplicationArea and UsageCategory;
+//! - the part control (`PART_CONTROL_PROPS`): no property, `Editable = true` (`CellsEdOn`), ApplicationArea All, a
+//!   Caption, `UpdatePropagation = Both`, a SubPageLink, Visible, Enabled and Editable from a variable that is true,
+//!   `Enabled = false`, `Editable = false` (`*_RoPropHost`: `AaCells`, `CapCells`, `UpdCells`, `Linked`, `VisCells`,
+//!   `EnVarCells`, `EdVarCells`, `EnOffCells`, `EdOffCells`); directly in a content area, in a group with no property
+//!   (`GrpCells`) or in `area(FactBoxes)` (`FbCells`);
+//! - the field control (`FIELD_CONTROL_PROPS`, the `Props` part): no property, `Editable = true`, `Enabled = false`,
+//!   Editable, Enabled and Visible from a variable that is true, a ToolTip, a Caption, ApplicationArea All; in a repeater
+//!   or group with no property;
+//! - page code (`editable_code_measured`): no `CurrPage.Editable` assignment in host or part, or `CurrPage.Editable(true)`
+//!   once in OnOpenPage of the part (`CodeCells`) or of the host (`*_RoCodeHost`);
+//! - the rows: one row, an empty table (`*_RoHost_Empty`), the part's second row after Next() (`OpenEdit_RoHost_PartNext`).
 //!
 //! A host made read-only another way is not this rule: OnOpenPage's `CurrPage.Editable(false)` leaves the part's page
-//! variables Yes (`OpenEdit_LockedHost`), and so does the test's OpenView (`OpenView_Host`, `OpenView_SrcHost`). Those
-//! answer as before.
+//! variables Yes (`OpenEdit_LockedHost`), and so does the test's OpenView (`OpenView_Host`, `OpenView_SrcHost`).
 //!
-//! Every other shape answers as before: a part of a part, a host of another page type or in lookup mode, a part that is no
-//! ListPart or CardPart, a page extension of the host or the part, a control a page extension adds, and a control bound to
-//! another expression.
+//! Not served (main's path), as no cell measures them under a read-only host: a Document or ListPlus host (measured only
+//! over a table, by OpenEdit and OpenView, with a linked part: `*_RoDocHost`, `*_RoPlusHost`), a part of a part, a page
+//! extension of host or part, a control bound to another expression, any other property or value of the pages, the part
+//! control, the field control or a group around them (a literal Visible, a property expression that is false, a
+//! SubPageView, a Provider), and `CurrPage.Editable` assigned in OnInit, in a part's OnInit, twice, to false in the part's
+//! OnOpenPage, or after the open (a row trigger, an action).
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
+/// A property value a cell measured: any literal, one literal (case ignored), or an expression that comes out true.
+#[derive(Clone, Copy)]
+enum Measured {
+    AnyLit,
+    Lit(&'static str),
+    ExprTrue,
+}
+
+/// The part control's properties the cells measured, by name (the part control's `Editable = true` is `CellsEdOn`).
+const PART_CONTROL_PROPS: &[(&str, Measured)] = &[
+    ("applicationarea", Measured::Lit("all")),
+    ("caption", Measured::AnyLit),
+    ("updatepropagation", Measured::Lit("both")),
+    ("subpagelink", Measured::AnyLit),
+    ("visible", Measured::ExprTrue),
+    ("enabled", Measured::Lit("false")),
+    ("enabled", Measured::ExprTrue),
+    ("editable", Measured::Lit("true")),
+    ("editable", Measured::Lit("false")),
+    ("editable", Measured::ExprTrue),
+];
+
+/// The field control's properties the cells measured, by name (`PlainOwnOn` and the `Props` part's fields).
+const FIELD_CONTROL_PROPS: &[(&str, Measured)] = &[
+    ("applicationarea", Measured::Lit("all")),
+    ("caption", Measured::AnyLit),
+    ("tooltip", Measured::AnyLit),
+    ("visible", Measured::ExprTrue),
+    ("enabled", Measured::Lit("false")),
+    ("enabled", Measured::ExprTrue),
+    ("editable", Measured::Lit("true")),
+    ("editable", Measured::ExprTrue),
+];
+
+/// The host Card's page properties the cells had (None: any value).
+const HOST_PAGE_PROPS: &[(&str, Option<&str>)] = &[
+    ("pagetype", None),
+    ("sourcetable", None),
+    ("editable", None),
+    ("applicationarea", None),
+    ("usagecategory", None),
+];
+
+/// The part page's properties the cells had (None: any value). Every measured part says `InsertAllowed = false` and
+/// `DeleteAllowed = false` (`PART_PAGE_REQUIRED`); a part without them is not measured.
+const PART_PAGE_PROPS: &[(&str, Option<&str>)] = &[
+    ("pagetype", None),
+    ("sourcetable", None),
+    ("insertallowed", Some("false")),
+    ("deleteallowed", Some("false")),
+    ("editable", None),
+    ("applicationarea", None),
+    ("usagecategory", None),
+];
+
+/// The part page properties every measured part has.
+const PART_PAGE_REQUIRED: &[&str] = &["insertallowed", "deleteallowed"];
+
 impl Session {
-    /// Whether control `idx` of part `st` reads Editable() No because the part's host page says `Editable = false` (see the
-    /// module header).
-    pub(super) fn read_only_host_part_field(&self, st: &St, idx: usize) -> bool {
-        let Some(host) = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) else {
-            return false;
+    /// Whether control `idx` of part `st` reads Editable() No because the part's host Card says `Editable = false`, in a
+    /// shape the cells measured (see the module header).
+    pub(super) fn read_only_host_part_field(&mut self, st: &St, idx: usize) -> Result<bool, Signal> {
+        let Some((host, part)) = st
+            .borrow()
+            .host
+            .as_ref()
+            .and_then(|(h, p)| h.upgrade().map(|h| (h, *p)))
+        else {
+            return Ok(false);
         };
         if !self.says_editable_false(&host) || !self.read_only_host_part_shape(&host, st, idx) {
-            return false;
+            return Ok(false);
         }
         // A field of Rec or a page variable, or an element of a page array of a type probe corpus PR 2144 measured as its
         // plain-variable twin (`array_element_of_measured_type`; `Cell1` here is an element of an array of Decimal).
@@ -53,14 +122,20 @@ impl Session {
             ir::Binding::Field(_) | ir::Binding::Var(_)
         );
         if !plain && self.array_element_of_measured_type(st, idx) != Some(true) {
-            return false;
+            return Ok(false);
+        }
+        if !self.control_props_measured(&host, part, PART_CONTROL_PROPS)?
+            || !self.control_props_measured(st, idx, FIELD_CONTROL_PROPS)?
+        {
+            return Ok(false);
         }
         assume(Assumption::ReadOnlyHostControls);
-        true
+        Ok(true)
     }
 
-    /// The host, part and control facts the cells hold fixed: a field control of a ListPart or a CardPart, shown by a Card, a
-    /// Document or a ListPlus that is no part and not in lookup mode; no page extension of either (so no control one adds).
+    /// The host, part and control facts the cells hold fixed: a field control of a ListPart or a CardPart that is not in
+    /// lookup mode, shown by a Card that is no part and not in lookup mode; the page properties of both as the cells had
+    /// them; `CurrPage.Editable` assigned only as measured; no page extension of either (so no control one adds).
     fn read_only_host_part_shape(&self, host: &St, st: &St, idx: usize) -> bool {
         let engine = self.engine();
         let control = &page_of(&engine, st).controls[idx];
@@ -69,12 +144,86 @@ impl Session {
         control.kind == ir::ControlKind::Field
             && h.host.is_none()
             && !h.lookup
-            && matches!(
-                facts[h.object as usize].page_type_lower(),
-                "card" | "document" | "listplus"
-            )
+            && !s.lookup
+            && facts[h.object as usize].page_type_lower() == "card"
             && matches!(facts[s.object as usize].page_type_lower(), "listpart" | "cardpart")
+            && editable_code_measured(&h)
+            && editable_code_measured(&s)
+            && page_props_measured(&engine, h.object as usize, HOST_PAGE_PROPS)
+            && page_props_measured(&engine, s.object as usize, PART_PAGE_PROPS)
+            && page_props_present(&engine, s.object as usize, PART_PAGE_REQUIRED)
             && !self.page_extended(h.object as usize)
             && !self.page_extended(s.object as usize)
     }
+
+    /// Control `idx` of page `st` has only the properties `measured` lists, each with a measured value, and every group or
+    /// repeater around it has none.
+    fn control_props_measured(&mut self, st: &St, idx: usize, measured: &[(&str, Measured)]) -> Result<bool, Signal> {
+        let exprs: Vec<String> = {
+            let engine = self.engine();
+            let controls = &page_of(&engine, st).controls;
+            let mut parent = controls[idx].parent;
+            while let Some(p) = parent {
+                if !controls[p].props.is_empty() {
+                    return Ok(false);
+                }
+                parent = controls[p].parent;
+            }
+            let mut exprs = Vec::new();
+            for (name, value) in &controls[idx].props {
+                let mut kinds = measured.iter().filter(|(n, _)| n == name).map(|(_, m)| *m);
+                let ok = match value {
+                    ir::PropVal::Lit(v) => {
+                        let v = v.trim().trim_matches('\'');
+                        kinds.any(|m| match m {
+                            Measured::AnyLit => true,
+                            Measured::Lit(want) => v.eq_ignore_ascii_case(want),
+                            Measured::ExprTrue => false,
+                        })
+                    }
+                    _ => {
+                        exprs.push(name.clone());
+                        kinds.any(|m| matches!(m, Measured::ExprTrue))
+                    }
+                };
+                if !ok {
+                    return Ok(false);
+                }
+            }
+            exprs
+        };
+        // An expression the cells measured only as true: one that comes out false is not measured.
+        for name in exprs {
+            if !self.prop_bool_now(st, idx, &name, true)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+}
+
+/// Page code assigned `CurrPage.Editable` only as the cells measured: never, or once, to true, in OnOpenPage (`CodeCells`,
+/// `*_RoCodeHost`). An assignment in OnInit (a part's OnInit runs before the part opens and leaves `editable_preset`), a
+/// second one, one to false and one after the open are not measured under a read-only host.
+fn editable_code_measured(s: &PageState) -> bool {
+    s.editable_preset.is_none()
+        && !s.editable_set_after_open
+        && matches!(s.open_editable, OpenEditable::Unset | OpenEditable::InOpenPage(true))
+}
+
+/// Page `object` has only the page properties `measured` lists, each with a measured value (case ignored).
+fn page_props_measured(engine: &Engine, object: usize, measured: &[(&str, Option<&str>)]) -> bool {
+    engine.program.objects[object].properties.iter().all(|(k, v)| {
+        measured
+            .iter()
+            .any(|(name, want)| k.eq_ignore_ascii_case(name) && want.is_none_or(|w| v.trim().eq_ignore_ascii_case(w)))
+    })
+}
+
+/// Page `object` has each of the page properties `required` (case ignored).
+fn page_props_present(engine: &Engine, object: usize, required: &[&str]) -> bool {
+    let properties = &engine.program.objects[object].properties;
+    required
+        .iter()
+        .all(|name| properties.iter().any(|(k, _)| k.eq_ignore_ascii_case(name)))
 }

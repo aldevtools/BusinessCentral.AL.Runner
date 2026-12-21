@@ -418,3 +418,105 @@ pageextension 51317 "N26 RO Ext Host Ext" extends "N26 RO Ext Host"
     layout { addlast(General) { field(ExtHostPlain; ExtHostCell) { } } }
     var ExtHostCell: Decimal;
 }
+
+page 51328 "N26 Plain Cells"
+{
+    PageType = ListPart;
+    SourceTable = "N26 Line";
+    layout { area(Content) { repeater(Rows) {
+                field("No."; Rec."No.") { Editable = false; }
+                field(Qty; Rec.Qty) { }
+                field(Plain; PlainCell) { }
+            } } }
+    var
+        PlainCell: Decimal;
+}
+
+page 51329 "N26 Init Cells"
+{
+    PageType = ListPart;
+    SourceTable = "N26 Line";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    layout { area(Content) { repeater(Rows) {
+                field("No."; Rec."No.") { Editable = false; }
+                field(Qty; Rec.Qty) { }
+                field(Plain; PlainCell) { }
+            } } }
+    trigger OnInit() begin CurrPage.Editable(true); end;
+
+    var
+        PlainCell: Decimal;
+}
+
+page 51330 "N26 Row Code Cells"
+{
+    PageType = ListPart;
+    SourceTable = "N26 Line";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    layout { area(Content) { repeater(Rows) {
+                field("No."; Rec."No.") { Editable = false; }
+                field(Qty; Rec.Qty) { }
+                field(Plain; PlainCell) { }
+            } } }
+    trigger OnAfterGetCurrRecord() begin CurrPage.Editable(true); end;
+
+    var
+        PlainCell: Decimal;
+}
+
+page 51327 "N26 Var Off Cells"
+{
+    PageType = ListPart;
+    SourceTable = "N26 Line";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    layout { area(Content) { repeater(Rows) {
+                field("No."; Rec."No.") { Editable = false; }
+                field(Qty; Rec.Qty) { }
+                field(Plain; PlainCell) { }
+                field(PlainEnVarOff; PlainCell) { Enabled = IsFalse; }
+            } } }
+    var
+        PlainCell: Decimal;
+        IsFalse: Boolean;
+}
+
+page 51325 "N26 RO Mix Host"
+{
+    PageType = Card;
+    Editable = false;
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(HostPlain; HostPlainCell) { }
+            }
+            part(EnFalseCells; "N26 Cells") { Enabled = HostFalse; }
+            part(VisLitCells; "N26 Cells") { Visible = true; }
+            group(Locked)
+            {
+                Editable = false;
+                part(LockedGrpCells; "N26 Cells") { }
+            }
+            part(PlainPageCells; "N26 Plain Cells") { }
+            part(InitCells; "N26 Init Cells") { }
+            part(RowCodeCells; "N26 Row Code Cells") { }
+            part(VarOffCells; "N26 Var Off Cells") { }
+        }
+    }
+    var
+        HostPlainCell: Decimal;
+        HostFalse: Boolean;
+}
+
+page 51326 "N26 RO Init Host"
+{
+    PageType = Card;
+    Editable = false;
+    layout { area(Content) { part(Cells; "N26 Cells") { } } }
+    trigger OnInit() begin CurrPage.Editable(true); end;
+}

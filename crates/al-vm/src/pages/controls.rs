@@ -1313,10 +1313,10 @@ impl Session {
         Ok(())
     }
 
-    /// `TestField.Editable()`: a field of a part whose host page says `Editable = false` reads No (`read_only_host_part`);
+    /// `TestField.Editable()`: a field of a part whose host Card says `Editable = false` reads No (`read_only_host_part`);
     /// otherwise a field of a part also answers what its part control says (`part_field_gate`); else the control's own answer.
     fn test_control_editable(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
-        if self.read_only_host_part_field(st, idx) {
+        if self.read_only_host_part_field(st, idx)? {
             return Ok(Value::Boolean(false));
         }
         Ok(Value::Boolean(match self.part_field_gate(st, idx, true)? {
