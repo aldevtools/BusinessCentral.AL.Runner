@@ -1,5 +1,5 @@
 //! A subscriber that names a codeunit by its bare id (`[EventSubscriber(ObjectType::Codeunit, 79951, ...)]`) of a dependency app,
-//! Base Application's "Format Address" 365, the System Application's "System Initialization" 150: served as the name form is and flagged `subscriber-publisher-by-id` in the shapes corpus PR 2092 measured
+//! Base Application's "Format Address" 365, the System Application's "System Initialization" 150: served as the name form is and flagged `by-id-format-address`, `by-id-system-initialization` or `by-id-dependency-codeunit` in the shapes corpus PR 2092 measured
 //! (SbiCodeunitTests.al at bff63fcf0, `al-vm/src/events/by_id_codeunit.rs`); every other shape refuses the raise.
 
 use al_builtins::assumptions::{Assumption, take_hits};
@@ -40,11 +40,12 @@ fn refused(r: Result<al_builtins::value::Value, Signal>) -> String {
     }
 }
 
-/// The result of `run` and whether it passed the assumption.
-fn flagged(apps: &[App], call: (&str, &str)) -> (String, bool) {
+/// The result of `run` and whether it passed exactly the assumption `entry`.
+fn flagged(apps: &[App], call: (&str, &str), entry: Assumption) -> (String, bool) {
     let _ = take_hits();
     let got = text(run(apps, call));
-    (got, take_hits().contains(&Assumption::SubscriberPublisherById))
+    let hits: std::collections::BTreeSet<_> = take_hits().into_iter().collect();
+    (got, hits == [entry].into())
 }
 
 /// A publisher codeunit with `event` declared as written and one subscriber of the same app by the bare id `79951`.
@@ -85,7 +86,7 @@ fn a_dependency_codeunits_own_event_runs_for_both_apps_flagged() {
         let ws = format!("{CALL}{}", subscriber(79952, flags, ""));
         let apps = [("dep", "Partner", true, dep.as_str()), ("ws", "", false, ws.as_str())];
         assert_eq!(
-            flagged(&apps, ("C", "F")),
+            flagged(&apps, ("C", "F"), Assumption::ByIdDependencyCodeunit),
             ("ran79970;ran79952;".to_string(), true),
             "{flags}"
         );
@@ -99,7 +100,11 @@ fn a_dependency_codeunits_include_sender_and_business_events_run_flagged() {
         let dep = publisher(event);
         let ws = format!("{CALL}{}", subscriber(79952, "false, false", ""));
         let apps = [("dep", "Partner", true, dep.as_str()), ("ws", "", false, ws.as_str())];
-        assert_eq!(flagged(&apps, ("C", "F")), ("ran79952;".to_string(), true), "{event}");
+        assert_eq!(
+            flagged(&apps, ("C", "F"), Assumption::ByIdDependencyCodeunit),
+            ("ran79952;".to_string(), true),
+            "{event}"
+        );
     }
 }
 
@@ -112,7 +117,10 @@ fn a_manual_subscriber_to_a_dependency_codeunit_runs_flagged_when_bound() {
         subscriber(79952, "false, false", "EventSubscriberInstance = Manual;")
     );
     let apps = [("dep", "Partner", true, dep.as_str()), ("ws", "", false, ws.as_str())];
-    assert_eq!(flagged(&apps, ("D", "B")), ("ran79952;".to_string(), true));
+    assert_eq!(
+        flagged(&apps, ("D", "B"), Assumption::ByIdDependencyCodeunit),
+        ("ran79952;".to_string(), true)
+    );
 }
 
 /// Mixed flags are not measured: the raise refuses and names the flags.
@@ -199,14 +207,20 @@ fn a_format_address_event_by_id_runs_flagged() {
         (base, "Microsoft", true, FORMAT_ADDRESS),
         ("ws", "", false, ws.as_str()),
     ];
-    assert_eq!(flagged(&apps, ("C", "F")), ("before;".to_string(), true));
+    assert_eq!(
+        flagged(&apps, ("C", "F"), Assumption::ByIdFormatAddress),
+        ("before;".to_string(), true)
+    );
     let lib = FORMAT_ADDRESS_SUB;
     let apps = [
         (base, "Microsoft", true, FORMAT_ADDRESS),
         ("lib", "Partner", true, lib),
         ("ws", "", false, CALL_FORMAT),
     ];
-    assert_eq!(flagged(&apps, ("C", "F")), ("before;".to_string(), true));
+    assert_eq!(
+        flagged(&apps, ("C", "F"), Assumption::ByIdFormatAddress),
+        ("before;".to_string(), true)
+    );
 }
 
 /// An event of Format Address that the probe did not raise, a manual subscriber, mixed flags and another app than Base
@@ -262,7 +276,10 @@ codeunit 50100 C { procedure F(): Text var P: Codeunit "System Initialization"; 
         ),
         ("ws", "", false, sub),
     ];
-    assert_eq!(flagged(&apps, ("C", "F")), ("login;".to_string(), true));
+    assert_eq!(
+        flagged(&apps, ("C", "F"), Assumption::ByIdSystemInitialization),
+        ("login;".to_string(), true)
+    );
     let apps = [
         ("other", "Microsoft", true, SYSTEM_INITIALIZATION),
         ("ws", "", false, sub),
