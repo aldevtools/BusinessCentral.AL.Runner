@@ -2246,7 +2246,7 @@ impl Session {
         }
         if self.engine.object_facts[o].page_type != Some(al_ir::PageType::Document) || other_reached {
             // The host's validate wrote the part's rows and the part reloaded: nothing is saved by this read, as the
-            // reload re-read the rows already (matrix cells A, B, Doc3, LP2, WS2).
+            // reload re-read the rows already (matrix cells A, LP2, WS2).
             if child.borrow().host_write_served {
                 return Ok(());
             }
