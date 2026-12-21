@@ -25,10 +25,10 @@ table 69981 "IP Source"
                 Visited := true;
             end;
         }
-        field(7; CountId; Integer)
+        field(7; SumId; Integer)
         {
             FieldClass = FlowField;
-            CalcFormula = count("IP Source");
+            CalcFormula = sum("IP Source".OtherId);
         }
     }
     keys { key(PK; "Target ID") { Clustered = true; } }
@@ -105,11 +105,11 @@ table 69981 "IP Source"
     begin
     end;
 
-    procedure RunPublisherBody()
+    procedure RunPublisherBody(TargetId: Integer)
     var
         Ref: RecordRef;
     begin
-        Rec."Target ID" := Database::"IP First";
+        Rec."Target ID" := TargetId;
         OnPublisherBody(Rec, Ref);
     end;
 
@@ -309,7 +309,7 @@ codeunit 69984 "IP Subscriber"
     local procedure HandleFlowField(var Row: Record "IP Source"; var Ref: RecordRef)
     begin
         Row.Visited := true;
-        if Row.CountId in [Database::"IP First", Database::"IP Second"] and (Row.Choice = Row.Choice::" ") then
+        if Row.SumId in [Database::"IP First", Database::"IP Second"] and (Row.Choice = Row.Choice::" ") then
             Row.Matched := true;
     end;
 
@@ -354,6 +354,7 @@ codeunit 51883 "IP Membership Tests"
 
     [Test]
     procedure IntegerIn_FirstBlank_Matches()
+    // CLAIM: With the first member and a blank enum, the subscriber matches.
     begin
         Initialize();
         CheckTarget(Database::"IP First", false, true);
@@ -361,6 +362,7 @@ codeunit 51883 "IP Membership Tests"
 
     [Test]
     procedure IntegerIn_FirstSelected_DoesNotMatch()
+    // CLAIM: With the first member and Selected, the subscriber does not match.
     begin
         Initialize();
         CheckTarget(Database::"IP First", true, false);
@@ -368,6 +370,7 @@ codeunit 51883 "IP Membership Tests"
 
     [Test]
     procedure IntegerIn_SecondBlank_Matches()
+    // CLAIM: With the second member and a blank enum, the subscriber matches.
     begin
         Initialize();
         CheckTarget(Database::"IP Second", false, true);
@@ -375,6 +378,7 @@ codeunit 51883 "IP Membership Tests"
 
     [Test]
     procedure IntegerIn_SecondSelected_DoesNotMatch()
+    // CLAIM: With the second member and Selected, the subscriber does not match.
     begin
         Initialize();
         CheckTarget(Database::"IP Second", true, false);
@@ -382,6 +386,7 @@ codeunit 51883 "IP Membership Tests"
 
     [Test]
     procedure IntegerIn_OutsideBlank_DoesNotMatch()
+    // CLAIM: With the source table ID and a blank enum, the subscriber does not match.
     begin
         Initialize();
         CheckTarget(Database::"IP Source", false, false);
@@ -389,6 +394,7 @@ codeunit 51883 "IP Membership Tests"
 
     [Test]
     procedure IntegerIn_OutsideSelected_DoesNotMatch()
+    // CLAIM: With the source table ID and Selected, the subscriber does not match.
     begin
         Initialize();
         CheckTarget(Database::"IP Source", true, false);
@@ -403,6 +409,7 @@ codeunit 51883 "IP Membership Tests"
 
     [Test]
     procedure IntegerIn_ZeroBlank_DoesNotMatch()
+    // CLAIM: With zero and a blank enum, the subscriber does not match.
     begin
         Initialize();
         CheckTarget(0, false, false);
@@ -410,6 +417,7 @@ codeunit 51883 "IP Membership Tests"
 
     [Test]
     procedure IntegerIn_ZeroSelected_DoesNotMatch()
+    // CLAIM: With zero and Selected, the subscriber does not match.
     begin
         Initialize();
         CheckTarget(0, true, false);
@@ -417,6 +425,7 @@ codeunit 51883 "IP Membership Tests"
 
     [Test]
     procedure IntegerIn_OneBlank_DoesNotMatch()
+    // CLAIM: With one and a blank enum, the subscriber does not match.
     begin
         Initialize();
         CheckTarget(1, false, false);
@@ -424,6 +433,7 @@ codeunit 51883 "IP Membership Tests"
 
     [Test]
     procedure IntegerIn_OneSelected_DoesNotMatch()
+    // CLAIM: With one and Selected, the subscriber does not match.
     begin
         Initialize();
         CheckTarget(1, true, false);
@@ -431,6 +441,7 @@ codeunit 51883 "IP Membership Tests"
 
     [Test]
     procedure IntegerIn_MemberPlusOneBlank_DoesNotMatch()
+    // CLAIM: With the ID after the second member and a blank enum, the subscriber does not match.
     begin
         Initialize();
         CheckTarget(Database::"IP Second" + 1, false, false);
@@ -438,6 +449,7 @@ codeunit 51883 "IP Membership Tests"
 
     [Test]
     procedure IntegerIn_MemberPlusOneSelected_DoesNotMatch()
+    // CLAIM: With the ID after the second member and Selected, the subscriber does not match.
     begin
         Initialize();
         CheckTarget(Database::"IP Second" + 1, true, false);
@@ -445,6 +457,7 @@ codeunit 51883 "IP Membership Tests"
 
     [Test]
     procedure IntegerIn_OtherAppBlank_DoesNotMatch()
+    // CLAIM: With a table ID from another app and a blank enum, the subscriber does not match.
     begin
         Initialize();
         CheckTarget(Database::"IP External", false, false);
@@ -452,128 +465,394 @@ codeunit 51883 "IP Membership Tests"
 
     [Test]
     procedure IntegerIn_OtherAppSelected_DoesNotMatch()
+    // CLAIM: With a table ID from another app and Selected, the subscriber does not match.
     begin
         Initialize();
         CheckTarget(Database::"IP External", true, false);
     end;
 
     [Test]
-    procedure IntegerIn_BaseEnum_ChecksPredicate()
+    procedure IntegerIn_BaseEnumMemberBlank_Matches()
+    // CLAIM: With a base-table enum, a member and blank match.
+    begin
+        Initialize();
+        CheckBaseEnum(Database::"IP First", false, true);
+    end;
+
+    [Test]
+    procedure IntegerIn_BaseEnumMemberSelected_DoesNotMatch()
+    // CLAIM: With a base-table enum, a member and Selected do not match.
+    begin
+        Initialize();
+        CheckBaseEnum(Database::"IP First", true, false);
+    end;
+
+    [Test]
+    procedure IntegerIn_BaseEnumOutsideBlank_DoesNotMatch()
+    // CLAIM: With a base-table enum, a nonmember and blank do not match.
+    begin
+        Initialize();
+        CheckBaseEnum(Database::"IP Source", false, false);
+    end;
+
+    [Test]
+    procedure IntegerIn_NonKeyMemberBlank_Matches()
+    // CLAIM: With a non-key Integer, a member and blank match.
+    begin
+        Initialize();
+        CheckNonKey(Database::"IP First", false, true);
+    end;
+
+    [Test]
+    procedure IntegerIn_NonKeyMemberSelected_DoesNotMatch()
+    // CLAIM: With a non-key Integer, a member and Selected do not match.
+    begin
+        Initialize();
+        CheckNonKey(Database::"IP First", true, false);
+    end;
+
+    [Test]
+    procedure IntegerIn_NonKeyOutsideBlank_DoesNotMatch()
+    // CLAIM: With a non-key Integer, a nonmember and blank do not match.
+    begin
+        Initialize();
+        CheckNonKey(Database::"IP Source", false, false);
+    end;
+
+    [Test]
+    procedure IntegerIn_ValidatedMemberBlank_Matches()
+    // CLAIM: With direct assignment to an Integer declaring OnValidate (no validation), a member and blank match.
+    begin
+        Initialize();
+        CheckValidated(Database::"IP First", false, true);
+    end;
+
+    [Test]
+    procedure IntegerIn_ValidatedMemberSelected_DoesNotMatch()
+    // CLAIM: With direct assignment to an Integer declaring OnValidate (no validation), a member and Selected do not match.
+    begin
+        Initialize();
+        CheckValidated(Database::"IP First", true, false);
+    end;
+
+    [Test]
+    procedure IntegerIn_ValidatedOutsideBlank_DoesNotMatch()
+    // CLAIM: With direct assignment to an Integer declaring OnValidate (no validation), a nonmember and blank do not match.
+    begin
+        Initialize();
+        CheckValidated(Database::"IP Source", false, false);
+    end;
+
+    [Test]
+    procedure IntegerIn_FlowFieldMemberBlank_Matches()
+    // CLAIM: With an Integer FlowField summed from a stored row, a member and blank match.
+    begin
+        Initialize();
+        CheckFlowField(Database::"IP First", false, true);
+    end;
+
+    [Test]
+    procedure IntegerIn_FlowFieldMemberSelected_DoesNotMatch()
+    // CLAIM: With an Integer FlowField summed from a stored row, a member and Selected do not match.
+    begin
+        Initialize();
+        CheckFlowField(Database::"IP First", true, false);
+    end;
+
+    [Test]
+    procedure IntegerIn_FlowFieldOutsideBlank_DoesNotMatch()
+    // CLAIM: With an Integer FlowField summed from a stored row, a nonmember and blank do not match.
+    begin
+        Initialize();
+        CheckFlowField(Database::"IP Source", false, false);
+    end;
+
+    [Test]
+    procedure IntegerIn_ClosedEnumMemberBlank_Matches()
+    // CLAIM: With a non-extensible enum, a member and blank match.
+    begin
+        Initialize();
+        CheckClosedEnum(Database::"IP First", false, true);
+    end;
+
+    [Test]
+    procedure IntegerIn_ClosedEnumMemberSelected_DoesNotMatch()
+    // CLAIM: With a non-extensible enum, a member and Selected do not match.
+    begin
+        Initialize();
+        CheckClosedEnum(Database::"IP First", true, false);
+    end;
+
+    [Test]
+    procedure IntegerIn_ClosedEnumOutsideBlank_DoesNotMatch()
+    // CLAIM: With a non-extensible enum, a nonmember and blank do not match.
+    begin
+        Initialize();
+        CheckClosedEnum(Database::"IP Source", false, false);
+    end;
+
+    [Test]
+    procedure IntegerIn_ExtraEnumMemberBlank_Matches()
+    // CLAIM: With a three-value enum, a member and blank match.
+    begin
+        Initialize();
+        CheckExtraEnum(Database::"IP First", false, true);
+    end;
+
+    [Test]
+    procedure IntegerIn_ExtraEnumMemberSelected_DoesNotMatch()
+    // CLAIM: With a three-value enum, a member and Selected do not match.
+    begin
+        Initialize();
+        CheckExtraEnum(Database::"IP First", true, false);
+    end;
+
+    [Test]
+    procedure IntegerIn_ExtraEnumOutsideBlank_DoesNotMatch()
+    // CLAIM: With a three-value enum, a nonmember and blank do not match.
+    begin
+        Initialize();
+        CheckExtraEnum(Database::"IP Source", false, false);
+    end;
+
+    [Test]
+    procedure IntegerIn_PublisherBodyMemberBlank_Matches()
+    // CLAIM: With an ID assigned by the publisher, a member and blank match.
+    begin
+        Initialize();
+        CheckPublisherBody(Database::"IP First", false, true);
+    end;
+
+    [Test]
+    procedure IntegerIn_PublisherBodyMemberSelected_DoesNotMatch()
+    // CLAIM: With an ID assigned by the publisher, a member and Selected do not match.
+    begin
+        Initialize();
+        CheckPublisherBody(Database::"IP First", true, false);
+    end;
+
+    [Test]
+    procedure IntegerIn_PublisherBodyOutsideBlank_DoesNotMatch()
+    // CLAIM: With an ID assigned by the publisher, a nonmember and blank do not match.
+    begin
+        Initialize();
+        CheckPublisherBody(Database::"IP Source", false, false);
+    end;
+
+    [Test]
+    procedure IntegerIn_SubscriberBodyMemberBlank_Matches()
+    // CLAIM: With a subscriber that clears Matched first, a member and blank match.
+    begin
+        Initialize();
+        CheckSubscriberBody(Database::"IP First", false, true);
+    end;
+
+    [Test]
+    procedure IntegerIn_SubscriberBodyMemberSelected_DoesNotMatch()
+    // CLAIM: With a subscriber that clears Matched first, a member and Selected do not match.
+    begin
+        Initialize();
+        CheckSubscriberBody(Database::"IP First", true, false);
+    end;
+
+    [Test]
+    procedure IntegerIn_SubscriberBodyOutsideBlank_DoesNotMatch()
+    // CLAIM: With a subscriber that clears Matched first, a nonmember and blank do not match.
+    begin
+        Initialize();
+        CheckSubscriberBody(Database::"IP Source", false, false);
+    end;
+
+    [Test]
+    procedure IntegerIn_SingleInstanceMemberBlank_Matches()
+    // CLAIM: With a SingleInstance subscriber, a member and blank match.
+    begin
+        Initialize();
+        CheckSingleInstance(Database::"IP First", false, true);
+    end;
+
+    [Test]
+    procedure IntegerIn_SingleInstanceMemberSelected_DoesNotMatch()
+    // CLAIM: With a SingleInstance subscriber, a member and Selected do not match.
+    begin
+        Initialize();
+        CheckSingleInstance(Database::"IP First", true, false);
+    end;
+
+    [Test]
+    procedure IntegerIn_SingleInstanceOutsideBlank_DoesNotMatch()
+    // CLAIM: With a SingleInstance subscriber, a nonmember and blank do not match.
+    begin
+        Initialize();
+        CheckSingleInstance(Database::"IP Source", false, false);
+    end;
+
+    [Test]
+    procedure IntegerIn_InternalMemberBlank_Matches()
+    // CLAIM: With an internal subscriber, a member and blank match.
+    begin
+        Initialize();
+        CheckInternal(Database::"IP First", false, true);
+    end;
+
+    [Test]
+    procedure IntegerIn_InternalMemberSelected_DoesNotMatch()
+    // CLAIM: With an internal subscriber, a member and Selected do not match.
+    begin
+        Initialize();
+        CheckInternal(Database::"IP First", true, false);
+    end;
+
+    [Test]
+    procedure IntegerIn_InternalOutsideBlank_DoesNotMatch()
+    // CLAIM: With an internal subscriber, a nonmember and blank do not match.
+    begin
+        Initialize();
+        CheckInternal(Database::"IP Source", false, false);
+    end;
+
+    local procedure CheckBaseEnum(TargetId: Integer; UseSelected: Boolean; Expected: Boolean)
     var
         Row: Record "IP Source";
     begin
-        Initialize();
-        Row."Target ID" := Database::"IP First";
+        Row."Target ID" := TargetId;
+        if UseSelected then
+            Row.NativeChoice := Row.NativeChoice::Selected;
         Row.RunBaseEnum();
-        if not Row.Visited or not Row.Matched then
-            Error('Unexpected BaseEnum predicate result.');
+        if not Row.Visited then
+            Error('BaseEnum subscriber did not run.');
+        if Row.Matched <> Expected then
+            Error('BaseEnum returned %1, expected %2.', Row.Matched, Expected);
     end;
 
-    [Test]
-    procedure IntegerIn_NonKey_ChecksPredicate()
+    local procedure CheckNonKey(TargetId: Integer; UseSelected: Boolean; Expected: Boolean)
     var
         Row: Record "IP Source";
     begin
-        Initialize();
-        Row.OtherId := Database::"IP First";
+        Row.OtherId := TargetId;
+        if UseSelected then
+            Row.Choice := Row.Choice::Selected;
         Row.RunNonKey();
-        if not Row.Visited or not Row.Matched then
-            Error('Unexpected NonKey predicate result.');
+        if not Row.Visited then
+            Error('NonKey subscriber did not run.');
+        if Row.Matched <> Expected then
+            Error('NonKey returned %1, expected %2.', Row.Matched, Expected);
     end;
 
-    [Test]
-    procedure IntegerIn_Validated_ChecksPredicate()
+    local procedure CheckValidated(TargetId: Integer; UseSelected: Boolean; Expected: Boolean)
     var
         Row: Record "IP Source";
     begin
-        Initialize();
-        Row.ValidatedId := Database::"IP First";
+        Row.ValidatedId := TargetId;
+        if UseSelected then
+            Row.Choice := Row.Choice::Selected;
         Row.RunValidated();
-        if not Row.Visited or not Row.Matched then
-            Error('Unexpected Validated predicate result.');
+        if not Row.Visited then
+            Error('Validated subscriber did not run.');
+        if Row.Matched <> Expected then
+            Error('Validated returned %1, expected %2.', Row.Matched, Expected);
     end;
 
-    [Test]
-    procedure IntegerIn_FlowField_ChecksPredicate()
+    local procedure CheckFlowField(TargetId: Integer; UseSelected: Boolean; Expected: Boolean)
     var
         Row: Record "IP Source";
+        Seed: Record "IP Source";
     begin
-        Initialize();
-        Row.CalcFields(CountId);
+        Seed."Target ID" := 1;
+        Seed.OtherId := TargetId;
+        Seed.Insert();
+        Row.CalcFields(SumId);
+        Row.TestField(SumId, TargetId);
+        if UseSelected then
+            Row.Choice := Row.Choice::Selected;
         Row.RunFlowField();
-        if not Row.Visited or Row.Matched then
-            Error('Unexpected FlowField predicate result.');
+        if not Row.Visited then
+            Error('FlowField subscriber did not run.');
+        if Row.Matched <> Expected then
+            Error('FlowField returned %1, expected %2.', Row.Matched, Expected);
     end;
 
-    [Test]
-    procedure IntegerIn_ClosedEnum_ChecksPredicate()
+    local procedure CheckClosedEnum(TargetId: Integer; UseSelected: Boolean; Expected: Boolean)
     var
         Row: Record "IP Source";
     begin
-        Initialize();
-        Row."Target ID" := Database::"IP First";
+        Row."Target ID" := TargetId;
+        if UseSelected then
+            Row.ClosedChoice := Row.ClosedChoice::Selected;
         Row.RunClosedEnum();
-        if not Row.Visited or not Row.Matched then
-            Error('Unexpected ClosedEnum predicate result.');
+        if not Row.Visited then
+            Error('ClosedEnum subscriber did not run.');
+        if Row.Matched <> Expected then
+            Error('ClosedEnum returned %1, expected %2.', Row.Matched, Expected);
     end;
 
-    [Test]
-    procedure IntegerIn_ExtraEnum_ChecksPredicate()
+    local procedure CheckExtraEnum(TargetId: Integer; UseSelected: Boolean; Expected: Boolean)
     var
         Row: Record "IP Source";
     begin
-        Initialize();
-        Row."Target ID" := Database::"IP First";
+        Row."Target ID" := TargetId;
+        if UseSelected then
+            Row.ExtraChoice := Row.ExtraChoice::Selected;
         Row.RunExtraEnum();
-        if not Row.Visited or not Row.Matched then
-            Error('Unexpected ExtraEnum predicate result.');
+        if not Row.Visited then
+            Error('ExtraEnum subscriber did not run.');
+        if Row.Matched <> Expected then
+            Error('ExtraEnum returned %1, expected %2.', Row.Matched, Expected);
     end;
 
-    [Test]
-    procedure IntegerIn_PublisherBody_ChecksPredicate()
+    local procedure CheckPublisherBody(TargetId: Integer; UseSelected: Boolean; Expected: Boolean)
     var
         Row: Record "IP Source";
     begin
-        Initialize();
-        Row.RunPublisherBody();
-        if not Row.Visited or not Row.Matched then
-            Error('Unexpected PublisherBody predicate result.');
+        if UseSelected then
+            Row.Choice := Row.Choice::Selected;
+        Row.RunPublisherBody(TargetId);
+        if not Row.Visited then
+            Error('PublisherBody subscriber did not run.');
+        if Row.Matched <> Expected then
+            Error('PublisherBody returned %1, expected %2.', Row.Matched, Expected);
     end;
 
-    [Test]
-    procedure IntegerIn_SubscriberBody_ChecksPredicate()
+    local procedure CheckSubscriberBody(TargetId: Integer; UseSelected: Boolean; Expected: Boolean)
     var
         Row: Record "IP Source";
     begin
-        Initialize();
-        Row."Target ID" := Database::"IP First";
+        Row."Target ID" := TargetId;
+        if UseSelected then
+            Row.Choice := Row.Choice::Selected;
         Row.RunSubscriberBody();
-        if not Row.Visited or not Row.Matched then
-            Error('Unexpected SubscriberBody predicate result.');
+        if not Row.Visited then
+            Error('SubscriberBody subscriber did not run.');
+        if Row.Matched <> Expected then
+            Error('SubscriberBody returned %1, expected %2.', Row.Matched, Expected);
     end;
 
-    [Test]
-    procedure IntegerIn_SingleInstance_ChecksPredicate()
+    local procedure CheckSingleInstance(TargetId: Integer; UseSelected: Boolean; Expected: Boolean)
     var
         Row: Record "IP Source";
     begin
-        Initialize();
-        Row."Target ID" := Database::"IP First";
+        Row."Target ID" := TargetId;
+        if UseSelected then
+            Row.Choice := Row.Choice::Selected;
         Row.RunSingleInstance();
-        if not Row.Visited or not Row.Matched then
-            Error('Unexpected SingleInstance predicate result.');
+        if not Row.Visited then
+            Error('SingleInstance subscriber did not run.');
+        if Row.Matched <> Expected then
+            Error('SingleInstance returned %1, expected %2.', Row.Matched, Expected);
     end;
 
-    [Test]
-    procedure IntegerIn_Internal_ChecksPredicate()
+    local procedure CheckInternal(TargetId: Integer; UseSelected: Boolean; Expected: Boolean)
     var
         Row: Record "IP Source";
     begin
-        Initialize();
-        Row."Target ID" := Database::"IP First";
+        Row."Target ID" := TargetId;
+        if UseSelected then
+            Row.Choice := Row.Choice::Selected;
         Row.RunInternal();
-        if not Row.Visited or not Row.Matched then
-            Error('Unexpected Internal predicate result.');
+        if not Row.Visited then
+            Error('Internal subscriber did not run.');
+        if Row.Matched <> Expected then
+            Error('Internal returned %1, expected %2.', Row.Matched, Expected);
     end;
 
     local procedure CheckTarget(TargetId: Integer; UseSelected: Boolean; Expected: Boolean)

@@ -4216,7 +4216,7 @@ fn table_id_membership_blank_enum_in_table_subscriber() {
     let src = include_str!("../../../../tests/neighbors/table-id-membership-blank-enum/src/Checks.al")
         .replace("\"IP Membership Tests\"", "T");
     let results = run_with_deps(&[dep], &src);
-    assert_eq!(results.len(), 24);
+    assert_eq!(results.len(), 44);
     all_pass(results);
     // Keep the grouped control independent of the mutated predicate. The selected
     // case still reaches the subscriber when the blank value moves off ordinal zero.
