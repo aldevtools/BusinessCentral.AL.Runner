@@ -92,6 +92,23 @@ impl Session {
         Ok(())
     }
 
+    /// A Time or DateTime key value the SQL column rounds looks for the rounded row: Get('A', 10:00:00.001) and
+    /// Get('A', 10:00:00) find the row stored from 10:00:00.001, Get('A', 10:00:00.002) does not, as it looks for
+    /// 10:00:00.003 (corpus:"LT P130 Date Filters"/RH_TimeKey_Milliseconds_InsertGet, corpus:"LT P130 Date Filters"/RH_DateTimeKey_Milliseconds_InsertGet). Through a RecordId
+    /// it is not pinned.
+    fn get_rounded_key(rec: &Rec, mut pk: Vec<Value>, from_id: bool) -> Result<(Vec<Value>, bool), Signal> {
+        let rounds = !rec.borrow().temporary && crate::sqltime::key_rounds(&pk);
+        if rounds {
+            if from_id {
+                return unsupported(
+                    "Get of a RecordId whose Time or DateTime key value the SQL column rounds (not pinned)",
+                );
+            }
+            pk = crate::sqltime::rounded_key(&pk);
+        }
+        Ok((pk, rounds))
+    }
+
     /// The table of `rec`, after marking a record op on it for al-vm `AppGraph::mark_reached` (a table of an app whose
     /// compile used an implied dependency, or one such an app extends; temporary records too).
     fn table_reached(&self, rec: &Rec) -> Result<std::sync::Arc<TableDef>, Signal> {
@@ -454,7 +471,7 @@ impl Session {
                 for (i, v) in fresh.into_iter().enumerate() {
                     // Doc (Record.Init): primary key fields keep their values.
                     if !t.keys[0].contains(&i) {
-                        r.fields[i] = v;
+                        crate::platform::relation_field_no_readers::al_write(&mut r.fields, i, v);
                     }
                 }
                 Ok(Value::Null)
@@ -492,6 +509,7 @@ impl Session {
                 // The id the platform gave the row, before any event or trigger could change it.
                 let assigned = id_slot.map(|i| rec.borrow().fields[i].clone());
                 self.table_event(&t, "onbeforeinsertevent", rec, None, run, None)?;
+                self.company_insert_after_before_event(&t, rec, run)?;
                 // xRec in the insert triggers is the buffer without the SystemId it was just given
                 // (corpus:"Test xRec Stamp Fields"/XRecStamp_Insert_XRecSystemFieldsAreDefaultInOnInsert).
                 let insert_xrec = id_slot.map(|i| {
@@ -1006,20 +1024,7 @@ impl Session {
                     ));
                 }
                 let key = self.get_key(rec, &t, args, from_id.is_some())?;
-                let mut pk = key.pk.clone();
-                // A Time or DateTime key value the SQL column rounds looks for the rounded row: Get('A', 10:00:00.001) and
-                // Get('A', 10:00:00) find the row stored from 10:00:00.001, Get('A', 10:00:00.002) does not, as it looks for
-                // 10:00:00.003 (corpus:"LT P130 Date Filters"/RH_TimeKey_Milliseconds_InsertGet, corpus:"LT P130 Date Filters"/RH_DateTimeKey_Milliseconds_InsertGet). Through a RecordId
-                // it is not pinned.
-                let get_rounds = !rec.borrow().temporary && crate::sqltime::key_rounds(&pk);
-                if get_rounds {
-                    if from_id.is_some() {
-                        return unsupported(
-                            "Get of a RecordId whose Time or DateTime key value the SQL column rounds (not pinned)",
-                        );
-                    }
-                    pk = crate::sqltime::rounded_key(&pk);
-                }
+                let (pk, get_rounds) = Self::get_rounded_key(rec, key.pk.clone(), from_id.is_some())?;
                 match self.cached_get(rec, &cx, &t, &pk, args.len(), from_id.is_none() && !get_rounds)? {
                     Some(row) => {
                         self.get_load = true;
@@ -1373,7 +1378,7 @@ impl Session {
                 let mut r = rec.borrow_mut();
                 r.position = None;
                 let group = r.filter_group;
-                r.filters.retain(|f| !(f.field == pos && f.group == group));
+                r.filters.remove_key(pos, group);
                 r.decimal_cut_filters.retain(|f| !(f.field == pos && f.group == group));
                 // A FlowField filter in the OR group is dropped: GetFilters does not show it and no row is filtered by it
                 // (corpus:"PW FilterGroup Or Probe"/OrGroup_FlowFieldFilter_BQ, `getFilters`, `flowFieldOnly`, `nameOrFlowField`).
@@ -1401,7 +1406,7 @@ impl Session {
                 if text.trim().is_empty() || self.setfilter_equals_text(&t, pos, &text, args.len())? {
                     let mut r = rec.borrow_mut();
                     let group = r.filter_group;
-                    r.filters.retain(|f| !(f.field == pos && f.group == group));
+                    r.filters.remove_key(pos, group);
                     return Ok(Value::Null);
                 }
                 self.check_set_filter_text(&t, pos, &text, &ty)?;
@@ -1562,7 +1567,7 @@ impl Session {
                 let or_flowfield = self.is_flowfield(&t, pos);
                 let mut r = rec.borrow_mut();
                 let group = r.filter_group;
-                r.filters.retain(|f| !(f.field == pos && f.group == group));
+                r.filters.remove_key(pos, group);
                 r.decimal_cut_filters.retain(|f| !(f.field == pos && f.group == group));
                 // corpus:"PW FilterGroup Or Probe"/OrGroup_FlowFieldFilter_BQ (`nameOrFlowField`: SetFilter too).
                 if group == al_builtins::filter::OR_GROUP && or_flowfield {
@@ -1861,7 +1866,7 @@ impl Session {
                     entry.1,
                 )?;
                 if let Some(v) = new_value {
-                    rec.borrow_mut().fields[pos] = v;
+                    crate::platform::relation_field_no_readers::al_write(&mut rec.borrow_mut().fields, pos, v);
                 }
                 let xrec = self
                     .nested_validate_xrec(handle, entry.1, args.get(1).is_some(), rec)
@@ -1973,8 +1978,8 @@ impl Session {
                 // Rec carries the new key and xRec the old row in the events and the trigger
                 // (corpus:"Test Table Event Dispatch"/TableEvent_OnAfterRename_Subscriber_FiresWithOldAndNewKeys).
                 let old_fields = old.clone();
-                rec.borrow_mut().fields = new.clone().into();
-                let (xrec, _write_call) = self.write_call_xrec(CallKind::Rename, from_al, rec, old.clone());
+                crate::platform::relation_field_no_readers::renamed(&mut rec.borrow_mut().fields, new.clone());
+                let (xrec, _write_call) = self.rename_xrec(from_al, rec, old.clone());
                 // Rename always runs the trigger; RunTrigger is true (docs/probes-needed.md).
                 self.table_event(&t, "onbeforerenameevent", rec, Some(&xrec), true, None)?;
                 self.run_ext_trigger(&t, "OnBeforeRename", rec, Some(&xrec))?;

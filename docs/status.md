@@ -4,8 +4,8 @@ This page holds what implementation work needs: what is built, the open decision
 no pass counts, because they go stale within a day. For the current numbers:
 
 - `./target/release/al-test-cli --root . --all-versions` runs the corpus on BC 27.5, 28.5 and 29.0 and compares
-  them; `--markdown pass-rate.md` writes the one-line-per-version report that CI uploads as a `pass-rate-<date>`
-  artifact, and `--json` adds per-area counts and phase times.
+  them; `--markdown pass-rate.md` writes the one-line-per-version report that CI uploads as `pass-rate-<date>-<run>-<version>`
+  artifacts (one per BC version since 2026-12-19), and `--json` adds per-area counts and phase times.
 - `--top-refusals 15` ranks what is refused (add `--top-refusals-area AREA` for one folder).
 - `al-test-cli --must-not-compile DIR [--bc-version N]` checks the must-not-compile cases.
 - The dated user-facing summary is the "Status" table in `docs/manual/what-works.md`.

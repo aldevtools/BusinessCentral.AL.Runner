@@ -64,7 +64,7 @@ impl Session {
     /// (a DeleteAll and an Insert of the same row: al-vm `tree_refill_by_validate` tests; `row_writes.rs`).
     pub(super) fn held_rows_changed(&mut self, st: &St, since: i64) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
-        let held: Vec<WindowRow> = st.borrow().window.clone();
+        let held: Vec<WindowRow> = st.borrow().window.to_vec();
         for w in &held {
             let probe = Rc::new(RefCell::new(rec.borrow().clone()));
             probe.borrow_mut().filters.clear();
@@ -322,7 +322,7 @@ impl Session {
         {
             let mut s = st.borrow_mut();
             held[0].shown = first.shown;
-            s.window = held;
+            s.window = held.into();
             s.window_from_start = true;
             s.window_eof = true;
             s.window_whole = true;
@@ -356,7 +356,7 @@ impl Session {
     /// Whether a row the client holds is no longer in the table.
     fn held_row_gone(&mut self, st: &St) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
-        let held: Vec<WindowRow> = st.borrow().window.clone();
+        let held: Vec<WindowRow> = st.borrow().window.to_vec();
         for w in &held {
             let probe = Rc::new(RefCell::new(rec.borrow().clone()));
             probe.borrow_mut().filters.clear();
@@ -470,7 +470,7 @@ impl Session {
             if let Some(w) = held.get_mut(at) {
                 w.shown = current.shown;
             }
-            s.window = held;
+            s.window = held.into();
             s.window_from_start = true;
             s.window_eof = whole;
             s.window_whole = whole;

@@ -14,12 +14,14 @@ use std::fmt;
 pub const SYSTEM_APP_ID: &str = al_sema::workspace::PLATFORM_APP_ID;
 /// Id of the `Application` app (an aggregate of the Microsoft apps; no objects of its own).
 pub const APPLICATION_APP_ID: &str = al_sema::workspace::APPLICATION_AGGREGATE_APP_ID;
+/// Id of the `System Application` app.
+pub const SYSTEM_APPLICATION_APP_ID: &str = "63ca2fa4-4f03-4f2b-a480-172fef340d3f";
 /// The five Microsoft apps that ship one package per build: System, Application,
 /// System Application, Business Foundation and Base Application.
 pub const MICROSOFT_PLATFORM_APP_IDS: [&str; 5] = [
     SYSTEM_APP_ID,
     APPLICATION_APP_ID,
-    "63ca2fa4-4f03-4f2b-a480-172fef340d3f",
+    SYSTEM_APPLICATION_APP_ID,
     "f3552374-a1f2-4356-848e-196002525837",
     "437dbf0e-84ff-417a-965d-ed2bb9650972",
 ];
