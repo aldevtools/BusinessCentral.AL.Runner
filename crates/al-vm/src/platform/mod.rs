@@ -108,6 +108,27 @@ pub(crate) struct EventStats {
     /// test session logs in after the install code ended. Every reader of the session's login time takes it through
     /// `Providers::login_ident` (assumption `install-row-created-at`).
     pub login_after_install: std::cell::Cell<i64>,
+    /// Whether a login time that was moved after the install rows has been read, and whether SystemCreatedAt of an install row has
+    /// (`EventStats::note_login_compare`).
+    pub login_read: std::cell::Cell<bool>,
+    pub row_time_read: std::cell::Cell<bool>,
+}
+
+impl EventStats {
+    /// A read of the moved login time (`login`) or of SystemCreatedAt of an install row (not `login`). The two readings can
+    /// be compared with each other, and that comparison is what assumption `install-row-created-at` covers: the
+    /// pass is flagged from the second kind of reading on, in this session, and not before.
+    pub(crate) fn note_login_compare(&self, login: bool) {
+        let (this, other) = if login {
+            (&self.login_read, &self.row_time_read)
+        } else {
+            (&self.row_time_read, &self.login_read)
+        };
+        this.set(true);
+        if other.get() {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::InstallRowCreatedAt);
+        }
+    }
 }
 
 /// The apps an install has not reached, and the app whose install runs: the "NAV App Installed App" list leaves them out
@@ -778,6 +799,9 @@ impl Providers {
         }
         // The login time moves once, when the install code ends (`login_ident`): rows listed before it are not kept.
         if matches!(kind, Virtual::Session | Virtual::ActiveSession) {
+            if self.events.login_after_install.get() > self.ident.login_millis {
+                self.events.note_login_compare(true);
+            }
             return Ok(Listed::Own(Rc::new(mat::Mat::new(t, self.list_rows(t, kind)))));
         }
         if let Some(m) = self.listed.borrow().get(&kind) {

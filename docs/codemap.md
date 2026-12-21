@@ -461,7 +461,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `query_reopen.rs`: Pinned second Query.Open while rows are left. Entry: `query_reopen_step`.
 - `recmeta.rs`: Table metadata builtins. Entry: `string_literal`.
 - `records.rs`: Record.* on the store: Insert, Modify, Delete, Get. Entry: `record_op`.
-- `install_rows.rs`: The read of SystemCreatedAt, SystemModifiedAt and SystemRowVersion of a row install code wrote: refusal or answer. Entry: `Session::install_row_order`.
+- `install_rows.rs`: The read of SystemCreatedAt, SystemModifiedAt and SystemRowVersion of a row install code wrote: refusal, and the mark of a read of SystemCreatedAt of a one-routine table. Entry: `Session::install_row_order`.
 - `get_key_value.rs`: `Record.Get` key values. Entry: `get_key`.
 - `records/` (51 files): `xrec_operation.rs`: xRec shapes. Entry: `Session::gettable_xrec_copy`. `followed_target.rs`: failed Inserts.
 - `refs.rs`: `RecordRef`, `FieldRef` and `KeyRef` on the VM. Entry: `record_ref_value`.

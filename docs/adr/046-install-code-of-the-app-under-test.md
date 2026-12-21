@@ -1418,9 +1418,14 @@ entries (ADR-028 decision 11) the install code runs again only for an entry whos
 (al-vm `resource_reads.rs`) differ. The decision 7 argument above holds for both paths.
 
 
-## Note 2026-12-20: SystemCreatedAt of install rows is answered, flagged
+## Note 2026-12-20: the test session logs in after the install rows
 
-A2 item d (amendment 3) says a read of `SystemCreatedAt` of a row in a table with unknown install order raises
-`Signal::Unsupported`. That refusal is lifted for `SystemCreatedAt` only: it is answered, flagged by assumption
-`install-row-created-at` (al-runner issue 11009), because the install-session tests of the corpus compare it with the login
-time of the test session, which logs in after the install code ended. `SystemModifiedAt` and `SystemRowVersion` stay refused.
+The test session of an app whose install code wrote rows logs in after the last of them: Login Datetime of the Session and
+Active Session rows is later than SystemCreatedAt of every install row, and the session's clock starts no earlier than that
+login (so the login is not later than CurrentDateTime() or than a row the test inserts, whether or not install code called
+Sleep). This moves ADR-045's clamp of the amendment 2026-12-11 for a baseline that holds install rows only; a baseline
+without install rows keeps the clamp. A baseline a test codeunit left carries the login its install gave
+(`Baseline::login_after_install`). The pin is corpus b9d177abd, `IsInstallSessionTests.al:71-74` (not yet in the pinned
+corpus), so it runs through assumption `install-row-created-at` (al-runner issue 11009), flagged for a session that has read
+both that login and SystemCreatedAt of an install row of a table of one routine. The refusal of A2 item d stays as it was:
+`SystemCreatedAt`, `SystemModifiedAt` and `SystemRowVersion` of a row in a table that two or more install routines write.

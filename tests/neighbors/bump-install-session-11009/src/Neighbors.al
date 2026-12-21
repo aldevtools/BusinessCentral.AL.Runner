@@ -107,6 +107,25 @@ codeunit 52920 "NC Tests"
     end;
 
     [Test]
+    procedure Login_NotAfterCurrentDateTime()
+    begin
+        if LoginTime() > CurrentDateTime() then
+            Error('login after CurrentDateTime');
+    end;
+
+    [Test]
+    procedure Login_NotAfterARowTheTestInserts()
+    var
+        Row: Record "NC Log";
+    begin
+        Row."No." := 10;
+        Row.Insert();
+        Row.Get(10);
+        if LoginTime() > Row.SystemCreatedAt then
+            Error('login after the row the test inserted');
+    end;
+
+    [Test]
     procedure SessionTable_LoginMatchesActiveSession()
     var
         Sess: Record Session;
@@ -204,5 +223,54 @@ codeunit 52922 "NC Refused Tests"
     begin
         Row.FindFirst();
         T := Row.SystemModifiedAt;
+    end;
+}
+
+// Two test codeunits under Disabled isolation: the first writes a row and keeps its login, the second reads both. The
+// second sees the login its install gave, and the row of the first is not before it.
+table 52930 "NC Carry"
+{
+    DataClassification = SystemMetadata;
+    fields { field(1; "No."; Integer) { } field(2; Login; DateTime) { } }
+    keys { key(PK; "No.") { Clustered = true; } }
+}
+
+codeunit 52931 "NC Disabled A"
+{
+    Subtype = Test;
+    TestIsolation = Disabled;
+
+    [Test]
+    procedure Disabled_A_StoresLogin()
+    var
+        Active: Record "Active Session";
+        Carry: Record "NC Carry";
+    begin
+        Active.SetRange("Session ID", SessionId());
+        Active.FindFirst();
+        Carry."No." := 1;
+        Carry.Login := Active."Login Datetime";
+        Carry.Insert();
+    end;
+}
+
+codeunit 52932 "NC Disabled B"
+{
+    Subtype = Test;
+    TestIsolation = Disabled;
+
+    [Test]
+    procedure Disabled_B_SameLoginAndNotBeforeTheRowOfA()
+    var
+        Active: Record "Active Session";
+        Carry: Record "NC Carry";
+    begin
+        Active.SetRange("Session ID", SessionId());
+        Active.FindFirst();
+        Carry.Get(1);
+        if Carry.Login <> Active."Login Datetime" then
+            Error('another login than the first codeunit saw');
+        if Carry.SystemCreatedAt < Active."Login Datetime" then
+            Error('row of the first codeunit before the login');
     end;
 }
