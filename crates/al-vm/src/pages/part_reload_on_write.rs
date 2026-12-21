@@ -118,22 +118,28 @@ impl Session {
         };
         let rec = self.page_rec(&child);
         let stands = self.stored_row(&rec)?;
-        let rows = self.view_rows(&rec, 3)?;
+        let rows = self.view_rows(&rec, usize::MAX)?;
         let table = self.table(&rec)?;
         let on_first = match (&stands, rows.first()) {
             (Some(cur), Some(first)) => Self::same_key(&table.primary_key(cur), &table.primary_key(first)),
             _ => false,
         };
-        // Measured: a view of two rows, the part standing on one of them (matrix A, C, Pos1, Src1, Src5, WS1, LP2), or a view of
-        // one row left after the validate deleted the row the part stood on (Pos2); after an Update of the validate, the part
-        // standing on the first of two rows (Upd1, Upd2). Any other view keeps main's path.
-        match (&stands, rows.len(), update_asked) {
-            (Some(_), 2, false) => {
+        // Measured: the part standing on a row of its view after the validate: one read where it stands, then one from the first
+        // row (A, C, Pos1, Src1, Src5, WS1, LP2, two rows), and after an Update of the validate only the read from the first row
+        // when it stands on the first row (Upd1, Upd2); the part whose row the validate deleted: the read from the first row
+        // only (Pos2, one row). Each read is the part's own open read, so the count of rows sets only its size (the logs of the
+        // two-row cells and the one-row cell fit it); counts above two have no measured log (assumption text). An empty view
+        // keeps main's path (no cell).
+        if rows.is_empty() {
+            return Ok(());
+        }
+        match (&stands, update_asked) {
+            (Some(_), false) => {
                 assume(ENTRY);
                 self.reread_part_in_place(&child)?;
             }
-            (Some(_), 2, true) if on_first => assume(ENTRY),
-            (None, 1, _) => assume(ENTRY),
+            (Some(_), true) if on_first => assume(ENTRY),
+            (None, _) => assume(ENTRY),
             _ => return Ok(()),
         }
         self.sync_part(host, idx, &child)?;
