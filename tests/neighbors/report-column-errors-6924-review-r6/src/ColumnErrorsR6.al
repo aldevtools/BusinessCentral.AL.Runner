@@ -228,6 +228,21 @@ codeunit 64503 "RC6 Tests"
         Check(4, 0);
     end;
 
+    [Test]
+    procedure Control_NoError()
+    var
+        Row: Record "RC6 Row";
+        TempBlob: Codeunit "Temp Blob";
+        OutStr: OutStream;
+    begin
+        // The report saves when no column raises: the run reaches the end on both binaries.
+        Row.DeleteAll();
+        Row.Id := 1;
+        Row.Insert();
+        TempBlob.CreateOutStream(OutStr);
+        Report.SaveAs(Report::"RC6 Report", '', ReportFormat::Xml, OutStr);
+    end;
+
     [MessageHandler]
     procedure MessageRaises(Msg: Text)
     begin
