@@ -1459,6 +1459,7 @@ impl Session {
 
     #[inline]
     fn single_write_op(&mut self, i: usize, kind: SingleWriteKind, f: &Frame) {
+        self.note_global_written(&f.instance, Some(i));
         match kind {
             SingleWriteKind::Replace => self.single_replaced(&f.instance, i),
             SingleWriteKind::ModifyTemp => self.single_wrote_temp(&f.instance, i),

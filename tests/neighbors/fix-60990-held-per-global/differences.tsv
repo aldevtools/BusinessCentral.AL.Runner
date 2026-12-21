@@ -1,3 +1,5 @@
 # key	entry
-NHM Tests::Read_UnwrittenGlobal_Aux	PINNED tests/al-language/table-objects/extensions/xrec-insert-delete/XRecInsDelObjects.al:473 (SingleInstance log with the globals Lines, Mode and SubsOn: the xRec an extension trigger read reaches a test only through what the trigger wrote; a global it did not write holds its default, so the read is no use of the xRec; main flagged it xrec-insert-delete-call)
-NHM Tests::Read_UnwrittenGlobal_Seen	PINNED tests/al-language/table-objects/extensions/xrec-insert-delete/XRecInsDelObjects.al:473 (as Read_UnwrittenGlobal_Aux)
+NHM Tests::Read_UnwrittenGlobal_Aux	PINNED tests/al-language/table-objects/extensions/xrec-insert-delete/XRecInsDelObjects.al:116 (a global no trigger run wrote holds its declared default: the extension triggers there read Mode, which no trigger writes, and branch on that default; only this trigger-side read is pinned, a read from test code of such a global is pinned by corpus test codeunit 60990 (XsvXbSubs.al) once the next corpus bump pins it; main flagged it xrec-insert-delete-call)
+NHM Tests::Read_UnwrittenGlobal_Seen	PINNED tests/al-language/table-objects/extensions/xrec-insert-delete/XRecInsDelObjects.al:116 (as Read_UnwrittenGlobal_Aux)
+NHM Tests::Read_NeverWrittenText	PINNED tests/al-language/table-objects/extensions/xrec-insert-delete/XRecInsDelObjects.al:116 (as Read_UnwrittenGlobal_Aux)
+NHM Tests::Read_NeverWrittenInteger	PINNED tests/al-language/table-objects/extensions/xrec-insert-delete/XRecInsDelObjects.al:116 (as Read_UnwrittenGlobal_Aux)

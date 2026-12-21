@@ -1128,6 +1128,7 @@ impl Session {
                 _ => crate::interp::keep_temp_table(old, new),
             }
         }
+        self.note_global_written(rc, None);
         rc.borrow_mut().globals = fresh;
     }
 

@@ -369,6 +369,7 @@ impl Session {
         let kept_tables = self.clear_all_temp_arrays(object, &globals, &keep)?;
         let fresh = self.cleared_slot_defaults(&o.globals);
         self.marked_wrote(&f.instance);
+        self.note_global_written(&f.instance, None);
         let mut inst = f.instance.borrow_mut();
         for (i, v) in fresh.into_iter().enumerate() {
             if !keep.contains(&i) {
@@ -478,6 +479,7 @@ impl Session {
                 ));
             }
             let fresh = self.cleared_slot_defaults(&o.globals);
+            self.note_global_written(rc, None);
             let mut b = rc.borrow_mut();
             for (k, nv) in fresh.into_iter().enumerate() {
                 if k < b.globals.len() {
@@ -994,6 +996,7 @@ impl Session {
             // The global a `var` parameter of this frame stands for gets the parameter's value: a write (ADR-066
             // amendment 3, R1).
             self.marked_wrote(inst);
+            self.note_global_written(inst, Some(*g));
             self.single_wrote(inst, *g);
             inst.borrow_mut().globals[*g] = f.locals[*slot].clone();
             self.single_written(inst, *g);
@@ -1878,6 +1881,7 @@ impl Session {
     pub(crate) fn put_global(&mut self, i: usize, v: Value, f: &mut Frame, assign: bool) -> Result<(), Signal> {
         self.alias_access(i, f)?;
         self.marked_wrote(&f.instance);
+        self.note_global_written(&f.instance, Some(i));
         // A builtin's write-back of the value the global holds is no write (`D.ContainsKey(K)` on a global).
         let noted = if assign {
             self.single_wrote(&f.instance, i);
@@ -1931,6 +1935,9 @@ impl Session {
     #[inline(never)]
     fn write_as_general(&mut self, p: &ir::Place, v: Value, f: &mut Frame, how: Store) -> Result<(), Signal> {
         let assign = how.assigns();
+        if let Some(g) = crate::single_unmeasured::root_global(p) {
+            self.note_global_written(&f.instance, Some(g));
+        }
         // A column a platform row leaves unknown never reaches a variable: every read of one is refused where it happens; this
         // catches a reader that missed it.
         if let Value::Unknown(why) = &v {

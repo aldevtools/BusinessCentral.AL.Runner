@@ -32,6 +32,38 @@ pub struct MarkedUses {
     pub wrote: Vec<usize>,
     pub wrote_global: bool,
     pub wrote_not_single: bool,
+    /// Per object index (any instance, marked or not) the globals written while the scope ran, `None` for every global of
+    /// the instance ([`Session::note_global_written`]).
+    pub written: std::collections::BTreeMap<usize, Option<std::collections::BTreeSet<usize>>>,
+}
+
+impl MarkedUses {
+    /// Notes global `g` of an instance of object `object` written (`None`: every global of it).
+    fn note_written(&mut self, object: usize, g: Option<usize>) {
+        use std::collections::btree_map::Entry;
+        match (self.written.entry(object), g) {
+            (Entry::Vacant(e), g) => {
+                e.insert(g.map(|g| [g].into()));
+            }
+            (Entry::Occupied(mut e), Some(g)) => {
+                if let Some(set) = e.get_mut() {
+                    set.insert(g);
+                }
+            }
+            (Entry::Occupied(mut e), None) => {
+                e.insert(None);
+            }
+        }
+    }
+}
+
+/// The global slot a place starts from (`G`, `G.Field`, `G[i]`, `G[i].Field`).
+pub(crate) fn root_global(p: &al_ir::Place) -> Option<usize> {
+    match p {
+        al_ir::Place::Global(g) => Some(*g),
+        al_ir::Place::Index(base, _) | al_ir::Place::Field(base, _) => root_global(base),
+        _ => None,
+    }
 }
 
 /// One source of [`Session::mark_singles_held`]: the marks, the codeunits whose instances carry them (`None`: every one), and
@@ -75,6 +107,8 @@ impl Session {
         use al_builtins::assumptions::HitBits;
         let other = |i: &Rc<RefCell<Instance>>| !matches!(i.borrow().unmeasured, None | Some(SingleMark::Held(_)));
         let mut refused = HitBits::EMPTY;
+        // The marks an instance already carries stay: the sources add to them (a later trigger run or operation never narrows
+        // what an earlier one or the held login marked).
         let mut marked: std::collections::BTreeMap<usize, HeldGlobals> = Default::default();
         for &HeldSource(marks, which, globals) in sources {
             let chosen = || {
@@ -86,8 +120,12 @@ impl Session {
                 refused = refused | marks;
                 continue;
             }
-            for (o, _) in chosen() {
-                marked.entry(o).or_default().add(marks, globals.and_then(|g| g.get(&o)));
+            for (o, i) in chosen() {
+                let held = marked.entry(o).or_insert_with(|| match &i.borrow().unmeasured {
+                    Some(SingleMark::Held(h)) => h.clone(),
+                    _ => HeldGlobals::default(),
+                });
+                held.add(marks, globals.and_then(|g| g.get(&o)));
             }
         }
         for (o, marks) in marked {
@@ -186,6 +224,12 @@ impl Session {
             o.wrote.extend_from_slice(&uses.wrote);
             o.wrote_global |= uses.wrote_global;
             o.wrote_not_single |= uses.wrote_not_single;
+            for (&object, g) in &uses.written {
+                match g {
+                    None => o.note_written(object, None),
+                    Some(set) => set.iter().for_each(|&g| o.note_written(object, Some(g))),
+                }
+            }
         }
         (r, uses)
     }
@@ -213,6 +257,19 @@ impl Session {
         u.wrote_not_single |= !self.engine.object_facts[i.object as usize].single_instance;
         if i.unmeasured.is_some() {
             u.wrote.push(i.object as usize);
+        }
+    }
+
+    /// A write of global `g` of `inst` (`None`: every global of it), whatever it writes and whether or not the value changes,
+    /// noted by the [`Session::marked_uses_in`] scope that runs (`MarkedUses::written`; read by al-vm
+    /// `records/xrec_written.rs`). Every funnel of a global write calls it: `write_as_general` (assignment, compound
+    /// assignment, a builtin's write-back, a `var` write-back, and a write into a field or element of a global), the
+    /// write-backs of an event's `var` parameters, `ClearAll`, a clear of shared codeunit state, and the `Op::SingleWrite` of
+    /// a builtin that changes a global in place.
+    #[inline]
+    pub(crate) fn note_global_written(&mut self, inst: &Rc<RefCell<Instance>>, g: Option<usize>) {
+        if let Some(u) = &mut self.events.marked_uses {
+            u.note_written(inst.borrow().object as usize, g);
         }
     }
 
@@ -344,6 +401,50 @@ enum 50102 Shade
 
     fn held() -> HitBits {
         HitBits::EMPTY.with(Assumption::HubLoginLaterRunners)
+    }
+
+    fn xrec_mark() -> HitBits {
+        HitBits::EMPTY.with(Assumption::XRecInsertDeleteCall)
+    }
+
+    // A later source that marks the instance adds to the marks an earlier one left: a read of a global the earlier one named
+    // still marks its entry (a trigger run that wrote one global, then another that wrote another).
+    #[test]
+    fn later_held_source_adds_to_the_globals_of_an_earlier_one() {
+        let (mut s, call) = memo();
+        let entries: std::collections::BTreeSet<usize> = [0].into();
+        let keyed: std::collections::BTreeSet<usize> = [1].into();
+        let which: std::collections::BTreeSet<usize> = [0].into();
+        let first = [(0, entries.clone())].into();
+        let second = [(0, keyed)].into();
+        assert_eq!(
+            s.mark_singles_held(&[HeldSource(held(), Some(&which), Some(&first))]),
+            HitBits::EMPTY
+        );
+        assert_eq!(
+            s.mark_singles_held(&[HeldSource(xrec_mark(), Some(&which), Some(&second))]),
+            HitBits::EMPTY
+        );
+        let (r, hit) = call(&mut s, "Count", vec![]);
+        assert!(
+            r.is_ok() && hit,
+            "a read of the first source's global after the second: {r:?} {hit}"
+        );
+    }
+
+    // A source that names globals never narrows the marks the held login put on every global of the instance.
+    #[test]
+    fn a_source_with_globals_keeps_the_marks_for_every_global() {
+        let (mut s, call) = memo();
+        assert_eq!(s.mark_singles_held(&[HeldSource(held(), None, None)]), HitBits::EMPTY);
+        let which: std::collections::BTreeSet<usize> = [0].into();
+        let written = [(0, [1].into())].into();
+        assert_eq!(
+            s.mark_singles_held(&[HeldSource(xrec_mark(), Some(&which), Some(&written))]),
+            HitBits::EMPTY
+        );
+        let (r, hit) = call(&mut s, "Count", vec![]);
+        assert!(r.is_ok() && hit, "a read of a global the login marked: {r:?} {hit}");
     }
 
     // `List.Add` on a global of a marked single instance writes it and reads nothing it held: no mark, no refusal. A later
