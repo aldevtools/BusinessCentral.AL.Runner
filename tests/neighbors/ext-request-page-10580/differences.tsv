@@ -1,0 +1,3 @@
+# key	entry
+NRT Neighbors::Trace_Default_Runs	PINNED corpus:"LT Y64 LP Tests"/Y64_ReportExt_RequestPageAndExtensionLocals (corpus a75932351e tests/al-language/objects/reportextension/general/LTY64LPLog.Codeunit.al:445, logs through tests/al-language-support/_fixtures/SHTrace.Codeunit.al:48-58)
+NRT Neighbors::Trace_WriteTableOffAgain_Runs	PINNED corpus:"LT Y64 LP Tests"/Y64_ReportExt_RequestPageAndExtensionLocals (corpus a75932351e tests/al-language/objects/reportextension/general/LTY64LPLog.Codeunit.al:445, logs through tests/al-language-support/_fixtures/SHTrace.Codeunit.al:48-58) the table state is off again when the page opens
