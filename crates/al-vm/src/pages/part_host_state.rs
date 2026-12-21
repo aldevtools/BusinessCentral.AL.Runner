@@ -37,9 +37,10 @@
 //!   PartUnderGroupNeighbours.al Card_OpenNew `EnOffCardPart N...` measures it (a part page with OnNewRecord is refused as it
 //!   opens there, `card_part_blank_on_new_host`, before any read: CardPartNoRowNeighbours.al Card_OpenNew);
 //! - the OpenView rule: unlinked or linked by `const(..)` entries (PartFieldOpenViewNeighbours.al `Const`), without
-//!   Editable or Enabled on the part control; any part control unlinked on a Card or a Document (PartEditableMatrix.al
-//!   `CardNoSrcLP_View` and the other hosts without a source table opened with OpenView); its page `Editable = false`
-//!   clause on a Card with an unlinked ListPart without either property only (CardEdFalse_OpenView).
+//!   Editable or Enabled on the part control and without a host group whose Editable is false; any part control unlinked on
+//!   a Card or a Document (PartEditableMatrix.al `CardNoSrcLP_View` and the other hosts without a source table opened with
+//!   OpenView) without such a group; its page `Editable = false` clause on a Card with an unlinked ListPart without either
+//!   property only (CardEdFalse_OpenView).
 //!
 //! Every other host, route, part, link, part control or area keeps the earlier answer: a FactBox part reads every field No
 //! on BC (CardPartNoRowNeighbours.al `FactBox NYNNNNN`, al-runner issue 10797), which the runner does not serve.
@@ -129,8 +130,8 @@ impl Session {
                 } || (pc.on_matrix_host() && pc.list_part));
             if measured {
                 assume(Assumption::PartFieldUnderHostState);
+                return Ok(true);
             }
-            return Ok(measured);
         }
         let engine = self.engine();
         let record_field = matches!(page_of(&engine, st).controls[read].binding, ir::Binding::Field(_));
@@ -164,7 +165,7 @@ impl Session {
     /// `Editable()` of field `read` of part `st` on a host without a source table that the test opened with OpenView: the
     /// field's own answer with the part in edit mode. `None` elsewhere.
     pub(super) fn part_reads_as_edit(&mut self, st: &St, read: usize) -> Result<Option<bool>, Signal> {
-        if !self.part_reads_as_edit_applies(st, read) || self.read_only_expression_control(st, read) {
+        if !self.part_reads_as_edit_applies(st, read)? || self.read_only_expression_control(st, read) {
             return Ok(None);
         }
         assume(Assumption::PartFieldUnderHostState);
@@ -190,17 +191,21 @@ impl Session {
     }
 
     /// Whether `part_reads_as_edit` answers for field `read` of part `st` (see the module header).
-    pub(super) fn part_reads_as_edit_applies(&self, st: &St, read: usize) -> bool {
+    pub(super) fn part_reads_as_edit_applies(&mut self, st: &St, read: usize) -> Result<bool, Signal> {
         let Some(pc) = self.measured_host_part(st, true) else {
-            return false;
+            return Ok(false);
         };
         let part_control = (matches!(pc.link, Link::None | Link::Const) && pc.plain())
             || ((pc.card_host || pc.document_host) && pc.link == Link::None && !pc.extension && pc.matrix_props());
-        part_control
+        let applies = part_control
             && !pc.host_has_source
             && pc.host.borrow().test_open_view()
             && !self.says_editable_false(&pc.host)
-            && page_of(&self.engine(), st).controls[read].kind == ir::ControlKind::Field
+            && page_of(&self.engine(), st).controls[read].kind == ir::ControlKind::Field;
+        if !applies {
+            return Ok(false);
+        }
+        Ok(!self.host_group_says_false(&pc, true)?)
     }
 
     /// The host of part `st` and its part control, when the cells measure them (see the module header). A host that

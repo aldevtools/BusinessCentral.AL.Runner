@@ -54,6 +54,7 @@ page 51753 "PH Card"
             group(GrpEnOff) { Enabled = false; part(EnOff; "PH Lines") { SubPageLink = Head = field("No."); } }
             group(GrpOuter) { Editable = false; group(GrpInner) { Editable = true; part(OffInnerOn; "PH Lines") { SubPageLink = Head = field("No."); } } }
             group(GrpCtl) { Editable = false; part(OffCtlTrue; "PH Lines") { SubPageLink = Head = field("No."); Editable = true; } }
+            group(GrpCardView) { Editable = false; part(OffCardView; "PH Line Card") { SubPageLink = Head = field("No."); SubPageView = where(Quantity = filter(<> 99)); } }
             group(GrpFlag) { Editable = Flag; part(FlagOff; "PH Lines") { SubPageLink = Head = field("No."); } }
             part(CardP; "PH Line Card") { SubPageLink = Head = field("No."); }
         }
@@ -72,8 +73,25 @@ page 51754 "PH Card Locked"
 page 51756 "PH NoSrc"
 {
     PageType = Card;
-    layout { area(Content) { field(HostNote; Note) { } part(Lines; "PH Lines") { } part(CardP; "PH Line Card") { } } }
-    var Note: Text[30];
+    layout
+    {
+        area(Content)
+        {
+            field(HostNote; Note) { }
+            part(Lines; "PH Lines") { }
+            part(CardP; "PH Line Card") { }
+            group(GrpOff)
+            {
+                Editable = false;
+                part(OffConst; "PH Lines") { SubPageLink = Head = const('H1'); }
+                part(OffEdExpr; "PH Lines") { Editable = Flag; }
+            }
+        }
+    }
+    trigger OnOpenPage() begin Flag := true; end;
+    var
+        Note: Text[30];
+        Flag: Boolean;
 }
 page 51757 "PH NoSrc Locked"
 {
@@ -246,6 +264,34 @@ codeunit 51759 T
         P.OpenView();
         exit(P.Lines.Quantity.Editable());
     end;
+
+    procedure SourcelessViewGroupConst(): Boolean
+    var
+        P: TestPage "PH NoSrc";
+    begin
+        Seed();
+        P.OpenView();
+        exit(P.OffConst.Quantity.Editable());
+    end;
+
+    procedure SourcelessViewGroupExpr(): Boolean
+    var
+        P: TestPage "PH NoSrc";
+    begin
+        Seed();
+        P.OpenView();
+        exit(P.OffEdExpr.Quantity.Editable());
+    end;
+
+    procedure EmptyCardPartGroupSubPageView(): Boolean
+    var
+        P: TestPage "PH Card";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.GoToKey('H2');
+        exit(P.OffCardView.Quantity.Editable());
+    end;
 }
 "#;
 
@@ -306,11 +352,11 @@ fn a_card_part_that_shows_no_row_reads_its_record_fields_no() {
     answers("CardPartWithRow", "Y", false);
 }
 
-// A CardPart in the FactBoxes area or on a locked host: no cell has the rule there (the FactBox reads every
-// field No on BC, al-runner issue to follow): as before.
+// A CardPart in the FactBoxes area (answered by `factbox_part_editable` since #10797, not `part_host_state`) or on a
+// locked host: `part_host_state` leaves both alone (`PartFieldUnderHostState` is false).
 #[test]
 fn a_card_part_outside_the_measured_hosts_and_area_answers_as_before() {
-    answers("EmptyFactBox", "Y", false);
+    answers("EmptyFactBox", "N", false);
     answers("EmptyCardPartLocked", "Y", false);
 }
 
@@ -331,10 +377,19 @@ fn a_host_without_a_source_table_that_says_editable_false_reads_its_parts_no() {
 }
 
 // With a source table (CardSrc_NoRow_OpenView `Lines NYNYNN`), with a source table and Editable = false (no cell), or on a
-// List host: as before.
+// List host: as before. Under a host group that says Editable = false, unmeasured const-linked and Editable-expression
+// part controls on a sourceless OpenView host keep the view answer No (review round 2 HIGH 1).
 #[test]
 fn other_hosts_opened_for_view_answer_as_before() {
     answers("SourceView", "NY", false);
     answers("SourceLockedView", "Y", false);
     answers("SourcelessListView", "N", false);
+    answers("SourcelessViewGroupConst", "N", false);
+    answers("SourcelessViewGroupExpr", "N", false);
+}
+
+// An unmeasured group arm falls through to the CardPart-on-no-row rule (review round 2 HIGH 2).
+#[test]
+fn empty_card_part_with_subpageview_under_false_group_answers_no() {
+    answers("EmptyCardPartGroupSubPageView", "N", true);
 }

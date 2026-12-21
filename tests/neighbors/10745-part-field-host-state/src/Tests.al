@@ -292,7 +292,7 @@ codeunit 50760 "NPH Tests"
         Check(TP.Off.NoteField.Editable(), true, 'Group_LockedHost');
     end;
 
-    // A part in the FactBoxes area, outside any group: main's answer.
+    // A part in the FactBoxes area, outside any group: main's answer (`factbox_part_editable` since #10797).
     [Test]
     procedure Group_FactBoxArea()
     var
@@ -300,7 +300,7 @@ codeunit 50760 "NPH Tests"
     begin
         Seed();
         TP.OpenEdit();
-        Check(TP.FactBox.Quantity.Editable(), true, 'Group_FactBoxArea');
+        Check(TP.FactBox.Quantity.Editable(), false, 'Group_FactBoxArea');
     end;
 
     // The Edit action switched the host's mode: no cell, main's answer.
@@ -411,7 +411,7 @@ codeunit 50760 "NPH Tests"
         Check(TP.Plain.Quantity.Editable(), true, 'EmptyListPart');
     end;
 
-    // A CardPart in the FactBoxes area: main's answer (BC reads No, a runner issue of its own).
+    // A CardPart in the FactBoxes area: main's answer (`factbox_part_editable` since #10797).
     [Test]
     procedure EmptyCardPart_FactBox()
     var
@@ -420,7 +420,7 @@ codeunit 50760 "NPH Tests"
         Seed();
         TP.OpenEdit();
         TP.GoToKey('H2');
-        Check(TP.FactBox.Quantity.Editable(), true, 'EmptyCardPart_FactBox');
+        Check(TP.FactBox.Quantity.Editable(), false, 'EmptyCardPart_FactBox');
     end;
 
     // A host locked by CurrPage.Editable(false): main's answer.
@@ -732,6 +732,40 @@ codeunit 50760 "NPH Tests"
         Seed();
         TP.OpenView();
         Check(TP.CardP.NoteField.Editable(), true, 'SourcelessEdFalse_CardPart');
+    end;
+
+    // OpenView on a host without a source table under a group with Editable = false, const link: keeps main's No (review round 2 HIGH 1).
+    [Test]
+    procedure SourcelessView_GroupConstLink()
+    var
+        TP: TestPage "NPH NoSrc";
+    begin
+        Seed();
+        TP.OpenView();
+        Check(TP.OffConst.Quantity.Editable(), false, 'SourcelessView_GroupConstLink');
+    end;
+
+    // The same, unlinked behind Editable = Flag (Flag = true): keeps main's No (review round 2 HIGH 1).
+    [Test]
+    procedure SourcelessView_GroupEditableExpr()
+    var
+        TP: TestPage "NPH NoSrc";
+    begin
+        Seed();
+        TP.OpenView();
+        Check(TP.OffEdExpr.Quantity.Editable(), false, 'SourcelessView_GroupEditableExpr');
+    end;
+
+    // A CardPart on no row with a SubPageView under a group with Editable = false: falls through to CardPart-on-no-row (review round 2 HIGH 2).
+    [Test]
+    procedure EmptyCardPart_GroupSubPageView()
+    var
+        TP: TestPage "NPH Card Shapes";
+    begin
+        Seed();
+        TP.OpenEdit();
+        TP.GoToKey('H2');
+        Check(TP.OffCardView.Quantity.Editable(), false, 'EmptyCardPart_GroupSubPageView');
     end;
 
     // Behind a part control that says Editable = true (PGX `OffCtlTrue`); main refuses.

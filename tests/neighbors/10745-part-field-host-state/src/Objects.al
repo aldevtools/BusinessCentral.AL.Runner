@@ -218,6 +218,8 @@ page 50749 "NPH NoSrc"
             {
                 Editable = false;
                 part(Off; "NPH Lines") { }
+                part(OffConst; "NPH Lines") { SubPageLink = Head = const('H1'); }
+                part(OffEdExpr; "NPH Lines") { Editable = Flag; }
             }
             part(LinesLocked; "NPH Lines Locked By Code") { }
             part(LinesView; "NPH Lines") { SubPageView = where(Quantity = filter(<> 99)); }
@@ -234,8 +236,14 @@ page 50749 "NPH NoSrc"
             action(Relock) { trigger OnAction() begin CurrPage.Editable(false); end; }
         }
     }
+    trigger OnOpenPage()
+    begin
+        Flag := true;
+    end;
+
     var
         Note: Text[30];
+        Flag: Boolean;
 }
 
 page 50750 "NPH NoSrc Locked By Code"
@@ -330,6 +338,7 @@ page 50755 "NPH Card Shapes"
             {
                 Editable = false;
                 part(OffView; "NPH Lines") { SubPageLink = Head = field("No."); SubPageView = where(Quantity = filter(<> 99)); }
+                part(OffCardView; "NPH Line Card") { SubPageLink = Head = field("No."); SubPageView = where(Quantity = filter(<> 99)); }
             }
             group(GrpOffConst)
             {

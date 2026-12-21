@@ -227,7 +227,7 @@ impl Session {
         no_flip: bool,
     ) -> Result<Option<bool>, Signal> {
         let value = self.prop_bool_now(host, idx, if editable { "editable" } else { "enabled" }, true)?;
-        if layout.view && !layout.has_source && editable && value && !self.part_reads_as_edit_applies(st, read) {
+        if layout.view && !layout.has_source && editable && value && !self.part_reads_as_edit_applies(st, read)? {
             let engine = self.engine();
             let own_read_only = literal_false(page_of(&engine, st).controls[read].prop("editable"));
             drop(engine);
