@@ -203,8 +203,7 @@ impl Session {
                     rec.borrow_mut().fields = row.into();
                     self.populate_current(child)?;
                 }
-                self.page_trigger(child, "onaftergetcurrrecord", vec![])?;
-                self.page_event(child, "onaftergetcurrrecordevent", None, None)?;
+                self.part_current_record_triggers(child)?;
                 let read_shown = rec.borrow().fields.to_vec();
                 if !stands {
                     rec.borrow_mut().fields = shown.into();
@@ -217,13 +216,19 @@ impl Session {
                 self.populate_current(child)?;
                 rec.borrow_mut().fields = row.into();
                 self.populate_current(child)?;
-                self.page_trigger(child, "onaftergetcurrrecord", vec![])?;
-                self.page_event(child, "onaftergetcurrrecordevent", None, None)?;
+                self.part_current_record_triggers(child)?;
                 let shown = rec.borrow().fields.to_vec();
                 self.part_window_rebuild(child, vec![(table.primary_key(&shown), shown)])?;
             }
         }
         child.borrow_mut().host_write_served = true;
+        Ok(())
+    }
+
+    /// OnAfterGetCurrRecord of the part and its event.
+    fn part_current_record_triggers(&mut self, child: &St) -> Result<(), Signal> {
+        self.page_trigger(child, "onaftergetcurrrecord", vec![])?;
+        self.page_event(child, "onaftergetcurrrecordevent", None, None)?;
         Ok(())
     }
 
@@ -349,8 +354,7 @@ impl Session {
             c.window_eof = true;
             c.dirty = false;
         }
-        self.page_trigger(child, "onaftergetcurrrecord", vec![])?;
-        self.page_event(child, "onaftergetcurrrecordevent", None, None)?;
+        self.part_current_record_triggers(child)?;
         Ok(())
     }
 }
