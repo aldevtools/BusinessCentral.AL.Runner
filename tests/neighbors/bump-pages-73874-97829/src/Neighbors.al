@@ -235,3 +235,407 @@ codeunit 97958 "NB NS Panic Tests"
             Error('opened %1', Opened);
     end;
 }
+
+// Pages and tables for the shapes a panic of main stopped on (one codeunit per shape: a panic ends the codeunit on main).
+page 97960 "NB NS List Unset"
+{
+    PageType = List;
+    ApplicationArea = All;
+    UsageCategory = None;
+    layout { area(Content) { field(TxtF; Txt) { ApplicationArea = All; } } }
+    var Txt: Text;
+}
+
+table 97961 "NB NS Lookup False"
+{
+    LookupPageId = "NB NS List False";
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
+table 97962 "NB NS Lookup Unset"
+{
+    LookupPageId = "NB NS List Unset";
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
+codeunit 97970 "NB NS C Temp Used"
+{
+    Subtype = Test;
+
+    var
+        Opened: Integer;
+
+    [ModalPageHandler]
+    procedure Handle(var P: TestPage "NB NS List False")
+    begin
+        Opened += 1;
+        P.OK().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure Cell()
+    var
+        Other: Record "NB NS Other";
+        Temp: Record "NB NS Other" temporary;
+        LookF: Record "NB NS Lookup False";
+        LookU: Record "NB NS Lookup Unset";
+        RecRef: RecordRef;
+        V: Variant;
+        Act: Action;
+    begin
+        Opened := 0;
+        Act := Page.RunModal(Page::"NB NS List False", Temp);
+    end;
+}
+
+codeunit 97971 "NB NS C Temp Stmt"
+{
+    Subtype = Test;
+
+    var
+        Opened: Integer;
+
+    [ModalPageHandler]
+    procedure Handle(var P: TestPage "NB NS List False")
+    begin
+        Opened += 1;
+        P.OK().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure Cell()
+    var
+        Other: Record "NB NS Other";
+        Temp: Record "NB NS Other" temporary;
+        LookF: Record "NB NS Lookup False";
+        LookU: Record "NB NS Lookup Unset";
+        RecRef: RecordRef;
+        V: Variant;
+        Act: Action;
+    begin
+        Opened := 0;
+        Page.RunModal(Page::"NB NS List False", Temp);
+    end;
+}
+
+codeunit 97972 "NB NS C Field Used"
+{
+    Subtype = Test;
+
+    var
+        Opened: Integer;
+
+    [ModalPageHandler]
+    procedure Handle(var P: TestPage "NB NS List False")
+    begin
+        Opened += 1;
+        P.OK().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure Cell()
+    var
+        Other: Record "NB NS Other";
+        Temp: Record "NB NS Other" temporary;
+        LookF: Record "NB NS Lookup False";
+        LookU: Record "NB NS Lookup Unset";
+        RecRef: RecordRef;
+        V: Variant;
+        Act: Action;
+    begin
+        Opened := 0;
+        Act := Page.RunModal(Page::"NB NS List False", Other, Other.FieldNo(Id));
+    end;
+}
+
+codeunit 97973 "NB NS C RecRef False Used"
+{
+    Subtype = Test;
+
+    var
+        Opened: Integer;
+
+    [ModalPageHandler]
+    procedure Handle(var P: TestPage "NB NS List False")
+    begin
+        Opened += 1;
+        P.OK().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure Cell()
+    var
+        Other: Record "NB NS Other";
+        Temp: Record "NB NS Other" temporary;
+        LookF: Record "NB NS Lookup False";
+        LookU: Record "NB NS Lookup Unset";
+        RecRef: RecordRef;
+        V: Variant;
+        Act: Action;
+    begin
+        Opened := 0;
+        RecRef.GetTable(Other);
+        V := RecRef;
+        Act := Page.RunModal(Page::"NB NS List False", V);
+    end;
+}
+
+codeunit 97974 "NB NS C RecRef False Stmt"
+{
+    Subtype = Test;
+
+    var
+        Opened: Integer;
+
+    [ModalPageHandler]
+    procedure Handle(var P: TestPage "NB NS List False")
+    begin
+        Opened += 1;
+        P.OK().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure Cell()
+    var
+        Other: Record "NB NS Other";
+        Temp: Record "NB NS Other" temporary;
+        LookF: Record "NB NS Lookup False";
+        LookU: Record "NB NS Lookup Unset";
+        RecRef: RecordRef;
+        V: Variant;
+        Act: Action;
+    begin
+        Opened := 0;
+        RecRef.GetTable(Other);
+        V := RecRef;
+        Page.RunModal(Page::"NB NS List False", V);
+    end;
+}
+
+codeunit 97975 "NB NS C RecRef False Run"
+{
+    Subtype = Test;
+
+    var
+        Opened: Integer;
+
+    [ModalPageHandler]
+    procedure Handle(var P: TestPage "NB NS List False")
+    begin
+        Opened += 1;
+        P.OK().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure Cell()
+    var
+        Other: Record "NB NS Other";
+        Temp: Record "NB NS Other" temporary;
+        LookF: Record "NB NS Lookup False";
+        LookU: Record "NB NS Lookup Unset";
+        RecRef: RecordRef;
+        V: Variant;
+        Act: Action;
+    begin
+        Opened := 0;
+        RecRef.GetTable(Other);
+        V := RecRef;
+        Page.Run(Page::"NB NS List False", V);
+    end;
+}
+
+codeunit 97976 "NB NS C RecRef Unset Used"
+{
+    Subtype = Test;
+
+    var
+        Opened: Integer;
+
+    [ModalPageHandler]
+    procedure Handle(var P: TestPage "NB NS List Unset")
+    begin
+        Opened += 1;
+        P.OK().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure Cell()
+    var
+        Other: Record "NB NS Other";
+        Temp: Record "NB NS Other" temporary;
+        LookF: Record "NB NS Lookup False";
+        LookU: Record "NB NS Lookup Unset";
+        RecRef: RecordRef;
+        V: Variant;
+        Act: Action;
+    begin
+        Opened := 0;
+        RecRef.GetTable(Other);
+        V := RecRef;
+        Act := Page.RunModal(Page::"NB NS List Unset", V);
+    end;
+}
+
+codeunit 97978 "NB NS C Zero False Used"
+{
+    Subtype = Test;
+
+    var
+        Opened: Integer;
+
+    [ModalPageHandler]
+    procedure Handle(var P: TestPage "NB NS List False")
+    begin
+        Opened += 1;
+        P.OK().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure Cell()
+    var
+        Other: Record "NB NS Other";
+        Temp: Record "NB NS Other" temporary;
+        LookF: Record "NB NS Lookup False";
+        LookU: Record "NB NS Lookup Unset";
+        RecRef: RecordRef;
+        V: Variant;
+        Act: Action;
+    begin
+        Opened := 0;
+        Act := Page.RunModal(0, LookF);
+    end;
+}
+
+codeunit 97979 "NB NS C Zero False Stmt"
+{
+    Subtype = Test;
+
+    var
+        Opened: Integer;
+
+    [ModalPageHandler]
+    procedure Handle(var P: TestPage "NB NS List False")
+    begin
+        Opened += 1;
+        P.OK().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure Cell()
+    var
+        Other: Record "NB NS Other";
+        Temp: Record "NB NS Other" temporary;
+        LookF: Record "NB NS Lookup False";
+        LookU: Record "NB NS Lookup Unset";
+        RecRef: RecordRef;
+        V: Variant;
+        Act: Action;
+    begin
+        Opened := 0;
+        Page.RunModal(0, LookF);
+    end;
+}
+
+codeunit 97980 "NB NS C Zero False Run"
+{
+    Subtype = Test;
+
+    var
+        Opened: Integer;
+
+    [ModalPageHandler]
+    procedure Handle(var P: TestPage "NB NS List False")
+    begin
+        Opened += 1;
+        P.OK().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure Cell()
+    var
+        Other: Record "NB NS Other";
+        Temp: Record "NB NS Other" temporary;
+        LookF: Record "NB NS Lookup False";
+        LookU: Record "NB NS Lookup Unset";
+        RecRef: RecordRef;
+        V: Variant;
+        Act: Action;
+    begin
+        Opened := 0;
+        Page.Run(0, LookF);
+    end;
+}
+
+codeunit 97981 "NB NS C Zero Unset Used"
+{
+    Subtype = Test;
+
+    var
+        Opened: Integer;
+
+    [ModalPageHandler]
+    procedure Handle(var P: TestPage "NB NS List Unset")
+    begin
+        Opened += 1;
+        P.OK().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure Cell()
+    var
+        Other: Record "NB NS Other";
+        Temp: Record "NB NS Other" temporary;
+        LookF: Record "NB NS Lookup False";
+        LookU: Record "NB NS Lookup Unset";
+        RecRef: RecordRef;
+        V: Variant;
+        Act: Action;
+    begin
+        Opened := 0;
+        Act := Page.RunModal(0, LookU);
+    end;
+}
+
+codeunit 97982 "NB NS C Zero Unset Stmt"
+{
+    Subtype = Test;
+
+    var
+        Opened: Integer;
+
+    [ModalPageHandler]
+    procedure Handle(var P: TestPage "NB NS List Unset")
+    begin
+        Opened += 1;
+        P.OK().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure Cell()
+    var
+        Other: Record "NB NS Other";
+        Temp: Record "NB NS Other" temporary;
+        LookF: Record "NB NS Lookup False";
+        LookU: Record "NB NS Lookup Unset";
+        RecRef: RecordRef;
+        V: Variant;
+        Act: Action;
+    begin
+        Opened := 0;
+        Page.RunModal(0, LookU);
+    end;
+}

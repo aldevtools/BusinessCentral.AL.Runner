@@ -424,7 +424,7 @@ impl Session {
         };
         // 1882 measured pages with a SourceTable only: a page without one has no Rec to read here. The List without a
         // SourceTable and with `Editable = false` that `Page.RunModal(Id)` opens is the assumption's (corpus PR 2024).
-        if static_lookup && !zero && self.no_source_list(st) == Some(true) {
+        if static_lookup && !zero && !st.borrow().static_run_record && self.no_source_list(st) == Some(true) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NoSourceListLookupRecord);
         }
         let measured = static_lookup
