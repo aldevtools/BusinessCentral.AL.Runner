@@ -11,7 +11,7 @@
 //! `r r c`, another row, the standing row stays); Insert reads the new row `r r c` (the standing row stays); Delete of the
 //! standing row reads the previous row (else the next) `r r c`; Delete of another row reads nothing (S7RenameDelete).
 //! Not served, main's path stays: Rename, Truncate, more than one statement on the table, a descending or filtered view, a
-//! part standing on a row after the first of more than 40 rows, a validate that asks `CurrPage.Update` (one pass, the host's refresh).
+//! part standing on a row after the first of more than 40 rows, a ModifyAll or DeleteAll on a view of 20 rows or more, a validate that asks `CurrPage.Update` (one pass, the host's refresh).
 use super::parts::LINK_GROUP;
 use super::*;
 use crate::state::{TxWrite, TxWriteKind};
@@ -125,13 +125,20 @@ impl Session {
         // The part stands on its first row, or on another of a view the load holds whole.
         let placed = standing.is_some() && (first_is_standing || rows.len() <= PART_LOAD);
         let by_key = |pk: &[Value]| rows.iter().find(|r| Self::same_key(&key(r), pk)).cloned();
+        // The pass over the part's rows is the part's own load or a walk of its view: BC loads 40 rows and the runner's window is
+        // 20, so views of the window's size or more keep main's answer (S1Counts N20 and N60 ModAll differ in the set log; issue 11061).
+        let pass_ok = placed && rows.len() < Self::WINDOW;
         let read = match (own.as_slice(), other.as_slice()) {
             // A validate that asks `CurrPage.Update` gives one pass over the part's rows whatever it wrote (S5 `PgUpdBefore` and
             // `PgUpdAfter`: ModAll, Insert, Delete, NoWrite): the host's refresh reads it, the statements add no read.
             _ if asks.update => None,
-            ([], [o]) if o.kind == TxWriteKind::ModifyAll => standing.map(|stand| PartRead::Pass { stand }),
+            ([], [o]) if o.kind == TxWriteKind::ModifyAll => {
+                standing.filter(|_| pass_ok).map(|stand| PartRead::Pass { stand })
+            }
             ([], [o]) if o.kind == TxWriteKind::Insert => standing.map(|row| PartRead::Row { row, stands: true }),
-            ([s], []) if s.kind == TxWriteKind::ModifyAll => standing.map(|stand| PartRead::Pass { stand }),
+            ([s], []) if s.kind == TxWriteKind::ModifyAll => {
+                standing.filter(|_| pass_ok).map(|stand| PartRead::Pass { stand })
+            }
             ([s], []) if s.kind == TxWriteKind::Modify && placed => by_key(&s.pk).map(|row| PartRead::Row {
                 stands: Self::same_key(&s.pk, &stand_pk),
                 row,
@@ -160,8 +167,8 @@ impl Session {
                     .or(rows.first());
                 before.map(|row| PartRead::Replaced { row: row.clone() })
             }
-            ([s], []) if s.kind == TxWriteKind::DeleteAll && placed => standing.map(|stand| PartRead::Pass { stand }),
-            ([s], []) if s.kind == TxWriteKind::DeleteAll => rows
+            ([s], []) if s.kind == TxWriteKind::DeleteAll && pass_ok => standing.map(|stand| PartRead::Pass { stand }),
+            ([s], []) if s.kind == TxWriteKind::DeleteAll && rows.len() < Self::WINDOW => rows
                 .iter()
                 .find(|r| key_cmp(&key(r), &stand_pk).is_gt())
                 .map(|row| PartRead::Pass { stand: row.clone() }),

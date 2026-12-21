@@ -82,6 +82,8 @@ impl Session {
     /// the validate's statements are counted from: the saves are the part's or the host's own edit, not statements of the
     /// validate (probe-part-reload-r1 S2 `Row_Plain`: the typed row's save reads nothing after it). Notes whether a save wrote.
     pub(super) fn save_before_host_edit(&mut self, st: &St) -> Result<WriteLogMark, Signal> {
+        // A mark of an earlier SetValue ends with this one (a first read after an edit that reloaded nothing saves as main does).
+        Self::clear_write_marks(st);
         let before = self.tx.write_log_mark();
         self.save_parts_before_host_edit(st)?;
         self.save_host_before_part_edit(st)?;

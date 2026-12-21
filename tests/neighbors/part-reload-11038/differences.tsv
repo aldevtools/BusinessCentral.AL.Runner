@@ -2,7 +2,6 @@
 # Probe: corpus branch p1220-probe-part-reload (fa8b44b13), no open pull request yet: no-open-probe:HostValidateWritesPartRowsMatrix
 LT HVP Tests::C_AlwaysPart_ReadBefore	ASSUMED host-validate-two-parts-reload,host-validate-writes-part-rows (no-open-probe:HostValidateWritesPartRowsMatrix)
 LT HVP Tests::E_TwoParts_BothReadBefore	ASSUMED hidden-part-shown-outside-action,host-validate-two-parts-reload,host-validate-writes-part-rows (no-open-probe:HostValidateWritesPartRowsMatrix)
-LT HVP Tests::NB1_InsertOne_ThreeRows	ASSUMED host-validate-writes-part-rows (no-open-probe:HostValidateWritesPartRowsMatrix)
 LT HVP Tests::NB3_UnlinkedPart_ThreeRows	ASSUMED host-validate-writes-part-rows (no-open-probe:HostValidateWritesPartRowsMatrix)
 LT HVP Tests::Pos1_CursorOnSecondRow_ModifyAll	ASSUMED host-validate-writes-part-rows (no-open-probe:HostValidateWritesPartRowsMatrix)
 LT HVP Tests::Src1_PageFieldTrigger	ASSUMED host-validate-two-parts-reload,host-validate-writes-part-rows (no-open-probe:HostValidateWritesPartRowsMatrix)
