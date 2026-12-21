@@ -18,6 +18,7 @@ mod capture_record_events;
 mod capture_transaction_ends;
 mod chain_numbers;
 mod chain_numbers_handed_on;
+mod chain_reach_per_test;
 mod chain_singles;
 mod code_coverage_refresh;
 mod compile_cache;

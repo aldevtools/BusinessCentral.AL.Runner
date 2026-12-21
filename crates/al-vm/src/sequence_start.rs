@@ -490,6 +490,24 @@ impl Session {
         self.access_notes.isolated_calls = Default::default();
     }
 
+    /// The counted calls so far ([`Session::storage_calls`]), taken out: the count starts from zero. A caller that wants a
+    /// stretch of a run apart (al-testrun `run.rs`: one test) takes the calls before it and puts them back with
+    /// [`Session::add_storage_calls`] after it.
+    pub fn take_storage_calls(&mut self) -> crate::StorageCalls {
+        crate::StorageCalls {
+            kinds: std::mem::replace(&mut self.access_notes.storage_calls, StorageKinds::NONE),
+            sequences: std::mem::take(&mut self.access_notes.sequence_calls),
+            isolated: std::mem::take(&mut self.access_notes.isolated_calls),
+        }
+    }
+
+    /// Adds `calls` to the counted ones ([`Session::take_storage_calls`]).
+    pub fn add_storage_calls(&mut self, calls: &crate::StorageCalls) {
+        self.access_notes.storage_calls |= calls.kinds;
+        self.access_notes.sequence_calls.extend(calls.sequences.iter().cloned());
+        self.access_notes.isolated_calls.merge(&calls.isolated);
+    }
+
     /// The isolated storage slots the counted IsolatedStorage calls named ([`Session::storage_calls`]); `Any` when a call
     /// named none ([`crate::IsoScope`]).
     pub fn isolated_calls(&self) -> &crate::IsoScope {

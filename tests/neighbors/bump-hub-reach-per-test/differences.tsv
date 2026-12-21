@@ -1,0 +1,3 @@
+# key	entry	version
+HR D Storage Readers::D1_NoStorageCall	PINNED corpus:"PA Misc Contracts"/Arithmetic_ErrorTexts (a test that calls no IsolatedStorage method does not read what the carry left)
+HR D Storage Readers::D2_OtherKey	PINNED corpus:"PA Misc Contracts"/Arithmetic_ErrorTexts (a key the carry did not touch holds what a fresh store holds)

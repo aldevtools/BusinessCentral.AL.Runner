@@ -1631,14 +1631,16 @@ impl CorpusRuntime {
                 let after = before.map(|(_, _, leg, c)| (After::new(&engine, lowered, c, units[k].oi, *leg), c));
                 if let Some((after, c)) = after.filter(|(a, _)| a.read(&r)) {
                     let storage = after.read_storage(&r);
-                    let refused = after.outside_refusal(&r).cloned();
+                    let refused = after.outside_refusal(&r);
                     match refused {
-                        Some(why) => {
+                        Some(super::carry_after::Refused::All(why)) => {
                             if let Ok(done) = &mut r.result {
-                                refuse_all(&mut done.0, &why);
+                                refuse_all(&mut done.0, why);
                             }
                         }
-                        None => {
+                        // None, or a refusal of some tests: the codeunit runs again from what the carry left, and the
+                        // refused tests are judged again on that run.
+                        _ => {
                             // The run again is the one reported, so `--explain` names its site.
                             let (si, id) = (units[k].si, units[k].id);
                             let mut observe = |name: &str, _: &Outcome, seen: &Observed| {
@@ -1646,6 +1648,9 @@ impl CorpusRuntime {
                             };
                             let trace: Option<&mut Observer> = opts.trace.then_some(&mut observe);
                             r = run_unit(&engine, lowered, c.baseline.as_ref(), &units[k], trace, limit);
+                            if let (Some(refused), Ok(done)) = (after.refused(&r), &mut r.result) {
+                                refused.apply(&mut done.0);
+                            }
                             after.mark_read(&mut r);
                             r.note_carry(at, None);
                             chain_report.reruns.push(super::ChainEntry {
@@ -2492,7 +2497,12 @@ fn check_baseline_rule(lowered: &Lowered, units: &mut [Unit]) {
 
 /// Every outcome of a codeunit becomes not run, for `why`.
 pub(super) fn refuse_all(done: &mut [(String, Outcome)], why: &str) {
-    for (_, o) in done.iter_mut() {
+    refuse_from(done, 0, why);
+}
+
+/// The outcomes of a codeunit from index `first` on become not run, for `why`.
+pub(super) fn refuse_from(done: &mut [(String, Outcome)], first: usize, why: &str) {
+    for (_, o) in done.iter_mut().skip(first) {
         // A test the run did not reach before it stopped at its memory limit keeps that reason (ADR-066 amendment 10).
         if !super::memory::stopped_by_limit(o) {
             *o = Outcome::NotRun(why.to_string());
