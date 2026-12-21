@@ -1008,9 +1008,7 @@ pub struct Context<'a> {
     /// `lower/ext_request_page.rs` admits the request page with triggers on its extensions' request pages.
     pub request_page_ok_only: bool,
     /// `lower/ext_request_triggers.rs` admits the triggers on the run-changing extensions' request pages.
-    pub request_page_ext_triggers: bool,
-    /// The unprobed assumptions the triggers of that request page rest on (`ir::Report::request_page_assumes`).
-    pub request_page_assumes: Vec<al_builtins::assumptions::Assumption>,
+    pub(crate) request_page_ext: Option<super::lower::ext_request_triggers::Admitted>,
 }
 
 fn table_object(ws: &Workspace, file: usize, name: &str) -> Option<usize> {
@@ -1531,8 +1529,13 @@ pub fn build(cx: &Context, obj: &ast::Object, mut reasons: Vec<String>) -> ir::R
         request_flag_slot: cx.request_flag_slot,
         request_rec_routines: request_rec_routines(&o, obj),
         request_page_ok_only: cx.request_page_ok_only,
-        request_page_ext_triggers: cx.request_page_ext_triggers,
-        request_page_assumes: cx.request_page_assumes.clone(),
+        request_page_ext_triggers: cx.request_page_ext.is_some(),
+        request_page_trace_tables: cx
+            .request_page_ext
+            .iter()
+            .flat_map(|x| x.trace_tables.clone())
+            .collect(),
+        request_page_assumes: cx.request_page_ext.iter().flat_map(|x| x.assumes.clone()).collect(),
         bare_processing_only: bare_processing_report(obj),
         output: layout.output.clone(),
         unsupported: reasons,
