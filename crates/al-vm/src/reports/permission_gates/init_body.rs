@@ -24,7 +24,10 @@ pub(super) fn measured(objects: &ir::Objects, object: usize, routine: usize) -> 
         ] => {
             matches!(args.as_slice(), [Arg::Value(text)] if text_literal(text))
                 && objects[*callee].is_kind(ir::ObjKind::Codeunit)
-                && objects[*callee].routines.get(*proc).is_some_and(appends_its_text)
+                && objects[*callee]
+                    .routines
+                    .get(*proc)
+                    .is_some_and(|r| appends_its_text(&objects[*callee], r))
         }
         _ => false,
     }
@@ -43,9 +46,10 @@ fn text_literal(e: &Expr) -> bool {
     }
 }
 
-/// `procedure Add(Tag: Text) begin Entries += Tag + ';'; end;`: a public procedure with one Text parameter by value and no result, whose
-/// one statement assigns a global an expression of constants, variables and `+`.
-fn appends_its_text(r: &ir::Routine) -> bool {
+/// `procedure Add(Tag: Text) begin Entries += Tag + ';'; end;` of `LT RIT Log` (:28-:31), `Entries: Text` (:25): a public procedure with one
+/// unbounded Text parameter by value and no result, whose one statement is `Entries := Entries + (Tag + <text literal>)` on an unbounded
+/// Text global of its codeunit. A bounded Text (`Text[3]`) or a Code can raise a length error, which no cell raised in OnInitReport.
+fn appends_its_text(callee: &ir::Object, r: &ir::Routine) -> bool {
     use al_builtins::value::RtType;
     if r.is_trigger
         || r.local
@@ -53,23 +57,31 @@ fn appends_its_text(r: &ir::Routine) -> bool {
         || r.params != 1
         || r.by_var != [false]
         || r.ret.is_some()
-        || !matches!(r.locals.first().map(|l| &l.ty), Some(RtType::Text(_)))
+        || !matches!(r.locals.first().map(|l| &l.ty), Some(RtType::Text(None)))
     {
         return false;
     }
+    let unbounded_global = |p: &Place| matches!(p, Place::Global(g) if matches!(callee.globals.get(*g).map(|s| &s.ty), Some(RtType::Text(None))));
     let steps = statements(&r.body);
-    let [Stmt::Assign(Place::Global(_), value)] = steps.as_slice() else {
+    let [Stmt::Assign(target, value)] = steps.as_slice() else {
         return false;
     };
-    let mut plain = true;
-    ir::types::for_each_expr_post(&[Stmt::Expr(value.clone())], &mut |e| {
-        plain &= matches!(
-            e,
-            Expr::Const(_)
-                | Expr::Load(Place::Local(_) | Place::Global(_))
-                | Expr::Binary(ir::BinOp::Add, ..)
-                | Expr::Convert(..)
-        );
-    });
-    plain
+    let Expr::Binary(ir::BinOp::Add, old, tail) = unwrap(value) else {
+        return false;
+    };
+    let Expr::Binary(ir::BinOp::Add, tag, literal) = unwrap(tail) else {
+        return false;
+    };
+    unbounded_global(target)
+        && matches!(unwrap(old), Expr::Load(p) if p == target)
+        && matches!(unwrap(tag), Expr::Load(Place::Local(0)))
+        && text_literal(literal)
+}
+
+/// The expression without the conversions the lowering puts around it.
+fn unwrap(e: &Expr) -> &Expr {
+    match e {
+        Expr::Convert(_, inner) => unwrap(inner),
+        _ => e,
+    }
 }

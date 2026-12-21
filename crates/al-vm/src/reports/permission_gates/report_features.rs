@@ -202,8 +202,9 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Covered, 
             || !i.calc_fields.is_empty()
             || i.link_item.is_some() != reference
             || (reference && (i.link.is_empty() || i.link_item != i.parent))
-            // Every linked item of a report with more than two items states its parent (G1_S4 to G1_S10); FND's pair (no reference) is two items.
-            || (!reference && !i.link.is_empty() && r.items.len() > 2)
+            // Every linked item of the tree cells states its parent (G1_S4 to G1_S10); the one link without it is FND's tree (:16079): a
+            // top-level item with one linked child and nothing else.
+            || (!reference && !i.link.is_empty() && !matches!(r.items.as_slice(), [a, b] if a.parent.is_none() && b.parent == Some(0)))
         {
             return Err("a data item property");
         }

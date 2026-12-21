@@ -45,6 +45,29 @@ codeunit 51500 "RI3 Log"
         Entries: Text;
 }
 
+// The logging call with a bounded Text parameter, and with a bounded global: BC raises a length error in OnInitReport; no cell did.
+codeunit 51502 "RI3 Bounded Log"
+{
+    procedure Add(Tag: Text[3])
+    begin
+        Entries += Tag + ';';
+    end;
+
+    var
+        Entries: Text;
+}
+
+codeunit 51503 "RI3 Bounded Global"
+{
+    procedure Add(Tag: Text)
+    begin
+        Entries += Tag + ';';
+    end;
+
+    var
+        Entries: Text[2];
+}
+
 // The same call with a body that writes: no cell ran it from OnInitReport.
 codeunit 51501 "RI3 Writer"
 {
@@ -118,6 +141,26 @@ report 51515 "RI3 Init Writer X"
     var
         Writer: Codeunit "RI3 Writer";
         Log: Codeunit "RI3 Log";
+}
+
+report 51517 "RI3 Init Bounded Log X"
+{
+    ProcessingOnly = true;
+    InherentPermissions = X;
+    dataset { dataitem(AmRow; Integer) { DataItemTableView = sorting(Number) where(Number = filter(1 .. 3)); } }
+    trigger OnInitReport() begin Log.Add('init'); end;
+    trigger OnPreReport() begin end;
+    var Log: Codeunit "RI3 Bounded Log";
+}
+
+report 51518 "RI3 Init Bounded Global X"
+{
+    ProcessingOnly = true;
+    InherentPermissions = X;
+    dataset { dataitem(AmRow; Integer) { DataItemTableView = sorting(Number) where(Number = filter(1 .. 3)); } }
+    trigger OnInitReport() begin Log.Add('init'); end;
+    trigger OnPreReport() begin end;
+    var Log: Codeunit "RI3 Bounded Global";
 }
 
 // `LT RIT FIQ` ran the logging call and then CurrReport.Quit(): no gate serves a Quit, on main and on head.

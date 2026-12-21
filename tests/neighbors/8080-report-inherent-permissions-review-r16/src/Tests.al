@@ -27,6 +27,8 @@ codeunit 51590 "RI3 Tests"
     [Test] procedure InitWrites_RunIdFalse() begin Report.Run(Report::"RI3 Init Writes X", false); end;
     [Test] procedure InitError_RunIdFalse() begin asserterror Report.Run(Report::"RI3 Init Error X", false); end;
     [Test] procedure InitWriterCodeunit_RunIdFalse() begin Report.Run(Report::"RI3 Init Writer X", false); end;
+    [Test] procedure InitBoundedLog_RunIdFalse() begin asserterror Report.Run(Report::"RI3 Init Bounded Log X", false); end;
+    [Test] procedure InitBoundedGlobal_RunIdFalse() begin asserterror Report.Run(Report::"RI3 Init Bounded Global X", false); end;
     [Test] procedure InitQuit_RunIdFalse() begin Report.Run(Report::"RI3 Init Quit X", false); end;
     [Test] procedure RdlcInitWrites_SaveAs() begin SaveUsed(Report::"RI3 Rdlc Init Writes X"); end;
 
