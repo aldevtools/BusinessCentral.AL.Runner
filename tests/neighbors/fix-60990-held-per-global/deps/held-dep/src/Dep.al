@@ -429,3 +429,55 @@ table 51159 "NHM Own18"
         key(PK; "Entry No.") { Clustered = true; }
     }
 }
+
+table 51160 "NHM Own19"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Name; Text[30]) { }
+    }
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}
+
+table 51161 "NHM Own20"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Name; Text[30]) { }
+    }
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}
+
+table 51162 "NHM Own21"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Name; Text[30]) { }
+    }
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}
+
+table 51163 "NHM Own22"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Name; Text[30]) { }
+    }
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}

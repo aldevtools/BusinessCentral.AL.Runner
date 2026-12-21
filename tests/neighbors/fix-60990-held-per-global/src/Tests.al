@@ -351,6 +351,104 @@ tableextension 51118 "NHM Own18 Ext" extends "NHM Own18"
     end;
 }
 
+// "NHM Own19" to "NHM Own22" (review of PR 11045, rounds 4 and 5): next to `Log.SetLast(xRec.Name)`, which names the SingleInstance
+// global `Last`, the trigger keeps the held value in a place the single instances do not name: a JsonObject of the extension
+// changed through a call result, a List inside a List, a TextBuilder a procedure returns, or a temporary table another
+// variable shares. A test reads the kept value: it must flag as on main.
+tableextension 51119 "NHM Own19 Ext" extends "NHM Own19"
+{
+    var
+        Kept: JsonObject;
+
+    procedure GetJsonCount(): Integer
+    begin
+        exit(Kept.Keys().Count());
+    end;
+
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NHM Log3";
+    begin
+        Kept.AsToken().AsObject().Add('n', xRec.Name);
+        Log.SetLast(xRec.Name);
+    end;
+}
+
+tableextension 51120 "NHM Own20 Ext" extends "NHM Own20"
+{
+    var
+        Nested: List of [List of [Text]];
+
+    procedure Prime()
+    var
+        Inner: List of [Text];
+    begin
+        Nested.Add(Inner);
+    end;
+
+    procedure GetNestedCount(): Integer
+    begin
+        exit(Nested.Get(1).Count());
+    end;
+
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NHM Log3";
+    begin
+        Nested.Get(1).Add(xRec.Name);
+        Log.SetLast(xRec.Name);
+    end;
+}
+
+tableextension 51121 "NHM Own21 Ext" extends "NHM Own21"
+{
+    var
+        Builder: TextBuilder;
+
+    local procedure Buf(): TextBuilder
+    begin
+        exit(Builder);
+    end;
+
+    procedure GetBuilderLength(): Integer
+    begin
+        exit(Builder.Length());
+    end;
+
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NHM Log3";
+    begin
+        Buf().Append(xRec.Name);
+        Log.SetLast(xRec.Name);
+    end;
+}
+
+tableextension 51122 "NHM Own22 Ext" extends "NHM Own22"
+{
+    var
+        Kept: Record "NHM Own" temporary;
+
+    procedure GetKeptName(): Text
+    begin
+        if Kept.Get(1) then
+            exit(Kept.Name);
+        exit('none');
+    end;
+
+    trigger OnBeforeInsert()
+    var
+        Alias: Record "NHM Own" temporary;
+        Log: Codeunit "NHM Log3";
+    begin
+        Alias.Copy(Kept, true);
+        Alias."Entry No." := 1;
+        Alias.Name := xRec.Name;
+        Alias.Insert();
+        Log.SetLast(xRec.Name);
+    end;
+}
+
 codeunit 51100 "NHM Tests"
 
 {
@@ -713,5 +811,50 @@ codeunit 51100 "NHM Tests"
         Row.Insert(true);
         if Log.GetQuiet() <> 0 then
             Error('quiet');
+    end;
+
+    [Test]
+    procedure Read_JsonOnCallResult_Kept()
+    var
+        Row: Record "NHM Own19";
+    begin
+        Row."Entry No." := 1;
+        Row.Insert(true);
+        if Row.GetJsonCount() <> 1 then
+            Error('kept');
+    end;
+
+    [Test]
+    procedure Read_NestedListElement_Kept()
+    var
+        Row: Record "NHM Own20";
+    begin
+        Row.Prime();
+        Row."Entry No." := 1;
+        Row.Insert(true);
+        if Row.GetNestedCount() <> 1 then
+            Error('kept');
+    end;
+
+    [Test]
+    procedure Read_BuilderFromProcedure_Kept()
+    var
+        Row: Record "NHM Own21";
+    begin
+        Row."Entry No." := 1;
+        Row.Insert(true);
+        if Row.GetBuilderLength() <> 0 then
+            Error('kept');
+    end;
+
+    [Test]
+    procedure Read_SharedTempTable_Kept()
+    var
+        Row: Record "NHM Own22";
+    begin
+        Row."Entry No." := 1;
+        Row.Insert(true);
+        if Row.GetKeptName() <> '' then
+            Error('kept');
     end;
 }
