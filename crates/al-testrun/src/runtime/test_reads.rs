@@ -42,30 +42,36 @@ impl PerTest {
         }
     }
 
-    /// Notes what the run read before its first test, taken from `session`'s counted calls (which stay counted) and
-    /// `leak_hits`: the OnRun trigger and the counted runner steps reach every test.
+    /// Notes what the run read before its first test, taken from `session`'s counted calls and `leak_hits`: the OnRun
+    /// trigger and the counted runner steps reach every test.
     pub(super) fn note_before_tests(&mut self, session: &mut al_vm::Session, leak_hits: &BTreeSet<u32>) {
-        let calls = session.take_storage_calls();
-        session.add_storage_calls(&calls);
         self.note_before(Reads {
-            calls,
+            calls: session.take_storage_calls(),
             tables: leak_hits.clone(),
         });
     }
 
+    /// Notes the counted calls that no test owns (taken from the session: the cases a data-driven source lists, the runner
+    /// steps between tests, the handlers after the last test): they reach every test, as the calls before the first one do.
+    /// Every counted call belongs to someone, so no call a later call site adds goes unjudged.
+    pub(super) fn note_loose(&mut self, calls: &al_vm::StorageCalls) {
+        self.before.calls.merge(calls);
+    }
+
     /// Ends the counting of test `name`: its own calls are taken from `session` and noted with `tables` (the tables of the
-    /// carry it read or wrote), and the calls of the earlier tests (`earlier_calls`) and its own are counted again.
-    pub(super) fn note_test_calls(
-        &mut self,
-        session: &mut al_vm::Session,
-        name: &str,
-        earlier_calls: &al_vm::StorageCalls,
-        tables: BTreeSet<u32>,
-    ) {
+    /// carry it read or wrote).
+    pub(super) fn note_test_calls(&mut self, session: &mut al_vm::Session, name: &str, tables: BTreeSet<u32>) {
         let calls = session.take_storage_calls();
-        session.add_storage_calls(earlier_calls);
-        session.add_storage_calls(&calls);
         self.note_test(name, Reads { calls, tables });
+    }
+
+    /// Every call the run made: before its first test, in each test and the loose ones ([`PerTest::note_loose`]).
+    pub(super) fn all_calls(&self) -> al_vm::StorageCalls {
+        let mut all = self.before.calls.clone();
+        for (_, reads) in &self.tests {
+            all.merge(&reads.calls);
+        }
+        all
     }
 
     /// What the run read before its first test.
