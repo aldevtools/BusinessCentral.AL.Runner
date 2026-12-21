@@ -184,6 +184,8 @@ macro_rules! session_fields {
                 held_logins,
                 // The session's data is what a test codeunit left (`Baseline::codeunit_left`): set by the baseline.
                 codeunit_left,
+                // The sequences a later codeunit gets from the number sequence rule (`Baseline::later_codeunit_sequences`).
+                later_codeunit_sequences,
             }
             counter {
                 // Read only as a difference around one call, never by AL code: `page_run_close.rs`,

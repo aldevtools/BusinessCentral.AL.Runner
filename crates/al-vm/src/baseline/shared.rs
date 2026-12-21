@@ -23,6 +23,7 @@ pub struct SharedBaseline {
     company_built: bool,
     held_logins: crate::HeldLogins,
     codeunit_left: bool,
+    later_codeunit_sequences: std::collections::BTreeSet<(String, String)>,
     company_unknown: Vec<(String, u32, String)>,
     full_copies: Vec<String>,
     restamped_rows: Vec<crate::state::RestampedRows>,
@@ -78,6 +79,7 @@ impl Baseline {
             // Not part of the bytes (`Baseline::held_logins`).
             held_logins: self.held_logins.clone(),
             codeunit_left: self.codeunit_left,
+            later_codeunit_sequences: self.later_codeunit_sequences.clone(),
             company_unknown: copy.company_unknown,
             full_copies: copy.full_copies,
             restamped_rows: copy.restamped_rows,
@@ -106,6 +108,7 @@ impl SharedBaseline {
             company_built: self.company_built,
             held_logins: self.held_logins.clone(),
             codeunit_left: self.codeunit_left,
+            later_codeunit_sequences: self.later_codeunit_sequences.clone(),
             install_rows: None,
             company_unknown: self.company_unknown.clone(),
             full_copies: self.full_copies.clone(),

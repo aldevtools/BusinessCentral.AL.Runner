@@ -52,6 +52,10 @@ pub struct Baseline {
     /// The data is what a test codeunit left: captured in a session that entered one (`Session::in_test_codeunit`) or
     /// that started from such data. Not part of the bytes (no such baseline goes through them); a frozen copy keeps it.
     pub codeunit_left: bool,
+    /// The number sequences whose state the later codeunits get from the rule of assumption `later-codeunit-sequences`
+    /// ([`Session::carry_numbers_taken`]): a later codeunit's call on one passes `assume`. Not part of the bytes; a frozen
+    /// copy keeps it.
+    pub later_codeunit_sequences: std::collections::BTreeSet<(String, String)>,
     /// Names what the baseline holds: baselines with the same origin hold the same data. Each baseline made gets a
     /// number of its own; [`Baseline::with_origin`] gives a copy read from another's bytes that one's.
     origin: u64,
@@ -369,6 +373,7 @@ impl Baseline {
             // Not part of the bytes (see the field).
             held_logins: Default::default(),
             codeunit_left: false,
+            later_codeunit_sequences: Default::default(),
             company_unknown,
             full_copies,
             restamped_rows,
@@ -473,6 +478,7 @@ impl Session {
             company_built: self.company_built,
             held_logins: self.held_logins.clone(),
             codeunit_left: self.in_test_codeunit || self.codeunit_left,
+            later_codeunit_sequences: self.later_codeunit_sequences.clone(),
             company_unknown: {
                 let mut v: Vec<(String, u32, String)> = self
                     .company_unknown
@@ -605,6 +611,9 @@ impl Session {
     ///   both restarted and deleted is not measured.
     /// - **Changed by OnRun**: in `start`, with another state in `b`. Not measured with a Delete after numbers were taken.
     ///
+    /// The sequences this decides where main refused or answered otherwise go to `b.later_codeunit_sequences`: a later
+    /// codeunit's calls on them are flagged (assumption `later-codeunit-sequences`).
+    ///
     /// `None`: no number was taken and nothing was rolled back. `Some(Ok(()))`: followed. `Some(Err(names))`: a sequence
     /// of `b` was changed otherwise, which is not pinned; `b` is left as it was, and `names` are the sequences of the
     /// session that differ from `b` or that a Restart or Delete touched, own sequences left out: the only ones whose state
@@ -617,15 +626,25 @@ impl Session {
         let own = |k: &(String, String)| start.is_some_and(|s| !s.sequences.contains_key(k));
         let mut taken = Vec::new();
         let mut rolled_back = false;
+        // The sequences this rule decides where main did not: own ones the tests touched, and an older one deleted.
+        let mut served = Vec::new();
         for (k, then) in &b.sequences {
             if own(k) {
+                if self.sequences_changed.contains_key(k) || self.sequences.get(k) != Some(then) {
+                    served.push(k.clone());
+                }
                 continue;
             }
             let older = start.is_some_and(|s| s.sequences.get(k) == Some(then));
             if let Some(c) = self.sequences_changed.get(k) {
                 let seen = match (c.restarted, c.deleted) {
                     (true, false) => &c.before,
-                    (false, true) if older || c.before == *then => &c.before,
+                    (false, true) if older || c.before == *then => {
+                        if c.before != *then {
+                            served.push(k.clone());
+                        }
+                        &c.before
+                    }
                     _ => return Some(Err(self.numbers_not_followed(b, &own))),
                 };
                 rolled_back = true;
@@ -652,6 +671,7 @@ impl Session {
             }
             taken.push((k.clone(), now.clone()));
         }
+        b.later_codeunit_sequences.extend(served);
         if taken.is_empty() && !rolled_back {
             return None;
         }
@@ -712,6 +732,7 @@ impl Session {
         self.company_built = b.company_built;
         self.held_logins = b.held_logins.clone();
         self.codeunit_left = b.codeunit_left;
+        self.later_codeunit_sequences = b.later_codeunit_sequences.clone();
         self.company_unknown = b
             .company_unknown
             .iter()
@@ -795,6 +816,7 @@ mod tests {
             company_built: true,
             held_logins: Default::default(),
             codeunit_left: false,
+            later_codeunit_sequences: Default::default(),
             company_unknown: vec![("My Company".into(), 311, "why".into())],
             full_copies: vec!["Copy".into()],
             restamped_rows: vec![crate::state::RestampedRows {

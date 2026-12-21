@@ -636,6 +636,10 @@ impl Session {
             runner_log,
             ..Unmeasured::default()
         };
+        // What the number sequence rule decided for the sequences this session started from (`restore_baseline`).
+        for k in self.later_codeunit_sequences.clone() {
+            self.assume_sequence(&k, Assumption::LaterCodeunitSequences);
+        }
     }
 
     /// Refuses an `IsolatedStorage` call on `key` in `scope` that an earlier test of the codeunit left unmeasured.
