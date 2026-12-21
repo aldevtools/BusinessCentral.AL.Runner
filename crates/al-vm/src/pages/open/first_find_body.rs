@@ -150,7 +150,12 @@ pub(super) struct Reading {
 }
 
 /// The outcomes of OnFindRecord (`routine` of page `page`, whose Rec is global `rec_slot`) asked `=>`, path by path.
-pub(super) fn first_find_outcomes(program: &ir::Program, page: usize, routine: usize, rec_slot: usize) -> Read<Reading> {
+pub(super) fn first_find_outcomes(
+    program: &ir::Program,
+    page: usize,
+    routine: usize,
+    rec_slot: usize,
+) -> Read<Reading> {
     let mut reader = Reader {
         program,
         page,
@@ -219,7 +224,10 @@ impl Frame<'_> {
 
     /// A Boolean local: the only kind of local whose value can be the answer, so the only kind a path follows.
     fn boolean(&self, local: usize) -> bool {
-        self.routine.locals.get(local).is_some_and(|s| s.ty == al_builtins::value::RtType::Boolean)
+        self.routine
+            .locals
+            .get(local)
+            .is_some_and(|s| s.ty == al_builtins::value::RtType::Boolean)
     }
 }
 
