@@ -110,7 +110,7 @@ pub(crate) fn table_digest<'a>(
 
 /// Per (company, table object), the digest of the committed rows of each of `tables` that holds a row in `store`
 /// ([`table_digest`], by reference): whether the rows the run's one login wrote are as it left them (al-testrun
-/// `runtime/held_login.rs` `login_rows_as_held`).
+/// `runtime/held_login.rs` `login_changed_tables`).
 pub(crate) fn committed_tables_digest(
     store: &al_data::memory::MemStore,
     tables: &std::collections::BTreeSet<u32>,

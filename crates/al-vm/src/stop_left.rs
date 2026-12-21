@@ -170,7 +170,7 @@ impl crate::Session {
             writes,
             writers_kept,
             table_writes,
-            reads_after_rollback,
+            reads,
             deferred_insert,
             insert_buffer,
             row_versions,
@@ -185,10 +185,14 @@ impl crate::Session {
                     locking_reads,
                     db_reads: _,
                     locking_read_tx_unpinned,
+                    recordref_locks,
                 },
             moment,
             runner_tx,
         } = &self.tx.open;
+        // The reads of an open transaction that began at a rollback that main's rollback rule saw, as before the reads of every
+        // open transaction were noted: a read the rule did not see changes nothing here.
+        let reads_after_rollback = self.tx.rolled_back.then_some(&reads.rollback);
         let locks = (
             lock_tx,
             lock_unpinned,
@@ -196,6 +200,7 @@ impl crate::Session {
             isolation_lock,
             isolation_lock_tables,
             locking_reads,
+            recordref_locks,
         );
         crate::state_render::content(&(
             (

@@ -1,2 +1,4 @@
 # key	entry
-NRV Setup Ask Value Tests::J_DifferenceComparedAfterArithmetic	ASSUMED ran-after-refused-step,sql-setup-ask-read-permission (I is refused before it; corpus PR 1571, merged, not pinned)
+NRV Setup Ask Value Tests::I_DifferenceFormatted	PINNED corpus:"LT SZ Sql Budget"/SZ_FirstInsert_TriggerSetupRunsAl (SkSqlBudget.al:432 Format of plain first)
+NRV Setup Ask Value Tests::J_DifferenceComparedAfterArithmetic	PINNED corpus:"LT SZ Sql Budget"/SZ_FirstInsert_TriggerSetupRunsAl (SkSqlBudget.al:439 gt first >= 2 comparison); main passed flagged
+NRV Setup Ask Value Tests::K_DifferenceInRecordField	PINNED corpus:"LT SZ Sql Budget"/SZ_FirstInsert_TriggerSetupRunsAl (SkSqlBudget.al:432, the plain value of plain first), so no mark is left to refuse a record field store
