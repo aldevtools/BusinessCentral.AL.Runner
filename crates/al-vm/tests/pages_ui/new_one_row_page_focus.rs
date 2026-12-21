@@ -4,15 +4,51 @@
 //! "NSI Tests", not pinned yet; assumption new-row-focus-stays-in-row) measures both on BC 27.5, 28.5 and 29.0.
 
 const SRC: &str = r#"
+codeunit 52827 "NRF Log"
+{
+    SingleInstance = true;
+    var Entries: Text;
+    procedure Add(Entry: Text) begin Entries += Entry + ';'; end;
+}
 table 52822 "NRF Host"
 {
     fields { field(1; "No."; Code[20]) { } field(2; Name; Text[30]) { } field(3; Code2; Code[20]) { } }
     keys { key(PK; "No.") { Clustered = true; } }
+    trigger OnInsert() var Log: Codeunit "NRF Log"; begin Log.Add('H.OnInsert:' + Show()); end;
+    trigger OnModify() var Log: Codeunit "NRF Log"; begin Log.Add('H.OnModify:' + Show()); end;
+    trigger OnRename() var Log: Codeunit "NRF Log"; begin Log.Add('H.OnRename:' + xRec."No." + '>' + "No."); end;
+    procedure Show(): Text begin exit("No." + '/' + Name + '/' + Code2); end;
+}
+table 52828 "NRF Writing Host"
+{
+    fields { field(1; "No."; Code[20]) { } field(2; Name; Text[30]) { } field(3; Code2; Code[20]) { } }
+    keys { key(PK; "No.") { Clustered = true; } }
+    trigger OnInsert() var Log: Codeunit "NRF Log"; begin Log.Add('W.OnInsert:' + Show()); Code2 := 'INS'; end;
+    trigger OnModify() var Log: Codeunit "NRF Log"; begin Log.Add('W.OnModify:' + Show()); end;
+    trigger OnRename() var Log: Codeunit "NRF Log"; begin Log.Add('W.OnRename:' + xRec."No." + '>' + "No."); end;
+    procedure Show(): Text begin exit("No." + '/' + Name + '/' + Code2); end;
+}
+table 52829 "NRF Line"
+{
+    fields { field(1; "Doc No."; Code[20]) { } field(2; "Line No."; Integer) { } field(3; Note; Text[30]) { } }
+    keys { key(PK; "Doc No.", "Line No.") { Clustered = true; } }
+}
+page 52830 "NRF Traced Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NRF Line";
+    layout { area(Content) { repeater(R) { field("Line No."; Rec."Line No.") { } field(Note; Rec.Note) { } } } }
+    trigger OnOpenPage() var Log: Codeunit "NRF Log"; begin Log.Add('P.OnOpenPage'); end;
 }
 page 52823 "NRF Card" { PageType = Card; SourceTable = "NRF Host";
     layout { area(Content) { group(G) { field("No."; Rec."No.") { } field(Name; Rec.Name) { } field(Code2; Rec.Code2) { } } } } }
 page 52826 "NRF Card Name First" { PageType = Card; SourceTable = "NRF Host";
     layout { area(Content) { group(G) { field(Name; Rec.Name) { } field("No."; Rec."No.") { } field(Code2; Rec.Code2) { } } } } }
+page 52831 "NRF Writing Card" { PageType = Card; SourceTable = "NRF Writing Host";
+    layout { area(Content) { group(G) { field("No."; Rec."No.") { } field(Name; Rec.Name) { } field(Code2; Rec.Code2) { } } } } }
+page 52832 "NRF Card Traced Part" { PageType = Card; SourceTable = "NRF Host";
+    layout { area(Content) { group(G) { field("No."; Rec."No.") { } field(Name; Rec.Name) { } field(Code2; Rec.Code2) { } }
+        part(Lines; "NRF Traced Lines") { SubPageLink = "Doc No." = field("No."); } } } }
 page 52824 "NRF List" { PageType = List; SourceTable = "NRF Host";
     layout { area(Content) { repeater(Rows) { field("No."; Rec."No.") { } field(Name; Rec.Name) { } field(Code2; Rec.Code2) { } } } } }
 codeunit 52825 C
@@ -66,6 +102,28 @@ codeunit 52825 C
         P.Close();
         exit(s + ' ' + Rows());
     end;
+    procedure WritingCardNew(): Text
+    var P: TestPage "NRF Writing Card"; W: Record "NRF Writing Host"; s: Text;
+    begin
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        s := Format(W.Count());
+        P.Close();
+        if W.FindFirst() then
+            exit(s + ' ' + Format(W.Count()) + '[' + W."No." + '|' + W.Name + '|' + W.Code2 + ']');
+        exit(s + ' 0');
+    end;
+    procedure TracedPartCardNew(): Text
+    var P: TestPage "NRF Card Traced Part"; s: Text;
+    begin
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        s := Rows();
+        P.Close();
+        exit(s + ' ' + Rows());
+    end;
 }
 "#;
 
@@ -102,5 +160,23 @@ fn a_page_whose_first_field_is_not_the_key_keeps_the_focus_on_the_old_row() {
     assert_eq!(
         al_testkit::text(al_testkit::run_in(SRC, "C", "CardNameFirst")),
         "0 1[||C1]"
+    );
+}
+
+/// Only the probe's logging table triggers are measured; an OnInsert that writes a field keeps main's rule (no insert at SetValue).
+#[test]
+fn a_table_whose_oninsert_writes_a_field_keeps_the_focus_on_the_old_row() {
+    assert_eq!(
+        al_testkit::text(al_testkit::run_in(SRC, "C", "WritingCardNew")),
+        "0 1[|N1|INS]"
+    );
+}
+
+/// Only a plain ListPart with no trigger or table code is measured; a part page with OnOpenPage keeps main's rule.
+#[test]
+fn a_part_page_with_a_trigger_keeps_the_focus_on_the_old_row() {
+    assert_eq!(
+        al_testkit::text(al_testkit::run_in(SRC, "C", "TracedPartCardNew")),
+        "0 1[|N1|]"
     );
 }

@@ -20,7 +20,7 @@
 //! - a page that OpenEdit opened has no focus yet; the cells above that type Name after OpenEdit + New() insert. In every cell
 //!   the first field control is the key's, so the focus is taken to stand on it only when it is (`first_control_is_key`).
 //!
-//! Every fact the cells keep fixed is required by equality (`page_facts_measured`, `host_table_plain`); any other page keeps
+//! Every fact the cells keep fixed is required by equality (`page_facts_measured`, `host_table_measured`); any other page keeps
 //! main's rule (the focus stays on the old row):
 //! - the open: the test's own OpenNew or OpenEdit, still as opened (not Page.Run under Trap, RunModal or a mode action);
 //! - the page: a ListPlus, Card or Document whose only properties are PageType, SourceTable and UsageCategory (no
@@ -28,12 +28,15 @@
 //!   measure only logging OnNewRecord, OnInsertRecord and OnModifyRecord bodies), no action, no page extension;
 //! - its controls: groups, fields of Rec whose only property is ApplicationArea and that have no trigger (no variable
 //!   control), the first of them on the single key field, and at most one part, with no link or a `field()` link to the
-//!   host key, no Provider and no SubPageView;
+//!   host key, no Provider and no SubPageView, that shows a plain ListPart over a table with no code (`part_page_measured`);
 //! - its Rec at New(): no filter, no marks, not temporary;
-//! - the host table: no table extension, no subscriber, fields with no trigger and no property but DataClassification.
+//! - the host table: DataClassification only, on the table and its fields, one key, no table extension, no subscriber, no
+//!   field trigger, and the cells' code exactly: OnInsert, OnModify and OnRename each one log call, and one procedure that
+//!   returns its fields as text (al-runner PR 10826 review, round 2).
 //!
 //! Entry point: `new_row_takes_focus`, called by `start_draft`.
 
+use super::pinned_shape::{code_stmts, field_of, log_call, log_text};
 use super::*;
 
 /// The page properties every page of the cells declares, and nothing else.
@@ -65,13 +68,38 @@ impl Session {
         };
         {
             let r = hrec.borrow();
-            if r.temporary || !r.filters.is_empty() || r.marked_only {
+            if r.temporary || !r.filters.is_empty() || !r.marks.is_empty() || r.marked_only {
                 return false;
             }
         }
         let engine = self.engine();
-        page_facts_measured(&engine, object, &table.keys[0]) && host_table_plain(&engine, table.object as usize)
+        page_facts_measured(&engine, object, &table.keys[0]) && host_table_measured(&engine, table.object as usize)
     }
+}
+
+/// The table properties every table of the cells declares, on the table and on each field, and nothing else.
+const TABLE_PROPERTIES: [&str; 1] = ["dataclassification"];
+
+/// Page `object` declares only `PAGE_PROPERTIES`, and no trigger, extension, action, subscriber, procedure or refused part.
+fn page_code_plain(engine: &crate::Engine, object: usize, o: &ir::Object, page: &ir::Page) -> bool {
+    o.properties
+        .iter()
+        .all(|(k, _)| PAGE_PROPERTIES.iter().any(|p| k.eq_ignore_ascii_case(p)))
+        && o.routines.is_empty()
+        && page.triggers.is_empty()
+        && page.ext_triggers.is_empty()
+        && page.extensions.is_empty()
+        && page.unsupported.is_empty()
+        && page.action_areas.is_empty()
+        && !engine.events.any_subscriber_of(object)
+}
+
+/// A field control of Rec whose only property is ApplicationArea and that has no trigger.
+fn plain_field(c: &ir::Control) -> bool {
+    matches!(c.binding, ir::Binding::Field(_))
+        && c.triggers.is_empty()
+        && c.ext_triggers.is_empty()
+        && c.props.iter().all(|(k, _)| k.eq_ignore_ascii_case("applicationarea"))
 }
 
 /// Page `object` (object index) has the page facts of every page of the cells; `key` is its source table's primary key.
@@ -80,31 +108,19 @@ fn page_facts_measured(engine: &crate::Engine, object: usize, key: &[usize]) -> 
     let Some(page) = o.page.as_ref() else {
         return false;
     };
-    if !o
-        .properties
-        .iter()
-        .all(|(k, _)| PAGE_PROPERTIES.iter().any(|p| k.eq_ignore_ascii_case(p)))
-        || !page.triggers.is_empty()
-        || !page.ext_triggers.is_empty()
-        || !page.extensions.is_empty()
-        || !page.unsupported.is_empty()
-        || !page.action_areas.is_empty()
-    {
+    if !page_code_plain(engine, object, o, page) {
         return false;
     }
-    let plain_field = |c: &ir::Control| {
-        matches!(c.binding, ir::Binding::Field(_))
+    let plain_part = |c: &ir::Control| {
+        c.binding == ir::Binding::None
             && c.triggers.is_empty()
             && c.ext_triggers.is_empty()
-            && c.props.iter().all(|(k, _)| k.eq_ignore_ascii_case("applicationarea"))
-    };
-    let plain_part = |c: &ir::Control| {
-        c.triggers.is_empty()
             && c.props.iter().all(|(k, _)| {
                 ["applicationarea", "subpagelink"]
                     .iter()
                     .any(|p| k.eq_ignore_ascii_case(p))
             })
+            && c.part_page.is_some_and(|p| part_page_measured(engine, p))
             && c.part_link.as_ref().is_none_or(|l| {
                 l.provider.is_none()
                     && l.view.is_none()
@@ -117,7 +133,9 @@ fn page_facts_measured(engine: &crate::Engine, object: usize, key: &[usize]) -> 
             })
     };
     let controls_plain = page.controls.iter().all(|c| match c.kind {
-        ir::ControlKind::Group => c.triggers.is_empty() && c.props.is_empty(),
+        ir::ControlKind::Group => {
+            c.binding == ir::Binding::None && c.triggers.is_empty() && c.ext_triggers.is_empty() && c.props.is_empty()
+        }
         ir::ControlKind::Field => plain_field(c),
         ir::ControlKind::Part => plain_part(c),
         _ => false,
@@ -132,19 +150,123 @@ fn page_facts_measured(engine: &crate::Engine, object: usize, key: &[usize]) -> 
         && page.controls.iter().filter(|c| c.kind == ir::ControlKind::Part).count() <= 1
 }
 
-/// Table `table` (object index) has no table extension and no subscriber, and its fields (but the platform's own) have no
-/// trigger and no property but DataClassification, as the host table of every cell.
-fn host_table_plain(engine: &crate::Engine, table: usize) -> bool {
-    engine.program.objects[table].table.as_ref().is_some_and(|t| {
-        t.extensions.is_empty()
-            && t.fields.iter().filter(|f| f.id < 2_000_000_000).all(|f| {
-                f.on_validate.is_none()
-                    && f.on_lookup.is_none()
-                    && f.ext_before_validate.is_empty()
-                    && f.ext_after_validate.is_empty()
-                    && f.properties
-                        .iter()
-                        .all(|(k, _)| k.eq_ignore_ascii_case("DataClassification"))
+/// The page every part of the cells shows (corpus PR 2241 page 62907 "NSI Lines", NewSetValueInsertShapes.al:124; corpus
+/// PR 2213 page 59310 "LT NTC Lines"): a ListPart with `page_code_plain`, one repeater of plain fields of Rec, over a table
+/// with `table_plain` and no code at all.
+fn part_page_measured(engine: &crate::Engine, object: usize) -> bool {
+    let o = &engine.program.objects[object];
+    let Some(page) = o.page.as_ref() else {
+        return false;
+    };
+    let table = match o.rec_slot.and_then(|r| o.globals.get(r)).map(|g| &g.ty) {
+        Some(RtType::Record(t, _)) => *t as usize,
+        _ => return false,
+    };
+    matches!(&engine.object_facts[object].page_type, Some(al_ir::PageType::Other(t)) if t == "listpart")
+        && page_code_plain(engine, object, o, page)
+        && page.controls.iter().all(|c| match c.kind {
+            ir::ControlKind::Repeater => {
+                c.binding == ir::Binding::None
+                    && c.triggers.is_empty()
+                    && c.ext_triggers.is_empty()
+                    && c.props.is_empty()
+            }
+            ir::ControlKind::Field => plain_field(c),
+            _ => false,
+        })
+        && page
+            .controls
+            .iter()
+            .filter(|c| c.kind == ir::ControlKind::Repeater)
+            .count()
+            == 1
+        && table_plain(engine, table).is_some_and(|t| t.routines.is_empty())
+}
+
+/// Table `table` (object index) declares what every table of the cells declares: `TABLE_PROPERTIES` only, on the table and
+/// on each field (but the platform's own), one key, no field trigger, no table extension and no subscriber. Its own code is
+/// the caller's to check.
+fn table_plain(engine: &crate::Engine, table: usize) -> Option<&ir::Object> {
+    let o = &engine.program.objects[table];
+    let only_table_properties = |props: &[(String, String)]| {
+        props
+            .iter()
+            .all(|(k, _)| TABLE_PROPERTIES.iter().any(|p| k.eq_ignore_ascii_case(p)))
+    };
+    let t = o.table.as_ref()?;
+    let plain = only_table_properties(&o.properties)
+        && t.keys.len() == 1
+        && t.extensions.is_empty()
+        && t.fields.iter().filter(|f| f.id < 2_000_000_000).all(|f| {
+            f.stored
+                && !f.auto_increment
+                && !f.relation
+                && f.init.is_none()
+                && f.init_text.is_none()
+                && f.on_validate.is_none()
+                && f.on_lookup.is_none()
+                && f.ext_before_validate.is_empty()
+                && f.ext_after_validate.is_empty()
+                && only_table_properties(&f.properties)
+        })
+        && !engine.events.any_subscriber_of(table);
+    plain.then_some(o)
+}
+
+/// The host table of every cell (corpus PR 2241 table 62904 "NSI Host", NewSetValueInsertShapes.al:41; corpus PR 2213 table
+/// 59300 "LT NTC Host"): `table_plain`, and exactly the cells' code. OnInsert and OnModify are each one log call of a text
+/// constant and the table's one procedure, which returns text of constants and fields of Rec (`Show`); OnRename is one log
+/// call of constants and fields of xRec and Rec (`log_call`). A trigger that writes, raises or calls other code keeps main.
+fn host_table_measured(engine: &crate::Engine, table: usize) -> bool {
+    let program = &engine.program;
+    let Some(o) = table_plain(engine, table) else {
+        return false;
+    };
+    let (Some(rec), Some(xrec)) = (o.rec_slot, o.xrec_slot) else {
+        return false;
+    };
+    let mut procedures = o.routines.iter().enumerate().filter(|(_, r)| !r.is_trigger);
+    let (Some((show, _)), None) = (procedures.next(), procedures.next()) else {
+        return false;
+    };
+    let mut triggers: Vec<String> = o
+        .routines
+        .iter()
+        .filter(|r| r.is_trigger)
+        .map(|r| r.name.to_ascii_lowercase())
+        .collect();
+    triggers.sort_unstable();
+    let rec_field = |e: &ir::Expr| field_of(e, rec).is_some();
+    let rec_or_xrec_field = |e: &ir::Expr| field_of(e, rec).is_some() || field_of(e, xrec).is_some();
+    let shows = |e: &ir::Expr| {
+        matches!(e, ir::Expr::Call { object, routine, instance: None, args, try_call: false }
+            if *object == table && *routine == show && args.is_empty())
+    };
+    let show_routine = &o.routines[show];
+    let mut show_stmts = code_stmts(program, table, show);
+    // The lowering ends a routine with a return value by an `exit` of its default, unreachable after an `exit`.
+    if let [.., ir::Stmt::Exit(Some(_)), ir::Stmt::Exit(Some(_))] = show_stmts.as_slice() {
+        show_stmts.pop();
+    }
+    let show_measured = show_routine.params == 0
+        && show_routine.field.is_none()
+        && matches!(show_routine.ret, Some(RtType::Text(_)))
+        && matches!(show_stmts.as_slice(), [ir::Stmt::Exit(Some(e))] if log_text(e, &rec_field, &rec_field));
+    show_measured
+        && triggers == ["oninsert", "onmodify", "onrename"]
+        && o.routines
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| r.is_trigger)
+            .all(|(i, r)| {
+                let stmts = code_stmts(program, table, i);
+                let [s] = stmts.as_slice() else {
+                    return false;
+                };
+                match r.name.to_ascii_lowercase().as_str() {
+                    "oninsert" | "onmodify" => r.field.is_none() && log_call(program, r, s, &rec_field, &shows),
+                    "onrename" => r.field.is_none() && log_call(program, r, s, &rec_field, &rec_or_xrec_field),
+                    _ => false,
+                }
             })
-    }) && !engine.events.any_subscriber_of(table)
 }

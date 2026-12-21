@@ -3,7 +3,9 @@
 // SetValue on another control outside the key inserts the row with the field still blank. Served_* are shapes the probe
 // measures (assumption new-row-focus-stays-in-row); Kept_* change one fact the gate reads and keep main's path (the focus
 // stays on the old row): the page type, the open, two parts, a Provider part, DelayedInsert, a variable control, the first
-// field control not on the key or not plain, a page trigger, a page extension, a field OnValidate of the host table.
+// field control not on the key or not plain, a page trigger, a page extension, a field OnValidate of the host table, a host
+// table OnInsert that writes a field, a part page with a trigger. The host tables have the code of the probe's host table
+// (a log call in OnInsert, OnModify and OnRename, and Show()), so each Kept_* test differs from a served page in one fact.
 // Each test fails on purpose with its trace, so the table shows what both binaries did.
 
 table 51600 "NB NSI Host"
@@ -23,14 +25,26 @@ table 51600 "NB NSI Host"
     var
         Log: Codeunit "NB NSI Log";
     begin
-        Log.Add('H.OnInsert:' + "No." + '/' + Name + '/' + Code2);
+        Log.Add('H.OnInsert:' + Show());
     end;
 
     trigger OnModify()
     var
         Log: Codeunit "NB NSI Log";
     begin
-        Log.Add('H.OnModify:' + "No." + '/' + Name + '/' + Code2);
+        Log.Add('H.OnModify:' + Show());
+    end;
+
+    trigger OnRename()
+    var
+        Log: Codeunit "NB NSI Log";
+    begin
+        Log.Add('H.OnRename:' + xRec."No." + '>' + "No.");
+    end;
+
+    procedure Show(): Text
+    begin
+        exit("No." + '/' + Name + '/' + Code2);
     end;
 }
 
@@ -419,14 +433,26 @@ table 51619 "NB NSI Valid Host"
     var
         Log: Codeunit "NB NSI Log";
     begin
-        Log.Add('V.OnInsert:' + "No." + '/' + Name + '/' + Code2);
+        Log.Add('V.OnInsert:' + Show());
     end;
 
     trigger OnModify()
     var
         Log: Codeunit "NB NSI Log";
     begin
-        Log.Add('V.OnModify:' + "No." + '/' + Name + '/' + Code2);
+        Log.Add('V.OnModify:' + Show());
+    end;
+
+    trigger OnRename()
+    var
+        Log: Codeunit "NB NSI Log";
+    begin
+        Log.Add('V.OnRename:' + xRec."No." + '>' + "No.");
+    end;
+
+    procedure Show(): Text
+    begin
+        exit("No." + '/' + Name + '/' + Code2);
     end;
 }
 
@@ -449,6 +475,112 @@ page 51620 "NB NSI Valid Card"
     }
 }
 
+table 51622 "NB NSI Writing Host"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; Name; Text[30]) { }
+        field(3; Code2; Code[20]) { }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB NSI Log";
+    begin
+        Log.Add('W.OnInsert:' + Show());
+        Code2 := 'INS';
+    end;
+
+    trigger OnModify()
+    var
+        Log: Codeunit "NB NSI Log";
+    begin
+        Log.Add('W.OnModify:' + Show());
+    end;
+
+    trigger OnRename()
+    var
+        Log: Codeunit "NB NSI Log";
+    begin
+        Log.Add('W.OnRename:' + xRec."No." + '>' + "No.");
+    end;
+
+    procedure Show(): Text
+    begin
+        exit("No." + '/' + Name + '/' + Code2);
+    end;
+}
+
+page 51623 "NB NSI Writing Card"
+{
+    PageType = Card;
+    SourceTable = "NB NSI Writing Host";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { }
+                field(Name; Rec.Name) { }
+                field(Code2; Rec.Code2) { }
+            }
+        }
+    }
+}
+
+page 51624 "NB NSI Traced Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB NSI Line";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Line No."; Rec."Line No.") { }
+                field(Note; Rec.Note) { }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Log.Add('P.OnOpenPage');
+    end;
+
+    var
+        Log: Codeunit "NB NSI Log";
+}
+
+page 51625 "NB NSI Card Traced Part"
+{
+    PageType = Card;
+    SourceTable = "NB NSI Host";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { }
+                field(Name; Rec.Name) { }
+                field(Code2; Rec.Code2) { }
+            }
+            part(Lines; "NB NSI Traced Lines") { SubPageLink = "Doc No." = field("No."); }
+        }
+    }
+}
+
 codeunit 51613 "NB NSI Tests"
 {
     Subtype = Test;
@@ -463,10 +595,12 @@ codeunit 51613 "NB NSI Tests"
         Host: Record "NB NSI Host";
         Line: Record "NB NSI Line";
         Valid: Record "NB NSI Valid Host";
+        Writing: Record "NB NSI Writing Host";
     begin
         Host.DeleteAll();
         Line.DeleteAll();
         Valid.DeleteAll();
+        Writing.DeleteAll();
         Log.Take();
         Trace := '';
         Handled := '';
@@ -857,6 +991,37 @@ codeunit 51613 "NB NSI Tests"
         Initialize();
         P.OpenNew();
         P.New();
+        P.Name.SetValue('N1');
+        Trace += 'typed=' + Log.Take() + ' rows=' + Rows() + ' ';
+        P.Close();
+        Trace += 'close=' + Log.Take() + ' rows=' + Rows();
+        Error('%1', Trace);
+    end;
+
+    [Test]
+    procedure Kept_Card_TableInsertWrites()
+    var
+        P: TestPage "NB NSI Writing Card";
+    begin
+        Initialize();
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        Trace += 'typed=' + Log.Take() + ' ';
+        P.Close();
+        Trace += 'close=' + Log.Take();
+        Error('%1', Trace);
+    end;
+
+    [Test]
+    procedure Kept_Card_PartPageTrigger()
+    var
+        P: TestPage "NB NSI Card Traced Part";
+    begin
+        Initialize();
+        P.OpenNew();
+        P.New();
+        Log.Take();
         P.Name.SetValue('N1');
         Trace += 'typed=' + Log.Take() + ' rows=' + Rows() + ' ';
         P.Close();
