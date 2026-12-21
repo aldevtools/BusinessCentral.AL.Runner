@@ -158,7 +158,7 @@ impl Session {
             return Err("the handed record's fields hold values (the probe handed a fresh record)");
         }
         Ok(HandedRecord {
-            filters: r.filters.clone(),
+            filters: r.filters.to_vec(),
             writes: self.store.change_counter(),
             one_code_value,
         })

@@ -23,6 +23,7 @@ mod record_refusals;
 mod repeater_new_line;
 mod saved_row;
 mod self_filled_part;
+mod static_lookup_row;
 pub(in crate::pages) use repeater_new_line::RepeaterLine;
 pub(crate) use saved_row::SavedRow;
 mod temp_list_key;
