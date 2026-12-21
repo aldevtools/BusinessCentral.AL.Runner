@@ -15,6 +15,6 @@ N11014 Tests::View_G2Before_B_G1_OpenCode	ASSUMED list-left-row-settle-widened
 N11014 Tests::View_G2Before_B_G1_Plain	ASSUMED list-left-row-settle-widened
 N11014 Tests::View_G2Before_B_G9_Plain	ASSUMED list-left-row-settle-widened
 N11014 Tests::Edit_G0Before_B_G1_KeyFilterAll	ASSUMED list-left-row-settle-widened,ran-after-refused-step
-N11014 Tests::Edit_G0Before_B_G1_SaveValues_Kept	ASSUMED list-left-row-settle-widened,ran-after-refused-step
+N11014 Tests::Edit_G0Before_B_G1_SaveValues_Served	ASSUMED list-left-row-settle-widened,ran-after-refused-step
 N11014 Tests::View_G0Before_B_G1_SaveValues_Carried	ASSUMED list-left-row-settle-widened,ran-after-refused-step
 N11014 Tests::View_G2After_B_G1_KeyFilterAll	ASSUMED list-left-row-settle-widened,ran-after-refused-step

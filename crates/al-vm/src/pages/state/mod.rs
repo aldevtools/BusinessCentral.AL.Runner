@@ -702,6 +702,9 @@ pub struct PageState {
     /// AL code called `CurrPage.SetTableView` on this page since it opened (not capped like `code_calls`). The left-row cells
     /// (`validate_left_row.rs`) do not measure it: it replaces the view the filters built.
     pub set_table_view_called: bool,
+    /// The filters OnOpenPage left on the page's record, when none stood before it (`None`: OnInit or a handed record set some, or
+    /// the page has no source). Whether a filter that stands at an OnValidate came from OnOpenPage (`validate_left_row.rs`).
+    pub open_page_filters: Option<Vec<al_builtins::filter::FieldFilter>>,
     /// Whether the last run of this variable was modal (`None` before the first run): a second non-modal Run runs OnInit again.
     pub last_run_modal: Option<bool>,
     /// The rows of a tree (a repeater with ShowAsTree) expanded with `Expand(true)`, by primary key.

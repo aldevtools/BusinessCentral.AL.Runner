@@ -47,9 +47,9 @@ pub(super) enum LeftSettle {
 impl Session {
     /// The cell page `st` is in after the OnValidate that started at `start`, every fact by equality with its pin or with the
     /// probe's measure (module comment); `None` for every other page, so that main's refresh stays:
-    /// - the page: PageType List, OnAfterGetCurrRecord (own or from the extension) and none of OnAfterGetRecord, OnNewRecord,
-    ///   OnFindRecord and OnNextRecord; no part; at most one page extension and subscribers to OnOpenPage and
-    ///   OnAfterGetCurrRecord only; the properties of `left_row_page_props` and the run-time state of
+    /// - the page: PageType List (every other page type keeps main's refusal), OnAfterGetCurrRecord (own or from the extension) and none of OnAfterGetRecord, OnNewRecord,
+    ///   OnFindRecord and OnNextRecord; no part; at most one page extension (`extension_in_cell`) and subscribers of the page's
+    ///   app to OnOpenPage and OnAfterGetCurrRecord only (`subscribers_in_cell`); the properties of `left_row_page_props` and the run-time state of
     ///   `left_row_page_run_time_state`;
     /// - how it opened: over a stored table, by the test, with OpenEdit or OpenView;
     /// - Rec's view: the primary key ascending, no mark, not marked-only, filter group 0 (what every RZG cell reads);
@@ -73,6 +73,9 @@ impl Session {
             return Ok(None);
         };
         let object = st.borrow().object as usize;
+        if self.engine().object_facts[object].page_type != Some(al_ir::PageType::List) {
+            return Ok(None);
+        }
         let [curr, get, new, find, next] = [
             "onaftergetcurrrecord",
             "onaftergetrecord",
@@ -81,17 +84,14 @@ impl Session {
             "onnextrecord",
         ]
         .map(|t| self.declares_or_ext_declares(st, t));
-        // One page extension at most and subscribers to OnOpenPage and OnAfterGetCurrRecord only (S1, E1 to E6), any app.
-        let extensions = page_of(&self.engine(), st).extensions.len();
+        // One page extension at most, of the page's app or of another (X1 and X2: SpCrossAppTests.al:28, :141), with no property of
+        // its own and no OnBeforeValidate or OnAfterValidate on a control (E6 is measured on a Code control only, which SetValue
+        // refuses); subscribers of the page's app to OnOpenPage and OnAfterGetCurrRecord only (S1; none of another app is measured).
         let subscribed = self.engine().events.any_subscriber_of(object);
-        if extensions > 1
-            || !self
-                .engine()
-                .events
-                .only_subscribed_to(object, &["onopenpageevent", "onaftergetcurrrecordevent"])
-        {
+        if !self.extension_in_cell(st) || !self.subscribers_in_cell(object) {
             return Ok(None);
         }
+        let extensions = page_of(&self.engine(), st).extensions.len();
         let rec = self.page_rec(st);
         let (open_edit, open_view) = {
             let s = st.borrow();
@@ -130,13 +130,23 @@ impl Session {
         }
         let table = self.table(&rec)?;
         // The filters when the OnValidate began: none (the corpus cells), or the one range filter on the primary key that OnOpenPage
-        // sets and that holds every row of the table (SetFilter("No.", 'A..F') over rows A to F: SpPropertyTests1.al:254 P04, :311 P05,
-        // SpExtensionTests.al:478 E5), which leaves the view as it was.
+        // of the page or its extension sets and that holds every row of the table (SetFilter("No.", 'A..F') over rows A to F:
+        // SpPropertyTests1.al:254 P04, :311 P05, SpExtensionTests.al:478 E5), which leaves the view as it was. The key is one Code
+        // field (the cells' "No."), the filter is still the one OnOpenPage left (`open_page_filters`: not OnInit, not a row trigger)
+        // and no subscriber exists (S1 has none that sets a filter).
         match start.filters.as_slice() {
             [] => {}
             [k] if k.group == 0
-                && table.keys[0].contains(&k.field)
+                && !subscribed
+                && table.keys[0] == [k.field]
+                && matches!(table.fields[k.field].ty, RtType::Code(_))
+                && table.fields[k.field].code_storage == al_data::CodeStorage::Text
                 && matches!(&k.expr, FilterExpr::Range(Some(_), Some(_)))
+                && st
+                    .borrow()
+                    .open_page_filters
+                    .as_ref()
+                    .is_some_and(|f| crate::records::same_filters(f, &start.filters))
                 && self.filter_admits_every_row(&rec, k)? =>
             {
                 assumed = true;
@@ -194,6 +204,47 @@ impl Session {
         Ok(single_filter.then_some(LeftRow { ends_pinned, assumed }))
     }
 
+    /// Whether the page's extensions are the ones the cells measure: none, or one (of the page's app, E1 to E6, or of another
+    /// app, X1 and X2) that sets no property of its own (no cell has one) and gives no control an OnBeforeValidate or
+    /// OnAfterValidate (SetValue refuses it on a Code control; on an Enum control of a List it would reach this cell unmeasured).
+    fn extension_in_cell(&self, st: &St) -> bool {
+        let engine = self.engine();
+        let page = page_of(&engine, st);
+        page.extensions
+            .iter()
+            .all(|e| engine.program.objects[*e].properties.is_empty())
+            && page.extensions.len() <= 1
+            && page.controls.iter().all(|c| {
+                c.ext_triggers
+                    .iter()
+                    .all(|(n, _, _)| n != "onbeforevalidate" && n != "onaftervalidate")
+            })
+    }
+
+    /// Whether every subscriber of page `object` is a static one of the page's own app that listens to OnOpenPage or
+    /// OnAfterGetCurrRecord (S1: SpSubscriberTests.al:26; a subscriber of another app and a manual one have no cell).
+    fn subscribers_in_cell(&self, object: usize) -> bool {
+        let engine = self.engine();
+        let app = engine.program.objects[object].app;
+        engine
+            .events
+            .only_subscribed_to(object, &["onopenpageevent", "onaftergetcurrrecordevent"], |s| {
+                !s.manual && engine.program.objects[s.object].app == app
+            })
+    }
+
+    /// The filters of the page's record before OnOpenPage runs, when there are none (a page with a source table).
+    pub(super) fn no_filters_before_open(&self, st: &St) -> bool {
+        self.has_source(st) && self.page_rec(st).borrow().filters.is_empty()
+    }
+
+    /// After OnOpenPage: the filters it left, kept only when none stood before it (`no_filters_before_open`), so that the key
+    /// filter of `left_row_cell` is known to come from OnOpenPage and not from OnInit.
+    pub(super) fn note_open_page_filters(&self, st: &St, none_before: bool) {
+        let filters = none_before.then(|| self.page_rec(st).borrow().filters.to_vec());
+        st.borrow_mut().open_page_filters = filters;
+    }
+
     /// Whether `filter` alone leaves every row of the table in the view of `rec` (counted from the table).
     fn filter_admits_every_row(&mut self, rec: &Rec, filter: &FieldFilter) -> Result<bool, Signal> {
         let [all, filtered] = [false, true].map(|with| {
@@ -224,8 +275,9 @@ impl Session {
     /// (PageType, SourceTable, ApplicationArea, UsageCategory, DelayedInsert true, the properties of `PLAIN_PROPERTIES`) and
     /// outside the controls that only show text (`assumed`). Measured by the probe next to those: DelayedInsert false or absent,
     /// DataCaptionExpression, and on controls Editable, Visible and ShowCaption (SpPropertyTests1.al:425 to SpPropertyTests2.al:140,
-    /// :254 and :311). Not measured: SaveValues, Editable, InsertAllowed, ModifyAllowed, SourceTableView and every other property
-    /// (the new line and blank-row reads depend on them).
+    /// :254 and :311), and SaveValues = true. Not measured: SaveValues = false, Editable, InsertAllowed, ModifyAllowed,
+    /// SourceTableView and every other property (the new line and blank-row reads depend on them). The value of PageType is read
+    /// in `left_row_cell`.
     fn left_row_page_props(&self, st: &St) -> Option<bool> {
         const SHOWS_TEXT: [&str; 4] = ["applicationarea", "tooltip", "caption", "usagecategory"];
         const MEASURED_CONTROL: [&str; 3] = ["editable", "visible", "showcaption"];

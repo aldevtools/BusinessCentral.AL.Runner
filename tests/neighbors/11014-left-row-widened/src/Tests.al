@@ -485,7 +485,7 @@ codeunit 69339 "N11014 Tests"
     end;
 
     [Test]
-    procedure Edit_G0Before_B_G1_SaveValues_Kept()
+    procedure Edit_G0Before_B_G1_SaveValues_Served()
     begin
         Check('A:start B;A:updated B;A:done B;C:C', 'C', RunSaveValuesPage(false, 0, 'B', 'G1'));
     end;
