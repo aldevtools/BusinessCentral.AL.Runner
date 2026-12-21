@@ -126,7 +126,7 @@ impl Session {
         let placed = standing.is_some() && (first_is_standing || rows.len() <= PART_LOAD);
         let by_key = |pk: &[Value]| rows.iter().find(|r| Self::same_key(&key(r), pk)).cloned();
         // The pass over the part's rows is the part's own load or a walk of its view: BC loads 40 rows and the runner's window is
-        // 20, so views of the window's size or more keep main's answer (S1Counts N20 and N60 ModAll differ in the set log; issue 11061).
+        // 20, so views of the window's size or more keep main's answer (S1Counts N20 and N60 ModAll differ in the set log; issue 11066).
         let pass_ok = placed && rows.len() < Self::WINDOW;
         let read = match (own.as_slice(), other.as_slice()) {
             // A validate that asks `CurrPage.Update` gives one pass over the part's rows whatever it wrote (S5 `PgUpdBefore` and
