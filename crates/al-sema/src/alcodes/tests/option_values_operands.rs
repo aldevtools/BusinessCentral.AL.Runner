@@ -44,11 +44,20 @@ fn quotes_keep_a_separator_inside_one_operand() {
     all_places("Option", OPT, "const('Z')", &[]);
 }
 
-// A character that is wider than one byte may sit anywhere: no slice of the text by byte count.
+// A character that is wider than one byte may sit anywhere: no slice of the text by byte count. Byte 10 is inside a character
+// of `"ÄÄÄÄÄÄ"` (with its quotes) and of `AÄÄÄÄÄ` (without quotes), the two that made a cut at byte 10 panic.
 #[test]
 fn non_ascii_text_is_read_by_character() {
     for place in PLACES {
-        for rhs in ["const(\"ÄÄÄÄÄÄ\")", "filter(\"ÄÄÄÄÄÄ\"|A)", "filter(Größe|\"ÄÄÄÄÄÄ\")"] {
+        for rhs in [
+            "const(\"ÄÄÄÄÄÄ\")",
+            "const(\"AÄÄÄÄÄ\")",
+            "const(AÄÄÄÄÄ)",
+            "const(\"€€€€\")",
+            "filter(\"ÄÄÄÄÄÄ\"|A)",
+            "filter(\"AÄÄÄÄÄ\"|A)",
+            "filter(Größe|\"ÄÄÄÄÄÄ\")",
+        ] {
             assert_eq!(run(place, "Text[30]", "", rhs), Vec::<String>::new(), "{place}: {rhs}");
             assert_eq!(run(place, "Integer", "", rhs), Vec::<String>::new(), "{place}: {rhs}");
         }
@@ -61,6 +70,10 @@ fn non_ascii_text_is_read_by_character() {
     all_places("Option", members, "const(\"Grösse\")", &[bad("Grösse")]);
     all_places("Option", members, "filter(\"Straße\"|A)", &[bad("Straße")]);
     all_places("Option", members, "filter(ä|A)", &[bad("ä")]);
+    all_places("Option", members, "const(\"ÄÄÄÄÄÄ\")", &[bad("ÄÄÄÄÄÄ")]);
+    all_places("Option", members, "const(AÄÄÄÄÄ)", &[bad("AÄÄÄÄÄ")]);
+    let long = "OptionMembers = \"ÄÄÄÄÄÄ\",A;";
+    all_places("Option", long, "const(\"ÄÄÄÄÄÄ\")", &[]);
 }
 
 // Ordinals: a whole number up to the largest Integer is judged as written, however many digits it has; a quoted number is a

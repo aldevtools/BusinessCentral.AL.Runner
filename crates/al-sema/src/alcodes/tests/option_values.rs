@@ -9,11 +9,13 @@ use super::*;
 
 pub(super) const OPT: &str = "OptionMembers = A,B,C;";
 
-/// `(code, text)` of the AL0383 and AL0132 diagnostics of `files`, sorted.
+/// `(code, text)` of the AL0383 and AL0132 diagnostics of `files`, sorted. The checker records a panic and goes on, so a
+/// panic would read as "no diagnostic" here: it fails the test.
 pub(super) fn findings(files: &[&str]) -> Vec<String> {
     let ws = load(files);
     let m = crate::members::build(&ws);
     let r = crate::check::check(&ws, &m, &Catalog::load());
+    assert!(r.panicked.is_empty(), "the checker panicked: {:?}", r.panicked);
     let mut v: Vec<String> = r
         .diagnostics
         .iter()
