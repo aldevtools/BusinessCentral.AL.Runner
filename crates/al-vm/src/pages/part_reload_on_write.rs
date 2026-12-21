@@ -10,8 +10,8 @@
 //! added (Upd1 :1077, Upd2 :1103: three groups where the Update gave two). A host with two parts is not served: the cells
 //! with two parts (E :701, Doc1 to Doc3 :1129-:1191) read two groups, three groups or four, and no one rule for the
 //! count of reads and the lazy read of the second part (`agr D;agr D;agcr D;agcr ;`) fits them; main's path stays there.
+use super::part_reload_reads::{PartStmt, SetValueAsks};
 use super::*;
-use super::part_reload_reads::PartStmt;
 use al_builtins::value::WriteLogMark;
 
 impl Session {
@@ -100,6 +100,10 @@ impl Session {
     ) -> Result<(), Signal> {
         // The mark of an earlier SetValue ends here: it holds only for the part reads that follow the SetValue that set it.
         Self::clear_write_marks(host);
+        let asks = SetValueAsks {
+            update: update_asked,
+            saved_first: host.borrow().part_pass.saved_first,
+        };
         let Some(stmts) = self.part_statements(mark) else {
             return Ok(());
         };
@@ -112,7 +116,7 @@ impl Session {
         };
         let table = self.table(&self.page_rec(&child))?.object;
         let on_table: Vec<&PartStmt> = stmts.iter().filter(|s| s.table == table).collect();
-        if let Some(read) = self.plan_part_read(&child, &on_table, update_asked)? {
+        if let Some(read) = self.plan_part_read(&child, &on_table, asks)? {
             self.run_part_read(host, idx, &child, read)?;
         }
         Ok(())

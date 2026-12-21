@@ -19,8 +19,8 @@
 //! parts), a host with a third part or a part over a view of other than two rows, a part standing on its second row, a Document
 //! host with the same page in both parts when they declare the triggers (the probe cell DocSame logs 2 groups, the one-part probe's Doc1 to Doc3 log 3: not
 //! settled), a ListPlus or Worksheet host with a hidden part, parts linked by other than one field of the host's key.
+use super::part_reload_reads::{PartStmt, SetValueAsks};
 use super::*;
-use super::part_reload_reads::PartStmt;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
@@ -158,6 +158,10 @@ impl Session {
         if update_asked {
             return Ok(false);
         }
+        let asks = SetValueAsks {
+            update: update_asked,
+            saved_first: host.borrow().part_pass.saved_first,
+        };
         let Some(two) = self.measured_two_parts(host)? else {
             return Ok(false);
         };
@@ -172,7 +176,7 @@ impl Session {
             let read = if own.is_empty() {
                 None
             } else {
-                match self.plan_part_read(child, &own, update_asked)? {
+                match self.plan_part_read(child, &own, asks)? {
                     Some(read) => Some(read),
                     None => return Ok(false),
                 }

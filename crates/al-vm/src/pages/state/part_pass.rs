@@ -11,4 +11,6 @@ pub struct PartPass {
     pub armed: bool,
     /// The refresh left a reload of all parts for the first part call or the next host edit.
     pub deferred: bool,
+    /// The SetValue that is running first saved a typed row of a part (the saves are not statements of its validate).
+    pub saved_first: bool,
 }

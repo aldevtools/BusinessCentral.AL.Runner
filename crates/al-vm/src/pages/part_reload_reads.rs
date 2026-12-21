@@ -11,12 +11,12 @@
 //! `r r c`, another row, the standing row stays); Insert reads the new row `r r c` (the standing row stays); Delete of the
 //! standing row reads the previous row (else the next) `r r c`; Delete of another row reads nothing (S7RenameDelete).
 //! Not served, main's path stays: Rename, Truncate, more than one statement on the table, a descending or filtered view, a
-//! part standing on a row after the first of more than 40 rows, a write with a `CurrPage.Update` other than ModifyAll.
+//! part standing on a row after the first of more than 40 rows, a validate that asks `CurrPage.Update` (one pass, the host's refresh).
+use super::parts::LINK_GROUP;
 use super::*;
 use crate::state::{TxWrite, TxWriteKind};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::key_cmp;
-use super::parts::LINK_GROUP;
 use al_builtins::value::WriteLogMark;
 
 const ENTRY: Assumption = Assumption::HostValidateWritesPartRows;
@@ -50,6 +50,15 @@ pub(super) struct PartStmt {
     pub(super) company: Option<String>,
     pub(super) kind: TxWriteKind,
     pub(super) pk: Vec<Value>,
+}
+
+/// What the SetValue asked besides its writes.
+#[derive(Clone, Copy)]
+pub(super) struct SetValueAsks {
+    /// The validate asked for a `CurrPage.Update`.
+    pub(super) update: bool,
+    /// A typed row of a part was saved before the validate ran.
+    pub(super) saved_first: bool,
 }
 
 /// What a part reads for the statements on its table.
@@ -89,12 +98,12 @@ impl Session {
     }
 
     /// The read part `child` gives the statements on its table (`stmts`), `None` when they are not a measured shape (main's
-    /// path stays). `update_asked`: the validate also asked for a `CurrPage.Update`.
+    /// path stays). `asks`: what the SetValue asked besides its writes.
     pub(super) fn plan_part_read(
         &mut self,
         child: &St,
         stmts: &[&PartStmt],
-        update_asked: bool,
+        asks: SetValueAsks,
     ) -> Result<Option<PartRead>, Signal> {
         let rec = self.page_rec(child);
         let table = self.table(&rec)?;
@@ -117,19 +126,31 @@ impl Session {
         let placed = standing.is_some() && (first_is_standing || rows.len() <= PART_LOAD);
         let by_key = |pk: &[Value]| rows.iter().find(|r| Self::same_key(&key(r), pk)).cloned();
         let read = match (own.as_slice(), other.as_slice()) {
+            // A validate that asks `CurrPage.Update` gives one pass over the part's rows whatever it wrote (S5 `PgUpdBefore` and
+            // `PgUpdAfter`: ModAll, Insert, Delete, NoWrite): the host's refresh reads it, the statements add no read.
+            _ if asks.update => None,
             ([], [o]) if o.kind == TxWriteKind::ModifyAll => standing.map(|stand| PartRead::Pass { stand }),
             ([], [o]) if o.kind == TxWriteKind::Insert => standing.map(|row| PartRead::Row { row, stands: true }),
-            ([s], []) if update_asked && s.kind != TxWriteKind::ModifyAll => None,
             ([s], []) if s.kind == TxWriteKind::ModifyAll => standing.map(|stand| PartRead::Pass { stand }),
             ([s], []) if s.kind == TxWriteKind::Modify && placed => by_key(&s.pk).map(|row| PartRead::Row {
                 stands: Self::same_key(&s.pk, &stand_pk),
                 row,
             }),
-            ([s], []) if s.kind == TxWriteKind::Insert && placed => by_key(&s.pk).map(|row| PartRead::Row { row, stands: false }),
-            ([s], []) if s.kind == TxWriteKind::Delete && standing.is_some() => Some(PartRead::Gone).filter(|_| !Self::same_key(&s.pk, &stand_pk)),
+            // A view of one row before the insert walks onto the new row with one read (`rB99;cB99`), a longer one with two
+            // (`rB02;rB02;cB02`, S1 N1 against N2 and N5 `Ins`): only the longer views are served.
+            ([s], []) if s.kind == TxWriteKind::Insert && placed && rows.len() > 2 => {
+                by_key(&s.pk).map(|row| PartRead::Row { row, stands: false })
+            }
+            ([s], []) if s.kind == TxWriteKind::Delete && standing.is_some() => {
+                Some(PartRead::Gone).filter(|_| !Self::same_key(&s.pk, &stand_pk))
+            }
             ([s], []) if s.kind == TxWriteKind::Delete => {
                 // The row before the one that went, else the first.
-                let before = rows.iter().rev().find(|r| key_cmp(&key(r), &s.pk).is_lt()).or(rows.first());
+                let before = rows
+                    .iter()
+                    .rev()
+                    .find(|r| key_cmp(&key(r), &s.pk).is_lt())
+                    .or(rows.first());
                 before.map(|row| PartRead::Replaced { row: row.clone() })
             }
             ([s], []) if s.kind == TxWriteKind::DeleteAll && placed => standing.map(|stand| PartRead::Pass { stand }),
@@ -139,7 +160,9 @@ impl Session {
                 .map(|row| PartRead::Pass { stand: row.clone() }),
             _ => None,
         };
-        Ok(read)
+        // A row saved before the validate changes the reads that follow a single row's write (S2 `Row_ModOther`: the walk reads
+        // `rB02;cB02` where an untyped part reads `rB02;rB02;cB02`): only the pass of a ModifyAll is measured with it.
+        Ok(read.filter(|r| !asks.saved_first || matches!(r, PartRead::Pass { .. })))
     }
 
     /// Part `child` (control `control` of `host`) reads what `plan_part_read` planned (assumption `ENTRY`).
@@ -171,9 +194,11 @@ impl Session {
             }
             PartRead::Row { row, stands } => {
                 let (shown, xrec) = (rec.borrow().fields.to_vec(), self.page_xrec_fields(child));
-                rec.borrow_mut().fields = row.into();
+                // Each read starts from the stored row: a trigger that changes Rec shows its change once (S4 `*` after one read).
+                rec.borrow_mut().fields = row.clone().into();
                 self.populate_current(child)?;
                 if !stands {
+                    rec.borrow_mut().fields = row.into();
                     self.populate_current(child)?;
                 }
                 self.page_trigger(child, "onaftergetcurrrecord", vec![])?;
@@ -186,8 +211,9 @@ impl Session {
                 self.part_window_rebuild(child, vec![(table.primary_key(&read_shown), read_shown)])?;
             }
             PartRead::Replaced { row } => {
-                rec.borrow_mut().fields = row.into();
+                rec.borrow_mut().fields = row.clone().into();
                 self.populate_current(child)?;
+                rec.borrow_mut().fields = row.into();
                 self.populate_current(child)?;
                 self.page_trigger(child, "onaftergetcurrrecord", vec![])?;
                 self.page_event(child, "onaftergetcurrrecordevent", None, None)?;
@@ -325,5 +351,4 @@ impl Session {
         self.page_event(child, "onaftergetcurrrecordevent", None, None)?;
         Ok(())
     }
-
 }
