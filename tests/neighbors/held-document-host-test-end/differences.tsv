@@ -27,11 +27,11 @@ PGA HD Held Document Host::P07a_ListQC_OpenView_LeftOpen_Gated	ASSUMED held-host
 PGA HD Held Document Host::P07b_ListQC_NextTestSecondHost_Gated	ASSUMED held-host-closed-at-test-end (no-open-probe:PGAHDHeldDocumentHost; no corpus PR yet)
 PGA HD Held Document Host::P07c_ListQC_OpenView_LeftOpen_Ungated	ASSUMED held-host-closed-at-test-end (no-open-probe:PGAHDHeldDocumentHost; no corpus PR yet)
 PGA HD Held Document Host::P07d_ListQC_NextTestSecondHost_Ungated	ASSUMED held-host-closed-at-test-end (no-open-probe:PGAHDHeldDocumentHost; no corpus PR yet)
-PGA HD Held Document Host::P08a_PI_OpenView_LeftOpen_Gated	ASSUMED held-host-closed-at-test-end (no-open-probe:PGAHDHeldDocumentHost; no corpus PR yet)
+PGA HD Held Document Host::P08a_PI_OpenView_LeftOpen_Gated	ASSUMED held-host-closed-at-test-end,page-open-caption-class-empty-record-count,page-open-caption-class-expressions,table-relation-quotes
 PGA HD Held Document Host::P08b_PI_NextTestSecondHost_Gated	ASSUMED held-host-closed-at-test-end (no-open-probe:PGAHDHeldDocumentHost; no corpus PR yet)
-PGA HD Held Document Host::P08c_PI_OpenView_LeftOpen_Ungated	ASSUMED held-host-closed-at-test-end (no-open-probe:PGAHDHeldDocumentHost; no corpus PR yet)
+PGA HD Held Document Host::P08c_PI_OpenView_LeftOpen_Ungated	ASSUMED held-host-closed-at-test-end,page-open-caption-class-empty-record-count,page-open-caption-class-expressions,table-relation-quotes
 PGA HD Held Document Host::P08d_PI_NextTestSecondHost_Ungated	ASSUMED held-host-closed-at-test-end (no-open-probe:PGAHDHeldDocumentHost; no corpus PR yet)
-PGA HD Held Document Host::P09a_SI_OpenView_LeftOpen_Gated	ASSUMED held-host-closed-at-test-end (no-open-probe:PGAHDHeldDocumentHost; no corpus PR yet)
+PGA HD Held Document Host::P09a_SI_OpenView_LeftOpen_Gated	ASSUMED held-host-closed-at-test-end,page-open-caption-class-empty-record-count,page-open-caption-class-expressions,table-relation-quotes
 PGA HD Held Document Host::P09b_SI_NextTestSecondHost_Gated	ASSUMED held-host-closed-at-test-end (no-open-probe:PGAHDHeldDocumentHost; no corpus PR yet)
-PGA HD Held Document Host::P09c_SI_OpenView_LeftOpen_Ungated	ASSUMED held-host-closed-at-test-end (no-open-probe:PGAHDHeldDocumentHost; no corpus PR yet)
+PGA HD Held Document Host::P09c_SI_OpenView_LeftOpen_Ungated	ASSUMED held-host-closed-at-test-end,page-open-caption-class-empty-record-count,page-open-caption-class-expressions,table-relation-quotes
 PGA HD Held Document Host::P09d_SI_NextTestSecondHost_Ungated	ASSUMED held-host-closed-at-test-end (no-open-probe:PGAHDHeldDocumentHost; no corpus PR yet)

@@ -149,9 +149,8 @@ impl Session {
         assume(Assumption::HeldHostClosedAtTestEnd);
         // `close_with` leaves a page open that OnQueryClosePage vetoed or that raised an error; the refusal then leaves the held
         // page as it was, which is what main answers for a `Clear` of a held host (it refuses, or keeps the page open).
-        self.pages.test_close = true;
+        self.pages.test_close = true; // `close_with` takes the flag itself
         let closed = self.close_with(st, "OK", false, false);
-        self.pages.test_close = false;
         if let Err(e @ Signal::Unsupported(_)) = closed {
             return Err(e);
         }
