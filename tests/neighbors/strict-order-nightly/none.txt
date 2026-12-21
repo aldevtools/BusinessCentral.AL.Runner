@@ -1,0 +1,1 @@
+Only the opt-in strict-order run (--strict-order) changes behavior, and the nightly corpus cases 62357 and 62409 pin it (strict run 35/35); the other edits are assumption texts, a citation and metrics lines.
