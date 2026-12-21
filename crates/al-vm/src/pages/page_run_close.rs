@@ -428,6 +428,16 @@ impl Session {
         Ok(table_code.then_some((pinned, table)))
     }
 
+    /// Whether page `object` is the Card or the List of the fixtures, as the pinned Page.Run cells have them
+    /// (`cem_page_code` of `PinnedRun::CardStatic` or `PinnedRun::ListStatic`).
+    pub(super) fn cem_plain_page_code(engine: &Engine, object: usize) -> bool {
+        match engine.object_facts[object].page_type_lower() {
+            "card" => Self::cem_page_code(engine, object, PinnedRun::CardStatic),
+            "list" => Self::cem_page_code(engine, object, PinnedRun::ListStatic),
+            _ => false,
+        }
+    }
+
     /// Whether page `object` declares what the fixture page of `run` declares (see `pinned_run`).
     fn cem_page_code(engine: &Engine, object: usize, run: PinnedRun) -> bool {
         let program = &engine.program;

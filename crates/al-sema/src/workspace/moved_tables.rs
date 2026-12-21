@@ -3,7 +3,8 @@
 //! a workspace table kept as the `ObsoleteState = Moved` stub of a direct dependency's table (al-
 //! runner issue 7914): `alcodes::duplicate_ids` lets it compile, `report_duplicates` drops the AR0001
 //! clash of the pair, `pick_real` resolves to the dependency's table, `lower/assemble.rs` puts the
-//! assumption on `ir::Program::assumes` (marked for every test). Entry points: `moved_table_of_dependency`.
+//! assumption on `ir::Program::assumes` (marked for every test) when a pair is not the one the pinned corpus measures
+//! (`has_moved_table_stub_beyond_pin`). Entry points: `moved_table_of_dependency`.
 
 use super::{AppKind, Diagnostic, ObjKind, Workspace};
 
@@ -152,9 +153,67 @@ impl Workspace {
         (!unknown).then_some(false)
     }
 
-    /// Whether any workspace table is the moved stub of a dependency's table ([`Self::moved_table_of_dependency`]).
-    pub fn has_moved_table_stub(&self) -> bool {
-        (0..self.objects.len()).any(|i| self.moved_table_of_dependency(i).is_some())
+    /// Whether a workspace table is the moved stub of a dependency's table ([`Self::moved_table_of_dependency`]) in a shape
+    /// the pinned corpus does not measure ([`Self::is_pinned_pair`]), or an app binds the stub ([`Self::binds_moved_stub`]):
+    /// the programs whose every test carries assumption `moved-table-stub-of-dependency` (`lower/assemble.rs`).
+    pub fn has_moved_table_stub_beyond_pin(&self) -> bool {
+        (0..self.objects.len()).any(|stub| {
+            self.moved_table_of_dependency(stub).is_some_and(|live| {
+                !self.is_pinned_pair(stub, live) || (0..self.apps.len()).any(|from| self.binds_moved_stub(from, stub))
+            })
+        })
+    }
+
+    /// Whether `stub` and `live` are the pair the pinned corpus measures (tests/al-language/table-objects/moved-tables/
+    /// MvMovedTableTests.al, fixtures tests/al-language-xapp-a/MvXaLiveTable.al and tests/al-language-xapp-b/MvXbMovedStub.al,
+    /// corpus PR 1363), each fact by equality: both apps compiled from source; the stub's properties are `DataClassification`,
+    /// `ObsoleteState`, `ObsoleteReason`, `ObsoleteTag` and `MovedTo`, the live table's `DataClassification` only; both hold a
+    /// `fields` and a `keys` section of the same text and nothing else (no trigger, no procedure, no variable), and no
+    /// extension of either table exists. The pin varies none of these; each other shape is unmeasured and marks.
+    fn is_pinned_pair(&self, stub: usize, live: usize) -> bool {
+        let both_from_source = [stub, live]
+            .iter()
+            .all(|&t| self.kinds[self.objects[t].app] == AppKind::Workspace);
+        let names = |t: usize| -> Vec<String> {
+            let mut n: Vec<String> = self
+                .object_ast(t)
+                .properties()
+                .map(|p| p.name().to_ascii_lowercase())
+                .collect();
+            n.sort();
+            n
+        };
+        // The text of each section with its whitespace folded; `None` when the object holds a member other than a property
+        // and the sections `fields` and `keys`.
+        let body = |t: usize| -> Option<Vec<(String, String)>> {
+            let o = self.object_ast(t);
+            let others = o.triggers().count() + o.routines().count() + o.var_decls().count();
+            let sections: Vec<(String, String)> = o
+                .sections()
+                .map(|s| {
+                    let text = s.syntax().text().to_string();
+                    (
+                        s.name().to_ascii_lowercase(),
+                        text.split_whitespace().collect::<Vec<_>>().join(" "),
+                    )
+                })
+                .collect();
+            let names: Vec<&str> = sections.iter().map(|(n, _)| n.as_str()).collect();
+            (others == 0 && names == ["fields", "keys"]).then_some(sections)
+        };
+        both_from_source
+            && self.extensions_of(stub).is_empty()
+            && self.extensions_of(live).is_empty()
+            && names(stub)
+                == [
+                    "dataclassification",
+                    "movedto",
+                    "obsoletereason",
+                    "obsoletestate",
+                    "obsoletetag",
+                ]
+            && names(live) == ["dataclassification"]
+            && body(stub).is_some_and(|b| body(live) == Some(b))
     }
 
     /// Pushes the AR0001 clashes `add_object` found, but not one whose every earlier object forms a moved stub pair

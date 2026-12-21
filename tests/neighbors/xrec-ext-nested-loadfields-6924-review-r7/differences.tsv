@@ -1,0 +1,4 @@
+# key	entry
+MRK Tests::Measured_DupInsertStep_Modify	ASSUMED insert-queue-sent-at-write (corpus PR 2358, open probe)
+MRK Tests::Measured_SameStep_Delete	ASSUMED row-written-during-statement (corpus PR 2358, open probe)
+MRK Tests::Measured_SameStep_Modify	ASSUMED row-written-during-statement (corpus PR 2358, open probe)

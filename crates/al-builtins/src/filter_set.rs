@@ -1,0 +1,169 @@
+//! The filters of one record variable, in the order AL sees them (GetFilters, GetView, HasFilter, CopyFilters), and the
+//! replacement of the filters of one field in one filter group that `SetRange` and `SetFilter` make.
+//!
+//! A `Vec<FieldFilter>` made that replacement a scan of every filter: with n filters set one by one, n scans of n
+//! (al-runner issue 10996, corpus:"BQ Tests 9" BgQueryCache_Run_AllForms_100000Filters_FirstAnswer). A set of more than
+//! [`INDEX_FROM`] filters keeps the (field, group) pairs it holds, so a replacement of a pair it does not hold scans
+//! nothing. The index is a hint that is right only until the vector is touched: every access through `DerefMut` drops it,
+//! and the next replacement rebuilds it. Only [`FilterSet::push`] and [`FilterSet::remove_key`] keep it. Reads, order and
+//! contents are those of the `Vec` it dereferences to; a set of up to [`INDEX_FROM`] filters has no index and scans as
+//! before.
+
+use std::collections::HashSet;
+use std::ops::{Deref, DerefMut};
+
+use crate::filter::FieldFilter;
+
+/// A set of this many filters or fewer is scanned, as it always was: the normal record holds none to five.
+const INDEX_FROM: usize = 32;
+
+#[derive(Debug, Default)]
+pub struct FilterSet {
+    items: Vec<FieldFilter>,
+    /// The (field, group) of every item, while no `&mut` access to `items` happened since it was built.
+    keys: Option<HashSet<(usize, i32)>>,
+}
+
+impl FilterSet {
+    /// Appends `filter` at the end, as `Vec::push`, and keeps the index.
+    pub fn push(&mut self, filter: FieldFilter) {
+        if let Some(keys) = &mut self.keys {
+            keys.insert((filter.field, filter.group));
+        }
+        self.items.push(filter);
+    }
+
+    /// Removes the filters of `field` in `group` and keeps the order of the others: `retain` with that predicate.
+    pub fn remove_key(&mut self, field: usize, group: i32) {
+        if self.items.len() > INDEX_FROM {
+            let items = &self.items;
+            let keys = self
+                .keys
+                .get_or_insert_with(|| items.iter().map(|f| (f.field, f.group)).collect());
+            if !keys.remove(&(field, group)) {
+                return;
+            }
+        }
+        #[cfg(test)]
+        SCANS.with(|s| s.set(s.get() + 1));
+        self.items.retain(|f| !(f.field == field && f.group == group));
+    }
+}
+
+#[cfg(test)]
+thread_local!(static SCANS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) });
+
+impl Clone for FilterSet {
+    /// The copy has no index: it is built when the copy needs it.
+    fn clone(&self) -> FilterSet {
+        FilterSet {
+            items: self.items.clone(),
+            keys: None,
+        }
+    }
+}
+
+impl From<Vec<FieldFilter>> for FilterSet {
+    fn from(items: Vec<FieldFilter>) -> FilterSet {
+        FilterSet { items, keys: None }
+    }
+}
+
+impl FromIterator<FieldFilter> for FilterSet {
+    fn from_iter<I: IntoIterator<Item = FieldFilter>>(iter: I) -> FilterSet {
+        FilterSet::from(iter.into_iter().collect::<Vec<_>>())
+    }
+}
+
+impl<'a> IntoIterator for &'a FilterSet {
+    type Item = &'a FieldFilter;
+    type IntoIter = std::slice::Iter<'a, FieldFilter>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.items.iter()
+    }
+}
+
+impl<'a> IntoIterator for &'a mut FilterSet {
+    type Item = &'a mut FieldFilter;
+    type IntoIter = std::slice::IterMut<'a, FieldFilter>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.keys = None;
+        self.items.iter_mut()
+    }
+}
+
+impl IntoIterator for FilterSet {
+    type Item = FieldFilter;
+    type IntoIter = std::vec::IntoIter<FieldFilter>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.items.into_iter()
+    }
+}
+
+impl Deref for FilterSet {
+    type Target = Vec<FieldFilter>;
+    fn deref(&self) -> &Vec<FieldFilter> {
+        &self.items
+    }
+}
+
+impl DerefMut for FilterSet {
+    fn deref_mut(&mut self) -> &mut Vec<FieldFilter> {
+        self.keys = None;
+        &mut self.items
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::filter::FilterExpr;
+
+    fn filter(field: usize, group: i32) -> FieldFilter {
+        FieldFilter::new(field, FilterExpr::Range(None, None), group)
+    }
+
+    fn pairs(set: &FilterSet) -> Vec<(usize, i32)> {
+        set.iter().map(|f| (f.field, f.group)).collect()
+    }
+
+    fn scans() -> usize {
+        SCANS.with(std::cell::Cell::get)
+    }
+
+    #[test]
+    fn many_new_keys_scan_nothing_and_a_replacement_keeps_the_order() {
+        let mut set = FilterSet::default();
+        let before = scans();
+        for i in 0..5000 {
+            set.remove_key(i % 500, (i / 500) as i32);
+            set.push(filter(i % 500, (i / 500) as i32));
+        }
+        // Up to INDEX_FROM filters each replacement scans (the 33rd call builds the index); after that none does.
+        assert_eq!(scans() - before, INDEX_FROM + 1);
+        assert_eq!(set.len(), 5000);
+        set.remove_key(7, 3);
+        set.push(filter(7, 3));
+        let mut want: Vec<(usize, i32)> = (0..5000).map(|i| (i % 500, (i / 500) as i32)).collect();
+        want.retain(|&p| p != (7, 3));
+        want.push((7, 3));
+        assert_eq!(pairs(&set), want);
+    }
+
+    #[test]
+    fn a_touch_through_deref_mut_drops_the_index() {
+        let mut set = FilterSet::default();
+        for i in 0..100 {
+            set.push(filter(i, 0));
+        }
+        set.remove_key(1000, 0);
+        set.retain(|f| f.field != 5);
+        set.remove_key(5, 0);
+        assert_eq!(set.len(), 99);
+        set[0].field = 200;
+        set.remove_key(200, 0);
+        assert_eq!(set.len(), 98);
+        set.remove_key(0, 0);
+        assert_eq!(set.len(), 98);
+    }
+}
