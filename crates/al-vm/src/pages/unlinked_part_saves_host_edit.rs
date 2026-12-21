@@ -80,6 +80,8 @@ impl Session {
                 "a duplicate Insert whose error waits, in the save at the first call on a part without a link (not pinned)"
             }),
             Ok(()) => Ok(true),
+            // The linked gate admits only the probe's tables, whose triggers only log (`tables_are`): neither this error nor
+            // the waiting duplicate Insert above happens there, and these arms keep an unforeseen one from being served.
             Err(Signal::Error(_)) if linked => {
                 unsupported("a failing save at the first call on a part linked by SubPageLink (not pinned)")
             }

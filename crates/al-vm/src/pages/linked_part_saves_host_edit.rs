@@ -12,11 +12,13 @@
 //! required by equality (`linked_part_call_saves`), and a shape outside it keeps main's path: in `first_part_access` a first
 //! call that is not a field read saves nothing, and a first field read saves on a Document and refuses elsewhere.
 //!
-//! The save itself, and the refusal of a save that fails at the call (no cell measures one), is
-//! `save_host_edit_at_part_call` (`unlinked_part_saves_host_edit.rs`), the one entry point of the save at a part's first
-//! call, linked or not.
+//! The host and part tables must read line for line as the probe's (`tables_are`): their trigger bodies and field properties
+//! decide what the save writes and logs, and a failing, writing or otherwise different trigger is no cell, so it keeps main's
+//! path. The save itself is `save_host_edit_at_part_call` (`unlinked_part_saves_host_edit.rs`), the one entry point of the
+//! save at a part's first call, linked or not.
 
-use super::new_host_part_bodies::unlinked_controls_plain;
+use super::new_host_part_bodies::{LOG_ADD, fields_plain, unlinked_controls_plain};
+use super::pinned_body::{Names, callees_are, table_is};
 use super::pinned_shape::{PartStep, PinnedPart, TestCall};
 use super::*;
 use al_builtins::page_op::PageMethod;
@@ -30,8 +32,8 @@ impl Session {
     /// - the host: a ListPlus, a Card or a Document, opened by the test, not modally and not as a lookup; the calls on it and
     ///   its part since it opened are one SetValue of a field control, after a New() only on a page OpenNew opened, with no
     ///   database write between the calls (`measured_steps`); its edit is that one Text field outside the key
-    ///   (`one_text_field_edited`); its Rec has no filter and no marks; its table runs only an OnInsert and an OnModify
-    ///   trigger (`host_table_triggers_measured`);
+    ///   (`one_text_field_edited`); its Rec has no filter and no marks;
+    /// - the two tables: line for line those of the probe, the trigger bodies and field properties included (`tables_are`);
     /// - the host page: no trigger, groups, fields of Rec without a trigger and this one part, no property but
     ///   ApplicationArea on a control (`part_pages_are`, `unlinked_controls_plain`);
     /// - the part control: in the content area, no trigger, no property but ApplicationArea and SubPageLink; the link is one
@@ -113,27 +115,12 @@ impl Session {
         if !hrec.borrow().filters.is_empty() || hrec.borrow().marked_only || !self.one_text_field_edited(host)? {
             return Ok(false);
         }
-        let table_object = self.table(&hrec)?.object as usize;
-        Ok(self.host_table_triggers_measured(table_object))
-    }
-
-    /// Whether host table object `table` runs exactly the triggers table 62940 "LPS Host" of corpus PR 2245 declares,
-    /// OnInsert and OnModify, and no field trigger, with no table extension and no subscriber to an event of the table. Its
-    /// procedures run only when its code calls them ("LPS Host" has `Show`).
-    fn host_table_triggers_measured(&self, table: usize) -> bool {
-        let engine = self.engine();
-        let t = &engine.program.objects[table];
-        let mut triggers: Vec<String> = t
-            .routines
-            .iter()
-            .filter(|r| r.is_trigger)
-            .map(|r| r.name.to_ascii_lowercase())
-            .collect();
-        triggers.sort_unstable();
-        t.routines.iter().all(|r| !r.is_trigger || r.field.is_none())
-            && triggers == ["oninsert", "onmodify"]
-            && t.table.as_ref().is_some_and(|x| x.extensions.is_empty())
-            && !engine.events.any_subscriber_of(table)
+        let host_table = self.table(&hrec)?.object as usize;
+        let part_table = {
+            let prec = self.page_rec(child);
+            self.table(&prec)?.object as usize
+        };
+        Ok(tables_are(&self.engine(), host_table, part_table))
     }
 
     /// Whether the test's calls on `host` and its part `child` since the host opened are those of a route corpus PR 2245
@@ -195,4 +182,44 @@ fn key_link(c: &ir::Control, host_key: usize, part_key_first: Option<usize>) -> 
         && c.props
             .iter()
             .all(|(name, _)| name == "applicationarea" || name == "subpagelink")
+}
+
+/// The host table of corpus PR 2245, table 62940 "LPS Host", line for line (`pinned_body::table_lines`): its two triggers
+/// log the row through the table's `Show` and change nothing (a body that writes a field or another record, a field
+/// trigger or another key type is no cell). `«V»` is the trigger's log variable, `«L»` the log codeunit.
+const HOST_TABLE: [&str; 7] = [
+    "DataClassification = SystemMetadata",
+    "field 1 \"No.\": Code[20]",
+    "field 2 \"Name\": Text[30]",
+    "key \"No.\" {Clustered=true}",
+    "trigger OnInsert: var «V»: Codeunit \"«L»\"; begin «V».Add(('H.OnInsert:' + Show())); end",
+    "trigger OnModify: var «V»: Codeunit \"«L»\"; begin «V».Add(('H.OnModify:' + Show())); end",
+    "procedure Show: begin exit(((Rec.\"No.\" + '/') + Rec.\"Name\")); end",
+];
+
+/// The part table of corpus PR 2245, table 62941 "LPS Line": its key starts with the link field, and it has no trigger.
+const PART_TABLE: [&str; 4] = [
+    "DataClassification = SystemMetadata",
+    "field 1 \"Doc No.\": Code[20]",
+    "field 2 \"Line No.\": Integer",
+    "key \"Doc No.\", \"Line No.\" {Clustered=true}",
+];
+
+/// The table's own `Show`, the other procedure the host table's triggers call (`«H»` is the host table).
+const SHOW: &str = "\"«H»\".Show: begin exit(((Rec.\"No.\" + '/') + Rec.\"Name\")); end";
+
+/// Whether host table `host` and part table `part` (object indexes) read line for line as the probe's (`HOST_TABLE`,
+/// `PART_TABLE`), their fields declare no property but DataClassification (an InitValue, NotBlank or TableRelation is no
+/// cell), nothing subscribes to their events, and the host triggers call only the log codeunit's Add and the table's Show.
+fn tables_are(engine: &crate::Engine, host: usize, part: usize) -> bool {
+    let (mut host_callees, mut part_callees) = (Vec::new(), Vec::new());
+    let mut names = Names::default();
+    let program = &engine.program;
+    let callees = [LOG_ADD[0], SHOW];
+    fields_plain(program, host)
+        && fields_plain(program, part)
+        && table_is(engine, host, &HOST_TABLE, &mut host_callees, &mut names)
+        && table_is(engine, part, &PART_TABLE, &mut part_callees, &mut Names::default())
+        && part_callees.is_empty()
+        && callees_are(engine, &host_callees, &callees, &mut names)
 }

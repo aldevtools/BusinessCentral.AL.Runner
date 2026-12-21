@@ -1,17 +1,20 @@
 // Neighbors of al-runner issue 10828 (corpus PR 2245, pages/parts/LinkedPartCallSavesHostEdit.al): on a TestPage that holds
 // an unsaved edit of its stored row, the first call on its one ListPart, linked to the host's key by SubPageLink, saves the
 // edit (`linked_part_saves_host_edit.rs`). Served_* are shapes the probe measures; Kept_* change one fact the probe holds
-// fixed and keep main's path; Refused_* is a failing save at the call, which no cell measures. Each test fails on purpose
-// with its trace, so the table shows what both binaries did.
+// fixed and keep main's path: the host and part tables must read line for line as the probe's (its trigger bodies and field
+// properties included), so a host table with a failing, writing or extra field, or a part table with a trigger, keeps main's
+// path. Each test fails on purpose with its trace, so the table shows what both binaries did.
 
 table 51700 "NB LPS Host"
 {
+    DataClassification = SystemMetadata;
+
     fields
     {
-        field(1; "No."; Code[20]) { }
-        field(2; Name; Text[30]) { }
-        field(3; Code2; Code[20]) { }
+        field(1; "No."; Code[20]) { DataClassification = SystemMetadata; }
+        field(2; Name; Text[30]) { DataClassification = SystemMetadata; }
     }
+
     keys
     {
         key(PK; "No.") { Clustered = true; }
@@ -21,23 +24,30 @@ table 51700 "NB LPS Host"
     var
         Log: Codeunit "NB LPS Log";
     begin
-        Log.Add('H.OnInsert:' + "No." + '/' + Name + '/' + Code2);
+        Log.Add('H.OnInsert:' + Show());
     end;
 
     trigger OnModify()
     var
         Log: Codeunit "NB LPS Log";
     begin
-        Log.Add('H.OnModify:' + "No." + '/' + Name + '/' + Code2);
+        Log.Add('H.OnModify:' + Show());
+    end;
+
+    procedure Show(): Text
+    begin
+        exit("No." + '/' + Name);
     end;
 }
 
 table 51701 "NB LPS Line"
 {
+    DataClassification = SystemMetadata;
+
     fields
     {
-        field(1; "Doc No."; Code[20]) { }
-        field(2; "Line No."; Integer) { }
+        field(1; "Doc No."; Code[20]) { DataClassification = SystemMetadata; }
+        field(2; "Line No."; Integer) { DataClassification = SystemMetadata; }
     }
     keys
     {
@@ -69,33 +79,50 @@ codeunit 51702 "NB LPS Log"
 
 table 51720 "NB LPS Fail Host"
 {
+    DataClassification = SystemMetadata;
+
     fields
     {
-        field(1; "No."; Code[20]) { }
-        field(2; Name; Text[30]) { }
+        field(1; "No."; Code[20]) { DataClassification = SystemMetadata; }
+        field(2; Name; Text[30]) { DataClassification = SystemMetadata; }
     }
+
     keys
     {
         key(PK; "No.") { Clustered = true; }
     }
 
     trigger OnInsert()
+    var
+        Log: Codeunit "NB LPS Log";
     begin
+        Log.Add('H.OnInsert:' + Show());
     end;
 
     trigger OnModify()
+    var
+        Log: Codeunit "NB LPS Log";
     begin
+        Log.Add('H.OnModify:' + Show());
         Error('NB LPS modify failed');
+    end;
+
+    procedure Show(): Text
+    begin
+        exit("No." + '/' + Name);
     end;
 }
 
 table 51731 "NB LPS Validate Host"
 {
+    DataClassification = SystemMetadata;
+
     fields
     {
-        field(1; "No."; Code[20]) { }
+        field(1; "No."; Code[20]) { DataClassification = SystemMetadata; }
         field(2; Name; Text[30])
         {
+            DataClassification = SystemMetadata;
             trigger OnValidate()
             var
                 Log: Codeunit "NB LPS Log";
@@ -104,20 +131,29 @@ table 51731 "NB LPS Validate Host"
             end;
         }
     }
+
     keys
     {
         key(PK; "No.") { Clustered = true; }
     }
 
     trigger OnInsert()
+    var
+        Log: Codeunit "NB LPS Log";
     begin
+        Log.Add('H.OnInsert:' + Show());
     end;
 
     trigger OnModify()
     var
         Log: Codeunit "NB LPS Log";
     begin
-        Log.Add('H.OnModify:' + "No." + '/' + Name);
+        Log.Add('H.OnModify:' + Show());
+    end;
+
+    procedure Show(): Text
+    begin
+        exit("No." + '/' + Name);
     end;
 }
 
@@ -220,7 +256,6 @@ page 51704 "NB LPS Card"
             {
                 field("No."; Rec."No.") { ApplicationArea = All; }
                 field(Name; Rec.Name) { ApplicationArea = All; }
-                field(Code2; Rec.Code2) { ApplicationArea = All; }
             }
             part(Lines; "NB LPS Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
         }
@@ -240,7 +275,6 @@ page 51705 "NB LPS ListPlus"
             {
                 field("No."; Rec."No.") { ApplicationArea = All; }
                 field(Name; Rec.Name) { ApplicationArea = All; }
-                field(Code2; Rec.Code2) { ApplicationArea = All; }
             }
             part(Lines; "NB LPS Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
         }
@@ -260,7 +294,6 @@ page 51706 "NB LPS Document"
             {
                 field("No."; Rec."No.") { ApplicationArea = All; }
                 field(Name; Rec.Name) { ApplicationArea = All; }
-                field(Code2; Rec.Code2) { ApplicationArea = All; }
             }
             part(Lines; "NB LPS Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
         }
@@ -280,9 +313,8 @@ page 51707 "NB LPS Card NonKeyLink"
             {
                 field("No."; Rec."No.") { ApplicationArea = All; }
                 field(Name; Rec.Name) { ApplicationArea = All; }
-                field(Code2; Rec.Code2) { ApplicationArea = All; }
             }
-            part(Lines; "NB LPS Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field(Code2); }
+            part(Lines; "NB LPS Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field(Name); }
         }
     }
 }
@@ -300,7 +332,6 @@ page 51708 "NB LPS Card View"
             {
                 field("No."; Rec."No.") { ApplicationArea = All; }
                 field(Name; Rec.Name) { ApplicationArea = All; }
-                field(Code2; Rec.Code2) { ApplicationArea = All; }
             }
             part(Lines; "NB LPS Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); SubPageView = sorting("Doc No.", "Line No."); }
         }
@@ -320,7 +351,6 @@ page 51709 "NB LPS Card HostTrigger"
             {
                 field("No."; Rec."No.") { ApplicationArea = All; }
                 field(Name; Rec.Name) { ApplicationArea = All; }
-                field(Code2; Rec.Code2) { ApplicationArea = All; }
             }
             part(Lines; "NB LPS Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
         }
@@ -348,7 +378,6 @@ page 51710 "NB LPS Card TwoParts"
             {
                 field("No."; Rec."No.") { ApplicationArea = All; }
                 field(Name; Rec.Name) { ApplicationArea = All; }
-                field(Code2; Rec.Code2) { ApplicationArea = All; }
             }
             part(Lines; "NB LPS Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
             part(Lines2; "NB LPS Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
@@ -369,7 +398,6 @@ page 51712 "NB LPS Card CardPart"
             {
                 field("No."; Rec."No.") { ApplicationArea = All; }
                 field(Name; Rec.Name) { ApplicationArea = All; }
-                field(Code2; Rec.Code2) { ApplicationArea = All; }
             }
             part(Lines; "NB LPS Line Card") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
         }
@@ -389,7 +417,6 @@ page 51714 "NB LPS Card PartTrig"
             {
                 field("No."; Rec."No.") { ApplicationArea = All; }
                 field(Name; Rec.Name) { ApplicationArea = All; }
-                field(Code2; Rec.Code2) { ApplicationArea = All; }
             }
             part(Lines; "NB LPS Lines Trig") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
         }
@@ -409,7 +436,6 @@ page 51717 "NB LPS Card ConstLink"
             {
                 field("No."; Rec."No.") { ApplicationArea = All; }
                 field(Name; Rec.Name) { ApplicationArea = All; }
-                field(Code2; Rec.Code2) { ApplicationArea = All; }
             }
             part(Lines; "NB LPS Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."), "Line No." = const(0); }
         }
@@ -431,6 +457,341 @@ page 51721 "NB LPS Fail Card"
                 field(Name; Rec.Name) { ApplicationArea = All; }
             }
             part(Lines; "NB LPS Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
+        }
+    }
+}
+
+table 51733 "NB LPS Code Host"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "No."; Code[20]) { DataClassification = SystemMetadata; }
+        field(2; Name; Text[30]) { DataClassification = SystemMetadata; }
+        field(3; Code2; Code[20]) { DataClassification = SystemMetadata; }
+    }
+
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB LPS Log";
+    begin
+        Log.Add('H.OnInsert:' + Show());
+    end;
+
+    trigger OnModify()
+    var
+        Log: Codeunit "NB LPS Log";
+    begin
+        Log.Add('H.OnModify:' + Show());
+    end;
+
+    procedure Show(): Text
+    begin
+        exit("No." + '/' + Name);
+    end;
+}
+
+page 51734 "NB LPS Code Card"
+{
+    PageType = Card;
+    SourceTable = "NB LPS Code Host";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Code2; Rec.Code2) { ApplicationArea = All; }
+            }
+            part(Lines; "NB LPS Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
+        }
+    }
+}
+
+table 51735 "NB LPS Write Host"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "No."; Code[20]) { DataClassification = SystemMetadata; }
+        field(2; Name; Text[30]) { DataClassification = SystemMetadata; }
+    }
+
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB LPS Log";
+    begin
+        Log.Add('H.OnInsert:' + Show());
+    end;
+
+    trigger OnModify()
+    var
+        Log: Codeunit "NB LPS Log";
+    begin
+        Log.Add('H.OnModify:' + Show());
+        Name := 'W';
+    end;
+
+    procedure Show(): Text
+    begin
+        exit("No." + '/' + Name);
+    end;
+}
+
+page 51736 "NB LPS Write Card"
+{
+    PageType = Card;
+    SourceTable = "NB LPS Write Host";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB LPS Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
+        }
+    }
+}
+
+table 51737 "NB LPS Modify Other Host"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "No."; Code[20]) { DataClassification = SystemMetadata; }
+        field(2; Name; Text[30]) { DataClassification = SystemMetadata; }
+    }
+
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB LPS Log";
+    begin
+        Log.Add('H.OnInsert:' + Show());
+    end;
+
+    trigger OnModify()
+    var
+        Log: Codeunit "NB LPS Log";
+        Other: Record "NB LPS Other";
+    begin
+        Log.Add('H.OnModify:' + Show());
+        Other.Get('O1');
+        Other.Modify();
+    end;
+
+    procedure Show(): Text
+    begin
+        exit("No." + '/' + Name);
+    end;
+}
+
+page 51738 "NB LPS Modify Other Card"
+{
+    PageType = Card;
+    SourceTable = "NB LPS Modify Other Host";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB LPS Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
+        }
+    }
+}
+
+table 51739 "NB LPS NotBlank Host"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "No."; Code[20]) { DataClassification = SystemMetadata; }
+        field(2; Name; Text[30]) { DataClassification = SystemMetadata; NotBlank = true; }
+    }
+
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB LPS Log";
+    begin
+        Log.Add('H.OnInsert:' + Show());
+    end;
+
+    trigger OnModify()
+    var
+        Log: Codeunit "NB LPS Log";
+    begin
+        Log.Add('H.OnModify:' + Show());
+    end;
+
+    procedure Show(): Text
+    begin
+        exit("No." + '/' + Name);
+    end;
+}
+
+page 51743 "NB LPS NotBlank Card"
+{
+    PageType = Card;
+    SourceTable = "NB LPS NotBlank Host";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB LPS Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
+        }
+    }
+}
+
+table 51744 "NB LPS InitValue Host"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "No."; Code[20]) { DataClassification = SystemMetadata; }
+        field(2; Name; Text[30]) { DataClassification = SystemMetadata; InitValue = 'I'; }
+    }
+
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB LPS Log";
+    begin
+        Log.Add('H.OnInsert:' + Show());
+    end;
+
+    trigger OnModify()
+    var
+        Log: Codeunit "NB LPS Log";
+    begin
+        Log.Add('H.OnModify:' + Show());
+    end;
+
+    procedure Show(): Text
+    begin
+        exit("No." + '/' + Name);
+    end;
+}
+
+page 51745 "NB LPS InitValue Card"
+{
+    PageType = Card;
+    SourceTable = "NB LPS InitValue Host";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB LPS Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
+        }
+    }
+}
+
+table 51746 "NB LPS Trig Line"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Doc No."; Code[20]) { DataClassification = SystemMetadata; }
+        field(2; "Line No."; Integer) { DataClassification = SystemMetadata; }
+    }
+
+    keys
+    {
+        key(PK; "Doc No.", "Line No.") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB LPS Log";
+    begin
+        Log.Add('L.OnInsert');
+    end;
+}
+
+page 51747 "NB LPS Trig Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB LPS Trig Line";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+            }
+        }
+    }
+}
+
+page 51748 "NB LPS Card TrigLine"
+{
+    PageType = Card;
+    SourceTable = "NB LPS Host";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB LPS Trig Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
         }
     }
 }
@@ -485,7 +846,7 @@ codeunit 51740 "NB LPS Tests"
         Result := Format(Host.Count());
         if Host.FindSet() then
             repeat
-                Result += '|' + Host."No." + '/' + Host.Name + '/' + Host.Code2;
+                Result += '|' + Host."No." + '/' + Host.Name;
             until Host.Next() = 0;
         exit(Result);
     end;
@@ -616,17 +977,133 @@ codeunit 51740 "NB LPS Tests"
     [Test]
     procedure Kept_Card_CodeTyped()
     var
-        P: TestPage "NB LPS Card";
+        V: Record "NB LPS Code Host";
+        P: TestPage "NB LPS Code Card";
         R: Text;
     begin
         Initialize();
-        AddHost();
+        V.DeleteAll();
+        V."No." := 'H1';
+        V.Name := 'Stored';
+        V.Insert();
+        Log.Take();
         P.OpenEdit();
         P.Code2.SetValue('C1');
-        R := 'typed ' + Log.Take() + Rows();
-        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows();
+        R := 'typed ' + Log.Take();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take();
         P.Close();
-        R += ' close ' + Log.Take() + Rows();
+        R += ' close ' + Log.Take();
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Kept_Card_HostTriggerWritesField()
+    var
+        V: Record "NB LPS Write Host";
+        P: TestPage "NB LPS Write Card";
+        R: Text;
+    begin
+        Initialize();
+        V.DeleteAll();
+        V."No." := 'H1';
+        V.Name := 'Stored';
+        V.Insert();
+        Log.Take();
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take();
+        P.Close();
+        R += ' close ' + Log.Take();
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Kept_Card_HostTriggerModifiesOther()
+    var
+        V: Record "NB LPS Modify Other Host";
+        P: TestPage "NB LPS Modify Other Card";
+        R: Text;
+    begin
+        Initialize();
+        InsertOther();
+        V.DeleteAll();
+        V."No." := 'H1';
+        V.Name := 'Stored';
+        V.Insert();
+        Log.Take();
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take();
+        P.Close();
+        R += ' close ' + Log.Take();
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Kept_Card_HostFieldNotBlank()
+    var
+        V: Record "NB LPS NotBlank Host";
+        P: TestPage "NB LPS NotBlank Card";
+        R: Text;
+    begin
+        Initialize();
+        V.DeleteAll();
+        V."No." := 'H1';
+        V.Name := 'Stored';
+        V.Insert();
+        Log.Take();
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take();
+        P.Close();
+        R += ' close ' + Log.Take();
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Kept_Card_HostFieldInitValue()
+    var
+        V: Record "NB LPS InitValue Host";
+        P: TestPage "NB LPS InitValue Card";
+        R: Text;
+    begin
+        Initialize();
+        V.DeleteAll();
+        V."No." := 'H1';
+        V.Name := 'Stored';
+        V.Insert();
+        Log.Take();
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take();
+        P.Close();
+        R += ' close ' + Log.Take();
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Kept_Card_PartTableTrigger()
+    var
+        V: Record "NB LPS Host";
+        P: TestPage "NB LPS Card TrigLine";
+        R: Text;
+    begin
+        Initialize();
+        V.DeleteAll();
+        V."No." := 'H1';
+        V.Name := 'Stored';
+        V.Insert();
+        Log.Take();
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take();
+        P.Close();
+        R += ' close ' + Log.Take();
         Error('trace: %1', R);
     end;
 
@@ -940,7 +1417,7 @@ codeunit 51741 "NB LPS Main Refused Tests"
         Result := Format(Host.Count());
         if Host.FindSet() then
             repeat
-                Result += '|' + Host."No." + '/' + Host.Name + '/' + Host.Code2;
+                Result += '|' + Host."No." + '/' + Host.Name;
             until Host.Next() = 0;
         exit(Result);
     end;
@@ -962,8 +1439,9 @@ codeunit 51741 "NB LPS Main Refused Tests"
     end;
 }
 
-// A failing save at the call, which no cell measures: the head refuses it, apart from the tests above.
-codeunit 51742 "NB LPS Refused Tests"
+// A failing OnModify, which no cell measures: the host table is not the probe's, so main's path, the error at Close. Apart
+// from the tests above, as its error ends the transaction.
+codeunit 51742 "NB LPS Fail Tests"
 {
     Subtype = Test;
 
@@ -1012,13 +1490,13 @@ codeunit 51742 "NB LPS Refused Tests"
         Result := Format(Host.Count());
         if Host.FindSet() then
             repeat
-                Result += '|' + Host."No." + '/' + Host.Name + '/' + Host.Code2;
+                Result += '|' + Host."No." + '/' + Host.Name;
             until Host.Next() = 0;
         exit(Result);
     end;
 
     [Test]
-    procedure Refused_Card_FailingSave()
+    procedure Kept_Card_FailingSave()
     var
         FailHost: Record "NB LPS Fail Host";
         P: TestPage "NB LPS Fail Card";
