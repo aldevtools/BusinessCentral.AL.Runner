@@ -657,7 +657,7 @@ fn start_session_under_a_disabled_runner_refuses_what_no_probe_measures() {
 // A session that fails keeps what it committed and loses its writes since its last Commit (corpus PR 2399,
 // BgSessionRollback.al BR03 to BR06, corpus PR 2405 BgSessionBoundaries.al, corpus branch p1220-probe-bg-rollback-matrix
 // BgSessionMatrix.al; assumption failed-session-rolls-back): served on BC 28 and 29 for the measured shapes (here two kinds of
-// write and two Commits) and refused, as before, for what no cell measures (a NumberSequence call, an error raised by TestField,
+// write and two Commits) and refused, as before, for what no cell measures (a NumberSequence call, SetTaskReady and CancelTask, an error raised by TestField,
 // a Timeout).
 const FAILED_SESSION: &str = r#"
 codeunit 50756 "Failing Row Writer"
@@ -679,6 +679,27 @@ codeunit 50760 "Test Field Writer"
 {
     TableNo = "Row";
     trigger OnRun() var R: Record "Row"; begin R.K := 'SESSION-A'; R.Insert(); R.TestField(K, 'OTHER'); end;
+}
+table 2000000175 "Scheduled Task"
+{
+    fields
+    {
+        field(1; ID; Guid) { }
+        field(5; "Run Codeunit"; Integer) { }
+        field(8; "Not Before"; DateTime) { }
+        field(9; "Is Ready"; Boolean) { }
+    }
+    keys { key(PK; ID) { } }
+}
+codeunit 50761 "Set Task Ready Writer"
+{
+    TableNo = "Row";
+    trigger OnRun() var R: Record "Row"; ST: Record "Scheduled Task"; T: Guid; begin R.K := 'SESSION-A'; R.Insert(); T := TaskScheduler.CreateTask(Codeunit::"Failing Row Writer", 0, false); TaskScheduler.SetTaskReady(T); if ST.Count() < 0 then; Error('session fails'); end;
+}
+codeunit 50762 "Cancel Task Writer"
+{
+    TableNo = "Row";
+    trigger OnRun() var R: Record "Row"; ST: Record "Scheduled Task"; T: Guid; begin R.K := 'SESSION-A'; R.Insert(); T := TaskScheduler.CreateTask(Codeunit::"Failing Row Writer", 0, false); TaskScheduler.CancelTask(T); if ST.Count() < 0 then; Error('session fails'); end;
 }
 codeunit 50758 "Failed Starter"
 {
@@ -706,6 +727,18 @@ codeunit 50758 "Failed Starter"
         R.K := 'START';
         Session.StartSession(Id, Codeunit::"Number Sequence Writer", CompanyName(), R);
     end;
+    [Test] procedure SetTaskReadyCall()
+    var Id: Integer; R: Record "Row";
+    begin
+        R.K := 'START';
+        Session.StartSession(Id, Codeunit::"Set Task Ready Writer", CompanyName(), R);
+    end;
+    [Test] procedure CancelTaskCall()
+    var Id: Integer; R: Record "Row";
+    begin
+        R.K := 'START';
+        Session.StartSession(Id, Codeunit::"Cancel Task Writer", CompanyName(), R);
+    end;
     [Test] procedure TestFieldError()
     var Id: Integer; R: Record "Row";
     begin
@@ -732,13 +765,25 @@ fn a_failed_session_rolls_back_its_open_writes_on_bc_28_and_29() {
         assert!(served.3.contains(&"failed-session-rolls-back"), "BC {major}: {o:?}");
         let two = t("TwoKindsTwoCommits");
         assert_eq!(two.2, Outcome::Pass, "BC {major}: {o:?}");
-        for refused in ["NumberSequenceCall", "TestFieldError", "Timeout"] {
+        for refused in [
+            "NumberSequenceCall",
+            "SetTaskReadyCall",
+            "CancelTaskCall",
+            "TestFieldError",
+            "Timeout",
+        ] {
             assert!(
                 not_run(&t(refused).2, "an error in the new session"),
                 "BC {major} {refused}: {o:?}"
             );
         }
     }
+    // BC 27 (corpus harness refuses StartSession in a test) inherits the nearest measured major, 28, and is flagged.
+    let target = al_version::Target::for_bc(al_version::BcVersion::new(27, 5));
+    let o = results_on(FAILED_SESSION, TestIsolation::Disabled, Some(&target));
+    let served = o.iter().find(|(_, t, _, _)| t == "Insert_CommitInsert_Error").unwrap();
+    assert_eq!(served.2, Outcome::Pass, "BC 27: {o:?}");
+    assert!(served.3.contains(&"version-inherits-nearest-measured"), "BC 27: {o:?}");
     // No BC version: no measured major to take the cells from.
     let o = results_on(FAILED_SESSION, TestIsolation::Disabled, None);
     assert!(

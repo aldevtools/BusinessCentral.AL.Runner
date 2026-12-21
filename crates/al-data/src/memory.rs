@@ -165,6 +165,7 @@ fn next_stamp() -> u64 {
 struct AccessCounts {
     accesses: std::cell::Cell<u64>,
     writes: std::cell::Cell<u64>,
+    mutations: std::cell::Cell<u64>,
 }
 
 #[derive(Clone, Default)]
@@ -1055,6 +1056,18 @@ impl MemStore {
         self.counts.writes.get()
     }
 
+    /// How many times a table or company was changed: every write, rename, company copy, move or drop counts once or more. Not
+    /// reset by a rollback or by an uncounted read, so the difference of two readings says whether anything wrote between them.
+    pub fn mutations(&self) -> u64 {
+        self.counts.mutations.get()
+    }
+
+    /// The next change stamp: a new change counter, and one more of [`MemStore::mutations`].
+    fn stamp(&mut self) {
+        self.counts.mutations.set(self.counts.mutations.get() + 1);
+        self.counter = next_stamp();
+    }
+
     /// A copy of the store without the rows of table `t` under `keys`, for a reader that must not see them (al-vm
     /// `records/insert_buffer.rs`). Taking it is no read or write: no access, write or store operation is counted, the watch
     /// sees nothing, no restored change is written down, and the change counter stays where it was, so a reader that chains the
@@ -1258,7 +1271,7 @@ impl MemStore {
             .collect();
         for slot in doomed {
             self.tables.remove(&slot);
-            self.counter = next_stamp();
+            self.stamp();
             self.versions.insert(slot.clone(), self.counter);
             self.shapes.insert(slot, self.counter);
         }
@@ -1280,10 +1293,10 @@ impl MemStore {
             if let Some(table) = self.tables.remove(&slot) {
                 let target: Slot = (std::sync::Arc::from(new), slot.1);
                 self.tables.insert(target.clone(), table);
-                self.counter = next_stamp();
+                self.stamp();
                 self.versions.insert(slot.clone(), self.counter);
                 self.shapes.insert(slot, self.counter);
-                self.counter = next_stamp();
+                self.stamp();
                 self.versions.insert(target.clone(), self.counter);
                 self.shapes.insert(target, self.counter);
             }
@@ -1317,7 +1330,7 @@ impl MemStore {
             .collect();
         for (target, table) in copied {
             self.tables.insert(target.clone(), table);
-            self.counter = next_stamp();
+            self.stamp();
             self.versions.insert(target.clone(), self.counter);
             self.shapes.insert(target, self.counter);
         }
@@ -1350,7 +1363,7 @@ impl MemStore {
     /// A write of the table: a new version, and one more of [`MemStore::writes`].
     fn touch(&mut self, cx: &AccessContext, t: &TableDef) {
         self.counts.writes.set(self.counts.writes.get() + 1);
-        self.counter = next_stamp();
+        self.stamp();
         self.versions.insert(slot(cx, t), self.counter);
     }
 

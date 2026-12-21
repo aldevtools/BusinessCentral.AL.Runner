@@ -157,6 +157,7 @@ impl Session {
             // Nothing in the program reads the table.
             return Ok(());
         };
+        self.bg_write_check();
         let whose = "a task created by TaskScheduler.CreateTask";
         let mut row: al_data::Row = t
             .fields
@@ -205,6 +206,7 @@ impl Session {
         }
         let cx = self.cx.clone();
         al_data::Store::insert(&mut self.store, &cx, &t, row)?;
+        self.bg_write_done();
         Ok(())
     }
 

@@ -274,9 +274,9 @@ pub fn bulk_commit_ends_cached_row(target: Option<&Target>, kind: BulkWrite) -> 
 /// Whether the cells of corpus PR 2399 (tests/al-language/session-system/background-session/BgSessionRollback.al BR03 to BR06),
 /// corpus PR 2405 (BgSessionBoundaries.al S01 to S17) and the corpus branch p1220-probe-bg-rollback-matrix (BgSessionMatrix.al;
 /// al-runner issue 10993) are measured on the target's major: what a background session that fails leaves of its writes (all
-/// of them since its last Commit are rolled back, whatever their kind; what it committed stays), the same on BC 28.5 and 29.0.
-/// BC 27 has no reading (its corpus harness refuses StartSession in a test). Another major inherits the nearest one
-/// ([`measured_on`]); no target is `None` (assumption `failed-session-rolls-back`, al-vm `bgsession.rs`).
+/// of them since its last Commit are rolled back, for the kinds of write the cells run; what it committed stays), the same on
+/// BC 28.5 and 29.0. BC 27 has no reading of its own (its corpus harness refuses StartSession in a test): it inherits the row of
+/// 28 and its passes are flagged `version-inherits-nearest-measured` ([`measured_on`], al-vm `bgsession.rs`); no target is `None` (assumption `failed-session-rolls-back`, al-vm `bgsession.rs`).
 pub fn failed_session_rollback_measured(target: Option<&Target>) -> Option<Resolved<()>> {
     measured_on(&[(Span::major(28), ()), (Span::major(29), ())], target)
 }

@@ -1,7 +1,7 @@
 // Neighbors of al-vm bgsession.rs `failed_session_served` (assumption failed-session-rolls-back, al-runner issue 10993): a
 // background session that fails. The refusals of this file are shapes no cell measures; they keep main's refusal ("NotRun"
 // on both binaries, so no row in differences.tsv): a Timeout (R13), no Record handed over (R14), a
-// filtered Record (R15), a session that ends with no error (R16), an error TestField raises (R17), a Modify of a missing row (R18).
+// filtered Record (R15), a session that ends with no error (R16), an error TestField raises (R17), a Modify of a missing row (R18), a SetTaskReady call (R19).
 // Each has a table, a worker and a test codeunit of its own under RequiredTestIsolation = Disabled, so a refused scenario does
 // not taint the later ones. Matrix.al holds the served cells (the corpus file BgSessionMatrix.al, with its controls). On BC 27 the
 // corpus harness refuses StartSession in a test (RQ_D03's #else branch): each test then checks that text and ends.
@@ -520,3 +520,66 @@ codeunit 50158 "BN T Modify Missing"
     end;
 }
 
+
+// R19: a session that calls TaskScheduler.SetTaskReady on a task it created and fails. No cell of BgSessionMatrix.al runs
+// SetTaskReady: the runner keeps main's refusal (NotRun on both binaries, no row in differences.tsv).
+
+table 50119 "BN R19"
+{
+    DataClassification = SystemMetadata;
+    fields { field(1; "Key"; Code[30]) { } }
+    keys { key(PK; "Key") { Clustered = true; } }
+}
+
+
+codeunit 50139 "BN W19"
+{
+    TableNo = "BN R19";
+
+    trigger OnRun()
+    var
+        Row: Record "BN R19";
+        Task: Record "Scheduled Task";
+        TaskId: Guid;
+    begin
+        Row."Key" := 'ROW';
+        Row.Insert();
+        TaskId := TaskScheduler.CreateTask(Codeunit::"BN Plain Failer", 0, false);
+        TaskScheduler.SetTaskReady(TaskId);
+        if Task.Get(TaskId) then;
+        Error('fails on purpose');
+    end;
+}
+
+
+codeunit 50159 "BN T Set Task Ready"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    [Test]
+    procedure Case()
+    var
+        H: Codeunit "BN Helper";
+        Row: Record "BN R19";
+        SessionId: Integer;
+        T: Integer;
+    begin
+        T := Database::"BN R19";
+        H.Clean(T, 'ROW');
+
+        Row."Key" := 'GO';
+        ClearLastError();
+        if not H.Started(TryStart(SessionId, Row), SessionId) then
+            exit;
+        if H.Has(T, 'ROW') then
+            Error('the row is there');
+    end;
+
+    [TryFunction]
+    local procedure TryStart(var SessionId: Integer; var Row: Record "BN R19")
+    begin
+        Session.StartSession(SessionId, Codeunit::"BN W19", CompanyName(), Row);
+    end;
+}

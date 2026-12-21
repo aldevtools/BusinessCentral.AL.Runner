@@ -79,6 +79,7 @@ impl Session {
             spare_vecs: _,
             // Scratch of one StartSession call.
             background_unmeasured: _,
+            background_measured_at: _,
             xrec_operation: _,
             xp_pass_views: _,
             frames: _,

@@ -114,6 +114,7 @@ impl Session {
         };
         let id = self.next_background_session_id();
         self.background_unmeasured = false;
+        self.background_measured_at = self.store.mutations();
         let media_before: std::collections::HashSet<_> = self.media.objects.borrow().keys().copied().collect();
         let tx = TxState {
             committed_row_version: self.tx.committed_row_version,
@@ -157,6 +158,9 @@ impl Session {
         if self.media.objects.borrow().keys().any(|id| !media_before.contains(id)) {
             self.background_unmeasured = true;
         }
+        // A write that no site of `bg_write_done` took in is one no cell measured (an allow list: the kinds of write the matrix
+        // BgSessionMatrix.al runs are the ones that note themselves; every other write of the store is unmeasured).
+        self.bg_write_check();
         self.background_session = false;
         let committed_row_version = self.tx.committed_row_version;
         self.singletons = parked.singletons;
@@ -231,6 +235,23 @@ impl Session {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FailedSessionRollsBack);
         }
         served
+    }
+
+    /// Called before a write of a kind a cell of BgSessionMatrix.al measures (the record methods Insert, Modify, Rename, Delete,
+    /// ModifyAll, DeleteAll and Truncate through `records/store_write.rs`, record links and AutoIncrement ids with them, and
+    /// `TaskScheduler.CreateTask`'s row): a change of the store since the last such write came from another path (SetTaskReady, a
+    /// user, password, company or profile write, a rename cascade) and that no cell measured, so the failed session is not served.
+    pub(crate) fn bg_write_check(&mut self) {
+        if self.background_session && self.store.mutations() != self.background_measured_at {
+            self.background_unmeasured = true;
+        }
+    }
+
+    /// Called after such a write: its changes are the measured ones.
+    pub(crate) fn bg_write_done(&mut self) {
+        if self.background_session {
+            self.background_measured_at = self.store.mutations();
+        }
     }
 
     /// The session `StartSession` started called NumberSequence or CancelTask: what a failed session leaves of it is not served.
