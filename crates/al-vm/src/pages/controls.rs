@@ -258,6 +258,22 @@ impl Session {
         self.refresh_caption_classes(st)
     }
 
+    /// The close of a SetValue whose validate went through: the row it left, the control's refused entries, and the refresh
+    /// (`refresh_after_validate`). `flags`: the control is record bound, it has its own OnValidate, the list showed no row.
+    fn validated_set_value_done(
+        &mut self,
+        st: &St,
+        idx: usize,
+        flags: (bool, bool, bool),
+        discard: bool,
+        writes: WriteLogMark,
+    ) -> Result<(), Signal> {
+        let (rec_bound, own_onvalidate, empty_view) = flags;
+        self.validated_row_typed(st, rec_bound, discard)?;
+        clear_refused_entries(st, idx);
+        self.refresh_after_validate(st, idx, rec_bound, own_onvalidate, empty_view, writes)
+    }
+
     fn control_set_value_now(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
         // Taken first: a trigger that runs below may call SetValue itself.
         let from_variant = std::mem::take(&mut self.set_value_from_variant);
@@ -1068,16 +1084,8 @@ impl Session {
         self.after_validate_rows(st);
         match result {
             Ok(discard) => {
-                self.validated_row_typed(st, rec_bound, discard)?;
-                clear_refused_entries(st, idx);
-                self.refresh_after_validate(
-                    st,
-                    idx,
-                    rec_bound,
-                    ctl.trigger("onvalidate").is_some(),
-                    empty_view,
-                    writes,
-                )?;
+                let own_onvalidate = ctl.trigger("onvalidate").is_some();
+                self.validated_set_value_done(st, idx, (rec_bound, own_onvalidate, empty_view), discard, writes)?;
                 Ok(Value::Null)
             }
             Err(Signal::Error(e)) => {
