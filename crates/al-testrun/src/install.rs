@@ -1320,14 +1320,21 @@ pub(crate) enum Opens {
 /// OnAfterInitialization, OnCompanyOpen, OnAfterLogin and OnCompanyOpenCompleted in that order in each company of the
 /// install session and in the test session (corpus:"LT IS9 Install Session Tests"/InstallSession_LogSequence_EventsAndInstallCode,
 /// corpus:"LT IS9 Install Session Tests"/TestSession_Control_CallsAndUserLogin).
+///
+/// `by_apps` (the test session's company): the subscribers of apps under test that depend on one another in a chain run
+/// app by app in dependency order ([`crate::open_order_apps`], assumption `company-open-order-across-apps`); the others
+/// of the pair are the subscribers that run at another place than in the order by codeunit id. The install session
+/// keeps the order by codeunit id for every app (assumption `install-company-triggers-all-apps`).
 pub(crate) fn open_order(
     lowered: &Lowered,
     events: &al_vm::events::Registry,
     keep: impl Fn(usize, &str) -> bool,
     (initialization, login): (bool, bool),
-) -> Vec<Opens> {
+    by_apps: bool,
+) -> (Vec<Opens>, BTreeSet<(usize, usize)>) {
     let objs = &lowered.program.objects;
     let mut out = Vec::new();
+    let mut moved = BTreeSet::new();
     for (event, raise, own) in [
         ("oncompanyopen", initialization, Opens::Initialization),
         ("oncompanyopencompleted", login, Opens::Login),
@@ -1344,9 +1351,12 @@ pub(crate) fn open_order(
             slots.push((crate::login::LOGIN_RAISER, own));
         }
         slots.sort_by_key(|&(id, _)| id);
+        if by_apps {
+            moved.extend(crate::open_order_apps::by_dependencies(lowered, events, &mut slots));
+        }
         out.extend(slots.into_iter().map(|(_, slot)| slot));
     }
-    out
+    (out, moved)
 }
 
 /// Runs the Company Triggers OnCompanyOpen and OnCompanyOpenCompleted subscribers in the install session of app `app`, as
@@ -1405,7 +1415,9 @@ fn installed_open_order(lowered: &Lowered, session: &Session, with_dependencies:
         // A dependency app that is not installed yet has no subscribers in the session (`InstallView::apply`).
         |o, _| app_installed(lowered, session, o) && (with_dependencies || !lowered.dependency[o]),
         (!with_dependencies, !with_dependencies),
+        false,
     )
+    .0
 }
 
 /// The login events of the installed apps under test, as raised in a company where the dependency apps' Company Triggers
@@ -1795,17 +1807,19 @@ fn open_test_session_company(
     let steps = crate::partner_login::steps(lowered, &engine.events, own_events, &partner);
     let (init_steps, login_steps): (Vec<_>, Vec<_>) =
         steps.into_iter().partition(|s| s.event == crate::login::INITIALIZATION);
-    let order = open_order(
+    let (order, moved) = open_order(
         lowered,
         &engine.events,
         |o, event| !lowered.dependency[o] || (raise && event == "oncompanyopencompleted"),
         (!init_steps.is_empty(), !login_steps.is_empty()),
+        true,
     );
     wrote.raised = raise;
     let mut own_wrote = BTreeSet::new();
     let mut followed = crate::company_open_marks::Followed::default();
     for slot in order {
-        let start = crate::company_open_marks::Followed::begin(session);
+        let moved = matches!(slot, Opens::Subscriber(o, r) if moved.contains(&(o, r)));
+        let start = crate::company_open_marks::Followed::begin(session, moved);
         let (o, r) = match slot {
             Opens::Subscriber(o, r) => (o, r),
             Opens::Initialization => {

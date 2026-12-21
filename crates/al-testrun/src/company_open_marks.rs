@@ -14,7 +14,7 @@
 
 use crate::install::{CompanyOpenWrites, HeldMarks};
 use crate::stability::MethodOrder;
-use al_builtins::assumptions::{HitBits, add_hit_bits};
+use al_builtins::assumptions::{Assumption, HitBits, add_hit_bits};
 use al_sema::lower::Lowered;
 use al_vm::{Engine, LeftStamp, Session};
 use std::collections::BTreeSet;
@@ -36,26 +36,35 @@ pub(crate) struct Followed {
 pub(crate) struct StepStart {
     stamp: LeftStamp,
     counter: u64,
+    /// The step runs at a place other than the one main gave it (`open_order_apps`): what it wrote carries
+    /// `company-open-order-across-apps`.
+    moved: bool,
 }
 
 impl Followed {
-    /// Before a step. `None` when the program has no install fact a read can mark: no step has marks to carry.
-    pub fn begin(session: &mut Session) -> Option<StepStart> {
+    /// Before a step. `None` when the program has no install fact a read can mark and the step is not `moved`: no step
+    /// has marks to carry.
+    pub fn begin(session: &mut Session, moved: bool) -> Option<StepStart> {
         session.company_open_assumed.set(HitBits::EMPTY);
         let marked = session
             .engine
             .install_facts
             .get()
             .is_some_and(|f| !f.assumed.is_empty());
-        marked.then(|| StepStart {
+        (marked || moved).then(|| StepStart {
             stamp: session.left_stamp(),
             counter: session.store_mut().change_counter(),
+            moved,
         })
     }
 
     /// After a step that began with `start`: when it read a marked table, what it wrote carries the marks.
     pub fn end(&mut self, session: &mut Session, start: Option<StepStart>) {
-        let marks = session.company_open_assumed.replace(HitBits::EMPTY);
+        let read = session.company_open_assumed.replace(HitBits::EMPTY);
+        let marks = match &start {
+            Some(s) if s.moved => read.with(Assumption::CompanyOpenOrderAcrossApps),
+            _ => read,
+        };
         let Some(start) = start.filter(|_| marks != HitBits::EMPTY) else {
             return;
         };
