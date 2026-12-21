@@ -118,8 +118,9 @@ impl Session {
             // TestPage of the same page opens; a part a Visible expression hid answers the same (pages/parts/
             // corpus:"LT HS Tests"/HS01_HeldSender_WhileOpenAndAfterClose HS01 `closed.touch` 2, `closed.read`, `closed.mark`; corpus:"LT HS Tests"/HS02_HeldSender_NextTest_BeforeAnyOpen HS02; corpus:"LT HS Tests"/HS03_HeldFirstInstance_SecondOpen_FactboxEventReaches
             // HS03; corpus:"LT HS Shape Hidden Try"/HS08_ShapeHiddenTry_OpenEditThenClose HS08 and corpus:"LT HS Shape Visible Try"/HS12_ShapeVisibleTry_OpenEditThenClose HS12, hidden and shown part).
-            // The same after the close at the end of the test (`ClosedBy::TestEnd`), for a shown CardPart (corpus-pr1983:"PGA HA Held
-            // Across Tests"/F06 `f2.refresh(H1,n=2);ret=2`, F10; a hidden part and a part page of another type are not measured).
+            // The same after the close at the end of the test (`ClosedBy::TestEnd`), for a shown CardPart
+            // (corpus-pr1983:"PGA HA Held Across Tests"/F06 `f2.refresh(H1,n=2);ret=2`, F10; a hidden part and a part page of
+            // another type are not measured).
             Some(by @ (ClosedBy::TestClose | ClosedBy::TestEnd)) => {
                 let found = if by == ClosedBy::TestEnd {
                     shown.filter(|c| {
