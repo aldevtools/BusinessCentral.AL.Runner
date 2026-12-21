@@ -265,7 +265,7 @@ impl Session {
         st: &St,
         idx: usize,
         flags: (bool, bool, bool),
-        discard: bool,
+        discard: Option<Vec<Value>>,
         writes: WriteLogMark,
     ) -> Result<(), Signal> {
         let (rec_bound, own_onvalidate, empty_view) = flags;
