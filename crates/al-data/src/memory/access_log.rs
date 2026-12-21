@@ -27,9 +27,7 @@ impl MemStore {
 
     /// Ends the log of [`MemStore::access_log_begin`]: what was touched since. Empty when none ran.
     pub fn access_log_end(&mut self) -> AccessLog {
-        (self.access_log.take())
-            .map(|l| l.borrow().clone())
-            .unwrap_or_default()
+        (self.access_log.take()).map(|l| l.borrow().clone()).unwrap_or_default()
     }
 
     /// Notes `key` of state kept beside the store (a SingleInstance codeunit's object index) as touched; nothing when no log

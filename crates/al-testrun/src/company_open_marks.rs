@@ -77,7 +77,11 @@ impl Followed {
             StepStart {
                 stamp: session.left_stamp(),
                 counter: session.store_mut().change_counter(),
-                unstamped: if place.is_some() { session.unstamped_lines() } else { Vec::new() },
+                unstamped: if place.is_some() {
+                    session.unstamped_lines()
+                } else {
+                    Vec::new()
+                },
                 place,
             }
         })

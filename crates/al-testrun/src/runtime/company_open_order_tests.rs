@@ -381,13 +381,21 @@ fn a_table_trigger_that_reads_what_the_other_wrote_conflicts() {
 #[test]
 fn a_query_that_reads_what_the_other_wrote_conflicts() {
     let q = "query 50911 SeenQ { elements { dataitem(S; Seen) { column(Id; Id) { } } } }";
-    assert!(b_reads_seen_by(q, "Q: Query SeenQ;", "Q.Open(); while Q.Read() do; Q.Close();"));
+    assert!(b_reads_seen_by(
+        q,
+        "Q: Query SeenQ;",
+        "Q.Open(); while Q.Read() do; Q.Close();"
+    ));
 }
 
 /// B reads Seen through an element of a record array.
 #[test]
 fn a_record_array_that_reads_what_the_other_wrote_conflicts() {
-    assert!(b_reads_seen_by("", "R: array[2] of Record Seen;", "if R[2].IsEmpty() then;"));
+    assert!(b_reads_seen_by(
+        "",
+        "R: array[2] of Record Seen;",
+        "if R[2].IsEmpty() then;"
+    ));
 }
 
 const RUNS: &str = "codeunit 50912 RunsSeen { trigger OnRun() var S: Record Seen; begin if S.IsEmpty() then; end; }";
@@ -428,7 +436,11 @@ fn a_list_of_variant_that_holds_a_record_conflicts() {
 #[test]
 fn a_flowfield_that_counts_what_the_other_wrote_conflicts() {
     let t = "table 50913 Flow { fields { field(1; Id; Integer) { } field(2; C; Integer) { FieldClass = FlowField; CalcFormula = count(Seen); } } keys { key(PK; Id) { } } }";
-    assert!(b_reads_seen_by(t, "F: Record Flow;", "F.Id := 1; F.Insert(); F.CalcFields(C);"));
+    assert!(b_reads_seen_by(
+        t,
+        "F: Record Flow;",
+        "F.Id := 1; F.Insert(); F.CalcFields(C);"
+    ));
 }
 
 /// B does not touch Seen at all: no conflict however it runs.
@@ -470,7 +482,13 @@ fn a_later_step_that_touches_nothing_held_adds_nothing() {
     let (_, wrote, _) = opened_with(&[("A", &[], &a, true), ("B", &[0], &b, true), ("C", &[1], &c, true)]);
     let l = program(&[("A", &[], &a, true), ("B", &[0], &b, true), ("C", &[1], &c, true)]).0;
     let other = l.program.objects.iter().position(|o| o.name == "SeenToo").unwrap() as u32;
-    assert!(!wrote.company_open_order.expect("the steps conflict").tables.contains(&other));
+    assert!(
+        !wrote
+            .company_open_order
+            .expect("the steps conflict")
+            .tables
+            .contains(&other)
+    );
 }
 
 /// B leaves a last error that a later read of it sees: state no recorder follows, so every test carries the mark.
@@ -478,7 +496,10 @@ fn a_later_step_that_touches_nothing_held_adds_nothing() {
 fn a_crossed_step_that_sets_the_last_error_marks_every_test() {
     let a = format!("{LOG} {READER} {}", sub(50990, "A", "OnCompanyOpen"));
     let fails = "codeunit 50914 Fails { [TryFunction] procedure Try() begin Error('x'); end; }";
-    let b = format!("{fails} {}", step(50920, "B", "F: Codeunit Fails;", "if not F.Try() then;"));
+    let b = format!(
+        "{fails} {}",
+        step(50920, "B", "F: Codeunit Fails;", "if not F.Try() then;")
+    );
     let (_, _, global) = opened_with(&[("A", &[], &a, true), ("B", &[0], &b, true)]);
     assert!(global.has(Assumption::CompanyOpenOrderAcrossApps));
 }

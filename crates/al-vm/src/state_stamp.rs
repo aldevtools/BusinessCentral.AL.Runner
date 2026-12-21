@@ -701,7 +701,7 @@ impl Session {
 
     /// The session state AL code reads that [`LeftStamp`] does not take, as lines: the last error, the table connections, the
     /// application areas, the encryption state, the caption translations and the HTTP policy (fields of
-    /// `session_fields.rs`). Two calls differ when code changed one of them between; a bookkeeping field no AL code reads
+    /// `session_fields.rs`), and the count of rollbacks. Two calls differ when code changed one of them between; a bookkeeping field no AL code reads
     /// (a gate fact the session notes while it runs) is not among them.
     pub fn unstamped_lines(&self) -> Vec<String> {
         const READ: &[&str] = &[
@@ -721,7 +721,10 @@ impl Session {
             name.is_some_and(|n| READ.contains(&n))
         };
         let lines = self.field_lines();
-        lines.iter().filter(named).cloned().collect()
+        let mut out: Vec<String> = lines.iter().filter(named).cloned().collect();
+        // A rollback undoes what an earlier step wrote, so no table change of its own shows it.
+        out.push(format!("rollbacks {}", self.rollbacks));
+        out
     }
 
     /// What [`LeftStamp`] takes, without the SingleInstance codeunits' globals (al-testrun runtime/held_login.rs
@@ -1514,6 +1517,17 @@ codeunit 50113 TempDriver
         session.clock_draws -= 1;
         session.last_stamp += 1;
         assert_ne!(session.state_lines(), base);
+    }
+
+    // A rollback undoes what an earlier company-open step wrote and shows in no table change of its own, so the unstamped
+    // lines (the state al-testrun `company_open_marks.rs` compares around a step) change with it.
+    #[test]
+    fn a_rollback_changes_the_unstamped_lines() {
+        let (_, l) = al_sema::lower::compile(Vec::new(), &Default::default());
+        let mut session = crate::Session::new(crate::Engine::new(l.program, Vec::new()));
+        let before = session.unstamped_lines();
+        session.rollback_transaction();
+        assert_ne!(session.unstamped_lines(), before);
     }
 
     // A temporary record global compares by its rows: a run that leaves its rows as they were changes nothing, a run that

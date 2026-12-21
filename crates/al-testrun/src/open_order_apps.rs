@@ -49,9 +49,7 @@ impl Step {
 
     /// It accessed a table or called a SingleInstance codeunit that `held` holds.
     fn touches(&self, held: &Held) -> bool {
-        self.whole_store
-            || !self.accessed.is_disjoint(&held.tables)
-            || !self.singles_touched.is_disjoint(&held.singles)
+        self.whole_store || !self.accessed.is_disjoint(&held.tables) || !self.singles_touched.is_disjoint(&held.singles)
     }
 }
 

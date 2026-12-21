@@ -1354,7 +1354,10 @@ pub(crate) fn open_order(
         }
         slots.sort_by_key(|&(id, _)| id);
         if by_apps {
-            moves.absorb(crate::open_order_apps::by_dependencies(lowered, engine, &mut slots), out.len());
+            moves.absorb(
+                crate::open_order_apps::by_dependencies(lowered, engine, &mut slots),
+                out.len(),
+            );
         }
         out.extend(slots.into_iter().map(|(_, slot)| slot));
     }

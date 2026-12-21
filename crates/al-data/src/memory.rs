@@ -12,10 +12,10 @@ use key::{Key, table_storage};
 use scan::{KeyOrder, Placed};
 use std::cmp::Ordering;
 
+mod access_log;
 mod alt_cache;
 #[cfg(test)]
 mod alt_cache_tests;
-mod access_log;
 mod append_watch;
 mod band;
 #[cfg(test)]
