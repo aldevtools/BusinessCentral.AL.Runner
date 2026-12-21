@@ -402,13 +402,7 @@ impl Session {
         // first, as it does when the host moves (corpus:"LT PnG Part Rows"/PendingPartRowSavedWhenHostMoves
         // PendingPartRowSavedWhenHostMoves) and when it closes (corpus:"OKP Ok Part Row Tests"); for a SetValue on a Document host
         // corpus:"LT QI SP Tests"/QI_PartNewRow_ThenHostSetValue, corpus:"LT QI SP Tests"/QI_PartEditedRow_ThenHostSetValue pin it (other hosts: assumption part-row-saved-before-host-set-value).
-        let before_saves = self.tx.write_log_mark();
-        self.save_parts_before_host_edit(st)?;
-        self.save_host_before_part_edit(st)?;
-        // The statements the validate runs begin here: the saves above are the part's or the host's own edit (probe-part-reload-r1
-        // S2 `Row_Plain`: the typed row's save reads nothing after it).
-        let writes = self.tx.write_log_mark();
-        st.borrow_mut().part_pass.saved_first = self.tx.writes_since(before_saves).is_some_and(|w| !w.is_empty());
+        let writes = self.save_before_host_edit(st)?;
         // OnBefore/AfterValidate of `modify` wrap the control's OnValidate on a field-bound control (pageextensiontrigger/TestModified
         // ControlValidateTriggers_Tests.al); on a variable-bound request page control OnAfterValidate (6651, corpus:"LT Y64 LP Tests"/Y64_ReportExt_RequestPageLocal_ReporterShape), and OnBeforeValidate too on the
         // request page `unpinned_ext_validate` names;

@@ -78,6 +78,17 @@ impl Session {
         Ok(shape.then_some(def.object))
     }
 
+    /// The saves a SetValue of a control of `st` makes before its validate (a part's typed row, the host's row), and the write mark
+    /// the validate's statements are counted from: the saves are the part's or the host's own edit, not statements of the
+    /// validate (probe-part-reload-r1 S2 `Row_Plain`: the typed row's save reads nothing after it). Notes whether a save wrote.
+    pub(super) fn save_before_host_edit(&mut self, st: &St) -> Result<WriteLogMark, Signal> {
+        let before = self.tx.write_log_mark();
+        self.save_parts_before_host_edit(st)?;
+        self.save_host_before_part_edit(st)?;
+        st.borrow_mut().part_pass.saved_first = self.tx.writes_since(before).is_some_and(|w| !w.is_empty());
+        Ok(self.tx.write_log_mark())
+    }
+
     /// Forgets which parts of `host` a validate's writes reloaded (`PageState::host_write_served`).
     pub(super) fn clear_write_marks(host: &St) {
         let h = host.borrow();
