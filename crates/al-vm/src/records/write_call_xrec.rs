@@ -1219,7 +1219,7 @@ impl Session {
             .filter(|c| same_table(c.rec.upgrade().and_then(|rc| table_of(&rc)), table));
         for c in running {
             let normal = c.rec.upgrade().is_some_and(|rc| !rc.borrow().temporary);
-            if !matches!(c.scope, CallScope::Statement) || !normal || (c.touched.get() && !touched_ok) {
+            if !matches!(c.scope, CallScope::Statement { .. }) || !normal || (c.touched.get() && !touched_ok) {
                 return Err(ExtXrecMiss::NestedCall);
             }
         }
