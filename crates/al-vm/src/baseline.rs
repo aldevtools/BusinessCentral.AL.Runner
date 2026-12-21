@@ -606,10 +606,9 @@ impl Session {
     /// - **Own**: made by the OnRun trigger (not in `start`). The later codeunits see it as OnRun left it, whatever the
     ///   tests did to it: Next, Restart, Delete (assumption `later-codeunit-sequences`, cells N1-N3; the later codeunit
     ///   of corpus-pr2429:"NSQ Reader"/A_Current finds every cell sequence at Current 1). Nothing is carried.
-    /// - **Older**: in `start` and untouched by OnRun. The numbers taken before a Restart or Delete stay, that step and
-    ///   what came after it are undone, so a Delete is seen as a Restart is (cells O1-O7, M1, M2) when an asserterror ended its transaction (all cells); a Delete
-    ///   after numbers were taken without one is not measured. A sequence that was
-    ///   both restarted and deleted is not measured.
+    /// - **Older**: in `start` and untouched by OnRun. Main's rule stands: a Restart is seen as it was before the step, a Delete
+    ///   after numbers were taken is not measured (the probe cells O3, O4 and M1 do measure it with an asserterror, corpus-pr2429
+    ///   NSQ Reader, but their codeunits' own later tests are refused on the sequence, so the state is not known here).
     /// - **Changed by OnRun**: in `start`, with another state in `b`. Not measured with a Delete after numbers were taken.
     ///
     /// The sequences this decides where main refused or answered otherwise go to `b.later_codeunit_sequences`: a later
@@ -627,7 +626,7 @@ impl Session {
         let own = |k: &(String, String)| start.is_some_and(|s| !s.sequences.contains_key(k));
         let mut taken = Vec::new();
         let mut rolled_back = false;
-        // The sequences this rule decides where main did not: own ones the tests touched, and an older one deleted.
+        // The sequences this rule decides where main did not: own ones the tests touched.
         let mut served = Vec::new();
         for (k, then) in &b.sequences {
             if own(k) {
@@ -636,16 +635,15 @@ impl Session {
                 }
                 continue;
             }
-            let older = start.is_some_and(|s| s.sequences.get(k) == Some(then));
             if let Some(c) = self.sequences_changed.get(k) {
+                // A later test of the codeunit was refused on the sequence and took no numbers from it. BC counts them after
+                // the rollback (corpus-pr2429:"NSQ Reader"/A_Current, cells O2 and O3 read 2, not 1): the state is not known.
+                if c.later_tests_refused {
+                    return Some(Err(self.numbers_not_followed(b, &own)));
+                }
                 let seen = match (c.restarted, c.deleted) {
                     (true, false) => &c.before,
-                    (false, true) if (older && c.rolled_back_by_asserterror) || c.before == *then => {
-                        if c.before != *then {
-                            served.push(k.clone());
-                        }
-                        &c.before
-                    }
+                    (false, true) if c.before == *then => then,
                     _ => return Some(Err(self.numbers_not_followed(b, &own))),
                 };
                 rolled_back = true;

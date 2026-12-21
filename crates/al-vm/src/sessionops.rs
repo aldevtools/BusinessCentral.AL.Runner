@@ -18,9 +18,9 @@ pub(crate) struct SequenceChange {
     pub before: Sequence,
     pub restarted: bool,
     pub deleted: bool,
-    /// An asserterror of an `Error` with a literal text ended the transaction of the step (`settle_tx_changes`): the shape
-    /// the cells of assumption `later-codeunit-sequences` measure for a Delete after numbers were taken (all have one).
-    pub rolled_back_by_asserterror: bool,
+    /// The rollback left the sequence unmeasured (`settle_tx_changes`), so the later tests of the codeunit are refused on
+    /// it and take no numbers from it.
+    pub later_tests_refused: bool,
 }
 
 /// One `NumberSequence`.
@@ -524,7 +524,7 @@ impl Session {
             before,
             restarted: false,
             deleted: false,
-            rolled_back_by_asserterror: false,
+            later_tests_refused: false,
         });
         match step {
             SequenceStep::Restart => change.restarted = true,

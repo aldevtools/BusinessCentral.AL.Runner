@@ -147,11 +147,6 @@ impl Session {
         // Each cell restarts or deletes one sequence.
         let sole = keys.len() == 1;
         for key in keys {
-            if by == (RollbackBy::AssertError { literal: true }) {
-                if let Some(c) = self.sequences_changed.get_mut(&key) {
-                    c.rolled_back_by_asserterror = true;
-                }
-            }
             let fate = changes
                 .get(&key)
                 .filter(|_| sole)
@@ -179,6 +174,9 @@ impl Session {
                         key.1
                     );
                     self.refuse_unmeasured_sequence(&key, why);
+                    if let Some(c) = self.sequences_changed.get_mut(&key) {
+                        c.later_tests_refused = true;
+                    }
                     continue;
                 }
             }
