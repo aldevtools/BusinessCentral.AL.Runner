@@ -69,7 +69,7 @@ impl FrameAt {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CapturedAt {
     pub captured: al_vm::Captured,
-    /// With `CaptureConfig::events`: the writes of records (al-runner issue 10894).
+    /// With `CaptureConfig::events`: the writes of records and the transaction ends (al-runner issue 10894).
     pub events: Option<al_vm::RecordEvents>,
     /// By position id: every statement the capture names.
     pub locations: std::collections::BTreeMap<u32, Loc>,

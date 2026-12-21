@@ -1,0 +1,2 @@
+# key	entry
+R5 Tests::CellShape_DepRootDirectBaseOfLocalList	PINNED tests/al-language/codeunits/interfaces/IxMultiExtends.al:510 (BaseFromAnotherApp: a root of another app as a direct base of a local list)

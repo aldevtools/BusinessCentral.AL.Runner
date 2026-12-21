@@ -57,6 +57,11 @@ pub(super) fn namespace_uri(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Val
     let h = recv(r)?;
     Ok(Value::Text(
         with(&h, |d| match d {
+            // A default declaration `xmlns="u"` has the empty namespace; only `xmlns:p` has the xmlns one
+            // (corpus:"LT Xml List Get Receivers"/Attributes_Parsed_DefaultAndPrefixDeclaration `get 1 stmt`, XmlListGetReceivers.al:637).
+            XData::Attribute { prefix, local, ns, .. } if prefix.is_empty() && local == "xmlns" && ns == XMLNS_URI => {
+                String::new()
+            }
             XData::Element { ns, .. } | XData::Attribute { ns, .. } => ns.clone(),
             _ => String::new(),
         })

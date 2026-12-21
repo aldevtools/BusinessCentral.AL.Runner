@@ -306,6 +306,12 @@ impl Session {
         // A marker action does not consume the link. Look up the current row on
         // every call so neither a Modify nor a Delete can leave a stale copy here.
         let Some(row) = self.view_rows(&rec, 1)?.pop() else {
+            // PR 2374 deletes behind a blank display. After a successful Marker,
+            // a duplicate or navigation the buffer still contains a deleted row.
+            // Neither its displayed values nor a replacement trigger result is pinned.
+            if st.borrow().cursor == Cursor::Row {
+                return unsupported("AssistEdit after deletion of the current linked CardPart row");
+            }
             // PR 2374: after Delete or DeleteAll the same trigger can insert again.
             // A failed Marker sees the key too, but must not leave it on display.
             let empty = rec.borrow().fields.to_vec();

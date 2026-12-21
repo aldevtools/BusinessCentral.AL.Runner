@@ -51,3 +51,19 @@ PAG OpenNew Assist Tests::AssistEdit_PartFirstThenKey_RejectsDuplicate	ASSUMED o
 PAG OpenNew Assist Tests::AssistEdit_PartGoToKeyThenKey_RejectsDuplicate	ASSUMED opennew-document-linked-assist-edit (corpus PR 2374)
 PAG OpenNew Assist Tests::AssistEdit_HostRoundTripThenKey_RejectsDuplicate	ASSUMED opennew-document-linked-assist-edit (corpus PR 2374)
 Assist Neighbors::FullWidthLink	ASSUMED opennew-document-linked-assist-edit (corpus PR 2374)
+PAG OpenNew Assist Tests::AssistEdit_MarkerThenDeleteThenKey_Reinserts	REFUSED AssistEdit after deletion of the current linked CardPart row
+PAG OpenNew Assist Tests::AssistEdit_MarkerThenDeleteThenMarker_MissingRow	REFUSED AssistEdit after deletion of the current linked CardPart row
+PAG OpenNew Assist Tests::AssistEdit_MarkerThenDeleteAllThenKey_Reinserts	REFUSED AssistEdit after deletion of the current linked CardPart row
+PAG OpenNew Assist Tests::AssistEdit_MarkerThenDeleteAllThenMarker_MissingRow	REFUSED AssistEdit after deletion of the current linked CardPart row
+PAG OpenNew Assist Tests::AssistEdit_DuplicateThenDeleteThenKey_Reinserts	REFUSED AssistEdit after deletion of the current linked CardPart row
+PAG OpenNew Assist Tests::AssistEdit_DuplicateThenDeleteThenMarker_MissingRow	REFUSED AssistEdit after deletion of the current linked CardPart row
+PAG OpenNew Assist Tests::AssistEdit_DuplicateThenDeleteAllThenKey_Reinserts	REFUSED AssistEdit after deletion of the current linked CardPart row
+PAG OpenNew Assist Tests::AssistEdit_DuplicateThenDeleteAllThenMarker_MissingRow	REFUSED AssistEdit after deletion of the current linked CardPart row
+PAG OpenNew Assist Tests::AssistEdit_FirstThenDeleteThenKey_Reinserts	REFUSED AssistEdit after deletion of the current linked CardPart row
+PAG OpenNew Assist Tests::AssistEdit_FirstThenDeleteThenMarker_MissingRow	REFUSED AssistEdit after deletion of the current linked CardPart row
+PAG OpenNew Assist Tests::AssistEdit_FirstThenDeleteAllThenKey_Reinserts	REFUSED AssistEdit after deletion of the current linked CardPart row
+PAG OpenNew Assist Tests::AssistEdit_FirstThenDeleteAllThenMarker_MissingRow	REFUSED AssistEdit after deletion of the current linked CardPart row
+PAG OpenNew Assist Tests::AssistEdit_GoToKeyThenDeleteThenKey_Reinserts	REFUSED AssistEdit after deletion of the current linked CardPart row
+PAG OpenNew Assist Tests::AssistEdit_GoToKeyThenDeleteThenMarker_MissingRow	REFUSED AssistEdit after deletion of the current linked CardPart row
+PAG OpenNew Assist Tests::AssistEdit_GoToKeyThenDeleteAllThenKey_Reinserts	REFUSED AssistEdit after deletion of the current linked CardPart row
+PAG OpenNew Assist Tests::AssistEdit_GoToKeyThenDeleteAllThenMarker_MissingRow	REFUSED AssistEdit after deletion of the current linked CardPart row

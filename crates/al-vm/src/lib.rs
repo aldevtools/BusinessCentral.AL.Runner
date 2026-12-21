@@ -11,8 +11,13 @@ use al_builtins::ops;
 use al_builtins::value::{Instance, RecordState, RtType, Value};
 use al_ir as ir;
 
-/// A media object a Modify or Delete removed from Tenant Media, kept so a rollback can put it back.
-type RemovedMedia = (al_builtins::media::Id, al_builtins::media::MediaObject);
+/// A media object a Modify or Delete removed from Tenant Media, kept so a rollback can put it back; with the set and the
+/// place it left when a DeleteAll released it from that set (`release_set_items`).
+pub(crate) type RemovedMedia = (
+    al_builtins::media::Id,
+    al_builtins::media::MediaObject,
+    Option<(al_builtins::media::Id, usize)>,
+);
 use std::{cell::RefCell, cmp::Ordering, rc::Rc, sync::Arc};
 
 mod autoinc;
@@ -47,7 +52,7 @@ pub use native_rows::TriggersAsked;
 pub use raise_watch::{AskChangers, RaiseChanges, WatchNotes};
 pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, SequenceStart};
 pub use single_unmeasured::MarkedUses;
-pub use storage_kind::{StorageKind, StorageKinds};
+pub use storage_kind::{IsoScope, SeqScope, StorageKind, StorageKinds, StorageSet};
 mod storage_checkpoint;
 pub use autoinc::AutoIncrementCounters;
 pub use pages::{FunctionRunner, PageValuesCheckpoint};
@@ -61,7 +66,7 @@ mod isolated_storage_reads;
 pub use baseline::{Baseline, NotShared, SharedBaseline, SkippedInstall};
 pub use capture::{
     AssignedField, CaptureConfig, Captured, ClosedBy, FieldChange, FieldValue, LoopRecord, MAX_RECORD_EVENTS,
-    MAX_RECORDS, MessageRecord, RecordEvents, Rendered, ValueRecord, WriteEvent,
+    MAX_RECORDS, MessageRecord, RecordEvents, Rendered, TxEndBy, TxEndEvent, TxEndOp, ValueRecord, WriteEvent,
 };
 pub(crate) use ctx::base_slot_missing;
 pub use debug::{DebugFrame, DebugHook, DebugView, Resume};
@@ -332,8 +337,8 @@ pub struct Engine {
     /// `test_rows`. The reference side of the differential check; only time and memory depend on it.
     pub private_test_rows: bool,
     pub(crate) delete_subscribed: std::sync::OnceLock<std::collections::HashSet<String>>,
-    /// What a run of a routine on a transient instance can leave behind (`effects.rs`), per (object, routine).
-    pub(crate) lasting_effects: std::sync::Mutex<std::collections::HashMap<(usize, usize), effects::Walked>>,
+    /// What a run of a routine on a transient instance can leave behind (`effects.rs`), per (object, routine, reads of collections count as none).
+    pub(crate) lasting_effects: std::sync::Mutex<std::collections::HashMap<(usize, usize, bool), effects::Walked>>,
     /// What a run of a page's DataCaptionExpression can raise or leave behind (`effects/open_risk.rs`), per (object, routine).
     pub(crate) caption_open_risks: std::sync::Mutex<std::collections::HashMap<(usize, usize), Option<String>>>,
     /// Per object, per routine: what a call needs to know about the routine, found once (see [`RoutineFacts`]).
@@ -380,6 +385,45 @@ pub struct InstallFacts {
     /// App (index in `Program::apps`) -> the assumptions every test of its test codeunits carries: the apps whose
     /// install rests on an assumption (al-testrun `install::assume_implied_install_order`).
     pub assumed_apps: std::collections::HashMap<u32, std::collections::BTreeSet<al_builtins::assumptions::Assumption>>,
+    /// What the Company Triggers subscribers of other apps changed in each app's install session, as the install run saw
+    /// it (al-testrun `company_open_marks::OtherOpens`); the run's end turns it into `company_triggers_marks`.
+    pub opened_by_others: Arc<std::sync::Mutex<OpenedByOthers>>,
+    /// The tables the install run followed `install-company-triggers-all-apps` to: set by the end of the install run.
+    /// Until then, and where the run could not follow, `assumed` marks it (`InstallFacts::assumed_for`).
+    pub company_triggers_marks: std::sync::OnceLock<std::collections::BTreeSet<u32>>,
+}
+
+/// The tables (object indexes) the Company Triggers subscribers of apps other than the installing one changed, per
+/// installing app (index in `Program::apps`), in every install session of the run.
+#[derive(Debug, Default, Clone)]
+pub struct OpenedByOthers {
+    pub changed: std::collections::BTreeMap<u32, std::collections::BTreeSet<u32>>,
+    /// Installing apps where a subscriber of another app did not run to its end: its writes cannot be followed.
+    pub unfollowed: std::collections::BTreeSet<u32>,
+}
+
+impl OpenedByOthers {
+    /// What the other apps' subscribers changed in the install sessions of `app`; `None` when the run did not see one run
+    /// there, or one of them did not run to its end.
+    pub fn followed(&self, app: u32) -> Option<&std::collections::BTreeSet<u32>> {
+        match self.unfollowed.contains(&app) {
+            true => None,
+            false => self.changed.get(&app),
+        }
+    }
+}
+
+impl InstallFacts {
+    /// The assumptions the install rows of table `object` rely on (`assumed`). `install-company-triggers-all-apps` follows
+    /// what the install run saw the subscribers write once it ended (`company_triggers_marks`).
+    pub fn assumed_for(&self, object: u32) -> impl Iterator<Item = al_builtins::assumptions::Assumption> + '_ {
+        use al_builtins::assumptions::Assumption::InstallCompanyTriggersAllApps as Triggers;
+        let followed = self.company_triggers_marks.get();
+        let all = self.assumed.get(&(object as usize)).into_iter().flatten().copied();
+        let others = all.filter(move |&a| followed.is_none() || a != Triggers);
+        let own = followed.is_some_and(|m| m.contains(&object)).then_some(Triggers);
+        others.chain(own)
+    }
 }
 
 /// The codeunit objects with one id, first in program order.
@@ -544,7 +588,7 @@ impl Engine {
         let mut unevaluable_init = std::collections::HashMap::new();
         for (i, o) in heads.iter().enumerate() {
             for (pos, f) in o.table.iter().flat_map(|t| t.fields.iter().enumerate()) {
-                if let Some(message) = records::unevaluable_init_value(f) {
+                if let Some(message) = records::initial::unevaluable_init_value(f) {
                     unevaluable_init.insert((i as u32, pos), message);
                 }
             }
@@ -905,9 +949,10 @@ pub struct Session {
     pub(crate) xrec_operation: records::xrec_operation::XrecOperation,
     /// Set by `exec/run.rs` `run_iface` around an interface call, taken by the callee's frame (`records::ByValueCall`).
     pub(crate) next_interface_call: bool,
-    /// Per argument of the next call, set by `exec/run.rs` `run_call`: where it comes from (`Session::by_value_arg_origins`);
-    /// taken by the callee's frame (`records::ByValueCall`).
-    pub(crate) next_arg_origins: Vec<records::ArgOrigin>,
+    /// What `exec/run.rs` `run_call` knows of the next call: where each argument comes from (`Session::by_value_arg_origins`) and
+    /// whether it names a receiver (`Rec.Proc(Rec)`, not `Proc(Rec)`); taken once by the callee's frame
+    /// (`records::ByValueCall`), cleared by `run_call` when the call ends before its frame.
+    pub(crate) next_call: records::NextCall,
     /// The state of each table element without LinkTable right below another table element at the end of its last pass of the
     /// running export, by (xmlport instance address, node) (`xmlports.rs` `xp_unlinked_pass_start`).
     pub(crate) xp_unlinked_passes: Vec<(usize, usize, xmlports::UnlinkedPass)>,
@@ -1131,6 +1176,9 @@ pub struct Session {
     /// The test session runs the code it runs when it opens the company: the Company Triggers subscribers and the login
     /// (set by al-testrun `install::test_session_company_open`, cleared on every exit). Read by `setup_ask_cells.rs`.
     pub opening_company: bool,
+    /// The marks of install facts (`InstallFacts::assumed`) the code of that step reached by reading a table, kept for the
+    /// tests that see what the step wrote (`Session::install_assumed`, al-testrun `install::company_open_marks`).
+    pub company_open_assumed: std::cell::Cell<al_builtins::assumptions::HitBits>,
     /// The test codeunit runs under its RequiredTestIsolation = Function or Disabled, as BC's TestRunnerHub runs it
     /// (al-testrun `RunOptions::required_isolation`), not under a test runner codeunit's TestIsolation.
     pub isolation_from_hub: bool,
@@ -1300,9 +1348,9 @@ pub struct Session {
     pub(crate) full_copies: std::collections::BTreeSet<String>,
     /// Rows whose SystemRowVersion is the Insert's, not BC's (`crate::state::RestampedRows`).
     pub(crate) restamped_rows: Vec<crate::state::RestampedRows>,
-    /// While `Database.CopyCompany` inserts the Company row: why the `RunTrigger` of the Company's insert events is not
-    /// known. The subscribers get it as an unknown value (`Session::table_event`).
-    pub(crate) run_trigger_unknown: Option<&'static str>,
+    /// While `Database.CopyCompany` inserts the Company row: that row and what the copy needs between the Before and the After
+    /// event (`companies::CopyCompanyInsert`).
+    pub(crate) copy_company: Option<companies::CopyCompanyInsert>,
     /// While `NavApp.LoadPackageData` inserts the rows of a data file: no table event is raised (`package_data`).
     pub(crate) package_load: bool,
     /// The time `Sleep` has waited, added to every clock reading.
@@ -1363,6 +1411,8 @@ pub struct Session {
     /// How each RecordRef over the database Field table reached its row and who set its filters on RelationFieldNo
     /// (`platform/relation_field_no_readers.rs`).
     pub(crate) relation_field_no_refs: crate::platform::relation_field_no_readers::RecordRefTraces,
+    /// The marks of the stored rows of temporary Field tables (`platform/relation_field_no_readers/marks.rs`).
+    pub(crate) relation_field_no_stored: crate::platform::relation_field_no_readers::StoredMarks,
     /// Transactions: the depth of transaction-beginning constructs, and where the open transaction stands.
     pub(crate) tx: TxState,
     /// Handler functions and notifications of the running test method.
@@ -1502,6 +1552,7 @@ impl Session {
             find_through_recordref: false,
             through_recordref: false,
             relation_field_no_refs: Default::default(),
+            relation_field_no_stored: Default::default(),
             host,
             waited_ms: 0,
             resource_reads: Default::default(),
@@ -1510,7 +1561,7 @@ impl Session {
             company_unknown: Default::default(),
             full_copies: Default::default(),
             restamped_rows: Vec::new(),
-            run_trigger_unknown: None,
+            copy_company: None,
             package_load: false,
             sleep_budget: None,
             slept_in_test: 0,
@@ -1599,7 +1650,7 @@ impl Session {
             runner_steps: 0,
             xrec_operation: Default::default(),
             next_interface_call: false,
-            next_arg_origins: Vec::new(),
+            next_call: Default::default(),
             call_stack: Vec::new(),
             error_raised_in: None,
             runner_frames: String::new(),
@@ -1635,6 +1686,7 @@ impl Session {
             tx_model: TxModel::default(),
             in_test_codeunit: false,
             opening_company: false,
+            company_open_assumed: Default::default(),
             isolation_from_hub: false,
             iso_min: Default::default(),
             hub_disabled: false,
@@ -1746,10 +1798,16 @@ impl Session {
     /// Media a Modify or Delete removed come back into Tenant Media, with a value again.
     fn restore_media(&mut self, removed: Vec<RemovedMedia>) {
         let mut gone = self.media.removed.borrow_mut();
-        for (id, _) in &removed {
-            gone.remove(id);
+        let mut sets = self.media.sets.borrow_mut();
+        let mut objects = self.media.objects.borrow_mut();
+        // Last out, first back: each item returns to the place it left.
+        for (id, obj, slot) in removed.into_iter().rev() {
+            gone.remove(&id);
+            if let Some(members) = slot.and_then(|(set, at)| sets.get_mut(&set).map(|m| (m, at))) {
+                members.0.insert(members.1.min(members.0.len()), id);
+            }
+            objects.insert(id, obj);
         }
-        self.media.objects.borrow_mut().extend(removed);
     }
 
     /// The test runner went back to its checkpoint: the media removed since come back, as the rows that held them do.
@@ -1899,7 +1957,7 @@ impl Session {
     /// variable uses it any more).
     pub fn temporary_tables_held(&mut self) -> usize {
         for dead in self.temp_release.borrow_mut().drain(..) {
-            self.temps.remove(&dead);
+            self.relation_field_no_stored.free(&mut self.temps, dead);
         }
         self.temps.len()
     }
@@ -1966,6 +2024,11 @@ impl Session {
     /// The apps not installed yet ([`Session::set_apps_not_installed`]).
     pub fn apps_not_installed(&self) -> Option<&std::collections::BTreeSet<u32>> {
         self.events.not_installed_apps.as_ref()
+    }
+
+    /// The app whose install session runs ([`Session::set_installing_app`]).
+    pub fn installing_app(&self) -> Option<u32> {
+        self.events.event_stats.install_view.borrow().installing
     }
 
     /// The app (index in `Program::apps`) whose install code runs: its own row of "NAV App Installed App" does not exist yet.
@@ -2452,7 +2515,7 @@ impl Session {
             subscriber,
             std::mem::take(&mut self.next_interface_call),
             std::mem::take(&mut self.events.next_event_args),
-            std::mem::take(&mut self.next_arg_origins),
+            std::mem::take(&mut self.next_call),
         );
         let measured_event = std::mem::take(&mut self.events.next_blob_event);
         self.note_routine(object, routine);

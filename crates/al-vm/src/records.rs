@@ -27,6 +27,7 @@ mod boolean_filter_error;
 mod delete_all;
 mod delete_all_cursor;
 mod delete_all_flow;
+mod delete_all_media;
 pub(crate) mod delete_all_order;
 mod delete_all_shape;
 pub(crate) mod demo_written;
@@ -43,6 +44,7 @@ mod setfilter_empty_or_side;
 mod setrange_filter;
 mod sql_range;
 mod sql_range_code;
+use delete_all_media::StatementMedia;
 pub(crate) use insert_buffer::{DeferredInsert, FollowedRows, InsertKind, InsertQueue, RestoredBatches};
 use sql_range::InsertShape;
 pub(crate) mod discarded_xrec_read;
@@ -50,6 +52,7 @@ pub(crate) mod ext_trigger_xrec;
 pub(crate) mod insert_delete_cells;
 pub(crate) mod insert_delete_xrec;
 mod nested_validate;
+pub(crate) mod page_insert_xrec;
 mod running_call_xrec;
 pub(crate) mod same_dep_cell;
 pub(crate) mod transfer_removed;
@@ -58,15 +61,20 @@ pub(crate) mod whole_write_cells;
 pub(crate) mod write_call_xrec;
 pub(crate) mod xrec_operation;
 mod xrec_route_cells;
+mod xrec_view_to_rec;
+mod xrec_written;
 use ext_trigger_xrec::unmeasured_trigger_xrec;
 use insert_delete_xrec::{ByStatement, CallKind, RowOf, XREC_OF_INSERT_DELETE_CALL};
 pub(crate) use nested_validate::{BeforeImage, ProcXrec, ValidateRun, ValidateSite, XREC_OF_RUNNING_CALL};
+use page_insert_xrec::served_page_xrec_read;
 pub(crate) use running_call_xrec::{WriteTriggerRun, XREC_CHANGED_UNDER_NESTED_VALIDATE, XrecView};
 mod by_value_view;
 mod codeunit_read;
-pub(crate) use by_value_view::{ArgOrigin, ByValueCall, EventArg, RefStep, by_value_mark, primary_view};
+pub(crate) mod row_source;
+pub(crate) use by_value_view::{ByValueCall, EventArg, NextCall, RefStep, by_value_mark, primary_view};
 mod appended_key;
 mod op_inner;
+mod other_company_stale;
 mod own_rolled_back_modify;
 mod platform_rows;
 mod restamped;
@@ -78,7 +86,7 @@ mod time_rollover;
 pub(crate) use stale_rule::{TrappedRollback, same_key};
 pub(crate) use time_rollover::rolled_read_end_for_operands;
 mod guarded_run_body;
-mod initial;
+pub(crate) mod initial;
 pub(crate) use guarded_run_body::GuardedBody;
 pub(crate) use initial::{InitialFields, declared_view, state_with_fields};
 mod locking_read_cells;
@@ -236,7 +244,9 @@ pub(crate) fn buffer_read_refused(rec: &Rec) -> Option<&'static str> {
         insert_delete_xrec::served_xrec_read();
         return None;
     }
-    why.filter(|w| !run_page_link_fields_read(w) && *w != HELD_PART_REC && !by_value_mark(w))
+    why.filter(|w| {
+        !run_page_link_fields_read(w) && *w != HELD_PART_REC && !by_value_mark(w) && !served_page_xrec_read(w)
+    })
 }
 
 /// Whether field reads of a record whose buffer has the reason `why` run.
@@ -468,7 +478,7 @@ impl Session {
     /// record of no temporary table pays nothing for the mark).
     fn store_of(&mut self, rec: &Rec) -> (&mut MemStore, bool) {
         // A CRM table's rows are its default table connection's (crm.rs).
-        if let Some(name) = self.crm_connection_of(rec)
+        if let Some(name) = self.crm_store_of(rec)
             && let Some(s) = self.crm_stores.get_mut(&name)
         {
             return (&mut s.store, false);
@@ -479,7 +489,7 @@ impl Session {
                 // Tables whose last record variable is gone are freed first.
                 if !self.temp_release.borrow().is_empty() {
                     for dead in self.temp_release.borrow_mut().drain(..) {
-                        self.temps.remove(&dead);
+                        self.relation_field_no_stored.free(&mut self.temps, dead);
                     }
                 }
                 (self.temps.entry(id).or_default(), unmeasured)
@@ -658,7 +668,9 @@ impl Session {
         facts.unknown.get(&(object as usize)).map(String::as_str)
     }
 
-    /// Marks the assumption the install rows of table `object` rely on (`InstallFacts::assumed`), outside install code.
+    /// Marks the assumption the install rows of table `object` rely on (`InstallFacts::assumed`), outside install code. In
+    /// the code the test session runs when it opens the company the marks are kept apart (`company_open_assumed`): what
+    /// that step wrote carries them to the tests that see it, not every test (al-testrun `install::company_open_marks`).
     pub(crate) fn install_assumed(&self, object: u32) {
         if self.install_scope {
             return;
@@ -666,8 +678,11 @@ impl Session {
         let Some(facts) = self.engine.install_facts.get() else {
             return;
         };
-        for &a in facts.assumed.get(&(object as usize)).into_iter().flatten() {
-            al_builtins::assumptions::assume(a);
+        for a in facts.assumed_for(object) {
+            match self.opening_company {
+                true => self.company_open_assumed.set(self.company_open_assumed.get().with(a)),
+                false => al_builtins::assumptions::assume(a),
+            }
         }
     }
 
@@ -744,8 +759,9 @@ impl Session {
     pub(crate) fn unseeded_read(&self, t: &TableDef, temporary: bool, what: &str) -> Result<(), Signal> {
         self.note_row_code_read();
         if !temporary {
-            // Every read of a table's rows passes here, the indirect ones too (FlowField, TableRelation, list caption).
-            self.note_indirect_read(t.object);
+            // Reads of a table's rows pass here, the indirect ones too (FlowField, list caption, a TableRelation check that
+            // finds no row). A TableRelation check notes its read where it reads (`relation_read_cx`).
+            self.note_table_read(t.object);
             self.install_assumed(t.object);
             self.engine.events.apps.mark_reached(t.object as usize);
             if let Some(why) = self.install_unknown(t.object) {
@@ -895,10 +911,10 @@ impl Session {
         // A temporary record raises the table events and runs the triggers like any other
         // (corpus:"Probe Table Events"/TemporaryRecord_RaisesTheEventsAndRunsTheTriggers).
         let (names, tail): (&[&str], Value) = match event {
-            "onbeforeinsertevent" | "onafterinsertevent" if self.run_trigger_unknown.is_some() => (
-                &["Rec", "RunTrigger"],
-                Value::Unknown(self.run_trigger_unknown.unwrap_or_default().into()),
-            ),
+            // The Company row `Database.CopyCompany` inserts gets RunTrigger true, a plain Insert() false (corpus:"LT CS Combined Steps", LtCsCombinedTests.al:124, :110, BC 27-29).
+            "onbeforeinsertevent" | "onafterinsertevent" if self.is_copy_company_row(rec) => {
+                (&["Rec", "RunTrigger"], Value::Boolean(true))
+            }
             "onbeforeinsertevent" | "onafterinsertevent" | "onbeforedeleteevent" | "onafterdeleteevent" => {
                 (&["Rec", "RunTrigger"], Value::Boolean(run_trigger))
             }
@@ -999,7 +1015,7 @@ impl Session {
     /// row of the same field still holds it (streams/media/TestMediaPngImport.al:297-334: kept while the other row holds it, removed with
     /// the Delete of that row; corpus:"LT AR Record Probes"/Media_ImportStream_OnFilledField: removed when no row holds it). A media another
     /// table or field holds is not pinned and refused. The removal is undone by a rollback (`Session::rollback_transaction`).
-    fn release_media(
+    pub(super) fn release_media(
         &mut self,
         cx: &al_data::AccessContext,
         t: &TableDef,
@@ -1011,37 +1027,77 @@ impl Session {
                 "a Modify or Delete that lets go of the ID of a Tenant Media row an AL Insert stored (not pinned)",
             );
         }
-        let held = |s: &mut Self, table: &TableDef, field: usize| -> Result<bool, Signal> {
-            let filters = [FieldFilter {
-                typed_equal_ends: false,
-                lang: al_builtins::filter::filter_language(),
-                field,
-                expr: FilterExpr::Eq(Value::Guid(id)),
-                group: 0,
-            }];
-            let scan = Scan {
-                key: 0,
-                filters: &filters,
-                ascending: true,
-                after: None,
-            };
-            Ok(s.store
-                .next(cx, table, &scan)
-                .map_err(|e| Signal::unsupported(format!("{e}")))?
-                .is_some())
-        };
         // Another row of the same table holding it in the same field keeps it (streams/media/TestMediaPngImport.al:297-334
         // Media_Replace_WhileAnotherRowSharesTheMedia). A row of another table, or another field of a row, does not: the
         // media leaves Tenant Media, and that holder keeps the MediaId with HasValue false and ExportStream false, before
         // and after Commit (TestMediaPngImport.al:441-674 QE_Media_*).
-        if held(self, t, pos)? {
+        if self.row_holds_guid(cx, t, pos, id)? {
             return Ok(());
         }
-        if let Some(obj) = self.media.objects.borrow_mut().remove(&id) {
-            self.media.removed.borrow_mut().insert(id);
-            self.media_removed.0.push((id, obj));
-        }
+        self.remove_media_items([id]);
         Ok(())
+    }
+
+    /// Whether a row of `t` holds `id` in field `pos`.
+    pub(super) fn row_holds_guid(
+        &mut self,
+        cx: &al_data::AccessContext,
+        t: &TableDef,
+        pos: usize,
+        id: [u8; 16],
+    ) -> Result<bool, Signal> {
+        let filters = [FieldFilter {
+            typed_equal_ends: false,
+            lang: al_builtins::filter::filter_language(),
+            field: pos,
+            expr: FilterExpr::Eq(Value::Guid(id)),
+            group: 0,
+        }];
+        let scan = Scan {
+            key: 0,
+            filters: &filters,
+            ascending: true,
+            after: None,
+        };
+        Ok(self
+            .store
+            .next(cx, t, &scan)
+            .map_err(|e| Signal::unsupported(format!("{e}")))?
+            .is_some())
+    }
+
+    /// Takes the Tenant Media rows `ids` out (undone by a rollback).
+    pub(super) fn remove_media_items(&mut self, ids: impl IntoIterator<Item = [u8; 16]>) {
+        for id in ids {
+            if let Some(obj) = self.media.objects.borrow_mut().remove(&id) {
+                self.media.removed.borrow_mut().insert(id);
+                self.media_removed.0.push((id, obj, None));
+            }
+        }
+    }
+
+    /// Takes the Tenant Media rows `ids` out and drops them from the membership of `set` only (another set that lists
+    /// one keeps its count, corpus PR 2262 `Holders_OtherCompany` 'company set holds item of row 1'); a rollback puts
+    /// each back into the place it left.
+    pub(super) fn release_set_items(&mut self, set: [u8; 16], ids: impl IntoIterator<Item = [u8; 16]>) {
+        for id in ids {
+            let at = self
+                .media
+                .sets
+                .borrow()
+                .get(&set)
+                .and_then(|m| m.iter().position(|i| *i == id));
+            if let Some(obj) = self.media.objects.borrow_mut().remove(&id) {
+                self.media.removed.borrow_mut().insert(id);
+                let slot = at.map(|at| (set, at));
+                if let Some((_, at)) = slot {
+                    if let Some(m) = self.media.sets.borrow_mut().get_mut(&set) {
+                        m.remove(at);
+                    }
+                }
+                self.media_removed.0.push((id, obj, slot));
+            }
+        }
     }
 
     /// `Delete()` and `Delete(true)` of a Tenant Media row (corpus:"Test Media Png Import" TP_TenantMedia_Delete,
@@ -1072,7 +1128,7 @@ impl Session {
         match removed {
             Some(obj) => {
                 self.media.removed.borrow_mut().insert(id);
-                self.media_removed.0.push((id, obj));
+                self.media_removed.0.push((id, obj, None));
                 Ok(Value::Boolean(true))
             }
             // A missing row: false when the return value is used (TP_TenantMedia_Delete, TQ_TenantMedia_DeleteTrue_Used), else
@@ -1087,49 +1143,35 @@ impl Session {
 
     /// The Delete of a row whose MediaSet holds items: their Tenant Media rows go (corpus:"Test Media Png Import"/MediaSet_Remove_KeepsTheTenantMediaRow). What happens
     /// when another row still holds the same set is not pinned: refused.
-    fn release_media_set(
+    pub(super) fn release_media_set(
         &mut self,
         cx: &al_data::AccessContext,
         t: &TableDef,
         pos: usize,
         set: [u8; 16],
     ) -> Result<(), Signal> {
-        let filters = [FieldFilter {
-            typed_equal_ends: false,
-            lang: al_builtins::filter::filter_language(),
-            field: pos,
-            expr: FilterExpr::Eq(Value::Guid(set)),
-            group: 0,
-        }];
-        let scan = Scan {
-            key: 0,
-            filters: &filters,
-            ascending: true,
-            after: None,
-        };
-        let shared = self
-            .store
-            .next(cx, t, &scan)
-            .map_err(|e| Signal::unsupported(format!("{e}")))?
-            .is_some();
+        let shared = self.row_holds_guid(cx, t, pos, set)?;
         if shared {
             return unsupported(
                 "a Delete of a row whose MediaSet another row still holds (what happens to its Tenant Media rows is not pinned)",
             );
         }
         let items = self.media.sets.borrow().get(&set).cloned().unwrap_or_default();
-        for id in items {
-            if let Some(obj) = self.media.objects.borrow_mut().remove(&id) {
-                self.media.removed.borrow_mut().insert(id);
-                self.media_removed.0.push((id, obj));
-            }
-        }
+        self.remove_media_items(items);
         Ok(())
     }
 
     /// `Record.Delete(run)` of the row `rec` holds: Before event, OnDelete, the delete, After event.
     /// `delete_all`: when `rec` is a row of a `DeleteAll` statement of AL code (`delete_all.rs`), how it runs and its caller.
-    fn delete_row(&mut self, t: &TableDef, rec: &Rec, run: bool, delete_all: Option<RowOf>) -> Result<Value, Signal> {
+    /// `set_rule`: the rule of the `DeleteAll` statement for the items of the sets (`delete_all_media.rs`); none: this row's own.
+    fn delete_row(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        run: bool,
+        delete_all: Option<RowOf>,
+        set_rule: Option<&StatementMedia>,
+    ) -> Result<Value, Signal> {
         let of_al = self.take_write_of_al(crate::state::WriteOfAl::Delete) || delete_all.is_some();
         let cx = self.cx_for(rec, t)?;
         // A Delete through a stale buffer follows the rule of a Modify (corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_Delete_NothingAfterCommit, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_Delete_OtherGetModifyUnchanged); with
@@ -1232,48 +1274,11 @@ impl Session {
             None
         };
         // The Media fields of the stored row: the Delete of the last row that holds a media removes it from Tenant Media
-        // (corpus:"Test Media Png Import"/Media_Replace_WhileAnotherRowSharesTheMedia).
-        let mut media_sets: Vec<(usize, [u8; 16])> = Vec::new();
-        let media: Vec<(usize, [u8; 16])> = if rec.borrow().temporary {
-            Vec::new()
-        } else {
-            let positions: Vec<usize> = (0..t.fields.len()).filter(|&i| is_media_field(t, i)).collect();
-            let sets: Vec<usize> = (0..t.fields.len())
-                .filter(|&i| {
-                    t.fields[i].stored
-                        && matches!(
-                            t.fields[i].ty,
-                            RtType::Library(al_builtins::library_kind::LibraryKind::MediaSet)
-                        )
-                })
-                .collect();
-            match positions.is_empty() && sets.is_empty() {
-                true => Vec::new(),
-                false => {
-                    let stored = self
-                        .store_for(rec)?
-                        .get(&cx, t, &pk)
-                        .map_err(|e| Signal::unsupported(format!("{e}")))?;
-                    // The Delete removes the Tenant Media rows of the items still in a MediaSet; an item removed from the set
-                    // earlier keeps its row (corpus:"Test Media Png Import"/MediaSet_Remove_KeepsTheTenantMediaRow:
-                    // 'removed_item_after_delete' Yes, 'kept_item_after_delete' No).
-                    media_sets = sets
-                        .iter()
-                        .filter_map(|&i| match stored.as_ref().map(|r| &r[i]) {
-                            Some(Value::Guid(g)) if *g != [0; 16] => Some((i, *g)),
-                            _ => None,
-                        })
-                        .collect();
-                    positions
-                        .into_iter()
-                        .filter_map(|i| match stored.as_ref().map(|r| &r[i]) {
-                            Some(Value::Guid(g)) if *g != [0; 16] => Some((i, *g)),
-                            _ => None,
-                        })
-                        .collect()
-                }
-            }
-        };
+        // (corpus:"Test Media Png Import"/Media_Replace_WhileAnotherRowSharesTheMedia). The Delete removes the Tenant Media
+        // rows of the items still in a MediaSet; an item removed from the set earlier keeps its row
+        // (corpus:"Test Media Png Import"/MediaSet_Remove_KeepsTheTenantMediaRow: 'removed_item_after_delete' Yes,
+        // 'kept_item_after_delete' No). A row of a row of a `DeleteAll` is noted for the end of the statement (`set_rule`, delete_all_media.rs).
+        let held = self.stored_media_held(rec, t, &cx, &pk)?;
         let before = self.store.change_counter();
         match self.store_delete(rec, &cx, t, &pk)? {
             WriteOutcome::Done => {
@@ -1286,12 +1291,7 @@ impl Session {
                     before,
                     (None, Vec::new()),
                 );
-                for (i, g) in media {
-                    self.release_media(&cx, t, i, g)?;
-                }
-                for (i, set) in media_sets {
-                    self.release_media_set(&cx, t, i, set)?;
-                }
+                self.media_after_delete(&cx, t, held, set_rule)?;
                 if let Some(name) = company {
                     self.after_company_row_delete(&name);
                 }
@@ -1797,7 +1797,7 @@ impl Session {
 
     /// Whether `row` passes the record's filters (every group), its FlowField filters and
     /// MarkedOnly. A filter answer that rests on the letters `Æ` or `É` is measured only for the rows of the database.
-    fn row_passes(&mut self, rec: &Rec, t: &TableDef, row: &[Value]) -> Result<bool, Signal> {
+    pub(crate) fn row_passes(&mut self, rec: &Rec, t: &TableDef, row: &[Value]) -> Result<bool, Signal> {
         let (filters, flow_field_filters) = self.split_filters(rec)?;
         let store = self.store_of(rec).0;
         let normal_record = store.holds_normal_records();
@@ -1942,8 +1942,8 @@ impl Session {
         let entry = self.load_version_entry(&t, rec, version, [via_get, via_sysid, via_find], &pk);
         let own_read = self.own_read_after_load(&t, rec, &row, via_get && !via_sysid && !via_find && passes);
         let temporary = rec.borrow().temporary;
-        if via_get && !temporary && self.tx.open.table_locked(t.object) {
-            let company = rec.borrow().company.clone();
+        let company = rec.borrow().company.clone();
+        if via_get && !temporary && self.tx.open.table_lock_is_contact(t.object, &company) {
             self.tx.open.rows_touched.push((t.object, company, pk.to_vec()));
         }
         let rolled_read = self.rolled_read_of_load(&row, &pk, via_get && !via_sysid && !via_find, temporary);
@@ -1955,7 +1955,7 @@ impl Session {
             let mut r = rec.borrow_mut();
             r.rolled_read = rolled_read;
             r.position = passes.then_some(pk);
-            r.fields = row.into();
+            self.relation_field_no_load(&mut r, &t, row);
             r.row_origin = origin;
             r.version_entry = entry;
             r.own_read = own_read;
@@ -2499,6 +2499,7 @@ impl Session {
             }
         }
         self.appended_key_record_op(method, rec)?;
+        let stored = self.relation_field_no_before_op(method, rec, args)?;
         if !reads_table_metadata(method) {
             write_call_xrec::note_buffer_read(rec);
         }
@@ -2525,7 +2526,11 @@ impl Session {
         if recorded {
             self.cap_write_close(rec, &r);
         }
+        self.relation_field_no_after_op(stored, rec, &r);
         self.show_queued_to_test_session(hidden);
+        if r.is_ok() {
+            self.xrec_view_to_rec(method, rec, args);
+        }
         if let Some(tally) = self.pages.action_tally.as_mut() {
             tally.note_record_op(method, rec.borrow().table as usize, args.is_empty());
         }
@@ -2573,7 +2578,7 @@ impl Session {
         };
         // A page background task's locking read of a row the test codeunit wrote (bg_readisolation_lock.rs).
         self.row_locks_read(method, rec, args)?;
-        self.note_read_after_rollback(method, rec, args);
+        let reading = self.note_open_read(method, rec, args);
         // The queued Insert of this record puts its row into the queue at its store write (`queue_stored_row`).
         let queued = (insert == InsertKind::Queued).then_some(Rc::as_ptr(rec) as usize);
         let outer = std::mem::replace(&mut self.tx.queue_pending, queued);
@@ -2586,6 +2591,7 @@ impl Session {
         // After the method: a `Copy` or `Clear` that replaced the state still counts on the variable.
         rec.borrow_mut().methods.note(method);
         self.tx.queue_pending = outer;
+        self.left_read_method(reading);
         self.note_locking_read(method, rec, args, &r);
         self.guarded_body_record_op(method, rec, args, &r);
         let r = self.note_insert_buffer(method, rec, insert, r);
@@ -2920,28 +2926,6 @@ impl Session {
 #[allow(dead_code)]
 fn _uses(_: RtType, a: &[Value], b: &[Value]) -> std::cmp::Ordering {
     key_cmp(a, b)
-}
-
-/// The error BC raises when it evaluates the `InitValue` of `f`, for the two forms the corpus pins as
-/// unevaluable (corpus:"Test DateTime InitValue"): `0DT` on a DateTime, and a closing-date
-/// literal (`C20260101D`) on a Date. Every other form is `None`.
-pub(crate) fn unevaluable_init_value(f: &al_ir::Field) -> Option<String> {
-    use al_builtins::value::RtType;
-    let text = f.init_text.as_deref()?.trim();
-    if f.init.is_some() {
-        return None;
-    }
-    match &f.ty {
-        RtType::DateTime if text.eq_ignore_ascii_case("0DT") => {
-            Some("The value \"01/01/0001 00:00:00\" can't be evaluated into type DateTime.".into())
-        }
-        RtType::Date => {
-            let inner = text.strip_prefix(['C', 'c'])?.strip_suffix(['D', 'd'])?;
-            (inner.len() == 8 && inner.chars().all(|c| c.is_ascii_digit()))
-                .then(|| format!("The format of the Date '{text}' does not match your device's date settings."))
-        }
-        _ => None,
-    }
 }
 
 impl Session {

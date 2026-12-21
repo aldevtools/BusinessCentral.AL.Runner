@@ -1053,4 +1053,258 @@ codeunit 59070 "PAG OpenNew Assist Tests"
         CheckPart(Host, 'DETAIL-A', '1', 'DETAIL-A');
         Host.Close();
     end;
+
+    [Test]
+    procedure AssistEdit_MarkerThenDeleteThenKey_Reinserts()
+    // CLAIM: After Marker and Delete, Key reinserts the row and leaves all controls blank.
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Host.Detail.Marker.AssistEdit();
+        RemovePositionedDetail(false, 2);
+        CheckKeyAfterRemoval(Host);
+    end;
+
+    [Test]
+    procedure AssistEdit_MarkerThenDeleteThenMarker_MissingRow()
+    // CLAIM: After Marker and Delete, Marker reports the missing row and leaves all controls blank.
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Host.Detail.Marker.AssistEdit();
+        RemovePositionedDetail(false, 2);
+        CheckMarkerAfterRemoval(Host);
+    end;
+
+    [Test]
+    procedure AssistEdit_MarkerThenDeleteAllThenKey_Reinserts()
+    // CLAIM: After Marker and DeleteAll, Key reinserts the row and leaves all controls blank.
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Host.Detail.Marker.AssistEdit();
+        RemovePositionedDetail(true, 2);
+        CheckKeyAfterRemoval(Host);
+    end;
+
+    [Test]
+    procedure AssistEdit_MarkerThenDeleteAllThenMarker_MissingRow()
+    // CLAIM: After Marker and DeleteAll, Marker reports the missing row and leaves all controls blank.
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        Host.Detail.Marker.AssistEdit();
+        RemovePositionedDetail(true, 2);
+        CheckMarkerAfterRemoval(Host);
+    end;
+
+    [Test]
+    procedure AssistEdit_DuplicateThenDeleteThenKey_Reinserts()
+    // CLAIM: After Duplicate and Delete, Key reinserts the row and leaves all controls blank.
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        CheckDuplicateKey(Host);
+        RemovePositionedDetail(false, 1);
+        CheckKeyAfterRemoval(Host);
+    end;
+
+    [Test]
+    procedure AssistEdit_DuplicateThenDeleteThenMarker_MissingRow()
+    // CLAIM: After Duplicate and Delete, Marker reports the missing row and leaves all controls blank.
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        CheckDuplicateKey(Host);
+        RemovePositionedDetail(false, 1);
+        CheckMarkerAfterRemoval(Host);
+    end;
+
+    [Test]
+    procedure AssistEdit_DuplicateThenDeleteAllThenKey_Reinserts()
+    // CLAIM: After Duplicate and DeleteAll, Key reinserts the row and leaves all controls blank.
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        CheckDuplicateKey(Host);
+        RemovePositionedDetail(true, 1);
+        CheckKeyAfterRemoval(Host);
+    end;
+
+    [Test]
+    procedure AssistEdit_DuplicateThenDeleteAllThenMarker_MissingRow()
+    // CLAIM: After Duplicate and DeleteAll, Marker reports the missing row and leaves all controls blank.
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        CheckDuplicateKey(Host);
+        RemovePositionedDetail(true, 1);
+        CheckMarkerAfterRemoval(Host);
+    end;
+
+    [Test]
+    procedure AssistEdit_FirstThenDeleteThenKey_Reinserts()
+    // CLAIM: After First and Delete, Key reinserts the row and leaves all controls blank.
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        if not Host.Detail.First() then
+            Error('First did not find the linked detail.');
+        RemovePositionedDetail(false, 1);
+        CheckKeyAfterRemoval(Host);
+    end;
+
+    [Test]
+    procedure AssistEdit_FirstThenDeleteThenMarker_MissingRow()
+    // CLAIM: After First and Delete, Marker reports the missing row and leaves all controls blank.
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        if not Host.Detail.First() then
+            Error('First did not find the linked detail.');
+        RemovePositionedDetail(false, 1);
+        CheckMarkerAfterRemoval(Host);
+    end;
+
+    [Test]
+    procedure AssistEdit_FirstThenDeleteAllThenKey_Reinserts()
+    // CLAIM: After First and DeleteAll, Key reinserts the row and leaves all controls blank.
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        if not Host.Detail.First() then
+            Error('First did not find the linked detail.');
+        RemovePositionedDetail(true, 1);
+        CheckKeyAfterRemoval(Host);
+    end;
+
+    [Test]
+    procedure AssistEdit_FirstThenDeleteAllThenMarker_MissingRow()
+    // CLAIM: After First and DeleteAll, Marker reports the missing row and leaves all controls blank.
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        if not Host.Detail.First() then
+            Error('First did not find the linked detail.');
+        RemovePositionedDetail(true, 1);
+        CheckMarkerAfterRemoval(Host);
+    end;
+
+    [Test]
+    procedure AssistEdit_GoToKeyThenDeleteThenKey_Reinserts()
+    // CLAIM: After GoToKey and Delete, Key reinserts the row and leaves all controls blank.
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        if not Host.Detail.GoToKey('DETAIL-A') then
+            Error('GoToKey did not find the linked detail.');
+        RemovePositionedDetail(false, 1);
+        CheckKeyAfterRemoval(Host);
+    end;
+
+    [Test]
+    procedure AssistEdit_GoToKeyThenDeleteThenMarker_MissingRow()
+    // CLAIM: After GoToKey and Delete, Marker reports the missing row and leaves all controls blank.
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        if not Host.Detail.GoToKey('DETAIL-A') then
+            Error('GoToKey did not find the linked detail.');
+        RemovePositionedDetail(false, 1);
+        CheckMarkerAfterRemoval(Host);
+    end;
+
+    [Test]
+    procedure AssistEdit_GoToKeyThenDeleteAllThenKey_Reinserts()
+    // CLAIM: After GoToKey and DeleteAll, Key reinserts the row and leaves all controls blank.
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        if not Host.Detail.GoToKey('DETAIL-A') then
+            Error('GoToKey did not find the linked detail.');
+        RemovePositionedDetail(true, 1);
+        CheckKeyAfterRemoval(Host);
+    end;
+
+    [Test]
+    procedure AssistEdit_GoToKeyThenDeleteAllThenMarker_MissingRow()
+    // CLAIM: After GoToKey and DeleteAll, Marker reports the missing row and leaves all controls blank.
+    var
+        Host: TestPage "PAG ON Assist Document";
+    begin
+        Initialize();
+        InsertLinkedDetail(Host);
+        if not Host.Detail.GoToKey('DETAIL-A') then
+            Error('GoToKey did not find the linked detail.');
+        RemovePositionedDetail(true, 1);
+        CheckMarkerAfterRemoval(Host);
+    end;
+
+    local procedure RemovePositionedDetail(AllRows: Boolean; ExpectedMarker: Integer)
+    var
+        Detail: Record "PAG ON Assist Detail Row";
+    begin
+        Detail.Get('DETAIL-A');
+        Detail.TestField(Marker, ExpectedMarker);
+        Detail.TestField("Before Assist", 'DETAIL-A');
+        if AllRows then
+            Detail.DeleteAll()
+        else
+            Detail.Delete();
+        if not Detail.IsEmpty() then
+            Error('The positioned detail was not removed.');
+    end;
+
+    local procedure CheckKeyAfterRemoval(var Host: TestPage "PAG ON Assist Document")
+    begin
+        Host.Detail.Code.AssistEdit();
+        CheckOriginalDetail();
+        CheckPart(Host, '', '', '');
+        Host.Close();
+    end;
+
+    local procedure CheckMarkerAfterRemoval(var Host: TestPage "PAG ON Assist Document")
+    var
+        Detail: Record "PAG ON Assist Detail Row";
+    begin
+        ClearLastError();
+        if TryMarker(Host) then
+            Error('Marker unexpectedly succeeded after deletion.');
+        if GetLastErrorText() <> 'The PAG ON Assist Detail Row does not exist. Identification fields and values: Code=''DETAIL-A''' then
+            Error('Unexpected marker error [%1].', GetLastErrorText());
+        if not Detail.IsEmpty() then
+            Error('Marker recreated the detail.');
+        CheckPart(Host, '', '', '');
+        Host.Close();
+    end;
 }

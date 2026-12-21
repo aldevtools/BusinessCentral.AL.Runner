@@ -966,9 +966,9 @@ mod tests {
             let r = run_temporary_table(28, "Base64Convert.ToBase64#stream", &mut args);
             assert!(matches!(r, Err(Signal::Unsupported(_))), "{} bytes: {r:?}", bytes.len());
         }
-        // Another major inherits the 28 answer (owner 2026-12-01, ADR-015 amendment), flagged twice; another content there still
-        // refuses, and the inherited answer was not read, so nothing is marked.
-        for major in [27, 29] {
+        // 27 and 29 are measured like 28; a later major inherits the 29 answer (owner 2026-12-01, ADR-015 amendment), flagged
+        // twice. Another content still refuses on each, and no answer was read, so nothing is marked.
+        for major in [27, 29, 30] {
             let mut args = [in_stream(&[b'A'; 100]), Value::Boolean(true)];
             let r = run_temporary_table(major, "Base64Convert.ToBase64#stream", &mut args);
             let Ok(Value::Text(t)) = r else {
@@ -980,11 +980,12 @@ mod tests {
             };
             let mut hits = take_hits();
             hits.sort_by_key(|a| format!("{a:?}"));
-            assert_eq!(
-                hits,
-                [BaseConvertLineBreaksTemporaryTableBlob, VersionInheritsNearestMeasured],
-                "BC {major}"
-            );
+            let expected: &[_] = if major == 30 {
+                &[BaseConvertLineBreaksTemporaryTableBlob, VersionInheritsNearestMeasured]
+            } else {
+                &[BaseConvertLineBreaksTemporaryTableBlob]
+            };
+            assert_eq!(hits, expected, "BC {major}");
             let mut args = [in_stream(&[b'A'; 57]), Value::Boolean(true)];
             let r = run_temporary_table(major, "Base64Convert.ToBase64#stream", &mut args);
             assert!(matches!(r, Err(Signal::Unsupported(_))), "BC {major}: {r:?}");

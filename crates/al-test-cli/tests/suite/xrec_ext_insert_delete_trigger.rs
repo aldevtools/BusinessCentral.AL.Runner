@@ -56,6 +56,13 @@ tableextension 50402 "Z Ext" extends "Z Row"
 codeunit 50403 "Z Steps"
 {
     procedure Run(How: Text): Text
+    var Mode: Codeunit "Z Mode";
+    begin
+        Quiet(How);
+        exit(Mode.Take());
+    end;
+
+    procedure Quiet(How: Text)
     var Mode: Codeunit "Z Mode"; Row: Record "Z Row";
     begin
         Row.DeleteAll();
@@ -64,9 +71,9 @@ codeunit 50403 "Z Steps"
         Row.Insert(true);
         if How = 'delete' then Row.Delete(true);
         if How = 'modify' then begin Row.Serial := 43; Row.Modify(true); end;
-        exit(Mode.Take());
     end;
 }
+codeunit 50422 "Z LogUnread" { Subtype = Test; [Test] procedure T() var S: Codeunit "Z Steps"; begin S.Quiet('read'); end; }
 codeunit 50420 "Z Via" { procedure BaseX(var R: Record "Z Row"): Integer begin exit(R.BaseX()); end; }
 codeunit 50421 "Z CuProc" { Subtype = Test; [Test] procedure T() var S: Codeunit "Z Steps"; begin S.Run('cuproc'); end; }
 codeunit 50404 "Z Read" { Subtype = Test; [Test] procedure T() var S: Codeunit "Z Steps"; begin S.Run('read'); end; }
@@ -178,4 +185,41 @@ fn the_refusal_names_the_fact_that_failed() {
         &run("Z CuProc"),
         "(a procedure called on Rec while the trigger runs, in a chain the corpus does not measure)",
     );
+}
+
+/// The xRec an extension's trigger reads goes into a SingleInstance codeunit's log (corpus "XB XSM Item Ext" into "XA XSM Log"):
+/// a test that never reads the log passes clean; one that reads it passes flagged (`xrec-insert-delete-call`). The mark follows the
+/// value the trigger wrote.
+#[test]
+fn the_mark_of_a_read_xrec_follows_the_log_the_trigger_wrote() {
+    use al_builtins::assumptions::Assumption::XRecInsertDeleteCall;
+    let marks = |codeunit: &str| {
+        let o = al_testkit::outcomes_and_marks_in(SRC, codeunit);
+        assert!(matches!(o.as_slice(), [(_, Outcome::Pass, _)]), "{codeunit}: {o:?}");
+        o[0].2.contains(&XRecInsertDeleteCall)
+    };
+    assert!(!marks("Z LogUnread"), "the log is never read");
+    assert!(marks("Z Read"), "the test takes the log");
+}
+
+/// A trigger that also writes Rec (what the test can read from the row) or a record of a table (a row the test can read) keeps
+/// the mark at once, whether or not the log is read.
+#[test]
+fn a_trigger_that_writes_more_than_the_log_keeps_the_mark() {
+    use al_builtins::assumptions::Assumption::XRecInsertDeleteCall;
+    let rec_write = SRC.replace(
+        "'read': Mode.Add(Format(xRec.Serial));",
+        "'read': begin Mode.Add(Format(xRec.Serial)); Rec.Mirror := xRec.Serial; end;",
+    );
+    let row_write = SRC.replace(
+        "'read': Mode.Add(Format(xRec.Serial));",
+        "'read': begin Mode.Add(Format(xRec.Serial)); Other.Id := 7; Other.Serial := xRec.Serial; Other.Insert(); end;",
+    );
+    for (what, src) in [("Rec", rec_write), ("a row", row_write)] {
+        let o = al_testkit::outcomes_and_marks_in(&src, "Z LogUnread");
+        assert!(
+            matches!(o.as_slice(), [(_, Outcome::Pass, m)] if m.contains(&XRecInsertDeleteCall)),
+            "{what}: {o:?}"
+        );
+    }
 }
