@@ -21,7 +21,7 @@ impl Session {
     /// The tables the Record writes since `mark` changed, by a statement that changes rows (Insert, Modify, Delete, Rename and
     /// ModifyAll, also over no row: Src5 :1018). `None` when a Commit ended the transaction since `mark` (the log is
     /// incomplete: main's path stays).
-    fn written_tables(&self, mark: WriteLogMark) -> Option<Vec<u32>> {
+    pub(super) fn written_tables(&self, mark: WriteLogMark) -> Option<Vec<u32>> {
         let writes: &[TxWrite] = self.tx.writes_since(mark)?;
         let mut tables: Vec<u32> = writes
             .iter()
@@ -44,7 +44,7 @@ impl Session {
     }
 
     /// The one part of `host` that shows a table of `tables`, when the host is a measured one: a top-level Card, ListPlus or
-    /// Worksheet with exactly one visible part, that part a ListPart on a stored (not temporary) table, standing on a row that
+    /// Worksheet with exactly one part, a visible one, that part a ListPart on a stored (not temporary) table, standing on a row that
     /// holds no edit, declaring OnAfterGetRecord and OnAfterGetCurrRecord and neither OnFindRecord nor OnNextRecord, with no
     /// page extension and no subscriber.
     fn reload_shape(&mut self, host: &St, tables: &[u32]) -> Result<Option<(usize, St)>, Signal> {
@@ -52,45 +52,48 @@ impl Session {
             let h = host.borrow();
             h.parts.iter().chain(h.hidden_parts.iter()).cloned().collect()
         };
-        let mut visible = Vec::new();
-        for (i, c) in all {
-            if self.control_visible(host, i)? {
-                visible.push((i, c));
-            }
-        }
-        let facts = &self.engine.object_facts;
-        let h = host.borrow();
-        let host_type = &facts[h.object as usize].page_type;
-        let measured_host = h.host.is_none()
-            && h.open
-            && matches!(
-                host_type,
-                Some(al_ir::PageType::Card | al_ir::PageType::ListPlus | al_ir::PageType::Worksheet)
-            );
-        let [(idx, child)] = visible.as_slice() else {
+        // A host with a second part, shown or hidden, is a two-part host (`reload_two_parts`).
+        let [(idx, child)] = all.as_slice() else {
             return Ok(None);
         };
-        let others = visible.len();
-        let o = child.borrow().object as usize;
-        let engine = self.engine();
-        let page = page_of(&engine, child);
-        let list_part = matches!(&facts[o].page_type, Some(al_ir::PageType::Other(t)) if t == "listpart");
-        if !self.has_source(child) {
+        if !self.control_visible(host, *idx)? {
             return Ok(None);
         }
+        let measured_host = {
+            let h = host.borrow();
+            h.host.is_none()
+                && h.open
+                && matches!(
+                    self.engine.object_facts[h.object as usize].page_type,
+                    Some(al_ir::PageType::Card | al_ir::PageType::ListPlus | al_ir::PageType::Worksheet)
+                )
+        };
+        let Some(table_object) = self.listpart_shape(child)? else {
+            return Ok(None);
+        };
+        let shape = measured_host && self.declares(child, "onaftergetrecord") && self.declares(child, "onaftergetcurrrecord");
+        Ok((shape && tables.contains(&table_object)).then(|| (*idx, child.clone())))
+    }
+
+    /// The source table object of part `child` when it is a measured part of either rule: an open ListPart on a stored (not
+    /// temporary) table, standing on a row that holds no edit, with neither OnFindRecord nor OnNextRecord, no page extension and
+    /// no subscriber.
+    pub(super) fn listpart_shape(&mut self, child: &St) -> Result<Option<u32>, Signal> {
+        let engine = self.engine();
+        let o = child.borrow().object as usize;
+        let list_part = matches!(&self.engine.object_facts[o].page_type, Some(al_ir::PageType::Other(t)) if t == "listpart");
+        if !list_part || !self.has_source(child) {
+            return Ok(None);
+        }
+        let page = page_of(&engine, child);
         let c = child.borrow();
         let rec = self.page_rec(child);
         let r = rec.borrow();
-        let shape = measured_host
-            && others == 1
-            && list_part
-            && c.open
+        let shape = c.open
             && !r.temporary
             && c.cursor == Cursor::Row
             && !c.draft
             && !c.dirty
-            && self.declares(child, "onaftergetrecord")
-            && self.declares(child, "onaftergetcurrrecord")
             && !self.declares(child, "onfindrecord")
             && !self.declares(child, "onnextrecord")
             && page.extensions.is_empty()
@@ -98,7 +101,7 @@ impl Session {
         let Some(def) = self.engine.tables[r.table as usize].as_ref() else {
             return Ok(None);
         };
-        Ok((shape && tables.contains(&def.object)).then(|| (*idx, child.clone())))
+        Ok(shape.then_some(def.object))
     }
 
     /// After a SetValue of a control of top-level `host` validated without an error and without `CurrPage.SaveRecord`: the part
@@ -112,7 +115,7 @@ impl Session {
         let Some(tables) = self.written_tables(mark) else {
             return Ok(());
         };
-        if tables.is_empty() {
+        if tables.is_empty() || self.reload_two_parts(host, &tables, update_asked)? {
             return Ok(());
         }
         let Some((idx, child)) = self.reload_shape(host, &tables)? else {

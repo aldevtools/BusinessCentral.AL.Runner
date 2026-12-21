@@ -479,6 +479,8 @@ impl Session {
     }
 
     fn sync_parts_with(&mut self, st: &St, how: Sync) -> Result<(), Signal> {
+        // Every part reads its rows now, so the reload a drilldown's Update left (`part_reload_two_parts.rs`) is done.
+        st.borrow_mut().part_pass.deferred = false;
         let engine = self.engine();
         let page = page_of(&engine, st);
         let opening = how == Sync::Open;
@@ -2279,6 +2281,10 @@ impl Session {
         field_read: bool,
         args: &[Value],
     ) -> Result<(), Signal> {
+        let host_of = child.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
+        if let Some(host) = &host_of {
+            self.run_deferred_part_pass(host)?;
+        }
         self.refuse_row_access_on_part_left_by_its_view(child, m, target, field_read)?;
         if let (PageMethod::SetValue, Some(target)) = (m, target) {
             self.note_test_write_on_part(child, target, args)?;
@@ -2326,7 +2332,7 @@ impl Session {
         if self.engine.object_facts[o].page_type != Some(al_ir::PageType::Document) || other_reached {
             // The host's validate wrote the part's rows and the part reloaded: nothing is saved by this read, as the
             // reload re-read the rows already (matrix cells A, B, Doc3, LP2, WS2).
-            if child.borrow().reloaded_by_host_write {
+            if child.borrow().host_write_served {
                 return Ok(());
             }
             return unsupported(

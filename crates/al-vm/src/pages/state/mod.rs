@@ -7,7 +7,7 @@
 //! out of a value this code owns with `into_st`, and build a value with `page_value` (one new reference, as
 //! `Value::TestPage(st.clone())` was).
 //!
-//! The test client's state of one page (`PageState`, 283 fields, `Default`; `PageState::closed` names
+//! The test client's state of one page (`PageState`, 284 fields, `Default`; `PageState::closed` names
 //! only the starting values that are not the default), its helper types (`PageMode`, `LookupKind`
 //! (what put the page into lookup mode), `WindowRow`, `Cursor`, `ReadBackwards`, `ControlRef`,
 //! `ControlTarget`) and the bridge to the handles in a `Value` (ADR-072 decision 3; moved here from
@@ -24,6 +24,7 @@ mod lookup_left;
 mod mode_actions;
 mod open_read_asks;
 mod part_kept_view;
+mod part_pass;
 mod refresh;
 mod row_keyed;
 mod stages;
@@ -37,6 +38,7 @@ pub use lookup_left::LookupLeft;
 pub use mode_actions::{EarlierOpen, ModeActions};
 pub use open_read_asks::OpenReadAsks;
 pub use part_kept_view::{KeptPartView, PartKeptView};
+pub use part_pass::PartPass;
 pub use refresh::{RefreshRequest, TakenRefresh};
 pub use row_keyed::{RowKeyed, same_key};
 pub use stages::{ActionSaveCaptions, ChainRefill, HeldAbove, ModalRun, PreviousOnTopRow, ReadUpFromLast, UnreadEdges};
@@ -1052,8 +1054,11 @@ pub struct PageState {
     pub shows_sibling_save: Option<Vec<Value>>,
     /// A part: a TestPart call or a call on one of its fields reached it since its host opened.
     pub part_accessed: bool,
-    /// A part: its host's field validate wrote its table and the part reloaded (`part_reload_on_write.rs`).
-    pub reloaded_by_host_write: bool,
+    /// A part: its host's field validate was served by the part reload (`part_reload_on_write.rs`); a first field read on it
+    /// saves nothing.
+    pub host_write_served: bool,
+    /// A host with two parts: the drilldown that showed its second part and the reload it left (`state/part_pass.rs`).
+    pub part_pass: PartPass,
     /// A host that is a new, unsaved record while a part linked by a field shows rows of the blank key: only Close, OK, New()
     /// and a read of a host field are pinned for it, and a part field read or First that inserts it (pages/
     /// corpus:"LT DL Tests" QH_BlankRows_*).
