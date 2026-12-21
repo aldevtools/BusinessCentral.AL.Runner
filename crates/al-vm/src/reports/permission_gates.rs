@@ -9,13 +9,14 @@
 //!   refusal there. The lowered arm above serves on every supported major. Round 10 (`"LT RIT Twin10 Tests"`) widened the item
 //!   structures, the request pages and the dropped result of an RDLC report, the ProcessingOnly report without an item, the first use of a
 //!   variable by a procedure and the RecordRef's state. The method attribute of cell 28 is refused (`MethodState::Attribute`). The bodies of the
-//!   triggers and procedures are not read: an unlowered session has no permission check (the entry's third clause).
+//!   triggers and procedures are not read except OnInitReport (`init_body`: empty or the logging call of the cells): an unlowered session has no permission check (the entry's third clause).
 //!
 //! Every served start carries the assumption `report-inherent-permissions-execute`. The checks no start form changes run in
 //! `report_admission`, before OnInitReport, so a `CurrReport.Quit` there cannot skip them.
 
 use super::*;
 use crate::permissions::Verdict;
+mod init_body;
 mod report_features;
 mod twin_forms;
 use crate::state::VariablePhase;
@@ -480,17 +481,26 @@ impl Session {
     /// declaring report is on the stack is no cell's (X, E and B equal N in every Twin10 cell, none of which changes a set from a body), so
     /// it is refused, whatever code on the stack changes it.
     pub(crate) fn report_changes_sets_refused(&self) -> Result<(), Signal> {
-        match self
-            .frames
-            .iter()
-            .find(|&&o| self.report_inherent(o) != ReportInherent::Absent)
-        {
-            Some(&object) => Err(Signal::unsupported(format!(
+        match self.frames.iter().find_map(|&o| self.declaring_report_of(o)) {
+            Some(report) => Err(Signal::unsupported(format!(
                 "Report \"{}\": a permission set is changed while the report runs, which no cell measured",
-                self.engine.program.objects.heads()[object].name
+                self.engine.program.objects.heads()[report].name
             ))),
             None => Ok(()),
         }
+    }
+
+    /// The declaring report whose code `object` is: the report itself, or a reportextension of it. Another object kind with either
+    /// property (a codeunit, a table, a page) is no report: main runs it, a set it changes included (`permission_writes.rs`,
+    /// `ObjectAndIndirectInherentPermissions`).
+    fn declaring_report_of(&self, object: usize) -> Option<usize> {
+        let head = &self.engine.program.objects.heads()[object];
+        let report = match head.kind {
+            ir::ObjKind::Report => object,
+            ir::ObjKind::ReportExtension => head.report_ext_base?,
+            _ => return None,
+        };
+        (self.report_inherent(report) != ReportInherent::Absent).then_some(report)
     }
 
     /// Whether the session's permissions are lowered now (not the `Born` stamp of the variable). The runner's shadow set is not a
@@ -701,7 +711,7 @@ impl Session {
 
     /// The admission before the first trigger of the report, whichever start reaches it (`CurrReport.Quit` in OnInitReport returns before
     /// the start gate). Lowered: the checks of every start form, and the denial of a report outside the 2075 shape. Unlowered: the twin
-    /// cells' reports have an OnInitReport that is empty, that logs, or that logs and then calls `CurrReport.Quit`, so an OnInitReport reached
+    /// cells' reports have an OnInitReport that is empty or one logging call (`init_body`; `covered` refuses every other body, a `Quit` too), so an OnInitReport reached
     /// by a start no gate admitted is main's refusal.
     pub(super) fn report_admission(&mut self, object: usize, routine: Option<usize>) -> Result<(), Signal> {
         if self.report_inherent(object) == ReportInherent::Absent {

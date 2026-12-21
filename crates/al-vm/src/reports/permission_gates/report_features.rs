@@ -8,12 +8,18 @@
 //! a combined cell (FCB; R4 and C2 for SaveAs; P1, P4 and C1 for Run) or on the chain of measured shapes (CLAUDE.md rule 3); a feature
 //! without a cell refuses.
 //!
-//! Bodies are not read, except the one walk of `quit_unmeasured`. The cells ran each kind of effect in each trigger and procedure of an
-//! unlowered session, where the property adds no permission check to anything a body does: OnPreReport writes with and without `Commit`
-//! (G2_11 :3377-:3647), OnPostReport with a codeunit call, a read, a write and an error (G2_11b1 to b4 :3677-:3887), the three item
-//! triggers (G2_11e :4100-:4190), a reportextension (G2_11d :4010-:4070), and ProcessingOnly bodies that delete, read a query, call an
-//! interface with `Insert(true)`, show a message and ask a Confirm (G5_22 to G5_27 :2963-:3153); in every cell X, E and B equal N. A form
-//! that would run a request page trigger (`Run(Id, true)`) is no start form of the gate (`Call::of_run`).
+//! Bodies are not read, except `init_body::measured` (OnInitReport) and the one walk of `quit_unmeasured`. The cells ran these effects
+//! in an unlowered session, where the property adds no permission check to anything a body does, and in every one X, E and B equal N:
+//! - OnPreReport (G2_11 and G2_11a :3377-:3667 of Twin10): a log call, an Insert, a Modify and a Delete of a table with and without
+//!   `Commit`, and an error raised after them; G5_22 to G5_27 (:2963-:3153): OnPreReport and OnPostReport alone or both, in
+//!   ProcessingOnly bodies that delete, read a query, call an interface with `Insert(true)`, show a message and ask a Confirm.
+//! - OnPostReport (G2_11b1 to b4 :3677-:3887): a codeunit call, a read, a write and an error.
+//! - the three item triggers (G2_11e :4100-:4190) and a reportextension's OnPreReport and column (G2_11d :4010-:4070).
+//! - OnInitReport: empty, one call `Log.Add('init')` of a codeunit that appends to a global Text, and that call followed by
+//!   `CurrReport.Quit()`. No cell read another table, wrote or raised an error there, so such a body keeps main's refusal
+//!   (`init_body`); a `Quit` keeps it too (`quit_unmeasured`).
+//!
+//! A form that would run a request page trigger (`Run(Id, true)`) is no start form of the gate (`Call::of_run`).
 
 use super::twin_forms::Page;
 use al_ir as ir;
@@ -114,6 +120,11 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Covered, 
     if r.on_pre_rendering.is_some() {
         return Err("OnPreRendering");
     }
+    if r.on_init
+        .is_some_and(|init| !super::init_body::measured(objects, object, init))
+    {
+        return Err("an OnInitReport body no cell ran");
+    }
     if quit_unmeasured(engine, object) {
         return Err("CurrReport.Quit where no cell measured it");
     }
@@ -142,6 +153,11 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Covered, 
     };
     if !shape_ok {
         return Err("a data item shape no cell has");
+    }
+    // A public procedure of a ProcessingOnly report: P2, C1 and Twin10 P2 ran it on reports without a data item. A report with a
+    // public procedure and an item has no cell, whatever the number of its items.
+    if po && public_procedure && !r.items.is_empty() {
+        return Err("a public procedure of a ProcessingOnly report with a data item");
     }
     // No data item at all: the Pin cells (ProcessingOnly, OnPreReport), P1 to P3 (a procedure, OnPostReport, a request page with one field)
     // and G5_22 to G5_27 (:2963-:3153: OnPreReport and OnPostReport, each alone or both, no request page).
@@ -246,7 +262,6 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Covered, 
             || public_procedure
             || stated("permissions")
             || request_filter
-            || r.items.len() > 2
             || page_triggers_close
             || (r.items.is_empty() && (r.on_post.is_some() || r.has_request_page)));
     // A local procedure is the one feature of round 6 that a cell ran under `Run(Id, false)` of a report with a rendering section (G2_11 RN).
@@ -280,7 +295,6 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Covered, 
         let others = local_procedure
             || stated("permissions")
             || request_filter
-            || r.items.len() > 2
             || page_triggers_close
             || r.has_request_page
             || r.on_post.is_some();

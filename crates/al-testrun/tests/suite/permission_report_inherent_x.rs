@@ -2029,10 +2029,8 @@ report 51619 "RX SelfLog"
     ProcessingOnly = true;
     UseRequestPage = false;
     InherentPermissions = X;
-    dataset { dataitem(Row; "RX Row") { } }
     procedure Touch(Dummy: Boolean) begin end;
     procedure Again(Dummy: Boolean) begin Report.Run(Report::"RX SelfLog"); end;
-    trigger OnInitReport() var Log: Record "RX Log"; begin Log.Name := 'init'; if Log.Insert() then; end;
     trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'pre'; Log.Insert(); end;
 }
 report 51621 "RX SelfTrig"
@@ -2058,8 +2056,8 @@ report 51623 "RX SelfProcHelper"
     ProcessingOnly = true;
     UseRequestPage = false;
     InherentPermissions = X;
-    dataset { dataitem(Row; "RX Row") { } }
     procedure ViaHelper(Dummy: Boolean) var Back: Codeunit "RX SelfHelper"; begin Back.Go(2); end;
+    trigger OnPreReport() begin end;
 }
 codeunit 51680 "RX SelfHelper"
 {
@@ -2078,7 +2076,6 @@ report 51620 "RX SelfPlain"
     ProcessingOnly = true;
     UseRequestPage = false;
     InherentPermissions = X;
-    dataset { dataitem(Row; "RX Row") { } }
     procedure Touch(Dummy: Boolean) begin end;
     procedure Again(Dummy: Boolean) begin Report.Run(Report::"RX SelfPlain"); end;
     trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'pre'; Log.Insert(); end;

@@ -775,3 +775,24 @@ codeunit 54320 "ML Tests"
         );
     }
 }
+
+/// Only a report is a declaring report here: a codeunit, a table or a page with `InherentPermissions = X` on the stack that assigns or
+/// clears a set runs, as on main (`permission_writes.rs`, `ObjectAndIndirectInherentPermissions`).
+#[test]
+fn a_set_changed_under_a_codeunit_with_inherent_permissions_runs() {
+    let app = r#"
+dotnet { assembly("Microsoft.Dynamics.Nav.PermissionTestHelper") {
+  type("Microsoft.Dynamics.Nav.Runtime.PermissionTestHelper"; "PermissionTestHelper") { } } }
+codeunit 54350 "MC Inherent" { InherentPermissions = X;
+  procedure Change() var M: Codeunit "Permissions Mock"; H: DotNet PermissionTestHelper;
+  begin M.Start(); M.SetExactPermissionSet('PX R'); M.Stop(); H := H.PermissionTestHelper(); H.Clear(); H.Dispose(); end; }
+codeunit 54351 "MC Tests"
+{
+    Subtype = Test; TestPermissions = Disabled;
+    [Test] procedure CodeunitChangesASet() var C: Codeunit "MC Inherent"; begin C.Change(); end;
+}
+"#;
+    let rt = run_app(app);
+    let o = &result(&rt, "CodeunitChangesASet").outcome;
+    assert_eq!(*o, Outcome::Pass, "{o:?}");
+}
