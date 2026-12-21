@@ -56,7 +56,7 @@ fn after(routine: &str) -> (Session, Baseline) {
 #[test]
 fn a_delete_after_numbers_were_taken_leaves_only_the_changed_names_unfollowed() {
     let (s, mut b) = after("TakeAndDelete");
-    let Some(Err(names)) = s.carry_numbers_taken(&mut b) else {
+    let Some(Err(names)) = s.carry_numbers_taken(&mut b, None) else {
         panic!("a Delete after numbers were taken is not followed");
     };
     let named = |n: &str| names.iter().any(|(_, name)| name == n);
@@ -70,5 +70,5 @@ fn a_delete_after_numbers_were_taken_leaves_only_the_changed_names_unfollowed() 
 #[test]
 fn numbers_taken_alone_are_followed() {
     let (s, mut b) = after("TakeOnly");
-    assert!(matches!(s.carry_numbers_taken(&mut b), Some(Ok(()))));
+    assert!(matches!(s.carry_numbers_taken(&mut b, None), Some(Ok(()))));
 }
