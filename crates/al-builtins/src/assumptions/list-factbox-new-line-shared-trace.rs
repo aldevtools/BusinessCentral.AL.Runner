@@ -5,7 +5,7 @@ ListFactboxNewLineSharedTrace => {
     probe: "Corpus PR 2278 (merged on corpus master, not yet in the pin), tests/al-language/objects/page/properties/subpagelink/LTFBLog.Codeunit.al, codeunit 97054 \"LT FB Tests\", every test whose pages log through the shared trace. No case turns the trace's Boolean on (WriteTable(true)): the shared trace with it on is a shape no probe measures.",
     awaiting: Awaiting {
         issues: &[11008],
-        cases: &[r#"corpus-pr2278:"LT FB Tests""#],
+        cases: &[r#"corpus-pr2278:"LT FB Tests""#, r#"corpus-pr2278:"SH Trace""#],
         since: "2026-12-20",
     },
 }
