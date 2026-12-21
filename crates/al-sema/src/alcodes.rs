@@ -130,7 +130,7 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     ),
     (
         "AL0383",
-        "a SubPageLink const(Name) on an Enum field of the part's table that names no value of the enum, an enum of the workspace no extension adds to (case 2277)",
+        "a bare, double-quoted or bare-number name that an Option or Enum field lacks, in a const(..) or filter(..) operand of a SubPageLink, a CalcFormula where-condition and a TableRelation if- or where-condition (cases 2277, 3109, corpus pull request 2416 cases 5764 and 5765; an Option ordinal past the last member or below 0; an Enum ordinal never; a single-quoted operand never; an enum of the workspace no extension adds to; a where-condition on the table the relation binds, as lowering binds it) (check/option_values.rs, measured with alc 16.2, 17.0 and 18.0)",
     ),
     (
         "AL0335",
