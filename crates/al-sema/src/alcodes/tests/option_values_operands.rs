@@ -1,6 +1,6 @@
 //! Fix round 1 of al-runner pull request 11032: how each operand of a `const(..)` or `filter(..)` is read, and which table a
-//! `TableRelation` where-condition binds. Every cell was measured with each supported compiler on its own symbols (alc 16.2
-//! with BC 27.5, alc 17.0 with BC 28.5, alc 18.0 with BC 29.0): the three gave the same answer for every cell, and the five
+//! `TableRelation` where-condition binds. Every cell was measured with alc 30 on the symbols of BC 27.5, 28.5 and 29.0 (the
+//! single-quoted `const` cells also with alc 16.2, 17.0 and 18.0): all gave the same answer for every cell, and the five
 //! places (SubPageLink, CalcFormula, TableRelation if and where) gave the same answer per cell. The accepted cells are the
 //! neighbor app `tests/neighbors/fix-11027-al0383`.
 
@@ -40,8 +40,56 @@ fn quotes_keep_a_separator_inside_one_operand() {
     all_places("Option", OPT, "filter(\"A..Z\")", &[bad("A..Z")]);
     all_places("Option", OPT, "filter(A|\"B|Z\"|C)", &[bad("B|Z")]);
     all_places("Option", OPT, "filter(\"A\"..\"Z\")", &[bad("Z")]);
-    // A single-quoted `const` is no name (alc: AL0204, not AL0383).
-    all_places("Option", OPT, "const('Z')", &[]);
+}
+
+fn al0204(ty: &str) -> String {
+    format!("AL0204: Field type {ty} is not convertible to field type Text.")
+}
+
+// A single-quoted `const` is a text literal, so alc gives AL0204 whatever it holds, in all five places, for an option and for an
+// enum, on 27.5, 28.5 and 29.0 (local runs with alc 30, and with alc 16.2, 17.0 and 18.0 of BC 27, 28, 29; the same cells with `filter` are accepted).
+// Main reported AL0383 for the absent bare name on a `SubPageLink` enum field: the code differs, the app is refused as before.
+#[test]
+fn a_single_quoted_const_is_al0204_in_every_place() {
+    for rhs in [
+        "const('Z')",
+        "const('A')",
+        "const('1')",
+        "const('')",
+        "const('A B')",
+        "const( 'Z' )",
+        "const('A|Z')",
+    ] {
+        all_places("Option", OPT, rhs, &[al0204("Option")]);
+        for place in PLACES {
+            assert_eq!(on_enum(place, rhs, &[]), [al0204("Plain Enum")], "{place}: {rhs}");
+        }
+    }
+    all_places("Option", "OptionMembers = ,A,B;", "const('')", &[al0204("Option")]);
+    all_places(
+        "Option",
+        "OptionMembers = \" \",A,B;",
+        "const(' ')",
+        &[al0204("Option")],
+    );
+}
+
+// Not measured, so main's answer stays: a single-quoted `const` on an enum that an extension adds to or on a field of another type,
+// and a `const` that is not one whole literal.
+#[test]
+fn a_single_quoted_const_outside_the_measured_shapes_is_left_alone() {
+    let ext = "enumextension 50102 PlainExt extends \"Plain Enum\" { value(2; Ext) { } }";
+    for place in PLACES {
+        assert_eq!(on_enum(place, "const('Z')", &[ext]), Vec::<String>::new(), "{place}");
+    }
+    for place in PLACES {
+        for rhs in ["const('Z')", "const('A')"] {
+            assert_eq!(run(place, "Text[30]", "", rhs), Vec::<String>::new(), "{place}: {rhs}");
+            assert_eq!(run(place, "Integer", "", rhs), Vec::<String>::new(), "{place}: {rhs}");
+        }
+    }
+    all_places("Option", OPT, "const('it''s')", &[]);
+    all_places("Option", OPT, "const('Z)", &[]);
 }
 
 // A character that is wider than one byte may sit anywhere: no slice of the text by byte count. Byte 10 is inside a character

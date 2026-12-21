@@ -1,7 +1,8 @@
 //! al-runner issue 11027: AL0383 (and AL0132 for a qualified enum value) for a `const(..)` or `filter(..)` that names an
 //! option or enum value the field does not have, in every place that names one: a `SubPageLink`, a `CalcFormula`
 //! where-condition and a `TableRelation` if-condition or where-condition. Every cell was measured with alc 30 on the symbols
-//! of BC 27.5, 28.5 and 29.0 (same answer on the three; handed-off table in `al0383-11027.md`); the corpus pins SubPageLink
+//! of BC 27.5, 28.5 and 29.0 and with alc 16.2, 17.0 and 18.0 (own compiler of BC 27, 28, 29): same answer on all of them, table in the
+//! pull request body; the corpus pins SubPageLink
 //! (must-not-compile 2276, 2277), CalcFormula (3109) and TableRelation if (corpus pull request 2416, cases 5764 and 5765).
 //! These tests pin where each shape is refused and which shapes stay accepted.
 
@@ -19,7 +20,7 @@ pub(super) fn findings(files: &[&str]) -> Vec<String> {
     let mut v: Vec<String> = r
         .diagnostics
         .iter()
-        .filter(|d| d.code == "AL0383" || d.code == "AL0132")
+        .filter(|d| d.code == "AL0383" || d.code == "AL0132" || d.code == "AL0204")
         .map(|d| format!("{}: {}", d.code, d.message))
         .collect();
     v.sort();
