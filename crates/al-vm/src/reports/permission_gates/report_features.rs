@@ -547,12 +547,15 @@ fn po_request_page_unshown(o: &ir::Object, r: &ir::Report) -> bool {
         && controls.iter().all(field_ok)
 }
 
-/// The structures that only the Twin10 cells (corpus PR 2136 round 10) ran with the result used: more than two items, two link pairs, a
-/// `DataItemLinkReference`, an `order(` or Text `filter(` view, a nested temporary item over its parent's own table (G5_20 :2753-:2803), or
-/// two top-level items over one table (C2's pair is over two tables). Their dropped-result forms have no cell.
+/// The structures that only the Twin10 cells (corpus PR 2136 round 10) ran with the result used: two link pairs, a
+/// `DataItemLinkReference` (every chain, fan and mix of linked items, G1_S4 to G1_S10), an `order(` or Text `filter(` view, a nested
+/// temporary item over its parent's own table (G5_20 :2753-:2803), two top-level items over one table (C2's pair is over two tables) and
+/// several nested temporary items under one parent (G1_S9 :2033). Their dropped-result forms have no cell. The structures a cell ran with the
+/// result dropped are one item (S1 :25594, R9 :25723), a top-level item and a temporary top-level item over another table (R8 :25859) and
+/// R4's top-level item with one nested temporary item (Twin10 G3_12 :2153); no item count decides.
 fn used_only_structure(engine: &crate::Engine, r: &ir::Report) -> bool {
-    r.items.len() > 2
-        || r.items.iter().any(|i| i.link.len() > 1 || round10_view(engine, i))
+    let temporary = |i: &ir::ReportItem| i.stated_properties.iter().any(|p| p == "usetemporary");
+    r.items.iter().any(|i| i.link.len() > 1 || round10_view(engine, i))
         || r.items.iter().enumerate().any(|(k, i)| {
             i.parent
                 .is_some_and(|p| i.link.is_empty() && r.items[p].table == i.table && k > p)
@@ -564,6 +567,9 @@ fn used_only_structure(engine: &crate::Engine, r: &ir::Report) -> bool {
             .iter()
             .enumerate()
             .any(|(n, i)| i.parent.is_none() && r.items[..n].iter().any(|j| j.parent.is_none() && j.table == i.table))
+        || r.items.iter().enumerate().any(|(n, i)| {
+            i.parent.is_some() && temporary(i) && r.items[..n].iter().any(|j| j.parent == i.parent && temporary(j))
+        })
 }
 
 /// Whether an item's view says what only the cells of round 10 ran with the result used: `order(` (G5_19 :2693) or a `filter(` on a field
