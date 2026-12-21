@@ -548,6 +548,260 @@ page 50551 "PLS Page IntoSourceOn"
     var Log: Codeunit "PLS Log IntoSourceOn";
 }
 
+codeunit 50560 "PLS Publisher"
+{
+    [IntegrationEvent(false, false)]
+    procedure OnLogToTable(On: Boolean)
+    begin
+    end;
+    procedure Raise(On: Boolean)
+    begin
+        OnLogToTable(On);
+    end;
+}
+
+codeunit 50561 "PLS Log Subscriber"
+{
+    SingleInstance = true;
+    var Lines: List of [Text]; AlsoToTable: Boolean;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"PLS Publisher", 'OnLogToTable', '', false, false)]
+    local procedure OnLogToTable(On: Boolean)
+    begin
+        AlsoToTable := On;
+    end;
+    procedure Add(Line: Text)
+    var Entry: Record "PLS Entry";
+    begin
+        Lines.Add(Line);
+        if AlsoToTable then begin
+            Entry.Line := CopyStr(Line, 1, 250);
+            Entry.Insert();
+        end;
+    end;
+    procedure Take() Result: Text
+    var L: Text;
+    begin
+        foreach L in Lines do Result += L + ' '; Clear(Lines);
+    end;
+}
+
+page 50562 "PLS Log Subscriber Page"
+{
+    PageType = NavigatePage;
+    SourceTable = "PLS Numbered";
+    layout { area(Content) { field(KeyCtl; Rec.No) { ApplicationArea = All; } } }
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec.No := 1;
+        Rec.Insert();
+    end;
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+        Log.Add('N');
+    end;
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('C:' + Format(Rec.No));
+    end;
+    var Log: Codeunit "PLS Log Subscriber";
+}
+
+codeunit 50563 "PLS Log ChangedParam"
+{
+    SingleInstance = true;
+    var Lines: List of [Text]; AlsoToTable: Boolean;
+    procedure WriteTable(On: Boolean)
+    begin
+        On := true;
+        AlsoToTable := On;
+    end;
+    procedure Add(Line: Text)
+    var Entry: Record "PLS Entry";
+    begin
+        Lines.Add(Line);
+        if AlsoToTable then begin
+            Entry.Line := CopyStr(Line, 1, 250);
+            Entry.Insert();
+        end;
+    end;
+    procedure Take() Result: Text
+    var L: Text;
+    begin
+        foreach L in Lines do Result += L + ' '; Clear(Lines);
+    end;
+}
+
+page 50564 "PLS Log ChangedParam Page"
+{
+    PageType = NavigatePage;
+    SourceTable = "PLS Numbered";
+    layout { area(Content) { field(KeyCtl; Rec.No) { ApplicationArea = All; } } }
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec.No := 1;
+        Rec.Insert();
+    end;
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+        Log.Add('N');
+    end;
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('C:' + Format(Rec.No));
+    end;
+    var Log: Codeunit "PLS Log ChangedParam";
+}
+
+codeunit 50565 "PLS Log VarHelper"
+{
+    SingleInstance = true;
+    var Lines: List of [Text]; AlsoToTable: Boolean;
+    procedure WriteTable(On: Boolean)
+    begin
+        Force(On);
+        AlsoToTable := On;
+    end;
+    local procedure Force(var B: Boolean)
+    begin
+        B := true;
+    end;
+    procedure Add(Line: Text)
+    var Entry: Record "PLS Entry";
+    begin
+        Lines.Add(Line);
+        if AlsoToTable then begin
+            Entry.Line := CopyStr(Line, 1, 250);
+            Entry.Insert();
+        end;
+    end;
+    procedure Take() Result: Text
+    var L: Text;
+    begin
+        foreach L in Lines do Result += L + ' '; Clear(Lines);
+    end;
+}
+
+page 50566 "PLS Log VarHelper Page"
+{
+    PageType = NavigatePage;
+    SourceTable = "PLS Numbered";
+    layout { area(Content) { field(KeyCtl; Rec.No) { ApplicationArea = All; } } }
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec.No := 1;
+        Rec.Insert();
+    end;
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+        Log.Add('N');
+    end;
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('C:' + Format(Rec.No));
+    end;
+    var Log: Codeunit "PLS Log VarHelper";
+}
+
+codeunit 50567 "PLS Log Negated"
+{
+    SingleInstance = true;
+    var Lines: List of [Text]; AlsoToTable: Boolean;
+    procedure WriteTable(On: Boolean)
+    begin
+        On := not On;
+        AlsoToTable := On;
+    end;
+    procedure Add(Line: Text)
+    var Entry: Record "PLS Entry";
+    begin
+        Lines.Add(Line);
+        if AlsoToTable then begin
+            Entry.Line := CopyStr(Line, 1, 250);
+            Entry.Insert();
+        end;
+    end;
+    procedure Take() Result: Text
+    var L: Text;
+    begin
+        foreach L in Lines do Result += L + ' '; Clear(Lines);
+    end;
+}
+
+page 50568 "PLS Log Negated Page"
+{
+    PageType = NavigatePage;
+    SourceTable = "PLS Numbered";
+    layout { area(Content) { field(KeyCtl; Rec.No) { ApplicationArea = All; } } }
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec.No := 1;
+        Rec.Insert();
+    end;
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+        Log.Add('N');
+    end;
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('C:' + Format(Rec.No));
+    end;
+    var Log: Codeunit "PLS Log Negated";
+}
+
+codeunit 50569 "PLS Log Indirect"
+{
+    SingleInstance = true;
+    var Lines: List of [Text]; AlsoToTable: Boolean;
+    procedure WriteTable(On: Boolean)
+    begin
+        AlsoToTable := On;
+    end;
+    procedure Forward(On: Boolean)
+    begin
+        WriteTable(On);
+    end;
+    procedure Add(Line: Text)
+    var Entry: Record "PLS Entry";
+    begin
+        Lines.Add(Line);
+        if AlsoToTable then begin
+            Entry.Line := CopyStr(Line, 1, 250);
+            Entry.Insert();
+        end;
+    end;
+    procedure Take() Result: Text
+    var L: Text;
+    begin
+        foreach L in Lines do Result += L + ' '; Clear(Lines);
+    end;
+}
+
+page 50570 "PLS Log Indirect Page"
+{
+    PageType = NavigatePage;
+    SourceTable = "PLS Numbered";
+    layout { area(Content) { field(KeyCtl; Rec.No) { ApplicationArea = All; } } }
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec.No := 1;
+        Rec.Insert();
+    end;
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+        Log.Add('N');
+    end;
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('C:' + Format(Rec.No));
+    end;
+    var Log: Codeunit "PLS Log Indirect";
+}
+
 codeunit 50598 "PLS Tests"
 {
     Subtype = Test;
@@ -764,6 +1018,98 @@ codeunit 50598 "PLS Tests"
         Log.Take();
         P.OpenNew();
         Got := Log.Take();
+        if Got <> 'C:1 ' then Error('open log [%1]', Got);
+    end;
+    [Test]
+    procedure Log_SubscriberSetterOn()
+    var
+        P: TestPage "PLS Log Subscriber Page";
+        R: Record "PLS Numbered";
+        E: Record "PLS Entry";
+        Log: Codeunit "PLS Log Subscriber";
+        Pub: Codeunit "PLS Publisher";
+        Got: Text;
+    begin
+        R.DeleteAll();
+        E.DeleteAll();
+        Log.Take();
+        Pub.Raise(true);
+        P.OpenNew();
+        Got := Log.Take();
+        Pub.Raise(false);
+        if Got <> 'C:1 ' then Error('open log [%1]', Got);
+    end;
+
+    [Test]
+    procedure Log_ChangedParameterOn()
+    var
+        P: TestPage "PLS Log ChangedParam Page";
+        R: Record "PLS Numbered";
+        E: Record "PLS Entry";
+        Log: Codeunit "PLS Log ChangedParam";
+        Got: Text;
+    begin
+        R.DeleteAll();
+        E.DeleteAll();
+        Log.Take();
+        Log.WriteTable(false);
+        P.OpenNew();
+        Got := Log.Take();
+        if Got <> 'C:1 ' then Error('open log [%1]', Got);
+    end;
+
+    [Test]
+    procedure Log_VarHelperOn()
+    var
+        P: TestPage "PLS Log VarHelper Page";
+        R: Record "PLS Numbered";
+        E: Record "PLS Entry";
+        Log: Codeunit "PLS Log VarHelper";
+        Got: Text;
+    begin
+        R.DeleteAll();
+        E.DeleteAll();
+        Log.Take();
+        Log.WriteTable(false);
+        P.OpenNew();
+        Got := Log.Take();
+        if Got <> 'C:1 ' then Error('open log [%1]', Got);
+    end;
+
+    [Test]
+    procedure Log_NegatedParameterOn()
+    var
+        P: TestPage "PLS Log Negated Page";
+        R: Record "PLS Numbered";
+        E: Record "PLS Entry";
+        Log: Codeunit "PLS Log Negated";
+        Got: Text;
+    begin
+        R.DeleteAll();
+        E.DeleteAll();
+        Log.Take();
+        Log.WriteTable(false);
+        P.OpenNew();
+        Got := Log.Take();
+        if Got <> 'C:1 ' then Error('open log [%1]', Got);
+    end;
+
+    [Test]
+    procedure Log_ForwardedSetterOn()
+    var
+        P: TestPage "PLS Log Indirect Page";
+        R: Record "PLS Numbered";
+        E: Record "PLS Entry";
+        Log: Codeunit "PLS Log Indirect";
+        Got: Text;
+    begin
+        R.DeleteAll();
+        E.DeleteAll();
+        Log.Take();
+        Log.Forward(true);
+        P.OpenNew();
+        Got := Log.Take();
+        Log.Forward(false);
         if Got <> 'C:1 ' then Error('open log [%1]', Got);
     end;
 }

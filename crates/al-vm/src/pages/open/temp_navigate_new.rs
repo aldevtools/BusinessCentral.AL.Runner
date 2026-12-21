@@ -406,7 +406,7 @@ fn inserts_rows(stmts: &[&ir::Stmt], rec: usize, nav_temp: bool, page_var: &dyn 
 /// without attributes (so no event publisher), every argument and the instance read only, and the procedure is one of two:
 /// the private log's Add, whose statements only assign to its own variables (`own_variable`; :56), or the shared trace's Add
 /// (`trace_log_routine`: it adds the line to a list of its own and, with its Boolean on, inserts a row into the trace's entry
-/// table, which is not `table`, the page's source table; the Boolean is read off now).
+/// table, which is not `table`, the page's source table; the Boolean is never on, decided from the program).
 fn only_calls(sess: &crate::Session, table: usize, stmts: &[&ir::Stmt]) -> bool {
     let program = &sess.engine.program;
     stmts.iter().all(|s| match s {
