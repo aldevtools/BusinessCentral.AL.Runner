@@ -215,6 +215,9 @@ pub(crate) struct Mat {
 #[derive(Default)]
 struct Memo {
     seen: std::collections::HashMap<String, Seen>,
+    /// The assumptions a scan with a set of filters and an order marked ([`Mat::seen_filtered`]): the same for every scan
+    /// with them, since the listing never changes.
+    marked: std::collections::HashMap<String, Vec<al_builtins::assumptions::Assumption>>,
 }
 
 /// How often a filter set was scanned with, and, from the second time on, the indexes of the rows that pass.
@@ -439,7 +442,38 @@ impl Mat {
         {
             return;
         }
+        // A page walk repeats the scan with the same filters and order at every step, and the listing never changes: the marks of
+        // the first scan are the marks of the rest.
+        let key = format!("{filters:?}{order:?}");
+        let remembered = self
+            .memo
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .marked
+            .get(&key)
+            .cloned();
+        if let Some(marks) = remembered {
+            marks.into_iter().for_each(al_builtins::assumptions::assume);
+            return;
+        }
         let mut marked: Vec<al_builtins::assumptions::Assumption> = Vec::new();
+        self.scan_assumed_rows(t, band, filters, order, &mut marked);
+        marked.iter().copied().for_each(al_builtins::assumptions::assume);
+        let mut memo = self.memo.lock().unwrap_or_else(|e| e.into_inner());
+        if memo.marked.len() < MEMO_MAX_SETS {
+            memo.marked.insert(key, marked);
+        }
+    }
+
+    /// The assumptions `seen_filtered` marks, looked up row by row (each once, in `marked`).
+    fn scan_assumed_rows(
+        &self,
+        t: &TableDef,
+        band: std::ops::Range<usize>,
+        filters: &[FieldFilter],
+        order: &[usize],
+        marked: &mut Vec<al_builtins::assumptions::Assumption>,
+    ) {
         let from = self.assumed_rows.partition_point(|(i, _)| (*i as usize) < band.start);
         for (i, cols) in self.assumed_rows[from..]
             .iter()
@@ -469,7 +503,6 @@ impl Mat {
                 .filter(|f| f.group != al_builtins::filter::OR_GROUP && real(f.field))
                 .all(|f| f.expr.matches_checked(&r[f.field]));
             if let (true, Some(Some(a))) = (kept, self.assumed.get(i)) {
-                al_builtins::assumptions::assume(*a);
                 if !marked.contains(a) {
                     marked.push(*a);
                 }
@@ -1087,6 +1120,65 @@ mod tests {
             group: 0,
         };
         assert_eq!(steps(&[name_any]), (1, true));
+    }
+
+    /// Two assumptions among many assumed rows, the second one's row late in the listing: a scan marks both when a filter on the
+    /// assumed column keeps both rows, marks only the first when a filter on a real column leaves the second one's row out, and a
+    /// scan repeated with the same filters (a page walk) marks the same and looks at no assumed row again.
+    #[test]
+    fn a_repeated_scan_marks_what_the_first_one_marked_and_looks_at_no_assumed_row() {
+        use al_builtins::assumptions::{Assumption, take_hits};
+        let (a, b) = (
+            Assumption::FeatureKeyEnabledModify,
+            Assumption::ApiVersionListCommaJoined,
+        );
+        let t = table();
+        let m = Mat::new(
+            &t,
+            (1..=5000)
+                .map(|i| {
+                    let e = Entry::ok(row(i, "n"));
+                    match i {
+                        4000 => e.assuming_in(b, vec![1]),
+                        _ if i % 4 == 0 => e.assuming_in(a, vec![1]),
+                        _ => e,
+                    }
+                })
+                .collect(),
+        );
+        let name_any = FieldFilter {
+            typed_equal_ends: false,
+            lang: al_builtins::filter::filter_language(),
+            field: 1,
+            expr: FilterExpr::Ne(Value::Text("none".into())),
+            group: 0,
+        };
+        let not_4000 = FieldFilter {
+            typed_equal_ends: false,
+            lang: al_builtins::filter::filter_language(),
+            field: 0,
+            expr: FilterExpr::Ne(Value::Integer(4000)),
+            group: 0,
+        };
+        let step = |filters: &[FieldFilter]| {
+            ASSUMED_ROWS_LOOKED_AT.with(|c| c.set(0));
+            take_hits();
+            let after = position(&t, 0, &row(2, "x"));
+            assert!(m.next(&t, &scan(filters, Some(&after), true)).unwrap().is_some());
+            let mut hits = take_hits();
+            hits.sort();
+            (ASSUMED_ROWS_LOOKED_AT.with(|c| c.get()), hits)
+        };
+        let mut both = vec![a, b];
+        both.sort();
+        // The second assumption's row is kept: both are marked, at the first step and at every later one.
+        assert_eq!(step(std::slice::from_ref(&name_any)), (1000, both.clone()));
+        assert_eq!(step(std::slice::from_ref(&name_any)), (0, both));
+        // The second one's row is left out by a filter on a real column: only the first is marked, and every later step too.
+        let left_out = [name_any, not_4000];
+        assert_eq!(step(&left_out), (1250, vec![a]));
+        assert_eq!(step(&left_out), (0, vec![a]));
+        assert_eq!(step(&left_out), (0, vec![a]));
     }
 
     /// `position_cmp` is `key_cmp` of the position, for the primary key and a secondary one, with a place of any length.
