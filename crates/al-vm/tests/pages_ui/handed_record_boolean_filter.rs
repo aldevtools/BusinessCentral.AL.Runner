@@ -45,6 +45,7 @@ page 50144 "Bool Rec Card"
         {
             action(SetOpen) { trigger OnAction() begin Rec.SetRange(Open, true); end; }
             action(SetNone) { trigger OnAction() begin Rec.SetRange("Entry No.", 9); end; }
+            action(SetThree) { trigger OnAction() begin Rec.SetRange("Entry No.", 3); end; }
             action(SetPositive) { trigger OnAction() begin Rec.SetRange(Positive, true); end; }
             action(SetOpenGetOne) { trigger OnAction() begin Rec.SetRange(Open, true); Rec.Get(1); end; }
             action(SetDescending) { trigger OnAction() begin Rec.Ascending(false); Rec.SetRange(Open, true); end; }
@@ -343,6 +344,8 @@ codeunit 50142 T
                 if P."Entry No.".Value() = '' then;
             'asinteger':
                 if P."Entry No.".AsInteger() = 0 then;
+            'valuewrite':
+                P."Entry No.".Value('5');
             'getid':
                 if P.Filter.GetFilter("Entry No.") = 'x' then;
             'repeat':
@@ -358,6 +361,33 @@ codeunit 50142 T
                 end;
         end;
         exit(P.Filter.GetFilter(Open));
+    end;
+
+    procedure CardLandedLaterAction(Landing: Text; Later: Text; Field: Text): Text
+    var E: Record "Bool Rec Entry"; P: TestPage "Bool Rec Card";
+    begin
+        E."Entry No." := 1; E.Open := false; E.Insert();
+        E."Entry No." := 2; E.Open := true; E.Insert();
+        E."Entry No." := 3; E.Open := false; E.Insert();
+        P.OpenView();
+        case Landing of
+            'open':
+                P.SetOpen.Invoke();
+            'three':
+                P.SetThree.Invoke();
+        end;
+        case Later of
+            'open':
+                P.SetOpen.Invoke();
+            'positive':
+                P.SetPositive.Invoke();
+        end;
+        if Field = 'open' then begin
+            P.Filter.SetFilter(Open, '0');
+            exit(P.Filter.GetFilter(Open));
+        end;
+        P.Filter.SetFilter(Positive, '0');
+        exit(P.Filter.GetFilter(Positive));
     end;
 
     procedure CardActionAfterAFilter(): Text
@@ -1248,6 +1278,8 @@ fn a_landed_card_keeps_mains_read_when_an_action_a_move_a_write_or_a_filter_call
         ("ascending", "No"),
         ("setcurrentkey", "No"),
         ("asinteger", "No"),
+        // `Value` with an argument is a write (controls.rs `assign_control_value`), not a read the cells ran.
+        ("valuewrite", "No"),
         ("reopen", ""),
     ] {
         assert_eq!(landed_set_filter("0", "", chain, true), want, "chain {chain}");
@@ -1266,4 +1298,28 @@ fn a_landed_card_keeps_serving_the_number_over_control_reads_and_get_filter() {
 fn a_card_that_did_not_land_keeps_mains_read_after_set_filter() {
     assert_eq!(landed_set_filter("0", "", "", false), "No");
     assert_eq!(landed_set_filter("1", "", "", false), "Yes");
+}
+
+/// Runs `CardLandedLaterAction`: a landing, a later action of main's code, then the first SetFilter '0' and GetFilter of a field.
+fn landed_later_action(landing: &str, later: &str, field: &str) -> String {
+    use al_builtins::value::Value;
+    take_hits();
+    let args = vec![
+        Value::Text(landing.into()),
+        Value::Text(later.into()),
+        Value::Text(field.into()),
+    ];
+    text(al_testkit::run_with(SRC, "T", "CardLandedLaterAction", args).map(|(v, _)| v))
+}
+
+#[test]
+fn a_flag_filter_a_later_action_set_is_not_the_one_the_landing_left() {
+    // Not measured: the landing left an Id filter and a later action set the Flag filter, or the landing left the Flag filter and a
+    // later action set another Boolean field's. Main's read (`No`) stays; the cells ran the SetFilter on the filter the landing left.
+    assert_eq!(landed_later_action("three", "open", "open"), "No");
+    assert_eq!(landed_later_action("open", "positive", "positive"), "No");
+    // The same field set again by a later action: the landing's record ended at that action.
+    assert_eq!(landed_later_action("open", "open", "open"), "No");
+    // No later action: the cells' own sequence.
+    assert_eq!(landed_later_action("open", "", "open"), "0");
 }

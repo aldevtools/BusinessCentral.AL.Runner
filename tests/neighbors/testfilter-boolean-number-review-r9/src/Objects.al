@@ -5,6 +5,7 @@ table 52250 "R9 Row"
         field(1; Id; Integer) { }
         field(2; Flag; Boolean) { }
         field(3; Txt; Text[30]) { }
+        field(4; Flag2; Boolean) { }
     }
     keys
     {
@@ -23,6 +24,7 @@ table 52250 "R9 Row"
     begin
         Row.Id := NewId;
         Row.Flag := NewFlag;
+        Row.Flag2 := true;
         Row.Insert();
     end;
 }
@@ -57,6 +59,14 @@ page 52251 "R9 Card"
                 trigger OnAction()
                 begin
                     Rec.SetRange(Flag, true);
+                end;
+            }
+            action(SetFlag2True)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Flag2, true);
                 end;
             }
             action(GoThree)

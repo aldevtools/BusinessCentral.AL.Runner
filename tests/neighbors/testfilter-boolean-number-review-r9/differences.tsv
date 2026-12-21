@@ -87,3 +87,8 @@ R9 Tests::Chain_RepeatedGetFilter	ASSUMED card-action-filtered-row-lands (corpus
 R9 Tests::Chain_Ascending	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
 R9 Tests::Chain_SetCurrentKey	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
 R9 Tests::Chain_SetValue	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R9 Tests::Chain_ValueWrite	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R9 Tests::Chain_ValueWriteAsserted	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R9 Tests::Landed_FlagViewThenOtherBooleanActionThenSetFilter	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R9 Tests::Landed_FlagViewThenSameActionAgainThenSetFilter	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R9 Tests::Landed_IdViewThenFlagActionThenSetFilterFlag	ASSUMED card-action-filtered-row-lands (corpus PR 2058)

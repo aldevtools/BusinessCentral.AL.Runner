@@ -28,6 +28,8 @@ impl Session {
         no_edit: bool,
     ) -> Result<Value, Signal> {
         self.filter_reading_action_started(st);
+        // The action runs main's code and may set any filter: the landing's Flag filter is no longer known (`card_landed_flag_field`).
+        st.borrow_mut().card_landed_flag_field = None;
         st.borrow_mut().filter_reading.action_ran();
         // An action with an extension trigger or a subscriber around it runs code no cell ran: the page keeps main's text.
         let object = st.borrow().object as usize;
