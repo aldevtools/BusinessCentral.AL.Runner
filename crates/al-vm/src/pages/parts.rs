@@ -2268,9 +2268,13 @@ impl Session {
     /// `after-part-read=H.MOD(D1);T.HeadModify(D1);`). A part reached before saves nothing (corpus:"LT QI SP Tests"/QI_PartNewRow_ThenHostSetValue
     /// `after-part-read=` after Lines.Last, New and SetValue, the host saved at Close). A SetValue goes its own way
     /// (`save_host_before_part_edit`); any other first call, a host of another type, and a first call while another part was
-    /// reached before are refused. A part without a link saves the host's edit at any first call corpus PR 2213 measures, on
-    /// a ListPlus, a Card and a Document host (`save_host_edit_at_unlinked_part_call`). Every test call on a part passes here (`test_page_op` with no control target, `test_control_op`
-    /// with its target and `args`), so it first asks `refuse_row_access_on_part_left_by_its_view`, then notes a SetValue
+    /// reached before are refused.
+    ///
+    /// A part without a link saves the host's edit at any first call corpus PR 2213 measures, on the ListPlus, Card and
+    /// Document hosts of its cells (`save_host_edit_at_unlinked_part_call`).
+    ///
+    /// Every test call on a part passes here (`test_page_op` with no control target, `test_control_op` with its target and
+    /// `args`), so it first asks `refuse_row_access_on_part_left_by_its_view`, then notes a SetValue
     /// (`note_test_write_on_part`).
     pub(super) fn first_part_access(
         &mut self,

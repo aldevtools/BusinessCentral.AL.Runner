@@ -1,18 +1,21 @@
 # key	entry
-NB THV Failing Tests::FailingSave_Document_PartVisible	ASSUMED unlinked-part-call-save-failure-swallowed,unlinked-part-call-saves-host-edit (corpus PR 2213, NewHostTypedPartCallShapes.al Fail_Document_PartVisible_LastError)
-NB THV Tests::Card_PartVisible	ASSUMED unlinked-part-call-saves-host-edit (corpus PR 2213, NewHostTypedPartCallShapes.al Save_Card_PartVisible)
-NB THV Tests::Document_CodeFieldTyped_PartVisible	ASSUMED unlinked-part-call-saves-host-edit (corpus PR 2213, NewHostTypedPartCallShapes.al Save_Document_CodeTyped)
-NB THV Tests::Document_ColumnVisible	ASSUMED unlinked-part-call-saves-host-edit (corpus PR 2213, NewHostTypedPartCallShapes.al Save_Document_ColumnVisible)
-NB THV Tests::Document_HostValueRead_ThenPartVisible	ASSUMED unlinked-part-call-saves-host-edit (corpus PR 2213, NewHostTypedPartCallShapes.al Save_Document_HostReadFirst)
-NB THV Tests::Document_KeyTypedThenName_PartVisible	ASSUMED unlinked-part-call-saves-host-edit (corpus PR 2213, NewHostTypedPartCallShapes.al Save_Document_KeyThenName)
-NB THV Tests::Document_OpenEditStoredRow_PartVisible	ASSUMED unlinked-part-call-saves-host-edit (corpus PR 2213, NewHostTypedPartCallShapes.al Save_Document_OpenEdit_Stored)
-NB THV Tests::Document_PartEditable	ASSUMED unlinked-part-call-saves-host-edit (corpus PR 2213, NewHostTypedPartCallShapes.al Save_Document_PartEditable)
-NB THV Tests::Document_PartFirst	ASSUMED unlinked-part-call-saves-host-edit (corpus PR 2213, NewHostTypedPartCallShapes.al Save_Document_PartFirst)
-NB THV Tests::Document_PartShowsRow_PartVisible	ASSUMED unlinked-part-call-saves-host-edit (corpus PR 2213, NewHostTypedPartCallShapes.al Save_Document_PartShowsRow)
-NB THV Tests::Document_PartVisibleTwice	ASSUMED unlinked-part-call-saves-host-edit (corpus PR 2213, NewHostTypedPartCallShapes.al Save_Document_PartVisibleTwice)
-NB THV Tests::Document_TwoFieldsTyped_PartVisible	ASSUMED unlinked-part-call-saves-host-edit (corpus PR 2213, NewHostTypedPartCallShapes.al Save_Document_TwoTyped)
-NB THV Tests::Document_WriteBetween_PartVisible	ASSUMED unlinked-part-call-saves-host-edit (corpus PR 2213, NewHostTypedPartCallShapes.al Save_Document_WriteBetween)
-NB THV Tests::HostFieldOnValidate_Document_PartVisible	ASSUMED unlinked-part-call-saves-host-edit (corpus PR 2213, NewHostTypedPartCallShapes.al Save_Document_Validated)
-NB THV Tests::Measured_Document_PartVisible	ASSUMED unlinked-part-call-saves-host-edit (corpus PR 2213, NewHostTypedPartCallShapes.al Save_Document_PartVisible)
-NB THV Tests::Measured_ListPlus_PartVisible	ASSUMED unlinked-part-call-saves-host-edit (corpus PR 2213, NewHostTypedPartCallShapes.al Save_ListPlus_PartVisible)
-NB THV Tests::ViewPart_Document_PartVisible	ASSUMED unlinked-part-call-saves-host-edit (corpus PR 2213, NewHostTypedPartCallShapes.al Save_Document_View)
+NB THV Failing Tests::FailingSave_Document_PartVisible	REFUSED the save of a host's edit at the first call on a part without a link, with a page, table or trigger body no cell measures
+NB THV Tests::Card_PartVisible	REFUSED the save of a host's edit at the first call on a part without a link, with a page, table or trigger body no cell measures
+NB THV Tests::Document_CodeFieldTyped_PartVisible	REFUSED the save of a host's edit at the first call on a part without a link, with a page, table or trigger body no cell measures
+NB THV Tests::Document_ColumnVisible	REFUSED the save of a host's edit at the first call on a part without a link, with a page, table or trigger body no cell measures
+NB THV Tests::Document_HostValueRead_ThenPartVisible	REFUSED the save of a host's edit at the first call on a part without a link, with a page, table or trigger body no cell measures
+NB THV Tests::Document_KeyTypedThenName_PartVisible	REFUSED the save of a host's edit at the first call on a part without a link, with a page, table or trigger body no cell measures
+NB THV Tests::Document_OpenEditStoredRow_PartVisible	REFUSED the save of a host's edit at the first call on a part without a link, with a page, table or trigger body no cell measures
+NB THV Tests::Document_PartEditable	REFUSED the save of a host's edit at the first call on a part without a link, with a page, table or trigger body no cell measures
+NB THV Tests::Document_PartFirst	REFUSED the save of a host's edit at the first call on a part without a link, with a page, table or trigger body no cell measures
+NB THV Tests::Document_PartShowsRow_PartVisible	REFUSED the save of a host's edit at the first call on a part without a link, with a page, table or trigger body no cell measures
+NB THV Tests::Document_PartVisibleTwice	REFUSED the save of a host's edit at the first call on a part without a link, with a page, table or trigger body no cell measures
+NB THV Tests::Document_TwoFieldsTyped_PartVisible	REFUSED the save of a host's edit at the first call on a part without a link, with a page, table or trigger body no cell measures
+NB THV Tests::Document_WriteBetween_PartVisible	REFUSED the save of a host's edit at the first call on a part without a link, with a page, table or trigger body no cell measures
+NB THV Tests::FactBoxPart_Document_PartVisible	ASSUMED ran-after-refused-step (runs after Measured_ListPlus_PartVisible, now refused: a body no cell measures; same trace as main)
+NB THV Tests::FieldLinkedPart_Document_PartVisible	ASSUMED ran-after-refused-step (runs after Measured_ListPlus_PartVisible, now refused: a body no cell measures; same trace as main)
+NB THV Tests::HostFieldOnValidate_Document_PartVisible	REFUSED the save of a host's edit at the first call on a part without a link, with a page, table or trigger body no cell measures
+NB THV Tests::HostTrigger_Document_PartVisible	REFUSED the save of a host's edit at the first call on a part without a link, with a page, table or trigger body no cell measures
+NB THV Tests::Measured_Document_PartVisible	REFUSED the save of a host's edit at the first call on a part without a link, with a page, table or trigger body no cell measures
+NB THV Tests::Measured_ListPlus_PartVisible	REFUSED the save of a host's edit at the first call on a part without a link, with a page, table or trigger body no cell measures
+NB THV Tests::ViewPart_Document_PartVisible	REFUSED the save of a host's edit at the first call on a part without a link, with a page, table or trigger body no cell measures

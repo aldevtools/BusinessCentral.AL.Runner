@@ -97,7 +97,7 @@ impl Session {
                 && !s.draft
                 && !s.save_failed
                 && !s.refused
-                && s.part_save_swallowed != Some(SwallowedSave::TestField)
+                && s.part_save_swallowed.is_none_or(|p| p.kind != SwallowedSave::TestField)
         };
         if !measured
             || !self.has_source(st)
