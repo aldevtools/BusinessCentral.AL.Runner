@@ -281,6 +281,8 @@ closed_check! {
     request_new_blank: !*request_new_blank,
     host_stored_by_part_access: !*host_stored_by_part_access,
     part_insert_swallowed: !*part_insert_swallowed,
+    part_save_swallowed: part_save_swallowed.is_none(),
+    part_call_saving: !*part_call_saving,
     new_row_stored_by_part_access: !*new_row_stored_by_part_access,
     blank_key_edit_reread: !*blank_key_edit_reread,
     editable_preset: editable_preset.is_none(),
