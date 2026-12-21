@@ -629,7 +629,8 @@ impl Session {
         self.singletons.extend(moved.singletons);
         self.events.bindings.splice(0..0, moved.bindings);
         // The carried instances stand in the place of this session's own login ones (an `only_login_bindings` check
-        // compares the live bindings with the login's, in order): the login's handles of the moved bindings come first.
+        // compares the live bindings with the login's, in order): the login's handles of the moved bindings come first
+        // (corpus:"CCA Own Area Tests", CaptionClassOwnArea.al:226, run after codeunit 62357 in BC's order).
         self.events.login_bindings.retain(|l| l.strong_count() > 0);
         self.events.login_bindings.splice(0..0, moved.login_bindings);
         self.sync_active_instances();

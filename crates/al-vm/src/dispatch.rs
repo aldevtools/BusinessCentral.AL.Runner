@@ -1236,28 +1236,36 @@ mod login_binding_tests {
     }
 
     // Strict order: the single instance the login of the first test codeunit's session bound moves to the next session and
-    // replaces the one that session's own login made. Its binding is still the login's (strict-order nightly of
-    // 2026-12-20, codeunit 62409 after 62357, corpus:"LT Y94 Login ReadOnly Calls"); a binding the test added is not.
+    // replaces the one that session's own login made. Its binding is still the login's (strict-order nightly of 2026-12-20,
+    // corpus:"CCA Own Area Tests" CaptionClassOwnArea.al:226 after codeunit 62357, whose own-area caption gate reads it); a
+    // single instance the test bound and that moved too is not the login's, and neither is a binding the test adds.
     #[test]
     fn a_login_binding_carried_to_the_next_session_is_still_the_login_binding() {
-        let mut first = crate::session_fields::tests::session();
-        let held = Rc::new(RefCell::new(Instance::default()));
-        bind(&mut first, &held);
-        first.singletons.insert(0, held.clone());
-        first.note_login_end();
-        let extra = Rc::new(RefCell::new(Instance::default()));
-        bind(&mut first, &extra);
-        let moved = first.take_single_instances();
-        let mut second = crate::session_fields::tests::session();
-        let own_login = Rc::new(RefCell::new(Instance::default()));
-        bind(&mut second, &own_login);
-        second.note_login_end();
-        drop(own_login);
-        second.adopt_single_instances(moved);
+        let carried = |test_binds_single: bool| {
+            let mut first = crate::session_fields::tests::session();
+            let held = Rc::new(RefCell::new(Instance::default()));
+            bind(&mut first, &held);
+            first.singletons.insert(0, held.clone());
+            first.note_login_end();
+            let extra = Rc::new(RefCell::new(Instance::default()));
+            if test_binds_single {
+                bind(&mut first, &extra);
+                first.singletons.insert(1, extra.clone());
+            }
+            let moved = first.take_single_instances();
+            let mut second = crate::session_fields::tests::session();
+            let own_login = Rc::new(RefCell::new(Instance::default()));
+            bind(&mut second, &own_login);
+            second.singletons.insert(0, own_login);
+            second.note_login_end();
+            second.adopt_single_instances(moved);
+            (second, held, extra)
+        };
+        let (second, _held, _extra) = carried(false);
         assert!(second.only_login_bindings());
-        drop(extra);
-        bind(&mut second, &Rc::new(RefCell::new(Instance::default())));
-        // The test's own binding of another instance is not the login's.
+        let (second, _held, _extra) = carried(true);
+        assert!(!second.only_login_bindings());
+        let (mut second, _held, _extra) = carried(false);
         let own = Rc::new(RefCell::new(Instance::default()));
         bind(&mut second, &own);
         assert!(!second.only_login_bindings());

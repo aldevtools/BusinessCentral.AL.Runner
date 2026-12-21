@@ -119,11 +119,14 @@ pub(super) fn login_tables(held: Option<&al_vm::HeldLogin>) -> std::collections:
 /// The tables of the run's one login (`held`) whose rows a codeunit on the hub does not see as the login left them, as
 /// the probe measured: under Disabled isolation none, whether or not an earlier Disabled codeunit changed them
 /// (LgnDisabledLoginWrites.al:471, :636); under Codeunit or Function isolation each table whose committed rows equal the
-/// ones the login left is seen as left (LgnDisabledLoginWrites.al:546; corpus PR 1644, LgnHeldLoginRunners.al:491, :528),
-/// whatever an earlier Disabled codeunit did to other tables (the rows stay per table, LgnDisabledLoginWrites.al:546 reads
-/// the rows of the login's tables while the probe's own tables change). A Codeunit or Function codeunit after a Disabled
-/// codeunit changed a table: that table is in the set, and its tests may not read it (`held_reads`), as main refused them;
-/// the probe measures only a delete of every login row (LgnDisabledLoginWrites.al:663, :694, :720), not yet served here.
+/// ones the login left is seen as left (LgnDisabledLoginWrites.al:546; corpus PR 1644, LgnHeldLoginRunners.al:491, :528).
+/// Not measured: a table that equals what the login left, read after an earlier Disabled codeunit changed ANOTHER login
+/// table. No corpus cell has two login tables (the probe's login writes only table 87530, the changes at :612 and :663
+/// delete its rows); the nightly cases DLW_CtlA_SinceAnchor, DLW_CtlB_SinceAnchor and DLW_G2B_AfterDisabledA (87535,
+/// 87536, 87540) read it in BC's order after other codeunits changed other login tables, and are the only evidence. A
+/// Codeunit or Function codeunit after a Disabled codeunit changed a table: that table is in the set, and its tests may
+/// not read it (`held_reads`), as main refused them; the probe measures only a delete of every login row
+/// (LgnDisabledLoginWrites.al:663, :694, :720), not yet served here.
 /// Rows with no byte form: every table the login wrote.
 pub(super) fn login_changed_tables(
     held: &al_vm::HeldLogin,
