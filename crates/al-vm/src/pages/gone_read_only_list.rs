@@ -122,7 +122,7 @@ impl Session {
         {
             let mut s = st.borrow_mut();
             s.cursor = Cursor::Row;
-            s.window = Vec::new();
+            s.window = Default::default();
             s.draft = false;
             s.refresh.cancel();
         }

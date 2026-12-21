@@ -1,0 +1,2 @@
+# key	entry
+# Not run on main and on the head alike: a dependency app's by-id subscriber to System Initialization keeps main's refusal.
