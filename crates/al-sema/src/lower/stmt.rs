@@ -96,8 +96,8 @@ impl Lowerer<'_> {
             }
         };
         for p in r.params() {
-            by_var.push(p.is_var());
             let ty = p.type_ref().map(|t| Ty::from_type_ref(&t)).unwrap_or(Ty::Unknown);
+            by_var.push(p.is_var() || self.is_mock_graph_query(self.file, &ty));
             add(self, p.name(), ty, &mut locals);
         }
         let params = locals.len();

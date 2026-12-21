@@ -549,6 +549,11 @@ impl Lowerer<'_> {
                             self.reads_var_max_len = true;
                         }
                         out.push(arg);
+                    } else if self.is_mock_graph_query(self.ws.objects[object].file, &p.ty)
+                        && let Ok(place) = self.place(a)
+                    {
+                        // A MockGraphQuery goes by reference (`is_mock_graph_query`).
+                        out.push(ir::Arg::Ref(place));
                     } else {
                         if let Some(kind) = receiver_kind {
                             if let Some(fail) = self.char_into_number_of_other_object(kind, &p.ty, a)? {

@@ -251,6 +251,19 @@ impl Lowerer<'_> {
         }))
     }
 
+    /// Whether `ty`, a type written in `file`, is the DotNet class `MockGraphQuery`. A parameter of this class goes
+    /// by reference even when it is written by value: Microsoft's "MockGraphQuery Test Library".GetMockGraphQuery assigns the
+    /// mock to a by-value parameter, and the caller's variable then holds it (corpus
+    /// tests/al-language-onprem-dotnet/dotnet/graph-mock/Y58MockGraphQuery.al, AadGraph_Mock_SaaS_ReadsMock, which passes on
+    /// BC 27.5, 28.5 and 29.0 only when GraphQuery(MockGraphQuery) of the "Azure AD Graph Test Library" reads that mock). No
+    /// other DotNet class is measured: those keep the by-value copy.
+    pub(crate) fn is_mock_graph_query(&self, file: usize, ty: &Ty) -> bool {
+        let Ty::DotNet(alias) = ty else { return false };
+        self.ws
+            .resolve_dotnet(file, alias)
+            .is_some_and(|i| self.ws.dotnet[i].decl.type_name == al_builtins::dotnet_sigs::MOCK_GRAPH_QUERY)
+    }
+
     /// `P := value` where `P` is a `var` DotNet parameter: it stands for a `[RunOnClient]` variable when the caller passed one
     /// (`ir::DotNetOp::ClientNull`), and then the assignment is that of the variable (`run_on_client_assign`).
     pub(crate) fn guard_var_dotnet_param(&self, place: &ir::Place, target_ty: &Ty, value: ir::Expr) -> ir::Expr {
