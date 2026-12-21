@@ -128,6 +128,10 @@ workflow run; observation runs are local, and CI is only the PR's own run.
 
 ## Corpus bumps
 
+The rules are in ADR-081, amendment 2: a bump only moves the pin. It holds no runtime behavior, and no corpus,
+partner or Microsoft test that passes on main may fail or stop running. New cases that do not pass go on the
+not-passing lists with an issue per area.
+
 **Corpus bumps**: `tools/corpus_bump.sh RUN_ID` takes the oracle from a green corpus master run.
 `tools/corpus_bump.sh --from-pr N[,N...]` (owner, 2026-11-05) does not wait for that run (about 55
 minutes): the pin moves to the merge commit of the corpus pull requests, and only the codeunits their own

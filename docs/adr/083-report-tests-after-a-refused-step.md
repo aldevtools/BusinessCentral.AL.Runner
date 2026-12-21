@@ -47,7 +47,8 @@ text "None: this marks a gap in what the runtime ran, not a behavior of BC". Its
 - In the ratchet (ADR-065) a flagged pass is a pass: an unlisted case may pass flagged, a listed case that passes
   flagged is a stale line.
 - In a bump (ADR-081, `al-test-cli/src/pass_loss.rs`) a lost flagged pass blocks unless one of its assumptions has a
-  BLOCK verdict in the bump's awaiting run.
+  BLOCK verdict in the bump's awaiting run. ADR-081 amendment 2 removes that exception: every
+  lost pass blocks.
 
 ### Measured (read-only, no new run)
 
@@ -314,3 +315,59 @@ measured).
   flagged failure, clean to flagged pass). Zero lost clean passes.
 - Neighbor apps under `tests/neighbors/report-after-refusal/`: one test per row of the table in Context, plus Function
   isolation.
+
+## Amendment 2026-12-13: install code marks the tables it can write
+
+Owner decision, 2026-12-13. Decision 2 said a test that touches a table the refused install code *touches* runs
+flagged. A table the refused part can only read or declare cannot differ from BC's state, so its readers are
+correct. The mark follows what the code can write.
+
+**Not covered (as on main).** The mark follows table rows only. Single-instance codeunit globals, IsolatedStorage and
+session state the refused code would have set stay unmarked, on main and here. A `Validate` through a RecordRef or
+FieldRef is not followed either (issue 10836).
+
+**Rule.** Install code of an app under test that did not run to its end (session company and per-database part)
+marks the tables it can **write**, not the tables it touches:
+
+1. The write set is transitive. It holds the writes (Insert, Modify, Rename, ModifyAll, Delete, DeleteAll on a record not
+   declared temporary, Truncate, `NavApp.LoadPackageData` with a constant table id, a RecordRef on a constant table id) of the
+   routine, of every procedure and codeunit its static calls reach, of the triggers of every table it writes (also of
+   their table extensions, to a fixpoint), of the OnValidate triggers of every table the reach `Validate`s through a record
+   variable (also a temporary one, and the table extensions; the table need not be written) and of the event subscribers
+   it would have set off.
+2. A RecordRef opened on a table id known only at run time can write any table: every table is marked, as on main.
+   Any other write whose target the analysis does not name keeps main's answer, the tables the reach declares
+   (`tables_touched_not_temporary`), together with the tables of point 1. These are: a codeunit or other object run by
+   an id known only at run time, a `NavApp.LoadPackageData` with a table id known only at run time, an object that is
+   not compiled, a codeunit run by `Codeunit.Run` (its OnRun is not among the calls the analysis follows), a record
+   method on something that is not a variable (a returned record, an array element) and an import (xmlport, media,
+   `DataTransfer`). Measured 2026-12-13: marking every table for them refused the whole BC 27 testlibraries pass (53 of
+   53 tests not run; the install code of the Y88 fixture loads package data by a table id passed as a parameter).
+   Which tables these writes reach is not measured; a probe is the way to narrow it. This is the second kept-main
+   case, next to the refused statement of point 3. Owner approved 2026-12-13. Reason: it is no weaker than main, and
+   flagging every table refuses that pass (53 tests to 0). Measured 2026-12-13 on the corpus
+   bump pin: of the install routines analysed (17 on BC 27 and 28, 20 on BC 29), one has such a write in its reach, the same
+   one on all three (`LT Y88 Pkg Install`, `LoadPackageData` with a table id passed as a parameter); no other kind occurs
+   in an install routine (al-runner issue 10786).
+3. A refused statement or routine of the reach (an unimplemented builtin, a lowering refusal) is not such a write:
+   the rest of its body names its reach, as on main. This is a deviation from "every unknown marks every table", measured
+   on 2026-12-13: with the refused statement counted as unknown, an install routine of the corpus apps that stops on a
+   refused statement marks every table on BC 29, the code that runs when the test session opens the company reads one
+   of them, and the run refuses whole (50489 of 50489 tests not run; BC 27 and 28 are
+   unchanged). The statement ran in BC and its writes are unknown here; the owner can reverse this once such a read no
+   longer refuses the run. The owner approved this on 2026-12-13. It keeps main's existing gap (main names only the tables
+   the code declares) and adds none; the refused-statement kinds and the routines that contain one (6 on BC 29, none on
+   BC 27 and 28) are in al-runner issue 10786.
+4. The assumption `table-reads-raise-no-table-event` keeps its meaning: the subscribers of the ten table events of a
+   table the reach only reads in a measured shape stay out of the first set; the tables only they write are marked on
+   that assumption (`SkippedInstall::assumed`), as before.
+
+Unchanged: the whole-run refusals (`--company-data`, a dependency's platform subscriber), the `OnRun` refusal, refused
+earlier tests of the codeunit and `--strict-order`. They mark every test or every later test, which is an upper bound.
+Install code in another declared company already used the write set (`refuse_in_other_company`).
+
+**Tests** (`al-testrun` `runtime/install_writes_tests.rs`): a routine that only reads a table leaves its readers clean;
+a direct write flags its readers; a write in a called codeunit flags them; a RecordRef on a run-time table id flags every
+table; a write in a subscriber of an event the routine raises flags them (a subscriber that only reads does not); a
+codeunit run by a run-time id or by `Codeunit.Run` and a `LoadPackageData` on a run-time id flag the tables the routine declares (main); a write in a table trigger the routine runs flags
+them; a RecordRef or `LoadPackageData` on a constant table id flags only that table.

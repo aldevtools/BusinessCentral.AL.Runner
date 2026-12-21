@@ -51,6 +51,17 @@ pub(crate) struct RootRun<'a> {
     pub install_app: Option<u32>,
 }
 
+/// Runs `run`, the Company Triggers of an app's install session, in a session with a SOAP client. BC's install session of
+/// every app has one, and System Application's System Initialization writes `Signup Context Values` only for a client of
+/// the Web, Windows, Desktop, Tablet or Phone type (assumption `install-company-open-soap-client`).
+fn in_install_session<T>(session: &mut Session, run: impl FnOnce(&mut Session) -> T) -> T {
+    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::InstallCompanyOpenSoapClient);
+    session.set_install_without_client(true);
+    let out = run(session);
+    session.set_install_without_client(false);
+    out
+}
+
 impl RootRun<'_> {
     /// How many roots ran to their end in every company they ran in (never more than there are roots).
     pub(crate) fn roots_ran(&self) -> usize {
@@ -229,9 +240,9 @@ impl RootRun<'_> {
         } else {
             al_vm::group1_sessions::Group1InstallShape::Off
         });
-        session.set_install_without_client(true);
-        let open = crate::install::company_open(self.lowered, session, skipped, true);
-        session.set_install_without_client(false);
+        let open = in_install_session(session, |s| {
+            crate::install::company_open(self.lowered, s, skipped, true)
+        });
         session.end_group1_install_routine(open.is_ok());
         session.set_group1_install_shape(al_vm::group1_sessions::Group1InstallShape::Off);
         open
@@ -330,7 +341,9 @@ impl RootRun<'_> {
             let open = if partner {
                 self.open_company(session, &skipped, company == self.company_name)
             } else {
-                crate::install::company_open(self.lowered, session, &skipped, true)
+                in_install_session(session, |s| {
+                    crate::install::company_open(self.lowered, s, &skipped, true)
+                })
             };
             match open {
                 Ok(()) => {

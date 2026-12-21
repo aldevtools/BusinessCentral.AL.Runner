@@ -788,12 +788,12 @@ impl Session {
                 },
                 stored,
             })
-            .collect();
+            .collect::<Vec<_>>();
         rec.borrow_mut().fields = shown_current.into();
         self.set_xrec_fields(child, current);
         {
             let mut c = child.borrow_mut();
-            c.window = window;
+            c.window = window.into();
             c.window_from_start = true;
             c.window_eof = true;
             c.dirty = false;
@@ -1313,7 +1313,7 @@ impl Session {
             s.cursor = Cursor::None;
             s.draft = false;
             s.dirty = false;
-            s.window = Vec::new();
+            s.window = Default::default();
             s.empty_part_xrec = None;
             s.blank_after_empty_last = false;
             s.focus = None;
@@ -2445,7 +2445,7 @@ impl Session {
         }
         let rec = self.page_rec(st);
         let key = self.row_key(&rec)?;
-        let window = st.borrow().window.clone();
+        let window = st.borrow().window.to_vec();
         let Some(at) = window.iter().position(|w| Self::same_key(&w.key, &key)) else {
             return Ok(None);
         };
@@ -2567,7 +2567,7 @@ impl Session {
         }
         let rec = self.page_rec(st);
         let key = self.row_key(&rec)?;
-        let window = st.borrow().window.clone();
+        let window = st.borrow().window.to_vec();
         let Some(at) = window.iter().position(|w| Self::same_key(&w.key, &key)) else {
             return Ok(None);
         };

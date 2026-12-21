@@ -879,3 +879,41 @@ codeunit 50772 "Handler Reads Nothing"
         "{o:?}"
     );
 }
+
+// Under a Disabled runner an earlier codeunit that only changed a number sequence (the shape of corpus
+// SeqCompanyBoundaryFunction.al:4508 "SQFI Setup F P") refuses a later codeunit only for a NumberSequence call: one that
+// calls only IsolatedStorage keeps its result. Runner bookkeeping of two separate stores (`al_vm::StorageKinds`).
+#[test]
+fn under_a_disabled_runner_a_sequence_only_carry_does_not_refuse_an_isolated_storage_only_codeunit() {
+    let src = r#"
+codeunit 50780 "Sequence Setter"
+{
+    Subtype = Test;
+    [Test] procedure MakesSequence() begin if not NumberSequence.Exists('SQ780') then NumberSequence.Insert('SQ780'); Commit(); end;
+}
+codeunit 50781 "Storage Only Reader"
+{
+    Subtype = Test;
+    [Test] procedure ReadsStorageOnly() begin IsolatedStorage.Set('K', 'v', DataScope::Module); Error('OBS storage ran'); end;
+}
+codeunit 50782 "Sequence Reader"
+{
+    Subtype = Test;
+    [Test] procedure ReadsSequence() begin if NumberSequence.Exists('SQ780') then; Error('OBS sequence ran'); end;
+}
+"#;
+    let o = run(src, TestIsolation::Disabled);
+    assert_eq!(outcome(&o, "MakesSequence"), &Outcome::Pass, "{o:?}");
+    assert_eq!(
+        outcome(&o, "ReadsStorageOnly"),
+        &Outcome::Fail("OBS storage ran".into()),
+        "{o:?}"
+    );
+    assert!(
+        not_run(
+            outcome(&o, "ReadsSequence"),
+            "Sequence Setter, changed isolated storage or a number sequence"
+        ),
+        "{o:?}"
+    );
+}

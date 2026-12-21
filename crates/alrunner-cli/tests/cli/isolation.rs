@@ -621,6 +621,275 @@ fn an_unmeasured_major_inherits_the_no_commit_runner_cells_flagged() {
     }
 }
 
+/// Two test codeunits for [`a_range_and_a_commit_before_a_next_are_kept_for_every_later_test`]: `SR1` is of every company,
+/// `SR2` of the company. Test A draws, B and C each read Current and take one Next.
+const RANGE_COMMIT_APP: &str = r#"codeunit 50670 "SR Install"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    begin
+        NumberSequence.Insert('SR1', 100, 1, false);
+        NumberSequence.Insert('SR2', 100, 1);
+        if NumberSequence.Next('SR1', false) + NumberSequence.Next('SR2') = 0 then;
+    end;
+}
+codeunit 50671 "SR Range"
+{
+    Subtype = Test;
+    var Base: BigInteger;
+    local procedure ReadThenNext(Expected: BigInteger)
+    begin
+        if NumberSequence.Current('SR1', false) <> Base + Expected then
+            Error('current %1, base %2', NumberSequence.Current('SR1', false), Base);
+        if NumberSequence.Next('SR1', false) = 0 then;
+    end;
+    [Test] procedure A_Range()
+    begin
+        Base := NumberSequence.Current('SR1', false);
+        if NumberSequence.Range('SR1', 3, false) = 0 then;
+    end;
+    [Test] procedure B_Reads() begin ReadThenNext(3); end;
+    [Test] procedure C_Reads() begin ReadThenNext(4); end;
+}
+codeunit 50672 "SR Commit Next"
+{
+    Subtype = Test;
+    var Base: BigInteger;
+    local procedure ReadThenNext(Expected: BigInteger)
+    begin
+        if NumberSequence.Current('SR2') <> Base + Expected then
+            Error('current %1, base %2', NumberSequence.Current('SR2'), Base);
+        if NumberSequence.Next('SR2') = 0 then;
+    end;
+    [Test] procedure A_CommitNextCommitNext()
+    begin
+        Base := NumberSequence.Current('SR2');
+        Commit();
+        if NumberSequence.Next('SR2') = 0 then;
+        Commit();
+        if NumberSequence.Next('SR2') = 0 then;
+    end;
+    [Test] procedure B_Reads() begin ReadThenNext(2); end;
+    [Test] procedure C_Reads() begin ReadThenNext(3); end;
+}
+"#;
+
+/// Corpus PR 2260 (assumption `runner-function-range-commit`, SqRangeCommitFunction.al "LT SQRC R1 F" and "LT SQRC P4 C"): a
+/// test's Range, and its Nexts after and between `Commit()` statements, are kept for every later test on BC 27, 28 and 29, and
+/// on a later major, which inherits the answer of 29
+/// (flagged `version-inherits-nearest-measured`).
+#[test]
+fn a_range_and_a_commit_before_a_next_are_kept_for_every_later_test() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("range");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000010628", "Range", &[]),
+    );
+    write(&dir, "src/Tests.al", RANGE_COMMIT_APP);
+    let junit = dir.join("out.xml");
+    for bc in ["27.5.0.0", "28.5.0.0", "29.0.0.0", "30.0.0.0"] {
+        let o = alrunner(&[
+            "test",
+            dir.to_str().unwrap(),
+            "--no-download",
+            "--output-json",
+            "--isolation",
+            "test",
+            "--bc-version",
+            bc,
+            "--junit",
+            junit.to_str().unwrap(),
+        ]);
+        let doc = json_of(&o);
+        for reader in [
+            "Codeunit50671.B_Reads",
+            "Codeunit50671.C_Reads",
+            "Codeunit50672.B_Reads",
+            "Codeunit50672.C_Reads",
+        ] {
+            let read = row(&doc, reader);
+            assert_eq!(read["status"], "pass", "{bc} {reader}: {doc}");
+            assert_eq!(read["flagged"], true, "{bc} {reader}: {doc}");
+        }
+        let inherits = std::fs::read_to_string(&junit)
+            .unwrap()
+            .contains("version-inherits-nearest-measured");
+        assert_eq!(inherits, bc.starts_with("30."), "{bc}");
+        for draws in ["Codeunit50671.A_Range", "Codeunit50672.A_CommitNextCommitNext"] {
+            assert_eq!(row(&doc, draws)["status"], "pass", "{bc} {draws}: {doc}");
+            assert_ne!(row(&doc, draws)["flagged"], true, "{bc} {draws}: {doc}");
+        }
+    }
+}
+
+/// The first-test cells R1 of corpus PR 1749 and E2 of corpus PR 1624 (one `Commit()`, then one `Range` or `Next`) keep their own
+/// assumption for the next test, as on main. The test after it reads the numbers on `runner-function-range-commit`, measured on
+/// BC 27, 28 and 29 by corpus PR 2260 ("LT SQRC R3 F", "LT SQRC K3 C") and corpus PR 2286 ("LT SQRS C1 F").
+#[test]
+fn the_first_test_cells_keep_their_assumption_for_the_next_test_and_the_new_one_serves_the_rest() {
+    const APP: &str = r#"codeunit 50673 "SF Install"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    begin
+        NumberSequence.Insert('SF1', 100, 1, false);
+        NumberSequence.Insert('SF2', 100, 1);
+        if NumberSequence.Next('SF1', false) + NumberSequence.Next('SF2') = 0 then;
+    end;
+}
+codeunit 50674 "SF Range"
+{
+    Subtype = Test;
+    local procedure Expect(Expected: BigInteger)
+    begin
+        if NumberSequence.Current('SF1', false) <> Expected then Error('current %1', NumberSequence.Current('SF1', false));
+    end;
+    [Test] procedure A_Draws() begin Commit(); if NumberSequence.Range('SF1', 3, false) = 0 then; end;
+    [Test] procedure B_Reads() begin Expect(103); end;
+    [Test] procedure C_Reads() begin Expect(103); end;
+}
+codeunit 50675 "SF Next"
+{
+    Subtype = Test;
+    local procedure Expect(Expected: BigInteger)
+    begin
+        if NumberSequence.Current('SF2') <> Expected then Error('current %1', NumberSequence.Current('SF2'));
+    end;
+    [Test] procedure A_Draws() begin Commit(); if NumberSequence.Next('SF2') = 0 then; end;
+    [Test] procedure B_Reads() begin Expect(101); end;
+    [Test] procedure C_Reads() begin Expect(101); end;
+}
+"#;
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("first");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000010827", "First", &[]),
+    );
+    write(&dir, "src/Tests.al", APP);
+    let junit = dir.join("out.xml");
+    for bc in ["27.5.0.0", "28.5.0.0", "29.0.0.0"] {
+        let o = alrunner(&[
+            "test",
+            dir.to_str().unwrap(),
+            "--no-download",
+            "--output-json",
+            "--isolation",
+            "test",
+            "--bc-version",
+            bc,
+            "--junit",
+            junit.to_str().unwrap(),
+        ]);
+        let doc = json_of(&o);
+        let xml = std::fs::read_to_string(&junit).unwrap();
+        for (codeunit, class, id) in [
+            (50674, "SF Range", "runner-function-no-commit"),
+            (50675, "SF Next", "runner-function-storage"),
+        ] {
+            let ids = |test: &str| {
+                let case = format!("<testcase classname=\"{class}\" name=\"{test}\"");
+                xml.lines().find(|l| l.contains(&case)).unwrap_or_default()
+            };
+            let (next, after) = (ids("B_Reads"), ids("C_Reads"));
+            assert!(next.contains(id) && !next.contains("range-commit"), "{bc}: {next}");
+            assert!(after.contains("runner-function-range-commit"), "{bc}: {after}");
+            assert!(
+                !after.contains(id) && !after.contains("version-inherits"),
+                "{bc}: {after}"
+            );
+            let read = row(&doc, &format!("Codeunit{codeunit}.C_Reads"));
+            assert_eq!(read["status"], "pass", "{bc} {codeunit}: {doc}");
+        }
+    }
+}
+
+/// A test between the draws and a read that failed, or ran a step no cell has (a page), ends what
+/// `runner-function-range-commit` serves: no cell of corpus PRs 2260 and 2286 has such a test before a read, so the later read
+/// keeps main's refusal. A test between them that only reads keeps it served (review of PR 10908, round 1, MED 3).
+#[test]
+fn a_failed_or_other_test_between_the_draws_and_a_read_keeps_mains_refusal() {
+    const APP: &str = r#"codeunit 50703 "MB Install"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    var
+        Name: Text;
+    begin
+        foreach Name in 'MB1|MB2|MB3'.Split('|') do begin
+            NumberSequence.Insert(Name, 100, 1);
+            if NumberSequence.Next(Name) = 0 then;
+        end;
+    end;
+}
+page 50704 "MB Page"
+{
+    PageType = Card;
+}
+codeunit 50705 "MB Failed Between"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws() begin if NumberSequence.Range('MB1', 3) = 0 then; end;
+    [Test] procedure C_Fails() begin if NumberSequence.Current('MB1') = 0 then; Error('on purpose'); end;
+    [Test] procedure D_Reads() begin if NumberSequence.Current('MB1') <> 103 then Error('current'); end;
+}
+codeunit 50706 "MB Page Between"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws() begin if NumberSequence.Range('MB2', 3) = 0 then; end;
+    [Test] procedure C_Page()
+    var
+        P: TestPage "MB Page";
+    begin
+        P.OpenView();
+        P.Close();
+    end;
+    [Test] procedure D_Reads() begin if NumberSequence.Current('MB2') <> 103 then Error('current'); end;
+}
+codeunit 50707 "MB Read Between"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws() begin if NumberSequence.Range('MB3', 3) = 0 then; end;
+    [Test] procedure C_Reads() begin if NumberSequence.Current('MB3') <> 103 then Error('current'); end;
+    [Test] procedure D_Reads() begin if NumberSequence.Current('MB3') <> 103 then Error('current'); end;
+}
+"#;
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("between");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000010908", "Between", &[]),
+    );
+    write(&dir, "src/Tests.al", APP);
+    for bc in ["27.5.0.0", "28.5.0.0", "29.0.0.0"] {
+        let o = alrunner(&[
+            "test",
+            dir.to_str().unwrap(),
+            "--no-download",
+            "--output-json",
+            "--isolation",
+            "test",
+            "--bc-version",
+            bc,
+        ]);
+        let doc = json_of(&o);
+        assert_eq!(row(&doc, "Codeunit50705.C_Fails")["status"], "fail", "{bc}: {doc}");
+        assert_eq!(row(&doc, "Codeunit50705.D_Reads")["status"], "error", "{bc}: {doc}");
+        assert_eq!(row(&doc, "Codeunit50706.D_Reads")["status"], "error", "{bc}: {doc}");
+        for reader in ["C_Reads", "D_Reads"] {
+            let read = row(&doc, &format!("Codeunit50707.{reader}"));
+            assert_eq!(read["status"], "pass", "{bc} {reader}: {doc}");
+        }
+    }
+}
+
 /// Issue 9941: a test that `--exclude-test-exact` or `--exclude-test` leaves out does not run, also when the rest of
 /// its codeunit runs whole (no `--run-selected-only`): it costs no time, and its global does not reach the later tests,
 /// as BC's test tool skips a test method that is not enabled (issue 5611). The siblings no option names still run.
@@ -911,5 +1180,117 @@ fn a_test_end_under_function_isolation_puts_the_saved_page_values_back() {
             );
             assert!(ids(&xml, codeunit, "B_Opens").is_empty(), "{main_kept:?} {name}: {xml}");
         }
+    }
+}
+
+/// Three tests before a reader that no cell of corpus PRs 2260 and 2286 has (pull request 10827, review round 2), each with a
+/// reader that keeps main's refusal: a Range on a sequence with a negative increment (HIGH 1); a test before the drawing one
+/// under TransactionModel AutoRollback that writes a row and makes no NumberSequence or IsolatedStorage call (HIGH 2); a Commit
+/// under `[CommitBehavior(Error)]` whose error a used TryFunction caught, between two draws (HIGH 3).
+const RANGE_COMMIT_UNMEASURED_APP: &str = r#"codeunit 50760 "SU Install"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    begin
+        NumberSequence.Insert('SU1', 100, -1);
+        NumberSequence.Insert('SU2', 100, 1);
+        NumberSequence.Insert('SU3', 100, 1);
+        if NumberSequence.Next('SU1') + NumberSequence.Next('SU2') + NumberSequence.Next('SU3') = 0 then;
+    end;
+}
+table 50761 "SU Row"
+{
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+codeunit 50762 "SU Descending"
+{
+    Subtype = Test;
+    [Test] procedure A_Range()
+    begin
+        if NumberSequence.Range('SU1', 3) = 0 then;
+    end;
+    [Test] procedure B_Reads()
+    begin
+        if NumberSequence.Current('SU1') = 0 then;
+    end;
+}
+codeunit 50763 "SU Rollback Before"
+{
+    Subtype = Test;
+    [Test]
+    [TransactionModel(TransactionModel::AutoRollback)]
+    procedure A_WritesRow()
+    var
+        Row: Record "SU Row";
+    begin
+        Row.Id := 1;
+        Row.Insert();
+    end;
+    [Test] procedure B_Range()
+    begin
+        if NumberSequence.Range('SU2', 3) = 0 then;
+    end;
+    [Test] procedure C_Reads()
+    begin
+        if NumberSequence.Current('SU2') = 0 then;
+    end;
+}
+codeunit 50764 "SU Blocked Commit"
+{
+    Subtype = Test;
+    [CommitBehavior(CommitBehavior::Error)]
+    local procedure BlockedCommit()
+    begin
+        Commit();
+    end;
+    [TryFunction]
+    local procedure TryBlockedCommit()
+    begin
+        BlockedCommit();
+    end;
+    [Test] procedure A_NextTryRange()
+    begin
+        if NumberSequence.Next('SU3') = 0 then;
+        if TryBlockedCommit() then
+            Error('the Commit gave no error');
+        if NumberSequence.Range('SU3', 3) = 0 then;
+    end;
+    [Test] procedure B_Reads()
+    begin
+        if NumberSequence.Current('SU3') = 0 then;
+    end;
+}
+"#;
+
+/// [`RANGE_COMMIT_UNMEASURED_APP`]: each reader gets main's refusal of a read after a change no cell measures, never the
+/// `runner-function-range-commit` pass.
+#[test]
+fn a_descending_sequence_a_rolled_back_test_before_and_a_caught_commit_error_keep_mains_refusal() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("unmeasured");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000010827", "Unmeasured", &[]),
+    );
+    write(&dir, "src/Tests.al", RANGE_COMMIT_UNMEASURED_APP);
+    let o = alrunner(&[
+        "test",
+        dir.to_str().unwrap(),
+        "--no-download",
+        "--output-json",
+        "--isolation",
+        "test",
+        "--bc-version",
+        "29.0.0.0",
+    ]);
+    let doc = json_of(&o);
+    for reader in [
+        "Codeunit50762.B_Reads",
+        "Codeunit50763.C_Reads",
+        "Codeunit50764.B_Reads",
+    ] {
+        assert_eq!(row(&doc, reader)["status"], "error", "{reader}: {doc}");
     }
 }
