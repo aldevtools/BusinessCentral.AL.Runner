@@ -528,10 +528,7 @@ impl Lowerer<'_> {
                 let mut out = Vec::new();
                 for (i, a) in args.iter().enumerate() {
                     let p = sig.params.get(i).ok_or("too many arguments")?;
-                    if let Some(why) = self.mock_param_refusal(object, routine, p.by_var, &p.ty, a) {
-                        return Ok(ir::Expr::Refused(format!("call `{}`: {why}", node.text())));
-                    }
-                    if let Some(arg) = self.dotnet_param_arg(self.ws.objects[object].file, p.by_var, &p.ty, a) {
+                    if let Some(arg) = self.dotnet_param_arg((object, routine), p.by_var, &p.ty, a)? {
                         out.push(arg);
                         continue;
                     }

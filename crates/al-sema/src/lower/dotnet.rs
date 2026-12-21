@@ -260,18 +260,23 @@ impl Lowerer<'_> {
 
     /// The argument of a DotNet parameter that is not an ordinary by-value copy: a `[RunOnClient]` variable
     /// (`run_on_client_arg`), or a variable handed to a by-value `MockGraphQuery` parameter, which goes by reference
-    /// (`is_mock_graph_query`; `callee_file` is the file that wrote the parameter's type). `None` for any other argument.
+    /// (`is_mock_graph_query`; the parameter's type was written in the file of `callee`, an (object, routine)). `None` for any
+    /// other argument. A by-value `MockGraphQuery` parameter of an event publisher, and a by-value mock parameter passed on
+    /// to a `var` parameter, refuse the routine (`mock_param_refusal`).
     pub(crate) fn dotnet_param_arg(
         &mut self,
-        callee_file: usize,
+        callee: (usize, usize),
         by_var: bool,
         ty: &Ty,
         a: &SyntaxNode,
-    ) -> Option<ir::Arg> {
-        self.run_on_client_arg(by_var, ty, a).or_else(|| {
-            let by_ref = !by_var && self.is_mock_graph_query(callee_file, ty);
+    ) -> L<Option<ir::Arg>> {
+        if let Some(why) = self.mock_param_refusal(callee, by_var, ty, a) {
+            return Err(why.into());
+        }
+        Ok(self.run_on_client_arg(by_var, ty, a).or_else(|| {
+            let by_ref = !by_var && self.is_mock_graph_query(self.ws.objects[callee.0].file, ty);
             by_ref.then(|| self.place(a).ok().map(ir::Arg::Ref)).flatten()
-        })
+        }))
     }
 
     /// Whether `ty`, a type written in `file`, is the DotNet class `MockGraphQuery`. A parameter of this class goes
@@ -305,8 +310,7 @@ impl Lowerer<'_> {
     /// of an event publisher (the subscribers would write the publisher's variable).
     pub(crate) fn mock_param_refusal(
         &self,
-        object: usize,
-        routine: usize,
+        (object, routine): (usize, usize),
         by_var: bool,
         ty: &Ty,
         a: &SyntaxNode,
