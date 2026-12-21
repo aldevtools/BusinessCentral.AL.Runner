@@ -3,6 +3,13 @@
 //! Entry points: `dotnet_arg`, `dotnet_member`.
 use super::*;
 
+// Refusals of a by-value `MockGraphQuery` parameter (`is_mock_graph_query`): each is a shape no corpus cell measures (probe
+// cells: handoff mock-graph-query-r3.md, section 5).
+pub(super) const MOCK_PARAM_BY_VAR: &str = "a by-value MockGraphQuery parameter passed on by var (not pinned)";
+pub(super) const MOCK_PARAM_EVENT: &str = "a by-value MockGraphQuery parameter of an event publisher (not pinned)";
+pub(super) const MOCK_PARAM_INTERFACE: &str =
+    "a by-value MockGraphQuery parameter of an interface procedure (not pinned)";
+
 impl Lowerer<'_> {
     /// An argument of a DotNet member: a plain variable goes by place, so a by-reference .NET
     /// parameter can write it back (ADR-014 section 4); anything else by value.
@@ -272,15 +279,44 @@ impl Lowerer<'_> {
     /// mock to a by-value parameter, and the caller's variable then holds it (corpus
     /// tests/al-language-onprem-dotnet/dotnet/graph-mock/Y58MockGraphQuery.al, AadGraph_Mock_SaaS_ReadsMock, which passes on
     /// BC 27.5, 28.5 and 29.0 only when GraphQuery(MockGraphQuery) of the "Azure AD Graph Test Library" reads that mock).
-    /// Measured: that one by-value parameter of that class reaches the caller. Not measured: whether it is a rule for every
-    /// DotNet class (a server class, a List, a class the runtime builds), for a caller variable that was already set, or
-    /// through an interface or an event. The other classes keep the by-value copy as on main, until a probe measures
-    /// them (cells: handoff mock-graph-query-r3.md, section 5).
+    /// Measured: that one by-value parameter of that class reaches the caller while the caller's variable is empty. The caller
+    /// holding a mock is served only for a callee that reads or fills that same mock: an assignment to the parameter then
+    /// refuses (`DotNetOp::MockParamAssign`), as do passing it on by `var` and an event publisher or interface procedure
+    /// with such a parameter (`mock_param_refusal`, `convert.rs`). The other classes keep the by-value copy as on main, until
+    /// a probe measures them (cells: handoff mock-graph-query-r3.md, sections 5 and 6).
     pub(crate) fn is_mock_graph_query(&self, file: usize, ty: &Ty) -> bool {
         let Ty::DotNet(alias) = ty else { return false };
         self.ws
             .resolve_dotnet(file, alias)
             .is_some_and(|i| self.ws.dotnet[i].decl.type_name == al_builtins::dotnet_sigs::MOCK_GRAPH_QUERY)
+    }
+
+    /// Whether `a` names a by-value `MockGraphQuery` parameter of the routine being lowered. Such a parameter stands for the
+    /// caller's variable: it may be read, filled while empty (`MockParamAssign`) and passed on by value; passing it on by
+    /// `var` refuses (the callee could then change a mock the caller holds, not measured). `Clear` of one that holds a mock
+    /// refuses at run time, as for every DotNet variable.
+    pub(crate) fn is_mock_value_param(&self, a: &SyntaxNode) -> bool {
+        matches!(self.res(a), Some(Res::Local(n))
+            if self.locals.get(n).and_then(|&j| self.mock_value_params.get(j)).copied().unwrap_or(false))
+    }
+
+    /// Why a call of `object`.`routine` with `a` as the argument of its parameter (`by_var`, `ty`) is refused, when `a` is a
+    /// by-value `MockGraphQuery` parameter of this routine passed on by `var`, or the parameter is a by-value `MockGraphQuery`
+    /// of an event publisher (the subscribers would write the publisher's variable).
+    pub(crate) fn mock_param_refusal(
+        &self,
+        object: usize,
+        routine: usize,
+        by_var: bool,
+        ty: &Ty,
+        a: &SyntaxNode,
+    ) -> Option<&'static str> {
+        if by_var {
+            return self.is_mock_value_param(a).then_some(MOCK_PARAM_BY_VAR);
+        }
+        (self.is_mock_graph_query(self.ws.objects[object].file, ty)
+            && self.routine_has_attribute(object, routine, &["IntegrationEvent", "BusinessEvent", "InternalEvent"]))
+        .then_some(MOCK_PARAM_EVENT)
     }
 
     /// `P := value` where `P` is a `var` DotNet parameter: it stands for a `[RunOnClient]` variable when the caller passed one
@@ -290,10 +326,15 @@ impl Lowerer<'_> {
             ir::Place::Local(j)
                 if self.var_params.get(*j).copied().unwrap_or(false) && matches!(target_ty, Ty::DotNet(_)) =>
             {
+                let by_value_mock = self.mock_value_params.get(*j).copied().unwrap_or(false);
                 ir::Expr::DotNet {
                     ty: None,
                     receiver: Some(Box::new(value)),
-                    op: ir::DotNetOp::ClientAssign,
+                    op: if by_value_mock {
+                        ir::DotNetOp::MockParamAssign
+                    } else {
+                        ir::DotNetOp::ClientAssign
+                    },
                     args: vec![ir::Arg::Ref(place.clone())],
                 }
             }

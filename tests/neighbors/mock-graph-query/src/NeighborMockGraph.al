@@ -38,6 +38,40 @@ codeunit 88400 "NG Holder"
         Target := Mock;
     end;
 
+    // By value, filled while the caller holds the mock: the callee only works on the same mock.
+    procedure AddUserByValue(Target: DotNet NgMock; U: DotNet NgUser)
+    begin
+        Target.AddUser(U);
+    end;
+
+    // By value, assigned twice: the second assignment finds the parameter holding the first mock.
+    procedure GiveTwiceByValue(Target: DotNet NgMock)
+    begin
+        Target := Mock;
+        Target := Mock;
+    end;
+
+    procedure ClearByValue(Target: DotNet NgMock)
+    begin
+        Clear(Target);
+    end;
+
+    procedure PassOnByVar(Target: DotNet NgMock)
+    begin
+        TakeByVar(Target);
+    end;
+
+    local procedure TakeByVar(var Inner: DotNet NgMock)
+    begin
+        Inner := Mock;
+    end;
+
+    // The Passed-on by value: the callee of the next call fills the same variable.
+    procedure PassOnByValue(Target: DotNet NgMock)
+    begin
+        GiveByValue(Target);
+    end;
+
     procedure GiveBuilderByValue(Target: DotNet NgBuilder)
     begin
         Target := Target.StringBuilder('inside');
@@ -484,6 +518,36 @@ codeunit 88399 "NG Served Collection Tests"
         Mock.AddGroup(NewGroup('grp-a', 'Team A'));
         if Graph.IsGroupMember('g2', 'grp-a') then
             Error('outsider is in the group');
+    end;
+
+    // A by-value MockGraphQuery parameter of a caller that holds a mock: the callee fills the same mock, the caller reads it.
+    [Test]
+    procedure HeldMockPassedByValue_CalleeFillsTheSameMock_StaysServed()
+    var
+        Holder: Codeunit "NG Holder";
+        Held: DotNet NgMock;
+        G: DotNet NgGraph;
+        Found: DotNet NgUser;
+    begin
+        Held := Held.MockGraphQuery();
+        Holder.AddUserByValue(Held, NewUser('held-1'));
+        G := G.GraphQuery(Held);
+        Found := G.GetUserByObjectId('held-1');
+        if Format(Found.ObjectId) <> 'held-1' then
+            Error('wrong user %1', Found.ObjectId);
+    end;
+
+    // The pinned shape through a by-value pass-on: the empty caller variable is filled two calls down.
+    [Test]
+    procedure EmptyCaller_PassedOnByValue_CalleeAssigns_ReachesCaller()
+    var
+        Holder: Codeunit "NG Holder";
+        Seen: DotNet NgMock;
+    begin
+        Holder.Make();
+        Holder.PassOnByValue(Seen);
+        if IsNull(Seen) then
+            Error('the caller variable stayed empty');
     end;
 
     // Collections whose source did not change stay served.

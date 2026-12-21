@@ -5,3 +5,5 @@ NG Served Collection Tests::IsGroupMemberOfUserWithoutGroups_AnswersNo	PINNED co
 NG Served Collection Tests::ListHeldAcrossAnUnrelatedAdd_StaysServed	PINNED corpus:"LT Y58 MockGraphQuery"/MockGraph_SubscribedSkus
 NG Served Collection Tests::AssignedPlansOfOneUser_AddToAnotherUser_StaysServed	PINNED corpus:"LT Y58 MockGraphQuery"/MockGraph_AssignedPlans
 NG Served Collection Tests::ListRereadAfterAdd_ShowsTheAdd	PINNED corpus:"LT Y58 MockGraphQuery"/MockGraph_AssignedPlans
+NG Served Collection Tests::HeldMockPassedByValue_CalleeFillsTheSameMock_StaysServed	PINNED corpus:"LT Y58 AAD Graph With Mock"/AadGraph_Mock_SaaS_ReadsMock
+NG Served Collection Tests::EmptyCaller_PassedOnByValue_CalleeAssigns_ReachesCaller	PINNED corpus:"LT Y58 AAD Graph With Mock"/AadGraph_Mock_SaaS_ReadsMock

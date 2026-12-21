@@ -394,7 +394,7 @@ macro_rules! accessors {
     };
 }
 
-fn class_type(c: usize, ctor: &str, access: Vec<(MemberFn, MemberFn)>) -> RegistryType {
+fn class_type(c: usize, ctor: &str, ctor_lines: &str, access: Vec<(MemberFn, MemberFn)>) -> RegistryType {
     let class = &CLASSES[c];
     assert_eq!(class.props.len(), access.len(), "{}", class.clr);
     let construct: MemberFn = match c {
@@ -406,7 +406,7 @@ fn class_type(c: usize, ctor: &str, access: Vec<(MemberFn, MemberFn)>) -> Regist
     };
     let mut members = vec![RegistryMember {
         kind: MemberKind::Construct,
-        ..member(ctor, pin(CURRENT), construct)
+        ..member(ctor, pin(ctor_lines), construct)
     }];
     for (p, (get, set)) in class.props.iter().zip(access) {
         members.push(member(p.name, pin(p.pin), get));
@@ -490,14 +490,24 @@ fn ci_eq(a: &str, b: &str) -> Result<bool, Signal> {
     }
 }
 
-/// The first user whose text property `i` equals `wanted` ignoring case (corpus Y58MockGraphQuery.al:133-166).
+/// The user whose text property `i` equals `wanted` ignoring case. A match on the object id answers the first user (the file
+/// holds two users with one object id, Y58MockGraphQuery.al:133-166). A match on any other property answers the one user that
+/// has it: two users with the same principal name or mail refuse, as the group lookups do (which one BC answers is not
+/// pinned; probe cells: handoff mock-graph-query-r3.md, section 6).
 fn find_user(mock: &Rc<DotNetObject>, wanted: &str, i: usize) -> Result<Option<Value>, Signal> {
+    let mut found: Option<Value> = None;
     for u in items(&slot(mock, M_USERS)) {
-        if ci_eq(&text_of(&u, USER_INFO, i)?, wanted)? {
+        if !ci_eq(&text_of(&u, USER_INFO, i)?, wanted)? {
+            continue;
+        }
+        if i == U_OBJECT_ID {
             return Ok(Some(u));
         }
+        if found.replace(u).is_some() {
+            return unsupported("a Graph user lookup that more than one user matches (not pinned)");
+        }
     }
-    Ok(None)
+    Ok(found)
 }
 
 fn no_element(who: &str, member: &str) -> Result<Value, Signal> {
@@ -812,11 +822,11 @@ pub fn types() -> Vec<RegistryType> {
         ..member(name, pin(lines), f)
     };
     vec![
-        class_type(USER, "UserInfo", accessors!(USER; 0 1 2 3 4 5 6 7 8 9 10)),
-        class_type(GROUP, "GroupInfo", accessors!(GROUP; 0 1)),
-        class_type(ROLE, "RoleInfo", accessors!(ROLE; 0 1 2 3)),
-        class_type(PLAN, "ServicePlanInfo", accessors!(PLAN; 0 1 2)),
-        class_type(SKU, "SkuInfo", accessors!(SKU; 0)),
+        class_type(USER, "UserInfo", USERS, accessors!(USER; 0 1 2 3 4 5 6 7 8 9 10)),
+        class_type(GROUP, "GroupInfo", GROUPS, accessors!(GROUP; 0 1)),
+        class_type(ROLE, "RoleInfo", ROLES, accessors!(ROLE; 0 1 2 3)),
+        class_type(PLAN, "ServicePlanInfo", PLANS, accessors!(PLAN; 0 1 2)),
+        class_type(SKU, "SkuInfo", SKUS, accessors!(SKU; 0)),
         RegistryType {
             clr_name: GRAPH_LIST.into(),
             members: vec![mock("Add", SKUS, list_add)],

@@ -431,6 +431,18 @@ fn run_on_client_call(kind: MemberKind, member: &str, clr_type: Option<&str>, ar
     ))
 }
 
+/// `Target := recv` where `Target` is a by-value `MockGraphQuery` parameter (`ir::DotNetOp::MockParamAssign`; `args` holds the
+/// target's value). An empty target takes `recv`: the caller's variable is filled (corpus
+/// tests/al-language-onprem-dotnet/dotnet/graph-mock/Y58MockGraphQuery.al, AadGraph_Mock_SaaS_ReadsMock). A target that holds
+/// a mock refuses: whether the caller's variable keeps it is not measured (probe cells: handoff mock-graph-query-r3.md,
+/// section 5).
+fn mock_param_assign(recv: Value, args: &[Value]) -> Result<Value, Signal> {
+    match args.first() {
+        Some(Value::Null) => Ok(recv),
+        _ => unsupported("an assignment to a by-value MockGraphQuery parameter that already holds a mock (not pinned)"),
+    }
+}
+
 impl Session {
     /// `Target := recv` where the target may be a `[RunOnClient]` variable (`ir::DotNetOp::ClientAssign`): `args` is empty when
     /// the target is one, else it holds the target's value. A service-tier object cannot go to the client: the error names
@@ -541,6 +553,7 @@ impl Session {
         match op {
             ir::DotNetOp::ClientNull => return Ok(run_on_client_null()),
             ir::DotNetOp::ClientAssign => return self.run_on_client_assign(recv, &values),
+            ir::DotNetOp::MockParamAssign => return mock_param_assign(recv, &values),
             ir::DotNetOp::ClientCall(why) => return unsupported(why.clone()),
             _ => {}
         }
@@ -559,7 +572,10 @@ impl Session {
         let decl = ty.map(declared);
         let result_decl = result_ty.map(declared);
         let (kind, member) = match op {
-            ir::DotNetOp::ClientNull | ir::DotNetOp::ClientAssign | ir::DotNetOp::ClientCall(_) => {
+            ir::DotNetOp::ClientNull
+            | ir::DotNetOp::ClientAssign
+            | ir::DotNetOp::MockParamAssign
+            | ir::DotNetOp::ClientCall(_) => {
                 unreachable!("answered above")
             }
             ir::DotNetOp::Construct => (

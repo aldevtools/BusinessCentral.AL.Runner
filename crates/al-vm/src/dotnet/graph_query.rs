@@ -164,7 +164,7 @@ fn tenant_info_empty_text(_: &mut Session, this: Option<&Rc<DotNetObject>>, args
 
 /// Whether `this` is a GraphQuery that [`graph_query_new`] built: corpus PR 1612 measures its members only on such a
 /// receiver (Y93GraphNoDirectory.al, GraphQuery_Direct_WithoutDirectory calls `GraphQuery.GraphQuery()` first). A null
-/// receiver is not measured and refuses. No other GraphQuery constructor is served, so the type name names that object.
+/// receiver is not measured and refuses. `GraphQuery(mock)` builds the same type; no other GraphQuery constructor is served, so the type name names that object.
 fn built_graph_query(this: Option<&Rc<DotNetObject>>, member: &str) -> Result<(), Signal> {
     match this.map(|o| &o.kind) {
         Some(DotNetKind::Internal { type_name, .. }) if type_name == GRAPH_QUERY => Ok(()),
