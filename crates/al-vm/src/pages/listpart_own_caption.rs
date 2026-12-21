@@ -34,8 +34,8 @@
 //!   value, which no cell measures; without, both rules read the caption alone, as main does);
 //! - a caption set with `CurrPage.Caption` (the cell sets it in OnOpenPage, and main does not know where it was set), a page
 //!   extension that sets a property;
-//! - a temporary source table or temporary record (`rec.temporary`, `SourceTableTemporary` on the page, or `TableType` on
-//!   the table): no trigger-free temporary shape is measured, and the cell's temporary source table is filled in OnOpenPage
+//! - a temporary record (`rec.temporary`: a temporary `Rec` passed in, `SourceTableTemporary` on the page, `TableType =
+//!   Temporary` on the table): no trigger-free temporary shape is measured, and the cell's temporary source table is filled in OnOpenPage
 //!   (BC reads `LT LPN Temp Lines - T1 ∙ 10000`);
 //! - code on the page or its table (`runs_no_code`): a trigger, a table extension, a subscriber;
 //! - printed fields of a count, type or value no cell measures (`printed_fields_measured`): a FlowField, two or more or a
@@ -83,11 +83,7 @@ impl Session {
         };
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
-        if rec.borrow().temporary
-            || self.object_property(object, "SourceTableTemporary").is_some()
-            || engine.object_facts[table.object as usize].table_type.is_some()
-            || !runs_no_code(&engine, object, table.object as usize)
-        {
+        if rec.borrow().temporary || !runs_no_code(&engine, object, table.object as usize) {
             return Ok(false);
         }
         let values: Vec<String> = rec
