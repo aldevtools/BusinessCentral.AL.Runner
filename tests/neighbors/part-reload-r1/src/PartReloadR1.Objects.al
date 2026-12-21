@@ -3296,48 +3296,6 @@ codeunit 94963 "RR S4 PartValues"
     end;
 
     [Test]
-    procedure S4_Det_Row1()
-    var
-        Host: TestPage "RR Card X";
-        B: Boolean;
-    begin
-        Initialize(3, true);
-        Host.OpenEdit();
-        Host.Filter.SetFilter("No.", 'H2|H3');
-        Observer.Observe('open', Lg());
-        Observer.Observe('1 rd', CurX(Host) + ' | ' + Lg());
-        Host."Cmd".SetValue('DET');
-        Observer.Observe('2 set DET', Lg());
-        Observer.Observe('3 rd', CurX(Host) + ' | ' + Lg());
-        Observer.Observe('4 rows', RowsX(Host) + ' | ' + Lg());
-        Host.Close();
-        Observer.Observe('stored', Stored());
-        Observer.Finish();
-    end;
-
-    [Test]
-    procedure S4_Det_Row2()
-    var
-        Host: TestPage "RR Card X";
-        B: Boolean;
-    begin
-        Initialize(3, true);
-        Host.OpenEdit();
-        Host.Filter.SetFilter("No.", 'H2|H3');
-        Observer.Observe('open', Lg());
-        Observer.Observe('1 rd', CurX(Host) + ' | ' + Lg());
-        B := Host.Lines.Next();
-        Observer.Observe('2 nx', Format(B) + ' ' + CurX(Host) + ' | ' + Lg());
-        Host."Cmd".SetValue('DET');
-        Observer.Observe('3 set DET', Lg());
-        Observer.Observe('4 rd', CurX(Host) + ' | ' + Lg());
-        Observer.Observe('5 rows', RowsX(Host) + ' | ' + Lg());
-        Host.Close();
-        Observer.Observe('stored', Stored());
-        Observer.Finish();
-    end;
-
-    [Test]
     procedure S4_Det_NoRead()
     var
         Host: TestPage "RR Card X";

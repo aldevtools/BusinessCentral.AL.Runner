@@ -1,15 +1,12 @@
-//! A host field's validate that wrote rows of the table a ListPart shows: the part reloads inside the SetValue (al-runner
-//! issue 11038). Measured by the probe branch p1220-probe-part-reload, `HostValidateWritesPartRowsMatrix.al` (local BC, identical on every supported major), served under assumption
-//! `host-validate-writes-part-rows` until its pull request is pinned.
+//! A host field's validate that wrote rows of the table a ListPart shows: the part reads inside the SetValue (al-runner issues
+//! 11038, 11049). Which parts are a measured shape is decided here; what each reads is `part_reload_reads.rs`. Measured by the
+//! probe branches probe-part-reload-r1 (host with one part, 203 cells) and p1220-probe-part-reload, served under assumption
+//! `host-validate-writes-part-rows` until their pull requests are pinned.
 //!
-//! Owner of: which tables a SetValue's validate wrote (`written_tables`), and the reload of the host's one part
-//! (`reload_parts_after_host_validate_writes`, entry condition `Self::reload_shape`). The reload is two reads of the part's
-//! rows: where it stands (`reread_part_in_place`, matrix A :626, C :675, Pos1 :785), then from its first row (`sync_part`);
-//! the part stays on the row it stood on (Pos1 `after part` D/NEW2/3), and moves to its first row when the validate deleted
-//! that row (Pos2 :815, `sync_part` only). After a `CurrPage.Update` of the validate only the read from the first row is
-//! added (Upd1 :1077, Upd2 :1103: three groups where the Update gave two). A host with two parts is not served: the cells
-//! with two parts (E :701, Doc1 to Doc3 :1129-:1191) read two groups, three groups or four, and no one rule for the
-//! count of reads and the lazy read of the second part (`agr D;agr D;agcr D;agcr ;`) fits them; main's path stays there.
+//! Owner of: which tables a SetValue's validate wrote (`part_statements`), and the host's one part
+//! (`reload_parts_after_host_validate_writes`, entry condition `Self::reload_shape`). A host with two parts goes first to
+//! `part_reload_two_parts.rs`, which plans every written part with the same `plan_part_read` and keeps main's path for both
+//! when one is not served.
 use super::part_reload_reads::{PartStmt, SetValueAsks};
 use super::*;
 use al_builtins::value::WriteLogMark;
