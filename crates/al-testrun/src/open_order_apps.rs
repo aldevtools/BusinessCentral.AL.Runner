@@ -186,7 +186,6 @@ pub(crate) fn by_dependencies(lowered: &Lowered, engine: &al_vm::Engine, slots: 
     }) else {
         return Moves::default();
     };
-    let before: Vec<Opens> = slots.iter().map(|&(_, s)| s).collect();
     // Stable: the subscribers of one app stay in codeunit id order.
     let mut ordered = places.clone();
     ordered.sort_by_key(|&(_, app)| chain.iter().position(|&a| a == app));
@@ -198,8 +197,8 @@ pub(crate) fn by_dependencies(lowered: &Lowered, engine: &al_vm::Engine, slots: 
         now[from] = place;
     }
     let mut moves = Moves::default();
-    for (i, _) in before.iter().enumerate() {
-        for j in i + 1..before.len() {
+    for i in 0..slots.len() {
+        for j in i + 1..slots.len() {
             if now[i] > now[j] {
                 moves.crossed.push((now[j], now[i]));
             }
