@@ -1237,7 +1237,7 @@ mod login_binding_tests {
 
     // Strict order: the single instance the login of the first test codeunit's session bound moves to the next session and
     // replaces the one that session's own login made. Its binding is still the login's (strict-order nightly of
-    // 2026-12-20, codeunit 62409 after 62357, corpus:"LT Y94 Login Read Only Server Calls"); a binding the test added is not.
+    // 2026-12-20, codeunit 62409 after 62357, corpus:"LT Y94 Login ReadOnly Calls"); a binding the test added is not.
     #[test]
     fn a_login_binding_carried_to_the_next_session_is_still_the_login_binding() {
         let mut first = crate::session_fields::tests::session();
