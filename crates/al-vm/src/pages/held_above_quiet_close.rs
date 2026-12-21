@@ -29,7 +29,7 @@
 //! target or any other call keeps the earlier behavior.
 //!
 //! The close list also runs over the walker of corpus:"TP FL Wide Day Walker" as corpus PR 2155 changed it (merged on corpus master,
-//! not yet in the pin; `corpus-pr2155:`, PnF06FindListMoves.al of 49f798a02, walker :7631 to 7839, the cell WD_DayCloseList_NoMove_Close
+//! not yet in the pin; PnF06FindListMoves.al of 49f798a02, walker :7631 to 7839, the cell WD_DayCloseList_NoMove_Close
 //! :3275): its Read calls ErrorIfAt first, which the pinned body (`WIDE_CALLEES`, by
 //! what it does: exit unless the trigger global equals Which, then count) leaves a no-op while the walker's trigger global is
 //! empty (`error_unarmed`). After a `SetErrorAt` the close read is not measured: Close keeps reading nothing.
