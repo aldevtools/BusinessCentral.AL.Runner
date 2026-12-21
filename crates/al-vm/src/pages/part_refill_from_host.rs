@@ -59,7 +59,7 @@ use super::pinned_shape::TestCall;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::builtin_id::BuiltinId;
-use al_builtins::native::{Collection, RaisedBy, RelationShape};
+use al_builtins::native::{RaisedBy, RelationShape};
 use al_builtins::page_op::PageMethod;
 
 const ENTRY: Assumption = Assumption::PartRefillFromHostVariable;
@@ -140,8 +140,8 @@ fn measured_error(e: &al_builtins::native::AlError, at: ReadsAt) -> bool {
         call: Some(call),
         record,
         relation,
-        // Errors of the error collection: not raised by a record method, so no cell raises them here.
-        collection: Collection::None,
+        // Not read: the gate answers an error that left an error-collection scope as before the report column PR.
+        collection: _,
     } = e.raised_by
     else {
         return false;

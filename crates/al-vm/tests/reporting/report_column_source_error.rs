@@ -140,3 +140,13 @@ fn an_error_that_left_an_error_behavior_collect_procedure_is_refused() {
 fn a_database_error_no_cell_measures_is_refused() {
     refused(&failing("Row2.Id := 2; Row2.Insert(); Row2.Rename(1);"));
 }
+
+// The test framework's errors keep main's refusal: no cell measures what BC makes of a Message, Confirm, StrMenu or Page.RunModal
+// with no handler (MissingUIHandler), or of an error a handler raises (TestWrapped:<code>), in a procedure of the report, of a table or
+// of a codeunit. They are not in `WRAPPED_CODES`.
+#[test]
+fn an_unhandled_dialog_in_the_called_procedure_is_refused() {
+    for body in ["Message('m');", "if Confirm('q') then;", "Zero := StrMenu('a,b');"] {
+        refused(&failing(body));
+    }
+}

@@ -10,7 +10,7 @@
 //!    Codeunit variable, with an argument list or without (`ir::ReportColumn::source_calls_procedure`). An error with a message
 //!    that leaves it is wrapped, whoever raised it: the procedure the column calls, a procedure that one calls, or the column's
 //!    own arguments (an operator, a builtin, a parameter that is too short, a nested call). The exceptions are [`column_error_wrapped`]'s
-//!    (a `DB:` code the cells do not measure, a TableRelation check, a record in another company, an error that left an
+//!    (a code the cells do not measure, a TableRelation check, a record in another company, an error that left an
 //!    `ErrorBehavior(Collect)` procedure): they keep main's refusal. On BC 27 an operator or overflow error of the arguments stays
 //!    unwrapped (`al_version::report_column_operator_error_wrapped`).
 //!    The error is built fresh (its text and code are measured, its exception, its origin and its call stack are not copied):
@@ -45,17 +45,33 @@ use al_builtins::native::{AlError, Collection, RaisedBy};
 const EMPTY_MESSAGE: &str =
     "Exception of type 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException' was thrown.";
 
-/// Whether the cells measure an error that leaves a column's source call as wrapped (ColumnSourceErrorsRaise.al: 74 raise sites in
-/// a procedure of the report, of a table and of a codeunit, 16 in the arguments): the platform wraps what AL code raises inside
-/// the call, whoever raised it, with what it raised it (the builtin, the record, a collectible or an Internal ErrorInfo, a
-/// temporary record). The one error that leaves the call unwrapped in the cells is the Insert of an existing row: BC queues the
-/// Insert and raises its duplicate key when the queue is sent, after the column's call (`records/insert_buffer.rs`); it
-/// does not pass here, and keeps main's answer. The database layer's codes the cells measure raised inside the call are
-/// `DB:RecordNotFound` (Get, Modify, Delete, Rename, GetBySystemId) and `DB:NothingInsideFilter` (FindFirst, FindSet); every other
-/// `DB:` code (`DB:RecordExists` raised inside the call included) keeps main's refusal. No cell measures an error of a
-/// TableRelation check, of a record moved to another company, or one that left an `ErrorBehavior(Collect)` procedure (its call
-/// stack holds a frame of the target, `Scoped_*` cells `target=Yes`, the fresh error here has none). A field that is added to
-/// `RaisedBy` must be decided here.
+/// The error codes the cells measure as wrapped when they leave a column's source call (ColumnSourceErrorsRaise.al: 74 raise sites
+/// in a procedure of the report, of a table and of a codeunit, 16 in the arguments; BC 27.5, 28.5 and 29.0). Each code is
+/// the code of the error the runner gives the raise site the cell names, and each is served only by equality with it; a code
+/// that is not here keeps main's refusal until a cell measures it (the test framework's `MissingUIHandler` and `TestWrapped:*`
+/// of a handler, a `Message`, `Confirm`, `StrMenu` or `Page.RunModal` with no handler or with a handler that raises, a
+/// `DB:RecordExists`, every other `DB:` code, ...).
+const WRAPPED_CODES: &[&str] = &[
+    "Dialog", // Error with every form of text and of ErrorInfo, a Validate trigger or a Codeunit.Run that raises it, Error('')
+    "TestField", // Rec.TestField, every overload
+    "NCLCSRTS:TableErrorStr", // Rec.FieldError, every overload
+    "Evaluate", // Evaluate into another type
+    "InvalidOptionString", // Evaluate into an Option
+    "ArgumentOutOfRange", // Substring out of range
+    "StringLengthExceeded", // a text too long for a Text[5] or Code[3] parameter
+    "AL:DivideByZero", // an operator in the body or in the arguments
+    "AL:Overflow", // an overflow in the body or in the arguments
+    "DB:RecordNotFound", // Get, Modify, Delete, Rename and GetBySystemId of a missing row
+    "DB:NothingInsideFilter", // FindFirst and FindSet of a missing row
+];
+
+/// Whether the cells measure an error that leaves a column's source call as wrapped: its code is one of [`WRAPPED_CODES`], read
+/// by equality, and the facts the cells keep fixed hold: no TableRelation check, no record in another company, no error that left
+/// an `ErrorBehavior(Collect)` procedure (its call stack holds a frame of the target, `Scoped_*` cells `target=Yes`, the fresh
+/// error here has none). The platform wraps what AL code raises inside the call, whoever raised it, on a temporary record too.
+/// The one error that leaves the call unwrapped in the cells is the Insert of an existing row: BC queues the Insert and raises
+/// its duplicate key when the queue is sent, after the column's call (`records/insert_buffer.rs`); its code `DB:RecordExists`
+/// is not listed. A field that is added to `RaisedBy` must be decided here.
 fn column_error_wrapped(e: &AlError) -> bool {
     let RaisedBy {
         call: _,
@@ -66,11 +82,7 @@ fn column_error_wrapped(e: &AlError) -> bool {
     else {
         return false;
     };
-    record.is_none_or(|r| !r.other_company)
-        && match e.code.as_str() {
-            "DB:RecordNotFound" | "DB:NothingInsideFilter" => true,
-            code => !code.starts_with("DB:"),
-        }
+    record.is_none_or(|r| !r.other_company) && WRAPPED_CODES.contains(&e.code.as_str())
 }
 
 /// The errors a column's arguments raise on a BC major that leaves them unwrapped (ColumnSourceErrorsRaise.al `Arg_*`, 27.5): an
@@ -138,9 +150,9 @@ impl Session {
         }
         if !column_error_wrapped(&e) {
             return Signal::unsupported(format!(
-                "report column {name}: an error in its source expression ({}) raised where no cell measures it (an error of the \
-                 database layer other than the cells', of a TableRelation, of a record in another company or of an error collection \
-                 scope): not pinned",
+                "report column {name}: an error in its source expression ({}) whose code, raise site or record no cell measures (the \
+                 test framework's unhandled dialog or handler error, a database error other than the cells', a TableRelation, a record in \
+                 another company or an error collection scope): not pinned",
                 e.code
             ));
         }
@@ -164,11 +176,14 @@ impl Session {
             }
         };
         self.report.column_error = ColumnError::Wrapped;
-        Signal::Error(Box::new(AlError {
-            message: wrap(message),
-            code: "ReportSourceExpression".into(),
-            ..Default::default()
-        }))
+        Signal::Error(Box::new(
+            AlError {
+                message: wrap(message),
+                code: "ReportSourceExpression".into(),
+                ..Default::default()
+            }
+            .with_marks_of(&e),
+        ))
     }
 
     /// The operator or overflow error of a column's arguments on a BC major that does not wrap it (ColumnSourceErrorsRaise.al
@@ -176,11 +191,14 @@ impl Session {
     /// (`stmt|stack = own=3 target=No`), as the wrapped error's.
     fn unwrapped_operator_error(&mut self, e: Box<AlError>) -> Signal {
         self.report.column_error = ColumnError::Unwrapped;
-        Signal::Error(Box::new(AlError {
-            message: e.message,
-            code: e.code,
-            ..Default::default()
-        }))
+        Signal::Error(Box::new(
+            AlError {
+                message: e.message.clone(),
+                code: e.code.clone(),
+                ..Default::default()
+            }
+            .with_marks_of(&e),
+        ))
     }
 
     /// What a SaveAs makes of the error its run left, when a column's source raised it (set by [`Session::column_source_error`],

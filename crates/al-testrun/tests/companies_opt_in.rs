@@ -1184,3 +1184,34 @@ fn a_column_error_on_a_record_of_another_company_is_refused() {
     assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
     assert!(matches!(&o[1].1, Outcome::NotRun(_)), "{o:?}");
 }
+
+// An unhandled Message, Confirm or StrMenu in a column's source call, and an error a handler raises, keep main's refusal: the
+// runner's errors `MissingUIHandler` and `TestWrapped:<code>` are not in `WRAPPED_CODES` (`reports/column_source_error.rs`), no cell
+// measures them in a procedure of the report, of a table or of a codeunit.
+#[test]
+fn an_unhandled_dialog_or_a_handler_error_in_a_column_source_call_is_refused() {
+    let src = "
+        table 60820 UiRow { fields { field(1; Id; Integer) { } field(2; Data; Blob) { } } }
+        report 60821 UiRep { UseRequestPage = false;
+            dataset { dataitem(Row; UiRow) { column(Id; Row.Id) { } column(Ui; Take(Row.Id)) { } } }
+            var Mode: Integer;
+            procedure SetMode(NewMode: Integer) begin Mode := NewMode; end;
+            procedure Take(I: Integer): Text begin
+                if Mode = 1 then Message('m');
+                if Mode = 2 then if Confirm('q') then;
+                if Mode = 3 then if StrMenu('a,b') = 0 then;
+                exit('x'); end; }
+        codeunit 60822 T { Subtype = Test;
+            [Test] procedure Plain() begin Save(1); end;
+            [Test] procedure ConfirmNoHandler() begin Save(2); end;
+            [Test] procedure StrMenuNoHandler() begin Save(3); end;
+            [Test] [HandlerFunctions('RaisingHandler')] procedure HandlerRaises() begin Save(1); end;
+            [MessageHandler] procedure RaisingHandler(Msg: Text) begin Error('handler'); end;
+            local procedure Save(Mode: Integer) var R: Record UiRow; Rep: Report UiRep; O: OutStream; begin
+                R.Id := 1; R.Insert(); R.Data.CreateOutStream(O); Rep.SetMode(Mode);
+                Rep.SaveAs('', ReportFormat::Xml, O); end; }";
+    let o = outcomes(src);
+    for (name, x) in &o {
+        assert!(matches!(x, Outcome::NotRun(_)), "{name}: {o:?}");
+    }
+}

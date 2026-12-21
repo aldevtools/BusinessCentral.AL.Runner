@@ -1220,7 +1220,7 @@ pub fn getfield_finds_extension_fields(bc_major: u16) -> Resolved<bool> {
 /// valid. The following error occurred: <message>" (code ReportSourceExpression) on `bc_major`: BC 28 and 29 wrap it, BC 27 leaves
 /// it unwrapped (text "Attempted to divide by zero.", code AL:DivideByZero) and `Ok := Report.SaveAs(..)` raises it too. The error
 /// of a procedure the column calls is wrapped on all three. A major that was not measured inherits the nearest one below it. Corpus
-/// probe branch p1220-column-errors-rest (no pull request yet; assumption `report-column-source-error`),
+/// probe branch p1220-probe-report-column-errors at ccfcd8eee6 (no pull request yet; assumption `report-column-source-error`),
 /// tests/al-language/reports/dataset/ColumnSourceErrorsArgs.al `Arg_Report_Op` (guarded `#if BC28PLUS`), `Arg_Cu_Op` and
 /// `Arg_Rec_Op`, on BC 27.5, 28.5 and 29.0. Not a [`Gate`] yet: a gate's evidence is a file of the pinned corpus. Consumed by
 /// `al-vm` reports/column_source_error.rs.

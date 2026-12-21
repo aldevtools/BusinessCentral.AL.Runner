@@ -185,6 +185,15 @@ impl AlError {
         }
     }
 
+    /// The error with the assumption marks of `inner` added, for a fresh error that stands for it (`read_hits`, `code_read_hit`,
+    /// `text_read_hit`): a reader of the new error marks what a reader of `inner` would.
+    pub fn with_marks_of(mut self, inner: &AlError) -> AlError {
+        self.read_hits = self.read_hits | inner.read_hits;
+        self.code_read_hit = self.code_read_hit.or(inner.code_read_hit);
+        self.text_read_hit = self.text_read_hit.or(inner.text_read_hit);
+        self
+    }
+
     /// Marks the assumptions of `read_hits`: every reader of the last error (`GetLastErrorText`, `GetLastErrorCode`,
     /// `GetLastErrorCallStack`, `GetLastErrorObject`) calls it.
     pub fn mark_read(&self) {
@@ -441,6 +450,22 @@ pub fn leave_builtin<T>(id: crate::builtin_id::BuiltinId, r: Result<T, Signal>) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A fresh error that stands for another one (a report column's wrapped error) carries its assumption marks.
+    #[test]
+    fn an_error_standing_for_another_keeps_its_marks() {
+        use crate::assumptions::Assumption;
+        let inner = AlError {
+            read_hits: crate::assumptions::HitBits::EMPTY.with(Assumption::EvaluateRecordIdKeyValues),
+            code_read_hit: Some(Assumption::AutorollbackCommitErrorCode),
+            text_read_hit: Some(Assumption::ErrorGlobalTextForms),
+            ..Default::default()
+        };
+        let e = AlError::default().with_marks_of(&inner);
+        assert!(e.read_hits.has(Assumption::EvaluateRecordIdKeyValues));
+        assert_eq!(e.code_read_hit, Some(Assumption::AutorollbackCommitErrorCode));
+        assert_eq!(e.text_read_hit, Some(Assumption::ErrorGlobalTextForms));
+    }
 
     /// Issue 9985: an error's frames cost one pointer and no allocation until it unwinds, and `Signal` (what moves through
     /// every `Result` of the VM) does not grow with `AlError`, which it boxes. Measured on 64-bit: `AlError` 176 bytes
