@@ -120,11 +120,15 @@ pub(super) fn login_tables(held: Option<&al_vm::HeldLogin>) -> std::collections:
 /// the probe measured: under Disabled isolation none, whether or not an earlier Disabled codeunit changed them
 /// (LgnDisabledLoginWrites.al:471, :636); under Codeunit or Function isolation each table whose committed rows equal the
 /// ones the login left is seen as left (LgnDisabledLoginWrites.al:546; corpus PR 1644, LgnHeldLoginRunners.al:491, :528).
-/// Not measured: a table that equals what the login left, read after an earlier Disabled codeunit changed ANOTHER login
-/// table. No corpus cell has two login tables (the probe's login writes only table 87530, the changes at :612 and :663
-/// delete its rows); the nightly cases DLW_CtlA_SinceAnchor, DLW_CtlB_SinceAnchor and DLW_G2B_AfterDisabledA (87535,
-/// 87536, 87540) read it in BC's order after other codeunits changed other login tables, and are the only evidence. A
-/// Codeunit or Function codeunit after a Disabled codeunit changed a table: that table is in the set, and its tests may
+/// A table that equals what the login left, read after an earlier Disabled codeunit changed ANOTHER login table, is
+/// served: after a Disabled codeunit deleted the rows of one login table, modified a row of a second, inserted a row into
+/// a third or modified a row of Microsoft's table 1990 Guided Experience Item, a later Codeunit and a later Function
+/// codeunit see the login's table B as the login wrote it, with no further login run, and the changed table with its
+/// changed rows (corpus branch probe-login-second-table, commit 9ae6697d46, no pull request yet,
+/// LgnLoginSecondTable.al:364, :379, :396 delete; :414, :431, :448 modify; :466, :484, :501 insert; :520, :543, :561 Guided
+/// Experience Item; local BC 28.5 and 29.0, the same on both; assumptions `hub-disabled-login-once`,
+/// `hub-login-later-runners`). Not measured: Business Central 27 (no hub), a delete or an insert on a Microsoft table.
+/// A Codeunit or Function codeunit after a Disabled codeunit changed a table: that table is in the set, and its tests may
 /// not read it (`held_reads`), as main refused them; the probe measures only a delete of every login row
 /// (LgnDisabledLoginWrites.al:663, :694, :720), not yet served here.
 /// Rows with no byte form: every table the login wrote.
