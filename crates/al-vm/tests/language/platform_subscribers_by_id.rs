@@ -451,7 +451,7 @@ fn a_bare_id_subscriber_to_a_table_of_a_dependency_app_runs_flagged() {
         text(run_with_dependency(table, &format!("{rest}{INSERT}"), "C", "Go")),
         "ins;"
     );
-    assert!(take_hits().contains(&Assumption::SubscriberPublisherById));
+    assert_eq!(take_hits(), vec![Assumption::ByIdTableOfOtherApp]);
 }
 
 /// A dependency app's subscriber to a table of its own app, raised from the app under test: the Skip flags `false, false` and
@@ -467,7 +467,7 @@ fn a_dependency_subscriber_to_its_own_table_with_equal_skip_flags_runs_flagged()
             &format!("'OnAfterInsertEvent', '', {flags}"),
         );
         assert_eq!(text(run_with_dependency(&dep, INSERT, "C", "Go")), "ins;", "{flags}");
-        assert!(take_hits().contains(&Assumption::SubscriberPublisherById));
+        assert_eq!(take_hits(), vec![Assumption::ByIdTableOfOtherApp], "{flags}");
     }
 }
 
@@ -614,7 +614,7 @@ fn a_bare_id_subscriber_to_its_own_app_publisher_in_a_dependency_runs_flagged() 
     use al_builtins::assumptions::{Assumption, take_hits};
     let _ = take_hits();
     assert_eq!(text(run_with_dependency(OWN_PUB_SUB, CALL_GO, "C", "F")), "ran");
-    assert!(take_hits().contains(&Assumption::SubscriberPublisherById));
+    assert_eq!(take_hits(), vec![Assumption::ByIdDependencyCodeunit]);
 }
 
 /// A stand-in for the System Application's codeunit 45 "Auto Format" in a dependency app, with the event it raises.
