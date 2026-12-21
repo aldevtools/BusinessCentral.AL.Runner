@@ -621,6 +621,9 @@ pub(crate) struct UiState {
     pub(crate) clientless_login_skipped: bool,
     /// The OnRun trigger of a test codeunit the bc-linux websocket runner runs is executing (`Session::in_test_onrun`).
     pub(crate) in_test_onrun: bool,
+    /// How many dialogs (Message, Confirm, StrMenu, ...) the session started so far: a close that asks whether one ran
+    /// during it compares two readings (`Session::close_test_pages_at_test_end`).
+    pub(crate) dialogs_started: usize,
 }
 
 /// What the TestPage client keeps between calls.

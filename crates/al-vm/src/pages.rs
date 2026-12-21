@@ -321,6 +321,7 @@ mod gone_new_line;
 mod gone_read_only_list;
 mod gotokey_find;
 mod held_page_part;
+use held_page_part::HeldHost;
 mod host_follows;
 mod inserted_rows;
 mod leave_new_line;

@@ -1,0 +1,12 @@
+# key	entry
+NHD Tests 0::B_Doc_QcClose_CardPart	ASSUMED held-host-closed-at-test-end (probe PGAHDHeldDocumentHost P01; no corpus PR yet)
+NHD Tests 1::B_Doc_QcOnly_CardPart	ASSUMED held-host-closed-at-test-end (probe PGAHDHeldDocumentHost P02; no corpus PR yet)
+NHD Tests 2::B_Doc_CloseOnly_CardPart	ASSUMED held-host-closed-at-test-end (probe PGAHDHeldDocumentHost P03; no corpus PR yet)
+NHD Tests 3::B_Doc_Plain_CardPart	ASSUMED held-host-closed-at-test-end (probe PGAHDHeldDocumentHost P04; no corpus PR yet)
+NHD Tests 4::B_Doc_Plain_ListPart	ASSUMED held-host-closed-at-test-end (probe PGAHDHeldDocumentHost P06; no corpus PR yet)
+NHD Tests 5::B_Doc_QcClose_ListPart	ASSUMED held-host-closed-at-test-end (probe PGAHDHeldDocumentHost P05; no corpus PR yet)
+NHD Tests 6::B_List_QcClose_CardPart	ASSUMED held-host-closed-at-test-end (probe PGAHDHeldDocumentHost P07; no corpus PR yet)
+NHD Tests BPI::B_Base_PI	ASSUMED held-host-closed-at-test-end (probe PGAHDHeldDocumentHost P08; no corpus PR yet)
+NHD Tests BSI::B_Base_SI	ASSUMED held-host-closed-at-test-end (probe PGAHDHeldDocumentHost P09; no corpus PR yet)
+NHD Tests BPO::B_Base_PO	ASSUMED held-host-closed-at-test-end (probe PGAHDHeldDocumentHost held Order: the Document with OnQueryClosePage shape, not measured by its own cell; no corpus PR yet)
+NHD Tests BSO::B_Base_SO	ASSUMED held-host-closed-at-test-end (probe PGAHDHeldDocumentHost held Order: the Document with OnQueryClosePage shape, not measured by its own cell; no corpus PR yet)
