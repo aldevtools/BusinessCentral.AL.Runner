@@ -607,8 +607,8 @@ impl Session {
     ///   tests did to it: Next, Restart, Delete (assumption `later-codeunit-sequences`, cells N1-N3; the later codeunit
     ///   of corpus-pr2429:"NSQ Reader"/A_Current finds every cell sequence at Current 1). Nothing is carried.
     /// - **Older**: in `start` and untouched by OnRun. Main's rule stands: a Restart is seen as it was before the step, a Delete
-    ///   after numbers were taken is not measured (the probe cells O3, O4 and M1 do measure it with an asserterror, corpus-pr2429
-    ///   NSQ Reader, but their codeunits' own later tests are refused on the sequence, so the state is not known here).
+    ///   after numbers were taken is not measured (the probe cells O3, O4 and M1 do measure it with an asserterror, corpus-pr2429:"NSQ Reader"/A_Current,
+    ///   but their codeunits' own later tests are refused on the sequence, so the state is not known here).
     /// - **Changed by OnRun**: in `start`, with another state in `b`. Not measured with a Delete after numbers were taken.
     ///
     /// The sequences this decides where main refused or answered otherwise go to `b.later_codeunit_sequences`: a later
