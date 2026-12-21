@@ -285,17 +285,6 @@ codeunit 88404 "NG Collection Tests"
             N += 1;
     end;
 
-    // The lookups themselves stay served for a user without groups (Y58 MockGraph_Groups, 'outsider is in group').
-    [Test]
-    procedure IsGroupMemberOfUserWithoutGroups_AnswersNo()
-    begin
-        NewMock();
-        Mock.AddUser(NewUser('g2'));
-        Mock.AddGroup(NewGroup('grp-a', 'Team A'));
-        if Graph.IsGroupMember('g2', 'grp-a') then
-            Error('outsider is in the group');
-    end;
-
     // HIGH 2: a collection whose source changed refuses at its next use.
     [Test]
     procedure ListHeldAcrossAdd_Skus()
@@ -435,6 +424,66 @@ codeunit 88404 "NG Collection Tests"
         U := NewUser('d1');
         Mock.AddUser(U);
         Mock.AddUser(U);
+    end;
+
+}
+
+// Served shapes of the collections. A separate codeunit that runs before every refusal: a test that runs after a refused
+// step is flagged (ran-after-refused-step), and these must stay clean passes.
+codeunit 88399 "NG Served Collection Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Mock: DotNet NgMock;
+        Graph: DotNet NgGraph;
+
+    local procedure NewMock()
+    begin
+        Mock := Mock.MockGraphQuery();
+        Graph := Graph.GraphQuery(Mock);
+    end;
+
+    local procedure NewUser(ObjectId: Text): DotNet NgUser
+    var
+        U: DotNet NgUser;
+    begin
+        U := U.UserInfo();
+        U.ObjectId := ObjectId;
+        U.UserPrincipalName := ObjectId + '@x.test';
+        U.Mail := ObjectId + '@x.test';
+        exit(U);
+    end;
+
+    local procedure NewGroup(ObjectId: Text; Name: Text): DotNet NgGroup
+    var
+        G: DotNet NgGroup;
+    begin
+        G := G.GroupInfo();
+        G.ObjectId := ObjectId;
+        G.DisplayName := Name;
+        exit(G);
+    end;
+
+    local procedure NewPlan(Name: Text): DotNet NgPlan
+    var
+        P: DotNet NgPlan;
+    begin
+        P := P.ServicePlanInfo();
+        P.ServicePlanName := Name;
+        exit(P);
+    end;
+
+    // The lookups themselves stay served for a user without groups (Y58 MockGraph_Groups, 'outsider is in group').
+    [Test]
+    procedure IsGroupMemberOfUserWithoutGroups_AnswersNo()
+    begin
+        NewMock();
+        Mock.AddUser(NewUser('g2'));
+        Mock.AddGroup(NewGroup('grp-a', 'Team A'));
+        if Graph.IsGroupMember('g2', 'grp-a') then
+            Error('outsider is in the group');
     end;
 
     // Collections whose source did not change stay served.
