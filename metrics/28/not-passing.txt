@@ -6307,9 +6307,6 @@
 87342 QV_View_G0_Curr_Stored_Two
 87508 QW_TernaryPage_FlagFalse
 87508 QW_TernaryPage_FlagTrue
-87535 DLW_CtlA_SinceAnchor
-87536 DLW_CtlB_SinceAnchor
-87540 DLW_G2B_AfterDisabledA
 87544 DLW_G3C_CodeunitAfterDelete
 87545 DLW_G3D_FirstTestInserts
 87545 DLW_G3D_SecondTestReads
