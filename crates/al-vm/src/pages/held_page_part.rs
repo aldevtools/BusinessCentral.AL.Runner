@@ -70,7 +70,7 @@ impl Session {
     }
 
     /// The kind of held host `st` is, when it is one the cells measure, each fact by equality: a top-level page with a source
-    /// table that the test opened, not run modally, and
+    /// table that the test opened, not run modally, in a run that is not under Disabled isolation, and
     /// - a Card opened with OpenView, OpenEdit or OpenNew, with or without close triggers of its own or of an extension
     ///   (no-open-probe:PGAHRHeldHostCells S1 to S7: HR Card, HR Bare0 to HR Bare3, HR CardX);
     /// - a Document opened with OpenView, OpenEdit or OpenNew whose extensions declare neither OnQueryClosePage nor
@@ -79,7 +79,8 @@ impl Session {
     /// - a List opened with OpenView that declares OnQueryClosePage and OnClosePage and whose extensions declare neither (P07).
     pub(super) fn held_host_shape(&self, st: &St) -> Option<HeldHost> {
         let s = st.borrow();
-        if s.host.is_some() || !s.opened_by_test || s.modal || !self.has_source(st) {
+        // A run under Disabled isolation is not measured (the route's isolation cannot be varied): main's answer stays.
+        if s.host.is_some() || !s.opened_by_test || s.modal || self.hub_disabled || !self.has_source(st) {
             return None;
         }
         let (ext_declares_close, own_part) = {
@@ -185,7 +186,10 @@ impl Session {
     /// An error of an OnQueryClosePageEvent subscriber of a held host at the end of the test (a raised error, a Confirm no
     /// handler took) refuses the close as an error of OnQueryClosePage does: the test passes (S4 `Ev*Err*`, `Ev*ConfirmNone*`).
     pub(super) fn swallow_at_test_end<T>(&self, st: &St, r: &Result<T, Signal>) {
-        if matches!(r, Err(Signal::Error(_))) && st.borrow().close.is_at_test_end() && self.held_host_shape(st).is_some() {
+        if matches!(r, Err(Signal::Error(_)))
+            && st.borrow().close.is_at_test_end()
+            && self.held_host_shape(st).is_some()
+        {
             st.borrow_mut().close.refused_by_error();
         }
     }
