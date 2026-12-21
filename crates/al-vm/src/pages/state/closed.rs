@@ -12,11 +12,6 @@ fn untouched<T: Default + PartialEq>(f: &T) -> bool {
     *f == T::default()
 }
 
-/// The same for a type that has a default and a `Debug` that shows all of it.
-fn same_debug<T: Default + std::fmt::Debug>(f: &T) -> bool {
-    format!("{f:?}") == format!("{:?}", T::default())
-}
-
 /// Defines `PageState::is_closed` from one line per field of `PageState`: the field and what it holds while the page is as
 /// `PageState::closed` builds it. The pattern has no `..`, so a field added to `PageState` does not compile until it has a line.
 macro_rules! closed_check {
@@ -158,7 +153,7 @@ closed_check! {
     relation_close: relation_close.is_none(),
     result: result.is_none(),
     trapping: !*trapping,
-    refresh: same_debug(refresh),
+    refresh: refresh.is_new(),
     saved_scan: saved_scan.is_none(),
     deferred_part_drilldown_refresh: deferred_part_drilldown_refresh.is_none(),
     save_record_called: !*save_record_called,
@@ -181,7 +176,7 @@ closed_check! {
     marked_only_read_unbuilt: !*marked_only_read_unbuilt,
     marked_refill_in_key: marked_refill_in_key.is_none(),
     after_goto: untouched(after_goto),
-    part_kept_view: same_debug(part_kept_view),
+    part_kept_view: part_kept_view.is_new(),
     host_refill: untouched(host_refill),
     open_read_asks: untouched(open_read_asks),
     calls_after_open: untouched(calls_after_open),
@@ -233,7 +228,7 @@ closed_check! {
     gone_new_line_settled: !*gone_new_line_settled,
     provider_no_row_landed: !*provider_no_row_landed,
     pinned_end: pinned_end.is_none(),
-    validate_view: same_debug(validate_view),
+    validate_view: validate_view.is_new(),
     empty_selection_given: !*empty_selection_given,
     row_before_write: row_before_write.is_none(),
     part_refind_forward: !*part_refind_forward,
