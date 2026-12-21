@@ -1,8 +1,8 @@
 TableIdMembershipBlankEnum => {
     id: "table-id-membership-blank-enum",
     assumed: "In the if condition of an automatic table IntegrationEvent subscriber with a var record and var RecordRef, the first var record parameter's Integer field in two distinct same-app Database IDs and a parenthesized equality of its enum field to that field's blank ordinal zero means the conjunction of membership and equality. This rule depends on the declaration, so it also applies when a public subscriber procedure is called directly.",
-    tests: "No Microsoft test. Probe Predicate Tests in corpus PR 2344 compare explicit grouping with the subscriber on all three supported versions.",
-    probe: "Compare the ungrouped predicate with explicit grouping and expected results for the first ID, second ID and neither, with blank and selected values, boundary IDs and object variants.",
+    tests: "No Microsoft test. Probe Predicate Tests in corpus PR 2344 check the subscriber result on all three supported versions.",
+    probe: "CheckTarget compares explicit grouping and the subscriber with expected results for 14 inputs. Each of ten variants checks the subscriber against expected results for member with blank, member with Selected and nonmember with blank.",
     awaiting: Awaiting {
         issues: &[10904],
         cases: &[

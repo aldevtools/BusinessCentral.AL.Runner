@@ -1,5 +1,6 @@
 // Scope: Cloud. No application dependency.
-// Each test checks the subscriber result and the explicitly grouped equivalent.
+// CheckTarget compares the subscriber and explicit grouping with the expected result.
+// The ten variants check the subscriber against three expected outcomes each.
 enum 69981 "IP Choice"
 {
     Extensible = true;
