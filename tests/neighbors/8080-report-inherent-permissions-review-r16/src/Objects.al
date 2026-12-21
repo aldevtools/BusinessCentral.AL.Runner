@@ -213,3 +213,13 @@ report 51533 "RI3 Four Items X"
     trigger OnPreReport() begin Log.Add('pre'); end;
     var Log: Codeunit "RI3 Log";
 }
+
+// The control: a report without either property runs on every version, as on main.
+report 51540 "RI3 Plain"
+{
+    ProcessingOnly = true;
+    dataset { dataitem(AmRow; Integer) { DataItemTableView = sorting(Number) where(Number = filter(1 .. 3)); } }
+    trigger OnInitReport() begin Log.Add('init'); end;
+    trigger OnPreReport() begin Log.Add('pre'); end;
+    var Log: Codeunit "RI3 Log";
+}

@@ -14,6 +14,9 @@ codeunit 51590 "RI3 Tests"
         exit(Report.SaveAs(ReportId, '', ReportFormat::Xml, OutS));
     end;
 
+    // The control: a report without either property runs on every version, as on main.
+    [Test] procedure Plain_RunIdFalse() begin Report.Run(Report::"RI3 Plain", false); end;
+
     // OnInitReport, the bodies of the cells: empty and the logging call. Served.
     [Test] procedure InitEmpty_RunIdFalse() begin Report.Run(Report::"RI3 Init Empty X", false); end;
     [Test] procedure InitLog_RunIdFalse() begin Report.Run(Report::"RI3 Init Log X", false); end;
