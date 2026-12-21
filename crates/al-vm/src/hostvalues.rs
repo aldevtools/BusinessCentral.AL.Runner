@@ -46,6 +46,11 @@ impl Session {
         self.host.clock.now_utc_millis() + self.waited_ms
     }
 
+    /// Moves the clock up to `at` when it is behind it (`waited_ms`), as time that passed before the session started.
+    pub(crate) fn clock_not_before(&mut self, at: i64) {
+        self.waited_ms += (at - self.now_millis()).max(0);
+    }
+
     /// The clock now, in milliseconds since the Unix epoch, without moving it on.
     pub fn clock_now_millis(&self) -> i64 {
         self.now_millis()

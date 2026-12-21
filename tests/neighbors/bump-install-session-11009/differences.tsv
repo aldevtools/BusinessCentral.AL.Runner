@@ -1,0 +1,9 @@
+# key	entry
+# One install routine in the company part of a dependency app writes NC One Log. Main answers the row time clean and keeps the login at the start of the session; head moves the login after the install rows (corpus b9d177abd IsInstallSessionTests.al:71-74, not yet in the pin).
+NC Tests::InstallRows_OneRoutineTable_CreatedAt_BeforeSessionLogin	ASSUMED install-row-created-at (login after the install rows; the session read the login and an install row time)
+NC Tests::InstallRows_LoginReadFirst_ThenRowTime	ASSUMED install-row-created-at (login moved once after install, read before the row time; IsInstallSessionTests.al:71-74 of corpus b9d177abd)
+NC Tests::InstallRows_LoginReadTwice_AroundARowRead	ASSUMED install-row-created-at (the session read the login and the time of an install row of one routine: flagged)
+# The mark stays for the session: a later test of the codeunit that reads only the login is flagged too (the superset of the tests that can compare it with an install row time).
+NC Tests::Login_NotAfterARowTheTestInserts	ASSUMED install-row-created-at (an earlier test of the session read an install row time; the login reads after it)
+NC Tests::Login_NotAfterCurrentDateTime	ASSUMED install-row-created-at (an earlier test of the session read an install row time; the login reads after it)
+NC Tests::SessionTable_LoginMatchesActiveSession	ASSUMED install-row-created-at (an earlier test of the session read an install row time; the login reads after it)

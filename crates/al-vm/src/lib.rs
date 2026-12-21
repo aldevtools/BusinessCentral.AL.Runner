@@ -126,6 +126,7 @@ mod hostvalues;
 mod http;
 pub mod impact;
 mod install_left;
+mod install_rows;
 mod login_image;
 mod page_held_bindings;
 mod raise_watch;
@@ -371,7 +372,8 @@ pub struct InstallFacts {
     pub under_test_tables: std::collections::HashSet<usize>,
     /// Table object -> why the order of its install rows is not known: tables an app with two or more install routines
     /// in one part writes (A2 item d). A read of `SystemRowVersion`, `SystemCreatedAt` or `SystemModifiedAt` of a row
-    /// install code wrote is refused.
+    /// install code wrote is refused. `SystemCreatedAt` of a row of a table of one routine is read after the login moved
+    /// (assumption `install-row-created-at`, ADR-046 note 2026-12-20).
     pub row_order: std::collections::HashMap<usize, String>,
     /// Table object -> the assumptions its install rows rely on: the install session of an app under test raises Company
     /// Triggers OnCompanyOpen(Completed) to the subscribers of every installed app (ADR-046 amendment 1, A4 item 4, owner
@@ -2146,6 +2148,14 @@ impl Session {
 
     pub fn mark_install_end(&mut self) {
         self.install_row_version = self.next_row_version;
+        // The test session logs in after the rows install code wrote, once (assumption `install-row-created-at`).
+        if self.events.event_stats.login_after_install.get() == 0
+            && self.install_row_version > self.restored_row_version
+        {
+            let login = self.last_stamp + 1;
+            self.events.event_stats.login_after_install.set(login);
+            self.clock_not_before(login);
+        }
         self.reset_query_cache();
     }
 

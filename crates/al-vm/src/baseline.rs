@@ -52,6 +52,10 @@ pub struct Baseline {
     /// The data is what a test codeunit left: captured in a session that entered one (`Session::in_test_codeunit`) or
     /// that started from such data. Not part of the bytes (no such baseline goes through them); a frozen copy keeps it.
     pub codeunit_left: bool,
+    /// The login time of the test session the install rows gave (`EventStats::login_after_install`, 0: none) in a baseline a
+    /// test codeunit left: the codeunits that carry its data keep the login its install gave. Not part of the bytes (as
+    /// `codeunit_left`); a baseline of install code derives it from its last stamp (`Session::restore_baseline`).
+    login_after_install: i64,
     /// Names what the baseline holds: baselines with the same origin hold the same data. Each baseline made gets a
     /// number of its own; [`Baseline::with_origin`] gives a copy read from another's bytes that one's.
     origin: u64,
@@ -369,6 +373,7 @@ impl Baseline {
             // Not part of the bytes (see the field).
             held_logins: Default::default(),
             codeunit_left: false,
+            login_after_install: 0,
             company_unknown,
             full_copies,
             restamped_rows,
@@ -473,6 +478,7 @@ impl Session {
             company_built: self.company_built,
             held_logins: self.held_logins.clone(),
             codeunit_left: self.in_test_codeunit || self.codeunit_left,
+            login_after_install: self.events.event_stats.login_after_install.get(),
             company_unknown: {
                 let mut v: Vec<(String, u32, String)> = self
                     .company_unknown
@@ -683,9 +689,22 @@ impl Session {
         // What a test codeunit left is not install code: its last stamp stands, and the clock starts no earlier than it,
         // so stamps stay strictly increasing over the codeunits that carry (ADR-045; the earlier session's clock may
         // have run ahead, `restore_install_left`; the case DLW_G1B_AfterDisabledA of the corpus bump 1210, LgnDisabledLoginWrites.al:470-493).
-        if b.codeunit_left {
+        // The test session logs in after the rows install code wrote, whatever the clock the install ran on stamped them
+        // (`EventStats::login_after_install`, assumption `install-row-created-at`), and its clock starts no earlier than the
+        // login: the login is not later than CurrentDateTime or than a row the test inserts. Install code's Sleep moved its
+        // clock ahead by as much as the rows are stamped ahead; a baseline without install rows keeps the clamp. A baseline a
+        // codeunit left carries the login its install gave.
+        let login = if b.codeunit_left {
+            b.login_after_install
+        } else if b.next_row_version > self.restored_row_version {
+            b.last_stamp + 1
+        } else {
+            0
+        };
+        self.events.event_stats.login_after_install.set(login);
+        if b.codeunit_left || login != 0 {
             self.last_stamp = b.last_stamp;
-            self.waited_ms += (b.last_stamp - self.now_millis()).max(0);
+            self.clock_not_before(b.last_stamp.max(login));
         } else {
             self.last_stamp = b.last_stamp.min(self.now_millis());
         }
@@ -776,6 +795,7 @@ mod tests {
             company_built: true,
             held_logins: Default::default(),
             codeunit_left: false,
+            login_after_install: 0,
             company_unknown: vec![("My Company".into(), 311, "why".into())],
             full_copies: vec!["Copy".into()],
             restamped_rows: vec![crate::state::RestampedRows {
@@ -1135,7 +1155,8 @@ mod tests {
     }
 
     // ADR-045 amendment of 2026-12-11, install code keeps the clamp: a baseline install code left, whose Sleep calls moved its
-    // clock ahead, does not move the start of the next session.
+    // clock ahead, does not move the start of the next session. Only a baseline that holds install rows moves it, to the login
+    // (assumption `install-row-created-at`, `the_login_after_the_install_rows_...`).
     #[test]
     fn a_baseline_install_code_left_does_not_move_the_start_of_the_next_session() {
         let engine = crate::Engine::new(al_ir::Program::default(), Vec::new());
@@ -1143,12 +1164,66 @@ mod tests {
         let start = session.now_millis();
         let mut b = sample();
         assert!(!b.codeunit_left);
+        b.next_row_version = 0;
         b.last_stamp = start + 6 * 3_600_000;
         session.restore_baseline(&b);
         assert!(
             session.now_millis() < start + 1_000,
             "the clock moved to the install's stamp"
         );
+    }
+
+    // Assumption `install-row-created-at`: the test session logs in after the rows install code wrote, and not after its own
+    // clock or the stamp of a row it inserts. The install's clock ran ahead (Sleep, or only the stamps of its writes): the
+    // session starts its clock at the login, so the three stay in order.
+    #[test]
+    fn the_login_after_the_install_rows_is_not_later_than_the_clock_or_the_first_stamp() {
+        for ahead in [3_000, 6 * 3_600_000] {
+            let engine = crate::Engine::new(al_ir::Program::default(), Vec::new());
+            let mut session = Session::new(engine);
+            let mut b = sample();
+            b.last_stamp = session.now_millis() + ahead;
+            session.restore_baseline(&b);
+            let login = session.events.event_stats.login_after_install.get();
+            assert!(
+                login > b.last_stamp,
+                "the login is not after the install rows ({ahead} ms ahead)"
+            );
+            assert!(
+                login <= session.now_millis(),
+                "the login is later than CurrentDateTime ({ahead} ms ahead)"
+            );
+            assert!(
+                login <= session.stamp_millis(),
+                "a row of the test is stamped before the login ({ahead} ms ahead)"
+            );
+        }
+    }
+
+    // A baseline a test codeunit left (Disabled isolation) keeps the login its install gave, whatever the codeunit wrote.
+    #[test]
+    fn a_baseline_a_codeunit_left_keeps_the_login_of_its_install() {
+        let engine = crate::Engine::new(al_ir::Program::default(), Vec::new());
+        let mut first = Session::new(engine.clone());
+        let mut install = sample();
+        install.last_stamp = first.now_millis() + 2_000;
+        first.restore_baseline(&install);
+        let login = first.events.event_stats.login_after_install.get();
+        first.in_test_codeunit = true;
+        first.stamp_millis();
+        first.stamp_millis();
+        let left = first.capture_baseline();
+        assert!(left.codeunit_left && left.last_stamp > login);
+        let mut second = Session::new(engine);
+        second.restore_baseline(&left);
+        assert_eq!(second.events.event_stats.login_after_install.get(), login);
+        assert!(second.now_millis() >= left.last_stamp);
+        // A baseline without install rows moves no login, a carried one included.
+        let mut none = Session::new(crate::Engine::new(al_ir::Program::default(), Vec::new()));
+        let mut plain = sample();
+        plain.next_row_version = 0;
+        none.restore_baseline(&plain);
+        assert_eq!(none.events.event_stats.login_after_install.get(), 0);
     }
 
     // A session whose baseline no test codeunit left (nothing carried) keeps its old start whatever the stamp: a later stamp

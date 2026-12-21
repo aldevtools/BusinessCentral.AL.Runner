@@ -191,3 +191,5 @@ Stamps stay strictly increasing over the codeunits that carry data (item 4 above
 baseline that a test codeunit left (`Baseline::codeunit_left`) keeps its last stamp and moves the clock up to it. A baseline of
 install code keeps the clamp (the install's Sleep calls moved its clock ahead). Pin: the case DLW_G1B_AfterDisabledA of the corpus bump 1210
 (LgnDisabledLoginWrites.al:470-493). Tests: `a_session_that_starts_from_what_a_codeunit_left_starts_no_earlier_than_its_last_stamp`, `a_baseline_install_code_left_does_not_move_the_start_of_the_next_session`, `a_session_that_takes_over_no_codeunit_data_keeps_its_start_time`, `a_restored_session_does_not_stamp_ahead_of_the_clock`.
+
+Note 2026-12-20 (clarification, no change of the decision): "a baseline of install code keeps the clamp" holds for a baseline without install rows. A baseline that holds install rows starts its session after them, with the clock set together with the login: see the note 2026-12-20 in ADR-046 and assumption `install-row-created-at`.

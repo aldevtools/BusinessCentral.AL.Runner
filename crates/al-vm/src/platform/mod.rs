@@ -103,6 +103,32 @@ pub(crate) struct EventStats {
     pub identity_marks: std::cell::Cell<al_builtins::assumptions::HitBits>,
     /// The marks a read of the manual event bindings adds (`Session::mark_binding_reads`, its one writer; held_login.rs).
     pub binding_marks: std::cell::Cell<al_builtins::assumptions::HitBits>,
+    /// The login time of the test session when install code wrote rows, in milliseconds since the Unix epoch (0: not
+    /// moved; `Session::mark_install_end`, its one writer, once): later than every row the install code stamped, the
+    /// test session logs in after the install code ended. Every reader of the session's login time takes it through
+    /// `Providers::login_ident` (assumption `install-row-created-at`).
+    pub login_after_install: std::cell::Cell<i64>,
+    /// Whether a login time that was moved after the install rows has been read, and whether SystemCreatedAt of an install row has
+    /// (`EventStats::note_login_compare`).
+    pub login_read: std::cell::Cell<bool>,
+    pub row_time_read: std::cell::Cell<bool>,
+}
+
+impl EventStats {
+    /// A read of the moved login time (`login`) or of SystemCreatedAt of an install row (not `login`). The two readings can
+    /// be compared with each other, and that comparison is what assumption `install-row-created-at` covers: the
+    /// pass is flagged from the second kind of reading on, in this session, and not before.
+    pub(crate) fn note_login_compare(&self, login: bool) {
+        let (this, other) = if login {
+            (&self.login_read, &self.row_time_read)
+        } else {
+            (&self.row_time_read, &self.login_read)
+        };
+        this.set(true);
+        if other.get() {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::InstallRowCreatedAt);
+        }
+    }
 }
 
 /// The apps an install has not reached, and the app whose install runs: the "NAV App Installed App" list leaves them out
@@ -353,6 +379,27 @@ impl Providers {
             media,
             event_index: RefCell::new(None),
             installed_listed: RefCell::default(),
+        }
+    }
+
+    /// The identity of the Session and Active Session rows, with the login time after the install rows
+    /// (`EventStats::login_after_install`): the test session logs in after the install code ended (corpus b9d177abd
+    /// IsInstallSessionTests.al:71-74, 75433 InstallSession_LogSequence_EventsAndInstallCode: `Yes`; the pin that goes with the
+    /// bump). Readers of the login are not flagged: that order is the pinned fact, no read of it depends on an unmeasured
+    /// value, and 37 corpus tests that read only the session rows would turn from clean to flagged. What stays assumed is
+    /// the time of the install rows, flagged where it is read (`Session::install_row_order`).
+    /// The Server Instance row is not a login time: its "Last Active" is set and not after the current time and is not
+    /// compared with the login (corpus:"LT Y21 Env Columns OnPrem"/Y21_ServerInstance_OwnRow, `past`), so it keeps the
+    /// session's start (`identity::server_instance_row`). A Session Event row, when it is served, takes this login: its
+    /// "Event Datetime" equals the Active Session "Login Datetime" (corpus:"LT Y21 Env Columns"/Y21_SessionEvent_OwnSession).
+    fn login_ident(&self) -> Ident {
+        let after = self.events.login_after_install.get();
+        if after <= self.ident.login_millis {
+            return self.ident.clone();
+        }
+        Ident {
+            login_millis: after,
+            ..self.ident.clone()
         }
     }
 
@@ -750,6 +797,13 @@ impl Providers {
         {
             return Ok(Listed::Own(Rc::new(mat::Mat::new(t, self.list_rows(t, kind)))));
         }
+        // The login time moves once, when the install code ends (`login_ident`): rows listed before it are not kept.
+        if matches!(kind, Virtual::Session | Virtual::ActiveSession) {
+            if self.events.login_after_install.get() > self.ident.login_millis {
+                self.events.note_login_compare(true);
+            }
+            return Ok(Listed::Own(Rc::new(mat::Mat::new(t, self.list_rows(t, kind)))));
+        }
         if let Some(m) = self.listed.borrow().get(&kind) {
             return Ok(m.clone());
         }
@@ -858,8 +912,8 @@ impl Providers {
             Virtual::InstalledApplication => apps::installed_application_rows(self, t),
             Virtual::PublishedApplication => apps::published_application_rows(self, t),
             Virtual::TimeZone => host_tables::time_zone_rows(t, &self.ident),
-            Virtual::Session => vec![mat::Entry::ok(identity::session_row(t, &self.ident))],
-            Virtual::ActiveSession => vec![mat::Entry::ok(identity::active_session_row(t, &self.ident))],
+            Virtual::Session => vec![mat::Entry::ok(identity::session_row(t, &self.login_ident()))],
+            Virtual::ActiveSession => vec![mat::Entry::ok(identity::active_session_row(t, &self.login_ident()))],
             Virtual::ServerInstance => vec![mat::Entry::ok(identity::server_instance_row(t, &self.ident))],
             Virtual::AllObj => objects::all_obj_rows(self, t),
             Virtual::AllObjWithCaption => objects::all_obj_with_caption_rows(self, t),
