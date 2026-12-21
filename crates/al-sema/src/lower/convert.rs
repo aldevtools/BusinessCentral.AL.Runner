@@ -942,13 +942,6 @@ impl<'a> Lowerer<'a> {
         let mut out = Vec::new();
         for (i, a) in args.iter().enumerate() {
             let p = sig.params.get(i).ok_or("too many arguments")?;
-            if !p.by_var && self.is_mock_graph_query(self.ws.objects[iface].file, &p.ty) {
-                return Ok(ir::Expr::Refused(format!(
-                    "call `{}`: {}",
-                    sig.name,
-                    super::dotnet::MOCK_PARAM_INTERFACE
-                )));
-            }
             if p.by_var && self.is_mock_value_param(a) {
                 return Ok(ir::Expr::Refused(format!(
                     "call `{}`: {}",

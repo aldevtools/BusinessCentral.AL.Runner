@@ -19,6 +19,59 @@ codeunit 88408 "NG Mock Iface Impl" implements "NG Mock Iface"
     end;
 }
 
+interface "NG Mock Idle Iface"
+{
+    procedure Look(Target: DotNet NgMock);
+}
+
+codeunit 88409 "NG Mock Idle Impl" implements "NG Mock Idle Iface"
+{
+    procedure Look(Target: DotNet NgMock)
+    begin
+    end;
+}
+
+codeunit 88410 "NG Mock Idle Publisher"
+{
+    [IntegrationEvent(false, false)]
+    procedure OnLook(Target: DotNet NgMock)
+    begin
+    end;
+
+    procedure Raise(Target: DotNet NgMock)
+    begin
+        OnLook(Target);
+    end;
+}
+
+codeunit 88411 "NG Mock Var Publisher"
+{
+    [IntegrationEvent(false, false)]
+    procedure OnFill(var Target: DotNet NgMock)
+    begin
+    end;
+
+    procedure Raise(var Target: DotNet NgMock)
+    begin
+        OnFill(Target);
+    end;
+}
+
+codeunit 88412 "NG Mock Var Subscriber"
+{
+    EventSubscriberInstance = StaticAutomatic;
+
+    var
+        Mock: DotNet NgMock;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"NG Mock Var Publisher", 'OnFill', '', false, false)]
+    local procedure OnFill(Target: DotNet NgMock)
+    begin
+        Mock := Mock.MockGraphQuery();
+        Target := Mock;
+    end;
+}
+
 codeunit 88406 "NG Mock Publisher"
 {
     [IntegrationEvent(false, false)]
@@ -124,7 +177,46 @@ codeunit 88405 "NG Mock Parameter Tests"
     end;
 
     [Test]
-    procedure ByValueMockParameter_OfAnEventPublisher_Refused()
+    procedure VarPublisherParameter_BySubscriberByValue_EmptyVariable_Refused()
+    var
+        Publisher: Codeunit "NG Mock Var Publisher";
+        Seen: DotNet NgMock;
+    begin
+        Publisher.Raise(Seen);
+    end;
+
+    [Test]
+    procedure VarPublisherParameter_BySubscriberByValue_VariableAlreadySet_Refused()
+    var
+        Publisher: Codeunit "NG Mock Var Publisher";
+        Seen: DotNet NgMock;
+    begin
+        Seen := Seen.MockGraphQuery();
+        Publisher.Raise(Seen);
+    end;
+
+    [Test]
+    procedure ByValueMockParameter_OfAnEventPublisher_EmptyVariable_NoMockBuilt_Runs()
+    var
+        Publisher: Codeunit "NG Mock Idle Publisher";
+        Seen: DotNet NgMock;
+    begin
+        Publisher.Raise(Seen);
+    end;
+
+    [Test]
+    procedure ByValueMockParameter_OfAnInterfaceProcedure_EmptyVariable_NoMockBuilt_Runs()
+    var
+        Impl: Codeunit "NG Mock Idle Impl";
+        Iface: Interface "NG Mock Idle Iface";
+        Seen: DotNet NgMock;
+    begin
+        Iface := Impl;
+        Iface.Look(Seen);
+    end;
+
+    [Test]
+    procedure ByValueMockParameter_OfAnEventPublisher_SubscriberAssigns_Refused()
     var
         Publisher: Codeunit "NG Mock Publisher";
         Seen: DotNet NgMock;
@@ -133,7 +225,7 @@ codeunit 88405 "NG Mock Parameter Tests"
     end;
 
     [Test]
-    procedure ByValueMockParameter_OfAnInterfaceProcedure_Refused()
+    procedure ByValueMockParameter_OfAnInterfaceProcedure_ImplementerAssigns_Refused()
     var
         Impl: Codeunit "NG Mock Iface Impl";
         Iface: Interface "NG Mock Iface";
