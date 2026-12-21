@@ -29,6 +29,7 @@
 //! `ensure_facts`, `run_apps_under_test`, `not_ended_before_first_test`.
 
 use crate::install_ranks::{arranged_ranks, install_ranks};
+use crate::open_order_apps::Moves;
 use crate::stability::MethodOrder;
 use al_builtins::describe::Describe;
 use al_builtins::native::Signal;
@@ -1322,8 +1323,8 @@ pub(crate) enum Opens {
 /// corpus:"LT IS9 Install Session Tests"/TestSession_Control_CallsAndUserLogin).
 ///
 /// `by_apps` (the test session's company): the subscribers of apps under test that depend on one another in a chain run
-/// app by app in dependency order ([`crate::open_order_apps`], assumption `company-open-order-across-apps`); the others
-/// of the pair are the subscribers that run at another place than in the order by codeunit id. The install session
+/// app by app in dependency order ([`crate::open_order_apps`], assumption `company-open-order-across-apps`); the steps whose order it
+/// changed come back as [`Moves`]. The install session
 /// keeps the order by codeunit id for every app (assumption `install-company-triggers-all-apps`).
 pub(crate) fn open_order(
     lowered: &Lowered,
@@ -1331,10 +1332,10 @@ pub(crate) fn open_order(
     keep: impl Fn(usize, &str) -> bool,
     (initialization, login): (bool, bool),
     by_apps: bool,
-) -> (Vec<Opens>, BTreeSet<(usize, usize)>) {
+) -> (Vec<Opens>, Moves) {
     let objs = &lowered.program.objects;
     let mut out = Vec::new();
-    let mut moved = BTreeSet::new();
+    let mut moves = Moves::default();
     for (event, raise, own) in [
         ("oncompanyopen", initialization, Opens::Initialization),
         ("oncompanyopencompleted", login, Opens::Login),
@@ -1352,11 +1353,11 @@ pub(crate) fn open_order(
         }
         slots.sort_by_key(|&(id, _)| id);
         if by_apps {
-            moved.extend(crate::open_order_apps::by_dependencies(lowered, events, &mut slots));
+            moves.absorb(crate::open_order_apps::by_dependencies(lowered, events, &mut slots));
         }
         out.extend(slots.into_iter().map(|(_, slot)| slot));
     }
-    (out, moved)
+    (out, moves)
 }
 
 /// Runs the Company Triggers OnCompanyOpen and OnCompanyOpenCompleted subscribers in the install session of app `app`, as
@@ -1503,6 +1504,9 @@ pub(crate) struct CompanyOpenWrites {
     /// The marks of install facts the company-open step read (`company_open_marks`): a test carries them only when it sees
     /// what the step wrote, a table or a SingleInstance codeunit's global.
     pub company_open_marks: Option<HeldMarks>,
+    /// The mark of the order the steps ran in when the dependency order changed it (`company_open_marks::Followed::
+    /// finish_order`): a test carries it only when it sees what such a step wrote.
+    pub company_open_order: Option<HeldMarks>,
     /// The marks of those that a read of the manual event bindings carries too (`company_open_marks`).
     pub company_open_bindings: al_builtins::assumptions::HitBits,
     /// The apps under test's own login subscribers ran where what BC's login does is not known (`login::Login::Own`):
@@ -1564,9 +1568,12 @@ impl CompanyOpenWrites {
     }
 
     /// The sets of marks a test carries only when it sees what a step wrote: the held login's ([`HeldMarks`]) and the
-    /// company-open step's (`company_open_marks`).
+    /// company-open step's (`company_open_marks`, `company_open_order`).
     pub fn held_sources(&self) -> impl Iterator<Item = &HeldMarks> {
-        self.held_marks.iter().chain(&self.company_open_marks)
+        self.held_marks
+            .iter()
+            .chain(&self.company_open_marks)
+            .chain(&self.company_open_order)
     }
 
     /// After a test that `began`, of the watched tables it touched (`hits`; `read`: those of them it touched other than by
@@ -1807,7 +1814,7 @@ fn open_test_session_company(
     let steps = crate::partner_login::steps(lowered, &engine.events, own_events, &partner);
     let (init_steps, login_steps): (Vec<_>, Vec<_>) =
         steps.into_iter().partition(|s| s.event == crate::login::INITIALIZATION);
-    let (order, moved) = open_order(
+    let (order, moves) = open_order(
         lowered,
         &engine.events,
         |o, event| !lowered.dependency[o] || (raise && event == "oncompanyopencompleted"),
@@ -1816,10 +1823,13 @@ fn open_test_session_company(
     );
     wrote.raised = raise;
     let mut own_wrote = BTreeSet::new();
-    let mut followed = crate::company_open_marks::Followed::default();
+    let mut followed = crate::company_open_marks::Followed::new(moves);
     for slot in order {
-        let moved = matches!(slot, Opens::Subscriber(o, r) if moved.contains(&(o, r)));
-        let start = crate::company_open_marks::Followed::begin(session, moved);
+        let key = match slot {
+            Opens::Subscriber(o, r) => Some((o, r)),
+            _ => None,
+        };
+        let start = crate::company_open_marks::Followed::begin(session, key.filter(|&k| followed.follows(k)));
         let (o, r) = match slot {
             Opens::Subscriber(o, r) => (o, r),
             Opens::Initialization => {

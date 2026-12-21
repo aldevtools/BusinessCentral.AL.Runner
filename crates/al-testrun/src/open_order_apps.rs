@@ -10,18 +10,103 @@
 //! for them is not measured here), and every subscriber of a dependency app (Microsoft's apps), which keep the places
 //! they have. Entry point: [`by_dependencies`].
 
-use crate::install::Opens;
+use crate::install::{Closure, Opens, closure};
 use al_sema::lower::Lowered;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// A subscriber: object and routine.
+pub(crate) type Key = (usize, usize);
+
+/// What a step can touch, from its static reach: the tables it can change and the ones it can read, and the SingleInstance
+/// codeunits it reaches.
+struct Footprint {
+    changes: BTreeSet<u32>,
+    reads: BTreeSet<u32>,
+    singles: BTreeSet<usize>,
+}
+
+impl Footprint {
+    fn of(lowered: &Lowered, (o, r): Key) -> Self {
+        let Closure { read, singles, .. } = closure(lowered, o, r);
+        Self {
+            changes: crate::baseline::tables_changed_or_loaded(lowered, o, r),
+            reads: read,
+            singles,
+        }
+    }
+
+    /// One writes what the other reads or writes, or they reach one SingleInstance codeunit: their order can change what
+    /// either leaves. `a_wrote`, `b_wrote`: the tables each changed while it ran, as far as the run followed it (a trigger or
+    /// a subscriber its writes raised is not in the static reach).
+    fn conflicts(&self, a_wrote: &BTreeSet<u32>, other: &Self, b_wrote: &BTreeSet<u32>) -> bool {
+        let writes = |f: &Self, w: &BTreeSet<u32>| f.changes.union(w).copied().collect::<BTreeSet<u32>>();
+        let (aw, bw) = (writes(self, a_wrote), writes(other, b_wrote));
+        let touches = |f: &Self, w: &BTreeSet<u32>| f.reads.union(w).copied().collect::<BTreeSet<u32>>();
+        !aw.is_disjoint(&touches(other, &bw))
+            || !bw.is_disjoint(&touches(self, &aw))
+            || !self.singles.is_disjoint(&other.singles)
+    }
+}
+
+/// The steps whose order the dependency order changed: the subscribers that run at another place than in the order by
+/// codeunit id, and the pairs of steps whose order it reversed. A step that was crossed by one that moved is followed too.
+#[derive(Default)]
+pub(crate) struct Moves {
+    moved: BTreeSet<Key>,
+    /// Pairs of steps that run in the other order than by codeunit id; `None`: a step that is not a subscriber (the raise of
+    /// System Application's login), whose reach is not known.
+    crossed: Vec<(Option<Key>, Option<Key>)>,
+    footprints: BTreeMap<Key, Footprint>,
+}
+
+impl Moves {
+    /// Adds the moves of another event's steps.
+    pub fn absorb(&mut self, other: Moves) {
+        self.moved.extend(other.moved);
+        self.crossed.extend(other.crossed);
+        self.footprints.extend(other.footprints);
+    }
+
+    /// The run of step `key` is followed ([`crate::company_open_marks::Followed`]).
+    pub fn follows(&self, key: Key) -> bool {
+        self.footprints.contains_key(&key)
+    }
+
+    /// Whether subscriber `key` runs at another place than in the order by codeunit id.
+    pub fn moved(&self, key: Key) -> bool {
+        self.moved.contains(&key)
+    }
+
+    /// The steps of a crossed pair whose order can matter, given the tables each changed while it ran (`wrote`; a step
+    /// that was not followed has none). A pair with a step of unknown reach counts.
+    pub fn conflicting<'a>(&self, wrote: impl Fn(Key) -> Option<&'a BTreeSet<u32>>) -> BTreeSet<Key> {
+        let none = BTreeSet::new();
+        let mut out = BTreeSet::new();
+        for pair in &self.crossed {
+            let (a, b) = match pair {
+                (Some(a), Some(b)) => (a, b),
+                (a, b) => {
+                    out.extend(a.iter().chain(b));
+                    continue;
+                }
+            };
+            let (fa, fb) = (&self.footprints[a], &self.footprints[b]);
+            if fa.conflicts(wrote(*a).unwrap_or(&none), fb, wrote(*b).unwrap_or(&none)) {
+                out.extend([*a, *b]);
+            }
+        }
+        out
+    }
+}
 
 /// Puts the subscribers of apps under test in `slots` (by codeunit id) app by app in dependency order, when the apps
 /// that hold them depend on one another in a chain. They take the places the apps under test's subscribers had, so
-/// every other slot keeps its place. Returns the subscribers (object, routine) that now run at another place.
+/// every other slot keeps its place. Returned are the steps that run in another order than by codeunit id.
 pub(crate) fn by_dependencies(
     lowered: &Lowered,
     events: &al_vm::events::Registry,
     slots: &mut [(u32, Opens)],
-) -> BTreeSet<(usize, usize)> {
+) -> Moves {
     // The places of the apps under test's subscribers, each with its app.
     let places: Vec<(usize, u32)> = (slots.iter().enumerate())
         .filter_map(|(i, (_, slot))| match *slot {
@@ -31,7 +116,7 @@ pub(crate) fn by_dependencies(
         .collect();
     let apps: BTreeSet<u32> = places.iter().map(|&(_, app)| app).collect();
     if apps.len() < 2 {
-        return BTreeSet::new();
+        return Moves::default();
     }
     // The answer rests on the dependencies only: it is marked where an implied dependency decides it (`AppGraph::answer`).
     let Some(chain) = events.apps.answer(|graph| {
@@ -46,20 +131,36 @@ pub(crate) fn by_dependencies(
             chain
         })
     }) else {
-        return BTreeSet::new();
+        return Moves::default();
     };
+    let before: Vec<Opens> = slots.iter().map(|&(_, s)| s).collect();
     // Stable: the subscribers of one app stay in codeunit id order.
     let mut ordered = places.clone();
     ordered.sort_by_key(|&(_, app)| chain.iter().position(|&a| a == app));
     let taken: Vec<(u32, Opens)> = ordered.iter().map(|&(i, _)| slots[i]).collect();
-    let mut moved = BTreeSet::new();
-    for (&(place, _), now) in places.iter().zip(taken) {
-        if let (Opens::Subscriber(was_o, was_r), Opens::Subscriber(o, r)) = (slots[place].1, now.1) {
-            if (was_o, was_r) != (o, r) {
-                moved.insert((o, r));
+    // Where each step of the order by codeunit id runs now.
+    let mut now: Vec<usize> = (0..slots.len()).collect();
+    for ((&(place, _), &(_, slot)), &(from, _)) in places.iter().zip(&taken).zip(&ordered) {
+        slots[place] = (slots[place].0, slot);
+        now[from] = place;
+    }
+    let key = |s: Opens| match s {
+        Opens::Subscriber(o, r) => Some((o, r)),
+        _ => None,
+    };
+    let mut moves = Moves::default();
+    for (i, &a) in before.iter().enumerate() {
+        if now[i] != i {
+            moves.moved.extend(key(a));
+        }
+        for (j, &b) in before.iter().enumerate().skip(i + 1) {
+            if now[i] > now[j] {
+                moves.crossed.push((key(a), key(b)));
             }
         }
-        slots[place] = now;
     }
-    moved
+    for k in moves.crossed.iter().flat_map(|&(a, b)| [a, b]).flatten() {
+        moves.footprints.entry(k).or_insert_with(|| Footprint::of(lowered, k));
+    }
+    moves
 }

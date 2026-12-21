@@ -13,13 +13,15 @@
 //! mark, as before.
 
 use crate::install::{CompanyOpenWrites, HeldMarks};
+use crate::open_order_apps::{Key, Moves};
 use crate::stability::MethodOrder;
 use al_builtins::assumptions::{Assumption, HitBits, add_hit_bits};
 use al_sema::lower::Lowered;
 use al_vm::{Engine, LeftStamp, Session};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-/// What the steps that read a marked table wrote so far.
+/// What the steps that read a marked table wrote so far, and what the steps whose order the dependency order changed wrote
+/// ([`Moves`]).
 #[derive(Default)]
 pub(crate) struct Followed {
     marks: HitBits,
@@ -30,60 +32,95 @@ pub(crate) struct Followed {
     /// A step wrote state a read cannot be followed to: the session language, WorkDate, number sequences, isolated
     /// storage or `Random`. Any code reads those.
     unfollowed: bool,
+    moves: Moves,
+    /// What each followed step of `moves` wrote.
+    steps: BTreeMap<Key, Wrote>,
+}
+
+/// What one step wrote.
+#[derive(Default)]
+struct Wrote {
+    tables: BTreeSet<u32>,
+    singles: BTreeSet<usize>,
+    /// The step changed the manual event bindings only, or state a read cannot be followed to (see `Followed::unfollowed`).
+    bindings: bool,
+    unfollowed: bool,
 }
 
 /// The state of the session when a step began.
 pub(crate) struct StepStart {
     stamp: LeftStamp,
     counter: u64,
-    /// The step runs at a place other than the one main gave it (`open_order_apps`): what it wrote carries
-    /// `company-open-order-across-apps`.
-    moved: bool,
+    /// The step is one of the `Moves` the run follows.
+    key: Option<Key>,
 }
 
 impl Followed {
-    /// Before a step. `None` when the program has no install fact a read can mark and the step is not `moved`: no step
-    /// has marks to carry.
-    pub fn begin(session: &mut Session, moved: bool) -> Option<StepStart> {
+    /// Follows `moves`: the steps whose order the dependency order changed (`open_order_apps`).
+    pub fn new(moves: Moves) -> Self {
+        Self {
+            moves,
+            ..Self::default()
+        }
+    }
+
+    /// Whether the run follows step `key` ([`Moves::follows`]).
+    pub fn follows(&self, key: Key) -> bool {
+        self.moves.follows(key)
+    }
+
+    /// Before a step `key`. `None` when the program has no install fact a read can mark and the step is not one the moves
+    /// follow: no step has marks to carry.
+    pub fn begin(session: &mut Session, key: Option<Key>) -> Option<StepStart> {
         session.company_open_assumed.set(HitBits::EMPTY);
         let marked = session
             .engine
             .install_facts
             .get()
             .is_some_and(|f| !f.assumed.is_empty());
-        (marked || moved).then(|| StepStart {
+        (marked || key.is_some()).then(|| StepStart {
             stamp: session.left_stamp(),
             counter: session.store_mut().change_counter(),
-            moved,
+            key,
         })
     }
 
     /// After a step that began with `start`: when it read a marked table, what it wrote carries the marks.
     pub fn end(&mut self, session: &mut Session, start: Option<StepStart>) {
-        let read = session.company_open_assumed.replace(HitBits::EMPTY);
-        let marks = match &start {
-            Some(s) if s.moved => read.with(Assumption::CompanyOpenOrderAcrossApps),
-            _ => read,
-        };
-        let Some(start) = start.filter(|_| marks != HitBits::EMPTY) else {
+        let marks = session.company_open_assumed.replace(HitBits::EMPTY);
+        let Some(start) = start else {
             return;
         };
         let after = session.left_stamp();
         let change = start.stamp.changed(&after);
-        self.unfollowed |=
+        let unfollowed =
             change.language_or_work_date() || change.number_sequences || change.isolated_storage || change.random;
-        self.bindings |= change.bindings_only();
+        let bindings = change.bindings_only();
+        let tables = session.store_mut().tables_changed_since(start.counter);
         // A filter in filter group 1 applies to every access to its table.
-        self.tables.extend(start.stamp.group1_changed(&after));
+        let group1 = start.stamp.group1_changed(&after);
+        if let Some(key) = start.key {
+            let wrote = self.steps.entry(key).or_default();
+            wrote.tables.extend(tables.iter().copied());
+            wrote.singles.extend(change.singles.keys().copied());
+            wrote.unfollowed |= unfollowed;
+            wrote.bindings |= bindings;
+        }
+        if marks == HitBits::EMPTY {
+            return;
+        }
+        self.unfollowed |= unfollowed;
+        self.bindings |= bindings;
+        self.tables.extend(group1);
         self.marks = self.marks | marks;
-        self.tables
-            .extend(session.store_mut().tables_changed_since(start.counter));
+        self.tables.extend(tables);
         self.singles.extend(change.singles.into_keys());
     }
 
     /// After the last step: the tests that see what the steps wrote carry their marks (`wrote.company_open_marks`); where
     /// the writes cannot be followed, every test does.
     pub fn finish(self, wrote: &mut CompanyOpenWrites) {
+        self.finish_order(wrote);
         if self.marks == HitBits::EMPTY {
             return;
         }
@@ -92,7 +129,7 @@ impl Followed {
             return;
         }
         if self.bindings {
-            wrote.company_open_bindings = self.marks;
+            wrote.company_open_bindings = wrote.company_open_bindings | self.marks;
         }
         wrote.company_open_marks = Some(HeldMarks {
             tables: self.tables,
@@ -100,6 +137,32 @@ impl Followed {
             singles: Some(self.singles),
             setups: BTreeSet::new(),
             marks: self.marks,
+        });
+    }
+
+    /// The mark of the order of the steps ([`Moves`]): the tests that see what a step wrote that crossed one it can conflict
+    /// with carry `company-open-order-across-apps`. Every test does where a subscriber at another place changed state a read
+    /// cannot be followed to; a read of the manual event bindings does where one changed them.
+    fn finish_order(&self, wrote: &mut CompanyOpenWrites) {
+        let mark = HitBits::EMPTY.with(Assumption::CompanyOpenOrderAcrossApps);
+        let moved = || self.steps.iter().filter(|(k, _)| self.moves.moved(**k)).map(|(_, w)| w);
+        if moved().any(|w| w.unfollowed) {
+            add_hit_bits(mark);
+        }
+        if moved().any(|w| w.bindings) {
+            wrote.company_open_bindings = wrote.company_open_bindings | mark;
+        }
+        let conflicting = self.moves.conflicting(|k| self.steps.get(&k).map(|w| &w.tables));
+        let seen: Vec<&Wrote> = conflicting.iter().filter_map(|k| self.steps.get(k)).collect();
+        if seen.is_empty() {
+            return;
+        }
+        wrote.company_open_order = Some(HeldMarks {
+            tables: seen.iter().flat_map(|w| w.tables.iter().copied()).collect(),
+            session: false,
+            singles: Some(seen.iter().flat_map(|w| w.singles.iter().copied()).collect()),
+            setups: BTreeSet::new(),
+            marks: mark,
         });
     }
 }
