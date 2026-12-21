@@ -2,13 +2,13 @@
 //! served with. The cells ran it empty (`LT RIT FIM`, :14739-:14884), with one logging call to a codeunit (`Log.Add('init');`, 104
 //! reports, from :91) and with the logging call followed by `CurrReport.Quit()` (`LT RIT FIQ`, :15127-:15278; `report_features` keeps
 //! refusing a `Quit`). No cell read another table, wrote, or raised an error in OnInitReport, so each such body keeps main's refusal.
-//! The logging procedure (`LT RIT Log`.`Add`, :28-:31) appends its Text parameter to a global Text: that is the only callee admitted.
+//! The logging procedure (`LT RIT Log`.`Add`, :28-:31) is a public procedure with one unbounded Text parameter by value and no result, whose one statement is `Entries += Tag + '<literal>'` on an unbounded global Text of its codeunit: that is the only callee admitted.
 
 use al_ir as ir;
 use al_ir::{Arg, Const, Expr, Place, Stmt};
 
 /// Whether the OnInitReport routine `routine` of the report `object` has a body a cell ran: no statement, or one call of a codeunit's
-/// procedure with a Text literal that only appends it to a global Text.
+/// procedure (called with a Text literal) that is a public procedure with one unbounded Text parameter by value and no result, whose one statement is `Entries += Tag + '<literal>'` on an unbounded global Text of its codeunit.
 pub(super) fn measured(objects: &ir::Objects, object: usize, routine: usize) -> bool {
     let steps = statements(&objects[object].routines[routine].body);
     match steps.as_slice() {
