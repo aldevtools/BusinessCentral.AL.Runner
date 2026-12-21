@@ -28,8 +28,9 @@
 //! between two calls, for any number of calls (`Session::test_calls_since_open_only`); an action, a SetValue, a RunObject
 //! target or any other call keeps the earlier behavior.
 //!
-//! The close list also runs over the walker of corpus:"TP FL Wide Day Walker" since corpus PR 2155 (PnF06FindListMoves.al:7380 to
-//! 7570; the cell WD_DayCloseList_NoMove_Close, :3249): its Read calls ErrorIfAt first, which the pinned body (`WIDE_CALLEES`, by
+//! The close list also runs over the walker of corpus:"TP FL Wide Day Walker" as corpus PR 2155 changed it (merged on corpus master,
+//! not yet in the pin; `corpus-pr2155:`, PnF06FindListMoves.al of 49f798a02, walker :7631 to 7839, the cell WD_DayCloseList_NoMove_Close
+//! :3275): its Read calls ErrorIfAt first, which the pinned body (`WIDE_CALLEES`, by
 //! what it does: exit unless the trigger global equals Which, then count) leaves a no-op while the walker's trigger global is
 //! empty (`error_unarmed`). After a `SetErrorAt` the close read is not measured: Close keeps reading nothing.
 //!
@@ -153,7 +154,7 @@ const CELLS: Code = Code {
 };
 
 /// The walker of corpus:"TP FL Wide Day Walker" since corpus PR 2155, the one the close list of the cell of
-/// corpus:"LT PnF Find List Moves"/WD_DayCloseList_NoMove_Close runs over (PnF06FindListMoves.al:7380 to 7570).
+/// corpus-pr2155:"LT PnF Find List Moves"/WD_DayCloseList_NoMove_Close runs over (PnF06FindListMoves.al of 49f798a02, :7631 to 7839).
 const WIDE_WALKER: Code = Code {
     callees: WIDE_CALLEES,
     signatures: WIDE_SIGNATURES,
@@ -202,10 +203,14 @@ const WALKER: &[&str] = &[
 ];
 const LOG: &[&str] = &["SingleInstance = true", "var Entries: Text"];
 
-/// `CALLEES` over the wide walker: its Read calls ErrorIfAt first, which exits unless `SetErrorAt` armed the trigger: `«V»` is
-/// its `ErrorTrigger`, which the walker's instance must hold empty (`error_unarmed`); otherwise ErrorIfAt only counts.
+/// The global of the wide walker that arms an error (`SetErrorAt`).
+const WIDE_TRIGGER: &str = "ErrorTrigger";
+
+/// `CALLEES` over the wide walker: its Read calls ErrorIfAt first, which exits unless `SetErrorAt` armed the trigger: the walker's
+/// global `ErrorTrigger` (`WIDE_TRIGGER`, pinned by `WIDE_WALKER_GLOBALS`), which the walker's instance must hold empty
+/// (`error_unarmed`); otherwise ErrorIfAt only counts.
 const WIDE_CALLEES: &[&str] = &[
-    "\"«W»\".ErrorIfAt: var Row: Record \"«R»\"; begin if (Which <> «V») then begin exit; end; «C» := («C» + 1); if («C» <> «N») then begin exit; end; «V» := ''; Row.Init(); Row.\"Id\" := 7; case «K» of 12: begin Row.TestField(field#1); end; 14: begin Row.FieldErrorComputed(field#1, 'is wrong'); end; end; Error('WD %1 error on day %2', Which, Day); end",
+    "\"«W»\".ErrorIfAt: var Row: Record \"«R»\"; begin if (Which <> ErrorTrigger) then begin exit; end; «C» := («C» + 1); if («C» <> «N») then begin exit; end; ErrorTrigger := ''; Row.Init(); Row.\"Id\" := 7; case «K» of 12: begin Row.TestField(field#1); end; 14: begin Row.FieldErrorComputed(field#1, 'is wrong'); end; end; Error('WD %1 error on day %2', Which, Day); end",
     "\"«W»\".Read: begin ErrorIfAt('R', DayNo(Row.\"Day\")); Pos := Row.\"Day\"; Log.Add(('R' + Format(DayNo(Row.\"Day\")))); end",
     "\"«W»\".DayNo: begin if (Day = date#0) then begin exit(0); end; exit((Day - date#741077)); end",
     "\"«L»\".Add: begin Entries := (Entries + (Entry + ';')); end",
@@ -309,7 +314,7 @@ impl Session {
                 && callees_of(&mut names).is_some_and(|callees| {
                     callees_with_calls_are(&engine, &callees, code.callees, &mut names)
                         && callee_declarations_are(&engine, object, &callees, code.signatures, code.objects, &mut names)
-                        && (!code.arming || names.bound('V').is_some_and(|trigger| self.error_unarmed(trigger)))
+                        && (!code.arming || self.error_unarmed(WIDE_TRIGGER))
                 })
         }))
     }

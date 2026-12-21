@@ -375,7 +375,7 @@ codeunit 50125 T3
         exit(Log.Take());
     end;
 
-    // The close list over the walker of corpus b9d177abd (its Read calls ErrorIfAt first), no error armed.
+    // The close list over the walker of corpus PR 2155, 49f798a02 (its Read calls ErrorIfAt first), no error armed.
     procedure ErrWalkerCloseListClose(StartDayNo: Integer): Text
     begin
         exit(ErrWalkerClose(StartDayNo, ''));
@@ -551,7 +551,7 @@ fn split_log_objects() -> (String, String) {
     (format!("namespace Split;\n\n{log}"), format!("\n{list}"))
 }
 
-/// The walker of the pinned corpus after corpus PR 2155 (corpus:"TP FL Wide Day Walker", PnF06FindListMoves.al:7380): its Read calls
+/// The walker as corpus PR 2155 changed it (merged, not yet in the pin) (corpus:"TP FL Wide Day Walker", PnF06FindListMoves.al of corpus master 49f798a02, :7631): its Read calls
 /// ErrorIfAt first, it has the globals of SetNoRows, SetEffect and SetErrorAt, and the close list over it. Its own log and a
 /// `Take` stand in for the log the cells share.
 fn err_walker_objects() -> String {
@@ -806,9 +806,9 @@ fn a_page_log_apart_from_the_walkers_keeps_mains_close() {
     assert!(!assumptions::take_hits().contains(&Assumption::ListCloseReadsCursorRowAfterOpen));
 }
 
-// The walker of corpus b9d177abd differs from the cells' walker of corpus PR 2046 by ErrorIfAt and its globals, and with no error
+// The walker of corpus PR 2155 (49f798a02) differs from the cells' walker of corpus PR 2046 by ErrorIfAt and its globals, and with no error
 // armed (SetDays ends it) its Read reads what the old one did: Close reads the cursor row before the close triggers
-// (corpus:"LT PnF Find List Moves"/WD_DayCloseList_NoMove_Close, PnF06FindListMoves.al:3249, `R30;Q;C;`).
+// (corpus:"LT PnF Find List Moves"/WD_DayCloseList_NoMove_Close, PnF06FindListMoves.al of 49f798a02 :3275, `R30;Q;C;`).
 #[test]
 fn close_reads_the_cursor_row_over_the_walker_with_error_arming() {
     let mut b = built();
@@ -817,8 +817,8 @@ fn close_reads_the_cursor_row_over_the_walker_with_error_arming() {
     assert!(assumptions::take_hits().contains(&Assumption::ListCloseReadsCursorRowAfterOpen));
 }
 
-// An error armed with SetErrorAt (not reached before the open) would raise at the close read: not measured (the open cell of the
-// hand-off), Close keeps reading nothing as on main.
+// Any error armed with SetErrorAt (here n = 99, which the close read would only count) keeps main's answer: no armed cell is
+// measured (open cell for a probe writer), Close keeps reading nothing as on main.
 #[test]
 fn an_armed_walker_keeps_mains_close() {
     let mut b = built();
