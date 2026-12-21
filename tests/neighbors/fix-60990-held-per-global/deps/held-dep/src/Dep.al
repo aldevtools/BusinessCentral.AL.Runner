@@ -481,3 +481,16 @@ table 51163 "NHM Own22"
         key(PK; "Entry No.") { Clustered = true; }
     }
 }
+
+table 51164 "NHM Own23"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Name; Text[30]) { }
+    }
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}

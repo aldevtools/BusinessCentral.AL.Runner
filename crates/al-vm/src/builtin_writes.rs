@@ -3,13 +3,15 @@
 //! [`in_place`] is the table of builtins that change their receiver or first argument in place, read by `exec/compile.rs`
 //! (`Op::SingleWrite`).
 //!
-//! [`Session::note_builtin_back`] answers the one question "did this builtin write the place it handed back?" for the
-//! xRec marks (`MarkedUses::written`, `MarkedUses::wrote_other`, read by `records/xrec_written.rs`), without a list of
-//! mutators: a by-reference argument is a write; a receiver is a write unless the builtin is a known read of it
-//! ([`reads_receiver`]) or the receiver is a plain value no method changes ([`Sharing::Plain`]). A write to a global is
-//! named; a write to a handle held by a local, a parameter or an element, which another place may share, is a write to an
-//! unknown place. A builtin the list does not know is a write, so a new builtin is conservative until it is listed. Entry
-//! point: [`Session::note_builtin_back`].
+//! [`Session::note_builtin_call`] answers, at the call and for every receiver form (a variable, a call result, an element,
+//! a by-value parameter), the one question "can this builtin write state that no named global of a SingleInstance
+//! instance records?" for the xRec marks (`MarkedUses::wrote_other`, read by `records/xrec_written.rs`), by denying by
+//! default: a call is harmless only when its receiver is a known read ([`reads_receiver`]) or stays in its variable
+//! ([`stays_in_variable`]: a plain value, a database record, an owned array) and every by-reference argument is a named
+//! place whose value stays in it. A handle another variable may hold, a temporary record (whose table another variable may
+//! share) and anything the list does not know is a write to an unknown place, so a new builtin is conservative until it is
+//! listed. [`Session::note_builtin_back`] only names the global a write-back reached. Entry point:
+//! [`Session::note_builtin_call`].
 
 use crate::Session;
 use crate::exec::SingleWriteKind;
@@ -175,12 +177,60 @@ fn reads_receiver(id: BuiltinId) -> bool {
     }
 }
 
+/// Whether a builtin that writes `v` through a place changes nothing but that variable's own state, or database rows (which
+/// `tables_changed_since` sees): a plain value, a database record, or an array the variable holds (`named`: a Local or Global
+/// place). A handle another variable may hold and a temporary record, whose rows another variable may share, are not.
+fn stays_in_variable(v: &Value, named: bool) -> bool {
+    match sharing(v) {
+        Sharing::Plain => true,
+        Sharing::Owned => match v {
+            Value::Record(r) => !r.borrow().temporary,
+            _ => named,
+        },
+        Sharing::Shared => false,
+    }
+}
+
+/// Whether `p` names a variable of the running object (a Local or a Global), not an element, a field or another instance's.
+pub(crate) fn named_place(p: &al_ir::Place) -> bool {
+    matches!(p, al_ir::Place::Local(_) | al_ir::Place::Global(_))
+}
+
 impl Session {
+    /// Decides at the call of builtin `id` whether it can write state outside the running procedure's locals that no named
+    /// global of a SingleInstance instance records, and sets `MarkedUses::wrote_other` if so (deny by default). `receiver`
+    /// and `args` are the operands as lowered, `recv` and `values` their values before the native runs. A call writes
+    /// nothing unknown when its receiver is no operand, is a known read ([`reads_receiver`]), or stays in its variable
+    /// ([`stays_in_variable`], in any form: a call result, an element, a by-value parameter included), and each
+    /// by-reference argument is a named place whose value stays in it. A write to a named global is told apart by
+    /// [`Session::note_builtin_back`]. Read by `builtin_prologue`, the one place every builtin call passes.
+    #[inline]
+    pub(crate) fn note_builtin_call(
+        &mut self,
+        id: BuiltinId,
+        receiver: Option<&al_ir::Arg>,
+        args: &[al_ir::Arg],
+        recv: Option<&Value>,
+        values: &[Value],
+    ) {
+        if self.events.marked_uses.is_none() {
+            return;
+        }
+        let receiver_named = matches!(receiver, Some(al_ir::Arg::Ref(p)) if named_place(p));
+        let receiver_ok = recv.is_none_or(|v| reads_receiver(id) || stays_in_variable(v, receiver_named));
+        let args_ok = args.iter().zip(values).all(|(a, v)| match a {
+            al_ir::Arg::Ref(p) => named_place(p) && stays_in_variable(v, true),
+            al_ir::Arg::Value(_) => true,
+        });
+        if !(receiver_ok && args_ok) {
+            self.note_wrote_other();
+        }
+    }
+
     /// A builtin handed `v` back to place `p` of the frame whose instance is `inst` (`Session::write_as`), noted by the
-    /// [`Session::marked_uses_in`] scope that runs: a write of the global `p` is rooted in (`MarkedUses::written`, whether or
-    /// not the value changed), or of an unknown place when `p` is no global and `v` is a handle another variable may
-    /// share (`MarkedUses::wrote_other`). A receiver that is a plain value, or that the builtin only reads
-    /// ([`reads_receiver`]), is no write.
+    /// [`Session::marked_uses_in`] scope that runs as a write of the global `p` is rooted in (`MarkedUses::written`, whether
+    /// or not the value changed). A receiver that is a plain value, or that the builtin only reads ([`reads_receiver`]), is no
+    /// write. Writes to anything else are decided at the call ([`Session::note_builtin_call`]).
     pub(crate) fn note_builtin_back(&mut self, p: &al_ir::Place, v: &Value, inst: &Rc<RefCell<Instance>>, how: Store) {
         if self.events.marked_uses.is_none() {
             return;
@@ -190,18 +240,11 @@ impl Session {
             Store::BuiltinReceiver(id) => (id, true),
             _ => return,
         };
-        let sharing = sharing(v);
-        if receiver && (sharing == Sharing::Plain || reads_receiver(id)) {
+        if receiver && (sharing(v) == Sharing::Plain || reads_receiver(id)) {
             return;
         }
-        match (crate::single_unmeasured::root_global(p), sharing) {
-            (Some(g), _) => self.note_global_written(inst, Some(g)),
-            (None, Sharing::Shared) => {
-                if let Some(u) = &mut self.events.marked_uses {
-                    u.wrote_other = true;
-                }
-            }
-            (None, _) => {}
+        if let Some(g) = crate::single_unmeasured::root_global(p) {
+            self.note_global_written(inst, Some(g));
         }
     }
 }

@@ -5,9 +5,10 @@
 //! test that never reads one of them runs clean, and a read of one flags, as a read of the xRec itself would. The globals
 //! it wrote are the ones a write reached while it ran (`Session::note_global_written`: an assignment, also of the value the
 //! global held, and the write-back of a builtin that is no known read of its receiver, `Session::note_builtin_back`), and
-//! those whose value differs between the stamps before and after the run. A run that also wrote a place outside the
-//! SingleInstance instances of the session (a global of a table extension, of another codeunit instance, of a page, or a
-//! handle a local or a parameter shares; `MarkedUses::wrote_other`) keeps the mark at the trigger:
+//! those whose value differs between the stamps before and after the run. Anything not proven harmless keeps the mark at
+//! the trigger (`MarkedUses::wrote_other`, deny by default): a global of a table extension, of another codeunit instance
+//! or of a page, a builtin that is no known read of a handle (`Session::note_builtin_call`, for every receiver form), a
+//! write into a temporary record or one of its fields, a .NET member, a bound subscription:
 //! that place may hold the xRec for a test to read. The marks of later runs and
 //! operations add to the ones the instance carries; none narrows them. Every other run keeps
 //! the mark at once: a trigger that changed rows, Rec, the session language, WorkDate, a number sequence, isolated storage or

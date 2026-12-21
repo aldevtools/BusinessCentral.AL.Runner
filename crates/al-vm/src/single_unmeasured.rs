@@ -279,12 +279,21 @@ impl Session {
         }
         let object = inst.borrow().object as usize;
         let single = self.singletons.get(&object).is_some_and(|s| Rc::ptr_eq(s, inst));
-        if let Some(u) = &mut self.events.marked_uses {
-            if single {
+        if single {
+            if let Some(u) = &mut self.events.marked_uses {
                 u.note_written(object, g);
-            } else {
-                u.wrote_other = true;
             }
+        } else {
+            self.note_wrote_other();
+        }
+    }
+
+    /// A write that no global of a SingleInstance instance names, or that cannot be told harmless, noted by the
+    /// [`Session::marked_uses_in`] scope that runs (`MarkedUses::wrote_other`). The one place the flag is set.
+    #[inline]
+    pub(crate) fn note_wrote_other(&mut self) {
+        if let Some(u) = &mut self.events.marked_uses {
+            u.wrote_other = true;
         }
     }
 

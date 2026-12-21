@@ -634,6 +634,8 @@ impl Session {
         use al_builtins::builtin_id::ids;
         match site.id {
             ids::SESSION_BINDSUBSCRIPTION_1 | ids::SESSION_UNBINDSUBSCRIPTION_1 => {
+                // The set of manual subscribers of the session is state no global names.
+                self.note_wrote_other();
                 let cu = site.arg.map_or(Value::Null, |a| take(f, a, nl));
                 let bind = site.id == ids::SESSION_BINDSUBSCRIPTION_1;
                 let new_declared_local =
@@ -1083,6 +1085,8 @@ impl Session {
 
     #[inline(never)]
     fn run_dotnet(&mut self, site: &DotNetSite, f: &mut Frame, nl: u16) -> Result<Value, Signal> {
+        // A .NET member may change a handle another variable holds, and none is measured: it counts as a write to an unknown place.
+        self.note_wrote_other();
         let recv = match site.recv {
             Some(r) => take(f, r, nl),
             None => Value::Null,
@@ -1193,6 +1197,7 @@ impl Session {
         values: &mut [Value],
     ) -> Result<(), Signal> {
         self.note_stream_write(recv, values);
+        self.note_builtin_call(site.id, site.receiver_arg.as_ref(), &site.args, recv, values);
         crate::assigned_audit::own_read_end_for_operands(site.id, values);
         crate::records::rolled_read_end_for_operands(values);
         crate::blob_transfer::records_into_builtin(self.blob_sources, site.id, recv, values);

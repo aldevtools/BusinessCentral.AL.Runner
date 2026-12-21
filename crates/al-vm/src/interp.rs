@@ -1913,6 +1913,9 @@ impl Session {
     #[inline]
     pub(crate) fn write_as(&mut self, p: &ir::Place, v: Value, f: &mut Frame, how: Store) -> Result<(), Signal> {
         self.note_builtin_back(p, &v, &f.instance, how);
+        if self.events.marked_uses.is_some() {
+            self.note_field_write(p, f);
+        }
         if let ir::Place::Local(i) = p
             && stored_as_is(&v)
         {
@@ -1926,6 +1929,23 @@ impl Session {
             self.note_global_written(&f.instance, Some(g));
         }
         self.write_as_general(p, v, f, how)
+    }
+
+    /// A write into a field of a record variable, noted by the [`Session::marked_uses_in`] scope that runs
+    /// (`MarkedUses::wrote_other`) unless the record is a database record (`tables_changed_since` sees its row): a temporary
+    /// record's rows may be shared with another variable. The base is read without noting a read of a global; a base that is
+    /// no Local or Global cannot be told and counts as a write.
+    fn note_field_write(&mut self, p: &ir::Place, f: &Frame) {
+        let ir::Place::Field(base, _) = p else { return };
+        let temporary = |v: &Value| matches!(v, Value::Record(r) if r.borrow().temporary);
+        let unsafe_write = match &**base {
+            ir::Place::Local(i) => f.locals.get(*i).is_some_and(temporary),
+            ir::Place::Global(i) => f.instance.borrow().globals.get(*i).is_some_and(temporary),
+            _ => true,
+        };
+        if unsafe_write {
+            self.note_wrote_other();
+        }
     }
 
     /// A text that stands for digits nobody pinned (a formatted SQL counter value while counters are active, the text of a

@@ -449,6 +449,22 @@ tableextension 51122 "NHM Own22 Ext" extends "NHM Own22"
     end;
 }
 
+// "NHM Own23": a local temporary record takes a field write and an Insert of the held value (nothing shares it), next to
+// `Log.SetLast(xRec.Name)`: any write into a temporary record counts as a write to an unknown place.
+tableextension 51123 "NHM Own23 Ext" extends "NHM Own23"
+{
+    trigger OnBeforeInsert()
+    var
+        Alias: Record "NHM Own" temporary;
+        Log: Codeunit "NHM Log3";
+    begin
+        Alias."Entry No." := 1;
+        Alias.Name := xRec.Name;
+        Alias.Insert();
+        Log.SetLast(xRec.Name);
+    end;
+}
+
 codeunit 51100 "NHM Tests"
 
 {
@@ -856,5 +872,17 @@ codeunit 51100 "NHM Tests"
         Row.Insert(true);
         if Row.GetKeptName() <> '' then
             Error('kept');
+    end;
+
+    [Test]
+    procedure Read_LocalTempRecordWrite_Last()
+    var
+        Row: Record "NHM Own23";
+        Log: Codeunit "NHM Log3";
+    begin
+        Row."Entry No." := 1;
+        Row.Insert(true);
+        if Log.GetLast() <> '' then
+            Error('last');
     end;
 }
