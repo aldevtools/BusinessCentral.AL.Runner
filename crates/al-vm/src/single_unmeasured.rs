@@ -262,7 +262,7 @@ impl Session {
 
     /// A write of global `g` of `inst` (`None`: every global of it), whatever it writes and whether or not the value changes,
     /// noted by the [`Session::marked_uses_in`] scope that runs (`MarkedUses::written`; read by al-vm
-    /// `records/xrec_written.rs`). Every funnel of a global write calls it: `write_as_general` (assignment, compound
+    /// `records/xrec_written.rs`). Every funnel of a global write calls it: `write_as` (assignment, compound
     /// assignment, a builtin's write-back, a `var` write-back, and a write into a field or element of a global), the
     /// write-backs of an event's `var` parameters, `ClearAll`, a clear of shared codeunit state, and the `Op::SingleWrite` of
     /// a builtin that changes a global in place.

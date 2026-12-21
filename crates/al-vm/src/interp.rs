@@ -1909,6 +1909,9 @@ impl Session {
             f.locals[*i] = self.option_param_store(*i, v, f);
             return Ok(());
         }
+        if let Some(g) = crate::single_unmeasured::root_global(p) {
+            self.note_global_written(&f.instance, Some(g));
+        }
         self.write_as_general(p, v, f, how)
     }
 
@@ -1935,9 +1938,6 @@ impl Session {
     #[inline(never)]
     fn write_as_general(&mut self, p: &ir::Place, v: Value, f: &mut Frame, how: Store) -> Result<(), Signal> {
         let assign = how.assigns();
-        if let Some(g) = crate::single_unmeasured::root_global(p) {
-            self.note_global_written(&f.instance, Some(g));
-        }
         // A column a platform row leaves unknown never reaches a variable: every read of one is refused where it happens; this
         // catches a reader that missed it.
         if let Value::Unknown(why) = &v {
