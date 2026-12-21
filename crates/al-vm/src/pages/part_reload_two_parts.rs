@@ -1,6 +1,6 @@
 //! The two-part half of `part_reload_on_write.rs`: a host with exactly two linked ListParts after a host field's validate wrote
 //! the table of a part (runner issues 11049, 11038). Measured by the probe branch probe-part-reload-two-parts (commit 335df3477,
-//! objects 99852-99887; local BC 27.5, 28.5 and 29.0, identical values and logs), served under assumption
+//! objects 99852-99887; local BC, identical values and logs on every supported major), served under assumption
 //! `host-validate-two-parts-reload` until its pull request is pinned.
 //!
 //! Owner of: the measured shape of a two-part host (`measured_two_parts`, `two_part_visibility`), the reload of a SetValue
