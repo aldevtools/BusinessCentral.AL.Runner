@@ -7,9 +7,9 @@
 //! - the page's own `CurrPage.Close`: corpus:"LT Y37 PC Tests";
 //! - `TestPage.Close()` of a page the test opened: pages/parts/HeldSenderPartAccess.al (al-runner issue 6924);
 //! - the close at the end of the test of a held host (`held_host_shape`, `ClosedBy::TestEnd`, assumption
-//!   `held-host-closed-at-test-end`, cells no-open-probe:PGAHRHeldHostCells and no-open-probe:PGAHDHeldDocumentHost).
+//!   `held-host-closed-at-test-end`, cells corpus-pr2432:"HR Held Host" and corpus-pr2432:"PGA HD Held Document Host").
 //!
-//! The rule the cells measure (BC 27.5, 28.5, 29.0, identical): at the end of the test BC closes every host of that shape
+//! The rule the cells measure (the three majors of the corpus CI, identical): at the end of the test BC closes every host of that shape
 //! the test left open, whatever holds it (a SingleInstance codeunit, a Page variable of a test codeunit, a manual
 //! subscriber), whatever test codeunit reads it later, and whatever its row is. The order is the host's
 //! OnQueryClosePage, the extension's, OnQueryClosePageEvent, the parts' OnClosePage, the host's, the extension's,
@@ -72,10 +72,10 @@ impl Session {
     /// The kind of held host `st` is, when it is one the cells measure, each fact by equality: a top-level page with a source
     /// table that the test opened, not run modally, in a run that is not under Disabled isolation, and
     /// - a Card opened with OpenView, OpenEdit or OpenNew, with or without close triggers of its own or of an extension
-    ///   (no-open-probe:PGAHRHeldHostCells S1 to S7: HR Card, HR Bare0 to HR Bare3, HR CardX);
+    ///   (corpus-pr2432:"HR Held Host" S1 to S7: HR Card, HR Bare0 to HR Bare3, HR CardX);
     /// - a Document opened with OpenView, OpenEdit or OpenNew whose extensions declare neither OnQueryClosePage nor
     ///   OnClosePage and that declares either of them or has no part of its own (S1 to S7: HR Doc Host;
-    ///   no-open-probe:PGAHDHeldDocumentHost P01 to P04, P08, P09: the Purchase and Sales Invoice pages declare no OnClosePage);
+    ///   corpus-pr2432:"PGA HD Held Document Host" P01 to P04, P08, P09: the Purchase and Sales Invoice pages declare no OnClosePage);
     /// - a List opened with OpenView that declares OnQueryClosePage and OnClosePage and whose extensions declare neither (P07).
     pub(super) fn held_host_shape(&self, st: &St) -> Option<HeldHost> {
         let s = st.borrow();
@@ -216,7 +216,7 @@ impl Session {
             // HS03; corpus:"LT HS Shape Hidden Try"/HS08_ShapeHiddenTry_OpenEditThenClose HS08 and corpus:"LT HS Shape Visible Try"/HS12_ShapeVisibleTry_OpenEditThenClose HS12, hidden and shown part).
             // The same after the close at the end of the test (`ClosedBy::TestEnd`), for a shown CardPart
             // (corpus-pr1983:"PGA HA Held Across Tests"/F06 `f2.refresh(H1,n=2);ret=2`, F10; for a Document or a List the part a page
-            // extension adds, no-open-probe:PGAHDHeldDocumentHost P01d `ret=2`, P05d, P07d, P08d; a hidden part and a part page of
+            // extension adds, corpus-pr2432:"PGA HD Held Document Host" P01d `ret=2`, P05d, P07d, P08d; a hidden part and a part page of
             // another type are not measured).
             Some(by @ (ClosedBy::TestClose | ClosedBy::TestEnd)) => {
                 let found = if by == ClosedBy::TestEnd {
