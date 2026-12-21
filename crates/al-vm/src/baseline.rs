@@ -596,9 +596,15 @@ impl Session {
     /// Delete of a sequence of `b` that it had not taken numbers from, and what it did with the name after (Insert,
     /// Next), is rolled back the same way. codeunits/run-onrun/SeqCarry.al (corpus pin 9cf26907, every CI major and
     /// SaaS): Restart R1_Act :391-411, read by R2_Act :503-510; Delete D1_Act :123-132, read by D2_Act :206-211.
-    /// `None`: no number was taken and nothing was rolled back. `Some(false)`: a sequence of `b` was changed otherwise (a
-    /// Delete after numbers were taken from it, or both Restart and Delete), which is not pinned; `b` is left as it was.
-    pub fn carry_numbers_taken(&self, b: &mut Baseline) -> Option<bool> {
+    /// `None`: no number was taken and nothing was rolled back. `Some(Ok(()))`: followed. `Some(Err(names))`: a
+    /// sequence of `b` was changed otherwise (a Delete after numbers were taken from it, or both Restart and Delete),
+    /// which is not pinned; `b` is left as it was, and `names` are the sequences of the session that differ from `b` or
+    /// that a Restart or Delete touched: the only ones whose state the later codeunits may not see as `b` holds it. A
+    /// sequence outside `names` is `b`'s in the session too.
+    pub fn carry_numbers_taken(
+        &self,
+        b: &mut Baseline,
+    ) -> Option<Result<(), std::collections::BTreeSet<(String, String)>>> {
         let mut taken = Vec::new();
         let mut rolled_back = false;
         for (k, then) in &b.sequences {
@@ -606,7 +612,7 @@ impl Session {
                 let seen = match (c.restarted, c.deleted) {
                     (true, false) => &c.before,
                     (false, true) if c.before == *then => then,
-                    _ => return Some(false),
+                    _ => return Some(Err(self.numbers_not_followed(b))),
                 };
                 rolled_back = true;
                 if seen != then {
@@ -618,7 +624,7 @@ impl Session {
                 continue;
             }
             let Some(now) = self.sequences.get(k) else {
-                return Some(false);
+                return Some(Err(self.numbers_not_followed(b)));
             };
             let moved_on = now.increment == then.increment
                 && now.seed == then.seed
@@ -628,7 +634,7 @@ impl Session {
                     _ => false,
                 };
             if !moved_on {
-                return Some(false);
+                return Some(Err(self.numbers_not_followed(b)));
             }
             taken.push((k.clone(), now.clone()));
         }
@@ -636,7 +642,15 @@ impl Session {
             return None;
         }
         b.sequences.extend(taken);
-        Some(true)
+        Some(Ok(()))
+    }
+
+    /// The sequences [`Session::carry_numbers_taken`] leaves unfollowed: those that differ from `b` and those a Restart or
+    /// Delete touched.
+    fn numbers_not_followed(&self, b: &Baseline) -> std::collections::BTreeSet<(String, String)> {
+        let mut names = self.sequence_keys_differ(b);
+        names.extend(self.sequences_changed.keys().cloned());
+        names
     }
 
     /// Replaces the session's data with the baseline's (a new session starts here).
@@ -709,6 +723,9 @@ impl Session {
 
 #[cfg(test)]
 mod blob_tests;
+
+#[cfg(test)]
+mod numbers_taken_tests;
 
 #[cfg(test)]
 mod tests {
