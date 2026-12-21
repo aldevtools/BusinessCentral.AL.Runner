@@ -117,10 +117,15 @@ fn sharing(v: &Value) -> Sharing {
 /// Whether builtin `id` only reads its receiver: the one list of reads. Any other builtin counts as a write of its receiver.
 fn reads_receiver(id: BuiltinId) -> bool {
     let name = id.name();
-    let Some((ty, rest)) = name.split_once('.') else { return false };
+    let Some((ty, rest)) = name.split_once('.') else {
+        return false;
+    };
     let method = rest.split('#').next().unwrap_or(rest);
     match ty {
-        "List" => matches!(method, "Count" | "Contains" | "Get" | "GetRange" | "IndexOf" | "LastIndexOf"),
+        "List" => matches!(
+            method,
+            "Count" | "Contains" | "Get" | "GetRange" | "IndexOf" | "LastIndexOf"
+        ),
         "Dictionary" => matches!(method, "ContainsKey" | "Count" | "Get" | "Keys" | "Values"),
         "TextBuilder" => matches!(method, "Capacity" | "Length" | "MaxCapacity" | "ToText"),
         "JsonObject" | "JsonArray" | "JsonToken" | "JsonValue" => {
