@@ -1,6 +1,5 @@
 //! A host field's validate that wrote rows of the table a ListPart shows: the part reloads inside the SetValue (al-runner
-//! issue 11038). Measured by the probe branch p1220-probe-part-reload, `HostValidateWritesPartRowsMatrix.al` (local BC 27.5,
-//! 28.5 and 29.0 identical), served under assumption `host-validate-writes-part-rows` until its pull request is pinned.
+//! issue 11038). Measured by the probe branch p1220-probe-part-reload, `HostValidateWritesPartRowsMatrix.al` (local BC, identical on every supported major), served under assumption `host-validate-writes-part-rows` until its pull request is pinned.
 //!
 //! Owner of: which tables a SetValue's validate wrote (`written_tables`), and the reload of the host's one part
 //! (`reload_parts_after_host_validate_writes`, entry condition `Self::reload_shape`). The reload is two reads of the part's
