@@ -1,0 +1,7 @@
+# key	entry
+# Bind_*_Run: main refuses these too; the head adds only the mark report-run-without-output (set by the first check, before the triggers), so the row differs. Refused after the triggers by Session::refuse_rebound_run_events.
+NMU Bind Pre Run::Bind_Pre_Run	REFUSED a run of report "NMU Bind Rep" with a subscriber to OnDocumentReady
+NMU Bind Item Run::Bind_Item_Run	REFUSED a run of report "NMU Bind Rep" with a subscriber to OnDocumentReady
+NMU Bind Post Run::Bind_Post_Run	REFUSED a run of report "NMU Bind Rep" with a subscriber to OnDocumentReady
+NMU Lang Item Run::Lang_Item_Run	ASSUMED report-run-without-output (a Manual subscriber never bound does not run, corpus:"LT TK ShowPrintStatus Test"/Layout_T_Run; GlobalLanguage changed in a report trigger is not a bind: the run is served as without the language change)
+NMU Lang Item SaveAs::Lang_Item_SaveAs	ASSUMED report-pdf-placeholder (as Lang_Item_Run, corpus:"LT TK ShowPrintStatus Test"/Layout_T_SaveAsPdf)
