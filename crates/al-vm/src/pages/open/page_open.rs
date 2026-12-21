@@ -48,6 +48,24 @@ impl Session {
         self.engine.program.objects[object].rec_slot.is_some()
     }
 
+    /// Whether `Page.Run(Id, Rec)` / `Page.RunModal(Id, Rec)` hands the page `st` a record it must refuse: `st` is a List
+    /// without a SourceTable, `Editable` unset or `false`, and `rec` a database record of a table (the page has none, so
+    /// the tables never match). BC fails before anything opens with `The table IDs do not match.` whatever the record's rows
+    /// and the page's `Editable` (corpus tests/al-language/events/page-events/NoSourceListLookupRecord.al:12-15,
+    /// :300-316 the `*_TableIdMismatch` cases). Every other page without a source, a temporary record and a call with a
+    /// field argument are not measured and keep main's answer.
+    pub(in crate::pages) fn no_source_list_refuses_rec(&self, st: &St, rec: &Rec, argc: usize) -> bool {
+        let object = st.borrow().object as usize;
+        let editable_unset_or_false = self
+            .object_property(object, "Editable")
+            .is_none_or(|v| v.eq_ignore_ascii_case("false"));
+        !self.has_source(st)
+            && argc == 2
+            && self.engine.object_facts[object].page_type == Some(al_ir::PageType::List)
+            && editable_unset_or_false
+            && !rec.borrow().temporary
+    }
+
     /// The page instance of `st`, created on first use (a `Page` variable has one before it runs).
     pub(crate) fn page_instance(&mut self, st: &St) -> Result<Rc<RefCell<al_builtins::value::Instance>>, Signal> {
         self.note_page(st.borrow().object as usize);
