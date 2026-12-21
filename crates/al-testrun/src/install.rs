@@ -175,8 +175,6 @@ pub(crate) struct Closure {
     pub(crate) read: BTreeSet<u32>,
     pub(crate) singles: BTreeSet<usize>,
     pub(crate) objects: BTreeSet<usize>,
-    /// Every routine of the reach (`root` included).
-    pub(crate) routines: BTreeSet<(usize, usize)>,
 }
 
 impl Closure {
@@ -220,7 +218,6 @@ pub(crate) fn closure(lowered: &Lowered, object: usize, routine: usize) -> Closu
         read,
         singles,
         objects,
-        routines: seen,
     }
 }
 
@@ -1357,10 +1354,11 @@ pub(crate) fn open_order(
         }
         slots.sort_by_key(|&(id, _)| id);
         if by_apps {
-            moves.absorb(crate::open_order_apps::by_dependencies(lowered, engine, &mut slots));
+            moves.absorb(crate::open_order_apps::by_dependencies(lowered, engine, &mut slots), out.len());
         }
         out.extend(slots.into_iter().map(|(_, slot)| slot));
     }
+    moves.note_steps(&out);
     (out, moves)
 }
 
@@ -1828,12 +1826,8 @@ fn open_test_session_company(
     wrote.raised = raise;
     let mut own_wrote = BTreeSet::new();
     let mut followed = crate::company_open_marks::Followed::new(moves);
-    for slot in order {
-        let key = match slot {
-            Opens::Subscriber(o, r) => Some((o, r)),
-            _ => None,
-        };
-        let start = crate::company_open_marks::Followed::begin(session, key.filter(|&k| followed.follows(k)));
+    for (place, slot) in order.into_iter().enumerate() {
+        let start = crate::company_open_marks::Followed::begin(session, followed.follows().then_some(place));
         let (o, r) = match slot {
             Opens::Subscriber(o, r) => (o, r),
             Opens::Initialization => {

@@ -1375,6 +1375,9 @@ impl Session {
         if !self.engine.object_facts[object].single_instance {
             return i;
         }
+        // Every call on a SingleInstance codeunit gets its instance here, so this is where a step that reads or changes one
+        // of its globals is noted (al-data `AccessLog`).
+        self.store.note_other(object);
         if !self.singletons.contains_key(&object) {
             let inst = self.instance(object);
             self.single_made(object, &inst);

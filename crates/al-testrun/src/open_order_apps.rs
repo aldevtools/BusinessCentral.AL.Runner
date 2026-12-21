@@ -11,132 +11,138 @@
 //! for them is not measured here), every subscriber of a dependency app (Microsoft's apps), which keep the places they
 //! have, and every order in which a dependency app's subscriber sits among the places of the apps under test (main's order). Entry point: [`by_dependencies`].
 
-use crate::install::{Closure, Opens, closure};
+use crate::install::Opens;
 use al_sema::lower::Lowered;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
-/// A subscriber: object and routine.
-pub(crate) type Key = (usize, usize);
-
-/// What a step can touch, from its static reach, the subscribers it can set off included
-/// ([`crate::runtime::subscribers_reached_from`], the one owner of that reach): the tables it can change and the ones it can
-/// read, and the SingleInstance codeunits it reaches. `opaque`: some routine of the reach holds a value whose reach this
-/// cannot name (a Variant, an Interface, a RecordRef, FieldRef or KeyRef), so what it reads is not known.
-struct Footprint {
-    changes: BTreeSet<u32>,
-    reads: BTreeSet<u32>,
-    singles: BTreeSet<usize>,
-    opaque: bool,
+/// What one step of a company open did while it ran, as recorded by the session (al-data `AccessLog`, `tables_changed_since`,
+/// al-vm `LeftStamp`), not as its code could reach statically.
+#[derive(Default, Clone)]
+pub(crate) struct Step {
+    /// The tables whose rows changed, and the tables of a filter group 1 it set.
+    pub changed: BTreeSet<u32>,
+    /// The tables it accessed (read or wrote), with `changed`.
+    pub accessed: BTreeSet<u32>,
+    /// It read the whole store: every table counts as accessed.
+    pub whole_store: bool,
+    /// The SingleInstance codeunits (object index) whose globals it changed, and the ones it called into.
+    pub singles_changed: BTreeSet<usize>,
+    pub singles_touched: BTreeSet<usize>,
+    /// It changed state no reader is recorded for: the session language, WorkDate, a number sequence, isolated storage,
+    /// `Random`, the last error, a session field the login image writes. Any code reads those.
+    pub state: bool,
+    /// It changed the manual event bindings.
+    pub bindings: bool,
 }
 
-/// What a step did while it ran, as far as the run followed it (a trigger or a subscriber its writes raised is not in the
-/// static reach): the tables it changed and the SingleInstance codeunits whose globals it changed.
-#[derive(Clone, Copy)]
-pub(crate) struct Ran<'a> {
-    pub tables: &'a BTreeSet<u32>,
-    pub singles: &'a BTreeSet<usize>,
-}
-
-/// Whether a routine holds a value through which its reach cannot be named statically (recurring-findings item 12: such a
-/// reach counts as a conflict).
-fn holds_unknown_reach(lowered: &Lowered, (o, r): Key) -> bool {
-    use al_builtins::library_kind::LibraryKind;
-    use al_builtins::value::RtType;
-    let obj = &lowered.program.objects[o];
-    let rt = &obj.routines[r];
-    (rt.locals.iter().chain(&obj.globals).map(|s| &s.ty).chain(&rt.ret)).any(|ty| {
-        matches!(
-            ty,
-            RtType::Variant
-                | RtType::Interface(_)
-                | RtType::Library(LibraryKind::RecordRef | LibraryKind::FieldRef | LibraryKind::KeyRef)
-        )
-    })
-}
-
-impl Footprint {
-    fn of(lowered: &Lowered, engine: &al_vm::Engine, root: Key) -> Self {
-        let reach = std::iter::once(root).chain(crate::runtime::subscribers_reached_from(engine, lowered, &[root]));
-        let mut out = Self {
-            changes: BTreeSet::new(),
-            reads: BTreeSet::new(),
-            singles: BTreeSet::new(),
-            opaque: false,
+impl Step {
+    /// One changes what the other accessed (the whole store counts as everything): then the order of the two can change
+    /// what either did.
+    fn meets(&self, other: &Self) -> bool {
+        let sees = |changed: &Self, seen: &Self| {
+            (seen.whole_store && !changed.changed.is_empty())
+                || !changed.changed.is_disjoint(&seen.accessed)
+                || !changed.singles_changed.is_disjoint(&seen.singles_touched)
         };
-        for (o, r) in reach {
-            let Closure {
-                read,
-                singles,
-                routines,
-                ..
-            } = closure(lowered, o, r);
-            out.changes
-                .extend(crate::baseline::tables_changed_or_loaded(lowered, o, r));
-            out.reads.extend(read);
-            out.singles.extend(singles);
-            out.opaque |= routines.into_iter().any(|k| holds_unknown_reach(lowered, k));
-        }
-        out
+        sees(self, other) || sees(other, self)
     }
 
-    /// One writes what the other reads or writes, or they reach one SingleInstance codeunit (or change the globals of one
-    /// each, as the run saw), or the reach of one is not known: their order can change what either leaves.
-    fn conflicts(&self, a: Ran, other: &Self, b: Ran) -> bool {
-        let writes = |f: &Self, w: Ran| f.changes.union(w.tables).copied().collect::<BTreeSet<u32>>();
-        let (aw, bw) = (writes(self, a), writes(other, b));
-        let touches = |f: &Self, w: &BTreeSet<u32>| f.reads.union(w).copied().collect::<BTreeSet<u32>>();
-        let singles = |f: &Self, w: Ran| f.singles.union(w.singles).copied().collect::<BTreeSet<usize>>();
-        self.opaque
-            || other.opaque
-            || !aw.is_disjoint(&touches(other, &bw))
-            || !bw.is_disjoint(&touches(self, &aw))
-            || !singles(self, a).is_disjoint(&singles(other, b))
+    /// It accessed a table or called a SingleInstance codeunit that `held` holds.
+    fn touches(&self, held: &Held) -> bool {
+        self.whole_store
+            || !self.accessed.is_disjoint(&held.tables)
+            || !self.singles_touched.is_disjoint(&held.singles)
     }
 }
 
-/// The steps whose order the dependency order changed: the pairs of steps whose order it reversed. Every step of such a
-/// pair is followed, also one that kept its place (a step crossed by two that moved still saw the order change).
+/// What the steps that conflict changed, in run order: the tables and SingleInstance codeunits a later step that touches them
+/// can pass on.
+#[derive(Default)]
+struct Held {
+    tables: BTreeSet<u32>,
+    singles: BTreeSet<usize>,
+}
+
+/// The steps whose order the dependency order changed: the pairs of steps whose order it reversed, by their place in the
+/// order the steps run (every step of an open, the two events one after the other). Every step is recorded while it runs once
+/// a pair crossed ([`Moves::follows`]), also one that kept its place (a step crossed by two that moved still saw the order
+/// change) and one that crossed nothing (it can read what a crossed step changed).
+///
+/// Why the sets of the one order that ran decide: two crossed steps A and B commute when neither's accessed tables and called
+/// SingleInstance codeunits meet the other's changes. If B accessed nothing A changed, B does the same in the order where it
+/// runs first (its reads see what they saw before, as A's changes are not among them), and A then runs on what B left, which
+/// B's changes did not touch, as A accessed nothing B changed. So every table and SingleInstance codeunit the two leave is
+/// the same in either order. A step that changed state no reader is recorded for ([`Step::state`]), and a step that is not
+/// a subscriber (the raise of System Application's login, whose run may be a replay), count as a conflict: never silence.
+/// What a later step read from a conflicting one differs too: it passes the difference on to what it changes, so from the
+/// first conflicting step on, every step that touched what a conflicting step changed is conflicting (in run order, so
+/// the difference travels through any number of steps).
 #[derive(Default)]
 pub(crate) struct Moves {
-    /// Pairs of steps that run in the other order than by codeunit id; `None`: a step that is not a subscriber (the raise of
-    /// System Application's login), whose reach is not known.
-    crossed: Vec<(Option<Key>, Option<Key>)>,
-    footprints: BTreeMap<Key, Footprint>,
+    /// Pairs of places, in run order, whose steps run in the other order than by codeunit id.
+    crossed: Vec<(usize, usize)>,
+    /// The places of steps that are not subscribers.
+    unknown: BTreeSet<usize>,
+}
+
+/// The steps the order can show a difference in, and the state their change leaves that no reader is recorded for.
+#[derive(Default)]
+pub(crate) struct Conflicts {
+    /// The places of the conflicting steps.
+    pub steps: BTreeSet<usize>,
+    /// A step of a crossed pair or a conflicting step changed [`Step::state`].
+    pub state: bool,
+    /// A step of a crossed pair or a conflicting step changed [`Step::bindings`].
+    pub bindings: bool,
 }
 
 impl Moves {
-    /// Adds the moves of another event's steps.
-    pub fn absorb(&mut self, other: Moves) {
-        self.crossed.extend(other.crossed);
-        self.footprints.extend(other.footprints);
+    /// Adds the moves of an event whose first step runs at place `offset`.
+    pub fn absorb(&mut self, other: Moves, offset: usize) {
+        self.crossed
+            .extend(other.crossed.into_iter().map(|(a, b)| (a + offset, b + offset)));
     }
 
-    /// The run of step `key` is followed ([`crate::company_open_marks::Followed`]).
-    pub fn follows(&self, key: Key) -> bool {
-        self.footprints.contains_key(&key)
+    /// Notes which of the steps `order` runs are no subscriber.
+    pub fn note_steps(&mut self, order: &[Opens]) {
+        self.unknown = (order.iter().enumerate())
+            .filter(|(_, s)| !matches!(s, Opens::Subscriber(..)))
+            .map(|(i, _)| i)
+            .collect();
     }
 
-    /// The steps of a crossed pair whose order can matter, given what each did while it ran (`wrote`; a step that was not
-    /// followed did nothing). A pair with a step that is not a subscriber, or whose reach is not known, counts.
-    pub fn conflicting<'a>(&self, wrote: impl Fn(Key) -> Option<Ran<'a>>) -> BTreeSet<Key> {
-        let (no_tables, no_singles) = (BTreeSet::new(), BTreeSet::new());
-        let none = Ran {
-            tables: &no_tables,
-            singles: &no_singles,
-        };
-        let mut out = BTreeSet::new();
-        for pair in &self.crossed {
-            let (a, b) = match pair {
-                (Some(a), Some(b)) => (a, b),
-                (a, b) => {
-                    out.extend(a.iter().chain(b));
-                    continue;
-                }
-            };
-            let (fa, fb) = (&self.footprints[a], &self.footprints[b]);
-            if fa.conflicts(wrote(*a).unwrap_or(none), fb, wrote(*b).unwrap_or(none)) {
-                out.extend([*a, *b]);
+    /// Whether the run records every step ([`Step`]): the order of some pair changed.
+    pub fn follows(&self) -> bool {
+        !self.crossed.is_empty()
+    }
+
+    /// The conflicting steps, given what each did while it ran (`steps`, by place; a place without a step did nothing).
+    pub fn conflicting(&self, steps: &[Step]) -> Conflicts {
+        let none = Step::default();
+        let at = |i: usize| steps.get(i).unwrap_or(&none);
+        let mut out = Conflicts::default();
+        for &(a, b) in &self.crossed {
+            let pair = self.unknown.contains(&a) || self.unknown.contains(&b) || at(a).meets(at(b));
+            out.state |= at(a).state || at(b).state;
+            out.bindings |= at(a).bindings || at(b).bindings;
+            if pair {
+                out.steps.extend([a, b]);
             }
+        }
+        let Some(&first) = out.steps.first() else {
+            return out;
+        };
+        let mut held = Held::default();
+        for i in first..steps.len() {
+            let step = at(i);
+            if !out.steps.contains(&i) && !(self.unknown.contains(&i) || step.touches(&held)) {
+                continue;
+            }
+            out.steps.insert(i);
+            out.state |= step.state;
+            out.bindings |= step.bindings;
+            held.tables.extend(&step.changed);
+            held.singles.extend(&step.singles_changed);
         }
         out
     }
@@ -193,23 +199,13 @@ pub(crate) fn by_dependencies(lowered: &Lowered, engine: &al_vm::Engine, slots: 
         slots[place] = (slots[place].0, slot);
         now[from] = place;
     }
-    let key = |s: Opens| match s {
-        Opens::Subscriber(o, r) => Some((o, r)),
-        _ => None,
-    };
     let mut moves = Moves::default();
-    for (i, &a) in before.iter().enumerate() {
-        for (j, &b) in before.iter().enumerate().skip(i + 1) {
+    for (i, _) in before.iter().enumerate() {
+        for j in i + 1..before.len() {
             if now[i] > now[j] {
-                moves.crossed.push((key(a), key(b)));
+                moves.crossed.push((now[j], now[i]));
             }
         }
-    }
-    for k in moves.crossed.iter().flat_map(|&(a, b)| [a, b]).flatten() {
-        moves
-            .footprints
-            .entry(k)
-            .or_insert_with(|| Footprint::of(lowered, engine, k));
     }
     moves
 }

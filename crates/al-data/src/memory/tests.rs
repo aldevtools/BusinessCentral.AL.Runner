@@ -975,3 +975,28 @@ fn committed_rows_are_committed_tables_rows_by_reference_in_key_order() {
     assert_eq!(format!("{by_ref:?}"), format!("{expected:?}"));
     assert_eq!((by_ref.len(), entry.len()), (3, 3), "the uncommitted row is not in it");
 }
+
+// The access log of a company-open step: every table the store was accessed on (a read or a write), a read of the whole
+// store, and the other state the caller noted; nothing is logged while no log runs.
+#[test]
+fn the_access_log_holds_every_table_the_store_was_accessed_on() {
+    use crate::contract::{cx, row, table};
+    let (c, t) = (cx("C"), table());
+    let mut other = table();
+    other.object = 8;
+    let mut s = MemStore::default();
+    s.insert(&c, &t, row("A", 1, 1)).unwrap();
+    s.note_other(3);
+    assert_eq!(s.access_log_end(), AccessLog::default(), "no log ran");
+    s.access_log_begin();
+    s.count(&c, &t, &[]).unwrap();
+    s.note_other(3);
+    let log = s.access_log_end();
+    assert_eq!((log.tables, log.whole_store, log.other), ([7].into(), false, [3].into()));
+    s.access_log_begin();
+    s.insert(&c, &other, row("A", 1, 1)).unwrap();
+    s.nonempty_tables();
+    let log = s.access_log_end();
+    assert_eq!((log.tables, log.whole_store), ([8].into(), true));
+    assert_eq!(s.access_log_end(), AccessLog::default(), "ended");
+}

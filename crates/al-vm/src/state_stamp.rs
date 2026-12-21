@@ -699,6 +699,31 @@ impl Session {
         out
     }
 
+    /// The session state AL code reads that [`LeftStamp`] does not take, as lines: the last error, the table connections, the
+    /// application areas, the encryption state, the caption translations and the HTTP policy (fields of
+    /// `session_fields.rs`). Two calls differ when code changed one of them between; a bookkeeping field no AL code reads
+    /// (a gate fact the session notes while it runs) is not among them.
+    pub fn unstamped_lines(&self) -> Vec<String> {
+        const READ: &[&str] = &[
+            "last_error",
+            "error_raised_in",
+            "table_connections",
+            "default_table_connection",
+            "application_areas",
+            "encrypted",
+            "encryption_key",
+            "caption_translations",
+            "ui_caption_translated",
+            "http_policy",
+        ];
+        let named = |line: &&String| {
+            let name = line.strip_prefix("field.").and_then(|l| l.split(' ').next());
+            name.is_some_and(|n| READ.contains(&n))
+        };
+        let lines = self.field_lines();
+        lines.iter().filter(named).cloned().collect()
+    }
+
     /// What [`LeftStamp`] takes, without the SingleInstance codeunits' globals (al-testrun runtime/held_login.rs
     /// `against_fresh` compares those apart, per codeunit, with `Session::single_states`), the last error and the session
     /// fields the login image writes that AL code reads (`login_image/fields.rs` `Session::read_field_lines`: the

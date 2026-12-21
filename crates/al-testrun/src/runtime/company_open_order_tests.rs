@@ -352,3 +352,133 @@ fn a_filter_group_1_a_crossed_step_sets_marks_the_tests_that_read_its_table() {
     let held = wrote.company_open_order.expect("the steps conflict");
     assert!(held.tables.contains(&other));
 }
+
+/// A (50990, the app lower in the chain) inserts into Seen. B (50920) runs `body` with `vars` and writes its own table
+/// SeenToo, so the only thing the two share is what `body` reads of Seen, through the route under test. `extra`: more objects
+/// of B's app. Whether a test that sees what B wrote carries the mark.
+fn b_reads_seen_by(extra: &str, vars: &str, body: &str) -> bool {
+    let a = format!("{LOG} {READER} {}", sub(50990, "A", "OnCompanyOpen"));
+    let b = format!(
+        "{OTHER_LOG} {extra} {}",
+        step(
+            50920,
+            "B",
+            &format!("U: Record SeenToo; {vars}"),
+            &format!("{body} U.Id := 1; U.E := 'B'; U.Insert();")
+        )
+    );
+    marked(opened(&[("A", &[], &a, true), ("B", &[0], &b, true)]).1)
+}
+
+/// The OnInsert trigger of a table B inserts into reads Seen.
+#[test]
+fn a_table_trigger_that_reads_what_the_other_wrote_conflicts() {
+    let t = "table 50910 TrigR { fields { field(1; Id; Integer) { } field(2; N; Integer) { } } keys { key(PK; Id) { } } trigger OnInsert() var S: Record Seen; begin N := S.Count(); end; }";
+    assert!(b_reads_seen_by(t, "T: Record TrigR;", "T.Id := 1; T.Insert(true);"));
+}
+
+/// B reads Seen through a Query.
+#[test]
+fn a_query_that_reads_what_the_other_wrote_conflicts() {
+    let q = "query 50911 SeenQ { elements { dataitem(S; Seen) { column(Id; Id) { } } } }";
+    assert!(b_reads_seen_by(q, "Q: Query SeenQ;", "Q.Open(); while Q.Read() do; Q.Close();"));
+}
+
+/// B reads Seen through an element of a record array.
+#[test]
+fn a_record_array_that_reads_what_the_other_wrote_conflicts() {
+    assert!(b_reads_seen_by("", "R: array[2] of Record Seen;", "if R[2].IsEmpty() then;"));
+}
+
+const RUNS: &str = "codeunit 50912 RunsSeen { trigger OnRun() var S: Record Seen; begin if S.IsEmpty() then; end; }";
+
+/// B runs a codeunit by its name; the OnRun of it reads Seen.
+#[test]
+fn a_codeunit_run_by_name_that_reads_what_the_other_wrote_conflicts() {
+    assert!(b_reads_seen_by(RUNS, "", "Codeunit.Run(Codeunit::RunsSeen);"));
+}
+
+/// B runs a codeunit by an id in a variable.
+#[test]
+fn a_codeunit_run_by_an_id_in_a_variable_that_reads_what_the_other_wrote_conflicts() {
+    assert!(b_reads_seen_by(RUNS, "Id: Integer;", "Id := 50912; Codeunit.Run(Id);"));
+}
+
+/// B reads Seen through a record held in an element of an array of Variant.
+#[test]
+fn an_array_of_variant_that_holds_a_record_conflicts() {
+    assert!(b_reads_seen_by(
+        "",
+        "V: array[2] of Variant; S: Record Seen; R: Record Seen;",
+        "V[1] := S; R := V[1]; if R.IsEmpty() then;"
+    ));
+}
+
+/// B reads Seen through a record held in a List of [Variant].
+#[test]
+fn a_list_of_variant_that_holds_a_record_conflicts() {
+    assert!(b_reads_seen_by(
+        "",
+        "L: List of [Variant]; S: Record Seen; R: Record Seen;",
+        "L.Add(S); R := L.Get(1); if R.IsEmpty() then;"
+    ));
+}
+
+/// B reads a flow field of another table that counts Seen.
+#[test]
+fn a_flowfield_that_counts_what_the_other_wrote_conflicts() {
+    let t = "table 50913 Flow { fields { field(1; Id; Integer) { } field(2; C; Integer) { FieldClass = FlowField; CalcFormula = count(Seen); } } keys { key(PK; Id) { } } }";
+    assert!(b_reads_seen_by(t, "F: Record Flow;", "F.Id := 1; F.Insert(); F.CalcFields(C);"));
+}
+
+/// B does not touch Seen at all: no conflict however it runs.
+#[test]
+fn a_step_that_reads_nothing_the_other_wrote_does_not_conflict() {
+    assert!(!b_reads_seen_by("", "", ""));
+}
+
+/// Chain A <- B <- C, ids B (50920) < A (50930) < C (50990): A and B swap and both insert into Seen. C keeps its place, reads
+/// the first row of Seen (which the swap changed) and copies it to SeenToo: what C wrote is what a test that reads SeenToo
+/// sees, so the order mark follows it.
+#[test]
+fn a_later_step_that_reads_what_a_conflict_changed_carries_the_mark_on_what_it_writes() {
+    let a = format!("{LOG} {READER} {}", sub(50930, "A", "OnCompanyOpen"));
+    let b = sub(50920, "B", "OnCompanyOpen");
+    let c = format!(
+        "{OTHER_LOG} {}",
+        step(
+            50990,
+            "C",
+            "S: Record Seen; U: Record SeenToo;",
+            "if S.FindFirst() then begin U.Id := 1; U.E := S.E; U.Insert(); end;"
+        )
+    );
+    let (_, wrote, _) = opened_with(&[("A", &[], &a, true), ("B", &[0], &b, true), ("C", &[1], &c, true)]);
+    let l = program(&[("A", &[], &a, true), ("B", &[0], &b, true), ("C", &[1], &c, true)]).0;
+    let table = |name: &str| l.program.objects.iter().position(|o| o.name == name).unwrap() as u32;
+    let held = wrote.company_open_order.expect("the steps conflict");
+    assert!(held.tables.contains(&table("Seen")));
+    assert!(held.tables.contains(&table("SeenToo")), "{:?}", held.tables);
+}
+
+/// The same chain where C reads and writes only its own table: C is not followed into the mark.
+#[test]
+fn a_later_step_that_touches_nothing_held_adds_nothing() {
+    let a = format!("{LOG} {READER} {}", sub(50930, "A", "OnCompanyOpen"));
+    let b = sub(50920, "B", "OnCompanyOpen");
+    let c = format!("{OTHER_LOG} {}", sub_in(50990, "C", "OnCompanyOpen", "SeenToo"));
+    let (_, wrote, _) = opened_with(&[("A", &[], &a, true), ("B", &[0], &b, true), ("C", &[1], &c, true)]);
+    let l = program(&[("A", &[], &a, true), ("B", &[0], &b, true), ("C", &[1], &c, true)]).0;
+    let other = l.program.objects.iter().position(|o| o.name == "SeenToo").unwrap() as u32;
+    assert!(!wrote.company_open_order.expect("the steps conflict").tables.contains(&other));
+}
+
+/// B leaves a last error that a later read of it sees: state no recorder follows, so every test carries the mark.
+#[test]
+fn a_crossed_step_that_sets_the_last_error_marks_every_test() {
+    let a = format!("{LOG} {READER} {}", sub(50990, "A", "OnCompanyOpen"));
+    let fails = "codeunit 50914 Fails { [TryFunction] procedure Try() begin Error('x'); end; }";
+    let b = format!("{fails} {}", step(50920, "B", "F: Codeunit Fails;", "if not F.Try() then;"));
+    let (_, _, global) = opened_with(&[("A", &[], &a, true), ("B", &[0], &b, true)]);
+    assert!(global.has(Assumption::CompanyOpenOrderAcrossApps));
+}
