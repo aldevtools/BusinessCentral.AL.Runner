@@ -1,0 +1,3 @@
+# RequiredTestIsolation = Function on the test codeunits. BC 27 has no TestRunnerHub and runs them under Codeunit isolation.
+--isolation
+required

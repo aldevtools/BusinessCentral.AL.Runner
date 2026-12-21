@@ -1041,10 +1041,11 @@ fn install_rows_in_the_other_company_stay_answered_without_a_dependency_company_
     all_pass(&o);
 }
 
-// The OnAfterLogin subscribers System Application raises from its Company Triggers subscriber do not run in the other
-// company either: a table the app's own OnAfterLogin subscriber writes is refused there.
+// The OnAfterLogin subscribers System Application raises from its Company Triggers subscriber run in the other company too:
+// the install session raises OnAfterInitialization and OnAfterLogin in every company (IsInstallSessionTests.al:65, :89, :98),
+// so a table the app's own OnAfterLogin subscriber writes holds that row there (flagged `install-company-triggers-all-apps`).
 #[test]
-fn a_table_an_own_login_subscriber_writes_is_refused_in_the_other_company() {
+fn a_table_an_own_login_subscriber_writes_is_answered_in_the_other_company() {
     let dep = "codeunit 150 \"System Initialization\" {
             [IntegrationEvent(false, false)] procedure OnAfterLogin() begin end; }
         codeunit 60801 DepSubs {
@@ -1059,13 +1060,13 @@ fn a_table_an_own_login_subscriber_writes_is_refused_in_the_other_company() {
         EVENTS_MAIN.replace(
             "codeunit 60102 T { Subtype = Test;",
             "codeunit 60102 T { Subtype = Test;
-        [Test] procedure LoginRowInTheOtherCompany() var L: Record LoginRow; begin L.ChangeCompany('My Company'); if L.Get('L') then; end;"
+        [Test] procedure LoginRowInTheOtherCompany() var L: Record LoginRow; begin L.ChangeCompany('My Company'); if not L.Get('L') then Error('no login row'); end;"
         )
     );
     let o = outcomes_of_apps(&[("dep", &[], dep), ("main", &["dep"], &main)]);
     assert!(
         o.iter()
-            .any(|(_, x)| matches!(x, Outcome::NotRun(r) if r.contains("LoginRow in company My Company"))),
+            .any(|(n, x)| n.contains("LoginRowInTheOtherCompany") && *x == Outcome::Pass),
         "{o:?}"
     );
     assert!(
