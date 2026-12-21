@@ -91,8 +91,8 @@
 //!   `static CLOSED_PAGE`, `crates/al-builtins/src/sysenum.rs` `static LIST`, `crates/al-vm/src/auto_format_writer.rs`
 //!   `static EVENTS`, `crates/al-vm/src/platform/fields.rs` `static WHY`, `static PACKAGE_WHY`,
 //!   `crates/al-vm/src/platform/mod.rs` `static SHARED`, `crates/al-vm/src/refs.rs` `static C`,
-//!   `crates/al-vm/src/report_save/cells.rs` `static CELLS`: run (tables of the program and the platform, the same for
-//!   every session).
+//!   `crates/al-vm/src/report_save/cells.rs` `static CELLS`, `crates/al-vm/src/dotnet/graph_mock.rs` `static CLASSES`:
+//!   run (tables of the program and the platform, the same for every session).
 //!
 //! Every `Session` field in one class of one table (al-runner issue 8211): `plain`, `linked`,
 //! `fresh`, `refuse` (a new session's value, the predicate next to the field), `rest` (no code runs,
