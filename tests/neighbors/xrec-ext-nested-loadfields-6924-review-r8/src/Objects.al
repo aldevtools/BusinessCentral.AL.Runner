@@ -1,5 +1,5 @@
 // PR 10933 fix round 8: an xRec an Insert or Delete call handed to an extension's trigger refuses on its read once a nested
-// Rename of the trigger ran on Rec (corpus PR 2358 EAI_R1V_RenOther, EAD_R1V_RenOther: BC's xRec changes with the Rename).
+// Rename of the trigger ran on Rec (corpus PR 2401 EAI_R1V_RenOther, EAD_R1V_RenOther: BC's xRec changes with the Rename).
 // The shapes beside it: the same trigger that reads no xRec after the Rename, and the Modify host, which main answers.
 table 53150 "NR8 Row"
 {
