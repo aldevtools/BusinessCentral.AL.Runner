@@ -67,12 +67,7 @@ pub(super) enum PartRead {
     /// the part's own load (`sync_part`).
     Pass { stand: Vec<Value> },
     /// A row read `r c` (the standing row, `stands`) or `r r c` (another row; the standing row is as it was).
-    /// `appended`: the row was inserted, the client holds it after the rows it held (corpus PR 2420 `PartRows_InsertRow`: B, D, C).
-    Row {
-        row: Vec<Value>,
-        stands: bool,
-        appended: bool,
-    },
+    Row { row: Vec<Value>, stands: bool },
     /// The standing row went: the row that now stands is read `r r c`.
     Replaced { row: Vec<Value> },
     /// A row other than the standing one went: nothing is read.
@@ -135,25 +130,23 @@ impl Session {
             // `PgUpdAfter`: ModAll, Insert, Delete, NoWrite): the host's refresh reads it, the statements add no read.
             _ if asks.update => None,
             ([], [o]) if o.kind == TxWriteKind::ModifyAll => standing.map(|stand| PartRead::Pass { stand }),
-            ([], [o]) if o.kind == TxWriteKind::Insert => standing.map(|row| PartRead::Row {
-                row,
-                stands: true,
-                appended: false,
-            }),
+            ([], [o]) if o.kind == TxWriteKind::Insert => standing.map(|row| PartRead::Row { row, stands: true }),
             ([s], []) if s.kind == TxWriteKind::ModifyAll => standing.map(|stand| PartRead::Pass { stand }),
             ([s], []) if s.kind == TxWriteKind::Modify && placed => by_key(&s.pk).map(|row| PartRead::Row {
                 stands: Self::same_key(&s.pk, &stand_pk),
-                appended: false,
                 row,
             }),
             // A view of one row before the insert walks onto the new row with one read (`rB99;cB99`), a longer one with two
-            // (`rB02;rB02;cB02`, S1 N1 against N2 and N5 `Ins`): only the longer views are served.
-            ([s], []) if s.kind == TxWriteKind::Insert && placed && rows.len() > 2 => {
-                by_key(&s.pk).map(|row| PartRead::Row {
-                    row,
-                    stands: false,
-                    appended: true,
-                })
+            // (`rB02;rB02;cB02`, S1 N1 against N2 and N5 `Ins`): only the longer views are served. The client holds an inserted
+            // row after the rows it had, whatever its key (corpus PR 2420 `PartRows_InsertRow`: B, D, then C), so only a new row
+            // that sorts last is served: the part's rows stay in key order.
+            ([s], [])
+                if s.kind == TxWriteKind::Insert
+                    && placed
+                    && rows.len() > 2
+                    && rows.last().is_some_and(|r| Self::same_key(&key(r), &s.pk)) =>
+            {
+                by_key(&s.pk).map(|row| PartRead::Row { row, stands: false })
             }
             ([s], []) if s.kind == TxWriteKind::Delete && standing.is_some() => {
                 Some(PartRead::Gone).filter(|_| !Self::same_key(&s.pk, &stand_pk))
@@ -194,7 +187,7 @@ impl Session {
             PartRead::Gone => {
                 // The rows the client holds stay (S7 `Cmd_DEL_*`: the walk reads each row `r r c`, the standing row not at all).
                 let shown = rec.borrow().fields.to_vec();
-                self.part_window_rebuild(child, vec![(table.primary_key(&shown), shown)], false)?;
+                self.part_window_rebuild(child, vec![(table.primary_key(&shown), shown)])?;
             }
             PartRead::Pass { stand } => {
                 let first_stands = self
@@ -208,7 +201,7 @@ impl Session {
                     self.reread_part_in_place(child, Reread::AfterValidateWrite)?;
                 }
             }
-            PartRead::Row { row, stands, appended } => {
+            PartRead::Row { row, stands } => {
                 let (shown, xrec) = (rec.borrow().fields.to_vec(), self.page_xrec_fields(child));
                 // Each read starts from the stored row: a trigger that changes Rec shows its change once (S4 `*` after one read).
                 rec.borrow_mut().fields = row.clone().into();
@@ -223,7 +216,7 @@ impl Session {
                     rec.borrow_mut().fields = shown.into();
                     self.set_xrec_fields(child, xrec);
                 }
-                self.part_window_rebuild(child, vec![(table.primary_key(&read_shown), read_shown)], appended)?;
+                self.part_window_rebuild(child, vec![(table.primary_key(&read_shown), read_shown)])?;
             }
             PartRead::Replaced { row } => {
                 rec.borrow_mut().fields = row.clone().into();
@@ -232,7 +225,7 @@ impl Session {
                 self.populate_current(child)?;
                 self.part_current_record_triggers(child)?;
                 let shown = rec.borrow().fields.to_vec();
-                self.part_window_rebuild(child, vec![(table.primary_key(&shown), shown)], false)?;
+                self.part_window_rebuild(child, vec![(table.primary_key(&shown), shown)])?;
             }
         }
         child.borrow_mut().host_write_served = true;
@@ -248,12 +241,7 @@ impl Session {
 
     /// The part's window after a read of single rows: the rows of its view as stored now, the rows in `shown` (key, row after
     /// OnAfterGetRecord) as the read left them. A view longer than the load keeps no window.
-    fn part_window_rebuild(
-        &mut self,
-        child: &St,
-        shown: Vec<(Vec<Value>, Vec<Value>)>,
-        append_shown: bool,
-    ) -> Result<(), Signal> {
+    fn part_window_rebuild(&mut self, child: &St, shown: Vec<(Vec<Value>, Vec<Value>)>) -> Result<(), Signal> {
         let rec = self.page_rec(child);
         let table = self.table(&rec)?;
         let rows = self.view_rows(&rec, PART_LOAD + 1)?;
@@ -261,7 +249,7 @@ impl Session {
             self.part_window_forget_all(child);
             return Ok(());
         }
-        let mut window: Vec<WindowRow> = rows
+        let window: Vec<WindowRow> = rows
             .into_iter()
             .map(|stored| {
                 let key = table.primary_key(&stored);
@@ -272,16 +260,6 @@ impl Session {
                 WindowRow { key, stored, shown }
             })
             .collect();
-        // An inserted row is held after the rows the client had.
-        if append_shown {
-            if let Some(at) = window
-                .iter()
-                .position(|w| shown.iter().any(|(k, _)| Self::same_key(k, &w.key)))
-            {
-                let row = window.remove(at);
-                window.push(row);
-            }
-        }
         let mut c = child.borrow_mut();
         c.window = window.into();
         c.window_from_start = true;
