@@ -7,9 +7,9 @@ codeunit 79620 "NB OFR Tests"
 
     var
         Log: Codeunit "NB OFR Log";
-        Mode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields,AssignTwoFields,AssignName,AssignCodeFlowFilter,AssignExistFlowField,AssignUnfilteredCount,AssignCountOtherColumn,AssignCountOneFieldKey,CalcCountOneFieldKey,CalcCountTwoLines;
+        Mode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields,AssignTwoFields,AssignName,AssignCodeFlowFilter,AssignExistFlowField,AssignUnfilteredCount,AssignCountOtherColumn,AssignCountOneFieldKey,CalcCountOneFieldKey,CalcCountTwoLines,AssignCountAltColumn;
 
-    local procedure Initialize(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields,AssignTwoFields,AssignName,AssignCodeFlowFilter,AssignExistFlowField,AssignUnfilteredCount,AssignCountOtherColumn,AssignCountOneFieldKey,CalcCountOneFieldKey,CalcCountTwoLines)
+    local procedure Initialize(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields,AssignTwoFields,AssignName,AssignCodeFlowFilter,AssignExistFlowField,AssignUnfilteredCount,AssignCountOtherColumn,AssignCountOneFieldKey,CalcCountOneFieldKey,CalcCountTwoLines,AssignCountAltColumn)
     var
         Row: Record "NB OFR Row";
     begin
@@ -36,13 +36,13 @@ codeunit 79620 "NB OFR Tests"
         Log.Clear();
     end;
 
-    local procedure WarmListIn(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields,AssignTwoFields,AssignName,AssignCodeFlowFilter,AssignExistFlowField,AssignUnfilteredCount,AssignCountOtherColumn,AssignCountOneFieldKey,CalcCountOneFieldKey,CalcCountTwoLines)
+    local procedure WarmListIn(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields,AssignTwoFields,AssignName,AssignCodeFlowFilter,AssignExistFlowField,AssignUnfilteredCount,AssignCountOtherColumn,AssignCountOneFieldKey,CalcCountOneFieldKey,CalcCountTwoLines,AssignCountAltColumn)
     begin
         WarmList();
         Log.SetMode(NewMode);
     end;
 
-    local procedure OpenListView(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields,AssignTwoFields,AssignName,AssignCodeFlowFilter,AssignExistFlowField,AssignUnfilteredCount,AssignCountOtherColumn,AssignCountOneFieldKey,CalcCountOneFieldKey,CalcCountTwoLines)
+    local procedure OpenListView(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields,AssignTwoFields,AssignName,AssignCodeFlowFilter,AssignExistFlowField,AssignUnfilteredCount,AssignCountOtherColumn,AssignCountOneFieldKey,CalcCountOneFieldKey,CalcCountTwoLines,AssignCountAltColumn)
     var
         P: TestPage "NB OFR List";
     begin
@@ -210,7 +210,7 @@ codeunit 79620 "NB OFR Tests"
         ExpectFirstFind('F:=><=Yes');
     end;
 
-    local procedure OpenRealList(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields,AssignTwoFields,AssignName,AssignCodeFlowFilter,AssignExistFlowField,AssignUnfilteredCount,AssignCountOtherColumn,AssignCountOneFieldKey,CalcCountOneFieldKey,CalcCountTwoLines)
+    local procedure OpenRealList(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields,AssignTwoFields,AssignName,AssignCodeFlowFilter,AssignExistFlowField,AssignUnfilteredCount,AssignCountOtherColumn,AssignCountOneFieldKey,CalcCountOneFieldKey,CalcCountTwoLines,AssignCountAltColumn)
     var
         Row: Record "NB OFR Row";
         P: TestPage "NB OFR Real List";
@@ -474,7 +474,7 @@ codeunit 79620 "NB OFR Tests"
             Error('log %1', Log.Dump());
     end;
 
-    local procedure OpenRealInitList(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields,AssignTwoFields,AssignName,AssignCodeFlowFilter,AssignExistFlowField,AssignUnfilteredCount,AssignCountOtherColumn,AssignCountOneFieldKey,CalcCountOneFieldKey,CalcCountTwoLines)
+    local procedure OpenRealInitList(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields,AssignTwoFields,AssignName,AssignCodeFlowFilter,AssignExistFlowField,AssignUnfilteredCount,AssignCountOtherColumn,AssignCountOneFieldKey,CalcCountOneFieldKey,CalcCountTwoLines,AssignCountAltColumn)
     var
         Row: Record "NB OFR Row";
         P: TestPage "NB OFR Real Init List";
@@ -1324,8 +1324,7 @@ codeunit 79620 "NB OFR Tests"
         ExpectFirstFind('F:=><=Yes');
     end;
 
-    // Review round 15 (H3): the count with a Text target column. A Code target column, in the counted table's key or not, is
-    // measured (corpus PR 2249 *_OpenView_CalcAlt, *_OpenView_SetAlt); a Text one is not: main's `=><`.
+    // Review round 15 (H3): the count with a Text target column, not measured: main's `=><`.
     [Test]
     procedure List_OpenView_AssignCountOtherColumn()
     begin
@@ -1376,11 +1375,10 @@ codeunit 79620 "NB OFR Tests"
 
     // Review round 17: the first-row rule reads OnFindRecord's code before it runs (al-vm pages/open/first_find_body.rs) and
     // serves it only when every outcome it can reach is measured; every other code keeps main's `=><`, as main does.
-    // H1: a body that answers false to `=>` (corpus PR 2249's false-answer body). Asked again with `=><` on a List opened
-    // with OpenView whose Rec holds an assigned SystemId or a count over the counted table's first key field; on a plain Rec,
-    // a Date FlowFilter or OpenEdit no cell measures a false answer: main's `=><`.
+    // H1: a body that answers false to `=>` (corpus PR 2249's false-answer body). No cell of the pinned or merged probes
+    // measures a false answer, whatever Rec holds (review round 19, HIGH 3): main's `=><`.
     [Test]
-    procedure List_OpenView_AssignSystemId_MissAsksAgain()
+    procedure List_OpenView_AssignSystemId_MissKeepsMain()
     var
         P: TestPage "NB OFR Miss List";
     begin
@@ -1388,11 +1386,11 @@ codeunit 79620 "NB OFR Tests"
         WarmListIn(Mode::AssignSystemId);
         P.OpenView();
         P.Close();
-        ExpectFinds('F:=>=No;F:=><=Yes;');
+        ExpectFirstFind('F:=><=Yes');
     end;
 
     [Test]
-    procedure List_OpenView_CalcCountTwoLines_MissAsksAgain()
+    procedure List_OpenView_CalcCountTwoLines_MissKeepsMain()
     var
         P: TestPage "NB OFR Miss List";
         Line: Record "NB OFR Line";
@@ -1405,7 +1403,7 @@ codeunit 79620 "NB OFR Tests"
         WarmListIn(Mode::CalcCountTwoLines);
         P.OpenView();
         P.Close();
-        ExpectFinds('F:=>=No;F:=><=Yes;');
+        ExpectFirstFind('F:=><=Yes');
     end;
 
     [Test]
@@ -1521,10 +1519,89 @@ codeunit 79620 "NB OFR Tests"
     end;
 
     // The first two entries of the log.
-    local procedure ExpectFinds(Expected: Text)
+    // Review round 19 (HIGH 1): a `=>` answer the reading does not know (a comparison, a page global) is no false answer of a
+    // cell: main's `=><`, in a count and an assigned SystemId.
+    [Test]
+    procedure List_OpenView_CalcCountTwoLines_ComparedCountKeepsMain()
+    var
+        P: TestPage "NB OFR Lines List";
+        Line: Record "NB OFR Line";
     begin
-        if CopyStr(Log.Dump(), 1, StrLen(Expected)) <> Expected then
-            Error('log %1', Log.Dump());
+        Initialize(Mode::CalcCountTwoLines);
+        Line.DeleteAll();
+        Line."Row No." := 'R1';
+        Line."Line No." := 10;
+        Line.Insert();
+        WarmListIn(Mode::CalcCountTwoLines);
+        P.OpenView();
+        P.Close();
+        ExpectFirstFind('F:=><=Yes');
+    end;
+
+    [Test]
+    procedure List_OpenView_AssignSystemId_GlobalAnswerKeepsMain()
+    var
+        P: TestPage "NB OFR Global Answer List";
+    begin
+        Initialize(Mode::AssignSystemId);
+        WarmListIn(Mode::AssignSystemId);
+        P.OpenView();
+        P.Close();
+        ExpectFirstFind('F:=><=Yes');
+    end;
+
+    // Review round 19 (HIGH 2): a body that reads the one field Rec's buffer holds apart from its stored row (the Date
+    // FlowFilter); no cell's body reads it: main's `=><`.
+    [Test]
+    procedure List_OpenView_AssignFlowFilter_ReadingBodyKeepsMain()
+    var
+        P: TestPage "NB OFR Date Filter List";
+    begin
+        Initialize(Mode::AssignFlowFilter);
+        WarmListIn(Mode::AssignFlowFilter);
+        P.OpenView();
+        P.Close();
+        ExpectFirstFind('F:=><=Yes');
+    end;
+
+    // Review round 19 (HIGH 4): the find nine procedures deep is the cells' find: `=>`.
+    [Test]
+    procedure List_OpenView_FirstRow_DeepBody_Measured()
+    var
+        P: TestPage "NB OFR Deep List";
+    begin
+        Initialize(Mode::FirstRow);
+        WarmListIn(Mode::FirstRow);
+        P.OpenView();
+        P.Close();
+        ExpectFirstFind('F:=>=Yes');
+    end;
+
+    // Review round 19 (HIGH 3): a body that reads the last row, and a count over a Code column outside the counted table's
+    // key, are measured only by corpus PR 2249, which this PR does not serve: main's `=><`.
+    [Test]
+    procedure List_OpenView_CalcCountTwoLines_LastRowBodyKeepsMain()
+    var
+        P: TestPage "NB OFR Last List";
+        Line: Record "NB OFR Line";
+    begin
+        Initialize(Mode::CalcCountTwoLines);
+        Line.DeleteAll();
+        Line."Row No." := 'R1';
+        Line."Line No." := 10;
+        Line.Insert();
+        WarmListIn(Mode::CalcCountTwoLines);
+        P.OpenView();
+        P.Close();
+        ExpectFirstFind('F:=><=Yes');
+    end;
+
+    [Test]
+    procedure List_OpenView_AssignCountAltColumn()
+    begin
+        Initialize(Mode::AssignCountAltColumn);
+        OpenListView(Mode::AssignCountAltColumn);
+        ExpectFirstFind('F:=><=Yes');
     end;
 
     // Review round 16 (H2): the R4 target with an AutoIncrement field the database Insert numbers: main's `=><`.
