@@ -40,12 +40,9 @@ impl Session {
         pages.reverse();
         for st in pages {
             st.borrow_mut().close.at_test_end(true);
-            let dialogs = self.ui_state.dialogs_started;
             let closed = self.page_close(&st);
             st.borrow_mut().close.at_test_end(false);
-            if !st.borrow().open {
-                self.mark_closed_at_test_end(&st, self.ui_state.dialogs_started != dialogs);
-            }
+            self.mark_closed_at_test_end(&st);
             match closed {
                 Ok(_) => {}
                 // An error of OnQueryClosePage (a Confirm with no ConfirmHandler, an AL Error with no MessageHandler) stops the
@@ -84,10 +81,10 @@ impl Session {
         if top_card && !st.borrow().errors.is_empty() {
             return Ok(false);
         }
-        if st.borrow().mode != crate::pages::PageMode::New
-            && (["onqueryclosepage", "onclosepage"].iter().any(|t| self.declares(st, t))
-                // A Document the cells measure closes with neither trigger too (`held_host_shape`).
-                || self.held_host_shape(st) == Some(HeldHost::Document))
+        // A held host closes in any mode and with any triggers, as the cells measure (`held_host_shape`).
+        if self.held_host_shape(st).is_some()
+            || (st.borrow().mode != crate::pages::PageMode::New
+                && ["onqueryclosepage", "onclosepage"].iter().any(|t| self.declares(st, t)))
         {
             return Ok(true);
         }

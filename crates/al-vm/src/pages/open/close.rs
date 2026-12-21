@@ -444,7 +444,9 @@ impl Session {
             self.query_close_event_after_test_end_veto(st)?;
             return Ok(Value::Null);
         }
-        if !self.page_event(st, "onqueryclosepageevent", Some(true), None)? {
+        let allowed = self.page_event(st, "onqueryclosepageevent", Some(true), None);
+        self.swallow_at_test_end(st, &allowed);
+        if !allowed? {
             return Ok(Value::Null);
         }
         // Only an AL error of the page's own OnClosePage at TestPage.Close() is pinned (CcPageLeads.al:624-633, wrapped in

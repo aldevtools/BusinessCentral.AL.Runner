@@ -13,6 +13,15 @@ impl Session {
         page: &al_builtins::page_handle::PageHandle,
     ) -> Result<al_builtins::page_handle::PageHandle, Signal> {
         let st = st_of(page);
+        // A held host (`held_host_shape`) that another variable still holds closes at the `Clear`, as at the end of the test, and the
+        // variable gets a fresh page (no-open-probe:PGAHRHeldHostCells S2 `var_open`, `var_close`: the Keeper's `Clear(HeldCard)` while the
+        // test's TestPage and a Page variable of the test codeunit hold the page; the close events run there, the TestPage.Close()
+        // after it raises "The TestPage is not open.").
+        if st.borrow().open && Rc::strong_count(st) > 1 && self.held_host_shape(st).is_some() {
+            self.close_held_host_in_clear(st)?;
+            let object = st.borrow().object;
+            return Ok(state::closed_page(object));
+        }
         let busy = {
             let s = st.borrow();
             s.open || s.trapping || s.host.is_some()
