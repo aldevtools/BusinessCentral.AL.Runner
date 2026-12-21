@@ -20,6 +20,8 @@
 use al_builtins::value::RtType;
 use al_ir as ir;
 
+use super::pinned_shape::trace_log_routine;
+
 /// The calls a rendered body makes to procedures (object, routine): the pin compares their bodies too (`routine_text`).
 pub(super) type Callees = Vec<(usize, usize)>;
 
@@ -642,6 +644,34 @@ pub(super) fn callees_with_calls_are(
         callee_text(engine, o, r, &mut inner)
             .is_some_and(|text| !engine.events.any_subscriber_of(o) && want.iter().any(|w| names.line_is(&text, w)))
             && callees_are(engine, &inner, want, names)
+    })
+}
+
+/// As `callees_are`, and a callee may also be the shared trace's Add (`trace_log_routine`; `page_tables` are the tables the
+/// rule's pages read).
+pub(super) fn callees_are_or_trace(
+    sess: &crate::Session,
+    page_tables: &[usize],
+    callees: &Callees,
+    want: &[&str],
+    names: &mut Names,
+) -> bool {
+    callees.iter().all(|c| {
+        trace_log_routine(&sess.engine, c.0, c.1, page_tables) || callees_are(&sess.engine, &vec![*c], want, names)
+    })
+}
+
+/// As `callees_with_calls_are`, and a callee may also be the shared trace's Add (`trace_log_routine`; `page_tables` as there).
+pub(super) fn callees_with_calls_or_trace_are(
+    sess: &crate::Session,
+    page_tables: &[usize],
+    callees: &Callees,
+    want: &[&str],
+    names: &mut Names,
+) -> bool {
+    callees.iter().all(|c| {
+        trace_log_routine(&sess.engine, c.0, c.1, page_tables)
+            || callees_with_calls_are(&sess.engine, &vec![*c], want, names)
     })
 }
 
