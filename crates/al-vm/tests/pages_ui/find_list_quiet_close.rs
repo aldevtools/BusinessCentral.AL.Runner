@@ -634,7 +634,10 @@ fn err13_walker_objects() -> String {
         .replace("50131", "50134")
         .replace("50132", "50135")
         .replace("Wide Day Err ", "Wide Day Err13 ")
-        .replace("            14:\n", "            13:\n                Row.Get(-7);\n            14:\n");
+        .replace(
+            "            14:\n",
+            "            13:\n                Row.Get(-7);\n            14:\n",
+        );
     assert!(objects.contains("Row.Get(-7);") && objects.contains("Err13 Walker"));
     objects
 }
