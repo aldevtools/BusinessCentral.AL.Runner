@@ -375,9 +375,6 @@
 29 2982-columnfilter-or-qualified-enum
 29 2984-columnfilter-same-name-field-qualified-enum
 # corpus bump to f2853bf3 (corpus PR 1234, FlowField and FlowFilter matrix): new case the front end does not decide yet
-27 3109-calcformula-option-value-not-defined
-28 3109-calcformula-option-value-not-defined
-29 3109-calcformula-option-value-not-defined
 # corpus bump to 56ca92b3 (corpus run 43671109504): new cases the front end does not decide yet (an unquoted Option or Enum member)
 # corpus bump to 8fcde9a6 (runner pull request 8515, issue 8530): new cases al-sema accepts and BC rejects
 27 3173-subscriber-plain-twin-name-namespace-without-using
