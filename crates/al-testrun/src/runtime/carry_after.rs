@@ -591,7 +591,11 @@ mod tests {
         if let Ok(done) = loose.result.as_mut() {
             done.5.per_test.note_loose(&seq("A"));
         }
-        assert_eq!(outcomes(loose), [false, false], "a call no test owns reads A: every test");
+        assert_eq!(
+            outcomes(loose),
+            [false, false],
+            "a call no test owns reads A: every test"
+        );
     }
 
     /// The carry changed named sequences: a later run is refused only when its calls named one of them (corpus
