@@ -70,7 +70,7 @@ impl Session {
     }
 
     /// The kind of held host `st` is, when it is one the cells measure, each fact by equality: a top-level page with a source
-    /// table that the test opened, not run modally, in a run that is not under Disabled isolation, and
+    /// table (not temporary) that the test opened, not run modally, in a run that is not under Disabled isolation, and
     /// - a Card opened with OpenView, OpenEdit or OpenNew, with or without close triggers of its own or of an extension
     ///   (corpus-pr2432:"HR Held Host" S1 to S7: HR Card, HR Bare0 to HR Bare3, HR CardX);
     /// - a Document opened with OpenView, OpenEdit or OpenNew whose extensions declare neither OnQueryClosePage nor
@@ -81,6 +81,10 @@ impl Session {
         let s = st.borrow();
         // A run under Disabled isolation is not measured (the route's isolation cannot be varied): main's answer stays.
         if s.host.is_some() || !s.opened_by_test || s.modal || self.hub_disabled || !self.has_source(st) {
+            return None;
+        }
+        // A source table that is temporary is not measured (the cells' pages read stored tables): main's answer stays.
+        if self.page_rec(st).borrow().temporary {
             return None;
         }
         let (ext_declares_close, own_part) = {
@@ -116,7 +120,7 @@ impl Session {
     }
 
     /// Whether the shown part page `part` of control `control` of the host `st`, closed at the end of the test, is one the cells
-    /// measure: the CardPart a Card holds itself (S1 to S9 host "HR Card"; corpus-pr1983 F06, F10); the CardPart or ListPart
+    /// measure: the CardPart a Card holds itself (S1 to S9 host "HR Card"; corpus PR 1983 F06, F10); the CardPart or ListPart
     /// of a Document, a page extension's one too (P01, P05, P08, P09); the CardPart that a page extension adds to a List (P07).
     fn held_part_measured(&self, st: &St, control: usize, part: &St) -> bool {
         let part_type = self.engine.object_facts[part.borrow().object as usize].page_type_lower();

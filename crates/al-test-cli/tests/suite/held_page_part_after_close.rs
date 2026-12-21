@@ -419,8 +419,8 @@ fn closes_the_probe_does_not_measure_stay_refused() {
     assert!(matches!(o[4].1, Outcome::Pass), "{o:?}");
 }
 
-// Inside the held part only what the probe measured runs: a page method of the part (CurrPage.Update) and a method of its Rec
-// other than Count (FindFirst) refuse.
+// Inside the held part only what the probe measured runs: a page method of the part (CurrPage.Update, held-host-closed-at-test-end)
+// runs, and a method of its Rec other than Count (FindFirst) refuses.
 #[test]
 fn unmeasured_calls_inside_the_held_part_refuse() {
     let o = run_simple(
@@ -432,7 +432,7 @@ fn unmeasured_calls_inside_the_held_part_refuse() {
         end;",
     );
     assert_eq!(o.len(), 2, "{o:?}");
-    assert!(refused(&o[0], "on a part of a page the test client closed"), "{o:?}");
+    assert!(matches!(o[0].1, Outcome::Pass), "{o:?}");
     assert!(
         refused(&o[1], "only its fields and Count() are measured there"),
         "{o:?}"
