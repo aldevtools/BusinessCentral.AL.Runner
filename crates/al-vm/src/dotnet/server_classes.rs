@@ -146,7 +146,7 @@ pub fn keeps_nothing(clr_type: &str, member: &str) -> bool {
     answers_only(clr_type, member) || listed(CONSTANT_ANSWERS, clr_type, member)
 }
 
-fn no_args(args: Args, what: &str) -> Result<(), Signal> {
+pub(super) fn no_args(args: Args, what: &str) -> Result<(), Signal> {
     if args.is_empty() {
         Ok(())
     } else {
@@ -753,7 +753,7 @@ fn akv_try_get(s: &mut Session, this: Option<&Rc<DotNetObject>>, _: Args) -> Res
 
 const ENV_PROBE: &str = "probe tests/al-language/session-system/TestEnvironmentUserTenantContracts.al";
 
-fn member(name: &str, pin: Pin, f: MemberFn) -> RegistryMember {
+pub(super) fn member(name: &str, pin: Pin, f: MemberFn) -> RegistryMember {
     RegistryMember {
         name: name.into(),
         kind: MemberKind::Call,
@@ -764,7 +764,7 @@ fn member(name: &str, pin: Pin, f: MemberFn) -> RegistryMember {
 }
 
 /// A member with `var`/`out` arguments (see [`MemberRefFn`]).
-fn member_ref(name: &str, pin: Pin, f: MemberRefFn) -> RegistryMember {
+pub(super) fn member_ref(name: &str, pin: Pin, f: MemberRefFn) -> RegistryMember {
     fn unused(_: &mut Session, _: Option<&Rc<DotNetObject>>, _: &[Value]) -> Result<Value, Signal> {
         Err(Signal::Unsupported(
             "a member with var arguments called without them".into(),
@@ -776,122 +776,6 @@ fn member_ref(name: &str, pin: Pin, f: MemberRefFn) -> RegistryMember {
     }
 }
 
-/// Azure AD Graph on a tier without Microsoft Entra ID, probed on BC 27.5 (corpus branch
-/// al-runtime-rs-staging, tests/al-language-onprem/session-system/PXAzureAdGraph.al:1-12, 86-109).
-const GRAPH_PIN: &str =
-    "probe tests/al-language-onprem/session-system/PXAzureAdGraph.al:1-12,86-109 (corpus branch al-runtime-rs-staging)";
-
-/// The cells of corpus PR 1612 (merged on corpus master, not in the pin): every run marks the assumption `graph-no-directory-members`.
-const GRAPH_1612_PIN: &str = "probe tests/al-language-onprem-dotnet/dotnet/graph-mock/Y93GraphNoDirectory.al (corpus PR 1612, merged, not in the pin; assumption graph-no-directory-members)";
-
-fn graph_query_new(_: &mut Session, _: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
-    no_args(args, "GraphQuery constructor")?;
-    Ok(Value::DotNet(Rc::new(DotNetObject::new(DotNetKind::Internal {
-        type_name: GRAPH_QUERY.into(),
-        state: RefCell::new(Vec::new()),
-    }))))
-}
-
-fn graph_collaboration(_: &mut Session, _: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
-    no_args(args, "GraphQuery.IsM365CollaborationEnabled")?;
-    Ok(Value::Boolean(false))
-}
-
-fn graph_directory_group(_: &mut Session, _: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
-    no_args(args, "GraphQuery.GetEnvironmentDirectoryGroup")?;
-    Ok(Value::Text(String::new().into()))
-}
-
-/// A call that needs the directory: the tier has none, the client object inside is null.
-fn graph_null_reference(member: &str) -> Result<Value, Signal> {
-    al_builtins::native::raise(
-        format!(
-            "A call to {GRAPH_QUERY}.{member} failed with this message: Object reference not set to an instance of an object."
-        ),
-        "DotNetInvoke:NullReference",
-    )
-}
-
-fn graph_group_page(_: &mut Session, _: Option<&Rc<DotNetObject>>, _: Args) -> Result<Value, Signal> {
-    graph_null_reference("GetGroupPage")
-}
-
-fn graph_group_info(_: &mut Session, _: Option<&Rc<DotNetObject>>, _: Args) -> Result<Value, Signal> {
-    graph_null_reference("GetGroupInfo")
-}
-
-fn graph_first_group(_: &mut Session, _: Option<&Rc<DotNetObject>>, _: Args) -> Result<Value, Signal> {
-    graph_null_reference("FindFirstGroupInfoForDisplayName")
-}
-
-/// `GetCurrentUser()` on a tier without Entra ID returns without an error and leaves the UserInfo null (probe agent,
-/// OnPrem codeunit 61296 of the newest major, corpus:"PZ Azure AD User"): Microsoft's
-/// `InitializeGraphUser` then asks for the authentication object id of the session user.
-fn graph_current_user(_: &mut Session, _: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
-    no_args(args, "GraphQuery.GetCurrentUser")?;
-    Ok(Value::Null)
-}
-
-/// `GetTenantDetail()` answers a TenantInfo whose three strings are empty (see `TENANT_INFO_PIN`).
-fn graph_tenant_detail(_: &mut Session, _: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
-    no_args(args, "GraphQuery.GetTenantDetail")?;
-    Ok(Value::DotNet(Rc::new(DotNetObject::new(DotNetKind::Internal {
-        type_name: TENANT_INFO.into(),
-        state: RefCell::new(Vec::new()),
-    }))))
-}
-
-/// Microsoft's Azure AD Tenant Impl. raises "Failed to retrieve ..." for a null TenantInfo, and the corpus test
-/// expects '' from `GetAadTenantDomainName`, `GetCountryLetterCode` and `GetPreferredLanguage`.
-const TENANT_INFO_PIN: &str = "session-system/TestEnvironmentUserTenantContracts.al:210-229 (GetAadTenantDomainName, GetCountryLetterCode and GetPreferredLanguage answer '' without an error)";
-
-// Listed in CONSTANT_ANSWERS: must stay read-only; a write here must remove it from the list.
-fn tenant_info_empty_text(_: &mut Session, _: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
-    no_args(args, "TenantInfo member")?;
-    Ok(Value::Text(String::new().into()))
-}
-
-/// Whether `this` is a GraphQuery that [`graph_query_new`] built: corpus PR 1612 measures its members only on such a
-/// receiver (Y93GraphNoDirectory.al, GraphQuery_Direct_WithoutDirectory calls `GraphQuery.GraphQuery()` first). A null
-/// receiver is not measured and refuses. No other GraphQuery constructor is served, so the type name names that object.
-fn built_graph_query(this: Option<&Rc<DotNetObject>>, member: &str) -> Result<(), Signal> {
-    match this.map(|o| &o.kind) {
-        Some(DotNetKind::Internal { type_name, .. }) if type_name == GRAPH_QUERY => Ok(()),
-        _ => Err(Signal::unsupported(format!(
-            "GraphQuery.{member} on a GraphQuery the no-argument constructor did not build (corpus PR 1612 measures only that receiver)"
-        ))),
-    }
-}
-
-/// Corpus PR 1612 (merged, not in the pin), Y93GraphNoDirectory.al cells get_user_by_object_id and get_user_by_object_id_empty: one Text
-/// argument (a guid, or '') on a GraphQuery [`graph_query_new`] built; other shapes refuse.
-fn graph_user_by_object_id(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
-    built_graph_query(this, "GetUserByObjectId")?;
-    let [Value::Text(_)] = args else {
-        return Err(Signal::unsupported(
-            "GraphQuery.GetUserByObjectId with arguments other than one Text (corpus PR 1612 measures one Text)",
-        ));
-    };
-    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GraphNoDirectoryMembers);
-    graph_null_reference("GetUserByObjectId")
-}
-
-/// Corpus PR 1612 (merged, not in the pin), Y93GraphNoDirectory.al cell is_group_member: two Text arguments on a GraphQuery
-/// [`graph_query_new`] built; other shapes refuse.
-fn graph_is_group_member(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
-    built_graph_query(this, "IsGroupMember")?;
-    let [Value::Text(_), Value::Text(_)] = args else {
-        return Err(Signal::unsupported(
-            "GraphQuery.IsGroupMember with arguments other than two Text (corpus PR 1612 measures two Text)",
-        ));
-    };
-    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GraphNoDirectoryMembers);
-    graph_null_reference("IsGroupMember")
-}
-
-fn graph_user(_: &mut Session, _: Option<&Rc<DotNetObject>>, _: Args) -> Result<Value, Signal> {
-    graph_null_reference("GetUser")
-}
 
 /// Evidence for the members of `PermissionTestHelper` (the platform object behind codeunit 131006 "Permissions Mock").
 const MOCK_LIFECYCLE_PIN: &str = "permissions/TestPermissionsMockLifecycle.al:29-82 (Start, ClearAssignments and Stop are \
@@ -1007,6 +891,8 @@ pub fn types() -> Vec<RegistryType> {
     all.extend(super::image_handler::types());
     all.extend(super::system_environment::types());
     all.extend(super::generic_dictionary::types());
+    all.extend(super::graph_query::types());
+    all.extend(super::graph_mock::types());
     all.extend(own_types());
     all.push(camera_provider());
     all
@@ -1123,50 +1009,6 @@ fn own_types() -> Vec<RegistryType> {
             ],
         },
         user_account_helper(),
-        RegistryType {
-            clr_name: GRAPH_QUERY.into(),
-            members: {
-                let g = |name: &str, f: MemberFn| member(name, Pin::Probe(GRAPH_PIN.into()), f);
-                vec![
-                    RegistryMember {
-                        kind: MemberKind::Construct,
-                        ..g("GraphQuery", graph_query_new)
-                    },
-                    g("IsM365CollaborationEnabled", graph_collaboration),
-                    g("GetEnvironmentDirectoryGroup", graph_directory_group),
-                    g("GetGroupPage", graph_group_page),
-                    g("GetGroupInfo", graph_group_info),
-                    g("FindFirstGroupInfoForDisplayName", graph_first_group),
-                    g("GetUser", graph_user),
-                    member(
-                        "GetUserByObjectId",
-                        Pin::Probe(GRAPH_1612_PIN.into()),
-                        graph_user_by_object_id,
-                    ),
-                    member("IsGroupMember", Pin::Probe(GRAPH_1612_PIN.into()), graph_is_group_member),
-                    member(
-                        "GetTenantDetail",
-                        Pin::Corpus(TENANT_INFO_PIN.into()),
-                        graph_tenant_detail,
-                    ),
-                    member(
-                        "GetCurrentUser",
-                        Pin::Probe(
-                            "probe tests/al-language-onprem/session-system/PZAzureAdUser.al (corpus branch al-runtime-rs-staging, OnPrem codeunit 61296)"
-                                .into(),
-                        ),
-                        graph_current_user,
-                    ),
-                ]
-            },
-        },
-        RegistryType {
-            clr_name: TENANT_INFO.into(),
-            members: ["InitialDomain", "CountryLetterCode", "PreferredLanguage"]
-                .into_iter()
-                .map(|n| member(n, Pin::Corpus(TENANT_INFO_PIN.into()), tenant_info_empty_text))
-                .collect(),
-        },
         RegistryType {
             clr_name: PERMISSION_TEST_HELPER.into(),
             members: {

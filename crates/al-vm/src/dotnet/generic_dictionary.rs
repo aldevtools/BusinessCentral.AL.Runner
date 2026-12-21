@@ -211,7 +211,7 @@ pub(crate) fn foreach_start(o: &DotNetObject) -> Option<Value> {
     let DotNetKind::Internal { type_name, state } = &o.kind else {
         return None;
     };
-    let mut en = vec![Value::Integer(0)];
+    let mut en = Vec::new();
     if type_name == GENERIC_DICTIONARY {
         for kv in state.borrow()[1..].chunks(2) {
             en.push(object(GENERIC_KEY_VALUE_PAIR, kv.to_vec()));
@@ -221,7 +221,14 @@ pub(crate) fn foreach_start(o: &DotNetObject) -> Option<Value> {
     } else {
         return None;
     }
-    Some(object(GENERIC_DICTIONARY_ENUMERATOR, en))
+    Some(enumerator(en))
+}
+
+/// The enumerator `foreach` steps over `items` (a snapshot): state `[Integer(next index), item0, item1, ...]`.
+pub(super) fn enumerator(items: Vec<Value>) -> Value {
+    let mut en = vec![Value::Integer(0)];
+    en.extend(items);
+    object(GENERIC_DICTIONARY_ENUMERATOR, en)
 }
 
 /// The next pair of an enumerator of [`foreach_start`]: `None` if `o` is no such enumerator, `Some(None)` when the walk ends.

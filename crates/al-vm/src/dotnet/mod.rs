@@ -14,6 +14,8 @@ mod drawing;
 mod exception_frames;
 mod generic_dictionary;
 mod generic_dictionary_more;
+mod graph_mock;
+mod graph_query;
 mod gettype;
 mod gzip_inflate;
 pub(crate) mod instream_arg;
@@ -1120,6 +1122,9 @@ impl Session {
                     if let Some(en) = generic_dictionary::foreach_start(o) {
                         return Ok(en);
                     }
+                    if let Some(en) = graph_mock::foreach_start(o) {
+                        return en;
+                    }
                     return unsupported(format!("foreach over a runtime-provided {type_name} (not pinned)"));
                 }
             },
@@ -1184,8 +1189,8 @@ impl Session {
             return match self.dotnet_coerce(pair, &var_ty) {
                 Ok(v) => Ok(Some(v)),
                 Err(_) => unsupported(format!(
-                    "foreach over a runtime-made {} into a variable that is not a KeyValuePair (not pinned)",
-                    al_builtins::dotnet_sigs::GENERIC_DICTIONARY
+                    "foreach over a runtime-made {} into a variable of another type (not pinned)",
+                    al_builtins::dotnet_sigs::GENERIC_DICTIONARY_ENUMERATOR
                 )),
             };
         }
