@@ -472,6 +472,15 @@ impl WriteCounts {
         self.unmeasured += 1;
     }
 
+    /// The writes of `tables` in every company, so far.
+    pub(crate) fn of_tables(&self, tables: &[u32]) -> u64 {
+        self.tables
+            .iter()
+            .filter(|(t, _, _)| tables.contains(t))
+            .map(|(_, _, n)| *n)
+            .sum()
+    }
+
     /// All writes, the unmeasured ones, and those of `table` in `company`, so far.
     pub(crate) fn now(&self, table: u32, company: &Option<String>) -> [u64; 3] {
         let of = self.tables.get(table, company).copied().unwrap_or(0);
