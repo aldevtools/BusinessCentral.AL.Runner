@@ -3,3 +3,5 @@ NHM Tests::Read_UnwrittenGlobal_Aux	PINNED tests/al-language/table-objects/exten
 NHM Tests::Read_UnwrittenGlobal_Seen	PINNED tests/al-language/table-objects/extensions/xrec-insert-delete/XRecInsDelObjects.al:116 (as Read_UnwrittenGlobal_Aux)
 NHM Tests::Read_NeverWrittenText	PINNED tests/al-language/table-objects/extensions/xrec-insert-delete/XRecInsDelObjects.al:116 (as Read_UnwrittenGlobal_Aux)
 NHM Tests::Read_NeverWrittenInteger	PINNED tests/al-language/table-objects/extensions/xrec-insert-delete/XRecInsDelObjects.al:116 (as Read_UnwrittenGlobal_Aux)
+NHM Tests::Read_BlankAppend_Quiet	PINNED tests/al-language/table-objects/extensions/xrec-insert-delete/XRecInsDelObjects.al:116 (as Read_UnwrittenGlobal_Aux: the trigger writes Builder and Hits of the log, never Quiet)
+NHM Tests::Read_BlankJsonAdd_Quiet	PINNED tests/al-language/table-objects/extensions/xrec-insert-delete/XRecInsDelObjects.al:116 (as Read_UnwrittenGlobal_Aux: the trigger writes Json and Hits of the log, never Quiet)

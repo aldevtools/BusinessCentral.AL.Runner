@@ -288,20 +288,6 @@ impl Session {
         }
     }
 
-    /// A store into a field or an element of global `g` of `inst` (`Session::write_as`): a write, except a builtin's
-    /// write-back that does not change its operand in place (`builtin_writes::in_place`), which may hand back a changed
-    /// value that cannot be compared here: that one is a write `written` does not name (`MarkedUses::wrote_other`).
-    pub(crate) fn note_nested_store(&mut self, inst: &Rc<RefCell<Instance>>, g: usize, how: crate::var_option::Store) {
-        match how {
-            crate::var_option::Store::Builtin(id) if crate::builtin_writes::in_place(id).is_none() => {
-                if let Some(u) = &mut self.events.marked_uses {
-                    u.wrote_other = true;
-                }
-            }
-            _ => self.note_global_written(inst, Some(g)),
-        }
-    }
-
     /// Whether a single instance of the session carries the mark of assumption entry `a` (al-testrun `al_runner.rs`: the
     /// test runner's rows are written on a setup ask such an instance may have answered).
     pub fn holds_single_assumed(&self, a: Assumption) -> bool {

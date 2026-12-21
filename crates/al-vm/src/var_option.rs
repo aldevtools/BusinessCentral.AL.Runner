@@ -214,12 +214,15 @@ pub(crate) enum Store {
     CallBack { var_recordref: bool },
     /// A builtin's write-back of its `var` argument.
     Builtin(BuiltinId),
+    /// A builtin's write-back of its by-reference receiver (`builtin_writes::Session::note_builtin_back` tells a read of it from
+    /// a write).
+    BuiltinReceiver(BuiltinId),
 }
 
 impl Store {
     /// Whether the store is an assignment: every store but a builtin's write-back.
     pub(crate) fn assigns(self) -> bool {
-        !matches!(self, Store::Builtin(_))
+        !matches!(self, Store::Builtin(_) | Store::BuiltinReceiver(_))
     }
 }
 

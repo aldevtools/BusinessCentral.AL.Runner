@@ -155,7 +155,7 @@ impl Session {
             self.var_decimal_builtin_back(id, args, values, f)?;
         }
         if let Some((p, v)) = recv {
-            self.write_native_back(p, v, f, id)?;
+            self.write_native_back(p, v, f, Store::BuiltinReceiver(id))?;
         }
         if !f.declared_reports.is_empty() {
             Self::forget_declared_reports(args, f);
@@ -199,7 +199,7 @@ impl Session {
         } else {
             self.fit_ref_number(p, v, f)?
         };
-        self.write_native_back(p, v, f, id)
+        self.write_native_back(p, v, f, Store::Builtin(id))
     }
 
     /// A number a builtin stored in a by-reference argument takes the declared number type of the variable, as an assignment
@@ -1871,9 +1871,13 @@ impl Session {
 
     /// The write-back of a builtin's by-reference receiver or argument (`run_native`): a Blob it hands back is stored as the
     /// buffer it is, never copied (a stream `CreateOutStream` created on it writes there; `blob_transfer::moved`).
-    fn write_native_back(&mut self, p: &ir::Place, v: Value, f: &mut Frame, id: BuiltinId) -> Result<(), Signal> {
+    fn write_native_back(&mut self, p: &ir::Place, v: Value, f: &mut Frame, how: Store) -> Result<(), Signal> {
+        let id = match how {
+            Store::Builtin(id) | Store::BuiltinReceiver(id) => id,
+            _ => unreachable!("write_native_back takes a builtin's store"),
+        };
         let v = crate::var_option::cleared_array(v, || self.place_type(p, f), id);
-        self.write_as(p, v, f, Store::Builtin(id))
+        self.write_as(p, v, f, how)
     }
 
     /// Global `i` of the running instance takes `v` as it is: the end of [`Self::write_as`] (and of a Variant's shared record,
@@ -1882,11 +1886,10 @@ impl Session {
         self.alias_access(i, f)?;
         self.marked_wrote(&f.instance);
         let assign = how.assigns();
-        // A builtin's write-back of the value the global holds is no write (`D.ContainsKey(K)` on a global), unless the
-        // builtin changes its operand in place (`builtin_writes::in_place`, a list handed back as the same handle).
+        // A builtin's write-back of the value the global holds is told by `Session::note_builtin_back` (write_as); this notes
+        // the stores that changed it.
         let unchanged = !assign && crate::single_track::global_holds(&f.instance, i, &v);
-        let in_place = matches!(how, Store::Builtin(id) if crate::builtin_writes::in_place(id).is_some());
-        if !unchanged || in_place {
+        if !unchanged {
             self.note_global_written(&f.instance, Some(i));
         }
         let noted = if assign {
@@ -1909,6 +1912,7 @@ impl Session {
     /// checks: none of them applies to it (a builtin's write-back of a Byte read or of the stream it read from).
     #[inline]
     pub(crate) fn write_as(&mut self, p: &ir::Place, v: Value, f: &mut Frame, how: Store) -> Result<(), Signal> {
+        self.note_builtin_back(p, &v, &f.instance, how);
         if let ir::Place::Local(i) = p
             && stored_as_is(&v)
         {
@@ -1917,8 +1921,9 @@ impl Session {
         }
         if let Some(g) = crate::single_unmeasured::root_global(p)
             && !matches!(p, ir::Place::Global(_))
+            && how.assigns()
         {
-            self.note_nested_store(&f.instance, g, how);
+            self.note_global_written(&f.instance, Some(g));
         }
         self.write_as_general(p, v, f, how)
     }

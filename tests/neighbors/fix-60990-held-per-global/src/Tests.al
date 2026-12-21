@@ -164,6 +164,193 @@ tableextension 51109 "NHM Own9 Ext" extends "NHM Own9"
     end;
 }
 
+// "NHM Own10" to "NHM Own16": the trigger reads xRec and writes the SingleInstance log "NHM Log3"'s `Last` with the value
+// it already holds (a blank xRec), and keeps the xRec in a place outside the singles by a builtin that changes it in place:
+// a TextBuilder, a JsonObject, a List through a local variable and through a by-value parameter, the headers of an
+// HttpRequestMessage through a local HttpHeaders, an XmlElement, a temporary record of the extension (Validate, Modify).
+// No single's value changes, so main flags the test that reads the kept place at the trigger.
+tableextension 51110 "NHM Own10 Ext" extends "NHM Own10"
+{
+    var
+        Kept: TextBuilder;
+
+    procedure GetKept(): Integer
+    begin
+        exit(Kept.Length());
+    end;
+
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NHM Log3";
+    begin
+        Kept.Append('x=' + xRec.Name);
+        Log.SetLast(xRec.Name);
+    end;
+}
+
+tableextension 51111 "NHM Own11 Ext" extends "NHM Own11"
+{
+    var
+        Kept: JsonObject;
+
+    procedure GetKept(): Integer
+    begin
+        exit(Kept.Keys().Count());
+    end;
+
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NHM Log3";
+    begin
+        Kept.Add('n', xRec.Name);
+        Log.SetLast(xRec.Name);
+    end;
+}
+
+tableextension 51112 "NHM Own12 Ext" extends "NHM Own12"
+{
+    var
+        Items: List of [Text];
+
+    procedure GetKept(): Integer
+    begin
+        exit(Items.Count());
+    end;
+
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NHM Log3";
+        Alias: List of [Text];
+    begin
+        Alias := Items;
+        Alias.Add(xRec.Name);
+        Log.SetLast(xRec.Name);
+    end;
+}
+
+tableextension 51113 "NHM Own13 Ext" extends "NHM Own13"
+{
+    var
+        Items: List of [Text];
+
+    procedure GetKept(): Integer
+    begin
+        exit(Items.Count());
+    end;
+
+    local procedure AddTo(Target: List of [Text]; Value: Text)
+    begin
+        Target.Add(Value);
+    end;
+
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NHM Log3";
+    begin
+        AddTo(Items, xRec.Name);
+        Log.SetLast(xRec.Name);
+    end;
+}
+
+tableextension 51114 "NHM Own14 Ext" extends "NHM Own14"
+{
+    var
+        Req: HttpRequestMessage;
+
+    procedure GetKept(): Boolean
+    var
+        Headers: HttpHeaders;
+    begin
+        Req.GetHeaders(Headers);
+        exit(Headers.Contains('X-N'));
+    end;
+
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NHM Log3";
+        Headers: HttpHeaders;
+    begin
+        Req.GetHeaders(Headers);
+        Headers.Add('X-N', 'x=' + xRec.Name);
+        Log.SetLast(xRec.Name);
+    end;
+}
+
+tableextension 51115 "NHM Own15 Ext" extends "NHM Own15"
+{
+    var
+        El: XmlElement;
+
+    procedure InitEl()
+    begin
+        El := XmlElement.Create('r');
+    end;
+
+    procedure GetKept(): Boolean
+    var
+        Value: Text;
+    begin
+        exit(El.Attributes().Count() > 0);
+    end;
+
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NHM Log3";
+    begin
+        El.SetAttribute('n', xRec.Name);
+        Log.SetLast(xRec.Name);
+    end;
+}
+
+tableextension 51116 "NHM Own16 Ext" extends "NHM Own16"
+{
+    var
+        Tmp: Record "NHM Own" temporary;
+
+    procedure InitTmp()
+    begin
+        Tmp."Entry No." := 1;
+        Tmp.Name := 'OLD';
+        Tmp.Insert();
+    end;
+
+    procedure GetKept(): Text
+    begin
+        exit(Tmp.Name);
+    end;
+
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NHM Log3";
+    begin
+        Tmp.Validate(Name, xRec.Name);
+        Tmp.Modify();
+        Log.SetLast(xRec.Name);
+    end;
+}
+
+// "NHM Own17" and "NHM Own18": a trigger writes the held (blank) value into a global of "NHM Log4" by a builtin that changes it
+// in place (TextBuilder.Append, JsonObject.Add), next to a changing write of `Hits`.
+tableextension 51117 "NHM Own17 Ext" extends "NHM Own17"
+{
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NHM Log4";
+    begin
+        Log.Note(xRec.Name);
+    end;
+}
+
+tableextension 51118 "NHM Own18 Ext" extends "NHM Own18"
+{
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NHM Log4";
+    begin
+        Log.NoteJson(xRec.Name);
+    end;
+}
+
 codeunit 51100 "NHM Tests"
 
 {
@@ -388,5 +575,143 @@ codeunit 51100 "NHM Tests"
         Row.Insert(true);
         if Row.GetKept() <> '' then
             Error('kept');
+    end;
+
+    [Test]
+    procedure Read_TextBuilderAppend_ExtGlobal()
+    var
+        Row: Record "NHM Own10";
+    begin
+        Row.DeleteAll(false);
+        Row."Entry No." := 1;
+        Row.Insert(true);
+        if Row.GetKept() <> 2 then
+            Error('kept');
+    end;
+
+    [Test]
+    procedure Read_JsonAdd_ExtGlobal()
+    var
+        Row: Record "NHM Own11";
+    begin
+        Row.DeleteAll(false);
+        Row."Entry No." := 1;
+        Row.Insert(true);
+        if Row.GetKept() <> 1 then
+            Error('kept');
+    end;
+
+    [Test]
+    procedure Read_ListAliasLocal_ExtGlobal()
+    var
+        Row: Record "NHM Own12";
+    begin
+        Row.DeleteAll(false);
+        Row."Entry No." := 1;
+        Row.Insert(true);
+        if Row.GetKept() <> 1 then
+            Error('kept');
+    end;
+
+    [Test]
+    procedure Read_ListAliasParameter_ExtGlobal()
+    var
+        Row: Record "NHM Own13";
+    begin
+        Row.DeleteAll(false);
+        Row."Entry No." := 1;
+        Row.Insert(true);
+        if Row.GetKept() <> 1 then
+            Error('kept');
+    end;
+
+    [Test]
+    procedure Read_HttpHeadersAdd_ExtGlobal()
+    var
+        Row: Record "NHM Own14";
+    begin
+        Row.DeleteAll(false);
+        Row."Entry No." := 1;
+        Row.Insert(true);
+        if not Row.GetKept() then
+            Error('kept');
+    end;
+
+    [Test]
+    procedure Read_XmlSetAttribute_ExtGlobal()
+    var
+        Row: Record "NHM Own15";
+    begin
+        Row.InitEl();
+        Row.DeleteAll(false);
+        Row."Entry No." := 1;
+        Row.Insert(true);
+        if not Row.GetKept() then
+            Error('kept');
+    end;
+
+    [Test]
+    procedure Read_ValidateModify_ExtTempRecord()
+    var
+        Row: Record "NHM Own16";
+    begin
+        Row.InitTmp();
+        Row.DeleteAll(false);
+        Row."Entry No." := 1;
+        Row.Insert(true);
+        if Row.GetKept() <> '' then
+            Error('kept');
+    end;
+
+    [Test]
+    procedure Read_BlankAppend_Written()
+    var
+        Row: Record "NHM Own17";
+        Log: Codeunit "NHM Log4";
+    begin
+        Row.DeleteAll(false);
+        Row."Entry No." := 1;
+        Row.Insert(true);
+        if Log.GetBuilderLength() <> 0 then
+            Error('written');
+    end;
+
+    [Test]
+    procedure Read_BlankAppend_Quiet()
+    var
+        Row: Record "NHM Own17";
+        Log: Codeunit "NHM Log4";
+    begin
+        Row.DeleteAll(false);
+        Row."Entry No." := 1;
+        Row.Insert(true);
+        if Log.GetQuiet() <> 0 then
+            Error('quiet');
+    end;
+
+    [Test]
+    procedure Read_BlankJsonAdd_Written()
+    var
+        Row: Record "NHM Own18";
+        Log: Codeunit "NHM Log4";
+    begin
+        Row.DeleteAll(false);
+        Row."Entry No." := 1;
+        Row.Insert(true);
+        if Log.GetJsonCount() <> 1 then
+            Error('written');
+    end;
+
+    [Test]
+    procedure Read_BlankJsonAdd_Quiet()
+    var
+        Row: Record "NHM Own18";
+        Log: Codeunit "NHM Log4";
+    begin
+        Row.DeleteAll(false);
+        Row."Entry No." := 1;
+        Row.Insert(true);
+        if Log.GetQuiet() <> 0 then
+            Error('quiet');
     end;
 }

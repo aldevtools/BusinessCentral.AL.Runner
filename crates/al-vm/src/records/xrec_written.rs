@@ -4,10 +4,10 @@
 //! run wrote nothing but SingleInstance globals hands the mark to the globals it wrote (`Session::mark_singles_held`): a
 //! test that never reads one of them runs clean, and a read of one flags, as a read of the xRec itself would. The globals
 //! it wrote are the ones a write reached while it ran (`Session::note_global_written`: an assignment, also of the value the
-//! global held, and a builtin that changes its operand in place, `builtin_writes::in_place`; a builtin that only reads its
-//! receiver, as `ContainsKey`, `Count` or `Contains`, writes nothing), and those whose value differs between the stamps
-//! before and after the run. A run that also wrote a place outside the SingleInstance instances of the session (a global of
-//! a table extension, of another codeunit instance, of a page; `MarkedUses::wrote_other`) keeps the mark at the trigger:
+//! global held, and the write-back of a builtin that is no known read of its receiver, `Session::note_builtin_back`), and
+//! those whose value differs between the stamps before and after the run. A run that also wrote a place outside the
+//! SingleInstance instances of the session (a global of a table extension, of another codeunit instance, of a page, or a
+//! handle a local or a parameter shares; `MarkedUses::wrote_other`) keeps the mark at the trigger:
 //! that place may hold the xRec for a test to read. The marks of later runs and
 //! operations add to the ones the instance carries; none narrows them. Every other run keeps
 //! the mark at once: a trigger that changed rows, Rec, the session language, WorkDate, a number sequence, isolated storage or

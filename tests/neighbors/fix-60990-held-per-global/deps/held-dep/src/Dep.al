@@ -271,3 +271,161 @@ table 51149 "NHM Own9"
         key(PK; "Entry No.") { Clustered = true; }
     }
 }
+
+// A fourth log for the writes the trigger makes through a builtin that changes its receiver in place (a TextBuilder, a
+// JsonObject): `Note` and `NoteJson` write the held (blank) value into `Builder` or `Json` next to a changing write of
+// `Hits`; `Quiet` no trigger writes.
+codeunit 51150 "NHM Log4"
+{
+    SingleInstance = true;
+
+    var
+        Builder: TextBuilder;
+        Json: JsonObject;
+        Hits: Integer;
+        Quiet: Integer;
+
+    procedure Note(Value: Text)
+    begin
+        Builder.Append(Value);
+        Hits += 1;
+    end;
+
+    procedure NoteJson(Value: Text)
+    begin
+        Json.Add('k' + Format(Hits), Value);
+        Hits += 1;
+    end;
+
+    procedure GetBuilderLength(): Integer
+    begin
+        exit(Builder.Length());
+    end;
+
+    procedure GetJsonCount(): Integer
+    begin
+        exit(Json.Keys().Count());
+    end;
+
+    procedure GetQuiet(): Integer
+    begin
+        exit(Quiet);
+    end;
+}
+
+table 51151 "NHM Own10"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Name; Text[30]) { }
+    }
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}
+
+table 51152 "NHM Own11"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Name; Text[30]) { }
+    }
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}
+
+table 51153 "NHM Own12"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Name; Text[30]) { }
+    }
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}
+
+table 51154 "NHM Own13"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Name; Text[30]) { }
+    }
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}
+
+table 51155 "NHM Own14"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Name; Text[30]) { }
+    }
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}
+
+table 51156 "NHM Own15"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Name; Text[30]) { }
+    }
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}
+
+table 51157 "NHM Own16"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Name; Text[30]) { }
+    }
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}
+
+table 51158 "NHM Own17"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Name; Text[30]) { }
+    }
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}
+
+table 51159 "NHM Own18"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Name; Text[30]) { }
+    }
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}
