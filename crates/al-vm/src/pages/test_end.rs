@@ -82,19 +82,20 @@ impl Session {
             return Ok(false);
         }
         // A held host closes in any mode and with any triggers, as the cells measure (`held_host_shape`), when no failure
-        // marks it (a failed SetValue, a refused or failed save, a draft) and a changed row is still stored and may be modified: the cells hold no
+        // marks it (a failed SetValue, a refused or failed save, a draft) and a changed row is a new one, or still stored, and may be modified: the cells hold no
         // such page and main left it open.
-        let (unmarked, dirty) = {
+        let (unmarked, dirty, is_new) = {
             let s = st.borrow();
             (
                 s.errors.is_empty() && !s.save_failed && !s.refused && !s.draft && !s.close.save_failed(),
                 s.dirty,
+                s.mode == crate::pages::PageMode::New,
             )
         };
         if (unmarked
             && self.held_host_shape(st).is_some()
             && (!dirty
-                || (self.row_is_stored(st)?
+                || ((is_new || self.row_is_stored(st)?)
                     && !flag_denied(&self.engine(), st.borrow().object as usize, "ModifyAllowed")?)))
             || (st.borrow().mode != crate::pages::PageMode::New
                 && ["onqueryclosepage", "onclosepage"].iter().any(|t| self.declares(st, t)))
