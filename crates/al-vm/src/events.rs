@@ -209,7 +209,7 @@ pub enum MissingWhy {
     /// raises to the subscribers that name it ([`Registry::add_by_id_subscriber`]). The third field: the subscriber codeunit
     /// when it declares `EventSubscriberInstance = Manual` ([`Missing::bound_only`]).
     PlatformPublisherById(&'static str, String, Option<usize>),
-    /// The publisher written as a bare id (the first field) in a shape the assumption `subscriber-publisher-by-id` does not cover
+    /// The publisher written as a bare id (the first field) in a shape no entry of the by-id assumptions covers
     /// ([`by_id_measured`]). The second field: the subscriber codeunit when it declares `EventSubscriberInstance = Manual`
     /// ([`Missing::bound_only`]).
     PublisherByIdNotMeasured(String, Option<usize>),
@@ -540,7 +540,7 @@ fn bare_id(written: &str) -> Option<&str> {
 }
 
 /// Whether a subscriber of object `o` whose publisher is written as the bare id `id` (kind `kind`, bound to `found`) is in a shape
-/// the assumption `subscriber-publisher-by-id` covers: BC binds it as it binds the name form (corpus PR 1466,
+/// the by-id assumptions cover (`subscriber-publisher-by-id` for the shapes of corpus PR 1466, `by-id-table-of-other-app`, and the codeunit entries of `by_id_codeunit.rs`): BC binds it as it binds the name form (corpus PR 1466,
 /// tests/al-language/events/subscriber-by-id/SbiSubscriberByIdTests.al, local runs on every verified BC major). The measured
 /// shapes, each fact by equality; every other one refuses (`MissingWhy::PublisherByIdNotMeasured`).
 /// For a subscriber of the app under test only (corpus PR 1466 has no dependency app's subscriber):
@@ -1261,7 +1261,7 @@ impl Registry {
     }
 
     /// Whether subscriber `(object, routine)` is written with a bare publisher id in a codeunit shape of `by_id_codeunit.rs`: install
-    /// code that reaches it is a route those cells do not measure, so the tables it writes mark `subscriber-publisher-by-id`
+    /// code that reaches it is a route those cells do not measure, so the tables it writes mark `by-id-codeunit-from-install`
     /// (al-testrun `install::assume_by_id_install_tables`).
     pub fn is_by_id_codeunit(&self, object: usize, routine: usize) -> bool {
         self.by_id_codeunit.contains(&(object, routine))
