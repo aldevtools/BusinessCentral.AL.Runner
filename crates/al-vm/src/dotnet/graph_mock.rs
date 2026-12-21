@@ -343,7 +343,7 @@ fn mock_new(_: &mut Session, _: Option<&Rc<DotNetObject>>, args: Args) -> Result
 }
 
 /// The mock a `GraphQuery(mock)` wraps: the one object argument of its constructor.
-pub(super) fn mock_argument(args: Args) -> Option<&Rc<DotNetObject>> {
+pub(super) fn mock_argument(args: Args<'_>) -> Option<&Rc<DotNetObject>> {
     match args {
         [v] => object_of(v, MOCK_GRAPH_QUERY),
         _ => None,
