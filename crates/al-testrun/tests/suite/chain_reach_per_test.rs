@@ -1,6 +1,6 @@
 //! A codeunit after a chain member whose numbers are not followed is refused per test, not whole (`carry_after.rs`
 //! `After::refused`): the tests before the first one that reads what the member left run; that test and the tests after
-//! it are not run. The shape of corpus:"PA Misc Contracts" after corpus:"LT SRB D9" (al-runner issue 10496): the member
+//! it are not run. The shape of corpus:"PA Misc Contracts" after the probe LT SRB D9 (open probe, not pinned yet; al-runner issue 10496): the member
 //! takes numbers from a sequence and deletes it, a later codeunit reads it, and the codeunit after that is a
 //! codeunit with a few sequence tests among many that call none.
 
