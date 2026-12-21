@@ -241,7 +241,8 @@ impl Session {
                 key,
                 stored: fields.into_vec(),
                 shown,
-            }];
+            }]
+            .into();
             s.window_from_start = true;
             // With more rows the client holds them all and walks them as on a list it opened, then onto its new-row line
             // (corpus:"LT RM Ws Gone Row Tests" SH_WsWithNew_EmptyOpen_FillThenWalk `walk log = R:10000;R:10000;C:10000;R:20000;R:20000;

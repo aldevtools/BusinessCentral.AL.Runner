@@ -1,0 +1,1 @@
+CI jobs, tool scripts and tests of the CI file only; the Cargo.toml change is one comment, so no AL code sees a difference

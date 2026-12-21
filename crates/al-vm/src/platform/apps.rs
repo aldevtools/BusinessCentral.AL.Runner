@@ -233,11 +233,11 @@ pub(super) fn published_application_listing(
 /// `image/png`, the picture's height and width, and every other column empty (Description, Company Name, Expiration Date,
 /// File Name, Security Token, Creating User; Prohibit Cache No): onprem corpus:"LT US App Logo"/UsLogo_TinyPng_AppD (a 1 x 1 PNG of
 /// 67 bytes) and corpus:"LT US App Logo"/UsLogo_BigPng_AppC (a 300 x 300 PNG of 90393 bytes, same SHA-256). A JPEG logo [`served_logo`] serves has the same
-/// row, with the Mime Type [`served_logo`] gives it; the row of a logo served by an assumption marks it, and its columns that
-/// assumption's probe does not observe refuse.
+/// row, with the Mime Type [`served_logo`] gives it (corpus UsAppLogoJpegSizes.al "Columns (asserted)" pins the other columns of
+/// the four logos of its probe); the row of a logo served by an assumption marks it.
 pub(super) fn logo_media_row(p: &Providers, t: &TableDef, media_id: [u8; 16]) -> Option<Entry> {
     let engine = p.engine();
-    let (app, bytes, (width, height), mime, assumed) = engine
+    let (bytes, (width, height), mime, assumed) = engine
         .program
         .apps
         .iter()
@@ -253,7 +253,7 @@ pub(super) fn logo_media_row(p: &Providers, t: &TableDef, media_id: [u8; 16]) ->
                     size,
                     mime,
                     assumed,
-                } => Some((&a.name, bytes, size, mime, assumed)),
+                } => Some((bytes, size, mime, assumed)),
                 Logo::None | Logo::Unknown(_) => None,
             }
         })?;
@@ -271,21 +271,9 @@ pub(super) fn logo_media_row(p: &Providers, t: &TableDef, media_id: [u8; 16]) ->
     let Some(x) = assumed else {
         return Some(Entry::ok(r));
     };
-    // The assumption's probe observes only these columns (UsAppLogoJpegSizes.al:96-121); the others are pinned for the 8 x 8
-    // logo alone (corpus:"LT US App Logo Jpeg"/UsLogo_Jpeg_AppE), so a read of one refuses.
-    let observed = [
-        pos(t, 1),
-        field("Content")?,
-        field("Mime Type")?,
-        field("Height")?,
-        field("Width")?,
-    ];
-    let whose = format!(
-        "the logo of app '{app}' (open corpus PR 1594 observes only its ID, Content, Mime Type, Height and Width)"
-    );
-    for (i, f) in t.fields.iter().enumerate().filter(|(i, _)| !observed.contains(i)) {
-        r[i] = super::unknown(t, f.id, &whose);
-    }
+    // The other columns are the blank row as the 8 x 8 logo's (corpus UsAppLogoJpegSizes.al "Columns (asserted)": empty Description and
+    // File Name, no company, Prohibit Cache No, no expiration, no user, no token; Windows 27.5, BC on Linux 28.5 and 29.0); the Mime
+    // Type is the part that rests on the assumption.
     Some(Entry::ok(r).assuming(x))
 }
 

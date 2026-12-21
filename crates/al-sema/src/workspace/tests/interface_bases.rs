@@ -1,4 +1,4 @@
-//! The bases of an interface that extends a list (al-runner issue 9865, assumption `interface-multi-extends`).
+//! The bases of an interface that extends a list (al-runner issue 9865, corpus pull request 1786 (IxMultiExtends*.al)).
 
 use super::*;
 

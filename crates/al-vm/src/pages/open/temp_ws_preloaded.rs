@@ -125,7 +125,7 @@ impl Session {
         self.set_xrec_fields(st, start.into_vec());
         {
             let mut s = st.borrow_mut();
-            s.window = above;
+            s.window = above.into();
             s.window_from_start = true;
             s.window_eof = true;
             s.window_whole = true;
@@ -247,7 +247,7 @@ impl Session {
         self.set_xrec_fields(st, start.into_vec());
         {
             let mut s = st.borrow_mut();
-            s.window = rows;
+            s.window = rows.into();
             s.refresh.cancel();
         }
         self.current_record_trigger(st, None)?;

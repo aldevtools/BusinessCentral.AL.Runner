@@ -1,0 +1,11 @@
+EnumExtensionValueOrder => {
+    id: "enum-extension-value-order",
+    assumed: "AL sees the values of an enum that several enum extensions of the enum's own app extend in this order: the values of the enum, then those of the extensions by the object id of the extension, each as declared, whatever the files, the places, the names and the ordinals. Enum.Ordinals() and Names(), FieldRef.GetEnumValueOrdinal, GetEnumValueName and GetEnumValueCaption by index, FieldRef.OptionMembers, OptionString and OptionCaption of an enum field, and GetOption of a page control. Marked when the order of the program (by file and place) gives another value at the index that is read, or another list; EnumValueCount, OptionCount and every read by an ordinal, a name or a caption assume nothing. An enum with an extension of another app than its own keeps the order of the program, as on main, without a mark. A page control with ValuesAllowed keeps the order of the program, as on main, without a mark; one with an OptionCaption or a caption with a comma is refused. No cell reads either. So does OptionString of the virtual table Field, where BC has the order of the object ids: a mark there would be on every read of the row.",
+    tests: "Corpus PR https://github.com/aldevtools/BusinessCentral.AL.Language.Tests/pull/2338 (open, not yet pinned), table-objects/extensions/extension-list-order/ExtensionListOrder.al, measured by that PR's CI for Enum.Ordinals() and Names(), FieldRef.GetEnumValueOrdinal, GetEnumValueName and GetEnumValueCaption by index, OptionMembers, OptionString and OptionCaption (the captions also of values with a Caption that is not their name), OptionString of the table Field and GetOption of a page control: three extensions in one file, the first with the middle id, 20, 5, 41, 40, 31, 30, 11, 10, and three in Beta.al, alpha.al and gamma.al, 20, 5, 23, 22, 33, 32, 13, 12. Every version of that CI has read all of them (run 49913450442). Al-runner issue 10897.",
+    probe: "Pin corpus PR 2338 with the next corpus bump. Still to measure: extensions of other apps (corpus PR 2369, open, EnumExtensionAppsOrder.al); a page control with ValuesAllowed or an OptionCaption on such an enum.",
+    awaiting: Awaiting {
+        issues: &[10897],
+        cases: &[r#"corpus-pr2338:"LT XLO List Order Tests""#],
+        since: "2026-12-16",
+    },
+}

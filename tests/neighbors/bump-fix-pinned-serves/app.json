@@ -1,0 +1,10 @@
+{
+  "id": "3d9a6f2e-2222-4c1b-a7de-000000a00113",
+  "name": "Neighbors: Company insert events and CopyCompany subscribers",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{"from": 97990, "to": 97999}]
+}

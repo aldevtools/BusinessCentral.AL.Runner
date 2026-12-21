@@ -61,6 +61,10 @@ pub struct Program {
     /// `app_graph.rs`).
     #[serde(default)]
     pub implied_compile_apps: Vec<u32>,
+    /// The enums (index into `objects`, ascending) whose `enum_values` do not stand in the order BC lists them in, each with its ordinals
+    /// in BC's order (al-sema `lower/ext_order.rs`, `enum_value_order`). A reader that shows the list asks al-vm `enum_list_order.rs`.
+    #[serde(default)]
+    pub enum_value_order: Vec<(u32, Vec<i32>)>,
 }
 
 /// An event subscriber that is declared but not compiled (see [`Program::uncompiled_subscribers`]).
@@ -135,11 +139,14 @@ pub const RAISED_REPORTING_EVENTS: [&str; 4] = [
 pub const REPORT_MANAGEMENT_LAYOUT_EVENTS: [&str; 2] = ["SelectReportLayoutCode", "SelectedBuiltinLayoutType"];
 
 /// The publishers of the login events an app under test can subscribe to: (codeunit id, name, event in lower case), in
-/// the order the login raises them: "Guided Experience".`OnRegisterAssistedSetup` before "System Initialization".
+/// the order a company opens: "System Initialization".`OnAfterInitialization` first (its Company Triggers subscriber runs
+/// before the app's `OnCompanyOpen`: corpus:"LT IS9 Install Session Tests"/TestSession_Control_CallsAndUserLogin, the
+/// expected calls), then "Guided Experience".`OnRegisterAssistedSetup` before "System Initialization".
 /// `OnAfterLogin` (corpus:"LGN Login Checklist Tests"/LoginChecklist_FirstTest_WhatTheSessionSaw, the expected entries).
 /// `OnRegisterManualSetup` and `OnRegisterGuidedExperienceItem` follow the first in Microsoft's
 /// `Checklist.InitializeGuidedExperienceItems`; the pin covers only the first (al-testrun `login::RAISE_ONLY`).
 pub const LOGIN_EVENTS: &[(u32, &str, &str)] = &[
+    (150, "System Initialization", "onafterinitialization"),
     (1990, "Guided Experience", "onregisterassistedsetup"),
     (1990, "Guided Experience", "onregistermanualsetup"),
     (1990, "Guided Experience", "onregisterguidedexperienceitem"),
@@ -348,6 +355,13 @@ pub struct AppInfo {
     /// on every run (`apply_manifests`); not part of the cache.
     #[serde(skip)]
     pub implied_dependencies: Vec<String>,
+    /// The app's place in the list of the run that installs the apps in list order (ADR-082 decision 1), when the
+    /// program's order is not that list: a pass that keeps or grows the compile of another pass has the kept apps first
+    /// (ADR-063), and installs them in the order the same pass compiled from source does (al-testrun
+    /// `install::InstallView`, al-runner issue 11002). Every app 0 where the program's order is the list. Set by the
+    /// front end on every run (`apply_manifests`); not part of the cache.
+    #[serde(skip)]
+    pub list_position: usize,
     /// What the app's manifest says that `ModuleInfo.Dependencies` lists (al-vm `module_dependencies.rs`); `None` when no
     /// manifest was read. Set by the front end on every run (`apply_manifests`); not part of the cache.
     #[serde(skip)]
@@ -734,10 +748,15 @@ pub struct Report {
     /// `lower/ext_order.rs`). Empty: none does.
     #[serde(default)]
     pub extensions: Vec<usize>,
-    /// The unprobed assumptions the report's run rests on (the order of `extensions`); the VM marks them when the report
-    /// runs or its layout parts are read.
+    /// The unprobed assumptions the report's run rests on (the order of `extensions` for several extensions in one of two
+    /// independent apps); the VM marks them when the report runs or its layout parts are
+    /// read.
     #[serde(default)]
     pub assumes: Vec<al_builtins::assumptions::Assumption>,
+    /// `extensions` are of apps with no dependency path between any two of them, one extension per app, applied by app id
+    /// (al-sema `lower/ext_order.rs`): the one order of extensions whose labels the corpus pins (al-vm `reports.rs`).
+    #[serde(default)]
+    pub independent_extension_apps: bool,
     /// A reportextension of the run names a data item that another of its extensions adds (ADR-075). Only a static
     /// `Report.SaveAs` to an XML stream runs such a report (al-vm `reports/dependency_items.rs`).
     #[serde(default)]
@@ -933,18 +952,15 @@ pub enum MeasuredField {
     /// The general rules.
     #[default]
     None,
-    /// The `decimalformatter` of the field's AutoFormatType 2, `#,##0.00###` (`field_unit_amount_measured`, assumption
-    /// `report-column-field-unit-amount-format`).
+    /// The `decimalformatter` of the field's AutoFormatType 2, `#,##0.00###` (`field_unit_amount_measured`).
     UnitAmount,
     /// A field with AutoFormatType 1 beside DecimalPlaces: from BC 28 the `decimalformatter` of AutoFormatType 1, `#,##0.00`;
-    /// before, that of DecimalPlaces. `assumed`: the column runs through the assumption `report-column-field-amount-places-format`
-    /// (`amount_places_measured`); else it is the pinned bare column (`amount_places_pinned`).
-    AmountOverPlaces { assumed: bool },
+    /// before, that of DecimalPlaces (`amount_places_pinned`, `amount_places_measured`).
+    AmountOverPlaces,
     /// A Decimal field of the direct parent data item (`places_table`, `places_field`): its DecimalPlaces, `#,##0.####` for
-    /// AutoFormatType 1 (`parent_field_measured`, assumption `report-column-parent-field-format`).
+    /// AutoFormatType 1 (`parent_field_measured`).
     ParentField,
-    /// An Option field written `Item.Field`: the OptionCaption, as a bare Option field shows (`option_caption_measured`,
-    /// assumption `report-column-qualified-option-caption`).
+    /// An Option field written `Item.Field`: the OptionCaption, as a bare Option field shows (`option_caption_measured`).
     OptionCaption,
 }
 
@@ -1594,6 +1610,10 @@ pub struct Control {
     /// its own declaration or an earlier extension ([`apply_modify_prop`]).
     #[serde(default)]
     pub ext_replaced: Vec<String>,
+    /// The page extensions (objects) whose `modify` block names the control, in the order they apply, whatever the block sets:
+    /// a property it adds leaves no trace in `ext_replaced`.
+    #[serde(default)]
+    pub ext_modifies: Vec<usize>,
     /// For actions: what `RunObject` runs (ADR-012 follow-up).
     #[serde(default)]
     pub run_object: Option<RunObject>,
@@ -1828,6 +1848,16 @@ pub fn user_name_field_no(id: u32) -> Option<u32> {
     (2_000_001_005..=2_000_001_008).contains(&id).then(|| id - 1_000)
 }
 
+/// What set a field's `TableRelation`: its declaration (also when nothing did), or the `modify(..)` block of one table
+/// extension, or those of two or more.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum RelationSetBy {
+    #[default]
+    Declaration,
+    OneModify,
+    SeveralModifies,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Field {
     pub id: u32,
@@ -1891,6 +1921,9 @@ pub struct Field {
     /// extension's. Empty when the field has at most one. Only the Field platform table reads them.
     #[serde(default)]
     pub relation_texts: Vec<String>,
+    /// What set the field's `TableRelation`. Only the Field platform table reads it.
+    #[serde(default)]
+    pub relation_set_by: RelationSetBy,
     /// `--tdd` (ADR-051 decision 10): the field is a stub Text or Code field whose real length is not known yet; a
     /// write longer than its declared length raises `Signal::Unsupported` with this reason (FieldRef, TransferFields;
     /// assignment and Validate use `Expr::TddFit`). `None` without `--tdd`.
@@ -2697,6 +2730,7 @@ mod tests {
             tdd_stubs: vec!["C: procedure \"P\"()".into()],
             assumes: vec![al_builtins::assumptions::Assumption::MovedTableStubOfDependency],
             implied_compile_apps: vec![1],
+            enum_value_order: vec![(0, vec![0, 2, 1])],
             sources: vec![],
             positions: Default::default(),
             uncompiled_subscribers: vec![UncompiledSubscriber {

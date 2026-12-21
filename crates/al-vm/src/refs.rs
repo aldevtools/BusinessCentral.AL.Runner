@@ -12,6 +12,7 @@ use crate::Session;
 use crate::blob_transfer::{BlobMove, Holder};
 use crate::permission_bulk_no_match::RecordCaller;
 use crate::recordid_key_values::KeyReader;
+use crate::state::UnpinnedLock;
 use crate::unopened_refs::record_not_open;
 use al_builtins::catalog::Catalog;
 use al_builtins::describe::Describe;
@@ -20,7 +21,7 @@ use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
 use al_builtins::recordref_closed::not_open;
-use al_builtins::value::{LibraryValue, RecordState, RtType, Value};
+use al_builtins::value::{LibraryValue, RecordState, RtType, Value, VersionVia};
 use al_data::{Store, TableDef};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -201,23 +202,39 @@ impl Session {
         }
         let mut a: Vec<Value> = args.iter().take(1).cloned().collect();
         let locked = self.tx.open.locks.lock_tx;
+        let outer = std::mem::replace(&mut self.through_recordref, true);
         let r = self.record_meta_op(RecordOp::LockTable, rec, t, &mut a);
+        self.through_recordref = outer;
         // On an open database table it starts the write transaction, a read keeps it and a Commit ends it; on a
         // temporary table it starts none (corpus:"LT WC RecordRef Lock Table"/WC_RecordRef_LockTable_WriteTransaction, corpus:"LT WC RecordRef Lock Table"/WC_RecordRef_LockTable_False, corpus:"LT WC RecordRef Lock Table"/WC_RecordRef_LockTable_Temporary). What else follows from it
         // (the stale-buffer shapes and the rest that read `lock_tx`) is pinned for Record.LockTable only.
         let started = !locked && self.tx.open.locks.lock_tx;
-        self.lock_through_recordref(locked, "a RecordRef.LockTable");
+        self.lock_through_recordref(locked, UnpinnedLock::RecordRefLockTable);
         self.note_recordref_lock(rec, t);
+        if !temporary && r.is_ok() {
+            let at = self.tx.open.locked_tables.len().saturating_sub(1);
+            let lock = {
+                let st = rec.borrow();
+                crate::state::RecordRefLock {
+                    table: st.table,
+                    company: st.company.clone(),
+                    plain: args.is_empty() && st.filters.is_empty(),
+                    positioned: st.position.is_some(),
+                    at,
+                }
+            };
+            self.tx.open.locks.recordref_locks.push(lock);
+        }
         if started {
             self.tx.open.locks.recref_lock_tx = true;
         }
         r
     }
 
-    fn lock_through_recordref(&mut self, locked_before: bool, what: &'static str) {
+    fn lock_through_recordref(&mut self, locked_before: bool, why: UnpinnedLock) {
         if !locked_before && self.tx.open.locks.lock_tx {
             self.tx.open.locks.lock_tx = false;
-            self.tx.open.locks.lock_unpinned = Some(crate::state::UnpinnedLock::Other(what));
+            self.tx.open.locks.note_unpinned(why);
         }
     }
 
@@ -894,7 +911,7 @@ impl Session {
         let t = self.table(&rec)?;
         self.tenant_media_recordref_get_check(&t, &rec)?;
         let mut a = key;
-        let found = self.record_op(RecordOp::Get, &rec, &mut a)?;
+        let found = self.recordref_get(&rec, &mut a)?;
         match found {
             Value::Boolean(true) => {
                 self.recordref_get_of_field_row(&t, &rec);
@@ -932,7 +949,7 @@ impl Session {
         // RecordRef.Get(RecordId) of an existing row is a denied read like Record.Get (corpus:"LT AE Dependency Reads"
         // `Customer_recref_get_recordid`).
         self.recordref_permission_call();
-        let got = self.record_op(RecordOp::Get, rec, &mut a);
+        let got = self.recordref_get(rec, &mut a);
         rec.borrow_mut().load.list.restore(aside);
         if matches!(got, Ok(Value::Boolean(true))) {
             self.recordref_get_of_field_row(t, rec);
@@ -1296,7 +1313,7 @@ impl Session {
             "ReadIsolation" => {
                 let locked = self.tx.open.locks.lock_tx;
                 let r = self.record_meta_op(RecordOp::ReadIsolation, &rec, &t, args);
-                self.lock_through_recordref(locked, "a locking RecordRef.ReadIsolation");
+                self.lock_through_recordref(locked, UnpinnedLock::RecordRefReadIsolation);
                 r
             }
             "CountApprox" => {
@@ -1625,6 +1642,12 @@ impl Session {
                 source_temporary: s.temporary,
             };
             let before = self.replace_record_fields(dst, &mut d, s.fields.clone(), write);
+            // The row version comes over with the fields, and the read that gave it or write that gave it (FB5, GB5 and FB5t of corpus PR
+            // 2325, open, record/crud/FailedInsertEdgeShapes.al: Get and FindSet; W5 and R1 of corpus PR 2327, open: a RecordRef).
+            let entry = s.version_entry.carried(VersionVia::SetTable);
+            if entry.0.is_some() && !d.temporary {
+                d.version_entry = entry;
+            }
             // The Blobs move as `BlobMove::set_table` says.
             if let Some(how) = BlobMove::set_table(args.len(), share) {
                 self.move_blobs(s.table as usize, &mut d.fields, Some(&before), how, self.holder(&s))?;
@@ -1714,6 +1737,7 @@ impl Session {
             return unsupported(why.to_string());
         }
         self.relation_field_no_fieldref_value(rec, pos)?;
+        self.note_fieldref_read_of_queue(rec, t, pos);
         // A coverage Test ID read by number: no pinned shape (platform::coverage_test_id_refusal).
         if !rec.borrow().temporary && self.is_coverage_test_id(t, field.id) {
             return unsupported(al_builtins::platform::coverage_test_id_refusal(
@@ -1842,7 +1866,7 @@ impl Session {
                         Holder::Other,
                         kind,
                     )?;
-                    r.fields[pos] = v;
+                    crate::platform::relation_field_no_readers::al_write(&mut r.fields, pos, v);
                     if r.load.partial {
                         r.load.written(pos);
                     }
@@ -2358,7 +2382,7 @@ impl Session {
             Some(members) => Some((true, members)),
             None => self.members_of_field_in(t, pos, session_language)?,
         };
-        let Some((is_enum, members)) = found else {
+        let Some((is_enum, mut members)) = found else {
             return match method {
                 "IsEnum" => Ok(Value::Boolean(false)),
                 "EnumValueCount" => Ok(Value::Integer(0)),
@@ -2379,10 +2403,19 @@ impl Session {
                 _ => int_arg(args, 0),
             }
         };
-        let at = |args: &[Value]| -> Result<Option<&(i32, String, String)>, Signal> {
-            let i = ordinal_arg(args, true)?;
-            Ok(usize::try_from(i - 1).ok().and_then(|i| members.get(i)))
+        // The methods that show the list of an enum, or count in it, see it in BC's order (`enum_list_order.rs`).
+        let place = match method {
+            "GetEnumValueOrdinal" | "GetEnumValueName" | "GetEnumValueCaption" => {
+                Some(usize::try_from(ordinal_arg(args, true)? - 1).unwrap_or(usize::MAX))
+            }
+            _ => None,
         };
+        if let RtType::Enum(id) = &t.fields[pos].ty
+            && (place.is_some() || matches!(method, "OptionMembers" | "OptionString" | "OptionCaption"))
+        {
+            self.enum_list_order(*id, &mut members, |m| m.0, place);
+        }
+        let at = || place.and_then(|i| members.get(i));
         // GetEnumValue{Caption,Name}FromOrdinalValue of an Option field: an Option value (FieldRef.Value of the field) is the ordinal
         // it holds, and an ordinal the field has no member for answers the number as its caption and an empty name (al-runner issue
         // 5987: corpus:"FieldRef Enum Ordinal By Index" SO_OptionField_ValueAsOrdinalArgument_ReproShape,
@@ -2407,9 +2440,9 @@ impl Session {
         match method {
             "IsEnum" => Ok(Value::Boolean(is_enum)),
             "EnumValueCount" => Ok(Value::Integer(members.len() as i32)),
-            "GetEnumValueOrdinal" => Ok(Value::Integer(at(args)?.map_or(-1, |m| m.0))),
-            "GetEnumValueName" => Ok(Value::Text(at(args)?.map(|m| m.1.clone()).unwrap_or_default().into())),
-            "GetEnumValueCaption" => Ok(Value::Text(at(args)?.map(|m| m.2.clone()).unwrap_or_default().into())),
+            "GetEnumValueOrdinal" => Ok(Value::Integer(at().map_or(-1, |m| m.0))),
+            "GetEnumValueName" => Ok(Value::Text(at().map(|m| m.1.clone()).unwrap_or_default().into())),
+            "GetEnumValueCaption" => Ok(Value::Text(at().map(|m| m.2.clone()).unwrap_or_default().into())),
             "GetEnumValueNameFromOrdinalValue" => Ok(Value::Text(
                 by_ordinal(args)?.1.map(|m| m.1.clone()).unwrap_or_default().into(),
             )),
@@ -2459,7 +2492,7 @@ fn variant_record_into_ref(s: &Session, lib: &Lib, src: &Rc<RefCell<RecordState>
     }
     let mut copy = gettable_record_copy(s, src)?;
     // Through a Variant the row version's entry is not measured (`check_failed_insert_stale`).
-    copy.version_entry.now_via(al_builtins::value::VersionVia::Cloned);
+    copy.version_entry.now_via(VersionVia::Cloned);
     match copy.unpinned_buffer {
         Some(crate::records::RUN_PAGE_LINK_VARIANT) => copy.unpinned_buffer = None,
         Some(w @ (crate::records::RUN_PAGE_LINK_COPY | crate::records::RUN_PAGE_LINK_OPEN_COPY)) => {
@@ -2484,7 +2517,7 @@ pub(crate) fn gettable_record_copy(s: &Session, src: &Rc<RefCell<RecordState>>) 
     let mut copy = al_builtins::record_into_recordref::recordref_copy(&src.borrow());
     // The ref takes the version as the record had it, carried by the clone (corpus PR 1523,
     // record/crud/TestRecordFailedInsertMovedKey.al:907 R10).
-    copy.version_entry.now_via(al_builtins::value::VersionVia::GetTable);
+    copy.version_entry.now_via(VersionVia::GetTable);
     s.ref_source_step(&src.borrow(), &mut copy, crate::records::RefStep::GetTable);
     Ok(copy)
 }

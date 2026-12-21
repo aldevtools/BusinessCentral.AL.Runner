@@ -381,7 +381,10 @@ impl Session {
             let inserts_only = r
                 .tree_call_end
                 .is_some_and(|end| self.inserts_only_since(end, page.as_ref()));
-            r.tree_gap = r.tree_gap.then(r.tree_calls.len(), inserts_only);
+            let deleted_other_table = r
+                .tree_call_end
+                .is_some_and(|end| self.deletes_other_table_since(end, page.as_ref()));
+            r.tree_gap = r.tree_gap.then(r.tree_calls.len(), inserts_only, deleted_other_table);
             r.tree_calls_unknown = true;
         }
         if nested || r.tree_calls.len() >= KEPT_TREE_CALLS {
@@ -401,8 +404,13 @@ impl Session {
         }
     }
 
-    /// The test's call on `st` ended with `result`: its answer, whether it raised, and the store's write mark are noted.
-    pub(super) fn test_call_ended(&self, st: &St, result: &Result<Value, Signal>) {
+    /// The test's call `method` on `st` ended with `result`: its answer, whether it raised, and the store's write mark are noted.
+    /// A call of the page's own code (`CurrPage.Update` inside a trigger) is no test call (`note_test_call`): the test's call
+    /// that runs it still runs.
+    pub(super) fn test_call_ended(&self, method: PageOp, st: &St, result: &Result<Value, Signal>) {
+        if method.recv() == PageRecv::Page {
+            return;
+        }
         let (root, _) = Self::tree_root(st);
         let stepped_up = Self::stepped_up(st);
         let mut r = root.borrow_mut();
@@ -793,7 +801,7 @@ impl Session {
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         {
             let mut rows = probe.borrow_mut();
-            rows.filters = filters;
+            rows.filters = filters.into();
             rows.marks.clear();
             rows.marked_only = false;
         }

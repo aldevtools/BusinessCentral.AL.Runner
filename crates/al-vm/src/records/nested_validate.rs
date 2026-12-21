@@ -36,7 +36,7 @@ pub(crate) const XREC_OF_RUNNING_CALL: &str = "xRec in a table procedure called 
 
 /// How many Validates of one record record/validate/XRecNestedValidateShapes.al ran in one another (the two-level cells
 /// `Validate_TwoLevel*_OneXRec`, :1292-1387: "Item No." nests Mode, which nests Grade); the nested one is the third at most.
-const NESTED_VALIDATES_MEASURED: usize = 3;
+pub(super) const NESTED_VALIDATES_MEASURED: usize = 3;
 
 /// The before-image a Validate hands its triggers as xRec: the field values, and the `RecordState::unpinned_buffer` reason
 /// the xRec gets (the procedure xRec's mark when `records.rs` `unmeasured_xrec_mark` holds for it, `validate_before_image`).
@@ -108,6 +108,8 @@ pub(crate) struct ValidateRun {
     pub(crate) depth: usize,
     /// The xRec it hands its trigger and events.
     pub(crate) xrec: Rec,
+    /// The record it validates (`xrec_view_to_rec.rs`).
+    pub(crate) rec: std::rc::Weak<std::cell::RefCell<RecordState>>,
     /// The record's fields when its triggers start, the new value in.
     pub(crate) entered: Vec<Value>,
     /// The record methods that write the record or read it again run on it since (`Session::note_record_op_under_validate`),
@@ -130,6 +132,13 @@ pub(crate) struct ValidateRun {
     /// The touches and whole writes of the record while no Validate of it nested in this one ran: what this Validate's own
     /// level did, each nested Validate seen only as its own touch (`Session::validated_by_codeunit_steps`, xrec_route_cells.rs).
     pub(crate) own_level: OwnLevel,
+    /// The end of the write log and the facts of the buffer's origin (`Session::origin_facts`) when the Validate started: what
+    /// the buffer was then, asked only when a table procedure reads xRec after a nested trigger wrote the row
+    /// (`Session::after_nested_write`, running_call_xrec.rs).
+    pub(crate) at_start: (
+        crate::state::WriteLogMark,
+        Option<super::running_call_xrec::OriginFacts>,
+    ),
 }
 
 /// What a running Validate's own level did to the record (`ValidateRun::own_level`), every touch kept in order.
@@ -173,6 +182,8 @@ pub(crate) struct Touch {
     pub(crate) caller: Option<(usize, usize, bool)>,
     /// For a Validate: what it validates and from where.
     pub(crate) validate: Option<ValidateCall>,
+    /// The RunTrigger argument of an Insert, Modify or Delete; false for other touches.
+    pub(crate) run_trigger: bool,
 }
 
 impl ValidateRun {
@@ -258,6 +269,7 @@ impl Session {
             with_value,
             depth: self.call_stack.len(),
             xrec: xrec.clone(),
+            rec: Rc::downgrade(rec),
             entered: rec.borrow().fields.to_vec(),
             touches: Vec::new(),
             kept_by_before_event: false,
@@ -265,6 +277,7 @@ impl Session {
             version_at_start: rec.borrow().version_entry.0.as_ref().map(|h| Rc::clone(&h.source)),
             raises: Vec::new(),
             own_level: OwnLevel::default(),
+            at_start: (self.tx.write_log_mark(), Self::origin_facts(&rec.borrow())),
         });
         let r = hooks(self);
         self.validate_sites.pop();
@@ -284,6 +297,81 @@ impl Session {
     /// [`Session::sole_validate_from_al`], with the Validate's trigger running in frame `depth` (from the outside in).
     pub(super) fn sole_validate_from_al_at(&self, handle: usize, depth: usize) -> bool {
         self.sole_validate_from_al_depth(handle) == Some(depth)
+    }
+
+    /// How many Validates of the record at `handle` run now, when each is a `Record.Validate` AL code called and the
+    /// innermost one's trigger runs in frame `depth` (from the outside in); `None` otherwise. One is the
+    /// [`Session::sole_validate_from_al_at`] shape; two or more is a `Record.Validate` inside another `Record.Validate` of
+    /// the same record, the inner statement run by a routine of the cells ([`Session::validate_statement_has_cells`]; corpus PR 2060,
+    /// ByValueHandOnView.al :2540).
+    pub(super) fn al_validates_at(&self, handle: usize, depth: usize) -> Option<usize> {
+        let (mut count, mut last) = (0, None);
+        for v in self.validate_sites.iter().filter(|v| v.handle == handle) {
+            if v.site != Some(ValidateSite::AlRecordValidate) || !self.validate_statement_has_cells(v.depth) {
+                return None;
+            }
+            (count, last) = (count + 1, Some(v.depth));
+        }
+        (last? == depth).then_some(count)
+    }
+
+    /// Whether the moment the `Record.Validate` statement whose trigger runs in frame `depth` runs in is one the cells of
+    /// assumption `by-value-validate-hand-on` have (corpus PR 2060 at c8127ce14): every frame from the test method up is the
+    /// frame of a codeunit (a procedure, a subscriber, a TryFunction, a ModalPageHandler, OnRun: :699-1832, :2225-2266,
+    /// ByValueHandOnEdgeCells.al :1379-1402), a table (a procedure, OnInsert, OnModify, OnDelete, OnRename, a field's
+    /// OnValidate: :2489-2564, :1425-1494), or the OnAction of a page action (:2421-2466) and the procedures of that page it calls. The frames of the test runner below the test method
+    /// are not read. The answer does not depend on how many calls lie between a trigger and the statement. Kept as main answers:
+    /// a report (the runtime does not serve the view of its data item, :1517-1535), a query, an XmlPort,
+    /// and a page's OnAfterGetRecord (:1553-1573: the page whose Rec it is has no route to read while it opens, and its cells
+    /// have no filter a copy could lose).
+    fn validate_statement_has_cells(&self, depth: usize) -> bool {
+        let routine_at = |i: usize| self.frames.get(i).zip(self.call_stack.get(i));
+        let is_test_method = |i: usize| {
+            routine_at(i).is_some_and(|(&o, f)| {
+                (self.engine.program.objects[o].routines[f.routine].attributes.iter())
+                    .any(|a| a.name.eq_ignore_ascii_case("Test"))
+            })
+        };
+        let Some(first) = (0..depth).find(|&i| is_test_method(i)) else {
+            return false;
+        };
+        (first..depth).all(|i| {
+            let Some((&o, f)) = routine_at(i) else {
+                return false;
+            };
+            let object = &self.engine.program.objects[o];
+            match object.kind {
+                ObjKind::Codeunit | ObjKind::Table => true,
+                // A procedure of a page called from a measured action of the same page answers as the action does.
+                ObjKind::Page => {
+                    self.page_action_at(i)
+                        || (!object.routines[f.routine].is_trigger
+                            && (first..i).any(|j| {
+                                self.frames[j] == o
+                                    && std::ptr::eq(self.call_stack[j].instance, f.instance)
+                                    && self.page_action_at(j)
+                            }))
+                }
+                _ => false,
+            }
+        })
+    }
+
+    /// Whether the code of a page runs now (a frame of a page object is on the stack): a page's action or a procedure of it.
+    pub(super) fn validate_runs_under_page_code(&self) -> bool {
+        self.frames
+            .iter()
+            .any(|&o| self.engine.program.objects[o].kind == ObjKind::Page)
+    }
+
+    /// Whether exactly two Validates of the record at `handle` run now, both a `Record.Validate` AL code called, the outer one's
+    /// trigger in frame `outer` and the nested one's in frame `inner` (record/validate/XRecValidateSteps.al `Inner_Rename` :442,
+    /// corpus PR 1885: the nested trigger's Rename, `Session::rename_in_nested_trigger`).
+    pub(super) fn two_validates_from_al_at(&self, handle: usize, (outer, inner): (usize, usize)) -> bool {
+        (self.validate_sites.iter())
+            .filter(|v| v.handle == handle)
+            .map(|v| matches!(v.site, Some(ValidateSite::AlRecordValidate)).then_some(v.depth))
+            .eq([Some(outer), Some(inner)])
     }
 
     /// [`Session::sole_validate_from_al_at`] for the Validate of a TestPage control on the line of a trapped static list
@@ -349,7 +437,8 @@ impl Session {
                     .ok()
                     .map(|pos| (pos, site, args.get(1).is_some()))
             });
-            self.mark_validates_touched(rec, Some(method), validate.flatten());
+            let run_trigger = matches!(method, Insert | Modify | Delete) && super::arg_bool(args, 0).unwrap_or(false);
+            self.mark_validates_touched(rec, Some(method), validate.flatten(), run_trigger);
         }
     }
 
@@ -399,7 +488,7 @@ impl Session {
         if let al_ir::Place::Field(base, _) = place
             && let Value::Record(rc) = self.read(base, f)?
         {
-            self.mark_validates_touched(&rc, None, None);
+            self.mark_validates_touched(&rc, None, None, false);
         }
         Ok(())
     }
@@ -418,12 +507,21 @@ impl Session {
     /// Notes that `CalcFields` loaded a Blob field of `rec` from its stored row (`flowfields.rs` `calc_fields_asked`): a
     /// Normal field written, so each running Validate of it counts as touched (issue 9161).
     pub(crate) fn note_blob_load_under_validate(&mut self, rec: &Rec) {
-        self.mark_validates_touched(rec, None, None);
+        self.mark_validates_touched(rec, None, None, false);
     }
 
     /// Notes the touch `op` (`validate`: the Validate's field, site and value) on each running Validate of `rec`.
-    fn mark_validates_touched(&mut self, rec: &Rec, op: Option<RecordOp>, validate: Option<ValidateCall>) {
-        let touch = self.touch_here(op, validate);
+    fn mark_validates_touched(
+        &mut self,
+        rec: &Rec,
+        op: Option<RecordOp>,
+        validate: Option<ValidateCall>,
+        run_trigger: bool,
+    ) {
+        let touch = Touch {
+            run_trigger,
+            ..self.touch_here(op, validate)
+        };
         self.for_each_validate_of(rec, |v, innermost| {
             if v.touches.len() < TOUCHES_KEPT {
                 v.touches.push(touch);
@@ -457,6 +555,7 @@ impl Session {
             depth: self.call_stack.len(),
             caller,
             validate,
+            run_trigger: false,
         }
     }
 
@@ -477,6 +576,7 @@ impl Session {
         let writer = write.writer();
         self.note_fields_from_other_record(rec, d, write);
         self.end_codeunit_read_in(None, d);
+        super::row_source::after_whole_write(d, matches!(write, WholeWrite::Assign { .. } | WholeWrite::WriteBack));
         self.note_record_touch(None, rec, &[]);
         // `TransferFields(Src, false)` leaves xRec the copy of the call (act 13, XRecRecMethodsSObjects.al:54).
         if writer != WholeWriter::TransferFields {
@@ -637,9 +737,10 @@ impl Session {
     /// the outer Validate's own handle, so the whole nest has one xRec and every writer (a trigger, a table extension validate
     /// trigger, a validate event subscriber, a table procedure) is seen by every later reader at every level. Pinned for one
     /// nest by corpus:"XRS Tests"/Subscriber_VarRec_NestedOuterAssignsXRecFirst, corpus:"XRS Tests"/Subscriber_VarRec_NestedInnerAssignsXRecFirst, corpus:"XRS Tests"/Subscriber_VarRec_NestedProcedureFiltersXRec, corpus:"XRS Tests"/Subscriber_VarRec_NestedThroughRecDotProcedure (assign before the nest corpus:"XRS Tests"/Subscriber_VarRec_NestedOuterAssignsXRecFirst, assign in it corpus:"XRS Tests"/Subscriber_VarRec_NestedInnerAssignsXRecFirst,
-    /// filter in it corpus:"XRS Tests"/Subscriber_VarRec_NestedProcedureFiltersXRec); every measured nest runs through assumption `xrec-one-across-nested-validate`, each fact of its
-    /// entry by equality. `None`, the caller's own copy of the outer before-image (`validate_before_image`), for every other
-    /// nest.
+    /// filter in it corpus:"XRS Tests"/Subscriber_VarRec_NestedProcedureFiltersXRec) and across the other nests corpus:"XNV Tests" measured
+    /// (corpus:"XNV Tests"/Validate_OneProcOuterAssigns_OneXRec, corpus:"XNV Tests"/Validate_TwoLevelInnerAssigns_OneXRec,
+    /// corpus:"XNV Tests"/Validate_FromMessageHandler_OneXRec), each fact of `nest_shape_measured` by equality. `None`, the
+    /// caller's own copy of the outer before-image (`validate_before_image`), for every other nest: no cell measures them.
     pub(crate) fn nested_validate_xrec(
         &self,
         handle: usize,
@@ -653,14 +754,29 @@ impl Session {
         }
         let runs: Vec<&ValidateRun> = self.validate_sites.iter().filter(|v| v.handle == handle).collect();
         let (first, innermost) = (runs.first()?, runs.last()?);
-        let table = rec.borrow().table as usize;
         let (o, i) = (innermost.depth, self.call_stack.len());
         if o >= i || i != self.frames.len() {
             return None;
         }
         let measured = runs.len() < NESTED_VALIDATES_MEASURED
             && runs.iter().all(|r| Rc::ptr_eq(&r.xrec, &first.xrec))
-            && first.site == from_al
+            && self.nest_shape_measured(rec, &runs)
+            && super::XrecView::of(&first.xrec.borrow()).untouched();
+        measured.then(|| first.xrec.clone())
+    }
+
+    /// Whether the Validates `runs` of one record `rec` (the innermost one's trigger in frame `o`, the code running now in
+    /// frame `i - 1`) are the nest record/validate/XRecNestedValidateShapes.al measured, corpus:"XNV Tests": every
+    /// fact by equality, the record untouched. The one place that says what the measured nest is; `nested_validate_xrec` and
+    /// `xrec_view_to_rec` both read it.
+    pub(super) fn nest_shape_measured(&self, rec: &Rec, runs: &[&ValidateRun]) -> bool {
+        let (Some(first), Some(innermost)) = (runs.first(), runs.last()) else {
+            return false;
+        };
+        let from_al = Some(ValidateSite::AlRecordValidate);
+        let table = rec.borrow().table as usize;
+        let (o, i) = (innermost.depth, self.call_stack.len());
+        first.site == from_al
             && first.with_value
             && self.outer_callers_measured(first.depth)
             && self.field_on_validate_at(table, o)
@@ -668,10 +784,8 @@ impl Session {
             && self.own_procedures_between(table, o, i)
             && ((o + 1)..i).all(|d| self.routine_at(d).1.attributes.is_empty())
             && Self::buffer_of_own_insert(&rec.borrow())
-            && self.buffer_version_measured(&rec.borrow(), first.depth, &runs)
+            && self.buffer_version_measured(&rec.borrow(), first.depth, runs)
             && super::XrecView::of(&rec.borrow()).untouched()
-            && super::XrecView::of(&first.xrec.borrow()).untouched();
-        (measured && assumptions::hit(Assumption::XrecOneAcrossNestedValidate)).then(|| first.xrec.clone())
     }
 
     /// Whether the buffer `r` of the nest whose outermost Validate's trigger runs in frame `o` (the nest's Validates `runs`)
@@ -685,7 +799,7 @@ impl Session {
     /// the `:=` either (`HeldVersion::failed_insert_before_copy`; :1876 has none). In both, the buffer holds when the
     /// nested Validate starts the version source it held when the outermost one started (`ValidateRun::version_at_start`),
     /// and no running Validate of the nest saw another record's fields written into the record (`ValidateRun::whole_write`).
-    fn buffer_version_measured(&self, r: &RecordState, o: usize, runs: &[&ValidateRun]) -> bool {
+    pub(super) fn buffer_version_measured(&self, r: &RecordState, o: usize, runs: &[&ValidateRun]) -> bool {
         let Some(h) = r.version_entry.0.as_ref() else {
             return false;
         };
@@ -727,11 +841,11 @@ impl Session {
     }
 
     /// Whether the trigger of the outermost Validate of a nest, in frame `o`, is called as record/validate/
-    /// XRecNestedValidateShapes.al measured (assumption `xrec-one-across-nested-validate`): from the `[Test]` procedure of a test
+    /// XRecNestedValidateShapes.al measured (corpus:"XNV Tests"): from the `[Test]` procedure of a test
     /// codeunit (also one naming handlers, no other attribute), directly or through one procedure of that codeunit with no
     /// attribute (corpus:"XRS Tests"/Subscriber_VarRec_NestedOuterAssignsXRecFirst, corpus:"XRS Tests"/ValidateItemAndObserve), `[TryFunction]` (under no other try scope; its result
     /// used, or as a statement, which the runner does not tell apart) or `[MessageHandler]`; no event or trigger frame between.
-    fn outer_callers_measured(&self, o: usize) -> bool {
+    pub(super) fn outer_callers_measured(&self, o: usize) -> bool {
         let base = self.test_frame_base();
         if !(base + 1..=base + 2).contains(&o) {
             return false;

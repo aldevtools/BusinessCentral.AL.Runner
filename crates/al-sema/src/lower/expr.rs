@@ -303,7 +303,7 @@ impl Lowerer<'_> {
             // An internal procedure of a page extension in another app with the name and parameter types of a public or
             // protected procedure of the page: the page's own code and a Page variable's call from another object run the
             // page's procedure, the extension's own code runs the extension's (corpus:"LT WD PageExt Internal Twin" with
-            // xapp-a WdXaTwin.al and xapp-b corpus:pageextension:"LT WD XB Apply Ext": `base public;base protected`, `ext internal public-twin;ext internal
+            // xapp-a corpus:table:"LT WD XA Entry", corpus:"LT WD XA Log", corpus:page:"LT WD XA Apply" and xapp-b corpus:pageextension:"LT WD XB Apply Ext": `base public;base protected`, `ext internal public-twin;ext internal
             // protected-twin`, `base public`; corpus branch al-runtime-rs-staging-1030c, al-runner issue 6294). Only the call
             // that resolves that way is pinned (a Page variable call from an app other than the extension's); the other
             // combinations stay refused. The outside call the corpus pins comes from one third app (the corpus test app);
@@ -590,8 +590,23 @@ impl Lowerer<'_> {
     /// with no XLIFF name. Such a Label keeps the step 1 refusal.
     pub(crate) fn label_xliff_id(&self, routine: Option<&ast::Routine>, name: &str) -> Option<String> {
         let o = &self.ws.objects[self.oi];
-        let kind = al_ir::xliff_object_kind(o.kind)?;
-        let mut id = al_ir::xliff_part(kind, &o.name);
+        // The unit of a Label an extension of a table, page or report declares starts with the word and the hash of the name of
+        // the object it extends (its note names `TableExtension <extension> - NamedType <label>`): corpus
+        // Translations/AL Language Coverage Tests.da-DK.xlf:246-250 (`Table 2805606060` is the hash of `LOC LabelGen Row`),
+        // LabelMaxLengthGeneralDa.al:104 (LabelGen_TableExtensionGlobal).
+        let (kind, owner) = match o.kind {
+            ObjKind::TableExtension | ObjKind::PageExtension | ObjKind::ReportExtension => {
+                let target = self.ws.extension_target(self.oi)?;
+                let word = match o.kind {
+                    ObjKind::TableExtension => "Table",
+                    ObjKind::PageExtension => "Page",
+                    _ => "Report",
+                };
+                (word, &self.ws.objects[target].name)
+            }
+            other => (al_ir::xliff_object_kind(other)?, &o.name),
+        };
+        let mut id = al_ir::xliff_part(kind, owner);
         if let Some(r) = routine {
             let top = r.syntax().parent().is_some_and(|p| p.kind() == SyntaxKind::ObjectBody);
             let routine_name = r.name();
@@ -698,7 +713,6 @@ impl Lowerer<'_> {
     /// The read of the Label (or TextConst with one text) variable `name` of this object (a global with `global`): its text,
     /// translatable unless it is a TextConst or Locked.
     fn label_var_read(&self, name: &str, global: bool) -> L<ir::Expr> {
-        self.note_verbatim_read(name, global);
         let (labels, textconsts, locked) = if global {
             (&self.global_labels, &self.global_textconsts, &self.global_locked_labels)
         } else {
@@ -707,19 +721,6 @@ impl Lowerer<'_> {
         let plain = textconsts.contains(name) || locked.contains(name);
         let (xliff, max) = self.label_unit(name, global);
         self.label_read_xliff(labels[name].clone(), !plain, self.oi, xliff, max)
-    }
-
-    /// Marks assumption `verbatim-literal-positions` when the Label or TextConst `name` (a global with `global`) was declared
-    /// with a multiline text literal.
-    fn note_verbatim_read(&self, name: &str, global: bool) {
-        let set = if global {
-            &self.global_verbatim_texts
-        } else {
-            &self.local_verbatim_texts
-        };
-        if set.contains(name) {
-            self.assume(al_builtins::assumptions::Assumption::VerbatimLiteralPositions);
-        }
     }
 
     pub(crate) fn constant(&self, n: &SyntaxNode) -> L<ir::Const> {
@@ -733,13 +734,9 @@ impl Lowerer<'_> {
             },
             SyntaxKind::Decimal => ir::Const::Decimal(text.to_string()),
             SyntaxKind::StringLit => {
-                let value = al_syntax::ast::string_lit_text(text);
                 // A `@'...'` of more characters is a Text (language/PLiteralExpressions.al:152-173); one of one character or
-                // none is typed as its plain counterpart only by the probe.
-                if al_syntax::ast::is_verbatim_lit(text) && value.chars().count() <= 1 {
-                    self.assume(al_builtins::assumptions::Assumption::VerbatimLiteralPositions);
-                }
-                ir::Const::Text(value)
+                // none is typed as its plain counterpart (text/verbatim-literals/VerbatimLiteralCharConversions.al:18-101).
+                ir::Const::Text(al_syntax::ast::string_lit_text(text))
             }
             SyntaxKind::BigIntLit => ir::Const::BigInteger(text[..text.len() - 1].parse().map_err(|_| bad())?),
             SyntaxKind::Ident if text.eq_ignore_ascii_case("true") => ir::Const::Boolean(true),
@@ -1202,7 +1199,7 @@ impl Lowerer<'_> {
                         && kids[0].kind() == NameRef
                         && kids[0].text_string().trim().eq_ignore_ascii_case("this") =>
                 {
-                    // `this.Id` (corpus queries/PRQueryOpenColumn.al `PeekThis`).
+                    // `this.Id` (corpus:"PR Query Probe" `PeekThis`).
                     let layout = self.checked.queries[query].as_ref().ok_or("query layout")?;
                     if layout.query.columns[column].filter_element {
                         return Err("reading a filter element of a query (not pinned)".into());
@@ -1248,11 +1245,9 @@ impl Lowerer<'_> {
                     _ => Err("`this.<variable of the base>` in this extension (what BC raises is not pinned)".into()),
                 },
                 Some(Res::Local(name)) if self.local_textconst_languages.contains_key(&name) => {
-                    self.note_verbatim_read(&name, false);
                     textconst_read(&self.local_textconst_languages[&name])
                 }
                 Some(Res::Global(name)) if self.global_textconst_languages.contains_key(&name) => {
-                    self.note_verbatim_read(&name, true);
                     textconst_read(&self.global_textconst_languages[&name])
                 }
                 Some(Res::Local(name)) if self.local_labels.contains_key(&name) => self.label_var_read(&name, false),
@@ -1396,7 +1391,7 @@ impl Lowerer<'_> {
         let found = layout.controls.iter().position(|c| c.name.eq_ignore_ascii_case(name));
         // A parameterless TestPage method that returns a TestAction, written without parentheses (`P.OK.Invoke()`), is the
         // method when no control has its name: a parameterless method reads the same without parentheses
-        // (corpus:"LT CA TestPage Tests"/Ca07_CaptionWithoutParentheses Ca07_CaptionWithoutParentheses, corpus:"Assert"/RecordCount RecRef.Count).
+        // (corpus:"LT CA TestPage Tests"/Ca07_CaptionWithoutParentheses, corpus:"Assert"/RecordCount RecRef.Count).
         // A control of that name wins (corpus:"Keyword Action Name Tests"/NonKeywordActionDeleteInvokeRunsItsTrigger).
         if found.is_none() && matches!(self.ty_ref(recv), Ty::TestPage(_)) {
             if let Some(m) = ["OK", "Cancel", "Yes", "No", "Edit", "View"]

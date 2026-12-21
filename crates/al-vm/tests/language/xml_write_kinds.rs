@@ -161,8 +161,8 @@ fn an_attribute_written_into_a_fresh_stream_is_its_markup() {
 
 #[test]
 fn an_attribute_written_after_text_or_an_attribute_lands_at_the_position_and_moves_it() {
-    // Assumed `xml-stream-states`: the attribute's bytes go to the stream's position without a byte order mark and move it past
-    // them, after WriteText('x') (corpus PR 1867, XmlWriteToStreamWriters.al:416 'prefix 1': 1 + 9) and after one attribute
+    // Pinned: the attribute's bytes go to the stream's position without a byte order mark and move it past
+    // them, after WriteText('x') (XmlWriteToStreamWriters.al:416 'prefix 1': 1 + 9) and after one attribute
     // (corpus:"LT P97 Attr WriteTo"/WriteTo_OutStream_AppendsToStream WriteTo_OutStream_AppendsToStream: 9 + 9).
     for (routine, length) in [("AttributeAfterText", 10), ("AttributeTwice", 18)] {
         let r = al_testkit::run_in(STREAM, "Z", routine);
@@ -183,7 +183,7 @@ fn a_second_write_of_a_document_type_into_the_same_stream_is_refused() {
 
 #[test]
 fn an_iso_8859_1_document_with_a_character_that_encoding_has_no_byte_for_is_refused() {
-    // XmlWriteToStreamWriters.al `DeclarationLatin1_*` (corpus PR 1867) writes only characters ISO-8859-1 has a byte for;
+    // XmlWriteToStreamWriters.al:644-:665 `DeclarationLatin1_*` writes only characters ISO-8859-1 has a byte for;
     // every other ISO-8859-1 document keeps main's refusal.
     let r = al_testkit::run_in(STREAM, "Z", "Latin1DocumentWithEuro");
     assert!(
@@ -194,7 +194,7 @@ fn an_iso_8859_1_document_with_a_character_that_encoding_has_no_byte_for_is_refu
 
 #[test]
 fn a_second_write_of_a_pair_not_measured_runs_main_s_write_from_main_s_position() {
-    // Assumed `xml-stream-states`: the attribute (7 bytes, no mark) leaves the position at 7 where main's write leaves it at 0;
+    // Pinned (XmlWriteToStreamWriters.al:412 `XmlAttribute_Prefixes`): the attribute (7 bytes, no mark) leaves the position at 7 where main's write leaves it at 0;
     // the comment after it is no pair 77587 measured, so it writes as on main, from 0 (13 bytes over the 7). After an element
     // main's position is past it, and main refuses the comment.
     let r = al_testkit::run_in(STREAM, "Z", "AttributeThenComment");

@@ -572,9 +572,10 @@ impl Session {
                         (ISOLATION_UPDLOCK | ISOLATION_REPEATABLE_READ, false) if before == *i => {
                             if *i == ISOLATION_REPEATABLE_READ
                                 && !self.tx.open.locks.lock_tx
-                                && self.tx.open.locks.lock_unpinned.is_none()
+                                && (self.tx.open.locks.lock_unpinned)
+                                    .is_none_or(|w| w == crate::state::UnpinnedLock::RecordRefLockTable)
                             {
-                                self.tx.open.locks.lock_unpinned = Some(crate::state::UnpinnedLock::Other(
+                                self.tx.open.locks.note_unpinned(crate::state::UnpinnedLock::Other(
                                     crate::records::REPEATABLE_READ_ASSIGNED_AGAIN,
                                 ));
                             }
@@ -795,7 +796,7 @@ impl Session {
                 if !rec.borrow().temporary {
                     self.tx.open.locks.lock_tx = true;
                     let table = rec.borrow().table;
-                    self.tx.open.locked_tables.push(table);
+                    self.tx.open.note_locked_table(&rec.borrow());
                     self.note_table_locked(rec, table);
                     self.note_row_lock_table(table);
                 }
@@ -1154,6 +1155,8 @@ impl Session {
         d.ascending = s.ascending;
         d.field_descending = s.field_descending;
         d.position = s.position;
+        // The row's source comes over with the row (`records/row_source.rs`).
+        d.row_source = self.row_source_carried(src);
         // ReadIsolation comes over with Copy (corpus:"LT CV Read Isolation Tests"/GetterAfterRecordOperations); SecurityFiltering stays the
         // target's (corpus:"LT AC Attributes"/PX_Attr_SecurityFiltering_ClearAndAssign).
         d.read_isolation = s.read_isolation;
@@ -1574,7 +1577,7 @@ impl Session {
         }
         let mut r = rec.borrow_mut();
         for (pos, v) in values {
-            r.fields[pos] = v;
+            crate::platform::relation_field_no_readers::al_write(&mut r.fields, pos, v);
         }
         Ok(())
     }
@@ -1644,6 +1647,11 @@ impl Session {
                 continue;
             };
             if let Some(v) = self.transfer_field(&cx, (dp, sp), &updates)? {
+                // Into another table the value leaves the Field table: it is read here. Into a Field record it keeps its mark
+                // (`relation_field_no_readers::transferred`, below).
+                if src_table != t.object as usize {
+                    crate::platform::relation_field_no_readers::relation_field_no_value_read(&src_fields, sp);
+                }
                 updates.push((dp, v));
             }
         }
@@ -1676,6 +1684,15 @@ impl Session {
             }
         }
         let mut r = rec.borrow_mut();
+        let same_table = src_table == t.object as usize;
+        crate::platform::relation_field_no_readers::transferred(
+            &engine,
+            t.object as usize,
+            &mut r.fields,
+            &updates,
+            &src_fields,
+            same_table,
+        );
         for (dp, v) in updates {
             r.fields[dp] = v;
         }
@@ -2048,7 +2065,7 @@ impl Session {
         }
         let mut r = rec.borrow_mut();
         for (p, v) in updates {
-            r.fields[*p] = v.clone();
+            crate::platform::relation_field_no_readers::al_write(&mut r.fields, *p, v.clone());
         }
         let (to, src) = (&t.fields[dp].name, &from.fields[sp].name);
         Some(crate::transactions::al_error_code(
@@ -2091,7 +2108,7 @@ impl Session {
         }
         let mut r = rec.borrow_mut();
         for (p, v) in updates {
-            r.fields[p] = v;
+            crate::platform::relation_field_no_readers::al_write(&mut r.fields, p, v);
         }
         let (to, src) = (&t.fields[dp].name, &from.fields[sp].name);
         // `Type: Text5 <-- Code10` for a Code source (corpus:"LT Y38 TF XApp Tests"/SA_TF_Pairs_NoSkip_2 p41_long).
@@ -2126,6 +2143,7 @@ impl Session {
         let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_000) else {
             return unsupported("GetBySystemId on a table without SystemId");
         };
+        self.note_system_id_read(rec, caller);
         if !rec.borrow().temporary {
             let company = rec.borrow().company.clone();
             self.refuse_unmeasured_read_while_deferred(t.object as usize, company.as_deref(), "GetBySystemId")?;
@@ -2338,6 +2356,9 @@ impl Session {
             && !declared("onaftermodifyevent")
             && !self.global_enabled(t, crate::globaltriggers::GlobalOp::Modify)?;
         self.modify_all_sql_range(rec, t, pos, &value, (of_al, bulk, rows.is_empty()))?;
+        if !bulk && !rec.borrow().temporary && !self.through_recordref {
+            crate::version_entry::note_modify_all_by_row(&mut self.tx.write_counts);
+        }
         let outer = std::mem::replace(&mut self.bulk_modify, bulk);
         let r = self.modify_all_rows(rec, rows, pos, &value, (run_trigger, of_al), shared);
         self.bulk_modify = outer;

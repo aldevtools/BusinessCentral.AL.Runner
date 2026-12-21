@@ -34,6 +34,20 @@ codeunit 69987 "TM Empty Subscriber"
 {
     EventSubscriberInstance = Manual;
 
+    trigger OnRun()
+    var
+        Row: Record "Tenant Media";
+        EmptyId: Guid;
+    begin
+        Row.ID := EmptyId;
+        Row.Description := 'Guarded writer';
+        Row.Insert(false);
+        Clear(Row);
+        Row.Get(EmptyId);
+        Row.TestField(Description, 'Guarded writer');
+        Error('Rollback after reading the null media key.');
+    end;
+
     [EventSubscriber(ObjectType::Table, Database::"TM Empty Source", 'OnReadPicture', '', false, false)]
     local procedure StorePicture(var Source: Record "TM Empty Source")
     var
@@ -402,6 +416,79 @@ codeunit 51883 "TM Empty ID Tests"
         BindSubscription(Writer);
         Source.RaiseSkipFlags();
         UnbindSubscription(Writer);
+        CheckAndRemove(EmptyId, 'Writer');
+    end;
+
+    [Test]
+    [TransactionModel(TransactionModel::AutoCommit)]
+    procedure Record_Insert_GuardedRunFailure_RollsBack()
+    // CLAIM: A failed Boolean Codeunit.Run rolls back a null key that was readable inside OnRun.
+    var
+        Writer: Codeunit "TM Empty Subscriber";
+        Row: Record "Tenant Media";
+        EmptyId: Guid;
+    begin
+        Initialize();
+        Commit();
+        ClearLastError();
+        if Writer.Run() then
+            Error('The guarded writer must fail.');
+        if GetLastErrorText() <> 'Rollback after reading the null media key.' then
+            Error('The writer failed before reading its row: %1', GetLastErrorText());
+        if Row.Get(EmptyId) then
+            Error('The guarded write survived the error.');
+    end;
+
+    [Test]
+    [TransactionModel(TransactionModel::AutoCommit)]
+    procedure Record_Insert_AfterCommit_KeepsKey()
+    // CLAIM: A null key inserted after committing earlier writes is readable in the new transaction.
+    var
+        Row: Record "Tenant Media";
+        EmptyId: Guid;
+    begin
+        Initialize();
+        Commit();
+        Row.ID := EmptyId;
+        Row.Description := 'Writer';
+        Row.Insert(false);
+        CheckAndRemove(EmptyId, 'Writer');
+    end;
+
+    [Test]
+    [TransactionModel(TransactionModel::AutoCommit)]
+    procedure Record_Insert_CommitAfterWrite_KeepsKey()
+    // CLAIM: The null key remains readable after committing the media insert.
+    var
+        Row: Record "Tenant Media";
+        EmptyId: Guid;
+    begin
+        Initialize();
+        Row.ID := EmptyId;
+        Row.Description := 'Writer';
+        Row.Insert(false);
+        Commit();
+        CheckAndRemove(EmptyId, 'Writer');
+        Commit();
+    end;
+
+    [Test]
+    procedure Record_Insert_StoredItemEvent_KeepsKey()
+    // CLAIM: An AfterInsert subscriber on a stored Item writes the null media key in the same transaction.
+    var
+        EmptyId: Guid;
+        Writer: Codeunit "REC Key Writer";
+        Product: Record "TM External Item";
+        Stored: Record "TM External Item";
+    begin
+        Initialize();
+        Writer.Choose(12);
+        BindSubscription(Writer);
+        Product."No." := 'MEDIA-PROBE';
+        Product.Insert(false);
+        UnbindSubscription(Writer);
+        Stored.Get(Product."No.");
+        Stored.Delete(false);
         CheckAndRemove(EmptyId, 'Writer');
     end;
 
