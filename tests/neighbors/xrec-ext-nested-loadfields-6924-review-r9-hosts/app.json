@@ -1,0 +1,10 @@
+{
+  "id": "7a3c1e52-6924-4b1d-9c0e-102030003010",
+  "name": "Neighbors xRec rename hosts review r9",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 53250, "to": 53299 }]
+}

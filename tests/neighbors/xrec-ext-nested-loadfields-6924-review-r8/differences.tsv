@@ -1,3 +1,3 @@
 # key	entry
-NR8 Tests::Delete_RenameOther_ReadXRec	ASSUMED xrec-insert-delete-call (corpus PR 2358 EAD_R1V_RenOther: the xRec of the delete call shows the Rename's xRec)
-NR8 Tests::Insert_RenameOther_ReadXRec	ASSUMED xrec-insert-delete-call (corpus PR 2358 EAI_R1V_RenOther: the xRec of the insert call shows the Rename's xRec)
+NR8 Tests::Delete_RenameOther_ReadXRec	ASSUMED xrec-insert-delete-call (corpus PR 2401 EAD_R1V_RenOther: the xRec of the delete call shows the Rename's xRec)
+NR8 Tests::Insert_RenameOther_ReadXRec	ASSUMED xrec-insert-delete-call (corpus PR 2401 EAI_R1V_RenOther: the xRec of the insert call shows the Rename's xRec)

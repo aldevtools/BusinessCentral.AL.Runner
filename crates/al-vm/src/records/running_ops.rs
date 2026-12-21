@@ -78,6 +78,11 @@ struct Serving {
     /// Admitted with a record method outside the measured acts allowed to have touched Rec (the statement's own `Insert` or
     /// `Rename` on Rec does): the row it leaves is its product.
     row: bool,
+    /// [`Self::row`], and the operation above is an `Insert` or a `Delete`: the triggers of those two, the table's own and the
+    /// extension's before, on and after triggers, are the hosts of the cells that read xRec after a Rename of Rec
+    /// (`TI_`, `EBI_`, `EI_`, `EAI_`, `TD_`, `EBD_`, `ED_` and `EAD_R1V_RenOther`, corpus PR 2401 at 9a3e70ef7). The triggers of a
+    /// Modify or a Rename keep main's xRec after a Rename.
+    rename: bool,
 }
 
 /// What the store write of a served nested statement itself produced, kept on the operations above it. The rules that change a statement's
@@ -202,13 +207,13 @@ impl Session {
         // The nested statement's rules (a row written during the statement, a pending duplicate Insert, the key's error before the
         // SystemId's) have cells only where the trigger above the statement is a trigger of a table that a table extension extends
         // (`XRecVarTransferObjects.al`: the table's and the extension's triggers). A table without an extension has no cell: main's answer.
-        let Some(host) = self
+        let Some((host, outer)) = self
             .running_ops
             .borrow()
             .iter()
             .rev()
             .find(|o| above(o))
-            .map(|o| o.depth)
+            .map(|o| (o.depth, o.facts.method))
         else {
             return Serving::default();
         };
@@ -218,9 +223,11 @@ impl Session {
                 .is_ok()
         };
         let ext_host = self.extended_table_trigger_at(host);
+        let row = ext_host && miss(true);
         Serving {
             statement: ext_host && nested.run_trigger && miss(false),
-            row: ext_host && miss(true),
+            row,
+            rename: row && matches!(outer, RecordOp::Insert | RecordOp::Delete),
         }
     }
 
@@ -261,9 +268,9 @@ impl Session {
         }
     }
 
-    /// Whether the operation that runs on `rec` was admitted as a nested statement of the measured route ([`Serving::row`]).
-    pub(crate) fn nested_route(&self, rec: &Rec) -> bool {
-        self.op_on(rec).is_some_and(|op| op.serving.row)
+    /// Whether the Rename that runs on `rec` was admitted as a nested statement of the measured route, under an Insert or a Delete ([`Serving::rename`]).
+    pub(crate) fn rename_hands_xrec_on(&self, rec: &Rec) -> bool {
+        self.op_on(rec).is_some_and(|op| op.serving.rename)
     }
 
     fn leave_above(&self, op: &RunningOp, produced: &[Produced]) {

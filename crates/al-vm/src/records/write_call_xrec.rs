@@ -1514,11 +1514,13 @@ impl Session {
 
     /// The store renamed the row of `rec`, whose fields before the Rename were `old`: the insert and delete calls that run on
     /// `rec` hand the Rename's xRec on ([`WriteCall::rename_handed_xrecs`]). Only for a Rename admitted as a nested statement
-    /// of the measured route (`Session::nested_route`: a codeunit's procedure that the extension's trigger of the call runs,
-    /// outside a TryFunction; the two cells). A Rename in the trigger itself, in a subscriber or one that fails keeps the xRec
-    /// as it was handed out, main's answer (no cell).
+    /// of the measured route and hosts (`Serving::rename`: a codeunit's procedure that a trigger of the Insert or the Delete
+    /// runs, the table's own or the extension's before, on or after trigger, outside a TryFunction; the cells `TI_`, `EBI_`,
+    /// `EI_`, `EAI_`, `TD_`, `EBD_`, `ED_`, `EAD_R1V_RenOther` of corpus PR 2401: `X=OLD2/put` in the triggers after the
+    /// Rename). From the triggers of a Modify or a Rename the xRec stays as it was handed out, main's answer, as for a Rename
+    /// in the trigger itself, in a subscriber or one that fails (no cell).
     pub(crate) fn rename_handed_xrecs(&self, rec: &Rec, old: &[Value]) {
-        if !self.nested_route(rec) {
+        if !self.rename_hands_xrec_on(rec) {
             return;
         }
         let handle = Rc::as_ptr(rec) as usize;
