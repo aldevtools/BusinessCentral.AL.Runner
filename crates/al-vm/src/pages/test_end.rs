@@ -81,8 +81,21 @@ impl Session {
         if top_card && !st.borrow().errors.is_empty() {
             return Ok(false);
         }
-        // A held host closes in any mode and with any triggers, as the cells measure (`held_host_shape`).
-        if self.held_host_shape(st).is_some()
+        // A held host closes in any mode and with any triggers, as the cells measure (`held_host_shape`), when no failure
+        // marks it (a failed SetValue, a refused or failed save, a draft) and a changed row is still stored and may be modified: the cells hold no
+        // such page and main left it open.
+        let (unmarked, dirty) = {
+            let s = st.borrow();
+            (
+                s.errors.is_empty() && !s.save_failed && !s.refused && !s.draft && !s.close.save_failed(),
+                s.dirty,
+            )
+        };
+        if (unmarked
+            && self.held_host_shape(st).is_some()
+            && (!dirty
+                || (self.row_is_stored(st)?
+                    && !flag_denied(&self.engine(), st.borrow().object as usize, "ModifyAllowed")?)))
             || (st.borrow().mode != crate::pages::PageMode::New
                 && ["onqueryclosepage", "onclosepage"].iter().any(|t| self.declares(st, t)))
         {
@@ -98,6 +111,11 @@ impl Session {
         {
             return Ok(false);
         }
+        self.row_is_stored(st)
+    }
+
+    /// Whether the row the page's `Rec` holds is stored (a Get on a copy of it).
+    fn row_is_stored(&mut self, st: &St) -> Result<bool, Signal> {
         let probe = Rc::new(RefCell::new(self.page_rec(st).borrow().clone()));
         let mut key = self.row_key(&probe)?;
         self.ret_used = true;
