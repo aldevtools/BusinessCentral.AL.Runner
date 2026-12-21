@@ -605,9 +605,9 @@ impl Session {
     /// `start` is the state before the codeunit's OnRun ran, and a sequence is one of three kinds by it:
     /// - **Own**: made by the OnRun trigger (not in `start`). The later codeunits see it as OnRun left it, whatever the
     ///   tests did to it: Next, Restart, Delete (assumption `later-codeunit-sequences`, cells N1-N3; the later codeunit
-    ///   of corpus-pr2065:"LT SRB Reader"/A_LaterCodeunitCurrent finds every cell sequence at Current 1). Nothing is carried.
+    ///   of corpus-pr2429:"NSQ Reader"/A_Current finds every cell sequence at Current 1). Nothing is carried.
     /// - **Older**: in `start` and untouched by OnRun. The numbers taken before a Restart or Delete stay, that step and
-    ///   what came after it are undone, so a Delete is seen as a Restart is (cells O1-O7, M1, M2) when an asserterror kept the step (all cells); a Delete
+    ///   what came after it are undone, so a Delete is seen as a Restart is (cells O1-O7, M1, M2) when an asserterror ended its transaction (all cells); a Delete
     ///   after numbers were taken without one is not measured. A sequence that was
     ///   both restarted and deleted is not measured.
     /// - **Changed by OnRun**: in `start`, with another state in `b`. Not measured with a Delete after numbers were taken.
@@ -640,7 +640,7 @@ impl Session {
             if let Some(c) = self.sequences_changed.get(k) {
                 let seen = match (c.restarted, c.deleted) {
                     (true, false) => &c.before,
-                    (false, true) if (older && c.kept_by_asserterror) || c.before == *then => {
+                    (false, true) if (older && c.rolled_back_by_asserterror) || c.before == *then => {
                         if c.before != *then {
                             served.push(k.clone());
                         }

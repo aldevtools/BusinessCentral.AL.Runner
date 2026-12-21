@@ -147,15 +147,17 @@ impl Session {
         // Each cell restarts or deletes one sequence.
         let sole = keys.len() == 1;
         for key in keys {
+            if by == (RollbackBy::AssertError { literal: true }) {
+                if let Some(c) = self.sequences_changed.get_mut(&key) {
+                    c.rolled_back_by_asserterror = true;
+                }
+            }
             let fate = changes
                 .get(&key)
                 .filter(|_| sole)
                 .and_then(|c| self.measured_step_fate(&key, c, by));
             match fate {
                 Some(Fate::Keep) => {
-                    if let Some(c) = self.sequences_changed.get_mut(&key) {
-                        c.kept_by_asserterror = true;
-                    }
                     self.access_notes.held.insert(key.clone());
                 }
                 Some(Fate::Undo) => {

@@ -1,5 +1,5 @@
 // What a codeunit after an earlier one reads of a number sequence the earlier one took numbers from, restarted or
-// deleted (al-runner issue 10496). Shape of corpus-pr2065:"LT SRB Reader"/A_LaterCodeunitCurrent: the cells O1-O4 are
+// deleted (al-runner issue 10496). Shape of corpus-pr2429:"NSQ Reader"/A_Current: the cells O1-O4 are
 // sequences an install codeunit made ("older"), N1-N3 sequences the codeunit's own OnRun made ("own"), M1 an older
 // sequence restarted beside an older one that only took numbers and an own one. The later codeunit is "NSQ Z Reader".
 codeunit 55500 "NS Probe"

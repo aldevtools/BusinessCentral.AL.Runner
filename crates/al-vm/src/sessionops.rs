@@ -18,9 +18,9 @@ pub(crate) struct SequenceChange {
     pub before: Sequence,
     pub restarted: bool,
     pub deleted: bool,
-    /// An asserterror kept the step (`Fate::Keep`, `sequence_start/tx_changes.rs`): the shape the cells of assumption
-    /// `later-codeunit-sequences` measure for a Delete after numbers were taken.
-    pub kept_by_asserterror: bool,
+    /// An asserterror of an `Error` with a literal text ended the transaction of the step (`settle_tx_changes`): the shape
+    /// the cells of assumption `later-codeunit-sequences` measure for a Delete after numbers were taken (all have one).
+    pub rolled_back_by_asserterror: bool,
 }
 
 /// One `NumberSequence`.
@@ -524,7 +524,7 @@ impl Session {
             before,
             restarted: false,
             deleted: false,
-            kept_by_asserterror: false,
+            rolled_back_by_asserterror: false,
         });
         match step {
             SequenceStep::Restart => change.restarted = true,
