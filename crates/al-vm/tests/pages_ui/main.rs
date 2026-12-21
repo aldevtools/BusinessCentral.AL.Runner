@@ -80,6 +80,7 @@ mod list_caption_filter;
 mod list_caption_relation_where;
 mod list_mode_reopen;
 mod page_events_counter;
+mod part_find_again_at_open;
 mod relation_text_entry;
 mod secondary_key_marked_refill;
 mod selection_new_line;

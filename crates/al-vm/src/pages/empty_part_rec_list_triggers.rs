@@ -81,7 +81,7 @@ pub(super) fn host_trigger_cell(program: &ir::Program, host: usize, part: usize)
 }
 
 /// The source table of page `object`, from the type of its Rec.
-pub(super) fn source_table(program: &ir::Program, object: usize) -> Option<u32> {
+fn source_table(program: &ir::Program, object: usize) -> Option<u32> {
     let o = &program.objects[object];
     match o.globals.get(o.rec_slot?)?.ty {
         RtType::Record(t, _) => Some(t),

@@ -1297,7 +1297,7 @@ impl Session {
                     crate::state::TxWriteKind::Delete,
                     &pk,
                     before,
-                    (Some(crate::state::WriteBy::of(rec, run)), Vec::new()),
+                    (None, Vec::new()),
                 );
                 self.media_after_delete(&cx, t, held, set_rule)?;
                 if let Some(name) = company {

@@ -1002,7 +1002,7 @@ impl Session {
                 let run = arg_bool(args, 0)?;
                 let at = self.note_delete_all_write(rec, &t, run);
                 let r = self.delete_all(&t, rec, &cx, run);
-                self.note_bulk_end(at, r.is_ok());
+                self.note_bulk_end(at);
                 r
             }
             RecordOp::Get => {
