@@ -75,7 +75,7 @@ fn left_after_tests(
         Some(left) => left,
         None if !has_onrun => {
             // The install code already ran for this state, as for what an OnRun left (`run.rs`).
-            let mut baseline = start?;
+            let mut baseline = start.clone()?;
             baseline.workspace_installs = Some(skipped_installs.to_vec());
             baseline.install_rows = Some(session.install_rows());
             Carried {
@@ -98,7 +98,7 @@ fn left_after_tests(
     let Some(b) = left.baseline.as_mut() else {
         return Some(left);
     };
-    match session.carry_numbers_taken(b) {
+    match session.carry_numbers_taken(b, start.as_ref()) {
         // No number taken: a codeunit without an OnRun trigger leaves the state it was given (`baseline: None`, which the
         // chain fills with that state, `corpus.rs`), not its session's. A codeunit the baseline rule check runs on an
         // empty store would otherwise hand that store to the later codeunits.

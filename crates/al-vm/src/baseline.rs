@@ -592,27 +592,41 @@ impl Session {
     /// `NumberSequence.Next` is not given back when the codeunit's writes are rolled back, while its new sequences and its
     /// isolated storage writes are (testlibraries test-framework/onrun-storage/Y35OnRunStorage.al:30-31, C302_B2_TestWritesStorage
     /// :447-457). A test's Restart of a sequence of `b` is rolled back too, with the numbers taken after it: the later
-    /// codeunits see the sequence as it was just before the first Restart, the numbers taken before it included. A test's
-    /// Delete of a sequence of `b` that it had not taken numbers from, and what it did with the name after (Insert,
-    /// Next), is rolled back the same way. codeunits/run-onrun/SeqCarry.al (corpus pin 9cf26907, every CI major and
-    /// SaaS): Restart R1_Act :391-411, read by R2_Act :503-510; Delete D1_Act :123-132, read by D2_Act :206-211.
-    /// `None`: no number was taken and nothing was rolled back. `Some(Ok(()))`: followed. `Some(Err(names))`: a
-    /// sequence of `b` was changed otherwise (a Delete after numbers were taken from it, or both Restart and Delete),
-    /// which is not pinned; `b` is left as it was, and `names` are the sequences of the session that differ from `b` or
-    /// that a Restart or Delete touched: the only ones whose state the later codeunits may not see as `b` holds it. A
-    /// sequence outside `names` is `b`'s in the session too.
+    /// codeunits see the sequence as it was just before the first Restart, the numbers taken before it included
+    /// (codeunits/run-onrun/SeqCarry.al, corpus pin 9cf26907, every CI major and SaaS: Restart R1_Act :391-411, read by
+    /// R2_Act :503-510; Delete D1_Act :123-132, read by D2_Act :206-211).
+    ///
+    /// `start` is the state before the codeunit's OnRun ran, and a sequence is one of three kinds by it:
+    /// - **Own**: made by the OnRun trigger (not in `start`). The later codeunits see it as OnRun left it, whatever the
+    ///   tests did to it: Next, Restart, Delete (assumption `later-codeunit-sequences`, cells N1-N3; the later codeunit
+    ///   of corpus-pr2065:"LT SRB Reader"/A_LaterCodeunitCurrent finds every cell sequence at Current 1). Nothing is carried.
+    /// - **Older**: in `start` and untouched by OnRun. The numbers taken before a Restart or Delete stay, that step and
+    ///   what came after it are undone, so a Delete is seen as a Restart is (cells O1-O7, M1, M2). A sequence that was
+    ///   both restarted and deleted is not measured.
+    /// - **Changed by OnRun**: in `start`, with another state in `b`. Not measured with a Delete after numbers were taken.
+    ///
+    /// `None`: no number was taken and nothing was rolled back. `Some(Ok(()))`: followed. `Some(Err(names))`: a sequence
+    /// of `b` was changed otherwise, which is not pinned; `b` is left as it was, and `names` are the sequences of the
+    /// session that differ from `b` or that a Restart or Delete touched, own sequences left out: the only ones whose state
+    /// the later codeunits may not see as `b` holds it. A sequence outside `names` is `b`'s in the session too.
     pub fn carry_numbers_taken(
         &self,
         b: &mut Baseline,
+        start: Option<&Baseline>,
     ) -> Option<Result<(), std::collections::BTreeSet<(String, String)>>> {
+        let own = |k: &(String, String)| start.is_some_and(|s| !s.sequences.contains_key(k));
         let mut taken = Vec::new();
         let mut rolled_back = false;
         for (k, then) in &b.sequences {
+            if own(k) {
+                continue;
+            }
+            let older = start.is_some_and(|s| s.sequences.get(k) == Some(then));
             if let Some(c) = self.sequences_changed.get(k) {
                 let seen = match (c.restarted, c.deleted) {
                     (true, false) => &c.before,
-                    (false, true) if c.before == *then => then,
-                    _ => return Some(Err(self.numbers_not_followed(b))),
+                    (false, true) if older || c.before == *then => &c.before,
+                    _ => return Some(Err(self.numbers_not_followed(b, &own))),
                 };
                 rolled_back = true;
                 if seen != then {
@@ -624,7 +638,7 @@ impl Session {
                 continue;
             }
             let Some(now) = self.sequences.get(k) else {
-                return Some(Err(self.numbers_not_followed(b)));
+                return Some(Err(self.numbers_not_followed(b, &own)));
             };
             let moved_on = now.increment == then.increment
                 && now.seed == then.seed
@@ -634,7 +648,7 @@ impl Session {
                     _ => false,
                 };
             if !moved_on {
-                return Some(Err(self.numbers_not_followed(b)));
+                return Some(Err(self.numbers_not_followed(b, &own)));
             }
             taken.push((k.clone(), now.clone()));
         }
@@ -646,10 +660,15 @@ impl Session {
     }
 
     /// The sequences [`Session::carry_numbers_taken`] leaves unfollowed: those that differ from `b` and those a Restart or
-    /// Delete touched.
-    fn numbers_not_followed(&self, b: &Baseline) -> std::collections::BTreeSet<(String, String)> {
+    /// Delete touched, the own ones (`own`) left out.
+    fn numbers_not_followed(
+        &self,
+        b: &Baseline,
+        own: &dyn Fn(&(String, String)) -> bool,
+    ) -> std::collections::BTreeSet<(String, String)> {
         let mut names = self.sequence_keys_differ(b);
         names.extend(self.sequences_changed.keys().cloned());
+        names.retain(|k| !own(k));
         names
     }
 
