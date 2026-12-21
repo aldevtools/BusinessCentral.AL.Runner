@@ -1077,8 +1077,8 @@ fn run_codeunit_inner(
             crate::events::starting(obj.id.unwrap_or(0), &obj.routines[r].name);
             // The number of this test for the SingleInstance notes (ADR-066 amendment 7; 0 without notes).
             let test_no = test_begins(scratch, session);
-            // The calls of earlier tests are put back after this test's own are taken apart (`scratch.per_test`).
-            let earlier_calls = session.take_storage_calls();
+            // The calls since the last test ended (the cases of a data-driven source) belong to no test (`scratch.per_test`).
+            scratch.per_test.note_loose(&session.take_storage_calls());
             let test_started = std::time::Instant::now();
             let draws_before = session.inherited_random_draws();
             let carried_before = session.carried_random_draws();
@@ -1351,7 +1351,6 @@ fn run_codeunit_inner(
                 }
             };
             if skipped {
-                session.add_storage_calls(&earlier_calls);
                 keep_skip_marks(hits, &routine.name);
                 skip_ended(session, lowered, scratch, &routine.name);
                 continue;
@@ -1379,24 +1378,22 @@ fn run_codeunit_inner(
             let skipped_hit = began
                 .then(|| skipped_install_hit(&skipped_installs, &touched, Marked))
                 .flatten();
-            let outcome = match hit.and_then(|t| company_open.touched(t, lowered)) {
-                Some(why) => Outcome::NotRun(why),
+            // The tables of the carry this test read or wrote: `leak_hits` and the test's own reads (`scratch.per_test`) take the
+            // same set, and a test the company-open rule refuses adds none to either (as on main).
+            let (outcome, carry_tables) = match hit.and_then(|t| company_open.touched(t, lowered)) {
+                Some(why) => (Outcome::NotRun(why), Default::default()),
                 None => {
-                    if began {
-                        scratch.leak_hits.extend(leak.intersection(&touched));
-                    }
-                    outcome
+                    let tables: std::collections::BTreeSet<u32> = if began {
+                        leak.intersection(&touched).copied().collect()
+                    } else {
+                        Default::default()
+                    };
+                    scratch.leak_hits.extend(tables.iter().copied());
+                    (outcome, tables)
                 }
             };
             session.store_mut().watch(Default::default());
-            let carry_tables = if began {
-                leak.intersection(&touched).copied().collect()
-            } else {
-                Default::default()
-            };
-            scratch
-                .per_test
-                .note_test_calls(session, &name, &earlier_calls, carry_tables);
+            scratch.per_test.note_test_calls(session, &name, carry_tables);
             let hit_time_limit = began && matches!(&outcome, Outcome::NotRun(m) if is_time_limit(m));
             // ADR-083 decisions 1 and 2: the refused steps this test ran after. An earlier test refused before it started
             // or while it ran (or a runner step around it), and install code that did not run to its end and wrote a table
@@ -1782,7 +1779,9 @@ fn ended(
     if scratch.driver.watches_reads() {
         scratch.note_reads(session.take_impact_trace());
     }
-    scratch.calls = session.take_storage_calls();
+    // What no test owns (the handlers after the last test) reaches every test.
+    scratch.per_test.note_loose(&session.take_storage_calls());
+    scratch.calls = scratch.per_test.all_calls();
     session.add_storage_calls(&scratch.calls);
     let out = singles_out(session, execute, scratch.refused_mid_run, scratch.hands_on_none());
     // Notes taken only for the partner login subscribers' SingleInstance globals (`run_codeunit_inner`) are not the lane's.

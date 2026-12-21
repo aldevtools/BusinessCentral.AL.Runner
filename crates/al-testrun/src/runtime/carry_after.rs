@@ -152,7 +152,9 @@ impl<'c> After<'c> {
     /// (`Scratch::per_test`), and a test that comes after a refused one in the same run is refused with it: what the
     /// refused test left of tables, single instances and globals is not BC's, and an earlier test of a run that ran
     /// from the carry as main did gives later tests only what it wrote. A run without per test reads (it did not end)
-    /// is judged whole.
+    /// is judged whole, and so are the calls no test owns (`PerTest::note_loose`). A named call reads only the key it names
+    /// (corpus:"LT AC IsoStorage IsoLevel"/AC_IsoGet_DataScope_Text, session-system/ACIsolatedStorageIsolation.al:21-24 and 51-72:
+    /// a Get of another key finds nothing); a test that makes no call reads none.
     pub(super) fn refused(&self, r: &UnitResult) -> Option<Refused<'_>> {
         let Ok(done) = r.result.as_ref() else {
             return self.refusal(r).map(Refused::All);
@@ -584,6 +586,12 @@ mod tests {
         assert_eq!(outcomes(no_call), [true, true], "no call at all");
         let onrun = run_of(o, seq("A"), &[("T1", none()), ("T2", none())]);
         assert_eq!(outcomes(onrun), [false, false], "OnRun reads A: every test");
+        // The calls no test owns (the cases a data-driven source lists, the handlers after the last test) reach every test.
+        let mut loose = run_of(o, none(), &[("T1", none()), ("T2", none())]);
+        if let Ok(done) = loose.result.as_mut() {
+            done.5.per_test.note_loose(&seq("A"));
+        }
+        assert_eq!(outcomes(loose), [false, false], "a call no test owns reads A: every test");
     }
 
     /// The carry changed named sequences: a later run is refused only when its calls named one of them (corpus
