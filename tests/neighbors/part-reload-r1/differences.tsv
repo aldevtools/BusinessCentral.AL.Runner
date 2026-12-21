@@ -109,3 +109,5 @@ RR S9 Views::S9_Filter_MODALL_Read	ASSUMED host-validate-writes-part-rows,ran-af
 RR S9 Views::S9_Filter_MOD_B02_NoRead	ASSUMED host-validate-writes-part-rows,ran-after-refused-step (no-open-probe:PartReloadR1)
 RR S9 Views::S9_Filter_MOD_B02_Read	ASSUMED host-validate-writes-part-rows,ran-after-refused-step (no-open-probe:PartReloadR1)
 RR S9 Views::S9_Filter_Z_Read	ASSUMED ran-after-refused-step (no-open-probe:PartReloadR1)
+RR S1 Counts::S1_N20_ModAll_Read	ASSUMED ran-after-refused-step (no-open-probe:PartReloadR1)
+RR S1 Counts::S1_N60_ModAll_Read	ASSUMED ran-after-refused-step (no-open-probe:PartReloadR1)
