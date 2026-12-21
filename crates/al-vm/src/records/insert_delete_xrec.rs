@@ -412,7 +412,7 @@ impl LiveCall {
     /// A new xRec of the call for `rec`: the fields and xRec's filters at the call, Rec's other state.
     fn xrec(&self, rec: &Rec) -> Rec {
         let x = Session::xrec_handle(rec, self.fields.clone());
-        x.borrow_mut().filters = self.xfilters.clone();
+        x.borrow_mut().filters = self.xfilters.clone().into();
         x
     }
 }
@@ -612,7 +612,7 @@ pub(super) fn entered_view(r: &RecordState, caller: &RecordState) -> EnteredView
         crate::records::same_filters(&r.filters, &caller.filters),
     ) {
         (true, true) => EnteredView::Callers,
-        (true, false) => EnteredView::OtherFilters(r.filters.clone()),
+        (true, false) => EnteredView::OtherFilters(r.filters.to_vec()),
         (false, _) => EnteredView::Other,
     }
 }
@@ -763,7 +763,7 @@ impl Session {
             fields: rec.borrow().fields.to_vec(),
             view: XrecView::of(&rec.borrow()),
             xview,
-            xfilters,
+            xfilters: xfilters.to_vec(),
             app_table: !microsoft,
             after_whole_write: rec.borrow().fields_from_other,
             touched,
@@ -813,7 +813,7 @@ impl Session {
     /// (XRecPartialDepTests.al header: one, none, some or all six give the same xRec). Main served the xRec of these
     /// placements; outside them the extensions' order rests on `same-app-table-ext-order-by-id` where code names xRec
     /// ([`Self::run_insert_delete_ext_trigger`]).
-    fn placement_pinned(&self, t: &TableDef) -> bool {
+    pub(super) fn placement_pinned(&self, t: &TableDef) -> bool {
         let table = t.object as usize;
         let objects = &self.engine.program.objects;
         let role = |app: u32| app_role(&self.engine.program, app);
@@ -1106,7 +1106,7 @@ impl Session {
             _ => ExtRowCopy::No,
         };
         CallScope::Row(RowCopy {
-            filters: c.filters.clone(),
+            filters: c.filters.to_vec(),
             caller,
             inherited_view,
             own_trigger: !left && (self.microsoft_table(table) || own_measured),
@@ -1240,7 +1240,13 @@ impl Session {
                 self.xrec_operation.note_delete_all_row_xrec();
             }
             self.ext_xrec_triggers += 1;
-            let ran = self.run_trigger(o, r, rec, Some(&x));
+            // A trigger that only wrote what it read of the xRec into a SingleInstance codeunit hands the mark to that
+            // instance (`xrec_written.rs`).
+            let ran = if measured && live.xrec_named {
+                self.follow_xrec_marks(rec, |s| s.run_trigger(o, r, rec, Some(&x)))
+            } else {
+                self.run_trigger(o, r, rec, Some(&x))
+            };
             self.ext_xrec_triggers -= 1;
             ran?;
             if measured && !Self::xrec_as_given(live, &x) {

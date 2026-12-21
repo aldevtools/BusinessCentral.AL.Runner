@@ -2146,16 +2146,20 @@ codeunit 50000 T {{ Subtype = Test;
         (&Outcome::Pass, true),
         "28.5 E header: {o:?}"
     );
-    // The logo's own Media row: a column the probe does not observe refuses.
+    // The logo's own Media row: its other columns are the blank row (corpus UsAppLogoJpegSizes.al "Columns (asserted)").
     let o = run_over_system_as(
         Some("29.0"),
         MAIN_ID,
         g(),
         None,
-        &main("Id", "if Media.Description <> '' then Error('d');"),
+        &main(
+            "Id",
+            "if Media.Description <> '' then Error('d'); if Media.\"File Name\" <> '' then Error('f');",
+        ),
     );
-    assert!(
-        matches!(&o[0].1, Outcome::NotRun(why) if why.contains("Description")),
+    assert_eq!(
+        (&o[0].1, &o[0].2[..]),
+        (&Outcome::Pass, &assumed[..]),
         "G Description: {o:?}"
     );
 }

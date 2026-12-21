@@ -287,6 +287,7 @@ impl Session {
                 self.fresh_page_for_held_reopen(method, st);
                 let st = st_of(st).clone();
                 Self::note_page_code_call(&st, method);
+                let step = self.begin_hand_on_step(&st, method.method(), None, args);
                 self.refuse_held_part_page_method(&st, method)?;
                 self.pending_add_in_reread(&st, method.method())?;
                 self.factbox_line_call(method, &st, None, args)?;
@@ -303,6 +304,7 @@ impl Session {
                     })
                 });
                 self.test_call_ended(method, &st, &moved);
+                self.end_hand_on_step(&st, step, &moved);
                 let moved = self.lookup_move_stopped(&st, carried, moved)?;
                 self.lookup_move_refresh_after(&st, &moved)?;
                 Ok(moved)
@@ -310,6 +312,7 @@ impl Session {
             Some(Value::TestControl(c)) => {
                 let c = control_of(c).clone();
                 let page = c.page.clone();
+                let step = self.begin_hand_on_step(&page, method.method(), Some(&c.target), args);
                 self.pending_add_in_reread(&page, method.method())?;
                 self.factbox_line_call(method, &page, Some(&c.target), args)?;
                 page.borrow_mut().saved_by_update = false;
@@ -322,6 +325,7 @@ impl Session {
                     })
                 });
                 self.test_call_ended(method, &page, &result);
+                self.end_hand_on_step(&page, step, &result);
                 Self::factbox_line_after_set_value(method, &page, &result);
                 let result = self.refuse_error_after_found_row_save(&page, result);
                 if method == PageOp::TestFieldSetValue {
@@ -1329,7 +1333,7 @@ impl Session {
                 self.require_open(st)?;
                 // CurrPage.Update() without an argument saves (the parameter defaults to true).
                 let save = (method == PageOp::PageSaveRecord) || !matches!(args.first(), Some(Value::Boolean(false)));
-                Self::note_currpage_save(st, method == PageOp::PageSaveRecord, save);
+                self.note_currpage_save(st, method == PageOp::PageSaveRecord, save);
                 if !(method == PageOp::PageSaveRecord) {
                     self.ask_update_refresh(st, save, args.first())?;
                 }
