@@ -1,6 +1,6 @@
 //! Editable() of a field of a part whose host Card says `Editable = false`: it reads No, whatever binds it (al-runner
-//! issue 10726). Entry: `read_only_host_part_field`, asked by `TestField.Editable()` (`controls.rs`) before
-//! `part_field_gate`.
+//! issue 10726). Entry: `read_only_host_part_field`, asked by `part_field_editable` (`factbox_part_editable.rs`) after
+//! `factbox_field_editable` and before `part_field_gate`.
 //!
 //! Probe corpus PR 2204 (merged on corpus master as c2be727, not in the pin yet),
 //! tests/al-language/pages/parts/ReadOnlyHostPartCells.al, codeunit 80792 "LT RHP Tests" (assumption
@@ -112,7 +112,7 @@ impl Session {
         else {
             return Ok(false);
         };
-        if !self.says_editable_false(&host) || !self.read_only_host_part_shape(&host, st, idx) {
+        if !self.says_editable_false(&host) || !self.read_only_host_part_shape(&host, part, st, idx) {
             return Ok(false);
         }
         // A field of Rec or a page variable, or an element of a page array of a type probe corpus PR 2144 measured as its
@@ -136,12 +136,17 @@ impl Session {
     /// The host, part and control facts the cells hold fixed: a field control of a ListPart or a CardPart that is not in
     /// lookup mode, shown by a Card that is no part and not in lookup mode; the page properties of both as the cells had
     /// them; `CurrPage.Editable` assigned only as measured; no page extension of either (so no control one adds).
-    fn read_only_host_part_shape(&self, host: &St, st: &St, idx: usize) -> bool {
+    fn read_only_host_part_shape(&self, host: &St, part: usize, st: &St, idx: usize) -> bool {
         let engine = self.engine();
+        let part_control = &page_of(&engine, host).controls[part];
         let control = &page_of(&engine, st).controls[idx];
         let facts = &engine.object_facts;
         let (h, s) = (host.borrow(), st.borrow());
+        let link_measured = part_control.part_link.as_ref().is_none_or(|l| {
+            l.view.is_none() && l.provider.is_none() && l.entries.iter().all(|e| matches!(e, ir::LinkEntry::Field(..)))
+        });
         control.kind == ir::ControlKind::Field
+            && link_measured
             && h.host.is_none()
             && !h.lookup
             && !s.lookup
@@ -164,7 +169,9 @@ impl Session {
             let controls = &page_of(&engine, st).controls;
             let mut parent = controls[idx].parent;
             while let Some(p) = parent {
-                if !controls[p].props.is_empty() {
+                if !controls[p].props.is_empty()
+                    || !matches!(controls[p].kind, ir::ControlKind::Group | ir::ControlKind::Repeater)
+                {
                     return Ok(false);
                 }
                 parent = controls[p].parent;

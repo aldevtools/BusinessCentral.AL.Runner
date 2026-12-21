@@ -1266,8 +1266,7 @@ impl Session {
     /// The built-in Edit or View action switches the open page to `mode`; the parts follow the host (corpus
     /// corpus:"CER Tests": Part_HostOpenEdit_ThenViewAction).
     pub(super) fn switch_mode(&mut self, st: &St, mode: PageMode) -> Result<Value, Signal> {
-        st.borrow_mut().mode = mode;
-        st.borrow_mut().mode_switched_since_open = true;
+        st.borrow_mut().switch_mode_to(mode);
         self.set_part_modes(st, mode);
         Ok(Value::Null)
     }
@@ -1313,17 +1312,24 @@ impl Session {
         Ok(())
     }
 
-    /// `TestField.Editable()`: a field of a part whose host Card says `Editable = false` reads No (`read_only_host_part`);
-    /// otherwise a field of a part also answers what its part control says (`part_field_gate`); else the control's own answer.
+    /// `TestField.Editable()`: a field of a part also answers what the FactBoxes area (`factbox_part_editable`), a host
+    /// Card that says `Editable = false` (`read_only_host_part`) and its part control (`part_field_gate`) say; else the
+    /// control's own answer.
     fn test_control_editable(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
-        if self.read_only_host_part_field(st, idx)? {
-            return Ok(Value::Boolean(false));
-        }
-        Ok(Value::Boolean(match self.part_field_gate(st, idx, true)? {
+        Ok(Value::Boolean(match self.part_field_editable(st, idx)? {
             Some(b) => b,
             None if self.read_only_expression_control(st, idx) => false,
             None => self.control_editable(st, idx)?,
         }))
+    }
+
+    fn assign_control_value(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
+        self.refresh_host_before_set_value(st, idx, PageMethod::Value)?;
+        let before = self.has_source(st).then(|| self.page_rec(st).borrow().fields.clone());
+        let r = self.control_set_value(st, idx, args)?;
+        self.resync_parts_linked_by(st, idx, before.as_deref())?;
+        self.refresh_host_after_part_edit(st)?;
+        Ok(r)
     }
 
     pub(super) fn test_control_op(
@@ -1583,13 +1589,7 @@ impl Session {
             // `Ctl.Value := x` is the setter form of the property, and does what SetValue does
             // (corpus:"Probe Test Page Forms"/Value_AssignOnEditableField_VersusSetValue: OnValidate runs with the assigned text).
             PageMethod::Value if !args.is_empty() && self.in_cue_group(st, idx) => Ok(Value::Null),
-            PageMethod::Value if !args.is_empty() => {
-                let before = self.has_source(st).then(|| self.page_rec(st).borrow().fields.clone());
-                let r = self.control_set_value(st, idx, args)?;
-                self.resync_parts_linked_by(st, idx, before.as_deref())?;
-                self.refresh_host_after_part_edit(st)?;
-                Ok(r)
-            }
+            PageMethod::Value if !args.is_empty() => self.assign_control_value(st, idx, args),
             PageMethod::Value => {
                 if self.value_reads_blank(st, idx) || self.reads_blank_without_row(st, idx) {
                     return Ok(Value::Text(String::new().into()));
@@ -1677,7 +1677,7 @@ impl Session {
                         }
                         let values = &engine.program.objects[id as usize].enum_values;
                         match &allowed {
-                            None => values.iter().map(|(v, _)| *v).collect(),
+                            None => self.enum_options(id, args.first()),
                             Some(list) => match allowed_enum_values(list, values) {
                                 Some(v) => v,
                                 None => {
@@ -2307,6 +2307,7 @@ impl Session {
     fn cancel_reads(&mut self, st: &St) -> Result<(), Signal> {
         self.cancel_reads_card_row(st)?;
         self.cancel_refinds_static_lookup_row(st)?;
+        self.static_lookup_list_cancel_reads(st)?;
         self.no_source_lookup_cancel_reads(st)
     }
 

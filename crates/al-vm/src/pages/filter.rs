@@ -254,7 +254,7 @@ impl Session {
             s.cursor = Cursor::None;
             s.draft = false;
             s.dirty = false;
-            s.window = Vec::new();
+            s.window = Default::default();
             s.focus = None;
             s.focus_in_row = false;
         }

@@ -1,0 +1,153 @@
+//! A Modify after a failed guarded Insert whose target row was sent in one insert batch with a later row (al-runner issue 10598).
+//! Entry: `Session::followed_target`, asked first by `version_entry.rs` `version_after_table_write`. Which rows those are is
+//! known to `insert_buffer.rs` alone (`FollowedBatch`).
+//!
+//! The target is the row that has the buffer's key at the Modify. With a buffer whose row version is below the target's the rule is, in
+//! this order:
+//! 1. the transaction holds a LockTable of the table in the session's company at the Modify: written. A Commit ends the lock;
+//! 2. the target was sent in one batch with a later row, and not changed since: DB:RecordChanged. A ModifyAll that BC runs as one
+//!    statement, the Rename of a row that the target relates to and a Modify that changes nothing are no change; a Modify, a Rename, a
+//!    ModifyAll that runs triggers or subscribers, a trigger's Modify and a trigger that replaces it with a new row are one;
+//! 3. otherwise the rule of `version_entry.rs`, also for step 1 when the target is no such row.
+//!
+//! How the version came to the buffer, how many Inserts failed before and what ran since the failure does not matter. Corpus PRs 2275, 2285,
+//! 2293, 2314, 2315, 2316, 2325, 2327 and 2331 (aldevtools/BusinessCentral.AL.Language.Tests, open; record/crud/FailedInsert*.al, "the cells") measure
+//! it. The rule is served through the assumption `failed-insert-target-batched`. A shape that no cell has ([`Session::followed_without_cell`]) keeps
+//! the answer of step 3, also through that assumption.
+
+use super::insert_buffer::FollowedBatch;
+use super::*;
+use crate::state::UnpinnedLock;
+use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::failed_insert::FailedInsert;
+use al_builtins::value::{HeldVersion, VersionHow, VersionVia};
+use al_data::Store;
+
+impl Session {
+    /// The Modify of `rec` after its failed Insert `failed`, with a row version below that of `stored`, the stored row before the
+    /// triggers of the Modify ran. `Ok(false)`: the target is no followed row, or no read or write of the buffer gave it its
+    /// version; the rule of `version_after_table_write` decides. `Ok(true)`: written. An error: raised, or refused.
+    pub(crate) fn followed_target(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        failed: &FailedInsert,
+        stored: &[Value],
+    ) -> Result<bool, Signal> {
+        let company = rec.borrow().company.clone();
+        let theirs = crate::version_entry::row_version(t, stored);
+        let Some(target) = self.tx.followed.of(t.object, &company, theirs) else {
+            return Ok(false);
+        };
+        let Some(held) = held_version(rec, failed.version) else {
+            return Ok(false);
+        };
+        // The buffer of an Insert of the same batch shows the version of the batch's last row after the send
+        // (session-system/row-version-writes/RowVersionBulkFlush.al:26 of corpus PR 1831), so on BC it is not below the target's.
+        // With a doubt it is not certain that it was one batch.
+        let own_insert = (held.source.how, held.via) == (VersionHow::OwnInsert, VersionVia::Own);
+        if !target.doubt && failed.version >= target.first && own_insert {
+            return Ok(false);
+        }
+        // A trigger or subscriber of this Modify that changed the target makes it a row of the older rule (T3, T6 of corpus PR 2314, E6, E12
+        // of corpus PR 2325, G8, G9 of corpus PR 2327). After its ModifyAll the target is still followed (G10). One that
+        // deletes it leaves no row to modify (E1 of corpus PR 2331). One that deletes it and inserts another row with its key changed it
+        // too, also when the new row is followed in its own right: no cell has that, and the older rule answers.
+        if !self.same_target(t, rec, stored)? || self.followed_without_cell(t, rec, &held, &target)? {
+            assume(Assumption::FailedInsertTargetBatched);
+            return Ok(false);
+        }
+        assume(Assumption::FailedInsertTargetBatched);
+        if self.holds_lock_table(t) {
+            return Ok(true);
+        }
+        Err(Self::row_just_updated())
+    }
+
+    /// Whether a Modify(true) after a failed Insert through a Find buffer of a committed row goes on to
+    /// `version_after_table_write`: with a followed target, and with one that was the last row of its batch when the table has no
+    /// triggers, the transaction holds no lock, and nothing was written or committed between the read and the failed Insert (I2,
+    /// I5, L2). `theirs`: the stored row's version.
+    pub(crate) fn serves_committed_find(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        failed: &FailedInsert,
+        theirs: i64,
+    ) -> Result<bool, Signal> {
+        let company = rec.borrow().company.clone();
+        let Some(target) = self.tx.followed.batch(t.object, &company, theirs) else {
+            return Ok(false);
+        };
+        let Some(held) = held_version(rec, failed.version) else {
+            return Ok(false);
+        };
+        let last = theirs == target.last;
+        let at_read = (held.source.commits, held.source.writes[0]);
+        let locked = self.holds_lock_table(t)
+            || matches!(
+                self.tx.open.locks.lock_unpinned,
+                Some(UnpinnedLock::Other(_) | UnpinnedLock::RecordRefReadIsolation)
+            );
+        let measured = company.is_none() && !locked && at_read == (failed.commits, failed.writes);
+        if last && (!measured || self.write_hooks(t)?) {
+            return Ok(false);
+        }
+        if self.followed_without_cell(t, rec, &held, &target)? {
+            return Ok(false);
+        }
+        if last {
+            assume(Assumption::FailedInsertTargetBatched);
+        }
+        Ok(true)
+    }
+
+    /// Whether the open transaction holds a LockTable of `t` in the session's company, through a Record or a RecordRef (F2 of corpus PR
+    /// 2315). One of another table or in another company does not count (Z5, Z5b, Z6, Z6b and Z6r of corpus PR 2325).
+    fn holds_lock_table(&self, t: &TableDef) -> bool {
+        (self.tx.open.locked_tables.iter()).any(|l| l.table == t.object && l.company.is_none())
+    }
+
+    /// Whether the stored row that has the key of `rec` now is the row `before` was, unchanged for this rule: it has the same row version,
+    /// or the version a write gave it that left it followed ([`super::insert_buffer::FollowedRows::kept`]) with the same SystemId. A row inserted under its key
+    /// since is another row (al-runner issue 10598).
+    fn same_target(&self, t: &TableDef, rec: &Rec, before: &[Value]) -> Result<bool, Signal> {
+        let cx = self.cx_for(rec, t)?;
+        let key = Self::sql_key(rec, t, &rec.borrow().fields);
+        let row = (self.store.get(&cx, t, &key)).map_err(|e| Signal::unsupported(format!("{e}")))?;
+        let Some(row) = row else {
+            return Ok(false);
+        };
+        let now = crate::version_entry::row_version(t, &row);
+        if now == crate::version_entry::row_version(t, before) {
+            return Ok(true);
+        }
+        let id = t.fields.iter().position(|f| f.id == 2_000_000_000);
+        let same_id = id.is_none_or(|i| Self::same_values(&row[i..=i], &before[i..=i]));
+        Ok(same_id && self.tx.followed.kept(t.object, &rec.borrow().company, now))
+    }
+
+    /// Whether no cell has the Modify of `rec`, whose row version `held` describes, with a target of the batch `target`, for a reason that
+    /// could change BC's answer: it is not certain that BC sent the batch so ([`FollowedBatch::doubt`]); the buffer is in another company than
+    /// the row that gave it its version, or the table is locked while it has the rows of another company; a global trigger may change
+    /// how BC sends the rows. The buffer's own Insert, Modify or Rename is no such reason (W1 to W3 of corpus PR 2327, O1 and O2 of corpus
+    /// PR 2331).
+    fn followed_without_cell(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        held: &HeldVersion,
+        target: &FollowedBatch,
+    ) -> Result<bool, Signal> {
+        let company = rec.borrow().company.clone();
+        let locked = self.tx.open.locked_tables.iter().any(|l| l.table == t.object);
+        let other_company = held.source.company != company || (company.is_some() && locked);
+        Ok(target.doubt || other_company || self.global_write_trigger(t)?)
+    }
+}
+
+/// What `rec` holds of the row version `mine`, when a read or write of the buffer, or of the one it was copied from, gave it.
+fn held_version(rec: &Rec, mine: i64) -> Option<HeldVersion> {
+    let r = rec.borrow();
+    (r.version_entry.0.clone()).filter(|h| h.source.version == mine)
+}

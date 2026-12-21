@@ -1,0 +1,1 @@
+Tooling only: the must-not-compile report in al-test-cli compares the first error code (ADR-009 Amendment 1); no AL program runs differently.
