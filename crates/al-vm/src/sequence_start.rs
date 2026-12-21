@@ -491,8 +491,8 @@ impl Session {
     }
 
     /// The counted calls so far ([`Session::storage_calls`]), taken out: the count starts from zero. A caller that wants a
-    /// stretch of a run apart (al-testrun `run.rs`: one test) takes the calls before it and puts them back with
-    /// [`Session::add_storage_calls`] after it.
+    /// stretch of a run apart (al-testrun `run.rs`: one test, `PerTest`) takes the calls before it and keeps them apart;
+    /// it puts the union back once, with [`Session::add_storage_calls`], when the codeunit ends.
     pub fn take_storage_calls(&mut self) -> crate::StorageCalls {
         crate::StorageCalls {
             kinds: std::mem::replace(&mut self.access_notes.storage_calls, StorageKinds::NONE),

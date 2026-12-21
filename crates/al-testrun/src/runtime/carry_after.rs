@@ -153,8 +153,8 @@ impl<'c> After<'c> {
     /// refused test left of tables, single instances and globals is not BC's, and an earlier test of a run that ran
     /// from the carry as main did gives later tests only what it wrote. A run without per test reads (it did not end)
     /// is judged whole, and so are the calls no test owns (`PerTest::note_loose`). A named call reads only the key it names
-    /// (corpus:"LT AC IsoStorage IsoLevel"/AC_IsoGet_DataScope_Text, session-system/ACIsolatedStorageIsolation.al:21-24 and 51-72:
-    /// a Get of another key finds nothing); a test that makes no call reads none.
+    /// (corpus:"LT AC IsoStorage IsoLevel"/AC_IsoGet_DataScope_Text, session-system/ACIsolatedStorageIsolation.al:51-52 and :72:
+    /// the Get of the key ac_missing, which the test never set, finds nothing); a test that makes no call reads none.
     pub(super) fn refused(&self, r: &UnitResult) -> Option<Refused<'_>> {
         let Ok(done) = r.result.as_ref() else {
             return self.refusal(r).map(Refused::All);
