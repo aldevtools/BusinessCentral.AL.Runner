@@ -12,15 +12,21 @@
 //! the file shows the order (a user's assigned plans); a property no statement set reads only where the file shows its
 //! default (a new UserInfo). Case-insensitive matches compare ASCII text; any other difference refuses.
 //!
-//! State: a class instance holds one slot per property of its [`Class`]; a collection holds `[Integer(flags), item...]`;
-//! the mock holds the `M_*` slots.
+//! State: a class instance holds one slot per property of its [`Class`]; the mock holds the `M_*` slots; a collection
+//! holds `[Integer(flags), Integer(version), Integer(stamp), deps, item...]` (see "Collections").
+//!
+//! Collections. The lists the mock and the class instances keep (roots) change only through [`add_item`], which moves
+//! their version on. Every read hands out a view: a copy of the items that remembers the versions of the roots it was
+//! copied from. [`fresh`] is the one check: a view whose roots changed since it was made refuses at its next use (a
+//! `foreach` step or an `Add`), because whether BC's collection is live, a copy or fails with "Collection was modified"
+//! is not measured; a view of roots that did not change stays served. A read never writes: the lists a new UserInfo does
+//! not set (`Roles`, `Groups`) exist from the start, flagged [`UNSET`], and the property read refuses while it is set.
 
-use super::generic_dictionary::enumerator;
 use super::registry::{MemberFn, MemberKind, Pin, RegistryMember, RegistryType};
 use super::server_classes::{member, no_args};
 use crate::Session;
 use al_builtins::dotnet_sigs::{
-    GRAPH_LIST, GROUP_INFO, MOCK_GRAPH_QUERY, ROLE_INFO, SERVICE_PLAN_INFO, SKU_INFO, USER_INFO,
+    GRAPH_LIST, GRAPH_LIST_ENUMERATOR, GROUP_INFO, MOCK_GRAPH_QUERY, ROLE_INFO, SERVICE_PLAN_INFO, SKU_INFO, USER_INFO,
 };
 use al_builtins::native::{Signal, raise, unsupported};
 use al_builtins::value::{DotNetKind, DotNetObject, Value};
@@ -53,9 +59,20 @@ enum Kind {
     List(i32),
 }
 
-/// Collection flags: `Add` is served / more than one item walks.
+/// Collection flags: `Add` is served / more than one item walks / the property was never set (a read refuses until the
+/// first `Add`).
 const ADDABLE: i32 = 1;
 const ORDERED: i32 = 2;
+const UNSET: i32 = 4;
+
+// The slots of a collection.
+const L_FLAGS: usize = 0;
+const L_VERSION: usize = 1;
+/// The sum of the versions of the roots a view was copied from, when it was copied.
+const L_STAMP: usize = 2;
+/// The roots a view was copied from (a collection of them); null in a root.
+const L_DEPS: usize = 3;
+const L_ITEMS: usize = 4;
 
 struct Prop {
     name: &'static str,
@@ -184,44 +201,119 @@ fn same(a: &Value, b: &Value) -> bool {
     matches!((a, b), (Value::DotNet(x), Value::DotNet(y)) if Rc::ptr_eq(x, y))
 }
 
+/// A root: a list that holds its items.
 fn new_list(items: Vec<Value>, flags: i32) -> Value {
-    let mut st = vec![Value::Integer(flags)];
+    list_object(flags, Value::Null, 0, items)
+}
+
+fn list_object(flags: i32, deps: Value, stamp: i32, items: Vec<Value>) -> Value {
+    let mut st = vec![Value::Integer(flags), Value::Integer(0), Value::Integer(stamp), deps];
     st.extend(items);
     object(GRAPH_LIST, st)
 }
 
+fn slot_of(list: &Value, i: usize) -> Option<Value> {
+    match list {
+        Value::DotNet(o) => internal(o, GRAPH_LIST).map(|s| s.borrow()[i].clone()),
+        _ => None,
+    }
+}
+
+fn int_of(list: &Value, i: usize) -> i32 {
+    match slot_of(list, i) {
+        Some(Value::Integer(n)) => n,
+        _ => 0,
+    }
+}
+
 fn items(list: &Value) -> Vec<Value> {
     match list {
-        Value::DotNet(o) => internal(o, GRAPH_LIST).map_or_else(Vec::new, |s| s.borrow()[1..].to_vec()),
+        Value::DotNet(o) => internal(o, GRAPH_LIST).map_or_else(Vec::new, |s| s.borrow()[L_ITEMS..].to_vec()),
         _ => Vec::new(),
     }
 }
 
-fn push(list: &Value, item: Value) {
-    if let Value::DotNet(o) = list {
-        state(o, GRAPH_LIST).borrow_mut().push(item);
+/// A view: a copy of `items` that remembers the versions of the `roots` it was copied from.
+fn view(roots: Vec<Value>, items: Vec<Value>, flags: i32) -> Value {
+    let stamp = roots.iter().map(|r| int_of(r, L_VERSION)).sum();
+    list_object(flags, new_list(roots, 0), stamp, items)
+}
+
+/// The view of one root that a read of it hands out.
+fn view_of(root: &Value) -> Value {
+    view(vec![root.clone()], items(root), int_of(root, L_FLAGS) & !UNSET)
+}
+
+/// The one staleness check: a view refuses once a root it was copied from changed (a root has none and always passes).
+fn fresh(list: &Rc<DotNetObject>) -> Result<(), Signal> {
+    let st = state(list, GRAPH_LIST).borrow();
+    let now: i32 = items(&st[L_DEPS]).iter().map(|r| int_of(r, L_VERSION)).sum();
+    if matches!(st[L_STAMP], Value::Integer(stamp) if stamp == now) {
+        Ok(())
+    } else {
+        unsupported("a collection of the in-memory Graph used after its source changed (live, copy or error is not pinned)")
     }
 }
 
-/// `foreach` over a collection of the mock: a snapshot in order. More than one item walks only where the order is pinned.
-pub(super) fn foreach_start(o: &DotNetObject) -> Option<Result<Value, Signal>> {
-    let st = internal(o, GRAPH_LIST)?.borrow();
-    let Value::Integer(flags) = st[0] else { return None };
-    if st.len() > 2 && flags & ORDERED == 0 {
+/// `Add` to a root, the only write to a collection. The version moves on, which makes every view of it stale. An object
+/// the list holds already refuses (not pinned).
+fn add_item(root: &Value, item: Value) -> Result<(), Signal> {
+    if items(root).iter().any(|i| same(i, &item)) {
+        return unsupported("Add of an object the collection of the in-memory Graph already holds (not pinned)");
+    }
+    let Value::DotNet(o) = root else {
+        unreachable!("a root is a collection")
+    };
+    let (version, flags) = (int_of(root, L_VERSION), int_of(root, L_FLAGS));
+    let mut st = state(o, GRAPH_LIST).borrow_mut();
+    st.push(item);
+    st[L_VERSION] = Value::Integer(version + 1);
+    st[L_FLAGS] = Value::Integer(flags & !UNSET);
+    Ok(())
+}
+
+/// `foreach` over a collection of the mock: the walk steps through its items in order. More than one item walks only
+/// where the order is pinned.
+pub(super) fn foreach_start(o: &Rc<DotNetObject>) -> Option<Result<Value, Signal>> {
+    internal(o, GRAPH_LIST)?;
+    let list = Value::DotNet(o.clone());
+    if let Err(e) = fresh(o) {
+        return Some(Err(e));
+    }
+    if items(&list).len() > 1 && int_of(&list, L_FLAGS) & ORDERED == 0 {
         return Some(unsupported(
             "foreach over a collection of the in-memory Graph with more than one item (the order is pinned only for a user's assigned plans)",
         ));
     }
-    Some(Ok(enumerator(st[1..].to_vec())))
+    Some(Ok(object(GRAPH_LIST_ENUMERATOR, vec![Value::Integer(0), list])))
 }
 
-/// `Add(plan)` of a SkuInfo's `ServicePlans` (corpus Y58MockGraphQuery.al:374-408).
+/// The next item of a walk [`foreach_start`] began: `None` if `o` is no such walk, `Some(Ok(None))` when it ends. Each step
+/// checks the collection ([`fresh`]), the last one too.
+pub(crate) fn foreach_next(o: &DotNetObject) -> Option<Result<Option<Value>, Signal>> {
+    let walk = internal(o, GRAPH_LIST_ENUMERATOR)?;
+    let (Value::Integer(at), Value::DotNet(list)) = (walk.borrow()[0].clone(), walk.borrow()[1].clone()) else {
+        return Some(Ok(None));
+    };
+    if let Err(e) = fresh(&list) {
+        return Some(Err(e));
+    }
+    let next = items(&Value::DotNet(list)).get(at as usize).cloned();
+    if next.is_some() {
+        walk.borrow_mut()[0] = Value::Integer(at + 1);
+    }
+    Some(Ok(next))
+}
+
+/// `Add(plan)` of a SkuInfo's `ServicePlans` (corpus Y58MockGraphQuery.al:374-408), on the view `ServicePlans()` handed out.
 fn list_add(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
     let this = this_object(this, GRAPH_LIST, "Add")?;
-    let flags = matches!(state(this, GRAPH_LIST).borrow()[0], Value::Integer(f) if f & ADDABLE != 0);
-    match args {
-        [plan] if flags && object_of(plan, SERVICE_PLAN_INFO).is_some() => {
-            push(&Value::DotNet(this.clone()), plan.clone());
+    fresh(this)?;
+    let list = Value::DotNet(this.clone());
+    let roots = items(&slot_of(&list, L_DEPS).expect("a collection"));
+    match (args, roots.as_slice()) {
+        ([plan], [root]) if int_of(&list, L_FLAGS) & ADDABLE != 0 && object_of(plan, SERVICE_PLAN_INFO).is_some() => {
+            add_item(root, plan.clone())?;
             Ok(Value::Null)
         }
         _ => unsupported(
@@ -235,14 +327,20 @@ fn construct<const C: usize>(_: &mut Session, _: Option<&Rc<DotNetObject>>, args
     no_args(args, class.clr)?;
     let slots = (class.props.iter())
         .map(|p| match (p.empty_at_new, p.kind) {
-            (false, _) => Value::Null,
+            (empty, Kind::List(flags)) => new_list(Vec::new(), if empty { flags } else { flags | UNSET }),
+            (false, _) | (true, Kind::Guid) => Value::Null,
             (true, Kind::Text) => Value::Text(String::new().into()),
             (true, Kind::Bool) => Value::Boolean(false),
-            (true, Kind::List(flags)) => new_list(Vec::new(), flags),
-            (true, Kind::Guid) => Value::Null,
         })
         .collect();
     Ok(object(class.clr, slots))
+}
+
+fn unset(class: &Class, prop: &Prop) -> Result<Value, Signal> {
+    unsupported(format!(
+        "DotNet {}.{} read before any statement set it (only a new UserInfo's defaults are pinned)",
+        class.clr, prop.name
+    ))
 }
 
 fn prop_get<const C: usize, const I: usize>(
@@ -253,12 +351,17 @@ fn prop_get<const C: usize, const I: usize>(
     let (class, prop) = (&CLASSES[C], &CLASSES[C].props[I]);
     no_args(args, prop.name)?;
     let this = this_object(this, class.clr, prop.name)?;
-    match &state(this, class.clr).borrow()[I] {
-        Value::Null => unsupported(format!(
-            "DotNet {}.{} read before any statement set it (only a new UserInfo's defaults are pinned)",
-            class.clr, prop.name
-        )),
-        v => Ok(v.clone()),
+    let v = state(this, class.clr).borrow()[I].clone();
+    match v {
+        Value::Null => unset(class, prop),
+        list if matches!(prop.kind, Kind::List(_)) => {
+            if int_of(&list, L_FLAGS) & UNSET != 0 {
+                unset(class, prop)
+            } else {
+                Ok(view_of(&list))
+            }
+        }
+        v => Ok(v),
     }
 }
 
@@ -458,15 +561,12 @@ fn held(list: &Value, v: &Value, what: &str) -> Result<(), Signal> {
     }
 }
 
-fn user_list(user: &Value, i: usize, flags: i32) -> Value {
+/// The root collection in slot `i` of a UserInfo the mock holds.
+fn user_root(user: &Value, i: usize) -> Value {
     let Value::DotNet(o) = user else {
         unreachable!("held by the mock")
     };
-    let mut st = state(o, USER_INFO).borrow_mut();
-    if matches!(st[i], Value::Null) {
-        st[i] = new_list(Vec::new(), flags);
-    }
-    st[i].clone()
+    state(o, USER_INFO).borrow()[i].clone()
 }
 
 pub(super) fn assigned_plans(mock: &Rc<DotNetObject>, args: Args) -> Result<Value, Signal> {
@@ -474,17 +574,17 @@ pub(super) fn assigned_plans(mock: &Rc<DotNetObject>, args: Args) -> Result<Valu
         return unsupported("GetUserAssignedPlans with arguments other than one UserInfo (not pinned)");
     };
     held(&slot(mock, M_USERS), user, "GetUserAssignedPlans of a user")?;
-    Ok(new_list(items(&user_list(user, U_PLANS, ORDERED)), ORDERED))
+    Ok(view_of(&user_root(user, U_PLANS)))
 }
 
 pub(super) fn directory_roles(mock: &Rc<DotNetObject>, args: Args) -> Result<Value, Signal> {
     no_args(args, "GetDirectoryRoles")?;
-    Ok(new_list(items(&slot(mock, M_ROLES)), 0))
+    Ok(view_of(&slot(mock, M_ROLES)))
 }
 
 pub(super) fn subscribed_skus(mock: &Rc<DotNetObject>, args: Args) -> Result<Value, Signal> {
     no_args(args, "GetDirectorySubscribedSkus")?;
-    Ok(new_list(items(&slot(mock, M_SKUS)), 0))
+    Ok(view_of(&slot(mock, M_SKUS)))
 }
 
 pub(super) fn m365_enabled(mock: &Rc<DotNetObject>, args: Args) -> Result<Value, Signal> {
@@ -542,10 +642,16 @@ pub(super) fn group_members(mock: &Rc<DotNetObject>, args: Args) -> Result<Value
         groups_where(mock, text_arg(args, "GetGroupMembers")?, G_DISPLAY_NAME)?,
         "GetGroupMembers",
     )?;
-    let members = (items(&slot(mock, M_USERS)).into_iter())
-        .filter(|u| items(&user_list(u, U_GROUPS, 0)).iter().any(|g| same(g, &group)))
+    let users = slot(mock, M_USERS);
+    let held = items(&users);
+    let members = (held.iter())
+        .filter(|u| items(&user_root(u, U_GROUPS)).iter().any(|g| same(g, &group)))
+        .cloned()
         .collect();
-    Ok(new_list(members, 0))
+    // A member is a user the mock holds that has the group: the lists of users, groups and each user's groups decide.
+    let roots = [users, slot(mock, M_GROUPS)];
+    let roots = (roots.into_iter()).chain(held.iter().map(|u| user_root(u, U_GROUPS))).collect();
+    Ok(view(roots, members, 0))
 }
 
 /// `IsGroupMember(userObjectId, groupObjectId)` of a user the mock holds (corpus Y58MockGraphQuery.al:331-371).
@@ -560,7 +666,7 @@ pub(super) fn is_group_member(mock: &Rc<DotNetObject>, args: Args) -> Result<Val
     let Some(user) = find_user(mock, user, U_OBJECT_ID)? else {
         return unsupported("IsGroupMember of a user the mock does not hold (not pinned)");
     };
-    for g in items(&user_list(&user, U_GROUPS, 0)) {
+    for g in items(&user_root(&user, U_GROUPS)) {
         let id = text_of(&g, GROUP_INFO, G_OBJECT_ID)?;
         if id == group.as_ref() {
             return Ok(Value::Boolean(true));
@@ -603,36 +709,33 @@ fn user_and<'a>(
 
 fn add_user(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
     let mock = mock_this(this, "AddUser")?;
-    push(&slot(mock, M_USERS), arg_of(args, USER_INFO, "AddUser")?.clone());
+    add_item(&slot(mock, M_USERS), arg_of(args, USER_INFO, "AddUser")?.clone())?;
     Ok(Value::Null)
 }
 
 fn add_assigned_plan(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
     let mock = mock_this(this, "AddAssignedPlanToUser")?;
     let (user, plan) = user_and(mock, args, SERVICE_PLAN_INFO, "AddAssignedPlanToUser")?;
-    push(&user_list(user, U_PLANS, ORDERED), plan.clone());
+    add_item(&user_root(user, U_PLANS), plan.clone())?;
     Ok(Value::Null)
 }
 
 fn add_user_role(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
     let mock = mock_this(this, "AddUserRole")?;
     let (user, role) = user_and(mock, args, ROLE_INFO, "AddUserRole")?;
-    push(&user_list(user, U_ROLES, 0), role.clone());
+    add_item(&user_root(user, U_ROLES), role.clone())?;
     Ok(Value::Null)
 }
 
 fn add_directory_role(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
     let mock = mock_this(this, "AddDirectoryRole")?;
-    push(
-        &slot(mock, M_ROLES),
-        arg_of(args, ROLE_INFO, "AddDirectoryRole")?.clone(),
-    );
+    add_item(&slot(mock, M_ROLES), arg_of(args, ROLE_INFO, "AddDirectoryRole")?.clone())?;
     Ok(Value::Null)
 }
 
 fn add_group(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
     let mock = mock_this(this, "AddGroup")?;
-    push(&slot(mock, M_GROUPS), arg_of(args, GROUP_INFO, "AddGroup")?.clone());
+    add_item(&slot(mock, M_GROUPS), arg_of(args, GROUP_INFO, "AddGroup")?.clone())?;
     Ok(Value::Null)
 }
 
@@ -640,16 +743,16 @@ fn add_user_group(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) 
     let mock = mock_this(this, "AddUserGroup")?;
     let (user, group) = user_and(mock, args, GROUP_INFO, "AddUserGroup")?;
     held(&slot(mock, M_GROUPS), group, "AddUserGroup of a group")?;
-    push(&user_list(user, U_GROUPS, 0), group.clone());
+    add_item(&user_root(user, U_GROUPS), group.clone())?;
     Ok(Value::Null)
 }
 
 fn add_sku(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
     let mock = mock_this(this, "AddDirectorySubscribedSku")?;
-    push(
+    add_item(
         &slot(mock, M_SKUS),
         arg_of(args, SKU_INFO, "AddDirectorySubscribedSku")?.clone(),
-    );
+    )?;
     Ok(Value::Null)
 }
 

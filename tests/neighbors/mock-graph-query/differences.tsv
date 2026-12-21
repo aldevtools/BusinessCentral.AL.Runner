@@ -1,3 +1,7 @@
 # key	entry
 NG Mock Tests::ByValueMockParameter_AssignedInCallee_ReachesCaller	PINNED corpus:"LT Y58 AAD Graph With Mock"/AadGraph_Mock_SaaS_ReadsMock
 NG Mock Tests::MockLookupOfAMissingUser_RaisesTheMeasuredError	PINNED corpus:"LT Y58 MockGraphQuery"/MockGraph_MissingUser
+NG Collection Tests::IsGroupMemberOfUserWithoutGroups_AnswersNo	PINNED corpus:"LT Y58 MockGraphQuery"/MockGraph_Groups
+NG Collection Tests::ListHeldAcrossAnUnrelatedAdd_StaysServed	PINNED corpus:"LT Y58 MockGraphQuery"/MockGraph_SubscribedSkus
+NG Collection Tests::AssignedPlansOfOneUser_AddToAnotherUser_StaysServed	PINNED corpus:"LT Y58 MockGraphQuery"/MockGraph_AssignedPlans
+NG Collection Tests::ListRereadAfterAdd_ShowsTheAdd	PINNED corpus:"LT Y58 MockGraphQuery"/MockGraph_AssignedPlans

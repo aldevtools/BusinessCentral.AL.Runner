@@ -271,8 +271,11 @@ impl Lowerer<'_> {
     /// by reference even when it is written by value: Microsoft's "MockGraphQuery Test Library".GetMockGraphQuery assigns the
     /// mock to a by-value parameter, and the caller's variable then holds it (corpus
     /// tests/al-language-onprem-dotnet/dotnet/graph-mock/Y58MockGraphQuery.al, AadGraph_Mock_SaaS_ReadsMock, which passes on
-    /// BC 27.5, 28.5 and 29.0 only when GraphQuery(MockGraphQuery) of the "Azure AD Graph Test Library" reads that mock). No
-    /// other DotNet class is measured: those keep the by-value copy.
+    /// BC 27.5, 28.5 and 29.0 only when GraphQuery(MockGraphQuery) of the "Azure AD Graph Test Library" reads that mock).
+    /// Measured: that one by-value parameter of that class reaches the caller. Not measured: whether it is a rule for every
+    /// DotNet class (a server class, a List, a class the runtime builds), for a caller variable that was already set, or
+    /// through an interface or an event. The other classes keep the by-value copy as on main, until a probe measures
+    /// them (cells: handoff mock-graph-query-r3.md, section 5).
     pub(crate) fn is_mock_graph_query(&self, file: usize, ty: &Ty) -> bool {
         let Ty::DotNet(alias) = ty else { return false };
         self.ws

@@ -1184,13 +1184,20 @@ impl Session {
         let Value::DotNet(en) = enumerator else {
             return unsupported("a foreach loop over a .NET collection that is not set up");
         };
-        if let Some(next) = generic_dictionary::foreach_next(en) {
+        let walk = match generic_dictionary::foreach_next(en) {
+            Some(next) => Some(next),
+            None => graph_mock::foreach_next(en).transpose()?,
+        };
+        if let Some(next) = walk {
             let Some(pair) = next else { return Ok(None) };
             return match self.dotnet_coerce(pair, &var_ty) {
                 Ok(v) => Ok(Some(v)),
                 Err(_) => unsupported(format!(
                     "foreach over a runtime-made {} into a variable of another type (not pinned)",
-                    al_builtins::dotnet_sigs::GENERIC_DICTIONARY_ENUMERATOR
+                    match &en.kind {
+                        DotNetKind::Internal { type_name, .. } => type_name,
+                        _ => "collection",
+                    }
                 )),
             };
         }

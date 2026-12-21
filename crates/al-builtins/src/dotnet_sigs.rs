@@ -57,6 +57,8 @@ pub const ROLE_INFO: &str = "Microsoft.Dynamics.Nav.LicensingService.Model.RoleI
 pub const SERVICE_PLAN_INFO: &str = "Microsoft.Dynamics.Nav.LicensingService.Model.ServicePlanInfo";
 pub const SKU_INFO: &str = "Microsoft.Dynamics.Nav.LicensingService.Model.SkuInfo";
 pub const GRAPH_LIST: &str = "<collection of the in-memory Graph>";
+/// The walk of a `foreach` over a [`GRAPH_LIST`].
+pub const GRAPH_LIST_ENUMERATOR: &str = "<walk over a collection of the in-memory Graph>";
 pub const USER_ACCOUNT_HELPER: &str = "Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper";
 /// `System.Environment`: only `GetEnvironmentVariable` is served, and it answers "not set" for every variable (owner
 /// decision 2026-10-30, issue 6222). Its result is a null string, so it is typed as a value known at run time (`Object`).

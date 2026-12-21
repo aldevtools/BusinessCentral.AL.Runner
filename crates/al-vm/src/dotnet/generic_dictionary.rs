@@ -225,7 +225,7 @@ pub(crate) fn foreach_start(o: &DotNetObject) -> Option<Value> {
 }
 
 /// The enumerator `foreach` steps over `items` (a snapshot): state `[Integer(next index), item0, item1, ...]`.
-pub(super) fn enumerator(items: Vec<Value>) -> Value {
+fn enumerator(items: Vec<Value>) -> Value {
     let mut en = vec![Value::Integer(0)];
     en.extend(items);
     object(GENERIC_DICTIONARY_ENUMERATOR, en)
