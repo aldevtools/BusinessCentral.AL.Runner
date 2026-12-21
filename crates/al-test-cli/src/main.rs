@@ -1235,8 +1235,9 @@ fn published_app(root: &Path, cfg: &config::OracleFile, version: &config::Versio
 
 /// The corpus apps published before the main app (`deps::corpus_publish_dirs`), without the apps that run as suites.
 ///
-/// The app of every suite of every pass is left out, not only those of this pass: CI publishes a suite's app in the job
-/// of that suite only (corpus `.github/workflows/ci.yml`, job `test-trywrite-allowed`), so its install code never runs in
+/// The app of every suite of every pass is left out of the automatic neighbor discovery, not only those of this pass. A
+/// suite app that the main app declares as a direct or transitive dependency still loads (`deps.rs:215`).
+/// CI publishes a suite's app in the job of that suite only (corpus `.github/workflows/ci.yml`, job `test-trywrite-allowed`), so its install code never runs in
 /// the main job (corpus tests/al-language-trywrite-allowed/TryWriteInstall.al header: "This app runs only in the CI job
 /// BC TryWrites"). The folders some suite lists in `extra_dirs` are left out too (CI publishes them in that suite's job
 /// only); `own` is the pass's own list, which follows the internals fixture in its order.
