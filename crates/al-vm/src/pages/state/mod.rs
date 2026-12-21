@@ -99,6 +99,14 @@ pub(crate) fn closed_page(object: u32) -> PageHandle {
     PageHandle::new(Rc::new(RefCell::new(PageState::closed(object))))
 }
 
+/// The page object of a `TestPage` or `Page` value that was never opened and that no other value shares: what a declared
+/// variable holds, which a new session's variable holds too (`closed_page`). `None`: it was opened, or is shared.
+pub(crate) fn never_opened(handle: &PageHandle) -> Option<u32> {
+    let st = handle.get::<Rc<RefCell<PageState>>>().filter(|st| Rc::strong_count(st) == 1)?;
+    let st = st.try_borrow().ok()?;
+    (!st.ran && !st.open && st.instance.is_none()).then_some(st.object)
+}
+
 /// Tells `Value::default_for` how a closed page is built (it has no `Ctx` to ask). Every engine does this before it
 /// makes a value, so no handle of a run holds anything but a `PageState`.
 pub(crate) fn register_closed_page() {

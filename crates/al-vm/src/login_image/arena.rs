@@ -14,6 +14,9 @@ pub(crate) struct NodeId(pub(crate) u32);
 #[derive(Debug, Clone)]
 pub(crate) enum Frozen {
     Plain(Plain),
+    /// A `TestPage` or `Page` variable of the page object never opened (`pages::state::never_opened`): what a declared one
+    /// holds, so a new session's is the same value.
+    ClosedPage(u32),
     Node(NodeId),
 }
 

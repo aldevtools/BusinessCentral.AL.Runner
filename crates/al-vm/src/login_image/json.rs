@@ -7,6 +7,7 @@
 
 use super::NotImaged;
 use super::arena::{Frozen, Node, NodeId};
+use super::plain::Plain;
 use super::freeze::{Holder, Walker, deferred};
 use super::thaw::Maker;
 use al_builtins::json::{Handle, JsonCell, JsonNode, Scalar};
@@ -341,5 +342,36 @@ codeunit 50120 JKeeper
             Err(NotImaged::Value { what, .. }) => assert!(what.contains("(deferred)"), "{what}"),
             other => panic!("{:?}", other.map(|_| ()).map_err(|w| w.reason())),
         }
+    }
+}
+
+impl super::LoginImage {
+    /// Whether every JSON tree of the image is the shape a login's SingleInstance holder was measured with, read by a test
+    /// of a later codeunit: a JsonObject with no parent whose children are Integer values (corpus:"ML T Hub
+    /// Disabled"/T01_LoginAHolder#'json' reads `Json.Add('k', 1)` of the login, LoginA.al:139, with `Json.Contains('k')`:
+    /// Yes, also corpus:"ML T Hub Function"/T01_LoginAHolder#'json', corpus:"ML T WS Function"/T01_LoginAHolder#'json',
+    /// corpus:"ML T WS Disabled"/T01_LoginAHolder#'json'). A tree of another kind or shape, or an array, a token, a value
+    /// of its own or a nested tree, is not.
+    pub(crate) fn json_as_measured(&self) -> bool {
+        use super::library::LibraryNode;
+        let json = |id: NodeId| match self.arena.nodes.get(id.0 as usize) {
+            Some(Node::Library(kind, LibraryNode::Json(j))) => Some((kind, j)),
+            _ => None,
+        };
+        let integer = |id: NodeId| {
+            json(id).is_some_and(|(_, j)| {
+                j.parent.is_some() && matches!(&j.shape, Shape::Value(Frozen::Plain(Plain::Integer(_))))
+            })
+        };
+        self.arena.nodes.iter().all(|n| match n {
+            Node::Library(kind, LibraryNode::Json(j)) => match (&j.parent, &j.shape) {
+                (None, Shape::Object(entries)) => {
+                    *kind == LibraryKind::JsonObject && entries.iter().all(|&(_, id)| integer(id))
+                }
+                (Some(_), shape) => matches!(shape, Shape::Value(Frozen::Plain(Plain::Integer(_)))),
+                _ => false,
+            },
+            _ => true,
+        })
     }
 }

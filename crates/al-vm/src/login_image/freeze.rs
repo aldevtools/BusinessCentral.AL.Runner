@@ -421,7 +421,9 @@ impl<'a> Walker<'a> {
                 Ok(_) => node(self, Holder::DotNet(d.clone())),
                 Err(_) => Err(never(path, "DotNet object of the .NET process")),
             },
-            Value::TestPage(_) => Err(never(path, "TestPage")),
+            Value::TestPage(h) => crate::pages::state::never_opened(h)
+                .map(Frozen::ClosedPage)
+                .ok_or_else(|| never(path, "TestPage")),
             Value::TestControl(_) => Err(never(path, "TestControl")),
             Value::SqlCount(_) => Err(never(path, "SQL counter value")),
             Value::PlaceholderSize(..) => Err(never(path, "byte size of a placeholder report output")),

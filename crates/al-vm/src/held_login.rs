@@ -235,18 +235,15 @@ impl Session {
     }
 }
 
-/// The image a later codeunit of the session may thaw ([`Session::thaw_held_login`]): not one that holds a JSON tree.
-/// SingleInstance state lasts for the session, so a later codeunit sees what the codeunits before it left
-/// (corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft), and the image holds the state right after the
-/// login: a JSON value is kept from the login (corpus PR 1869) only for the replay of a login
-/// (`login_start.rs`); a later codeunit keeps main's answer for it, its SingleInstance codeunits refused
-/// (al-testrun runtime/held_login.rs `held_reads`).
+/// The image a later codeunit of the session may thaw ([`Session::thaw_held_login`]): its JSON trees are only the shape
+/// the corpus measured a later codeunit reading (`LoginImage::json_as_measured`). A JSON value is a reference, and what an
+/// earlier codeunit changed in place in a SingleInstance codeunit is not measured; any other tree keeps main's answer,
+/// its SingleInstance codeunits refused (al-testrun runtime/held_login.rs `held_reads`).
 fn held_image(image: Result<LoginImage, String>) -> Result<LoginImage, String> {
     match image {
-        Ok(i) if i.holds_json() => Err(
-            "the login left a JSON value in a SingleInstance codeunit, which an earlier codeunit may have changed"
-                .into(),
-        ),
+        Ok(i) if !i.json_as_measured() => {
+            Err("the login left a JSON value in a SingleInstance codeunit of a shape no later codeunit was measured reading".into())
+        }
         other => other,
     }
 }
