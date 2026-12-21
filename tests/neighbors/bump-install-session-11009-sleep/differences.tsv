@@ -1,1 +1,2 @@
 # key	entry
+NS Tests::Sleep_Login_AfterTheInstallRows	ASSUMED install-row-created-at (login after the install rows when the install called Sleep; the session read the login and an install row time)

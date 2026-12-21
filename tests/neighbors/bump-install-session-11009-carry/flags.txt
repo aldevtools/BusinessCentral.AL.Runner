@@ -1,0 +1,2 @@
+# BC order: the codeunits run one after the other on the data the earlier one left
+--strict-order

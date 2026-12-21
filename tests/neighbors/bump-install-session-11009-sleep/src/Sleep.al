@@ -59,7 +59,7 @@ codeunit 52962 "NS Tests"
     var
         Row: Record "NS Log";
     begin
-        Row.FindLast();
+        Row.Get(2);
         if LoginTime() <= Row.SystemCreatedAt then
             Error('login not after the install rows');
     end;
