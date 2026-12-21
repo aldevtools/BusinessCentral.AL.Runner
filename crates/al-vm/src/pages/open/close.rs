@@ -441,6 +441,7 @@ impl Session {
         if veto == Some(false) {
             self.refuse_veto_after_previous_on_top_row(st)?;
             self.refuse_relation_close_veto(st)?;
+            self.query_close_event_after_test_end_veto(st)?;
             return Ok(Value::Null);
         }
         if !self.page_event(st, "onqueryclosepageevent", Some(true), None)? {

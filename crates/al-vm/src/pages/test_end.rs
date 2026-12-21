@@ -3,7 +3,8 @@
 //! goes to the test's ConfirmHandler; a veto (the trigger answers false) leaves the test passing. OpenEdit and OpenView are
 //! measured for a page with OnQueryClosePage; a global TestPage is not closed (corpus:"LT Y47 QC Left Open"/Y47_T01_LeftOpen_Enabled_NoHandler, corpus:"LT Y47 QC Left Open"/Y47_T02_Read, corpus:"LT Y47 QC Left Open"/Y47_T03_LeftOpen_NotEnabled_ConfirmYes, corpus:"LT Y47 QC Left Open"/Y47_T04_Read, corpus:"LT Y47 QC Left Open"/Y47_T05_LeftOpen_NotEnabled_ConfirmNo, corpus:"LT Y47 QC Left Open"/Y47_T06_Read, corpus:"LT Y47 QC Left Open"/Y47_T07_LeftOpen_Edited_NoHandler, corpus:"LT Y47 QC Left Open"/Y47_T08_Read, corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler, corpus:"LT Y47 QC Left Open"/Y47_T10_Read, corpus:"LT Y47 QC Left Open"/Y47_T11_GlobalVariable_LeftOpen, corpus:"LT Y47 QC Left Open"/Y47_T12_GlobalVariable_NextTest, corpus:"LT Y47 QC Left Open"/TryReadGlobal, corpus:"LT Y47 QC Left Open"/TryCloseGlobal, corpus:"LT Y47 QC Left Open"/Y47_T13_ExplicitClose_NotEnabled_ConfirmYes;
 //! al-runner issue 6587). Two or more close in reverse order of their declaration, whatever order they were opened in
-//! (corpus:"LT Y86 Close Order").
+//! (corpus:"LT Y86 Close Order"). What the page's code reaches through its part afterwards: `held_page_part.rs`
+//! (`mark_closed_at_test_end`; corpus-pr1983:"PGA HA Held Across Tests"/F02 to F12).
 
 use super::*;
 
@@ -38,11 +39,11 @@ impl Session {
         }
         pages.reverse();
         for st in pages {
+            st.borrow_mut().close.at_test_end(true);
             let closed = self.page_close(&st);
-            // Not `TestPage.Close()`: what the page's code reaches through a part afterwards is not measured
-            // (`pages/held_page_part.rs`).
+            st.borrow_mut().close.at_test_end(false);
             if !st.borrow().open {
-                st.borrow_mut().closed_by = Some(ClosedBy::Other);
+                self.mark_closed_at_test_end(&st);
             }
             match closed {
                 Ok(_) => {}

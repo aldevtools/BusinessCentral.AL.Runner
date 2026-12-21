@@ -352,8 +352,11 @@ pub enum ClosedBy {
     Action,
     /// The platform, after a page handler returned and left the page open.
     Platform,
-    /// Any other close: a refused or failed `TestPage.Close()`, the close at the end of the test, a modal page closed after
-    /// its handler raised an error, an error while the page opened, a failed save.
+    /// The close at the end of the test of a Card the test opened with OpenEdit or OpenView and left open, which ran to its
+    /// end (`Session::mark_closed_at_test_end`).
+    TestEnd,
+    /// Any other close: a refused or failed `TestPage.Close()`, the close at the end of the test of any other page, a modal
+    /// page closed after its handler raised an error, an error while the page opened, a failed save.
     Other,
 }
 

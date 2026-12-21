@@ -30,6 +30,8 @@ pub struct CloseOutcome {
     test_vetoed_in_handler: bool,
     /// A `TestPage.Close()` in the modal page's handler closed the page (no veto).
     test_closed_in_handler: bool,
+    /// The close runs at the end of the test (`Session::close_test_pages_at_test_end`), not as `TestPage.Close()`.
+    at_test_end: bool,
 }
 
 impl CloseOutcome {
@@ -41,6 +43,16 @@ impl CloseOutcome {
     /// A `TestPage.Close()` starts: an earlier error of OnQueryClosePage no longer counts.
     pub fn test_close_started(&mut self) {
         self.error = false;
+    }
+
+    /// The close at the end of the test starts (`true`) or ends (`false`).
+    pub fn at_test_end(&mut self, on: bool) {
+        self.at_test_end = on;
+    }
+
+    /// The close that runs now is the one at the end of the test.
+    pub fn is_at_test_end(&self) -> bool {
+        self.at_test_end
     }
 
     /// OnQueryClosePage raised an error, shown as a message (or a Confirm no handler took): the close is refused. Only `error`
