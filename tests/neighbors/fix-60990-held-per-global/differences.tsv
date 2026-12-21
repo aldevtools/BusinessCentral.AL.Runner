@@ -1,0 +1,3 @@
+# key	entry
+NHM Tests::Read_UnwrittenGlobal_Aux	PINNED tests/al-language/table-objects/extensions/xrec-insert-delete/XRecInsDelObjects.al:473 (SingleInstance log with the globals Lines, Mode and SubsOn: the xRec an extension trigger read reaches a test only through what the trigger wrote; a global it did not write holds its default, so the read is no use of the xRec; main flagged it xrec-insert-delete-call)
+NHM Tests::Read_UnwrittenGlobal_Seen	PINNED tests/al-language/table-objects/extensions/xrec-insert-delete/XRecInsDelObjects.al:473 (as Read_UnwrittenGlobal_Aux)
