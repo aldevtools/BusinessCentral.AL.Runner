@@ -20,13 +20,14 @@ fn require_corpus() {
     );
 }
 
-/// Runs the CLI over the corpus on its own: without the Microsoft apps, which would make
-/// each run in this unoptimised test build take minutes (the release CI step runs with
-/// them). No list check unless the test brings a list: the real lists assume
-/// those apps.
+/// Runs the CLI over the corpus with the app layers (not `--no-deps`): the main corpus app subscribes to the company open
+/// and calls "System Initialization" (corpus tests/al-language/events/platform-triggers/SiInitEventObjects.al, codeunit
+/// "LT IE9 Static Subs"), which a `--no-deps` run cannot give (ADR-084), so it would refuse every main test. The tests
+/// that check the no-deps layering itself pass `--no-deps` in their own fixtures. No list check unless the test brings
+/// a list: the real lists assume the dependency apps.
 fn cli(args: &[&str]) -> (i32, String, String) {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_al-test-cli"));
-    cmd.arg("--root").arg(root()).arg("--no-deps");
+    cmd.arg("--root").arg(root());
     if !args.contains(&"--baseline") {
         cmd.arg("--no-ratchet");
     }
@@ -44,13 +45,13 @@ fn cli(args: &[&str]) -> (i32, String, String) {
 const SMALL_CU: &str = "60184";
 
 /// A test codeunit of the OnPrem app (`corpus/tests/al-language-onprem`), whose cases need the
-/// Microsoft apps and are refused in these `--no-deps` runs.
+/// Microsoft apps; the harness runs with the app layers now, so they run (their lists are the ones to check).
 const ONPREM_CU: &str = "61200";
 
 /// The one run over every oracle version that most tests below read their numbers from, so
 /// that the corpus is loaded, compiled and run three times in total and not once per assertion.
-/// It is `--all-versions` with the three reports written, exactly the CI corpus step minus the
-/// Microsoft apps.
+/// It is `--all-versions` with the three reports written, exactly the CI corpus step (with the
+/// app layers).
 struct AllVersions {
     dir: PathBuf,
     code: i32,
@@ -91,10 +92,10 @@ impl AllVersions {
 fn every_oracle_case_is_reported_and_attributed_to_an_area() {
     // BC 29: the version a run without `--bc-version` picks.
     let r = all_versions().json("29");
-    assert_eq!(r["overall"]["total"], 30046);
+    assert_eq!(r["overall"]["total"], 50489);
     assert_eq!(r["unmapped"].as_array().unwrap().len(), 0, "{}", r["unmapped"]);
-    assert_eq!(r["areas"]["json"]["total"], 606); // corpus bump to 833a01ce: the restructure moved JSON tests into json/
-    assert_eq!(r["areas"]["record"]["total"], 4675); // corpus bump to 833a01ce: the restructure merged records, filters, calcfields and system-fields into record/
+    assert_eq!(r["areas"]["json"]["total"], 848); // corpus bump to 833a01ce: the restructure moved JSON tests into json/
+    assert_eq!(r["areas"]["record"]["total"], 6483); // corpus bump to 833a01ce: the restructure merged records, filters, calcfields and system-fields into record/
 }
 
 #[test]
@@ -106,7 +107,7 @@ fn oracle_pinned_to_a_different_corpus_commit_is_refused() {
     std::fs::write(
         &bad,
         t.replace(
-            "90e21a841735f131a4db10181f3eb3738043d41f",
+            "600cb7324e0473968dfc2b2ebc419cfde9fd4bcf",
             "0000000000000000000000000000000000000000",
         ),
     )
@@ -1386,7 +1387,7 @@ fn markdown_summary_is_written() {
     let shared = all_versions();
     assert_eq!(shared.code, 0, "{}", shared.err);
     let md = std::fs::read_to_string(shared.file("pass-rate", "29", "md")).unwrap();
-    assert!(md.starts_with("- BC 29.0: ") && md.contains(" of 30046 ("), "{md}");
+    assert!(md.starts_with("- BC 29.0: ") && md.contains(" of 50489 ("), "{md}");
     assert_eq!(md.lines().count(), 1, "one line per version: {md}");
     // ... and `--markdown` of a single-version run writes the file it is given.
     let dir = tempfile::tempdir().unwrap();
@@ -1451,7 +1452,7 @@ fn every_bc_major_has_an_oracle_with_the_same_cases() {
     // 28 and 29 come from the hybrid runner: its OnRun pseudo-cases must be skipped, or the
     // run stops with exit 2 (ADR-015 1.6).
     // All three are recorded for the pinned corpus commit.
-    for (v, total) in [("27", 29756), ("28", 29903), ("29", 30046)] {
+    for (v, total) in [("27", 50034), ("28", 50314), ("29", 50489)] {
         let r = all_versions().json(v);
         assert_eq!(r["overall"]["total"], total, "BC {v}");
         assert_eq!(r["unmapped"].as_array().unwrap().len(), 0, "BC {v}");
@@ -1529,7 +1530,8 @@ fn all_versions_runs_each_oracle_writes_per_version_files_and_compares() {
     // corpus:"CEM TestPage Close Tests" (`#if BC28PLUS`; gate ProbedValuesDifferFrom28) run on BC 28 and 29 only.
     // Corpus bump to master 56ca92b3 makes it 306: the four ToBase64_OutStream* tests of 75240 in
     // corpus:"B64 LineBreaks InStream"/ByteCodes, corpus:"B64 LineBreaks InStream"/ObserveOutStream, corpus:"B64 LineBreaks InStream"/ToBase64_OutStream57Bytes_OneFullLine, corpus:"B64 LineBreaks InStream"/ToBase64_OutStream100Bytes_TwoLines, corpus:"B64 LineBreaks InStream"/ToBase64_OutStream120Bytes_ThreeLines, corpus:"B64 LineBreaks InStream"/ToBase64_OutStream_ReadBackEmptyAndAppend (`#if BC28PLUS`; gate ProbedValuesDifferFrom28) run on BC 28 and 29 only.
-    assert!(out.contains("oracle: 306 case(s) differ between versions"), "{out}");
+    // Corpus bump to 600cb7324e makes it 477 (measured by this run, `al-test-cli --all-versions`).
+    assert!(out.contains("oracle: 477 case(s) differ between versions"), "{out}");
     // The known BC 29 differences are gated (ADR-015 3.4), so the runtime passes the same cases on every version, among the
     // cases every oracle has. One difference is known and open (corpus bump 10, backlog): the runtime passes
     // 71500 Get_Uses_Primary_Key_Not_Current_Key on BC 27 only. A new difference would be listed here.
@@ -1599,7 +1601,15 @@ fn all_versions_runs_each_oracle_writes_per_version_files_and_compares() {
     // Branch batch-carried-state makes it 47: the ten RqIsolationModes.al cases of 88512-88515 pass on BC 28 and 29 too.
     // An OnRun now joins the chain by what its reach inserts (the 130450 codeunits 60161-60194 call ALTFixtureCleanup), so
     // the last carry before 88512 is a 130450 one; the hub leg runs before the 130450 leg (the file header of corpus:"LT RQ Codeunit A").
-    assert!(out.contains("runtime: 47 case(s) differ between versions"), "{out}");
+    // Corpus bump to 600cb7324e, and this harness now runs with the app layers (`cli()`): 312, measured by this run. Of the
+    // 326 cases with a different outcome between versions in the three junit files, 224 pass on BC 27 only (not run on 28 and
+    // 29), 26 pass on 28 and 29 only and 23 on 29 only. The count of 47 above was a run without the Microsoft apps; the same
+    // run of main at the old pin with the app layers gives 43. The last merges of main make it 311: 97737
+    // ReportPreview_GetFieldMissingId, 87458 RS_ReadH_Rows and 75682
+    // KeywordMemberExpressions_TestPage_ReadsVisibleStatesOfQuotedKeywordMembers now pass on more versions.
+    // 312 with the by-value Validate hand-on (assumption by-value-validate-hand-on): 81983 Validate_FindSetSecondRow passes on
+    // BC 29, the only version it is served on.
+    assert!(out.contains("runtime: 312 case(s) differ between versions"), "{out}");
     assert!(out.contains("71500 Get_Uses_Primary_Key_Not_Current_Key: 27"), "{out}");
 }
 
@@ -1637,7 +1647,7 @@ fn require_dotnet_turns_an_unusable_dotnet_into_a_setup_error() {
 #[test]
 fn the_other_test_apps_are_reported_apart_from_the_main_one() {
     let r = all_versions().json("28");
-    assert_eq!(r["overall"]["total"], 29903);
+    assert_eq!(r["overall"]["total"], 50314);
     let suites = r["suites"].as_array().unwrap();
     let get = |n: &str| {
         suites
@@ -1645,23 +1655,25 @@ fn the_other_test_apps_are_reported_apart_from_the_main_one() {
             .find(|s| s["name"] == n)
             .unwrap_or_else(|| panic!("no suite {n}"))
     };
-    assert_eq!(get("onprem")["counts"]["total"], 551);
+    assert_eq!(get("onprem")["counts"]["total"], 618);
     // Real BC fails T8 and T10 (a deferred duplicate-key Insert at the end of the test) under both runners,
     // and the runtime fails them too. The nightly of 2026-11-09 adds the DJ and SD isolation codeunits
     // (61306-61318), many of which fail on BC on purpose (readers of rows a runner keeps or rolls back).
     let function = get("isolation-function");
-    assert_eq!(function["counts"]["total"], 29);
-    assert_eq!(function["counts"]["pass"], 29);
-    assert_eq!(function["bc_failed"], 20);
-    assert_eq!(function["bc_failed_reproduced"], 20);
+    // DiscoveryOnRunProbe.al (codeunits 61323-61329) is left out of these counts: it fails on purpose and asserts nothing
+    // (`readings_only_files` in oracle.toml), and the runtime refuses its cases.
+    assert_eq!(function["counts"]["total"], 33);
+    assert_eq!(function["counts"]["pass"], 33);
+    assert_eq!(function["bc_failed"], 22);
+    assert_eq!(function["bc_failed_reproduced"], 22);
     // The control: real BC also fails T5 and T11 under Codeunit isolation. Whether the runtime fails every case BC
     // fails here is asserted in `the_isolation_control_fails_what_bc_fails`.
     let control = get("isolation-codeunit");
-    assert_eq!(control["counts"]["pass"], 31);
-    assert_eq!(control["bc_failed"], 18);
+    assert_eq!(control["counts"]["pass"], 35);
+    assert_eq!(control["bc_failed"], 20);
 }
 
-// Under TestIsolation = Codeunit real BC fails 18 cases of the isolation probe, and the runtime must fail them all
+// Under TestIsolation = Codeunit real BC fails 20 cases of the isolation probe, and the runtime must fail them all
 // (oracle/28/xunit-isolation-codeunit.xml, nightly run 42604559766). Among them codeunit 61309 "LT DJ Isol After
 // Rollback", S8_NumberSequenceStillExists and S9_NumberSequenceNotReset: the failed S4 takes back the
 // NumberSequence.Insert of S3 (al-vm `sequence_start.rs`).
@@ -1674,15 +1686,15 @@ fn the_isolation_control_fails_what_bc_fails() {
         .iter()
         .find(|s| s["name"] == "isolation-codeunit")
         .expect("no suite isolation-codeunit");
-    assert_eq!(control["bc_failed"], 18);
-    assert_eq!(control["bc_failed_reproduced"], 18);
+    assert_eq!(control["bc_failed"], 20);
+    assert_eq!(control["bc_failed_reproduced"], 20);
 }
 
-// BC 27 and 29 have no isolation oracle (the probe only ran in the BC 28.4 nightly). The testlibraries suite runs in
-// a pass of its own (`extra_apps`), and its report joins the version's, as does the TryWrites suite (its own pass, server
-// settings).
+// BC 27 and 29 have no isolation oracle (the probe only ran in the BC 28.4 nightly). The install-session suite
+// (`own_environment`), the testlibraries suite (`extra_apps`), the TryWrites suite (server settings), the login-session
+// and the implied-app suites (`extra_dirs`) each run in a pass of their own, and their reports join the version's.
 #[test]
-fn a_version_without_an_isolation_oracle_lists_only_the_onprem_testlibraries_and_trywrite_apps() {
+fn a_version_without_an_isolation_oracle_lists_the_onprem_and_own_pass_suites_only() {
     let r = all_versions().json("27");
     let names: Vec<_> = r["suites"]
         .as_array()
@@ -1692,12 +1704,20 @@ fn a_version_without_an_isolation_oracle_lists_only_the_onprem_testlibraries_and
         .collect();
     assert_eq!(
         names,
-        vec!["onprem", "onprem-dotnet", "testlibraries", "trywrite-allowed"]
+        vec![
+            "onprem",
+            "onprem-dotnet",
+            "testlibraries",
+            "trywrite-allowed",
+            "install-session",
+            "login-session",
+            "implied-app"
+        ]
     );
 }
 
 // `--baseline FILE` is the main app's list alone. The extra apps keep their own files in
-// `oracle.toml`, which may need the dependency apps this `--no-deps` run does not load.
+// `oracle.toml`, which may need the dependency apps.
 #[test]
 fn an_explicit_baseline_does_not_ratchet_the_extra_apps() {
     require_corpus();
@@ -1705,7 +1725,7 @@ fn an_explicit_baseline_does_not_ratchet_the_extra_apps() {
     let dir = tempfile::tempdir().unwrap();
     let base = dir.path().join("not-passing.txt");
     std::fs::write(&base, "").unwrap();
-    // Codeunit 61200 is the OnPrem app's: its cases are refused without the dependency apps.
+    // Codeunit 61200 is the OnPrem app's: its cases are not run (platform table 'Object Metadata' has no provider).
     let (code, _, err) = cli(&[
         "--bc-version",
         "27",
@@ -1723,7 +1743,7 @@ fn a_suite_baseline_ratchets_that_extra_app_and_no_ratchet_ignores_it() {
     let dir = tempfile::tempdir().unwrap();
     let base = dir.path().join("not-passing.txt");
     std::fs::write(&base, "").unwrap();
-    // An empty list for the OnPrem app, whose cases cannot pass without their platform tables and dependency apps.
+    // An empty list for the OnPrem app, whose 61200 cases are not run (platform table 'Object Metadata' has no provider).
     let suite = dir.path().join("onprem.txt");
     std::fs::write(&suite, "").unwrap();
     let args = |extra: &[&str]| {
@@ -1824,7 +1844,7 @@ fn outcomes_do_not_depend_on_threads_or_home() {
         let out = Command::new(env!("CARGO_BIN_EXE_al-test-cli"))
             .arg("--root")
             .arg(root())
-            .args(["--no-deps", "--no-ratchet", "--bc-version", "27", "--junit"])
+            .args(["--no-ratchet", "--bc-version", "27", "--junit"])
             .arg(&junit)
             .env("HOME", home)
             .env_remove("XDG_CACHE_HOME")
@@ -1840,8 +1860,8 @@ fn outcomes_do_not_depend_on_threads_or_home() {
     let b = run(&artifacts_home, "1", "run-b");
     assert_eq!(
         a.len(),
-        5,
-        "the main app, the two OnPrem suites, the testlibraries suite and the TryWrites suite: {:?}",
+        8,
+        "the main app, the two OnPrem suites, and the install-session, testlibraries, TryWrites, login-session and implied-app suites: {:?}",
         a.iter().map(|f| &f.0).collect::<Vec<_>>()
     );
     assert_eq!(

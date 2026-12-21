@@ -630,4 +630,240 @@ codeunit 58092 "NB5808 Unchanged Tests"
         Check('last', 'Yes|H8|RH8;RH8;CH8;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
         P.Close();
     end;
+
+    // OnAfterGetRecord without a trace: the open's read on leaves nothing the test can see, a clean pass as on main.
+    [Test]
+    procedure NoTrace30_OpenRead()
+    var
+        P: TestPage "NB5808 No Trace";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1', P.CodeCtl.Value());
+        P.Close();
+        Log.Take();
+    end;
+
+    // OnAfterGetRecord writes a variable of the page: the open's read on leaves a trace, flagged.
+    [Test]
+    procedure GlobalTrace30_OpenRead()
+    var
+        P: TestPage "NB5808 Global Trace";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1', P.CodeCtl.Value());
+        P.Close();
+        Log.Take();
+    end;
+
+    // OnAfterGetRecord writes a SingleInstance codeunit: flagged.
+    [Test]
+    procedure SingleTrace30_OpenRead()
+    var
+        P: TestPage "NB5808 Single Trace";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1', P.CodeCtl.Value());
+        P.Close();
+        Log.Take();
+    end;
+
+    // OnAfterGetRecord writes the database directly: keeps main's read (`reachable_mutates`), clean pass on both.
+    [Test]
+    procedure DbTrace30_OpenRead()
+    var
+        Mark: Record "NB5808 Read Mark";
+        P: TestPage "NB5808 Db Trace";
+    begin
+        Mark.DeleteAll();
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1|20', P.CodeCtl.Value() + '|' + Format(Mark.Count()));
+        Check('last', 'Yes|C10|30', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Format(Mark.Count()));
+        P.Close();
+    end;
+
+    // OnAfterGetRecord calls a codeunit that writes the database: keeps main's read (`reachable_mutates`), clean pass on both.
+    [Test]
+    procedure DbWriteCallee30_OpenLast()
+    var
+        Mark: Record "NB5808 Read Mark";
+        P: TestPage "NB5808 Db Callee Trace";
+    begin
+        Mark.DeleteAll();
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1|20', P.CodeCtl.Value() + '|' + Format(Mark.Count()));
+        Check('last', 'Yes|C10|30', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Format(Mark.Count()));
+        P.Close();
+    end;
+
+    // OnAfterGetRecord modifies another row of the source table through another record variable: keeps main's read.
+    [Test]
+    procedure OtherModify30_OpenLast()
+    var
+        Row: Record "NB5808 Row";
+        P: TestPage "NB5808 Other Modify";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Row.Get(21);
+        Check('open', 'H1|0', P.CodeCtl.Value() + '|' + Format(Row.Quantity));
+        P.Close();
+    end;
+
+    // OnAfterGetRecord calls Commit: keeps main's read (`reachable_mutates`), clean pass on both.
+    [Test]
+    procedure Commit30_OpenLast()
+    var
+        P: TestPage "NB5808 Commit Trace";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1|' + Reads(1, 20) + 'RH1;', P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|C10|' + Reads(20, 30) + 'RC10;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // Refresh shapes unmeasured after narrowing `leave_an_unmeasured_refresh_to_main`:
+    // 30 rows, standing on row 1, FlipEdit: keeps main's rows.
+    [Test]
+    procedure Actions30_FlipEditFromRow1()
+    var
+        Row: Record "NB5808 Row";
+        P: TestPage "NB5808 Actions";
+    begin
+        Row.FillRows(30);
+        P.OpenEdit();
+        Log.Take();
+        P.FlipEdit.Invoke();
+        Check('action', 'H1|RH1;RH1;RH1;RO1;RC1;RH2;RO2;RC2;RH3;RO3;RC3;RH4;RO4;RC4;RH5;RO5;RC5;RH6;RO6;RC6;RH7;RO7;RH1;RH1;CH1;No', P.CodeCtl.Value() + '|' + Log.Take() + Format(P.QtyCtl.Editable()));
+        Check('last', 'Yes|C10|RO7;RC7;RH8;RO8;RC8;RH9;RO9;RC9;RH10;RO10;RC10;RC10;CC10;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // 60 rows, standing on row 1, FlipEdit (no row inserted): keeps main's rows.
+    [Test]
+    procedure Actions60_FlipEditFromRow1()
+    var
+        Row: Record "NB5808 Row";
+        P: TestPage "NB5808 Actions";
+    begin
+        Row.FillRows(60);
+        P.OpenEdit();
+        Log.Take();
+        P.FlipEdit.Invoke();
+        Check('action', 'H1|RH1;RH1;RH1;RO1;RC1;RH2;RO2;RC2;RH3;RO3;RC3;RH4;RO4;RC4;RH5;RO5;RC5;RH6;RO6;RC6;RH7;RO7;RH1;RH1;CH1;No', P.CodeCtl.Value() + '|' + Log.Take() + Format(P.QtyCtl.Editable()));
+        P.Close();
+    end;
+
+    // 45 rows, standing on row 1, InsertBefore: keeps main's rows.
+    [Test]
+    procedure Actions45_InsertBeforeFromRow1()
+    var
+        Row: Record "NB5808 Row";
+        P: TestPage "NB5808 Actions";
+    begin
+        Row.FillRows(45);
+        P.OpenEdit();
+        Log.Take();
+        Log.SetPending(0);
+        P.InsertRow.Invoke();
+        Check('action', 'H1|RH1;RH1;RH1;RO1;RC1;RH2;RO2;RC2;RH3;RO3;RC3;RH4;RO4;RC4;RH5;RO5;RC5;RH6;RO6;RC6;RH7;RO7;RH1;RN0;RH1;RH1;CH1;', P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // 60 rows, standing on row 2, InsertBefore: keeps main's rows.
+    [Test]
+    procedure Actions60_InsertBeforeFromRow2()
+    var
+        Row: Record "NB5808 Row";
+        P: TestPage "NB5808 Actions";
+    begin
+        Row.FillRows(60);
+        P.OpenEdit();
+        P.GoToKey(2);
+        Log.Take();
+        Log.SetPending(0);
+        P.InsertRow.Invoke();
+        Check('action', 'O1|RO1;RO1;RO1;RC1;RH2;RO2;RC2;RH3;RO3;RC3;RH4;RO4;RC4;RH5;RO5;RC5;RH6;RO6;RC6;RH7;RO7;RC7;RO1;RH1;RN0;RO1;RO1;CO1;', P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // 30 rows, standing on row 2, InsertBefore: keeps main's rows.
+    [Test]
+    procedure Actions30_InsertBeforeFromRow2()
+    var
+        Row: Record "NB5808 Row";
+        P: TestPage "NB5808 Actions";
+    begin
+        Row.FillRows(30);
+        P.OpenEdit();
+        P.GoToKey(2);
+        Log.Take();
+        Log.SetPending(0);
+        P.InsertRow.Invoke();
+        Check('action', 'O1|RO1;RO1;RO1;RC1;RH2;RO2;RC2;RH3;RO3;RC3;RH4;RO4;RC4;RH5;RO5;RC5;RH6;RO6;RC6;RH7;RO7;RC7;RO1;RH1;RN0;RO1;RO1;CO1;', P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // OnAfterGetRecord shows a message: flagged.
+    [Test]
+    [HandlerFunctions('AnyMessage')]
+    procedure MessageTrace30_OpenRead()
+    var
+        P: TestPage "NB5808 Message Trace";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1', P.CodeCtl.Value());
+        P.Close();
+        Log.Take();
+    end;
+
+    // A procedure OnAfterGetRecord calls writes a variable of the page: flagged.
+    [Test]
+    procedure CalleeTrace30_OpenRead()
+    var
+        P: TestPage "NB5808 Callee Trace";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1', P.CodeCtl.Value());
+        P.Close();
+        Log.Take();
+    end;
+
+    // An OnAfterGetRecordEvent subscriber writes a SingleInstance codeunit: flagged.
+    [Test]
+    procedure SubTrace30_OpenRead()
+    var
+        P: TestPage "NB5808 Sub Trace";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1', P.CodeCtl.Value());
+        P.Close();
+        Log.Take();
+    end;
+
+    // An extension's OnAfterGetRecord writes a SingleInstance codeunit: flagged.
+    [Test]
+    procedure ExtTrace30_OpenRead()
+    var
+        P: TestPage "NB5808 Ext Trace Base";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1', P.CodeCtl.Value());
+        P.Close();
+        Log.Take();
+    end;
+
+    [MessageHandler]
+    procedure AnyMessage(Text: Text[1024])
+    begin
+    end;
 }

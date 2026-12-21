@@ -42,7 +42,21 @@ NB5808 Unchanged Tests::NoAgcrActions60_InsertBefore	ASSUMED list-open-reads-on-
 NB5808 Unchanged Tests::ListActions30_WalkThenFlip	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2147 OpenByTest_OpenLog_ReadsOfTheOpen; the refresh standing past the first window keeps main's rows)
 NB5808 Unchanged Tests::NoAgcrActions30_WalkThenFlip	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2180 FlatNoAgcr60_LastFirst; the refresh standing past the first window keeps main's rows)
 NB5808 Unchanged Tests::Actions30_FlipEditFromRow3	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2190 Actions30_FlipEdit `gotokey 20`; the refresh from the third row keeps main's rows)
+NB5808 Unchanged Tests::Actions30_FlipEditFromRow1	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2190 Actions30_FlipEdit; the refresh of 30 rows from row 1 keeps main's rows)
+NB5808 Unchanged Tests::Actions60_FlipEditFromRow1	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2190 Actions60_InsertBefore; the refresh of 60 rows without an insert keeps main's rows)
+NB5808 Unchanged Tests::Actions45_InsertBeforeFromRow1	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2190 Actions60_InsertBefore; the refresh of 45 rows keeps main's rows)
+NB5808 Unchanged Tests::Actions60_InsertBeforeFromRow2	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2190 Actions60_InsertBefore; the refresh of 60 rows from row 2 keeps main's rows)
+NB5808 Unchanged Tests::Actions30_InsertBeforeFromRow2	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2190 Actions30_FlipEdit; the refresh of 30 rows with an insert keeps main's rows)
 NB5808 Unchanged Tests::TreeActions30_FlipEditFromRow4	ASSUMED list-open-reads-on-editable-expression (the tree's open reads on, probe PR 2147 AgcrTreeTemp_WalkLog; the refresh from the fourth row keeps main's rows)
+# The open's read on of a page whose OnAfterGetRecord runs leave a trace, one per kind of trace (al-vm pages/open_read_on.rs
+# `read_on_leaves_a_trace`): the test opens and reads the row it opens on, as on main; the extra runs make the pass flagged.
+# NoTrace30_OpenRead, without a trace, passes clean on both.
+NB5808 Unchanged Tests::GlobalTrace30_OpenRead	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2180 RecExpr30_OpenLastFirst; OnAfterGetRecord leaves a trace: a variable of the page)
+NB5808 Unchanged Tests::SingleTrace30_OpenRead	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2180 RecExpr30_OpenLastFirst; OnAfterGetRecord leaves a trace: a SingleInstance codeunit)
+NB5808 Unchanged Tests::MessageTrace30_OpenRead	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2180 RecExpr30_OpenLastFirst; OnAfterGetRecord leaves a trace: a message)
+NB5808 Unchanged Tests::CalleeTrace30_OpenRead	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2180 RecExpr30_OpenLastFirst; OnAfterGetRecord leaves a trace: a procedure of the page writes a variable of the page)
+NB5808 Unchanged Tests::SubTrace30_OpenRead	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2180 RecExpr30_OpenLastFirst; OnAfterGetRecord leaves a trace: an OnAfterGetRecordEvent subscriber writes a SingleInstance codeunit)
+NB5808 Unchanged Tests::ExtTrace30_OpenRead	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2180 RecExpr30_OpenLastFirst; OnAfterGetRecord leaves a trace: an extension's OnAfterGetRecord writes a SingleInstance codeunit)
 # A TestPage global to the test codeunit: the open of the first test reads on, and the Last of the next test moves over the rows
 # read on, flagged by that Last (al-vm pages/open_read_on.rs `note_read_on_used`).
 NB5808 Global Page Tests::A_OpenThirtyRows	ASSUMED list-open-reads-on-editable-expression (probe PR 2147 OpenByTest_OpenLog_ReadsOfTheOpen; the same answer as main, through the read on)

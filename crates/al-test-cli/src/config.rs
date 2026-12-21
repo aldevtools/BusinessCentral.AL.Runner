@@ -142,6 +142,23 @@ pub struct SuiteEntry {
     /// is per service tier); [`SuiteEntry::settings`] reads them, and a setting the runner does not know is an error.
     #[serde(default)]
     pub server_settings: Vec<String>,
+    /// The job that recorded this suite's oracle published its app and no other corpus app (corpus
+    /// `.github/workflows/nightly-windows.yml`, job `isolation-probe`, corpus PR 2034): the suite runs in a pass of its
+    /// own that loads this suite's app only, without the main app and the other corpus apps (`main.rs` `passes`).
+    #[serde(default)]
+    pub alone: bool,
+    /// The corpus CI installs this suite's app in the job of this suite only (corpus `.github/workflows/ci.yml`, job
+    /// `test-install-session`), and the app subscribes to events of every session of its environment (Company Triggers
+    /// OnCompanyOpen, corpus tests/al-language-install-session/IsInstallSession.al:82): the suite runs in a pass of its own,
+    /// with the main app loaded and without the main app's tests (`main.rs` `passes`).
+    #[serde(default)]
+    pub own_environment: bool,
+    /// Test files of this suite's app (path suffixes) whose cases the report does not compare with the oracle: the file
+    /// says in its header that its tests fail on purpose and assert nothing (their failure text carries readings), and that
+    /// they only share the id range of the suite's fixture (corpus tests/al-language-isolation-probe/src/DiscoveryOnRunProbe.al:1-17).
+    /// Read once, where the suite's oracle is loaded (`main.rs`, `Selection::without`).
+    #[serde(default)]
+    pub readings_only_files: Vec<String>,
 }
 
 /// The service-tier settings of a suite's job ([`SuiteEntry::server_settings`]) the runner knows how to follow.
@@ -421,6 +438,57 @@ extra_dirs = ["corpus/tests/al-language-xhandler-lib", "corpus/tests/al-language
                 "corpus/tests/al-language-xhandler-lib",
                 "corpus/tests/al-language-xhandler-a"
             ]
+        );
+    }
+
+    // The corpus nightly job `isolation-probe` publishes the probe app only (corpus PR 2034): the suite says `alone`.
+    #[test]
+    fn a_suite_says_its_job_published_its_app_alone() {
+        let t = format!(
+            r#"{TOML}
+[[version.suite]]
+name = "isolation-function"
+app = "corpus/tests/al-language-isolation-probe"
+oracle = "28/xunit-isolation-function.xml"
+baseline = "metrics/28/not-passing-isolation-function.txt"
+alone = true
+"#
+        );
+        let f = OracleFile::parse(&t).unwrap();
+        let v = f.versions.iter().find(|v| v.major == 28).unwrap();
+        assert!(v.suites[0].alone);
+        assert!(
+            !OracleFile::parse(TOML)
+                .unwrap()
+                .versions
+                .iter()
+                .any(|v| v.suites.iter().any(|s| s.alone))
+        );
+    }
+
+    // The isolation probe app holds DiscoveryOnRunProbe.al, whose tests fail on purpose and only read (its header): the suite names
+    // the file, and a suite that names none keeps every case.
+    #[test]
+    fn a_suite_names_the_files_whose_cases_only_carry_readings() {
+        let t = format!(
+            r#"{TOML}
+[[version.suite]]
+name = "isolation-function"
+app = "corpus/tests/al-language-isolation-probe"
+oracle = "28/xunit-isolation-function.xml"
+baseline = "metrics/28/not-passing-isolation-function.txt"
+readings_only_files = ["src/DiscoveryOnRunProbe.al"]
+"#
+        );
+        let f = OracleFile::parse(&t).unwrap();
+        let v = f.versions.iter().find(|v| v.major == 28).unwrap();
+        assert_eq!(v.suites[0].readings_only_files, ["src/DiscoveryOnRunProbe.al"]);
+        assert!(
+            OracleFile::parse(TOML)
+                .unwrap()
+                .versions
+                .iter()
+                .all(|v| v.suites.iter().all(|s| s.readings_only_files.is_empty()))
         );
     }
 

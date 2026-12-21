@@ -34,11 +34,11 @@ use al_syntax::{SyntaxKind, SyntaxNode, ast};
 pub const IMPLEMENTED: &[(&str, &str)] = &[
     (
         "AL0112",
-        "only `[Scope(@'Cloud')]` on a routine (alcodes/scope_verbatim.rs; case 4010 of corpus pull request 1892, assumption `verbatim-literal-positions`); other invalid attributes are not judged",
+        "only `[Scope(@'Cloud')]` on a routine (alcodes/scope_verbatim.rs; must-not-compile case 4010); other invalid attributes are not judged",
     ),
     (
         "AL0582",
-        "a codeunit that `implements` an interface and declares no plain procedure of a body-less member's name and shape: the member of the interface or of an interface it extends; `local` and `TryFunction` procedures do not count (`Scope('Cloud')` does); another parameter count, `var`, `temporary` or one of six measured scalar pairs differs for certain, and for a family with a list of bases another Text or Code length (alcodes/interface_extends.rs; cases 0050, 0322, 0323, 1768, 3896-3921; assumption `interface-multi-extends` for the lists)",
+        "a codeunit that `implements` an interface and declares no plain procedure of a body-less member's name and shape: the member of the interface or of an interface it extends; `local` and `TryFunction` procedures do not count (`Scope('Cloud')` does); another parameter count, `var`, `temporary` or one of six measured scalar pairs differs for certain, and for a family with a list of bases another Text or Code length (alcodes/interface_extends.rs; cases 0050, 0322, 0323, 1768, 3896-3921; corpus pull request 1786 (IxMultiExtends*.al) for the lists)",
     ),
     (
         "AL0831",
@@ -46,19 +46,19 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     ),
     (
         "AL0587",
-        "a base named twice in one `extends` list of an interface (alcodes/interface_extends.rs; assumption `interface-multi-extends`)",
+        "a base named twice in one `extends` list of an interface (alcodes/interface_extends.rs; corpus pull request 1786 (IxMultiExtends*.al))",
     ),
     (
         "AL0852",
-        "an interface that extends itself or an interface that reaches it again, one diagnostic per interface of the cycle (alcodes/interface_extends.rs; assumption `interface-multi-extends`)",
+        "an interface that extends itself or an interface that reaches it again, one diagnostic per interface of the cycle (alcodes/interface_extends.rs; corpus pull request 1786 (IxMultiExtends*.al))",
     ),
     (
         "AL0867",
-        "an interface that declares a procedure of the name and parameter types of one of its bases or their bases, `var` and non-`var` being two signatures (alcodes/interface_extends.rs; assumption `interface-multi-extends`)",
+        "an interface that declares a procedure of the name and parameter types of one of its bases or their bases, `var` and non-`var` being two signatures (alcodes/interface_extends.rs; corpus pull request 1786 (IxMultiExtends*.al))",
     ),
     (
         "AL0868",
-        "two bases of an interface, neither the base of the other, that declare a procedure of one name and one list of parameter types (alcodes/interface_extends.rs; assumption `interface-multi-extends`)",
+        "two bases of an interface, neither the base of the other, that declare a procedure of one name and one list of parameter types (alcodes/interface_extends.rs; corpus pull request 1786 (IxMultiExtends*.al))",
     ),
     (
         "AL0202",
@@ -102,7 +102,7 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     ),
     (
         "AL0301",
-        "a trailing comma after a property of a Label declaration, `Label 'L', Locked = true,;` (cases 2330, 2331); a comma after the last name of an interface's `extends` list (alcodes/interface_extends.rs; assumption `interface-multi-extends`)",
+        "a trailing comma after a property of a Label declaration, `Label 'L', Locked = true,;` (cases 2330, 2331); a comma after the last name of an interface's `extends` list (alcodes/interface_extends.rs; corpus pull request 1786 (IxMultiExtends*.al))",
     ),
     (
         "AL0111",
@@ -238,15 +238,15 @@ pub const NOT_CHECKED: &[(&str, &str)] = &[
     ),
     (
         "AL0133",
-        "reported only for the assignment form `X.M := v` of a builtin method whose one form takes one XML value, given an XML collection (check/infer.rs; case 2372), and from runtime 17.0 for a RecordRef variable or parameter as the record of `Page.Run` and `Page.RunModal` with two arguments, `Page.Run` with a field number, `Report.Run`, `Report.RunModal` and `Xmlport.Run` with four and `Codeunit.Run` with two, the object given by an Integer, and `Xmlport.Run` from the runtime floor (check/recordref_record_arg.rs; case 1634, and beyond it the assumption `recordref-as-run-record`, cases 3862-3868 and 3876 on corpus pull request 1645); a local OutStream as the first of the two arguments of `XmlDocument.ReadFrom`, the result assigned (check/builtin_args.rs; the assumption `xmldocument-readfrom-outstream`, issue 9586); a local codeunit variable that implements the interface, passed to a `var` parameter of that interface type of a procedure without overloads (check/conv.rs; the assumption `codeunit-to-var-interface`, case 3833 on corpus pull request 1564); other argument conversions are not judged.",
+        "reported only for the assignment form `X.M := v` of a builtin method whose one form takes one XML value, given an XML collection (check/infer.rs; case 2372), and from runtime 16.1 for a RecordRef variable or parameter as the record of `Page.Run` and `Page.RunModal` with two arguments and `Report.Run` with four, and for a local one `Page.Run` with a field number, `Report.RunModal` and `Xmlport.Run` with four and `Codeunit.Run` with two, the object given by an Integer (check/recordref_record_arg.rs; cases 1634 and 3862-3868, 3876); a local OutStream as the first of the two arguments of `XmlDocument.ReadFrom`, the result assigned (check/builtin_args.rs; case 3878); a local codeunit variable that implements the interface, passed to a `var` parameter of that interface type of a procedure without overloads (check/conv.rs; case 3833); other argument conversions are not judged.",
     ),
     (
         "AL0192",
-        "reported only for `TestPage.OK()` and `TestPage.Cancel()` (case 1601) and `KeyRef.FieldCount()` (the assumption `keyref-fieldcount-unused`, issue 9585) called with `()` on a local variable as a plain statement (check/unused_return.rs); other methods whose result must be used are not judged.",
+        "reported only for `TestPage.OK()` and `TestPage.Cancel()` (case 1601) and `KeyRef.FieldCount()` (must-not-compile 3877-keyref-fieldcount-unused.al:1) called with `()` on a local variable as a plain statement (check/unused_return.rs); other methods whose result must be used are not judged.",
     ),
     (
         "AL0371",
-        "reported only for a product of Integer literals that leaves the Integer range, assigned to a BigInteger (case 1444), and a Decimal literal times an Integer literal past the Decimal range, assigned to a Decimal (the assumption `decimal-literal-product-overflow`, issue 9520; check/fold_overflow.rs); other folds are not judged.",
+        "reported only for a product of Integer literals that leaves the Integer range, assigned to a BigInteger (case 1444), and a Decimal literal times an Integer literal past the Decimal range, assigned to a Decimal (case 3879; check/fold_overflow.rs); other folds are not judged.",
     ),
     (
         "AL0196",
@@ -270,7 +270,7 @@ pub const NOT_CHECKED: &[(&str, &str)] = &[
     ),
     (
         "AL0175",
-        "reported for the operand shapes and types of the implicit-conversion compile matrix (check/conv.rs, tests/conversion_matrix.rs: variables, parameters, fields, literals, enum values, option members and test page control values of the scalar, text, date, Guid, RecordId, Variant, TextBuilder, Media, enum and interface types), for `=`, `<>`, `<`, `+`, `-` and `+=` (and `Char - Text` of must-not-compile 0500, and a Variant variable against an Integer literal or an enum value of 0502, and a compound assignment of a FieldRef's value into an Integer (`+=`, `-=`, `*=`, `/=`) or a Decimal, BigInteger or Text (`+=`) variable: check/joker_compound.rs, al-runner issue 9283, assumption `compound-assign-fieldref-value`); any other call operand, any other literal right operand, other operators and DotNet operands (the .NET type behind the alias decides) are not decided.",
+        "reported for the operand shapes and types of the implicit-conversion compile matrix (check/conv.rs, tests/conversion_matrix.rs: variables, parameters, fields, literals, enum values, option members and test page control values of the scalar, text, date, Guid, RecordId, Variant, TextBuilder, Media, enum and interface types), for `=`, `<>`, `<`, `+`, `-` and `+=` (and `Char - Text` of must-not-compile 0500, and a Variant variable against an Integer literal or an enum value of 0502, and a compound assignment of a FieldRef's value into an Integer (`+=`, `-=`, `*=`, `/=`) or a Decimal, BigInteger or Text (`+=`) variable: check/joker_compound.rs; cases 3834, 3835, 3850-3861, 3869-3875); any other call operand, any other literal right operand, other operators and DotNet operands (the .NET type behind the alias decides) are not decided.",
     ),
     (
         "AL0369",
@@ -290,7 +290,7 @@ pub const NOT_CHECKED: &[(&str, &str)] = &[
     ),
     (
         "AL0185",
-        "reported only for the platform table Integer named bare by a Record variable or a report data item of a file in a namespace without `using System.Utilities;` (`platform_integer_without_using`: cases 2081, 2082), for a variable of a codeunit type nobody declares (`unknown_codeunit_variables`: case 0213), for a TestRequestPage parameter typed on a name no report has (`test_request_pages_of_no_report`: case 2513), and for a procedure variable of an enum type named by a name no app declares or declared once, in a sibling namespace of the file's own app (`enum_variables`: case 0214; al-runner issue 7921, assumption `enum-plain-name-outside-namespace`); a base of an interface's `extends` list that no app declares or that is no interface (`interface_extends`: assumption `interface-multi-extends`); any other missing object is not decided.",
+        "reported only for the platform table Integer named bare by a Record variable or a report data item of a file in a namespace without `using System.Utilities;` (`platform_integer_without_using`: cases 2081, 2082), for a variable of a codeunit type nobody declares (`unknown_codeunit_variables`: case 0213), for a TestRequestPage parameter typed on a name no report has (`test_request_pages_of_no_report`: case 2513), and for a procedure variable of an enum type named by a name no app declares or declared once, in a sibling namespace of the file's own app (`enum_variables`: case 0214; al-runner issue 7921, assumption `enum-plain-name-outside-namespace`); a base of an interface's `extends` list that no app declares or that is no interface (`interface_extends`: corpus pull request 1786 (IxMultiExtends*.al)); any other missing object is not decided.",
     ),
     (
         "AL0240",
@@ -675,6 +675,15 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
         if parsed {
             keyword_variable_names::check(ws, oi, &decls, &mut out);
             keyword_option_members::check(ws, oi, &obj, &types, &mut out);
+        } else {
+            let file = &ws.files[o.file];
+            let offsets: Vec<usize> = ws
+                .diagnostics
+                .iter()
+                .filter(|d| d.code == "AR0000" && d.app == file.app && d.file == file.path)
+                .map(|d| d.offset)
+                .collect();
+            keyword_option_members::check_last_member(ws, oi, &types, &offsets, &mut out);
         }
         keyword_member_names::check(ws, oi, &obj, &mut out);
         match o.kind {
@@ -921,7 +930,7 @@ fn test_request_pages_of_no_report(ws: &Workspace, oi: usize, obj: &ast::Object,
 }
 
 /// AL0460 (corpus must-not-compile 2335): a DotNet variable of a codeunit declared both `[RunOnClient]` and `[WithEvents]`.
-/// The same declaration on a page compiles (al-language-onprem-dotnet/dotnet/runonclient/Y16RunOnClientShapes.al, page
+/// The same declaration on a page compiles (corpus:page:"LT Y16 RoC Camera Host", corpus:"LT Y16 RoC Camera Impl", page
 /// 99475). Other object kinds are not judged.
 fn client_events_outside_pages(ws: &Workspace, oi: usize, decls: &[ast::VarDecl], out: &mut Vec<Diagnostic>) {
     for d in decls {
@@ -1424,7 +1433,7 @@ fn long_object_names(ws: &Workspace, out: &mut Vec<Diagnostic>) {
 }
 
 /// The triggers of a page that a page extension may not declare (corpus 0004, 0017, 0018). The other
-/// twelve page triggers compile in an extension (corpus al-language/pages/extensions/POPageExtTriggers.al);
+/// twelve page triggers compile in an extension (corpus:table:"PO Trigger Row", corpus:page:"PO Trigger Base Page", corpus:pageextension:"PO Trigger Ext");
 /// any other trigger name is not judged here.
 const PAGE_ONLY_TRIGGERS: &[&str] = &["OnInit", "OnFindRecord", "OnNextRecord"];
 
@@ -1448,9 +1457,9 @@ fn page_extension_triggers(ws: &Workspace, oi: usize, obj: &ast::Object, out: &m
 
 /// The properties of a codeunit (docs: Codeunit object properties). A name outside the list is AL0124
 /// (corpus must-not-compile 0305, 0310, 0312, over the 3,500 codeunit properties of the corpus: none else occurs).
-/// `TestType` compiles on a Test codeunit (corpus al-language/codeunits/procedures/XObjectProps.al:11); on a
+/// `TestType` compiles on a Test codeunit (corpus:"LT X Iso None"); on a
 /// codeunit without Subtype = Test and with an invalid value it does not (must-not-compile 0781, 0782), which this list does not judge.
-/// `TestHandlers` compiles on BC 29 (corpus al-language-testlibraries/test-framework/data-driven-tests-and-handlers/BiTestHandler.al:98); on BC 27 the
+/// `TestHandlers` compiles on BC 29 (corpus:"LT BI TF Tests"); on BC 27 the
 /// compiler answers AL0666 and AL0928 for it, not AL0124 (must-not-compile 0784), which this list does not judge either.
 // behavior-coverage: validation-only begin
 const CODEUNIT_PROPERTIES: &[&str] = &[

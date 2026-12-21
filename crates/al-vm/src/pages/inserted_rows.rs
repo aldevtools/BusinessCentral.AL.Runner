@@ -82,7 +82,7 @@ impl Session {
             self.ret_used = true;
             at = matches!(self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(1)])?, Value::Integer(n) if n != 0);
         }
-        let held = st.borrow().window.clone();
+        let held = st.borrow().window.to_vec();
         let kept = |h: &crate::pages::WindowRow| rows.iter().any(|r| Self::same_key(&r.key, &h.key));
         if full {
             // The rows held that the new first window no longer holds must be the last ones held (pushed past the window), and
@@ -105,9 +105,9 @@ impl Session {
                     .cloned()
                     .unwrap_or(r)
             })
-            .collect();
+            .collect::<Vec<_>>();
         let mut s = st.borrow_mut();
-        s.window = window;
+        s.window = window.into();
         if full {
             // The view gained a row past a full window: it goes on after the window.
             s.window_eof = false;

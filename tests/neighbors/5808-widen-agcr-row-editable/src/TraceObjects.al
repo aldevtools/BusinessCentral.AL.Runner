@@ -1,0 +1,430 @@
+// The pages of the check whether the OnAfterGetRecord runs of the open's read on leave a trace (al-vm pages/open_read_on.rs
+// `read_on_leaves_a_trace`): "NB5808 Rec Expr" with an Editable expression over a field of Rec, and OnAfterGetRecord doing
+// one thing that outlives it, or nothing.
+
+// OnAfterGetRecord writes a local variable only: no trace.
+page 58127 "NB5808 No Trace"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                    Editable = Rec.Kind = Rec.Kind::Order;
+                }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    var
+        IsOrder: Boolean;
+    begin
+        IsOrder := Rec.Kind = Rec.Kind::Order;
+    end;
+}
+
+// OnAfterGetRecord writes a variable of the page.
+page 58128 "NB5808 Global Trace"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                    Editable = Rec.Kind = Rec.Kind::Order;
+                }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        LastRead := Rec."Code";
+    end;
+
+    var
+        LastRead: Code[10];
+}
+
+// OnAfterGetRecord writes the SingleInstance log.
+page 58129 "NB5808 Single Trace"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                    Editable = Rec.Kind = Rec.Kind::Order;
+                }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('R' + Rec."Code");
+    end;
+
+    var
+        Log: Codeunit "NB5808 Log";
+}
+
+// OnAfterGetRecord inserts a row of another table.
+page 58130 "NB5808 Db Trace"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                    Editable = Rec.Kind = Rec.Kind::Order;
+                }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    var
+        Mark: Record "NB5808 Read Mark";
+    begin
+        Mark."Line No." := Rec."Line No.";
+        if Mark.Insert() then;
+    end;
+}
+
+// The rows "NB5808 Db Trace" marks as read.
+table 58131 "NB5808 Read Mark"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Line No."; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; "Line No.") { Clustered = true; }
+    }
+}
+
+// OnAfterGetRecord shows a message.
+page 58132 "NB5808 Message Trace"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                    Editable = Rec.Kind = Rec.Kind::Order;
+                }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Message('R%1', Rec."Code");
+    end;
+}
+
+// OnAfterGetRecord calls a procedure of the page that writes a variable of the page.
+page 58133 "NB5808 Callee Trace"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                    Editable = Rec.Kind = Rec.Kind::Order;
+                }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        NoteRead();
+    end;
+
+    local procedure NoteRead()
+    begin
+        LastRead := Rec."Code";
+    end;
+
+    var
+        LastRead: Code[10];
+}
+
+// No trace of its own; codeunit 58135 writes the SingleInstance log in its OnAfterGetRecordEvent subscriber.
+page 58134 "NB5808 Sub Trace"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                    Editable = Rec.Kind = Rec.Kind::Order;
+                }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    var
+        IsOrder: Boolean;
+    begin
+        IsOrder := Rec.Kind = Rec.Kind::Order;
+    end;
+}
+
+// The subscriber of page 58134.
+codeunit 58135 "NB5808 Trace Subscriber"
+{
+    [EventSubscriber(ObjectType::Page, Page::"NB5808 Sub Trace", 'OnAfterGetRecordEvent', '', false, false)]
+    local procedure OnAfterGetRecordEvent(var Rec: Record "NB5808 Row")
+    var
+        Log: Codeunit "NB5808 Log";
+    begin
+        Log.Add('S' + Rec."Code");
+    end;
+}
+
+// No trace of its own; page extension 58137 writes the SingleInstance log in its OnAfterGetRecord.
+page 58136 "NB5808 Ext Trace Base"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                    Editable = Rec.Kind = Rec.Kind::Order;
+                }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    var
+        IsOrder: Boolean;
+    begin
+        IsOrder := Rec.Kind = Rec.Kind::Order;
+    end;
+}
+
+// An extension's OnAfterGetRecord that writes the SingleInstance log.
+pageextension 58137 "NB5808 Ext Trace" extends "NB5808 Ext Trace Base"
+{
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('E' + Rec."Code");
+    end;
+
+    var
+        Log: Codeunit "NB5808 Log";
+}
+
+// A codeunit callee that writes the database, called from OnAfterGetRecord without passing Rec.
+codeunit 58138 "NB5808 Db Writer"
+{
+    procedure MarkRow(LineNo: Integer)
+    var
+        Mark: Record "NB5808 Read Mark";
+    begin
+        Mark."Line No." := LineNo;
+        if Mark.Insert() then;
+    end;
+}
+
+// OnAfterGetRecord calls a codeunit that writes the database: keeps main's read (`reachable_mutates`).
+page 58139 "NB5808 Db Callee Trace"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                    Editable = Rec.Kind = Rec.Kind::Order;
+                }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    var
+        Writer: Codeunit "NB5808 Db Writer";
+    begin
+        Writer.MarkRow(Rec."Line No.");
+    end;
+}
+
+// OnAfterGetRecord modifies another row of the source table through another record variable: keeps main's read.
+page 58140 "NB5808 Other Modify"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                    Editable = Rec.Kind = Rec.Kind::Order;
+                }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    var
+        Other: Record "NB5808 Row";
+    begin
+        if Other.Get(Rec."Line No." + 20) then begin
+            Other.Quantity := 99;
+            Other.Modify();
+        end;
+    end;
+}
+
+// OnAfterGetRecord calls Commit: keeps main's read (`reachable_mutates`).
+page 58141 "NB5808 Commit Trace"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                    Editable = Rec.Kind = Rec.Kind::Order;
+                }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Commit();
+        Log.Add('R' + Rec."Code");
+    end;
+
+    var
+        Log: Codeunit "NB5808 Log";
+}

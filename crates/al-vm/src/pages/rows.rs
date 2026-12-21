@@ -23,7 +23,10 @@ impl Session {
                             .expect("a routine-valued property");
                         if name == "captionclass" {
                             Self::refuse_rendered_caption_class(&v)?;
-                            self.refuse_caption_class_translate()?;
+                            self.refuse_caption_class_translate(match &v {
+                                Value::Text(t) | Value::Code(t) => t,
+                                _ => "",
+                            })?;
                             // Area 3 raises no event, so '3,' with nothing after it (a matrix column whose caption nobody set)
                             // costs the open nothing; only reading that caption is refused.
                             if let Value::Text(t) | Value::Code(t) = &v {
@@ -38,8 +41,8 @@ impl Session {
                     // An area no built-in resolver claims goes to the Caption Class codeunit's
                     // OnResolveCaptionClass event (corpus the file header of corpus:"AFS Resolver Failure Tests").
                     Some(ir::PropVal::Lit(l)) if name == "captionclass" => {
-                        self.refuse_caption_class_translate()?;
                         let c = unquote(l);
+                        self.refuse_caption_class_translate(&c)?;
                         self.raise_control_area3_after_resolve(&c)?;
                         if !c.starts_with("3,") {
                             self.fill_caption_class(st, idx, &c)?;
@@ -433,7 +436,7 @@ impl Session {
         // The rows the cut shows (`apply_tree_cut`), else the level-0 ones.
         let mut s = st.borrow_mut();
         let tree_shown = std::mem::take(&mut s.tree_shown);
-        let (shown, hidden): (Vec<_>, Vec<_>) = std::mem::take(&mut s.window).into_iter().partition(|w| {
+        let (shown, hidden): (Vec<_>, Vec<_>) = s.window.take().into_iter().partition(|w| {
             if tree_shown.is_empty() {
                 level.is_some_and(|l| matches!(w.stored.get(l), Some(Value::Integer(0))))
             } else {
@@ -441,7 +444,7 @@ impl Session {
             }
         });
         s.tree_shown = tree_shown;
-        s.window = shown;
+        s.window = shown.into();
         s.tree_hidden = hidden;
     }
 
@@ -459,9 +462,7 @@ impl Session {
         // the same filters is answered (`group1_sessions.rs` `group1_use`).
         if self.global_group1.has_tables() {
             let table = rec.borrow().table;
-            if self.key_entry_page_over_empty(&rec, table) {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EmptyViewOpenStampsKey);
-            } else {
+            if !self.key_entry_page_over_empty(&rec, table) {
                 self.group1_use(&rec, table, crate::group1_sessions::Group1Op::Page, &[])?;
             }
         }
@@ -604,7 +605,7 @@ impl Session {
                 self.set_xrec_fields(st, row.stored.clone());
             }
             above.extend(keys);
-            st.borrow_mut().window = above;
+            st.borrow_mut().window = above.into();
             if reread {
                 self.page_trigger(st, "onaftergetrecord", vec![])?;
             }
@@ -660,7 +661,7 @@ impl Session {
                     self.set_xrec_fields(st, row.stored.clone());
                 }
                 above.extend(keys);
-                st.borrow_mut().window = above;
+                st.borrow_mut().window = above.into();
                 // The open read ran to the end of the view: Next on the last row asks the page nothing (corpus:"LT PnF Find List Moves":
                 // QV_DescKind_FindNext_Moves `04_next_end = No|1|`).
                 st.borrow_mut().view_read_to_end = true;
@@ -704,7 +705,7 @@ impl Session {
             rec.borrow_mut().fields = row.shown.clone().into();
             self.set_xrec_fields(st, row.stored.clone());
         }
-        st.borrow_mut().window = keys;
+        st.borrow_mut().window = keys.into();
         // The row the cursor stands on is read once more after the window: a list of 60 rows
         // raises OnAfterGetRecord 21 times when it opens, rows 1 to 20 and then row 1 again
         // (corpus:"Probe TestPage Contracts"/Initialize, corpus:"Probe TestPage Contracts"/CountOf, corpus:"Probe TestPage Contracts"/TestPage_List_OpenReads21Rows).
@@ -837,7 +838,7 @@ impl Session {
         above.extend(keys);
         let at = (rec.borrow().key, rec.borrow().ascending);
         let mut s = st.borrow_mut();
-        s.window = above;
+        s.window = above.into();
         s.reads_once_more_in = Some(at);
         s.read_up_from_last = ReadUpFromLast::Opened;
         Ok(())
@@ -883,7 +884,7 @@ impl Session {
         above.extend(forward);
         {
             let mut s = st.borrow_mut();
-            s.window = above;
+            s.window = above.into();
             s.window_read_up = true;
             s.window_whole = whole;
             s.view_read_to_end = true;
@@ -933,8 +934,8 @@ impl Session {
         new_rows.reverse();
         {
             let mut s = st.borrow_mut();
-            new_rows.append(&mut s.window);
-            s.window = new_rows;
+            new_rows.append(&mut s.window.take());
+            s.window = new_rows.into();
             s.window_whole = true;
         }
         self.nav_find(st, "=")?;
@@ -975,8 +976,8 @@ impl Session {
         }
         new_rows.reverse();
         let mut s = st.borrow_mut();
-        new_rows.append(&mut s.window);
-        s.window = new_rows;
+        new_rows.append(&mut s.window.take());
+        s.window = new_rows.into();
         s.window_whole = true;
         s.window_top_unread = false;
         let shown = s.window[0].shown.clone();
@@ -1068,7 +1069,7 @@ impl Session {
             previous_on_top_row: None,
             update_asked: false,
         });
-        s.window = before;
+        s.window = before.into();
         Ok(())
     }
 
@@ -1101,8 +1102,8 @@ impl Session {
             };
             {
                 let mut s = st.borrow_mut();
-                match s.window.iter().position(|w| Self::same_key(&w.key, &key)) {
-                    Some(at) => s.window[at] = row,
+                match s.window.at(&key) {
+                    Some(at) => s.window.replace(at, row),
                     None => s.window.push(row),
                 }
             }
@@ -1152,7 +1153,7 @@ impl Session {
     }
 
     pub(super) fn in_window(&self, st: &St, key: &[Value]) -> bool {
-        st.borrow().window.iter().any(|k| Self::same_key(&k.key, key))
+        st.borrow().window.at(key).is_some()
     }
 
     pub(super) fn same_key(a: &[Value], b: &[Value]) -> bool {
@@ -1175,13 +1176,14 @@ impl Session {
                 // A row of the window shows the buffer OnAfterGetRecord left, as long as the stored
                 // row is still the one that buffer was made from.
                 let rec = self.page_rec(st);
-                let row = st
-                    .borrow()
+                let s = st.borrow();
+                let row = s
                     .window
-                    .iter()
-                    .find(|w| Self::same_key(&w.key, &key))
+                    .at(&key)
+                    .map(|at| &s.window[at])
                     .filter(|w| Self::same_values(&w.stored, &rec.borrow().fields))
                     .cloned();
+                drop(s);
                 match row {
                     Some(w) => {
                         rec.borrow_mut().fields = w.shown.into();
@@ -1566,7 +1568,7 @@ impl Session {
         }
         let rec = self.page_rec(st);
         let key = self.row_key(&rec)?;
-        let window = st.borrow().window.clone();
+        let window = st.borrow().window.to_vec();
         let Some(at) = window.iter().position(|w| Self::same_key(&w.key, &key)) else {
             return Ok(None);
         };
@@ -1767,8 +1769,8 @@ impl Session {
                 }
                 if up {
                     new_rows.reverse();
-                    new_rows.append(&mut b.window);
-                    b.window = new_rows;
+                    new_rows.append(&mut b.window.take());
+                    b.window = new_rows.into();
                 } else {
                     b.window.append(&mut new_rows);
                 }

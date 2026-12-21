@@ -30,12 +30,8 @@ pub enum XData {
         ns: String,
         attrs: Vec<Handle>,
         children: Vec<Handle>,
-        /// Parsed from `<a></a>`: written with an end tag although empty (corpus:"PA Xml Contracts":
-        /// WriteTo_EmptyElementFromParsedText); `<a/>` and a created element are written `<a />`.
-        open: bool,
-        /// A child was inserted into it (`edit::insert`). IsEmpty answers from `open` only while this is false: an open
-        /// element that got a child is not measured and keeps the answer of an element without children.
-        filled: bool,
+        /// Whether the end tag is written although the element has no child node (`end_tag.rs`).
+        end_tag: EndTag,
     },
     Attribute {
         prefix: String,
@@ -107,7 +103,7 @@ pub(super) fn xml_data_error(message: &str, line: usize, pos: usize) -> Signal {
 }
 
 /// `Microsoft.Dynamics.Nav.Runtime.NavXmlDocumentType variable not initialized.` (code NotInitialized): a variable nobody assigned,
-/// used where the type is known (xml/xml/DocTypeErrors.al:Uninitialised_*).
+/// used where the type is known (corpus:"LT P83 DocType Errors" Uninitialised_*).
 pub fn uninitialized(nav_type: &str) -> Signal {
     error(
         format!("Microsoft.Dynamics.Nav.Runtime.Nav{nav_type} variable not initialized."),
@@ -159,7 +155,7 @@ pub(super) fn recv_text_kind_or_uninit(r: Option<&mut Value>) -> Result<Handle, 
 }
 
 /// The node behind the receiver of `WriteTo`: an unassigned node of the kinds [`recv_or_uninit`] names, or an unassigned
-/// `XmlNode`, raises `NotInitialized` naming `XmlNode` (corpus:"LT P104 Write Node"/P104_WriteTo_Uninitialised P104_WriteTo_Uninitialised,
+/// `XmlNode`, raises `NotInitialized` naming `XmlNode` (corpus:"LT P104 Write Node"/P104_WriteTo_Uninitialised,
 /// `WriteTo(Text)`, `WriteTo(XmlWriteOptions, Text)`, `WriteTo(OutStream)` and `WriteTo(XmlWriteOptions, OutStream)`; the
 /// same for a document type, corpus:"LT P104 Write DocType"/P104_WriteTo_Uninitialised).
 pub(super) fn recv_write_to(r: Option<&mut Value>) -> Result<Handle, Signal> {
@@ -320,16 +316,14 @@ pub(super) fn deep_clone(h: &Handle) -> Handle {
             ns,
             attrs,
             children,
-            open,
-            filled,
+            end_tag,
         } => XData::Element {
             prefix: prefix.clone(),
             local: local.clone(),
             ns: ns.clone(),
             attrs: attrs.iter().map(deep_clone).collect(),
             children: children.iter().map(deep_clone).collect(),
-            open: *open,
-            filled: *filled,
+            end_tag: *end_tag,
         },
         XData::Attribute {
             prefix,

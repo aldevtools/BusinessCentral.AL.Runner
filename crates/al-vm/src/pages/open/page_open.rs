@@ -30,6 +30,9 @@ impl Session {
                 return Err(self.api_open_new_denied(st)?);
             }
         }
+        if let Some(e) = self.report_preview_open_error(st, mode) {
+            return Err(e);
+        }
         // A reopened variable shows a fresh page.
         st.borrow_mut().instance = None;
         st.borrow_mut().inited = false;
@@ -176,6 +179,12 @@ impl Session {
         for (_, child) in &early {
             let host = child.borrow().host.as_ref().map(|(_, i)| (Rc::downgrade(to), *i));
             child.borrow_mut().host = host;
+        }
+        if instance.is_some() {
+            self.pages
+                .trap_adopted
+                .retain(|p| p.strong_count() > 0 && p.as_ptr() != Rc::as_ptr(to));
+            self.pages.trap_adopted.push(Rc::downgrade(to));
         }
         let mut t = to.borrow_mut();
         t.instance = instance;
@@ -337,7 +346,7 @@ impl Session {
             s.visible_route_unmeasured = false;
             s.forget_captions_at_open();
             s.moving_next = false;
-            s.window = Vec::new();
+            s.window = Default::default();
             s.forget_window_reads();
             s.opened_on_moved_rec = false;
             s.onopenpage_kept_rec = false;
