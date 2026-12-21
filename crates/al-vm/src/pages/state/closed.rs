@@ -362,10 +362,12 @@ closed_check! {
 mod tests {
     use super::*;
 
+    type Change = fn(&mut PageState);
+
     #[test]
     fn a_closed_page_is_closed_and_any_one_changed_field_is_not() {
         assert!(PageState::closed(7).is_closed());
-        let changes: [(&str, fn(&mut PageState)); 12] = [
+        let changes: [(&str, Change); 12] = [
             ("ran", |s| s.ran = true),
             ("open", |s| s.open = true),
             ("trapping", |s| s.trapping = true),
