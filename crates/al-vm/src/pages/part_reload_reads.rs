@@ -2,7 +2,7 @@
 //! what a part reads again for the list of writes of one SetValue, for a host with one part and for each part of a host with
 //! two (`part_reload_on_write.rs` and `part_reload_two_parts.rs` decide which parts reload, this file what they read).
 //! Measured by the probe branch probe-part-reload-r1 (commit 6c663c4a6, 203 cells; local BC, identical values and logs on
-//! every supported major), served under assumption `host-validate-writes-part-rows` until its pull request is pinned.
+//! every supported major), served under assumption `host-validate-writes-part-rows` until its pull request (corpus PR 2430) is pinned.
 //!
 //! Owner of: the statements of a SetValue (`part_statements`), the read each statement kind gives (`plan_part_read`,
 //! `PartRead`) and the reads themselves (`run_part_read`, `reread_part_in_place`). The cells cited below are

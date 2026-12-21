@@ -1,10 +1,11 @@
 //! A host field's validate that wrote rows of the table a ListPart shows: the part reads inside the SetValue (al-runner issues
 //! 11038, 11049). Which parts are a measured shape is decided here; what each reads is `part_reload_reads.rs`. Measured by the
-//! probe branches probe-part-reload-r1 (host with one part, 203 cells) and p1220-probe-part-reload, served under assumption
-//! `host-validate-writes-part-rows` until their pull requests are pinned.
+//! probe branches probe-part-reload-r1 (corpus PR 2430, host with one part, 203 cells) and p1220-probe-part-reload (no pull
+//! request), served under assumption `host-validate-writes-part-rows` until they are pinned.
 //!
 //! Owner of: which tables a SetValue's validate wrote (`part_statements`), and the host's one part
-//! (`reload_parts_after_host_validate_writes`, entry condition `Self::reload_shape`). A host with two parts goes first to
+//! (`reload_parts_after_host_validate_writes`, entry condition `Self::reload_shape`) and the one question main's first-read
+//! refusal asks of a reloaded part (`first_read_follows_reload`). A host with two parts goes first to
 //! `part_reload_two_parts.rs`, which plans every written part with the same `plan_part_read` and keeps main's path for both
 //! when one is not served.
 use super::part_reload_reads::{PartStmt, SetValueAsks};
@@ -89,6 +90,47 @@ impl Session {
         self.save_host_before_part_edit(st)?;
         st.borrow_mut().part_pass.saved_first = self.tx.writes_since(before).is_some_and(|w| !w.is_empty());
         Ok(self.tx.write_log_mark())
+    }
+
+    /// The first field read on `child` while its `host` holds an edit, after the host's validate wrote the part's rows and the
+    /// part reloaded: main refuses it (whether the host saves first is not pinned); it runs only where the reload's whole
+    /// answer equals BC's on every measured major (probe-part-reload-r1: the cells that read the part first and the
+    /// `NoRead` cells). The facts, each by equality: the reload marked the part, the host did not start as OpenNew nor stands
+    /// on a new row, every SubPageLink entry of the part is a `PartField = field(HostField)` entry, its view holds fewer rows
+    /// than the runner's window (BC loads 40), and each row its window holds shows the stored values (a trigger that assigns
+    /// Rec changes the star count of S4 ModAll, which main's load adds up). Else main's refusal stays (issue 11066).
+    pub(super) fn first_read_follows_reload(&mut self, host: &St, child: &St) -> Result<bool, Signal> {
+        if !child.borrow().host_write_served {
+            return Ok(false);
+        }
+        let (new_host, control) = {
+            let h = host.borrow();
+            let control = h
+                .parts
+                .iter()
+                .chain(h.hidden_parts.iter())
+                .find(|(_, c)| Rc::ptr_eq(c, child))
+                .map(|(i, _)| *i);
+            (h.draft_from_open || h.draft, control)
+        };
+        let engine = self.engine();
+        let page = page_of(&engine, host);
+        let field_links = control.is_some_and(|i| {
+            page.controls[i]
+                .part_link
+                .as_ref()
+                .is_none_or(|l| l.entries.iter().all(|e| matches!(e, al_ir::LinkEntry::Field(..))))
+        });
+        let shows_stored = child
+            .borrow()
+            .window
+            .iter()
+            .all(|r| Self::same_values(&r.shown, &r.stored));
+        if new_host || !field_links || !shows_stored {
+            return Ok(false);
+        }
+        let rec = self.page_rec(child);
+        Ok(self.view_rows(&rec, Self::WINDOW)?.len() < Self::WINDOW)
     }
 
     /// Forgets which parts of `host` a validate's writes reloaded (`PageState::host_write_served`).
