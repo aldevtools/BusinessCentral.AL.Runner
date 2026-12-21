@@ -26,6 +26,7 @@
 //! read of its rows or a write, `keep_rows_mark` carries the mark to a copy into another Variant.
 //! Entry points: `source_of`, `VariantCopySite`, `Session::store_variant_copy`, `rows_refusal`.
 
+use crate::var_option::Store;
 use crate::{Frame, Session};
 use al_builtins::filter::FilterExpr;
 use al_builtins::native::Signal;
@@ -189,7 +190,7 @@ impl Session {
                     f.locals[i] = shared;
                     Ok(())
                 }
-                ir::Place::Global(g) => self.put_global(g, shared, f, true),
+                ir::Place::Global(g) => self.put_global(g, shared, f, Store::Assign),
                 _ => unreachable!("a measured target is a local or a global"),
             };
         }

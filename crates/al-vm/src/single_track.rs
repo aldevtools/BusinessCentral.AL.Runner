@@ -143,6 +143,12 @@ impl Start {
     }
 }
 
+/// Whether global `g` of `inst` holds `v` already: equal simple values, or the same handle.
+pub(crate) fn global_holds(inst: &Rc<RefCell<Instance>>, g: usize, v: &Value) -> bool {
+    inst.try_borrow()
+        .is_ok_and(|i| i.globals.get(g).is_some_and(|old| same(old, v)))
+}
+
 /// Whether `a` and `b` are the same value: equal simple values, or the same handle.
 fn same(a: &Value, b: &Value) -> bool {
     match (a, b) {
@@ -405,10 +411,7 @@ impl Session {
         if self.si_track.is_none() || !inst.borrow().single {
             return false;
         }
-        let unchanged = inst
-            .try_borrow()
-            .is_ok_and(|i| i.globals.get(g).is_some_and(|old| same(old, v)));
-        if unchanged {
+        if global_holds(inst, g, v) {
             return false;
         }
         self.single_wrote_slow(inst, g, false);

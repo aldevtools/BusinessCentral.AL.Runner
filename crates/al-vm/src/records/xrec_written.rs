@@ -3,8 +3,12 @@
 //! `LogTrigger` into "XA XSM Log"). A test sees the xRec of the call only through what its trigger wrote, so a trigger whose
 //! run wrote nothing but SingleInstance globals hands the mark to the globals it wrote (`Session::mark_singles_held`): a
 //! test that never reads one of them runs clean, and a read of one flags, as a read of the xRec itself would. The globals
-//! it wrote are the ones a write reached while it ran (`Session::note_global_written`, also a write of the value the global
-//! held), and those whose value differs between the stamps before and after the run. The marks of later runs and
+//! it wrote are the ones a write reached while it ran (`Session::note_global_written`: an assignment, also of the value the
+//! global held, and a builtin that changes its operand in place, `builtin_writes::in_place`; a builtin that only reads its
+//! receiver, as `ContainsKey`, `Count` or `Contains`, writes nothing), and those whose value differs between the stamps
+//! before and after the run. A run that also wrote a place outside the SingleInstance instances of the session (a global of
+//! a table extension, of another codeunit instance, of a page; `MarkedUses::wrote_other`) keeps the mark at the trigger:
+//! that place may hold the xRec for a test to read. The marks of later runs and
 //! operations add to the ones the instance carries; none narrows them. Every other run keeps
 //! the mark at once: a trigger that changed rows, Rec, the session language, WorkDate, a number sequence, isolated storage or
 //! `Random`, that ran with a UI handler bound (a handler can keep what the dialog showed in a global of the test), that
@@ -42,6 +46,7 @@ impl Session {
         let written = self.singles_written(&uses, change.singles);
         let only_singles = ran.is_ok()
             && !written.is_empty()
+            && !uses.wrote_other
             && change.session.is_none()
             && !change.number_sequences
             && !change.isolated_storage

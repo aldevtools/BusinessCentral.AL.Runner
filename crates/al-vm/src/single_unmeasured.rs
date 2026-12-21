@@ -35,6 +35,10 @@ pub struct MarkedUses {
     /// Per object index (any instance, marked or not) the globals written while the scope ran, `None` for every global of
     /// the instance ([`Session::note_global_written`]).
     pub written: std::collections::BTreeMap<usize, Option<std::collections::BTreeSet<usize>>>,
+    /// A write that `written` does not name: to a global of an instance that is no SingleInstance codeunit's one of the
+    /// session (a table extension's, another codeunit instance's, a page's), or one whose changing a value cannot be told
+    /// (a builtin's write-back into a field or element of a global).
+    pub wrote_other: bool,
 }
 
 impl MarkedUses {
@@ -224,6 +228,7 @@ impl Session {
             o.wrote.extend_from_slice(&uses.wrote);
             o.wrote_global |= uses.wrote_global;
             o.wrote_not_single |= uses.wrote_not_single;
+            o.wrote_other |= uses.wrote_other;
             for (&object, g) in &uses.written {
                 match g {
                     None => o.note_written(object, None),
@@ -246,7 +251,8 @@ impl Session {
     /// `ClearAll`, the write-back of a `var` parameter that stands for the global), noted by the
     /// [`Session::marked_uses_in`] scope that runs: always as a global written, and by codeunit when `inst` carries a mark.
     /// A builtin's write-back counts even when it hands back the value the global holds, which `put_global` does not note
-    /// as a SingleInstance write (`single_wrote_back`): stricter only, since such a scope then refuses or loses the mark.
+    /// as a SingleInstance write (`single_wrote_back`) nor as a global written (`note_global_written`): stricter only, since
+    /// such a scope then refuses or loses the mark.
     #[inline]
     pub(crate) fn marked_wrote(&mut self, inst: &Rc<RefCell<Instance>>) {
         let Some(u) = &mut self.events.marked_uses else {
@@ -268,8 +274,31 @@ impl Session {
     /// a builtin that changes a global in place.
     #[inline]
     pub(crate) fn note_global_written(&mut self, inst: &Rc<RefCell<Instance>>, g: Option<usize>) {
+        if self.events.marked_uses.is_none() {
+            return;
+        }
+        let object = inst.borrow().object as usize;
+        let single = self.singletons.get(&object).is_some_and(|s| Rc::ptr_eq(s, inst));
         if let Some(u) = &mut self.events.marked_uses {
-            u.note_written(inst.borrow().object as usize, g);
+            if single {
+                u.note_written(object, g);
+            } else {
+                u.wrote_other = true;
+            }
+        }
+    }
+
+    /// A store into a field or an element of global `g` of `inst` (`Session::write_as`): a write, except a builtin's
+    /// write-back that does not change its operand in place (`builtin_writes::in_place`), which may hand back a changed
+    /// value that cannot be compared here: that one is a write `written` does not name (`MarkedUses::wrote_other`).
+    pub(crate) fn note_nested_store(&mut self, inst: &Rc<RefCell<Instance>>, g: usize, how: crate::var_option::Store) {
+        match how {
+            crate::var_option::Store::Builtin(id) if crate::builtin_writes::in_place(id).is_none() => {
+                if let Some(u) = &mut self.events.marked_uses {
+                    u.wrote_other = true;
+                }
+            }
+            _ => self.note_global_written(inst, Some(g)),
         }
     }
 

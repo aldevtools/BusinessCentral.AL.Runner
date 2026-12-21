@@ -25,6 +25,7 @@ mod bg_readisolation_lock;
 mod bgsession;
 mod blob_copy;
 mod blob_transfer;
+mod builtin_writes;
 mod by_value;
 mod clientless;
 mod consistent_marks;

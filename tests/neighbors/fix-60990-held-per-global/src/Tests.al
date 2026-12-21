@@ -53,6 +53,117 @@ tableextension 51102 "NHM Own2 Ext" extends "NHM Own2"
     end;
 }
 
+
+// "NHM Own3" to "NHM Own9": the extension trigger reads xRec and its only access of the SingleInstance log "NHM Log3" is a
+// builtin that only reads its receiver (ContainsKey, Count, Contains), with and without a global of the table extension
+// that keeps the xRec; "NHM Own9" writes a global of the log and keeps the xRec in the extension global. The test reads
+// only the log's `Last` (never written by the first three) or the extension global.
+tableextension 51103 "NHM Own3 Ext" extends "NHM Own3"
+{
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NHM Log3";
+    begin
+        if Log.Has(xRec.Name) then;
+    end;
+}
+
+tableextension 51104 "NHM Own4 Ext" extends "NHM Own4"
+{
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NHM Log3";
+    begin
+        if Log.CountItems() > StrLen(xRec.Name) then;
+    end;
+}
+
+tableextension 51105 "NHM Own5 Ext" extends "NHM Own5"
+{
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NHM Log3";
+    begin
+        if Log.HasItem(xRec.Name) then;
+    end;
+}
+
+tableextension 51106 "NHM Own6 Ext" extends "NHM Own6"
+{
+    var
+        Kept: Text;
+
+    procedure GetKept(): Text
+    begin
+        exit(Kept);
+    end;
+
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NHM Log3";
+    begin
+        Kept := xRec.Name;
+        if Log.Has(xRec.Name) then;
+    end;
+}
+
+tableextension 51107 "NHM Own7 Ext" extends "NHM Own7"
+{
+    var
+        Kept: Text;
+
+    procedure GetKept(): Text
+    begin
+        exit(Kept);
+    end;
+
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NHM Log3";
+    begin
+        Kept := xRec.Name;
+        if Log.CountItems() > StrLen(xRec.Name) then;
+    end;
+}
+
+tableextension 51108 "NHM Own8 Ext" extends "NHM Own8"
+{
+    var
+        Kept: Text;
+
+    procedure GetKept(): Text
+    begin
+        exit(Kept);
+    end;
+
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NHM Log3";
+    begin
+        Kept := xRec.Name;
+        if Log.HasItem(xRec.Name) then;
+    end;
+}
+
+tableextension 51109 "NHM Own9 Ext" extends "NHM Own9"
+{
+    var
+        Kept: Text;
+
+    procedure GetKept(): Text
+    begin
+        exit(Kept);
+    end;
+
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NHM Log3";
+    begin
+        Kept := xRec.Name;
+        Log.SetLast(xRec.Name);
+    end;
+}
+
 codeunit 51100 "NHM Tests"
 
 {
@@ -197,5 +308,85 @@ codeunit 51100 "NHM Tests"
         InsertRow2(true);
         if Log.GetQuiet() <> 0 then
             Error('quiet');
+    end;
+
+    [Test]
+    procedure Read_ContainsKeyOnly()
+    var
+        Row: Record "NHM Own3";
+        Log: Codeunit "NHM Log3";
+    begin
+        Row."Entry No." := 1;
+        Row.Insert(true);
+        if Log.GetLast() <> '' then
+            Error('last');
+    end;
+
+    [Test]
+    procedure Read_CountOnly()
+    var
+        Row: Record "NHM Own4";
+        Log: Codeunit "NHM Log3";
+    begin
+        Row."Entry No." := 1;
+        Row.Insert(true);
+        if Log.GetLast() <> '' then
+            Error('last');
+    end;
+
+    [Test]
+    procedure Read_ContainsOnly()
+    var
+        Row: Record "NHM Own5";
+        Log: Codeunit "NHM Log3";
+    begin
+        Row."Entry No." := 1;
+        Row.Insert(true);
+        if Log.GetLast() <> '' then
+            Error('last');
+    end;
+
+    [Test]
+    procedure Read_ContainsKeyOnly_ExtGlobal()
+    var
+        Row: Record "NHM Own6";
+    begin
+        Row."Entry No." := 1;
+        Row.Insert(true);
+        if Row.GetKept() <> '' then
+            Error('kept');
+    end;
+
+    [Test]
+    procedure Read_CountOnly_ExtGlobal()
+    var
+        Row: Record "NHM Own7";
+    begin
+        Row."Entry No." := 1;
+        Row.Insert(true);
+        if Row.GetKept() <> '' then
+            Error('kept');
+    end;
+
+    [Test]
+    procedure Read_ContainsOnly_ExtGlobal()
+    var
+        Row: Record "NHM Own8";
+    begin
+        Row."Entry No." := 1;
+        Row.Insert(true);
+        if Row.GetKept() <> '' then
+            Error('kept');
+    end;
+
+    [Test]
+    procedure Read_SingleWrite_ExtGlobal()
+    var
+        Row: Record "NHM Own9";
+    begin
+        Row."Entry No." := 1;
+        Row.Insert(true);
+        if Row.GetKept() <> '' then
+            Error('kept');
     end;
 }

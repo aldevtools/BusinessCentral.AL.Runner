@@ -441,43 +441,11 @@ impl<'a> Compiler<'a> {
             }
             _ => None,
         };
-        let (g, kind) = match id {
-            ids::SYSTEM_CLEAR_1 | ids::SYSTEM_CLEAR_2 | ids::SYSTEM_CLEAR_3 => {
-                let g = global(args.first())?;
-                (g, SingleWriteKind::Replace)
-            }
-            ids::RECORD_GET_1
-            | ids::RECORD_GETBYSYSTEMID_1
-            | ids::RECORD_INIT_1
-            | ids::RECORD_FIND_1
-            | ids::RECORD_FINDFIRST_1
-            | ids::RECORD_FINDLAST_1
-            | ids::RECORD_FINDSET_1
-            | ids::RECORD_FINDSET_2
-            | ids::RECORD_COPY_1 => (global(receiver)?, SingleWriteKind::Replace),
-            // The other entries stay: a write, never the refill of a guard (corpus
-            // corpus:"XH Log": `if Entries.ContainsKey(Id) then Entries.Set(..) else Entries.Add(..)`
-            // is a log that a later test codeunit reads, corpus:"LT BI XH Reader"/BiXh_Plain_Final, corpus:"LT BI XH Reader"/BiXh_Own_Final).
-            ids::LIST_ADD_1
-            | ids::LIST_ADDRANGE_1
-            | ids::LIST_ADDRANGE_2
-            | ids::LIST_INSERT_1
-            | ids::LIST_REMOVE_1
-            | ids::LIST_REMOVEAT_1
-            | ids::LIST_REMOVERANGE_1
-            | ids::LIST_SET_1
-            | ids::LIST_SET_2
-            | ids::DICTIONARY_ADD_1
-            | ids::DICTIONARY_SET_1
-            | ids::DICTIONARY_SET_2
-            | ids::DICTIONARY_REMOVE_1 => (global(receiver)?, SingleWriteKind::Modify),
-            ids::RECORD_INSERT_1
-            | ids::RECORD_INSERT_2
-            | ids::RECORD_INSERT_3
-            | ids::RECORD_DELETE_1
-            | ids::RECORD_DELETEALL_1 => (global(receiver)?, SingleWriteKind::ModifyTemp),
-            _ => return None,
-        };
+        let (target, kind) = crate::builtin_writes::in_place(id)?;
+        let g = global(match target {
+            crate::builtin_writes::Target::FirstArg => args.first(),
+            crate::builtin_writes::Target::Receiver => receiver,
+        })?;
         self.emit(Op::SingleWrite { i: g, kind });
         Some(g)
     }

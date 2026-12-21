@@ -1878,11 +1878,17 @@ impl Session {
 
     /// Global `i` of the running instance takes `v` as it is: the end of [`Self::write_as`] (and of a Variant's shared record,
     /// `variant_copy.rs`). `assign` is false for a builtin's write-back.
-    pub(crate) fn put_global(&mut self, i: usize, v: Value, f: &mut Frame, assign: bool) -> Result<(), Signal> {
+    pub(crate) fn put_global(&mut self, i: usize, v: Value, f: &mut Frame, how: Store) -> Result<(), Signal> {
         self.alias_access(i, f)?;
         self.marked_wrote(&f.instance);
-        self.note_global_written(&f.instance, Some(i));
-        // A builtin's write-back of the value the global holds is no write (`D.ContainsKey(K)` on a global).
+        let assign = how.assigns();
+        // A builtin's write-back of the value the global holds is no write (`D.ContainsKey(K)` on a global), unless the
+        // builtin changes its operand in place (`builtin_writes::in_place`, a list handed back as the same handle).
+        let unchanged = !assign && crate::single_track::global_holds(&f.instance, i, &v);
+        let in_place = matches!(how, Store::Builtin(id) if crate::builtin_writes::in_place(id).is_some());
+        if !unchanged || in_place {
+            self.note_global_written(&f.instance, Some(i));
+        }
         let noted = if assign {
             self.single_wrote(&f.instance, i);
             true
@@ -1909,8 +1915,10 @@ impl Session {
             f.locals[*i] = self.option_param_store(*i, v, f);
             return Ok(());
         }
-        if let Some(g) = crate::single_unmeasured::root_global(p) {
-            self.note_global_written(&f.instance, Some(g));
+        if let Some(g) = crate::single_unmeasured::root_global(p)
+            && !matches!(p, ir::Place::Global(_))
+        {
+            self.note_nested_store(&f.instance, g, how);
         }
         self.write_as_general(p, v, f, how)
     }
@@ -2183,7 +2191,7 @@ impl Session {
         };
         match p {
             ir::Place::Local(i) => f.locals[*i] = self.option_param_store(*i, v, f),
-            ir::Place::Global(i) => self.put_global(*i, v, f, assign)?,
+            ir::Place::Global(i) => self.put_global(*i, v, f, how)?,
             ir::Place::BaseGlobal(i) => {
                 let base = self.base_instance(f)?;
                 let mut b = base.borrow_mut();

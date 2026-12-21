@@ -144,3 +144,130 @@ table 51133 "NHM Own2"
         key(PK; "Entry No.") { Clustered = true; }
     }
 }
+
+// A third log: `Dict`, `Items` and `Last` are read by the extension triggers of "NHM Own3" to "NHM Own9"; only `SetLast` writes.
+codeunit 51134 "NHM Log3"
+{
+    SingleInstance = true;
+
+    var
+        Dict: Dictionary of [Text, Integer];
+        Items: List of [Text];
+        Last: Text;
+
+    procedure Has(Key: Text): Boolean
+    begin
+        exit(Dict.ContainsKey(Key));
+    end;
+
+    procedure CountItems(): Integer
+    begin
+        exit(Items.Count());
+    end;
+
+    procedure HasItem(Item: Text): Boolean
+    begin
+        exit(Items.Contains(Item));
+    end;
+
+    procedure SetLast(Value: Text)
+    begin
+        Last := Value;
+    end;
+
+    procedure GetLast(): Text
+    begin
+        exit(Last);
+    end;
+}
+
+table 51143 "NHM Own3"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Name; Text[30]) { }
+    }
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}
+
+table 51144 "NHM Own4"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Name; Text[30]) { }
+    }
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}
+
+table 51145 "NHM Own5"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Name; Text[30]) { }
+    }
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}
+
+table 51146 "NHM Own6"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Name; Text[30]) { }
+    }
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}
+
+table 51147 "NHM Own7"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Name; Text[30]) { }
+    }
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}
+
+table 51148 "NHM Own8"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Name; Text[30]) { }
+    }
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}
+
+table 51149 "NHM Own9"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Name; Text[30]) { }
+    }
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}
