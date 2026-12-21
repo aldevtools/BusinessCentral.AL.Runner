@@ -27,6 +27,7 @@ mod boolean_filter_error;
 mod delete_all;
 mod delete_all_cursor;
 mod delete_all_flow;
+mod delete_all_media;
 pub(crate) mod delete_all_order;
 mod delete_all_shape;
 pub(crate) mod demo_written;
@@ -43,6 +44,7 @@ mod setfilter_empty_or_side;
 mod setrange_filter;
 mod sql_range;
 mod sql_range_code;
+use delete_all_media::StatementMedia;
 pub(crate) use insert_buffer::{DeferredInsert, FollowedRows, InsertKind, InsertQueue, RestoredBatches};
 use sql_range::InsertShape;
 pub(crate) mod discarded_xrec_read;
@@ -977,7 +979,7 @@ impl Session {
     /// row of the same field still holds it (streams/media/TestMediaPngImport.al:297-334: kept while the other row holds it, removed with
     /// the Delete of that row; corpus:"LT AR Record Probes"/Media_ImportStream_OnFilledField: removed when no row holds it). A media another
     /// table or field holds is not pinned and refused. The removal is undone by a rollback (`Session::rollback_transaction`).
-    fn release_media(
+    pub(super) fn release_media(
         &mut self,
         cx: &al_data::AccessContext,
         t: &TableDef,
@@ -989,37 +991,77 @@ impl Session {
                 "a Modify or Delete that lets go of the ID of a Tenant Media row an AL Insert stored (not pinned)",
             );
         }
-        let held = |s: &mut Self, table: &TableDef, field: usize| -> Result<bool, Signal> {
-            let filters = [FieldFilter {
-                typed_equal_ends: false,
-                lang: al_builtins::filter::filter_language(),
-                field,
-                expr: FilterExpr::Eq(Value::Guid(id)),
-                group: 0,
-            }];
-            let scan = Scan {
-                key: 0,
-                filters: &filters,
-                ascending: true,
-                after: None,
-            };
-            Ok(s.store
-                .next(cx, table, &scan)
-                .map_err(|e| Signal::unsupported(format!("{e}")))?
-                .is_some())
-        };
         // Another row of the same table holding it in the same field keeps it (streams/media/TestMediaPngImport.al:297-334
         // Media_Replace_WhileAnotherRowSharesTheMedia). A row of another table, or another field of a row, does not: the
         // media leaves Tenant Media, and that holder keeps the MediaId with HasValue false and ExportStream false, before
         // and after Commit (TestMediaPngImport.al:441-674 QE_Media_*).
-        if held(self, t, pos)? {
+        if self.row_holds_guid(cx, t, pos, id)? {
             return Ok(());
         }
-        if let Some(obj) = self.media.objects.borrow_mut().remove(&id) {
-            self.media.removed.borrow_mut().insert(id);
-            self.media_removed.0.push((id, obj));
-        }
+        self.remove_media_items([id]);
         Ok(())
+    }
+
+    /// Whether a row of `t` holds `id` in field `pos`.
+    pub(super) fn row_holds_guid(
+        &mut self,
+        cx: &al_data::AccessContext,
+        t: &TableDef,
+        pos: usize,
+        id: [u8; 16],
+    ) -> Result<bool, Signal> {
+        let filters = [FieldFilter {
+            typed_equal_ends: false,
+            lang: al_builtins::filter::filter_language(),
+            field: pos,
+            expr: FilterExpr::Eq(Value::Guid(id)),
+            group: 0,
+        }];
+        let scan = Scan {
+            key: 0,
+            filters: &filters,
+            ascending: true,
+            after: None,
+        };
+        Ok(self
+            .store
+            .next(cx, t, &scan)
+            .map_err(|e| Signal::unsupported(format!("{e}")))?
+            .is_some())
+    }
+
+    /// Takes the Tenant Media rows `ids` out (undone by a rollback).
+    pub(super) fn remove_media_items(&mut self, ids: impl IntoIterator<Item = [u8; 16]>) {
+        for id in ids {
+            if let Some(obj) = self.media.objects.borrow_mut().remove(&id) {
+                self.media.removed.borrow_mut().insert(id);
+                self.media_removed.0.push((id, obj, None));
+            }
+        }
+    }
+
+    /// Takes the Tenant Media rows `ids` out and drops them from the membership of `set` only (another set that lists
+    /// one keeps its count, corpus PR 2262 `Holders_OtherCompany` 'company set holds item of row 1'); a rollback puts
+    /// each back into the place it left.
+    pub(super) fn release_set_items(&mut self, set: [u8; 16], ids: impl IntoIterator<Item = [u8; 16]>) {
+        for id in ids {
+            let at = self
+                .media
+                .sets
+                .borrow()
+                .get(&set)
+                .and_then(|m| m.iter().position(|i| *i == id));
+            if let Some(obj) = self.media.objects.borrow_mut().remove(&id) {
+                self.media.removed.borrow_mut().insert(id);
+                let slot = at.map(|at| (set, at));
+                if let Some((_, at)) = slot {
+                    if let Some(m) = self.media.sets.borrow_mut().get_mut(&set) {
+                        m.remove(at);
+                    }
+                }
+                self.media_removed.0.push((id, obj, slot));
+            }
+        }
     }
 
     /// `Delete()` and `Delete(true)` of a Tenant Media row (corpus:"Test Media Png Import" TP_TenantMedia_Delete,
@@ -1050,7 +1092,7 @@ impl Session {
         match removed {
             Some(obj) => {
                 self.media.removed.borrow_mut().insert(id);
-                self.media_removed.0.push((id, obj));
+                self.media_removed.0.push((id, obj, None));
                 Ok(Value::Boolean(true))
             }
             // A missing row: false when the return value is used (TP_TenantMedia_Delete, TQ_TenantMedia_DeleteTrue_Used), else
@@ -1065,49 +1107,35 @@ impl Session {
 
     /// The Delete of a row whose MediaSet holds items: their Tenant Media rows go (corpus:"Test Media Png Import"/MediaSet_Remove_KeepsTheTenantMediaRow). What happens
     /// when another row still holds the same set is not pinned: refused.
-    fn release_media_set(
+    pub(super) fn release_media_set(
         &mut self,
         cx: &al_data::AccessContext,
         t: &TableDef,
         pos: usize,
         set: [u8; 16],
     ) -> Result<(), Signal> {
-        let filters = [FieldFilter {
-            typed_equal_ends: false,
-            lang: al_builtins::filter::filter_language(),
-            field: pos,
-            expr: FilterExpr::Eq(Value::Guid(set)),
-            group: 0,
-        }];
-        let scan = Scan {
-            key: 0,
-            filters: &filters,
-            ascending: true,
-            after: None,
-        };
-        let shared = self
-            .store
-            .next(cx, t, &scan)
-            .map_err(|e| Signal::unsupported(format!("{e}")))?
-            .is_some();
+        let shared = self.row_holds_guid(cx, t, pos, set)?;
         if shared {
             return unsupported(
                 "a Delete of a row whose MediaSet another row still holds (what happens to its Tenant Media rows is not pinned)",
             );
         }
         let items = self.media.sets.borrow().get(&set).cloned().unwrap_or_default();
-        for id in items {
-            if let Some(obj) = self.media.objects.borrow_mut().remove(&id) {
-                self.media.removed.borrow_mut().insert(id);
-                self.media_removed.0.push((id, obj));
-            }
-        }
+        self.remove_media_items(items);
         Ok(())
     }
 
     /// `Record.Delete(run)` of the row `rec` holds: Before event, OnDelete, the delete, After event.
     /// `delete_all`: when `rec` is a row of a `DeleteAll` statement of AL code (`delete_all.rs`), how it runs and its caller.
-    fn delete_row(&mut self, t: &TableDef, rec: &Rec, run: bool, delete_all: Option<RowOf>) -> Result<Value, Signal> {
+    /// `set_rule`: the rule of the `DeleteAll` statement for the items of the sets (`delete_all_media.rs`); none: this row's own.
+    fn delete_row(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        run: bool,
+        delete_all: Option<RowOf>,
+        set_rule: Option<&StatementMedia>,
+    ) -> Result<Value, Signal> {
         let of_al = self.take_write_of_al(crate::state::WriteOfAl::Delete) || delete_all.is_some();
         let cx = self.cx_for(rec, t)?;
         // A Delete through a stale buffer follows the rule of a Modify (corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_Delete_NothingAfterCommit, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_Delete_OtherGetModifyUnchanged); with
@@ -1210,48 +1238,11 @@ impl Session {
             None
         };
         // The Media fields of the stored row: the Delete of the last row that holds a media removes it from Tenant Media
-        // (corpus:"Test Media Png Import"/Media_Replace_WhileAnotherRowSharesTheMedia).
-        let mut media_sets: Vec<(usize, [u8; 16])> = Vec::new();
-        let media: Vec<(usize, [u8; 16])> = if rec.borrow().temporary {
-            Vec::new()
-        } else {
-            let positions: Vec<usize> = (0..t.fields.len()).filter(|&i| is_media_field(t, i)).collect();
-            let sets: Vec<usize> = (0..t.fields.len())
-                .filter(|&i| {
-                    t.fields[i].stored
-                        && matches!(
-                            t.fields[i].ty,
-                            RtType::Library(al_builtins::library_kind::LibraryKind::MediaSet)
-                        )
-                })
-                .collect();
-            match positions.is_empty() && sets.is_empty() {
-                true => Vec::new(),
-                false => {
-                    let stored = self
-                        .store_for(rec)?
-                        .get(&cx, t, &pk)
-                        .map_err(|e| Signal::unsupported(format!("{e}")))?;
-                    // The Delete removes the Tenant Media rows of the items still in a MediaSet; an item removed from the set
-                    // earlier keeps its row (corpus:"Test Media Png Import"/MediaSet_Remove_KeepsTheTenantMediaRow:
-                    // 'removed_item_after_delete' Yes, 'kept_item_after_delete' No).
-                    media_sets = sets
-                        .iter()
-                        .filter_map(|&i| match stored.as_ref().map(|r| &r[i]) {
-                            Some(Value::Guid(g)) if *g != [0; 16] => Some((i, *g)),
-                            _ => None,
-                        })
-                        .collect();
-                    positions
-                        .into_iter()
-                        .filter_map(|i| match stored.as_ref().map(|r| &r[i]) {
-                            Some(Value::Guid(g)) if *g != [0; 16] => Some((i, *g)),
-                            _ => None,
-                        })
-                        .collect()
-                }
-            }
-        };
+        // (corpus:"Test Media Png Import"/Media_Replace_WhileAnotherRowSharesTheMedia). The Delete removes the Tenant Media
+        // rows of the items still in a MediaSet; an item removed from the set earlier keeps its row
+        // (corpus:"Test Media Png Import"/MediaSet_Remove_KeepsTheTenantMediaRow: 'removed_item_after_delete' Yes,
+        // 'kept_item_after_delete' No). A row of a row of a `DeleteAll` is noted for the end of the statement (`set_rule`, delete_all_media.rs).
+        let held = self.stored_media_held(rec, t, &cx, &pk)?;
         let before = self.store.change_counter();
         match self.store_delete(rec, &cx, t, &pk)? {
             WriteOutcome::Done => {
@@ -1264,12 +1255,7 @@ impl Session {
                     before,
                     (None, Vec::new()),
                 );
-                for (i, g) in media {
-                    self.release_media(&cx, t, i, g)?;
-                }
-                for (i, set) in media_sets {
-                    self.release_media_set(&cx, t, i, set)?;
-                }
+                self.media_after_delete(&cx, t, held, set_rule)?;
                 if let Some(name) = company {
                     self.after_company_row_delete(&name);
                 }

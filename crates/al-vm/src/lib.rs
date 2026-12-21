@@ -11,8 +11,13 @@ use al_builtins::ops;
 use al_builtins::value::{Instance, RecordState, RtType, Value};
 use al_ir as ir;
 
-/// A media object a Modify or Delete removed from Tenant Media, kept so a rollback can put it back.
-type RemovedMedia = (al_builtins::media::Id, al_builtins::media::MediaObject);
+/// A media object a Modify or Delete removed from Tenant Media, kept so a rollback can put it back; with the set and the
+/// place it left when a DeleteAll released it from that set (`release_set_items`).
+pub(crate) type RemovedMedia = (
+    al_builtins::media::Id,
+    al_builtins::media::MediaObject,
+    Option<(al_builtins::media::Id, usize)>,
+);
 use std::{cell::RefCell, cmp::Ordering, rc::Rc, sync::Arc};
 
 mod autoinc;
@@ -333,8 +338,8 @@ pub struct Engine {
     /// `test_rows`. The reference side of the differential check; only time and memory depend on it.
     pub private_test_rows: bool,
     pub(crate) delete_subscribed: std::sync::OnceLock<std::collections::HashSet<String>>,
-    /// What a run of a routine on a transient instance can leave behind (`effects.rs`), per (object, routine).
-    pub(crate) lasting_effects: std::sync::Mutex<std::collections::HashMap<(usize, usize), effects::Walked>>,
+    /// What a run of a routine on a transient instance can leave behind (`effects.rs`), per (object, routine, reads of collections count as none).
+    pub(crate) lasting_effects: std::sync::Mutex<std::collections::HashMap<(usize, usize, bool), effects::Walked>>,
     /// What a run of a page's DataCaptionExpression can raise or leave behind (`effects/open_risk.rs`), per (object, routine).
     pub(crate) caption_open_risks: std::sync::Mutex<std::collections::HashMap<(usize, usize), Option<String>>>,
     /// Per object, per routine: what a call needs to know about the routine, found once (see [`RoutineFacts`]).
@@ -1794,10 +1799,16 @@ impl Session {
     /// Media a Modify or Delete removed come back into Tenant Media, with a value again.
     fn restore_media(&mut self, removed: Vec<RemovedMedia>) {
         let mut gone = self.media.removed.borrow_mut();
-        for (id, _) in &removed {
-            gone.remove(id);
+        let mut sets = self.media.sets.borrow_mut();
+        let mut objects = self.media.objects.borrow_mut();
+        // Last out, first back: each item returns to the place it left.
+        for (id, obj, slot) in removed.into_iter().rev() {
+            gone.remove(&id);
+            if let Some(members) = slot.and_then(|(set, at)| sets.get_mut(&set).map(|m| (m, at))) {
+                members.0.insert(members.1.min(members.0.len()), id);
+            }
+            objects.insert(id, obj);
         }
-        self.media.objects.borrow_mut().extend(removed);
     }
 
     /// The test runner went back to its checkpoint: the media removed since come back, as the rows that held them do.

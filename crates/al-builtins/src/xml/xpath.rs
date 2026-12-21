@@ -1,6 +1,7 @@
 //! The XPath 1.0 subset the corpus pins.
 
 use super::*;
+use crate::assumptions::{Assumption, assume};
 
 // ------------------------------------------------------------- XPath 1.0 (the part the corpus pins)
 
@@ -57,6 +58,10 @@ pub(super) enum Test {
     Any,
     Text,
     Node,
+    /// The `node()` the parser adds itself: the step for `//`, and the abbreviated steps `.` and `..`. It matches every node, the document
+    /// type too, and answers exactly as on main (a following step on a sibling axis may still start from the document type, as on main),
+    /// so it records no assumption. Only a `node()` the caller wrote is [`Test::Node`].
+    NodeAddedByParser,
     Comment,
     Pi,
 }
@@ -322,7 +327,7 @@ impl XParser<'_> {
                     self.i += 1;
                     steps.push(Step {
                         axis: Axis::DescendantOrSelf,
-                        test: Test::Node,
+                        test: Test::NodeAddedByParser,
                         preds: vec![],
                     });
                 }
@@ -345,7 +350,7 @@ impl XParser<'_> {
                 self.i += 1;
                 steps.push(Step {
                     axis: Axis::DescendantOrSelf,
-                    test: Test::Node,
+                    test: Test::NodeAddedByParser,
                     preds: vec![],
                 });
                 steps.push(self.step()?);
@@ -368,7 +373,7 @@ impl XParser<'_> {
                     self.i += 1;
                     steps.push(Step {
                         axis: Axis::DescendantOrSelf,
-                        test: Test::Node,
+                        test: Test::NodeAddedByParser,
                         preds: vec![],
                     });
                 }
@@ -386,11 +391,11 @@ impl XParser<'_> {
         if self.starts("..") {
             self.i += 2;
             axis = Axis::Parent;
-            test = Test::Node;
+            test = Test::NodeAddedByParser;
         } else if self.peek() == Some('.') {
             self.i += 1;
             axis = Axis::Current;
-            test = Test::Node;
+            test = Test::NodeAddedByParser;
         } else {
             let mut ax = Axis::Child;
             if self.peek() == Some('@') {
@@ -635,7 +640,15 @@ pub(super) fn node_matches(h: &Handle, test: &Test, principal_attr: bool, ctx: &
             XData::Attribute { ns, .. } => principal_attr && ns != XMLNS_URI,
             _ => false,
         }),
-        Test::Node => true,
+        // `node()` never matches a document type: `//node()`, `/node()` and `preceding-sibling::node()` of a document that has one list the
+        // comment, the processing instruction and the root, not the document type, while `GetChildNodes()` of the same document lists it
+        // (corpus branch p1220-review-cells, tests/al-language/xml/XmlElementCreateNodeList.al XPath_Doc_AllNodes, XPath_Root_PrecedingSibling,
+        // XPath_Doc_RootChildren; BC 27.5, 28.5, 29.0; `no-open-probe:XmlElementCreateNodeList`).
+        Test::Node if with(h, |d| matches!(d, XData::DocType { .. })) => {
+            assume(Assumption::XmlXpathNodeSkipsDocType);
+            false
+        }
+        Test::Node | Test::NodeAddedByParser => true,
         Test::Text => with(h, |d| matches!(d, XData::Text(_) | XData::CData(_))),
         Test::Comment => with(h, |d| matches!(d, XData::Comment(_))),
         Test::Pi => with(h, |d| matches!(d, XData::Pi { .. })),
@@ -643,7 +656,7 @@ pub(super) fn node_matches(h: &Handle, test: &Test, principal_attr: bool, ctx: &
 }
 
 pub(super) fn descendants(h: &Handle, out: &mut Vec<Handle>) {
-    for c in children_of(h) {
+    for c in observed_children(h) {
         out.push(c.clone());
         descendants(&c, out);
     }
@@ -659,7 +672,7 @@ pub(super) fn sort_dedup(mut v: Vec<Handle>, ctx: &XCtx) -> Vec<Handle> {
 pub(super) fn axis_nodes(node: &Handle, step: &Step, ctx: &XCtx) -> XRes<Vec<Handle>> {
     let mut cand: Vec<Handle> = Vec::new();
     match step.axis {
-        Axis::Child => cand = children_of(node),
+        Axis::Child => cand = observed_children(node),
         Axis::Descendant => descendants(node, &mut cand),
         Axis::DescendantOrSelf => {
             cand.push(node.clone());
