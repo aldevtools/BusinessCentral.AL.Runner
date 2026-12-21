@@ -1,0 +1,10 @@
+{
+  "id": "6d1f3c20-1a2b-4c3d-9e8f-b0a2e0000002",
+  "name": "Neighbors bump-hub-reach-per-test-dd",
+  "publisher": "AL Runner",
+  "version": "1.0.0.0",
+  "platform": "29.0.0.0",
+  "runtime": "18.0",
+  "idRanges": [ { "from": 55400, "to": 55499 } ],
+  "dependencies": []
+}
