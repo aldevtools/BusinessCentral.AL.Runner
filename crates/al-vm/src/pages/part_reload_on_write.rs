@@ -75,6 +75,9 @@ impl Session {
         let engine = self.engine();
         let page = page_of(&engine, child);
         let list_part = matches!(&facts[o].page_type, Some(al_ir::PageType::Other(t)) if t == "listpart");
+        if !self.has_source(child) {
+            return Ok(None);
+        }
         let c = child.borrow();
         let rec = self.page_rec(child);
         let r = rec.borrow();
@@ -82,7 +85,6 @@ impl Session {
             && others == 1
             && list_part
             && c.open
-            && self.has_source(child)
             && !r.temporary
             && c.cursor == Cursor::Row
             && !c.draft

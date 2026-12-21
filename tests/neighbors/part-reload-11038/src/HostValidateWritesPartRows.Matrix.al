@@ -536,6 +536,48 @@ page 94759 "LT HVP Unlinked Card"
     }
 }
 
+page 94760 "LT HVP NoSrc Part"
+{
+    PageType = ListPart;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Info)
+            {
+                field(Note; NoteTxt) { }
+            }
+        }
+    }
+
+    var
+        NoteTxt: Text;
+}
+
+page 94761 "LT HVP NoSrc Card"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "LT HVP Head";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { }
+                field("Group Code"; Rec."Group Code") { }
+            }
+            part(Info; "LT HVP NoSrc Part") { }
+        }
+    }
+}
+
 codeunit 94754 "LT HVP Tests"
 {
     Subtype = Test;
@@ -1383,6 +1425,23 @@ codeunit 94754 "LT HVP Tests"
         Observer.Verify();
     end;
 
+
+    // NB8: the part's page has no source table: the shape does not apply, nothing panics, main's path.
+    // CLAIM: the SetValue goes through and the host shows NEW2 (not measured: main's result stays).
+    [Test]
+    procedure NB8_PartWithoutSourceTable()
+    var
+        Card: TestPage "LT HVP NoSrc Card";
+    begin
+        Initialize();
+        Card.OpenEdit();
+        Card.Filter.SetFilter("No.", 'H2');
+        Card."Group Code".SetValue('NEW2');
+        Observer.Observe('host', Card."Group Code".Value());
+        Card.Close();
+        Observer.Expect('host', 'NEW2');
+        Observer.Verify();
+    end;
 
     // The issue's A: always visible part, no read before the edit.
     // CLAIM: a part never read before the host edit shows NEW2 at its first read after a host field's OnValidate wrote its rows; the part's triggers re-ran inside the SetValue (log and rows as asserted).
