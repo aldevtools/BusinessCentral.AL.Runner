@@ -2329,12 +2329,12 @@ impl Session {
             // 78622 DocumentHost_HeaderEditAndPartEdit; 60412 HostEdit_SurvivesAPartSavingItsOwnRow).
             return Ok(());
         }
+        // The host's validate wrote the part's rows and the part reloaded: nothing is saved by this read, as the reload re-read
+        // the rows already (matrix cells A, B, Doc3, LP2, WS2; two parts: `part_reload_two_parts.rs`), on a Document host too.
+        if child.borrow().host_write_served {
+            return Ok(());
+        }
         if self.engine.object_facts[o].page_type != Some(al_ir::PageType::Document) || other_reached {
-            // The host's validate wrote the part's rows and the part reloaded: nothing is saved by this read, as the
-            // reload re-read the rows already (matrix cells A, B, Doc3, LP2, WS2).
-            if child.borrow().host_write_served {
-                return Ok(());
-            }
             return unsupported(
                 "a first field read on a part while its host holds an unsaved edit, other than on the only part reached of a Document page (whether the host saves first is not pinned)",
             );

@@ -44,7 +44,7 @@ impl Session {
     }
 
     /// The one part of `host` that shows a table of `tables`, when the host is a measured one: a top-level Card, ListPlus or
-    /// Worksheet with exactly one part, a visible one, that part a ListPart on a stored (not temporary) table, standing on a row that
+    /// Worksheet with exactly one visible part, that part a ListPart on a stored (not temporary) table, standing on a row that
     /// holds no edit, declaring OnAfterGetRecord and OnAfterGetCurrRecord and neither OnFindRecord nor OnNextRecord, with no
     /// page extension and no subscriber.
     fn reload_shape(&mut self, host: &St, tables: &[u32]) -> Result<Option<(usize, St)>, Signal> {
@@ -52,13 +52,16 @@ impl Session {
             let h = host.borrow();
             h.parts.iter().chain(h.hidden_parts.iter()).cloned().collect()
         };
-        // A host with a second part, shown or hidden, is a two-part host (`reload_two_parts`).
-        let [(idx, child)] = all.as_slice() else {
+        let mut visible = Vec::new();
+        for (i, c) in all {
+            if self.control_visible(host, i)? {
+                visible.push((i, c));
+            }
+        }
+        // A host with hidden parts that `reload_two_parts` does not serve keeps this rule while only one part is visible.
+        let [(idx, child)] = visible.as_slice() else {
             return Ok(None);
         };
-        if !self.control_visible(host, *idx)? {
-            return Ok(None);
-        }
         let measured_host = {
             let h = host.borrow();
             h.host.is_none()
@@ -71,7 +74,8 @@ impl Session {
         let Some(table_object) = self.listpart_shape(child)? else {
             return Ok(None);
         };
-        let shape = measured_host && self.declares(child, "onaftergetrecord") && self.declares(child, "onaftergetcurrrecord");
+        let shape =
+            measured_host && self.declares(child, "onaftergetrecord") && self.declares(child, "onaftergetcurrrecord");
         Ok((shape && tables.contains(&table_object)).then(|| (*idx, child.clone())))
     }
 
@@ -81,7 +85,8 @@ impl Session {
     pub(super) fn listpart_shape(&mut self, child: &St) -> Result<Option<u32>, Signal> {
         let engine = self.engine();
         let o = child.borrow().object as usize;
-        let list_part = matches!(&self.engine.object_facts[o].page_type, Some(al_ir::PageType::Other(t)) if t == "listpart");
+        let list_part =
+            matches!(&self.engine.object_facts[o].page_type, Some(al_ir::PageType::Other(t)) if t == "listpart");
         if !list_part || !self.has_source(child) {
             return Ok(None);
         }
@@ -148,7 +153,7 @@ impl Session {
             _ => return Ok(()),
         }
         self.sync_part(host, idx, &child)?;
-        child.borrow_mut().reloaded_by_host_write = true;
+        child.borrow_mut().host_write_served = true;
         if let Some(current) = stands {
             rec.borrow_mut().fields = current.clone().into();
             self.set_xrec_fields(&child, current);

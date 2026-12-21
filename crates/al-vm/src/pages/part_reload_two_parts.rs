@@ -17,7 +17,7 @@
 //!
 //! Not served, main's path stays: a validate that asked `CurrPage.Update` or `CurrPage.SaveRecord` (not measured with two
 //! parts), a host with a third part or a part over a view of other than two rows, a part standing on its second row, a Document
-//! host with the same page in both parts (the probe cell DocSame logs 2 groups, the one-part probe's Doc1 to Doc3 log 3: not
+//! host with the same page in both parts when they declare the triggers (the probe cell DocSame logs 2 groups, the one-part probe's Doc1 to Doc3 log 3: not
 //! settled), a ListPlus or Worksheet host with a hidden part, parts linked by other than one field of the host's key.
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -52,7 +52,10 @@ impl Session {
         };
         let (host_type, top_level) = {
             let h = host.borrow();
-            (self.engine.object_facts[h.object as usize].page_type.clone(), h.host.is_none() && h.open)
+            (
+                self.engine.object_facts[h.object as usize].page_type.clone(),
+                h.host.is_none() && h.open,
+            )
         };
         let document = host_type == Some(al_ir::PageType::Document);
         let measured_host = top_level
@@ -84,19 +87,17 @@ impl Session {
             }
         }
         let same_page = first.1.borrow().object == second.1.borrow().object;
-        // Document host with one page twice: the two probes disagree on the count of groups (file header).
-        if document && same_page {
-            return Ok(None);
-        }
-        // The page triggers of a part: both (every probe part), or none (the reporter's own repro: a Card, one page twice over
-        // one table). One of the two is not measured.
-        let triggers = |s: &Self, c: &St| (s.declares(c, "onaftergetrecord"), s.declares(c, "onaftergetcurrrecord"));
+        // The page triggers of a part: both OnAfterGetRecord and OnAfterGetCurrRecord (every probe part), or neither (a part
+        // without triggers has none to count: the value rule holds in every cell and the reporter's cells pin the trigger-free
+        // step). One of the two is not measured.
+        let triggers =
+            |s: &Self, c: &St| match (s.declares(c, "onaftergetrecord"), s.declares(c, "onaftergetcurrrecord")) {
+                (a, b) if a == b => Some(a),
+                _ => None,
+            };
         let (t1, t2) = (triggers(self, &first.1), triggers(self, &second.1));
-        let triggers_ok = match (t1, t2) {
-            ((true, true), (true, true)) => true,
-            ((false, false), (false, false)) => host_type == Some(al_ir::PageType::Card) && same_page && tables[0] == tables[1],
-            _ => false,
-        };
+        // Document host with one page twice and the triggers: the two probes disagree on the count of groups (file header).
+        let triggers_ok = t1.is_some() && t2.is_some() && !(document && same_page && t1 == Some(true));
         Ok(triggers_ok.then(|| TwoParts {
             parts: [first.clone(), second.clone()],
             tables,
@@ -140,12 +141,7 @@ impl Session {
 
     /// After a SetValue of a control of top-level `host` validated without an error, `SaveRecord` and `Update`: the parts of a
     /// measured two-part host reload (see the file header). `true` when this rule served the SetValue.
-    pub(super) fn reload_two_parts(
-        &mut self,
-        host: &St,
-        tables: &[u32],
-        update_asked: bool,
-    ) -> Result<bool, Signal> {
+    pub(super) fn reload_two_parts(&mut self, host: &St, tables: &[u32], update_asked: bool) -> Result<bool, Signal> {
         if update_asked {
             return Ok(false);
         }
@@ -209,7 +205,12 @@ impl Session {
         let Some(control) = shown else {
             return self.sync_parts(host);
         };
-        let child = host.borrow().hidden_parts.iter().find(|(i, _)| *i == control).map(|(_, c)| c.clone());
+        let child = host
+            .borrow()
+            .hidden_parts
+            .iter()
+            .find(|(i, _)| *i == control)
+            .map(|(_, c)| c.clone());
         let Some(child) = child else {
             return self.sync_parts(host);
         };
@@ -228,4 +229,3 @@ impl Session {
         self.sync_parts(host)
     }
 }
-
