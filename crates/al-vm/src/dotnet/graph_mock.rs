@@ -251,7 +251,9 @@ fn fresh(list: &Rc<DotNetObject>) -> Result<(), Signal> {
     if matches!(st[L_STAMP], Value::Integer(stamp) if stamp == now) {
         Ok(())
     } else {
-        unsupported("a collection of the in-memory Graph used after its source changed (live, copy or error is not pinned)")
+        unsupported(
+            "a collection of the in-memory Graph used after its source changed (live, copy or error is not pinned)",
+        )
     }
 }
 
@@ -650,7 +652,9 @@ pub(super) fn group_members(mock: &Rc<DotNetObject>, args: Args) -> Result<Value
         .collect();
     // A member is a user the mock holds that has the group: the lists of users, groups and each user's groups decide.
     let roots = [users, slot(mock, M_GROUPS)];
-    let roots = (roots.into_iter()).chain(held.iter().map(|u| user_root(u, U_GROUPS))).collect();
+    let roots = (roots.into_iter())
+        .chain(held.iter().map(|u| user_root(u, U_GROUPS)))
+        .collect();
     Ok(view(roots, members, 0))
 }
 
@@ -729,7 +733,10 @@ fn add_user_role(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) -
 
 fn add_directory_role(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
     let mock = mock_this(this, "AddDirectoryRole")?;
-    add_item(&slot(mock, M_ROLES), arg_of(args, ROLE_INFO, "AddDirectoryRole")?.clone())?;
+    add_item(
+        &slot(mock, M_ROLES),
+        arg_of(args, ROLE_INFO, "AddDirectoryRole")?.clone(),
+    )?;
     Ok(Value::Null)
 }
 
