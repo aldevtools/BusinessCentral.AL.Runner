@@ -1,0 +1,10 @@
+{
+  "id": "6b0f3f0e-7d5c-4a52-9a56-11027a0383aa",
+  "name": "Neighbors option values",
+  "publisher": "AL Runner",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 50100, "to": 50199 }]
+}
