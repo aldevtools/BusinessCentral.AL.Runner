@@ -542,6 +542,8 @@ codeunit 71212 "PF Runner"
     begin
         SeedOne();
         C.OpenView();
+        C.Close();
+        C.OpenView();
         C.Edit().Invoke();
         exit(C.CalcVal.Value());
     end;
@@ -552,6 +554,8 @@ codeunit 71212 "PF Runner"
     begin
         SeedOne();
         C.OpenView();
+        C.Close();
+        C.OpenView();
         C.Title.SetValue('Changed');
         exit(C.CalcVal.Value());
     end;
@@ -561,6 +565,8 @@ codeunit 71212 "PF Runner"
         C: TestPage "PF Card Field";
     begin
         SeedTwo();
+        C.OpenView();
+        C.Close();
         C.OpenView();
         C.Next();
         exit(C.CalcVal.Value());
@@ -625,7 +631,10 @@ fn card_open_edit_keeps_main_lazy_read_for_content_call_field() {
 #[test]
 fn keep_main_for_linked_list_two_asks_update_true_and_second_row() {
     let (v, hit) = run_with_hits("LinkedPart_Reopen");
-    assert_eq!(al_testkit::text(v), "LU;LF:=><=Yes;LR:10;LN:1=1;LR:20;LN:1=0;LR:10;LN:-1=0;");
+    assert_eq!(
+        al_testkit::text(v),
+        "LU;LF:=><=Yes;LR:10;LN:1=1;LR:20;LN:1=0;LR:10;LN:-1=0;"
+    );
     assert!(!hit);
 
     let (v, hit) = run_with_hits("ListHost_Reopen");
@@ -656,7 +665,7 @@ fn reading_open_computed_field_after_edit_dirty_set_value_or_host_next_refuses()
     for proc_name in ["FieldAfterEditAction", "FieldAfterSetValueDirty", "FieldAfterHostNext"] {
         let r = al_testkit::run_in(SRC, "PF Runner", proc_name);
         match r {
-            Err(Signal::Unsupported(_)) => {}
+            Err(Signal::Unsupported(m)) if m.contains("whose source ran at the open") => {}
             other => panic!("{proc_name}: expected Signal::Unsupported, got {other:?}"),
         }
     }

@@ -273,12 +273,12 @@ impl Session {
         host.is_some_and(|h| h.borrow().factbox_blank_landing)
     }
 
-    /// The parts of host `st` read as the host opens, after the host field `compute_host_field_asking_part` computes; on an empty view of the probe's pages the part runs OnAfterGetCurrRecord
+    /// The parts of host `st` read as the host opens; on an empty view of the probe's pages the part runs OnAfterGetCurrRecord
     /// on the blank record (:162 `open=F.AGCR();`, `part=`).
     pub(super) fn sync_parts_at_list_open(&mut self, st: &St) -> Result<(), Signal> {
         self.refuse_code_inserted_parts_host(st)?;
-        // A host field whose source asks a part's Update, computed as the host reads its row (`part_find_again_at_open.rs`).
-        self.compute_host_field_asking_part(st)?;
+        // What the host computes as it reads its row, before the parts read (`part_find_again_at_open.rs`).
+        self.note_host_row_read_before_parts(st)?;
         let empty =
             Self::on_untouched_line(st) && self.factbox_line_pages(st)?.is_some() && self.view_row_count(st)? == 0;
         if !empty {

@@ -351,6 +351,12 @@ closed_check! {
     trapped_run: trapped_run.is_none(),
     open_end: open_end.is_none(),
     open_writes: open_writes.is_none(),
+    updates_asked: *updates_asked == 0,
+    asked_before_first_read: !*asked_before_first_read,
+    object_opened_before: !*object_opened_before,
+    fields_run_at_open: fields_run_at_open.is_empty(),
+    rec_at_fields_run: rec_at_fields_run.is_empty(),
+    row_read_since_open_fields: !*row_read_since_open_fields,
 }
 
 #[cfg(test)]
