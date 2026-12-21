@@ -389,6 +389,7 @@ pub(crate) mod part_refill_from_host;
 mod part_refill_pins;
 mod part_refresh_find_forward;
 mod part_reload_on_write;
+mod part_reload_reads;
 mod part_reload_two_parts;
 mod part_update_left_view;
 mod part_visible_gate;

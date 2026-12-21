@@ -20,6 +20,7 @@
 //! host with the same page in both parts when they declare the triggers (the probe cell DocSame logs 2 groups, the one-part probe's Doc1 to Doc3 log 3: not
 //! settled), a ListPlus or Worksheet host with a hidden part, parts linked by other than one field of the host's key.
 use super::*;
+use super::part_reload_reads::PartStmt;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
@@ -148,27 +149,43 @@ impl Session {
 
     /// After a SetValue of a control of top-level `host` validated without an error, `SaveRecord` and `Update`: the parts of a
     /// measured two-part host reload (see the file header). `true` when this rule served the SetValue.
-    pub(super) fn reload_two_parts(&mut self, host: &St, tables: &[u32], update_asked: bool) -> Result<bool, Signal> {
+    pub(super) fn reload_two_parts(
+        &mut self,
+        host: &St,
+        stmts: &[PartStmt],
+        update_asked: bool,
+    ) -> Result<bool, Signal> {
         if update_asked {
             return Ok(false);
         }
         let Some(two) = self.measured_two_parts(host)? else {
             return Ok(false);
         };
-        let written: Vec<bool> = two.tables.iter().map(|t| tables.contains(t)).collect();
-        if !written.contains(&true) {
+        let on_table = |t: u32| stmts.iter().filter(|s| s.table == t).collect::<Vec<_>>();
+        if stmts.iter().all(|s| !two.tables.contains(&s.table)) || self.two_part_visibility(host, &two)?.is_none() {
             return Ok(false);
         }
-        if self.two_part_visibility(host, &two)?.is_none() {
-            return Ok(false);
+        // Every written part is planned first: a part whose statements are not measured keeps main's path with its sibling.
+        let mut reads = Vec::new();
+        for ((i, child), table) in two.parts.iter().zip(two.tables) {
+            let own = on_table(table);
+            let read = if own.is_empty() {
+                None
+            } else {
+                match self.plan_part_read(child, &own, update_asked)? {
+                    Some(read) => Some(read),
+                    None => return Ok(false),
+                }
+            };
+            reads.push((*i, child.clone(), read));
         }
         assume(TWO);
         self.run_deferred_part_pass(host)?;
-        for ((i, child), written) in two.parts.iter().zip(&written) {
-            if *written {
-                self.sync_part(host, *i, child)?;
+        for (i, child, read) in reads {
+            match read {
+                Some(read) => self.run_part_read(host, i, &child, read)?,
+                None => child.borrow_mut().host_write_served = true,
             }
-            child.borrow_mut().host_write_served = true;
         }
         Ok(true)
     }

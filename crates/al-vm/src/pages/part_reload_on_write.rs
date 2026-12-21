@@ -11,38 +11,10 @@
 //! with two parts (E :701, Doc1 to Doc3 :1129-:1191) read two groups, three groups or four, and no one rule for the
 //! count of reads and the lazy read of the second part (`agr D;agr D;agcr D;agcr ;`) fits them; main's path stays there.
 use super::*;
-use crate::state::{TxWrite, TxWriteKind};
-use al_builtins::assumptions::{Assumption, assume};
+use super::part_reload_reads::PartStmt;
 use al_builtins::value::WriteLogMark;
 
-const ENTRY: Assumption = Assumption::HostValidateWritesPartRows;
-
 impl Session {
-    /// The tables the Record writes since `mark` changed, by a statement that changes rows (Insert, Modify, Delete, Rename and
-    /// ModifyAll, also over no row: Src5 :1018). `None` when a Commit ended the transaction since `mark` (the log is
-    /// incomplete: main's path stays).
-    pub(super) fn written_tables(&self, mark: WriteLogMark) -> Option<Vec<u32>> {
-        let writes: &[TxWrite] = self.tx.writes_since(mark)?;
-        let mut tables: Vec<u32> = writes
-            .iter()
-            .filter(|w| {
-                !w.through_recordref
-                    && matches!(
-                        w.kind,
-                        TxWriteKind::Insert
-                            | TxWriteKind::Modify
-                            | TxWriteKind::Delete
-                            | TxWriteKind::Rename
-                            | TxWriteKind::ModifyAll
-                    )
-            })
-            .map(|w| w.table)
-            .collect();
-        tables.sort_unstable();
-        tables.dedup();
-        Some(tables)
-    }
-
     /// The one part of `host` that shows a table of `tables`, when the host is a measured one: a top-level Card, ListPlus or
     /// Worksheet with exactly one visible part, that part a ListPart on a stored (not temporary) table, standing on a row that
     /// holds no edit, declaring OnAfterGetRecord and OnAfterGetCurrRecord and neither OnFindRecord nor OnNextRecord, with no
@@ -109,54 +81,39 @@ impl Session {
         Ok(shape.then_some(def.object))
     }
 
+    /// Forgets which parts of `host` a validate's writes reloaded (`PageState::host_write_served`).
+    pub(super) fn clear_write_marks(host: &St) {
+        let h = host.borrow();
+        for (_, c) in h.parts.iter().chain(h.hidden_parts.iter()) {
+            c.borrow_mut().host_write_served = false;
+        }
+    }
+
     /// After a SetValue of a control of top-level `host` validated without an error and without `CurrPage.SaveRecord`: the part
-    /// whose table the validate wrote reloads. `update_asked`: the validate asked for a `CurrPage.Update`.
+    /// whose table the validate wrote reads what the statements changed (`part_reload_reads.rs`). `update_asked`: the validate
+    /// asked for a `CurrPage.Update`.
     pub(super) fn reload_parts_after_host_validate_writes(
         &mut self,
         host: &St,
         mark: WriteLogMark,
         update_asked: bool,
     ) -> Result<(), Signal> {
-        let Some(tables) = self.written_tables(mark) else {
+        // The mark of an earlier SetValue ends here: it holds only for the part reads that follow the SetValue that set it.
+        Self::clear_write_marks(host);
+        let Some(stmts) = self.part_statements(mark) else {
             return Ok(());
         };
-        if tables.is_empty() || self.reload_two_parts(host, &tables, update_asked)? {
+        if stmts.is_empty() || self.reload_two_parts(host, &stmts, update_asked)? {
             return Ok(());
         }
+        let tables: Vec<u32> = stmts.iter().map(|s| s.table).collect();
         let Some((idx, child)) = self.reload_shape(host, &tables)? else {
             return Ok(());
         };
-        let rec = self.page_rec(&child);
-        let stands = self.stored_row(&rec)?;
-        let rows = self.view_rows(&rec, usize::MAX)?;
-        let table = self.table(&rec)?;
-        let on_first = match (&stands, rows.first()) {
-            (Some(cur), Some(first)) => Self::same_key(&table.primary_key(cur), &table.primary_key(first)),
-            _ => false,
-        };
-        // Measured: the part standing on a row of its view after the validate: one read where it stands, then one from the first
-        // row (A, C, Pos1, Src1, Src5, WS1, LP2, two rows), and after an Update of the validate only the read from the first row
-        // when it stands on the first row (Upd1, Upd2); the part whose row the validate deleted: the read from the first row
-        // only (Pos2, one row). Each read is the part's own open read, so the count of rows sets only its size (the logs of the
-        // two-row cells and the one-row cell fit it); counts above two have no measured log (assumption text). An empty view
-        // keeps main's path (no cell).
-        if rows.is_empty() {
-            return Ok(());
-        }
-        match (&stands, update_asked) {
-            (Some(_), false) => {
-                assume(ENTRY);
-                self.reread_part_in_place(&child)?;
-            }
-            (Some(_), true) if on_first => assume(ENTRY),
-            (None, _) => assume(ENTRY),
-            _ => return Ok(()),
-        }
-        self.sync_part(host, idx, &child)?;
-        child.borrow_mut().host_write_served = true;
-        if let Some(current) = stands {
-            rec.borrow_mut().fields = current.clone().into();
-            self.set_xrec_fields(&child, current);
+        let table = self.table(&self.page_rec(&child))?.object;
+        let on_table: Vec<&PartStmt> = stmts.iter().filter(|s| s.table == table).collect();
+        if let Some(read) = self.plan_part_read(&child, &on_table, update_asked)? {
+            self.run_part_read(host, idx, &child, read)?;
         }
         Ok(())
     }

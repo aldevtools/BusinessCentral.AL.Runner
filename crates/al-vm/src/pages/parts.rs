@@ -3,6 +3,7 @@
 //! host's OnOpenPage, and its rows follow the host's current row through `SubPageLink`.
 
 use super::part_filter_find::FindPartAt;
+use super::part_reload_reads::Reread;
 use super::*;
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::page_op::PageMethod;
@@ -481,6 +482,7 @@ impl Session {
     fn sync_parts_with(&mut self, st: &St, how: Sync) -> Result<(), Signal> {
         // Every part reads its rows now, so the reload a drilldown's Update left (`part_reload_two_parts.rs`) is done.
         st.borrow_mut().part_pass.deferred = false;
+        Self::clear_write_marks(st);
         let engine = self.engine();
         let page = page_of(&engine, st);
         let opening = how == Sync::Open;
@@ -713,95 +715,8 @@ impl Session {
             }
         }
         for (_, child) in &parts {
-            self.reread_part_in_place(child)?;
+            self.reread_part_in_place(child, Reread::AfterSaveRecord)?;
         }
-        Ok(())
-    }
-
-    /// A part reads its rows again where it stands: the current row, the rows after it to the end of the view, the rows before
-    /// it back to the start, the current row twice more, then OnAfterGetCurrRecord (testpage/parts/QiHostSaveParts.al:362 on row
-    /// 10000 of 2 `L.AGR(10000);L.AGR(20000);L.AGR(10000);L.AGR(10000);L.AGCR(10000)`, :412 on row 20000 of 2 `20000;10000;
-    /// 20000;20000`, :580 on row 30000 of 3 `30000;20000;10000;30000;30000`; the unlinked part of 3 and 4 rows on its first).
-    /// A part that shows a row a sibling saved first reads the row it stands on (:580 `U.AGR(D1/10000 x=D1/30000)` before the
-    /// read from there). Views of 2 to 4 rows are pinned; others are refused.
-    pub(super) fn reread_part_in_place(&mut self, child: &St) -> Result<(), Signal> {
-        let rec = self.page_rec(child);
-        let stale = child.borrow_mut().shows_sibling_save.take();
-        if let Some(at) = &stale {
-            rec.borrow_mut().fields = at.clone().into();
-            child.borrow_mut().unpinned_state = None;
-        }
-        let table = self.table(&rec)?;
-        let key = table.primary_key(&rec.borrow().fields);
-        let Some(current) = self.stored_row(&rec)? else {
-            return unsupported("a part re-read after a host SaveRecord whose current row is gone (not pinned)");
-        };
-        rec.borrow_mut().fields = current.clone().into();
-        let mut after = Vec::new();
-        while self.nav_next(child, 1)? {
-            after.push(rec.borrow().fields.to_vec());
-            if after.len() > 4 {
-                break;
-            }
-        }
-        rec.borrow_mut().fields = current.clone().into();
-        let mut before = Vec::new();
-        while self.nav_next(child, -1)? {
-            before.push(rec.borrow().fields.to_vec());
-            if before.len() > 4 {
-                break;
-            }
-        }
-        let rows = 1 + after.len() + before.len();
-        if !(2..=4).contains(&rows) {
-            return unsupported(format!(
-                "a part re-read after a host SaveRecord with {rows} rows in its view (only 2 to 4 are pinned)"
-            ));
-        }
-        if stale.is_some() {
-            rec.borrow_mut().fields = current.clone().into();
-            self.populate_current(child)?;
-            child.borrow_mut().agcr_xrec = Some(current.clone());
-        }
-        let mut order = vec![current.clone()];
-        order.extend(after.iter().cloned());
-        order.extend(before.iter().cloned());
-        order.push(current.clone());
-        order.push(current.clone());
-        let mut shown_current = current.clone();
-        for (i, row) in order.iter().enumerate() {
-            rec.borrow_mut().fields = row.clone().into();
-            self.populate_current(child)?;
-            if i + 1 == order.len() {
-                shown_current = rec.borrow().fields.to_vec();
-            }
-        }
-        let mut view: Vec<Vec<Value>> = before.into_iter().rev().collect();
-        view.push(current.clone());
-        view.extend(after);
-        let window = view
-            .into_iter()
-            .map(|stored| crate::pages::WindowRow {
-                key: table.primary_key(&stored),
-                shown: if Self::same_key(&table.primary_key(&stored), &key) {
-                    shown_current.clone()
-                } else {
-                    stored.clone()
-                },
-                stored,
-            })
-            .collect::<Vec<_>>();
-        rec.borrow_mut().fields = shown_current.into();
-        self.set_xrec_fields(child, current);
-        {
-            let mut c = child.borrow_mut();
-            c.window = window.into();
-            c.window_from_start = true;
-            c.window_eof = true;
-            c.dirty = false;
-        }
-        self.page_trigger(child, "onaftergetcurrrecord", vec![])?;
-        self.page_event(child, "onaftergetcurrrecordevent", None, None)?;
         Ok(())
     }
 
