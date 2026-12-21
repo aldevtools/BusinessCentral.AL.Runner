@@ -49,21 +49,27 @@ impl Session {
     }
 
     /// Whether `Page.Run(Id, Rec)` / `Page.RunModal(Id, Rec)` hands the page `st` a record it must refuse: `st` is a List
-    /// without a SourceTable, `Editable` unset or `false`, and `rec` a database record of a table (the page has none, so
-    /// the tables never match). BC fails before anything opens with `The table IDs do not match.` whatever the record's rows
+    /// without a SourceTable, `Editable` unset or `false` (`no_source_list`), and `rec` a database record of a table (the page
+    /// has none, so the tables never match). Marks the assumption `NoSourceListLookupRecord` (corpus PR 2024) when it answers true. BC fails before anything opens with `The table IDs do not match.` whatever the record's rows
     /// and the page's `Editable` (corpus tests/al-language/events/page-events/NoSourceListLookupRecord.al:12-15,
     /// :300-316 the `*_TableIdMismatch` cases). Every other page without a source, a temporary record and a call with a
     /// field argument are not measured and keep main's answer.
     pub(in crate::pages) fn no_source_list_refuses_rec(&self, st: &St, rec: &Rec, argc: usize) -> bool {
+        let refused = self.no_source_list(st).is_some() && argc == 2 && !rec.borrow().temporary;
+        if refused {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NoSourceListLookupRecord);
+        }
+        refused
+    }
+
+    /// `Some(editable_is_false)` when `st` is a List without a SourceTable whose `Editable` is unset (`false` answered) or
+    /// `false` (`true` answered): the two pages the corpus probe measured. `None` for every other page.
+    pub(in crate::pages) fn no_source_list(&self, st: &St) -> Option<bool> {
         let object = st.borrow().object as usize;
-        let editable_unset_or_false = self
-            .object_property(object, "Editable")
-            .is_none_or(|v| v.eq_ignore_ascii_case("false"));
-        !self.has_source(st)
-            && argc == 2
-            && self.engine.object_facts[object].page_type == Some(al_ir::PageType::List)
-            && editable_unset_or_false
-            && !rec.borrow().temporary
+        let list = self.engine.object_facts[object].page_type == Some(al_ir::PageType::List);
+        let editable = self.object_property(object, "Editable");
+        let editable_false = editable.as_ref().is_some_and(|v| v.eq_ignore_ascii_case("false"));
+        (!self.has_source(st) && list && (editable.is_none() || editable_false)).then_some(editable_false)
     }
 
     /// The page instance of `st`, created on first use (a `Page` variable has one before it runs).
