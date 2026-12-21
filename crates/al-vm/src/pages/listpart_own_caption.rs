@@ -3,11 +3,11 @@
 //! no cell measures down main's List path there.
 //!
 //! Evidence (assumption `listpart-own-caption-as-card` until it is pinned), the same on BC 27.5, 28.5 and 29.0:
-//! - corpus PR 2244, testpage/parts/ListPartPageOwnCaption.al, "LT LPC Tests": a ListPart with or without its own
+//! - corpus PR 2244 (merged on corpus master), testpage/parts/ListPartPageOwnCaption.al, "LT LPC Tests": a ListPart with or without its own
 //!   DataCaptionFields, opened with OpenView or OpenEdit, filtered on the key or not, on its first row and after Next()
 //!   reads `<caption> - <key>` (`LT LPC Dcf Lines - R1 ∙ 10000`), where a List page with the same DataCaptionFields reads
 //!   the filter value (`LT LPC Dcf List - R1`); on an empty table its caption alone.
-//! - corpus PR 2246, testpage/parts/ListPartPageOwnCaptionNeighbours.al, "LT LPN Tests", one fact at a time from a ListPart
+//! - corpus PR 2246 (merged as b5e07c8), testpage/parts/ListPartPageOwnCaptionNeighbours.al, "LT LPN Tests", one fact at a time from a ListPart
 //!   without DataCaptionFields opened with OpenView on its first row, each read as a Card reads it (`card_caption`):
 //!   - the key: one Code field (`- K1`), one Code field on its blank row (the caption alone), one Integer field
 //!     (`- 12345`), one Text field (`- Alpha`);
@@ -34,8 +34,10 @@
 //!   value, which no cell measures; without, both rules read the caption alone, as main does);
 //! - a caption set with `CurrPage.Caption` (the cell sets it in OnOpenPage, and main does not know where it was set), a page
 //!   extension that sets a property;
-//! - code on the page or its table (`runs_no_code`): a trigger, a table extension, a subscriber; so also the cell's
-//!   temporary source table, filled in OnOpenPage (BC reads `LT LPN Temp Lines - T1 ∙ 10000`);
+//! - a temporary source table or temporary record (`rec.temporary`, `SourceTableTemporary` on the page, or `TableType` on
+//!   the table): no trigger-free temporary shape is measured, and the cell's temporary source table is filled in OnOpenPage
+//!   (BC reads `LT LPN Temp Lines - T1 ∙ 10000`);
+//! - code on the page or its table (`runs_no_code`): a trigger, a table extension, a subscriber;
 //! - printed fields of a count, type or value no cell measures (`printed_fields_measured`): a FlowField, two or more or a
 //!   blank table data caption field; a key of three or more fields or another type pair, an Integer 0, a blank Text, one
 //!   blank of two; a key field with InitValue or AutoIncrement, a Code key field with a non-text SQLDataType.
@@ -81,7 +83,11 @@ impl Session {
         };
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
-        if !runs_no_code(&engine, object, table.object as usize) {
+        if rec.borrow().temporary
+            || self.object_property(object, "SourceTableTemporary").is_some()
+            || engine.object_facts[table.object as usize].table_type.is_some()
+            || !runs_no_code(&engine, object, table.object as usize)
+        {
             return Ok(false);
         }
         let values: Vec<String> = rec

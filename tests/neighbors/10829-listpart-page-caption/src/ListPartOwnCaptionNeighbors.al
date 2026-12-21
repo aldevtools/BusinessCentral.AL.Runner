@@ -226,6 +226,60 @@ page 70300 "NB LPO Worksheet"
     }
 }
 
+page 70304 "NB LPO Temp Source Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB LPO Line";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+    layout
+    {
+        area(Content)
+        {
+            repeater(General)
+            {
+                field("Doc No."; Rec."Doc No.") { }
+                field("Line No."; Rec."Line No.") { }
+            }
+        }
+    }
+}
+
+table 70305 "NB LPO Temp Table"
+{
+    DataClassification = SystemMetadata;
+    TableType = Temporary;
+    fields
+    {
+        field(1; "Doc No."; Code[20]) { DataClassification = SystemMetadata; }
+        field(2; "Line No."; Integer) { DataClassification = SystemMetadata; }
+    }
+    keys
+    {
+        key(PK; "Doc No.", "Line No.") { Clustered = true; }
+    }
+}
+
+page 70306 "NB LPO Temp Table Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB LPO Temp Table";
+    ApplicationArea = All;
+    UsageCategory = None;
+    layout
+    {
+        area(Content)
+        {
+            repeater(General)
+            {
+                field("Doc No."; Rec."Doc No.") { }
+                field("Line No."; Rec."Line No.") { }
+            }
+        }
+    }
+}
+
 codeunit 70301 "NB LPO Tests"
 {
     Subtype = Test;
@@ -386,6 +440,65 @@ codeunit 70301 "NB LPO Tests"
         P.OpenView();
         P.Filter.SetFilter("Doc No.", 'R1');
         Check(P.Caption(), 'NB LPO Worksheet - R1');
+    end;
+
+    // Review round 2 HIGH 1: OpenNew on a ListPart with SourceTableTemporary = true and no trigger keeps main's path.
+    [Test]
+    procedure OpenNew_SourceTableTemp_KeepsMain()
+    var
+        P: TestPage "NB LPO Temp Source Lines";
+    begin
+        Initialize();
+        P.OpenNew();
+        Check(P.Caption(), 'NB LPO Temp Source Lines');
+    end;
+
+    // Review round 2 HIGH 1: Page.Run(Id, TempRec) on a ListPart with SourceTableTemporary = true and no trigger keeps main's path.
+    [Test]
+    procedure Trap_PageRun_SourceTableTemp_KeepsMain()
+    var
+        TempLine: Record "NB LPO Line" temporary;
+        P: TestPage "NB LPO Temp Source Lines";
+    begin
+        Initialize();
+        TempLine."Doc No." := 'T1';
+        TempLine."Line No." := 10000;
+        TempLine.Insert();
+        P.Trap();
+        Page.Run(Page::"NB LPO Temp Source Lines", TempLine);
+        Check(P.Caption(), 'NB LPO Temp Source Lines');
+    end;
+
+    // Review round 2 HIGH 1: Page.Run(Id, TempRow) on a ListPart over a TableType = Temporary table with no trigger keeps main's path.
+    [Test]
+    procedure Trap_PageRun_TableTypeTemp_KeepsMain()
+    var
+        TempRow: Record "NB LPO Temp Table";
+        P: TestPage "NB LPO Temp Table Lines";
+    begin
+        Initialize();
+        TempRow."Doc No." := 'T1';
+        TempRow."Line No." := 10000;
+        TempRow.Insert();
+        P.Trap();
+        Page.Run(Page::"NB LPO Temp Table Lines", TempRow);
+        Check(P.Caption(), 'NB LPO Temp Table Lines');
+    end;
+
+    // Review round 2 HIGH 1: Page.Run(Id, TempRec) with a temporary Rec variable on a normal ListPart keeps main's path.
+    [Test]
+    procedure Trap_PageRun_TempRecArg_KeepsMain()
+    var
+        TempLine: Record "NB LPO Line" temporary;
+        P: TestPage "NB LPO Lines";
+    begin
+        Initialize();
+        TempLine."Doc No." := 'T1';
+        TempLine."Line No." := 10000;
+        TempLine.Insert();
+        P.Trap();
+        Page.Run(Page::"NB LPO Lines", TempLine);
+        Check(P.Caption(), 'NB LPO Lines');
     end;
 
     local procedure Initialize()
