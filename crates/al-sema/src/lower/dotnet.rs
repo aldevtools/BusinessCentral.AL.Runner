@@ -251,6 +251,22 @@ impl Lowerer<'_> {
         }))
     }
 
+    /// The argument of a DotNet parameter that is not an ordinary by-value copy: a `[RunOnClient]` variable
+    /// (`run_on_client_arg`), or a variable handed to a by-value `MockGraphQuery` parameter, which goes by reference
+    /// (`is_mock_graph_query`; `callee_file` is the file that wrote the parameter's type). `None` for any other argument.
+    pub(crate) fn dotnet_param_arg(
+        &mut self,
+        callee_file: usize,
+        by_var: bool,
+        ty: &Ty,
+        a: &SyntaxNode,
+    ) -> Option<ir::Arg> {
+        self.run_on_client_arg(by_var, ty, a).or_else(|| {
+            let by_ref = !by_var && self.is_mock_graph_query(callee_file, ty);
+            by_ref.then(|| self.place(a).ok().map(ir::Arg::Ref)).flatten()
+        })
+    }
+
     /// Whether `ty`, a type written in `file`, is the DotNet class `MockGraphQuery`. A parameter of this class goes
     /// by reference even when it is written by value: Microsoft's "MockGraphQuery Test Library".GetMockGraphQuery assigns the
     /// mock to a by-value parameter, and the caller's variable then holds it (corpus

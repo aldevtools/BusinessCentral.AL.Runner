@@ -528,7 +528,7 @@ impl Lowerer<'_> {
                 let mut out = Vec::new();
                 for (i, a) in args.iter().enumerate() {
                     let p = sig.params.get(i).ok_or("too many arguments")?;
-                    if let Some(arg) = self.run_on_client_arg(p.by_var, &p.ty, a) {
+                    if let Some(arg) = self.dotnet_param_arg(self.ws.objects[object].file, p.by_var, &p.ty, a) {
                         out.push(arg);
                         continue;
                     }
@@ -549,11 +549,6 @@ impl Lowerer<'_> {
                             self.reads_var_max_len = true;
                         }
                         out.push(arg);
-                    } else if self.is_mock_graph_query(self.ws.objects[object].file, &p.ty)
-                        && let Ok(place) = self.place(a)
-                    {
-                        // A MockGraphQuery goes by reference (`is_mock_graph_query`).
-                        out.push(ir::Arg::Ref(place));
                     } else {
                         if let Some(kind) = receiver_kind {
                             if let Some(fail) = self.char_into_number_of_other_object(kind, &p.ty, a)? {
