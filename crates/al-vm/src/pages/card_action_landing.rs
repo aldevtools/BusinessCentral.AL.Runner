@@ -68,9 +68,9 @@ impl Session {
             return Ok(());
         }
         let rec = self.page_rec(st);
-        if !self.card_end_view_measured(&rec, end)? {
+        let Some(view_field) = self.card_end_view_measured(&rec, end)? else {
             return Ok(());
-        }
+        };
         // The Boolean view was measured with a matching row at or after the row the action started on (rows 1 to 4 of every cell start
         // on one: HCL:853-:973, HPF:2709); a view with none keeps main's row.
         if end == BodyEnd::Flag && !self.match_from(&rec, &start)? {
@@ -101,9 +101,8 @@ impl Session {
             // The Card stands as the cells' Card did after its action (`Calls_*`, start rows 1 and 4). The mark serves
             // `card_landed_flag_number_read`; a Card that stays keeps main's state and no mark. The Flag view also records its field:
             // the one filter `card_end_view_measured` accepted (`Range(true, true)`, group 0), the filter the cells' SetFilter replaced.
-            let flag_field = (end == BodyEnd::Flag).then(|| rec.borrow().filters[0].field);
             st.borrow_mut().card_landed = true;
-            st.borrow_mut().card_landed_flag_field = flag_field;
+            st.borrow_mut().card_landed_flag_field = (end == BodyEnd::Flag).then_some(view_field);
             self.arrive(st)?;
         } else {
             self.mark_closed(st);
@@ -131,8 +130,8 @@ impl Session {
     /// `SetRange(Id, 9)` (HPF:2709) on the Integer field that alone is the primary key; one filter in filter group 0, the
     /// primary key ascending and no MarkedOnly. Any other end view (`Flag = false`, an Integer field outside the primary key,
     /// another key, descending, MarkedOnly, a filter group, a Code or an Option filter, no filter or two) keeps main's row, and
-    /// `Find` is not asked about it.
-    fn card_end_view_measured(&self, rec: &Rec, end: BodyEnd) -> Result<bool, Signal> {
+    /// `Find` is not asked about it. Returns the field of that one filter.
+    fn card_end_view_measured(&self, rec: &Rec, end: BodyEnd) -> Result<Option<usize>, Signal> {
         use al_builtins::filter::FilterExpr;
         let table = self.table(rec)?;
         let r = rec.borrow();
@@ -146,7 +145,10 @@ impl Session {
                     _ => false,
                 }
         };
-        Ok(r.key == 0 && r.ascending && !r.marked_only && matches!(r.filters.as_slice(), [f] if measured(f)))
+        Ok(match r.filters.as_slice() {
+            [f] if r.key == 0 && r.ascending && !r.marked_only && measured(f) => Some(f.field),
+            _ => None,
+        })
     }
 
     /// The Card of the cells (module header): the plain Card of every action body (HCL:853-:973): PageType Card over a stored
@@ -226,6 +228,8 @@ impl Session {
     pub(super) fn note_card_set_filter(&self, st: &St, pos: usize) {
         self.card_number_read_ends(st, None, PageMethod::SetFilter, &[]);
         let mut s = st.borrow_mut();
+        // The shape was read before this call (`card_number_read_shape`): the first SetFilter of any field is the cells' only one.
+        s.card_landed_flag_field = None;
         if !s.card_set_filter_fields.iter().any(|(f, _)| *f == pos) {
             s.card_set_filter_fields.push((pos, false));
         }
@@ -300,6 +304,11 @@ impl Session {
     /// the earlier mark itself and arms its own) and taking the `Filter` handle. Every other TestPage or TestField call ends it
     /// (an action invoke, a move, `SetValue`, an `As*` reader, `Close`, `Filter.SetCurrentKey`, `Filter.Ascending`, and any method not listed
     /// here).
+    /// The record of the field (`card_landed_flag_field`) ends with the mark, and with it every call that is not one of those:
+    /// the cells run nothing else between the landing and the SetFilter than their helper's reads (`ReadCF`, HandedFilterCardLanding.al
+    /// :1264-:1268: `Value()` of the Id, Flag and Txt controls and `Filter.GetFilter(Id)` and `GetFilter(Flag)`; :1403 before the
+    /// action, :1408 after it), so a move, `SetValue`, an `As*` reader, `Value(x)`, `SetCurrentKey`, `Ascending` or a `SetFilter` of another
+    /// field before the Flag SetFilter keeps main's read. (A `SetFilter` ends the record in `note_card_set_filter`, after its own shape is read.)
     /// Called by `page_op` for every call of the test on a page; `args` are the call's arguments.
     pub(super) fn card_number_read_ends(&self, st: &St, target: Option<&ControlTarget>, m: PageMethod, args: &[Value]) {
         use PageMethod::{Filter, GetFilter, SetFilter, Value as ValueMethod};
@@ -313,6 +322,7 @@ impl Session {
             return;
         }
         let mut s = st.borrow_mut();
+        s.card_landed_flag_field = None;
         s.card_set_filter_fields
             .iter_mut()
             .for_each(|(_, number_read)| *number_read = false);

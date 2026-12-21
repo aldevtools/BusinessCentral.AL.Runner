@@ -1205,7 +1205,7 @@ codeunit 52252 "R9 Tests"
         C.OpenView();
         C.Go.Invoke();
         C.Filter.SetFilter(Flag, '0');
-        C.GoToKey(1);
+        if C.GoToKey(1) then;
         Error('OBS %1', C.Filter.GetFilter(Flag));
     end;
 
@@ -1514,20 +1514,6 @@ codeunit 52252 "R9 Tests"
     end;
 
     [Test]
-    procedure Chain_ValueWrite()
-    var
-        R: Record "R9 Row";
-        C: TestPage "R9 Card";
-    begin
-        R.Seed();
-        C.OpenView();
-        C.Go.Invoke();
-        C.Filter.SetFilter(Flag, '0');
-        C.TxtCtl.Value('x');
-        Error('OBS %1', C.Filter.GetFilter(Flag));
-    end;
-
-    [Test]
     procedure Chain_ValueWriteAsserted()
     var
         R: Record "R9 Row";
@@ -1537,7 +1523,123 @@ codeunit 52252 "R9 Tests"
         C.OpenView();
         C.Go.Invoke();
         C.Filter.SetFilter(Flag, '0');
+        // BC is expected to raise on this write (a View-mode Card). The runner raises no error here, on main either, so the row fails the same
+        // way on both and shows no read: unmeasured.
         asserterror C.TxtCtl.Value('x');
+        Error('OBS %1', C.Filter.GetFilter(Flag));
+    end;
+
+    [Test]
+    procedure Landed_NextThenSetFilterFlag()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.Go.Invoke();
+        if C.Next() then;
+        C.Filter.SetFilter(Flag, '0');
+        Error('OBS %1', C.Filter.GetFilter(Flag));
+    end;
+
+    [Test]
+    procedure Landed_PreviousThenSetFilterFlag()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.Go.Invoke();
+        if C.Previous() then;
+        C.Filter.SetFilter(Flag, '0');
+        Error('OBS %1', C.Filter.GetFilter(Flag));
+    end;
+
+    [Test]
+    procedure Landed_GoToKeyThenSetFilterFlag()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.Go.Invoke();
+        if C.GoToKey(1) then;
+        C.Filter.SetFilter(Flag, '0');
+        Error('OBS %1', C.Filter.GetFilter(Flag));
+    end;
+
+    [Test]
+    procedure Landed_SetValueThenSetFilterFlag()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.Go.Invoke();
+        C.TxtCtl.SetValue('x');
+        C.Filter.SetFilter(Flag, '0');
+        Error('OBS %1', C.Filter.GetFilter(Flag));
+    end;
+
+    [Test]
+    procedure Landed_SetFilterIdThenSetFilterFlag()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.Go.Invoke();
+        C.Filter.SetFilter(Id, '1..4');
+        C.Filter.SetFilter(Flag, '0');
+        Error('OBS %1', C.Filter.GetFilter(Flag));
+    end;
+
+    [Test]
+    procedure Landed_SetCurrentKeyThenSetFilterFlag()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.Go.Invoke();
+        C.Filter.SetCurrentKey(Id);
+        C.Filter.SetFilter(Flag, '0');
+        Error('OBS %1', C.Filter.GetFilter(Flag));
+    end;
+
+    [Test]
+    procedure Landed_AsIntegerThenSetFilterFlag()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.Go.Invoke();
+        if C.IdCtl.AsInteger() = 0 then;
+        C.Filter.SetFilter(Flag, '0');
+        Error('OBS %1', C.Filter.GetFilter(Flag));
+    end;
+
+    [Test]
+    procedure Landed_ReadsOnlyThenSetFilterFlag()
+    var
+        R: Record "R9 Row";
+        C: TestPage "R9 Card";
+    begin
+        R.Seed();
+        C.OpenView();
+        C.Go.Invoke();
+        if C.IdCtl.Value() = '' then;
+        if C.Filter.GetFilter(Id) = 'x' then;
+        if C.Filter.GetFilter(Flag) = 'x' then;
+        C.Filter.SetFilter(Flag, '0');
         Error('OBS %1', C.Filter.GetFilter(Flag));
     end;
 }

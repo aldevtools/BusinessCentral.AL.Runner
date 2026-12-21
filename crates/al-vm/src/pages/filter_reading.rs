@@ -25,9 +25,10 @@
 //!   testfilter-test-set-filter-reread).
 //! - The one exception outside this state: a Card an action filter landed on another row reads the number after its first
 //!   Boolean SetFilter of `0` or `1`, in a GetFilter that follows it with only a control's Value and GetFilter between, as the cells'
-//!   helper does (HandedFilterCardLanding.al :543, :1264, :1427, :1580, and :2231 for a repeated GetFilter of the field, which stays served; an action, a move, SetValue, an As* reader, a SetFilter, SetCurrentKey,
-//!   Ascending or Close ends it; `Session::card_landed_flag_number_read`, assumption card-action-filtered-row-lands); every other read there
-//!   is main's.
+//!   helper does (HandedFilterCardLanding.al :543, :1264, :1427, :1580, and :2231 for a repeated GetFilter of the field, which stays served; an action, a move, SetValue, `Value(x)` (a write), an As* reader, a SetFilter, SetCurrentKey,
+//!   Ascending or Close ends it). It needs the field of the Flag-view landing's filter (`PageState::card_landed_flag_field`), which the
+//!   next action, close, reopen, the first SetFilter and every call before it that is not one of the cells' reads end. `Session::card_landed_flag_number_read`,
+//!   assumption card-action-filtered-row-lands; every other read there is main's.
 //!
 //! The state is `PageState::filter_reading`: [`FilterReading::Main`] (main's text) at the open's start and at the close; the
 //! open's end (`Session::filter_reading_opened`) moves a measured route to `PageSources`; the test's SetFilter

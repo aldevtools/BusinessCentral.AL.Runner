@@ -390,6 +390,46 @@ codeunit 50142 T
         exit(P.Filter.GetFilter(Positive));
     end;
 
+    procedure CardLandedBefore(Pre: Text): Text
+    var E: Record "Bool Rec Entry"; P: TestPage "Bool Rec Card";
+    begin
+        E."Entry No." := 1; E.Open := false; E.Insert();
+        E."Entry No." := 2; E.Open := true; E.Insert();
+        E."Entry No." := 3; E.Open := false; E.Insert();
+        P.OpenView();
+        P.SetOpen.Invoke();
+        case Pre of
+            'first':
+                if P.First() then;
+            'last':
+                if P.Last() then;
+            'previous':
+                if P.Previous() then;
+            'goto':
+                if P.GoToKey(1) then;
+            'setvalue':
+                P."Entry No.".SetValue(2);
+            'asinteger':
+                if P."Entry No.".AsInteger() = 0 then;
+            'setcurrentkey':
+                P.Filter.SetCurrentKey(Open);
+            'ascending':
+                P.Filter.Ascending(false);
+            'id':
+                P.Filter.SetFilter("Entry No.", '1..4');
+            'tag':
+                P.Filter.SetFilter(Tag, 'x');
+            'value':
+                if P."Entry No.".Value() = '' then;
+            'getid':
+                if P.Filter.GetFilter("Entry No.") = 'x' then;
+            'getflag':
+                if P.Filter.GetFilter(Open) = 'x' then;
+        end;
+        P.Filter.SetFilter(Open, '0');
+        exit(P.Filter.GetFilter(Open));
+    end;
+
     procedure CardActionAfterAFilter(): Text
     var E: Record "Bool Rec Entry"; P: TestPage "Bool Rec Card";
     begin
@@ -1322,4 +1362,31 @@ fn a_flag_filter_a_later_action_set_is_not_the_one_the_landing_left() {
     assert_eq!(landed_later_action("open", "open", "open"), "No");
     // No later action: the cells' own sequence.
     assert_eq!(landed_later_action("open", "", "open"), "0");
+}
+
+#[test]
+fn a_call_between_the_landing_and_the_first_flag_set_filter_that_no_cell_makes_keeps_mains_read() {
+    use al_builtins::value::Value;
+    // The cells read the controls and GetFilter before the SetFilter (HandedFilterCardLanding.al :1264-:1268, :1408): those keep the serve.
+    for (pre, want) in [
+        ("first", "No"),
+        ("last", "No"),
+        ("previous", "No"),
+        ("goto", "No"),
+        ("setvalue", "No"),
+        ("asinteger", "No"),
+        ("setcurrentkey", "No"),
+        ("ascending", "No"),
+        ("id", "No"),
+        ("tag", "No"),
+        ("", "0"),
+        ("value", "0"),
+        ("getid", "0"),
+        ("getflag", "0"),
+    ] {
+        take_hits();
+        let got =
+            text(al_testkit::run_with(SRC, "T", "CardLandedBefore", vec![Value::Text(pre.into())]).map(|(v, _)| v));
+        assert_eq!(got, want, "before {pre}");
+    }
 }
