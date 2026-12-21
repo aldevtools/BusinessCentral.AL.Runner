@@ -115,6 +115,14 @@ impl Session {
         Ok(rows.len() == 2 && Self::same_key(&table.primary_key(&stands), &table.primary_key(&rows[0])))
     }
 
+    /// The host types that measure all three ways of showing the second part.
+    fn is_card_or_document(&self, host: &St) -> bool {
+        matches!(
+            self.engine.object_facts[host.borrow().object as usize].page_type,
+            Some(al_ir::PageType::Card | al_ir::PageType::Document)
+        )
+    }
+
     /// How the second part of a measured pair is visible now, with the host type deciding which ways are measured (Card and
     /// Document: all three; ListPlus and Worksheet: both parts shown from the open on).
     fn two_part_visibility(&mut self, host: &St, two: &TwoParts) -> Result<Option<SecondPart>, Signal> {
@@ -132,11 +140,10 @@ impl Session {
             (false, true) if shown_by == Some(*i2) => SecondPart::ShownByDrilldown,
             _ => return Ok(None),
         };
-        let all_wheres = matches!(
-            self.engine.object_facts[host.borrow().object as usize].page_type,
-            Some(al_ir::PageType::Card | al_ir::PageType::Document)
-        );
-        Ok((first_at_open && first_shown && (all_wheres || way == SecondPart::Shown)).then_some(way))
+        Ok(
+            (first_at_open && first_shown && (self.is_card_or_document(host) || way == SecondPart::Shown))
+                .then_some(way),
+        )
     }
 
     /// After a SetValue of a control of top-level `host` validated without an error, `SaveRecord` and `Update`: the parts of a
@@ -178,11 +185,7 @@ impl Session {
         let [(_, p1), (i2, p2)] = &two.parts;
         let hidden_at_open = host.borrow().hidden_parts.iter().any(|(_, c)| Rc::ptr_eq(c, p2));
         let first_at_open = host.borrow().parts.iter().any(|(_, c)| Rc::ptr_eq(c, p1));
-        let card_or_document = matches!(
-            self.engine.object_facts[host.borrow().object as usize].page_type,
-            Some(al_ir::PageType::Card | al_ir::PageType::Document)
-        );
-        if card_or_document
+        if self.is_card_or_document(host)
             && hidden_at_open
             && first_at_open
             && host.borrow().part_pass.shown_by_drilldown.is_none()
