@@ -532,9 +532,9 @@ mod tests {
 
     /// The codeunit's tests are refused one by one: a test that made no call that reads what the carry left, and runs
     /// before the first test that did, passes; the first reader and every test after it is not run (what the reader left
-    /// of tables and globals is not BC's); a read in OnRun refuses all. The tests are the shape of corpus:"PA Misc
-    /// Contracts" (TestProbeSessionMiscContracts.al:547 IsolatedStorage_Behaviour reads isolated storage, the tests
-    /// before it call nothing) after the probe LT SRB D9 (open probe, not pinned yet; al-runner issue 10496).
+    /// of tables and globals is not BC's); a read in OnRun refuses all. The tests are the shape of
+    /// corpus:"PA Misc Contracts" (TestProbeSessionMiscContracts.al:547 IsolatedStorage_Behaviour reads isolated storage,
+    /// the tests before it call nothing) after the probe LT SRB D9 (open probe, not pinned yet; al-runner issue 10496).
     #[test]
     fn a_codeunit_after_a_carry_is_refused_from_its_first_reading_test_on() {
         let (engine, l) = compiled();
