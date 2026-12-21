@@ -98,7 +98,9 @@ fn graph_null_reference(member: &str) -> Result<Value, Signal> {
 
 fn graph_group_page(_: &mut Session, this: Option<&Rc<DotNetObject>>, _: Args) -> Result<Value, Signal> {
     if wrapped(this).is_some() {
-        return Err(Signal::unsupported("GraphQuery.GetGroupPage on a GraphQuery(mock) (not pinned)"));
+        return Err(Signal::unsupported(
+            "GraphQuery.GetGroupPage on a GraphQuery(mock) (not pinned)",
+        ));
     }
     graph_null_reference("GetGroupPage")
 }
@@ -135,7 +137,11 @@ fn graph_tenant_detail(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: A
     let from_mock = wrapped(this).is_some();
     Ok(Value::DotNet(Rc::new(DotNetObject::new(DotNetKind::Internal {
         type_name: TENANT_INFO.into(),
-        state: RefCell::new(if from_mock { vec![Value::Boolean(true)] } else { Vec::new() }),
+        state: RefCell::new(if from_mock {
+            vec![Value::Boolean(true)]
+        } else {
+            Vec::new()
+        }),
     }))))
 }
 
@@ -207,20 +213,32 @@ fn graph_user(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) -> R
     graph_null_reference("GetUser")
 }
 
-fn graph_try_user_by_object_id(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: &mut [Value]) -> Result<Value, Signal> {
-    on_mock(this, "TryGetUserByObjectId", |mock| graph_mock::try_user_by_object_id(mock, args))
+fn graph_try_user_by_object_id(
+    _: &mut Session,
+    this: Option<&Rc<DotNetObject>>,
+    args: &mut [Value],
+) -> Result<Value, Signal> {
+    on_mock(this, "TryGetUserByObjectId", |mock| {
+        graph_mock::try_user_by_object_id(mock, args)
+    })
 }
 
 fn graph_user_by_email(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
-    on_mock(this, "GetUserByAuthorizationEmail", |mock| graph_mock::user_by_email(mock, args))
+    on_mock(this, "GetUserByAuthorizationEmail", |mock| {
+        graph_mock::user_by_email(mock, args)
+    })
 }
 
 fn graph_assigned_plans(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
-    on_mock(this, "GetUserAssignedPlans", |mock| graph_mock::assigned_plans(mock, args))
+    on_mock(this, "GetUserAssignedPlans", |mock| {
+        graph_mock::assigned_plans(mock, args)
+    })
 }
 
 fn graph_directory_roles(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
-    on_mock(this, "GetDirectoryRoles", |mock| graph_mock::directory_roles(mock, args))
+    on_mock(this, "GetDirectoryRoles", |mock| {
+        graph_mock::directory_roles(mock, args)
+    })
 }
 
 fn graph_group_members(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
@@ -228,7 +246,9 @@ fn graph_group_members(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: A
 }
 
 fn graph_subscribed_skus(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
-    on_mock(this, "GetDirectorySubscribedSkus", |mock| graph_mock::subscribed_skus(mock, args))
+    on_mock(this, "GetDirectorySubscribedSkus", |mock| {
+        graph_mock::subscribed_skus(mock, args)
+    })
 }
 
 const MOCK_PIN: &str = "tests/al-language-onprem-dotnet/dotnet/graph-mock/Y58MockGraphQuery.al:133-441";

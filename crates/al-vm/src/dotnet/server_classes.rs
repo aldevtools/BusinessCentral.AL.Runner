@@ -776,7 +776,6 @@ pub(super) fn member_ref(name: &str, pin: Pin, f: MemberRefFn) -> RegistryMember
     }
 }
 
-
 /// Evidence for the members of `PermissionTestHelper` (the platform object behind codeunit 131006 "Permissions Mock").
 const MOCK_LIFECYCLE_PIN: &str = "permissions/TestPermissionsMockLifecycle.al:29-82 (Start, ClearAssignments and Stop are \
     accepted); permissions/TestPermissionsMockEnforcement.al:74-97 (with no set assigned, the user's own permissions \

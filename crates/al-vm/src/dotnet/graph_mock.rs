@@ -224,7 +224,9 @@ fn list_add(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) -> Res
             push(&Value::DotNet(this.clone()), plan.clone());
             Ok(Value::Null)
         }
-        _ => unsupported("Add on a collection other than SkuInfo.ServicePlans, or of anything but a ServicePlanInfo (not pinned)"),
+        _ => unsupported(
+            "Add on a collection other than SkuInfo.ServicePlans, or of anything but a ServicePlanInfo (not pinned)",
+        ),
     }
 }
 
@@ -457,7 +459,9 @@ fn held(list: &Value, v: &Value, what: &str) -> Result<(), Signal> {
 }
 
 fn user_list(user: &Value, i: usize, flags: i32) -> Value {
-    let Value::DotNet(o) = user else { unreachable!("held by the mock") };
+    let Value::DotNet(o) = user else {
+        unreachable!("held by the mock")
+    };
     let mut st = state(o, USER_INFO).borrow_mut();
     if matches!(st[i], Value::Null) {
         st[i] = new_list(Vec::new(), flags);
@@ -525,7 +529,11 @@ pub(super) fn group_info(mock: &Rc<DotNetObject>, args: Args) -> Result<Value, S
 }
 
 pub(super) fn first_group(mock: &Rc<DotNetObject>, args: Args) -> Result<Value, Signal> {
-    let found = groups_where(mock, text_arg(args, "FindFirstGroupInfoForDisplayName")?, G_DISPLAY_NAME)?;
+    let found = groups_where(
+        mock,
+        text_arg(args, "FindFirstGroupInfoForDisplayName")?,
+        G_DISPLAY_NAME,
+    )?;
     only_group(found, "FindFirstGroupInfoForDisplayName")
 }
 
@@ -542,7 +550,11 @@ pub(super) fn group_members(mock: &Rc<DotNetObject>, args: Args) -> Result<Value
 
 /// `IsGroupMember(userObjectId, groupObjectId)` of a user the mock holds (corpus Y58MockGraphQuery.al:331-371).
 pub(super) fn is_group_member(mock: &Rc<DotNetObject>, args: Args) -> Result<Value, Signal> {
-    let [Value::Text(user) | Value::Code(user), Value::Text(group) | Value::Code(group)] = args else {
+    let [
+        Value::Text(user) | Value::Code(user),
+        Value::Text(group) | Value::Code(group),
+    ] = args
+    else {
         return unsupported("IsGroupMember with arguments other than two Text (not pinned)");
     };
     let Some(user) = find_user(mock, user, U_OBJECT_ID)? else {
@@ -572,13 +584,20 @@ fn arg_of<'a>(args: Args<'a>, ty: &str, what: &str) -> Result<&'a Value, Signal>
 }
 
 /// An `Add...(user, x)` call: the user and the `x` of kind `ty`.
-fn user_and<'a>(mock: &Rc<DotNetObject>, args: Args<'a>, ty: &str, what: &str) -> Result<(&'a Value, &'a Value), Signal> {
+fn user_and<'a>(
+    mock: &Rc<DotNetObject>,
+    args: Args<'a>,
+    ty: &str,
+    what: &str,
+) -> Result<(&'a Value, &'a Value), Signal> {
     match args {
         [user, x] if object_of(user, USER_INFO).is_some() && object_of(x, ty).is_some() => {
             held(&slot(mock, M_USERS), user, what)?;
             Ok((user, x))
         }
-        _ => unsupported(format!("{what} with arguments other than a UserInfo and a {ty} (not pinned)")),
+        _ => unsupported(format!(
+            "{what} with arguments other than a UserInfo and a {ty} (not pinned)"
+        )),
     }
 }
 
@@ -604,7 +623,10 @@ fn add_user_role(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) -
 
 fn add_directory_role(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
     let mock = mock_this(this, "AddDirectoryRole")?;
-    push(&slot(mock, M_ROLES), arg_of(args, ROLE_INFO, "AddDirectoryRole")?.clone());
+    push(
+        &slot(mock, M_ROLES),
+        arg_of(args, ROLE_INFO, "AddDirectoryRole")?.clone(),
+    );
     Ok(Value::Null)
 }
 
@@ -624,7 +646,10 @@ fn add_user_group(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) 
 
 fn add_sku(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
     let mock = mock_this(this, "AddDirectorySubscribedSku")?;
-    push(&slot(mock, M_SKUS), arg_of(args, SKU_INFO, "AddDirectorySubscribedSku")?.clone());
+    push(
+        &slot(mock, M_SKUS),
+        arg_of(args, SKU_INFO, "AddDirectorySubscribedSku")?.clone(),
+    );
     Ok(Value::Null)
 }
 
@@ -634,7 +659,12 @@ fn set_slot(this: Option<&Rc<DotNetObject>>, what: &str, i: usize, v: Value) -> 
 }
 
 fn set_current_user(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
-    set_slot(this, "CurrentUserUserObject", M_CURRENT, arg_of(args, USER_INFO, "CurrentUserUserObject")?.clone())
+    set_slot(
+        this,
+        "CurrentUserUserObject",
+        M_CURRENT,
+        arg_of(args, USER_INFO, "CurrentUserUserObject")?.clone(),
+    )
 }
 
 fn set_m365(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {

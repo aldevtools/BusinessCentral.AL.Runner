@@ -2188,8 +2188,12 @@ fn the_declared_result_types_match_the_registry() {
             // Answers a null reference by design; graph_get_current_user_returns_null_without_an_error runs it.
             "GetCurrentUser" | "GetTenantDetail" => continue,
             // Need a GraphQuery(mock) or a MockGraphQuery and its model objects; the corpus Y58MockGraphQuery.al runs them.
-            "TryGetUserByObjectId" | "GetUserByAuthorizationEmail" | "GetUserAssignedPlans" | "GetDirectoryRoles"
-            | "GetGroupMembers" | "GetDirectorySubscribedSkus" => continue,
+            "TryGetUserByObjectId"
+            | "GetUserByAuthorizationEmail"
+            | "GetUserAssignedPlans"
+            | "GetDirectoryRoles"
+            | "GetGroupMembers"
+            | "GetDirectorySubscribedSkus" => continue,
             // The service-tier camera creates nothing; the al-vm language test
             // a_camera_provider_without_run_on_client_is_not_available_and_creates_null runs it.
             "Create" if *clr == al_builtins::dotnet_sigs::CAMERA_PROVIDER => continue,
