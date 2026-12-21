@@ -178,7 +178,9 @@ impl Session {
         let table = self.table(&rec)?;
         match read {
             PartRead::Gone => {
-                self.part_window_forget_all(child);
+                // The rows the client holds stay (S7 `Cmd_DEL_*`: the walk reads each row `r r c`, the standing row not at all).
+                let shown = rec.borrow().fields.to_vec();
+                self.part_window_rebuild(child, vec![(table.primary_key(&shown), shown)])?;
             }
             PartRead::Pass { stand } => {
                 let first_stands = self
