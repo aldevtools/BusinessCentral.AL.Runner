@@ -388,6 +388,7 @@ mod part_refill_at_open;
 pub(crate) mod part_refill_from_host;
 mod part_refill_pins;
 mod part_refresh_find_forward;
+mod part_reload_on_write;
 mod part_update_left_view;
 mod part_visible_gate;
 pub(crate) mod pinned_body;

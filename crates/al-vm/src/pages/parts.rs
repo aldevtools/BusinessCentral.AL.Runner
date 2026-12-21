@@ -722,7 +722,7 @@ impl Session {
     /// 20000;20000`, :580 on row 30000 of 3 `30000;20000;10000;30000;30000`; the unlinked part of 3 and 4 rows on its first).
     /// A part that shows a row a sibling saved first reads the row it stands on (:580 `U.AGR(D1/10000 x=D1/30000)` before the
     /// read from there). Views of 2 to 4 rows are pinned; others are refused.
-    fn reread_part_in_place(&mut self, child: &St) -> Result<(), Signal> {
+    pub(super) fn reread_part_in_place(&mut self, child: &St) -> Result<(), Signal> {
         let rec = self.page_rec(child);
         let stale = child.borrow_mut().shows_sibling_save.take();
         if let Some(at) = &stale {
@@ -2324,6 +2324,11 @@ impl Session {
             return Ok(());
         }
         if self.engine.object_facts[o].page_type != Some(al_ir::PageType::Document) || other_reached {
+            // The host's validate wrote the part's rows and the part reloaded: nothing is saved by this read, as the
+            // reload re-read the rows already (matrix cells A, B, Doc3, LP2, WS2).
+            if child.borrow().reloaded_by_host_write {
+                return Ok(());
+            }
             return unsupported(
                 "a first field read on a part while its host holds an unsaved edit, other than on the only part reached of a Document page (whether the host saves first is not pinned)",
             );

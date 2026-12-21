@@ -6,6 +6,7 @@ use super::*;
 use crate::platform::relation_field_no_readers::ControlRead;
 use crate::records::ValidateSite;
 use al_builtins::page_op::{PageMethod, PageOp};
+use al_builtins::value::WriteLogMark;
 
 impl Session {
     /// `TestField.SetValue`: activates the control, turns the value into what the control would
@@ -235,6 +236,7 @@ impl Session {
         rec_bound: bool,
         own_onvalidate: bool,
         empty_view: bool,
+        writes: WriteLogMark,
     ) -> Result<(), Signal> {
         let saved = std::mem::take(&mut st.borrow_mut().save_record_called);
         let update_asked = st.borrow().refresh.asked();
@@ -250,12 +252,16 @@ impl Session {
         if saved && !update_asked && rec_bound {
             self.reread_parts_after_host_save_record(st)?;
         }
+        if !saved {
+            self.reload_parts_after_host_validate_writes(st, writes, update_asked)?;
+        }
         self.refresh_caption_classes(st)
     }
 
     fn control_set_value_now(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
         // Taken first: a trigger that runs below may call SetValue itself.
         let from_variant = std::mem::take(&mut self.set_value_from_variant);
+        let writes = self.tx.write_log_mark();
         if st
             .borrow()
             .deferred_overlong
@@ -1064,7 +1070,14 @@ impl Session {
             Ok(discard) => {
                 self.validated_row_typed(st, rec_bound, discard)?;
                 clear_refused_entries(st, idx);
-                self.refresh_after_validate(st, idx, rec_bound, ctl.trigger("onvalidate").is_some(), empty_view)?;
+                self.refresh_after_validate(
+                    st,
+                    idx,
+                    rec_bound,
+                    ctl.trigger("onvalidate").is_some(),
+                    empty_view,
+                    writes,
+                )?;
                 Ok(Value::Null)
             }
             Err(Signal::Error(e)) => {
