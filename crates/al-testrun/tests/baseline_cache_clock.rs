@@ -4,7 +4,9 @@
 //! run cannot show.
 //!
 //! The test session logs in after the install rows and its clock starts no earlier than that login (assumption
-//! `install-row-created-at`), so the clock shows the instant of a row's stamp or a later one, never an earlier one.
+//! `install-row-created-at`), a few milliseconds after the stamp. The upper bound (10 ms) fails when the
+//! reader starts its clock elsewhere; the time of day is fixed (`host::run_clock_start`), so a reader that ignores the kept
+//! start differs only when it runs on another day.
 //!
 //! The stamp is kept as text (`Format(.., 0, 9)`, to the millisecond): a DateTime column rounds to 1/300 s
 //! (corpus:"LT P130 Date Filters"/BT_DateTimeAndTime_MillisecondsAfterWrite), so a DateTime column holds the clock's instant only when it lies on that grid,
@@ -32,7 +34,7 @@ const SOURCE_MAIN: &str = r#"
 codeunit 60101 ClockTests
 {
     Subtype = Test;
-    [Test] procedure RowStampEqualsTheRunClock() var S: Record Setting; Stamped: DateTime; begin S.Get('SEEDED'); Evaluate(Stamped, S.Stamp, 9); if Stamped > CurrentDateTime then Error('row stamped %1, clock says %2', S.Stamp, Format(CurrentDateTime, 0, 9)); end;
+    [Test] procedure RunClockStartsAtTheRowStamp() var S: Record Setting; Stamped: DateTime; begin S.Get('SEEDED'); Evaluate(Stamped, S.Stamp, 9); if (CurrentDateTime < Stamped) or (CurrentDateTime - Stamped > 10) then Error('row stamped %1, clock says %2', S.Stamp, Format(CurrentDateTime, 0, 9)); end;
 }
 "#;
 
@@ -91,7 +93,7 @@ fn run(cache: &Path) -> Outcome {
     .expect("the run starts");
     rt.results()
         .iter()
-        .find(|r| r.test == "RowStampEqualsTheRunClock")
+        .find(|r| r.test == "RunClockStartsAtTheRowStamp")
         .map(|r| r.outcome.clone())
         .expect("the test ran")
 }
