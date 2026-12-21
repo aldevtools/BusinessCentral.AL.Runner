@@ -2,8 +2,9 @@
 //! one owner of the rule that [`crate::install::open_order`] applies after its order by codeunit id.
 //!
 //! BC raises OnCompanyOpen and OnCompanyOpenCompleted to the subscribers of one app after the other, the apps in
-//! dependency order, and to the subscribers of one app in ascending codeunit id (corpus-pr2092:"LT SBC Codeunit Tests"/
-//! SystemInitialization_Login_Sequence and SystemInitialization_Login_SameAfterTests: XApp A, B, C and the app under test
+//! dependency order, and to the subscribers of one app in ascending codeunit id
+//! (corpus-pr2092:"LT SBC Codeunit Tests"/SystemInitialization_Login_Sequence and
+//! SystemInitialization_Login_SameAfterTests: XApp A, B, C and the app under test
 //! depend on each other in that order and subscribe with codeunit ids of B, A and the app under test below C's). Pinned
 //! only for apps under test that depend on one another in a chain (assumption `company-open-order-across-apps`, corpus
 //! PR 2092). Every other shape keeps main's order by codeunit id: apps that do not all depend on one another (BC's order
