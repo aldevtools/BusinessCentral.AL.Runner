@@ -13,7 +13,7 @@
 //! mark, as before.
 
 use crate::install::{CompanyOpenWrites, HeldMarks};
-use crate::open_order_apps::{Key, Moves};
+use crate::open_order_apps::{Key, Moves, Ran};
 use crate::stability::MethodOrder;
 use al_builtins::assumptions::{Assumption, HitBits, add_hit_bits};
 use al_sema::lower::Lowered;
@@ -102,6 +102,7 @@ impl Followed {
         if let Some(key) = start.key {
             let wrote = self.steps.entry(key).or_default();
             wrote.tables.extend(tables.iter().copied());
+            wrote.tables.extend(group1.iter().copied());
             wrote.singles.extend(change.singles.keys().copied());
             wrote.unfollowed |= unfollowed;
             wrote.bindings |= bindings;
@@ -141,18 +142,24 @@ impl Followed {
     }
 
     /// The mark of the order of the steps ([`Moves`]): the tests that see what a step wrote that crossed one it can conflict
-    /// with carry `company-open-order-across-apps`. Every test does where a subscriber at another place changed state a read
+    /// with carry `company-open-order-across-apps`. Every test does where a step of a crossed pair changed state a read
     /// cannot be followed to; a read of the manual event bindings does where one changed them.
     fn finish_order(&self, wrote: &mut CompanyOpenWrites) {
         let mark = HitBits::EMPTY.with(Assumption::CompanyOpenOrderAcrossApps);
-        let moved = || self.steps.iter().filter(|(k, _)| self.moves.moved(**k)).map(|(_, w)| w);
-        if moved().any(|w| w.unfollowed) {
+        // A step of a crossed pair, whether it moved or kept its place, can set what the other reads.
+        let crossed = || self.steps.values();
+        if crossed().any(|w| w.unfollowed) {
             add_hit_bits(mark);
         }
-        if moved().any(|w| w.bindings) {
+        if crossed().any(|w| w.bindings) {
             wrote.company_open_bindings = wrote.company_open_bindings | mark;
         }
-        let conflicting = self.moves.conflicting(|k| self.steps.get(&k).map(|w| &w.tables));
+        let conflicting = self.moves.conflicting(|k| {
+            (self.steps.get(&k)).map(|w| Ran {
+                tables: &w.tables,
+                singles: &w.singles,
+            })
+        });
         let seen: Vec<&Wrote> = conflicting.iter().filter_map(|k| self.steps.get(k)).collect();
         if seen.is_empty() {
             return;

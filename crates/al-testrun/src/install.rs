@@ -175,6 +175,8 @@ pub(crate) struct Closure {
     pub(crate) read: BTreeSet<u32>,
     pub(crate) singles: BTreeSet<usize>,
     pub(crate) objects: BTreeSet<usize>,
+    /// Every routine of the reach (`root` included).
+    pub(crate) routines: BTreeSet<(usize, usize)>,
 }
 
 impl Closure {
@@ -218,6 +220,7 @@ pub(crate) fn closure(lowered: &Lowered, object: usize, routine: usize) -> Closu
         read,
         singles,
         objects,
+        routines: seen,
     }
 }
 
@@ -1328,12 +1331,13 @@ pub(crate) enum Opens {
 /// keeps the order by codeunit id for every app (assumption `install-company-triggers-all-apps`).
 pub(crate) fn open_order(
     lowered: &Lowered,
-    events: &al_vm::events::Registry,
+    engine: &Engine,
     keep: impl Fn(usize, &str) -> bool,
     (initialization, login): (bool, bool),
     by_apps: bool,
 ) -> (Vec<Opens>, Moves) {
     let objs = &lowered.program.objects;
+    let events = &engine.events;
     let mut out = Vec::new();
     let mut moves = Moves::default();
     for (event, raise, own) in [
@@ -1353,7 +1357,7 @@ pub(crate) fn open_order(
         }
         slots.sort_by_key(|&(id, _)| id);
         if by_apps {
-            moves.absorb(crate::open_order_apps::by_dependencies(lowered, events, &mut slots));
+            moves.absorb(crate::open_order_apps::by_dependencies(lowered, engine, &mut slots));
         }
         out.extend(slots.into_iter().map(|(_, slot)| slot));
     }
@@ -1412,7 +1416,7 @@ fn open_roots(order: &[Opens], events: &[crate::login::OwnEvent]) -> Vec<(usize,
 fn installed_open_order(lowered: &Lowered, session: &Session, with_dependencies: bool) -> Vec<Opens> {
     open_order(
         lowered,
-        &session.engine.events,
+        &session.engine,
         // A dependency app that is not installed yet has no subscribers in the session (`InstallView::apply`).
         |o, _| app_installed(lowered, session, o) && (with_dependencies || !lowered.dependency[o]),
         (!with_dependencies, !with_dependencies),
@@ -1816,7 +1820,7 @@ fn open_test_session_company(
         steps.into_iter().partition(|s| s.event == crate::login::INITIALIZATION);
     let (order, moves) = open_order(
         lowered,
-        &engine.events,
+        &engine,
         |o, event| !lowered.dependency[o] || (raise && event == "oncompanyopencompleted"),
         (!init_steps.is_empty(), !login_steps.is_empty()),
         true,
