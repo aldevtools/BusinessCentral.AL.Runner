@@ -1,0 +1,3 @@
+# key	entry
+NJ L2 Disabled::L2_ReadsTheInteger	ASSUMED hub-disabled-login-once
+NJ L2 Disabled::L2_PageVariableOpensAfterTheLogin	ASSUMED hub-disabled-login-once
