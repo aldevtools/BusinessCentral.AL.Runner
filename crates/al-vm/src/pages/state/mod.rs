@@ -18,6 +18,7 @@
 mod after_go_to_key;
 mod calls_after_open;
 mod close;
+mod closed;
 mod control_onvalidate;
 mod list_view;
 mod lookup_left;
@@ -99,12 +100,16 @@ pub(crate) fn closed_page(object: u32) -> PageHandle {
     PageHandle::new(Rc::new(RefCell::new(PageState::closed(object))))
 }
 
-/// The page object of a `TestPage` or `Page` value that was never opened and that no other value shares: what a declared
-/// variable holds, which a new session's variable holds too (`closed_page`). `None`: it was opened, or is shared.
+/// The page object of a `Value::TestPage` that is exactly what `closed_page` builds and that nothing else holds: the state
+/// equals `PageState::closed` field by field (`PageState::is_closed`), and no other value, trap or part holds the handle. What
+/// a declared variable holds, which a new session's variable holds too. `None`: a call opened it, trapped it or changed it in
+/// any other way, or another holder shares it.
 pub(crate) fn never_opened(handle: &PageHandle) -> Option<u32> {
-    let st = handle.get::<Rc<RefCell<PageState>>>().filter(|st| Rc::strong_count(st) == 1)?;
+    let st = handle
+        .get::<Rc<RefCell<PageState>>>()
+        .filter(|st| Rc::strong_count(st) == 1 && Rc::weak_count(st) == 0)?;
     let st = st.try_borrow().ok()?;
-    (!st.ran && !st.open && st.instance.is_none()).then_some(st.object)
+    st.is_closed().then_some(st.object)
 }
 
 /// Tells `Value::default_for` how a closed page is built (it has no `Ctx` to ask). Every engine does this before it
