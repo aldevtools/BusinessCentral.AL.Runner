@@ -3,6 +3,9 @@
 //! install code: a run that does not sees rows stamped with a time that its own clock never showed, which an uncached
 //! run cannot show.
 //!
+//! The test session logs in after the install rows and its clock starts no earlier than that login (assumption
+//! `install-row-created-at`), so the clock shows the instant of a row's stamp or a later one, never an earlier one.
+//!
 //! The stamp is kept as text (`Format(.., 0, 9)`, to the millisecond): a DateTime column rounds to 1/300 s
 //! (corpus:"LT P130 Date Filters"/BT_DateTimeAndTime_MillisecondsAfterWrite), so a DateTime column holds the clock's instant only when it lies on that grid,
 //! which the run clock's start (12:34:56.789, ADR-045 amendment 2026-11-15) does not.
@@ -29,7 +32,7 @@ const SOURCE_MAIN: &str = r#"
 codeunit 60101 ClockTests
 {
     Subtype = Test;
-    [Test] procedure RowStampEqualsTheRunClock() var S: Record Setting; begin S.Get('SEEDED'); if S.Stamp <> Format(CurrentDateTime, 0, 9) then Error('row stamped %1, clock says %2', S.Stamp, Format(CurrentDateTime, 0, 9)); end;
+    [Test] procedure RowStampEqualsTheRunClock() var S: Record Setting; Stamped: DateTime; begin S.Get('SEEDED'); Evaluate(Stamped, S.Stamp, 9); if Stamped > CurrentDateTime then Error('row stamped %1, clock says %2', S.Stamp, Format(CurrentDateTime, 0, 9)); end;
 }
 "#;
 
