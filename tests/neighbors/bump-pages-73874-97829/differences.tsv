@@ -1,0 +1,4 @@
+# key	entry
+NB NS Tests::ListFalse_RunIdRec_OtherTable_Refused	PINNED corpus:"LT SLR Tests"/False_RunIdRec_TableIdMismatch
+NB NS Tests::ListFalse_RunModalIdRec_OtherTable_Refused	PINNED corpus:"LT SLR Tests"/False_RunModalIdRec_ResultUsed_NoRow_TableIdMismatch
+NB NS Panic Tests::ListFalse_RunModalId_ResultUsed_Opens	PINNED corpus:"LT SLR Tests"/False_RunModalId_OK_ActionAndEventLog

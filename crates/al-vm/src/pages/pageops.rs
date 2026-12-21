@@ -254,6 +254,9 @@ impl Session {
                 // A record of another table than the page's is refused before anything opens, and so is a field number the table
                 // lacks (a negative one or 0 goes on; corpus:"LT P106 Run Errors": Err_WrongTableRecord,
                 // Err_FieldNoNotExisting).
+                if record.as_ref().is_some_and(|r| self.no_source_list_refuses_rec(&st, r, args.len())) {
+                    return Err(error_code("The table IDs do not match.", "TableIdMismatch"));
+                }
                 if let (Some(r), true) = (&record, self.has_source(&st)) {
                     self.page_instance(&st)?;
                     if self.page_rec(&st).borrow().table != r.borrow().table {
