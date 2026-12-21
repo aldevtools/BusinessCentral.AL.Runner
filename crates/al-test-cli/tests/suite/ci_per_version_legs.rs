@@ -294,3 +294,24 @@ fn the_harness_test_that_has_its_own_job_is_skipped_in_one_job_and_run_in_the_ot
         assert!(alone.contains(spec), "`{spec}` is in no release-tests job");
     }
 }
+
+/// A leg fetches the Microsoft apps of its own version only. A run without `--bc-version` takes the default version, BC 27,
+/// so the step that has one runs on the BC 27 leg. (The coverage maps ran on the BC 29 leg and failed on every push to main.)
+#[test]
+fn a_run_for_the_default_version_is_on_the_leg_that_fetches_it() {
+    let yml = read(".github/workflows/ci.yml");
+    let legs = job(&yml, "corpus-run");
+    let mut found = 0;
+    for step in legs.split("\n      - ").skip(1) {
+        let runs_default = step.lines().any(|l| {
+            l.contains("release/al-test-cli ")
+                && !l.trim_start().starts_with('#')
+                && !["--bc-version", "--list-changes", "[@]}"].iter().any(|a| l.contains(a))
+        });
+        if runs_default {
+            found += 1;
+            assert!(step.contains("matrix.v == 27"), "not on the BC 27 leg:\n{step}");
+        }
+    }
+    assert!(found > 0, "no step runs the default version: is the test still needed?");
+}
