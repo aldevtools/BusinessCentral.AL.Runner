@@ -110,8 +110,57 @@ codeunit 79679 "NB OFR Refused Tests"
         H.Close();
         Log.Clear();
         H.OpenView();
-        H.Filter.SetFilter("No.", 'X');
+        H.Filter.SetFilter("No.", 'H');
         H.Filter.SetFilter("No.", '');
+        Error('not refused');
+    end;
+
+    // A host filter text other than 'H': not measured for this part here (corpus PR 2179 measures it on its part; PR 10724
+    // serves it), so refused.
+    [Test]
+    procedure Cell_ThenHostFilterOtherText()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Log.Clear();
+        Log.SetMode(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        H.Filter.SetFilter("No.", 'X');
+        Error('not refused');
+    end;
+
+    // Clearing the host filter as the first filter: not measured for this part here, so refused.
+    [Test]
+    procedure Cell_ThenHostFilterCleared()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Log.Clear();
+        Log.SetMode(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        H.Filter.SetFilter("No.", '');
+        Error('not refused');
+    end;
+
+    // Filtering the host on Name instead of No.: not measured for this part here, so refused.
+    [Test]
+    procedure Cell_ThenHostFilterName()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Log.Clear();
+        Log.SetMode(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        H.Filter.SetFilter(Name, 'H');
         Error('not refused');
     end;
 

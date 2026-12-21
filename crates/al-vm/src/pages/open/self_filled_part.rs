@@ -17,8 +17,8 @@
 //! table whose rows have the blank key; :1845 QH_OpenView_NoRow_UnlinkedPart, an unlinked part over an empty stored table).
 //! An open of the cell's part that is not served marks its log for the rest of the log's life (`UNSERVED_BEFORE`).
 //! After the served open the host lets through what `AFTER_SERVED_OPEN` says: the test's calls that only read the host or
-//! the part run as on main; on the Card host one filter on the host, at which the part keeps its row and reads nothing
-//! (`self_filled_part_keeps_at_host_filter`); the host's OK, Close and the next open. Every other call on the host or the
+//! the part run as on main; on the Card host one `Filter.SetFilter("No.", 'H')` on the host, at which the part keeps its
+//! row and reads nothing (`self_filled_part_keeps_at_host_filter`); the host's OK, Close and the next open. Every other call on the host or the
 //! part is refused: main's answers there rest on the no row the part no longer shows (al-runner PR 10724 serves the calls
 //! corpus PRs 2151 and 2179 measure). Entry points: `Session::self_filled_part_reads` (by `page_first_row_from`),
 //! `Session::self_filled_part_keeps_at_host_filter` (by `sync_part`).
@@ -233,11 +233,11 @@ const LOG: &[&str] = &[
 
 impl Session {
     /// Whether part `child`, served at its host's open (`AFTER_SERVED_OPEN`), keeps its row and reads nothing as its host
-    /// syncs it: at the test's one filter on the host, as BC does (corpus PR 2151, merged as 6bf578b, not in the pin:
-    /// OpenFirstRowWhich.al:1425 OfrHostNoRow_OpenView_ThenHostFilter, `call_log` '', `after` R1; the host's Close and OK
-    /// after it read nothing, corpus PR 2231, merged as 27139c2, not in the pin: NoRowHostClosePartKinds.al:2062
-    /// OFR_CardNoRow_HostFilter_Close `close_log` '', :2089 _OK `ok_log` '', the part copied line for line). Any other sync of
-    /// such a part is refused: no cell measures it. `false` for every other part (`sync_part` runs main's code).
+    /// syncs it: at the test's one `Filter.SetFilter("No.", 'H')` on the host, as BC does (corpus PR 2151, merged as 6bf578b,
+    /// not in the pin: OpenFirstRowWhich.al:1425 OfrHostNoRow_OpenView_ThenHostFilter, `call_log` '', `after` R1; the host's
+    /// Close and OK after it read nothing, corpus PR 2231, merged as 27139c2, not in the pin: NoRowHostClosePartKinds.al:2062
+    /// OFR_CardNoRow_HostFilter_Close `close_log` '', :2089 _OK `ok_log` '', the part copied line for line). Any other sync,
+    /// field or filter text is refused: no cell measures it. `false` for every other part (`sync_part` runs main's code).
     pub(in crate::pages) fn self_filled_part_keeps_at_host_filter(
         &mut self,
         host: &St,
@@ -246,7 +246,15 @@ impl Session {
         if !host.borrow().pinned_end.is_some_and(|e| e.reason == NOT_SERVED_AFTER) {
             return Ok(false);
         }
-        if Self::part_steps_past_reads(child).is_some_and(|steps| steps == [HOST_SET_FILTER]) {
+        let host_filter_pinned = {
+            let rec = self.page_rec(host);
+            let r = rec.borrow();
+            r.filters.len() == 1
+                && r.filters[0].field == 0
+                && r.filters[0].group == 0
+                && host.borrow().test_typed_filter(&r, 0) == Some("H")
+        };
+        if host_filter_pinned && Self::part_steps_past_reads(child).is_some_and(|steps| steps == [HOST_SET_FILTER]) {
             assume(Assumption::HostNoRowSelfFilledPartReads);
             return Ok(true);
         }
@@ -280,13 +288,21 @@ impl Session {
         let mut found = None;
         for h in HOSTS {
             if self.part_pages_are(st, &pages(h))?
-                && let Some(l) = self.cell_log(&host, st, h)?
+                && let Some(l) = self.cell_log(&host, st, Some(h))?
             {
                 found = Some((l, h.after_open));
                 break;
             }
         }
         let Some((log, after_open)) = found else {
+            // An unserved open of the cell's part, table and log on any no-row host outside `HOSTS` (such as a Document or
+            // ListPlus host with an empty OnOpenPage, or a host with OnOpenPage code) also logs nothing on main's path where
+            // BC may read it, so mark its log for the rest of its life too.
+            if host.borrow().cursor == Cursor::None
+                && let Some(log) = self.cell_log(&host, st, None)?
+            {
+                self.mark_self_filled_unserved(log);
+            }
             return Ok(false);
         };
         let route = {
@@ -341,19 +357,25 @@ impl Session {
         })
     }
 
-    /// The log codeunit when the host reads as `h` and the part (with their globals and procedures), the part's table and
-    /// the log codeunit as the cell's, line for line (see `self_filled_part_reads`); `None` otherwise.
-    fn cell_log(&self, host: &St, part: &St, h: &Host) -> Result<Option<usize>, Signal> {
+    /// The log codeunit when the host reads as `h` (`None`: any host) and the part (with their globals and procedures), the
+    /// part's table and the log codeunit as the cell's, line for line (see `self_filled_part_reads`); `None` otherwise.
+    fn cell_log(&self, host: &St, part: &St, h: Option<&Host>) -> Result<Option<usize>, Signal> {
+        if !self.has_source(part) {
+            return Ok(None);
+        }
         let table = self.table(&self.page_rec(part))?.object as usize;
         let (host_object, part_object) = (host.borrow().object as usize, part.borrow().object as usize);
         let engine = self.engine();
         let mut callees = Callees::new();
         let mut names = Names::default();
-        let lines = page_is(&engine, host_object, h.lines, &mut callees, &mut names)
+        let host_is = h.is_none_or(|h| {
+            page_is(&engine, host_object, h.lines, &mut callees, &mut names)
+                && object_code_reads_as(&engine.program, host_object, &[], &mut callees, &mut names)
+                && names.bound('P') == Some(engine.program.objects[part_object].name.as_str())
+        });
+        let lines = host_is
             && page_is(&engine, part_object, PART, &mut callees, &mut names)
-            && object_code_reads_as(&engine.program, host_object, &[], &mut callees, &mut names)
             && object_code_reads_as(&engine.program, part_object, PART_CODE, &mut callees, &mut names)
-            && names.bound('P') == Some(engine.program.objects[part_object].name.as_str())
             && table_is(&engine, table, TABLE, &mut callees, &mut names)
             && names.bound('T') == Some(engine.program.objects[table].name.as_str());
         let Some(&(log, _)) = callees.first() else {

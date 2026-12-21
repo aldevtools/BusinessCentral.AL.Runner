@@ -27,3 +27,11 @@ NB OFR Tests::Cell_FirstOpenThenHostFilter_Keeps	ASSUMED host-no-row-self-filled
 NB OFR Refused Tests::Doc_ThenHostFilter	REFUSED a test call after the read of a self-filled part on a host that shows no row is not served yet
 NB OFR Unserved Tests::LaterMethod_FirstRowNoClear	REFUSED a self-filled part read on a host that shows no row after an earlier open of it that was not served is not measured
 NB OFR Unserved Tests::LaterMethod_FirstRowCleared	REFUSED a self-filled part read on a host that shows no row after an earlier open of it that was not served is not measured
+NB OFR Refused Tests::Cell_ThenHostFilterOtherText	REFUSED a test call after the read of a self-filled part on a host that shows no row is not served yet
+NB OFR Refused Tests::Cell_ThenHostFilterCleared	REFUSED a test call after the read of a self-filled part on a host that shows no row is not served yet
+NB OFR Refused Tests::Cell_ThenHostFilterName	REFUSED a test call after the read of a self-filled part on a host that shows no row is not served yet
+NB OFR Other Host Tests::OtherHostOpen_ThenServedOpen	REFUSED a self-filled part read on a host that shows no row after an earlier open of it that was not served is not measured
+NB OFR DocEmpty OneMethod::DocOpenEmpty_ThenCardNoClear	REFUSED a self-filled part read on a host that shows no row after an earlier open of it that was not served is not measured
+NB OFR DocEmpty Clear::DocOpenEmpty_ThenCardCleared	REFUSED a self-filled part read on a host that shows no row after an earlier open of it that was not served is not measured
+NB OFR DocEmpty TwoMethods::Card_Second_NoClear	REFUSED a self-filled part read on a host that shows no row after an earlier open of it that was not served is not measured
+NB OFR DocEmpty TwoMethods::Card_Second_Cleared	REFUSED a self-filled part read on a host that shows no row after an earlier open of it that was not served is not measured
