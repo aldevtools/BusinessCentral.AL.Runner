@@ -1593,6 +1593,7 @@ mod tests {
             begin_pos: al_ir::NO_POS,
             expr_tys: Vec::new(),
             reads_var_max_len: false,
+            has_with: false,
             local: false,
             internal: false,
         }
@@ -1945,6 +1946,7 @@ mod tests {
                     action_areas: vec![],
                     big_integer_expressions: vec![],
                     restricted_refusals: vec![],
+                    dropped_parts: 0,
                 }),
                 ..Default::default()
             },

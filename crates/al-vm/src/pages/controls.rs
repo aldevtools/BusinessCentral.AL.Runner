@@ -1312,6 +1312,26 @@ impl Session {
         Ok(())
     }
 
+    /// `TestField.Editable()`: a field of a part also answers what the FactBoxes area (`factbox_part_editable`), a host
+    /// Card that says `Editable = false` (`read_only_host_part`) and its part control (`part_field_gate`) say; else the
+    /// control's own answer.
+    fn test_control_editable(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
+        Ok(Value::Boolean(match self.part_field_editable(st, idx)? {
+            Some(b) => b,
+            None if self.read_only_expression_control(st, idx) => false,
+            None => self.control_editable(st, idx)?,
+        }))
+    }
+
+    fn assign_control_value(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
+        self.refresh_host_before_set_value(st, idx, PageMethod::Value)?;
+        let before = self.has_source(st).then(|| self.page_rec(st).borrow().fields.clone());
+        let r = self.control_set_value(st, idx, args)?;
+        self.resync_parts_linked_by(st, idx, before.as_deref())?;
+        self.refresh_host_after_part_edit(st)?;
+        Ok(r)
+    }
+
     pub(super) fn test_control_op(
         &mut self,
         method: PageOp,
@@ -1569,13 +1589,7 @@ impl Session {
             // `Ctl.Value := x` is the setter form of the property, and does what SetValue does
             // (corpus:"Probe Test Page Forms"/Value_AssignOnEditableField_VersusSetValue: OnValidate runs with the assigned text).
             PageMethod::Value if !args.is_empty() && self.in_cue_group(st, idx) => Ok(Value::Null),
-            PageMethod::Value if !args.is_empty() => {
-                let before = self.has_source(st).then(|| self.page_rec(st).borrow().fields.clone());
-                let r = self.control_set_value(st, idx, args)?;
-                self.resync_parts_linked_by(st, idx, before.as_deref())?;
-                self.refresh_host_after_part_edit(st)?;
-                Ok(r)
-            }
+            PageMethod::Value if !args.is_empty() => self.assign_control_value(st, idx, args),
             PageMethod::Value => {
                 if self.value_reads_blank(st, idx) || self.reads_blank_without_row(st, idx) {
                     return Ok(Value::Text(String::new().into()));
@@ -1751,12 +1765,7 @@ impl Session {
                     Some(_) => unsupported(format!("TestField.{m} of a computed property")),
                 }
             }
-            // A field of a part also answers what the FactBoxes area and its part control say (see `factbox_part_editable`).
-            PageMethod::Editable => match self.part_field_editable(st, idx)? {
-                Some(b) => Ok(Value::Boolean(b)),
-                None if self.read_only_expression_control(st, idx) => Ok(Value::Boolean(false)),
-                None => Ok(Value::Boolean(self.control_editable(st, idx)?)),
-            },
+            PageMethod::Editable => self.test_control_editable(st, idx),
             PageMethod::Enabled => self.test_control_enabled(st, idx),
             // A control of a part also answers what its part control says (see `part_visible_gate`).
             PageMethod::Visible => Ok(Value::Boolean(self.control_visible_in_part(st, idx)?)),
@@ -2298,6 +2307,7 @@ impl Session {
     fn cancel_reads(&mut self, st: &St) -> Result<(), Signal> {
         self.cancel_reads_card_row(st)?;
         self.cancel_refinds_static_lookup_row(st)?;
+        self.static_lookup_list_cancel_reads(st)?;
         self.no_source_lookup_cancel_reads(st)
     }
 

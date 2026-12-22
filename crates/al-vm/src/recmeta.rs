@@ -993,21 +993,9 @@ impl Session {
             // Doc (Record.SetRecFilter): filters the primary key fields to the current values; the
             // filters on other fields stay (corpus:"Probe Record View Copy Mark"/SetRecFilter_KeepsFiltersOnOtherFields_AndFiltersOnThePrimaryKey,
             // SetRecFilter_KeepsFiltersOnOtherFields_AndFiltersOnThePrimaryKey).
-            // With another current key it also filters that key's fields, after the primary key's
-            // (corpus:"W4 RecRef Sort Tests"/RecordRef_SetRecFilter_AndRecordSetRecFilter: current key Txt gives
-            // `Id: 3, Txt: b`, on a Record and on a RecordRef, BC 27.5 and 29.0).
             RecordOp::SetRecFilter => {
                 let group = rec.borrow().filter_group;
-                let mut pk: Vec<usize> = t.keys[0].clone();
-                let current = rec.borrow().key;
-                if let Some(k) = t.keys.get(current) {
-                    for &p in k {
-                        if !pk.contains(&p) {
-                            pk.push(p);
-                        }
-                    }
-                }
-                let pk = &pk;
+                let pk = &rec_filter_fields(t, rec.borrow().key);
                 let mut r = rec.borrow_mut();
                 r.filters.retain(|f| !(pk.contains(&f.field) && f.group == group));
                 for &p in pk {
@@ -1155,6 +1143,8 @@ impl Session {
         d.ascending = s.ascending;
         d.field_descending = s.field_descending;
         d.position = s.position;
+        // The row's source comes over with the row (`records/row_source.rs`).
+        d.row_source = self.row_source_carried(src);
         // ReadIsolation comes over with Copy (corpus:"LT CV Read Isolation Tests"/GetterAfterRecordOperations); SecurityFiltering stays the
         // target's (corpus:"LT AC Attributes"/PX_Attr_SecurityFiltering_ClearAndAssign).
         d.read_isolation = s.read_isolation;
@@ -1575,7 +1565,7 @@ impl Session {
         }
         let mut r = rec.borrow_mut();
         for (pos, v) in values {
-            r.fields[pos] = v;
+            crate::platform::relation_field_no_readers::al_write(&mut r.fields, pos, v);
         }
         Ok(())
     }
@@ -1645,6 +1635,11 @@ impl Session {
                 continue;
             };
             if let Some(v) = self.transfer_field(&cx, (dp, sp), &updates)? {
+                // Into another table the value leaves the Field table: it is read here. Into a Field record it keeps its mark
+                // (`relation_field_no_readers::transferred`, below).
+                if src_table != t.object as usize {
+                    crate::platform::relation_field_no_readers::relation_field_no_value_read(&src_fields, sp);
+                }
                 updates.push((dp, v));
             }
         }
@@ -1677,16 +1672,20 @@ impl Session {
             }
         }
         let mut r = rec.borrow_mut();
+        let same_table = src_table == t.object as usize;
+        crate::platform::relation_field_no_readers::transferred(
+            &engine,
+            t.object as usize,
+            &mut r.fields,
+            &updates,
+            &src_fields,
+            same_table,
+        );
         for (dp, v) in updates {
             r.fields[dp] = v;
         }
         // Another record's fields went into the buffer, which keeps its row version (but below).
-        let write = crate::records::whole_write_cells::WholeWrite::TransferFields {
-            same_table: src_table == t.object as usize,
-            args: args.len(),
-            source_temporary: src.borrow().temporary,
-        };
-        self.note_fields_from_other_record(rec, &mut r, write);
+        self.note_fields_from_other_record(rec, &mut r, crate::records::WholeWriter::TransferFields);
         // The row version taken with the key is a copy of a field: the buffer neither read nor wrote that row, so the
         // Modify after a failed Insert keeps its raise (corpus PR 1523,
         // record/crud/TestRecordFailedInsertMovedKey.al:844 R8).
@@ -2049,7 +2048,7 @@ impl Session {
         }
         let mut r = rec.borrow_mut();
         for (p, v) in updates {
-            r.fields[*p] = v.clone();
+            crate::platform::relation_field_no_readers::al_write(&mut r.fields, *p, v.clone());
         }
         let (to, src) = (&t.fields[dp].name, &from.fields[sp].name);
         Some(crate::transactions::al_error_code(
@@ -2092,7 +2091,7 @@ impl Session {
         }
         let mut r = rec.borrow_mut();
         for (p, v) in updates {
-            r.fields[p] = v;
+            crate::platform::relation_field_no_readers::al_write(&mut r.fields, p, v);
         }
         let (to, src) = (&t.fields[dp].name, &from.fields[sp].name);
         // `Type: Text5 <-- Code10` for a Code source (corpus:"LT Y38 TF XApp Tests"/SA_TF_Pairs_NoSkip_2 p41_long).
@@ -2127,6 +2126,7 @@ impl Session {
         let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_000) else {
             return unsupported("GetBySystemId on a table without SystemId");
         };
+        self.note_system_id_read(rec, caller);
         if !rec.borrow().temporary {
             let company = rec.borrow().company.clone();
             self.refuse_unmeasured_read_while_deferred(t.object as usize, company.as_deref(), "GetBySystemId")?;
@@ -2929,4 +2929,17 @@ fn not_an_option(v: &str, captions: &[String]) -> Result<Value, Signal> {
         ),
         "InvalidOptionString",
     )
+}
+
+/// The fields `SetRecFilter` filters on a record whose current key is `key`: the primary key's, then those of another current
+/// key (corpus:"W4 RecRef Sort Tests"/RecordRef_SetRecFilter_AndRecordSetRecFilter: current key Txt gives `Id: 3, Txt: b`, on a
+/// Record and on a RecordRef, BC 27.5 and 29.0).
+pub(crate) fn rec_filter_fields(t: &TableDef, key: usize) -> Vec<usize> {
+    let mut fields = t.keys[0].clone();
+    for &p in t.keys.get(key).into_iter().flatten() {
+        if !fields.contains(&p) {
+            fields.push(p);
+        }
+    }
+    fields
 }

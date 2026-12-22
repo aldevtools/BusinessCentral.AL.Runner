@@ -211,6 +211,20 @@ impl Session {
         let started = !locked && self.tx.open.locks.lock_tx;
         self.lock_through_recordref(locked, UnpinnedLock::RecordRefLockTable);
         self.note_recordref_lock(rec, t);
+        if !temporary && r.is_ok() {
+            let at = self.tx.open.locked_tables.len().saturating_sub(1);
+            let lock = {
+                let st = rec.borrow();
+                crate::state::RecordRefLock {
+                    table: st.table,
+                    company: st.company.clone(),
+                    plain: args.is_empty() && st.filters.is_empty(),
+                    positioned: st.position.is_some(),
+                    at,
+                }
+            };
+            self.tx.open.locks.recordref_locks.push(lock);
+        }
         if started {
             self.tx.open.locks.recref_lock_tx = true;
         }
@@ -271,10 +285,10 @@ fn enumerable_fields<'a>(s: &'a Session, t: &TableDef) -> &'a FieldOrder {
 }
 
 /// The fields of the primary key come first, in the order of the key: Active Session is `2, 3, 1, 4, ...` and Time Zone `3, 1, 2`
-/// (session-system/W6SessionTimeZone.al:ColumnNames_*, BC 27.5 and 29.0); for a table of an app corpus PR 2321 (open),
+/// (session-system/W6SessionTimeZone.al:ColumnNames_*, BC 27.5 and 29.0); for a table of an app corpus PR 2321 (merged, not yet pinned),
 /// recordref-fieldref/recordref/FieldIndexKeyOrder.al:Order_KeyLast, Order_TwoKeys and Order_ClusteredSecond.
 ///
-/// Then the normal fields, the FlowFilters and the FlowFields (metadata/platform-tables/CustomReportLayoutColumns.al, Columns_Schema and
+/// Then the normal fields, the FlowFilters and the FlowFields (corpus:"LT CRL Columns"/Columns_Schema and, in the same file,
 /// PW_FieldIndex_FlowFilterAmongNormalFields: `1, 3, 5, 7, 20`, then `2, 6`, then `4, 8`; Order_FlowFields of corpus PR 2321).
 ///
 /// In a table of an app each of these groups keeps the order its fields are declared in (Order_DeclaredOrder and Order_FlowDeclared of
@@ -327,12 +341,15 @@ fn field_order(s: &Session, t: &TableDef) -> FieldOrder {
 }
 
 /// The table extensions of `table` by file and then by place in the file (`Program::table_extension_order`), empty for a table with one,
-/// when the cells measure their shape. `None` keeps main's order: no cell measures the shape, or one of `used` (the extensions that
-/// declare a field) is not among them (review of pull request 10899, LOW 2). A table with TableType = Temporary has `None` too, also with
-/// one extension or none: no cell reads its order yet (Order_TableTypeTemporary of corpus PR 2321 is to come; review of pull request
-/// 10891, HIGH 1).
+/// when the cells measure their shape. `None` keeps the order by number: no cell measures the shape, or one of `used` (the extensions
+/// that declare a field) is not among them. The cells read tables of the normal type (Temporary: Order_TableTypeTemporary of corpus PR
+/// 2415, open).
 fn extension_places(s: &Session, table: u32, mut used: impl Iterator<Item = u32>) -> Option<&[u32]> {
-    if s.engine.object_facts[table as usize].temporary() {
+    let normal_type = matches!(
+        s.engine.object_facts[table as usize].table_type,
+        None | Some(al_ir::TableType::Normal)
+    );
+    if !normal_type {
         return None;
     }
     let orders = &s.engine.program.table_extension_order;
@@ -396,7 +413,14 @@ impl Session {
                 if matches!(sig.name.as_str(), "SetRange" | "SetFilter") {
                     self.fieldref_setrange_convert(&sig.name, &lib, args, setrange)?;
                 }
-                self.fieldref_op(&sig.name, &lib, args)
+                let written = self.fieldref_op(&sig.name, &lib, args);
+                // A filter written through a FieldRef is a write of the record behind it (the page's filter reading counts writes).
+                if let (true, LibraryValue::FieldRef(rec, _)) =
+                    (matches!(sig.name.as_str(), "SetRange" | "SetFilter"), &*lib.borrow())
+                {
+                    rec.borrow_mut().filter_generation.bump();
+                }
+                written
             }
             "KeyRef" => self.keyref_op(&sig.name, &lib, args),
             "DataTransfer" => self.datatransfer_op(&sig.name, &lib, args),
@@ -963,7 +987,7 @@ impl Session {
         let t = self.table(&rec)?;
         self.tenant_media_recordref_get_check(&t, &rec)?;
         let mut a = key;
-        let found = self.record_op(RecordOp::Get, &rec, &mut a)?;
+        let found = self.recordref_get(&rec, &mut a)?;
         match found {
             Value::Boolean(true) => {
                 self.recordref_get_of_field_row(&t, &rec);
@@ -1001,7 +1025,7 @@ impl Session {
         // RecordRef.Get(RecordId) of an existing row is a denied read like Record.Get (corpus:"LT AE Dependency Reads"
         // `Customer_recref_get_recordid`).
         self.recordref_permission_call();
-        let got = self.record_op(RecordOp::Get, rec, &mut a);
+        let got = self.recordref_get(rec, &mut a);
         rec.borrow_mut().load.list.restore(aside);
         if matches!(got, Ok(Value::Boolean(true))) {
             self.recordref_get_of_field_row(t, rec);
@@ -1166,6 +1190,9 @@ impl Session {
             None => self.recordref_op_inner(method, lib, args),
         };
         self.relation_field_no_after_recordref_op(trace, method, &lib.borrow(), &r);
+        if let (Ok(_), LibraryValue::RecordRef(rec), Some(op)) = (&r, &*lib.borrow(), RecordOp::from_name(method)) {
+            self.note_filter_writer(op, rec, args);
+        }
         if new_ref_tried {
             crate::unopened_refs::after_open_attempt(method, lib, &r);
         }
@@ -1525,7 +1552,41 @@ impl Session {
             }
             "KeyCount" => Ok(Value::Integer(key_count(&self.base_table(&t)) as i32)),
             "CurrentKey" => self.record_meta_op(RecordOp::CurrentKey, &rec, &t, args),
-            "CurrentKeyIndex" => self.current_key_index(&rec, &t, args),
+            // corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_NumbersTheKeysAndTheHiddenSystemIdKey, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_OutsideTheKeys_RaisesKeyNotFound, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_KeepsTheDirection_AndResetGoesBackToTheFirstKey, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_AfterGetTable_FollowsTheRecordsCurrentKey, corpus:"Probe RecordRef Key Index"/SeedComposite. Keys number from 1 in
+            // declaration order and the hidden SystemId key is last; an index outside them raises
+            // DB:KeyNotFound; a current key of fields no declared key starts with reports -1.
+            "CurrentKeyIndex" => {
+                let bt = self.base_table(&t);
+                let base = bt.keys.len();
+                if let Some(v) = args.first() {
+                    let i = int_arg(std::slice::from_ref(v), 0)?;
+                    let count = key_count(&bt) as i64;
+                    if i < 1 || i > count {
+                        return Err(Signal::Error(Box::new(AlError {
+                            message: format!("The {} table does not have an active key at index {i}.", t.name),
+                            code: "DB:KeyNotFound".into(),
+                            call_stack: String::new(),
+                            ..Default::default()
+                        })));
+                    }
+                    let mut r = rec.borrow_mut();
+                    if (i as usize) <= base {
+                        r.key = i as usize - 1;
+                        r.adhoc = None;
+                    } else {
+                        let fields = key_fields(&bt, base).expect("a counted key");
+                        r.key = base;
+                        r.adhoc = Some((base, fields));
+                    }
+                    return Ok(Value::Integer(i as i32));
+                }
+                let r = rec.borrow();
+                Ok(Value::Integer(match &r.adhoc {
+                    _ if r.key < base => r.key as i32 + 1,
+                    Some((_, f)) if r.key == base && key_fields(&bt, base).as_ref() == Some(f) => base as i32 + 1,
+                    _ => -1,
+                }))
+            }
             "KeyIndex" => {
                 let i = int_arg(args, 0)?;
                 match usize::try_from(i - 1)
@@ -1541,46 +1602,19 @@ impl Session {
             // Doc (RecordRef.SetTable): the record variable takes the ref's buffer and
             // filters. The corpus pins that the Record's old buffer does not flow into the
             // ref (corpus:"Test RecordRef GetSetTable"/RecordRef_SetTable_FieldRef_ReturnsDefault_WithoutFind, corpus:"Test RecordRef GetSetTable"/RecordRef_SetTable_SetRangeFindFirst_LoadsData).
-            "SetTable" => self.rr_set_table(&rec, lib, args),
+            "SetTable" => self.rr_set_table_counted(&rec, lib, args),
             other => unsupported(format!("RecordRef.{other}")),
         }
     }
 
-    /// `RecordRef.CurrentKeyIndex([NewIndex])`.
-    /// corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_NumbersTheKeysAndTheHiddenSystemIdKey, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_OutsideTheKeys_RaisesKeyNotFound, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_KeepsTheDirection_AndResetGoesBackToTheFirstKey, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_AfterGetTable_FollowsTheRecordsCurrentKey, corpus:"Probe RecordRef Key Index"/SeedComposite. Keys number from 1 in
-    /// declaration order and the hidden SystemId key is last; an index outside them raises
-    /// DB:KeyNotFound; a current key of fields no declared key starts with reports -1.
-    fn current_key_index(&self, rec: &Rec, t: &TableDef, args: &[Value]) -> Result<Value, Signal> {
-        let bt = self.base_table(t);
-        let base = bt.keys.len();
-        if let Some(v) = args.first() {
-            let i = int_arg(std::slice::from_ref(v), 0)?;
-            let count = key_count(&bt) as i64;
-            if i < 1 || i > count {
-                return Err(Signal::Error(Box::new(AlError {
-                    message: format!("The {} table does not have an active key at index {i}.", t.name),
-                    code: "DB:KeyNotFound".into(),
-                    call_stack: String::new(),
-                    ..Default::default()
-                })));
-            }
-            let mut r = rec.borrow_mut();
-            if (i as usize) <= base {
-                r.key = i as usize - 1;
-                r.adhoc = None;
-            } else {
-                let fields = key_fields(&bt, base).expect("a counted key");
-                r.key = base;
-                r.adhoc = Some((base, fields));
-            }
-            return Ok(Value::Integer(i as i32));
+    /// `RecordRef.SetTable`: the record variable took the ref's filters, a write of its filters (the page's filter reading counts
+    /// writes, `filter_generation`).
+    fn rr_set_table_counted(&mut self, rec: &Rec, lib: &Lib, args: &[Value]) -> Result<Value, Signal> {
+        let set = self.rr_set_table(rec, lib, args);
+        if let Some(Value::Record(dst)) = args.first() {
+            dst.borrow_mut().filter_generation.bump();
         }
-        let r = rec.borrow();
-        Ok(Value::Integer(match &r.adhoc {
-            _ if r.key < base => r.key as i32 + 1,
-            Some((_, f)) if r.key == base && key_fields(&bt, base).as_ref() == Some(f) => base as i32 + 1,
-            _ => -1,
-        }))
+        set
     }
 
     /// `RecordRef.SetTable(Rec [, ShareTable])` and `RecordRef.SetTable(Variant)`; after it, whatever it gave, the record of the
@@ -1678,11 +1712,8 @@ impl Session {
             d.field_descending = s.field_descending;
             // The ReadIsolation passes too (corpus:"LT P92 ReadIsolation"/ReadIsolation_FromRecordAndToRecord).
             d.read_isolation = s.read_isolation;
-            let write = crate::records::whole_write_cells::WholeWrite::SetTable {
-                args: args.len(),
-                source_temporary: s.temporary,
-            };
-            let before = self.replace_record_fields(dst, &mut d, s.fields.clone(), write);
+            let before =
+                self.replace_record_fields(dst, &mut d, s.fields.clone(), crate::records::WholeWriter::SetTable);
             // The row version comes over with the fields, and the read that gave it or write that gave it (FB5, GB5 and FB5t of corpus PR
             // 2325, open, record/crud/FailedInsertEdgeShapes.al: Get and FindSet; W5 and R1 of corpus PR 2327, open: a RecordRef).
             let entry = s.version_entry.carried(VersionVia::SetTable);
@@ -1907,7 +1938,7 @@ impl Session {
                         Holder::Other,
                         kind,
                     )?;
-                    r.fields[pos] = v;
+                    crate::platform::relation_field_no_readers::al_write(&mut r.fields, pos, v);
                     if r.load.partial {
                         r.load.written(pos);
                     }

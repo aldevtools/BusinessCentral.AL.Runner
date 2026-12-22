@@ -8,11 +8,16 @@
 use al_builtins::describe::Describe;
 use al_builtins::native::{AlError, Signal};
 use al_builtins::ops;
-use al_builtins::value::{Instance, RecordState, RtType, Value};
+use al_builtins::value::{Instance, RecordState, RtType, Value, VersionHow};
 use al_ir as ir;
 
-/// A media object a Modify or Delete removed from Tenant Media, kept so a rollback can put it back.
-type RemovedMedia = (al_builtins::media::Id, al_builtins::media::MediaObject);
+/// A media object a Modify or Delete removed from Tenant Media, kept so a rollback can put it back; with the set and the
+/// place it left when a DeleteAll released it from that set (`release_set_items`).
+pub(crate) type RemovedMedia = (
+    al_builtins::media::Id,
+    al_builtins::media::MediaObject,
+    Option<(al_builtins::media::Id, usize)>,
+);
 use std::{cell::RefCell, cmp::Ordering, rc::Rc, sync::Arc};
 
 mod autoinc;
@@ -42,14 +47,16 @@ pub use held_login::{HELD_LOGIN_MARKS, HeldLogin, HeldLogins, OwnLogin, ThreadFo
 mod hub_sequences;
 mod sequence_start;
 mod sequence_tx;
+mod storage_kind;
 pub use native_rows::TriggersAsked;
 pub use raise_watch::{AskChangers, RaiseChanges, WatchNotes};
 pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, SequenceStart};
 pub use single_unmeasured::MarkedUses;
+pub use storage_kind::{IsoScope, SeqScope, StorageCalls, StorageKind, StorageKinds, StorageSet};
 mod storage_checkpoint;
 pub use autoinc::AutoIncrementCounters;
 pub use pages::{FunctionRunner, PageValuesCheckpoint};
-pub use storage_checkpoint::{StorageCheckpoint, TestEnd, Unkept};
+pub use storage_checkpoint::{StorageCheckpoint, TestEnd, Unkept, UnkeptSequence};
 mod capture;
 mod ctx;
 mod debug;
@@ -59,7 +66,7 @@ mod isolated_storage_reads;
 pub use baseline::{Baseline, NotShared, SharedBaseline, SkippedInstall};
 pub use capture::{
     AssignedField, CaptureConfig, Captured, ClosedBy, FieldChange, FieldValue, LoopRecord, MAX_RECORD_EVENTS,
-    MAX_RECORDS, MessageRecord, RecordEvents, Rendered, ValueRecord, WriteEvent,
+    MAX_RECORDS, MessageRecord, RecordEvents, Rendered, TxEndBy, TxEndEvent, TxEndOp, ValueRecord, WriteEvent,
 };
 pub(crate) use ctx::base_slot_missing;
 pub use debug::{DebugFrame, DebugHook, DebugView, Resume};
@@ -314,6 +321,9 @@ pub struct Engine {
     /// The lookups of `platform::objects::Catalog` by object name and id, built on the first ask. The program is shared
     /// with the siblings and does not change under them, so they share the lookups too.
     pub(crate) catalog_maps: Arc<std::sync::OnceLock<platform::objects::Maps>>,
+    /// Per (codeunit, Boolean global), whether nothing in the program ever sets it (`pages/trace_boolean.rs`), found on the
+    /// first ask; shared with the siblings, which have the same program.
+    pub(crate) trace_never_on: Arc<std::sync::Mutex<std::collections::HashMap<(usize, usize), bool>>>,
     /// The tables a non-manual subscriber listens to the delete events of (see
     /// `autoinc::tables_with_delete_subscribers`), found when `Truncate` first asks.
     /// The profiles that get an All Profile row (see `platform::profiles::profile_seeds`).
@@ -330,8 +340,8 @@ pub struct Engine {
     /// `test_rows`. The reference side of the differential check; only time and memory depend on it.
     pub private_test_rows: bool,
     pub(crate) delete_subscribed: std::sync::OnceLock<std::collections::HashSet<String>>,
-    /// What a run of a routine on a transient instance can leave behind (`effects.rs`), per (object, routine).
-    pub(crate) lasting_effects: std::sync::Mutex<std::collections::HashMap<(usize, usize), effects::Walked>>,
+    /// What a run of a routine on a transient instance can leave behind (`effects.rs`), per (object, routine, reads of collections count as none).
+    pub(crate) lasting_effects: std::sync::Mutex<std::collections::HashMap<(usize, usize, bool), effects::Walked>>,
     /// What a run of a page's DataCaptionExpression can raise or leave behind (`effects/open_risk.rs`), per (object, routine).
     pub(crate) caption_open_risks: std::sync::Mutex<std::collections::HashMap<(usize, usize), Option<String>>>,
     /// Per object, per routine: what a call needs to know about the routine, found once (see [`RoutineFacts`]).
@@ -378,6 +388,45 @@ pub struct InstallFacts {
     /// App (index in `Program::apps`) -> the assumptions every test of its test codeunits carries: the apps whose
     /// install rests on an assumption (al-testrun `install::assume_implied_install_order`).
     pub assumed_apps: std::collections::HashMap<u32, std::collections::BTreeSet<al_builtins::assumptions::Assumption>>,
+    /// What the Company Triggers subscribers of other apps changed in each app's install session, as the install run saw
+    /// it (al-testrun `company_open_marks::OtherOpens`); the run's end turns it into `company_triggers_marks`.
+    pub opened_by_others: Arc<std::sync::Mutex<OpenedByOthers>>,
+    /// The tables the install run followed `install-company-triggers-all-apps` to: set by the end of the install run.
+    /// Until then, and where the run could not follow, `assumed` marks it (`InstallFacts::assumed_for`).
+    pub company_triggers_marks: std::sync::OnceLock<std::collections::BTreeSet<u32>>,
+}
+
+/// The tables (object indexes) the Company Triggers subscribers of apps other than the installing one changed, per
+/// installing app (index in `Program::apps`), in every install session of the run.
+#[derive(Debug, Default, Clone)]
+pub struct OpenedByOthers {
+    pub changed: std::collections::BTreeMap<u32, std::collections::BTreeSet<u32>>,
+    /// Installing apps where a subscriber of another app did not run to its end: its writes cannot be followed.
+    pub unfollowed: std::collections::BTreeSet<u32>,
+}
+
+impl OpenedByOthers {
+    /// What the other apps' subscribers changed in the install sessions of `app`; `None` when the run did not see one run
+    /// there, or one of them did not run to its end.
+    pub fn followed(&self, app: u32) -> Option<&std::collections::BTreeSet<u32>> {
+        match self.unfollowed.contains(&app) {
+            true => None,
+            false => self.changed.get(&app),
+        }
+    }
+}
+
+impl InstallFacts {
+    /// The assumptions the install rows of table `object` rely on (`assumed`). `install-company-triggers-all-apps` follows
+    /// what the install run saw the subscribers write once it ended (`company_triggers_marks`).
+    pub fn assumed_for(&self, object: u32) -> impl Iterator<Item = al_builtins::assumptions::Assumption> + '_ {
+        use al_builtins::assumptions::Assumption::InstallCompanyTriggersAllApps as Triggers;
+        let followed = self.company_triggers_marks.get();
+        let all = self.assumed.get(&(object as usize)).into_iter().flatten().copied();
+        let others = all.filter(move |&a| followed.is_none() || a != Triggers);
+        let own = followed.is_some_and(|m| m.contains(&object)).then_some(Triggers);
+        others.chain(own)
+    }
 }
 
 /// The codeunit objects with one id, first in program order.
@@ -542,7 +591,7 @@ impl Engine {
         let mut unevaluable_init = std::collections::HashMap::new();
         for (i, o) in heads.iter().enumerate() {
             for (pos, f) in o.table.iter().flat_map(|t| t.fields.iter().enumerate()) {
-                if let Some(message) = records::unevaluable_init_value(f) {
+                if let Some(message) = records::initial::unevaluable_init_value(f) {
                     unevaluable_init.insert((i as u32, pos), message);
                 }
             }
@@ -596,6 +645,7 @@ impl Engine {
             enumerable_fields,
             uid: NEXT_ENGINE_UID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             catalog_maps: Default::default(),
+            trace_never_on: Default::default(),
             delete_subscribed: Default::default(),
             lasting_effects: Default::default(),
             caption_open_risks: Default::default(),
@@ -649,6 +699,7 @@ impl Engine {
             enumerable_fields: self.enumerable_fields.clone(),
             uid: NEXT_ENGINE_UID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             catalog_maps: self.catalog_maps.clone(),
+            trace_never_on: self.trace_never_on.clone(),
             delete_subscribed: Default::default(),
             lasting_effects: Default::default(),
             caption_open_risks: Default::default(),
@@ -742,6 +793,7 @@ impl Engine {
             derived: _,
             install_facts: _,
             catalog_maps: _,
+            trace_never_on: _,
             // Kept: state shared between the sessions of this engine is keyed by it.
             uid: _,
         } = self;
@@ -799,31 +851,6 @@ const SPARE_CAPACITY: usize = 256;
 
 /// The reason `Signal::Unsupported` carries when the runner stopped the test (`Session::stop_flag`).
 pub const STOPPED: &str = "the runner stopped the test";
-
-/// Whether the default value of a variable of this type holds no state of its own, so copies of one default are as good as
-/// separate defaults.
-fn plain_default(t: &RtType) -> bool {
-    matches!(
-        t,
-        RtType::Boolean
-            | RtType::Integer
-            | RtType::BigInteger
-            | RtType::Decimal
-            | RtType::Byte
-            | RtType::Char
-            | RtType::Text(_)
-            | RtType::Code(_)
-            | RtType::Date
-            | RtType::Time
-            | RtType::DateTime
-            | RtType::Duration
-            | RtType::Guid
-            | RtType::DateFormula
-            | RtType::Option(_)
-            | RtType::Enum(_)
-            | RtType::Variant
-    )
-}
 
 /// An Integer, BigInteger or Boolean for a parameter of its own type: `ops::convert_plain` hands it back unchanged, so a
 /// call binds it without a look at the other kinds of argument.
@@ -903,9 +930,10 @@ pub struct Session {
     pub(crate) xrec_operation: records::xrec_operation::XrecOperation,
     /// Set by `exec/run.rs` `run_iface` around an interface call, taken by the callee's frame (`records::ByValueCall`).
     pub(crate) next_interface_call: bool,
-    /// Per argument of the next call, set by `exec/run.rs` `run_call`: where it comes from (`Session::by_value_arg_origins`);
-    /// taken by the callee's frame (`records::ByValueCall`).
-    pub(crate) next_arg_origins: Vec<records::ArgOrigin>,
+    /// What `exec/run.rs` `run_call` knows of the next call: where each argument comes from (`Session::by_value_arg_origins`) and
+    /// whether it names a receiver (`Rec.Proc(Rec)`, not `Proc(Rec)`); taken once by the callee's frame
+    /// (`records::ByValueCall`), cleared by `run_call` when the call ends before its frame.
+    pub(crate) next_call: records::NextCall,
     /// The state of each table element without LinkTable right below another table element at the end of its last pass of the
     /// running export, by (xmlport instance address, node) (`xmlports.rs` `xp_unlinked_pass_start`).
     pub(crate) xp_unlinked_passes: Vec<(usize, usize, xmlports::UnlinkedPass)>,
@@ -1077,6 +1105,9 @@ pub struct Session {
     pub(crate) insert_delete_calls: crate::records::insert_delete_xrec::InsertDeleteCalls,
     /// The running calls of `records/write_call_xrec.rs`, newest last.
     pub(crate) write_calls: crate::records::write_call_xrec::WriteCalls,
+    /// Every running `Insert`, `Delete`, `Modify`, `Rename` and `DeleteAll` row, admitted as a call or not, newest last
+    /// (`records/running_ops.rs`).
+    pub(crate) running_ops: crate::records::running_ops::RunningOps,
     /// The `call_stack` lengths at which a table's own `OnInsert` or `OnDelete` of a single statement runs, innermost last
     /// (`records/insert_delete_xrec.rs` `Session::run_insert_delete_table_trigger`).
     pub(crate) statement_table_triggers: Vec<usize>,
@@ -1129,6 +1160,9 @@ pub struct Session {
     /// The test session runs the code it runs when it opens the company: the Company Triggers subscribers and the login
     /// (set by al-testrun `install::test_session_company_open`, cleared on every exit). Read by `setup_ask_cells.rs`.
     pub opening_company: bool,
+    /// The marks of install facts (`InstallFacts::assumed`) the code of that step reached by reading a table, kept for the
+    /// tests that see what the step wrote (`Session::install_assumed`, al-testrun `install::company_open_marks`).
+    pub company_open_assumed: std::cell::Cell<al_builtins::assumptions::HitBits>,
     /// The test codeunit runs under its RequiredTestIsolation = Function or Disabled, as BC's TestRunnerHub runs it
     /// (al-testrun `RunOptions::required_isolation`), not under a test runner codeunit's TestIsolation.
     pub isolation_from_hub: bool,
@@ -1298,9 +1332,9 @@ pub struct Session {
     pub(crate) full_copies: std::collections::BTreeSet<String>,
     /// Rows whose SystemRowVersion is the Insert's, not BC's (`crate::state::RestampedRows`).
     pub(crate) restamped_rows: Vec<crate::state::RestampedRows>,
-    /// While `Database.CopyCompany` inserts the Company row: why the `RunTrigger` of the Company's insert events is not
-    /// known. The subscribers get it as an unknown value (`Session::table_event`).
-    pub(crate) run_trigger_unknown: Option<&'static str>,
+    /// While `Database.CopyCompany` inserts the Company row: that row and what the copy needs between the Before and the After
+    /// event (`companies::CopyCompanyInsert`).
+    pub(crate) copy_company: Option<companies::CopyCompanyInsert>,
     /// While `NavApp.LoadPackageData` inserts the rows of a data file: no table event is raised (`package_data`).
     pub(crate) package_load: bool,
     /// The time `Sleep` has waited, added to every clock reading.
@@ -1352,7 +1386,7 @@ pub struct Session {
     pub(crate) sysid_load: bool,
     /// The row `load` is about to read came from `Find`, `FindFirst`, `FindLast` or `FindSet`: its buffer gets the origin a Get
     /// buffer gets (corpus:"LT Y76 Stale Buffers" Y76_Part1_FindFirst_FindLast, Y76_Part1_FindSet_Assign).
-    pub(crate) find_load: bool,
+    pub(crate) find_load: Option<VersionHow>,
     /// The find about to start runs through a RecordRef: its flagged error text has its own rules (`empty_find_origin.rs`).
     pub(crate) find_through_recordref: bool,
     /// A RecordRef method that forwards to the record method of its name is running: that method, and those nested in it,
@@ -1361,6 +1395,8 @@ pub struct Session {
     /// How each RecordRef over the database Field table reached its row and who set its filters on RelationFieldNo
     /// (`platform/relation_field_no_readers.rs`).
     pub(crate) relation_field_no_refs: crate::platform::relation_field_no_readers::RecordRefTraces,
+    /// The marks of the stored rows of temporary Field tables (`platform/relation_field_no_readers/marks.rs`).
+    pub(crate) relation_field_no_stored: crate::platform::relation_field_no_readers::StoredMarks,
     /// Transactions: the depth of transaction-beginning constructs, and where the open transaction stands.
     pub(crate) tx: TxState,
     /// Handler functions and notifications of the running test method.
@@ -1496,10 +1532,11 @@ impl Session {
             ui_caption_translated: Vec::new(),
             get_load: false,
             sysid_load: false,
-            find_load: false,
+            find_load: None,
             find_through_recordref: false,
             through_recordref: false,
             relation_field_no_refs: Default::default(),
+            relation_field_no_stored: Default::default(),
             host,
             waited_ms: 0,
             resource_reads: Default::default(),
@@ -1508,7 +1545,7 @@ impl Session {
             company_unknown: Default::default(),
             full_copies: Default::default(),
             restamped_rows: Vec::new(),
-            run_trigger_unknown: None,
+            copy_company: None,
             package_load: false,
             sleep_budget: None,
             slept_in_test: 0,
@@ -1574,6 +1611,7 @@ impl Session {
             ext_before_watch: Default::default(),
             insert_delete_calls: Default::default(),
             write_calls: Default::default(),
+            running_ops: Default::default(),
             statement_table_triggers: Vec::new(),
             modify_all_pk_xrec: false,
             row_code_unmeasured: Default::default(),
@@ -1597,7 +1635,7 @@ impl Session {
             runner_steps: 0,
             xrec_operation: Default::default(),
             next_interface_call: false,
-            next_arg_origins: Vec::new(),
+            next_call: Default::default(),
             call_stack: Vec::new(),
             error_raised_in: None,
             runner_frames: String::new(),
@@ -1633,6 +1671,7 @@ impl Session {
             tx_model: TxModel::default(),
             in_test_codeunit: false,
             opening_company: false,
+            company_open_assumed: Default::default(),
             isolation_from_hub: false,
             iso_min: Default::default(),
             hub_disabled: false,
@@ -1744,10 +1783,16 @@ impl Session {
     /// Media a Modify or Delete removed come back into Tenant Media, with a value again.
     fn restore_media(&mut self, removed: Vec<RemovedMedia>) {
         let mut gone = self.media.removed.borrow_mut();
-        for (id, _) in &removed {
-            gone.remove(id);
+        let mut sets = self.media.sets.borrow_mut();
+        let mut objects = self.media.objects.borrow_mut();
+        // Last out, first back: each item returns to the place it left.
+        for (id, obj, slot) in removed.into_iter().rev() {
+            gone.remove(&id);
+            if let Some(members) = slot.and_then(|(set, at)| sets.get_mut(&set).map(|m| (m, at))) {
+                members.0.insert(members.1.min(members.0.len()), id);
+            }
+            objects.insert(id, obj);
         }
-        self.media.objects.borrow_mut().extend(removed);
     }
 
     /// The test runner went back to its checkpoint: the media removed since come back, as the rows that held them do.
@@ -1831,45 +1876,6 @@ impl Session {
         &mut self.store
     }
 
-    /// The initial value of a slot of type `t`.
-    pub fn default_value(&mut self, t: &RtType) -> Value {
-        match t {
-            RtType::Record(table, temporary) => {
-                // A table declared `TableType = Temporary` is temporary for every variable
-                // (corpus record 60198 TempOnly_IsTemporary_AlwaysTrue).
-                let temporary = *temporary || self.engine.object_facts[*table as usize].temporary();
-                Value::Record(Rc::new(RefCell::new(self.fresh_record(*table, temporary))))
-            }
-            // Each element of an array is a variable of its own: an array of records holds records, not
-            // nulls (Tests-ERM "Discount Setup Notifications": `A: array[2] of Record "General Posting Setup"`).
-            RtType::Array(dims, el) => {
-                let n = dims.iter().map(|d| *d as usize).product();
-                // An element that is a plain value (no shared state behind it) is built once and copied.
-                let cells: Vec<Value> = if plain_default(el) {
-                    vec![Value::default_for(el); n]
-                } else {
-                    (0..n).map(|_| self.default_value(el)).collect()
-                };
-                // The elements of an array of temporary records share one temporary table: Inventory Profile
-                // Offsetting keeps demand and supply in `InventoryProfile: array[2] of Record "Inventory Profile"
-                // temporary`, fills element 1 and plans with element 2 (Base Application, Microsoft's Tests-SCM-Planning
-                // need it). Not pinned by a corpus test (assumption temporary-record-array-shares-table).
-                if let Some(Value::Record(first)) = cells.first() {
-                    if let Some(id) = first.borrow().temp_id.clone() {
-                        for c in cells.iter().skip(1) {
-                            if let Value::Record(rc) = c {
-                                rc.borrow_mut().temp_id = Some(id.clone());
-                            }
-                        }
-                        // corpus:"LT Rec Temp Array Elements"/P174_NonTempArray_SharesDatabaseTable, P174_Array_ThirdElement_SharesToo.
-                    }
-                }
-                Value::Array(Rc::new(RefCell::new(cells)))
-            }
-            other => Value::default_for(other),
-        }
-    }
-
     /// What `ModuleInfo` reports for app `index` of the program, from its manifest.
     fn module_of_app(&self, index: usize) -> Option<al_builtins::value::ModuleInfoState> {
         let app = self.engine.program.apps.get(index)?;
@@ -1897,7 +1903,7 @@ impl Session {
     /// variable uses it any more).
     pub fn temporary_tables_held(&mut self) -> usize {
         for dead in self.temp_release.borrow_mut().drain(..) {
-            self.temps.remove(&dead);
+            self.relation_field_no_stored.free(&mut self.temps, dead);
         }
         self.temps.len()
     }
@@ -1964,6 +1970,11 @@ impl Session {
     /// The apps not installed yet ([`Session::set_apps_not_installed`]).
     pub fn apps_not_installed(&self) -> Option<&std::collections::BTreeSet<u32>> {
         self.events.not_installed_apps.as_ref()
+    }
+
+    /// The app whose install session runs ([`Session::set_installing_app`]).
+    pub fn installing_app(&self) -> Option<u32> {
+        self.events.event_stats.install_view.borrow().installing
     }
 
     /// The app (index in `Program::apps`) whose install code runs: its own row of "NAV App Installed App" does not exist yet.
@@ -2450,7 +2461,7 @@ impl Session {
             subscriber,
             std::mem::take(&mut self.next_interface_call),
             std::mem::take(&mut self.events.next_event_args),
-            std::mem::take(&mut self.next_arg_origins),
+            std::mem::take(&mut self.next_call),
         );
         let measured_event = std::mem::take(&mut self.events.next_blob_event);
         self.note_routine(object, routine);
@@ -2470,7 +2481,10 @@ impl Session {
         for (i, s) in r.locals.iter().enumerate() {
             // The default of a parameter that is passed in is never seen: the argument replaces it. One with state of
             // its own (a record takes the number of a temporary table) is still made, as the values are made in order.
-            if i < passed && (plain_default(&s.ty) || matches!(&s.ty, RtType::Array(_, el) if plain_default(el))) {
+            if i < passed
+                && (slot_default::plain_default(&s.ty)
+                    || matches!(&s.ty, RtType::Array(_, el) if slot_default::plain_default(el)))
+            {
                 locals.push(Value::Null);
             } else if i < passed && self.record_without_state(&s.ty) {
                 // A record of a stored table takes no temporary table: its fresh buffer would only be dropped (issue 6133).

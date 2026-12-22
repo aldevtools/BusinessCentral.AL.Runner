@@ -33,6 +33,8 @@ pub(crate) fn ui_left_as_new(ui: &UiState) -> bool {
         // Set from the run's session flags before any code runs (`--no-client`), the same in every session of the run.
         clientless: _,
         clientless_login_skipped: _,
+        // Set only around a test codeunit's OnRun (`Session::in_test_onrun`), which install code never is.
+        in_test_onrun: _,
     } = ui;
     // `on`: set from the run's session flags, the same in every session of the run.
     let crate::dev_endpoint_ui::DevEndpointUi { on: _, answered } = dev_endpoint;
@@ -53,6 +55,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         saved_row_pending,
         traps,
         scope_unpinned,
+        self_filled_unserved,
         bg_worker,
         bg_kept_last_error,
         bg_task_error_unrecorded,
@@ -63,6 +66,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         caption_write_guard,
         bg_drain_after_call,
         page_xrec,
+        card_insert,
         modify_record_xrec,
         curr_field_no,
         lenient_bind,
@@ -75,6 +79,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         test_open,
         run_page_link_open_moved,
         run_page_link_opening,
+        page_events_running,
         test_close,
         close_save_error,
         set_value_insert_error,
@@ -87,6 +92,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         client_depth,
         code_close_vetoes,
         open_vetoed,
+        trap_adopted,
         test_methods_started,
         onvalidate_pages,
     } = p;
@@ -98,6 +104,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && saved_row_pending.is_empty()
         && traps.is_empty()
         && scope_unpinned.is_empty()
+        && self_filled_unserved.is_empty()
         && bg_worker.is_none()
         && bg_kept_last_error.borrow().is_none()
         && !bg_task_error_unrecorded
@@ -105,6 +112,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && caption_write_guard.is_none()
         && bg_drain_after_call.is_none()
         && page_xrec.is_none()
+        && card_insert.is_none()
         && modify_record_xrec.is_empty()
         && weaks.none(curr_field_no, |(w, _)| reads::lives(w))
         && !lenient_bind
@@ -117,6 +125,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && !test_open
         && !run_page_link_open_moved
         && *run_page_link_opening == 0
+        && *page_events_running == 0
         && !test_close
         && close_save_error.is_none()
         && set_value_insert_error.is_none()
@@ -128,6 +137,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && *client_depth == 0
         && code_close_vetoes.is_empty()
         && weaks.none(open_vetoed, reads::lives)
+        && weaks.none(trap_adopted, reads::lives)
         && *test_methods_started == 0
         && onvalidate_pages.is_empty()
 }
@@ -168,6 +178,7 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
     let EventState {
         bindings: _,
         caption_context_revision: _,
+        binding_revision: _,
         login_bindings: _,
         page_held,
         pages_with_instance,
@@ -216,6 +227,8 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         own_login: _,
         // `Session::mark_identity_reads`: set by al-testrun on a test codeunit's session, never on install code's.
         identity_marks: _,
+        // `Session::mark_binding_reads`: set by al-testrun on a test codeunit's session, never on install code's.
+        binding_marks: _,
     } = &**event_stats;
     vec![
         reads::live_as_new(

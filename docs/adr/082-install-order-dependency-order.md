@@ -61,7 +61,9 @@ sorted order.
 
 Each app installs after the apps it depends on. The runner sorts the apps of a run as `Sort-AppFilesByDependencies`
 does (steps 2 and 3 above): the apps in list order, each app's dependencies first, in app.json order, depth-first, an
-app already added skipped. The list is `Program::apps` in its order, which is the runner's own, not a pipeline's: the
+app already added skipped. The list is `Program::apps` in its order, which is the runner's own, not a pipeline's (a pass
+that keeps or grows the compile of another pass has the kept apps first in `Program::apps` and sorts by `AppInfo::list_position`,
+the place the same pass has when compiled from source, ADR-063 as built point 1, al-runner issue 11002): the
 dependency apps in their compile order (`al-testrun/src/compile_cache.rs`, `dependency_order`: every app after the
 apps it depends on; Microsoft's base apps first, then Microsoft's other apps, then the rest, each group by app name and
 then app id), then the apps given on the command line in the order given. So two independent dependency apps install

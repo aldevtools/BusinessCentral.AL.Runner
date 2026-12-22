@@ -4,6 +4,30 @@ use super::*;
 use crate::state::{TxWrite, TxWriteKind, WriteBy};
 
 impl Session {
+    /// The variable's own Rename after its own Insert, in that transaction, makes the buffer's new version its own
+    /// write (record/crud/SbStaleOwnModify.al:268-298). After a Get it is not pinned: the origin is left behind.
+    /// `old`: the record's fields before the Rename.
+    pub(super) fn origin_after_rename(&self, t: &TableDef, rec: &Rec, old: &[Value]) {
+        if rec.borrow().temporary {
+            return;
+        }
+        let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_005) else {
+            return;
+        };
+        let mut r = rec.borrow_mut();
+        let (was, now) = match (&old[i], &r.fields[i]) {
+            (Value::BigInteger(a), Value::BigInteger(b)) => (*a, *b),
+            _ => (0, 0),
+        };
+        if let Some(o) = r.row_origin
+            && o.version == was
+            && now != was
+        {
+            let keep = o.own_write && !o.read_in_write_tx && o.commits == self.commits;
+            r.row_origin = keep.then_some(al_builtins::value::RowOrigin { version: now, ..o });
+        }
+    }
+
     /// Records an Insert of `rec` for `stale_verdict`, keyed as the SQL row is (`sql_key`), with its writer and RunTrigger
     /// argument `run` (`TxWrite::by`); a temporary table's is not recorded, so its key is not worked out.
     pub(super) fn note_insert(&mut self, rec: &Rec, t: &TableDef, before: u64, run: bool) {
@@ -29,7 +53,11 @@ impl Session {
         pk: &[Value],
         before: u64,
         (run, changed): (bool, Vec<u32>),
+        failed_insert_source_version: Option<i64>,
     ) {
+        if rec.borrow().temporary {
+            return;
+        }
         self.note_write(
             rec,
             t,
@@ -38,6 +66,11 @@ impl Session {
             before,
             (Some(WriteBy::of(rec, run)), changed),
         );
+        if let Some(version) = failed_insert_source_version
+            && let Some(write) = self.tx.open.writes.last_mut()
+        {
+            write.failed_insert_source_version = Some(version);
+        }
     }
 
     /// The ids of the stored fields below the system range (2000000000) whose value differs between the stored row `old` and
