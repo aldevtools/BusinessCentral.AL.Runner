@@ -1124,6 +1124,20 @@ pub(crate) struct RunningReport {
     /// allowed there, whatever the session's type (`Session::gate_read_only_type`). With it `TxState::tx_world` in the report's own
     /// code: a higher one is a Codeunit.Run, an import or a report it runs.
     pub(crate) typed_world: Option<(i32, usize)>,
+    /// Who has control while this run's request page is open.
+    pub(crate) request_page: RequestPagePhase,
+}
+
+/// [`RunningReport::request_page`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum RequestPagePhase {
+    /// The page is not open: before it, after it, or a run without it.
+    #[default]
+    Closed,
+    /// The page runs its own triggers.
+    Page,
+    /// The `[RequestPageHandler]` runs.
+    Handler,
 }
 
 /// How a running report body was started (`report_preview_pinned`).

@@ -185,16 +185,21 @@ impl Session {
         args: &[Value],
         cx: &al_data::AccessContext,
     ) -> Result<(), Signal> {
-        match self.report.report_running.last().and_then(|r| r.typed_world) {
+        let run = self.report.report_running.last();
+        let page = run.is_some_and(|r| r.request_page != crate::state::RequestPagePhase::Closed);
+        match run.and_then(|r| r.typed_world) {
             // A report that entered the world of its TransactionType = Update writes there (record/TxTypeUpdateReport.al TxU13 to
             // TxU15 of corpus pull request 1488).
             Some((UPDATE, _)) => return Ok(()),
             // One of TransactionType = Snapshot does not: an Insert as a condition (corpus:"W3 Tx Probe"/TransactionTypeSnapshot_ReportThatWrites;
             // its app subscribes to the global triggers, which are off for the table), and as statements an Insert, a Modify and a
             // Delete (corpus PR 2466, IsolatedSubscriberMoreCommits.al Q1, Q5 and Q6). Any other write, and one in a Codeunit.Run the report
-            // does, keeps the answer from before: no cell is measured.
+            // does, keeps the answer from before: no cell is measured. While its request page is open the type does not count yet: a
+            // write in OnOpenPage stays, also when the report's own code is refused later (corpus PR 2472,
+            // ReportSnapshotWritePlaces.al: Snapshot_RequestPageOpen_*, Snapshot_OpenPageThenDataItem_*).
             Some((SNAPSHOT, world))
                 if world == self.tx.tx_world
+                    && !page
                     && match method {
                         RecordOp::Insert => true,
                         RecordOp::Modify | RecordOp::Delete => !self.ret_used,

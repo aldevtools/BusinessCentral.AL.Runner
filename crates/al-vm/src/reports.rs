@@ -8,6 +8,7 @@
 use crate::data_file_types::guid_type;
 use crate::dataset::{self, Column, Dataset};
 use crate::pages::{ParamsCall, RequestClosed, into_st, st_of};
+use crate::state::RequestPagePhase;
 use crate::transactions::TxModel;
 use crate::ui::UiKind;
 use crate::{Session, Signal};
@@ -1392,6 +1393,7 @@ impl Session {
             depth: self.depth,
             page_triggers: self.pages.trigger_kinds.len(),
             typed_world: transaction_world::typed_world(schema, enters, self.tx.tx_world + 1),
+            request_page: Default::default(),
         });
         let ran = self.report_in_world(enters, |s| s.report_body(inst, schema, shows_page, None, record_ref));
         self.report.report_running.pop();
@@ -1625,7 +1627,10 @@ impl Session {
         if shows_page {
             self.hide_procedure_filters(&run)?;
             let ext: Vec<(usize, Inst)> = run.exts.iter().map(|(i, e)| (*e, i.clone())).collect();
-            match self.run_request_page(inst, schema.object, None, ext, false)?.0 {
+            let outer = self.request_page_phase(RequestPagePhase::Page);
+            let closed = self.run_request_page(inst, schema.object, None, ext, false);
+            self.request_page_phase(outer);
+            match closed?.0 {
                 RequestClosed::Cancel => return Ok(false),
                 // The handler's `SaveAsXml` ran the report there and then
                 // (corpus:"Probe RP SaveAsXml":
@@ -1664,7 +1669,7 @@ impl Session {
                         }
                     }
                 }
-                RequestClosed::Ok => {}
+                RequestClosed::Ok => self.commit_snapshot_page()?,
             }
         }
         self.report_after_page(&run, schema)

@@ -42,3 +42,9 @@ NB IsoMore Tests::SnapshotReportCannotWrite	ASSUMED transaction-type-read-only-w
 NB IsoMore Tests::UsedInstanceImportStays	ASSUMED isolated-subscriber-commit-kept (corpus PR 2466 I1)
 NB IsoMore Tests::SnapshotReportCannotModify	ASSUMED transaction-type-read-only-writes (corpus PR 2466 Q5)
 NB IsoMore Tests::SnapshotReportCannotDelete	ASSUMED transaction-type-read-only-writes (corpus PR 2466 Q6)
+# The places outside the code of a Snapshot report
+NB Snap Tests::OnOpenPage	ASSUMED transaction-type-read-only-writes (corpus PR 2472 Snapshot_RequestPageOpen_Insert_Writes)
+NB Snap Tests::OnOpenPageThenData	ASSUMED transaction-type-read-only-writes (corpus PR 2472 Snapshot_OpenPageThenDataItem_DataItemRefused_OpenPageRowStays)
+NB Snap Tests::RequestPageHandler	ASSUMED transaction-type-read-only-writes (corpus PR 2472 Snapshot_RequestPageHandler_Insert_RaisesNoTransaction)
+NB Snap Tests::OnInitReport	ASSUMED transaction-type-read-only-writes (corpus PR 2472 Snapshot_InitReport_Insert_RaisesTransactionStopped)
+NB Snap Tests::PendingInCaller	ASSUMED transaction-type-read-only-writes (corpus PR 2472 Snapshot_PendingWrite_ReportRun_RaisesTransactionStopped)

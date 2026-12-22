@@ -936,7 +936,10 @@ impl Session {
     /// the other writes are refused as unsupported rather than given a guessed outcome.
     pub(crate) fn gate_write(&self, method: RecordOp) -> Result<(), Signal> {
         if !self.no_transaction() && !self.report.request_only_page {
-            return Ok(());
+            if !self.in_snapshot_handler() {
+                return Ok(());
+            }
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TransactionTypeReadOnlyWrites);
         }
         match method {
             RecordOp::Insert

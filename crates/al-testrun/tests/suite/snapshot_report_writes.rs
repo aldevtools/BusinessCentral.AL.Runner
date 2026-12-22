@@ -219,8 +219,7 @@ fn issue_10987_a_snapshot_report_refuses_its_writes_and_only_the_pinned_form_is_
         // Corpus PR 2472, ReportSnapshotWritePlaces.al: the places outside the report's own triggers.
         ("InitReport", assumed),
         ("PendingInCaller", assumed),
-        // The write stays, as in a report without a TransactionType.
-        ("OpenPage", None),
+        ("OpenPage", assumed),
         ("OpenPageThenData", assumed),
         ("Handler", assumed),
     ] {
