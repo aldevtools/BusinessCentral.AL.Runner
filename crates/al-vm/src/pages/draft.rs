@@ -788,7 +788,7 @@ impl Session {
         self.ret_used = false;
         // The page saves the row on fresh table globals: what an action set in them is gone (corpus
         // record/PWTableGlobals.al:408-431: OnModify reads Counter 0 though the action set 7).
-        self.reset_table_globals(&rec);
+        self.reset_table_globals(&rec)?;
         self.pages.page_xrec = Some(self.page_xrec_fields(st));
         let changes_before = self.store.change_counter();
         let modified = self.record_op(RecordOp::Modify, &rec, &mut [Value::Boolean(true)]);

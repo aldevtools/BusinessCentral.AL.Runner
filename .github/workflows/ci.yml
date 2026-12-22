@@ -574,6 +574,11 @@ jobs:
           status=0
           # Its output also goes to normal.log, which the comparison of the passes below and the job summary read
           # (ADR-063; the failures of the not-passing lists, ADR-065).
+          # ADR-073 amendment 2026-12-19: the normal run reuses a recorded login across test codeunits. The eager,
+          # fresh and cached runs below leave the switch off, so their comparison with this run is also the check
+          # that the replay changes no outcome; the nightly step "Login replay check" compares every replay with a
+          # real login. One start per distinct clock start of the corpus is kept (4000 starts, 4096 MiB at most).
+          ALRUNNER_LOGIN_REPLAY=1 ALRUNNER_LOGIN_REPLAY_MAX_IMAGES=4000 ALRUNNER_LOGIN_REPLAY_MAX_MB=4096 \
           ./target/release/al-test-cli --bc-version "$V" --require-dotnet \
             --json pass-rate.json --markdown pass-rate.md --junit runtime-junit.xml 2>&1 | tee normal.log
           [ "${PIPESTATUS[0]}" -eq 0 ] || status=1
@@ -674,6 +679,22 @@ jobs:
         run: |
           AL_STRICT_ORDER_ALL=1 ./target/release/al-test-cli --bc-version 29 --require-dotnet \
             --junit strict-all-junit.xml
+
+      # ADR-073 amendment 2026-12-19: every later session of a login key with a start is compared with a thaw of that
+      # start. A key whose session is not imaged is never replayed and is not compared. The step keeps the caps of the
+      # normal run (4000 starts, 4096 MiB); a session that waits for its key's start in parallel is compared too. Peak
+      # memory on BC 29, measured 2026-12-22: 12,168 MiB. It fails on any "differ" count above 0 in the lines "replay
+      # vs run" and "round trips", on real logins that differ in content, on a "no kept start" count above 0, on 0
+      # replays checked and on no line.
+      - name: Login replay check (every replay against a real login)
+        if: env.NIGHTLY_SET == 'true'
+        run: |
+          status=0
+          ALRUNNER_LOGIN_REPLAY_CHECK=1 ALRUNNER_LOGIN_REPLAY_MAX_IMAGES=4000 ALRUNNER_LOGIN_REPLAY_MAX_MB=4096 \
+          ./target/release/al-test-cli --bc-version "$V" --require-dotnet --no-ratchet \
+            > "login-check-$V.log" 2>&1 || { echo "::error::the login replay check run failed for BC $V"; status=1; }
+          tools/login_replay_check.sh "$V" "login-check-$V.log" || status=1
+          exit $status
 
       # The job summary, from the files the two steps above write. It runs even when one of them
       # failed, so a regression still shows its numbers.
