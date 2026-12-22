@@ -683,3 +683,11 @@ impl Session {
         self.full_copies.remove(name);
     }
 }
+
+/// Whether two companies gave the same row: both nothing, or rows alike in every field, the system fields too.
+pub(crate) fn same_row(a: Option<&[Value]>, b: Option<&[Value]>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.identical(b)),
+        (a, b) => a.is_none() && b.is_none(),
+    }
+}

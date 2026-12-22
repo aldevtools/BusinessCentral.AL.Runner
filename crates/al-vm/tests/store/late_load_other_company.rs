@@ -1,6 +1,7 @@
 //! A field that SetLoadFields left out and that is read later comes from the record's company (al-runner issue 11100; corpus PR 2461,
 //! datatypes/record/setloadfields/LateLoadOtherCompany.al, the same on every supported major). The routines carry the names of its cells.
 
+use al_builtins::assumptions::{Assumption, take_hits};
 use al_builtins::native::Signal;
 
 const SRC: &str = r#"
@@ -13,6 +14,12 @@ table 50910 "LL Row"
         field(3; Amount; Integer) { }
         field(4; Data; Blob) { }
     }
+    keys { key(PK; Id) { } }
+}
+table 50911 "LL Shared"
+{
+    DataPerCompany = false;
+    fields { field(1; Id; Integer) { } field(2; Name; Text[30]) { } }
     keys { key(PK; Id) { } }
 }
 table 2000000006 Company
@@ -232,6 +239,56 @@ codeunit 50100 C
         exit(Format(RR.Field(2).Value));
     end;
     procedure C2(): Text var Row: Record "LL Row"; begin Setup(); GetPartial(Row, ''); exit(Row.Name); end;
+    local procedure SameRows(OtherName: Text)
+    var
+        Row: Record "LL Row";
+        SameId: Guid;
+        I: Integer;
+    begin
+        Evaluate(SameId, '{5A0D3C71-2B4E-4F19-9C6A-7E1B8D2A1110}');
+        for I := 1 to 2 do begin
+            Clear(Row);
+            if I = 2 then
+                Row.ChangeCompany('B');
+            Row.Get(1);
+            Row.Delete();
+            Row.Name := 'own';
+            if I = 2 then
+                Row.Name := OtherName;
+            Row.Amount := 10;
+            Row.SystemId := SameId;
+            Row.Insert(false, true);
+        end;
+    end;
+    procedure L13(): Text var Row: Record "LL Row"; begin Setup(); SameRows('other'); GetPartial(Row, ''); Row.ChangeCompany('B'); exit(Tried(Row)); end;
+    procedure Shared(): Text
+    var
+        Row: Record "LL Shared";
+    begin
+        Setup();
+        Row.Id := 1;
+        Row.Name := 'shared';
+        Row.Insert();
+        Clear(Row);
+        Row.ChangeCompany('B');
+        Row.SetLoadFields(Id);
+        Row.Get(1);
+        exit(Row.Name);
+    end;
+    procedure Temp(): Text
+    var
+        Row: Record "LL Row" temporary;
+    begin
+        Setup();
+        Row.Id := 1;
+        Row.Name := 'temp';
+        Row.Insert();
+        Clear(Row);
+        Row.ChangeCompany('B');
+        Row.SetLoadFields(Id);
+        Row.Get(1);
+        exit(Row.Name);
+    end;
     procedure OwnRename(): Text
     var
         Row: Record "LL Row";
@@ -254,8 +311,7 @@ fn answer(name: &str) -> String {
 #[test]
 fn issue_11100_a_later_load_reads_the_records_company() {
     const GONE: &str = "JIT loading of field(s): 'Name' failed for table: 'LL Row' identification values: 'Id='1''";
-    const CHANGED: &str =
-        "No||InconsistentRead|The field '$systemId' on table 'LL Row' has changed in the database between initial and JI";
+    const CHANGED: &str = "No||InconsistentRead|The field '$systemId' on table 'LL Row' has changed in the database between initial and JI";
     let mut wrong = Vec::new();
     for (cell, want) in [
         ("L1", "other".to_string()),
@@ -268,11 +324,18 @@ fn issue_11100_a_later_load_reads_the_records_company() {
         ("L9", "only".into()),
         ("L10", CHANGED.into()),
         ("L11", CHANGED.into()),
-        ("L12", format!("No||JustInTimeFieldLoad|{}", &GONE[..GONE.len().min(90)])),
+        (
+            "L12",
+            format!("No||JustInTimeFieldLoad|{}", &GONE[..GONE.len().min(90)]),
+        ),
+        ("L13", "Yes|other||".into()),
         ("G1", format!("JustInTimeFieldLoad|{GONE}")),
         ("G2", "other".into()),
         ("G3", format!("JustInTimeFieldLoad|{GONE}")),
-        ("G4", format!("JustInTimeFieldLoad|{}", GONE.replace("'Name'", "'Name, Amount'"))),
+        (
+            "G4",
+            format!("JustInTimeFieldLoad|{}", GONE.replace("'Name'", "'Name, Amount'")),
+        ),
         ("RF1", "other".into()),
         ("RF2", "other".into()),
         ("C2", "own".into()),
@@ -283,4 +346,33 @@ fn issue_11100_a_later_load_reads_the_records_company() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Main's answer and no flag: the session's own company, a table that all companies share and a temporary record.
+#[test]
+fn a_later_load_outside_another_companys_rows_rests_on_no_assumption() {
+    for (cell, want, flagged) in [
+        ("L1", "other", true),
+        ("C2", "own", false),
+        ("Shared", "shared", false),
+        ("Temp", "temp", false),
+    ] {
+        take_hits();
+        assert_eq!(answer(cell), want, "{cell}");
+        assert_eq!(
+            take_hits().contains(&Assumption::LateLoadRecordCompany),
+            flagged,
+            "{cell}"
+        );
+    }
+}
+
+/// A Rename in the session company whose row is gone, with the Blob not loaded, stays refused: not measured there.
+#[test]
+fn a_rename_in_the_session_company_with_an_unloaded_blob_is_refused() {
+    let got = al_testkit::run_in(SRC, "C", "OwnRename");
+    assert!(
+        matches!(&got, Err(Signal::Unsupported(why)) if why.contains("with a Blob field not loaded")),
+        "{got:?}"
+    );
 }

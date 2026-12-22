@@ -4,6 +4,7 @@
 use crate::Session;
 use crate::records::Rec;
 use crate::transactions::al_error_code;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::Signal;
 use al_builtins::value::{FieldSet, Value};
 use al_data::{Store, TableDef};
@@ -15,6 +16,30 @@ const SYSTEM_ID: u32 = 2_000_000_000;
 type GonePartial = (std::sync::Arc<TableDef>, Vec<Value>, FieldSet);
 
 impl Session {
+    /// The row under `pk` that a later load of a partial record reads: the row of the company the record has at that moment, also when
+    /// ChangeCompany came after the fetch (corpus PR 2461, LateLoadOtherCompany.al, L1 to L12 and G1 to G4).
+    pub(crate) fn late_load_row(
+        &mut self,
+        rec: &Rec,
+        t: &TableDef,
+        pk: &[Value],
+    ) -> Result<Option<al_data::Row>, Signal> {
+        let cx = self.cx_for(rec, t)?;
+        let session = self.cx.clone();
+        self.note_row_code_read();
+        let store = self.store_for(rec)?;
+        let row_in = |cx| (store.get(cx, t, pk)).map_err(|e| Signal::unsupported(format!("{e}")));
+        let row = row_in(&cx)?;
+        // The test rests on the company of the load only where the session company gives another answer.
+        if t.per_company
+            && cx.company != session.company
+            && !crate::companies::same_row(row.as_deref(), row_in(&session)?.as_deref())
+        {
+            assume(Assumption::LateLoadRecordCompany);
+        }
+        Ok(row)
+    }
+
     /// A read of field `p` that is not loaded, whose row was deleted and inserted again under the same key: the row has another
     /// SystemId, so BC raises InconsistentRead instead of loading it (P170JitLoadGone.al:1006-1020
     /// PG_RowDeletedAndInsertedAgainWithSameKey). `None` when the SystemId is the same or either side has none.
@@ -61,12 +86,7 @@ impl Session {
             return Ok(None);
         }
         let pk = Self::sql_key(rec, &t, &fields);
-        let cx = self.cx.clone();
-        self.note_row_code_read();
-        let stored = self
-            .store_for(rec)?
-            .get(&cx, &t, &pk)
-            .map_err(|e| Signal::unsupported(format!("{e}")))?;
+        let stored = self.late_load_row(rec, &t, &pk)?;
         Ok(stored.is_none().then_some((t, fields.into_vec(), have)))
     }
 
@@ -90,10 +110,14 @@ impl Session {
         let Some((t, fields, have)) = self.gone_partial(rec)? else {
             return Ok(());
         };
-        let missing: Vec<usize> = (0..t.fields.len())
+        let mut missing: Vec<usize> = (0..t.fields.len())
             .filter(|&p| t.fields[p].stored && t.fields[p].id < FIRST_SYSTEM_FIELD && !have.contains(p))
             .collect();
-        if missing.iter().any(|&p| matches!(fields[p], Value::Blob(_))) {
+        // In another company BC leaves the Blob out of the list (corpus PR 2461, G4); in the session company that is not measured.
+        let blob = |p: &usize| matches!(fields[*p], Value::Blob(_));
+        if self.cx_for(rec, &t)?.company != self.cx.company {
+            missing.retain(|p| !blob(p));
+        } else if missing.iter().any(blob) {
             return Err(Signal::Unsupported(
                 "a Rename of a partial record whose row is gone, with a Blob field not loaded (not pinned)".into(),
             ));

@@ -1,0 +1,17 @@
+# key	entry
+# Main loads the field from the session company. RF1, RF2, L11, B1 and the Same_ tests give the same result on both.
+NLL Tests::G1	ASSUMED late-load-record-company (corpus PR 2461)
+NLL Tests::G2	ASSUMED late-load-record-company (corpus PR 2461)
+NLL Tests::G3	ASSUMED late-load-record-company (corpus PR 2461)
+NLL Tests::G4	ASSUMED late-load-record-company (corpus PR 2461)
+NLL Tests::L1	ASSUMED late-load-record-company (corpus PR 2461)
+NLL Tests::L10	ASSUMED late-load-record-company (corpus PR 2461)
+NLL Tests::L12	ASSUMED late-load-record-company (corpus PR 2461)
+NLL Tests::L13	ASSUMED late-load-record-company (corpus PR 2461)
+NLL Tests::L2	ASSUMED late-load-record-company (corpus PR 2461)
+NLL Tests::L3	ASSUMED late-load-record-company (corpus PR 2461)
+NLL Tests::L4	ASSUMED late-load-record-company (corpus PR 2461)
+NLL Tests::L6	ASSUMED late-load-record-company (corpus PR 2461)
+NLL Tests::L7	ASSUMED late-load-record-company (corpus PR 2461)
+NLL Tests::L8	ASSUMED late-load-record-company (corpus PR 2461)
+NLL Tests::L9	ASSUMED late-load-record-company (corpus PR 2461)

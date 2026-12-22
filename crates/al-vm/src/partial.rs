@@ -28,7 +28,7 @@ use al_builtins::describe::Describe;
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{Buffer, FieldSet, RowCacheRequest, Value};
-use al_data::{Store, TableDef};
+use al_data::TableDef;
 
 fn positions(args: &[Value]) -> Result<Vec<usize>, Signal> {
     let mut out: Vec<usize> = Vec::new();
@@ -380,13 +380,8 @@ impl Session {
         } else {
             Self::sql_key(rec, &t, &fields)
         };
-        let cx = self.cx.clone();
-        self.note_row_code_read();
         self.note_field_load(rec);
-        let stored = self
-            .store_for(rec)?
-            .get(&cx, &t, &pk)
-            .map_err(|e| Signal::unsupported(format!("{e}")))?;
+        let stored = self.late_load_row(rec, &t, &pk)?;
         let Some(stored) = stored else {
             if key_changed {
                 return unsupported(
