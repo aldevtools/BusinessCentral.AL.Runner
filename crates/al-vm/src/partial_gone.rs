@@ -40,7 +40,10 @@ impl Session {
             _ => false,
         };
         let system_id = (t.fields.iter().position(|f| f.id == SYSTEM_ID)).filter(|&q| {
-            matches!((fetched.get(q), stored.get(q)), (Some(Value::Guid(_)), Some(Value::Guid(_)))) && changed(q)
+            matches!(
+                (fetched.get(q), stored.get(q)),
+                (Some(Value::Guid(_)), Some(Value::Guid(_)))
+            ) && changed(q)
         });
         let loaded = || {
             (0..t.fields.len()).find(|&q| {
@@ -52,10 +55,24 @@ impl Session {
                     && changed(q)
             })
         };
+        let buffer_only = t
+            .fields
+            .iter()
+            .zip(held)
+            .zip(stored)
+            .any(|((f, h), s)| f.id == SYSTEM_ID && matches!((h, s), (Value::Guid(a), Value::Guid(b)) if a != b));
+        if system_id.is_none() && buffer_only {
+            // The buffer's SystemId differs and the fetched one does not: no error for it (`xrec-insert-delete-call`).
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XRecInsertDeleteCall);
+        }
         let Some(q) = system_id.or_else(loaded) else {
             return Ok(None);
         };
-        let name = if t.fields[q].id == SYSTEM_ID { "$systemId" } else { t.fields[q].name.as_str() };
+        let name = if t.fields[q].id == SYSTEM_ID {
+            "$systemId"
+        } else {
+            t.fields[q].name.as_str()
+        };
         let key = self.identification(t, held)?;
         Ok(Some(al_error_code(
             &format!(

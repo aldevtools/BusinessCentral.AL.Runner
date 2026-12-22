@@ -21,10 +21,9 @@
 //! [`OwnValidateCell`] the call hands it out for a Validate the trigger runs on Rec only, unless its reads refuse, so that
 //! Validate's OnValidate gets the copy of the call (`Session::insert_delete_table_xrec`, runner issue 10402).
 //!
-//! In an extension's trigger the xRec carries [`XREC_OF_INSERT_DELETE_CALL`]: its fields and `Format` read, and only the record
-//! methods the probe runs on it (`GetFilters`, `MarkedOnly`, `CurrentKey`, `Count`, `Get`, `xRec := Rec`, :240-306) run; a field
-//! write, a copy from it and every other method refuse (`records.rs` `served_xrec_op`). The table's own trigger gets an unmarked
-//! xRec, as on main. A trigger's xRec is measured only while no record method but `SetRange`, `SetCurrentKey`, `GetFilters`,
+//! In an extension's trigger the xRec carries [`XREC_OF_INSERT_DELETE_CALL`]: its fields and `Format` read, field writes and
+//! the record methods on its fields and load state run; a copy from it and the methods `Session::insert_delete_xrec_op` names
+//! refuse. The table's own trigger gets an unmarked xRec, as on main. A trigger's xRec is measured only while no record method but `SetRange`, `SetCurrentKey`, `GetFilters`,
 //! `MarkedOnly`, `CurrentKey` and `Count` ran on Rec since the call (`ext_trigger_xrec.rs` `note_ext_before_touch`), Rec's view
 //! is the view at the call, and no earlier trigger changed the xRec it got ([`LiveCall::changed`]).
 //!
@@ -66,7 +65,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 /// The `RecordState::unpinned_buffer` reason of xRec in a table extension's insert or delete trigger of a measured call.
-pub(crate) const XREC_OF_INSERT_DELETE_CALL: &str = "xRec in a table extension's insert or delete trigger: only its fields, Format, GetFilters, MarkedOnly, CurrentKey, Count, Get and an assignment of Rec into it are measured";
+pub(crate) const XREC_OF_INSERT_DELETE_CALL: &str = "xRec in a table extension's insert or delete trigger: a copy from it, a method that writes its view other than Clear and a Modify that BC answers with DB:RecordChanged are not served";
 
 /// The Microsoft tables whose extensions' insert and delete triggers the probes measure, by id and publisher "Microsoft" (main's
 /// match; that a table of these ids in another Microsoft-published app also matches is runner issue 10027): Customer
@@ -1351,8 +1350,8 @@ impl Session {
         let t = self.table(x)?;
         let cx = self.cx_for(x, &t)?;
         let pk = Self::sql_key(x, &t, &x.borrow().fields);
-        let stored = al_data::Store::get(&*self.store_for(x)?, &cx, &t, &pk)
-            .map_err(|e| Signal::unsupported(format!("{e}")))?;
+        let stored =
+            al_data::Store::get(&*self.store_for(x)?, &cx, &t, &pk).map_err(|e| Signal::unsupported(format!("{e}")))?;
         let Some(stored) = stored else {
             return Ok(false);
         };

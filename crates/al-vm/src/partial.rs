@@ -92,6 +92,9 @@ pub(crate) fn note_inserted(t: &TableDef, r: &mut al_builtins::value::RecordStat
         && !b.init
         && b.fetched.0.is_some()
     {
+        if b.row.as_ref() != Some(&row) {
+            assume(Assumption::XRecInsertDeleteCall);
+        }
         b.fetched = al_builtins::value::FetchedRow(Some(std::rc::Rc::new(fields)));
         b.row = Some(row);
     }
