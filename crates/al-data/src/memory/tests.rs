@@ -976,66 +976,17 @@ fn committed_rows_are_committed_tables_rows_by_reference_in_key_order() {
     assert_eq!((by_ref.len(), entry.len()), (3, 3), "the uncommitted row is not in it");
 }
 
-// The access log of a company-open step: every table the store was accessed on (a read or a write), a read of the whole
-// store, and the other state the caller noted; nothing is logged while no log runs.
+// The access log of a company-open step holds the other state the caller noted and a read of the last error; nothing is
+// logged while no log runs.
 #[test]
-fn the_access_log_holds_every_table_the_store_was_accessed_on() {
-    use crate::contract::{cx, row, table};
-    let (c, t) = (cx("C"), table());
-    let mut other = table();
-    other.object = 8;
+fn the_access_log_holds_what_the_caller_noted_while_it_ran() {
     let mut s = MemStore::default();
-    s.insert(&c, &t, row("A", 1, 1)).unwrap();
     s.note_other(3);
     assert_eq!(s.access_log_end(), AccessLog::default(), "no log ran");
     s.access_log_begin();
-    s.count(&c, &t, &[]).unwrap();
-    s.note_other(3);
+    s.note_other(4);
+    s.log_last_error_read();
     let log = s.access_log_end();
-    assert_eq!(
-        (log.tables, log.whole_store, log.other),
-        ([7].into(), false, [3].into())
-    );
-    s.access_log_begin();
-    s.insert(&c, &other, row("A", 1, 1)).unwrap();
-    s.nonempty_tables();
-    let log = s.access_log_end();
-    assert_eq!((log.tables, log.whole_store), ([8].into(), true));
+    assert_eq!((log.other, log.last_error_read), ([4].into(), true));
     assert_eq!(s.access_log_end(), AccessLog::default(), "ended");
-}
-
-// Every read route outside `MemStore::table` reaches the access log: a row test, the companies holding rows, a read of
-// the backing rows (one table each), a company-wide row test and the non-empty tables (the whole store).
-#[test]
-fn the_access_log_sees_the_reads_that_bypass_the_table_lookup() {
-    use crate::contract::{cx, row, table};
-    let mut s = MemStore::default();
-    s.insert(&cx("C"), &table(), row("A", 1, 1)).unwrap();
-    let logged = |s: &mut MemStore, read: &dyn Fn(&MemStore)| {
-        s.access_log_begin();
-        read(s);
-        let l = s.access_log_end();
-        (l.tables.into_iter().collect::<Vec<_>>(), l.whole_store)
-    };
-    assert_eq!(logged(&mut s, &|s| _ = s.has_rows(7)), (vec![7], false), "has_rows");
-    assert_eq!(
-        logged(&mut s, &|s| _ = s.companies_with_rows(7)),
-        (vec![7], false),
-        "companies_with_rows"
-    );
-    assert_eq!(
-        logged(&mut s, &|s| _ = s.backed_rows("C", 7)),
-        (vec![7], false),
-        "backed_rows"
-    );
-    assert_eq!(
-        logged(&mut s, &|s| _ = s.has_company_rows("C")),
-        (vec![], true),
-        "has_company_rows"
-    );
-    assert_eq!(
-        logged(&mut s, &|s| _ = s.nonempty_tables()),
-        (vec![], true),
-        "nonempty_tables"
-    );
 }

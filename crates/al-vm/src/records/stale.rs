@@ -310,7 +310,6 @@ impl Session {
     /// (`note_row_versions`). `Err` names why the value is not pinned.
     pub(crate) fn last_used_row_version(&self) -> Result<i64, &'static str> {
         // A write to any table moves the value: for the access log it is a read of the whole store.
-        self.store.log_whole_store();
         let rv = &self.tx.open.row_versions;
         // Test data whose last row version is not known (a configuration package, a `.bacpac`): its rows may hold row
         // versions above the session's counter (`Session::with_host`).

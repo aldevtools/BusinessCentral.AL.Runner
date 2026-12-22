@@ -10,49 +10,43 @@
 //! PR 2092). Every other shape keeps main's order by codeunit id: apps that do not all depend on one another (BC's order
 //! for them is not measured here), every subscriber of a dependency app (Microsoft's apps), which keep the places they
 //! have, and every order in which a dependency app's subscriber sits among the places of the apps under test (main's order). Entry point: [`by_dependencies`].
+//!
+//! The corpus pins the order itself (corpus-pr2092). The assumption and the whole conflict check below ([`Step`],
+//! [`Moves::conflict`]) only count the passes that rest on it until the corpus bump pins it: that bump deletes them.
 
 use crate::install::Opens;
 use al_sema::lower::Lowered;
 use std::collections::BTreeSet;
 
 /// What one step of a company open did while it ran, as recorded by the session (al-data `AccessLog`, `tables_changed_since`,
-/// al-vm `LeftStamp`), not as its code could reach statically.
+/// al-vm `LeftStamp` and `tx_left_line`), not as its code could reach statically.
 #[derive(Default, Clone)]
 pub(crate) struct Step {
-    /// The tables whose rows changed, and the tables of a filter group 1 it set.
-    pub changed: BTreeSet<u32>,
-    /// The tables it accessed (read or wrote), with `changed`.
-    pub accessed: BTreeSet<u32>,
-    /// It read the whole store, or the last used row version, which every write to any table moves: every table counts as
-    /// accessed.
-    pub whole_store: bool,
     /// The SingleInstance codeunits (object index) whose globals it changed, and the ones it called into.
     pub singles_changed: BTreeSet<usize>,
     pub singles_touched: BTreeSet<usize>,
-    /// It changed rows. Every row written draws from the session's one row version counter (al-vm `Session::
-    /// next_row_version`), so the order of two steps that both write shows in the `SystemRowVersion` of their rows, also
-    /// across two tables.
-    pub rows: bool,
+    /// It left the transaction changed: rows written, a lock taken, the transaction type set, a commit or a rollback. The
+    /// company open commits between no two steps, so the next step runs in that transaction, and no reader of it is recorded
+    /// (every record operation reads it).
+    pub left_tx: bool,
     /// It wrote the session's last error (al-vm `Session::last_error_written`), and it read it (`Ctx::last_error`).
     pub error_written: bool,
     pub error_read: bool,
     /// It changed state no reader is recorded for: the session language, WorkDate, the manual event bindings (every raise of
-    /// an event reads them), a number sequence, isolated storage, `Random`, a session field the login image
-    /// writes, the count of rollbacks. Any code reads those.
+    /// an event reads them), a number sequence, isolated storage, `Random`, a filter in filter group 1, a session field the
+    /// login image writes, the count of rollbacks. Any code reads those.
     pub state: bool,
 }
 
 impl Step {
-    /// The order of the two can change what either did or left: one changes what the other accessed (the whole store counts
-    /// as everything), one writes the last error the other reads or writes too, or both draw row versions.
+    /// The order of the two can change what either did or left: one left the transaction changed, one changes a
+    /// SingleInstance codeunit the other calls into, or one writes the last error the other reads or writes too.
     fn meets(&self, other: &Self) -> bool {
         let sees = |changed: &Self, seen: &Self| {
-            (seen.whole_store && !changed.changed.is_empty())
-                || !changed.changed.is_disjoint(&seen.accessed)
-                || !changed.singles_changed.is_disjoint(&seen.singles_touched)
+            !changed.singles_changed.is_disjoint(&seen.singles_touched)
                 || (changed.error_written && (seen.error_read || seen.error_written))
         };
-        (self.rows && other.rows) || sees(self, other) || sees(other, self)
+        self.left_tx || other.left_tx || sees(self, other) || sees(other, self)
     }
 }
 
@@ -60,15 +54,12 @@ impl Step {
 /// order the steps run (every step of an open, the two events one after the other). Every step is recorded while it runs once
 /// a pair crossed ([`Moves::follows`]).
 ///
-/// Why the sets of the one order that ran decide whether the order shows at all: two crossed steps A and B commute when
-/// neither's accessed tables and called SingleInstance codeunits meet the other's changes. If B accessed nothing A changed, B
-/// does the same in the order where it runs first (its reads see what they saw before, as A's changes are not among them),
-/// and A then runs on what B left, which B's changes did not touch, as A accessed nothing B changed. So everything the two
-/// leave is the same in either order, and the order by codeunit id is reached from the order that ran by swapping two
-/// neighbors of a crossed pair at a time, each swap between two steps that commute. The session's last error is one more
-/// such value: two steps commute on it unless one writes it and the other reads or writes it. A step that changed state no reader is
-/// recorded for ([`Step::state`]), two steps that both draw row versions ([`Step::rows`]), and a step that is not a
-/// subscriber (the raise of System Application's login, whose run may be a replay), count as a conflict: never silence.
+/// Why what the one order that ran did decides whether the order shows at all: two crossed steps A and B commute when neither
+/// left the transaction changed ([`Step::left_tx`], so neither wrote a row) and neither changed what the other reads of the
+/// other state: a SingleInstance codeunit, the last error. Each then does the same in either order, and the order by codeunit
+/// id is reached from the order that ran by swapping two neighbors of a crossed pair at a time, each swap between two steps
+/// that commute. A step that changed state no reader is recorded for ([`Step::state`]), and a step that is not a subscriber
+/// (the raise of System Application's login, whose run may be a replay), count as a conflict: never silence.
 ///
 /// Why they do not decide what a conflict can show: a step of a conflicting pair can do in the other order what it did not
 /// do in this one (write another table, bind a subscriber a later step's event reaches), and no set recorded here holds that.

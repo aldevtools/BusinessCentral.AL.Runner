@@ -260,7 +260,7 @@ pub struct MemStore {
     /// While set, the tables whose access is watched and the first one that was read or written ([`MemStore::watch`]).
     /// Shared by the clones of the store, so a snapshot, a restore or a rollback does not lose it.
     watch: Option<std::rc::Rc<std::cell::RefCell<Watch>>>,
-    /// While set, every table accessed and the other state noted ([`MemStore::access_log_begin`]); shared by the clones of the
+    /// While set, the last-error reads and the other state noted ([`MemStore::access_log_begin`]); shared by the clones of the
     /// store like the watch.
     access_log: Option<std::rc::Rc<std::cell::RefCell<access_log::AccessLog>>>,
     /// How many reads and writes of a table the store took ([`MemStore::accesses`], [`MemStore::writes`]). Shared by the
@@ -1100,7 +1100,6 @@ impl MemStore {
     /// Notes an access to table `object` for the watch and the count of [`MemStore::accesses`].
     fn seen(&self, object: u32) {
         self.counts.accesses.set(self.counts.accesses.get() + 1);
-        self.log_access(object);
         if let Some(w) = &self.watch {
             let mut w = w.borrow_mut();
             if w.tables.contains(&object) {
@@ -1122,7 +1121,6 @@ impl MemStore {
     /// Notes an access to every watched table (a read of the whole store).
     fn seen_all(&self) {
         self.counts.accesses.set(self.counts.accesses.get() + 1);
-        self.log_whole_store();
         if let Some(w) = &self.watch {
             let mut w = w.borrow_mut();
             if w.hit.is_none() {

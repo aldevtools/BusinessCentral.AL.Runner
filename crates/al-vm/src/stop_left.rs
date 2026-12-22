@@ -231,6 +231,67 @@ impl crate::Session {
         ))
     }
 
+    /// What code can leave of the transaction for the code after it, as the debug format writes it: the open transaction
+    /// ([`Session::open_tx_line_but_reads`]), its ends and type ([`Session::tx_ends_line`]), whether a write call started it
+    /// (a read call that started it is left out: it takes no lock, writes nothing and sets no type), the lock timeout, the rollbacks, whether a write is pending and the rows the test codeunit holds. Two equal lines around code
+    /// tell that the code left the transaction as it was (al-testrun `open_order_apps.rs`). Every field of `TxState` is named:
+    /// a new one does not compile here until it is decided.
+    pub fn tx_left_line(&self) -> String {
+        let crate::state::TxState {
+            phase,
+            lock_timeout,
+            lock_timeout_duration,
+            commit_counter,
+            rolled_back,
+            rollback_unpinned,
+            runner_tx_rolled_back,
+            // `tx_ends_line`.
+            transaction_type: _,
+            type_origin: _,
+            committed_row_version: _,
+            ended: _,
+            last_commit_wrote: _,
+            // `open_tx_line_but_reads`.
+            open: _,
+            // Describe writes and ends the lines above already tell apart.
+            write_counts: _,
+            followed: _,
+            last_commit: _,
+            rollback_kind: _,
+            // Set by the test runner between tests, never by a step.
+            test_ended: _,
+            // Depths, stacks and flags of the calls running: back at rest when a step ends.
+            tx_world: _,
+            commit_behavior: _,
+            failed_sql_rename: _,
+            insert_from_al: _,
+            insert_from_import: _,
+            rename_from_al: _,
+            get_from_al: _,
+            write_of_al: _,
+            deferred_by: _,
+            queue_pending: _,
+            queue_counted: _,
+            deferred_raised: _,
+            immediate_errors: _,
+            try_depth: _,
+            assert_frames: _,
+            used_tries: _,
+            set_aside_tries: _,
+            guarded_runs: _,
+            guarded_bodies: _,
+            xp_export_try_world: _,
+        } = &self.tx;
+        let rest = crate::state_render::content(&(
+            *phase == crate::transactions::TxPhase::Write,
+            (lock_timeout, lock_timeout_duration),
+            (commit_counter, rolled_back, rollback_unpinned, runner_tx_rolled_back),
+            self.store.has_uncommitted(),
+            self.row_locks.held(),
+        ));
+        format!("{}{}{rest}", self.open_tx_line_but_reads(), self.tx_ends_line())
+    }
+
     /// [`Session::code_left`] after a set-back of stopped Company Triggers: the session fields by
     /// [`Session::left_by_stop`], which puts the noted isolated storage keys and the count of bound instances back.
     pub fn left_by_stopped_code(&mut self, before: BeforeCode) -> CodeLeft {

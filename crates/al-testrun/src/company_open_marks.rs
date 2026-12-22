@@ -45,6 +45,8 @@ pub(crate) struct StepStart {
     counter: u64,
     /// The unstamped lines of the session ([`Session::unstamped_lines`]).
     unstamped: Vec<String>,
+    /// The transaction state of the session ([`Session::tx_left_line`]).
+    tx: String,
     /// The place the step runs at when the run records it as a [`Step`].
     place: Option<usize>,
 }
@@ -85,6 +87,11 @@ impl Followed {
                 } else {
                     Vec::new()
                 },
+                tx: if place.is_some() {
+                    session.tx_left_line()
+                } else {
+                    String::new()
+                },
                 place,
             }
         })
@@ -107,20 +114,16 @@ impl Followed {
         if let Some(place) = start.place {
             let log = session.store_mut().access_log_end();
             let mut step = Step {
-                changed: tables.iter().chain(&group1).copied().collect(),
-                accessed: log.tables,
-                whole_store: log.whole_store,
                 singles_changed: (change.singles.iter())
                     .filter(|&(&o, globals)| log.other.contains(&o) || !only_secret_texts(session, o, globals))
                     .map(|(&o, _)| o)
                     .collect(),
                 singles_touched: log.other,
-                rows: !tables.is_empty(),
+                left_tx: !tables.is_empty() || start.tx != session.tx_left_line(),
                 error_written: session.last_error_written(),
                 error_read: log.last_error_read,
-                state: unfollowed || bindings || start.unstamped != session.unstamped_lines(),
+                state: unfollowed || bindings || !group1.is_empty() || start.unstamped != session.unstamped_lines(),
             };
-            step.accessed.extend(step.changed.iter().copied());
             step.singles_touched.extend(step.singles_changed.iter().copied());
             if self.steps.len() <= place {
                 self.steps.resize(place + 1, Step::default());

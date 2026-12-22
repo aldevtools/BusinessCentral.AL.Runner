@@ -191,26 +191,20 @@ fn two_crossed_steps_that_both_write_rows_mark_every_test() {
     assert!(marked(marks));
 }
 
-/// A crossed step that reads the last used row version while the other writes a row: the value it reads is the other one
-/// than by codeunit id.
-#[test]
-fn a_crossed_step_that_reads_the_last_used_row_version_meets_one_that_writes() {
-    let a = format!("{LOG} {READER} {}", sub(50990, "A", "OnCompanyOpen"));
-    let b = step(50920, "B", "V: BigInteger;", "V := Database.LastUsedRowVersion();");
-    assert!(marked(opened(&[("A", &[], &a, true), ("B", &[0], &b, true)]).1));
-}
-
-/// Steps that share nothing (one writes a table of its own, the other reads its own table and writes nothing; no
-/// SingleInstance codeunit between them) run in dependency order too, but the two orders leave the same: no mark.
+/// Steps that leave nothing for one another (each reads a table of its own, neither writes; no SingleInstance codeunit
+/// between them) run in dependency order too, but the two orders leave the same: no mark.
 #[test]
 fn steps_that_share_nothing_carry_no_mark() {
-    let a = format!("{LOG} {READER} {}", sub(50990, "A", "OnCompanyOpen"));
+    let a = format!(
+        "{LOG} {READER} {}",
+        step(50990, "A", "S: Record Seen;", "if S.IsEmpty() then;")
+    );
     let b = format!(
         "{OTHER_LOG} {}",
         step(50920, "B", "U: Record SeenToo;", "if U.IsEmpty() then;")
     );
     let (log, marks) = opened(&[("A", &[], &a, true), ("B", &[0], &b, true)]);
-    assert_eq!(log, "A;");
+    assert_eq!(log, "");
     assert!(!marked(marks));
 }
 
@@ -263,7 +257,6 @@ fn step(id: u32, name: &str, vars: &str, body: &str) -> String {
 
 const SINGLE: &str = "codeunit 50905 Single { SingleInstance = true; var N: Integer; procedure Set(V: Integer) begin N := V; end; procedure Get(): Integer begin exit(N); end; }";
 const TRIG: &str = "table 50903 Trig { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }";
-const SUB: &str = "codeunit 50904 TrigSub { [EventSubscriber(ObjectType::Table, Database::Trig, 'OnAfterInsertEvent', '', false, false)] local procedure H() var S: Record Seen; begin if S.IsEmpty() then; end; }";
 
 /// A subscriber `id` of OnCompanyOpenCompleted that does nothing.
 fn completed(id: u32, name: &str) -> String {
@@ -301,26 +294,6 @@ fn a_dependency_apps_subscriber_outside_the_places_does_not_stop_the_order() {
     assert_eq!(order, ["A 50990", "B 50920", "D 50999"]);
 }
 
-/// B reads table Seen through a RecordRef.
-#[test]
-fn a_step_that_opens_a_recordref_conflicts() {
-    assert!(b_reads_seen_by(
-        "",
-        "R: RecordRef;",
-        "R.Open(50900); if R.IsEmpty() then;"
-    ));
-}
-
-/// B's insert into table Trig raises a subscriber that reads Seen: what a step's subscribers access counts.
-#[test]
-fn a_step_whose_subscriber_reads_what_the_other_wrote_conflicts() {
-    assert!(b_reads_seen_by(
-        &format!("{TRIG} {SUB}"),
-        "L: Record Trig temporary;",
-        "L.Id := 1; L.Insert();"
-    ));
-}
-
 /// A sets a SingleInstance codeunit's global; B's table subscriber reads it: the singles of B's subscribers count.
 #[test]
 fn a_step_whose_subscriber_reaches_the_others_singleinstance_codeunit_conflicts() {
@@ -331,7 +304,7 @@ fn a_step_whose_subscriber_reaches_the_others_singleinstance_codeunit_conflicts(
     let sub_single = "codeunit 50904 TrigSub { [EventSubscriber(ObjectType::Table, Database::Trig, 'OnAfterInsertEvent', '', false, false)] local procedure H() var S: Codeunit Single; begin if S.Get() = 0 then; end; }";
     let b = format!(
         "{TRIG} {sub_single} {}",
-        step(50920, "B", "L: Record Trig;", "L.Id := 1; L.Insert();")
+        step(50920, "B", "L: Record Trig temporary;", "L.Id := 1; L.Insert();")
     );
     let (_, marks) = opened(&[("A", &[], &a, true), ("B", &[0], &b, true)]);
     assert!(marked(marks));
@@ -353,114 +326,30 @@ fn two_steps_that_reach_one_singleinstance_codeunit_conflict() {
 /// no table carries, so the pair shares nothing else: every test carries the mark.
 #[test]
 fn a_crossed_step_that_kept_its_place_and_set_work_date_marks_every_test() {
-    let a = format!("{LOG} {READER} {}", sub(50990, "A", "OnCompanyOpen"));
+    let a = format!("{LOG} {READER} {}", step(50990, "A", "", ""));
     let b = step(50950, "B", "", "WorkDate(DMY2Date(1, 1, 2030));");
-    let c = sub_in(50910, "C", "OnCompanyOpen", "Seen");
+    let c = step(50910, "C", "", "");
     let (_, _, global) = opened_with(&[("A", &[], &a, true), ("B", &[0], &b, true), ("C", &[1], &c, true)]);
     assert!(global.has(Assumption::CompanyOpenOrderAcrossApps));
 }
 
-/// The same chain where no step sets such state and only one writes rows: no mark.
+/// A filter in filter group 1 applies to every later access to its table, and no reader of it is recorded.
+#[test]
+fn a_crossed_step_that_sets_a_group_1_filter_marks_every_test() {
+    let a = format!("{LOG} {}", step(50990, "A", "", ""));
+    let b = step(50920, "B", "L: Record Seen;", "L.FilterGroup(1); L.SetRange(Id, 1);");
+    let (_, _, global) = opened_with(&[("A", &[], &a, true), ("B", &[0], &b, true)]);
+    assert!(global.has(Assumption::CompanyOpenOrderAcrossApps));
+}
+
+/// The same chain where no step sets such state or leaves the transaction changed: no mark.
 #[test]
 fn a_crossed_step_that_changes_no_such_state_marks_no_test_of_every_test() {
-    let a = format!("{LOG} {READER} {}", sub(50990, "A", "OnCompanyOpen"));
+    let a = format!("{LOG} {READER} {}", step(50990, "A", "", ""));
     let b = step(50950, "B", "", "");
     let c = step(50910, "C", "", "");
     let (_, _, global) = opened_with(&[("A", &[], &a, true), ("B", &[0], &b, true), ("C", &[1], &c, true)]);
     assert!(!global.has(Assumption::CompanyOpenOrderAcrossApps));
-}
-
-/// A (50990, the app lower in the chain) inserts into Seen. B (50920) runs `body` with `vars` and writes no row of the
-/// database (a route that needs an insert takes a temporary record), so the two draw no row versions against each other
-/// and the only thing they share is what `body` reads of Seen, through the route under test. `extra`: more objects of B's
-/// app. Whether every test carries the mark.
-fn b_reads_seen_by(extra: &str, vars: &str, body: &str) -> bool {
-    let a = format!("{LOG} {READER} {}", sub(50990, "A", "OnCompanyOpen"));
-    let b = format!("{OTHER_LOG} {extra} {}", step(50920, "B", vars, body));
-    marked(opened(&[("A", &[], &a, true), ("B", &[0], &b, true)]).1)
-}
-
-/// The OnInsert trigger of a table B inserts into reads Seen.
-#[test]
-fn a_table_trigger_that_reads_what_the_other_wrote_conflicts() {
-    let t = "table 50910 TrigR { fields { field(1; Id; Integer) { } field(2; N; Integer) { } } keys { key(PK; Id) { } } trigger OnInsert() var S: Record Seen; begin N := S.Count(); end; }";
-    assert!(b_reads_seen_by(
-        t,
-        "T: Record TrigR temporary;",
-        "T.Id := 1; T.Insert(true);"
-    ));
-}
-
-/// B reads Seen through a Query.
-#[test]
-fn a_query_that_reads_what_the_other_wrote_conflicts() {
-    let q = "query 50911 SeenQ { elements { dataitem(S; Seen) { column(Id; Id) { } } } }";
-    assert!(b_reads_seen_by(
-        q,
-        "Q: Query SeenQ;",
-        "Q.Open(); while Q.Read() do; Q.Close();"
-    ));
-}
-
-/// B reads Seen through an element of a record array.
-#[test]
-fn a_record_array_that_reads_what_the_other_wrote_conflicts() {
-    assert!(b_reads_seen_by(
-        "",
-        "R: array[2] of Record Seen;",
-        "if R[2].IsEmpty() then;"
-    ));
-}
-
-const RUNS: &str = "codeunit 50912 RunsSeen { trigger OnRun() var S: Record Seen; begin if S.IsEmpty() then; end; }";
-
-/// B runs a codeunit by its name; the OnRun of it reads Seen.
-#[test]
-fn a_codeunit_run_by_name_that_reads_what_the_other_wrote_conflicts() {
-    assert!(b_reads_seen_by(RUNS, "", "Codeunit.Run(Codeunit::RunsSeen);"));
-}
-
-/// B runs a codeunit by an id in a variable.
-#[test]
-fn a_codeunit_run_by_an_id_in_a_variable_that_reads_what_the_other_wrote_conflicts() {
-    assert!(b_reads_seen_by(RUNS, "Id: Integer;", "Id := 50912; Codeunit.Run(Id);"));
-}
-
-/// B reads Seen through a record held in an element of an array of Variant.
-#[test]
-fn an_array_of_variant_that_holds_a_record_conflicts() {
-    assert!(b_reads_seen_by(
-        "",
-        "V: array[2] of Variant; S: Record Seen; R: Record Seen;",
-        "V[1] := S; R := V[1]; if R.IsEmpty() then;"
-    ));
-}
-
-/// B reads Seen through a record held in a List of [Variant].
-#[test]
-fn a_list_of_variant_that_holds_a_record_conflicts() {
-    assert!(b_reads_seen_by(
-        "",
-        "L: List of [Variant]; S: Record Seen; R: Record Seen;",
-        "L.Add(S); R := L.Get(1); if R.IsEmpty() then;"
-    ));
-}
-
-/// B reads a flow field of another table that counts Seen.
-#[test]
-fn a_flowfield_that_counts_what_the_other_wrote_conflicts() {
-    let t = "table 50913 Flow { fields { field(1; Id; Integer) { } field(2; C; Integer) { FieldClass = FlowField; CalcFormula = count(Seen); } } keys { key(PK; Id) { } } }";
-    assert!(b_reads_seen_by(
-        t,
-        "F: Record Flow temporary;",
-        "F.Id := 1; F.Insert(); F.CalcFields(C);"
-    ));
-}
-
-/// B does not touch Seen at all and writes no row: no conflict however it runs.
-#[test]
-fn a_step_that_reads_nothing_the_other_wrote_does_not_conflict() {
-    assert!(!b_reads_seen_by("", "U: Record SeenToo;", "if U.IsEmpty() then;"));
 }
 
 /// Whether two crossed steps that run `a_body` and `b_body` mark every test, with a TryFunction `Fails.Try` beside them.
@@ -597,9 +486,9 @@ fn a_transaction_type_one_step_sets_and_the_other_reads_or_writes_under_marks_ev
     assert!(transaction_crossed(set, "U.Id := 1; U.Insert();"));
 }
 
-/// A step that writes rows and one that neither asks for the transaction nor touches the table: both orders leave the same.
+/// The rule reads no reader: a step that writes rows conflicts with every other step of a crossed pair.
 #[test]
-fn a_step_that_never_asks_for_the_transaction_marks_no_test_beside_one_that_writes() {
-    assert!(!transaction_crossed("L.Id := 1; L.Insert();", "M.Set(1);"));
-    assert!(!transaction_crossed("L.Id := 1; L.Insert();", "if U.IsEmpty() then;"));
+fn a_crossed_step_that_writes_rows_marks_every_test_beside_any_step() {
+    assert!(transaction_crossed("L.Id := 1; L.Insert();", "M.Set(1);"));
+    assert!(transaction_crossed("", "U.Id := 1; U.Insert();"));
 }

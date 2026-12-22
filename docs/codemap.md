@@ -167,7 +167,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `lib.rs`: The Store trait and table definitions. Entry: `Store`.
 - `memory.rs`: In-memory store on persistent maps. Entry: `MemStore`.
 - `memory/` (11 files): Parts of `MemStore`; each file's `//!` header says what it owns.
-- `memory/access_log.rs`: The log of tables and other state one company-open step touched while it ran, fed by `MemStore::seen`. Entry: `MemStore::access_log_begin`.
+- `memory/access_log.rs`: The log of the last-error reads and other state one company-open step noted while it ran. Entry: `MemStore::access_log_begin`.
 
 ### al-deps
 
