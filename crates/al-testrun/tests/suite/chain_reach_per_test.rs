@@ -38,10 +38,9 @@ codeunit 60230 "Mixed"
 {
     Subtype = Test;
     [Test] procedure A_NoCall() begin end;
-    [Test] procedure B_OwnSequence()
+    [Test] procedure B_SharedSequence()
     begin
-        NumberSequence.Insert('OWN');
-        if NumberSequence.Next('OWN') <> 0 then Error('own');
+        if NumberSequence.Exists('SHARED') then;
     end;
     [Test] procedure C_NoCall() begin end;
 }
@@ -90,7 +89,7 @@ fn a_codeunit_after_a_refused_chain_member_runs_the_tests_before_its_first_seque
     };
     assert!(passed("A_NoCall"), "a test that calls no sequence runs");
     assert!(
-        !passed("B_OwnSequence"),
+        !passed("B_SharedSequence"),
         "a test that reads a sequence after the refused ones is not run"
     );
     assert!(

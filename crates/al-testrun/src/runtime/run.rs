@@ -1738,7 +1738,8 @@ fn carry_disabled(
     // Isolated storage and number sequences carry over as well; who reads them later is followed only for the
     // sequences of `disabled_unpinned`.
     let storage = super::carry_after::widen_if_partial(partial, session.storage_set_differ(&start));
-    let unpinned = super::numbers_taken::disabled_unpinned(session, &start, partial, &storage);
+    let followed = !partial && !runner_disabled;
+    let unpinned = super::numbers_taken::disabled_unpinned(session, &start, followed, &storage);
     let storage_why = (!storage.is_empty()).then(|| {
         format!(
             "an earlier codeunit under {mode}, {}, changed isolated storage or a number sequence, which every \

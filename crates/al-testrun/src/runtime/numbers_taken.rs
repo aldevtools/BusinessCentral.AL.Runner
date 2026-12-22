@@ -135,17 +135,18 @@ fn left_after_tests(
 }
 
 /// What of `changed`, the stores a codeunit under Disabled isolation changed since `start`, a later codeunit does not
-/// find as BC leaves it. Everything such a codeunit wrote persists, so a sequence it only inserted or took numbers from
-/// holds that in the next codeunit (corpus:"SQFI Cross F"/Z_Cross reads what "SQFI Setup F", Disabled, made). Left
-/// out: isolated storage, a Restart or a Delete, and all of it when the codeunit did not run whole (`partial`).
+/// find as BC leaves it. `followed`: the codeunit declares `RequiredTestIsolation = Disabled` (not a runner's
+/// `TestIsolation = Disabled`) and ran whole. Then a sequence it only inserted or took numbers from holds that in the
+/// next codeunit (corpus:"SQFI Cross F"/Z_Cross reads what "SQFI Setup F" made). Isolated storage, a Restart and a
+/// Delete stay as they are.
 pub(super) fn disabled_unpinned(
     session: &al_vm::Session,
     start: &al_vm::Baseline,
-    partial: bool,
+    followed: bool,
     changed: &al_vm::StorageSet,
 ) -> al_vm::StorageSet {
     let mut unpinned = changed.clone();
-    if !partial {
+    if followed {
         let names = session.sequences_changed_otherwise(start);
         if names.is_empty() {
             unpinned.kinds = unpinned.kinds.without(al_vm::StorageKind::Sequences);
