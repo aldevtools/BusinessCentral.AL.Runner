@@ -28,7 +28,9 @@ use al_builtins::describe::Describe;
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{Buffer, FieldSet, RowCacheRequest, Value};
-use al_data::{Store, TableDef};
+use al_data::TableDef;
+
+use crate::partial_gone::LateLoadError;
 
 fn positions(args: &[Value]) -> Result<Vec<usize>, Signal> {
     let mut out: Vec<usize> = Vec::new();
@@ -98,6 +100,12 @@ fn in_hand(have: &FieldSet, assigned: &[usize], fetched: Option<&Vec<Value>>, p:
             (v, Some(f)) => !v.identical(f),
             (_, None) => true,
         })
+}
+
+/// The fields at `names`, as the errors of a late load list them.
+pub(crate) fn field_names(t: &TableDef, names: &[usize]) -> String {
+    let names: Vec<&str> = names.iter().map(|&p| t.fields[p].name.as_str()).collect();
+    names.join(", ")
 }
 
 /// Whether the record holds field `p`, so that a read of it loads nothing from the row (`load_missing_fields_of`).
@@ -323,7 +331,7 @@ impl Session {
     /// (`key_after_next_loaded_Name` Yes, `_Qty` No). A row that is gone, a key changed since the fetch, and a field whose
     /// state is unsure and whose value differs from the row's are not pinned.
     pub(crate) fn load_missing_fields(&mut self, rec: &Rec, read: Option<usize>) -> Result<(), Signal> {
-        self.load_missing_fields_of(rec, read, None)
+        self.load_missing_fields_of(rec, read, None).map(|_| ())
     }
 
     /// A read of field `p`, which is not loaded, of a partial record whose row another variable deleted: the JustInTimeFieldLoad
@@ -332,11 +340,7 @@ impl Session {
     /// key order with its caption and its Format text, whatever was loaded (PG_Composite_*, PG_TypedKey_*).
     pub(crate) fn jit_row_gone(&self, t: &TableDef, fields: &[Value], names: &[usize]) -> Result<Signal, Signal> {
         let key = self.identification(t, fields)?;
-        let list = names
-            .iter()
-            .map(|&p| t.fields[p].name.as_str())
-            .collect::<Vec<_>>()
-            .join(", ");
+        let list = field_names(t, names);
         Ok(crate::transactions::al_error_code(
             &format!(
                 "JIT loading of field(s): '{list}' failed for table: '{}' identification values: '{key}'",
@@ -347,8 +351,13 @@ impl Session {
     }
 
     /// `load_missing_fields`, for the fields at `only` alone when it is given: they join the loaded fields and the others stay
-    /// as they are (`Record.LoadFields` on a partial record).
-    fn load_missing_fields_of(&mut self, rec: &Rec, read: Option<usize>, only: Option<&[usize]>) -> Result<(), Signal> {
+    /// as they are (`Record.LoadFields` on a partial record). False when `LoadFields` found no row to load from.
+    fn load_missing_fields_of(
+        &mut self,
+        rec: &Rec,
+        read: Option<usize>,
+        only: Option<&[usize]>,
+    ) -> Result<bool, Signal> {
         let (have, unsure, assigned, held, fetched) = {
             let r = rec.borrow();
             match &r.load.buffer {
@@ -359,14 +368,14 @@ impl Session {
                     b.row.clone(),
                     b.fetched.0.clone(),
                 ),
-                _ => return Ok(()),
+                _ => return Ok(true),
             }
         };
         let Some(fetched) = fetched else {
             return unsupported("a load of the missing fields of a partial record whose fetched row is not known");
         };
         if read.is_some_and(|p| have.contains(p)) {
-            return Ok(());
+            return Ok(true);
         }
         self.refuse_load_of_replayed(&fetched)?;
         let t = self.table(rec)?;
@@ -380,13 +389,17 @@ impl Session {
         } else {
             Self::sql_key(rec, &t, &fields)
         };
-        let cx = self.cx.clone();
-        self.note_row_code_read();
         self.note_field_load(rec);
-        let stored = self
-            .store_for(rec)?
-            .get(&cx, &t, &pk)
-            .map_err(|e| Signal::unsupported(format!("{e}")))?;
+        // A read and `LoadFields` name what they load; a Modify has its own check of the row version (corpus PR 2461, LateLoad_Modify_*).
+        let names: Vec<usize> = match (read, only) {
+            (Some(p), _) => vec![p],
+            (None, Some(o)) => (0..t.fields.len())
+                .filter(|p| o.contains(p) && !in_hand(&have, &assigned, Some(&fetched), *p, &fields[*p]))
+                .filter(|&p| !matches!(fields[p], Value::Blob(_)))
+                .collect(),
+            (None, None) => Vec::new(),
+        };
+        let stored = self.late_load_row(rec, &t, &pk)?;
         let Some(stored) = stored else {
             if key_changed {
                 return unsupported(
@@ -396,20 +409,31 @@ impl Session {
             if let Some(p) = read {
                 return Err(self.jit_row_gone(&t, &fields, &[p]).unwrap_or_else(|e| e));
             }
-            // LoadFields on a row that is gone raises nothing and loads nothing (P170JitLoadGone.al:689-711
-            // PG_LoadFieldsStatement_AfterGone, :713 _TwoFields_).
+            // `LoadFields` on a row that is gone: with its result used it raises nothing, loads nothing and is false
+            // (corpus:"LT PG Jit Load Gone"/PG_LoadFieldsStatement_AfterGone, corpus:"LT PG Jit Load Gone"/PG_LoadFieldsStatement_TwoFields_AfterGone; the value: corpus PR 2461, K1 to K3 and K8);
+            // as a statement it raises, in a TryFunction too (corpus PR 2461, F1 to F3).
             if only.is_some() {
-                return Ok(());
+                if names.is_empty() {
+                    return Ok(true);
+                }
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LateLoadRecordCompany);
+                if self.ret_used {
+                    return Ok(false);
+                }
+                return Err(self.jit_row_gone(&t, &fields, &names).unwrap_or_else(|e| e));
             }
             return unsupported("a load of the missing fields of a partial record whose row is gone (not pinned)");
         };
         // A Time a database column holds past the day loads as 00:00:00 (`sqltime::read_back`).
         let mut stored = stored;
         crate::sqltime::read_back(&mut stored);
-        if let Some(p) = read {
-            if let Some(e) = self.jit_inconsistent_read(&t, &fields, &stored, p)? {
-                return Err(e);
+        if let Some(LateLoadError::Inconsistent { error, pinned }) =
+            self.late_load_error(&t, (&fields, Some(&fetched)), Some(&stored), &names)?
+        {
+            if read.is_none() || !pinned {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LateLoadRecordCompany);
             }
+            return Err(error);
         }
         let mut merged = fields;
         for p in 0..t.fields.len() {
@@ -460,7 +484,7 @@ impl Session {
         if let Some(p) = read {
             r.load.list.add([p]);
         }
-        Ok(())
+        Ok(true)
     }
 
     pub(crate) fn load_fields_op(
@@ -637,8 +661,8 @@ impl Session {
         };
         match partial {
             Some(true) => {
-                self.load_missing_fields_of(rec, None, Some(&wanted))?;
-                return Ok(Value::Boolean(true));
+                let loaded = self.load_missing_fields_of(rec, None, Some(&wanted))?;
+                return Ok(Value::Boolean(loaded));
             }
             Some(false) => {
                 return unsupported(

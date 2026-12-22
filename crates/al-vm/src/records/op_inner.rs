@@ -1006,7 +1006,7 @@ impl Session {
                 if self.is_tenant_media(&t) && !rec.borrow().temporary && !self.tenant_media_stored_key(&t, rec)? {
                     return self.delete_tenant_media(&t, rec, run);
                 }
-                if !rec.borrow().temporary {
+                if !rec.borrow().temporary && self.write_late_load(rec, method)? {
                     self.load_missing_fields(rec, None)?;
                 }
                 self.delete_one(&cx, &t, rec, run)
@@ -1836,7 +1836,7 @@ impl Session {
                 if !rec.borrow().temporary && field.on_validate.is_none() {
                     let (before, after) = self.ext_validate_order(&t, field)?;
                     if before.is_empty() && after.is_empty() {
-                        self.validate_jit_gone(rec, pos)?;
+                        self.validate_late_load(rec, pos)?;
                     }
                 }
                 // A FlowField (corpus:"LT DI FW Write Tests"): flowfields.rs `validate_flowfield` raises or refuses
@@ -1911,7 +1911,7 @@ impl Session {
                 let old_key = Self::sql_key(rec, &t, &rec.borrow().fields);
                 self.note_bulk_write(rec, &t, crate::state::TxWriteKind::Other, &old_key);
                 if !rec.borrow().temporary {
-                    self.rename_jit_gone(rec)?;
+                    self.write_late_load(rec, method)?;
                 }
                 // Fields that relate to this table follow the rename; a temporary record has none.
                 let refs = if rec.borrow().temporary {
