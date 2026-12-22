@@ -109,7 +109,9 @@ impl Session {
         match new {
             UPDATE | SNAPSHOT => Err(cannot_change_type(from, new)),
             TRANSACTION_TYPE_UPDATE_NO_LOCKS | BROWSE | REPORT => Ok(()),
-            _ => unsupported(format!("Database.CurrentTransactionType set to ordinal {new} after a LockTable")),
+            _ => unsupported(format!(
+                "Database.CurrentTransactionType set to ordinal {new} after a LockTable"
+            )),
         }
     }
 

@@ -265,7 +265,12 @@ fn a_set_of_another_type_after_a_dependency_apps_lock_or_write_is_as_after_a_wri
         ("Browse", "set UpdateNoLocks"),
         ("Report", "set UpdateNoLocks"),
     ];
-    let a = step(50990, "A", "L: Record Seen;", "L.Id := 1; L.E := 'A'; L.Insert(); Commit(); L.LockTable();");
+    let a = step(
+        50990,
+        "A",
+        "L: Record Seen;",
+        "L.Id := 1; L.E := 'A'; L.Insert(); Commit(); L.LockTable();",
+    );
     let a_write = a.replace("L.LockTable();", INSERT);
     for (ty, answer) in cells {
         let b = format!(
