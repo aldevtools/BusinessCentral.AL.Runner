@@ -296,6 +296,7 @@ impl Session {
         self.served_part_read(st);
         Self::end_deferred_host_reread(st, call, method.method());
         self.refuse_after_pinned_end(st, call, None)?;
+        self.call_on_held(st, call)?;
         Self::note_kept_view_touch(st, call);
         self.validate_view_call(st, call, None, args)?;
         self.refuse_off_factbox_row(st, call, None)?;
@@ -403,6 +404,7 @@ impl Session {
         Self::end_deferred_host_reread(st, call, method.method());
         let scan = self.begin_saved_scan(st, call, method.method(), &c.target);
         self.refuse_after_pinned_end(st, call, Some(&c.target))?;
+        self.call_on_held(st, call)?;
         Self::note_kept_view_touch(st, call);
         self.validate_view_call(st, call, Some(&c.target), args)?;
         let control = match c.target {

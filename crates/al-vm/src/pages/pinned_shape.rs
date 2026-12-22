@@ -1178,7 +1178,7 @@ const TRACE_ENTRY_TABLE: &[&str] = &[
 /// call it are the corpus cases of the issue 11008 (PGORLogH.Codeunit.al:540, OpenNewTempOnOpenPageRow.al:348,
 /// PGR7820Log.Codeunit.al:146, ListValidateViewReads.al:443, LTFBLog.Codeunit.al:136 at corpus b9d177abd), which have the same
 /// asserts as the private log they replaced.
-pub(super) fn trace_log_routine(engine: &crate::Engine, callee: usize, routine: usize, page_tables: &[usize]) -> bool {
+pub(crate) fn trace_log_routine(engine: &crate::Engine, callee: usize, routine: usize, page_tables: &[usize]) -> bool {
     let program = &engine.program;
     let o = &program.objects[callee];
     let Some(r) = o.routines.get(routine) else {

@@ -15,6 +15,17 @@ impl Session {
 
     /// The `TestFilter.*` methods on the page `st`.
     pub(super) fn test_filter_op(&mut self, method: PageMethod, st: &St, args: &mut [Value]) -> Result<Value, Signal> {
+        let number_read = (method == PageMethod::SetFilter)
+            .then(|| self.card_number_read_shape(st, args))
+            .flatten();
+        let result = self.test_filter_op_inner(method, st, args);
+        if let (Some(pos), Ok(_)) = (number_read, &result) {
+            self.card_number_read_arm(st, pos);
+        }
+        result
+    }
+
+    fn test_filter_op_inner(&mut self, method: PageMethod, st: &St, args: &mut [Value]) -> Result<Value, Signal> {
         if !self.has_source(st) {
             return unsupported("TestFilter on a page without a source table");
         }
@@ -47,6 +58,13 @@ impl Session {
                     return unsupported(
                         "TestFilter.GetFilter on a page whose OnOpenPage left FilterGroup(-1) filters (not pinned)",
                     );
+                }
+                if let Some(t) = self.card_landed_flag_number_read(st, pos, first.as_ref()) {
+                    return Ok(Value::Text(t.into()));
+                }
+                // A filter on a Boolean, Option or Enum field of the measured routes reads as its number (`filter_reading.rs`).
+                if let Some(t) = first.as_ref().and_then(|f| self.filter_reading_text(st, &table, f)) {
+                    return Ok(Value::Text(t.into()));
                 }
                 use al_builtins::filter::FilterExpr;
                 use al_builtins::value::RtType;
@@ -151,7 +169,20 @@ impl Session {
                     Some(Value::Text(t) | Value::Code(t)) => t.clone(),
                     other => return unsupported(format!("TestFilter.SetFilter with {}", other.describe())),
                 };
+                self.note_card_set_filter(st, pos);
                 let ty = table.fields[pos].ty.clone();
+                // An Option field with an OptionCaption reads the captions the test client shows; a member's name applies
+                // nothing (`filter_reading.rs`).
+                let option_text = self.filter_reading_option_text(st, &table, pos, &text);
+                if matches!(option_text, Some(super::filter_reading::OptionText::NotApplied)) {
+                    return Ok(Value::Null);
+                }
+                // `yes` on a Boolean field without a filter applies nothing (`filter_reading.rs`).
+                if matches!(ty, al_builtins::value::RtType::Boolean)
+                    && self.filter_reading_bool_text(st, &rec, pos, &text) == Some(true)
+                {
+                    return Ok(Value::Null);
+                }
                 // `Filter.SetFilter(Active, 'true')` and `'false'` on a Boolean field change nothing the handler of a modal list sees: the rows
                 // stay as the record handed to RunModal left them (corpus:"LT MLK Tests":
                 // P157_HandlerSetFilter_NoRecFilters, _WithTwoKeyFilters, _MatchesNothing, _NonKeyRecFilter). Whether it is the Boolean
@@ -167,6 +198,8 @@ impl Session {
                 if text.trim().is_empty() {
                     rec.borrow_mut().filters.retain(|f| !(f.field == pos && f.group == 0));
                     st.borrow_mut().note_test_filter(pos, None);
+                    let now = rec.borrow().filter_generation.get();
+                    self.filter_reading_test_set(st, &table, pos, super::filter_reading::TestSetStep::Clear, now);
                     self.filter_changed(st, true)?;
                     return Ok(Value::Null);
                 }
@@ -179,19 +212,29 @@ impl Session {
                     return Ok(Value::Null);
                 }
                 self.relation_field_no_page_filter(&rec, pos, self.field_page_open(st))?;
-                let expr = self
-                    .parse_filter_text(&text, &ty)
-                    .map_err(|e| Signal::unsupported(format!("TestFilter.SetFilter: {e}")))?;
+                let expr = match option_text {
+                    Some(super::filter_reading::OptionText::Filter(expr)) => expr,
+                    _ => self
+                        .parse_filter_text(&text, &ty)
+                        .map_err(|e| Signal::unsupported(format!("TestFilter.SetFilter: {e}")))?,
+                };
                 // The user filter is group 0, whatever group OnOpenPage left active; setting a
                 // field's filter again replaces the group-0 one.
                 let page_view_kept = crate::consistent_marks::page_view_group0_kept(&rec);
+                let generation_now = rec.borrow().filter_generation.get();
                 {
                     // In place when there is one: group 0 keeps its place ahead of the groups the
                     // page wrote after it (corpus the file header of corpus:"Test TestFilter Filter Groups").
                     let mut r = rec.borrow_mut();
                     st.borrow_mut()
                         .note_test_filter(pos, Some((text.to_string(), expr.clone())));
-                    match r.filters.iter().position(|f| f.field == pos && f.group == 0) {
+                    let at = r.filters.iter().position(|f| f.field == pos && f.group == 0);
+                    let step = super::filter_reading::TestSetStep::Set {
+                        replaced: at.is_some(),
+                        expr: &expr,
+                    };
+                    self.filter_reading_test_set(st, &table, pos, step, generation_now);
+                    match at {
                         Some(i) => r.filters[i].expr = expr,
                         None => r.filters.push(FieldFilter {
                             typed_equal_ends: false,
@@ -295,7 +338,10 @@ impl Session {
             // value on it (corpus:"LT FltNew Lands On New Line": OpenNew_*, OpenEdit_EmptyTable_*,
             // OpenEdit_FilterToEmptyResult_*, OpenEdit_FilterOnNonKeyField_*).
             let new_mode = st.borrow().mode == PageMode::New && self.has_source(st);
-            if new_mode || (st.borrow().new_line && self.is_list(st)) {
+            // A list whose landing held the error of OnNewRecord stands on the blank record and lands no second time
+            // (corpus PR 2401, BRY cells *_ErrorText_FilterFirst).
+            let held = st.borrow().no_row() == super::blank_record::NoRow::Held;
+            if new_mode || (st.borrow().new_line && self.is_list(st) && !held) {
                 if new_mode {
                     self.start_draft(st, false)?;
                     // The blank line of a list is read twice here too (corpus:"LT FltNew Lands On New Line":
@@ -340,7 +386,7 @@ impl Session {
     }
 }
 
-fn field_arg(args: &[Value], i: usize) -> Result<usize, Signal> {
+pub(super) fn field_arg(args: &[Value], i: usize) -> Result<usize, Signal> {
     match args.get(i) {
         Some(Value::Integer(p)) => Ok(*p as usize),
         other => unsupported(format!("TestFilter field argument {}", other.describe())),
