@@ -602,7 +602,7 @@ impl Walk<'_> {
             Expr::QueryColumn { query, .. } => self.expr(query, at, inst),
             // `[RunOnClient]` bookkeeping calls nothing (al_ir `DotNetOp::ClientNull`, `ClientAssign`).
             Expr::DotNet {
-                op: al_ir::DotNetOp::ClientNull | al_ir::DotNetOp::ClientAssign,
+                op: al_ir::DotNetOp::ClientNull | al_ir::DotNetOp::ClientAssign | al_ir::DotNetOp::MockParamAssign,
                 receiver,
                 args,
                 ..

@@ -25,6 +25,41 @@ use std::collections::BTreeSet;
 /// The tables a carry left rows in, for `Unit::leak`.
 pub(super) type Leak = Option<Arc<BTreeSet<u32>>>;
 
+/// What of a run after a carry is refused ([`After::refused`]).
+pub(super) enum Refused<'a> {
+    /// Every test, for this reason.
+    All(&'a String),
+    /// The test at this index of the run's outcomes and every test after it, for this reason.
+    From(usize, &'a String),
+}
+
+impl<'a> Refused<'a> {
+    /// The reason.
+    pub(super) fn why(&self) -> &'a String {
+        match self {
+            Refused::All(why) | Refused::From(_, why) => why,
+        }
+    }
+
+    /// `by_test` with a reason that holds for the whole run: every test is refused, with the text of what the run read when
+    /// it read something (as before the per test refusal), else the whole run's.
+    pub(super) fn with_whole(by_test: Option<Refused<'a>>, whole: Option<&'a String>) -> Option<Refused<'a>> {
+        match whole {
+            None => by_test,
+            Some(whole) => Some(Refused::All(by_test.map_or(whole, |b| b.why()))),
+        }
+    }
+
+    /// Refuses these tests of `done`.
+    pub(super) fn apply(&self, done: &mut [(String, crate::Outcome)]) {
+        let first = match self {
+            Refused::All(_) => 0,
+            Refused::From(first, _) => *first,
+        };
+        super::corpus::refuse_from(done, first, self.why());
+    }
+}
+
 /// A codeunit that comes after the chain member that left a carry (with what the members before it left): what of the
 /// carry its run looks at and why that can be refused.
 pub(super) struct After<'c> {
@@ -79,9 +114,7 @@ impl<'c> After<'c> {
     /// Whether run `r` made a call that read what `set` holds: a NumberSequence call reads only the sequence it names, an
     /// IsolatedStorage call the isolated storage (`al_vm::StorageSet::read_by`).
     fn read_by(&self, set: &al_vm::StorageSet, r: &UnitResult) -> bool {
-        r.result
-            .as_ref()
-            .is_ok_and(|done| set.read_by(done.5.storage_calls, &done.5.sequence_calls, &done.5.isolated_calls))
+        r.result.as_ref().is_ok_and(|done| done.5.calls.read(set))
     }
 
     /// Whether run `r` read what the carry left: a table it left rows in, or the storage it changed.
@@ -91,18 +124,58 @@ impl<'c> After<'c> {
 
     /// Why what run `r` of a chain member found is refused: the storage the carry changed is not followed (when the run
     /// read it), or what the carry left is not known (when the run read that storage or a table whose rows are not
-    /// known).
+    /// known). The run as a whole: [`After::refused`] is the per test one.
     pub(super) fn refusal(&self, r: &UnitResult) -> Option<&String> {
+        match r.result.as_ref() {
+            Ok(done) => self.why(&done.5.calls, &done.5.leak_hits),
+            Err(_) => self.why(&Default::default(), &Default::default()),
+        }
+    }
+
+    /// Why what a stretch of a run that made `calls` and read the tables `tables` of the carry found is refused ([`After::refusal`]).
+    fn why(&self, calls: &al_vm::StorageCalls, tables: &BTreeSet<u32>) -> Option<&String> {
         // The reason covers only what the link that gave it changed (`Carried::unpinned`); a run that read what another link
         // changed, pinned, has no reason of its own, and a link that did not pass has set its own (`Carried::storage_why`).
-        if (self.storage_by_reach && self.read_storage(r)) || self.read_by(&self.unpinned, r) {
+        let by_reach = self.storage_by_reach && !self.storage.is_empty();
+        if by_reach || calls.read(&self.unpinned) {
             return self.storage_why.as_ref().or(self.unfinished.as_ref());
         }
-        let read_unknown = r
-            .result
-            .as_ref()
-            .is_ok_and(|done| done.5.leak_hits.iter().any(|t| self.unknown.contains(t)));
-        if read_unknown { self.unfinished.as_ref() } else { None }
+        if tables.iter().any(|t| self.unknown.contains(t)) {
+            self.unfinished.as_ref()
+        } else {
+            None
+        }
+    }
+
+    /// What of run `r` of a chain member is refused ([`After::refusal`], per test): a run that read what the carry left
+    /// before its first test (its OnRun) is refused whole. Otherwise each test is judged by what it read itself
+    /// (`Scratch::per_test`), and a test that comes after a refused one in the same run is refused with it: what the
+    /// refused test left of tables, single instances and globals is not BC's, and an earlier test of a run that ran
+    /// from the carry as main did gives later tests only what it wrote. A run without per test reads (it did not end)
+    /// is judged whole, and so are the calls no test owns (`PerTest::note_loose`). A named call reads only the key it names
+    /// (corpus:"LT AC IsoStorage IsoLevel"/AC_IsoGet_DataScope_Text, session-system/ACIsolatedStorageIsolation.al:51-52 and :72:
+    /// the Get of the key ac_missing, which the test never set, finds nothing); a test that makes no call reads none.
+    pub(super) fn refused(&self, r: &UnitResult) -> Option<Refused<'_>> {
+        let Ok(done) = r.result.as_ref() else {
+            return self.refusal(r).map(Refused::All);
+        };
+        let per_test = &done.5.per_test;
+        if let Some(why) = self.why(&per_test.before().calls, &per_test.before().tables) {
+            return Some(Refused::All(why));
+        }
+        let first = done.0.iter().position(|(name, _)| {
+            per_test
+                .tests()
+                .iter()
+                .any(|(n, reads)| n == name && self.why(&reads.calls, &reads.tables).is_some())
+        })?;
+        let (name, _) = &done.0[first];
+        let why = per_test
+            .tests()
+            .iter()
+            .find(|(n, _)| n == name)
+            .and_then(|(_, reads)| self.why(&reads.calls, &reads.tables));
+        why.map(|why| Refused::From(first, why))
     }
 
     /// Marks the tests of run `r` when it read what the carry left ([`After::read`]) and a test of a member ran after a
@@ -123,9 +196,16 @@ impl<'c> After<'c> {
 
     /// [`After::refusal`] for a codeunit outside the chain whose run `r` read what the carry left; such a codeunit with
     /// handlers is refused after a hub member too ([`handlers_unpinned`]).
-    pub(super) fn outside_refusal(&self, r: &UnitResult) -> Option<&String> {
-        self.refusal(r)
-            .or_else(|| self.handlers.as_ref().filter(|_| !self.served))
+    pub(super) fn outside_refusal(&self, r: &UnitResult) -> Option<Refused<'_>> {
+        Refused::with_whole(self.refused(r), self.outside_whole(r))
+    }
+
+    /// The refusals of a codeunit outside the chain that hold for its whole run: handlers after a hub member
+    /// ([`handlers_unpinned`]), a table other than the login's ([`After::login_only`]).
+    fn outside_whole(&self, r: &UnitResult) -> Option<&String> {
+        self.handlers
+            .as_ref()
+            .filter(|_| !self.served)
             .or_else(|| self.login_only(r))
     }
 
@@ -200,9 +280,9 @@ pub(super) fn leak(carry: Option<&Carried>) -> Leak {
     carry.map(|c| Arc::new(c.tables.clone()))
 }
 
-/// Why a codeunit outside the chain with handlers is refused after a member on the TestRunnerHub (`leg` 0): BC's CI
-/// runs a codeunit with handlers through another runner than the TestRunnerHub (the file header of corpus:"LT QU Codeunit A"), so whether
-/// it runs before or after the member is not pinned.
+/// Why a codeunit outside the chain with handlers is refused after a member on the TestRunnerHub
+/// (`leg` 0): the CI runs it through another runner than the TestRunnerHub (the file header of corpus:"LT QU Codeunit A"), so
+/// whether it runs before or after the member is not pinned.
 fn handlers_unpinned(lowered: &Lowered, oi: usize, leg: u8) -> Option<String> {
     (leg == 0 && has_handlers(lowered, oi)).then(|| HANDLERS_UNPINNED.to_string())
 }
@@ -297,7 +377,7 @@ mod tests {
     /// a carry left.
     fn run(oi: usize, storage_calls: StorageKinds, read: Option<u32>) -> UnitResult {
         let mut s = Scratch::new(crate::host::RunClock::At(0));
-        s.storage_calls = storage_calls;
+        s.calls.kinds = storage_calls;
         s.leak_hits.extend(read);
         UnitResult {
             si: 0,
@@ -429,6 +509,95 @@ mod tests {
         assert!(!refused(StorageKinds::NONE, StorageKinds::ALL), "nothing changed");
     }
 
+    /// A finished run of codeunit `oi` whose tests `tests` ran in this order and made the calls given; `before` is what
+    /// its OnRun made. Every test passed.
+    fn run_of(oi: usize, before: al_vm::StorageCalls, tests: &[(&str, al_vm::StorageCalls)]) -> UnitResult {
+        let mut r = run(oi, StorageKinds::NONE, None);
+        if let Ok(done) = r.result.as_mut() {
+            done.5.per_test.note_before(super::super::test_reads::Reads {
+                calls: before,
+                tables: Default::default(),
+            });
+            for (name, calls) in tests {
+                done.0.push((name.to_string(), Outcome::Pass));
+                done.5.per_test.note_test(
+                    name,
+                    super::super::test_reads::Reads {
+                        calls: calls.clone(),
+                        tables: Default::default(),
+                    },
+                );
+            }
+        }
+        r
+    }
+
+    /// The codeunit's tests are refused one by one: a test that made no call that reads what the carry left, and runs
+    /// before the first test that did, passes; the first reader and every test after it is not run (what the reader left
+    /// of tables and globals is not BC's); a read in OnRun refuses all. The tests are the shape of
+    /// corpus:"PA Misc Contracts" (TestProbeSessionMiscContracts.al:547 IsolatedStorage_Behaviour reads isolated storage,
+    /// the tests before it call nothing) after the probe LT SRB D9 (open probe, not pinned yet; al-runner issue 10496).
+    #[test]
+    fn a_codeunit_after_a_carry_is_refused_from_its_first_reading_test_on() {
+        let (engine, l) = compiled();
+        let o = oi(&l, "Nothing");
+        let mut carry = Carried::nothing();
+        carry.storage = al_vm::StorageSet {
+            kinds: StorageKinds::only(StorageKind::Sequences),
+            seq: al_vm::SeqScope::Keys([("CRONUS".to_string(), "A".to_string())].into()),
+            iso: Default::default(),
+        };
+        carry.unpinned = carry.storage.clone();
+        carry.storage_why = Some("why".into());
+        let after = After::new(&engine, &l, &carry, o, 1);
+        let seq = |name: &str| al_vm::StorageCalls {
+            kinds: StorageKinds::only(StorageKind::Sequences),
+            sequences: [("CRONUS".to_string(), name.to_string())].into(),
+            isolated: Default::default(),
+        };
+        let none = || al_vm::StorageCalls::default();
+        let outcomes = |mut r: UnitResult| -> Vec<bool> {
+            let refused = after.refused(&r);
+            let Ok(done) = r.result.as_mut() else {
+                panic!("a finished run")
+            };
+            if let Some(refused) = refused {
+                refused.apply(&mut done.0);
+            }
+            done.0.iter().map(|(_, o)| matches!(o, Outcome::Pass)).collect()
+        };
+        let reads_a = run_of(
+            o,
+            none(),
+            &[("T1", none()), ("T2", seq("A")), ("T3", none()), ("T4", seq("B"))],
+        );
+        assert_eq!(
+            outcomes(reads_a),
+            [true, false, false, false],
+            "T2 reads A: it and the tests after it"
+        );
+        let reads_b = run_of(o, none(), &[("T1", none()), ("T2", seq("B")), ("T3", none())]);
+        assert_eq!(
+            outcomes(reads_b),
+            [true, true, true],
+            "no test reads a sequence the carry changed"
+        );
+        let no_call = run_of(o, none(), &[("T1", none()), ("T2", none())]);
+        assert_eq!(outcomes(no_call), [true, true], "no call at all");
+        let onrun = run_of(o, seq("A"), &[("T1", none()), ("T2", none())]);
+        assert_eq!(outcomes(onrun), [false, false], "OnRun reads A: every test");
+        // The calls no test owns (the cases a data-driven source lists, the handlers after the last test) reach every test.
+        let mut loose = run_of(o, none(), &[("T1", none()), ("T2", none())]);
+        if let Ok(done) = loose.result.as_mut() {
+            done.5.per_test.note_loose(&seq("A"));
+        }
+        assert_eq!(
+            outcomes(loose),
+            [false, false],
+            "a call no test owns reads A: every test"
+        );
+    }
+
     /// The carry changed named sequences: a later run is refused only when its calls named one of them (corpus
     /// SeqCompanyBoundaryFunction.al:4508 "SQFI Setup F P" creates SQFI-F* only; a call on another name sees what a
     /// fresh store holds). A company-specific name of another company is another sequence.
@@ -449,7 +618,7 @@ mod tests {
         let refused = |calls: &[(&str, &str)]| {
             let mut r = run(o, StorageKinds::only(StorageKind::Sequences), None);
             if let Ok(done) = r.result.as_mut() {
-                done.5.sequence_calls = calls.iter().map(|(c, n)| key(c, n)).collect();
+                done.5.calls.sequences = calls.iter().map(|(c, n)| key(c, n)).collect();
             }
             after.refusal(&r).is_some()
         };
@@ -482,7 +651,7 @@ mod tests {
         let refused = |calls: al_vm::IsoScope| {
             let mut r = run(o, StorageKinds::only(StorageKind::IsolatedStorage), None);
             if let Ok(done) = r.result.as_mut() {
-                done.5.isolated_calls = calls;
+                done.5.calls.isolated = calls;
             }
             after.refusal(&r).is_some()
         };

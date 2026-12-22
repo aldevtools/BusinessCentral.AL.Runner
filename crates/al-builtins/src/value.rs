@@ -649,6 +649,32 @@ impl std::fmt::Debug for TempId {
     }
 }
 
+/// Names the last write of a record's filters by AL code: [`FilterGeneration::bump`] gives it a value no other write of any
+/// record has had, and a copy of the record carries it. A page reads whether its filters are still the ones a measured writer
+/// put there by comparing it (al-vm `pages/filter_reading.rs`). Runtime bookkeeping AL cannot see: it is no part of the
+/// record's Debug text, which `untouched_temp` and the login's `left_fp` compare, so a login that sets and resets a filter
+/// leaves the record as declared.
+#[derive(Clone, Copy, Default)]
+pub struct FilterGeneration(u32);
+
+impl FilterGeneration {
+    /// Marks a write of the filters: a value never given before.
+    pub fn bump(&mut self) {
+        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+        self.0 = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    pub fn get(self) -> u32 {
+        self.0
+    }
+}
+
+impl std::fmt::Debug for FilterGeneration {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("-")
+    }
+}
+
 /// Everything a record variable carries.
 #[derive(Debug, Clone)]
 pub struct RecordState {
@@ -670,6 +696,10 @@ pub struct RecordState {
     /// Field values in the table's field order.
     pub fields: crate::record_fields::Fields,
     pub filters: crate::filter_set::FilterSet,
+    /// Counts the record methods that write the filters (`SetRange`, `SetFilter`, `Reset`, `SetView`, `CopyFilter`,
+    /// `CopyFilters`, `FilterGroup`, `Copy`), bumped by al-vm `record_op`. A page compares it around code it does not measure to
+    /// tell a filter write from none, also when the new filter equals the old one (`pages.rs` `page_call`).
+    pub filter_generation: FilterGeneration,
     /// Copies of the filters in `filters` that a measured setter set on a Decimal field whose SQL column cuts their values
     /// (al-vm `decimal_column::measured_setter`): a read compares such a filter cut only while the identical filter is here.
     /// `SetRange` and `SetFilter` drop the entry of their field and group; every copy of the record copies it with `filters`.
@@ -1006,6 +1036,7 @@ impl VersionEntry {
             source: Rc::new(source),
             via: VersionVia::Own,
             failed_inserts: 0,
+            failed_insert_hook: DatabaseHookEffect::Unmeasured,
             failed_insert_before_copy: false,
             deleted: false,
             fields_replaced: false,
@@ -1020,6 +1051,7 @@ impl VersionEntry {
             source: Rc::clone(&h.source),
             via: h.via.then(via),
             failed_inserts: 0,
+            failed_insert_hook: DatabaseHookEffect::Unmeasured,
             failed_insert_before_copy: h.failed_insert_before_copy || h.failed_inserts > 0,
             deleted: h.deleted,
             fields_replaced: h.fields_replaced,
@@ -1035,8 +1067,15 @@ impl VersionEntry {
     }
 }
 
-/// One copy's hold of a [`VersionSource`]. The source is what the read or write stamped and every copy shares it; the
-/// rest is the copy's own.
+/// What the failed Insert or the following Modify observed in its database callback.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DatabaseHookEffect {
+    Unmeasured,
+    Unchanged,
+    OneReadOrFilter,
+}
+
+/// The shared version source and the facts that belong to this particular copy.
 #[derive(Debug, Clone)]
 pub struct HeldVersion {
     pub source: Rc<VersionSource>,
@@ -1044,6 +1083,8 @@ pub struct HeldVersion {
     pub via: VersionVia,
     /// The guarded Inserts of this copy at this version that answered false.
     pub failed_inserts: u32,
+    /// The effect observed across the duplicate Insert database callback.
+    pub failed_insert_hook: DatabaseHookEffect,
     /// A copy this copy was made from, directly or through other copies, had a guarded Insert at this version that
     /// answered false before the copy ([`HeldVersion::failed_inserts`] counts only this copy's own).
     pub failed_insert_before_copy: bool,
@@ -1085,8 +1126,14 @@ pub struct VersionSource {
 pub enum VersionHow {
     /// `Get`.
     Get,
-    /// FindFirst, FindLast, FindSet, Find or Next.
+    /// A Find or Next that does not carry the specific FindSet provenance below.
     Find,
+    /// An argument-free FindSet on a forward scan.
+    FindSet,
+    /// The first argument-free Next on that same FindSet buffer, in the same transaction.
+    FindSetNext,
+    /// A forward Next in a FindSet loop after the previous row's target was modified.
+    FindSetNextAfterModify,
     /// `GetBySystemId`.
     GetBySystemId,
     /// Another read: one through a RecordRef, any other load.
@@ -1342,6 +1389,12 @@ impl DirtyBase {
 }
 
 impl RecordState {
+    /// Takes the record's filters off as a write of them (`Page.SetSelectionFilter` into a record, Rec of a list page included).
+    pub fn clear_filters(&mut self) {
+        self.filters.clear();
+        self.filter_generation.bump();
+    }
+
     /// How many of the record's own copies of its fields hold Blob buffer `b` at position `pos`: the fields and the snapshots
     /// IsDirty, RecordRef.IsDirty and Modify compare with (`is_dirty_base`, `dirty_base`, `last_modify`).
     pub fn blob_copies_of(&self, pos: usize, b: &crate::stream::BlobRef) -> usize {

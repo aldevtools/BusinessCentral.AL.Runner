@@ -194,6 +194,8 @@ pub(crate) struct TxLocks {
     pub(crate) locking_reads: Vec<crate::records::LockingReadNote>,
     /// How many database reads (record methods that read a table that is not temporary) ran since the last Commit or rollback.
     pub(crate) db_reads: u32,
+    /// The one read seen while classifying a failed-Insert database callback, absent outside that callback.
+    pub(crate) failed_insert_hook_get: Option<crate::stale_own_modify::HookGet>,
     /// A read under UpdLock or RepeatableRead whose effect on the write transaction is not pinned ran since the last Commit
     /// (a FindFirst, FindSet, FindLast or another Find under an isolation set in an earlier transaction): `lock_unpinned`
     /// then refuses IsInWriteTransaction. Without it, the pinned reads that set `lock_unpinned` open no write transaction.
@@ -532,6 +534,8 @@ pub(crate) struct TxWrite {
     pub(crate) bulk: Option<BulkEnd>,
     /// The write ran through a RecordRef (`Session::through_recordref`).
     pub(crate) through_recordref: bool,
+    /// Source row version of a measured failed-Insert Modify with database hooks.
+    pub(crate) failed_insert_source_version: Option<i64>,
     /// The record facts of a bulk Record write (`Session::note_bulk_write`); all false for other writes.
     pub(crate) bulk_shape: BulkShape,
     /// A single-row Insert or Modify, or a DeleteAll, of a Record: the variable that wrote and its RunTrigger argument. `None`
@@ -657,6 +661,10 @@ pub(crate) struct PageClients {
     /// Open TestPages in a state whose end of scope is not pinned (what BC saves when the variable goes away): a routine
     /// whose local holds the last reference to one is refused when it returns.
     pub(crate) scope_unpinned: Vec<Rc<RefCell<crate::pages::PageState>>>,
+    /// The single instances of the measured self-filled part's log codeunit that an open of the part on a host with no row
+    /// wrote into without being served: their entries lack what BC read there for as long as they live
+    /// (`pages/open/self_filled_part.rs`). They move with the instances to a later session (`take_single_instances`).
+    pub(crate) self_filled_unserved: Vec<std::rc::Weak<RefCell<crate::Instance>>>,
     /// A page background task worker is running: its parameters and the result it set.
     pub(crate) bg_worker: Option<pages::BgWorker>,
     /// The test session's last error as a worker's end gave it back, when the worker had set one of its own: until the first
@@ -744,6 +752,9 @@ pub(crate) struct PageClients {
     pub(crate) trigger_kinds: Vec<crate::pages::PageTrigger>,
     /// How many pages opened in the session; each open takes the next id (`consistent_marks/page_view.rs`).
     pub(crate) page_opens: u64,
+    /// The page objects with parts whose open reached the parts' read in this session, with whether every such open was the
+    /// test's OpenView (`pages/part_find_again_at_open.rs`).
+    pub(crate) host_objects_opened: std::collections::HashMap<u32, bool>,
     /// The calls of AL code BC's client answers while a refilled part with a page extension's OnAfterGetRecord reads
     /// (`pages/watched_calls.rs`); `None` outside such a read.
     pub(crate) watched_calls: Option<crate::pages::watched_calls::WatchedCalls>,
@@ -798,12 +809,12 @@ pub(crate) struct EventState {
     /// Set just before a subscriber is called, taken by its frame: the call is an event subscriber dispatch.
     pub(crate) next_is_subscriber: bool,
     /// Set by `publish` just before the raise: the publisher routine (object, routine) and the answer of
-    /// `Session::raise_arg_var_param` it took from `raise_arg_var_param`, and whether a by-value Record argument is the
+    /// `Session::raise_args` it took from `raise_args`, and whether a by-value Record argument is the
     /// record of a data item handed from its `OnAfterGetRecord` (`Session::own_item_view_handed`); taken by
     /// `raise_to_subscribers` for `Session::event_publisher`.
-    pub(crate) by_value_publisher: Option<(usize, usize, bool, bool)>,
-    /// Set by `finish_call` for a publisher call, taken by `publish`, cleared after the call: `Session::raise_arg_var_param`.
-    pub(crate) raise_arg_var_param: bool,
+    pub(crate) by_value_publisher: Option<(usize, usize, crate::records::RaiseArgs, bool)>,
+    /// Set by `finish_call` for a publisher call, taken by `publish`, cleared after the call: `Session::raise_args`.
+    pub(crate) raise_args: crate::records::RaiseArgs,
     /// Set just before a subscriber is called, taken by its frame (`records::ByValueCall`), cleared after the call: per
     /// subscriber parameter, what `Session::event_args` says of it.
     pub(crate) next_event_args: Vec<crate::records::EventArg>,
@@ -961,6 +972,9 @@ pub(crate) struct ReportState {
     /// The run failed on a DataItemTableView `const(0D)` (`report_prepare`): a SaveAs whose answer is used keeps that error
     /// as the last error (corpus:"LT CJ Dataset Tests"/ZeroDateView_ConstZeroDate_SaveAsXml).
     pub(crate) zero_date_view_failed: bool,
+    /// What the failed column source of the run left (`reports/column_source_error.rs`), taken by the `save_trigger_error` of the
+    /// SaveAs whose run set it.
+    pub(crate) column_error: ColumnError,
     pub(crate) report_executed: Vec<std::rc::Weak<RefCell<Instance>>>,
     /// The parameters string of the `Execute` about to run (taken by `report_body`).
     pub(crate) execute_parameters: Option<String>,
@@ -1121,6 +1135,17 @@ pub(crate) struct RunningReport {
     /// The run entered a transaction world of a TransactionType = Update report: its writes run in that world's
     /// transaction, whatever the session's type (record/TxTypeUpdateReport.al TxU13 to TxU15 of corpus pull request 1488).
     pub(crate) update_world: bool,
+}
+
+/// The error a failed report column source left in the run of a SaveAs (`ReportState::column_error`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum ColumnError {
+    #[default]
+    None,
+    /// Wrapped as "The SourceExpr for report control '<column>' is not valid. ..." (code ReportSourceExpression).
+    Wrapped,
+    /// An operator error of the column's arguments on a BC major that leaves it as it is (code AL:DivideByZero or AL:Overflow).
+    Unwrapped,
 }
 
 /// How a running report body was started (`report_preview_pinned`).
@@ -1316,6 +1341,7 @@ impl OpenTx {
                     isolation_lock_tables,
                     locking_reads,
                     db_reads,
+                    failed_insert_hook_get,
                     locking_read_tx_unpinned,
                     recordref_locks,
                 },
@@ -1346,6 +1372,7 @@ impl OpenTx {
             && isolation_lock_tables.is_empty()
             && locking_reads.is_empty()
             && *db_reads == 0
+            && failed_insert_hook_get.is_none()
             && !locking_read_tx_unpinned
             && recordref_locks.is_empty()
     }

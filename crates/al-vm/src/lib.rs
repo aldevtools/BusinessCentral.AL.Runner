@@ -8,7 +8,7 @@
 use al_builtins::describe::Describe;
 use al_builtins::native::{AlError, Signal};
 use al_builtins::ops;
-use al_builtins::value::{Instance, RecordState, RtType, Value};
+use al_builtins::value::{Instance, RecordState, RtType, Value, VersionHow};
 use al_ir as ir;
 
 /// A media object a Modify or Delete removed from Tenant Media, kept so a rollback can put it back; with the set and the
@@ -52,11 +52,11 @@ pub use native_rows::TriggersAsked;
 pub use raise_watch::{AskChangers, RaiseChanges, WatchNotes};
 pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, SequenceStart};
 pub use single_unmeasured::MarkedUses;
-pub use storage_kind::{IsoScope, SeqScope, StorageKind, StorageKinds, StorageSet};
+pub use storage_kind::{IsoScope, SeqScope, StorageCalls, StorageKind, StorageKinds, StorageSet};
 mod storage_checkpoint;
 pub use autoinc::AutoIncrementCounters;
 pub use pages::{FunctionRunner, PageValuesCheckpoint};
-pub use storage_checkpoint::{StorageCheckpoint, TestEnd, Unkept};
+pub use storage_checkpoint::{StorageCheckpoint, TestEnd, Unkept, UnkeptSequence};
 mod capture;
 mod ctx;
 mod debug;
@@ -65,8 +65,9 @@ mod interp;
 mod isolated_storage_reads;
 pub use baseline::{Baseline, NotShared, SharedBaseline, SkippedInstall};
 pub use capture::{
-    AssignedField, CaptureConfig, Captured, ClosedBy, FieldChange, FieldValue, LoopRecord, MAX_RECORD_EVENTS,
-    MAX_RECORDS, MessageRecord, RecordEvents, Rendered, TxEndBy, TxEndEvent, TxEndOp, ValueRecord, WriteEvent,
+    AssignedField, CaptureConfig, Captured, ClosedBy, FieldChange, FieldValue, LoadEvent, LoopRecord,
+    MAX_RECORD_EVENTS, MAX_RECORDS, MessageRecord, RecordEvents, Rendered, TxEndBy, TxEndEvent, TxEndOp, ValueRecord,
+    WriteEvent,
 };
 pub(crate) use ctx::base_slot_missing;
 pub use debug::{DebugFrame, DebugHook, DebugView, Resume};
@@ -90,6 +91,7 @@ mod caller_writes;
 mod callstack;
 mod caught_errors;
 mod clear_all_page_ext;
+mod clear_all_reset;
 mod clear_shared_codeunit;
 mod code_storage_check;
 mod column_formatter;
@@ -211,6 +213,7 @@ mod temp_blob_share;
 mod tenant_layout_cfg;
 mod tenant_layouts;
 mod tenant_set_delete;
+mod test_object;
 mod test_rows;
 mod test_runner_host;
 mod testdata;
@@ -315,7 +318,7 @@ pub struct Engine {
     pub(crate) field_facts: Arc<[Vec<ir::FieldFacts>]>,
     /// Per table object, the positions of the fields `RecordRef.FieldCount` and `FieldIndex` enumerate, in their order
     /// (`refs.rs` `enumerable_fields`), worked out on first use: they depend on the program alone (al-runner issue 5911).
-    pub(crate) enumerable_fields: Arc<[std::sync::OnceLock<Box<[usize]>>]>,
+    pub(crate) enumerable_fields: Arc<[std::sync::OnceLock<refs::FieldOrder>]>,
     /// Names this engine among all those the process built: state shared between sessions of one engine is keyed by it.
     pub uid: u64,
     /// The lookups of `platform::objects::Catalog` by object name and id, built on the first ask. The program is shared
@@ -466,6 +469,8 @@ pub(crate) struct RoutineFacts {
     /// A `var` Decimal parameter of a routine that is no trigger (`var_decimal_field::may_bind_decimal_fields`,
     /// `Frame::decimal_fields`).
     pub var_decimals: bool,
+    /// A DotNet parameter passed by reference: a call hands the frame how each one is bound (`dotnet/mock_param.rs`).
+    pub dotnet_refs: bool,
 }
 
 fn routine_facts(r: &ir::Routine, publisher: bool) -> RoutineFacts {
@@ -493,6 +498,7 @@ fn routine_facts(r: &ir::Routine, publisher: bool) -> RoutineFacts {
     f.var_codeunits = !publisher
         && (r.locals.iter().zip(&r.by_var).take(r.params)).any(|(l, v)| *v && matches!(l.ty, RtType::Codeunit(_)));
     f.var_decimals = var_decimal_field::may_bind_decimal_fields(r);
+    f.dotnet_refs = dotnet::mock_param::has_dotnet_ref_param(r);
     f.option_hops = !publisher && crate::var_option::has_var_option_param(r, false);
     f.option_carries = crate::var_option::has_var_option_param(r, true);
     f
@@ -944,6 +950,8 @@ pub struct Session {
     pub(crate) call_stack: Vec<CallFrame>,
     /// The object whose routine raised the last AL error that left a routine (the innermost frame of its call stack).
     pub(crate) error_raised_in: Option<usize>,
+    /// `error_raised_in` before that error (`faultsite.rs`).
+    raised_before: Option<usize>,
     /// The test runner's frames below a test, in `Callstack` form (`callstack.rs`); empty outside a test run.
     pub(crate) runner_frames: String,
     /// `faultsite.rs`: whether to record where errors and refusals leave from, and the last one.
@@ -1147,7 +1155,8 @@ pub struct Session {
     /// the caller writes its `var` arguments back before it handles the error. Each call site clears it before its call
     /// (interp.rs), so it takes only what its own routine left; see caught_errors.rs.
     pub(crate) error_finals: Option<Vec<Value>>,
-    /// The scalar globals passed by `var` to a procedure call that is still running. BC passes the argument by reference,
+    /// The scalar globals passed by `var`, and the globals handed to a MockGraphQuery parameter by reference
+    /// (`dotnet/mock_param.rs`), of a procedure call that is still running. BC passes the argument by reference,
     /// the runtime copies it in and back; the two differ only when code reaches the global by its own name while the call
     /// runs. To a procedure of the same instance the callee's parameter aliases the global (`interp::alias_access`,
     /// corpus:"LT QP Var Global Alias"); to another instance such an access is refused. Empty almost always,
@@ -1241,7 +1250,7 @@ pub struct Session {
     /// `unopened_refs.rs` `keyref_unassigned_measured`.
     pub(crate) keyref_receiver_local: bool,
     /// The object index of the test codeunit being run (set by the test runner).
-    pub test_object: Option<usize>,
+    pub(crate) test_object: test_object::TestObject,
     /// The `TestHttpRequestPolicy` of the running test codeunit (`None`: the property is absent).
     pub(crate) http_policy: Option<&'static str>,
     /// A scratch run (`al-runner serve`'s `execute`): the text of every `Message` raised outside a test
@@ -1386,7 +1395,7 @@ pub struct Session {
     pub(crate) sysid_load: bool,
     /// The row `load` is about to read came from `Find`, `FindFirst`, `FindLast` or `FindSet`: its buffer gets the origin a Get
     /// buffer gets (corpus:"LT Y76 Stale Buffers" Y76_Part1_FindFirst_FindLast, Y76_Part1_FindSet_Assign).
-    pub(crate) find_load: bool,
+    pub(crate) find_load: Option<VersionHow>,
     /// The find about to start runs through a RecordRef: its flagged error text has its own rules (`empty_find_origin.rs`).
     pub(crate) find_through_recordref: bool,
     /// A RecordRef method that forwards to the record method of its name is running: that method, and those nested in it,
@@ -1532,7 +1541,7 @@ impl Session {
             ui_caption_translated: Vec::new(),
             get_load: false,
             sysid_load: false,
-            find_load: false,
+            find_load: None,
             find_through_recordref: false,
             through_recordref: false,
             relation_field_no_refs: Default::default(),
@@ -1638,6 +1647,7 @@ impl Session {
             next_call: Default::default(),
             call_stack: Vec::new(),
             error_raised_in: None,
+            raised_before: None,
             runner_frames: String::new(),
             fault_trace: false,
             fault_site_lost: false,
@@ -1701,7 +1711,7 @@ impl Session {
             query_receiver: None,
             keyref_receiver_local: false,
             permissions: None,
-            test_object: None,
+            test_object: Default::default(),
             http_policy: None,
             scratch_messages: None,
             tdd_reached: Default::default(),
@@ -2644,6 +2654,7 @@ impl Session {
             locals,
             aliases,
             var_lens: self.take_var_lens(facts.var_lens),
+            direct_dotnet: self.dotnet.take_direct_params((object, routine)),
             option_hops,
             hand_on_origins,
             option_carried,
@@ -2717,7 +2728,7 @@ impl Session {
         // An error that leaves the routine takes the routine's frame into its call stack.
         if let (Err(Signal::Error(e)), Some(&top)) = (&mut outcome, self.call_stack.last()) {
             if e.call_stack.is_empty() {
-                self.error_raised_in = Some(object);
+                self.raised_before = self.error_raised_in.replace(object);
             }
             self.add_leaving_frame(e, object, top);
         }
@@ -2898,6 +2909,9 @@ pub(crate) struct AliasWatch {
     /// `None`: the callee is of another instance, and reaching the global by its name is refused. `Some(true)`: the
     /// callee's parameter aliases it and holds the value; `Some(false)`: a call the callee made runs, and the global holds it.
     pub(crate) live: Option<bool>,
+    /// The assumption a read or write of the global by its name runs under while the call runs: a MockGraphQuery parameter
+    /// (`dotnet/mock_param.rs`). `None` for the pinned scalars.
+    pub(crate) assumed: Option<al_builtins::assumptions::Assumption>,
 }
 
 struct Frame {
@@ -2912,6 +2926,9 @@ struct Frame {
     /// Per parameter: what `MaxStrLen` of a `var` Text or Code parameter answers, the declared length of the variable or
     /// field the caller passed (set by `finish_call`; `None`: not known, and `MaxStrLen` refuses).
     var_lens: Vec<Option<i32>>,
+    /// Per parameter: how a DotNet parameter passed by reference is bound (set by `finish_call`,
+    /// `dotnet/mock_param.rs`). Empty for a frame no procedure call made.
+    direct_dotnet: Vec<dotnet::mock_param::Bound>,
     /// Per parameter: the caller handed this `var` Option parameter with members a variable the probes measure handing on
     /// to an event publisher with a memberless subscriber (set by `finish_call`, `var_option::option_hops_of`).
     option_hops: Vec<bool>,

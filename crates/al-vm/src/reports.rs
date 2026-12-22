@@ -504,7 +504,7 @@ impl Session {
                         // trigger raises is not pinned and leaves the variable as it is.
                         Err(e) => {
                             if id == ids::REPORT_RUNMODAL_1 && matches!(e, Signal::Error(_)) {
-                                self.report_clear(&inst);
+                                self.report_clear(&inst)?;
                             }
                             Err(e)
                         }
@@ -521,7 +521,7 @@ impl Session {
                 // the run set (corpus:"LT Y40 BRR Tests"/Y40_BareRun_InProcedure, Y40_BareRun_InProcedure, corpus
                 // master ac3499d6: `found=Yes visited=2 userp=No`).
                 if id == ids::REPORT_RUN_1 && !self.report.rebind_after_run && !Rc::ptr_eq(&running, &inst) {
-                    self.report_clear(&inst);
+                    self.report_clear(&inst)?;
                 }
                 if id == ids::REPORT_RUNMODAL_1 && !quit && result.is_ok() {
                     self.report.report_run_modal_done.retain(|w| w.strong_count() > 0);
@@ -1154,18 +1154,6 @@ impl Session {
         fresh
     }
 
-    fn report_clear(&mut self, inst: &Inst) {
-        let object = inst.borrow().object as usize;
-        let fresh = self.instance(object);
-        let globals = std::mem::take(&mut fresh.borrow_mut().globals);
-        inst.borrow_mut().globals = globals;
-        inst.borrow_mut().rerun = true;
-        inst.borrow_mut().exts.clear();
-        self.report
-            .request_captions
-            .retain(|(w, ..)| w.upgrade().is_some_and(|i| !Rc::ptr_eq(&i, inst)));
-    }
-
     // ------------------------------------------------------------------ table views
 
     fn base_item_record(&self, inst: &Inst, item: &ir::ReportItem) -> Result<Rec, Signal> {
@@ -1410,9 +1398,8 @@ impl Session {
         body: impl FnOnce(&mut Self) -> Result<T, Signal>,
     ) -> Result<T, Signal> {
         let began_world = self.no_transaction();
-        self.runner_log_other_step(crate::storage_checkpoint::NotKept::Report);
         self.tx.tx_world += 1;
-        let result = body(self);
+        let result = self.runner_logged_report(body);
         self.tx.tx_world -= 1;
         match result {
             Ok(v) => {
@@ -3483,23 +3470,10 @@ impl Session {
         }
         let routine = c.routine.expect("a column without a routine is unsupported");
         // An error in the source expression is wrapped with the column's name, code ReportSourceExpression
-        // (corpus:"LT QW Tern Column Tests"/QW_TernaryColumn_IntegerOrDecimal, corpus:"LT QW Tern Column Tests"/QW_TernaryColumn_BooleanOptionEnum: a Decimal that does not convert to Integer). Only that
-        // conversion error is pinned; any other error there is refused.
+        // (corpus:"LT QW Tern Column Tests"/QW_TernaryColumn_IntegerOrDecimal, corpus:"LT QW Tern Column Tests"/QW_TernaryColumn_BooleanOptionEnum: a Decimal that does not convert to Integer).
+        // Another kind of error is `column_source_error.rs`'s.
         let (value, _) = match self.call(object, routine, owner.clone(), Vec::new()) {
-            Err(Signal::Error(mut e)) if e.code == "ConversionCast" => {
-                e.message = format!(
-                    "The SourceExpr for report control '{name}' is not valid. The following error occurred: {}",
-                    e.message
-                );
-                e.code = "ReportSourceExpression".into();
-                return Err(Signal::Error(e));
-            }
-            Err(Signal::Error(e)) => {
-                return unsupported(format!(
-                    "report column {}: an error in its source expression ({}): only a conversion error is pinned",
-                    c.name, e.code
-                ));
-            }
+            Err(Signal::Error(e)) => return Err(self.column_source_error(c, &name, e)),
             r => r?,
         };
         let t = self.engine.tables[table].clone();
@@ -3694,6 +3668,7 @@ fn report_numbered(objects: &al_ir::Objects, n: i32) -> Option<usize> {
 mod ignored_output_tests;
 
 mod blob_column;
+mod column_source_error;
 mod dataset_header;
 pub(crate) mod dependency_items;
 use dependency_items::item_anchor;
