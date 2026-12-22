@@ -55,8 +55,8 @@ artifact in the PR body; without it the item is not done. Fix what you find, red
    `cargo test -p <crate>` for each. List them with the result.
 9. **Text.** Comments, PR body, area table and CI claims match the final diff. Citations are corpus `file:line` or an
    assumption id with its open probe PR. Answers are no wider than the pin. Error texts only from the corpus.
-10. **Numbers.** No cap, budget or allowance raised. `--baseline-diff` on BC 27, 28 and 29 with the head binary, after
-    the merge of `origin/main`: the counts.
+10. **Numbers.** No cap, budget or allowance raised. `--baseline-diff` on BC 29 (plus a version the change depends on) with
+    the head binary, after the merge of `origin/main`: the counts.
 11. **No duplicate code** (owner, 2026-11-23). Run the `simplify` skill on the diff. Apply each finding that reuses
     an existing helper, removes a copy or deletes dead code, then rerun the tests of item 8. List each finding and what
     you did with it; one you leave gets its reason. A behavior change is not a simplification: leave it.
@@ -66,9 +66,9 @@ In your report, add one line: "Self-check: items 1-11 in the PR body", and list 
 ## Flow before DONE (owner, 2026-11-21)
 
 Do everything before asking for review: neighbor apps under `tests/neighbors/`, `tools/neighbor-diff.sh`, tests of
-the touched and dependent crates and `al-test-cli`, local `--baseline-diff` on BC 27, 28 and 29 (self-check 10).
+the touched and dependent crates and `al-test-cli`, local `--baseline-diff` on BC 29 (self-check 10).
 CI runs the neighbor apps on BC 29 only. A change that a BC version decides (a version guard, a major-gated table)
-runs them locally with `--bc-version 27 --bc-version 28 --bc-version 29` and pastes the three tables. Push only when these pass
+runs them locally with `--bc-version N` for each version concerned and pastes those tables. Push only when these pass
 locally: every push costs a CI run and CI runners are a bottleneck. Aim for one push, at most a few. Then watch the
 draft CI (`test` and the "neighbor check", about 8 minutes). CI red: you fix and push again. Hand back DONE ("sound,
 ready for review") only when draft CI is green and every self-check item is done. Full CI (corpus) runs on ready and
