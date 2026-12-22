@@ -290,7 +290,7 @@ impl Session {
                     && (!inserted || c.calls_after[0].1 == *key)
             }
         };
-        if !(measured_calls && shape && c.next_after_reach == false) {
+        if !(measured_calls && shape && !c.next_after_reach) {
             return None;
         }
         let (last, now) = (log.last()?, self.data_access());
