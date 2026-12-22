@@ -22,8 +22,8 @@ use al_builtins::value::RtType;
 use al_data::TableDef;
 use al_ir as ir;
 
-use crate::pages::pinned_shape::trace_log_routine;
 use crate::Session;
+use crate::pages::pinned_shape::trace_log_routine;
 
 impl Session {
     /// Whether routine `routine` of table `t` (its own trigger) has the measured trigger body: each statement adds Integer
