@@ -1,0 +1,30 @@
+{
+  "id": "2116342c-04dd-41d6-93f7-7a0c7a811582",
+  "name": "Table Membership and Enum",
+  "publisher": "Neutral Fixtures",
+  "version": "1.0.0.0",
+  "runtime": "16.0",
+  "platform": "27.0.0.0",
+  "dependencies": [
+    {
+      "id": "389a4dc1-9c0f-404d-89eb-6d6787914b39",
+      "name": "Membership Dependency",
+      "publisher": "Neutral Fixtures",
+      "version": "1.0.0.0"
+    }
+  ],
+  "idRanges": [
+    {
+      "from": 69981,
+      "to": 69984
+    },
+    {
+      "from": 51883,
+      "to": 51883
+    },
+    {
+      "from": 68549,
+      "to": 68557
+    }
+  ]
+}

@@ -176,6 +176,33 @@ page 50104 "NB FB Card"
             {
                 ApplicationArea = All;
             }
+            // A CardPart behind a part control that says Editable = true (review round 4).
+            part(FbTrue; "NB FB Line Card")
+            {
+                ApplicationArea = All;
+                SubPageLink = Head = field("No.");
+                Editable = true;
+            }
+            // A ListPart behind a part control that says Editable = true: no cell has a literal on a ListPart; main's answer stays.
+            part(FbListTrue; "NB FB Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = Head = field("No.");
+                Editable = true;
+            }
+            // A CardPart and a ListPart behind a part control that says Editable = false: main's pinned gate answers a field No.
+            part(FbCardFalse; "NB FB Line Card")
+            {
+                ApplicationArea = All;
+                SubPageLink = Head = field("No.");
+                Editable = false;
+            }
+            part(FbListFalse; "NB FB Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = Head = field("No.");
+                Editable = false;
+            }
         }
     }
 }
@@ -232,6 +259,13 @@ page 50107 "NB FB List"
                 ApplicationArea = All;
                 SubPageLink = Head = field("No.");
                 Editable = false;
+            }
+            // A CardPart behind a part control that says Editable = true (review round 4).
+            part(FbTrue; "NB FB Line Card")
+            {
+                ApplicationArea = All;
+                SubPageLink = Head = field("No.");
+                Editable = true;
             }
         }
     }
@@ -334,6 +368,13 @@ page 50111 "NB FB RO Card"
                 ApplicationArea = All;
                 SubPageLink = Head = field("No.");
                 Editable = false;
+            }
+            // A part control that says Editable = true on a Card that says Editable = false: no cell.
+            part(FbTrue; "NB FB Line Card")
+            {
+                ApplicationArea = All;
+                SubPageLink = Head = field("No.");
+                Editable = true;
             }
         }
     }
