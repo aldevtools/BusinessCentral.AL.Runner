@@ -59,6 +59,7 @@ impl Session {
             view_filter: false,
             sibling_parts: false,
             user_filter: false,
+            temporary: false,
         };
         let by_test = match Self::part_host_opened(st) {
             Some((true, PageMode::Edit, false, false)) => true,
