@@ -48,6 +48,52 @@ impl Session {
         self.engine.program.objects[object].rec_slot.is_some()
     }
 
+    /// Whether `Page.Run` / `Page.RunModal` hands a record to the page `st` that has no SourceTable and the corpus probe
+    /// measured it: BC fails before anything opens with `The table IDs do not match.`, whatever carries the record (a
+    /// `Record`, a temporary one, a Variant that holds a Record or a RecordRef, with or without a field argument) and in
+    /// every call form (corpus tests/al-language/events/page-events/NoSourceListLookupRecord.al, the `*_TableIdMismatch`
+    /// cases from :300; corpus PR 2457, PageRunRecordFalse.al,
+    /// PageRunRecordUnset.al, PageRunRecordOther.al, PageRunRecordId0Lookup.al). Measured pages: a List, Card or Worksheet
+    /// named by its id, and a List with `Editable` unset or `false` (`no_source_list`) taken from the table's LookupPageId
+    /// (`id_zero`). Marks the assumption `NoSourceListLookupRecord` when it answers true.
+    pub(in crate::pages) fn no_source_refuses_rec(&self, st: &St, argc: usize, id_zero: bool) -> bool {
+        let object = st.borrow().object as usize;
+        let measured_page = if id_zero {
+            self.no_source_list(st).is_some()
+        } else {
+            use al_ir::PageType::{Card, List, Worksheet};
+            matches!(
+                self.engine.object_facts[object].page_type,
+                Some(List | Card | Worksheet)
+            )
+        };
+        let refused = !self.has_source(st) && matches!(argc, 2 | 3) && measured_page;
+        if refused {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NoSourceListLookupRecord);
+        }
+        refused
+    }
+
+    /// Whether main panicked handing back a static `Page.RunModal(0, Rec)` with its result used, once a TestPage handler had
+    /// answered: the page from the table's LookupPageId has no SourceTable and so no `Rec` to read. The measured pages are
+    /// refused before they open (`no_source_refuses_rec`); the rest reach here and stop as unmeasured. A run that ends
+    /// without the hand-back (a Page-typed handler, no handler, a handler error) keeps main's answer.
+    pub(in crate::pages) fn no_source_hand_back_unmeasured(&self, st: &St) -> bool {
+        let s = st.borrow();
+        let used = s.lookup && s.lookup_kind == LookupKind::StaticRunModal && !s.statement_run;
+        used && s.lookup_page_from_table && !self.has_source(st)
+    }
+
+    /// `Some(editable_is_false)` when `st` is a List without a SourceTable whose `Editable` is unset (`false` answered) or
+    /// `false` (`true` answered): the two pages the corpus probe measured. `None` for every other page.
+    pub(in crate::pages) fn no_source_list(&self, st: &St) -> Option<bool> {
+        let object = st.borrow().object as usize;
+        let list = self.engine.object_facts[object].page_type == Some(al_ir::PageType::List);
+        let editable = self.object_property(object, "Editable");
+        let editable_false = editable.as_ref().is_some_and(|v| v.eq_ignore_ascii_case("false"));
+        (!self.has_source(st) && list && (editable.is_none() || editable_false)).then_some(editable_false)
+    }
+
     /// The page instance of `st`, created on first use (a `Page` variable has one before it runs).
     pub(crate) fn page_instance(&mut self, st: &St) -> Result<Rc<RefCell<al_builtins::value::Instance>>, Signal> {
         self.note_page(st.borrow().object as usize);
