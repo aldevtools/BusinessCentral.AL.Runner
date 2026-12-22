@@ -154,4 +154,71 @@ codeunit 51790 "R11 Tests"
         if R.Count() <> 2 then
             Error('OBS %1', R.Count());
     end;
+
+    [Test]
+    procedure List_ByCopyFilter()
+    var
+        R: Record "R11 Line";
+        L: TestPage "R11 List";
+    begin
+        R.Id := 2;
+        R.Flag := true;
+        R.Insert();
+        L.OpenView();
+        L.ByCopyFilter.Invoke();
+        Error('OBS %1', L.Filter.GetFilter(Flag));
+    end;
+
+    [Test]
+    procedure List_ByRecordRefView()
+    var
+        R: Record "R11 Line";
+        L: TestPage "R11 List";
+    begin
+        R.Id := 2;
+        R.Flag := true;
+        R.Insert();
+        L.OpenView();
+        L.ByRecordRefView.Invoke();
+        Error('OBS %1', L.Filter.GetFilter(Flag));
+    end;
+
+    [Test]
+    procedure Kind_ByRange()
+    var
+        R: Record "R11 Kind";
+        L: TestPage "R11 Kind List";
+    begin
+        R.Kind := R.Kind::Order;
+        R.Insert();
+        L.OpenView();
+        L.ByRange.Invoke();
+        Error('OBS %1', L.Filter.GetFilter(Kind));
+    end;
+
+    [Test]
+    procedure Kind_ByRecFilter()
+    var
+        R: Record "R11 Kind";
+        L: TestPage "R11 Kind List";
+    begin
+        R.Kind := R.Kind::Order;
+        R.Insert();
+        L.OpenView();
+        L.ByRecFilter.Invoke();
+        Error('OBS %1', L.Filter.GetFilter(Kind));
+    end;
+
+    [Test]
+    procedure Kind_BySelection()
+    var
+        R: Record "R11 Kind";
+        L: TestPage "R11 Kind List";
+    begin
+        R.Kind := R.Kind::Order;
+        R.Insert();
+        L.OpenView();
+        L.BySelection.Invoke();
+        Error('OBS %1', L.Filter.GetFilter(Kind));
+    end;
 }

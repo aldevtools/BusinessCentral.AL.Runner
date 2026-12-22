@@ -12,10 +12,11 @@
 //!   (with or without OptionCaption). An OR of tokens (HandedFilterCardLanding.al:1197 `b4b` reads the member names
 //!   `Order|Invoice`), an Enum (it reads as `Record.GetFilter` does, which already writes the number) and every other type
 //!   read as `Record.GetFilter` (assumption testfilter-view-filter-number).
-//! - How AL code wrote the filter of a record decides nothing, nor does the call depth: `SetView`, `Copy` and `CopyFilters` leave a
-//!   page the same filter on a Boolean field as `SetRange` (corpus:"LT K12 Page Run Filters"/Y7412_Run0_FilterGroup_View_Copies; `CopyFilters` also HFS:1592),
-//!   and the cells wrote it with SetRange, SetFilter and a FieldRef (HFS:213-:270, :438). So the end of an action's body and of the
-//!   open is read, not the statements in it.
+//! - How AL code wrote the filter of a record decides nothing, nor does the call depth. The cells wrote it with SetRange, SetFilter
+//!   (`%1` and the text `Yes`), a FieldRef (HFS:213-:270, :438) and CopyFilters (HFS:1592). Every other writer (SetView, Copy, CopyFilter,
+//!   SetRecFilter, SetSelectionFilter, a RecordRef) has no reading cell of its own: it leaves a record filter that selects the same rows
+//!   (SetView, Copy and CopyFilters on a Boolean field: corpus:"LT K12 Page Run Filters"/Y7412_Run0_FilterGroup_View_Copies), and the
+//!   reading of a record filter at an action's end is measured (HFS:1192), so it is a chain of the two.
 //! - Only a filter a measured writer left on Rec reads as the number: the open's end, an action body that ended without a
 //!   subscriber or a page extension trigger around it, a TestPage SetFilter step the cells measured. The reading keeps the
 //!   filters it saw then (`held`) and the write counter of Rec (`Record::filter_generation`, bumped by every write of a

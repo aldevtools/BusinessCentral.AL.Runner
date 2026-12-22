@@ -166,11 +166,77 @@ page 51705 "R11 List"
                     Rec.Validate(Num, 1);
                 end;
             }
+            action(ByCopyFilter)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Other.SetRange(Flag, true);
+                    Other.CopyFilter(Flag, Rec.Flag);
+                end;
+            }
+            action(ByRecordRefView)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Ref.GetTable(Rec);
+                    Ref.SetView('where(Flag=const(true))');
+                    Ref.SetTable(Rec);
+                end;
+            }
         }
     }
 
     var
         Other: Record "R11 Line";
+        Ref: RecordRef;
+}
+
+// The writers that filter the primary key, an Option field here.
+table 51706 "R11 Kind"
+{
+    fields { field(1; Kind; Option) { OptionMembers = Quote,Order,Invoice; } }
+    keys { key(PK; Kind) { Clustered = true; } }
+}
+
+page 51707 "R11 Kind List"
+{
+    PageType = List;
+    SourceTable = "R11 Kind";
+    ApplicationArea = All;
+
+    layout { area(Content) { repeater(Rows) { field(KindCtl; Rec.Kind) { ApplicationArea = All; } } } }
+    actions
+    {
+        area(Processing)
+        {
+            action(ByRange)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Kind, Rec.Kind::Order);
+                end;
+            }
+            action(ByRecFilter)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Rec.SetRecFilter();
+                end;
+            }
+            action(BySelection)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    CurrPage.SetSelectionFilter(Rec);
+                end;
+            }
+        }
+    }
 }
 
 page 51700 "R11 Card"
