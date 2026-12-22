@@ -115,6 +115,8 @@ pub struct BlobBuf {
     /// after: a comparison sees both the bytes and the stored row (`blob_compare`). A record assignment's copy
     /// keeps it, and so do the measured `RecordRef` transfers (al-vm `blob_transfer::moved`); every other copy drops it.
     pub saved_write: bool,
+    /// Set on the buffers that a field write split (`blob_copies::copy_for_field_write`); other copies drop it.
+    pub shared_before: Option<crate::blob_copies::SharedBefore>,
     /// The empty Blob `FieldRef.Value` hands out for a stored row's Blob that holds content and was not read with CalcFields
     /// ([`unread_content_blob`]): `Format` shows `*` (corpus:"LT Y49 FieldRef Text"/TbAppend_FieldIndexValue_AllTypes) and a comparison
     /// sees a Blob with content (`blob_compare`). A copy does not keep it.
@@ -256,7 +258,7 @@ pub fn mark_carried(blob: &BlobRef, mark: std::sync::Arc<str>) {
     buf.write_pos = 0;
     buf.loaded = true;
     buf.written = true;
-    buf.saved_write = false;
+    buf.content_written();
     buf.render_pending = Some(mark);
 }
 
@@ -427,20 +429,24 @@ impl BlobCell {
 
     /// Shared access; panics while the buffer is borrowed mutably, as `RefCell::borrow` does.
     pub fn borrow(&self) -> std::sync::RwLockReadGuard<'_, BlobBuf> {
-        match self.0.try_read() {
+        let guard = match self.0.try_read() {
             Ok(g) => g,
             Err(std::sync::TryLockError::Poisoned(p)) => p.into_inner(),
             Err(std::sync::TryLockError::WouldBlock) => panic!("already mutably borrowed"),
-        }
+        };
+        guard.looked_at();
+        guard
     }
 
     /// Exclusive access; panics while the buffer is borrowed, as `RefCell::borrow_mut` does.
     pub fn borrow_mut(&self) -> std::sync::RwLockWriteGuard<'_, BlobBuf> {
-        match self.0.try_write() {
+        let guard = match self.0.try_write() {
             Ok(g) => g,
             Err(std::sync::TryLockError::Poisoned(p)) => p.into_inner(),
             Err(std::sync::TryLockError::WouldBlock) => panic!("already borrowed"),
-        }
+        };
+        guard.looked_at();
+        guard
     }
 }
 
@@ -469,6 +475,7 @@ pub fn new_blob() -> BlobRef {
         dotnet_rewritten: false,
         unread_content: false,
         saved_write: false,
+        shared_before: None,
         never_loaded_insert: false,
         temp_read: false,
         assigned_unsaved: false,
@@ -549,7 +556,7 @@ pub(crate) fn write_bytes_at(b: &BlobRef, bytes: &[u8]) -> bool {
     buf.loaded = true;
     buf.refetch = false;
     buf.persisted = false;
-    buf.saved_write = false;
+    buf.content_written();
     buf.written = true;
     buf.inserted = false;
     if buf.write_pos == buf.bytes.len() && buf.render_pending.as_deref() == Some(UNLOADED_WRITE) {
@@ -1047,6 +1054,7 @@ impl InState {
             Source::Live(b) => {
                 let mut buf = b.borrow_mut();
                 buf.bytes.clear();
+                buf.content_written();
                 buf.loaded = true;
                 buf.render_pending = Some(what);
                 true
@@ -1284,6 +1292,7 @@ pub(crate) fn create_empty_in_stream(a: &mut [Value]) -> Result<(), Signal> {
         dotnet_rewritten: false,
         unread_content: false,
         saved_write: false,
+        shared_before: None,
         never_loaded_insert: false,
         temp_read: false,
         assigned_unsaved: false,
@@ -1355,7 +1364,7 @@ fn blob_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResu
     buf.loaded = true;
     buf.refetch = false;
     buf.persisted = false;
-    buf.saved_write = false;
+    buf.content_written();
     buf.written = true;
     buf.inserted = false;
     buf.render_pending = None;

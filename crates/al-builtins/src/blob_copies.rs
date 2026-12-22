@@ -1,7 +1,54 @@
 //! Copies of a Blob buffer: which `BlobBuf` fields a stored row, a read of a row and a record assignment keep. Callers use
 //! them through `crate::stream`.
 
+use crate::assumptions::{Assumption, assume};
 use crate::stream::{BlobBuf, BlobCell, BlobRef, new_blob};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+/// The link between buffers that were one buffer before a field write took its own copy ([`copy_for_field_write`]). `writes`
+/// counts the content writes into all of them, `seen` those this buffer holds. While the two are equal, this buffer shows
+/// what the one shared buffer would show.
+#[derive(Debug, Clone, Default)]
+pub struct SharedBefore {
+    writes: Arc<AtomicU32>,
+    seen: u32,
+}
+
+impl BlobBuf {
+    /// A write changed this buffer's content in place. The buffers it was one with do not receive it.
+    pub fn content_written(&mut self) {
+        self.saved_write = false;
+        if let Some(s) = &mut self.shared_before {
+            s.writes.fetch_add(1, Ordering::Relaxed);
+            s.seen = s.seen.wrapping_add(1);
+        }
+    }
+
+    /// Every look at a buffer comes here ([`BlobCell::borrow`], [`BlobCell::borrow_mut`]). Where another buffer of the link
+    /// was written, the one shared buffer would show that write and this one does not: the copy is what
+    /// `blob-compare-record-states` assumes, so the test is flagged here, and nowhere while the two states are the same.
+    pub(crate) fn looked_at(&self) {
+        if let Some(s) = &self.shared_before
+            && s.writes.load(Ordering::Relaxed) != s.seen
+        {
+            assume(Assumption::BlobCompareRecordStates);
+        }
+    }
+}
+
+/// The copy a write of a saved value into one field takes while another holder has the buffer `b`: the target does not take
+/// the saved state (`BlobBuf::saved_write`), and one buffer cannot hold both. Everything else stays as the shared buffer has
+/// it, and the two stay linked ([`SharedBefore`]).
+pub fn copy_for_field_write(b: &BlobRef) -> BlobRef {
+    let mut copy = {
+        let mut source = b.borrow_mut();
+        source.shared_before.get_or_insert_default();
+        source.clone()
+    };
+    copy.saved_write = false;
+    Arc::new(BlobCell::new(copy))
+}
 
 /// The unloaded copy a Get of a temporary record hands out for a persisted Blob.
 pub fn copy_blob_temp_row(b: &BlobRef) -> BlobRef {
@@ -44,6 +91,7 @@ pub fn copy_for_assignment(b: &BlobRef) -> BlobRef {
     copy.dotnet_rewritten = false;
     copy.temp_inserted = false;
     copy.saved_write = false;
+    copy.shared_before = None;
     copy.assigned_unsaved = false;
     copy.never_loaded_insert = false;
     copy.temp_read = false;

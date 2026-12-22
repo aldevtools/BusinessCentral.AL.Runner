@@ -348,7 +348,7 @@ fn put(state: &RefCell<Vec<Value>>, bytes: &[u8]) -> Result<(), Signal> {
         buf.refetch = false;
         buf.persisted = false;
         buf.written = true;
-        buf.saved_write = false;
+        buf.content_written();
         buf.inserted = false;
     }
     state.borrow_mut()[S_POS] = big(pos + bytes.len());

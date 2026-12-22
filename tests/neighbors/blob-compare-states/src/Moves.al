@@ -328,6 +328,35 @@ codeunit 50821 "NB Blob Moves"
     end;
 
     [Test]
+    procedure TransferredThenTargetWritten_SourceKeepsContent()
+    var
+        A: Record "NB Move Row";
+        C: Record "NB Move Row";
+    begin
+        Save(A);
+        C.TransferFields(A, true);
+        Write(C, 'zzzz');
+        Saved(Got(A));
+    end;
+
+    // No write into either after the field write: nothing differs from main.
+    [Test]
+    procedure ValidatedThenInsertedAndRead_TargetKeepsContent()
+    var
+        A: Record "NB Move Row";
+        C: Record "NB Move Row";
+    begin
+        Save(A);
+        C.Id := 30;
+        C.Validate(Bin, A.Bin);
+        C.Validate(BinU, A.BinU);
+        C.Validate(BinE, A.BinE);
+        C.Insert();
+        if not (C.Bin.HasValue() and A.Bin.HasValue() and (C.Bin.Length() = A.Bin.Length())) then
+            Error('the target lost its content');
+    end;
+
+    [Test]
     procedure Deleted_Saved()
     var
         A: Record "NB Move Row";

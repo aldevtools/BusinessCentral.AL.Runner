@@ -25,7 +25,7 @@ use crate::Session;
 use al_builtins::builtin_id::{BuiltinId, ids};
 use al_builtins::native::Signal;
 use al_builtins::record_op::RecordOp;
-use al_builtins::stream::{AssignedWrite, copy_blob_db_row_of, copy_for_assignment, new_blob};
+use al_builtins::stream::{AssignedWrite, copy_blob_db_row_of, copy_for_assignment, copy_for_field_write, new_blob};
 use al_builtins::value::{LibraryValue, ProbedSource, RecordState, RtType, Value};
 use al_ir::{Attribute, Const};
 use std::cell::RefCell;
@@ -825,7 +825,8 @@ fn cell_copy(b: &al_builtins::stream::BlobRef) -> al_builtins::stream::BlobRef {
 }
 
 /// `v` as a write of one field of a record, which holds `cur` now, stores it: the field does not take the saved state (`BlobBuf::saved_write`), and
-/// the source keeps its own. A buffer another holder still has is copied here, because it cannot hold both; the field's own
+/// the source keeps its own. A buffer another holder still has is copied here, because it cannot hold both
+/// (`copy_for_field_write`: a look at either after a later write into the other is flagged); the field's own
 /// buffer written back into it loses the state where it is (a stream created on it keeps writing there). A move of a whole
 /// record keeps the state, as do Delete, a rollback and a `Validate` without a value, which write no value into the field
 /// (`blob-compare-record-states`; corpus PR 2497, Y49BlobSaveMoves.al). Every write of a
@@ -835,9 +836,7 @@ pub(crate) fn written_into_field(cur: Option<&Value>, v: Value) -> Value {
         Value::Blob(b) if b.borrow().saved_write && !b.borrow().bytes.is_empty() => {
             let own = matches!(cur, Some(Value::Blob(c)) if std::sync::Arc::ptr_eq(c, &b));
             if !own && std::sync::Arc::strong_count(&b) > 1 {
-                // A move that would leave both holders on one buffer now answers with a copy: the target keeps these bytes.
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlobCompareRecordStates);
-                return Value::Blob(copy_for_assignment(&b));
+                return Value::Blob(copy_for_field_write(&b));
             }
             b.borrow_mut().saved_write = false;
             Value::Blob(b)

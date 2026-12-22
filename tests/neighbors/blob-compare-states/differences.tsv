@@ -23,3 +23,4 @@ NB Blob Moves::RecordValidateWithoutValue_Saved	ASSUMED blob-compare-record-stat
 NB Blob Moves::RolledBack_Saved	ASSUMED blob-compare-record-states (corpus PR 2497)
 NB Blob Moves::TransferFields_TargetLoaded_SourceSaved	ASSUMED blob-compare-record-states (corpus PR 2497)
 NB Blob Moves::TransferredThenSourceWritten_TargetKeepsContent	ASSUMED blob-compare-record-states (corpus PR 2497)
+NB Blob Moves::TransferredThenTargetWritten_SourceKeepsContent	ASSUMED blob-compare-record-states (corpus PR 2497)
