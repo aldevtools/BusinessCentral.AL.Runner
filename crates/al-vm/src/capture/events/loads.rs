@@ -97,7 +97,7 @@ impl Session {
         let Some(r) = c.events.as_mut() else { return };
         let seq = r.number();
         // A bound of their own, so a read loop pushes no write out of the list.
-        if !room(r.out.loads.len(), &mut r.out.loads_truncated) {
+        if !room(&r.out.loads, &mut r.out.loads_truncated) {
             return;
         }
         let variable = match here.in_dependency {

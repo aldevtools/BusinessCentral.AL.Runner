@@ -41,15 +41,15 @@ use al_ir as ir;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-/// The most writes and loads together that a test keeps, and the most transaction ends: each of the two has this bound of its
-/// own (maintainer, al-runner issue 10894, the bound: proposal (a)). Past it an event is dropped, a flag of `RecordEvents` says so,
+/// The most writes a test keeps, the most loads and the most transaction ends: each list has this bound of its own
+/// (maintainer, al-runner issue 10894, the bound: proposal (a)). Past it an event is dropped, a flag of `RecordEvents` says so,
 /// and the dropped event still uses up its `seq` (`room`).
 pub const MAX_RECORD_EVENTS: usize = 50_000;
 
-/// Whether a list of `kept` events has room for one more under `MAX_RECORD_EVENTS`. When it has none, `missing` is set: the
+/// Whether `kept` has room for one more event under `MAX_RECORD_EVENTS`. When it has none, `missing` is set: the
 /// line says that events of the list are missing. The caller has taken the event's `seq` before.
-fn room(kept: usize, missing: &mut bool) -> bool {
-    let room = kept < MAX_RECORD_EVENTS;
+fn room<T>(kept: &[T], missing: &mut bool) -> bool {
+    let room = kept.len() < MAX_RECORD_EVENTS;
     *missing |= !room;
     room
 }
@@ -789,7 +789,7 @@ impl Session {
         let here = Here::of(c);
         let r = c.events.as_mut()?;
         let seq = r.number();
-        if !room(r.out.writes.len(), &mut r.out.truncated) {
+        if !room(&r.out.writes, &mut r.out.truncated) {
             return None;
         }
         let variable = match call.by_platform || here.in_dependency {
@@ -847,7 +847,7 @@ impl Session {
         let Some(by) = by else { return };
         let seq = r.number();
         // The ends have a bound of their own, so an end past the bound of the writes is kept.
-        if !room(r.out.ends.len(), &mut r.out.ends_truncated) {
+        if !room(&r.out.ends, &mut r.out.ends_truncated) {
             return;
         }
         let rollback = op == TxEndOp::Rollback;

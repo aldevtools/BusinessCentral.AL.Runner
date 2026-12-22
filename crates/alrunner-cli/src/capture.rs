@@ -105,29 +105,45 @@ fn write_event(w: &WriteEvent, c: &CapturedAt, base: u32, files: &dyn Fn(usize, 
     if let Some(run) = w.run_trigger {
         m.insert("runTrigger".into(), json!(run));
     }
-    m.insert("table".into(), json!({"id": w.table_id, "name": w.table_name}));
-    m.insert("temporary".into(), json!(w.temporary));
-    if !w.key.is_empty() {
-        m.insert("key".into(), w.key.iter().map(key_field).collect());
-    }
+    record_of(&mut m, w.table_id, &w.table_name, w.temporary, &w.key);
     if let Some(fields) = &w.fields {
         m.insert("fields".into(), fields.iter().map(changed_field).collect());
     }
     if let Some(rows) = w.rows {
         m.insert("rows".into(), json!(rows));
     }
-    if let Some(scope) = &w.scope {
-        m.insert("scopeName".into(), json!(scope));
-    }
     if let Some(variable) = &w.variable {
         m.insert("variableName".into(), json!(variable));
     }
-    if let Some(s) = w.statement {
-        m.insert("statementId".into(), json!(s));
-        place(&mut m, c, s, files);
-    }
+    at_statement(&mut m, &w.scope, w.statement, c, files);
     tag(&mut m, base, w.loop_id, w.iteration);
     Value::Object(m)
+}
+
+/// The record of a write or a load event.
+fn record_of(m: &mut Map<String, Value>, table_id: Option<u32>, table_name: &str, temporary: bool, key: &[FieldValue]) {
+    m.insert("table".into(), json!({"id": table_id, "name": table_name}));
+    m.insert("temporary".into(), json!(temporary));
+    if !key.is_empty() {
+        m.insert("key".into(), key.iter().map(key_field).collect());
+    }
+}
+
+/// Where a record event happened: its procedure, its statement and the statement's place.
+fn at_statement(
+    m: &mut Map<String, Value>,
+    scope: &Option<String>,
+    statement: Option<u32>,
+    c: &CapturedAt,
+    files: &dyn Fn(usize, &str) -> Option<String>,
+) {
+    if let Some(scope) = scope {
+        m.insert("scopeName".into(), json!(scope));
+    }
+    if let Some(s) = statement {
+        m.insert("statementId".into(), json!(s));
+        place(m, c, s, files);
+    }
 }
 
 /// One load (al-runner issue 10894 part 2). What does not apply is left out, and `inDependency` is there only when it is true.
@@ -140,21 +156,11 @@ fn load_event(l: &LoadEvent, c: &CapturedAt, base: u32, files: &dyn Fn(usize, &s
     if l.in_dependency {
         m.insert("inDependency".into(), json!(true));
     }
-    m.insert("table".into(), json!({"id": l.table_id, "name": l.table_name}));
-    m.insert("temporary".into(), json!(l.temporary));
-    if !l.key.is_empty() {
-        m.insert("key".into(), l.key.iter().map(key_field).collect());
-    }
-    if let Some(scope) = &l.scope {
-        m.insert("scopeName".into(), json!(scope));
-    }
+    record_of(&mut m, l.table_id, &l.table_name, l.temporary, &l.key);
     if let Some(variable) = &l.variable {
         m.insert("variableName".into(), json!(variable));
     }
-    if let Some(s) = l.statement {
-        m.insert("statementId".into(), json!(s));
-        place(&mut m, c, s, files);
-    }
+    at_statement(&mut m, &l.scope, l.statement, c, files);
     tag(&mut m, base, l.loop_id, l.iteration);
     Value::Object(m)
 }
@@ -186,13 +192,7 @@ fn end_event(t: &TxEndEvent, c: &CapturedAt, base: u32, files: &dyn Fn(usize, &s
     if t.undone_incomplete {
         m.insert("undoneIncomplete".into(), json!(true));
     }
-    if let Some(scope) = &t.scope {
-        m.insert("scopeName".into(), json!(scope));
-    }
-    if let Some(s) = t.statement {
-        m.insert("statementId".into(), json!(s));
-        place(&mut m, c, s, files);
-    }
+    at_statement(&mut m, &t.scope, t.statement, c, files);
     tag(&mut m, base, t.loop_id, t.iteration);
     Value::Object(m)
 }
