@@ -938,6 +938,11 @@ pub struct ReportColumn {
     /// (corpus:"RPT DecRound Source Tests"); kept until it is removed from the IR.
     #[serde(default)]
     pub source_syntax: SourceSyntax,
+    /// The source is a call of a procedure of the report itself or of the object of a global Record or Codeunit variable, with an
+    /// argument list or without (`Value(Row.Id)`, `Value()`, `Value`, `Setup.Title(Row.Id)`). Only the error wrap of
+    /// `dataset_column` (al-vm `reports/column_source_error.rs`) reads it.
+    #[serde(default)]
+    pub source_calls_procedure: bool,
     /// The table (object index) and field position whose `DecimalPlaces` decide the `decimalformatter` when the column states
     /// none: the field the source names (bare, `Item.Field` of the own item, or `Global.Field` of a global Record variable).
     #[serde(default)]
@@ -1993,6 +1998,10 @@ pub struct MetaRelationArm {
     /// ordinal of a `const` option member, the ordinals of a `filter(A | B)` joined by `|`.
     #[serde(default)]
     pub values: Vec<Option<String>>,
+    /// Parallel to `conditions`: for `const(" ")` on an Option with a blank member, that member's position. Lowering leaves a blank
+    /// member that is not the first one without a relation arm (al-sema `blank_const_member`).
+    #[serde(default)]
+    pub blank_member: Vec<Option<usize>>,
     /// Object index of the related table.
     pub table: usize,
     /// Position of the related field; `None`: the first primary key field.
