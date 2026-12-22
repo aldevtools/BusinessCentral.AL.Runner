@@ -32,7 +32,9 @@
 //! not yet in the pin; PnF06FindListMoves.al of 49f798a02, walker :7631 to 7839, the cell WD_DayCloseList_NoMove_Close
 //! :3275): its Read calls ErrorIfAt first, which the pinned body (`WIDE_CALLEES`, by
 //! what it does: exit unless the trigger global equals Which, then count) leaves a no-op while the walker's trigger global is
-//! empty (`error_unarmed`). After a `SetErrorAt` the close read is not measured: Close keeps reading nothing.
+//! empty (`error_unarmed`). The same cell over the next walker of the corpus, corpus PR 2185 (merged as 72917b68a; in 0c7dc97e66, not
+//! yet pinned; PnF06FindListMoves.al:8250 to 8256, the cell :3274), whose ErrorIfAt also has the kind 13 branch `Row.Get(-7)`: `R30;Q;C;`
+//! (`WIDE_GET_WALKER`). After a `SetErrorAt` the close read is not measured: Close keeps reading nothing.
 //!
 //! Every other shape keeps reading nothing at Close, as before: another route (OpenEdit, a part, Page.Run), another close
 //! action, another page, table or body (a displayed FlowField, a control expression, a page extension, an event subscriber,
@@ -162,6 +164,14 @@ const WIDE_WALKER: Code = Code {
     arming: true,
 };
 
+/// `WIDE_WALKER` with the walker of corpus PR 2185 (`WIDE_GET_CALLEES`; in 0c7dc97e66, not yet pinned).
+const WIDE_GET_WALKER: Code = Code {
+    callees: WIDE_GET_CALLEES,
+    signatures: WIDE_SIGNATURES,
+    objects: &[WIDE_WALKER_GLOBALS, LOG],
+    arming: true,
+};
+
 /// Each page of the cells with its globals (`declaration_lines`) and its code. The close list over the wide walker is the one
 /// page with it: the cell is the test itself, and no other page was measured over that walker.
 const PAGES: &[(&[&str], &[&str], &Code)] = &[
@@ -170,6 +180,7 @@ const PAGES: &[(&[&str], &[&str], &Code)] = &[
     (OPEN_DAY_LIST, LOGGING_LIST_GLOBALS, &CELLS),
     (CLOSE_DAY_LIST, LOGGING_LIST_GLOBALS, &CELLS),
     (CLOSE_DAY_LIST, LOGGING_LIST_GLOBALS, &WIDE_WALKER),
+    (CLOSE_DAY_LIST, LOGGING_LIST_GLOBALS, &WIDE_GET_WALKER),
 ];
 
 /// The source table of every cell: table:"LT SF Day Row" of testpage/PnF06FindListMoves.al.
@@ -206,14 +217,36 @@ const LOG: &[&str] = &["SingleInstance = true", "var Entries: Text"];
 /// The global of the wide walker that arms an error (`SetErrorAt`).
 const WIDE_TRIGGER: &str = "ErrorTrigger";
 
+/// The walker's ErrorIfAt with `$raising` the branches of its `case «K» of` (`«K»` the error kind). The walker of corpus PR 2155 raises
+/// the kinds 12 and 14; the walker of corpus PR 2185 (0c7dc97e66, not yet pinned) also kind 13, a Get of a row that does not exist
+/// (testpage/PnF06FindListMoves.al:8250 to 8256, the cell WD_DayCloseList_NoMove_Close :3274 over it). Armed only: with the trigger global
+/// empty, both exit before the case.
+macro_rules! wide_error_if_at {
+    ($raising:literal) => {
+        concat!("\"«W»\".ErrorIfAt: var Row: Record \"«R»\"; begin if (Which <> ErrorTrigger) then begin exit; end; «C» := («C» + 1); if («C» <> «N») then begin exit; end; ErrorTrigger := ''; Row.Init(); Row.\"Id\" := 7; ", $raising, " Error('WD %1 error on day %2', Which, Day); end")
+    };
+}
+
 /// `CALLEES` over the wide walker: its Read calls ErrorIfAt first, which exits unless `SetErrorAt` armed the trigger: the walker's
 /// global `ErrorTrigger` (`WIDE_TRIGGER`, pinned by `WIDE_WALKER_GLOBALS`), which the walker's instance must hold empty
 /// (`error_unarmed`); otherwise ErrorIfAt only counts.
 const WIDE_CALLEES: &[&str] = &[
-    "\"«W»\".ErrorIfAt: var Row: Record \"«R»\"; begin if (Which <> ErrorTrigger) then begin exit; end; «C» := («C» + 1); if («C» <> «N») then begin exit; end; ErrorTrigger := ''; Row.Init(); Row.\"Id\" := 7; case «K» of 12: begin Row.TestField(field#1); end; 14: begin Row.FieldErrorComputed(field#1, 'is wrong'); end; end; Error('WD %1 error on day %2', Which, Day); end",
+    wide_error_if_at!(
+        "case «K» of 12: begin Row.TestField(field#1); end; 14: begin Row.FieldErrorComputed(field#1, 'is wrong'); end; end;"
+    ),
     "\"«W»\".Read: begin ErrorIfAt('R', DayNo(Row.\"Day\")); Pos := Row.\"Day\"; Log.Add(('R' + Format(DayNo(Row.\"Day\")))); end",
     "\"«W»\".DayNo: begin if (Day = date#0) then begin exit(0); end; exit((Day - date#741077)); end",
     "\"«L»\".Add: begin Entries := (Entries + (Entry + ';')); end",
+];
+
+/// `WIDE_CALLEES` over the walker of corpus PR 2185 (0c7dc97e66, not yet pinned): ErrorIfAt with kind 13, `Row.Get(-7)`.
+const WIDE_GET_CALLEES: &[&str] = &[
+    wide_error_if_at!(
+        "case «K» of 12: begin Row.TestField(field#1); end; 13: begin Row.Get((- 7)); end; 14: begin Row.FieldErrorComputed(field#1, 'is wrong'); end; end;"
+    ),
+    WIDE_CALLEES[1],
+    WIDE_CALLEES[2],
+    WIDE_CALLEES[3],
 ];
 const WIDE_SIGNATURES: &[&str] = &[
     "\"«W»\".Read(var Row: Record \"«T»\" temporary; var Pos: Date)",

@@ -93,6 +93,7 @@ impl Session {
             view_filter: false,
             sibling_parts: false,
             user_filter: false,
+            temporary: false,
         };
         if !self.part_pages_are(child, &pin)? {
             return Ok(false);

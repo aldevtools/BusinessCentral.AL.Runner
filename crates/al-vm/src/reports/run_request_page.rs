@@ -82,6 +82,7 @@ impl Session {
             },
             printers_error,
         };
+        self.runner_log_other_step(crate::storage_checkpoint::NotKept::ReportPage);
         self.report_in_world(enters, |s| s.report_request_only(&inst, &schema, call))
             .map(|s| Value::Text(s.into()))
     }

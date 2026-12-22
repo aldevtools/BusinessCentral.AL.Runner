@@ -47,6 +47,7 @@ impl Session {
 
     /// The request page's OnInit, then the handler gets the report, and the run ends there.
     pub(crate) fn hand_run_to_report_handler(&mut self, inst: &Inst, schema: &Schema) -> Result<bool, Signal> {
+        self.runner_log_other_step(crate::storage_checkpoint::NotKept::ReportPage);
         self.request_page_init_unshown(inst, schema)?;
         self.report.rp_init_by_handler.push(Rc::downgrade(inst));
         let (o, r, hi) = self.bind_page_handler(UiKind::Report, schema.object as u32)?;
