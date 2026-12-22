@@ -299,9 +299,8 @@ impl Session {
             self.note_unserved_open(st)?;
         }
         // A part that filled its own temporary source starts that read from `=>`, as the cells measure (corpus PR 2072
-        // OpenFirstRowWhich.al:989 `F:=>=Yes;R:R1;...`, NoRowHostNeighbors.al:436, NoRowHostNeighborsMore.al:1580); the stored part
-        // keeps `=><` (NoRowHostNeighbors.al:491).
-        // A landing after the test's filter or key asks its own `-` (`unlinked_part_view_lands_at_start`) and keeps it.
+        // OpenFirstRowWhich.al:989 `F:=>=Yes;R:R1;...`; PR 2107 NoRowHostNeighbors.al:436, PR 2151
+        // NoRowHostNeighborsMore.al:1580); the stored part keeps `=><` (PR 2107 NoRowHostNeighbors.al:491).
         let which = if unlinked_reads && which == "=><" && self.page_rec(st).borrow().temporary {
             "=>"
         } else {
