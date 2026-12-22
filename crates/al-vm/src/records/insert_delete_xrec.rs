@@ -1284,7 +1284,7 @@ impl Session {
             }
             _ => metadata,
         };
-        if !measured {
+        if !measured && !super::xrec_view_to_rec::one_view_method_served(XREC_OF_INSERT_DELETE_CALL, method) {
             return Err(Signal::unsupported(format!(
                 "Record.{}(): {XREC_OF_INSERT_DELETE_CALL}",
                 method.name()

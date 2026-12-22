@@ -64,6 +64,8 @@ pub(crate) mod write_call_xrec;
 pub(crate) mod xrec_operation;
 mod xrec_route_cells;
 mod xrec_view_to_rec;
+pub(crate) use xrec_view_to_rec::SharedViews;
+use xrec_view_to_rec::{one_view_copy_served, one_view_method_served};
 mod xrec_written;
 use ext_trigger_xrec::unmeasured_trigger_xrec;
 use insert_delete_xrec::{ByStatement, CallKind, RowOf, XREC_OF_INSERT_DELETE_CALL};
@@ -938,6 +940,7 @@ impl Session {
                 return unsupported(format!("{event} without an xRec"));
             };
             self.note_xrec(x);
+            self.share_view(rec, x);
             args.push(Value::Record(x.clone()));
         }
         args.push(tail);
@@ -1582,6 +1585,7 @@ impl Session {
         let xr = match (xrec, xs) {
             (Some(x), _) => {
                 self.note_xrec(x);
+                self.share_view(&rec, x);
                 if x.borrow().globals.is_unset() {
                     let g = rec.borrow().globals.xrec();
                     x.borrow_mut().globals = g;
@@ -1602,7 +1606,9 @@ impl Session {
                 // PartialGet_RowChangedAfterGet_XRecReadFirst, PartialGet_KeyAssignedAfterGet_ReadInTableMethod, al-runner issue
                 // 7375). It is marked as after an Init, which loads no field from the row.
                 crate::partial::note_init(&mut st);
-                Some(Value::Record(Rc::new(RefCell::new(st))))
+                let x = Rc::new(RefCell::new(st));
+                self.share_view(&rec, &x);
+                Some(Value::Record(x))
             }
             (None, None) => None,
         };
@@ -2271,6 +2277,10 @@ impl Session {
         if unmeasured_trigger_xrec(why) && reads_table_metadata(method) {
             return self.record_op_unflagged(method, rec, args);
         }
+        if why == page_insert_xrec::XREC_OF_PAGE_INSERT && one_view_method_served(why, method) {
+            served_page_xrec_read(why);
+            return self.record_op_unflagged(method, rec, args);
+        }
         if why == XREC_OF_INSERT_DELETE_CALL {
             return self.insert_delete_xrec_op(method, rec, args, reads_table_metadata(method));
         }
@@ -2481,6 +2491,7 @@ impl Session {
         self.bg_watched_read(method, rec)?;
         let hidden = self.hide_queued_from_worker(method, rec)?;
         let recorded = self.cap_write_open(method, rec, args);
+        let partners = self.shared_view_before(method, rec);
         let mut r = if self.coverage.profiler.is_some() {
             self.record_op_profiled(method, rec, args)
         } else {
@@ -2496,7 +2507,7 @@ impl Session {
         self.show_queued_to_test_session(hidden);
         if r.is_ok() {
             self.note_filter_writer(method, rec, args);
-            self.xrec_view_to_rec(method, rec, args);
+            self.shared_view_after(method, rec, args, partners);
         }
         if let Some(tally) = self.pages.action_tally.as_mut() {
             tally.note_record_op(method, rec.borrow().table as usize, args.is_empty());

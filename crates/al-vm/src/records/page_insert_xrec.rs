@@ -38,8 +38,9 @@ pub(crate) const XREC_OF_PAGE_INSERT: &str =
 pub(crate) struct CardInsert {
     rec: usize,
     xrec: Vec<Value>,
-    /// The trigger's xRec a Validate holds now, with its fields when the Validate got it.
-    lent: Option<(Rec, Vec<Value>)>,
+    /// The trigger's xRec a Validate holds now, with its fields when the Validate got it and the flag an earlier lending
+    /// left on it.
+    lent: Option<(Rec, Vec<Value>, Option<Assumption>)>,
 }
 
 /// A read of the buffer of a record handed out under assumption `a`: the lent xRec and the copies of it are also the page's
@@ -84,7 +85,7 @@ impl Session {
     /// Whether `x` is the xRec of an extension's insert trigger that a Validate under the running card insert holds.
     pub(super) fn card_xrec_lent(&self, x: &Rec) -> bool {
         let lent = self.pages.card_insert.as_ref().and_then(|c| c.lent.as_ref());
-        lent.is_some_and(|(l, _)| std::rc::Rc::ptr_eq(l, x))
+        lent.is_some_and(|(l, ..)| std::rc::Rc::ptr_eq(l, x))
     }
 
     /// Whether `x` is the page's xRec of an extension's insert trigger under the running card insert: marked, or lent.
@@ -98,8 +99,8 @@ impl Session {
         if let Some(c) = self.pages.card_insert.as_mut() {
             let mut s = x.borrow_mut();
             s.unpinned_buffer = None;
-            s.buffer_assumption = Some(Assumption::XRecExtTriggerChainPageCaller);
-            c.lent = Some((x.clone(), s.fields.to_vec()));
+            let kept = s.buffer_assumption.replace(Assumption::XRecExtTriggerChainPageCaller);
+            c.lent = Some((x.clone(), s.fields.to_vec(), kept));
         }
     }
 
@@ -109,13 +110,14 @@ impl Session {
         if !self.card_xrec_lent(x) {
             return;
         }
-        let Some((_, before)) = self.pages.card_insert.as_mut().and_then(|c| c.lent.take()) else {
+        let Some((_, before, kept)) = self.pages.card_insert.as_mut().and_then(|c| c.lent.take()) else {
             return;
         };
         let mut s = x.borrow_mut();
         s.unpinned_buffer = Some(XREC_OF_PAGE_INSERT);
-        s.buffer_assumption =
-            (!Self::same_values(&s.fields, &before)).then_some(Assumption::XRecExtTriggerChainPageCaller);
+        // A flag an earlier lending left stays: xRec still holds what that Validate wrote.
+        let changed = !Self::same_values(&s.fields, &before);
+        s.buffer_assumption = changed.then_some(Assumption::XRecExtTriggerChainPageCaller).or(kept);
     }
 
     /// The xRec of the extensions' insert trigger `name` on `rec` while a card's insert of it runs, if it is the measured one.

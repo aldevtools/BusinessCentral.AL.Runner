@@ -2007,6 +2007,7 @@ impl Session {
                 crate::platform::relation_field_no_readers::renamed(&mut rec.borrow_mut().fields, new.clone());
                 let (xrec, _write_call) = self.rename_xrec(from_al, rec, old.clone());
                 // Rename always runs the trigger; RunTrigger is true (docs/probes-needed.md).
+                let view = self.rename_view(rec);
                 self.table_event(&t, "onbeforerenameevent", rec, Some(&xrec), true, None)?;
                 self.run_ext_trigger(&t, "OnBeforeRename", rec, Some(&xrec))?;
                 if let Some(tr) = self.table_trigger(&t, "OnRename") {
@@ -2129,6 +2130,7 @@ impl Session {
                             self.permissions = sets;
                             moved?;
                         }
+                        self.rename_view_back(rec, &xrec, view);
                         self.run_ext_trigger(&t, "OnAfterRename", rec, Some(&xrec))?;
                         self.table_event(&t, "onafterrenameevent", rec, Some(&xrec), true, None)?;
                         self.renamed(rec, &xrec, t.object as usize, from_al)
@@ -2373,7 +2375,7 @@ impl Session {
             rec.borrow_mut().page_view = Default::default();
         }
         if let Some(Value::Record(src)) = args.first() {
-            if let Some(why) = copy_refused_mark(src) {
+            if let Some(why) = copy_refused_mark(src).filter(|why| !one_view_copy_served(why, method)) {
                 return unsupported(format!("Record.{}() from a record: {why}", method.name()));
             }
         }
