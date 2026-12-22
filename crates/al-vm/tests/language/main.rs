@@ -164,6 +164,7 @@ mod integer_to_text;
 mod interfaces;
 mod isolated_subscriber_cells;
 mod isolated_subscriber_commit;
+mod isolated_subscriber_write_kinds;
 mod json_bool_integer;
 mod json_digit_text_getters;
 mod json_marked_call_stack;
