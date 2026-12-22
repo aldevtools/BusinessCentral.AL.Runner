@@ -163,15 +163,9 @@ impl Lowerer<'_> {
                     });
                     continue;
                 }
-                // `const(" ")` on an Option names its blank member, pinned for a blank FIRST member (OptionMembers = " ",A:
-                // corpus:"LT TR Arms", the arm of the blank member and of A). A blank member
-                // elsewhere is not pinned: the relation is not understood.
-                if let Ty::Option(members) = &own.fields[pos].ty {
-                    if value.trim().trim_matches('"').trim().is_empty()
-                        && members.iter().position(|m| m.trim().is_empty()) != Some(0)
-                    {
-                        return Vec::new();
-                    }
+                // Only a blank member that is the first one has an arm the runtime applies ([`blank_const_member`]).
+                if blank_const_member(&own.fields[pos].ty, value).is_some_and(|p| p != Some(0)) {
+                    return Vec::new();
                 }
                 // `const("Enum"::Value)` on an Enum field of that enum names the member as `const(Value)` does
                 // (corpus:table:"LT SC Rel Host", corpus:"LT SC Enum Const Relation"/Validate_FirstBranch_StandardIsA, corpus:"LT SC Enum Const Relation"/Validate_SecondBranch_StandardNotA_KindIsB, corpus:"LT SC Enum Const Relation"/Validate_NoBranchApplies). Another enum is not pinned.
@@ -219,19 +213,12 @@ impl Lowerer<'_> {
                 });
             }
             // The whole path names a table, or all but the last part do and the last is a field.
-            let resolve = |parts: &[String]| match self.ws.resolve_relation_target(file, ObjKind::Table, parts) {
-                Resolution::Found(t) => Some(t),
-                _ => None,
-            };
-            let (table, field) = match resolve(&a.path) {
-                Some(t) => (Some(t), None),
-                None if a.path.len() > 1 => match resolve(&a.path[..a.path.len() - 1]) {
-                    Some(t) => match field_pos(&self.members[t], &a.path[a.path.len() - 1]) {
-                        Some(p) => (Some(t), Some(p)),
-                        None => return Vec::new(),
-                    },
-                    None => (None, None),
+            let (table, field) = match self.ws.relation_path_target(file, &a.path) {
+                Some((t, Some(name))) => match field_pos(&self.members[t], name) {
+                    Some(p) => (Some(t), Some(p)),
+                    None => return Vec::new(),
                 },
+                Some((t, None)) => (Some(t), None),
                 None => (None, None),
             };
             // A relation onto SystemRowVersion relates to the primary key instead (BC encodes
@@ -244,7 +231,9 @@ impl Lowerer<'_> {
                 (Some(ws), Some(t)) => ws
                     .iter()
                     .map(|w| match w {
-                        crate::relation::ParsedWhere::Value { related, text, filter } => {
+                        crate::relation::ParsedWhere::Value {
+                            related, text, filter, ..
+                        } => {
                             let p = field_pos(&self.members[t], related)?;
                             let date = matches!(self.members[t].fields[p].ty, Ty::Date);
                             // `Database::"X"` / `Report::"X"` etc.: the object's id, as for a
@@ -385,6 +374,7 @@ impl Lowerer<'_> {
             let mut conditions = Vec::new();
             let mut filters = Vec::new();
             let mut values = Vec::new();
+            let mut blank_member = Vec::new();
             for (k, (name, text)) in a.conditions.iter().enumerate() {
                 let Some(pos) = field_pos(own, name) else {
                     return Vec::new();
@@ -392,6 +382,8 @@ impl Lowerer<'_> {
                 conditions.push(pos);
                 let is_filter = a.filter_conditions.get(k).copied().unwrap_or(false);
                 filters.push(is_filter);
+                let blank = blank_const_member(&own.fields[pos].ty, text).flatten();
+                blank_member.push(blank.filter(|_| !is_filter));
                 // The value the table lists: the ordinal of an option member, the ordinals of an alternative
                 // `A | B` of members joined by `|` (corpus:"PW Platform Tables Probe"/TableRelationsMetadata_FilterCondition). Any other
                 // shape of a filter is not pinned.
@@ -481,6 +473,7 @@ impl Lowerer<'_> {
                 conditions,
                 filters,
                 values,
+                blank_member,
                 table,
                 field,
             });
@@ -912,6 +905,7 @@ impl Lowerer<'_> {
                     }
                     _ => (None, None),
                 };
+                let (relation_texts, relation_set_by) = f.modified_relation();
                 let (arms, runtime_arms, meta) = if self.early_relations {
                     self.field_relations(oi, f)
                 } else {
@@ -969,7 +963,8 @@ impl Lowerer<'_> {
                     relation_arms: arms,
                     relation_runtime: runtime_arms,
                     relation_meta: meta,
-                    relation_texts: Vec::new(),
+                    relation_texts,
+                    relation_set_by,
                     on_validate: match (f.declared_in, f.on_validate) {
                         (Some(o), Some(off)) => routine_at.get(&(o, off)).map(|r| (o, r)),
                         _ => None,
@@ -1045,9 +1040,18 @@ impl Lowerer<'_> {
             key_props.push(Vec::new());
         }
         let key_declared_in: Vec<Option<u32>> = key_owners.iter().map(|&o| (!added_key).then_some(o as u32)).collect();
-        let per_company = !obj.properties().any(|p| {
-            p.name().eq_ignore_ascii_case("DataPerCompany") && p.value_text().trim().eq_ignore_ascii_case("false")
+        // The platform's Windows Language table is no per-company table: the host computes its rows, and install code reads them with
+        // no company chosen, in OnInstallAppPerDatabase, and in every company alike (install-upgrade/WlInstallWindowsLanguageTests.al:117-128).
+        let host_computed_for_all_companies = self.ws.objects[oi].id.is_some_and(|id| {
+            matches!(
+                al_builtins::platform::virtual_table(id),
+                Some(al_builtins::platform::Virtual::WindowsLanguage)
+            )
         });
+        let per_company = !host_computed_for_all_companies
+            && !obj.properties().any(|p| {
+                p.name().eq_ignore_ascii_case("DataPerCompany") && p.value_text().trim().eq_ignore_ascii_case("false")
+            });
         (
             ir::Table {
                 fields,
@@ -1119,11 +1123,11 @@ impl Lowerer<'_> {
                         ));
                     }
                     // One quoted literal is read as the filter its content spells (corpus:"W4 CalcFields Tests"/QZ_CalcFormula_QuotedLiteralFilters
-                    // QZ_CalcFormula_QuotedLiteralFilters, fixtures QzCalcFormulaQuotedFilter.al): `'<>'''''` is `<>''`,
+                    // QZ_CalcFormula_QuotedLiteralFilters, fixtures corpus:table:"LT QZ CF Line", corpus:table:"LT QZ CF Head"): `'<>'''''` is `<>''`,
                     // `''''''` is `''`, `'''x|y'''` the literal x|y, `'x|y'` the union, `'<>''x'''` is `<>'x'`, and `*` stays a
                     // wildcard. Ranges (`200..299`, `..199`, `400..`), `&`, `>=` and blanks around `|` read the same way, as the
                     // unquoted form does: on a Code or Text field the ranges compare as text (corpus:"W4 CalcFields Tests"/RO_CalcFormula_QuotedRangesAndUnions
-                    // RO_CalcFormula_QuotedRangesAndUnions, corpus:"W4 CalcFields Tests"/RO_CalcFormula_QuotedUnion_Repro RO_CalcFormula_QuotedUnion_Repro; al-runner issues 5575, 5745).
+                    // RO_CalcFormula_QuotedRangesAndUnions, corpus:"W4 CalcFields Tests"/RO_CalcFormula_QuotedUnion_Repro; al-runner issues 5575, 5745).
                     // A content with `<=`, a lone `=`, `<` or `>`, `@` or parentheses stays refused, but `'@'` and `'<>@'`: `@` alone
                     // and `<>@` alone, which CalcFields reads as those filters on a Code and a Text field (AtSignAloneReads.al:579,
                     // :752; al-builtins `filter_at_sign`).
@@ -1174,8 +1178,8 @@ impl Lowerer<'_> {
                         ir::CalcValue::Filter("<>''".into())
                     } else if matches!(src_fields[pos].ty, Ty::Date) && bare.eq_ignore_ascii_case("=0D") {
                         // `filter(= 0D)` and `filter(=0D)` match the empty rows as `filter(0D)` does, also when a FlowField
-                        // filters on such a FlowField (record/flowfields/CalcFormulaDateLiteral.al:47-61,76-95,
-                        // tests :205-280 EqualsEmptyDate_Rows_Result, _OnlyDatedRows_Result, _Chained_GroupOverFlowField).
+                        // filters on such a FlowField (fixtures corpus:table:"LT CFDate Owner",
+                        // corpus:table:"LT CFDate Group"; tests corpus:"LT CFDate Literal"/EqualsEmptyDate_Rows_Result, _OnlyDatedRows_Result, _Chained_GroupOverFlowField).
                         ir::CalcValue::Filter("''".into())
                     } else {
                         ir::CalcValue::Filter(rewrite_quotes(raw))
@@ -1188,8 +1192,7 @@ impl Lowerer<'_> {
             conds.push(ir::CalcCond { field: pos, value });
         }
         // Two conditions on one source field: only a link replaced by a
-        // field(filter()) on the same field is pinned (corpus
-        // record/TestCalcFormulaFlowFiltersTests.Codeunit.al:230); anything
+        // field(filter()) on the same field is pinned (corpus:"CFF Tests"/Record_CalcFields_FieldFilter_OnASourceFieldAlreadyLinked_ReplacesTheLink); anything
         // else is refused rather than guessed.
         for (i, c) in conds.iter().enumerate() {
             for d in &conds[i + 1..] {
@@ -1425,4 +1428,16 @@ fn field_qualified_member(raw: &str, name: &str) -> Option<String> {
             .trim_matches('"')
             .eq_ignore_ascii_case(name.trim().trim_matches('"')))
     .then(|| member.to_string())
+}
+
+/// `const(" ")` on an Option field `ty` names its blank member: `Some` of that member's position, `Some(None)` when the Option has
+/// none (BC refuses that relation, AL0383); `None` for any other condition. The arm is pinned only for a blank FIRST member
+/// (OptionMembers = " ",A: corpus:"LT TR Arms", the arm of the blank member and of A).
+fn blank_const_member(ty: &Ty, value: &str) -> Option<Option<usize>> {
+    match ty {
+        Ty::Option(members) if value.trim().trim_matches('"').trim().is_empty() => {
+            Some(members.iter().position(|m| m.trim().is_empty()))
+        }
+        _ => None,
+    }
 }

@@ -1,0 +1,4 @@
+# key	entry
+NB YA Tests::Default_WriteText	ASSUMED write-text-accent-bytes (no-open-probe:OutStreamWriteTextAccent; local probe measured D6 on every tested major)
+NB YA Tests::MsDos_WriteText	ASSUMED write-text-accent-bytes (same probe: D6)
+NB YA Tests::Windows_WriteText	ASSUMED write-text-accent-bytes (same probe: B4)

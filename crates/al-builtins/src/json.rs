@@ -445,7 +445,7 @@ fn write_by(h: &Handle, out: &mut String, writer: Writer) -> Result<(), Signal> 
             }
             // A time with milliseconds adds them without trailing zeros, as `Format(T, 0, 9)`; a date-time adds seven digits
             // (corpus:"PA Json Contracts"/ValueTypes_DurationTimeDateTime: `10:00:00.123`, `2024-01-15T10:20:30.0450000Z`;
-            // corpus:"LT RW Json Time Ms"/RW_JsonTime_InMemory_Milliseconds RW_JsonTime_InMemory_Milliseconds: `.001`, `.01`, `.12`, `.5`).
+            // corpus:"LT RW Json Time Ms"/RW_JsonTime_InMemory_Milliseconds: `.001`, `.01`, `.12`, `.5`).
             Value::Time(t) if t > 0 => {
                 let ms = (t - 1) % 1000;
                 let s = (t - 1) / 1000;
@@ -654,7 +654,7 @@ fn object_remove(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Res
             Ok(Value::Boolean(true))
         }
         // A missing key answers false and raises nothing, also in statement form, in a TryFunction and on an empty object
-        // (corpus:"LT JsT Object Basics"/QV_RemoveMissingKey_StatementForm QV_RemoveMissingKey_StatementForm; AL Runner issue 5680).
+        // (corpus:"LT JsT Object Basics"/QV_RemoveMissingKey_StatementForm; AL Runner issue 5680).
         None => Ok(Value::Boolean(false)),
     }
 }
@@ -955,7 +955,7 @@ fn array_index_of(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Re
         _ => unsupported("JsonArray.IndexOf on a JSON value that is not an array"),
     })?;
     let needle = &a[0];
-    // A JsonToken never assigned is in no array that holds no null (json/JsonArrayBasics.al:229/:245 `indexof_foreign` -1).
+    // A JsonToken never assigned is in no array that holds no null (corpus:"LT JsT Array Basics"/IndexOfAndClone#'indexof_foreign' `indexof_foreign` -1).
     let unassigned_token = matches!(needle, Value::Library(name, h)
         if name.eq_ignore_ascii_case("jsontoken") && matches!(&*h.borrow(), LibraryValue::Empty));
     if unassigned_token

@@ -230,7 +230,6 @@ impl Session {
             return error("Truncate does not support filters on FlowFields.");
         }
         let cx = self.cx_for(rec, t)?;
-        let store_err = |e: al_data::StoreError| Signal::unsupported(format!("store error {e}"));
         // A filter on a normal field limits what Truncate deletes (corpus
         // corpus:"Probe CalcFields Truncate"/Truncate_WithFilterOnANormalField_RemovesOnlyTheFilteredRows).
         let slot = Self::counter_slot(t, &cx.company);
@@ -240,7 +239,7 @@ impl Session {
             self.autoinc.insert(slot, 0);
         }
         self.writes.delete();
-        al_data::Store::delete_all(&mut self.store, &cx, t, &filters).map_err(store_err)?;
+        self.store_delete_all(rec, &cx, t, &filters)?;
         // A temporary record was refused above; an install Truncate leaves an unseeded table unseeded, as DeleteAll does.
         self.forget_install_emptied(&cx, t, false);
         Ok(Value::Boolean(true))

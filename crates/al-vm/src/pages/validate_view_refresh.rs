@@ -37,7 +37,7 @@
 
 use super::draft::view_filtered_error;
 use super::open::TREE_GROUP;
-use super::pinned_body::{Callees, Names, callees_with_calls_are, page_is, table_is};
+use super::pinned_body::{Callees, Names, callees_with_calls_or_trace_are, page_is, table_is};
 use super::pinned_shape::TestCall;
 use super::validate_view_cells::{Cell, CellPage, Change, Ctl, Row, Step, Tail, Upd};
 use super::*;
@@ -110,6 +110,30 @@ pub(crate) struct ValidateView {
     ran: bool,
 }
 
+impl ValidateView {
+    /// Nothing was noted: the state a page starts with. The pattern has no `..`, so a new field does not compile without a line.
+    pub(crate) fn is_new(&self) -> bool {
+        let ValidateView {
+            off,
+            page,
+            steps,
+            walked,
+            nexted,
+            pending,
+            last_read,
+            ran,
+        } = self;
+        !*off
+            && page.is_none()
+            && steps.is_empty()
+            && !*walked
+            && !*nexted
+            && pending.is_none()
+            && last_read.is_none()
+            && !*ran
+    }
+}
+
 impl Session {
     /// The cells' page `st` is, every fact by equality: a top-level List or Card opened by the test with OpenEdit, no part, Rec
     /// over the database table, and its code, its table and the procedures they call line for line as the probe's (`page_is`,
@@ -133,7 +157,7 @@ impl Session {
             let (mut callees, mut names) = (Callees::new(), Names::default());
             page_is(&engine, object, want_page, &mut callees, &mut names)
                 && table_is(&engine, table, want_table, &mut callees, &mut names)
-                && callees_with_calls_are(&engine, &callees, want_callees, &mut names)
+                && callees_with_calls_or_trace_are(self, &[table], &callees, want_callees, &mut names)
         })
     }
 
