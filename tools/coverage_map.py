@@ -36,7 +36,7 @@ import coverage_select as cs  # noqa: E402
 
 SHM = "/dev/shm/al-coverage-map"
 FUNC = re.compile(rb'"filenames":\["((?:[^"\\]|\\.)*)"[^\]]*\](?:,"mcdc_records":\[[^\]]*\])?,"name":"((?:[^"\\]|\\.)*)","regions":\[\[(\d+),')
-COVERED = re.compile(r"^  (\S.*):$", re.M)
+COVERED = re.compile(r"^(\S+)$", re.M)
 
 
 def sh(cmd, **kw):
@@ -112,6 +112,18 @@ def first_profile(cmd, cwd):
     os.makedirs(d, exist_ok=True)
     subprocess.run(cmd, cwd=cwd, env=dict(os.environ, LLVM_PROFILE_FILE=os.path.join(d, "x.profraw")), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return os.path.join(d, "x.profraw")
+
+
+def corpus_codeunits(folder):
+    """The ids of the test codeunits below `folder`, from the source text."""
+    ids = set()
+    for d, _dirs, files in os.walk(folder):
+        for f in files:
+            if f.endswith(".al"):
+                text = open(os.path.join(d, f), errors="replace").read()
+                for m in re.finditer(r"(?im)^codeunit\s+(\d+)\b(?=[^{]*\{[^}]{0,400}?Subtype\s*=\s*Test\s*;)", text):
+                    ids.add(m.group(1))
+    return sorted(ids, key=int)
 
 
 def open_db(path):
@@ -194,7 +206,7 @@ def main():
             print(f"{pkg}:{target}: {len(res)} tests, {sum(1 for r in res if r[3])} not ok, {wall:.0f} s", flush=True)
     else:
         index.update(symbol_index(a.binary, first_profile([a.binary, "--version"], root), root, cache))
-        lst = sh([a.binary, "--root", a.root, "--bc-version", a.bc_version, "--list-codeunits"]).stdout.split()
+        lst = corpus_codeunits(os.path.join(a.root, "corpus", "tests"))
         lst = lst[:a.limit] if a.limit else lst
         res = measure([(c, [a.binary, "--root", a.root, "--bc-version", a.bc_version, "--codeunit", c]) for c in lst],
                       a.jobs, root, a.timeout, "corpus")

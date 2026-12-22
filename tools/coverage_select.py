@@ -15,7 +15,8 @@ Rules, in this order:
   4. A build file (Cargo.toml, Cargo.lock, build.rs, rust-toolchain*, .cargo/) cannot be selected for: `full` names
      the crates whose whole test run is needed (`*` = the workspace).
   5. A test is ranked by the sum of the inverse frequency of the changed functions it executes: a function that most
-     tests execute adds almost nothing. The best tests are taken until the time budget is used.
+     tests execute adds almost nothing. The sum is divided by the square root of the test's seconds (a long test
+     executes much and would win every time). The best tests are taken until the time budget is used.
   6. Always selected, outside the budget: the text rules (ALWAYS), which read files and not code, and every test of
      a test file the diff adds or changes (also tests the map does not hold yet).
 Python 3 only, no dependency. Run it in a checkout of the repository.
@@ -275,7 +276,7 @@ def select(mp, ch, budget, kind="rust", jobs=None):
         if any(pkg == p and target == t and name.startswith(pre) for p, t, pre in list(ch["tests"]) + ALWAYS):
             always.append(i)
     always_set = set(always)
-    ranked = sorted(((s, t) for t, s in score.items() if is_kind(mp.tests[t]) and t not in always_set), key=lambda x: (-x[0], mp.tests[x[1]][3]))
+    ranked = sorted(((s, t) for t, s in score.items() if is_kind(mp.tests[t]) and t not in always_set), key=lambda x: -x[0] / math.sqrt(max(mp.tests[x[1]][3], 0.05)))
     chosen, used = [], 0.0
     for s, t in ranked:
         cost = mp.tests[t][3] / jobs
