@@ -457,7 +457,9 @@ impl Session {
                 Some(crate::state::ReportStart::Execute) => Ok(Value::Boolean(true)),
                 // The request page triggers of a `RunRequestPage` answer false (W3ReportObjectIdPreviewLanguage.al:696-714
                 // QV_Preview_RunRequestPage `rp open preview=No;rp close OK preview=No`).
-                Some(crate::state::ReportStart::RequestOnly) => Ok(Value::Boolean(false)),
+                Some(
+                    crate::state::ReportStart::RequestOnly | crate::state::ReportStart::RequestOnlyShowingSaved,
+                ) => Ok(Value::Boolean(false)),
                 _ => unsupported(
                     "Report.Preview outside a report started by Run, RunModal, Execute or SaveAs (a request page preview, or OnInitReport run by the first call of a procedure, is not pinned)",
                 ),
@@ -494,7 +496,11 @@ impl Session {
                     match self.report_enter_world(&schema, window, ReportCall::variable(id == ids::REPORT_RUNMODAL_1)) {
                         Ok(enters) => {
                             let outer = self.report.start_variable_run(id == ids::REPORT_RUNMODAL_1);
+                            // `UseRequestPage(false)` and `RunModal` (corpus:"OBV Var Run
+                            // Tests"/NoRequestPage_WithRow_RunsWithSavedValuesAndKeepsOneRow); `Run` is not measured.
+                            self.report.unshown_reads_saved = !window && id == ids::REPORT_RUNMODAL_1;
                             let ran = self.report_run_entered(&inst, &schema, Entry::Run, window, enters, None);
+                            self.report.unshown_reads_saved = false;
                             self.report.end_run(outer);
                             ran
                         }
@@ -583,7 +589,18 @@ impl Session {
                 if quit {
                     return Ok(Value::Null);
                 }
-                let run = |s: &mut Self| s.report_run(&inst, &schema, Entry::Run, window, None);
+                // `Report.RunModal(Id, false)` reads the saved values (same test); other static forms without a page are not
+                // measured.
+                let reads_saved = id == ids::REPORT_RUNMODAL_3
+                    && args.len() == 2
+                    && number.is_none()
+                    && explicit == Some(false);
+                let run = |s: &mut Self| {
+                    s.report.unshown_reads_saved = reads_saved;
+                    let ran = s.report_run(&inst, &schema, Entry::Run, window, None);
+                    s.report.unshown_reads_saved = false;
+                    ran
+                };
                 let bare = args.len() == 1 && number.is_none();
                 self.run_started_as(id == ids::REPORT_RUNMODAL_3, args.get(2), bare, run)
                     .map(|()| Value::Null)
@@ -605,7 +622,15 @@ impl Session {
                 self.report.report_executed.push(Rc::downgrade(&inst));
                 let result = match quit {
                     true => Ok(()),
-                    false => self.report_execute_run(&inst, &schema, parameters, args.get(1), RefCall::VariableExecute),
+                    false => {
+                        // A variable's `Execute('')` reads the saved values (corpus:"OBV Var Run
+                        // Tests"/VarExecute_WithRow_RunsWithSavedValues); `Report.Execute(Id, '')` does not.
+                        self.report.unshown_reads_saved = parameters.is_none() && args.get(1).is_none();
+                        let ran =
+                            self.report_execute_run(&inst, &schema, parameters, args.get(1), RefCall::VariableExecute);
+                        self.report.unshown_reads_saved = false;
+                        ran
+                    }
                 };
                 // After an Execute the getter of a variable whose UseRequestPage was never set answers false
                 // (corpus:"LT PnH UseRp Tests"/WithRP_UseFalse_Run_RunModal_Execute#'getter', WithRP_UseFalse_Run_RunModal_Execute `getter`). What the triggers
@@ -1587,6 +1612,7 @@ impl Session {
             return Ok(true);
         }
         let execute_parameters = self.report.execute_parameters.take();
+        let reads_saved = std::mem::take(&mut self.report.unshown_reads_saved);
         let mut run = self.report_prepare(inst, schema, !shows_page)?;
         run.dataset = save_as.is_some();
         if !shows_page {
@@ -1596,6 +1622,9 @@ impl Session {
             // apply parameters of their own and are left as they were.
             if save_as.is_none() && execute_parameters.is_none() {
                 self.hide_procedure_filters(&run)?;
+            }
+            if reads_saved && save_as.is_none() && execute_parameters.is_none() {
+                self.apply_saved_without_page(&run)?;
             }
         }
         if let Some(xml) = save_as.filter(|x| !x.is_empty()) {

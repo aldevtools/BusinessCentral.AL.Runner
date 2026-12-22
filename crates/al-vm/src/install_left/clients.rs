@@ -405,6 +405,8 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         run_bare,
         run_by_variable,
         system_printer,
+        // Set and taken around one report run.
+        unshown_reads_saved,
         set_view_filters,
         // Read only while its run is the innermost running report, and a new run of the instance replaces it.
         item_views: _,
@@ -447,6 +449,7 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         && !run_modal
         && !run_bare
         && !run_by_variable
+        && !unshown_reads_saved
         && !system_printer
         && weaks.none(set_view_filters, |(w, _)| reads::lives(w))
         && dataset.is_none()

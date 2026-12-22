@@ -149,7 +149,8 @@ impl Session {
     ///   ("LT SD SV OnRun Req": under a runner codeunit BC gives no result for such a codeunit);
     /// - under al-runner's own runner, the request page of a report without a report extension's variable that stored
     ///   Text variables only, held nothing at the checkpoint and keeps its values outside the Object Options rows
-    ///   (`saved_row.rs`: not the save of a static Report.RunModal that writes the row), with no row changed by AL since,
+    ///   (`saved_row.rs`: not the save of a static Report.RunModal that writes the row; a row another run wrote goes back with
+    ///   the store), with no row changed by AL since,
     ///   at a test end [`test_end_served`] serves ("LT SD SV Request Page": passed; "LT SD SV Failed Request" FQ0..FQ6,
     ///   `SdSaveValuesFailed.Codeunit.al`, commit 1041a6289: after a failed test too, committed or not, every open is blank;
     ///   under the hub FQR0..FQR6 the values survive, so `runner == Own` only). Report.RunModal and report extensions are
@@ -173,13 +174,16 @@ impl Session {
                     .pages
                     .saved_rows
                     .get(&object)
-                    .is_none_or(SavedRow::kept_outside_rows)
+                    .is_none_or(SavedRow::put_back_at_test_end)
                 && self
                     .pages
                     .saved_row_pending
                     .iter()
                     .all(|(report, ..)| *report != object)
-                && all(&|(owner, _, v)| owner.is_none() && matches!(v, Value::Text(_)));
+                && all(&|(owner, _, v)| {
+                    let changes_run = |e| o.report.as_ref().is_some_and(|r| r.extensions.contains(&e));
+                    owner.is_none_or(|e| !changes_run(e)) && matches!(v, Value::Text(_))
+                });
         }
         let page_type = o
             .properties

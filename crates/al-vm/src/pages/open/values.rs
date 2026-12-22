@@ -1,5 +1,9 @@
 use super::*;
 
+/// What a SaveValues page stored: (owner, global slot, value).
+type Stored = Vec<(Option<usize>, usize, Value)>;
+type Inst = Rc<RefCell<al_builtins::value::Instance>>;
+
 /// A stored request page value that shares nothing with the page it came from or goes to: a data item's record is copied, so
 /// filters the report body sets after the page closed do not change what is stored, and an edit on a later page does not change
 /// it before an OK (al-runner issue 6065). Other values are copied as they are.
@@ -24,7 +28,8 @@ impl Session {
     /// (corpus:"LT PnF SV Test"/Prepare, corpus:"LT PnF SV Test"/SaveValues_Ext_OkThenReopen, corpus:"LT PnF SV Test"/SaveValues_Ext_CancelThenReopen, SaveValues_Ext_OkThenReopen `second_B`, `second_D`,
     /// `second_E`); a request page keeps its own, and the own ones of a reportextension that changes the run
     /// (corpus:"LT Y60 OP Ext SaveAsXml" ReportExt_SaveValues_SaveAsXml_NextRun:
-    /// `basis=Details showall=Yes`); another report extension's is not pinned.
+    /// `basis=Details showall=Yes`); of another report extension, its own Text variables (corpus:"OBV Var Run
+    /// Tests"/VarRunModal_NoDelete_NextVarRunShowsTheValues `Ext Note`); other types are not pinned.
     pub(in crate::pages) fn var_slots(&self, st: &St) -> Vec<(Option<usize>, usize)> {
         let engine = self.engine();
         let request = self.is_request_page(st);
@@ -40,7 +45,11 @@ impl Session {
                 if request {
                     return match (&c.binding, c.owner) {
                         (ir::Binding::Var(slot), None) => Some((None, *slot)),
-                        (ir::Binding::Var(slot), Some(e)) if changing.contains(&e) => Some((Some(e), *slot)),
+                        (ir::Binding::Var(slot), Some(e))
+                            if changing.contains(&e) || matches!(engine.program.objects[e].globals[*slot].ty, RtType::Text(_)) =>
+                        {
+                            Some((Some(e), *slot))
+                        }
                         // A control of an extension on a variable of the base that al-sema `ext_mirror` says a SaveValues
                         // close stores: stored with the base's variables.
                         (ir::Binding::BaseVar(slot), Some(_)) if c.prop(ir::EXT_MIRROR_SAVED_PROPERTY).is_some() => {
@@ -113,46 +122,93 @@ impl Session {
     }
 
     pub(in crate::pages) fn restore_page_values(&mut self, st: &St) -> Result<(), Signal> {
-        // The page `RunRequestPage` opens shows the defaults, not what an earlier OK stored
+        // The page `Report.RunRequestPage` opens shows the defaults, not what an earlier OK stored
         // (corpus:"LT Y42 Rq Left Open"/RqOpen_RunRequestPage_SetValue `rrp log` `rp open text=init` after a
-        // run that stored `prime`).
-        if st.borrow().parameters_wanted {
+        // run that stored `prime`); a variable's shows the values of the standing row (`run_request_page.rs`).
+        let wanted = st.borrow().parameters_wanted;
+        if wanted
+            && self.report.report_preview_pinned.last() != Some(&crate::state::ReportStart::RequestOnlyShowingSaved)
+        {
             return Ok(());
         }
         let object = st.borrow().object;
-        let mut saved = self.pages.saved_values.get(&object).cloned();
-        if self.is_request_page(st) {
-            saved = self.saved_through_row(st, saved)?;
-        }
+        let Some(inst) = st.borrow().instance.clone() else {
+            return Ok(());
+        };
+        let saved = if wanted {
+            match self.caller_touched(&inst) {
+                true => None,
+                false => self.values_of_standing_row(object)?,
+            }
+        } else {
+            let saved = self.pages.saved_values.get(&object).cloned();
+            match self.is_request_page(st) {
+                true => self.saved_through_row(st, saved)?,
+                false => saved,
+            }
+        };
         self.note_put_back_open(object);
         let Some(saved) = saved else {
             return Ok(());
         };
-        let Some(inst) = st.borrow().instance.clone() else {
+        let exts = st.borrow().ext_instances.clone();
+        self.apply_saved_values(&inst, &exts, self.is_request_page(st), saved);
+        Ok(())
+    }
+
+    /// A run without a request page that reads the saved values (`reports.rs`, `unshown_reads_saved`): those of the standing
+    /// row, on a report variable no procedure ran on and no `SetTableView` filtered (not measured with them).
+    pub(crate) fn apply_saved_without_page(&mut self, run: &crate::reports::Run) -> Result<(), Signal> {
+        if self.caller_touched(&run.base) {
+            return Ok(());
+        }
+        let object = run.base.borrow().object;
+        let Some(mut saved) = self.values_of_standing_row(object)? else {
             return Ok(());
         };
+        let exts: Vec<(usize, Inst)> = run.exts.iter().map(|(i, e)| (*e, i.clone())).collect();
+        // An extension that does not change the run has no instance without a page, and the run cannot read its variables.
+        saved.retain(|(owner, ..)| owner.is_none_or(|e| exts.iter().any(|(x, _)| *x == e)));
+        self.apply_saved_values(&run.base, &exts, true, saved);
+        Ok(())
+    }
+
+    /// A procedure ran on the report instance before the run, or a `SetTableView` filtered one of its records.
+    pub(super) fn caller_touched(&self, inst: &Inst) -> bool {
+        let same = |w: &std::rc::Weak<RefCell<Instance>>| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, inst));
+        self.report.prepared.iter().any(same)
+            || inst.borrow().globals.iter().any(|v| {
+                matches!(v, Value::Record(r) if self.report.view_filters_of(r).is_some())
+            })
+    }
+
+    /// Puts `saved` into the variables of `inst` and its extensions' instances `exts`. `request`: a report's request page.
+    fn apply_saved_values(&mut self, inst: &Inst, exts: &[(usize, Inst)], request: bool, saved: Stored) {
         // A request page's variables that the caller set before the run (`SetParameters`) keep those values: corpus
         // corpus:"RXP Precompiled DataItems" (Base Application's "Get Demand To Reserve"
         // has SaveValues and an earlier run confirmed another demand type; the later run still goes by the one
         // `SetParameters` gave, `All` included). Which one wins in BC is assumed.
-        let caller_set = self.is_request_page(st)
+        let caller_set = request
             && self
                 .report
                 .prepared
                 .iter()
-                .any(|w| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, &inst)));
+                .any(|w| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, inst)));
         let caller_written = self
             .report
             .caller_writes
             .iter()
-            .find(|(w, _)| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, &inst)))
+            .find(|(w, _)| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, inst)))
             .map(|(_, slots)| slots.clone())
             .unwrap_or_default();
         for (owner, slot, v) in saved {
             // A page extension's variable, or the page's protected one an extension binds: restored as the page's own
             // (corpus:"LT PnF SV Test"/Prepare, corpus:"LT PnF SV Test"/SaveValues_Ext_OkThenReopen, corpus:"LT PnF SV Test"/SaveValues_Ext_CancelThenReopen).
-            if owner.is_some() {
-                let ext = self.owner_instance(st, owner);
+            if let Some(e) = owner {
+                let (_, ext) = exts
+                    .iter()
+                    .find(|(x, _)| *x == e)
+                    .expect("an extension of the page has an instance");
                 ext.borrow_mut().globals[slot] = detached(&v);
                 continue;
             }
@@ -160,7 +216,7 @@ impl Session {
             // filters stored from an earlier run. The view wins on the page and an OK stores it (corpus:"LT Y86 Filter Tests" Y86_StoredFilter_*;
             // corpus:"LT P147 SaveValues Filter"/P147_Filter_SetTableViewVsStored).
             // Microsoft's "Suggest Fin. Charge Memo Lines" (SaveValues) is run once per memo with that memo as the record.
-            if self.is_request_page(st) && matches!(&v, Value::Record(_)) {
+            if request && matches!(&v, Value::Record(_)) {
                 if let Value::Record(cur) = &inst.borrow().globals[slot] {
                     if !cur.borrow().filters.is_empty() && self.report.view_filters_of(cur).is_some() {
                         continue;
@@ -188,6 +244,5 @@ impl Session {
                 _ => inst.borrow_mut().globals[slot] = detached(&v),
             }
         }
-        Ok(())
     }
 }

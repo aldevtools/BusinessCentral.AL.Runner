@@ -652,7 +652,7 @@ pub(crate) struct PageClients {
     pub(crate) saved_rows: std::collections::HashMap<u32, crate::pages::SavedRow>,
     /// The rows OKs of request pages ask for, until their runs return, innermost last: (report object, the transaction
     /// world of the run, the store's change counter at the save).
-    pub(crate) saved_row_pending: Vec<(u32, usize, u64)>,
+    pub(crate) saved_row_pending: Vec<(u32, usize, u64, bool)>,
     pub(crate) traps: Vec<Rc<RefCell<crate::pages::PageState>>>,
     /// Open TestPages in a state whose end of scope is not pinned (what BC saves when the variable goes away): a routine
     /// whose local holds the last reference to one is refused when it returns.
@@ -1008,6 +1008,9 @@ pub(crate) struct ReportState {
     /// The report running now was started with SystemPrinter `true` (`Report.Run(Id, .., true)`): a run that renders would
     /// print (`report_placeholder::run`).
     pub(crate) system_printer: bool,
+    /// The next report body without a request page takes the saved values of the standing Object Options row (`values.rs`
+    /// `apply_saved_without_page`): set for one run by `reports.rs`, taken by `report_body`.
+    pub(crate) unshown_reads_saved: bool,
     /// The filters each data item record got from a `SetTableView`: the request page shows those and not the filters a procedure
     /// of the report set on the item. Held by a `Weak` of the record and not by its address: a `Weak` keeps the allocation, so no
     /// later record can get the address of one that is gone and read its view (al-runner CI flake of reports/request-page/
@@ -1138,6 +1141,8 @@ pub(crate) enum ReportStart {
     FirstUse,
     /// The request page of a `RunRequestPage`, while it is open.
     RequestOnly,
+    /// `RunRequestPage` of a report variable without parameters: its page shows the saved values (`values.rs`).
+    RequestOnlyShowingSaved,
 }
 
 /// The database reads of the open transaction (`OpenTx::reads`), noted by `Session::note_open_read`,
