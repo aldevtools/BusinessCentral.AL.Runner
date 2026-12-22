@@ -6,13 +6,12 @@
 //!   (corpus:"LT P163 Validate Ext"/P163_Validate_TwoExtensionsOnOneField_Order, P163_Validate_TwoExtensionsOnOneField_Order: 73328 "Ext A"
 //!   then 73329 "Ext B"; corpus:"W4 TE Tests"/TwoExtensions_ValidateFromCode `ext1.before;ext2.before;base.onvalidate;ext1.after;ext2.after;`,
 //!   68065 "Ext One" then 68066 "Ext Two"). In both pins the id order is also the order of the names.
-//! - When the name order differs from the id order, or with three extensions in one app, on a table of that same app, the
-//!   id order is assumed (`same-app-table-ext-order-by-id`: corpus PR 1739); `same_app_order` is the one predicate. On a
-//!   table of another app, extensions whose names run in their id order, any number per app, run in the list (corpus PR
-//!   2284 TxCountTests.al, below); names against ids there refuse, as four or more in the table's own app do (issue
-//!   10689). Table-level triggers of two or
-//!   three extensions of one app keep the id order and note the assumption, except the pinned pair on OnInsert and
-//!   OnModify (`pinned_table_level_pair`).
+//! - Every other set of one app runs in ascending object id too, whatever the names, the number and the table's app. In the
+//!   table's own app alone that is `same-app-table-ext-order-by-id` (corpus PR 1739: two and three; corpus PR 2284: four);
+//!   every other shape is `cross-app-table-ext-trigger-order` (corpus PR 2284 TxCountTests.al and TxNameTests.al).
+//!   Validate of a field the table does not declare serves the pinned pair alone. Table-level triggers of two or three
+//!   extensions of one app keep the id order and note the assumption, except the pinned pair on OnInsert and OnModify
+//!   (`pinned_table_level_pair`).
 //! - Extensions of different apps run app by app (al-runner issue 6486). BC keeps one ordered list of the extensions of a
 //!   table and every extension trigger filters it ([`Session::ext_lists`], worked out once per table): the apps that hold
 //!   an extension of the table, whatever it declares, are the roots of a depth-first walk in ascending app id, an app's
@@ -28,8 +27,7 @@
 //!   triggers, the table's app first), XRecPartialDepTests.al and XRecMsMultiAppsTests.al (insert and delete triggers, B,
 //!   D, C; six apps); XRecMsTablesTests.al `Many8_*`, `Many10_*` and corpus PR 1928 XRecExtOrderTests.al (two to four
 //!   extensions in an app, one next to several). [`Session::ext_triggers_in_order`] and [`Session::ext_validate_order`]
-//!   run that list for every table: there is no second order to fall back to. Several extensions of one app on Validate (names in id order, table in another app) are
-//!   served by [`ids_in_name_order_apart`]; the cells TxCountTests.al C0 to C6 measure one to three per app, the count is no shape.
+//!   run that list for every table: there is no second order to fall back to.
 //! - Marks, each from the order that runs ([`Session::ext_listed`]): assumption `cross-app-table-ext-trigger-order` where
 //!   the bodies with code ([`Session::order_of_code`]) run in another order than the one main ran clean (the id order
 //!   for a table-level trigger; for Validate the visit order from every app, the Y20 pin);
@@ -56,7 +54,7 @@ enum SameAppOrder {
     /// declared by the table with and without an OnValidate, through Record.Validate, FieldRef.Validate and
     /// TestPage SetValue, and through the twelve table-level triggers. Each table is in the app of its extensions.
     Assumed,
-    /// Four or more, or two with one object id.
+    /// Four or more (the table-level triggers keep the id order unflagged), or two with one object id.
     Unknown,
 }
 
@@ -75,24 +73,6 @@ fn same_app_order(objects: &Objects, exts: &[usize]) -> SameAppOrder {
         2 | 3 => SameAppOrder::Assumed,
         _ => SameAppOrder::Unknown,
     }
-}
-
-/// Extensions of one app whose name order is their id order, on a field of a table of another app: ascending object id,
-/// whatever their number and the other apps hold (corpus PR 2284 (open) TxCountTests.al, codeunit "LT TX Count Tests":
-/// `ThreeInOneApp_NoOtherApp_C0`, `ThreeInOneApp_OneInOtherApp_C3`, `ThreeInOneApp_InSecondApp_C4`, `Mixed_TwoAndThree_C5`,
-/// `Mixed_ThreeAndThree_C6`; the field Name of the table T, extensions S1a, S1b, S1c in id and name order; the count is no
-/// shape: one, two and three per app run by the one rule; assumption `cross-app-table-ext-trigger-order`). Unmeasured and
-/// refused: names against ids, the table in the app of the extensions. `exts` are of one app, `table_app` the table's.
-fn ids_in_name_order_apart(objects: &Objects, exts: &[usize], table_app: usize, field_of_table: bool) -> bool {
-    if !field_of_table || objects[exts[0]].app as usize == table_app {
-        return false;
-    }
-    let mut by_id = exts.to_vec();
-    by_id.sort_by_key(|&o| objects[o].id);
-    by_id.windows(2).all(|w| {
-        objects[w[0]].id != objects[w[1]].id
-            && objects[w[0]].name.to_ascii_lowercase() < objects[w[1]].name.to_ascii_lowercase()
-    })
 }
 
 impl Session {
@@ -126,12 +106,11 @@ impl Session {
         let mut apps: Vec<usize> = involved.iter().map(|&o| objects[o].app as usize).collect();
         apps.sort_unstable();
         apps.dedup();
-        // Within one app: the pinned pair; the assumed shapes only for a field the table declares, with every extension in
-        // the table's own app (the probe's shape: corpus PR 1739 tables 63001-63004 and their extensions are of one app).
+        // Within one app: the pinned pair; every other set runs by object id, measured on a field the table declares
+        // (corpus PRs 1739 and 2284: TxCountTests.al, TxNameTests.al).
         let table_app = objects[t.object as usize].app as usize;
-        let assumed_shape = apps == [table_app] && field.declared_in == Some(t.object);
-        let mut assumed = false;
-        let mut measured_apart = false;
+        let field_of_table = field.declared_in == Some(t.object);
+        let (mut assumed, mut measured_apart) = (false, false);
         for &app in &apps {
             let of_app: Vec<usize> = involved
                 .iter()
@@ -140,11 +119,12 @@ impl Session {
                 .collect();
             match same_app_order(objects, &of_app) {
                 SameAppOrder::Pinned => {}
-                SameAppOrder::Assumed if assumed_shape => assumed = true,
-                SameAppOrder::Assumed | SameAppOrder::Unknown
-                    if ids_in_name_order_apart(objects, &of_app, table_app, field.declared_in == Some(t.object)) =>
-                {
-                    measured_apart = true
+                SameAppOrder::Assumed | SameAppOrder::Unknown if field_of_table => {
+                    if apps == [table_app] {
+                        assumed = true;
+                    } else {
+                        measured_apart = true;
+                    }
                 }
                 SameAppOrder::Assumed | SameAppOrder::Unknown => return refuse(),
             }
