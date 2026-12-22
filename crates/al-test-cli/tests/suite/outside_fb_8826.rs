@@ -11,14 +11,14 @@ use al_builtins::assumptions::Assumption::{
 use al_test_cli::report::Outcome;
 
 /// The corpus probe, whole, as the neighbor app holds it (its first line says so).
-const PROBE: &str = include_str!("../../../../tests/neighbors/8826-new-line-extra-code-coded-page/src/Probe.al");
+const PROBE: &str = include_str!("../fixtures/8826-new-line-extra-code-coded-page/Probe.al");
 
 /// The neighbors just past the cells, each with BC's answer (3 runs of 3 on BC 29.1).
 const NEIGHBORS: &str =
-    include_str!("../../../../tests/neighbors/8826-new-line-extra-code-coded-page/src/Neighbors.al");
+    include_str!("../fixtures/8826-new-line-extra-code-coded-page/Neighbors.al");
 
 /// The neighbors of the review of al-runner PR 8834 (21:06Z), each test in a codeunit of its own (3 runs of 3 on BC 29.1).
-const MORE: &str = include_str!("../../../../tests/neighbors/8826-new-line-extra-code-coded-page/src/MoreNeighbors.al");
+const MORE: &str = include_str!("../fixtures/8826-new-line-extra-code-coded-page/MoreNeighbors.al");
 
 /// The cells on an empty group pass, flagged by both assumptions: the repro of 8826, and the logging page (the page's and the
 /// parts' triggers and the background task, step by step) with the repro's code, only the save, a modify through another

@@ -37,8 +37,8 @@
 //! LT WL0), which main's gate refuses. With the walk refusing every single change on LT NT8, 306 of the 2127 neighbor
 //! tests turn from a pass to not run, 58 of them 1923's and 248 1967's (the copies in
 //! ProbeSortedLiteralRelationShapes.al and ProbeSortedLiteralRelationLandingShapes.al of
-//! tests/neighbors/10024-sorted-literal). The neighbor
-//! NewLine_SortedLiteralRelationCaptionOnMarkAndStyleExprOnName_KeepsMainsWay (tests/neighbors/10024-sorted-literal) puts
+//! 10024-sorted-literal of runner PR 10040). The neighbor
+//! NewLine_SortedLiteralRelationCaptionOnMarkAndStyleExprOnName_KeepsMainsWay (10024-sorted-literal of runner PR 10040) puts
 //! two measured changes on one page.
 
 use super::code_inserted_coded::{

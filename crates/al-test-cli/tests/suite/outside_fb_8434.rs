@@ -9,12 +9,12 @@ use al_builtins::assumptions::Assumption::{self, ListNewLineCodedFactboxes, List
 use al_test_cli::report::Outcome;
 
 /// The corpus probe, whole, as the neighbor app holds it (its first line says so).
-const PROBE: &str = include_str!("../../../../tests/neighbors/8434-factboxes-code/src/Probe.al");
+const PROBE: &str = include_str!("../fixtures/8434-factboxes-code/Probe.al");
 
 /// A stand-in for the System Application's codeunit the probe's OnOpenPage calls: false, as on the OnPrem container the probe
 /// was measured on.
 const ENVIRONMENT_INFORMATION: &str =
-    include_str!("../../../../tests/neighbors/8434-factboxes-code/src/EnvironmentInformation.al");
+    include_str!("../fixtures/8434-factboxes-code/EnvironmentInformation.al");
 
 /// Main's refusal at the landing of a page that is not a measured cell.
 const MAIN_REFUSAL: &str = "CurrPage.Update on a page that shows no row";
@@ -115,7 +115,7 @@ fn issue_8434_probe_cells() {
 }
 
 /// The reporter's repro (ListNewLineFactboxesRepro.al of corpus pull request 1517, read from its copy in the neighbor app), whole.
-const REPRO: &str = include_str!("../../../../tests/neighbors/8434-factboxes-code/src/Repro.al");
+const REPRO: &str = include_str!("../fixtures/8434-factboxes-code/Repro.al");
 
 /// The outcome of the repro's test after `change` rewrote the repro.
 fn repro_test(change: impl Fn(&str) -> String) -> (Outcome, Vec<Assumption>) {

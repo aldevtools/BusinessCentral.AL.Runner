@@ -12,22 +12,22 @@ use al_builtins::assumptions::Assumption::{
 use al_test_cli::report::Outcome;
 
 /// The probe, whole, as the neighbor app holds it (its first line says so).
-const PROBE: &str = include_str!("../../../../tests/neighbors/9602-page-properties/src/ProbePageProperties.al");
+const PROBE: &str = include_str!("../fixtures/9602-page-properties/ProbePageProperties.al");
 
 /// The neighbors just past the cells, each with BC's answer (BC 29.1).
-const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/9602-page-properties/src/Neighbors.al");
+const NEIGHBORS: &str = include_str!("../fixtures/9602-page-properties/Neighbors.al");
 
 /// The neighbors the review of PR 9617 asks for, each with BC's answer (BC 29.1).
-const REVIEW: &str = include_str!("../../../../tests/neighbors/9602-page-properties/src/ReviewNeighbors.al");
+const REVIEW: &str = include_str!("../fixtures/9602-page-properties/ReviewNeighbors.al");
 
 /// The probe of the properties on pages with a related landing or later control (corpus pull request 1737, merged at 8b14db4a, not pinned yet, 24 of 24
 /// green on BC 29.1 in 3 runs), whole, as the neighbor app holds it.
 const RELATION: &str =
-    include_str!("../../../../tests/neighbors/9602-page-properties/src/ProbePagePropertiesRelation.al");
+    include_str!("../fixtures/9602-page-properties/ProbePagePropertiesRelation.al");
 
 /// The neighbors of that probe, each with BC's answer (BC 29.1).
 const RELATION_NEIGHBORS: &str =
-    include_str!("../../../../tests/neighbors/9602-page-properties/src/RelationNeighbors.al");
+    include_str!("../fixtures/9602-page-properties/RelationNeighbors.al");
 
 /// Every cell passes, flagged with the new entry: every kind at once (the repro of 9602), and each kind alone.
 #[test]

@@ -12,13 +12,13 @@ use al_test_cli::report::Outcome;
 
 /// The probe, whole, as the neighbor app holds it.
 const PROBE: &str =
-    include_str!("../../../../tests/neighbors/9655-landing-other-writes/src/ProbeLandingOtherWrites.al");
+    include_str!("../fixtures/9655-landing-other-writes/ProbeLandingOtherWrites.al");
 
 /// The neighbor just past the cells, with BC's answer (BC 29.1).
-const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/9655-landing-other-writes/src/Neighbors.al");
+const NEIGHBORS: &str = include_str!("../fixtures/9655-landing-other-writes/Neighbors.al");
 
 /// The write sequences the review of PR 9721 asks for, each with BC's answer (BC 29.1).
-const SEQUENCES: &str = include_str!("../../../../tests/neighbors/9655-landing-other-writes/src/SequenceNeighbors.al");
+const SEQUENCES: &str = include_str!("../fixtures/9655-landing-other-writes/SequenceNeighbors.al");
 
 /// Every cell passes: the five writes (the repro), the two Modify calls of one row and one Modify of each of two tables
 /// flagged with the new entry; the ModifyAll calls alone write nothing and take the path of no write.

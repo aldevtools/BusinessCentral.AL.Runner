@@ -12,10 +12,10 @@ use al_test_cli::report::Outcome;
 
 /// The probe, whole, as the neighbor app holds it.
 const PROBE: &str =
-    include_str!("../../../../tests/neighbors/9655-landing-field-relation/src/ProbeLandingFieldRelation.al");
+    include_str!("../fixtures/9655-landing-field-relation/ProbeLandingFieldRelation.al");
 
 /// The neighbors just past the cells, each with BC's answer (BC 29.1).
-const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/9655-landing-field-relation/src/Neighbors.al");
+const NEIGHBORS: &str = include_str!("../fixtures/9655-landing-field-relation/Neighbors.al");
 
 /// Every cell passes, flagged with the new entry and 9604's: the related row as typed (the repro), no related row, the row
 /// filtered out, the row in another case, and a row that only starts with the typed value.

@@ -10,15 +10,15 @@ use al_test_cli::report::Outcome;
 
 /// The field probe, whole, as the neighbor app holds it (its first line says so).
 const FIELD_PROBE: &str =
-    include_str!("../../../../tests/neighbors/8848-later-setvalue-field-code-rec-modify/src/ProbeFieldOnValidate.al");
+    include_str!("../fixtures/8848-later-setvalue-field-code-rec-modify/ProbeFieldOnValidate.al");
 
 /// The Rec probe, whole, as the neighbor app holds it.
 const REC_PROBE: &str =
-    include_str!("../../../../tests/neighbors/8848-later-setvalue-field-code-rec-modify/src/ProbeRecModify.al");
+    include_str!("../fixtures/8848-later-setvalue-field-code-rec-modify/ProbeRecModify.al");
 
 /// The neighbors just past the cells, each with BC's answer (3 runs of 3 on BC 29.1).
 const NEIGHBORS: &str =
-    include_str!("../../../../tests/neighbors/8848-later-setvalue-field-code-rec-modify/src/Neighbors.al");
+    include_str!("../fixtures/8848-later-setvalue-field-code-rec-modify/Neighbors.al");
 
 fn assert_flagged_pass(name: &str, r: &Outcome, marks: &[al_builtins::assumptions::Assumption]) {
     assert_eq!(*r, Outcome::Pass, "{name}");

@@ -1,20 +1,20 @@
 //! The cells of corpus pull request 1495 for al-runner issues 8637 and 8677 (tests/al-language/pages/background-tasks/
 //! BgTaskQueryCache.al, BQ Tests 4 to 10), the reporters' repros and the neighbors, run here until a bump pins the probe: the
 //! group reads and calculations of page background tasks through the query cache (`al-vm` query_cache.rs). The AL is the
-//! neighbor apps' (tests/neighbors/8637-bg-cache-filtered-reads and 8677-bg-cache-calcfields), one copy. Delete this file
+//! neighbor apps' (8637-bg-cache-filtered-reads of runner PR 8656 and 8677-bg-cache-calcfields), one copy. Delete this file
 //! when the pin is in the corpus.
 
 use al_builtins::assumptions::Assumption::{self, BackgroundTaskQueryCache, BgTaskWorkerFilterGroupOne};
 use al_test_cli::report::Outcome;
 
-const PROBE: &str = include_str!("../../../../tests/neighbors/8637-bg-cache-filtered-reads/src/Probe.al");
-const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/8637-bg-cache-filtered-reads/src/Neighbors.al");
-const REPRO: &str = include_str!("../../../../tests/neighbors/8637-bg-cache-filtered-reads/src/Repro.al");
-const CALC_NEIGHBORS: &str = include_str!("../../../../tests/neighbors/8677-bg-cache-calcfields/src/Neighbors.al");
-const CALC_REPRO: &str = include_str!("../../../../tests/neighbors/8677-bg-cache-calcfields/src/Repro.al");
-const CALC_PROBE: &str = include_str!("../../../../tests/neighbors/8677-bg-cache-calcfields/src/CalcProbe.al");
-const MORE: &str = include_str!("../../../../tests/neighbors/8637-bg-cache-filtered-reads/src/MoreNeighbors.al");
-const EDGES: &str = include_str!("../../../../tests/neighbors/1555-cache-row-commits-review-r1/src/EdgesProbe.al");
+const PROBE: &str = include_str!("../fixtures/8637-bg-cache-filtered-reads/Probe.al");
+const NEIGHBORS: &str = include_str!("../fixtures/8637-bg-cache-filtered-reads/Neighbors.al");
+const REPRO: &str = include_str!("../fixtures/8637-bg-cache-filtered-reads/Repro.al");
+const CALC_NEIGHBORS: &str = include_str!("../fixtures/8677-bg-cache-calcfields/Neighbors.al");
+const CALC_REPRO: &str = include_str!("../fixtures/8677-bg-cache-calcfields/Repro.al");
+const CALC_PROBE: &str = include_str!("../fixtures/8677-bg-cache-calcfields/CalcProbe.al");
+const MORE: &str = include_str!("../fixtures/8637-bg-cache-filtered-reads/MoreNeighbors.al");
+const EDGES: &str = include_str!("../fixtures/1555-cache-row-commits-review-r1/EdgesProbe.al");
 
 pub(crate) fn outcomes(src: &str, codeunit: &str) -> Vec<(String, Outcome, Vec<Assumption>)> {
     let src = format!("{src}\n{}", include_str!("../fixtures/outside-sc/Assert.al"));
