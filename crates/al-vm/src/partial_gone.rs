@@ -39,7 +39,7 @@ pub(crate) enum LateLoadError {
 
 impl Session {
     /// The row under `pk` that a later load of a partial record reads: the row of the company the record has at that moment, also when
-    /// ChangeCompany came after the fetch (corpus PR 2461, LateLoadOtherCompany.al, L1 to L12 and G1 to G4).
+    /// ChangeCompany came after the fetch (corpus PR 2461, LateLoadOtherCompany.al, L1 to L4, L6 to L12 and G1 to G5).
     pub(crate) fn late_load_row(
         &mut self,
         rec: &Rec,
@@ -66,8 +66,8 @@ impl Session {
     /// them. `row` is what [`Session::late_load_row`] found.
     ///
     /// - The row is gone: the JIT loading error ([`Session::jit_row_gone`]).
-    /// - Another row under the same key: InconsistentRead, naming what differs. A Blob that the fetched row held and this one does not
-    ///   comes first (corpus PR 2461, L14, L16, L17), then the SystemId (P170JitLoadGone.al:1006-1020
+    /// - Another row under the same key: InconsistentRead, naming what differs. A Blob that only one of the two rows holds comes first
+    ///   (corpus PR 2461, L14, L16, L17, H1, H2), then the SystemId (P170JitLoadGone.al:1006-1020
     ///   PG_RowDeletedAndInsertedAgainWithSameKey; L10, L11), then SystemCreatedAt (L13, L15).
     pub(crate) fn late_load_error(
         &self,
@@ -91,11 +91,11 @@ impl Session {
             return Ok(None);
         }
         let holds = |v: &Value| matches!(v, Value::Blob(b) if !b.borrow().bytes.is_empty());
-        let lost = fetched.and_then(|f| {
+        let blob = fetched.and_then(|f| {
             (0..t.fields.len())
-                .find(|&p| t.fields[p].stored && matches!(row[p], Value::Blob(_)) && holds(&f[p]) && !holds(&row[p]))
+                .find(|&p| t.fields[p].stored && matches!(row[p], Value::Blob(_)) && holds(&f[p]) != holds(&row[p]))
         });
-        let (changed, pinned) = match lost {
+        let (changed, pinned) = match blob {
             Some(p) => (t.fields[p].name.as_str(), false),
             None if other_id => ("$systemId", true),
             None => ("SystemCreatedAt", false),
