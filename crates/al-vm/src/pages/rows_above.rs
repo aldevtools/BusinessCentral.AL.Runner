@@ -34,7 +34,7 @@ impl Session {
         let mut above = Vec::new();
         let mut top_unread = false;
         while self.nav_next(st, -1)? {
-            if above.len() == Self::WINDOW {
+            if is_a_load(above.len()) {
                 top_unread = true;
                 break;
             }
@@ -72,8 +72,8 @@ impl Session {
         }
         let forward = s.window.take();
         above.extend(forward);
-        s.window = above.into();
-        s.moved_rec_open_partial = (s.window.len() > Self::WINDOW).then_some(UnreadEdges {
+        s.window.set_rows(above);
+        s.moved_rec_open_partial = (s.window.holds_over_a_load()).then_some(UnreadEdges {
             above: top_unread,
             below: !end_reached,
         });

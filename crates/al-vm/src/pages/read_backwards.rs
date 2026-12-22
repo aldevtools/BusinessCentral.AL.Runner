@@ -65,13 +65,13 @@ impl Session {
             self.page_trigger(st, "onaftergetrecord", vec![])?;
             let stored = rows[last].stored.clone();
             self.set_xrec_fields(st, stored);
-            st.borrow_mut().window = rows.into();
+            st.borrow_mut().window.set_rows(rows);
             return Ok(true);
         }
         rec.borrow_mut().fields = rows[0].shown.clone().into();
         let first_stored = rows[0].stored.clone();
         self.set_xrec_fields(st, first_stored);
-        st.borrow_mut().window = rows.into();
+        st.borrow_mut().window.set_rows(rows);
         Ok(true)
     }
 }
