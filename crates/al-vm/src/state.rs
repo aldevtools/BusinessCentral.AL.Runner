@@ -733,9 +733,10 @@ pub(crate) struct PageClients {
     pub(crate) page_events_running: u32,
     /// The close that starts next is a TestPage's own Close() (taken by `close_with`).
     pub(crate) test_close: bool,
-    /// The close that starts next asks the open parts last layout position first (taken by `close_with`;
-    /// `Session::handler_error_close_pinned`).
+    /// The close that starts next is the walk after a handler's error (taken by `close_with`;
+    /// `modal_close_outside_lookup.rs`), and the error that walk leaves for RunModal to raise.
     pub(crate) measured_close_walk: bool,
+    pub(crate) walk_raised: Option<al_builtins::native::AlError>,
     /// The AL Error the save of the close running now failed with (`pages/close_save_failed.rs`,
     /// `pages/modal_close_save_error.rs`).
     pub(crate) close_save_error: Option<al_builtins::native::AlError>,

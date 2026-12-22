@@ -208,7 +208,7 @@ impl Session {
         via_action: bool,
     ) -> Result<Value, Signal> {
         let test_close = std::mem::take(&mut self.pages.test_close);
-        let measured_close_walk = std::mem::take(&mut self.pages.measured_close_walk);
+        let handler_walk = std::mem::take(&mut self.pages.measured_close_walk);
         self.require_open(st)?;
         self.rows_held_above_read_at_close(st, action, test_close || via_action)?;
         // After the read above a refilled part stands on the row it read last: it reads nothing more.
@@ -366,7 +366,14 @@ impl Session {
             );
         }
         let mut open_parts: Vec<St> = open_parts.into_iter().map(|(_, c, _)| c).collect();
-        self.order_parts_for_close(st, &mut open_parts, measured_close_walk)?;
+        if handler_walk {
+            self.modal_card_empty_read_at_close(st)?;
+            if !self.handler_error_walk(st, &open_parts, ordinal)? {
+                return Ok(Value::Null);
+            }
+            return self.finish_close(st, action, via_action, test_close);
+        }
+        self.no_source_host_part_close_order(st, &mut open_parts)?;
         let none_ordinal = al_builtins::value::ACTION_MEMBERS
             .iter()
             .position(|m| *m == "None")
@@ -381,12 +388,6 @@ impl Session {
                 }
                 other => other?,
             };
-            if measured_close_walk {
-                if self.measured_part_vetoes(st, part, answer)? {
-                    return Ok(Value::Null);
-                }
-                continue;
-            }
             // A modal page whose part's own OnQueryClosePage answers false is refused like the host's own veto, and the host
             // is not asked (pages/triggers/PageModalQueryCloseVeto.al:530 RP_ListWithFactBox_PartVetoes_HostAllows:
             // `part_noinvoke_hostcount` 0, None, FormCloseNotAllowed). A part's veto of a page not run modally is not pinned.
@@ -416,11 +417,7 @@ impl Session {
         self.modal_card_empty_read_at_close(st)?;
         // An AL error raised in OnQueryClosePage is shown as a message and refuses the close
         // (corpus:"QCE Query Close Error Tests").
-        // The measured walk of a page without open parts hands an error of its close code to
-        // `close_modal_after_handler_error` as it is raised: no message, no refusal.
-        let raw_errors = measured_close_walk && open_parts.is_empty();
         let veto = match self.query_close_answer(st, vec![Value::Option(ordinal, members)]) {
-            Err(Signal::Error(e)) if raw_errors => return Err(Signal::Error(e)),
             Err(Signal::Error(e)) => {
                 // A Confirm with no ConfirmHandler at TestPage.Close() raises its own error (query_close_unhandled.rs).
                 if let Some(raised) = test_close.then(|| self.unhandled_confirm_in_query_close(&e)).flatten() {
@@ -452,17 +449,20 @@ impl Session {
         if veto == Some(false) {
             self.refuse_veto_after_previous_on_top_row(st)?;
             self.refuse_relation_close_veto(st)?;
-            self.host_event_after_refusing_trigger(st, measured_close_walk)?;
             return Ok(Value::Null);
         }
         if !self.page_event(st, "onqueryclosepageevent", Some(true), None)? {
-            Self::note_subscriber_refused(st, measured_close_walk);
             return Ok(Value::Null);
         }
         // Only an AL error of the page's own OnClosePage at TestPage.Close() is pinned (CcPageLeads.al:624-633, wrapped in
         // `page_close`). An error of a part's OnClosePage or of an OnClosePageEvent subscriber, and an OnClosePage error at a
         // close by an action or a handler, are refused.
-        let refuse_error = |r: Result<Option<Value>, Signal>, what: &str| close_code_result(r, what, raw_errors);
+        let refuse_error = |r: Result<Option<Value>, Signal>, what: &str| -> Result<(), Signal> {
+            match r {
+                Err(Signal::Error(_)) => unsupported(format!("an error in {what} while the page closes (not pinned)")),
+                other => other.map(|_| ()),
+            }
+        };
         for part in &open_parts {
             let r = self.page_trigger(part, "onclosepage", vec![]);
             refuse_error(r, "a part's OnClosePage")?;
@@ -483,6 +483,11 @@ impl Session {
         }
         let r = self.page_event(st, "onclosepageevent", None, None).map(|_| None);
         refuse_error(r, "an OnClosePageEvent subscriber")?;
+        self.finish_close(st, action, via_action, test_close)
+    }
+
+    /// What a close that ran does after its close code: what SaveValues keeps, the row handed back, the page marked closed.
+    fn finish_close(&mut self, st: &St, action: &str, via_action: bool, test_close: bool) -> Result<Value, Signal> {
         // SaveValues: what the page's variable-bound controls hold is stored unless the Cancel
         // action closed it (corpus:"Page SaveValues Tests", corpus:"TPC Closing Action Tests"/SaveValuesDialog_OK_StoresWhatWasTyped_AndTheReopenedPageShowsIt, corpus:"TPC Closing Action Tests"/SaveValuesDialog_Cancel_StoresNothing, corpus:"TPC Closing Action Tests"/SaveValuesCard_OK_StoresWhatWasTyped_AndTheReopenedPageShowsIt;
         // Close() and a platform close store too, docs/probes-needed.md).
@@ -703,58 +708,6 @@ impl Session {
         }
     }
 
-    /// The order the parts of a closing host are asked in. The close after a handler's error in a measured form
-    /// (`handler_error_close_pinned`) asks them last first, for any number of them and whatever the host and the form (lookup mode
-    /// or not: ModalLookupParts*.al, ModalCloseEventsParts.al); every other close keeps the order `no_source_host_part_close_order` pins.
-    fn order_parts_for_close(&self, st: &St, parts: &mut [St], measured_close_walk: bool) -> Result<(), Signal> {
-        if measured_close_walk {
-            parts.reverse();
-            Ok(())
-        } else {
-            self.no_source_host_part_close_order(st, parts)
-        }
-    }
-
-    /// The measured walk asks a part's subscriber of OnQueryClosePageEvent after its trigger and its extension's, whatever they
-    /// answered; a refusal by the trigger or by the subscriber stops the walk after it and is the host's veto by a part
-    /// (ModalCloseEventsParts.al `HTNN_LTBN_LTBN_Err_VarPlain_R2LTBN`: `2LTBN.q(None)|2LTBN.qe(Yes)`).
-    fn measured_part_vetoes(&mut self, st: &St, part: &St, answer: Option<bool>) -> Result<bool, Signal> {
-        let allowed = self.page_event(part, "onqueryclosepageevent", Some(true), None)?;
-        if answer == Some(false) || !allowed {
-            self.refuse_veto_after_previous_on_top_row(st)?;
-            st.borrow_mut().close.vetoed_by_part();
-            return Ok(true);
-        }
-        Ok(false)
-    }
-
-    /// The measured walk runs the host's own subscriber of OnQueryClosePageEvent after its refusing trigger (`H.q(OK)|H.qe(Yes)`).
-    fn host_event_after_refusing_trigger(&mut self, st: &St, measured_close_walk: bool) -> Result<(), Signal> {
-        if measured_close_walk {
-            self.page_event(st, "onqueryclosepageevent", Some(true), None)?;
-        }
-        Ok(())
-    }
-
-    /// In the measured walk a refusal by the host's subscriber counts as an answered query.
-    fn note_subscriber_refused(st: &St, measured_close_walk: bool) {
-        if measured_close_walk {
-            st.borrow_mut().close.query_answered(true);
-        }
-    }
-
-    /// Whether main closes `parts` in another order than last first: two or more of them run close code and
-    /// `no_source_host_part_close_order` leaves them declared first or refuses. A close that asks them last first (the one
-    /// `handler_error_close_pinned` pins) then answers differently from main, and the assumption covers it.
-    pub(in crate::pages) fn main_close_order_not_last_first(&self, st: &St, parts: &[St]) -> bool {
-        if parts.iter().filter(|p| self.runs_close_code(p)).count() < 2 {
-            return false;
-        }
-        let mut main = parts.to_vec();
-        self.no_source_host_part_close_order(st, &mut main).is_err()
-            || !main.iter().zip(parts.iter().rev()).all(|(a, b)| Rc::ptr_eq(a, b))
-    }
-
     /// Whether closing part page `st` runs AL code: its or a page extension's OnQueryClosePage or OnClosePage, or a subscriber
     /// of their events.
     pub(in crate::pages) fn runs_close_code(&self, st: &St) -> bool {
@@ -770,15 +723,5 @@ impl Session {
         ["onqueryclosepageevent", "onclosepageevent"]
             .iter()
             .any(|e| self.engine().events.is_subscribed(object, e))
-    }
-}
-
-/// The result of close code that runs after OnQueryClosePage: an AL error is refused unless `raw_errors` hands it to the
-/// caller as raised.
-fn close_code_result(r: Result<Option<Value>, Signal>, what: &str, raw_errors: bool) -> Result<(), Signal> {
-    match r {
-        Err(Signal::Error(e)) if raw_errors => Err(Signal::Error(e)),
-        Err(Signal::Error(_)) => unsupported(format!("an error in {what} while the page closes (not pinned)")),
-        other => other.map(|_| ()),
     }
 }
