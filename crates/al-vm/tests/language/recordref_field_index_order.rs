@@ -229,7 +229,7 @@ fn the_key_fields_come_first_and_then_the_declared_order() {
         ("FlowDeclared", "1 6 5 3 "),
         // A key of an extension is not the primary key.
         ("ExtensionKey", "3 1 2 69894 "),
-        // A TableType changes nothing (Order_TableTypeTemporary and Order_TableTypeCRM of corpus PR 2415, open).
+        // A TableType changes nothing (Order_TableTypeTemporary and Order_TableTypeCRM of corpus PR 2415).
         ("TableTypeTemporary", "3 1 2 "),
         ("TypeCRM", "2 3 1 "),
     ] {

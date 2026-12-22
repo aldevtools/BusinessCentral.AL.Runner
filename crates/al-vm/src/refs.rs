@@ -344,15 +344,19 @@ fn field_order(s: &Session, t: &TableDef) -> FieldOrder {
 /// them declares a field (`declaring`: the extension of each such field). `None` keeps the order by number: no cell measures the shape of
 /// two or more, or the program has no entry for them (a dependency's table that the compile did not reach). Of the other TableTypes that
 /// are not refused before, Temporary and CRM, the cells read a table without an extension (Order_TableTypeTemporary and
-/// Order_TableTypeCRM of corpus PR 2415).
+/// Order_TableTypeCRM of corpus PR 2415), so any extension of such a table, also one that adds no field, keeps the order by number.
 fn extension_places(s: &Session, table: u32, declaring: impl Iterator<Item = u32>) -> Option<&[u32]> {
     use al_ir::TableType::{Crm, Normal, Temporary};
     let mut declaring: Vec<u32> = declaring.collect();
     declaring.sort_unstable();
     declaring.dedup();
+    let extended = || {
+        let t = s.engine.program.objects[table as usize].table.as_ref();
+        t.is_some_and(|t| !t.extensions.is_empty())
+    };
     match &s.engine.object_facts[table as usize].table_type {
         None | Some(Normal) => {}
-        Some(Temporary | Crm) if declaring.is_empty() => {}
+        Some(Temporary | Crm) if !extended() => {}
         Some(_) => return None,
     }
     if declaring.len() < 2 {
