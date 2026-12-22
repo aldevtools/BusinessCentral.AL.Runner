@@ -40,7 +40,7 @@ pub(crate) const NEXT_TEST_MARKS: [Assumption; 3] = [
 ];
 
 /// The assumptions of [`statements_kept`] that a test between the draws and a read can end: one that did a step no cell has, or
-/// failed after more than reads ([`Log::note_ended`], `Session::restore_storage_checkpoint`). A test there that only reads, or
+/// failed, unless it only read the kept sequences ([`Log::note_ended`], `Session::restore_storage_checkpoint`). A test there that only reads, or
 /// reads and takes a Next, keeps the draws in every cell; so does one that also traps an error or runs a codeunit (corpus PR
 /// 2379, SqBesideShapesFunction.al, "LT SQBS M7 C" to "M12 F") and one that reads and then fails ("M1 C", "M1 F", "M4 F").
 /// The same holds for the draws beside a report. `runner-function-codeunit-run` and `runner-function-trapped-error` serve later
@@ -243,7 +243,8 @@ impl std::fmt::Display for NotKept {
 /// it made), before the commit of the subscriber's transaction.
 /// `open_draws`: the Next and Range calls, on any sequence, that took no number. `beyond`: what it did
 /// beyond draws, Commit() statements and rows ([`Beyond`]). `other`: the first step no cell of
-/// [`statements_kept`] has ([`Log::other_step`]). `wrote`: OnRun wrote a row ([`Log::on_run_wrote`]).
+/// [`statements_kept`] has ([`Log::other_step`]). `wrote`: it wrote a row to the database ([`Log::on_run_wrote`],
+/// [`Log::note_rows`]).
 #[derive(Debug, Default)]
 pub(crate) struct Stretch {
     calls: HashMap<(Kind, Key), Vec<Call>>,
@@ -296,6 +297,12 @@ impl Stretch {
             && self.changes().next().is_none()
     }
 
+    /// It read the current number of sequence `key` (its exact key).
+    fn read_current(&self, key: &Key) -> bool {
+        let calls = self.calls.get(&(Kind::Sequence, super::loose(&key.0, &key.1)));
+        calls.is_some_and(|calls| calls.iter().any(|c| c.method == "Current"))
+    }
+
     /// The kind and the method of every call that changes a sequence or an isolated storage key.
     fn changes(&self) -> impl Iterator<Item = (Kind, &'static str)> + '_ {
         self.calls.iter().flat_map(|((kind, _), calls)| {
@@ -345,6 +352,8 @@ pub(crate) struct Log {
     other_before: Option<NotKept>,
     /// The name of the test that ends now ([`Log::ending_test`]).
     ending_test: String,
+    /// The change counter of the database when the running test began ([`Log::begins_test`]).
+    changes_before: u64,
     /// The most a test that ended did.
     beyond_before: Beyond,
     /// The sequences (loose) whose readers after the next test run on another assumption, and that one ([`Left::KeptOn`]).
@@ -483,6 +492,17 @@ impl Log {
         self.test = Stretch::default();
     }
 
+    /// A test begins, with the database's change counter at `changes`.
+    pub(crate) fn begins_test(&mut self, changes: u64) {
+        self.changes_before = changes;
+    }
+
+    /// The running test ended its work with the database's change counter at `changes`: every write raises it, and no rollback
+    /// takes it back.
+    pub(crate) fn note_rows(&mut self, changes: u64) {
+        self.test.wrote |= changes != self.changes_before;
+    }
+
     /// The test that ends now is `name`: an earlier test that did something else is named by it.
     pub(crate) fn ending_test(&mut self, name: &str) {
         name.clone_into(&mut self.ending_test);
@@ -496,10 +516,11 @@ impl Log {
 
     /// A test of the codeunit ended (`end`), with its calls `test`: the tests after it are not the codeunit's first. Answers
     /// what of it ends the draws that [`RULE_MARKS`] serves: the first shape that no cell has
-    /// ([`Stretch::only_draws_and_rows`]), or that it failed after more than reads. One that only read and then failed ends
-    /// nothing (corpus PR 2379, "LT SQBS M1 C", "M1 F" and "M4 F"), but the draws of a later test are not served beside it
-    /// ([`Log::other_before`]). A report run is the other way round: the cells have it before the draws (corpus PR 2437, "LT SQBR
-    /// H1 C" and "H2 F") and none between them and a read.
+    /// ([`Stretch::only_draws_and_rows`]), or that it failed. One that read the current number of every kept sequence, wrote
+    /// nothing and then failed ends nothing (corpus PR 2379, "LT SQBS M1 C", "M1 F" and "M4 F"), but the draws of a later test
+    /// are not served beside it ([`Log::other_before`]). No cell fails without such a read, or after a row. A report
+    /// run is the other way round: the cells have it before the draws (corpus PR 2437, "LT SQBR H1 C" and "H2 F") and none
+    /// between them and a read.
     pub(crate) fn note_ended(&mut self, test: Option<Stretch>, end: Option<TestEnd>) -> Option<NotKept> {
         let why = match (end, &test) {
             // No probe ran this runner (al-testrun passes no end): nothing failed, the runner is the reason.
@@ -511,7 +532,8 @@ impl Log {
         if let (true, Some(why)) = (self.other_before.is_none(), &why) {
             self.other_before = Some(NotKept::EarlierTest(self.ending_test.clone(), Box::new(why.clone())));
         }
-        let read_and_failed = end == Some(TestEnd::FailedTrusted) && test.as_ref().is_some_and(Stretch::only_read);
+        let read_only = |t: &Stretch| t.only_read() && self.kept_values.keys().all(|key| t.read_current(key));
+        let read_and_failed = end == Some(TestEnd::FailedTrusted) && test.as_ref().is_some_and(read_only);
         let ran_report = test.as_ref().is_some_and(|t| t.beyond == Beyond::Report);
         self.beyond_before = self
             .beyond_before
@@ -1452,12 +1474,25 @@ mod tests {
         assert!(after(TestEnd::FailedTrusted, &range));
     }
 
+    fn sequence() -> Sequence {
+        Sequence {
+            increment: 1,
+            seed: 100,
+            last: Some(103),
+        }
+    }
+
     /// Which failed test ends the draws served before it ([`Log::note_ended`]): M1 of corpus PR 2379 reads and then fails.
     #[test]
-    fn a_failed_test_that_only_read_ends_nothing() {
+    fn a_failed_test_that_only_read_the_kept_sequence_ends_nothing() {
         let ends = |end, body: &dyn Fn(&mut Log)| {
             let mut log = Log::default();
             log.begin_tests();
+            // Kept by its exact name, which the calls do not hold.
+            let (company, name) = key("c");
+            log.keep((company, name.to_uppercase() + " "), sequence(), sequence());
+            log.begins_test(5);
+            log.note_rows(5);
             body(&mut log);
             let test = log.end_test();
             log.note_ended(Some(test), Some(end)).is_some()
@@ -1465,9 +1500,36 @@ mod tests {
         let read = |log: &mut Log| log.call(Kind::Sequence, "Current", key("c"));
         assert!(!ends(TestEnd::FailedTrusted, &read));
         assert!(ends(TestEnd::Other, &read));
-        assert!(ends(TestEnd::FailedTrusted, &|log| log.other_step(NotKept::PageOperation)));
-        assert!(ends(TestEnd::FailedTrusted, &|log| log.commit(Committed::Statement)));
-        assert!(ends(TestEnd::FailedTrusted, &|log| log.went_beyond(Beyond::TrappedError)));
+        // No read, another call than Current, a read of another sequence, one kept sequence of two, and a row after the read.
+        assert!(ends(TestEnd::FailedTrusted, &|_| {}));
+        assert!(ends(TestEnd::FailedTrusted, &|log| log.call(
+            Kind::Sequence,
+            "Exists",
+            key("c")
+        )));
+        assert!(ends(TestEnd::FailedTrusted, &|log| log.call(
+            Kind::Sequence,
+            "Current",
+            key("d")
+        )));
+        assert!(ends(TestEnd::FailedTrusted, &|log| {
+            read(log);
+            log.keep(key("d"), sequence(), sequence());
+        }));
+        assert!(ends(TestEnd::FailedTrusted, &|log| {
+            read(log);
+            log.note_rows(6);
+        }));
+        for step in [
+            &(|log: &mut Log| log.other_step(NotKept::PageOperation)) as &dyn Fn(&mut Log),
+            &|log| log.commit(Committed::Statement),
+            &|log| log.went_beyond(Beyond::TrappedError),
+        ] {
+            assert!(ends(TestEnd::FailedTrusted, &|log| {
+                read(log);
+                step(log);
+            }));
+        }
     }
 
     /// What a test with a run or a trapped error tells the tests after it: `None`, they are refused.

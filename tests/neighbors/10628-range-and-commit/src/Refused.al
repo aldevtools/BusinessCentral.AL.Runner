@@ -424,3 +424,72 @@ codeunit 55791 "RC Failed Between C"
         Calls.Expect('Failed Between C', 3);
     end;
 }
+
+// Refused, as on main: a test between the draws and a read that fails without a read, or after a read and a row. No cell has either.
+codeunit 55803 "RC Error Between C"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Steps('Error Between C', 'R3');
+    end;
+
+    [Test]
+    procedure B_Fails()
+    begin
+        Error('on purpose');
+    end;
+
+    [Test]
+    procedure C_Reads()
+    begin
+        Calls.Read('Error Between C');
+    end;
+
+    [Test]
+    procedure D_Next()
+    begin
+        Calls.Steps('Error Between C', 'N');
+    end;
+}
+
+codeunit 55804 "RC Row Between C"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Steps('Row Between C', 'R3');
+    end;
+
+    [Test]
+    procedure B_Fails()
+    var
+        Row: Record "RC Row";
+    begin
+        if Calls.Read('Row Between C') = 0 then;
+        Row.Insert(false);
+        Error('on purpose');
+    end;
+
+    [Test]
+    procedure C_Reads()
+    begin
+        Calls.Read('Row Between C');
+    end;
+
+    [Test]
+    procedure D_Next()
+    begin
+        Calls.Steps('Row Between C', 'N');
+    end;
+}

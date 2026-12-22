@@ -1083,7 +1083,8 @@ codeunit 50678 "SR Next Run"
 
 /// A test between the draws and a read that only reads and then fails keeps what `runner-function-range-commit` serves
 /// (corpus PR 2379, SqBesideShapesFunction.al, "LT SQBS M1 C" and "M1 F"). One that runs a step no cell has (a page) ends it, and
-/// the later read keeps main's refusal (review of PR 10908, round 1, MED 3).
+/// the later read keeps main's refusal (review of PR 10908, round 1, MED 3). So does one that fails without a read, or
+/// after it also inserted a row: no cell has either (review of PR 10949, round 4).
 #[test]
 fn a_failed_test_between_the_draws_and_a_read_keeps_them_and_a_page_test_ends_them() {
     const APP: &str = r#"codeunit 50703 "MB Install"
@@ -1093,7 +1094,7 @@ fn a_failed_test_between_the_draws_and_a_read_keeps_them_and_a_page_test_ends_th
     var
         Name: Text;
     begin
-        foreach Name in 'MB1|MB2|MB3'.Split('|') do begin
+        foreach Name in 'MB1|MB2|MB3|MB4|MB5'.Split('|') do begin
             NumberSequence.Insert(Name, 100, 1);
             if NumberSequence.Next(Name) = 0 then;
         end;
@@ -1133,6 +1134,36 @@ codeunit 50707 "MB Read Between"
     [Test] procedure C_Reads() begin if NumberSequence.Current('MB3') <> 103 then Error('current'); end;
     [Test] procedure D_Reads() begin if NumberSequence.Current('MB3') <> 103 then Error('current'); end;
 }
+table 50708 "MB Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+    }
+}
+codeunit 50709 "MB Error Between"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws() begin if NumberSequence.Range('MB4', 3) = 0 then; end;
+    [Test] procedure C_Fails() begin Error('on purpose'); end;
+    [Test] procedure D_Reads() begin if NumberSequence.Current('MB4') <> 103 then Error('current'); end;
+}
+codeunit 50710 "MB Row Between"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws() begin if NumberSequence.Range('MB5', 3) = 0 then; end;
+    [Test] procedure C_Fails()
+    var
+        Row: Record "MB Row";
+    begin
+        if NumberSequence.Current('MB5') = 0 then;
+        Row.Insert(false);
+        Error('on purpose');
+    end;
+    [Test] procedure D_Reads() begin if NumberSequence.Current('MB5') <> 103 then Error('current'); end;
+}
 "#;
     let d = tempfile::tempdir().unwrap();
     let dir = d.path().join("between");
@@ -1162,6 +1193,18 @@ codeunit 50707 "MB Read Between"
             "{bc}: {doc}"
         );
         assert_eq!(row(&doc, "Codeunit50706.D_Reads")["status"], "error", "{bc}: {doc}");
+        for ended in ["Codeunit50709", "Codeunit50710"] {
+            assert_eq!(
+                row(&doc, &format!("{ended}.C_Fails"))["status"],
+                "fail",
+                "{bc} {ended}: {doc}"
+            );
+            assert_eq!(
+                row(&doc, &format!("{ended}.D_Reads"))["status"],
+                "error",
+                "{bc} {ended}: {doc}"
+            );
+        }
         for reader in ["C_Reads", "D_Reads"] {
             let read = row(&doc, &format!("Codeunit50707.{reader}"));
             assert_eq!(read["status"], "pass", "{bc} {reader}: {doc}");

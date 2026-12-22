@@ -194,6 +194,10 @@ impl Session {
     /// no test that "did nothing else" (`runner_rollback::Log::other_step`).
     pub fn begin_test_model(&mut self, model: crate::transactions::TxModel) {
         self.tx_model = model;
+        let changes = self.store.change_counter();
+        if let Some(log) = &mut self.unmeasured.runner_log {
+            log.begins_test(changes);
+        }
         if let (Some(log), false) = (
             &mut self.unmeasured.runner_log,
             model == crate::transactions::TxModel::AutoCommit,
@@ -354,6 +358,7 @@ impl Session {
         let mut test = None;
         if let Some(log) = &mut self.unmeasured.runner_log {
             sequences.extend(log.kept_values().map(|(k, now, _)| (k.clone(), now.clone())));
+            log.note_rows(self.store.change_counter());
             test = Some(log.end_test());
         }
         let mut changes = Unkept::default();
