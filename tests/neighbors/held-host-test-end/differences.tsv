@@ -12,8 +12,6 @@ NHE U Tests U7::B_U7_Card_PartActivate	REFUSED Page.Activate on a part of a page
 NHE Tests 6::B_Card_HiddenPart_OpenView	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 NHE Tests 7::B_Card_ListPart_OpenView	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 NHE U Tests U1::B_U1_Card_ExtPart	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-NHE U Tests U2::A_U2_List_NoTriggers	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 NHE U Tests U2::B_U2_List_NoTriggers	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 NHE U Tests U3::B_U3_Document_ExtQc	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-NHE U Tests U4::A_U4_Document_Plain_OwnPart	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 NHE U Tests U4::B_U4_Document_Plain_OwnPart	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
