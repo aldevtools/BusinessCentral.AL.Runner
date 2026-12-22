@@ -756,46 +756,45 @@ fn key_row(
     let mut r = blank.row();
     r[pos(t, 1)] = Value::Integer(tid as i32);
     r[pos(t, 2)] = Value::Integer(no);
-            // The fields, comma-separated in declaration order (corpus:"Test Key Virtual Table"/Record_Key_OnTheProbeTable_ReturnsOneRowPerDeclaredKey).
-            r[pos(t, 4)] = Value::Text(
-                key.iter()
-                    .map(|&f| schema.fields[f].name.as_str())
-                    .collect::<Vec<_>>()
-                    .join(",")
-                    .into(),
-            );
-            // SumIndexFields: the names of the property, comma-joined without the blanks and quotes
-            // (corpus:"LT PM Values Tests"/KeyTable_SumIndexFields_OwnTable, corpus:"LT PM Values Tests"/KeyTable_SumIndexFields_BaseApp).
-            if let (Some(col), Some(sum)) = (
-                t.fields.iter().position(|x| x.name == "SumIndexFields"),
-                kprop("SumIndexFields"),
-            ) {
-                let names: Vec<String> = sum.split(',').map(|n| n.trim().trim_matches('"').to_string()).collect();
-                r[col] = Value::Text(names.join(",").into());
+    // The fields, comma-separated in declaration order (corpus:"Test Key Virtual Table"/Record_Key_OnTheProbeTable_ReturnsOneRowPerDeclaredKey).
+    r[pos(t, 4)] = Value::Text(
+        key.iter()
+            .map(|&f| schema.fields[f].name.as_str())
+            .collect::<Vec<_>>()
+            .join(",")
+            .into(),
+    );
+    // SumIndexFields: the names of the property, comma-joined without the blanks and quotes
+    // (corpus:"LT PM Values Tests"/KeyTable_SumIndexFields_OwnTable, corpus:"LT PM Values Tests"/KeyTable_SumIndexFields_BaseApp).
+    if let (Some(col), Some(sum)) = (
+        t.fields.iter().position(|x| x.name == "SumIndexFields"),
+        kprop("SumIndexFields"),
+    ) {
+        let names: Vec<String> = sum.split(',').map(|n| n.trim().trim_matches('"').to_string()).collect();
+        r[col] = Value::Text(names.join(",").into());
+    }
+    r[pos(t, 7)] = Value::Boolean(kprop("Enabled").is_none_or(truthy));
+    r[pos(t, 10)] = Value::Boolean(clustered_first || kprop("Clustered").is_some_and(truthy));
+    // True only for a key that has SumIndexFields and does not say `MaintainSIFTIndex = false`
+    // (corpus:"Probe Metadata Declaration"/Key_MaintainSIFTIndexAndObsoleteState_FromTheDeclaration).
+    r[pos(t, 9)] = Value::Boolean(kprop("SumIndexFields").is_some() && kprop("MaintainSIFTIndex").is_none_or(truthy));
+    let state = match kprop("ObsoleteState") {
+        None => 0,
+        Some(v) => match ordinal_of(OBSOLETE_STATES, v) {
+            Some(i) => i,
+            None => {
+                let mut k = blank.row();
+                k[pos(t, 1)] = Value::Integer(tid as i32);
+                k[pos(t, 2)] = Value::Integer(no);
+                return Entry::poisoned(
+                    k,
+                    format!("key {no} of table '{table}': ObsoleteState `{v}` is not understood"),
+                );
             }
-            r[pos(t, 7)] = Value::Boolean(kprop("Enabled").is_none_or(truthy));
-            r[pos(t, 10)] = Value::Boolean(clustered_first || kprop("Clustered").is_some_and(truthy));
-            // True only for a key that has SumIndexFields and does not say `MaintainSIFTIndex = false`
-            // (corpus:"Probe Metadata Declaration"/Key_MaintainSIFTIndexAndObsoleteState_FromTheDeclaration).
-            r[pos(t, 9)] =
-                Value::Boolean(kprop("SumIndexFields").is_some() && kprop("MaintainSIFTIndex").is_none_or(truthy));
-            let state = match kprop("ObsoleteState") {
-                None => 0,
-                Some(v) => match ordinal_of(OBSOLETE_STATES, v) {
-                    Some(i) => i,
-                    None => {
-                        let mut k = blank.row();
-                        k[pos(t, 1)] = Value::Integer(tid as i32);
-                        k[pos(t, 2)] = Value::Integer(no);
-                        return Entry::poisoned(
-                            k,
-                            format!("key {no} of table '{table}': ObsoleteState `{v}` is not understood"),
-                        );
-                    }
-                },
-            };
-            r[pos(t, 11)] = blank.option(t, 11, state);
-            r[pos(t, 13)] = Value::Boolean(unique);
+        },
+    };
+    r[pos(t, 11)] = blank.option(t, 11, state);
+    r[pos(t, 13)] = Value::Boolean(unique);
     Entry::ok(r)
 }
 
@@ -820,7 +819,17 @@ pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
         for n in 0..=schema.keys.len() {
             while let Some(rk) = removed.next_if(|r| r.before as usize == n) {
                 no += 1;
-                let row = key_row(&blank, t, (tid, &o.name), schema, no, &rk.fields, &rk.props, false, rk.unique);
+                let row = key_row(
+                    &blank,
+                    t,
+                    (tid, &o.name),
+                    schema,
+                    no,
+                    &rk.fields,
+                    &rk.props,
+                    false,
+                    rk.unique,
+                );
                 out.push(row.assuming(Assumption::KeyTableRemovedKeyRow));
             }
             let Some(key) = schema.keys.get(n) else {
