@@ -74,7 +74,7 @@ pub(crate) use running_call_xrec::{WriteTriggerRun, XREC_CHANGED_UNDER_NESTED_VA
 mod by_value_view;
 mod codeunit_read;
 pub(crate) mod row_source;
-pub(crate) use by_value_view::{ByValueCall, EventArg, NextCall, RefStep, by_value_mark, primary_view};
+pub(crate) use by_value_view::{ByValueCall, EventArg, NextCall, RaiseArgs, RefStep, by_value_mark, primary_view};
 mod appended_key;
 mod op_inner;
 mod other_company_stale;
@@ -1652,10 +1652,11 @@ impl Session {
     /// Sets the table globals of `rec` back to their initial values, in place: the instances
     /// stay (a running call keeps its own), their variables are re-initialised. `xRec`'s set is
     /// not touched (ADR-021 decision 4 and 5).
-    pub(crate) fn reset_table_globals(&mut self, rec: &Rec) {
+    pub(crate) fn reset_table_globals(&mut self, rec: &Rec) -> Result<(), Signal> {
         let instances = rec.borrow().globals.instances();
         let engine = self.engine.clone();
         for (object, inst) in instances {
+            self.reset_unwatched(&inst)?;
             let o = &engine.program.objects[object as usize];
             for (i, slot) in o.globals.iter().enumerate() {
                 if Some(i) == o.rec_slot || Some(i) == o.xrec_slot {
@@ -1665,6 +1666,7 @@ impl Session {
                 inst.borrow_mut().globals[i] = v;
             }
         }
+        Ok(())
     }
 
     pub(crate) fn run_trigger(

@@ -251,6 +251,65 @@ impl Lowerer<'_> {
         }))
     }
 
+    /// The argument of a DotNet parameter that is not an ordinary by-value copy: a `[RunOnClient]` variable
+    /// (`run_on_client_arg`), or a variable handed to a by-value `MockGraphQuery` parameter, which goes by reference
+    /// (`is_mock_graph_query`; the parameter's type was written in the file of `callee`, an (object, routine)). `None` for any
+    /// other argument. A by-value mock parameter passed on to a `var` parameter marks its assumption (`note_mock_param_by_var`).
+    pub(crate) fn dotnet_param_arg(
+        &mut self,
+        callee: (usize, usize),
+        by_var: bool,
+        ty: &Ty,
+        a: &SyntaxNode,
+    ) -> L<Option<ir::Arg>> {
+        self.note_mock_param_by_var(by_var, a);
+        Ok(self
+            .run_on_client_arg(by_var, ty, a)
+            .or_else(|| self.mock_by_ref(self.ws.objects[callee.0].file, by_var, ty, a)))
+    }
+
+    /// A variable handed to a by-value `MockGraphQuery` parameter (`ty`, written in `file`), by reference; `None` for any
+    /// other parameter and for an argument that is no variable, which keeps the by-value copy. The one rule of a call by
+    /// name (`dotnet_param_arg`) and of an interface call.
+    pub(crate) fn mock_by_ref(&mut self, file: usize, by_var: bool, ty: &Ty, a: &SyntaxNode) -> Option<ir::Arg> {
+        if by_var || !self.is_mock_graph_query(file, ty) {
+            return None;
+        }
+        self.place(a).ok().map(ir::Arg::Ref)
+    }
+
+    /// Whether `ty`, a type written in `file`, is the DotNet class `MockGraphQuery`. A parameter of this class goes
+    /// by reference even when it is written by value: Microsoft's "MockGraphQuery Test Library".GetMockGraphQuery assigns the
+    /// mock to a by-value parameter, and the caller's variable then holds it (corpus
+    /// tests/al-language-onprem-dotnet/dotnet/graph-mock/Y58MockGraphQuery.al, AadGraph_Mock_SaaS_ReadsMock, which passes on
+    /// BC 27.5, 28.5 and 29.0 only when GraphQuery(MockGraphQuery) of the "Azure AD Graph Test Library" reads that mock).
+    /// Measured: that one by-value parameter of that class, called by name, reaches the caller while the caller's variable is
+    /// empty. Which assignment to the parameter is served is decided when it runs, by how the parameter was bound
+    /// (`DotNetOp::MockParamAssign`, al-vm `dotnet/mock_param.rs`); passing it on by `var` is assumed (`note_mock_param_by_var`). The
+    /// other classes keep the by-value copy as on main, until a probe measures them (`docs/probes-needed.md`, row
+    /// "DotNet MockGraphQuery").
+    pub(crate) fn is_mock_graph_query(&self, file: usize, ty: &Ty) -> bool {
+        let Ty::DotNet(alias) = ty else { return false };
+        self.ws
+            .resolve_dotnet(file, alias)
+            .is_some_and(|i| self.ws.dotnet[i].decl.type_name == al_builtins::dotnet_sigs::MOCK_GRAPH_QUERY)
+    }
+
+    /// Whether `a` names a by-value `MockGraphQuery` parameter of the routine being lowered. Such a parameter stands for the
+    /// caller's variable: it may be read, assigned (`MockParamAssign`) and passed on.
+    fn is_mock_value_param(&self, a: &SyntaxNode) -> bool {
+        matches!(self.res(a), Some(Res::Local(n))
+            if self.locals.get(n).and_then(|&j| self.mock_value_params.get(j)).copied().unwrap_or(false))
+    }
+
+    /// A call that hands `a`, a by-value `MockGraphQuery` parameter of this routine, to a parameter passed by `var`: the
+    /// callee then works on the first caller's variable (assumption `mock-graph-query-by-value-parameter`).
+    pub(crate) fn note_mock_param_by_var(&self, by_var: bool, a: &SyntaxNode) {
+        if by_var && self.is_mock_value_param(a) {
+            self.assume(al_builtins::assumptions::Assumption::MockGraphQueryByValueParameter);
+        }
+    }
+
     /// `P := value` where `P` is a `var` DotNet parameter: it stands for a `[RunOnClient]` variable when the caller passed one
     /// (`ir::DotNetOp::ClientNull`), and then the assignment is that of the variable (`run_on_client_assign`).
     pub(crate) fn guard_var_dotnet_param(&self, place: &ir::Place, target_ty: &Ty, value: ir::Expr) -> ir::Expr {
@@ -258,10 +317,15 @@ impl Lowerer<'_> {
             ir::Place::Local(j)
                 if self.var_params.get(*j).copied().unwrap_or(false) && matches!(target_ty, Ty::DotNet(_)) =>
             {
+                let by_value_mock = self.mock_value_params.get(*j).copied().unwrap_or(false);
                 ir::Expr::DotNet {
                     ty: None,
                     receiver: Some(Box::new(value)),
-                    op: ir::DotNetOp::ClientAssign,
+                    op: if by_value_mock {
+                        ir::DotNetOp::MockParamAssign
+                    } else {
+                        ir::DotNetOp::ClientAssign
+                    },
                     args: vec![ir::Arg::Ref(place.clone())],
                 }
             }

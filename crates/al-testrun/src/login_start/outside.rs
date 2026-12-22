@@ -30,7 +30,7 @@
 //!   `field installs`: key (what the install code left for the session, `install_once.rs`, is in its rows and state
 //!   before the login: `Key::database`, `Key::session`). `field numbers_unmeasured`: key (the runner sets it on the
 //!   session before the login, `enter_test_codeunit`, and its line is in `Key::session`). `field clock`: key (begun
-//!   per run, `host::RunClock`; `Key::clock`, the session's clock before the login). `field clock_set`,
+//!   per run, `host::RunClock`; `Key::clock`, the session's clock before the login, also when `RunOptions::clock_starts` set it).
 //!   `field perturb`: gated (`NotTaken::Perturbed`). `field trace`, `field driver`: gated (they turn the impact trace
 //!   on, which `Session::notes_code_run` reads: `NotTaken::NotesCode`). `field capture`, `field order`,
 //!   `field messages`, `field captured`, `field frames`, `field traces`, `field stubbed`, `field ui_answered`, `field cells`,
