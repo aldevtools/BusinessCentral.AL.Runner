@@ -12,7 +12,7 @@ name: CI
 #   test                          format, clippy, and every test that runs in a plain debug `cargo test`
 #   corpus-run (BC 27, 28, 29)    one job per BC version: release build, the corpus pass rate of that version, the step time
 #                                 guard against the same leg of main, the workspace layer equality, and the nightly set
-#   cli-end-to-end                `dev_tooling` and `awaiting_registry` against the release build
+#   cli-end-to-end                `dev_tooling` and `awaiting_registry` against the release build, one machine each
 #   corpus                        the gate of the check `corpus`: waits for corpus-run and cli-end-to-end
 #   release-tests-harness         `corpus_harness` (runs the finished `al-test-cli` over the whole corpus), except one test
 #   release-tests-threads-and-misc  that one test, `corpus_resolve_deps`, `platform_tables`, `must_not_compile`, the network
@@ -924,17 +924,24 @@ jobs:
 
   # The tests that run `al-test-cli` over the corpus with Microsoft's apps, against the release build (the `test` job
   # leaves them out, see the header). They were steps of the job `corpus` and took 1376 s one after the other (2026-12-19);
-  # side by side in their own job they no longer delay the corpus legs. Part of the check `corpus` (the gate below).
+  # in their own job they no longer delay the corpus legs. Part of the check `corpus` (the gate below).
+  # One machine per binary (2026-12-22): side by side on one machine (16 GB plus 16 GB swap) the job lost its machine.
+  # `dev_tooling` (16 tests, 881 s) runs up to 4 corpus processes at once, and `awaiting_registry` (1 test, 1428 s)
+  # peaks at 12,168 MiB on BC 29.
   #   dev_tooling         the developer-tool flags on BC 29 (selections, reports, --explain, --baseline-diff).
   #   awaiting_registry   `--awaiting-assumptions` over the real registry and pin on every BC version (minutes per version
   #                       once a corpus bump has landed pins; hours in debug). The mechanics of the check are in the `test`
   #                       job (`suite`, injected entries, fast at any pin). It needs every version in one run: the list of
   #                       pending ids is judged only by a run of every configured version (main.rs `Lists::settle`).
   cli-end-to-end:
-    name: CLI end-to-end tests
+    name: CLI end-to-end tests (${{ matrix.binary }})
     needs: docs-check
     if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.docs-check.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        binary: [dev_tooling, awaiting_registry]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -946,11 +953,8 @@ jobs:
         run: cargo build --release -p al-test-cli
       - name: Microsoft apps of the pinned builds
         uses: ./.github/actions/bc-artifacts
-      - name: CLI end-to-end tests (dev_tooling, awaiting_registry)
-        run: |
-          tools/run_test_binaries.sh --release -- \
-            al-test-cli:dev_tooling \
-            al-test-cli:awaiting_registry
+      - name: Run ${{ matrix.binary }}
+        run: tools/run_test_binaries.sh --release -- al-test-cli:${{ matrix.binary }}
 
   # The required check `corpus` of the main ruleset. A matrix job reports `corpus run BC 27` and so on, so this job
   # carries the name: it runs under the condition of its jobs (a skipped job reports success, like before) and fails

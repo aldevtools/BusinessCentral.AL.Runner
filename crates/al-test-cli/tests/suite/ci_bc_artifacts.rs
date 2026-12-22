@@ -112,7 +112,7 @@ fn the_release_tests_jobs_fetch_before_their_tests() {
     before(&misc, USES, "name: Release tests");
     let cli = job(&ci, "cli-end-to-end");
     before(&cli, "cargo build --release -p al-test-cli", USES);
-    before(&cli, USES, "name: CLI end-to-end tests (dev_tooling");
+    before(&cli, USES, "name: Run ${{ matrix.binary }}");
 }
 
 /// The action runs a built binary (its `binary` input or the default), so every job that uses it builds that binary in
