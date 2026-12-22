@@ -194,7 +194,8 @@ fn import_object(c: &mut dyn Ctx, a: &[Value], empty_media: bool) -> Result<Opti
         None => pending,
     };
     let id = c.new_guid();
-    let stored = import_picture(stream_call,
+    let stored = import_picture(
+        stream_call,
         Stored {
             size: picture::png_size(&bytes),
             bytes,
