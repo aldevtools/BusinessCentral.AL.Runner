@@ -69,9 +69,10 @@ impl Window {
         second_only: false,
     };
     /// The edge states the positions cells measured a validated write in, on any row of the window (`OpenEdit_N10R2_` and
-    /// `OpenEdit_N60R25_PartField_ValidatedWrite`). With rows unread above only, BC 29.0.54011.55816 gave two results for the
-    /// open of that write's cell (`OpenEdit_N60R58_...`, dropped from probe PR 2239 in 6f14b9ade): the part takes the path of a
-    /// part on its first row there.
+    /// `OpenEdit_N60R25_PartField_ValidatedWrite`). The state with rows unread above only is not measured and not served: BC
+    /// 29.0.54011.55816 gave two results for the open of that write's cell (`OpenEdit_N60R58_...`, dropped from probe PR 2239
+    /// in 6f14b9ade), so no result is known there. The runner then treats the part as one on its first row (main's path),
+    /// which is no claim about BC.
     const WRITE: Window = Window {
         edges: &[NO_EDGE, BOTH],
         second_only: false,
