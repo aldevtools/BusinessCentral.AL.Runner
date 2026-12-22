@@ -156,9 +156,20 @@ impl crate::Session {
         }
     }
 
+    /// A .NET call of code that no test's own code started, with only dependency-app routines on its part of the stack,
+    /// is no test's state (ADR-050 decision 6): the install baseline with `Company-Initialize`, the test session's company
+    /// open, and the `GetDatabaseTableTriggerSetup` ask of a table's first write. The Microsoft apps make such calls
+    /// there, and they would mark every codeunit.
     #[inline]
     pub(crate) fn note_dotnet(&self) {
         if !self.coverage.impact_on {
+            return;
+        }
+        let program = &self.engine.program;
+        let started = (self.opening_company || self.in_install_scope()).then_some(0).or(self.events.db_setup_ask);
+        if let Some(from) = started
+            && self.frames[from..].iter().all(|&o| program.apps[program.objects[o].app as usize].dependency)
+        {
             return;
         }
         if let Some(t) = self.coverage.impact.borrow_mut().as_mut() {

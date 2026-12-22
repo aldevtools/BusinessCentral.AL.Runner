@@ -421,6 +421,36 @@ pub fn with_selection(doc: String, report: Option<&Report>) -> String {
 mod tests {
     use super::*;
 
+    /// A change of a dependency app is a full run (ADR-050 decision 7): the header differs when its version or its
+    /// content does. `Session::note_dotnet` rests on this.
+    #[test]
+    fn a_dependency_apps_version_and_content_are_in_the_environment() {
+        let of = |version: &str, text: &str| {
+            let dependencies = al_testrun::deps::Dependencies {
+                apps: vec![al_sema::AppSource {
+                    id: "d".into(),
+                    name: "Dep".into(),
+                    dependencies: Vec::new(),
+                    files: vec![("a.al".into(), text.into())],
+                }],
+                manifests: vec![al_testrun::runtime::Manifest { version: version.into(), ..Default::default() }],
+                summary: Vec::new(),
+                log: Vec::new(),
+                build: None,
+                application_aggregate: Vec::new(),
+                lazy: vec![None],
+                paths: Vec::new(),
+                skipped: Vec::new(),
+                skipped_details: Vec::new(),
+            };
+            environment(&dependencies, Some("27.0"))
+        };
+        let base = of("1.0.0.0", "codeunit 1 A {}");
+        assert_eq!(base, of("1.0.0.0", "codeunit 1 A {}"));
+        assert_ne!(base, of("1.0.0.1", "codeunit 1 A {}"));
+        assert_ne!(base, of("1.0.0.0", "codeunit 1 B {}"));
+    }
+
     fn report(skipped: &[Outcome]) -> Report {
         Report {
             selection: Selection::default(),

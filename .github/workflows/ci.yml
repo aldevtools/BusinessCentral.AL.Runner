@@ -16,7 +16,8 @@ name: CI
 #   corpus                        the gate of the check `corpus`: waits for corpus-run and cli-end-to-end
 #   release-tests-harness         `corpus_harness` (runs the finished `al-test-cli` over the whole corpus), except one test
 #   release-tests-threads-and-misc  that one test, `corpus_resolve_deps`, `platform_tables`, `must_not_compile`, the network
-#                                 tests, the perf budgets and the affected selection differential (the last two nightly)
+#                                 tests and the perf budgets (the last nightly)
+#   release-tests-affected        the affected selection differential in three parts (nightly set only)
 #   release-tests                 the gate of the check `release-tests`
 #   neighbors                     the neighbor rule and the neighbor apps a pull request adds (owner decision 2026-11-21, below)
 #
@@ -1033,12 +1034,32 @@ jobs:
             "al-deps:network:--ignored --nocapture" \
             "al-test-cli:network_deps:--ignored --nocapture"
 
-      # ADR-050 decision 12: edits of the corpus app; per edit the --affected selection plus the stored outcomes of the
-      # skipped codeunits must equal a full run (about 5 s per run, two runs per narrowed edit).
-      # Runner time is scarce: the differential is in the nightly set (owner, 2026-11-04; it was the longest step of a
-      # push to main, about 9.6 min).
+  # ADR-050 decision 12: edits of the corpus app; per edit the --affected selection plus the stored outcomes of the
+  # skipped codeunits must equal a full run. A run of the corpus app with the Microsoft apps takes about 65 s and 10 GB,
+  # and a narrowed edit needs two, so the edits are split over three jobs: each runs the unedited app and every third edit.
+  # Runner time is scarce: the differential is in the nightly set (owner, 2026-11-04). The `if` repeats NIGHTLY_SET,
+  # which a job's `if` cannot read.
+  release-tests-affected:
+    name: release tests, affected selection differential
+    needs: [merge-check, docs-check, release-tests-paths]
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || inputs.release_check == true) && needs.merge-check.outputs.skip != 'true' && needs.docs-check.outputs.docs_only != 'true' && needs.release-tests-paths.outputs.run != 'false' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: ./.github/actions/setup
+      # 16 GB of swap for the peaks of the corpus runs (the action says why).
+      - uses: ./.github/actions/swap
+      - name: Microsoft apps of the pinned builds
+        uses: ./.github/actions/bc-artifacts
       - name: Affected selection differential
-        if: env.NIGHTLY_SET == 'true'
+        env:
+          AL_AFFECTED_DIFF_PART: ${{ matrix.part }}/3
         run: |
           cargo test --release --no-fail-fast \
             -p al-test-cli --test affected_differential \
@@ -1046,18 +1067,22 @@ jobs:
 
   # The required check `release-tests` of the main ruleset (see the gate `corpus`).
   release-tests:
-    needs: [merge-check, docs-check, release-tests-paths, release-tests-harness, release-tests-threads-and-misc]
+    needs: [merge-check, docs-check, release-tests-paths, release-tests-harness, release-tests-threads-and-misc, release-tests-affected]
     if: ${{ always() && github.event.pull_request.draft != true && needs.merge-check.outputs.skip != 'true' && needs.docs-check.outputs.docs_only != 'true' && needs.release-tests-paths.outputs.run != 'false' }}
     runs-on: ubuntu-latest
     env:
       RESULTS: ${{ needs.release-tests-harness.result }} ${{ needs.release-tests-threads-and-misc.result }}
+      AFFECTED: ${{ needs.release-tests-affected.result }}
     steps:
       - name: Every job of the release tests succeeded
         run: |
-          echo "release-tests-harness, release-tests-threads-and-misc: $RESULTS"
+          echo "release-tests-harness, release-tests-threads-and-misc: $RESULTS; release-tests-affected: $AFFECTED"
           for r in $RESULTS; do
             [ "$r" = success ] || { echo "::error::a job of the release tests did not succeed ($RESULTS)"; exit 1; }
           done
+          # Skipped is its result outside the nightly set.
+          [ "$AFFECTED" = success ] || { [ "$AFFECTED" = skipped ] && [ "$NIGHTLY_SET" != true ]; } \
+            || { echo "::error::the affected selection differential did not succeed ($AFFECTED)"; exit 1; }
 
   # The GitHub cache of the repository has a limit of 10 GB, and a push to main saves a new compile-cache entry
   # (about 42 MB, its key holds the hash of the sources) and a new Swatinem rust-cache entry per job. Nothing

@@ -9,8 +9,12 @@
 //! The edits are a deterministic sample of the corpus app's routines (an `Error` call at the start of the body, a
 //! changed integer literal, a statement that changes nothing when it runs, a blank line above the object) and one
 //! blank line above the first object of each object kind. `AL_AFFECTED_DIFF_EDITS` sets the number of routine edits
-//! (default 8). The corpus test runs in release only (`--ignored`); the small test next to it checks that the harness
-//! finds a miss.
+//! (default 8). `AL_AFFECTED_DIFF_PART=i/n` takes every n-th edit, so n CI jobs cover them all. The corpus test runs
+//! in release only (`--ignored`); the small test next to it checks that the harness finds a miss.
+//!
+//! A codeunit that reaches .NET makes every later change a full run (ADR-050 decision 6, `affected_tests.rs`), which
+//! would leave nothing to compare. Such codeunits are left out of the stored result, so they run as new ones, and they
+//! must stay a minority.
 
 use al_sema::workspace::AppSource;
 use al_test_cli::deps::{self, Dependencies};
@@ -287,6 +291,9 @@ fn edits(app: &AppSource, routine_edits: usize) -> Vec<Edit> {
 struct Found {
     /// One line per selection miss: edit, codeunit, test, the outcome kept or narrowed, the full run's.
     misses: Vec<String>,
+    /// Test codeunits of the unedited run, and those of them that reached .NET.
+    codeunits: usize,
+    dotnet: usize,
     edits: usize,
     /// Edits whose selection was not a full run, and the codeunits they skipped in all.
     narrowed: usize,
@@ -307,7 +314,11 @@ fn differential(a: &Apps, edits: &[Edit], rule: Arc<Rule>) -> Found {
     }));
     let first = run(a, a.apps.clone(), Some(record));
     let objects = seen.lock().unwrap().take().expect("the narrow callback ran");
-    let stored = Arc::new(stored_of(&first, objects, &ids));
+    let mut stored = stored_of(&first, objects, &ids);
+    let recorded = stored.codeunits.len();
+    stored.codeunits.retain(|c| !c.dotnet);
+    let dotnet = recorded - stored.codeunits.len();
+    let stored = Arc::new(stored);
     let base = outcomes(&first, &ids);
     let again = outcomes(&run(a, a.apps.clone(), None), &ids);
     let mut unstable: BTreeSet<(Key, String)> = BTreeSet::new();
@@ -324,6 +335,8 @@ fn differential(a: &Apps, edits: &[Edit], rule: Arc<Rule>) -> Found {
     }
     let mut found = Found {
         unstable: unstable.len(),
+        codeunits: recorded,
+        dotnet,
         ..Default::default()
     };
     let workspace = a.workspace;
@@ -394,6 +407,29 @@ fn differential(a: &Apps, edits: &[Edit], rule: Arc<Rule>) -> Found {
         }
     }
     found
+}
+
+/// Every n-th item from the i-th one for `i/n`, `i` from 1; all of them without a part.
+fn part<T>(items: Vec<T>, spec: Option<&str>) -> Vec<T> {
+    let Some(spec) = spec else { return items };
+    let (i, n) = spec
+        .split_once('/')
+        .and_then(|(i, n)| Some((i.parse::<usize>().ok()?, n.parse::<usize>().ok()?)))
+        .filter(|&(i, n)| 1 <= i && i <= n)
+        .unwrap_or_else(|| panic!("AL_AFFECTED_DIFF_PART is i/n with 1 <= i <= n, not {spec:?}"));
+    items.into_iter().skip(i - 1).step_by(n).collect()
+}
+
+#[test]
+fn the_parts_cover_every_item_once() {
+    let items: Vec<usize> = (0..10).collect();
+    let mut of_parts: Vec<usize> = ["1/3", "2/3", "3/3"]
+        .iter()
+        .flat_map(|p| part(items.clone(), Some(p)))
+        .collect();
+    of_parts.sort();
+    assert_eq!(of_parts, items);
+    assert_eq!(part(items.clone(), None), items);
 }
 
 /// The DotNet host of the corpus run: the sidecar, on the .NET major of the BC major. Company initialization of the
@@ -553,11 +589,15 @@ fn corpus_differential() {
     // The edits come from the tested app itself, the last of `dirs`. Its dependencies come first, and since the
     // multi-app fixtures (corpus 3c0336c) there are several of them, so a fixed index named a fixture app: its file
     // texts were written over the tested app's files, every edit broke the compile, and every selection was a full run.
-    let edits = edits(&a.apps[tested], n);
+    let spec = std::env::var("AL_AFFECTED_DIFF_PART").ok();
+    let edits = part(edits(&a.apps[tested], n), spec.as_deref());
     let started = std::time::Instant::now();
     let found = differential(&a, &edits, the_rule());
     println!(
-        "affected differential: {} edits, {} narrowed, {} codeunits skipped in all, {} test outcomes changed by the edits, {} unstable tests not compared, {} misses, {:.0} s",
+        "affected differential, part {}: {} of {} test codeunits reached .NET; {} edits, {} narrowed, {} codeunits skipped in all, {} test outcomes changed by the edits, {} unstable tests not compared, {} misses, {:.0} s",
+        spec.as_deref().unwrap_or("1/1"),
+        found.dotnet,
+        found.codeunits,
         found.edits,
         found.narrowed,
         found.skipped,
@@ -570,6 +610,12 @@ fn corpus_differential() {
         found.misses.is_empty(),
         "selection misses:\n{}",
         found.misses.join("\n")
+    );
+    assert!(
+        found.dotnet * 2 < found.codeunits,
+        "{} of {} test codeunits reached .NET: too few are left to check the selection",
+        found.dotnet,
+        found.codeunits
     );
     assert!(found.narrowed > 0, "no edit was narrowed: the check checked nothing");
     assert!(

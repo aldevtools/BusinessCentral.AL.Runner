@@ -1,35 +1,116 @@
 //! Which .NET calls the impact trace counts (`--affected`, ADR-050 decision 6): the harness's own rule, which the corpus
-//! cannot reach. The company-open calls of the Microsoft apps are no test's (al-vm `Session::note_dotnet`).
+//! cannot reach. The calls of the Microsoft apps in code no test started (install baseline, company open, the
+//! database trigger setup ask) are
+//! no test's (al-vm `Session::note_dotnet`).
 use super::*;
 
-const SRC: &str = "dotnet { assembly(\"mscorlib\") { type(\"System.UriBuilder\"; \"UriBuilder\") { } } }
-    codeunit 50110 Step { procedure CallDotNet() var B: DotNet UriBuilder; begin B := B.UriBuilder(); end; }";
+/// The dependency app. `Run` reaches the .NET call of `CallDotNet` through its own event.
+const DEP: &str = "dotnet { assembly(\"mscorlib\") { type(\"System.UriBuilder\"; \"UriBuilder\") { } } }
+    codeunit 50110 Step {
+        procedure CallDotNet() var B: DotNet UriBuilder; begin B := B.UriBuilder(); end;
+        procedure Run() begin OnOpen(); end;
+        [IntegrationEvent(false, false)] local procedure OnOpen() begin end;
+    }";
+/// The app under test: a subscriber that calls the dependency's .NET procedure.
+const THROUGH_DEP: &str = "codeunit 50120 Sub {
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::Step, 'OnOpen', '', false, false)]
+    local procedure OnOpen() var S: Codeunit Step; begin S.CallDotNet(); end;
+}";
+/// The app under test: a subscriber that makes its own .NET call.
+const OWN_CALL: &str = "dotnet { assembly(\"mscorlib\") { type(\"System.Version\"; \"Version\") { } } }
+    codeunit 50120 Sub {
+        [EventSubscriber(ObjectType::Codeunit, Codeunit::Step, 'OnOpen', '', false, false)]
+        local procedure OnOpen() var V: DotNet Version; begin V := V.Version(); end;
+    }";
 
-/// Whether the trace says .NET was reached after `Step.CallDotNet`, its app a dependency or not, run while the session
-/// opens the company or not. The call itself has no .NET host here: it is noted before it is made.
-fn noted(dependency: bool, opening_company: bool) -> bool {
-    let (l, mut engine) = super::tests::engine_for(SRC);
-    std::sync::Arc::get_mut(&mut engine)
-        .expect("a fresh engine")
-        .program
-        .apps[0]
-        .dependency = dependency;
-    let o = (l.program.objects.iter()).position(|o| o.name == "Step").expect("Step");
-    let mut session = Session::new(engine);
+#[derive(Clone, Copy)]
+enum Phase {
+    Test,
+    Install,
+    CompanyOpen,
+}
+
+/// Whether the trace says .NET was reached after `Step.<procedure>`, run in `phase`. The call itself has no .NET host
+/// here: it is noted before it is made.
+fn noted(ws: &str, procedure: &str, phase: Phase) -> bool {
+    traced(DEP, ws, "Step", procedure, phase)
+}
+
+/// [`noted`] for `<object>.<procedure>` with `dep` as the dependency app's source.
+fn traced(dep: &str, ws: &str, object: &str, procedure: &str, phase: Phase) -> bool {
+    let (program, mut l) = al_sema::lower::compile(
+        [("dep", Vec::new(), dep), ("ws", vec!["dep".to_string()], ws)]
+            .into_iter()
+            .map(|(id, dependencies, src)| al_sema::workspace::AppSource {
+                id: id.into(),
+                name: id.into(),
+                dependencies,
+                files: vec![(format!("{id}.al"), src.into())],
+            })
+            .collect(),
+        &Default::default(),
+    );
+    assert!(program.diagnostics.is_empty(), "{:?}", program.diagnostics);
+    let blocked = (l.unsupported.iter())
+        .map(|o| o.iter().map(|r| r.first().map(|r| r.to_string())).collect())
+        .collect();
+    let o = (l.program.objects.iter()).position(|o| o.name == object).expect(object);
+    let r = (l.program.objects[o].routines.iter())
+        .position(|r| r.name.eq_ignore_ascii_case(procedure))
+        .expect(procedure);
+    // Marked after lowering: a dependency app's own routines are otherwise lowered only when a test reaches them.
+    for app in &mut std::sync::Arc::make_mut(&mut l.program).apps {
+        app.dependency = app.name == "dep";
+    }
+    let mut session = Session::new(Engine::new(l.program.clone(), blocked));
     session.enable_impact_trace();
-    session.opening_company = opening_company;
+    session.set_install_scope(matches!(phase, Phase::Install));
+    session.opening_company = matches!(phase, Phase::CompanyOpen);
     let inst = session.instance(o);
-    let _ = session.call(o, 0, inst, Vec::new());
+    let _ = session.call(o, r, inst, Vec::new());
     session.take_impact_trace().dotnet
 }
 
+const SHARED_START: [Phase; 2] = [Phase::Install, Phase::CompanyOpen];
+
 #[test]
-fn dotnet_of_a_dependency_app_while_opening_the_company_is_no_tests_state() {
-    assert!(!noted(true, true), "Microsoft's company-open code made every codeunit a .NET one");
+fn dotnet_of_a_dependency_app_in_the_shared_start_is_no_tests_state() {
+    for phase in SHARED_START {
+        assert!(!noted("", "CallDotNet", phase), "Microsoft's start code made every codeunit a .NET one");
+    }
 }
 
 #[test]
-fn dotnet_of_the_apps_under_test_or_after_the_company_open_counts() {
-    assert!(noted(false, true));
-    assert!(noted(true, false));
+fn dotnet_with_a_workspace_subscriber_on_the_stack_counts() {
+    for phase in SHARED_START {
+        assert!(noted(THROUGH_DEP, "Run", phase), "called by a workspace subscriber");
+        assert!(noted(OWN_CALL, "Run", phase), "made by a workspace subscriber");
+    }
+}
+
+#[test]
+fn dotnet_in_a_test_counts() {
+    assert!(noted("", "CallDotNet", Phase::Test));
+}
+
+/// The dependency app answers the trigger setup ask with a .NET call.
+const ASKED: &str = "dotnet { assembly(\"mscorlib\") { type(\"System.UriBuilder\"; \"UriBuilder\") { } } }
+    table 50111 Row { fields { field(1; Id; Integer) { } } }
+    codeunit 50110 Step {
+        [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Global Triggers\", 'GetDatabaseTableTriggerSetup', '', false, false)]
+        local procedure Setup() var B: DotNet UriBuilder; begin B := B.UriBuilder(); end;
+        procedure Run() begin end;
+    }";
+
+#[test]
+fn dotnet_of_the_trigger_setup_ask_of_a_tests_write_counts_only_for_workspace_code() {
+    const WRITE: &str = "codeunit 50120 Sub { procedure Write() var R: Record Row; begin R.Insert(); end; }";
+    assert!(!traced(ASKED, WRITE, "Sub", "Write", Phase::Test), "every first write made its codeunit a .NET one");
+    let ws_answers = "dotnet { assembly(\"mscorlib\") { type(\"System.Version\"; \"Version\") { } } }
+        codeunit 50120 Sub {
+            [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Global Triggers\", 'GetDatabaseTableTriggerSetup', '', false, false)]
+            local procedure Setup() var V: DotNet Version; begin V := V.Version(); end;
+            procedure Write() var R: Record Row; begin R.Insert(); end;
+        }";
+    assert!(traced(ASKED, ws_answers, "Sub", "Write", Phase::Test), "a workspace subscriber answered the ask");
 }
