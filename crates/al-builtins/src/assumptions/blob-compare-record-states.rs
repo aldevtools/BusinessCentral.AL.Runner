@@ -1,8 +1,8 @@
 BlobCompareRecordStates => {
     id: "blob-compare-record-states",
-    assumed: "`=` and `<>` of two Blob values (`FieldRef.Value`): two Blobs without content are equal whether each was loaded or not; a Blob that a stream wrote and this variable's Insert (or a database record's Modify) stored equals a Blob with content that was not loaded, as well as a loaded Blob with the same bytes",
+    assumed: "`=` and `<>` of two Blob values (`FieldRef.Value`): two Blobs without content are equal whether each was loaded or not; a loaded Blob that this variable's successful Insert or Modify stored (no stream write or CalcFields since, also in the copy made by a record assignment, RecordRef.GetTable, SetTable or FieldRef.Value) equals a Blob with content that was not loaded, as well as a loaded Blob with the same bytes",
     tests: "private app tests reaching Change Log Management.LogModification (al-runner issue 11082); the reporter's repros of al-runner issues 11082 and 11083 (BC 28.5)",
-    probe: "corpus pull request 2448, Y49BlobCompare.al",
+    probe: "corpus pull requests 2448, Y49BlobCompare.al, and 2467, Y49BlobCompareSaves.al",
     awaiting: Awaiting {
         issues: &[11082, 11083],
         cases: &[
@@ -32,6 +32,11 @@ BlobCompareRecordStates => {
             r#"corpus-pr2448:"LT Y49 Blob Compare"/Blob_Reads_StatesB_HasValueLengthAndStream"#,
             r#"corpus-pr2448:"LT Y49 Blob Compare"/BlobCmp_FieldRef_ReopenedByRecordId_LoopOfEveryField"#,
             r#"corpus-pr2448:"LT Y49 Blob Compare"/BlobCmp_FieldRef_ReopenedByRecordIdWithCalcField_LoopOfEveryField"#,
+            r#"corpus-pr2467:"LT Y49 Blob Saves"/Blob_AfterInsertOrModifyWithContent_EqualsUnreadAndLoadedRow"#,
+            r#"corpus-pr2467:"LT Y49 Blob Saves"/Blob_CopiedOrTemporaryAndSaved_EqualsUnreadAndLoadedRow"#,
+            r#"corpus-pr2467:"LT Y49 Blob Saves"/Blob_WrittenOrLoadedButNotSavedByTheVariable_EqualsOnlyTheLoadedRow"#,
+            r#"corpus-pr2467:"LT Y49 Blob Saves"/Blob_CalculatedOrCopiedWithoutSave_EqualsOnlyTheLoadedRow"#,
+            r#"corpus-pr2467:"LT Y49 Blob Saves"/Blob_SavedOrUnread_AgainstUnreadRowWithOtherContent_IsEqual"#,
         ],
         since: "2026-12-22",
     },

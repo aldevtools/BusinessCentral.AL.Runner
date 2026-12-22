@@ -808,10 +808,24 @@ fn moved_blob(
     };
     let Some(cell) = cell else { return Ok(v) };
     Ok(Value::Blob(match cell {
-        Cell::Copy => copy_for_assignment(b),
+        Cell::Copy => cell_copy(how, b),
         Cell::Unread => new_blob(),
         Cell::UnreadRow => copy_blob_db_row_of(b, uncompressed),
     }))
+}
+
+/// The copy of a measured cell. `RecordRef.GetTable`, `SetTable` and `FieldRef.Value` keep `BlobBuf::saved_write`
+/// (corpus-pr2467:"LT Y49 Blob Saves"/Blob_AfterInsertOrModifyWithContent_EqualsUnreadAndLoadedRow); no probe measured
+/// another move of a saved Blob.
+fn cell_copy(how: BlobMove, b: &al_builtins::stream::BlobRef) -> al_builtins::stream::BlobRef {
+    let copy = copy_for_assignment(b);
+    if matches!(
+        how,
+        BlobMove::GetTable | BlobMove::SetTable | BlobMove::SetTableShared | BlobMove::FieldRefValue
+    ) {
+        copy.borrow_mut().saved_write = b.borrow().saved_write;
+    }
+    copy
 }
 
 impl BlobMove {

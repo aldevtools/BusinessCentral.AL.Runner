@@ -2036,6 +2036,8 @@ impl Session {
                                             // (`Session::load_blobs`, al-runner issue 7360).
                                             written: b.written,
                                             written_base: b.written_base.clone(),
+                                            // corpus-pr2467:"LT Y49 Blob Saves"/Blob_CopiedOrTemporaryAndSaved_EqualsUnreadAndLoadedRow.
+                                            saved_write: b.saved_write,
                                             render_pending: b.render_pending.clone(),
                                             inserted: b.inserted,
                                             // A shorter write into a copy of an unloaded Blob is not pinned (`UNLOADED_WRITE`).

@@ -111,9 +111,9 @@ pub struct BlobBuf {
     /// Whether the buffer is a copy `Target.Field := Source.Blob` stored, and in which shape (al-vm
     /// `blob_transfer::assigned_copy`), while nothing saved, fetched or wrote it since. Copies of the buffer keep it.
     pub assigned_write: AssignedWrite,
-    /// This variable's `Insert`, or its `Modify` of a database record, stored what a stream wrote here, and no `CalcFields`
-    /// or stream write came after: a comparison sees both the bytes and the stored row (`blob_compare`). A copy does not
-    /// keep it.
+    /// The buffer was loaded when this variable's `Insert` or `Modify` stored it, and no `CalcFields` or stream write came
+    /// after: a comparison sees both the bytes and the stored row (`blob_compare`). A record assignment's copy
+    /// keeps it, and so do the measured `RecordRef` transfers (al-vm `blob_transfer::moved`); every other copy drops it.
     pub saved_write: bool,
     /// The empty Blob `FieldRef.Value` hands out for a stored row's Blob that holds content and was not read with CalcFields
     /// ([`unread_content_blob`]): `Format` shows `*` (corpus:"LT Y49 FieldRef Text"/TbAppend_FieldIndexValue_AllTypes) and a comparison

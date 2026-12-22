@@ -68,7 +68,7 @@ codeunit 50820 "NB Blob Compare"
         A.Txt := 'M';
         A.Modify();
         B.Get(20);
-        Check('true|false', Cmp(A, B));
+        Check('false|true', Cmp(A, B));
     end;
 
     [Test]
@@ -96,7 +96,7 @@ codeunit 50820 "NB Blob Compare"
         A.Txt := 'M';
         A.Modify();
         B.Get(1);
-        Check('true|false', Cmp(A, B));
+        Check('false|true', Cmp(A, B));
     end;
 
     [Test]
@@ -111,7 +111,7 @@ codeunit 50820 "NB Blob Compare"
         Write(T, 'abc');
         T.Modify();
         B.Get(1);
-        Check('true|false', Cmp(T, B));
+        Check('false|true', Cmp(T, B));
     end;
 
     [Test]
@@ -153,7 +153,7 @@ codeunit 50820 "NB Blob Compare"
         A.Id := 20;
         A.Insert();
         B.Get(20);
-        Check('true|false', Cmp(A, B));
+        Check('false|true', Cmp(A, B));
     end;
 
     [Test]
@@ -168,7 +168,7 @@ codeunit 50820 "NB Blob Compare"
         X := A;
         B.Get(20);
         B.CalcFields(Bin);
-        Check('true|false', Cmp(X, B));
+        Check('false|true', Cmp(X, B));
     end;
 
     [Test]
@@ -249,5 +249,66 @@ codeunit 50820 "NB Blob Compare"
         Seed();
         B.Get(4);
         Check('false|true', Cmp(A, B));
+    end;
+
+    [Test]
+    procedure RecordRefInsertWithoutSetTable_SourceAgainstGet()
+    var
+        A: Record "NB Blob Row";
+        B: Record "NB Blob Row";
+        Ref: RecordRef;
+    begin
+        Seed();
+        A.Id := 20;
+        Write(A, 'abc');
+        Ref.GetTable(A);
+        Ref.Insert();
+        B.Get(20);
+        Check('true|false', Cmp(A, B));
+    end;
+
+    [Test]
+    procedure CopiedBeforeInsert_SourceAgainstGet()
+    var
+        A: Record "NB Blob Row";
+        O: Record "NB Blob Row";
+        B: Record "NB Blob Row";
+    begin
+        Seed();
+        A.Id := 20;
+        Write(A, 'abc');
+        O := A;
+        O.Insert();
+        B.Get(20);
+        Check('true|false', Cmp(A, B));
+    end;
+
+    [Test]
+    procedure FailedInsert_AgainstGet()
+    var
+        A: Record "NB Blob Row";
+        B: Record "NB Blob Row";
+    begin
+        Seed();
+        A.Id := 1;
+        Write(A, 'abc');
+        if A.Insert() then
+            Error('inserted');
+        B.Get(1);
+        Check('true|false', Cmp(A, B));
+    end;
+
+    [Test]
+    procedure TransferredFromInserted_AgainstGet()
+    var
+        A: Record "NB Blob Row";
+        X: Record "NB Blob Row";
+        B: Record "NB Blob Row";
+    begin
+        Seed();
+        NewRow(A, 20, 'abc');
+        X.TransferFields(A);
+        B.Get(20);
+        Check('true|false', Cmp(X, B));
     end;
 }

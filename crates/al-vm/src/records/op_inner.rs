@@ -933,9 +933,7 @@ impl Session {
                     WriteOutcome::Done => {
                         self.note_modify(rec, &t, &pk, before, (run, changed), failed_insert_source_version);
                         self.note_row_written(rec, &t);
-                        // A temporary record's Modify is not measured for `saved_write`.
-                        let database = rec.borrow().temp_id.is_none() && !rec.borrow().temporary;
-                        Self::clear_blob_written(rec, database);
+                        Self::clear_blob_written(rec);
                         Self::take_stored_system_id(rec, &t, stored_row.as_deref());
                         if !rec.borrow().temporary {
                             self.note_own_modify(&t, rec);

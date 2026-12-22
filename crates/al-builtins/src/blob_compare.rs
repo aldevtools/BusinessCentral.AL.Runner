@@ -8,7 +8,7 @@
 //! |---|---|---|
 //! | read with Get, the copy a record assignment made, `FieldRef.Value` of such a Blob with content (`unread_content`) | no | yes |
 //! | loaded: `CalcFields`, a stream write, a fresh record, `TransferFields` | yes | no |
-//! | what a stream wrote and this variable's `Insert` (or database `Modify`) stored | yes | yes |
+//! | loaded when this variable's `Insert` or `Modify` stored it (no write or `CalcFields` since), also in the copy a record assignment or a measured `RecordRef` transfer made | yes | yes |
 //!
 //! | two values | equal |
 //! |---|---|
@@ -22,8 +22,9 @@
 //! (corpus-pr2448:"LT Y49 Blob Compare", BC 28.5). The rows about content and bytes that main already served are pinned
 //! (corpus:"LT Y49 Blob Compare"/BlobCmp_FieldRef_CopyInVariable, corpus:"LT Y49 Blob Compare"/BlobCmp_FieldRef_DifferentRows,
 //! corpus:"LT Y49 Blob Compare"/BlobCmp_FieldRef_TempAgainstStored, corpus:"LT Y49 Blob Compare"/BlobCmp_FieldRef_BothEmpty).
-//! An empty value that shows only bytes against one that shows only the row, and a saved write against the row, run under
-//! `blob-compare-record-states`.
+//! An empty value that shows only bytes against one that shows only the row, and a saved value against the row, run under
+//! `blob-compare-record-states` (the save shapes: corpus-pr2467:"LT Y49 Blob Compare Saves"; a failed save, a `Rename` and
+//! `Media` are not marked here).
 
 use crate::assumptions::{Assumption, assume};
 use crate::native::Signal;
@@ -47,7 +48,7 @@ fn seen(b: &BlobRef) -> Result<Seen, Signal> {
             "comparison of a Blob that holds a rendered report (ADR-040)".into(),
         ));
     }
-    let loaded = !buf.unread_content && buf.loaded && !buf.refetch;
+    let loaded = !buf.unread_content && buf.loaded;
     let saved_write = loaded && buf.saved_write;
     Ok(Seen {
         content: buf.unread_content || !buf.bytes.is_empty(),

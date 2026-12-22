@@ -2123,13 +2123,13 @@ impl Session {
         Ok(())
     }
 
-    /// A save makes the Blobs of the buffer what is stored: none counts as written any more. `marks_saved` keeps which of
-    /// them a stream wrote (`BlobBuf::saved_write`): an Insert, or a database record's Modify.
-    fn clear_blob_written(rec: &Rec, marks_saved: bool) {
+    /// A successful Insert or Modify makes the Blobs of the buffer what is stored: none counts as written any more, and the
+    /// loaded ones are marked `BlobBuf::saved_write`.
+    fn clear_blob_written(rec: &Rec) {
         for v in &rec.borrow().fields {
             if let Value::Blob(b) = v {
                 let mut b = b.borrow_mut();
-                b.saved_write = marks_saved && b.written;
+                b.saved_write = b.loaded;
                 b.written = false;
                 b.written_base = None;
                 b.assigned_unsaved = false;
