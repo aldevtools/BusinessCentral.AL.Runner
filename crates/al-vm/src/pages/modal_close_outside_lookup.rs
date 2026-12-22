@@ -232,7 +232,11 @@ impl Session {
         if let Some(e) = first {
             al_builtins::native::refuse_unpinned_text(&e, "The error of close code after a ModalPageHandler's error")?;
             // `Error('')` has no text of its own in the closing error: the platform's exception text stands there.
-            let text = if is_empty_error(&e) { EMPTY_ERROR_TEXT } else { e.message.as_str() };
+            let text = if is_empty_error(&e) {
+                EMPTY_ERROR_TEXT
+            } else {
+                e.message.as_str()
+            };
             if let Signal::Error(wrapped) = crate::pages::relation_lookup_close::closing_error(text) {
                 self.pages.walk_raised = Some(*wrapped);
             }
