@@ -258,8 +258,8 @@ impl Session {
         let object = t.object as usize;
         let id = self.engine.program.objects[object].id;
         let table_type = &self.engine.object_facts[object].table_type;
-        let ordinary = id.is_some_and(|id| id < 2_000_000_000)
-            && matches!(table_type, None | Some(al_ir::TableType::Normal));
+        let ordinary =
+            id.is_some_and(|id| id < 2_000_000_000) && matches!(table_type, None | Some(al_ir::TableType::Normal));
         if !rec.borrow().temporary && !ordinary && id != Some(crate::RECORD_LINK) {
             self.background_unmeasured = true;
         }
