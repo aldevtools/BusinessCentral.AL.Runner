@@ -682,7 +682,7 @@ jobs:
 
       # ADR-073 amendment 2026-12-19: every replay of a recorded login is compared with a real login (the check keeps a
       # login of every key in memory, 8.7 to 9.8 GB at peak). It fails on any "differ" count above 0 in the lines
-      # "replay vs run" and "round trips", and on a run that prints neither.
+      # "replay vs run" and "round trips", on real logins that differ in content, on 0 replays checked and on no line.
       - name: Login replay check (every replay against a real login)
         if: env.NIGHTLY_SET == 'true'
         run: |
@@ -874,14 +874,15 @@ jobs:
           done
 
       # ADR-065, owner decision 3: the coverage maps are not committed. Each run on main uploads them (static, seconds).
+      # They compile the corpus for the default version, BC 27, so the BC 27 leg makes them: a leg fetches its own apps only.
       - name: Coverage maps
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.v == 29
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.v == 27
         run: |
           mkdir -p "$RUNNER_TEMP/coverage-maps"
           ./target/release/al-test-cli --root . --coverage-map "$RUNNER_TEMP/coverage-maps"
           ./target/release/al-test-cli --root . --behavior-coverage-map "$RUNNER_TEMP/coverage-maps"
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.v == 29
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.v == 27
         with:
           name: coverage-maps-${{ github.run_id }}
           path: ${{ runner.temp }}/coverage-maps/

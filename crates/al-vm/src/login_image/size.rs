@@ -122,7 +122,7 @@ pub(super) fn frozen_bytes(v: &Frozen) -> usize {
     size_of::<Frozen>()
         + match v {
             Frozen::Plain(p) => plain_heap(p),
-            Frozen::Node(_) => 0,
+            Frozen::Node(_) | Frozen::ClosedPage(_) => 0,
         }
 }
 

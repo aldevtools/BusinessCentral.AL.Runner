@@ -549,9 +549,9 @@ What is built:
   recording session's codeunit when the note is set, else `None`: `StartKey::fits` serves a start with `None` to a session
   of any test codeunit and a start with `Some(c)` to codeunit `c` only. `Key` has no `test_codeunit` field any more
   (`Key::test_codeunit` is a `NotCompared` detail the lookup reads).
-- **The read sources, each through the noting accessor:** the AutoFormat writer check (`auto_format_writer.rs`), the page
-  caption class and UI caption translation (`pages/caption_class.rs`, `pages/ui_caption_translate.rs`), the report
-  placeholder and report save checks (`report_placeholder/run.rs`, `report_save/events.rs`), the permission probe
+- **The read sources, each through the noting accessor:** the AutoFormat writer check (`auto_format_writer.rs`), the check
+  for a subscriber to an event the runtime does not raise (`dispatch.rs` `unraised_subscriber_where`, asked by the page
+  caption class, the UI caption translation and the report placeholder and report save checks), the permission probe
   (`permissions/permission_probed/runner_sets_insert.rs`) and the partner login's "what a test can see" check (al-testrun
   `partner_login.rs` `seen_by_test`). AL code has no built-in that names the test codeunit; code that asks for "the current
   test codeunit", the sessions' test context or the codeunit id through an event reaches one of these sources or none. A
@@ -599,7 +599,7 @@ change tests and documents only. Every run: cores 0-3, 24 GB memory limit, the c
   smaller pass. Two earlier pairs per version (code before the two commits above) also differ in none (BC 29 50,489,
   BC 28 50,314 and the BC 27 pair).
 - **Rerun on the merged head** (`d6dc7741df` merged, 2026-12-20, code of `09cd624db3`): check mode BC 27 804 checked, 0 differ, round trips 0, real logins 0; BC 28 890, 0, 0, 0 (93 not comparable); BC 29 920, 0, 0, 0 (92 not comparable). Switch off against on, all junit files: 0 differ of 50,034 (BC 27), 50,314 (BC 28), 50,489 (BC 29) main-pass tests and in every smaller pass. Check peaks 9,608 / 8,825 / 9,822 MB.
-- **Condition 3, indirect reads.** The sources are named above (seven noted readers; three unnoted callers, each with its reason). An unclassified read counts as a read: the object index is a private field of `TestObject` (`test_object.rs`), its only noting reader is `TestObject::get`, which sets the note before it returns the value, and the one way around it, `by_content`, is listed by the tests `unnoted_reads_are_listed` (al-vm) and `unnoted_reads_of_the_test_codeunit_are_listed` (al-testrun), which fail on any new file that calls it.
+- **Condition 3, indirect reads.** The sources are named above (the noted readers; three unnoted callers, each with its reason). An unclassified read counts as a read: the object index is a private field of `TestObject` (`test_object.rs`), its only noting reader is `TestObject::get`, which sets the note before it returns the value, and the one way around it, `by_content`, is listed by the tests `unnoted_reads_are_listed` (al-vm) and `unnoted_reads_of_the_test_codeunit_are_listed` (al-testrun), which fail on any new file that calls it.
 - **Condition 4, the nightly check and its memory.** The check run's peak is 9,456 MB (BC 27), 8,719 MB (BC 28) and
   9,823 MB (BC 29). The CI form of the normal run (`--all-versions`, one process, 16 GB limit, 4000 starts, 4096 MB): peak
   10,022 MB with the switch off and 12,060 MB on.

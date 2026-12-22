@@ -30,6 +30,7 @@
 
 use crate::install_ranks::{arranged_ranks, install_ranks};
 use crate::stability::MethodOrder;
+use al_builtins::assumptions::Assumption;
 use al_builtins::describe::Describe;
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
@@ -1034,8 +1035,8 @@ fn differing_apps<T: PartialEq>(both: Option<(Vec<T>, Vec<T>)>) -> BTreeSet<u32>
         .collect()
 }
 
-/// Assumption `subscriber-publisher-by-id` for install code: an Extension Triggers install subscriber of an app under test
-/// written with the bare id 2000000010 runs as the one that names the codeunit (corpus PR 1466, SbiSubscriberByIdTests.al:276;
+/// Assumptions `subscriber-publisher-by-id` and `by-id-codeunit-from-install` for install code: an Extension Triggers install
+/// subscriber of an app under test written with the bare id 2000000010 in a variant of corpus PR 1466's cell (SbiSubscriberByIdTests.al:276;
 /// al-vm `Registry::is_by_id_install`; a dependency app's one is a refused step every test runs after, `Registry::dependency_platform_by_id`). Its
 /// row changes exist only through it, so every table it and the subscribers it reaches insert into, modify, rename or delete
 /// from (`baseline::tables_changed_or_loaded`) marks a test that touches it (`InstallFacts::assumed`).
@@ -1048,7 +1049,8 @@ fn assume_by_id_install_tables(engine: &Engine, lowered: &Lowered, order: Method
         let routines = app.company.iter().chain(&app.database);
         let routines: Vec<_> = routines.copied().collect();
         // A bare-id subscriber of a codeunit event, in a shape corpus PR 2092 measured raised during a test (al-vm
-        // `Registry::is_by_id_codeunit`): the install code that raises it is no such cell, so the tables it changes mark too.
+        // `Registry::is_by_id_codeunit`): the install code that raises it is no such cell, so the tables it changes mark too,
+        // under the entry of install code, which no cell of 2092 measures.
         let reached = routines
             .iter()
             .flat_map(|&(o, r)| crate::runtime::subscribers_reached(engine, lowered, o, r))
@@ -1057,10 +1059,12 @@ fn assume_by_id_install_tables(engine: &Engine, lowered: &Lowered, order: Method
             .iter()
             .copied()
             .filter(|&(o, r)| engine.events.is_by_id_install(o, r));
-        for routine in by_id.chain(reached) {
+        for (entry, routine) in by_id
+            .map(|r| (Assumption::SubscriberPublisherById, r))
+            .chain(reached.map(|r| (Assumption::ByIdCodeunitFromInstall, r)))
+        {
             for t in with_subscribers(engine, lowered, routine, crate::baseline::tables_changed_or_loaded) {
-                let marks = out.assumed.entry(t as usize).or_default();
-                marks.insert(al_builtins::assumptions::Assumption::SubscriberPublisherById);
+                out.assumed.entry(t as usize).or_default().insert(entry);
             }
         }
     }

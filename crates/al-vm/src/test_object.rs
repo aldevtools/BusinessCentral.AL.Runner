@@ -4,9 +4,9 @@
 //! [`TestObject::get`], which notes it. The object index is a private field, so no reader can skip the note.
 //!
 //! The read sources the runtime has today (all call [`Session::test_object`]): the AutoFormat writer check
-//! (`auto_format_writer.rs`), the page caption class and UI caption translation (`pages/caption_class.rs`,
-//! `pages/ui_caption_translate.rs`), the report placeholder and report save checks (`report_placeholder/run.rs`,
-//! `report_save/events.rs`), the permission probe (`permissions/permission_probed/runner_sets_insert.rs`) and the partner
+//! (`auto_format_writer.rs`), the check for a subscriber to an event the runtime does not raise (`dispatch.rs`
+//! `unraised_subscriber_where`, asked by the page caption class, the UI caption translation and the report placeholder and
+//! report save checks), the permission probe (`permissions/permission_probed/runner_sets_insert.rs`) and the partner
 //! login's "what a test can see" check (al-testrun `partner_login.rs` `seen_by_test`). AL code names no test codeunit
 //! itself. A read added later goes through the same accessor, so it is a read without a list to keep.
 //!

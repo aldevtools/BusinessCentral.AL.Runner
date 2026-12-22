@@ -14,11 +14,14 @@
 //! Triggers` or `Reporting Triggers` for the event it names, a manual one only while bound
 //! (`Registry::add_by_id_subscriber`, `Missing::bound_only`), except a static subscriber of the app
 //! under test to MakeDateFilter, CaptionClassTranslate or SubstituteReport, registered as the name
-//! form is (`by_id_as_name`, assumption `subscriber-publisher-by-id`); A subscriber that writes any
-//! other publisher as a bare id is bound only in the shapes `by_id_measured` allows (assumption
-//! `subscriber-publisher-by-id`, marked by `note_scope`, and for install subscribers through the
-//! tables al-testrun `install::assume_by_id_install_tables` lists from `is_by_id_install` and `is_by_id_codeunit`; the codeunit
-//! shapes of corpus PR 2092 in `by_id_codeunit.rs`); every
+//! form is (`by_id_as_name`; the cells of corpus PR 1466 pin it, a variant marks `subscriber-publisher-by-id`); a
+//! subscriber that writes any other publisher as a bare id is bound only in the shapes `by_id_measured` allows. A shape no
+//! passing cell of the pinned corpus asserts marks the entry of its shape where the program asks for its event's subscribers
+//! (`Registry::note_by_id_event`): `subscriber-publisher-by-id` (variants of corpus PR 1466's cells), `by-id-table-of-other-app`
+//! (corpus PR 2079), and the codeunit shapes of corpus PR 2092 in `by_id_codeunit.rs` (`by-id-format-address`,
+//! `by-id-system-initialization`, `by-id-dependency-codeunit`). Install code that reaches such a subscriber marks the tables it
+//! writes through al-testrun `install::assume_by_id_install_tables` (`is_by_id_install`: `subscriber-publisher-by-id`;
+//! `is_by_id_codeunit`: `by-id-codeunit-from-install`); every
 //! other bare-id shape refuses its event (`MissingWhy::PublisherByIdNotMeasured`), except a
 //! dependency app's bare-id subscriber to Global Triggers, Caption Class, Company Triggers or
 //! Extension Triggers: registered nowhere, a refused step every test of the run runs after, flagged
@@ -28,6 +31,7 @@
 //! stands in for (`filterevents.rs`, `pages/ui_caption_translate.rs` and `pages/caption_class.rs`
 //! refuse on it). Entry points: `Registry`, `build`, `subscribers_at`, `Subscriber`, `Publisher`.
 
+use al_builtins::assumptions::{Assumption, assume};
 use al_ir as ir;
 use al_ir::ObjKind;
 use std::collections::HashMap;
@@ -92,8 +96,9 @@ pub struct Registry {
     /// told apart from another object of the same name). Raising such an event is refused.
     pub missing: HashMap<(usize, String), Vec<Missing>>,
     /// (publisher object, lower-case event name) of the events a subscriber written with a bare publisher id is bound to
-    /// ([`by_id_measured`]): asking for their subscribers marks the assumption `subscriber-publisher-by-id`.
-    by_id_assumed: std::collections::HashSet<(usize, String)>,
+    /// ([`by_id_measured`]) with the entries of the shapes of those subscribers ([`ByIdPin::Assumed`]): asking for their
+    /// subscribers marks each of them.
+    by_id_assumed: HashMap<(usize, String), std::collections::BTreeSet<Assumption>>,
     /// (object, routine) of the `install_subscribers` written with a bare publisher id ([`Registry::is_by_id_install`]).
     by_id_install: std::collections::HashSet<(usize, usize)>,
     /// (object, routine) of the subscribers written with a bare publisher id in a codeunit shape of `by_id_codeunit.rs`
@@ -204,7 +209,7 @@ pub enum MissingWhy {
     /// raises to the subscribers that name it ([`Registry::add_by_id_subscriber`]). The third field: the subscriber codeunit
     /// when it declares `EventSubscriberInstance = Manual` ([`Missing::bound_only`]).
     PlatformPublisherById(&'static str, String, Option<usize>),
-    /// The publisher written as a bare id (the first field) in a shape the assumption `subscriber-publisher-by-id` does not cover
+    /// The publisher written as a bare id (the first field) in a shape no entry of the by-id assumptions covers
     /// ([`by_id_measured`]). The second field: the subscriber codeunit when it declares `EventSubscriberInstance = Manual`
     /// ([`Missing::bound_only`]).
     PublisherByIdNotMeasured(String, Option<usize>),
@@ -535,7 +540,7 @@ fn bare_id(written: &str) -> Option<&str> {
 }
 
 /// Whether a subscriber of object `o` whose publisher is written as the bare id `id` (kind `kind`, bound to `found`) is in a shape
-/// the assumption `subscriber-publisher-by-id` covers: BC binds it as it binds the name form (corpus PR 1466,
+/// the by-id assumptions cover (`subscriber-publisher-by-id` for the shapes of corpus PR 1466, `by-id-table-of-other-app`, and the codeunit entries of `by_id_codeunit.rs`): BC binds it as it binds the name form (corpus PR 1466,
 /// tests/al-language/events/subscriber-by-id/SbiSubscriberByIdTests.al, local runs on every verified BC major). The measured
 /// shapes, each fact by equality; every other one refuses (`MissingWhy::PublisherByIdNotMeasured`).
 /// For a subscriber of the app under test only (corpus PR 1466 has no dependency app's subscriber):
@@ -569,12 +574,20 @@ fn by_id_measured(
     // codeunit that is not `EventSubscriberInstance = Manual` (SbiFixtures.al:269-709; the manual subscriber of :348 binds to an own
     // codeunit's event only, :47).
     let fixture = of_app_under_test && !flag(args, 4) && !flag(args, 5);
-    let pin = |manual_ok: bool| (fixture && (manual_ok || !is_manual(o))).then_some(ByIdPin::Pinned);
+    // A variant of a shape SbiSubscriberByIdTests.al pins (other Skip flags, a manual subscriber) is no cell of it: entry
+    // `subscriber-publisher-by-id`.
+    let pin = |manual_ok: bool| {
+        if fixture && (manual_ok || !is_manual(o)) {
+            ByIdPin::Pinned
+        } else {
+            ByIdPin::Assumed(Assumption::SubscriberPublisherById)
+        }
+    };
     if platform_by_id_events(kind, id).contains(&event) {
-        return of_app_under_test.then_some(pin(false).unwrap_or(ByIdPin::Assumed));
+        return of_app_under_test.then(|| pin(false));
     }
     if by_id_as_name(apps, o, (kind, id), event).is_some() {
-        return Some(pin(false).unwrap_or(ByIdPin::Assumed));
+        return Some(pin(false));
     }
     let found = found.and_then(|t| heads.get(t));
     let system_application = |p: &ir::ObjectHead| {
@@ -586,7 +599,7 @@ fn by_id_measured(
     {
         return ["onresolveautoformat", "onafterresolveautoformat"]
             .contains(&event)
-            .then_some(pin(false).unwrap_or(ByIdPin::Assumed));
+            .then(|| pin(false));
     }
     let p = found.filter(|p| p.kind == kind)?;
     if kind == ObjKind::Table && other_app_table_event(event) {
@@ -602,13 +615,15 @@ fn by_id_measured(
         let measured_owner = microsoft || (owner_dependency && (p.app == o.app || of_app_under_test));
         let own_table = p.app == o.app && TABLE_BY_ID_EVENTS.contains(&event);
         if of_app_under_test && own_table {
-            return Some(pin(false).unwrap_or(ByIdPin::Assumed));
+            return Some(pin(false));
         }
         return (!is_manual(o) && measured_owner && skip_flags_measured((flag(args, 4), flag(args, 5)), event))
-            .then_some(ByIdPin::Assumed);
+            .then_some(ByIdPin::Assumed(Assumption::ByIdTableOfOtherApp));
     }
-    if kind == ObjKind::Codeunit && by_id_codeunit::measured(|h| apps.get(h.app as usize), (o, p), event, args) {
-        return Some(ByIdPin::Assumed);
+    if kind == ObjKind::Codeunit {
+        if let Some(entry) = by_id_codeunit::measured(|h| apps.get(h.app as usize), (o, p), event, args) {
+            return Some(ByIdPin::Assumed(entry));
+        }
     }
     if !of_app_under_test || p.app != o.app {
         return None;
@@ -625,7 +640,7 @@ fn by_id_measured(
         ObjKind::Page => (["onopenpageevent", "onaftervalidateevent"].contains(&event), false),
         _ => (false, false),
     };
-    measured.then_some(pin(manual_ok).unwrap_or(ByIdPin::Assumed))
+    measured.then(|| pin(manual_ok))
 }
 
 /// How far corpus measures a bare-id subscriber shape [`by_id_measured`] accepts.
@@ -634,9 +649,10 @@ enum ByIdPin {
     /// The pinned corpus asserts the shape's cell (corpus PR 1466, SbiSubscriberByIdTests.al, on BC 27, 28 and 29): the subscriber runs
     /// as the name form does, so it marks nothing.
     Pinned,
-    /// Accepted, but no pinned cell asserts it: the shapes of corpus PR 2079 (a table of another app) and the Skip flags or the
-    /// manual instance of a shape corpus PR 1466 measures with the defaults. The events it receives mark `subscriber-publisher-by-id`.
-    Assumed,
+    /// Accepted, but no pinned cell asserts it: the shapes of corpus PR 2079 (a table of another app), of corpus PR 2092 (a
+    /// codeunit, `by_id_codeunit.rs`) and the Skip flags or the manual instance of a shape corpus PR 1466 measures with the
+    /// defaults. The events it receives mark the entry it holds, the one of its shape.
+    Assumed(Assumption),
 }
 
 /// The app's manifest names the publisher Microsoft. A manifest that names no publisher is no Microsoft app here
@@ -878,8 +894,8 @@ impl Registry {
                                     });
                             }
                             if let Some(id) = by_id {
-                                if measured == Some(ByIdPin::Assumed) {
-                                    reg.note_measured_by_id(program, (oi, ri, o), id, (found, (&event, &args)));
+                                if let Some(ByIdPin::Assumed(entry)) = measured {
+                                    reg.note_measured_by_id(program, (oi, ri, o), id, (found, (&event, &args)), entry);
                                 } else if measured.is_none() {
                                     let global = kind == ObjKind::Codeunit && is_global_triggers(&target);
                                     if reg.refuse_by_id((found, &event, &args), (oi, o, &r.name), (id, global)) {
@@ -995,24 +1011,16 @@ impl Registry {
     /// variable of one of its witnesses (`Unraised::witnesses`). A test that names none of them cannot tell whether the event
     /// ran, unless the subscriber changes what the raising statement does (decided without owner review, 2026-10-19:
     /// refusing every caption translation of the corpus for one logging fixture would stop corpus cases that cannot see it).
+    /// Only a subscriber for which `active` holds counts (`Session::unraised_active`: a Manual one only while bound). Leaves
+    /// out the subscribers of object `but` (one the runtime raises the event to).
     pub fn unraised_subscriber(
         &self,
         publisher: &str,
         event: Option<&str>,
         test: Option<&ir::Object>,
         test_index: Option<usize>,
-    ) -> Option<(&str, &str)> {
-        self.unraised_subscriber_but(publisher, event, test, test_index, None)
-    }
-
-    /// [`Registry::unraised_subscriber`], leaving out the subscribers of object `but` (one the runtime raises the event to).
-    pub fn unraised_subscriber_but(
-        &self,
-        publisher: &str,
-        event: Option<&str>,
-        test: Option<&ir::Object>,
-        test_index: Option<usize>,
         but: Option<usize>,
+        active: &dyn Fn(&Unraised) -> bool,
     ) -> Option<(&str, &str)> {
         let mut found: Vec<(&str, &str)> = self
             .unraised
@@ -1020,7 +1028,7 @@ impl Registry {
             .filter(|((p, e), _)| p == publisher && event.is_none_or(|want| e == want))
             .flat_map(|((_, e), subs)| {
                 subs.iter()
-                    .filter(|u| Some(u.object) != but && u.seen_by(test, test_index))
+                    .filter(|u| Some(u.object) != but && u.seen_by(test, test_index) && active(u))
                     .map(move |u| (e.as_str(), u.subscriber.as_str()))
             })
             .collect();
@@ -1105,11 +1113,19 @@ impl Registry {
         self.subscribers.get(&(object, event.to_string()))
     }
 
-    /// Marks the assumption `subscriber-publisher-by-id` when one of the subscribers of `event` of `object` is written with a bare
-    /// publisher id (`by_id_assumed`).
+    /// Marks the entry of each shape of the subscribers of `event` of `object` that are written with a bare publisher id
+    /// (`by_id_assumed`).
     fn note_by_id_event(&self, object: usize, event: &str) {
-        if !self.by_id_assumed.is_empty() && self.by_id_assumed.contains(&(object, event.to_string())) {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SubscriberPublisherById);
+        if self.by_id_assumed.is_empty() {
+            return;
+        }
+        for &entry in self
+            .by_id_assumed
+            .get(&(object, event.to_string()))
+            .into_iter()
+            .flatten()
+        {
+            assume(entry);
         }
     }
 
@@ -1143,8 +1159,9 @@ impl Registry {
         (oi, ri, o): (usize, usize, &ir::ObjectHead),
         id: &str,
         (found, event_args): (Option<usize>, (&str, &[String])),
+        entry: Assumption,
     ) {
-        self.note_by_id((oi, ri), id, found, event_args.0);
+        self.note_by_id((oi, ri), id, found, (event_args.0, entry));
         self.note_by_id_codeunit(program, (oi, ri, o), found, event_args);
     }
 
@@ -1161,7 +1178,7 @@ impl Registry {
         let publisher = found.and_then(|t| program.objects.heads().get(t));
         if publisher.is_some_and(|p| {
             p.kind == ObjKind::Codeunit
-                && by_id_codeunit::measured(|h| program.apps.get(h.app as usize), (o, p), event, args)
+                && by_id_codeunit::measured(|h| program.apps.get(h.app as usize), (o, p), event, args).is_some()
         }) {
             self.by_id_codeunit.insert((oi, ri));
         }
@@ -1169,7 +1186,13 @@ impl Registry {
 
     /// Subscriber `(object, routine)`, written with the bare publisher id `id` in a shape [`by_id_measured`] covers and bound to
     /// `found`: every key it receives `event` under marks the assumption (`note_by_id_event`, [`Registry::is_by_id_install`]).
-    fn note_by_id(&mut self, (object, routine): (usize, usize), id: &str, found: Option<usize>, event: &str) {
+    fn note_by_id(
+        &mut self,
+        (object, routine): (usize, usize),
+        id: &str,
+        found: Option<usize>,
+        (event, entry): (&str, Assumption),
+    ) {
         let platform = match id {
             "2000000002" => Some(self.global_key),
             "42" => Some(CAPTION_CLASS),
@@ -1184,7 +1207,10 @@ impl Registry {
                 .map(|p| p.key),
         };
         for key in found.into_iter().chain(platform) {
-            self.by_id_assumed.insert((key, event.to_string()));
+            self.by_id_assumed
+                .entry((key, event.to_string()))
+                .or_default()
+                .insert(entry);
         }
     }
 
@@ -1227,7 +1253,7 @@ impl Registry {
     }
 
     /// Whether subscriber `(object, routine)` is written with a bare publisher id in a codeunit shape of `by_id_codeunit.rs`: install
-    /// code that reaches it is a route those cells do not measure, so the tables it writes mark `subscriber-publisher-by-id`
+    /// code that reaches it is a route those cells do not measure, so the tables it writes mark `by-id-codeunit-from-install`
     /// (al-testrun `install::assume_by_id_install_tables`).
     pub fn is_by_id_codeunit(&self, object: usize, routine: usize) -> bool {
         self.by_id_codeunit.contains(&(object, routine))

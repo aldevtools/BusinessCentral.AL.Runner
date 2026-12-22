@@ -1766,3 +1766,94 @@ fn the_twin_of_a_session_inside_its_test_codeunit_keeps_the_flag_the_session_had
     twin.start_from(&base);
     assert!(!twin.starts_from_what_a_codeunit_left());
 }
+
+// A login-created SingleInstance codeunit that holds a declared TestPage no call touched (corpus
+// FailedInsertDatabaseHookEffects.al:89, :98; corpus:"LGN RF Hub"/RF_Hub_Rows, LgnRunnerSessionsFill.al:392-393): the image
+// holds a closed page of the same object. A page a call opened, trapped, shared or changed stays refused.
+const PAGE_SRC: &str = r#"
+table 50100 Row
+{
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { } }
+}
+page 50110 CardPg
+{
+    PageType = Card;
+    SourceTable = Row;
+    layout { area(content) { field(Id; Rec.Id) { } } }
+}
+codeunit 50111 Holder
+{
+    SingleInstance = true;
+    var
+        Tp: TestPage CardPg; Tp2: TestPage CardPg; Pg: Page CardPg; R: Record Row;
+    procedure OpenIt() begin Tp.OpenView(); end;
+    procedure OpenAndClose() begin Tp.OpenView(); Tp.Close(); end;
+    procedure TrapIt() begin Tp.Trap(); end;
+    procedure LookupIt() begin Pg.LookupMode(true); end;
+    procedure SetRecordIt() begin Pg.SetRecord(R); end;
+    procedure SetViewIt() begin Pg.SetTableView(R); end;
+}
+"#;
+
+fn page_session() -> (Session, usize, usize) {
+    let l = al_testkit::compile(PAGE_SRC);
+    let engine = Engine::new(l.program.clone(), al_testkit::blocked(&l));
+    let at = |name: &str| engine.program.objects.iter().position(|o| o.name == name).expect(name);
+    let (holder, page) = (at("Holder"), at("CardPg"));
+    let mut s = Session::new(engine);
+    s.codeunit_instance(holder);
+    (s, holder, page)
+}
+
+#[test]
+fn a_declared_test_page_a_login_single_holds_is_imaged_as_a_closed_page() {
+    let (mut s, holder, page) = page_session();
+    let image = image(&mut s);
+    let mut twin = thaw(&s, &image);
+    // Read in place: a clone of the handle is a second holder.
+    let single = twin.codeunit_instance(holder);
+    let mut pages = Vec::new();
+    for global in ["Tp", "Tp2", "Pg"] {
+        let at = slot(&twin, holder, global);
+        let Value::TestPage(h) = &single.borrow().globals[at] else {
+            panic!("{global} holds no TestPage")
+        };
+        assert_eq!(crate::pages::state::never_opened(h), Some(page as u32), "{global}");
+        pages.push(h.get::<Rc<RefCell<crate::pages::state::PageState>>>().unwrap().clone());
+    }
+    drop(single);
+    // Each global holds its own page.
+    assert!(!Rc::ptr_eq(&pages[0], &pages[1]));
+    drop(pages);
+    // The thawed page opens as a declared one does.
+    answer(&mut twin, holder, "OpenIt");
+}
+
+#[test]
+fn a_test_page_a_call_touched_or_another_value_shares_is_refused_as_before() {
+    // The page client's own state (`field pages`, `events.pages_with_instance`) refuses the session first when a page was opened,
+    // trapped or given a record; the page value refuses the others.
+    let page = "TestPage (outside the session)";
+    for (routine, reason) in [
+        ("OpenIt", "field pages"),
+        ("OpenAndClose", "field pages"),
+        ("TrapIt", "field pages"),
+        ("LookupIt", page),
+        ("SetRecordIt", "field events.pages_with_instance"),
+        ("SetViewIt", page),
+        ("share", page),
+    ] {
+        let (mut s, holder, _) = page_session();
+        if routine == "share" {
+            let tp = get(&mut s, holder, "Tp");
+            let at = slot(&s, holder, "Tp2");
+            s.codeunit_instance(holder).borrow_mut().globals[at] = tp;
+        } else {
+            answer(&mut s, holder, routine);
+        }
+        s.commit_transaction();
+        let why = s.login_image(&crate::LoginBase::before_everything()).map(|_| ());
+        assert_eq!(why.map_err(|w| w.reason()), Err(reason.to_string()), "{routine}");
+    }
+}

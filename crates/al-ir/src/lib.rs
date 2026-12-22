@@ -778,6 +778,10 @@ pub struct Report {
     /// raised while it is open (al-vm `pages/request_ext_triggers.rs`).
     #[serde(default)]
     pub request_page_ext_triggers: bool,
+    /// The tables (object indices) that the shared trace's `Add`, which those triggers call, writes when its `AlsoToTable` is true
+    /// (al-sema `ext_request_triggers::shared_trace_add`); the VM refuses a write to them while the request page is open.
+    #[serde(default)]
+    pub request_page_trace_tables: Vec<u32>,
     /// The unprobed assumptions the triggers of that request page rest on (their order across extensions: al-sema
     /// `ext_request_triggers::order_assumption`); the VM marks them when the page opens.
     #[serde(default)]
