@@ -145,6 +145,34 @@ codeunit 50100 C
         Found := Temp.GetBySystemId(NullId);
         exit(Format(Found) + '|' + Temp.Name);
     end;
+    procedure Install()
+    var
+        Row: Record "SID Row";
+    begin
+        InsertRow(Row, 'installed', Same());
+    end;
+
+    procedure FreshCompany(ByRef: Boolean; Id: Guid): Text
+    var
+        Company: Record Company;
+        Row: Record "SID Row";
+        RR: RecordRef;
+    begin
+        Company.Name := 'Fresh';
+        Company.Insert();
+        Commit();
+        if ByRef then begin
+            RR.Open(Database::"SID Row", false, 'Fresh');
+            exit(Format(RR.GetBySystemId(Id)));
+        end;
+        Row.ChangeCompany('Fresh');
+        exit(Format(Row.GetBySystemId(Id)));
+    end;
+
+    procedure FreshRecordHit(): Text begin exit(FreshCompany(false, Same())); end;
+    procedure FreshRecordMiss(): Text begin exit(FreshCompany(false, Another())); end;
+    procedure FreshRefHit(): Text begin exit(FreshCompany(true, Same())); end;
+    procedure FreshRefMiss(): Text begin exit(FreshCompany(true, Another())); end;
     procedure Shared(): Text
     var
         Row: Record "SID Shared";
@@ -206,5 +234,23 @@ fn a_lookup_in_the_session_company_a_temporary_record_and_a_shared_table_stay_as
         ("Shared", "Yes|shared"),
     ] {
         assert_eq!(answer(cell), (want.to_string(), false), "{cell}");
+    }
+}
+
+/// A company the run made holds the rows that installing the apps makes there, which the runtime made for the session company only
+/// (`cx_for`): what their SystemIds are is not known, so the lookup is refused, found or not, as `Get` is there. `main` answered from
+/// the session company's rows (review of al-runner PR 11095, round 1, MED 1).
+#[test]
+fn a_table_with_install_rows_is_refused_in_a_company_the_run_made() {
+    let mut b = al_testkit::Built::from_source(SRC);
+    b.run_in("C", "Install").unwrap();
+    let baseline = b.session.capture_baseline();
+    for routine in ["FreshRecordHit", "FreshRecordMiss", "FreshRefHit", "FreshRefMiss"] {
+        b.session.restore_baseline(&baseline);
+        let got = b.run_in("C", routine);
+        assert!(
+            matches!(&got, Err(Signal::Unsupported(why)) if why.contains("a company BC creates holds the rows")),
+            "{routine}: {got:?}"
+        );
     }
 }
