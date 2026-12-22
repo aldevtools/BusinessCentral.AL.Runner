@@ -141,22 +141,48 @@ codeunit 71111 "Chk KeyRef Active Dep"
     Subtype = Test;
 
     [Test]
-    procedure DependencyTableDisabledKey_MainsAnswer()
+    procedure DependencyTableDisabledKey_IsNotActive()
     var
         RR: RecordRef;
     begin
         RR.Open(Database::"Chk Dep Row");
-        if not RR.KeyIndex(2).Active() then
-            Error('disabled key of a dependency table not active (main)');
+        if RR.KeyIndex(2).Active() then
+            Error('disabled key of a dependency table active');
     end;
 
     [Test]
-    procedure ExtensionOfDependencyTable_MainsAnswer()
+    procedure ExtensionOfDependencyTable_IsNotActive()
     var
         RR: RecordRef;
     begin
         RR.Open(Database::"Chk Dep Row");
-        if not RR.KeyIndex(3).Active() then
-            Error('disabled key of an extension of a dependency table not active (main)');
+        if RR.KeyIndex(3).Active() then
+            Error('disabled key of an extension of a dependency table active');
+    end;
+
+    [Test]
+    procedure DependencyTableDisabledKey_GetTable_CurrentKeyIndexIsMinusOne()
+    var
+        Row: Record "Chk Dep Row";
+        RR: RecordRef;
+    begin
+        Row.SetCurrentKey(DepOff);
+        RR.GetTable(Row);
+        if RR.CurrentKeyIndex() <> -1 then
+            Error('index %1', RR.CurrentKeyIndex());
+    end;
+
+    [Test]
+    procedure MicrosoftTableDisabledKeys_AreNotActive()
+    var
+        RR: RecordRef;
+    begin
+        RR.Open(Database::"G/L Account");
+        if RR.KeyIndex(6).Active() or RR.KeyIndex(7).Active() then
+            Error('G/L Account key 6 or 7 active');
+        RR.Close();
+        RR.Open(Database::"Lot No. Information");
+        if RR.KeyIndex(2).Active() then
+            Error('Lot No. Information key 2 active');
     end;
 }

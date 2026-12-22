@@ -6,6 +6,19 @@
   "platform": "27.0.0.0",
   "runtime": "16.0",
   "target": "OnPrem",
-  "idRanges": [ { "from": 71110, "to": 71119 } ],
-  "dependencies": [ { "id": "5e1c9a07-3f42-4b6d-9d8e-10789000b001", "name": "KeyDep", "publisher": "al-runner neighbors", "version": "1.0.0.0" } ]
+  "idRanges": [
+    {
+      "from": 71110,
+      "to": 71119
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "5e1c9a07-3f42-4b6d-9d8e-10789000b001",
+      "name": "KeyDep",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    }
+  ],
+  "application": "27.0.0.0"
 }
