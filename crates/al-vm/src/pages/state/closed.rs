@@ -118,7 +118,7 @@ closed_check! {
     before_first_open_row: !*before_first_open_row,
     part_first_fill: part_first_fill.is_none(),
     ext_columns_shown: ext_columns_shown.is_empty(),
-    blank_on_open: !*blank_on_open,
+    no_row: untouched(no_row),
     empty_open_fields: empty_open_fields.is_none(),
     empty_open_silent: !*empty_open_silent,
     empty_open_line_lookup: !*empty_open_line_lookup,
@@ -359,6 +359,9 @@ closed_check! {
     trapped_run: trapped_run.is_none(),
     open_end: open_end.is_none(),
     open_writes: open_writes.is_none(),
+    updates_asked: *updates_asked == 0,
+    asked_before_first_read: !*asked_before_first_read,
+    object_opened_before: !*object_opened_before,
 }
 
 #[cfg(test)]
