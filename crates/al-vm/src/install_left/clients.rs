@@ -55,6 +55,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         saved_row_pending,
         traps,
         scope_unpinned,
+        self_filled_unserved,
         bg_worker,
         bg_kept_last_error,
         bg_task_error_unrecorded,
@@ -78,6 +79,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         test_open,
         run_page_link_open_moved,
         run_page_link_opening,
+        page_events_running,
         test_close,
         close_save_error,
         set_value_insert_error,
@@ -86,10 +88,13 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         shown_controls,
         trigger_kinds,
         page_opens: _,
+        // Read only for TestPage opens (`part_find_again_at_open.rs`), which install code cannot make.
+        host_objects_opened: _,
         watched_calls,
         client_depth,
         code_close_vetoes,
         open_vetoed,
+        trap_adopted,
         test_methods_started,
         onvalidate_pages,
     } = p;
@@ -101,6 +106,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && saved_row_pending.is_empty()
         && traps.is_empty()
         && scope_unpinned.is_empty()
+        && self_filled_unserved.is_empty()
         && bg_worker.is_none()
         && bg_kept_last_error.borrow().is_none()
         && !bg_task_error_unrecorded
@@ -121,6 +127,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && !test_open
         && !run_page_link_open_moved
         && *run_page_link_opening == 0
+        && *page_events_running == 0
         && !test_close
         && close_save_error.is_none()
         && set_value_insert_error.is_none()
@@ -132,6 +139,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && *client_depth == 0
         && code_close_vetoes.is_empty()
         && weaks.none(open_vetoed, reads::lives)
+        && weaks.none(trap_adopted, reads::lives)
         && *test_methods_started == 0
         && onvalidate_pages.is_empty()
 }
@@ -172,6 +180,7 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
     let EventState {
         bindings: _,
         caption_context_revision: _,
+        binding_revision: _,
         login_bindings: _,
         page_held,
         pages_with_instance,
@@ -184,7 +193,7 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         next_aliases,
         next_is_subscriber,
         by_value_publisher,
-        raise_arg_var_param,
+        raise_args,
         next_event_args,
         blob_publisher,
         next_blob_event,
@@ -251,7 +260,7 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         reads::as_new(next_aliases.is_empty(), "events.next_aliases"),
         reads::as_new(!next_is_subscriber, "events.next_is_subscriber"),
         reads::as_new(by_value_publisher.is_none(), "events.by_value_publisher"),
-        reads::as_new(!raise_arg_var_param, "events.raise_arg_var_param"),
+        reads::as_new(*raise_args == Default::default(), "events.raise_args"),
         reads::as_new(next_event_args.is_empty(), "events.next_event_args"),
         reads::as_new(blob_publisher.is_none(), "events.blob_publisher"),
         reads::as_new(!next_blob_event, "events.next_blob_event"),
@@ -369,6 +378,8 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         report_flow,
         // Read only by the SaveAs whose run set it, which clears it before the run.
         failed_trigger: _,
+        // Set by a failed column and taken by the SaveAs whose run set it; cleared at the start of each run.
+        column_error: _,
         // A counter read only as a difference over one SaveAs run.
         reports_started: _,
         // Set only while a SaveAs run is in progress, and cleared when it ends.

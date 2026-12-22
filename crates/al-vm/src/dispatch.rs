@@ -49,6 +49,10 @@ pub(crate) struct EventCall<'a> {
     pub sender: Option<Value>,
 }
 
+/// The manual bindings as a check read them ([`Session::bound_at`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct BoundAt(u64);
+
 /// One manual subscription: a codeunit instance whose manual subscribers receive events.
 pub(crate) struct Binding {
     pub instance: Weak<RefCell<Instance>>,
@@ -231,8 +235,8 @@ impl Session {
         self.profile_enter(object, routine, true);
         self.events.publish_frame = true;
         self.events.blob_publisher = blob_publisher;
-        let var_param_arg = std::mem::take(&mut self.events.raise_arg_var_param);
-        self.events.by_value_publisher = Some((object, routine, var_param_arg, item_row));
+        let raise_args = std::mem::take(&mut self.events.raise_args);
+        self.events.by_value_publisher = Some((object, routine, raise_args, item_row));
         self.events.sender_refused = sender_refused;
         self.events.var_origins = origins;
         self.events.publisher_var_lens = lens;
@@ -461,10 +465,7 @@ impl Session {
             self.events.next_var_lens.clear();
             let (_, finals) = match called {
                 Err(Signal::Error(e)) if isolate => {
-                    // The subscriber's own transaction is gone with its writes, and so are its writes of demo tables (al-runner
-                    // issue 9277). Put back as they were, not rolled back to the last commit: `isolate` reads pending rows only.
-                    (self.store, self.demo_written) = before.expect("snapshot taken when isolating");
-                    self.tx.phase = phase;
+                    self.undo_isolated_subscriber(before.expect("snapshot taken when isolating"), phase);
                     self.catch_error(*e, crate::caught_errors::TrappedBy::IsolatedSubscriber)?;
                     continue;
                 }
@@ -742,6 +743,66 @@ impl Session {
             .any(|i| i.borrow().object as usize == object)
     }
 
+    /// What the manual bindings were when a check read them: only a bind or an unbind moves it (`EventState::binding_revision`).
+    pub(crate) fn bound_at(&self) -> BoundAt {
+        BoundAt(self.events.binding_revision)
+    }
+
+    /// Whether subscriber `u` of an event the runtime does not raise can run in BC: a static one always, a Manual one only
+    /// while an instance of its codeunit is bound (an unbound Manual subscriber never runs). When the bindings changed since
+    /// `at` (a bind inside a report trigger, then maybe an unbind) a Manual one counts too: whether it was bound when BC
+    /// raised the event is not known. Pinned by the cases that pass on BC with such a subscriber in the app and never bind
+    /// it: corpus:"LT TK ShowPrintStatus Test"/Layout_T_Run and /Layout_T_SaveAsPdf (layout events, "LT SRS Subs"),
+    /// corpus:"LT NF Tests" (CaptionClassTranslate, "LT Y71 CC Subs"); the tests that bind them keep the refusal
+    /// (corpus:"LT Y71 Caption Class Events"/CaptionClass_AfterGlobalLanguage1030).
+    pub(crate) fn unraised_active(&self, u: &crate::events::Unraised, at: BoundAt) -> bool {
+        !u.manual || self.is_bound_object(u.object) || self.bound_at() != at
+    }
+
+    /// [`Registry::unraised_subscriber`] for the running test, counting only the subscribers that can run
+    /// ([`Session::unraised_active`] at `at`). Every refusal that asks whether a subscriber of an event the runtime does not
+    /// raise listens asks this.
+    pub(crate) fn unraised_subscriber_since(
+        &self,
+        publisher: &str,
+        event: Option<&str>,
+        but: Option<usize>,
+        at: BoundAt,
+    ) -> Option<(&str, &str)> {
+        self.unraised_subscriber_where(publisher, event, but, &|u| self.unraised_active(u, at))
+    }
+
+    /// [`Session::unraised_subscriber_since`] for the bindings as they are now.
+    pub(crate) fn unraised_subscriber_active(
+        &self,
+        publisher: &str,
+        event: Option<&str>,
+        but: Option<usize>,
+    ) -> Option<(&str, &str)> {
+        self.unraised_subscriber_since(publisher, event, but, self.bound_at())
+    }
+
+    /// The subscriber of the event the test can see, bound or not (a Manual one that is not bound now may be bound later).
+    pub(crate) fn unraised_subscriber_listed(
+        &self,
+        publisher: &str,
+        event: Option<&str>,
+        but: Option<usize>,
+    ) -> Option<(&str, &str)> {
+        self.unraised_subscriber_where(publisher, event, but, &|_| true)
+    }
+
+    fn unraised_subscriber_where(
+        &self,
+        publisher: &str,
+        event: Option<&str>,
+        but: Option<usize>,
+        active: &dyn Fn(&crate::events::Unraised) -> bool,
+    ) -> Option<(&str, &str)> {
+        let test = self.test_object.and_then(|t| self.engine.program.objects.get(t));
+        (self.engine.events).unraised_subscriber(publisher, event, test, self.test_object, but, active)
+    }
+
     /// Live bound instances of codeunit `object`, oldest binding first.
     pub(crate) fn bound_instances(&mut self, object: usize) -> Vec<Inst> {
         self.binding_read();
@@ -856,6 +917,7 @@ impl Session {
             self.ensure_initialized(&inst);
             self.forget_page_held(&inst);
             self.events.caption_context_revision += 1;
+            self.events.binding_revision += 1;
             self.events.bindings.push(Binding {
                 instance: Rc::downgrade(&inst),
                 outside_subscriber: self.events.subscriber_stack.is_empty(),
@@ -873,6 +935,7 @@ impl Session {
             if let Some(i) = at {
                 self.events.bindings.remove(i);
                 self.events.caption_context_revision += 1;
+                self.events.binding_revision += 1;
             }
             self.forget_page_held(&inst);
             self.sync_active_instances();
@@ -1170,5 +1233,41 @@ mod login_binding_tests {
             assert!(!s.only_login_bindings());
             s.events.bindings.clear();
         }
+    }
+
+    // Strict order: the single instance the login of the first test codeunit's session bound moves to the next session and
+    // replaces the one that session's own login made. Its binding is still the login's (strict-order nightly of 2026-12-20,
+    // corpus:"CCA Own Area Tests" CaptionClassOwnArea.al:226 after codeunit 62357, whose own-area caption gate reads it); a
+    // single instance the test bound and that moved too is not the login's, and neither is a binding the test adds.
+    #[test]
+    fn a_login_binding_carried_to_the_next_session_is_still_the_login_binding() {
+        let carried = |test_binds_single: bool| {
+            let mut first = crate::session_fields::tests::session();
+            let held = Rc::new(RefCell::new(Instance::default()));
+            bind(&mut first, &held);
+            first.singletons.insert(0, held.clone());
+            first.note_login_end();
+            let extra = Rc::new(RefCell::new(Instance::default()));
+            if test_binds_single {
+                bind(&mut first, &extra);
+                first.singletons.insert(1, extra.clone());
+            }
+            let moved = first.take_single_instances();
+            let mut second = crate::session_fields::tests::session();
+            let own_login = Rc::new(RefCell::new(Instance::default()));
+            bind(&mut second, &own_login);
+            second.singletons.insert(0, own_login);
+            second.note_login_end();
+            second.adopt_single_instances(moved);
+            (second, held, extra)
+        };
+        let (second, _held, _extra) = carried(false);
+        assert!(second.only_login_bindings());
+        let (second, _held, _extra) = carried(true);
+        assert!(!second.only_login_bindings());
+        let (mut second, _held, _extra) = carried(false);
+        let own = Rc::new(RefCell::new(Instance::default()));
+        bind(&mut second, &own);
+        assert!(!second.only_login_bindings());
     }
 }

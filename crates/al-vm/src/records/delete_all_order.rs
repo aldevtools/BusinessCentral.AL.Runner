@@ -79,6 +79,7 @@ impl Session {
         rec: &Rec,
         run: bool,
         mut rows: Vec<Vec<Value>>,
+        set_rule: Option<&StatementMedia>,
     ) -> Result<Value, Signal> {
         if !self.scan_order_measured(t, rec) {
             return unsupported(UNMEASURED);
@@ -90,7 +91,7 @@ impl Session {
         let shared = al_builtins::value::TableGlobals::new_shared();
         for row in rows {
             let row = super::delete_all::row_record(rec, row, &shared);
-            self.delete_row_in_scan_order(t, rec, &row, run, None)?;
+            self.delete_row_in_scan_order(t, rec, &row, run, None, set_rule)?;
         }
         assume(Assumption::DeleteAllRowCodeScanOrder);
         Ok(Value::Null)
@@ -106,12 +107,13 @@ impl Session {
         row: &Rec,
         run: bool,
         delete_all: Option<RowOf>,
+        set_rule: Option<&StatementMedia>,
     ) -> Result<(), Signal> {
         let pk = self.sql_key(row, t, &row.borrow().fields);
         let mark = self.tx.write_log_mark();
         let temp_writes = self.temp_table_writes(rec)?;
         self.row_code_unmeasured.borrow_mut().push(false);
-        let deleted = self.delete_row(t, row, run, delete_all);
+        let deleted = self.delete_row(t, row, run, delete_all, set_rule);
         let unmeasured = self.row_code_unmeasured.borrow_mut().pop().unwrap_or(false);
         match deleted {
             Err(Signal::Error(_)) => return unsupported(UNMEASURED),
