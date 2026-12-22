@@ -294,16 +294,29 @@ impl ReachIndex {
         }
     }
 
-    /// The `Global Triggers` database event subscribers that are not those of Microsoft's dependency apps: those of
-    /// the apps under test and of other publishers' apps (`not_run_link::can_change_sequences`).
-    pub(crate) fn own_database_subscribers(&self, program: &al_ir::Program) -> Vec<(usize, usize)> {
+    /// The routines outside Microsoft's dependency apps (those of the apps under test and of other publishers' apps)
+    /// that the `Global Triggers` database events lead to: their subscribers, then what those call and run, the
+    /// subscribers of the events these calls raise included, such as those of codeunit 49's events, through any number
+    /// of Microsoft's routines (`not_run_link::can_change_sequences`). Not the events and triggers of the records and
+    /// pages these routines use: with them, Microsoft's writes lead to most of Base Application's subscribers, and
+    /// every reader is held back (runner issue 11142).
+    pub(crate) fn own_database_subscribers(
+        &self,
+        events: &al_vm::events::Registry,
+        lowered: &Lowered,
+    ) -> Vec<(usize, usize)> {
         let microsofts = |o: usize| {
-            let app = program.apps.get(program.objects[o].app as usize);
+            let app = lowered.program.apps.get(lowered.program.objects[o].app as usize);
             app.is_some_and(|a| a.dependency && al_ir::is_microsoft_publisher(&a.publisher))
         };
-        (self.global_triggers.iter().copied())
-            .filter(|&(o, _)| !microsofts(o))
-            .collect()
+        let mut walk = Walk::new(events, lowered, self);
+        (walk.calls_only, walk.runs_in_calls, walk.raised) = (true, true, true);
+        walk.visited = Some(Vec::new());
+        walk.stack.extend(self.global_triggers.iter().copied());
+        walk.run(&|_| false);
+        let mut own = walk.visited.unwrap_or_default();
+        own.retain(|&(o, _)| !microsofts(o));
+        own
     }
 
     /// How many routines are known to reach no report the runtime refuses.
@@ -812,6 +825,9 @@ struct Walk<'a> {
     /// Whether a walk of calls only also enters the table triggers, without the table's events, and the subscribers in
     /// apps under test of the events raised ([`login_subscriber_reach_facts`]).
     login: bool,
+    /// Whether a walk of calls only also enters the subscribers of the events its calls raise
+    /// ([`ReachIndex::own_database_subscribers`]).
+    raised: bool,
     /// The routines visited, when kept ([`login_subscribers_reach_without`]).
     visited: Option<Vec<(usize, usize)>>,
 }
@@ -834,6 +850,7 @@ impl<'a> Walk<'a> {
             calls_only: false,
             runs_in_calls: false,
             login: false,
+            raised: false,
             visited: None,
         }
     }
@@ -1036,7 +1053,7 @@ impl<'a> Walk<'a> {
         // A walk of calls only does not raise events: a publisher's body is empty, its steps are its subscribers. The walk
         // of a login subscriber enters those in apps under test of an event published in an app under test (an event of
         // Microsoft's apps reaches telemetry subscribers of the apps under test too, corpus:"LT Y64 Install Subscribers").
-        if self.calls_only {
+        if self.calls_only && !self.raised {
             if let Some(p) = self.events.publishers.get(&(o, r)) {
                 let lowered = self.lowered;
                 if self.login && !lowered.dependency.get(o).copied().unwrap_or(true) {
@@ -2075,25 +2092,58 @@ mod tests {
     // The full walk of a test codeunit (`login.rs`) is put together from the walk without the `Global Triggers` database
     // events and the walk of their subscribers, which a caller keeps per engine: the same facts, for roots that write and
     // roots that do not, with and without routines to skip.
-    // Only the subscribers of Microsoft's dependency apps are left out of the own database event subscribers.
+    // The own database event subscribers are every routine outside Microsoft's dependency apps that a `Global Triggers`
+    // event reaches, directly or through events a Microsoft subscriber raises.
     #[test]
     fn own_database_subscribers_leave_out_microsofts_dependency_apps() {
-        let src = r#"codeunit 50106 Log {
-            [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'OnDatabaseInsert', '', false, false)]
-            local procedure OnInsert(RecRef: RecordRef) begin end; }"#;
-        let mut l = lowered(src);
-        let events = al_vm::events::Registry::build(&l.program);
-        let index = ReachIndex::new(&events, &l);
-        let cases = [(false, "Microsoft", 1), (true, "Partner", 1), (true, "Microsoft", 0)];
-        for (dependency, publisher, count) in cases {
-            let app = al_ir::AppInfo {
+        let src = r#"
+            codeunit 49 GlobalTriggerManagement {
+                [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'OnDatabaseInsert', '', false, false)]
+                local procedure Base(RecRef: RecordRef) begin OnAfterOnDatabaseInsert(); end;
+                [IntegrationEvent(false, false)] local procedure OnAfterOnDatabaseInsert() begin end; }
+            codeunit 50 Middle {
+                [EventSubscriber(ObjectType::Codeunit, Codeunit::GlobalTriggerManagement, 'OnAfterOnDatabaseInsert', '', false, false)]
+                local procedure Between() begin Deeper(); end;
+                local procedure Deeper() begin OnDeeper(); end;
+                [IntegrationEvent(false, false)] local procedure OnDeeper() begin end; }
+            codeunit 50106 Log {
+                [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'OnDatabaseInsert', '', false, false)]
+                local procedure Direct(RecRef: RecordRef) begin end;
+                [EventSubscriber(ObjectType::Codeunit, Codeunit::GlobalTriggerManagement, 'OnAfterOnDatabaseInsert', '', false, false)]
+                local procedure OneBehind() begin end;
+                [EventSubscriber(ObjectType::Codeunit, Codeunit::Middle, 'OnDeeper', '', false, false)]
+                local procedure TwoBehind() begin end; }"#;
+        for (dependency, publisher, left_out) in [
+            (true, "Microsoft", true),
+            (false, "Microsoft", false),
+            (true, "Partner", false),
+        ] {
+            let mut l = lowered(src);
+            let program = std::sync::Arc::get_mut(&mut l.program).expect("unshared");
+            let app = |dependency, publisher: &str| al_ir::AppInfo {
                 dependency,
                 publisher: publisher.into(),
                 ..Default::default()
             };
-            std::sync::Arc::get_mut(&mut l.program).expect("unshared").apps = vec![app];
-            let own = index.own_database_subscribers(&l.program);
-            assert_eq!(own.len(), count, "{dependency} {publisher}");
+            program.apps = vec![app(dependency, publisher), app(false, "Partner")];
+            for i in 0..program.objects.heads().len() {
+                program.objects[i].app = u32::from(program.objects[i].name == "Log") as _;
+            }
+            let events = al_vm::events::Registry::build(&l.program);
+            let own = ReachIndex::new(&events, &l).own_database_subscribers(&events, &l);
+            for name in ["Direct", "OneBehind", "TwoBehind"] {
+                assert!(
+                    own.contains(&routine(&l, "Log", name)),
+                    "{name} {dependency} {publisher}"
+                );
+            }
+            for (object, name) in [("GlobalTriggerManagement", "Base"), ("Middle", "Between")] {
+                assert_eq!(
+                    !own.contains(&routine(&l, object, name)),
+                    left_out,
+                    "{name} {dependency} {publisher}"
+                );
+            }
         }
     }
 

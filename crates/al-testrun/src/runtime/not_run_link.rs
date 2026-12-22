@@ -191,9 +191,10 @@ pub(crate) fn note_stopped(
 /// Whether codeunit `oi` (its tests, the handler functions they name and its OnRun trigger) can change a number
 /// sequence, or part of what it reaches is not known. The reach is the one of [`note_stopped`]: the calls, the table
 /// triggers, the objects run and the subscribers of every event but the `Global Triggers` database events. When that
-/// reach writes a table, the reach of those events' subscribers counts too, but not the subscribers of Microsoft's
-/// dependency apps (`ReachIndex::own_database_subscribers`): from almost any record they reach a number sequence or a
-/// part that is not known, so they would hold back every reader (runner issue 11142 keeps that case open).
+/// reach writes a table, the reach of the routines outside Microsoft's dependency apps that those events lead to
+/// counts too (`ReachIndex::own_database_subscribers`). Microsoft's own routines on the way do not: from almost any
+/// record they reach a number sequence or a part that is not known, so they would hold back every reader (runner issue
+/// 11142 keeps that case open).
 pub(super) fn can_change_sequences(engine: &Arc<al_vm::Engine>, lowered: &Lowered, oi: usize) -> bool {
     let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
     let reach = |roots: &[(usize, usize)]| {
@@ -202,7 +203,7 @@ pub(super) fn can_change_sequences(engine: &Arc<al_vm::Engine>, lowered: &Lowere
     let may = |f: &ReachFacts| f.unknown.is_some() || f.state_writes & state::NUMBER_SEQUENCE != 0;
     let f = reach(&super::handlers::unit_roots(lowered, oi, true));
     let writes = f.writes_any || !f.writes.is_empty();
-    may(&f) || writes && may(&reach(&index.own_database_subscribers(&lowered.program)))
+    may(&f) || writes && may(&reach(&index.own_database_subscribers(&engine.events, lowered)))
 }
 
 /// What chain codeunit `oi`, which was not run (`why`), leaves for the later codeunits. `onrun_only`: it runs under
