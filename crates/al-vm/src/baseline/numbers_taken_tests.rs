@@ -21,6 +21,18 @@ codeunit 50100 Seqs
     begin
         NumberSequence.Next('S1'); NumberSequence.Insert('NEW');
     end;
+    procedure InsertOnly()
+    begin
+        NumberSequence.Insert('NEW');
+    end;
+    procedure InsertAndTake()
+    begin
+        NumberSequence.Insert('NEW'); NumberSequence.Next('NEW');
+    end;
+    procedure InsertAndRange()
+    begin
+        NumberSequence.Insert('NEW'); NumberSequence.Range('NEW', 3);
+    end;
     procedure RestartDeleteAndReinsert()
     begin
         NumberSequence.Restart('S1', 9); NumberSequence.Next('S1'); NumberSequence.Delete('S2'); NumberSequence.Next('S3');
@@ -81,17 +93,22 @@ fn numbers_taken_alone_are_followed() {
     assert!(matches!(s.carry_numbers_taken(&mut b), Some(Ok(()))));
 }
 
-#[test]
-fn inserting_and_taking_numbers_changes_nothing_otherwise() {
-    let (s, b) = after("TakeAndInsert");
-    assert!(s.sequences_changed_otherwise(&b).is_empty());
+fn not_only_inserted(procedure: &str) -> Vec<String> {
+    let (s, b) = after(procedure);
+    (s.sequences_not_only_inserted(&b).into_iter())
+        .map(|(_, name)| name.to_uppercase())
+        .collect()
 }
 
 #[test]
-fn a_restart_and_a_delete_are_changes_otherwise() {
-    let (s, b) = after("RestartDeleteAndReinsert");
-    let names: Vec<String> = (s.sequences_changed_otherwise(&b).into_iter())
-        .map(|(_, name)| name.to_uppercase())
-        .collect();
-    assert_eq!(names, ["S1", "S2"]);
+fn an_insert_alone_is_the_only_change_left_out() {
+    assert_eq!(not_only_inserted("InsertOnly"), Vec::<String>::new());
+    assert_eq!(not_only_inserted("TakeAndInsert"), ["S1"]);
+    assert_eq!(not_only_inserted("InsertAndTake"), ["NEW"]);
+    assert_eq!(not_only_inserted("InsertAndRange"), ["NEW"]);
+}
+
+#[test]
+fn a_restart_and_a_delete_are_more_than_an_insert() {
+    assert_eq!(not_only_inserted("RestartDeleteAndReinsert"), ["S1", "S2", "S3"]);
 }

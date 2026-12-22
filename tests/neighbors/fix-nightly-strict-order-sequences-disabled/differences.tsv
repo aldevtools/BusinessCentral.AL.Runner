@@ -1,10 +1,6 @@
 # key	entry
 # BC 27 has no TestRunnerHub: it runs these under Codeunit isolation, and nothing differs there.
-ND Reads Inserted::ReadsInserted	PINNED corpus:"SQFI Cross F"/Z_Cross (what a Disabled codeunit inserted or took numbers from holds that in the next codeunit)	28
-ND Reads Inserted::ReadsInserted	PINNED corpus:"SQFI Cross F"/Z_Cross (what a Disabled codeunit inserted or took numbers from holds that in the next codeunit)	29
-ND Reads Taken::ReadsTaken	PINNED corpus:"SQFI Cross F"/Z_Cross (what a Disabled codeunit inserted or took numbers from holds that in the next codeunit)	28
-ND Reads Taken::ReadsTaken	PINNED corpus:"SQFI Cross F"/Z_Cross (what a Disabled codeunit inserted or took numbers from holds that in the next codeunit)	29
-ND Restarts::RestartsSequence	PINNED corpus:"SQFI Setup F P"/Setup_SequencesExist (a later codeunit, no longer behind a refused reader of the sequences an earlier Disabled codeunit made)	28
-ND Restarts::RestartsSequence	PINNED corpus:"SQFI Setup F P"/Setup_SequencesExist (a later codeunit, no longer behind a refused reader of the sequences an earlier Disabled codeunit made)	29
-ND Deletes::DeletesSequence	PINNED corpus:"SQFI Setup F P"/Setup_SequencesExist (a later codeunit, no longer behind a refused reader of the sequences an earlier Disabled codeunit made)	28
-ND Deletes::DeletesSequence	PINNED corpus:"SQFI Setup F P"/Setup_SequencesExist (a later codeunit, no longer behind a refused reader of the sequences an earlier Disabled codeunit made)	29
+ND Reads Inserted::ReadsInserted	PINNED corpus:"SQFI F CM C A"/A_DrawThenCommitKind (the next codeunit draws from a sequence a Disabled codeunit inserted and took no number from)	28
+ND Reads Inserted::ReadsInserted	PINNED corpus:"SQFI F CM C A"/A_DrawThenCommitKind (the next codeunit draws from a sequence a Disabled codeunit inserted and took no number from)	29
+ND Reads Inserted Wide::ReadsInsertedWide	PINNED corpus:"SQFI F CM C A"/A_DrawThenCommitKind (the next codeunit draws from a sequence a Disabled codeunit inserted and took no number from)	28
+ND Reads Inserted Wide::ReadsInsertedWide	PINNED corpus:"SQFI F CM C A"/A_DrawThenCommitKind (the next codeunit draws from a sequence a Disabled codeunit inserted and took no number from)	29

@@ -1,4 +1,0 @@
-{ "id": "7d2a1c3b-8e54-4f90-8b62-4c3f9d5e6a21", "name": "Neighbor Refused OnRun Sequences", "publisher": "Neighbor 11091", "version": "1.0.0.0",
-  "platform": "27.0.0.0", "runtime": "16.0",
-  "idRanges": [ { "from": 53700, "to": 53799 } ],
-  "dependencies": [] }

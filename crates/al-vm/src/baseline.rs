@@ -112,11 +112,6 @@ fn read_pk_storage(r: &mut al_builtins::value_codec::Reader<'_>) -> Option<al_da
 }
 
 impl Baseline {
-    /// The sequences (company, name) there are (al-testrun `carry_after.rs` `follow`).
-    pub fn sequence_keys(&self) -> impl Iterator<Item = &(String, String)> {
-        self.sequences.keys()
-    }
-
     /// The baseline as bytes, to keep on disk or to hand to another thread (a `Baseline` holds `Rc`s and cannot go
     /// there itself). `None` when it cannot be written: a row holds something that is not a plain value. Over test
     /// data the bytes hold the tables the install code wrote to (see [`Baseline::backed_by`]). The same baseline always gives the same bytes.
@@ -631,7 +626,14 @@ impl Session {
             let Some(now) = self.sequences.get(k) else {
                 return Some(Err(self.numbers_not_followed(b)));
             };
-            if !now.took_numbers_since(then) {
+            let moved_on = now.increment == then.increment
+                && now.seed == then.seed
+                && match (then.last, now.last) {
+                    (None, Some(_)) => true,
+                    (Some(a), Some(z)) => (z - a).signum() == then.increment.signum(),
+                    _ => false,
+                };
+            if !moved_on {
                 return Some(Err(self.numbers_not_followed(b)));
             }
             taken.push((k.clone(), now.clone()));
@@ -643,15 +645,15 @@ impl Session {
         Some(Ok(()))
     }
 
-    /// Of the sequences that differ from `start`, those the session changed other than by inserting them or taking
-    /// numbers from them: the ones a Restart or Delete touched, and any other change.
-    pub fn sequences_changed_otherwise(&self, start: &Baseline) -> std::collections::BTreeSet<(String, String)> {
+    /// Of the sequences that differ from `start`, those the session did more to than insert them: all but one that is
+    /// absent at `start`, that no number was taken from and that no Restart or Delete touched.
+    pub fn sequences_not_only_inserted(&self, start: &Baseline) -> std::collections::BTreeSet<(String, String)> {
         let mut names = self.sequence_keys_differ(start);
-        names.retain(|k| match (start.sequences.get(k), self.sequences.get(k)) {
-            _ if self.sequences_changed.contains_key(k) => true,
-            (None, Some(_)) => false,
-            (Some(then), Some(now)) => !now.took_numbers_since(then),
-            _ => true,
+        names.retain(|k| {
+            let only_inserted = !start.sequences.contains_key(k)
+                && !self.sequences_changed.contains_key(k)
+                && self.sequences.get(k).is_some_and(|now| now.last.is_none());
+            !only_inserted
         });
         names
     }

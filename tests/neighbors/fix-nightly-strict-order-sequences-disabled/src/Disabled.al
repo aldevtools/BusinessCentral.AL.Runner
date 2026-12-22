@@ -8,6 +8,7 @@ codeunit 53801 "ND Inserts And Takes"
     procedure MakesSequences()
     begin
         NumberSequence.Insert('ND-INSERTED', 100, 1);
+        NumberSequence.Insert('ND-INSERTED-WIDE', 200, 1, false);
         NumberSequence.Next('ND-TAKEN');
         Commit();
     end;
@@ -26,7 +27,20 @@ codeunit 53802 "ND Reads Inserted"
     end;
 }
 
-codeunit 53803 "ND Reads Taken"
+codeunit 53803 "ND Reads Inserted Wide"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure ReadsInsertedWide()
+    begin
+        if NumberSequence.Next('ND-INSERTED-WIDE', false) <> 200 then
+            Error('wrong');
+    end;
+}
+
+codeunit 53804 "ND Reads Taken"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -39,7 +53,7 @@ codeunit 53803 "ND Reads Taken"
     end;
 }
 
-codeunit 53804 "ND Restarts"
+codeunit 53805 "ND Restarts"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -52,7 +66,7 @@ codeunit 53804 "ND Restarts"
     end;
 }
 
-codeunit 53805 "ND Deletes"
+codeunit 53806 "ND Deletes"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -65,7 +79,7 @@ codeunit 53805 "ND Deletes"
     end;
 }
 
-codeunit 53806 "ND Reads Restarted"
+codeunit 53807 "ND Reads Restarted"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -77,7 +91,7 @@ codeunit 53806 "ND Reads Restarted"
     end;
 }
 
-codeunit 53807 "ND Reads Deleted"
+codeunit 53808 "ND Reads Deleted"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -90,7 +104,7 @@ codeunit 53807 "ND Reads Deleted"
     end;
 }
 
-codeunit 53808 "ND Install"
+codeunit 53809 "ND Install"
 {
     Subtype = Install;
 

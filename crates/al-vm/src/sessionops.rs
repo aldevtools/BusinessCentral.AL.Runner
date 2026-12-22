@@ -30,19 +30,6 @@ pub(crate) struct Sequence {
     pub last: Option<i64>,
 }
 
-impl Sequence {
-    /// Whether `self` is `then` with more numbers taken (`Next`, `Range`) and nothing else changed.
-    pub(crate) fn took_numbers_since(&self, then: &Sequence) -> bool {
-        self.increment == then.increment
-            && self.seed == then.seed
-            && match (then.last, self.last) {
-                (None, Some(_)) => true,
-                (Some(a), Some(z)) => (z - a).signum() == then.increment.signum(),
-                _ => false,
-            }
-    }
-}
-
 /// An error with a pinned code.
 pub(crate) fn error_code<T>(message: String, code: &str) -> Result<T, Signal> {
     Err(Signal::Error(Box::new(AlError {
