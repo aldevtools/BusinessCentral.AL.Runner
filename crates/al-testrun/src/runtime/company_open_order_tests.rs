@@ -254,3 +254,26 @@ fn an_on_company_open_completed_subscriber_starts_with_no_pending_transaction() 
         }
     }
 }
+
+/// The same transaction: after App A's LockTable or write, B's set of another type raises or has no effect, as after a
+/// write (corpus-pr2501:"LT COS Tests").
+#[test]
+fn a_set_of_another_type_after_a_dependency_apps_lock_or_write_is_as_after_a_write() {
+    let cells = [
+        ("Update", "DB:CannotChangeTransaction"),
+        ("Snapshot", "DB:CannotChangeTransaction"),
+        ("Browse", "set UpdateNoLocks"),
+        ("Report", "set UpdateNoLocks"),
+    ];
+    let a = step(50990, "A", "L: Record Seen;", "L.Id := 1; L.E := 'A'; L.Insert(); Commit(); L.LockTable();");
+    let a_write = a.replace("L.LockTable();", INSERT);
+    for (ty, answer) in cells {
+        let b = format!(
+            "codeunit 50910 \"B\" {{ [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpen', '', false, false)] local procedure S() var R: Record Seen; begin R.Id := 10; if TrySet() then R.E := 'set ' + Format(CurrentTransactionType) else R.E := CopyStr(GetLastErrorCode(), 1, 26); R.Insert(); end; [TryFunction] local procedure TrySet() begin CurrentTransactionType(TransactionType::{ty}); end; }}"
+        );
+        for a in [&a, &a_write] {
+            let all = opened(&[("A", &[], &format!("{LOG} {READER} {a}"), true), ("B", &[0], &b, true)]);
+            assert_eq!(all.rsplit_terminator(';').next(), Some(answer), "{ty} {a}");
+        }
+    }
+}

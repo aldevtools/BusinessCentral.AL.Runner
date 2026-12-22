@@ -99,6 +99,44 @@ codeunit 50430 "NB COO Open Tests"
         if Met.Completed() <> 'write=false' then
             Error('met: %1', Met.Completed());
     end;
+    // After a Record.LockTable with no write, a set of another type is as after a write. Main refused the set.
+    [Test]
+    procedure LockTable_SetUpdate_Raises()
+    var
+        P: Record "NB COO Pending";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+        P.LockTable();
+        asserterror CurrentTransactionType(TransactionType::Update);
+        if GetLastErrorCode() <> 'DB:CannotChangeTransactionType' then
+            Error('code: %1', GetLastErrorCode());
+    end;
+
+    [Test]
+    procedure LockTable_SetBrowse_HasNoEffect()
+    var
+        P: Record "NB COO Pending";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+        P.LockTable();
+        CurrentTransactionType(TransactionType::Browse);
+        if Format(CurrentTransactionType) <> 'UpdateNoLocks' then
+            Error('type: %1', CurrentTransactionType);
+    end;
+
+    // A locking ReadIsolation is not measured: refused, as on main.
+    [Test]
+    procedure ReadIsolationLock_SetUpdate_Refused()
+    var
+        P: Record "NB COO Pending";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+        P.ReadIsolation := IsolationLevel::UpdLock;
+        CurrentTransactionType(TransactionType::Update);
+    end;
 }
 
 table 50440 "NB COO Pending"

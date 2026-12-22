@@ -1283,6 +1283,12 @@ pub(crate) struct LockedTable {
 }
 
 impl OpenTx {
+    /// The open transaction's locks are Record.LockTable calls and nothing else.
+    pub(crate) fn only_lock_table(&self) -> bool {
+        let l = &self.locks;
+        l.lock_tx && !l.isolation_lock && l.lock_unpinned.is_none() && !l.recref_lock_tx && !self.locked_tables.is_empty()
+    }
+
     /// A LockTable through `r`, a Record or a RecordRef, ran.
     pub(crate) fn note_locked_table(&mut self, r: &al_builtins::value::RecordState) {
         self.locked_tables.push(LockedTable {
