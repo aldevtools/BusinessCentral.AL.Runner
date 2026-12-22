@@ -62,6 +62,15 @@ codeunit 50792 "SR Form"
         Row.Insert();
     end;
 }
+codeunit 50796 "SR Writer"
+{
+    trigger OnRun()
+    var
+        Form: Codeunit "SR Form";
+    begin
+        Form.Write(2);
+    end;
+}
 report 50794 "SR Init Report"
 {
     ProcessingOnly = true;
@@ -105,18 +114,35 @@ report 50795 "SR Page Report"
     }
     requestpage
     {
+        layout
+        {
+            area(Content)
+            {
+                field(Entry; Entry)
+                {
+                    trigger OnValidate() begin WriteAt('validate'); end;
+                }
+            }
+        }
         trigger OnOpenPage()
         begin
             if Place.Get() in ['open', 'open+data'] then
                 Place.Write(2);
         end;
+        trigger OnQueryClosePage(CloseAction: Action): Boolean begin WriteAt('query'); exit(true); end;
+        trigger OnClosePage() begin WriteAt('close'); end;
     }
     var
         Place: Codeunit "SR Form";
+        Entry: Text;
+    local procedure WriteAt(Here: Text)
+    begin
+        if Place.Get() = Here then
+            Place.Write(2);
+    end;
     trigger OnInitReport()
     begin
-        if Place.Get() = 'init' then
-            Place.Write(2);
+        WriteAt('init');
     end;
 }
 codeunit 50793 "SR Tests"
@@ -172,14 +198,51 @@ codeunit 50793 "SR Tests"
     [Test] [HandlerFunctions('PageOk')] procedure OpenPage() begin At('open', Report::"SR Page Report", ':12'); end;
     [Test] [HandlerFunctions('PageOk')] procedure OpenPageThenData() begin At('open+data', Report::"SR Page Report", 'DB:TransActionIsReadOnly:12'); end;
     [Test] [HandlerFunctions('PageOk')] procedure Handler() begin At('handler', Report::"SR Page Report", 'DB:BWTMissing:1'); end;
+    [Test] [HandlerFunctions('PageOk')] procedure HandlerSetsField() begin At('validate', Report::"SR Page Report", ':12'); end;
+    [Test] [HandlerFunctions('PageOk')] procedure HandlerClosesQuery() begin At('query', Report::"SR Page Report", ':12'); end;
+    [Test] [HandlerFunctions('PageOk')] procedure HandlerCloses() begin At('close', Report::"SR Page Report", ':12'); end;
+    [Test] [HandlerFunctions('PageOk')] procedure HandlerRuns() begin At('run', Report::"SR Page Report", ':12'); end;
+    [Test] [HandlerFunctions('PageOk')] procedure HandlerRunsUsed() begin At('run used', Report::"SR Page Report", ':12'); end;
+    [Test] [HandlerFunctions('PageOk')] procedure HandlerRunsThenWrites() begin At('run+write', Report::"SR Page Report", 'DB:BWTMissing:12'); end;
+    [Test] [HandlerFunctions('PageOk')] procedure HandlerTries()
+    begin
+        At('try', Report::"SR Page Report", 'TryFunctionWrite:1');
+        if GetLastErrorText() <> 'Call to the function ''INSERT'' is not allowed inside the call to ''Report 50795 - SR Page Report'' when it is used as a TryFunction.' then
+            Error(GetLastErrorText());
+    end;
+
+    [TryFunction]
+    local procedure TryWrite()
+    var
+        Row: Record "SR Row";
+    begin
+        Row.Id := 2;
+        Row.Insert();
+    end;
 
     [RequestPageHandler]
     procedure PageOk(var Page: TestRequestPage "SR Page Report")
     var
         Form: Codeunit "SR Form";
     begin
-        if Form.Get() = 'handler' then
-            Form.Write(2);
+        case Form.Get() of
+            'handler':
+                Form.Write(2);
+            'validate':
+                Page.Entry.SetValue('x');
+            'run':
+                Codeunit.Run(Codeunit::"SR Writer");
+            'run used':
+                if not Codeunit.Run(Codeunit::"SR Writer") then
+                    Error('the run failed: %1', GetLastErrorText());
+            'run+write':
+                begin
+                    Codeunit.Run(Codeunit::"SR Writer");
+                    Form.Write(3);
+                end;
+            'try':
+                if TryWrite() then;
+        end;
         Page.OK().Invoke();
     end;
 
@@ -222,6 +285,14 @@ fn issue_10987_a_snapshot_report_refuses_its_writes_and_only_the_pinned_form_is_
         ("OpenPage", assumed),
         ("OpenPageThenData", assumed),
         ("Handler", assumed),
+        // The handler's own code only: a page trigger and a Codeunit.Run it sets off write (Snapshot_Handler_* there).
+        ("HandlerSetsField", assumed),
+        ("HandlerClosesQuery", assumed),
+        ("HandlerCloses", assumed),
+        ("HandlerRuns", None),
+        ("HandlerRunsUsed", None),
+        ("HandlerRunsThenWrites", assumed),
+        ("HandlerTries", assumed),
     ] {
         let results = rt.results();
         let r = results.iter().find(|r| r.test == test).expect(test);
