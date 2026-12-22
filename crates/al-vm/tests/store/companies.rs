@@ -886,6 +886,24 @@ fn copy_text(extra: &str, vars: &str, body: &str) -> String {
     }
 }
 
+/// The copy keeps the SystemId of each row (corpus:"LT Y22 Copy Company Tests"/Y22_CopyCompany_CopiesCompanyAndRows, `same`), and
+/// GetBySystemId reads the rows of the record's company (corpus PR 2351, GetBySystemIdOtherCompany.al, R3 and F3: the same
+/// SystemId in both companies).
+#[test]
+fn get_by_system_id_finds_the_row_of_a_copied_company() {
+    let out = copy_text(
+        "",
+        "RR: RecordRef;",
+        "CopyCompany('Source', 'Dst');
+         Row.Get(2); Row.Name := 'source'; Row.Modify();
+         Other.ChangeCompany('Dst');
+         s := Format(Other.GetBySystemId(Row.SystemId)) + '|' + Other.Name + '|';
+         RR.Open(Database::\"CP Row\", false, 'Dst');
+         exit(s + Format(RR.GetBySystemId(Row.SystemId)) + '|' + Format(RR.Field(2).Value));",
+    );
+    assert_eq!(out, "Yes|r2|Yes|r2");
+}
+
 #[test]
 fn copy_company_makes_the_company_and_copies_its_rows_as_they_are() {
     // Y22CopyCompany.al Y22_CopyCompany_CopiesCompanyAndRows: the rows come over with the same values, SystemId and
