@@ -112,5 +112,7 @@ fn dotnet_of_the_trigger_setup_ask_of_a_tests_write_counts_only_for_workspace_co
             local procedure Setup() var V: DotNet Version; begin V := V.Version(); end;
             procedure Write() var R: Record Row; begin R.Insert(); end;
         }";
-    assert!(traced(ASKED, ws_answers, "Sub", "Write", Phase::Test), "a workspace subscriber answered the ask");
+    // The dependency answers nothing here: without a .NET host its call would end the ask before the workspace's one.
+    let table = "table 50111 Row { fields { field(1; Id; Integer) { } } }";
+    assert!(traced(table, ws_answers, "Sub", "Write", Phase::Test), "a workspace subscriber answered the ask");
 }
