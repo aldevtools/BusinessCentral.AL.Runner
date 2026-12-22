@@ -12,7 +12,8 @@
 //! served; on an assumed page any other call and a new open forget the failure and take `page_close`'s earlier path
 //! (`forget_assumed_failed_save`). The pinned Card refuses them.
 //!
-//! A ConfirmationDialog and an API page with `DelayedInsert = true` save nothing at Close (`saves_nothing_at_close`).
+//! A ConfirmationDialog and an API page with `DelayedInsert = true` save nothing at Close (`saves_nothing_at_close`). A new
+//! row started after OpenView is inserted at the Close, not at the next control (`insert_waits_for_close`).
 
 use super::pinned_shape::TestCall;
 use super::*;
@@ -169,8 +170,10 @@ impl Session {
             assume(Assumption::CloseSaveErrorPageTypes);
         }
         st.borrow_mut().close.save_failed_at_close(!pinned);
-        if !pinned {
-            self.note_failed_edit(st, retries, PageMethod::Close);
+        // The pinned Card's row is a stored one. A pending new row is inserted once corrected (`note_failed_edit`), under
+        // the assumption when the next Close inserts it (corpus PR PROBE_PR TC_Card_N_I_DLG_SET).
+        if !pinned || st.borrow().draft {
+            self.note_failed_edit(st, retries);
         }
         let mut wrapped = (**e).clone();
         wrapped.code = "TestWrapped".into();
@@ -180,13 +183,24 @@ impl Session {
     /// The control the failed close wrote last: the one correction of it is the measured follow-up. A changed row's
     /// change is dropped by then; a new row whose insert is pending is inserted at the next Close once corrected
     /// (corpus PR PROBE_PR TC_Card_N_C_DLG_SET, TC_List_N_I_DLG_SET).
-    fn note_failed_edit(&mut self, st: &St, retries: bool, closed_by: PageMethod) {
+    fn note_failed_edit(&mut self, st: &St, retries: bool) {
         let edited = match Self::test_calls_all_succeeded(st).as_deref() {
-            Some([.., TestCall::Write(i), TestCall::Page(m)]) if *m == closed_by => Some(*i),
+            // `Close()`, or a built-in action's `OK().Invoke()`.
+            Some([.., TestCall::Write(i), TestCall::Page(PageMethod::Close)])
+            | Some(
+                [
+                    ..,
+                    TestCall::Write(i),
+                    TestCall::Page(PageMethod::OK | PageMethod::Cancel | PageMethod::Yes),
+                    TestCall::Other(PageMethod::Invoke),
+                ],
+            ) => Some(*i),
             _ => None,
         };
-        let insert_pending = st.borrow().draft;
-        st.borrow_mut().close.note_assumed_edit(edited, retries, insert_pending);
+        // A pending insert runs again after its key is corrected (TC_List_N_I_DLG_SET), not after another field
+        // (TC_Card_N_N_DLG_SET_V).
+        let pending_key = st.borrow().draft && edited.is_some_and(|i| !self.control_outside_key(st, i));
+        st.borrow_mut().close.note_assumed_edit(edited, retries, pending_key);
     }
 
     /// The failed save of a built-in action (`close_with`'s swallowed error) on a page the test opened: nothing is raised
@@ -225,8 +239,30 @@ impl Session {
             return Err(again);
         }
         st.borrow_mut().close.save_failed_at_close(true);
-        self.note_failed_edit(st, retries, PageMethod::Invoke);
+        self.note_failed_edit(st, retries);
         Ok(())
+    }
+
+    /// `No()` on a ConfirmationDialog closes it although the save of its changed row failed with an `Error` text: the row
+    /// keeps the stored values, then OnQueryClosePage and OnClosePage run (corpus PR PROBE_PR NO_Dlg_N_C_DLG).
+    pub(super) fn closes_despite_failed_save(
+        &mut self,
+        st: &St,
+        action: &str,
+        e: &al_builtins::native::AlError,
+    ) -> bool {
+        let object = st.borrow().object as usize;
+        let measured = action == "No"
+            && self.engine.object_facts[object].page_type_lower() == "confirmationdialog"
+            && e.code == "Dialog"
+            && !e.message.is_empty()
+            && self.top_level(st)
+            && self.close_state(st) == Some(EDIT);
+        if measured {
+            assume(Assumption::CloseSaveErrorPageTypes);
+            st.borrow_mut().dirty = false;
+        }
+        measured
     }
 
     /// `close_state` when `MEASURED` holds it for the page's type.
@@ -300,30 +336,54 @@ impl Session {
     }
 
     /// The close action of a page that saves nothing of its changed row at Close, clean or failing: a ConfirmationDialog
-    /// (Cancel) and an API page with `DelayedInsert = true` (OK), opened with OpenEdit (Y67CloseSaveErrorCleanSave.al
+    /// (Cancel) and an API page with `DelayedInsert = true` (OK), opened by the test with OpenEdit (Y67CloseSaveErrorCleanSave.al
     /// E_ConfirmDlg_CleanEdit_Close, _CleanInsert_Close, E_Api_CleanEdit_Close; with DelayedInsert on a ConfirmationDialog,
     /// Y67CloseSaveErrorDelayed.al:394-505; the failing saves, LTY67CSLog A_ConfirmDlg_* and A_Api_*). `None` keeps
     /// `page_close`'s earlier path, also for a page with nothing to save. After a denied `New()` the API page asks OK too.
     ///
     /// The route decides on a ConfirmationDialog: only `TestPage.Close()` saves nothing, Yes and No save (corpus PR
-    /// PROBE_PR YES_Dlg_N_C_OK, NO_Dlg_N_C_OK). An API page saves nothing at OK either (OK_Api_N_C_OK). A temporary source
-    /// answers the same on both (TC_Dlg_S_C_OK, TC_Dlg_T_C_OK, TC_Api_S_C_OK, TC_Api_T_C_OK).
+    /// PROBE_PR YES_Dlg_N_C_OK, NO_Dlg_N_C_OK). Opened with OpenView, a changed stored row answers the same
+    /// (TC_Dlg_N_C_DLG_SET_V, TC_Dlg_N_C_TF_SET_V). An API page saves nothing at OK either (OK_Api_N_C_OK), also run by
+    /// RunModal on a changed row and confirmed in its handler (MOK_Api_N_C_OK). A temporary source answers the same (TC_Dlg_S_C_OK,
+    /// TC_Dlg_T_C_OK, TC_Api_S_C_OK, TC_Api_T_C_OK).
     pub(super) fn saves_nothing_at_close(&self, st: &St, route: Route) -> Option<&'static str> {
-        let (object, pending) = {
+        let (object, by_edit, by_view, run_modal, pending) = {
             let s = st.borrow();
-            let by_edit = s.opened_by_test && s.opened_in() == PageMode::Edit;
-            (s.object as usize, by_edit && (s.dirty || s.new_denied_by_rule))
+            let edit = s.opened_in() == PageMode::Edit;
+            (
+                s.object as usize,
+                s.opened_by_test && edit,
+                s.opened_by_test && s.opened_in() == PageMode::View && s.mode == PageMode::View && !s.draft && s.dirty,
+                !s.opened_by_test && edit && s.modal && !s.lookup && s.host.is_none() && s.dirty && !s.draft,
+                s.dirty || s.new_denied_by_rule,
+            )
         };
-        if !pending || !self.top_level(st) {
-            return None;
-        }
+        let top = pending && self.top_level(st);
         let action = match (self.engine.object_facts[object].page_type_lower(), route) {
-            ("confirmationdialog", Route::TestClose) => "Cancel",
-            ("api", Route::TestClose | Route::Builtin) if self.delayed_insert_true(object) => "OK",
+            ("confirmationdialog", Route::TestClose) if top && (by_edit || by_view) => "Cancel",
+            ("api", Route::TestClose | Route::Builtin) if top && by_edit && self.delayed_insert_true(object) => "OK",
+            ("api", Route::Builtin) if run_modal && self.delayed_insert_true(object) => "OK",
             _ => return None,
         };
         assume(Assumption::CloseSaveErrorPageTypes);
         Some(action)
+    }
+
+    /// A new row of a Card or List the test opened with OpenView is not inserted when the test moves to its next control:
+    /// the insert is still pending at Close (corpus PR PROBE_PR TC_Card_N_N_DLG_NONE_V, TC_List_N_N_DLG_SET_V).
+    pub(super) fn insert_waits_for_close(&self, st: &St) -> bool {
+        let (object, by_view) = {
+            let s = st.borrow();
+            let by_view = s.opened_by_test && s.opened_in() == PageMode::View && s.draft;
+            (s.object as usize, by_view)
+        };
+        let waits = by_view
+            && self.top_level(st)
+            && matches!(self.engine.object_facts[object].page_type_lower(), "card" | "list");
+        if waits {
+            assume(Assumption::CloseSaveErrorPageTypes);
+        }
+        waits
     }
 
     /// `TestPage.New()` on an API page with `DelayedInsert = true` opened with OpenEdit fails with the code
@@ -402,9 +462,10 @@ impl Session {
         // A save that succeeds now goes on with the close: OnQueryClosePage and OnClosePage run (corpus PR PROBE_PR
         // TC_Card_N_C_TF_SET, TC_List_N_I_DLG_SET).
         if st.borrow().close.retries_save() {
+            // Also the pinned Card's pending new row: a retry is not what Y67CloseSaveError.al pins.
+            assume(Assumption::CloseSaveErrorPageTypes);
             match self.close_save_row(st, Route::TestClose) {
                 Ok(()) => {
-                    assume(Assumption::CloseSaveErrorPageTypes);
                     st.borrow_mut().close.save_failure_cleared();
                     return None;
                 }
@@ -471,9 +532,10 @@ impl Session {
             (PageMethod::Editable, _) => true,
             // `Ctl.Value := x` is a SetValue (controls.rs: the setter form of the property).
             (PageMethod::SetValue | PageMethod::Value, ControlTarget::Control(idx)) => {
-                self.control_runs_no_validate(&c.page, *idx)
-                    && (!c.page.borrow().close.save_failed_assumed()
-                        || c.page.borrow_mut().close.take_assumed_correction(*idx))
+                self.control_runs_no_validate(&c.page, *idx) && {
+                    let corrected = c.page.borrow_mut().close.take_assumed_correction(*idx);
+                    corrected || !c.page.borrow().close.save_failed_assumed()
+                }
             }
             _ => false,
         };

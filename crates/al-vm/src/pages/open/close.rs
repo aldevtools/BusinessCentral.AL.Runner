@@ -328,6 +328,7 @@ impl Session {
             c.borrow_mut().quiet_at_close = false;
         }
         match save {
+            Err(Signal::Error(e)) if swallow_save_errors && self.closes_despite_failed_save(st, action, &e) => {}
             Err(Signal::Error(e)) if swallow_save_errors => {
                 self.refuse_page_run_save_error_at_action(page_run, st, &e)?;
                 al_builtins::native::refuse_unpinned_text(&e, "The error list of a page row")?;
