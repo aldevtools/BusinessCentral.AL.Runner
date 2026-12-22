@@ -627,18 +627,21 @@ impl Session {
         let mut taken = Vec::new();
         let mut rolled_back = false;
         // The sequences this rule decides where main did not: own ones the tests touched.
-        let mut served = Vec::new();
+        let served: Vec<_> = (b.sequences.iter())
+            .filter(|(k, then)| {
+                own(k) && (self.sequences_changed.contains_key(*k) || self.sequences.get(*k) != Some(*then))
+            })
+            .map(|(k, _)| k.clone())
+            .collect();
         for (k, then) in &b.sequences {
             if own(k) {
-                if self.sequences_changed.contains_key(k) || self.sequences.get(k) != Some(then) {
-                    served.push(k.clone());
-                }
                 continue;
             }
             if let Some(c) = self.sequences_changed.get(k) {
                 // A later test of the codeunit was refused on the sequence and took no numbers from it. BC counts them after
                 // the rollback (corpus-pr2429:"NSQ Reader"/A_Current, cells O2 and O3 read 2, not 1): the state is not known.
-                if c.later_tests_refused {
+                // Refused only where the codeunit also touched an own sequence; every other codeunit keeps main's answer.
+                if c.later_tests_refused && !served.is_empty() {
                     return Some(Err(self.numbers_not_followed(b, &own)));
                 }
                 let seen = match (c.restarted, c.deleted) {
