@@ -190,6 +190,32 @@ codeunit 52825 C
         P.Close();
         exit(s + ' ' + Format(H.Count()));
     end;
+    procedure ReopenedNew(): Text
+    var P: TestPage "NRF Card"; H: Record "NRF Host"; s: Text;
+    begin
+        Store('H1');
+        Store('H2');
+        P.OpenEdit();
+        P.Next();
+        P.Close();
+        P.OpenEdit();
+        P.New();
+        P.Name.SetValue('N1');
+        s := Format(H.Count());
+        P.Close();
+        exit(s + ' ' + Format(H.Count()));
+    end;
+    procedure NewTypedNew(): Text
+    var P: TestPage "NRF Card"; H: Record "NRF Host";
+    begin
+        Store('H1');
+        P.OpenEdit();
+        P.New();
+        P.Name.SetValue('N1');
+        P.New();
+        P.Code2.SetValue('C1');
+        exit(Format(H.Count()));
+    end;
     procedure PartLineBeforeNew(): Text
     var P: TestPage "NRF Card Lines"; H: Record "NRF Host"; s: Text;
     begin
@@ -304,4 +330,16 @@ fn an_edit_in_another_control_before_new_still_inserts_at_the_set_value() {
         al_testkit::text(al_testkit::run_in(SRC, "C", "OtherControlBeforeNew")),
         "2 2"
     );
+}
+
+/// A second open of the same TestPage variable is a new run: what the test did on the earlier one does not count.
+#[test]
+fn a_reopened_page_variable_inserts_at_the_set_value_again() {
+    assert_eq!(al_testkit::text(al_testkit::run_in(SRC, "C", "ReopenedNew")), "3 3");
+}
+
+/// No cell calls New() again after a typed new row, so the second new row keeps main's rule (nothing inserts at the SetValue).
+#[test]
+fn a_second_new_after_a_typed_new_row_keeps_the_focus_on_the_old_row() {
+    assert_eq!(al_testkit::text(al_testkit::run_in(SRC, "C", "NewTypedNew")), "2");
 }

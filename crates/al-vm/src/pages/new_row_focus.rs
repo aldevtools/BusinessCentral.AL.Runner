@@ -24,7 +24,7 @@
 //! main's rule (the focus stays on the old row):
 //! - the open: the test's own OpenNew or OpenEdit, still as opened (not Page.Run under Trap, RunModal or a mode action);
 //! - before New(): no call on a part, no move or other page call, and at most one SetValue, outside the key, on the stored
-//!   row (`BeforeNew`);
+//!   row and before any earlier New() (`BeforeNew`);
 //! - the page: a ListPlus, Card or Document whose only properties are PageType, SourceTable and UsageCategory (no
 //!   DelayedInsert, SourceTableTemporary, SourceTableView, Editable or InsertAllowed), no trigger (the `*_Traced_*` cells
 //!   measure only logging OnNewRecord, OnInsertRecord and OnModifyRecord bodies), no action, no page extension;
@@ -43,12 +43,14 @@ use super::*;
 use al_builtins::page_op::PageMethod;
 
 /// What the test's calls on a host page did before `New()`, against what the cells do there: nothing, or one SetValue outside
-/// the key on the stored row (`*_Code2ThenNew`, `*_NameThenNew`).
+/// the key on the stored row (`*_Code2ThenNew`, `*_NameThenNew`). Each open starts `Untouched`.
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
 pub(crate) enum BeforeNew {
     #[default]
     Untouched,
     Edited,
+    /// `New()` was called: another `New()` may follow (`*_NewTwice`), but no SetValue before one.
+    AfterNew,
     Unmeasured,
 }
 
@@ -98,13 +100,18 @@ impl Session {
     /// For a `New()` on `st`: whether the control that has the focus (or, when none has it, the first field control, which
     /// is the key's) stands in the new row, on the facts the module header lists, each by equality with corpus PRs 2241 and 2213.
     pub(super) fn new_row_takes_focus(&self, st: &St) -> bool {
+        // A SetValue after this New() is no edit of the stored row (`note_control_call_before_new`).
+        let earlier = st.borrow().before_new;
+        if earlier != BeforeNew::Unmeasured {
+            st.borrow_mut().before_new = BeforeNew::AfterNew;
+        }
         let s = st.borrow();
         let opened = s.host.is_none()
             && s.opened_by_test
             && !s.modal
             && s.still_as_opened()
             // No cell calls a part or moves before New().
-            && s.before_new != BeforeNew::Unmeasured
+            && earlier != BeforeNew::Unmeasured
             && s.parts.iter().all(|(_, part)| !part.borrow().part_accessed)
             && matches!(s.mode, PageMode::New | PageMode::Edit);
         let object = s.object as usize;

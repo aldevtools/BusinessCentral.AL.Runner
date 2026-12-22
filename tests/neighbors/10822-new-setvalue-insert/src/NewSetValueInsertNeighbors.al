@@ -1190,4 +1190,42 @@ codeunit 51613 "NB NSI Tests"
         Host.Insert();
         Log.Take();
     end;
+
+    [Test]
+    procedure Served_Card_Reopened()
+    var
+        P: TestPage "NB NSI Card";
+    begin
+        Initialize();
+        AddHost();
+        AddSecondHost();
+        P.OpenEdit();
+        P.Next();
+        P.Close();
+        P.OpenEdit();
+        P.New();
+        Log.Take();
+        P.Name.SetValue('N1');
+        Trace += 'typed=' + Log.Take() + ' rows=' + Rows() + ' ';
+        P.Close();
+        Trace += 'close=' + Log.Take() + ' rows=' + Rows();
+        Error('%1', Trace);
+    end;
+
+    [Test]
+    procedure Kept_Card_NewTypedNew()
+    var
+        P: TestPage "NB NSI Card";
+    begin
+        Initialize();
+        AddHost();
+        P.OpenEdit();
+        P.New();
+        P.Name.SetValue('N1');
+        P.New();
+        Log.Take();
+        P.Code2.SetValue('C1');
+        Trace += 'typed=' + Log.Take() + ' rows=' + Rows() + ' ';
+        Error('%1', Trace);
+    end;
 }
