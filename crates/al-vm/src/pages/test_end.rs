@@ -35,7 +35,12 @@ impl Session {
                 && !pages.iter().any(|p| Rc::ptr_eq(p, st))
                 && self.closes_at_test_end(st)?
             {
-                pages.push(st.clone());
+                // One whose `TestPage.Close()` raised does not close again (`CloseOutcome::failed`).
+                if st.borrow().close.failed() {
+                    assume(Assumption::HeldHostClosedAtTestEnd);
+                } else {
+                    pages.push(st.clone());
+                }
             }
         }
         pages.reverse();
@@ -119,7 +124,7 @@ impl Session {
             // A new page stands on its started line: with nothing typed the close inserts nothing, with a key typed it
             // inserts the row (corpus-pr2432:"R2 H3 Errors" `key_ErrInsert`, `key_ErrTabInsert`).
             let draft = s.draft && !is_new;
-            let failed = !s.errors.is_empty() || s.save_failed || s.refused || s.close.save_failed();
+            let failed = !s.errors.is_empty() || s.save_failed || s.refused;
             (!failed && !draft, s.dirty, is_new)
         };
         Ok(unmarked

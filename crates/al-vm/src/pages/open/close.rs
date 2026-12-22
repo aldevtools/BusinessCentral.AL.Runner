@@ -50,6 +50,9 @@ impl Session {
         let page_run = self.page_run_close(st, action, false, true)?;
         let format_procedures = self.format_procedures_close_saves(st)?;
         let (r, origin) = self.traced(st, |s| s.close_with(st, action, false, false));
+        if matches!(r, Err(Signal::Error(_))) {
+            st.borrow_mut().close.close_raised();
+        }
         if let Some(r) = self.after_failed_close_save(st, &r) {
             return r;
         }

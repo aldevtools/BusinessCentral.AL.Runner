@@ -70,7 +70,8 @@ impl Session {
 
     /// The pages the cells of the close at the end of the test and at a `Clear` hold, each fact by equality: a top-level
     /// Card, Document or List with a source table that the test opened, not run modally, in a run that is not under
-    /// Disabled isolation (corpus-pr2432:"R2 H3 Errors", "R2 H4 Documents": the three types alike, with both, one or no
+    /// Disabled isolation, and no close of which failed (`CloseOutcome::failed`: a `Clear` of such a page keeps the answer
+    /// of the earlier rules, not measured) (corpus-pr2432:"R2 H3 Errors", "R2 H4 Documents": the three types alike, with both, one or no
     /// close trigger, an own part or none, OpenView, OpenEdit and OpenNew; "R2 H1 Ops After Close": a temporary source,
     /// extension triggers), and no part `close_with` refuses to close (`part_close_refused`).
     pub(super) fn held_by_test_client(&self, st: &St) -> bool {
@@ -78,6 +79,7 @@ impl Session {
         s.host.is_none()
             && s.opened_by_test
             && !s.modal
+            && !s.close.failed()
             && !self.hub_disabled
             && self.has_source(st)
             && !self.part_close_refused(st)
