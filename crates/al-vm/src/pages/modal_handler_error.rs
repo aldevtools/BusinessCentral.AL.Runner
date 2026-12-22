@@ -55,7 +55,9 @@ impl Session {
                 .map(|()| None);
         }
         if self.plain_modal_close_pinned(st)? {
-            return self.close_plain_modal_after_handler_error(st, e, caught_before);
+            return self
+                .close_plain_modal_after_handler_error(st, e, caught_before)
+                .map(|()| None);
         }
         let parts: Vec<St> = st
             .borrow()
