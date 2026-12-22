@@ -20,6 +20,7 @@ codeunit 55665 "RC Range Event C"
     end;
 }
 
+// Served, where main refuses it: a report run after the draw (corpus PR 2437, "LT SQBR J4 C").
 codeunit 55666 "RC Range Report C"
 {
     Subtype = Test;
@@ -40,6 +41,7 @@ codeunit 55666 "RC Range Report C"
     end;
 }
 
+// Refused, as on main.
 codeunit 55667 "RC Range Import C"
 {
     Subtype = Test;
@@ -392,5 +394,102 @@ codeunit 55687 "RC OnRun Run C"
     procedure B_Reads()
     begin
         Calls.Read('OnRun Run C');
+    end;
+}
+
+// Served, where main refuses it: a test that reads and then fails between the draws and a read (corpus PR 2379, "LT SQBS M1 C").
+codeunit 55791 "RC Failed Between C"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Steps('Failed Between C', 'R3');
+    end;
+
+    [Test]
+    procedure B_Fails()
+    begin
+        if Calls.Read('Failed Between C') = 0 then;
+        Error('on purpose');
+    end;
+
+    [Test]
+    procedure C_Reads()
+    begin
+        Calls.Expect('Failed Between C', 3);
+    end;
+}
+
+// Refused, as on main: a test between the draws and a read that fails without a read, or after a read and a row. No cell has either.
+codeunit 55803 "RC Error Between C"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Steps('Error Between C', 'R3');
+    end;
+
+    [Test]
+    procedure B_Fails()
+    begin
+        Error('on purpose');
+    end;
+
+    [Test]
+    procedure C_Reads()
+    begin
+        Calls.Read('Error Between C');
+    end;
+
+    [Test]
+    procedure D_Next()
+    begin
+        Calls.Steps('Error Between C', 'N');
+    end;
+}
+
+codeunit 55804 "RC Row Between C"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Steps('Row Between C', 'R3');
+    end;
+
+    [Test]
+    procedure B_Fails()
+    var
+        Row: Record "RC Row";
+    begin
+        if Calls.Read('Row Between C') = 0 then;
+        Row.Insert(false);
+        Error('on purpose');
+    end;
+
+    [Test]
+    procedure C_Reads()
+    begin
+        Calls.Read('Row Between C');
+    end;
+
+    [Test]
+    procedure D_Next()
+    begin
+        Calls.Steps('Row Between C', 'N');
     end;
 }

@@ -1,6 +1,6 @@
-//! The open of a top-level page over an empty view in the cells corpus PR 1873 measured (al-runner issue 10118; assumption
-//! `empty-view-open-stamps-key` until the probe is pinned), and what `Page.GetRecord` and the record of `Page.RunModal(0, Rec)`
-//! hold after it (corpus PR 1882, al-runner issue 10142, the same assumption). Files: pages/run-modal/empty-lookup-validate/
+//! The open of a top-level page over an empty view in the cells corpus PR 1873 measured (al-runner issue 10118;
+//! pinned), and what `Page.GetRecord` and the record of `Page.RunModal(0, Rec)`
+//! hold after it (corpus PR 1882, al-runner issue 10142). Files: pages/run-modal/empty-lookup-validate/
 //! EmptyLookupValidate.al (1873 at 917c1753b, the `:` lines below) and pages/run-modal/empty-lookup-getrecord/ (1882 at db4db9015;
 //! the other closes of the lookup: `empty_open_left_on_cancel`, `empty_open_left_in`, `empty_open_test_close_measured`).
 //!
@@ -42,7 +42,7 @@ pub(in crate::pages) enum EmptyOpen {
 
 /// How the page was run, read from its state by equality.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Opener {
+pub(super) enum Opener {
     /// `Page.RunModal(0, Rec)` with its return value used.
     StaticZeroLookup,
     /// `Page.RunModal(Id, Rec)` with its return value used.
@@ -147,7 +147,7 @@ impl Session {
     }
 
     /// The opener of `st`, when it is one the probe ran: a top-level page, a record handed, no field number.
-    fn empty_view_opener(&self, st: &St) -> Option<Opener> {
+    pub(super) fn empty_view_opener(&self, st: &St) -> Option<Opener> {
         let s = st.borrow();
         if s.host.is_some() || s.field_run || s.mode != PageMode::Edit {
             return None;
@@ -174,7 +174,7 @@ impl Session {
 
     /// The page code and layout of the probe's pages: no extension, no OnFindRecord or OnNextRecord, no tree, a repeater
     /// without Editable, only the measured properties.
-    fn empty_view_page_measured(&self, st: &St) -> bool {
+    pub(super) fn empty_view_page_measured(&self, st: &St) -> bool {
         let engine = self.engine();
         let object = st.borrow().object as usize;
         let page = page_of(&engine, st);
@@ -238,15 +238,11 @@ impl Session {
         for pass in 0..if twice { 2 } else { 1 } {
             self.set_xrec_fields(st, blank.to_vec());
             if let Some(e) = self.land_on_new_line_as(st, true)? {
-                Self::assume_empty_view_open();
                 return self.empty_view_validate_failed(st, cell, e, pass == 1);
             }
         }
         // No AL code ran: the stamped values stay unseen until a reader of them (`empty_open_left_on_cancel`) marks the assumption.
         let silent = quiet_page && self.calls_made == calls;
-        if !silent {
-            Self::assume_empty_view_open();
-        }
         if shows_line {
             let stamped = !Self::same_values(&self.page_rec(st).borrow().fields, &blank);
             let mut s = st.borrow_mut();
@@ -260,10 +256,6 @@ impl Session {
             s.empty_open_silent = silent;
         }
         self.populate_expressions(st)
-    }
-
-    fn assume_empty_view_open() {
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EmptyViewOpenStampsKey);
     }
 
     /// Whether `st` is the page of corpus:"LT Y68 Pg Tests"/Q3_TestPageHandler_OK_NoRow_NonEditableList and corpus:"LT Y68 Pg Tests"/Q3_TestPageHandler_Cancel_NoRow_NonEditableList
@@ -306,9 +298,7 @@ impl Session {
     /// The page shows no row: the controls read blank and First() answers false (`H(//,first=No)`).
     fn show_no_row_after_empty_open(&mut self, st: &St) {
         let mut s = st.borrow_mut();
-        s.cursor = Cursor::None;
-        s.draft = false;
-        s.blank_on_open = true;
+        s.set_no_row(super::super::blank_record::NoRow::Blank);
     }
 
     /// A stamped key value failed its validation (`second_pass`: in the second landing, after the first passed): OnNewRecord
@@ -378,8 +368,10 @@ impl Session {
         if !(s.ran && cancelled && kept) {
             return None;
         }
+        // A silent open's values are pinned only where they equal what the cancelled-lookup rule gives (Y68LookupGetRecord.al:446);
+        // any other read keeps main's answer.
         if s.empty_open_silent && pinned.is_none_or(|p| !Self::same_values(p, left)) {
-            Self::assume_empty_view_open();
+            return None;
         }
         Some(left.clone())
     }
@@ -428,8 +420,14 @@ impl Session {
             let static_lookup = s.lookup && s.lookup_kind == LookupKind::StaticRunModal && !s.statement_run;
             (static_lookup, s.lookup_page_from_table)
         };
-        let measured =
-            static_lookup && (zero && !self.page_rec(st).borrow().temporary || self.empty_open_probe_list(st));
+        // 1882 measured pages with a SourceTable only: a page without one has no Rec to read here. The List without a
+        // SourceTable and with `Editable = false` that `Page.RunModal(Id)` opens is the assumption's (corpus PR 2024).
+        if static_lookup && !zero && !st.borrow().static_run_record && self.no_source_list(st) == Some(true) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NoSourceListLookupRecord);
+        }
+        let measured = static_lookup
+            && self.has_source(st)
+            && (zero && !self.page_rec(st).borrow().temporary || self.empty_open_probe_list(st));
         measured.then(|| self.empty_open_left_on_cancel(st, None)).flatten()
     }
 
@@ -452,9 +450,6 @@ impl Session {
                     && !self.page_view_has_rows(st)
                     && self.empty_view_page_measured(st)
                     && self.empty_view_record_measured(st)?);
-        if measured {
-            Self::assume_empty_view_open();
-        }
         Ok(measured)
     }
 
@@ -468,6 +463,7 @@ impl Session {
         };
         let list = self.engine.object_facts[object].page_type == Some(al_ir::PageType::List);
         list && is("Editable", "false")
+            && self.has_source(st)
             && self.object_property(object, "SourceTableTemporary").is_none()
             && !self.page_rec(st).borrow().temporary
     }

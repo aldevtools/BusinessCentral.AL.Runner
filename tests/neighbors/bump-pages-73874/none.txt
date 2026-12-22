@@ -1,0 +1,1 @@
+Adds one exact body (the walker of corpus pin 0c7dc97e66, PnF06FindListMoves.al:8250-8256) to an existing body allowlist; no new refusal, no new fact read, any other walker body still keeps main's result. The case (73874 WD_DayCloseList_NoMove_Close) exists only at the new pin and is the test: BC 28 and 29 470 -> 471 pass.

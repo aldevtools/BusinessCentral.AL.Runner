@@ -33,6 +33,35 @@ pub struct StateStamp {
 }
 
 impl StateStamp {
+    /// What of the two stores differs between `self` and `later`, and which sequences: a call reads only the sequence it
+    /// names. A changed session language or WorkDate counts as every store and sequence (main's answer, no name to follow).
+    pub fn storage_changed(&self, later: &StateStamp) -> crate::StorageSet {
+        if self.language != later.language || self.work_date != later.work_date {
+            return crate::StorageSet::all();
+        }
+        let mut kinds = crate::StorageKinds::NONE;
+        if self.isolated_storage != later.isolated_storage {
+            kinds = kinds.with(crate::StorageKind::IsolatedStorage);
+        }
+        let mut keys = BTreeSet::new();
+        for (k, v) in &later.sequences {
+            if self.sequences.get(k) != Some(v) {
+                keys.insert(k.clone());
+            }
+        }
+        keys.extend(
+            self.sequences
+                .keys()
+                .filter(|k| !later.sequences.contains_key(*k))
+                .cloned(),
+        );
+        if !keys.is_empty() {
+            kinds = kinds.with(crate::StorageKind::Sequences);
+        }
+        let iso = crate::storage_kind::iso_slots_differ(&self.isolated_storage, &later.isolated_storage);
+        crate::StorageSet::new(kinds, crate::SeqScope::Keys(keys), iso)
+    }
+
     /// The first kind of state that differs between `self` and `later`, for a reason text.
     pub fn changed(&self, later: &StateStamp) -> Option<&'static str> {
         if self.language != later.language {
@@ -122,7 +151,20 @@ pub struct LeftChange {
     pub declared_form: BTreeSet<usize>,
 }
 
+/// What [`LeftChange::session`] says when the manual event bindings differ and nothing earlier in its order does.
+const BINDINGS_REASON: &str = "the manual event bindings";
+
 impl LeftChange {
+    /// Whether the session language or WorkDate changed ([`LeftChange::session`] other than the manual event bindings).
+    pub fn language_or_work_date(&self) -> bool {
+        self.session.is_some_and(|s| s != BINDINGS_REASON)
+    }
+
+    /// Whether the manual event bindings changed and the language and WorkDate did not.
+    pub fn bindings_only(&self) -> bool {
+        self.session == Some(BINDINGS_REASON)
+    }
+
     /// Nothing changed ([`LeftChange::declared_form`] is no change).
     pub fn is_empty(&self) -> bool {
         let LeftChange {
@@ -146,7 +188,7 @@ impl LeftStamp {
         } else if a.work_date != b.work_date {
             Some("WorkDate")
         } else if self.bindings != later.bindings {
-            Some("the manual event bindings")
+            Some(BINDINGS_REASON)
         } else {
             None
         };
@@ -524,7 +566,7 @@ impl Session {
         with_filters.filters = a.filters.clone();
         with_filters.decimal_cut_filters = a.decimal_cut_filters.clone();
         let held = a.temporary && b.temporary && same_view_but_filters(&a, &b);
-        (held && self.untouched_temp(rc, &a, &with_filters, 1)).then(|| a.filters.clone())
+        (held && self.untouched_temp(rc, &a, &with_filters, 1)).then(|| a.filters.to_vec())
     }
 
     /// Whether `v`, an array of temporary records whose elements share one table, holds what `fresh` holds: no other variable
