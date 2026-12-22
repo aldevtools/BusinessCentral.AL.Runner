@@ -1192,6 +1192,11 @@ impl Session {
         recv: Option<&Value>,
         values: &mut [Value],
     ) -> Result<(), Signal> {
+        // A held TestPage field may be passed by value. Check the callback before
+        // dispatch so the plain, stream and VM paths use the same allowlist.
+        if let Some(hook) = &mut self.tx.open.locks.failed_insert_hook_get {
+            hook.note_call(site.id);
+        }
         self.note_stream_write(recv, values);
         crate::assigned_audit::own_read_end_for_operands(site.id, values);
         crate::records::rolled_read_end_for_operands(values);
