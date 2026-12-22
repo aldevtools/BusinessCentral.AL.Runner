@@ -4,9 +4,9 @@
 //! OnInit on a database source) left Rec on a stored row it is asked `=>` instead, in two shapes:
 //! - pinned: a List (no host) whose Rec is past the first row of its view (pages/list-order/AiListOrderTests.al:851, :871):
 //!   `onopenpage_left_rec_past_the_first_row`;
-//! - assumed until corpus PRs 2044 (merged as 01525ff), 2072 (merged as e5f2752), 2141 (merged as 9a79f35) and 2156
-//!   (merged as 342302b) are in the corpus pin (`onopenpage-first-row-find-forward`): Rec on the first row of its view,
-//!   in the cells those probes measured (`onopenpage_left_rec_on_the_first_row`).
+//! - Rec on the first row of its view, in the cells of corpus PR 2044 (pinned) and of corpus PRs 2072 (merged as
+//!   e5f2752), 2141 (merged as 9a79f35) and 2156 (merged as 342302b); assumed until the last three are in the corpus
+//!   pin (`onopenpage-first-row-find-forward`; `onopenpage_left_rec_on_the_first_row`).
 //!
 //! Every other shape with Rec on the first row keeps `=><`, main's answer, until a probe measures it. On the first row, only
 //! OnFindRecord code whose every outcome the cells measure is served, read before it runs (`first_find_measured`,
@@ -73,12 +73,15 @@ impl Session {
         ))
     }
 
-    /// Rec left on the first row of its view as the page opens, in the shapes corpus PRs 2044 (merged as 01525ff), 2072
-    /// (merged as e5f2752), 2141 (merged as 9a79f35) and 2156 (merged as 342302b) measured, none in the corpus pin yet
-    /// (2141's and 2156's cells are cited where they are checked: `rec_holds_its_stored_row`, `first_row_route_measured`,
-    /// `host_measured`, `later_part`). Lines of
+    /// Rec left on the first row of its view as the page opens, in the measured shapes. Pinned (corpus PR 2044):
+    /// corpus:"LT OFR Tests": List_OpenView_FirstRow (`FindFirst`, OpenView), List_OpenEdit_FirstRow, List_Run_FirstRow,
+    /// List_RunModal_FirstRow, Host_OpenView_PartFirstRow, List_OpenView_GetFirstRow (`Get`),
+    /// List_OpenView_FilteredFirstRow, RealList_OpenView_FirstRow (database source), List_OpenView_FirstRow_NoWarmOpen.
+    /// Not in the corpus pin yet: corpus PRs 2072 (merged as e5f2752), 2141 (merged as 9a79f35) and 2156 (merged as
+    /// 342302b) (2141's and 2156's cells are cited where they are checked: `rec_holds_its_stored_row`,
+    /// `first_row_route_measured`, `host_measured`, `later_part`). Lines of
     /// pages/onopenpage-moves-rec/OpenFirstRowWhich.al at e5f2752 on corpus master (2044's cells and 2072's), the same
-    /// on 27.5, 28.5 and 29.0: the open's first OnFindRecord gets `=>` (`F:=>=Yes;R:R1;...`) whatever placed Rec on the
+    /// on the three BC versions of the corpus CI: the open's first OnFindRecord gets `=>` (`F:=>=Yes;R:R1;...`) whatever placed Rec on the
     /// first row and whatever the route:
     /// - routes: :814 List_OpenView_FirstRow, :844 List_OpenEdit_FirstRow, :861 List_Run_FirstRow (`Page.Run` behind
     ///   `TestPage.Trap`), :880 List_RunModal_FirstRow (static `Page.RunModal` under a ModalPageHandler), the hosts of
@@ -138,7 +141,7 @@ impl Session {
         if !self.on_first_row_of_view(&rec)? || !self.first_find_measured(st, held) {
             return Ok(false);
         }
-        // Not pinned yet: corpus PRs 2044, 2072, 2141 and 2156 (`onopenpage-first-row-find-forward`).
+        // Not pinned yet: corpus PRs 2072, 2141 and 2156 (`onopenpage-first-row-find-forward`).
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OnopenpageFirstRowFindForward);
         Ok(true)
     }

@@ -557,7 +557,9 @@ impl Reader<'_> {
         }
         let name = id.name();
         let value = match name.strip_prefix("System.") {
-            Some(_) => SYSTEM_VALUES.contains(&id.method()),
+            // `WorkDate(Date)` sets the session's work date (`hostvalues.rs` `work_date_op`): only the read is a value
+            // (round 20, HIGH 1; no cell measures a session write under `=>`).
+            Some(_) => SYSTEM_VALUES.contains(&id.method()) && (id.method() != "WorkDate" || args.is_empty()),
             None => VALUE_FAMILIES.iter().any(|family| name.starts_with(family)),
         };
         if !value {

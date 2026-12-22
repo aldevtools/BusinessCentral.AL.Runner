@@ -496,6 +496,25 @@ codeunit 79601 "NB OFR Log"
         Add('D:' + Format(Seen));
     end;
 
+    // Review round 20 (HIGH 1): sets the WorkDate only when asked `=>`; no cell measures a session write there.
+    procedure FindSettingWorkDate(var Row: Record "NB OFR Row"; Which: Text) Found: Boolean
+    begin
+        if Which = '=>' then
+            WorkDate(20300102D);
+        Found := Row.Find(Which);
+        Add('F:' + Which + '=' + Format(Found));
+    end;
+
+    // Review round 20 (HIGH 1): reads the WorkDate, which changes nothing.
+    procedure FindReadingWorkDate(var Row: Record "NB OFR Row"; Which: Text) Found: Boolean
+    var
+        Today: Date;
+    begin
+        Today := WorkDate();
+        Found := Row.Find(Which);
+        Add('F:' + Which + '=' + Format(Found));
+    end;
+
     // Review round 19 (HIGH 4): finds with the Which nine procedures deep.
     procedure FindDeep(var Row: Record "NB OFR Row"; Which: Text) Found: Boolean
     begin
@@ -3686,6 +3705,104 @@ page 79685 "NB OFR Last List"
         Log: Codeunit "NB OFR Log";
     begin
         exit(Log.FindLastForward(Rec, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        exit(Log.Next(Rec, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+// Review round 20: the measured List whose OnFindRecord sets the WorkDate when asked `=>`.
+page 79682 "NB OFR Set WorkDate List"
+{
+    PageType = List;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.Fill(Rec);
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        exit(Log.FindSettingWorkDate(Rec, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        exit(Log.Next(Rec, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+// Review round 20: the measured List whose OnFindRecord only reads the WorkDate.
+page 79686 "NB OFR Read WorkDate List"
+{
+    PageType = List;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.Fill(Rec);
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        exit(Log.FindReadingWorkDate(Rec, Which));
     end;
 
     trigger OnNextRecord(Steps: Integer): Integer

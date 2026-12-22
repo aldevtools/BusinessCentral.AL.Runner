@@ -1722,4 +1722,36 @@ codeunit 79620 "NB OFR Tests"
     procedure LaterMessage(Msg: Text)
     begin
     end;
+
+    // Review round 20 (HIGH 1): a WorkDate write in the `=>` branch is not measured: main's `=><`, the WorkDate as before.
+    // A read of the WorkDate is served.
+    [Test]
+    procedure List_OpenView_FirstRow_SetWorkDateKeepsMain()
+    var
+        P: TestPage "NB OFR Set WorkDate List";
+    begin
+        Initialize(Mode::FirstRow);
+        WarmListIn(Mode::FirstRow);
+        WorkDate(20260101D);
+        P.OpenView();
+        P.Close();
+        ExpectFirstFind('F:=><=Yes');
+        if WorkDate() <> 20260101D then
+            Error('WorkDate %1, log %2', WorkDate(), Log.Dump());
+    end;
+
+    [Test]
+    procedure List_OpenView_FirstRow_ReadWorkDate_Measured()
+    var
+        P: TestPage "NB OFR Read WorkDate List";
+    begin
+        Initialize(Mode::FirstRow);
+        WarmListIn(Mode::FirstRow);
+        WorkDate(20260101D);
+        P.OpenView();
+        P.Close();
+        ExpectFirstFind('F:=>=Yes');
+        if WorkDate() <> 20260101D then
+            Error('WorkDate %1, log %2', WorkDate(), Log.Dump());
+    end;
 }
