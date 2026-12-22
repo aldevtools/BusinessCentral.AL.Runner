@@ -141,22 +141,6 @@ codeunit 50820 "NB Blob Compare"
     end;
 
     [Test]
-    procedure TransferredThenInserted_AgainstGet()
-    var
-        Src: Record "NB Blob Row";
-        A: Record "NB Blob Row";
-        B: Record "NB Blob Row";
-    begin
-        Seed();
-        Src.Get(1);
-        A.TransferFields(Src);
-        A.Id := 20;
-        A.Insert();
-        B.Get(20);
-        Check('false|true', Cmp(A, B));
-    end;
-
-    [Test]
     procedure RecordCopyOfInserted_AgainstCalculated()
     var
         A: Record "NB Blob Row";
@@ -215,21 +199,6 @@ codeunit 50820 "NB Blob Compare"
     end;
 
     [Test]
-    procedure WrittenEmptyThenInserted_AgainstGetEmpty()
-    var
-        A: Record "NB Blob Row";
-        B: Record "NB Blob Row";
-        OutS: OutStream;
-    begin
-        Seed();
-        A.Id := 20;
-        A.Bin.CreateOutStream(OutS);
-        A.Insert();
-        B.Get(4);
-        Check('false|true', Cmp(A, B));
-    end;
-
-    [Test]
     procedure FreshAgainstStoredContent()
     var
         A: Record "NB Blob Row";
@@ -238,17 +207,6 @@ codeunit 50820 "NB Blob Compare"
         Seed();
         B.Get(1);
         Check('true|false', Cmp(A, B));
-    end;
-
-    [Test]
-    procedure FreshAgainstStoredEmptyRow()
-    var
-        A: Record "NB Blob Row";
-        B: Record "NB Blob Row";
-    begin
-        Seed();
-        B.Get(4);
-        Check('false|true', Cmp(A, B));
     end;
 
     [Test]
@@ -310,5 +268,47 @@ codeunit 50820 "NB Blob Compare"
         X.TransferFields(A);
         B.Get(20);
         Check('true|false', Cmp(X, B));
+    end;
+
+    [Test]
+    procedure TransferredThenInserted_AgainstGet()
+    var
+        Src: Record "NB Blob Row";
+        A: Record "NB Blob Row";
+        B: Record "NB Blob Row";
+    begin
+        Seed();
+        Src.Get(1);
+        A.TransferFields(Src);
+        A.Id := 20;
+        A.Insert();
+        B.Get(20);
+        Check('false|true', Cmp(A, B));
+    end;
+
+    [Test]
+    procedure WrittenEmptyThenInserted_AgainstGetEmpty()
+    var
+        A: Record "NB Blob Row";
+        B: Record "NB Blob Row";
+        OutS: OutStream;
+    begin
+        Seed();
+        A.Id := 20;
+        A.Bin.CreateOutStream(OutS);
+        A.Insert();
+        B.Get(4);
+        Check('false|true', Cmp(A, B));
+    end;
+
+    [Test]
+    procedure FreshAgainstStoredEmptyRow()
+    var
+        A: Record "NB Blob Row";
+        B: Record "NB Blob Row";
+    begin
+        Seed();
+        B.Get(4);
+        Check('false|true', Cmp(A, B));
     end;
 }

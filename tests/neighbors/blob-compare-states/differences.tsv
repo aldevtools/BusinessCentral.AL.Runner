@@ -1,0 +1,11 @@
+# key	entry
+NB Blob Compare::InsertedThenModifiedWithoutWrite_AgainstGet	ASSUMED blob-compare-record-states (corpus PR 2448, 2467)
+NB Blob Compare::CalculatedThenModifiedWithoutWrite_AgainstGet	ASSUMED blob-compare-record-states (corpus PR 2448, 2467)
+NB Blob Compare::TemporaryModifiedAfterWrite_AgainstGet	ASSUMED blob-compare-record-states (corpus PR 2448, 2467)
+NB Blob Compare::RecordCopyOfInserted_AgainstCalculated	ASSUMED blob-compare-record-states (corpus PR 2448, 2467)
+NB Blob Compare::InsertedByVarParameter_AgainstGet	ASSUMED blob-compare-record-states (corpus PR 2448, 2467)
+NB Blob Compare::RecordRefInsertedWrite_AgainstGet	ASSUMED blob-compare-record-states (corpus PR 2448, 2467)
+NB Blob Compare::FreshAgainstStoredEmptyRow	ASSUMED blob-compare-record-states (corpus PR 2448, 2467)
+NB Blob Compare::WrittenEmptyThenInserted_AgainstGetEmpty	ASSUMED blob-compare-record-states (corpus PR 2448, 2467)
+NB Blob Compare::TransferredThenInserted_AgainstGet	ASSUMED blob-compare-record-states (corpus PR 2448, 2467)
+NB Blob Compare::RecordCopyOfInserted_AgainstCalculated	ASSUMED blob-compare-record-states (corpus PR 2467)

@@ -1,6 +1,6 @@
 BlobCompareRecordStates => {
     id: "blob-compare-record-states",
-    assumed: "`=` and `<>` of two Blob values (`FieldRef.Value`): two Blobs without content are equal whether each was loaded or not; a loaded Blob that this variable's successful Insert or Modify stored (no stream write or CalcFields since, also in the copy made by a record assignment, RecordRef.GetTable, SetTable or FieldRef.Value) equals a Blob with content that was not loaded, as well as a loaded Blob with the same bytes",
+    assumed: "`=` and `<>` of two Blob values (`FieldRef.Value`): two Blobs without content are equal whether each was loaded or not; a loaded Blob that this variable's successful Insert or Modify stored (no stream write or CalcFields since, also in the copy made by a record assignment, RecordRef.GetTable, SetTable or FieldRef.Value) equals a Blob with content that was not loaded, as well as a loaded Blob with the same bytes; a record assignment's copy of a loaded Blob shows its bytes and not the stored row",
     tests: "private app tests reaching Change Log Management.LogModification (al-runner issue 11082); the reporter's repros of al-runner issues 11082 and 11083 (the 28 series, minor 5)",
     probe: "corpus pull requests 2448, Y49BlobCompare.al, and 2467, Y49BlobCompareSaves.al",
     awaiting: Awaiting {

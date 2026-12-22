@@ -39,6 +39,8 @@ struct Seen {
     row: bool,
     /// `row` holds only because this variable saved what it wrote (`BlobBuf::saved_write`).
     saved_write: bool,
+    /// The bytes are those of a loaded Blob a record assignment copied: they show, not the stored row (corpus-pr2467).
+    copied_loaded: bool,
 }
 
 fn seen(b: &BlobRef) -> Result<Seen, Signal> {
@@ -55,12 +57,16 @@ fn seen(b: &BlobRef) -> Result<Seen, Signal> {
         bytes: loaded.then(|| buf.bytes.clone()),
         row: !loaded || saved_write,
         saved_write,
+        copied_loaded: loaded && buf.refetch,
     })
 }
 
 /// `Equal` or `Less` (an order of two Blobs does not compile).
 pub(crate) fn compare(a: &BlobRef, b: &BlobRef) -> Result<Ordering, Signal> {
     let (x, y) = (seen(a)?, seen(b)?);
+    if x.content && y.content && (x.copied_loaded || y.copied_loaded) {
+        assume(Assumption::BlobCompareRecordStates);
+    }
     let equal = match (x.content, y.content, &x.bytes, &y.bytes) {
         (false, false, bytes_x, bytes_y) => {
             if bytes_x.is_some() != bytes_y.is_some() {
