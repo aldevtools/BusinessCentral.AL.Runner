@@ -1,0 +1,7 @@
+# key	entry
+R11 Tests::Go	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R11 Tests::GoObserve	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+R11 Tests::List_ByRange	ASSUMED testfilter-view-filter-number (corpus PR 2058, Action_Matrix, HFS:1192)
+R11 Tests::List_ByView	ASSUMED testfilter-view-filter-number (corpus PR 2058, HFS:1192 after SetView on a Boolean field, Y7412PageRunRecordFilters.al:259)
+R11 Tests::List_ByCopyFilters	ASSUMED testfilter-view-filter-number (corpus PR 2058, HFS:1192 after CopyFilters, HFS:1592)
+R11 Tests::List_ByValidate	ASSUMED testfilter-view-filter-number (corpus PR 2058, HFS:1192, SetRange deeper in the action)

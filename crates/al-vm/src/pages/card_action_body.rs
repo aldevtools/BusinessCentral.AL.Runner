@@ -2,7 +2,8 @@
 //! for statement, one of the bodies the Card cells of corpus PR 2058 at c322d074 ran (`BODIES`). `HCL` is
 //! tests/al-language/testpage/filters/HandedFilterCardLanding.al, `HPF` HandedFilterPageFacts.al. Every Card cell runs `SetRange` first,
 //! once, then at most one more statement on the page's own Rec; nothing else is measured, so no other order, count, loop, call,
-//! record, argument or combination is served, and the body is not walked for what it might do.
+//! record, argument or combination is served, and the body is not walked for what it might do. A `with` in the action or in a routine of
+//! the observation call keeps main's row too: the lowering drops its record expression (`al_ir::Routine::has_with`), and no cell has one.
 //!
 //! The one call a cell makes is the observation call of HFS:233-:241 (`Spec.Snap('action', Rec)`, invoked at :1545 by Card_FiltersBySource :1562). It is the one
 //! argued shape: the call reads, and changes no state the landing reads (Rec's position, its filters, the database, the page). The callee,
@@ -257,8 +258,9 @@ impl Facts<'_> {
 }
 
 impl Facts<'_> {
-    /// `Spec.Snap('action', Rec)`: the instance is a variable that is not Rec, the arguments are the text `action` and Rec, and the
-    /// callee only observes (`Observer`).
+    /// `Spec.Snap('action', Rec)`: the instance is a codeunit variable (the first use of a page, report or XMLport variable runs its
+    /// OnInit, which no cell has and which may write), the arguments are the text `action` and Rec, and the callee only observes
+    /// (`Observer`).
     fn observer_call(&self, object: usize, routine: usize, inst: &Expr, args: &[Arg]) -> bool {
         let instance = matches!(inst, Expr::Load(Place::Global(g)) if *g != self.rec_slot);
         let args_ok = matches!(
@@ -266,7 +268,8 @@ impl Facts<'_> {
             [Arg::Value(a), Arg::Ref(Place::Global(g))]
                 if *g == self.rec_slot && matches!(Self::text(a), Some("action"))
         );
-        instance && args_ok && Observer::new(self.engine).call(object, routine)
+        let codeunit = self.engine.program.objects[object].is_kind(al_ir::ObjKind::Codeunit);
+        instance && codeunit && args_ok && Observer::new(self.engine).call(object, routine)
     }
 
     fn text(e: &Expr) -> Option<&str> {
@@ -299,7 +302,10 @@ impl<'a> Observer<'a> {
 
     fn call(&mut self, object: usize, routine: usize) -> bool {
         let r = &self.engine.program.objects[object].routines[routine];
-        if self.path.contains(&(object, routine)) || r.attributes.iter().any(|a| al_ir::is_event_attribute(&a.name)) {
+        if r.has_with
+            || self.path.contains(&(object, routine))
+            || r.attributes.iter().any(|a| al_ir::is_event_attribute(&a.name))
+        {
             return false;
         }
         self.path.push((object, routine));
@@ -433,7 +439,11 @@ impl Session {
             rec_slot,
             curr_page: page.curr_page_slot,
         };
-        let ops: Vec<Op> = engine.program.objects[object].routines[r].body.read(|stmts| {
+        let action = &engine.program.objects[object].routines[r];
+        if action.has_with {
+            return None;
+        }
+        let ops: Vec<Op> = action.body.read(|stmts| {
             stmts
                 .iter()
                 .filter(|s| !matches!(s, Stmt::Pos(_) | Stmt::Assume(_) | Stmt::TddMark(_)))
