@@ -67,6 +67,8 @@ report 50763 "RR With Page"
     ProcessingOnly = true;
     dataset { dataitem(R; "Row") { } }
 }
+report 50764 "RR Renders" { dataset { dataitem(R; "RR Blob") { column(K; K) { } } } }
+report 50765 "RR Renders No Page" { UseRequestPage = false; dataset { dataitem(R; "RR Blob") { column(K; K) { } } } }
 codeunit 50759 "RR Traps Inside" { trigger OnRun() begin asserterror Error('inside'); end; }
 codeunit 50760 "RR Twice"
 {
@@ -173,7 +175,7 @@ const CELLS: &[(u32, &str, &str, &str)] = &[
 
 /// The sequences of the cells, of every company, made before the tests by an install codeunit.
 const SEQUENCES: &[u32] = &[
-    1, 2, 3, 4, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 23, 24,
+    1, 2, 3, 4, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 23, 24, 25, 26,
 ];
 
 fn cell(n: u32, on_run: &str, a: &str) -> String {
@@ -204,7 +206,7 @@ codeunit {id} "RR Cell {n}"
 }
 
 /// The cells whose test A is not the plain one: a TransactionModel (9), a failed test (17), an earlier test (18), a report that
-/// a handler answers (20), an earlier test under AutoRollback that only writes a row (23, pull request 10827, review round 2).
+/// a handler answers, with its request page (20) and without it (25, 26), an earlier test under AutoRollback that only writes a row (23, pull request 10827, review round 2).
 const OWN_CELLS: &str = r#"
 codeunit 50820 "RR Cell 20"
 {
@@ -215,6 +217,26 @@ codeunit 50820 "RR Cell 20"
     [Test] procedure B_Reads() begin NumberSequence.Next('RR 20'); end;
     [ReportHandler]
     procedure Answer(var R: Report "RR With Page") begin end;
+}
+codeunit 50825 "RR Cell 25"
+{
+    Subtype = Test;
+    [Test]
+    [HandlerFunctions('Answer')]
+    procedure A_Draws() begin Report.Run(Report::"RR Renders", false); if NumberSequence.Range('RR 25', 2) = 0 then; end;
+    [Test] procedure B_Reads() begin NumberSequence.Next('RR 25'); end;
+    [ReportHandler]
+    procedure Answer(var R: Report "RR Renders") begin end;
+}
+codeunit 50826 "RR Cell 26"
+{
+    Subtype = Test;
+    [Test]
+    [HandlerFunctions('Answer')]
+    procedure A_Draws() begin Report.Run(Report::"RR Renders No Page"); if NumberSequence.Range('RR 26', 2) = 0 then; end;
+    [Test] procedure B_Reads() begin NumberSequence.Next('RR 26'); end;
+    [ReportHandler]
+    procedure Answer(var R: Report "RR Renders No Page") begin end;
 }
 codeunit 50809 "RR Cell 9"
 {
@@ -420,6 +442,18 @@ fn a_report_that_a_handler_answers() {
         "A_Draws",
         "a report run that shows a request page or that a handler answers",
     );
+}
+
+/// A `[ReportHandler]` also takes a run that shows no request page (review of PR 11075, round 1).
+#[test]
+fn a_report_without_a_page_that_a_handler_answers() {
+    for n in [25, 26] {
+        names(
+            n,
+            "A_Draws",
+            "a report run that shows a request page or that a handler answers",
+        );
+    }
 }
 
 #[test]

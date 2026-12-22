@@ -17,6 +17,9 @@ struct Cell {
 
 const REPORT: Result<&str, &str> = Ok("runner-function-report-run");
 const TRAP: Result<&str, &str> = Ok("runner-function-trapped-error");
+const ROUTE: &str =
+    "a report run by another call than Report.Run, Report.RunModal or a Report.SaveAs of the report's number";
+const IN_TRY: &str = "a report run inside a TryFunction whose result is used";
 const DRAW: &str = "Commit(); if NumberSequence.Next(Name) = 0 then;";
 
 const fn cell(name: &'static str, draws: &'static str, last: u32, read: Result<&'static str, &'static str>) -> Cell {
@@ -104,6 +107,43 @@ const CELLS: &[Cell] = &[
         101,
         Err("a report that raised an error"),
     ),
+    // The routes no cell has: on a report variable, Execute, Print, a SaveAs method of a format, and a SaveAs with parameters.
+    cell("Report Variable", "DRAW Steps.RunVariable();", 101, Err(ROUTE)),
+    cell(
+        "Report Execute",
+        "DRAW Report.Execute(Report::\"SB Quiet\", '');",
+        101,
+        Err(ROUTE),
+    ),
+    cell(
+        "Report Print",
+        "DRAW Report.Print(Report::\"SB Printer\", '');",
+        101,
+        Err(ROUTE),
+    ),
+    cell("Report Save Variable", "DRAW Steps.SaveVariable();", 101, Err(ROUTE)),
+    // A TryFunction whose result is used around the report: in the drawing test, with one that fails, and in a test before.
+    cell(
+        "Report In Try",
+        "DRAW Commit(); if not Steps.TryRun() then Error('failed');",
+        101,
+        Err(IN_TRY),
+    ),
+    cell(
+        "Failed Report In Try",
+        "DRAW Commit(); if Steps.TryRunFails() then Error('ended well');",
+        101,
+        Err(IN_TRY),
+    ),
+    Cell {
+        before: "if not Steps.TryRun() then Error('failed');",
+        ..cell(
+            "Report In Try Before",
+            "if NumberSequence.Range(Name, 3) = 0 then;",
+            103,
+            Err(IN_TRY),
+        )
+    },
     Cell {
         between: "Report.Run(Report::\"SB Quiet\", false);",
         ..cell(
@@ -136,6 +176,7 @@ report 50604 "SB Fails"
     dataset { dataitem(R; "SB Row") { } }
     trigger OnPostReport() begin Error('the report fails'); end;
 }
+report 50613 "SB Printer" { ProcessingOnly = true; UseRequestPage = false; UseSystemPrinter = true; dataset { dataitem(R; "SB Row") { } } }
 report 50605 "SB Dataset" { UseRequestPage = false; dataset { dataitem(R; "SB Row") { column(Id; Id) { } } } }
 codeunit 50606 "SB Saves" { trigger OnRun() var Steps: Codeunit "SB Steps"; begin Steps.Save(); end; }
 codeunit 50607 "SB Saves And Fails" { trigger OnRun() var Steps: Codeunit "SB Steps"; begin Steps.Save(); Error('the run fails'); end; }
@@ -153,6 +194,25 @@ codeunit 50611 "SB Steps"
         if not Report.SaveAs(Report::"SB Dataset", '', ReportFormat::Xml, Target) then
             Error('not saved');
     end;
+
+    procedure RunVariable() var Quiet: Report "SB Quiet"; begin Quiet.UseRequestPage(false); Quiet.Run(); end;
+
+    procedure SaveVariable()
+    var
+        Row: Record "SB Row" temporary;
+        Dataset: Report "SB Dataset";
+        Target: OutStream;
+    begin
+        Row.Content.CreateOutStream(Target);
+        if not Dataset.SaveAs('', ReportFormat::Xml, Target) then
+            Error('not saved');
+    end;
+
+    [TryFunction]
+    procedure TryRun() begin Report.Run(Report::"SB Quiet", false); end;
+
+    [TryFunction]
+    procedure TryRunFails() begin Report.Run(Report::"SB Fails", false); end;
 
     procedure Send() begin Commit(); if not Codeunit.Run(Codeunit::"SB Fails") then Error('the send fails'); end;
 
