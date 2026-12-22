@@ -23,11 +23,13 @@ impl Session {
         }
         match recv.as_deref() {
             Some(Value::TestPage(st)) => {
+                self.card_number_read_ends(st_of(st), None, method.method(), args);
                 self.request_ok_only_step(st_of(st), method, None)?;
                 self.format_procedure_step(st_of(st), method, None)?;
             }
             Some(Value::TestControl(c)) => {
                 let c = control_of(c);
+                self.card_number_read_ends(&c.page, Some(&c.target), method.method(), args);
                 self.request_ok_only_step(&c.page, method, Some(&c.target))?;
                 self.format_procedure_step(&c.page, method, Some(&c.target))?;
             }
@@ -1212,7 +1214,7 @@ impl Session {
                         "Page.SetSelectionFilter into a record with MarkedOnly and no marks, or with the selected row marked among others (not pinned)",
                     );
                 }
-                dst.borrow_mut().filters.clear();
+                dst.borrow_mut().clear_filters();
                 let new = src.borrow().fields.clone();
                 self.replace_record_fields(dst, &mut dst.borrow_mut(), new, WholeWriter::Page);
                 // The primary key's fields alone get the filter, whatever the current key: a record with `SetCurrentKey(Grp, Name)` ends

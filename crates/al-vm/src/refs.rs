@@ -394,7 +394,14 @@ impl Session {
                 if matches!(sig.name.as_str(), "SetRange" | "SetFilter") {
                     self.fieldref_setrange_convert(&sig.name, &lib, args, setrange)?;
                 }
-                self.fieldref_op(&sig.name, &lib, args)
+                let written = self.fieldref_op(&sig.name, &lib, args);
+                // A filter written through a FieldRef is a write of the record behind it (the page's filter reading counts writes).
+                if let (true, LibraryValue::FieldRef(rec, _)) =
+                    (matches!(sig.name.as_str(), "SetRange" | "SetFilter"), &*lib.borrow())
+                {
+                    rec.borrow_mut().filter_generation.bump();
+                }
+                written
             }
             "KeyRef" => self.keyref_op(&sig.name, &lib, args),
             "DataTransfer" => self.datatransfer_op(&sig.name, &lib, args),
@@ -1164,6 +1171,9 @@ impl Session {
             None => self.recordref_op_inner(method, lib, args),
         };
         self.relation_field_no_after_recordref_op(trace, method, &lib.borrow(), &r);
+        if let (Ok(_), LibraryValue::RecordRef(rec), Some(op)) = (&r, &*lib.borrow(), RecordOp::from_name(method)) {
+            self.note_filter_writer(op, rec, args);
+        }
         if new_ref_tried {
             crate::unopened_refs::after_open_attempt(method, lib, &r);
         }
@@ -1573,9 +1583,19 @@ impl Session {
             // Doc (RecordRef.SetTable): the record variable takes the ref's buffer and
             // filters. The corpus pins that the Record's old buffer does not flow into the
             // ref (corpus:"Test RecordRef GetSetTable"/RecordRef_SetTable_FieldRef_ReturnsDefault_WithoutFind, corpus:"Test RecordRef GetSetTable"/RecordRef_SetTable_SetRangeFindFirst_LoadsData).
-            "SetTable" => self.rr_set_table(&rec, lib, args),
+            "SetTable" => self.rr_set_table_counted(&rec, lib, args),
             other => unsupported(format!("RecordRef.{other}")),
         }
+    }
+
+    /// `RecordRef.SetTable`: the record variable took the ref's filters, a write of its filters (the page's filter reading counts
+    /// writes, `filter_generation`).
+    fn rr_set_table_counted(&mut self, rec: &Rec, lib: &Lib, args: &[Value]) -> Result<Value, Signal> {
+        let set = self.rr_set_table(rec, lib, args);
+        if let Some(Value::Record(dst)) = args.first() {
+            dst.borrow_mut().filter_generation.bump();
+        }
+        set
     }
 
     /// `RecordRef.SetTable(Rec [, ShareTable])` and `RecordRef.SetTable(Variant)`; after it, whatever it gave, the record of the
