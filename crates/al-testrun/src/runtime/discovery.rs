@@ -381,10 +381,7 @@ fn unpinned_reach(
     if session.is_empty() {
         return None;
     }
-    if let Some((_, id, _, _)) = session
-        .iter()
-        .find(|w| w.3.read_by(run.storage_calls, &run.sequence_calls, &run.isolated_calls))
-    {
+    if let Some((_, id, _, _)) = session.iter().find(|w| run.calls.read(&w.3)) {
         return Some(format!(
             "BcContainerHelper's discovery pass ran the OnRun trigger of codeunit {id}, and it changed a number sequence or isolated storage, which this codeunit can read: only the rows and SingleInstance state the pass leaves are pinned"
         ));
