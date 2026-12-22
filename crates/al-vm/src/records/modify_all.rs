@@ -20,7 +20,12 @@ impl Session {
     /// A field a `ModifyAll` of several pairs does not write: its own error or rule is measured for one pair only.
     fn is_audit_or_auto_increment(&self, t: &TableDef, pos: usize) -> Result<bool, Signal> {
         use crate::hostvalues::{SYSTEM_CREATED_AT, SYSTEM_CREATED_BY, SYSTEM_MODIFIED_AT, SYSTEM_MODIFIED_BY};
-        let audit = [SYSTEM_CREATED_AT, SYSTEM_CREATED_BY, SYSTEM_MODIFIED_AT, SYSTEM_MODIFIED_BY];
+        let audit = [
+            SYSTEM_CREATED_AT,
+            SYSTEM_CREATED_BY,
+            SYSTEM_MODIFIED_AT,
+            SYSTEM_MODIFIED_BY,
+        ];
         Ok(audit.contains(&t.fields[pos].id) || self.auto_increment_field(t)? == Some(pos))
     }
 
@@ -42,7 +47,9 @@ impl Session {
         if several {
             let r = rec.borrow();
             if r.temporary || self.table_id(t).is_none_or(|id| id >= FIRST_SYSTEM_TABLE) {
-                return unsupported("ModifyAll of several fields on a temporary record or a platform table (not measured)");
+                return unsupported(
+                    "ModifyAll of several fields on a temporary record or a platform table (not measured)",
+                );
             }
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ModifyallSeveralPairs);
         }
@@ -64,7 +71,9 @@ impl Session {
             // not convert is measured only with its end state, not with what ran before it, so it is not run.
             let value = match ops::convert(pair[1].clone(), &t.fields[pos].ty) {
                 Err(_) if several => {
-                    return unsupported("ModifyAll of several fields with a value its field cannot take (not measured)");
+                    return unsupported(
+                        "ModifyAll of several fields with a value its field cannot take (not measured)",
+                    );
                 }
                 v => v?,
             };

@@ -274,7 +274,7 @@ fn unresolved_name_member_and_call_are_diagnosed() {
             &cu("procedure P() var R: Record \"ALT Universal\"; begin R.Nope := 1; end;")
         ]),
         vec![
-            "AR1002 no member `Nope` on Record \"ALT Universal\"; not known to the catalog (docs for runtime up to 18.0)",
+            "AR1002 no member `Nope` on Record \"ALT Universal\"; not known to the catalog (docs for runtime up to 30.0)",
             // And the compiler's own code for it (corpus must-not-compile 0060).
             "AL0132 'Record \"ALT Universal\"' does not contain a definition for 'Nope'"
         ]
@@ -418,7 +418,7 @@ fn an_unknown_builtin_member_says_it_is_not_in_the_catalog() {
     assert_eq!(d[1], "AL0132 'JsonObject' does not contain a definition for 'Nope'");
     assert!(d[0].starts_with("AR1002 no member `Nope` on JsonObject"), "{d:?}");
     assert!(
-        d[0].contains("not known to the catalog") && d[0].contains("up to 18.0"),
+        d[0].contains("not known to the catalog") && d[0].contains("up to 30.0"),
         "{d:?}"
     );
 }
@@ -1720,7 +1720,11 @@ fn modify_all_with_several_pairs_takes_a_field_once_in_each_field_position() {
         diags_for("30.0", &[table, &cu(&body)])
     };
     assert!(call("A, 1, B, 2").is_empty(), "{:?}", call("A, 1, B, 2"));
-    for (args, code) in [("A, 1, A, 2", "AL0937"), ("A, 1, V, 2", "AL0166"), ("A, 1, 3, 2", "AL0166")] {
+    for (args, code) in [
+        ("A, 1, A, 2", "AL0937"),
+        ("A, 1, V, 2", "AL0166"),
+        ("A, 1, 3, 2", "AL0166"),
+    ] {
         let found = call(args);
         assert!(found.iter().any(|d| d.contains(code)), "{args}: {found:?}");
     }

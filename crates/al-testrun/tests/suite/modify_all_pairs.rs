@@ -37,7 +37,12 @@ fn run(src: &str, bc: &str) -> Vec<(String, Outcome, Vec<&'static str>)> {
 #[test]
 fn issue_10437_several_pairs_run_through_the_assumption() {
     let results = run(APP, "30.0");
-    let of = |test: &str| results.iter().find(|r| r.0 == test).unwrap_or_else(|| panic!("no {test} in {results:?}"));
+    let of = |test: &str| {
+        results
+            .iter()
+            .find(|r| r.0 == test)
+            .unwrap_or_else(|| panic!("no {test} in {results:?}"))
+    };
     for test in [
         "TwoPairsTrigger",
         "TwoPairsFalseAndNone",
@@ -61,7 +66,10 @@ fn issue_10437_several_pairs_run_through_the_assumption() {
         ("RefuseRecordRef", "builtin RecordRef.ModifyAll#1 is not implemented"),
     ] {
         let (_, outcome, _) = of(test);
-        assert!(matches!(outcome, Outcome::NotRun(why) if why.contains(reason)), "{test}: {outcome:?}");
+        assert!(
+            matches!(outcome, Outcome::NotRun(why) if why.contains(reason)),
+            "{test}: {outcome:?}"
+        );
     }
 }
 

@@ -1684,12 +1684,7 @@ impl<'a> Checker<'a> {
                         arg_tys.push(t);
                         continue;
                     }
-                    // An overload that cannot take this many arguments names no field here: the third argument of
-                    // `ModifyAll(F, V, RunTrigger)` is a field only in the two-pair form.
-                    let any_fits = cands.iter().any(|c| c.takes(args.len()));
-                    let field_pos = cands
-                        .iter()
-                        .any(|c| (!any_fits || c.takes(args.len())) && c.is_field_pos(i));
+                    let field_pos = field_position(&cands, i, args.len());
                     // `Page.FindFirstField(Code, 'x')`: a bare name in a field position of a test page
                     // method is a control of that page (corpus
                     // corpus:"Test Page Platform Src Tests"/PositionsOnTheNamedRow).
@@ -2394,6 +2389,13 @@ fn is_currpage(sc: &Scope, recv: &SyntaxNode) -> bool {
     recv.kind() == SyntaxKind::NameRef
         && name_of(recv).eq_ignore_ascii_case("CurrPage")
         && !sc.vars.iter().any(|frame| frame.contains_key("currpage"))
+}
+
+/// Whether argument `i` of a call with `argc` arguments names a field. An overload that cannot take that many arguments
+/// has no say: the third argument of `ModifyAll(F, V, RunTrigger)` is a field only in the two-pair form.
+fn field_position(cands: &[&Cand], i: usize, argc: usize) -> bool {
+    let any_fits = cands.iter().any(|c| c.takes(argc));
+    cands.iter().any(|c| (!any_fits || c.takes(argc)) && c.is_field_pos(i))
 }
 
 /// Whether `node` is inside the `requestpage` section of a report: its control, action and page triggers and its

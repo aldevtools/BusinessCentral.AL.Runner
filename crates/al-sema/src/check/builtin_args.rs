@@ -60,7 +60,8 @@ impl Checker<'_> {
                 Some(&Res::Field { table, id }) if seen.contains(&(table, id)) => {
                     let field = self.members[table].fields.iter().find(|f| f.id == id);
                     let name = field.map(|f| f.name.clone()).unwrap_or_default();
-                    let text = format!("The field '{name}' cannot be specified more than once in a Record.ModifyAll call.");
+                    let text =
+                        format!("The field '{name}' cannot be specified more than once in a Record.ModifyAll call.");
                     self.diag(sc, node, "AL0937", text);
                 }
                 Some(&Res::Field { table, id }) => seen.push((table, id)),
@@ -72,7 +73,10 @@ impl Checker<'_> {
     }
 
     fn diag_not_a_member(&mut self, sc: &Scope, node: &SyntaxNode, i: usize) {
-        let text = format!("Argument {}: must be a member (field, property, or variable), not an expression or constant.", i + 1);
+        let text = format!(
+            "Argument {}: must be a member (field, property, or variable), not an expression or constant.",
+            i + 1
+        );
         self.diag(sc, node, "AL0166", text);
     }
 
