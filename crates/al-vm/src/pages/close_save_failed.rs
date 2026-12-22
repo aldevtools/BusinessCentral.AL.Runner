@@ -183,8 +183,12 @@ impl Session {
             (PageMode::View, PageMode::Edit) => Opened::ViewThenEdit,
             _ => return None,
         };
+        // A changed row of a cell is a stored one. A row the page's insert left unstored (an extension's OnInsertRecord
+        // answered false) keeps the platform's own error code (corpus:"LT UE Trigger Tests"/NewRow_FirstExtensionAnswersFalse).
         if !draft {
-            return Some((opened, Row::Changed));
+            let rec = self.page_rec(st);
+            let stored = matches!(self.gate_read(|s| s.stored_row(&rec)), Ok(Some(_)));
+            return stored.then_some((opened, Row::Changed));
         }
         // A DelayedInsert page's failing insert behaves otherwise (the BD_ cells are not served), and a blank key is not a
         // cell.
