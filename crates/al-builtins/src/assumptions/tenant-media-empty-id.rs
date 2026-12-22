@@ -1,12 +1,12 @@
 TenantMediaEmptyId => {
     id: "tenant-media-empty-id",
     assumed: "A statement Insert(false) stores the null GUID on a fresh unfiltered description-only Tenant Media row independently of caller depth, including helpers and table events.",
-    tests: "The direct test statement is pinned by DirectTenantMediaInsertKeepsExplicitZeroGuid. Corpus PR 2343 measures other callers and ID sources.",
-    probe: "Read back and delete the null key after helper, page, codeunit and table event writes.",
+    tests: "DirectTenantMediaInsertKeepsExplicitZeroGuid covers one direct write. All null-key inserts stay flagged pending the pin of corpus PR 2343. For Record_CalcFields_NullMediaIdSubscriber_ContentEmpty this entry covers only the write; the content read is tenant-media-empty-content.",
+    probe: "Check readback after helper, page, codeunit and table event writes, across Commit and after guarded rollback.",
     awaiting: Awaiting {
         issues: &[10902],
         cases: &[
-            r#"corpus-pr2343:"REC TenantMediaZeroGu Tests"/Record_Insert_EmptyMediaIdSubscriber_ReadsBack"#,
+            r#"corpus-pr2343:"REC TenantMediaZeroGu Tests"/Record_CalcFields_NullMediaIdSubscriber_ContentEmpty"#,
             r#"corpus-pr2343:"REC TenantMediaZeroGu Tests"/Record_Insert_OneHelper_KeepsKey"#,
             r#"corpus-pr2343:"REC TenantMediaZeroGu Tests"/Record_Insert_TwoHelpers_KeepsKey"#,
             r#"corpus-pr2343:"REC TenantMediaZeroGu Tests"/Record_Insert_OnRun_KeepsKey"#,
@@ -29,7 +29,10 @@ TenantMediaEmptyId => {
             r#"corpus-pr2343:"REC TenantMediaZeroGu Tests"/Record_Insert_ItemInsert_KeepsKey"#,
             r#"corpus-pr2343:"REC TenantMediaZeroGu Tests"/Record_Insert_SkipFlags_KeepsKey"#,
             r#"corpus-pr2343:"REC Restricted Key Tests"/Record_Insert_Restrictive_KeepsKey"#,
-            r#"corpus-pr2343:"REC TenantMediaZeroGu Tests"/Record_CalcFields_AutoWriter_Empty"#,
+            r#"corpus-pr2343:"REC TenantMediaZeroGu Tests"/Record_Insert_GuardedRunFailure_RollsBack"#,
+            r#"corpus-pr2343:"REC TenantMediaZeroGu Tests"/Record_Insert_AfterCommit_KeepsKey"#,
+            r#"corpus-pr2343:"REC TenantMediaZeroGu Tests"/Record_Insert_CommitAfterWrite_KeepsKey"#,
+            r#"corpus-pr2343:"REC TenantMediaZeroGu Tests"/Record_Insert_StoredItemEvent_KeepsKey"#,
         ],
         since: "2026-12-17",
     },

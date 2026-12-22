@@ -70,9 +70,9 @@ impl Session {
             row.stored = stored.into_vec();
             row.shown = shown.into_vec();
         }
-        let forward = std::mem::take(&mut s.window);
+        let forward = s.window.take();
         above.extend(forward);
-        s.window = above;
+        s.window = above.into();
         s.moved_rec_open_partial = (s.window.len() > Self::WINDOW).then_some(UnreadEdges {
             above: top_unread,
             below: !end_reached,

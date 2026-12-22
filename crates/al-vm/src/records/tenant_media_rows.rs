@@ -118,6 +118,8 @@ impl Session {
                 .all(|(field, value)| match (field.id, value) {
                     (1, Value::Guid(_)) => {
                         null_id = Self::null_media_key(std::slice::from_ref(value));
+                        // Keep main's non-null rule intact. The extra state checks bound only
+                        // the newly admitted null-key writes and are not measured for other IDs.
                         !null_id || self.fresh_null_media_row(&record)
                     }
                     (2, Value::Text(text)) => !text.is_empty(),
@@ -145,15 +147,10 @@ impl Session {
         if exists {
             return unsupported("an Insert into Tenant Media of an ID that has a row (not pinned)");
         }
-        // TestTenantMediaZeroGuid.al:11-26 pins the direct test statement. Call depth does
-        // not decide admissibility. Only the evidence flag distinguishes the pending PR 2343 paths.
-        if null_id
-            && !self
-                .frames
-                .last()
-                .zip(self.call_stack.last())
-                .is_some_and(|(&object, call)| self.is_test_method(object, call.routine))
-        {
+        // TestTenantMediaZeroGuid.al:11-26 covers one direct write. At this point the
+        // GUID does not tell us its source or the transaction that produced it. Flag
+        // every accepted null-key write until the controls in corpus PR 2343 are pinned.
+        if null_id {
             assumptions::assume(Assumption::TenantMediaEmptyId);
         }
         Ok(())

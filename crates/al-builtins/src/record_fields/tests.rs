@@ -186,3 +186,28 @@ fn debug_prints_the_values_alone() {
     let (_rc, s) = shared(&[1, 2]);
     assert_eq!(format!("{s:?}"), format!("{v:?}"));
 }
+
+/// The mark of a value (issue 10396): a clone copies it, a write through `&mut` leaves it, a buffer made from values has
+/// none, and `Debug`, `into_vec` and the iterators give the values alone.
+#[test]
+fn the_value_mark_goes_with_the_buffer_and_never_with_the_values() {
+    use crate::assumptions::Assumption;
+    let mark = Some((1, Assumption::RelationFieldNoWithoutField));
+    let mut f: Fields = ints(&[1, 0]).into();
+    assert_eq!(f.value_mark(), None);
+    f.set_value_mark(mark);
+    let c = f.clone();
+    assert_eq!(c.value_mark(), mark);
+    f[0] = Value::Integer(5);
+    assert_eq!(f.value_mark(), mark);
+    assert_eq!(format!("{f:?}"), format!("{:?}", ints(&[5, 0])));
+    assert_eq!(read(&Fields::from(c.clone().into_vec())), [1, 0]);
+    assert_eq!(Fields::from(c.into_vec()).value_mark(), None);
+    assert_eq!(Fields::default().value_mark(), None);
+    let (_rc, mut s) = shared(&[1, 0]);
+    assert_eq!(s.value_mark(), None);
+    s.set_value_mark(mark);
+    s[1] = Value::Integer(2);
+    assert_eq!(s.value_mark(), mark);
+    assert!(!s.is_shared());
+}

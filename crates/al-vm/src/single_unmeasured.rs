@@ -55,24 +55,41 @@ impl Session {
         self.mark_single(object, SingleMark::AssumedInTest(a));
     }
 
-    /// Gives the single instances the session holds of the codeunits `which` selects (object index) the mark
-    /// [`SingleMark::Held`] of `marks`: a read of one of their globals marks those entries. `false`, and no instance
-    /// marked, when one of them already carries another mark (its reads then do what that mark says, so the caller keeps
-    /// `marks` for every test).
+    /// Gives the single instances the session holds the mark [`SingleMark::Held`], per source `(marks, which)`: the instances
+    /// of the codeunits `which` selects (`None`: every one) carry `marks`, and the marks of every source that selects an
+    /// instance carry them together. A read of one of their globals marks those entries. Returned are the marks of the
+    /// sources that marked no instance, because one they select already carries another mark (its reads then do what that
+    /// mark says, so the caller keeps those marks for every test).
     pub fn mark_singles_held(
         &mut self,
-        marks: al_builtins::assumptions::HitBits,
-        which: impl Fn(usize) -> bool,
-    ) -> bool {
-        let chosen = || self.singletons.iter().filter(|(o, _)| which(**o)).map(|(_, i)| i);
+        sources: &[(
+            al_builtins::assumptions::HitBits,
+            Option<&std::collections::BTreeSet<usize>>,
+        )],
+    ) -> al_builtins::assumptions::HitBits {
+        use al_builtins::assumptions::HitBits;
         let other = |i: &Rc<RefCell<Instance>>| !matches!(i.borrow().unmeasured, None | Some(SingleMark::Held(_)));
-        if chosen().any(other) {
-            return false;
+        let mut refused = HitBits::EMPTY;
+        let mut marked: std::collections::BTreeMap<usize, HitBits> = Default::default();
+        for &(marks, which) in sources {
+            let chosen = || {
+                (self.singletons.iter())
+                    .filter(|(o, _)| which.is_none_or(|w| w.contains(o)))
+                    .map(|(o, i)| (*o, i))
+            };
+            if chosen().any(|(_, i)| other(i)) {
+                refused = refused | marks;
+                continue;
+            }
+            for (o, _) in chosen() {
+                let held = marked.entry(o).or_default();
+                *held = *held | marks;
+            }
         }
-        for inst in chosen() {
-            inst.borrow_mut().unmeasured = Some(SingleMark::Held(marks));
+        for (o, marks) in marked {
+            self.singletons[&o].borrow_mut().unmeasured = Some(SingleMark::Held(marks));
         }
-        true
+        refused
     }
 
     /// A setup of `Global Triggers` the session asked before and now takes again (globaltriggers.rs `global_setup`): what
@@ -329,7 +346,7 @@ enum 50102 Shade
     #[test]
     fn list_add_on_a_marked_global_reads_nothing() {
         let (mut s, call) = memo();
-        assert!(s.mark_singles_held(held(), |_| true));
+        assert_eq!(s.mark_singles_held(&[(held(), None)]), HitBits::EMPTY);
         let (r, hit) = call(&mut s, "Add", vec![Integer(1)]);
         assert!(r.is_ok() && !hit, "List.Add marks: {r:?}");
         let (r, hit) = call(&mut s, "Count", vec![]);
@@ -347,7 +364,7 @@ enum 50102 Shade
     fn list_add_on_a_read_only_list_reads_it() {
         let (mut s, call) = memo();
         assert!(call(&mut s, "SetOrdinals", vec![]).0.is_ok());
-        assert!(s.mark_singles_held(held(), |_| true));
+        assert_eq!(s.mark_singles_held(&[(held(), None)]), HitBits::EMPTY);
         let (r, hit) = call(&mut s, "Add", vec![Integer(1)]);
         assert!(
             matches!(r, Err(Signal::Error(_))) && hit,
