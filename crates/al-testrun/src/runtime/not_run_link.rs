@@ -188,6 +188,18 @@ pub(crate) fn note_stopped(
     }
 }
 
+/// Whether codeunit `oi` (its tests, the handler functions they name and its OnRun trigger) can change a number
+/// sequence, or part of what it reaches is not known. The reach is the one of [`note_stopped`]: the calls, the table
+/// triggers, the objects run and the subscribers of every event but the `Global Triggers` database events, which every
+/// write brings into a reach and which reach a number sequence from almost any record of Microsoft's apps (the file
+/// header).
+pub(super) fn can_change_sequences(engine: &Arc<al_vm::Engine>, lowered: &Lowered, oi: usize) -> bool {
+    let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
+    let roots = super::handlers::unit_roots(lowered, oi, true);
+    let f = union_reach_facts_without_database_events(&engine.events, lowered, &index, &roots, &[]);
+    f.unknown.is_some() || f.state_writes & state::NUMBER_SEQUENCE != 0
+}
+
 /// What chain codeunit `oi`, which was not run (`why`), leaves for the later codeunits. `onrun_only`: it runs under
 /// Codeunit or Function isolation, so its tests' rows do not carry. `stopped`: what its run wrote without its
 /// database events ([`note_stopped`]); `None` when it was refused before it started or that was not measured.
@@ -262,7 +274,6 @@ pub(super) fn not_run_link(
         } else {
             Default::default()
         },
-        inserted: false,
         storage_by_reach: false,
         storage_why: storage.then_some(reason),
         after_refused: None,

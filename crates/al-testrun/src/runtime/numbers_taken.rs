@@ -38,7 +38,6 @@ pub(super) fn onrun_left(
         storage_why: None,
         storage,
         unpinned: Default::default(),
-        inserted: false,
         after_refused: None,
         as_started,
         hub_disabled: false,
@@ -88,7 +87,6 @@ fn left_after_tests(
                 storage_why: None,
                 storage: Default::default(),
                 unpinned: Default::default(),
-                inserted: false,
                 storage_by_reach: false,
                 after_refused: None,
                 as_started: false,
@@ -137,7 +135,7 @@ fn left_after_tests(
 }
 
 /// What of `changed`, the stores a codeunit under Disabled isolation changed since `start`, a later codeunit does not
-/// find as BC leaves it, and whether some sequence it changed is left out of that (`Carried::inserted`). `followed`: the
+/// find as BC leaves it. `followed`: the
 /// codeunit declares `RequiredTestIsolation = Disabled` (not a runner's `TestIsolation = Disabled`), ran whole and rolled
 /// no transaction back. Then a sequence it inserted, kept with a Commit statement and took no number from is there in
 /// the next codeunit as inserted: "SQFI Setup F" inserts and commits, and the next codeunit's first `Next` returns the
@@ -149,10 +147,10 @@ pub(super) fn disabled_unpinned(
     start: &al_vm::Baseline,
     followed: bool,
     changed: &al_vm::StorageSet,
-) -> (al_vm::StorageSet, bool) {
+) -> al_vm::StorageSet {
     let mut unpinned = changed.clone();
     if !followed {
-        return (unpinned, false);
+        return unpinned;
     }
     let inserted = session.sequences_inserted_and_committed(start);
     let mut names = session.sequence_keys_differ(start);
@@ -161,7 +159,7 @@ pub(super) fn disabled_unpinned(
         unpinned.kinds = unpinned.kinds.without(al_vm::StorageKind::Sequences);
     }
     unpinned.seq = al_vm::SeqScope::Keys(names);
-    (unpinned, !inserted.is_empty())
+    unpinned
 }
 
 /// Any number sequence: the numbers taken or the restart or delete is not followed by name.

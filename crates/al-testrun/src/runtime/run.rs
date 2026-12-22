@@ -1739,7 +1739,7 @@ fn carry_disabled(
     // sequences of `disabled_unpinned`.
     let storage = super::carry_after::widen_if_partial(partial, session.storage_set_differ(&start));
     let followed = !partial && !runner_disabled && session.rollbacks_made() == rollbacks_at_start;
-    let (unpinned, inserted) = super::numbers_taken::disabled_unpinned(session, &start, followed, &storage);
+    let unpinned = super::numbers_taken::disabled_unpinned(session, &start, followed, &storage);
     let storage_why = (!storage.is_empty()).then(|| {
         format!(
             "an earlier codeunit under {mode}, {}, changed isolated storage or a number sequence, which every \
@@ -1762,7 +1762,6 @@ fn carry_disabled(
         unfinished,
         storage_why,
         unpinned,
-        inserted,
         storage,
         storage_by_reach: false,
         after_refused,
@@ -2141,10 +2140,6 @@ pub(crate) struct Carried {
     /// pinned (an OnRun's, `numbers_taken.rs`) and is not refused for the reason of another link (`carry_after.rs`
     /// `After::refusal`).
     pub unpinned: al_vm::StorageSet,
-    /// A link under RequiredTestIsolation = Disabled changed a number sequence that `unpinned` leaves out
-    /// (`numbers_taken.rs` `disabled_unpinned`). A later link that is refused may have changed it in BC's run
-    /// (`carry_after.rs` `follow`).
-    pub inserted: bool,
     /// A BcContainerHelper discovery pass that did not run to its end left it (`discovery::not_known`): a later codeunit
     /// whose static reach can touch number sequences or isolated storage also counts as reading them
     /// (`discovery::reach_reads_storage`).
@@ -2174,7 +2169,6 @@ impl Carried {
             unbounded: false,
             storage: Default::default(),
             unpinned: Default::default(),
-            inserted: false,
             storage_by_reach: false,
             storage_why: None,
             after_refused: None,

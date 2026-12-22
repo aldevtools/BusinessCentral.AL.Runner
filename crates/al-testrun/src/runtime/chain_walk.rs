@@ -179,6 +179,13 @@ impl ChainWalk<'_> {
             // A run link that ran to a result and read nothing a link before it left unknown (`After::refusal`): what it
             // wrote is known (`Carried::unknown`).
             let mut known_run = false;
+            let link_oi = match &link {
+                Link::Run(k) => units[*k].oi,
+                Link::Refused(oi, _) => *oi,
+                Link::Discovery(p) => units[p.unit].oi,
+            };
+            // Whether the run of a run link made a NumberSequence call (`carry_after.rs` `follow`).
+            let mut called_sequences = false;
             let mut left = match link {
                 Link::Run(k) => {
                     let start = match before {
@@ -255,6 +262,8 @@ impl ChainWalk<'_> {
                             after.login_only(&r).or(unpinned.as_ref()),
                         );
                         known_run = r.result.is_ok() && refused.is_none();
+                        called_sequences = (r.result.as_ref())
+                            .is_ok_and(|done| done.5.calls.kinds.contains(al_vm::StorageKind::Sequences));
                         if let (Some(refused), Ok(done)) = (&refused, &mut r.result) {
                             refused.apply(&mut done.0);
                         }
@@ -302,7 +311,9 @@ impl ChainWalk<'_> {
                 left.baseline = self.baseline.cloned();
             }
             if let Some((_, _, _, b)) = before {
-                super::carry_after::follow(&mut left, b, known_run);
+                let takes = !known_run
+                    && (called_sequences || super::not_run_link::can_change_sequences(engine, lowered, link_oi));
+                super::carry_after::follow(&mut left, b, known_run, takes);
             }
             left.hub_disabled = disabled_writer && before.is_none_or(|(_, _, _, b)| b.hub_disabled);
             carried.push((si, id, leg, left));

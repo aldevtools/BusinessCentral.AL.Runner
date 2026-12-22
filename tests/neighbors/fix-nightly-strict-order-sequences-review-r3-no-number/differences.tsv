@@ -1,0 +1,4 @@
+# key	entry
+# BC 27 has no TestRunnerHub: nothing differs there.
+NR3N Reads After Refused::TakesAfterRefusedReader	PINNED corpus:"SQFI F CM C A"/A_DrawThenCommitKind (the sequence a Disabled codeunit inserted and committed; the refused codeunit between them cannot take a number)	28
+NR3N Reads After Refused::TakesAfterRefusedReader	PINNED corpus:"SQFI F CM C A"/A_DrawThenCommitKind (the sequence a Disabled codeunit inserted and committed; the refused codeunit between them cannot take a number)	29
