@@ -15,7 +15,7 @@
 "crates/al-sema/src/lower/assemble.rs::lower_core" = 481
 "crates/al-sema/src/lower/call.rs::call" = 613
 "crates/al-sema/src/lower/expr.rs::expr_raw" = 387
-"crates/al-sema/src/lower/pages.rs::page" = 469
+"crates/al-sema/src/lower/pages.rs::page" = 444
 "crates/al-sema/src/lower/shared.rs::lower_object" = 449
 "crates/al-sema/src/lower/stmt.rs::assign" = 401
 "crates/al-test-cli/src/main.rs::run_version_inner" = 684
