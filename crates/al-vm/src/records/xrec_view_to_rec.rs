@@ -1,14 +1,14 @@
 //! Rec and its xRec have one view: a write of the view through either handle shows on the other, in both directions
 //! (assumption `xrec-rec-one-view`: filters of every group, the filter group, the key, the direction, the marks and
 //! MarkedOnly, measured in the table's triggers and field triggers, the triggers of a table extension, the table event
-//! subscribers, a page's triggers and a procedure of the table or of an extension called on a variable).
+//! subscribers, a page's code and a procedure of the table or of an extension called on a variable).
 //!
 //! The runner's records hold their view by value, so the rule is a copy made at one place: [`Session::share_view`] notes
 //! each (Rec, xRec) pair where code receives it (`Session::enter_record`, `Session::table_event`), and after a record
 //! method that writes the view of one handle ([`view_writer`]) [`Session::shared_view_after`] copies the view to the
 //! partners that had the same view before it. A partner whose view differed before the write keeps its own (main's
 //! answer), and so do the pairs [`Session::share_view`] does not take: a temporary record, an operation started
-//! through a RecordRef, and everything inside a `DeleteAll` or a `ModifyAll`.
+//! through a RecordRef, everything inside a `DeleteAll` or a `ModifyAll`, and a page's own pair while its OnDeleteRecord runs.
 //!
 //! The copy is flagged when the partner's view is read (`RecordState::view_assumption`), not when it is made. One shape
 //! is pinned and stays clean: `xRec.SetRange(Field, Value)` and `xRec.MarkedOnly(true)` in a field OnValidate trigger of
@@ -41,6 +41,9 @@ pub(crate) struct SharedViews {
     ref_ops: u32,
     /// The `DeleteAll` and `ModifyAll` calls running now: the pairs of their rows are not made equal when handed out.
     bulk_ops: u32,
+    /// The pages whose OnDeleteRecord runs now, as (Rec, xRec): no cell reaches that trigger, so the page's own pair is not
+    /// shared while it runs (main's answer).
+    apart: Vec<(Handle, Handle)>,
 }
 
 impl SharedViews {
@@ -48,6 +51,23 @@ impl SharedViews {
     /// between two tests (`session_fields.rs`); the pairs hold no value of their own.
     pub(crate) fn at_rest(&self) -> bool {
         self.ref_ops == 0 && self.bulk_ops == 0
+    }
+
+    /// A page's OnDeleteRecord starts, with the page's `records` (Rec, xRec); ended by [`SharedViews::page_delete_ends`].
+    pub(crate) fn page_delete_starts(&mut self, records: &[Rec]) {
+        if let [rec, x] = records {
+            self.apart.push((Rc::downgrade(rec), Rc::downgrade(x)));
+        }
+    }
+
+    pub(crate) fn page_delete_ends(&mut self, records: &[Rec]) {
+        if records.len() == 2 {
+            self.apart.pop();
+        }
+    }
+
+    fn kept_apart(&self, rec: &Handle, x: &Handle) -> bool {
+        self.apart.iter().any(|(r, o)| r.ptr_eq(rec) && o.ptr_eq(x))
     }
 
     /// A RecordRef method starts: the pairs of an operation it starts are not taken.
@@ -168,15 +188,6 @@ fn view_writer(method: RecordOp) -> bool {
             | RecordOp::Reset
     )
 }
-
-/// The page triggers whose Rec and xRec the cells dump (lowered names, `pages.rs` `page_trigger_run`).
-const PAGE_TRIGGERS_ONE_VIEW: [&str; 5] = [
-    "onopenpage",
-    "onnewrecord",
-    "oninsertrecord",
-    "onmodifyrecord",
-    "onaftergetcurrrecord",
-];
 
 /// Whether `why` marks an xRec whose view the cells measure as Rec's: the xRec of a table extension's insert or delete
 /// trigger, at a statement and under a card's insert.
@@ -307,8 +318,11 @@ impl Session {
     /// Code receives `rec` as its Rec and `x` as its xRec: the two have one view from here on. Not taken, with main's
     /// answer: a temporary record, and a pair made while a RecordRef method, a `DeleteAll` or a `ModifyAll` runs.
     fn share_view(&mut self, rec: &Rec, x: &Rec) -> bool {
-        let measured =
-            self.shared_views.at_rest() && !Rc::ptr_eq(rec, x) && !rec.borrow().temporary && !x.borrow().temporary;
+        let measured = self.shared_views.at_rest()
+            && !self.shared_views.kept_apart(&Rc::downgrade(rec), &Rc::downgrade(x))
+            && !Rc::ptr_eq(rec, x)
+            && !rec.borrow().temporary
+            && !x.borrow().temporary;
         if !measured {
             return false;
         }
@@ -342,14 +356,6 @@ impl Session {
         flag_at_read(&mut o);
     }
 
-    /// The page trigger `name` starts with the page's `records` (Rec, xRec): the triggers the cells measure
-    /// ([`PAGE_TRIGGERS_ONE_VIEW`]) share one view from their start.
-    pub(crate) fn share_page_view(&mut self, name: &str, records: &[Rec]) {
-        if let ([rec, x], true) = (records, PAGE_TRIGGERS_ONE_VIEW.contains(&name)) {
-            self.share_view_now(rec, x);
-        }
-    }
-
     /// Before `method` runs on `rec`: the partners of `rec` that have its view now, when the method writes the view. None
     /// inside a `DeleteAll` or a `ModifyAll`: a pair made before it copies no write made there.
     pub(crate) fn shared_view_before(&self, method: RecordOp, rec: &Rec) -> Vec<Rec> {
@@ -363,7 +369,7 @@ impl Session {
         let mut found: Vec<Rec> = Vec::new();
         let mut at = vec![Rc::as_ptr(rec)];
         while let Some(h) = at.pop() {
-            for (a, b) in &self.shared_views.pairs {
+            for (a, b) in views.pairs.iter().filter(|(a, b)| !views.kept_apart(a, b)) {
                 let other = match (std::ptr::eq(a.as_ptr(), h), std::ptr::eq(b.as_ptr(), h)) {
                     (true, false) => b,
                     (false, true) => a,

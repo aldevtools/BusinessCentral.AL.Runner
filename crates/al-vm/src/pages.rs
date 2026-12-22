@@ -665,8 +665,9 @@ impl Session {
             let started = self.page_rec(st).borrow().fields.clone();
             st.borrow_mut().agcr_started = Some(started.into_vec());
         }
-        if declared {
-            self.share_page_view(name, &self.page_records(st));
+        let delete_records = (name == "ondeleterecord").then(|| self.page_records(st));
+        if let Some(records) = &delete_records {
+            self.shared_views.page_delete_starts(records);
         }
         // OnAfterGetCurrRecord changes what the current row shows only for the variables it sets.
         let vars_before = (declared && name == "onaftergetcurrrecord" && stored_row).then(|| self.row_var_values(st));
@@ -703,6 +704,9 @@ impl Session {
                     }
                 }
             }
+        }
+        if let Some(records) = &delete_records {
+            self.shared_views.page_delete_ends(records);
         }
         if fetch {
             if let Some(held) = held_xrec {
@@ -1258,7 +1262,12 @@ impl Session {
         let hidden = self.hide_tree_cut(st);
         // A routine the page runs reads its row from the server again (`server_row_lag`).
         st.borrow_mut().server_lag = None;
-        self.relation_field_no_put_back(&self.page_records(st));
+        let records = self.page_records(st);
+        self.relation_field_no_put_back(&records);
+        // Page code has one view for its Rec and xRec (`xrec-rec-one-view`).
+        if let [rec, x] = records.as_slice() {
+            self.share_view_now(rec, x);
+        }
         let result = self.call(object, r, inst, args);
         if let Some(saved) = hidden
             && st.borrow().instance.is_some()

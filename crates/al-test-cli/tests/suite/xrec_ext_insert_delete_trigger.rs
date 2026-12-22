@@ -183,6 +183,50 @@ codeunit 50432 "Z Bulk One" { Subtype = Test;
     }
 }
 
+/// A page with no page trigger shares Rec's view with xRec in its control triggers, its actions and OnQueryClosePage.
+#[test]
+fn page_code_of_a_page_without_page_triggers_has_one_view() {
+    let src = r#"
+table 50440 "Z View"
+{
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+page 50440 "Z View Card"
+{
+    SourceTable = "Z View";
+    layout { area(content) { field(Id; Rec.Id)
+    {
+        trigger OnValidate()
+        begin
+            xRec.SetRange(Id, 1);
+            if Rec.GetFilters() = '' then Error('OnValidate');
+            Rec.Reset();
+        end;
+    } } }
+    actions { area(processing) { action(Act)
+    {
+        trigger OnAction()
+        begin
+            Rec.SetRange(Id, 2);
+            if xRec.GetFilters() = '' then Error('OnAction');
+            Rec.Reset();
+        end;
+    } } }
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    begin
+        xRec.SetRange(Id, 3);
+        if Rec.GetFilters() = '' then Error('OnQueryClosePage');
+    end;
+}
+codeunit 50441 "Z View Tests" { Subtype = Test;
+    [Test] procedure T() var R: Record "Z View"; P: TestPage "Z View Card";
+    begin R.Id := 1; R.Insert(); P.OpenEdit(); P.Id.SetValue(1); P.Act.Invoke(); P.Close(); end; }
+"#;
+    let o = al_testkit::outcomes_in(src, "Z View Tests");
+    assert!(matches!(o.as_slice(), [(_, Outcome::Pass)]), "{o:?}");
+}
+
 #[test]
 fn a_trigger_that_does_not_read_xrec_and_the_pinned_after_modify_run() {
     for codeunit in ["Z Rec", "Z Modify", "Z Caption"] {
