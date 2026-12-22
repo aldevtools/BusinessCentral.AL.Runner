@@ -900,7 +900,7 @@ impl Session {
         }
     }
 
-    /// Refuses a call or landing on open `host` when an open marked the log it was served on since then: its entries would land
+    /// Refuses a part call, or the read a Close or OK makes, on open `host` when an open marked the log it was served on since then: its entries would land
     /// in a log that lacks what BC logged at that open (`mark_unserved`; a second page's open may write no row, so no call
     /// list sees it).
     pub(in crate::pages) fn refuse_marked_since_open(&self, host: &St) -> Result<(), Signal> {

@@ -283,7 +283,7 @@ impl Session {
             return unsupported(end.reason);
         }
         let let_through = match call {
-            // Not a call of the test client (`note_test_call`).
+            // No call to the refusals (`note_test_call`): page code's own, or the order read on a served host.
             None => true,
             // A call on a part that only reads is let through also once the calls no longer tell what the part shows (a
             // write to the store between two calls): a property read, and a value read of a part over a temporary table,
