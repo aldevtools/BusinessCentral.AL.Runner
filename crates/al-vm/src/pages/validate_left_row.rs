@@ -191,7 +191,7 @@ impl Session {
             && s.open_editable == OpenEditable::Unset
             && !s.editable_set_after_open
             && s.editable_set_later.is_none()
-            && s.editable_preset.is_none()
+            && s.run_preset().is_none()
             && !s.lookup
             && s.lookup_kind == LookupKind::None
     }

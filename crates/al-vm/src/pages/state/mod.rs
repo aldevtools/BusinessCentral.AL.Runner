@@ -48,6 +48,7 @@ pub use tree_call_set::TreeCallSet;
 pub use window::Window;
 
 use crate::pages::blank_record::NoRow;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_handle::{ControlHandle, PageHandle};
 use al_builtins::value::{Instance, RecordState, RunPageLinkFill, Value};
 use std::cell::RefCell;
@@ -1121,9 +1122,8 @@ pub struct PageState {
     /// `P.Editable(false)` or `P.Editable := false` on a Page variable before it runs: the page
     /// opens non-editable (corpus:"Probe Page Variable Editable").
     pub editable_preset: Option<bool>,
-    /// A trapped `Page.Run` of this Page variable took `editable_preset` (`adopt_editable_preset`): only the first run of the
-    /// variable is measured (corpus-pr2209:"LT PTR Tests"), a later one keeps the answer it had before.
-    pub editable_preset_adopted: bool,
+    /// The preset the last run took (`take_editable_preset`): a run consumes `editable_preset`.
+    pub open_preset: Option<bool>,
     /// `CurrPage.Caption := x` (corpus:page:"TP Dynamic Caption Card"/OnOpenPage); reset when the page opens.
     pub caption: Option<String>,
     /// Where `caption` was set: the page's OnOpenPage or elsewhere (`state/caption_set.rs`); reset when the page opens.
@@ -1538,11 +1538,43 @@ impl PageState {
         }
     }
 
+    /// An open starts: no `CurrPage.Editable` lock is left over. `true` when OnInit has still to run.
+    pub(crate) fn begin_open_init(&mut self) -> bool {
+        self.editable_off = false;
+        self.editable_off_in_open = false;
+        !std::mem::replace(&mut self.inited, true)
+    }
+
+    /// The `Editable` preset this run takes, leaving none for the next one (assumption trap-page-editable-preset: the
+    /// preset, and a later run of a variable that had one).
+    pub(crate) fn take_editable_preset(&mut self) -> Option<bool> {
+        let preset = self.editable_preset.take();
+        if preset.is_some() || self.open_preset.is_some() {
+            assume(Assumption::TrapPageEditablePreset);
+        }
+        if preset.is_some() {
+            self.open_preset = preset;
+        }
+        preset
+    }
+
+    /// The preset the running page took, or one it still holds (a part takes none).
+    pub(crate) fn run_preset(&self) -> Option<bool> {
+        self.editable_preset.or(self.open_preset)
+    }
+
     /// OnInit has run: the Editable set on the page variable before it ran applies now, and what OnInit assigned to
     /// `CurrPage.Editable` is forgotten (`open_editable` keeps that it happened).
     pub(crate) fn editable_after_init(&mut self) {
-        self.editable_off = self.editable_preset == Some(false);
-        self.editable_off_in_open = false;
+        // With no preset, what OnInit assigned to `CurrPage.Editable` stands (assumption trap-page-editable-preset).
+        match self.take_editable_preset() {
+            Some(on) => {
+                self.editable_off = !on;
+                self.editable_off_in_open = false;
+            }
+            None if self.editable_off => assume(Assumption::TrapPageEditablePreset),
+            None => {}
+        }
         self.editable_set_later = None;
         self.open_editable = self.open_editable.after_init();
     }

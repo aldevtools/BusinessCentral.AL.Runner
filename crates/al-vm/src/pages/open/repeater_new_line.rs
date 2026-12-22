@@ -61,6 +61,24 @@ impl Session {
         if self.page_editable(st) {
             return Ok(true);
         }
+        // A preset of false on these page types locks the fields and leaves the page Editable() Yes (assumption
+        // trap-page-editable-preset).
+        let preset_locks_fields_only = {
+            let s = st.borrow();
+            s.open_preset == Some(false)
+                && s.editable_off
+                && !s.editable_off_in_open
+                && s.mode != PageMode::View
+                && !s.lookup
+                && matches!(
+                    self.engine.object_facts[s.object as usize].page_type,
+                    Some(al_ir::PageType::Worksheet | al_ir::PageType::StandardDialog | al_ir::PageType::NavigatePage)
+                )
+        };
+        if preset_locks_fields_only && !self.says_editable_false(st) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TrapPageEditablePreset);
+            return Ok(true);
+        }
         let object = st.borrow().object as usize;
         let worksheet = self.engine.object_facts[object].page_type == Some(al_ir::PageType::Worksheet);
         let only_view = {

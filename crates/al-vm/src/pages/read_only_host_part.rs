@@ -254,7 +254,7 @@ fn host_route_measured(h: &PageState) -> bool {
 /// `*_RoCodeHost`). An assignment in OnInit (a part's OnInit runs before the part opens and leaves `editable_preset`), a
 /// second one, one to false and one after the open are not measured under a read-only host.
 fn editable_code_measured(s: &PageState) -> bool {
-    s.editable_preset.is_none()
+    s.run_preset().is_none()
         && !s.editable_set_after_open
         && matches!(s.open_editable, OpenEditable::Unset | OpenEditable::InOpenPage(true))
 }

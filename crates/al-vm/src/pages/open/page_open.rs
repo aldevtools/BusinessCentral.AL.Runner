@@ -262,24 +262,11 @@ impl Session {
         self.adopt_editable_preset(from, to);
     }
 
-    /// `Editable(false)` on the Page variable before a `Page.Run` that a `TestPage.Trap()` catches: the trapped page opens
-    /// read-only, as it does through a PageHandler (corpus-pr2209:"LT PTR Tests"/Src_Trap `NNN`, /NoSrc_Trap `NN`; /Src_Handler `NNN`
-    /// is the handler route, /Src_Trap_NoEditableCall `YYY` the control). Measured on a Card whose controls are fields in
-    /// groups, with and without a source table, on the first run of the variable; `Editable(true)`, a second run, a part, an action and every other page type stay as they were.
+    /// A trapped `Page.Run` takes the Page variable's `Editable` preset as a handled run does, on every page shape, and the run
+    /// consumes it (assumption trap-page-editable-preset).
     fn adopt_editable_preset(&self, from: &St, to: &St) {
-        let measured = self.is_card(to)
-            && page_of(&self.engine(), to)
-                .controls
-                .iter()
-                .all(|c| matches!(c.kind, ir::ControlKind::Field | ir::ControlKind::Group));
-        let first_run = !from.borrow().editable_preset_adopted;
-        let adopt = from.borrow().editable_preset == Some(false) && measured && first_run;
-        if adopt {
-            from.borrow_mut().editable_preset_adopted = true;
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TrapPageEditablePreset);
-        }
-        // The trapped variable is reused by the next trapped run: it takes what this run has, none included.
-        to.borrow_mut().editable_preset = adopt.then_some(false);
+        let preset = from.borrow_mut().take_editable_preset();
+        to.borrow_mut().editable_preset = preset;
     }
 
     /// Opens the page: OnInit, OnOpenPage, the control expressions and the first row. `record`
@@ -630,7 +617,7 @@ impl Session {
             // OnInit has run (corpus:"POI Tests"/POI_SetterBeforeRunModal_RunsAfterOnInitAndSurvives).
             // A second run of the same variable does not run OnInit again (corpus:"W2 Init Tests":
             // PageVariable_RunModalTwice, BC 27.5 and 29.0); a reopened TestPage is a fresh page (`page_open`).
-            if !std::mem::replace(&mut st.borrow_mut().inited, true) {
+            if st.borrow_mut().begin_open_init() {
                 self.run_oninit(st)?;
             }
             // `Editable(false)` on the variable before it runs applies after OnInit: OnInit still

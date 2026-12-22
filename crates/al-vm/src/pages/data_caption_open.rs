@@ -418,7 +418,7 @@ impl Session {
         if !empty_vars {
             return Err("a control shows a page variable that is not an empty Text or Code after OnOpenPage");
         }
-        if s.editable_preset.is_some() {
+        if s.run_preset().is_some() {
             return Err("Editable was set on the page variable before the run");
         }
         match s.open_editable {
