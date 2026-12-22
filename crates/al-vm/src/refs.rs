@@ -340,24 +340,28 @@ fn field_order(s: &Session, t: &TableDef) -> FieldOrder {
     }
 }
 
-/// The table extensions of `table` by file and then by place in the file (`Program::table_extension_order`), empty for a table with one,
-/// when the cells measure their shape. `None` keeps the order by number: no cell measures the shape, or one of `used` (the extensions
-/// that declare a field) is not among them. The cells read tables of the normal type (Temporary: Order_TableTypeTemporary of corpus PR
-/// 2415, open).
-fn extension_places(s: &Session, table: u32, mut used: impl Iterator<Item = u32>) -> Option<&[u32]> {
-    let normal_type = matches!(
-        s.engine.object_facts[table as usize].table_type,
-        None | Some(al_ir::TableType::Normal)
-    );
-    if !normal_type {
-        return None;
+/// The table extensions of `table` by file and then by place in the file (`Program::table_extension_order`), or empty when at most one of
+/// them declares a field (`declaring`: the extension of each such field). `None` keeps the order by number: no cell measures the shape of
+/// two or more, or the program has no entry for them (a dependency's table that the compile did not reach). Of the other TableTypes that
+/// are not refused before, Temporary and CRM, the cells read a table without an extension (Order_TableTypeTemporary and
+/// Order_TableTypeCRM of corpus PR 2415).
+fn extension_places(s: &Session, table: u32, declaring: impl Iterator<Item = u32>) -> Option<&[u32]> {
+    use al_ir::TableType::{Crm, Normal, Temporary};
+    let mut declaring: Vec<u32> = declaring.collect();
+    declaring.sort_unstable();
+    declaring.dedup();
+    match &s.engine.object_facts[table as usize].table_type {
+        None | Some(Normal) => {}
+        Some(Temporary | Crm) if declaring.is_empty() => {}
+        Some(_) => return None,
+    }
+    if declaring.len() < 2 {
+        return Some(&[]);
     }
     let orders = &s.engine.program.table_extension_order;
-    let Ok(at) = orders.binary_search_by_key(&table, |(t, _)| *t) else {
-        return Some(&[]);
-    };
+    let at = orders.binary_search_by_key(&table, |(t, _)| *t).ok()?;
     let by_file = orders[at].1.as_deref()?;
-    used.all(|e| by_file.contains(&e)).then_some(by_file)
+    declaring.iter().all(|e| by_file.contains(e)).then_some(by_file)
 }
 
 /// The place of table extension `ext` in `by_file` ([`extension_places`]); 0 for the one extension of a table.
