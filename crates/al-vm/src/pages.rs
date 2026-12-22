@@ -311,6 +311,8 @@ mod empty_after_action;
 mod empty_view_update;
 mod report_preview_open;
 use empty_view_update::EmptyViewMove;
+mod blank_record;
+mod blank_record_held;
 mod ext_column_visible;
 mod ext_validate_part_reads;
 mod factbox_part_editable;
