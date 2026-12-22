@@ -89,6 +89,7 @@ mod auto_format_writer;
 mod caller_writes;
 mod callstack;
 mod caught_errors;
+pub use caught_errors::LastError;
 mod clear_all_page_ext;
 mod clear_shared_codeunit;
 mod code_storage_check;
@@ -910,7 +911,7 @@ impl CarriedState {
 
 pub struct Session {
     pub engine: Arc<Engine>,
-    pub last_error: AlError,
+    pub last_error: LastError,
     /// How many errors AL code caught in this session (`Session::catch_error`, caught_errors.rs).
     caught_errors: u64,
     depth: usize,
@@ -1561,7 +1562,7 @@ impl Session {
             clock_draws: 0,
             work_date: None,
             engine,
-            last_error: AlError::default(),
+            last_error: LastError::default(),
             caught_errors: 0,
             depth: 0,
             spare_vecs: Vec::new(),

@@ -33,20 +33,24 @@ pub(crate) struct Step {
     /// next_row_version`), so the order of two steps that both write shows in the `SystemRowVersion` of their rows, also
     /// across two tables.
     pub rows: bool,
+    /// It wrote the session's last error (al-vm `Session::last_error_written`), and it read it (`Ctx::last_error`).
+    pub error_written: bool,
+    pub error_read: bool,
     /// It changed state no reader is recorded for: the session language, WorkDate, the manual event bindings (every raise of
-    /// an event reads them), a number sequence, isolated storage, `Random`, the last error, a session field the login image
+    /// an event reads them), a number sequence, isolated storage, `Random`, a session field the login image
     /// writes, the count of rollbacks. Any code reads those.
     pub state: bool,
 }
 
 impl Step {
     /// The order of the two can change what either did or left: one changes what the other accessed (the whole store counts
-    /// as everything), or both draw row versions.
+    /// as everything), one writes the last error the other reads or writes too, or both draw row versions.
     fn meets(&self, other: &Self) -> bool {
         let sees = |changed: &Self, seen: &Self| {
             (seen.whole_store && !changed.changed.is_empty())
                 || !changed.changed.is_disjoint(&seen.accessed)
                 || !changed.singles_changed.is_disjoint(&seen.singles_touched)
+                || (changed.error_written && (seen.error_read || seen.error_written))
         };
         (self.rows && other.rows) || sees(self, other) || sees(other, self)
     }
@@ -61,7 +65,8 @@ impl Step {
 /// does the same in the order where it runs first (its reads see what they saw before, as A's changes are not among them),
 /// and A then runs on what B left, which B's changes did not touch, as A accessed nothing B changed. So everything the two
 /// leave is the same in either order, and the order by codeunit id is reached from the order that ran by swapping two
-/// neighbors of a crossed pair at a time, each swap between two steps that commute. A step that changed state no reader is
+/// neighbors of a crossed pair at a time, each swap between two steps that commute. The session's last error is one more
+/// such value: two steps commute on it unless one writes it and the other reads or writes it. A step that changed state no reader is
 /// recorded for ([`Step::state`]), two steps that both draw row versions ([`Step::rows`]), and a step that is not a
 /// subscriber (the raise of System Application's login, whose run may be a replay), count as a conflict: never silence.
 ///

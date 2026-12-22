@@ -2895,11 +2895,11 @@ impl Session {
             self.mark_closed(st);
             // The close is left as the last error, code PageCloseRequest with no text; Invoke itself returns (corpus master
             // 97c29f86, corpus:"LT Y17 SR Tests"/PgSave_ActionDeletesEditedRow_Card `invoke|code`).
-            self.last_error = al_builtins::native::AlError {
+            self.last_error = (al_builtins::native::AlError {
                 message: String::new(),
                 code: "PageCloseRequest".into(),
                 ..Default::default()
-            };
+            }).into();
             return Ok(());
         }
         if self.declares(st, "onfindrecord") {
@@ -3123,7 +3123,7 @@ impl Session {
             .collect();
         rec.borrow_mut().fields = unknown.clone().into();
         self.set_xrec_fields(st, unknown);
-        self.last_error = al_builtins::native::unpinned_error();
+        self.last_error = al_builtins::native::unpinned_error().into();
         let mut s = st.borrow_mut();
         s.refresh.cancel();
         s.cursor = Cursor::None;

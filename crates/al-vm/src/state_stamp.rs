@@ -699,14 +699,13 @@ impl Session {
         out
     }
 
-    /// The session state AL code reads that [`LeftStamp`] does not take, as lines: the last error, the table connections, the
+    /// The session state AL code reads that [`LeftStamp`] does not take, as lines: the table connections, the
     /// application areas, the encryption state, the caption translations and the HTTP policy (fields of
     /// `session_fields.rs`), and the count of rollbacks. Two calls differ when code changed one of them between; a bookkeeping field no AL code reads
-    /// (a gate fact the session notes while it runs) is not among them.
+    /// (a gate fact the session notes while it runs) is not among them, and neither is the last error: its reads and writes are
+    /// recorded ([`Session::last_error_written`]).
     pub fn unstamped_lines(&self) -> Vec<String> {
         const READ: &[&str] = &[
-            "last_error",
-            "error_raised_in",
             "table_connections",
             "default_table_connection",
             "application_areas",

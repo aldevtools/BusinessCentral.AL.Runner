@@ -75,6 +75,7 @@ impl Followed {
         (marked || place.is_some()).then(|| {
             if place.is_some() {
                 session.store_mut().access_log_begin();
+                session.watch_last_error();
             }
             StepStart {
                 stamp: session.left_stamp(),
@@ -115,6 +116,8 @@ impl Followed {
                     .collect(),
                 singles_touched: log.other,
                 rows: !tables.is_empty(),
+                error_written: session.last_error_written(),
+                error_read: log.last_error_read,
                 state: unfollowed || bindings || start.unstamped != session.unstamped_lines(),
             };
             step.accessed.extend(step.changed.iter().copied());

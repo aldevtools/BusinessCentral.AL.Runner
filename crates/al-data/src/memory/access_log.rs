@@ -1,5 +1,5 @@
 //! The log of what code touched while one step of a run ran: every table object the store was accessed on (a read or a
-//! write), whether the whole store was read, and the keys of other state the caller noted beside it
+//! write), whether the whole store or the session's last error was read, and the keys of other state the caller noted beside it
 //! ([`MemStore::note_other`]). One recording place for every route to the rows: `MemStore::seen` and `MemStore::seen_all`
 //! are what each of them passes (Get, Find, Count, IsEmpty, FlowFields, Query, RecordRef, a trigger or a subscriber it
 //! raises, `Codeunit.Run`), so no caller names a table. Off, it costs one `Option` test per access. The one reader is
@@ -15,6 +15,8 @@ pub struct AccessLog {
     pub tables: BTreeSet<u32>,
     /// The whole store was read (every table counts as touched).
     pub whole_store: bool,
+    /// The session's last error was read (al-vm `Ctx::last_error`).
+    pub last_error_read: bool,
     /// The keys the caller noted ([`MemStore::note_other`]).
     pub other: BTreeSet<usize>,
 }
@@ -35,6 +37,13 @@ impl MemStore {
     pub fn note_other(&self, key: usize) {
         if let Some(l) = &self.access_log {
             l.borrow_mut().other.insert(key);
+        }
+    }
+
+    /// Notes a read of the session's last error for the log.
+    pub fn log_last_error_read(&self) {
+        if let Some(l) = &self.access_log {
+            l.borrow_mut().last_error_read = true;
         }
     }
 

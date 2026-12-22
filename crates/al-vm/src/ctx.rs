@@ -245,7 +245,8 @@ impl al_builtins::native::Ctx for Session {
     }
     fn last_error(&self) -> AlError {
         self.bg_note_last_error_read();
-        self.last_error.clone()
+        self.store.log_last_error_read();
+        (*self.last_error).clone()
     }
     fn session_without_error(&self) -> bool {
         self.bg_worker_without_error()

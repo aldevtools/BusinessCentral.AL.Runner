@@ -463,17 +463,40 @@ fn a_step_that_reads_nothing_the_other_wrote_does_not_conflict() {
     assert!(!b_reads_seen_by("", "U: Record SeenToo;", "if U.IsEmpty() then;"));
 }
 
-/// B leaves a last error that a later read of it sees: state no recorder follows, so every test carries the mark.
-#[test]
-fn a_crossed_step_that_sets_the_last_error_marks_every_test() {
-    let a = format!("{LOG} {READER} {}", sub(50990, "A", "OnCompanyOpen"));
+/// Whether two crossed steps that run `a_body` and `b_body` mark every test, with a TryFunction `Fails.Try` beside them.
+fn last_error_crossed(a_body: &str, b_body: &str) -> bool {
     let fails = "codeunit 50914 Fails { [TryFunction] procedure Try() begin Error('x'); end; }";
-    let b = format!(
-        "{fails} {}",
-        step(50920, "B", "F: Codeunit Fails;", "if not F.Try() then;")
-    );
+    let a = format!("{fails} {}", step(50990, "A", "F: Codeunit Fails; T: Text;", a_body));
+    let b = step(50920, "B", "F: Codeunit Fails; T: Text;", b_body);
     let (_, _, global) = opened_with(&[("A", &[], &a, true), ("B", &[0], &b, true)]);
-    assert!(global.has(Assumption::CompanyOpenOrderAcrossApps));
+    global.has(Assumption::CompanyOpenOrderAcrossApps)
+}
+
+/// One crossed step clears the last error (corpus:"LT IS9 Subs"/CompanyOpen does, tests/al-language-install-session/
+/// IsInstallSession.al:169-176) and the other neither reads nor writes it: both orders leave the same.
+#[test]
+fn a_last_error_one_step_clears_and_the_other_never_reads_marks_no_test() {
+    assert!(!last_error_crossed("", "ClearLastError();"));
+    assert!(!last_error_crossed("", "if not F.Try() then;"));
+    assert!(!last_error_crossed("T := GetLastErrorText();", ""));
+    assert!(!last_error_crossed("T := GetLastErrorText();", "T := GetLastErrorCode();"));
+}
+
+/// One crossed step reads the last error the other writes, or both write it: the orders differ.
+#[test]
+fn a_last_error_one_step_writes_and_the_other_reads_or_writes_marks_every_test() {
+    for read in [
+        "T := GetLastErrorText();",
+        "T := GetLastErrorText(true);",
+        "T := GetLastErrorCode();",
+        "T := GetLastErrorCallStack();",
+    ] {
+        assert!(last_error_crossed(read, "ClearLastError();"), "{read}");
+        assert!(last_error_crossed(read, "if not F.Try() then;"), "{read}");
+    }
+    assert!(last_error_crossed("ClearLastError();", "if not F.Try() then;"));
+    // The value written is the one already there: the other order still leaves the other step's.
+    assert!(last_error_crossed("ClearLastError(); ", "ClearLastError();"));
 }
 
 /// A SingleInstance codeunit that holds `global` (set by `Set`), with a reader `Has`.

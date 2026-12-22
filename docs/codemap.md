@@ -394,7 +394,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `baseline.rs`: Install baseline. Entry: `Baseline`.
 - `stop_left.rs`: What a run of code left in the session (stopped Company Triggers, setup ask). Entry: `before_code`.
 - `callstack.rs`: AL call stacks: an error's and the live one. Entry: `add_frame`.
-- `caught_errors.rs`: Count of errors AL code caught: asserterror. Entry: `catch_error`.
+- `caught_errors.rs`: The last error (`LastError`, its writes) and the count of errors AL code caught. Entry: `catch_error`.
 - `clear_shared_codeunit.rs`: Clear/ClearAll of a shared codeunit variable. Entry: `clear_shared_codeunit`.
 - `clear_shared_codeunit/uncalled_tree.rs`: ClearAll of a never-called tree. Entry: `uncalled_tree_pair`.
 - `clear_shared_codeunit/self_tree.rs`: ClearAll of a self-holding store tree. Entry: `self_tree`.

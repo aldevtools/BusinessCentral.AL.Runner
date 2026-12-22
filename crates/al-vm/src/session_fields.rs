@@ -111,7 +111,7 @@ macro_rules! session_fields {
         $with! {
             plain {
                 // A caught error of the login stays GetLastErrorText (state_stamp.rs `last error`).
-                last_error: al_builtins::native::AlError,
+                last_error: crate::LastError,
                 // The object that raised the last error; goes with `last_error`.
                 error_raised_in: Option<usize>,
                 isolated_storage: HashMap<(String, String), (String, bool, bool)>,

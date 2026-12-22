@@ -423,7 +423,7 @@ impl Session {
         self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
         self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
         // What GetLastErrorText reads after the swallowed error is not pinned.
-        self.last_error = al_builtins::native::unpinned_error();
+        self.last_error = al_builtins::native::unpinned_error().into();
         st.borrow_mut().link_validate_failed = true;
         Ok(())
     }

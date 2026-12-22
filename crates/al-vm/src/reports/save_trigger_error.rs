@@ -675,11 +675,11 @@ impl Session {
             // GetLastErrorText and GetLastErrorCode are refused.
             (ir::ReportLayout::None, false) => {
                 if std::mem::take(&mut self.report.zero_date_view_failed) {
-                    self.last_error = *e;
+                    self.last_error = (*e).into();
                 } else if cover == Cover::Pinned {
                     self.hold_error(*e)?;
                 } else {
-                    self.last_error = al_builtins::native::unpinned_error();
+                    self.last_error = al_builtins::native::unpinned_error().into();
                 }
                 Ok(Value::Boolean(false))
             }

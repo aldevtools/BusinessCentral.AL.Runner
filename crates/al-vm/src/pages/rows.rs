@@ -1303,7 +1303,7 @@ impl Session {
             (Err(Signal::Error(e)), Some("onmodifyrecord")) if how == PageMethod::Next => {
                 self.swallowed_trigger_error(st, "OnModifyRecord", "Next()", &e, writes)?;
                 // What GetLastErrorText reads after the swallowed error is not pinned.
-                self.last_error = al_builtins::native::unpinned_error();
+                self.last_error = al_builtins::native::unpinned_error().into();
                 if answer_used {
                     return unsupported("the answer of Next() after an error in OnModifyRecord (not pinned)");
                 }
@@ -2930,7 +2930,7 @@ impl Session {
                 }
                 if vetoed {
                     self.refuse_unpinned_modal_veto(&st)?;
-                    self.last_error = crate::pages::state::veto_error();
+                    self.last_error = crate::pages::state::veto_error().into();
                 }
                 self.mark_closed(&st);
                 st.borrow_mut().result = Some("None".into());

@@ -72,7 +72,7 @@ impl Session {
         h.part_insert_swallowed = true;
         drop(h);
         // What GetLastErrorText reads after the swallowed error is not pinned.
-        self.last_error = al_builtins::native::unpinned_error();
+        self.last_error = al_builtins::native::unpinned_error().into();
         Ok(())
     }
 

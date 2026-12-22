@@ -52,7 +52,7 @@ impl Session {
         if !result_used {
             return Err(Signal::Error(Box::new(error)));
         }
-        self.last_error = error;
+        self.last_error = error.into();
         Ok(Value::Boolean(false))
     }
 }

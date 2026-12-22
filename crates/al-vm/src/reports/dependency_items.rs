@@ -122,7 +122,7 @@ impl Session {
                 return unsupported("a second SaveAs on one report variable, with the answer dropped (not pinned)");
             }
             // The text is pinned (PnBReportSaveAs.al:387), and the code (:749-750, :755-756 PW_SecondSaveAs_LastErrorCode).
-            self.last_error = running::already_run_error();
+            self.last_error = running::already_run_error().into();
             return Ok(Some(Value::Boolean(false)));
         }
         if tried {

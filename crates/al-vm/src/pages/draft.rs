@@ -106,7 +106,7 @@ impl Session {
                     (Err(Signal::Error(e)), Some("onnewrecord")) => {
                         self.swallowed_trigger_error(st, "OnNewRecord", "New()", &e, writes)?;
                         // What GetLastErrorText reads after the swallowed error is not pinned.
-                        self.last_error = al_builtins::native::unpinned_error();
+                        self.last_error = al_builtins::native::unpinned_error().into();
                         Ok(Value::Null)
                     }
                     (r, _) => {
