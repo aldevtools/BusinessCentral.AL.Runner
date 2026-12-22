@@ -86,10 +86,11 @@ You write tests that only **observe**, run them once on the container, and a scr
 
 1. **Draft** a small standalone extension in `$DRAFTS/<topic>/`: its own `app.json` (own id; `idRanges` cover your object ids and 69160-69163), Microsoft dependencies only, no corpus fixtures. Add the observing form of the helper: run `python3 tools/corpus-writer/obsmode.py on`, copy `$CORPUS/tests/al-language/_fixtures/ProbeObserver.Codeunit.al` into the app, then run `obsmode.py off`. Every test ends with `Observer.Finish();` and records facts with the helper `"Probe Observer"` (codeunit 69160, in `corpus:"Probe Observer"`):
    ```al
+   var
+       Observer: Codeunit "Probe Observer"; // global: a `_More` test reads the rest of a cut observation from it
+
    [Test]
    procedure Label_Split_OneSeparator()
-   var
-       Observer: Codeunit "Probe Observer";
    begin
        Observer.Observe('parts', Format(MyLabel.Split(',').Count()));   // a fact: name and value (Text)
        asserterror SomethingThatShouldFail();

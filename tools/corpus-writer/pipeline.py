@@ -42,12 +42,14 @@ for rnd in range(10):
         for f in files:
             t = open(f).read()
             if 'procedure %s(' % name in t and re.search(r'(?m)^codeunit %s ' % cu, t) and t.index('codeunit %s ' % cu) < t.index('procedure %s(' % name):
-                t = re.sub(r"\n    \[Test\]\n    procedure %s_More\d+\(\)\n    var\n        Observer: Codeunit \"Probe Observer\";\n    begin\n        Observer.More\(\);\n    end;\n" % re.escape(name), "\n", t)
+                t = re.sub(r"\n    \[Test\]\n    procedure %s_More\d+\(\)\n(?:    var\n        Observer: Codeunit \"Probe Observer\";\n)?    begin\n        Observer.More\(\);\n    end;\n" % re.escape(name), "\n", t)
                 open(f, 'w').write(t)
                 subprocess.check_call(['python3', TOOLS + '/addmore.py', f, name, str(want + 3)])
                 break
-print(subprocess.run(['python3', TOOLS + '/convert.py', obs, '-'] + files, capture_output=True, text=True).stdout)
+conv = subprocess.run(['python3', TOOLS + '/convert.py', obs, '-'] + files, capture_output=True, text=True)
+print(conv.stdout)
 subprocess.check_call(['python3', TOOLS + '/obsmode.py', 'off'])
+if conv.returncode: sys.exit(conv.stderr)
 print(subprocess.run(['python3', TOOLS + '/dropempty.py'] + files, capture_output=True, text=True).stdout)
 ver = run('verify')
 bad = []
