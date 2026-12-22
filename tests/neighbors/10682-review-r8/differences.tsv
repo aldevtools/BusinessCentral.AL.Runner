@@ -3,10 +3,15 @@ NB R8 Across Methods::B_View_NoClear	REFUSED an unlinked part read on a host tha
 NB R8 Across Methods::C_View_Cleared	REFUSED an unlinked part read on a host that shows no row after an earlier open of it that was not served is not measured
 NB R8 Across Methods Stored::B_View_Cleared	REFUSED an unlinked part read on a host that shows no row after an earlier open of it that was not served is not measured
 NB R8 Other Host::B_View_Cleared	REFUSED an unlinked part read on a host that shows no row after an earlier open of it that was not served is not measured
-NB R8 Between Then Close::ServedFilterThenOtherThenClose	REFUSED an unlinked part read on a host that shows no row after an earlier open of it that was not served is not measured
+NB R8 Between Then Close::ServedFilterThenOtherThenClose	REFUSED a test call after an unlinked part read on a host that shows no row is not measured
 NB R8 Between Then Filter::ServedThenOtherThenFilter	REFUSED an unlinked part read on a host that shows no row after an earlier open of it that was not served is not measured
 NB R8 Control::ServedFilterClose	ASSUMED no-row-host-unlinked-part-any-open,no-row-host-unlinked-part-calls,no-row-host-unlinked-part-close-kinds,no-row-host-unlinked-part-reads,unlinked-part-filter-lands-at-start (corpus PR 2231, merged as 27139c2, not pinned: NoRowHostClosePartKinds.al:2924)
 NB R8 Quiet Then First::ServedThenQuietThenFirst	REFUSED an unlinked part read on a host that shows no row after an earlier open of it that was not served is not measured
 NB R8 Quiet Then Filter::ServedThenQuietThenFilter	REFUSED an unlinked part read on a host that shows no row after an earlier open of it that was not served is not measured
 NB R8 Quiet Then Reads::ServedThenQuietThenReads	ASSUMED no-row-host-unlinked-part-any-open,no-row-host-unlinked-part-reads (the served open; reads and the end of the test stay as measured there)
 NB R8 Quiet Then Reopen::ClosedThenQuietThenOpenEdit	ASSUMED no-row-host-unlinked-part-any-open,no-row-host-unlinked-part-calls,no-row-host-unlinked-part-reads (the served open and its Close; the OpenEdit after it is main's)
+NB R8 Quiet Then Close::ServedThenQuietThenClose	ASSUMED no-row-host-unlinked-part-any-open,no-row-host-unlinked-part-calls,no-row-host-unlinked-part-reads (the served open and its Close, which reads nothing)
+NB R8 Quiet Then OK::ServedThenQuietThenOK	ASSUMED no-row-host-unlinked-part-any-open,no-row-host-unlinked-part-calls,no-row-host-unlinked-part-reads (the served open and its OK, which reads nothing)
+NB R8 Quiet Then HostFilter::ServedThenQuietThenHostFilter	ASSUMED no-row-host-unlinked-part-any-open,no-row-host-unlinked-part-calls,no-row-host-unlinked-part-reads,unlinked-part-filter-lands-at-start (the served open and the host's filter, at which the part reads nothing)
+NB R8 Read Order::ServedThenReadsOrder	ASSUMED no-row-host-unlinked-part-any-open,no-row-host-unlinked-part-reads (the served open; reading the order runs no page code)
+NB R8 Quiet Filter Close::ServedFilterThenQuietThenClose	REFUSED an unlinked part read on a host that shows no row after an earlier open of it that was not served is not measured

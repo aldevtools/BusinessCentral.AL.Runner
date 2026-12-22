@@ -76,8 +76,8 @@
 //! the end of the test read the part as PR 2182 measures; after other calls they keep main's path, reading nothing,
 //! until the Close after those calls is measured on its part (owner's decision of 2026-12-13:
 //! no new refusal of a shape main runs). The exception to all of the above: once an open marks the log the host was served
-//! on, every test call on the open host that does more than read is refused (`refuse_marked_since_open`); the reads the end of
-//! the test makes still run, as BC makes them. Entry points: `Session::unlinked_part_reads` and
+//! on, what would run its part code is refused (`refuse_marked_since_open`): a call on the part that does more than read, a
+//! landing, and the host's Close or OK when it reads the part. The reads the end of the test makes still run, as BC makes them. Entry points: `Session::unlinked_part_reads` and
 //! `Session::note_unserved_open` (by `page_first_row_from`), `Session::unlinked_part_view_lands_at_start` (by `filter_changed`),
 //! `Session::unlinked_part_keeps_at_host_filter` (by `sync_part`), `Session::unlinked_part_previous_at_open` (by
 //! `end_move_without_read`), `Session::unlinked_parts_read_at_close` (by `close_with`), `Session::unlinked_parts_read_at_test_end`
@@ -552,7 +552,7 @@ const NOT_MEASURED_AFTER: &str =
 /// (`call_only_reads`), the calls of the kind's `then` (`OPEN_ENDS` when none are measured), the host's Close or OK after
 /// any start of them, while the calls tell what the part shows (a write to the store between two calls ends that), and
 /// an open after a Close. Every other call on the host, and on the part, is refused (review of al-runner PR 10724), and, once
-/// an open marks the served log, all that do more than read (`refuse_marked_since_open`).
+/// an open marks the served log, what would run the part's code (`refuse_marked_since_open`).
 const AFTER_SERVED_OPEN: PinnedEnd = PinnedEnd {
     reason: NOT_MEASURED_AFTER,
     reads: Reads::Any,
@@ -1030,6 +1030,10 @@ impl Session {
                 .as_ref()
                 .is_some_and(|k| !Self::same_key(k, &shown));
             if part.borrow().cursor == Cursor::Row && read_last_elsewhere {
+                // The host's Close or OK reads into the log here; the end of a test cannot be refused, and BC reads there too.
+                if !test_end {
+                    self.refuse_marked_since_open(host)?;
+                }
                 self.page_trigger(&part, "onaftergetrecord", vec![])?;
             }
         }
@@ -1067,7 +1071,7 @@ impl Session {
     }
 
     /// Whether `host` took `AFTER_SERVED_OPEN` at a served open on no row.
-    fn after_served_open(host: &St) -> bool {
+    pub(in crate::pages) fn after_served_open(host: &St) -> bool {
         host.borrow().pinned_end.is_some_and(|e| e.reason == NOT_MEASURED_AFTER)
     }
 
@@ -1149,8 +1153,8 @@ impl Session {
                 // entries, cleared since or not (nothing tells a Clear apart from a log that was already empty): BC's log
                 // holds both opens (corpus PR 2187, NoRowHostPartLogs.al:1522: the OneRow open logs
                 // F:=>=Yes;R:R1;N:1=0;N:-1=0; before the FirstRow open's full read), so it is refused (hard rule 4). So is
-                // a later landing after such an open.
-                if no_row && self.unserved_before(log) {
+                // a later landing after such an open, but for the host's filter, at which the part reads nothing.
+                if no_row && landing != Landing::HostFilter && self.unserved_before(log) {
                     return unsupported(UNSERVED_BEFORE);
                 }
                 if landing == Landing::Open {

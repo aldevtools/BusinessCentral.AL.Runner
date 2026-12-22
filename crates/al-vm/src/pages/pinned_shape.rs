@@ -271,8 +271,9 @@ impl Session {
         control: Option<&ControlTarget>,
     ) -> Result<(), Signal> {
         let (root, part) = Self::tree_root(st);
-        // A marked log refuses the calls that can run part code; one that only reads cannot reach the log.
-        if call.is_some_and(|c| !Self::call_only_reads(c)) {
+        // A marked log refuses a call on the served part that does more than read. The host's calls run no part code, but
+        // for a Close or OK that reads the part, refused there (`unlinked_parts_read_at_end`).
+        if part.is_some() && call.is_some_and(|c| !Self::call_only_reads(c)) {
             self.refuse_marked_since_open(&root)?;
         }
         let Some(end) = root.borrow().pinned_end else {
@@ -452,6 +453,10 @@ impl Session {
             return None;
         }
         let m = method.method();
+        // Reading the filter's order runs no page code: after a served open on no row it is no call to the refusals.
+        if m == PageMethod::Ascending && args == 0 && Self::after_served_open(&Self::tree_root(st).0) {
+            return None;
+        }
         let call = match (control, m) {
             (None, _) => TestCall::Page(m),
             (Some(_), PageMethod::Value) if args == 0 => TestCall::Read,

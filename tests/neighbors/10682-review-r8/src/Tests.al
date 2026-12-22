@@ -284,3 +284,123 @@ codeunit 80659 "NB R8 Quiet Then Reads"
         if H.Lines.NoCtl.Value() = '' then;
     end;
 }
+
+// Nor the host's Close, OK and filter, which run no part code here.
+
+codeunit 80660 "NB R8 Quiet Then Close"
+{
+    Subtype = Test;
+    TestIsolation = Codeunit;
+
+    var
+        Log: Codeunit "NB NRH Log";
+
+    [Test]
+    procedure ServedThenQuietThenClose()
+    var
+        Row: Record "NB NRH Row";
+        H: TestPage "NB NRH Card Host Stored";
+        Other: TestPage "NB NRH Host OnOpen Stored";
+    begin
+        Log.InsertRows(Row);
+        Log.Clear();
+        H.OpenView();
+        Other.OpenView();
+        H.Close();
+    end;
+}
+
+codeunit 80661 "NB R8 Quiet Then OK"
+{
+    Subtype = Test;
+    TestIsolation = Codeunit;
+
+    var
+        Log: Codeunit "NB NRH Log";
+
+    [Test]
+    procedure ServedThenQuietThenOK()
+    var
+        Row: Record "NB NRH Row";
+        H: TestPage "NB NRH Card Host Stored";
+        Other: TestPage "NB NRH Host OnOpen Stored";
+    begin
+        Log.InsertRows(Row);
+        Log.Clear();
+        H.OpenView();
+        Other.OpenView();
+        H.OK().Invoke();
+    end;
+}
+
+codeunit 80662 "NB R8 Quiet Then HostFilter"
+{
+    Subtype = Test;
+    TestIsolation = Codeunit;
+
+    var
+        Log: Codeunit "NB NRH Log";
+
+    [Test]
+    procedure ServedThenQuietThenHostFilter()
+    var
+        Row: Record "NB NRH Row";
+        H: TestPage "NB NRH Card Host No Row";
+        Other: TestPage "NB NRH Host OnOpen Stored";
+    begin
+        Log.InsertRows(Row);
+        Log.Clear();
+        H.OpenView();
+        Other.OpenView();
+        H.Filter.SetFilter("No.", 'R1');
+    end;
+}
+
+// Reading the part's order is a read: it runs no page code.
+
+codeunit 80663 "NB R8 Read Order"
+{
+    Subtype = Test;
+    TestIsolation = Codeunit;
+
+    var
+        Log: Codeunit "NB NRH Log";
+
+    [Test]
+    procedure ServedThenReadsOrder()
+    var
+        Row: Record "NB NRH Row";
+        H: TestPage "NB NRH Card Host Stored";
+        Other: TestPage "NB NRH Host OnOpen Stored";
+    begin
+        Log.InsertRows(Row);
+        Log.Clear();
+        H.OpenView();
+        if H.Lines.Filter.Ascending() then;
+        if H.Filter.Ascending() then;
+    end;
+}
+
+// Control: a Close that reads the part after such an open is refused.
+codeunit 80664 "NB R8 Quiet Filter Close"
+{
+    Subtype = Test;
+    TestIsolation = Codeunit;
+
+    var
+        Log: Codeunit "NB NRH Log";
+
+    [Test]
+    procedure ServedFilterThenQuietThenClose()
+    var
+        H: TestPage "NB NRH Card Host No Row";
+        Other: TestPage "NB NRH Host OnOpen Stored";
+    begin
+        Log.Clear();
+        H.OpenView();
+        H.Lines.Filter.SetFilter("No.", 'R2..R3');
+        Other.OpenView();
+        H.Close();
+        Error('not refused');
+    end;
+}
