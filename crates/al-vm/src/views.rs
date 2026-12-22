@@ -12,6 +12,8 @@
 //! `view_clauses`. `get_filters_order`: the order of a FlowField filter and a FlowFilter filter in
 //! GetFilters, RecordRef.GetFilters and a Find error text (the one shape
 //! corpus:"BVV By Value View Tests"/ByValue_FlowFieldFilter_Codeunit pins; every shape outside it refuses).
+//! `culture_filters_measured`, `culture_view_text_measured`: the one `>` filter on a Decimal field a session culture
+//! serves in GetView, GetFilters, CopyFilter and SetView (assumption `session-culture-de-view-text`).
 
 use crate::Session;
 use al_builtins::describe::Describe;
@@ -234,6 +236,16 @@ impl Session {
                 self.global_language()
             ));
         }
+        // A view in a session culture writes a Decimal with a point, while `GetFilter` and `GetFilters` read the
+        // culture text (`FILTER(>20.5)` in the view, `>20,5` in `GetFilter`; measured 2026-12-09, assumption
+        // `session-culture-de-view-text`).
+        if iso
+            && self.session_culture.is_some()
+            && let Value::Decimal(d) = v
+        {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SessionCultureDeViewText);
+            return Ok(d.to_string());
+        }
         let text = self.message_value(v)?;
         // A value that is only blank space is shown in single quotes (corpus
         // corpus:"Probe Record Texts"/Record_GetView_And_GetFilters_Texts, the blank
@@ -395,6 +407,150 @@ impl Session {
             .collect();
         v.sort_by_key(|f| f.field);
         v
+    }
+
+    /// Whether a filter on a field of type `ty` is within the one culture cell the view methods serve (assumption
+    /// `session-culture-de-view-text`, a real de-DE session on 2026-12-09): a field whose filter text no culture changes
+    /// (Text, Code, Guid, Option, Integer, BigInteger), a Decimal field, whose value a view writes with a point
+    /// (`FILTER(>20.5)`) while `GetFilter` and `GetFilters` read the culture text (`>20,5`), and a Boolean field in
+    /// the measured session language 1031 (measured 2026-12-09: `Ja`/`Nein` in German). An Enum filter refuses in
+    /// every culture (the caption-first reader is unmeasured in a culture session).
+    pub(crate) fn culture_type_measured(culture: &str, ty: &RtType, language: i32) -> bool {
+        match ty {
+            RtType::Text(_)
+            | RtType::Code(_)
+            | RtType::Guid
+            | RtType::Option(_)
+            | RtType::Integer
+            | RtType::BigInteger
+            | RtType::Decimal => true,
+            RtType::Boolean => al_builtins::culture::boolean_filter_language_measured(culture, language),
+            _ => false,
+        }
+    }
+
+    /// Whether a filter on field `pos` is within the view cell: [`Self::culture_type_measured`].
+    fn culture_filter_text_measured(culture: &str, t: &TableDef, pos: usize, language: i32) -> bool {
+        t.fields
+            .get(pos)
+            .is_some_and(|f| Self::culture_type_measured(culture, &f.ty, language))
+    }
+
+    /// Whether the current filter group holds only filters [`Self::culture_filter_text_measured`] serves: the shape
+    /// `GetView` and `GetFilters` read in a session culture. A filter on another field type refuses.
+    pub(crate) fn culture_filters_measured(rec: &Rec, t: &TableDef, culture: &str, language: i32) -> bool {
+        Self::filters_in_field_order(rec)
+            .iter()
+            .all(|f| Self::culture_filter_text_measured(culture, t, f.field, language))
+    }
+
+    /// Whether a filter on field `pos` is served when a copy writes no text of its own (`CopyFilters`, `SetRecFilter`):
+    /// a type whose filter text a culture cell serves, the Decimal and Date texts measured (assumption
+    /// `session-culture-de-filter-texts`). A DateTime, Time, Enum or other type refuses; a Boolean word is served only
+    /// in the measured session language 1031.
+    pub(crate) fn culture_copy_field_measured(t: &TableDef, pos: usize, culture: &str, language: i32) -> bool {
+        t.fields.get(pos).is_some_and(|f| match f.ty {
+            RtType::Date => true,
+            _ => Self::culture_type_measured(culture, &f.ty, language),
+        })
+    }
+
+    /// Whether every filter `src` holds, in every group as `CopyFilters` copies them, is on a field
+    /// [`Self::culture_copy_field_measured`] serves.
+    pub(crate) fn culture_copied_filters_measured(src: &Rec, t: &TableDef, culture: &str, language: i32) -> bool {
+        src.borrow()
+            .filters
+            .iter()
+            .all(|f| Self::culture_copy_field_measured(t, f.field, culture, language))
+    }
+
+    /// Whether a filter `src` holds in any group lies on an Enum field.
+    pub(crate) fn culture_copied_filters_enum(src: &Rec, t: &TableDef) -> bool {
+        src.borrow()
+            .filters
+            .iter()
+            .any(|f| t.fields.get(f.field).is_some_and(|f| matches!(f.ty, RtType::Enum(_))))
+    }
+
+    /// Whether the fields `SetRecFilter` filters (the primary key's fields and the current key's) are all served by
+    /// [`Self::culture_copy_field_measured`].
+    pub(crate) fn culture_rec_filter_fields_measured(rec: &Rec, t: &TableDef, culture: &str, language: i32) -> bool {
+        let current = rec.borrow().key;
+        t.keys[0]
+            .iter()
+            .chain(t.keys.get(current).into_iter().flatten())
+            .all(|&p| Self::culture_copy_field_measured(t, p, culture, language))
+    }
+
+    /// Whether a key field `SetRecFilter` filters (the primary key's or the current key's) is an Enum field.
+    pub(crate) fn culture_rec_filter_enum(rec: &Rec, t: &TableDef) -> bool {
+        let current = rec.borrow().key;
+        t.keys[0]
+            .iter()
+            .chain(t.keys.get(current).into_iter().flatten())
+            .any(|&p| t.fields.get(p).is_some_and(|f| matches!(f.ty, RtType::Enum(_))))
+    }
+
+    /// Whether `CopyFilter` from field `from` of `t` to field `to` of `dt` is within a culture cell: both field types
+    /// are served by [`Self::culture_type_measured`]. A filter on another field of the source is not copied and does
+    /// not refuse the copy.
+    pub(crate) fn culture_copy_filter_measured(
+        t: &TableDef,
+        from: usize,
+        dt: &TableDef,
+        to: usize,
+        culture: &str,
+        language: i32,
+    ) -> bool {
+        t.fields
+            .get(from)
+            .is_some_and(|f| Self::culture_type_measured(culture, &f.ty, language))
+            && dt
+                .fields
+                .get(to)
+                .is_some_and(|f| Self::culture_type_measured(culture, &f.ty, language))
+    }
+
+    /// Whether `view` holds only filter text a session culture serves: a field [`Self::culture_filter_text_measured`]
+    /// serves, with a Decimal's FILTER values in the point text the view writes (a comma there refuses). VERSION,
+    /// SORTING and ORDER are the en-US view writer's own text and are left to `set_view_in`; any other view part
+    /// refuses.
+    pub(crate) fn culture_view_text_measured(&self, t: &TableDef, view: &str) -> bool {
+        let Some(culture) = self.session_culture else {
+            return false;
+        };
+        let Some(parts) = view_parts(view) else { return false };
+        for (word, inner) in parts {
+            match word.as_str() {
+                "VERSION" | "SORTING" | "ORDER" => {}
+                "WHERE" => {
+                    for item in split_top(inner, ',') {
+                        let Some((field, cond)) = item.split_once('=') else {
+                            return false;
+                        };
+                        let Ok(pos) = self.view_field(t, field.trim()) else {
+                            return false;
+                        };
+                        if !Self::culture_filter_text_measured(culture, t, pos, self.global_language()) {
+                            return false;
+                        }
+                        let Some(open) = cond.find('(') else { return false };
+                        let Some((value, tail)) = balanced(&cond[open..]) else {
+                            return false;
+                        };
+                        if !tail.trim().is_empty() {
+                            return false;
+                        }
+                        // A Decimal filter value is the invariant point text a view writes; the culture's comma refuses.
+                        if matches!(t.fields[pos].ty, RtType::Decimal) && value.contains(',') {
+                            return false;
+                        }
+                    }
+                }
+                _ => return false,
+            }
+        }
+        true
     }
 
     /// The end of `CopyFilter(FromField, Target.ToField)`: `copied` (already moved to the target's group) replace the target field's
@@ -805,7 +961,11 @@ impl Session {
                         };
                         // A Date text reads as SetFilter reads it in the session's language: `010120..` is 01/01/20..
                         // (corpus:"LT W Pt Observe"/Filter_View).
-                        let date_ctx = self.date_filter_context_for(value);
+                        // A view writes a Decimal with the invariant point (measured 2026-12-09), whatever the culture.
+                        let date_ctx = al_builtins::filter::DateFilterContext {
+                            view_text: true,
+                            ..self.date_filter_context_for(value)
+                        };
                         let expr = match empty {
                             Some(e) => e,
                             None => {
@@ -1426,5 +1586,554 @@ mod tests {
             property_view("sorting(\"No.\") order(descending)"),
             "sorting(\"No.\") order(descending)"
         );
+    }
+
+    /// The view cell a real de-DE session measured on 2026-12-09 (assumption `session-culture-de-view-text`): a view
+    /// writes a Decimal with a point (`WHERE(Dec=FILTER(>20.5))`) while `GetFilter` and `GetFilters` write the culture
+    /// text (`>20,5`, `Dec: >20,5`), and a filter text reads the culture's number form (`SetFilter('>20,5')` is 20.5).
+    /// The customer's path (`RecordRef.GetTable` of the record handed over as a Variant, `Field(n).SetFilter('>20,5')`,
+    /// `GetView`, `SetView` of that text, `GetFilter`) is the round-trip case; a view text whose Decimal value is the
+    /// culture's comma, and a view of a DateTime filter, refuse.
+    #[test]
+    fn a_session_culture_serves_the_view_text_of_a_decimal_filter() {
+        use crate::Session;
+        use al_builtins::native::Signal;
+        use al_builtins::value::Value;
+        let l = al_testkit::compile(
+            "table 50100 DecView {
+                 fields {
+                     field(1; Cell; Integer) { }
+                     field(2; Code3; Code[20]) { }
+                     field(3; Dec; Decimal) { }
+                     field(4; Dec2; Decimal) { }
+                     field(5; Flag; Boolean) { }
+                     field(6; Changed; DateTime) { }
+                 }
+                 keys { key(PK; Cell) { } }
+             }
+             codeunit 50101 Probe {
+                 procedure View(): Text
+                 var R: Record DecView;
+                 begin
+                     R.SetView('VERSION(1) SORTING(Cell) WHERE(Dec=FILTER(>20.5))');
+                     exit(R.GetView());
+                 end;
+                 procedure FilterText(): Text
+                 var R: Record DecView;
+                 begin
+                     R.SetView('VERSION(1) SORTING(Cell) WHERE(Dec=FILTER(>20.5))');
+                     exit(R.GetFilter(Dec));
+                 end;
+                 procedure FilterList(): Text
+                 var R: Record DecView;
+                 begin
+                     R.SetView('VERSION(1) SORTING(Cell) WHERE(Dec=FILTER(>20.5))');
+                     exit(R.GetFilters());
+                 end;
+                 procedure Copied(): Text
+                 var R: Record DecView;
+                     T: Record DecView;
+                 begin
+                     R.SetView('VERSION(1) SORTING(Cell) WHERE(Dec=FILTER(>20.5))');
+                     R.CopyFilter(Dec, T.Dec2);
+                     exit(T.GetFilter(Dec2));
+                 end;
+                 procedure RefView(): Text
+                 var RR: RecordRef;
+                 begin
+                     RR.Open(Database::DecView);
+                     RR.SetView('VERSION(1) SORTING(Cell) WHERE(Dec=FILTER(>20.5))');
+                     exit(RR.GetView());
+                 end;
+                 procedure Customer(): Text
+                 var R: Record DecView;
+                     RR: RecordRef;
+                 begin
+                     RR.GetTable(R);
+                     RR.Field(3).SetFilter('>20,5');
+                     exit(RR.GetView());
+                 end;
+                 procedure CustomerFilters(): Text
+                 var R: Record DecView;
+                     RR: RecordRef;
+                 begin
+                     RR.GetTable(R);
+                     RR.Field(3).SetFilter('>20,5');
+                     RR.Field(2).SetFilter('BAUM|NICHTBAUM');
+                     exit(RR.GetView());
+                 end;
+                 procedure CustomerRoundTrip(): Text
+                 var R: Record DecView;
+                     RR: RecordRef;
+                 begin
+                     RR.GetTable(R);
+                     RR.Field(3).SetFilter('>20,5');
+                     R.SetView(RR.GetView());
+                     exit(R.GetFilter(Dec));
+                 end;
+                 procedure RangeView(): Text
+                 var R: Record DecView;
+                 begin
+                     R.SetFilter(Dec, '20,5..30');
+                     exit(R.GetView());
+                 end;
+                 procedure CommaView(): Text
+                 var R: Record DecView;
+                 begin
+                     R.SetView('VERSION(1) SORTING(Cell) WHERE(Dec=FILTER(>20,5))');
+                     exit(R.GetView());
+                 end;
+                 procedure DateTimeView(): Text
+                 var R: Record DecView;
+                 begin
+                     R.SetView('VERSION(1) SORTING(Cell) WHERE(Changed=FILTER(2024-01-01T12:00:00Z))');
+                     exit(R.GetView());
+                 end;
+             }",
+        );
+        let mut s = Session::new(crate::Engine::new(l.program.clone(), al_testkit::blocked(&l)));
+        s.session_culture = Some("de-DE");
+        s.set_language(1031);
+        let probe = (s.engine.program.objects.iter())
+            .position(|o| o.name == "Probe")
+            .expect("Probe");
+        let call = |s: &mut Session, routine: usize| {
+            let inst = s.codeunit_instance(probe);
+            s.call(probe, routine, inst, vec![])
+        };
+        let text = |s: &mut Session, routine: usize| match call(s, routine).expect("call").0 {
+            Value::Text(t) => t.as_str().to_string(),
+            other => panic!("{other:?}"),
+        };
+        let refused = |s: &mut Session, routine: usize| match call(s, routine).expect_err("refused") {
+            Signal::Unsupported(r) => r.reason().to_string(),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(text(&mut s, 0), "VERSION(1) SORTING(Cell) WHERE(Dec=FILTER(>20.5))");
+        assert_eq!(text(&mut s, 1), ">20,5");
+        assert_eq!(text(&mut s, 2), "Dec: >20,5");
+        assert_eq!(text(&mut s, 3), ">20,5");
+        assert_eq!(text(&mut s, 4), "VERSION(1) SORTING(Cell) WHERE(Dec=FILTER(>20.5))");
+        assert_eq!(text(&mut s, 5), "VERSION(1) SORTING(Cell) WHERE(Dec=FILTER(>20.5))");
+        assert_eq!(
+            text(&mut s, 6),
+            "VERSION(1) SORTING(Cell) WHERE(Code3=FILTER(BAUM|NICHTBAUM),Dec=FILTER(>20.5))"
+        );
+        assert_eq!(text(&mut s, 7), ">20,5");
+        assert_eq!(text(&mut s, 8), "VERSION(1) SORTING(Cell) WHERE(Dec=FILTER(20.5..30))");
+        for routine in 9..11 {
+            let reason = refused(&mut s, routine);
+            assert!(
+                reason.contains("a filter text in session culture de-DE"),
+                "routine {routine}: {reason}"
+            );
+        }
+    }
+
+    /// A wholesale filter copy writes no text of its own, so `CopyFilters` and `SetRecFilter` serve a copy whose filters
+    /// are on field types a culture cell serves (measured 2026-12-09; the No Series setup copies a Date and a Code
+    /// filter); a DateTime filter refuses.
+    #[test]
+    fn a_session_culture_serves_a_copied_filter_of_served_field_types() {
+        use crate::Session;
+        use al_builtins::native::Signal;
+        use al_builtins::value::Value;
+        let l = al_testkit::compile(
+            "table 50100 NSLine {
+                 fields {
+                     field(1; SeriesCode; Code[20]) { }
+                     field(2; StartingDate; Date) { }
+                     field(3; Changed; DateTime) { }
+                 }
+                 keys { key(PK; SeriesCode, StartingDate) { } }
+             }
+             codeunit 50101 Probe {
+                 procedure Copied(): Text
+                 var R: Record NSLine;
+                     T: Record NSLine;
+                 begin
+                     R.SetRange(StartingDate, 20240101D);
+                     R.SetRange(SeriesCode, 'BAUM');
+                     T.CopyFilters(R);
+                     exit(T.GetFilter(StartingDate) + '|' + T.GetFilter(SeriesCode));
+                 end;
+                 procedure KeyFiltered(): Text
+                 var T: Record NSLine;
+                 begin
+                     T.SeriesCode := 'BAUM';
+                     T.StartingDate := 20240101D;
+                     T.SetRecFilter();
+                     exit(T.GetFilter(StartingDate) + '|' + T.GetFilter(SeriesCode));
+                 end;
+                 procedure DateTimeCopied(): Text
+                 var R: Record NSLine;
+                     T: Record NSLine;
+                 begin
+                     R.SetRange(Changed, CreateDateTime(20240101D, 120000T));
+                     T.CopyFilters(R);
+                     exit('');
+                 end;
+             }",
+        );
+        let mut s = Session::new(crate::Engine::new(l.program.clone(), al_testkit::blocked(&l)));
+        s.session_culture = Some("de-DE");
+        s.set_language(1031);
+        let probe = (s.engine.program.objects.iter())
+            .position(|o| o.name == "Probe")
+            .expect("Probe");
+        let call = |s: &mut Session, routine: usize| {
+            let inst = s.codeunit_instance(probe);
+            s.call(probe, routine, inst, vec![])
+        };
+        let text = |s: &mut Session, routine: usize| match call(s, routine).expect("call").0 {
+            Value::Text(t) => t.as_str().to_string(),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(text(&mut s, 0), "01.01.24|BAUM");
+        assert_eq!(text(&mut s, 1), "01.01.24|BAUM");
+        match call(&mut s, 2) {
+            Err(Signal::Unsupported(r)) => {
+                assert!(
+                    r.reason().contains("a filter text in session culture de-DE"),
+                    "{}",
+                    r.reason()
+                );
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// The measured Boolean filter cells of a real de-DE session on 2026-12-09 (assumption
+    /// `session-culture-de-boolean-filters`): the filter text is the session language's word (`Ja`/`Nein`), also in
+    /// `GetFilters`, a view and a copy; a word the language does not accept keeps the pinned invalid-Boolean error.
+    #[test]
+    fn a_session_culture_serves_the_boolean_filter_word() {
+        use crate::Session;
+        use al_builtins::native::Signal;
+        use al_builtins::value::Value;
+        let l = al_testkit::compile(
+            "table 50100 BoolFilter {
+                 fields { field(1; K; Integer) { } field(2; Ok; Boolean) { } }
+                 keys { key(PK; K) { } }
+             }
+             codeunit 50101 Probe {
+                 procedure FilterWord(): Text
+                 var R: Record BoolFilter;
+                 begin
+                     R.SetFilter(Ok, 'Ja');
+                     exit(R.GetFilter(Ok));
+                 end;
+                 procedure RangeWord(): Text
+                 var R: Record BoolFilter;
+                 begin
+                     R.SetRange(Ok, true);
+                     exit(R.GetFilter(Ok));
+                 end;
+                 procedure NeinWord(): Text
+                 var R: Record BoolFilter;
+                 begin
+                     R.SetFilter(Ok, 'Nein');
+                     exit(R.GetFilter(Ok));
+                 end;
+                 procedure ListWord(): Text
+                 var R: Record BoolFilter;
+                 begin
+                     R.SetFilter(Ok, 'Ja');
+                     exit(R.GetFilters());
+                 end;
+                 procedure ViewWord(): Text
+                 var R: Record BoolFilter;
+                 begin
+                     R.SetFilter(Ok, 'Ja');
+                     exit(R.GetView());
+                 end;
+                 procedure ViewRoundTrip(): Text
+                 var R: Record BoolFilter;
+                 begin
+                     R.SetView('VERSION(1) SORTING(K) WHERE(Ok=FILTER(true))');
+                     exit(R.GetFilter(Ok));
+                 end;
+                 procedure CopiedWord(): Text
+                 var R: Record BoolFilter;
+                     T: Record BoolFilter;
+                 begin
+                     R.SetFilter(Ok, 'Ja');
+                     T.CopyFilters(R);
+                     exit(T.GetFilter(Ok));
+                 end;
+                 procedure ForeignWord(): Text
+                 var R: Record BoolFilter;
+                 begin
+                     R.SetFilter(Ok, 'Yes');
+                     exit(R.GetFilter(Ok));
+                 end;
+             }",
+        );
+        let mut s = Session::new(crate::Engine::new(l.program.clone(), al_testkit::blocked(&l)));
+        s.session_culture = Some("de-DE");
+        s.set_language(1031);
+        let probe = (s.engine.program.objects.iter())
+            .position(|o| o.name == "Probe")
+            .expect("Probe");
+        let call = |s: &mut Session, routine: usize| {
+            let inst = s.codeunit_instance(probe);
+            s.call(probe, routine, inst, vec![])
+        };
+        let text = |s: &mut Session, routine: usize| match call(s, routine).expect("call").0 {
+            Value::Text(t) => t.as_str().to_string(),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(text(&mut s, 0), "Ja");
+        assert_eq!(text(&mut s, 1), "Ja");
+        assert_eq!(text(&mut s, 2), "Nein");
+        assert_eq!(text(&mut s, 3), "Ok: Ja");
+        assert_eq!(text(&mut s, 4), "VERSION(1) SORTING(K) WHERE(Ok=FILTER(true))");
+        assert_eq!(text(&mut s, 5), "Ja");
+        assert_eq!(text(&mut s, 6), "Ja");
+        match call(&mut s, 7) {
+            Err(Signal::Error(e)) => assert!(
+                e.message.contains("kann nicht in Typ Boolean ausgewertet werden"),
+                "{}",
+                e.message
+            ),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// The Boolean filter cells were measured only in the de-DE session language 1031: a session that changed
+    /// GlobalLanguage to 1033 or 1036 refuses every Boolean filter route.
+    #[test]
+    fn a_session_culture_refuses_boolean_filters_after_a_language_change() {
+        use crate::Session;
+        use al_builtins::native::Signal;
+        let l = al_testkit::compile(
+            "table 50100 BoolLang {
+                 fields { field(1; K; Integer) { } field(2; Ok; Boolean) { } }
+                 keys { key(PK; K) { } }
+             }
+             codeunit 50101 Probe {
+                 procedure SetFilterYes(): Text
+                 var R: Record BoolLang;
+                 begin
+                     R.SetFilter(Ok, 'Yes');
+                     exit(R.GetFilter(Ok));
+                 end;
+                 procedure SetFilterOui(): Text
+                 var R: Record BoolLang;
+                 begin
+                     R.SetFilter(Ok, 'Oui');
+                     exit(R.GetFilter(Ok));
+                 end;
+                 procedure ListRange(): Text
+                 var R: Record BoolLang;
+                 begin
+                     R.SetRange(Ok, true);
+                     exit(R.GetFilters());
+                 end;
+                 procedure CopiedRange(): Text
+                 var R: Record BoolLang;
+                     T: Record BoolLang;
+                 begin
+                     R.SetRange(Ok, true);
+                     T.CopyFilters(R);
+                     exit(T.GetFilter(Ok));
+                 end;
+             }",
+        );
+        let mut s = Session::new(crate::Engine::new(l.program.clone(), al_testkit::blocked(&l)));
+        s.session_culture = Some("de-DE");
+        let probe = (s.engine.program.objects.iter())
+            .position(|o| o.name == "Probe")
+            .expect("Probe");
+        let call = |s: &mut Session, routine: usize| {
+            let inst = s.codeunit_instance(probe);
+            s.call(probe, routine, inst, vec![])
+        };
+        for language in [1033, 1036] {
+            s.set_language(language);
+            for routine in 0..4 {
+                let reason = match call(&mut s, routine) {
+                    Err(Signal::Unsupported(r)) => r.reason().to_string(),
+                    other => panic!("language {language} routine {routine}: {other:?}"),
+                };
+                assert!(
+                    reason.contains(&format!("language {language}")),
+                    "language {language} routine {routine}: {reason}"
+                );
+            }
+        }
+    }
+
+    /// CopyFilter copies one field, so an Enum filter on another field of the source does not refuse it; a refusal
+    /// of an Enum filter names the Enum field, for a typed Enum SetRange and an Enum primary key's SetRecFilter.
+    #[test]
+    fn a_session_culture_copy_filter_checks_only_the_copied_field() {
+        use crate::Session;
+        use al_builtins::filter::{FieldFilter, FilterExpr};
+        use al_builtins::native::Signal;
+        use al_builtins::record_op::RecordOp;
+        use al_builtins::value::{RtType, Value};
+        let l = al_testkit::compile(
+            "enum 50102 Shade { value(0; Light) { } value(1; Dark) { } }
+             table 50100 CopyEnum {
+                 fields {
+                     field(1; K; Integer) { }
+                     field(2; Dec; Decimal) { }
+                     field(3; Dec2; Decimal) { }
+                     field(4; Kind; Enum Shade) { }
+                 }
+                 keys { key(PK; K) { } }
+             }
+             table 50101 EnumKey {
+                 fields { field(1; Kind; Enum Shade) { } field(2; No; Integer) { } }
+                 keys { key(PK; Kind) { } }
+             }",
+        );
+        let mut s = Session::new(crate::Engine::new(l.program.clone(), al_testkit::blocked(&l)));
+        s.session_culture = Some("de-DE");
+        s.set_language(1031);
+        let table = |name: &str| (l.program.objects.iter()).position(|o| o.name == name).expect(name) as u32;
+        let record = |s: &mut Session, name: &str| match s.default_value(&RtType::Record(table(name), false)) {
+            Value::Record(r) => r,
+            other => panic!("{other:?}"),
+        };
+        let src = record(&mut s, "CopyEnum");
+        let dst = record(&mut s, "CopyEnum");
+        src.borrow_mut().filters.push(FieldFilter {
+            lang: 1031,
+            field: 3,
+            expr: FilterExpr::Eq(Value::Enum(0, 1)),
+            group: 0,
+            typed_equal_ends: false,
+        });
+        let copy = [Value::Integer(1), Value::Record(dst), Value::Integer(2)];
+        assert!(s.culture_filter_refusal(RecordOp::CopyFilter, &src, &copy).is_none());
+        let range = [Value::Integer(3), Value::Enum(0, 1)];
+        let reason = match s.culture_filter_refusal(RecordOp::SetRange, &src, &range) {
+            Some(Signal::Unsupported(r)) => r.reason().to_string(),
+            other => panic!("{other:?}"),
+        };
+        assert!(reason.contains("Enum"), "{reason}");
+        let key = record(&mut s, "EnumKey");
+        let reason = match s.culture_filter_refusal(RecordOp::SetRecFilter, &key, &[]) {
+            Some(Signal::Unsupported(r)) => r.reason().to_string(),
+            other => panic!("{other:?}"),
+        };
+        assert!(reason.contains("Enum"), "{reason}");
+    }
+
+    /// A culture the culture owner measured no filter or view cell in refuses the culture-dependent filter and view
+    /// methods, naming the builtin and the culture (ADR-012 amendment 2026-12-08), and serves the field types whose text
+    /// no culture changes; en-US keeps its existing path.
+    #[test]
+    fn a_culture_without_a_measured_filter_cell_refuses_the_filter_texts() {
+        use crate::Session;
+        use al_builtins::native::Signal;
+        use al_builtins::value::Value;
+        let l = al_testkit::compile(
+            "table 50100 FrTexts {
+                 fields {
+                     field(1; K; Integer) { }
+                     field(2; Dec; Decimal) { }
+                     field(3; Day; Date) { }
+                     field(4; Txt; Text[20]) { }
+                 }
+                 keys { key(PK; K) { } }
+             }
+             codeunit 50101 Probe {
+                 procedure SetFilterDecimal(): Text
+                 var R: Record FrTexts;
+                 begin
+                     R.SetFilter(Dec, '>20.5');
+                     exit(R.GetFilter(Dec));
+                 end;
+                 procedure GetDecimal(): Text
+                 var R: Record FrTexts;
+                 begin
+                     exit(R.GetFilter(Dec));
+                 end;
+                 procedure SetRangeDate(): Text
+                 var R: Record FrTexts;
+                 begin
+                     R.SetRange(Day, 20240101D);
+                     exit(R.GetFilter(Day));
+                 end;
+                 procedure SetView(): Text
+                 var R: Record FrTexts;
+                 begin
+                     R.SetView('VERSION(1) SORTING(K) WHERE(Dec=FILTER(>20.5))');
+                     exit(R.GetView());
+                 end;
+                 procedure RefSetView(): Text
+                 var RR: RecordRef;
+                 begin
+                     RR.Open(Database::FrTexts);
+                     RR.SetView('VERSION(1) SORTING(K) WHERE(Dec=FILTER(>20.5))');
+                     exit(RR.GetView());
+                 end;
+                 procedure FieldSetFilter(): Text
+                 var RR: RecordRef;
+                 begin
+                     RR.Open(Database::FrTexts);
+                     RR.Field(2).SetFilter('>20.5');
+                     exit(RR.Field(2).GetFilter());
+                 end;
+                 procedure FieldGetFilter(): Text
+                 var RR: RecordRef;
+                 begin
+                     RR.Open(Database::FrTexts);
+                     exit(RR.Field(2).GetFilter());
+                 end;
+                 procedure IntegerFilter(): Text
+                 var R: Record FrTexts;
+                 begin
+                     R.SetFilter(K, '1|2');
+                     exit(R.GetFilter(K));
+                 end;
+                 procedure TextFilter(): Text
+                 var R: Record FrTexts;
+                 begin
+                     R.SetFilter(Txt, 'ABC|DEF');
+                     exit(R.GetFilter(Txt));
+                 end;
+             }",
+        );
+        let probe = |s: &Session| {
+            (s.engine.program.objects.iter())
+                .position(|o| o.name == "Probe")
+                .expect("Probe")
+        };
+        let call = |s: &mut Session, routine: usize| {
+            let p = probe(s);
+            let inst = s.codeunit_instance(p);
+            s.call(p, routine, inst, vec![])
+        };
+        let text = |s: &mut Session, routine: usize| match call(s, routine).expect("call").0 {
+            Value::Text(t) => t.as_str().to_string(),
+            other => panic!("{other:?}"),
+        };
+        // en-US: the existing path, unchanged.
+        let mut s = Session::new(crate::Engine::new(l.program.clone(), al_testkit::blocked(&l)));
+        assert_eq!(text(&mut s, 0), ">20.5");
+        assert_eq!(text(&mut s, 2), "01/01/24");
+        assert_eq!(text(&mut s, 3), "VERSION(1) SORTING(K) WHERE(Dec=FILTER(>20.5))");
+        assert_eq!(text(&mut s, 6), "");
+        // fr-FR: the culture-dependent cells refuse, naming the culture.
+        let mut s = Session::new(crate::Engine::new(l.program.clone(), al_testkit::blocked(&l)));
+        s.session_culture = Some("fr-FR");
+        s.set_language(1036);
+        for routine in 0..7 {
+            match call(&mut s, routine) {
+                Err(Signal::Unsupported(r)) => assert!(
+                    r.reason().contains("a filter text in session culture fr-FR"),
+                    "routine {routine}: {}",
+                    r.reason()
+                ),
+                other => panic!("routine {routine}: {other:?}"),
+            }
+        }
+        // An Integer and a Text filter text has no culture effect (measured in de-DE), so fr-FR serves it.
+        assert_eq!(text(&mut s, 7), "1|2");
+        assert_eq!(text(&mut s, 8), "ABC|DEF");
     }
 }

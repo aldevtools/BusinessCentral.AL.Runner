@@ -1095,6 +1095,9 @@ impl Session {
 
     pub(crate) fn recordref_op(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
         self.appended_key_ref_gate("RecordRef", method, lib)?;
+        if let Some(signal) = self.recordref_culture_refusal(method, lib, args) {
+            return Err(signal);
+        }
         // A RecordRef on a table whose filter group 1 holds an entry (`group1_sessions.rs`).
         let mut group1 = None;
         if self.global_group1.has_tables()
@@ -1135,6 +1138,51 @@ impl Session {
             }
         }
         r
+    }
+
+    /// The culture gate of a RecordRef's view and filter-list text, as on a Record (`ctx.rs` `culture_filter_refusal`):
+    /// the one filter shape a real de-DE session measured on 2026-12-09 is served (assumption
+    /// `session-culture-de-view-text`); every other one refuses.
+    fn recordref_culture_refusal(&self, method: &str, lib: &Lib, args: &[Value]) -> Option<Signal> {
+        if !matches!(method, "GetFilters" | "GetView" | "SetRecFilter" | "SetView") {
+            return None;
+        }
+        let culture = self.session_culture?;
+        let rec = match &*lib.borrow() {
+            LibraryValue::RecordRef(rec) => rec.clone(),
+            _ => return None,
+        };
+        // An unopened ref keeps its own error; the gate names no text.
+        let Ok(table) = self.table(&rec) else { return None };
+        if !al_builtins::culture::measured(al_builtins::culture::CultureBuiltin::FilterText, culture) {
+            return Some(al_builtins::culture::refusal(
+                al_builtins::culture::CultureBuiltin::FilterText,
+                culture,
+            ));
+        }
+        let language = self.global_language();
+        let measured = match method {
+            "GetFilters" | "GetView" => crate::Session::culture_filters_measured(&rec, &table, culture, language),
+            "SetRecFilter" => crate::Session::culture_rec_filter_fields_measured(&rec, &table, culture, language),
+            _ => args
+                .first()
+                .and_then(al_builtins::native::text_of)
+                .is_some_and(|view| self.culture_view_text_measured(&table, view.as_str())),
+        };
+        if measured {
+            match method {
+                "SetRecFilter" => {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SessionCultureDeFilterTexts)
+                }
+                _ => al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SessionCultureDeViewText),
+            }
+            return None;
+        }
+        let reason = match method {
+            "SetRecFilter" if crate::Session::culture_rec_filter_enum(&rec, &table) => "a filter on an Enum key field",
+            _ => "a filter text",
+        };
+        Some(al_builtins::culture::refusal_named(reason, culture))
     }
 
     fn recordref_op_inner(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
@@ -1719,6 +1767,9 @@ impl Session {
     /// FieldRef.SetRange or SetFilter (`method`) on the record `rec`: the record's method, with `setfilter_from_fieldref` set for
     /// a SetFilter during the call (`records/option_caption_filter.rs`) and cleared after it.
     fn fieldref_filter_op(&mut self, method: &str, rec: &Rec, a: &mut [Value]) -> Result<Value, Signal> {
+        if let Some(signal) = self.culture_filter_refusal(record_method(method), rec, a) {
+            return Err(signal);
+        }
         self.setfilter_from_fieldref = method == "SetFilter";
         let r = self.record_op_from_al(record_method(method), rec, a);
         self.setfilter_from_fieldref = false;
@@ -1896,7 +1947,14 @@ impl Session {
                 Ok(Value::Option(ord, m.into()))
             }
             "Relation" => self.field_relation(&rec, &t, pos).map(Value::Integer),
-            "GetFilter" => self.field_filter_text(&rec, pos).map(|s| Value::Text(s.into())),
+            "GetFilter" => {
+                if let Some(signal) =
+                    self.culture_filter_refusal(RecordOp::GetFilter, &rec, &[Value::Integer(pos as i32)])
+                {
+                    return Err(signal);
+                }
+                self.field_filter_text(&rec, pos).map(|s| Value::Text(s.into()))
+            }
             // corpus:"LT RfT Field Filters"/GetRangeMinMax (GetRangeMinMax); the rules are the Record ones.
             "GetRangeMin" | "GetRangeMax" => {
                 let op = if method == "GetRangeMin" {

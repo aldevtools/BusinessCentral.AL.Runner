@@ -1,0 +1,31 @@
+# No entry: this app runs the measured de-DE cells on the head. The main binary of the comparison does not
+# take `--culture`, so `tools/neighbor-diff.sh` cannot produce a main side for it; the app is the de-DE cell
+# app for the head and for a later main that carries the option.
+#
+# refused, not run, with the typed refusal (the session starts in German, GlobalLanguage 1031):
+#   NSCD Evaluate Today::Evaluate_Today_Text	Evaluate into a Date in session culture de-DE
+#
+# served, passing: NSCD Placeholder Integer::StrSubstNo_Integer, NSCD Placeholder Guid::StrSubstNo_Guid and
+# NSCD Placeholder Other Kinds::StrSubstNo_BigInteger_Char (measured 2026-12-12, the en-US text)
+# This app runs the measured de-DE cells on the head. The length of a format string is part of its cell (ADR-012
+# amendment 2026-12-08): the head refuses the length 10 the old code ignored.
+NSCD Format String Length 10::Format_String_Length_Ten	REFUSED Format with a format string in session culture de-DE
+#
+# Round 4: the Option gate serves only the measured cells (format 0, startup language 1031, a field without an
+# OptionCaption); these refuse:
+#   NSCD Option Eval::Option_Field_Direct_Format9	Evaluate into an Option in session culture de-DE
+#   NSCD Option Eval::Option_Field_PastEnd_Ordinal	Evaluate into an Option in session culture de-DE
+#   NSCD Option Eval::Option_Field_WithCaption	Evaluate into an Option field with an OptionCaption in session culture de-DE
+#   NSCD Option Eval::Option_ChangedLanguage	Evaluate into an Option in session culture de-DE
+#   NSCD Format And Placeholder::StrSubstNo_Hash_BigInteger	a placeholder of type BigInteger in session culture de-DE
+#   NSCD Format And Placeholder::StrSubstNo_Hash_Char	a placeholder of type Char in session culture de-DE
+#   NSCD Option Eval::Option_PlusOne, Option_PlusThree, Option_ZeroPadded, Option_FieldRef_ChangedLanguage
+#   NSCD Enum Filter::Enum_SetFilter_Startup, Enum_SetFilter_ChangedLanguage, Enum_SetView_Startup, Enum_SetView_ChangedLanguage, Enum_GetView_Startup, Enum_GetView_ChangedLanguage, Enum_CopyFilters_Startup, Enum_CopyFilters_ChangedLanguage
+#   NSCD Boolean GetFilters::Boolean_GetFilters_UnpinnedLanguage
+#   NSCD Boolean GetFilters::Boolean_SetFilter_ChangedLanguage, Boolean_SetFilter_French, Boolean_GetFilter_ChangedLanguage, Boolean_GetFilters_ChangedLanguage, Boolean_GetView_ChangedLanguage, Boolean_CopyFilters_ChangedLanguage, Boolean_CopyFilter_ChangedLanguage
+#   NSCD Format String Length Others::Format_String_Shorthand_Length6, Format_String_Shorthand_Length8, Format_String_Expanded_Length7, Format_String_Shorthand_Length7_Value13_6, Format_String_Shorthand_Length7_Value13_56
+# and these are served, passing:
+#   NSCD Neighbors::Option_Nope_ResultUsed
+#   NSCD Option Eval::Option_Variable, Option_Field_Direct, Option_FieldRef
+#   NSCD Format And Placeholder::Format_String_Initialized_Date, Format_String_Closing_Date, Format_String_Expanded_Decimal
+

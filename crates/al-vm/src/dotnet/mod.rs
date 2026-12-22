@@ -589,6 +589,9 @@ impl Session {
             Target::Static(d) => d.name.clone(),
             Target::Host(_, t) | Target::Internal(_, t) | Target::Boxed(_, t) => t.clone(),
         };
+        if let Some(signal) = self.dotnet_culture_refusal(&target, kind, &member, &values) {
+            return Err(signal);
+        }
         let shown = if kind == MemberKind::Construct {
             format!("new {clr_type}")
         } else {
@@ -721,6 +724,9 @@ impl Session {
             ));
         }
 
+        // Every call that reaches the sidecar from here runs with .NET's own thread culture, which this session's
+        // culture does not set and no probe measured; `sidecar_ready` refuses it in a non-en-US session. A runtime
+        // stand-in (registry, clock, folder, file, memory map, zone conversions) was answered above and keeps its path.
         // Marshal before the session is borrowed.
         let mut book = StreamBook::for_call(&clr_type, kind == MemberKind::Construct, &values);
         let mut wire = Vec::with_capacity(values.len());
@@ -735,14 +741,7 @@ impl Session {
         {
             return unsupported(format!("DotNet {shown}: {why}"));
         }
-        self.dotnet_ready(
-            &clr_type,
-            if kind == MemberKind::Construct {
-                CONSTRUCT
-            } else {
-                &member
-            },
-        )?;
+        self.sidecar_ready(&shown, &clr_type, kind, &member)?;
         if !member_kept_at_stop(&clr_type, stop_member, values.len()) {
             self.dotnet.host_calls += 1;
         }
@@ -1427,6 +1426,15 @@ impl Session {
             DotNetKind::Internal { type_name, .. } => unsupported(format!("Format of a runtime-provided {type_name}")),
             DotNetKind::Host { handle, clr_type } => {
                 let shown = format!("{clr_type}.ToString");
+                // Format is the host object's `ToString()` on the sidecar, whose thread culture this session's culture
+                // does not set: no probe measured the text, so a non-en-US session refuses it (the runtime stand-ins
+                // above answer in process and keep their paths).
+                if let Some(culture) = self.session_culture {
+                    return Some(Err(al_builtins::culture::refusal_named(
+                        &format!("DotNet {shown}"),
+                        culture,
+                    )));
+                }
                 let engine = self.engine.clone();
                 if let Err(why) = engine.dotnet.policy.check(None, clr_type, Access::Member("ToString")) {
                     return Some(unsupported(format!("DotNet {shown}: {why}")));
@@ -1543,6 +1551,42 @@ impl Session {
         let session = self.dotnet.session.as_mut().expect("opened by dotnet_ready");
         let reply = session.invoke(DotNetTarget::Static(decl), "Split", args);
         self.type_reply(reply, shown)
+    }
+
+    /// The culture refusal of a call whose .NET result the culture changes: the text of a `System.DateTime`
+    /// variable's `ToString()` (assumption `dotnet-datetime-tostring-plain-space`; review round 2). Every other call
+    /// keeps its path, its result does not depend on the sidecar's thread culture.
+    fn dotnet_culture_refusal(
+        &self,
+        target: &Target,
+        kind: MemberKind,
+        member: &str,
+        values: &[Value],
+    ) -> Option<Signal> {
+        let culture = self.session_culture?;
+        let observable = matches!(
+            (target, kind, values, member),
+            (Target::Boxed(DotNetValue::DateTime(_), t), MemberKind::Call, [], m)
+                if t.eq_ignore_ascii_case("System.DateTime") && m.eq_ignore_ascii_case("ToString")
+        );
+        observable.then(|| al_builtins::culture::refusal_named("DotNet System.DateTime.ToString", culture))
+    }
+
+    /// Makes the host ready for a call that reaches the sidecar (ADR-012 amendment, ADR-014 section 6). The sidecar
+    /// runs .NET with its own thread culture, and no probe measured a sidecar path in a culture session: every call
+    /// that reaches it refuses, a constructor and a reader alike, until a probe measures the path (review round 4). The
+    /// in-process stand-ins (`DotNetKind::Internal`, the host clock, `System.Environment`, a last-error exception)
+    /// resolve before this entry and keep their paths.
+    fn sidecar_ready(&mut self, shown: &str, clr_type: &str, kind: MemberKind, member: &str) -> Result<(), Signal> {
+        if let Some(culture) = self.session_culture {
+            return Err(al_builtins::culture::refusal_named(&format!("DotNet {shown}"), culture));
+        }
+        let member = if kind == MemberKind::Construct {
+            CONSTRUCT
+        } else {
+            member
+        };
+        self.dotnet_ready(clr_type, member)
     }
 
     fn dotnet_ready(&mut self, clr_type: &str, member: &str) -> Result<(), Signal> {

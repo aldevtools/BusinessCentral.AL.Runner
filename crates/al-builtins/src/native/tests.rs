@@ -52,6 +52,18 @@ pub(crate) struct TestCtx {
     pub(crate) procedures: Option<(&'static [&'static str], bool)>,
     /// What `language` answers: `None` as before any `GlobalLanguage` (1033).
     pub(crate) language: Option<i32>,
+    /// What `session_culture` answers: `None` for en-US, the default (ADR-012 amendment 2026-12-08).
+    pub(crate) session_culture: Option<&'static str>,
+}
+impl TestCtx {
+    /// A context whose session runs in `culture` (`de-DE`), with the language of that culture's session start.
+    pub(crate) fn with_culture(culture: &'static str, language: i32) -> TestCtx {
+        TestCtx {
+            session_culture: Some(culture),
+            language: Some(language),
+            ..Default::default()
+        }
+    }
 }
 impl FormatCtx for TestCtx {
     fn enum_name(&self, _id: u32, o: i32) -> String {
@@ -59,6 +71,9 @@ impl FormatCtx for TestCtx {
     }
     fn language(&self) -> i32 {
         self.language.unwrap_or(1033)
+    }
+    fn session_culture(&self) -> Option<&'static str> {
+        self.session_culture
     }
 }
 impl Ctx for TestCtx {
@@ -469,6 +484,36 @@ fn strsubstno_fills_hash_fields_to_their_width() {
     assert_eq!(sub("#1####", vec![Value::Integer(12)]), "12    ");
     assert_eq!(sub("#1", vec![t("")]), "  ");
     assert_eq!(sub("#1###", vec![Value::Boolean(true)]), "Yes  ");
+}
+
+#[test]
+fn culture_placeholders_serve_only_the_measured_kinds() {
+    let sub = |ctx: &mut TestCtx, args: Vec<Value>| {
+        let f = lookup("Text.StrSubstNo#1").unwrap_or_else(|| panic!("StrSubstNo not registered"));
+        let mut args = args;
+        f(ctx, None, &mut args)
+    };
+    let mut de = TestCtx::with_culture("de-DE", 1031);
+    assert_eq!(text(sub(&mut de, vec![t("%1.%2"), t("NS"), t("Nop")])), "NS.Nop");
+    assert_eq!(text(sub(&mut de, vec![t("##1##"), t("ABCDEF")])), "*****");
+    // The cells a de-DE session measured on 2026-12-12: Integer, BigInteger, Char and Guid placeholders take the
+    // en-US `Format(value, 0, 0)` text, with percent and hash placeholders.
+    assert_eq!(text(sub(&mut de, vec![t("%1"), Value::Integer(10000)])), "10000");
+    assert_eq!(text(sub(&mut de, vec![t("##1##"), Value::Integer(10000)])), "10000");
+    assert_eq!(text(sub(&mut de, vec![t("#1"), Value::Integer(10000)])), "**");
+    assert_eq!(text(sub(&mut de, vec![t("%1"), Value::BigInteger(10000)])), "10000");
+    assert_eq!(text(sub(&mut de, vec![t("%1"), Value::Char(65)])), "A");
+    let guid = Value::Guid([
+        0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF, 0x00,
+    ]);
+    assert_eq!(
+        text(sub(&mut de, vec![t("%1"), guid.clone()])),
+        "{11223344-5566-7788-99AA-BBCCDDEEFF00}"
+    );
+    assert_eq!(text(sub(&mut de, vec![t("#1#"), guid])), "***");
+    // A kind no probe measured refuses.
+    let why = sub(&mut de, vec![t("%1"), Value::Boolean(true)]).expect_err("a Boolean placeholder");
+    assert!(matches!(why, Signal::Unsupported(_)), "{why:?}");
 }
 
 #[test]

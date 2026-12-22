@@ -1,0 +1,15 @@
+SessionCultureDeEvaluateOption => {
+    id: "session-culture-de-evaluate-option",
+    assumed: "In a session whose culture is de-DE (`--culture de-DE`, ADR-012 amendment 2026-12-08), `Evaluate` with format number 0 into an Option variable or an Option field without an OptionCaption keeps the Option reader of the en-US path for the cells a real de-DE session measured on 2026-12-12: the texts `''`, `' '` and `'  '` name the member declared `\" \"` (ordinal 0); a member name in any case names its member (`Draft`, `draft`, `DRAFT` -> 1, `Active` -> 2); an ASCII ordinal below the member count names its member (`1` -> 1, `2` -> 2); a text that names neither a member nor an ordinal answers false with the result used and leaves the last error unchanged (`Nope`) when the target is read by the Option variable reader (an Option variable or a FieldRef without an OptionCaption). The gate requires the measured culture and the startup session language 1031, so a `--culture` session whose language AL changed to another value refuses. Every other text refuses through the culture owner, in particular the statement form of a text that names nothing, whose measured German error (`'<text>' ist keine Option. Die vorhandenen Optionen sind: <members>`, code InvalidOptionString) the reader does not serve; so do a member name or an ordinal with blanks around it, a text with a tab or another whitespace than spaces, a NUL, an ordinal at or past the member count (also a `+`-prefixed or zero-padded ordinal spelling, which the variable reader would read as an ordinal), and a format number other than 0. A platform option and an Option with the IsolationLevel member list keep their refusal. An Option field with an OptionCaption refuses in a culture session: its captions are language-dependent and no probe measured them there. The directly named field without an OptionCaption goes through the same admission as the variable (`evaluate.rs` `culture_option_field_refusal`, `evaluate/session_culture_option.rs` `measured_cell`).",
+    tests: "No Microsoft test. A real de-DE Business Central session measured on 2026-12-12 (GlobalLanguage 1031, session locale 1031; OptEval Probe codeunit 51331, app 1.0.0.0): P80OptionVariable, P81OptionFieldDirect, P82OptionFieldRef, P83OptionFieldRefNoCaption, P84OptionFieldDirectNoCaption.",
+    probe: "A corpus case run in a de-DE session: Evaluate into an Option variable and into an Option field by name and through a FieldRef, with '', ' ', member names in any case and ordinals, a text that names nothing with the result used and as a statement, and a format number other than 0.",
+    awaiting: Awaiting {
+        issues: &[10444, 10456],
+        cases: &[
+            r#"corpus-pr2093:"LT Session Culture De"/De_Evaluate_Option_Variable"#,
+            r#"corpus-pr2093:"LT Session Culture De"/De_Evaluate_Option_Field_Direct"#,
+            r#"corpus-pr2093:"LT Session Culture De"/De_Evaluate_Option_FieldRef"#,
+        ],
+        since: "2026-12-12",
+    },
+}

@@ -515,6 +515,52 @@ fn the_tenant_helper_follows_the_environment_of_the_host() {
 }
 
 #[test]
+fn a_culture_independent_dotnet_call_is_served() {
+    // Review round 2, narrowed: the tenant helper's answer comes from its arguments, not from the sidecar's thread
+    // culture, so a culture session serves it.
+    let host = Fake::new(|r| panic!("the .NET host must not be called: {r:?}"));
+    let (program, blocked, oi, ri) = compile(
+        "H: DotNet NavTenantSettingsHelper;",
+        "exit(Format(H.IsSandbox()) + Format(H.IsProduction()));",
+        ": Text",
+    );
+    let engine = Engine::with_dotnet(program, blocked, cfg(&host));
+    let mut s = Session::with_host(
+        engine,
+        al_host::Host::default().with_culture(al_host::SessionCulture::DE_DE),
+    );
+    let inst = s.instance(oi);
+    match s.call(oi, ri, inst, vec![]).map(|(v, _)| v) {
+        Ok(Value::Text(t)) => assert_eq!(t.as_str(), "JaNein"),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_dotnet_datetime_tostring_refuses_under_a_session_culture() {
+    // Review round 2: the plain-space text of `System.DateTime.ToString()` is the one call the runtime treats as
+    // culture-observable; it refuses under a session culture, naming the member and the culture.
+    let host = Fake::new(|r| panic!("the .NET host must not be called: {r:?}"));
+    let (program, blocked, oi, ri) = compile(
+        "Dn: DotNet ClrDateTime; T: Text;",
+        "Dn := CreateDateTime(DMY2Date(1, 6, 2024), 120000T); T := Dn.ToString(); exit(T);",
+        ": Text",
+    );
+    let engine = Engine::with_dotnet(program, blocked, cfg(&host));
+    let mut s = Session::with_host(
+        engine,
+        al_host::Host::default().with_culture(al_host::SessionCulture::DE_DE),
+    );
+    let inst = s.instance(oi);
+    match s.call(oi, ri, inst, vec![]).map(|(v, _)| v) {
+        Err(Signal::Unsupported(m)) => {
+            assert!(m.contains("System.DateTime.ToString") && m.contains("de-DE"), "{m}");
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
 fn a_registry_member_without_a_pin_does_not_build() {
     fn nothing(_: &mut Session, _: Option<&Rc<DotNetObject>>, _: &[Value]) -> Result<Value, Signal> {
         Ok(Value::Null)

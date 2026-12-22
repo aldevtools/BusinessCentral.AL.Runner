@@ -250,6 +250,11 @@ pub(super) fn baseline_key(
         None => key.text("target", "none"),
     };
     key.text("environment", crate::host::environment_text());
+    // `--culture` (al-runner issue 10456): the install code runs in the session's language and locale, and its text
+    // follows them. A normal run keeps en-US and its key unchanged.
+    if let Some(culture) = crate::host::culture_text() {
+        key.text("session_culture", culture);
+    }
     // The install code's writes inside a TryFunction follow the setting DisableWriteInsideTryFunctions (al-runner issue 7143).
     key.text(
         "write_in_try_allowed",
