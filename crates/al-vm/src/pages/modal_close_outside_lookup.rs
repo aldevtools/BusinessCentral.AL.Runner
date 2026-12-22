@@ -72,15 +72,24 @@ impl Session {
             _ => false,
         };
         let page_type = |page: &St| engine.object_facts[page.borrow().object as usize].page_type_lower().to_string();
-        // Two page extensions with close triggers on one page are not measured.
-        let one_extension = |page: &St| {
+        // Page extensions with close triggers: none, one, or two of which one is in the page's own app (the measured
+        // arrangement: its extension, then a dependent app's).
+        let extensions_measured = |page: &St| {
             let extensions: std::collections::BTreeSet<usize> = page_of(&engine, page)
                 .ext_triggers
                 .iter()
                 .filter(|(n, _, _)| n == "onqueryclosepage" || n == "onclosepage")
                 .map(|(_, extension, _)| *extension)
                 .collect();
-            extensions.len() <= 1
+            let app = |object: usize| engine.program.objects[object].app;
+            match extensions.iter().copied().collect::<Vec<_>>().as_slice() {
+                [] | [_] => true,
+                [x, y] => {
+                    let own = app(page.borrow().object as usize);
+                    (app(*x) == own) != (app(*y) == own)
+                }
+                _ => false,
+            }
         };
         let shape = handler_calls
             && host.modal
@@ -99,7 +108,7 @@ impl Session {
             && parts.iter().all(|part| {
                 matches!(page_type(part).as_str(), "listpart" | "cardpart") && part.borrow().parts.is_empty()
             })
-            && std::iter::once(st).chain(parts).all(one_extension)
+            && std::iter::once(st).chain(parts).all(extensions_measured)
             && std::iter::once(st).chain(parts).any(|page| self.runs_close_code(page))
     }
 
@@ -142,6 +151,10 @@ impl Session {
         }
         let action = self.unattended_action(st);
         let lookup = st.borrow().lookup;
+        // The page variable reads its globals as they were before the close code (cells: `P.GetG()` is 0 after close
+        // triggers that add to it).
+        let instance = st.borrow().instance.clone();
+        let globals = instance.as_ref().map(|i| i.borrow().globals.clone());
         self.pages.measured_close_walk = true;
         match self.close_with(st, action, false, false) {
             Err(Signal::Error(_)) => {
@@ -149,6 +162,9 @@ impl Session {
             }
             other => other?,
         };
+        if let (Some(instance), Some(globals)) = (instance, globals) {
+            instance.borrow_mut().globals = globals;
+        }
         let refused = st.borrow().open && st.borrow().close.vetoed();
         let errored = self.pages.walk_raised.take();
         let asserted = st.borrow().run_asserted;
