@@ -334,7 +334,7 @@ codeunit 79620 "NB OFR Tests"
     end;
 
     // Review of runner PR 10506 (H2): other hosts of the part (corpus PR 2072). BC fills the part of a host with no row
-    // (HostNoRow_OpenView_PartFirstRow); the runner reads only the measured unlinked parts there (`unlinked_part.rs`), and
+    // (HostNoRow_OpenView_PartFirstRow); the runner reads only the cell's own part there (`self_filled_part.rs`), and
     // nothing on this shape, main and head alike. A host OnAfterGetRecord with code keeps main's answer and log (BC: HostUpdatesPart_OpenView_PartFirstRow reads
     // twice, each `=>`), or is refused (HostMovesPartToSecond_OpenView_PartFirstRow).
     [Test]
