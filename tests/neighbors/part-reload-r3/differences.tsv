@@ -1,0 +1,73 @@
+# key	entry
+PR3 Card_NbBoth_BOTH::Card_NbBoth_BOTH	ASSUMED host-validate-two-parts-reload,host-validate-writes-part-rows equals BC 28.5 on a local standalone run of this shape
+PR3 Card_NbHidRows_INS::Card_NbHidRows_INS	ASSUMED host-validate-writes-part-rows equals BC 28.5 on a local standalone run of this shape
+PR3 Card_NbHidRows_MOD::Card_NbHidRows_MOD	ASSUMED host-validate-writes-part-rows equals BC 28.5 on a local standalone run of this shape
+PR3 Card_NbLink_MODALL::Card_NbLink_MODALL	ASSUMED host-validate-two-parts-reload,host-validate-writes-part-rows equals BC 28.5 on a local standalone run of this shape
+PR3 HiddenCard::Card_HS_DEL	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenCard::Card_HS_INS	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenCard::Card_HS_MOD	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenCard::Card_HS_MODALL	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenCard::Card_HT_DEL	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenCard::Card_HT_INS	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenCard::Card_HT_MOD	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenCard::Card_HT_MODALL	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenDoc::Doc_HS_DEL	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenDoc::Doc_HS_INS	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenDoc::Doc_HS_MOD	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenDoc::Doc_HS_MODALL	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenDoc::Doc_HT_DEL	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenDoc::Doc_HT_INS	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenDoc::Doc_HT_MOD	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenDoc::Doc_HT_MODALL	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenLP::LP_HS_DEL	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenLP::LP_HS_INS	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenLP::LP_HS_MOD	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenLP::LP_HS_MODALL	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenLP::LP_HT_DEL	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenLP::LP_HT_INS	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenLP::LP_HT_MOD	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenLP::LP_HT_MODALL	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenWS::WS_HS_DEL	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenWS::WS_HS_INS	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenWS::WS_HS_MOD	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenWS::WS_HS_MODALL	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenWS::WS_HT_DEL	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenWS::WS_HT_INS	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenWS::WS_HT_MOD	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 HiddenWS::WS_HT_MODALL	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 KeyCard::Card_Key_KEYNEW	ASSUMED host-validate-two-parts-reload,host-validate-writes-part-rows the reload runs; the host save then stops as main does on a Document (runner issue filed for it)
+PR3 KeyCard::Card_Key_KEYOLD	ASSUMED host-validate-two-parts-reload,host-validate-writes-part-rows the reload runs; the host save then stops as main does on a Document (runner issue filed for it)
+PR3 KeyDoc::Doc_Key_KEYNEW	ASSUMED host-validate-two-parts-reload,host-validate-writes-part-rows the reload runs; the host save then stops as main does on a Document (runner issue filed for it)
+PR3 KeyDoc::Doc_Key_KEYOLD	ASSUMED host-validate-two-parts-reload,host-validate-writes-part-rows the reload runs; the host save then stops as main does on a Document (runner issue filed for it)
+PR3 KeyLP::LP_Key_KEYNEW	ASSUMED host-validate-two-parts-reload,host-validate-writes-part-rows the reload runs; the host save then stops as main does on a Document (runner issue filed for it)
+PR3 KeyLP::LP_Key_KEYOLD	ASSUMED host-validate-two-parts-reload,host-validate-writes-part-rows the reload runs; the host save then stops as main does on a Document (runner issue filed for it)
+PR3 KeyWS::WS_Key_KEYNEW	ASSUMED host-validate-two-parts-reload,host-validate-writes-part-rows the reload runs; the host save then stops as main does on a Document (runner issue filed for it)
+PR3 KeyWS::WS_Key_KEYOLD	ASSUMED host-validate-two-parts-reload,host-validate-writes-part-rows the reload runs; the host save then stops as main does on a Document (runner issue filed for it)
+PR3 NonKeyCard::Card_NKT_LALL	ASSUMED host-validate-two-parts-reload,host-validate-writes-part-rows corpus PR 2470
+PR3 NonKeyCard::Card_NKT_MOVENEW	ASSUMED host-validate-two-parts-reload,host-validate-writes-part-rows corpus PR 2470
+PR3 NonKeyCard::Card_NK_LALL	ASSUMED host-validate-two-parts-reload,host-validate-writes-part-rows corpus PR 2470
+PR3 NonKeyCard::Card_NK_MOVENEW	ASSUMED host-validate-two-parts-reload,host-validate-writes-part-rows corpus PR 2470
+PR3 NonKeyCard::Card_NK_MOVEOLD	ASSUMED host-validate-two-parts-reload,host-validate-writes-part-rows corpus PR 2470
+PR3 NonKeyDoc::Doc_NKT_LALL	ASSUMED host-validate-two-parts-reload,host-validate-writes-part-rows corpus PR 2470
+PR3 NonKeyDoc::Doc_NKT_MOVENEW	ASSUMED host-validate-two-parts-reload,host-validate-writes-part-rows corpus PR 2470
+PR3 NonKeyDoc::Doc_NK_LALL	ASSUMED host-validate-two-parts-reload,host-validate-writes-part-rows corpus PR 2470
+PR3 NonKeyDoc::Doc_NK_MOVENEW	ASSUMED host-validate-two-parts-reload,host-validate-writes-part-rows corpus PR 2470
+PR3 NonKeyDoc::Doc_NK_MOVEOLD	ASSUMED host-validate-two-parts-reload,host-validate-writes-part-rows corpus PR 2470
+PR3 NonKeyLP::LP_NKT_LALL	ASSUMED host-validate-two-parts-reload,host-validate-writes-part-rows corpus PR 2470
+PR3 NonKeyLP::LP_NKT_MOVENEW	ASSUMED host-validate-two-parts-reload,host-validate-writes-part-rows corpus PR 2470
+PR3 NonKeyLP::LP_NK_LALL	ASSUMED host-validate-two-parts-reload,host-validate-writes-part-rows corpus PR 2470
+PR3 NonKeyLP::LP_NK_MOVENEW	ASSUMED host-validate-two-parts-reload,host-validate-writes-part-rows corpus PR 2470
+PR3 NonKeyLP::LP_NK_MOVEOLD	ASSUMED host-validate-two-parts-reload,host-validate-writes-part-rows corpus PR 2470
+PR3 NonKeyWS::WS_NKT_LALL	ASSUMED host-validate-two-parts-reload,host-validate-writes-part-rows corpus PR 2470
+PR3 NonKeyWS::WS_NKT_MOVENEW	ASSUMED host-validate-two-parts-reload,host-validate-writes-part-rows corpus PR 2470
+PR3 NonKeyWS::WS_NK_LALL	ASSUMED host-validate-two-parts-reload,host-validate-writes-part-rows corpus PR 2470
+PR3 NonKeyWS::WS_NK_MOVENEW	ASSUMED host-validate-two-parts-reload,host-validate-writes-part-rows corpus PR 2470
+PR3 NonKeyWS::WS_NK_MOVEOLD	ASSUMED host-validate-two-parts-reload,host-validate-writes-part-rows corpus PR 2470
+PR3 One::Card_One_DEL	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 One::Card_One_INS	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 One::Card_One_MOD	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 One::Card_One_MODALL	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 One::Doc_One_DEL	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 One::Doc_One_INS	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 One::Doc_One_MOD	ASSUMED host-validate-writes-part-rows corpus PR 2470
+PR3 One::Doc_One_MODALL	ASSUMED host-validate-writes-part-rows corpus PR 2470
