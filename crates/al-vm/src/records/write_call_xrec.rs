@@ -1093,11 +1093,14 @@ impl Session {
             row_view: Cell::new(row_view),
             source: {
                 let r = rec.borrow();
-                r.version_entry.0.as_ref().and_then(|e| match (e.source.how, e.via, r.fields_from_other) {
-                    (VersionHow::OwnInsert, VersionVia::Own, false) => Some(BufferSource::OwnInsert),
-                    (VersionHow::Get, VersionVia::Own, false) => Some(BufferSource::Get),
-                    _ => None,
-                })
+                r.version_entry
+                    .0
+                    .as_ref()
+                    .and_then(|e| match (e.source.how, e.via, r.fields_from_other) {
+                        (VersionHow::OwnInsert, VersionVia::Own, false) => Some(BufferSource::OwnInsert),
+                        (VersionHow::Get, VersionVia::Own, false) => Some(BufferSource::Get),
+                        _ => None,
+                    })
             },
             insert_delete,
             scope,
@@ -1436,7 +1439,10 @@ impl Session {
     fn integration_subscriber_runs(&self, call: &WriteCall, rc: &Rec) -> bool {
         let n = self.frames.len();
         let table = rc.borrow().table as usize;
-        let single_insert = (call.kind == CallKind::Insert, matches!(call.scope, CallScope::Statement)) == (true, true);
+        let single_insert = (
+            call.kind == CallKind::Insert,
+            matches!(call.scope, CallScope::Statement),
+        ) == (true, true);
         if n < 3 || n - 3 < call.depth || !single_insert || rc.borrow().temporary {
             return false;
         }
@@ -1447,7 +1453,8 @@ impl Session {
         let publisher = &objects[pub_o].routines[pub_frame.routine];
         let raised = pub_o == table && pub_frame.event && Self::integration_event_measured(publisher);
         let subscriptions = self.engine.events.subscriptions_of(cu, sub_frame.routine);
-        let sole = matches!(subscriptions.as_slice(), [(p, e)] if *p == table && e.eq_ignore_ascii_case(&publisher.name));
+        let sole =
+            matches!(subscriptions.as_slice(), [(p, e)] if *p == table && e.eq_ignore_ascii_case(&publisher.name));
         raised
             && sole
             && !self.engine.object_facts[cu].manual_subscriber
