@@ -40,6 +40,9 @@ pub(crate) struct IsolatedFrame {
     /// The subscriber began a transaction that the test body does not have (TransactionModel::None): `MemStore::writes` at its
     /// start.
     began_tx_at: Option<u64>,
+    /// The subscriber runs in a transaction world of its own: `began_tx_at`, or the own code of a request page handler raised
+    /// the event, which has no transaction either.
+    own_world: bool,
 }
 
 impl Session {
@@ -49,12 +52,14 @@ impl Session {
         if let Some(start) = start {
             let demo_notes = self.demo_written.notes();
             let began_tx_at = self.no_transaction().then(|| self.store.writes());
-            self.tx.tx_world += usize::from(began_tx_at.is_some());
+            let own_world = began_tx_at.is_some() || self.in_request_handler();
+            self.tx.tx_world += usize::from(own_world);
             self.events.isolated_subscribers.push(IsolatedFrame {
                 start,
                 committed: None,
                 demo_notes,
                 began_tx_at,
+                own_world,
             });
         }
     }
@@ -65,11 +70,9 @@ impl Session {
             return None;
         }
         let frame = self.events.isolated_subscribers.pop()?;
-        if let Some(writes) = frame.began_tx_at {
-            self.tx.tx_world -= 1;
-            if self.store.writes() != writes {
-                assume(Assumption::IsolatedSubscriberOwnTransaction);
-            }
+        self.tx.tx_world -= usize::from(frame.own_world);
+        if (frame.began_tx_at).is_some_and(|writes| self.store.writes() != writes) {
+            assume(Assumption::IsolatedSubscriberOwnTransaction);
         }
         Some(frame)
     }

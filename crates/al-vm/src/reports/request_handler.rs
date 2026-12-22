@@ -82,9 +82,7 @@ impl Session {
             return false;
         };
         let own = self.in_request_handler();
-        let in_try = own
-            && !self.engine.write_in_try_allowed
-            && (self.tx.used_tries.last()).is_some_and(|t| t.world == self.tx.tx_world);
+        let in_try = own && !self.engine.write_in_try_allowed && self.used_try_in_this_world();
         let as_before = own == handler.run_request_page;
         if in_try || !(as_before || own && self.pinned_handler_write(method, &handler)) {
             assume(Assumption::RequestPageHandlerNoTransaction);
@@ -92,11 +90,17 @@ impl Session {
         own && !in_try
     }
 
-    /// The write the corpus pins: an Insert in the body of the handler of a static `Report.Run` of a report without a
+    /// Whether the innermost TryFunction whose result is used is the running code's own, not one around the run that started it.
+    fn used_try_in_this_world(&self) -> bool {
+        (self.tx.used_tries.last()).is_some_and(|t| t.world == self.tx.tx_world)
+    }
+
+    /// The write the corpus pins: an Insert of a record variable in the body of the handler of a static `Report.Run` of a report without a
     /// TransactionType (corpus:"LT AZ Handler Tests"/RequestPageHandler_InsertBeforeOk).
     fn pinned_handler_write(&self, method: RecordOp, handler: &RequestHandler) -> bool {
         let run = &self.report;
         method == RecordOp::Insert
+            && !self.through_recordref
             && handler.depth + 1 == self.call_stack.len()
             && run.run_bare
             && !run.run_modal
@@ -106,7 +110,7 @@ impl Session {
 
     /// `LockTable()` by the own code of a handler, on a table that is not temporary.
     pub(crate) fn request_handler_lock_check(&self) -> Result<(), Signal> {
-        if !self.in_request_handler() || !self.tx.used_tries.is_empty() {
+        if !self.in_request_handler() || self.used_try_in_this_world() {
             return Ok(());
         }
         assume(Assumption::RequestPageHandlerNoTransaction);
