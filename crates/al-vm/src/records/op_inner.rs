@@ -938,7 +938,7 @@ impl Session {
                 }
                 self.blobs_to_modify(rec, &mut stored, stored_row.as_deref());
                 let changed = Self::modified_fields(&t, stored_row.as_deref(), &stored);
-                self.modify_before_insert_write(&t, rec)?;
+                self.modify_before_insert_write(&t, rec, run)?;
                 let before = self.store.change_counter();
                 match self.store_modify(rec, &cx, &t, stored, mark)? {
                     WriteOutcome::Done => {

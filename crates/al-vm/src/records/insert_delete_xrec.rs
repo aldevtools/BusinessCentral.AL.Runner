@@ -1300,30 +1300,14 @@ impl Session {
         name.eq_ignore_ascii_case("OnBeforeInsert") || name.eq_ignore_ascii_case("OnBeforeDelete")
     }
 
-    /// The facts of `live` that main's subscriber chain read (`write_call_xrec.rs` `Session::subscriber_of_call_at`): the
-    /// table outside Microsoft's apps, the call still in its measured shape, and for a subscriber that calls the procedure
-    /// itself (`direct`) Rec's fields but the system fields still those at the call (the cells read before any write to Rec,
-    /// XRecMsMultiAppsObjects.al `S4BI` .. `S4AD`).
-    pub(super) fn subscriber_chain_measured(&self, live: &LiveCall, rc: &Rec, direct: bool) -> bool {
-        live.table_code_measured()
-            && Self::call_measured_now(live, rc)
-            && (!direct || self.user_fields_as_at_call(live, rc))
-    }
-
-    /// Whether `rc`'s fields below the system fields (ids from 2,000,000,000: SystemId and the audit fields, which the insert
-    /// sets) hold the values at the call.
-    fn user_fields_as_at_call(&self, live: &LiveCall, rc: &Rec) -> bool {
-        let Some(def) = self.engine.program.objects[live.table]
-            .id
-            .and_then(|id| self.table_def(id))
-        else {
-            return false;
-        };
-        let r = rc.borrow();
-        def.fields.iter().enumerate().all(|(i, f)| {
-            f.id >= 2_000_000_000
-                || matches!((r.fields.get(i), live.fields.get(i)), (Some(a), Some(b)) if a.identical(b))
-        })
+    /// The facts of `live` that the subscriber chain reads (`write_call_xrec.rs` `Session::subscriber_of_call_at`,
+    /// `Session::integration_subscriber_of_call_at`): the table outside Microsoft's apps, no whole write into the record,
+    /// and the call still in its measured shape. What the subscriber wrote into Rec's fields before is no fact: the
+    /// procedure reads the fields at the call before and after `Rec.Val := 'mod'` (corpus PR 2483, not yet pinned,
+    /// XRecDefReadsInsertTests.Codeunit.al `InsertTrue_BeforeSub_Proc`, `InsertTrue_AfterSub_Proc`,
+    /// `InsertFalse_BeforeSub_Proc`, `InsertFalse_AfterSub_Proc`; before a write: XRecMsMultiAppsObjects.al `S4BI` .. `S4AD`).
+    pub(super) fn subscriber_chain_measured(&self, live: &LiveCall, rc: &Rec) -> bool {
+        live.table_code_measured() && Self::call_measured_now(live, rc)
     }
 
     /// [`own_xrec_uses`] of table object `table`, worked out once per table.

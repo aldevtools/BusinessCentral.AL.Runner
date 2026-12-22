@@ -884,6 +884,11 @@ impl Session {
         .then_some(Declared::Leading)
     }
 
+    /// Whether subscriber `sub` declares every parameter of its event `publisher` with its `var` mark ([`Declared::All`]).
+    pub(super) fn declares_all_params(&self, sub: &Routine, publisher: &Routine) -> bool {
+        self.declared_params(sub, publisher) == Some(Declared::All)
+    }
+
     /// Whether every frame between frame `trigger` and frame `publisher` is a transfer of the record that corpus PR 1885's probe
     /// of review round 1 measured keeping the trigger's xRec (assumption `xrec-sites-composed`), each read at its own frame:
     /// - a procedure of the table or of one of its extensions that is no trigger, called on the record (`plain_proc_xrec`
