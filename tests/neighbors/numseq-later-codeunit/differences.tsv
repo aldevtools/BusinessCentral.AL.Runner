@@ -3,3 +3,4 @@ NS Z Reader::R_N1	ASSUMED later-codeunit-sequences (corpus-pr2429:"NSQ Reader"/A
 NS Z Reader::R_N2	ASSUMED later-codeunit-sequences (corpus-pr2429:"NSQ Reader"/A_Current, probe SeqLaterCodeunitCodeunit own, Restart, write, asserterror (N2))
 NS Z Reader::R_N3	ASSUMED later-codeunit-sequences (corpus-pr2429:"NSQ Reader"/A_Current, probe SeqLaterCodeunitCodeunit own, Delete, write, asserterror (N3))
 NS Z Reader::R_O1	ASSUMED ran-after-refused-step (older, Next Next: the numbers taken stay, as main carries them)
+NS Z Reader::R_O2	ASSUMED ran-after-refused-step (older Restart, write, asserterror, later test refused: main's Restart rule, a WRONG value, BC reads 2, issue 11085; main refuses the whole chain, 11053 alone gives this same fail)
