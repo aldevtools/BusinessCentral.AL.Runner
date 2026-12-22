@@ -7,8 +7,8 @@
 //! each (Rec, xRec) pair where code receives it (`Session::enter_record`, `Session::table_event`), and after a record
 //! method that writes the view of one handle ([`view_writer`]) [`Session::shared_view_after`] copies the view to the
 //! partners that had the same view before it. A partner whose view differed before the write keeps its own (main's
-//! answer), and so do the pairs [`Session::share_view`] does not take: a temporary record and an operation started
-//! through a RecordRef.
+//! answer), and so do the pairs [`Session::share_view`] does not take: a temporary record, an operation started
+//! through a RecordRef, and everything inside a `DeleteAll` or a `ModifyAll`.
 //!
 //! The copy is flagged when the partner's view is read (`RecordState::view_assumption`), not when it is made. One shape
 //! is pinned and stays clean: `xRec.SetRange(Field, Value)` and `xRec.MarkedOnly(true)` in a field OnValidate trigger of
@@ -44,7 +44,8 @@ pub(crate) struct SharedViews {
 }
 
 impl SharedViews {
-    /// No RecordRef method runs (`session_fields.rs`). The pairs hold no value of their own.
+    /// No RecordRef method, `DeleteAll` or `ModifyAll` runs: the one-view rule applies only then. Also the state
+    /// between two tests (`session_fields.rs`); the pairs hold no value of their own.
     pub(crate) fn at_rest(&self) -> bool {
         self.ref_ops == 0 && self.bulk_ops == 0
     }
@@ -67,6 +68,25 @@ impl SharedViews {
 
     pub(crate) fn bulk_op_ends(&mut self, bulk: bool) {
         self.bulk_ops -= u32::from(bulk);
+    }
+
+    /// A record method on an xRec marked `why` that the cells run on it ([`one_view_method`]). It runs with the mark
+    /// kept and flags the test.
+    pub(crate) fn method_served(&self, why: &str, method: RecordOp) -> bool {
+        let served = self.at_rest() && one_view_mark(why) && one_view_method(method);
+        if served {
+            assume(Assumption::XRecRecOneView);
+        }
+        served
+    }
+
+    /// `Copy` from an xRec marked `why`: the copy takes its fields and the one view, and flags the test.
+    pub(crate) fn copy_served(&self, why: &str, method: RecordOp) -> bool {
+        let served = self.at_rest() && one_view_mark(why) && method == RecordOp::Copy;
+        if served {
+            assume(Assumption::XRecRecOneView);
+        }
+        served
     }
 }
 
@@ -167,31 +187,12 @@ fn one_view_mark(why: &str) -> bool {
 /// The record methods the cells run on Rec and on xRec that touch only the view: its writers ([`view_writer`]) and the
 /// reads of the dump (`GetFilters`, `CurrentKey`, `HasFilter`, `GetPosition`; `Ascending`, `FilterGroup`, `Mark` and
 /// `MarkedOnly` read too).
-pub(crate) fn one_view_method(method: RecordOp) -> bool {
+fn one_view_method(method: RecordOp) -> bool {
     view_writer(method)
         || matches!(
             method,
             RecordOp::GetFilters | RecordOp::CurrentKey | RecordOp::HasFilter | RecordOp::GetPosition
         )
-}
-
-/// A record method on an xRec marked `why` that the cells run on it ([`one_view_method`]). It runs with the mark kept and
-/// flags the test.
-pub(crate) fn one_view_method_served(why: &str, method: RecordOp) -> bool {
-    let served = one_view_mark(why) && one_view_method(method);
-    if served {
-        assume(Assumption::XRecRecOneView);
-    }
-    served
-}
-
-/// `Copy` from an xRec marked `why`: the copy takes its fields and the one view, and flags the test.
-pub(crate) fn one_view_copy_served(why: &str, method: RecordOp) -> bool {
-    let served = one_view_mark(why) && method == RecordOp::Copy;
-    if served {
-        assume(Assumption::XRecRecOneView);
-    }
-    served
 }
 
 /// A read of `r`'s view flags the shared view: `r` has just taken its view under this rule. That replaces the flag of
@@ -211,6 +212,8 @@ fn flag_at_read(r: &mut RecordState) {
 /// `LiveCall::view_touched`).
 #[derive(Default, PartialEq, Eq)]
 pub(crate) struct ViewTouch {
+    /// The call is a row of a `DeleteAll`: no method is kept for the one view.
+    rows: bool,
     /// The view was read or written through Rec, or written through the xRec a trigger got.
     touched: Cell<bool>,
     writers: Cell<ViewWriters>,
@@ -238,8 +241,16 @@ const FIELDS_PINNED_ACTS: [RecordOp; 5] = [
 ];
 
 impl ViewTouch {
-    /// `method` ran on Rec; `touches` when it is the reason the view counts as touched.
-    pub(crate) fn method_on_rec(&self, method: RecordOp, touches: bool) {
+    pub(crate) fn of_call(rows: bool) -> ViewTouch {
+        ViewTouch {
+            rows,
+            ..ViewTouch::default()
+        }
+    }
+
+    /// `method` ran on Rec; `kept` when the call stays measured without the one view. Returns whether the one view
+    /// keeps it measured.
+    pub(crate) fn method_on_rec(&self, method: RecordOp, kept: bool) -> bool {
         if FIELDS_PINNED_ACTS.contains(&method) {
             if self.writers.get() == ViewWriters::None {
                 self.writers.set(ViewWriters::FieldsPinned);
@@ -247,9 +258,11 @@ impl ViewTouch {
         } else if view_writer(method) {
             self.writers.set(ViewWriters::Other);
         }
-        if touches {
+        let one_view = !self.rows && one_view_method(method);
+        if one_view && !kept {
             self.touched.set(true);
         }
+        one_view
     }
 
     /// Rec's view differs from the one at the call.
@@ -292,10 +305,10 @@ impl ViewTouch {
 
 impl Session {
     /// Code receives `rec` as its Rec and `x` as its xRec: the two have one view from here on. Not taken, with main's
-    /// answer: a temporary record, and a pair of an operation a RecordRef method started.
+    /// answer: a temporary record, and a pair made while a RecordRef method, a `DeleteAll` or a `ModifyAll` runs.
     fn share_view(&mut self, rec: &Rec, x: &Rec) -> bool {
         let measured =
-            self.shared_views.ref_ops == 0 && !Rc::ptr_eq(rec, x) && !rec.borrow().temporary && !x.borrow().temporary;
+            self.shared_views.at_rest() && !Rc::ptr_eq(rec, x) && !rec.borrow().temporary && !x.borrow().temporary;
         if !measured {
             return false;
         }
@@ -311,10 +324,9 @@ impl Session {
     }
 
     /// [`Session::share_view`] where a trigger, a subscriber or a procedure receives the pair: an xRec whose view differs
-    /// from Rec's takes Rec's, flagged at its read. In every measured source the two are equal when the code starts. The
-    /// rows of a `DeleteAll` and of a `ModifyAll` are not measured: their xRec keeps the view main gives it.
+    /// from Rec's takes Rec's, flagged at its read. In every measured source the two are equal when the code starts.
     pub(crate) fn share_view_now(&mut self, rec: &Rec, x: &Rec) {
-        if !self.share_view(rec, x) || self.shared_views.bulk_ops != 0 {
+        if !self.share_view(rec, x) {
             return;
         }
         self.pull_xrec_view(x);
@@ -338,9 +350,11 @@ impl Session {
         }
     }
 
-    /// Before `method` runs on `rec`: the partners of `rec` that have its view now, when the method writes the view.
+    /// Before `method` runs on `rec`: the partners of `rec` that have its view now, when the method writes the view. None
+    /// inside a `DeleteAll` or a `ModifyAll`: a pair made before it copies no write made there.
     pub(crate) fn shared_view_before(&self, method: RecordOp, rec: &Rec) -> Vec<Rec> {
-        if self.shared_views.pairs.is_empty() || !view_writer(method) {
+        let views = &self.shared_views;
+        if views.pairs.is_empty() || views.bulk_ops != 0 || !view_writer(method) {
             return Vec::new();
         }
         // Every handle a chain of pairs links to `rec`: the xRec of a Validate and the xRec of the trigger that called it
@@ -392,7 +406,7 @@ impl Session {
     /// [`Session::share_view`] does not take.
     pub(crate) fn rename_view(&self, rec: &Rec) -> Option<View> {
         let r = rec.borrow();
-        (self.shared_views.ref_ops == 0 && !r.temporary).then(|| View::of(&r))
+        (self.shared_views.at_rest() && !r.temporary).then(|| View::of(&r))
     }
 
     /// After the store step of a Rename: Rec and xRec have the view the caller had before the Rename. What

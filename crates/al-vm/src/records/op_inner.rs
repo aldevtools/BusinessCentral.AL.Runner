@@ -2366,7 +2366,7 @@ impl Session {
             rec.borrow_mut().page_view = Default::default();
         }
         if let Some(Value::Record(src)) = args.first() {
-            if let Some(why) = copy_refused_mark(src).filter(|why| !one_view_copy_served(why, method)) {
+            if let Some(why) = copy_refused_mark(src).filter(|why| !self.shared_views.copy_served(why, method)) {
                 return unsupported(format!("Record.{}() from a record: {why}", method.name()));
             }
         }

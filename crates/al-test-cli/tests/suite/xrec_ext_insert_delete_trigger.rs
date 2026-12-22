@@ -153,6 +153,36 @@ fn in_the_measured_call_the_probed_reads_run_and_the_rest_refuse() {
     }
 }
 
+/// A `DeleteAll` row: the views are not made one, so a filter set on xRec in the row's OnDelete records no `xrec-rec-one-view`
+/// (the rows `TV_DeleteAll_*` of codeunit 88802 pass on main without it). The same trigger under `Delete(true)` records it.
+#[test]
+fn a_delete_all_row_records_no_one_view() {
+    let src = r#"
+table 50430 "Z Bulk"
+{
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+    trigger OnDelete()
+    var Seen: Text;
+    begin
+        xRec.SetRange(Id, 1);
+        Seen := GetFilters();
+    end;
+}
+codeunit 50431 "Z Bulk All" { Subtype = Test;
+    [Test] procedure T() var R: Record "Z Bulk"; begin R.Id := 1; R.Insert(); R.SetFilter(Id, '1..9'); R.DeleteAll(true); end; }
+codeunit 50432 "Z Bulk One" { Subtype = Test;
+    [Test] procedure T() var R: Record "Z Bulk"; begin R.Id := 1; R.Insert(); R.SetFilter(Id, '1..9'); R.Delete(true); end; }
+"#;
+    for (codeunit, one_view) in [("Z Bulk All", false), ("Z Bulk One", true)] {
+        let o = al_testkit::outcomes_and_marks_in(src, codeunit);
+        assert!(
+            matches!(o.as_slice(), [(_, Outcome::Pass, marks)] if marks.contains(&Assumption::XRecRecOneView) == one_view),
+            "{codeunit}: {o:?}"
+        );
+    }
+}
+
 #[test]
 fn a_trigger_that_does_not_read_xrec_and_the_pinned_after_modify_run() {
     for codeunit in ["Z Rec", "Z Modify", "Z Caption"] {

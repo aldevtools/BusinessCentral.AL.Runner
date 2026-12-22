@@ -332,7 +332,6 @@ impl Session {
             method,
             Some(RecordOp::GetFilters | RecordOp::MarkedOnly | RecordOp::CurrentKey | RecordOp::Count)
         );
-        let one_view = method.is_some_and(super::xrec_view_to_rec::one_view_method);
         let handle = Rc::as_ptr(rec) as usize;
         for (h, touched, by) in self.ext_before_watch.borrow().iter() {
             if *h != handle {
@@ -341,9 +340,7 @@ impl Session {
             match by {
                 WatchedBy::InsertDeleteCall(cell, view) => {
                     let kept = view_only || read || cell.measured(method);
-                    if let Some(m) = method {
-                        view.method_on_rec(m, !kept && one_view);
-                    }
+                    let one_view = method.is_some_and(|m| view.method_on_rec(m, kept));
                     if !kept && !one_view {
                         touched.set(true);
                     }

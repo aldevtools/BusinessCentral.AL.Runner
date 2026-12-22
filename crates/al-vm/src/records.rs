@@ -65,7 +65,6 @@ pub(crate) mod xrec_operation;
 mod xrec_route_cells;
 mod xrec_view_to_rec;
 pub(crate) use xrec_view_to_rec::SharedViews;
-use xrec_view_to_rec::{one_view_copy_served, one_view_method_served};
 mod xrec_written;
 use ext_trigger_xrec::unmeasured_trigger_xrec;
 use insert_delete_xrec::{ByStatement, CallKind, RowOf, XREC_OF_INSERT_DELETE_CALL};
@@ -2279,7 +2278,7 @@ impl Session {
         if unmeasured_trigger_xrec(why) && reads_table_metadata(method) {
             return self.record_op_unflagged(method, rec, args);
         }
-        if why == page_insert_xrec::XREC_OF_PAGE_INSERT && one_view_method_served(why, method) {
+        if why == page_insert_xrec::XREC_OF_PAGE_INSERT && self.shared_views.method_served(why, method) {
             served_page_xrec_read(why);
             return self.record_op_unflagged(method, rec, args);
         }

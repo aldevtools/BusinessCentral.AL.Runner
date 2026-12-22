@@ -759,7 +759,7 @@ impl Session {
         let xrec_named = self.table_code_names_xrec(table);
         let placement_pinned = xrec_named && self.placement_pinned(t);
         let touched = Rc::new(Cell::new(false));
-        let view_touched = Rc::new(super::xrec_view_to_rec::ViewTouch::default());
+        let view_touched = Rc::new(super::xrec_view_to_rec::ViewTouch::of_call(delete_all.is_some()));
         let handle = Rc::as_ptr(rec) as usize;
         let cell = CellReads {
             kind,
@@ -1323,7 +1323,7 @@ impl Session {
             }
             _ => metadata,
         };
-        if !measured && !super::xrec_view_to_rec::one_view_method_served(XREC_OF_INSERT_DELETE_CALL, method) {
+        if !measured && !self.shared_views.method_served(XREC_OF_INSERT_DELETE_CALL, method) {
             return Err(Signal::unsupported(format!(
                 "Record.{}(): {XREC_OF_INSERT_DELETE_CALL}",
                 method.name()
