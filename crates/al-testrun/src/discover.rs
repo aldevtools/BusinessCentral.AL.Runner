@@ -5,7 +5,7 @@
 //!
 //! Finds `Subtype = Test` codeunits and their `[Test]` procedure names in AL text. `objects.rs`: the one walk
 //! over a text, every object it declares with its members; this module asks it for the test codeunits and holds
-//! the text helpers it reads with (blanked comments, words, names).
+//! the text helpers it reads with (the code of a text as the `al_syntax` lexer reads it, words, names).
 
 pub mod objects;
 
@@ -89,89 +89,46 @@ pub fn test_codeunits_named(src: &str) -> Vec<(u32, String, Vec<String>)> {
         .collect()
 }
 
-/// Blanks `//` line comments, `/* */` block comments, directive lines and the text of string
-/// literals, so a `//` inside quotes is not mistaken for a comment and words in a string are not code.
-/// Every byte keeps its offset (a blanked byte becomes a space, a newline stays): the scan reads a quoted
-/// procedure name from the original text at the same offset. Also returns where each directive starts.
-fn strip_comments(src: &str) -> (String, Vec<usize>) {
-    let directives = directive_starts(src);
-    let b = src.as_bytes();
-    let mut out = String::with_capacity(src.len());
-    let mut i = 0;
-    while i < b.len() {
-        match b[i] {
-            q @ (b'\'' | b'"') => {
-                let start = i;
-                i += 1;
-                while i < b.len() && b[i] != q && b[i] != b'\n' {
-                    i += 1;
-                }
-                i = (i + 1).min(b.len());
-                // The text of a string is blanked (same length): words inside it (`codeunit 449`) are not code.
-                blank(&mut out, &src[start..i], true);
-            }
-            b'/' if b.get(i + 1) == Some(&b'/') => {
-                let start = i;
-                while i < b.len() && b[i] != b'\n' {
-                    i += 1;
-                }
-                blank(&mut out, &src[start..i], false);
-            }
-            // A directive (`#region`, `#endregion`, `#pragma`, `#if`) starts where the lexer reads a `Directive` token
-            // and runs to the end of its line. Its text is not code: `#region (former codeunit 50149)` is no object header
-            // (al-runner issue 8350).
-            b'#' if directives.binary_search(&i).is_ok() => {
-                let start = i;
-                while i < b.len() && b[i] != b'\n' && b[i] != b'\r' {
-                    i += 1;
-                }
-                blank(&mut out, &src[start..i], false);
-            }
-            b'/' if b.get(i + 1) == Some(&b'*') => {
-                let start = i;
-                i += 2;
-                while i < b.len() && !(b[i] == b'*' && b.get(i + 1) == Some(&b'/')) {
-                    i += 1;
-                }
-                i = (i + 2).min(b.len());
-                blank(&mut out, &src[start..i], false);
-            }
-            _ => {
-                let start = i;
-                while i < b.len() && !matches!(b[i], b'\'' | b'"' | b'/' | b'#') {
-                    i += 1;
-                }
-                if i == start {
-                    i += 1;
-                }
-                out.push_str(&src[start..i]);
-            }
-        }
-    }
-    (out, directives)
-}
-
-/// The byte offsets where the `al_syntax` lexer starts a `Directive` token, in order: the lexer owns which white space
-/// and comments may come before a directive on its line.
-fn directive_starts(src: &str) -> Vec<usize> {
-    let mut at = 0;
-    let mut out = Vec::new();
+/// `src` as code only. The `al_syntax` lexer says what is what: white space, comments and directive lines are spaces, so
+/// are the texts of string literals and quoted names (their first and last byte stay), and so is a literal or comment
+/// it cannot read to its end. So a word or a brace in any of them is no code (`#region (former codeunit 50149)`,
+/// al-runner issue 8350; `'codeunit 449'`; the lines of a multiline `@'..'` literal). Every byte keeps its offset and
+/// every newline stays: a name is read from `src` at the same offset. Also returns where each directive starts.
+fn code_of(src: &str) -> (String, Vec<usize>) {
+    use al_syntax::SyntaxKind as K;
+    let mut code = String::with_capacity(src.len());
+    let mut directives = Vec::new();
     for t in al_syntax::lex(src) {
-        if t.kind == al_syntax::SyntaxKind::Directive {
-            out.push(at);
+        let at = code.len();
+        let text = &src[at..at + t.len as usize];
+        if t.kind == K::Directive {
+            directives.push(at);
         }
-        at += t.len as usize;
+        match t.kind {
+            K::StringLit | K::QuotedIdent => {
+                let last = text.len() - 1;
+                code.push_str(&text[..1]);
+                blank(&mut code, &text[1..last]);
+                code.push_str(&text[last..]);
+            }
+            K::Error if text.starts_with(['\'', '"', '@', '/']) => blank(&mut code, text),
+            // Most tokens are ASCII spaces and line ends: already code as they are.
+            K::Whitespace | K::Newline if text.is_ascii() => code.push_str(text),
+            k if k.is_trivia() => blank(&mut code, text),
+            _ => code.push_str(text),
+        }
     }
-    out
+    (code, directives)
 }
 
-/// One space per byte of `text`, except newlines and (`keep_quotes`) the quote characters.
-fn blank(out: &mut String, text: &str, keep_quotes: bool) {
-    out.extend(text.bytes().map(|c| match c {
-        b'\n' => '\n',
-        b'\'' | b'"' if keep_quotes => c as char,
-        _ => ' ',
-    }));
+/// One space per byte of `text`, except newlines.
+fn blank(out: &mut String, text: &str) {
+    for (n, line) in text.split('\n').enumerate() {
+        if n > 0 {
+            out.push('\n');
+        }
+        out.extend(std::iter::repeat_n(' ', line.len()));
+    }
 }
 
 /// The procedure name that starts at `at` in `src`: a quoted identifier as written between its quotes
@@ -190,7 +147,7 @@ fn name_at(src: &str, at: usize) -> Option<&str> {
     (end > 0).then(|| &rest[..end])
 }
 
-/// The words of comment-stripped code with their byte offsets (the same in the original text).
+/// The words of [`code_of`]'s code with their byte offsets (the same in the original text).
 fn words(src: &str) -> Vec<(usize, &str)> {
     let mut spans: Vec<(usize, &str)> = Vec::new();
     let mut start = None;
@@ -491,6 +448,55 @@ mod tests {
                 "{src}"
             );
             assert_eq!(found[1], one(50102));
+        }
+    }
+
+    /// The ids and tests of `src` followed by one more test codeunit, 50102: nothing before it may hide it.
+    fn with_next(src: &str) -> Vec<(u32, Vec<String>)> {
+        test_codeunits(&format!(
+            "{src}codeunit 50102 \"N\" {{ Subtype = Test; [Test] procedure Y() begin end; }}\n"
+        ))
+    }
+
+    fn tests_of(id: u32, names: &[&str]) -> (u32, Vec<String>) {
+        (id, names.iter().map(|s| s.to_string()).collect())
+    }
+
+    // Review r1 of PR 11086, HIGH 1: a multiline text literal is text, whatever braces and quotes its lines hold.
+    #[test]
+    fn braces_in_a_multiline_text_literal_are_text() {
+        for literal in [
+            "@'{\n  \"a\": 1\n}'",
+            "@'{\n  \"a\": {\n'",
+            "@'\n}\n}'",
+            "@'it''s\n}\ncodeunit 7 No {\n'",
+            "@'// /*\n#if X\n'",
+        ] {
+            let src = format!(
+                "codeunit 50101 \"S\"\n{{\n Subtype = Test;\n [Test]\n procedure A()\n begin J := {literal}; end;\n [Test]\n procedure B()\n begin end;\n}}\n"
+            );
+            assert_eq!(
+                with_next(&src),
+                vec![tests_of(50101, &["A", "B"]), tests_of(50102, &["Y"])],
+                "{literal}"
+            );
+        }
+    }
+
+    // Review r1 of PR 11086, HIGH 2: braces under a `#if` without `#else` hide no header and no test.
+    #[test]
+    fn braces_under_a_condition_without_else_hide_nothing() {
+        let both = vec![tests_of(50101, &["A"]), tests_of(50102, &["Y"])];
+        for src in [
+            // The header and its `{` once per condition: the depth is 2 after the second.
+            "#if A\ncodeunit 50101 \"S\" {\n#endif\n#if not A\ncodeunit 50101 \"S\" {\n#endif\n Subtype = Test;\n [Test] procedure A() begin end;\n}\n",
+            // Switched-off code with an unmatched `{`, inside and above a codeunit.
+            "codeunit 50101 \"S\" {\n Subtype = Test;\n#if OLD\n trigger OnRun() begin end; {\n#endif\n [Test] procedure A() begin end;\n}\n",
+            "#if OLD\ntable 1 T {\n#endif\ncodeunit 50101 \"S\" { Subtype = Test; [Test] procedure A() begin end; }\n",
+            // An unmatched `}`: the depth is 0 inside the codeunit.
+            "codeunit 50101 \"S\" {\n#if OLD\n }\n#endif\n Subtype = Test;\n [Test] procedure A() begin end;\n}\n",
+        ] {
+            assert_eq!(with_next(src), both, "{src}");
         }
     }
 }

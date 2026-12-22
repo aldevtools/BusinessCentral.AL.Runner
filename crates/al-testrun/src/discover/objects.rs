@@ -1,12 +1,14 @@
 //! Every AL object a source text declares, with its procedures and triggers and their spans: what a corpus citation
 //! names (`al-test-cli` `citation.rs`, ADR-065 amendment 2), and what test discovery reads (`discover.rs`). A shallow
-//! text scan (comments and string texts blanked, no syntax tree) plus brace depth: an object header is a kind word at
-//! depth 0, a property of an object or a member (`procedure`, `trigger`) is at depth 1 (a trigger of a field, control
-//! or action is none). So code that says `Codeunit, 12` is no header (al-runner issue 11073). A member's span runs
+//! text scan (the code of the text as the lexer reads it, no syntax tree). An object header is the whole of
+//! `<kind> [<id>] <name>` followed by `{`, `implements` or `extends`, so code that says `Codeunit, 12` is none
+//! (al-runner issue 11073). A codeunit has no braces of its own inside its body: everything after its header is its.
+//! In another object a property or a member (`procedure`, `trigger`) is at brace depth 1 (a trigger of a field,
+//! control or action is none). A member's span runs
 //! from its lead-in (the attribute and comment lines right above it) to the line of its body's last `end`.
 //! Entry points: `objects`, `cells`.
 
-use super::{name_at, strip_comments, words};
+use super::{code_of, name_at, words};
 use std::ops::Range;
 
 /// The object kinds whose header is `<kind> <id> <name>`.
@@ -81,38 +83,28 @@ fn walk(src: &str, code: &str, spans: &[(usize, &str)], directives: &[usize]) ->
     for (i, &(at, w)) in spans.iter().enumerate() {
         braces.advance(at, &mut out);
         let is = |k: &str| w.eq_ignore_ascii_case(k);
-        if braces.depth == 0
-            && let Some(&kind) = WITH_ID.iter().chain(WITHOUT_ID).find(|k| is(k))
+        if let Some(&kind) = WITH_ID.iter().chain(WITHOUT_ID).find(|k| is(k))
+            && let Some((id, name)) = header(src, code, spans, i, kind)
         {
-            let id = WITH_ID
-                .contains(&kind)
-                .then(|| spans.get(i + 1).and_then(|n| n.1.parse::<u32>().ok()))
-                .flatten();
-            let name_from = match id {
-                Some(_) => spans[i + 1].0 + spans[i + 1].1.len(),
-                None if WITHOUT_ID.contains(&kind) => at + w.len(),
-                None => continue,
-            };
-            if let Some((name, _)) = name_after(src, code, name_from) {
-                out.push(ObjectDecl {
-                    kind: kind.to_string(),
-                    id,
-                    name: name.to_string(),
-                    test_codeunit: false,
-                    test_type: None,
-                    required_test_isolation: None,
-                    members: Vec::new(),
-                    span: at..at,
-                });
-                keywords.push(Vec::new());
-                test_attr = false;
-            }
+            out.push(ObjectDecl {
+                kind: kind.to_string(),
+                id,
+                name: name.to_string(),
+                test_codeunit: false,
+                test_type: None,
+                required_test_isolation: None,
+                members: Vec::new(),
+                span: at..at,
+            });
+            keywords.push(Vec::new());
+            braces.top_level();
+            test_attr = false;
             continue;
         }
         if is_test_attribute(w) {
             test_attr = true;
         }
-        let Some(cur) = out.last_mut().filter(|_| braces.depth == 1) else {
+        let Some(cur) = out.last_mut().filter(|o| o.kind == "codeunit" || braces.depth == 1) else {
             continue;
         };
         if sets_property(code, at, w) {
@@ -145,13 +137,13 @@ fn walk(src: &str, code: &str, spans: &[(usize, &str)], directives: &[usize]) ->
 
 /// Every object `src` declares, without the spans of its members: what test discovery reads.
 pub(super) fn declarations(src: &str) -> Vec<ObjectDecl> {
-    let (code, directives) = strip_comments(src);
+    let (code, directives) = code_of(src);
     walk(src, &code, &words(&code), &directives).0
 }
 
 /// Every object `src` declares, in order (comments and directives are no code).
 pub fn objects(src: &str) -> Vec<ObjectDecl> {
-    let (stripped, directives) = strip_comments(src);
+    let (stripped, directives) = code_of(src);
     let code = stripped.as_str();
     let spans = words(code);
     let (mut out, keywords) = walk(src, code, &spans, &directives);
@@ -174,6 +166,36 @@ pub fn objects(src: &str) -> Vec<ObjectDecl> {
         }
     }
     out
+}
+
+/// The id and the name of the object header that word `i` starts, for `kind`; `None` when the whole header is not
+/// there: the id (for the kinds that have one), the name, then `{`, `implements` or `extends`, with only comments,
+/// directives and white space between them.
+fn header<'a>(
+    src: &'a str,
+    code: &str,
+    spans: &[(usize, &str)],
+    i: usize,
+    kind: &str,
+) -> Option<(Option<u32>, &'a str)> {
+    let mut end = spans[i].0 + spans[i].1.len();
+    let id = if WITH_ID.contains(&kind) {
+        let &(at, w) = spans.get(i + 1)?;
+        code[end..at].trim().is_empty().then_some(())?;
+        end = at + w.len();
+        Some(w.parse::<u32>().ok()?)
+    } else {
+        None
+    };
+    let (name, at) = name_after(src, code, end)?;
+    let end = match code[at..].strip_prefix('"') {
+        Some(quoted) => at + quoted.find('"')? + 2,
+        None => at + name.len(),
+    };
+    let next = code[end..].trim_start();
+    let word = next.split(|c: char| !c.is_alphabetic()).next().unwrap_or_default();
+    let body = next.starts_with('{') || ["implements", "extends"].iter().any(|k| word.eq_ignore_ascii_case(k));
+    body.then_some((id, name))
 }
 
 /// The name after byte `from` and where it starts, over the comments and directives in between.
@@ -202,8 +224,10 @@ fn is_test_attribute(w: &str) -> bool {
     attribute_is(w, "[test]") || attribute_is(w, "[testdatasource")
 }
 
-/// The brace depth of blanked code, counted forward. No preprocessor symbols are known here, so no directive is
-/// evaluated: each branch of a `#if` starts at the depth of the `#if`, so braces written once per branch count once.
+/// The brace depth of the code, counted forward. No preprocessor symbols are known here, so no directive is evaluated:
+/// each branch of a `#if` starts at the depth of the `#if`, so braces written once per branch count once. A `#if`
+/// without `#else` can still leave the depth wrong: an object header starts again at the top level, and neither a
+/// header nor a codeunit's members read the depth.
 struct Braces<'a> {
     src: &'a str,
     code: &'a str,
@@ -224,6 +248,12 @@ impl<'a> Braces<'a> {
             pos: 0,
             depth: 0,
         }
+    }
+
+    /// An object header is here: it and every `#if` around it are at the top level.
+    fn top_level(&mut self) {
+        self.depth = 0;
+        self.ifs.fill(0);
     }
 
     /// Counts up to byte `to`. A brace that brings the depth back to 0 ends the last object of `out`.
@@ -285,7 +315,7 @@ fn body_end(spans: &[(usize, &str)], keyword: usize, limit: usize) -> usize {
     spans[keyword].0
 }
 
-/// The lines of a source text and its code (comments and string texts blanked).
+/// The lines of a source text and its code ([`code_of`]).
 struct Lines<'a> {
     src: &'a str,
     code: &'a str,
@@ -336,7 +366,7 @@ impl<'a> Lines<'a> {
 /// The cells of `src` inside `range`: the first argument of each observation call ([`CELL_CALLS`]) that is a string
 /// literal, as written with its quotes (`'it''s'`). A call in a comment or a string is none.
 pub fn cells(src: &str, range: Range<usize>) -> Vec<&str> {
-    let (stripped, _) = strip_comments(src);
+    let (stripped, _) = code_of(src);
     let code = stripped.as_str();
     let end = range.end.min(code.len());
     let mut out: Vec<(usize, &str)> = Vec::new();
