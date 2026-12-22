@@ -3,7 +3,7 @@
 use crate::native::Signal;
 use crate::stream::{
     DOTNET_BRIDGE_OVERWRITTEN, DOTNET_WRITE_AFTER_CLOSE, LAYOUT_FILE_GENERATED, MEDIA_DOCX_REZIPPED,
-    MEDIA_JPG_HOLDING_PNG, MEDIA_LOGO_ICON_UNMEASURED, MEDIA_PNG_STORED_REENCODED, MEDIA_REENCODED,
+    MEDIA_JPG_HOLDING_PNG, MEDIA_PNG_STORED_REENCODED, MEDIA_REENCODED,
     MEDIA_SET_FILE_REENCODED, PACKAGE_CARRIED, QUERY_METADATA, SAVED_OPTION_DATA, TENANT_LAYOUT_STORED,
     UNLOADED_THEN_LOADED, UNLOADED_WRITE, WORKBOOK_OPEN,
 };
@@ -52,13 +52,6 @@ pub fn render_pending_error(report: &str) -> Signal {
         return Signal::Unsupported(
             "the stored content of a .jpg file holding a PNG that Media.ImportFile read (BC re-encodes it; ReMediaJpgHoldingPng.al:108 \
              does not pin the bytes)"
-                .into(),
-        );
-    }
-    if report == MEDIA_LOGO_ICON_UNMEASURED {
-        return Signal::Unsupported(
-            "the Tenant Media row of an icon imported from an app logo of a shape whose icon is not measured \
-             (UsAppLogoJpegSizes.al measures five JPEG logos on the 27 and 29 series)"
                 .into(),
         );
     }

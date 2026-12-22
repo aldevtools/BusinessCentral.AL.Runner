@@ -159,33 +159,16 @@ pub fn is_pinned_jpeg_logo(b: &[u8]) -> bool {
     b.len() == 307 && measured_jfif(b) == Some((false, (8, 8)))
 }
 
-/// The logos whose Guided Experience icon open corpus PR 1594 measured (UsAppLogoJpegSizes.al
-/// UsLogo_GuidedExperienceIcon_*): progressive or not, width and height.
-const MEASURED_ICONS: [(bool, (i32, i32)); 5] = [
-    (false, (8, 8)),
-    (false, (535, 534)),
-    (false, (16, 8)),
-    (false, (400, 300)),
-    (true, (535, 534)),
-];
-
-/// The size of the Guided Experience icon BC stores for the logo `b` (al-runner issue 9111), on a major open corpus PR 1594
-/// measured on Windows BC ([`al_version::app_logo_jpeg_sizes_measured`]); `None` for any other file or major. A major the
-/// probe did not measure inherits the nearest measured one: the caller that uses the value marks it.
-pub fn measured_icon(b: &[u8], target: Option<&al_version::Target>) -> Option<al_version::Resolved<(i32, i32)>> {
-    let served = al_version::app_logo_jpeg_sizes_measured(target);
-    let (progressive, size) = measured_jfif(b)?;
-    (served.value && MEASURED_ICONS.contains(&(progressive, size))).then(|| served.map(|_| size))
-}
-
-/// The bytes Windows BC stores for such an icon: the file with 3 bytes of its JFIF header rewritten, density units (index
-/// 13) 0 -> 1 and the low bytes of the X and Y density (indexes 15 and 17) 1 -> 0. Windows BC 27.5 and 29.0 stored all 5
-/// icons so (UsAppLogoJpegSizes.al:20-23; local observe of corpus PR 1594 at d030ce03: 'icon vs logo media, differing
-/// bytes' = '14:1/0 16:0/1 18:0/1 count 3'); BC on Linux differs, the runner serves the Windows result. `bytes` holds the
-/// header [`measured_icon`] checked.
-pub(crate) fn windows_stored_icon_bytes(mut bytes: Vec<u8>) -> Vec<u8> {
+/// The bytes Windows BC stores when `Media.ImportStream` takes such a JPEG ([`measured_jfif`], any size): 3 bytes of its
+/// JFIF header rewritten, density units (index 13) 0 -> 1 and the low bytes of the X and Y density (indexes 15 and 17)
+/// 1 -> 0. `None` for any other bytes, which stay as they are. Windows BC 27.5 and 29.0 stored the icons of all 5 logos of
+/// open corpus PR 1594 so (UsAppLogoJpegSizes.al:20-23; local observe of corpus PR 1594 at d030ce03: 'icon vs logo media,
+/// differing bytes' = '14:1/0 16:0/1 18:0/1 count 3'); BC on Linux differs, the runner serves the Windows result.
+pub(crate) fn windows_stored_bytes(b: &[u8]) -> Option<Vec<u8>> {
+    measured_jfif(b)?;
+    let mut bytes = b.to_vec();
     bytes[13] = 1;
     bytes[15] = 0;
     bytes[17] = 0;
-    bytes
+    Some(bytes)
 }

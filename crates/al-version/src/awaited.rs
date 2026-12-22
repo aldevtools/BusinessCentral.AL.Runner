@@ -171,20 +171,6 @@ pub fn http_probe_1424_measured(target: Option<&Target>) -> Option<Resolved<()>>
     measured_on(MEASURED, target)
 }
 
-/// Whether `target` is a major on which the Guided Experience icon of an app logo is measured (open corpus PR 1594,
-/// tests/al-language-onprem/session-system/UsAppLogoJpegSizes.al, al-runner issue 9111) on Windows BC: 27 (27.5) and 29
-/// (29.0), and no target (the newest major, 29): `true`. BC 28 ran it only on Linux in corpus CI, whose icon bytes differ
-/// from Windows: `false` there, the icon is not served. Every other major inherits the nearest measured one
-/// ([`resolve_for`]).
-pub fn app_logo_jpeg_sizes_measured(target: Option<&Target>) -> Resolved<bool> {
-    const TABLE: &[(Span, bool)] = &[
-        (Span::major(27), true),
-        (Span::major(28), false),
-        (Span::major(29), true),
-    ];
-    resolve_for(TABLE, target, 0)
-}
-
 /// What a TestPage does with a Card's field control bound to no field of the source table whose own Visible names a field of
 /// the record (`ir::Control::visible_row_field`; open corpus PR 1504, tests/al-language/pages/controls/VisibleExpressionSource.al,
 /// al-runner issue 8660): `Some(true)` on 29, where its Visible reads Yes whatever the row holds; `Some(false)` on 27 and 28,
@@ -405,21 +391,6 @@ mod tests {
         }
         assert_eq!(at("30.0"), Some(true));
         assert_eq!(is(temporary_table_blob_line_breaks_measured(None)), None);
-    }
-
-    #[test]
-    fn the_app_logo_majors_are_measured_and_others_inherit() {
-        let at = |v: &str| {
-            let r = app_logo_jpeg_sizes_measured(Some(&target(v)));
-            (r.value, r.source.is_inherited())
-        };
-        assert_eq!(at("27.5"), (true, false));
-        assert_eq!(at("28.5"), (false, false));
-        assert_eq!(at("29.0"), (true, false));
-        assert_eq!(at("30.0"), (true, true));
-        assert_eq!(at("26.0"), (true, true));
-        let none = app_logo_jpeg_sizes_measured(None);
-        assert_eq!((none.value, none.source), (true, Source::Measured));
     }
 
     #[test]

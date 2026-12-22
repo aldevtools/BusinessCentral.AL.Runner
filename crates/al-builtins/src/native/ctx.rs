@@ -238,11 +238,6 @@ pub trait Ctx: FormatCtx {
     fn http_probe_1424_measured(&self) -> bool {
         false
     }
-    /// The size of the Guided Experience icon of an app logo, where `picture::measured_icon` measured it for the run's
-    /// target. A context other than a session knows none.
-    fn measured_logo_icon(&self, _bytes: &[u8]) -> Option<(i32, i32)> {
-        None
-    }
     /// The bytes of the app logo whose Media row has `id`, noting what the read rests on; `None` when no app's served logo
     /// has that id (and in a context other than a session).
     fn app_logo_bytes(&self, _id: [u8; 16]) -> Option<Vec<u8>> {

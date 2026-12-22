@@ -13,7 +13,7 @@ mod gates;
 mod inherit;
 mod symbols;
 pub use awaited::{
-    BulkWrite, analysisviews_is_a_section, app_logo_jpeg_sizes_measured, bulk_commit_ends_cached_row,
+    BulkWrite, analysisviews_is_a_section, bulk_commit_ends_cached_row,
     control_expr_arithmetic_visible_reads, http_probe_1424_measured, journal_temp_part_reads_after_refresh,
     member_text_into_option_evaluate_error, page_save_values_function_measured, runner_function_next_kept_measured,
     runner_function_no_commit_measured, runner_function_range_commit_measured, runner_function_storage_measured,

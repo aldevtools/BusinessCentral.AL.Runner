@@ -170,10 +170,6 @@ impl al_builtins::native::Ctx for Session {
         let target = self.engine.target.as_ref();
         al_builtins::assumptions::measured_in(target, al_version::http_probe_1424_measured(target))
     }
-    fn measured_logo_icon(&self, bytes: &[u8]) -> Option<(i32, i32)> {
-        let target = self.engine.target.as_ref();
-        al_builtins::picture::measured_icon(bytes, target).map(|r| al_builtins::assumptions::inherited_in(target, r))
-    }
     fn app_logo_bytes(&self, id: [u8; 16]) -> Option<Vec<u8>> {
         crate::platform::app_logo_bytes(&self.engine, id)
     }

@@ -194,10 +194,7 @@ fn import_object(c: &mut dyn Ctx, a: &[Value], empty_media: bool) -> Result<Opti
         None => pending,
     };
     let id = c.new_guid();
-    let stored = import_picture(
-        c,
-        a,
-        stream_call,
+    let stored = import_picture(stream_call,
         Stored {
             size: picture::png_size(&bytes),
             bytes,
@@ -236,13 +233,11 @@ struct Stored {
 
 /// What BC makes of a picture in `call`. A PNG without a MIME type is `image/png`, and its Tenant Media row has its size
 /// (corpus:"PX Media Probe": `Mime Type` is `image/png` also when it is omitted, 1 x 1). A JPEG, GIF or BMP that two
-/// arguments import into a Media field that held none:
-/// - with a text description: type and size from the bytes, the bytes unchanged (open corpus PR 2282,
-///   LTUSAppLogoMatrixImport.Codeunit.al; assumption `app-logo-jpeg-sizes`);
-/// - with a Guid description (Guided Experience: the app's logo and the app id): the measured icons
-///   ([`picture::measured_icon`]) as BC stores them; the icon of another picture is not measured, so the media is marked and
-///   a read of its Tenant Media row is refused. The import itself succeeds, and so does the registration around it.
-fn import_picture(c: &dyn Ctx, a: &[Value], call: StreamCall, mut stored: Stored) -> Stored {
+/// arguments import into a Media field that held none has the type and size of its bytes, whatever the description (a Guid
+/// is what Guided Experience passes: the app's logo and the app id), and keeps the bytes but for the JFIF header
+/// [`picture::windows_stored_bytes`] rewrites (open corpus PR 2282, LTUSAppLogoMatrixImport.Codeunit.al; assumption
+/// `app-logo-jpeg-sizes`).
+fn import_picture(call: StreamCall, mut stored: Stored) -> Stored {
     let two_into_empty = call
         == StreamCall {
             args: 2,
@@ -255,23 +250,12 @@ fn import_picture(c: &dyn Ctx, a: &[Value], call: StreamCall, mut stored: Stored
         && stored.mime.is_empty()
         && stored.pending.is_none()
     {
-        match a.get(1) {
-            Some(Value::Text(_)) => {
-                stored.mime = p.mime.to_string();
-                stored.size = Some(p.size);
-                stored.assumed = Some(Assumption::AppLogoJpegSizes);
-            }
-            Some(Value::Guid(_)) => match c.measured_logo_icon(&stored.bytes) {
-                Some(size) => {
-                    stored.bytes = picture::windows_stored_icon_bytes(stored.bytes);
-                    stored.mime = "image/jpeg".to_string();
-                    stored.size = Some(size);
-                    stored.assumed = Some(Assumption::AppLogoJpegSizes);
-                }
-                None => stored.pending = Some(crate::stream::MEDIA_LOGO_ICON_UNMEASURED.into()),
-            },
-            _ => {}
+        if let Some(bytes) = picture::windows_stored_bytes(&stored.bytes) {
+            stored.bytes = bytes;
         }
+        stored.mime = p.mime.to_string();
+        stored.size = Some(p.size);
+        stored.assumed = Some(Assumption::AppLogoJpegSizes);
     }
     stored
 }

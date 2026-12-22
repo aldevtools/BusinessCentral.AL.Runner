@@ -180,10 +180,6 @@ pub const MEDIA_PNG_STORED_REENCODED: &str = "the Tenant Media Content of an imp
 /// The mark on the Tenant Media Content of a .jpg file holding a PNG (`media::jpg_holding_png`): BC re-encodes it.
 pub const MEDIA_JPG_HOLDING_PNG: &str = "Media.ImportFile of a .jpg holding a PNG";
 
-/// The mark on the media a Guided Experience import made of an app logo whose icon is not measured
-/// (`media::import_picture`): what BC stores for it is unknown, so a read of its Tenant Media row is refused.
-pub const MEDIA_LOGO_ICON_UNMEASURED: &str = "the icon imported from an app logo";
-
 /// The mark a stream write puts on a Blob of a record read without `CalcFields` while the stored content is longer than what
 /// was written: what the Blob holds then is not pinned (AL Runner issue 5681). A write that reaches the stored content's end
 /// clears it (`write_bytes`): both readings agree then (corpus:"LT BlobCalc":
