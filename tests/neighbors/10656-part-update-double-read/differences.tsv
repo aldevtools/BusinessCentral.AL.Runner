@@ -1,0 +1,23 @@
+# key	entry
+PF Tests::StoredCard_FactBox_FiveRows_ReadsTwice	ASSUMED host-open-read-part-finds-again
+PF Tests::FieldAsks_ReadsTwice	ASSUMED host-open-read-part-finds-again
+PF Tests::LinkedPart_ReadsOnce	ASSUMED host-open-read-part-finds-again
+PF Tests::ListHost_ReadsOnce	ASSUMED host-open-read-part-finds-again
+PF Tests::TwoAsks_ReadsOnce	ASSUMED host-open-read-part-finds-again
+PF Tests::UpdateTrue_ReadsOnce	ASSUMED host-open-read-part-finds-again
+PF Tests::PartRecNotOnFirstRow_ReadsOnce	ASSUMED host-open-read-part-finds-again
+PF Tests::EmptyPart_ReadsOnce	ASSUMED host-open-read-part-finds-again
+PF Tests::FirstOpenInSession_ReadsOnce	ASSUMED host-open-read-part-finds-again
+PF Tests::OpenEdit_Reopen_ReadsOnce	ASSUMED host-open-read-part-finds-again
+PF Tests::Field_Read	ASSUMED host-open-read-part-finds-again
+PF Tests::Field_ReadAfterPartNext	ASSUMED host-open-read-part-finds-again
+PF Tests::Field_ReadAfterPartFilter	ASSUMED host-open-read-part-finds-again
+PF Tests::Field_ReadAfterTestInsert	ASSUMED host-open-read-part-finds-again
+PF Tests::Field_ReadAfterTestModify	ASSUMED host-open-read-part-finds-again
+PF Tests::Field_ReadAfterTestModifyAll	ASSUMED host-open-read-part-finds-again
+PF Tests::Field_ReadAfterTestDelete	ASSUMED host-open-read-part-finds-again
+PF Tests::Field_ReadAfterTestDeleteAll	ASSUMED host-open-read-part-finds-again
+PF Tests::FieldWithVisible_ComputedAtRead	ASSUMED host-open-read-part-finds-again
+PF Tests::Field_ReadAfterHostNext_Refused	REFUSED reading a TestPage field whose source ran at the open
+PF Tests::Field_ReadAfterEditAction_Refused	REFUSED reading a TestPage field whose source ran at the open
+PF Tests::Field_ReadAfterHostSetValue_Refused	REFUSED reading a TestPage field whose source ran at the open
