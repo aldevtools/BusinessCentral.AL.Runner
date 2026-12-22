@@ -7,7 +7,6 @@
 
 use crate::record_copy_reports::{PASS, VIEW_REFUSED, check, run};
 
-const EVENT_READ_REFUSED: &str = "a by-value event subscriber record read other than by GetFilters and Count";
 
 const SUBSCRIBER: &str = r##"
 table 50170 "BS Row"
@@ -898,6 +897,8 @@ codeunit 50183 "BC Subscriber"
                 Log.Add('find=' + Format(R.FindFirst()));
             'getfilter':
                 Log.Add('status=' + R.GetFilter(Status));
+            'getfilters':
+                Log.Add('filters=' + R.GetFilters());
             'copyfilters':
                 begin
                     Other.CopyFilters(R);
@@ -1103,6 +1104,12 @@ codeunit 50184 "BC Test"
         RaiseAttributed('view', '');
     end;
 
+    [Test]
+    procedure AttributedRaiserGetFilters()
+    begin
+        RaiseAttributed('getfilters', 'filters=;');
+    end;
+
     local procedure RaiseAttributed(What: Text; Want: Text)
     var
         Row: Record "BC Row";
@@ -1169,7 +1176,9 @@ fn the_subscriber_cell_runs_and_each_neighbor_of_one_flipped_fact_refuses() {
         ("ArgumentIsPublisherLocal", PASS, false),
         // In the cell, a field read and every read of the view run.
         ("AttributedRaiserFieldRead", PASS, false),
-        ("AttributedRaiserGetView", EVENT_READ_REFUSED, false),
+        // Outside the two reads that cell pins, the copy is served under `by-value-subscriber-view`.
+        ("AttributedRaiserGetFilters", PASS, false),
+        ("AttributedRaiserGetView", PASS, true),
         ("SubscriberFieldRead", PASS, false),
         ("SubscriberGetView", PASS, false),
         ("SubscriberFindFirst", PASS, false),
