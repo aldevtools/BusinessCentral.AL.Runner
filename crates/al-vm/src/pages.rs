@@ -388,6 +388,7 @@ mod part_caption;
 mod part_field_gate;
 mod part_filter_find;
 mod part_filter_unsaved_host;
+mod part_find_again_at_open;
 mod part_host_update;
 mod part_insert_swallowed;
 mod part_kept_view;

@@ -358,6 +358,9 @@ closed_check! {
     trapped_run: trapped_run.is_none(),
     open_end: open_end.is_none(),
     open_writes: open_writes.is_none(),
+    updates_asked: *updates_asked == 0,
+    asked_before_first_read: !*asked_before_first_read,
+    object_opened_before: !*object_opened_before,
 }
 
 #[cfg(test)]

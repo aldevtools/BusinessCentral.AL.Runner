@@ -752,6 +752,9 @@ pub(crate) struct PageClients {
     pub(crate) trigger_kinds: Vec<crate::pages::PageTrigger>,
     /// How many pages opened in the session; each open takes the next id (`consistent_marks/page_view.rs`).
     pub(crate) page_opens: u64,
+    /// The page objects with parts whose open reached the parts' read in this session, with whether every such open was the
+    /// test's OpenView (`pages/part_find_again_at_open.rs`).
+    pub(crate) host_objects_opened: std::collections::HashMap<u32, bool>,
     /// The calls of AL code BC's client answers while a refilled part with a page extension's OnAfterGetRecord reads
     /// (`pages/watched_calls.rs`); `None` outside such a read.
     pub(crate) watched_calls: Option<crate::pages::watched_calls::WatchedCalls>,

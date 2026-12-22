@@ -48,6 +48,33 @@ impl Session {
         self.mark_single(object, SingleMark::Assumed(a));
     }
 
+    /// Runs `f` and marks with entry `a` the single instances it read or wrote a global of, and those it created; an instance that
+    /// carries a mark keeps it.
+    pub(crate) fn marking_single_writes<T>(&mut self, a: Assumption, f: impl FnOnce(&mut Self) -> T) -> T {
+        let held: std::collections::BTreeSet<usize> = self.singletons.keys().copied().collect();
+        let lent: Vec<usize> = (held.iter().copied())
+            .filter(|o| self.singletons[o].borrow().unmeasured.is_none())
+            .collect();
+        // Only a marked instance has its writes noted by codeunit.
+        for &o in &lent {
+            self.mark_single_assumed(o, a);
+        }
+        let (r, uses) = self.marked_uses_in(f);
+        // A write into what a global holds (a temporary record, a nested codeunit) shows only as a read of the global.
+        for o in (lent.iter()).filter(|o| !uses.wrote.contains(o) && !uses.read.contains(o)) {
+            if let Some(i) = self.singletons.get(o) {
+                i.borrow_mut().unmeasured = None;
+            }
+        }
+        let created: Vec<usize> = (self.singletons.keys().copied())
+            .filter(|o| !held.contains(o))
+            .collect();
+        for o in created {
+            self.mark_single_assumed(o, a);
+        }
+        r
+    }
+
     /// Like [`Session::mark_single_assumed`], for an entry whose probe measured reads from test methods, the code they reach
     /// and session-open code only: a read in a handler function or one of the runner's steps is refused
     /// ([`Session::single_marked_read`]).
