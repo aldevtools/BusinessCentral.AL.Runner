@@ -108,6 +108,248 @@ codeunit 52180 "NS11090 Tests"
     end;
 
     [Test]
+    procedure Plain_d_none_none()
+    begin
+        Plain('d:none:none');
+        Done('OBS SB x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## V x{XPC8/ZZ||Code|Yes|0|No|NoN' +
+            'o|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## SA x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/' +
+            'ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## T [|Code|0|No] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
+    end;
+
+    [Test]
+    procedure Plain_d_setrange_none()
+    begin
+        Plain('d:setrange:none');
+        Done('OBS SB x{XPC8/ZZ|Name: ZZ|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||1XPC8} r{XPC8/ZZ|Name: ZZ|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||1XPC8} ## V x{XPC8/ZZ|' +
+            'Name: ZZ|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||1XPC8} r{XPC8/ZZ|Name: ZZ|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||1XPC8} ## SA x{XPC8/ZZ|Name: ZZ|Code|Ye' +
+            's|0|Yes|NoNo|Code=CONST(XPC8)||1XPC8} r{XPC8/ZZ|Name: ZZ|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||1XPC8} ## T [Name: ZZ|Code|0|No] ##  STORED XPC8/ZZ/000' +
+            ';XPC9/AA/000;');
+    end;
+
+    [Test]
+    procedure Plain_d_setfilter_none()
+    begin
+        Plain('d:setfilter:none');
+        Done('OBS SB x{XPC8/ZZ|Name: A*|Z*|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ|Name: A*|Z*|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||2XPC8} ## V x{XP' +
+            'C8/ZZ|Name: A*|Z*|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ|Name: A*|Z*|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||2XPC8} ## SA x{XPC8/ZZ|Name' +
+            ': A*|Z*|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ|Name: A*|Z*|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||2XPC8} ## T [Name: A*|Z*|Code|0|No] #' +
+            '#  STORED XPC8/ZZ/000;XPC9/AA/000;');
+    end;
+
+    [Test]
+    procedure Plain_d_fg2_none()
+    begin
+        Plain('d:fg2:none');
+        Done('OBS SB x{XPC8/ZZ|Name: ZZ|Code|Yes|2|Yes|NoNo|Code=CONST(XPC8)|Name: ZZ|1XPC8} r{XPC8/ZZ|Name: ZZ|Code|Yes|2|Yes|NoNo|Code=CONST(XPC8)|Name: ZZ|1XPC8}' +
+            ' ## V x{XPC8/ZZ|Name: ZZ|Code|Yes|2|Yes|NoNo|Code=CONST(XPC8)|Name: ZZ|1XPC8} r{XPC8/ZZ|Name: ZZ|Code|Yes|2|Yes|NoNo|Code=CONST(XPC8)|Name: ZZ|1XPC8} ' +
+            '## SA x{XPC8/ZZ|Name: ZZ|Code|Yes|2|Yes|NoNo|Code=CONST(XPC8)|Name: ZZ|1XPC8} r{XPC8/ZZ|Name: ZZ|Code|Yes|2|Yes|NoNo|Code=CONST(XPC8)|Name: ZZ|1XPC8} ' +
+            '## T [Name: ZZ|Code|2|No] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
+    end;
+
+    [Test]
+    procedure Plain_d_fg2back_none()
+    begin
+        Plain('d:fg2back:none');
+        Done('OBS SB x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)|Name: ZZ|1XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)|Name: ZZ|1XPC8} ## V x{XPC8/ZZ||C' +
+            'ode|Yes|0|No|NoNo|Code=CONST(XPC8)|Name: ZZ|1XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)|Name: ZZ|1XPC8} ## SA x{XPC8/ZZ||Code|Yes|0|No|NoNo|' +
+            'Code=CONST(XPC8)|Name: ZZ|1XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)|Name: ZZ|1XPC8} ## T [|Code|0|No] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
+    end;
+
+    [Test]
+    procedure Plain_d_setkey_none()
+    begin
+        Plain('d:setkey:none');
+        Done('OBS SB x{XPC8/ZZ||Name|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC9} r{XPC8/ZZ||Name|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC9} ## V x{XPC8/ZZ||Name|Yes|0|No|NoN' +
+            'o|Code=CONST(XPC8)||2XPC9} r{XPC8/ZZ||Name|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC9} ## SA x{XPC8/ZZ||Name|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC9} r{XPC8/' +
+            'ZZ||Name|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC9} ## T [|Name|0|No] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
+    end;
+
+    [Test]
+    procedure Plain_d_desc_none()
+    begin
+        Plain('d:desc:none');
+        Done('OBS SB x{XPC8/ZZ||Code|No|0|No|NoNo|Code=CONST(XPC8)||2XPC9} r{XPC8/ZZ||Code|No|0|No|NoNo|Code=CONST(XPC8)||2XPC9} ## V x{XPC8/ZZ||Code|No|0|No|NoNo|C' +
+            'ode=CONST(XPC8)||2XPC9} r{XPC8/ZZ||Code|No|0|No|NoNo|Code=CONST(XPC8)||2XPC9} ## SA x{XPC8/ZZ||Code|No|0|No|NoNo|Code=CONST(XPC8)||2XPC9} r{XPC8/ZZ||C' +
+            'ode|No|0|No|NoNo|Code=CONST(XPC8)||2XPC9} ## T [|Code|0|No] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
+    end;
+
+    [Test]
+    procedure Plain_d_setreset_none()
+    begin
+        Plain('d:setreset:none');
+        Done('OBS SB x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## V x{XPC8/ZZ||Code|Yes|0|No|NoN' +
+            'o|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## SA x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/' +
+            'ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## T [|Code|0|No] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
+    end;
+
+    [Test]
+    procedure Plain_d_setrecfilter_none()
+    begin
+        Plain('d:setrecfilter:none');
+        Done('OBS SB x{XPC8/ZZ|Code: XPC8|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||1XPC8} r{XPC8/ZZ|Code: XPC8|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||1XPC8} ## V x{XPC8' +
+            '/ZZ|Code: XPC8|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||1XPC8} r{XPC8/ZZ|Code: XPC8|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||1XPC8} ## SA x{XPC8/ZZ|Code: XP' +
+            'C8|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||1XPC8} r{XPC8/ZZ|Code: XPC8|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||1XPC8} ## T [Code: XPC8|Code|0|No] ##  STOR' +
+            'ED XPC8/ZZ/000;XPC9/AA/000;');
+    end;
+
+    [Test]
+    procedure Plain_d_mark_none()
+    begin
+        Plain('d:mark:none');
+        Done('OBS SB x{XPC8/ZZ||Code|Yes|0|No|NoYes|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoYes|Code=CONST(XPC8)||2XPC8} ## V x{XPC8/ZZ||Code|Yes|0|No|N' +
+            'oYes|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoYes|Code=CONST(XPC8)||2XPC8} ## SA x{XPC8/ZZ||Code|Yes|0|No|NoYes|Code=CONST(XPC8)||2XPC8} r{' +
+            'XPC8/ZZ||Code|Yes|0|No|NoYes|Code=CONST(XPC8)||2XPC8} ## T [|Code|0|No] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
+    end;
+
+    [Test]
+    procedure Plain_d_markedonly_none()
+    begin
+        Plain('d:markedonly:none');
+        Done('OBS SB x{XPC8/ZZ|Marked: Yes|Code|Yes|0|No|YesYes|Code=CONST(XPC8)|Marked: Yes|1XPC8} r{XPC8/ZZ|Marked: Yes|Code|Yes|0|No|YesYes|Code=CONST(XPC8)|Mark' +
+            'ed: Yes|1XPC8} ## V x{XPC8/ZZ|Marked: Yes|Code|Yes|0|No|YesYes|Code=CONST(XPC8)|Marked: Yes|1XPC8} r{XPC8/ZZ|Marked: Yes|Code|Yes|0|No|YesYes|Code=CON' +
+            'ST(XPC8)|Marked: Yes|1XPC8} ## SA x{XPC8/ZZ|Marked: Yes|Code|Yes|0|No|YesYes|Code=CONST(XPC8)|Marked: Yes|1XPC8} r{XPC8/ZZ|Marked: Yes|Code|Yes|0|No|Y' +
+            'esYes|Code=CONST(XPC8)|Marked: Yes|1XPC8} ## T [Marked: Yes|Code|0|Yes] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
+    end;
+
+    [Test]
+    procedure Plain_d_none_xsetrange()
+    begin
+        Plain('d:none:xsetrange');
+        Done('OBS SB x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## V x{XPC8/ZZ|Name: Q|Code|Yes|0' +
+            '|Yes|NoNo|Code=CONST(XPC8)||0} r{XPC8/ZZ|Name: Q|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||0} ## SA x{XPC8/ZZ|Name: Q|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)' +
+            '||0} r{XPC8/ZZ|Name: Q|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||0} ## T [Name: Q|Code|0|No] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
+    end;
+
+    [Test]
+    procedure Plain_d_none_rsetrange()
+    begin
+        Plain('d:none:rsetrange');
+        Done('OBS SB x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## V x{XPC8/ZZ|Name: R|Code|Yes|0' +
+            '|Yes|NoNo|Code=CONST(XPC8)||0} r{XPC8/ZZ|Name: R|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||0} ## SA x{XPC8/ZZ|Name: R|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)' +
+            '||0} r{XPC8/ZZ|Name: R|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||0} ## T [Name: R|Code|0|No] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
+    end;
+
+    [Test]
+    procedure Plain_d_none_xsetkey()
+    begin
+        Plain('d:none:xsetkey');
+        Done('OBS SB x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## V x{XPC8/ZZ||Name|Yes|0|No|NoN' +
+            'o|Code=CONST(XPC8)||2XPC9} r{XPC8/ZZ||Name|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC9} ## SA x{XPC8/ZZ||Name|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC9} r{XPC8/' +
+            'ZZ||Name|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC9} ## T [|Name|0|No] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
+    end;
+
+    [Test]
+    procedure Plain_d_none_rsetkey()
+    begin
+        Plain('d:none:rsetkey');
+        Done('OBS SB x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## V x{XPC8/ZZ||Name|Yes|0|No|NoN' +
+            'o|Code=CONST(XPC8)||2XPC9} r{XPC8/ZZ||Name|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC9} ## SA x{XPC8/ZZ||Name|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC9} r{XPC8/' +
+            'ZZ||Name|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC9} ## T [|Name|0|No] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
+    end;
+
+    [Test]
+    procedure Plain_d_none_xfg2()
+    begin
+        Plain('d:none:xfg2');
+        Done('OBS SB x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## V x{XPC8/ZZ|Name: Q|Code|Yes|2' +
+            '|Yes|NoNo|Code=CONST(XPC8)|Name: Q|0} r{XPC8/ZZ|Name: Q|Code|Yes|2|Yes|NoNo|Code=CONST(XPC8)|Name: Q|0} ## SA x{XPC8/ZZ|Name: Q|Code|Yes|2|Yes|NoNo|Co' +
+            'de=CONST(XPC8)|Name: Q|0} r{XPC8/ZZ|Name: Q|Code|Yes|2|Yes|NoNo|Code=CONST(XPC8)|Name: Q|0} ## T [Name: Q|Code|2|No] ##  STORED XPC8/ZZ/000;XPC9/AA/00' +
+            '0;');
+    end;
+
+    [Test]
+    procedure Plain_d_none_rfg2()
+    begin
+        Plain('d:none:rfg2');
+        Done('OBS SB x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## V x{XPC8/ZZ|Name: R|Code|Yes|2' +
+            '|Yes|NoNo|Code=CONST(XPC8)|Name: R|0} r{XPC8/ZZ|Name: R|Code|Yes|2|Yes|NoNo|Code=CONST(XPC8)|Name: R|0} ## SA x{XPC8/ZZ|Name: R|Code|Yes|2|Yes|NoNo|Co' +
+            'de=CONST(XPC8)|Name: R|0} r{XPC8/ZZ|Name: R|Code|Yes|2|Yes|NoNo|Code=CONST(XPC8)|Name: R|0} ## T [Name: R|Code|2|No] ##  STORED XPC8/ZZ/000;XPC9/AA/00' +
+            '0;');
+    end;
+
+    [Test]
+    procedure Plain_d_none_xreset()
+    begin
+        Plain('d:none:xreset');
+        Done('OBS SB x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## V x{XPC8/ZZ||Code|Yes|0|No|NoN' +
+            'o|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## SA x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/' +
+            'ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## T [|Code|0|No] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
+    end;
+
+    [Test]
+    procedure Plain_d_none_rreset()
+    begin
+        Plain('d:none:rreset');
+        Done('OBS SB x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## V x{XPC8/ZZ||Code|Yes|0|No|NoN' +
+            'o|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## SA x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/' +
+            'ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## T [|Code|0|No] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
+    end;
+
+    [Test]
+    procedure Plain_d_none_xmark()
+    begin
+        Plain('d:none:xmark');
+        Done('OBS SB x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## V x{XPC8/ZZ||Code|Yes|0|No|NoY' +
+            'es|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoYes|Code=CONST(XPC8)||2XPC8} ## SA x{XPC8/ZZ||Code|Yes|0|No|NoYes|Code=CONST(XPC8)||2XPC8} r{XP' +
+            'C8/ZZ||Code|Yes|0|No|NoYes|Code=CONST(XPC8)||2XPC8} ## T [|Code|0|No] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
+    end;
+
+    [Test]
+    procedure Plain_d_none_rmarkedonly()
+    begin
+        Plain('d:none:rmarkedonly');
+        Done('OBS SB x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## V x{XPC8/ZZ|Marked: Yes|Code|Y' +
+            'es|0|No|YesYes|Code=CONST(XPC8)|Marked: Yes|1XPC8} r{XPC8/ZZ|Marked: Yes|Code|Yes|0|No|YesYes|Code=CONST(XPC8)|Marked: Yes|1XPC8} ## SA x{XPC8/ZZ|Mark' +
+            'ed: Yes|Code|Yes|0|No|YesYes|Code=CONST(XPC8)|Marked: Yes|1XPC8} r{XPC8/ZZ|Marked: Yes|Code|Yes|0|No|YesYes|Code=CONST(XPC8)|Marked: Yes|1XPC8} ## T [' +
+            'Marked: Yes|Code|0|Yes] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
+    end;
+
+    [Test]
+    procedure Plain_d_none_xdesc()
+    begin
+        Plain('d:none:xdesc');
+        Done('OBS SB x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## V x{XPC8/ZZ||Code|No|0|No|NoNo' +
+            '|Code=CONST(XPC8)||2XPC9} r{XPC8/ZZ||Code|No|0|No|NoNo|Code=CONST(XPC8)||2XPC9} ## SA x{XPC8/ZZ||Code|No|0|No|NoNo|Code=CONST(XPC8)||2XPC9} r{XPC8/ZZ|' +
+            '|Code|No|0|No|NoNo|Code=CONST(XPC8)||2XPC9} ## T [|Code|0|No] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
+    end;
+
+    [Test]
+    procedure Plain_d_none_sbx()
+    begin
+        Plain('d:none:sbx');
+        Done('OBS SB x{XPC8/ZZ|Name: Q|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||0} r{XPC8/ZZ|Name: Q|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||0} ## V x{XPC8/ZZ|Name: Q|Co' +
+            'de|Yes|0|Yes|NoNo|Code=CONST(XPC8)||0} r{XPC8/ZZ|Name: Q|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||0} ## SA x{XPC8/ZZ|Name: Q|Code|Yes|0|Yes|NoNo|Code=CON' +
+            'ST(XPC8)||0} r{XPC8/ZZ|Name: Q|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||0} ## T [Name: Q|Code|0|No] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
+    end;
+
+    [Test]
+    procedure Plain_d_none_sbr()
+    begin
+        Plain('d:none:sbr');
+        Done('OBS SB x{XPC8/ZZ|Name: R|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||0} r{XPC8/ZZ|Name: R|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||0} ## V x{XPC8/ZZ|Name: R|Co' +
+            'de|Yes|0|Yes|NoNo|Code=CONST(XPC8)||0} r{XPC8/ZZ|Name: R|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||0} ## SA x{XPC8/ZZ|Name: R|Code|Yes|0|Yes|NoNo|Code=CON' +
+            'ST(XPC8)||0} r{XPC8/ZZ|Name: R|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||0} ## T [Name: R|Code|0|No] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
+    end;
+
+    [Test]
+    procedure Plain_d_none_sax()
+    begin
+        Plain('d:none:sax');
+        Done('OBS SB x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## V x{XPC8/ZZ||Code|Yes|0|No|NoN' +
+            'o|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## SA x{XPC8/ZZ|Name: Q|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||0} r{X' +
+            'PC8/ZZ|Name: Q|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||0} ## T [Name: Q|Code|0|No] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
+    end;
+
+    [Test]
+    procedure Plain_d_none_sar()
+    begin
+        Plain('d:none:sar');
+        Done('OBS SB x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## V x{XPC8/ZZ||Code|Yes|0|No|NoN' +
+            'o|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## SA x{XPC8/ZZ|Name: R|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||0} r{X' +
+            'PC8/ZZ|Name: R|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||0} ## T [Name: R|Code|0|No] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
+    end;
+
+    [Test]
     procedure Card_c_none_none()
     begin
         Card('c:none:none');
@@ -1295,248 +1537,6 @@ codeunit 52180 "NS11090 Tests"
             '/DEF|Name: Q|Code|Yes|0|Yes|NoNo|Code=CONST(XPC1)||0} ## SA x{/DEF|Name: Q|Code|Yes|0|Yes|NoNo|Code=CONST()||0} r{XPC1/DEF|Name: Q|Code|Yes|0|Yes|NoNo' +
             '|Code=CONST(XPC1)||0} ## AI-end x{/DEF|Name: Q|Code|Yes|0|Yes|NoNo|Code=CONST()||0} r{XPC1/DEF|Name: Q|Code|Yes|0|Yes|NoNo|Code=CONST(XPC1)||0} ##  ST' +
             'ORED XPC1/DEF/000;XPC8/ZZ/000;XPC9/AA/000;');
-    end;
-
-    [Test]
-    procedure Plain_d_none_none()
-    begin
-        Plain('d:none:none');
-        Done('OBS SB x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## V x{XPC8/ZZ||Code|Yes|0|No|NoN' +
-            'o|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## SA x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/' +
-            'ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## T [|Code|0|No] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
-    end;
-
-    [Test]
-    procedure Plain_d_setrange_none()
-    begin
-        Plain('d:setrange:none');
-        Done('OBS SB x{XPC8/ZZ|Name: ZZ|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||1XPC8} r{XPC8/ZZ|Name: ZZ|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||1XPC8} ## V x{XPC8/ZZ|' +
-            'Name: ZZ|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||1XPC8} r{XPC8/ZZ|Name: ZZ|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||1XPC8} ## SA x{XPC8/ZZ|Name: ZZ|Code|Ye' +
-            's|0|Yes|NoNo|Code=CONST(XPC8)||1XPC8} r{XPC8/ZZ|Name: ZZ|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||1XPC8} ## T [Name: ZZ|Code|0|No] ##  STORED XPC8/ZZ/000' +
-            ';XPC9/AA/000;');
-    end;
-
-    [Test]
-    procedure Plain_d_setfilter_none()
-    begin
-        Plain('d:setfilter:none');
-        Done('OBS SB x{XPC8/ZZ|Name: A*|Z*|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ|Name: A*|Z*|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||2XPC8} ## V x{XP' +
-            'C8/ZZ|Name: A*|Z*|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ|Name: A*|Z*|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||2XPC8} ## SA x{XPC8/ZZ|Name' +
-            ': A*|Z*|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ|Name: A*|Z*|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||2XPC8} ## T [Name: A*|Z*|Code|0|No] #' +
-            '#  STORED XPC8/ZZ/000;XPC9/AA/000;');
-    end;
-
-    [Test]
-    procedure Plain_d_fg2_none()
-    begin
-        Plain('d:fg2:none');
-        Done('OBS SB x{XPC8/ZZ|Name: ZZ|Code|Yes|2|Yes|NoNo|Code=CONST(XPC8)|Name: ZZ|1XPC8} r{XPC8/ZZ|Name: ZZ|Code|Yes|2|Yes|NoNo|Code=CONST(XPC8)|Name: ZZ|1XPC8}' +
-            ' ## V x{XPC8/ZZ|Name: ZZ|Code|Yes|2|Yes|NoNo|Code=CONST(XPC8)|Name: ZZ|1XPC8} r{XPC8/ZZ|Name: ZZ|Code|Yes|2|Yes|NoNo|Code=CONST(XPC8)|Name: ZZ|1XPC8} ' +
-            '## SA x{XPC8/ZZ|Name: ZZ|Code|Yes|2|Yes|NoNo|Code=CONST(XPC8)|Name: ZZ|1XPC8} r{XPC8/ZZ|Name: ZZ|Code|Yes|2|Yes|NoNo|Code=CONST(XPC8)|Name: ZZ|1XPC8} ' +
-            '## T [Name: ZZ|Code|2|No] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
-    end;
-
-    [Test]
-    procedure Plain_d_fg2back_none()
-    begin
-        Plain('d:fg2back:none');
-        Done('OBS SB x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)|Name: ZZ|1XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)|Name: ZZ|1XPC8} ## V x{XPC8/ZZ||C' +
-            'ode|Yes|0|No|NoNo|Code=CONST(XPC8)|Name: ZZ|1XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)|Name: ZZ|1XPC8} ## SA x{XPC8/ZZ||Code|Yes|0|No|NoNo|' +
-            'Code=CONST(XPC8)|Name: ZZ|1XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)|Name: ZZ|1XPC8} ## T [|Code|0|No] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
-    end;
-
-    [Test]
-    procedure Plain_d_setkey_none()
-    begin
-        Plain('d:setkey:none');
-        Done('OBS SB x{XPC8/ZZ||Name|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC9} r{XPC8/ZZ||Name|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC9} ## V x{XPC8/ZZ||Name|Yes|0|No|NoN' +
-            'o|Code=CONST(XPC8)||2XPC9} r{XPC8/ZZ||Name|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC9} ## SA x{XPC8/ZZ||Name|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC9} r{XPC8/' +
-            'ZZ||Name|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC9} ## T [|Name|0|No] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
-    end;
-
-    [Test]
-    procedure Plain_d_desc_none()
-    begin
-        Plain('d:desc:none');
-        Done('OBS SB x{XPC8/ZZ||Code|No|0|No|NoNo|Code=CONST(XPC8)||2XPC9} r{XPC8/ZZ||Code|No|0|No|NoNo|Code=CONST(XPC8)||2XPC9} ## V x{XPC8/ZZ||Code|No|0|No|NoNo|C' +
-            'ode=CONST(XPC8)||2XPC9} r{XPC8/ZZ||Code|No|0|No|NoNo|Code=CONST(XPC8)||2XPC9} ## SA x{XPC8/ZZ||Code|No|0|No|NoNo|Code=CONST(XPC8)||2XPC9} r{XPC8/ZZ||C' +
-            'ode|No|0|No|NoNo|Code=CONST(XPC8)||2XPC9} ## T [|Code|0|No] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
-    end;
-
-    [Test]
-    procedure Plain_d_setreset_none()
-    begin
-        Plain('d:setreset:none');
-        Done('OBS SB x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## V x{XPC8/ZZ||Code|Yes|0|No|NoN' +
-            'o|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## SA x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/' +
-            'ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## T [|Code|0|No] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
-    end;
-
-    [Test]
-    procedure Plain_d_setrecfilter_none()
-    begin
-        Plain('d:setrecfilter:none');
-        Done('OBS SB x{XPC8/ZZ|Code: XPC8|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||1XPC8} r{XPC8/ZZ|Code: XPC8|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||1XPC8} ## V x{XPC8' +
-            '/ZZ|Code: XPC8|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||1XPC8} r{XPC8/ZZ|Code: XPC8|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||1XPC8} ## SA x{XPC8/ZZ|Code: XP' +
-            'C8|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||1XPC8} r{XPC8/ZZ|Code: XPC8|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||1XPC8} ## T [Code: XPC8|Code|0|No] ##  STOR' +
-            'ED XPC8/ZZ/000;XPC9/AA/000;');
-    end;
-
-    [Test]
-    procedure Plain_d_mark_none()
-    begin
-        Plain('d:mark:none');
-        Done('OBS SB x{XPC8/ZZ||Code|Yes|0|No|NoYes|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoYes|Code=CONST(XPC8)||2XPC8} ## V x{XPC8/ZZ||Code|Yes|0|No|N' +
-            'oYes|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoYes|Code=CONST(XPC8)||2XPC8} ## SA x{XPC8/ZZ||Code|Yes|0|No|NoYes|Code=CONST(XPC8)||2XPC8} r{' +
-            'XPC8/ZZ||Code|Yes|0|No|NoYes|Code=CONST(XPC8)||2XPC8} ## T [|Code|0|No] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
-    end;
-
-    [Test]
-    procedure Plain_d_markedonly_none()
-    begin
-        Plain('d:markedonly:none');
-        Done('OBS SB x{XPC8/ZZ|Marked: Yes|Code|Yes|0|No|YesYes|Code=CONST(XPC8)|Marked: Yes|1XPC8} r{XPC8/ZZ|Marked: Yes|Code|Yes|0|No|YesYes|Code=CONST(XPC8)|Mark' +
-            'ed: Yes|1XPC8} ## V x{XPC8/ZZ|Marked: Yes|Code|Yes|0|No|YesYes|Code=CONST(XPC8)|Marked: Yes|1XPC8} r{XPC8/ZZ|Marked: Yes|Code|Yes|0|No|YesYes|Code=CON' +
-            'ST(XPC8)|Marked: Yes|1XPC8} ## SA x{XPC8/ZZ|Marked: Yes|Code|Yes|0|No|YesYes|Code=CONST(XPC8)|Marked: Yes|1XPC8} r{XPC8/ZZ|Marked: Yes|Code|Yes|0|No|Y' +
-            'esYes|Code=CONST(XPC8)|Marked: Yes|1XPC8} ## T [Marked: Yes|Code|0|Yes] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
-    end;
-
-    [Test]
-    procedure Plain_d_none_xsetrange()
-    begin
-        Plain('d:none:xsetrange');
-        Done('OBS SB x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## V x{XPC8/ZZ|Name: Q|Code|Yes|0' +
-            '|Yes|NoNo|Code=CONST(XPC8)||0} r{XPC8/ZZ|Name: Q|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||0} ## SA x{XPC8/ZZ|Name: Q|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)' +
-            '||0} r{XPC8/ZZ|Name: Q|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||0} ## T [Name: Q|Code|0|No] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
-    end;
-
-    [Test]
-    procedure Plain_d_none_rsetrange()
-    begin
-        Plain('d:none:rsetrange');
-        Done('OBS SB x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## V x{XPC8/ZZ|Name: R|Code|Yes|0' +
-            '|Yes|NoNo|Code=CONST(XPC8)||0} r{XPC8/ZZ|Name: R|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||0} ## SA x{XPC8/ZZ|Name: R|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)' +
-            '||0} r{XPC8/ZZ|Name: R|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||0} ## T [Name: R|Code|0|No] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
-    end;
-
-    [Test]
-    procedure Plain_d_none_xsetkey()
-    begin
-        Plain('d:none:xsetkey');
-        Done('OBS SB x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## V x{XPC8/ZZ||Name|Yes|0|No|NoN' +
-            'o|Code=CONST(XPC8)||2XPC9} r{XPC8/ZZ||Name|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC9} ## SA x{XPC8/ZZ||Name|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC9} r{XPC8/' +
-            'ZZ||Name|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC9} ## T [|Name|0|No] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
-    end;
-
-    [Test]
-    procedure Plain_d_none_rsetkey()
-    begin
-        Plain('d:none:rsetkey');
-        Done('OBS SB x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## V x{XPC8/ZZ||Name|Yes|0|No|NoN' +
-            'o|Code=CONST(XPC8)||2XPC9} r{XPC8/ZZ||Name|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC9} ## SA x{XPC8/ZZ||Name|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC9} r{XPC8/' +
-            'ZZ||Name|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC9} ## T [|Name|0|No] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
-    end;
-
-    [Test]
-    procedure Plain_d_none_xfg2()
-    begin
-        Plain('d:none:xfg2');
-        Done('OBS SB x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## V x{XPC8/ZZ|Name: Q|Code|Yes|2' +
-            '|Yes|NoNo|Code=CONST(XPC8)|Name: Q|0} r{XPC8/ZZ|Name: Q|Code|Yes|2|Yes|NoNo|Code=CONST(XPC8)|Name: Q|0} ## SA x{XPC8/ZZ|Name: Q|Code|Yes|2|Yes|NoNo|Co' +
-            'de=CONST(XPC8)|Name: Q|0} r{XPC8/ZZ|Name: Q|Code|Yes|2|Yes|NoNo|Code=CONST(XPC8)|Name: Q|0} ## T [Name: Q|Code|2|No] ##  STORED XPC8/ZZ/000;XPC9/AA/00' +
-            '0;');
-    end;
-
-    [Test]
-    procedure Plain_d_none_rfg2()
-    begin
-        Plain('d:none:rfg2');
-        Done('OBS SB x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## V x{XPC8/ZZ|Name: R|Code|Yes|2' +
-            '|Yes|NoNo|Code=CONST(XPC8)|Name: R|0} r{XPC8/ZZ|Name: R|Code|Yes|2|Yes|NoNo|Code=CONST(XPC8)|Name: R|0} ## SA x{XPC8/ZZ|Name: R|Code|Yes|2|Yes|NoNo|Co' +
-            'de=CONST(XPC8)|Name: R|0} r{XPC8/ZZ|Name: R|Code|Yes|2|Yes|NoNo|Code=CONST(XPC8)|Name: R|0} ## T [Name: R|Code|2|No] ##  STORED XPC8/ZZ/000;XPC9/AA/00' +
-            '0;');
-    end;
-
-    [Test]
-    procedure Plain_d_none_xreset()
-    begin
-        Plain('d:none:xreset');
-        Done('OBS SB x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## V x{XPC8/ZZ||Code|Yes|0|No|NoN' +
-            'o|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## SA x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/' +
-            'ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## T [|Code|0|No] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
-    end;
-
-    [Test]
-    procedure Plain_d_none_rreset()
-    begin
-        Plain('d:none:rreset');
-        Done('OBS SB x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## V x{XPC8/ZZ||Code|Yes|0|No|NoN' +
-            'o|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## SA x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/' +
-            'ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## T [|Code|0|No] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
-    end;
-
-    [Test]
-    procedure Plain_d_none_xmark()
-    begin
-        Plain('d:none:xmark');
-        Done('OBS SB x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## V x{XPC8/ZZ||Code|Yes|0|No|NoY' +
-            'es|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoYes|Code=CONST(XPC8)||2XPC8} ## SA x{XPC8/ZZ||Code|Yes|0|No|NoYes|Code=CONST(XPC8)||2XPC8} r{XP' +
-            'C8/ZZ||Code|Yes|0|No|NoYes|Code=CONST(XPC8)||2XPC8} ## T [|Code|0|No] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
-    end;
-
-    [Test]
-    procedure Plain_d_none_rmarkedonly()
-    begin
-        Plain('d:none:rmarkedonly');
-        Done('OBS SB x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## V x{XPC8/ZZ|Marked: Yes|Code|Y' +
-            'es|0|No|YesYes|Code=CONST(XPC8)|Marked: Yes|1XPC8} r{XPC8/ZZ|Marked: Yes|Code|Yes|0|No|YesYes|Code=CONST(XPC8)|Marked: Yes|1XPC8} ## SA x{XPC8/ZZ|Mark' +
-            'ed: Yes|Code|Yes|0|No|YesYes|Code=CONST(XPC8)|Marked: Yes|1XPC8} r{XPC8/ZZ|Marked: Yes|Code|Yes|0|No|YesYes|Code=CONST(XPC8)|Marked: Yes|1XPC8} ## T [' +
-            'Marked: Yes|Code|0|Yes] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
-    end;
-
-    [Test]
-    procedure Plain_d_none_xdesc()
-    begin
-        Plain('d:none:xdesc');
-        Done('OBS SB x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## V x{XPC8/ZZ||Code|No|0|No|NoNo' +
-            '|Code=CONST(XPC8)||2XPC9} r{XPC8/ZZ||Code|No|0|No|NoNo|Code=CONST(XPC8)||2XPC9} ## SA x{XPC8/ZZ||Code|No|0|No|NoNo|Code=CONST(XPC8)||2XPC9} r{XPC8/ZZ|' +
-            '|Code|No|0|No|NoNo|Code=CONST(XPC8)||2XPC9} ## T [|Code|0|No] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
-    end;
-
-    [Test]
-    procedure Plain_d_none_sbx()
-    begin
-        Plain('d:none:sbx');
-        Done('OBS SB x{XPC8/ZZ|Name: Q|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||0} r{XPC8/ZZ|Name: Q|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||0} ## V x{XPC8/ZZ|Name: Q|Co' +
-            'de|Yes|0|Yes|NoNo|Code=CONST(XPC8)||0} r{XPC8/ZZ|Name: Q|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||0} ## SA x{XPC8/ZZ|Name: Q|Code|Yes|0|Yes|NoNo|Code=CON' +
-            'ST(XPC8)||0} r{XPC8/ZZ|Name: Q|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||0} ## T [Name: Q|Code|0|No] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
-    end;
-
-    [Test]
-    procedure Plain_d_none_sbr()
-    begin
-        Plain('d:none:sbr');
-        Done('OBS SB x{XPC8/ZZ|Name: R|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||0} r{XPC8/ZZ|Name: R|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||0} ## V x{XPC8/ZZ|Name: R|Co' +
-            'de|Yes|0|Yes|NoNo|Code=CONST(XPC8)||0} r{XPC8/ZZ|Name: R|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||0} ## SA x{XPC8/ZZ|Name: R|Code|Yes|0|Yes|NoNo|Code=CON' +
-            'ST(XPC8)||0} r{XPC8/ZZ|Name: R|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||0} ## T [Name: R|Code|0|No] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
-    end;
-
-    [Test]
-    procedure Plain_d_none_sax()
-    begin
-        Plain('d:none:sax');
-        Done('OBS SB x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## V x{XPC8/ZZ||Code|Yes|0|No|NoN' +
-            'o|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## SA x{XPC8/ZZ|Name: Q|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||0} r{X' +
-            'PC8/ZZ|Name: Q|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||0} ## T [Name: Q|Code|0|No] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
-    end;
-
-    [Test]
-    procedure Plain_d_none_sar()
-    begin
-        Plain('d:none:sar');
-        Done('OBS SB x{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## V x{XPC8/ZZ||Code|Yes|0|No|NoN' +
-            'o|Code=CONST(XPC8)||2XPC8} r{XPC8/ZZ||Code|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC8} ## SA x{XPC8/ZZ|Name: R|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||0} r{X' +
-            'PC8/ZZ|Name: R|Code|Yes|0|Yes|NoNo|Code=CONST(XPC8)||0} ## T [Name: R|Code|0|No] ##  STORED XPC8/ZZ/000;XPC9/AA/000;');
     end;
 
     [Test]

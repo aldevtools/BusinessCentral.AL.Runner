@@ -2490,4 +2490,44 @@ codeunit 52210 "NS11105 Tests"
             '8)||2XPC9} r{XPC8/M||Name|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC9} ## SAM x{XPC8/ZZ||Name|Yes|0|No|NoNo|Code=CONST(XPC8)||2XPC9} r{XPC8/M||Name|Yes|0|No' +
             '|NoNo|Code=CONST(XPC8)||2XPC9} ##  STORED XPC8/ZZ;XPC9/AA; OWN XPC8/M/0;XPC9/AA/0;');
     end;
+
+    [Test]
+    procedure OwnIns_TI_rsetf()
+    begin
+        OwnIns('TI:rsetf');
+        Done('OBS SBI r{XPC1/CALLER|Name 2: CF|Code|Yes|0|Yes|NoNo|Code=CONST(XPC1)||0} ## TI x{XPC1/CALLER|Name: R*, Name 2: CF|Code|Yes|0|Yes|NoNo|Code=CONST(XPC1' +
+            ')||0} r{XPC1/CALLER|Name: R*, Name 2: CF|Code|Yes|0|Yes|NoNo|Code=CONST(XPC1)||0} ## SAI r{XPC1/CALLER|Name: R*, Name 2: CF|Code|Yes|0|Yes|NoNo|Code=C' +
+            'ONST(XPC1)||0} ## T r{XPC1/CALLER|Name: R*, Name 2: CF|Code|Yes|0|Yes|NoNo|Code=CONST(XPC1)||0} ##  STORED XPC8/ZZ;XPC9/AA; OWN XPC1/CALLER/0;XPC8/ZZ/' +
+            '0;XPC9/AA/0;');
+    end;
+
+    [Test]
+    procedure OwnIns_TI_xsetf()
+    begin
+        OwnIns('TI:xsetf');
+        Done('OBS SBI r{XPC1/CALLER|Name 2: CF|Code|Yes|0|Yes|NoNo|Code=CONST(XPC1)||0} ## TI x{XPC1/CALLER|Name: Q*, Name 2: CF|Code|Yes|0|Yes|NoNo|Code=CONST(XPC1' +
+            ')||0} r{XPC1/CALLER|Name: Q*, Name 2: CF|Code|Yes|0|Yes|NoNo|Code=CONST(XPC1)||0} ## SAI r{XPC1/CALLER|Name: Q*, Name 2: CF|Code|Yes|0|Yes|NoNo|Code=C' +
+            'ONST(XPC1)||0} ## T r{XPC1/CALLER|Name: Q*, Name 2: CF|Code|Yes|0|Yes|NoNo|Code=CONST(XPC1)||0} ##  STORED XPC8/ZZ;XPC9/AA; OWN XPC1/CALLER/0;XPC8/ZZ/' +
+            '0;XPC9/AA/0;');
+    end;
+
+    [Test]
+    procedure LocIns_EAI_rsetf()
+    begin
+        LocIns('EAI:rsetf');
+        Done('OBS EBI x{XPC1/CALLER|Name 2: CF|Code|Yes|0|Yes|NoNo|Code=CONST(XPC1)||0} r{XPC1/CALLER|Name 2: CF|Code|Yes|0|Yes|NoNo|Code=CONST(XPC1)||0} ## EI x{XP' +
+            'C1/CALLER|Name 2: CF|Code|Yes|0|Yes|NoNo|Code=CONST(XPC1)||0} r{XPC1/CALLER|Name 2: CF|Code|Yes|0|Yes|NoNo|Code=CONST(XPC1)||0} ## EAI x{XPC1/CALLER|N' +
+            'ame 2: CF|Code|Yes|0|Yes|NoNo|Code=CONST(XPC1)||0} r{XPC1/CALLER|Name 2: CF|Code|Yes|0|Yes|NoNo|Code=CONST(XPC1)||0} ## T r{XPC1/CALLER|Name 2: CF|Cod' +
+            'e|Yes|0|Yes|NoNo|Code=CONST(XPC1)||0} ##  STORED XPC1/CALLER;XPC8/ZZ;XPC9/AA; OWN XPC8/ZZ/0;XPC9/AA/0;');
+    end;
+
+    [Test]
+    procedure LocIns_EAI_xsetf()
+    begin
+        LocIns('EAI:xsetf');
+        Done('OBS EBI x{XPC1/CALLER|Name 2: CF|Code|Yes|0|Yes|NoNo|Code=CONST(XPC1)||0} r{XPC1/CALLER|Name 2: CF|Code|Yes|0|Yes|NoNo|Code=CONST(XPC1)||0} ## EI x{XP' +
+            'C1/CALLER|Name 2: CF|Code|Yes|0|Yes|NoNo|Code=CONST(XPC1)||0} r{XPC1/CALLER|Name 2: CF|Code|Yes|0|Yes|NoNo|Code=CONST(XPC1)||0} ## EAI x{XPC1/CALLER|N' +
+            'ame 2: CF|Code|Yes|0|Yes|NoNo|Code=CONST(XPC1)||0} r{XPC1/CALLER|Name 2: CF|Code|Yes|0|Yes|NoNo|Code=CONST(XPC1)||0} ## T r{XPC1/CALLER|Name 2: CF|Cod' +
+            'e|Yes|0|Yes|NoNo|Code=CONST(XPC1)||0} ##  STORED XPC1/CALLER;XPC8/ZZ;XPC9/AA; OWN XPC8/ZZ/0;XPC9/AA/0;');
+    end;
 }

@@ -146,6 +146,10 @@ table 52202 "NS11105 Own"
                     begin xRec.Ascending(false); end;
                 'byval':
                     begin Chain.ByVal(xRec, Rec); end;
+                'rsetf':
+                    begin Rec.SetFilter(Name, 'R*'); end;
+                'xsetf':
+                    begin xRec.SetFilter(Name, 'Q*'); end;
             end;
         S := 'TI';
         C.Copy(xRec); C.FilterGroup(2); G2 := C.GetFilters(); C.FilterGroup(10); C.SetFilter(Code, 'XPC*'); F := ''; if C.Find('-') then F := C.Code;
