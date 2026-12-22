@@ -74,7 +74,7 @@ codeunit 69340 "NB Forms 69340"
     TestPermissions = Disabled;
     var Msg: Text;
 
-    [Test] [HandlerFunctions('H')]
+    [Test] [HandlerFunctions('HdlH')]
     procedure BeginEndSeveralStatements_FormCloseNotAllowed()
     var P: Page "NB Worksheet"; T: Codeunit "NB Trace"; Ok: Boolean;
     begin
@@ -84,7 +84,7 @@ codeunit 69340 "NB Forms 69340"
         if Msg <> 'The page cannot be closed at this time.;FormCloseNotAllowed;Part:None' then Error('got ' + Msg);
     end;
 
-    [Test] [HandlerFunctions('H')]
+    [Test] [HandlerFunctions('HdlH')]
     procedure CaseOnResult_FormCloseNotAllowed()
     var P: Page "NB Worksheet"; T: Codeunit "NB Trace"; Ok: Boolean;
     begin
@@ -94,7 +94,7 @@ codeunit 69340 "NB Forms 69340"
         if Msg <> 'The page cannot be closed at this time.;FormCloseNotAllowed;Part:None' then Error('got ' + Msg);
     end;
 
-    [Test] [HandlerFunctions('H')]
+    [Test] [HandlerFunctions('HdlH')]
     procedure NotOfComparison_FormCloseNotAllowed()
     var P: Page "NB Worksheet"; T: Codeunit "NB Trace"; Ok: Boolean;
     begin
@@ -104,7 +104,7 @@ codeunit 69340 "NB Forms 69340"
         if Msg <> 'The page cannot be closed at this time.;FormCloseNotAllowed;Part:None' then Error('got ' + Msg);
     end;
 
-    [Test] [HandlerFunctions('H')]
+    [Test] [HandlerFunctions('HdlH')]
     procedure StaticUsedAssigned_Allowed_LookupCancel()
     var T: Codeunit "NB Trace"; Act: Action;
     begin
@@ -114,7 +114,7 @@ codeunit 69340 "NB Forms 69340"
         if Msg <> 'Handler failure;Dialog;Part:None|Page:LookupCancel' then Error('got ' + Msg);
     end;
 
-    [Test] [HandlerFunctions('H')]
+    [Test] [HandlerFunctions('HdlH')]
     procedure StaticUsedAssigned_FormCloseNotAllowed()
     var T: Codeunit "NB Trace"; Act: Action;
     begin
@@ -124,7 +124,7 @@ codeunit 69340 "NB Forms 69340"
         if Msg <> 'The page cannot be closed at this time.;FormCloseNotAllowed;Part:None' then Error('got ' + Msg);
     end;
 
-    [Test] [HandlerFunctions('H')]
+    [Test] [HandlerFunctions('HdlH')]
     procedure StaticStatementWithRecord_FormCloseNotAllowed()
     var T: Codeunit "NB Trace"; Row: Record "NB Row";
     begin
@@ -134,7 +134,7 @@ codeunit 69340 "NB Forms 69340"
         if Msg <> 'The page cannot be closed at this time.;FormCloseNotAllowed;Part:None' then Error('got ' + Msg);
     end;
 
-    [Test] [HandlerFunctions('H')]
+    [Test] [HandlerFunctions('HdlH')]
     procedure StaticUsedBelowTheAsserterror_HandlerError()
     var T: Codeunit "NB Trace"; Runner: Codeunit "NB Forms Runner";
     begin
@@ -144,7 +144,7 @@ codeunit 69340 "NB Forms 69340"
         if Msg <> 'Handler failure;Dialog;Part:None' then Error('got ' + Msg);
     end;
 
-    [Test] [HandlerFunctions('H')]
+    [Test] [HandlerFunctions('HdlH')]
     procedure StaticUsedWithRecord_Allowed()
     var T: Codeunit "NB Trace"; Act: Action; Row: Record "NB Row";
     begin
@@ -154,7 +154,7 @@ codeunit 69340 "NB Forms 69340"
         if Msg <> 'Handler failure;Dialog;Part:None|Page:LookupCancel' then Error('got ' + Msg);
     end;
 
-    [Test] [HandlerFunctions('H')]
+    [Test] [HandlerFunctions('HdlH')]
     procedure HandlerWritesThenRaises_Allowed()
     var T: Codeunit "NB Trace"; Ok: Boolean;
     begin
@@ -174,7 +174,7 @@ codeunit 69340 "NB Forms 69340"
         if Msg <> 'The page cannot be closed at this time.;FormCloseNotAllowed;Part:None' then Error('got ' + Msg);
     end;
 
-    [Test] [HandlerFunctions('H')]
+    [Test] [HandlerFunctions('HdlH')]
     procedure RowInsertedBeforeRunModal_FormCloseNotAllowed()
     var T: Codeunit "NB Trace"; P: Page "NB Worksheet"; Row: Record "NB Row";
     begin
@@ -192,7 +192,7 @@ codeunit 69340 "NB Forms 69340"
         P.RunModal();
     end;
 
-    [ModalPageHandler] procedure H(var Modal: TestPage "NB Worksheet") begin Error('Handler failure'); end;
+    [ModalPageHandler] procedure HdlH(var Modal: TestPage "NB Worksheet") begin Error('Handler failure'); end;
     [ModalPageHandler] procedure HWrite(var Modal: TestPage "NB Worksheet") var Row: Record "NB Row"; begin Row.Init(); Row."No." := 'H1'; Row.Insert(); Error('Handler failure'); end;
 }
 
@@ -207,7 +207,7 @@ codeunit 69342 "NB Forms 69342"
     TestPermissions = Disabled;
     var Msg: Text;
 
-    [Test] [HandlerFunctions('H')]
+    [Test] [HandlerFunctions('HdlH')]
     procedure NoSourceThreeParts_AllAllow()
     var P: Page "NB Card NoSrc Three"; T: Codeunit "NB Multi Trace";
     begin
@@ -217,7 +217,7 @@ codeunit 69342 "NB Forms 69342"
         if Msg <> 'Handler failure;Dialog;PartC:None|PartB:None|PartA:None|Page:OK' then Error('got ' + Msg);
     end;
 
-    [Test] [HandlerFunctions('H')]
+    [Test] [HandlerFunctions('HdlH')]
     procedure NoSourceThreeParts_MiddleRefuses_FormCloseNotAllowed()
     var P: Page "NB Card NoSrc Three"; T: Codeunit "NB Multi Trace";
     begin
@@ -227,7 +227,7 @@ codeunit 69342 "NB Forms 69342"
         if Msg <> 'The page cannot be closed at this time.;FormCloseNotAllowed;PartC:None|PartB:None' then Error('got ' + Msg);
     end;
 
-    [Test] [HandlerFunctions('H')]
+    [Test] [HandlerFunctions('HdlH')]
     procedure NoSourceThreeParts_BelowTheAsserterror_HandlerError()
     var T: Codeunit "NB Multi Trace"; Runner: Codeunit "NB Forms Runner 2";
     begin
@@ -277,7 +277,7 @@ codeunit 69342 "NB Forms 69342"
         if Msg <> 'Yes;FormCloseNotAllowed;PartA:None|PartB:None|PartC:None|Page:OK|PartA:None|PartB:None|PartC:None|Page:OK' then Error('got ' + Msg);
     end;
 
-    [ModalPageHandler] procedure H(var Modal: TestPage "NB Card NoSrc Three") begin Error('Handler failure'); end;
+    [ModalPageHandler] procedure HdlH(var Modal: TestPage "NB Card NoSrc Three") begin Error('Handler failure'); end;
     [ModalPageHandler] procedure HOther(var Modal: TestPage "NB Card Other Part Type") begin Error('Handler failure'); end;
     [ModalPageHandler] procedure HRaises(var Modal: TestPage "NB Card Part Raises Host") begin Error('Handler failure'); end;
     [ModalPageHandler] procedure HCommits(var Modal: TestPage "NB Card Part Commits Host") begin Error('Handler failure'); end;

@@ -1,1 +1,0 @@
-NB R5 T 69627::ListHost_BlankRow_OnePart_Flagged	ASSUMED modal-handler-error-close-outside-lookup (the blank row of a List over an empty table is no unsaved row: corpus PR 2401, merged, ModalCloseEventsLookup.al LH*_Var_Err). Main: not run.
