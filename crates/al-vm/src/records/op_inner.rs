@@ -330,6 +330,11 @@ impl Session {
             {
                 return Err(Signal::Error(Box::new(e)));
             }
+            if method == RecordOp::Insert
+                && let Some(e) = self.tenant_relation_insert_refusal(&t, rec)
+            {
+                return Err(Signal::Error(Box::new(e)));
+            }
             if self.engine.program.objects[t.object as usize].id == Some(2_000_000_130) {
                 return Err(self.device_write(&t, method, args)?);
             }

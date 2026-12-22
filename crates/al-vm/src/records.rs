@@ -365,6 +365,35 @@ impl Session {
         })
     }
 
+    /// An Insert of a Tenant Permission Set Rel. row with the null App ID, the null Related App ID and Related Scope System:
+    /// BC refuses it with code `DB:Ok` and the text of probe-branch cells O_TEN_EQ_SYS_TEN and O_TEN_EQ_SYS_TEN_BASE
+    /// (measured on BC 27.6; a null App ID with a non-null Related App ID and Related Scope System is accepted, cell
+    /// O_TEN_EQ1), so the store refuses the row. Marked with the assumption that names those cells.
+    fn tenant_relation_insert_refusal(&self, t: &TableDef, rec: &Rec) -> Option<AlError> {
+        if self.engine.program.objects[t.object as usize].id != Some(2_000_000_253) || rec.borrow().temporary {
+            return None;
+        }
+        let col = |n: &str| t.fields.iter().position(|f| f.name.eq_ignore_ascii_case(n));
+        let (Some(app), Some(related_app), Some(scope)) = (col("App ID"), col("Related App ID"), col("Related Scope"))
+        else {
+            return None;
+        };
+        let r = rec.borrow();
+        let null_app = matches!(&r.fields[app], Value::Guid(g) if g.iter().all(|b| *b == 0));
+        let null_related_app = matches!(&r.fields[related_app], Value::Guid(g) if g.iter().all(|b| *b == 0));
+        let system_scope = matches!(&r.fields[scope], Value::Option(0, _) | Value::Integer(0));
+        if !(null_app && null_related_app && system_scope) {
+            return None;
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PermissionSetRelations);
+        Some(AlError {
+            message: "Das Feld \"App-ID\" darf für Berechtigungssätze des Bereichs \"System\" nicht leer sein.".into(),
+            code: "DB:Ok".into(),
+            call_stack: String::new(),
+            ..Default::default()
+        })
+    }
+
     /// A Modify of a Feature Key row that changes one read-only column (every column but Enabled) raises the error naming the
     /// column's caption, code `DB:Ok` (corpus:"LT P81 Feature Key Modify"/FeatureKey_Modify_ReadOnlyColumns;
     /// corpus:"Test Feature Key Table"/Record_FeatureKey_ModifyingAReadOnlyColumn_RaisesNamingTheField). A change to two of them, or to one together with Enabled, is not pinned: the store

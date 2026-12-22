@@ -1,0 +1,78 @@
+# key	entry
+# Measured by corpus PR 2029 (LT PS Perm Set Relations, LT PS Tenant Relations, LT PS Other App Extensions); main refused the member.
+# The OnCompanyOpenCompleted subscriber calls the member in the install and the test session.
+<baseline>	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Relations::DepthFirst_SiblingsByRoleId	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Relations::DepthZero_OwnRelationsOnly	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Relations::NegativeDepth_Empty	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Relations::RoleWithoutCase	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Relations::TenantScope_UnknownScope_Errors	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Relations::TenantScope_ChainAndCycle	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Relations::TenantScope_NoRowsForMetadataSet	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Relations::UnknownRole_Empty	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Relations::UnknownScope_Errors	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Relations::NullAppForMetadataSet_Ignored27And28	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Relations::NullAppForMetadataSet_None29	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Relations::Status_Refused	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: Status
+NB39 Relations::ScopeWithEmptyRole_Refused	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: a scope other than System and Tenant beside an empty Role ID
+NB39 Relations::ScopeWithMalformedRole_Refused	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: a Role ID argument with a non-ASCII character
+NB39 Relations::ScopeWithNegativeDepth_Refused	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: a scope other than System and Tenant beside a negative maxLevel
+NB39 Relations::ScopeMinusOne_Errors	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Relations::ScopeWithOwningAppId_Errors	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: a scope error for scope 2 at maxLevel 0 with a known Role ID and a non-null App ID
+NB39 Relations::ScopeWithUnrelatedAppId_Errors	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: a scope error for scope 2 at maxLevel 0 with a known Role ID and a non-null App ID
+NB39 Relations::ScopeOrdinalThree_Errors	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: a scope error for scope 3 at maxLevel 0 with a known Role ID and the null App ID
+NB39 Relations::ScopeDepthOne_Errors	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: a scope error for scope 2 at maxLevel 1 with a known Role ID and the null App ID
+NB39 Relations::ScopeAbsentRole_Errors	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: a scope error for scope 2 at maxLevel 0 with an absent Role ID and the null App ID
+NB39 Relations::DepthBoundary_Four	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Relations::DepthBoundary_Five	ASSUMED permission-set-relations (corpus PR 2029, local on-prem probe)
+NB39 Relations::DepthBoundary_Six	ASSUMED permission-set-relations (corpus PR 2029, local on-prem probe)
+NB39 Relations::DepthMinInteger_Refused	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: a maxLevel of -2147483648
+NB39 Relations::SiblingOrder_PunctuationPositions	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: two related sets whose Role IDs differ by punctuation
+NB39 Relations::SiblingOrder_PunctuationBeginning	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: two related sets whose Role IDs differ by punctuation
+NB39 Relations::SiblingOrder_PunctuationEnd	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: two related sets whose Role IDs differ by punctuation
+NB39 Relations::SiblingOrder_TenantMiddle	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Relations::SiblingOrder_TenantBeginning	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: two related sets whose Role IDs differ by punctuation
+NB39 Relations::SiblingOrder_TenantEnd	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: two related sets whose Role IDs differ by punctuation
+NB39 Relations::SiblingOrder_SharedUnmeasured_Refused	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: two related sets whose Role IDs share a character whose sort position was not measured
+NB39 Relations::TenantBadRelatedScope_Refused	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: Tenant Permission Set Rel.: permission set 'NB39 BADS' has a relation with Related Scope 2
+NB39 Relations::TenantBadType_Refused	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: Tenant Permission Set Rel.: permission set 'NB39 BADT' has a relation with Type 2
+NB39 Restrictive::ServedUnderRestrictive	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: a restricted permission session
+NB39 Restrictive::ServedUnderRestrictive_TenantOnly	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: a restricted permission session
+NB39 Restrictive::ServedUnderRestrictive_Both	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: a restricted permission session
+NB39 Permission Sessions::Disabled_AllShapes	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Permission Sessions::MockFull_AllShapes	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: a restricted permission session
+NB39 Permission Sessions::MockDirectOnly_AllShapes	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: a restricted permission session
+NB39 Permission Sessions::MockIndirectOnly_AllShapes	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: a restricted permission session
+NB39 Permission Sessions::MockMissing_AllShapes	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: a restricted permission session
+NB39 Permission Sessions::MockMetadataOnly_AllShapes	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: a restricted permission session
+NB39 Permission Sessions::MockTenantOnly_AllShapes	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: a restricted permission session
+NB39 Permission Sessions::MockMetadataOnlyIndirect_AllShapes	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: a restricted permission session
+NB39 Permission Sessions::MockTenantOnlyIndirect_AllShapes	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: a restricted permission session
+NB39 Other App Extensions::NoExtension	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Other App Extensions::OneExtension	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Other App Extensions::TwoExtensions	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Other App Extensions::IncludeNamedTwice	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Other App Extensions::SameIdOtherSet	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Other App Extensions::TwoExtensionsOneInclude	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Other App Extensions::ExcludedStays	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Other App Extensions::TenantSetIncludesExtendedSet	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Other App Extensions::OneOwnExtension	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Relations::DepthLongChain_System	ASSUMED permission-set-relations (corpus PR 2029, local on-prem probe)
+NB39 Relations::DepthLongChain_Tenant	ASSUMED permission-set-relations (corpus PR 2029, local on-prem probe)
+NB39 Relations::SiblingOrder_SystemProperPrefix	ASSUMED permission-set-relations (corpus PR 2029, local on-prem probe)
+NB39 Relations::SiblingOrder_TenantEqualNames	ASSUMED permission-set-relations (corpus PR 2029, local on-prem probe)
+NB39 Other App Extensions::TwoExtensionsOneOtherApp	ASSUMED permission-set-relations (corpus PR 2029, local on-prem probe)
+NB39 Other App Extensions::TwoExtensionsOwnApp	ASSUMED permission-set-relations (corpus PR 2029, local on-prem probe)
+NB39 Other App Extensions::ThreeExtensionsThreeOtherApps	ASSUMED permission-set-relations (corpus PR 2029, local on-prem probe)
+NB39 Other App Extensions::ManyExtensionsManyApps	ASSUMED permission-set-relations (corpus PR 2029, local on-prem probe)
+NB39 Other App Extensions::OwnAppExtensionBesideOtherApp	ASSUMED permission-set-relations (corpus PR 2029, local on-prem probe)
+NB39 Relations::SiblingOrder_SystemProperPrefix_Space	ASSUMED permission-set-relations (corpus PR 2029, local on-prem probe)
+NB39 Relations::SiblingOrder_SystemProperPrefix_Underscore	ASSUMED permission-set-relations (corpus PR 2029, local on-prem probe)
+NB39 Relations::SiblingOrder_SystemProperPrefix_Hyphen	ASSUMED permission-set-relations (corpus PR 2029, local on-prem probe)
+NB39 Relations::SiblingOrder_SystemProperPrefix_Dot	ASSUMED permission-set-relations (corpus PR 2029, local on-prem probe)
+NB39 Relations::SiblingOrder_SystemProperPrefix_Paren	ASSUMED permission-set-relations (corpus PR 2029, local on-prem probe)
+NB39 Relations::SiblingOrder_SystemProperPrefix_Digit	ASSUMED permission-set-relations (corpus PR 2029, local on-prem probe)
+NB39 Relations::SiblingOrder_SystemProperPrefix_UnmeasuredPlus	ASSUMED permission-set-relations (corpus PR 2029, local on-prem probe)
+NB39 Relations::SiblingOrder_SystemProperPrefix_UnmeasuredBang	ASSUMED permission-set-relations (corpus PR 2029, local on-prem probe)
+NB39 Relations::SiblingOrder_TenantEqualNames_NullSystemOwnTenant	ASSUMED permission-set-relations (corpus PR 2423, BC 27.6; insert refused with DB:Ok)
+NB39 Relations::SiblingOrder_TenantEqualNames_BothTenant	ASSUMED permission-set-relations (corpus PR 2029, local on-prem probe)
