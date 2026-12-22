@@ -184,6 +184,62 @@ codeunit 50100 "NB BM Tests"
         L.Expect(Stored(A, 'T1'), 'copy Yes[changed]');
     end;
 
+    [Test]
+    procedure LeftEmpty_OtherModify()
+    begin
+        LeftEmpty('other');
+    end;
+
+    [Test]
+    procedure LeftEmpty_SameModify()
+    begin
+        LeftEmpty('same');
+    end;
+
+    [Test]
+    procedure LeftEmpty_Rename()
+    begin
+        LeftEmpty('rename');
+    end;
+
+    [Test]
+    procedure LeftEmpty_LoadedControl()
+    begin
+        LeftEmpty('loaded');
+    end;
+
+    local procedure LeftEmpty(Form: Text)
+    var A: Record "NB PF Row" temporary; B: Record "NB PF Row" temporary; W: Record "NB PF Row" temporary;
+    begin
+        Lib.Seed(A);
+        B.Copy(A, true);
+        A.Get('T1');
+        if Form = 'rename' then
+            A.Rename('T9')
+        else begin
+            A.K := 'T9';
+            A.Insert();
+        end;
+        if Form = 'same' then begin
+            A.Note := 'b';
+            A.Modify();
+        end else begin
+            B.Get('T2');
+            if Form = 'loaded' then B.CalcFields(Body);
+            B.K := 'T9';
+            B.Note := 'b';
+            B.Modify();
+        end;
+        W.Copy(A, true);
+        W.Reset();
+        W.Get('T9');
+        L.Expect(Format(W.Body.HasValue()), 'Yes');
+        if Form = 'loaded' then
+            L.Expect(Stored(A, 'T9'), 'b Yes[hello-2]')
+        else
+            L.Expect(Stored(A, 'T9'), 'b No[]');
+    end;
+
     local procedure Stale(Form: Text)
     var A: Record "NB PF Row" temporary;
     begin

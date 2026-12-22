@@ -214,6 +214,39 @@ codeunit 50131 C
         C.Modify();
         exit(Stored(A));
     end;
+    local procedure LeftEmpty(Form: Text): Text
+    var A: Record "Bp Row" temporary; B: Record "Bp Row" temporary; W: Record "Bp Row" temporary; Before: Text;
+    begin
+        Lib.Seed(A);
+        B.Copy(A, true);
+        A.Get('T1');
+        if Form = 'rename' then
+            A.Rename('T9')
+        else begin
+            A.K := 'T9';
+            A.Insert();
+        end;
+        if Form = 'same' then begin
+            A.Note := 'b';
+            A.Modify();
+        end else begin
+            B.Get('T2');
+            if Form = 'loaded' then B.CalcFields(Body);
+            B.K := 'T9';
+            B.Note := 'b';
+            B.Modify();
+        end;
+        W.Copy(A, true);
+        W.Reset();
+        W.Get('T9');
+        Before := Format(W.Body.HasValue());
+        W.CalcFields(Body);
+        exit(W.Note + ' ' + Before + ' ' + Lib.Show(W));
+    end;
+    procedure LeftEmptyAll(): Text
+    begin
+        exit(LeftEmpty('other') + ';' + LeftEmpty('same') + ';' + LeftEmpty('rename') + ';' + LeftEmpty('loaded'));
+    end;
     procedure CopiedInsert(): Text begin exit(Copied(false) + ';' + Copied(true)); end;
     local procedure Copied(ByGet: Boolean): Text
     var A: Record "Bp Row" temporary; C: Record "Bp Row" temporary;
@@ -311,4 +344,14 @@ fn a_stale_modify_keeps_the_newer_blob_whatever_the_filters_and_the_key_did() {
 fn a_record_copy_and_a_by_value_copy_of_a_temporary_row_insert_no_blob() {
     // H_Copy and H_ByValue of corpus PR 2436 (BlobInsertUnloadedTempForms.al), after FindSet and after Get.
     assert_eq!(text(run_in(SRC, "C", "CopiedInsert")), "No[];No[];No[];No[]");
+}
+
+#[test]
+fn a_modify_with_an_unloaded_blob_leaves_a_row_without_content_empty() {
+    // LeftEmpty_Insert_OtherModify, LeftEmpty_Insert_SameModify, LeftEmpty_Rename_OtherModify and Loaded_Control of corpus PR 2465:
+    // HasValue before CalcFields, then the content.
+    assert_eq!(
+        text(run_in(SRC, "C", "LeftEmptyAll")),
+        "b Yes No[];b Yes No[];b Yes No[];b Yes Yes[hello-2]"
+    );
 }
