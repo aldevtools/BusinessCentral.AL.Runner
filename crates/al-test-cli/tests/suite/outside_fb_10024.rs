@@ -1,29 +1,33 @@
-//! The corpus probes of al-runner issue 10024 and of the review of al-runner PR 10040, run here until a bump pins them: on a
-//! page of the page-with-code shape with a sorted view (`al-vm` pages/code_inserted_coded.rs `coded_extra_shape_as`), field
-//! controls that carry Editable = true, Visible = false or Style = None as literals.
-//! - corpus pull request 1847, merged at 53be43f8, not pinned yet:
-//!   tests/al-language/pages/currpage/ListNewLineExtraCodeCodedSortedViewLiteralProperties.al, 13 of 13 green on BC 29.1 in 3 runs;
-//! - corpus pull request 1872, merged at cb79aaaf, not pinned yet: ListNewLineExtraCodeCodedSortedViewPagePropertiesLiteralKinds.al,
-//!   the sorted pages with one property kind and every slot, 39 of 39 green on BC 29.1 in 3 runs;
-//! - corpus pull request 1901, merged at b1b2cfab, not pinned yet:
-//!   ListNewLineExtraCodeCodedSortedViewLiteralRelation.al, the literal pair beside a landing or a
-//!   later control with a TableRelation on the sorted page with and without the page properties, and the landing page without
-//!   them with a Caption, a captioned part page or a ToolTip on the relation, 66 of 66 green on BC 29.1 in 3 runs;
-//! - corpus pull request 1909, open: ListNewLineExtraCodeCodedSortedViewLiteralRelationCombined.al, 1901's landing page without
-//!   the page properties with those facts together, 24 of 24 green on BC 29.1 in 3 runs;
-//! - corpus pull request 1915, open: ListNewLineExtraCodeCodedSortedViewLiteralRelationSets.al, the same page with the other 52
-//!   sets of the six facts, 312 of 312 green on BC 29.1 in 3 runs;
-//! - corpus pull request 1923, merged at 8a836467, not pinned yet: ListNewLineExtraCodeCodedSortedViewLiteralRelationShapes.al, the shapes beside the
-//!   literal pair and a relation on the sorted pages, 119 of 119 green on BC 29.1 in 3 runs and on BC 27.5, 28.5 and 29.0;
-//! - corpus pull requests 1964, 1965, 1966 and 1967, open: ListNewLineExtraCodeCodedSortedViewLiteralRelation{LaterShapes,
-//!   WideShapes,WideLaterShapes,LandingShapes}.al, 1923's single changes on each of 1901's four pages, and corpus pull
-//!   request 1968, open: ListNewLineExtraCodeCodedSortedViewLiteralKindSetsSlots.al, the pair and Hint in the other slots of
-//!   1923's kind-set pages; green on a local Business Central 29.1 container, 3 runs of 3.
+//! The corpus probes of al-runner issue 10024 and of the review of al-runner PR 10040, all in the pinned corpus: on a
+//! page of the page-with-code shape with a sorted view (`al-vm` pages/code_inserted_coded.rs `coded_extra_shape_as`),
+//! field controls that carry Editable = true, Visible = false or Style = None as literals.
+//! - corpus pull request 1847, merged at 53be43f8:
+//!   tests/al-language/pages/currpage/ListNewLineExtraCodeCodedSortedViewLiteralProperties.al;
+//! - corpus pull request 1872, merged at cb79aaaf: ListNewLineExtraCodeCodedSortedViewPagePropertiesLiteralKinds.al,
+//!   the sorted pages with one property kind and every slot;
+//! - corpus pull request 1901, merged at b1b2cfab: ListNewLineExtraCodeCodedSortedViewLiteralRelation.al, the literal
+//!   pair beside a landing or a later control with a TableRelation on the sorted page with and without the page
+//!   properties, and the landing page without them with a Caption, a captioned part page or a ToolTip on the relation;
+//! - corpus pull request 1909, merged at a83f4fd71d: ListNewLineExtraCodeCodedSortedViewLiteralRelationCombined.al,
+//!   1901's landing page without the page properties with those facts together;
+//! - corpus pull request 1915, merged at 20db7fae4d: ListNewLineExtraCodeCodedSortedViewLiteralRelationSets.al, the
+//!   same page with the other 52 sets of the six facts;
+//! - corpus pull request 1923, merged at 8a836467: ListNewLineExtraCodeCodedSortedViewLiteralRelationShapes.al, the
+//!   shapes beside the literal pair and a relation on the sorted pages;
+//! - corpus pull requests 1964 (3c3398caf4), 1965 (f29c390e43), 1966 (575e992973) and 1967 (da194f0c28):
+//!   ListNewLineExtraCodeCodedSortedViewLiteralRelation{LaterShapes,WideShapes,WideLaterShapes,LandingShapes}.al,
+//!   1923's single changes on each of 1901's four pages, and corpus pull request 1968 (5785dc6a42):
+//!   ListNewLineExtraCodeCodedSortedViewLiteralKindSetsSlots.al, the pair and Hint in the other slots of 1923's
+//!   kind-set pages.
 //!
-//! The probes and the neighbor files (Neighbors.al, FactNeighbors.al, ShapeNeighbors.al) are read from the neighbor app.
-//! Delete this file when the pins are in the corpus.
+//! The corpus run counts a flagged pass as a pass; these tests check the flag: the cells run clean of the assumption
+//! `list-new-line-extra-code-coded-literal-properties`, and the shapes main serves that no pinned cell measures keep it
+//! (`al-vm` pages/code_inserted_literal_slots.rs, al-runner issue 10348). The probes and the neighbor files are read
+//! from the neighbor app.
 
-use super::outside_fb_9655_literal::{MAIN_REFUSAL, keeps_main_refusal, passes_flagged, refused};
+use super::outside_fb_9655_literal::{
+    MAIN_REFUSAL, keeps_main_refusal, kind_page, passes_flagged, passes_pinned, refused,
+};
 use al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedLiteralProperties;
 use al_test_cli::report::Outcome;
 
@@ -33,23 +37,25 @@ const PROBE: &str = include_str!("../../../../tests/neighbors/10024-sorted-liter
 /// The neighbor with a literal on a related control of a sorted page, with BC's answer (BC 29.1).
 const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/Neighbors.al");
 
-/// The probe of corpus pull request 1872 (merged at cb79aaaf, not pinned yet), whole: the literal shapes on the sorted pages with one property kind, and the
-/// literal controls in other slots and two of them on the sorted page with every property kind.
+/// The probe of corpus pull request 1872 (merged at cb79aaaf, pinned), whole: the literal shapes on the sorted pages
+/// with one property kind, and the literal controls in other slots and two of them on the sorted page with every
+/// property kind.
 const KINDS: &str = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralKinds.al");
 
-/// The probe of corpus pull request 1901 (merged at b1b2cfab, not pinned yet), whole: the literal pair beside a control
+/// The probe of corpus pull request 1901 (merged at b1b2cfab, pinned), whole: the literal pair beside a control
 /// with a TableRelation on the sorted
 /// pages.
 const RELATION: &str =
     include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralRelation.al");
 
-/// Every cell passes, flagged with the literal entry: the cells of corpus pull requests 1692 and 1754 with the sorted view,
+/// Every cell passes, clean of the literal entry but on the page with every property kind (LT NS8): the cells of corpus pull requests 1692 and 1754 with the sorted view,
 /// and each literal shape on the sorted page with the page properties (the repro of 10024 among them).
 #[test]
 fn issue_10024_sorted_literal_cells() {
-    for (codeunit, count) in [("LT NS6 Tests", 4), ("LT NS7 Tests", 4), ("LT NS8 Tests", 5)] {
-        passes_flagged(PROBE, codeunit, count);
+    for (codeunit, count) in [("LT NS6 Tests", 4), ("LT NS7 Tests", 4)] {
+        passes_pinned(PROBE, codeunit, count);
     }
+    passes_flagged(PROBE, "LT NS8 Tests", 5);
 }
 
 /// A literal on the related later control of a sorted page keeps main's refusal at the landing's refresh.
@@ -60,11 +66,11 @@ fn issue_10024_literal_on_a_related_control_of_a_sorted_page_keeps_main() {
 
 /// The cells of corpus pull request 1872 pass: each literal shape on 1761's sorted pages with one property kind (LT NA2),
 /// 1847's two literal controls in the other slots (LT NB3), and two literal controls in every slot of the sorted page with
-/// every property kind (LT NB4). Every cell with a literal control is flagged with the literal entry; the copied base cells of
-/// 1761 are not.
+/// every property kind (LT NB4). The cells on a page with a control, action or part property kind are flagged with the
+/// literal entry.
 #[test]
 fn issue_10040_sorted_literal_kinds_and_slots_cells() {
-    passes_flagged(KINDS, "LT NB3 Tests", 5);
+    passes_pinned(KINDS, "LT NB3 Tests", 5);
     passes_flagged(KINDS, "LT NB4 Tests", 6);
     let o = super::outside_fb_8712::outcomes(KINDS, "LT NA2 Tests");
     assert_eq!(o.len(), 28);
@@ -72,66 +78,62 @@ fn issue_10040_sorted_literal_kinds_and_slots_cells() {
         assert_eq!(*r, Outcome::Pass, "{name}");
         assert_eq!(
             marks.contains(&ListNewLineExtraCodeCodedLiteralProperties),
-            !NA2_BASE_CELLS.contains(&name.as_str()),
+            kind_page(name),
             "{name}: {marks:?}"
         );
     }
 }
 
-/// The cells of 1761 that 1872 copies unchanged as the bases of LT NA2 (:1101, :1199, :1297, :1395): no literal control.
-const NA2_BASE_CELLS: [&str; 4] = [
-    "NewLine_PageWithItsOwnPageProperties_ShowsAndSavesTheRow",
-    "NewLine_PageWithControlProperties_ShowsAndSavesTheRow",
-    "NewLine_PageWithActionProperties_ShowsAndSavesTheRow",
-    "NewLine_PageWithPartProperties_ShowsAndSavesTheRow",
-];
-
-/// The cells of corpus pull request 1901 pass, flagged with the literal entry: the Remark pair beside 1761's landing and later
-/// relations with the page properties (LT NH7, LT NH8) and beside 1679's without them (LT NT8, LT NT9), on the sorted page;
-/// and LT NT8 with one fact more: Captions on its four plain controls (LT NE9), a captioned Info part page (LT NF9), a ToolTip
-/// on the landing relation (LT NG9), and a Caption on one plain control alone (LT NM9, LT NP9, LT NQ9, LT NR9), six cells each.
+/// The cells of corpus pull request 1901 pass clean of the literal entry: the Remark pair beside 1761's landing and
+/// later relations with the page properties (LT NH7, LT NH8) and beside 1679's without them (LT NT8, LT NT9), on the
+/// sorted page; and LT NT8 with one fact more: Captions on its four plain controls (LT NE9), a captioned Info part page
+/// (LT NF9), a ToolTip on the landing relation (LT NG9), and a Caption on one plain control alone (LT NM9, LT NP9, LT
+/// NQ9, LT NR9), six cells each.
 #[test]
 fn issue_10040_literal_beside_a_relation_on_a_sorted_page_cells() {
     for prefix in [
         "NH7", "NH8", "NT8", "NT9", "NE9", "NF9", "NG9", "NM9", "NP9", "NQ9", "NR9",
     ] {
-        passes_flagged(RELATION, &format!("LT {prefix} Tests"), 6);
+        passes_pinned(RELATION, &format!("LT {prefix} Tests"), 6);
     }
 }
 
-/// The probe of corpus pull request 1909 (open), whole: 1901's LT NT8 section with its one-fact sections' facts together.
+/// The probe of corpus pull request 1909 (merged at a83f4fd71d, pinned), whole: 1901's LT NT8 section with its one-fact
+/// sections' facts together.
 const COMBINED: &str =
     include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralRelationCombined.al");
 
-/// The cells of corpus pull request 1909 pass, flagged with the literal entry: 1901's LT NT8 section with a Caption on the
+/// The cells of corpus pull request 1909 pass clean of the literal entry: 1901's LT NT8 section with a Caption on the
 /// first plain control and a ToolTip on the landing relation (LT NK9), Captions on the first two plain controls (LT NL9) and
 /// on the first three (LT NN9), and every Caption, the captioned Info part page and the ToolTip at once (LT NO9).
 #[test]
 fn issue_10040_facts_together_beside_a_relation_on_a_sorted_page_cells() {
     for prefix in ["NK9", "NL9", "NN9", "NO9"] {
-        passes_flagged(COMBINED, &format!("LT {prefix} Tests"), 6);
+        passes_pinned(COMBINED, &format!("LT {prefix} Tests"), 6);
     }
 }
 
-/// The probe of corpus pull request 1915 (open), whole: 1901's LT NT8 section with the other 52 sets of the six facts.
+/// The probe of corpus pull request 1915 (merged at 20db7fae4d, pinned), whole: 1901's LT NT8 section with the other 52
+/// sets of the six facts.
 const SETS: &str =
     include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralRelationSets.al");
 
-/// The cells of corpus pull request 1915 pass, flagged with the literal entry: every set of the six facts that neither 1901
+/// The cells of corpus pull request 1915 pass clean of the literal entry: every set of the six facts that neither 1901
 /// nor 1909 measures, without the captioned Info part page and the ToolTip (LT QB0, 8 sets), with the ToolTip alone (LT QC0,
 /// 14 sets), with the captioned part page alone (LT QD0, 15 sets) and with both (LT QE0, 15 sets), 6 cells per set.
 #[test]
 fn issue_10040_facts_in_any_set_beside_a_relation_on_a_sorted_page_cells() {
     for (prefix, sets) in [("QB0", 8), ("QC0", 14), ("QD0", 15), ("QE0", 15)] {
-        passes_flagged(SETS, &format!("LT {prefix} Tests"), 6 * sets);
+        passes_pinned(SETS, &format!("LT {prefix} Tests"), 6 * sets);
     }
 }
 
-/// The probe of corpus pull request 1923 (merged at 8a836467, not pinned yet), whole: the shapes beside the literal pair and a relation on the sorted pages.
+/// The probe of corpus pull request 1923 (merged at 8a836467, pinned), whole: the shapes beside the literal pair and a
+/// relation on the sorted pages.
 const SHAPES: &str =
     include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralRelationShapes.al");
 
-/// The cells of corpus pull request 1923 pass, flagged with the literal entry: 1901's landing page without the page
+/// The cells of corpus pull request 1923 pass clean of the literal entry: 1901's landing page without the page
 /// properties with one change each (LT RF0), its later-relation page with one change each (LT RG0), the Remark or Value field
 /// a Code or with an OnValidate of its own (LT RH0 to LT RK0), the Name field a Code beside the later relation (LT RL0), and
 /// 1901's pages with the page properties with one change each (LT RM0 beside the landing relation, LT RN0 beside the later
@@ -149,7 +151,7 @@ fn issue_10040_shapes_beside_a_literal_and_a_relation_on_a_sorted_page_cells() {
         ("RM0", 12),
         ("RN0", 12),
     ] {
-        passes_flagged(SHAPES, &format!("LT {prefix} Tests"), count);
+        passes_pinned(SHAPES, &format!("LT {prefix} Tests"), count);
     }
 }
 
@@ -167,31 +169,33 @@ fn issue_10040_shapes_off_the_measured_pages_keep_main() {
 /// The neighbors of the shapes, with BC's answer (BC 29.1); they use the fixtures of 1901 (LT NT9).
 const FACTS: &str = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/FactNeighbors.al");
 
-/// The probe of corpus pull request 1964 (open), whole: 1923's single changes on 1901's later page without the page
-/// properties (LT NT9), with 1923's fixtures.
+/// The probe of corpus pull request 1964 (merged at 3c3398caf4, pinned), whole: 1923's single changes on 1901's later
+/// page without the page properties (LT NT9), with 1923's fixtures.
 const LATER_SHAPES: &str =
     include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralRelationLaterShapes.al");
 
-/// The probe of corpus pull request 1965 (open), whole: the same changes on 1901's landing page with the page properties (LT NH7).
+/// The probe of corpus pull request 1965 (merged at f29c390e43, pinned), whole: the same changes on 1901's landing page
+/// with the page properties (LT NH7).
 const WIDE_SHAPES: &str =
     include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralRelationWideShapes.al");
 
-/// The probe of corpus pull request 1966 (open), whole: the same changes on 1901's later page with the page properties (LT NH8).
+/// The probe of corpus pull request 1966 (merged at 575e992973, pinned), whole: the same changes on 1901's later page
+/// with the page properties (LT NH8).
 const WIDE_LATER_SHAPES: &str =
     include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralRelationWideLaterShapes.al");
 
-/// The probe of corpus pull request 1967 (open), whole: the same changes on cells 2 to 6 of 1901's landing page without the
-/// page properties (LT NT8).
+/// The probe of corpus pull request 1967 (merged at da194f0c28, pinned), whole: the same changes on cells 2 to 6 of
+/// 1901's landing page without the page properties (LT NT8).
 const LANDING_SHAPES: &str =
     include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralRelationLandingShapes.al");
 
-/// The probe of corpus pull request 1968 (open), whole: the literal pair and Hint in the slots 1923 and 1872 leave on 1923's
-/// kind-set pages.
+/// The probe of corpus pull request 1968 (merged at 5785dc6a42, pinned), whole: the literal pair and Hint in the slots
+/// 1923 and 1872 leave on 1923's kind-set pages.
 const KIND_SETS_SLOTS: &str =
     include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralKindSetsSlots.al");
 
-/// Each `(codeunit, served, refused)` of `units` in `probe`, compiled once: `served` tests pass, flagged with the literal
-/// entry, and `refused` tests, each a cell of the Value control on the Mark field, keep main's refusal at the landing's
+/// Each `(codeunit, served, refused)` of `units` in `probe`, compiled once: `served` tests pass, with the literal
+/// entry only on a `kind_page`, and `refused` tests, each a cell of the Value control on the Mark field, keep main's refusal at the landing's
 /// refresh.
 fn cells(probe: &str, units: &[(&str, usize, usize)]) {
     let names: Vec<&str> = units.iter().map(|u| u.0).collect();
@@ -209,8 +213,9 @@ fn cells(probe: &str, units: &[(&str, usize, usize)]) {
                 continue;
             }
             assert_eq!(*r, Outcome::Pass, "{name}");
-            assert!(
+            assert_eq!(
                 marks.contains(&ListNewLineExtraCodeCodedLiteralProperties),
+                kind_page(name),
                 "{name}: {marks:?}"
             );
         }
@@ -218,7 +223,7 @@ fn cells(probe: &str, units: &[(&str, usize, usize)]) {
     }
 }
 
-/// The cells of corpus pull request 1964 pass, flagged with the literal entry; the Value control on the Mark field keeps
+/// The cells of corpus pull request 1964 pass clean of the literal entry; the Value control on the Mark field keeps
 /// main's refusal (six cells of LT TF0 Tests B).
 #[test]
 fn issue_10040_single_changes_on_the_later_page_cells() {
@@ -234,7 +239,7 @@ fn issue_10040_single_changes_on_the_later_page_cells() {
     );
 }
 
-/// The cells of corpus pull request 1965 pass, flagged with the literal entry.
+/// The cells of corpus pull request 1965 pass clean of the literal entry.
 #[test]
 fn issue_10040_single_changes_on_the_wide_landing_page_cells() {
     cells(
@@ -251,7 +256,7 @@ fn issue_10040_single_changes_on_the_wide_landing_page_cells() {
     );
 }
 
-/// The cells of corpus pull request 1966 pass, flagged with the literal entry; the Value control on the Mark field keeps
+/// The cells of corpus pull request 1966 pass clean of the literal entry; the Value control on the Mark field keeps
 /// main's refusal (six cells of LT VF0 Tests B).
 #[test]
 fn issue_10040_single_changes_on_the_wide_later_page_cells() {
@@ -268,7 +273,7 @@ fn issue_10040_single_changes_on_the_wide_later_page_cells() {
     );
 }
 
-/// The cells of corpus pull request 1967 pass, flagged with the literal entry.
+/// The cells of corpus pull request 1967 pass clean of the literal entry.
 #[test]
 fn issue_10040_single_changes_on_the_landing_page_cells() {
     cells(
@@ -284,7 +289,7 @@ fn issue_10040_single_changes_on_the_landing_page_cells() {
     );
 }
 
-/// The cells of corpus pull request 1968 pass, flagged with the literal entry.
+/// The cells of corpus pull request 1968 pass, with the literal entry only on a `kind_page`.
 #[test]
 fn issue_10040_literal_slots_on_the_kind_set_pages_cells() {
     let units: Vec<(String, usize)> = KIND_SET_UNITS
@@ -547,5 +552,44 @@ fn issue_10040_factboxes_before_the_content_keep_mains_way() {
     let source = format!("{RELATION}\n{AREA_ORDER_NEIGHBORS}");
     for codeunit in ["LT YL0 Tests", "LT YM0 Tests"] {
         refused(&source, codeunit, 1, MAIN_REFUSAL);
+    }
+}
+
+/// The sorted page without a property kind of 1968 (LT SB0 N) with the Remark and Hint controls split over two middle
+/// slots or before Value and after the last control, which corpus pull request 1981 (merged at c8f0f8f666, not pinned
+/// yet) measures, and Editable = true alone before Status, which no cell measures (SlotNeighbors.al). Each passes as on
+/// main and keeps the literal entry (al-runner issue 10348).
+#[test]
+fn issue_10348_unmeasured_sorted_slots_keep_the_assumption() {
+    let slots = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/SlotNeighbors.al");
+    passes_flagged(&format!("{KIND_SETS_SLOTS}\n{slots}"), "LT SE9 Nb Tests", 3);
+}
+
+/// As `issue_10348_one_fact_beside_a_pinned_layout_keeps_the_assumption` on the sorted page (LT SB0 fixtures,
+/// SlotFactNeighbors.al), with a view on another field (review of al-runner PR 11071).
+#[test]
+fn issue_10348_one_fact_beside_a_pinned_sorted_layout_keeps_the_assumption() {
+    let facts = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/SlotFactNeighbors.al");
+    let source = format!("{KIND_SETS_SLOTS}\n{facts}");
+    // M04 (no OnValidate on Value) is refused at a later step, so it is the neighbor app's alone.
+    for n in [0, 1, 2, 3, 5, 6, 7, 8, 9] {
+        passes_flagged(&source, &format!("LT SB0 M{n:02} Tests"), 1);
+    }
+    for n in 10..19 {
+        passes_flagged(&source, &format!("LT SB0T{n} Tests"), 1);
+    }
+    // M19 (Remark outside the repeater) is refused at a later step, so it is the neighbor app's alone.
+}
+
+/// As `issue_10348_one_fact_beside_a_pinned_layout_keeps_the_assumption` on the sorted page with a TableRelation (LT NT8
+/// fixtures, RelationFactNeighbors.al): where a literal control stands, a systempart, a property value of the page, a
+/// FactBox part control and a control of a part page, the TableRelation; R06 is a page only
+/// the walk serves, whose table has an OnLookup trigger (review of al-runner PR 11071).
+#[test]
+fn issue_10348_one_fact_beside_a_pinned_relation_page_keeps_the_assumption() {
+    let facts = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/RelationFactNeighbors.al");
+    let source = format!("{RELATION}\n{facts}");
+    for n in 0..7 {
+        passes_flagged(&source, &format!("LT NT8 R{n:02} Tests"), 1);
     }
 }

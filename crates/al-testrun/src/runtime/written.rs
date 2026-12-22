@@ -1581,7 +1581,11 @@ impl Rec<'_> {
             // object (corpus:"LT BG RunOnClient"/BG_RunOnClient_OtherType_Constructor, corpus:"LT BG RunOnClient"/BG_RunOnClient_OtherType_StaticCall, corpus:"LT BG RunOnClient"/TY_RunOnClient_GuiAllowedGuard_CameraCreate, corpus:"LT BG RunOnClient"/Y16_RunOnClient_CreateThroughVarParameter, corpus:"LT BG RunOnClient"/Y16TryServerToClient, corpus:"LT BG RunOnClient"/Y16TryClientToServer, corpus:"LT BG RunOnClient"/Y16_RunOnClient_AssignBetweenClientAndServerVariables, corpus:"LT BG RunOnClient"/Y16TryClearAndVariant, corpus:"LT BG RunOnClient"/Y16_RunOnClient_ClearAndVariant). Only the arguments
             // can be written (Office Host Provider.OnGetHostType, al-runner issue 6924).
             Expr::DotNet {
-                op: al_ir::DotNetOp::ClientNull | al_ir::DotNetOp::ClientAssign | al_ir::DotNetOp::ClientCall(_),
+                op:
+                    al_ir::DotNetOp::ClientNull
+                    | al_ir::DotNetOp::ClientAssign
+                    | al_ir::DotNetOp::MockParamAssign
+                    | al_ir::DotNetOp::ClientCall(_),
                 args,
                 ..
             } => self.arg_writes(o, args),

@@ -799,8 +799,9 @@ impl Session {
         but: Option<usize>,
         active: &dyn Fn(&crate::events::Unraised) -> bool,
     ) -> Option<(&str, &str)> {
-        let test = self.test_object.and_then(|t| self.engine.program.objects.get(t));
-        (self.engine.events).unraised_subscriber(publisher, event, test, self.test_object, but, active)
+        let object = self.test_object();
+        let test = object.and_then(|t| self.engine.program.objects.get(t));
+        (self.engine.events).unraised_subscriber(publisher, event, test, object, but, active)
     }
 
     /// Live bound instances of codeunit `object`, oldest binding first.
