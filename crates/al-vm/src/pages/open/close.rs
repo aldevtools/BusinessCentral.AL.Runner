@@ -450,9 +450,13 @@ impl Session {
         // Only an AL error of the page's own OnClosePage at TestPage.Close() is pinned (CcPageLeads.al:624-633, wrapped in
         // `page_close`). An error of a part's OnClosePage or of an OnClosePageEvent subscriber, and an OnClosePage error at a
         // close by an action or a handler, are refused.
+        // At the close at the end of the test the error stays an error: `test_end.rs` swallows it (corpus-pr2432:"R2 H3 Errors").
+        let at_test_end = st.borrow().close.is_at_test_end();
         let refuse_error = |r: Result<Option<Value>, Signal>, what: &str| -> Result<(), Signal> {
             match r {
-                Err(Signal::Error(_)) => unsupported(format!("an error in {what} while the page closes (not pinned)")),
+                Err(Signal::Error(_)) if !at_test_end => {
+                    unsupported(format!("an error in {what} while the page closes (not pinned)"))
+                }
                 other => other.map(|_| ()),
             }
         };
