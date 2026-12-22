@@ -104,7 +104,8 @@ impl Session {
                     crate::pages::state::veto_error()
                 } else {
                     al_builtins::native::unpinned_error()
-                }).into();
+                })
+                .into();
             }
             self.mark_closed_by_test(st);
             self.format_procedures_after_close(st, format_procedures)?;
@@ -282,7 +283,8 @@ impl Session {
                         code: "ClientValidateField:NSValidateField".into(),
                         call_stack: String::new(),
                         ..Default::default()
-                    }).into();
+                    })
+                    .into();
                 }
                 _ => self.last_error = al_builtins::native::unpinned_error().into(),
             }

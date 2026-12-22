@@ -361,7 +361,8 @@ impl Session {
                     ..Default::default()
                 },
                 _ => al_builtins::native::unpinned_error(),
-            }).into();
+            })
+            .into();
             self.mark_closed(st);
             return Ok(Value::Null);
         }

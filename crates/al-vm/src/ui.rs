@@ -495,7 +495,8 @@ impl Session {
                 code: "MissingUIHandler".into(),
                 call_stack: String::new(),
                 ..Default::default()
-            }).into();
+            })
+            .into();
             return Ok(false);
         }
         let handed = crate::refs::record_ref_shared(record);

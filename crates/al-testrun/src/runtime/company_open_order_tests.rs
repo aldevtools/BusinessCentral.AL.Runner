@@ -479,7 +479,10 @@ fn a_last_error_one_step_clears_and_the_other_never_reads_marks_no_test() {
     assert!(!last_error_crossed("", "ClearLastError();"));
     assert!(!last_error_crossed("", "if not F.Try() then;"));
     assert!(!last_error_crossed("T := GetLastErrorText();", ""));
-    assert!(!last_error_crossed("T := GetLastErrorText();", "T := GetLastErrorCode();"));
+    assert!(!last_error_crossed(
+        "T := GetLastErrorText();",
+        "T := GetLastErrorCode();"
+    ));
 }
 
 /// One crossed step reads the last error the other writes, or both write it: the orders differ.

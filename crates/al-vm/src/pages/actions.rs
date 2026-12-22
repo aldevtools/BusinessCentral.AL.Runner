@@ -2899,7 +2899,8 @@ impl Session {
                 message: String::new(),
                 code: "PageCloseRequest".into(),
                 ..Default::default()
-            }).into();
+            })
+            .into();
             return Ok(());
         }
         if self.declares(st, "onfindrecord") {
