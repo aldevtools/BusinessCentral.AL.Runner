@@ -182,35 +182,6 @@ codeunit 88151 "NB Saved Values"
 
     [Test]
     [HandlerFunctions('TextPage')]
-    procedure VarSave_OtherReportRowDeleted_VarRun()
-    var
-        A: Report "NB Text";
-        B: Report "NB Text";
-        OtherOptions: Record "Object Options";
-    begin
-        Clear(Seen);
-        Log.Reset();
-        Options.Reset();
-        Options.SetRange("Object Type", Options."Object Type"::Report);
-        Options.SetRange("Object ID", Report::"NB Text");
-        Options.DeleteAll();
-        Commit();
-        Mode := 0;
-        A.RunModal();
-        Commit();
-        Log.Reset();
-        OtherOptions."Object Type" := OtherOptions."Object Type"::Report;
-        OtherOptions."Object ID" := 1;
-        OtherOptions."Parameter Name" := 'x';
-        OtherOptions.Insert();
-        Commit();
-        Mode := 1;
-        B.RunModal();
-        Error('rows=%1 seen=%2 ran=%3', Options.Count(), Seen, Log.Get());
-    end;
-
-    [Test]
-    [HandlerFunctions('TextPage')]
     procedure VarNoPageRun_AfterSave()
     var
         A: Report "NB Text";
@@ -437,6 +408,34 @@ codeunit 88151 "NB Saved Values"
         Log.Reset();
         Mode := 1;
         P := B.RunRequestPage();
+        Error('rows=%1 seen=%2 ran=%3', Options.Count(), Seen, Log.Get());
+    end;
+
+    [Test]
+    [HandlerFunctions('TextPage')]
+    procedure VarRunRequestPage_Ok_ThenDelete_VarRun()
+    var
+        A: Report "NB Text";
+        B: Report "NB Text";
+        P: Text;
+    begin
+        Clear(Seen);
+        Log.Reset();
+        Options.Reset();
+        Options.SetRange("Object Type", Options."Object Type"::Report);
+        Options.SetRange("Object ID", Report::"NB Text");
+        Options.DeleteAll();
+        Commit();
+        Mode := 0;
+        A.RunModal();
+        Commit();
+        Log.Reset();
+        Mode := 1;
+        P := B.RunRequestPage();
+        Options.DeleteAll();
+        Commit();
+        Mode := 0;
+        B.RunModal();
         Error('rows=%1 seen=%2 ran=%3', Options.Count(), Seen, Log.Get());
     end;
 
@@ -724,6 +723,35 @@ codeunit 88151 "NB Saved Values"
         Commit();
         Log.Reset();
         Options.DeleteAll();
+        Commit();
+        Mode := 1;
+        B.RunModal();
+        Error('rows=%1 seen=%2 ran=%3', Options.Count(), Seen, Log.Get());
+    end;
+
+    [Test]
+    [HandlerFunctions('TextPage')]
+    procedure VarSave_OtherReportRowDeleted_VarRun()
+    var
+        A: Report "NB Text";
+        B: Report "NB Text";
+        OtherOptions: Record "Object Options";
+    begin
+        Clear(Seen);
+        Log.Reset();
+        Options.Reset();
+        Options.SetRange("Object Type", Options."Object Type"::Report);
+        Options.SetRange("Object ID", Report::"NB Text");
+        Options.DeleteAll();
+        Commit();
+        Mode := 0;
+        A.RunModal();
+        Commit();
+        Log.Reset();
+        OtherOptions."Object Type" := OtherOptions."Object Type"::Report;
+        OtherOptions."Object ID" := 1;
+        OtherOptions."Parameter Name" := 'x';
+        OtherOptions.Insert();
         Commit();
         Mode := 1;
         B.RunModal();

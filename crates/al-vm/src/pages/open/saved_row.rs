@@ -51,7 +51,7 @@ pub(crate) struct SavedRow {
     al_changed: bool,
     /// The save of a static `Report.RunModal(Id)` that wrote the row (`values_test_end.rs` does not measure what a test end
     /// leaves of it).
-    static_modal: bool,
+    main_wrote: bool,
 }
 
 impl SavedRow {
@@ -59,7 +59,7 @@ impl SavedRow {
     /// since the save: the state of a request page's save that `values_test_end.rs` puts back (the end of the test takes
     /// the row back with the store).
     pub(super) fn put_back_at_test_end(&self) -> bool {
-        !self.static_modal && !self.al_changed
+        !self.main_wrote && !self.al_changed
     }
 
     /// `r` is the row the runtime wrote: it carries the mark of that write and every column as written.
@@ -89,16 +89,20 @@ impl Session {
         }
         // The request page of RunRequestPage stores nothing (corpus:"Rpt RequestPage SaveValues"/SourceReport_SaveValues_RunRequestPageReturnsTheValueWithoutSavingIt
         // SourceReport_SaveValues_RunRequestPageReturnsTheValueWithoutSavingIt; `report_request_only` puts the values back).
-        if self.report.report_preview_pinned.last() == Some(&crate::state::ReportStart::RequestOnly) {
+        use crate::state::ReportStart::{RequestOnly, RequestOnlyShowingSaved};
+        if matches!(
+            self.report.report_preview_pinned.last(),
+            Some(RequestOnly | RequestOnlyShowingSaved)
+        ) {
             return;
         }
         let object = st.borrow().object;
         let counter = self.store.change_counter();
         if self.measured_save(st, saved, by_ok) {
-            let static_modal = self.report.run_modal && self.report.run_bare;
+            let main_wrote = self.main_wrote_row(object as usize, saved);
             self.pages
                 .saved_row_pending
-                .push((object, self.tx.tx_world, counter, static_modal));
+                .push((object, self.tx.tx_world, counter, main_wrote));
         } else {
             self.pages.saved_rows.insert(
                 object,
@@ -107,7 +111,7 @@ impl Session {
                     columns: Vec::new(),
                     since: counter,
                     al_changed: false,
-                    static_modal: false,
+                    main_wrote: false,
                 },
             );
         }
@@ -123,13 +127,13 @@ impl Session {
         let Some(at) = self.pages.saved_row_pending.iter().rposition(|(_, w, ..)| *w == world) else {
             return Ok(());
         };
-        let (object, _, saved_at, static_modal) = self.pages.saved_row_pending.remove(at);
+        let (object, _, saved_at, main_wrote) = self.pages.saved_row_pending.remove(at);
         let kept_outside = SavedRow {
             written: None,
             columns: Vec::new(),
             since: saved_at,
             al_changed: false,
-            static_modal: false,
+            main_wrote: false,
         };
         let t = match self.table_def(OBJECT_OPTIONS) {
             Some(t) if commits && !self.store.tables_changed_since(saved_at).contains(&t.object) => t,
@@ -208,10 +212,22 @@ impl Session {
                 columns,
                 since: counter,
                 al_changed: false,
-                static_modal,
+                main_wrote,
             },
         );
         Ok(())
+    }
+
+    /// The save wrote its row before the report variable forms did (al-runner issue 8250): the static `Report.RunModal(Id)`
+    /// of a report without data item or procedure that stores one Text. Only its reads refuse what is not measured; every
+    /// other save keeps the answer it had without a row.
+    fn main_wrote_row(&self, object: usize, saved: &[(Option<usize>, usize, Value)]) -> bool {
+        let o = &self.engine.program.objects[object];
+        self.report.run_modal
+            && self.report.run_bare
+            && o.routines.is_empty()
+            && o.report.as_ref().is_some_and(|r| r.items.is_empty())
+            && matches!(saved, [(None, _, Value::Text(_))])
     }
 
     /// Whether a save is in the shapes the corpus measures, each fact by equality. The request page of `Run` or `RunModal`,
@@ -314,9 +330,9 @@ impl Session {
             // corpus:"OBV Var Run Tests"/VarRunModal_DeleteRows_NextVarRunShowsBlank, VarRunModal_DeleteRows_StaticRunModalShowsBlank,
             // VarRun_DeleteRows_NextRunShowsBlank, VarRunModal_RowOfAnotherUser_NextVarRunShowsBlank).
             None if self.opened_by_run() && matches!(self.in_write_transaction(), Ok(false)) => Ok(None),
-            None => {
-                refuse("a deleted or moved row, read by an unmeasured form of run or in a write transaction")
-            }
+            // Not measured: the stored values, as before the save wrote a row (`main_wrote_row`).
+            _ if !entry.main_wrote => Ok(saved),
+            None => refuse("a deleted or moved row, read by an unmeasured form of run or in a write transaction"),
             Some(_) => refuse("an edit of the row, or another row under its key"),
         }
     }

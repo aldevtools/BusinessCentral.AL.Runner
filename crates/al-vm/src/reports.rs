@@ -457,9 +457,9 @@ impl Session {
                 Some(crate::state::ReportStart::Execute) => Ok(Value::Boolean(true)),
                 // The request page triggers of a `RunRequestPage` answer false (W3ReportObjectIdPreviewLanguage.al:696-714
                 // QV_Preview_RunRequestPage `rp open preview=No;rp close OK preview=No`).
-                Some(
-                    crate::state::ReportStart::RequestOnly | crate::state::ReportStart::RequestOnlyShowingSaved,
-                ) => Ok(Value::Boolean(false)),
+                Some(crate::state::ReportStart::RequestOnly | crate::state::ReportStart::RequestOnlyShowingSaved) => {
+                    Ok(Value::Boolean(false))
+                }
                 _ => unsupported(
                     "Report.Preview outside a report started by Run, RunModal, Execute or SaveAs (a request page preview, or OnInitReport run by the first call of a procedure, is not pinned)",
                 ),
@@ -591,10 +591,8 @@ impl Session {
                 }
                 // `Report.RunModal(Id, false)` reads the saved values (same test); other static forms without a page are not
                 // measured.
-                let reads_saved = id == ids::REPORT_RUNMODAL_3
-                    && args.len() == 2
-                    && number.is_none()
-                    && explicit == Some(false);
+                let reads_saved =
+                    id == ids::REPORT_RUNMODAL_3 && args.len() == 2 && number.is_none() && explicit == Some(false);
                 let run = |s: &mut Self| {
                     s.report.unshown_reads_saved = reads_saved;
                     let ran = s.report_run(&inst, &schema, Entry::Run, window, None);
@@ -1624,7 +1622,7 @@ impl Session {
                 self.hide_procedure_filters(&run)?;
             }
             if reads_saved && save_as.is_none() && execute_parameters.is_none() {
-                self.apply_saved_without_page(&run)?;
+                self.apply_saved_without_page(&run.base, &run.exts)?;
             }
         }
         if let Some(xml) = save_as.filter(|x| !x.is_empty()) {

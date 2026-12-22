@@ -2,7 +2,9 @@ use super::*;
 
 /// What a SaveValues page stored: (owner, global slot, value).
 type Stored = Vec<(Option<usize>, usize, Value)>;
-type Inst = Rc<RefCell<al_builtins::value::Instance>>;
+use al_builtins::value::Instance;
+
+type Inst = Rc<RefCell<Instance>>;
 
 /// A stored request page value that shares nothing with the page it came from or goes to: a data item's record is copied, so
 /// filters the report body sets after the page closed do not change what is stored, and an edit on a later page does not change
@@ -46,7 +48,8 @@ impl Session {
                     return match (&c.binding, c.owner) {
                         (ir::Binding::Var(slot), None) => Some((None, *slot)),
                         (ir::Binding::Var(slot), Some(e))
-                            if changing.contains(&e) || matches!(engine.program.objects[e].globals[*slot].ty, RtType::Text(_)) =>
+                            if changing.contains(&e)
+                                || matches!(engine.program.objects[e].globals[*slot].ty, RtType::Text(_)) =>
                         {
                             Some((Some(e), *slot))
                         }
@@ -158,18 +161,18 @@ impl Session {
 
     /// A run without a request page that reads the saved values (`reports.rs`, `unshown_reads_saved`): those of the standing
     /// row, on a report variable no procedure ran on and no `SetTableView` filtered (not measured with them).
-    pub(crate) fn apply_saved_without_page(&mut self, run: &crate::reports::Run) -> Result<(), Signal> {
-        if self.caller_touched(&run.base) {
+    pub(crate) fn apply_saved_without_page(&mut self, base: &Inst, exts: &[(Inst, usize)]) -> Result<(), Signal> {
+        if self.caller_touched(base) {
             return Ok(());
         }
-        let object = run.base.borrow().object;
+        let object = base.borrow().object;
         let Some(mut saved) = self.values_of_standing_row(object)? else {
             return Ok(());
         };
-        let exts: Vec<(usize, Inst)> = run.exts.iter().map(|(i, e)| (*e, i.clone())).collect();
+        let exts: Vec<(usize, Inst)> = exts.iter().map(|(i, e)| (*e, i.clone())).collect();
         // An extension that does not change the run has no instance without a page, and the run cannot read its variables.
         saved.retain(|(owner, ..)| owner.is_none_or(|e| exts.iter().any(|(x, _)| *x == e)));
-        self.apply_saved_values(&run.base, &exts, true, saved);
+        self.apply_saved_values(base, &exts, true, saved);
         Ok(())
     }
 
@@ -177,9 +180,11 @@ impl Session {
     pub(super) fn caller_touched(&self, inst: &Inst) -> bool {
         let same = |w: &std::rc::Weak<RefCell<Instance>>| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, inst));
         self.report.prepared.iter().any(same)
-            || inst.borrow().globals.iter().any(|v| {
-                matches!(v, Value::Record(r) if self.report.view_filters_of(r).is_some())
-            })
+            || inst
+                .borrow()
+                .globals
+                .iter()
+                .any(|v| matches!(v, Value::Record(r) if self.report.view_filters_of(r).is_some()))
     }
 
     /// Puts `saved` into the variables of `inst` and its extensions' instances `exts`. `request`: a report's request page.
