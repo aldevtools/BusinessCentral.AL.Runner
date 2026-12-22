@@ -311,6 +311,7 @@ fn walk_routine<V: RefVisitor>(r: &mut Routine, v: &mut V) {
         container: _,
         expr_tys: _,
         reads_var_max_len: _,
+        has_with: _,
         local: _,
         internal: _,
     } = r;

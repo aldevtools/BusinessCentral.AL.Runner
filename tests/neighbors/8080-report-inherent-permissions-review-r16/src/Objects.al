@@ -232,6 +232,63 @@ report 51525 "RI3 Init Local Log X"
     trigger OnInitReport() var Log: Codeunit "RI3 Log"; begin Log.Add('init'); end;
 }
 
+// A `with` around the logging call, around nothing, and in the logging procedure: the lowering keeps only the statement inside it, so
+// the gate must not take it for the bare call or the empty body. The record expression can run code; no cell has a `with`.
+codeunit 51505 "RI3 With Log"
+{
+    procedure Add(Tag: Text)
+    var
+        Others: array[2] of Record "RI3 Other";
+    begin
+        with Others[PickIndex()] do Entries += Tag + ';';
+    end;
+
+    local procedure PickIndex(): Integer
+    begin
+        Error('PickIndex ran');
+    end;
+
+    var
+        Entries: Text;
+}
+
+report 51526 "RI3 Init With Log X"
+{
+    ProcessingOnly = true;
+    InherentPermissions = X;
+    dataset { dataitem(AmRow; Integer) { DataItemTableView = sorting(Number) where(Number = filter(1 .. 3)); } }
+    trigger OnInitReport() begin with Others[PickIndex()] do Log.Add('init'); end;
+
+    local procedure PickIndex(): Integer
+    begin
+        Error('PickIndex ran');
+    end;
+
+    var
+        Others: array[2] of Record "RI3 Other";
+        Log: Codeunit "RI3 Log";
+}
+
+report 51527 "RI3 Init With Empty X"
+{
+    ProcessingOnly = true;
+    InherentPermissions = X;
+    dataset { dataitem(AmRow; Integer) { DataItemTableView = sorting(Number) where(Number = filter(1 .. 3)); } }
+    trigger OnInitReport() begin with Others[Idx] do; end;
+    var
+        Others: array[2] of Record "RI3 Other";
+        Idx: Integer;
+}
+
+report 51528 "RI3 Init Log With X"
+{
+    ProcessingOnly = true;
+    InherentPermissions = X;
+    dataset { dataitem(AmRow; Integer) { DataItemTableView = sorting(Number) where(Number = filter(1 .. 3)); } }
+    trigger OnInitReport() begin Log.Add('init'); end;
+    var Log: Codeunit "RI3 With Log";
+}
+
 // `LT RIT FIQ` ran the logging call and then CurrReport.Quit(): no gate serves a Quit, on main and on head.
 report 51516 "RI3 Init Quit X"
 {

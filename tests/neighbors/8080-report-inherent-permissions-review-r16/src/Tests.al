@@ -23,7 +23,7 @@ codeunit 51590 "RI3 Tests"
     [Test] procedure RdlcInitLog_SaveAs() begin SaveUsed(Report::"RI3 Rdlc Init Log X"); end;
 
     // OnInitReport that no cell ran: reads another table, writes, raises an error, logs through a codeunit that writes, logs with
-    // a bounded Text, takes the log from anything but a global variable of the report, quits.
+    // a bounded Text, takes the log from anything but a global variable of the report, has a `with`, quits.
     [Test] procedure InitReadsOther_RunIdFalse() begin Report.Run(Report::"RI3 Init Reads Other X", false); end;
     [Test] procedure InitWrites_RunIdFalse() begin Report.Run(Report::"RI3 Init Writes X", false); end;
     [Test] procedure InitError_RunIdFalse() begin asserterror Report.Run(Report::"RI3 Init Error X", false); end;
@@ -34,6 +34,9 @@ codeunit 51590 "RI3 Tests"
     [Test] procedure InitOtherProcLog_RunIdFalse() begin Report.Run(Report::"RI3 Init Other Proc Log X", false); end;
     [Test] procedure InitIndexedLog_RunIdFalse() begin Report.Run(Report::"RI3 Init Indexed Log X", false); end;
     [Test] procedure InitLocalLog_RunIdFalse() begin Report.Run(Report::"RI3 Init Local Log X", false); end;
+    [Test] procedure InitWithLog_RunIdFalse() begin Report.Run(Report::"RI3 Init With Log X", false); end;
+    [Test] procedure InitWithEmpty_RunIdFalse() begin Report.Run(Report::"RI3 Init With Empty X", false); end;
+    [Test] procedure InitLogWith_RunIdFalse() begin Report.Run(Report::"RI3 Init Log With X", false); end;
     [Test] procedure InitQuit_RunIdFalse() begin Report.Run(Report::"RI3 Init Quit X", false); end;
     [Test] procedure RdlcInitWrites_SaveAs() begin SaveUsed(Report::"RI3 Rdlc Init Writes X"); end;
 

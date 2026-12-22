@@ -16,7 +16,7 @@
 //! - OnPostReport (G2_11b1 to b4 :3677-:3887): a codeunit call, a read, a write and an error.
 //! - the three item triggers (G2_11e :4100-:4190) and a reportextension's OnPreReport and column (G2_11d :4010-:4070).
 //! - OnInitReport: empty, one call `Log.Add('init')` on a global codeunit variable of the report (no other expression gives the codeunit) of a public procedure with one unbounded Text parameter by value and no result, whose one statement is `Entries += Tag + '<literal>'` on an unbounded global Text of its codeunit, and that call followed by
-//!   `CurrReport.Quit()`. No cell read another table, wrote or raised an error there, so such a body keeps main's refusal
+//!   `CurrReport.Quit()`. No cell read another table, wrote, raised an error or has a `with` there, so such a body keeps main's refusal
 //!   (`init_body`); a `Quit` keeps it too (`quit_unmeasured`).
 //!
 //! A form that would run a request page trigger (`Run(Id, true)`) is no start form of the gate (`Call::of_run`).
