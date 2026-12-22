@@ -55,17 +55,7 @@ impl Session {
             Op::Read => l == [2, 0, 0, 0, 0] && grant,
             _ => false,
         };
-        // The sets give nothing on the table (`LT IA None`, :28-32, by `Mock.Set`, :198), a table that runs no trigger (`LT IA
-        // Row`, :14-23).
-        let Some(table) = table else {
-            return false;
-        };
-        letter
-            && self.levels_are(access, &[[0, 0, 0, 0]])
-            && self.table_runs_no_trigger(table)
-            && self.record_calls.is_empty()
-            && self.probed_sets(table)
-            && self.inherent_letter_frames(frame, caller, access)
+        letter && table.is_some_and(|t| self.inherent_letter_shape(t, frame, caller, access))
     }
 
     /// Flags the `IndirectRead` text of the denied read `method` of table object `table`, by the code of object `by` whose
@@ -80,8 +70,8 @@ impl Session {
     /// Whether a denied Read of table object `table` by codeunit `by`, whose Permissions property grants it, is in the shape
     /// corpus:"LT IA Inherent Lower Case" measures with an attribute on the stack whose letter does not cover the read: `'m'` on the writer
     /// (`ModifyM`, Y19InherentAttrIndirect.al:59-66, op 2) or on its caller (`ModifyOnCaller`, :47-48, op 6) and `'d'` on the
-    /// writer (`DeleteD`, :68-76, op 3), each denied as `IndirectRead` (:168-177); the frames as
-    /// [`Session::inherent_letter_frames`]; the sets give nothing on the table, which runs no trigger.
+    /// writer (`DeleteD`, :68-76, op 3), each denied as `IndirectRead` (:168-177); otherwise
+    /// [`Session::inherent_letter_shape`].
     fn pinned_indirect_read(&self, access: Access, table: usize, by: usize) -> bool {
         let n = self.frames.len();
         if access.kind != 0 || access.op != Op::Read || n < 2 || self.call_stack.len() != n {
@@ -99,20 +89,16 @@ impl Session {
             _ => return false,
         };
         let permissions_only = matches!(engine.program.objects[by].properties.as_slice(), [(k, _)] if k.eq_ignore_ascii_case("Permissions"));
-        permissions_only
-            && self.record_calls.is_empty()
-            && self.levels_are(access, &[[0, 0, 0, 0]])
-            && self.table_runs_no_trigger(table)
-            && self.probed_sets(table)
-            && self.inherent_letter_frames(frame, by, access)
+        permissions_only && self.inherent_letter_shape(table, frame, by, access)
     }
 
-    /// The measured frames: the test method, RunCase and Op of the test codeunit (:150-230), then exactly two procedures of
+    /// The measured shape. The sets give nothing on the table (`LT IA None`, :28-32, by `Mock.Set`, :198), which runs no
+    /// trigger (`LT IA Row`, :14-23), and no record call is running. The frames are the test method, RunCase and Op of the test codeunit (:150-230), then exactly two procedures of
     /// codeunit `caller`, the attribute on one of them and none on the other: the public procedure calls the local one that
     /// writes (`InsertOnWriter` / `InsertI`, `ReadOnWriter` / `ReadR`, the attribute on the writer) or the public procedure
     /// with the attribute calls a local one without (`InsertOnCaller` / `InsertPlain`). The codeunit has no property or only
     /// `Permissions = tabledata <the table> = rimd` (:35-37, :106).
-    fn inherent_letter_frames(&self, frame: usize, caller: usize, access: Access) -> bool {
+    fn inherent_letter_shape(&self, table: usize, frame: usize, caller: usize, access: Access) -> bool {
         let n = self.frames.len();
         if n < 2 || self.call_stack.len() != n || (frame != n - 1 && frame != n - 2) {
             return false;
@@ -145,6 +131,13 @@ impl Session {
             }
             _ => false,
         };
-        o.kind == al_ir::ObjKind::Codeunit && own && properties_ok && self.only_test_codeunit_frames(caller, 2)
+        o.kind == al_ir::ObjKind::Codeunit
+            && own
+            && properties_ok
+            && self.levels_are(access, &[[0, 0, 0, 0]])
+            && self.table_runs_no_trigger(table)
+            && self.record_calls.is_empty()
+            && self.probed_sets(table)
+            && self.only_test_codeunit_frames(caller, 2)
     }
 }
