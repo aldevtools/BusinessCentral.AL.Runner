@@ -47,7 +47,7 @@ impl Session {
     /// Whether the app of the newest `[Test]` method frame depends on app `app` (the cells' tests stand in the main app,
     /// which depends on XApp A, the app of the tables; a test in the table's own app is main's answer).
     fn test_app_depends_on(&self, app: u32) -> bool {
-        self.test_frame(self.frames.len()).is_some_and(|i| {
+        self.test_method_below(self.frames.len()).is_ok_and(|i| {
             let test_app = self.engine.program.objects[self.frames[i]].app as usize;
             self.engine.events.apps.answer(|g| g.depends(test_app, app as usize))
         })

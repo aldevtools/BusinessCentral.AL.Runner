@@ -4,6 +4,7 @@
 //! `application_area`, constants.
 use super::*;
 use crate::blob_transfer::{BlobMove, FieldKind, Holder};
+use crate::platform::relation_field_no_readers::relation_field_no_value_read;
 use crate::var_option::Store;
 use al_builtins::builtin_id::BuiltinId;
 
@@ -973,8 +974,7 @@ impl Session {
         let mut heard = Vec::new();
         if facts.publisher {
             (kept, heard) = self.var_option_publisher_args(object, routine, args, &values, f)?;
-            self.events.raise_arg_var_param =
-                self.raise_arg_var_param((object, routine), &values, (f.object, f.routine), &f.locals);
+            self.events.raise_args = self.raise_args((object, routine), &values, (f.object, f.routine), &f.locals);
             let by_var = &self.engine.program.objects[object].routines[routine].by_var;
             self.events.var_origins = args
                 .iter()
@@ -1080,7 +1080,7 @@ impl Session {
             // A publisher call refused before `publish` took them leaves them behind; the next event must not alias this
             // caller's globals (al-runner issue 7615).
             self.events.var_origins.clear();
-            self.events.raise_arg_var_param = false;
+            self.events.raise_args = Default::default();
         }
         for (slot, inst, g) in &f.aliases {
             f.locals[*slot] = inst.borrow().globals[*g].clone();
@@ -1104,7 +1104,7 @@ impl Session {
             }
             (Err(Signal::Error(mut e)), true) => {
                 self.add_top_frame(&mut e);
-                self.catch_error(*e)?;
+                self.catch_error(*e, crate::caught_errors::TrappedBy::TryFunction)?;
                 return Ok(Value::Boolean(false));
             }
             (Ok((_, finals)), true) => (Value::Boolean(true), finals),
@@ -1740,6 +1740,7 @@ impl Session {
                 }
                 self.note_insert_value_read(&rc, &r, *pos);
                 self.failed_insert_id_read(&r, *pos);
+                relation_field_no_value_read(&r.fields, *pos);
                 if r.load.partial {
                     // A Blob counts as loaded (partial.rs `AreFieldsLoaded`), and a FlowField is no column of the row: their
                     // reads load nothing else (corpus:"LT P81 LoadFields"/CalcFields_OnNotLoadedFlowAndBlob `loaded_qty` No).
@@ -1755,7 +1756,9 @@ impl Session {
                     if missing && !rc.borrow().temporary {
                         // A read of a field that is not loaded loads every missing field from the row (partial.rs).
                         self.load_missing_fields(&rc, Some(*pos))?;
-                        let v = rc.borrow().fields[*pos].clone();
+                        let r = rc.borrow();
+                        relation_field_no_value_read(&r.fields, *pos);
+                        let v = r.fields[*pos].clone();
                         if let Value::Unknown(why) = &v {
                             return Err(Signal::unsupported(why.to_string()));
                         }
@@ -1809,7 +1812,7 @@ impl Session {
         };
         let v = crate::blob_transfer::moved(Some(&r.fields[pos]), v, how, Holder::Other, || FieldKind::Plain)?;
         r.before_field_write();
-        r.fields[pos] = v;
+        crate::platform::relation_field_no_readers::al_write(&mut r.fields, pos, v);
         r.touched = true;
         r.assigned = true;
         if r.load.partial {
@@ -2051,24 +2054,18 @@ impl Session {
                         // The row version comes over with the fields, and where it came from (record/crud/
                         // corpus:"LT Y76 Stale Buffers" Y76_Part1_FindSet_Assign, `assign/*`).
                         let row_origin = src.borrow().row_origin;
+                        let row_source = self.row_source_carried(src);
                         let failed_insert_id = src.borrow().failed_insert_id;
                         let entry = src
                             .borrow()
                             .version_entry
                             .carried(al_builtins::value::VersionVia::Assigned);
-                        let write = match how {
-                            Store::Assign | Store::AssignRecordOfVariant => {
-                                crate::records::whole_write_cells::WholeWrite::Assign {
-                                    same_table: dst.borrow().table == src.borrow().table,
-                                    source: crate::records::whole_write_cells::AssignSource::of(&src.borrow()),
-                                    from_variant: how == Store::AssignRecordOfVariant,
-                                }
-                            }
-                            _ => crate::records::whole_write_cells::WholeWrite::WriteBack,
-                        };
                         let mut d = dst.borrow_mut();
-                        self.replace_record_fields(&dst, &mut d, fields.into(), write);
+                        let fields = crate::platform::relation_field_no_readers::copied(fields, &src.borrow(), &d);
+                        self.replace_record_fields(&dst, &mut d, fields, crate::records::WholeWriter::Assignment);
                         d.row_origin = row_origin;
+                        // The row's source comes over with the row (`records/row_source.rs`).
+                        d.row_source = row_source;
                         d.version_entry = entry;
                         d.failed_insert_id = failed_insert_id;
                         d.own_read = Default::default();

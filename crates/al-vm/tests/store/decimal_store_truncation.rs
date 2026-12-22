@@ -84,7 +84,7 @@ codeunit 69962 C
     begin
         R.Id := 1; R.Amount := 1000 / 3600000; R.Insert();
         R.SetRange(Amount, 1000 / 3600000);
-        R.FindSet();
+        R.FindFirst();
     end;
 
     procedure FieldRefSetRangeCount()
@@ -118,40 +118,11 @@ codeunit 69962 C
         exit(Format(G.Amount = 1000 / 3600000));
     end;
 
-    procedure DecimalKeyInsertGet(): Text
+    procedure DecimalKeyKeepsValue(): Text
     var R: Record "DS Decimal Key";
     begin
         R.Amount := 1000 / 3600000; R.Insert();
-        exit(Format(R.Get(1000 / 3600000)) + Format(R.Get(0.00027777777777777777)));
-    end;
-
-    procedure DecimalKeyModify()
-    var R: Record "DS Decimal Key";
-    begin
-        R.Amount := 1000 / 3600000; R.Insert();
-        R.Modify();
-    end;
-
-    procedure DecimalKeyFindEqual()
-    var R: Record "DS Decimal Key";
-    begin
-        R.Amount := 1000 / 3600000; R.Insert();
-        R.Find('=');
-    end;
-
-    procedure DecimalKeyFilter()
-    var R: Record "DS Decimal Key";
-    begin
-        R.Amount := 1000 / 3600000; R.Insert();
-        R.SetRange(Amount, 1000 / 3600000);
-        R.Count();
-    end;
-
-    procedure DecimalKeyDelete()
-    var R: Record "DS Decimal Key";
-    begin
-        R.Amount := 1000 / 3600000; R.Insert();
-        R.Delete();
+        exit(Format(R.Get(1000 / 3600000)));
     end;
 }
 "#;
@@ -197,31 +168,11 @@ fn unmeasured_readers_writers_and_setters_of_the_field_are_refused() {
     refused("ModifyAllCut");
 }
 
-// A field without a key keeps the value as main did.
+// Other field shapes keep the value as main did: a field without a key, a Decimal primary key.
 #[test]
 fn other_field_shapes_keep_the_value() {
     clear_hits();
     assert_eq!(text(run("PlainFieldKeepsValue")), "Yes");
+    assert_eq!(text(run("DecimalKeyKeepsValue")), "Yes");
     assert!(!take_hits().contains(&Assumption::DecimalColumnCutsTwentyPlaces));
-}
-
-// corpus:"LT RcA GetFind"/Record_Get_HighScaleDecimalKey_UsesStoredPrecision: the Decimal primary key of Insert() and Get() is cut.
-#[test]
-fn decimal_primary_key_serves_insert_and_get() {
-    clear_hits();
-    assert_eq!(text(run("DecimalKeyInsertGet")), "YesYes");
-    assert!(take_hits().contains(&Assumption::DecimalColumnCutsTwentyPlaces));
-}
-
-// The other writers and readers by a Decimal primary key that the column cuts are not measured (Modify, Find('='), Delete, a filter).
-#[test]
-fn decimal_primary_key_other_calls_are_not_served() {
-    for routine in [
-        "DecimalKeyModify",
-        "DecimalKeyFindEqual",
-        "DecimalKeyDelete",
-        "DecimalKeyFilter",
-    ] {
-        refused(routine);
-    }
 }

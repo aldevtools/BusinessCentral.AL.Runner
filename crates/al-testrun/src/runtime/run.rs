@@ -5,8 +5,8 @@
 use super::after_refused;
 use super::al_runner::run_unit;
 use super::held_login::{
-    self, LoginPlan, carried_company_open, held_reads, in_own_session, later_runner_marks, login_once_on_hub,
-    login_rows_as_held, own_session_id, thaw_held,
+    self, LoginPlan, carried_company_open, held_reads, in_own_session, later_runner_marks, login_changed_tables,
+    login_once_on_hub, own_session_id, thaw_held,
 };
 use super::written::{ReachIndex, test_reach_facts};
 use super::*;
@@ -286,8 +286,11 @@ fn open_company(
                     )
                 }
             };
-            let rows_as_held = !runner && login_rows_as_held(&shared, isolation, session);
-            wrote.held = held_reads(&shared, runner, thaws, rows_as_held);
+            let changed = match runner {
+                true => Default::default(),
+                false => login_changed_tables(&shared, isolation, session),
+            };
+            wrote.held = held_reads(&shared, runner, thaws, &changed);
             (wrote, hits)
         }
         plan @ (LoginPlan::HoldRunner | LoginPlan::HoldHub) => {
@@ -1053,30 +1056,18 @@ fn run_codeunit_inner(
         // The rows of `out` that are results of data-driven procedures: BC reports none of them when it ends the session.
         let mut data_driven_rows: Vec<usize> = Vec::new();
         let mut cases_ok = true;
+        // What the OnRun trigger and the counted runner steps before the first test read: it reaches every test.
+        scratch.per_test.note_before_tests(session, &scratch.leak_hits);
         while let Some(item) = queue.pop_front() {
             let r = item.routine;
             let name = item.name;
             if matches!(item.step, data_driven::Step::Source) {
-                match data_driven::list(session, lowered, object, r, &name) {
-                    data_driven::Listed::Items(items) => {
-                        for it in items.into_iter().rev() {
-                            queue.push_front(it);
-                        }
-                    }
-                    data_driven::Listed::SessionEnds => {
-                        data_driven::end_session(&mut out, &data_driven_rows, &mut queue, r, &obj.routines)
-                    }
+                if data_driven::expand_source(session, lowered, object, r, &name, &mut queue) {
+                    data_driven::end_session(&mut out, &data_driven_rows, &mut queue, r, &obj.routines);
                 }
                 continue;
             }
-            let decided = match &item.step {
-                data_driven::Step::Decided(o) => Some(o.clone()),
-                _ => None,
-            };
-            let case = match item.step {
-                data_driven::Step::Case { source, index, id } => Some((source, index, id)),
-                _ => None,
-            };
+            let (decided, case) = item.step.into_decided_and_case();
             if !matches!((&case, &decided), (None, None)) {
                 data_driven_rows.push(out.len());
             }
@@ -1089,6 +1080,8 @@ fn run_codeunit_inner(
             crate::events::starting(obj.id.unwrap_or(0), &obj.routines[r].name);
             // The number of this test for the SingleInstance notes (ADR-066 amendment 7; 0 without notes).
             let test_no = test_begins(scratch, session);
+            // The calls since the last test ended (the cases of a data-driven source) belong to no test (`scratch.per_test`).
+            scratch.per_test.note_loose(&session.take_storage_calls());
             let test_started = std::time::Instant::now();
             let draws_before = session.inherited_random_draws();
             let carried_before = session.carried_random_draws();
@@ -1189,7 +1182,7 @@ fn run_codeunit_inner(
                         if model == al_vm::TxModel::None {
                             session.commit_transaction();
                         }
-                        session.tx_model = model;
+                        session.begin_test_model(model);
                         session.clear_stop();
                         // A test is stopped by `cancel` too (al-runner issue 10247), and has a watchdog for that even
                         // without a limit.
@@ -1388,16 +1381,22 @@ fn run_codeunit_inner(
             let skipped_hit = began
                 .then(|| skipped_install_hit(&skipped_installs, &touched, Marked))
                 .flatten();
-            let outcome = match hit.and_then(|t| company_open.touched(t, lowered)) {
-                Some(why) => Outcome::NotRun(why),
+            // The tables of the carry this test read or wrote: `leak_hits` and the test's own reads (`scratch.per_test`) take the
+            // same set, and a test the company-open rule refuses adds none to either (as on main).
+            let (outcome, carry_tables) = match hit.and_then(|t| company_open.touched(t, lowered)) {
+                Some(why) => (Outcome::NotRun(why), Default::default()),
                 None => {
-                    if began {
-                        scratch.leak_hits.extend(leak.intersection(&touched));
-                    }
-                    outcome
+                    let tables: std::collections::BTreeSet<u32> = if began {
+                        leak.intersection(&touched).copied().collect()
+                    } else {
+                        Default::default()
+                    };
+                    scratch.leak_hits.extend(tables.iter().copied());
+                    (outcome, tables)
                 }
             };
             session.store_mut().watch(Default::default());
+            scratch.per_test.note_test_calls(session, &name, carry_tables);
             let hit_time_limit = began && matches!(&outcome, Outcome::NotRun(m) if is_time_limit(m));
             // ADR-083 decisions 1 and 2: the refused steps this test ran after. An earlier test refused before it started
             // or while it ran (or a runner step around it), and install code that did not run to its end and wrote a table
@@ -1507,10 +1506,10 @@ fn run_codeunit_inner(
             if execute {
                 scratch.messages.push((name.clone(), session.take_messages()));
             }
-            let captured_at = scratch
-                .capture
-                .any()
-                .then(|| crate::capture::resolve(&lowered.program, &scratch.order, session.take_capture()));
+            let captured_at = scratch.capture.any().then(|| {
+                let (captured, events) = (session.take_capture(), session.take_record_events());
+                crate::capture::resolve(&lowered.program, &scratch.order, captured, events)
+            });
             if let Some(c) = &captured_at {
                 scratch.captured.push((name.clone(), c.clone()));
             }
@@ -1729,14 +1728,15 @@ fn carry_disabled(
     // step may have made other writes than BC's (it copied what the refused install code did not leave): the tables it
     // names count too, so a later reader of them is refused or flagged (`carry_after.rs` `After::mark`).
     let mut unbounded = false;
-    if unfinished.is_some() || after_refused.is_some() {
+    let partial = unfinished.is_some() || after_refused.is_some();
+    if partial {
         for r in routines.clone() {
             tables.extend(tables_touched(lowered, object, r));
             unbounded |= unfinished.is_some() && super::not_run_link::writes_unbounded(engine, lowered, object, r);
         }
     }
     // Isolated storage and number sequences carry over as well, but who reads them later is not followed.
-    let storage = session.storage_set_differ(&start);
+    let storage = super::carry_after::widen_if_partial(partial, session.storage_set_differ(&start));
     let storage_why = (!storage.is_empty()).then(|| {
         format!(
             "an earlier codeunit under {mode}, {}, changed isolated storage or a number sequence, which every \
@@ -1782,9 +1782,10 @@ fn ended(
     if scratch.driver.watches_reads() {
         scratch.note_reads(session.take_impact_trace());
     }
-    scratch.storage_calls = session.storage_calls();
-    scratch.sequence_calls.clone_from(session.sequence_calls());
-    scratch.isolated_calls.clone_from(session.isolated_calls());
+    // What no test owns (the handlers after the last test) reaches every test.
+    scratch.per_test.note_loose(&session.take_storage_calls());
+    scratch.calls = scratch.per_test.all_calls();
+    session.add_storage_calls(&scratch.calls);
     let out = singles_out(session, execute, scratch.refused_mid_run, scratch.hands_on_none());
     // Notes taken only for the partner login subscribers' SingleInstance globals (`run_codeunit_inner`) are not the lane's.
     out.filter(|_| scratch.watch)

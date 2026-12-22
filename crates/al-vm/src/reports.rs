@@ -1361,7 +1361,7 @@ impl Session {
                 );
             }
         }
-        let shows_page = self.note_report_start(entry == Entry::Run && window);
+        let shows_page = self.note_report_start(entry == Entry::Run, window);
         self.report.report_preview_pinned.push(match entry {
             Entry::Run => crate::state::ReportStart::Run,
             Entry::Execute | Entry::Print => crate::state::ReportStart::Execute,
@@ -1402,9 +1402,8 @@ impl Session {
         ran.map(|_| ())
     }
 
-    /// Runs `body` as the platform runs a report: a run that enters no world still begins a
-    /// transaction of its own under TransactionModel::None, which ends with the run
-    /// (corpus:"Test Write Tx Test Boundary"/WriteTxBoundary_Test11_AReportMayWriteUnderNone, Test11).
+    /// Runs `body` as the platform runs a report: a run that enters no world still begins a transaction of its own under
+    /// TransactionModel::None, which ends with the run (corpus:"Test Write Tx Test Boundary"/WriteTxBoundary_Test11_AReportMayWriteUnderNone, Test11).
     fn report_in_world<T>(
         &mut self,
         enters: bool,
@@ -1412,7 +1411,7 @@ impl Session {
     ) -> Result<T, Signal> {
         let began_world = self.no_transaction();
         self.tx.tx_world += 1;
-        let result = body(self);
+        let result = self.runner_logged_report(body);
         self.tx.tx_world -= 1;
         match result {
             Ok(v) => {
@@ -1535,7 +1534,7 @@ impl Session {
                     kept.push(f);
                 }
             }
-            rec.borrow_mut().filters = kept;
+            rec.borrow_mut().filters = kept.into();
             any |= dropped;
         }
         Ok(any)
@@ -1696,8 +1695,8 @@ impl Session {
         self.hand_run_to_report_handler(inst, schema)
     }
 
-    /// Everything of a run after its request page: the triggers and the data items.
-    pub(crate) fn report_after_page(&mut self, run: &Run, schema: &Schema) -> Result<bool, Signal> {
+    /// The triggers and the data items of a run after its request page (`report_after_page`, `report_placeholder/run.rs`).
+    pub(crate) fn report_triggers_and_items(&mut self, run: &Run, schema: &Schema) -> Result<bool, Signal> {
         let report = schema.report();
         // A report that renders and declares no layout at all stops after OnInitReport and the request page with an error: no
         // OnPreReport, no data item (corpus:"LT RptPreRender Run": P195_ReportRun_PreRenderingOrder,
@@ -2013,7 +2012,7 @@ pub(crate) struct Run {
     /// The instance and object index of each extension that changes the run, in object id order.
     exts: Vec<(Inst, usize)>,
     /// The run writes the dataset of a `SaveAs` (into `Session::dataset`).
-    dataset: bool,
+    pub(crate) dataset: bool,
 }
 
 impl Run {
@@ -3483,23 +3482,10 @@ impl Session {
         }
         let routine = c.routine.expect("a column without a routine is unsupported");
         // An error in the source expression is wrapped with the column's name, code ReportSourceExpression
-        // (corpus:"LT QW Tern Column Tests"/QW_TernaryColumn_IntegerOrDecimal, corpus:"LT QW Tern Column Tests"/QW_TernaryColumn_BooleanOptionEnum: a Decimal that does not convert to Integer). Only that
-        // conversion error is pinned; any other error there is refused.
+        // (corpus:"LT QW Tern Column Tests"/QW_TernaryColumn_IntegerOrDecimal, corpus:"LT QW Tern Column Tests"/QW_TernaryColumn_BooleanOptionEnum: a Decimal that does not convert to Integer).
+        // Another kind of error is `column_source_error.rs`'s.
         let (value, _) = match self.call(object, routine, owner.clone(), Vec::new()) {
-            Err(Signal::Error(mut e)) if e.code == "ConversionCast" => {
-                e.message = format!(
-                    "The SourceExpr for report control '{name}' is not valid. The following error occurred: {}",
-                    e.message
-                );
-                e.code = "ReportSourceExpression".into();
-                return Err(Signal::Error(e));
-            }
-            Err(Signal::Error(e)) => {
-                return unsupported(format!(
-                    "report column {}: an error in its source expression ({}): only a conversion error is pinned",
-                    c.name, e.code
-                ));
-            }
+            Err(Signal::Error(e)) => return Err(self.column_source_error(c, &name, e)),
             r => r?,
         };
         let t = self.engine.tables[table].clone();
@@ -3694,6 +3680,7 @@ fn report_numbered(objects: &al_ir::Objects, n: i32) -> Option<usize> {
 mod ignored_output_tests;
 
 mod blob_column;
+mod column_source_error;
 mod dataset_header;
 pub(crate) mod dependency_items;
 use dependency_items::item_anchor;

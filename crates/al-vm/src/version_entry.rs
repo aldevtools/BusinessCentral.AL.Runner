@@ -14,9 +14,12 @@ use crate::Session;
 use crate::globaltriggers::GlobalOp;
 use crate::records::same_key;
 use crate::state::TxWriteKind;
+use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::Signal;
 use al_builtins::value::{
-    HeldVersion, RecordState, TableWritten, Value, VersionEntry, VersionHow, VersionSource, VersionVia,
+    DatabaseHookEffect, HeldVersion, RecordState, TableWritten, Value, VersionEntry, VersionHow, VersionSource,
+    VersionVia,
 };
 use al_data::TableDef;
 use std::cell::RefCell;
@@ -24,8 +27,15 @@ use std::rc::Rc;
 
 type Rec = Rc<RefCell<RecordState>>;
 
+pub(crate) enum FailedInsertModify {
+    RecordChanged,
+    Allowed,
+    WithDatabaseHooks,
+}
+
 /// Whether a noted write of kind `kind` after a version reached a buffer is one no cell measures there. Measured
-/// through a Record variable: an Insert, a Modify and a Delete (S6 :1146, S8 :1195, R6 :784, Q8 :1225, Q9 :1250).
+/// through a Record variable: an Insert, a Modify and a Delete (S6 :1146, S8 :1195, R6 :784, Q8 :1225, Q9 :1250), and a plain Rename,
+/// which is noted as an unknown write first (`note_own_rename`).
 pub(crate) fn unmeasured_after(kind: TxWriteKind, through_recordref: bool) -> bool {
     through_recordref || !matches!(kind, TxWriteKind::Insert | TxWriteKind::Modify | TxWriteKind::Delete)
 }
@@ -49,11 +59,26 @@ pub(crate) fn note_bulk_changed(writes: &mut crate::state::TableWrites, table: u
     writes.note(table, company, TableWritten::Written);
 }
 
+/// The ModifyAll just noted writes row by row, with triggers or for subscribers: for a version read before it, it counts as a Modify of
+/// each row (G2 and G7 of corpus PR 2327, open, record/crud/FailedInsertOtherBuffers.al). One that runs as one statement stays unmeasured.
+pub(crate) fn note_modify_all_by_row(counts: &mut crate::state::WriteCounts) {
+    counts.unmeasured -= 1;
+}
+
 /// The variable's own Delete of `rec`. Its version keeps its source for the own-Modify rule (al-runner issue 7798,
 /// which reads no Delete fact); no cell of the assumption measures a version whose row the variable deleted.
 pub(crate) fn note_own_delete(rec: &Rec) {
     if let Some(e) = rec.borrow_mut().version_entry.0.as_mut() {
         e.deleted = true;
+    }
+}
+
+/// The SystemRowVersion in the fields of a row of `t`; 0 without one.
+pub(crate) fn row_version(t: &TableDef, fields: &[Value]) -> i64 {
+    let i = t.fields.iter().position(|f| f.id == 2_000_000_005);
+    match i.map(|i| &fields[i]) {
+        Some(Value::BigInteger(v)) => *v,
+        _ => 0,
     }
 }
 
@@ -114,14 +139,62 @@ impl Session {
         }
     }
 
-    /// The entry of the version a load into `rec` just read (`how` is [Get, GetBySystemId, a Find]; `pk` the row's
-    /// key).
+    /// Only the unfiltered primary-key FindSet used by the database-hook probes needs its own provenance.
+    pub(crate) fn find_version_how(&self, rec: &Rec, default_find_set: bool) -> VersionHow {
+        if default_find_set && self.tx.try_depth == 0 && Self::plain_version_scan(&rec.borrow()) {
+            VersionHow::FindSet
+        } else {
+            VersionHow::Find
+        }
+    }
+
+    fn plain_version_scan(rec: &RecordState) -> bool {
+        rec.key == 0 && rec.ascending && rec.filters.is_empty() && !rec.marked_only
+    }
+
+    /// The read that an argument-free Next performs on its own forward FindSet buffer.
+    pub(crate) fn next_version_how(&self, rec: &Rec, table: &TableDef, forward_default: bool) -> VersionHow {
+        let r = rec.borrow();
+        let Some(held) = r.version_entry.0.as_ref() else {
+            return VersionHow::Find;
+        };
+        let e = &held.source;
+        if !forward_default
+            || self.tx.try_depth != 0
+            || !Self::plain_version_scan(&r)
+            || held.via != VersionVia::Own
+            || held.fields_replaced
+            || !same_key(&e.key, &table.primary_key(&r.fields))
+            || e.company != r.company
+            || e.commits != self.commits
+            || e.rollbacks != self.rollbacks
+        {
+            return VersionHow::Find;
+        }
+        let since_read = self.tx.open.writes.get(e.log..);
+        match (e.how, since_read) {
+            (VersionHow::FindSet, Some([])) => VersionHow::FindSetNext,
+            (VersionHow::FindSet, Some([w]))
+                if w.kind == TxWriteKind::Modify
+                    && !w.through_recordref
+                    && w.table == table.object
+                    && w.company == r.company
+                    && w.failed_insert_source_version == Some(e.version) =>
+            {
+                VersionHow::FindSetNextAfterModify
+            }
+            _ => VersionHow::Find,
+        }
+    }
+
+    /// The entry of the version a load into `rec` just read.
+    /// `read` identifies Get, GetBySystemId, or a particular Find.
     pub(crate) fn load_version_entry(
         &self,
         t: &TableDef,
         rec: &Rec,
         version: Option<&Value>,
-        how: [bool; 3],
+        read: (bool, bool, Option<VersionHow>),
         pk: &Rc<[Value]>,
     ) -> VersionEntry {
         let r = rec.borrow();
@@ -131,10 +204,11 @@ impl Session {
         if r.temporary {
             return VersionEntry::default();
         }
-        let how = match how {
+        let how = match read {
             _ if self.through_recordref => VersionHow::OtherRead,
-            [true, false, false] => VersionHow::Get,
-            [false, false, true] => VersionHow::Find,
+            (true, false, None) => VersionHow::Get,
+            (false, false, Some(how)) => how,
+            (_, true, None) => VersionHow::GetBySystemId,
             _ => VersionHow::OtherRead,
         };
         let written = self.tx.open.table_writes.of(t.object, &r.company);
@@ -184,9 +258,13 @@ impl Session {
 
     /// The variable's own Rename of `rec` was written (`note` from `rename_note`): a plain one, noted as one Rename
     /// write, is measured (R7 :813); one that rewrote related rows is not.
-    pub(crate) fn note_own_rename(&self, t: &TableDef, rec: &Rec, note: (usize, u64, TableWritten)) {
+    pub(crate) fn note_own_rename(&mut self, t: &TableDef, rec: &Rec, note: (usize, u64, TableWritten)) {
         let writes = &self.tx.open.writes;
         let plain = writes.len() == note.0 + 1 && writes.last().is_some_and(|w| w.kind == TxWriteKind::Rename);
+        if plain && !self.through_recordref {
+            // For a version read before it, it counts as a Modify does (M8 of corpus PR 2325).
+            self.tx.write_counts.unmeasured -= 1;
+        }
         let how = if plain {
             VersionHow::OwnRename
         } else {
@@ -195,16 +273,29 @@ impl Session {
         self.stamp_own_write(t, rec, how, Some(note.2));
     }
 
-    /// Whether the Modify after a failed Insert of `rec`, whose version `mine` is older than the stored row's, is
-    /// written. `Ok(false)` raises DB:RecordChanged.
-    pub(crate) fn version_after_table_write(&mut self, t: &TableDef, rec: &Rec, mine: i64) -> Result<bool, Signal> {
-        let (e, moved, company) = {
+    /// Whether the Modify after the failed Insert `failed` of `rec`, whose version is older than that of `stored`, the stored row
+    /// before the triggers of the Modify, is written. A write through the measured database hooks records the source version
+    /// for the next scan step.
+    pub(crate) fn version_after_table_write(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        failed: &al_builtins::failed_insert::FailedInsert,
+        stored: &[Value],
+        ret_used: bool,
+        modify_hook_effect: DatabaseHookEffect,
+    ) -> Result<FailedInsertModify, Signal> {
+        let mine = failed.version;
+        // A target sent in one insert batch with a later row has a rule of its own (al-runner issue 10598).
+        if self.followed_target(t, rec, failed, stored)? {
+            return Ok(FailedInsertModify::Allowed);
+        }
+        let (e, target_key, company) = {
             let r = rec.borrow();
             let Some(e) = r.version_entry.0.clone().filter(|e| e.source.version == mine) else {
-                return Ok(false);
+                return Ok(FailedInsertModify::RecordChanged);
             };
-            let moved = !same_key(&e.source.key, &t.primary_key(&r.fields));
-            (e, moved, r.company.clone())
+            (e, t.primary_key(&r.fields), r.company.clone())
         };
         // A version from the buffer's own Modify of another row: written
         // (corpus:"CRT Upsert Two Rows Tests", al-runner issue 7798; also Q7 corpus:"CRT Stale Other Row Tests"/Cell, R9 corpus:"CRT Upsert Two Rows Tests"/InRow_Twice). As main's
@@ -214,16 +305,27 @@ impl Session {
             e.via,
             VersionVia::Own | VersionVia::ByValue | VersionVia::GetTable | VersionVia::Cloned
         );
-        if e.source.how == VersionHow::OwnModify && own_modify_copy && moved {
-            return Ok(true);
+        if e.source.how == VersionHow::OwnModify && own_modify_copy && !same_key(&e.source.key, &target_key) {
+            return Ok(FailedInsertModify::Allowed);
         }
         // Read before any write or lock of its table: raised (see the module comment). An own write always writes it.
         if e.source.table_written == TableWritten::No {
-            return Ok(false);
+            return Ok(FailedInsertModify::RecordChanged);
         }
-        if self.measured_after_table_write(t, &e, moved, &company)? {
+        if let Some(answer) =
+            self.measured_after_table_write(t, &e, rec, (&target_key, &company), ret_used, modify_hook_effect)?
+        {
+            assume(answer);
+            return Ok(if answer == Assumption::LocalFailedInsertModifyDatabaseHooks {
+                FailedInsertModify::WithDatabaseHooks
+            } else {
+                FailedInsertModify::Allowed
+            });
+        }
+        // Main raises after every RecordRef.SetTable. Without a cell that stays (al-runner issue 10598).
+        if e.via == VersionVia::SetTable {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FailedInsertAfterTableWrite);
-            return Ok(true);
+            return Ok(FailedInsertModify::RecordChanged);
         }
         al_builtins::native::unsupported(format!(
             "Modify after a failed Insert of a {} buffer whose row version came after the open transaction wrote or \
@@ -237,38 +339,48 @@ impl Session {
     ///   :760); a FindFirst (R2 :665) or FindSet and Next (R3 :688), assigned; the buffer's own Insert (P6 :283, Q6
     ///   :528) or plain Rename (R7 :813) of another key.
     /// - The copy that holds it: `:=` (the Q and R cells), Record.Copy (S3 :1078), a by-value parameter (S4 :1100),
-    ///   RecordRef.GetTable with the Modify through the ref (R10 :907), or none, the key moved on the read buffer (S1a
+    ///   RecordRef.GetTable with the Modify through the ref (R10 :907), RecordRef.SetTable (these five also after a FindSet: FB1t to
+    ///   FB6t of corpus PR 2325, open, FailedInsertEdgeShapes.al), or none, the key moved on the read buffer (S1a
     ///   :984, S1b :1011) or kept (R6 :784, the row changed by another variable after the read).
     /// - Before the version: an Insert, Modify, Delete, DeleteAll, ModifyAll or LockTable of the table
     ///   (`write_verdict`, `note_table_locked`), TARGET among them (S2b :1058). After it: Insert, Modify or Delete of
-    ///   the table's rows (S6 :1146, S8 :1195, Q8 :1225, Q9 :1250), a LockTable (S5 :1122), one rollback of a read
-    ///   version (S7 :1171), one Commit before any write after the version (Q4, Q6).
-    /// - Insert or Insert(true), Modify or Modify(true) (S1a, S1b), with TransferFields(Src, false) or not (S1a, R6,
-    ///   R10).
+    ///   the table's rows (S6 :1146, S8 :1195, Q8 :1225, Q9 :1250), a plain Rename of one to the target's key (M8 of corpus PR 2325),
+    ///   a ModifyAll that writes row by row (`note_modify_all_by_row`), a
+    ///   LockTable (S5 :1122), one rollback of a read version (S7 :1171), one Commit before any write after the version (Q4, Q6).
+    /// - Insert or Insert(true), Modify or Modify(true) (S1a, S1b), its result used or not (U3 of corpus PR 2293), with
+    ///   TransferFields(Src, false) or not (S1a, R6, R10); after one failed Insert, or a second one on another key (X3 of corpus PR 2325).
+    /// - A table with triggers, table extension triggers or subscribers, which write nothing (Y1 of corpus PR 2293) or change the
+    ///   target (T3 of corpus PR 2314, E3 and E9 of corpus PR 2325).
     ///
     /// Measured for none of them, so refused: another company, a version carried into another test, an own write rolled
     /// back or followed by an own Delete, two rollbacks, two Commits or a Commit after a write that followed the
     /// version, a write of another table, a write that is not a Record write, or a write of a kind `unmeasured_after`
-    /// names after the version, the key kept with its row deleted or inserted since, a second failed Insert, a Modify
-    /// whose result is used, and a table with triggers, subscribers or global triggers.
+    /// names after the version, the key kept with its row deleted or inserted since, and a table with global triggers
+    /// outside the cells of corpus PR 2037 (`LocalFailedInsertModifyDatabaseHooks`).
     fn measured_after_table_write(
         &mut self,
         t: &TableDef,
         held: &HeldVersion,
-        moved: bool,
-        company: &Option<String>,
-    ) -> Result<bool, Signal> {
+        rec: &Rec,
+        (target_key, company): (&[Value], &Option<String>),
+        ret_used: bool,
+        modify_hook_effect: DatabaseHookEffect,
+    ) -> Result<Option<Assumption>, Signal> {
         let e = &*held.source;
-        use VersionHow::{Find, Get, OwnInsert, OwnRename};
-        use VersionVia::{Assigned, ByValue, Copied, GetTable, Own};
+        let moved = !same_key(&e.key, target_key);
+        use VersionHow::{Find, FindSet, FindSetNext, FindSetNextAfterModify, Get, OwnInsert, OwnRename};
+        use VersionVia::{Assigned, ByValue, Copied, GetTable, Own, SetTable};
         let source = matches!(
             (e.how, held.via, moved),
-            (Get, Own | Assigned | Copied | ByValue | GetTable, true)
-                | (Get, Own, false)
-                | (Find, Assigned, true)
+            (Get, Own, _)
+                | (
+                    Get | Find | FindSet | FindSetNext | FindSetNextAfterModify,
+                    Assigned | Copied | ByValue | GetTable | SetTable,
+                    true
+                )
                 | (OwnInsert | OwnRename, Own, true)
         );
-        let read = matches!(e.how, Get | Find);
+        let read = matches!(e.how, Get | Find | FindSet | FindSetNext | FindSetNextAfterModify);
         let [all, unmeasured, of_table] = self.tx.write_counts.now(t.object, company);
         // One Commit, before any write after the version (Q4, Q6); one rollback, of a read version (S7).
         let commit = self.commits == e.commits
@@ -285,11 +397,167 @@ impl Session {
             && (moved || self.key_only_modified(t, e, company))
             && unmeasured == e.writes[1]
             && all - e.writes[0] == of_table - e.writes[2]
-            && held.failed_inserts == 1
             && (held.via == GetTable) == self.through_recordref
-            && !self.ret_used
             && self.stale_writes_noted();
-        Ok(shape && !self.write_hooks(t)?)
+        if !shape {
+            return Ok(None);
+        }
+        let insert_hook = self.global_enabled(t, GlobalOp::Insert)?;
+        let modify_hook = self.global_enabled(t, GlobalOp::Modify)?;
+        if !insert_hook && !modify_hook {
+            return Ok(Some(Assumption::FailedInsertAfterTableWrite));
+        }
+        let same_read_transaction = e.writes == [all, unmeasured, of_table]
+            && e.log == self.tx.open.writes.len()
+            && e.commits == self.commits
+            && e.rollbacks == self.rollbacks;
+        use DatabaseHookEffect::{OneReadOrFilter, Unchanged};
+        let hooks = (held.failed_insert_hook, modify_hook_effect);
+        let measured_hooks = hooks == (Unchanged, Unchanged)
+            || (matches!(hooks, (OneReadOrFilter, Unchanged) | (Unchanged, OneReadOrFilter))
+                && e.how == FindSetNext
+                && matches!(self.tx.open.writes.as_slice(), [w] if w.kind == TxWriteKind::Insert));
+        Ok((!ret_used
+            && insert_hook
+            && modify_hook
+            && measured_hooks
+            && self.tx.try_depth == 0
+            && !self.tx.open.table_locked(t.object)
+            && matches!(
+                (e.how, held.via, moved),
+                (FindSet | FindSetNext | FindSetNextAfterModify, Assigned, true)
+            )
+            && !held.fields_replaced
+            && same_read_transaction
+            && self.database_hook_read_after_table_write(t, rec, company, e, target_key)?)
+        .then_some(Assumption::LocalFailedInsertModifyDatabaseHooks))
+    }
+
+    /// Compare the transaction's exact write sequence and keys with the cells of corpus PR 2037.
+    fn database_hook_read_after_table_write(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        company: &Option<String>,
+        source: &VersionSource,
+        target_key: &[Value],
+    ) -> Result<bool, Signal> {
+        use TxWriteKind::{Delete, Insert, Modify};
+        let writes = self.tx.open.writes.as_slice();
+        if writes.iter().any(|w| {
+            w.table != t.object
+                || w.company != *company
+                || w.through_recordref
+                || (matches!(w.kind, Insert | Modify) && !w.by.is_some_and(|by| !by.run_trigger))
+        }) {
+            return Ok(false);
+        }
+        let ([Value::Integer(src)], [Value::Integer(dst)]) = (source.key.as_ref(), target_key) else {
+            return Ok(false);
+        };
+        if src >= dst {
+            return Ok(false);
+        }
+        let key = |w: &crate::state::TxWrite| match w.pk.as_slice() {
+            [Value::Integer(id)] => Some(*id),
+            _ => None,
+        };
+        let row_counts: &[usize] = match (source.how, writes) {
+            (VersionHow::FindSet, [w]) if w.kind == Insert && key(w).is_some_and(|id| id > *dst) => &[3],
+            (VersionHow::FindSetNext, [w]) if w.kind == Insert && key(w).is_some_and(|id| id < *src) => &[3],
+            (VersionHow::FindSetNext, [a, b])
+                if a.kind == Delete
+                    && b.kind == Insert
+                    && key(a).is_some_and(|id| id > *dst)
+                    && key(b).is_some_and(|id| id < *src) =>
+            {
+                &[3]
+            }
+            (VersionHow::FindSet, [a, b])
+                if a.kind == Insert
+                    && b.kind == Modify
+                    && same_key(&a.pk, &b.pk)
+                    && key(a).is_some_and(|id| id > *dst) =>
+            {
+                // Both the three-row test and the first save of the successive-row test start here.
+                &[3, 5]
+            }
+            (VersionHow::FindSet, [a, b])
+                if a.kind == Insert
+                    && b.kind == Modify
+                    && key(b) == Some(*dst)
+                    && key(a).is_some_and(|id| id == *src || id > *dst) =>
+            {
+                &[3]
+            }
+            (VersionHow::FindSet, [a, b])
+                if a.kind == Modify && b.kind == Modify && key(a) == Some(*src) && key(b) == Some(*dst) =>
+            {
+                &[2]
+            }
+            (VersionHow::FindSetNextAfterModify, [a, b, saved])
+                if a.kind == Insert
+                    && b.kind == Modify
+                    && same_key(&a.pk, &b.pk)
+                    && key(a).is_some_and(|id| id > *dst)
+                    && saved.kind == Modify
+                    && saved.failed_insert_source_version.is_some()
+                    && key(saved).is_some_and(|id| *src < id && id < *dst) =>
+            {
+                &[5]
+            }
+            _ => return Ok(false),
+        };
+        let follows_delete = writes[0].kind == Delete;
+        let inserted = key(&writes[0]);
+        let cx = self.cx_for(rec, t)?;
+        // An additional committed fixture row changed native BC's answer with the otherwise identical
+        // Insert/FindSet/Next shape. A bounded store read keeps that shape outside the assumption.
+        let rows = self
+            .store_for(rec)?
+            .count_up_to(&cx, t, &[], 6)
+            .map_err(|e| Signal::unsupported(format!("{e}")))?;
+        if !row_counts.contains(&rows) || (follows_delete && self.delete_hooks(t)?) {
+            return Ok(false);
+        }
+        if rows == 5 && source.how == VersionHow::FindSet {
+            // Require the second source between the first source and target, and the second target between
+            // the first target and the inserted key. A row outside the measured order must refuse on the first save.
+            let (Some(inserted), Some(after_target)) = (inserted, dst.checked_add(1)) else {
+                return Ok(false);
+            };
+            let pk = t.keys[0][0];
+            let range = |lo, hi| {
+                [FieldFilter::new(
+                    pk,
+                    FilterExpr::Range(Some(Value::Integer(lo)), Some(Value::Integer(hi))),
+                    0,
+                )]
+            };
+            let store = self.store_for(rec)?;
+            let count = |filters: &[FieldFilter], limit| {
+                store
+                    .count_up_to(&cx, t, filters, limit)
+                    .map_err(|e| Signal::unsupported(format!("{e}")))
+            };
+            if count(&range(*src, inserted), 6)? != 5 || count(&range(after_target, inserted - 1), 2)? != 1 {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    fn delete_hooks(&mut self, t: &TableDef) -> Result<bool, Signal> {
+        if self.table_trigger(t, "OnDelete").is_some()
+            || ["OnBeforeDelete", "OnDelete", "OnAfterDelete"]
+                .iter()
+                .any(|n| !self.ext_triggers(t, n).is_empty())
+        {
+            return Ok(true);
+        }
+        Ok(self.listened(t, "onbeforedeleteevent", None)?
+            || self.listened(t, "onafterdeleteevent", None)?
+            || self.global_enabled(t, GlobalOp::Delete)?)
     }
 
     /// The key kept (R6 :784): since the version, its row was only modified, in the same transaction. R6 measures one
@@ -305,16 +573,20 @@ impl Session {
                 .all(|w| w.kind == TxWriteKind::Modify)
     }
 
-    /// Whether an Insert or Modify of `t` runs code of its own: an OnModify trigger, a table extension's trigger, an event
-    /// subscriber or a global trigger. The measured table has none, and with none no code runs before the check, so
-    /// `ret_used` is still the Modify's.
-    fn write_hooks(&mut self, t: &TableDef) -> Result<bool, Signal> {
-        // The table's own OnInsert trigger runs at the failed Insert, before the version check: what it writes shows in the write counts
-        // the shape reads, and the table of record/lt-blob-field-assign/BlobInsertUnloadedOrigin.al F1_GuardedInsertThenModify has one
-        // (corpus:table:"LT BIU Row", BlobInsertUnloaded.al:58-76). Its OnModify trigger would run before the check and stays refused.
-        if self.table_trigger(t, "OnModify").is_some() {
+    /// Whether an Insert or Modify of `t` runs code of its own: a trigger, a table extension's trigger, an event
+    /// subscriber or a global trigger.
+    pub(crate) fn write_hooks(&mut self, t: &TableDef) -> Result<bool, Signal> {
+        if ["OnInsert", "OnModify"]
+            .iter()
+            .any(|n| self.table_trigger(t, n).is_some())
+        {
             return Ok(true);
         }
+        self.write_listeners(t)
+    }
+
+    /// [`Session::write_hooks`] without the table's own triggers.
+    fn write_listeners(&mut self, t: &TableDef) -> Result<bool, Signal> {
         let ext = [
             "OnBeforeInsert",
             "OnInsert",
@@ -336,6 +608,11 @@ impl Session {
                 return Ok(true);
             }
         }
+        self.global_write_trigger(t)
+    }
+
+    /// Whether an Insert or Modify of `t` runs a global trigger.
+    pub(crate) fn global_write_trigger(&mut self, t: &TableDef) -> Result<bool, Signal> {
         Ok(self.global_enabled(t, GlobalOp::Insert)? || self.global_enabled(t, GlobalOp::Modify)?)
     }
 }

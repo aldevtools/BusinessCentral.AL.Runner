@@ -44,6 +44,8 @@ pub struct Baseline {
     pub full_copies: Vec<String>,
     /// The rows whose SystemRowVersion is the Insert's, not BC's (`Session::restamped_rows`).
     restamped_rows: Vec<crate::state::RestampedRows>,
+    /// The rows that were sent in one insert batch with a later row (`TxState::followed`).
+    followed: std::sync::Arc<crate::records::RestoredBatches>,
     /// The logins whose writes the data holds ([`crate::HeldLogins`]: `Session::hold_login`, `Session::hold_runner_login`).
     /// Not part of the bytes; a frozen copy keeps them.
     pub held_logins: crate::HeldLogins,
@@ -86,8 +88,8 @@ fn new_origin() -> u64 {
 }
 
 /// The first bytes of a snapshot: what it is and which layout it has. A change of the layout changes the last digit.
-/// Layout 12: the tables marked as written (`MemStore::written_tables`) follow the deleted companies (al-runner issue 8981).
-const MAGIC: &[u8; 8] = b"ALBASE\0\x0c";
+/// Layout 13: the rows sent in one insert batch with a later row follow the restamped rows (al-runner issue 10598).
+const MAGIC: &[u8; 8] = b"ALBASE\0\x0d";
 
 /// The order of a table's keys (`al_data::memory::PkStorage`): the count of its key fields (0 for text order), then one
 /// byte per field.
@@ -219,6 +221,17 @@ impl Baseline {
             put_i64(&mut out, r.to);
             out.push(u8::from(r.insert_value_read));
         }
+        put_u32(&mut out, self.followed.len() as u32);
+        for ((table, company), batches) in self.followed.iter() {
+            put_u32(&mut out, *table);
+            put_u8(&mut out, company.is_some() as u8);
+            put_str(&mut out, company.as_deref().unwrap_or_default());
+            put_u32(&mut out, batches.len() as u32);
+            for (first, last) in batches {
+                put_i64(&mut out, *first);
+                put_i64(&mut out, *last);
+            }
+        }
         Some(out)
     }
 
@@ -328,6 +341,17 @@ impl Baseline {
                 insert_value_read: r.u8()? == 1,
             });
         }
+        let mut followed = crate::records::RestoredBatches::new();
+        for _ in 0..r.u32()? {
+            let table = r.u32()?;
+            let other = r.u8()? == 1;
+            let name = r.str()?;
+            let company = other.then_some(name);
+            let batches = (0..r.u32()?)
+                .map(|_| Some((r.i64()?, r.i64()?)))
+                .collect::<Option<Vec<_>>>()?;
+            followed.push(((table, company), batches));
+        }
         if !r.is_empty() {
             return None;
         }
@@ -348,6 +372,7 @@ impl Baseline {
             company_unknown,
             full_copies,
             restamped_rows,
+            followed: followed.into(),
             install_rows: None,
             origin: new_origin(),
         })
@@ -391,6 +416,12 @@ impl Baseline {
             origin: new_origin(),
             ..self.clone()
         }
+    }
+
+    /// Whether the rows of this baseline are those of `start` plus new rows in each table that differs (Inserts; a Modify, a
+    /// Delete or a new table is `false`).
+    pub fn only_adds_rows_to(&self, start: &Baseline) -> bool {
+        self.store.only_rows_added_from(&start.store) == Some(true)
     }
 
     /// The table objects that hold a row in the baseline.
@@ -453,6 +484,7 @@ impl Session {
             },
             full_copies: self.full_copies.iter().cloned().collect(),
             restamped_rows: self.restamped_rows.clone(),
+            followed: self.tx.followed.for_baseline(),
             install_rows: Some(self.baseline_rows.clone()),
             origin: new_origin(),
         }
@@ -564,9 +596,15 @@ impl Session {
     /// Delete of a sequence of `b` that it had not taken numbers from, and what it did with the name after (Insert,
     /// Next), is rolled back the same way. codeunits/run-onrun/SeqCarry.al (corpus pin 9cf26907, every CI major and
     /// SaaS): Restart R1_Act :391-411, read by R2_Act :503-510; Delete D1_Act :123-132, read by D2_Act :206-211.
-    /// `None`: no number was taken and nothing was rolled back. `Some(false)`: a sequence of `b` was changed otherwise (a
-    /// Delete after numbers were taken from it, or both Restart and Delete), which is not pinned; `b` is left as it was.
-    pub fn carry_numbers_taken(&self, b: &mut Baseline) -> Option<bool> {
+    /// `None`: no number was taken and nothing was rolled back. `Some(Ok(()))`: followed. `Some(Err(names))`: a
+    /// sequence of `b` was changed otherwise (a Delete after numbers were taken from it, or both Restart and Delete),
+    /// which is not pinned; `b` is left as it was, and `names` are the sequences of the session that differ from `b` or
+    /// that a Restart or Delete touched: the only ones whose state the later codeunits may not see as `b` holds it. A
+    /// sequence outside `names` is `b`'s in the session too.
+    pub fn carry_numbers_taken(
+        &self,
+        b: &mut Baseline,
+    ) -> Option<Result<(), std::collections::BTreeSet<(String, String)>>> {
         let mut taken = Vec::new();
         let mut rolled_back = false;
         for (k, then) in &b.sequences {
@@ -574,7 +612,7 @@ impl Session {
                 let seen = match (c.restarted, c.deleted) {
                     (true, false) => &c.before,
                     (false, true) if c.before == *then => then,
-                    _ => return Some(false),
+                    _ => return Some(Err(self.numbers_not_followed(b))),
                 };
                 rolled_back = true;
                 if seen != then {
@@ -586,7 +624,7 @@ impl Session {
                 continue;
             }
             let Some(now) = self.sequences.get(k) else {
-                return Some(false);
+                return Some(Err(self.numbers_not_followed(b)));
             };
             let moved_on = now.increment == then.increment
                 && now.seed == then.seed
@@ -596,7 +634,7 @@ impl Session {
                     _ => false,
                 };
             if !moved_on {
-                return Some(false);
+                return Some(Err(self.numbers_not_followed(b)));
             }
             taken.push((k.clone(), now.clone()));
         }
@@ -604,7 +642,15 @@ impl Session {
             return None;
         }
         b.sequences.extend(taken);
-        Some(true)
+        Some(Ok(()))
+    }
+
+    /// The sequences [`Session::carry_numbers_taken`] leaves unfollowed: those that differ from `b` and those a Restart or
+    /// Delete touched.
+    fn numbers_not_followed(&self, b: &Baseline) -> std::collections::BTreeSet<(String, String)> {
+        let mut names = self.sequence_keys_differ(b);
+        names.extend(self.sequences_changed.keys().cloned());
+        names
     }
 
     /// Replaces the session's data with the baseline's (a new session starts here).
@@ -654,6 +700,7 @@ impl Session {
             .collect();
         self.full_copies = b.full_copies.iter().cloned().collect();
         self.restamped_rows = b.restamped_rows.clone();
+        self.tx.followed = crate::records::FollowedRows::restored(&b.followed);
         // A store read back from bytes holds the copies' tables but not which restored rows they read (see
         // `MemStore::note_copy`): a full copy is a copy of the session company.
         let session = self.cx.company.to_string();
@@ -676,6 +723,9 @@ impl Session {
 
 #[cfg(test)]
 mod blob_tests;
+
+#[cfg(test)]
+mod numbers_taken_tests;
 
 #[cfg(test)]
 mod tests {
@@ -734,6 +784,14 @@ mod tests {
                 to: 1_000_000_004,
                 insert_value_read: true,
             }],
+            followed: vec![
+                (
+                    (50000, None),
+                    vec![(1_000_000_005, 1_000_000_007), (1_000_000_009, 1_000_000_010)],
+                ),
+                ((50000, Some("B".into())), vec![(1_000_000_011, 1_000_000_012)]),
+            ]
+            .into(),
             install_rows: None,
             origin: new_origin(),
         }
@@ -743,7 +801,7 @@ mod tests {
     fn summary(b: &Baseline) -> String {
         let rows = b.store.export_committed().expect("no backing");
         format!(
-            "{rows:?} {:?} {} {} {} {:?} {:?} {:?} {} {:?} {:?} {:?} {:?}",
+            "{rows:?} {:?} {} {} {} {:?} {:?} {:?} {} {:?} {:?} {:?} {:?} {:?}",
             b.store.committed_emptied(),
             b.next_guid,
             b.next_row_version,
@@ -755,7 +813,8 @@ mod tests {
             b.workspace_installs,
             b.company_unknown,
             b.full_copies,
-            b.restamped_rows
+            b.restamped_rows,
+            b.followed
         )
     }
 
@@ -1073,6 +1132,38 @@ mod tests {
         older.last_stamp = session.now_millis() - 10_000;
         session.restore_baseline(&older);
         assert!(session.stamp_millis() > older.last_stamp);
+    }
+
+    // ADR-045 amendment of 2026-12-11, install code keeps the clamp: a baseline install code left, whose Sleep calls moved its
+    // clock ahead, does not move the start of the next session.
+    #[test]
+    fn a_baseline_install_code_left_does_not_move_the_start_of_the_next_session() {
+        let engine = crate::Engine::new(al_ir::Program::default(), Vec::new());
+        let mut session = Session::new(engine);
+        let start = session.now_millis();
+        let mut b = sample();
+        assert!(!b.codeunit_left);
+        b.last_stamp = start + 6 * 3_600_000;
+        session.restore_baseline(&b);
+        assert!(
+            session.now_millis() < start + 1_000,
+            "the clock moved to the install's stamp"
+        );
+    }
+
+    // A session whose baseline no test codeunit left (nothing carried) keeps its old start whatever the stamp: a later stamp
+    // moves the clock only for a baseline a codeunit left.
+    #[test]
+    fn a_session_that_takes_over_no_codeunit_data_keeps_its_start_time() {
+        let engine = crate::Engine::new(al_ir::Program::default(), Vec::new());
+        let mut session = Session::new(engine);
+        let start = session.now_millis();
+        let mut b = sample();
+        b.codeunit_left = false;
+        b.last_stamp = start - 10_000;
+        session.restore_baseline(&b);
+        assert!(session.now_millis() < start + 1_000);
+        assert!(session.stamp_millis() > b.last_stamp);
     }
 
     // ADR-045 (stamps strictly increasing): a session that starts from what a test codeunit left starts its clock no earlier

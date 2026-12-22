@@ -1,4 +1,6 @@
 //! Control navigation, lookups, invoking actions, refresh after an action.
+use super::empty_after_action::SettledRow;
+use super::validate_left_row::LeftSettle;
 use super::*;
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
@@ -578,7 +580,7 @@ impl Session {
         let want = st.borrow_mut().go_to_want.take();
         {
             let mut s = st.borrow_mut();
-            s.window = rows;
+            s.window = rows.into();
             s.window_from_start = true;
             s.window_whole = true;
             s.window_eof = true;
@@ -780,6 +782,7 @@ impl Session {
                 "an action after a SetValue on a control bound to an expression of a page with no source table (the refresh after the action is not modelled)",
             );
         }
+        self.refuse_action_after_extension_refill(st)?;
         // A duplicate-key Insert the action made comes out at the page's next read of the table, still inside Invoke, with the
         // wrapped code (corpus:"LT AZ Error Texts"/PageAction_DuplicateInsert: `TestWrapped:CSideDuplicateKey`).
         // One that was pending before the action is not pinned and keeps its code.
@@ -891,7 +894,7 @@ impl Session {
         // Pinned for an action with OnAction only; before a RunObject action it is not pinned and stays as it was.
         let plain_draft = page_of(&engine, st).controls[idx].run_object.is_none()
             && page_of(&engine, st).controls[idx].trigger("onaction").is_some()
-            && self.plain_card_draft(st)?;
+            && self.card_draft_delayed(st)? == Some((false, true));
         if was_dirty && plain_draft && self.draft_key_changed(st)? {
             let rec = self.page_rec(st);
             self.reset_table_globals(&rec);
@@ -1215,7 +1218,7 @@ impl Session {
                         if self.declares(st, "onaftergetrecord") || self.declares(st, "onaftergetcurrrecord") {
                             st.borrow_mut().refresh.ask();
                         } else {
-                            st.borrow_mut().window = Vec::new();
+                            st.borrow_mut().window = Default::default();
                             self.arrive(st)?;
                         }
                     } else if !held.iter().any(|k| Self::same_key(k, &key)) {
@@ -1747,7 +1750,7 @@ impl Session {
                 s.cursor = Cursor::Row;
                 s.draft = false;
                 s.dirty = false;
-                s.blank_on_open = false;
+                s.set_no_row(super::blank_record::NoRow::Off);
             }
             for r in rows.iter().chain([&rows[0], &rows[0]]) {
                 rec.borrow_mut().fields = r.clone();
@@ -1796,7 +1799,7 @@ impl Session {
             s.cursor = Cursor::Row;
             s.draft = false;
             s.dirty = false;
-            s.blank_on_open = false;
+            s.set_no_row(super::blank_record::NoRow::Off);
         }
         if shape == EmptyShape::ViewCard {
             self.set_xrec(st);
@@ -1815,11 +1818,11 @@ impl Session {
             let key = self.row_key(&rec)?;
             let shown = rec.borrow().fields.to_vec();
             let mut s = st.borrow_mut();
-            s.window = vec![crate::pages::WindowRow {
+            s.window = crate::pages::Window::from(vec![crate::pages::WindowRow {
                 key,
                 stored: fields,
                 shown,
-            }];
+            }]);
             s.window_from_start = true;
             s.settled_first_row = true;
         }
@@ -1835,12 +1838,6 @@ impl Session {
             st.borrow_mut().set_row_behind(true, left.into_vec(), pinned);
         }
         Ok(true)
-    }
-
-    /// The new row of an open card over a table, not a part, without DelayedInsert, extensions or a view of its own: the shape
-    /// corpus:"LT P165 Page Globals" pins for when an action stores it.
-    fn plain_card_draft(&self, st: &St) -> Result<bool, Signal> {
-        Ok(self.card_draft_delayed(st)? == Some((false, true)))
     }
 
     /// Whether the primary key of the page's new row differs from a new record's.
@@ -2118,7 +2115,7 @@ impl Session {
             {
                 let mut s = st.borrow_mut();
                 s.cursor = Cursor::None;
-                s.window = Vec::new();
+                s.window = Default::default();
                 s.focus = None;
                 s.focus_in_row = false;
             }
@@ -2340,7 +2337,7 @@ impl Session {
             }
             rec.borrow_mut().fields = rows[0].stored.clone().into();
             let mut s = st.borrow_mut();
-            s.window = rows;
+            s.window = rows.into();
             s.window_from_start = true;
             s.settled_first_row = true;
         } else if read_first && marked_by_action {
@@ -2356,7 +2353,7 @@ impl Session {
             back.reverse();
             back.extend(rows);
             let mut s = st.borrow_mut();
-            s.window = back;
+            s.window = back.into();
             s.window_from_start = true;
             s.window_whole = true;
             s.marked_rows_held = true;
@@ -2374,7 +2371,7 @@ impl Session {
             back.reverse();
             back.extend(rows);
             let mut s = st.borrow_mut();
-            s.window = back;
+            s.window = back.into();
             s.window_from_start = true;
             s.window_whole = true;
         } else if read_first && (self.view_changed_by_action(st) || walked_past) {
@@ -2391,14 +2388,14 @@ impl Session {
             let held = back.len() + rows.len() > Self::WINDOW;
             let mut s = st.borrow_mut();
             if held && find {
-                s.window = Vec::new();
+                s.window = Default::default();
                 s.window_from_start = false;
                 s.action_refresh_unheld = true;
             } else {
                 back.reverse();
                 back.extend(rows);
                 back.truncate(if walked_past { Self::WINDOW } else { usize::MAX });
-                s.window = back;
+                s.window = back.into();
                 s.window_from_start = true;
             }
         } else if !read_first {
@@ -2412,13 +2409,13 @@ impl Session {
             // RZ_PlainList_F_G1 `rows`). With more rows than a window what the client holds is not pinned: the next move is refused.
             let mut s = st.borrow_mut();
             if back.len() + rows.len() > Self::WINDOW {
-                s.window = Vec::new();
+                s.window = Default::default();
                 s.window_from_start = false;
                 s.validate_refresh_unheld = true;
             } else {
                 back.reverse();
                 back.extend(rows);
-                s.window = back;
+                s.window = back.into();
                 s.window_from_start = true;
             }
         }
@@ -2492,6 +2489,7 @@ impl Session {
         if self.code_inserted_refresh_due(st, code_inserted_line, by_update)? {
             return self.code_inserted_refresh(st, without_curr, without_parts);
         }
+        let validate_start = filters_before.clone();
         if by_update && self.refresh_after_validate_filter(st, filters_before, without_curr, without_parts)? {
             return Ok(());
         }
@@ -2591,39 +2589,33 @@ impl Session {
         // before it, as after an action (the file header of corpus:"LT RZ Update From Validate": the same row on the Worksheet
         // and the List, with and without OnFindRecord and OnNextRecord; without the row triggers nothing else is seen). The pages
         // with the row triggers go through `refresh_after_validate_filter`; there, or with a view left without rows, it stays refused.
+        let mut left_row_window_first = None;
         if by_update && self.is_list(st) && !st.borrow().dirty {
-            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-            self.ret_used = true;
-            if !matches!(
-                self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".into())])?,
-                Value::Boolean(true)
-            ) {
-                let triggers = [
-                    "onfindrecord",
-                    "onnextrecord",
-                    "onaftergetrecord",
-                    "onaftergetcurrrecord",
-                ]
-                .iter()
-                .any(|t| self.declares(st, t));
-                let mut settled = None;
-                if !triggers {
-                    for step in [1, -1] {
-                        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-                        self.ret_used = true;
-                        if matches!(self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(step)])?, Value::Integer(n) if n != 0)
-                        {
-                            settled = Some(probe.borrow().fields.clone());
-                            break;
-                        }
+            let refused = || {
+                unsupported(
+                    "CurrPage.Update on a list whose filters left the row it stands on, outside an action (which row it shows then is not pinned)",
+                )
+            };
+            let settled = match self.settled_row(&rec)? {
+                SettledRow::InView => None,
+                SettledRow::Moved(fields) => {
+                    match self.settles_left_row(st, validate_start.as_ref(), without_curr, &rec, &fields)? {
+                        Some(settle) => Some((fields, settle)),
+                        None => return refused(),
                     }
                 }
-                let Some(fields) = settled else {
-                    return unsupported(
-                        "CurrPage.Update on a list whose filters left the row it stands on, outside an action (which row it shows then is not pinned)",
-                    );
-                };
+                SettledRow::NoRow => {
+                    if self.refresh_left_row_empty(st, validate_start.as_ref(), without_curr, &rec)? {
+                        return Ok(());
+                    }
+                    return refused();
+                }
+            };
+            if let Some((fields, settle)) = settled {
                 rec.borrow_mut().fields = fields;
+                if let LeftSettle::Cell { first } = settle {
+                    left_row_window_first = Some(first);
+                }
             }
         }
         if !st.borrow().dirty {
@@ -2640,6 +2632,9 @@ impl Session {
             self.page_event(st, "onaftergetcurrrecordevent", None, None)
         })();
         self.torn_down_on_error(st, r)?;
+        if let Some(first) = left_row_window_first {
+            self.window_at_settled_row(st, &rec, first)?;
+        }
         st.borrow_mut().refresh.cancel();
         // The parts read their rows again after the host's own triggers (corpus
         // corpus:"Probe Part Triggers"/HostCurrPageUpdate_ReReadsThePart:
@@ -2750,7 +2745,7 @@ impl Session {
                     "CurrPage.Update after the view left the current row, with rows before the first one read (not pinned)",
                 );
             }
-            st.borrow_mut().window = forward;
+            st.borrow_mut().window = forward.into();
             st.borrow_mut().window_from_start = true;
             st.borrow_mut().window_eof = true;
             st.borrow_mut().refresh.cancel();
@@ -2765,7 +2760,7 @@ impl Session {
             // corpus:"LT AI List Update Order"/Same_Nav_OnOpenRow: a First right after this on the first row reads nothing (see `rows.rs`).
             st.borrow_mut().settled_first_row = before.is_empty() && self.declares(st, "onnextrecord");
             before.extend(forward);
-            st.borrow_mut().window = before;
+            st.borrow_mut().window = before.into();
             st.borrow_mut().window_from_start = true;
             st.borrow_mut().refresh.cancel();
             return self.sync_parts(st);
@@ -2788,7 +2783,7 @@ impl Session {
         // corpus:"LT AI List Update Order"/Same_NavCurr_OnOpenRow: a First right after this on the first row reads nothing (see `rows.rs`).
         st.borrow_mut().settled_first_row = before.is_empty() && self.declares(st, "onnextrecord");
         before.extend(forward);
-        st.borrow_mut().window = before;
+        st.borrow_mut().window = before.into();
         st.borrow_mut().window_from_start = true;
         st.borrow_mut().refresh.cancel();
         self.sync_parts(st)
@@ -3209,7 +3204,7 @@ impl Session {
     /// one row while the view holds more is refused.
     pub(super) fn settle_gone_row_with_find(&mut self, st: &St, rec: &Rec) -> Result<(), Signal> {
         let gone = self.row_key(rec)?;
-        let window = st.borrow().window.clone();
+        let window = st.borrow().window.to_vec();
         let at = window.iter().position(|w| Self::same_key(&w.key, &gone));
         if window.len() > 1 {
             let Some(at) = at else {
@@ -3226,7 +3221,7 @@ impl Session {
             if !self.nav_find(st, "=")? {
                 return unsupported("OnFindRecord does not find the row the client settled on");
             }
-            st.borrow_mut().window = Vec::new();
+            st.borrow_mut().window = Default::default();
             st.borrow_mut().window_from_start = false;
             st.borrow_mut().cursor = Cursor::Row;
             let r = self.arrive(st);
@@ -3247,7 +3242,7 @@ impl Session {
         let fresh = self.initial_fields(table);
         rec.borrow_mut().fields = fresh;
         st.borrow_mut().cursor = Cursor::None;
-        st.borrow_mut().window = Vec::new();
+        st.borrow_mut().window = Default::default();
         st.borrow_mut().window_from_start = false;
         self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
         self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
@@ -3342,7 +3337,7 @@ pub(super) struct ListView {
 impl ListView {
     pub(super) fn of(r: &al_builtins::value::RecordState) -> ListView {
         ListView {
-            filters: r.filters.clone(),
+            filters: r.filters.to_vec(),
             key: (r.key, r.adhoc.as_ref().map(|(_, f)| f.clone())),
             ascending: r.ascending,
         }

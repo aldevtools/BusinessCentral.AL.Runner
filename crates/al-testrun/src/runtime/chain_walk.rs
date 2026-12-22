@@ -18,7 +18,7 @@
 //! count for `--timings`.
 
 use super::carry_after::After;
-use super::corpus::{observed_detail, refuse_all};
+use super::corpus::observed_detail;
 use super::not_run_link::not_run_link;
 use super::*;
 
@@ -250,16 +250,16 @@ impl ChainWalk<'_> {
                         // (`strict_walk.rs` `groups`) is refused when it read what those writers left.
                         let unpinned = (self.unpinned.and_then(|u| u.get(&id)))
                             .and_then(|w| hub_left.refusal(w, lowered, units[k].oi, &r));
-                        let why = after.refusal(&r).or_else(|| after.login_only(&r)).cloned().or(unpinned);
-                        known_run = r.result.is_ok() && why.is_none();
-                        match why {
-                            Some(why) => {
-                                if let Ok(done) = &mut r.result {
-                                    refuse_all(&mut done.0, &why);
-                                }
-                            }
-                            None => after.mark(&mut r),
+                        let refused = super::carry_after::Refused::with_whole(
+                            after.refused(&r),
+                            after.login_only(&r).or(unpinned.as_ref()),
+                        );
+                        known_run = r.result.is_ok() && refused.is_none();
+                        if let (Some(refused), Ok(done)) = (&refused, &mut r.result) {
+                            refused.apply(&mut done.0);
                         }
+                        // A run refused in part still ran its other tests from the carry.
+                        after.mark(&mut r);
                     }
                     if !self.sequential {
                         r.note_carry(carried.iter().rposition(|c| c.0 == si), Some(carried.len()));
