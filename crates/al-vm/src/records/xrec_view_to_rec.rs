@@ -29,7 +29,7 @@ use crate::records::{Rec, same_filters};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RecordState, Value};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
 type Handle = Weak<RefCell<RecordState>>;
@@ -111,6 +111,13 @@ impl View {
             && (a.marks.iter().zip(&b.marks)).all(|(x, y)| Session::same_values(x, y))
     }
 
+    /// Whether `r` has this view.
+    fn is_of(&self, r: &RecordState) -> bool {
+        let mut with = r.clone();
+        self.clone().put(&mut with);
+        View::same(&with, r)
+    }
+
     /// Gives `r` this view; its filters count as written (`RecordState::filter_generation`).
     fn put(self, r: &mut RecordState) {
         r.filters = self.filters;
@@ -187,21 +194,99 @@ pub(crate) fn one_view_copy_served(why: &str, method: RecordOp) -> bool {
     served
 }
 
-/// A read of `r`'s view flags the shared view. A record that already holds another assumption for its view flags now.
+/// A read of `r`'s view flags the shared view: `r` has just taken its view under this rule. That replaces the flag of
+/// the view a running call gave it before (`write_call_xrec.rs` `HandedXrec::pull`, `xrec-copy-at-call`), so a read of
+/// its fields alone flags nothing (XRecVarFieldsTests.al `Ren_T_ActFilterGroup2` :2006-2012, `Ren_EB_ActSetFilter`
+/// :2226-2232: the triggers after the act read the fields of xRec and Rec, no view). A record that holds any other
+/// assumption for its view flags now.
 fn flag_at_read(r: &mut RecordState) {
     match r.view_assumption {
-        None => r.view_assumption = Some(Assumption::XRecRecOneView),
+        None | Some(Assumption::XrecCopyAtCall) => r.view_assumption = Some(Assumption::XRecRecOneView),
         Some(Assumption::XRecRecOneView) => {}
         Some(_) => assume(Assumption::XRecRecOneView),
     }
 }
 
-/// Any read of `x`, the xRec of an extension trigger handed out after the view was touched, flags the shared view
-/// (`RecordState::buffer_assumption`). An xRec that already holds another assumption for its buffer flags now.
-pub(crate) fn flag_at_buffer_read(x: &mut RecordState) {
-    match x.buffer_assumption {
-        None => x.buffer_assumption = Some(Assumption::XRecRecOneView),
-        Some(_) => assume(Assumption::XRecRecOneView),
+/// What happened to the one view of an insert or delete call since it started (`insert_delete_xrec.rs`
+/// `LiveCall::view_touched`).
+#[derive(Default, PartialEq, Eq)]
+pub(crate) struct ViewTouch {
+    /// The view was read or written through Rec, or written through the xRec a trigger got.
+    touched: Cell<bool>,
+    writers: Cell<ViewWriters>,
+}
+
+/// The writers of the view that ran since the call.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum ViewWriters {
+    #[default]
+    None,
+    /// Only [`FIELDS_PINNED_ACTS`], on Rec.
+    FieldsPinned,
+    Other,
+}
+
+/// The acts on Rec after which the fields of the xRec of every later trigger are pinned (the fields at the call:
+/// XRecVarFieldsTests.al:35-36, e.g. `Ins_T_ActSetCurrentKey` :169-175, `Ins_T_ActFilterGroup2` :191-197,
+/// `Ins_T_ActSetFilter` :202-208, `Del_EB_ActReset` :994-1000; the cells read no view).
+const FIELDS_PINNED_ACTS: [RecordOp; 5] = [
+    RecordOp::SetCurrentKey,
+    RecordOp::Reset,
+    RecordOp::FilterGroup,
+    RecordOp::SetRange,
+    RecordOp::SetFilter,
+];
+
+impl ViewTouch {
+    /// `method` ran on Rec; `touches` when it is the reason the view counts as touched.
+    pub(crate) fn method_on_rec(&self, method: RecordOp, touches: bool) {
+        if FIELDS_PINNED_ACTS.contains(&method) {
+            if self.writers.get() == ViewWriters::None {
+                self.writers.set(ViewWriters::FieldsPinned);
+            }
+        } else if view_writer(method) {
+            self.writers.set(ViewWriters::Other);
+        }
+        if touches {
+            self.touched.set(true);
+        }
+    }
+
+    /// Rec's view differs from the one at the call.
+    pub(crate) fn view_changed(&self) {
+        self.touched.set(true);
+    }
+
+    /// The view of `x`, an xRec about to be handed to a trigger, for [`ViewTouch::xrec_view_after`]: taken only while
+    /// that decides something.
+    pub(crate) fn handed_view(&self, x: &RecordState) -> Option<View> {
+        (self.writers.get() == ViewWriters::FieldsPinned).then(|| View::of(x))
+    }
+
+    /// After a trigger, the xRec `x` it got does not have the view of the call: the trigger wrote it, unless `x` still
+    /// has the view it was handed with (`handed`, Rec's after an act on Rec).
+    pub(crate) fn xrec_view_after(&self, x: &RecordState, handed: Option<&View>) {
+        if !handed.is_some_and(|v| v.is_of(x)) {
+            self.writers.set(ViewWriters::Other);
+        }
+        self.touched.set(true);
+    }
+
+    /// `x` is the xRec of an extension trigger, handed out with Rec's view. After a touch, a read of its view flags the
+    /// shared view. A read of its fields is pinned after [`FIELDS_PINNED_ACTS`] alone; after anything else any read of
+    /// `x` flags (`RecordState::buffer_assumption`; an xRec that already holds another assumption for its buffer flags
+    /// now).
+    pub(crate) fn flag_handed_xrec(&self, x: &mut RecordState) {
+        if !self.touched.get() {
+            return;
+        }
+        if self.writers.get() == ViewWriters::FieldsPinned {
+            return flag_at_read(x);
+        }
+        match x.buffer_assumption {
+            None => x.buffer_assumption = Some(Assumption::XRecRecOneView),
+            Some(_) => assume(Assumption::XRecRecOneView),
+        }
     }
 }
 
@@ -216,7 +301,10 @@ impl Session {
         }
         let pairs = &mut self.shared_views.pairs;
         pairs.retain(|(r, x)| r.strong_count() > 0 && x.strong_count() > 0);
-        if !pairs.iter().any(|(r, y)| std::ptr::eq(r.as_ptr(), Rc::as_ptr(rec)) && std::ptr::eq(y.as_ptr(), Rc::as_ptr(x))) {
+        if !pairs
+            .iter()
+            .any(|(r, y)| std::ptr::eq(r.as_ptr(), Rc::as_ptr(rec)) && std::ptr::eq(y.as_ptr(), Rc::as_ptr(x)))
+        {
             pairs.push((Rc::downgrade(rec), Rc::downgrade(x)));
         }
         true
@@ -314,12 +402,7 @@ impl Session {
         let Some(before) = before else {
             return;
         };
-        let changed = {
-            let mut probe = rec.borrow().clone();
-            before.clone().put(&mut probe);
-            !View::same(&probe, &rec.borrow())
-        };
-        if !changed {
+        if before.is_of(&rec.borrow()) {
             return;
         }
         for h in [rec, x] {

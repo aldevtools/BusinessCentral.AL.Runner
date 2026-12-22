@@ -57,7 +57,10 @@ pub(crate) enum WatchedBy {
     ///
     /// The second fact is set by a method that reads or writes only Rec's view (`xrec_view_to_rec.rs` `one_view_method`):
     /// the call stays measured and the xRec of a later extension trigger takes Rec's view (`LiveCall::view_touched`).
-    InsertDeleteCall(super::insert_delete_cells::CellReads, Rc<Cell<bool>>),
+    InsertDeleteCall(
+        super::insert_delete_cells::CellReads,
+        Rc<super::xrec_view_to_rec::ViewTouch>,
+    ),
 }
 
 /// The `RecordState::unpinned_buffer` reason of xRec in a table extension's insert or delete trigger, naming fact `$fact`.
@@ -324,25 +327,29 @@ impl Session {
     /// extension's trigger, every method but the ones its probe runs ([`WatchedBy`]) sets the call's `touched` flag.
     pub(crate) fn note_ext_before_touch(&mut self, method: Option<al_builtins::record_op::RecordOp>, rec: &Rec) {
         use al_builtins::record_op::RecordOp;
-        if matches!(method, Some(RecordOp::SetRange | RecordOp::SetCurrentKey)) {
-            return;
-        }
+        let view_only = matches!(method, Some(RecordOp::SetRange | RecordOp::SetCurrentKey));
         let read = matches!(
             method,
             Some(RecordOp::GetFilters | RecordOp::MarkedOnly | RecordOp::CurrentKey | RecordOp::Count)
         );
+        let one_view = method.is_some_and(super::xrec_view_to_rec::one_view_method);
         let handle = Rc::as_ptr(rec) as usize;
         for (h, touched, by) in self.ext_before_watch.borrow().iter() {
             if *h != handle {
                 continue;
             }
             match by {
-                WatchedBy::ExtBeforeCall => touched.set(true),
-                WatchedBy::InsertDeleteCall(cell, _) if read || cell.measured(method) => {}
-                WatchedBy::InsertDeleteCall(_, view) if method.is_some_and(super::xrec_view_to_rec::one_view_method) => {
-                    view.set(true);
+                WatchedBy::InsertDeleteCall(cell, view) => {
+                    let kept = view_only || read || cell.measured(method);
+                    if let Some(m) = method {
+                        view.method_on_rec(m, !kept && one_view);
+                    }
+                    if !kept && !one_view {
+                        touched.set(true);
+                    }
                 }
-                WatchedBy::InsertDeleteCall(..) => touched.set(true),
+                WatchedBy::ExtBeforeCall if view_only => {}
+                WatchedBy::ExtBeforeCall => touched.set(true),
             }
         }
     }

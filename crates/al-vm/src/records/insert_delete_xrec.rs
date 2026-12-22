@@ -52,6 +52,7 @@ use super::write_call_xrec::{
     CallScope, CellActs, CellSubscriber, ExtRowCopy, RowCopy, RowSubscriberFacts, WriteCall, WriteCallGuard,
     XrecReaders,
 };
+use super::xrec_view_to_rec::View;
 use crate::Session;
 use crate::ext_validate_order::MEASURED_CROSS_APP_TRIGGERS;
 use crate::records::{Rec, XrecView};
@@ -388,7 +389,7 @@ pub(crate) struct LiveCall {
     /// A method that reads or writes only the view ran on Rec since the call, or a trigger wrote the view of the xRec it
     /// got (`xrec_view_to_rec.rs` `one_view_method`): the xRec of a later extension trigger of a single statement has the
     /// fields at the call and Rec's view, read under `xrec-rec-one-view`.
-    view_touched: Rc<Cell<bool>>,
+    view_touched: Rc<super::xrec_view_to_rec::ViewTouch>,
     /// A trigger changed the xRec it got (fields or view): which xRec a later trigger sees is not measured.
     changed: Cell<bool>,
     /// Some code of the table or of its extensions names xRec (`table_code_names_xrec`): only then can a served xRec be read.
@@ -402,9 +403,12 @@ impl LiveCall {
     /// A trigger changed the xRec `x` it got with `fields`: in a single statement a change of its view only leaves the
     /// call measured ([`LiveCall::view_touched`]); a change of its fields, and any change in a row of a `DeleteAll`,
     /// ends the measured shape.
-    fn note_xrec_change(&self, x: &RecordState, fields: &[Value]) {
-        let view_only = self.statement && fields_identical(&x.fields, fields);
-        if view_only { &*self.view_touched } else { &self.changed }.set(true);
+    fn note_xrec_change(&self, x: &RecordState, fields: &[Value], handed: Option<&View>) {
+        if self.statement && fields_identical(&x.fields, fields) {
+            self.view_touched.xrec_view_after(x, handed);
+        } else {
+            self.changed.set(true);
+        }
     }
 
     /// Records that the call serves an unmarked xRec that may differ from main's: a test that can read it passes flagged
@@ -755,7 +759,7 @@ impl Session {
         let xrec_named = self.table_code_names_xrec(table);
         let placement_pinned = xrec_named && self.placement_pinned(t);
         let touched = Rc::new(Cell::new(false));
-        let view_touched = Rc::new(Cell::new(false));
+        let view_touched = Rc::new(super::xrec_view_to_rec::ViewTouch::default());
         let handle = Rc::as_ptr(rec) as usize;
         let cell = CellReads {
             kind,
@@ -1252,9 +1256,12 @@ impl Session {
             if measured && order_on_read {
                 x.borrow_mut().buffer_assumption = Some(Assumption::SameAppTableExtOrderById);
             }
-            if measured && live.view_touched.get() {
-                super::xrec_view_to_rec::flag_at_buffer_read(&mut x.borrow_mut());
-            }
+            let handed = if measured {
+                live.view_touched.flag_handed_xrec(&mut x.borrow_mut());
+                live.view_touched.handed_view(&x.borrow())
+            } else {
+                None
+            };
             if measured && !live.statement {
                 self.xrec_operation.note_delete_all_row_xrec();
             }
@@ -1269,7 +1276,7 @@ impl Session {
             self.ext_xrec_triggers -= 1;
             ran?;
             if measured && !Self::xrec_as_given(live, &x) {
-                live.note_xrec_change(&x.borrow(), &live.fields);
+                live.note_xrec_change(&x.borrow(), &live.fields, handed.as_ref());
             }
         }
         Ok(())
@@ -1281,7 +1288,7 @@ impl Session {
     /// the miss.
     fn one_view_call(live: &LiveCall, miss: ExtXrecMiss) -> Result<(), ExtXrecMiss> {
         if live.statement && miss == ExtXrecMiss::ViewChanged {
-            live.view_touched.set(true);
+            live.view_touched.view_changed();
             Ok(())
         } else {
             Err(miss)
@@ -1426,7 +1433,8 @@ impl Session {
         if let (Some(c), Some(x), Some((fields, view))) = (call, x, before)
             && !holds_of(&c.live, &x.borrow(), &fields, &view)
         {
-            c.live.note_xrec_change(&x.borrow(), &fields);
+            // The trigger's own xRec takes an act on Rec and a write through xRec alike: not told apart here.
+            c.live.note_xrec_change(&x.borrow(), &fields, None);
         }
         Ok(())
     }
