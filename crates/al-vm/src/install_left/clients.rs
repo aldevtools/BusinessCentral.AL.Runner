@@ -52,7 +52,6 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         saved_values_committed,
         test_end_values,
         saved_rows,
-        saved_row_pending,
         traps,
         scope_unpinned,
         bg_worker,
@@ -100,7 +99,6 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && saved_values_committed.is_empty()
         && test_end_values.is_as_new()
         && saved_rows.is_empty()
-        && saved_row_pending.is_empty()
         && traps.is_empty()
         && scope_unpinned.is_empty()
         && bg_worker.is_none()

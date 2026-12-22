@@ -97,7 +97,7 @@ impl Session {
         Ok(())
     }
 
-    /// Stores what the page's variable-bound controls hold; a request page also asks for or notes its Object Options row
+    /// Stores what the page's variable-bound controls hold; the OK of a request page also writes its Object Options row
     /// (`saved_row.rs`). `by_ok`: the OK action closed the page.
     pub(in crate::pages) fn store_page_values(&mut self, st: &St, by_ok: bool) -> Result<(), Signal> {
         if !self.save_values(st) {
@@ -116,8 +116,9 @@ impl Session {
             })
             .collect();
         let object = st.borrow().object;
-        if self.is_request_page(st) {
-            self.mirror_saved_row(st, &saved, by_ok);
+        if by_ok && self.is_request_page(st) {
+            let main_wrote = self.main_wrote_row(object as usize, &saved);
+            self.write_saved_row(st, main_wrote)?;
         }
         self.pages.test_end_values.note_stored(object);
         self.pages.saved_values.insert(object, saved);

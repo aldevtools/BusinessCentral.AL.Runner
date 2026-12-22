@@ -758,6 +758,199 @@ codeunit 88151 "NB Saved Values"
         Error('rows=%1 seen=%2 ran=%3', Options.Count(), Seen, Log.Get());
     end;
 
+    [Test]
+    [HandlerFunctions('NoActionPage')]
+    procedure NoAction_WritesNoRow()
+    var
+        A: Report "NB Text";
+        B: Report "NB Text";
+    begin
+        Clear(Seen);
+        Log.Reset();
+        Options.Reset();
+        Options.SetRange("Object Type", Options."Object Type"::Report);
+        Options.SetRange("Object ID", Report::"NB Text");
+        Options.DeleteAll();
+        Commit();
+        Mode := 0;
+        A.RunModal();
+        Error('rows=%1 ran=%2', Options.Count(), Log.Get());
+    end;
+
+    [Test]
+    [HandlerFunctions('FailPage')]
+    procedure FailingRun_RowStays()
+    var
+        A: Report "NB Fail";
+    begin
+        Clear(Seen);
+        Log.Reset();
+        Options.Reset();
+        Options.SetRange("Object Type", Options."Object Type"::Report);
+        Options.SetRange("Object ID", Report::"NB Fail");
+        Options.DeleteAll();
+        Commit();
+        Mode := 0;
+        asserterror A.RunModal();
+        Error('rows=%1 err=%2', Options.Count(), GetLastErrorText());
+    end;
+
+    [Test]
+    [HandlerFunctions('TextPage')]
+    procedure AlRowThenSave()
+    var
+        A: Report "NB Text";
+        B: Report "NB Text";
+    begin
+        Clear(Seen);
+        Log.Reset();
+        Options.Reset();
+        Options.SetRange("Object Type", Options."Object Type"::Report);
+        Options.SetRange("Object ID", Report::"NB Text");
+        Options.DeleteAll();
+        Commit();
+        Options.Init();
+        Options."Parameter Name" := 'Last used options and filters';
+        Options."Object ID" := Report::"NB Text";
+        Options."Object Type" := Options."Object Type"::Report;
+        Options."User Name" := CopyStr(UserId(), 1, MaxStrLen(Options."User Name"));
+        Options."Company Name" := CopyStr(CompanyName(), 1, MaxStrLen(Options."Company Name"));
+        Options."Public Visible" := true;
+        Options.Insert();
+        Commit();
+        Mode := 0;
+        A.RunModal();
+        Commit();
+        Options.FindFirst();
+        Mode := 1;
+        B.RunModal();
+        Error('rows=%1 public=%2 seen=%3', Options.Count(), Options."Public Visible", Seen);
+    end;
+
+    [Test]
+    [HandlerFunctions('TextPage')]
+    procedure SaveAgain_SystemId()
+    var
+        A: Report "NB Text";
+        B: Report "NB Text";
+        FirstId: Guid;
+    begin
+        Clear(Seen);
+        Log.Reset();
+        Options.Reset();
+        Options.SetRange("Object Type", Options."Object Type"::Report);
+        Options.SetRange("Object ID", Report::"NB Text");
+        Options.DeleteAll();
+        Commit();
+        Mode := 0;
+        A.RunModal();
+        Commit();
+        Options.FindFirst();
+        FirstId := Options.SystemId;
+        B.RunModal();
+        Commit();
+        Options.FindFirst();
+        Error('rows=%1 same=%2', Options.Count(), Options.SystemId = FirstId);
+    end;
+
+    [Test]
+    [TransactionModel(TransactionModel::AutoRollback)]
+    [HandlerFunctions('TextPage')]
+    procedure AutoRollback_Save_Twice()
+    var
+        A: Report "NB Text";
+        B: Report "NB Text";
+    begin
+        Clear(Seen);
+        Log.Reset();
+        Options.Reset();
+        Options.SetRange("Object Type", Options."Object Type"::Report);
+        Options.SetRange("Object ID", Report::"NB Text");
+        Mode := 0;
+        A.RunModal();
+        B.RunModal();
+        Error('rows=%1 ran=%2', Options.Count(), Log.Get());
+    end;
+
+    [Test]
+    [HandlerFunctions('TextPage')]
+    procedure WriteTransaction_Save()
+    var
+        A: Report "NB Text";
+        B: Report "NB Text";
+    begin
+        Clear(Seen);
+        Log.Reset();
+        Options.Reset();
+        Options.SetRange("Object Type", Options."Object Type"::Report);
+        Options.SetRange("Object ID", Report::"NB Text");
+        Options.DeleteAll();
+        Commit();
+        Row.Code := 'W';
+        if Row.Insert() then;
+        Mode := 0;
+        A.RunModal();
+        Error('rows=%1 ran=%2', Options.Count(), Log.Get());
+    end;
+
+    [Test]
+    [HandlerFunctions('XmlPage')]
+    procedure SaveAsXml_Delete_VarRun()
+    var
+        A: Report "NB Layout";
+        B: Report "NB Layout";
+        C: Report "NB Layout";
+        N: Integer;
+    begin
+        Clear(Seen);
+        Log.Reset();
+        Options.Reset();
+        Options.SetRange("Object Type", Options."Object Type"::Report);
+        Options.SetRange("Object ID", Report::"NB Layout");
+        Options.DeleteAll();
+        Commit();
+        Mode := 0;
+        A.RunModal();
+        Commit();
+        N := Options.Count();
+        Mode := 1;
+        B.RunModal();
+        Commit();
+        Options.DeleteAll();
+        Commit();
+        C.RunModal();
+        Error('rows=%1 seen=%2', N, Seen);
+    end;
+
+    [Test]
+    [HandlerFunctions('PdfPage')]
+    procedure SaveAsPdf_Delete_VarRun()
+    var
+        A: Report "NB Layout";
+        B: Report "NB Layout";
+        C: Report "NB Layout";
+        N: Integer;
+    begin
+        Clear(Seen);
+        Log.Reset();
+        Options.Reset();
+        Options.SetRange("Object Type", Options."Object Type"::Report);
+        Options.SetRange("Object ID", Report::"NB Layout");
+        Options.DeleteAll();
+        Commit();
+        Mode := 0;
+        A.RunModal();
+        Commit();
+        N := Options.Count();
+        Mode := 1;
+        B.RunModal();
+        Commit();
+        Options.DeleteAll();
+        Commit();
+        C.RunModal();
+        Error('rows=%1 seen=%2', N, Seen);
+    end;
+
     [RequestPageHandler]
     procedure TextPage(var RequestPage: TestRequestPage "NB Text")
     begin
@@ -845,5 +1038,42 @@ codeunit 88151 "NB Saved Values"
             RequestPage.Cancel().Invoke()
         else
             RequestPage.OK().Invoke();
+    end;
+
+    [RequestPageHandler]
+    procedure NoActionPage(var RequestPage: TestRequestPage "NB Text")
+    begin
+        RequestPage.T.SetValue('ABC');
+    end;
+
+    [RequestPageHandler]
+    procedure FailPage(var RequestPage: TestRequestPage "NB Fail")
+    begin
+        RequestPage.T.SetValue('ABC');
+        RequestPage.OK().Invoke();
+    end;
+
+    [RequestPageHandler]
+    procedure XmlPage(var RequestPage: TestRequestPage "NB Layout")
+    begin
+        if Mode = 0 then begin
+            RequestPage.T.SetValue('ABC');
+            RequestPage.SaveAsXml('nb.xml', 'nbdata.xml');
+        end else begin
+            Seen += RequestPage.T.Value() + ';';
+            RequestPage.Cancel().Invoke();
+        end;
+    end;
+
+    [RequestPageHandler]
+    procedure PdfPage(var RequestPage: TestRequestPage "NB Layout")
+    begin
+        if Mode = 0 then begin
+            RequestPage.T.SetValue('ABC');
+            RequestPage.SaveAsPdf('nb.pdf');
+        end else begin
+            Seen += RequestPage.T.Value() + ';';
+            RequestPage.Cancel().Invoke();
+        end;
     end;
 }

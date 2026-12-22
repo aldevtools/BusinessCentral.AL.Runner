@@ -1,18 +1,20 @@
 //! The values a report request page with SaveValues keeps, and the Object Options row that stands for them (al-runner issues
 //! 8250 and 8815): the one place that decides which save writes the row and which run reads it. Pinned by corpus:"OBO Object
-//! Options Tests" (static `Report.RunModal`) and corpus:"OBV Var Run Tests" (report variables and the other forms).
+//! Options Tests" (static `Report.RunModal`), corpus:"OBV Var Run Tests" (report variables and the other forms) and
+//! corpus:"SRR Saved Row Tests" (which save writes the row).
 //!
-//! Write: an OK of the request page of `Run` or `RunModal`, on a report variable or `Report.Run*(Id)` (`measured_save`,
-//! `mirror_saved_row`, called by `values.rs` `store_page_values`); `settle_saved_row` (called by `reports.rs`
-//! `report_in_world`) writes the row just before the run commits, its Option Data marked `stream::SAVED_OPTION_DATA` (every
-//! look refuses) and its stamps unknown. Any other save, a run that does not commit, rows AL changed since the OK, or a row
-//! under the key other than the runtime's own written row (`SavedRow::is_written_row`) keep the values outside the rows.
+//! Write: every confirmed save of the request page of a run (`Run`, `RunModal`, `Report.Run*`): OK (`values.rs`
+//! `store_page_values`) and the handler's `SaveAsXml`, `SaveAsPdf` and `SaveAsExcel` (`request.rs`, before the report runs).
+//! `write_saved_row` upserts the row and commits, so it stands while the report runs and after it fails. A row under the key
+//! keeps its other columns. The Option Data is marked `stream::SAVED_OPTION_DATA` (every look refuses) and the stamps are
+//! unknown. Cancel, the Preview action, a handler that leaves the page open, `RunRequestPage` and a run without a request
+//! page write nothing.
 //!
 //! Read: the request page of a run (`saved_through_row`): no change by AL to the rows since keeps the stored values; the row
 //! as written gives them too; no row gives blank; the rest refuses. The reads main did not do (a report variable's
 //! `RunRequestPage` and `Execute('')`, and a run without a request page) take only values whose row stands as written
 //! (`values_of_standing_row`, `apply_saved_without_page` in `values.rs`). The values themselves stay in
-//! `PageClients::saved_values`; state: `PageClients::saved_rows` and `saved_row_pending`.
+//! `PageClients::saved_values`; state: `PageClients::saved_rows`.
 
 use super::*;
 use crate::platform::{blank, pos};
@@ -32,43 +34,44 @@ const F_CREATED_BY: u32 = 9;
 /// The system fields of the written row the probe does not read: SystemCreatedAt, SystemCreatedBy, SystemModifiedAt and
 /// SystemModifiedBy.
 const UNREAD_STAMPS: [u32; 4] = [2_000_000_001, 2_000_000_002, 2_000_000_003, 2_000_000_004];
+/// SystemModifiedAt and SystemModifiedBy, which a save over a standing row writes again.
+const MODIFIED_STAMPS: [u32; 2] = [2_000_000_003, 2_000_000_004];
 
 /// What a SaveValues page stored (`PageClients::saved_values`): (owner, global slot, value).
 type Stored = Vec<(Option<usize>, usize, Value)>;
 
-/// Whether the values a report's request page stored stand in an Object Options row.
+/// The Object Options row the runtime wrote for a report's saved values.
 #[derive(Clone, Debug)]
 pub(crate) struct SavedRow {
-    /// The runtime wrote the row: the mark its Option Data carries (`stream::SAVED_OPTION_DATA`, one allocation per write, so a
-    /// copy of the row keeps it and no other row has it). `None`: the values are kept outside the rows.
-    written: Option<Arc<str>>,
-    /// The columns the runtime wrote other than Option Data and the system fields, as (position, value): the key, Created By,
-    /// Public Visible and Temporary (:178-214). Empty when `written` is `None`.
+    /// The mark its Option Data carries (`stream::SAVED_OPTION_DATA`, one allocation per write, so a copy of the row keeps it
+    /// and no other row has it).
+    written: Arc<str>,
+    /// The columns of the row as written, other than Option Data and the system fields, as (position, value).
     columns: Vec<(usize, Value)>,
-    /// The store's change counter after the save, or after the runtime's latest own write of a row.
+    /// The store's change counter after the runtime's latest own write of a row.
     since: u64,
     /// AL changed the Object Options rows after the save, before a later own write moved `since`.
     al_changed: bool,
-    /// The save of a static `Report.RunModal(Id)` that wrote the row (`values_test_end.rs` does not measure what a test end
-    /// leaves of it).
+    /// The OK of a static `Report.RunModal(Id)` that wrote the row before report variables did (`main_wrote_row`;
+    /// `values_test_end.rs` does not measure what a test end leaves of it).
     main_wrote: bool,
 }
 
 impl SavedRow {
-    /// The values are outside the rows, or in a row of another run than a static `Report.RunModal`, and AL changed no row
-    /// since the save: the state of a request page's save that `values_test_end.rs` puts back (the end of the test takes
-    /// the row back with the store).
+    /// The row of another save than a static `Report.RunModal`, and AL changed no row since: the state of a request page's
+    /// save that `values_test_end.rs` puts back (the end of the test takes the row back with the store).
     pub(super) fn put_back_at_test_end(&self) -> bool {
         !self.main_wrote && !self.al_changed
     }
 
     /// `r` is the row the runtime wrote: it carries the mark of that write and every column as written.
     fn is_written_row(&self, t: &al_data::TableDef, r: &al_data::Row) -> bool {
-        let Some(mark) = &self.written else {
-            return false;
-        };
         let carries_mark = match &r[pos(t, F_OPTION_DATA)] {
-            Value::Blob(b) => b.borrow().render_pending.as_ref().is_some_and(|m| Arc::ptr_eq(m, mark)),
+            Value::Blob(b) => b
+                .borrow()
+                .render_pending
+                .as_ref()
+                .is_some_and(|m| Arc::ptr_eq(m, &self.written)),
             _ => false,
         };
         carries_mark
@@ -80,80 +83,58 @@ impl SavedRow {
 }
 
 impl Session {
-    /// After a request page stored `saved` (`store_page_values`): the Object Options row of the save, written when the
-    /// report run commits (`settle_saved_row`). `by_ok`: the OK action closed the page.
-    pub(in crate::pages) fn mirror_saved_row(&mut self, st: &St, saved: &[(Option<usize>, usize, Value)], by_ok: bool) {
+    /// The request page of `st` confirmed a save (OK, or the handler's `SaveAs*`): on a SaveValues page of a run, the
+    /// Object Options row is written and committed at once, before the report runs (corpus:"SRR Saved Row Tests": the
+    /// triggers see it, and it stands after the run fails). `main_wrote`: `main_wrote_row`.
+    pub(in crate::pages) fn write_saved_row(&mut self, st: &St, main_wrote: bool) -> Result<(), Signal> {
+        // `Run` and `RunModal`, not `RunRequestPage` (corpus:"Rpt RequestPage SaveValues"/SourceReport_SaveValues_RunRequestPageReturnsTheValueWithoutSavingIt).
+        let of_run = self.report.report_preview_pinned.last() == Some(&crate::state::ReportStart::Run);
+        if !of_run || !self.save_values(st) {
+            return Ok(());
+        }
         // Nothing in the program can read the rows: the stored values are all there is.
-        if self.table_def(OBJECT_OPTIONS).is_none() {
-            return;
-        }
-        // The request page of RunRequestPage stores nothing (corpus:"Rpt RequestPage SaveValues"/SourceReport_SaveValues_RunRequestPageReturnsTheValueWithoutSavingIt
-        // SourceReport_SaveValues_RunRequestPageReturnsTheValueWithoutSavingIt; `report_request_only` puts the values back).
-        use crate::state::ReportStart::{RequestOnly, RequestOnlyShowingSaved};
-        if matches!(
-            self.report.report_preview_pinned.last(),
-            Some(RequestOnly | RequestOnlyShowingSaved)
-        ) {
-            return;
-        }
-        let object = st.borrow().object;
-        let counter = self.store.change_counter();
-        if self.measured_save(st, saved, by_ok) {
-            let main_wrote = self.main_wrote_row(object as usize, saved);
-            self.pages
-                .saved_row_pending
-                .push((object, self.tx.tx_world, counter, main_wrote));
-        } else {
-            self.pages.saved_rows.insert(
-                object,
-                SavedRow {
-                    written: None,
-                    columns: Vec::new(),
-                    since: counter,
-                    al_changed: false,
-                    main_wrote: false,
-                },
-            );
-        }
-    }
-
-    /// When the run whose request page stored values returns (`reports.rs` `report_in_world`, after its world ended):
-    /// `commits`, the run commits, as a run that enters its world does (corpus:"Test TxModel Report Run"/TxReportRun_Test07_TransactionTypeUpdateReportCommitsItsOwnWrites): the row
-    /// is written just before that commit, so it is committed with the save. A run that does not commit, or whose rows AL
-    /// changed since the OK, writes no row; its values are kept outside the rows, as before.
-    pub(crate) fn settle_saved_row(&mut self, commits: bool) -> Result<(), Signal> {
-        // The run that just returned is the one whose request page asked for the row.
-        let world = self.tx.tx_world + 1;
-        let Some(at) = self.pages.saved_row_pending.iter().rposition(|(_, w, ..)| *w == world) else {
+        let Some(t) = self.table_def(OBJECT_OPTIONS) else {
             return Ok(());
         };
-        let (object, _, saved_at, main_wrote) = self.pages.saved_row_pending.remove(at);
-        let kept_outside = SavedRow {
-            written: None,
-            columns: Vec::new(),
-            since: saved_at,
-            al_changed: false,
-            main_wrote: false,
-        };
-        let t = match self.table_def(OBJECT_OPTIONS) {
-            Some(t) if commits && !self.store.tables_changed_since(saved_at).contains(&t.object) => t,
-            _ => {
-                self.pages.saved_rows.insert(object, kept_outside);
-                return Ok(());
+        let object = st.borrow().object;
+        // With a write transaction open BC does not run the report at all, and under TransactionModel::AutoRollback the row
+        // cannot be committed: no row, as before (al-runner issue 8815).
+        if self.tx_model == crate::transactions::TxModel::AutoRollback || self.in_write_transaction()? {
+            self.pages.saved_rows.remove(&object);
+            return Ok(());
+        }
+        let cx = self.cx.clone();
+        let key = self.saved_row_key(&t, object as usize);
+        let pk: Vec<Value> = key.iter().map(|(_, v)| v.clone()).collect();
+        // A row under the key keeps every other column, its SystemId too (corpus:"SRR Saved Row Tests": a row AL wrote
+        // keeps Public Visible and Created By).
+        let standing = self.store.get(&cx, &t, &pk)?;
+        let insert = standing.is_none();
+        let mut row = match standing {
+            Some(r) => r,
+            None => {
+                let mut row = blank(&t);
+                for (id, v) in &key {
+                    row[pos(&t, *id)] = v.clone();
+                }
+                row[pos(&t, F_CREATED_BY)] = key[3].1.clone();
+                if let Some(p) = t.fields.iter().position(|f| f.id == crate::hostvalues::SYSTEM_ID) {
+                    row[p] = Value::Guid(self.fresh_system_id());
+                }
+                row
             }
         };
-        // The written row (:178-214): its key, Created By, Public Visible and Temporary No (the blank row's), Option Data.
-        let mut row = blank(&t);
-        let key = self.saved_row_key(&t, object as usize);
-        for (id, v) in &key {
-            row[pos(&t, *id)] = v.clone();
-        }
-        row[pos(&t, F_CREATED_BY)] = key[3].1.clone();
         // Only that Option Data holds the value as UTF-8 text is pinned (:197), not the text: every look at it refuses.
         let mark: Arc<str> = Arc::from(al_builtins::stream::SAVED_OPTION_DATA);
         let blob = al_builtins::stream::new_blob();
         blob.borrow_mut().render_pending = Some(mark.clone());
         row[pos(&t, F_OPTION_DATA)] = Value::Blob(blob);
+        for id in UNREAD_STAMPS {
+            if (insert || MODIFIED_STAMPS.contains(&id)) && t.fields.iter().any(|f| f.id == id) {
+                row[pos(&t, id)] =
+                    crate::platform::unknown(&t, id, "the Object Options row of saved request page values");
+            }
+        }
         let columns: Vec<(usize, Value)> = t
             .fields
             .iter()
@@ -161,102 +142,43 @@ impl Session {
             .filter(|(_, f)| f.id < 2_000_000_000 && f.id != F_OPTION_DATA)
             .map(|(p, _)| (p, row[p].clone()))
             .collect();
-        let cx = self.cx.clone();
-        let pk: Vec<Value> = key.iter().map(|(_, v)| v.clone()).collect();
-        // The runtime's own written row of this report is written over; any other row under the key (AL's, or the
-        // runtime's after AL edited it) stays as it is and the values are kept outside the rows: main's result.
-        let before = self.pages.saved_rows.get(&object).cloned();
-        let standing = match self.store.get(&cx, &t, &pk)? {
-            None => false,
-            Some(r) if before.as_ref().is_some_and(|e| e.is_written_row(&t, &r)) => true,
-            Some(_) => {
-                self.pages.saved_rows.insert(object, kept_outside);
-                return Ok(());
-            }
-        };
-        // The first write gets a SystemId, as every stored row has (platform/seed.rs `insert_seed`). The SystemId of the own
-        // row written over is Unknown, so a read refuses. The stamps are not pinned for either.
-        if let Some(p) = t.fields.iter().position(|f| f.id == crate::hostvalues::SYSTEM_ID) {
-            row[p] = match standing {
-                false => Value::Guid(self.fresh_system_id()),
-                true => crate::platform::unknown(
-                    &t,
-                    crate::hostvalues::SYSTEM_ID,
-                    "an Object Options row saved over again",
-                ),
-            };
-        }
-        for id in UNREAD_STAMPS {
-            if t.fields.iter().any(|f| f.id == id) {
-                row[pos(&t, id)] =
-                    crate::platform::unknown(&t, id, "the Object Options row of saved request page values");
-            }
-        }
         // AL's changes to the rows before this write still count for the other saves.
         for entry in self.pages.saved_rows.values_mut() {
             entry.al_changed |= self.store.tables_changed_since(entry.since).contains(&t.object);
         }
-        if standing {
-            self.store.modify(&cx, &t, row)?;
-        } else {
+        if insert {
             self.store.insert(&cx, &t, row)?;
+        } else {
+            self.store.modify(&cx, &t, row)?;
         }
-        let counter = self.store.change_counter();
+        let since = self.store.change_counter();
         for entry in self.pages.saved_rows.values_mut() {
-            entry.since = counter;
+            entry.since = since;
         }
         self.pages.saved_rows.insert(
             object,
             SavedRow {
-                written: Some(mark),
+                written: mark,
                 columns,
-                since: counter,
+                since,
                 al_changed: false,
                 main_wrote,
             },
         );
+        self.commit_world();
         Ok(())
     }
 
     /// The save wrote its row before the report variable forms did (al-runner issue 8250): the static `Report.RunModal(Id)`
     /// of a report without data item or procedure that stores one Text. Only its reads refuse what is not measured; every
     /// other save keeps the answer it had without a row.
-    fn main_wrote_row(&self, object: usize, saved: &[(Option<usize>, usize, Value)]) -> bool {
+    pub(super) fn main_wrote_row(&self, object: usize, saved: &[(Option<usize>, usize, Value)]) -> bool {
         let o = &self.engine.program.objects[object];
         self.report.run_modal
             && self.report.run_bare
             && o.routines.is_empty()
             && o.report.as_ref().is_some_and(|r| r.items.is_empty())
             && matches!(saved, [(None, _, Value::Text(_))])
-    }
-
-    /// Whether a save is in the shapes the corpus measures, each fact by equality. The request page of `Run` or `RunModal`,
-    /// on a report variable or `Report.Run*(Id)` (`opened_by_run`), closed by OK (corpus:"OBV Var Run Tests"/VarRunModal_Ok_WritesOneRow,
-    /// VarRun_Ok_WritesRowAndNextRunShowsValues, StaticRun_Ok_WritesRowAndShowsBlankAfterDelete; Cancel writes no row,
-    /// VarRunModal_Cancel_WritesNoRowAndDoesNotRun), no write transaction open, a ProcessingOnly report without output and
-    /// without a reportextension that changes the run, that stores a Text or a Boolean and nothing but Text, Boolean and data
-    /// item records (the reports of "OBO Object Options Tests" and "OBV Var Run Tests"). Other value types are not measured.
-    fn measured_save(&mut self, st: &St, saved: &[(Option<usize>, usize, Value)], by_ok: bool) -> bool {
-        let object = st.borrow().object as usize;
-        let report = self.engine.program.objects[object]
-            .report
-            .as_ref()
-            .is_some_and(|r| r.processing_only && r.extensions.is_empty() && r.output.is_empty());
-        let types = saved.iter().all(|(owner, _, v)| match v {
-            Value::Text(_) => true,
-            Value::Boolean(_) | Value::Record(_) => owner.is_none(),
-            _ => false,
-        }) && saved
-            .iter()
-            .any(|(_, _, v)| matches!(v, Value::Text(_) | Value::Boolean(_)));
-        let inst = st.borrow().instance.clone();
-        self.is_request_page(st)
-            && by_ok
-            && report
-            && types
-            && inst.is_some_and(|i| !self.caller_touched(&i))
-            && self.opened_by_run()
-            && matches!(self.in_write_transaction(), Ok(false))
     }
 
     /// The run going on is `Run` or `RunModal` on a report variable, or `Report.Run(Id)` or `Report.RunModal(Id)` with the
@@ -313,9 +235,6 @@ impl Session {
         // store back (`Checkpoint::restore`), is this case too: main's result, not measured.
         if !entry.al_changed && !self.store.tables_changed_since(entry.since).contains(&t.object) {
             return Ok(saved);
-        }
-        if entry.written.is_none() {
-            return refuse("a change to the rows that follows a save the runtime keeps outside them");
         }
         let key = self.saved_row_key(&t, object as usize);
         let cx = self.cx.clone();

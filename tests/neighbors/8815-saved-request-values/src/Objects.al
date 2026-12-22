@@ -237,3 +237,59 @@ reportextension 88151 "NB Ext Changing Ext" extends "NB Ext Changing"
         ExtT: Text;
 }
 
+
+report 88155 "NB Fail"
+{
+    ProcessingOnly = true;
+    UsageCategory = None;
+
+    requestpage
+    {
+        SaveValues = true;
+        layout
+        {
+            area(Content)
+            {
+                field(T; T) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        T: Text;
+
+    trigger OnPreReport()
+    begin
+        Error('NB failed');
+    end;
+}
+
+report 88156 "NB Layout"
+{
+    DefaultLayout = RDLC;
+    RDLCLayout = './src/NBLayout.rdlc';
+    UsageCategory = None;
+
+    dataset
+    {
+        dataitem(Row; "NB Row")
+        {
+            column(Code; Code) { }
+        }
+    }
+
+    requestpage
+    {
+        SaveValues = true;
+        layout
+        {
+            area(Content)
+            {
+                field(T; T) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        T: Text;
+}

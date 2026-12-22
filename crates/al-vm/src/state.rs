@@ -650,9 +650,6 @@ pub(crate) struct PageClients {
     /// values stand in a row this runtime wrote (`pages/open/saved_row.rs`). A rollback keeps it: a row is written only just
     /// before its run commits.
     pub(crate) saved_rows: std::collections::HashMap<u32, crate::pages::SavedRow>,
-    /// The rows OKs of request pages ask for, until their runs return, innermost last: (report object, the transaction
-    /// world of the run, the store's change counter at the save).
-    pub(crate) saved_row_pending: Vec<(u32, usize, u64, bool)>,
     pub(crate) traps: Vec<Rc<RefCell<crate::pages::PageState>>>,
     /// Open TestPages in a state whose end of scope is not pinned (what BC saves when the variable goes away): a routine
     /// whose local holds the last reference to one is refused when it returns.

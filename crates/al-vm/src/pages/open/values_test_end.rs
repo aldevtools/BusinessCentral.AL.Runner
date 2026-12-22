@@ -175,11 +175,6 @@ impl Session {
                     .saved_rows
                     .get(&object)
                     .is_none_or(SavedRow::put_back_at_test_end)
-                && self
-                    .pages
-                    .saved_row_pending
-                    .iter()
-                    .all(|(report, ..)| *report != object)
                 && all(&|(owner, _, v)| {
                     let changes_run = |e| o.report.as_ref().is_some_and(|r| r.extensions.contains(&e));
                     owner.is_none_or(|e| !changes_run(e)) && matches!(v, Value::Text(_))
