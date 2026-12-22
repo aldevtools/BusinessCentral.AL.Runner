@@ -90,8 +90,7 @@ pub fn record_id_shape_pinned(shape: &[&RtType]) -> bool {
 
 /// Which characters of a Code value [`encode`] writes: `Any` for GetUrl (every character is two UTF-16 little endian bytes,
 /// taken after the upper-case conversion of the Code field: `Ä`, `Ā`, `ÿ`, `€`, `Ω` and a surrogate pair next to a Guid and in
-/// a key of one Code[20] field, corpus PR 2365 probe cells M2, `GetUrlMissingIdsAndStates.al` of the probe branch, local corpus
-/// commit d65e697d0; assumption `geturl-guid-key-bookmark`), `Ascii` for `Format(RecordId)`, which no cell measures with another one.
+/// a key of one Code[20] field, corpus PR 2365 probe cells M2, `GetUrlMissingIdsAndStates.al`; assumption `geturl-guid-key-bookmark`), `Ascii` for `Format(RecordId)`, which no cell measures with another one.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum CodeChars {
     Any,

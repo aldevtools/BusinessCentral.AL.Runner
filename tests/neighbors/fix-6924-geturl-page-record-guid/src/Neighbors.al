@@ -1808,7 +1808,7 @@ codeunit 76353 "N6924 GetUrl Steps Refused"
     end;
 }
 
-// Cells M1 to M3 of the GetUrl probe (corpus PR 2365, GetUrlMissingIdsAndStates.al, local corpus commit d65e697d0): each test checks the text the cell measured, with the table numbers of this app (al-runner issue 6924).
+// Cells M1 to M3 of the GetUrl probe (corpus PR 2365, GetUrlMissingIdsAndStates.al): each test checks the text the cell measured, with the table numbers of this app (al-runner issue 6924).
 codeunit 76355 "N6924 GetUrl M Cells"
 {
     Subtype = Test;

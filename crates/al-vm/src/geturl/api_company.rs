@@ -1,6 +1,6 @@
 //! `GetUrl(ClientType::Api, <company>)` with public base addresses: `<base>/api//companies(<id>)`, `<id>` the SystemId of the
 //! Company row the name has, as lower case text without braces (corpus PR 2176 `ApiId_*`; cell `Company_SOAP_To_Api` of
-//! tests/al-language-https-geturl-shapes-a, local corpus commit 7c0bdce02). Trailing blanks of the name are ignored (cells
+//! tests/al-language-https-geturl-shapes-a, corpus PR 2402). Trailing blanks of the name are ignored (cells
 //! `Api_Name_*_Trailing_Blanks`, 0 to 3 blanks equal). A name no row has, or has in another case, gives the empty text; so
 //! does a name with one leading blank and no row (cell `Session_Name_Leading_Blank`). Assumption `geturl-public-base-urls`
 //! (marked by the base). On the http tier the form is refused (`service_address`).

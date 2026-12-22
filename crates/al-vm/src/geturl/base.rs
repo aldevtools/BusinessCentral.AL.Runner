@@ -6,7 +6,7 @@
 //!   read by `address.rs`), assumption `geturl-public-base-urls`: Default and Windows use the Win setting, Web and Current the
 //!   Web setting, Tablet, Phone and Desktop `ms-dynamicsnav://` and the Web host, SOAP its own and OData, ODataV4 and Api the
 //!   OData setting (corpus PR 2176; cells `Base_Default_To_Web`, `Base_SOAP_To_Api`, `Base_Current_To_Desktop` of
-//!   tests/al-language-https-geturl-shapes-a, -b and -c, local corpus commit 7c0bdce02, no pull request open yet).
+//!   tests/al-language-https-geturl-shapes-a, -b and -c, corpus PR 2402).
 //!
 //! The functions of `geturl.rs` write the rest of the address after a [`Base`]; no second composition exists.
 

@@ -1107,7 +1107,7 @@ fn secret_str_subst_no_takes_a_text_variable() {
 }
 
 // corpus:"LT T GetUrl Tests"/GetUrl_Web_ReportQueryCodeunitWithRecord GetUrl_Web_ReportQueryCodeunitWithRecord: a report, a query or a codeunit
-// with a record and UseFilters false has no address, the empty text. A query with UseFilters true is empty too: probe cells M1 (Query, every id, forms 5, false and true; corpus PR 2365 GetUrlMissingIdsAndStates.al `RecordFormsId99999`, local corpus commit d65e697d0), assumption `geturl-page-record-five-arguments`.
+// with a record and UseFilters false has no address, the empty text. A query with UseFilters true is empty too: probe cells M1 (Query, every id, forms 5, false and true; corpus PR 2365 GetUrlMissingIdsAndStates.al `RecordFormsId99999`), assumption `geturl-page-record-five-arguments`.
 #[test]
 fn geturl_of_report_query_or_codeunit_with_a_record_is_empty_and_a_query_with_filters_is_empty_too() {
     for obj in ["Report, 6", "Query, 9150", "Codeunit, 80"] {
@@ -1895,7 +1895,7 @@ fn geturl_with_other_public_base_addresses_or_cells_is_refused() {
 }
 
 // Cells `Report1_NoCompany`, `Session_Name_One_Trailing_Blank`, `Unknown_Name` and `Page21_Unknown_And_Blanks` of
-// tests/al-language-https-geturl-shapes-a (local corpus commit 7c0bdce02), BC 27.5, 28.5 and 29.0, with the host of `measured_urls`.
+// tests/al-language-https-geturl-shapes-a (corpus PR 2402), BC 27.5, 28.5 and 29.0, with the host of `measured_urls`.
 #[test]
 fn geturl_serves_the_cells_of_the_empty_company_and_of_names_no_row_has() {
     assert_served(
@@ -1937,7 +1937,7 @@ fn geturl_serves_the_cells_of_the_empty_company_and_of_names_no_row_has() {
     );
 }
 
-// Round 3 of the review. The probe branch `probe-10703-geturl-https-shapes`, set A (ports 1, 79, 9 and 43), BC 27.5, 28.5 and 29.0.
+// Round 3 of the review. Corpus PR 2402, set A (ports 1, 79, 9 and 43), BC 27.5, 28.5 and 29.0.
 #[test]
 fn geturl_with_the_ports_of_probe_set_a_serves_them_flagged() {
     let set = urls(
@@ -2126,7 +2126,7 @@ fn geturl_with_a_plus_in_the_bookmark_writes_it_percent_encoded() {
     );
 }
 
-// Cells `Base_Default_To_Web` and `Company_Default_To_Web` of shapes B and C, and `Base_SOAP_To_Api` (BC 28 and 29) (local corpus commit 7c0bdce02):
+// Cells `Base_Default_To_Web` and `Company_Default_To_Web` of shapes B and C, and `Base_SOAP_To_Api` (BC 28 and 29) (corpus PR 2402):
 // one trailing dot of a host is kept with the port added; an empty label anywhere else gives the empty text.
 #[test]
 fn geturl_with_a_host_with_an_empty_label_follows_the_cells() {
@@ -2201,7 +2201,7 @@ fn geturl_with_a_host_with_an_empty_label_follows_the_cells() {
     }
 }
 
-// Bounds probe (corpus branch p1219-geturl-public): a label is served as written up to 256 characters and is the empty text from 257;
+// Bounds probe (corpus PR 2402): a label is served as written up to 256 characters and is the empty text from 257;
 // a host has no limit up to the measured 4000; no octet bound; IPv4 shorthands are written as the dotted quad.
 #[test]
 fn geturl_with_host_bounds_and_ipv4_shorthands_follows_the_cells() {
@@ -2310,7 +2310,7 @@ fn geturl_with_a_closed_recordref_is_empty_with_the_last_error_of_the_tier_witho
     }
 }
 
-// Bounds probe cells R4, R5 and R6 (corpus branch p1219-geturl-public, tests/al-language-https-geturl-shapes-a codeunits 200108 and
+// Bounds probe cells R4, R5 and R6 (corpus PR 2402, tests/al-language-https-geturl-shapes-a codeunits 200108 and
 // 200109): a temporary Record or RecordRef.Open(.., true) behaves as a stored one. Page 21 is not published: the empty text for the four
 // service client types. Page 42 is published: an address with the service name, which is not built (refused). A closed RecordRef is the
 // empty text for every client type, also for the published page 42.

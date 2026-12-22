@@ -11,10 +11,9 @@ table 50111 "NG Row"
     }
 }
 
-// A RecordRef that is not open gives the empty text for every client type, with the last error RecordNotOpened (corpus commit d65e697d0 of the
-// probe branch of corpus PR 2365, tests/al-language/metadata/platform-tables/GetUrlMissingIdsAndStates.al, codeunit GUM Closed RecordRef, BC 27.5,
-// 28.5 and 29.0; also page 42, published as a web service, and page 43 (corpus branch p1219-geturl-public, rule R6, cells of codeunit 200184 in
-// tests/al-language-geturl-service-objects); the Web form with Page 21 and 5 arguments: corpus:"LT P109 GetUrl"/P109_GetUrl_Overload3_ClosedRecordRef).
+// A RecordRef that is not open gives the empty text for every client type, with the last error RecordNotOpened (corpus PR 2402,
+// tests/al-language-geturl-service-objects, codeunits LT SO Closed RecordRef and LT SO Svc Published; BC 27.5, 28.5 and 29.0;
+// the Web form with Page 21 and 5 arguments: corpus:"LT P109 GetUrl"/P109_GetUrl_Overload3_ClosedRecordRef).
 codeunit 50112 "NG Closed Tests"
 {
     Subtype = Test;

@@ -182,7 +182,7 @@ impl Session {
             other => return unsupported(format!("GetUrl with company {}", other.describe())),
         };
         // The empty company keeps both slashes (`BC//runreport?report=1`: cell `Report1_NoCompany` of
-        // tests/al-language-https-geturl-shapes-a, local corpus commit 7c0bdce02; GetUrl_ClientDefault for http).
+        // tests/al-language-https-geturl-shapes-a, corpus PR 2402; GetUrl_ClientDefault for http).
         let mut url = format!("/{company}/");
         if args.len() > 2 {
             // Step O: an object with a record that has no address (see `object::object_part` for the pins).
@@ -398,8 +398,8 @@ impl Session {
                 // With public base addresses a page with a Record or an open RecordRef (corpus PR 2176 `Rec_*`; cells
                 // `SOAP recordref` of GetUrlShapesARecords.al and GetUrlShapesAPrefix.al, tests/al-language-https-geturl-shapes-a),
                 // stored or temporary (a temporary Record, `RecordRef.Open(.., true)`: cells `Page21_*` and `Page22_*` of codeunit
-                // 200108 in GetUrlShapesAServices.al, corpus branch p1219-geturl-public, rule R5: the empty text as for a stored one).
-                // A published page does not get here: the row check above refuses it (its address, rule R4, is not built).
+                // 200108 in GetUrlShapesAServices.al, corpus PR 2402: the empty text as for a stored one).
+                // A published page does not get here: the row check above refuses it (its address is not built).
                 (Some("Page"), _, 5)
                     if public && (matches!(args.get(4), Some(Value::Record(_))) || is_open_recordref(args.get(4))) =>
                 {

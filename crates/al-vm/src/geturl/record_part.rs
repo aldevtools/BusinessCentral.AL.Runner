@@ -3,9 +3,8 @@
 //! (`Record` or `RecordRef.Open(.., true)`), filtered, marked, marked only, on any page (corpus PR 2365,
 //! `GetUrlRecordStates.al`, assumption `geturl-record-states`). The key bytes are `al_builtins::bookmark` (step K). Filters show only
 //! with UseFilters true. A filter with UseFilters true shows its text on a temporary, marked or marked-only record too, and a mark or
-//! marked only changes neither the bookmark nor the filter text (probe cells M3, `GetUrlMissingIdsAndStates.al` of the probe
-//! branch on corpus PR 2365, local corpus commit d65e697d0, not pushed while corpus pushes are on hold; assumption
-//! `geturl-record-states`).
+//! marked only changes neither the bookmark nor the filter text (probe cells M3, corpus PR 2365,
+//! `GetUrlMissingIdsAndStates.al`; assumption `geturl-record-states`).
 
 use super::{base64, encode};
 use crate::Session;

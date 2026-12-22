@@ -3,8 +3,8 @@
 //! Web, Default and Windows (corpus PR 2365, `GetUrlRecordStates.al`; corpus PR 2098, `GetUrlPageRecordClients.al`, assumption
 //! `geturl-page-record-five-arguments`). BC does not look the object up: a Page with any positive id gives the address, whether
 //! a page of that id exists or not (`GUPGetUrlPageRecord.Codeunit.al:506`, `:519`, `:532`, corpus PR 2098), and the ids 99999,
-//! 2147483647 and -5 of every object type answer as an id that exists (probe cells M1, `GetUrlMissingIdsAndStates.al` of the
-//! probe branch on corpus PR 2365, local corpus commit d65e697d0, not pushed while corpus pushes are on hold).
+//! 2147483647 and -5 of every object type answer as an id that exists (probe cells M1, corpus PR 2365,
+//! `GetUrlMissingIdsAndStates.al`).
 
 use super::member;
 use crate::Session;
@@ -133,8 +133,8 @@ impl Session {
     /// assumption `geturl-closed-recordref`. With public base addresses the empty text is measured and the last error is
     /// not (assumption `geturl-public-base-urls` too). The object may be published as a web service: a page 42, codeunit 1801 and
     /// query 100 with a closed RecordRef give the empty text for every client type and form too (rule R6, cells of codeunit
-    /// 200109 in GetUrlShapesAServices.al and of 200184 in tests/al-language-geturl-service-objects, corpus branch
-    /// p1219-geturl-public); only a page is published among the object types served here (`service_row_type`). `None`: another call, or a web-service session, which keeps main's path.
+    /// 200109 in GetUrlShapesAServices.al and of 200182 in tests/al-language-geturl-service-objects, corpus PR 2402);
+    /// only a page is published among the object types served here (`service_row_type`). `None`: another call, or a web-service session, which keeps main's path.
     pub(super) fn closed_recordref_url(&mut self, args: &[Value]) -> Option<Value> {
         use al_builtins::assumptions::{Assumption, assume};
         const CLIENTS: [&str; 11] = [

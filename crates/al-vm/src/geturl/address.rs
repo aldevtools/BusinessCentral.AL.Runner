@@ -9,9 +9,9 @@
 //!   not `0x` forms; a label up to 256 characters is written as it is, from 257 the setting has no address; the host has no limit up
 //!   to the measured 4000 characters; empty labels decide first (no address). IPv4: four decimal labels (also above 255) and five as
 //!   written, `0x<hex>.d.d.d` and the shorthands of one to three labels as the dotted quad (`1.2` as `1.0.0.2`); no leading zero.
-//!   A label of digits only anywhere else is not measured. No user, no IPv6 host. Cells: corpus branch `p1219-geturl-public`, rules R1 to R3.
+//!   A label of digits only anywhere else is not measured. No user, no IPv6 host. Cells: corpus PR 2402 (tests/al-language-https-geturl-bounds).
 //! - Port `:` and 1 to 5 digits, no leading zero, at most 65535: kept. No port: 443 for https, 80 for http. The cells measured the
-//!   ports 1, 9, 43 and 79 (probe branch `probe-10703-geturl-https-shapes`, set A, BC 27.5, 28.5 and 29.0) and 80 to 65535 (corpus PR 2176).
+//!   ports 1, 9, 43 and 79 (corpus PR 2402, tests/al-language-https-geturl-shapes-a, BC 27.5, 28.5 and 29.0) and 80 to 65535 (corpus PR 2176).
 //! - Path: `/` alone (no instance), or `/` and a first segment of letters and digits (the instance) and then letters, digits and `/`.
 //!   Only the instance is kept, in its case. A segment that is `bc` in a mixed case (`Bc`, `bC`) is not measured. A segment after an
 //!   empty segment (`/BC//x`) is not measured; a trailing `/` (`/BC/`, `/x/y/`, `/bc//`) is (corpus PR 2176 sets A to F).
@@ -23,8 +23,8 @@ enum Host {
     /// A host that is written to the address as this text: a DNS name or four or five decimal labels as written (lower-cased;
     /// a label up to 256 characters, a host up to 4000; no octet bound), an IPv4 shorthand or a `0x` first label as the dotted
     /// quad, or such a name with one trailing dot, which is kept (`https://win.:443/BC/`: cells `Base_Default_To_Web` of
-    /// tests/al-language-https-geturl-shapes-b and -c, local corpus commit 7c0bdce02; the bounds are the cells of corpus branch
-    /// p1219-geturl-public, tests/al-language-https-geturl-bounds: rules R1 and R2).
+    /// tests/al-language-https-geturl-shapes-b and -c, corpus PR 2402; the bounds are its
+    /// tests/al-language-https-geturl-bounds).
     Address(String),
     /// An empty label (`b..web.test`, `.soap.test`, `soap.test..`) or a label of 257 or more characters: the tier has no
     /// address for the setting (cells `Base_Default_To_Web`, `Company_Default_To_Web` and `Base_SOAP_To_Api` of the same apps;
