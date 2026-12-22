@@ -1,5 +1,7 @@
 # key	entry
 # Every other test asserts the caption main reads on a shape the cells of corpus PRs 2244 and 2246 do not serve: it keeps
 # main's List path on the head and differs only if the gate in pages/listpart_own_caption.rs stops sending it there.
+# ShownAsPart_KeepsMain reads the same text as main, now through the measured rule for a part's own caption (issue 10825).
 NB LPO Tests::OpenView_FilterR1_Measured	ASSUMED listpart-own-caption-as-card (corpus PR 2244, ready: ListPartPageOwnCaption.al OpenView_DcfListPart_FilterR1_Caption)
 NB LPO Tests::OpenNew_Measured	ASSUMED listpart-own-caption-as-card (corpus PR 2246, open: ListPartPageOwnCaptionNeighbours.al OpenNew_Lines_Caption)
+NB LPO Tests::ShownAsPart_KeepsMain	ASSUMED part-caption-alone (same caption as main; corpus PR 2243, merged: CardPartCaptionNeighbours.al OpenEdit_Host_DcfListPart_Caption)
