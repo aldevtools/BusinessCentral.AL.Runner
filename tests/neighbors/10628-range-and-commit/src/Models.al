@@ -173,3 +173,62 @@ codeunit 55788 "RC Before Empty None C"
         Calls.Expect('Before Empty None C', 4);
     end;
 }
+
+// An AutoRollback test before the draws that works on temporary records only (corpus PR 2437, "LT SQSF E2 C"): served. One that reads the
+// sequence: main's refusal.
+codeunit 55805 "RC Before Temp Rollback C"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    [TransactionModel(TransactionModel::AutoRollback)]
+    procedure A_Before()
+    var
+        TempRow: Record "RC Row" temporary;
+    begin
+        TempRow.Insert();
+        TempRow.Delete();
+    end;
+
+    [Test]
+    procedure B_Draws()
+    begin
+        Calls.Steps('Before Temp Rollback C', 'C N');
+    end;
+
+    [Test]
+    procedure C_Reads()
+    begin
+        Calls.Expect('Before Temp Rollback C', 1);
+    end;
+}
+
+codeunit 55806 "RC Before Read Rollback C"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    [TransactionModel(TransactionModel::AutoRollback)]
+    procedure A_Before()
+    begin
+        if Calls.Read('Before Read Rollback C') = 0 then;
+    end;
+
+    [Test]
+    procedure B_Draws()
+    begin
+        Calls.Steps('Before Read Rollback C', 'C N');
+    end;
+
+    [Test]
+    procedure C_Reads()
+    begin
+        Calls.Expect('Before Read Rollback C', 1);
+    end;
+}

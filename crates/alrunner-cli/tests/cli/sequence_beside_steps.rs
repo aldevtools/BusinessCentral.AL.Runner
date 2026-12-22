@@ -10,6 +10,8 @@ struct Cell {
     before: &'static str,
     draws: &'static str,
     between: &'static str,
+    /// The test that runs under TransactionModel::AutoRollback, if any.
+    rollback: &'static str,
     last: u32,
     /// The assumption the read passes through, or the end of the refusal's text.
     read: Result<&'static str, &'static str>,
@@ -20,6 +22,8 @@ const TRAP: Result<&str, &str> = Ok("runner-function-trapped-error");
 const ROUTE: &str =
     "a report run by another call than Report.Run, Report.RunModal or a Report.SaveAs of the report's number";
 const IN_TRY: &str = "a report run inside a TryFunction whose result is used";
+const RANGE: Result<&str, &str> = Ok("runner-function-range-commit");
+const MODEL: Result<&str, &str> = Err("a step under a TransactionModel other than AutoCommit");
 const DRAW: &str = "Commit(); if NumberSequence.Next(Name) = 0 then;";
 
 const fn cell(name: &'static str, draws: &'static str, last: u32, read: Result<&'static str, &'static str>) -> Cell {
@@ -28,6 +32,7 @@ const fn cell(name: &'static str, draws: &'static str, last: u32, read: Result<&
         before: "",
         draws,
         between: "",
+        rollback: "",
         last,
         read,
     }
@@ -107,6 +112,40 @@ const CELLS: &[Cell] = &[
         101,
         Err("a report that raised an error"),
     ),
+    // E1 and E2 of SqSendFormsFunction.al: a test under AutoRollback before the draws, empty or on temporary records only.
+    Cell {
+        rollback: "A_Before",
+        ..cell("Rollback Empty", "DRAW", 101, RANGE)
+    },
+    Cell {
+        rollback: "A_Before",
+        before: "Steps.Temporary();",
+        ..cell("Rollback Temporary", "DRAW", 101, RANGE)
+    },
+    // No cell: one that writes a row, that reads the sequence or that draws, and one between the draws and the read.
+    Cell {
+        rollback: "A_Before",
+        before: "Steps.WriteRow();",
+        ..cell("Rollback Row", "DRAW", 101, MODEL)
+    },
+    Cell {
+        rollback: "A_Before",
+        before: "if NumberSequence.Current(Name) = 0 then;",
+        ..cell("Rollback Reads", "DRAW", 101, MODEL)
+    },
+    Cell {
+        rollback: "B_Draws",
+        ..cell(
+            "Rollback Draws",
+            "if NumberSequence.Range(Name, 3) = 0 then;",
+            103,
+            MODEL,
+        )
+    },
+    Cell {
+        rollback: "C_Between",
+        ..cell("Rollback Between", "DRAW", 101, MODEL)
+    },
     // The routes no cell has: on a report variable, Execute, Print, a SaveAs method of a format, and a SaveAs with parameters.
     cell("Report Variable", "DRAW Steps.RunVariable();", 101, Err(ROUTE)),
     cell(
@@ -195,6 +234,18 @@ codeunit 50611 "SB Steps"
             Error('not saved');
     end;
 
+    procedure Temporary()
+    var
+        Row: Record "SB Row" temporary;
+    begin
+        Row.Id := 1;
+        Row.Insert(true);
+        Row.Modify();
+        Row.Delete();
+    end;
+
+    procedure WriteRow() var Row: Record "SB Row"; begin Row.Insert(); end;
+
     procedure RunVariable() var Quiet: Report "SB Quiet"; begin Quiet.UseRequestPage(false); Quiet.Run(); end;
 
     procedure SaveVariable()
@@ -235,7 +286,11 @@ fn source() -> String {
     for (i, c) in CELLS.iter().enumerate() {
         let test = |name: &str, body: &str| {
             let body = body.replace("DRAW", DRAW).replace("Name", &format!("'SB{i}'"));
-            format!("    [Test] procedure {name}() var Steps: Codeunit \"SB Steps\"; begin {body} end;\n")
+            let model = match c.rollback == name {
+                true => " [TransactionModel(TransactionModel::AutoRollback)]",
+                false => "",
+            };
+            format!("    [Test]{model} procedure {name}() var Steps: Codeunit \"SB Steps\"; begin {body} end;\n")
         };
         let read = format!("if NumberSequence.Current(Name) <> {} then Error('current');", c.last);
         s += &format!("codeunit {} \"SB {}\"\n{{\n    Subtype = Test;\n", 50620 + i, c.name);
