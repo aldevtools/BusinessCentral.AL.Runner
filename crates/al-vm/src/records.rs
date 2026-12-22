@@ -137,6 +137,21 @@ fn reads_table_metadata(method: RecordOp) -> bool {
     )
 }
 
+/// Whether `method` only asks about the record and changes nothing: run on Rec, it leaves the xRec of a running `Insert`
+/// as it was (standalone probe on a local BC, the corpus probe cited by assumption `xrec-insert-delete-call`). Apart from
+/// [`reads_table_metadata`], whose callers decide which methods run on an unmeasured xRec itself.
+pub(crate) fn asks_about_record_only(method: RecordOp) -> bool {
+    reads_table_metadata(method)
+        || matches!(
+            method,
+            RecordOp::FieldName
+                | RecordOp::IsTemporary
+                | RecordOp::RecordId
+                | RecordOp::HasFilter
+                | RecordOp::GetPosition
+        )
+}
+
 /// Whether `why` marks an xRec that stands for an xRec the corpus does not measure: the blank xRec of a table procedure called
 /// on a running call's record ([`XREC_OF_RUNNING_CALL`]) and the xRec of `ext_trigger_xrec.rs`. A copy from it refuses
 /// ([`copy_refused_mark`]), and a Validate in that procedure hands its field triggers the mark (`validate_before_image`).

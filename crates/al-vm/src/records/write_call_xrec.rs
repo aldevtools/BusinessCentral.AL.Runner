@@ -955,7 +955,7 @@ impl Session {
         let statement = matches!(kind, CallKind::Insert | CallKind::Delete) && run_trigger && !delete_all;
         if statement {
             let test = self.test_method_below(self.frames.len())?;
-            self.nested_statement_miss(test, table, caller, false)?;
+            self.nested_statement_miss(test, table, caller, false, matches!(kind, CallKind::Insert))?;
         } else {
             self.call_site_miss(kind, table)?;
         }
@@ -1085,13 +1085,13 @@ impl Session {
         }
     }
 
-    /// Whether a field's `OnValidate` of table object `table` or of one of its table extensions stands among the frames from
-    /// the test method `test` up. A field's `OnValidate` is no operation of [`Self::running_ops`]; the statement inside it has
-    /// no cell ([`Self::nested_statement_miss`]).
-    fn field_validate_runs(&self, test: usize, table: usize) -> bool {
+    /// The frames from the test method `test` up that run a field's `OnValidate` (or an extension's before or after it) of
+    /// table object `table` or of one of its table extensions. A field's `OnValidate` is no operation of
+    /// [`Self::running_ops`].
+    fn field_validate_frames(&self, test: usize, table: usize) -> impl Iterator<Item = usize> + '_ {
         let objects = &self.engine.program.objects;
         let table_id = objects[table].id;
-        (test..self.frames.len()).any(|i| {
+        (test..self.frames.len()).filter(move |&i| {
             let o = &objects[self.frames[i]];
             let of_table = self.frames[i] == table
                 || (o.kind == ObjKind::TableExtension && table_id.is_some() && o.extends_id == table_id);
@@ -1100,10 +1100,28 @@ impl Session {
         })
     }
 
+    /// Whether a single `Insert(true)` on `caller` under the field triggers `under` runs as the cells measure it: each of them
+    /// runs for a Validate, and `caller` is a normal record, no element of an array, and neither the Rec nor the xRec of a
+    /// running Validate. Its triggers' Rec and xRec are then the buffer at the call (standalone probe on a local BC, the
+    /// corpus probe cited by assumption `xrec-insert-delete-call`). The frames between are no fact, as for a statement under
+    /// no `OnValidate` of the table ([`Self::write_call_miss`]).
+    fn insert_beside_validates(&self, mut under: impl Iterator<Item = usize>, caller: &Rec) -> bool {
+        let r = caller.borrow();
+        let handle = Rc::as_ptr(caller) as usize;
+        !r.temporary
+            && !r.array_element
+            && under.all(|i| self.validate_sites.iter().any(|v| v.depth == i))
+            && self
+                .validate_sites
+                .iter()
+                .all(|v| v.handle != handle && !Rc::ptr_eq(&v.xrec, caller))
+    }
+
     /// The facts of a statement that runs while an operation of its table runs (corpus PR 2401 XRecNestedInsertTests.Codeunit.al and
     /// the var-transfer cells, commit 9b5829dff of corpus PR 2401 (open); assumption `xrec-insert-delete-call`). No operation of the
     /// table runs ([`Self::running_ops`]): nothing to check, unless a field's `OnValidate` of the table stands in the frames from
-    /// the test method `test` up ([`ExtXrecMiss::NestedCall`]). Otherwise, by equality:
+    /// the test method `test` up; then only a `single_insert` (`Insert(true)`) of [`Self::insert_beside_validates`] is
+    /// admitted ([`ExtXrecMiss::NestedCall`]). Otherwise, by equality:
     /// - the statement's record is not temporary and no element of an array of records (`RecordState::array_element`);
     /// - each running operation of the table was admitted as a call, a single statement that no record method outside
     ///   [`MEASURED_ACTS`] touched ([`ExtXrecMiss::NestedCall`]); an operation no call admitted has no cell for a statement in its
@@ -1127,6 +1145,7 @@ impl Session {
         table: usize,
         caller: &Rec,
         touched_ok: bool,
+        single_insert: bool,
     ) -> Result<(), ExtXrecMiss> {
         let (table_index, table) = (table, u32::try_from(table).ok());
         let ops = self.running_ops.borrow();
@@ -1138,8 +1157,9 @@ impl Session {
             .peekable();
         if operations.peek().is_none() {
             // No operation of the table runs: a field's `OnValidate` of it is the only code of the table that can stand in
-            // the frames, and it has no cell.
-            return if self.field_validate_runs(test, table_index) {
+            // the frames.
+            let mut under = self.field_validate_frames(test, table_index).peekable();
+            return if under.peek().is_some() && !(single_insert && self.insert_beside_validates(under, caller)) {
                 Err(ExtXrecMiss::NestedCall)
             } else {
                 Ok(())
@@ -1609,9 +1629,12 @@ impl Session {
                 }
                 _ => false,
             };
+            let asked = call.kind == CallKind::Insert
+                && matches!(call.scope, CallScope::Statement)
+                && method.is_some_and(super::asks_about_record_only);
             if cell_act {
                 call.cell_touched.set(true);
-            } else {
+            } else if !asked {
                 call.end_measured_shape();
             }
         }
