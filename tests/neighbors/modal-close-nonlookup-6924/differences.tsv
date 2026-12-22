@@ -34,7 +34,6 @@ NB Forms 69340::HandlerWritesThenRaises_Allowed	ASSUMED modal-handler-error-clos
 NB Forms 69340::HandlerWritesThenRaises_FormCloseNotAllowed	ASSUMED modal-handler-error-close-outside-lookup (probe ModalForms{Statement,Parts,Writes}.al, corpus PR 2390, merged)
 NB Forms 69340::NotOfComparison_FormCloseNotAllowed	ASSUMED modal-handler-error-close-outside-lookup (probe ModalForms{Statement,Parts,Writes}.al, corpus PR 2390, merged)
 NB Forms 69340::RowInsertedBeforeRunModal_FormCloseNotAllowed	ASSUMED modal-handler-error-close-outside-lookup (probe ModalForms{Statement,Parts,Writes}.al, corpus PR 2390, merged)
-NB Forms 69340::StaticStatementWithRecord_FormCloseNotAllowed	ASSUMED modal-handler-error-close-outside-lookup (probe ModalForms{Statement,Parts,Writes}.al, corpus PR 2390, merged)
 NB Forms 69340::StaticUsedAssigned_FormCloseNotAllowed	ASSUMED modal-handler-error-close-outside-lookup (probe ModalForms{Statement,Parts,Writes}.al, corpus PR 2390, merged)
 NB Forms 69342::NoSourceThreeParts_AllAllow	ASSUMED modal-handler-error-close-outside-lookup (probe ModalForms{Statement,Parts,Writes}.al, corpus PR 2390, merged)
 NB Forms 69342::NoSourceThreeParts_BelowTheAsserterror_HandlerError	ASSUMED modal-handler-error-close-outside-lookup (probe ModalForms{Statement,Parts,Writes}.al, corpus PR 2390, merged)
