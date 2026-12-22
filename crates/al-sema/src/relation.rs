@@ -34,6 +34,8 @@ pub enum ParsedWhere {
         related: String,
         text: String,
         filter: bool,
+        /// The text between the parentheses as written (quotes kept), which the option-value rule reads.
+        raw: String,
     },
     /// `RelatedField = filter('<>''''')`: a filter written as one AL string with a doubled quote in it; `text` is the
     /// string's content (`<>''`).
@@ -220,6 +222,7 @@ impl P {
                                 related,
                                 text: crate::scan::unquote_relation(&text),
                                 filter: kw == "filter",
+                                raw: text.trim().to_string(),
                             }),
                             "field" => Some(ParsedWhere::Field {
                                 related,
@@ -349,7 +352,8 @@ mod tests {
             Some(vec![ParsedWhere::Value {
                 related: "Table ID".into(),
                 text: "Database::\"CDC Owner\"".into(),
-                filter: false
+                filter: false,
+                raw: "Database::\"CDC Owner\"".into()
             }])
         );
         let a = &parse("T.F where(A = const(1), B = filter(<>''))").unwrap()[0];
