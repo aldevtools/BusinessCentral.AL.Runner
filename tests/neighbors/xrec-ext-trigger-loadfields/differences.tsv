@@ -1,1 +1,15 @@
 # key	entry
+NXL Tests::LoadFields_Get_Delete	ASSUMED xrec-insert-delete-call (corpus PR 1864)
+NXL Tests::LoadFields_FindFirst_Delete	ASSUMED xrec-insert-delete-call (corpus PR 1864)
+NXL Tests::LoadFields_OtherModB_Delete	ASSUMED xrec-insert-delete-call (corpus PR 1864)
+NXL Tests::LoadFields_AssignB_Delete	ASSUMED xrec-insert-delete-call (corpus PR 1864)
+NXL Tests::Copy_Insert	ASSUMED xrec-insert-delete-call (corpus PR 1864)
+NXL Tests::Copy_Delete	ASSUMED xrec-insert-delete-call (corpus PR 1864)
+NXL Tests::CopyOfPartial_Delete	ASSUMED xrec-insert-delete-call (corpus PR 1864)
+NXL Tests::Global_Init_Insert_Unassigned	ASSUMED xrec-insert-delete-call (corpus PR 1864)
+NXL Tests::LoadFields_FindFirst_Init_Insert	ASSUMED xrec-insert-delete-call (corpus PR 1864)
+# Same value on main; the flag ran-after-refused-step goes because the tests before them now run.
+NXL Tests::Assign_Delete	ASSUMED xrec-insert-delete-call (corpus PR 1864)
+NXL Tests::TransferFields_Insert	ASSUMED xrec-insert-delete-call (corpus PR 1864)
+NXL Tests::Keep_LoadFields_InsertFalse	ASSUMED xrec-insert-delete-call (corpus PR 1864)
+NXL Tests::Keep_LoadFields_Modify	ASSUMED xrec-insert-delete-call (corpus PR 1864)

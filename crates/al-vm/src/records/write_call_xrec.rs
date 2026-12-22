@@ -104,7 +104,8 @@ pub(crate) type WriteCalls = Rc<RefCell<Vec<Rc<WriteCall>>>>;
 /// `partial.rs` does for any record, and the xRec keeps it: later triggers get the same buffer (corpus PR 2401
 /// XRecLoadFieldsTests.Codeunit.al `Del_LoadA_Get` :387, all eight lines after the row is gone). A read in a copy of xRec
 /// loads the copy only (corpus PR 1864 XRecWholeTests.al `Row_LoadFields_DeleteTrue` :5000, `JustInTimeFieldLoad` at
-/// `OnAfterDelete`). Assumption `xrec-insert-delete-call`.
+/// `OnAfterDelete`; that cell still fails here, because an unloaded field of Rec read in `OnAfterDelete` gives the
+/// value held before the delete, as on main). Assumption `xrec-insert-delete-call`.
 struct CallBuffer {
     fields: Vec<Value>,
     load: LoadState,

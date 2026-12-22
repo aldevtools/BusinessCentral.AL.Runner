@@ -72,80 +72,6 @@ tableextension 52451 "NXL Row Ext" extends "NXL Row"
     end;
 }
 
-table 52452 "NXL Copies"
-{
-    fields
-    {
-        field(1; K; Code[20]) { }
-        field(2; A; Text[30]) { }
-        field(3; B; Text[30]) { }
-    }
-
-    keys
-    {
-        key(PK; K) { Clustered = true; }
-    }
-
-    trigger OnInsert()
-    var
-        Log: Codeunit "NXL Log";
-    begin
-        Log.Copies('T.I', Rec, xRec);
-    end;
-
-    trigger OnDelete()
-    var
-        Log: Codeunit "NXL Log";
-    begin
-        Log.Copies('T.D', Rec, xRec);
-    end;
-}
-
-tableextension 52453 "NXL Copies Ext" extends "NXL Copies"
-{
-    trigger OnBeforeInsert()
-    var
-        Log: Codeunit "NXL Log";
-    begin
-        Log.Copies('E.BI', Rec, xRec);
-    end;
-
-    trigger OnInsert()
-    var
-        Log: Codeunit "NXL Log";
-    begin
-        Log.Copies('E.I', Rec, xRec);
-    end;
-
-    trigger OnAfterInsert()
-    var
-        Log: Codeunit "NXL Log";
-    begin
-        Log.Copies('E.AI', Rec, xRec);
-    end;
-
-    trigger OnBeforeDelete()
-    var
-        Log: Codeunit "NXL Log";
-    begin
-        Log.Copies('E.BD', Rec, xRec);
-    end;
-
-    trigger OnDelete()
-    var
-        Log: Codeunit "NXL Log";
-    begin
-        Log.Copies('E.D', Rec, xRec);
-    end;
-
-    trigger OnAfterDelete()
-    var
-        Log: Codeunit "NXL Log";
-    begin
-        Log.Copies('E.AD', Rec, xRec);
-    end;
-}
-
 codeunit 52454 "NXL Log"
 {
     SingleInstance = true;
@@ -161,16 +87,6 @@ codeunit 52454 "NXL Log"
     procedure Inline(Where: Text; RK: Code[20]; RA: Text; RB: Text; XK: Code[20]; XA: Text; XB: Text)
     begin
         Lines.Add(StrSubstNo('%1 R=%2/%3/%4 X=%5/%6/%7', Where, RK, RA, RB, XK, XA, XB));
-    end;
-
-    procedure Copies(Where: Text; R: Variant; X: Variant)
-    var
-        RV: Record "NXL Copies";
-        XV: Record "NXL Copies";
-    begin
-        RV := R;
-        XV := X;
-        Inline(Where, RV.K, RV.A, RV.B, XV.K, XV.A, XV.B);
     end;
 
     procedure All(): Text

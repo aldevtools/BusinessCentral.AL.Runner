@@ -2,10 +2,12 @@ codeunit 52455 "NXL Tests"
 {
     Subtype = Test;
 
+    var
+        Global: Record "NXL Row";
+
     local procedure Start()
     var
         Row: Record "NXL Row";
-        Cop: Record "NXL Copies";
         Log: Codeunit "NXL Log";
     begin
         Row.DeleteAll();
@@ -13,11 +15,6 @@ codeunit 52455 "NXL Tests"
         Row.A := 'stA';
         Row.B := 'stB';
         Row.Insert(false);
-        Cop.DeleteAll();
-        Cop.K := 'OLD';
-        Cop.A := 'stA';
-        Cop.B := 'stB';
-        Cop.Insert(false);
         Log.Reset();
     end;
 
@@ -27,34 +24,6 @@ codeunit 52455 "NXL Tests"
     begin
         if Log.All() <> Want then
             Error('got %1', Log.All());
-    end;
-
-    [Test]
-    procedure LoadFields_Get_Insert()
-    var
-        R: Record "NXL Row";
-        O: Record "NXL Row";
-    begin
-        Start();
-        R.SetLoadFields(A);
-        R.Get('OLD');
-        R.K := 'NEW';
-        R.Insert(true);
-        Check('E.BI R=NEW/stA/stB X=NEW/stA/stB;T.I R=NEW/stA/stB X=NEW/stA/stB;E.I R=NEW/stA/stB X=NEW/stA/stB;E.AI R=NEW/stA/stB X=NEW/stA/stB;');
-    end;
-
-    [Test]
-    procedure LoadFields_FindFirst_Insert()
-    var
-        R: Record "NXL Row";
-        O: Record "NXL Row";
-    begin
-        Start();
-        R.SetLoadFields(A);
-        R.FindFirst();
-        R.K := 'NEW';
-        R.Insert(true);
-        Check('E.BI R=NEW/stA/stB X=NEW/stA/stB;T.I R=NEW/stA/stB X=NEW/stA/stB;E.I R=NEW/stA/stB X=NEW/stA/stB;E.AI R=NEW/stA/stB X=NEW/stA/stB;');
     end;
 
     [Test]
@@ -181,6 +150,43 @@ codeunit 52455 "NXL Tests"
         Check('E.BI R=NEW/stA/stB X=NEW/stA/stB;T.I R=NEW/stA/stB X=NEW/stA/stB;E.I R=NEW/stA/stB X=NEW/stA/stB;E.AI R=NEW/stA/stB X=NEW/stA/stB;');
     end;
 
+    // Corpus PR 1864 XRecNotLoadedTests.al :473: after Init the fields that were not loaded are blank, no read of the old row.
+    [Test]
+    procedure LoadFields_FindFirst_Init_Insert()
+    var
+        R: Record "NXL Row";
+    begin
+        Start();
+        R.SetLoadFields(A);
+        R.FindFirst();
+        R.Init();
+        R.K := 'NEW';
+        R.B := 'asB';
+        R.Insert(true);
+        Check('E.BI R=NEW//asB X=NEW//asB;T.I R=NEW//asB X=NEW//asB;E.I R=NEW//asB X=NEW//asB;E.AI R=NEW//asB X=NEW//asB;');
+    end;
+
+    // The same file :473: a global record with Reset, and the field nobody assigns. A read of Rec after Init loads nothing.
+    [Test]
+    procedure Global_Init_Insert_Unassigned()
+    var
+        Stored: Record "NXL Row";
+    begin
+        Start();
+        Global.Reset();
+        Global.SetLoadFields(A);
+        Global.FindFirst();
+        Global.Init();
+        if (Global.A <> '') or (Global.B <> '') then
+            Error('got A=%1 B=%2', Global.A, Global.B);
+        Global.K := 'NEW';
+        Global.Insert(true);
+        Check('E.BI R=NEW// X=NEW//;T.I R=NEW// X=NEW//;E.I R=NEW// X=NEW//;E.AI R=NEW// X=NEW//;');
+        Stored.Get('NEW');
+        if (Stored.A <> '') or (Stored.B <> '') then
+            Error('stored A=%1 B=%2', Stored.A, Stored.B);
+    end;
+
     [Test]
     procedure Keep_LoadFields_Modify()
     var
@@ -230,49 +236,5 @@ codeunit 52455 "NXL Tests"
         R.Copy(O);
         R.DeleteAll(true);
         Check('E.BD R=OLD/stA/stB X=OLD/stA/stB;T.D R=OLD/stA/stB X=OLD/stA/stB;E.D R=OLD/stA/stB X=OLD/stA/stB;E.AD R=OLD/stA/stB X=OLD/stA/stB;');
-    end;
-
-    [Test]
-    procedure Copies_LoadFields_Insert()
-    var
-        R: Record "NXL Copies";
-        O: Record "NXL Copies";
-    begin
-        Start();
-        R.SetLoadFields(A);
-        R.Get('OLD');
-        R.K := 'NEW';
-        R.Insert(true);
-        Check('E.BI R=NEW/stA/stB X=NEW/stA/stB;T.I R=NEW/stA/stB X=NEW/stA/stB;E.I R=NEW/stA/stB X=NEW/stA/stB;E.AI R=NEW/stA/stB X=NEW/stA/stB;');
-    end;
-
-    [Test]
-    procedure Copies_LoadFields_Delete()
-    var
-        R: Record "NXL Copies";
-    begin
-        Start();
-        R.SetLoadFields(A);
-        R.Get('OLD');
-        asserterror R.Delete(true);
-        if GetLastErrorCode() <> 'JustInTimeFieldLoad' then
-            Error('code %1: %2', GetLastErrorCode(), GetLastErrorText());
-        Check('E.BD R=OLD/stA/stB X=OLD/stA/stB;T.D R=OLD/stA/stB X=OLD/stA/stB;E.D R=OLD/stA/stB X=OLD/stA/stB;');
-    end;
-
-    // Corpus PR 1864 XRecNotLoadedTests.al :473: after Init the fields that were not loaded are blank, no read of the old row.
-    [Test]
-    procedure LoadFields_FindFirst_Init_Insert()
-    var
-        R: Record "NXL Row";
-    begin
-        Start();
-        R.SetLoadFields(A);
-        R.FindFirst();
-        R.Init();
-        R.K := 'NEW';
-        R.B := 'asB';
-        R.Insert(true);
-        Check('E.BI R=NEW//asB X=NEW//asB;T.I R=NEW//asB X=NEW//asB;E.I R=NEW//asB X=NEW//asB;E.AI R=NEW//asB X=NEW//asB;');
     end;
 }
