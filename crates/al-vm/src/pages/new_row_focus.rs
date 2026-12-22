@@ -36,7 +36,12 @@
 //!   field trigger, and the cells' code exactly: OnInsert, OnModify and OnRename each one log call, and one procedure that
 //!   returns its fields as text (al-runner PR 10826 review, round 2).
 //!
-//! Entry point: `new_row_takes_focus`, called by `start_draft`.
+//! - no stored row has the new row's blank key.
+//!
+//! After New() only host field reads and a SetValue outside the key that the field takes keep the focus in the new row
+//! (`before_call_after_new`); any other call brings main's state back before it runs.
+//!
+//! Entry points: `new_row_takes_focus`, called by `start_draft`; `before_call_after_new`, by the held test calls.
 
 use super::pinned_shape::{code_stmts, field_of, log_call, log_text};
 use super::*;
@@ -57,7 +62,57 @@ pub(crate) enum BeforeNew {
 /// The page properties every page of the cells declares, and nothing else.
 const PAGE_PROPERTIES: [&str; 3] = ["pagetype", "sourcetable", "usagecategory"];
 
+/// Whether `v` is a value the cells type into a field of type `ty` and the field takes as it is.
+fn taken_as_is(ty: &RtType, v: &Value) -> bool {
+    match (ty, v) {
+        (RtType::Text(n) | RtType::Code(n), Value::Text(s) | Value::Code(s)) => {
+            n.is_some_and(|n| s.chars().count() <= n as usize)
+        }
+        (RtType::Integer, Value::Integer(_)) => true,
+        _ => false,
+    }
+}
+
 impl Session {
+    /// Before a test call, on a page whose New() kept the focus in the new row: a host field read changes nothing, and a
+    /// SetValue of a host field outside the key that the field takes is the cells' insert (the flag is set here, where the
+    /// focus moves). Any other call is in no cell, so main's state comes back first: the focus of before New(), on the old
+    /// row. `target` is the control and arguments of a control call.
+    pub(super) fn before_call_after_new(&mut self, st: &St, target: Option<(&ControlTarget, &[Value])>, m: PageMethod) {
+        let host = Self::top_page(st);
+        let Some(was) = host.borrow().new_row_focus_was else {
+            return;
+        };
+        let control = match target {
+            Some((&ControlTarget::Control(i), args)) if Rc::ptr_eq(&host, st) => Some((i, args)),
+            _ => None,
+        };
+        if control.is_some() && Self::field_read(m) {
+            return;
+        }
+        let typed = control.filter(|_| m == PageMethod::SetValue).filter(|&(i, args)| {
+            let rec = self.page_rec(&host);
+            let ir::Binding::Field(f) = page_of(&self.engine(), &host).controls[i].binding else {
+                return false;
+            };
+            self.table(&rec)
+                .is_ok_and(|t| !t.keys[0].contains(&f) && matches!(args, [v] if taken_as_is(&t.fields[f].ty, v)))
+        });
+        let mut s = host.borrow_mut();
+        s.new_row_focus_was = None;
+        match typed {
+            // A SetValue on the focused control itself inserts nothing, as on main.
+            Some((i, _)) if s.focus != Some(i) => {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NewRowFocusStaysInRow)
+            }
+            Some(_) => {}
+            None => {
+                s.focus = was;
+                s.focus_in_row = false;
+            }
+        }
+    }
+
     /// Notes a test call on a page itself: any but the open, New() and Close (a move, a search, a mode action) is in no cell.
     pub(super) fn note_page_call_before_new(st: &St, m: PageMethod) {
         if !matches!(
@@ -99,7 +154,7 @@ impl Session {
 
     /// For a `New()` on `st`: whether the control that has the focus (or, when none has it, the first field control, which
     /// is the key's) stands in the new row, on the facts the module header lists, each by equality with corpus PRs 2241 and 2213.
-    pub(super) fn new_row_takes_focus(&self, st: &St) -> bool {
+    pub(super) fn new_row_takes_focus(&mut self, st: &St) -> bool {
         // A SetValue after this New() is no edit of the stored row (`note_control_call_before_new`).
         let earlier = st.borrow().before_new;
         if earlier != BeforeNew::Unmeasured {
@@ -135,6 +190,10 @@ impl Session {
             }
         }
         let code_key = matches!(&table.keys[0][..], [k] if matches!(table.fields[*k].ty, RtType::Code(_)));
+        // No cell has a stored row with the blank key the new row is inserted with.
+        if !matches!(self.stored_row(&hrec), Ok(None)) {
+            return false;
+        }
         let engine = self.engine();
         code_key
             && page_facts_measured(&engine, object, &table.keys[0])

@@ -311,6 +311,7 @@ impl Session {
         st.borrow_mut().next_held_row = None;
         let name = method.method();
         Self::note_page_call_before_new(st, name);
+        self.before_call_after_new(st, None, name);
         match name {
             PageMethod::First => st.borrow_mut().first_since_open = true,
             PageMethod::OpenEdit | PageMethod::OpenView | PageMethod::OpenNew | PageMethod::Trap => {
@@ -416,6 +417,7 @@ impl Session {
         self.refuse_rec_control_after_open(st, control)?;
         Self::refuse_ws_trigger_order_step(st, call)?;
         // An Invoke of an action of a part that shows no row may be a read of its Rec a List-host cell measured.
+        self.before_call_after_new(st, Some((&c.target, args)), method.method());
         let result = self.reading_empty_list_rec(st, call, |s| s.test_control_op_noted(method, c, args));
         self.note_control_call_before_new(c, method.method(), result.is_ok());
         if let Some(next) = scan {

@@ -1228,4 +1228,99 @@ codeunit 51613 "NB NSI Tests"
         Trace += 'typed=' + Log.Take() + ' rows=' + Rows() + ' ';
         Error('%1', Trace);
     end;
+
+    [Test]
+    procedure Kept_Card_ActivateAfterNew()
+    var
+        P: TestPage "NB NSI Card";
+        Shown: Boolean;
+    begin
+        Initialize();
+        P.OpenNew();
+        P.New();
+        Log.Take();
+        P.Code2.Activate();
+        Trace += 'typed=' + Log.Take() + ' rows=' + Rows() + ' ';
+        P.Close();
+        Trace += 'close=' + Log.Take() + ' rows=' + Rows();
+        Error('%1', Trace);
+    end;
+
+    [Test]
+    procedure Kept_Card_KeyThenNameAfterNew()
+    var
+        P: TestPage "NB NSI Card";
+        Shown: Boolean;
+    begin
+        Initialize();
+        P.OpenNew();
+        P.New();
+        Log.Take();
+        P."No.".SetValue('K1');
+        P.Name.SetValue('N1');
+        Trace += 'typed=' + Log.Take() + ' rows=' + Rows() + ' ';
+        P.Close();
+        Trace += 'close=' + Log.Take() + ' rows=' + Rows();
+        Error('%1', Trace);
+    end;
+
+    [Test]
+    procedure Kept_Document_PartCallAfterNew()
+    var
+        P: TestPage "NB NSI Document Linked";
+        Shown: Boolean;
+    begin
+        Initialize();
+        P.OpenNew();
+        P.New();
+        Log.Take();
+        Shown := P.Lines.Visible();
+        P.Name.SetValue('N1');
+        Trace += 'typed=' + Log.Take() + ' rows=' + Rows() + ' ';
+        P.Close();
+        Trace += 'close=' + Log.Take() + ' rows=' + Rows();
+        Error('%1', Trace);
+    end;
+
+    [Test]
+    procedure Kept_Card_NewCloseOnly()
+    var
+        P: TestPage "NB NSI Card";
+        Shown: Boolean;
+    begin
+        Initialize();
+        P.OpenNew();
+        P.New();
+        Log.Take();
+        Trace += 'typed=' + Log.Take() + ' rows=' + Rows() + ' ';
+        P.Close();
+        Trace += 'close=' + Log.Take() + ' rows=' + Rows();
+        Error('%1', Trace);
+    end;
+
+    [Test]
+    procedure Kept_Card_StoredBlankKey()
+    var
+        P: TestPage "NB NSI Card";
+        Shown: Boolean;
+    begin
+        Initialize();
+        AddBlankHost();
+        P.OpenNew();
+        P.New();
+        Log.Take();
+        P.Name.SetValue('N1');
+        Trace += 'typed=' + Log.Take() + ' rows=' + Rows() + ' ';
+        P.Close();
+        Trace += 'close=' + Log.Take() + ' rows=' + Rows();
+        Error('%1', Trace);
+    end;
+
+    local procedure AddBlankHost()
+    var
+        Host: Record "NB NSI Host";
+    begin
+        Host.Insert();
+        Log.Take();
+    end;
 }

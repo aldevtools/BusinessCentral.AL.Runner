@@ -1624,6 +1624,7 @@ fn reset_host_row_flags(s: &mut crate::pages::PageState) {
     s.draft_start = None;
     s.part_accessed = false;
     s.before_new = Default::default();
+    s.new_row_focus_was = None;
     s.new_host_part_rows = false;
     s.trapped_blank_part_edit = false;
     s.trapped_empty_part_skipped = false;

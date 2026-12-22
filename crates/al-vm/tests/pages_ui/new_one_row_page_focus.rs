@@ -71,6 +71,9 @@ page 52835 "NRF Lines"
 page 52836 "NRF Card Lines" { PageType = Card; SourceTable = "NRF Host";
     layout { area(Content) { group(G) { field("No."; Rec."No.") { } field(Name; Rec.Name) { } field(Code2; Rec.Code2) { } }
         part(Lines; "NRF Lines") { SubPageLink = "Doc No." = field("No."); } } } }
+page 52837 "NRF ListPlus Linked" { PageType = ListPlus; SourceTable = "NRF Host";
+    layout { area(Content) { group(G) { field("No."; Rec."No.") { } field(Name; Rec.Name) { } field(Code2; Rec.Code2) { } }
+        part(Lines; "NRF Lines") { SubPageLink = "Doc No." = field("No."); } } } }
 codeunit 52825 C
 {
     procedure Rows(): Text
@@ -216,6 +219,56 @@ codeunit 52825 C
         P.Code2.SetValue('C1');
         exit(Format(H.Count()));
     end;
+    procedure PartCallAfterNew(): Text
+    var P: TestPage "NRF ListPlus Linked"; H: Record "NRF Host"; s: Text; Shown: Boolean;
+    begin
+        P.OpenNew();
+        P.New();
+        Shown := P.Lines.Visible();
+        P.Name.SetValue('N1');
+        s := Format(H.Count());
+        P.Close();
+        exit(s + ' ' + Format(H.Count()));
+    end;
+    procedure ActivateAfterNew(): Text
+    var P: TestPage "NRF Card"; H: Record "NRF Host"; s: Text; Shown: Boolean;
+    begin
+        P.OpenNew();
+        P.New();
+        P.Code2.Activate();
+        s := Format(H.Count());
+        P.Close();
+        exit(s + ' ' + Format(H.Count()));
+    end;
+    procedure KeyThenNameAfterNew(): Text
+    var P: TestPage "NRF Card"; H: Record "NRF Host"; s: Text; Shown: Boolean;
+    begin
+        P.OpenNew();
+        P.New();
+        P."No.".SetValue('K1');
+        P.Name.SetValue('N1');
+        s := Format(H.Count());
+        P.Close();
+        exit(s + ' ' + Format(H.Count()));
+    end;
+    procedure TooLongAfterNew(): Text
+    var P: TestPage "NRF Card"; H: Record "NRF Host"; s: Text; Shown: Boolean;
+    begin
+        P.OpenNew();
+        P.New();
+        asserterror P.Name.SetValue(PadStr('', 40, 'x'));
+        s := Format(H.Count());
+        exit(s);
+    end;
+    procedure BlankKeyRowStored(): Text
+    var P: TestPage "NRF Card"; H: Record "NRF Host";
+    begin
+        Store('');
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        exit(Format(H.Count()));
+    end;
     procedure PartLineBeforeNew(): Text
     var P: TestPage "NRF Card Lines"; H: Record "NRF Host"; s: Text;
     begin
@@ -342,4 +395,43 @@ fn a_reopened_page_variable_inserts_at_the_set_value_again() {
 #[test]
 fn a_second_new_after_a_typed_new_row_keeps_the_focus_on_the_old_row() {
     assert_eq!(al_testkit::text(al_testkit::run_in(SRC, "C", "NewTypedNew")), "2");
+}
+
+/// No cell calls a part between New() and the SetValue.
+#[test]
+fn a_part_call_after_new_keeps_the_focus_on_the_old_row() {
+    assert_eq!(
+        al_testkit::text(al_testkit::run_in(SRC, "C", "PartCallAfterNew")),
+        "0 1"
+    );
+}
+
+/// No cell activates a control after New().
+#[test]
+fn activate_after_new_keeps_the_focus_on_the_old_row() {
+    assert_eq!(
+        al_testkit::text(al_testkit::run_in(SRC, "C", "ActivateAfterNew")),
+        "0 1"
+    );
+}
+
+/// The cells type the key alone after New().
+#[test]
+fn a_name_typed_after_the_key_keeps_the_focus_on_the_old_row() {
+    assert_eq!(
+        al_testkit::text(al_testkit::run_in(SRC, "C", "KeyThenNameAfterNew")),
+        "0 1"
+    );
+}
+
+/// No cell types a value the field does not take.
+#[test]
+fn a_refused_value_after_new_inserts_nothing() {
+    assert_eq!(al_testkit::text(al_testkit::run_in(SRC, "C", "TooLongAfterNew")), "0");
+}
+
+/// No cell has a stored row with the blank key.
+#[test]
+fn a_stored_blank_key_row_keeps_the_focus_on_the_old_row() {
+    assert_eq!(al_testkit::text(al_testkit::run_in(SRC, "C", "BlankKeyRowStored")), "1");
 }
