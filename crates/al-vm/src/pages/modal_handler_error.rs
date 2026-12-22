@@ -69,6 +69,7 @@ impl Session {
         if self.handler_error_walk_pinned(st, &parts, e) {
             return self.close_by_handler_error_walk(st, &parts);
         }
+        self.refuse_no_source_close_outside_walk(st)?;
         let asks = self.declares(st, "onqueryclosepage") || parts.iter().any(|p| self.declares(p, "onqueryclosepage"));
         if !asks || parts.is_empty() {
             // A part the host refilled after CurrPage.Update reads the row it stands on first (part_refill_from_host.rs).

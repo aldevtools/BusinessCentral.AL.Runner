@@ -643,7 +643,7 @@ impl Session {
                 self.apply_request_parameters(&inst, &exts, object, &xml, crate::pages::ParamsCall::RunRequestPage)?;
             }
             self.restore_page_values(st)?;
-            self.check_page_events(st)?;
+            self.check_page_events(st, handler.is_some())?;
             // A temporary source: Rec as it stands before OnOpenPage, to tell a row set before the open from one OnOpenPage set.
             let before_open = if has_source { self.temp_rec_position(st)? } else { None };
             if let (Some(why), true) = (rec_unpinned, has_source) {

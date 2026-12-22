@@ -22,7 +22,7 @@ use al_builtins::native::AlError;
 use al_builtins::page_op::PageMethod;
 
 /// The page types of the measured hosts.
-const PAGE_TYPES: [&str; 5] = ["card", "document", "list", "listplus", "worksheet"];
+pub(in crate::pages) const PAGE_TYPES: [&str; 5] = ["card", "document", "list", "listplus", "worksheet"];
 
 /// How the page was run, by equality with the measured forms: a Page variable's `RunModal()` outside lookup mode (none or
 /// `LookupMode(false)`) or in it (`LookupMode(true)`); the static `Page.RunModal(Id)` or `Page.RunModal(Id, Rec)` (a record
