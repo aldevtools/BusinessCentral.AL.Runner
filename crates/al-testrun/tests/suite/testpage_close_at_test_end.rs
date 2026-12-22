@@ -125,14 +125,13 @@ codeunit 50570 "TEC Test"
 }
 "#;
 
-#[test]
-fn an_open_local_testpage_closes_when_the_test_ends() {
-    let rt = CorpusRuntime::run_suites_with(
+fn run(src: &str) -> CorpusRuntime {
+    CorpusRuntime::run_suites_with(
         vec![AppSource {
             id: "main".into(),
             name: "main".into(),
             dependencies: vec![],
-            files: vec![("main.al".into(), SRC.into())],
+            files: vec![("main.al".into(), src.into())],
         }],
         vec![al_sema::AppKind::Workspace],
         &[],
@@ -141,7 +140,12 @@ fn an_open_local_testpage_closes_when_the_test_ends() {
         Default::default(),
         &[SuiteRun::everything()],
         &RunOptions::default(),
-    );
+    )
+}
+
+#[test]
+fn an_open_local_testpage_closes_when_the_test_ends() {
+    let rt = run(SRC);
     for name in [
         "A_ClosingAtEndOfTestAsksToConfirm",
         "B_TheCloseRanAfterTheEarlierTest",
@@ -155,6 +159,12 @@ fn an_open_local_testpage_closes_when_the_test_ends() {
         });
         assert_eq!(o, Outcome::Pass, "{name}: {o:?}");
     }
+    // A veto of the pinned close (corpus:"LT Y47 QC Left Open") stays a clean pass.
+    let c = CaseId {
+        codeunit: 50570,
+        name: "C_AVetoAtTheEndDoesNotFailTheTest".into(),
+    };
+    assert!(rt.assumptions_in("", &c).is_empty(), "{:?}", rt.assumptions_in("", &c));
     // Two pages left open close in reverse order of their declaration (corpus:"LT Y86 Close Order"
     // Y86_T01..): the test is a clean pass and the next test reads the log.
     for name in [
@@ -166,6 +176,72 @@ fn an_open_local_testpage_closes_when_the_test_ends() {
             name: name.into(),
         };
         assert_eq!(rt.first_outcome(&f), Outcome::Pass, "{name}");
-        assert!(rt.assumptions_in("", &f).is_empty(), "{name}");
+        assert!(
+            rt.assumptions_in("", &f).is_empty(),
+            "{name}: {:?}",
+            rt.assumptions_in("", &f)
+        );
+    }
+}
+
+/// What only the held-host rule does is flagged: closing a page the pinned rules leave open, and swallowing an error of an
+/// OnQueryClosePageEvent subscriber.
+const HELD: &str = r#"
+table 50580 "TEH Row" { fields { field(1; "Code"; Code[10]) { } } keys { key(PK; "Code") { Clustered = true; } } }
+page 50580 "TEH Trigger Card"
+{
+    PageType = Card;
+    SourceTable = "TEH Row";
+    UsageCategory = None;
+    layout { area(Content) { field("Code"; Rec."Code") { } } }
+    trigger OnClosePage()
+    begin
+    end;
+}
+page 50581 "TEH Bare Card"
+{
+    PageType = Card;
+    SourceTable = "TEH Row";
+    UsageCategory = None;
+    layout { area(Content) { field("Code"; Rec."Code") { } } }
+}
+codeunit 50581 "TEH Subscriber"
+{
+    [EventSubscriber(ObjectType::Page, Page::"TEH Trigger Card", OnQueryClosePageEvent, '', false, false)]
+    local procedure Raise()
+    begin
+        Error('from the subscriber');
+    end;
+}
+codeunit 50580 "TEH Test"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure A_ErrorOfAQueryCloseSubscriber()
+    var P: TestPage "TEH Trigger Card";
+    begin
+        P.OpenView();
+    end;
+
+    [Test]
+    procedure B_PageOnlyTheHeldRuleCloses()
+    var P: TestPage "TEH Bare Card";
+    begin
+        P.OpenView();
+    end;
+}
+"#;
+
+#[test]
+fn the_held_host_rule_flags_what_only_it_does() {
+    let rt = run(HELD);
+    for name in ["A_ErrorOfAQueryCloseSubscriber", "B_PageOnlyTheHeldRuleCloses"] {
+        let c = CaseId {
+            codeunit: 50580,
+            name: name.into(),
+        };
+        assert_eq!(rt.first_outcome(&c), Outcome::Pass, "{name}");
+        assert!(!rt.assumptions_in("", &c).is_empty(), "{name}");
     }
 }

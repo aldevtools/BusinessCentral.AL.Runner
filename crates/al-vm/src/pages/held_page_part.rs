@@ -139,7 +139,8 @@ impl Session {
     /// `ClosedBy::Other` once it is closed, as before.
     pub(super) fn mark_closed_at_test_end(&mut self, st: &St) {
         if self.held_host_shape(st).is_some() {
-            assume(Assumption::HeldHostClosedAtTestEnd);
+            // The mark alone is no assumed behavior: what it lets a part answer marks the assumption where it is asked
+            // (`closed_page_part`, `held_part_page_method`).
             self.mark_closed_as(st, ClosedBy::TestEnd);
         } else if !st.borrow().open {
             self.mark_closed_as(st, ClosedBy::Other);
@@ -193,6 +194,7 @@ impl Session {
             && st.borrow().close.is_at_test_end()
             && self.held_host_shape(st).is_some()
         {
+            assume(Assumption::HeldHostClosedAtTestEnd);
             st.borrow_mut().close.refused_by_error();
         }
     }

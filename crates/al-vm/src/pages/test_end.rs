@@ -7,6 +7,7 @@
 //! (`mark_closed_at_test_end`; corpus-pr1983:"PGA HA Held Across Tests"/F02 to F12).
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
     /// Closes the open TestPages among the declared locals of `frame`, the frame of `routine` that just returned with
@@ -81,9 +82,35 @@ impl Session {
         if top_card && !st.borrow().errors.is_empty() {
             return Ok(false);
         }
-        // A held host closes in any mode and with any triggers, as the cells measure (`held_host_shape`), when no failure
-        // marks it (a SetValue that raised, a refused or failed save, a started line outside an untouched new page) and a changed row is a new one, or still stored, and may be modified: the cells hold no
-        // such page and main left it open.
+        // Main's two rules first: what they close is pinned, so the held-host assumption is not asked for it.
+        if st.borrow().mode != crate::pages::PageMode::New
+            && ["onqueryclosepage", "onclosepage"].iter().any(|t| self.declares(st, t))
+        {
+            return Ok(true);
+        }
+        let measured = {
+            let s = st.borrow();
+            top_card && s.cursor == Cursor::Row && !s.draft && !s.save_failed && !s.refused
+        };
+        if measured
+            && self.has_source(st)
+            && !flag_denied(&self.engine(), st.borrow().object as usize, "ModifyAllowed")?
+            && self.row_is_stored(st)?
+        {
+            return Ok(true);
+        }
+        let held = self.closes_as_held_host(st)?;
+        if held {
+            assume(Assumption::HeldHostClosedAtTestEnd);
+        }
+        Ok(held)
+    }
+
+    /// Whether the held-host rule closes a page neither of the pinned rules above closes. A held host closes in any mode and
+    /// with any triggers, as the cells measure (`held_host_shape`), when no failure marks it (a SetValue that raised, a refused
+    /// or failed save, a started line outside an untouched new page) and a changed row is a new one, or still stored, and may
+    /// be modified: the cells hold no such page and main left it open.
+    fn closes_as_held_host(&mut self, st: &St) -> Result<bool, Signal> {
         let (unmarked, dirty, is_new) = {
             let s = st.borrow();
             let is_new = s.mode == crate::pages::PageMode::New;
@@ -93,27 +120,11 @@ impl Session {
                 !s.errors.is_empty() || s.save_failed || s.refused || s.close.save_failed() || s.set_value_raised;
             (!failed && !draft, s.dirty, is_new)
         };
-        if (unmarked
+        Ok(unmarked
             && self.held_host_shape(st).is_some()
             && (!dirty
                 || ((is_new || self.row_is_stored(st)?)
                     && !flag_denied(&self.engine(), st.borrow().object as usize, "ModifyAllowed")?)))
-            || (st.borrow().mode != crate::pages::PageMode::New
-                && ["onqueryclosepage", "onclosepage"].iter().any(|t| self.declares(st, t)))
-        {
-            return Ok(true);
-        }
-        let measured = {
-            let s = st.borrow();
-            top_card && s.cursor == Cursor::Row && !s.draft && !s.save_failed && !s.refused
-        };
-        if !measured
-            || !self.has_source(st)
-            || flag_denied(&self.engine(), st.borrow().object as usize, "ModifyAllowed")?
-        {
-            return Ok(false);
-        }
-        self.row_is_stored(st)
     }
 
     /// Whether the row the page's `Rec` holds is stored (a Get on a copy of it).
