@@ -153,6 +153,7 @@ impl Session {
         }
         self.table_op_checks(&t, rec, method, args)?;
         self.note_table(t.object, method.writes());
+        self.bg_note_record_method(method, rec, &t);
         if !rec.borrow().temporary {
             self.note_watch_site(t.object);
         }

@@ -798,6 +798,56 @@ fn a_failed_session_rolls_back_its_open_writes_on_bc_28_and_29() {
     );
 }
 
+// A Truncate or a Rename of a Record Link row in a failed session is not measured (the commit control of BC 28.5 shows no
+// effect of the statement), so main's refusal is kept. One run per statement: a refused session taints every later reader
+// of Record Link.
+#[test]
+fn a_failed_session_that_truncates_or_renames_record_links_is_not_served() {
+    let by_record = r#"L.SetRange("Record ID", R.RecordId()); L.FindFirst();"#;
+    let by_ref = r#"Ref.Open(Database::"Record Link"); Ref.Field(2).SetRange(R.RecordId()); Ref.FindFirst();"#;
+    for (find, statement) in [
+        (by_record, "L.Truncate();"),
+        (by_record, r#"L.Rename(L."Link ID" + 1000000);"#),
+        (by_ref, "Ref.Truncate();"),
+        (by_ref, "Id := Ref.Field(1).Value; Ref.Rename(Id + 1000000);"),
+    ] {
+        let src = format!(
+            r#"
+table 2000000068 "Record Link"
+{{
+    fields
+    {{
+        field(1; "Link ID"; Integer) {{ AutoIncrement = true; }}
+        field(2; "Record ID"; RecordId) {{ }}
+        field(3; URL1; Text[2048]) {{ }}
+        field(7; Description; Text[250]) {{ }}
+        field(10; Created; DateTime) {{ }}
+        field(11; "User ID"; Text[132]) {{ }}
+        field(12; Company; Text[30]) {{ }}
+    }}
+    keys {{ key(PK; "Link ID") {{ Clustered = true; }} }}
+}}
+codeunit 50756 "Link Writer"
+{{
+    TableNo = "Row";
+    trigger OnRun() var R: Record "Row"; L: Record "Record Link"; Ref: RecordRef; Id: Integer;
+    begin R.K := 'START'; {find} {statement} Error('session fails'); end;
+}}
+codeunit 50758 "Link Starter"
+{{
+    Subtype = Test;
+    [Test] procedure Starts() var Id: Integer; R: Record "Row";
+    begin R.K := 'START'; R.Insert(); R.AddLink('https://starter.example/', 'starter'); Commit();
+        Session.StartSession(Id, Codeunit::"Link Writer", CompanyName(), R); end;
+}}
+"#
+        );
+        let target = al_version::Target::for_bc(al_version::BcVersion::new(28, 5));
+        let o = results_on(&src, TestIsolation::Disabled, Some(&target));
+        assert!(not_run(&o[0].2, "an error in the new session"), "{statement}: {o:?}");
+    }
+}
+
 // corpus:"LT SD Isol Req Function" / the file header of corpus:"LT SD Isol Req Disabled" (Q1, Q2 and the readers): under a runner the
 // codeunit's RequiredTestIsolation changes nothing.
 #[test]

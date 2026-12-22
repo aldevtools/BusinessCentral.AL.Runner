@@ -157,7 +157,7 @@ impl Session {
             // Nothing in the program reads the table.
             return Ok(());
         };
-        self.bg_write_check();
+        self.bg_task_row_write();
         let whose = "a task created by TaskScheduler.CreateTask";
         let mut row: al_data::Row = t
             .fields

@@ -21,6 +21,68 @@
 
 use super::*;
 use al_builtins::builtin_id::ids;
+use al_builtins::record_op::RecordOp;
+
+/// A kind of write in a session `StartSession` started.
+#[derive(Clone, Copy)]
+pub(crate) enum BgWrite {
+    Insert,
+    Modify,
+    Rename,
+    Delete,
+    ModifyAll,
+    DeleteAll,
+    Truncate,
+    CreateTask,
+}
+
+/// The written table, as far as the cells tell tables apart.
+#[derive(Clone, Copy)]
+enum BgTable {
+    /// An ordinary database table: an app's table with no `TableType` other than Normal.
+    App,
+    RecordLink,
+    /// A system table such as Company, User or a profile setting, an external or CRM table.
+    Other,
+}
+
+impl BgWrite {
+    fn of(method: RecordOp) -> Option<Self> {
+        Some(match method {
+            RecordOp::Insert => Self::Insert,
+            RecordOp::Modify => Self::Modify,
+            RecordOp::Rename => Self::Rename,
+            RecordOp::Delete => Self::Delete,
+            RecordOp::ModifyAll => Self::ModifyAll,
+            RecordOp::DeleteAll => Self::DeleteAll,
+            RecordOp::Truncate => Self::Truncate,
+            _ => return None,
+        })
+    }
+
+    /// Whether a cell shows what a failed session leaves of this write. The app tables: BgSessionMatrix.al (corpus PR 2471).
+    /// Record Link: the direct Insert, Modify, Delete, ModifyAll and DeleteAll cells and the link cells of the same PR; the
+    /// commit controls of its Truncate and Rename cells show no effect of the statement, so those two are not measured.
+    fn measured_on(self, table: BgTable) -> bool {
+        use BgTable::{App, Other, RecordLink};
+        match (self, table) {
+            (Self::CreateTask, App | RecordLink | Other) => true,
+            (Self::Insert | Self::Modify | Self::Delete | Self::ModifyAll | Self::DeleteAll, App | RecordLink) => true,
+            (Self::Rename | Self::Truncate, App) => true,
+            (Self::Rename | Self::Truncate, RecordLink) => false,
+            (
+                Self::Insert
+                | Self::Modify
+                | Self::Delete
+                | Self::ModifyAll
+                | Self::DeleteAll
+                | Self::Rename
+                | Self::Truncate,
+                Other,
+            ) => false,
+        }
+    }
+}
 
 /// What the starting session keeps aside while the new one runs.
 struct Parked {
@@ -237,33 +299,64 @@ impl Session {
         served
     }
 
-    /// Called before a write of a kind a cell of BgSessionMatrix.al measures (the record methods Insert, Modify, Rename, Delete,
-    /// ModifyAll, DeleteAll and Truncate through `records/store_write.rs`, record links and AutoIncrement ids with them, and
-    /// `TaskScheduler.CreateTask`'s row): a change of the store since the last such write came from another path (SetTaskReady, a
-    /// user, password, company or profile write, a rename cascade) and that no cell measured, so the failed session is not served.
-    pub(crate) fn bg_write_check(&mut self) {
+    /// The one rule for the writes of a session `StartSession` started: notes a write of kind `write` to `table`, and whether a
+    /// cell measured that pair in a failed session ([`BgWrite::measured_on`]). The flag is only ever set, so a write noted twice
+    /// (the record method, then its store write) keeps the stricter answer.
+    fn bg_note_write(&mut self, write: BgWrite, table: BgTable) {
+        if self.background_session && !write.measured_on(table) {
+            self.background_unmeasured = true;
+        }
+    }
+
+    /// [`Self::bg_note_write`] for a record method that writes `rec`'s table `t`, before it runs: a Truncate and a Rename are
+    /// known only here, as their store writes are those of a DeleteAll and a Modify or Rename.
+    pub(crate) fn bg_note_record_method(&mut self, method: RecordOp, rec: &crate::records::Rec, t: &al_data::TableDef) {
+        if !self.background_session || !method.writes() || rec.borrow().temporary {
+            return;
+        }
+        match BgWrite::of(method) {
+            Some(write) => self.bg_note_write(write, self.bg_table(t)),
+            None => self.background_unmeasured = true,
+        }
+    }
+
+    /// Called before a store write of `records/store_write.rs`: a record method's row, a record link's, an AutoIncrement row.
+    pub(crate) fn bg_store_write(&mut self, write: BgWrite, rec: &crate::records::Rec, t: &al_data::TableDef) {
+        if !self.background_session {
+            return;
+        }
+        if !rec.borrow().temporary {
+            self.bg_note_write(write, self.bg_table(t));
+        }
+        self.bg_write_check();
+    }
+
+    /// `TaskScheduler.CreateTask`'s row, a system table's, before it is written.
+    pub(crate) fn bg_task_row_write(&mut self) {
+        self.bg_note_write(BgWrite::CreateTask, BgTable::Other);
+        self.bg_write_check();
+    }
+
+    /// A change of the store since the last noted write came from another path (SetTaskReady, a user, password, company or
+    /// profile write, a rename cascade) and that no cell measured, so the failed session is not served.
+    fn bg_write_check(&mut self) {
         if self.background_session && self.store.mutations() != self.background_measured_at {
             self.background_unmeasured = true;
         }
     }
 
-    /// [`Self::bg_write_check`] for a record method's write of `rec`'s table `t`, which is measured by table too: the cells write
-    /// ordinary database tables (an app's table, no `TableType` other than Normal) and Record Link rows. A write of a stored
-    /// record of any other table (a system table such as Company, User or a profile setting, an external or CRM table) keeps
-    /// main's answer.
-    pub(crate) fn bg_record_write_check(&mut self, rec: &crate::records::Rec, t: &al_data::TableDef) {
-        if !self.background_session {
-            return;
-        }
+    fn bg_table(&self, t: &al_data::TableDef) -> BgTable {
         let object = t.object as usize;
         let id = self.engine.program.objects[object].id;
         let table_type = &self.engine.object_facts[object].table_type;
-        let ordinary =
-            id.is_some_and(|id| id < 2_000_000_000) && matches!(table_type, None | Some(al_ir::TableType::Normal));
-        if !rec.borrow().temporary && !ordinary && id != Some(crate::RECORD_LINK) {
-            self.background_unmeasured = true;
+        if id == Some(crate::RECORD_LINK) {
+            BgTable::RecordLink
+        } else if id.is_some_and(|id| id < 2_000_000_000) && matches!(table_type, None | Some(al_ir::TableType::Normal))
+        {
+            BgTable::App
+        } else {
+            BgTable::Other
         }
-        self.bg_write_check();
     }
 
     /// Called after such a write: its changes are the measured ones.
