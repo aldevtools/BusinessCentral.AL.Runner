@@ -308,7 +308,12 @@ fn a_page_whose_test_close_raised_does_not_close_again() {
             codeunit: 50590,
             name: name.into(),
         };
-        assert_eq!(rt.first_outcome(&c), Outcome::Pass, "{name}: {:?}", rt.first_outcome(&c));
+        assert_eq!(
+            rt.first_outcome(&c),
+            Outcome::Pass,
+            "{name}: {:?}",
+            rt.first_outcome(&c)
+        );
     }
     let a = CaseId {
         codeunit: 50590,
