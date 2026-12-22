@@ -399,12 +399,14 @@ fn parity_without_the_first_test_refuses_a_runner_function_sequence_read() {
     );
 }
 
-/// Every cell of corpus PR 2342 that traps an error draws with Range(3) and Next in one test. A trap beside a Range alone has
-/// no cell and is refused (main serves it through runner-function-trapped-error). A trap beside a Next alone keeps main's answer: main reads it through
-/// `runner-function-next-kept`, as before this pull request, without the trapped-error id (review of PR 10908, round 1, MED 1
-/// and MED 2).
+/// No count and no order of the draws beside a trapped error changes what the later tests read: corpus PR 2379
+/// (SqBesideShapesFunction.al, "LT SQBS L1 C" to "L4 F": two Ranges, a Next first, two Nexts, a Range of 2) and corpus PR 2437
+/// (SqReportsAndDrawsFunction.al, "LT SQBR T1 C" to "T8 F", a Range alone among them; SqSendFormsFunction.al, "LT SQSF X1 C" to
+/// "X2 F": a Commit() before each of two Nexts, then an asserterror or a guarded run that fails). A trap beside a Next with no
+/// Commit() before it is read through `runner-function-next-kept`, without the trapped-error id (review of PR 10908, round 1, MED
+/// 1 and MED 2).
 #[test]
-fn a_trap_beside_one_kind_of_draw_keeps_mains_answer() {
+fn a_trap_beside_any_draws_is_served() {
     const APP: &str = r#"codeunit 50708 "TK Install"
 {
     Subtype = Install;
@@ -412,7 +414,7 @@ fn a_trap_beside_one_kind_of_draw_keeps_mains_answer() {
     var
         Name: Text;
     begin
-        foreach Name in 'TK1|TK2|TK3'.Split('|') do begin
+        foreach Name in 'TK1|TK2|TK3|TK4|TK5|TK6'.Split('|') do begin
             NumberSequence.Insert(Name, 100, 1);
             if NumberSequence.Next(Name) = 0 then;
         end;
@@ -443,6 +445,53 @@ codeunit 50711 "TK Both"
         asserterror Error('on purpose');
     end;
     [Test] procedure C_Reads() begin if NumberSequence.Current('TK3') <> 104 then Error('current'); end;
+}
+codeunit 50728 "TK Range Of Two"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws()
+    begin
+        if NumberSequence.Range('TK4', 2) = 0 then;
+        if NumberSequence.Next('TK4') = 0 then;
+        asserterror Error('on purpose');
+    end;
+    [Test] procedure C_Reads() begin if NumberSequence.Current('TK4') <> 103 then Error('current'); end;
+}
+codeunit 50729 "TK Commits And Nexts"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws()
+    begin
+        Commit();
+        if NumberSequence.Next('TK5') = 0 then;
+        Commit();
+        if NumberSequence.Next('TK5') = 0 then;
+        asserterror Error('on purpose');
+    end;
+    [Test] procedure C_Reads() begin if NumberSequence.Current('TK5') <> 102 then Error('current'); end;
+}
+codeunit 50730 "TK Failing Run"
+{
+    trigger OnRun()
+    begin
+        Error('on purpose');
+    end;
+}
+codeunit 50731 "TK Commits And Failed Run"
+{
+    Subtype = Test;
+    [Test] procedure A_Empty() begin end;
+    [Test] procedure B_Draws()
+    begin
+        Commit();
+        if NumberSequence.Next('TK6') = 0 then;
+        Commit();
+        if NumberSequence.Next('TK6') = 0 then;
+        if Codeunit.Run(Codeunit::"TK Failing Run") then Error('the run did not fail');
+    end;
+    [Test] procedure C_Reads() begin if NumberSequence.Current('TK6') <> 102 then Error('current'); end;
 }
 "#;
     let d = tempfile::tempdir().unwrap();
@@ -478,8 +527,14 @@ codeunit 50711 "TK Both"
             "{bc}: {next_only}"
         );
         assert_eq!(row(&doc, "Codeunit50709.C_Reads")["status"], "pass", "{bc}: {doc}");
-        assert_eq!(row(&doc, "Codeunit50710.C_Reads")["status"], "error", "{bc}: {doc}");
-        assert_eq!(row(&doc, "Codeunit50711.C_Reads")["status"], "pass", "{bc}: {doc}");
+        for codeunit in [50710, 50711, 50728, 50729, 50731] {
+            let read = row(&doc, &format!("Codeunit{codeunit}.C_Reads"));
+            assert_eq!(
+                (&read["status"], &read["flagged"]),
+                (&"pass".into(), &true.into()),
+                "{bc} {codeunit}: {doc}"
+            );
+        }
     }
 }
 
@@ -1026,11 +1081,11 @@ codeunit 50678 "SR Next Run"
     }
 }
 
-/// A test between the draws and a read that failed, or ran a step no cell has (a page), ends what
-/// `runner-function-range-commit` serves: no cell of corpus PRs 2260 and 2286 has such a test before a read, so the later read
-/// keeps main's refusal. A test between them that only reads keeps it served (review of PR 10908, round 1, MED 3).
+/// A test between the draws and a read that only reads and then fails keeps what `runner-function-range-commit` serves
+/// (corpus PR 2379, SqBesideShapesFunction.al, "LT SQBS M1 C" and "M1 F"). One that runs a step no cell has (a page) ends it, and
+/// the later read keeps main's refusal (review of PR 10908, round 1, MED 3).
 #[test]
-fn a_failed_or_other_test_between_the_draws_and_a_read_keeps_mains_refusal() {
+fn a_failed_test_between_the_draws_and_a_read_keeps_them_and_a_page_test_ends_them() {
     const APP: &str = r#"codeunit 50703 "MB Install"
 {
     Subtype = Install;
@@ -1100,7 +1155,12 @@ codeunit 50707 "MB Read Between"
         ]);
         let doc = json_of(&o);
         assert_eq!(row(&doc, "Codeunit50705.C_Fails")["status"], "fail", "{bc}: {doc}");
-        assert_eq!(row(&doc, "Codeunit50705.D_Reads")["status"], "error", "{bc}: {doc}");
+        let read = row(&doc, "Codeunit50705.D_Reads");
+        assert_eq!(
+            (&read["status"], &read["flagged"]),
+            (&"pass".into(), &true.into()),
+            "{bc}: {doc}"
+        );
         assert_eq!(row(&doc, "Codeunit50706.D_Reads")["status"], "error", "{bc}: {doc}");
         for reader in ["C_Reads", "D_Reads"] {
             let read = row(&doc, &format!("Codeunit50707.{reader}"));
@@ -1109,12 +1169,10 @@ codeunit 50707 "MB Read Between"
     }
 }
 
-/// The same as [`a_failed_or_other_test_between_the_draws_and_a_read_keeps_mains_refusal`] for a sequence that
-/// `runner-function-codeunit-run` serves (a Codeunit.Run beside the Range): no cell of corpus PR 2341 has a failed test or a
-/// page between the draws and a read either, so the later read keeps main's refusal. A test between them that only reads
-/// keeps it served.
+/// The same for a sequence that `runner-function-codeunit-run` serves (a Codeunit.Run beside the Range): the failed test keeps
+/// it (corpus PR 2379, "LT SQBS M1 C"), and no cell has a page there, so main's answer stays, a flagged pass.
 #[test]
-fn a_failed_or_other_test_after_a_run_beside_the_draws_keeps_mains_refusal() {
+fn a_failed_or_page_test_after_a_run_beside_the_draws_keeps_mains_flagged_pass() {
     const APP: &str = r#"codeunit 50713 "MR Install"
 {
     Subtype = Install;
@@ -1190,8 +1248,14 @@ codeunit 50718 "MR Read Between"
         ]);
         let doc = json_of(&o);
         assert_eq!(row(&doc, "Codeunit50716.C_Fails")["status"], "fail", "{bc}: {doc}");
-        assert_eq!(row(&doc, "Codeunit50716.D_Reads")["status"], "error", "{bc}: {doc}");
-        assert_eq!(row(&doc, "Codeunit50717.D_Reads")["status"], "error", "{bc}: {doc}");
+        for reader in ["Codeunit50716.D_Reads", "Codeunit50717.D_Reads"] {
+            let read = row(&doc, reader);
+            assert_eq!(
+                (&read["status"], &read["flagged"]),
+                (&"pass".into(), &true.into()),
+                "{bc} {reader}: {doc}"
+            );
+        }
         for reader in ["C_Reads", "D_Reads"] {
             let read = row(&doc, &format!("Codeunit50718.{reader}"));
             assert_eq!(read["status"], "pass", "{bc} {reader}: {doc}");
@@ -1200,9 +1264,8 @@ codeunit 50718 "MR Read Between"
 }
 
 /// A sequence that `runner-function-trapped-error` serves (Range(3), Next and an asserterror in the drawing test, as A2 of
-/// corpus PR 2342), with a failed test or a TestPage between the draws and the read: no cell has either, and main serves the
-/// later read through the assumption, a flagged pass. This branch keeps main's answer until the number-sequence probe reads
-/// these middle tests (review of PR 10949, round 3, HIGH 2). A test between them that only reads keeps it served.
+/// corpus PR 2342), with a test between the draws and the read that fails (corpus PR 2379, "LT SQBS M4 F") or opens a TestPage (no
+/// cell: a TestPage does not open in the session the probe runs in; main's answer, a flagged pass).
 #[test]
 fn a_failed_or_page_test_after_a_trap_beside_the_draws_keeps_mains_flagged_pass() {
     const APP: &str = r#"codeunit 50719 "MT Install"
@@ -1304,13 +1367,11 @@ codeunit 50723 "MT Read Between"
     }
 }
 
-/// A test between the draws and a read that passed, drew nothing on the sequence and only trapped an error or ran a
-/// codeunit that ended well is no cell's shape: in the cells the tests between only read and take a Next
-/// (SqTrappedErrorFunction.al:9-10 of corpus PR 2342, SqCodeunitRunFunction.al:12 of corpus PR 2341). Main serves the later
-/// read through the assumption of the draws, a flagged pass, and so does this branch (review of PR 10949, round 2, HIGH 1).
-/// This test pins main's answer until the cells are measured.
+/// A test between the draws and a read that passed, drew nothing on the sequence and only trapped an error or ran a codeunit
+/// undoes no draw: corpus PR 2379, "LT SQBS M7 C" and "M8 F" (an asserterror), "M9 C" and "M10 F" (a guarded run that fails), "M11 C"
+/// and "M12 F" (one that ends well).
 #[test]
-fn a_test_between_that_traps_an_error_or_runs_a_codeunit_keeps_mains_answer() {
+fn a_test_between_that_traps_an_error_or_runs_a_codeunit_keeps_the_draws() {
     const APP: &str = r#"codeunit 50742 "MT Install Between"
 {
     Subtype = Install;
@@ -1466,58 +1527,6 @@ codeunit 50727 "MT Range True"
         let read = row(&doc, "Codeunit50727.C_Reads");
         assert_eq!(read["status"], "pass", "{bc}: {doc}");
         assert_eq!(read["flagged"], true, "{bc}: {doc}");
-    }
-}
-
-/// Every trapped-error cell of corpus PR 2342 draws a Range of 3 (SqTrappedErrorFunction.al:11-30): a Range(2) and a Next
-/// beside a trap is no cell's, so the later read is refused; main serves it through runner-function-trapped-error (review of
-/// PR 10949, LOW 1). The count travels from the draw to the rule.
-#[test]
-fn a_trap_beside_a_range_of_two_and_a_next_is_refused() {
-    const APP: &str = r#"codeunit 50724 "MT Install Two"
-{
-    Subtype = Install;
-    trigger OnInstallAppPerCompany()
-    begin
-        NumberSequence.Insert('MT4', 100, 1);
-        if NumberSequence.Next('MT4') = 0 then;
-    end;
-}
-codeunit 50725 "MT Range Two"
-{
-    Subtype = Test;
-    [Test] procedure A_Empty() begin end;
-    [Test] procedure B_Draws()
-    begin
-        if NumberSequence.Range('MT4', 2) = 0 then;
-        if NumberSequence.Next('MT4') = 0 then;
-        asserterror Error('trap');
-    end;
-    [Test] procedure C_Reads() begin if NumberSequence.Current('MT4') <> 103 then Error('current'); end;
-}
-"#;
-    let d = tempfile::tempdir().unwrap();
-    let dir = d.path().join("trap-range-two");
-    write(
-        &dir,
-        "app.json",
-        &app_json("11111111-0000-0000-0000-000000010950", "TrapRangeTwo", &[]),
-    );
-    write(&dir, "src/Tests.al", APP);
-    for bc in ["27.5.0.0", "28.5.0.0", "29.0.0.0"] {
-        let o = alrunner(&[
-            "test",
-            dir.to_str().unwrap(),
-            "--no-download",
-            "--output-json",
-            "--isolation",
-            "test",
-            "--bc-version",
-            bc,
-        ]);
-        let doc = json_of(&o);
-        assert_eq!(row(&doc, "Codeunit50725.B_Draws")["status"], "pass", "{bc}: {doc}");
-        assert_eq!(row(&doc, "Codeunit50725.C_Reads")["status"], "error", "{bc}: {doc}");
     }
 }
 

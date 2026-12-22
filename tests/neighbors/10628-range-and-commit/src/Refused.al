@@ -395,8 +395,7 @@ codeunit 55687 "RC OnRun Run C"
     end;
 }
 
-// A test that fails between the draws and a read: no cell of corpus PRs 2260 and 2286 has one, so the read keeps main's
-// refusal (review of PR 10908, MED 3).
+// Served, where main refuses it: a test that reads and then fails between the draws and a read (corpus PR 2379, "LT SQBS M1 C").
 codeunit 55791 "RC Failed Between C"
 {
     Subtype = Test;

@@ -725,9 +725,8 @@ codeunit 55749 "RC Trap Between Tests C"
     end;
 }
 
-// A test between the draws beside a trap and a read that fails or opens a TestPage: every cell of corpus PR 2342 has only tests
-// that read and take a Next there, so the read keeps main's refusal (review of PR 10949, HIGH 1). One that only reads keeps it
-// served.
+// A test between the draws beside a trap and a read that fails (corpus PR 2379, "LT SQBS M4 F"), opens a TestPage (no cell: main's
+// answer) or only reads.
 codeunit 55792 "RC Trap Failed Between C"
 {
     Subtype = Test;
@@ -808,8 +807,7 @@ codeunit 55794 "RC Trap Read Between C"
 }
 
 // A test between the draws beside a trap and a read that passed, drew nothing on the sequence and only trapped an error or made a
-// guarded run that ended well: no cell of corpus PR 2342 has one (SqTrappedErrorFunction.al:9-10), and the read keeps main's answer,
-// a flagged pass (review of PR 10949, round 2, HIGH 1). The cells are to be measured.
+// guarded run that ended well (corpus PR 2379, "LT SQBS M8 F" and "M12 F").
 codeunit 55799 "RC Trap Traps Between C"
 {
     Subtype = Test;
@@ -859,5 +857,128 @@ codeunit 55800 "RC Trap Runs Between C"
     procedure C_Reads()
     begin
         Calls.Expect('Trap Runs Between C', 0);
+    end;
+}
+
+// A trap beside other counts and orders of the draws than one Range(3) and then one Next (corpus PR 2379, "LT SQBS L1 C" to "L4 F"): a
+// Range of 2, two Ranges and a Next, a Next before the Range, two Nexts after a Range.
+codeunit 55795 "RC Trap Range Two C"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Steps('Trap Range Two C', 'R2 N e');
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Expect('Trap Range Two C', 3);
+    end;
+}
+
+codeunit 55796 "RC Trap Two Ranges C"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Steps('Trap Two Ranges C', 'R3 R3 N e');
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Expect('Trap Two Ranges C', 7);
+    end;
+}
+
+codeunit 55797 "RC Trap Next First C"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Steps('Trap Next First C', 'N R3 e');
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Expect('Trap Next First C', 4);
+    end;
+}
+
+codeunit 55798 "RC Trap Two Nexts C"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Steps('Trap Two Nexts C', 'R3 N N e');
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Expect('Trap Two Nexts C', 5);
+    end;
+}
+
+// A Commit() before each of two Nexts, then a trapped Error or a guarded run that fails (corpus PR 2437, "LT SQSF X1 C" and "X2 C").
+codeunit 55801 "RC Commits Nexts Trap C"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Steps('Commits Nexts Trap C', 'C N C N e');
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Expect('Commits Nexts Trap C', 2);
+    end;
+}
+
+codeunit 55802 "RC Commits Nexts Failed Run C"
+{
+    Subtype = Test;
+
+    var
+        Calls: Codeunit "RC Calls";
+
+    [Test]
+    procedure A_Draws()
+    begin
+        Calls.Steps('Commits Nexts Failed Run C', 'C N C N F');
+    end;
+
+    [Test]
+    procedure B_Reads()
+    begin
+        Calls.Expect('Commits Nexts Failed Run C', 2);
     end;
 }
