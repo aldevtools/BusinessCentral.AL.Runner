@@ -1,18 +1,12 @@
 # key	entry
-NB UPS Tests::Refused_Card_CardPartFail	REFUSED a failing save at the first call on a part without a link, on a route or an edit no cell measures
 NB UPS Tests::Refused_Card_ChangingThenNext	REFUSED TestPage.Next on a host (or its part) whose save at the first call on a part without a link failed and was swallowed
-NB UPS Tests::Refused_Card_CodeTypedFail	REFUSED a failing save at the first call on a part without a link, on a route or an edit no cell measures
 NB UPS Tests::Refused_Card_DivZeroThenNext	REFUSED TestPage.Next on a host (or its part) whose save at the first call on a part without a link failed and was swallowed
 NB UPS Tests::Refused_Card_ErrorInfoThenNext	REFUSED TestPage.Next on a host (or its part) whose save at the first call on a part without a link failed and was swallowed
-NB UPS Tests::Refused_Card_ExistsPending	REFUSED a duplicate Insert whose error waits, in the save at the first call on a part without a link
-NB UPS Tests::Refused_Card_HostModifyRecordFail	REFUSED a failing save at the first call on a part without a link, on a route or an edit no cell measures
-NB UPS Tests::Refused_Card_OpenEditStoredFail	REFUSED a failing save at the first call on a part without a link, on a route or an edit no cell measures
-NB UPS Tests::Refused_Card_OtherErrorCode	REFUSED an error with the code StringLengthExceeded in the save of a host's edit that the first call on a part
-NB UPS Tests::Refused_Card_PartLastFail	REFUSED a failing save at the first call on a part without a link, on a route or an edit no cell measures
-NB UPS Tests::Refused_Card_PartRowFail	REFUSED a failing save at the first call on a part without a link, on a route or an edit no cell measures
-NB UPS Tests::Refused_Card_SubPageViewFail	REFUSED a failing save at the first call on a part without a link, on a route or an edit no cell measures
-NB UPS Tests::Refused_Card_TestFieldClose	REFUSED TestPage.Close() after a TestField error that the save at the first call on a part without a link
-NB UPS Tests::Refused_Card_TestFieldThenPartVisible	REFUSED TestPage.Visible on a host (or its part) whose save at the first call on a part
+NB UPS Tests::Refused_Card_TestFieldClose	REFUSED TestPage.Close() after a TestField error that the save at the first call on a part without a link swallowed
+NB UPS Tests::Refused_Card_TestFieldThenPartVisible	REFUSED TestPage.Visible on a host (or its part) whose save at the first call on a part without a link failed and was swallowed
+NB UPS Tests::Refused_Card_ThenCodeTyped	REFUSED TestPage.SetValue on a host (or its part) whose save at the first call on a part without a link failed and was swallowed
+NB UPS Tests::Refused_Card_ThenKeyTyped	REFUSED TestPage.SetValue on a host (or its part) whose save at the first call on a part without a link failed and was swallowed
+NB UPS Tests::Refused_Card_ThenQtyTyped	REFUSED TestPage.SetValue on a host (or its part) whose save at the first call on a part without a link failed and was swallowed
 NB UPS Tests::Refused_Card_WritingThenNext	REFUSED TestPage.Next on a host (or its part) whose save at the first call on a part without a link failed and was swallowed
 NB UPS Tests::Served_Card_CodeTyped	ASSUMED unlinked-part-call-saves-host-edit (corpus PR 2213, NewHostTypedPartCallShapes.al Save_Card_CodeTyped)
 NB UPS Tests::Served_Card_OpenEditStored_PartEditable	ASSUMED unlinked-part-call-saves-host-edit (corpus PR 2213, NewHostTypedPartCallShapes.al Save_Card_OpenEdit_Stored and Save_Card_PartEditable)
@@ -36,3 +30,6 @@ NB UPS Tests::Swallowed_Card_ThenTypedValidated	ASSUMED unlinked-part-call-save-
 NB UPS Tests::Swallowed_Card_WritingKeepsRow	ASSUMED unlinked-part-call-save-failure-swallowed,unlinked-part-call-saves-host-edit (corpus PR 2213, NewHostTypedPartCallShapes.al Fail_Card_Writing)
 NB UPS Tests::Swallowed_Document_ThenEditable	ASSUMED unlinked-part-call-save-failure-swallowed,unlinked-part-call-saves-host-edit (corpus PR 2213, NewHostTypedPartCallShapes.al Fail_Document_ThenPartEditable)
 NB UPS Tests::Swallowed_ListPlus_LastError	ASSUMED unlinked-part-call-save-failure-swallowed,unlinked-part-call-saves-host-edit (corpus PR 2213, NewHostTypedPartCallShapes.al Fail_ListPlus_PartVisible_LastError)
+NB UPS Tests::Swallowed_Card_ThenNextThenFirst	ASSUMED ran-after-refused-step,unlinked-part-call-save-failure-swallowed,unlinked-part-call-saves-host-edit (corpus PR 2213, Fail_Card_ThenNext and Fail_Card_ThenFirst chained)
+NB UPS Tests::Refused_Card_TypedAgainThenNext	REFUSED TestPage.Next on a host (or its part) whose save at the first call on a part without a link failed and was swallowed
+NB UPS Tests::Refused_Card_InsertThenNext	REFUSED TestPage.Next on a host (or its part) whose save at the first call on a part without a link failed and was swallowed

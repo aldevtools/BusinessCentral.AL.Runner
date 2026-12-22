@@ -28,7 +28,7 @@ pub(super) type Callees = Vec<(usize, usize)>;
 /// The lines of page `object`: its properties as written (`PageType = Worksheet`; SourceTable as the name of the table it
 /// resolves to, in quotes), then each control
 /// (`field Quantity in Rows = Quantity {applicationarea=All}` and a line per trigger; a part in the FactBoxes area is a
-/// `factbox part`), then each page trigger
+/// `factbox part`; a part's SubPageLink and SubPageView among its properties), then each page trigger
 /// (`trigger OnOpenPage: begin ... end`). `None` for a page with an extension, an extension trigger, a refusal, a control
 /// declared by an extension, or anything else the renderer does not write.
 pub(super) fn page_lines(program: &ir::Program, object: usize, callees: &mut Callees) -> Option<Vec<String>> {
@@ -149,7 +149,7 @@ pub(super) fn page_lines_with_field(
                                 _ => None,
                             })
                     };
-                    if l.view.is_some() || l.provider.is_some() || !l.enum_values.is_empty() {
+                    if l.provider.is_some() || !l.enum_values.is_empty() {
                         return None;
                     }
                     for (at, e) in l.entries.iter().enumerate() {
@@ -205,6 +205,11 @@ pub(super) fn page_lines_with_field(
         lines.push(format!("extension trigger {name}: {body}"));
     }
     Some(lines)
+}
+
+/// The object of kind `kind` named `name`, as a name slot bound it.
+pub(super) fn object_named(program: &ir::Program, name: &str, kind: ir::ObjKind) -> Option<usize> {
+    program.objects.iter().position(|o| o.kind == kind && o.name == name)
 }
 
 /// The table page `object` shows (the type of its Rec), if any.

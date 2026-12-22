@@ -167,6 +167,11 @@ impl Session {
     /// The page's source table, not temporary, holds no row at all, whatever the page's filters (the `*Empty` cells empty the
     /// table); a filter that leaves no row of a table that has some is not measured.
     pub(super) fn source_table_empty(&self, st: &St) -> bool {
+        self.source_table_holds(st, 0)
+    }
+
+    /// The source table of `st`, not temporary, holds exactly `rows` rows.
+    pub(super) fn source_table_holds(&self, st: &St, rows: usize) -> bool {
         let rec = self.page_rec(st);
         if rec.borrow().temporary {
             return false;
@@ -177,7 +182,7 @@ impl Session {
         let Ok(cx) = self.cx_for(&rec, &t) else {
             return false;
         };
-        self.store.count(&cx, &t, &[]).ok() == Some(0)
+        self.store.count(&cx, &t, &[]).ok() == Some(rows as _)
     }
 
     /// Page code assigned `CurrPage.Editable` only as the probe measured: never, or (`open_page_false`, a Card that is no part)

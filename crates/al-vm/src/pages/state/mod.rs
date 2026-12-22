@@ -1087,8 +1087,8 @@ pub struct PageState {
     /// corpus:"LT DL Tests" R7031_*): only Close and Visible() or Editable() of its parts are pinned afterwards.
     pub part_insert_swallowed: bool,
     /// The save of this host's edit that the first call on a part without a link made failed and was swallowed
-    /// (`part_save_swallowed.rs` `swallow_part_call_save`), and which failure it was.
-    pub part_save_swallowed: Option<SwallowedSave>,
+    /// (`part_save_swallowed.rs` `swallow_part_call_save`): which failure it was, and what the test did since.
+    pub part_save_swallowed: Option<PartSaveSwallowed>,
     /// The save of this host's edit that the first call on a part without a link makes is running
     /// (`unlinked_part_saves_host_edit.rs`): a DB:RecordNotFound of its triggers, with the row still stored, is their own error
     /// (`draft.rs`).
@@ -1849,16 +1849,32 @@ pub enum LiteralClassesAtOpen {
     Resolved { revision: u64 },
 }
 
-/// The failure of the save that the first call on a part without a link made, which BC swallowed (`part_save_swallowed.rs`):
-/// the cells of corpus PR 2213 measure different later calls for each.
+/// The failure of the save that the first call on a part without a link made, which BC swallowed (`part_save_swallowed.rs`),
+/// as the host table's pin names it (`part_call_save_pins.rs`): the cells of corpus PR 2213 measure different later calls
+/// for each.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SwallowedSave {
-    /// `Error('literal')` (code Dialog) of triggers that wrote nothing and changed no field of the record: the "LT NTC Fail
-    /// Tests" cells measure the host's moves, a SetValue and a second call on the part after it.
+    /// `Error('literal')` alone after the log in OnModify ("LT NTC Fail Host"): the "LT NTC Fail Tests" cells measure the
+    /// host's moves, a SetValue of the typed control and a second call on the part after it.
     PlainError,
-    /// Any other measured error, or that `Error()` after the triggers wrote or changed a field: only reads of the host's fields
-    /// and Close are measured.
+    /// The same, the typed field declaring an OnValidate that logs ("LT NTC Fail Validated Host"): a SetValue of the typed
+    /// control raises TestValidation (Fail_*_ThenTypedValidated).
+    ValidatedError,
+    /// The other measured failures: only reads of the host's fields and Close are measured.
     Other,
     /// A TestField error: only reads of the host's fields, and the test's end with the page left open.
     TestField,
+}
+
+/// A swallowed save of a part call (`PageState::part_save_swallowed`).
+#[derive(Clone, Debug)]
+pub struct PartSaveSwallowed {
+    pub kind: SwallowedSave,
+    /// The host control the test typed before the call (every Fail_* cell types the Name field).
+    pub typed: usize,
+    /// The record the swallow restored, and the database writes made until then.
+    pub record: Rc<[Value]>,
+    pub writes: (i64, u64),
+    /// The test typed again after the swallow.
+    pub typed_since: bool,
 }
