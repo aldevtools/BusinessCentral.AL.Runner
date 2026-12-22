@@ -27,7 +27,6 @@ Logo Neighbor Tests::IconExport_jpeg	ASSUMED app-logo-jpeg-sizes,delete-all-medi
 Logo Neighbor Tests::IconExport_prog	ASSUMED app-logo-jpeg-sizes,delete-all-media-set-first-row,ran-after-refused-step ExportStream of that media answers true; main refused the logo (open corpus PR 2282)
 Logo Neighbor Tests::IconExport_gif	ASSUMED app-logo-jpeg-sizes,delete-all-media-set-first-row,ran-after-refused-step ExportStream of that media answers true; main refused the logo (open corpus PR 2282)
 Logo Neighbor Tests::IconExport_bmp	ASSUMED app-logo-jpeg-sizes,delete-all-media-set-first-row,ran-after-refused-step ExportStream of that media answers true; main refused the logo (open corpus PR 2282)
-Logo Neighbor Tests::IconExport_png	ASSUMED app-logo-jpeg-sizes,delete-all-media-set-first-row,ran-after-refused-step ExportStream of that media answers true; main refused the logo (open corpus PR 2282)
 Logo Neighbor Tests::IconBytes_jpeg	ASSUMED app-logo-jpeg-sizes,delete-all-media-set-first-row,ran-after-refused-step the measured JFIF header is rewritten in 3 bytes, any description (corpus PR 1594, open corpus PR 2282)
 Logo Neighbor Tests::TextBytes_jpeg	ASSUMED app-logo-jpeg-sizes,delete-all-media-set-first-row,ran-after-refused-step the measured JFIF header is rewritten in 3 bytes, any description (corpus PR 1594, open corpus PR 2282)
 Logo Neighbor Tests::IconBytes_exif	ASSUMED app-logo-jpeg-sizes,delete-all-media-set-first-row,ran-after-refused-step other bytes stay as the file (main behavior of the import; open corpus PR 2282)
