@@ -36,8 +36,8 @@ artifact in the PR body; without it the item is not done. Fix what you find, red
 
 1. **Fact table.** Per new condition: the facts its pin has (`file:line`) and the facts the condition reads, each by
    positive equality (no `!=`, no "not X", no subset, open mode as an exact flag). Each pin fact it does not read is a
-   neighbor row. A condition that compares trigger, procedure or subscriber names also compares their bodies, or
-   refuses (recurring item 25).
+   neighbor row. A condition never rests on trigger, procedure or subscriber names:
+   where the runner runs the body, it gates on state; else it compares the bodies with the pin, or refuses (recurring item 25).
 2. **Neighbor diff.** An app under `tests/neighbors/<topic>/` with one test per neighbor row, per new refusal and per
    reader of a new mark (`tests/neighbors/README.md`). `tools/neighbor-diff.sh --changed` exits 0. Paste its tables.
 3. **Other sites.** Per rule you add or change: every other caller, lowering site (direct, interface, event),
