@@ -33,6 +33,10 @@ pub struct CloseOutcome {
     /// (`take_assumed_correction`).
     assumed_edit: Option<usize>,
     assumed_corrections: u8,
+    /// A second Close runs the save once more (a TestField failure).
+    retries_save: bool,
+    /// The client's save at a close runs now (`Session::close_save_row`).
+    pub saving: bool,
     /// A `TestPage.Close()` in the modal page's handler was refused by OnQueryClosePage and closed the TestPage all the same.
     test_vetoed_in_handler: bool,
     /// A `TestPage.Close()` in the modal page's handler closed the page (no veto).
@@ -68,7 +72,8 @@ impl CloseOutcome {
     }
 
     /// The failed save wrote control `idx` last (a page type only the open probe measured).
-    pub fn note_assumed_edit(&mut self, idx: Option<usize>) {
+    pub fn note_assumed_edit(&mut self, idx: Option<usize>, retries_save: bool) {
+        self.retries_save = retries_save;
         self.assumed_edit = idx;
         self.assumed_corrections = 0;
     }
@@ -103,6 +108,7 @@ impl CloseOutcome {
         self.save_failed_at_set_value = false;
         self.save_failed_assumed = false;
         self.assumed_edit = None;
+        self.retries_save = false;
         self.assumed_corrections = 0;
     }
 
@@ -150,6 +156,11 @@ impl CloseOutcome {
     /// The save of the row failed at `TestPage.Close()`.
     pub fn save_failed(&self) -> bool {
         self.save_failed
+    }
+
+    /// A second Close runs the save once more.
+    pub fn retries_save(&self) -> bool {
+        self.retries_save
     }
 
     /// The failed save was on a page type only the open probe measured (`save_failed_at_close(true)`).
@@ -224,7 +235,7 @@ mod tests {
     fn one_correction_of_the_edited_control_is_measured() {
         let mut c = CloseOutcome::default();
         c.save_failed_at_close(true);
-        c.note_assumed_edit(Some(2));
+        c.note_assumed_edit(Some(2), false);
         assert!(!c.take_assumed_correction(1));
         assert!(c.take_assumed_correction(2));
         assert!(!c.take_assumed_correction(2));

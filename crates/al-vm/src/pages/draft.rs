@@ -261,35 +261,15 @@ impl Session {
 
     /// Whether control `idx` shows a field of the page's source table outside its primary key.
     pub(super) fn control_outside_key(&self, st: &St, idx: usize) -> bool {
-        self.field_control_in_key(st, idx) == Some(false)
-    }
-
-    /// Whether control `idx` shows a field of the page's source table in its primary key.
-    pub(super) fn control_in_key(&self, st: &St, idx: usize) -> bool {
-        self.field_control_in_key(st, idx) == Some(true)
-    }
-
-    /// Whether control `idx` shows the first field of the page's source table outside its primary key.
-    pub(super) fn control_first_outside_key(&self, st: &St, idx: usize) -> bool {
         let engine = self.engine();
         let ir::Binding::Field(pos) = page_of(&engine, st).controls[idx].binding else {
             return false;
         };
         let table = self.page_rec(st).borrow().table as usize;
-        self.first_outside_key(table) == Some(pos)
-    }
-
-    /// For a control that shows a field of the page's source table: whether the field is in the primary key.
-    fn field_control_in_key(&self, st: &St, idx: usize) -> Option<bool> {
-        let engine = self.engine();
-        let ir::Binding::Field(pos) = page_of(&engine, st).controls[idx].binding else {
-            return None;
-        };
-        let table = self.page_rec(st).borrow().table as usize;
         engine.program.objects[table]
             .table
             .as_ref()
-            .map(|t| t.keys[0].contains(&pos))
+            .is_some_and(|t| !t.keys[0].contains(&pos))
     }
 
     /// SetValue on a field outside the key of a card whose OnNewRecord inserted the new row: the page inserts the row again
@@ -716,11 +696,6 @@ impl Session {
         if cursor == Cursor::None || !dirty || !self.has_source(st) {
             return Ok(None);
         }
-        // A ConfirmationDialog and an API page save nothing of the row in the states of `no_save_action`.
-        if st.borrow().client_close_save && self.no_save_action(st).is_some() {
-            st.borrow_mut().dirty = false;
-            return Ok(None);
-        }
         if draft {
             self.xrec_of_part_line_saved_on_leave(st)?;
             return self.insert_draft(st).map(|()| None);
@@ -840,7 +815,9 @@ impl Session {
             if e.code == "DB:RecordNotFound" && !vetoed && self.typed_key_dropped_on_currpage_run(st)? {
                 return Ok(None);
             }
-            if e.code == "DB:RecordNotFound" && !vetoed {
+            // A trigger's own failed Get raises the same code while the row is stored: at a TestPage.Close() the error is the
+            // trigger's then (assumption `close-save-error-page-types`, GE_GetMissing_*).
+            if e.code == "DB:RecordNotFound" && !vetoed && !(st.borrow().close.saving && matches!(self.stored_row(&rec), Ok(Some(_)))) {
                 return unsupported(
                     "a page saves a changed row that is no longer stored (whether the client writes it is not pinned)",
                 );
@@ -1290,7 +1267,7 @@ impl Session {
             }
             _ => false,
         };
-        if st.borrow().draft && in_row && prev.is_some() && !delayed && non_key && self.no_save_action(st).is_none() {
+        if st.borrow().draft && in_row && prev.is_some() && !delayed && non_key && self.saves_nothing_at_close(st).is_none() {
             self.insert_at_second_control(st, setting_value)?;
             self.inserted_outside_view(st, idx)?;
         }

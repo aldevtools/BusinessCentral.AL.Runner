@@ -29,7 +29,7 @@ impl Session {
                 self.engine.object_facts[object].page_type_lower(),
                 "navigatepage" | "cardpart" | "listpart"
             );
-        let action = if let Some(action) = self.no_save_action(st) {
+        let action = if let Some(action) = self.saves_nothing_at_close(st) {
             action
         } else if (ok_type && (!st.borrow().modal || modal_card)) || navigate_or_part {
             "OK"
