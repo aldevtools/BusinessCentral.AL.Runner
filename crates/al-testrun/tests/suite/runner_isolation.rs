@@ -655,7 +655,7 @@ fn start_session_under_a_disabled_runner_refuses_what_no_probe_measures() {
 }
 
 // A session that fails keeps what it committed and loses its writes since its last Commit (corpus PR 2399,
-// BgSessionRollback.al BR03 to BR06, corpus PR 2405 BgSessionBoundaries.al, corpus branch p1220-probe-bg-rollback-matrix
+// BgSessionRollback.al BR03 to BR06, corpus PR 2405 BgSessionBoundaries.al, corpus PR 2471
 // BgSessionMatrix.al; assumption failed-session-rolls-back): served on BC 28 and 29 for the measured shapes (here two kinds of
 // write and two Commits) and refused, as before, for what no cell measures (a NumberSequence call, SetTaskReady and CancelTask, an error raised by TestField,
 // a Timeout).
