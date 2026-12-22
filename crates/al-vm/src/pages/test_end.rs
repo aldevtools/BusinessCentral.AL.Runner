@@ -98,7 +98,17 @@ impl Session {
         }
         let measured = {
             let s = st.borrow();
-            top_card && s.cursor == Cursor::Row && !s.draft && !s.save_failed && !s.refused
+            // A Card whose save at the first call on a part without a link failed with a TestField error, left open, does
+            // not close: the test passes (corpus PR 2213 NewHostTypedPartCallShapes.al Fail_Card_TestField_Open;
+            // assumption unlinked-part-call-save-failure-swallowed, `part_save_swallowed.rs`).
+            top_card
+                && s.cursor == Cursor::Row
+                && !s.draft
+                && !s.save_failed
+                && !s.refused
+                && s.part_save_swallowed
+                    .as_ref()
+                    .is_none_or(|p| p.kind != SwallowedSave::TestField)
         };
         if measured
             && self.has_source(st)
