@@ -524,6 +524,11 @@ pub(crate) enum CopyPlace {
 }
 
 impl WriteCall {
+    /// An `Insert` statement, not a row of a set operation.
+    fn single_insert(&self) -> bool {
+        self.kind == CallKind::Insert && matches!(self.scope, CallScope::Statement)
+    }
+
     /// Notes that the call writes its row now (`written`).
     pub(crate) fn writes(&self) {
         self.written.set(true);
@@ -1427,11 +1432,7 @@ impl Session {
     fn integration_subscriber_runs(&self, call: &WriteCall, rc: &Rec) -> bool {
         let n = self.frames.len();
         let table = rc.borrow().table as usize;
-        let single_insert = (
-            call.kind == CallKind::Insert,
-            matches!(call.scope, CallScope::Statement),
-        ) == (true, true);
-        if n < 3 || n - 3 < call.depth || !single_insert || rc.borrow().temporary {
+        if n < 3 || n - 3 < call.depth || !call.single_insert() || rc.borrow().temporary {
             return false;
         }
         let objects = &self.engine.program.objects;
@@ -1716,9 +1717,7 @@ impl Session {
                 }
                 _ => false,
             };
-            let asked = call.kind == CallKind::Insert
-                && matches!(call.scope, CallScope::Statement)
-                && method.is_some_and(super::asks_about_record_only);
+            let asked = call.single_insert() && method.is_some_and(super::asks_about_record_only);
             if cell_act {
                 call.cell_touched.set(true);
             } else if !asked {
