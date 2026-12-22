@@ -4,6 +4,9 @@ codeunit 51318 "N26 Tests"
 {
     Subtype = Test;
 
+    var
+        ModalAnswer: Text;
+
     // PR 2204 OpenEdit_RoHost Cells.Plain No
     [Test]
     procedure RoHost_ListPart_Plain_OpenEdit()
@@ -252,6 +255,49 @@ codeunit 51318 "N26 Tests"
         if Format(P.Cells.Plain.Editable()) <> 'No' then
             Error('RoCodeHost_ListPart_Plain: Editable() is %1, expected No', Format(P.Cells.Plain.Editable()));
         P.Close();
+    end;
+
+    // no row limit: the part's row is not a deciding fact (PR 2204 first, second and empty)
+    [Test]
+    procedure RoHost_ListPart_Plain_ThirdRow()
+    var
+        P: TestPage "N26 RO Host";
+    begin
+        Initialize();
+        AddThirdLine();
+        P.OpenEdit();
+        P.Cells.Next();
+        P.Cells.Next();
+        if Format(P.Cells.Plain.Editable()) <> 'No' then
+            Error('RoHost_ListPart_Plain_ThirdRow: Editable() is %1, expected No', Format(P.Cells.Plain.Editable()));
+        P.Close();
+    end;
+
+    // PR 2204 RunModal_RoHost Cells.Plain No
+    [Test]
+    [HandlerFunctions('RunModalHandler')]
+    procedure RoHost_ListPart_Plain_RunModal()
+    begin
+        Initialize();
+        Page.RunModal(Page::"N26 RO Host");
+        if ModalAnswer <> 'No' then
+            Error('RoHost_ListPart_Plain_RunModal: Editable() is %1, expected No', ModalAnswer);
+    end;
+
+    [ModalPageHandler]
+    procedure RunModalHandler(var P: TestPage "N26 RO Host")
+    begin
+        ModalAnswer := Format(P.Cells.Plain.Editable());
+    end;
+
+    local procedure AddThirdLine()
+    var
+        Line: Record "N26 Line";
+    begin
+        Line."No." := 'C3';
+        Line.Qty := 3;
+        Line.Head := 'H1';
+        Line.Insert();
     end;
 
     local procedure Initialize()
@@ -605,6 +651,124 @@ codeunit 51319 "N26 Kept Tests"
     procedure LookupHandler(var P: TestPage "N26 RO Host")
     begin
         LookupAnswer := Format(P.Cells.Plain.Editable());
+    end;
+
+    // measured, pinned rule: a part control that says Editable = false (part_field_gate, no flag)
+    [Test]
+    procedure RoHost_PartControlEdOff_Plain()
+    var
+        P: TestPage "N26 RO Host";
+    begin
+        Initialize();
+        P.OpenEdit();
+        if Format(P.EdOffCells.Plain.Editable()) <> 'No' then
+            Error('RoHost_PartControlEdOff_Plain: Editable() is %1, expected No', Format(P.EdOffCells.Plain.Editable()));
+        P.Close();
+    end;
+
+    // not measured: Run of a Page variable caught by Trap (main answers Yes)
+    [Test]
+    procedure RoHost_ListPart_Plain_VarRunTrap()
+    var
+        P: TestPage "N26 RO Host";
+        Host: Page "N26 RO Host";
+    begin
+        Initialize();
+        P.Trap();
+        Host.Run();
+        if Format(P.Cells.Plain.Editable()) <> 'Yes' then
+            Error('RoHost_ListPart_Plain_VarRunTrap: Editable() is %1, expected Yes', Format(P.Cells.Plain.Editable()));
+        P.Close();
+    end;
+
+    // not measured: the View action after OpenEdit (main answers Yes)
+    [Test]
+    procedure RoHost_ListPart_Plain_ViewAction()
+    var
+        P: TestPage "N26 RO Host";
+    begin
+        Initialize();
+        P.OpenEdit();
+        P.View().Invoke();
+        if Format(P.Cells.Plain.Editable()) <> 'Yes' then
+            Error('RoHost_ListPart_Plain_ViewAction: Editable() is %1, expected Yes', Format(P.Cells.Plain.Editable()));
+        P.Close();
+    end;
+
+    // not measured: static Page.Run answered by a PageHandler (main answers Yes)
+    [Test]
+    [HandlerFunctions('PageRunHandler')]
+    procedure RoHost_ListPart_Plain_PageHandler()
+    var
+        Line: Record "N26 Line";
+    begin
+        Initialize();
+        Page.Run(Page::"N26 RO Host");
+        if LookupAnswer <> 'Yes' then
+            Error('RoHost_ListPart_Plain_PageHandler: Editable() is %1, expected Yes', LookupAnswer);
+    end;
+
+    // not measured: Run of a Page variable without Trap (main answers Yes)
+    [Test]
+    [HandlerFunctions('PageRunHandler')]
+    procedure RoHost_ListPart_Plain_VarRunHandler()
+    var
+        Host: Page "N26 RO Host";
+    begin
+        Initialize();
+        Host.Run();
+        if LookupAnswer <> 'Yes' then
+            Error('RoHost_ListPart_Plain_VarRunHandler: Editable() is %1, expected Yes', LookupAnswer);
+    end;
+
+    // not measured: a host over a table that stands on no row (main answers Yes)
+    [Test]
+    procedure RoRowHost_NoRow()
+    var
+        R: TestPage "N26 RO Row Host";
+    begin
+        Initialize();
+        DeleteHeads();
+        R.OpenEdit();
+        if Format(R.Cells.Plain.Editable()) <> 'Yes' then
+            Error('RoRowHost_NoRow: Editable() is %1, expected Yes', Format(R.Cells.Plain.Editable()));
+        R.Close();
+    end;
+
+    // not measured: a host after Next() (main answers Yes)
+    [Test]
+    procedure RoRowHost_AfterNext()
+    var
+        R: TestPage "N26 RO Row Host";
+    begin
+        Initialize();
+        AddSecondHead();
+        R.OpenEdit();
+        R.Next();
+        if Format(R.Cells.Plain.Editable()) <> 'Yes' then
+            Error('RoRowHost_AfterNext: Editable() is %1, expected Yes', Format(R.Cells.Plain.Editable()));
+        R.Close();
+    end;
+
+    [PageHandler]
+    procedure PageRunHandler(var P: TestPage "N26 RO Host")
+    begin
+        LookupAnswer := Format(P.Cells.Plain.Editable());
+    end;
+
+    local procedure DeleteHeads()
+    var
+        Head: Record "N26 Head";
+    begin
+        Head.DeleteAll();
+    end;
+
+    local procedure AddSecondHead()
+    var
+        Head: Record "N26 Head";
+    begin
+        Head."No." := 'H2';
+        Head.Insert();
     end;
 
     local procedure Initialize()

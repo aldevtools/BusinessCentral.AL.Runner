@@ -12,35 +12,46 @@
 //!   `PlainOwnOn`, `Cell1` in every `*Ro*` test);
 //! - the host: a Card that is no part, not in lookup mode, without a source table (`*_RoHost*`) or over a table
 //!   (`*_RoSrcHost`), with no page property but PageType, SourceTable, Editable, ApplicationArea and UsageCategory;
-//! - the route: OpenEdit, OpenView (`OpenEdit_RoHost`, `OpenView_RoHost`), OpenNew (`OpenNew_RoSrcHost`), TestPage.Trap
-//!   with Page.Run (`PageRun_RoHost`), Page.RunModal with a handler (`RunModal_RoHost`);
+//! - the route (`host_route_measured`): the test's OpenEdit or OpenView (`OpenEdit_RoHost`, `OpenView_RoHost`), its
+//!   OpenNew over a table (`OpenNew_RoSrcHost`), TestPage.Trap with the static `Page.Run(Id)` (`PageRun_RoHost`), the
+//!   static `Page.RunModal(Id)` with a handler (`RunModal_RoHost`), still as opened;
+//! - the host's record (`host_record_measured`): a host over a table stands on a row (OpenNew: its new record) and the
+//!   test moved it by no call;
 //! - the part: a ListPart or a CardPart that is not in lookup mode (`Cells`, `CardCells`), also one that says
 //!   `Editable = true` or `Editable = false` (`EdCells`, `RoCells`), with no page property but PageType, SourceTable,
 //!   `InsertAllowed = false`, `DeleteAllowed = false`, Editable, ApplicationArea and UsageCategory;
 //! - the part control (`PART_CONTROL_PROPS`): no property, `Editable = true` (`CellsEdOn`), ApplicationArea All, a
 //!   Caption, `UpdatePropagation = Both`, a SubPageLink, Visible, Enabled and Editable from a variable that is true,
-//!   `Enabled = false`, `Editable = false` (`*_RoPropHost`: `AaCells`, `CapCells`, `UpdCells`, `Linked`, `VisCells`,
-//!   `EnVarCells`, `EdVarCells`, `EnOffCells`, `EdOffCells`); directly in a content area, in a group with no property
+//!   `Enabled = false` (`*_RoPropHost`: `AaCells`, `CapCells`, `UpdCells`, `Linked`, `VisCells`, `EnVarCells`,
+//!   `EdVarCells`, `EnOffCells`); directly in a content area, in a group with no property
 //!   (`GrpCells`) or in `area(FactBoxes)` (`FbCells`);
 //! - the field control (`FIELD_CONTROL_PROPS`, the `Props` part): no property, `Editable = true`, `Enabled = false`,
 //!   Editable, Enabled and Visible from a variable that is true, a ToolTip, a Caption, ApplicationArea All; in a repeater
 //!   or group with no property;
 //! - page code (`editable_code_measured`): no `CurrPage.Editable` assignment in host or part, or `CurrPage.Editable(true)`
 //!   once in OnOpenPage of the part (`CodeCells`) or of the host (`*_RoCodeHost`);
-//! - the rows: one row, an empty table (`*_RoHost_Empty`), the part's second row after Next() (`OpenEdit_RoHost_PartNext`).
+//! - the part's rows: any row or an empty table. Its row is not a deciding fact: the first, the second after Next()
+//!   (`OpenEdit_RoHost_PartNext`) and an empty table (`*_RoHost_Empty`) read the same.
 //!
 //! A host made read-only another way is not this rule: OnOpenPage's `CurrPage.Editable(false)` leaves the part's page
 //! variables Yes (`OpenEdit_LockedHost`), and so does the test's OpenView (`OpenView_Host`, `OpenView_SrcHost`).
 //!
-//! Not served (main's path), as no cell measures them under a read-only host: a Document or ListPlus host (measured only
+//! A part control that says the literal `Editable = false` is `part_field_gate`'s, which answers it on its pin
+//! (corpus:"LT PnG Part Rows"/ReadOnlyPartSetValue `ro-descr-editable`), so the pass stays clean.
+//!
+//! Not served (main's path), as no cell measures them under a read-only host: a PageHandler, a Page variable's Run, the
+//! Edit or View action, a host on no row or moved by the test, a Document or ListPlus host (measured only
 //! over a table, by OpenEdit and OpenView, with a linked part: `*_RoDocHost`, `*_RoPlusHost`), a part of a part, a page
 //! extension of host or part, a control bound to another expression, any other property or value of the pages, the part
 //! control, the field control or a group around them (a literal Visible, a property expression that is false, a
 //! SubPageView, a Provider), and `CurrPage.Editable` assigned in OnInit, in a part's OnInit, twice, to false in the part's
 //! OnOpenPage, or after the open (a row trigger, an action).
 
+use super::page_run_close::PageRunCall;
+use super::pinned_shape::TestCall;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::page_op::PageMethod;
 
 /// A property value a cell measured: any literal, one literal (case ignored), or an expression that comes out true.
 #[derive(Clone, Copy)]
@@ -60,7 +71,6 @@ const PART_CONTROL_PROPS: &[(&str, Measured)] = &[
     ("enabled", Measured::Lit("false")),
     ("enabled", Measured::ExprTrue),
     ("editable", Measured::Lit("true")),
-    ("editable", Measured::Lit("false")),
     ("editable", Measured::ExprTrue),
 ];
 
@@ -112,7 +122,10 @@ impl Session {
         else {
             return Ok(false);
         };
-        if !self.says_editable_false(&host) || !self.read_only_host_part_shape(&host, part, st, idx) {
+        if !self.says_editable_false(&host)
+            || !self.host_record_measured(&host)
+            || !self.read_only_host_part_shape(&host, part, st, idx)
+        {
             return Ok(false);
         }
         // A field of Rec or a page variable, or an element of a page array of a type probe corpus PR 2144 measured as its
@@ -148,7 +161,7 @@ impl Session {
         control.kind == ir::ControlKind::Field
             && link_measured
             && h.host.is_none()
-            && !h.lookup
+            && host_route_measured(&h)
             && !s.lookup
             && facts[h.object as usize].page_type_lower() == "card"
             && matches!(facts[s.object as usize].page_type_lower(), "listpart" | "cardpart")
@@ -159,6 +172,23 @@ impl Session {
             && page_props_present(&engine, s.object as usize, PART_PAGE_REQUIRED)
             && !self.page_extended(h.object as usize)
             && !self.page_extended(s.object as usize)
+    }
+
+    /// The host stands as the cells had it: a host over a table on a row (the test's OpenNew: its new record), and the
+    /// test moved it by no call (each cell's calls on the host are reads of its controls).
+    fn host_record_measured(&self, host: &St) -> bool {
+        let over_table = self.has_source(host);
+        let h = host.borrow();
+        let stands = !over_table || h.test_open_new() || h.cursor == Cursor::Row;
+        stands
+            && !h.test_calls_overflow
+            && h.test_calls.iter().all(|c| {
+                matches!(
+                    c,
+                    TestCall::Read | TestCall::Other(PageMethod::Value | PageMethod::Editable)
+                )
+            })
+            && (!h.test_open_new() || over_table)
     }
 
     /// Control `idx` of page `st` has only the properties `measured` lists, each with a measured value, and every group or
@@ -207,6 +237,17 @@ impl Session {
         }
         Ok(true)
     }
+}
+
+/// The host is open on a route a cell has (see the module header), still as it opened.
+fn host_route_measured(h: &PageState) -> bool {
+    let trapped_run = h.caught_by_trap && !h.modal && h.trapped_run == Some(PageRunCall::StaticWithoutRecord);
+    h.still_as_opened()
+        && (h.test_open_edit()
+            || h.test_open_view()
+            || h.test_open_new()
+            || trapped_run
+            || h.static_modal_without_record())
 }
 
 /// Page code assigned `CurrPage.Editable` only as the cells measured: never, or once, to true, in OnOpenPage (`CodeCells`,

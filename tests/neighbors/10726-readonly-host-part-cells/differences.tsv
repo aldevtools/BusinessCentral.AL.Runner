@@ -18,3 +18,5 @@ N26 Tests::RoHost_ReadOnlyPart_Plain	ASSUMED read-only-host-controls (probe corp
 N26 Tests::RoHost_PartCodeEditable_Plain	ASSUMED read-only-host-controls (probe corpus PR 2204 OpenEdit_RoPropHost CodeCells.Plain)
 N26 Tests::RoHost_ListPart_FieldEnOff	ASSUMED read-only-host-controls (probe corpus PR 2204 OpenEdit_RoPropHost Props.PlainEnOff)
 N26 Tests::RoCodeHost_ListPart_Plain	ASSUMED read-only-host-controls (probe corpus PR 2204 OpenEdit_RoCodeHost Cells.Plain)
+N26 Tests::RoHost_ListPart_Plain_ThirdRow	ASSUMED read-only-host-controls (probe corpus PR 2204 OpenEdit_RoHost_PartNext Cells.Plain)
+N26 Tests::RoHost_ListPart_Plain_RunModal	ASSUMED read-only-host-controls (probe corpus PR 2204 RunModal_RoHost Cells.Plain)

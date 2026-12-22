@@ -205,6 +205,7 @@ page 51307 "N26 RO Host"
             part(EdVarCells; "N26 Cells") { Editable = HostTrue; }
             part(RoCells; "N26 RO Cells") { }
             part(CodeCells; "N26 Code Cells") { }
+            part(EdOffCells; "N26 Cells") { Editable = false; }
             group(Inner) {
                 part(GrpCells; "N26 Cells") { }
             }
@@ -519,4 +520,12 @@ page 51326 "N26 RO Init Host"
     Editable = false;
     layout { area(Content) { part(Cells; "N26 Cells") { } } }
     trigger OnInit() begin CurrPage.Editable(true); end;
+}
+
+page 51331 "N26 RO Row Host"
+{
+    PageType = Card;
+    SourceTable = "N26 Head";
+    Editable = false;
+    layout { area(Content) { part(Cells; "N26 Cells") { } } }
 }
