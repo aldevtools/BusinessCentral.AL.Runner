@@ -3,8 +3,8 @@
 //! Web, Default and Windows (corpus PR 2365, `GetUrlRecordStates.al`; corpus PR 2098, `GetUrlPageRecordClients.al`, assumption
 //! `geturl-page-record-five-arguments`). BC does not look the object up: a Page with any positive id gives the address, whether
 //! a page of that id exists or not (`GUPGetUrlPageRecord.Codeunit.al:506`, `:519`, `:532`, corpus PR 2098), and the ids 99999,
-//! 2147483647 and -5 of every object type answer as an id that exists (probe cells M1, `GetUrlMissingIdsAndStates.al` of the
-//! probe branch on corpus PR 2365, local corpus commit d65e697d0, not pushed while corpus pushes are on hold).
+//! 2147483647 and -5 of every object type answer as an id that exists (probe cells M1, corpus PR 2365,
+//! `GetUrlMissingIdsAndStates.al`).
 
 use super::member;
 use crate::Session;

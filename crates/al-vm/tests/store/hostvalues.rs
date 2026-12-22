@@ -1104,7 +1104,7 @@ fn secret_str_subst_no_takes_a_text_variable() {
 }
 
 // corpus:"LT T GetUrl Tests"/GetUrl_Web_ReportQueryCodeunitWithRecord GetUrl_Web_ReportQueryCodeunitWithRecord: a report, a query or a codeunit
-// with a record and UseFilters false has no address, the empty text. A query with UseFilters true is empty too: probe cells M1 (Query, every id, forms 5, false and true; corpus PR 2365 GetUrlMissingIdsAndStates.al `RecordFormsId99999`, local corpus commit d65e697d0), assumption `geturl-page-record-five-arguments`.
+// with a record and UseFilters false has no address, the empty text. A query with UseFilters true is empty too: probe cells M1 (Query, every id, forms 5, false and true; corpus PR 2365 GetUrlMissingIdsAndStates.al `RecordFormsId99999`), assumption `geturl-page-record-five-arguments`.
 #[test]
 fn geturl_of_report_query_or_codeunit_with_a_record_is_empty_and_a_query_with_filters_is_empty_too() {
     for obj in ["Report, 6", "Query, 9150", "Codeunit, 80"] {
