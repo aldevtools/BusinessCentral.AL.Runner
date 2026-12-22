@@ -171,7 +171,8 @@ check them. The review then takes fewer rounds.
 5. **Run the local checks.** With a release build (`cargo build --release`):
    - `./target/release/al-test-cli --root . --baseline-diff --bc-version 29` (plus a version your change depends
      on): no regressions and no cases without an outcome. Then `--prune-not-passing --bc-version 29` and commit
-     the deleted lines. CI runs BC 27, 28 and 29.
+     the deleted lines. CI runs BC 27, 28 and 29. A red BC 27 or 28 job that reports only stale lines is expected:
+     we prune them when we merge.
    - `bash tools/neighbor-diff.sh --changed` exits 0. For a change that depends on the BC version, add
      `--bc-version N` for each version concerned and paste those tables.
    - `cargo test -p <crate>` and `cargo clippy -p <crate> -- -D warnings` for each crate you changed and

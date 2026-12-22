@@ -59,13 +59,17 @@ struct FactBox {
 }
 
 impl Session {
-    /// `Editable()` of field `read` of a part, where an owner says more than the field: the FactBoxes area first, then the
-    /// part control (`part_field_gate`). `None`: the field answers by itself.
+    /// `Editable()` of field `read` of a part, where an owner says more than the field: the FactBoxes area first, then a
+    /// host Card that says `Editable = false` (`read_only_host_part`), then the part control (`part_field_gate`). `None`:
+    /// the field answers by itself.
     pub(super) fn part_field_editable(&mut self, st: &St, read: usize) -> Result<Option<bool>, Signal> {
-        match self.factbox_field_editable(st, read) {
-            Some(b) => Ok(Some(b)),
-            None => self.part_field_gate(st, read, true),
+        if let Some(b) = self.factbox_field_editable(st, read) {
+            return Ok(Some(b));
         }
+        if self.read_only_host_part_field(st, read)? {
+            return Ok(Some(false));
+        }
+        self.part_field_gate(st, read, true)
     }
 
     /// What the FactBoxes area says about `Editable()` of control `read` of part `st`: `Some(false)` where the module header's

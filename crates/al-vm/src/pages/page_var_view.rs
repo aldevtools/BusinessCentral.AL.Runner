@@ -102,6 +102,7 @@ impl Session {
         let r = rec.borrow();
         let mut d = dst.borrow_mut();
         d.filters = r.filters.clone();
+        d.filter_generation.bump();
         d.marks = r.marks.clone();
         d.marked_only = true;
         Ok(true)
@@ -335,7 +336,9 @@ impl Session {
             && dst.borrow().marks.is_empty()
             && !dst.borrow().marked_only
         {
-            dst.borrow_mut().filters = page_filters;
+            let mut d = dst.borrow_mut();
+            d.filters = page_filters;
+            d.filter_generation.bump();
             return Ok(true);
         }
         Ok(false)
