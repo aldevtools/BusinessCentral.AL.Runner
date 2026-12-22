@@ -282,12 +282,6 @@ impl Stored {
                 return full(format!("install code changed: {}", o.display()), names);
             }
         }
-        if !changed.is_empty() && self.codeunits.iter().any(|c| c.dotnet) {
-            return full(
-                "a test reached a DotNet value, whose state the trace does not follow".into(),
-                names,
-            );
-        }
         // What a change reaches: the changed objects, and the objects that refer to one (their lowering reads the
         // declarations of what they refer to).
         let changed_keys: BTreeSet<String> = changed.iter().map(|(b, n)| n.or(*b).expect("one side").key()).collect();
@@ -321,6 +315,8 @@ impl Stored {
             };
             let refused = s.tests.iter().any(|(_, o)| matches!(o, Outcome::NotRun(_)));
             let selected = s.ended == Ended::Cut
+                // The trace does not follow .NET state, so nothing shows that a change leaves such a codeunit alone.
+                || s.dotnet
                 || refused
                 || (current.include_failing && s.failing())
                 || stubbed.contains(cu)

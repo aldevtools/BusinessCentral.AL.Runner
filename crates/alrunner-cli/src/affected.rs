@@ -422,7 +422,7 @@ mod tests {
     use super::*;
 
     /// A change of a dependency app is a full run (ADR-050 decision 7): the header differs when its version or its
-    /// content does. `Session::note_dotnet` rests on this.
+    /// content does. The .NET marks of the stored result are trusted only on this.
     #[test]
     fn a_dependency_apps_version_and_content_are_in_the_environment() {
         let of = |version: &str, text: &str| {

@@ -17,7 +17,7 @@ name: CI
 #   release-tests-harness         `corpus_harness` (runs the finished `al-test-cli` over the whole corpus), except one test
 #   release-tests-threads-and-misc  that one test, `corpus_resolve_deps`, `platform_tables`, `must_not_compile`, the network
 #                                 tests and the perf budgets (the last nightly)
-#   release-tests-affected        the affected selection differential in three parts (nightly set only)
+#   release-tests-affected        the affected selection differential in parts, 3 by default (nightly set only)
 #   release-tests                 the gate of the check `release-tests`
 #   neighbors                     the neighbor rule and the neighbor apps a pull request adds (owner decision 2026-11-21, below)
 #
@@ -102,6 +102,15 @@ on:
   schedule:
     - cron: "17 0 * * *"
   workflow_dispatch:
+    inputs:
+      affected_diff_edits:
+        description: 'Affected selection differential: number of routine edits'
+        type: number
+        default: 8
+      affected_diff_parts:
+        description: 'Affected selection differential: number of jobs that share the edits'
+        type: number
+        default: 3
   # release-tag.yml runs the same checks before it builds a numbered alpha, the nightly set included. A called
   # workflow sees the caller's event name, so the input (always true when called) is how it knows.
   workflow_call:
@@ -1036,18 +1045,36 @@ jobs:
 
   # ADR-050 decision 12: edits of the corpus app; per edit the --affected selection plus the stored outcomes of the
   # skipped codeunits must equal a full run. A run of the corpus app with the Microsoft apps takes about 65 s and 10 GB,
-  # and a narrowed edit needs two, so the edits are split over three jobs: each runs the unedited app and every third edit.
+  # and a narrowed edit needs two, so the edits are split over n jobs (3 by default): each runs the unedited app and
+  # every n-th edit. A manual run can raise the routine edits (8) and the jobs: `affected_diff_edits`, `affected_diff_parts`.
   # Runner time is scarce: the differential is in the nightly set (owner, 2026-11-04). The `if` repeats NIGHTLY_SET,
   # which a job's `if` cannot read.
+  # The matrix of the differential: a job's matrix cannot count, so the part numbers come from here.
+  affected-parts:
+    name: affected selection differential parts
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || inputs.release_check == true
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.parts.outputs.list }}
+      count: ${{ steps.parts.outputs.count }}
+    steps:
+      - id: parts
+        env:
+          PARTS: ${{ inputs.affected_diff_parts || 3 }}
+        run: |
+          [[ "$PARTS" =~ ^[1-9][0-9]?$ ]] || { echo "::error::affected_diff_parts is a number from 1 to 99, not $PARTS"; exit 1; }
+          echo "count=$PARTS" >> "$GITHUB_OUTPUT"
+          echo "list=[$(seq -s, 1 "$PARTS")]" >> "$GITHUB_OUTPUT"
+
   release-tests-affected:
     name: release tests, affected selection differential
-    needs: [merge-check, docs-check, release-tests-paths]
+    needs: [merge-check, docs-check, release-tests-paths, affected-parts]
     if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || inputs.release_check == true) && needs.merge-check.outputs.skip != 'true' && needs.docs-check.outputs.docs_only != 'true' && needs.release-tests-paths.outputs.run != 'false' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: ${{ fromJSON(needs.affected-parts.outputs.list) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -1059,7 +1086,8 @@ jobs:
         uses: ./.github/actions/bc-artifacts
       - name: Affected selection differential
         env:
-          AL_AFFECTED_DIFF_PART: ${{ matrix.part }}/3
+          AL_AFFECTED_DIFF_PART: ${{ matrix.part }}/${{ needs.affected-parts.outputs.count }}
+          AL_AFFECTED_DIFF_EDITS: ${{ inputs.affected_diff_edits || 8 }}
         run: |
           cargo test --release --no-fail-fast \
             -p al-test-cli --test affected_differential \

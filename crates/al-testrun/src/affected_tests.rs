@@ -258,12 +258,42 @@ fn changed_install_code_is_a_full_run() {
 }
 
 #[test]
-fn a_change_after_a_dotnet_run_is_a_full_run() {
+fn a_codeunit_that_reached_dotnet_runs_in_every_narrowed_run() {
     let (mut stored, mut now) = base();
     stored.codeunits[1].dotnet = true;
-    assert_eq!(select(&stored, &now).full, None, "no change: nothing to vouch for");
-    set_hash(&mut now, 50001, "t1'");
-    assert!(select(&stored, &now).full.is_some());
+    let s = select(&stored, &now);
+    assert_eq!((s.full.clone(), ran(&s)), (None, vec![60001]), "no change");
+    set_hash(&mut now, 50000, "c0'");
+    let s = select(&stored, &now);
+    assert_eq!((s.full.clone(), ran(&s)), (None, vec![60000, 60001]), "a change it does not reach");
+}
+
+/// Its old record says nothing of .NET, and nothing it entered or touched changed: its own code did.
+#[test]
+fn a_codeunit_whose_own_code_changed_runs_though_it_never_reached_dotnet() {
+    let (mut stored, mut now) = base();
+    stored.codeunits[1].dotnet = false;
+    stored.codeunits[1].entered.clear();
+    stored.codeunits[1].keys.clear();
+    set_hash(&mut now, 60001, "x1'");
+    assert_eq!(ran(&select(&stored, &now)), vec![60001]);
+}
+
+/// ADR-050 decision 6: the .NET marks are trusted only from the same runner build and the same dependency apps.
+#[test]
+fn dotnet_marks_of_another_runner_build_or_dependency_are_not_used() {
+    let (mut stored, now) = base();
+    stored.codeunits[1].dotnet = true;
+    for change in [
+        (|h: &mut Header| h.runtime = "build-0".into()) as fn(&mut Header),
+        |h| h.environment[0] = "base 26.0.0.0 h0".into(),
+    ] {
+        let mut old = stored.clone();
+        change(&mut old.header);
+        let s = select(&old, &now);
+        assert!(s.full.is_some(), "{s:?}");
+        assert_eq!(s.run.len(), 3);
+    }
 }
 
 #[test]

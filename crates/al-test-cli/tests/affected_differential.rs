@@ -12,9 +12,8 @@
 //! (default 8). `AL_AFFECTED_DIFF_PART=i/n` takes every n-th edit, so n CI jobs cover them all. The corpus test runs
 //! in release only (`--ignored`); the small test next to it checks that the harness finds a miss.
 //!
-//! A codeunit that reaches .NET makes every later change a full run (ADR-050 decision 6, `affected_tests.rs`), which
-//! would leave nothing to compare. Such codeunits are left out of the stored result, so they run as new ones, and they
-//! must stay a minority.
+//! A codeunit that reached .NET is selected in every narrowed run (ADR-050 decision 4), so it is only checked for the
+//! narrowed run's own result. Such codeunits must stay a minority.
 
 use al_sema::workspace::AppSource;
 use al_test_cli::deps::{self, Dependencies};
@@ -314,10 +313,9 @@ fn differential(a: &Apps, edits: &[Edit], rule: Arc<Rule>) -> Found {
     }));
     let first = run(a, a.apps.clone(), Some(record));
     let objects = seen.lock().unwrap().take().expect("the narrow callback ran");
-    let mut stored = stored_of(&first, objects, &ids);
+    let stored = stored_of(&first, objects, &ids);
     let recorded = stored.codeunits.len();
-    stored.codeunits.retain(|c| !c.dotnet);
-    let dotnet = recorded - stored.codeunits.len();
+    let dotnet = stored.codeunits.iter().filter(|c| c.dotnet).count();
     let stored = Arc::new(stored);
     let base = outcomes(&first, &ids);
     let again = outcomes(&run(a, a.apps.clone(), None), &ids);

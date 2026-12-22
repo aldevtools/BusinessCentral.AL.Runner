@@ -105,6 +105,22 @@ from v2, where the command line needs `--watch`.
      changed;
    - the codeunit is new, was not recorded, or its last run ended in a time limit, a panic, a cancel or a refusal;
    - with `includeFailing`, a test of it did not pass last time.
+   - a test of it reached .NET in the stored run.
+
+   **.NET (supervisor, 2026-12-22).** The trace does not follow .NET state, so a codeunit that reached a `DotNet`
+   value or a .NET static is selected in every narrowed run. It does not force a full run.
+   - Code the platform starts by itself does not count as a test reaching .NET, when only dependency-app routines are
+     on that part of the call stack. The platform starts the install baseline with `Company-Initialize`, the test
+     session's company open, and the `GetDatabaseTableTriggerSetup` ask of a table's first write. The Microsoft apps
+     call .NET there, so without this rule every codeunit of an app with `application` counts. A workspace routine
+     anywhere on that part of the stack counts.
+   - The record must come from the same runner build and the same dependency apps. A missing record runs its
+     codeunit; another build, BC version or dependency app is a full run (decisions 7 and 10). A dependency app's own
+     code therefore cannot change under a stored record.
+   - A codeunit whose own code changed is selected whatever its record says.
+   - **Known gap.** A codeunit that sees .NET state without calling .NET itself is not marked, and a change can skip
+     it wrongly. The nightly differential (decision 12) is what catches this. When it reports such a miss,
+     `--affected` goes back to a full run after any .NET codeunit until the miss is understood.
 5. **Widening.** Always the whole test codeunit, whatever the isolation: test codeunit globals live across its tests
    in BC, and one rule is easier to trust than v2's three. With isolation disabled, the whole app.
 6. **Full run** (`forcedFull: true` and a `reason`, the reasons named like v2's):
@@ -115,20 +131,13 @@ from v2, where the command line needs `--watch`.
    - an install codeunit or an "Extension Triggers" subscriber changed (the install baseline, ADR-046);
    - a changed object of a kind the trace does not cover: interface, permission set, query, xmlport, profile,
      report layout, control add-in, entitlement, and anything else not listed in decision 4;
-   - a test reached a `DotNet` value or a .NET static in the stored run (state the trace does not key); A .NET call of code that no test's own code started
-     (the install baseline with `Company-Initialize`, the test session's company open, and the
-     `GetDatabaseTableTriggerSetup` ask of a table's first write) with only dependency-app routines on that part of the
-     call stack does not count: its code is the dependency's, a change of a
-     dependency app is a full run (decision 7), and the rows it reads are tracked. Without this, that code
-     of System Application and Base Application marks every codeunit, and every run of an app with `application` is
-     full. A workspace routine anywhere on the stack counts;
    - the compile failed (nothing runs; the stored result is kept).
 7. **Environment (owner, 2026-10-21).** A changed dependency set, BC version, country or dependency app always
    forces a full run. AL Runner does not diff dependency apps object by object as v2 does. So
    `--strict-environment` and `strictEnvironment` are accepted and change nothing; the help and the migration guide
    say that the strict behavior is always on.
    The environment holds the id, version and content hash of every dependency app the run loaded, so a new version
-   or new content (symbols included) of any of them is a full run; decision 6's company-open rule rests on this.
+   or new content (symbols included) of any of them is a full run; the .NET rule of decision 4 rests on this.
 8. **With `--tdd`.** Allowed. Stubs (ADR-051) live in the workspace IR, so a change that adds the real procedure
    changes the objects that called the stub. On top of decision 4, every codeunit with a stubbed test runs on every
    run: those tests are the ones being written.
@@ -236,8 +245,8 @@ The differential test is `crates/al-test-cli/tests/affected_differential.rs`: a 
 (an `Error` call at the start of the body, a changed integer literal, a statement that changes nothing when it runs, a
 blank line above the object; `AL_AFFECTED_DIFF_EDITS`, default 8) and a blank line above the first object of each
 kind, over the corpus app with the Microsoft apps it needs, in CI's nightly set, split into three jobs
-(`AL_AFFECTED_DIFF_PART`). Test codeunits that reach .NET are left out of the stored result, so they run on every
-edit; they must stay a minority. Per edit it runs the narrowed run and the
+(`AL_AFFECTED_DIFF_PART`; a manual run can set the number of routine edits and of jobs). The narrowed run selects with the product's rule, the .NET codeunits included; those
+must stay a minority. Per edit it runs the narrowed run and the
 full run, and compares the selected codeunits with the narrowed run and the skipped ones with their stored outcomes.
 Tests whose outcome differs between two runs of the unedited app are not compared and are counted. A small app test
 checks that the harness reports a miss for a rule that runs nothing. The Microsoft test app with the Base Application
