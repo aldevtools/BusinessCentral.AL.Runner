@@ -1907,6 +1907,10 @@ fn geturl_writes_a_host_as_the_tier_does() {
         ("1.2.3.4.", "1.2.3.4."),
         ("_a.test", "_a.test"),
         ("loopback", "localhost"),
+        ("a.a.-a", ""),
+        ("XN--nxasmq6b.test", "xn--nxasmq6b.test"),
+        ("-a.xn--a", "-a.xn--a"),
+        ("xn--a.test", "xn--a.test"),
         (short.as_str(), short.as_str()),
         (dns.as_str(), dns.as_str()),
         (long.as_str(), ""),
@@ -2234,8 +2238,8 @@ fn geturl_with_a_host_with_an_empty_label_follows_the_cells() {
     }
 }
 
-// Bounds probe (corpus PR 2402): a label is served as written up to 256 characters and is the empty text from 257;
-// a host has no limit up to the measured 4000; no octet bound; IPv4 shorthands are written as the dotted quad.
+// Bounds probe (corpus PR 2402): hosts of one label of 256 characters and of labels of 63 up to 4000 are written as they are;
+// no octet bound; IPv4 shorthands are written as the dotted quad. Which other hosts have an address: `address.rs`, `host_shape`.
 #[test]
 fn geturl_with_host_bounds_and_ipv4_shorthands_follows_the_cells() {
     let label = |n: usize| "a".repeat(n);

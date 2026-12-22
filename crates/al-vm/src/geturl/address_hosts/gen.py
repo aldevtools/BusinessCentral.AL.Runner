@@ -28,5 +28,21 @@ for k in (1, 3, 4, 8, 31, 62):
 # the 256 characters of a name that is no DNS name
 for total in (255, 256, 257):
     hosts += ["{a*64}.{a*%d}" % (total - 65), "-a.{a*63}.{a*63}.{a*63}.{a*%d}" % (total - 195), "{a*64}.{a*63}.{a*%d}." % (total - 130)]
+# every label kind at every position of one to four labels: letters, digits, a leading hyphen or underscore, valid and invalid
+# punycode, empty. A name with one of the odd labels or a label above 63 is no DNS name, so both readings occur. Also upper case,
+# and each name after a label of 64 characters (never a DNS name).
+KINDS = ["a", "1", "-a", "_a", "xn--nxasmq6b", "xn--a", ""]
+for n in (1, 2, 3, 4):
+    for labels in itertools.product(KINDS, repeat=n):
+        name = ".".join(labels)
+        hosts += [name, name.upper()]
+        if n < 4:
+            hosts += ["{a*64}." + name, "{A*64}." + name.upper()]
+# other spellings of punycode, at every position
+XN = "xn-- xn--a xn--0 xn--- xn---a xn--a- xn--_ xn--a_b xn--999999999 xn--zzzzzzzz xn--ls8h xn--nxasmq6b xn--maana-pta Xn--a xN--nxasmq6b XN-- xn-a xn- axn--a -xn--a _xn--a XN--nxasmq6b".split()
+for x in XN:
+    for name in (x, x + ".test", "a." + x, "a." + x + ".test", "a.a." + x, "a.a.a." + x):
+        hosts += [name, name + ".", "-a." + name, "{a*64}." + name]
 for h in dict.fromkeys(hosts):
-    print(h)
+    if h:
+        print(h)

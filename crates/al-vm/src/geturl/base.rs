@@ -46,7 +46,7 @@ pub(super) struct Base {
     alone: String,
     /// Web and Mobile: the text before the `?` of a query.
     before_query: String,
-    /// The setting's host has no address (an empty label): every form is the empty text.
+    /// .NET's `Uri` rejects the setting's host: every form is the empty text.
     no_address: bool,
 }
 

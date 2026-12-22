@@ -97,7 +97,7 @@ fn host_shape(host: &str) -> Host {
 /// One setting, read.
 pub(super) enum Setting {
     Address(Address),
-    /// The host has an empty label: every form of the client types of this setting is the empty text.
+    /// .NET's `Uri` rejects the host: every form of the client types of this setting is the empty text.
     NoAddress(Address),
     NotMeasured,
 }
