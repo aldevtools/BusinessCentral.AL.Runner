@@ -254,16 +254,8 @@ impl Session {
                 // A record of another table than the page's is refused before anything opens, and so is a field number the table
                 // lacks (a negative one or 0 goes on; corpus:"LT P106 Run Errors": Err_WrongTableRecord,
                 // Err_FieldNoNotExisting).
-                if let Some(r) = &record {
-                    let record_variable = matches!(args.get(1), Some(Value::Record(_)));
-                    if self.no_source_list_refuses_rec(&st, r, args.len(), record_variable, n != 0) {
-                        return Err(error_code("The table IDs do not match.", "TableIdMismatch"));
-                    }
-                    if self.no_source_hand_back_unmeasured(&st, modal, used, n == 0) {
-                        return unsupported(
-                            "Page.RunModal with its result used, handed a record that is not a database Record variable or without the page's own id, to a page without a SourceTable (not pinned)",
-                        );
-                    }
+                if record.is_some() && self.no_source_refuses_rec(&st, args.len(), n == 0) {
+                    return Err(error_code("The table IDs do not match.", "TableIdMismatch"));
                 }
                 if let (Some(r), true) = (&record, self.has_source(&st)) {
                     self.page_instance(&st)?;
