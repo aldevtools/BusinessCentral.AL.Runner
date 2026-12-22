@@ -478,7 +478,7 @@ impl Session {
         super::row_source::after_method(&mut rec.borrow_mut(), method, args, &r);
         self.note_codeunit_read(method, rec, &r);
         self.unmark_al_record_read(al_read);
-        self.cap_al_write_end();
+        self.cap_al_end(method, rec, args, &r);
         self.tx.write_of_al = None;
         self.tx.get_from_al = false;
         self.send_other_companies_of_table(method, rec);
