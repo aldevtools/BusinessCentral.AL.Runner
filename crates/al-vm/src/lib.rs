@@ -213,6 +213,7 @@ mod temp_blob_share;
 mod tenant_layout_cfg;
 mod tenant_layouts;
 mod tenant_set_delete;
+mod test_object;
 mod test_rows;
 mod test_runner_host;
 mod testdata;
@@ -1249,7 +1250,7 @@ pub struct Session {
     /// `unopened_refs.rs` `keyref_unassigned_measured`.
     pub(crate) keyref_receiver_local: bool,
     /// The object index of the test codeunit being run (set by the test runner).
-    pub test_object: Option<usize>,
+    pub(crate) test_object: test_object::TestObject,
     /// The `TestHttpRequestPolicy` of the running test codeunit (`None`: the property is absent).
     pub(crate) http_policy: Option<&'static str>,
     /// A scratch run (`al-runner serve`'s `execute`): the text of every `Message` raised outside a test
@@ -1710,7 +1711,7 @@ impl Session {
             query_receiver: None,
             keyref_receiver_local: false,
             permissions: None,
-            test_object: None,
+            test_object: Default::default(),
             http_policy: None,
             scratch_messages: None,
             tdd_reached: Default::default(),
