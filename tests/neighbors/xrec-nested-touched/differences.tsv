@@ -23,3 +23,31 @@ XNT Tests::Nest_XAV_StoredOuter	ASSUMED xrec-insert-delete-call corpus PR 2469
 XNT Tests::Nest_XFV_StoredOuter	ASSUMED xrec-insert-delete-call corpus PR 2469
 XNT Tests::Nest_CU_UnstoredOuter	ASSUMED xrec-insert-delete-call corpus PR 2469
 XNT Tests::Nest_CHAIN_UnstoredOuter	ASSUMED xrec-insert-delete-call,xrec-sites-composed corpus PR 2469
+LT XNM Tests::InsertTrue_BeforeSub_LaterTriggersReadCallBuffer	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_BeforeSub_TableProcReadsCallBuffer	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_BeforeSub_ModifyAfterGetRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_BeforeSub_ModifyAfterOwnInsertRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_ExtBefore_LaterTriggersReadCallBuffer	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_ExtBefore_TableProcReadsCallBuffer	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_ExtBefore_ValidateXRecIsCallBuffer	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_ExtBefore_ModifyAfterGetRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_ExtBefore_ModifyAfterOwnInsertRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_TableTrg_LaterTriggersReadCallBuffer	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_TableTrg_TableProcReadsCallBuffer	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_TableTrg_ValidateXRecIsCallBuffer	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_TableTrg_ModifyAfterGetRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_TableTrg_ModifyAfterOwnInsertRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_IntegrSub_LaterTriggersReadCallBuffer	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_IntegrSub_TableProcReadsCallBuffer	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_IntegrSub_ModifyAfterGetRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_IntegrSub_ModifyAfterOwnInsertRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_ExtTrg_LaterTriggersReadCallBuffer	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_ExtTrg_TableProcReadsCallBuffer	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_ExtTrg_ValidateXRecIsCallBuffer	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_ExtTrg_ModifyAfterGetRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_ExtTrg_ModifyAfterOwnInsertRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_AfterSub_TableProcReadsCallBuffer	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertFalse_BeforeSub_TableProcReadsCallBuffer	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertFalse_BeforeSub_ModifyAfterGetRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertFalse_BeforeSub_ModifyAfterOwnInsertRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertFalse_AfterSub_TableProcReadsCallBuffer	ASSUMED xrec-insert-delete-call corpus PR 2483

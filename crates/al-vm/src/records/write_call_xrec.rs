@@ -7,7 +7,9 @@
 //! - No act on Rec changes xRec's fields: field assignment, `Validate`, `Get`, `Find`, `SetRange`, `Modify`, `Modify(true)`,
 //!   `CalcFields`, `TestField`, `Init`, `TransferFields(Src, false)`, a procedure of the table, a codeunit taking Rec by var
 //!   or by value, an event and a manually bound subscriber ([`MEASURED_ACTS`]). Any other record method on Rec ends the
-//!   measured shape: from then on the call answers as main does ([`WriteCall::touched`]).
+//!   measured shape: from then on the call answers as main does ([`WriteCall::touched`]). The exception: in an `Insert`
+//!   statement a method that only asks about Rec (`records.rs` `asks_about_record_only`) ends nothing (corpus PR 2483,
+//!   not yet pinned, XRecDefReadsInsertTests.Codeunit.al, codeunit "LT XNM Tests").
 //! - A procedure of the table called on Rec from a trigger of the call, from a procedure that trigger called unqualified, or
 //!   from a procedure called on Rec from such a place (corpus PR 1938 XRecCallShapesTests.al `Chain_*` from :2619), gets a
 //!   copy of the call's xRec ([`Session::write_call_proc_xrec`]; acts `Proc`, `TableProc`, `ProcCuNoSub`,
@@ -1650,7 +1652,8 @@ impl Session {
     /// Notes record method `method` on `rec` (`None`: a whole record or another record's filters written into it) to
     /// the calls running on it and to the marks of a running `DeleteAll` on it: a write of a view goes to
     /// [`Self::note_view_write`]; one outside [`MEASURED_ACTS`] ends their measured shape ([`WriteCall::touched`]),
-    /// except the act of the TV cells; their xRecs' view keeps following Rec. In the table's own trigger of a call that
+    /// except the act of the TV cells and, in an `Insert` statement, a method that only asks about Rec
+    /// (`asks_about_record_only`); their xRecs' view keeps following Rec. In the table's own trigger of a call that
     /// handed its xRec out to the Validate only, one of the cell's record methods ([`CellActs`]: by Microsoft's code,
     /// or by the cell's subscriber) waits for the trigger's return ([`WriteCall::cell_touched`]). While the subscribers
     /// of a row run, code outside Microsoft's apps runs it as their act ([`WriteCall::note_subscriber_act`]).
