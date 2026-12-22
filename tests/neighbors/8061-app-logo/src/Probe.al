@@ -161,7 +161,8 @@ codeunit 50420 "Logo Probe"
         Holder: Record "Logo Holder";
     begin
         Import(AppId, Holder, 3);
-        Row(Holder.Pics.Item(1), 0, 0, '');
+        // main: a two argument import with no MIME type into a set (al-vm platform/tenant_media_row.rs)
+        Row(Holder.Pics.Item(1), 0, 0, 'application/octet-stream');
     end;
 }
 

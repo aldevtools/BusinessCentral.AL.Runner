@@ -117,6 +117,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `media.rs`: `Media` and `MediaSet` fields (corpus media/). Entry: `Id`.
 - `media_export.rs`: Which media `Media.ExportStream` gives back byte for byte. Entry: `exports_unchanged`.
 - `media_word_package.rs`: What the ImportFile and ImportStream of Media… Entry: `media_import_file`.
+- `picture.rs`: Type and size of a PNG, JPEG, GIF or BMP from its bytes. Entry: `read`.
 - `moduleinfo.rs`: `NavApp.GetCurrentModuleInfo` and friends. Entry: `native_for`.
 - `native/mod.rs`: Native builtin implementations.
 - `ops.rs`: Value operations: conversion, arithmetic, comparison. Entry: `convert`.
@@ -143,6 +144,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `signature.rs`: Builtin signature parsing. Entry: `Param`.
 - `stream.rs`: In-memory streams over Blob fields. Entry: `BlobBuf`.
 - `stream_copy.rs`: CopyStream, plain and same-Blob. Entry: `copy_stream`.
+- `stream_refusals.rs`: The refusal message of each buffer mark. Entry: `render_pending_error`.
 - `stream_self_copy.rs`: Position the streams of one Blob share. Entry: `shared_start`.
 - `blob_form.rs`: Every field of a Blob buffer in one place. Entry: `put`.
 - `placeholder_output.rs`: Mark of a placeholder report output. Entry: `mark`.

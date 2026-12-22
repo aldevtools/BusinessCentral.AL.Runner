@@ -365,14 +365,7 @@ fn media_export(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
         // The Logo of an app (Published Application): true and the logo file's bytes (open corpus PR 2282,
         // LTUSAppLogoMatrixExport.Codeunit.al).
         if let Some(bytes) = c.app_logo_bytes(id) {
-            let Some(Value::Library(_, h)) = a.first() else {
-                return unsupported("Media.ExportStream without an OutStream");
-            };
-            let LibraryValue::OutStream(blob, ..) = &*h.borrow() else {
-                return unsupported("Media.ExportStream to a value that is not an OutStream");
-            };
-            crate::stream::write_bytes(blob, &bytes);
-            return Ok(Value::Boolean(true));
+            return export_marked(a, &bytes, None);
         }
         // A media another holder let go exports nothing and answers false (corpus:"Test Media Png Import"/QE_Media_OtherTable_Assigned_SourceRowDeleted
         // QE_Media_OtherTable_Assigned_SourceRowDeleted, `after delete export_result`, `export_nonempty`).
@@ -392,15 +385,7 @@ fn media_export(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
         .as_ref()
         .filter(|m| crate::placeholder_output::is_placeholder(m))
     {
-        let Some(Value::Library(_, h)) = a.first() else {
-            return unsupported("Media.ExportStream without an OutStream");
-        };
-        let LibraryValue::OutStream(blob, ..) = &*h.borrow() else {
-            return unsupported("Media.ExportStream to a value that is not an OutStream");
-        };
-        crate::stream::write_bytes(blob, &obj.bytes);
-        blob.borrow_mut().render_pending = Some(mark.clone());
-        return Ok(Value::Boolean(true));
+        return export_marked(a, &obj.bytes, Some(mark.clone()));
     }
     if let Some(report) = obj.pending.as_ref().filter(|_| !docx_mark) {
         return Err(crate::stream::render_pending_error(report));
@@ -451,6 +436,22 @@ fn media_export(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
             buf.render_pending = Some(crate::stream::MEDIA_REENCODED.into());
         }
         other => return unsupported(format!("an OutStream was expected, got {}", other.describe())),
+    }
+    Ok(Value::Boolean(true))
+}
+
+/// Writes `bytes` to the OutStream argument of `Media.ExportStream`, marked with `pending` (a placeholder report output),
+/// and answers true.
+fn export_marked(a: &[Value], bytes: &[u8], pending: Option<std::sync::Arc<str>>) -> Out {
+    let Some(Value::Library(_, h)) = a.first() else {
+        return unsupported("Media.ExportStream without an OutStream");
+    };
+    let LibraryValue::OutStream(blob, ..) = &*h.borrow() else {
+        return unsupported("Media.ExportStream to a value that is not an OutStream");
+    };
+    crate::stream::write_bytes(blob, bytes);
+    if pending.is_some() {
+        blob.borrow_mut().render_pending = pending;
     }
     Ok(Value::Boolean(true))
 }

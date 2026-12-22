@@ -24,6 +24,7 @@ pub mod stream_line_breaks;
 pub mod stream_live_view;
 mod stream_read_len;
 mod stream_read_typed;
+mod stream_refusals;
 pub mod stream_resource_copy;
 pub mod stream_self_copy;
 mod stream_unicode_switch;

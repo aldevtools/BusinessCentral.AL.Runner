@@ -172,11 +172,10 @@ pub fn http_probe_1424_measured(target: Option<&Target>) -> Option<Resolved<()>>
 }
 
 /// Whether `target` is a major on which the Guided Experience icon of an app logo is measured (open corpus PR 1594,
-/// tests/al-language-onprem/session-system/UsAppLogoJpegSizes.al,
-/// al-runner issue 9111) on Windows BC: 27
-/// (27.5) and 29 (29.0), and no target (the newest major, 29): `true`. BC 28 ran it only on Linux in corpus CI, whose
-/// icon bytes differ from Windows: `false` there, the icon is not served. Every other major
-/// inherits the nearest measured one ([`resolve_for`]).
+/// tests/al-language-onprem/session-system/UsAppLogoJpegSizes.al, al-runner issue 9111) on Windows BC: 27 (27.5) and 29
+/// (29.0), and no target (the newest major, 29): `true`. BC 28 ran it only on Linux in corpus CI, whose icon bytes differ
+/// from Windows: `false` there, the icon is not served. Every other major inherits the nearest measured one
+/// ([`resolve_for`]).
 pub fn app_logo_jpeg_sizes_measured(target: Option<&Target>) -> Resolved<bool> {
     const TABLE: &[(Span, bool)] = &[
         (Span::major(27), true),
