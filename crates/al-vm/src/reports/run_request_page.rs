@@ -2,6 +2,7 @@
 //! page alone (`report_request_only`), whose OK answers the parameters.
 
 use super::*;
+use crate::state::RequestPagePhase;
 
 impl Session {
     /// `Rep.RunRequestPage` (`REPORT_RUNREQUESTPAGE_1`) and `Report.RunRequestPage` (`REPORT_RUNREQUESTPAGE_2`).
@@ -83,6 +84,25 @@ impl Session {
         };
         self.report_in_world(enters, |s| s.report_request_only(&inst, &schema, call))
             .map(|s| Value::Text(s.into()))
+    }
+
+    /// Shows the request page of a Run or RunModal and says how it closed.
+    pub(super) fn show_request_page(
+        &mut self,
+        inst: &Inst,
+        schema: &Schema,
+        run: &Run,
+    ) -> Result<RequestClosed, Signal> {
+        self.hide_procedure_filters(run)?;
+        let ext: Vec<(usize, Inst)> = run.exts.iter().map(|(i, e)| (*e, i.clone())).collect();
+        let outer = self.request_page_phase(RequestPagePhase::Page);
+        let closed = self.run_request_page(inst, schema.object, None, ext, false);
+        self.request_page_phase(outer);
+        let closed = closed?.0;
+        if closed == RequestClosed::Ok {
+            self.commit_snapshot_page()?;
+        }
+        Ok(closed)
     }
 
     /// `RunRequestPage`: the request page and nothing else. A cancelled page returns no parameters

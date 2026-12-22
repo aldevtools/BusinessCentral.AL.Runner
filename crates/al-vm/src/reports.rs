@@ -8,7 +8,6 @@
 use crate::data_file_types::guid_type;
 use crate::dataset::{self, Column, Dataset};
 use crate::pages::{ParamsCall, RequestClosed, into_st, st_of};
-use crate::state::RequestPagePhase;
 use crate::transactions::TxModel;
 use crate::ui::UiKind;
 use crate::{Session, Signal};
@@ -1625,12 +1624,7 @@ impl Session {
         // the run without an error (corpus:"Test Report Run RequestPage":
         // Report_Run_CancelledRequestPageRunsNothingAndRaisesNoError).
         if shows_page {
-            self.hide_procedure_filters(&run)?;
-            let ext: Vec<(usize, Inst)> = run.exts.iter().map(|(i, e)| (*e, i.clone())).collect();
-            let outer = self.request_page_phase(RequestPagePhase::Page);
-            let closed = self.run_request_page(inst, schema.object, None, ext, false);
-            self.request_page_phase(outer);
-            match closed?.0 {
+            match self.show_request_page(inst, schema, &run)? {
                 RequestClosed::Cancel => return Ok(false),
                 // The handler's `SaveAsXml` ran the report there and then
                 // (corpus:"Probe RP SaveAsXml":
@@ -1669,7 +1663,7 @@ impl Session {
                         }
                     }
                 }
-                RequestClosed::Ok => self.commit_snapshot_page()?,
+                RequestClosed::Ok => {}
             }
         }
         self.report_after_page(&run, schema)
