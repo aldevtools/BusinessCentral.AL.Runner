@@ -7,7 +7,7 @@
 //! out of a value this code owns with `into_st`, and build a value with `page_value` (one new reference, as
 //! `Value::TestPage(st.clone())` was).
 //!
-//! The test client's state of one page (`PageState`, 282 fields, `Default`; `PageState::closed` names
+//! The test client's state of one page (`PageState`, 285 fields, `Default`; `PageState::closed` names
 //! only the starting values that are not the default), its helper types (`PageMode`, `LookupKind`
 //! (what put the page into lookup mode), `WindowRow`, `Cursor`, `ReadBackwards`, `ControlRef`,
 //! `ControlTarget`) and the bridge to the handles in a `Value` (ADR-072 decision 3; moved here from
@@ -1033,6 +1033,12 @@ pub struct PageState {
     /// Controls given a value by `SetValue` since the page opened (a Decimal FlowFilter control at zero shows '' only
     /// while it is unset).
     pub set_controls: Vec<usize>,
+    /// The two successful host writes measured before a linked CardPart key AssistEdit.
+    pub assist_writes: Option<crate::pages::part_assist_edit::AssistWrites>,
+    /// The linked key inserted by the part's AssistEdit, independent of the displayed fields.
+    pub inserted_assist_key: Option<(usize, Value)>,
+    /// A successful linked Marker ran CurrPage.Update before the row disappeared (corpus PR 2428).
+    pub linked_marker_updated: bool,
     /// The key of the row the page's OnAfterGetRecord ran with last: what the page's variables hold was computed for that
     /// row (see `Session::control_value`).
     pub agr_row: Option<Vec<Value>>,
