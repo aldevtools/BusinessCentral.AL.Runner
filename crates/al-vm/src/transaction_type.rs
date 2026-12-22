@@ -184,16 +184,16 @@ impl Session {
         args: &[Value],
         cx: &al_data::AccessContext,
     ) -> Result<(), Signal> {
-        let running = self.report.report_running.last();
-        let own_code = running.is_some_and(|r| r.world == self.tx.tx_world);
-        match running.and_then(|r| r.world_type) {
+        match self.report.report_running.last().and_then(|r| r.typed_world) {
             // A report that entered the world of its TransactionType = Update writes there (record/TxTypeUpdateReport.al TxU13 to
             // TxU15 of corpus pull request 1488).
-            Some(UPDATE) => return Ok(()),
+            Some((UPDATE, _)) => return Ok(()),
             // One of TransactionType = Snapshot does not (corpus:"W3 Tx Probe"/TransactionTypeSnapshot_ReportThatWrites, an Insert).
             // Any other write, and one in a Codeunit.Run the report does, keeps the answer from before: no cell is pinned.
-            Some(SNAPSHOT)
-                if own_code && method == RecordOp::Insert && self.no_code_before_write(method, t, args)? =>
+            Some((SNAPSHOT, world))
+                if world == self.tx.tx_world
+                    && method == RecordOp::Insert
+                    && self.no_code_before_write(method, t, args)? =>
             {
                 return Err(type_is_read_only());
             }

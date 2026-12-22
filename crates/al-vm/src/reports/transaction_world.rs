@@ -22,12 +22,12 @@ const SNAPSHOT: i32 = 2;
 const BROWSE: i32 = 3;
 const REPORT: i32 = 4;
 
-/// `RunningReport::world_type` of a run of `schema`: its own TransactionType when it `enters` a world, Update or Snapshot (any other is
+/// `RunningReport::typed_world` of a run of `schema`: its own TransactionType when it `enters` a world, Update or Snapshot (any other is
 /// refused by [`Session::report_enter_world`]).
-pub(super) fn world_type(schema: &Schema, enters: bool) -> Option<i32> {
+pub(super) fn typed_world(schema: &Schema, enters: bool, world: usize) -> Option<(i32, usize)> {
     match schema.report().transaction_type.as_deref() {
-        Some("update") if enters => Some(UPDATE),
-        Some("snapshot") if enters => Some(SNAPSHOT),
+        Some("update") if enters => Some((UPDATE, world)),
+        Some("snapshot") if enters => Some((SNAPSHOT, world)),
         _ => None,
     }
 }
