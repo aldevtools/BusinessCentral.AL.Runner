@@ -1830,23 +1830,9 @@ fn geturl_with_other_public_base_addresses_or_cells_is_refused() {
         ("web", "https://u@web.example.com/BC/"),
         ("web", "https://web.example.com:/BC/"),
         ("web", "https://web.example.com:65536/BC/"),
-        // Host forms and paths no cell measured (round 3 of the review).
-        ("web", "https://a-.test/BC/"),
-        ("web", "https://a.-b.test/BC/"),
-        ("web", "https://web.1.test/BC/"),
-        ("web", "https://010.1.1.1/BC/"),
-        // Shapes of the host bounds probe (R2) that no cell measures: octal and hex forms outside the cell, shorthands out of
-        // range, five labels beyond the cell, a host above 4000 characters.
-        ("web", "https://0x7f.0.0/BC/"),
-        ("web", "https://1.0x7f.0.1/BC/"),
-        ("web", "https://0x100.0.0.1/BC/"),
-        ("web", "https://1.2.3.4.5.6/BC/"),
-        ("web", "https://256.1/BC/"),
-        ("web", "https://1.16777216/BC/"),
-        ("web", "https://1.2.65536/BC/"),
-        ("web", "https://4294967296/BC/"),
-        ("web", "https://1.2.3.1000/BC/"),
-        ("web", "https://1.2.3./BC/"),
+        // A character no cell measured in a host. Every other host follows .NET's rule (the table test of geturl/address.rs);
+        // the length above 4000 characters is checked below.
+        ("web", "https://a%41.test/BC/"),
         ("web", "https://web.example.com/BC//x"),
         ("web", "web.example.com/BC/"),
         ("win", "http://win.example.com:8443/BC/"),
@@ -1892,6 +1878,53 @@ fn geturl_with_other_public_base_addresses_or_cells_is_refused() {
         "{without:?}"
     );
     assert_eq!(format!("{with_layout:?}"), format!("{without:?}"));
+}
+
+// Hosts read back from the settings of a BC 28.5 service tier (runner PR 10703): the ends of the IPv4 forms, the
+// 256-character limit of a name that is no DNS name, `loopback`. An empty expectation is the empty text.
+#[test]
+fn geturl_writes_a_host_as_the_tier_does() {
+    let (a63, a64, a192) = ("a".repeat(63), "a".repeat(64), "a".repeat(192));
+    let short = format!("{a64}.{}", "a".repeat(191));
+    let long = format!("{a64}.{a192}");
+    let dns = format!("{a63}.{a63}.{a63}.{a63}.{a63}");
+    for (host, written) in [
+        ("0", "0.0.0.0"),
+        ("0x0", "0.0.0.0"),
+        ("0x1", "0.0.0.1"),
+        ("0xff", "0.0.0.255"),
+        ("010", "0.0.0.8"),
+        ("0377.1", "255.0.0.1"),
+        ("255.1", "255.0.0.1"),
+        ("255.255.1", "255.255.0.1"),
+        ("1.2.65535", "1.2.255.255"),
+        ("1.16777215", "1.255.255.255"),
+        ("4294967295", "255.255.255.255"),
+        ("4294967296", "4294967296"),
+        ("0x7f.0.0.256", "0x7f.0.0.256"),
+        ("999.1.1.1", "999.1.1.1"),
+        ("1.2.3.999", "1.2.3.999"),
+        ("1.2.3.4.", "1.2.3.4."),
+        ("_a.test", "_a.test"),
+        ("loopback", "localhost"),
+        (short.as_str(), short.as_str()),
+        (dns.as_str(), dns.as_str()),
+        (long.as_str(), ""),
+    ] {
+        let mut urls = measured_urls();
+        urls.web = format!("https://{host}/BC/");
+        let expected = if written.is_empty() {
+            String::new()
+        } else {
+            format!("https://{written}:443/BC")
+        };
+        let r = get_url_public("exit(GetUrl(ClientType::Web));", Some(urls));
+        assert!(matches!(&r, Ok(Value::Text(t)) if **t == *expected), "{host}: {r:?}");
+    }
+    let mut urls = measured_urls();
+    urls.web = format!("https://{}/BC/", "a".repeat(4001));
+    let r = get_url_public("exit(GetUrl(ClientType::Web));", Some(urls));
+    assert!(matches!(r, Err(Signal::Unsupported(_))), "{r:?}");
 }
 
 // Cells `Report1_NoCompany`, `Session_Name_One_Trailing_Blank`, `Unknown_Name` and `Page21_Unknown_And_Blanks` of
@@ -2212,8 +2245,6 @@ fn geturl_with_host_bounds_and_ipv4_shorthands_follows_the_cells() {
     for host in [
         format!("{}.test", label(63)),
         format!("{}.test", label(64)),
-        format!("{}.test", label(255)),
-        format!("{}.test", label(256)),
         label(256),
         long_host.clone(),
         "0.0.0.0".into(),

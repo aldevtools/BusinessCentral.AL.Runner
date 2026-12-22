@@ -5,11 +5,10 @@
 //!
 //! - Scheme `http` or `https`, in any case; lower-cased in the answer. Allowed per setting: the one the sets used (Web and SOAP http
 //!   and https, Win and OData https).
-//! - Host letters, digits, `-` and `.`: lower-cased. A host name of non-empty labels that neither start nor end with `-` and are
-//!   not `0x` forms; a label up to 256 characters is written as it is, from 257 the setting has no address; the host has no limit up
-//!   to the measured 4000 characters; empty labels decide first (no address). IPv4: four decimal labels (also above 255) and five as
-//!   written, `0x<hex>.d.d.d` and the shorthands of one to three labels as the dotted quad (`1.2` as `1.0.0.2`); no leading zero.
-//!   A label of digits only anywhere else is not measured. No user, no IPv6 host. Cells: corpus PR 2402 (tests/al-language-https-geturl-bounds).
+//! - Host letters, digits, `-`, `_` and `.`, up to 4000 characters: the host rule of .NET 8's `Uri` ([`host_shape`]), measured as a
+//!   generated table of .NET's own answers (`address_hosts/`) and confirmed on the settings of a BC 28.5 service tier (runner
+//!   PR 10703; corpus PR 2402 tests/al-language-https-geturl-bounds and -shapes; corpus PR 2499).
+//!   No user, no IPv6 host, no other character.
 //! - Port `:` and 1 to 5 digits, no leading zero, at most 65535: kept. No port: 443 for https, 80 for http. The cells measured the
 //!   ports 1, 9, 43 and 79 (corpus PR 2402, tests/al-language-https-geturl-shapes-a, BC 27.5, 28.5 and 29.0) and 80 to 65535 (corpus PR 2176).
 //! - Path: `/` alone (no instance), or `/` and a first segment of letters and digits (the instance) and then letters, digits and `/`.
@@ -18,96 +17,81 @@
 //! - No query, no fragment, no path-less setting (`https://host`), no empty first segment (`//x`).
 
 /// What the host of a setting is.
-#[derive(PartialEq, Eq)]
+#[derive(PartialEq, Eq, Debug)]
 enum Host {
-    /// A host that is written to the address as this text: a DNS name or four or five decimal labels as written (lower-cased;
-    /// a label up to 256 characters, a host up to 4000; no octet bound), an IPv4 shorthand or a `0x` first label as the dotted
-    /// quad, or such a name with one trailing dot, which is kept (`https://win.:443/BC/`: cells `Base_Default_To_Web` of
-    /// tests/al-language-https-geturl-shapes-b and -c, corpus PR 2402; the bounds are its
-    /// tests/al-language-https-geturl-bounds).
+    /// The address gets this text: what .NET's `Uri.Host` is for the host.
     Address(String),
-    /// An empty label (`b..web.test`, `.soap.test`, `soap.test..`) or a label of 257 or more characters: the tier has no
-    /// address for the setting (cells `Base_Default_To_Web`, `Company_Default_To_Web` and `Base_SOAP_To_Api` of the same apps;
-    /// rule R1 and R3 of the bounds app: the empty label decides before the other labels are read).
+    /// .NET's `Uri` rejects the host: every form of the client types of the setting is the empty text.
     NoAddress,
-    /// Octal forms, hex forms but `0x<hex>.d.d.d`, shorthands out of range, a host above 4000 characters and any other
-    /// shape: not measured.
+    /// An empty host or one above 4000 characters: not measured.
     NotMeasured,
 }
 
-/// A decimal label of at most `max` digits without a leading zero (a leading zero reads as octal: not measured).
-fn decimal(label: &str, max: usize) -> Option<u64> {
-    let plain = label.len() <= max
-        && label.bytes().all(|b| b.is_ascii_digit())
-        && (label.len() == 1 || !label.starts_with('0'));
-    plain.then(|| label.parse().ok()).flatten()
-}
-
-/// The text the address gets for a host of decimal labels, or of `0x<hex>` and three decimal labels (R2 of the bounds app):
-/// four labels and five labels as written (no octet bound: `1.2.3.256`), a first `0x` label of one or two lower-case hex digits as its
-/// decimal value (`0x7f.0.0.1`), and the shorthands of one to three labels as the dotted quad, the last label filling the rest
-/// of the 32 bits (`1.2.3` as `1.2.0.3`, `1.2` as `1.0.0.2`, `1` as `0.0.0.1`, `127.1`, `16909060` as `1.2.3.4`).
-/// `None`: not measured.
-fn ipv4_text(labels: &[&str]) -> Option<String> {
-    let all = |max: usize| labels.iter().map(|l| decimal(l, max)).collect::<Option<Vec<u64>>>();
-    let hex = |l: &str| {
-        let digits = l
-            .strip_prefix("0x")
-            .filter(|d| (1..=2).contains(&d.len()) && !d.bytes().any(|b| b.is_ascii_uppercase()))?;
-        u8::from_str_radix(digits, 16).ok()
+/// The dotted quad of an IPv4 form of one to four parts: decimal, octal (a leading 0) or hex (`0x`, `0X`), the parts before
+/// the last up to 255, the last filling the rest of the 32 bits. `None`: not an IPv4 address.
+fn ipv4(host: &str) -> Option<String> {
+    let parts: Vec<&str> = host.split('.').collect();
+    let number = |part: &str| {
+        let (digits, radix) = match part.as_bytes() {
+            [b'0', b'x' | b'X', ..] => (&part[2..], 16),
+            [b'0', _, ..] => (&part[1..], 8),
+            _ => (part, 10),
+        };
+        let plain = !digits.is_empty() && digits.chars().all(|c| c.is_digit(radix));
+        plain.then(|| u32::from_str_radix(digits, radix).ok()).flatten()
     };
-    if let [first, rest @ ..] = labels
-        && rest.len() == 3
-        && let Some(value) = hex(first)
-    {
-        return rest
-            .iter()
-            .all(|l| decimal(l, 3).is_some())
-            .then(|| format!("{value}.{}", rest.join(".")));
+    let (last, first) = parts.split_last()?;
+    if first.len() > 3 {
+        return None;
     }
-    if matches!(labels.len(), 4 | 5) {
-        return all(3).map(|_| labels.join("."));
+    let mut value = 0;
+    for (i, part) in first.iter().enumerate() {
+        value |= number(part).filter(|n| *n <= 0xFF)? << (24 - 8 * i);
     }
-    let number = match all(10)?.as_slice() {
-        [a] => *a,
-        [a, b] if *a <= 255 && *b <= 0xFF_FFFF => a << 24 | b,
-        [a, b, c] if *a <= 255 && *b <= 255 && *c <= 0xFFFF => a << 24 | b << 16 | c,
-        _ => return None,
-    };
-    let [a, b, c, d] = u32::try_from(number).ok()?.to_be_bytes();
+    let last = number(last).filter(|n| *n <= u32::MAX >> (8 * first.len()))?;
+    let [a, b, c, d] = (value | last).to_be_bytes();
     Some(format!("{a}.{b}.{c}.{d}"))
 }
 
+/// A DNS name: labels of 1 to 63 characters that start with a letter or digit, one trailing dot allowed, no length limit.
+fn dns_name(host: &str) -> bool {
+    host.strip_suffix('.')
+        .unwrap_or(host)
+        .split('.')
+        .all(|l| (1..=63).contains(&l.len()) && l.starts_with(|c: char| c.is_ascii_alphanumeric()))
+}
+
+/// A UNC server name, up to 256 characters: the first label is not only digits, the second is any non-empty label, each later
+/// one starts with a letter or digit, one trailing dot allowed.
+fn unc_name(host: &str) -> bool {
+    let (first, rest) = host.split_once('.').unwrap_or((host, ""));
+    let mut later = rest.strip_suffix('.').unwrap_or(rest).split('.');
+    host.len() <= 256
+        && first.bytes().any(|b| !b.is_ascii_digit())
+        && (rest.is_empty()
+            || (later.next().is_some_and(|l| !l.is_empty())
+                && later.all(|l| l.starts_with(|c: char| c.is_ascii_alphanumeric()))))
+}
+
+/// The host rule of .NET 8's `Uri` for letters, digits, `-`, `_` and `.`: an IPv4 form (only when it starts with a digit), else
+/// a DNS name, else a UNC name, lower-cased (`localhost` and `loopback`, written in lower case, are `localhost`), else no
+/// address. Every host of `address_hosts/hosts.tsv` (written by .NET itself, see `address_hosts/UriHosts.cs`) gives the same.
 fn host_shape(host: &str) -> Host {
-    if host.len() > 4000 {
+    if host.is_empty() || host.len() > 4000 {
         return Host::NotMeasured;
     }
-    let name = host.strip_suffix('.').unwrap_or(host);
-    if name.is_empty() {
-        return Host::NotMeasured;
-    }
-    let labels: Vec<&str> = name.split('.').collect();
-    if labels.iter().any(|l| l.is_empty()) {
-        return Host::NoAddress;
-    }
-    let hex_label = |l: &str| l.get(..2).is_some_and(|p| p.eq_ignore_ascii_case("0x"));
-    if labels
-        .iter()
-        .any(|l| l.bytes().all(|b| b.is_ascii_digit()) || hex_label(l))
+    if host.starts_with(|c: char| c.is_ascii_digit())
+        && let Some(quad) = ipv4(host)
     {
-        // An IPv4 form: every label is decimal (or the first one is `0x`). With a trailing dot it is not measured.
-        return match ipv4_text(&labels) {
-            Some(text) if name == host => Host::Address(text),
-            _ => Host::NotMeasured,
-        };
+        return Host::Address(quad);
     }
-    if labels.iter().any(|l| l.starts_with('-') || l.ends_with('-')) {
-        return Host::NotMeasured;
-    }
-    if labels.iter().any(|l| l.len() > 256) {
+    if !dns_name(host) && !unc_name(host) {
         return Host::NoAddress;
     }
-    Host::Address(host.to_ascii_lowercase())
+    Host::Address(match host {
+        "loopback" => "localhost".into(),
+        _ => host.to_ascii_lowercase(),
+    })
 }
 
 /// One setting, read.
@@ -151,7 +135,7 @@ impl Address {
             Some((h, p)) => (h, Some(p)),
             None => (authority, None),
         };
-        let name = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '.';
+        let name = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.');
         if !host.chars().all(name) {
             return None;
         }
@@ -222,5 +206,47 @@ impl Address {
     /// The instance, or `BC` for the path `/`: the Win, SOAP and OData addresses have no address without one.
     pub(super) fn instance_or_default(&self) -> &str {
         self.instance.as_deref().unwrap_or("BC")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Host, host_shape};
+
+    /// `{c*n}` in the table is the character c, n times.
+    fn expand(text: &str) -> String {
+        let mut out = String::new();
+        let mut rest = text;
+        while let Some(at) = rest.find('{') {
+            let end = at + rest[at..].find('}').expect("a closed run");
+            let (c, n) = rest[at + 1..end].split_once('*').expect("c*n");
+            out.push_str(&rest[..at]);
+            out.push_str(&c.repeat(n.parse().expect("a count")));
+            rest = &rest[end + 1..];
+        }
+        out + rest
+    }
+
+    #[test]
+    fn host_shape_is_dotnet_uri_host() {
+        let mut rows = 0;
+        let mut differences = Vec::new();
+        for line in include_str!("address_hosts/hosts.tsv").lines() {
+            let (host, dotnet) = line.split_once('\t').expect("host and answer");
+            let (name, dotnet) = (expand(host), expand(dotnet));
+            let expected = if name.len() > 4000 {
+                Host::NotMeasured
+            } else if dotnet == "!" {
+                Host::NoAddress
+            } else {
+                Host::Address(dotnet)
+            };
+            rows += 1;
+            if host_shape(&name) != expected {
+                differences.push(host.to_string());
+            }
+        }
+        assert!(rows > 5000, "{rows} rows");
+        assert_eq!(differences, Vec::<String>::new());
     }
 }
