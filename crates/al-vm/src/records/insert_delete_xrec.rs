@@ -1147,7 +1147,7 @@ impl Session {
     }
 
     /// Whether table object `table` is in a Microsoft app.
-    fn microsoft_table(&self, table: usize) -> bool {
+    pub(super) fn microsoft_table(&self, table: usize) -> bool {
         self.of_microsoft_app(self.engine.program.objects[table].app)
     }
 

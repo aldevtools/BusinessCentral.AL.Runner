@@ -178,6 +178,8 @@ pub(crate) struct WriteCall {
     /// For an `Insert` or `Delete` statement, the call of `insert_delete_xrec.rs` it runs as: the subscriber chain reads
     /// its facts ([`Session::subscriber_of_call_at`]).
     insert_delete: Option<Rc<LiveCall>>,
+    /// A whole write went into Rec before the call (`RecordState::fields_from_other`).
+    after_whole_write: bool,
     scope: CallScope,
     /// Which readers the xRec of the table's own `OnInsert` or `OnDelete` serves ([`Self::hand_out_own_trigger`]).
     own_trigger: XrecReaders,
@@ -526,7 +528,16 @@ pub(crate) enum CopyPlace {
 impl WriteCall {
     /// An `Insert` statement, not a row of a set operation.
     fn single_insert(&self) -> bool {
-        self.kind == CallKind::Insert && matches!(self.scope, CallScope::Statement)
+        self.kind == CallKind::Insert && self.statement()
+    }
+
+    /// An `Insert` or `Delete` statement, not a row of a set operation.
+    fn single_insert_or_delete(&self) -> bool {
+        matches!(self.kind, CallKind::Insert | CallKind::Delete) && self.statement()
+    }
+
+    fn statement(&self) -> bool {
+        matches!(self.scope, CallScope::Statement)
     }
 
     /// Notes that the call writes its row now (`written`).
@@ -1096,6 +1107,7 @@ impl Session {
                 })
             },
             insert_delete,
+            after_whole_write: rec.borrow().fields_from_other,
             scope,
             own_trigger,
             own_trigger_running: Cell::new(false),
@@ -1359,9 +1371,6 @@ impl Session {
     ///
     /// Modify and Rename event subscribers keep main's answer.
     fn subscriber_of_call_at(&self, call: &WriteCall, object: usize, rc: &Rec, f: &Frame) -> bool {
-        let Some(live) = &call.insert_delete else {
-            return false;
-        };
         let Some(d) = self.frames.len().checked_sub(1) else {
             return false;
         };
@@ -1395,7 +1404,7 @@ impl Session {
             routine.by_var.get(i) == Some(&true)
                 && matches!(f.locals.get(i), Some(Value::Record(p)) if Rc::ptr_eq(p, rc))
         });
-        subscriber && callers_plain && rec_by_var && self.subscriber_chain_measured(live, rc)
+        subscriber && callers_plain && rec_by_var && self.subscriber_call_measured(call, rc)
     }
 
     /// Whether the newest frame (`f`) is the subscriber of an integration event of the table that a trigger of `call`
@@ -1404,35 +1413,54 @@ impl Session {
     /// XRecDefReadsInsertTests.Codeunit.al `InsertTrue_IntegrSub_Proc`; the objects: XRecDefReadsInsertObjects.al, the
     /// table's `OnInsert` raises `OnInsertCheck(Rec, xRec)`, whose subscriber runs `Row.ReadX`). The facts of the cell,
     /// each read by equality:
-    /// - the call is a single `Insert` statement on a normal record, on a table outside Microsoft's apps, in its
-    ///   measured shape (`insert_delete_xrec.rs` `Session::subscriber_chain_measured`);
+    /// - the call is a single `Insert` or `Delete` statement on a normal record, on a table outside Microsoft's apps, in
+    ///   its measured shape ([`Self::subscriber_call_measured`]);
     /// - the frame below the subscriber is the publisher's, a procedure of the table marked exactly
     ///   `[IntegrationEvent(false, false)]`, and the frame below that runs a trigger of the call on `rc`, or a procedure it
     ///   called ([`Self::trigger_of_call_at`]);
-    /// - the subscriber's codeunit is not bound manually, the subscriber subscribes to that one event, declares all its
-    ///   parameters and holds `rc` as its first parameter, by `var`.
+    /// - the subscriber subscribes to that one event, declares all its parameters and holds `rc` as its first parameter,
+    ///   by `var`. How it is bound is no fact.
     ///
-    /// A `Delete`, `Modify` or `Rename` call, a row of a `DeleteAll`, a temporary record, a manually bound subscriber and a
-    /// procedure the subscriber called keep main's answer: no cell measures them (al-runner issue in the area table).
+    /// A `Modify` or `Rename` call, a row of a `DeleteAll`, a temporary record and a procedure the subscriber called keep
+    /// main's answer: no cell measures them (al-runner issue in the area table).
     fn integration_subscriber_of_call_at(&self, call: &WriteCall, object: usize, rc: &Rec, f: &Frame) -> bool {
-        let Some(live) = &call.insert_delete else {
-            return false;
-        };
         let holds_rec = self.routine_at(self.frames.len().saturating_sub(1)).1.by_var.first() == Some(&true)
             && matches!(f.locals.first(), Some(Value::Record(p)) if Rc::ptr_eq(p, rc));
         object == rc.borrow().table as usize
             && holds_rec
             && self.integration_subscriber_runs(call, rc)
-            && self.subscriber_chain_measured(live, rc)
+            && self.subscriber_call_measured(call, rc)
+    }
+
+    /// Whether a procedure that a subscriber of the insert or delete `call` calls on `rc` gets the call's fields. A table
+    /// with no extension trigger outside the measured placements runs the call with no [`LiveCall`]; BC answers the same
+    /// there (assumption `xrec-insert-delete-call`, corpus PR 2483, not yet pinned, XRecNestedMatrix*: the cells with
+    /// manually bound subscribers, on a table without extensions). Then: one `Insert` or `Delete` statement on a normal
+    /// record of a table outside Microsoft's apps, no whole write into Rec, no method that ends the measured shape.
+    fn subscriber_call_measured(&self, call: &WriteCall, rc: &Rec) -> bool {
+        match &call.insert_delete {
+            Some(live) => self.subscriber_chain_measured(live, rc),
+            None => {
+                let (table, temporary) = {
+                    let r = rc.borrow();
+                    (r.table as usize, r.temporary)
+                };
+                call.single_insert_or_delete()
+                    && !temporary
+                    && !call.after_whole_write
+                    && !call.touched.get()
+                    && !self.microsoft_table(table)
+            }
+        }
     }
 
     /// The frames of [`Self::integration_subscriber_of_call_at`]: the newest frame is the subscriber, the one below it
     /// the publisher's, the one below that a trigger of `call` on `rc` or a procedure it called; `call` a single `Insert`
-    /// statement on a normal record.
+    /// or `Delete` statement on a normal record.
     fn integration_subscriber_runs(&self, call: &WriteCall, rc: &Rec) -> bool {
         let n = self.frames.len();
         let table = rc.borrow().table as usize;
-        if n < 3 || n - 3 < call.depth || !call.single_insert() || rc.borrow().temporary {
+        if n < 3 || n - 3 < call.depth || !call.single_insert_or_delete() || rc.borrow().temporary {
             return false;
         }
         let objects = &self.engine.program.objects;
@@ -1446,7 +1474,6 @@ impl Session {
             matches!(subscriptions.as_slice(), [(p, e)] if *p == table && e.eq_ignore_ascii_case(&publisher.name));
         raised
             && sole
-            && !self.engine.object_facts[cu].manual_subscriber
             && self.declares_all_params(subscriber, publisher)
             && (self.trigger_of_call_at(call, rc, n - 3, Reader::ProcedureOrModify)).is_some()
     }
