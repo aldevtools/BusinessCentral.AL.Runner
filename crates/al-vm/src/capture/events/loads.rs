@@ -8,6 +8,7 @@
 
 use super::{FieldValue, room};
 use crate::Session;
+use crate::permission_bulk_no_match::RecordCaller;
 use crate::records::Rec;
 use al_builtins::native::Signal;
 use al_builtins::record_op::RecordOp;
@@ -69,6 +70,18 @@ impl Session {
         if self.capture.is_some() && loads(method) {
             self.cap_loaded(method, rec, args, result);
         }
+    }
+
+    /// `RecordRef.GetBySystemId`, which reads without `record_op_of_al`: the read and its load event.
+    pub(crate) fn recordref_get_by_system_id(
+        &mut self,
+        rec: &Rec,
+        t: &TableDef,
+        args: &[Value],
+    ) -> Result<Value, Signal> {
+        let got = self.get_by_system_id(rec, t, args, RecordCaller::RecordRef);
+        self.cap_load(RecordOp::GetBySystemId, rec, args, &got);
+        got
     }
 
     #[cold]

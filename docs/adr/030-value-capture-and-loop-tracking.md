@@ -175,8 +175,8 @@ Additive, tooling only (ADR-009), al-runner issue 10894 part 2. With `recordEven
 (`seq`). Capability `recordLoads`. The wire format is in `docs/manual/tool-protocol.md`, section 4c.
 
 - **The hooks are at the end of the call of AL code** (`al-vm` `capture/events/loads.rs`): `Session::record_op_of_al`, which
-  a Record and a RecordRef both pass, and the two reads a RecordRef makes without it (`Session::recordref_get`, its
-  `GetBySystemId` arm). The runtime's own reads pass none of them, so no list of exceptions is needed.
+  a Record and a RecordRef both pass, and the two reads a RecordRef makes without it (`Session::recordref_get`,
+  `Session::recordref_get_by_system_id`). The runtime's own reads pass none of them, so no list of exceptions is needed.
 - **No new check on a read without the flag.** The call end in `record_op_of_al` tested `capture` before; it still tests it
   once.
 - **The key** is read from the record variable after the call. Only a `Get` that found nothing builds it again, with the
