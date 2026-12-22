@@ -66,8 +66,22 @@ impl Session {
             return Some(ProcXrec::PlainMarked(fields, XREC_OF_PAGE_INSERT, read_under));
         };
         let base = self.chain_base(object, rc, below, call.depth, |x| call.handed_out(x))?;
-        self.after_trigger_of_statement(&call, object, rc, base)
+        (call.copies_as_given.get() && self.after_trigger_of_statement(&call, object, rc, base))
             .then(|| ProcXrec::OfWriteCall(call, CopyPlace::ExtProcedure))
+    }
+
+    /// The Validate on `rec` ended whose OnValidate got `x`: when `x` is a copy of the live call on `rec` and no longer
+    /// holds the call's fields, the call's copies are not as given (`WriteCall::copies_as_given`).
+    ///
+    /// A lent xRec of a card's insert goes back first (`Session::card_xrec_back`).
+    pub(crate) fn validate_xrec_back(&mut self, rec: &Rec, x: &Rec) {
+        self.card_xrec_back(x);
+        if let Some(call) = self.live_write_call(rec)
+            && call.handed_out(x)
+            && !crate::records::insert_delete_xrec::fields_identical(&x.borrow().fields, &call.fields)
+        {
+            call.copies_as_given.set(false);
+        }
     }
 
     /// The frame the codeunit step's caller `below` stands for: itself when it is no field trigger, the frame under it when

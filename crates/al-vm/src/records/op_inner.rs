@@ -1900,7 +1900,7 @@ impl Session {
                 let validated = self.while_validating(entry, args.get(1).is_some(), rec, &xrec, outermost, |s| {
                     s.validate_hooks(&t, rec, &xrec, field, snapshot)
                 });
-                self.card_xrec_back(&xrec);
+                self.validate_xrec_back(rec, &xrec);
                 validated?;
                 if sum_flowfield {
                     self.finish_flowfield_validate(rec, &t, pos, flowfield_error, args.get(1).cloned(), old_value)?;

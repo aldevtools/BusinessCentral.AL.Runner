@@ -399,6 +399,14 @@ pub(crate) struct LiveCall {
 }
 
 impl LiveCall {
+    /// A trigger changed the xRec `x` it got with `fields`: in a single statement a change of its view only leaves the
+    /// call measured ([`LiveCall::view_touched`]); a change of its fields, and any change in a row of a `DeleteAll`,
+    /// ends the measured shape.
+    fn note_xrec_change(&self, x: &RecordState, fields: &[Value]) {
+        let view_only = self.statement && fields_identical(&x.fields, fields);
+        if view_only { &*self.view_touched } else { &self.changed }.set(true);
+    }
+
     /// Records that the call serves an unmarked xRec that may differ from main's: a test that can read it passes flagged
     /// (`xrec-insert-delete-call`). A marked xRec flags on its reads instead ([`served_xrec_read`]).
     fn serve(&self) {
@@ -1261,8 +1269,7 @@ impl Session {
             self.ext_xrec_triggers -= 1;
             ran?;
             if measured && !Self::xrec_as_given(live, &x) {
-                let view_only = live.statement && fields_identical(&x.borrow().fields, &live.fields);
-                if view_only { &*live.view_touched } else { &live.changed }.set(true);
+                live.note_xrec_change(&x.borrow(), &live.fields);
             }
         }
         Ok(())
@@ -1419,7 +1426,7 @@ impl Session {
         if let (Some(c), Some(x), Some((fields, view))) = (call, x, before)
             && !holds_of(&c.live, &x.borrow(), &fields, &view)
         {
-            c.live.changed.set(true);
+            c.live.note_xrec_change(&x.borrow(), &fields);
         }
         Ok(())
     }
