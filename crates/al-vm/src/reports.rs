@@ -104,6 +104,65 @@ impl Schema {
 }
 
 impl Session {
+    /// `Run` and `RunModal` of a report variable, and the bare forms in a procedure of the instance `running`.
+    fn report_variable_run(
+        &mut self,
+        id: al_ir::BuiltinId,
+        receiver: Option<Value>,
+        running: Inst,
+    ) -> Result<Value, Signal> {
+        let (inst, quit) = self.report_instance(receiver, InitQuit::StopsTakingDeferred)?;
+        self.run_of_running_instance(id, &inst)?;
+        self.variable_run_again(id, &inst, &running)?;
+        let schema = self.report_schema(&inst)?;
+        let window = self.clientless_request_page_guard(Self::report_shows_page(&inst, &schema)?, &schema)?;
+        self.request_ext_triggers_call(schema.object, window && !quit)?;
+        let result = if quit {
+            Ok(())
+        } else {
+            match self.report_enter_world(&schema, window, ReportCall::variable(id == ids::REPORT_RUNMODAL_1)) {
+                Ok(enters) => {
+                    let outer = self.report.start_variable_run(id == ids::REPORT_RUNMODAL_1);
+                    // `UseRequestPage(false)` and `RunModal` (corpus:"OBV Var Run
+                    // Tests"/NoRequestPage_WithRow_RunsWithSavedValuesAndKeepsOneRow); `Run` is not measured.
+                    let ran = self.reading_saved_values(!window && id == ids::REPORT_RUNMODAL_1, |s| {
+                        s.report_run_entered(&inst, &schema, Entry::Run, window, enters, None)
+                    });
+                    self.report.end_run(outer);
+                    ran
+                }
+                // A RunModal whose request page the platform refuses to open (a pending write) leaves the
+                // variable reset: the next Execute runs OnInitReport again
+                // (corpus:"LT PnH UseRp Tests"/WithRP_UseFalse_Run_RunModal_Execute, WithRP_UseFalse_Run_RunModal_Execute). An error a
+                // trigger raises is not pinned and leaves the variable as it is.
+                Err(e) => {
+                    if id == ids::REPORT_RUNMODAL_1 && matches!(e, Signal::Error(_)) {
+                        self.report_clear(&inst);
+                    }
+                    Err(e)
+                }
+            }
+        };
+        // "With the Run method, the variable is automatically cleared after the method is
+        // run" (the file header of corpus:"STV Tests"); a global read afterwards belongs
+        // to a new instance (the file header of corpus:"Test Report Run RequestPage",
+        // reports/TestReportOnInitReportTimingFixtures.al:3-5).
+        // `RunModal` does not clear it: a getter called after it reads what the run collected (corpus
+        // corpus:"RXP Precompiled DataItems": "Run frees the variable's report
+        // instance when it ends ... RunModal keeps it", as Base Application's Reservation Worksheet relies on).
+        // The bare `Run()` in a procedure of the instance keeps it: the procedure and the variable read the globals
+        // the run set (corpus:"LT Y40 BRR Tests"/Y40_BareRun_InProcedure, Y40_BareRun_InProcedure, corpus
+        // master ac3499d6: `found=Yes visited=2 userp=No`).
+        if id == ids::REPORT_RUN_1 && !self.report.rebind_after_run && !Rc::ptr_eq(&running, &inst) {
+            self.report_clear(&inst);
+        }
+        if id == ids::REPORT_RUNMODAL_1 && !quit && result.is_ok() {
+            self.report.report_run_modal_done.retain(|w| w.strong_count() > 0);
+            self.report.report_run_modal_done.push(Rc::downgrade(&inst));
+        }
+        result.map(|()| Value::Null)
+    }
+
     fn report_builtin(
         &mut self,
         id: al_ir::BuiltinId,
@@ -483,58 +542,7 @@ impl Session {
                 inst.borrow_mut().globals[slot] = Value::Integer(if *b { REQUEST_PAGE_ON } else { REQUEST_PAGE_OFF });
                 Ok(Value::Null)
             }
-            ids::REPORT_RUN_1 | ids::REPORT_RUNMODAL_1 => {
-                let (inst, quit) = self.report_instance(receiver, InitQuit::StopsTakingDeferred)?;
-                self.run_of_running_instance(id, &inst)?;
-                self.variable_run_again(id, &inst, &running)?;
-                let schema = self.report_schema(&inst)?;
-                let window = self.clientless_request_page_guard(Self::report_shows_page(&inst, &schema)?, &schema)?;
-                self.request_ext_triggers_call(schema.object, window && !quit)?;
-                let result = if quit {
-                    Ok(())
-                } else {
-                    match self.report_enter_world(&schema, window, ReportCall::variable(id == ids::REPORT_RUNMODAL_1)) {
-                        Ok(enters) => {
-                            let outer = self.report.start_variable_run(id == ids::REPORT_RUNMODAL_1);
-                            // `UseRequestPage(false)` and `RunModal` (corpus:"OBV Var Run
-                            // Tests"/NoRequestPage_WithRow_RunsWithSavedValuesAndKeepsOneRow); `Run` is not measured.
-                            let ran = self.reading_saved_values(!window && id == ids::REPORT_RUNMODAL_1, |s| {
-                                s.report_run_entered(&inst, &schema, Entry::Run, window, enters, None)
-                            });
-                            self.report.end_run(outer);
-                            ran
-                        }
-                        // A RunModal whose request page the platform refuses to open (a pending write) leaves the
-                        // variable reset: the next Execute runs OnInitReport again
-                        // (corpus:"LT PnH UseRp Tests"/WithRP_UseFalse_Run_RunModal_Execute, WithRP_UseFalse_Run_RunModal_Execute). An error a
-                        // trigger raises is not pinned and leaves the variable as it is.
-                        Err(e) => {
-                            if id == ids::REPORT_RUNMODAL_1 && matches!(e, Signal::Error(_)) {
-                                self.report_clear(&inst);
-                            }
-                            Err(e)
-                        }
-                    }
-                };
-                // "With the Run method, the variable is automatically cleared after the method is
-                // run" (the file header of corpus:"STV Tests"); a global read afterwards belongs
-                // to a new instance (the file header of corpus:"Test Report Run RequestPage",
-                // reports/TestReportOnInitReportTimingFixtures.al:3-5).
-                // `RunModal` does not clear it: a getter called after it reads what the run collected (corpus
-                // corpus:"RXP Precompiled DataItems": "Run frees the variable's report
-                // instance when it ends ... RunModal keeps it", as Base Application's Reservation Worksheet relies on).
-                // The bare `Run()` in a procedure of the instance keeps it: the procedure and the variable read the globals
-                // the run set (corpus:"LT Y40 BRR Tests"/Y40_BareRun_InProcedure, Y40_BareRun_InProcedure, corpus
-                // master ac3499d6: `found=Yes visited=2 userp=No`).
-                if id == ids::REPORT_RUN_1 && !self.report.rebind_after_run && !Rc::ptr_eq(&running, &inst) {
-                    self.report_clear(&inst);
-                }
-                if id == ids::REPORT_RUNMODAL_1 && !quit && result.is_ok() {
-                    self.report.report_run_modal_done.retain(|w| w.strong_count() > 0);
-                    self.report.report_run_modal_done.push(Rc::downgrade(&inst));
-                }
-                result.map(|()| Value::Null)
-            }
+            ids::REPORT_RUN_1 | ids::REPORT_RUNMODAL_1 => self.report_variable_run(id, receiver, running),
             // The static forms run a fresh instance of the report with that id.
             ids::REPORT_RUN_3 | ids::REPORT_RUNMODAL_3 => {
                 // SubstituteReport is raised first, RunMode Normal or RunModal, RequestPageXml empty; a report a subscriber
@@ -1358,74 +1366,6 @@ impl Session {
         let shows_page = entry == Entry::Run && window;
         let enters = self.report_enter_world(schema, shows_page, ReportCall::Other)?;
         self.report_run_entered(inst, schema, entry, window, enters, record_ref)
-    }
-
-    /// Runs `run` with `reads`: its report body takes the saved values when it shows no request page (`report_body`).
-    fn reading_saved_values<T>(&mut self, reads: bool, run: impl FnOnce(&mut Self) -> T) -> T {
-        self.report.unshown_reads_saved = reads;
-        let ran = run(self);
-        self.report.unshown_reads_saved = false;
-        ran
-    }
-
-    /// `report_run` once the transaction world is decided (`enters`).
-    fn report_run_entered(
-        &mut self,
-        inst: &Inst,
-        schema: &Schema,
-        entry: Entry,
-        window: bool,
-        enters: bool,
-        record_ref: Option<Value>,
-    ) -> Result<(), Signal> {
-        self.report.print_only_if_detail = false;
-        // Only a SaveAs of a variable with a language or region is pinned (corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableLanguage1031, corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableFormatRegionDeDE).
-        if let Some((_, language, region)) = self.variable_culture_of(inst) {
-            if language.is_some() || region.is_some() {
-                return unsupported(
-                    "Run or Execute of a report variable whose Language or FormatRegion was set (only its SaveAs is pinned)",
-                );
-            }
-        }
-        let shows_page = self.note_report_start(entry == Entry::Run, window);
-        self.report.report_preview_pinned.push(match entry {
-            Entry::Run => crate::state::ReportStart::Run,
-            Entry::Execute | Entry::Print => crate::state::ReportStart::Execute,
-        });
-        // The language and region a trigger sets belong to this run (corpus:"LT PnC Report Language"/Language_Invalid starts three
-        // runs with no language set after Language_SetAndRead set one).
-        let outer_region = self.report.format_region.take();
-        let outer_property = std::mem::take(&mut self.report.region_property);
-        let outer_language = self.report.curr_report_language.take();
-        // A report without output (a processing-only one) with `FormatRegion = 'de-DE'` formats in that region in its triggers when
-        // Run, RunModal or Execute starts it, as a SaveAs does (corpus:"BD Region Tests"/BdProperty_De_RunRunModalExecute, corpus:"BD Region Tests"/BdProperty_De_SaveAsPdfWord
-        // BdProperty_De_RunRunModalExecute); no other region is pinned for a run.
-        if let Some(r) = schema
-            .report()
-            .format_region
-            .as_deref()
-            .filter(|r| *r == "de-DE" && schema.report().output.is_empty())
-        {
-            self.report.format_region = Some(r.to_string());
-            self.report.region_property = true;
-        }
-        // Only a Run or RunModal is pinned as running for a nested RunModal (corpus:"LT Y40 BRR Tests"/Y40_BareRequestOptionsPage_Caption).
-        self.report.report_running.push(crate::state::RunningReport {
-            inst: Rc::downgrade(inst),
-            by_run: entry == Entry::Run,
-            shows_page,
-            answers_getter: entry != Entry::Print,
-            depth: self.depth,
-            page_triggers: self.pages.trigger_kinds.len(),
-            update_world: enters && schema.report().transaction_type.as_deref() == Some("update"),
-        });
-        let ran = self.report_in_world(enters, |s| s.report_body(inst, schema, shows_page, None, record_ref));
-        self.report.report_running.pop();
-        self.report.format_region = outer_region;
-        self.report.region_property = outer_property;
-        self.report.curr_report_language = outer_language;
-        self.report.report_preview_pinned.pop();
-        ran.map(|_| ())
     }
 
     /// Runs `body` as the platform runs a report: a run that enters no world still begins a transaction of its own under

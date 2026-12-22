@@ -9,12 +9,13 @@
 //! (`Database.CurrentTransactionType`, kept by a Commit and carried into the next test method) is
 //! `transaction_type.rs`.
 
-use super::Schema;
+use super::{Entry, Inst, Schema};
 use crate::transaction_type::TRANSACTION_TYPE_UPDATE_NO_LOCKS as UPDATE_NO_LOCKS;
 use crate::transactions::{TxModel, TxPhase};
 use crate::{Session, Signal};
 use al_builtins::assumptions::{self, Assumption};
 use al_builtins::native::unsupported;
+use al_builtins::value::Value;
 
 /// Members of the TransactionType option (corpus:"Probe System Enum Members"/TransactionType_MembersAndOrdinals).
 const UPDATE: i32 = 1;
@@ -103,6 +104,74 @@ enum Cell {
 }
 
 impl Session {
+    /// Runs `run` with `reads`: its report body takes the saved values when it shows no request page (`report_body`).
+    pub(super) fn reading_saved_values<T>(&mut self, reads: bool, run: impl FnOnce(&mut Self) -> T) -> T {
+        self.report.unshown_reads_saved = reads;
+        let ran = run(self);
+        self.report.unshown_reads_saved = false;
+        ran
+    }
+
+    /// `report_run` once the transaction world is decided (`enters`).
+    pub(super) fn report_run_entered(
+        &mut self,
+        inst: &Inst,
+        schema: &Schema,
+        entry: Entry,
+        window: bool,
+        enters: bool,
+        record_ref: Option<Value>,
+    ) -> Result<(), Signal> {
+        self.report.print_only_if_detail = false;
+        // Only a SaveAs of a variable with a language or region is pinned (corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableLanguage1031, corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableFormatRegionDeDE).
+        if let Some((_, language, region)) = self.variable_culture_of(inst) {
+            if language.is_some() || region.is_some() {
+                return unsupported(
+                    "Run or Execute of a report variable whose Language or FormatRegion was set (only its SaveAs is pinned)",
+                );
+            }
+        }
+        let shows_page = self.note_report_start(entry == Entry::Run, window);
+        self.report.report_preview_pinned.push(match entry {
+            Entry::Run => crate::state::ReportStart::Run,
+            Entry::Execute | Entry::Print => crate::state::ReportStart::Execute,
+        });
+        // The language and region a trigger sets belong to this run (corpus:"LT PnC Report Language"/Language_Invalid starts three
+        // runs with no language set after Language_SetAndRead set one).
+        let outer_region = self.report.format_region.take();
+        let outer_property = std::mem::take(&mut self.report.region_property);
+        let outer_language = self.report.curr_report_language.take();
+        // A report without output (a processing-only one) with `FormatRegion = 'de-DE'` formats in that region in its triggers when
+        // Run, RunModal or Execute starts it, as a SaveAs does (corpus:"BD Region Tests"/BdProperty_De_RunRunModalExecute, corpus:"BD Region Tests"/BdProperty_De_SaveAsPdfWord
+        // BdProperty_De_RunRunModalExecute); no other region is pinned for a run.
+        if let Some(r) = schema
+            .report()
+            .format_region
+            .as_deref()
+            .filter(|r| *r == "de-DE" && schema.report().output.is_empty())
+        {
+            self.report.format_region = Some(r.to_string());
+            self.report.region_property = true;
+        }
+        // Only a Run or RunModal is pinned as running for a nested RunModal (corpus:"LT Y40 BRR Tests"/Y40_BareRequestOptionsPage_Caption).
+        self.report.report_running.push(crate::state::RunningReport {
+            inst: Rc::downgrade(inst),
+            by_run: entry == Entry::Run,
+            shows_page,
+            answers_getter: entry != Entry::Print,
+            depth: self.depth,
+            page_triggers: self.pages.trigger_kinds.len(),
+            update_world: enters && schema.report().transaction_type.as_deref() == Some("update"),
+        });
+        let ran = self.report_in_world(enters, |s| s.report_body(inst, schema, shows_page, None, record_ref));
+        self.report.report_running.pop();
+        self.report.format_region = outer_region;
+        self.report.region_property = outer_property;
+        self.report.curr_report_language = outer_language;
+        self.report.report_preview_pinned.pop();
+        ran.map(|_| ())
+    }
+
     /// Whether a step of `m` runs in the code its steps run in; the first step after the test's start decides it.
     fn moment_depth(&self, m: &mut Moment) -> bool {
         *m.depth.get_or_insert(self.depth) == self.depth
