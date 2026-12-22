@@ -60,15 +60,16 @@ impl Session {
         })
     }
 
+    /// Whether the measured insert of `rec` by a card runs now ([`Self::card_insert_caller`]).
+    pub(super) fn card_insert_runs(&self, rec: &Rec) -> bool {
+        (self.pages.card_insert.as_ref()).is_some_and(|c| c.rec == std::rc::Rc::as_ptr(rec) as usize)
+    }
+
     /// The xRec of the extensions' insert trigger `name` on `rec` while a card's insert of it runs, if it is the measured one.
     pub(super) fn page_insert_ext_xrec(&self, name: &str, rec: &Rec, miss: ExtXrecMiss) -> Option<Rec> {
         let served = miss == ExtXrecMiss::NotAlStatement
             && matches!(name, "OnBeforeInsert" | "OnInsert" | "OnAfterInsert")
-            && self
-                .pages
-                .card_insert
-                .as_ref()
-                .is_some_and(|c| c.rec == std::rc::Rc::as_ptr(rec) as usize);
+            && self.card_insert_runs(rec);
         let fields = self.pages.card_insert.as_ref().filter(|_| served)?.xrec.clone();
         let x = Self::xrec_handle(rec, fields);
         x.borrow_mut().unpinned_buffer = Some(XREC_OF_PAGE_INSERT);

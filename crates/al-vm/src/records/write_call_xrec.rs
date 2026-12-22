@@ -1180,6 +1180,18 @@ impl Session {
             .map(|t| (call, t))
     }
 
+    /// The frame that frame `d` runs under on its record instance: `d` itself when it is a trigger, else the first trigger
+    /// below it that the frames between reach by unqualified calls (each a procedure on the same instance), no deeper
+    /// than `floor`.
+    fn caller_on_instance(&self, d: usize, floor: usize) -> usize {
+        let instance = self.call_stack[d].instance;
+        let mut t = d;
+        while t > floor && !self.routine_at(t).1.is_trigger && std::ptr::eq(self.call_stack[t - 1].instance, instance) {
+            t -= 1;
+        }
+        t
+    }
+
     /// The frame of the trigger when frame `d` runs, on an instance whose Rec is `rc` and whose xRec is an xRec the call
     /// handed that trigger for `reader` ([`XrecReaders::serves`]):
     /// - a table-level trigger of `call`'s kind (OnBefore, On and OnAfter of the operation) of the table of `rc` or of one of
@@ -1197,13 +1209,7 @@ impl Session {
             return None;
         }
         let instance = self.call_stack[d].instance;
-        let mut t = d;
-        while t > call.depth
-            && !self.routine_at(t).1.is_trigger
-            && std::ptr::eq(self.call_stack[t - 1].instance, instance)
-        {
-            t -= 1;
-        }
+        let t = self.caller_on_instance(d, call.depth);
         let (_, r) = self.routine_at(t);
         let names = match call.kind {
             CallKind::Insert => ["OnBeforeInsert", "OnInsert", "OnAfterInsert"],

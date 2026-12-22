@@ -871,6 +871,11 @@ impl Session {
                         (crate::records::ProcXrec::PlainWith(fields), Some(Some(x))) => {
                             x.borrow_mut().fields.clone_from(fields);
                         }
+                        (crate::records::ProcXrec::PlainMarked(fields, mark), Some(Some(x))) => {
+                            let mut x = x.borrow_mut();
+                            x.fields.clone_from(fields);
+                            x.unpinned_buffer = Some(mark);
+                        }
                         (crate::records::ProcXrec::OfWriteCall(call, place), Some(Some(x))) => {
                             if let Some(rc) = &filled_from {
                                 call.fill(x, rc, *place);
