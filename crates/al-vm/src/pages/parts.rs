@@ -1375,7 +1375,7 @@ impl Session {
         let table = self.table(&rec)?;
         let mut fresh: Vec<FieldFilter> = Vec::new();
         let mut fields = Vec::new();
-        let mut no_row_chain = false;
+        let mut empty = Vec::new();
         // Pinned by corpus:"LT UJ SubPageLink Tests" (was assumption `subpagelink-const-qualified-enum-value`).
         for (at, entry) in link.entries.iter().enumerate() {
             match entry {
@@ -1395,22 +1395,18 @@ impl Session {
                         let p = src_page.borrow();
                         p.host.is_none() && p.draft && !p.draft_stored
                     };
-                    // A Provider that shows no row: on BC the linked part shows no row, also where a row holds the blank
-                    // link value (corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey#'h2' `h2`, corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey#'next-host' `next-host`: `detail=` with a `Line Ref` 0
-                    // row stored at corpus:"LT PX Provider Outside FB"/Seed). The runner links to the blank value instead, so on the chains that probe admits
-                    // beyond the pinned ones the link is refused here, before any value is built, except in the cells
-                    // `provider_no_row.rs` admits (their stored rows are checked once the link is built, below).
-                    if !no_row_chain
-                        && link.provider.is_some()
-                        && src_page.borrow().cursor == Cursor::None
-                        && self.chain_outside_pinned_areas(host)
-                    {
-                        if !self.provider_no_row_shape(host, control, child, src_page)? {
-                            return unsupported(super::provider_no_row::NO_ROW_CHAIN_REFUSAL);
-                        }
-                        no_row_chain = true;
+                    // A Provider that shows no row (no line, or the blank line it stands on by itself): the linked part shows
+                    // no row, also where a stored row holds the blank link value (corpus:"LT PX Provider Outside
+                    // FB"/ExtContent_OpenEditGoToKey#'h2' `h2`, `next-host`: `detail=` with a `Line Ref` 0 row stored at
+                    // corpus:"LT PX Provider Outside FB"/Seed). The entry passes no row once the link is built.
+                    let no_provider_row = link.provider.is_some() && {
+                        let p = src_page.borrow();
+                        p.cursor == Cursor::None || p.placeholder_line
+                    };
+                    if no_provider_row {
+                        empty.push(fresh.len());
                     }
-                    let value = if src_page.borrow().cursor == Cursor::None || unsaved_host {
+                    let value = if src_page.borrow().cursor == Cursor::None || unsaved_host || no_provider_row {
                         let host_ty = engine.program.objects[*src_table]
                             .table
                             .as_ref()
@@ -1480,8 +1476,14 @@ impl Session {
                 }
             }
         }
-        if no_row_chain && !self.provider_no_row_rows(host, child, &fresh)? {
-            return unsupported(super::provider_no_row::NO_ROW_CHAIN_REFUSAL);
+        // The blank value and "no row" differ only while a row is stored under the blank value: the filter changes only then.
+        if !empty.is_empty() && self.stored_rows_passing(&rec, fresh.clone())? != 0 {
+            if !self.chain_outside_pinned_areas(host) {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ProviderEmptyShowsNoRow);
+            }
+            for at in empty {
+                fresh[at].expr = FilterExpr::Or(Vec::new());
+            }
         }
         Ok((fresh, fields))
     }
@@ -2293,6 +2295,7 @@ impl Session {
         args: &[Value],
     ) -> Result<(), Signal> {
         self.refuse_row_access_on_part_left_by_its_view(child, m, target, field_read)?;
+        self.refuse_write_without_provider_row(child, m)?;
         if let (PageMethod::SetValue, Some(target)) = (m, target) {
             self.note_test_write_on_part(child, target, args)?;
         }

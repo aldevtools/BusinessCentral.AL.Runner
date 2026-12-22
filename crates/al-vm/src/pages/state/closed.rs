@@ -231,7 +231,6 @@ closed_check! {
     opened_in_test_method: *opened_in_test_method == 0,
     gone_blank_shows_line: !*gone_blank_shows_line,
     gone_new_line_settled: !*gone_new_line_settled,
-    provider_no_row_landed: !*provider_no_row_landed,
     pinned_end: pinned_end.is_none(),
     validate_view: validate_view.is_new(),
     empty_selection_given: !*empty_selection_given,

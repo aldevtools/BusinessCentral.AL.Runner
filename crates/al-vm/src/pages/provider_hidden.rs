@@ -13,6 +13,7 @@
 //! `read_hidden_parts_the_action_showed`, `note_hidden_part_found_visible`.
 
 use super::*;
+use al_builtins::page_op::PageMethod;
 
 /// The page before an action's body ran, for the turn of a hidden part to visible (`Session::before_action_body`).
 #[derive(Default)]
@@ -114,11 +115,11 @@ impl Session {
         Ok(())
     }
 
-    /// A read-only ListPart of a chain `chain_outside_pinned_areas` names, whose Card host stands on a stored row for which
-    /// it finds no row: it runs OnAfterGetCurrRecord once on the blank record (testpage/parts/
-    /// corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey#'h2' `lines-row(0) | detail-row()`, `next-host`). A
-    /// part with OnNewRecord keeps what it ran before: what BC runs there is not measured.
-    pub(super) fn read_only_chain_part_left_empty(&self, st: &St) -> bool {
+    /// A read-only ListPart of a chain `chain_outside_pinned_areas` names: over no rows of a stored host row it runs OnNewRecord and
+    /// OnAfterGetCurrRecord once on the blank record, opened for edit too (testpage/parts/
+    /// corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey#'h2' `lines-row(0) | detail-row()`, `next-host`;
+    /// OnNewRecord: assumption provider-chain-read-only-part-new-record).
+    pub(super) fn read_only_chain_part(&self, st: &St) -> bool {
         let Some((host, idx)) = st
             .borrow()
             .host
@@ -127,17 +128,23 @@ impl Session {
         else {
             return false;
         };
-        let stored = host.borrow().cursor == Cursor::Row && !host.borrow().draft;
-        let object = st.borrow().object as usize;
-        stored
-            && st.borrow().mode == PageMode::Edit
-            && self.has_source(st)
+        st.borrow().mode == PageMode::Edit
             && self.says_editable_false(st)
             && self.has_repeater(st)
             && self.part_in_provider_chain(&host, idx)
             && self.chain_outside_pinned_areas(&host)
-            && !self.declares_or_ext_declares(st, "onnewrecord")
-            && !self.engine().events.is_subscribed(object, "onnewrecordevent")
+    }
+
+    /// The pin of a `read_only_chain_part` over no rows covers a part without OnNewRecord; its OnNewRecord is assumed.
+    pub(super) fn note_read_only_chain_part_new_record(&self, st: &St) {
+        let object = st.borrow().object as usize;
+        if self.declares_or_ext_declares(st, "onnewrecord")
+            || self.engine().events.is_subscribed(object, "onnewrecordevent")
+        {
+            al_builtins::assumptions::assume(
+                al_builtins::assumptions::Assumption::ProviderChainReadOnlyPartNewRecord,
+            );
+        }
     }
 
     /// Whether host `st` has a Provider chain of the shapes corpus:"LT PX Provider Outside FB" measures beyond
@@ -267,6 +274,23 @@ impl Session {
             && child.borrow().cursor == Cursor::None
             && self.part_is_provider(st, i)
             && !(self.declares(child, "onfindrecord") || self.declares(child, "onnextrecord"))
+    }
+
+    /// `New` and `SetValue` on a part of a chain `chain_outside_pinned_areas` names whose Provider shows no row are refused:
+    /// BC raises or stores nothing there for a part in `area(FactBoxes)`, which is not modelled.
+    pub(super) fn refuse_write_without_provider_row(&self, child: &St, m: PageMethod) -> Result<(), Signal> {
+        let Some(host) = child.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) else {
+            return Ok(());
+        };
+        if matches!(m, PageMethod::New | PageMethod::SetValue)
+            && self.provider_shows_no_row(child)
+            && self.chain_outside_pinned_areas(&host)
+        {
+            return unsupported(
+                "New or SetValue on a part whose Provider part shows no row, on a Provider chain declared in the base page's FactBoxes or added by a page extension outside FactBoxes (not modelled)",
+            );
+        }
+        Ok(())
     }
 
     /// Whether part `st` takes its link from a Provider part that stands on no row.

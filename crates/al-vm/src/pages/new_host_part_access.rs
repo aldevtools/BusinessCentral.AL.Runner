@@ -97,6 +97,13 @@ impl Session {
             }
             return Ok(false);
         }
+        // A call on a field-linked part in `area(FactBoxes)` inserts nothing: the Card inserts its new row at Close
+        // (assumption factbox-part-call-no-insert).
+        let factbox = idx.is_some_and(|i| page_of(&engine, host).controls[i].factbox);
+        if factbox && pinned_call && !reached_before && !host.borrow().dirty {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FactboxPartCallNoInsert);
+            return Ok(false);
+        }
         if !pinned_call || reached_before || host.borrow().dirty {
             if shows_rows {
                 return unsupported(format!(
