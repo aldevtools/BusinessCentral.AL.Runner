@@ -91,6 +91,7 @@ mod caller_writes;
 mod callstack;
 mod caught_errors;
 mod clear_all_page_ext;
+mod clear_all_reset;
 mod clear_shared_codeunit;
 mod code_storage_check;
 mod column_formatter;
@@ -467,6 +468,8 @@ pub(crate) struct RoutineFacts {
     /// A `var` Decimal parameter of a routine that is no trigger (`var_decimal_field::may_bind_decimal_fields`,
     /// `Frame::decimal_fields`).
     pub var_decimals: bool,
+    /// A DotNet parameter passed by reference: a call hands the frame how each one is bound (`dotnet/mock_param.rs`).
+    pub dotnet_refs: bool,
 }
 
 fn routine_facts(r: &ir::Routine, publisher: bool) -> RoutineFacts {
@@ -494,6 +497,7 @@ fn routine_facts(r: &ir::Routine, publisher: bool) -> RoutineFacts {
     f.var_codeunits = !publisher
         && (r.locals.iter().zip(&r.by_var).take(r.params)).any(|(l, v)| *v && matches!(l.ty, RtType::Codeunit(_)));
     f.var_decimals = var_decimal_field::may_bind_decimal_fields(r);
+    f.dotnet_refs = dotnet::mock_param::has_dotnet_ref_param(r);
     f.option_hops = !publisher && crate::var_option::has_var_option_param(r, false);
     f.option_carries = crate::var_option::has_var_option_param(r, true);
     f
@@ -1150,7 +1154,8 @@ pub struct Session {
     /// the caller writes its `var` arguments back before it handles the error. Each call site clears it before its call
     /// (interp.rs), so it takes only what its own routine left; see caught_errors.rs.
     pub(crate) error_finals: Option<Vec<Value>>,
-    /// The scalar globals passed by `var` to a procedure call that is still running. BC passes the argument by reference,
+    /// The scalar globals passed by `var`, and the globals handed to a MockGraphQuery parameter by reference
+    /// (`dotnet/mock_param.rs`), of a procedure call that is still running. BC passes the argument by reference,
     /// the runtime copies it in and back; the two differ only when code reaches the global by its own name while the call
     /// runs. To a procedure of the same instance the callee's parameter aliases the global (`interp::alias_access`,
     /// corpus:"LT QP Var Global Alias"); to another instance such an access is refused. Empty almost always,
@@ -2648,6 +2653,7 @@ impl Session {
             locals,
             aliases,
             var_lens: self.take_var_lens(facts.var_lens),
+            direct_dotnet: self.dotnet.take_direct_params((object, routine)),
             option_hops,
             hand_on_origins,
             option_carried,
@@ -2902,6 +2908,9 @@ pub(crate) struct AliasWatch {
     /// `None`: the callee is of another instance, and reaching the global by its name is refused. `Some(true)`: the
     /// callee's parameter aliases it and holds the value; `Some(false)`: a call the callee made runs, and the global holds it.
     pub(crate) live: Option<bool>,
+    /// The assumption a read or write of the global by its name runs under while the call runs: a MockGraphQuery parameter
+    /// (`dotnet/mock_param.rs`). `None` for the pinned scalars.
+    pub(crate) assumed: Option<al_builtins::assumptions::Assumption>,
 }
 
 struct Frame {
@@ -2916,6 +2925,9 @@ struct Frame {
     /// Per parameter: what `MaxStrLen` of a `var` Text or Code parameter answers, the declared length of the variable or
     /// field the caller passed (set by `finish_call`; `None`: not known, and `MaxStrLen` refuses).
     var_lens: Vec<Option<i32>>,
+    /// Per parameter: how a DotNet parameter passed by reference is bound (set by `finish_call`,
+    /// `dotnet/mock_param.rs`). Empty for a frame no procedure call made.
+    direct_dotnet: Vec<dotnet::mock_param::Bound>,
     /// Per parameter: the caller handed this `var` Option parameter with members a variable the probes measure handing on
     /// to an event publisher with a memberless subscriber (set by `finish_call`, `var_option::option_hops_of`).
     option_hops: Vec<bool>,
