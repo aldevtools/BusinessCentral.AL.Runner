@@ -287,7 +287,7 @@ codeunit 80830 "N1753 Tests"
         Commit();
         Row.Dt := DMY2Date(15, 6, 1753);
         asserterror Row.Modify(true);
-        if not Log.Joined().EndsWith('beforeModify;afterModify;') then
+        if not Log.Joined().EndsWith('beforeModify;') then
             Error('log: %1', Log.Joined());
     end;
 
