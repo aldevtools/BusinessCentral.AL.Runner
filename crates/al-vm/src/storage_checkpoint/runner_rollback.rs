@@ -196,7 +196,8 @@ impl std::fmt::Display for NotKept {
             NotKept::ReportPage => "a report run that shows a request page or that a handler answers",
             NotKept::ReportFailed => "a report that raised an error",
             NotKept::ReportRoute => {
-                "a report run by another call than Report.Run, Report.RunModal or a Report.SaveAs of the report's number"
+                "a report run by another call than Report.Run, Report.RunModal or a Report.SaveAs of the report's number \
+                 without parameters as Xml or Pdf"
             }
             NotKept::ReportInTryFunction => "a report run inside a TryFunction whose result is used",
             NotKept::InsideReport => "a Commit(), a Codeunit.Run, a trapped error or another report inside a report",

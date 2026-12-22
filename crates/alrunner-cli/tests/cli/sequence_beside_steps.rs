@@ -19,8 +19,8 @@ struct Cell {
 
 const REPORT: Result<&str, &str> = Ok("runner-function-report-run");
 const TRAP: Result<&str, &str> = Ok("runner-function-trapped-error");
-const ROUTE: &str =
-    "a report run by another call than Report.Run, Report.RunModal or a Report.SaveAs of the report's number";
+const ROUTE: &str = "a report run by another call than Report.Run, Report.RunModal or a Report.SaveAs of the report's number \
+     without parameters as Xml or Pdf";
 const IN_TRY: &str = "a report run inside a TryFunction whose result is used";
 const RANGE: Result<&str, &str> = Ok("runner-function-range-commit");
 const MODEL: Result<&str, &str> = Err("a step under a TransactionModel other than AutoCommit");
