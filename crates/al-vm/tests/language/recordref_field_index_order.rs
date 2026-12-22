@@ -87,6 +87,42 @@ table 69899 "FIO Table Type Temporary"
     fields { field(1; A; Integer) { } field(2; B; Integer) { } field(3; C; Integer) { } }
     keys { key(PK; C) { } }
 }
+table 69910 "FIO Type CRM"
+{
+    TableType = CRM; ExternalName = 'fio';
+    fields { field(3; C; Integer) { } field(1; A; Integer) { } field(2; B; Integer) { } }
+    keys { key(PK; B) { } }
+}
+table 69911 "FIO Type ExternalSQL"
+{
+    TableType = ExternalSQL; ExternalName = 'fio'; ExternalSchema = 'dbo';
+    fields { field(3; C; Integer) { } field(1; A; Integer) { } field(2; B; Integer) { } }
+    keys { key(PK; B) { } }
+}
+table 69912 "FIO Type Exchange"
+{
+    TableType = Exchange; ExternalName = 'fio';
+    fields { field(3; C; Integer) { } field(1; A; Integer) { } field(2; B; Integer) { } }
+    keys { key(PK; B) { } }
+}
+table 69913 "FIO Type MicrosoftGraph"
+{
+    TableType = MicrosoftGraph; ExternalName = 'fio';
+    fields { field(3; C; Integer) { } field(1; A; Integer) { } field(2; B; Integer) { } }
+    keys { key(PK; B) { } }
+}
+table 69914 "FIO Type CDS"
+{
+    TableType = CDS; ExternalName = 'fio';
+    fields { field(3; C; Integer) { } field(1; A; Integer) { } field(2; B; Integer) { } }
+    keys { key(PK; B) { } }
+}
+table 69915 "FIO Type Normal"
+{
+    TableType = Normal;
+    fields { field(3; C; Integer) { } field(1; A; Integer) { } field(2; B; Integer) { } }
+    keys { key(PK; B) { } }
+}
 codeunit 69890 C
 {
     procedure Order(Table: Integer; Temp: Boolean): Text
@@ -108,6 +144,12 @@ codeunit 69890 C
     procedure ExtensionKey(): Text begin exit(Order(Database::"FIO Extension Key", false)); end;
     procedure KeyFirst(): Text begin exit(Order(Database::"FIO Key First", false)); end;
     procedure TableTypeTemporary(): Text begin exit(Order(Database::"FIO Table Type Temporary", true)); end;
+    procedure TypeCRM(): Text begin exit(Order(Database::"FIO Type CRM", true)); end;
+    procedure TypeExternalSQL(): Text begin exit(Order(Database::"FIO Type ExternalSQL", true)); end;
+    procedure TypeExchange(): Text begin exit(Order(Database::"FIO Type Exchange", true)); end;
+    procedure TypeMicrosoftGraph(): Text begin exit(Order(Database::"FIO Type MicrosoftGraph", true)); end;
+    procedure TypeCDS(): Text begin exit(Order(Database::"FIO Type CDS", true)); end;
+    procedure TypeNormal(): Text begin exit(Order(Database::"FIO Type Normal", true)); end;
     procedure FlowDeclared(): Text begin exit(Order(Database::"FIO Flow Declared", false)); end;
 
     procedure ClusteredSecondAt3(): Text
@@ -162,6 +204,16 @@ fn an_order_by_number_is_no_assumption() {
     assert_eq!(order("TwoExtensions"), ("1 69892 69893 ".to_string(), false));
     // TableType = Temporary: no cell has it yet (Order_TableTypeTemporary is to come), so main's order (review of PR 10891, HIGH 1).
     assert_eq!(order("TableTypeTemporary"), ("1 2 3 ".to_string(), false));
+    // The other table types: no cell reads one, so main's order (review of PR 10891, round 1, HIGH 1).
+    for kind in ["CRM", "ExternalSQL", "Exchange", "MicrosoftGraph", "CDS"] {
+        assert_eq!(
+            order(&format!("Type{kind}")),
+            ("1 2 3 ".to_string(), false),
+            "TableType = {kind}"
+        );
+    }
+    // TableType = Normal is what a table without the property has.
+    assert_eq!(order("TypeNormal"), ("2 3 1 ".to_string(), true));
     // The table has another order, but not at this index.
     assert_eq!(order("ClusteredSecondAt3"), ("3".to_string(), false));
 }
