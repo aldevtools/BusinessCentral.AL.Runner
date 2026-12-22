@@ -5,17 +5,19 @@
 //   FieldNo, FieldName, FieldCaption, IsTemporary, RecordId, HasFilter, GetPosition) change what a later reader gets
 //   during Insert? Every test runs the same cell with no method and with each of the nine, and expects one log for all ten.
 //   The method runs at one of six places; then Rec.Val is set to 'mod', and one reader runs: xRec in the same and later
-//   triggers, a table procedure on Rec, Rec.Validate(Val) (its OnValidate reads xRec), or Rec.Modify().
+//   triggers, a table procedure on Rec, Rec.Validate(Val) (its OnValidate reads xRec), Rec.Modify() or Rec.Modify(true).
+//   The Modify(true) tests (names *_ModifyTrue*) run with no method and with FieldName only.
 //   The caller reads row OUT with Get, then sets K = NEW and Val = buf and inserts.
 // Each log line is a tag, xRec and Rec as K/Val. Tags: EB, E, EA = the extension's OnBeforeInsert, OnInsert,
 //   OnAfterInsert; T = the table's OnInsert; I = the integration event subscriber; P<tag> = the table procedure called
-//   there; V<tag> = the OnValidate of a Validate made there; SB, SA = the OnBeforeInsertEvent and OnAfterInsertEvent
-//   subscribers, which get no xRec.
+//   there; V<tag> = the OnValidate of a Validate made there; TM = the table's OnModify; SB, SA = the
+//   OnBeforeInsertEvent and OnAfterInsertEvent subscribers, which get no xRec.
 // Facts: none of the nine methods changes any reader. xRec in a trigger and in a table procedure on Rec is the buffer at
 //   the Insert call (NEW/buf), also from the subscribers. In the OnValidate, xRec is that buffer from a trigger and Rec
 //   itself (NEW/mod) from a subscriber. Rec.Modify() before the row is written raises the SystemId error, both after Get
-//   and after the variable's own Insert; in OnAfterInsertEvent it succeeds. Insert(false) gives the same in its two
-//   subscribers, where no trigger runs.
+//   and after the variable's own Insert; in OnAfterInsertEvent it succeeds. Rec.Modify(true) raises the same error
+//   at the same places before the write; in OnAfterInsertEvent it runs OnModify, whose xRec is Rec (NEW/mod).
+//   Insert(false) gives the same in its two subscribers, where no insert trigger runs.
 // Not measured: record methods other than these nine; Delete, Modify and Rename of the outer call; a temporary record;
 //   BC 27 and 29 until the pull request's CI run. Measured in a standalone app on BC 28.5.
 // BC versions: 27, 28, 29
@@ -39,7 +41,7 @@ codeunit 50128 "LT XNM Tests"
         Row.Val := 'stored';
         Row.Insert();
         Clear(Row);
-        if Reader = 5 then begin
+        if Reader in [5, 7] then begin
             Row.K := 'FIRST';
             Row.Val := 'first';
             Row.Insert();
@@ -81,6 +83,41 @@ codeunit 50128 "LT XNM Tests"
             if GetLastErrorText() <> Want then
                 Error('method %1: GOT %2', Method, GetLastErrorText());
         end;
+    end;
+
+    // Modify(true) was measured with no method and with FieldName (4) only.
+    local procedure CheckModifyTrue(Place: Integer; Reader: Integer; RunTrigger: Boolean; Want: Text)
+    var
+        Row: Record "LT XNM Row";
+        Method: Integer;
+    begin
+        foreach Method in MeasuredModifyTrueMethods() do begin
+            Prepare(Row, Reader);
+            Setup.Arm(Place, Method, Reader);
+            Row.Insert(RunTrigger);
+            if Log.Dump() <> Want then
+                Error('method %1: GOT %2', Method, Log.Dump());
+        end;
+    end;
+
+    local procedure CheckModifyTrueError(Place: Integer; Reader: Integer; RunTrigger: Boolean; Want: Text)
+    var
+        Row: Record "LT XNM Row";
+        Method: Integer;
+    begin
+        foreach Method in MeasuredModifyTrueMethods() do begin
+            Prepare(Row, Reader);
+            Setup.Arm(Place, Method, Reader);
+            asserterror Row.Insert(RunTrigger);
+            if GetLastErrorText() <> Want then
+                Error('method %1: GOT %2', Method, GetLastErrorText());
+        end;
+    end;
+
+    local procedure MeasuredModifyTrueMethods() Methods: List of [Integer]
+    begin
+        Methods.Add(0);
+        Methods.Add(4);
     end;
 
     [Test]
@@ -340,5 +377,117 @@ codeunit 50128 "LT XNM Tests"
     begin
         // Method in an OnAfterInsertEvent subscriber; reader: ModifyOwn.
         Check(7, 5, false, 'SA modified;');
+    end;
+
+    [Test]
+    procedure InsertTrue_BeforeSub_ModifyTrueAfterGetRaisesSystemId()
+    begin
+        // Method in an OnBeforeInsertEvent subscriber; reader: Rec.Modify(true), after Get.
+        CheckModifyTrueError(1, 6, true, 'You cannot change the value of the SystemId field.\\Table: LT XNM Row\\Identification fields and values:\K=''NEW''');
+    end;
+
+    [Test]
+    procedure InsertTrue_BeforeSub_ModifyTrueAfterOwnInsertRaisesSystemId()
+    begin
+        // Method in an OnBeforeInsertEvent subscriber; reader: Rec.Modify(true), after the variable's own Insert.
+        CheckModifyTrueError(1, 7, true, 'You cannot change the value of the SystemId field.\\Table: LT XNM Row\\Identification fields and values:\K=''NEW''');
+    end;
+
+    [Test]
+    procedure InsertTrue_ExtBefore_ModifyTrueAfterGetRaisesSystemId()
+    begin
+        // Method in the extension's OnBeforeInsert; reader: Rec.Modify(true), after Get.
+        CheckModifyTrueError(2, 6, true, 'You cannot change the value of the SystemId field.\\Table: LT XNM Row\\Identification fields and values:\K=''NEW''');
+    end;
+
+    [Test]
+    procedure InsertTrue_ExtBefore_ModifyTrueAfterOwnInsertRaisesSystemId()
+    begin
+        // Method in the extension's OnBeforeInsert; reader: Rec.Modify(true), after the variable's own Insert.
+        CheckModifyTrueError(2, 7, true, 'You cannot change the value of the SystemId field.\\Table: LT XNM Row\\Identification fields and values:\K=''NEW''');
+    end;
+
+    [Test]
+    procedure InsertTrue_TableTrg_ModifyTrueAfterGetRaisesSystemId()
+    begin
+        // Method in the table's OnInsert; reader: Rec.Modify(true), after Get.
+        CheckModifyTrueError(3, 6, true, 'You cannot change the value of the SystemId field.\\Table: LT XNM Row\\Identification fields and values:\K=''NEW''');
+    end;
+
+    [Test]
+    procedure InsertTrue_TableTrg_ModifyTrueAfterOwnInsertRaisesSystemId()
+    begin
+        // Method in the table's OnInsert; reader: Rec.Modify(true), after the variable's own Insert.
+        CheckModifyTrueError(3, 7, true, 'You cannot change the value of the SystemId field.\\Table: LT XNM Row\\Identification fields and values:\K=''NEW''');
+    end;
+
+    [Test]
+    procedure InsertTrue_IntegrSub_ModifyTrueAfterGetRaisesSystemId()
+    begin
+        // Method in a subscriber of an integration event raised in OnInsert; reader: Rec.Modify(true), after Get.
+        CheckModifyTrueError(4, 6, true, 'You cannot change the value of the SystemId field.\\Table: LT XNM Row\\Identification fields and values:\K=''NEW''');
+    end;
+
+    [Test]
+    procedure InsertTrue_IntegrSub_ModifyTrueAfterOwnInsertRaisesSystemId()
+    begin
+        // Method in a subscriber of an integration event raised in OnInsert; reader: Rec.Modify(true), after the variable's own Insert.
+        CheckModifyTrueError(4, 7, true, 'You cannot change the value of the SystemId field.\\Table: LT XNM Row\\Identification fields and values:\K=''NEW''');
+    end;
+
+    [Test]
+    procedure InsertTrue_ExtTrg_ModifyTrueAfterGetRaisesSystemId()
+    begin
+        // Method in the extension's OnInsert; reader: Rec.Modify(true), after Get.
+        CheckModifyTrueError(5, 6, true, 'You cannot change the value of the SystemId field.\\Table: LT XNM Row\\Identification fields and values:\K=''NEW''');
+    end;
+
+    [Test]
+    procedure InsertTrue_ExtTrg_ModifyTrueAfterOwnInsertRaisesSystemId()
+    begin
+        // Method in the extension's OnInsert; reader: Rec.Modify(true), after the variable's own Insert.
+        CheckModifyTrueError(5, 7, true, 'You cannot change the value of the SystemId field.\\Table: LT XNM Row\\Identification fields and values:\K=''NEW''');
+    end;
+
+    [Test]
+    procedure InsertTrue_AfterSub_ModifyTrueAfterGetSucceeds()
+    begin
+        // Method in an OnAfterInsertEvent subscriber; reader: Rec.Modify(true), after Get.
+        CheckModifyTrue(7, 6, true, 'TM X=NEW/mod R=NEW/mod;SA modified true;');
+    end;
+
+    [Test]
+    procedure InsertTrue_AfterSub_ModifyTrueAfterOwnInsertSucceeds()
+    begin
+        // Method in an OnAfterInsertEvent subscriber; reader: Rec.Modify(true), after the variable's own Insert.
+        CheckModifyTrue(7, 7, true, 'TM X=NEW/mod R=NEW/mod;SA modified true;');
+    end;
+
+    [Test]
+    procedure InsertFalse_BeforeSub_ModifyTrueAfterGetRaisesSystemId()
+    begin
+        // Method in an OnBeforeInsertEvent subscriber; reader: Rec.Modify(true), after Get.
+        CheckModifyTrueError(1, 6, false, 'You cannot change the value of the SystemId field.\\Table: LT XNM Row\\Identification fields and values:\K=''NEW''');
+    end;
+
+    [Test]
+    procedure InsertFalse_BeforeSub_ModifyTrueAfterOwnInsertRaisesSystemId()
+    begin
+        // Method in an OnBeforeInsertEvent subscriber; reader: Rec.Modify(true), after the variable's own Insert.
+        CheckModifyTrueError(1, 7, false, 'You cannot change the value of the SystemId field.\\Table: LT XNM Row\\Identification fields and values:\K=''NEW''');
+    end;
+
+    [Test]
+    procedure InsertFalse_AfterSub_ModifyTrueAfterGetSucceeds()
+    begin
+        // Method in an OnAfterInsertEvent subscriber; reader: Rec.Modify(true), after Get.
+        CheckModifyTrue(7, 6, false, 'TM X=NEW/mod R=NEW/mod;SA modified true;');
+    end;
+
+    [Test]
+    procedure InsertFalse_AfterSub_ModifyTrueAfterOwnInsertSucceeds()
+    begin
+        // Method in an OnAfterInsertEvent subscriber; reader: Rec.Modify(true), after the variable's own Insert.
+        CheckModifyTrue(7, 7, false, 'TM X=NEW/mod R=NEW/mod;SA modified true;');
     end;
 }

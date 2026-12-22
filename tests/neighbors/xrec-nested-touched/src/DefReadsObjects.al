@@ -17,6 +17,13 @@ table 50123 "LT XNM Row"
     }
     keys { key(PK; K) { Clustered = true; } }
 
+    trigger OnModify()
+    var
+        Log: Codeunit "LT XNM Log";
+    begin
+        Log.Read('TM', Rec, xRec);
+    end;
+
     trigger OnInsert()
     var
         Log: Codeunit "LT XNM Log";
@@ -61,6 +68,10 @@ table 50123 "LT XNM Row"
         if (Setup.Place() = 3) and (Setup.Reader() in [4, 5]) then begin
             Rec.Modify();
             Log.Note('T modified');
+        end;
+        if (Setup.Place() = 3) and (Setup.Reader() in [6, 7]) then begin
+            Rec.Modify(true);
+            Log.Note('T modified true');
         end;
         OnInsertCheck(Rec, xRec);
     end;
@@ -125,6 +136,10 @@ tableextension 50124 "LT XNM Row Ext" extends "LT XNM Row"
             Rec.Modify();
             Log.Note('EB modified');
         end;
+        if (Setup.Place() = 2) and (Setup.Reader() in [6, 7]) then begin
+            Rec.Modify(true);
+            Log.Note('EB modified true');
+        end;
     end;
 
     trigger OnInsert()
@@ -171,6 +186,10 @@ tableextension 50124 "LT XNM Row Ext" extends "LT XNM Row"
         if (Setup.Place() = 5) and (Setup.Reader() in [4, 5]) then begin
             Rec.Modify();
             Log.Note('E modified');
+        end;
+        if (Setup.Place() = 5) and (Setup.Reader() in [6, 7]) then begin
+            Rec.Modify(true);
+            Log.Note('E modified true');
         end;
     end;
 
@@ -336,6 +355,10 @@ codeunit 50127 "LT XNM Subs"
             Rec.Modify();
             Log.Note('SB modified');
         end;
+        if (Setup.Place() = 1) and (Setup.Reader() in [6, 7]) then begin
+            Rec.Modify(true);
+            Log.Note('SB modified true');
+        end;
     end;
 
     [EventSubscriber(ObjectType::Table, Database::"LT XNM Row", 'OnAfterInsertEvent', '', false, false)]
@@ -383,6 +406,10 @@ codeunit 50127 "LT XNM Subs"
         if (Setup.Place() = 7) and (Setup.Reader() in [4, 5]) then begin
             Rec.Modify();
             Log.Note('SA modified');
+        end;
+        if (Setup.Place() = 7) and (Setup.Reader() in [6, 7]) then begin
+            Rec.Modify(true);
+            Log.Note('SA modified true');
         end;
     end;
 
@@ -433,6 +460,10 @@ codeunit 50127 "LT XNM Subs"
         if (Setup.Place() = 4) and (Setup.Reader() in [4, 5]) then begin
             Row.Modify();
             Log.Note('I modified');
+        end;
+        if (Setup.Place() = 4) and (Setup.Reader() in [6, 7]) then begin
+            Row.Modify(true);
+            Log.Note('I modified true');
         end;
     end;
 

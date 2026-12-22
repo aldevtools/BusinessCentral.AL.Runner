@@ -173,8 +173,8 @@ pub(crate) struct WriteCall {
     /// At the call Rec held the version of its own Insert (`RecordState::version_entry`: `VersionHow::OwnInsert`, held by
     /// the variable itself), as in the cells of [`Session::modify_before_insert_write`] that raise the SystemId error, and
     /// no whole write went into it (`RecordState::fields_from_other`: no such cell has one).
-    /// Or the version of its own `Get` ([`BufferSource::Get`]), the other source the cells measure.
-    source: Option<BufferSource>,
+    /// Or the version of its own `Get` (`VersionHow::Get`), the other source the cells measure.
+    measured_source: bool,
     /// For an `Insert` or `Delete` statement, the call of `insert_delete_xrec.rs` it runs as: the subscriber chain reads
     /// its facts ([`Session::subscriber_of_call_at`]).
     insert_delete: Option<Rc<LiveCall>>,
@@ -191,16 +191,6 @@ pub(crate) struct WriteCall {
     cell_touched: Cell<bool>,
     /// What the `OnBeforeDeleteEvent` subscribers of a row did to Rec before the row's triggers ([`RowSubscribers`]).
     row_subscribers: Cell<RowSubscribers>,
-}
-
-/// Where Rec's version came from at the call, in the cells of [`Session::modify_before_insert_write`].
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum BufferSource {
-    /// The variable's own `Insert` (also after an `Init`): corpus PR 1912 XRecRecMethodsSTests.al:43-66, corpus PR 2483
-    /// `*_ModifyOwn`.
-    OwnInsert,
-    /// The variable's own `Get` of another row: corpus PR 2483 `*_Modify`.
-    Get,
 }
 
 /// The record methods on Rec of a row of a `DeleteAll(true)` that the `OnBeforeDeleteEvent` subscribers of the SB cells
@@ -1091,16 +1081,14 @@ impl Session {
             xrecs: RefCell::new(Vec::new()),
             touched: Cell::new(false),
             row_view: Cell::new(row_view),
-            source: {
+            measured_source: {
                 let r = rec.borrow();
-                r.version_entry
-                    .0
-                    .as_ref()
-                    .and_then(|e| match (e.source.how, e.via, r.fields_from_other) {
-                        (VersionHow::OwnInsert, VersionVia::Own, false) => Some(BufferSource::OwnInsert),
-                        (VersionHow::Get, VersionVia::Own, false) => Some(BufferSource::Get),
-                        _ => None,
-                    })
+                r.version_entry.0.as_ref().is_some_and(|e| {
+                    matches!(
+                        (e.source.how, e.via, r.fields_from_other),
+                        (VersionHow::OwnInsert | VersionHow::Get, VersionVia::Own, false)
+                    )
+                })
             },
             insert_delete,
             scope,
@@ -1781,42 +1769,35 @@ impl Session {
         !frames.is_empty() && frames.iter().all(|&o| self.of_microsoft_app(objects[o].app))
     }
 
-    /// A `Modify` of `rec` (table `t`) in a trigger of a running `Insert` of it that runs before the insert's write, on a
+    /// A `Modify` or `Modify(true)` of `rec` (table `t`) in a running `Insert` of it, before the insert's write, on a
     /// normal table: "You cannot change the value of the SystemId field." with code `19@1438`, also under `if ... then`
-    /// (XRecRecMethodsSTests.al:768-793 `S_Ins_E1I_Modify`, `S_Ins_E1I_ModifyTrue`; the header: OnBeforeInsert, OnInsert and the
-    /// table's OnInsert; `Modify(true)` raises it after its OnBeforeModify, the table's OnModify and the extension's
-    /// OnModify). On a temporary table it raises nothing (the header). Only in the shape the cells measure: Rec held the
-    /// version of its own Insert at the call (the cells insert from the variable that inserted row 'OLD' and then ran
-    /// `Init`, XRecRecMethodsSTests.al:43-66), and the `Modify` statement stands in one of the call's triggers itself
-    /// ([`Self::trigger_of_call_at`] at the newest frame). Every other source of the buffer (a `Get`, an own `Modify` or
-    /// `Rename`, a fresh record: corpus PR 1829 XRecMsTablesTests.al:1239-1262 `Own_Modify_Insert`, `DB:RecordNotFound`) and
-    /// every other frame (a procedure) keeps main's answer.
-    ///
-    /// A plain `Modify` (`run` false) raises it in more cells (corpus PR 2483, not yet pinned,
-    /// XRecDefReadsInsertTests.Codeunit.al `InsertTrue_<place>_Modify` and `_ModifyOwn`, `InsertFalse_BeforeSub_Modify`
-    /// and `_ModifyOwn`): also where Rec held the version of its own `Get` at the call ([`BufferSource::Get`]), and also
-    /// in the subscriber of the call's `OnBeforeInsertEvent` and in the subscriber of an integration event a trigger of
-    /// the call raised with Rec ([`Self::integration_subscriber_runs`]). `Modify(true)` there keeps main's answer until
-    /// its cells are measured.
-    pub(crate) fn modify_before_insert_write(&mut self, t: &TableDef, rec: &Rec, run: bool) -> Result<(), Signal> {
+    /// (XRecRecMethodsSTests.al:768-793 `S_Ins_E1I_Modify`, `S_Ins_E1I_ModifyTrue`; `Modify(true)` raises it after its
+    /// OnBeforeModify, the table's OnModify and the extension's OnModify). On a temporary table it raises nothing (the
+    /// header there). The measured shape: Rec held the version of its own `Insert` (XRecRecMethodsSTests.al:43-66) or of
+    /// its own `Get` at the call, and the statement stands in one of the call's triggers itself
+    /// ([`Self::trigger_of_call_at`] at the newest frame), in the subscriber of the call's `OnBeforeInsertEvent`, or in
+    /// the subscriber of an integration event a trigger of the call raised with Rec
+    /// ([`Self::integration_subscriber_runs`]). The `Get` source and the two subscribers: corpus PR 2483, not yet pinned,
+    /// XRecDefReadsInsertTests.Codeunit.al `InsertTrue_<place>_Modify*`, `InsertFalse_BeforeSub_Modify*`. Every other
+    /// source of the buffer (an own `Modify` or `Rename`, a fresh record: corpus PR 1829
+    /// XRecMsTablesTests.al:1239-1262 `Own_Modify_Insert`, `DB:RecordNotFound`) and every other frame (a procedure)
+    /// keeps main's answer.
+    pub(crate) fn modify_before_insert_write(&mut self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
         let handle = Rc::as_ptr(rec) as usize;
         let table = rec.borrow().table as usize;
         let d = self.frames.len().checked_sub(1);
         let raises = (self.write_calls.borrow().iter()).any(|c| {
             let open = c.handle == handle && c.kind == CallKind::Insert && !c.written.get() && !c.touched.get();
-            let Some((d, source)) = d.zip(c.source).filter(|_| open) else {
+            let Some(d) = d.filter(|_| open && c.measured_source) else {
                 return false;
             };
             let in_trigger = self.trigger_of_call_at(c, rec, d, Reader::ProcedureOrModify) == Some(d);
-            if (source, in_trigger) == (BufferSource::OwnInsert, true) {
-                return true;
-            }
             let before_subscriber = d == c.depth
                 && matches!(
                     self.engine.events.subscriptions_of(self.frames[d], self.call_stack[d].routine).as_slice(),
                     [(p, e)] if *p == table && *e == "onbeforeinsertevent"
                 );
-            !run && (in_trigger || before_subscriber || self.integration_subscriber_runs(c, rec))
+            in_trigger || before_subscriber || self.integration_subscriber_runs(c, rec)
         });
         if !raises || rec.borrow().temporary {
             return Ok(());
