@@ -30,16 +30,12 @@ impl Session {
     /// (corpus:"LT PnF SV Test"/Prepare, corpus:"LT PnF SV Test"/SaveValues_Ext_OkThenReopen, corpus:"LT PnF SV Test"/SaveValues_Ext_CancelThenReopen, SaveValues_Ext_OkThenReopen `second_B`, `second_D`,
     /// `second_E`); a request page keeps its own, and the own ones of a reportextension that changes the run
     /// (corpus:"LT Y60 OP Ext SaveAsXml" ReportExt_SaveValues_SaveAsXml_NextRun:
-    /// `basis=Details showall=Yes`); of another report extension, its own Text variables (corpus:"OBV Var Run
-    /// Tests"/VarRunModal_NoDelete_NextVarRunShowsTheValues `Ext Note`); other types are not pinned.
+    /// `basis=Details showall=Yes`), and those of another report extension (corpus:"OBV Var Run
+    /// Tests"/VarRunModal_NoDelete_NextVarRunShowsTheValues `Ext Note`; other types than Text await corpus-pr2464:"SRR Saved Row
+    /// Tests"/SRR_ExtensionThatOnlyAddsFields_NextRunShowsThem, `Assumption::SavedRequestValuesRow`).
     pub(in crate::pages) fn var_slots(&self, st: &St) -> Vec<(Option<usize>, usize)> {
         let engine = self.engine();
         let request = self.is_request_page(st);
-        let object = st.borrow().object as usize;
-        let changing = engine.program.objects[object]
-            .report
-            .as_ref()
-            .map_or(&[][..], |r| r.extensions.as_slice());
         let mut slots: Vec<(Option<usize>, usize)> = page_of(&engine, st)
             .controls
             .iter()
@@ -47,12 +43,7 @@ impl Session {
                 if request {
                     return match (&c.binding, c.owner) {
                         (ir::Binding::Var(slot), None) => Some((None, *slot)),
-                        (ir::Binding::Var(slot), Some(e))
-                            if changing.contains(&e)
-                                || matches!(engine.program.objects[e].globals[*slot].ty, RtType::Text(_)) =>
-                        {
-                            Some((Some(e), *slot))
-                        }
+                        (ir::Binding::Var(slot), Some(e)) => Some((Some(e), *slot)),
                         // A control of an extension on a variable of the base that al-sema `ext_mirror` says a SaveValues
                         // close stores: stored with the base's variables.
                         (ir::Binding::BaseVar(slot), Some(_)) if c.prop(ir::EXT_MIRROR_SAVED_PROPERTY).is_some() => {
@@ -75,7 +66,9 @@ impl Session {
     /// A SaveValues request page that a reportextension changing the run extends: the close by SaveAsXml stores the values of the
     /// base and the extension, and the close by Cancel stores nothing (al-language-onprem/reports/layouts-saveas/
     /// corpus:"LT Y60 OP Ext SaveAsXml" ReportExt_SaveValues_SaveAsXml_NextRun). The close by `close` (OK, an error) is not pinned, except
-    /// the OK close when every control of a run-changing extension is one al-sema `ext_mirror` marks `EXT_MIRROR_SAVED_OK`.
+    /// the OK close when every control of a run-changing extension is one al-sema `ext_mirror` marks `EXT_MIRROR_SAVED_OK`,
+    /// or, on the page of a run, one bound to the extension's own variable (awaits corpus-pr2464:"SRR Saved Row
+    /// Tests"/SRR_ExtensionThatChangesTheRun_OkWritesRow).
     pub(in crate::pages) fn refuse_ext_save_values_close(&self, st: &St, close: &str) -> Result<(), Signal> {
         let object = st.borrow().object as usize;
         let o = &self.engine.program.objects[object];
@@ -84,12 +77,24 @@ impl Session {
             close == "OK"
                 && matches!(c.prop(ir::EXT_MIRROR_SAVED_PROPERTY), Some(ir::PropVal::Lit(v)) if v == ir::EXT_MIRROR_SAVED_OK)
         };
-        let extended = o.page.as_ref().is_some_and(|p| {
+        let of_run = self.report.report_preview_pinned.last() == Some(&crate::state::ReportStart::Run);
+        let ok_own_variable = |c: &ir::Control| {
+            close == "OK"
+                && of_run
+                && matches!(c.binding, ir::Binding::Var(_))
+                && c.prop(ir::EXT_MIRROR_SAVED_PROPERTY).is_none()
+        };
+        let extending: Vec<&ir::Control> = o.page.as_ref().map_or_else(Vec::new, |p| {
             p.controls
                 .iter()
-                .any(|c| c.owner.is_some_and(|e| changing.contains(&e)) && !ok_measured(c))
+                .filter(|c| c.owner.is_some_and(|e| changing.contains(&e)) && !ok_measured(c))
+                .collect()
         });
-        if extended && self.save_values(st) {
+        if !extending.is_empty() && self.save_values(st) {
+            if extending.iter().all(|c| ok_own_variable(c)) {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SavedRequestValuesRow);
+                return Ok(());
+            }
             return unsupported(format!(
                 "a SaveValues request page that a reportextension changing the run extends, closed by {close} (not pinned)"
             ));
@@ -116,12 +121,13 @@ impl Session {
             })
             .collect();
         let object = st.borrow().object;
-        if by_ok && self.is_request_page(st) {
-            let main_wrote = self.main_wrote_row(object as usize, &saved);
-            self.write_saved_row(st, main_wrote)?;
-        }
+        let main_wrote = self.main_wrote_row(object as usize, &saved);
+        // Before the row is written: its commit keeps these values, so they stand with it after the run fails.
         self.pages.test_end_values.note_stored(object);
         self.pages.saved_values.insert(object, saved);
+        if by_ok && self.is_request_page(st) {
+            self.write_saved_row(st, true, main_wrote)?;
+        }
         Ok(())
     }
 

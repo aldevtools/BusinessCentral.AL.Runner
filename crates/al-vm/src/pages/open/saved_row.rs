@@ -1,7 +1,7 @@
 //! The values a report request page with SaveValues keeps, and the Object Options row that stands for them (al-runner issues
 //! 8250 and 8815): the one place that decides which save writes the row and which run reads it. Pinned by corpus:"OBO Object
 //! Options Tests" (static `Report.RunModal`), corpus:"OBV Var Run Tests" (report variables and the other forms) and
-//! corpus:"SRR Saved Row Tests" (which save writes the row).
+//! corpus-pr2464:"SRR Saved Row Tests" (which save writes the row).
 //!
 //! Write: every confirmed save of the request page of a run (`Run`, `RunModal`, `Report.Run*`): OK (`values.rs`
 //! `store_page_values`) and the handler's `SaveAsXml`, `SaveAsPdf` and `SaveAsExcel` (`request.rs`, before the report runs).
@@ -84,9 +84,10 @@ impl SavedRow {
 
 impl Session {
     /// The request page of `st` confirmed a save (OK, or the handler's `SaveAs*`): on a SaveValues page of a run, the
-    /// Object Options row is written and committed at once, before the report runs (corpus:"SRR Saved Row Tests": the
-    /// triggers see it, and it stands after the run fails). `main_wrote`: `main_wrote_row`.
-    pub(in crate::pages) fn write_saved_row(&mut self, st: &St, main_wrote: bool) -> Result<(), Signal> {
+    /// Object Options row is written and committed at once, before the report runs (corpus-pr2464:"SRR Saved Row Tests": the
+    /// triggers see it, and it stands after the run fails). `by_ok`: the OK action closed the page, not a `SaveAs*`.
+    /// `main_wrote`: `main_wrote_row`.
+    pub(in crate::pages) fn write_saved_row(&mut self, st: &St, by_ok: bool, main_wrote: bool) -> Result<(), Signal> {
         // `Run` and `RunModal`, not `RunRequestPage` (corpus:"Rpt RequestPage SaveValues"/SourceReport_SaveValues_RunRequestPageReturnsTheValueWithoutSavingIt).
         let of_run = self.report.report_preview_pinned.last() == Some(&crate::state::ReportStart::Run);
         if !of_run || !self.save_values(st) {
@@ -106,10 +107,13 @@ impl Session {
         let cx = self.cx.clone();
         let key = self.saved_row_key(&t, object as usize);
         let pk: Vec<Value> = key.iter().map(|(_, v)| v.clone()).collect();
-        // A row under the key keeps every other column, its SystemId too (corpus:"SRR Saved Row Tests": a row AL wrote
+        // A row under the key keeps every other column, its SystemId too (corpus-pr2464:"SRR Saved Row Tests": a row AL wrote
         // keeps Public Visible and Created By).
         let standing = self.store.get(&cx, &t, &pk)?;
         let insert = standing.is_none();
+        if !main_wrote && self.save_awaits_probe(st, by_ok, insert) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SavedRequestValuesRow);
+        }
         let mut row = match standing {
             Some(r) => r,
             None => {
@@ -167,6 +171,26 @@ impl Session {
         );
         self.commit_world();
         Ok(())
+    }
+
+    /// Whether no pinned case measures the row of this save. Pinned (corpus:"OBV Var Run Tests"): OK, no row standing, a
+    /// report instance the caller did not touch, and stored values that are Text, Boolean or a data item's record, at least
+    /// one of them Text, none of an extension that changes the run. The rest awaits corpus-pr2464:"SRR Saved Row Tests".
+    fn save_awaits_probe(&self, st: &St, by_ok: bool, insert: bool) -> bool {
+        let object = st.borrow().object;
+        let changing = self.engine.program.objects[object as usize]
+            .report
+            .as_ref()
+            .map_or(&[][..], |r| r.extensions.as_slice());
+        let pinned_values = self.pages.saved_values.get(&object).is_some_and(|saved| {
+            saved.iter().any(|(.., v)| matches!(v, Value::Text(_)))
+                && saved.iter().all(|(owner, _, v)| {
+                    matches!(v, Value::Text(_) | Value::Boolean(_) | Value::Record(_))
+                        && owner.is_none_or(|e| !changing.contains(&e))
+                })
+        });
+        let untouched = st.borrow().instance.as_ref().is_some_and(|i| !self.caller_touched(i));
+        !(by_ok && insert && untouched && pinned_values)
     }
 
     /// The save wrote its row before the report variable forms did (al-runner issue 8250): the static `Report.RunModal(Id)`

@@ -796,6 +796,25 @@ codeunit 88151 "NB Saved Values"
     end;
 
     [Test]
+    [HandlerFunctions('FailPage')]
+    procedure FailingRun_ValuesStay()
+    var
+        A: Report "NB Fail";
+    begin
+        Clear(Seen);
+        Options.Reset();
+        Options.SetRange("Object Type", Options."Object Type"::Report);
+        Options.SetRange("Object ID", Report::"NB Fail");
+        Options.DeleteAll();
+        Commit();
+        Mode := 0;
+        asserterror A.RunModal();
+        Mode := 1;
+        Report.RunModal(Report::"NB Fail");
+        Error('seen=%1', Seen);
+    end;
+
+    [Test]
     [HandlerFunctions('TextPage')]
     procedure AlRowThenSave()
     var
@@ -1049,6 +1068,11 @@ codeunit 88151 "NB Saved Values"
     [RequestPageHandler]
     procedure FailPage(var RequestPage: TestRequestPage "NB Fail")
     begin
+        if Mode = 1 then begin
+            Seen += RequestPage.T.Value();
+            RequestPage.Cancel().Invoke();
+            exit;
+        end;
         RequestPage.T.SetValue('ABC');
         RequestPage.OK().Invoke();
     end;

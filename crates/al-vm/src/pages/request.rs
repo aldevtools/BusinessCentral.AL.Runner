@@ -574,7 +574,7 @@ impl Session {
         if schema.report().transaction_type.is_some() {
             return unsupported("SaveAsXml of a report that declares a TransactionType (not pinned)");
         }
-        self.write_saved_row(st, false)?;
+        self.write_saved_row(st, false, false)?;
         let (written, run) = self.request_page_report_run(st, object, &inst, &schema)?;
         let declared = self.data_file_items(&run)?;
         let data = written.finish_data_set(&declared)?;
@@ -649,7 +649,7 @@ impl Session {
                 "SaveAs{format} of a report that declares a TransactionType (not pinned)"
             ));
         }
-        self.write_saved_row(st, false)?;
+        self.write_saved_row(st, false, false)?;
         let (written, _) = self.request_page_report_run(st, object, &inst, &schema)?;
         // The dataset is built to run the triggers and dropped.
         let rows = written.rows;
@@ -657,7 +657,7 @@ impl Session {
         let output = placeholder.unwrap_or(crate::report_placeholder::SaveOutput::Discard);
         self.write_save_output(target, output, &schema, &[], rows, None)?;
         st.borrow_mut().result = Some(format!("SaveAs{format}"));
-        // SaveValues: stored as after `SaveAsXml` (corpus:"SRR Saved Row Tests").
+        // SaveValues: stored as after `SaveAsXml` (corpus-pr2464:"SRR Saved Row Tests").
         self.store_page_values(st, false)?;
         self.mark_closed(st);
         Ok(Value::Null)
