@@ -1898,9 +1898,10 @@ impl Session {
             .map_err(|e| Signal::unsupported(format!("store error {e}")))?;
         // A CalcSums is denied whether a row matches or not (corpus PR 2487).
         if method == R::CalcSums {
-            // The matrix has the indirect level from permission sets and attributes, never from a license: main's refusal.
-            if indirect && !self.license_leaves_read(access.id) {
-                return refuse("CalcSums of a table the license grants only indirectly (no cell has such a license)");
+            // The matrix has the level from permission sets and attributes. Where the sets allow and the license caps the
+            // read, no cell has the answer: main's refusal.
+            if matches!(self.sets_verdict(access, Some(t.object as usize), Calc::Sums), Verdict::Allow) {
+                return refuse("a read shape other than a CalcSums the permission sets deny (the license denies this one)");
             }
             // Main raised this with a matching row, by code without the grant.
             if n == 0 || self.object_grant_of(access, by) == Ok(true) {
