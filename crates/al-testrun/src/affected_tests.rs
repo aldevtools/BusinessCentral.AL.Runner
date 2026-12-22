@@ -513,6 +513,9 @@ fn a_stored_table_whose_write_checks_the_program_runs_its_reader_when_such_an_ob
     }
     assert!(runs(2_000_000_083, ObjKind::Profile));
     assert!(!runs(2_000_000_083, ObjKind::Codeunit));
+    // Device: an Insert asks for event subscribers, which only codeunits hold.
+    assert!(runs(2_000_000_130, ObjKind::Codeunit));
+    assert!(!runs(2_000_000_130, ObjKind::Table));
 }
 
 #[test]

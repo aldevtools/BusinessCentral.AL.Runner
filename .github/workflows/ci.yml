@@ -1084,6 +1084,9 @@ jobs:
       - uses: ./.github/actions/setup
       # 16 GB of swap for the peaks of the corpus runs (the action says why).
       - uses: ./.github/actions/swap
+      # The next step runs the release binary.
+      - name: Build release binary
+        run: cargo build --release -p al-test-cli
       - name: Microsoft apps of the pinned builds
         uses: ./.github/actions/bc-artifacts
       - name: Affected selection differential

@@ -481,6 +481,9 @@ pub const ROW_KINDS: &[(u32, Rows)] = &[
     (2_000_000_187, PROFILES),
     (2_000_000_232, REPORTS),
     (2_000_000_249, REPORTS),
+    // Device: an Insert asks whether a subscriber of its insert events exists, before any event is raised (`al-vm`
+    // `records.rs`, `device_write`). Only codeunits hold subscribers.
+    (2_000_000_130, Rows::Kinds(&[("codeunit", Shown::Object)])),
     // Host facts and generated rows (`platform/host_tables.rs`, `identity.rs`, `integer.rs`, `date.rs`): Integer,
     // Date, Session, Active Session, Feature Key, Printer, Table Synch. Setup, Server Instance, Time Zone, Windows
     // Language, Language Selection.
@@ -536,7 +539,6 @@ pub const ROW_KINDS: &[(u32, Rows)] = &[
     (2_000_000_170, NO_OBJECT),
     (2_000_000_115, NO_OBJECT),
     (2_000_000_228, NO_OBJECT),
-    (2_000_000_130, NO_OBJECT),
     (2_000_000_199, NO_OBJECT),
     (2_000_000_194, NO_OBJECT),
     (2_000_000_293, NO_OBJECT),
