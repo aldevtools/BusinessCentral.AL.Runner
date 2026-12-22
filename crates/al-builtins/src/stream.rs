@@ -111,6 +111,10 @@ pub struct BlobBuf {
     /// Whether the buffer is a copy `Target.Field := Source.Blob` stored, and in which shape (al-vm
     /// `blob_transfer::assigned_copy`), while nothing saved, fetched or wrote it since. Copies of the buffer keep it.
     pub assigned_write: AssignedWrite,
+    /// This variable's `Insert`, or its `Modify` of a database record, stored what a stream wrote here, and no `CalcFields`
+    /// or stream write came after: a comparison sees both the bytes and the stored row (`blob_compare`). A copy does not
+    /// keep it.
+    pub saved_write: bool,
     /// The empty Blob `FieldRef.Value` hands out for a stored row's Blob that holds content and was not read with CalcFields
     /// ([`unread_content_blob`]): `Format` shows `*` (corpus:"LT Y49 FieldRef Text"/TbAppend_FieldIndexValue_AllTypes) and a comparison
     /// sees a Blob with content (`blob_compare`). A copy does not keep it.
@@ -252,6 +256,7 @@ pub fn mark_carried(blob: &BlobRef, mark: std::sync::Arc<str>) {
     buf.write_pos = 0;
     buf.loaded = true;
     buf.written = true;
+    buf.saved_write = false;
     buf.render_pending = Some(mark);
 }
 
@@ -463,6 +468,7 @@ pub fn new_blob() -> BlobRef {
         dotnet_view: 0,
         dotnet_rewritten: false,
         unread_content: false,
+        saved_write: false,
         never_loaded_insert: false,
         temp_read: false,
         assigned_unsaved: false,
@@ -515,6 +521,7 @@ pub fn copy_for_assignment(b: &BlobRef) -> BlobRef {
     copy.dotnet_view = 0;
     copy.dotnet_rewritten = false;
     copy.temp_inserted = false;
+    copy.saved_write = false;
     copy.assigned_unsaved = false;
     copy.never_loaded_insert = false;
     copy.temp_read = false;
@@ -605,6 +612,7 @@ pub(crate) fn write_bytes_at(b: &BlobRef, bytes: &[u8]) -> bool {
     buf.loaded = true;
     buf.refetch = false;
     buf.persisted = false;
+    buf.saved_write = false;
     buf.written = true;
     buf.inserted = false;
     if buf.write_pos == buf.bytes.len() && buf.render_pending.as_deref() == Some(UNLOADED_WRITE) {
@@ -1280,6 +1288,7 @@ fn blob_create_out(_: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) 
         buf.loaded = true;
         buf.refetch = false;
         buf.persisted = false;
+        buf.saved_write = false;
         crate::stream_self_copy::open(&mut buf);
         edits
     };
@@ -1337,6 +1346,7 @@ pub(crate) fn create_empty_in_stream(a: &mut [Value]) -> Result<(), Signal> {
         dotnet_view: 0,
         dotnet_rewritten: false,
         unread_content: false,
+        saved_write: false,
         never_loaded_insert: false,
         temp_read: false,
         assigned_unsaved: false,
@@ -1408,6 +1418,7 @@ fn blob_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResu
     buf.loaded = true;
     buf.refetch = false;
     buf.persisted = false;
+    buf.saved_write = false;
     buf.written = true;
     buf.inserted = false;
     buf.render_pending = None;

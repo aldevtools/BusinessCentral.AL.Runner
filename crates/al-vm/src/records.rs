@@ -2015,6 +2015,8 @@ impl Session {
             // A record assignment's copy (`refetch`) of a buffer that holds an unsaved stream write keeps the write when the
             // row is stored, as the buffer it was copied from does (al-runner issue 7360). A copy of a row that is not stored
             // reads empty (corpus:"Probe Type Forms"/FormatRecord_AssignmentCopiesBlobBytes): see `copied_write`.
+            // CalcFields leaves the value the row's read, not the one this variable saved (`blob_compare`).
+            buf.borrow_mut().saved_write = false;
             let copied_write = buf.borrow().refetch && buf.borrow().written;
             let keeps_content = buf.borrow().fetched && (!buf.borrow().refetch || copied_write) && !temporary;
             if stored.is_none() {
@@ -2121,11 +2123,13 @@ impl Session {
         Ok(())
     }
 
-    /// A save makes the Blobs of the buffer what is stored: none counts as written any more.
-    fn clear_blob_written(rec: &Rec) {
+    /// A save makes the Blobs of the buffer what is stored: none counts as written any more. `marks_saved` keeps which of
+    /// them a stream wrote (`BlobBuf::saved_write`): an Insert, or a database record's Modify.
+    fn clear_blob_written(rec: &Rec, marks_saved: bool) {
         for v in &rec.borrow().fields {
             if let Value::Blob(b) = v {
                 let mut b = b.borrow_mut();
+                b.saved_write = marks_saved && b.written;
                 b.written = false;
                 b.written_base = None;
                 b.assigned_unsaved = false;

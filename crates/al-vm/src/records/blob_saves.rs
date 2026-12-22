@@ -168,7 +168,7 @@ impl Session {
             }
         }
         Self::note_empty_blob_insert(rec, t, empty_blob);
-        Self::clear_blob_written(rec);
+        Self::clear_blob_written(rec, true);
         if rec.borrow().temp_id.is_some() {
             for v in &rec.borrow().fields {
                 if let Value::Blob(b) = v {

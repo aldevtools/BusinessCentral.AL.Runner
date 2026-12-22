@@ -70,6 +70,17 @@ codeunit 50771 C {
         Res += Cmp(Temp, Stored, 2);
         exit(Res);
     end;
+    procedure Saved(): Text
+    var Rec: Record BRow; Stored: Record BRow; Res: Text; OutS: OutStream;
+    begin
+        Rec.Id := 1; Rec.Bin.CreateOutStream(OutS); OutS.WriteText('abc'); Rec.Insert();
+        Stored.Get(1); Res := Cmp(Rec, Stored, 2);
+        Rec.Get(1); Rec.Bin.CreateOutStream(OutS); OutS.WriteText('xyz'); Rec.Modify();
+        Stored.Get(1); Res += Cmp(Rec, Stored, 2);
+        Rec.CalcFields(Bin); Res += Cmp(Rec, Stored, 2);
+        Stored.CalcFields(Bin); Res += Cmp(Rec, Stored, 2);
+        exit(Res);
+    end;
     procedure EmptyLoadedAgainstNotLoaded(): Text
     var A: Record BRow; B: Record BRow;
     begin
@@ -105,10 +116,15 @@ fn fresh_records_compare_the_bytes_written() {
     assert_eq!(run("Fresh"), "No|Yes;No|Yes;Yes|No;No|Yes;");
 }
 
+/// corpus-pr2448:"LT Y49 Blob Compare"/BlobCmp_FieldRef_Init_AgainstItselfAndLaterStates_BothDirections.
 #[test]
-fn an_empty_loaded_blob_against_an_empty_row_not_loaded_is_refused() {
-    match al_testkit::run_in(SRC, "C", "EmptyLoadedAgainstNotLoaded") {
-        Err(al_builtins::native::Signal::Unsupported(r)) => assert!(r.contains("Blob"), "{r}"),
-        other => panic!("{other:?}"),
-    }
+fn an_empty_loaded_blob_equals_an_empty_row_not_loaded() {
+    assert_eq!(run("EmptyLoadedAgainstNotLoaded"), "No|Yes;");
+}
+
+/// corpus-pr2448:"LT Y49 Blob Compare"/BlobCmp_FieldRef_InsertText_AgainstItselfAndLaterStates_BothDirections and
+/// BlobCmp_FieldRef_ModifyText_AgainstItselfAndLaterStates_BothDirections; a CalcFields after the save leaves a loaded value.
+#[test]
+fn a_blob_an_insert_or_modify_stored_equals_the_row_loaded_or_not() {
+    assert_eq!(run("Saved"), "No|Yes;No|Yes;Yes|No;No|Yes;");
 }

@@ -1,52 +1,81 @@
 //! `=` and `<>` of two Blob values (`FieldRef.Value` of a Blob field; two Blob fields of records or two Variants do not compile:
 //! tests/must-not-compile/cases/2555-blob-field-compare-direct.al, 0502-variant-comparison-operators.al; `<` between two FieldRef
 //! values does not either, 2556-fieldref-value-ordered-compare.al).
+//!
+//! One rule. A value in a record variable has content or not, and shows its bytes, the stored row, or both:
+//!
+//! | value | bytes | stored row |
+//! |---|---|---|
+//! | read with Get, the copy a record assignment made, `FieldRef.Value` of such a Blob with content (`unread_content`) | no | yes |
+//! | loaded: `CalcFields`, a stream write, a fresh record, `TransferFields` | yes | no |
+//! | what a stream wrote and this variable's `Insert` (or database `Modify`) stored | yes | yes |
+//!
+//! | two values | equal |
+//! |---|---|
+//! | one has content, the other none | never |
+//! | neither has content | always |
+//! | both have content and both show bytes | when the bytes are |
+//! | both have content and both show the stored row | always: rows `abc` and `xyz` too |
+//! | both have content, one shows only bytes and the other only the row | never |
+//!
+//! Measured: every pair of 17 record states in both directions, and nine temporary states against five database states
+//! (corpus-pr2448:"LT Y49 Blob Compare", BC 28.5). The rows about content and bytes that main already served are pinned
+//! (corpus:"LT Y49 Blob Compare"/BlobCmp_FieldRef_CopyInVariable, corpus:"LT Y49 Blob Compare"/BlobCmp_FieldRef_DifferentRows,
+//! corpus:"LT Y49 Blob Compare"/BlobCmp_FieldRef_TempAgainstStored, corpus:"LT Y49 Blob Compare"/BlobCmp_FieldRef_BothEmpty).
+//! An empty value that shows only bytes against one that shows only the row, and a saved write against the row, run under
+//! `blob-compare-record-states`.
 
+use crate::assumptions::{Assumption, assume};
 use crate::native::Signal;
-use crate::stream::BlobRef;
+use crate::stream::{BlobBuf, BlobRef};
 use std::cmp::Ordering;
 
-/// What a comparison sees of a Blob in a record variable (corpus:"LT Y49 Blob Compare", corpus master):
-/// - not loaded (read with Get, or the copy a record assignment made; `FieldRef.Value` of such a Blob with content is the
-///   `unread_content` stand-in): only whether the row has content. Rows `abc` and `xyz`
-///   are equal, `abc` and none differ (corpus:"LT Y49 Blob Compare"/BlobCmp_FieldRef_DifferentRows `1-3`, `1-4`, `4-4`; corpus:"LT Y49 Blob Compare"/BlobCmp_FieldRef_CopyInVariable `copy`; corpus:"LT Y49 Blob Compare"/BlobCmp_FieldRef_TempAgainstStored `temp vs stored`).
-/// - loaded (CalcFields, a stream write, a fresh record, TransferFields): the bytes (corpus:"LT Y49 Blob Compare"/BlobCmp_FieldRef_DifferentRows `... calc`; corpus:"LT Y49 Blob Compare"/BlobCmp_FieldRef_BothEmpty).
-/// - a loaded value against one that is not differs (corpus:"LT Y49 Blob Compare"/BlobCmp_FieldRef_CopyInVariable `copy calc rec only`, `copy rec written same text`; corpus:"LT Y49 Blob Compare"/BlobCmp_FieldRef_TempAgainstStored
-///   `temp calc only`, `transfer vs stored`; corpus:"LT Y49 Blob Compare"/BlobCmp_FieldRef_DifferentRows `1 calc-3`). Where one side has content and the other none they differ
-///   whatever is compared; an empty loaded Blob against a row without content that is not loaded is not pinned and refused.
-#[derive(PartialEq)]
-enum Seen {
-    HasContent(bool),
-    Bytes(Vec<u8>),
+/// What a comparison sees of a Blob in a record variable (the first table of the module header).
+struct Seen {
+    content: bool,
+    bytes: Option<Vec<u8>>,
+    /// The value stands for the stored row's content.
+    row: bool,
+    /// `row` holds only because this variable saved what it wrote (`BlobBuf::saved_write`).
+    saved_write: bool,
 }
 
 fn seen(b: &BlobRef) -> Result<Seen, Signal> {
-    let buf = b.borrow();
+    let buf: &BlobBuf = &b.borrow();
     if buf.render_pending.is_some() {
         return Err(Signal::Unsupported(
             "comparison of a Blob that holds a rendered report (ADR-040)".into(),
         ));
     }
-    Ok(if buf.unread_content {
-        Seen::HasContent(true)
-    } else if buf.loaded && !buf.refetch {
-        Seen::Bytes(buf.bytes.clone())
-    } else {
-        Seen::HasContent(!buf.bytes.is_empty())
+    let loaded = !buf.unread_content && buf.loaded && !buf.refetch;
+    let saved_write = loaded && buf.saved_write;
+    Ok(Seen {
+        content: buf.unread_content || !buf.bytes.is_empty(),
+        bytes: loaded.then(|| buf.bytes.clone()),
+        row: !loaded || saved_write,
+        saved_write,
     })
 }
 
 /// `Equal` or `Less` (an order of two Blobs does not compile).
 pub(crate) fn compare(a: &BlobRef, b: &BlobRef) -> Result<Ordering, Signal> {
     let (x, y) = (seen(a)?, seen(b)?);
-    match (&x, &y) {
-        (Seen::Bytes(bytes), Seen::HasContent(false)) | (Seen::HasContent(false), Seen::Bytes(bytes))
-            if bytes.is_empty() =>
-        {
-            Err(Signal::Unsupported(
-                "comparison of an empty loaded Blob with a Blob that is not loaded (not pinned)".into(),
-            ))
+    let equal = match (x.content, y.content, &x.bytes, &y.bytes) {
+        (false, false, bytes_x, bytes_y) => {
+            if bytes_x.is_some() != bytes_y.is_some() {
+                assume(Assumption::BlobCompareRecordStates);
+            }
+            true
         }
-        _ => Ok(if x == y { Ordering::Equal } else { Ordering::Less }),
-    }
+        (true, true, Some(bytes_x), Some(bytes_y)) => bytes_x == bytes_y,
+        (true, true, ..) => {
+            let equal = x.row && y.row;
+            if equal && (x.saved_write || y.saved_write) {
+                assume(Assumption::BlobCompareRecordStates);
+            }
+            equal
+        }
+        _ => false,
+    };
+    Ok(if equal { Ordering::Equal } else { Ordering::Less })
 }
