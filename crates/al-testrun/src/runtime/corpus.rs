@@ -1333,12 +1333,7 @@ impl CorpusRuntime {
         share_with_pool(memory.pool(), &engine, baseline_engine.as_ref(), opts);
         let baseline_time = started.elapsed();
         let baseline_rows = baseline_run.as_ref().map(|b| b.baseline.rows());
-        let mut baseline_run = baseline_run;
-        let baseline_trace = baseline_run.as_mut().and_then(|b| b.trace.take());
-        let baseline_entered = baseline_run
-            .as_mut()
-            .map_or_else(Vec::new, |b| std::mem::take(&mut b.entered));
-        let baseline = baseline_run.map(|b| b.baseline);
+        let (baseline, baseline_trace, baseline_entered) = crate::baseline::parts(baseline_run);
         // An impact run selects its test codeunits here: after the compile and the install baseline, whose trace says
         // whether the install code reached an impact point (`RunOptions::narrow`).
         if let Some(narrow) = &opts.narrow {

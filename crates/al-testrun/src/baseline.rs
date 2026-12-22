@@ -61,6 +61,14 @@ pub struct BaselineRun {
     pub read_resources: bool,
 }
 
+/// The baseline of `run` with its trace and the workspace objects its install code entered.
+pub(crate) fn parts(run: Option<BaselineRun>) -> (Option<Baseline>, Option<Vec<String>>, Vec<String>) {
+    match run {
+        Some(run) => (Some(run.baseline), run.trace, run.entered),
+        None => (None, None, Vec::new()),
+    }
+}
+
 /// One recorded run of the login code that sets WorkDate when a test session opens the company
 /// (`install::login_work_date`), over a baseline no table of which changed since: the state it was recorded in (the
 /// company and the WorkDate before it ran) and what it left.
