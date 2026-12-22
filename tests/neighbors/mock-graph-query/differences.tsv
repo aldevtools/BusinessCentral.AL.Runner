@@ -9,7 +9,7 @@ NG Served Collection Tests::HeldMockPassedByValue_CalleeFillsTheSameMock_StaysSe
 NG Served Collection Tests::EmptyCaller_PassedOnByValue_CalleeAssigns_ReachesCaller	PINNED corpus:"LT Y58 AAD Graph With Mock"/AadGraph_Mock_SaaS_ReadsMock
 NG Mock Parameter Tests::ByValueMockParameter_OfAnEventPublisher_EmptyVariable_NoMockBuilt_Runs	PINNED corpus:"LT Y58 AAD Graph With Mock"/AadGraph_Mock_SaaS_ReadsMock (no mock is built; main's flag comes from an earlier refused step)
 NG Mock Parameter Tests::ByValueMockParameter_OfAnInterfaceProcedure_EmptyVariable_NoMockBuilt_Runs	PINNED corpus:"LT Y58 AAD Graph With Mock"/AadGraph_Mock_SaaS_ReadsMock (no mock is built; main's flag comes from an earlier refused step)
-NG Mock Parameter Tests::EmptyCaller_CalleeAssignsThenErrors_CallerKeepsTheMock	PINNED corpus:"LT Y58 AAD Graph With Mock"/AadGraph_Mock_SaaS_ReadsMock
+NG Mock Parameter Tests::EmptyCaller_CalleeAssignsThenErrors_CallerKeepsTheMock	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_AssignThenError_Kept)
 NG Mock Parameter Tests::ImplementingCodeunit_InterfaceProcedureCalledDirectly_ReachesCaller	PINNED corpus:"LT Y58 AAD Graph With Mock"/AadGraph_Mock_SaaS_ReadsMock
 NG Mock Parameter Tests::ImplementingCodeunit_LocalProcedureCalledDirectly_ReachesCaller	PINNED corpus:"LT Y58 AAD Graph With Mock"/AadGraph_Mock_SaaS_ReadsMock
 NG Mock Parameter Tests::ByValueMockParameter_OfAnEventPublisher_SubscriberAssigns_ReachesCaller	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449)
@@ -24,3 +24,8 @@ NG Mock Parameter Tests::SubscriberByValue_PassesOnToAHelperThatAssigns_ReachesC
 NG Mock Parameter Tests::VarPublisherParameter_BySubscriberByValue_EmptyVariable_ReachesCaller	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449)
 NG Mock Parameter Tests::VarPublisherParameter_BySubscriberByValue_VariableAlreadySet_CallerHoldsTheNewMock	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449)
 NG Mock Parameter Tests::InterfaceProcedure_FunctionResultArgument_Runs	PINNED corpus:"LT Y58 AAD Graph With Mock"/AadGraph_Mock_SaaS_ReadsMock (no mock is built; main's flag comes from an earlier refused step)
+NG Mock Parameter Tests::EmptyGlobalByValue_CalleeChangesItByName_KeepsTheNewMock	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_GlobalAssigned_ParamFollows)
+NG Mock Parameter Tests::HeldGlobalByValue_CalleeChangesItByName_KeepsTheNewMock	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_GlobalAssigned_ParamFollows)
+NG Mock Parameter Tests::GlobalByVar_CalleeChangesItByName_KeepsTheNewMock	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_GlobalAssigned_ParamFollows)
+NG Mock Parameter Tests::EmptyVariableTwice_CalleeAssignsFirst_ReachesCaller	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449)
+NG Mock Parameter Tests::HeldVariableTwice_CalleeAssignsFirst_ReachesCaller	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449)

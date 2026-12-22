@@ -195,6 +195,60 @@ codeunit 88415 "NG Mock Helper Impl" implements "NG Mock Helper Iface"
     end;
 }
 
+codeunit 88417 "NG Mock Global Holder"
+{
+    var
+        Kept: DotNet NgMock;
+        Marked: Codeunit "NG Holder";
+
+    procedure Hold()
+    begin
+        Kept := Kept.MockGraphQuery();
+    end;
+
+    procedure Get(): DotNet NgMock
+    begin
+        exit(Kept);
+    end;
+
+    procedure ChangeGlobalByValue()
+    begin
+        UseByValue(Kept);
+    end;
+
+    procedure ChangeGlobalByVar()
+    begin
+        UseByVar(Kept);
+    end;
+
+    local procedure UseByValue(Target: DotNet NgMock)
+    begin
+        FillGlobal();
+    end;
+
+    local procedure UseByVar(var Target: DotNet NgMock)
+    begin
+        FillGlobal();
+    end;
+
+    local procedure FillGlobal()
+    begin
+        Marked.MakeMarked();
+        Kept := Marked.MarkedMock();
+    end;
+
+    procedure AssignFirstOfTwo(var Seen: DotNet NgMock)
+    begin
+        AssignFirst(Seen, Seen);
+    end;
+
+    local procedure AssignFirst(First: DotNet NgMock; Second: DotNet NgMock)
+    begin
+        Marked.MakeMarked();
+        First := Marked.MarkedMock();
+    end;
+}
+
 codeunit 88405 "NG Mock Parameter Tests"
 {
     Subtype = Test;
@@ -295,6 +349,55 @@ codeunit 88405 "NG Mock Parameter Tests"
     begin
         Holder.MakeMarked();
         asserterror Holder.GiveThenError(Seen);
+        ExpectMarked(Seen);
+    end;
+
+    [Test]
+    procedure EmptyGlobalByValue_CalleeChangesItByName_KeepsTheNewMock()
+    var
+        Globals: Codeunit "NG Mock Global Holder";
+    begin
+        Globals.ChangeGlobalByValue();
+        ExpectMarked(Globals.Get());
+    end;
+
+    [Test]
+    procedure HeldGlobalByValue_CalleeChangesItByName_KeepsTheNewMock()
+    var
+        Globals: Codeunit "NG Mock Global Holder";
+    begin
+        Globals.Hold();
+        Globals.ChangeGlobalByValue();
+        ExpectMarked(Globals.Get());
+    end;
+
+    [Test]
+    procedure GlobalByVar_CalleeChangesItByName_KeepsTheNewMock()
+    var
+        Globals: Codeunit "NG Mock Global Holder";
+    begin
+        Globals.ChangeGlobalByVar();
+        ExpectMarked(Globals.Get());
+    end;
+
+    [Test]
+    procedure EmptyVariableTwice_CalleeAssignsFirst_ReachesCaller()
+    var
+        Globals: Codeunit "NG Mock Global Holder";
+        Seen: DotNet NgMock;
+    begin
+        Globals.AssignFirstOfTwo(Seen);
+        ExpectMarked(Seen);
+    end;
+
+    [Test]
+    procedure HeldVariableTwice_CalleeAssignsFirst_ReachesCaller()
+    var
+        Globals: Codeunit "NG Mock Global Holder";
+        Seen: DotNet NgMock;
+    begin
+        Seen := Seen.MockGraphQuery();
+        Globals.AssignFirstOfTwo(Seen);
         ExpectMarked(Seen);
     end;
 

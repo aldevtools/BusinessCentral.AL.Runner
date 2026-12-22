@@ -1051,6 +1051,12 @@ impl Session {
         if self.call_stack.len() == self.test_frame_base() + 1 {
             self.note_test_locals(f);
         }
+        let bound = if facts.dotnet_refs {
+            let program = &self.engine.program;
+            crate::dotnet::mock_param::bound_mocks(program, &program.objects[object].routines[routine], &values)
+        } else {
+            Vec::new()
+        };
         let result = self.call_with_facts(object, routine, inst, values, facts);
         if try_call {
             self.leave_used_try();
@@ -1099,6 +1105,7 @@ impl Session {
                 return Err(crate::var_option::heard_publisher_error());
             }
             if let Some(finals) = self.error_finals.take() {
+                self.settle_mock_params(&bound, args, &finals, true, &mut kept, f);
                 self.write_backs((object, routine), args, finals.into_iter(), &kept, f)?;
             }
         }
@@ -1117,6 +1124,7 @@ impl Session {
         };
         let mut finals = finals;
         crate::var_option::heard_finals(&heard, &finals)?;
+        self.settle_mock_params(&bound, args, &finals, false, &mut kept, f);
         self.write_backs((object, routine), args, finals.drain(..), &kept, f)?;
         self.return_vec(finals);
         Ok(ret)
