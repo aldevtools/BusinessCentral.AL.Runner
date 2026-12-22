@@ -75,7 +75,9 @@
 //! 10724). The host's Close and OK run after any start of the kind's `then`: after the calls its `close` measures they and
 //! the end of the test read the part as PR 2182 measures; after other calls they keep main's path, reading nothing,
 //! until the Close after those calls is measured on its part (owner's decision of 2026-12-13:
-//! no new refusal of a shape main runs). Entry points: `Session::unlinked_part_reads` and
+//! no new refusal of a shape main runs). The exception to all of the above: once an open marks the log the host was served
+//! on, every test call on it is refused (`refuse_marked_since_open`); only the reads the end of the test makes still run,
+//! as BC makes them. Entry points: `Session::unlinked_part_reads` and
 //! `Session::note_unserved_open` (by `page_first_row_from`), `Session::unlinked_part_view_lands_at_start` (by `filter_changed`),
 //! `Session::unlinked_part_keeps_at_host_filter` (by `sync_part`), `Session::unlinked_part_previous_at_open` (by
 //! `end_move_without_read`), `Session::unlinked_parts_read_at_close` (by `close_with`), `Session::unlinked_parts_read_at_test_end`
@@ -549,7 +551,8 @@ const NOT_MEASURED_AFTER: &str =
 /// What the host lets through after a served open on no row (`served`): the calls on the host that only read it
 /// (`call_only_reads`), the calls of the kind's `then` (`OPEN_ENDS` when none are measured), the host's Close or OK after
 /// any start of them, while the calls tell what the part shows (a write to the store between two calls ends that), and
-/// an open after a Close. Every other call on the host, and on the part, is refused (review of al-runner PR 10724).
+/// an open after a Close. Every other call on the host, and on the part, is refused (review of al-runner PR 10724), and all
+/// of them once an open marks the served log (`refuse_marked_since_open`).
 const AFTER_SERVED_OPEN: PinnedEnd = PinnedEnd {
     reason: NOT_MEASURED_AFTER,
     reads: Reads::Any,
@@ -569,7 +572,8 @@ const AFTER_SERVED_OPEN: PinnedEnd = PinnedEnd {
     steps_assumption: Some(Assumption::NoRowHostUnlinkedPartCalls),
 };
 
-/// The refusal of a served open of a log that an earlier open of its part, not served, wrote into (`served`).
+/// The refusal of a served read of a log that an open of its part, not served, wrote into: before the served open
+/// (`served`) or while the served host stays open (`refuse_marked_since_open`).
 const UNSERVED_BEFORE: &str = "an unlinked part read on a host that shows no row after an earlier open of it that was not \
                                served is not measured: the log may not hold what BC logged there (corpus PR 2187, \
                                NoRowHostPartLogs.al:1522)";

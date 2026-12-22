@@ -108,7 +108,7 @@ codeunit 80652 "NB R8 Other Host"
 }
 
 // A served open first, then an open of the same log's part on another page while the host is open: the served host's
-// filter landing, and its Close that would read the part, are refused (no call list measures a second page between).
+// filter landing, and its Close that would read the part, are refused, as the second open marks the log.
 codeunit 80653 "NB R8 Between Then Filter"
 {
     Subtype = Test;
