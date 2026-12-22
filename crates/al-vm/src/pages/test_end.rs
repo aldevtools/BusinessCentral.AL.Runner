@@ -110,14 +110,15 @@ impl Session {
     }
 
     /// Whether no state the cells do not hold marks the page `st`, which neither pinned rule above closes: no refused entry,
-    /// no refused or failed save, no started line outside an untouched new page, and a changed row is a new one, or still
+    /// no refused or failed save, no started line outside a new page, and a changed row is a new one, or still
     /// stored, and may be modified. Main left a page in such a state open.
     fn closes_unmarked(&mut self, st: &St) -> Result<bool, Signal> {
         let (unmarked, dirty, is_new) = {
             let s = st.borrow();
             let is_new = s.mode == crate::pages::PageMode::New;
-            // A new page nothing was typed on stands on its started line: the cells close it and insert nothing.
-            let draft = s.draft && !(is_new && !s.dirty);
+            // A new page stands on its started line: with nothing typed the close inserts nothing, with a key typed it
+            // inserts the row (corpus-pr2432:"R2 H3 Errors" `key_ErrInsert`, `key_ErrTabInsert`).
+            let draft = s.draft && !is_new;
             let failed = !s.errors.is_empty() || s.save_failed || s.refused || s.close.save_failed();
             (!failed && !draft, s.dirty, is_new)
         };

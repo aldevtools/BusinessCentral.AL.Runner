@@ -65,7 +65,8 @@ impl Session {
     /// on which no SetValue raised, in a run that is not under Disabled isolation (corpus-pr2432:"R2 H3 Errors",
     /// "R2 H4 Documents": the three types alike, with both, one or no close trigger, an own part or none, OpenView, OpenEdit
     /// and OpenNew; "R2 H1 Ops After Close": a temporary source, extension triggers). After a SetValue that raised nothing
-    /// runs (corpus:"LT SC Tests"/Y7345_Write3_EditInvalid_NoQuery; corpus-pr2432:"R2 H2 Clear" `raise`): main's answer stays.
+    /// runs (corpus:"LT SC Tests"/Y7345_Write3_EditInvalid_NoQuery; corpus-pr2432:"R2 H2 Clear" `raise`): main's answer stays,
+    /// and also for parts `close_with` refuses to close (`part_close_refused`).
     pub(super) fn closes_like_test_close(&self, st: &St) -> bool {
         let s = st.borrow();
         s.host.is_none()
@@ -74,6 +75,7 @@ impl Session {
             && !s.set_value_raised
             && !self.hub_disabled
             && self.has_source(st)
+            && !self.part_close_refused(st)
             && matches!(
                 self.engine.object_facts[s.object as usize].page_type_lower(),
                 "card" | "document" | "list"
