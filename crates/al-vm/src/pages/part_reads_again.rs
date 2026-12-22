@@ -5,14 +5,18 @@
 //! request), served under assumption `host-validate-writes-part-rows` until they are pinned.
 //!
 //! Owner of: what a SetValue did to a part (`ValidateStart`, `part_statements`, `PartWhy`), the one admission of a read
-//! (`admit_part_read`; `None` is main's path), the host with one part (`reload_shape`), the order of the reads, and the
+//! (`admit_part_read`; `None` is main's path), the host with one visible part (`reload_shape`), the order of the reads, and the
 //! question main's first-read refusal asks of a reloaded part (`first_read_follows_reload`). The reads themselves are
 //! `part_reload_reads.rs`, the host with two parts `part_reload_two_parts.rs`.
 //!
 //! Not served, main's path stays: a RecordRef write on the part's table, Rename, Truncate, more than one statement on the
 //! table, a descending or filtered view, a standing row the write moved out of the view, a part standing on a row after the
 //! first of more than 40 rows, a ModifyAll or DeleteAll on a view of 20 rows or more (issue 11066), a validate that asks
-//! `CurrPage.Update`; with a relinked part or a second part, every write but the one the probe ran (`admit_part_read`).
+//! `CurrPage.Update`; with a relinked part or a second part, every write but the ones the probes ran (`admit_part_read`).
+//!
+//! A Document host and a host with a hidden second part are served for less (`HostShape::OneWrite`): the probe's cells wrote
+//! one row statement or one ModifyAll in the part's company, without a relink, a typed row or a `CurrPage.Update`
+//! (corpus-pr2470:"LT PRH Document One", "LT PRH Hidden Card" and its ListPlus, Worksheet and Document codeunits).
 use super::part_reload_reads::{PART_LOAD, PartRead};
 use super::parts::LINK_GROUP;
 use super::*;
@@ -59,50 +63,140 @@ struct PartWhy {
     link_moved: bool,
 }
 
+/// What `reload_shape` found: the visible part, the hidden part that reads beside it, and the rules their reads follow.
+struct OnePartHost {
+    shape: HostShape,
+    visible: (usize, St),
+    hidden: Option<(usize, St)>,
+}
+
 /// The host a part belongs to: the shape whose probe the reads rest on.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum HostShape {
-    /// One visible part (probe-part-reload-r1).
+    /// A Card, ListPlus or Worksheet with one part (probe-part-reload-r1).
     OnePart,
+    /// A Document with one part, or one visible part beside a hidden one: only the writes their probe cells ran.
+    OneWrite,
     /// Two parts (probe-part-reload-two-parts).
     TwoParts,
 }
 
 impl Session {
-    /// The one part of `host` that shows a table of `tables`, when the host is a measured one: a top-level Card, ListPlus or
-    /// Worksheet with exactly one visible part, that part a ListPart on a stored (not temporary) table, standing on a row that
-    /// holds no edit, declaring OnAfterGetRecord and OnAfterGetCurrRecord and neither OnFindRecord nor OnNextRecord, with no
-    /// page extension and no subscriber.
-    fn reload_shape(&mut self, host: &St, tables: &[u32]) -> Result<Option<(usize, St)>, Signal> {
+    /// The visible part of `host` that shows a table of `tables`, with the hidden part that reads beside it, when the host is a
+    /// measured one: a top-level Card, ListPlus, Worksheet or Document with exactly one visible part, that part a ListPart on a
+    /// stored (not temporary) table, standing on a row that holds no edit, declaring OnAfterGetRecord and OnAfterGetCurrRecord
+    /// and neither OnFindRecord nor OnNextRecord, with no page extension and no subscriber. A second part is measured only when
+    /// `hidden_second` admits it; a third part is not.
+    fn reload_shape(&mut self, host: &St, tables: &[u32]) -> Result<Option<OnePartHost>, Signal> {
         let all: Vec<(usize, St)> = {
             let h = host.borrow();
             h.parts.iter().chain(h.hidden_parts.iter()).cloned().collect()
         };
-        let mut visible = Vec::new();
+        let (mut visible, mut unseen) = (Vec::new(), Vec::new());
         for (i, c) in all {
             if self.control_visible(host, i)? {
                 visible.push((i, c));
+            } else {
+                unseen.push((i, c));
             }
         }
-        // A host with hidden parts that `reload_two_parts` does not serve keeps this rule while only one part is visible.
-        let [(idx, child)] = visible.as_slice() else {
+        let [(control, part)] = visible.as_slice() else {
             return Ok(None);
         };
-        let measured_host = {
+        let host_type = {
             let h = host.borrow();
-            h.host.is_none()
-                && h.open
-                && matches!(
-                    self.engine.object_facts[h.object as usize].page_type,
-                    Some(al_ir::PageType::Card | al_ir::PageType::ListPlus | al_ir::PageType::Worksheet)
-                )
+            let page_type = self.engine.object_facts[h.object as usize].page_type.clone();
+            (h.host.is_none() && h.open).then_some(page_type).flatten()
         };
-        let Some(table_object) = self.listpart_shape(child)? else {
+        let document = host_type == Some(al_ir::PageType::Document);
+        let measured_host = document
+            || matches!(
+                host_type,
+                Some(al_ir::PageType::Card | al_ir::PageType::ListPlus | al_ir::PageType::Worksheet)
+            );
+        let Some(table) = self.listpart_shape(part)? else {
             return Ok(None);
         };
-        let shape =
-            measured_host && self.declares(child, "onaftergetrecord") && self.declares(child, "onaftergetcurrrecord");
-        Ok((shape && tables.contains(&table_object)).then(|| (*idx, child.clone())))
+        if !measured_host || !self.declares_row_triggers(part) || !tables.contains(&table) {
+            return Ok(None);
+        }
+        let hidden = match unseen.as_slice() {
+            [] => None,
+            [second] => {
+                let Some(second_table) = self.hidden_second(host, (*control, part), second)? else {
+                    return Ok(None);
+                };
+                // Over the same table it reads like the visible part; over a table nothing wrote it runs nothing.
+                if second_table != table && tables.contains(&second_table) {
+                    return Ok(None);
+                }
+                Some((second_table == table).then(|| second.clone()))
+            }
+            _ => return Ok(None),
+        };
+        let shape = if document || hidden.is_some() {
+            HostShape::OneWrite
+        } else {
+            HostShape::OnePart
+        };
+        Ok(Some(OnePartHost {
+            shape,
+            visible: (*control, part.clone()),
+            hidden: hidden.flatten(),
+        }))
+    }
+
+    /// The source table object of the second part `second` of a host when it is the probe's hidden one: hidden from the open
+    /// on, after the visible part `first`, a measured part with both row triggers and no row of its view before the one it
+    /// holds, both parts linked
+    /// by the same single `field(HostField)` entry (corpus-pr2470:"LT PRH Hidden Card").
+    fn hidden_second(&mut self, host: &St, first: (usize, &St), second: &(usize, St)) -> Result<Option<u32>, Signal> {
+        let (control, part) = second;
+        let at_open = {
+            let h = host.borrow();
+            h.hidden_parts.iter().any(|(_, c)| Rc::ptr_eq(c, part))
+                && h.parts.iter().any(|(_, c)| Rc::ptr_eq(c, first.1))
+        };
+        let linked = match (self.one_field_link(host, first.0), self.one_field_link(host, *control)) {
+            (Some(a), Some(b)) => a == b,
+            _ => false,
+        };
+        let Some(table) = self.listpart_shape(part)? else {
+            return Ok(None);
+        };
+        let shape = at_open
+            && first.0 < *control
+            && linked
+            && self.declares_row_triggers(part)
+            && self.no_row_before_current(part)?;
+        Ok(shape.then_some(table))
+    }
+
+    /// No row of the view of part `child` sorts before the row it holds: it stands on the first one, or the validate deleted
+    /// the first one while it stood there.
+    fn no_row_before_current(&mut self, child: &St) -> Result<bool, Signal> {
+        let rec = self.page_rec(child);
+        let rows = self.view_rows(&rec, 1)?;
+        let table = self.table(&rec)?;
+        let current = table.primary_key(&rec.borrow().fields);
+        Ok(rows
+            .first()
+            .is_some_and(|f| !key_cmp(&table.primary_key(f), &current).is_lt()))
+    }
+
+    fn declares_row_triggers(&self, part: &St) -> bool {
+        self.declares(part, "onaftergetrecord") && self.declares(part, "onaftergetcurrrecord")
+    }
+
+    /// The `SubPageLink` of the part control `control` of `host` when it is one `PartField = field(HostField)` entry, with no
+    /// Provider and no view.
+    pub(super) fn one_field_link(&mut self, host: &St, control: usize) -> Option<al_ir::LinkEntry> {
+        let engine = self.engine();
+        let link = page_of(&engine, host).controls[control].part_link.as_ref()?;
+        match (link.provider.is_none() && link.view.is_none(), link.entries.as_slice()) {
+            (true, [entry @ al_ir::LinkEntry::Field(..)]) => Some(entry.clone()),
+            _ => None,
+        }
     }
 
     /// The source table object of part `child` when it is a measured part of either rule: an open ListPart on a stored (not
@@ -242,6 +336,15 @@ impl Session {
         if why.stmts.iter().any(|s| s.through_recordref) {
             return Ok(None);
         }
+        // A Document and a host with a hidden part: one statement of the kinds the cells ran, nothing around it.
+        let one_write = matches!(
+            why.stmts.as_slice(),
+            [s] if s.company == company
+                && matches!(s.kind, TxWriteKind::ModifyAll | TxWriteKind::Insert | TxWriteKind::Modify | TxWriteKind::Delete)
+        );
+        if shape == HostShape::OneWrite && (!one_write || why.link_moved || asks.update || asks.saved_first) {
+            return Ok(None);
+        }
         // Two parts: the probe's validates ran a ModifyAll in the part's company and nothing else
         // (corpus-pr2431:"LT PRT Card Tests").
         if shape == HostShape::TwoParts
@@ -253,10 +356,12 @@ impl Session {
             return Ok(None);
         }
         // A relinked part: the probe wrote with one ModifyAll, of the new or the old link's lines, in the part's own company
-        // (corpus-pr2430:"LT PRR S6 Relink" `S6_RelinkModNew`, `S6_RelinkModOld`).
+        // (corpus-pr2430:"LT PRR S6 Relink" `S6_RelinkModNew`, `S6_RelinkModOld`). Of two parts, a relinked one over a table
+        // nothing wrote reads its rows again too (corpus-pr2470:"LT PRH Relinked Card" `Card_NKT_MOVENEW`).
+        let unwritten_relink = shape == HostShape::TwoParts && why.link_moved && why.stmts.is_empty();
         let own_modify_all =
             matches!(why.stmts.as_slice(), [s] if s.kind == TxWriteKind::ModifyAll && s.company == company);
-        if why.link_moved && !own_modify_all {
+        if why.link_moved && !own_modify_all && !unwritten_relink {
             return Ok(None);
         }
         let stand_pk = table.primary_key(&rec.borrow().fields);
@@ -286,6 +391,7 @@ impl Session {
             // A validate that asks `CurrPage.Update` gives one pass over the part's rows whatever it wrote (S5 `PgUpdBefore` and
             // `PgUpdAfter`: ModAll, Insert, Delete, NoWrite): the host's refresh reads it, the statements add no read.
             _ if asks.update => None,
+            ([], []) if unwritten_relink => standing.filter(|_| pass_ok).map(|stand| PartRead::Pass { stand }),
             ([], [o]) if o.kind == TxWriteKind::ModifyAll => {
                 standing.filter(|_| pass_ok).map(|stand| PartRead::Pass { stand })
             }
@@ -355,12 +461,20 @@ impl Session {
             return Ok(());
         }
         let tables: Vec<u32> = stmts.iter().map(|s| s.table).collect();
-        let Some((control, part)) = self.reload_shape(host, &tables)? else {
+        let Some(found) = self.reload_shape(host, &tables)? else {
             return Ok(());
         };
-        let table = self.table(&self.page_rec(&part))?.object;
-        let why = self.part_why(host, control, part, table, &stmts, &start);
-        if let Some(read) = self.admit_part_read(HostShape::OnePart, &why, asks)? {
+        // Every reading part is planned first: one whose read is not measured keeps main's path with its sibling.
+        let mut reads = Vec::new();
+        for (control, part) in std::iter::once(found.visible).chain(found.hidden) {
+            let table = self.table(&self.page_rec(&part))?.object;
+            let why = self.part_why(host, control, part, table, &stmts, &start);
+            let Some(read) = self.admit_part_read(found.shape, &why, asks)? else {
+                return Ok(());
+            };
+            reads.push((why, read));
+        }
+        for (why, read) in reads {
             self.run_part_read(host, why.control, &why.part, read)?;
         }
         Ok(())
@@ -394,7 +508,7 @@ impl Session {
     }
 
     /// The reads of a measured two-part host (`two_part_host`). `true` when the host is one: a SetValue its reads do not admit
-    /// keeps main's path for both parts.
+    /// keeps main's path for both parts, except with a second part that was never shown, which `reload_shape` measures too.
     fn reload_two_parts(
         &mut self,
         host: &St,
@@ -406,19 +520,19 @@ impl Session {
             return Ok(false);
         }
         let tables: Vec<u32> = stmts.iter().map(|s| s.table).collect();
-        let Some(parts) = self.two_part_host(host, &tables)? else {
+        let Some((parts, never_shown)) = self.two_part_host(host, &tables)? else {
             return Ok(false);
         };
         // Every written part is planned first: a part whose statements are not measured keeps main's path with its sibling.
         let mut reads = Vec::new();
         for (control, part, table) in parts {
             let why = self.part_why(host, control, part, table, stmts, start);
-            let read = if why.stmts.is_empty() {
+            let read = if why.stmts.is_empty() && !why.link_moved {
                 None
             } else {
                 match self.admit_part_read(HostShape::TwoParts, &why, asks)? {
                     Some(read) => Some(read),
-                    None => return Ok(true),
+                    None => return Ok(!never_shown),
                 }
             };
             reads.push((why, read));

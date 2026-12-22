@@ -154,7 +154,8 @@ impl Session {
     /// 10000 of 2 `L.AGR(10000);L.AGR(20000);L.AGR(10000);L.AGR(10000);L.AGCR(10000)`, :412 on row 20000 of 2 `20000;10000;
     /// 20000;20000`, :580 on row 30000 of 3 `30000;20000;10000;30000;30000`; the unlinked part of 3 and 4 rows on its first).
     /// A part that shows a row a sibling saved first reads the row it stands on (:580 `U.AGR(D1/10000 x=D1/30000)` before the
-    /// read from there). Views of 2 to 4 rows are pinned; others are refused.
+    /// read from there). The rows a caller admits (`Reread::rows`): after a host SaveRecord 2 to 4, which the
+    /// corpus pins; after a validate's write 2 to 40, under assumption `host-validate-writes-part-rows`. Others are refused.
     pub(super) fn reread_part_in_place(&mut self, child: &St, how: Reread) -> Result<(), Signal> {
         let rec = self.page_rec(child);
         let stale = child.borrow_mut().shows_sibling_save.take();
@@ -165,7 +166,9 @@ impl Session {
         let table = self.table(&rec)?;
         let key = table.primary_key(&rec.borrow().fields);
         let Some(current) = self.stored_row(&rec)? else {
-            return unsupported("a part re-read after a host SaveRecord whose current row is gone (not pinned)");
+            return unsupported(
+                "a part re-read after a host SaveRecord or validate whose current row is gone (not pinned)",
+            );
         };
         rec.borrow_mut().fields = current.clone().into();
         let mut after = Vec::new();
@@ -186,7 +189,7 @@ impl Session {
         let rows = 1 + after.len() + before.len();
         if !how.rows().contains(&rows) {
             return unsupported(format!(
-                "a part re-read after a host SaveRecord with {rows} rows in its view (only 2 to 4 are pinned)"
+                "a part re-read after a host SaveRecord or validate with {rows} rows in its view (not pinned)"
             ));
         }
         if stale.is_some() {

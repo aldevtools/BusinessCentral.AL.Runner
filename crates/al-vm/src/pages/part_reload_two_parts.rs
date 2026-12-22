@@ -8,7 +8,7 @@
 //! (`r B;r D;r B;r B;c B`), what `sync_part` logs for a part standing on its first row.
 //!
 //! The rule: during the SetValue each part whose source table the validate wrote with a ModifyAll reloads once (other writes
-//! keep main's path); a part over another table keeps its rows and runs nothing; a hidden second part reloads like a shown one
+//! keep main's path); a part over another table keeps its rows and runs nothing unless the validate moved its link; a hidden second part reloads like a shown one
 //! (matrix cells `<Host>_<S|T>_<V|H|S>_R*_W*`). A second part shown by a field's DrillDown that called `CurrPage.Update(false)`
 //! reads its rows at the drilldown (one group of part 2), and both parts read once more at the first call on any part or at the
 //! next host SetValue, before the SetValue's own reloads (`Card_S_S_Rnone_WA` setvalue log `P1;P2;P1;P2`, `Card_S_S_Rfirst_WA`
@@ -17,7 +17,7 @@
 //! Not served, main's path stays: a validate that asked `CurrPage.Update` or `CurrPage.SaveRecord` (not measured with two
 //! parts), a host with a third part or a part over a view of other than two rows, a part standing on its second row, a Document
 //! host with the same page in both parts when they declare the triggers (the probe cell DocSame logs 2 groups, the one-part probe's Doc1 to Doc3 log 3: not
-//! settled), a ListPlus or Worksheet host with a hidden part, parts linked by other than one field of the host's key.
+//! settled), a ListPlus or Worksheet host with a hidden part, parts linked by other than one `field(HostField)` entry.
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
@@ -79,12 +79,9 @@ impl Session {
                 return Ok(None);
             };
             tables[at] = table;
-            // SubPageLink = <part field> = field(<host key>), no provider, no view (every probe part).
-            let engine = self.engine();
-            let linked = page_of(&engine, host).controls[*i].part_link.as_ref().is_some_and(|l| {
-                l.provider.is_none() && l.view.is_none() && matches!(l.entries.as_slice(), [ir::LinkEntry::Field(..)])
-            });
-            if !linked || !self.on_first_of_two_rows(child)? {
+            // SubPageLink = <part field> = field(<host field>), no provider, no view (every probe part; a host field of the
+            // key or not: corpus-pr2470:"LT PRH Relinked Card").
+            if self.one_field_link(host, *i).is_none() || !self.on_first_of_two_rows(child)? {
                 return Ok(None);
             }
         }
@@ -149,17 +146,21 @@ impl Session {
     }
 
     /// The two parts of a measured two-part host (control, part, source table object) when the validate wrote one of their
-    /// tables (`tables`) and the way the second part is visible is measured; `None` otherwise. What they read is
-    /// `part_reads_again.rs`.
-    pub(super) fn two_part_host(&mut self, host: &St, tables: &[u32]) -> Result<Option<TwoHostParts>, Signal> {
+    /// tables (`tables`) and the way the second part is visible is measured; `None` otherwise. The flag says the second part
+    /// was never shown. What they read is `part_reads_again.rs`.
+    pub(super) fn two_part_host(&mut self, host: &St, tables: &[u32]) -> Result<Option<(TwoHostParts, bool)>, Signal> {
         let Some(two) = self.measured_two_parts(host)? else {
             return Ok(None);
         };
-        if tables.iter().all(|t| !two.tables.contains(t)) || self.two_part_visibility(host, &two)?.is_none() {
+        if tables.iter().all(|t| !two.tables.contains(t)) {
             return Ok(None);
         }
+        let Some(way) = self.two_part_visibility(host, &two)? else {
+            return Ok(None);
+        };
         let [(i1, p1), (i2, p2)] = two.parts;
-        Ok(Some([(i1, p1, two.tables[0]), (i2, p2, two.tables[1])]))
+        let parts = [(i1, p1, two.tables[0]), (i2, p2, two.tables[1])];
+        Ok(Some((parts, way == SecondPart::NeverShown)))
     }
 
     /// A field DrillDown of top-level `host` that called `CurrPage.Update(false)` and showed the second part of a measured pair
