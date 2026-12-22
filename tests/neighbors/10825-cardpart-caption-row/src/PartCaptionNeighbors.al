@@ -286,6 +286,71 @@ page 70118 "NB PCN Init Set Info"
     end;
 }
 
+page 70119 "NB PCN Trigger Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB PCN Row";
+    DataCaptionFields = Name;
+    ApplicationArea = All;
+    UsageCategory = None;
+    layout
+    {
+        area(Content)
+        {
+            repeater(General)
+            {
+                field("No."; Rec."No.") { }
+                field(Name; Rec.Name) { }
+            }
+        }
+    }
+    trigger OnAfterGetRecord()
+    begin
+    end;
+}
+
+page 70120 "NB PCN Range Info"
+{
+    PageType = CardPart;
+    SourceTable = "NB PCN Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { }
+        }
+    }
+    trigger OnOpenPage()
+    begin
+        Rec.SetRange(Name, 'First');
+    end;
+}
+
+page 70121 "NB PCN Reads Info"
+{
+    PageType = CardPart;
+    SourceTable = "NB PCN Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { }
+        }
+    }
+    trigger OnOpenPage()
+    var
+        T: Text;
+    begin
+        T := CurrPage.Caption;
+        T := CurrPage.Caption;
+        T := CurrPage.Caption;
+    end;
+}
+
 page 70112 "NB PCN Host"
 {
     PageType = Card;
@@ -314,6 +379,33 @@ page 70112 "NB PCN Host"
             part(DcfLines; "NB PCN Dcf Lines") { SubPageLink = "No." = field("No."); }
             part(RangeLines; "NB PCN Range Lines") { }
             part(InitSet; "NB PCN Init Set Info") { SubPageLink = "No." = field("No."); }
+            part(TrigLines; "NB PCN Trigger Lines") { SubPageLink = "No." = field("No."); }
+            part(RangeInfo; "NB PCN Range Info") { SubPageLink = "No." = field("No."); }
+            part(ReadsInfo; "NB PCN Reads Info") { SubPageLink = "No." = field("No."); }
+        }
+    }
+}
+
+// A host of its own: a part linked by const or filter terms changes what a move and OpenNew of the host do.
+page 70122 "NB PCN Link Host"
+{
+    PageType = Card;
+    SourceTable = "NB PCN Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { }
+                field(Name; Rec.Name) { }
+            }
+            part(ViewLines; "NB PCN Dcf Lines") { SubPageView = where(Name = const('First')); }
+            part(ConstLines; "NB PCN Dcf Lines") { SubPageLink = Name = const('First'); }
+            part(FilterLines; "NB PCN Dcf Lines") { SubPageLink = Name = filter('First'); }
+            part(FieldFilterLines; "NB PCN Dcf Lines") { SubPageLink = Name = field(filter(Name)); }
         }
     }
 }
@@ -616,6 +708,113 @@ codeunit 70114 "NB PCN Tests"
         P.OpenEdit();
         P.Dce.First();
         Check(P.Dce.Caption(), 'NB PCN Dce Info - X First');
+    end;
+
+    // A ListPart with a trigger and no filter of its own (review round 2, LOW 1).
+    [Test]
+    procedure TriggerListPart()
+    var
+        P: TestPage "NB PCN Host";
+    begin
+        Initialize();
+        P.OpenEdit();
+        Check(P.TrigLines.Caption(), 'NB PCN Trigger Lines');
+    end;
+
+    // A CardPart whose OnOpenPage sets a filter (review round 2, LOW 1).
+    [Test]
+    procedure CardPartOnOpenPageFilter()
+    var
+        P: TestPage "NB PCN Host";
+    begin
+        Initialize();
+        P.OpenEdit();
+        Check(P.RangeInfo.Caption(), 'NB PCN Range Info - R1');
+    end;
+
+    // A SubPageView filter on the data caption field (review round 2, HIGH 2).
+    [Test]
+    procedure SubPageViewFilter()
+    var
+        P: TestPage "NB PCN Link Host";
+    begin
+        Initialize();
+        P.OpenEdit();
+        Check(P.ViewLines.Caption(), 'NB PCN Dcf Lines - First');
+    end;
+
+    // A SubPageLink const() entry on the data caption field (review round 2, HIGH 2).
+    [Test]
+    procedure ConstLink()
+    var
+        P: TestPage "NB PCN Link Host";
+    begin
+        Initialize();
+        P.OpenEdit();
+        Check(P.ConstLines.Caption(), 'NB PCN Dcf Lines - First');
+    end;
+
+    // A SubPageLink filter() entry on the data caption field (review round 2, HIGH 2).
+    [Test]
+    procedure FilterLink()
+    var
+        P: TestPage "NB PCN Link Host";
+    begin
+        Initialize();
+        P.OpenEdit();
+        Check(P.FilterLines.Caption(), 'NB PCN Dcf Lines - First');
+    end;
+
+    // A SubPageLink field(filter()) entry on the data caption field (review round 2, HIGH 2).
+    [Test]
+    procedure FieldFilterLink()
+    var
+        P: TestPage "NB PCN Link Host";
+    begin
+        Initialize();
+        P.OpenEdit();
+        Check(P.FieldFilterLines.Caption(), 'NB PCN Dcf Lines - First');
+    end;
+
+    // More value reads before the caption than any call list keeps (review round 2, HIGH 1): the measured answer.
+    [Test]
+    procedure ManyReads_Measured()
+    var
+        P: TestPage "NB PCN Host";
+        I: Integer;
+        V: Text;
+    begin
+        Initialize();
+        P.OpenEdit();
+        for I := 1 to 40 do
+            V := P."No.".Value();
+        Check(P.Info.Caption(), 'NB PCN Info');
+    end;
+
+    // The same before the DataCaptionExpression part's caption (review round 2, HIGH 1).
+    [Test]
+    procedure ManyReadsDce_Measured()
+    var
+        P: TestPage "NB PCN Host";
+        I: Integer;
+        V: Text;
+    begin
+        Initialize();
+        P.OpenEdit();
+        for I := 1 to 40 do
+            V := P."No.".Value();
+        Check(P.Dce.Caption(), 'X First');
+    end;
+
+    // The part's code reads CurrPage.Caption more often than code_calls keeps (same class as HIGH 1).
+    [Test]
+    procedure ManyCodeReads_Measured()
+    var
+        P: TestPage "NB PCN Host";
+    begin
+        Initialize();
+        P.OpenEdit();
+        Check(P.ReadsInfo.Caption(), 'NB PCN Reads Info');
     end;
 
     [PageHandler]

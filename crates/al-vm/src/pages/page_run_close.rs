@@ -323,7 +323,11 @@ impl Session {
     /// (`KEPT_CODE_CALLS`, `PageRunCall::of_variable`).
     pub(super) fn note_page_code_call(st: &St, method: PageOp) {
         let mut s = st.borrow_mut();
-        if method.recv() == PageRecv::Page && s.code_calls.len() < KEPT_CODE_CALLS {
+        if method.recv() != PageRecv::Page {
+            return;
+        }
+        s.code_called_but_caption |= method.method() != PageMethod::Caption;
+        if s.code_calls.len() < KEPT_CODE_CALLS {
             s.code_calls.push(method.method());
         }
     }

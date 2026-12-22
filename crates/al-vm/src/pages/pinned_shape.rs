@@ -375,9 +375,8 @@ impl Session {
         if nested || part.is_some() || r.tree_calls_mark.is_some_and(|m| m != mark) {
             r.tree_calls_eventful = true;
         }
-        if part.is_none() && !r.tree_call_kinds.contains(&call) {
-            r.tree_call_kinds.push(call);
-        }
+        let written = r.tree_calls_mark.is_some_and(|m| m != mark);
+        r.tree_call_set.started(part, call, written);
         if r.tree_calls_mark.is_some_and(|m| m != mark) {
             r.calls_after_open.mark_unmeasured();
             let inserts_only = r
@@ -421,6 +420,7 @@ impl Session {
         r.tree_call_running = false;
         let no = matches!(result, Ok(Value::Boolean(false)));
         (r.calls_after_open).ended(no, result.is_err(), stepped_up);
+        r.tree_call_set.ended(method.method(), no || result.is_err());
         if result.is_err() || no {
             r.tree_calls_eventful = true;
         }
@@ -634,7 +634,7 @@ impl Session {
     /// holds for any number of calls: a count of calls is no shape (CLAUDE.md rule 3).
     pub(super) fn test_calls_since_open_only(st: &St, kinds: &[TestCall]) -> bool {
         let s = st.borrow();
-        s.host.is_none() && !s.tree_calls_eventful && s.tree_call_kinds.iter().all(|c| kinds.contains(c))
+        s.host.is_none() && !s.tree_calls_eventful && s.tree_call_set.all(|_, c| kinds.contains(&c))
     }
 
     /// The calls the test made on the top-level page `st` since it opened, the running one last, when every call before the

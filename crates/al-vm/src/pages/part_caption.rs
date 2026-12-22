@@ -28,7 +28,8 @@
 //!   OnOpenPage, or set before it too (`state/caption_set.rs`);
 //! - a test call before the read but a value or caption read, the host's Next() or GoToKey(), and an unlinked CardPart's
 //!   own Next() (`measured_test_calls`); a filter on the part's Rec but the SubPageLink's, set by the test or by code; a
-//!   ListPart or List page that declares a trigger;
+//!   part control with a SubPageView, a `const` or `filter` link entry or a Provider; a ListPart or List page that declares
+//!   a trigger;
 //! - a DataCaptionExpression of a page extension, on a ListPart or a List, of another host than a Card the test opened with
 //!   OpenEdit, with an empty value, or read after any call of the test but a value read and a caption read (the cell reads
 //!   it right after the open).
@@ -38,7 +39,7 @@
 //! alone, corpus:"Test Page Caption Tests"; a ListPart, corpus:"LT Y37 Cap Tests"/LT_C313_Part_LinkOnPK), so this entry
 //! does not flag them.
 
-use super::page_run_close::KEPT_CODE_CALLS;
+use super::factbox_part_editable::field_link_or_none;
 use super::pinned_shape::TestCall;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -95,16 +96,19 @@ impl Session {
             && s.mode != PageMode::New
             && !s.dirty
             && s.cursor == Cursor::Row
-            // A full `code_calls` may hide any call (`KEPT_CODE_CALLS`).
-            && s.code_calls.len() < KEPT_CODE_CALLS
-            && s.code_calls.iter().all(|m| *m == PageMethod::Caption)
+            && !s.code_called_but_caption
             && (s.caption.is_none() || s.caption_set.by_on_open_page());
         let extended = engine.program.objects[object]
             .page
             .as_ref()
             .is_some_and(|p| !p.extensions.is_empty());
+        // A SubPageView's filters and a `const` or `filter` link entry's land in the link group too, and no cell has one
+        // (al-runner PR 10830 review, round 2).
+        let link = part_index(&s).and_then(|i| page_of(&engine, &host).controls[i].part_link.clone());
+        let field_links = field_link_or_none(link.as_ref()) && link.is_none_or(|l| l.provider.is_none());
         if !shape
             || extended
+            || !field_links
             || !measured_test_calls(&h, part_index(&s), part_type == "cardpart" && !self.part_linked(st))
         {
             return Ok(None);
@@ -141,10 +145,9 @@ impl Session {
         // The one cell (CardPartCaptionNeighbours.al OpenEdit_DceHost_DceCardPart_Caption): a CardPart of a Card the test
         // opened with OpenEdit, on the row it showed at the open, the test having only read values and captions since.
         let dce_cell = part_type == "cardpart" && host_type == "card" && h.opened_by_test && h.mode == PageMode::Edit;
-        let reads_only = !h.tree_calls_unknown
-            && h.tree_calls
-                .iter()
-                .all(|c| matches!(c.call, TestCall::Read | TestCall::Page(PageMethod::Caption)));
+        let calls = &h.tree_call_set;
+        let reads_only = !calls.written_between()
+            && calls.all(|_, c| matches!(c, TestCall::Read | TestCall::Page(PageMethod::Caption)));
         // A kept value that is empty is not measured; without one the value is the expression's now, as main reads it.
         if !dce_cell || !reads_only {
             return Ok(None);
@@ -175,11 +178,13 @@ fn part_index(s: &PageState) -> Option<usize> {
 /// CardPartCaptionNeighbours.al OpenEdit_Host_UnlinkedCardPartNext_Caption). Any other call, a filter of the test among
 /// them, keeps main's path (al-runner PR 10830 review, round 1).
 fn measured_test_calls(h: &PageState, part: Option<usize>, own_next: bool) -> bool {
-    !h.tree_calls_unknown
-        && h.tree_calls.iter().all(|c| match c.call {
+    let calls = &h.tree_call_set;
+    !calls.written_between()
+        && !calls.move_unanswered()
+        && calls.all(|on, call| match call {
             TestCall::Read | TestCall::Page(PageMethod::Caption) => true,
-            TestCall::Page(PageMethod::Next | PageMethod::GoToKey) if c.part.is_none() => !c.no && !c.failed,
-            TestCall::Page(PageMethod::Next) => own_next && c.part == part && !c.no && !c.failed,
+            TestCall::Page(PageMethod::Next | PageMethod::GoToKey) if on.is_none() => true,
+            TestCall::Page(PageMethod::Next) => own_next && on == part,
             _ => false,
         })
 }
