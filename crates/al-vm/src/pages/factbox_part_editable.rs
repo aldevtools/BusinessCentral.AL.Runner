@@ -294,6 +294,6 @@ fn code_left_editable_alone(s: &PageState) -> bool {
 }
 
 /// Whether `link` is no link, or `SubPageLink` with `field(...)` entries only and no SubPageView (Provider or not).
-fn field_link_or_none(link: Option<&ir::PartLink>) -> bool {
+pub(super) fn field_link_or_none(link: Option<&ir::PartLink>) -> bool {
     link.is_none_or(|l| l.view.is_none() && l.entries.iter().all(|e| matches!(e, ir::LinkEntry::Field(..))))
 }
