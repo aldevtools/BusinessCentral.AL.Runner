@@ -442,6 +442,121 @@ codeunit 50131 C
         exit(StrSubstNo('%1 %2', Before, Show(T)));
     end;
 
+    // BlobInsertUnloadedTempForms.al of corpus pull request 2436: the temporary reads, by `How`.
+    local procedure TempRead(var T: Record "Bi Row" temporary; How: Text)
+    var OutS: OutStream;
+    begin
+        T.K := 'XA';
+        T.Body.CreateOutStream(OutS);
+        OutS.WriteText('zero');
+        T.Insert();
+        Clear(T);
+        T.K := 'XB';
+        T.Body.CreateOutStream(OutS);
+        OutS.WriteText('hello');
+        T.Insert();
+        Clear(T);
+        case How of
+            'FindSet':
+                begin
+                    T.SetRange(K, 'XB');
+                    T.FindSet();
+                    T.SetRange(K);
+                end;
+            'FindSetNext':
+                begin
+                    T.FindSet();
+                    T.Next();
+                end;
+            'Next':
+                begin
+                    T.K := 'XA';
+                    T.Next();
+                end;
+            '<':
+                begin
+                    T.K := 'XZ';
+                    T.Find('<');
+                end;
+            '>':
+                begin
+                    T.K := 'XA';
+                    T.Find('>');
+                end;
+            else begin
+                T.SetRange(K, 'XB');
+                T.K := 'XB';
+                T.Find(How);
+                T.SetRange(K);
+            end;
+        end;
+    end;
+
+    local procedure StoredTemp(var T: Record "Bi Row" temporary; K: Code[20]): Text
+    var Own: Text; Before: Boolean;
+    begin
+        Own := Show(T);
+        T.Get(K);
+        Before := T.Body.HasValue();
+        T.CalcFields(Body);
+        exit(StrSubstNo('%1 %2 %3', Own, Before, Show(T)));
+    end;
+
+    local procedure NewKey(How: Text): Text
+    var T: Record "Bi Row" temporary;
+    begin
+        TempRead(T, How);
+        T.K := 'XC';
+        T.Insert();
+        exit(StoredTemp(T, 'XC'));
+    end;
+
+    procedure NewKeyFindSet(): Text begin exit(NewKey('FindSet')); end;
+    procedure NewKeyFindSetNext(): Text begin exit(NewKey('FindSetNext')); end;
+    procedure NewKeyNext(): Text begin exit(NewKey('Next')); end;
+    procedure NewKeyFindMinus(): Text begin exit(NewKey('-')); end;
+    procedure NewKeyFindPlus(): Text begin exit(NewKey('+')); end;
+    procedure NewKeyFindEquals(): Text begin exit(NewKey('=')); end;
+    procedure NewKeyFindLess(): Text begin exit(NewKey('<')); end;
+    procedure NewKeyFindGreater(): Text begin exit(NewKey('>')); end;
+
+    procedure TempCopyFindSet(): Text
+    var S: Record "Bi Row" temporary; T: Record "Bi Row" temporary;
+    begin
+        TempRead(S, 'FindSet');
+        T := S;
+        T.Insert();
+        exit(StoredTemp(T, 'XB'));
+    end;
+
+    procedure TempCopyFindSetCalc(): Text
+    var S: Record "Bi Row" temporary; T: Record "Bi Row" temporary;
+    begin
+        TempRead(S, 'FindSet');
+        S.CalcFields(Body);
+        T := S;
+        T.Insert();
+        exit(StoredTemp(T, 'XB'));
+    end;
+
+    procedure TempFindSetIntoDatabase(): Text
+    var S: Record "Bi Row" temporary; C: Record "Bi Row";
+    begin
+        TempRead(S, 'FindSet');
+        C := S;
+        C.Insert();
+        exit(Show(C) + ' ' + Stored('XB'));
+    end;
+
+    procedure TempFindSetModify(): Text
+    var T: Record "Bi Row" temporary;
+    begin
+        TempRead(T, 'FindSet');
+        T.Note := 'changed';
+        T.Modify();
+        exit(StoredTemp(T, 'XB'));
+    end;
+
     // A write through a shared temporary table, then the first record's CalcFields: no cell measures it, main's answer.
     procedure TempInsertSharedWrite(): Text
     var T: Record "Bi Row" temporary; T2: Record "Bi Row" temporary; OutS: OutStream;
@@ -679,9 +794,45 @@ fn a_temporary_findfirst_then_a_new_key_and_insert_stores_no_blob() {
 }
 
 #[test]
-fn a_temporary_findlast_then_a_new_key_and_insert_keeps_mains_answer() {
-    // Not measured: corpus pull request 1670 measures FindLast only before a Rename; main stores the record's Blob.
-    assert_eq!(text(run_in(SRC, "C", "TempFindLastInsert")), "Yes Yes[hello]");
+fn a_temporary_findlast_then_a_new_key_and_insert_stores_no_blob() {
+    // BlobInsertUnloadedTempForms.al T12_FindLast of corpus pull request 2436 (issue 11072).
+    assert_eq!(text(run_in(SRC, "C", "TempFindLastInsert")), "Yes No[]");
+}
+
+#[test]
+fn every_temporary_find_or_next_then_a_new_key_and_insert_stores_no_blob() {
+    // BlobInsertUnloadedTempForms.al of corpus pull request 2436: T12_FindSet, T12_FindSetNext, T12_NextWithoutFind,
+    // T12_FindMinus, T12_FindPlus, T12_FindEquals, T12_FindBefore, T12_FindAfter.
+    let cells = ["FindSet", "FindSetNext", "Next", "FindMinus", "FindPlus", "FindEquals", "FindLess", "FindGreater"];
+    let wrong: Vec<String> = (cells.iter())
+        .map(|c| format!("{c}: {}", text(run_in(SRC, "C", &format!("NewKey{c}")))))
+        .filter(|r| !r.ends_with(": Yes[] Yes No[]"))
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn a_copy_of_a_temporary_findset_row_inserts_no_blob() {
+    // C_FindSet, the form of issue 11072.
+    assert_eq!(text(run_in(SRC, "C", "TempCopyFindSet")), "Yes[] Yes No[]");
+}
+
+#[test]
+fn a_copy_of_a_temporary_findset_row_after_calcfields_inserts_its_blob() {
+    // C_FindSetCalcFields_Control.
+    assert_eq!(text(run_in(SRC, "C", "TempCopyFindSetCalc")), "Yes[hello] Yes Yes[hello]");
+}
+
+#[test]
+fn a_temporary_findset_row_copied_into_a_database_record_stores_no_blob() {
+    // H_DatabaseTarget: the database row answers HasValue No at once.
+    assert_eq!(text(run_in(SRC, "C", "TempFindSetIntoDatabase")), "Yes[] No No[]");
+}
+
+#[test]
+fn a_modify_after_a_temporary_findset_keeps_the_stored_blob() {
+    // M_FindSetModify: the record's own Blob reads empty, the row keeps its content.
+    assert_eq!(text(run_in(SRC, "C", "TempFindSetModify")), "Yes[] Yes Yes[hello]");
 }
 
 #[test]

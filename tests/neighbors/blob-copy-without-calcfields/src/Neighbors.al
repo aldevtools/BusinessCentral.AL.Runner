@@ -1369,8 +1369,7 @@ codeunit 50179 "NB BI Case 50"
     var
         L: Codeunit "NB BI Lib";
 
-    // A temporary FindLast, then a new key and Insert (the T12 form): corpus pull request 1670 measures FindLast only
-    // before a Rename; main's answer.
+    // A temporary FindLast, then a new key and Insert (the T12 form): T12_FindLast of corpus pull request 2436.
     [Test]
     procedure TempFindLast_Insert()
     var
@@ -1382,7 +1381,7 @@ codeunit 50179 "NB BI Case 50"
         T.FindLast();
         T."No." := 'M5C';
         T.Insert();
-        L.Expect(L.StoredTemp(T, 'M5C'), 'Yes Yes [hello]');
+        L.Expect(L.StoredTemp(T, 'M5C'), 'Yes No []');
     end;
 }
 
@@ -1519,5 +1518,188 @@ codeunit 50184 "NB BI Case 55"
         T2.Modify();
         T.CalcFields(Body);
         L.Expect(L.Show(T), 'Yes [other]');
+    end;
+}
+
+codeunit 50185 "NB BI Case 56"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        L: Codeunit "NB BI Lib";
+
+    // C_FindSet of corpus pull request 2436, the form of issue 11072.
+    [Test]
+    procedure TempFindSet_Copy_Insert()
+    var
+        T: Record "NB BI Row" temporary;
+        C: Record "NB BI Row" temporary;
+    begin
+        T."No." := 'P1';
+        L.W(T, 'hello');
+        T.Insert();
+        Clear(T);
+        T.FindSet();
+        C := T;
+        C.Insert();
+        L.Expect(L.Show(C) + ' ' + L.StoredTemp(C, 'P1'), 'Yes [] Yes No []');
+    end;
+}
+
+codeunit 50186 "NB BI Case 57"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        L: Codeunit "NB BI Lib";
+
+    // C_FindSetCalcFields_Control: loaded content is stored, as on main.
+    [Test]
+    procedure TempFindSet_CalcFields_Copy_Insert()
+    var
+        T: Record "NB BI Row" temporary;
+        C: Record "NB BI Row" temporary;
+    begin
+        T."No." := 'P1';
+        L.W(T, 'hello');
+        T.Insert();
+        Clear(T);
+        T.FindSet();
+        T.CalcFields(Body);
+        C := T;
+        C.Insert();
+        L.Expect(L.StoredTemp(C, 'P1'), 'Yes Yes [hello]');
+    end;
+}
+
+codeunit 50187 "NB BI Case 58"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        L: Codeunit "NB BI Lib";
+
+    // T12_FindMinus.
+    [Test]
+    procedure TempFindMinus_Insert()
+    var
+        T: Record "NB BI Row" temporary;
+    begin
+        T."No." := 'P1';
+        L.W(T, 'hello');
+        T.Insert();
+        Clear(T);
+        T.Find('-');
+        T."No." := 'P1C';
+        T.Insert();
+        L.Expect(L.StoredTemp(T, 'P1C'), 'Yes No []');
+    end;
+}
+
+codeunit 50188 "NB BI Case 59"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        L: Codeunit "NB BI Lib";
+
+    // T12_NextWithoutFind.
+    [Test]
+    procedure TempNext_Insert()
+    var
+        T: Record "NB BI Row" temporary;
+    begin
+        T."No." := 'P1';
+        L.W(T, 'hello');
+        T.Insert();
+        Clear(T);
+        T."No." := 'P0';
+        T.Next();
+        T."No." := 'P1C';
+        T.Insert();
+        L.Expect(L.StoredTemp(T, 'P1C'), 'Yes No []');
+    end;
+}
+
+codeunit 50189 "NB BI Case 60"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        L: Codeunit "NB BI Lib";
+
+    // T12_RecordRefFindSet.
+    [Test]
+    procedure TempRecordRefFindSet_Insert()
+    var
+        T: Record "NB BI Row" temporary;
+        RecRef: RecordRef;
+        KeyRef: FieldRef;
+    begin
+        T."No." := 'P1';
+        L.W(T, 'hello');
+        T.Insert();
+        Clear(T);
+        RecRef.GetTable(T);
+        RecRef.FindSet();
+        KeyRef := RecRef.Field(1);
+        KeyRef.Value := 'P1C';
+        RecRef.Insert();
+        L.Expect(L.StoredTemp(T, 'P1C'), 'Yes No []');
+    end;
+}
+
+codeunit 50190 "NB BI Case 61"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        L: Codeunit "NB BI Lib";
+
+    // H_DatabaseTarget.
+    [Test]
+    procedure TempFindSet_IntoDatabase_Insert()
+    var
+        T: Record "NB BI Row" temporary;
+        C: Record "NB BI Row";
+    begin
+        T."No." := 'P1';
+        L.W(T, 'hello');
+        T.Insert();
+        Clear(T);
+        T.FindSet();
+        C := T;
+        C.Insert();
+        L.Expect(L.Show(C) + ' ' + L.Stored('P1'), 'Yes [] nohv:');
+    end;
+}
+
+codeunit 50191 "NB BI Case 62"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        L: Codeunit "NB BI Lib";
+
+    // M_FindSetModify: the row keeps its content, as on main.
+    [Test]
+    procedure TempFindSet_Modify()
+    var
+        T: Record "NB BI Row" temporary;
+    begin
+        T."No." := 'P1';
+        L.W(T, 'hello');
+        T.Insert();
+        Clear(T);
+        T.FindSet();
+        T.Modify();
+        L.Expect(L.Show(T) + ' ' + L.StoredTemp(T, 'P1'), 'Yes [] Yes Yes [hello]');
     end;
 }
