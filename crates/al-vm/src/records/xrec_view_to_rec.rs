@@ -8,7 +8,8 @@
 //! method that writes the view of one handle ([`view_writer`]) [`Session::shared_view_after`] copies the view to the
 //! partners that had the same view before it. A partner whose view differed before the write keeps its own (main's
 //! answer), and so do the pairs [`Session::share_view`] does not take: a temporary record, an operation started
-//! through a RecordRef, everything inside a `DeleteAll` or a `ModifyAll`, and a page's own pair while its OnDeleteRecord runs.
+//! through a RecordRef, everything inside a `DeleteAll` or a `ModifyAll`, and a page's own pair while its
+//! OnDeleteRecord runs.
 //!
 //! The copy is flagged when the partner's view is read (`RecordState::view_assumption`), not when it is made. One shape
 //! is pinned and stays clean: `xRec.SetRange(Field, Value)` and `xRec.MarkedOnly(true)` in a field OnValidate trigger of
@@ -54,14 +55,16 @@ impl SharedViews {
     }
 
     /// A page's OnDeleteRecord starts, with the page's `records` (Rec, xRec); ended by [`SharedViews::page_delete_ends`].
-    pub(crate) fn page_delete_starts(&mut self, records: &[Rec]) {
-        if let [rec, x] = records {
-            self.apart.push((Rc::downgrade(rec), Rc::downgrade(x)));
-        }
+    pub(crate) fn page_delete_starts(&mut self, records: &[Rec]) -> bool {
+        let [rec, x] = records else {
+            return false;
+        };
+        self.apart.push((Rc::downgrade(rec), Rc::downgrade(x)));
+        true
     }
 
-    pub(crate) fn page_delete_ends(&mut self, records: &[Rec]) {
-        if records.len() == 2 {
+    pub(crate) fn page_delete_ends(&mut self, started: bool) {
+        if started {
             self.apart.pop();
         }
     }
