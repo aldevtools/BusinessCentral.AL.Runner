@@ -5,8 +5,8 @@
 // A a Range(0) trapped by asserterror; L, J, M, Q a TryFunction that fails with no draw, K one whose Commit() under
 // CommitBehavior Error fails (FailedTry.al); C Commit(); W a row; w a row keyed by the sequence's name; G a guarded run; U an unguarded run; E an isolated event; O a report;
 // I an XMLport import; P a TestPage; S Restart; D Delete and Insert; V a read; F a guarded run that fails; H a guarded run of a
-// codeunit without an OnRun; Y a run in a TryFunction; Z an Error; B a session start;
-// f an unguarded run that fails; e, t, g, z an Error, a TestField, a Get and a division by zero, each trapped by asserterror; n an
+// codeunit without an OnRun; Y a run in a TryFunction; Z an Error; B a session start; g a guarded run with a record;
+// f an unguarded run that fails; e, t, q, z an Error, a TestField, a Get and a division by zero, each trapped by asserterror; n an
 // asserterror inside another; y an asserterror inside a TryFunction.
 codeunit 55600 "RC Install"
 {
@@ -16,7 +16,7 @@ codeunit 55600 "RC Install"
     var
         Name: Text;
     begin
-        foreach Name in 'Range F|Range C|Range One C|Range Thousand C|Range Commit F|Range Commit C|Commit Range Commit F|Commit Range Commit C|Range Commit Range F|Range Commit Range C|Two Ranges C|Range Next C|Next Range F|Next Range C|Try Range F|Try Range Commit F|Two Commits Next F|Next Commit Next C|Commits Around F|Five Commits C|Range Row F|Range Row C|Mixed F|Mixed C|Long Mix C|Second Range F|Second Range C|Second Commit Range C|Second Commit Next F|Second Commit Next C|Second Mix F|Second Mix C|Third Range C|Read Before Range F|Read Before Range C|Read Before Next F|Read Before Next C|Row Before Range C|Row Before Commit Next F|Row Before Commit Next C|Row Commit Before F|Row Commit Before C|Commit Before Range C|Two Before C|Chain Ranges C|Chain Commit Nexts F|Chain Suite C|Chain Range Then Next F|Chain Next Then Range C|Life Range F|Life Next F|Life Next C|Life Next Commit F|Range Guarded Run C|Range Run C|Range Event C|Range Report C|Range Import C|Range Page C|Range Restart C|Range Insert C|Range Zero C|Guarded Run Range C|Run Range F|Zero Range C|Zero Error Range C|Commit Next Run C|Run Before Range C|Zero Before Range C|Zero Error Before C|Failed C|No Transaction C|Auto Rollback C|Run Between C|OnRun Next C|OnRun Commit C|OnRun Row C|OnRun Run C|Try Error C|Try Error F|Try Error Commits F|Try Argument C|Try Insert C|Try Insert Commits F|Try Get C|Try Get Commits F|Try Error Before C|Next Try Error C|Row Run Before C|Row Run Before F|Two Runs Before F|Chain Row Runs C|Range Row Run F|Drawing Run C|Drawing Run F|Chain Drawing Runs C|Chain Drawing Runs F|Draw Then Run C|Run Then Draw F|Two Drawing Runs C|Nested Guarded C|Nested Guarded F|Failed Run Before C|Range Failed Run C|Failed Drawing Run C|Nested Failed Run C|Run Page C|Run Restart C|OnRun Unguarded C|Run In Try C|No Transaction Run C|Session Start C|No OnRun C|Trap Before C|Trap Before F|Trap After C|Trap After F|Trap Between F|Trap Between C|Trapped Draws C|Trapped Draws F|Trapped Run F|Trapped Run C|Trapped Run First C|Failed Run C|Failed Run F|Trap Test Before C|Trap Test Before F|Chain Traps C|Chain Traps F|Trap TestField C|Trap Get F|Trap Zero Divide C|Failed Inner Run C|Trap Between Tests C|Zero In Trap C|Zero In Failed Run C|Nested Trap C|Trap In Run C|Trap In Try C|OnRun Trap C|No Transaction Trap C|Trap Then Failed C|Before Empty C|Before Empty Rollback C|Before Row C|Before Row Rollback C|Before Empty None C|Blocked Commit C|Blocked Commit Row C|Failed Between C'.Split('|') do begin
+        foreach Name in 'Range F|Range C|Range One C|Range Thousand C|Range Commit F|Range Commit C|Commit Range Commit F|Commit Range Commit C|Range Commit Range F|Range Commit Range C|Two Ranges C|Commits Nexts Trap C|Commits Nexts Failed Run C|Range Next C|Next Range F|Next Range C|Try Range F|Try Range Commit F|Two Commits Next F|Next Commit Next C|Commits Around F|Five Commits C|Range Row F|Range Row C|Mixed F|Mixed C|Long Mix C|Second Range F|Second Range C|Second Commit Range C|Second Commit Next F|Second Commit Next C|Second Mix F|Second Mix C|Third Range C|Read Before Range F|Read Before Range C|Read Before Next F|Read Before Next C|Row Before Range C|Row Before Commit Next F|Row Before Commit Next C|Row Commit Before F|Row Commit Before C|Commit Before Range C|Two Before C|Chain Ranges C|Chain Commit Nexts F|Chain Suite C|Chain Range Then Next F|Chain Next Then Range C|Life Range F|Life Next F|Life Next C|Life Next Commit F|Range Guarded Run C|Range Run C|Range Event C|Range Report C|Range Import C|Range Page C|Range Restart C|Range Insert C|Range Zero C|Guarded Run Range C|Run Range F|Zero Range C|Zero Error Range C|Commit Next Run C|Run Before Range C|Zero Before Range C|Zero Error Before C|Failed C|No Transaction C|Auto Rollback C|Run Between C|OnRun Next C|OnRun Commit C|OnRun Row C|OnRun Run C|Try Error C|Try Error F|Try Error Commits F|Try Argument C|Try Insert C|Try Insert Commits F|Try Get C|Try Get Commits F|Try Error Before C|Next Try Error C|Row Run Before C|Row Run Before F|Two Runs Before F|Chain Row Runs C|Range Row Run F|Drawing Run C|Drawing Run F|Chain Drawing Runs C|Chain Drawing Runs F|Draw Then Run C|Run Then Draw F|Two Drawing Runs C|Nested Guarded C|Nested Guarded F|Failed Run Before C|Range Failed Run C|Failed Drawing Run C|Nested Failed Run C|Run Page C|Run Restart C|OnRun Unguarded C|Run In Try C|No Transaction Run C|Session Start C|No OnRun C|Trap Before C|Trap Before F|Trap After C|Trap After F|Trap Between F|Trap Between C|Trapped Draws C|Trapped Draws F|Trapped Run F|Trapped Run C|Trapped Run First C|Failed Run C|Failed Run F|Trap Test Before C|Trap Test Before F|Chain Traps C|Chain Traps F|Trap TestField C|Trap Get F|Trap Zero Divide C|Failed Inner Run C|Trap Between Tests C|Zero In Trap C|Zero In Failed Run C|Nested Trap C|Trap In Run C|Trap In Try C|OnRun Trap C|No Transaction Trap C|Trap Then Failed C|Before Empty C|Before Empty Rollback C|Before Row C|Before Row Rollback C|Before Empty None C|Blocked Commit C|Blocked Commit Row C|Failed Between C|Range Record Run C|Trap Failed Between C|Trap Page Between C|Trap Read Between C|Trap Range Two C|Trap Two Ranges C|Trap Next First C|Trap Two Nexts C|Trap Traps Between C|Trap Runs Between C|Error Between C|Row Between C|Before Temp Rollback C|Before Read Rollback C'.Split('|') do begin
             NumberSequence.Insert(Name, 100, 1, Name.EndsWith('C'));
             if NumberSequence.Next(Name, Name.EndsWith('C')) = 0 then;
         end;
@@ -143,6 +143,12 @@ codeunit 55601 "RC Calls"
                     Error('the run failed');
             'U':
                 Codeunit.Run(Codeunit::"RC Quiet Run");
+            'g':
+                begin
+                    Row.Code := Format(Row.Count() + 1);
+                    if not Codeunit.Run(Codeunit::"RC Row Run", Row) then
+                        Error('the run failed');
+                end;
             'E':
                 OnQuiet();
             'O':
@@ -182,7 +188,7 @@ codeunit 55601 "RC Calls"
                 asserterror Error('on purpose');
             't':
                 asserterror Row.TestField("Code");
-            'g':
+            'q':
                 asserterror Row.Get('NO ROW');
             'z':
                 asserterror HowMany := 1 div HowMany;
@@ -361,6 +367,19 @@ codeunit 55701 "RC Failing Run"
 
 codeunit 55702 "RC No OnRun"
 {
+}
+
+// A run that takes a record, as the J cells of corpus PR 2341: it reads the record and inserts it.
+codeunit 55758 "RC Row Run"
+{
+    TableNo = "RC Row";
+
+    trigger OnRun()
+    begin
+        if Rec.Code = '' then
+            Error('no record');
+        Rec.Insert();
+    end;
 }
 
 report 55604 "RC Quiet Report"
