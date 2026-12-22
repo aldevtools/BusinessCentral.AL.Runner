@@ -7,6 +7,7 @@
 //! (`TypeOrigin`). Entry points: `current_transaction_type` (from `sessionops.rs`),
 //! `transaction_type_seen` (every reader of the type).
 
+use crate::globaltriggers::GlobalOp;
 use crate::transactions::{TxPhase, al_error_code};
 use crate::{Session, Signal};
 use al_builtins::assumptions::Assumption;
@@ -188,12 +189,14 @@ impl Session {
             // A report that entered the world of its TransactionType = Update writes there (record/TxTypeUpdateReport.al TxU13 to
             // TxU15 of corpus pull request 1488).
             Some((UPDATE, _)) => return Ok(()),
-            // One of TransactionType = Snapshot does not (corpus:"W3 Tx Probe"/TransactionTypeSnapshot_ReportThatWrites, an Insert).
+            // One of TransactionType = Snapshot does not (corpus:"W3 Tx Probe"/TransactionTypeSnapshot_ReportThatWrites, an Insert;
+            // its app subscribes to the global triggers, which are off for the table).
             // Any other write, and one in a Codeunit.Run the report does, keeps the answer from before: no cell is pinned.
             Some((SNAPSHOT, world))
                 if world == self.tx.tx_world
                     && method == RecordOp::Insert
-                    && self.no_code_before_write(method, t, args)? =>
+                    && self.no_code_before_write(method, t, args)?
+                    && !self.global_enabled(t, GlobalOp::Insert)? =>
             {
                 return Err(type_is_read_only());
             }
@@ -232,8 +235,8 @@ impl Session {
         Err(type_is_read_only())
     }
 
-    /// Whether no AL code runs for the write before it reaches the database: no RunTrigger, no subscriber of the table's database
-    /// events and no global database trigger.
+    /// Whether no AL code runs for the write before it reaches the database: no RunTrigger and no subscriber of the table's
+    /// database events. The global database triggers are the caller's to check.
     fn no_code_before_write(
         &mut self,
         method: RecordOp,
@@ -251,7 +254,7 @@ impl Session {
             Some(v) => crate::ops::truthy(v)?,
             None => false,
         };
-        if run || self.engine.events.has_global_triggers {
+        if run {
             return Ok(false);
         }
         for e in events {
@@ -290,6 +293,7 @@ impl Session {
             && !self.ret_used
             && obj.id.is_none_or(|id| id < 2_000_000_000)
             && !auto_increment
+            && !self.engine.events.has_global_triggers
             && self.no_code_before_write(method, t, args)?)
         {
             return Ok(false);
