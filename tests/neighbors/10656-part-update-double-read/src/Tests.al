@@ -42,19 +42,6 @@ codeunit 70663 "PF Tests"
     end;
 
     [Test]
-    procedure FieldAsks_ReadsTwice()
-    var
-        C: TestPage "PF Card Field";
-    begin
-        Seed(0);
-        C.OpenView();
-        C.Close();
-        Log.Clear();
-        C.OpenView();
-        Check(Log.Dump(), 'U;F:=><=Yes;R:10;N:1=1;R:20;N:1=1;R:30;N:1=1;R:40;N:1=1;R:50;N:1=0;R:10;N:-1=0;F:=>=Yes;R:10;N:1=1;R:20;N:1=1;R:30;N:1=1;R:40;N:1=1;R:50;N:1=0;R:10;N:-1=0;');
-    end;
-
-    [Test]
     procedure LinkedPart_ReadsOnce()
     var
         C: TestPage "PF Card Linked";
@@ -159,198 +146,6 @@ codeunit 70663 "PF Tests"
 
     // The field's source ran at the open: a later read runs nothing.
     [Test]
-    procedure Field_Read()
-    var
-        C: TestPage "PF Card Field";
-        H: Record "PF Stored Host";
-    begin
-        Seed(0);
-        C.OpenView();
-        C.Close();
-        C.OpenView();
-        Log.Clear();
-        Check(C.CalcVal.Value(), 'V:H1');
-        Check(Log.Dump(), '');
-    end;
-
-    // The field's source ran at the open: a later read runs nothing.
-    [Test]
-    procedure Field_ReadAfterPartNext()
-    var
-        C: TestPage "PF Card Field";
-        H: Record "PF Stored Host";
-    begin
-        Seed(0);
-        C.OpenView();
-        C.Close();
-        C.OpenView();
-        C.Lines.Next();
-        Log.Clear();
-        Check(C.CalcVal.Value(), 'V:H1');
-        Check(Log.Dump(), '');
-    end;
-
-    // The field's source ran at the open: a later read runs nothing.
-    [Test]
-    procedure Field_ReadAfterPartFilter()
-    var
-        C: TestPage "PF Card Field";
-        H: Record "PF Stored Host";
-    begin
-        Seed(0);
-        C.OpenView();
-        C.Close();
-        C.OpenView();
-        C.Lines.Filter.SetFilter("Line No.", '20');
-        Log.Clear();
-        Check(C.CalcVal.Value(), 'V:H1');
-        Check(Log.Dump(), '');
-    end;
-
-    // The field's source ran at the open: a later read runs nothing.
-    [Test]
-    procedure Field_ReadAfterTestInsert()
-    var
-        C: TestPage "PF Card Field";
-        H: Record "PF Stored Host";
-    begin
-        Seed(0);
-        C.OpenView();
-        C.Close();
-        C.OpenView();
-        H.Init(); H.Code := 'H2'; H.Insert();
-        Log.Clear();
-        Check(C.CalcVal.Value(), 'V:H1');
-        Check(Log.Dump(), '');
-    end;
-
-    // The field's source ran at the open: a later read runs nothing.
-    [Test]
-    procedure Field_ReadAfterTestModify()
-    var
-        C: TestPage "PF Card Field";
-        H: Record "PF Stored Host";
-    begin
-        Seed(0);
-        C.OpenView();
-        C.Close();
-        C.OpenView();
-        H.Get('H1'); H.Note := 'x'; H.Modify();
-        Log.Clear();
-        Check(C.CalcVal.Value(), 'V:H1');
-        Check(Log.Dump(), '');
-    end;
-
-    // The field's source ran at the open: a later read runs nothing.
-    [Test]
-    procedure Field_ReadAfterTestModifyAll()
-    var
-        C: TestPage "PF Card Field";
-        H: Record "PF Stored Host";
-    begin
-        Seed(0);
-        C.OpenView();
-        C.Close();
-        C.OpenView();
-        H.ModifyAll(Note, 'x');
-        Log.Clear();
-        Check(C.CalcVal.Value(), 'V:H1');
-        Check(Log.Dump(), '');
-    end;
-
-    // The field's source ran at the open: a later read runs nothing.
-    [Test]
-    procedure Field_ReadAfterTestDelete()
-    var
-        C: TestPage "PF Card Field";
-        H: Record "PF Stored Host";
-    begin
-        Seed(0);
-        C.OpenView();
-        C.Close();
-        C.OpenView();
-        H.Init(); H.Code := 'H2'; H.Insert();
-        H.Get('H2'); H.Delete();
-        Log.Clear();
-        Check(C.CalcVal.Value(), 'V:H1');
-        Check(Log.Dump(), '');
-    end;
-
-    // The field's source ran at the open: a later read runs nothing.
-    [Test]
-    procedure Field_ReadAfterTestDeleteAll()
-    var
-        C: TestPage "PF Card Field";
-        H: Record "PF Stored Host";
-    begin
-        Seed(0);
-        C.OpenView();
-        C.Close();
-        C.OpenView();
-        H.Init(); H.Code := 'H2'; H.Insert();
-        H.SetRange(Code, 'H2'); H.DeleteAll();
-        Log.Clear();
-        Check(C.CalcVal.Value(), 'V:H1');
-        Check(Log.Dump(), '');
-    end;
-
-    // A content field with a Visible property is computed when read, as before.
-    [Test]
-    procedure FieldWithVisible_ComputedAtRead()
-    var
-        C: TestPage "PF Card Field";
-    begin
-        Seed(0);
-        C.OpenView();
-        C.Close();
-        C.OpenView();
-        Log.Clear();
-        Check(C.VisVal.Value(), 'VIS');
-        Check(Log.Dump(), 'VisCalc;');
-    end;
-
-    [Test]
-    procedure Field_ReadAfterHostNext()
-    var
-        C: TestPage "PF Card Field";
-        H: Record "PF Stored Host";
-    begin
-        Seed(0);
-        H.Init(); H.Code := 'H2'; H.Insert();
-        C.OpenView();
-        C.Close();
-        C.OpenView();
-        C.Next();
-        Check(C.CalcVal.Value(), 'V:H2');
-    end;
-
-    [Test]
-    procedure Field_ReadAfterEditAction()
-    var
-        C: TestPage "PF Card Field";
-    begin
-        Seed(0);
-        C.OpenView();
-        C.Close();
-        C.OpenView();
-        C.Edit().Invoke();
-        Check(C.CalcVal.Value(), 'V:H1');
-    end;
-
-    [Test]
-    procedure Field_ReadAfterHostSetValue()
-    var
-        C: TestPage "PF Card Field";
-    begin
-        Seed(0);
-        C.OpenView();
-        C.Close();
-        C.OpenView();
-        C.Title.SetValue('Changed');
-        Check(C.CalcVal.Value(), 'V:H1');
-    end;
-
-    [Test]
     procedure PartWithAfterGetCurrRecord_ReadsOnce()
     var
         C: TestPage "PF Card Curr";
@@ -434,28 +229,16 @@ codeunit 70663 "PF Tests"
     end;
 
     [Test]
-    procedure NoListPart_FieldComputedAtRead()
+    procedure PartExtAfterGetCurrRecord_ReadsOnce()
     var
-        C: TestPage "PF Card FactBox Only";
+        C: TestPage "PF Card Ext";
     begin
         Seed(0);
         C.OpenView();
         C.Close();
         Log.Clear();
         C.OpenView();
-        Check(Log.Dump(), '');
-    end;
-
-    [Test]
-    procedure Field_ReadAfterAction()
-    var
-        C: TestPage "PF Card Global";
-    begin
-        Seed(0);
-        C.OpenView();
-        C.Close();
-        C.OpenView();
-        C.Bump.Invoke();
-        Check(C.Shown.Value(), 'C1');
+        if StrPos(Log.Dump(), 'F:=>=') <> 0 then
+            Error('log %1', Log.Dump());
     end;
 }

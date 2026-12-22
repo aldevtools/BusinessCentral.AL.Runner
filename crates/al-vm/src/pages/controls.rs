@@ -13,7 +13,6 @@ impl Session {
     /// and records a refusal in the control's ledger (corpus:"TestPage ValidationError Tests",
     /// the file header of corpus:"RSV Tests", corpus:"TPB Bool Tests").
     pub(super) fn control_set_value(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
-        self.drop_fields_run_at_open(st, Some(idx));
         if st.borrow().request_new_blank {
             return unsupported("SetValue on a request page after New() (only Close, OK and Cancel are pinned)");
         }
@@ -1764,7 +1763,7 @@ impl Session {
             PageMethod::Enabled => self.test_control_enabled(st, idx),
             // A control of a part also answers what its part control says (see `part_visible_gate`).
             PageMethod::Visible => Ok(Value::Boolean(self.control_visible_in_part(st, idx)?)),
-            PageMethod::Invoke => self.test_action_invoke(st, idx),
+            PageMethod::Invoke => self.action_invoke(st, idx),
             PageMethod::DrillDown | PageMethod::AssistEdit | PageMethod::Lookup => self.navigate_settled(st, idx, m),
             // SetValue on a field of a cuegroup does nothing and raises nothing
             // (corpus:"Probe Cue Fixed Grid"/CueGroup_SetValue_IsSilentlyIgnored).

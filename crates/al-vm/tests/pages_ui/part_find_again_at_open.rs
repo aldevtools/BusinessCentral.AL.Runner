@@ -1,8 +1,6 @@
-//! Steps A, B and C of `pages/part_find_again_at_open.rs` over non-probe pages (StefanMaron's design on PR #10673,
-//! 2026-12-18): any Card opened with OpenView a second time in the session whose unlinked ListPart on its first row
-//! received one `CurrPage.Update(false)` during the host's open row read reads the part a second time, and a Card
-//! content `expr_call` field without `Visible` runs at the open row read and keeps its value until the host reads its
-//! row again or changes state.
+//! `pages/part_find_again_at_open.rs` over non-probe pages: a Card opened with OpenView a second time in the session whose
+//! unlinked ListPart on its first row received one `CurrPage.Update(false)` during the host's open row read reads the part
+//! a second time.
 
 use al_builtins::assumptions::{self, Assumption};
 use al_builtins::native::Signal;
@@ -231,41 +229,6 @@ page 71206 "PF Card Stored"
 
     var
         OpenRan: Boolean;
-}
-
-// Non-probe Card whose content expr_call field (no Visible property) asks the part's Update(false), plus a Visible=true call field.
-page 71207 "PF Card Field"
-{
-    PageType = Card;
-    SourceTable = "PF Stored Host";
-    ApplicationArea = All;
-    UsageCategory = None;
-    layout
-    {
-        area(Content)
-        {
-            field(Code; Rec.Code) { ApplicationArea = All; }
-            field(Title; Rec.Title) { ApplicationArea = All; }
-            field(CalcVal; ComputeAndAsk()) { ApplicationArea = All; }
-            field(VisVal; ComputeVisible()) { ApplicationArea = All; Visible = true; }
-            part(Lines; "PF Five Row Part") { ApplicationArea = All; }
-        }
-    }
-
-    var
-        Log: Codeunit "PF Log";
-
-    local procedure ComputeAndAsk(): Text
-    begin
-        CurrPage.Lines.Page.AskOnce();
-        exit('V:' + Rec.Code);
-    end;
-
-    local procedure ComputeVisible(): Text
-    begin
-        Log.Add('VisCalc');
-        exit('VIS');
-    end;
 }
 
 page 71208 "PF Card Linked"
@@ -742,73 +705,132 @@ page 71220 "PF Card Two Parts"
     end;
 }
 
-page 71221 "PF Card Global"
+page 71223 "PF Ext Part"
 {
-    PageType = Card;
-    SourceTable = "PF Stored Host";
+    PageType = ListPart;
+    SourceTable = "PF Part Row";
+    SourceTableTemporary = true;
     ApplicationArea = All;
-    UsageCategory = None;
     layout
     {
         area(Content)
         {
-            field(Code; Rec.Code) { ApplicationArea = All; }
-            field(Shown; Show()) { ApplicationArea = All; }
-            part(Lines; "PF Five Row Part") { ApplicationArea = All; }
-        }
-    }
-
-    actions
-    {
-        area(Processing)
-        {
-            action(Bump)
+            repeater(Lines)
             {
-                ApplicationArea = All;
-                trigger OnAction()
-                begin
-                    Counter += 1;
-                end;
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Label; Rec.Label) { ApplicationArea = All; }
             }
-        }
-    }
-
-    var
-        Counter: Integer;
-
-    local procedure Show(): Text
-    begin
-        exit('C' + Format(Counter));
-    end;
-}
-
-page 71222 "PF Card FactBox Only"
-{
-    PageType = Card;
-    SourceTable = "PF Stored Host";
-    ApplicationArea = All;
-    UsageCategory = None;
-    layout
-    {
-        area(Content)
-        {
-            field(Code; Rec.Code) { ApplicationArea = All; }
-            field(Shown; Show()) { ApplicationArea = All; }
-        }
-        area(FactBoxes)
-        {
-            part(FB; "PF FactBox") { ApplicationArea = All; }
         }
     }
 
     var
         Log: Codeunit "PF Log";
 
-    local procedure Show(): Text
+    trigger OnOpenPage()
+    var
+        I: Integer;
+        Count: Integer;
     begin
-        Log.Add('Shown');
-        exit('S');
+        if Log.Mode() = 2 then
+            exit;
+        if Log.Mode() = 1 then
+            Count := 25
+        else
+            Count := 5;
+        for I := 1 to Count do begin
+            Rec.Init();
+            Rec."Doc Code" := 'H1';
+            Rec."Line No." := I * 10;
+            Rec.Label := 'L' + Format(I);
+            Rec.Insert();
+        end;
+        if Log.Mode() = 1 then begin
+            Rec."Line No." := 20;
+            Rec.Find('=');
+        end else
+            Rec.FindFirst();
     end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Ok: Boolean;
+    begin
+        Ok := Rec.Find(Which);
+        Log.Add('F:' + Which + '=' + Format(Ok));
+        exit(Ok);
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    var
+        Moved: Integer;
+    begin
+        Moved := Rec.Next(Steps);
+        Log.Add('N:' + Format(Steps) + '=' + Format(Moved));
+        exit(Moved);
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('R:' + Format(Rec."Line No."));
+    end;
+
+    procedure AskOnce()
+    begin
+        Log.Add('U');
+        CurrPage.Update(false);
+    end;
+
+    procedure AskTwice()
+    begin
+        Log.Add('U1');
+        CurrPage.Update(false);
+        Log.Add('U2');
+        CurrPage.Update(false);
+    end;
+
+    procedure AskSave()
+    begin
+        Log.Add('US');
+        CurrPage.Update(true);
+    end;
+}
+
+pageextension 71224 "PF Ext Part Curr" extends "PF Ext Part"
+{
+    trigger OnAfterGetCurrRecord()
+    begin
+    end;
+}
+
+page 71225 "PF Card Ext"
+{
+    PageType = Card;
+    SourceTable = "PF Stored Host";
+    ApplicationArea = All;
+    UsageCategory = None;
+    layout
+    {
+        area(Content)
+        {
+            field(Code; Rec.Code) { ApplicationArea = All; }
+            part(Lines; "PF Ext Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.AskOnce();
+    end;
+}
+
+codeunit 71226 "PF Other"
+{
+    SingleInstance = true;
+    var
+        Kept: Integer;
+
+    procedure Put() begin Kept := 7; end;
+    procedure Get(): Integer begin exit(Kept); end;
 }
 
 codeunit 71212 "PF Runner"
@@ -854,52 +876,6 @@ codeunit 71212 "PF Runner"
         Warm := Log.Dump();
         C.Close();
         exit(Cold + '|' + Warm);
-    end;
-
-    procedure CardField_ReopenRead(): Text
-    var
-        C: TestPage "PF Card Field";
-        Log: Codeunit "PF Log";
-        OpenLog: Text;
-        V1: Text;
-        ReadLog: Text;
-        V2: Text;
-        V3: Text;
-        VisLog: Text;
-    begin
-        SeedOne();
-        C.OpenView();
-        C.Close();
-        Log.Clear();
-        C.OpenView();
-        OpenLog := Log.Dump();
-        Log.Clear();
-        V1 := C.CalcVal.Value();
-        ReadLog := Log.Dump();
-        V2 := C.CalcVal.Value();
-        Log.Clear();
-        V3 := C.VisVal.Value();
-        VisLog := Log.Dump();
-        C.Close();
-        exit(OpenLog + '|' + V1 + '|' + ReadLog + '|' + V2 + '|' + V3 + '|' + VisLog);
-    end;
-
-    procedure CardField_OpenEdit_Lazy(): Text
-    var
-        C: TestPage "PF Card Field";
-        Log: Codeunit "PF Log";
-        OpenLog: Text;
-        V: Text;
-        ReadLog: Text;
-    begin
-        SeedOne();
-        C.OpenEdit();
-        OpenLog := Log.Dump();
-        Log.Clear();
-        V := C.CalcVal.Value();
-        ReadLog := Log.Dump();
-        C.Close();
-        exit(OpenLog + '|' + V + '|' + ReadLog);
     end;
 
     procedure LinkedPart_Reopen(): Text
@@ -991,54 +967,6 @@ codeunit 71212 "PF Runner"
         exit(Log.Dump());
     end;
 
-    procedure FieldAfterEditAction(): Text
-    var
-        C: TestPage "PF Card Field";
-    begin
-        SeedOne();
-        C.OpenView();
-        C.Close();
-        C.OpenView();
-        C.Edit().Invoke();
-        exit(C.CalcVal.Value());
-    end;
-
-    procedure FieldAfterSetValueDirty(): Text
-    var
-        C: TestPage "PF Card Field";
-    begin
-        SeedOne();
-        C.OpenView();
-        C.Close();
-        C.OpenView();
-        C.Title.SetValue('Changed');
-        exit(C.CalcVal.Value());
-    end;
-
-    procedure FieldAfterSetValueSameRow(): Text
-    var
-        C: TestPage "PF Card Field";
-    begin
-        SeedOne();
-        C.OpenView();
-        C.Close();
-        C.OpenView();
-        C.Code.SetValue('H1');
-        exit(C.CalcVal.Value());
-    end;
-
-    procedure FieldAfterHostNext(): Text
-    var
-        C: TestPage "PF Card Field";
-    begin
-        SeedTwo();
-        C.OpenView();
-        C.Close();
-        C.OpenView();
-        C.Next();
-        exit(C.CalcVal.Value());
-    end;
-
     procedure CurrPart_Reopen(): Text
     var
         C: TestPage "PF Card Curr";
@@ -1123,21 +1051,9 @@ codeunit 71212 "PF Runner"
         exit(Log.Dump());
     end;
 
-    procedure FieldAfterAction(): Text
+    procedure ExtPart_Reopen(): Text
     var
-        C: TestPage "PF Card Global";
-    begin
-        SeedOne();
-        C.OpenView();
-        C.Close();
-        C.OpenView();
-        C.Bump.Invoke();
-        exit(C.Shown.Value());
-    end;
-
-    procedure FactBoxOnly_Reopen(): Text
-    var
-        C: TestPage "PF Card FactBox Only";
+        C: TestPage "PF Card Ext";
         Log: Codeunit "PF Log";
     begin
         SeedOne();
@@ -1145,7 +1061,23 @@ codeunit 71212 "PF Runner"
         C.Close();
         Log.Clear();
         C.OpenView();
-        exit('open=' + Log.Dump());
+        C.Close();
+        exit(Log.Dump());
+    end;
+
+    procedure UntouchedSingle_Step1()
+    var
+        Other: Codeunit "PF Other";
+    begin
+        Other.Put();
+        RetainedLog_Step1();
+    end;
+
+    procedure UntouchedSingle_Step2(): Text
+    var
+        Other: Codeunit "PF Other";
+    begin
+        exit(Format(Other.Get()));
     end;
 
     procedure RetainedLog_Step1()
@@ -1189,22 +1121,6 @@ fn non_probe_card_with_factbox_and_five_row_part_reads_twice_on_reopen_only() {
 }
 
 #[test]
-fn non_probe_card_content_call_field_runs_at_open_and_keeps_value() {
-    let (v, hit) = run_with_hits("CardField_ReopenRead");
-    let want = format!("U;{FIVE_ROW_BLOCK}{FIVE_ROW_SECOND}|V:H1||V:H1|VIS|VisCalc;");
-    assert_eq!(al_testkit::text(v), want);
-    assert!(hit);
-}
-
-#[test]
-fn card_open_edit_keeps_main_lazy_read_for_content_call_field() {
-    let (v, hit) = run_with_hits("CardField_OpenEdit_Lazy");
-    let want = format!("{FIVE_ROW_BLOCK}|V:H1|U;");
-    assert_eq!(al_testkit::text(v), want);
-    assert!(!hit);
-}
-
-#[test]
 fn keep_main_for_linked_list_two_asks_update_true_and_second_row() {
     let (v, hit) = run_with_hits("LinkedPart_Reopen");
     assert_eq!(
@@ -1236,26 +1152,6 @@ fn keep_main_for_linked_list_two_asks_update_true_and_second_row() {
     assert!(!hit);
 }
 
-// A state no cell measures takes main's path: the field is computed when it is read, the part is read once.
-#[test]
-fn open_computed_field_takes_mains_path_after_the_row_or_page_state_changed() {
-    for (proc_name, want) in [
-        ("FieldAfterHostNext", "V:H2"),
-        ("FieldAfterSetValueDirty", "V:H1"),
-        ("FieldAfterAction", "C1"),
-    ] {
-        let (v, _) = run_with_hits(proc_name);
-        assert_eq!(al_testkit::text(v), want, "{proc_name}");
-    }
-}
-
-#[test]
-fn a_host_without_an_unlinked_list_part_computes_its_field_when_read() {
-    let (v, hit) = run_with_hits("FactBoxOnly_Reopen");
-    assert_eq!(al_testkit::text(v), "open=");
-    assert!(!hit);
-}
-
 // A part whose find answers no row the second time keeps its first read; the open does not fail.
 #[test]
 fn a_second_find_that_answers_no_row_keeps_the_first_read() {
@@ -1268,6 +1164,7 @@ fn a_second_find_that_answers_no_row_keeps_the_first_read() {
 fn an_unmeasured_part_or_earlier_open_reads_once() {
     for proc_name in [
         "CurrPart_Reopen",
+        "ExtPart_Reopen",
         "ManyRows_Reopen",
         "FactBoxList_Reopen",
         "TwoParts_Reopen",
@@ -1280,14 +1177,6 @@ fn an_unmeasured_part_or_earlier_open_reads_once() {
     }
 }
 
-// OpenFirstRowWhich.al:2920 (`HostFieldUpdatesPart_Reopen_HostSetValue_FieldRead`): a SetValue that leaves the row as it was.
-#[test]
-fn open_computed_field_keeps_its_value_after_a_set_value_that_leaves_the_row() {
-    let (v, hit) = run_with_hits("FieldAfterSetValueSameRow");
-    assert_eq!(al_testkit::text(v), "V:H1");
-    assert!(hit);
-}
-
 #[test]
 fn retained_single_instance_log_carries_assumption_when_read_later() {
     let mut b = al_testkit::Built::from_source(SRC);
@@ -1298,4 +1187,15 @@ fn retained_single_instance_log_carries_assumption_when_read_later() {
     let hit = assumptions::take_hits().contains(&Assumption::HostOpenReadPartFindsAgain);
     assert_eq!(al_testkit::text(v), format!("U;{FIVE_ROW_BLOCK}{FIVE_ROW_SECOND}"));
     assert!(hit);
+}
+
+#[test]
+fn a_single_instance_the_second_read_does_not_write_carries_no_assumption() {
+    let mut b = al_testkit::Built::from_source(SRC);
+    b.run_in("PF Runner", "UntouchedSingle_Step1").expect("step 1");
+    assumptions::clear_hits();
+    let v = b.run_in("PF Runner", "UntouchedSingle_Step2");
+    let hit = assumptions::take_hits().contains(&Assumption::HostOpenReadPartFindsAgain);
+    assert_eq!(al_testkit::text(v), "7");
+    assert!(!hit);
 }

@@ -350,7 +350,6 @@ impl Session {
             let mut s = st.borrow_mut();
             s.dirty = false;
             // A row read again computes the sources again (`part_find_again_at_open.rs`).
-            s.fields_run_at_open.clear();
         }
         self.apply_data_caption_globals(st);
         self.calc_row_flowfields(st)?;

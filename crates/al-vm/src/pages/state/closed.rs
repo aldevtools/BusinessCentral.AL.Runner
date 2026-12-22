@@ -354,8 +354,6 @@ closed_check! {
     updates_asked: *updates_asked == 0,
     asked_before_first_read: !*asked_before_first_read,
     object_opened_before: !*object_opened_before,
-    fields_run_at_open: fields_run_at_open.is_empty(),
-    rec_at_fields_run: rec_at_fields_run.is_empty(),
 }
 
 #[cfg(test)]

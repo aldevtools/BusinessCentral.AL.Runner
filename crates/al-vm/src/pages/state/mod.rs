@@ -930,10 +930,6 @@ pub struct PageState {
     pub asked_before_first_read: bool,
     /// The session opened this page's object before this open, noted as its parts are about to read.
     pub object_opened_before: bool,
-    /// The expression controls whose sources ran as the host read its row at this open, with their values.
-    pub fields_run_at_open: Vec<(usize, Value)>,
-    /// Rec's fields after those sources ran.
-    pub rec_at_fields_run: Vec<Value>,
     /// A list with the new-row line lost its only row to an action and stands on that line: its fields show the blank Rec's
     /// values, an Integer key 0 (corpus:"LT RM Ws Gone Row Tests"/RM_WsWithNew_OpenEdit_DeleteAllUpdate `shown after action = 0|`).
     pub gone_blank_shows_line: bool,
@@ -1551,8 +1547,6 @@ impl PageState {
         self.updates_asked = 0;
         self.asked_before_first_read = false;
         self.object_opened_before = false;
-        self.fields_run_at_open = Vec::new();
-        self.rec_at_fields_run = Vec::new();
         self.test_calls = Vec::new();
         self.test_calls_overflow = false;
         self.first_last_stay = false;
