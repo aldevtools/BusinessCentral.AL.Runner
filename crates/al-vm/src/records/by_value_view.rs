@@ -44,11 +44,12 @@
 //! (a by-value parameter of a codeunit's IntegrationEvent(false, false) without CommitBehavior, raised by
 //! a procedure of that codeunit with each Record argument in one of its variables, `event_publisher` once
 //! per raise, to a `local` subscriber of a codeunit; neither codeunit states a property) and
-//! `event_view_measured` holds for the caller's record (corpus:"BVE Event View Tests", corpus:"BTC Four
-//! Param Event Tests", `subscriber_view`). `EventArg::Measured` is what stays of the older one-parameter
-//! cell (corpus:"BVV By Value View Tests"/ByValue_EventSubscriberParameter): a raising trigger or
-//! procedure with an attribute, where only GetFilters and Count of the copy run. `dispatch.rs`
-//! `raise_to_subscribers` hands the answers to the subscriber's frame (`EventState::next_event_args`). Any other view, an
+//! `event_view_measured` holds for the caller's record (`subscriber_view`;
+//! corpus:"BVE Event View Tests", corpus:"BTC Four Param Event Tests"). `EventArg::Measured` is what stays of
+//! the older one-parameter cell (corpus:"BVV By Value View Tests"/ByValue_EventSubscriberParameter): a raising
+//! trigger, a procedure with an attribute or a CRM table, where only GetFilters and Count of the copy run.
+//! `dispatch.rs` `raise_to_subscribers` hands the answers to the subscriber's frame
+//! (`EventState::next_event_args`). Any other view, an
 //! interface call, a parameter of another object kind with filters, or another subscriber copy whose
 //! publisher parameter is a by-value Record (`EventArg::PublisherByValue`) without the view of a
 //! fresh record (`fresh_view`), gives a copy marked `BY_VALUE_VIEW` whose view reads refuse; a
