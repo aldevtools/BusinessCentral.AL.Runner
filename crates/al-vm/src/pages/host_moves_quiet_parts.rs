@@ -183,7 +183,7 @@ impl Session {
         };
         let part_shape = {
             let s = st.borrow();
-            s.cursor == Cursor::Row && !s.draft && !s.stale && s.window_from_start && s.window.len() == 2
+            s.cursor == Cursor::Row && !s.draft && !s.stale && s.window.from_start && s.window.len() == 2
         };
         // Each cell moves with the test's first call on the part, a GoToKey.
         let first_call = matches!(

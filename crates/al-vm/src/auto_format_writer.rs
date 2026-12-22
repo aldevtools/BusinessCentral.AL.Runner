@@ -61,13 +61,13 @@ impl Session {
             return None;
         }
         let program = &self.engine.program;
-        let test = self.test_object.and_then(|t| program.objects.get(t));
+        let test = self.test_object().and_then(|t| program.objects.get(t));
         for (key, name) in EVENTS.iter() {
             let Some(subs) = self.engine.events.unraised.get(key) else {
                 continue;
             };
             for u in subs.iter().filter(|u| self.active_foreign_writer(u)) {
-                let refused = if u.seen_by(test, self.test_object) {
+                let refused = if u.seen_by(test, self.test_object()) {
                     !measured
                 } else {
                     u.witnesses.len() == 1

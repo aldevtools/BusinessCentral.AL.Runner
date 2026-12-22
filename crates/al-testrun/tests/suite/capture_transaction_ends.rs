@@ -41,7 +41,7 @@ fn run_all(objects: &str, execute: bool, opts: RunOptions) -> Vec<TestResult> {
 }
 
 /// Every result of a run of `objects` (with `TABLES`) with the capture `opts` names.
-fn run_capturing(objects: &str, execute: bool, opts: RunOptions) -> Vec<TestResult> {
+pub(super) fn run_capturing(objects: &str, execute: bool, opts: RunOptions) -> Vec<TestResult> {
     let code = [TABLES, objects].concat();
     let rt = CorpusRuntime::try_run_suites_with(
         vec![app("a", &[], code)],
@@ -63,19 +63,19 @@ fn run_capturing(objects: &str, execute: bool, opts: RunOptions) -> Vec<TestResu
 }
 
 /// The values, the loops and the record events.
-const ALL: CaptureConfig = CaptureConfig {
+pub(super) const ALL: CaptureConfig = CaptureConfig {
     values: true,
     loops: true,
     events: true,
 };
 
 /// A codeunit `Sender` whose `OnRun` has the variables `vars` and the statements `body`, each line of `body` on its own line.
-fn sender(vars: &str, body: &str) -> String {
+pub(super) fn sender(vars: &str, body: &str) -> String {
     format!("codeunit 50200 Sender\n{{\n    trigger OnRun()\n    var {vars}\n    begin\n{body}\n    end;\n}}\n")
 }
 
 /// The result of the `OnRun` of `Sender` in `objects`.
-fn run_on_run(objects: &str) -> TestResult {
+pub(super) fn run_on_run(objects: &str) -> TestResult {
     let mut r = run_all(objects, true, RunOptions::default());
     assert_eq!(r.len(), 1, "{r:?}");
     r.remove(0)
@@ -88,7 +88,7 @@ fn run_test(objects: &str, name: &str, opts: RunOptions) -> TestResult {
     found.unwrap_or_else(|| panic!("no test {name}: {r:?}"))
 }
 
-fn events_of(r: &TestResult) -> &RecordEvents {
+pub(super) fn events_of(r: &TestResult) -> &RecordEvents {
     let c = r.captured.as_ref().expect("a capture");
     c.events.as_ref().expect("record events")
 }
@@ -121,7 +121,7 @@ fn timeline(r: &TestResult) -> Vec<String> {
 }
 
 /// The line of the one line of `objects` that holds `needle`, as the run numbers the lines of the app's file.
-fn line_in(objects: &str, needle: &str) -> u32 {
+pub(super) fn line_in(objects: &str, needle: &str) -> u32 {
     let code = [TABLES, objects].concat();
     let hits: Vec<usize> = (code.lines().enumerate())
         .filter(|(_, l)| l.contains(needle))

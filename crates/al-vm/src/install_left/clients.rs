@@ -88,6 +88,8 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         shown_controls,
         trigger_kinds,
         page_opens: _,
+        // Read only for TestPage opens (`part_find_again_at_open.rs`), which install code cannot make.
+        host_objects_opened: _,
         watched_calls,
         client_depth,
         code_close_vetoes,
@@ -191,7 +193,7 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         next_aliases,
         next_is_subscriber,
         by_value_publisher,
-        raise_arg_var_param,
+        raise_args,
         next_event_args,
         blob_publisher,
         next_blob_event,
@@ -259,7 +261,7 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         reads::as_new(next_aliases.is_empty(), "events.next_aliases"),
         reads::as_new(!next_is_subscriber, "events.next_is_subscriber"),
         reads::as_new(by_value_publisher.is_none(), "events.by_value_publisher"),
-        reads::as_new(!raise_arg_var_param, "events.raise_arg_var_param"),
+        reads::as_new(*raise_args == Default::default(), "events.raise_args"),
         reads::as_new(next_event_args.is_empty(), "events.next_event_args"),
         reads::as_new(blob_publisher.is_none(), "events.blob_publisher"),
         reads::as_new(!next_blob_event, "events.next_blob_event"),
@@ -373,11 +375,15 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         region_property,
         region_in_init,
         report_init_depth,
+        admitted_twin,
+        variable_phases,
         report_quit,
         report_trigger,
         report_flow,
         // Read only by the SaveAs whose run set it, which clears it before the run.
         failed_trigger: _,
+        // Set by a failed column and taken by the SaveAs whose run set it; cleared at the start of each run.
+        column_error: _,
         // A counter read only as a difference over one SaveAs run.
         reports_started: _,
         // Set only while a SaveAs run is in progress, and cleared when it ends.
@@ -423,6 +429,8 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         && !region_property
         && region_in_init.is_none()
         && report_init_depth.is_none()
+        && admitted_twin.is_none()
+        && weaks.none(variable_phases, |(w, _)| reads::lives(w))
         && !report_quit
         && report_trigger.is_none()
         && report_flow.is_none()

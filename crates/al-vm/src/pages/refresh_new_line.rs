@@ -191,7 +191,7 @@ impl Session {
     ) -> Result<(), Signal> {
         {
             let mut s = st.borrow_mut();
-            s.window = Default::default();
+            s.window.clear();
             s.focus = None;
             s.focus_in_row = false;
         }
@@ -245,7 +245,7 @@ impl Session {
         read_row_again: bool,
     ) -> Result<(), Signal> {
         let rec = self.page_rec(st);
-        st.borrow_mut().window_from_start = true;
+        st.borrow_mut().window.from_start = true;
         let key = self.row_key(&rec)?;
         self.read_list_again_from_row_as(st, &rec, &key, false)?;
         let mut pk = self.table(&rec)?.primary_key(&rec.borrow().fields);

@@ -167,3 +167,20 @@ same list and the same count (`seq`) as the writes. Capability `recordTransactio
 `closedBy`, an error through a loop, each flag alone, the bound) and `capture_assigned_field.rs` and `capture_enum.rs` beside it (the assigned field, the Enum values); `crates/alrunner-cli/src/capture.rs` (the JSON shapes);
 `crates/alrunner-cli/tests/serve.rs` (`execute` with both flags against the example of v2's documentation, and `runTests`
 lines).
+
+## Amendment 2026-12-22: loads
+
+Additive, tooling only (ADR-009), al-runner issue 10894 part 2. With `recordEvents`, each `Get`, `Find`, `FindFirst`,
+`FindLast`, `FindSet`, `Next` and `GetBySystemId` of AL code is an event of kind `load` in the same list and the same count
+(`seq`). Capability `recordLoads`. The wire format is in `docs/manual/tool-protocol.md`, section 4c.
+
+- **The hooks are at the end of the call of AL code** (`al-vm` `capture/events/loads.rs`): `Session::record_op_of_al`, which
+  a Record and a RecordRef both pass, and the two reads a RecordRef makes without it (`Session::recordref_get`,
+  `Session::recordref_get_by_system_id`). The runtime's own reads pass none of them, so no list of exceptions is needed.
+- **No new check on a read without the flag.** The call end in `record_op_of_al` tested `capture` before; it still tests it
+  once.
+- **The key** is read from the record variable after the call. Only a `Get` that found nothing builds it again, with the
+  functions the Get builds it with (`get_record_id_key`, `get_key`); nothing reads the store.
+- **A bound and a flag of their own** (`MAX_RECORD_EVENTS`, `recordLoadsTruncated`), as the transaction ends have: a loop
+  that reads many rows never pushes a write out of the list.
+

@@ -752,6 +752,9 @@ pub(crate) struct PageClients {
     pub(crate) trigger_kinds: Vec<crate::pages::PageTrigger>,
     /// How many pages opened in the session; each open takes the next id (`consistent_marks/page_view.rs`).
     pub(crate) page_opens: u64,
+    /// The page objects with parts whose open reached the parts' read in this session, with whether every such open was the
+    /// test's OpenView (`pages/part_find_again_at_open.rs`).
+    pub(crate) host_objects_opened: std::collections::HashMap<u32, bool>,
     /// The calls of AL code BC's client answers while a refilled part with a page extension's OnAfterGetRecord reads
     /// (`pages/watched_calls.rs`); `None` outside such a read.
     pub(crate) watched_calls: Option<crate::pages::watched_calls::WatchedCalls>,
@@ -806,12 +809,12 @@ pub(crate) struct EventState {
     /// Set just before a subscriber is called, taken by its frame: the call is an event subscriber dispatch.
     pub(crate) next_is_subscriber: bool,
     /// Set by `publish` just before the raise: the publisher routine (object, routine) and the answer of
-    /// `Session::raise_arg_var_param` it took from `raise_arg_var_param`, and whether a by-value Record argument is the
+    /// `Session::raise_args` it took from `raise_args`, and whether a by-value Record argument is the
     /// record of a data item handed from its `OnAfterGetRecord` (`Session::own_item_view_handed`); taken by
     /// `raise_to_subscribers` for `Session::event_publisher`.
-    pub(crate) by_value_publisher: Option<(usize, usize, bool, bool)>,
-    /// Set by `finish_call` for a publisher call, taken by `publish`, cleared after the call: `Session::raise_arg_var_param`.
-    pub(crate) raise_arg_var_param: bool,
+    pub(crate) by_value_publisher: Option<(usize, usize, crate::records::RaiseArgs, bool)>,
+    /// Set by `finish_call` for a publisher call, taken by `publish`, cleared after the call: `Session::raise_args`.
+    pub(crate) raise_args: crate::records::RaiseArgs,
     /// Set just before a subscriber is called, taken by its frame (`records::ByValueCall`), cleared after the call: per
     /// subscriber parameter, what `Session::event_args` says of it.
     pub(crate) next_event_args: Vec<crate::records::EventArg>,
@@ -939,6 +942,11 @@ pub(crate) struct ReportState {
     /// The call depth of the `OnInitReport` trigger being run, and whether it called
     /// `CurrReport.Quit` (al-vm reports.rs).
     pub(crate) report_init_depth: Option<usize>,
+    /// The declaring report (object index) a static start admitted before its OnInitReport (`report_init_admitted`).
+    pub(crate) admitted_twin: Option<usize>,
+    /// The variables of a declaring report a served `UseRequestPage(false)` made ready for their `Run()`, or that a served `Run()`
+    /// started (`reports/permission_gates.rs`).
+    pub(crate) variable_phases: Vec<(std::rc::Weak<RefCell<Instance>>, VariablePhase)>,
     pub(crate) report_quit: bool,
     /// The call depth of the report trigger being run and what it may ask of the report
     /// (`CurrReport.Skip`, `Break`, `Quit`), and the request it made (al-vm reports.rs).
@@ -970,6 +978,9 @@ pub(crate) struct ReportState {
     /// The run failed on a DataItemTableView `const(0D)` (`report_prepare`): a SaveAs whose answer is used keeps that error
     /// as the last error (corpus:"LT CJ Dataset Tests"/ZeroDateView_ConstZeroDate_SaveAsXml).
     pub(crate) zero_date_view_failed: bool,
+    /// What the failed column source of the run left (`reports/column_source_error.rs`), taken by the `save_trigger_error` of the
+    /// SaveAs whose run set it.
+    pub(crate) column_error: ColumnError,
     pub(crate) report_executed: Vec<std::rc::Weak<RefCell<Instance>>>,
     /// The parameters string of the `Execute` about to run (taken by `report_body`).
     pub(crate) execute_parameters: Option<String>,
@@ -1143,6 +1154,26 @@ pub(crate) enum RequestPagePhase {
     Closed,
     /// The page is open: its triggers or its `[RequestPageHandler]` run.
     Page,
+}
+
+/// The error a failed report column source left in the run of a SaveAs (`ReportState::column_error`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum ColumnError {
+    #[default]
+    None,
+    /// Wrapped as "The SourceExpr for report control '<column>' is not valid. ..." (code ReportSourceExpression).
+    Wrapped,
+    /// An operator error of the column's arguments on a BC major that leaves it as it is (code AL:DivideByZero or AL:Overflow).
+    Unwrapped,
+}
+
+/// How far a variable of a declaring report went in the one start sequence served for it (`ReportState::variable_phases`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum VariablePhase {
+    /// `UseRequestPage(false)` followed a procedure of the report, and nothing since.
+    Ready,
+    /// A served `Run()` started the variable: a second start is not measured.
+    Started,
 }
 
 /// How a running report body was started (`report_preview_pinned`).
