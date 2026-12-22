@@ -103,7 +103,8 @@ pub fn page_save_values_function_measured(target: Option<&Target>, hub: bool) ->
 /// Function isolation leaves of a number sequence after draws (Next, Range) and AL Commit() statements, under runner codeunit
 /// 61300, the same on BC 27.5, 28.5 and 29.0; and those of corpus PR 2341 (SqCodeunitRunFunction.al, the same with a
 /// Codeunit.Run) and 2342 (SqTrappedErrorFunction.al, with a trapped error), on the same versions. Another major inherits the nearest one ([`measured_on`]); no target is `None`
-/// (assumptions `runner-function-range-commit`, `runner-function-codeunit-run` and `runner-function-trapped-error`, al-vm
+/// (assumptions `runner-function-range-commit`, `runner-function-codeunit-run`, `runner-function-trapped-error` and, with a report run,
+/// corpus PR 2437, `runner-function-report-run`, al-vm
 /// `storage_checkpoint/runner_rollback.rs`).
 pub fn runner_function_range_commit_measured(target: Option<&Target>) -> Option<Resolved<()>> {
     measured_on(

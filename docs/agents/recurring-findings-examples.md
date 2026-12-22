@@ -273,9 +273,9 @@ A perf cost on a hot path (a check on every write) is measured before and after.
   branch before hand-back (al-runner PR 8005).
 - A "walk from the newest row" shortcut assumes keys rise. Measure with keys that fall too (al-runner PR 8005).
 
-## 10. Checks run on one major only, or on an old binary (4 of 34)
+## 10. Checks run on an old binary, or not on the version a rule names (4 of 34)
 
-Run `--baseline-diff` on BC 27, 28 and 29. Rerun Microsoft suite comparisons with the head binary, not the
+Run `--baseline-diff` on BC 29 and on every version the changed rule names. Rerun Microsoft suite comparisons with the head binary, not the
 first commit. A rule gated to BC 28 must still answer the BC 27 cells the corpus measures.
 
 ## 11. The answer says more than the pin (4 of 34)
@@ -394,6 +394,7 @@ it. PR 8536 round 3: the SaveRecord cells' gate named the table's OnInsert and O
 OnModify that inserted into another table, set a field or raised, and an OnAfterGetCurrRecord that wrote, ran flagged.
 State the pin's lines (`pinned_body::page_lines`, `table_lines`) and require them all with `page_is`, `table_is` and
 `callees_are`. Extend the renderer when the pin holds a statement it does not write yet; never compare less.
+This comparison is for a body the runner does not run itself. Where it runs the body, check state at run time instead.
 
 ## 26. A value kind a new lowering builds reaches every reader of the old kind (al-runner PR 8003, and the TextConstant readers of main 233c9ea)
 
