@@ -660,7 +660,7 @@ impl Session {
     }
 
     /// Whether the log insert of a `measured_report` can run other code: a subscriber to an event of the log table, or the global insert
-    /// trigger of the table, unless it is known to be off (the cells' `Log.DeleteAll()` before the start asks for it, corpus-pr2075
+    /// trigger of the table, unless it is known to be off (the cells' `Log.DeleteAll()` before the start asks for it, corpus PR 2075,
     /// ReportInherentExecute.al:254). No cell had either.
     fn log_insert_heard(&self, object: usize) -> bool {
         use al_builtins::value::RtType;

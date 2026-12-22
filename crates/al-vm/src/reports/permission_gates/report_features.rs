@@ -14,7 +14,7 @@
 //!   `Commit`, and an error raised after them; G5_22 to G5_27 (:2963-:3153): OnPreReport and OnPostReport alone or both, in
 //!   ProcessingOnly bodies that delete, read a query, call an interface with `Insert(true)`, show a message and ask a Confirm.
 //! - OnPostReport (G2_11b1 to b4 :3677-:3887): a codeunit call, a read, a write and an error.
-//! - the three item triggers (G2_11e :4100-:4190) and a reportextension's OnPreReport and column (G2_11d :4010-:4070).
+//! - the three item triggers (G2_11e :4100-:4190) and a reportextension's OnPreReport and plain added column (G2_11d :4010-:4070; `extensions_measured`).
 //! - OnInitReport: empty, one call `Log.Add('init')` on a global codeunit variable of the report (no other expression gives the codeunit) of a public procedure with one unbounded Text parameter by value and no result, whose one statement is `Entries += Tag + '<literal>'` on an unbounded global Text of its codeunit, and that call followed by
 //!   `CurrReport.Quit()`. No cell read another table, wrote, raised an error or has a `with` there, so such a body keeps main's refusal
 //!   (`init_body`); a `Quit` keeps it too (`quit_unmeasured`).
@@ -179,7 +179,7 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Covered, 
         // R2: the nested item is a temporary one, without a link.
         let temporary = states_temporary(i);
         // `UseTemporary = false`, or a table that is temporary by its own `TableType`: no cell ran either.
-        if temporary != temporary_record(o, i) {
+        if temporary != temporary_record(o, i) || temporary_table(engine, i) {
             return Err("a data item whose record is not what its UseTemporary says");
         }
         if nested_without_link && !(temporary && !po) {
@@ -216,7 +216,7 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Covered, 
         {
             return Err("a data item property");
         }
-        if i.view.as_deref().is_some_and(|v| view_facts(v).is_none()) {
+        if !view_measured(engine, i) {
             return Err("a data item view no cell has");
         }
         request_filter |= i.request_filter_fields.is_some();
@@ -225,19 +225,8 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Covered, 
         }
         column_properties |= i.columns.iter().any(|c| !c.stated_properties.is_empty());
     }
-    for &e in &r.extensions {
-        // Its own OnPreReport and added columns, no property.
-        let beyond = !objects[e].properties.is_empty()
-            || objects[e].routines.iter().any(|x| {
-                if x.is_trigger {
-                    !x.name.eq_ignore_ascii_case("onprereport")
-                } else {
-                    !x.name.starts_with("__column_")
-                }
-            });
-        if beyond {
-            return Err("a reportextension beyond OnPreReport and a column");
-        }
+    if !extensions_measured(engine, object, r) {
+        return Err("a reportextension beyond OnPreReport and a column");
     }
     let page_triggers_close = o
         .page
@@ -343,6 +332,37 @@ fn columns_measured(po: bool, i: &ir::ReportItem) -> bool {
     })
 }
 
+/// The reportextensions of the report are what the cells' are (FRX, G2_11d of Twin10): an OnPreReport of its own and plain columns added to
+/// items of the report, no property. `Report::items` holds none of what an extension adds, so a data item, a `modify` block, labels and a
+/// layout refuse here. An extension that changes no run (`Report::extensions` leaves it out: a request page alone) has no cell either.
+fn extensions_measured(engine: &crate::Engine, object: usize, r: &ir::Report) -> bool {
+    let objects = &engine.program.objects;
+    r.extension_layouts.is_empty()
+        && crate::reports::excel_sheets::extensions_of(objects, object).all(|e| {
+            let x = &objects[e];
+            r.extensions.contains(&e)
+                && x.properties.is_empty()
+                && x.routines.iter().all(|x| {
+                    if x.is_trigger {
+                        x.name.eq_ignore_ascii_case("onprereport")
+                    } else {
+                        x.name.starts_with("__column_")
+                    }
+                })
+                && x.report_ext.as_ref().is_some_and(|x| {
+                    x.added.is_empty()
+                        && x.modifies.is_empty()
+                        && x.labels.is_empty()
+                        && x.adds.iter().all(|a| {
+                            matches!(a.item, ir::ItemAnchor::Base(_))
+                                && a.columns
+                                    .iter()
+                                    .all(|c| c.stated_properties.is_empty() && c.unsupported.is_none())
+                        })
+                })
+        })
+}
+
 /// A data item by the facts the structure cells vary: where it stands in the tree, whether it has a `DataItemLink` and whether it is
 /// temporary.
 #[derive(Clone, Copy, PartialEq)]
@@ -367,6 +387,12 @@ fn temporary_record(o: &ir::Object, i: &ir::ReportItem) -> bool {
     use al_builtins::value::RtType;
     let slot = i.slot.and_then(|s| o.globals.get(s));
     slot.is_some_and(|s| matches!(s.ty, RtType::Record(_, true)))
+}
+
+/// The table of the item has `TableType = Temporary`.
+fn temporary_table(engine: &crate::Engine, i: &ir::ReportItem) -> bool {
+    i.table
+        .is_some_and(|t| engine.object_facts[t].table_type == Some(ir::TableType::Temporary))
 }
 
 fn node(i: &ir::ReportItem) -> Option<Node> {
@@ -495,6 +521,7 @@ fn view_facts(view: &str) -> Option<ViewFacts> {
     };
     let mut facts = ViewFacts {
         descending,
+        fixed: Vec::new(),
         filtered: Vec::new(),
     };
     let conditions = match group(rest, "where") {
@@ -509,7 +536,9 @@ fn view_facts(view: &str) -> Option<ViewFacts> {
             |keyword| group(rhs, keyword).is_some_and(|(v, after)| !v.trim().is_empty() && after.trim().is_empty());
         if value("filter") {
             facts.filtered.push(field.trim_matches('"').to_string());
-        } else if !value("const") {
+        } else if value("const") {
+            facts.fixed.push(field.trim_matches('"').to_string());
+        } else {
             return None;
         }
         if field.is_empty() {
@@ -523,8 +552,34 @@ fn view_facts(view: &str) -> Option<ViewFacts> {
 struct ViewFacts {
     /// `order(descending)`.
     descending: bool,
+    /// The names of the fields with a `const(..)` condition.
+    fixed: Vec<String>,
     /// The names of the fields with a `filter(..)` condition.
     filtered: Vec<String>,
+}
+
+/// The type of a field of the item's table.
+fn field_type<'a>(
+    engine: &'a crate::Engine,
+    item: &ir::ReportItem,
+    name: &str,
+) -> Option<&'a al_builtins::value::RtType> {
+    let table = engine.program.objects[item.table?].table.as_ref()?;
+    let field = table.fields.iter().find(|f| f.name.eq_ignore_ascii_case(name))?;
+    Some(&field.ty)
+}
+
+/// The item has no `DataItemTableView`, or one of the cells' form (`view_facts`) whose conditions are on the field types a cell ran:
+/// `const(..)` on an Integer (G1_S1 :1133) or an Enum (FDP :15500), `filter(..)` on an Integer (G1_S3 :1433) or a Text (G5_19 :2693).
+fn view_measured(engine: &crate::Engine, item: &ir::ReportItem) -> bool {
+    use al_builtins::value::RtType::*;
+    let Some(view) = item.view.as_deref() else {
+        return true;
+    };
+    view_facts(view).is_some_and(|v| {
+        (v.fixed.iter()).all(|f| matches!(field_type(engine, item, f), Some(Integer | Enum(_))))
+            && (v.filtered.iter()).all(|f| matches!(field_type(engine, item, f), Some(Integer | Text(_))))
+    })
 }
 
 /// The controls of a request page that are no data item's filter tab (those stand beside the fields).
@@ -611,17 +666,13 @@ fn used_only_structure(r: &ir::Report) -> bool {
 }
 
 /// Whether an item has what only the SaveAs cells of round 10 with the result used ran (G5_19 :2693, no Run and no dropped result): two
-/// link pairs, `order(descending)`, or a `filter(..)` on a field that is no Integer (a Text field).
+/// link pairs, `order(descending)`, or a `filter(..)` on a Text field (`view_measured` admits no other type but Integer).
 fn save_only_item(engine: &crate::Engine, item: &ir::ReportItem) -> bool {
-    use al_builtins::value::RtType;
-    let fields = item
-        .table
-        .and_then(|t| engine.program.objects[t].table.as_ref())
-        .map(|t| &t.fields);
     let integer = |name: &String| {
-        fields
-            .and_then(|f| f.iter().find(|f| f.name.eq_ignore_ascii_case(name)))
-            .is_some_and(|f| matches!(f.ty, RtType::Integer))
+        matches!(
+            field_type(engine, item, name),
+            Some(al_builtins::value::RtType::Integer)
+        )
     };
     let view = item.view.as_deref().and_then(view_facts);
     item.link.len() > 1 || view.is_some_and(|v| v.descending || !v.filtered.iter().all(integer))

@@ -217,6 +217,87 @@ fn kinds() -> Vec<Kind> {
             page: false,
             body: "UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; {L} dataset { dataitem(Row; \"MX Row\") { column(Id; Id) { IncludeCaption = false; } } }",
         },
+        // `UseTemporary` over a table with `TableType = Temporary`: the record is temporary whatever the property says, no cell has one.
+        Kind {
+            key: "K9n",
+            page: false,
+            body: leak(format!(
+                "UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; {{L}} dataset {{ dataitem(Row; \"MX Row\") {{ column(Id; Id) {{ }} dataitem(Tmp; \"MX Tmp\") {{ UseTemporary = false; column(TmpId; Id) {{ }} }} }} }} {LOG}"
+            )),
+        },
+        Kind {
+            key: "K9o",
+            page: false,
+            body: leak(format!(
+                "UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; {{L}} dataset {{ dataitem(Row; \"MX Row\") {{ column(Id; Id) {{ }} dataitem(Tmp; \"MX Tmp\") {{ UseTemporary = true; column(TmpId; Id) {{ }} }} }} }} {LOG}"
+            )),
+        },
+        // A view condition on a type no cell has: `const(..)` on a Text field, `filter(..)` on a Date field.
+        Kind {
+            key: "K9p",
+            page: false,
+            body: leak(format!(
+                "UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; {{L}} dataset {{ dataitem(Row; \"MX Log\") {{ DataItemTableView = sorting(Name) where(Name = const('a')); column(N; Name) {{ }} }} }} {LOG}"
+            )),
+        },
+        Kind {
+            key: "K9q",
+            page: false,
+            body: leak(format!(
+                "UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; {{L}} dataset {{ dataitem(Row; \"MX Row\") {{ DataItemTableView = sorting(Id) where(Day = filter(<> 0D)); column(Id; Id) {{ }} }} }} {LOG}"
+            )),
+        },
+        // A reportextension of the report of K1: its own OnPreReport and a plain added column (FRX :6569-, G2_11d :4010-:4070)...
+        Kind {
+            key: "K10",
+            page: false,
+            body: leak(format!(
+                "UseRequestPage = false; DefaultRenderingLayout = L; {{L}} {ITEM} {RDLC} {LOG} }} reportextension {{XID}} \"{{NAME}} Ext\" extends \"{{NAME}}\" {{ dataset {{ add(Row) {{ column(IdAgain; Id) {{ }} }} }} trigger OnPreReport() var Log: Record \"MX Log\"; begin Log.Name := 'e'; if Log.Insert() then; end;"
+            )),
+        },
+        // ... and what no cell's extension has: a data item, a column property, a `modify`, labels, a request page, a layout.
+        Kind {
+            key: "K10a",
+            page: false,
+            body: leak(format!(
+                "UseRequestPage = false; DefaultRenderingLayout = L; {{L}} {ITEM} {RDLC} {LOG} }} reportextension {{XID}} \"{{NAME}} Ext\" extends \"{{NAME}}\" {{ dataset {{ addlast(Row) {{ dataitem(Extra; \"MX Row\") {{ DataItemTableView = sorting(Id) order(descending); column(ExtraId; Id) {{ }} }} }} }}"
+            )),
+        },
+        Kind {
+            key: "K10b",
+            page: false,
+            body: leak(format!(
+                "UseRequestPage = false; DefaultRenderingLayout = L; {{L}} {ITEM} {RDLC} {LOG} }} reportextension {{XID}} \"{{NAME}} Ext\" extends \"{{NAME}}\" {{ dataset {{ add(Row) {{ column(IdAgain; Id) {{ IncludeCaption = false; }} }} }}"
+            )),
+        },
+        Kind {
+            key: "K10c",
+            page: false,
+            body: leak(format!(
+                "UseRequestPage = false; DefaultRenderingLayout = L; {{L}} {ITEM} {RDLC} {LOG} }} reportextension {{XID}} \"{{NAME}} Ext\" extends \"{{NAME}}\" {{ dataset {{ modify(Row) {{ RequestFilterFields = Id; }} }}"
+            )),
+        },
+        Kind {
+            key: "K10d",
+            page: false,
+            body: leak(format!(
+                "UseRequestPage = false; DefaultRenderingLayout = L; {{L}} {ITEM} {RDLC} {LOG} }} reportextension {{XID}} \"{{NAME}} Ext\" extends \"{{NAME}}\" {{ labels {{ Lbl = 'x'; }}"
+            )),
+        },
+        Kind {
+            key: "K10e",
+            page: false,
+            body: leak(format!(
+                "UseRequestPage = false; DefaultRenderingLayout = L; {{L}} {ITEM} {RDLC} {LOG} }} reportextension {{XID}} \"{{NAME}} Ext\" extends \"{{NAME}}\" {{ requestpage {{ layout {{ area(Content) {{ field(ExtF; ExtF) {{ ApplicationArea = All; }} }} }} }} var ExtF: Text;"
+            )),
+        },
+        Kind {
+            key: "K10f",
+            page: false,
+            body: leak(format!(
+                "UseRequestPage = false; DefaultRenderingLayout = L; {{L}} {ITEM} {RDLC} {LOG} }} reportextension {{XID}} \"{{NAME}} Ext\" extends \"{{NAME}}\" {{ rendering {{ layout(M) {{ Type = RDLC; LayoutFile = './src/Rx.rdlc'; }} }}"
+            )),
+        },
         // The same items in the other order (the temporary one first): no cell ran it.
         Kind {
             key: "K7r",
@@ -409,6 +490,11 @@ const SERVED: &[(&str, &str, &str)] = &[
     ("K9j", "SaveXmlStatic", "G5_19 :2693"),
     ("K9j", "SaveXmlRefOtherTable", "G5_19 :2693"),
     ("K9k", "SaveXmlStatic", "G5_19 :2693"),
+    // The report of K1 with a reportextension (FRX in rounds 1 to 5, G2_11d :4010-:4070 of Twin10), the forms of K1.
+    ("K10", "RunIdFalse", "FRX, as K1"),
+    ("K10", "SaveXmlStatic", "FRX, as K1"),
+    ("K10", "SaveXmlDropped", "G3_12b, as K1"),
+    ("K10", "SaveXmlRefDropped", "G3_12b, as K1"),
     // An RDLC report with a request page that is not shown (FRP).
     ("K8", "RunIdFalse", "FRP :7171/:7181/:7191"),
     ("K8", "SaveXmlStatic", "FRP :7201/:7211/:7221"),
@@ -438,8 +524,9 @@ fn forms_of(kind: &Kind) -> impl Iterator<Item = &'static Form> + '_ {
 /// codeunit has `TestPermissions = Disabled`, as the cells' codeunits.
 fn app() -> String {
     let mut out = vec![
-        r#"table 53000 "MX Row" { fields { field(1; Id; Integer) { } field(2; Data; Blob) { } } keys { key(PK; Id) { Clustered = true; } } }"#.to_string(),
+        r#"table 53000 "MX Row" { fields { field(1; Id; Integer) { } field(2; Data; Blob) { } field(3; Day; Date) { } } keys { key(PK; Id) { Clustered = true; } } }"#.to_string(),
         r#"table 53001 "MX Log" { fields { field(1; Name; Text[50]) { } } keys { key(PK; Name) { Clustered = true; } } }"#.to_string(),
+        r#"table 53002 "MX Tmp" { TableType = Temporary; fields { field(1; Id; Integer) { } } keys { key(PK; Id) { Clustered = true; } } }"#.to_string(),
     ];
     let (mut rid, mut cid) = (53100u32, 53500u32);
     for k in kinds() {
@@ -447,7 +534,10 @@ fn app() -> String {
             let name = format!("MX {} {letter}", k.key);
             out.push(format!(
                 "report {rid} \"{name}\" {{ {} }}",
-                k.body.replace("{L}", property)
+                k.body
+                    .replace("{L}", property)
+                    .replace("{NAME}", &name)
+                    .replace("{XID}", &(rid + 1000).to_string())
             ));
             let mut tests = String::new();
             for f in forms_of(&k) {
