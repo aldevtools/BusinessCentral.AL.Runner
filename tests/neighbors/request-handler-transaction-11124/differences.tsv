@@ -12,3 +12,13 @@ NB RH Tests::Page_Try	ASSUMED request-page-handler-no-transaction (corpus PR 249
 NB RH Tests::Page_Codeunit	ASSUMED request-page-handler-no-transaction (corpus PR 2494 Handler_CodeunitRun_RequestPage_Ok)
 NB RH Tests::Page_Validate	ASSUMED request-page-handler-no-transaction (corpus PR 2494 Handler_OnValidate_RequestPage_Ok)
 NB RH Tests::Rollback_Page	ASSUMED request-page-handler-no-transaction (corpus PR 2494 Handler_Insert_RequestPage_AutoRollback)
+NB RH Tests::Page_Isolated	ASSUMED request-page-handler-no-transaction (corpus PR 2504 A2)
+NB RH Tests::Run_RecordRef	ASSUMED request-page-handler-no-transaction (corpus PR 2494 Handler_RecRefInsert_None_Ok_RaisesNoTransaction)
+NB RH Tests::Try_LockTable	ASSUMED request-page-handler-no-transaction (corpus PR 2504 F2)
+NB RH Tests::Run_Message	ASSUMED request-page-handler-no-transaction (corpus PR 2504 B1)
+NB RH Tests::Page_Message	ASSUMED request-page-handler-no-transaction (corpus PR 2504 B4)
+NB RH Tests::Run_Confirm	ASSUMED request-page-handler-no-transaction (corpus PR 2504 B2)
+NB RH Tests::Run_StrMenu	ASSUMED request-page-handler-no-transaction (corpus PR 2504 B3)
+NB RH Tests::Run_MessageCode	ASSUMED request-page-handler-no-transaction (corpus PR 2504 B5)
+NB RH Tests::Run_Update	ASSUMED request-page-handler-no-transaction (corpus PR 2504 E1)
+NB RH Tests::Try_Insert	PINNED corpus:"LT AZ Handler Tests"/RequestPageHandler_InsertBeforeOk

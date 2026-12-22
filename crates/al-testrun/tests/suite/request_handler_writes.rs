@@ -110,6 +110,13 @@ report 50805 "RH Report"
             Place.Write(2);
     end;
 }
+report 50807 "RH Update Report"
+{
+    ProcessingOnly = true;
+    TransactionType = Update;
+    dataset { dataitem(Loop; "RH Row") { DataItemTableView = where(Id = const(1)); } }
+    requestpage { layout { area(Content) { } } }
+}
 codeunit 50806 "RH Tests"
 {
     Subtype = Test;
@@ -182,6 +189,30 @@ codeunit 50806 "RH Tests"
     [Test] [HandlerFunctions('PageOk')] procedure Run_RecordRef() begin At('recordref', false, 'DB:BWTMissing:1'); end;
     [Test] [HandlerFunctions('PageOk')] procedure Try_Insert() begin TryAt('insert'); end;
     [Test] [HandlerFunctions('PageOk')] procedure Try_LockTable() begin TryAt('lock'); end;
+    [Test] [HandlerFunctions('PageOk,MessageWrites')] procedure Run_Message() begin At('message', false, 'DB:BWTMissing:1'); end;
+    [Test] [HandlerFunctions('PageOk,MessageWrites')] procedure Page_Message() begin At('message', true, 'DB:BWTMissing:1'); end;
+    [Test] [HandlerFunctions('PageOk,ConfirmWrites')] procedure Run_Confirm() begin At('confirm', false, 'DB:BWTMissing:1'); end;
+    [Test] [HandlerFunctions('PageOk,MenuWrites')] procedure Run_StrMenu() begin At('strmenu', false, 'DB:BWTMissing:1'); end;
+    // The code the handler itself reads: Place holds it after the run.
+    [Test] [HandlerFunctions('PageOk,MessageWrites')]
+    procedure Run_MessageCode()
+    var
+        Place: Codeunit "RH Place";
+    begin
+        Commit();
+        Place.Set('messagecode');
+        Report.Run(Report::"RH Report");
+        if Place.Get() <> 'DB:BWTMissing' then
+            Error(Place.Get());
+    end;
+    [Test] [HandlerFunctions('UpdateInserts')]
+    procedure Run_Update()
+    begin
+        Commit();
+        asserterror Report.Run(Report::"RH Update Report");
+        if GetLastErrorCode() <> 'DB:BWTMissing' then
+            Error('%1: %2', GetLastErrorCode(), GetLastErrorText());
+    end;
     [Test] [HandlerFunctions('PageOk')] procedure Run_TableTrigger() begin At('trigger', false, 'DB:BWTMissing:1'); end;
     [Test] [HandlerFunctions('PageOk')] procedure Run_LockTable() begin At('lock', false, 'DB:BWTMissing:1'); end;
     [Test] [HandlerFunctions('PageOk')] procedure Run_Try() begin At('try', false, 'TryFunctionWrite:1'); CheckTryText(); end;
@@ -221,6 +252,15 @@ codeunit 50806 "RH Tests"
         Row.Insert();
     end;
 
+    [MessageHandler]
+    procedure MessageWrites(Text: Text[1024]) var Place: Codeunit "RH Place"; begin Place.Write(2); end;
+    [ConfirmHandler]
+    procedure ConfirmWrites(Question: Text[1024]; var Reply: Boolean) var Place: Codeunit "RH Place"; begin Place.Write(2); end;
+    [StrMenuHandler]
+    procedure MenuWrites(Options: Text[1024]; var Choice: Integer; Instruction: Text[1024]) var Place: Codeunit "RH Place"; begin Place.Write(2); end;
+    [RequestPageHandler]
+    procedure UpdateInserts(var Page: TestRequestPage "RH Update Report") var Place: Codeunit "RH Place"; begin Place.Write(2); Page.OK().Invoke(); end;
+
     [RequestPageHandler]
     procedure PageOk(var Page: TestRequestPage "RH Report")
     var
@@ -252,6 +292,17 @@ codeunit 50806 "RH Tests"
                     RowRef.Field(1).Value := 2;
                     RowRef.Insert();
                 end;
+            'message':
+                Message('m');
+            'messagecode':
+                begin
+                    asserterror Message('m');
+                    Place.Set(GetLastErrorCode());
+                end;
+            'confirm':
+                if Confirm('c') then;
+            'strmenu':
+                if StrMenu('a,b') = 1 then;
             'trigger':
                 Row.Validate(Note, 'x');
             'lock':
@@ -317,6 +368,12 @@ fn issue_11124_the_own_code_of_a_request_page_handler_finds_no_transaction() {
         ("Run_RecordRef", assumed),
         ("Try_Insert", None),
         ("Try_LockTable", assumed),
+        ("Run_Message", assumed),
+        ("Page_Message", assumed),
+        ("Run_Confirm", assumed),
+        ("Run_StrMenu", assumed),
+        ("Run_MessageCode", assumed),
+        ("Run_Update", assumed),
         ("Run_TableTrigger", assumed),
         ("Run_LockTable", assumed),
         ("Run_Try", assumed),

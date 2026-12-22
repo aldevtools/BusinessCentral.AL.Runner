@@ -34,11 +34,21 @@ codeunit 77151 "NB RH Place"
     procedure Raise() begin OnRaised(); end;
     [IntegrationEvent(false, false)]
     local procedure OnRaised() begin end;
+    procedure RaiseIsolated() begin OnRaisedIsolated(); end;
+    [IntegrationEvent(false, false, true)]
+    local procedure OnRaisedIsolated() begin end;
 }
 codeunit 77152 "NB RH Subscriber"
 {
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"NB RH Place", 'OnRaised', '', false, false)]
     local procedure OnRaised()
+    var
+        Place: Codeunit "NB RH Place";
+    begin
+        Place.Write(2);
+    end;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"NB RH Place", 'OnRaisedIsolated', '', false, false)]
+    local procedure OnRaisedIsolated()
     var
         Place: Codeunit "NB RH Place";
     begin
@@ -94,6 +104,13 @@ report 77155 "NB RH Report"
             Place.Write(2);
     end;
 }
+report 77157 "NB RH Update Report"
+{
+    ProcessingOnly = true;
+    TransactionType = Update;
+    dataset { dataitem(Loop; "NB RH Row") { DataItemTableView = where(Id = const(1)); } }
+    requestpage { layout { area(Content) { } } }
+}
 codeunit 77156 "NB RH Tests"
 {
     Subtype = Test;
@@ -133,6 +150,23 @@ codeunit 77156 "NB RH Tests"
             Report.Run(Report::"NB RH Report");
     end;
 
+    // The TryFunction is the test's, around the run: it is not the handler's.
+    local procedure TryAt(NewPlace: Text)
+    var
+        Place: Codeunit "NB RH Place";
+    begin
+        Commit();
+        ClearLastError();
+        Place.Set(NewPlace);
+        if TryCall() then
+            Error('the run succeeded');
+        if GetLastErrorCode() <> 'DB:BWTMissing' then
+            Error('%1: %2', GetLastErrorCode(), GetLastErrorText());
+    end;
+
+    [TryFunction]
+    local procedure TryCall() begin Call(false); end;
+
     local procedure CheckTryText()
     begin
         if GetLastErrorText() <> 'Call to the function ''INSERT'' is not allowed inside the call to ''Report 77155 - NB RH Report'' when it is used as a TryFunction.' then
@@ -143,6 +177,22 @@ codeunit 77156 "NB RH Tests"
     [Test] [HandlerFunctions('PageOk')] procedure Run_ModifyAll() begin At('modifyall', false, 'DB:BWTMissing:1'); end;
     [Test] [HandlerFunctions('PageOk')] procedure Run_Helper() begin At('helper', false, 'DB:BWTMissing:1'); end;
     [Test] [HandlerFunctions('PageOk')] procedure Run_Subscriber() begin At('subscriber', false, 'DB:BWTMissing:1'); end;
+    [Test] [HandlerFunctions('PageOk')] procedure Run_Isolated() begin At('isolated', false, ':12'); end;
+    [Test] [HandlerFunctions('PageOk')] procedure Page_Isolated() begin At('isolated', true, ':12'); end;
+    [Test] [HandlerFunctions('PageOk')] procedure Run_RecordRef() begin At('recordref', false, 'DB:BWTMissing:1'); end;
+    [Test] [HandlerFunctions('PageOk')] procedure Try_Insert() begin TryAt('insert'); end;
+    [Test] [HandlerFunctions('PageOk,MessageWrites')] procedure Run_Message() begin At('message', false, 'DB:BWTMissing:1'); end;
+    [Test] [HandlerFunctions('PageOk,MessageWrites')] procedure Page_Message() begin At('message', true, 'DB:BWTMissing:1'); end;
+    [Test] [HandlerFunctions('PageOk,ConfirmWrites')] procedure Run_Confirm() begin At('confirm', false, 'DB:BWTMissing:1'); end;
+    [Test] [HandlerFunctions('PageOk,MenuWrites')] procedure Run_StrMenu() begin At('strmenu', false, 'DB:BWTMissing:1'); end;
+    [Test] [HandlerFunctions('UpdateInserts')]
+    procedure Run_Update()
+    begin
+        Commit();
+        asserterror Report.Run(Report::"NB RH Update Report");
+        if GetLastErrorCode() <> 'DB:BWTMissing' then
+            Error('%1: %2', GetLastErrorCode(), GetLastErrorText());
+    end;
     [Test] [HandlerFunctions('PageOk')] procedure Run_TableTrigger() begin At('trigger', false, 'DB:BWTMissing:1'); end;
     [Test] [HandlerFunctions('PageOk')] procedure Run_LockTable() begin At('lock', false, 'DB:BWTMissing:1'); end;
     [Test] [HandlerFunctions('PageOk')] procedure Run_RunThenInsert() begin At('run+insert', false, 'DB:BWTMissing:12'); end;
@@ -161,7 +211,20 @@ codeunit 77156 "NB RH Tests"
     [Test] [HandlerFunctions('PageOk')] [TransactionModel(TransactionModel::AutoRollback)]
     procedure Rollback_Page() begin WritesUnderAutoRollback(true); end;
 
-    // Last: a runner that refuses it marks every test after it.
+    // Last: a runner that refuses one of these marks every test after it.
+    // The code the handler itself reads: Place holds it after the run.
+    [Test] [HandlerFunctions('PageOk,MessageWrites')]
+    procedure Run_MessageCode()
+    var
+        Place: Codeunit "NB RH Place";
+    begin
+        Commit();
+        Place.Set('messagecode');
+        Report.Run(Report::"NB RH Report");
+        if Place.Get() <> 'DB:BWTMissing' then
+            Error(Place.Get());
+    end;
+    [Test] [HandlerFunctions('PageOk')] procedure Try_LockTable() begin TryAt('lock'); end;
     [Test] [HandlerFunctions('PageOk')] procedure Run_Try() begin At('try', false, 'TryFunctionWrite:1'); CheckTryText(); end;
 
     local procedure WritesUnderAutoRollback(RequestPageOnly: Boolean)
@@ -184,11 +247,21 @@ codeunit 77156 "NB RH Tests"
         Row.Insert();
     end;
 
+    [MessageHandler]
+    procedure MessageWrites(Text: Text[1024]) var Place: Codeunit "NB RH Place"; begin Place.Write(2); end;
+    [ConfirmHandler]
+    procedure ConfirmWrites(Question: Text[1024]; var Reply: Boolean) var Place: Codeunit "NB RH Place"; begin Place.Write(2); end;
+    [StrMenuHandler]
+    procedure MenuWrites(Options: Text[1024]; var Choice: Integer; Instruction: Text[1024]) var Place: Codeunit "NB RH Place"; begin Place.Write(2); end;
+    [RequestPageHandler]
+    procedure UpdateInserts(var Page: TestRequestPage "NB RH Update Report") var Place: Codeunit "NB RH Place"; begin Place.Write(2); Page.OK().Invoke(); end;
+
     [RequestPageHandler]
     procedure PageOk(var Page: TestRequestPage "NB RH Report")
     var
         Row: Record "NB RH Row";
         TempRow: Record "NB RH Row" temporary;
+        RowRef: RecordRef;
         Place: Codeunit "NB RH Place";
     begin
         case Place.Get() of
@@ -203,6 +276,25 @@ codeunit 77156 "NB RH Tests"
                 Place.Write(2);
             'subscriber':
                 Place.Raise();
+            'isolated':
+                Place.RaiseIsolated();
+            'recordref':
+                begin
+                    RowRef.Open(Database::"NB RH Row");
+                    RowRef.Field(1).Value := 2;
+                    RowRef.Insert();
+                end;
+            'message':
+                Message('m');
+            'messagecode':
+                begin
+                    asserterror Message('m');
+                    Place.Set(GetLastErrorCode());
+                end;
+            'confirm':
+                if Confirm('c') then;
+            'strmenu':
+                if StrMenu('a,b') = 1 then;
             'trigger':
                 Row.Validate(Note, 'x');
             'lock':
