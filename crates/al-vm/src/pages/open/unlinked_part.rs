@@ -898,8 +898,7 @@ impl Session {
     /// Whether the single instance of `log` carries the mark of `mark_unserved`.
     fn unserved_before(&self, log: usize) -> bool {
         self.singletons.get(&log).is_some_and(|inst| {
-            (self.pages.unlinked_part_unserved.iter())
-                .any(|m| m.strong_count() > 0 && std::ptr::eq(m.as_ptr(), Rc::as_ptr(inst)))
+            (self.pages.unlinked_part_unserved.iter()).any(|m| std::ptr::eq(m.as_ptr(), Rc::as_ptr(inst)))
         })
     }
 
@@ -1029,7 +1028,7 @@ impl Session {
         }
     }
 
-    /// The kind with a `close` that part `part` of `host` reads as, on a host of `NO_ROW_HOSTS`, .
+    /// The kind with a `close` that part `part` of `host` reads as, on a host of `NO_ROW_HOSTS`.
     fn close_kind(&mut self, host: &St, part: &St) -> Result<Option<&'static Kind>, Signal> {
         for kind in KINDS {
             if kind.close.is_empty() {
