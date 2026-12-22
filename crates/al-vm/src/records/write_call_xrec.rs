@@ -53,7 +53,7 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::{AlError, Signal};
 use al_builtins::record_op::RecordOp;
-use al_builtins::value::{RecordState, Value, VersionHow, VersionVia};
+use al_builtins::value::{LoadState, RecordState, Value, VersionHow, VersionVia};
 use al_data::{Store, TableDef};
 use al_ir::ObjKind;
 use std::cell::{Cell, RefCell};
@@ -99,6 +99,31 @@ fn follows_filters(rec: &Rec) -> bool {
 /// when it is dropped.
 pub(crate) type WriteCalls = Rc<RefCell<Vec<Rc<WriteCall>>>>;
 
+/// xRec is the record at the call, buffer and load state: the fields and the [`LoadState`] Rec had then, whatever a
+/// trigger's read of an unloaded field loaded into Rec since. A trigger's read loads into that trigger's xRec as
+/// `partial.rs` does for any record, and the xRec keeps it: later triggers get the same buffer (corpus PR 2401
+/// XRecLoadFieldsTests.Codeunit.al `Del_LoadA_Get` :387, all eight lines after the row is gone). A read in a copy of xRec
+/// loads the copy only (corpus PR 1864 XRecWholeTests.al `Row_LoadFields_DeleteTrue` :5000, `JustInTimeFieldLoad` at
+/// `OnAfterDelete`). Assumption `xrec-insert-delete-call`.
+struct CallBuffer {
+    fields: Vec<Value>,
+    load: LoadState,
+}
+
+impl CallBuffer {
+    /// Whether `x` differs from this buffer by loads of fields it did not hold, and by no write.
+    fn only_loaded_into(&self, x: &RecordState) -> bool {
+        let (Some(held), Some(now)) = (&self.load.buffer, &x.load.buffer) else {
+            return false;
+        };
+        held.assigned == now.assigned
+            && self.fields.len() == x.fields.len()
+            && (self.fields.iter().zip(x.fields.iter()))
+                .enumerate()
+                .all(|(p, (a, b))| a.identical(b) || (!held.have.contains(p) && now.have.contains(p)))
+    }
+}
+
 /// One running call of the measured shape.
 pub(crate) struct WriteCall {
     /// The record handle the call runs on.
@@ -112,6 +137,9 @@ pub(crate) struct WriteCall {
     depth: usize,
     /// Rec's fields at the call: the copy every xRec of the call holds.
     fields: Vec<Value>,
+    /// The buffer of the call's xRec, when Rec's was partial at the call ([`CallBuffer`]): the one owner of the load state
+    /// every xRec of the call gets.
+    buffer: RefCell<Option<CallBuffer>>,
     /// The xRecs handed out in the call ([`HandedXrec`]); entries of dropped xRecs leave at the next hand-out.
     xrecs: RefCell<Vec<HandedXrec>>,
     /// A record method outside [`MEASURED_ACTS`], or a write of a whole record, ran on Rec since the call
@@ -656,6 +684,36 @@ impl WriteCall {
         }
     }
 
+    /// Gives `x`, an xRec that holds the call's fields, the call's buffer ([`CallBuffer`]); where its load state differs
+    /// from the one it took from Rec just now, a read of it marks `xrec-insert-delete-call`.
+    fn give_buffer(&self, x: &Rec) {
+        let Some(b) = &*self.buffer.borrow() else {
+            return;
+        };
+        let mut xs = x.borrow_mut();
+        if !self.holds_call_fields(&xs) {
+            return;
+        }
+        if xs.load.buffer != b.load.buffer {
+            xs.buffer_assumption.get_or_insert(Assumption::XRecInsertDeleteCall);
+        }
+        xs.fields = b.fields.clone().into();
+        xs.load = b.load.clone();
+    }
+
+    /// A trigger that got `x` returned: what its reads loaded into `x` stays in the call's xRec. Returns the fields `x`
+    /// holds when it wrote none; `None` for a call on a fully loaded record.
+    pub(crate) fn take_load(&self, x: &Rec) -> Option<Vec<Value>> {
+        let mut buffer = self.buffer.borrow_mut();
+        let b = buffer.as_mut()?;
+        let xs = x.borrow();
+        if b.only_loaded_into(&xs) {
+            b.fields = xs.fields.to_vec();
+            b.load = xs.load.clone();
+        }
+        Some(b.fields.clone())
+    }
+
     /// Registers `x` for `readers`; with `rec` it follows Rec's view (on a normal record, [`follows_filters`]).
     fn register(&self, x: &Rec, rec: Option<&Rec>, readers: XrecReaders) {
         self.register_as(x, rec, readers, false, None);
@@ -663,6 +721,7 @@ impl WriteCall {
 
     /// [`Self::register`], `row_copy` as [`HandedXrec::row_copy`], `main` as [`HandedXrec::main`].
     fn register_as(&self, x: &Rec, rec: Option<&Rec>, readers: XrecReaders, row_copy: bool, main: Option<MainXrec>) {
+        self.give_buffer(x);
         let own = FollowedView::of(&x.borrow());
         let mut h = HandedXrec {
             x: Rc::downgrade(x),
@@ -773,6 +832,8 @@ impl WriteCall {
         xs.fields = self.fields.clone().into();
         if place == CopyPlace::Subscriber {
             xs.buffer_assumption = Some(Assumption::XRecInsertDeleteCall);
+            drop(xs);
+            self.give_buffer(x);
             return;
         }
         drop(xs);
@@ -818,7 +879,7 @@ pub(crate) fn outer_record_miss(
     delete_all: bool,
     statement: bool,
 ) -> Result<(), ExtXrecMiss> {
-    match record_miss(r, delete_all, statement || !r.fields_from_other, statement) {
+    match record_miss(r, delete_all, statement) {
         Err(ExtXrecMiss::Filters) if kind == CallKind::Modify && caller_group_2_measured(r) => Ok(()),
         other => other,
     }
@@ -977,6 +1038,13 @@ impl Session {
             CallScope::Row(_) => RowSubscribers::Running,
             CallScope::Statement => RowSubscribers::Returned { wrote: false },
         };
+        let buffer = {
+            let r = rec.borrow();
+            r.load.partial.then(|| CallBuffer {
+                fields: fields.clone(),
+                load: r.load.clone(),
+            })
+        };
         let call = Rc::new(WriteCall {
             handle: Rc::as_ptr(rec) as usize,
             rec: Rc::downgrade(rec),
@@ -984,6 +1052,7 @@ impl Session {
             written: Cell::new(false),
             depth: self.call_stack.len(),
             fields,
+            buffer: RefCell::new(buffer),
             xrecs: RefCell::new(Vec::new()),
             touched: Cell::new(false),
             row_view: Cell::new(row_view),

@@ -41,7 +41,7 @@
 //! Two shapes of a single `Insert(true)` or `Delete(true)` statement come from corpus PR 2401 (assumption
 //! `xrec-insert-delete-call`, open probe): a statement on a record other than the running one, on another row, inside an operation of its table
 //! (`write_call_xrec.rs` `Session::nested_statement_miss`), and a record with a `SetLoadFields` list that fetched nothing
-//! (`record_miss` `load_fields`); a record that fetched a row under a list keeps main's answer.
+//! (`record_miss` `statement`; a fetched row and a `Copy` come from corpus PR 1864 as well).
 //!
 //! Entry points: `Session::insert_delete_call`, `Session::run_insert_delete_ext_trigger`,
 //! `Session::run_insert_delete_table_trigger`.
@@ -648,28 +648,23 @@ pub(super) fn filters_as_measured(r: &RecordState, delete_all: bool) -> bool {
 /// since the last `Clear`, no `SetLoadFields`, the session company (also after `ChangeCompany(CompanyName())`, :765, :1079), normal or temporary (:329,
 /// :740, :1100), marks only with `MarkedOnly` (:856, :1055), a declared key (:881) in ascending order.
 pub(super) fn record_as_measured(r: &RecordState, delete_all: bool) -> bool {
-    record_miss(r, delete_all, !r.fields_from_other, false).is_ok()
+    record_miss(r, delete_all, false).is_ok()
 }
 
-/// [`record_as_measured`], with the first fact that does not hold. `fields_own`: the answer of the fact about whole writes
-/// into the record. `load_fields`: a single `Insert(true)` or `Delete(true)` statement, which may hold a load list when
-/// nothing was fetched into the record (corpus PR 2401 XRecLoadFieldsTests.Codeunit.al `Ins_LoadA_Init`, `Ins_LoadB_Init`,
-/// `Ins_LoadA_KeyOnly`, `Ins_LoadA_NoInit` for `Insert(true)`; `Del_LoadA_KeyOnly` :556 for `Delete(true)`, control `Del_None_KeyOnly` :585: no read of an unloaded field loads from a row there). A record that fetched a row
-/// under a load list keeps main's answer: the cells that read an unloaded field of it in a trigger need the load model's
-/// InconsistentRead of a changed loaded field and of a new key after the fetch, which `partial.rs` does not reproduce.
-pub(super) fn record_miss(
-    r: &RecordState,
-    delete_all: bool,
-    fields_own: bool,
-    load_fields: bool,
-) -> Result<(), ExtXrecMiss> {
+/// [`record_as_measured`], with the first fact that does not hold. `statement`: a single `Insert(true)` or `Delete(true)`
+/// statement, where how the buffer was filled and its load state are no facts of xRec: a whole write (corpus PR 1949
+/// XRecInitFromOtherTests.al `XIF_*`), a `Copy` (corpus PR 1864 XRecWholeTests.al `Row_Copy_InsertTrue` :3014,
+/// `Row_Copy_DeleteTrue` :3122) and `SetLoadFields` (the same file `Row_LoadFields_InsertTrue` :4877,
+/// `Row_LoadFields_DeleteTrue` :5000, `Cust_LoadFields_InsertTrue` :9086, `Cust_LoadFields_DeleteTrue` :9183; corpus PR
+/// 2401 XRecLoadFieldsTests.Codeunit.al :211-:818). xRec is Rec at the call, buffer and load state
+/// (`write_call_xrec.rs` `WriteCall::give_load`), under `xrec-insert-delete-call`.
+pub(super) fn record_miss(r: &RecordState, delete_all: bool, statement: bool) -> Result<(), ExtXrecMiss> {
     let facts = [
         (r.unpinned_buffer.is_none(), ExtXrecMiss::RecordMarked),
-        (fields_own, ExtXrecMiss::FieldsFromOther),
-        (!r.copied_in, ExtXrecMiss::CopiedIn),
+        (statement || !r.fields_from_other, ExtXrecMiss::FieldsFromOther),
+        (statement || !r.copied_in, ExtXrecMiss::CopiedIn),
         (
-            (r.load.list.request().is_none() && !r.load.partial)
-                || (load_fields && r.load.buffer.is_none() && !r.load.partial),
+            statement || (r.load.list.request().is_none() && !r.load.partial),
             ExtXrecMiss::LoadFields,
         ),
         (r.company.is_none(), ExtXrecMiss::OtherCompany),
@@ -1249,8 +1244,16 @@ impl Session {
             };
             self.ext_xrec_triggers -= 1;
             ran?;
-            if measured && !Self::xrec_as_given(live, &x) {
-                live.changed.set(true);
+            if measured {
+                let loaded = call.write.call().take_load(&x);
+                if !holds_of(
+                    live,
+                    &x.borrow(),
+                    loaded.as_deref().unwrap_or(&live.fields),
+                    &live.xview,
+                ) {
+                    live.changed.set(true);
+                }
             }
         }
         Ok(())
@@ -1339,11 +1342,6 @@ impl Session {
             .get_or_init(|| own_xrec_uses(program, table))
     }
 
-    /// Whether xRec `x` holds exactly the fields and xRec's view of the call.
-    fn xrec_as_given(live: &LiveCall, x: &Rec) -> bool {
-        holds_of(live, &x.borrow(), &live.fields, &live.xview)
-    }
-
     /// Runs the table's own trigger `name` (`OnInsert`, `OnDelete`), if the table declares it, with the xRec of
     /// [`Self::insert_delete_table_xrec`] (from the call, `at_call` and `main`): a table without the trigger gives no xRec to
     /// read, so it flags nothing. In a measured call, a write of the trigger to that xRec ends the measured shape for the
@@ -1391,10 +1389,13 @@ impl Session {
             w.own_trigger_returned();
         }
         ran?;
-        if let (Some(c), Some(x), Some((fields, view))) = (call, x, before)
-            && !holds_of(&c.live, &x.borrow(), &fields, &view)
-        {
-            c.live.changed.set(true);
+        if let Some(x) = x {
+            let loaded = by.write().and_then(|w| w.take_load(x));
+            if let (Some(c), Some((fields, view))) = (call, before)
+                && !holds_of(&c.live, &x.borrow(), loaded.as_deref().unwrap_or(&fields), &view)
+            {
+                c.live.changed.set(true);
+            }
         }
         Ok(())
     }
