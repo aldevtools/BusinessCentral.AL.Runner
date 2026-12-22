@@ -1431,6 +1431,38 @@ codeunit 51613 "NB NSI Tests"
     end;
 
     [Test]
+    procedure Served_Card_PartReadAfterTyped()
+    var
+        P: TestPage "NB NSI Card Linked";
+    begin
+        Initialize();
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        Log.Take();
+        Trace += 'read=' + P.Lines.Note.Value() + Log.Take() + ' ';
+        P.Close();
+        Trace += 'close=' + Log.Take() + ' rows=' + Rows();
+        Error('%1', Trace);
+    end;
+
+    [Test]
+    procedure Served_Card_FactBox_PartReadAfterTyped()
+    var
+        P: TestPage "NB NSI Card FactBox";
+    begin
+        Initialize();
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        Log.Take();
+        Trace += 'read=' + P.Lines.Note.Value() + Log.Take() + ' ';
+        P.Close();
+        Trace += 'close=' + Log.Take() + ' rows=' + Rows();
+        Error('%1', Trace);
+    end;
+
+    [Test]
     procedure Kept_Card_FilterBeforeNew()
     var
         P: TestPage "NB NSI Card";

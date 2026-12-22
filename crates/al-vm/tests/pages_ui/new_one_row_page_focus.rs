@@ -74,21 +74,8 @@ page 52836 "NRF Card Lines" { PageType = Card; SourceTable = "NRF Host";
 page 52837 "NRF ListPlus Linked" { PageType = ListPlus; SourceTable = "NRF Host";
     layout { area(Content) { group(G) { field("No."; Rec."No.") { } field(Name; Rec.Name) { } field(Code2; Rec.Code2) { } }
         part(Lines; "NRF Lines") { SubPageLink = "Doc No." = field("No."); } } } }
-page 52838 "NRF Document Lines" { PageType = Document; SourceTable = "NRF Host";
-    layout { area(Content) { group(G) { field("No."; Rec."No.") { } field(Name; Rec.Name) { } field(Code2; Rec.Code2) { } }
-        part(Lines; "NRF Lines") { SubPageLink = "Doc No." = field("No."); } } } }
 codeunit 52825 C
 {
-    procedure DocumentPartReadAfterTyped(): Text
-    var P: TestPage "NRF Document Lines"; H: Record "NRF Host"; s: Text;
-    begin
-        P.OpenNew();
-        P.New();
-        P.Name.SetValue('N1');
-        s := P.Lines.Note.Value();
-        H.FindFirst();
-        exit(H.Name);
-    end;
     procedure PartReadAfterSecondTyped(): Text
     var P: TestPage "NRF Card Lines"; s: Text;
     begin
@@ -334,8 +321,8 @@ codeunit 52825 C
         P.New();
         P.Name.SetValue('N1');
         s := P.Lines.Note.Value();
-        P.Close();
-        exit(Format(H.Count()));
+        H.FindFirst();
+        exit(H.Name);
     end;
     procedure FilterBeforeNew(): Text
     var P: TestPage "NRF Card"; H: Record "NRF Host"; s: Text;
@@ -543,20 +530,11 @@ fn a_second_field_after_the_focused_one_keeps_the_focus_on_the_old_row() {
     );
 }
 
-/// On main the new row is not stored here, so the read saves nothing and refuses nothing.
+/// Corpus PR 2241, "NSI Tests"/Card_Linked_OpenNew_New_PartValue: the read saves the edit of the inserted row.
 #[test]
-fn a_part_field_read_after_the_typed_new_row_runs_as_on_main() {
+fn a_linked_part_field_read_saves_the_typed_new_row() {
     assert_eq!(
         al_testkit::text(al_testkit::run_in(SRC, "C", "PartReadAfterTyped")),
-        "1"
-    );
-}
-
-/// The read saves the edit of the inserted row, as on any Document (corpus:"LT QI SP Tests"/QI_HostPlain_ChangedValue).
-#[test]
-fn a_part_field_read_on_a_document_saves_the_typed_new_row() {
-    assert_eq!(
-        al_testkit::text(al_testkit::run_in(SRC, "C", "DocumentPartReadAfterTyped")),
         "N1"
     );
 }

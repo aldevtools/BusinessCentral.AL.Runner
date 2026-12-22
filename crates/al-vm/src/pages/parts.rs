@@ -2336,11 +2336,14 @@ impl Session {
             // 78622 DocumentHost_HeaderEditAndPartEdit; 60412 HostEdit_SurvivesAPartSavingItsOwnRow).
             return Ok(());
         }
-        if self.engine.object_facts[o].page_type != Some(al_ir::PageType::Document) || other_reached {
-            // The row the SetValue after New() inserted (`new_row_focus.rs`) is not stored on main, which refuses nothing here.
-            if host.borrow().new_row_inserted_by_focus {
+        // After the typed insert after New() (`new_row_focus.rs`), corpus PR 2241 "NSI Tests"/*_PartValue: Value() of a
+        // field of a linked part saves the inserted row's edit, of a part without a link saves nothing. No other field
+        // read is in a cell, and main saves and refuses nothing there.
+        if host.borrow().new_row_inserted_by_focus {
+            if m != PageMethod::Value || target.is_none() || other_reached || !self.part_is_linked(&host, child) {
                 return Ok(());
             }
+        } else if self.engine.object_facts[o].page_type != Some(al_ir::PageType::Document) || other_reached {
             return unsupported(
                 "a first field read on a part while its host holds an unsaved edit, other than on the only part reached of a Document page (whether the host saves first is not pinned)",
             );
@@ -2349,6 +2352,16 @@ impl Session {
         let r = self.save_row(&host);
         self.ret_used = used;
         r
+    }
+
+    /// Whether `host` shows part `child` with a link to its own fields.
+    fn part_is_linked(&self, host: &St, child: &St) -> bool {
+        child.borrow().host.as_ref().is_some_and(|&(_, i)| {
+            page_of(&self.engine(), host).controls[i]
+                .part_link
+                .as_ref()
+                .is_some_and(|l| !l.entries.is_empty())
+        })
     }
 
     /// The client's whole view of a part that offers the blank line, held from its first row and asked of no page trigger: the
