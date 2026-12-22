@@ -1,40 +1,40 @@
 # main: merge base 521012f80 writes no Object Options row for these runs. A test prints: row count, values seen, values the report ran with.
 # Row, keys and reads: corpus PR 2464 and codeunit 75963 "OBV Var Run Tests".
-NB Saved Values::AlRowThenSave	PINNED corpus PR 2464 and codeunit 75963: the confirmed save wrote the row; main wrote none
-NB Saved Values::AutoRollback_Save_Twice	main refuses: its save was kept outside the rows. Head keeps no such save (AutoRollback: no row, open in saved-request-values-row)
-NB Saved Values::ExtChanging_VarSave_Delete_VarRun	ASSUMED saved-request-values-row (corpus PR 2464): the save writes the row and commits
-NB Saved Values::ExtChanging_VarSave_VarRun	ASSUMED saved-request-values-row (corpus PR 2464): the save writes the row and commits
-NB Saved Values::ExtChanging_VarSave_VarRunRequestPage	ASSUMED saved-request-values-row (corpus PR 2464): the OK close is served; RunRequestPage of a run-changing extension stays not run, as on main
-NB Saved Values::ExtInt_VarSave_Delete_VarRun	ASSUMED saved-request-values-row (corpus PR 2464): the save writes the row and commits
-NB Saved Values::ExtInt_VarSave_VarRun	ASSUMED saved-request-values-row (corpus PR 2464): the save writes the row and commits
-NB Saved Values::ExtInt_VarSave_VarRunRequestPage	ASSUMED saved-request-values-row (corpus PR 2464): the save writes the row and commits
-NB Saved Values::FailingRun_RowStays	PINNED corpus PR 2464: the save commits, so the row stands after the report fails (1 row, main 0)
-NB Saved Values::FailingRun_ValuesStay	ASSUMED saved-request-values-row (corpus PR 2464): the values stand after the report fails (seen ABC, main blank)
-NB Saved Values::FilterOnly_VarSave_Delete_VarRun	PINNED codeunit 75963 (delete gives blank): after the delete the run is blank (main kept the filter value)
-NB Saved Values::Int_VarSave_Delete_VarRun	ASSUMED saved-request-values-row (corpus PR 2464): the save writes the row and commits
-NB Saved Values::Int_VarSave_VarRun	ASSUMED saved-request-values-row (corpus PR 2464): the save writes the row and commits
-NB Saved Values::Int_VarSave_VarRunRequestPage	ASSUMED saved-request-values-row (corpus PR 2464): the save writes the row and commits
-NB Saved Values::NoAction_WritesNoRow	main refuses: its save was kept outside the rows. Head keeps no such save
-NB Saved Values::SaveAgain_SystemId	PINNED corpus PR 2464 and codeunit 75963: the confirmed save wrote the row; main wrote none
-NB Saved Values::SaveAsPdf_Delete_VarRun	ASSUMED saved-request-values-row (corpus PR 2464): SaveAsPdf writes the row, so the delete blanks the next run
-NB Saved Values::SaveAsXml_Delete_VarRun	ASSUMED saved-request-values-row (corpus PR 2464): SaveAsXml writes the row, so the delete blanks the next run
-NB Saved Values::StaticExecute_AfterSave	PINNED corpus PR 2464 and codeunit 75963: the confirmed save wrote the row; main wrote none
-NB Saved Values::StaticNoPageRunModal_AfterSave	PINNED corpus PR 2464 and codeunit 75963: the confirmed save wrote the row; main wrote none
-NB Saved Values::StaticNoPageRun_AfterSave	PINNED corpus PR 2464 and codeunit 75963: the confirmed save wrote the row; main wrote none
-NB Saved Values::VarExecute_AfterSave	PINNED corpus PR 2464 and codeunit 75963: the confirmed save wrote the row; main wrote none
-NB Saved Values::VarNoPageRunModal_AfterSave	PINNED corpus PR 2464 and codeunit 75963: the confirmed save wrote the row; main wrote none
-NB Saved Values::VarNoPageRunModal_ProcedureFirst	PINNED corpus PR 2464 and codeunit 75963: the confirmed save wrote the row; main wrote none
-NB Saved Values::VarNoPageRunModal_SetTableView	PINNED corpus PR 2464 and codeunit 75963: the confirmed save wrote the row; main wrote none
-NB Saved Values::VarNoPageRun_AfterSave	PINNED corpus PR 2464 and codeunit 75963: the confirmed save wrote the row; main wrote none
-NB Saved Values::VarProcedureThenSave_Delete	ASSUMED saved-request-values-row (corpus PR 2464): the save writes the row and commits
-NB Saved Values::VarRunRequestPage_AfterSave	PINNED corpus PR 2464 and codeunit 75963: the confirmed save wrote the row; main wrote none
-NB Saved Values::VarRunRequestPage_Ok_ThenDelete_VarRun	PINNED corpus PR 2464 and codeunit 75963: the confirmed save wrote the row; main wrote none
-NB Saved Values::VarRunRequestPage_ProcedureFirst	PINNED corpus PR 2464 and codeunit 75963: the confirmed save wrote the row; main wrote none
-NB Saved Values::VarRunRequestPage_WithParameters	PINNED corpus PR 2464 and codeunit 75963: the confirmed save wrote the row; main wrote none
-NB Saved Values::VarSave_Delete_StaticRunWithRecord	ASSUMED saved-request-values-row (corpus PR 2464): the save writes the row and commits
-NB Saved Values::VarSave_Delete_VarRunIsBlank	PINNED corpus PR 2464 and codeunit 75963: the confirmed save wrote the row; main wrote none
-NB Saved Values::VarSave_Edit_VarRun	ASSUMED saved-request-values-row (corpus PR 2464): the save writes the row and commits
-NB Saved Values::VarSave_OtherReportRowDeleted_VarRun	main refuses: its save was kept outside the rows. Head keeps no such save
-NB Saved Values::VarSave_WritesRow	PINNED corpus PR 2464 and codeunit 75963: the confirmed save wrote the row; main wrote none
-NB Saved Values::VarSetTableViewSave_Delete	ASSUMED saved-request-values-row (corpus PR 2464): the save writes the row and commits
-NB Saved Values::WriteTransaction_Save	same error on both (no row, as main). Only the appended note differs: it names another refused test, since head serves the ExtChanging save main refused
+NB Saved Values::AlRowThenSave	ASSUMED ran-after-refused-step,saved-request-values-row the confirmed save wrote the row; main wrote none
+NB Saved Values::AutoRollback_Save_Twice	ASSUMED ran-after-refused-step main refuses: its save was kept outside the rows. Head keeps no such save (AutoRollback: no row, open in saved-request-values-row)
+NB Saved Values::ExtChanging_VarSave_Delete_VarRun	ASSUMED saved-request-values-row the save writes the row and commits
+NB Saved Values::ExtChanging_VarSave_VarRun	ASSUMED saved-request-values-row the save writes the row and commits
+NB Saved Values::ExtChanging_VarSave_VarRunRequestPage	ASSUMED saved-request-values-row the OK close is served; RunRequestPage of a run-changing extension stays not run, as on main
+NB Saved Values::ExtInt_VarSave_Delete_VarRun	ASSUMED saved-request-values-row the save writes the row and commits
+NB Saved Values::ExtInt_VarSave_VarRun	ASSUMED saved-request-values-row the save writes the row and commits
+NB Saved Values::ExtInt_VarSave_VarRunRequestPage	ASSUMED saved-request-values-row the save writes the row and commits
+NB Saved Values::FailingRun_RowStays	ASSUMED ran-after-refused-step the save commits, so the row stands after the report fails (1 row, main 0)
+NB Saved Values::FailingRun_ValuesStay	ASSUMED ran-after-refused-step the values stand after the report fails (seen ABC, main blank)
+NB Saved Values::FilterOnly_VarSave_Delete_VarRun	ASSUMED ran-after-refused-step,saved-request-values-row after the delete the run is blank (main kept the filter value)
+NB Saved Values::Int_VarSave_Delete_VarRun	ASSUMED saved-request-values-row the save writes the row and commits
+NB Saved Values::Int_VarSave_VarRun	ASSUMED saved-request-values-row the save writes the row and commits
+NB Saved Values::Int_VarSave_VarRunRequestPage	ASSUMED saved-request-values-row the save writes the row and commits
+NB Saved Values::NoAction_WritesNoRow	ASSUMED ran-after-refused-step main refuses: its save was kept outside the rows. Head keeps no such save
+NB Saved Values::SaveAgain_SystemId	ASSUMED ran-after-refused-step,saved-request-values-row the confirmed save wrote the row; main wrote none
+NB Saved Values::SaveAsPdf_Delete_VarRun	ASSUMED ran-after-refused-step,report-pdf-placeholder,saved-request-values-row SaveAsPdf writes the row, so the delete blanks the next run
+NB Saved Values::SaveAsXml_Delete_VarRun	ASSUMED ran-after-refused-step,saved-request-values-row SaveAsXml writes the row, so the delete blanks the next run
+NB Saved Values::StaticExecute_AfterSave	PINNED corpus:"OBV Var Run Tests" the confirmed save wrote the row; main wrote none
+NB Saved Values::StaticNoPageRunModal_AfterSave	PINNED corpus:"OBV Var Run Tests" the confirmed save wrote the row; main wrote none
+NB Saved Values::StaticNoPageRun_AfterSave	PINNED corpus:"OBV Var Run Tests" the confirmed save wrote the row; main wrote none
+NB Saved Values::VarExecute_AfterSave	PINNED corpus:"OBV Var Run Tests" the confirmed save wrote the row; main wrote none
+NB Saved Values::VarNoPageRunModal_AfterSave	PINNED corpus:"OBV Var Run Tests" the confirmed save wrote the row; main wrote none
+NB Saved Values::VarNoPageRunModal_ProcedureFirst	PINNED corpus:"OBV Var Run Tests" the confirmed save wrote the row; main wrote none
+NB Saved Values::VarNoPageRunModal_SetTableView	PINNED corpus:"OBV Var Run Tests" the confirmed save wrote the row; main wrote none
+NB Saved Values::VarNoPageRun_AfterSave	PINNED corpus:"OBV Var Run Tests" the confirmed save wrote the row; main wrote none
+NB Saved Values::VarProcedureThenSave_Delete	ASSUMED saved-request-values-row the save writes the row and commits
+NB Saved Values::VarRunRequestPage_AfterSave	PINNED corpus:"OBV Var Run Tests" the confirmed save wrote the row; main wrote none
+NB Saved Values::VarRunRequestPage_Ok_ThenDelete_VarRun	PINNED corpus:"OBV Var Run Tests" the confirmed save wrote the row; main wrote none
+NB Saved Values::VarRunRequestPage_ProcedureFirst	PINNED corpus:"OBV Var Run Tests" the confirmed save wrote the row; main wrote none
+NB Saved Values::VarRunRequestPage_WithParameters	PINNED corpus:"OBV Var Run Tests" the confirmed save wrote the row; main wrote none
+NB Saved Values::VarSave_Delete_StaticRunWithRecord	ASSUMED saved-request-values-row the save writes the row and commits
+NB Saved Values::VarSave_Delete_VarRunIsBlank	PINNED corpus:"OBV Var Run Tests" the confirmed save wrote the row; main wrote none
+NB Saved Values::VarSave_Edit_VarRun	ASSUMED saved-request-values-row the save writes the row and commits
+NB Saved Values::VarSave_OtherReportRowDeleted_VarRun	ASSUMED ran-after-refused-step,saved-request-values-row main refuses: its save was kept outside the rows. Head keeps no such save
+NB Saved Values::VarSave_WritesRow	PINNED corpus:"OBV Var Run Tests" the confirmed save wrote the row; main wrote none
+NB Saved Values::VarSetTableViewSave_Delete	ASSUMED saved-request-values-row the save writes the row and commits
+NB Saved Values::WriteTransaction_Save	ASSUMED ran-after-refused-step same error on both (no row, as main). Only the appended note differs: it names another refused test, since head serves the ExtChanging save main refused
