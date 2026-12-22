@@ -55,8 +55,8 @@ const VIEW_NEW: (Opened, Row) = (Opened::View, Row::New);
 /// The page type ("" states none) and the states measured on it, each with a cell of datatypes/testpage/close/LTY67CSLog.Codeunit.al
 /// (corpus PR 2066). The Edit action on the other list types is refused earlier by main.
 const MEASURED: &[(&str, &[(Opened, Row)])] = &[
-    // Card_ cells; B_Card_TableInsertError_SecondClose; Y67CloseSaveError.al:244 pins the Card's existing row.
-    // New() after OpenView: corpus PR PROBE_PR TC_Card_N_N_DLG_NONE_V.
+    // R1_ cells (the Card of codeunit "LT Y67 CS Tests"); B_Card_TableInsertError_SecondClose; Y67CloseSaveError.al:244 pins the Card's existing row.
+    // New() after OpenView: corpus PR 2507 TC_Card_N_N_DLG_NONE_V.
     ("card", &[EDIT, VIEW, VIEW_EDIT, NEW, VIEW_NEW]),
     // List_TableModifyError_SecondClose, C_List_ViewMode_*, B_List_*; TC_List_N_I_DLG_SET_V
     ("list", &[EDIT, VIEW, NEW, VIEW_NEW]),
@@ -74,7 +74,7 @@ const MEASURED: &[(&str, &[(Opened, Row)])] = &[
     ("navigatepage", &[EDIT, VIEW, NEW]),
     // StdDialog_*, B_StdDialog_*
     ("standarddialog", &[EDIT, VIEW, NEW]),
-    // A_Default_*; corpus PR PROBE_PR TC_None_N_C_DLG_SET_V, TC_None_N_I_DLG
+    // A_Default_*; corpus PR 2507 TC_None_N_C_DLG_SET_V, TC_None_N_I_DLG
     ("", &[EDIT, VIEW, NEW]),
     // A_Headline_*
     ("headlinepart", &[EDIT]),
@@ -86,7 +86,7 @@ const MEASURED: &[(&str, &[(Opened, Row)])] = &[
 ];
 
 /// The page types on which `Error('')` was measured after OpenEdit: an existing row (Y67CloseSaveErrorBodies.al
-/// GE_EmptyError_List_SecondClose and _Card_SecondClose) and a new row whose insert is pending (corpus PR PROBE_PR
+/// GE_EmptyError_List_SecondClose and _Card_SecondClose) and a new row whose insert is pending (corpus PR 2507
 /// TC_Card_N_I_EMPTY, TC_List_N_I_EMPTY).
 const MEASURED_EMPTY: [&str; 2] = ["list", "card"];
 
@@ -96,7 +96,7 @@ enum Source {
     /// `Error` with a text or an ErrorInfo, `FieldError`, a failed `Get`: a second Close saves nothing.
     Plain,
     /// `TestField`: a second Close runs the save once more and drops its error (GE_TestField_*_SecondClose; a new row,
-    /// corpus PR PROBE_PR TC_Card_N_I_TF). A save that succeeds then goes on with the close (TC_Card_N_C_TF_SET).
+    /// corpus PR 2507 TC_Card_N_I_TF). A save that succeeds then goes on with the close (TC_Card_N_C_TF_SET).
     TestField,
 }
 
@@ -105,7 +105,7 @@ const SOURCES: &[(&str, Source, &[Row])] = &[
     ("NCLCSRTS:TableErrorStr", Source::Plain, &[Row::Changed, Row::New]),
     ("DB:RecordNotFound", Source::Plain, &[Row::Changed, Row::New]),
     ("TestField", Source::TestField, &[Row::Changed, Row::New]),
-    // GE_InsertDup_*_SecondClose; a changed row, corpus PR PROBE_PR TC_List_N_C_EXISTS.
+    // GE_InsertDup_*_SecondClose; a changed row, corpus PR 2507 TC_List_N_C_EXISTS.
     ("DB:RecordExists", Source::Plain, &[Row::Changed, Row::New]),
 ];
 
@@ -171,7 +171,7 @@ impl Session {
         }
         st.borrow_mut().close.save_failed_at_close(!pinned);
         // The pinned Card's row is a stored one. A pending new row is inserted once corrected (`note_failed_edit`), under
-        // the assumption when the next Close inserts it (corpus PR PROBE_PR TC_Card_N_I_DLG_SET).
+        // the assumption when the next Close inserts it (corpus PR 2507 TC_Card_N_I_DLG_SET).
         if !pinned || st.borrow().draft {
             self.note_failed_edit(st, retries);
         }
@@ -182,7 +182,7 @@ impl Session {
 
     /// The control the failed close wrote last: the one correction of it is the measured follow-up. A changed row's
     /// change is dropped by then; a new row whose insert is pending is inserted at the next Close once corrected
-    /// (corpus PR PROBE_PR TC_Card_N_C_DLG_SET, TC_List_N_I_DLG_SET).
+    /// (corpus PR 2507 TC_Card_N_C_DLG_SET, TC_List_N_I_DLG_SET).
     fn note_failed_edit(&mut self, st: &St, retries: bool) {
         let edited = match Self::test_calls_all_succeeded(st).as_deref() {
             // `Close()`, or a built-in action's `OK().Invoke()`.
@@ -204,7 +204,7 @@ impl Session {
     }
 
     /// The failed save of a built-in action (`close_with`'s swallowed error) on a page the test opened: nothing is raised
-    /// and the page stays open, and the next `TestPage.Close()` answers as after a failed Close (corpus PR PROBE_PR
+    /// and the page stays open, and the next `TestPage.Close()` answers as after a failed Close (corpus PR 2507
     /// OK_Card_N_C_DLG, OK_List_N_C_DLG, OK_None_N_I_DLG, OK_Std_N_C_DLG, CANCEL_Std_N_C_DLG, OK_Prompt_S_C_DLG,
     /// OK_PartShown_N_C_DLG). After a TestField error and `Error('')` the action runs the save a second time
     /// (OK_Card_N_C_TF, OK_Card_N_C_EMPTY). A ConfirmationDialog's next Close is its own (`saves_nothing_at_close`).
@@ -244,7 +244,7 @@ impl Session {
     }
 
     /// `No()` on a ConfirmationDialog closes it although the save of its changed row failed with an `Error` text: the row
-    /// keeps the stored values, then OnQueryClosePage and OnClosePage run (corpus PR PROBE_PR NO_Dlg_N_C_DLG).
+    /// keeps the stored values, then OnQueryClosePage and OnClosePage run (corpus PR 2507 NO_Dlg_N_C_DLG).
     pub(super) fn closes_despite_failed_save(
         &mut self,
         st: &St,
@@ -342,7 +342,7 @@ impl Session {
     /// `page_close`'s earlier path, also for a page with nothing to save. After a denied `New()` the API page asks OK too.
     ///
     /// The route decides on a ConfirmationDialog: only `TestPage.Close()` saves nothing, Yes and No save (corpus PR
-    /// PROBE_PR YES_Dlg_N_C_OK, NO_Dlg_N_C_OK). Opened with OpenView, a changed stored row answers the same
+    /// 2507 YES_Dlg_N_C_OK, NO_Dlg_N_C_OK). Opened with OpenView, a changed stored row answers the same
     /// (TC_Dlg_N_C_DLG_SET_V, TC_Dlg_N_C_TF_SET_V). An API page saves nothing at OK either (OK_Api_N_C_OK), also run by
     /// RunModal on a changed row and confirmed in its handler (MOK_Api_N_C_OK). A temporary source answers the same (TC_Dlg_S_C_OK,
     /// TC_Dlg_T_C_OK, TC_Api_S_C_OK, TC_Api_T_C_OK).
@@ -370,7 +370,7 @@ impl Session {
     }
 
     /// A new row of a Card or List the test opened with OpenView is not inserted when the test moves to its next control:
-    /// the insert is still pending at Close (corpus PR PROBE_PR TC_Card_N_N_DLG_NONE_V, TC_List_N_N_DLG_SET_V).
+    /// the insert is still pending at Close (corpus PR 2507 TC_Card_N_N_DLG_NONE_V, TC_List_N_N_DLG_SET_V).
     pub(super) fn insert_waits_for_close(&self, st: &St) -> bool {
         let (object, by_view) = {
             let s = st.borrow();
@@ -459,7 +459,7 @@ impl Session {
             return None;
         }
         // A TestField failure saves once more here and drops the error (`Source::TestField`).
-        // A save that succeeds now goes on with the close: OnQueryClosePage and OnClosePage run (corpus PR PROBE_PR
+        // A save that succeeds now goes on with the close: OnQueryClosePage and OnClosePage run (corpus PR 2507
         // TC_Card_N_C_TF_SET, TC_List_N_I_DLG_SET).
         if st.borrow().close.retries_save() {
             // Also the pinned Card's pending new row: a retry is not what Y67CloseSaveError.al pins.
