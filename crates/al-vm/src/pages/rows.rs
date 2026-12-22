@@ -1506,12 +1506,13 @@ impl Session {
         {
             return Ok(None);
         }
+        let grows = self.grows_one_block(st)?;
         let held_above = (st.borrow().window_held_above).filter(|h| h.rows == st.borrow().window.len());
         if let Some(held) = held_above {
             if let Some(moved) = self.move_from_rows_held_above(st, how, held)? {
                 return Ok(Some(moved));
             }
-        } else if self.window_past_first_block_unpinned(st, how)? {
+        } else if !grows && self.window_past_first_block_unpinned(st, how)? {
             return Ok(None);
         }
         if st.borrow().window_read_up && find_page && st.borrow().host.is_none() {
@@ -1550,7 +1551,9 @@ impl Session {
         let whole_find_view = st.borrow().window.read_to_end
             && st.borrow().window.whole
             && self.filtered_find_list_without_row_triggers(st);
-        if how == PageMethod::Last && st.borrow().window.holds_one_load() && !whole_find_view {
+        if how == PageMethod::Last && grows {
+            self.grow_block_to_view_end(st)?;
+        } else if how == PageMethod::Last && st.borrow().window.holds_one_load() && !whole_find_view {
             return self.last_past_the_window(st, find_page);
         }
         let rec = self.page_rec(st);
@@ -1688,6 +1691,9 @@ impl Session {
             let mut s = st.borrow_mut();
             s.window.whole = true;
             s.window.read_to_end = true;
+        }
+        if how == PageMethod::Next && grows {
+            self.grow_block_at(st, target)?;
         }
         if let Some(done) = self.moved_onto_deleted(st, how, at, target, line_ran)? {
             return Ok(Some(done));
@@ -1921,26 +1927,7 @@ impl Session {
             // after it, one call each (a block of fewer than 20 ends the view, a full block leaves it open); the move itself follows.
             // Pinned by testpage/ListRowsWindow.al:GoToKeyLastThenRow2_Both41Rows, _Both60Rows (the probe read
             // `G60` at the end of a full block) and _Both61Rows, and by corpus:"W1 Nav Tests"/GoToKey_List_FiftyRows_RowsReadByAFarJump.
-            let rec = self.page_rec(st);
-            let last = st.borrow().window[idx].stored.clone();
-            rec.borrow_mut().fields = last.into();
-            self.populate_current(st)?;
-            let mut new_rows = 0;
-            while !fills_a_load(new_rows) && self.nav_next(st, 1)? {
-                let key = self.row_key(&rec)?;
-                let stored = rec.borrow().fields.to_vec();
-                self.populate_current(st)?;
-                let shown = rec.borrow().fields.to_vec();
-                st.borrow_mut()
-                    .window
-                    .push(crate::pages::WindowRow { key, stored, shown });
-                new_rows += 1;
-            }
-            if !fills_a_load(new_rows) {
-                let mut s = st.borrow_mut();
-                s.window.eof = true;
-                s.window.whole = true;
-            }
+            self.load_after_last_held(st, LoadRows::ALoad)?;
         }
         // In a key other than the primary key each step of the scan reads its row once more, as Next does: pinned for a view the
         // client holds whole (corpus:"LT RM Init Key Tests"/RM_List_OpenEdit `goto log` =

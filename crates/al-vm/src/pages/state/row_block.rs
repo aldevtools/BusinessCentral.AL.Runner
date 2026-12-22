@@ -29,6 +29,28 @@ pub fn exceeds_a_load(rows: usize) -> bool {
     rows > LOAD
 }
 
+/// How far a load that starts again at the last row held reads on.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum LoadRows {
+    /// Up to one load of new rows: a move onto the last row held.
+    ALoad,
+    /// Every row to the end of the view, in one load: `Last`.
+    ToEnd,
+}
+
+impl LoadRows {
+    /// Whether the load reads one more row after `new_rows` new ones.
+    pub fn reads_on(self, new_rows: usize) -> bool {
+        self == LoadRows::ToEnd || !fills_a_load(new_rows)
+    }
+
+    /// Whether a load that brought `new_rows` new rows showed the end of the view: `ToEnd` always, `ALoad` when fewer
+    /// rows came than a load reads (a full load leaves the end open, also when the view ends with its last row).
+    pub fn shows_the_end(self, new_rows: usize) -> bool {
+        self.reads_on(new_rows)
+    }
+}
+
 /// The loaded rows, read as a `Window`, and what the reads that loaded them showed about the view.
 #[derive(Default)]
 pub struct RowBlock {
@@ -68,6 +90,12 @@ impl RowBlock {
     /// Whether no row is held and no read showed anything about the view.
     pub(super) fn is_untouched(&self) -> bool {
         self.rows.is_empty() && !self.from_start && !self.eof && !self.whole && !self.read_to_end
+    }
+
+    /// A read showed the end of the view at the last row held, with every row from the first load on held.
+    pub fn mark_end_known(&mut self) {
+        self.eof = true;
+        self.whole = true;
     }
 
     /// The last row of the first load. The block holds at least a load (`holds_a_load`).
@@ -143,6 +171,21 @@ mod tests {
         assert_eq!(answers(21), (true, false, true));
         assert!(held(21).loads_on_at(20));
         assert!(!held(19).loads_on_at(18));
+    }
+
+    #[test]
+    fn a_load_at_the_last_row_held() {
+        assert!(LoadRows::ALoad.reads_on(19));
+        assert!(!LoadRows::ALoad.reads_on(20));
+        assert!(LoadRows::ToEnd.reads_on(180));
+        assert!(LoadRows::ALoad.shows_the_end(1));
+        assert!(!LoadRows::ALoad.shows_the_end(20));
+        assert!(LoadRows::ToEnd.shows_the_end(20));
+        let mut block = held(20);
+        assert!(block.loads_on_at(19));
+        block.mark_end_known();
+        assert!(!block.loads_on_at(19));
+        assert!(block.short_or_whole());
     }
 
     #[test]
