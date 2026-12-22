@@ -412,6 +412,16 @@ impl Baseline {
         self
     }
 
+    /// Whether a sequence `start` holds is marked for the later codeunits here and not in `start`
+    /// (`later_codeunit_sequences`): a later codeunit must then start from this baseline. A mark on a sequence a test made
+    /// does not count: the codeunit's rollback drops that sequence.
+    pub fn marks_more_than(&self, start: &Baseline) -> bool {
+        (self
+            .later_codeunit_sequences
+            .difference(&start.later_codeunit_sequences))
+        .any(|k| start.sequences.contains_key(k))
+    }
+
     /// This baseline with the rows of `start` in place of its own (every table and company), and everything else as it
     /// is: the counters, isolated storage, number sequences and last stamp. It holds data of its own, so it gets an origin
     /// of its own.

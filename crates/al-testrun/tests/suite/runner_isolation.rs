@@ -35,6 +35,15 @@ pub(super) fn results_on(
         isolation: Some(isolation),
         ..Default::default()
     };
+    results_with(src, opts, target)
+}
+
+/// [`results_on`] with run options.
+pub(super) fn results_with(
+    src: &str,
+    opts: RunOptions,
+    target: Option<&al_version::Target>,
+) -> Vec<(u32, String, Outcome, Vec<&'static str>)> {
     let rt = CorpusRuntime::run_suites_with(
         vec![AppSource {
             id: "a".into(),

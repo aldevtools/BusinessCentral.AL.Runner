@@ -98,16 +98,17 @@ fn left_after_tests(
     let Some(b) = left.baseline.as_mut() else {
         return Some(left);
     };
-    match session.carry_numbers_taken(b, start.as_ref()) {
-        // No number taken: a codeunit without an OnRun trigger leaves the state it was given (`baseline: None`, which the
-        // chain fills with that state, `corpus.rs`), not its session's. A codeunit the baseline rule check runs on an
-        // empty store would otherwise hand that store to the later codeunits.
-        None if onrun_left_was_none => left.baseline = None,
-        // An OnRun that left exactly the state the codeunit started from (`Carried::as_started`), and no number taken:
-        // the codeunit leaves the state it was given, as one without an OnRun trigger does. A session started from it
-        // starts as one started from what OnRun left (`Session::holds_what_it_started_from`), so the later codeunits see
-        // the same; the carry chain can then tell that it left nothing (`chain.rs`).
-        None if left.as_started => left.baseline = None,
+    let taken = session.carry_numbers_taken(b, start.as_ref());
+    // A step the tests' rollback undid leaves no number to carry, only its mark, and the mark is in `b` alone.
+    let new_mark = start.as_ref().is_some_and(|s| b.marks_more_than(s));
+    match taken {
+        // No number taken and no new mark: a codeunit without an OnRun trigger, or with an OnRun that left exactly the
+        // state the codeunit started from (`Carried::as_started`), leaves the state it was given (`baseline: None`,
+        // which the chain fills with that state, `corpus.rs`), not its session's. A codeunit the baseline rule check
+        // runs on an empty store would otherwise hand that store to the later codeunits. A session started from the
+        // given state starts as one started from what such an OnRun left (`Session::holds_what_it_started_from`), so
+        // the carry chain can tell that it left nothing (`chain.rs`).
+        None if !new_mark && (onrun_left_was_none || left.as_started) => left.baseline = None,
         None => {}
         Some(Ok(())) => left.storage.merge(&any_sequence()),
         // Only the sequences the session changed otherwise are not followed: a later codeunit that names none of them

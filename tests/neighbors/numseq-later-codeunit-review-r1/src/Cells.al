@@ -53,7 +53,7 @@ codeunit 55602 "NSR Installer"
     var
         Name: Text;
     begin
-        foreach Name in NamesOf('NSR-K1,NSR-I1,NSR-X1,NSR-X2,NSR-X3,NSR-X4') do
+        foreach Name in NamesOf('NSR-K1,NSR-I1,NSR-X1,NSR-X2,NSR-X3,NSR-X4,NSR-V1,NSR-V2') do
             NumberSequence.Insert(Name, 1, 1, true);
     end;
 
@@ -442,6 +442,171 @@ codeunit 55630 "NSR Z Reader"
     begin
         Message('nsr');
         Probe.Expect('NSR-X4', 1);
+    end;
+
+    [MessageHandler]
+    procedure MsgHandler(Msg: Text)
+    begin
+    end;
+}
+
+// No OnRun: the undone Restart leaves nothing to carry, and the later read is flagged.
+codeunit 55640 "NSR V1"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Probe: Codeunit "NSR Probe";
+
+    [Test]
+    [HandlerFunctions('MsgHandler')]
+    procedure A_Seed()
+    begin
+        Message('nsr');
+        Probe.Seed();
+    end;
+
+    [Test]
+    [HandlerFunctions('MsgHandler')]
+    procedure B_Act()
+    begin
+        Message('nsr');
+        NumberSequence.Restart('NSR-V1', 1000, true);
+        Probe.WriteRow();
+        asserterror Error('probe');
+    end;
+
+    [MessageHandler]
+    procedure MsgHandler(Msg: Text)
+    begin
+    end;
+}
+
+codeunit 55641 "NSR V1 Reader"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    [HandlerFunctions('MsgHandler')]
+    procedure R_V1()
+    begin
+        Message('nsr');
+        if NumberSequence.Current('NSR-V1', true) = 1000 then
+            Error('the restart stayed');
+    end;
+
+    [MessageHandler]
+    procedure MsgHandler(Msg: Text)
+    begin
+    end;
+}
+
+// An OnRun that leaves the state it started from: as V1.
+codeunit 55642 "NSR V2"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Probe: Codeunit "NSR Probe";
+
+    trigger OnRun()
+    begin
+    end;
+
+    [Test]
+    [HandlerFunctions('MsgHandler')]
+    procedure A_Seed()
+    begin
+        Message('nsr');
+        Probe.Seed();
+    end;
+
+    [Test]
+    [HandlerFunctions('MsgHandler')]
+    procedure B_Act()
+    begin
+        Message('nsr');
+        NumberSequence.Restart('NSR-V2', 1000, true);
+        Probe.WriteRow();
+        asserterror Error('probe');
+    end;
+
+    [MessageHandler]
+    procedure MsgHandler(Msg: Text)
+    begin
+    end;
+}
+
+codeunit 55643 "NSR V2 Reader"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    [HandlerFunctions('MsgHandler')]
+    procedure R_V2()
+    begin
+        Message('nsr');
+        if NumberSequence.Current('NSR-V2', true) = 1000 then
+            Error('the restart stayed');
+    end;
+
+    [MessageHandler]
+    procedure MsgHandler(Msg: Text)
+    begin
+    end;
+}
+
+// A sequence a test made: the codeunit's rollback drops it, and nothing is kept for it (clean as on main).
+codeunit 55644 "NSR V3"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Probe: Codeunit "NSR Probe";
+
+    [Test]
+    [HandlerFunctions('MsgHandler')]
+    procedure A_Seed()
+    begin
+        Message('nsr');
+        Probe.Seed();
+        NumberSequence.Insert('NSR-V3', 1, 1, true);
+        Commit();
+    end;
+
+    [Test]
+    [HandlerFunctions('MsgHandler')]
+    procedure B_Act()
+    begin
+        Message('nsr');
+        NumberSequence.Restart('NSR-V3', 1000, true);
+        Probe.WriteRow();
+        asserterror Error('probe');
+    end;
+
+    [MessageHandler]
+    procedure MsgHandler(Msg: Text)
+    begin
+    end;
+}
+
+codeunit 55645 "NSR V3 Reader"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    [HandlerFunctions('MsgHandler')]
+    procedure R_V3()
+    begin
+        Message('nsr');
+        if NumberSequence.Exists('NSR-V3', true) then
+            Error('the sequence a test made stayed');
     end;
 
     [MessageHandler]

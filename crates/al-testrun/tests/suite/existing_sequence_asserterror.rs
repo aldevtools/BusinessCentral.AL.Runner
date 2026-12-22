@@ -7,7 +7,7 @@
 //! pass. Shapes PR 1573 does not hold are answered by the cells of corpus PRs 2065 and 2429 where they hold them
 //! (`later-codeunit-sequences`); every other shape refuses the later calls on the sequence.
 
-use super::runner_isolation::{not_run, results_on};
+use super::runner_isolation::{not_run, results_on, results_with};
 use al_testrun::Outcome;
 use al_testrun::isolation::TestIsolation;
 
@@ -166,7 +166,7 @@ fn a_failed_tests_rollback_right_after_the_asserterror_keeps_the_kept_restart() 
 fn asserterror_shapes_beside_the_cells_are_refused() {
     let o = cells(TestIsolation::Codeunit);
     for (test, key) in [
-        // No cell takes a Next after the Record write.
+        // Cell N1 for corpus PR 2458 takes a Next after the Record write; its CI has not run.
         ("C_NXReads", "'P5NX'"),
         ("C_WBReads", "'P5WB'"),
         ("C_RDReads", "'P5RD'"),
@@ -222,4 +222,56 @@ fn on_bc_27_and_28_the_asserterror_cells_read_what_pr_2065_measures() {
         flagged_later(&o, "C_RE4Reads", "OBS cur=1002 row=No");
         flagged_later(&o, "C_DEReads", "OBS cur=2 row=No");
     }
+}
+
+/// A codeunit with no `OnRun` trigger, or with one that changes nothing: its test restarts a sequence an earlier codeunit
+/// made, writes a row and runs `asserterror`, so nothing is left to carry. The later codeunit's read is still flagged.
+#[test]
+fn a_later_codeunit_is_flagged_after_an_undone_step_that_leaves_nothing_to_carry() {
+    let maker = r#"
+codeunit 50790 "P5 Maker"
+{
+    Subtype = Test;
+    trigger OnRun() begin NumberSequence.Insert('P5V1', 1, 1); NumberSequence.Next('P5V1'); NumberSequence.Insert('P5V2', 1, 1); NumberSequence.Next('P5V2'); end;
+    [Test] [HandlerFunctions('Msg')] procedure A_Makes() begin Message('m'); end;
+    [MessageHandler] procedure Msg(M: Text) begin end;
+}
+"#;
+    let pair = |id: u32, name: &str, onrun: &str| {
+        format!(
+            r#"
+codeunit {id} "P5 {name}"
+{{
+    Subtype = Test;
+    var Rows: Codeunit "Rows";
+    {onrun}
+    [Test] [HandlerFunctions('Msg')] procedure A_{name}WritesCommits() begin Message('m'); Rows.Put('{name}-INIT'); Commit(); end;
+    [Test] [HandlerFunctions('Msg')] procedure B_{name}Step() begin Message('m'); NumberSequence.Restart('P5{name}', 1002); Rows.Put('{name}-B1'); asserterror Error('inner'); end;
+    [MessageHandler] procedure Msg(M: Text) begin end;
+}}
+codeunit {reader} "P5 {name} Reader"
+{{
+    Subtype = Test;
+    [Test] [HandlerFunctions('Msg')] procedure D_{name}Reads() begin Message('m'); Error('OBS cur=%1', NumberSequence.Current('P5{name}')); end;
+    [MessageHandler] procedure Msg(M: Text) begin end;
+}}
+"#,
+            reader = id + 1
+        )
+    };
+    let src = [
+        maker.to_string(),
+        pair(50792, "V1", ""),
+        pair(50794, "V2", "trigger OnRun() begin end;"),
+    ]
+    .concat();
+    // Only the strict order keeps a codeunit without an `OnRun` write in the carry chain (`order_hint.rs`).
+    let opts = al_testrun::runtime::RunOptions {
+        isolation: Some(TestIsolation::Codeunit),
+        strict_order: true,
+        ..Default::default()
+    };
+    let o = results_with(&src, opts, None);
+    flagged_later(&o, "D_V1Reads", "OBS cur=1");
+    flagged_later(&o, "D_V2Reads", "OBS cur=1");
 }
