@@ -10,7 +10,8 @@
 # its major in oracle/oracle.toml: al_version::corpus_symbols is the one owner of the rule (ADR-078 point 3). AL_RUNNER_ROOT
 # (default: this repository) and AL_TEST_CLI (default: its target/release/al-test-cli, so build release first) override them.
 # An unknown argument or a failing al-test-cli is exit 2 before any leg.
-# Needs the Microsoft symbols in $CORPUS/tests/al-language/.alpackages (the same ones the 29 compile uses). The fixture apps the
+# Needs the BC 29 Microsoft symbols in $CORPUS/tests/al-language/.alpackages (docs/agents/corpus-writer.md, "Local setup").
+# --all-legs compiles 27 and 28 against them too: only CI checks a Microsoft member that differs by version. The fixture apps the
 # corpus app depends on are the app_dirs of the "test" job in $CORPUS/.github/workflows/ci.yml (in that order, except tests/al-language):
 # every leg compiles them first, with its own symbols and runtime, into a scratch copy of .alpackages. Packages that are in none of
 # them (Microsoft's System Application Test Library and Permissions Mock, error AL1022 when missing) come from the folders in
