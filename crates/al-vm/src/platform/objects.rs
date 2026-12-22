@@ -665,8 +665,8 @@ pub(super) fn all_obj_with_caption_rows(p: &Providers, t: &TableDef) -> Vec<Entr
     let mut out = entries(&c, t, |o| key(o, object_type(o.kind)?), |o, r| caption_row(&c, t, o, r));
     // Every table has a TableData row next to its Table row, with its name, caption and subtype (metadata/session-system/
     // corpus:"LT P163 AllObj Namespace"/PwTableData, corpus:"LT P163 AllObj Namespace"/PW_AllObj_RowsOfTheNamespace, corpus:"LT P163 AllObj Namespace"/PW_AllObj_TableDataRowPerTableKind; al-runner issue 6643). Its App Package ID,
-    // App Runtime Package ID, App ID and AL Namespace are the Table row's and AllObj's TableData row's (corpus:"LT P163 AllObj
-    // Namespace"/Y79_AllObjWithCaption_TableDataRow_AppColumns). A table declared Moved has none.
+    // App Runtime Package ID, App ID and AL Namespace are the Table row's and AllObj's TableData row's
+    // (corpus:"LT P163 AllObj Namespace"/Y79_AllObjWithCaption_TableDataRow_AppColumns). A table declared Moved has none.
     let tables = |o: &ObjectHead| {
         (o.kind == al_ir::ObjKind::Table && !moved(o))
             .then(|| key(o, 0))

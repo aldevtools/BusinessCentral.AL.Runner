@@ -2282,8 +2282,8 @@ codeunit 50000 "T" { Subtype = Test;
 /// a test reads there: a test that reads them runs unflagged (corpus:"LT CM Install"/CountOwnObjects reads AllObjWithCaption
 /// and then calls Confirm).
 /// No reader of AllObjWithCaption is flagged, whoever lists it first: not a reader of a Codeunit row, and not one of the
-/// app and namespace columns of a TableData row, which are pinned (corpus:"LT P163 AllObj
-/// Namespace"/Y79_AllObjWithCaption_TableDataRow_AppColumns; al-runner issues 11152, 9953).
+/// app and namespace columns of a TableData row, which are pinned
+/// (corpus:"LT P163 AllObj Namespace"/Y79_AllObjWithCaption_TableDataRow_AppColumns; al-runner issues 11152, 9953).
 #[test]
 fn every_reader_of_all_obj_with_caption_is_a_clean_pass() {
     let o = hits_as(
