@@ -8,4 +8,4 @@ CR Find Tests::RecordRef_FindSet_Above_Mark2	ASSUMED restamped-committed-find,ra
 CR Find Tests::Sorted_And_Filtered	ASSUMED restamped-committed-find (corpus PR 2355)
 CR Find Tests::Unfiltered_And_Sorted	ASSUMED restamped-committed-find (corpus PR 2355)
 CR Find Tests::Windows_Around_R	ASSUMED restamped-committed-find (corpus PR 2355)
-CR Find Tests::Temporary_Table_Copy	ASSUMED restamped-committed-find,ran-after-refused-step (the same failure on main and head, a temporary table is not served; only the earlier refused test the message names differs, because main refuses the tests this assumption serves)
+CR Find Tests::Temporary_Table_Copy	ASSUMED ran-after-refused-step (the same failure on main and head, a temporary table is not served; only the earlier refused test the message names differs, because main refuses the tests this assumption serves)
