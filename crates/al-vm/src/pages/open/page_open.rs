@@ -356,12 +356,9 @@ impl Session {
             s.reads_once_more_in = None;
             s.focus = None;
             s.focus_in_row = false;
-            s.errors = Vec::new();
-            s.trigger_errors = Vec::new();
+            s.reset_failures();
             s.blank_on_open = false;
             s.reset_empty_open();
-            s.refused = false;
-            s.set_value_raised = false;
             s.pending = None;
             s.result = None;
             s.editable_off = false;

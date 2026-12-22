@@ -1298,6 +1298,14 @@ impl std::fmt::Debug for PageState {
 }
 
 impl PageState {
+    /// A page that opens has no failure: no refused entry, no refused line, no SetValue that raised.
+    pub fn reset_failures(&mut self) {
+        self.errors = Vec::new();
+        self.trigger_errors = Vec::new();
+        self.refused = false;
+        self.set_value_raised = false;
+    }
+
     /// Forget what a measured open over an empty view left; every open starts from none.
     pub fn reset_empty_open(&mut self) {
         self.empty_open_fields = None;
