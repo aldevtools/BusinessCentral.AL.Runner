@@ -394,6 +394,7 @@ it. PR 8536 round 3: the SaveRecord cells' gate named the table's OnInsert and O
 OnModify that inserted into another table, set a field or raised, and an OnAfterGetCurrRecord that wrote, ran flagged.
 State the pin's lines (`pinned_body::page_lines`, `table_lines`) and require them all with `page_is`, `table_is` and
 `callees_are`. Extend the renderer when the pin holds a statement it does not write yet; never compare less.
+This comparison is for a body the runner does not run itself. Where it runs the body, check state at run time instead.
 
 ## 26. A value kind a new lowering builds reaches every reader of the old kind (al-runner PR 8003, and the TextConstant readers of main 233c9ea)
 
