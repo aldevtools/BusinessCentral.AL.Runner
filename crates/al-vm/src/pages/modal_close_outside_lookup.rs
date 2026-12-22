@@ -71,7 +71,11 @@ impl Session {
             ) => true,
             _ => false,
         };
-        let page_type = |page: &St| engine.object_facts[page.borrow().object as usize].page_type_lower().to_string();
+        let page_type = |page: &St| {
+            engine.object_facts[page.borrow().object as usize]
+                .page_type_lower()
+                .to_string()
+        };
         // Page extensions with close triggers: none, one, or two of which one is in the page's own app (the measured
         // arrangement: its extension, then a dependent app's).
         let extensions_measured = |page: &St| {
@@ -120,7 +124,10 @@ impl Session {
         }
         let mut main = parts.to_vec();
         self.no_source_host_part_close_order(st, &mut main).is_err()
-            || !main.iter().zip(parts.iter().rev()).all(|(a, b)| std::rc::Rc::ptr_eq(a, b))
+            || !main
+                .iter()
+                .zip(parts.iter().rev())
+                .all(|(a, b)| std::rc::Rc::ptr_eq(a, b))
     }
 
     /// Runs the walk through `close_with` and gives the error RunModal raises in place of the handler's. The assumption is
@@ -202,7 +209,10 @@ impl Session {
                     return Ok(false);
                 }
                 Err(Signal::Error(e)) => {
-                    al_builtins::native::refuse_unpinned_text(&e, "The message shown for an error of OnQueryClosePage")?;
+                    al_builtins::native::refuse_unpinned_text(
+                        &e,
+                        "The message shown for an error of OnQueryClosePage",
+                    )?;
                     self.hold_error((*e).clone())?;
                     let raised = match self.ui_message(e.message.clone()) {
                         Ok(()) => e,
