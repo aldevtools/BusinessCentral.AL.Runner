@@ -1,7 +1,7 @@
 TenantMediaEmptyId => {
     id: "tenant-media-empty-id",
     assumed: "A statement Insert(false) stores the null GUID on a fresh unfiltered description-only Tenant Media row independently of caller depth, including helpers and table events.",
-    tests: "DirectTenantMediaInsertKeepsExplicitZeroGuid covers one direct write. All null-key inserts stay flagged pending the pin of corpus PR 2343. For Record_CalcFields_NullMediaIdSubscriber_ContentEmpty only the write is served here. The subsequent CalcFields on the stored row still refuses.",
+    tests: "DirectTenantMediaInsertKeepsExplicitZeroGuid covers one direct write. All null-key inserts stay flagged pending the pin of corpus PR 2343. For Record_CalcFields_NullMediaIdSubscriber_ContentEmpty this entry covers only the write; the content read is tenant-media-empty-content.",
     probe: "Check readback after helper, page, codeunit and table event writes, across Commit and after guarded rollback.",
     awaiting: Awaiting {
         issues: &[10902],
