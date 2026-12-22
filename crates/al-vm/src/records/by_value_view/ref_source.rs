@@ -9,7 +9,7 @@
 //! RecordRef parameter) is no copy of the record: it shares the record state (`recordref_variant::own_copy`) and so the
 //! grant; cells `EventStep_RefAssign`, `EventStep_RefThroughVariant` and `EventStep_RefTableParameter` measure it. A step gets it only by a row of
 //! [`RefStep`], and each row names the cell of corpus PR 2040 that measures that source or step. The mark of the copy
-//! stays main's (`BY_VALUE_VIEW`, `BY_VALUE_EVENT_READS`): every other reader of the mark answers as on main.
+//! stays main's (`BY_VALUE_VIEW`): every other reader of the mark answers as on main.
 
 use super::*;
 use al_builtins::value::ByValueRefSource;
@@ -57,7 +57,7 @@ pub(crate) enum RefStep<'a> {
 /// for the record `rec` of a RecordRef, whose mark is `why`: the copy has the grant and main's mark of a by-value copy.
 pub(super) fn served_member(rec: &RecordState, why: &str, kind: &str, method: &str, blob_field: bool) -> bool {
     rec.by_value_ref_source.0
-        && (why == BY_VALUE_VIEW || why == BY_VALUE_EVENT_READS)
+        && (why == BY_VALUE_VIEW)
         && match kind {
             "RecordRef" => method == "KeyIndex",
             "FieldRef" => method == "CalcField" && blob_field,
