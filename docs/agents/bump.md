@@ -3,15 +3,14 @@
 Moved out of `brief.md`. Read it when you bump the corpus or change a generated file.
 
 - **A probe that passed on real BC is enough to implement and merge.** When a probe
-  sits on the corpus branch `al-runtime-rs-staging` (or a writer branch) and passed
-  on real BC (the local BC 29 container or the corpus CI), implement against it and
-  cite the staging file. The branch may merge into `main` before the corpus bump;
+  sits on a writer branch with an open corpus pull request and passed on real BC (a small
+  standalone app on the local BC container, or the corpus CI), implement against it and
+  cite that file. The branch may merge into `main` before the corpus bump;
   the bump then turns the cited behavior into a ratcheted corpus case. Do not wait.
 - **Corpus branches.** The `corpus` submodule pins a commit of the corpus default
-  branch `master` (since 2026-10-19; before that the side branch `al-runtime-rs`).
-  Probes land on `master` only through a bump pull request from `al-runtime-rs-staging`
-  (`docs/agents/corpus-writer.md`, "How a bump lands on master"). Never push to either
-  branch yourself.
+  branch `master`. Probes land on `master` only through a pull request
+  (`docs/agents/corpus-writer.md`, "How a bump lands on master"). Never push to it
+  yourself.
 - **A corpus bump shrinks `docs/probes-needed.md`.** Whoever bumps the corpus
   deletes every row the new cases pin, and reports the table row count before
   and after.
