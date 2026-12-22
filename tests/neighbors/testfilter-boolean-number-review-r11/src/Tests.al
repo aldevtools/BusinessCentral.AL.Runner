@@ -184,6 +184,34 @@ codeunit 51790 "R11 Tests"
     end;
 
     [Test]
+    procedure List_ByCopy()
+    var
+        R: Record "R11 Line";
+        L: TestPage "R11 List";
+    begin
+        R.Id := 2;
+        R.Flag := true;
+        R.Insert();
+        L.OpenView();
+        L.ByCopy.Invoke();
+        Error('OBS %1', L.Filter.GetFilter(Flag));
+    end;
+
+    [Test]
+    procedure Kind_ByView()
+    var
+        R: Record "R11 Kind";
+        L: TestPage "R11 Kind List";
+    begin
+        R.Kind := R.Kind::Order;
+        R.Insert();
+        L.OpenView();
+        L.ByView.Invoke();
+        Error('OBS %1', L.Filter.GetFilter(Kind));
+    end;
+
+    // From here on main refuses (an Option field filtered by a value): the rows the head serves first, then the ones it refuses too.
+    [Test]
     procedure Kind_ByRange()
     var
         R: Record "R11 Kind";
@@ -193,6 +221,47 @@ codeunit 51790 "R11 Tests"
         R.Insert();
         L.OpenView();
         L.ByRange.Invoke();
+        Error('OBS %1', L.Filter.GetFilter(Kind));
+    end;
+
+    [Test]
+    procedure Kind_ByCopyFilters()
+    var
+        R: Record "R11 Kind";
+        L: TestPage "R11 Kind List";
+    begin
+        R.Kind := R.Kind::Order;
+        R.Insert();
+        L.OpenView();
+        L.ByCopyFilters.Invoke();
+        Error('OBS %1', L.Filter.GetFilter(Kind));
+    end;
+
+    [Test]
+    procedure Kind_ByRecFilterThenRange()
+    var
+        R: Record "R11 Kind";
+        L: TestPage "R11 Kind List";
+    begin
+        R.Kind := R.Kind::Order;
+        R.Insert();
+        L.OpenView();
+        L.ByRecFilterThenRange.Invoke();
+        Error('OBS %1', L.Filter.GetFilter(Kind));
+    end;
+
+    [Test]
+    procedure Kind_HandedRange()
+    var
+        R: Record "R11 Kind";
+        L: TestPage "R11 Kind List";
+        P: Page "R11 Kind List";
+    begin
+        R.Kind := R.Kind::Order;
+        R.Insert();
+        R.SetRange(Kind, R.Kind::Order);
+        L.Trap();
+        Page.Run(Page::"R11 Kind List", R);
         Error('OBS %1', L.Filter.GetFilter(Kind));
     end;
 
@@ -223,33 +292,6 @@ codeunit 51790 "R11 Tests"
     end;
 
     [Test]
-    procedure List_ByCopy()
-    var
-        R: Record "R11 Line";
-        L: TestPage "R11 List";
-    begin
-        R.Id := 2;
-        R.Flag := true;
-        R.Insert();
-        L.OpenView();
-        L.ByCopy.Invoke();
-        Error('OBS %1', L.Filter.GetFilter(Flag));
-    end;
-
-    [Test]
-    procedure Kind_ByView()
-    var
-        R: Record "R11 Kind";
-        L: TestPage "R11 Kind List";
-    begin
-        R.Kind := R.Kind::Order;
-        R.Insert();
-        L.OpenView();
-        L.ByView.Invoke();
-        Error('OBS %1', L.Filter.GetFilter(Kind));
-    end;
-
-    [Test]
     procedure Kind_ByCopy()
     var
         R: Record "R11 Kind";
@@ -276,19 +318,6 @@ codeunit 51790 "R11 Tests"
     end;
 
     [Test]
-    procedure Kind_ByCopyFilters()
-    var
-        R: Record "R11 Kind";
-        L: TestPage "R11 Kind List";
-    begin
-        R.Kind := R.Kind::Order;
-        R.Insert();
-        L.OpenView();
-        L.ByCopyFilters.Invoke();
-        Error('OBS %1', L.Filter.GetFilter(Kind));
-    end;
-
-    [Test]
     procedure Kind_ByRecordRefRecFilter()
     var
         R: Record "R11 Kind";
@@ -298,34 +327,6 @@ codeunit 51790 "R11 Tests"
         R.Insert();
         L.OpenView();
         L.ByRecordRefRecFilter.Invoke();
-        Error('OBS %1', L.Filter.GetFilter(Kind));
-    end;
-
-    [Test]
-    procedure Kind_ByRecFilterThenRange()
-    var
-        R: Record "R11 Kind";
-        L: TestPage "R11 Kind List";
-    begin
-        R.Kind := R.Kind::Order;
-        R.Insert();
-        L.OpenView();
-        L.ByRecFilterThenRange.Invoke();
-        Error('OBS %1', L.Filter.GetFilter(Kind));
-    end;
-
-    [Test]
-    procedure Kind_HandedRange()
-    var
-        R: Record "R11 Kind";
-        L: TestPage "R11 Kind List";
-        P: Page "R11 Kind List";
-    begin
-        R.Kind := R.Kind::Order;
-        R.Insert();
-        R.SetRange(Kind, R.Kind::Order);
-        L.Trap();
-        Page.Run(Page::"R11 Kind List", R);
         Error('OBS %1', L.Filter.GetFilter(Kind));
     end;
 
