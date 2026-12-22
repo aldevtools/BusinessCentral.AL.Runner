@@ -76,7 +76,10 @@ const SHARED_START: [Phase; 2] = [Phase::Install, Phase::CompanyOpen];
 #[test]
 fn dotnet_of_a_dependency_app_in_the_shared_start_is_no_tests_state() {
     for phase in SHARED_START {
-        assert!(!noted("", "CallDotNet", phase), "Microsoft's start code made every codeunit a .NET one");
+        assert!(
+            !noted("", "CallDotNet", phase),
+            "Microsoft's start code made every codeunit a .NET one"
+        );
     }
 }
 
@@ -105,7 +108,10 @@ const ASKED: &str = "dotnet { assembly(\"mscorlib\") { type(\"System.UriBuilder\
 #[test]
 fn dotnet_of_the_trigger_setup_ask_of_a_tests_write_counts_only_for_workspace_code() {
     const WRITE: &str = "codeunit 50120 Sub { procedure Write() var R: Record Row; begin R.Insert(); end; }";
-    assert!(!traced(ASKED, WRITE, "Sub", "Write", Phase::Test), "every first write made its codeunit a .NET one");
+    assert!(
+        !traced(ASKED, WRITE, "Sub", "Write", Phase::Test),
+        "every first write made its codeunit a .NET one"
+    );
     let ws_answers = "dotnet { assembly(\"mscorlib\") { type(\"System.Version\"; \"Version\") { } } }
         codeunit 50120 Sub {
             [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Global Triggers\", 'GetDatabaseTableTriggerSetup', '', false, false)]
@@ -114,5 +120,8 @@ fn dotnet_of_the_trigger_setup_ask_of_a_tests_write_counts_only_for_workspace_co
         }";
     // The dependency answers nothing here: without a .NET host its call would end the ask before the workspace's one.
     let table = "table 50111 Row { fields { field(1; Id; Integer) { } } }";
-    assert!(traced(table, ws_answers, "Sub", "Write", Phase::Test), "a workspace subscriber answered the ask");
+    assert!(
+        traced(table, ws_answers, "Sub", "Write", Phase::Test),
+        "a workspace subscriber answered the ask"
+    );
 }

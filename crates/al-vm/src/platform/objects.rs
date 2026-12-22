@@ -1018,7 +1018,11 @@ mod tests {
     #[test]
     fn every_served_column_of_all_obj_has_a_fact() {
         let apps = [al_ir::AppInfo::default()];
-        for kind in [al_ir::ObjKind::Table, al_ir::ObjKind::Codeunit, al_ir::ObjKind::TableExtension] {
+        for kind in [
+            al_ir::ObjKind::Table,
+            al_ir::ObjKind::Codeunit,
+            al_ir::ObjKind::TableExtension,
+        ] {
             let o = ObjectHead {
                 kind,
                 id: Some(50000),
@@ -1029,7 +1033,10 @@ mod tests {
                 assert!(all_obj_value(&apps, &o, col).is_some(), "AllObj column {col}");
             }
             for col in served(ALL_OBJ_WITH_CAPTION) {
-                assert!(caption_column(&apps, &o, col).is_some(), "AllObjWithCaption column {col}");
+                assert!(
+                    caption_column(&apps, &o, col).is_some(),
+                    "AllObjWithCaption column {col}"
+                );
             }
             let (all_obj, with_caption) = listed_facts(&apps, &o).expect("a listed object");
             assert_eq!(all_obj.matches(';').count(), served(ALL_OBJ).count());

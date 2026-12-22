@@ -99,18 +99,12 @@ fn edit(dir: &Path, file: &str, from: &str, to: &str) {
 }
 
 fn alrunner(args: &[&str]) -> Output {
-    alrunner_env(args, &[])
-}
-
-/// [`alrunner`] with the environment variables `env`.
-fn alrunner_env(args: &[&str], env: &[(&str, &str)]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_al-runner"))
         .env("AL_CHECK_THREADS", "2")
         .env("AL_LOWER_THREADS", "2")
         .env("AL_TEST_THREADS", "2")
         .env("ALRUNNER_NO_PATH_NOTE", "1")
         .env("NO_COLOR", "1")
-        .envs(env.iter().copied())
         .args(args)
         .output()
         .expect("run al-runner")
@@ -134,10 +128,6 @@ fn s(p: &Path) -> String {
 
 /// A text run of the app in `dir` with `--affected` and the store in `dir`.
 fn run(dir: &Path, extra: &[&str]) -> Output {
-    run_env(dir, extra, &[])
-}
-
-fn run_env(dir: &Path, extra: &[&str], env: &[(&str, &str)]) -> Output {
     let app = s(&dir.join("app"));
     let store = s(&dir.join("store.json.gz"));
     let mut args = vec![
@@ -150,18 +140,14 @@ fn run_env(dir: &Path, extra: &[&str], env: &[(&str, &str)]) -> Output {
         store.as_str(),
     ];
     args.extend_from_slice(extra);
-    alrunner_env(&args, env)
+    alrunner(&args)
 }
 
 /// The `--output-json` document of [`run`].
 fn json_run(dir: &Path, extra: &[&str]) -> (Value, Output) {
-    json_run_env(dir, extra, &[])
-}
-
-fn json_run_env(dir: &Path, extra: &[&str], env: &[(&str, &str)]) -> (Value, Output) {
     let mut args = vec!["--output-json"];
     args.extend_from_slice(extra);
-    let o = run_env(dir, &args, env);
+    let o = run(dir, &args);
     let doc: Value = serde_json::from_slice(&o.stdout).unwrap_or_else(|e| panic!("{e}: {}", text(&o)));
     (doc, o)
 }
@@ -737,16 +723,16 @@ fn status(doc: &Value, method: &str) -> String {
 }
 
 /// Runs, changes the value the writer writes, runs again: the documents of both runs.
-fn runs_around_a_changed_writer(dir: &Path, extra: &[&str], env: &[(&str, &str)]) -> (Value, Value) {
-    let (doc, _) = json_run_env(dir, extra, env);
+fn runs_around_a_changed_writer(dir: &Path, extra: &[&str]) -> (Value, Value) {
+    let (doc, _) = json_run(dir, extra);
     edit(dir, "RowWriter.Codeunit.al", "'one'", "'two'");
-    let (doc2, _) = json_run_env(dir, extra, env);
+    let (doc2, _) = json_run(dir, extra);
     (doc, doc2)
 }
 
 /// Changes the value the writer writes, and expects the reader of the row to run and pass in both runs.
-fn a_changed_writer_runs_the_reader(dir: &Path, extra: &[&str], env: &[(&str, &str)]) -> Value {
-    let (doc, doc2) = runs_around_a_changed_writer(dir, extra, env);
+fn a_changed_writer_runs_the_reader(dir: &Path, extra: &[&str]) -> Value {
+    let (doc, doc2) = runs_around_a_changed_writer(dir, extra);
     assert_eq!(status(&doc, "SeesTheRow"), "pass", "{doc:#}");
     assert_eq!(status(&doc2, "SeesTheRow"), "pass", "{doc:#}\n{doc2:#}");
     doc2
@@ -770,8 +756,13 @@ fn a_changed_codeunit_a_test_enters_runs_that_test_for_the_platform_row_it_write
 "#,
     );
     // The reader is the writer's caller here: it reads what it wrote.
-    edit(&dir, "TestsRow.Codeunit.al", "    begin\n", "        W: Codeunit \"Row Writer\";\n    begin\n        W.Write();\n");
-    let doc = a_changed_writer_runs_the_reader(&dir, &[], &[]);
+    edit(
+        &dir,
+        "TestsRow.Codeunit.al",
+        "    begin\n",
+        "        W: Codeunit \"Row Writer\";\n    begin\n        W.Write();\n",
+    );
+    let doc = a_changed_writer_runs_the_reader(&dir, &[]);
     assert_eq!(doc["selection"]["forcedFull"], false, "{doc:#}");
 }
 
@@ -779,8 +770,57 @@ fn a_changed_codeunit_a_test_enters_runs_that_test_for_the_platform_row_it_write
 fn a_changed_helper_of_install_code_runs_the_readers_of_the_platform_row_it_writes() {
     let dir = row_app("row_install", INSTALL_WAY);
     // Without a dependency app the install code runs in each test's session, and the reader entered the writer.
-    let doc = a_changed_writer_runs_the_reader(&dir, &[], &[]);
+    let doc = a_changed_writer_runs_the_reader(&dir, &[]);
     assert_eq!(doc["selection"]["forcedFull"], false, "{doc:#}");
+}
+
+/// A dependency app with install code: with one the install baseline runs, and the workspace's install code with it,
+/// once before every test.
+const DEP_APP_JSON: &str = r#"{
+  "id": "5a1f0c3e-0000-4000-8000-00000000d001",
+  "name": "Affected Dependency",
+  "publisher": "AL Runner Tests",
+  "version": "1.0.0.0",
+  "idRanges": [{ "from": 50150, "to": 50159 }]
+}"#;
+
+const DEP_INSTALL: &str = r#"codeunit 50150 "Dep Install"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    begin
+    end;
+}
+"#;
+
+#[test]
+fn a_changed_helper_of_install_code_the_baseline_runs_is_a_full_run() {
+    let dir = row_app("row_baseline", INSTALL_WAY);
+    let dep = dir.join("dep");
+    std::fs::create_dir_all(&dep).unwrap();
+    std::fs::write(dep.join("app.json"), DEP_APP_JSON).unwrap();
+    std::fs::write(dep.join("Install.Codeunit.al"), DEP_INSTALL).unwrap();
+    edit(
+        &dir,
+        "app.json",
+        r#""dependencies": []"#,
+        r#""dependencies": [{ "id": "5a1f0c3e-0000-4000-8000-00000000d001", "name": "Affected Dependency", "publisher": "AL Runner Tests", "version": "1.0.0.0" }]"#,
+    );
+    edit(
+        &dir,
+        "TestsRow.Codeunit.al",
+        "if L.IsEmpty() then Error('no row');",
+        "L.Get(1);\n        if L.Description <> 'one' then Error(L.Description);",
+    );
+    // The reader enters no changed object, and the other tests read no table: only the baseline's trace reaches the
+    // helper, so without it the run would keep the reader's pass.
+    let (doc, doc2) = runs_around_a_changed_writer(&dir, &["--dep", &s(&dep)]);
+    assert_eq!(status(&doc, "SeesTheRow"), "pass", "{doc:#}");
+    assert_eq!(status(&doc2, "SeesTheRow"), "fail", "{doc2:#}");
+    assert_eq!(
+        doc2["selection"]["reason"], "the install baseline reaches a change",
+        "{doc2:#}"
+    );
 }
 
 #[test]
@@ -801,9 +841,13 @@ fn a_reader_refused_for_a_company_open_subscriber_runs_again_after_a_changed_hel
     );
     // A subscriber of the company open that writes the database is refused (not pinned), so the reader is not run, and
     // a codeunit with a test that was not run runs again in every narrowed run.
-    let (doc, doc2) = runs_around_a_changed_writer(&dir, &[], &[]);
+    let (doc, doc2) = runs_around_a_changed_writer(&dir, &[]);
     for d in [&doc, &doc2] {
-        let t = d["tests"].as_array().unwrap().iter().find(|t| t["method"] == "SeesTheRow");
+        let t = d["tests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["method"] == "SeesTheRow");
         let message = t.and_then(|t| t["message"].as_str()).unwrap_or_default();
         assert!(message.starts_with("NotRun: "), "{doc:#}\n{doc2:#}");
     }

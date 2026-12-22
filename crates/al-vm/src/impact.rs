@@ -46,7 +46,7 @@ pub struct Touches {
     pub routines: HashSet<(usize, usize)>,
     /// Tables read without a record operation on them: a FlowField's source table, a query's data items, a TableRelation
     /// check, the caption of a list (`Session::note_indirect_read`). For the discovery pass of the `bccontainerhelper`
-    /// driver (al-testrun `Scratch::read_tables`); not part of the impact index: `is_empty` and the keys leave it out.
+    /// driver (al-testrun `Scratch::read_tables`), and a table key of the impact index; `is_empty` leaves it out.
     pub indirect_reads: HashSet<u32>,
 }
 
@@ -166,9 +166,13 @@ impl crate::Session {
             return;
         }
         let program = &self.engine.program;
-        let started = (self.opening_company || self.in_install_scope()).then_some(0).or(self.events.db_setup_ask);
+        let started = (self.opening_company || self.in_install_scope())
+            .then_some(0)
+            .or(self.events.db_setup_ask);
         if let Some(from) = started
-            && self.frames[from..].iter().all(|&o| program.apps[program.objects[o].app as usize].dependency)
+            && self.frames[from..]
+                .iter()
+                .all(|&o| program.apps[program.objects[o].app as usize].dependency)
         {
             return;
         }

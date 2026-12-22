@@ -95,15 +95,17 @@ impl Session {
     ) -> Result<Value, Signal> {
         let (on, inst) = (receiver.clone(), running.clone());
         let outer_fresh = std::mem::replace(&mut self.report.fresh_receiver, fresh);
+        let builtin =
+            |s: &mut Self| s.runner_logged_report_call((id, args), |s| s.report_builtin(id, receiver, args, running));
         let r = if !ENTRIES.contains(&id) {
-            self.report_builtin(id, receiver, args, running)
+            builtin(self)
         } else {
             let admission = Admission {
                 pending: self.excel_sheets_admits(id, args),
                 claimed: None,
             };
             let outer = std::mem::replace(&mut self.report.excel_sheets, admission);
-            let r = self.report_builtin(id, receiver, args, running);
+            let r = builtin(self);
             self.report.excel_sheets = outer;
             r
         };

@@ -268,7 +268,11 @@ fn a_codeunit_that_reached_dotnet_runs_in_every_narrowed_run() {
     assert_eq!((s.full.clone(), ran(&s)), (None, vec![60001]), "no change");
     set_hash(&mut now, 50000, "c0'");
     let s = select(&stored, &now);
-    assert_eq!((s.full.clone(), ran(&s)), (None, vec![60000, 60001]), "a change it does not reach");
+    assert_eq!(
+        (s.full.clone(), ran(&s)),
+        (None, vec![60000, 60001]),
+        "a change it does not reach"
+    );
 }
 
 /// Its old record says nothing of .NET, and nothing it entered or touched changed: its own code did.

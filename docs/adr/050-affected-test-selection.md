@@ -101,8 +101,12 @@ from v2, where the command line needs `--watch`.
      extension the codeunit used (`enum`);
    - a changed object holds an event subscriber (added, removed or changed) to an event the codeunit raised (trace
      key `event`); a `Global Triggers` subscriber selects every codeunit that wrote any table;
-   - the codeunit read a metadata virtual table (AllObj, Field, Key, the metadata tables of ADR-019) and any object
-     changed;
+   - the codeunit read a platform table (supervisor, 2026-12-22) whose rows a change can alter. A stored platform
+     table does not count: AL code writes its rows, and the other rules select the code that writes them. AllObj and
+     AllObjWithCaption count when the row facts of a changed object differ. Another virtual table counts when an object
+     of a kind its rows are made from changed (`al_builtins::platform::ROW_KINDS`: Field, Key; Feature Key, Integer
+     and Date are made from no object); a virtual table without an entry counts on any change. All Profile is derived
+     from the apps and counts like a virtual table. A change the install baseline reaches is a full run (decision 6);
    - the codeunit is new, was not recorded, or its last run ended in a time limit, a panic, a cancel or a refusal;
    - with `includeFailing`, a test of it did not pass last time.
    - a test of it reached .NET in the stored run.
@@ -128,7 +132,8 @@ from v2, where the command line needs `--watch`.
    - `app.json`, defines, `--country`, `--bc-version`, isolation or any run option in the key changed;
    - a dependency app changed (see decision 7);
    - an object was added or removed, except a new test codeunit (it just runs);
-   - an install codeunit or an "Extension Triggers" subscriber changed (the install baseline, ADR-046);
+   - an install codeunit or an "Extension Triggers" subscriber changed, or the install baseline entered a changed
+     object or used what it changed (the install baseline, ADR-046);
    - a changed object of a kind the trace does not cover: interface, permission set, query, xmlport, profile,
      report layout, control add-in, entitlement, and anything else not listed in decision 4;
    - the compile failed (nothing runs; the stored result is kept).
