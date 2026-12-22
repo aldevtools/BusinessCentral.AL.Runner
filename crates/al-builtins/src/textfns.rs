@@ -301,7 +301,7 @@ fn last_index_of(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NRe
     let len = if ascii { st.len() } else { u16s(&st).len() };
     // On an empty text a start index of 0 or 1 finds nothing, and the empty text at 1
     // (corpus:"LT TxA Search 1"/LastIndexOf_StartIndex_Empty: `E.LastIndexOf('', 1) = 1`, `('a', 1) = 0`, `('a', 0) = 0`,
-    // no error), and `E.LastIndexOf('', 0)` is 1 too (corpus:"LT TxA Search 1"/PW_LastIndexOf_EmptyValue_StartZero PW_LastIndexOf_EmptyValue_StartZero).
+    // no error), and `E.LastIndexOf('', 0)` is 1 too (corpus:"LT TxA Search 1"/PW_LastIndexOf_EmptyValue_StartZero).
     if len == 0 && a.len() > 1 && matches!(int(a, 1)?, 0 | 1) {
         return Ok(Value::Integer(if sb.is_empty() { 1 } else { 0 }));
     }
@@ -1142,7 +1142,7 @@ fn tb_to_text(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResul
     let u = s.units();
     let (start, count) = (int(a, 0)?, int(a, 1)?);
     // A start of 0 reads from the first character: `ToText(0, 10)` of ten characters is all of them, `ToText(0, 0)` of an empty
-    // builder is empty (text/textbuilder-bigtext/TxCTextBuilderEdit.al:312-330, 365-380).
+    // builder is empty (corpus:"LT TxC TB ToText"/ToText_Overloads, corpus:"LT TxC TB ToText"/ToText_EmptyBuilder).
     let start = if start == 0 && (0..=u.len() as i64).contains(&count) {
         1
     } else {
@@ -1186,7 +1186,7 @@ fn tb_length(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResu
 }
 
 /// `Length(N)` cuts the text to N characters or extends it with NUL characters, and the capacity grows to hold it
-/// (corpus:"LT TxC TB Clear Len"/Length_Getter_Setter Length_Getter_Setter; corpus:"LT TxC TB MaxCap"/Length_Larger_Than_Capacity
+/// (corpus:"LT TxC TB Clear Len"/Length_Getter_Setter; corpus:"LT TxC TB MaxCap"/Length_Larger_Than_Capacity
 /// Length_Larger_Than_Capacity); above the largest capacity it overflows (corpus:"LT TxC TB Clear Len"/Length_Errors). A negative length,
 /// and the answer of the setter, are not pinned.
 fn tb_set_length(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {

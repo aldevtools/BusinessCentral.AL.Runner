@@ -1,8 +1,8 @@
 ByValueValidateRowSetTable => {
     id: "by-value-validate-row-set-table",
-    assumed: "A permanent table field OnValidate called by AL Validate passes Rec then xRec by value to a plain procedure of the same table instance. The copy keeps its fields and has the default view. For xRec in Integer validation this covers one group-zero Integer equality range on the validated field or first key field. Two ordered adjacent Code primary-key equality ranges cover xRec in Integer validation and Rec in Decimal validation. The same two ranges also cover xRec passed to a non-local procedure during validation of a non-key Code[10] or Code[20] field.",
-    tests: "Corpus PR 2298, recordref-fieldref/recordref/P92SetTable.al. The CodeValidate, TagValidate and SuccessiveCodeValidations cases hand xRec straight to GetTable and check the previous code, key and view after SetTable. The Integer and Decimal cases also check the copy before GetTable.",
-    probe: "RecordRef_SetTable_FilteredLoadedXRec_KeepsFieldsAndFreshView, the filtered new and initialized xRec cases, and the CodeValidateTwoRanges, RecTwoCodeRanges and XRecTwoCodeRanges cases in LT P92 SetTable. One Code range, group two and an open-ended filter remain outside this rule.",
+    assumed: "When the general Validate statement rule is unavailable, an AL test validates a normal Integer, Decimal or Code field on an unextended permanent table without table subscribers. Its OnValidate passes Rec and xRec in that order by value to a plain procedure on the same instance. Each copy keeps its field image with a fresh view. The input has the ascending primary key and Integer or Code equality ranges or lower bounds in the active group zero or two.",
+    tests: "Corpus PR 2298, recordref-fieldref/recordref/P92SetTable.al. The pair tests exercise both local and global callees, validated key and non-key fields, Code widths 1, 10, 30 and 50, zero to three ranges, nonadjacent key fields, a changed row outside the range, group two and open filters. The subscriber checks both images and their views after RecordRef.SetTable.",
+    probe: "RecordRef_SetTable_*_KeepsBothRows and the loaded, initialized and successive validation cases of LT P92 SetTable.",
     awaiting: Awaiting {
         issues: &[10867],
         cases: &[r#"corpus-pr2298:"LT P92 SetTable""#],

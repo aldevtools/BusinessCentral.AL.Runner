@@ -375,6 +375,32 @@ codeunit 50125 T3
         exit(Log.Take());
     end;
 
+    // The close list over the walker of corpus PR 2155, 49f798a02 (its Read calls ErrorIfAt first), no error armed.
+    procedure ErrWalkerCloseListClose(StartDayNo: Integer): Text
+    begin
+        exit(ErrWalkerClose(StartDayNo, ''));
+    end;
+
+    // The same with an error armed (not reached) before the open.
+    procedure ErrWalkerArmedCloseListClose(StartDayNo: Integer): Text
+    begin
+        exit(ErrWalkerClose(StartDayNo, 'R'));
+    end;
+
+    local procedure ErrWalkerClose(StartDayNo: Integer; Armed: Text): Text
+    var
+        List: TestPage "Wide Day Err Close List";
+        ErrWalker: Codeunit "Wide Day Err Walker";
+    begin
+        ErrWalker.SetDays(60, StartDayNo);
+        if Armed <> '' then
+            ErrWalker.SetErrorAt(Armed, 99);
+        List.OpenView();
+        ErrWalker.Take();
+        List.Close();
+        exit(ErrWalker.Take());
+    end;
+
     procedure CloseListClose(StartDayNo: Integer): Text
     var
         List: TestPage "Wide Day Close List";
@@ -503,7 +529,11 @@ fn built() -> Built {
         dependencies: vec![],
         files: vec![("split.al".into(), split_log)],
     };
-    let mut main = al_testkit::app(&format!("{SRC}{MORE}{}{split_list}", short_log_objects()));
+    let mut main = al_testkit::app(&format!(
+        "{SRC}{MORE}{}{split_list}{}",
+        short_log_objects(),
+        err_walker_objects()
+    ));
     main.dependencies = vec!["split".into()];
     Built::new(al_testkit::compile_apps(vec![split, main]))
 }
@@ -519,6 +549,68 @@ fn split_log_objects() -> (String, String) {
         .replace("Log: Codeunit \"Wide Day Log\"", "Log: Codeunit Split.\"Wide Day Log\"");
     assert!(list.contains("Split.\"Wide Day Log\""));
     (format!("namespace Split;\n\n{log}"), format!("\n{list}"))
+}
+
+/// The walker as corpus PR 2155 changed it (merged, not yet in the pin) (corpus:"TP FL Wide Day Walker", PnF06FindListMoves.al of corpus master 49f798a02, :7631): its Read calls
+/// ErrorIfAt first, it has the globals of SetNoRows, SetEffect and SetErrorAt, and the close list over it. Its own log and a
+/// `Take` stand in for the log the cells share.
+fn err_walker_objects() -> String {
+    let walker = object_of("codeunit 50111 \"Wide Day Walker\"")
+        .replace("50111 \"Wide Day Walker\"", "50130 \"Wide Day Err Walker\"")
+        .replace(
+            "        StartDayNo: Integer;\n",
+            "        StartDayNo: Integer;\n        NoRows: Boolean;\n        EffectKind: Integer;\n        ErrorTrigger: Text;\n        ErrorNth: Integer;\n        ErrorCalls: Integer;\n        ErrorKind: Integer;\n",
+        )
+        .replace(
+            "        Pos := Row.Day;\n        Log.Add('R'",
+            "        ErrorIfAt('R', DayNo(Row.Day));\n        Pos := Row.Day;\n        Log.Add('R'",
+        );
+    assert!(walker.contains("ErrorKind: Integer;") && walker.contains("ErrorIfAt('R'"));
+    let list = &MORE[MORE.find("page 50119 \"Wide Day Close List\"").expect("close list")..];
+    let list = &list[..list.find("\n}\n").expect("close list") + 3];
+    let list = list
+        .replace("50119 \"Wide Day Close List\"", "50131 \"Wide Day Err Close List\"")
+        .replace("Codeunit \"Wide Day Walker\"", "Codeunit \"Wide Day Err Walker\"");
+    let walker = walker.trim_end().trim_end_matches('}').to_string()
+        + r#"
+    procedure Take(): Text
+    begin
+        exit(Log.Take());
+    end;
+
+    procedure SetErrorAt(NewErrorTrigger: Text; NewErrorNth: Integer)
+    begin
+        ErrorTrigger := NewErrorTrigger;
+        ErrorNth := NewErrorNth;
+        ErrorCalls := 0;
+        ErrorKind := 0;
+    end;
+
+    procedure ErrorIfAt(Which: Text; Day: Integer)
+    var
+        Row: Record "Wide Day Err Row";
+    begin
+        if Which <> ErrorTrigger then
+            exit;
+        ErrorCalls += 1;
+        if ErrorCalls <> ErrorNth then
+            exit;
+        ErrorTrigger := '';
+        Row.Init();
+        Row.Id := 7;
+        case ErrorKind of
+            12:
+                Row.TestField(Name);
+            14:
+                Row.FieldError(Name, 'is wrong');
+        end;
+        Error('WD %1 error on day %2', Which, Day);
+    end;
+}
+"#;
+    format!(
+        "\ntable 50132 \"Wide Day Err Row\"\n{{\n    fields\n    {{\n        field(1; Id; Integer) {{ }}\n        field(2; Name; Text[30]) {{ }}\n    }}\n\n    keys\n    {{\n        key(PK; Id) {{ Clustered = true; }}\n    }}\n}}\n\n{walker}\n{list}"
+    )
 }
 
 /// The object of `SRC` that starts with `head`, to its closing brace.
@@ -711,5 +803,26 @@ fn a_page_log_apart_from_the_walkers_keeps_mains_close() {
     let mut b = built();
     assumptions::clear_hits();
     assert_eq!(on_day(&mut b, "SplitCloseListClose", 30), "|Q;C;");
+    assert!(!assumptions::take_hits().contains(&Assumption::ListCloseReadsCursorRowAfterOpen));
+}
+
+// The walker of corpus PR 2155 (49f798a02) differs from the cells' walker of corpus PR 2046 by ErrorIfAt and its globals, and with no error
+// armed (SetDays ends it) its Read reads what the old one did: Close reads the cursor row before the close triggers
+// (corpus:"LT PnF Find List Moves"/WD_DayCloseList_NoMove_Close, PnF06FindListMoves.al of 49f798a02 :3275, `R30;Q;C;`).
+#[test]
+fn close_reads_the_cursor_row_over_the_walker_with_error_arming() {
+    let mut b = built();
+    assumptions::clear_hits();
+    assert_eq!(on_day(&mut b, "ErrWalkerCloseListClose", 30), "R30;Q;C;");
+    assert!(assumptions::take_hits().contains(&Assumption::ListCloseReadsCursorRowAfterOpen));
+}
+
+// Any error armed with SetErrorAt (here n = 99, which the close read would only count) keeps main's answer: no armed cell is
+// measured (open cell for a probe writer), Close keeps reading nothing as on main.
+#[test]
+fn an_armed_walker_keeps_mains_close() {
+    let mut b = built();
+    assumptions::clear_hits();
+    assert_eq!(on_day(&mut b, "ErrWalkerArmedCloseListClose", 30), "Q;C;");
     assert!(!assumptions::take_hits().contains(&Assumption::ListCloseReadsCursorRowAfterOpen));
 }

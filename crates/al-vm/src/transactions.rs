@@ -10,7 +10,9 @@
 //! Entry points: `TxModel`, `CommitBehavior`, `codeunit_run`, `commit_transaction` (every commit and
 //! what it ends).
 
-use crate::consistent_marks::{ArgRecord, MarkerUses, RunArg, RunEnd, RunStart};
+use crate::caught_errors::TrappedBy;
+use crate::consistent_marks::{ArgRecord, DropCells, MarkerUses, RunArg, RunEnd, RunStart};
+use crate::storage_checkpoint::NotKept;
 use crate::{AlError, Session, Signal};
 use al_builtins::builtin_id::ids;
 use al_builtins::native::unsupported;
@@ -232,6 +234,25 @@ impl Session {
         if self.tx.commit_behavior == CommitBehavior::Ignore {
             return Ok(());
         }
+        // A Commit that raises is a step no cell of corpus PRs 2260 and 2286 has beside a draw: a used TryFunction can catch
+        // its error and the test passes (pull request 10827, review round 2), so it is noted however it raised.
+        if let Err(e) = self.commit_raises() {
+            self.runner_log_other_step(NotKept::CommitRaised);
+            return Err(e);
+        }
+        self.commit_as(crate::CommitBy::Statement);
+        // A Commit puts LockTimeout back on (corpus:"LT PnB WriteTx Guid"/LastUsedRowVersion_AndLockTimeout
+        // `lockTimeoutAfterCommit`). The timeout duration is not pinned.
+        self.tx.lock_timeout = true;
+        // The next transaction has not started (see `TxState::phase`).
+        self.tx.phase = TxPhase::Fresh;
+        self.keep_type_at_commit();
+        self.moment_after_commit();
+        Ok(())
+    }
+
+    /// The errors of a `Commit()` outside a `[CommitBehavior(Ignore)]` scope, in BC's order ([`Self::commit_builtin`]).
+    fn commit_raises(&mut self) -> Result<(), Signal> {
         if self.tx_model == TxModel::AutoRollback {
             return Err(commit_under_auto_rollback());
         }
@@ -248,18 +269,10 @@ impl Session {
         }
         // A deferred duplicate-key Insert comes out here (corpus:"Probe Record Texts":
         // Record_Insert_DuplicateKey_WithoutBlobField_IsDeferred_...: "raised by Commit").
-        if let Some(d) = self.tx.open.deferred_insert.take() {
-            return Err(Signal::Error(Box::new(d.error)));
+        match self.tx.open.deferred_insert.take() {
+            Some(d) => Err(Signal::Error(Box::new(d.error))),
+            None => Ok(()),
         }
-        self.commit_as(crate::CommitBy::Statement);
-        // A Commit puts LockTimeout back on (corpus:"LT PnB WriteTx Guid"/LastUsedRowVersion_AndLockTimeout
-        // `lockTimeoutAfterCommit`). The timeout duration is not pinned.
-        self.tx.lock_timeout = true;
-        // The next transaction has not started (see `TxState::phase`).
-        self.tx.phase = TxPhase::Fresh;
-        self.keep_type_at_commit();
-        self.moment_after_commit();
-        Ok(())
     }
 
     /// The table of a duplicate-key `Insert` whose error is still deferred: the next access to the table or a `Commit`
@@ -596,6 +609,7 @@ impl Session {
         args: &[Value],
         guarded: bool,
     ) -> Result<Value, Signal> {
+        self.runner_log_run();
         if let Some(tally) = self.pages.action_tally.as_mut() {
             tally.note_codeunit_run();
         }
@@ -776,6 +790,8 @@ impl Session {
         // corpus:"Test Codeunit Run Contracts"/Codeunit_Run_SetsErrorTextOnFailure).
         self.note_sequence_tx_run(true, on_run.is_none());
         let Some(on_run) = on_run else {
+            // No cell of `runner_rollback::statements_kept` runs a codeunit without an OnRun.
+            self.runner_log_other_step(NotKept::RunWithoutOnRun);
             return Ok(if guarded { Value::Boolean(true) } else { Value::Null });
         };
 
@@ -802,6 +818,7 @@ impl Session {
                 .iter()
                 .any(|(k, v)| k.eq_ignore_ascii_case("Subtype") && v.trim().eq_ignore_ascii_case("TestRunner"));
         if runner {
+            self.runner_log_other_step(NotKept::TestRunnerRun);
             self.enter_test_runner(object, inst.clone());
         }
         let caller_frame = self.frames.len();
@@ -828,6 +845,7 @@ impl Session {
                 arg: run_arg,
                 arg_record: arg_record.as_ref(),
                 marks_dropped_inside: body.as_ref().is_some_and(|b| b.marks_dropped_inside),
+                drop_cells: body.as_ref().map_or(DropCells::No, |b| b.drop_cells),
                 runs_inside: body.as_ref().is_some_and(|b| b.runs_inside),
                 marker_uses: body.as_ref().map_or(MarkerUses::NONE, |b| b.marker_uses),
                 microsoft_code_only: body.as_ref().is_some_and(|b| b.microsoft_code_only),
@@ -859,9 +877,10 @@ impl Session {
                     let mut e = Box::new(d.error);
                     self.add_top_frame(&mut e);
                     if self.pages.bg_worker.is_none() {
-                        self.rollback_failed_run();
+                        self.rollback_failed_commit();
                     }
-                    self.catch_error(*e)?;
+                    // No cell of `runner_rollback::statements_kept` has a run that fails at its commit.
+                    self.catch_error(*e, TrappedBy::FailedCommit)?;
                     if let Some(c) = caller_rec.take() {
                     c.restore();
                 }
@@ -901,7 +920,7 @@ impl Session {
                 if self.pages.bg_worker.is_none() {
                     self.guarded_run_rollback(&e, body)?;
                 }
-                self.catch_error(*e)?;
+                self.catch_error(*e, TrappedBy::GuardedRun)?;
                 if let Some(c) = caller_rec.take() {
                     c.restore();
                 }
@@ -954,6 +973,24 @@ impl Session {
         r
     }
 
+    /// The transaction of an isolated event's subscriber that raised is gone with its writes (corpus
+    /// al-language/codeunits/TestIsolatedEventSubscriberError.al:47, asserted :56), and so are its writes of demo tables
+    /// (al-runner issue 9277). The store and the demo rows are put back as `before` holds them, not rolled back to the last
+    /// commit: the event is isolated only when nothing is pending (`dispatch.rs`).
+    ///
+    /// This end does not pass [`Session::note_tx_end`]: it tells only the record events (al-runner issue 10894 part 3), so
+    /// `tx_log` and `settle_tx_changes` see what they saw before. It is the one transaction end outside that owner, the gap
+    /// ADR-087 names as risk 2 ("an effect that does not reach the log"); moving it there belongs to ADR-087.
+    pub(crate) fn undo_isolated_subscriber(
+        &mut self,
+        before: (al_data::memory::MemStore, crate::records::demo_written::DemoWritten),
+        phase: TxPhase,
+    ) {
+        (self.store, self.demo_written) = before;
+        self.tx.phase = phase;
+        self.cap_tx_end(crate::TxEndOp::Rollback, Some(crate::TxEndBy::IsolatedSubscriber));
+    }
+
     /// Makes every change so far durable (and a Truncate of this transaction final).
     pub fn commit_transaction(&mut self) {
         self.note_commit_for_version_entries();
@@ -961,6 +998,7 @@ impl Session {
         self.note_commit_for_query_cache();
         self.guarded_body_commit();
         self.send_pending_inserts();
+        self.send_queues_at_commit();
         al_data::Store::commit(&mut self.store);
         self.crm_committed();
         self.commits += 1;

@@ -5,7 +5,7 @@
 //! `exec_block_captured`, which tells this module when a statement started and when it ended.
 //!
 //! * **Values** (`CaptureConfig::values`). After each statement of a routine that ends without an error, every local of
-//!   the routine is rendered and compared with what was last seen of it. A local that changed gets a record with the
+//!   the routine is rendered and compared with what was last seen of it (`Seen`). A local that changed gets a record with the
 //!   value and the id of the statement (the position id of its `Stmt::Pos`, the id `coverage` uses). A local that the
 //!   statement writes by its shape (the target of `:=`, the receiver of a method called as a statement, a `var`
 //!   argument) gets one when its value did not change too: a record per execution, not per change. A parameter's value
@@ -16,6 +16,11 @@
 //!   loop, the loop and pass that were active when it started (across calls), the statements of its own routine that
 //!   each pass ran (nested loops' included), and how it ended. A record of a value or a message produced inside a loop
 //!   names the innermost active loop (across calls) and its pass.
+//! * **Record events** (`CaptureConfig::events`). The writes of records, in order: `capture/events.rs`.
+
+mod events;
+
+pub use events::{FieldChange, FieldValue, MAX_RECORD_EVENTS, RecordEvents, TxEndBy, TxEndEvent, TxEndOp, WriteEvent};
 
 use crate::exec::CapSite;
 use crate::{Frame, Session};
@@ -32,11 +37,13 @@ pub struct CaptureConfig {
     pub values: bool,
     /// The loops and their passes.
     pub loops: bool,
+    /// The writes of records, in execution order (al-runner issue 10894).
+    pub events: bool,
 }
 
 impl CaptureConfig {
     pub fn any(self) -> bool {
-        self.values || self.loops
+        self.values || self.loops || self.events
     }
 }
 
@@ -130,18 +137,46 @@ pub struct Captured {
     pub messages: Vec<MessageRecord>,
 }
 
+/// What was last seen of a local. Two values can be shown alike (a member `Red` of two enums, the Text `Red`), so an
+/// Enum is also told by its type and ordinal: the comparison of two `Seen` says whether the local changed.
+#[derive(Clone, PartialEq)]
+struct Seen {
+    shown: Rendered,
+    /// The enum and the ordinal, for a `Value::Enum`.
+    enum_value: Option<(u32, i32)>,
+}
+
 struct CapFrame {
     /// The routine belongs to an app of the run, not to a dependency: only those are captured.
     tracked: bool,
+    /// The routine: its object and its index there.
+    object: usize,
+    routine: usize,
     scope: String,
     /// What was last seen of each local.
-    last: Vec<Rendered>,
+    last: Vec<Seen>,
     /// The loop instances of this routine's execution that are open, outermost first.
     loops: Vec<u32>,
     /// `active.len()` when the frame started.
     active_at_start: usize,
     /// `stmt.len()` when the frame started: what an `exit` or an error leaves open above it is dropped with the frame.
     stmt_base: usize,
+}
+
+/// What was open at a moment: the lengths of `Capture::stmt` and `Capture::active` (`Session::cap_open_now`).
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct CapOpen {
+    stmt: usize,
+    active: usize,
+}
+
+/// Where a record event takes place (`Capture::place`).
+struct Place {
+    scope: Option<String>,
+    /// The object and the index of the routine.
+    routine: Option<(usize, usize)>,
+    /// The statement: its position id.
+    statement: Option<u32>,
 }
 
 pub(crate) struct Capture {
@@ -153,12 +188,24 @@ pub(crate) struct Capture {
     /// The statements being executed, innermost last.
     stmt: Vec<u32>,
     open: Vec<bool>,
+    /// With `CaptureConfig::events`: the writes of records, and the order of all that is kept.
+    events: Option<Box<events::Recorder>>,
 }
 
 impl Capture {
     /// Whether the routine running now is captured.
     pub(crate) fn tracking(&self) -> bool {
         self.frames.last().is_some_and(|f| f.tracked)
+    }
+
+    /// The routine of the app under test whose statement runs, and that statement: a frame without an open statement has none.
+    fn place(&self) -> Place {
+        let at = (self.frames.iter().rev()).find(|f| f.tracked && self.stmt.len() > f.stmt_base);
+        Place {
+            scope: at.map(|f| f.scope.clone()),
+            routine: at.map(|f| (f.object, f.routine)),
+            statement: at.and(self.stmt.last().copied()),
+        }
     }
 
     fn innermost(&self) -> (Option<u32>, Option<u32>) {
@@ -269,6 +316,7 @@ impl Session {
                 active: Vec::new(),
                 stmt: Vec::new(),
                 open: Vec::new(),
+                events: cfg.events.then(Box::default),
             })
         });
     }
@@ -291,7 +339,7 @@ impl Session {
     }
 
     pub(crate) fn render(&self, v: &Value) -> Rendered {
-        use al_builtins::format::format_value;
+        use al_builtins::format::{enum_member_text, format_value};
         let text = |v: &Value, standard: i32| match format_value(v, 0, standard, self) {
             Ok(t) => Rendered::Text(t),
             Err(_) => Rendered::Unrendered(format!("{} has no format here yet", v.describe_kind())),
@@ -307,7 +355,9 @@ impl Session {
             Value::Text(t) | Value::Code(t) => Rendered::Text(t.to_string()),
             Value::Date(..) | Value::Time(_) | Value::DateTime(_) | Value::Duration(_) | Value::Guid(_) => text(v, 9),
             Value::DateFormula(s) => Rendered::Text(s.clone()),
-            Value::Option(..) | Value::Enum(..) => text(v, 0),
+            Value::Option(..) => text(v, 0),
+            // The name, as an Option's, and not the caption `Format` gives (ADR-030 decision 4).
+            Value::Enum(id, o) => Rendered::Text(enum_member_text(self.enum_member_name(*id, *o), *o)),
             Value::Record(rc) => {
                 let Ok(st) = rc.try_borrow() else {
                     return Rendered::Unrendered("a record in use".into());
@@ -336,6 +386,17 @@ impl Session {
         }
     }
 
+    /// What is kept of the value `v` of a local, to tell whether the local changed.
+    fn seen(&self, v: &Value) -> Seen {
+        Seen {
+            shown: self.render(v),
+            enum_value: match v {
+                Value::Enum(id, ordinal) => Some((*id, *ordinal)),
+                _ => None,
+            },
+        }
+    }
+
     /// Field `pos` of the record `v` as a statement that assigned it left it. `None` when the record cannot tell: it is in
     /// use, or it does not hold the field (a partial record, whose read would load it).
     fn assigned(&self, v: &Value, pos: usize) -> Option<AssignedField> {
@@ -346,22 +407,27 @@ impl Session {
         if !crate::partial::holds_field(&st, pos) {
             return None;
         }
-        let value = match &field.ty {
-            RtType::Library(k @ (LibraryKind::Blob | LibraryKind::Media | LibraryKind::MediaSet)) => {
-                Rendered::Unrendered(format!("the content of a {} field is not captured", k.name()))
-            }
-            _ => self.render(st.fields.get(pos)?),
-        };
         Some(AssignedField {
             id: crate::refs::al_field_no(field.id),
             name: field.name.clone(),
-            value,
+            value: self.field_shown(&field.ty, st.fields.get(pos)?),
         })
     }
 
-    /// A routine starts: the locals it starts with are the baseline of what its statements write.
+    /// The value `v` of a field of type `ty`: never the content of a Blob, Media or MediaSet.
+    fn field_shown(&self, ty: &RtType, v: &Value) -> Rendered {
+        match ty {
+            RtType::Library(k @ (LibraryKind::Blob | LibraryKind::Media | LibraryKind::MediaSet)) => {
+                Rendered::Unrendered(format!("the content of a {} field is not captured", k.name()))
+            }
+            _ => self.render(v),
+        }
+    }
+
+    /// A routine (`routine` of `object`, which is `r`) starts: the locals it starts with are the baseline of what its statements
+    /// write.
     #[inline(never)]
-    pub(crate) fn cap_enter_frame(&mut self, object: usize, r: &ir::Routine, locals: &[Value]) {
+    pub(crate) fn cap_enter_frame(&mut self, object: usize, routine: usize, r: &ir::Routine, locals: &[Value]) {
         if self.capture.is_none() {
             return;
         }
@@ -372,8 +438,8 @@ impl Session {
             .get(object)
             .and_then(|o| self.engine.program.apps.get(o.app as usize))
             .is_some_and(|a| !a.dependency);
-        let last: Vec<Rendered> = if tracked && self.capture.as_ref().is_some_and(|c| c.cfg.values) {
-            locals.iter().map(|v| self.render(v)).collect()
+        let last: Vec<Seen> = if tracked && self.capture.as_ref().is_some_and(|c| c.cfg.values) {
+            locals.iter().map(|v| self.seen(v)).collect()
         } else {
             Vec::new()
         };
@@ -388,6 +454,8 @@ impl Session {
         let Some(c) = self.capture.as_mut() else { return };
         c.frames.push(CapFrame {
             tracked,
+            object,
+            routine,
             scope: r.name.clone(),
             last,
             loops: Vec::new(),
@@ -449,14 +517,26 @@ impl Session {
         }
     }
 
-    /// The depth of the open statements (an `asserterror` that catches an error drops what the error left open).
-    pub(crate) fn cap_stmt_depth(&self) -> usize {
-        self.capture.as_ref().map_or(0, |c| c.stmt.len())
+    /// What is open now: the statements and the loops (`Session::cap_close_to`).
+    pub(crate) fn cap_open_now(&self) -> CapOpen {
+        self.capture.as_ref().map_or(CapOpen::default(), |c| CapOpen {
+            stmt: c.stmt.len(),
+            active: c.active.len(),
+        })
     }
 
-    pub(crate) fn cap_stmt_truncate(&mut self, n: usize) {
-        if let Some(c) = self.capture.as_mut() {
-            c.stmt.truncate(n);
+    /// An error that a statement catches (an `asserterror`, the arguments of a TryFunction call) went through what was
+    /// opened since `at`: the statements it left open are closed, and so are the loops it left, as `Unfinished` (an
+    /// error went through them). What the error left in a called routine ended with that routine (`cap_leave_frame`).
+    pub(crate) fn cap_close_to(&mut self, at: CapOpen) {
+        let Some(c) = self.capture.as_mut() else { return };
+        c.stmt.truncate(at.stmt);
+        let left: Vec<u32> = c.active.drain(at.active.min(c.active.len())..).collect();
+        for &id in &left {
+            c.close(id, ClosedBy::Unfinished);
+        }
+        if let Some(fr) = c.frames.last_mut() {
+            fr.loops.retain(|l| !left.contains(l));
         }
     }
 
@@ -468,12 +548,12 @@ impl Session {
         }
         let engine = self.engine.clone();
         let r = &engine.program.objects[f.object].routines[f.routine];
-        let seen: Vec<(usize, Rendered)> = f
+        let seen: Vec<(usize, Seen)> = f
             .locals
             .iter()
             .enumerate()
             .filter(|(i, _)| r.locals.get(*i).is_some_and(|slot| !synthetic(&slot.name)))
-            .map(|(i, v)| (i, self.render(v)))
+            .map(|(i, v)| (i, self.seen(v)))
             .collect();
         let mut assigned = site
             .field
@@ -494,13 +574,16 @@ impl Session {
                 records.push(ValueRecord {
                     scope: fr.scope.clone(),
                     variable: r.locals[i].name.clone(),
-                    value: now,
+                    value: now.shown,
                     field: assigned.take_if(|(l, _)| *l == i).map(|(_, field)| field),
                     statement: site.pos,
                     loop_id,
                     iteration,
                 });
             }
+        }
+        if let Some(e) = c.events.as_mut() {
+            e.values_kept(records.len());
         }
         c.out.values.extend(records);
     }
@@ -572,7 +655,7 @@ impl Session {
             return;
         };
         let Some(v) = f.locals.get(i) else { return };
-        let now = self.render(v);
+        let now = self.seen(v);
         let Some(c) = self.capture.as_mut() else { return };
         let (loop_id, iteration) = c.innermost();
         let Some(statement) = c.stmt.last().copied() else {
@@ -586,10 +669,13 @@ impl Session {
             c.out.truncated = true;
             return;
         }
+        if let Some(e) = c.events.as_mut() {
+            e.values_kept(1);
+        }
         c.out.values.push(ValueRecord {
             scope: fr.scope.clone(),
             variable: slot.name.clone(),
-            value: now,
+            value: now.shown,
             field: None,
             statement,
             loop_id,
@@ -611,6 +697,9 @@ impl Session {
         if c.out.messages.len() >= MAX_RECORDS {
             c.out.truncated = true;
             return;
+        }
+        if let Some(e) = c.events.as_mut() {
+            e.message_kept();
         }
         c.out.messages.push(MessageRecord {
             text: text.to_string(),
