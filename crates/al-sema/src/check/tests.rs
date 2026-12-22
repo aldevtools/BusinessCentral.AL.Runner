@@ -1335,6 +1335,49 @@ fn a_dependency_page_assigning_its_own_text_caption_gets_no_al0129() {
     assert!(r.diagnostics.iter().all(|d| d.code != "AL0129"), "{:?}", r.diagnostics);
 }
 
+#[test]
+fn a_dependency_app_sees_every_overload_whatever_the_target_runtime() {
+    // alc compiled a dependency at its own runtime, so the tested apps' runtime gates nothing in it (al-runner issue
+    // 10437: Microsoft's Test Runner calls the runtime 30.0 ModifyAll while the tested apps declare 18.0).
+    // A newer overload that fits better (Run), a member that is only newer (FullyQualifiedName) and a newer data type.
+    let dep = "codeunit 50190 D { procedure P() var R: Record \"ALT Universal\"; X: DataSourceContext; T: Text; \
+               begin Codeunit.Run('E'); T := R.FullyQualifiedName(); end; }\
+               codeunit 50191 E { }";
+    let app = |id: &str, deps: Vec<String>, files: Vec<&str>| AppSource {
+        id: id.into(),
+        name: id.into(),
+        dependencies: deps,
+        files: files
+            .into_iter()
+            .enumerate()
+            .map(|(i, s)| (format!("{id}{i}.al"), s.to_string()))
+            .collect(),
+    };
+    let tested = cu("procedure P() var D: Codeunit D; begin Codeunit.Run('E'); D.P(); end;");
+    let w = Workspace::load_apps(
+        vec![
+            app("dep", vec![], vec![TABLE, dep]),
+            app("a", vec!["dep".into()], vec![&tested]),
+        ],
+        vec![
+            crate::workspace::AppKind::Dependency,
+            crate::workspace::AppKind::default(),
+        ],
+        &Default::default(),
+    );
+    let m = crate::members::build(&w);
+    let target = al_version::Target::for_bc(al_version::BcVersion::parse("27").unwrap());
+    let r = check(&w, &m, &Catalog::for_target(&target));
+    let got: Vec<String> = r.diagnostics.iter().map(|d| format!("{} {}", d.code, d.message)).collect();
+    assert_eq!(
+        got,
+        vec![
+            "AL0666 'Run' is not available in runtime version '16.0'. The supported runtime versions are: '17.0' or greater."
+        ],
+        "only the tested app's own call"
+    );
+}
+
 // Page.Run, Page.RunModal and Report.Run with a RecordRef in the place of the record do not compile (al-runner issue
 // 9280): must-not-compile 1634-page-run-recordref.al:1-3 (runtime 17.1 and 18.0) and 1633-page-run-recordref-bc27.al:1-3
 // (runtime 16.1).
