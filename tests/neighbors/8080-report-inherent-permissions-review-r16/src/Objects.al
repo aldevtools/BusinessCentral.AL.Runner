@@ -163,6 +163,75 @@ report 51518 "RI3 Init Bounded Global X"
     var Log: Codeunit "RI3 Bounded Global";
 }
 
+// The cells call `Add` on a global codeunit variable of the report. A receiver that is any other expression can run code first: a
+// procedure of the report or of another codeunit that writes and returns the log, or one that picks an array element. No cell ran one.
+codeunit 51504 "RI3 Log Source"
+{
+    procedure GetLog(): Codeunit "RI3 Log"
+    var
+        Other: Record "RI3 Other";
+        Log: Codeunit "RI3 Log";
+    begin
+        Other.Id := 1;
+        if Other.Insert() then;
+        exit(Log);
+    end;
+}
+
+report 51522 "RI3 Init Own Proc Log X"
+{
+    ProcessingOnly = true;
+    InherentPermissions = X;
+    dataset { dataitem(AmRow; Integer) { DataItemTableView = sorting(Number) where(Number = filter(1 .. 3)); } }
+    trigger OnInitReport() begin GetLog().Add('init'); end;
+
+    local procedure GetLog(): Codeunit "RI3 Log"
+    var
+        Other: Record "RI3 Other";
+        Log: Codeunit "RI3 Log";
+    begin
+        Other.Id := 1;
+        if Other.Insert() then;
+        exit(Log);
+    end;
+}
+
+report 51523 "RI3 Init Other Proc Log X"
+{
+    ProcessingOnly = true;
+    InherentPermissions = X;
+    dataset { dataitem(AmRow; Integer) { DataItemTableView = sorting(Number) where(Number = filter(1 .. 3)); } }
+    trigger OnInitReport() begin Source.GetLog().Add('init'); end;
+    var Source: Codeunit "RI3 Log Source";
+}
+
+report 51524 "RI3 Init Indexed Log X"
+{
+    ProcessingOnly = true;
+    InherentPermissions = X;
+    dataset { dataitem(AmRow; Integer) { DataItemTableView = sorting(Number) where(Number = filter(1 .. 3)); } }
+    trigger OnInitReport() begin Logs[PickIndex()].Add('init'); end;
+
+    local procedure PickIndex(): Integer
+    var
+        Other: Record "RI3 Other";
+    begin
+        Other.Id := 1;
+        if Other.Insert() then;
+        exit(1);
+    end;
+
+    var Logs: array[2] of Codeunit "RI3 Log";
+}
+
+report 51525 "RI3 Init Local Log X"
+{
+    ProcessingOnly = true;
+    InherentPermissions = X;
+    dataset { dataitem(AmRow; Integer) { DataItemTableView = sorting(Number) where(Number = filter(1 .. 3)); } }
+    trigger OnInitReport() var Log: Codeunit "RI3 Log"; begin Log.Add('init'); end;
+}
+
 // `LT RIT FIQ` ran the logging call and then CurrReport.Quit(): no gate serves a Quit, on main and on head.
 report 51516 "RI3 Init Quit X"
 {

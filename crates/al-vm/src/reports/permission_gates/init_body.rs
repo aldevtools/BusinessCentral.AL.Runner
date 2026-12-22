@@ -1,14 +1,16 @@
 //! The OnInitReport bodies of the cells of corpus PR 2136 (ReportInherentTwins.al at 659d839750), the only ones a declaring report is
-//! served with. The cells ran it empty (`LT RIT FIM`, :14739-:14884), with one logging call to a codeunit (`Log.Add('init');`, 104
-//! reports, from :91) and with the logging call followed by `CurrReport.Quit()` (`LT RIT FIQ`, :15127-:15278; `report_features` keeps
+//! served with. The cells ran it empty (`LT RIT FIM`, :14739-:14884), with one logging call on a global codeunit variable of the
+//! report (`Log.Add('init');`, `Log: Codeunit "LT RIT Log"`, 104 reports, from :91) and with the logging call followed by `CurrReport.Quit()` (`LT RIT FIQ`, :15127-:15278; `report_features` keeps
 //! refusing a `Quit`). No cell read another table, wrote, or raised an error in OnInitReport, so each such body keeps main's refusal.
+//! No cell took the codeunit from another expression either (`GetLog().Add('init')`, `Logs[PickIndex()].Add('init')`, a local variable):
+//! such an expression can run code this gate does not read, so it keeps main's refusal too.
 //! The logging procedure (`LT RIT Log`.`Add`, :28-:31) is a public procedure with one unbounded Text parameter by value and no result, whose one statement is `Entries += Tag + '<literal>'` on an unbounded global Text of its codeunit: that is the only callee admitted.
 
 use al_ir as ir;
 use al_ir::{Arg, Const, Expr, Place, Stmt};
 
-/// Whether the OnInitReport routine `routine` of the report `object` has a body a cell ran: no statement, or one call of a codeunit's
-/// procedure (called with a Text literal) that is a public procedure with one unbounded Text parameter by value and no result, whose one statement is `Entries += Tag + '<literal>'` on an unbounded global Text of its codeunit.
+/// Whether the OnInitReport routine `routine` of the report `object` has a body a cell ran: no statement, or one call, on a global
+/// codeunit variable of the report and with a Text literal, of a procedure that is a public procedure with one unbounded Text parameter by value and no result, whose one statement is `Entries += Tag + '<literal>'` on an unbounded global Text of its codeunit.
 pub(super) fn measured(objects: &ir::Objects, object: usize, routine: usize) -> bool {
     let steps = statements(&objects[object].routines[routine].body);
     match steps.as_slice() {
@@ -17,12 +19,13 @@ pub(super) fn measured(objects: &ir::Objects, object: usize, routine: usize) -> 
             Stmt::Expr(Expr::Call {
                 object: callee,
                 routine: proc,
-                instance: Some(_),
+                instance: Some(receiver),
                 args,
                 try_call: false,
             }),
         ] => {
-            matches!(args.as_slice(), [Arg::Value(text)] if text_literal(text))
+            matches!(**receiver, Expr::Load(Place::Global(_)))
+                && matches!(args.as_slice(), [Arg::Value(text)] if text_literal(text))
                 && objects[*callee].is_kind(ir::ObjKind::Codeunit)
                 && objects[*callee]
                     .routines
