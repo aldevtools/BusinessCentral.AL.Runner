@@ -1437,9 +1437,6 @@
 70320 DayMonthYear_Normal
 70320 ToText_Closing
 70323 Decimal_Edges
-70430 P116_ReadOnlySet
-70430 P116_SetC_InsertReadOnTarget
-70430 P116_UnknownSet
 70476 QB_CloudCallsPublicProcedureWithOnPremScopedImpl
 70515 CodeComparison
 70515 PYC_CodeAgainstTextLiteral
