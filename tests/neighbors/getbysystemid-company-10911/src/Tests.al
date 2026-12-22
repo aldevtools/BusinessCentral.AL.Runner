@@ -1,5 +1,6 @@
 // GetBySystemId on a record of another company (al-runner issue 10911). R1 to R4, F1 to F5, C1 and T1 are the cells of corpus PR 2351.
-// Same_ tests give the same answer on main and here. After_ tests: what a test does with the row it found.
+// Same_ tests give the same answer on main and here. After_, With_ and Ref_ tests: what comes with
+// the lookup, the cells of corpus PR 2454 (GetBySystemIdOtherCompanyEffects.al).
 table 53100 "NSC Row"
 {
     fields
@@ -211,6 +212,92 @@ codeunit 53103 "NSC Tests"
         Equal(Row.Name, 'other');
     end;
 
+    [Test]
+    procedure After_Delete()
+    var
+        Row: Record "NSC Row";
+    begin
+        Setup(true, true);
+        Row.ChangeCompany(OtherCo);
+        Row.GetBySystemId(TheId());
+        Row.Delete();
+        Equal(RowsIn(CompanyName()) + '|' + RowsIn(OtherCo), '1=own|');
+    end;
+
+    [Test]
+    procedure With_SetLoadFields()
+    var
+        Row: Record "NSC Row";
+    begin
+        Setup(true, true);
+        Row.SetLoadFields(Name);
+        Row.ChangeCompany(OtherCo);
+        Row.GetBySystemId(TheId());
+        Equal(Row.Name, 'other');
+    end;
+
+    [Test]
+    procedure With_CommittedRows()
+    var
+        Row: Record "NSC Row";
+    begin
+        Setup(true, true);
+        Commit();
+        Row.ChangeCompany(OtherCo);
+        Row.GetBySystemId(TheId());
+        Equal(Row.Name, 'other');
+    end;
+
+    [Test]
+    procedure With_TheOwnRowReadFirst()
+    var
+        Row: Record "NSC Row";
+    begin
+        Setup(true, true);
+        Row.Get(1);
+        Row.ChangeCompany(OtherCo);
+        Row.GetBySystemId(TheId());
+        Equal(Row.Name, 'other');
+    end;
+
+    [Test]
+    procedure Ref_CalcField()
+    var
+        RR: RecordRef;
+    begin
+        Setup(true, true);
+        RR.Open(Database::"NSC Row", false, OtherCo);
+        RR.GetBySystemId(TheId());
+        RR.Field(3).CalcField();
+        Equal(Format(RR.Field(2).Value) + Format(RR.Field(3).Value), 'other20');
+    end;
+
+    [Test]
+    procedure Ref_Modify()
+    var
+        RR: RecordRef;
+    begin
+        Setup(true, true);
+        RR.Open(Database::"NSC Row", false, OtherCo);
+        RR.GetBySystemId(TheId());
+        RR.Field(2).Value := 'changed';
+        RR.Modify();
+        Equal(RowsIn(CompanyName()) + '|' + RowsIn(OtherCo), '1=own|1=changed');
+    end;
+
+    [Test]
+    procedure Ref_GetTableOfAChangedRecord()
+    var
+        Row: Record "NSC Row";
+        RR: RecordRef;
+    begin
+        Setup(true, true);
+        Row.ChangeCompany(OtherCo);
+        RR.GetTable(Row);
+        RR.GetBySystemId(TheId());
+        Equal(Format(RR.Field(2).Value), 'other');
+    end;
+
     local procedure CheckRecord(Name: Text; Found: Boolean; RowName: Text)
     var
         Row: Record "NSC Row";
@@ -236,6 +323,18 @@ codeunit 53103 "NSC Tests"
         Row.ChangeCompany(Name);
         Row.Get(1);
         exit(Row.Name);
+    end;
+
+    // Id=Name of every row of the company.
+    local procedure RowsIn(Name: Text) Rows: Text
+    var
+        Row: Record "NSC Row";
+    begin
+        Row.ChangeCompany(Name);
+        if Row.FindSet() then
+            repeat
+                Rows += Format(Row.Id) + '=' + Row.Name;
+            until Row.Next() = 0;
     end;
 
     // One row with the same key and SystemId in each company asked for, with a line of 10 (own) or 20 (other).
