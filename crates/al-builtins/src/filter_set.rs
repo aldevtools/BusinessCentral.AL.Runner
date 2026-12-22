@@ -17,7 +17,7 @@ use crate::filter::FieldFilter;
 /// A set of this many filters or fewer is scanned, as it always was: the normal record holds none to five.
 const INDEX_FROM: usize = 32;
 
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub struct FilterSet {
     items: Vec<FieldFilter>,
     /// The (field, group) of every item, while no `&mut` access to `items` happened since it was built.
@@ -55,7 +55,9 @@ impl FilterSet {
 
     /// Takes every filter off, and the notes on them.
     pub fn clear(&mut self) {
-        *self = FilterSet::default();
+        self.items.clear();
+        self.keys = None;
+        self.unread_writer.clear();
     }
 
     /// Notes that a writer whose filters no cell reads back through a TestPage wrote the filters `which` names (al-vm
@@ -82,6 +84,14 @@ impl FilterSet {
 
 #[cfg(test)]
 thread_local!(static SCANS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) });
+
+/// The filters alone: the index and the notes are no state AL can see, and callers compare this text (al-vm
+/// `temp_rec_position`, `UnlinkedPass`, the login's compared state).
+impl std::fmt::Debug for FilterSet {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.items.fmt(f)
+    }
+}
 
 impl Clone for FilterSet {
     /// The copy has no index: it is built when the copy needs it.
@@ -212,6 +222,13 @@ mod tests {
         set.note_unread_writer(|f| f.group == 0);
         let mut copy = set.clone();
         assert!(copy.has_unread_writer(&filter(1, 0)) && !copy.has_unread_writer(&filter(1, 2)));
+        let mut plain = set.clone();
+        plain.unread_writer.clear();
+        assert_eq!(
+            format!("{set:?}"),
+            format!("{plain:?}"),
+            "the note is no part of the text"
+        );
         copy.remove_key(1, 0);
         copy.push(filter(1, 0));
         assert!(!copy.has_unread_writer(&filter(1, 0)));

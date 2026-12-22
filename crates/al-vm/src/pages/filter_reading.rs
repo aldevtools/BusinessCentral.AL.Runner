@@ -13,9 +13,9 @@
 //!   `Order|Invoice`), an Enum (it reads as `Record.GetFilter` does, which already writes the number) and every other type
 //!   read as `Record.GetFilter` (assumption testfilter-view-filter-number).
 //! - The call depth and the app of the code that wrote a record's filter decide nothing; the record method does. Only the writers a
-//!   cell reads back count (`records/filter_writer.rs`): SetRange, SetFilter, a FieldRef with SetTable, CopyFilters, and on a Boolean
-//!   field SetView and Copy. A filter SetRecFilter, SetSelectionFilter or CopyFilter wrote, or SetView or Copy on a field that is not
-//!   Boolean, is not `held`: it reads as main reads it, until SetRange or SetFilter replaces it, also on a record handed to the page.
+//!   cell reads back count (`records/filter_writer.rs`): SetRange, SetFilter, a FieldRef with SetTable, and CopyFilters. A filter
+//!   SetView, Copy, SetRecFilter, SetSelectionFilter or CopyFilter wrote is not `held`, also on a record handed to the page: it reads
+//!   as main reads it until a measured writer or Reset replaces it, and a page that opens with one serves no TestPage SetFilter step.
 //! - Only a filter a measured writer left on Rec reads as the number: the open's end, an action body that ended without a
 //!   subscriber or a page extension trigger around it, a TestPage SetFilter step the cells measured. The reading keeps the
 //!   filters it saw then (`held`) and the write counter of Rec (`Record::filter_generation`, bumped by every write of a

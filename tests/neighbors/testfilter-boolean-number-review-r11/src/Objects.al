@@ -1,6 +1,6 @@
 // Facts of a Card action no cell of corpus PR 2058 has: a `with`, and an observation call on an object that is no codeunit. Below them, a
-// List whose action writes the filter through SetView, CopyFilters or a table trigger, and a List on an Option key for the writers no cell reads back
-// (SetRecFilter, SetSelectionFilter, CopyFilter; SetView and Copy on an Option field), which keep main's text.
+// List whose action writes the filter through CopyFilters or a table trigger, and through the writers no cell reads back
+// (SetView, Copy, SetRecFilter, SetSelectionFilter, CopyFilter), which keep main's text, also on a List with an Option key.
 //
 // A `with` in the body of a Card action, or in the observation codeunit it calls. The lowering keeps only the statement inside a `with`,
 // so its record expression, which can run code, is in no statement the gate reads. No cell of corpus PR 2058 has a `with`.
