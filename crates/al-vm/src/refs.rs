@@ -14,6 +14,7 @@ use crate::permission_bulk_no_match::RecordCaller;
 use crate::recordid_key_values::KeyReader;
 use crate::state::UnpinnedLock;
 use crate::unopened_refs::record_not_open;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::catalog::Catalog;
 use al_builtins::describe::Describe;
 use al_builtins::filter::FilterExpr;
@@ -838,7 +839,6 @@ impl Session {
     /// al-language-onprem-dotnet/dotnet/dotnet-interop/RecordRefGetCallerName.al); its `GetLastErrorObject` is a NavALException
     /// whose Message is the text, on every version (RecordRefGetCallerName.al:160-161, :2150-2151).
     fn rr_get_record_id_no_table(&mut self, lib: &Lib, n: u32) -> Result<Option<Value>, Signal> {
-        use al_builtins::assumptions::{Assumption, assume};
         use al_builtins::native::ExceptionKind;
         assume(Assumption::EvaluateRecordIdUnknownTableNumber);
         assume(Assumption::RecordRefGetRecordIdNoTableError);
@@ -1488,7 +1488,11 @@ impl Session {
                         let e = index_out_of_bounds();
                         // The flag: corpus PR 2462, LTExRaiseSitesExcludeFlag.al `RecRefFieldNotFound_AssertError`
                         // `fieldindex_999`.
-                        Err(if i > 0 { al_builtins::native::flag_same_text(e) } else { e })
+                        Err(if i > 0 {
+                            al_builtins::native::flag_same_text(e)
+                        } else {
+                            e
+                        })
                     }
                 }
             }
@@ -1803,7 +1807,11 @@ impl Session {
                 let e = fieldref_not_initialized();
                 // The flag: corpus PR 2462, LTExRaiseSitesExcludeFlag.al `FieldRefUninit_AssertError`.
                 let measured = matches!(&*lib.borrow(), LibraryValue::Empty) && matches!(method, "Name" | "Value");
-                return Err(if measured { al_builtins::native::flag_same_text(e) } else { e });
+                return Err(if measured {
+                    al_builtins::native::flag_same_text(e)
+                } else {
+                    e
+                });
             }
             LibraryValue::Empty if unassigned_member_with_args_measured(method, args) => {
                 return Err(fieldref_not_initialized());

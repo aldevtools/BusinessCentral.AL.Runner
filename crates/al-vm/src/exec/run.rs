@@ -6,7 +6,7 @@ use crate::interp::literal_beside_literal as beside;
 use crate::temp_blob_share::SiteCheck;
 use crate::{Frame, Session};
 use al_builtins::describe::Describe;
-use al_builtins::native::Signal;
+use al_builtins::native::{ErrorOrigin, Signal};
 use al_builtins::ops;
 use al_builtins::value::{RtType, Value};
 

@@ -781,7 +781,7 @@ impl Lowerer<'_> {
                 } else if id == "Dialog.Error#2" && args.first().is_some_and(|a| a.kind() != SyntaxKind::Literal) {
                     self.error_variant_id(args)
                 } else if id.starts_with("ErrorInfo.Create#")
-                    && args.len() == 1
+                    && matches!(args.len(), 1 | 2)
                     && matches!(
                         self.error_text_form(&args[0]),
                         al_builtins::native::ErrorTextForm::Literal
@@ -792,6 +792,15 @@ impl Lowerer<'_> {
                     "ErrorInfo.CreateLiteral#1".to_string()
                 } else if matches!(id.as_str(), "Record.FieldError#1" | "Record.FieldError#2") && args.len() == 2 {
                     self.field_error_variant_id(&id, args)
+                } else if id.starts_with("FieldRef.FieldError#")
+                    && args.len() == 1
+                    && matches!(
+                        self.error_text_form(&args[0]),
+                        al_builtins::native::ErrorTextForm::Literal
+                    )
+                {
+                    // Only a literal is measured on a FieldRef (corpus-pr2462:"LT EXI FieldError Info"/FieldRefForms).
+                    "FieldRef.FieldErrorLiteral#1".to_string()
                 } else if let Some(typed_id) = self.typed_argument_id(&id, receiver_node.as_ref(), args) {
                     typed_id.to_string()
                 } else if let Some(field_value_id) = self.field_value_argument_id(&id, args) {

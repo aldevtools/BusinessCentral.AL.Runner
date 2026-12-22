@@ -219,11 +219,14 @@ fn create(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     Ok(wrap(s))
 }
 
-/// `ErrorInfo.Create('literal')`: one string literal and no other argument (the lowering picks this id). It creates what
-/// `Create(Message)` creates and records that it was built so.
+/// `ErrorInfo.Create('literal' [, Collectible])`, the message a string literal (the lowering picks this id). It creates what
+/// `Create` creates and records that it was built from a literal alone, or from a literal and Collectible true.
 pub(crate) fn create_literal(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
+    let literal_only = matches!(a.get(1), None | Some(Value::Boolean(true)));
     let v = create(ctx, r, a)?;
-    if let Value::Library(_, cell) = &v {
+    if let Value::Library(_, cell) = &v
+        && literal_only
+    {
         if let LibraryValue::ErrorInfo(s) = &mut *cell.borrow_mut() {
             s.built = ErrorInfoBuilt::CreateLiteral;
         }
@@ -286,7 +289,12 @@ macro_rules! option_prop {
     };
 }
 option_prop!(verbosity, verbosity, "Verbosity", set);
-option_prop!(data_classification, data_classification, "DataClassification", set_measured);
+option_prop!(
+    data_classification,
+    data_classification,
+    "DataClassification",
+    set_measured
+);
 
 fn collectible(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     if a.is_empty() {

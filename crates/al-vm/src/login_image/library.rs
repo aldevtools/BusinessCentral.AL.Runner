@@ -318,7 +318,7 @@ impl Maker<'_> {
             custom_dimensions: opt(&e.custom_dimensions),
             actions: e.actions,
             built: e.built,
-        collected_field_error: e.collected_field_error,
+            collected_field_error: e.collected_field_error.clone(),
             collected_internal: e.collected_internal.clone(),
         }
     }

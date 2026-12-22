@@ -2829,7 +2829,11 @@ impl Session {
         let redacted = if info_given {
             shape.redacted_with_info(&field, collectible, built)
         } else {
-            shape.redacted(&field, blank_value, form, args.get(1)).map(|r| (r, true))
+            // The literal form arrives only from a FieldRef (`FieldRef.FieldErrorLiteral#1`), which no test pins.
+            let pinned = form != al_builtins::native::ErrorTextForm::Literal;
+            shape
+                .redacted(&field, blank_value, form, args.get(1))
+                .map(|r| (r, pinned))
         };
         match redacted {
             Some((r, true)) => Err(error_redacted(full, "NCLCSRTS:TableErrorStr", r)),
