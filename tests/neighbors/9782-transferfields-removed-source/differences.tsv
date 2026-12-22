@@ -1,0 +1,8 @@
+# key	entry
+NTR Tests::SameMembers_InitPkFalse	ASSUMED transferfields-removed-source (corpus PR 1743)
+NTR Tests::SameMembers_Default	ASSUMED transferfields-removed-field,transferfields-removed-source (corpus PR 1486 for the Integer field 7, PR 1743)
+NTR Tests::MoreMembers_InitPkFalse	ASSUMED transferfields-removed-source (corpus PR 1743)
+# Main refused at the Option field; head serves it (PR 1743, Skip true with InitPrimaryKeyFields false) and refuses at the
+# removed Integer field 7, a cell no probe measured.
+NTR Tests::IntegerSkipTrueInitPkFalse	REFUSED TransferFields from field Num of NTR Src into field Num of NTR Tgt
+NTR Tests::OtherNames_InitPkFalse	ASSUMED transferfields-removed-source (corpus PR 1743)

@@ -1,0 +1,3 @@
+# key	entry	version
+R5 G Login Rows 130450::G_ReadsTheLoginRows	ASSUMED hub-disabled-login-once,hub-login-later-runners,test-codeunit-onrun-rows (corpus PR 1657: probe-runner-sessions-9393, LgnRunnerSessions.al:429, :431)	28
+R5 G Login Rows 130450::G_ReadsTheLoginRows	ASSUMED hub-disabled-login-once,hub-login-later-runners,test-codeunit-onrun-rows (corpus PR 1657: probe-runner-sessions-9393, LgnRunnerSessions.al:429, :431)	29

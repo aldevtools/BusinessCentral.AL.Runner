@@ -108,6 +108,24 @@ pub(crate) fn table_digest<'a>(
     Ok(h.finish())
 }
 
+/// Per (company, table object), the digest of the committed rows of each of `tables` that holds a row in `store`
+/// ([`table_digest`], by reference): whether the rows the run's one login wrote are as it left them (al-testrun
+/// `runtime/held_login.rs` `login_changed_tables`).
+pub(crate) fn committed_tables_digest(
+    store: &al_data::memory::MemStore,
+    tables: &std::collections::BTreeSet<u32>,
+) -> Result<std::collections::BTreeMap<(String, u32), LinesDigest>, NoByteForm> {
+    (store.committed_rows())
+        .filter(|t| tables.contains(&t.object) && !t.is_empty())
+        .map(|t| {
+            Ok((
+                (t.company.to_string(), t.object),
+                table_digest(t.company, t.object, t.len(), t.rows())?,
+            ))
+        })
+        .collect()
+}
+
 /// The digest of every row `store` holds now, the uncommitted changes included (the key's `uncommitted` part), table after
 /// table in the store's order; a table entry without rows is left out. It reads the rows through
 /// `MemStore::export_current`, a copy of every table of the store, not by reference as the committed part does. It runs
@@ -190,6 +208,7 @@ mod tests {
             n: 3,
             form: SqlForm::Delta,
             ty: SqlType::BigInteger,
+            assumed: Default::default(),
         });
         let size = Value::PlaceholderSize("mark".into(), SqlType::Integer);
         for (what, v) in [("SqlCount", count), ("PlaceholderSize", size)] {
@@ -199,7 +218,7 @@ mod tests {
                 matches!(got, Err(NoByteForm(kind)) if !kind.is_empty()),
                 "{what}: table {got:?}"
             );
-            let store = al_data::memory::MemStore::from_exported(vec![exported(table)]);
+            let store = al_data::memory::MemStore::from_exported(vec![exported(table)], &[], &[]);
             let got = current_digest(&store);
             assert!(
                 matches!(got, Err(NoByteForm(kind)) if !kind.is_empty()),
@@ -241,8 +260,8 @@ mod tests {
     // A guard: one content built twice, from two stores (other stamps, other pointers), gives one digest.
     #[test]
     fn one_content_built_twice_from_two_stores_gives_one_digest() {
-        let a = al_data::memory::MemStore::from_exported(vec![exported(rows(4))]);
-        let b = al_data::memory::MemStore::from_exported(vec![exported(rows(4))]);
+        let a = al_data::memory::MemStore::from_exported(vec![exported(rows(4))], &[], &[]);
+        let b = al_data::memory::MemStore::from_exported(vec![exported(rows(4))], &[], &[]);
         assert_eq!(current_digest(&a), current_digest(&b), "GUARD");
         assert!(current_digest(&a).is_ok(), "GUARD");
     }
@@ -260,7 +279,7 @@ mod tests {
     #[test]
     fn every_row_of_the_current_digest_is_encoded() {
         counts::reset();
-        let store = al_data::memory::MemStore::from_exported(vec![exported(rows(6))]);
+        let store = al_data::memory::MemStore::from_exported(vec![exported(rows(6))], &[], &[]);
         assert!(current_digest(&store).is_ok());
         assert_eq!(counts::rows(), 6, "current_digest");
     }
@@ -275,8 +294,8 @@ mod tests {
             rows: Vec::new(),
             ..exported(Vec::new())
         };
-        let a = al_data::memory::MemStore::from_exported(vec![exported(rows(2))]);
-        let b = al_data::memory::MemStore::from_exported(vec![exported(rows(2)), rowless]);
+        let a = al_data::memory::MemStore::from_exported(vec![exported(rows(2))], &[], &[]);
+        let b = al_data::memory::MemStore::from_exported(vec![exported(rows(2)), rowless], &[], &[]);
         assert_eq!(b.export_current().len(), 2, "GUARD the store exports the rowless entry");
         assert_eq!(current_digest(&a), current_digest(&b));
     }
@@ -305,7 +324,8 @@ mod tests {
             "GUARD: the Text's length is one byte of the company name"
         );
         let second = format!("\u{7}{}\0\0\0", char::from(tail.len() as u8));
-        let b = al_data::memory::MemStore::from_exported(vec![table("", 7, ints(8)), table(&second, 8, ints(9))]);
+        let b =
+            al_data::memory::MemStore::from_exported(vec![table("", 7, ints(8)), table(&second, 8, ints(9))], &[], &[]);
         let mut joined = ints(8);
         let null = Value::Null;
         let text = Value::Text(String::from_utf8(tail).expect("GUARD: ASCII").as_str().into());
@@ -319,7 +339,7 @@ mod tests {
             null,
             text,
         ]);
-        let a = al_data::memory::MemStore::from_exported(vec![table("", 7, joined)]);
+        let a = al_data::memory::MemStore::from_exported(vec![table("", 7, joined)], &[], &[]);
         assert!(current_digest(&a).is_ok(), "GUARD");
         assert_ne!(current_digest(&a), current_digest(&b));
     }

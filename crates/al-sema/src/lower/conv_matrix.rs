@@ -38,7 +38,7 @@ pub(super) fn covers(family: Family, a: &Ty, b: &Ty) -> bool {
 impl super::Lowerer<'_> {
     /// An element of `in [...]` or a case label `n` (of `family`, `CmpIn` or `CmpCase`) whose type differs from the selector's
     /// `sel` and whose pair the matrix holds: the element converts to the selector's type before the comparison
-    /// (types/operators-expressions/Y31ConvCmp.al: `Integer_Decimal` 1 in [1.5] raises ConversionCast to Int32,
+    /// (corpus:"LT Y31 Cmp Integer"/Integer_Decimal: `Integer_Decimal` 1 in [1.5] raises ConversionCast to Int32,
     /// `Code10_Text` 'ABC' in ['abc'] is true, `Text10_Text` a 36-character element raises StringLengthExceeded, `Text_Guid`
     /// 'a' in [Guid] is false). The matrix tries variables only: a literal or a range keeps the plain comparison (`None`).
     pub(super) fn matrix_set_elem(
@@ -118,7 +118,7 @@ impl super::Lowerer<'_> {
 
     /// `V := B ? x : y` into a Variant with a Label branch and one of another type: in BC the Variant holds the branch taken
     /// with its own type, a Label answering no Is... test and a Code staying a Code (types/operators-expressions/
-    /// Y31ConvCd.al, LT Y31 Cd Label `Label_Text`, `Label_Code10`: `|abc` and `Code|A`). That Variant kind is not built
+    /// corpus:"LT Y31 Cd Label"/Label_Text, corpus:"LT Y31 Cd Label"/Label_Code10, LT Y31 Cd Label `Label_Text`, `Label_Code10`: `|abc` and `Code|A`). That Variant kind is not built
     /// (a plain Label goes in as a TextConstant only where `text_constant_into_variant` says), so the shape is refused.
     pub(super) fn refuse_label_ternary_into_variant(
         &mut self,
@@ -133,14 +133,14 @@ impl super::Lowerer<'_> {
             return Ok(());
         };
         let (t, f) = (self.ty_of(yes), self.ty_of(no));
-        // A Guid against a Label is pinned into a Variant (types/guid/UfTernaryGuidLabel.al:24-104).
+        // A Guid against a Label is pinned into a Variant (corpus:"LT UF Tern Guid Label").
         let guid = matches!(t, Ty::Guid) || matches!(f, Ty::Guid) || self.label_branch_is_text_constant(yes, no)
             // A Label against a text literal is a Text whichever branch is taken (Y81LabelVariant.al routes 2 and 12).
             || (matches!(t, Ty::Label) && matches!(f, Ty::Text(_) | Ty::Code(_)));
         // A Label false branch after a Text or Code true branch takes the true branch's type: `Text|abc` and `Code|ABC`
-        // (Y31ConvCd.al Text10_Label :3187-3212, Code10_Label :3660-3700).
+        // (corpus:"LT Y31 Cd Text10"/Text10_Label, corpus:"LT Y31 Cd Code10"/Code10_Label).
         let label_takes_text = matches!(f, Ty::Label) && matches!(t, Ty::Text(_) | Ty::Code(_));
-        // Two Labels hold a TextConstant in BC (types/text-code-char/Y66TernaryLabel.al:1029-1180, `LblMax : Lbl` and
+        // Two Labels hold a TextConstant in BC (corpus:"LT Y66 Ternary Label"/Y66_Ternary_Pair_14, corpus:"LT Y66 Ternary Label"/Pair14, corpus:"LT Y66 Ternary Label"/Pair14Variant, corpus:"LT Y66 Ternary Label"/Pair14Into, corpus:"LT Y66 Ternary Label"/Y66_Ternary_Pair_15, corpus:"LT Y66 Ternary Label"/Pair15, corpus:"LT Y66 Ternary Label"/Pair15Variant, corpus:"LT Y66 Ternary Label"/Pair15Into, `LblMax : Lbl` and
         // `Lbl : LblMax`, real BC values not on corpus master yet), which is not built either.
         let two_labels = false;
         if (t != f || two_labels) && !guid && !label_takes_text && (matches!(t, Ty::Label) || matches!(f, Ty::Label)) {
@@ -200,7 +200,7 @@ impl super::Lowerer<'_> {
 
 impl super::Lowerer<'_> {
     /// `G += T` with a Guid `G` and a Text, Code or Label `T`: the Guid stays as it was, whatever the text, a text that is no
-    /// GUID included (types/operators-expressions/Y31ConvAr.al, LT Y31 Ar Text `Text_Guid`, Text10, Code10, Label:
+    /// GUID included (corpus:"LT Y31 Ar Text"/Text_Guid, LT Y31 Ar Text `Text_Guid`, Text10, Code10, Label:
     /// `compound_add`). The right side is still evaluated.
     pub(super) fn guid_plus_text_is_kept(&self, target: &Ty, rhs: &al_syntax::SyntaxNode) -> bool {
         matches!(target, Ty::Guid) && covers(Family::AddAssign, &self.ty_of(rhs), target)
@@ -223,7 +223,7 @@ impl super::Lowerer<'_> {
 
     /// [`Self::variant_into`] at an assignment `Target := V`: the code carries `AT_ASSIGNMENT`, so the rules measured only for
     /// `:=` apply (an unassigned Variant, the flag's text), and a RecordId, RecordRef or Record slot takes the errors pinned for
-    /// a Variant (`conv::record_slot_code`; types/variant/VariantRecordIdConversions.al, VaTConvert.al:76-101). An argument and
+    /// a Variant (`conv::record_slot_code`; corpus:"TYP Variant RecId Conv Test", corpus:"LT VaT Convert Errors"/TextVariant_To_Record_RecordRef_Codeunit_List). An argument and
     /// `exit` are not measured for these and keep [`Self::variant_into`].
     pub(super) fn variant_into_assigned(&self, target: &Ty, value: al_ir::Expr) -> super::L<al_ir::Expr> {
         if super::convert::is_builtin(&value, "Variant.Into#1") {
@@ -277,7 +277,7 @@ impl super::Lowerer<'_> {
     }
 
     /// The operands of a comparison: a one-character literal compared with a Char is a Char, `C > 'A'` with C = 'a' is true
-    /// (types/decimal-integer/ScT70061.al:Char_Arithmetic `gt`). A Char against a Text variable compares as texts
+    /// (corpus:"LT ScT Char"/Char_Arithmetic `gt`). A Char against a Text variable compares as texts
     /// (`al_builtins::conv::compare_cell`). Other operands are as they are.
     pub(super) fn char_literal_comparison(
         &mut self,

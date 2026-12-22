@@ -296,7 +296,7 @@ pub(crate) fn build_shared<'a>(
             }
         }
         // A reportextension that extends the request page merges into it the way a page extension
-        // merges into its page (corpus reports/TestRequestPageControlErrorName.al).
+        // merges into its page (corpus:"RPN Request Page Control Name").
         if o.kind == ObjKind::ReportExtension && active(oi) {
             let ext = ws.object_ast(oi);
             if ext.sections().any(|s| s.name().eq_ignore_ascii_case("requestpage")) {
@@ -433,7 +433,7 @@ pub(crate) fn build_shared<'a>(
         }
         page_temporary[oi] = prop("SourceTableTemporary").is_some_and(|v| v.trim().eq_ignore_ascii_case("true"));
         // A SaveValues page stores the variables its page extensions bind as well as its own
-        // (pages/PnF02SaveValuesExt.al; the VM's `var_slots`).
+        // (corpus:"LT PnF SV Test"; the VM's `var_slots`).
     }
     // A page extension shares the page's `Rec`.
     for (&p, list) in &page_extensions {
@@ -475,7 +475,7 @@ pub(crate) fn build_shared<'a>(
                 }
             }
             // `Rec` of an xmlport whose request page states `SourceTable`: a record of that table in the xmlport's code, temporary
-            // with `SourceTableTemporary = true` (xmlports/shapes-properties/YXmlPortProps.al:861-923, al-runner issue 5756).
+            // with `SourceTableTemporary = true` (corpus:"LT Y XmlPort Tests"/RS_XmlPortRequestPageRec_Export, corpus:"LT Y XmlPort Tests"/RS_XmlPortRequestPageRec_Import, corpus:"LT Y XmlPort Tests"/RS_XmlPortTemporaryRequestPageRec_Export, al-runner issue 5756).
             ObjKind::XmlPort if active(oi) => {
                 let obj = ws.object_ast(oi);
                 if let Some(rp) = obj.sections().find(|s| s.name().eq_ignore_ascii_case("requestpage")) {
@@ -488,10 +488,7 @@ pub(crate) fn build_shared<'a>(
                             ws.resolve_ref(o.file, ObjKind::Table, &crate::types::property_object_parts(&t))
                         {
                             table_of[oi] = Some(t);
-                            page_temporary[oi] = rp.properties().any(|p| {
-                                p.name().eq_ignore_ascii_case("SourceTableTemporary")
-                                    && p.value_text().trim().eq_ignore_ascii_case("true")
-                            });
+                            page_temporary[oi] = source_table_temporary(&rp);
                         }
                     }
                 }
@@ -590,6 +587,7 @@ pub(crate) fn build_shared<'a>(
         // The layouts a reportextension adds refuse a run that renders output, as the report's own do.
         for &e in changing.get(&oi).into_iter().flatten() {
             if let Some(el) = ext_layouts[e].as_ref() {
+                l.extension_layouts.extend(el.layouts.iter().cloned());
                 l.output.extend(
                     el.output
                         .iter()
@@ -621,43 +619,34 @@ pub(crate) fn build_shared<'a>(
         let (request, request_section) = crate::reports::request_layout(&obj, &l.items, &exts);
         page_reasons[oi].extend(request.reasons.iter().cloned());
         // A request page that declares `SourceTable` has a `Rec` of that table (corpus
-        // reports/TestReportRequestPageSourceTableCompiledContracts.al).
-        if let Some(t) = request_section
-            .as_ref()
-            .and_then(|s| s.properties().find(|p| p.name().eq_ignore_ascii_case("SourceTable")))
-            .map(|p| p.value_text())
-        {
-            match ws.resolve_ref(o.file, ObjKind::Table, &crate::types::property_object_parts(&t)) {
-                Resolution::Found(t) => table_of[oi] = Some(t),
-                _ => page_reasons[oi].push(format!("source table: {}", ws.outside_workspace(ObjKind::Table, &t))),
-            }
-        }
-        // `SourceTableTemporary = true` gives the request page a temporary `Rec`: empty at OnOpenPage, and what it inserts stays out
-        // of the table (reports/request-page/YRequestPageTests.al:99-113).
-        page_temporary[oi] = request_section.as_ref().is_some_and(|s| {
-            s.properties().any(|p| {
-                p.name().eq_ignore_ascii_case("SourceTableTemporary")
-                    && p.value_text().trim().eq_ignore_ascii_case("true")
-            })
-        });
+        // corpus:"Probe RPS Source Table").
+        request_source_table(
+            ws,
+            o.file,
+            request_section.as_ref(),
+            &mut table_of[oi],
+            &mut page_reasons[oi],
+        );
+        page_temporary[oi] = request_section.as_ref().is_some_and(source_table_temporary);
+        // Triggers on the run-changing extensions' request pages in a shape pinned for one app (`ext_request_triggers`).
+        let ext_triggers = super::ext_request_triggers::admitted(
+            ws,
+            (oi, &obj, request_section.as_ref()),
+            (&exts, &changing_here),
+            pinned.is_none(),
+        );
         page_reasons[oi].extend(super::ext_request_page::reasons(
             ws,
             (&request, request_section.as_ref()),
             (&obj, &l.items),
             &exts,
             &changing_here,
-            pinned.is_some(),
+            pinned.is_some() || ext_triggers.is_some(),
         ));
         layouts[oi] = Some(request);
-        let (exts, extension_reasons, extension_assumes) =
-            match super::ext_order::report_extension_order(ws, oi, &changing.get(&oi).cloned().unwrap_or_default()) {
-                Ok(order) => (order.exts, Vec::new(), order.assumes),
-                Err(why) => {
-                    let mut exts = changing.get(&oi).cloned().unwrap_or_default();
-                    exts.sort_by_key(|&e| (ws.objects[e].id, e));
-                    (exts, vec![why], Vec::new())
-                }
-            };
+        let (order, extension_reasons) =
+            super::ext_order::report_extension_order_or_sorted(ws, oi, changing.get(&oi).cloned().unwrap_or_default());
+        let exts = order.exts;
         let cx = crate::reports::Context {
             ws,
             members,
@@ -668,14 +657,13 @@ pub(crate) fn build_shared<'a>(
             request_flag_slot: slots.len(),
             routine_at: &routine_at,
             extension_reasons,
-            extension_assumes,
+            extensions_independent: order.independent_apps,
+            extension_assumes: order.assumes,
             extensions: exts.clone(),
             request_page_ok_only: pinned.is_some(),
+            request_page_ext: ext_triggers,
         };
-        let mut over = super::shared::over_max_length_of(ws, oi);
-        for &e in &exts {
-            over.extend(super::shared::over_max_length_of(ws, e));
-        }
+        let over = super::shared::over_max_length_with(ws, oi, &exts);
         report_irs[oi] = Some(crate::reports::build(&cx, &obj, over));
         report_layouts[oi] = Some(l);
     }
@@ -836,6 +824,26 @@ pub(crate) fn build_shared<'a>(
 /// The heads, positions, drivers and (with `export`) the blocks of a cache layer, from the objects as linked
 /// (`lower_core`). A block shares its object with the program (no copy); its positions are copied. A hard memory limit
 /// stops it at the next object (`halt.rs`).
+/// The `SourceTable` of the request page `section` (file `file`): its table into `table`, or why it is outside the workspace into
+/// `reasons`.
+fn request_source_table(
+    ws: &Workspace,
+    file: usize,
+    section: Option<&ast::Section>,
+    table: &mut Option<usize>,
+    reasons: &mut Vec<String>,
+) {
+    let source = section
+        .and_then(|s| s.properties().find(|p| p.name().eq_ignore_ascii_case("SourceTable")))
+        .map(|p| p.value_text());
+    if let Some(t) = source {
+        match ws.resolve_ref(file, ObjKind::Table, &crate::types::property_object_parts(&t)) {
+            Resolution::Found(t) => *table = Some(t),
+            _ => reasons.push(format!("source table: {}", ws.outside_workspace(ObjKind::Table, &t))),
+        }
+    }
+}
+
 fn export_blocks(
     set: &mut crate::provided::DepSet,
     program: &ir::Program,
@@ -900,6 +908,49 @@ fn export_lazy_facts(program: &ir::Program, out: &mut Lowered, prov: &dyn Fn(usi
     }
 }
 
+/// A `DotNetDecl` of the IR from a workspace's .NET symbol.
+fn dotnet_decl(d: &crate::workspace::DotNetSym) -> ir::DotNetDecl {
+    ir::DotNetDecl {
+        alias: d.decl.alias.clone(),
+        assembly: d.decl.assembly.clone(),
+        version: d.decl.version.clone(),
+        culture: d.decl.culture.clone(),
+        public_key_token: d.decl.public_key_token.clone(),
+        type_name: d.decl.type_name.clone(),
+    }
+}
+
+/// The apps of the program, as far as the workspace knows them: the runner reads the rest from the manifests.
+fn app_infos(ws: &Workspace) -> Vec<ir::AppInfo> {
+    ws.apps
+        .iter()
+        .enumerate()
+        .map(|(i, a)| ir::AppInfo {
+            id: a.id.clone(),
+            name: a.name.clone(),
+            publisher: String::new(),
+            version: String::new(),
+            dependencies: a.dependencies.clone(),
+            resources: Vec::new(),
+            dependency: ws.kinds[i] == crate::workspace::AppKind::Dependency,
+            include_source: false,
+            target: None,
+            logo: None,
+            description: None,
+            ..Default::default()
+        })
+        .collect()
+}
+
+/// The assumptions every test of the program runs through: a moved table stub of a dependency's table compiles
+/// (`alcodes::duplicate_ids`, al-runner issue 7914) in a shape the pinned corpus does not measure.
+fn program_assumes(ws: &Workspace) -> Vec<al_builtins::assumptions::Assumption> {
+    ws.has_moved_table_stub_beyond_pin()
+        .then_some(al_builtins::assumptions::Assumption::MovedTableStubOfDependency)
+        .into_iter()
+        .collect()
+}
+
 pub(crate) fn lower_core(
     ws: &Workspace,
     members: &MemberTable<'_>,
@@ -941,45 +992,12 @@ pub(crate) fn lower_core(
     };
     let mut program = ir::Program {
         objects: Default::default(),
-        apps: ws
-            .apps
-            .iter()
-            .enumerate()
-            .map(|(i, a)| ir::AppInfo {
-                id: a.id.clone(),
-                name: a.name.clone(),
-                publisher: String::new(),
-                version: String::new(),
-                dependencies: a.dependencies.clone(),
-                resources: Vec::new(),
-                dependency: ws.kinds[i] == crate::workspace::AppKind::Dependency,
-                include_source: false,
-                target: None,
-                logo: None,
-                description: None,
-                ..Default::default()
-            })
-            .collect(),
-        dotnet_types: ws
-            .dotnet
-            .iter()
-            .map(|d| ir::DotNetDecl {
-                alias: d.decl.alias.clone(),
-                assembly: d.decl.assembly.clone(),
-                version: d.decl.version.clone(),
-                culture: d.decl.culture.clone(),
-                public_key_token: d.decl.public_key_token.clone(),
-                type_name: d.decl.type_name.clone(),
-            })
-            .collect(),
+        apps: app_infos(ws),
+        dotnet_types: ws.dotnet.iter().map(dotnet_decl).collect(),
+        enum_value_order: super::ext_order::enum_value_order(ws),
         uncompiled_subscribers,
         tdd_stubs: tdd_stub_list(checked, &tdd_sites),
-        // `alcodes::duplicate_ids` lets a moved table stub of a dependency's table compile (al-runner issue 7914).
-        assumes: if ws.has_moved_table_stub() {
-            vec![al_builtins::assumptions::Assumption::MovedTableStubOfDependency]
-        } else {
-            Vec::new()
-        },
+        assumes: program_assumes(ws),
         ..Default::default()
     };
     let mut out = Lowered {
@@ -1001,7 +1019,7 @@ pub(crate) fn lower_core(
             .cloned()
             .collect(),
         pos_ranges: Vec::new(),
-        checker_diags: checked.from_checker.clone(),
+        checker_diags: sorted_diagnostics(&checked.from_checker),
         skipped: checked.skipped.clone(),
         left_out: (0..ws.objects.len()).map(|oi| checked.is_left_out(oi)).collect(),
         tdd_sites,
@@ -1478,6 +1496,7 @@ fn derive_relations(
         Vec<ir::RelationArm>,
         Vec<ir::MetaRelationArm>,
         Vec<String>,
+        ir::RelationSetBy,
     )>;
     let ws = shared.ws;
     let tables: Vec<usize> = (0..objects.len())
@@ -1495,14 +1514,9 @@ fn derive_relations(
                     .fields
                     .iter()
                     .map(|f| {
-                        let texts: Vec<String> = f
-                            .properties
-                            .iter()
-                            .filter(|(k, _)| k.eq_ignore_ascii_case("TableRelation"))
-                            .map(|(_, v)| v.clone())
-                            .collect();
                         let (arms, runtime, meta) = lw.field_relations(oi, f);
-                        (arms, runtime, meta, if texts.len() > 1 { texts } else { Vec::new() })
+                        let (texts, set_by) = f.modified_relation();
+                        (arms, runtime, meta, texts, set_by)
                     })
                     .collect();
                 (oi, relations)
@@ -1516,11 +1530,12 @@ fn derive_relations(
         let Some(table) = objects[oi].as_mut().and_then(|o| o.table.as_mut()) else {
             continue;
         };
-        for (f, (arms, runtime, meta, texts)) in table.fields.iter_mut().zip(relations) {
+        for (f, (arms, runtime, meta, texts, set_by)) in table.fields.iter_mut().zip(relations) {
             f.relation_arms = arms;
             f.relation_runtime = runtime;
             f.relation_meta = meta;
             f.relation_texts = texts;
+            f.relation_set_by = set_by;
         }
     }
 }
@@ -1589,8 +1604,8 @@ impl al_ir::walk::RefVisitor for Unembed<'_> {
 type ExtTriggers = (usize, String, Vec<(usize, usize)>, Vec<(usize, usize)>);
 
 /// The object-level properties of a table that a table extension sets on it: the extension's value is the table's
-/// (record/table-properties/XTablePropsTests.al:TableProperties_Metadata_LookupDrillDownDataCaption :585-587,
-/// TableExt_DataCaptionFields_TestPageCaption :609).
+/// (corpus:"LT X Table Props Tests"/TableProperties_Metadata_LookupDrillDownDataCaption,
+/// corpus:"LT X Table Props Tests"/TableExt_DataCaptionFields_TestPageCaption).
 const TABLE_EXTENSION_TABLE_PROPERTIES: &[&str] = &["DataCaptionFields", "LookupPageId", "DrillDownPageId"];
 use al_ir::sym::UNSUPPORTED_TABLE_PROPERTY;
 
@@ -1718,7 +1733,7 @@ fn split_tables(
         touched.sort_unstable();
         touched.dedup();
         for e in touched {
-            // The table properties an extension may set (record/table-properties/XTablePropsTests.al:585-587, :609).
+            // The table properties an extension may set (corpus:"LT X Table Props Tests"/TableProperties_Metadata_LookupDrillDownDataCaption, corpus:"LT X Table Props Tests"/TableExt_DataCaptionFields_TestPageCaption).
             let ext_props: Vec<(String, String)> = staged[e]
                 .object
                 .properties
@@ -1919,13 +1934,15 @@ fn split_pages(staged: &mut StagedList, provided: &(dyn Fn(usize) -> bool + Sync
             continue;
         }
         // The properties of the controls the `modify` blocks change, before any applies.
-        for (ci, before) in mods.before {
-            page.controls[ci].props = before;
+        for (ci, (props, arithmetic)) in mods.before {
+            page.controls[ci].props = props;
+            page.controls[ci].client_arithmetic = arithmetic;
         }
         for c in &mut page.controls {
             c.ext_triggers.clear();
             c.caption_modifies.clear();
             c.ext_replaced.clear();
+            c.ext_modifies.clear();
         }
         let area_of = |i: usize| {
             page.action_areas
@@ -1999,6 +2016,7 @@ fn split_pages(staged: &mut StagedList, provided: &(dyn Fn(usize) -> bool + Sync
                     name: m.name,
                     props: m.props,
                     triggers: m.triggers,
+                    client_arithmetic: m.client_arithmetic,
                 });
         }
         for (name, e, r) in std::mem::take(&mut page.ext_triggers) {
@@ -2642,4 +2660,82 @@ fn with_request_page_slots(
         }
     }
     slots
+}
+
+/// The checker's diagnostics in one order: the demand threads report them in the order they finish, and a compile must
+/// be deterministic (ADR-022 decision 5; the workspace layer's equality test found two fresh compiles of the corpus that
+/// differed here). A stable sort by position: two findings at one position keep the order the check found them in, as in
+/// `CheckResult::diagnostics`.
+fn sorted_diagnostics(d: &[crate::workspace::Diagnostic]) -> Vec<crate::workspace::Diagnostic> {
+    let mut d = d.to_vec();
+    d.sort_by(|a, b| (&a.file, a.app, a.offset).cmp(&(&b.file, b.app, b.offset)));
+    d
+}
+
+/// The request page `s` states `SourceTableTemporary = true`, which gives it a temporary `Rec`: empty at OnOpenPage, and what it
+/// inserts stays out of the table (corpus:"LT Y Request Page Tests"/SourceTableTemporary_RequestPageRecords_AreNotStored).
+fn source_table_temporary(s: &ast::Section) -> bool {
+    s.properties().any(|p| {
+        p.name().eq_ignore_ascii_case("SourceTableTemporary") && p.value_text().trim().eq_ignore_ascii_case("true")
+    })
+}
+
+#[cfg(test)]
+mod sorted_diagnostics_tests {
+    use super::sorted_diagnostics;
+    use crate::workspace::Diagnostic;
+
+    fn d(file: &str, app: usize, offset: usize, code: &'static str) -> Diagnostic {
+        Diagnostic {
+            file: file.into(),
+            app,
+            offset,
+            code,
+            message: format!("{code} at {offset}"),
+        }
+    }
+
+    fn sites(v: &[Diagnostic]) -> Vec<(usize, &str, usize, &'static str)> {
+        v.iter().map(Diagnostic::site).collect()
+    }
+
+    /// The demand threads report in the order they finish; the findings at one position come from the one thread that
+    /// checks its object, in the check's order. Each order of the threads gives one order of the findings, and the same
+    /// set: two findings at one position (AL0118 and AL0133 at offset 40 of b.al) stay in the check's order.
+    #[test]
+    fn every_order_of_the_threads_gives_one_order_and_the_same_findings() {
+        let thread_a = vec![d("a.al", 0, 90, "AL0118"), d("a.al", 0, 10, "AL0132")];
+        let thread_b = vec![
+            d("b.al", 0, 40, "AL0118"),
+            d("b.al", 0, 40, "AL0133"),
+            d("b.al", 1, 5, "AL0185"),
+        ];
+        let a_first: Vec<Diagnostic> = thread_a.iter().chain(&thread_b).cloned().collect();
+        let b_first: Vec<Diagnostic> = thread_b.iter().chain(&thread_a).cloned().collect();
+        let interleaved = vec![
+            thread_b[0].clone(),
+            thread_a[0].clone(),
+            thread_b[1].clone(),
+            thread_a[1].clone(),
+            thread_b[2].clone(),
+        ];
+        let want = vec![
+            ("a.al", 0, 10, "AL0132"),
+            ("a.al", 0, 90, "AL0118"),
+            ("b.al", 0, 40, "AL0118"),
+            ("b.al", 0, 40, "AL0133"),
+            ("b.al", 1, 5, "AL0185"),
+        ]
+        .into_iter()
+        .map(|(f, a, o, c)| (a, f, o, c))
+        .collect::<Vec<_>>();
+        for arrived in [a_first, b_first, interleaved] {
+            let sorted = sorted_diagnostics(&arrived);
+            assert_eq!(sites(&sorted), want, "from {:?}", sites(&arrived));
+            let (mut x, mut y) = (sites(&sorted), sites(&arrived));
+            x.sort();
+            y.sort();
+            assert_eq!(x, y, "the same findings");
+        }
+    }
 }

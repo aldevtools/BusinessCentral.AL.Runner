@@ -1,5 +1,5 @@
 //! `Record.GetBySystemId(Guid)` of a missing row with the result unused raises BC's not-found error
-//! (record/PnD04_GetBySystemId.al:36-47 `missUnused`, :111-124 `nullUnused`).
+//! (corpus:"LT PnD GetBySystemId"/Record_Miss_ResultUnused `missUnused`, corpus:"LT PnD GetBySystemId"/Record_NullGuid `nullUnused`).
 
 use al_builtins::value::Value;
 

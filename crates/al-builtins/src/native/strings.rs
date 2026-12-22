@@ -16,12 +16,12 @@ pub(super) fn strpos(c: &mut dyn Ctx, r: Option<&mut Value>, args: &mut [Value])
         return v;
     }
     let (s, sub) = (text_arg(args, 0)?, text_arg(args, 1)?);
-    // text/TestTextProcessingContracts.al StrPos_EmptySubstring_ReturnsZero.
+    // corpus:"Test Text Processing Contracts" StrPos_EmptySubstring_ReturnsZero.
     if sub.utf16_len() == 0 {
         return Ok(Value::Integer(0));
     }
     // A text with half of a surrogate pair is searched unit by unit: the low half alone is found inside a pair's text
-    // (ADR-068; text/CrTextLeads.al:429,443 `strpos_low` is 3).
+    // (ADR-068; corpus:"LT CR Text Leads"/Utf16_SurrogatePairs#'strpos_low' `strpos_low` is 3).
     if s.has_lone() || sub.has_lone() {
         let (h, n) = (s.units(), sub.units());
         let pos = h.windows(n.len()).position(|w| w == n.as_slice()).map_or(0, |i| i + 1);
@@ -48,8 +48,8 @@ pub(super) fn strpos(c: &mut dyn Ctx, r: Option<&mut Value>, args: &mut [Value])
 /// `StrCheckSum(String [, WeightString] [, Modulus])`: `(M - (sum of digit * weight) mod M) mod M`, the
 /// formula of the documentation (methods-auto/text/text-strchecksum-method.md, its example gives 0
 /// for '4378' with weights '1234' and modulus 7). The corpus pins only that the result is not
-/// negative, is below the modulus and is not 0 for '12345' (session-system/TestSystemExtended.al:218-256);
-/// values and the four errors: types/TestProbeScalarContracts.al:25-123.
+/// negative, is below the modulus and is not 0 for '12345' (corpus:"Test System Extended"/StrCheckSum_DefaultParameters_ReturnsNonNegative, corpus:"Test System Extended"/StrCheckSum_WithWeightString_ReturnsNonNegative, corpus:"Test System Extended"/StrCheckSum_WithModulus_ReturnsWithinRange, corpus:"Test System Extended"/StrCheckSum_NonZeroString_ReturnsNonZero);
+/// values and the four errors: corpus:"PA Scalar Contracts"/StrCheckSum_Values, corpus:"PA Scalar Contracts"/StrCheckSum_NonDigitSource, corpus:"PA Scalar Contracts"/StrCheckSum_NonDigitWeight, corpus:"PA Scalar Contracts"/StrCheckSum_WeightLongerThanSource, corpus:"PA Scalar Contracts"/StrCheckSum_ModulusZero, corpus:"PA Scalar Contracts"/StrCheckSum_ModulusNegative, corpus:"PA Scalar Contracts"/StrCheckSum_ModulusOne.
 pub(super) fn strchecksum(_: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
     let digits = |s: &str| -> Option<Vec<i64>> { s.chars().map(|c| c.to_digit(10).map(i64::from)).collect() };
     let source = text_arg(args, 0)?;
@@ -65,7 +65,7 @@ pub(super) fn strchecksum(_: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Va
         }
         None => Vec::new(),
     };
-    // An empty source is 0 whatever the weights (types/TestProbeScalarContracts.al:StrCheckSum_Values, `empty_w1`).
+    // An empty source is 0 whatever the weights (corpus:"PA Scalar Contracts"/StrCheckSum_Values, `empty_w1`).
     if source.is_empty() {
         return Ok(Value::Integer(0));
     }
@@ -100,7 +100,7 @@ pub(super) fn copystr(c: &mut dyn Ctx, r: Option<&mut Value>, args: &mut [Value]
         return v;
     }
     let whole = text_arg(args, 0)?;
-    // A Decimal position or length: `textfns::decimal_as_int`, the position first (CopyStr.Codeunit.al CopyStrDecimalPosLen1
+    // A Decimal position or length: `textfns::decimal_as_int`, the position first (corpus:"LT TxB CopyStr" CopyStrDecimalPosLen1
     // `c2_2.5_3.4` names 2.5, on writer TG's branch).
     let num = |i: usize| -> Result<Option<i64>, Signal> {
         match args.get(i) {
@@ -123,9 +123,9 @@ pub fn copystr_of(whole: &crate::text::Txt, pos: i64, len: Option<i64>) -> Resul
     let ascii = whole.is_ascii();
     let s: Vec<u16> = if ascii { Vec::new() } else { whole.units() };
     let total = if ascii { whole.len() } else { s.len() };
-    // text/TestProbeTextDateFormatContracts.al:Text_SubstringBounds, `copystr_start0`, `copystr_neg_count`.
+    // corpus:"PA Text Date Format"/Text_SubstringBounds, `copystr_start0`, `copystr_neg_count`.
     // The two-argument form allows a start up to 2048, the three-argument form up to the largest Integer (text/text-methods/
-    // CopyStr.Codeunit.al:CopyStrErrors `pos0` against `pos0len`).
+    // corpus:"LT TxB CopyStr"/CopyStrErrors `pos0` against `pos0len`).
     if pos < 1 {
         let top = if len.is_some() { "2,147,483,647" } else { "2048" };
         return raise(
@@ -162,8 +162,8 @@ pub fn copystr_of(whole: &crate::text::Txt, pos: i64, len: Option<i64>) -> Resul
     if ascii {
         return Ok(Value::Text(whole[start..end].to_string().into()));
     }
-    // A cut through a pair keeps the half, and a half of the text stays (ADR-068; text/text-methods/Index1.Codeunit.al:357-373
-    // LT_BU_Index_SurrogatePairs: `CopyStr('😀a', 1, 1)[1]` is 55357; text/CrTextLeads.al:425-441).
+    // A cut through a pair keeps the half, and a half of the text stays (ADR-068; corpus:"LT TxA Index 1"/LT_BU_Index_SurrogatePairs
+    // LT_BU_Index_SurrogatePairs: `CopyStr('😀a', 1, 1)[1]` is 55357; corpus:"LT CR Text Leads"/Utf16_SurrogatePairs).
     Ok(Value::Text(crate::text::Txt::from_units(&s[start..end])))
 }
 
@@ -181,19 +181,24 @@ pub(super) fn group_thousands(n: i64) -> String {
 
 pub(super) fn strsubstno(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
     let template = text_arg(args, 0)?;
-    let values = super::messages::composite_args(ctx, &args[1..])?;
+    let mut values = super::messages::composite_args(ctx, &args[1..])?;
+    for v in &mut values {
+        if let Value::PlaceholderSize(mark, _) = v {
+            *v = crate::placeholder_output::size_text(mark, &template)?;
+        }
+    }
     Ok(Value::Text(substitute_fields(&template, &values, ctx)?.into()))
 }
 
 /// The text a TextConst reads in language `language`, from its language codes and texts `args` in declaration order:
-/// - the text of the language in force (text/textconst-label/P140TextConstLang.al:20-56, P140_ReadAsText_Deu: `DeuFra`
-///   reads 'Hallo' in 1031; :58-91, P140_ReadAsText_Fra: 'Bonjour' in 1036; :163-191, BM_TextConst_Methods: an ENU and DEU
+/// - the text of the language in force (corpus:"LT P140 TextConst Lang"/P140_ReadAsText_Deu, P140_ReadAsText_Deu: `DeuFra`
+///   reads 'Hallo' in 1031; corpus:"LT P140 TextConst Lang"/P140_ReadAsText_Fra, corpus:"LT P140 TextConst Lang"/P140_Error_Languages, P140_ReadAsText_Fra: 'Bonjour' in 1036; corpus:"LT P140 TextConst Lang"/BM_TextConst_Methods, BM_TextConst_Methods: an ENU and DEU
 ///   TextConst reads its DEU text in 1031);
-/// - else the ENU text (P140TextConstLang.al:58-91: `EnuEmptyDeu` reads '' in 1036; types/variant/VaTTextConst.al:
+/// - else the ENU text (corpus:"LT P140 TextConst Lang"/P140_ReadAsText_Fra, corpus:"LT P140 TextConst Lang"/P140_Error_Languages: `EnuEmptyDeu` reads '' in 1036; corpus:"LT VaT TextConst":
 ///   TextConst_To_Text_Basics);
-/// - else the text of its only language (P140TextConstNoEnu.al:23-71, P140_ReadAsText_DefaultLanguage: `OnlyFra` reads
-///   'Seulement'; P140TextConstLang.al:20-56: `OnlyFra` in 1031);
-/// - else, measured only for `DEU = .., FRA = ..` read in 1033, the DEU text (P140TextConstNoEnu.al:23-71: `DeuFra` reads
+/// - else the text of its only language (corpus:"LT P140 TextConst NoEnu"/P140_ReadAsText_DefaultLanguage, P140_ReadAsText_DefaultLanguage: `OnlyFra` reads
+///   'Seulement'; corpus:"LT P140 TextConst Lang"/P140_ReadAsText_Deu: `OnlyFra` in 1031);
+/// - else, measured only for `DEU = .., FRA = ..` read in 1033, the DEU text (corpus:"LT P140 TextConst NoEnu"/P140_ReadAsText_DefaultLanguage: `DeuFra` reads
 ///   'Hallo'). Whether BC takes the first, the alphabetically first or the DEU text is not pinned, so other code lists are
 ///   refused (docs/probes-needed.md "TextConst").
 ///
@@ -274,7 +279,7 @@ pub(super) fn lowercase(ctx: &mut dyn Ctx, r: Option<&mut Value>, args: &mut [Va
 }
 
 /// `ArrayLen(Array)` of a one-dimensional array: the length of the array the variable holds. A `var` or value
-/// parameter takes the caller's array whatever size it was declared with (types/W7VarArray.al: a parameter declared
+/// parameter takes the caller's array whatever size it was declared with (corpus:"W7 Var Array": a parameter declared
 /// `array[3]` called with `array[2]` and `array[5]` sees 2 and 5, BC 27.5 and 29.0).
 pub(super) fn array_len(_: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
     match args {

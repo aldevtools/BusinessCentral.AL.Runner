@@ -8,13 +8,14 @@
 //! those by hand).
 //!
 //! A listed name is written `static NAME` in backticks after its file. The scan fails both ways: for a `static` the list
-//! does not name, and for a listed one that is no longer there. Exempt: test code (a `#[cfg(test)]` item; a file whose
-//! module is declared under `#[cfg(test)]` or that says `#![cfg(test)]`) and generated files.
+//! does not name, and for a listed one that is no longer there. Exempt: test code (a `#[cfg(test)]` item; a file
+//! `rust_scan/test_code.rs` calls test code) and generated files.
 
 mod rust_scan;
 
 use rust_scan::{blank, is_generated, matching_brace};
 use std::collections::BTreeSet;
+use std::path::Path;
 
 const CRATES: &[&str] = &["al-vm", "al-builtins", "al-data"];
 const LIST: &str = "crates/al-vm/src/session_fields.rs";
@@ -50,52 +51,6 @@ fn blank_test_items(code: &mut [char]) {
         }
         i = end + 1;
     }
-}
-
-/// The names of the modules declared as test code in `files` (a crate's sources): `mod NAME;` under a `#[cfg(test)]`
-/// attribute (other attributes may stand between).
-fn test_modules(files: &[(String, String)]) -> BTreeSet<String> {
-    let mut out = BTreeSet::new();
-    for (_, text) in files {
-        let code: String = blank(text).iter().collect();
-        for (at, _) in code.match_indices("#[cfg(test)]") {
-            let mut rest = code[at + "#[cfg(test)]".len()..].trim_start();
-            // Other attributes of the same item.
-            while rest.starts_with("#[") {
-                let Some(end) = rest.find(']') else { break };
-                rest = rest[end + 1..].trim_start();
-            }
-            let Some(decl) = rest.strip_prefix("mod ") else {
-                continue;
-            };
-            let name: String = decl
-                .trim_start()
-                .chars()
-                .take_while(|c| c.is_alphanumeric() || *c == '_')
-                .collect();
-            if decl.trim_start()[name.len()..].trim_start().starts_with(';') {
-                out.insert(name);
-            }
-        }
-    }
-    out
-}
-
-/// Whether `path` is test code: it says `#![cfg(test)]`, or its module (or a module folder it sits in) is declared under
-/// `#[cfg(test)]` (`test_modules`).
-fn is_test_file(path: &str, text: &str, test_mods: &BTreeSet<String>) -> bool {
-    if text.contains("#![cfg(test)]") {
-        return true;
-    }
-    let in_src = path.split("/src/").nth(1).unwrap_or(path);
-    let mut segments: Vec<&str> = in_src.split('/').collect();
-    if let Some(file) = segments.pop() {
-        let stem = file.trim_end_matches(".rs");
-        if stem != "mod" && test_mods.contains(stem) {
-            return true;
-        }
-    }
-    segments.iter().any(|seg| test_mods.contains(*seg))
 }
 
 fn is_ident(c: char) -> bool {
@@ -164,11 +119,9 @@ fn assert_every_static_is_listed(crates: &[&str], list_file: &str, what: &str) {
     let named = listed(list);
     let mut found = BTreeSet::new();
     for krate in crates {
-        let dir = root.join("crates").join(krate);
-        let files = rust_scan::rust_files(&dir.join("src"), &root);
-        let test_mods = test_modules(&files);
+        let files = rust_scan::production_files(&root, krate);
         for (path, text) in &files {
-            if is_generated(text) || is_test_file(path, text, &test_mods) {
+            if is_generated(text) {
                 continue;
             }
             for name in statics(text) {
@@ -388,11 +341,8 @@ fn a_tests_file_is_exempt_only_when_its_module_is_test_code() {
             "#![cfg(test)]\nstatic C: u8 = 0;".to_string(),
         ),
     ];
-    let mods = test_modules(&crate_files);
-    let scanned: Vec<&str> = (crate_files.iter())
-        .filter(|(path, text)| !is_test_file(path, text, &mods))
-        .map(|(path, _)| path.as_str())
-        .collect();
+    let kept = rust_scan::without_test_code(Path::new("crates/x/src"), crate_files.to_vec());
+    let scanned: Vec<&str> = kept.iter().map(|(path, _)| path.as_str()).collect();
     assert_eq!(scanned, vec!["crates/x/src/lib.rs", "crates/x/src/not_tests.rs"]);
 }
 

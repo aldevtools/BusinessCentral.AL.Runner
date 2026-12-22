@@ -185,6 +185,7 @@ fn a_scan_through_another_keys_band_follows_writes_between_the_steps() {
         let filters = vec![
             range(3, Some(Value::Integer(lo)), Some(Value::Integer(lo + (round % 4)))),
             FieldFilter {
+                typed_equal_ends: false,
                 lang: al_builtins::filter::filter_language(),
                 field: 1,
                 expr: FilterExpr::Ne(Value::Integer(7)),
@@ -308,6 +309,7 @@ fn seek_matches_walk(codes: &[&str], lead: usize) {
                 };
                 let group = [0, 0, 0, 2, -1][rnd(5) as usize];
                 filters.push(FieldFilter {
+                    typed_equal_ends: false,
                     lang: al_builtins::filter::filter_language(),
                     field,
                     expr,
@@ -357,6 +359,7 @@ fn a_point_filter_on_a_blank_code_still_lets_the_next_key_fields_bound_the_scan(
     ] {
         let f = [
             FieldFilter {
+                typed_equal_ends: false,
                 lang: al_builtins::filter::filter_language(),
                 field: 2,
                 expr: expr.clone(),
@@ -416,6 +419,37 @@ fn a_scan_in_a_loosely_bounded_key_uses_a_much_narrower_band_of_another_key() {
                 looked() - before <= 20,
                 "D = {d} ascending {ascending}: {} rows looked at",
                 looked() - before
+            );
+        }
+    }
+}
+
+/// Two ad hoc keys on other fields (SetCurrentKey on fields no key starts with) take the same key slot, the one after
+/// the table's keys. Scanned with the same filters at the same table version, each reads the rows in its own key's
+/// order: its fields, then the primary key (corpus:"LT P163 SetCurrentKey"/P163_SetCurrentKey_UndeclaredFields_Order, with filters
+/// corpus:"LT P163 SetCurrentKey"/P163_SetCurrentKey_UndeclaredFields_WithFiltersAndCopy). The filters bound another key, so from 64 rows the scans read that key's band and the rows `alt_next`
+/// keeps; before, the second scan read the rows the first kept, in the first key's order (issue 9257).
+#[test]
+fn two_ad_hoc_keys_with_the_same_filters_each_read_in_their_own_order() {
+    let by_c = seek_table(vec![vec![0, 1], vec![3, 0, 1], vec![2, 0, 1]]);
+    let by_b = seek_table(vec![vec![0, 1], vec![3, 0, 1], vec![1, 0, 1]]);
+    let mut s = MemStore::default();
+    for a in 0..400 {
+        let row = vec![
+            Value::Integer(a),
+            Value::Integer((a * 7) % 13),
+            Value::Code(format!("K{:03}", (a * 11) % 17).into()),
+            Value::Integer(a % 40),
+        ];
+        s.insert(&cx(), &by_c, row).unwrap();
+    }
+    let f = [range(3, Some(Value::Integer(5)), Some(Value::Integer(6)))];
+    for ascending in [true, false] {
+        for (name, t) in [("C", &by_c), ("B", &by_b)] {
+            assert_eq!(
+                format!("{:?}", scan_all(&s, t, 2, &f, ascending)),
+                format!("{:?}", reference(&s, t, 2, &f, ascending)),
+                "ad hoc key on {name}, ascending {ascending}"
             );
         }
     }

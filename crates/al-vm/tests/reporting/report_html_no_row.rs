@@ -231,7 +231,7 @@ fn an_html_save_with_no_dataset_row_answers_false_and_writes_nothing() {
 }
 
 /// The false answer leaves BC's error behind without raising it (corpus probe pull request 1371, reports/html-email-body/
-/// RxEmailBodyTests.al:134-143 WordDefault_NoRow_EmailBody, BC 27.5, 28.5 and 29.0).
+/// corpus:"RX Email Body Tests"/WordDefault_NoRow_EmailBody WordDefault_NoRow_EmailBody, BC 27.5, 28.5 and 29.0).
 #[test]
 fn an_html_save_with_no_dataset_row_leaves_the_empty_report_error() {
     assert_eq!(
@@ -243,7 +243,7 @@ fn an_html_save_with_no_dataset_row_leaves_the_empty_report_error() {
 const EMPTY: &str = "The report couldn\u{2019}t be generated, because it was empty. Adjust your filters and try again.";
 
 /// A Word layout `DefaultRenderingLayout` names: Pdf, Word and Html answer false and leave ReportResultEmpty; the statement
-/// form raises it (RxLayoutSelectionTests.al:852, :873, :915). OnPreReport has run (`used log` `OnPreReport;OnPreRendering;`).
+/// form raises it (corpus:"RX Layout Selection Tests"/NoRow_WordLayout_Pdf, corpus:"RX Layout Selection Tests"/NoRow_WordLayout_Word, corpus:"RX Layout Selection Tests"/NoRow_WordLayout_Html). OnPreReport has run (`used log` `OnPreReport;OnPreRendering;`).
 #[test]
 fn a_word_layout_save_with_no_dataset_row_answers_or_raises_the_empty_report_error() {
     for p in ["WordPdf", "WordWord", "WordHtml"] {
@@ -260,7 +260,7 @@ fn a_word_layout_save_with_no_dataset_row_answers_or_raises_the_empty_report_err
     assert_eq!(text("WordPrePdf"), "No|No|ReportResultEmpty|Yes");
 }
 
-/// BC does not run OnPostReport then (RxLayoutSelectionTests.al:852 `used log`); this runtime has run it, so such a report
+/// BC does not run OnPostReport then (corpus:"RX Layout Selection Tests"/NoRow_WordLayout_Pdf `used log`); this runtime has run it, so such a report
 /// refuses. Main answered false for its Html save.
 #[test]
 fn a_word_layout_report_with_onpostreport_and_no_dataset_row_refuses() {
@@ -269,7 +269,7 @@ fn a_word_layout_report_with_onpostreport_and_no_dataset_row_refuses() {
     }
 }
 
-/// `DefaultLayout = Word` with `WordLayout`, no report trigger: Html and Pdf as above (RxLayoutSelectionTests.al:979, :1001).
+/// `DefaultLayout = Word` with `WordLayout`, no report trigger: Html and Pdf as above (corpus:"RX Layout Selection Tests"/NoRow_LegacyWordLayout_Html, corpus:"RX Layout Selection Tests"/NoRow_LegacyWordLayout_Pdf).
 /// Word is not measured. With a report trigger the Html save keeps main's answer (false, no error left) and Pdf refuses.
 #[test]
 fn a_legacy_declared_report_with_no_dataset_row() {
@@ -284,7 +284,7 @@ fn a_legacy_declared_report_with_no_dataset_row() {
 }
 
 /// An RDLC layout `DefaultRenderingLayout` names, no report trigger: Pdf and Word answer true and write nothing, in both
-/// forms (RxLayoutSelectionTests.al:937, :958). Outside the cell the placeholder is written, as on main.
+/// forms (corpus:"RX Layout Selection Tests"/NoRow_RdlcLayout_Pdf, corpus:"RX Layout Selection Tests"/NoRow_RdlcLayout_Word). Outside the cell the placeholder is written, as on main.
 #[test]
 fn an_rdlc_save_with_no_dataset_row_answers_true_and_writes_nothing() {
     for p in ["RdlcPdf", "RdlcWord"] {

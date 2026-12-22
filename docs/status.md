@@ -4,8 +4,8 @@ This page holds what implementation work needs: what is built, the open decision
 no pass counts, because they go stale within a day. For the current numbers:
 
 - `./target/release/al-test-cli --root . --all-versions` runs the corpus on BC 27.5, 28.5 and 29.0 and compares
-  them; `--markdown pass-rate.md` writes the one-line-per-version report that CI uploads as a `pass-rate-<date>`
-  artifact, and `--json` adds per-area counts and phase times.
+  them; `--markdown pass-rate.md` writes the one-line-per-version report that CI uploads as `pass-rate-<date>-<run>-<version>`
+  artifacts (one per BC version since 2026-12-19), and `--json` adds per-area counts and phase times.
 - `--top-refusals 15` ranks what is refused (add `--top-refusals-area AREA` for one folder).
 - `al-test-cli --must-not-compile DIR [--bc-version N]` checks the must-not-compile cases.
 - The dated user-facing summary is the "Status" table in `docs/manual/what-works.md`.
@@ -25,7 +25,7 @@ are not part of the overall count (`oracle/README.md`). There is no isolation or
 ## Must-not-compile
 
 The corpus repo holds AL files the real compiler rejects (`tests/must-not-compile`). Each records the AL codes
-(`// @expect AL0161 | text`). The front end must report the same codes. Run: `al-test-cli --must-not-compile DIR
+(`// @expect AL0161 | text`). The front end must report its first error code among the expected codes and no code BC does not report (ADR-009 Amendment 1). Run: `al-test-cli --must-not-compile DIR
 [--bc-version N]`, or `AL_MNC_DIR=DIR cargo test -p al-test-cli --test must_not_compile`; the test skips with a
 message when the folder is absent. Our own diagnostics keep their `AR` codes; the AL ones are `alcodes.rs` and
 `check/infer.rs` (`al_unresolved_name`). Message text is compared as a note only (the corpus README: the text is a
@@ -148,7 +148,7 @@ Answered on 2026-10-13 and recorded in ADR-013 (and, for `DotNet`, on 2026-10-13
 ## Known issues and debt
 
 - `GetLastErrorCallStack` and `SessionInformation.Callstack` list real AL frames, innermost first with a
-  backslash after each, the test runner's frames below the test (pinned: session-system/TestSessionInformationCallstackContracts.al).
+  backslash after each, the test runner's frames below the test (pinned: corpus:"Probe Session Callstack").
   Frames of pages, reports, queries, xmlports and extensions are still refused, and so is `Callstack` inside an event
   with no publisher routine. `ErrorInfo.Callstack()` is not implemented.
 - Red/green discipline slipped in places during the parallel build-out. A

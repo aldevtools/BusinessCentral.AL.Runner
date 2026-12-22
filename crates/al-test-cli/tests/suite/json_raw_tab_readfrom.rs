@@ -1,6 +1,6 @@
 //! A raw TAB inside a JSON string: the reporter's repro of al-runner issue 7812, unchanged. Microsoft's Sales Lines
 //! Suggestions test app reads a JSONL dataset with such lines in its install codeunit. The corpus probe pins the read
-//! (json/JsonReadFrom.al TokenReadFromRawControlInString, ObjectReadFromRawControlInString; corpus pull request 1327).
+//! (corpus:"LT JsT ReadFrom" TokenReadFromRawControlInString, ObjectReadFromRawControlInString; corpus pull request 1327).
 
 use al_testkit::outcomes_in;
 use al_testrun::Outcome;

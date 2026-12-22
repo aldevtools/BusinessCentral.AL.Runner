@@ -1,5 +1,5 @@
 //! `Record.Get` with fewer values than the primary key, where an omitted key field has an InitValue. The corpus pins one shape
-//! (record/crud/GetFewerKeyValues.al Get_OneValue_OmittedFieldHasInitValue: plain values, a record that is not temporary and
+//! (corpus:"REC GetFewer Key Values" Get_OneValue_OmittedFieldHasInitValue: plain values, a record that is not temporary and
 //! holds the InitValue in the omitted field): the field is searched with its InitValue. Every other shape refuses. A Get whose
 //! result is used answers false on a miss without naming the key, so it runs.
 

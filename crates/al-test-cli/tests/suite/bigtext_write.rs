@@ -1,5 +1,5 @@
-//! `BigText.Write(OutStream)` as the probes of corpus tests/al-language/streams/StTBigText.al pin it
-//! (WriteToStreamAndRead :267-296, WriteReadLargeText :382-400) and streams/instream-outstream/BigTextWriteEdges.al.
+//! `BigText.Write(OutStream)` as the probes of corpus:"LT StT BigText" pin it
+//! (WriteToStreamAndRead corpus:"LT StT BigText"/ClearBigText, corpus:"LT StT BigText"/WriteToStreamAndRead, WriteReadLargeText corpus:"LT StT BigText"/WriteReadLargeText) and corpus:"LT BTW Tests".
 
 use al_test_cli::report::Outcome;
 use al_test_cli::runtime::run_codeunit;
@@ -22,7 +22,7 @@ fn run(tests: &str) -> Vec<(String, Outcome)> {
     run_codeunit(&engine, &l, oi)
 }
 
-// StTBigText.al:WriteToStreamAndRead
+// corpus:"LT StT BigText"/WriteToStreamAndRead
 #[test]
 fn write_puts_the_ascii_text_in_the_blob_and_read_gives_it_back() {
     let r = run("[Test] procedure W() var Rec: Record \"BW Rec\"; Big: BigText; Big2: BigText; Out: OutStream; Ins: InStream; T: Text; begin
@@ -43,7 +43,7 @@ fn write_puts_the_ascii_text_in_the_blob_and_read_gives_it_back() {
     assert_eq!(r[0].1, Outcome::Pass, "{:?}", r[0]);
 }
 
-// StTBigText.al:WriteReadLargeText
+// corpus:"LT StT BigText"/WriteReadLargeText
 #[test]
 fn write_of_a_large_text() {
     let r = run("[Test] procedure W() var Rec: Record \"BW Rec\"; Big: BigText; Big2: BigText; Out: OutStream; Ins: InStream; i: Integer; R: Text; begin
@@ -62,7 +62,7 @@ fn write_of_a_large_text() {
     assert_eq!(r[0].1, Outcome::Pass, "{:?}", r[0]);
 }
 
-// BigTextWriteEdges.al:Write_NonAscii_DefaultStream: a-umlaut is one byte on a default stream.
+// corpus:"LT BTW Tests"/Write_NonAscii_DefaultStream: a-umlaut is one byte on a default stream.
 #[test]
 fn write_of_a_pinned_non_ascii_character_is_one_byte_on_a_default_stream() {
     let r = run(
@@ -80,7 +80,7 @@ fn write_of_a_pinned_non_ascii_character_is_one_byte_on_a_default_stream() {
 }
 
 // A character no probe shows (A with breve, U+0102, on a default stream) is refused. A CJK character is `?` there
-// (streams/AuEdgeTests.al:279).
+// (corpus:"LT AU Edge Tests"/BigText_Write_OtherChars_DefaultStream).
 #[test]
 fn write_of_an_unpinned_character_is_refused() {
     let r = run(
@@ -98,7 +98,7 @@ fn write_of_an_unpinned_character_is_refused() {
     );
 }
 
-// BigTextWriteEdges.al:WriteText_AfterBigTextWrite_SameStream: a later write goes after the text.
+// corpus:"LT BTW Tests"/WriteText_AfterBigTextWrite_SameStream: a later write goes after the text.
 #[test]
 fn a_write_after_bigtext_write_on_the_same_stream_appends() {
     let r = run(

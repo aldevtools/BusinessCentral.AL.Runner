@@ -1,12 +1,12 @@
 use super::*;
 
 /// `Message(String, Values...)`: the text is substituted like `StrSubstNo`
-/// before it reaches the UI (corpus ui-handlers/TestMessageHandler.al
+/// before it reaches the UI (corpus:"Test Message Handler"
 /// Message_FormattedString_HandlerGetsFormatted).
 pub(super) fn message(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
     let values = composite_args(ctx, &args[1..])?;
     let mut text = substitute(&text_arg(args, 0)?, &values, ctx)?;
-    // A CR LF in the text or in an argument reaches the handler as one backslash (errors/error-texts/ErrorMessage.al:598-616,
+    // A CR LF in the text or in an argument reaches the handler as one backslash (corpus:"LT SyT Message"/LT_BU_Message_BackslashAndAppendLine,
     // LT_BU_Message_BackslashAndAppendLine).
     if text.contains("\r\n") {
         text = text.replace("\r\n", "\\");
@@ -16,7 +16,7 @@ pub(super) fn message(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Valu
 }
 
 /// `Confirm(String, Default, Values...)`. Values are not substituted into the
-/// question a handler sees (corpus ui-handlers/TestConfirmFormatArgs.al). An
+/// question a handler sees (corpus:"Test Confirm Format Args"). An
 /// omitted Default is false (docs/probes-needed.md).
 pub(super) fn confirm(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
     let question = text_arg(args, 0)?;
@@ -49,7 +49,7 @@ pub(super) fn str_menu(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Val
 
 /// The arguments of a substitution with each Record, RecordRef and FieldRef replaced by its `Format` text: BC writes such an
 /// argument exactly as `Format` of it writes it, in StrSubstNo, Message and Error, with a literal, a Text or a Label template, and
-/// a record in a Variant too (format-evaluate/record-format/RecordAsSubstitutionArg.al, every RecordArg_* test from :246;
+/// a record in a Variant too (corpus:"FMT Record Subst Arg", every RecordArg_* test from corpus:"FMT Record Subst Arg"/RecordArg_KeyOnLastField_EmptyAndFilled;
 /// al-runner issue 6922).
 pub(super) fn composite_args(ctx: &mut dyn Ctx, args: &[Value]) -> Result<Vec<Value>, Signal> {
     args.iter()
@@ -61,16 +61,16 @@ pub(super) fn composite_args(ctx: &mut dyn Ctx, args: &[Value]) -> Result<Vec<Va
 }
 
 /// `%n` replaced by `Format(arg n)`. A placeholder without an argument stays as written, `%0`, `%10` of one argument and a
-/// `%` at the end of the text too; an argument is not scanned again (types/variant/VaTTextConst.al:TextConst_StrSubstNo
+/// `%` at the end of the text too; an argument is not scanned again (corpus:"LT VaT TextConst"/TextConst_StrSubstNo
 /// `one_arg_only`, `no_args`, `pct10`, `pct0`, `pct5_not_given`, `pct_end`, `arg_has_percent`;
-/// text/TestTextProcessingContracts.al:StrSubstNo_FewerArgsThanPlaceholders_NoError). `#n` fields are pinned for
+/// corpus:"Test Text Processing Contracts"/StrSubstNo_FewerArgsThanPlaceholders_NoError). `#n` fields are pinned for
 /// `StrSubstNo` only ([`substitute_fields`]); here they are refused.
 pub fn substitute(template: &str, args: &[Value], ctx: &dyn FormatCtx) -> Result<String, Signal> {
     substitute_with(template, args, ctx, false)
 }
 
 /// [`substitute`] that also fills `#n` fields, as `StrSubstNo` does (format-evaluate/
-/// P86StrSubstNo.al:Sub_FieldWidth, text/text-methods/StrSubstNo.Codeunit.al:SubstNoHash): a run of `#`, one digit
+/// corpus:"LT P86 StrSubstNo"/Sub_FieldWidth, corpus:"LT TxB StrSubstNo"/SubstNoHash): a run of `#`, one digit
 /// n and a run of `#` is a field as wide as that run (`#1` 2, `##1##` 5, `#1#1` is `#1#` then `1`). `Format(arg n)` fills
 /// it from the left, padded with spaces; a value longer than the field gives `*` over the whole width. A field whose
 /// digit is 0 or names no argument, a `#` run without a digit and `# 1` stay as written. Two or more digits are not
@@ -98,7 +98,7 @@ pub(super) fn substitute_with(
                 out.push_str(&template[lit..i]);
                 let rest = &template[i + 1..];
                 // A number that starts with 0 is no placeholder (`%0`, `%01`, `%001` stay as written:
-                // format-evaluate/P86StrSubstNo.al:Sub_Percent t11, t19, t20).
+                // corpus:"LT P86 StrSubstNo"/Sub_Percent t11, t19, t20).
                 let digits = if rest.starts_with('0') {
                     0
                 } else {

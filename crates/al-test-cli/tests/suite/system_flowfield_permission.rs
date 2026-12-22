@@ -1,13 +1,13 @@
 //! "Published Application"."Tenant Visible" looks up "NAV App Extra" (2000000157). Under a set that grants read on Published
 //! Application and nothing on NAV App Extra, that read is not checked against the session's sets in two shapes: a Lookup
 //! FlowField of an app table filtered on "Tenant Visible" = const(true) calculated by CalcFields, and FindFirst of Published
-//! Application filtered on ID and "Tenant Visible" = true (al-runner issue 8038, permissions/SysFlowFieldPerm.al and
-//! SysFlowFieldPermFilter.al). With no grant on Published Application, CalcFields of such a FlowField raises the
+//! Application filtered on ID and "Tenant Visible" = true (al-runner issue 8038, corpus:"SFP SysFlow Perm" and
+//! corpus:"SFF Filter Perm"). With no grant on Published Application, CalcFields of such a FlowField raises the
 //! IndirectRead denial of Published Application. Every neighbor shape keeps main's outcome.
 //!
 //! Needs `System.app` of the pinned build in the artifact cache (`al_testfiles`).
 
-use super::y48_platform_probes::outcomes_with_hits_app;
+use super::y48_platform_probes::outcomes_with_hits_app_alone;
 use al_test_cli::report::Outcome;
 
 const APP_ID: &str = "8c5e3a1f-2b47-4d9e-a6c0-3f1e9d7b2a58";
@@ -627,10 +627,10 @@ fn denial_on_nav_app_extra(why: &str) -> bool {
 
 #[test]
 fn tenant_visible_lookup_reads_nav_app_extra_unchecked_neighbors_keep_main() {
-    let mut o = outcomes_with_hits_app(APP_ID, SRC, "T");
+    let mut o = outcomes_with_hits_app_alone(APP_ID, SRC, "T");
     // Each test that writes has a codeunit of its own: a refusal holds back the rest of its codeunit.
     for cu in ["TX", "TF", "TP", "TQ"] {
-        o.extend(outcomes_with_hits_app(APP_ID, SRC, cu));
+        o.extend(outcomes_with_hits_app_alone(APP_ID, SRC, cu));
     }
     let get = |name: &str| {
         o.iter()
@@ -660,7 +660,7 @@ fn tenant_visible_lookup_reads_nav_app_extra_unchecked_neighbors_keep_main() {
     // the other FlowField over NAV App Extra, another key condition, a filter on the FlowField, an indirect grant on
     // Published Application, and CalcFields of "Tenant Visible" itself; for the direct read: FindSet, IsEmpty, another
     // filter, no ID filter, the constant false, another filter group. CalcFields of two FlowFields and CalcFields in a page
-    // trigger are not measured (SysFlowFieldPerm.al calcs one field from codeunit code): refused.
+    // trigger are not measured (corpus:"SFP SysFlow Perm" calcs one field from codeunit code): refused.
     for name in [
         "FoundTwoFields",
         "FoundNamePageTrigger",
@@ -703,7 +703,7 @@ fn tenant_visible_lookup_reads_nav_app_extra_unchecked_neighbors_keep_main() {
         assert!(hits.is_empty(), "{name}: {hits:?}");
     }
     // Without a grant on Published Application, CalcFields of a measured FlowField raises the IndirectRead denial
-    // (SysFlowFieldPerm.al:221-340).
+    // (corpus:"SFP SysFlow Perm"/NoPA_Found_CalcNamePublisher, corpus:"SFP SysFlow Perm"/NoPA_Found_CalcExistCount, corpus:"SFP SysFlow Perm"/NoPA_Found_AutoCalcAndFilter, corpus:"SFP SysFlow Perm"/NoPA_NotFound_CalcNamePublisher, corpus:"SFP SysFlow Perm"/NoPA_NotFound_CalcExistCount, corpus:"SFP SysFlow Perm"/NoPA_NotFound_AutoCalcAndFilter).
     match &get("FoundNameNoPA").1 {
         Outcome::Fail(why) | Outcome::NotRun(why) => assert!(
             why.contains("(TableData 2000000206 Published Application IndirectRead: "),

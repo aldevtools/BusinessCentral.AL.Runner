@@ -1,0 +1,40 @@
+# key	entry
+# One xRec handle for a whole nest of Validates of one record variable (issue 8312; review round 3 of PR 9328: by construction,
+# records/nested_validate.rs `nested_validate_xrec`). The nests corpus:"XNV Tests" (record/validate/XRecNestedValidateShapes.al) and
+# corpus:"XRS Tests" measure run unflagged since the pin of 600cb732; main flagged them with the retired assumption
+# xrec-one-across-nested-validate. Main's result for any other nest is two copies.
+NBX T10 OuterAssign_TwoProcs_N::OuterAssign_TwoProcs_NoSubscriber	PINNED corpus:"XRS Tests"/Subscriber_VarRec_NestedOuterAssignsXRecFirst two table procedures between, outer assigns
+NBX T11 InnerAssign_TwoProcs_N::InnerAssign_TwoProcs_NoSubscriber	PINNED corpus:"XRS Tests"/Subscriber_VarRec_NestedInnerAssignsXRecFirst two table procedures between, inner assigns
+NBX T12 OuterAssign_DirectInTr::OuterAssign_DirectInTrigger	PINNED corpus:"XNV Tests"/Validate_NoProcOuterAssigns_OneXRec
+NBX T13 OuterAssign_OneProcedu::OuterAssign_OneProcedure	PINNED corpus:"XNV Tests"/Validate_OneProcOuterAssigns_OneXRec
+NBX T14 OuterAssign_ThreeProce::OuterAssign_ThreeProcedures	PINNED corpus:"XNV Tests"/Validate_ThreeProcsOuterAssigns_OneXRec
+NBX T16 OuterAssign_RecDotProc::OuterAssign_RecDotProcedure	PINNED corpus:"XRS Tests"/Subscriber_VarRec_NestedThroughRecDotProcedure Rec.Proc() is the call Proc() is for xRec
+NBX T17 OuterAssign_SameField::OuterAssign_SameField	PINNED corpus:"XNV Tests"/Validate_SameFieldNestedOuterAssigns_OneXRec
+NBX T22 OuterFilter_BeforeNest::OuterFilter_BeforeNesting	PINNED corpus:"XNV Tests"/Validate_OuterOwnXRecFilter_ReachesRec the outer trigger filters xRec before nesting; the filter shows on Rec and in the nested trigger (main failed)
+NBX T23 ThreeLevel_DeepAssign::ThreeLevel_DeepAssign	PINNED corpus:"XNV Tests"/Validate_TwoLevelInnerAssigns_OneXRec
+NBX T24 OuterAssign_FromTestPr::OuterAssign_FromTestProcedure	PINNED corpus:"XRS Tests"/Subscriber_VarRec_NestedOuterAssignsXRecFirst Validate in the [Test] procedure
+NBX T40 InnerFieldExtHook::InnerFieldExtensionHookAssignsXRec	PINNED corpus:"XNV Tests"/Validate_InnerExtAfterValidateAssigns_OneXRec
+NBX T41 OuterFieldExtHook::OuterFieldExtensionHookAssignsXRec	PINNED corpus:"XNV Tests"/Validate_OuterExtBeforeValidateAssigns_OneXRec
+NBX T42 OuterFieldSubscriber::OuterFieldSubscriberAssignsXRec	PINNED corpus:"XNV Tests"/Validate_OuterBeforeSubscriberAssigns_OneXRec
+NBX T43 InnerFieldSubAssign::InnerFieldSubscriberAssignsXRec	PINNED corpus:"XNV Tests"/Validate_InnerAfterSubscriberAssigns_OneXRec
+NBX T44 InnerFieldSubRead::InnerFieldSubscriberReadsOuterAssignedXRec	PINNED corpus:"XNV Tests"/Validate_InnerBeforeSubscriberOuterAssigned_OneXRec
+NBX T60 InnerFilter_TwoProcs::InnerFilter_TwoProcs	PINNED corpus:"XNV Tests"/Validate_OneProcInnerFilters_ReachesRec two procedures between (also Validate_ThreeProcsInnerFilters_ReachesRec); the xRec filter reaches Rec as well
+NBX T61 InnerTry_TwoProcs::InnerTry_TwoProcs	PINNED corpus:"XNV Tests"/Validate_TwoProcsInnerTryAssigns_OneXRec
+NBX T62 TwoLevel_DeepAssign::TwoLevel_DeepAssign	PINNED corpus:"XNV Tests"/Validate_TwoLevelInnerAssigns_OneXRec
+NBX T63 TwoLevel_OuterAssign::TwoLevel_OuterAssign	PINNED corpus:"XNV Tests"/Validate_TwoLevelOuterAssigns_OneXRec
+NBX T64 FromTryFunction::FromTryFunction	PINNED corpus:"XNV Tests"/Validate_FromTestTryFunction_OneXRec
+NBX T65 FromTryFunctionStateme::FromTryFunctionStatement	PINNED corpus:"XNV Tests"/Validate_FromTestTryFunctionStatement_OneXRec
+NBX T66 FromMessageHandler::FromMessageHandler	PINNED corpus:"XNV Tests"/Validate_FromMessageHandler_OneXRec the handler validates a variable assigned from the one that inserted
+# The fourth Validate is not measured: it keeps main's copy of the outer before-image; the three around it share.
+NBX T68 FourLevels::FourLevels	PINNED corpus:"XNV Tests"/Validate_TwoLevelInnerAssigns_OneXRec the three outer Validates share (pinned); the fourth keeps main's copy, so the test fails as on main, now unflagged
+# A test procedure that also carries [Scope('OnPrem')] (issue 8974): corpus PR 1583, Caller_ScopeOnPremTest_IntegrationEvent and
+# Caller_ScopeOnPremTestWithHandler_Nested.
+# Main's copy on both (no row): a Validate without a value (T15), a temporary record (T18), a buffer from Get (T19), a record
+# never inserted (T20), a filter on the record (T21), the outer Validate in a
+# codeunit that is no test codeunit (T25), the outer Validate in a [TryFunction] through a helper (T32), a [TryFunction] table
+# procedure between the triggers (T33), the outer Validate in a [ConfirmHandler] (T67), the nested Validate in a table
+# extension procedure (T69), with its value in a Variant (T70); Validate on another record variable gets its own xRec on both
+# (T71). [Scope('Cloud')] and [Scope('OnPrem')] with another attribute refuse on both (T28, T29).
+# Fix round 1 of the redesign, main's copy on both (no row): the outer Validate without a value (T72), a Rename after the Insert
+# (T73), a buffer assigned from the variable that inserted, validated from the test (T74), Rec := Other in the outer trigger, from a
+# [MessageHandler] on an assigned buffer (T75) and from the test on the variable that inserted (T76).

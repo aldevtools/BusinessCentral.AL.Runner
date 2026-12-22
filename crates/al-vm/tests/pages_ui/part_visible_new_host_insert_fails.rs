@@ -1,6 +1,6 @@
 //! Issue 7031: the first `Visible()` or `Editable()` of a field-linked part on a host opened with OpenNew tries to insert the host;
 //! when the page's OnInsertRecord or the table's OnInsert raises, BC swallows the error, stores nothing and does not try again
-//! (corpus pages/parts/PartLineBeforeHostKey.al R7031_* tests, codeunit 67582, pages 95604-95606).
+//! (corpus:"LT DL Tests" R7031_* tests, codeunit 67582, pages 95604-95606).
 
 use al_builtins::native::Signal;
 use al_testkit::{run_in, text};
@@ -451,7 +451,7 @@ fn run_probe(routine: &str, mode: i32, visible_first: bool) -> String {
 }
 
 /// The expected trace of one R7031 test: `visible` is what the part's Visible() answers, `log` what the first call logs, `hosts`
-/// the hosts stored after it (PartLineBeforeHostKey.al R7031_{ConstTrue,VarFalse,VarTrue}_{TableError,PageError,LogOnly}_*).
+/// the hosts stored after it (corpus:"LT DL Tests" R7031_{ConstTrue,VarFalse,VarTrue}_{TableError,PageError,LogOnly}_*).
 fn expected(visible: &str, log: &str, hosts: u32, visible_first: bool) -> String {
     let stored = format!("{hosts} hosts, 1 lines");
     let (first, second) = if visible_first {

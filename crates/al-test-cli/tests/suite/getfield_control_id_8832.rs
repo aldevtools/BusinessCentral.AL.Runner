@@ -197,18 +197,16 @@ fn extension_field_neighbors_refuse() {
     assert!(o.len() == 6 && bad.is_empty(), "{o:#?}");
 }
 
-/// The reporter's test of 8944 on a BC version the cells do not measure (26) refuses.
+/// The reporter's test of 8944 on a BC version the cells do not measure (30.0) takes the answer of the nearest measured
+/// major (29: found, Value only), a flagged pass (owner 2026-12-01, ADR-015 amendment).
 #[test]
-fn an_extension_field_with_an_area_refuses_on_an_unmeasured_version() {
+fn an_extension_field_with_an_area_takes_the_nearest_measured_answer_on_an_unmeasured_version() {
     let src = format!(
         "{}\n{}",
         include_str!("../../../../tests/neighbors/8944-getfield-extension-field/src/Repro.al"),
         include_str!("../../../../tests/neighbors/8944-getfield-extension-field/src/ReproTests.al")
     );
-    let target = al_version::Target::for_bc(al_version::BcVersion::parse("26.5").unwrap());
+    let target = al_version::Target::for_bc(al_version::BcVersion::parse("30.0").unwrap());
     let o = al_testkit::outcomes_in_with(&src, "Repro ExtField Tests", |e| e.target = Some(target));
-    assert!(
-        o.len() == 1 && matches!(&o[0].1, Outcome::NotRun(w) if w.starts_with(EXT_AREA)),
-        "{o:#?}"
-    );
+    assert!(o.len() == 1 && matches!(&o[0].1, Outcome::Pass), "{o:#?}");
 }

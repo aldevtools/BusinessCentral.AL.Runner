@@ -2,7 +2,7 @@
 //! pull request 1457, merged, not pinned yet: tests/al-language/pages/background-tasks/BgTaskQueryCache.al, measured on Business Central 29.1).
 //!
 //! A worker's read that repeats an earlier read answers what the earlier read answered, also after the test session changed
-//! the rows without committing. Two kinds of read are measured, and only they are kept here:
+//! the rows without committing. Three kinds of read are measured, and only they are kept here:
 //! - a row: `Get` with every primary-key field, and `FindFirst` whose filters set every primary-key field to one value, by
 //!   `SetRange` or by `SetFilter` (filter group 0, the primary key, ascending): they answer alike (:367, :389, :566, :586;
 //!   open corpus pull request 1495, the same file, :1834 and :1850 for `SetFilter`);
@@ -19,7 +19,12 @@
 //!   :2722);
 //! - a calculation (al-runner issue 8677): `CalcFields` of a Record, keyed by its fields in their order, the row and the
 //!   record's FlowFilters (`calc_key`, :6147-:6255), and `CalcSums` of a Record, keyed like a group read and by its fields
-//!   (:6273-:6285).
+//!   (:6273-:6285). CalcFields ends with a commit of a formula's source table, not a commit of its row's table
+//!   (`Ends::Sources`). BgTaskCacheEdges.al:958 (merged corpus PR 1558, awaiting pin) measures a database Record after an
+//!   unfiltered `Record.Truncate`. Merged corpus PR 1581 at 852fb2b9:1178-:1190 measures a temporary Record, the test
+//!   session first, and `FieldRef.CalcField` of a database RecordRef for that same direct, unfiltered Truncate. A
+//!   FlowFilter on the calculated record, a calculated record a Get or a Find loaded, a temporary RecordRef's FieldRef, or a
+//!   filtered, MarkedOnly, `Truncate(true)` or RecordRef Truncate is not measured and keeps main's refusal.
 //!
 //! A row entry holds until a commit writes that row (:430, :804 against :741, :762, :784; also when no commit held the row
 //! before or after, an insert and a delete each committed: PR 1495 :1207; a commit of a ModifyAll or DeleteAll of another row
@@ -39,20 +44,18 @@
 //! is refused. The cache keeps no notes at all in a program whose own apps run no page background task
 //! (`Session::query_cache_on`). Every other read keeps reading the rows as they are, as on main.
 //!
-//! The query cache page background tasks and the test session read through (al-runner issue 8467,
-//! assumption `background-task-query-cache`, corpus pull request 1457, merged, not pinned yet): a
-//! worker's `Get` and full-key `FindFirst` (a row), and `FindFirst`, `FindLast`, `Count` and
-//! `IsEmpty` of AL code keyed by the read, the sort direction and every filter (`group_key`; the
-//! filter shapes of open corpus PR 1495, al-runner issue 8637), and a Record's `CalcFields` (keyed by
-//! its fields in order, the row and its FlowFilters, `calc_key`) and `CalcSums` (al-runner issue 8677)
-//! answer their first answer until a commit writes the row (or, for the group reads and
-//! calculations, the table, or a table its FlowField filters or formulas read); the test session's
-//! reads fill it while it has not written the table; emptied per test codeunit. Entry points:
+//! A row that a first read (the test session's, or the worker's own) found missing stays "missing" for a worker, on every page type
+//! the cells ran, while no commit wrote that row, whatever commits of other rows of the table came since: an uncommitted insert of
+//! the row is not seen, a committed one is (`Holds::Absent`; corpus PR 2017, BgCacheTG M.al:55-:139, BgCacheW M.al:115, the
+//! BgCacheS* and BgCacheK* files; assumption `bg-task-missing-row-read`). A Truncate or Rename commit still refuses.
+//!
+//! Unpinned answers run through assumption `background-task-query-cache`. Entry points:
 //! `cached_get`, `cached_find`, `cached_count` (called from `records/op_inner.rs`),
 //! `cached_calc_fields`, `cached_calc_sums` (called from `flowfields.rs`), `mark_al_record_read`
 //! (`record_op_of_al`), `note_commit_for_query_cache` (`commit_transaction`), `note_replayed_load`
 //! (`load`), `refuse_load_of_replayed` (`partial.rs`), `reset_query_cache` (`mark_install_end`),
-//! `note_select_latest_version` (`hostvalues.rs`), `refuse_blob_of_replayed` (`load_blobs`),
+//! `note_select_latest_version_of` (`hostvalues.rs`; the no-argument overload calls `note_select_latest_version`),
+//! `refuse_blob_of_replayed` (`load_blobs`),
 //! `end_record_op_for_query_cache` (`record_op`); the minors a committed ModifyAll or DeleteAll ends
 //! an entry on: `al_version::bulk_commit_ends_cached_row`; nothing is noted unless the program's own
 //! apps run a page background task (`query_cache_on`).
@@ -67,7 +70,7 @@ use al_builtins::record_op::RecordOp;
 use al_builtins::value::Value;
 use al_data::{AccessContext, Store, TableDef, memory::MemStore};
 use al_version::BulkWrite;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
@@ -171,28 +174,34 @@ struct Committed {
     bulk: [u64; 3],
     writes: u64,
     selects: u64,
+    /// How many commits carried a Rename (or a write told apart from none) of a row of the table.
+    renames: u64,
 }
 
 /// Whether an entry taken at `then` still holds `now`.
 #[derive(PartialEq)]
 enum Holds {
     Yes,
+    /// No committed row then or now, no commit wrote this row (`writes`) nor ended it by SelectLatestVersion (`selects`), and a
+    /// commit of another row of the table changed the stamp: an entry that answered "missing" holds as `Yes` does (corpus PR
+    /// 2017, assumption `bg-task-missing-row-read`; the caller marks the run). Any other answer of such an entry is `Unknown`.
+    Absent,
     No,
-    /// No committed row then or now, and a commit wrote the table since: whether a commit wrote this row in between (an
-    /// insert, then a delete) is not known; or a commit of a bulk write whose effect on the target is not measured.
+    /// A commit of a bulk write whose effect on the target is not measured (a Truncate; a ModifyAll or DeleteAll that the target
+    /// keeps the entry through), or of a Rename of the table.
     Unknown,
 }
 
-/// Whether an entry taken at `then` still holds `now`; `bulk_ends`: per `BulkWrite`, whether a commit of that write of another
-/// row of the table ends it on the target (`al_version::bulk_commit_ends_cached_row`). A commit that wrote the row ends it, also
+/// Whether an entry taken at `then` still holds `now`; `bulk_ends(k)`, read only for a `BulkWrite` kind `k` a commit wrote in
+/// between: whether a commit of that write of another row of the table ends it on the target (`al_version::bulk_commit_ends_cached_row`). A commit that wrote the row ends it, also
 /// when no commit held the row before or after (an insert and a delete, each committed: corpus PR 1495,
 /// BgTaskQueryCache.al:1207), and so does a worker's SelectLatestVersion of the table (:6730, :6737, :6786, :6845; another
 /// table's, :6744, does not).
-fn holds(then: Committed, now: Committed, bulk_ends: [Option<bool>; 3]) -> Holds {
+fn holds(then: Committed, now: Committed, bulk_ends: impl Fn(usize) -> Option<bool>) -> Holds {
     if then.version != now.version || then.writes != now.writes || then.selects != now.selects {
         return Holds::No;
     }
-    let bulk = (0..3).filter(|&k| then.bulk[k] != now.bulk[k]).map(|k| bulk_ends[k]);
+    let bulk = (0..3).filter(|&k| then.bulk[k] != now.bulk[k]).map(bulk_ends);
     let mut unknown = false;
     for ends in bulk {
         match ends {
@@ -205,6 +214,8 @@ fn holds(then: Committed, now: Committed, bulk_ends: [Option<bool>; 3]) -> Holds
         Holds::Unknown
     } else if then.stamp == now.stamp || now.version.is_some() {
         Holds::Yes
+    } else if (then.version, now.version) == (None, None) && then.bulk == now.bulk && then.renames == now.renames {
+        Holds::Absent
     } else {
         Holds::Unknown
     }
@@ -218,8 +229,18 @@ fn holds(then: Committed, now: Committed, bulk_ends: [Option<bool>; 3]) -> Holds
 struct GroupThen {
     stamps: Vec<Option<u64>>,
     selects: u64,
-    /// For a CalcFields (`Ends::Sources`), the commits of a Truncate of its row's table: no cell measures one.
     truncates: u64,
+    measured_truncates: u64,
+    truncate_reader: TruncateReader,
+}
+
+/// A reader shape whose CalcFields entry survives a measured Truncate commit.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TruncateReader {
+    DatabaseRecord,
+    TemporaryRecord,
+    DatabaseFieldRef,
+    Other,
 }
 
 #[derive(Clone)]
@@ -283,12 +304,16 @@ enum Shape {
 enum Ends<'a> {
     /// The read's own table and these: a group read and its FlowField filters' tables (:823, :1907, :3465, :4259), a CalcSums.
     TableAnd(&'a [Arc<TableDef>]),
-    /// Only these, the tables a CalcFields' formulas read (:6231, :6261): its entry holds through a commit of its row's table,
-    /// of an insert of another row or a change of the row, of a temporary record too (BgTaskCacheEdges.al:428-:446, open corpus
-    /// PR 1558), of a ModifyAll (:639), a DeleteAll (:645) or a Delete of another row (:651), after the test session's
-    /// CalcFields first (:657), and for FieldRef.CalcField of a database RecordRef (:681). A commit of a Truncate of it is not
-    /// measured (`GroupThen::truncates`).
-    Sources(&'a [Arc<TableDef>]),
+    /// Only these, the tables a CalcFields' formulas read (:6231, :6261). Measured commits of its row's table: an insert of
+    /// another row or a change of the row, of a temporary record too (BgTaskCacheEdges.al:428-:446, merged corpus PR 1558,
+    /// awaiting pin), of a ModifyAll (:639), a DeleteAll (:645) or a Delete of another row (:651), of a ModifyAll (:915), a
+    /// DeleteAll (:921) or a Delete (:927) of the row itself, of an unfiltered Record.Truncate (:958), after the test
+    /// session's CalcFields first (:657), and for FieldRef.CalcField of a database RecordRef (:681). The Truncate cells use
+    /// no record filters and allow a database Record filled by worker or test session, a temporary Record filled by the
+    /// worker, and a database FieldRef filled by the worker (:1178-:1190, merged corpus PR 1581 at 852fb2b9). Rename, Delete
+    /// followed by reinsert, other receivers (a record a Get or a Find loaded too), a filtered or MarkedOnly Truncate,
+    /// `Truncate(true)` and RecordRef.Truncate keep main's existing behavior.
+    Sources(&'a [Arc<TableDef>], TruncateReader),
 }
 
 /// Whether `rec` is temporary: declared so, or over a temporary table.
@@ -325,14 +350,20 @@ pub(crate) struct QueryCache {
     test_rows: Entries<Committed>,
     /// The read of AL code running (`mark_al_record_read`): only it reads a group or a calculation through the cache.
     pub(crate) al_record_read: Option<RecordOp>,
+    /// Whether the current `CalcFields` mark came from a `FieldRef.CalcField`.
+    al_record_read_field_ref: bool,
     /// The next load into a partial record loads a row the cache answered with another row than the table holds; set back
     /// at the end of every record method (`Session::end_record_op_for_query_cache`).
     replay_load: bool,
     /// The commits that carried a ModifyAll, a DeleteAll or a Truncate, by table and write
     /// (`Session::note_commit_for_query_cache`).
     bulk_commits: HashMap<(u32, BulkWrite), u64>,
+    /// Commits of a `Record.Truncate()` with no record filter and no MarkedOnly, by row table.
+    measured_truncates: HashMap<u32, u64>,
     /// The commits that wrote a row by Insert, Modify or Delete, by row (`Session::note_commit_for_query_cache`).
     row_commits: Entries<u64>,
+    /// The commits that carried a Rename, or a write that is not told apart (`TxWriteKind::Other`), by table.
+    rename_commits: HashMap<u32, u64>,
     /// A worker's SelectLatestVersion calls without a table, and with one, by table (`Session::note_select_latest_version`).
     selects_all: u64,
     selects: HashMap<u32, u64>,
@@ -344,7 +375,7 @@ pub(crate) struct QueryCache {
     replayed_rows: Entries<()>,
 }
 
-fn same_rows(a: &[Value], b: &[Value]) -> bool {
+pub(crate) fn same_rows(a: &[Value], b: &[Value]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.identical(y))
 }
 
@@ -610,8 +641,9 @@ impl Session {
             return;
         }
         let cache = &mut self.pages.query_cache;
-        let mut tables: HashSet<(u32, BulkWrite)> = HashSet::new();
+        let mut tables: HashMap<(u32, BulkWrite), bool> = HashMap::new();
         let mut rows: Entries<()> = Entries::default();
+        let mut renamed: std::collections::HashSet<u32> = Default::default();
         for w in &self.tx.open.writes {
             let kind = match w.kind {
                 K::ModifyAll => BulkWrite::ModifyAll,
@@ -629,10 +661,32 @@ impl Session {
                     }
                     continue;
                 }
-                _ => continue,
+                K::Rename | K::Other => {
+                    renamed.insert(w.table);
+                    continue;
+                }
             };
-            if tables.insert((w.table, kind)) {
-                *cache.bulk_commits.entry((w.table, kind)).or_default() += 1;
+            // The four Truncate cells call Record.Truncate() with no record filter and no MarkedOnly
+            // (BgTaskCacheEdges.al:883 for :958, and :1142-:1144 for :1178-:1190).
+            let measured = match kind {
+                BulkWrite::Truncate => {
+                    let b = w.bulk_shape;
+                    (w.through_recordref, b.filtered, b.marked_only, b.argument) == (false, false, false, false)
+                }
+                BulkWrite::ModifyAll | BulkWrite::DeleteAll => true,
+            };
+            tables
+                .entry((w.table, kind))
+                .and_modify(|all| *all &= measured)
+                .or_insert(measured);
+        }
+        for table in renamed {
+            *cache.rename_commits.entry(table).or_default() += 1;
+        }
+        for ((table, kind), measured) in tables {
+            *cache.bulk_commits.entry((table, kind)).or_default() += 1;
+            if kind == BulkWrite::Truncate && measured {
+                *cache.measured_truncates.entry(table).or_default() += 1;
             }
         }
     }
@@ -654,9 +708,10 @@ impl Session {
     /// `SelectLatestVersion(Table)` with the argument `arg`, which the compiler takes for the Integer also as a Char, a Byte, an
     /// Option or an Enum (the Enum with warning AL0603), each reaching here as itself. An Integer or an Enum that names a table
     /// ends that table's entries and no other table's (another table's number changes nothing, BgTaskQueryCache.al:6744; an
-    /// Enum whose value is the cached table's id ends its row entry, BgTaskCacheEdges.al:452, open corpus PR 1558); one that
-    /// names no table ends none (a Char, a Byte, an Option and an Enum of value 0, :687-:705). A Char, a Byte or an Option
-    /// that names a table is refused in a worker: no cell measures one.
+    /// Enum whose value is the cached table's id ends its row entry, BgTaskCacheEdges.al:452, merged corpus PR 1558); one that
+    /// names no table ends none (a Char, a Byte, an Option and an Enum of value 0, :687-:705, and of value 2, :933-:951;
+    /// Integer 0 and 2, :1196 and :1202 in merged corpus PR 1581 at 852fb2b9). A Char, a Byte or an Option that names a table is
+    /// refused in a worker: no cell measures one.
     pub(crate) fn note_select_latest_version_of(&mut self, arg: Option<&Value>) -> Result<(), Signal> {
         let (n, measured) = match arg {
             Some(Value::Integer(n)) => (i64::from(*n), true),
@@ -693,25 +748,34 @@ impl Session {
     /// Count or IsEmpty as AL code's read (`group_key`; a page's own reads are not, :2099), a Record's CalcFields and CalcSums
     /// (a RecordRef's are not measured) and a FieldRef's CalcField (BgTaskCalcCache.al:431, open corpus PR 1533); returns the
     /// mark to set back with [`Self::unmark_al_record_read`] when the call returns.
-    pub(crate) fn mark_al_record_read(&mut self, method: RecordOp, field_ref: bool) -> Option<RecordOp> {
+    pub(crate) fn mark_al_record_read(&mut self, method: RecordOp, field_ref: bool) -> (Option<RecordOp>, bool) {
         let read = match method {
             RecordOp::FindFirst | RecordOp::FindLast | RecordOp::Count | RecordOp::IsEmpty => Some(method),
             RecordOp::CalcFields if field_ref => Some(method),
             RecordOp::CalcFields | RecordOp::CalcSums if !self.through_recordref => Some(method),
             _ => None,
         };
-        std::mem::replace(&mut self.pages.query_cache.al_record_read, read)
+        (
+            std::mem::replace(&mut self.pages.query_cache.al_record_read, read),
+            std::mem::replace(
+                &mut self.pages.query_cache.al_record_read_field_ref,
+                read.is_some() && field_ref,
+            ),
+        )
     }
 
     /// Sets back the mark [`Self::mark_al_record_read`] returned.
-    pub(crate) fn unmark_al_record_read(&mut self, prior: Option<RecordOp>) {
-        self.pages.query_cache.al_record_read = prior;
+    pub(crate) fn unmark_al_record_read(&mut self, prior: (Option<RecordOp>, bool)) {
+        self.pages.query_cache.al_record_read = prior.0;
+        self.pages.query_cache.al_record_read_field_ref = prior.1;
     }
 
-    fn bulk_ends(&self) -> [Option<bool>; 3] {
+    /// `al_version::bulk_commit_ends_cached_row` of the `k`th bulk kind (`Committed::bulk`), read by `holds` only for a kind a
+    /// commit wrote between two reads: a value a minor no cell measured inherits marks that read.
+    fn bulk_ends(&self, k: usize) -> Option<bool> {
         let target = self.engine.target.as_ref();
-        [BulkWrite::ModifyAll, BulkWrite::DeleteAll, BulkWrite::Truncate]
-            .map(|kind| al_version::bulk_commit_ends_cached_row(target, kind))
+        let kind = [BulkWrite::ModifyAll, BulkWrite::DeleteAll, BulkWrite::Truncate][k];
+        al_version::bulk_commit_ends_cached_row(target, kind).map(|r| al_builtins::assumptions::inherited_in(target, r))
     }
 
     fn in_worker(&self) -> bool {
@@ -752,11 +816,11 @@ impl Session {
                 && r.read_isolation == 0
                 && r.security_filtering == r.declared_security_filtering
                 && r.auto_calc.is_empty()
-                && (!all_fields || r.load.request.is_none())
+                && (!all_fields || r.load.list.request().is_none())
         };
         // A lock the test session holds on another table (`TxState::lock_tx`) is not the read's: a worker reads outside the
-        // test session's transaction (testpage/TestPageBgTaskTx_Tests.al).
-        if !plain || self.tx.open.locked_tables.contains(&t.object) {
+        // test session's transaction (corpus:"Test Page BgTask Tx Tests").
+        if !plain || self.tx.open.table_locked(t.object) {
             return Ok(false);
         }
         Ok(!self.view_store(rec)?.is_virtual(t))
@@ -814,7 +878,7 @@ impl Session {
         let mut values = vec![Value::Text(form.kind().into()), direction];
         let mut flow_fields = Vec::new();
         for f in &filters {
-            if !cached_filter_group(f.group, self.global_group1.worker_owns_group1()) {
+            if !cached_filter_group(f.group, self.global_group1.worker_owns_group1(t.object)) {
                 return None;
             }
             if !t.fields.get(f.field)?.stored && !schema.fields.get(f.field)?.flow_filter {
@@ -840,7 +904,7 @@ impl Session {
 
     /// The tables the FlowFields `rec` filters on read (`flow_field_find` keys a read with them), once each, by object id: two
     /// reads with the same key get their commit stamps in the same order, whatever order their filters were set in, as BC
-    /// shares the entry (BgTaskCacheEdges.al:458, :464, open corpus PR 1558).
+    /// shares the entry (BgTaskCacheEdges.al:458, :464, merged corpus PR 1558, awaiting pin).
     fn flow_field_sources(&self, rec: &Rec, t: &TableDef) -> Vec<Arc<TableDef>> {
         let Some(schema) = self.engine.program.objects[t.object as usize].table.as_ref() else {
             return Vec::new();
@@ -878,6 +942,7 @@ impl Session {
                 .copied()
                 .unwrap_or(0),
             selects,
+            renames: cache.rename_commits.get(&t.object).copied().unwrap_or(0),
         })
     }
 
@@ -927,7 +992,7 @@ impl Session {
         };
         if !self.cached_form(rec, t, true)? {
             // A worker's Count or IsEmpty after SetLoadFields reads the table (:2722), a cell of the entry's open probe.
-            if self.in_worker() && rec.borrow().load.request.is_some() && self.cached_form(rec, t, false)? {
+            if self.in_worker() && rec.borrow().load.list.request().is_some() && self.cached_form(rec, t, false)? {
                 assume(Assumption::BackgroundTaskQueryCache);
             }
             return Ok(fresh);
@@ -1074,11 +1139,56 @@ impl Session {
             &cx,
             &t,
             values,
-            Ends::Sources(&sources),
+            Ends::Sources(&sources, self.calc_fields_truncate_reader(rec)),
             GroupAnswer::Values(fresh.clone()),
         )? {
             GroupAnswer::Values(v) => Ok(v),
             _ => Ok(fresh),
+        }
+    }
+
+    /// The exact CalcFields receiver shapes whose entries the Truncate cells measure. Each cell sets the primary key of a record
+    /// that read no row: a new variable (BgTaskCacheEdges.al:782, :1039, :1045, :1053) or the test session's database record
+    /// after its own Insert (:1124-:1125, :1137); a record a Get or a Find loaded is not measured.
+    fn calc_fields_truncate_reader(&self, rec: &Rec) -> TruncateReader {
+        let r = rec.borrow();
+        let filter_count = r.filters.len();
+        // `Fresh`: the record read no row. `OwnInsert`: its only history is the Insert of the row it holds.
+        let (fresh, own_insert) = (
+            matches!((&r.position, r.row_origin), (None, None)),
+            matches!(
+                (&r.position, r.row_origin),
+                (
+                    None,
+                    Some(al_builtins::value::RowOrigin {
+                        own_write: true,
+                        read_in_write_tx: false,
+                        lock_only: false,
+                        own_modified: false,
+                        from_find: false,
+                        read_by: al_builtins::value::ReadBy::NoRead,
+                        ..
+                    })
+                )
+            ),
+        );
+        drop(r);
+        if filter_count != 0 {
+            return TruncateReader::Other;
+        }
+        let shape = (
+            temporary(rec),
+            self.pages.query_cache.al_record_read_field_ref,
+            self.in_worker(),
+        );
+        // BgTaskCacheEdges.al:958/:1184, :1178 and :1190 (a new variable); the own-Insert cells are :1124-:1125 and :1137,
+        // a database Record of the test session alone (a temporary or worker record after its own Insert is not measured).
+        match (fresh, own_insert, shape) {
+            (true, _, (false, false, true) | (false, false, false)) => TruncateReader::DatabaseRecord,
+            (true, _, (true, false, true)) => TruncateReader::TemporaryRecord,
+            (true, _, (false, true, true)) => TruncateReader::DatabaseFieldRef,
+            (_, true, (false, false, false)) => TruncateReader::DatabaseRecord,
+            _ => TruncateReader::Other,
         }
     }
 
@@ -1173,27 +1283,50 @@ impl Session {
             return self.test_row_read(rec, cx, t, &at, now, fresh);
         }
         let cache = &self.pages.query_cache;
-        let answer = match cache
-            .rows
-            .get(&at)
-            .map(|(then, row)| (holds(*then, now, self.bulk_ends()), row))
-        {
+        let in_worker = |then: Committed| holds(then, now, |k| self.bulk_ends(k));
+        // An answer served through an `Absent` entry keeps the entry as it was, so that every later read of it is served and
+        // marked the same (assumption `bg-task-missing-row-read`).
+        let mut keep_entry = false;
+        let answer = match cache.rows.get(&at).map(|(then, row)| (in_worker(*then), row)) {
             Some((Holds::Yes, row)) => row.clone(),
-            Some((Holds::Unknown, row)) if !same_row(row, &fresh) => return unsupported(Self::UNKNOWN_ROW),
-            _ => match cache.test_rows.get(&at).map(|then| holds(*then, now, self.bulk_ends())) {
+            // A first read of a missing row (the worker's own) answers "missing" after a commit of another row of the table
+            // (BgCacheW M.al:115, BgCacheTG M.al:55-:139 of corpus PR 2017: the committed changes of the table are seen, an
+            // uncommitted insert of the row is not).
+            // Where the table reads the row missing too, main answered the same, clean: that stays.
+            // Main refused it when the table holds the row or the test session's entry of the row was `Unknown` too.
+            Some((Holds::Absent, None)) => {
+                keep_entry = true;
+                if fresh.is_some() || cache.test_rows.get(&at).map(|then| in_worker(*then)) == Some(Holds::Absent) {
+                    assume(Assumption::BgTaskMissingRowRead);
+                }
+                None
+            }
+            Some((Holds::Unknown | Holds::Absent, row)) if !same_row(row, &fresh) => {
+                return unsupported(Self::UNKNOWN_ROW);
+            }
+            _ => match cache.test_rows.get(&at).map(|then| in_worker(*then)) {
                 Some(Holds::Yes) => self.store_for(rec)?.committed_get(cx, t, pk),
+                // The test session read the row missing; a commit of another row of the table since changes no answer
+                // (BgCacheTG M.al:55-:139, BgCacheTF M.al, corpus PR 2017).
+                Some(Holds::Absent) => {
+                    keep_entry = true;
+                    assume(Assumption::BgTaskMissingRowRead);
+                    self.store_for(rec)?.committed_get(cx, t, pk)
+                }
                 Some(Holds::Unknown) => return unsupported(Self::UNKNOWN_ROW),
                 _ => fresh.clone(),
             },
         };
-        self.pages.query_cache.rows.insert(&at, (now, answer.clone()));
+        if !keep_entry {
+            self.pages.query_cache.rows.insert(&at, (now, answer.clone()));
+        }
         self.answered(t, Some(&at), &answer, &fresh);
         Ok(answer)
     }
 
     const UNKNOWN_ROW: &str = "a page background task's read of a row whose query cache entry a later commit of the table may \
-                               have ended (a commit of a ModifyAll, DeleteAll or Truncate, or of the table when no commit held \
-                               the row; not measured)";
+                               have ended (a commit of a Truncate, a Rename or a ModifyAll or \
+                               DeleteAll on a build whose rule is not measured; not measured)";
 
     /// The test session's own read of a row: it notes the row while the session has not written the table since its last
     /// commit (:500, :541, :938), and is refused where a worker's entry answers otherwise than the table (:983, not modelled).
@@ -1210,7 +1343,7 @@ impl Session {
             return Ok(fresh);
         }
         if let Some((then, row)) = self.pages.query_cache.rows.get(at)
-            && holds(*then, now, self.bulk_ends()) != Holds::No
+            && holds(*then, now, |k| self.bulk_ends(k)) != Holds::No
             && !same_row(row, &fresh)
         {
             return unsupported(TEST_READ_REFUSAL);
@@ -1237,9 +1370,9 @@ impl Session {
         let at = Self::at(rec, t, values);
         let selects = self.selects_of(t.object);
         let store = self.view_store(rec)?;
-        let (own, sources) = match ends {
-            Ends::TableAnd(s) => (Some(t), s),
-            Ends::Sources(s) => (None, s),
+        let (own, sources, truncate_reader) = match ends {
+            Ends::TableAnd(s) => (Some(t), s, TruncateReader::Other),
+            Ends::Sources(s, reader) => (None, s, reader),
         };
         let stamps: Vec<Option<u64>> = own
             .into_iter()
@@ -1251,15 +1384,30 @@ impl Session {
             .any(|table| store.written_since_commit(cx, table));
         let truncates = match ends {
             Ends::TableAnd(_) => 0,
-            Ends::Sources(_) => {
-                let bulk = &self.pages.query_cache.bulk_commits;
-                bulk.get(&(t.object, BulkWrite::Truncate)).copied().unwrap_or(0)
-            }
+            Ends::Sources(_, _) => self
+                .pages
+                .query_cache
+                .bulk_commits
+                .get(&(t.object, BulkWrite::Truncate))
+                .copied()
+                .unwrap_or(0),
+        };
+        let measured_truncates = match ends {
+            Ends::TableAnd(_) => 0,
+            Ends::Sources(_, _) => self
+                .pages
+                .query_cache
+                .measured_truncates
+                .get(&t.object)
+                .copied()
+                .unwrap_or(0),
         };
         let now = GroupThen {
             stamps,
             selects,
             truncates,
+            measured_truncates,
+            truncate_reader,
         };
         let entry = self
             .pages
@@ -1267,7 +1415,17 @@ impl Session {
             .groups
             .get(&at)
             .filter(|(then, _)| then.stamps == now.stamps)
-            .map(|(then, a)| (then.selects == now.selects, then.truncates == now.truncates, a.clone()));
+            .map(|(then, a)| {
+                let measured_reader = matches!(
+                    then.truncate_reader,
+                    TruncateReader::DatabaseRecord | TruncateReader::TemporaryRecord | TruncateReader::DatabaseFieldRef
+                );
+                let same_truncates = then.truncates == now.truncates
+                    || measured_reader
+                        && then.truncate_reader == now.truncate_reader
+                        && now.truncates - then.truncates == now.measured_truncates - then.measured_truncates;
+                (then.selects == now.selects, same_truncates, a.clone())
+            });
         if !self.in_worker() {
             if written {
                 return Ok(fresh);

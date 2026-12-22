@@ -1,11 +1,11 @@
 //! Assigned audit fields (al-runner issue 5207): what a `Modify` and a `Rename` write when AL code assigned SystemCreatedAt,
-//! SystemCreatedBy, SystemModifiedAt or SystemModifiedBy (record/system-fields/AssignedAuditFields.al).
+//! SystemCreatedBy, SystemModifiedAt or SystemModifiedBy (corpus:"REC Audit Assign Tests").
 //!
 //! Three rules, one per measured cell. Each enters only when every fact of its cell holds, by equality; any other write does
 //! what it did before these rules (`hostvalues.rs`, `recmeta.rs`). The facts all four share:
-//! - a Record variable, not a RecordRef (:140, :641), of a table whose Insert and write run no trigger, event subscriber or
-//!   global trigger (table 61800, :17-27);
-//! - the buffer is the row the variable itself inserted with `Insert()`, no argument (:146, :650), and then read with `Get`
+//! - a Record variable, not a RecordRef (corpus:"REC Audit Assign Tests"/Seed, corpus:"REC Audit Assign Tests"/Temporary_AssignedValuesStay), of a table whose Insert and write run no trigger, event subscriber or
+//!   global trigger (table 61800, corpus:table:"REC Audit Assign Row");
+//! - the buffer is the row the variable itself inserted with `Insert()`, no argument (corpus:"REC Audit Assign Tests"/Seed, corpus:"REC Audit Assign Tests"/Temporary_AssignedValuesStay), and then read with `Get`
 //!   (`OwnRead`: `Seed` at :140-148, the temporary record at :650-655), with no other record method through the variable in
 //!   between but the ones the cell names, no builtin given the variable as an operand but the `Clear` of :652 (RecordRef
 //!   GetTable and SetTable, Page.GetRecord, ...), no Commit and no write to the record's store since the Insert;
@@ -16,9 +16,9 @@
 //! buffer holds (its three observations run in three buffer and transaction states, the same error each time), see
 //! `Session::modify_all_audit_field` in `recmeta.rs`.
 //!
-//! what a Modify and a Rename write after AL code assigned an audit field (AssignedAuditFields.al,
+//! what a Modify and a Rename write after AL code assigned an audit field (corpus:"REC Audit Assign Tests",
 //! al-runner issue 5207). ModifyAll of an audit field is not here: `Session::modify_all_audit_field`
-//! in `recmeta.rs` raises the measured "cannot change" error (:594-631) or refuses, and reads this
+//! in `recmeta.rs` raises the measured "cannot change" error (corpus:"REC Audit Assign Tests"/ModifyAll_CreatedAt) or refuses, and reads this
 //! module's `default_variable`, `non_blank` and `audit_write_plain`. Three rules, each one allowlist
 //! predicate on its measured cell (`modify_keeps_assigned_modified`,
 //! `temporary_modify_writes_created_at`, `rename_audit`); every other write keeps the row of
@@ -164,7 +164,7 @@ fn read_in_open_transaction(w: &AuditWrite) -> bool {
 
 /// A database `Modify()` that changes no field, after `Seed` and the assignment of a non-blank value to exactly one field
 /// of the modified pair: the buffer keeps the assigned value and the row keeps the stored pair
-/// (AssignedAuditFields.al:271-295, `buffer after Modify` = assigned, `stored row` = same as before).
+/// (corpus:"REC Audit Assign Tests"/Modify_ModifiedAtAssigned_NothingElse, corpus:"REC Audit Assign Tests"/Modify_ModifiedByAssigned_NothingElse, `buffer after Modify` = assigned, `stored row` = same as before).
 pub(crate) fn modify_keeps_assigned_modified(
     t: &al_data::TableDef,
     stored: &[Value],
@@ -196,7 +196,7 @@ pub(crate) fn modify_keeps_assigned_modified(
 }
 
 /// A temporary `Modify()` that changes another field, after the record's Insert, Clear and Get and after SystemCreatedAt,
-/// stored non-blank, was set blank: the row takes the blank SystemCreatedAt (AssignedAuditFields.al:638-666, `blank /
+/// stored non-blank, was set blank: the row takes the blank SystemCreatedAt (corpus:"REC Audit Assign Tests"/Temporary_AssignedValuesStay, `blank /
 /// assigned / assigned / assigned` after Get).
 pub(crate) fn temporary_modify_writes_created_at(
     t: &al_data::TableDef,
@@ -250,7 +250,7 @@ pub(crate) fn modify_kept(
 
 /// A database `Rename` that changes nothing but the key, after `Seed` and the assignment of non-blank values to both fields
 /// of the created pair and to no other audit field: the row takes the stored pair, the buffer keeps the assigned values
-/// (AssignedAuditFields.al:568-590). Every other buffer is written as it is.
+/// (corpus:"REC Audit Assign Tests"/Rename_AfterCreatedAtAssigned). Every other buffer is written as it is.
 pub(crate) fn rename_audit(
     t: &al_data::TableDef,
     stored: Option<&[Value]>,
@@ -293,7 +293,7 @@ pub(crate) fn rename_audit(
 impl Session {
     /// Whether a write `op` (Insert, Modify or Rename) of table `t` runs no AL code of its own: the table and its extensions
     /// declare no trigger of it, no subscriber of its table events is declared, and (for a database record) the global trigger
-    /// of it is known to be off. The measured table 61800 declares none (AssignedAuditFields.al:17-27).
+    /// of it is known to be off. The measured table 61800 declares none (corpus:table:"REC Audit Assign Row").
     pub(crate) fn audit_write_plain(&self, t: &al_data::TableDef, op: GlobalOp, temporary: bool) -> bool {
         let (trigger, ext, events): (&str, [&str; 3], [&str; 2]) = match op {
             GlobalOp::Modify => (
@@ -387,8 +387,8 @@ impl Session {
     }
 
     /// Follows `OwnRead` of `rec` as record method `method` starts. Only the methods the measured cells name keep it: a Get
-    /// after the Insert, a Clear between the two (:652), and the write that reads it (Modify, Rename). Returns the store's
-    /// change counter when `method` is an `Insert()` with no argument (AssignedAuditFields.al:146, :650) AL code called on a
+    /// after the Insert, a Clear between the two (corpus:"REC Audit Assign Tests"/Temporary_AssignedValuesStay), and the write that reads it (Modify, Rename). Returns the store's
+    /// change counter when `method` is an `Insert()` with no argument (corpus:"REC Audit Assign Tests"/Seed, corpus:"REC Audit Assign Tests"/Temporary_AssignedValuesStay) AL code called on a
     /// Record variable, for `own_read_after`.
     pub(crate) fn own_read_before(
         &mut self,
@@ -503,7 +503,7 @@ pub(crate) fn default_variable(r: &al_builtins::value::RecordState) -> bool {
     r.filters.is_empty()
         && !r.marked_only
         && r.company.is_none()
-        && r.load.request.is_none()
+        && r.load.list.request().is_none()
         && r.read_isolation == 0
         && r.filter_group == 0
         && r.marks.is_empty()
@@ -511,7 +511,7 @@ pub(crate) fn default_variable(r: &al_builtins::value::RecordState) -> bool {
 
 /// A builtin given record variables as operands (RecordRef.GetTable and SetTable, Page.GetRecord, Codeunit.Run, ...) reads
 /// or writes their buffers outside their own methods: it ends their `OwnRead`. `Clear`, which `Session::own_read_before`
-/// follows, is the one builtin the cells give the variable (AssignedAuditFields.al:652).
+/// follows, is the one builtin the cells give the variable (corpus:"REC Audit Assign Tests"/Temporary_AssignedValuesStay).
 #[inline]
 pub(crate) fn own_read_end_for_operands(id: al_builtins::builtin_id::BuiltinId, operands: &[Value]) {
     if id == al_builtins::builtin_id::ids::SYSTEM_CLEAR_1 {

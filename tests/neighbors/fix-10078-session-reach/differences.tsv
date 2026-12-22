@@ -1,0 +1,49 @@
+# key	entry	version
+SR H Codeunit::H_ReadsNothing	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test sees nothing of the held login: rows earlier codeunits committed, as main	28
+SR H Codeunit::H_ReadsOtherTable	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test sees nothing of the held login: rows earlier codeunits committed, as main	28
+SR H Codeunit::H_SessionId	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test sees nothing of the held login: rows earlier codeunits committed, as main	28
+SR H Codeunit::H_RecordRef	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test sees nothing of the held login: rows earlier codeunits committed, as main	28
+SR H Codeunit::H_RunByRuntimeId	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test sees nothing of the held login: rows earlier codeunits committed, as main	28
+SR H Codeunit::H_MemoNotRead	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test sees nothing of the held login: rows earlier codeunits committed, as main	28
+SR H Codeunit::H_WritesOther	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test sees nothing of the held login: rows earlier codeunits committed, as main	28
+SR H Codeunit::H_ReadsMemo	PINNED corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft the test reads a SingleInstance global the held login set to what a login of the codeunit's own sets: the session state either gives	28
+SR H Codeunit::H_ReadsPlain	PINNED corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft the test reads a SingleInstance codeunit only the held login made an instance of, which holds what a new instance holds: the session state either gives	28
+SR H Codeunit::H_WritesAsked	PINNED corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft the test reads a SingleInstance global the held login set to what a login of the codeunit's own sets: the session state either gives	28
+SR H Codeunit::H_WritesAskedAgain	PINNED corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft the test reads a SingleInstance global the held login set to what a login of the codeunit's own sets: the session state either gives	28
+SR D Disabled::D_ReadsNothing	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test sees nothing of the held login: rows earlier codeunits committed, as main	28
+SR D Disabled::D_ReadsMemo	PINNED corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft the test reads a SingleInstance global the held login set to what a login of the codeunit's own sets: the session state either gives	28
+SR R Runner::R_ReadsNothing	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test sees nothing of the held login: rows earlier codeunits committed, as main	28
+SR R Runner::R_ReadsOtherTable	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test sees nothing of the held login: rows earlier codeunits committed, as main	28
+SR R Runner::R_MemoNotRead	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test sees nothing of the held login: rows earlier codeunits committed, as main	28
+SR R Runner::R_RecordRef	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test sees nothing of the held login: rows earlier codeunits committed, as main	28
+SR R Runner::R_RunByRuntimeId	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test sees nothing of the held login: rows earlier codeunits committed, as main	28
+SR R Runner::R_StopOtherSession	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test sees nothing of the held login: rows earlier codeunits committed, as main	28
+SR H Codeunit::H_ReadsNothing	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test sees nothing of the held login: rows earlier codeunits committed, as main	29
+SR H Codeunit::H_ReadsOtherTable	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test sees nothing of the held login: rows earlier codeunits committed, as main	29
+SR H Codeunit::H_SessionId	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test sees nothing of the held login: rows earlier codeunits committed, as main	29
+SR H Codeunit::H_RecordRef	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test sees nothing of the held login: rows earlier codeunits committed, as main	29
+SR H Codeunit::H_RunByRuntimeId	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test sees nothing of the held login: rows earlier codeunits committed, as main	29
+SR H Codeunit::H_MemoNotRead	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test sees nothing of the held login: rows earlier codeunits committed, as main	29
+SR H Codeunit::H_WritesOther	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test sees nothing of the held login: rows earlier codeunits committed, as main	29
+SR H Codeunit::H_ReadsMemo	PINNED corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft the test reads a SingleInstance global the held login set to what a login of the codeunit's own sets: the session state either gives	29
+SR H Codeunit::H_ReadsPlain	PINNED corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft the test reads a SingleInstance codeunit only the held login made an instance of, which holds what a new instance holds: the session state either gives	29
+SR H Codeunit::H_WritesAsked	PINNED corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft the test reads a SingleInstance global the held login set to what a login of the codeunit's own sets: the session state either gives	29
+SR H Codeunit::H_WritesAskedAgain	PINNED corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft the test reads a SingleInstance global the held login set to what a login of the codeunit's own sets: the session state either gives	29
+SR D Disabled::D_ReadsNothing	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test sees nothing of the held login: rows earlier codeunits committed, as main	29
+SR D Disabled::D_ReadsMemo	PINNED corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft the test reads a SingleInstance global the held login set to what a login of the codeunit's own sets: the session state either gives	29
+SR R Runner::R_ReadsNothing	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test sees nothing of the held login: rows earlier codeunits committed, as main	29
+SR R Runner::R_ReadsOtherTable	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test sees nothing of the held login: rows earlier codeunits committed, as main	29
+SR R Runner::R_MemoNotRead	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test sees nothing of the held login: rows earlier codeunits committed, as main	29
+SR R Runner::R_RecordRef	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test sees nothing of the held login: rows earlier codeunits committed, as main	29
+SR R Runner::R_RunByRuntimeId	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test sees nothing of the held login: rows earlier codeunits committed, as main	29
+SR R Runner::R_StopOtherSession	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test sees nothing of the held login: rows earlier codeunits committed, as main	29
+SR H Codeunit::H_AddsToList	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test only adds to a held List (List.Add reads nothing it held): it sees nothing of the held login, as main	28
+SR H Codeunit::H_WritesListed	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test only adds to a held List (List.Add reads nothing it held): it sees nothing of the held login, as main	28
+SR R Runner::R_AddsToList	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test only adds to a held List (List.Add reads nothing it held): it sees nothing of the held login, as main	28
+SR R Runner::R_WritesListed	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test only adds to a held List (List.Add reads nothing it held): it sees nothing of the held login, as main	28
+SR H Codeunit::H_AddsToList	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test only adds to a held List (List.Add reads nothing it held): it sees nothing of the held login, as main	29
+SR H Codeunit::H_WritesListed	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test only adds to a held List (List.Add reads nothing it held): it sees nothing of the held login, as main	29
+SR R Runner::R_AddsToList	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test only adds to a held List (List.Add reads nothing it held): it sees nothing of the held login, as main	29
+SR R Runner::R_WritesListed	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test only adds to a held List (List.Add reads nothing it held): it sees nothing of the held login, as main	29
+SR R Runner::R_AddsToReadOnlyList	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the runner session's own login, after the hub's, leaves a list Add may change, as a fresh login does: List.Add reads nothing it held, as main	28
+SR R Runner::R_AddsToReadOnlyList	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the runner session's own login, after the hub's, leaves a list Add may change, as a fresh login does: List.Add reads nothing it held, as main	29

@@ -1,0 +1,10 @@
+# key	entry	version
+# The measured stream (corpus PR 1856, XmlWriteToErrors.al:645-:705; XmlReadFromErrors.al:117-:170).
+NXI Streams Text Node::Invalid_TextNodeIntoWrittenStream_Length	ASSUMED xml-invalid-chars,xml-write-to-outstream-state (corpus PR 1856, al-runner issue 10038)
+NXI Streams::Invalid_ElementIntoWrittenStream_Length	ASSUMED xml-invalid-chars,xml-write-to-outstream-state (corpus PR 1856, al-runner issue 10038)
+NXI Streams::Valid_ElementIntoWrittenStream_Length	ASSUMED xml-write-to-outstream-state (corpus PR 1856, al-runner issue 10038)
+NXI Streams::ReadFrom_MeasuredStream	ASSUMED error-text-procedure-result,xml-read-invalid-chars (corpus PR 1856, al-runner issue 10038)
+# Other streams: the error is the measured one, the bytes are main's (len equal on both sides).
+NXI Streams::Invalid_ElementIntoUtf8EncodedWrittenStream_Length_KeepsMain	ASSUMED xml-invalid-chars (corpus PR 1856, al-runner issue 10038; main's bytes)
+NXI Streams::Invalid_ElementWriteToFreshStream_Length_KeepsMain	ASSUMED xml-invalid-chars (corpus PR 1856, al-runner issue 10038; main's bytes)
+NXI Streams::Invalid_TextNodeWriteToFreshStream_Length_KeepsMain	ASSUMED xml-invalid-chars (corpus PR 1856, al-runner issue 10038; main's bytes)

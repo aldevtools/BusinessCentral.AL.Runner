@@ -6,7 +6,7 @@ use crate::value::Value;
 /// A failed `JsonObject.Add` (a key that exists) or `JsonArray.Insert`, `Set` or `RemoveAt` (an index outside the array),
 /// before anything was changed. As a statement it raises `statement_error`, which the corpus pins. With the return value
 /// used it answers false, raises nothing and leaves the last error as it was (AL Runner issue 6924; json/json/
-/// JsonObjectUsedReturn.al:37-73 ObjectAdd_DuplicateKey_UsedForms, JsonArrayTokenUsedReturn.al:37 Insert, :165 Set, :303 RemoveAt).
+/// corpus:"JSON Object Used Return"/ObjectAdd_DuplicateKey_UsedForms ObjectAdd_DuplicateKey_UsedForms, corpus:"JSON Array Used Return"/ArrayInsert_IndexAboveCount_UsedForms Insert, corpus:"JSON Array Used Return"/ArraySet_IndexOutside_UsedForms Set, corpus:"JSON Array Used Return"/ArrayRemoveAt_IndexOutside_UsedForms RemoveAt).
 pub(super) fn failed(c: &dyn Ctx, statement_error: Signal) -> Result<Value, Signal> {
     if c.ret_used() {
         Ok(Value::Boolean(false))
@@ -15,7 +15,7 @@ pub(super) fn failed(c: &dyn Ctx, statement_error: Signal) -> Result<Value, Sign
     }
 }
 
-/// `JsonArray.Insert` or `Set` that worked: true (json/json/JsonArrayTokenUsedReturn.al:842 Array_Success_UsedForms).
+/// `JsonArray.Insert` or `Set` that worked: true (corpus:"JSON Array Used Return"/Array_Success_UsedForms Array_Success_UsedForms).
 pub(super) fn done() -> Value {
     Value::Boolean(true)
 }

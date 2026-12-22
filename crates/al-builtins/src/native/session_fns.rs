@@ -1,7 +1,7 @@
 use super::*;
 
 /// `Database.SID(UserName)`: a Windows-style security identifier as Text. Probed on BC 27.5 (corpus
-/// branch al-runtime-rs-staging, ae3fe88, tests/al-language-onprem/session-system/PXDatabaseSid.al:31-46):
+/// branch al-runtime-rs-staging, ae3fe88, corpus:"PX Database Sid"/Database_SID_Shape):
 /// `S-1-5-21-<a>-<b>-<c>-<rid>`, eight dash-separated parts, all but the first numeric (each read by
 /// `Evaluate` into an Integer), the same for the same name, not the text of `UserSecurityId()`, and
 /// a SID of that shape for a name no user has. The numbers are the machine's and are not pinned:
@@ -23,8 +23,8 @@ pub(super) fn database_sid(_: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [V
 }
 
 /// `Session.LogMessage`, `Session.LogSecurityAudit` and `Session.LogAuditMessage`: telemetry and the security audit log have
-/// no effect AL code can see in a test, so the call returns (session-system/TestSessionExtended.al:76-89
-/// only needs LogMessage callable; session-system/TestEnvironmentUserTenantContracts.al:312-371 runs
+/// no effect AL code can see in a test, so the call returns (corpus:"Test Session Extended"/Session_LogMessage_WithMinimalParameters, corpus:"Test Session Extended"/Session_LogMessage_WithFullParameters
+/// only needs LogMessage callable; corpus:"Probe Environment Contracts"/ChangeLogSummary, corpus:"Probe Environment Contracts"/GlobalTriggers_ChangeLogSetup_LogsOnlyTheKindsOfChangeTheTableIsSetUpFor runs
 /// Change Log Management, which logs a security audit entry, and reads only the change log).
 pub(super) fn log_message(_: &mut dyn Ctx, _: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
     Ok(Value::Null)
@@ -32,7 +32,7 @@ pub(super) fn log_message(_: &mut dyn Ctx, _: Option<&mut Value>, _: &mut [Value
 
 /// `Session.LogAuditMessage(Description, Result, Category, Operation, OperationResult [, Dimensions])`: the audit log has no effect AL
 /// code can see, but an Operation outside the members of AuditMessageOperation (0 to 7, as the error text lists them) raises
-/// (al-language-onprem/session-system/server-system-functions/PLogAuditMessage.al:P109_LogAuditMessage_Overload1 `negative`, `large`).
+/// (corpus:"LT P109 LogAuditMessage"/P109_LogAuditMessage_Overload1 `negative`, `large`).
 pub(super) fn log_audit_message(c: &mut dyn Ctx, r: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
     if let Some(Value::Integer(op)) = args.get(3) {
         if !(0..=7).contains(op) {
@@ -48,12 +48,12 @@ pub(super) fn log_audit_message(c: &mut dyn Ctx, r: Option<&mut Value>, args: &m
 }
 
 /// `Hyperlink(Url)` asks the client to open a page. A bound `[HyperlinkHandler]` gets the URL, also an empty one or a
-/// mailto link (ui-handlers/W3Hyperlink.al:24-63); without one the platform raises `Unhandled UI: Hyperlink <url>`
-/// (record/ProbeClearAllSetKeyHyperlink.al:322-338, ui-handlers/W3Hyperlink.al:65-83); a routine that only mentions the call
+/// mailto link (corpus:"W3 Hyperlink Probe"/Hyperlink_WithHandler, corpus:"W3 Hyperlink Probe"/Hyperlink_WithHandler_EmptyAndMailtoUrl); without one the platform raises `Unhandled UI: Hyperlink <url>`
+/// (corpus:"Probe ClearAll Key Hyperlink"/Hyperlink_InTestRun_Outcome, corpus:"Probe ClearAll Key Hyperlink"/TryHyperlink, corpus:"W3 Hyperlink Probe"/Hyperlink_WithHandler_EmptyAndMailtoUrl, corpus:"W3 Hyperlink Probe"/Hyperlink_WithoutHandler); a routine that only mentions the call
 /// still runs.
 pub(super) fn hyperlink(c: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
     let url = text_arg(args, 0)?;
-    // Install code has no client: Hyperlink does nothing there (errors/RlInstallUi.al:224).
+    // Install code has no client: Hyperlink does nothing there (corpus:"LT RL Install Ui Tests"/InstallSubscriber_PlainMessageAndOtherUi).
     if c.install_without_client() {
         return Ok(Value::Null);
     }
@@ -69,10 +69,10 @@ pub(super) fn hyperlink(c: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Valu
 }
 
 /// `StartSession`, every overload. While an app installs it starts nothing, leaves `SessionId` alone
-/// and answers false (or raises nothing when the result is ignored): install-upgrade/TestInstallStartSession_Tests.al,
+/// and answers false (or raises nothing when the result is ignored): corpus:"Test Install StartSession",
 /// ALSession.ALStartSessionAsyncImpl. In a test run under TestIsolation = Codeunit it raises the
 /// refusal below, also for the overload with a record, and `SessionId` stays 0
-/// (session-system/TestStartSessionRecord.al:StartSession_FromATestCodeunit_IsRefusedUnderCodeunitIsolation).
+/// (corpus:"Test StartSession Record"/StartSession_FromATestCodeunit_IsRefusedUnderCodeunitIsolation).
 /// Under Disabled test isolation the session runs to its end inside the call (`Ctx::start_background_session`).
 /// Anywhere else a session would start, which this runtime does not do: refused.
 pub(super) fn start_session(c: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
@@ -115,9 +115,9 @@ pub(super) fn start_session_of(c: &mut dyn Ctx, args: &mut [Value], timeout: boo
     // Under Disabled isolation BC starts the session, it ends and its committed writes are seen: on the TestRunnerHub under
     // RequiredTestIsolation = Disabled (codeunits/run-onrun/RqIsolationModes.al:101-128, :585-614 RQ_D03,
     // RQ_D04 on BC 28 and later: start_ok, a positive id, session_ended, session_row) and under a test runner codeunit's
-    // TestIsolation = Disabled or none (tests/al-language-isolation-probe/src/SdIsolStartSession.Codeunit.al:22-30,
-    // :38-63). The session runs to its end inside the call (`Ctx::start_background_session`, which refuses what no probe
-    // measures). Under Function it fails as under Codeunit (RqIsolationModes.al:454-462; SdIsolStartSession.Codeunit.al:20-21).
+    // TestIsolation = Disabled or none (corpus:"LT SD Isol StartSession"/S1_RemovesTheSessionRow,
+    // corpus:"LT SD Isol StartSession"/S2_StartSessionInATest, corpus:"LT SD Isol StartSession"/S3_NextTestSeesTheSessionRow). The session runs to its end inside the call (`Ctx::start_background_session`, which refuses what no probe
+    // measures). Under Function it fails as under Codeunit (corpus:"LT RQ Function A"/RQ_F03_StartSession; the file header of corpus:"LT SD Isol StartSession").
     if c.in_test_run() && c.hub_disabled() {
         // SessionId, CodeunitId, [Company, [Record]] and the overloads with a Timeout after the Record. A session that
         // ends before its Timeout runs as one without; one that would still run at it is refused
@@ -171,7 +171,7 @@ pub(super) fn context_value(c: &dyn Ctx) -> Value {
     let members: std::sync::Arc<[String]> = crate::sysenum::option_members("ExecutionContext")
         .expect("a system option")
         .into();
-    // Install inside an install codeunit, Normal anywhere else (install-upgrade/TestInstallEnvVisible_Tests.al:90-127).
+    // Install inside an install codeunit, Normal anywhere else (corpus:"Test Install Env Visible").
     Value::Option(i32::from(c.install_scope()), members)
 }
 

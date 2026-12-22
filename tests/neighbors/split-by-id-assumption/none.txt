@@ -1,0 +1,1 @@
+Marks only: every bare-id shape gets the same answer as on main and only the assumption entry its mark names changes; the Rust tests of al-vm and al-testrun assert the entry per shape, and the corpus run at b9d177abd (baseline-diff 27, 28, 29) shows no pass lost.

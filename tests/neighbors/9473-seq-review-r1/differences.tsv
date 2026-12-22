@@ -1,0 +1,2 @@
+# key	entry
+# Head = BC (the reading of the cell named), main = not run. Every other test: head = main on BC 27, 28 and 29 (tools/neighbor-diff.sh, 2026-12-02).

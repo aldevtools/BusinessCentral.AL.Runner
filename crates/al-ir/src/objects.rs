@@ -92,6 +92,15 @@ impl Objects {
         self.heads.get_or_init(|| self.iter().map(ObjectHead::of).collect())
     }
 
+    /// Whether an enumextension of the program extends the enum at index `i`. Reads heads only.
+    pub fn enum_extended(&self, i: usize) -> bool {
+        let heads = self.heads();
+        let id = heads[i].id;
+        heads
+            .iter()
+            .any(|o| o.kind == crate::ObjKind::EnumExtension && o.extends_id == id)
+    }
+
     /// The heads of the list, shared.
     pub fn heads_shared(&self) -> Arc<[ObjectHead]> {
         self.heads();

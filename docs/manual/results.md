@@ -43,6 +43,7 @@ because of it.
 | not run | AL Runner refused the test and gives the reason. | 7 (8 when the .NET helper could not be used) |
 | not trusted | A failure that an earlier refused test could explain. It is reported as not run. | 7 |
 | timeout | The time limit stopped the test. It is reported as not run, with `Test exceeded <N>s timeout.` | 7 |
+| skipped by the test runner | The test runner codeunit's `OnBeforeTestRun` answered false for the test, so neither the test nor `OnAfterTestRun` ran. AL Runner lists it so no test vanishes. Reason: `skipped by the test runner: its OnBeforeTestRun answered false`. In `--output-json` it has `status: "skipped"` and `skipped: true` and counts in `skipped`; in JUnit it is `<skipped message="..."/>`. | nothing |
 | skipped | With `--affected`: the change cannot affect the test, so it did not run and keeps its stored outcome. | 1 when it failed last time, else nothing |
 | not selected | With `test-microsoft`: the test does not reach your extension, so it did not run. | nothing |
 | `disabled_by_microsoft` | A mark, not an outcome: Microsoft's list of disabled tests names the test. It still runs. `--parity` skips it. | its own outcome |
@@ -71,8 +72,10 @@ Business Central runs all test codeunits of a run in one session, one after the
 other. The globals of a `SingleInstance` codeunit, and the numbers a test took from
 a `NumberSequence`, carry from one test codeunit to the next.
 
-By default AL Runner does not follow that order (ADR-066 amendment 12, owner
-decision of 2026-11-09). Every test codeunit starts with fresh SingleInstance state
+By default AL Runner does not follow that order (ADR-070, the isolated mode; owner
+decision of 2026-11-09). The header line `Order mode: isolated` (`orderMode` in
+JSON and in each JUnit test suite) says so; with `--strict-order` or `--stability`
+it reads `bc`. Every test codeunit starts with fresh SingleInstance state
 and with the NumberSequence values the install code left. The codeunits run in
 parallel and nothing runs again. A test should not depend on state or numbers
 another test codeunit left. Within one test codeunit, Business Central's order is
@@ -86,27 +89,35 @@ Two reports say where the result may differ from Business Central's:
   codeunit, its app and publisher, the global, the test codeunit that sets it, and
   the option `--strict-order`. It is printed under the failure, written to the
   JUnit property `orderHint` and to `orderHint` on the test's `--output-json` row
-  (in `serve`: the summary's `orderHints`). A passing test gets no hint.
+  (in `serve`: the summary's `orderHints`). A passing test gets no hint. A failed
+  test that took NumberSequence numbers from a sequence an earlier test codeunit of
+  its session also took from gets the hint too ("this test took numbers from
+  sequence S after test codeunit X took some on BC").
+- **Passing tests that read carried state.** A passing test that read such a
+  global (or comes after a test of its codeunit that read it) gets the JUnit
+  property `singleInstanceCarried`, and the run prints one line: "N passing tests
+  read SingleInstance state that an earlier codeunit would have left differently
+  on BC. --strict-order runs BC's order." On Business Central the test may fail.
 
   ```
   FAIL   50972 Order Cli Reader.ReadsTheFlag: flag is empty
             order hint: this test read global Flag of SingleInstance codeunit 50961 "Order Cli State" (app Order by Me), which test codeunit 50971 "Order Cli Setter" sets before this test on BC; each test codeunit starts with fresh SingleInstance state here; --strict-order runs the test codeunits in BC's order
   ```
 
-- **Number order.** A test codeunit whose tests can take NumberSequence numbers, or
-  only read them (`NumberSequence.Current`, `Exists`), and that comes after a
-  codeunit whose tests can take some gets one `number order:` line and the JUnit
-  property `numberSequenceOrder` on each of its tests. On Business Central it would
-  see the numbers after the ones the earlier codeunit took. It is a note, not a
-  failure. Under `--strict-order --isolation test` every `NumberSequence` call of a
-  test codeunit after one whose tests can take numbers is refused, and its test is
-  reported as not run: what Business Central leaves of the numbers under
-  TestIsolation = Function is not measured yet.
+Under `--strict-order --isolation test` every `NumberSequence` call of a test
+codeunit after one whose tests can take numbers is refused, and its test is
+reported as not run: what Business Central leaves of the numbers under
+TestIsolation = Function is not measured yet.
+
+With `--test-suites` each suite is a session of its own: the hints and the summary
+line then look only at the earlier codeunits of the same suite. It changes nothing
+else in the default mode.
 
 `--strict-order` (in `serve`: the `runTests` field `strictOrder`) runs the test
 codeunits in Business Central's order: the state and the numbers carry (see
-"Business Central's order" below). `--stability` always runs in Business Central's
-order.
+"Business Central's order" below). A `--stability` run's base variant runs in
+Business Central's order; the `fresh` value of `isolation.singleInstance` runs the
+default isolated order.
 
 ### Business Central's order (`--strict-order`)
 
@@ -127,9 +138,12 @@ Where AL Runner cannot follow that order:
 
 - **A codeunit stops the session.** A test refused while it ran, a test the time
   limit stopped, a codeunit none of whose tests ran, or a panic: Business Central
-  ran that work to its end, and what it left is not known here. A later codeunit
-  of the session whose reach can read what the stopped codeunit could have changed
-  is a flagged pass (or flagged failure) with the assumption `strict-after-refused`.
+  ran that work to its end, and what it left is not known here. Every later
+  codeunit of the session runs; its passes are flagged passes and its failures
+  flagged failures, with the assumption `ran-after-refused-step` (ADR-083). Each
+  names the step in one line, `ran after refused <what> (<reason>); the missing
+  state may cause this`: the last line of a failure's message, and for a pass or a failure the
+  JUnit property `ran_after_refused` and the JSON field `ranAfterRefused`.
 - **A runner 130450 codeunit next to the TestRunnerHub's writers.** Whether
   Business Central runs the codeunits of runner 130450 before or after those of
   the TestRunnerHub is not measured. A runner 130450 codeunit is not run, with
@@ -248,7 +262,12 @@ release and is deprecated.
   `durationMs` does not hold it; absent when the test did not sleep), `message`
   and `stackTrace`, plus `passed`, `failed`, `errors`, `skipped`, `total`, `notRun`,
   `exitCode`, `wallSeconds`, `notRunSeconds` (the time the tests that ended not run took), and the run seed as `seed` and `seedSource` (`option`, `env` or `fresh`). A test that did not run is `error` with the message
-  `NotRun: out-of-scope: <reason>`. A test the time limit stopped is `error` with
+  `NotRun: out-of-scope: <reason>`. A not-run row names where the refusal was raised: `raisedIn`, a list of
+  `{who, at}` (the AL routine, and `at` = app, file relative to the app, line, column), the routines the refusal left from,
+  innermost first (the stack `--explain` prints), or `refusedIn`, one `{who, at}`, for a refusal decided before the run.
+  The key is absent (not `null`) on a row refused before any routine ran (a whole codeunit, install code, handler
+  resolution, company open, the time limit, a test left out by an option); the `message` names the site for install code.
+  A test the time limit stopped is `error` with
   `Test exceeded <N>s timeout.` and a `clock` field (`cpu` or `virtual`). Without FILE, the document is the only thing on
   stdout and the report goes to stderr.
 - `--coverage`, `--coverage-out FILE`, `--coverage-json FILE`: see [Editor and tool integration](editor-tools.md).

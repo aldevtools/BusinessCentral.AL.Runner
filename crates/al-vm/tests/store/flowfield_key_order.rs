@@ -1,6 +1,6 @@
 //! The order of the rows after SetCurrentKey on a FlowField whose value depends on the row: by the FlowField's value, ties
 //! by the primary key, `SetAscending(FlowField, false)` reversing the FlowField only (record/keys-sorting/
-//! Y43SetAscendingFlowField.al, corpus PR 966; SetCurrentKeyFlowFieldOrder.al:85-180 for a count FlowField).
+//! corpus:"LT Y43 SA FlowField Tests", corpus PR 966; corpus:"LT P166 Key Flow Order"/TryLoop, corpus:"LT P166 Key Flow Order"/SetCurrentKey_FlowField_FindSetOrder, corpus:"LT P166 Key Flow Order"/SetCurrentKey_FlowField_Descending, corpus:"LT P166 Key Flow Order"/SetCurrentKey_FlowFieldThenPrimaryKey_FindSetOrder, corpus:"LT P166 Key Flow Order"/SetCurrentKey_PrimaryKeyOrderForComparison for a count FlowField).
 
 use al_testkit::text;
 
@@ -256,7 +256,7 @@ fn a_lookup_min_max_and_average_flowfield_key() {
 
 #[test]
 fn a_lookup_of_another_type_stays_refused() {
-    // An Integer lookup is pinned since record/keys-sorting/KeyLookupFlowFieldFirst.al:220-232 (al-runner issue 7427).
+    // An Integer lookup is pinned since corpus:"REC LkKey Tests"/SetCurrentKey_IntegerLookupFirst_RowOrder (al-runner issue 7427).
     assert!(
         matches!(
             al_testkit::run_in(SRC, "FK Probe", "IntegerLookupKey"),

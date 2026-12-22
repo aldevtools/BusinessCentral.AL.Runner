@@ -5,7 +5,7 @@ RecordRefMetadataGlobalFilter => {
     probe: "Open corpus pull request 1525, tests/al-language/recordref-fieldref/RecordRefMetadataGlobalFilter.al (Filtered_* tests, Control_NoGlobalFilter_*), 49 tests of the three probe files green on all three pinned majors of a local Business Central with no version difference (corpus CI not run yet).",
     awaiting: Awaiting {
         issues: &[7874],
-        files: &["tests/al-language/recordref-fieldref/RecordRefMetadataGlobalFilter.al"],
+        cases: &[r#"corpus-pr1525:"LT RR Meta Global Filter""#],
         since: "2026-11-22",
     },
 }

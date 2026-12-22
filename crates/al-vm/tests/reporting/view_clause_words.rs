@@ -54,7 +54,7 @@ codeunit 69983 C
 
 #[test]
 fn a_field_named_order_does_not_make_a_sorting_keep_the_direction_of_a_set_table_view() {
-    // RaXmlPortExport.al:654: a view's sorting without ORDER exports ascending, also after `SetTableView` with
+    // corpus:"LT RA XP Export Tests"/RA_TempTableElement_SourceTableViewSorting_WithSetTableView: a view's sorting without ORDER exports ascending, also after `SetTableView` with
     // Ascending(false). The WHERE clause names the field "Order No.": still no ORDER clause.
     let r = run(&xmlport_src(r#"sorting(Rank) where("Order No." = filter(<>''))"#), "G");
     assert_eq!(
@@ -125,7 +125,7 @@ codeunit 69988 C
 
 #[test]
 fn a_field_named_sorting_does_not_make_a_filter_view_drop_the_key_of_a_set_table_view() {
-    // reports/dataset/ReportSetTableViewOverWhere.al:190 P163_SetTableView_OverWhere_KeyOfTheView: a view that only filters
+    // corpus:"LT P163 Report View"/P163_SetTableView_OverWhere_KeyOfTheView P163_SetTableView_OverWhere_KeyOfTheView: a view that only filters
     // keeps the key a SetTableView gave the item. The WHERE clause names the field "Sorting Group": still no SORTING clause.
     let r = run(&report_src(r#"where("Sorting Group" = const(1))"#), "G");
     assert_eq!(text(r), "key=Txt|4|2|1");

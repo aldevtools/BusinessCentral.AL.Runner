@@ -1,0 +1,1 @@
+Refusal text only: the xRec refusal of a table extension's insert or delete trigger now names the first gate fact that failed; the gate, every outcome and every reader of the mark are unchanged (baseline-diff 27/28/29: 0 changes); the named facts are the Rust test the_refusal_names_the_fact_that_failed in crates/al-test-cli/tests/suite/xrec_ext_insert_delete_trigger.rs

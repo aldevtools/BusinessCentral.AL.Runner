@@ -5,7 +5,7 @@ TestCodeunitOnRunRows => {
     probe: "Through Microsoft's Test Runner app on each supported major: a test codeunit whose OnRun raises, one whose OnRun does not, and one whose OnRun calls a test method; the rows and outcomes the runner reports.",
     awaiting: Awaiting {
         issues: &[5859],
-        files: &["tests/al-language/codeunit/lt-sw-onrun-runner/SwOnRunRunner.al"],
+        cases: &[r#"corpus-pr1222:"LT SW OnRun Writes""#, r#"corpus-pr1222:"LT SW OnRun Raises Discovery""#, r#"corpus-pr1222:"LT SW OnRun Raises""#, r#"corpus-pr1222:"LT SW OnRun Quiet""#, r#"corpus-pr1222:"LT SW OnRun Calls Test""#, r#"corpus-pr1222:"LT SW OnRun Reader""#],
         since: "2026-10-28",
     },
 }

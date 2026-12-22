@@ -8,11 +8,11 @@
 //!
 //! The error is raised only in the measured shape (`Session::measured_stale_rename`). Every other Rename through a stale
 //! record that holds a committed row version is refused. Main's rename stays for a record that is not stale and for one
-//! that read a row version written in the open transaction (pinned by record/filters/P68H_StaleModify.al:108-132).
+//! that read a row version written in the open transaction (pinned by corpus:"LT P68 Stale Modify"/Stale_Buffer_Delete_And_Rename).
 //!
 //! a Rename through a stale record, whose stored row another variable wrote after this one read a
-//! committed version (al-runner issue 7950, record/table-relation/RenameBlankKeyRelation.al:887,
-//! :2894, :2920). `stale_rename` runs in the Rename arm of `records/op_inner.rs` before
+//! committed version (al-runner issue 7950, corpus:"RBK Rename Runner"/OnRun,
+//! corpus:"RBK Rename Blank Shapes"/StaleRecord_FromBlank, corpus:"RBK Rename Blank Shapes"/StaleRecord_NonBlank). `stale_rename` runs in the Rename arm of `records/op_inner.rs` before
 //! `blank_key_rename`: DB:RecordChanged (`Session::record_changed`) in the measured shape (allowlist
 //! predicates `measured_stale_rename` for the call and transaction, `measured_stale_table` for the
 //! tables and the one relation), a refusal for any other stale record that holds a committed version;
@@ -76,7 +76,7 @@ impl Session {
         }
         // A record that read a row version written in the open transaction keeps main's rename: one such shape is pinned, a
         // Get of a row inserted in the open transaction, another variable's Modify, then the Rename, which writes the
-        // record's values under the new key (corpus record/filters/P68H_StaleModify.al:108-132).
+        // record's values under the new key (corpus:"LT P68 Stale Modify"/Stale_Buffer_Delete_And_Rename).
         if mine > self.tx.committed_row_version {
             return Ok(());
         }

@@ -1,0 +1,23 @@
+{
+ "id": "7e2a4b10-9470-4000-8000-0000000007e3",
+ "name": "IS R7 T crm-earlier-app",
+ "publisher": "AL Runner",
+ "version": "1.0.0.0",
+ "platform": "27.0.0.0",
+ "runtime": "16.0",
+ "target": "OnPrem",
+ "idRanges": [
+  {
+   "from": 53660,
+   "to": 53660
+  }
+ ],
+ "dependencies": [
+  {
+   "id": "7e2a4b10-9470-4000-8000-000000000446",
+   "name": "IS R7 P46",
+   "publisher": "AL Runner",
+   "version": "1.0.0.0"
+  }
+ ]
+}

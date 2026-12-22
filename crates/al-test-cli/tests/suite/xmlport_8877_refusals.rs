@@ -2,7 +2,8 @@
 //! linked table element whose SourceTableView is one `const` filter (`xmlport-linked-view-const`), the parent stored again
 //! after its linked child rows (`xmlport-stored-again-assign-triggers`) and the AutoUpdate save whose triggers assign fields
 //! (`xmlport-autoupdate-assign-triggers`). The measured view shape runs, flagged; each neighbor below is refused with its own
-//! text. The same shapes run on BC in the neighbor app `tests/neighbors/fix-8877-xmlport-autoupdate`.
+//! text. The skipped suite that is not stored again (issue 6924) and its neighbors run in the neighbor app
+//! `tests/neighbors/6924-xmlport-skipped-suite`.
 
 use al_builtins::assumptions::Assumption;
 use al_testrun::Outcome;

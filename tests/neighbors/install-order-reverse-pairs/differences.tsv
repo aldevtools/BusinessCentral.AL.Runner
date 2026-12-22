@@ -1,0 +1,3 @@
+# key	entry
+# Main: not run (X, Y and Z all write IORP Log, the order proof finds different rows). Head (ADR-082): one fixed order.
+IORP Tests::DeclaredOrderIsXThenYThenZ	PINNED corpus:"LT Install Order Subscribers"/InstallOfA_SubscribersOfDependentApps pins only the dependency order (X before Z); X before Y and Y before Z are the runner's fixed list order, no BC fact (ADR-082 decisions 1 and 2)

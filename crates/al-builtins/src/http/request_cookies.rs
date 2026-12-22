@@ -1,8 +1,8 @@
 //! The cookies of an `HttpRequestMessage`: `SetCookie(Name, Value)`, `SetCookie(Cookie)`, `GetCookie`, `GetCookieNames` and
-//! `RemoveCookie` (xml/xml/P97ReqCookie.al, P97ReqCookieObj.al; BC 29, with and without a uri).
+//! `RemoveCookie` (corpus:"LT P97 Req Cookie", corpus:"LT P97 Req CookieObj"; BC 29, with and without a uri).
 //!
 //! They live in the request's `Cookie` header, one `name=value` value per cookie: the header is there after a SetCookie
-//! (P97ReqCookie.al:264-284 `header_cookie` Yes, `keys` 1), and a `Cookie` value added through the headers is one more cookie
+//! (corpus:"LT P97 Req Cookie"/Cookie_And_HeaderInteraction `header_cookie` Yes, `keys` 1), and a `Cookie` value added through the headers is one more cookie
 //! (`names_after_manual` = `a;manual`). What the header's values read as, and every other change of the header, is not pinned:
 //! once SetCookie wrote it, those are refused ([`cookie_header_guard`]), as is a request sent with cookies.
 
@@ -50,7 +50,7 @@ fn request_headers(r: Option<&mut Value>) -> Result<HttpHeaderList, Signal> {
     with_request(r, |s| s.headers.clone())
 }
 
-/// A name SetCookie takes: not empty, no `;`, `,` or `=`, no `$` first (P97ReqCookie.al:SetCookie_InvalidNamesAndValues: No,
+/// A name SetCookie takes: not empty, no `;`, `,` or `=`, no `$` first (corpus:"LT P97 Req Cookie"/SetCookie_InvalidNamesAndValues: No,
 /// `a b` and `café` Yes). Blanks around it, a blank on one side or a control character are not pinned.
 fn name_ok(n: &str) -> Result<bool, Signal> {
     if n.is_empty() || n.contains([';', ',', '=']) || n.starts_with('$') {
@@ -79,7 +79,7 @@ fn value_ok(v: &str) -> Result<bool, Signal> {
 }
 
 /// Sets cookie `name`: a cookie of that name in another case is replaced where it stands, name and value
-/// (P97ReqCookie.al:SetCookie_NoUri `names_after_case` = `A;b`); a new one goes last.
+/// (corpus:"LT P97 Req Cookie"/SetCookie_NoUri `names_after_case` = `A;b`); a new one goes last.
 fn set(b: &mut HeaderBag, name: &str, value: &str) -> Result<(), Signal> {
     let pair = format!("{name}={value}");
     match cookies(b)?.into_iter().find(|(_, n, _)| n.eq_ignore_ascii_case(name)) {
@@ -111,7 +111,7 @@ fn no(c: &dyn Ctx, what: &str) -> Out {
 pub(super) fn request_set_cookie(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     let (name, value) = match a.first() {
         // SetCookie(Cookie): its name and value; an uninitialised cookie is refused with No, one with only a name is set
-        // with an empty value (P97ReqCookieObj.al:SetCookie_Object_Uninitialised). The cookie is copied
+        // with an empty value (corpus:"LT P97 Req CookieObj"/SetCookie_Object_Uninitialised). The cookie is copied
         // (GetCookie_Cookie_IsCopy).
         Some(Value::Library(_, cell)) if a.len() == 1 => match &*cell.borrow() {
             LibraryValue::Empty => return no(c, "HttpRequestMessage.SetCookie"),
@@ -143,8 +143,8 @@ pub(super) fn request_set_cookie(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
 }
 
 /// `GetCookie(Name, var Cookie)`: the cookie of exactly that name (`abc` does not find `Abc`), as a new Cookie with an empty
-/// domain, path `/` and neither Secure nor HttpOnly (P97ReqCookieObj.al `Yes|obj|v1||/|No|No`); no cookie for a missing or
-/// empty name (P97ReqCookie.al:GetCookie_Missing_And_Case).
+/// domain, path `/` and neither Secure nor HttpOnly (corpus:"LT P97 Req CookieObj" `Yes|obj|v1||/|No|No`); no cookie for a missing or
+/// empty name (corpus:"LT P97 Req Cookie"/GetCookie_Missing_And_Case).
 pub(super) fn request_get_cookie(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     let name = text(a, 0)?;
     let headers = request_headers(r)?;
@@ -181,7 +181,7 @@ pub(super) fn request_cookie_names(_: &mut dyn Ctx, r: Option<&mut Value>, _: &m
 }
 
 /// `RemoveCookie(Name)`: Yes when a cookie of exactly that name was there; No for one already removed, a missing or empty
-/// name and a name in another case (P97ReqCookie.al:RemoveCookie_Results).
+/// name and a name in another case (corpus:"LT P97 Req Cookie"/RemoveCookie_Results).
 pub(super) fn request_remove_cookie(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     let name = text(a, 0)?;
     let headers = request_headers(r)?;

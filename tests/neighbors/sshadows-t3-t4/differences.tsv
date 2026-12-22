@@ -1,0 +1,23 @@
+# key	entry
+SXN Repros::EvaluateGuidHexGroups	ASSUMED evaluate-guid-hex-groups (corpus PR 1863, EvaluateGuidHexGroups.al:54; issue 10049)
+SXN Repros::EvaluateRecordIdByTableNumber	ASSUMED evaluate-record-id-table-number (corpus PR 1863, EvaluateRecordIdTableNumber.al:98; issue 10050)
+SXN Repros::FormatVariantJsonObjectFormat9	ASSUMED format-json-standard-formats (corpus PR 1863, FormatVariantJson.al:54; issue 10051)
+SXN Repros::EvaluateRecordIdUnknownTableNumber	ASSUMED evaluate-record-id-unknown-table-number (corpus PR 1863, EvaluateRecordIdTableNumber.al:148, :158; issue 10050)
+SXN Unknown Table::Reader_CopyFormat	ASSUMED evaluate-record-id-unknown-table-number (corpus PR 1863, EvaluateRecordIdTableNumber.al:158)
+SXN Unknown Table::Reader_FormatNumber1	REFUSED a RecordId of a table number no table has, formatted other than by Format with format 0 or 9
+SXN Unknown Table::Reader_FormatLength	REFUSED a RecordId of a table number no table has, formatted other than by Format with format 0 or 9
+SXN Unknown Table::Reader_StrSubstNo	REFUSED a RecordId of a table number no table has, formatted other than by Format with format 0 or 9
+SXN Unknown Table::Reader_FormatVariant	REFUSED a RecordId of a table number no table has, formatted other than by Format with format 0 or 9
+SXN Unknown Table::Reader_GetRecord	REFUSED RecordId.GetRecord of a RecordId of a table number no table has
+SXN Unknown Table::Reader_Compare	REFUSED comparison of RecordId and RecordId
+SXN Unknown Table::Reader_RecordGet	ASSUMED evaluate-record-id-unknown-table-number,ran-after-refused-step (corpus PR 1863, EvaluateRecordIdTableNumberReaders.al:137)
+SXN Unknown Table::Reader_RecordRefGet	ASSUMED evaluate-record-id-unknown-table-number,ran-after-refused-step (corpus PR 1863, EvaluateRecordIdTableNumberReaders.al:140)
+SXN Unknown Table::Reader_OutStreamWrite	REFUSED OutStream.Write of a RecordId of a table number no table has
+SXN Unknown Table::Reader_TestField	REFUSED TestField of a RecordId of a table number no table has
+SXN Unknown Table::Reader_VariantIntoRecordRef	REFUSED a Variant holding a RecordId of a table number no table has, into a record slot
+SXN Neighbors::Guid_TwoBlanksAfterComma	ASSUMED evaluate-guid-hex-groups (corpus PR 1863, EvaluateGuidHexGroupsBlanks.al:67)
+SXN Neighbors::Guid_FiveDigitThirdGroup	ASSUMED evaluate-guid-hex-groups (corpus PR 1863, EvaluateGuidHexGroupsBlanks.al:100)
+SXN Unknown Table::Text_NumberOnly	ASSUMED evaluate-record-id-unknown-table-number (corpus PR 1863, EvaluateRecordIdTableNumberReaders.al:248)
+SXN Unknown Table::Text_TwoKeyValues	ASSUMED evaluate-record-id-unknown-table-number (corpus PR 1863, EvaluateRecordIdTableNumberReaders.al:218)
+SXN Unknown Table::Text_BelowCustomerRange	ASSUMED evaluate-record-id-unknown-table-number (corpus PR 1863, EvaluateRecordIdTableNumberReaders.al:338)
+SXN Unknown Table::Text_AboveCustomerRange	ASSUMED evaluate-record-id-unknown-table-number (corpus PR 1863, EvaluateRecordIdTableNumberReaders.al:367)

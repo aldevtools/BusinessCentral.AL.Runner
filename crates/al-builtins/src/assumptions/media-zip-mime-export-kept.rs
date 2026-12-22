@@ -5,7 +5,7 @@ MediaZipMimeExportKept => {
     probe: "Corpus PR 1469 (merged), streams/media/MediaDocxRezip.al:677 Docx_MediaImportStream_ZipMime (the call at :690, into a new row); facts header :19-20.",
     awaiting: Awaiting {
         issues: &[8519],
-        files: &["tests/al-language-onprem/streams/media/MediaDocxRezip.al"],
+        cases: &[r#"corpus-pr1469:"LT S Media Docx Rezip""#],
         since: "2026-11-20",
     },
 }

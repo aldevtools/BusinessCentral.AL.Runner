@@ -1,7 +1,7 @@
 //! A SetValue on a Worksheet row that `TestPage.Next()` moved onto without reading it (al-runner issue 7783).
 //!
 //! A `Next` onto a row the list already holds runs no read trigger on a page whose only read trigger is OnAfterGetRecord
-//! (`server_lag`, events/extension-events/PageExtensionSender.al:643). A SetValue on such a row of a Worksheet, on a repeater
+//! (`server_lag`, corpus:"LT PES Page Extension Sender"/List_SenderPerRow). A SetValue on such a row of a Worksheet, on a repeater
 //! control bound to a page variable with an OnValidate, first reads the row: OnAfterGetRecord runs for it, so the per-line
 //! variables it loads belong to that row when OnValidate runs. Not pinned by the corpus: Microsoft's Subscription Billing test
 //! `Contract Renewal Test.RenewalTermEnteredValueIsRetainedOnPage` needs it (assumption `next-held-row-read-before-set-value`).
@@ -21,6 +21,7 @@
 //! `test_control_op`).
 
 use super::*;
+use al_builtins::page_op::PageMethod;
 
 impl Session {
     /// The page of the shape: a Worksheet (ContractRenewalSelection.Page.al:10) that the test's own OpenEdit opened
@@ -49,7 +50,7 @@ impl Session {
         idx: usize,
         args: &mut [Value],
     ) -> Result<Value, Signal> {
-        self.refresh_host_before_set_value(st)?;
+        self.refresh_host_before_set_value(st, idx, PageMethod::SetValue)?;
         // Taken, so only the first SetValue after the `Next` can read.
         let noted = st.borrow_mut().next_held_row.take();
         if let Some((reached, writes)) = noted

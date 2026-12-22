@@ -1,0 +1,7 @@
+# key	entry	version
+SR1 H None::H_None_SetupRow	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test reads the rows the Disabled codeunit committed; the session state the held login left equals what a login of the codeunit's own leaves, so it sees nothing of which login ran, as main	28
+SR1 H None::H_None_ReadsLanguage	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the session language the held login left equals what a login of the codeunit's own leaves: the test sees nothing of which login ran, as main	28
+SR1 H None::H_None_ReadsNothing	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test sees nothing of the held login, as main	28
+SR1 H None::H_None_SetupRow	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test reads the rows the Disabled codeunit committed; the session state the held login left equals what a login of the codeunit's own leaves, so it sees nothing of which login ran, as main	29
+SR1 H None::H_None_ReadsLanguage	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the session language the held login left equals what a login of the codeunit's own leaves: the test sees nothing of which login ran, as main	29
+SR1 H None::H_None_ReadsNothing	PINNED corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees the test sees nothing of the held login, as main	29

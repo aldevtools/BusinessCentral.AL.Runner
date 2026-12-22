@@ -2,8 +2,8 @@
 //! (ADR-066 amendment 2, al-runner issue 6924).
 //!
 //! BC runs all test codeunits of a run in one session, so the globals of a `SingleInstance = true` codeunit that
-//! test codeunit A left are still there in the next test codeunit B (al-language/codeunits/TestCuP7BReader.al:24-37,
-//! against TestCuP7ASetter.al:24-58). al-runner runs each test codeunit on a session of its own. It does not copy
+//! test codeunit A left are still there in the next test codeunit B (corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft,
+//! against corpus:"CU P7 A Setter"/OnRun, corpus:"CU P7 A Setter"/P7A_SetsSingleInstanceValueAndInsertsRows, corpus:"CU P7 A Setter"/P7A_SecondTestSeesFirstTestsStateAndRows). al-runner runs each test codeunit on a session of its own. It does not copy
 //! state from session to session. It finds the codeunits that depend on such state and runs only those, with the
 //! codeunits that wrote it, in one session in BC's order (`al-testrun` `single_lane.rs`).
 //!
@@ -534,12 +534,20 @@ fn snapshot(t: &mut Track, object: usize, inst: &Rc<RefCell<Instance>>) {
 pub struct MovedSingles {
     singletons: HashMap<usize, Rc<RefCell<Instance>>>,
     temps: HashMap<u64, al_data::memory::MemStore>,
+    /// The marks of the rows of `temps` (`relation_field_no_readers::StoredMarks`).
+    relation_field_no_stored: crate::platform::relation_field_no_readers::StoredMarks,
     next_temp: u64,
     temp_release: Rc<RefCell<Vec<u64>>>,
     /// The manual bindings of single instances (and of codeunits they hold), oldest first.
     bindings: Vec<crate::dispatch::Binding>,
+    /// Those of `bindings` the earlier session's login left ([`Session::note_login_end`]): in the session they move to, the
+    /// single instances they bind replace the ones its own login made, so they are its login's bindings.
+    login_bindings: Vec<std::rc::Weak<RefCell<Instance>>>,
     /// The single instances' `Execute` check state, see [`Session::adopt_single_instances`].
     unclaimed: HashSet<usize>,
+    /// The marks of the moved log instances whose entries lack what BC read at an open that was not served
+    /// (`PageClients::self_filled_unserved`): they last as long as the instances.
+    self_filled_unserved: Vec<std::rc::Weak<RefCell<Instance>>>,
 }
 
 impl MovedSingles {
@@ -552,7 +560,7 @@ impl MovedSingles {
 impl Session {
     /// Moves the single instances and the temporary tables out of this finished session (see [`MovedSingles`]).
     pub fn take_single_instances(&mut self) -> MovedSingles {
-        // A binding BC keeps for the next test codeunit (codeunits/TestEventSingleInstanceBindingBoundary.al:98-99):
+        // A binding BC keeps for the next test codeunit (corpus:"Test SI Bind Boundary Check"/BindingsASingleInstanceKeepsAliveCrossTheCodeunitBoundary):
         // that of a single instance, and that of an ordinary instance a single instance's global holds.
         let mut held: HashSet<usize> = HashSet::new();
         for inst in self.singletons.values() {
@@ -578,15 +586,24 @@ impl Session {
                 instance: b.instance.clone(),
                 // No cell measures a carried Option through a binding moved to another codeunit's session.
                 outside_subscriber: false,
+                bound_in: None,
             })
+            .collect();
+        let login_bindings = (bindings.iter())
+            .map(|b| &b.instance)
+            .filter(|i| self.events.login_bindings.iter().any(|l| std::rc::Weak::ptr_eq(i, l)))
+            .cloned()
             .collect();
         MovedSingles {
             bindings,
+            login_bindings,
             singletons: std::mem::take(&mut self.singletons),
             temps: std::mem::take(&mut self.temps),
+            relation_field_no_stored: std::mem::take(&mut self.relation_field_no_stored),
             next_temp: self.next_temp,
             temp_release: self.temp_release.clone(),
             unclaimed: HashSet::new(),
+            self_filled_unserved: std::mem::take(&mut self.pages.self_filled_unserved),
         }
     }
 
@@ -600,11 +617,12 @@ impl Session {
     /// Takes over the single instances and temporary tables of the session before (see [`MovedSingles`]). The first
     /// use of a moved single instance counts as its making for the Execute check (`Instance::born`), as in a session
     /// that starts without it: BC checks Execute on Format Address (SingleInstance) called through a local variable
-    /// under a narrow set (permissions/wildcard-scope/Y93WildScope.al:439, :446-447) although an earlier test codeunit
+    /// under a narrow set (corpus:"LT Y93 Wild Scope"/Y93_Cross_SetInXapp_C_1) although an earlier test codeunit
     /// of the same session made it. Assumed for the other shapes (docs/probes-needed.md).
     pub fn adopt_single_instances(&mut self, moved: MovedSingles) {
         self.next_temp = self.next_temp.max(moved.next_temp);
         self.temps.extend(moved.temps);
+        self.relation_field_no_stored.adopt(moved.relation_field_no_stored);
         let _ = moved.unclaimed;
         // The globals of the single instances may hold records the earlier session marked as Blob sources.
         if !moved.singletons.is_empty() {
@@ -612,8 +630,14 @@ impl Session {
             self.blob_sources.table_copy_made();
         }
         self.singles_unclaimed.extend(moved.singletons.keys().copied());
+        (self.pages.self_filled_unserved).extend(moved.self_filled_unserved);
         self.singletons.extend(moved.singletons);
         self.events.bindings.splice(0..0, moved.bindings);
+        // The carried instances stand in the place of this session's own login ones (an `only_login_bindings` check
+        // compares the live bindings with the login's, in order): the login's handles of the moved bindings come first
+        // (corpus:"CCA Own Area Tests", CaptionClassOwnArea.al:226, run after codeunit 62357 in BC's order).
+        self.events.login_bindings.retain(|l| l.strong_count() > 0);
+        self.events.login_bindings.splice(0..0, moved.login_bindings);
         self.sync_active_instances();
     }
 
@@ -671,5 +695,33 @@ mod tests {
         assert!(!second.blob_sources.any());
         second.adopt_single_instances(moved);
         assert!(second.blob_sources.any(), "the adopted global record may be marked");
+    }
+
+    /// The mark of a log instance an unserved open of the self-filled part wrote into (`PageClients::self_filled_unserved`)
+    /// moves with the instance to the next session of the serial lane: BC's log keeps those entries as long as it lives.
+    #[test]
+    fn the_unserved_mark_moves_with_its_single_instance() {
+        const SRC: &str = "codeunit 50100 Log { SingleInstance = true; var Entries: Text; }";
+        let (ws, l) = al_sema::lower::compile(
+            vec![al_sema::workspace::AppSource {
+                id: "a".into(),
+                name: "a".into(),
+                dependencies: vec![],
+                files: vec![("f.al".into(), SRC.into())],
+            }],
+            &Default::default(),
+        );
+        assert!(ws.diagnostics.is_empty(), "{:?}", ws.diagnostics);
+        let engine = crate::Engine::new(l.program, Vec::new());
+        let mut first = crate::Session::new(engine.clone());
+        let log = first.codeunit_instance(0);
+        first.pages.self_filled_unserved.push(Rc::downgrade(&log));
+        let moved = first.take_single_instances();
+        assert!(first.pages.self_filled_unserved.is_empty());
+        let mut second = crate::Session::new(engine);
+        second.adopt_single_instances(moved);
+        let marks = &second.pages.self_filled_unserved;
+        assert_eq!(marks.len(), 1);
+        assert!(std::ptr::eq(marks[0].as_ptr(), Rc::as_ptr(&second.singletons[&0])));
     }
 }

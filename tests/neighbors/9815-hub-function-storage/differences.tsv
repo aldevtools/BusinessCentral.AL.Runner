@@ -1,0 +1,76 @@
+# key	entry	version
+# Cells K4 and K5 of corpus PR 1749 (SqNextNoCommit.al, one local BC 29 reading through the hub): the next test reads the
+# key as it was before test a (al-vm storage_checkpoint/hub_rollback.rs). BC 27 and 28 keep main's result. Later tests:
+# keys set by install code, corpus PR 1836 IsolatedStorageHubChain30.al (K4 chain line 20, K5 chain 314, K5 late reader
+# 810: tests 2 to 30 read v0 on 27.5, 28.5 and 29.0); keys set by OnRun's Set and Commit(), corpus PR 1832
+# IsolatedStorageHubChain.al:180 (tests 2 to 8) and PR 1836 line 1313 (tests 2 to 30). Each row names its test's position.
+Hub Key Test::B_ReadsModuleKey	ASSUMED hub-function-storage (corpus PR 1749)	29
+N15 K4 Module SetEncrypted::B_Reads	ASSUMED hub-function-storage (corpus PR 1749)	29
+N15 K5 Company Set::B_Reads	ASSUMED hub-function-storage (corpus PR 1749)	29
+N15 Next Test Writes::B_ReadsAndWrites	ASSUMED hub-function-storage (corpus PR 1749)	29
+# No read of the key in OnRun or before the write in test a: the late readers of PR 1836 (no read in tests 2 to 29).
+N15 No Reads::B_Reads	ASSUMED hub-function-storage (second test, corpus PR 1836 IsolatedStorageHubChain30.al:810)	29
+# The repro's third test, and a third test of the chains.
+Hub Key Test::C_ReadsCompanyKey	ASSUMED hub-function-storage (third test, corpus PR 1836 IsolatedStorageHubChain30.al:314)	29
+N15 Third Test Reads::C_Reads	ASSUMED hub-function-storage (third test, corpus PR 1836 IsolatedStorageHubChain30.al:314)	29
+# The next test writes the key again (not put back), a third test reads it: the value is main's; only the mark is new.
+N15 Next Writes Third Reads::B_Writes	ASSUMED hub-function-storage (main's value; the mark is new)	29
+N15 Next Writes Third Reads::C_Reads	ASSUMED hub-function-storage (main's value; the mark is new)	29
+# Chains, by the position of each reader.
+N15 K4 Third Test Reads::B_Reads	ASSUMED hub-function-storage (second test, corpus PR 1836 IsolatedStorageHubChain30.al:20)	29
+N15 K4 Third Test Reads::C_Reads	ASSUMED hub-function-storage (third test, corpus PR 1836 IsolatedStorageHubChain30.al:20)	29
+N15 K5 Fourth Test Reads::B_Reads	ASSUMED hub-function-storage (second test, corpus PR 1836 IsolatedStorageHubChain30.al:314)	29
+N15 K5 Fourth Test Reads::C_Reads	ASSUMED hub-function-storage (third test, corpus PR 1836 IsolatedStorageHubChain30.al:314)	29
+N15 K5 Fourth Test Reads::D_Reads	ASSUMED hub-function-storage (fourth test, corpus PR 1836 IsolatedStorageHubChain30.al:314)	29
+N15 K5 Fifth Test Reads::B_Reads	ASSUMED hub-function-storage (second test, corpus PR 1836 IsolatedStorageHubChain30.al:314)	29
+N15 K5 Fifth Test Reads::C_Reads	ASSUMED hub-function-storage (third test, corpus PR 1836 IsolatedStorageHubChain30.al:314)	29
+N15 K5 Fifth Test Reads::D_Reads	ASSUMED hub-function-storage (fourth test, corpus PR 1836 IsolatedStorageHubChain30.al:314)	29
+N15 K5 Fifth Test Reads::E_Reads	ASSUMED hub-function-storage (fifth test, corpus PR 1836 IsolatedStorageHubChain30.al:314)	29
+# Keys set by the codeunit's OnRun with one Set and one Commit(): served (other OnRun shapes keep main's result, no row).
+N15 OnRun Seed::T02_Reads	ASSUMED hub-function-storage,test-codeunit-onrun-rows (second test, corpus PR 1832 IsolatedStorageHubChain.al:180, corpus PR 1836 IsolatedStorageHubChain30.al:1313)	29
+N15 OnRun Seed::T03_Reads	ASSUMED hub-function-storage,test-codeunit-onrun-rows (third test, corpus PR 1832 IsolatedStorageHubChain.al:180, corpus PR 1836 IsolatedStorageHubChain30.al:1313)	29
+N15 OnRun Seed::T04_Reads	ASSUMED hub-function-storage,test-codeunit-onrun-rows (fourth test, corpus PR 1832 IsolatedStorageHubChain.al:180, corpus PR 1836 IsolatedStorageHubChain30.al:1313)	29
+N15 OnRun Seed::T05_Reads	ASSUMED hub-function-storage,test-codeunit-onrun-rows (fifth test, corpus PR 1832 IsolatedStorageHubChain.al:180, corpus PR 1836 IsolatedStorageHubChain30.al:1313)	29
+N15 OnRun Seed::T06_Reads	ASSUMED hub-function-storage,test-codeunit-onrun-rows (test 6, corpus PR 1832 IsolatedStorageHubChain.al:180, corpus PR 1836 IsolatedStorageHubChain30.al:1313)	29
+N15 OnRun Seed::T07_Reads	ASSUMED hub-function-storage,test-codeunit-onrun-rows (test 7, corpus PR 1832 IsolatedStorageHubChain.al:180, corpus PR 1836 IsolatedStorageHubChain30.al:1313)	29
+N15 OnRun Seed::T08_Reads	ASSUMED hub-function-storage,test-codeunit-onrun-rows (test 8, corpus PR 1832 IsolatedStorageHubChain.al:180, corpus PR 1836 IsolatedStorageHubChain30.al:1313)	29
+# Tests 2 to 30 read v0; past the 30th test (not measured) a Get not preceded by a write of the key in the same test is
+# refused while the key holds the put-back value; after a later test wrote it the store holds main's value (T34, and
+# N15 K5 Past Cap Rewritten: no row). A Contains and a Set then Get after the refusal keep main's result, flagged as having run after a refused step.
+N15 K5 Past Cap::T02_Reads	ASSUMED hub-function-storage (second test, corpus PR 1836 IsolatedStorageHubChain30.al:314)	29
+N15 K5 Past Cap::T03_Reads	ASSUMED hub-function-storage (third test, corpus PR 1836 IsolatedStorageHubChain30.al:314)	29
+N15 K5 Past Cap::T04_Reads	ASSUMED hub-function-storage (fourth test, corpus PR 1836 IsolatedStorageHubChain30.al:314)	29
+N15 K5 Past Cap::T05_Reads	ASSUMED hub-function-storage (fifth test, corpus PR 1836 IsolatedStorageHubChain30.al:314)	29
+N15 K5 Past Cap::T06_Reads	ASSUMED hub-function-storage (test 6, corpus PR 1836 IsolatedStorageHubChain30.al:314)	29
+N15 K5 Past Cap::T07_Reads	ASSUMED hub-function-storage (test 7, corpus PR 1836 IsolatedStorageHubChain30.al:314)	29
+N15 K5 Past Cap::T08_Reads	ASSUMED hub-function-storage (test 8, corpus PR 1836 IsolatedStorageHubChain30.al:314)	29
+N15 K5 Past Cap::T09_Reads	ASSUMED hub-function-storage (test 9, corpus PR 1836 IsolatedStorageHubChain30.al:314)	29
+N15 K5 Past Cap::T10_Reads	ASSUMED hub-function-storage (test 10, corpus PR 1836 IsolatedStorageHubChain30.al:314)	29
+N15 K5 Past Cap::T11_Reads	ASSUMED hub-function-storage (test 11, corpus PR 1836 IsolatedStorageHubChain30.al:314)	29
+N15 K5 Past Cap::T12_Reads	ASSUMED hub-function-storage (test 12, corpus PR 1836 IsolatedStorageHubChain30.al:314)	29
+N15 K5 Past Cap::T13_Reads	ASSUMED hub-function-storage (test 13, corpus PR 1836 IsolatedStorageHubChain30.al:314)	29
+N15 K5 Past Cap::T14_Reads	ASSUMED hub-function-storage (test 14, corpus PR 1836 IsolatedStorageHubChain30.al:314)	29
+N15 K5 Past Cap::T15_Reads	ASSUMED hub-function-storage (test 15, corpus PR 1836 IsolatedStorageHubChain30.al:314)	29
+N15 K5 Past Cap::T16_Reads	ASSUMED hub-function-storage (test 16, corpus PR 1836 IsolatedStorageHubChain30.al:314)	29
+N15 K5 Past Cap::T17_Reads	ASSUMED hub-function-storage (test 17, corpus PR 1836 IsolatedStorageHubChain30.al:314)	29
+N15 K5 Past Cap::T18_Reads	ASSUMED hub-function-storage (test 18, corpus PR 1836 IsolatedStorageHubChain30.al:314)	29
+N15 K5 Past Cap::T19_Reads	ASSUMED hub-function-storage (test 19, corpus PR 1836 IsolatedStorageHubChain30.al:314)	29
+N15 K5 Past Cap::T20_Reads	ASSUMED hub-function-storage (test 20, corpus PR 1836 IsolatedStorageHubChain30.al:314)	29
+N15 K5 Past Cap::T21_Reads	ASSUMED hub-function-storage (test 21, corpus PR 1836 IsolatedStorageHubChain30.al:314)	29
+N15 K5 Past Cap::T22_Reads	ASSUMED hub-function-storage (test 22, corpus PR 1836 IsolatedStorageHubChain30.al:314)	29
+N15 K5 Past Cap::T23_Reads	ASSUMED hub-function-storage (test 23, corpus PR 1836 IsolatedStorageHubChain30.al:314)	29
+N15 K5 Past Cap::T24_Reads	ASSUMED hub-function-storage (test 24, corpus PR 1836 IsolatedStorageHubChain30.al:314)	29
+N15 K5 Past Cap::T25_Reads	ASSUMED hub-function-storage (test 25, corpus PR 1836 IsolatedStorageHubChain30.al:314)	29
+N15 K5 Past Cap::T26_Reads	ASSUMED hub-function-storage (test 26, corpus PR 1836 IsolatedStorageHubChain30.al:314)	29
+N15 K5 Past Cap::T27_Reads	ASSUMED hub-function-storage (test 27, corpus PR 1836 IsolatedStorageHubChain30.al:314)	29
+N15 K5 Past Cap::T28_Reads	ASSUMED hub-function-storage (test 28, corpus PR 1836 IsolatedStorageHubChain30.al:314)	29
+N15 K5 Past Cap::T29_Reads	ASSUMED hub-function-storage (test 29, corpus PR 1836 IsolatedStorageHubChain30.al:314)	29
+N15 K5 Past Cap::T30_Reads	ASSUMED hub-function-storage (test 30, corpus PR 1836 IsolatedStorageHubChain30.al:314)	29
+N15 K5 Past Cap::T31_GetRefused	REFUSED a read of isolated storage key 'nb39' in a test after the 30th of this codeunit	29
+N15 K5 Past Cap::T32_Contains	ASSUMED ran-after-refused-step (runs after T31's refused Get of the same codeunit)	29
+N15 K5 Past Cap::T33_SetThenGet	ASSUMED ran-after-refused-step (runs after T31's refused Get of the same codeunit)	29
+N15 K5 Past Cap::T34_GetAfterEarlierWrite	ASSUMED ran-after-refused-step (runs after T31's refused Get of the same codeunit)	29
+# Past the 30th test, a Get of a key a later test rewrote (test 10): main's value, unmarked, so T31_GetRewritten has no row.
+N15 K5 Past Cap Rewritten::T10_Writes	ASSUMED hub-function-storage (main's value; the mark is new)	29
+# Past the 30th test, a Get whose value does not decide the result: main passes, BC would pass (v0 is not empty); refused.
+N15 K5 Past Cap Not Deciding::T31_GetValueNotDeciding	REFUSED a read of isolated storage key 'nb40' in a test after the 30th of this codeunit	29

@@ -68,7 +68,9 @@ push. Or push `release` by hand:
    smoke tests and attests the archives, and checks that `al-runner --version`
    prints the tag's version. Then it publishes the release with the archives
    (`al-runner-<version>-<target>.tar.xz` or `.zip`), `SHA256SUMS`, `install.sh`
-   and `install.ps1`. The notes are a short fixed text plus the commit list.
+   and `install.ps1`. The notes are a short fixed text, the known regressions and the unreleased notes
+   (`docs/unreleased-notes.md`) when they list any item, then the commit list. After the release, open a pull
+   request that empties the lists of `docs/unreleased-notes.md`.
 7. The same run packs the .NET tool `MSDyn365BC.AL.Runner` from the archives
    (`packaging/dotnet-tool/pack.sh`; the package carries the binaries for
    linux-x64, linux-arm64, osx-arm64 and win-x64), installs it on Linux (x64 and arm64), Windows and macOS and

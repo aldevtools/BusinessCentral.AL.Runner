@@ -1,0 +1,3 @@
+# key	entry
+NR Answer First Tests::SwitchesRelayOn	ASSUMED partner-login-wrapper-empty-cache (corpus PR 1571 merged, not pinned; wrapper probe corpus PR 1715, head 7cf385767)
+NR Rows Tests::AnswerAskedBeforeRelayRead	ASSUMED partner-login-wrapper-empty-cache (corpus PR 1571 merged, not pinned; wrapper probe corpus PR 1715, head 7cf385767)

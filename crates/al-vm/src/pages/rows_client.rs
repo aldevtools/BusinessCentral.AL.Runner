@@ -6,8 +6,8 @@ use al_builtins::record_op::RecordOp;
 
 impl Session {
     /// A move onto a row the client holds reads that row from the table again, so a change made elsewhere since the window
-    /// was read shows (pages/W1Update.al:836-840 List_BufferLeftByOnAfterGetRecord_AfterTheStoredRowChanged `name_row2 =
-    /// changed`; testpage/PnGRefresh.al:268-269 BufferEditOfOnAfterGetRecordOnAList). Pinned for a page that
+    /// was read shows (corpus:"W1 Update Tests"/List_BufferLeftByOnAfterGetRecord_AfterTheStoredRowChanged `name_row2 =
+    /// changed`; corpus:"LT PnG Refresh"/BufferEditOfOnAfterGetRecordOnAList). Pinned for a page that
     /// reads its rows from the table; a page with OnFindRecord or OnNextRecord keeps the row it holds (what the client asks
     /// such a page for is not pinned). A held row the table no longer has is refused (not pinned).
     pub(super) fn reread_held_row(&mut self, st: &St, target: usize) -> Result<(), Signal> {
@@ -32,7 +32,7 @@ impl Session {
     /// The reads of a move onto row `target` of the rows the client holds (see `move_in_client_rows`).
     pub(super) fn read_client_row(&mut self, st: &St, target: usize) -> Result<(), Signal> {
         // First, Last, GoToKey and GoToRecord in a key other than the primary key read the row once more too
-        // (pages/list-key-navigation/SgListKeyMovesTests.al SG_Key_FourRows_Moves `last`, `first`, `gotokey_b`, `gotorecord_c`).
+        // (corpus:"LT SG List Key Moves" SG_Key_FourRows_Moves `last`, `first`, `gotokey_b`, `gotorecord_c`).
         let once_more = self.still_reads_once_more(st);
         self.read_client_row_in(st, target, once_more)
     }
@@ -43,12 +43,12 @@ impl Session {
         let stored = st.borrow().window[target].stored.clone();
         rec.borrow_mut().fields = stored.into();
         // A list with OnAfterGetRecord alone reads nothing when the cursor moves onto a row the client holds (testpage/
-        // ListRowsOpenAG.al:OpenView_OnlyRec5Rows_ReadsAtOpen `after-next-total = 0`).
-        // The same holds with OnFindRecord and OnNextRecord declared: testpage/F3ListTests.al:24
+        // corpus:"LT ListRows OpenAG"/OpenView_OnlyRec5Rows_ReadsAtOpen `after-next-total = 0`).
+        // The same holds with OnFindRecord and OnNextRecord declared: corpus:"LT F3 List Cursor"/Nav_TwelveRows_OpenLastPreviousFirstNext
         // Nav_TwelveRows_OpenLastPreviousFirstNext (`after_last`, `after_previous3`, `after_first`, `after_next2` all empty).
         // A list (or list part) with OnFindRecord, a filtered SourceTableView and no row trigger asks the page nothing either
-        // (corpus branch al-runtime-rs-staging-qc eca98051, pages/triggers/QcFindViewTests.al:97 ViewList_FirstNextLastPrevious,
-        // :236 NextList_NextLog, :540 DocPart_OpenEdit_LinesOfH2: the logs are empty).
+        // (corpus branch al-runtime-rs-staging-qc eca98051, corpus:"LT QC Find View Tests"/ViewList_FirstNextLastPrevious,
+        // corpus:"LT QC Find View Tests"/NextList_NextLog, corpus:"LT QC Find View Tests"/DocPart_OpenEdit_LinesOfH2: the logs are empty).
         if !self.declares(st, "onaftergetcurrrecord")
             && (self.declares(st, "onaftergetrecord") || self.filtered_find_list_without_row_triggers(st))
         {
@@ -110,7 +110,7 @@ impl Session {
         let mut gone_seen = false;
         while !found && idx < st.borrow().window.len() {
             // The key asked for was deleted by code after the list read it, and the cursor stands on the first row: the first step
-            // of the scan is a move onto a gone row (pages/deleted-rows/Y80GoneRows.al:1922 Y80_Moved_All_GoToKeyDeleted, :2205
+            // of the scan is a move onto a gone row (corpus:"LT Y80 Gone Row Tests"/Y80_Moved_All_GoToKeyDeleted, corpus:"LT Y80 Gone Row Tests"/Y80_Moved_NoNew_GoToKeyDeleted
             // Y80_Moved_NoNew_GoToKeyDeleted); the scan goes on over the rows the page holds afterwards.
             if idx == 1 && origin == 0 && !gone_seen && at_key(self, 1) == Some(true) {
                 gone_seen = self.moved_onto_deleted(st, PageMethod::Next, 0, 1, false)?.is_some();
@@ -124,7 +124,7 @@ impl Session {
             idx += 1;
         }
         // A miss whose walk ended on the row the list stood on stays there without another move (pages/
-        // lt-qr-onopenpage-moves-rec/SuRefillKey.al Id_Filter_Refill `goto 1 outside` `No/4:R2;R2;C2;R3;R3;C3;R4;R4;C4;`).
+        // corpus:"LT SU Refill Key Tests" Id_Filter_Refill `goto 1 outside` `No/4:R2;R2;C2;R3;R3;C3;R4;R4;C4;`).
         let last = st.borrow().window.len() - 1;
         if !found && gone_seen && st.borrow().new_line {
             // The scan over the rows ends on the new-row line (Y80_Moved_All_GoToKeyDeleted `...R:40;R:40;C:40;N:0;C:0;R:10;R:10;C:10`).

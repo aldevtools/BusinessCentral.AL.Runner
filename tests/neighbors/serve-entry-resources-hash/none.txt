@@ -1,0 +1,1 @@
+Serve protocol output only: each entrySummary gets a resourcesHash of the resource texts in force for it; no AL-visible answer changes.

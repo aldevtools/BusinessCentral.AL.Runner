@@ -1,0 +1,1 @@
+A tooling change no AL code sees: a failed test's serve line and execute answer carry frames (object, routine, file, line, column) beside the unchanged stackFrames and stackTrace text; AlError gains a field AL code cannot read, and the error text, GetLastErrorCallStack and every AL-visible answer are unchanged (baseline-diff 0 regressions on BC 27, 28 and 29)

@@ -143,8 +143,8 @@ fn an_unknown_type_with_a_precision_expression_is_refused() {
 }
 
 /// Neighbors of a modelled type keep main's text: the control's type 1 over a field of an unknown type (the control's own type
-/// decides, pages/run-modal/P113AutoFormat.al PovT0), type 11 with its format string (format-evaluate/autoformat/
-/// TestAutoFormat.al:78-90), type 0 and no type.
+/// decides, corpus:"LT P113 AutoFormat" PovT0), type 11 with its format string (format-evaluate/autoformat/
+/// corpus:"ALT AutoFormat Tests"/AutoFormat_CustomExpressionControl_HonoursTheFormatString), type 0 and no type.
 #[test]
 fn modelled_types_keep_their_text() {
     let run = |ctl: &str, field: &str| al_testkit::text(al_testkit::run_in(&page(ctl, field), "C", "Run"));

@@ -1,5 +1,5 @@
 //! The DataCaptionExpression of a Worksheet or a Card with DelayedInsert that AL code runs with `Page.Run(Id, Rec)` and a
-//! PageHandler answers (`data_caption_open.rs`, corpus PR 1392 pages/properties/DataCaptionExprWorksheet.al). These tests hold a
+//! PageHandler answers (`data_caption_open.rs`, corpus PR 1392 corpus:"DCW Tests"). These tests hold a
 //! measured cell, the shapes next to the cells to main's outcome or, for a Worksheet, to a refusal, and the
 //! refusals of the new path.
 
@@ -360,7 +360,7 @@ fn neighbors_of_the_measured_open_keep_main_outcome_or_refuse() {
 
 // The page of al-runner issue 6924 (the reporter's price page), as the reporter described it: filter controls with OnValidate and OnLookup, a third
 // control on a Date variable, and an OnOpenPage that asks a codeunit and assigns its answer to CurrPage.Editable. The probe's
-// controls have no trigger and show Text variables (DataCaptionExprWorksheet.al:120-130).
+// controls have no trigger and show Text variables (corpus:page:"DCW Worksheet DI").
 const REPORTED: &str = r#"
 table 69950 "RP Row" { fields { field(1; "Item No."; Code[20]) { } field(2; "Vendor No."; Code[20]) { } } keys { key(PK; "Item No.", "Vendor No.") { } } }
 codeunit 69951 "RP License" { procedure IsInLicense(): Boolean begin exit(true); end; }
@@ -458,7 +458,7 @@ codeunit 69955 T
 "#;
 
 // al-runner issue 6924 (the reporter's price page): main's path ran the expression only at a caption read, so the handler read empty controls where BC
-// ran it twice before the handler (DataCaptionExprWorksheet.al:412). Control triggers and a Date variable are not measured: on the
+// ran it twice before the handler (corpus:"DCW Tests"/WsDi_Run0_Subscriber_EmptyView_ItemFilter). Control triggers and a Date variable are not measured: on the
 // empty view the page refuses before the handler and names the fact it misses.
 #[test]
 fn the_reported_worksheet_on_an_empty_view_refuses() {
@@ -498,9 +498,9 @@ fn the_reported_list_keeps_main_outcome_and_a_row_refuses() {
 }
 
 // A Worksheet with its own DataCaptionExpression outside the measured cells (every run kind). BC ran the expression at the
-// open in the measured cells (DataCaptionExprWorksheet.al:412, :439, :572, :586); main runs it at a caption read. No corpus test
+// open in the measured cells (corpus:"DCW Tests"/WsDi_Run0_Subscriber_EmptyView_ItemFilter, corpus:"DCW Tests"/WsDi_Run0_Subscriber_OneRow_ItemFilter, corpus:"DCW Tests"/Ws_RunPageId_Subscriber_EmptyView_ItemFilter, corpus:"DCW Tests"/Ws_RunPageId_Subscriber_OneRow_ItemFilter); main runs it at a caption read. No corpus test
 // measures these shapes, so the open refuses, and names what the expression can do where it can raise or leave something behind.
-// A page variable's RunModal() with no SetRecord or SetTableView keeps main's caption (pages/properties/Y50ListCaptionExpr.al).
+// A page variable's RunModal() with no SetRecord or SetTableView keeps main's caption (corpus:"LT Y50 DC Tests").
 const LAZY: &str = r#"
 table 69970 "DL Row" { fields { field(1; "Item No."; Code[20]) { } field(2; "Vendor No."; Code[20]) { } } keys { key(PK; "Item No.", "Vendor No.") { } } }
 page 69971 "DL Ws Field"

@@ -1,5 +1,5 @@
 //! A source FlowFilter set in filter group 2 constrains a TableRelation check only in the shapes
-//! record/filters/TestRecordEnumFlowFilterGroup.al pins (:68-108): `Record.Validate` on a record never read or inserted,
+//! corpus:"REC Enum Group Tests" pins (corpus:"REC Enum Group Tests"/TestField_SetValue_GroupTwoEnumMatch_AcceptsTarget, corpus:"REC Enum Group Tests"/TestField_SetValue_GroupTwoEnumMismatch_RejectsTarget, corpus:"REC Enum Group Tests"/Record_Validate_GroupTwoEnumMismatch_RejectsTarget): `Record.Validate` on a record never read or inserted,
 //! and a TestPage SetValue on the line `New()` started on a Card a trapped static `Page.Run(Id, Rec)` opened. The enum's
 //! ordinals equal its positions there. Every other shape is refused.
 
@@ -180,7 +180,7 @@ fn a_source_read_by_get_is_refused() {
 
 #[test]
 fn a_group_zero_filter_keeps_its_check() {
-    // Out of scope of the group 2 rule: a group 0 equality on the FlowFilter (RelationWhereFlowFilter.al:426-441).
+    // Out of scope of the group 2 rule: a group 0 equality on the FlowFilter (corpus:"LT RelFF Where Flowfilter"/Record_Validate_SourceFlowFilterExactMatch_AcceptsTarget).
     let src = SRC.replace("S.FilterGroup(2);", "S.FilterGroup(0);");
     assert_eq!(text(al_testkit::run_in(&src, "C", "TemporarySource")), "MATCH");
 }

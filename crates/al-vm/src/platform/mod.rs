@@ -23,6 +23,7 @@ pub(crate) mod coverage;
 mod date;
 mod ext_event_row;
 mod feature_key;
+mod feature_key_texts;
 mod field_key_lookup;
 mod field_relation;
 pub(crate) mod relation_field_no_readers;
@@ -33,8 +34,10 @@ mod host_tables;
 pub(crate) use host_tables::culture_name;
 mod identity;
 mod ids;
+mod installed_rows;
 mod integer;
 mod links;
+pub use links::RECORD_LINK;
 pub(crate) mod mat;
 mod metadata;
 pub(crate) mod objects;
@@ -79,7 +82,7 @@ type EventIndex = HashMap<(u32, String), Option<(usize, usize)>>;
 
 /// What the Event Subscription table reports about the running session: how many events each
 /// subscriber handled and how many instances of a manual subscriber are bound (record/
-/// TestEventSubscriptionColumnsReportLayoutListContracts.al). The session writes it, the provider reads it.
+/// corpus:"Probe ES Columns Layouts"). The session writes it, the provider reads it.
 #[derive(Default)]
 pub(crate) struct EventStats {
     /// (subscriber object, subscriber routine) to the events it handled.
@@ -94,10 +97,16 @@ pub(crate) struct EventStats {
     /// background task worker); its one writer is `Session::sync_no_client_test_session`. A read of the Session or Active
     /// Session table is refused while it holds ([`Providers::no_client_session_read`]).
     pub no_client_test_session: std::cell::Cell<bool>,
+    /// The session runner 130450 runs its codeunits in after the held login (`Session::set_own_login`, its one writer).
+    pub own_login: std::cell::Cell<Option<crate::OwnLogin>>,
+    /// The marks a read of the session's identity adds (`Session::mark_identity_reads`, its one writer; held_login.rs).
+    pub identity_marks: std::cell::Cell<al_builtins::assumptions::HitBits>,
+    /// The marks a read of the manual event bindings adds (`Session::mark_binding_reads`, its one writer; held_login.rs).
+    pub binding_marks: std::cell::Cell<al_builtins::assumptions::HitBits>,
 }
 
 /// The apps an install has not reached, and the app whose install runs: the "NAV App Installed App" list leaves them out
-/// (record/lt-r7142-installed-app/R7169DepInstallPublishedAs.al: during XApp A's install `install_own` is `no row`, the
+/// (corpus:"LT R7169 Dep Published As": during XApp A's install `install_own` is `no row`, the
 /// fixture app installed before it is listed, B and the main app are not yet).
 #[derive(Default, Clone, PartialEq)]
 pub(crate) struct InstallView {
@@ -105,13 +114,11 @@ pub(crate) struct InstallView {
     pub not_installed: std::collections::BTreeSet<u32>,
     /// The app whose install code runs; its own row does not exist yet.
     pub installing: Option<u32>,
-    /// Apps with no dependency path to the installing one and no known install order: whether their row exists is not known.
-    pub order_unknown: std::collections::BTreeSet<u32>,
 }
 
 impl InstallView {
     pub(crate) fn active(&self) -> bool {
-        !self.not_installed.is_empty() || self.installing.is_some() || !self.order_unknown.is_empty()
+        !self.not_installed.is_empty() || self.installing.is_some()
     }
 }
 
@@ -292,6 +299,8 @@ pub(crate) struct Providers {
     media: al_builtins::media::MediaStore,
     /// (subscriber codeunit id, lower-case function) to (object, routine); built on first use.
     event_index: RefCell<Option<EventIndex>>,
+    /// Per table listed without the rows of the apps an install session has not installed: that listing (`installed_rows.rs`).
+    installed_listed: RefCell<HashMap<Virtual, installed_rows::InstalledListing>>,
 }
 
 /// Per object index of the engine's program: the provider of that table, if it is a virtual platform table. It depends on
@@ -343,6 +352,7 @@ impl Providers {
             events,
             media,
             event_index: RefCell::new(None),
+            installed_listed: RefCell::default(),
         }
     }
 
@@ -464,13 +474,34 @@ impl Providers {
         )
     }
 
+    /// The whole Windows Language table when the corpus pins it for the target's major (`host_tables::pinned_windows_languages`),
+    /// built once and shared as the other listings are.
+    fn pinned_languages(&self, t: &TableDef) -> Option<Listed> {
+        let kind = Virtual::WindowsLanguage;
+        if let Some(m) = self.listed.borrow().get(&kind) {
+            return Some(m.clone());
+        }
+        let engine = self.engine();
+        let target = engine.target.as_ref();
+        if !host_tables::windows_languages_are_pinned(target) {
+            return None;
+        }
+        let build = || host_tables::pinned_windows_languages(t, target);
+        let m = match SHARED.listing(&engine, kind, build) {
+            Some(m) => Listed::Shared(m),
+            None => Listed::Own(Rc::new(build())),
+        };
+        self.listed.borrow_mut().insert(kind, m.clone());
+        Some(m)
+    }
+
     fn kind(&self, t: &TableDef) -> Virtual {
         self.served[t.object as usize].expect("serves() was true")
     }
 
     /// One `Tenant Media` row per imported media object, in id order: ID, Description, Content, Mime
     /// Type, Height, Width and File Name, as the importing methods leave them (corpus
-    /// streams/media/PXMediaFileName.al, streams/media/TestMediaSetPersistence.al:180-207; `tenant_media_row::columns`).
+    /// corpus:"PX Media Probe", corpus:"Test MediaSet Persistence"/MediaSet_ImportStream_Content_RoundTripsThroughTenantMedia; `tenant_media_row::columns`).
     fn tenant_media_rows(&self, t: &TableDef) -> Vec<mat::Entry> {
         let objects = self.media.objects.borrow();
         let mut ids: Vec<_> = objects.keys().copied().collect();
@@ -513,7 +544,7 @@ impl Providers {
                 } else if al_builtins::media::jpg_holding_png(o) {
                     blob.borrow_mut().render_pending = Some(al_builtins::stream::MEDIA_JPG_HOLDING_PNG.into());
                 } else if al_builtins::media::png_size(&o.bytes).is_some() {
-                    // BC stores an imported PNG re-encoded (onprem session-system/UsAppLogo.al:7, the Icon of an app's logo; types/W7Media.al:141-145):
+                    // BC stores an imported PNG re-encoded (onprem the file header of corpus:"LT US App Logo", the Icon of an app's logo; corpus:"W7 Media Probes"/ExportStream_OfAnImportedPicture):
                     // a look at the bytes is refused.
                     blob.borrow_mut().render_pending = Some(al_builtins::stream::MEDIA_PNG_STORED_REENCODED.into());
                 }
@@ -536,7 +567,7 @@ impl Providers {
                 {
                     row[p] = Value::Text(file_name.into());
                 }
-                // The row names the session company (metadata/W6TenantMedia.al:TenantMedia_RowAfterImportStream).
+                // The row names the session company (corpus:"W6 Tenant Media Probe"/TenantMedia_RowAfterImportStream).
                 if let Some(p) = t
                     .fields
                     .iter()
@@ -544,13 +575,17 @@ impl Providers {
                 {
                     row[p] = Value::Text(self.ident.company.clone().into());
                 }
-                mat::Entry::ok(row)
+                // The icon of a logo of open corpus PR 1594: its Content, Mime Type, Height and Width (`media::measured_jpeg_logo`).
+                match o.logo_icon {
+                    Some(_) => mat::Entry::ok(row).assuming(al_builtins::assumptions::Assumption::AppLogoJpegSizes),
+                    None => mat::Entry::ok(row),
+                }
             })
             .collect()
     }
 
     /// The Tenant Media rows a read by key finds: the media store's, with the rows an AL Insert stored
-    /// (streams/media/Y48TenantMediaRows.al:646, a Get of the stored row).
+    /// (corpus:"LT Y48 Tenant Media Rows"/Record_Insert_TenantMediaDescriptionOnly_ReadsBack, a Get of the stored row).
     fn tenant_media_listing(&self, store: &MemStore, cx: &AccessContext, t: &TableDef) -> Result<Listed, StoreError> {
         let stored = store.stored_rows(cx, t);
         if stored.is_empty() {
@@ -562,7 +597,7 @@ impl Providers {
     }
 
     /// The Tenant Media rows a scan or count reads: the media store's. A scan or count while a row an AL Insert stored is
-    /// there is not pinned (Y48TenantMediaRows.al:634-649 reads that row only by key).
+    /// there is not pinned (corpus:"LT Y48 Tenant Media Rows"/Record_Insert_TenantMediaDescriptionOnly_ReadsBack reads that row only by key).
     fn tenant_media_scan(&self, store: &MemStore, cx: &AccessContext, t: &TableDef) -> Result<Listed, StoreError> {
         if !store.stored_rows(cx, t).is_empty() {
             return Err(refused(
@@ -576,7 +611,7 @@ impl Providers {
     /// The session's own Active Session row and the rows an Insert added: a Get, Count and Count with a filter find them
     /// (RvActiveSessionWrites.al:42-70, :90-130, :173-204).
     fn active_session_listing(&self, store: &MemStore, cx: &AccessContext, t: &TableDef) -> Result<Listed, StoreError> {
-        self.no_client_session_read(Virtual::ActiveSession)?;
+        self.session_table_read(Virtual::ActiveSession)?;
         let stored = store.stored_rows(cx, t);
         if stored.is_empty() {
             return self.listed(t, Virtual::ActiveSession);
@@ -650,6 +685,15 @@ impl Providers {
         Ok(Listed::Own(Rc::new(mat::Mat::new(t, entries))))
     }
 
+    /// A read of a table of `kind` (every read of the Session and Active Session tables comes here): of those two, a read
+    /// of the session's identity (`EventStats::identity_read`), refused under `--no-client` ([`Self::no_client_session_read`]).
+    fn session_table_read(&self, kind: Virtual) -> Result<(), StoreError> {
+        if matches!(kind, Virtual::Session | Virtual::ActiveSession) {
+            self.events.identity_read();
+        }
+        self.no_client_session_read(kind)
+    }
+
     /// A read of the Session or Active Session table in the test session under `--no-client` (`EventStats::no_client_test_session`).
     /// BC fails every read of the Session table in a web-service session, with a text the corpus does not measure (al-runner
     /// issue 8158, the reporter's measurement on BC 28.4: IsEmpty and FindFirst, with and without the Read grant). What a read
@@ -671,9 +715,16 @@ impl Providers {
         }
     }
 
-    /// The rows of a table that is listed in full.
+    /// The rows of a table that is listed in full, as the session sees them: without the rows of the apps it has not
+    /// installed (`installed_rows.rs`).
     fn listed(&self, t: &TableDef, kind: Virtual) -> Result<Listed, StoreError> {
-        self.no_client_session_read(kind)?;
+        let all = self.listed_all(t, kind)?;
+        Ok(self.of_installed_apps(t, kind, all))
+    }
+
+    /// The rows of a table that is listed in full, as the test session sees them.
+    fn listed_all(&self, t: &TableDef, kind: Virtual) -> Result<Listed, StoreError> {
+        self.session_table_read(kind)?;
         // In another language than 1033 the layouts' descriptions are that language's: listed per read, not kept.
         if kind == Virtual::ReportLayoutList && self.language() != 1033 {
             return Ok(Listed::Own(Rc::new(mat::Mat::new(
@@ -681,8 +732,8 @@ impl Providers {
                 reports::layout_list_rows(self, t),
             ))));
         }
-        // The rows are pinned in session language 1033 (PlatformRowsLanguageSelection.al runs in it), and are the same rows,
-        // Names included, in 1031, 1036 and 1030 (metadata/platform-tables/LanguageSelectionOtherLanguage.al:158-221). Another
+        // The rows are pinned in session language 1033 (corpus:"LT AD Plat Rows Language" runs in it), and are the same rows,
+        // Names included, in 1031, 1036 and 1030 (corpus:"LT LSO Language Selection Lang"/LanguageSelection_AfterGlobalLanguage1031, corpus:"LT LSO Language Selection Lang"/LanguageSelection_AfterGlobalLanguage1036, corpus:"LT LSO Language Selection Lang"/LanguageSelection_AfterGlobalLanguage1030). Another
         // session language is not pinned.
         if kind == Virtual::LanguageSelection && ![1033, 1031, 1036, 1030].contains(&self.language()) {
             return Err(refused(format!(
@@ -716,7 +767,7 @@ impl Providers {
                     self.engine().program.objects[t.object as usize].id.unwrap_or(0)
                 )));
             }
-            // "No rows" is pinned for the Cloud suite only (metadata/platform-tables/Y21EnvColumns.al:30-40); an OnPrem
+            // "No rows" is pinned for the Cloud suite only (corpus:"LT Y21 Env Columns"/Y21_Printer_NoRows); an OnPrem
             // server can list real printers and no OnPrem corpus test pins the table.
             Virtual::Printer if self.ident.environment == al_host::Environment::OnPrem => {
                 return Err(refused(
@@ -778,10 +829,10 @@ impl Providers {
             Virtual::ApiWebhookEntity | Virtual::TenantMedia | Virtual::Media | Virtual::Unprovided => {
                 unreachable!("refused or listed before")
             }
-            // No rows (metadata/platform-tables/Y21EnvColumns.al:30-40 Y21_Printer_NoRows).
+            // No rows (corpus:"LT Y21 Env Columns"/Y21_Printer_NoRows).
             Virtual::Printer => Vec::new(),
-            // No rows for any table, at install and at test time (al-language-onprem metadata/TableSynchSetupRows.al:275-304,
-            // :243-273). The rows are a fact of the server, not of the reading app: the corpus publishes its Cloud and OnPrem apps
+            // No rows for any table, at install and at test time (al-language-onprem corpus:"MD TableSync Tests"/TableSynchSetup_RowsAtTestTime,
+            // corpus:"MD TableSync Tests"/TableSynchSetup_AtInstallPerDatabase, corpus:"MD TableSync Tests"/TableSynchSetup_AtInstallPerCompany). The rows are a fact of the server, not of the reading app: the corpus publishes its Cloud and OnPrem apps
             // to the same container, so Cloud code (Base Application's "Data Upgrade Mgt." called from a Cloud app, AL Runner
             // issue 7582) reads the same empty table.
             Virtual::TableSynchSetup => Vec::new(),
@@ -881,6 +932,15 @@ pub(crate) fn unknown(t: &TableDef, id: u32, whose: &str) -> Value {
     Value::Unknown(unknown_why(t, id, whose))
 }
 
+/// Sets every stored column of `row` that is no system field and not in `pinned` to [`unknown`] for `whose`.
+pub(crate) fn unknown_unmeasured(t: &TableDef, row: &mut [Value], pinned: &[u32], whose: &str) {
+    for f in &t.fields {
+        if f.stored && f.id < al_builtins::platform::SYSTEM_OBJECT_BASE && !pinned.contains(&f.id) {
+            row[pos(t, f.id)] = unknown(t, f.id, whose);
+        }
+    }
+}
+
 /// The reason [`unknown`] holds, for a provider that shares one among many rows.
 pub(crate) fn unknown_why(t: &TableDef, id: u32, whose: &str) -> Arc<str> {
     format!(
@@ -951,7 +1011,7 @@ impl VirtualTables for Providers {
         self.served.get(t.object as usize).is_some_and(Option::is_some)
     }
 
-    // Enabled is the only writable column of a Feature Key (record/TestFeatureKeyTable.al:
+    // Enabled is the only writable column of a Feature Key (corpus:"Test Feature Key Table":
     // Record_FeatureKey_ModifyingAReadOnlyColumn_RaisesNamingTheField); that a change stays for the rest of the run is
     // assumed (docs/probes-needed.md, Feature Key).
     fn writable_columns(&self, t: &TableDef) -> &'static [u32] {
@@ -962,14 +1022,14 @@ impl VirtualTables for Providers {
         }
     }
 
-    /// Active Session keeps the rows an Insert adds (metadata/platform-tables/RvActiveSessionWrites.al, AL Runner issue 5807).
-    /// Tenant Media keeps the row of the measured Insert(false) (streams/media/Y48TenantMediaRows.al:644; the Record call is
+    /// Active Session keeps the rows an Insert adds (corpus:"LT RV Active Session Writes", AL Runner issue 5807).
+    /// Tenant Media keeps the row of the measured Insert(false) (corpus:"LT Y48 Tenant Media Rows"/Record_Insert_TenantMediaDescriptionOnly_ReadsBack; the Record call is
     /// checked in al-vm `records/tenant_media_rows.rs`).
     fn takes_inserts(&self, t: &TableDef) -> bool {
         matches!(self.kind(t), Virtual::ActiveSession | Virtual::TenantMedia)
     }
 
-    /// A Modify of a stored Tenant Media row is not pinned (Y48TenantMediaRows.al:634-649 makes none): only Active Session.
+    /// A Modify of a stored Tenant Media row is not pinned (corpus:"LT Y48 Tenant Media Rows"/Record_Insert_TenantMediaDescriptionOnly_ReadsBack makes none): only Active Session.
     fn modifies_stored_rows(&self, t: &TableDef) -> bool {
         matches!(self.kind(t), Virtual::ActiveSession)
     }
@@ -994,7 +1054,7 @@ impl VirtualTables for Providers {
                 permissions::grants_mat(self, store, cx, t, which, &filters)?.get(t, pk)
             }
             // From BC 29 a read by key under any App ID finds the null-App-ID row of SUPER and
-            // SECURITY (permissions/TestMetadataPermissionSet.al:85-128).
+            // SECURITY (corpus:"Test Metadata Perm. Set"/MetadataPermissionSet_AppIdIsPartOfThePrimaryKey).
             Virtual::MetadataPermissionSet
                 if al_version::gate_on(
                     self.engine().target.as_ref(),
@@ -1007,7 +1067,7 @@ impl VirtualTables for Providers {
             }
             Virtual::Integer => integer::get(t, pk),
             Virtual::Date => date::get(t, pk),
-            Virtual::WindowsLanguage => host_tables::windows_language_get(t, pk, self.engine().target.as_ref()),
+            Virtual::WindowsLanguage => host_tables::windows_language_get(t, pk, self.pinned_languages(t).as_deref()),
             Virtual::LicensePermission => {
                 let e = self.engine();
                 host_tables::license_permission_get(t, pk, self.license_cx(&e))
@@ -1048,7 +1108,9 @@ impl VirtualTables for Providers {
             }
             Virtual::Integer => integer::next(t, scan),
             Virtual::Date => date::next(t, scan),
-            Virtual::WindowsLanguage => host_tables::windows_language_next(t, scan, self.engine().target.as_ref()),
+            Virtual::WindowsLanguage => {
+                host_tables::windows_language_next(t, scan, self.pinned_languages(t).as_deref())
+            }
             Virtual::LicensePermission => {
                 let e = self.engine();
                 host_tables::license_permission_next(t, scan, self.license_cx(&e))
@@ -1065,7 +1127,7 @@ impl VirtualTables for Providers {
             Virtual::ReportLayoutList => self.report_layout_listing(store, cx, t)?.next(t, scan),
             // A read in key order that chooses between two controls of a page: what the chosen row serves is decided by
             // `pages::page_control_field_chosen_in_key_order`. One read by Sequence is pinned
-            // (record/TestTableRelationsSequenceMetadataContracts.al:107-122) and is served in full.
+            // (corpus:"Probe Relations Sequence"/PageControlField_Sequence_FollowsDeclarationOrderFromZero) and is served in full.
             Virtual::PageControlField if scan.key == 0 => {
                 let listed = self.listed(t, Virtual::PageControlField)?;
                 let mut found = listed.next(t, scan)?;
@@ -1121,7 +1183,9 @@ impl VirtualTables for Providers {
             }
             Virtual::Integer => integer::count(t, filters),
             Virtual::Date => date::count(t, filters),
-            Virtual::WindowsLanguage => host_tables::windows_language_count(t, filters, self.engine().target.as_ref()),
+            Virtual::WindowsLanguage => {
+                host_tables::windows_language_count(t, filters, self.pinned_languages(t).as_deref())
+            }
             Virtual::LicensePermission => {
                 let e = self.engine();
                 host_tables::license_permission_count(t, filters, self.license_cx(&e))
@@ -1146,9 +1210,9 @@ impl VirtualTables for Providers {
 
 impl Providers {
     /// Media (2000000181) read by one ID. No row has the null ID: Guided Experience Impl looks up the Logo of an app whose
-    /// app.json declares none by its null MediaId and finds nothing (onprem session-system/PZPublishedApplicationColumns.al
+    /// app.json declares none by its null MediaId and finds nothing (onprem corpus:"PZ Published App Columns"
     /// Logo_GuidedExperienceSequence_OfThisAppAndMicrosoftApps, `media row=none`). The id of an app's PNG logo finds its row
-    /// ([`apps::logo_media_row`], onprem session-system/UsAppLogo.al). The other rows (media AL imports, other ids) are not
+    /// ([`apps::logo_media_row`], onprem corpus:"LT US App Logo"). The other rows (media AL imports, other ids) are not
     /// pinned: any other read is refused.
     fn media_of_id(&self, t: &TableDef, id: Option<&Value>) -> Result<mat::Mat, StoreError> {
         match id {

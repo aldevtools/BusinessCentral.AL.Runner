@@ -1,4 +1,4 @@
-//! `Version`: four numbers read by `Evaluate` (corpus session-system/TestMiscTypes.al:44-80).
+//! `Version`: four numbers read by `Evaluate` (corpus:"Test Misc Types"/Version_Major_ReturnsPositive, corpus:"Test Misc Types"/Version_Minor_ReturnsMinor, corpus:"Test Misc Types"/Version_Revision_ReturnsRevision, corpus:"Test Misc Types"/CompanyProperty_DisplayName_ReturnsText).
 //! `Create` and `ToText` are not pinned and are not implemented.
 //!
 //! The Version type. Entry points: `native_for`.
@@ -29,7 +29,7 @@ fn version_value(v: [i32; 4]) -> Value {
 }
 
 /// `Version.Create(Major, Minor [, Build [, Revision]])`: missing parts read 0 (types/
-/// TestVersionCreateEncryptionContracts.al:VersionCreate_MissingPartsAreZero_AndTextForms). A negative part is not pinned.
+/// corpus:"Probe Version Encryption"/VersionCreate_MissingPartsAreZero_AndTextForms). A negative part is not pinned.
 fn create_parts(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
     let mut v = [0; 4];
     for (i, x) in a.iter().enumerate().take(4) {

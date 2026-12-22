@@ -122,8 +122,8 @@ fn built() -> Built {
     Built::new(l)
 }
 
-// Agent Utilities outside an agent session: task id 0 (metadata/session-system/RhAgentSession.al:47 through
-// "Agent Session"; al-language-onprem/metadata/session-system/RhAgentNatives.al:82), provider type -1 (RhAgentNatives.al:83).
+// Agent Utilities outside an agent session: task id 0 (corpus:"LT RH Agent Session"/RH_AgentSession_TaskIdOutsideAgentSession through
+// "Agent Session"; corpus:"LT RH Agent Natives"/RH_AgentUtilities_OutsideAgentSession), provider type -1 (corpus:"LT RH Agent Natives"/RH_AgentUtilities_OutsideAgentSession).
 #[test]
 fn agent_utilities_outside_an_agent_session() {
     assert_eq!(text(built().run_in("P", "Ids")), "0|-1");
@@ -137,7 +137,7 @@ fn feature_access_checks_from_a_partner_app() {
     assert_eq!(text(built().run_in("P", "Checks")), format!("{e}{e}{e}{e}{e}Yes::|"));
 }
 
-// Called by the System Application, AgentManagementAllowed(true) returns without an error (RhAgentSession.al:66-69,
+// Called by the System Application, AgentManagementAllowed(true) returns without an error (corpus:"LT RH Agent Session"/RH_AgentTaskBuilder_InitializeAndSetExternalId,
 // Agent Task Builder.Initialize). ThrowError false from Microsoft code and IsSandboxEnvironment from Microsoft code are not
 // pinned: refused.
 #[test]

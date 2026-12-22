@@ -1,5 +1,5 @@
 //! `XmlAttributeCollection.Get` of an attribute that is not there (corpus master, corpus PR 886:
-//! xml/xml/AttrCollectionGetMissing.al:68-83, :109-113).
+//! corpus:"LT Y7 Xml Attr Get Missing"/Y7_AttrGet_EmptyNamespace_Expression, corpus:"LT Y7 Xml Attr Get Missing"/Y7_AttrGet_EmptyNamespace_Statement).
 
 use al_testkit::{run_in, text};
 

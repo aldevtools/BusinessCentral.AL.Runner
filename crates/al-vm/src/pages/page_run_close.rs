@@ -1,5 +1,5 @@
 //! How a page that AL code opened with a non-modal `Page.Run` and a `[PageHandler]` answered closes when a close trigger or
-//! the save of its row fails (al-runner issue 7480; corpus pages/close-errors/CemPageHandlerTests.al, codeunit 99522, over the
+//! the save of its row fails (al-runner issue 7480; corpus:"CEM Page Handler Tests", codeunit 99522, over the
 //! pages of CemFixtures.al).
 //!
 //! One function decides: `page_run_cell`. A close takes a path of this module only when that function proves every fact of
@@ -28,7 +28,7 @@
 //! What the last error is after a dropped error is not pinned: it refuses to be read until the next error replaces it.
 //!
 //! A page AL code opened with a non-modal `Page.Run` (static or a Page variable's) and a PageHandler
-//! answered (al-runner issue 7480, pages/close-errors/CemPageHandlerTests.al). One function decides,
+//! answered (al-runner issue 7480, corpus:"CEM Page Handler Tests"). One function decides,
 //! `page_run_cell`: a close takes a path of this module only in a cell of the corpus matrix (`cell`),
 //! with every fact proved: the page's own code and properties, trigger calls that hand values only,
 //! and the run (`pinned_run`: the call form `PageRunCall`, started from codeunit code with no write
@@ -61,8 +61,8 @@ pub struct PageRun {
     call: PageRunCall,
     /// The run started in codeunit code with no handler running and no page open (`started_in_codeunit_code`).
     from_codeunit: bool,
-    /// No write was pending when the run started: the pins commit before it (CemFixtures.al:549 `Commit()` in
-    /// `Setup`, then only reads, CemPageHandlerTests.al:33-37).
+    /// No write was pending when the run started: the pins commit before it (corpus:"CEM Help"/Setup `Commit()` in
+    /// `Setup`, then only reads, corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerReturns_NoError).
     committed: bool,
     /// The session's count of commits when the run started: no pin commits after it.
     commits: u64,
@@ -78,14 +78,22 @@ pub struct PageRun {
 /// How AL code ran the page (`PageRun::call`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PageRunCall {
-    /// `Page.Run(Page::"CEM Card", Row)`: the page by its id, a record, no field argument (CemFixtures.al:478, :499).
+    /// `Page.Run(Page::"CEM Card", Row)`: the page by its id, a record, no field argument (corpus:"CEM Runner"/RunCardStatic, corpus:"CEM Runner"/RunListStatic).
     StaticWithRecord,
-    /// `SetRecord(Row)`, then `Run()`, and no other call on the Page variable (CemFixtures.al:485-486, :493-494).
+    /// `Page.Run(Page::"TP NSU Row List")`: the page by its id, no record (corpus testpage/parts/NoSrcPartOwnUpdate.al:815).
+    StaticWithoutRecord,
+    /// `SetRecord(Row)`, then `Run()`, and no other call on the Page variable (corpus:"CEM Runner"/RunCardVariable, corpus:"CEM Runner"/RunWizard).
     VariableAfterSetRecord,
     /// `Run()` and no other call of a built-in method on the Page variable (calls of the page's own procedures are not counted):
     /// the run of Microsoft's Navigate page from a posted document, evidence of the assumption
     /// `data-caption-two-microsoft-opens-skipped` (`data_caption_kept_open.rs`).
     VariableRunOnly,
+    /// `SetTableView(Row)`, `SetRecord(Row)`, then `Run()`, and no other call on the Page variable (the reporter's repro of
+    /// al-runner issue 10025, ReproPartNoRowLinkTest.Codeunit.al:57-60; `no_row_part_served.rs`).
+    VariableAfterSetTableViewAndSetRecord,
+    /// `SetTableView(Row)` once, then `Run()`, and no other call on the Page variable (HandedFilterSources.al:920 of
+    /// corpus PR 2058, `filter_reading.rs`; see `set_table_view_then`).
+    VariableAfterSetTableView,
     /// Any other run.
     Other,
 }
@@ -96,6 +104,7 @@ impl PageRunCall {
     pub(crate) fn of_static(by_id: bool, record: bool, field: bool, n: i32, id: u32) -> Self {
         match (by_id, record, field, i64::from(n) == i64::from(id)) {
             (true, true, false, true) => Self::StaticWithRecord,
+            (true, false, false, true) => Self::StaticWithoutRecord,
             _ => Self::Other,
         }
     }
@@ -105,12 +114,28 @@ impl PageRunCall {
         match st.borrow().code_calls.as_slice() {
             [PageMethod::SetRecord, PageMethod::Run] => Self::VariableAfterSetRecord,
             [PageMethod::Run] => Self::VariableRunOnly,
+            [PageMethod::SetTableView, PageMethod::SetRecord, PageMethod::Run] => {
+                Self::VariableAfterSetTableViewAndSetRecord
+            }
+            calls if Self::set_table_view_then(calls, PageMethod::Run) => Self::VariableAfterSetTableView,
             _ => Self::Other,
         }
+    }
+
+    /// `calls` are exactly one `SetTableView`, then `last`, and nothing else: the one call the cells measure
+    /// (HandedFilterSources.al:920, HandedFilterPageFacts.al:2568). Two calls before one run have no cell and keep main's
+    /// answer.
+    pub(crate) fn set_table_view_then(calls: &[PageMethod], last: PageMethod) -> bool {
+        matches!(calls, [PageMethod::SetTableView, l] if *l == last)
     }
 }
 
 impl PageRun {
+    /// The run is AL code's static `Page.Run(Id, Rec)` ([`PageRunCall::StaticWithRecord`]).
+    pub(crate) fn is_static_with_record(&self) -> bool {
+        self.call == PageRunCall::StaticWithRecord
+    }
+
     /// `TestPage.Trap()` variable `trap` takes the page AL code runs on `from` (`run_page_ui_with`): it is caught by the trap,
     /// and `trapped_run` keeps how AL code ran it.
     pub(crate) fn catch_by_trap(trap: &St, from: &St) {
@@ -122,7 +147,7 @@ impl PageRun {
 }
 
 /// More calls than this are not kept in `PageState::code_calls`: a longer list is no pinned run.
-const KEPT_CODE_CALLS: usize = 3;
+pub(super) const KEPT_CODE_CALLS: usize = 3;
 
 /// Where the run of a `PageRun` page is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -138,22 +163,22 @@ enum PageRunPhase {
 /// The error a pinned handler ends with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum HandlerEnd {
-    /// Its own `Error('CEM handler error')` (CemPageHandlerTests.al:1846-1849, mode 7).
+    /// Its own `Error('CEM handler error')` (corpus:"CEM Page Handler Tests"/CemCardRun, mode 7).
     Error,
-    /// `P.Cancel().Invoke()` on a page that has no Cancel (:1824-1827, mode 2, `TestActionNotFound`).
+    /// `P.Cancel().Invoke()` on a page that has no Cancel (corpus:"CEM Page Handler Tests"/CemCardRun, mode 2, `TestActionNotFound`).
     Cancel,
 }
 
 /// The page and run of the pins.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PinnedRun {
-    /// `Page.Run(Page::"CEM Card", Row)` (CemFixtures.al:476-479).
+    /// `Page.Run(Page::"CEM Card", Row)` (corpus:"CEM Runner"/RunCardStatic).
     CardStatic,
-    /// `CardPage.SetRecord(Row); CardPage.Run()` (CemFixtures.al:481-487).
+    /// `CardPage.SetRecord(Row); CardPage.Run()` (corpus:"CEM Runner"/RunCardVariable).
     CardVariable,
-    /// `Page.Run(Page::"CEM List", Row)` (CemFixtures.al:497-500).
+    /// `Page.Run(Page::"CEM List", Row)` (corpus:"CEM Runner"/RunListStatic).
     ListStatic,
-    /// `Wizard.SetRecord(Row); Wizard.Run()` of a NavigatePage (CemFixtures.al:489-495).
+    /// `Wizard.SetRecord(Row); Wizard.Run()` of a NavigatePage (corpus:"CEM Runner"/RunWizard).
     NavigateVariable,
 }
 
@@ -185,11 +210,11 @@ enum RowAtClose {
 /// The error a close trigger or the save raised.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CloseError {
-    /// OnQueryClosePage raised `Error('CEM query close error')` (CemFixtures.al:150-155).
+    /// OnQueryClosePage raised `Error('CEM query close error')` (corpus:"CEM Cfg"/Query).
     Query,
-    /// OnClosePage raised `Error('CEM close page error')` (:163).
+    /// OnClosePage raised `Error('CEM close page error')` (corpus:"CEM Cfg"/Closed).
     ClosePage,
-    /// OnClosePage asked `Confirm('CEM close confirm?')` and no handler took it (:165).
+    /// OnClosePage asked `Confirm('CEM close confirm?')` and no handler took it (corpus:"CEM Cfg"/Closed).
     ClosePageConfirm,
     /// The save of the typed value: the page's OnModifyRecord raised `Error('CEM page modify error')` in the codeunit it calls
     /// (:174, :206-210), or the table's OnModify raised `Error('CEM table modify refused')` (:45-52).
@@ -244,7 +269,7 @@ const CLOSE_ERRORS: [Option<CloseError>; 5] = [
 ];
 
 /// The cell of the corpus matrix for `error` at the close `by` of `run` with `row`; each arm names the tests that measured
-/// it (CemPageHandlerTests.al, the line of the test). `None`: no test measured it.
+/// it (corpus:"CEM Page Handler Tests", the line of the test). `None`: no test measured it.
 fn cell(run: PinnedRun, by: CloseBy, row: RowAtClose, error: Option<CloseError>) -> Option<Cell> {
     use CloseBy as B;
     use CloseError as E;
@@ -309,7 +334,11 @@ impl Session {
     /// (`KEPT_CODE_CALLS`, `PageRunCall::of_variable`).
     pub(super) fn note_page_code_call(st: &St, method: PageOp) {
         let mut s = st.borrow_mut();
-        if method.recv() == PageRecv::Page && s.code_calls.len() < KEPT_CODE_CALLS {
+        if method.recv() != PageRecv::Page {
+            return;
+        }
+        s.code_called_but_caption |= method.method() != PageMethod::Caption;
+        if s.code_calls.len() < KEPT_CODE_CALLS {
             s.code_calls.push(method.method());
         }
     }
@@ -332,7 +361,7 @@ impl Session {
     }
 
     /// The code running now is codeunit code only (every frame a codeunit), no handler runs, and no page is open: where the
-    /// pins start their runs (CemPageHandlerTests.al:37 `Runner.RunCardStatic(Row)` in the test, CemFixtures.al:478 in
+    /// pins start their runs (corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerReturns_NoError `Runner.RunCardStatic(Row)` in the test, corpus:"CEM Runner"/RunCardStatic in
     /// codeunit CEM Runner).
     fn started_in_codeunit_code(&self) -> bool {
         let engine = self.engine();
@@ -394,7 +423,7 @@ impl Session {
         }
         let table = self.table(&rec)?;
         // The record of every pinned run: sorted by a primary key of one Code field, with one filter, on that field
-        // (CemFixtures.al:26, :33; CemPageHandlerTests.al:33-34 `Row.Get('R1'); Row.SetRange("Code", 'R1')`).
+        // (corpus:table:"CEM Row"; corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerReturns_NoError `Row.Get('R1'); Row.SetRange("Code", 'R1')`).
         let view = {
             let r = rec.borrow();
             r.key == 0
@@ -412,6 +441,16 @@ impl Session {
         let table_code = pinned_shape::table_code(&engine, table as usize)
             .is_some_and(|(triggers, more)| !more && triggers == ["oninsert", "onmodify"]);
         Ok(table_code.then_some((pinned, table)))
+    }
+
+    /// Whether page `object` is the Card or the List of the fixtures, as the pinned Page.Run cells have them
+    /// (`cem_page_code` of `PinnedRun::CardStatic` or `PinnedRun::ListStatic`).
+    pub(super) fn cem_plain_page_code(engine: &Engine, object: usize) -> bool {
+        match engine.object_facts[object].page_type_lower() {
+            "card" => Self::cem_page_code(engine, object, PinnedRun::CardStatic),
+            "list" => Self::cem_page_code(engine, object, PinnedRun::ListStatic),
+            _ => false,
+        }
     }
 
     /// Whether page `object` declares what the fixture page of `run` declares (see `pinned_run`).
@@ -504,7 +543,7 @@ impl Session {
         })
     }
 
-    /// What the handler of page `st` did so far, when it is what a pinned handler does (CemPageHandlerTests.al:1814-1941
+    /// What the handler of page `st` did so far, when it is what a pinned handler does (corpus:"CEM Page Handler Tests"/CemCardRun, corpus:"CEM Page Handler Tests"/CemListRun, corpus:"CEM Page Handler Tests"/CemWizardRun
     /// `CemCardRun`, `CemListRun`, `CemWizardRun`): nothing, or one value typed into a Text field of Rec
     /// (`P.Name.SetValue(...)`, modes 4, 5, 8); then nothing or `OK().Invoke()`, or with nothing typed `Cancel()` or `Close()`. The second
     /// value: the call the handler made last. `None` after any other call.
@@ -524,7 +563,7 @@ impl Session {
             [Write(i), rest @ ..] => {
                 let engine = self.engine();
                 let table = self.table(&self.page_rec(st))?;
-                // Field 2, Name, of CEM Row (CemFixtures.al:27): a Text field; the primary key is the Code field alone
+                // Field 2, Name, of CEM Row (corpus:table:"CEM Row"): a Text field; the primary key is the Code field alone
                 // (`pinned_run`).
                 match page_of(&engine, st).controls.get(*i).map(|c| &c.binding) {
                     Some(ir::Binding::Field(f)) if matches!(table.fields[*f].ty, RtType::Text(_)) => {
@@ -618,9 +657,9 @@ impl Session {
     /// THE decision of this module: the cell of the matrix that the close `c` of page `st` is in, now that `failure` was
     /// raised (`None`: nothing was). Every fact of the cell is proved here or in `page_run_close`, which built `c`:
     /// - the error and its source (`close_error_of`);
-    /// - nothing committed since the run started (no pin commits after `Setup`, CemFixtures.al:549), and the test binds no
-    ///   handler but PageHandlers (every test of CemPageHandlerTests.al binds only its PageHandler);
-    /// - an error caught before the close changes no cell: every test of CemPageHandlerTests.al gives its answer again with
+    /// - nothing committed since the run started (no pin commits after `Setup`, corpus:"CEM Help"/Setup), and the test binds no
+    ///   handler but PageHandlers (every test of corpus:"CEM Page Handler Tests" binds only its PageHandler);
+    /// - an error caught before the close changes no cell: every test of corpus:"CEM Page Handler Tests" gives its answer again with
     ///   a handler that first catches an error (corpus PR 1531, CemPageHandlerCaughtTests.al; asserterror, a TryFunction
     ///   and four more ways of catching, CemHandlerCaughtErrors.al:150-:234 on the card, CemRunCaughtWaysTests.al on the
     ///   wizard, the card from a Page variable and the list). The flag does not tell who caught it: any
@@ -628,7 +667,7 @@ impl Session {
     ///   a page trigger's or the code they call, and only the handler's catches are measured. Such a close runs through
     ///   the assumption `page-handler-caught-error-close`;
     /// - a typed value was saved by this close before a close trigger failed: the page holds nothing unsaved, and the only
-    ///   write since the run started is that one modify of a row of the page's table (CemPageHandlerTests.al:386 `M-card EDIT; T-mod R1
+    ///   write since the run started is that one modify of a row of the page's table (corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerEditReturns_QueryCloseError `M-card EDIT; T-mod R1
     ///   EDIT; Q-card OK;`); in every other cell nothing was written since the run started.
     ///
     /// `None`: not a cell the corpus measured; the caller keeps the path it had.
@@ -665,8 +704,8 @@ impl Session {
     }
 
     /// An error `e` of OnQueryClosePage in the close `c`. At the platform's close the page closes without OnClosePage and
-    /// `Page.Run` returns (CemPageHandlerTests.al:250 `returned` `Q-card OK;`); at OK the error is shown as a message no
-    /// handler takes and comes out with the code `TestWrapped:MissingUIHandler` (:278 `Unhandled UI: Message CEM query close
+    /// `Page.Run` returns (corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerReturns_QueryCloseError `returned` `Q-card OK;`); at OK the error is shown as a message no
+    /// handler takes and comes out with the code `TestWrapped:MissingUIHandler` (corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerOk_QueryCloseError `Unhandled UI: Message CEM query close
     /// error`). `None` outside the pinned cells.
     pub(super) fn page_run_query_close_error(
         &mut self,
@@ -697,8 +736,8 @@ impl Session {
     }
 
     /// An error of OnClosePage `r` in the close `c`: `Some(Ok)` when the platform closes the page (the error is dropped and
-    /// the close goes on, CemPageHandlerTests.al:469 `returned` `Q-card OK; C-card;`), `Some(Err)` with the wrapped error at OK
-    /// (:497 `One or more errors occurred while closing the page.\\CEM close page error` `TestWrapped`). `None` outside the
+    /// the close goes on, corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerReturns_ClosePageError `returned` `Q-card OK; C-card;`), `Some(Err)` with the wrapped error at OK
+    /// (corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerOk_ClosePageError `One or more errors occurred while closing the page.\\CEM close page error` `TestWrapped`). `None` outside the
     /// pinned cells.
     pub(super) fn page_run_close_page_error(
         &mut self,
@@ -727,7 +766,7 @@ impl Session {
     }
 
     /// Whether the error `e` of OnClosePage at `TestPage.Close()` in the close `c` is the unhandled Confirm the corpus pins
-    /// there (CemPageHandlerTests.al:633 `...page.\\Unhandled UI: Confirm CEM close confirm?` `TestWrapped`).
+    /// there (corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerClose_ClosePageConfirmUnhandled `...page.\\Unhandled UI: Confirm CEM close confirm?` `TestWrapped`).
     pub(super) fn page_run_test_close_confirm(&mut self, c: Option<PageRunClose>, st: &St, e: &AlError) -> bool {
         c.is_some_and(|c| c.by == CloseBy::TestClose)
             && self.page_run_cell(st, c, Some(CloseFailure::ClosePage(e)))
@@ -751,8 +790,8 @@ impl Session {
     }
 
     /// The save of the typed value failed in the close `c` of page `st`, which stayed open (`close_modal_left_open`). In the
-    /// pinned cell the page closes, the row as it was, and `Page.Run` returns (CemPageHandlerTests.al:687 `returned` `M-card
-    /// EDIT;`, :222 `returned` `M-card FAILMOD; T-mod R1 FAILMOD;`). `false` outside it.
+    /// pinned cell the page closes, the row as it was, and `Page.Run` returns (corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerEditReturns_PageModifyRecordError `returned` `M-card
+    /// EDIT;`, corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerTableRefusesReturns_NoError `returned` `M-card FAILMOD; T-mod R1 FAILMOD;`). `false` outside it.
     pub(super) fn page_run_save_error_dropped(
         &mut self,
         c: Option<PageRunClose>,
@@ -773,7 +812,7 @@ impl Session {
     }
 
     /// The save of the typed value failed with `e` at an action in the close `c`: the cell of OK on the pinned card is
-    /// measured (CemPageHandlerTests.al:715 CardStaticRun_HandlerEditOk_PageModifyRecordError: `Page.Run` returns, neither
+    /// measured (corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerEditOk_PageModifyRecordError: `Page.Run` returns, neither
     /// close trigger is logged), and its close is not built, so it is refused. Every other close goes on as it did.
     pub(super) fn refuse_page_run_save_error_at_action(
         &mut self,
@@ -803,7 +842,7 @@ impl Session {
 
     /// A handler of page `st` raised `e` and left the page open. A modal page closes as `close_modal_after_handler_error`
     /// says (`caught_before`: its argument). In a pinned cell of a page run by `Page.Run` the platform closes the page as after
-    /// a return, and the caller raises the handler's error (CemPageHandlerTests.al:139 `CEM handler error` `log` `Q-card OK;
+    /// a return, and the caller raises the handler's error (corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerError_NoError `CEM handler error` `log` `Q-card OK;
     /// C-card;`). Every other page is left as it was. Once the close of a pinned cell runs, an end outside the cells (another
     /// error, a refused close, a write) is refused: the close triggers already ran.
     pub(super) fn close_page_after_handler_error(

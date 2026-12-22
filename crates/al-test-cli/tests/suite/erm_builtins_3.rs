@@ -27,7 +27,7 @@ fn outcomes(tests: &str) -> Vec<(String, Outcome)> {
     run_codeunit(&engine, &l, oi)
 }
 
-// types/TestSecretText.al:43: Unwrap is "the one API that returns the plain text"; what a secret
+// the file header of corpus:"Test SecretText": Unwrap is "the one API that returns the plain text"; what a secret
 // carries is pinned there (SecretStrSubstNo, IsEmpty).
 #[test]
 fn unwrap_returns_the_text_a_secret_carries() {

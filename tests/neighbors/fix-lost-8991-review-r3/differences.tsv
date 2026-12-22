@@ -1,0 +1,45 @@
+# key	entry
+# Review round 3 matrix (src/Matrix.al) and the reviewer's two shapes (src/ReviewerShapes.al). Every cell not listed gives
+# main's answer. Listed cells:
+# - Main's answer, flagged: the source handed back (by value, or into a var parameter and then reopened or moved to another
+#   table), the receiver handed back into a var parameter and then reopened or moved (fails on both: the caller reads its old
+#   row), a third holder handed back into a var parameter that then runs GetTable (refused on both).
+# - Served, main refused or failed: an assigned pair a handed-back handle holds (probe cells AliasGetTableInVarCalleeAfterInnerVarCall,
+#   OriginalHandedBackThenAliasGetTable); Source_VarHop_SameTable_Event: the var procedure's own GetTable gives it a buffer
+#   of its own (VarChainEventGetTableFilteredSeenByCaller), and the event then makes the pinned two-handle pair on it.
+# - Main's answer, flagged (src/MainLeft.al): the nested `var` procedures and the caught error that end with two holders.
+# - Refused, main passed: Holder_ByValueHop_SameTable_*: the holder stays the source's alias across its hand-back, so its own
+#   GetTable replaces the row both read (served, flagged), and the pair made next has three holders, outside the pinned shape.
+#   Main's write-back copy had cut the holder off. The same since round 1 of this pull request.
+NB VWR3 50041::Source_VarHop_TouchOnly_Assigned	ASSUMED var-recordref-writeback-same-handle (corpus PR 1726)
+NB VWR3 50042::Source_VarHop_Reopen_Event	ASSUMED var-recordref-writeback-same-handle (corpus PR 1726)
+NB VWR3 50043::Source_VarHop_Reopen_Assigned	ASSUMED var-recordref-writeback-same-handle (corpus PR 1726)
+NB VWR3 50044::Source_VarHop_OtherTable_Event	ASSUMED var-recordref-writeback-same-handle (corpus PR 1726)
+NB VWR3 50045::Source_VarHop_OtherTable_Assigned	ASSUMED var-recordref-writeback-same-handle (corpus PR 1726)
+NB VWR3 50046::Source_VarHop_SameTable_Event	ASSUMED var-recordref-writeback-same-handle (corpus PR 1726)
+NB VWR3 50047::Source_VarHop_SameTable_Assigned	ASSUMED var-recordref-writeback-same-handle (corpus PR 1726)
+NB VWR3 50048::Source_ByValueHop_TouchOnly_Event	ASSUMED var-recordref-writeback-same-handle (corpus PR 1726)
+NB VWR3 50049::Source_ByValueHop_TouchOnly_Assigned	ASSUMED var-recordref-writeback-same-handle (corpus PR 1726)
+NB VWR3 50050::Source_ByValueHop_Reopen_Event	ASSUMED var-recordref-writeback-same-handle (corpus PR 1726)
+NB VWR3 50051::Source_ByValueHop_Reopen_Assigned	ASSUMED var-recordref-writeback-same-handle (corpus PR 1726)
+NB VWR3 50052::Source_ByValueHop_OtherTable_Event	ASSUMED var-recordref-writeback-same-handle (corpus PR 1726)
+NB VWR3 50053::Source_ByValueHop_OtherTable_Assigned	ASSUMED var-recordref-writeback-same-handle (corpus PR 1726)
+NB VWR3 50054::Source_ByValueHop_SameTable_Event	ASSUMED var-recordref-writeback-same-handle (corpus PR 1726)
+NB VWR3 50055::Source_ByValueHop_SameTable_Assigned	ASSUMED var-recordref-writeback-same-handle (corpus PR 1726)
+NB VWR3 50062::Holder_VarHop_SameTable_Event	ASSUMED var-recordref-writeback-same-handle (corpus PR 1726)
+NB VWR3 50063::Holder_VarHop_SameTable_Assigned	ASSUMED var-recordref-writeback-same-handle (corpus PR 1726)
+NB VWR3 50070::Holder_ByValueHop_SameTable_Event	REFUSED GetTable on a RecordRef that shares its row with another handle, outside the pinned shape
+NB VWR3 50071::Holder_ByValueHop_SameTable_Assigned	REFUSED GetTable on a RecordRef that shares its row with another handle, outside the pinned shape
+NB VWR3 50073::Receiver_VarHop_TouchOnly_Assigned	ASSUMED var-recordref-writeback-same-handle (corpus PR 1726)
+NB VWR3 50074::Receiver_VarHop_Reopen_Event	ASSUMED var-recordref-writeback-same-handle (corpus PR 1726)
+NB VWR3 50075::Receiver_VarHop_Reopen_Assigned	ASSUMED var-recordref-writeback-same-handle (corpus PR 1726)
+NB VWR3 50076::Receiver_VarHop_OtherTable_Event	ASSUMED var-recordref-writeback-same-handle (corpus PR 1726)
+NB VWR3 50077::Receiver_VarHop_OtherTable_Assigned	ASSUMED var-recordref-writeback-same-handle (corpus PR 1726)
+NB VWR3 50079::Receiver_VarHop_SameTable_Assigned	ASSUMED var-recordref-writeback-same-handle (corpus PR 1726)
+NB VWR3 50081::Receiver_ByValueHop_TouchOnly_Assigned	ASSUMED var-recordref-writeback-same-handle (corpus PR 1726)
+NB VWR3 50087::Receiver_ByValueHop_SameTable_Assigned	ASSUMED var-recordref-writeback-same-handle (corpus PR 1726)
+NB VWR3 Probe::VarHopThenOtherTableThenSubscriberGetTable	ASSUMED var-recordref-writeback-same-handle (corpus PR 1726)
+NB VWR3 Probe::VarHopThenReopenThenSubscriberGetTable	ASSUMED var-recordref-writeback-same-handle (corpus PR 1726)
+NB VWR3 50100::NestedInnerHopReopenThenRaise	ASSUMED var-recordref-writeback-same-handle (corpus PR 1726)
+NB VWR3 50102::NestedOuterHopReopenInnerReopenThenRaise	ASSUMED var-recordref-writeback-same-handle (corpus PR 1726)
+NB VWR3 50104::CaughtErrorAfterHopThenRaise	ASSUMED var-recordref-writeback-same-handle (corpus PR 1726)

@@ -311,7 +311,9 @@ fn walk_routine<V: RefVisitor>(r: &mut Routine, v: &mut V) {
         container: _,
         expr_tys: _,
         reads_var_max_len: _,
+        has_with: _,
         local: _,
+        internal: _,
     } = r;
     field_opt(v, field, TableOf::Trigger);
     for a in attributes {
@@ -546,6 +548,7 @@ fn walk_expr<V: RefVisitor>(e: &mut Expr, v: &mut V) {
             value,
             by_ordinal,
             unknown,
+            ..
         } => {
             walk_expr(value, v);
             match by_ordinal.first() {
@@ -603,9 +606,10 @@ fn walk_expr<V: RefVisitor>(e: &mut Expr, v: &mut V) {
             }
             walk_args(args, v);
         }
-        Expr::TddFit { inner, .. } | Expr::FitOrRefuse { inner, .. } | Expr::VarSectionValue(inner) => {
-            walk_expr(inner, v)
-        }
+        Expr::TddFit { inner, .. }
+        | Expr::FitOrRefuse { inner, .. }
+        | Expr::VarSectionValue(inner)
+        | Expr::CompoundFieldValue(inner) => walk_expr(inner, v),
         Expr::TddStub { stub: _, args, ty } => {
             if let Some(t) = ty {
                 walk_rt(t, v);
@@ -710,6 +714,7 @@ fn walk_field<V: RefVisitor>(f: &mut Field, v: &mut V) {
         relation_meta,
         relation_runtime,
         relation_texts: _,
+        relation_set_by: _,
         flow_filter: _,
         tdd_length_unknown: _,
         calc,
@@ -777,6 +782,7 @@ fn walk_field<V: RefVisitor>(f: &mut Field, v: &mut V) {
             conditions,
             filters: _,
             values: _,
+            blank_member: _,
             table,
             field,
         } = m;
@@ -835,6 +841,7 @@ fn walk_page<V: RefVisitor>(p: &mut Page, v: &mut V) {
         action_areas: _,
         big_integer_expressions: _,
         restricted_refusals: _,
+        dropped_parts: _,
     } = p;
     // The page each part shows, before the walk renumbers it (a `Provider` link reads the row of
     // another part).
@@ -871,6 +878,7 @@ pub fn walk_page_contribution<V: RefVisitor>(c: &mut crate::sym::PageContributio
             name: _,
             props,
             triggers: _,
+            client_arithmetic: _,
         } = m;
         for (_, p) in props.iter_mut() {
             if let PropVal::Ext(o, r) = p {
@@ -920,6 +928,7 @@ fn walk_control<V: RefVisitor>(
         ext_triggers,
         caption_modifies,
         ext_replaced: _,
+        ext_modifies,
         run_object,
         action_ref: _,
         prop_texts: _,
@@ -933,6 +942,7 @@ fn walk_control<V: RefVisitor>(
         array_element: _,
         bare_quoted_ext_source: _,
         visible_row_field: _,
+        client_arithmetic: _,
         source_text: _,
         factbox: _,
         fixed_or_grid: _,
@@ -987,6 +997,9 @@ fn walk_control<V: RefVisitor>(
         obj(v, ext);
     }
     for (ext, _) in caption_modifies {
+        obj(v, ext);
+    }
+    for ext in ext_modifies {
         obj(v, ext);
     }
     if let Some(r) = run_object {
@@ -1115,6 +1128,7 @@ fn walk_xmlport<V: RefVisitor>(x: &mut XmlPort, v: &mut V) {
             auto_replace: _,
             use_temporary: _,
             min_zero: _,
+            min_once: _,
             max_unbounded: _,
             width: _,
             ns_prefix: _,
@@ -1193,8 +1207,10 @@ fn walk_report_column<V: RefVisitor>(c: &mut ReportColumn, table: TableOf, v: &m
         auto_format_type: _,
         auto_format_expression: _,
         source_syntax: _,
+        source_calls_procedure: _,
         places_table,
         places_field,
+        measured_field: _,
     } = c;
     field_opt(v, field, table);
     field_opt(v, places_field, TableOf::object(*places_table));
@@ -1217,10 +1233,14 @@ fn walk_report<V: RefVisitor>(r: &mut Report, v: &mut V) {
         on_pre_rendering: _,
         extensions,
         assumes: _,
+        independent_extension_apps: _,
         dependency_items: _,
         request_flag_slot: _,
         request_rec_routines: _,
         request_page_ok_only: _,
+        request_page_ext_triggers: _,
+        request_page_trace_tables,
+        request_page_assumes: _,
         bare_processing_only: _,
         output: _,
         unsupported: _,
@@ -1240,6 +1260,7 @@ fn walk_report<V: RefVisitor>(r: &mut Report, v: &mut V) {
         default_rendering_layout: _,
         default_layout_kind: _,
         layout_properties: _,
+        extension_layouts: _,
     } = r;
     let tables: Vec<Option<usize>> = items.iter().map(|i| i.table).collect();
     for i in items {
@@ -1250,6 +1271,9 @@ fn walk_report<V: RefVisitor>(r: &mut Report, v: &mut V) {
     }
     for e in extensions {
         obj(v, e);
+    }
+    for t in request_page_trace_tables {
+        object32(v, t);
     }
 }
 

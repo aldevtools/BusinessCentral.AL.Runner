@@ -26,7 +26,7 @@ fn cuts(v: &Value) -> bool {
     matches!(v, Value::Decimal(d) if cut(d).is_some())
 }
 
-/// Whether field `i` of database table `t` has the shape the probe measures (record/crud/RcAObjects.al:24 `Amt`, :35
+/// Whether field `i` of database table `t` has the shape the probe measures (corpus:table:"LT RcA Main" `Amt`, corpus:table:"LT RcA Main"
 /// `key(ByAmt; Amt)`): a Normal Decimal field the table itself declares, outside the primary key, held by exactly one key,
 /// a secondary key of its own (the field alone) that the table itself declares with no properties.
 pub(crate) fn measured_field(t: &TableDef, schema: &al_ir::Table, i: usize) -> bool {

@@ -1,7 +1,6 @@
 //! al-runner issues 6972 and 6644 (reopened 2026-11-09): partner apps with no dependency path between them that meet
 //! only through events where the install order cannot change the database. Each shape from the reporter is built with
-//! more than three partner apps, so the comparison of every order (ADR-046 amendment 7, at most three apps) cannot
-//! cover it; the install code must run to its end without trying the orders.
+//! more than three partner apps; the install code must run to its end (ADR-082: each app installs once, in list order).
 //!
 //! 1. A `OnAfterGetDatabaseTableTriggerSetup` subscriber that answers from its own app's setup table through a
 //!    SingleInstance cache, a table no install code writes (issue 6972).
@@ -369,6 +368,9 @@ fn app(id: &str, name: &str, deps: &[&str], src: &str) -> AppSource {
 
 fn manifest(publisher: &str) -> Manifest {
     Manifest {
+        implied_dependencies: Vec::new(),
+        propagate_dependencies: None,
+        listed_dependencies: None,
         publisher: publisher.into(),
         version: "1.0.0.0".into(),
         resources: vec![],
@@ -381,6 +383,7 @@ fn manifest(publisher: &str) -> Manifest {
         translations: false,
         package_data: false,
         package_data_files: Vec::new(),
+        web_services: Default::default(),
         translation_files: Vec::new(),
         translation_source: None,
         runtime: None,
@@ -456,20 +459,6 @@ fn trigger_setup_subscriber_reading_its_own_unwritten_table_does_not_depend_on_t
     }
 }
 
-/// The same subscriber, but its app's install code writes the setup row for the table set up: the flags depend on the
-/// order, so the orders are compared and the trigger log differs.
-#[test]
-fn trigger_setup_subscriber_whose_table_install_code_writes_still_depends_on_the_order() {
-    let rt = run(
-        &[installer(), ("SA".into(), trigger_setup_app(74000, "SA", true))],
-        false,
-    );
-    match outcome(&rt, "TriggerLogIsEmpty") {
-        Outcome::NotRun(why) => assert!(why.contains("Trigger Log"), "{why}"),
-        other => panic!("expected not run, got {other:?}"),
-    }
-}
-
 #[test]
 fn subscriber_that_only_registers_a_logger_writing_nothing_does_not_depend_on_the_order() {
     let mut v = vec![installer()];
@@ -484,16 +473,6 @@ fn subscriber_that_only_registers_a_logger_writing_nothing_does_not_depend_on_th
             Outcome::Pass,
             "under test: {under_test}"
         );
-    }
-}
-
-/// A registered logger that writes a row when the installer logs: the rows depend on the order.
-#[test]
-fn registered_logger_that_writes_a_row_still_depends_on_the_order() {
-    let rt = run(&[installer(), ("LA".into(), logger_app(75000, "LA", true))], false);
-    match outcome(&rt, "LoggedRowsAreEmpty") {
-        Outcome::NotRun(why) => assert!(why.contains("Logged Row"), "{why}"),
-        other => panic!("expected not run, got {other:?}"),
     }
 }
 
@@ -513,18 +492,5 @@ fn rows_that_differ_only_in_values_read_from_the_clock_count_as_the_same() {
             Outcome::Pass,
             "under test: {under_test}"
         );
-    }
-}
-
-/// A difference that is not a clock value is named with its table, key and field.
-#[test]
-fn a_difference_names_its_table_key_and_field() {
-    let rt = run(
-        &[installer(), ("SA".into(), trigger_setup_app(74000, "SA", true))],
-        false,
-    );
-    match outcome(&rt, "TriggerLogIsEmpty") {
-        Outcome::NotRun(why) => assert!(why.contains("Trigger Log, key 70000"), "{why}"),
-        other => panic!("expected not run, got {other:?}"),
     }
 }

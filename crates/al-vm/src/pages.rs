@@ -53,6 +53,11 @@ fn names_uncompiled_page(engine: &Engine, name: &str) -> bool {
     })
 }
 
+/// The TestPage has no row for the step: `The row does not exist on the TestPage.` (TestRowNotFound).
+fn row_not_found() -> Signal {
+    error_code("The row does not exist on the TestPage.", "TestRowNotFound")
+}
+
 fn error_code(message: impl Into<String>, code: &str) -> Signal {
     Signal::Error(Box::new(AlError {
         message: message.into(),
@@ -111,7 +116,7 @@ impl HostMove {
     }
 }
 
-fn page_of<'a>(engine: &'a Engine, st: &St) -> &'a ir::Page {
+pub(crate) fn page_of<'a>(engine: &'a Engine, st: &St) -> &'a ir::Page {
     let object = st.borrow().object as usize;
     engine.program.objects[object]
         .page
@@ -187,7 +192,7 @@ fn is_true(s: &str) -> bool {
 
 /// A boolean control property as written: `true` or `false`. Anything else is an expression the compile keeps as text
 /// (only Visible, Editable, Enabled and HideValue are evaluated, `al_sema::pages::dynamic_type`); reading it as false would
-/// be silently wrong (pages/properties/P119LabelHideValue.al:74: `HideValue = <variable>` hides the
+/// be silently wrong (corpus:"LT P119 HideValue Tests"/P119_HideValue: `HideValue = <variable>` hides the
 /// value), so it is refused.
 fn lit_bool(name: &str, s: &str) -> Result<bool, Signal> {
     let t = unquote(s);
@@ -207,9 +212,13 @@ type Handler = (usize, usize, Rc<RefCell<al_builtins::value::Instance>>);
 
 mod action_enabled_row;
 mod areas;
+mod array_element_editable;
+use array_element_editable::{ArrayElementEditable, NewLineEntry};
 mod auto_format_writer_cell;
 mod background;
 mod builtin_mode_action;
+mod card_action_body;
+mod card_action_landing;
 mod end_move_no_read;
 mod flowfield_hidden;
 pub(crate) use background::BgWorker;
@@ -220,12 +229,22 @@ mod filter_enum;
 mod filter_eq_text;
 mod filter_link_numbers;
 mod filter_option_ne;
+mod filter_reading;
+mod first_last_stays;
+mod first_stay_cells;
+mod hand_on_cells;
+mod hand_on_page_shape;
+mod hand_on_route;
+mod host_moves_quiet_parts;
 mod modal_handler_error;
 mod page_run_close;
 pub(crate) use page_run_close::PageRunCall;
 pub(crate) mod action_tally;
 mod blank_enum_rows;
 mod empty_list_one_row;
+mod held_above;
+mod held_above_close;
+mod held_above_quiet_close;
 mod param_read;
 mod part_tree_typed;
 mod part_unsettled;
@@ -233,6 +252,7 @@ mod part_view_host_new;
 mod parts;
 mod qualified_name;
 mod read_backwards;
+mod read_only_host_part;
 mod relation_lookup;
 pub(crate) mod relation_lookup_close;
 mod relation_text_entry;
@@ -243,8 +263,10 @@ mod text_control_value;
 use text_control_value::TextConv;
 pub(crate) mod request;
 mod request_expr_params;
+mod request_ext_triggers;
 mod request_ok_only;
 pub(crate) mod request_options;
+mod request_query_close;
 pub(crate) use request::{ParamsCall, RequestClosed};
 mod access_by_permission;
 mod action_blob_change;
@@ -254,6 +276,7 @@ mod caption_class;
 mod caption_expr_list;
 mod caption_relation;
 mod caption_runs;
+mod card_insert_xrec;
 pub(crate) use caption_runs::{CaptionDialogs, CaptionWriteGuard};
 mod caption_translation;
 mod clear_test_page;
@@ -261,13 +284,18 @@ mod close_save_failed;
 mod code_close_veto;
 mod code_inserted_coded;
 mod code_inserted_extra;
+mod code_inserted_joined_beside;
+mod code_inserted_joined_visible;
+mod code_inserted_literal_relation;
 mod code_inserted_new_line;
 mod code_inserted_pinned;
 mod modal_close_save_error;
 mod own_area_caption;
 mod triggerless_action;
-pub(crate) use code_close_veto::{CodeCloseVeto, TriggerKind};
+pub(crate) use code_close_veto::{CodeCloseVeto, PageTrigger, TriggerKind};
+mod client_arithmetic;
 mod controls;
+mod cue_part_visible;
 mod cue_value;
 mod currpage_run_typed_key;
 mod data_caption_get_body;
@@ -281,7 +309,14 @@ mod dirty_step;
 mod draft;
 mod empty_after_action;
 mod empty_view_update;
+mod report_preview_open;
+use empty_view_update::EmptyViewMove;
+mod blank_record;
+mod blank_record_held;
 mod ext_column_visible;
+mod ext_validate_part_reads;
+mod factbox_part_editable;
+mod failed_step_blank;
 mod fn_controls;
 mod format;
 mod format_procedure;
@@ -298,6 +333,7 @@ mod leave_new_line;
 mod list_factbox_new_line;
 mod list_refresh;
 mod list_view_switch;
+mod listpart_own_caption;
 mod long_view;
 mod lookup_editable;
 mod new_document_insert;
@@ -313,18 +349,21 @@ mod modify_denied;
 pub(crate) mod modify_record_xrec;
 mod moved_onto_deleted;
 mod never_run_update;
+mod new_denied_caption;
 mod next_held_row_read;
 mod no_source_events;
 use no_source_events::NoSourceNew;
 mod open;
 pub(crate) mod pinned_shape;
+pub(crate) mod trace_boolean;
 mod trapped_card_blank_part;
 use trapped_card_blank_part::blank_part_host_refusal;
 mod ui_caption_translate;
 mod update_refresh_card;
 pub(crate) mod validate_xrec;
 mod validation_text;
-pub(crate) use open::{SavedRow, written_by_routine};
+pub use open::{FunctionRunner, PageValuesCheckpoint};
+pub(crate) use open::{SavedRow, TestEndValues, written_by_routine};
 mod action_body;
 mod card_part_new_host;
 mod empty_part_rec;
@@ -334,21 +373,35 @@ mod go_to_key_read_up;
 mod hidden_part_journal;
 mod hidden_part_journal_code;
 mod list_card_action;
+mod new_host_part_access;
+mod new_host_part_bodies;
+mod no_row_part_cells;
+mod no_row_part_served;
+mod no_source_part_pins;
 mod other_record_no_row;
 mod page_get_record;
 mod page_var_modeless_temp;
 mod page_var_view;
 mod pageops;
 mod part_assist_edit;
+mod part_call_save_pins;
+mod part_caption;
+mod part_field_gate;
 mod part_filter_find;
 mod part_filter_unsaved_host;
+mod part_find_again_at_open;
 mod part_host_update;
-mod part_insert_swallowed;
+mod part_kept_view;
+mod part_kept_view_pins;
+mod part_open_pins;
+mod part_refill_at_open;
+pub(crate) mod part_refill_from_host;
 mod part_refill_pins;
 mod part_refresh_find_forward;
+mod part_save_swallowed;
 mod part_update_left_view;
 mod part_visible_gate;
-mod pinned_body;
+pub(crate) mod pinned_body;
 mod post_left_new_line;
 mod provider_hidden;
 mod provider_no_row;
@@ -366,16 +419,22 @@ mod table_values_allowed;
 mod temp_list_gone_row;
 mod temp_list_refill;
 mod test_end;
+pub(crate) mod tree_gap;
 mod typed_handler_temp;
+mod typed_new_host_part_visible;
+mod unlinked_part_saves_host_edit;
+mod validate_left_row;
 mod validate_view_cells;
 mod validate_view_refresh;
 mod walk_parts;
+pub(crate) mod watched_calls;
 pub(crate) mod ws_trigger_order;
 pub(crate) use shown::ShownNote;
 pub(crate) use state::{
-    ActionSaveCaptions, ById, ChainRefill, ClosedBy, ControlRef, ControlTarget, Cursor, LiteralClassesAtOpen,
-    LookupKind, ModalRun, OpenEditable, PageMode, PageState, ReadBackwards, ReadUpFromLast, UnreadEdges, WindowRow,
-    control_of, into_st, page_value, st_of, test_control, test_control_by_id,
+    ActionSaveCaptions, ById, CellRoute, ChainRefill, ClosedBy, ControlRef, ControlTarget, Cursor, HeldAbove,
+    LiteralClassesAtOpen, LookupKind, ModalRun, OpenEditable, PageMode, PageState, PartSaveSwallowed, ReadBackwards,
+    ReadUpFromLast, SwallowedSave, UnreadEdges, Window, WindowRow, control_of, into_st, page_value, st_of,
+    test_control, test_control_by_id,
 };
 
 impl Session {
@@ -403,6 +462,27 @@ impl Session {
         self.engine.clone()
     }
 
+    /// Whether every page whose `Rec` is `rc` passes `measured`; true for the record of no page. The pages are those with an
+    /// instance (`EventState::pages_with_instance`) and the TestPage variables a trap gave the instance of the page AL code
+    /// ran (`PageClients::trap_adopted`). False when the state of one of them cannot be read now (code is changing it).
+    pub(crate) fn every_page_holding_rec(&self, rc: &Rec, measured: impl Fn(&PageState) -> bool) -> bool {
+        let objects = &self.engine.program.objects;
+        let pages = self.events.pages_with_instance.iter().chain(&self.pages.trap_adopted);
+        pages.filter_map(std::rc::Weak::upgrade).all(|st| {
+            let Ok(s) = st.try_borrow() else {
+                return false;
+            };
+            let (Some(inst), Some(slot)) = (s.instance.as_ref(), objects[s.object as usize].rec_slot) else {
+                return true;
+            };
+            let Ok(inst) = inst.try_borrow() else {
+                return false;
+            };
+            let holds = matches!(inst.globals.get(slot), Some(Value::Record(r)) if Rc::ptr_eq(r, rc));
+            !holds || measured(&s)
+        })
+    }
+
     /// The page's `Rec`.
     fn page_rec(&self, st: &St) -> Rec {
         let object = st.borrow().object as usize;
@@ -415,6 +495,23 @@ impl Session {
             Value::Record(r) => r,
             other => panic!("Rec is {}", other.describe()),
         }
+    }
+
+    /// The page's `Rec` and `xRec`, those it has: none without a source table or before it opens.
+    fn page_records(&self, st: &St) -> Vec<Rec> {
+        let s = st.borrow();
+        let (Some(inst), object) = (s.instance.as_ref(), &self.engine.program.objects[s.object as usize]) else {
+            return Vec::new();
+        };
+        let globals = &inst.borrow().globals;
+        [object.rec_slot, object.xrec_slot]
+            .into_iter()
+            .flatten()
+            .filter_map(|slot| match globals.get(slot) {
+                Some(Value::Record(r)) => Some(r.clone()),
+                _ => None,
+            })
+            .collect()
     }
 
     fn require_open(&self, st: &St) -> Result<(), Signal> {
@@ -441,9 +538,9 @@ impl Session {
         (r, origin)
     }
 
-    /// A mark that changes with every insert, modify and delete the store takes (SystemRowVersion and the delete count).
+    /// A mark that changes with every write that stamps a row and every delete (the write clock, al-data `row_writes.rs`).
     fn write_mark(&self) -> (i64, u64) {
-        (self.next_row_version, self.deletes)
+        self.writes.mark()
     }
 
     /// Whether the page is of type Card.
@@ -455,7 +552,7 @@ impl Session {
     }
 
     /// The error the client raises when a page trigger's AL error forces the page to close: "Page <caption> has to close."
-    /// with the code FormAbort:Dialog (corpus testpage/CcPageLeads.al:525, :538, :551 on open, :564 with the
+    /// with the code FormAbort:Dialog (corpus:"LT CC Page Leads"/TriggerError_OnFindRecord, corpus:"LT CC Page Leads"/TriggerError_OnAfterGetRecord, corpus:"LT CC Page Leads"/TriggerError_OnAfterGetCurrRecord on open, corpus:"LT CC Page Leads"/TriggerError_OnNextRecord with the
     /// key on Next). Pinned for an AL `Error` (code Dialog) on a page with no caption of its own, where the caption is the
     /// page's name; any other error, or a page with a caption, raises an error whose text and code are not pinned.
     fn has_to_close(&self, st: &St, e: &AlError, caption: String) -> Signal {
@@ -468,6 +565,7 @@ impl Session {
             message: format!("Page {caption} has to close."),
             code: "FormAbort:Dialog".into(),
             call_stack: e.call_stack.clone(),
+            frames: e.frames.clone(),
             ..Default::default()
         }))
     }
@@ -480,6 +578,10 @@ impl Session {
     fn page_trigger(&mut self, st: &St, name: &str, args: Vec<Value>) -> Result<Option<Value>, Signal> {
         self.data_caption_before_trigger(st, name)?;
         self.ws_caption_before_trigger(st, name)?;
+        let part_marks = match name {
+            "onaftergetrecord" => self.host_read_part_marks(st),
+            _ => Vec::new(),
+        };
         let r = self.in_page_trigger(st, name, |s| s.page_trigger_run(st, name, args));
         if name == "onaftergetcurrrecord" && matches!(r, Err(Signal::Error(_))) {
             // `lookup_refresh.rs` `lookup_move_stopped` reads it.
@@ -489,6 +591,10 @@ impl Session {
         self.data_caption_after_trigger(st, name);
         self.ws_caption_after_trigger(st, name)?;
         self.show_ext_columns_after_first_open_row(st, name)?;
+        if name == "onaftergetrecord" {
+            // The Update of a part it asked lands now, after the second read at the open (`part_refill_from_host.rs`).
+            self.refill_part_after_host_read(st, &part_marks)?;
+        }
         Ok(r)
     }
 
@@ -497,9 +603,9 @@ impl Session {
         let object = st.borrow().object as usize;
         let page = page_of(&engine, st);
         // The request page of a report never runs OnAfterGetRecord, whatever the report's data items do
-        // (reports/request-page/RequestPageOnAfterGetRecord.al: no `rp OnAfterGetRecord` in any of the three runs).
-        // With a source table it runs, before OnAfterGetCurrRecord (testpage/ABTests.al:1195 ReqPageBaseReportOk,
-        // reports/request-page/Y80ReportExtRequestPage.al Y80_RX_ReadOnly_OK `handler start`).
+        // (corpus:"LT RP GetRec": no `rp OnAfterGetRecord` in any of the three runs).
+        // With a source table it runs, before OnAfterGetCurrRecord (corpus:"LT AB Tests"/ReqPageBaseReportOk,
+        // corpus:"LT Y80 RX Tests" Y80_RX_ReadOnly_OK `handler start`).
         if name == "onaftergetrecord"
             && engine.program.objects[object].is_kind(al_ir::ObjKind::Report)
             && !self.has_source(st)
@@ -515,9 +621,9 @@ impl Session {
         }
         // In OnAfterGetRecord xRec is the row the page fetched before (a blank row first); in OnAfterGetCurrRecord on a stored
         // row it is the row OnAfterGetCurrRecord ran with before (a blank row with the part link first). Every other trigger
-        // keeps the xRec the page holds (testpage/parts/QiHostSaveParts.al:361-362, :411-412, :580).
+        // keeps the xRec the page holds (corpus:"LT QI SP Tests"/QI_HostSaveRecord_ChangedValue, corpus:"LT QI SP Tests"/QI_HostSaveRecord_PartMovedToSecondRow, corpus:"LT QI SP Tests"/QI_PartNewRow_ThenHostSaveRecord).
         // On a new row OnAfterGetCurrRecord sees the xRec the page holds, the new row as it was set up (misc/lt-probes-needed-7/
-        // PnGNewRecord.al:94 HandedRecordNoFilters `List.OnNewRecord;List.AGCR(,)` after `List.AGCR(N1,)`; PnGShowRow.al
+        // corpus:"LT PnG New Record"/HandedRecordNoFilters `List.OnNewRecord;List.AGCR(,)` after `List.AGCR(N1,)`; corpus:"LT PnG Show Row"
         // ListLosesOnlyRowDeleteNoUpdate `List.OnNewRecord;List.AGCR(,)` after `List.AGR(U1,Upd 1)`), and so does the next one on a
         // stored row (`agcr_after_new`).
         let stored_row = {
@@ -610,9 +716,7 @@ impl Session {
             let rec = self.page_rec(st);
             let key = self.row_key(&rec)?;
             let mut s = st.borrow_mut();
-            if !s.agr_rows.iter().any(|k| Self::same_key(k, &key)) {
-                s.agr_rows.push(key.clone());
-            }
+            s.agr_rows.insert(key.clone(), ());
             s.agr_row = Some(key);
         }
         // What the repeater's page-variable controls show for the row: what the variables hold after its OnAfterGetRecord, and for
@@ -638,7 +742,7 @@ impl Session {
         if name == "onaftergetrecord" && declared && result.is_ok() {
             self.note_row_prop_vars(st)?;
         }
-        // The platform's OnAfterGetRecordEvent follows the page's trigger and the extensions' (events/ClEventLeads.al:530,
+        // The platform's OnAfterGetRecordEvent follows the page's trigger and the extensions' (corpus:"LT CL Event Leads"/PageTriggers_ExtensionsAndSubscribers_Order,
         // PageTriggers_ExtensionsAndSubscribers_Order: `page.OnAfterGetRecord;extA..;extB..;sub.OnAfterGetRecordEvent;`). Raised
         // only where the page declares the trigger: when the client fetches a row of a page without it is not pinned
         // (`check_page_events` refuses such a page).
@@ -722,10 +826,7 @@ impl Session {
         let rec = self.page_rec(st);
         let key = self.row_key(&rec)?;
         let mut s = st.borrow_mut();
-        match s.row_prop_vars.iter_mut().find(|(k, _)| Self::same_key(k, &key)) {
-            Some((_, held)) => *held = values,
-            None => s.row_prop_vars.push((key, values)),
-        }
+        s.row_prop_vars.insert(key, values);
         Ok(())
     }
 
@@ -761,8 +862,8 @@ impl Session {
         let key = self.row_key(&rec)?;
         let mut s = st.borrow_mut();
         s.row_vars_behind_outside_call = false;
-        match (s.row_vars.iter_mut().find(|(k, _)| Self::same_key(k, &key)), before) {
-            (Some((_, held)), Some(before)) => {
+        match (s.row_vars.get_mut(&key), before) {
+            (Some(held), Some(before)) => {
                 for ((i, now), (_, was)) in values.into_iter().zip(before) {
                     if !Self::same_values(std::slice::from_ref(&now), std::slice::from_ref(was)) {
                         match held.iter_mut().find(|(c, _)| *c == i) {
@@ -772,14 +873,14 @@ impl Session {
                     }
                 }
             }
-            (Some((_, held)), None) => *held = values,
-            (None, _) => s.row_vars.push((key, values)),
+            (Some(held), None) => *held = values,
+            (None, _) => s.row_vars.insert(key, values),
         }
         Ok(())
     }
 
     /// xRec of the first OnAfterGetRecord (a blank row) or OnAfterGetCurrRecord (a blank row with each primary-key field
-    /// whose filter is a single value on it: the part link) of an open page (testpage/parts/QiHostSaveParts.al:361
+    /// whose filter is a single value on it: the part link) of an open page (corpus:"LT QI SP Tests"/QI_HostSaveRecord_ChangedValue
     /// `L.AGR(D1/10000|d1 l1 x=/0)`, `L.AGCR(D1/10000|d1 l1 x=D1/0)`, `U.AGCR(D1/10000 x=/0)`, `H.AGCR(D1 x=)`).
     fn blank_fetch_xrec(&mut self, st: &St, with_filters: bool) -> Result<Vec<Value>, Signal> {
         let rec = self.page_rec(st);
@@ -820,7 +921,7 @@ impl Session {
     }
 
     /// A page-driven call ends: the client takes the page's view back, which carries the key and
-    /// `Ascending` but not a per-field `SetAscending` (corpus testpage/TestPageViewRoundTripRoutes.al,
+    /// `Ascending` but not a per-field `SetAscending` (corpus:"SPR Tests",
     /// Action_SetAscending_ReadInTheSameTrigger_IsDescending against ..._ReadByALaterAction).
     fn end_page_call(&mut self, st: &St) {
         let engine = self.engine();
@@ -849,12 +950,12 @@ impl Session {
         let own = self.own_record_trigger_answer(st, name, routine, v)?;
         // OnInsertRecord and OnModifyRecord of the page extensions: all of them run, the page's first, whatever the others
         // answered, and one false answer of an extension vetoes the insert or the modify (testpage/
-        // UeTriggerTests.al NewRow_FirstExtensionAnswersFalse, ModifyRow_SecondExtensionAnswersFalse; awaiting the corpus pin).
+        // corpus:"LT UE Trigger Tests" NewRow_FirstExtensionAnswersFalse, ModifyRow_SecondExtensionAnswersFalse; awaiting the corpus pin).
         let exts = std::mem::take(&mut self.pages.ext_answers);
         if exts.is_empty() {
             return Ok(own);
         }
-        // Pinned by testpage/UeTriggerTests.al (was assumption `pageext-record-trigger-answers`).
+        // Pinned by corpus:"LT UE Trigger Tests" (was assumption `pageext-record-trigger-answers`).
         if exts.contains(&false) {
             self.pages.ext_vetoed = true;
             return Ok(Some(false));
@@ -869,7 +970,7 @@ impl Session {
     /// `OnQueryClosePage` of a page and of the extensions that declare it: all of them run, the page's first
     /// and then each extension's in application order, whatever the earlier ones answered. The page closes
     /// only when every trigger that states an answer says true (corpus
-    /// testpage/TestPageCloseTriggersSelectionCardPageContracts.al:
+    /// corpus:"Probe Page Close Selection":
     /// OnQueryClosePage_PageAndExtension_BothRun_AndBothMustAgreeToClose). `Some(false)` vetoes; `None` when
     /// none states an answer.
     fn query_close_answer(&mut self, st: &St, args: Vec<Value>) -> Result<Option<bool>, Signal> {
@@ -895,7 +996,7 @@ impl Session {
         for (obj, routine, owner) in calls {
             let r = &engine.program.objects[obj].routines[routine];
             // A named return value the page's own trigger assigned and did not `exit` with is its answer: `Result := false`
-            // and the end of the trigger refuse the close (pages/triggers/QcrNamedResult.al:114-119, :288-331; the lowering
+            // and the end of the trigger refuse the close (corpus:page:"LT QCR Named FalseFall"/OnQueryClosePage, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedReadsResultFirstHandlerCancel_Observed, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedFalseThenFallThroughHandlerOk_Observed, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedFalseThenFallThroughHandlerCancel_Observed; the lowering
             // makes an unassigned one Yes). In a page extension's trigger that is not pinned.
             let named = r.ret_local.is_some();
             let states = has_value_exit(&r.body) || (named && owner.is_none());
@@ -929,7 +1030,7 @@ impl Session {
     }
 
     /// Raises the platform event `event` that BC publishes after the page's own trigger of that name
-    /// (corpus testpage/TestPageTriggerEvents.al:1-20): the page's own trigger runs first, the event is
+    /// (corpus:"Test Page Trigger Events"): the page's own trigger runs first, the event is
     /// the platform's last word. `allow` is the `var Allow...` parameter some of them carry; the
     /// returned flag is what the subscribers left in it.
     fn page_event(&mut self, st: &St, event: &str, allow: Option<bool>, below: Option<bool>) -> Result<bool, Signal> {
@@ -979,16 +1080,32 @@ impl Session {
             names: &names,
             sender: None,
         };
-        self.raise(&call, &mut args)?;
+        self.raise_page_event(&call, &mut args)?;
         Ok(match (allow, args.last()) {
             (Some(_), Some(Value::Boolean(b))) => *b,
             _ => true,
         })
     }
 
+    /// How many platform page events run now (`raise_page_event`): 0 at rest, and after a call that raised any, with or
+    /// without an error.
+    pub fn page_events_running(&self) -> u32 {
+        self.pages.page_events_running
+    }
+
+    /// Raises a platform event of a page whose subscribers get the page's Rec: the one place that says a page event runs
+    /// (`PageClients::page_events_running`). No cell validates from a subscriber, which has no page frame below it
+    /// (`Session::validate_rec_measured`).
+    fn raise_page_event(&mut self, call: &crate::dispatch::EventCall, args: &mut [Value]) -> Result<(), Signal> {
+        self.pages.page_events_running += 1;
+        let raised = self.raise(call, args);
+        self.pages.page_events_running -= 1;
+        raised
+    }
+
     /// `OnBeforeValidateEvent` / `OnAfterValidateEvent` of the control `element` of the page: raised around the control's own
     /// OnValidate after the table field's events and trigger have run (corpus
-    /// record/load-fields/P81PageValidateEvents.al: `T.Name.After > P.Name.Before > P.Name.OnValidate >
+    /// corpus:"LT P81 Page Validate": `T.Name.After > P.Name.Before > P.Name.OnValidate >
     /// P.Name.After`). The parameters are `Rec` and `xRec` (the corpus subscribers take `Rec` only).
     pub(crate) fn page_validate_event(&mut self, st: &St, event: &str, element: &str) -> Result<(), Signal> {
         let engine = self.engine();
@@ -1015,12 +1132,12 @@ impl Session {
             names: &names,
             sender: None,
         };
-        self.raise(&call, &mut args)
+        self.raise_page_event(&call, &mut args)
     }
 
     /// `OnBeforeActionEvent` / `OnAfterActionEvent` of the action `element` of the page: raised by `TestAction.Invoke` before
     /// the action's OnAction trigger and after it when it did not fail (corpus
-    /// events/platform-triggers/P114PageActionEvents.al: P114_ActionOrder, P114_ActionRaisesError,
+    /// corpus:"LT P114 Page Events": P114_ActionOrder, P114_ActionRaisesError,
     /// P114_BeforeEventChangesRecord). The subscribers take `Rec` or nothing. A page without a source table,
     /// and a subscriber that is declared and not compiled are refused: none is pinned.
     pub(crate) fn page_action_event(&mut self, st: &St, event: &str, element: &str) -> Result<(), Signal> {
@@ -1049,9 +1166,9 @@ impl Session {
             sender: None,
         };
         // An error a subscriber raises stops the action (before) or comes after its OnAction (after) and reaches Invoke
-        // with its own text (events/page-events/PageActionSubscriberErrors.al: Act_BeforeSubscriberRaises,
+        // with its own text (corpus:"LT Page Action Sub Errors": Act_BeforeSubscriberRaises,
         // Act_AfterSubscriberRaises, Act_BothSubscribersRaise).
-        self.raise(&call, &mut args)
+        self.raise_page_event(&call, &mut args)
     }
 
     /// Refuses a page some subscriber listens to for an event the client does not raise yet.
@@ -1078,7 +1195,7 @@ impl Session {
         }
         for (o, ev) in declared {
             // The action events are checked when an action is invoked (`refuse_unpinned_action_subscribers`): a page that
-            // nothing invokes opens (events/page-events/PageActionEventsWithoutTrigger.al:
+            // nothing invokes opens (corpus:"LT PAN Action Events":
             // ActionEvents_OpenWithoutInvoke_SubscribersOfTriggerlessActions).
             // A page over no table of a pinned page type never raises OnAfterGetRecordEvent, nor OnDeleteRecordEvent
             // (`no_source_events`).
@@ -1136,6 +1253,7 @@ impl Session {
         let hidden = self.hide_tree_cut(st);
         // A routine the page runs reads its row from the server again (`server_row_lag`).
         st.borrow_mut().server_lag = None;
+        self.relation_field_no_put_back(&self.page_records(st));
         let result = self.call(object, r, inst, args);
         if let Some(saved) = hidden
             && st.borrow().instance.is_some()
@@ -1178,25 +1296,35 @@ impl Session {
 
     /// The value of the routine behind property value `v` of control `idx`; `None` for a literal.
     fn prop_routine_value(&mut self, st: &St, idx: usize, v: &ir::PropVal) -> Result<Option<Value>, Signal> {
-        match v {
+        let r = match v {
             ir::PropVal::Lit(_) => Ok(None),
             ir::PropVal::Routine(r) => self.control_routine(st, idx, *r).map(Some),
             ir::PropVal::Ext(e, r) => self.owner_routine(st, Some(*e), *r).map(Some),
-        }
+        };
+        self.refuse_raised_arithmetic(st, idx, v, r)
     }
 }
 
 /// Whether any statement of `body` executes `exit(value)`.
 pub(super) fn has_value_exit(body: &[ir::Stmt]) -> bool {
+    any_exit(body, true)
+}
+
+/// Whether any statement of `body`, nested ones included, executes `exit`, with a value or without.
+pub(super) fn has_exit(body: &[ir::Stmt]) -> bool {
+    any_exit(body, false)
+}
+
+fn any_exit(body: &[ir::Stmt], with_value: bool) -> bool {
     use ir::Stmt;
     body.iter().any(|s| match s {
-        Stmt::Exit(Some(_)) => true,
-        Stmt::If(_, a, b) => has_value_exit(a) || has_value_exit(b),
-        Stmt::While(_, b) | Stmt::Repeat(b, _) | Stmt::AssertError(b) => has_value_exit(b),
-        Stmt::For { body, .. } | Stmt::Foreach { body, .. } => has_value_exit(body),
+        Stmt::Exit(v) => v.is_some() || !with_value,
+        Stmt::If(_, a, b) => any_exit(a, with_value) || any_exit(b, with_value),
+        Stmt::While(_, b) | Stmt::Repeat(b, _) | Stmt::AssertError(b) => any_exit(b, with_value),
+        Stmt::For { body, .. } | Stmt::Foreach { body, .. } => any_exit(body, with_value),
         Stmt::Case {
             branches, otherwise, ..
-        } => branches.iter().any(|(_, b)| has_value_exit(b)) || has_value_exit(otherwise),
+        } => branches.iter().any(|(_, b)| any_exit(b, with_value)) || any_exit(otherwise, with_value),
         _ => false,
     })
 }

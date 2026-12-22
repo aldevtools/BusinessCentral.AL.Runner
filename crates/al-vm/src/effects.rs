@@ -2,7 +2,7 @@
 //!
 //! A page open runs the CaptionClass expressions of its source table with an empty record a number of times BC does not
 //! give stably (8 per Card OpenEdit on one BC 29 container in issue 5870; 240, 480 and 492 calls for one Card open in the
-//! corpus, record/captions/QdCaptionClassAreas.al:657). The number can only matter when a run leaves a
+//! corpus, corpus:"LT QD CaptionClass Areas"/QfSummarize). The number can only matter when a run leaves a
 //! trace: a write to a variable that outlives the call, a database write, a dialog, an error. [`Engine::lasting_effect`]
 //! answers that from the code alone, before anything runs.
 //!
@@ -39,6 +39,8 @@ const PLAIN_SYSTEM: &[&str] = &[
     "Evaluate",
     "EvaluateBounded",
     "EvaluateDateVariable",
+    "EvaluateEnumField",
+    "EvaluateEnumVariable",
     "EvaluateMemberlessVarOption",
     "EvaluateMemberlessVarOptionElement",
     "EvaluateOptionField",
@@ -124,10 +126,17 @@ fn plain_builtin(id: al_builtins::builtin_id::BuiltinId) -> bool {
         "System" => PLAIN_SYSTEM.contains(&method),
         "Record" => PLAIN_RECORD.contains(&method),
         "Text" | "Label" | "TextConst" => true,
-        // The session's user, a value (record/captions/CaptionClassStateFreeCalls.al:160 in CueCc; captions at :606, :655).
+        // The session's user, a value (corpus:table:"CCF Row"/CueCc in CueCc; captions at corpus:"CCF State Free Tests"/StateFree_FieldCaption_SetupRow_KindStreet, corpus:"CCF State Free Tests"/StateFree_Card_OpenEdit_SetupRow_KindStreet).
         "Database" => method == "UserSecurityId",
         _ => false,
     }
+}
+
+/// A method of List or Dictionary that reads the collection and changes nothing.
+fn collection_read(id: al_builtins::builtin_id::BuiltinId) -> bool {
+    let id = id.written_base();
+    matches!(id.name().split_once('.'), Some(("List", _)) | Some(("Dictionary", _)))
+        && matches!(id.method(), "Count" | "Get" | "Contains" | "ContainsKey" | "IndexOf")
 }
 
 struct Walk<'a> {
@@ -139,6 +148,9 @@ struct Walk<'a> {
     /// The walk of [`Engine::caption_open_risk`]: what can raise an error counts too, and only locals may be written
     /// (`open_risk.rs`). False for [`Engine::lasting_effect`], whose walk it leaves as it is.
     strict: bool,
+    /// The reads of a List or a Dictionary (`Count`, `Get`, ...) leave nothing behind, whichever variable holds the
+    /// collection (`Engine::walk_reading_collections`). False for the CaptionClass walks.
+    reads_collections: bool,
     /// The routines on the current call path, kept by the strict walk only (a call back into one of them is a recursion).
     path: Vec<(usize, usize)>,
     /// The routine the walk starts from (the CaptionClass expression's own routine).
@@ -150,6 +162,8 @@ struct Walk<'a> {
     /// The first Record write the walk let through because a run of it is checked (`record_write_checked_at_run_time`), as
     /// `calls Record.<Method>`.
     checked_write: Option<String>,
+    /// The first dialog (`dialog_checked_at_run_time`) the walk let through, as `calls <Dialog.Method>`.
+    dialog: Option<String>,
 }
 
 /// The instance code runs on, for what its writes to the instance's variables do.
@@ -169,7 +183,7 @@ enum Inst {
 pub(crate) enum Effect {
     /// Only writes to variables of SingleInstance codeunits (the description names the first). Refusing such page opens
     /// costs baseline cases: the corpus counts the runs in a SingleInstance log (record/captions/
-    /// QdCaptionClassAreas.al:1227 SF_Count_CardOpenViewFiveTimes and 32 more cases of codeunit 86504), and Base
+    /// corpus:"LT QD CaptionClass Areas"/SF_Count_CardOpenViewFiveTimes and 32 more cases of codeunit 86504), and Base
     /// Application's Sales Line CaptionClass Mgmt keeps the document header in one. Kept, not pinned (al-runner issue 5870).
     Kept(String),
     /// Anything else that outlives the call: refused.
@@ -181,31 +195,64 @@ pub(crate) enum Effect {
 pub(crate) struct Walked {
     effect: Option<Effect>,
     checked_write: Option<String>,
+    dialog: Option<String>,
+}
+
+impl Walked {
+    /// What the routine leaves behind that AL code may read later (`None`: nothing).
+    pub(crate) fn effect(&self) -> Option<&Effect> {
+        self.effect.as_ref()
+    }
+
+    /// The first Record write let through because a run of it is checked, when the routine leaves nothing refused behind.
+    pub(crate) fn checked_write(&self) -> Option<&str> {
+        match self.effect {
+            Some(Effect::Refused(_)) => None,
+            _ => self.checked_write.as_deref(),
+        }
+    }
+
+    /// The first dialog the walk let through because a run of it is checked.
+    pub(crate) fn dialog(&self) -> Option<&str> {
+        self.dialog.as_deref()
+    }
 }
 
 impl Engine {
     /// What a run of routine `routine` of object `object` on a transient instance (the empty record of a page open) can
     /// leave behind that AL code may read later; `None` when it leaves nothing. Worked out once per routine.
     pub(crate) fn lasting_effect(&self, object: usize, routine: usize) -> Option<Effect> {
-        self.walked(object, routine).effect
+        self.walked(object, routine, false).effect
+    }
+
+    /// The one collection-reading walk of the routine: effect, checked write and dialog from the same walk, so a read of a
+    /// collection before a dialog hides none of them (`delete_all_media.rs` `on_delete_measured`).
+    pub(crate) fn walk_reading_collections(&self, object: usize, routine: usize) -> Walked {
+        self.walked(object, routine, true)
     }
 
     /// The first Record write of the routine that [`Engine::lasting_effect`] let through because a run of it is checked
     /// (`calls Record.<Method>`), when the routine leaves nothing refused behind.
     pub(crate) fn caption_checked_write(&self, object: usize, routine: usize) -> Option<String> {
-        let walked = self.walked(object, routine);
+        let walked = self.walked(object, routine, false);
         match walked.effect {
             Some(Effect::Refused(_)) => None,
             _ => walked.checked_write,
         }
     }
 
-    fn walked(&self, object: usize, routine: usize) -> Walked {
-        if let Some(known) = self
-            .lasting_effects
-            .lock()
-            .expect("lasting effects lock")
-            .get(&(object, routine))
+    /// The first dialog (Message, Confirm, Error with a text) the walk of the routine and its callees, subscribers included,
+    /// let through because a run of it is checked on the CaptionClass path; `None` when it meets none.
+    pub(crate) fn walked_dialog(&self, object: usize, routine: usize) -> Option<String> {
+        self.walked(object, routine, false).dialog
+    }
+
+    fn walked(&self, object: usize, routine: usize, reads_collections: bool) -> Walked {
+        if let Some(known) =
+            self.lasting_effects
+                .lock()
+                .expect("lasting effects lock")
+                .get(&(object, routine, reads_collections))
         {
             return known.clone();
         }
@@ -214,10 +261,12 @@ impl Engine {
             seen: HashSet::new(),
             kept: None,
             strict: false,
+            reads_collections,
             path: Vec::new(),
             top: self.caption_expression_body(object, routine),
             rec_guarded: 0,
             checked_write: None,
+            dialog: None,
         };
         let effect = match w.routine(object, routine, Inst::Transient) {
             Err(why) => Some(Effect::Refused(why)),
@@ -226,11 +275,12 @@ impl Engine {
         let found = Walked {
             effect,
             checked_write: w.checked_write,
+            dialog: w.dialog,
         };
         self.lasting_effects
             .lock()
             .expect("lasting effects lock")
-            .insert((object, routine), found.clone());
+            .insert((object, routine, reads_collections), found.clone());
         found
     }
 }
@@ -239,7 +289,7 @@ impl Engine {
     /// The routine that runs the code of the CaptionClass expression whose synthetic routine (one per field section, al-sema
     /// `pages.rs` `field_expression_routines`, body `exit(<expression>)`) is `routine` of `object`: the procedure of the same
     /// object the expression calls on the same record when the expression is that call alone (`CaptionClass = NotTakenCc()`,
-    /// record/captions/CaptionClassStateFreeCalls.al:148, :168), else the synthetic routine itself.
+    /// corpus:table:"CCF Row", corpus:table:"CCF Row"/NotTakenCc), else the synthetic routine itself.
     pub(crate) fn caption_expression_body(&self, object: usize, routine: usize) -> (usize, usize) {
         let Some(r) = self.program.objects.get(object).and_then(|o| o.routines.get(routine)) else {
             return (object, routine);
@@ -378,7 +428,7 @@ impl Walk<'_> {
     }
 
     /// Whether condition `e` of code in object `object` reads only fields of the implicit Rec and constants (the guard
-    /// `Id = 777` of record/captions/CaptionClassStateFreeCalls.al:174): what a page trigger writes elsewhere cannot change it.
+    /// `Id = 777` of corpus:table:"CCF Row"/NotTakenCc): what a page trigger writes elsewhere cannot change it.
     fn reads_rec_and_constants_only(&self, e: &Expr, object: usize) -> bool {
         match e {
             Expr::Const(_) => true,
@@ -501,7 +551,8 @@ impl Walk<'_> {
             | Expr::DotNetOperand(a, _)
             | Expr::TddFit { inner: a, .. }
             | Expr::FitOrRefuse { inner: a, .. }
-            | Expr::VarSectionValue(a) => self.expr(a, at, inst),
+            | Expr::VarSectionValue(a)
+            | Expr::CompoundFieldValue(a) => self.expr(a, at, inst),
             Expr::Binary(_, a, b) | Expr::CharAt(a, b) => {
                 self.expr(a, at, inst)?;
                 self.expr(b, at, inst)
@@ -568,8 +619,13 @@ impl Walk<'_> {
                 args,
                 ret_used: _,
             } => {
+                if dialog_checked_at_run_time(*id) {
+                    self.dialog
+                        .get_or_insert_with(|| format!("calls {}", id.name().split('#').next().unwrap_or(id.name())));
+                }
                 if !plain_builtin(*id)
                     && !self.on_confined_collection(*id, receiver.as_deref(), at)
+                    && !(self.reads_collections && collection_read(*id))
                     && !self.as_integer_in_table_or_codeunit(*id, at)
                     && !get_table_on_local(*id, receiver.as_deref())
                     && !dialog_checked_at_run_time(*id)
@@ -596,14 +652,14 @@ impl Walk<'_> {
 }
 
 /// `RecordRef.GetTable` on a RecordRef local of the routine: it writes only that local, which dies with the call
-/// (record/captions/CaptionClassStateFreeCalls.al:203 and :332, `RecRef.GetTable(Rec)` in RefCopyCc and in a table extension's
-/// expression; the Card and part captions at :658, :750, :753; al-runner issue 7467).
+/// (corpus:table:"CCF Row"/RefCopyCc, corpus:tableextension:"CCF Addr Ext"/GetAddress2CaptionClass, `RecRef.GetTable(Rec)` in RefCopyCc and in a table extension's
+/// expression; the Card and part captions at corpus:"CCF State Free Tests"/StateFree_Card_OpenEdit_SetupRow_KindStreet, corpus:"CCF State Free Tests"/StateFree_Host_PartAndCuePart_Captions; al-runner issue 7467).
 fn get_table_on_local(id: al_builtins::builtin_id::BuiltinId, receiver: Option<&Arg>) -> bool {
     id.name() == "RecordRef.GetTable#1" && receiver.and_then(local_slot).is_some()
 }
 
 /// Message, Confirm and Error with a text: whether a run raises one is a fact of the run, so the walk lets them through
-/// (record/captions/CaptionClassStateFreeCalls.al:168-181 NotTakenCc, not taken with the empty record, :640-701; al-runner issue
+/// (corpus:table:"CCF Row"/NotTakenCc, not taken with the empty record, corpus:"CCF State Free Tests"/StateFree_Card_OpenEdit_SetupRow_KindStreet, corpus:"CCF State Free Tests"/StateFree_Card_OpenView_NoSetupRow_KindPostal, corpus:"CCF State Free Tests"/StateFree_Card_OpenNew_SetupRow; al-runner issue
 /// 7391). On a page whose empty-record runs have no pinned number, each of them refuses when any CaptionClass run of the page
 /// raises it (`pages::CaptionDialogs::Refused`, set by `Session::run_caption_empty_unpinned` and kept for the page's later row
 /// runs by `Session::fill_field_captions_with_row`).
@@ -617,13 +673,15 @@ fn dialog_checked_at_run_time(id: al_builtins::builtin_id::BuiltinId) -> bool {
             | "Dialog.Error#2"
             | "Dialog.ErrorComputed#1"
             | "Dialog.ErrorConstant#1"
+            | "Dialog.ErrorGlobalText#1"
+            | "Dialog.ErrorGlobalTextPinned#1"
             | "Dialog.ErrorNotLiteral#1"
     )
 }
 
 /// The Record writes of AL code (Insert, Modify, Delete, Rename, ModifyAll, DeleteAll) that the walk of
 /// [`Engine::lasting_effect`] lets through when they sit in the expression's own routine inside an `if` whose condition reads
-/// only fields of Rec and constants, as the dialogs of record/captions/CaptionClassStateFreeCalls.al:168-181 NotTakenCc do
+/// only fields of Rec and constants, as the dialogs of corpus:table:"CCF Row"/NotTakenCc do
 /// (`if Id = 777 then`; al-runner issue 7391): a write no run takes leaves nothing, so the number of runs has no reader. Such a
 /// write refuses when a run of the expression on a page whose empty-record runs have no pinned number executes it
 /// (`Session::caption_write_refusal`). Any other write, and every write in the strict walk of the DataCaptionExpression open,
@@ -652,11 +710,11 @@ fn local_slot(arg: &Arg) -> Option<usize> {
 
 impl Walk<'_> {
     /// `Enum.AsInteger` in a procedure of the table itself reads a value and leaves nothing behind: a Card and a List over a
-    /// table whose CaptionClass expression calls it open as any other (corpus record/captions/CaptionExpressionPlainText.al:296
-    /// CardControlCaptions_PlainExpressions_KindResource, :344 ListControlCaptions_PlainExpressions_KindResource, :368
+    /// table whose CaptionClass expression calls it open as any other (corpus:"HC CaptionClass Plain Tests"/CardControlCaptions_PlainExpressions_KindResource
+    /// CardControlCaptions_PlainExpressions_KindResource, corpus:"HC CaptionClass Plain Tests"/ListControlCaptions_PlainExpressions_KindResource, corpus:"HC CaptionClass Plain Tests"/CountCard_AsIntegerExpression_RunsAtOpen
     /// CountCard_AsIntegerExpression_RunsAtOpen; BC 27.5, 28.5 and 29.0; al-runner issue 7379). So does the call inside a
-    /// procedure of a codeunit the expression calls (record/captions/CaptionClassStateFreeCalls.al:111-114 KindNumber, called by
-    /// HelperCc at :188; the Card, List and part captions at :657, :726, :752).
+    /// procedure of a codeunit the expression calls (corpus:"CCF Helper"/KindNumber, called by
+    /// HelperCc at corpus:table:"CCF Row"/HelperCc; the Card, List and part captions at corpus:"CCF State Free Tests"/StateFree_Card_OpenEdit_SetupRow_KindStreet, corpus:"CCF State Free Tests"/StateFree_List_OpenView_SetupRow_KindStreet, corpus:"CCF State Free Tests"/StateFree_Host_PartAndCuePart_Captions).
     fn as_integer_in_table_or_codeunit(&self, id: al_builtins::builtin_id::BuiltinId, at: (usize, usize)) -> bool {
         let name = id.name();
         name.split('#').next() == Some("Enum.AsInteger")
@@ -727,7 +785,7 @@ impl Walk<'_> {
     }
 }
 
-/// No statement of `body` assigns the local `is_slot` names or loops over it.
+/// No statement of `body` assigns the place `is_slot` names or loops over it.
 pub(crate) fn stmts_keep_local(body: &[Stmt], is_slot: &dyn Fn(&Place) -> bool) -> bool {
     body.iter().all(|s| match s {
         Stmt::Assign(p, _) => !is_slot(p),
@@ -755,6 +813,21 @@ pub(crate) fn passes_by_var(body: &[Stmt], is_slot: &dyn Fn(&Place) -> bool) -> 
             found |= receiver.as_deref().is_some_and(by_var) || args.iter().any(by_var);
         }
         _ => {}
+    });
+    found
+}
+
+/// Whether a call in `body` may write a global place `is_slot` names: it hands one on by `var`, or it is ClearAll,
+/// which resets every global of the object.
+pub(crate) fn call_may_write_global(body: &[Stmt], is_slot: &dyn Fn(&Place) -> bool) -> bool {
+    calls_clear_all(body) || passes_by_var(body, is_slot)
+}
+
+/// Whether `body` calls ClearAll, which resets every global of the object.
+fn calls_clear_all(body: &[Stmt]) -> bool {
+    let mut found = false;
+    al_ir::types::for_each_expr_post(body, &mut |e| {
+        found |= matches!(e, Expr::Builtin { id, .. } if *id == al_builtins::builtin_id::ids::SYSTEM_CLEARALL_1);
     });
     found
 }

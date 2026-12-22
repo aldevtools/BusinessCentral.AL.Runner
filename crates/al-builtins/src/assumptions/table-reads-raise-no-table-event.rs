@@ -5,10 +5,7 @@ TableReadsRaiseNoTableEvent => {
     probe: "Written: corpus PR 1431 (open), measured locally on the first two of the three majors; its corpus CI passed these tests on all three majors: tests/al-language/record/table-events-reads/TiReadEventTests.al (:47-92, :95-113 and :116-169 reads raise no table event; :204-258 writes raise their pairs) and TiCompanyReadEventTests.al (:26-70 Company reads raise no table event; :74-111 Validate and writes to a temporary Company raise their pairs).",
     awaiting: Awaiting {
         issues: &[8238],
-        files: &[
-            "tests/al-language/record/table-events-reads/TiReadEventTests.al",
-            "tests/al-language/record/table-events-reads/TiCompanyReadEventTests.al",
-        ],
+        cases: &[r#"corpus-pr1431:"LT TI Read Events""#, r#"corpus-pr1431:"LT TI Company Read Events""#],
         since: "2026-11-18",
     },
 }

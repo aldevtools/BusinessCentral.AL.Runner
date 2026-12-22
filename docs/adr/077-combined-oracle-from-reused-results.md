@@ -4,6 +4,13 @@
 - Amended by [ADR-078](078-latest-released-minor-as-oracle.md) (2026-11-23): the corpus pins one build per oracle leg (27.5, 28.5, 29.1), not 29.0
   only, and the results manifest records the preprocessor symbols of each version and the list of released minors
   (`versions.<v>.preprocessor_symbols`, top-level `released_minors`; checked by `tools/corpus_bump_symbols.py`).
+- Amended 2026-12-02 (owner decision "Cron plus a run per bump"; corpus PR 1828 "CI: test master four times a day,
+  not on every push"): corpus master no longer runs on push. A "nightly" in decisions 5 and 6 is a full master run: a
+  scheduled run, or a `workflow_dispatch` on master without inputs, which the orchestrator starts when it prepares a bump
+  and master's head has no green full run (`tools/corpus_bump_bot.sh find` prints the command; agents never start
+  one). Both write the manifest and the comparison and are bumped alike (`FULL_EVENTS` in
+  `tools/corpus_bump_provenance.py`). Decision 5 passes over a cancelled scheduled run or a dispatched run that has no
+  results manifest: it compared nothing. Decision 6 still reads scheduled runs only.
 - Date: 2026-11-17
 - Amends: [ADR-007](007-oracle-and-ratchet.md), the oracle source and its amendment of 2026-11-05 (`--from-pr`).
 

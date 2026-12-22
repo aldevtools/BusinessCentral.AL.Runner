@@ -1,0 +1,3 @@
+{ "id": "10179d00-0000-4000-8000-0000000000a2", "name": "NR1 Uncompiled Dep Tables", "publisher": "Neighbor 10179", "version": "1.0.0.0",
+  "platform": "27.0.0.0", "runtime": "16.0", "idRanges": [ { "from": 50420, "to": 50429 } ],
+  "dependencies": [ { "id": "10179d00-0000-4000-8000-0000000000d0", "name": "NR1 Dep Tables", "publisher": "Neighbor 10179", "version": "1.0.0.0" } ] }

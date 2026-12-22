@@ -53,7 +53,7 @@ fn passes(tests: &str) {
     }
 }
 
-// AiListOrderTests.al:233 Keep_Plain: two reads of the row before the action (one is the GoToKey's), the rows from it on, the way
+// corpus:"LT AI List Update Order"/Keep_Plain Keep_Plain: two reads of the row before the action (one is the GoToKey's), the rows from it on, the way
 // back, and nothing more without OnAfterGetCurrRecord.
 #[test]
 fn update_on_a_plain_list_without_current_record_trigger_after_goto_key() {
@@ -67,7 +67,7 @@ fn update_on_a_plain_list_without_current_record_trigger_after_goto_key() {
     );
 }
 
-// AiListOrderTests.al:335 DropCurrent_RowsAfter_Plain and :369 DropCurrent_RowsAfter_PlainCurr: the filter leaves the row, the list
+// corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_Plain DropCurrent_RowsAfter_Plain and corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_PlainCurr DropCurrent_RowsAfter_PlainCurr: the filter leaves the row, the list
 // settles on the next row of the view, and First stays on it.
 #[test]
 fn update_after_the_filter_left_the_row_settles_on_the_next_row() {
@@ -87,7 +87,7 @@ fn update_after_the_filter_left_the_row_settles_on_the_next_row() {
     );
 }
 
-// AiListOrderTests.al:174 Same_Nav_OnOpenRow: right after CurrPage.Update on a list with OnFindRecord and OnNextRecord, First on the
+// corpus:"LT AI List Update Order"/Same_Nav_OnOpenRow Same_Nav_OnOpenRow: right after CurrPage.Update on a list with OnFindRecord and OnNextRecord, First on the
 // first row reads nothing (a field read between them is allowed). Other shapes keep the
 // earlier rules.
 #[test]
@@ -101,10 +101,10 @@ fn first_on_the_first_row_of_a_find_and_next_list_reads_nothing_only_after_updat
     );
 }
 
-// AiListOrderTests.al:39, :233 and QgGoToKeyNextCall.al: after a GoToKey that moved a list without OnAfterGetCurrRecord, an action,
+// corpus:"LT AI List Update Order"/Keep_Nav, corpus:"LT AI List Update Order"/Keep_Plain and corpus:"LT QG GoToKey Next Call": after a GoToKey that moved a list without OnAfterGetCurrRecord, an action,
 // a Value read, SetValue, Previous and a RunObject action are pinned (al-vm tests/pages_ui/goto_next_call.rs); Next, GoToKey, First
-// and Last read only what they read (AiListOrderTests.al:1012-1021, TestPageRuntimeContracts.al:342-357). Any other call next, an
-// action after a property read other than those testpage/WdGoToKeyTypedReads.al pins (ShowMandatory here), and Close right after
+// and Last read only what they read (corpus:"LT AI List Paging Order"/Paging_GoToKeyThenWalk_Nav, corpus:"Probe TestPage Contracts"/TestPage_List_Window_IsRepopulatedAroundAGoToKeyOutsideIt). Any other call next, an
+// action after a property read other than those corpus:"LT WD GoToKey Typed Reads" pins (ShowMandatory here), and Close right after
 // such a Previous are not pinned: refused.
 #[test]
 fn goto_key_on_a_list_without_current_record_trigger_then_another_call_is_refused() {

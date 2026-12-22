@@ -9,6 +9,7 @@
 mod blob_stream;
 mod blob_stream_position;
 pub mod compression;
+mod datetime_text;
 mod drawing;
 mod exception_frames;
 mod generic_dictionary;
@@ -19,11 +20,14 @@ pub(crate) mod instream_arg;
 mod invoke_exception;
 mod last_error;
 mod not_created;
+mod null_value_type;
+mod one_accessor;
 mod pinned_exceptions;
 pub mod policy;
 mod pure;
 use pure::CONSTRUCT;
 mod business_chart_data;
+mod image_handler;
 mod key_vault;
 mod query_metadata;
 pub mod registry;
@@ -33,6 +37,8 @@ mod server_helpers;
 mod staged_dir;
 mod system_environment;
 mod xml_errors;
+mod zip_blob_writes;
+pub(crate) use zip_blob_writes::{note_element_stream, unstamp_out_stream};
 mod zip_entry_streams;
 mod zone_rules;
 
@@ -95,6 +101,67 @@ const _: fn() = || {
     assert_send_sync::<DotNetConfig>();
 };
 
+/// The AL stream behind a host write bridge, and its Blob's [`al_builtins::stream::BlobBuf::content_edits`] when the bridge was made
+/// or a reply last wrote into it: an AL write, `Clear`, `CreateOutStream` or `Import` of the Blob since then changes the count.
+/// `fresh`: the bridge started with the bytes of a Blob `CreateOutStream` made the stream on (`zip_blob_writes`);
+/// `origin_empty`: the Blob held no bytes when the bridge was made; `temp_record`: `CreateOutStream` opened the stream on a
+/// Blob field of a temporary record (`zip_blob_writes::opened_on_temp_record`); `of_no_row`: no read or Insert gave the
+/// record the Blob, when the bridge was made (`zip_blob_writes::of_no_row`; a later Clear in place resets those flags);
+/// `update4_utf8`: the bridge is argument 0 of `ZipArchive(OutStream, Update, false, Encoding.UTF8)`
+/// (`zip_blob_writes::fresh_update_ctor`); `opened_at`: the stamp of the AL OutStream it was made from (which
+/// `Blob.CreateOutStream` made it, `LibraryValue::OutStream`), and `cell` that stream, whose stamp a copy made later drops
+/// (`zip_blob_writes::still_stamped`). Weak: the bridge must not count as a holder of the stream.
+struct Bridge {
+    blob: BlobRef,
+    edits: u32,
+    fresh: bool,
+    origin_empty: bool,
+    temp_record: bool,
+    of_no_row: bool,
+    update4_utf8: bool,
+    opened_at: Option<u32>,
+    cell: std::rc::Weak<RefCell<LibraryValue>>,
+}
+
+impl Bridge {
+    fn new(out: &BookOut, fresh: bool, update4_utf8: bool) -> Self {
+        let BookOut {
+            blob,
+            temp_record,
+            opened_at,
+            cell,
+            ..
+        } = out;
+        Bridge {
+            blob: blob.clone(),
+            edits: blob.borrow().content_edits,
+            fresh,
+            origin_empty: blob.borrow().bytes.is_empty(),
+            temp_record: *temp_record,
+            of_no_row: zip_blob_writes::of_no_row(&blob.borrow()),
+            update4_utf8,
+            opened_at: *opened_at,
+            cell: Rc::downgrade(cell),
+        }
+    }
+
+    /// Bytes .NET appended through the bridge, written into the Blob. The stamp follows them only when AL did not change the
+    /// Blob since the bridge took it: else a later rewrite would see the AL change as the bridge's own (al-runner issue 9291).
+    fn append(&mut self, bytes: &[u8]) {
+        let unchanged = self.blob.borrow().content_edits == self.edits;
+        al_builtins::stream::write_bytes(&self.blob, bytes);
+        if unchanged {
+            self.edits = self.blob.borrow().content_edits;
+        }
+    }
+
+    /// The whole content .NET rewrote, as the Blob's bytes; the caller checked that the Blob still held the bridge's bytes.
+    fn replace(&mut self, bytes: &[u8]) {
+        al_builtins::stream::replace_bytes(&self.blob, bytes);
+        self.edits = self.blob.borrow().content_edits;
+    }
+}
+
 /// A session's .NET side: the host session (opened at the first call that reaches the host),
 /// the queue of dropped handles, and the AL streams behind the host's write bridges.
 #[derive(Default)]
@@ -103,7 +170,11 @@ pub struct DotNetState {
     release: Rc<RefCell<Vec<DotNetHandle>>>,
     /// `availability()` of the host, asked once per session.
     available: Option<Result<(), String>>,
-    bridges: HashMap<u64, BlobRef>,
+    bridges: HashMap<u64, Bridge>,
+    /// The newest .NET write through a bridge, per Blob (`zip_blob_writes`, keyed by `zip_blob_writes::blob_key`).
+    net_writes: HashMap<usize, zip_blob_writes::NetWrite>,
+    /// The OutStreams read from an array element (`zip_blob_writes::note_element_stream`).
+    element_streams: zip_blob_writes::ElementStreams,
     /// ADR-056: the workbook writers `WorkbookWriter.Create(fileName)` made, by handle: the file and the AL stream the writer
     /// writes into instead. `Close` makes the bytes the file.
     open_workbooks: HashMap<DotNetHandle, (String, BlobRef)>,
@@ -122,6 +193,9 @@ pub struct DotNetState {
     entry_streams: std::collections::HashSet<DotNetHandle>,
     /// `DotNetSite::result_ty` of the call `dotnet_apply` is about to make (taken at its start).
     pub(crate) result_ty: Option<usize>,
+    /// Bit `i` set: argument `i` of the call `dotnet_apply` is about to make is a DateTime parameter (`zone_rules.rs`
+    /// `al_datetime_args`; taken at its start).
+    pub(crate) al_datetime_args: u64,
     /// The last .NET result was a null `string` (ADR-024). Set by the reply of a host call and
     /// cleared at the start of every `DotNet` member, so a settle step that runs right after
     /// the member reads the declared type of the null it got.
@@ -129,6 +203,17 @@ pub struct DotNetState {
     /// The generator behind `PasswordGenerator.GeneratePassword` (`server_helpers`), with the clock key of the test method
     /// it was seeded for: each test method starts its own sequence, apart from AL's `Random`.
     pub(crate) password_rng: Option<(u64, al_host::random::NetRandom)>,
+    /// The calls of AL code that reached the host, other than the members that touch no lasting resource
+    /// ([`member_kept_at_stop`], ADR-079 amendment 1): what such a call did to the host's own
+    /// state, its statics included, is not seen. Counted at the one member path (`dotnet_apply`). The other host paths
+    /// are not counted, each because it acts on an instance that dies with the code that made it, or only reads: the
+    /// runner's own fixed-member calls (GetType, Convert, MemoryStream, `Regex.Split`, formatting), `foreach`
+    /// enumeration (`host_call`: GetEnumerator, MoveNext, Current on the enumerated instance), CopyStream to and from a
+    /// .NET stream (`copy_stream_with_dotnet`: write into and read from the stream instance), the Dispose of a temporary
+    /// entry stream (`zip_entry_streams.rs` `close_entry_stream`), `host_static_call` (a registry member that builds a
+    /// value, such as `NavTenantSettingsHelper.GetPlatformVersion`), and `DateTimeOffset.Now|UtcNow` (a constructor
+    /// from the host clock). A new host path is decided here.
+    host_calls: u64,
 }
 
 impl DotNetState {
@@ -140,6 +225,8 @@ impl DotNetState {
             release,
             available,
             bridges,
+            net_writes,
+            element_streams,
             open_workbooks,
             closed_workbooks,
             worksheets,
@@ -148,13 +235,18 @@ impl DotNetState {
             cleared,
             entry_streams,
             result_ty,
+            al_datetime_args,
             null_string,
             password_rng,
+            host_calls,
         } = self;
         session.is_none()
             && release.borrow().is_empty()
             && available.is_none()
             && bridges.is_empty()
+            && net_writes.is_empty()
+            // A list of gone cells answers as an empty one.
+            && element_streams.all_gone()
             && open_workbooks.is_empty()
             && closed_workbooks.is_empty()
             && worksheets.is_empty()
@@ -163,8 +255,69 @@ impl DotNetState {
             && cleared.is_empty()
             && entry_streams.is_empty()
             && result_ty.is_none()
+            && *al_datetime_args == 0
             && !null_string
             && password_rng.is_none()
+            && *host_calls == 0
+    }
+
+    /// Its form for the stop of install code (`stop_left.rs`): what a later call can still reach. A call that reached
+    /// the host counts, so a stop that made one differs. Left out: the host session and its availability (opened and
+    /// asked once, by the first call; nothing AL reads), the handles dropped since the last call (`release`: their
+    /// variables are gone), bridges whose stream every holder dropped, and the three fields one call sets and the next
+    /// takes (`result_ty`, `al_datetime_args`, `null_string`).
+    pub(crate) fn stop_form(&self) -> String {
+        let DotNetState {
+            session: _,
+            release,
+            available: _,
+            bridges,
+            net_writes,
+            element_streams,
+            open_workbooks,
+            closed_workbooks,
+            worksheets,
+            workbook_readers,
+            worksheet_readers,
+            cleared,
+            entry_streams,
+            result_ty: _,
+            al_datetime_args: _,
+            null_string: _,
+            password_rng,
+            host_calls,
+        } = self;
+        let released = release.borrow();
+        let kept = |handles: &mut dyn Iterator<Item = (DotNetHandle, Option<DotNetHandle>)>| {
+            let mut kept: Vec<_> = handles.filter(|(h, _)| !released.contains(h)).collect();
+            kept.sort_unstable();
+            kept
+        };
+        // Bridge ids are not handles: only the bridge's stream decides whether code still reaches it.
+        let mut live_bridges: Vec<_> = (bridges.iter().filter(|(_, b)| b.cell.strong_count() > 0))
+            .map(|(id, _)| id)
+            .collect();
+        live_bridges.sort_unstable();
+        let mut written: Vec<_> = net_writes.keys().collect();
+        written.sort_unstable();
+        let sets = [
+            kept(&mut open_workbooks.keys().map(|h| (*h, None))),
+            kept(&mut closed_workbooks.iter().map(|h| (*h, None))),
+            kept(&mut worksheets.iter().map(|(h, w)| (*h, Some(*w)))),
+            kept(&mut workbook_readers.iter().map(|h| (*h, None))),
+            kept(&mut worksheet_readers.iter().map(|(h, w)| (*h, Some(*w)))),
+            kept(&mut cleared.iter().map(|h| (*h, None))),
+            kept(&mut entry_streams.iter().map(|h| (*h, None))),
+        ];
+        let content = crate::state_render::content;
+        format!(
+            "{host_calls} {} {} {} {} {}",
+            content(&live_bridges),
+            content(&written),
+            element_streams.all_gone(),
+            content(&sets),
+            content(password_rng)
+        )
     }
 
     pub(crate) fn clear_null_string(&mut self) {
@@ -209,7 +362,34 @@ struct StreamBook {
     /// The InStream arguments: argument position, the stream, and where the bytes sent start in it (what .NET reports as
     /// consumed counts from there).
     ins: Vec<(usize, Rc<RefCell<LibraryValue>>, usize)>,
-    outs: Vec<(usize, BlobRef)>,
+    outs: Vec<BookOut>,
+    /// The call may seed a bridge from a fresh `CreateOutStream` (`zip_blob_writes::fresh_update_ctor`), and the arguments it did.
+    fresh_ok: bool,
+    fresh: Vec<usize>,
+    /// The call is `ZipArchive(OutStream, Update, false, Encoding.UTF8)` (`fresh_ok` with four arguments).
+    update4_utf8: bool,
+}
+
+/// An OutStream argument of a call: its position, its Blob, whether the stream was opened on a temporary record, its stamp
+/// and its cell.
+struct BookOut {
+    arg: usize,
+    blob: BlobRef,
+    temp_record: bool,
+    opened_at: Option<u32>,
+    cell: Rc<RefCell<LibraryValue>>,
+}
+
+impl StreamBook {
+    /// The empty book of one call, with `fresh_ok` and `update4_utf8` read from the call (`zip_blob_writes::fresh_update_ctor`).
+    fn for_call(clr_type: &str, construct: bool, values: &[Value]) -> Self {
+        let fresh_ok = zip_blob_writes::fresh_update_ctor(clr_type, construct, values);
+        StreamBook {
+            fresh_ok,
+            update4_utf8: fresh_ok && values.len() == 4,
+            ..StreamBook::default()
+        }
+    }
 }
 
 /// What a `var` parameter gets in place of a `[RunOnClient]` variable (`ir::DotNetOp::ClientNull`).
@@ -307,7 +487,7 @@ impl Session {
                 DotNetKind::Internal { type_name, .. } => Target::Internal(o.clone(), type_name.clone()),
                 // An enum value is boxed for the call, as a primitive is: its members (`Equals`, `ToString`,
                 // the static members of its type) are .NET's
-                // (tests/al-language-onprem-dotnet/dotnet/dotnet-interop/XmlNodeTypeEquals.al, XmlNodeTypeFormat.al).
+                // (corpus:"LT XmlNodeType Equals", corpus:"LT XmlNodeType Format").
                 DotNetKind::Enum {
                     clr_type,
                     name,
@@ -352,6 +532,9 @@ impl Session {
         op: &ir::DotNetOp,
         f: &mut Frame,
     ) -> Result<Value, Signal> {
+        // Both are set for this call only (`exec/run.rs`): taken before any early return, so no later call reads them.
+        let result_ty = self.dotnet.result_ty.take();
+        let al_datetime_args = std::mem::take(&mut self.dotnet.al_datetime_args);
         // `[RunOnClient]` bookkeeping, not a .NET call: it leaves the null-string flag of the value it passes on.
         match op {
             ir::DotNetOp::ClientNull => return Ok(run_on_client_null()),
@@ -372,7 +555,7 @@ impl Session {
             }
         };
         let decl = ty.map(declared);
-        let result_decl = self.dotnet.result_ty.take().map(declared);
+        let result_decl = result_ty.map(declared);
         let (kind, member) = match op {
             ir::DotNetOp::ClientNull | ir::DotNetOp::ClientAssign | ir::DotNetOp::ClientCall(_) => {
                 unreachable!("answered above")
@@ -385,17 +568,13 @@ impl Session {
             ir::DotNetOp::Get(n) => (MemberKind::Get, n.clone()),
             ir::DotNetOp::Set(n) => (MemberKind::Set, n.clone()),
         };
-        // The answers before the target is known touch everything, as every .NET call did before al-runner issue 8954.
-        let early = |s: &Session| s.note_footprint_everything(|| format!("a .NET call ({member})"));
         if is_run_on_client_null(&recv) {
-            early(self);
             return run_on_client_call(kind, &member, decl.as_ref().map(|d| d.name.as_str()), &values);
         }
         if let Value::DotNet(o) = &recv
             && let DotNetKind::Host { handle, .. } = &o.kind
             && self.dotnet.cleared.contains(handle)
         {
-            early(self);
             return unsupported(format!(
                 "DotNet {member}: the object was cleared through another variable; whether that Clear disposed it is not pinned"
             ));
@@ -403,12 +582,9 @@ impl Session {
         if let (Value::Null, Some(d)) = (&recv, &decl)
             && let Some(r) = self.not_created(kind, &member, values.is_empty(), &d.name, f)
         {
-            early(self);
             return r;
         }
-        let target = self
-            .dotnet_target(kind, &recv, decl.as_ref(), &member)
-            .inspect_err(|_| early(self))?;
+        let target = self.dotnet_target(kind, &recv, decl.as_ref(), &member)?;
         let clr_type = match &target {
             Target::Static(d) => d.name.clone(),
             Target::Host(_, t) | Target::Internal(_, t) | Target::Boxed(_, t) => t.clone(),
@@ -418,8 +594,8 @@ impl Session {
         } else {
             format!("{clr_type}.{member}")
         };
-        let footprint_member = (kind != MemberKind::Construct).then_some(member.as_str());
-        self.note_footprint_dotnet(&clr_type, footprint_member, &shown);
+        let stop_member = (kind != MemberKind::Construct).then_some(member.as_str());
+        self.null_value_type_args(kind, &clr_type, &member, &mut values, &places, f)?;
 
         // 1. The registry: a registered type is served here for all its members.
         let engine = self.engine.clone();
@@ -435,12 +611,7 @@ impl Session {
             };
             if let Some(call_ref) = m.call_ref {
                 let result = call_ref(self, this, &mut values)?;
-                for (i, place) in places.iter().enumerate() {
-                    let Some(place) = place else { continue };
-                    let ty = self.place_type(place, f);
-                    let v = fit(values[i].clone(), &ty).map_err(|e| prefix(e, &shown))?;
-                    self.write(place, v, f)?;
-                }
+                self.write_back_registry_args(&places, &values, &shown, f)?;
                 return Ok(result);
             }
             return (m.call)(self, this, &values);
@@ -455,6 +626,10 @@ impl Session {
                     return r;
                 }
             }
+        }
+        // The DateTime conversions whose answer no kind changes while the zone is UTC (`zone_rules.rs`).
+        if let Some(v) = Self::datetime_utc_zone_member(&target, kind, &member, &values) {
+            return Ok(v);
         }
 
         // 1c. A folder AL Runner staged itself for the company build (the DemoTool's resources): Create Getting Started
@@ -476,7 +651,7 @@ impl Session {
         // tests/al-language-onprem/streams/media/MediaFiles.al:776, RJ_MediaSet_ExportFile_ConfigPackageShape, cu 61286); the Linux
         // image listed none (bc-linux issue 181). Windows BC 29.0 lists in name order without case, never in creation order
         // (windows-check-results 2026-10-23 listing order, cu 61287 LO_ListingOrder), pinned on every major since corpus bump 62
-        // (tests/al-language-onprem/streams/media/MediaFiles.al RJ_GetServerDirectoryFilesList_ListingOrder). The join with `/` differs
+        // (corpus:"LT S Media Files" RJ_GetServerDirectoryFilesList_ListingOrder). The join with `/` differs
         // from BC's backslash (see the assumption), so the listing still marks it. An empty folder is refused (not measured).
         if let (Target::Static(d), MemberKind::Call, [Value::Text(p) | Value::Code(p)]) =
             (&target, kind, values.as_slice())
@@ -505,7 +680,7 @@ impl Session {
             return r;
         }
         // XmlDocument.Save of a file there: .NET saves into an AL stream, and the bytes become the file
-        // (QxDotNetDemoShapes.al:370-377: what Save writes; Config. XML Exchange.ExportPackageXML).
+        // (corpus:"LT QX DotNet Demo Shapes"/RD_ServerTempFileName_XmlSave_Compress: what Save writes; Config. XML Exchange.ExportPackageXML).
         let mut save_to = None;
         let mut open_workbook = None;
         if let (Target::Host(..), MemberKind::Call, [Value::Text(p) | Value::Code(p)]) =
@@ -516,7 +691,7 @@ impl Session {
         {
             let blob = al_builtins::stream::new_blob();
             save_to = Some((p.to_string(), blob.clone()));
-            let out = LibraryValue::OutStream(blob, al_builtins::stream::Encoding::default(), None);
+            let out = LibraryValue::out_stream(blob, al_builtins::stream::Encoding::default());
             let out = std::rc::Rc::new(std::cell::RefCell::new(out));
             values[0] = Value::Library(al_builtins::library_kind::LibraryKind::OutStream, out);
         }
@@ -547,13 +722,18 @@ impl Session {
         }
 
         // Marshal before the session is borrowed.
-        let mut book = StreamBook::default();
+        let mut book = StreamBook::for_call(&clr_type, kind == MemberKind::Construct, &values);
         let mut wire = Vec::with_capacity(values.len());
         for (i, v) in values.iter().enumerate() {
             wire.push(DotNetArg {
                 value: self.value_to_wire(v, i, &mut book).map_err(|e| prefix(e, &shown))?,
                 by_ref: places[i].is_some(),
             });
+        }
+        if let Err(why) = Self::datetime_kind_member(&target, &member, &values)
+            .and_then(|()| self.zone_datetime_kind(&target, &clr_type, &member, &values, al_datetime_args, &mut wire))
+        {
+            return unsupported(format!("DotNet {shown}: {why}"));
         }
         self.dotnet_ready(
             &clr_type,
@@ -563,8 +743,13 @@ impl Session {
                 &member
             },
         )?;
+        if !member_kept_at_stop(&clr_type, stop_member, values.len()) {
+            self.dotnet.host_calls += 1;
+        }
+        let walk = one_accessor::permitted(&clr_type, decl.as_ref().map(|d| d.name.as_str()), &member);
         let dn = &mut self.dotnet;
         let session = dn.session.as_mut().expect("opened by dotnet_ready");
+        session.permit_walk(walk);
         let reply = match (kind, &target) {
             (MemberKind::Construct, Target::Static(d)) => session.construct(d, wire),
             (MemberKind::Set, _) => {
@@ -591,7 +776,9 @@ impl Session {
         };
         match reply {
             Ok(r) => {
+                one_accessor::gate(r.streams.walked, walk, &shown)?;
                 let v = self.apply_reply(r, &book, &places, &shown, f)?;
+                let v = self.datetime_reply_text(&target, kind, &member, &values, v);
                 if let Err(why) = self.workbook_effects(&target, &member, open_workbook, &v) {
                     return unsupported(format!("DotNet {shown}: {why} (ADR-056)"));
                 }
@@ -601,12 +788,7 @@ impl Session {
                     // A document holding content carried unread (owner decision 2026-10-23 "Carry bytes unread": the
                     // DemoTool's RapidStart package with a re-encoded or re-zipped media) is saved as a marked file.
                     let wrote = if self.company_build && holds_carried_text(&bytes) {
-                        self.host.files.write(&path, &[]).map(|()| {
-                            self.render_pending_files.insert(
-                                crate::ctx::pending_key(&path),
-                                al_builtins::stream::PACKAGE_CARRIED.into(),
-                            );
-                        })
+                        al_builtins::native::Ctx::fs_write_unproduced(self, &path, al_builtins::stream::PACKAGE_CARRIED)
                     } else {
                         self.render_pending_files.remove(&crate::ctx::pending_key(&path));
                         self.host.files.write(&path, &bytes)
@@ -619,6 +801,7 @@ impl Session {
             }
             Err(DotNetFailure::Refused(why)) => unsupported(format!("DotNet {shown}: {why}")),
             Err(DotNetFailure::Exception(e)) => {
+                one_accessor::gate(e.walked, walk, &shown)?;
                 pinned_exceptions::signal(
                     kind,
                     matches!(target, Target::Static(_)),
@@ -677,7 +860,10 @@ impl Session {
                     _ => return None,
                 };
                 match fs.remove_dir(&path, recursive) {
-                    Ok(()) => Some(Ok(Value::Null)),
+                    Ok(()) => {
+                        self.placeholder_files.removed_dir(&path);
+                        Some(Ok(Value::Null))
+                    }
                     Err(why) => refused(why),
                 }
             }
@@ -685,6 +871,7 @@ impl Session {
             // Deleting a file that is not there is not pinned.
             ("system.io.file", "delete", []) => {
                 if fs.remove(&path) {
+                    self.placeholder_files.written(&path);
                     Some(Ok(Value::Null))
                 } else {
                     refused("the file does not exist (what .NET does then is not pinned)".into())
@@ -731,7 +918,7 @@ impl Session {
             let blob = al_builtins::stream::new_blob();
             *(if create_book { open_workbook } else { save_to }) = Some((path.to_string(), blob.clone()));
             values[0] = lib(
-                LibraryValue::OutStream(blob, al_builtins::stream::Encoding::default(), None),
+                LibraryValue::out_stream(blob, al_builtins::stream::Encoding::default()),
                 al_builtins::library_kind::LibraryKind::OutStream,
             );
             return Ok(());
@@ -804,7 +991,8 @@ impl Session {
             && let Some((path, blob)) = self.dotnet.open_workbooks.remove(h)
         {
             let bytes = blob.borrow().bytes.clone();
-            al_builtins::native::Ctx::fs_write(self, &path, &bytes)?;
+            // .NET wrote the bytes, not AL code: the file is not the session's own (`placeholder_files.rs`).
+            al_builtins::native::Ctx::fs_write_moved(self, None, &path, &bytes)?;
             self.dotnet.closed_workbooks.insert(*h);
         }
         Ok(())
@@ -851,7 +1039,7 @@ impl Session {
     }
 
     /// ADR-056: a static System.IO.File or System.IO.Directory call (`ty` and `member` in lower case) answered by the
-    /// session's in-memory file system. Only the members the corpus pins on real BC (QxDotNetDemoShapes.al:279-357) are
+    /// session's in-memory file system. Only the members the corpus pins on real BC (corpus:"LT QX DotNet Demo Shapes"/RD_DirectoryExists_Static, corpus:"LT QX DotNet Demo Shapes"/RD_FileManagement_ServerFolderOperations) are
     /// served; every other member is refused and never reaches .NET, which would touch the real disk.
     fn in_memory_call(
         &mut self,
@@ -868,8 +1056,8 @@ impl Session {
             ));
         }
         match (ty, member, rest) {
-            // A path never written does not exist (owner decision 2026-10-29); after a delete No (QxDotNetDemoShapes.al:328,
-            // :334). Yes for a file the run wrote is the assumption.
+            // A path never written does not exist (owner decision 2026-10-29); after a delete No (corpus:"LT QX DotNet Demo Shapes"/RD_FileManagement_ServerFolderOperations,
+            // corpus:"LT QX DotNet Demo Shapes"/RD_FileManagement_ServerFolderOperations). Yes for a file the run wrote is the assumption.
             ("system.io.file", "exists", []) => {
                 let found = al_builtins::native::Ctx::fs_exists(self, path)?;
                 if found {
@@ -879,14 +1067,15 @@ impl Session {
                 }
                 Ok(Value::Boolean(found))
             }
-            // File Management.DeleteServerFile deletes a file it found (QxDotNetDemoShapes.al:326-328). Deleting a file that
+            // File Management.DeleteServerFile deletes a file it found (corpus:"LT QX DotNet Demo Shapes"/RD_FileManagement_ServerFolderOperations). Deleting a file that
             // is not there is not pinned. A file that holds a placeholder report output: `dotnet_delete_placeholder_file`
-            // (the server file round trip of HtmlServerFileRoundTrip.al:149 with :186-187).
+            // (the server file round trip of corpus:"LT HSF Round Trip"/DeleteFacts with corpus:"LT HSF Round Trip"/HSF_Html_TempBlobToServerFile_RoundTrip).
             ("system.io.file", "delete", []) => {
                 if !self.dotnet_delete_placeholder_file(path)? {
                     self.refuse_pending_file(path)?;
                 }
                 if self.host.files.remove(path) {
+                    self.placeholder_files.written(path);
                     Ok(Value::Null)
                 } else {
                     refused("the file does not exist (what .NET does then is not pinned)")
@@ -901,7 +1090,10 @@ impl Session {
             ("system.io.directory", "delete", [] | [Value::Boolean(_)]) => {
                 let recursive = matches!(rest, [Value::Boolean(true)]);
                 match self.host.files.remove_dir(path, recursive) {
-                    Ok(()) => Ok(Value::Null),
+                    Ok(()) => {
+                        self.placeholder_files.removed_dir(path);
+                        Ok(Value::Null)
+                    }
                     Err(why) => refused(&why),
                 }
             }
@@ -1022,7 +1214,7 @@ impl Session {
         let current = self
             .host_get(en_handle, "Current", &en_type, f)
             .map_err(|e| e.signal(&en_type, "Current"))?;
-        // TestDotNetValueKindsContracts.al:299-329 (Foreach_Failures_HaveTheirTextsAndCodes): BC 28 and later read the element
+        // corpus:"Test DotNet Value Kinds"/Foreach_Failures_HaveTheirTextsAndCodes (Foreach_Failures_HaveTheirTextsAndCodes): BC 28 and later read the element
         // by Evaluate; a Date over a text there has a text the corpus pins only by its start, and is refused.
         let bc28 = self.engine.target.as_ref().map_or(29, |t| t.bc.major) >= 28;
         let item = match self.dotnet_coerce(current.clone(), &var_ty) {
@@ -1140,7 +1332,7 @@ impl Session {
     /// bytes go through the host: the sidecar cannot see Rust memory.
     ///
     /// - AL `InStream` into a .NET stream: all the unread bytes; the AL position goes to the end
-    ///   (tests/al-language-onprem-dotnet/TestDotNetValueKindsContracts.al, codeunit 61400,
+    ///   (corpus:"Test DotNet Value Kinds", codeunit 61400,
     ///   `CopyStream_WithAMemoryStream`, with the same codeunit pinning the .NET position at the end
     ///   and a stream read by one byte copying the remaining 10). A byte count is not pinned for
     ///   this direction.
@@ -1177,8 +1369,11 @@ impl Session {
                 if let Err(why) = engine.dotnet.policy.check(None, &clr_type, Access::Member("Write")) {
                     return unsupported(format!("DotNet {clr_type}: {why}"));
                 }
-                let bytes = match &*h.borrow() {
-                    LibraryValue::InStream(st) => st.rest(),
+                let bytes = match &mut *h.borrow_mut() {
+                    LibraryValue::InStream(st) => {
+                        al_builtins::stream_live_view::follow_for_read(st)?;
+                        st.rest()
+                    }
                     other => return unsupported(format!("CopyStream from {} into a DotNet stream", other.describe())),
                 };
                 self.dotnet_ready(&clr_type, "Write")?;
@@ -1222,7 +1417,7 @@ impl Session {
             DotNetKind::Internal { type_name, .. } if type_name == al_builtins::dotnet_sigs::NULL_EXCEPTION => {
                 Ok("null".into())
             }
-            // A last-error exception: Format is ToString (GetLastErrorObject.al:85).
+            // A last-error exception: Format is ToString (corpus:"LT LEO Tests"/Describe).
             DotNetKind::Internal { type_name, .. } if last_error::is_exception(type_name) => {
                 last_error::exception_text(self, o)
             }
@@ -1285,7 +1480,7 @@ impl Session {
         match d.name.as_str() {
             "System.DateTime" if is("Now") || is("UtcNow") => Some(Ok(Value::DateTime(ticks() / TICKS_PER_MS + 1))),
             // `Guid.NewGuid()` is the host's fresh Guid, the one `CreateGuid` gives, so a run stays repeatable. The corpus pins
-            // that the result is a System.Guid (tests/al-language-onprem-dotnet/dotnet/dotnet-interop/DotNetTypeOfDotNet.al:`TryGuid`),
+            // that the result is a System.Guid (corpus:"LT DotNetType OfDotNet":`TryGuid`),
             // not that it differs from the next one; a version 4 Guid does.
             "System.Guid" if is("NewGuid") => Some(Ok(Value::Guid(self.fresh_guid()))),
             "System.DateTime" if is("Today") => {
@@ -1372,18 +1567,41 @@ impl Session {
     /// What a reply says .NET did to the AL streams behind its bridges, applied to their Blobs: the bytes it wrote come back
     /// (the bridges of al-runner issue 6317), and a Blob whose handed-back bytes it wrote over is marked
     /// (`DOTNET_BRIDGE_OVERWRITTEN`). Every call that can write through a bridge applies its reply here.
-    fn apply_stream_effects(&self, streams: &al_host::dotnet::StreamEffects, shown: &str) -> Result<(), Signal> {
+    fn apply_stream_effects(&mut self, streams: &al_host::dotnet::StreamEffects, shown: &str) -> Result<(), Signal> {
         for (id, bytes) in &streams.written {
-            match self.dotnet.bridges.get(id) {
-                Some(blob) => al_builtins::stream::write_bytes(blob, bytes),
-                None => return unsupported(format!("DotNet {shown}: bytes for an unknown stream bridge {id}")),
+            let Some(bridge) = self.dotnet.bridges.get_mut(id) else {
+                return unsupported(format!("DotNet {shown}: bytes for an unknown stream bridge {id}"));
+            };
+            let write = zip_blob_writes::NetWrite::before(bridge, false);
+            bridge.append(bytes);
+            self.note_net_write(write);
+        }
+        // Which rewrite the Blob takes, and which keeps main's answer: `zip_blob_writes`.
+        for (id, before, bytes, kind) in &streams.replaced {
+            let Some(bridge) = self.dotnet.bridges.get(id) else {
+                return unsupported(format!("DotNet {shown}: an unknown stream bridge {id}"));
+            };
+            let blob = bridge.blob.clone();
+            match self.rewrite_verdict(bridge, *before, *kind) {
+                verdict @ (zip_blob_writes::Verdict::Replace | zip_blob_writes::Verdict::ReplaceAssumed) => {
+                    let write = zip_blob_writes::NetWrite::before(bridge, true);
+                    if let Some(bridge) = self.dotnet.bridges.get_mut(id) {
+                        bridge.replace(bytes);
+                    }
+                    blob.borrow_mut().dotnet_rewritten = verdict == zip_blob_writes::Verdict::ReplaceAssumed;
+                    self.note_net_write(write);
+                }
+                zip_blob_writes::Verdict::Mark => mark_overwritten(&blob),
+                zip_blob_writes::Verdict::Refuse => {
+                    return unsupported(format!(
+                        "DotNet {shown}: a .NET rewrite of an OutStream AL wrote into since the call before (not pinned)"
+                    ));
+                }
             }
         }
         for id in &streams.overwritten {
             match self.dotnet.bridges.get(id) {
-                Some(blob) => {
-                    blob.borrow_mut().render_pending = Some(al_builtins::stream::DOTNET_BRIDGE_OVERWRITTEN.into())
-                }
+                Some(bridge) => mark_overwritten(&bridge.blob),
                 None => return unsupported(format!("DotNet {shown}: an unknown stream bridge {id}")),
             }
         }
@@ -1410,8 +1628,11 @@ impl Session {
             }
         }
         for (idx, id) in &reply.streams.bridges {
-            if let Some((_, blob)) = book.outs.iter().find(|(i, _)| i == idx) {
-                self.dotnet.bridges.insert(*id, blob.clone());
+            if let Some(out) = book.outs.iter().find(|o| o.arg == *idx) {
+                self.dotnet.bridges.insert(
+                    *id,
+                    Bridge::new(out, book.fresh.contains(idx), book.update4_utf8 && *idx == 0),
+                );
             }
         }
         self.apply_stream_effects(&reply.streams, shown)?;
@@ -1422,9 +1643,29 @@ impl Session {
             let v = self.wire_to_value(v).map_err(|e| prefix(e, shown))?;
             let ty = self.place_type(place, f);
             let v = fit(v, &ty).map_err(|e| prefix(e, shown))?;
+            self.note_by_ref_write(place, f)?;
             self.write(place, v, f)?;
         }
         Ok(value)
+    }
+
+    /// Writes the `var` arguments of a registry member back to their places, after noting each
+    /// write for the xRec routes gate (`note_by_ref_write`, issue 9161).
+    fn write_back_registry_args(
+        &mut self,
+        places: &[Option<ir::Place>],
+        values: &[Value],
+        shown: &str,
+        f: &mut Frame,
+    ) -> Result<(), Signal> {
+        for (i, place) in places.iter().enumerate() {
+            let Some(place) = place else { continue };
+            let ty = self.place_type(place, f);
+            let v = fit(values[i].clone(), &ty).map_err(|e| prefix(e, shown))?;
+            self.note_by_ref_write(place, f)?;
+            self.write(place, v, f)?;
+        }
+        Ok(())
     }
 
     /// An AL value as a wire value (ADR-014 section 4).
@@ -1439,7 +1680,8 @@ impl Session {
             Value::Decimal(d) => DotNetValue::Decimal(d.to_string()),
             Value::Text(s) | Value::Code(s) => DotNetValue::Str(s.to_string()),
             // A Date or DateTime is a .NET DateTime of unspecified kind, with no time zone shift;
-            // the kind and zone rule is a probe (docs/probes-needed.md).
+            // the kind and zone rule is a probe (docs/probes-needed.md). `zone_rules.rs` `zone_datetime_kind` gives the
+            // TimeZoneInfo members that read the kind their own rule.
             Value::Date(0, _) | Value::DateTime(0) => {
                 return unsupported("an undefined Date or DateTime passed to .NET (what BC sends is not pinned)");
             }
@@ -1451,6 +1693,11 @@ impl Session {
             Value::Guid(g) => DotNetValue::Guid(*g),
             // A .NET enum parameter takes the ordinal; the host converts to the parameter's enum.
             Value::Option(o, _) => DotNetValue::Int32(*o),
+            // A Variant holding a captioned Option field goes as main's Option (al-builtins `conv::option_field_variant`).
+            Value::CaptionedOption(_) => {
+                let held = al_builtins::conv::option_field_variant::read(v.clone(), false);
+                return self.value_to_wire(&held, arg, book);
+            }
             Value::Enum(_, o) => DotNetValue::Int32(*o),
             Value::DotNet(o) => match &o.kind {
                 DotNetKind::Host { handle, clr_type } => DotNetValue::Handle {
@@ -1485,21 +1732,32 @@ impl Session {
                         at: st.pos.min(st.len()),
                     }
                 }
-                LibraryValue::OutStream(blob, ..) => {
-                    // A Blob whose handed-back bytes .NET wrote over holds bytes that are not known (al-runner issue 7947), and BC
-                    // hands .NET that Blob's own stream: refused.
-                    if blob.borrow().render_pending.as_deref() == Some(al_builtins::stream::DOTNET_BRIDGE_OVERWRITTEN) {
+                LibraryValue::OutStream(blob, _, open, opened_at, _) => {
+                    // A Blob whose handed-back bytes .NET wrote over holds bytes that are not known (al-runner issue 7947),
+                    // and BC hands .NET that Blob's own stream: refused. So is one whose bytes a served .NET rewrite made:
+                    // the AL position after it is not measured (`BlobBuf::dotnet_rewritten`).
+                    let buf = blob.borrow();
+                    if buf.render_pending.as_deref() == Some(al_builtins::stream::DOTNET_BRIDGE_OVERWRITTEN)
+                        || buf.dotnet_rewritten
+                    {
                         return unsupported(
                             "an OutStream of a Blob whose bytes a DotNet call wrote over, handed to .NET",
                         );
                     }
-                    book.outs.push((arg, blob.clone()));
+                    let opened_at = zip_blob_writes::stamp_of(&self.dotnet, h, *opened_at);
+                    book.outs.push(BookOut {
+                        arg,
+                        blob: blob.clone(),
+                        temp_record: zip_blob_writes::opened_on_temp_record(open.as_deref()),
+                        opened_at,
+                        cell: h.clone(),
+                    });
                     // BC hands .NET the Blob's own stream: a ZipArchive in Read mode over an OutStream AL copied a zip into reads
-                    // that zip (corpus tests/al-language-onprem-dotnet/dotnet/dotnet/WdZipArchiveOverOutStream.al:77-96
+                    // that zip (corpus:"LT WD Zip Over OutStream"/WD_Zip_ReadThroughAnOutStream
                     // WD_Zip_ReadThroughAnOutStream, al-runner issue 6317). The bridge starts with the bytes when the stream
                     // stands at their end; a write over them is refused by the host. A stream standing elsewhere keeps the
-                    // empty bridge whose bytes land at the AL position (the earlier behavior).
-                    let buf = blob.borrow();
+                    // empty bridge whose bytes land at the AL position (the earlier behavior), except the stream of the
+                    // newest CreateOutStream handed to a ZipArchive in Update mode (`zip_blob_writes`).
                     let at_end = buf.loaded
                         && !buf.first_write_truncates
                         && buf.render_pending.is_none()
@@ -1508,6 +1766,10 @@ impl Session {
                         && buf.write_pos == buf.bytes.len();
                     if at_end {
                         DotNetValue::OutStreamWith(buf.bytes.clone())
+                    } else if book.fresh_ok && arg == 0 && zip_blob_writes::fresh_update_seed(&buf, opened_at) {
+                        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ZipBlobWrites);
+                        book.fresh.push(arg);
+                        DotNetValue::OutStreamFresh(buf.bytes.clone())
                     } else {
                         DotNetValue::OutStream
                     }
@@ -1538,6 +1800,7 @@ impl Session {
             },
             DotNetValue::Str(s) => Value::Text(s.into()),
             DotNetValue::DateTime(ticks) => Value::DateTime(ticks.div_euclid(TICKS_PER_MS) + 1),
+            DotNetValue::DateTimeUtc(_) => return unsupported("the host returned a DateTime of kind Utc"),
             DotNetValue::TimeSpan(ticks) => Value::Duration(ticks.div_euclid(TICKS_PER_MS)),
             DotNetValue::Guid(g) => Value::Guid(g),
             DotNetValue::Enum { ty, name, ordinal } => Value::DotNet(Rc::new(DotNetObject::new(DotNetKind::Enum {
@@ -1551,7 +1814,8 @@ impl Session {
             DotNetValue::InStream(_)
             | DotNetValue::InStreamAt { .. }
             | DotNetValue::OutStream
-            | DotNetValue::OutStreamWith(_) => {
+            | DotNetValue::OutStreamWith(_)
+            | DotNetValue::OutStreamFresh(_) => {
                 return unsupported("the host returned an AL stream value");
             }
         })
@@ -1560,11 +1824,11 @@ impl Session {
     /// `Expr::DotNetCoerce`: a .NET result stored into a slot of type `t`.
     pub(crate) fn dotnet_coerce(&mut self, v: Value, t: &RtType) -> Result<Value, Signal> {
         // A null `string` assigned to a Text reads as the empty text, to a Variant as the empty
-        // Variant (tests/al-language-onprem-dotnet/TestDotNetValueKindsContracts.al, codeunit
+        // Variant (corpus:"Test DotNet Value Kinds", codeunit
         // 61400, `NullStringResult_IsEmptyInExpressions`: `Text := <null string>` has length 0 and
         // `Value := <null string>` is neither Text nor DotNet).
         // A String stored into a SecretText is its content, a null string an empty SecretText
-        // (TestDotNetValueKindsContracts.al:463, QA_StringResult_IntoSecretText). Another kind is not pinned (`fit`).
+        // (corpus:"Test DotNet Value Kinds"/QA_StringResult_IntoSecretText, QA_StringResult_IntoSecretText). Another kind is not pinned (`fit`).
         if matches!(t, RtType::Library(k) if k.as_str() == "SecretText") {
             let content = match &v {
                 Value::Null if self.dotnet.null_string => Some(String::new()),
@@ -1574,7 +1838,9 @@ impl Session {
             if let Some(content) = content {
                 return Ok(Value::Library(
                     "SecretText".into(),
-                    std::rc::Rc::new(std::cell::RefCell::new(al_builtins::value::LibraryValue::Text(content))),
+                    std::rc::Rc::new(std::cell::RefCell::new(al_builtins::value::LibraryValue::Text(
+                        content.into(),
+                    ))),
                 ));
             }
         }
@@ -1589,7 +1855,7 @@ impl Session {
 
     /// `Expr::DotNetOperand`: the run-time kind of a `DotNet` value says what it is (ADR-024).
     /// The kinds the host returns by value are the AL values of the marshalling table
-    /// (tests/al-language-onprem-dotnet/TestDotNetValueKindsContracts.al, codeunit 61400,
+    /// (corpus:"Test DotNet Value Kinds", codeunit 61400,
     /// `ClrResults_ReadAsTheirAlKind`). An object is refused naming its CLR type; a null object is
     /// refused too, because `StrLen` and `Format` of one raise an error `asserterror` cannot catch
     /// and the other uses are not pinned.
@@ -1621,7 +1887,7 @@ impl Session {
             Value::DotNet(o) => match (&o.kind, how) {
                 (_, U::Variant) => Ok(Value::DotNet(o)),
                 // Order operators keep an enum an enum: `dotnet_order` compares members of one enum by number
-                // (tests/al-language-onprem-dotnet/dotnet/dotnet-interop/XmlNodeTypeOrder.al).
+                // (corpus:"LT XmlNodeType Order").
                 (DotNetKind::Enum { .. }, U::Order) => Ok(Value::DotNet(o)),
                 (DotNetKind::Enum { ordinal, .. }, U::Enum) => Ok(match i32::try_from(*ordinal) {
                     Ok(i) => Value::Integer(i),
@@ -1643,11 +1909,11 @@ impl Session {
 }
 
 /// `=` with a settled `DotNet` operand: two texts compare as CLR strings, so by case
-/// (tests/al-language-onprem-dotnet/TestDotNetValueKindsContracts.al, codeunit 61400,
+/// (corpus:"Test DotNet Value Kinds", codeunit 61400,
 /// `IntegerProperties_TakePartInIntegerExpressions_AndStringCompareIsCaseSensitive`); any other
 /// pair compares as AL does.
 /// `<`, `<=`, `>`, `>=` with a settled `DotNet` operand. Two members of one .NET enum order by number
-/// (tests/al-language-onprem-dotnet/dotnet/dotnet-interop/XmlNodeTypeOrder.al: `Element < Attribute`,
+/// (corpus:"LT XmlNodeType Order": `Element < Attribute`,
 /// `Attribute > Element`, `Element <= Element` are Yes). Two texts order as .NET orders them only when
 /// that is certain: the corpus pins lower case ASCII words (DotNetOperandStringLess.al, 61407), where an ordinal
 /// and a culture order agree, so any text with another character, or where the ordinal order and AL's
@@ -1811,7 +2077,7 @@ fn kind_of(v: &Value) -> &'static str {
 pub(crate) fn fit(v: Value, t: &RtType) -> Result<Value, Signal> {
     use RtType as T;
     // A .NET Int64 into an Integer: the number when it fits, else an overflow error and the slot keeps its value
-    // (tests/al-language-onprem-dotnet/dotnet/dotnet-int64/Y51DotNetInt64IntoInteger.al:49-175, also through a var parameter).
+    // (corpus:"LT Y51 DotNet Int64"/DnInt64_IntoInteger_InRange, corpus:"LT Y51 DotNet Int64"/TryAssign, corpus:"LT Y51 DotNet Int64"/Assign, corpus:"LT Y51 DotNet Int64"/DnInt64_IntoInteger_OutOfRange, corpus:"LT Y51 DotNet Int64"/GetLen, corpus:"LT Y51 DotNet Int64"/DnZipEntryLength_IntoIntegerVarParam, also through a var parameter).
     if let (Value::BigInteger(n), T::Integer) = (&v, t) {
         return match i32::try_from(*n) {
             Ok(i) => Ok(Value::Integer(i)),
@@ -1841,7 +2107,7 @@ pub(crate) fn fit(v: Value, t: &RtType) -> Result<Value, Signal> {
             | (Value::Duration(_), T::Duration)
             | (Value::Guid(_), T::Guid)
     ) || (matches!(t, T::DotNet(_)) && boxed_clr_type(&v).is_some())
-        // A .NET enum into an Integer or a BigInteger: its number (`ops::convert`, SgDotNetEnumToInteger.al:42-122).
+        // A .NET enum into an Integer or a BigInteger: its number (`ops::convert`, corpus:"LT SG DotNet Enum Integer"/SG_DotNetEnum_IntoInteger, corpus:"LT SG DotNet Enum Integer"/TryParse, corpus:"LT SG DotNet Enum Integer"/SG_DotNetEnum_JTokenTypeIntoInteger).
         || (matches!(t, T::Integer | T::BigInteger)
             && matches!(&v, Value::DotNet(o) if matches!(o.kind, DotNetKind::Enum { .. })));
     if !ok {
@@ -1856,6 +2122,12 @@ pub(crate) fn fit(v: Value, t: &RtType) -> Result<Value, Signal> {
         (_, T::DotNet(_)) => Ok(v),
         _ => ops::convert(v, t),
     }
+}
+
+/// Marks `blob` as holding bytes a .NET call wrote over after its bridge had handed them back: reading it is refused, as what it
+/// holds then is not pinned (al-runner issue 7947).
+fn mark_overwritten(blob: &BlobRef) {
+    blob.borrow_mut().render_pending = Some(al_builtins::stream::DOTNET_BRIDGE_OVERWRITTEN.into());
 }
 
 /// Whether saved bytes hold `CARRIED_TEXT_MARK` (U+FDD1) in UTF-8, UTF-16 little endian or UTF-16 big endian.
@@ -1882,9 +2154,9 @@ const WORKSHEET_READER: &str = "Microsoft.Dynamics.Nav.OpenXml.Spreadsheet.Works
 
 /// The types whose `Clear` only unassigns the variable: the object is not disposed, and another variable or an object that holds
 /// it keeps using it. A Reference after Clear: IsNull, still counted in the SignedXml it was added to, a second variable reads its
-/// Uri and transforms, Clear twice is fine (al-language-onprem-dotnet dotnet/dotnet/ClearSignedXmlReference.al:144-180, steps 1, 2,
+/// Uri and transforms, Clear twice is fine (al-language-onprem-dotnet corpus:"LT CSR Clear Xml Reference"/Clear_ReferenceAddedToSignedXml_SignatureStillComputes, corpus:"LT CSR Clear Xml Reference"/Clear_Reference_OtherHolders, corpus:"LT CSR Clear Xml Reference"/Clear_Reference_NeverAdded_NeverAssigned_Twice, steps 1, 2,
 /// 3 and 7, AL Runner issue 7394; System Application's "SignedXml Impl." clears its Reference after AddReference). A SignedXml
-/// after Clear: a second variable still computes the signature (:157-167, step 5). Clear of the RSA key disposes it (:151-152, step
+/// after Clear: a second variable still computes the signature (corpus:"LT CSR Clear Xml Reference"/Clear_Reference_OtherHolders, step 5). Clear of the RSA key disposes it (corpus:"LT CSR Clear Xml Reference"/Clear_ReferenceAddedToSignedXml_SignatureStillComputes, step
 /// 6), so key types are not listed.
 const CLEAR_ONLY_UNASSIGNS: &[&str] = &[
     "System.Security.Cryptography.Xml.Reference",
@@ -1919,4 +2191,12 @@ fn opens_file_by_path(clr_type: &str, member: &str, kind: MemberKind) -> bool {
         ),
         _ => false,
     }
+}
+
+/// Whether .NET member `member` of type `clr_type` (`None`: a constructor), called with `args` arguments, is a call the
+/// stop of install code does not count as a host call (`DotNetState::host_calls`, ADR-079 amendment 1): a pure framework
+/// member listed in al-host `inproc.txt` (ADR-038 section 1), which reads and writes only .NET objects of the session, or
+/// a server class member whose implementation here keeps nothing (`server_classes::keeps_nothing`).
+fn member_kept_at_stop(clr_type: &str, member: Option<&str>, args: usize) -> bool {
+    al_host::inproc::lists(clr_type, member, args) || member.is_some_and(|m| server_classes::keeps_nothing(clr_type, m))
 }

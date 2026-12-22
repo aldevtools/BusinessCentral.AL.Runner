@@ -1,0 +1,22 @@
+{
+  "id": "9aa10083-0000-4000-8000-000000000001",
+  "name": "IORP X",
+  "publisher": "IORP Nb",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "idRanges": [
+    {
+      "from": 73410,
+      "to": 73419
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "9aa10083-0000-4000-8000-000000000000",
+      "name": "IORP Base",
+      "publisher": "IORP Nb",
+      "version": "1.0.0.0"
+    }
+  ]
+}

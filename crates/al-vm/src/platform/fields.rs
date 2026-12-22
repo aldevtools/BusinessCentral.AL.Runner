@@ -1,8 +1,8 @@
 //! The Field and Key tables: one row per field and per key of every compiled table.
 //!
-//! Pinned by corpus record/TestFieldDataClassificationVirtualTable.al,
-//! TestFieldDataClassificationInheritance.al, TestFieldEnumTypeVirtualTable.al,
-//! TestFieldObsoleteStateVirtualTable.al and TestKeyVirtualTable.al. A table nothing compiled has
+//! Pinned by corpus:"Test Field Classification VTbl",
+//! corpus:"Test Field DC Inheritance", corpus:"Test Field Enum Type VTbl",
+//! corpus:"Test Field ObsoleteState VTbl" and corpus:"Test Key Virtual Table". A table nothing compiled has
 //! no fields or keys in the program, so its rows are not known: they are poisoned, and a read that
 //! might touch them is refused (`mat.rs`).
 //!
@@ -39,7 +39,7 @@ fn ordinal_of(members: &[&str], text: &str) -> Option<i32> {
 
 /// The Field "Type" member (ordinal of `TableFilter,RecordID,OemText,Date,Time,DateFormula,Decimal,
 /// Media,MediaSet,Text,Code,Binary,BLOB,Boolean,Integer,OemCode,Option,BigInteger,Duration,GUID,
-/// DateTime`) for a field type. An enum field is an option (TestFieldEnumTypeVirtualTable.al:56).
+/// DateTime`) for a field type. An enum field is an option (corpus:"Test Field Enum Type VTbl"/Field_EnumTypedField_TypeIsReportedAsOption).
 fn type_ordinal(ty: &RtType) -> Option<i32> {
     Some(match ty {
         RtType::Library(n) => match n.to_ascii_lowercase().as_str() {
@@ -68,7 +68,7 @@ fn type_ordinal(ty: &RtType) -> Option<i32> {
 }
 
 /// The Field "Len" column: the declared length of a Text or Code, else the type's storage size
-/// (record/TestFieldLenAndFeatureKeyContracts.al:104-129).
+/// (corpus:"Probe Field Len Feature Key"/FeatureKey_Columns_AndRows_OfThe27Platform).
 fn field_len(ty: &RtType) -> Option<i32> {
     Some(match ty {
         RtType::Text(Some(n)) | RtType::Code(Some(n)) => *n as i32,
@@ -88,7 +88,7 @@ fn field_len(ty: &RtType) -> Option<i32> {
     })
 }
 
-/// The Field "Type Name" column (metadata/platform-tables/BaFieldTypeName.al:52-69).
+/// The Field "Type Name" column (corpus:"LT BA Field Type Name"/BaFieldTypeName_Scalars, corpus:"LT BA Field Type Name"/BaFieldTypeName_Others).
 fn type_name(ty: &RtType) -> Option<String> {
     Some(match ty {
         RtType::Text(Some(n)) => format!("Text{n}"),
@@ -198,6 +198,26 @@ pub(super) fn field_key_rows(p: &Providers, t: &TableDef, pk: &[Value]) -> Optio
     Some(out)
 }
 
+/// The assumption RelationFieldNo of `row`, a row of the database Field table, rests on, if any: what [`table_entries`] marked
+/// the row with. Told by its key, since a row of the database table is the field it describes; a buffer or a temporary row
+/// carries its own mark (`relation_field_no_readers::marks`).
+pub(super) fn relation_field_no_assumption(
+    engine: &crate::Engine,
+    t: &TableDef,
+    row: &[Value],
+) -> Option<al_builtins::assumptions::Assumption> {
+    let (Value::Integer(table), Value::Integer(no)) = (&row[pos(t, 1)], &row[pos(t, 2)]) else {
+        return None;
+    };
+    let c = Catalog::new(engine);
+    let o = c.table_by_id(u32::try_from(*table).ok()?)?;
+    let f = o.table.as_ref()?.fields.iter().find(|f| f.id as i32 == *no)?;
+    super::field_relation::relation_columns(&c, o, f, t, &mut row.to_vec())
+        .ok()
+        .flatten()
+        .map(|rest| rest.assumption)
+}
+
 /// The Field rows of table object `o` (none for another kind of object). With `only`, the rows of the declared fields
 /// whose No. is not `only` are left out (the rowversion and user-name rows are always made; they are cheap). The flags are
 /// the gates PlatformMetadataColumnsFrom29 (the user-name system fields have rows) and FieldRowSystemIdFrom28 (the rows have
@@ -227,7 +247,7 @@ fn table_entries(
         if only.is_some_and(|n| n != f.id as i32) {
             continue;
         }
-        // The rowversion is not a row of the Field table (record/TestFieldLenAndFeatureKeyContracts.al:107-112).
+        // The rowversion is not a row of the Field table (corpus:"Probe Field Len Feature Key"/FeatureKey_Columns_AndRows_OfThe27Platform).
         if f.id == 2_000_000_005 {
             continue;
         }
@@ -237,7 +257,7 @@ fn table_entries(
             continue;
         }
         // A field with ObsoleteState = Moved has no row (Pending and Removed have one): the lookup finds nothing
-        // (types/PWMisc.al:FieldTable_MovedAndPendingField, BC 27.5 and 29.0).
+        // (corpus:"PX2 Misc Probe"/FieldTable_MovedAndPendingField, BC 27.5 and 29.0).
         if f.properties
             .iter()
             .any(|(k, v)| k.eq_ignore_ascii_case("ObsoleteState") && ident(v.trim()).eq_ignore_ascii_case("Moved"))
@@ -250,7 +270,7 @@ fn table_entries(
         if system_ids {
             set_field_row_system_id(t, &mut r, tid, f.id);
         }
-        // IsPartOfPrimaryKey: the field is in the primary key (metadata/platform-tables/PlatformMetadataColumnValues.al:
+        // IsPartOfPrimaryKey: the field is in the primary key (corpus:"LT PM Values Tests":
         // FieldTable_IsPartOfPrimaryKey_OwnTable and _BaseApp).
         if let Some(col) = t.fields.iter().position(|x| x.name == "IsPartOfPrimaryKey") {
             let idx = schema.fields.iter().position(|x| x.id == f.id);
@@ -261,10 +281,16 @@ fn table_entries(
         let row_packages = extension.as_deref().unwrap_or(&packages[..]);
         match field_row(c, o, f, t, blank, row_packages, &mut r) {
             // RelationTableNo and RelationFieldNo of a relation whose condition rests on an assumption carry its flag
-            // (corpus PR 1437, merged, not pinned yet: table-objects/extensions/ExtRelationEnumNamespace_Tests.al:353).
-            Ok(()) => out.push(match f.relation_condition_assumption() {
-                Some(a) => Entry::ok(r).assuming_in(a, vec![pos(t, 21), pos(t, 22)]),
-                None => Entry::ok(r),
+            // (corpus PR 1437, merged, not pinned yet: table-objects/extensions/ExtRelationEnumNamespace_Tests.al:353). Of a
+            // relation without a field that `field_relation` assumes only RelationFieldNo does (issue 10396): a buffer that takes
+            // the row carries the mark with the value, and a read of it marks the assumption (`relation_field_no_readers::marks`).
+            Ok(relation) => out.push(match (f.relation_condition_assumption(), relation) {
+                (Some(a), _) => Entry::ok(r).assuming_in(a, vec![pos(t, 21), pos(t, 22)]),
+                (None, Some(rest)) if rest.table_too => {
+                    Entry::ok(r).assuming_in(rest.assumption, vec![pos(t, 21), pos(t, 22)])
+                }
+                (None, Some(rest)) => Entry::ok(r).assuming_only_in(rest.assumption, vec![pos(t, 22)]),
+                (None, None) => Entry::ok(r),
             }),
             Err(why) => {
                 let mut k = blank.row();
@@ -283,7 +309,7 @@ fn table_entries(
 }
 
 /// App Package ID and App Runtime Package ID of the Field rows of `table`: the table's AllObj ones
-/// (PlatformMetadataColumnValues.al:283-311, after FindFirst and Next; `Get` of a table of the app under test leaves them
+/// (corpus:"LT PM Values Tests"/BrObservePackageIds, corpus:"LT PM Values Tests"/FieldTable_AppPackageIds_AfterGetFindAndNext, after FindFirst and Next; `Get` of a table of the app under test leaves them
 /// null, see `field_get`). For a platform table they are not pinned. Each with its column, when the table has it.
 fn package_columns(c: &Catalog, table: &Object, t: &TableDef) -> Vec<(usize, Value)> {
     let mut out = Vec::new();
@@ -347,12 +373,12 @@ fn extension_packages(c: &Catalog, table: &Object, f: &Field, t: &TableDef) -> O
 
 /// The Field row of the rowversion: No. 0, FieldName `timestamp`, Type BigInteger, Class Normal, Len 8, Enabled. Only a
 /// FieldName filter finds it, on a table with a key over SystemRowVersion (own key, or one a tableextension adds) and on
-/// one without (types/AjMisc.al:466-521, helper QtFieldTableAnswers :414-429, QtRowVersionRows :400-412;
-/// FieldTable_Customer_RowVersionField :336-348). Get(table, 0), a No. = 0 filter, a Type filter, a FieldName filter
-/// on another name and a TableNo-only scan do not see it (same helper; RaFieldScan :613-641;
-/// metadata/W6FieldKeyRows.al:263-270). TableName, Type Name, Field Caption, RelationTableNo, RelationFieldNo,
+/// one without (corpus:"LT AJ Misc"/QT_FieldTable_OwnKeyOnRowVersion, corpus:"LT AJ Misc"/QT_FieldTable_OwnKeyOnRowVersion_TableWithModifyExtension, corpus:"LT AJ Misc"/QT_FieldTable_KeyOnRowVersionFromTableExtension, corpus:"LT AJ Misc"/QT_FieldTable_NoKeyOnRowVersion_Control, helper QtFieldTableAnswers corpus:"LT AJ Misc"/QtFieldTableAnswers, QtRowVersionRows corpus:"LT AJ Misc"/QtRowVersionRows;
+/// FieldTable_Customer_RowVersionField corpus:"LT AJ Misc"/FieldTable_Customer_RowVersionField). Get(table, 0), a No. = 0 filter, a Type filter, a FieldName filter
+/// on another name and a TableNo-only scan do not see it (same helper; RaFieldScan corpus:"LT AJ Misc"/RA_FieldTable_ScanByTableNo_OwnKeyOnRowVersion, corpus:"LT AJ Misc"/RA_FieldTable_ScanByTableNo_KeyOnRowVersionFromTableExtension, corpus:"LT AJ Misc"/RA_FieldTable_ScanByTableNo_NoKeyOnRowVersion_Control;
+/// corpus:"W6 Field Key Rows"/Field_And_Key_Rows_OfATableNothingReaches). TableName, Type Name, Field Caption, RelationTableNo, RelationFieldNo,
 /// SQLDataType, OptionString, ObsoleteState, ObsoleteReason, DataClassification and IsPartOfPrimaryKey on a Base
-/// Application table and an own one: types/AjMisc.al:667-686 SG_FieldTable_RowVersion_AllColumns. The
+/// Application table and an own one: corpus:"LT AJ Misc"/SG_FieldTable_RowVersion_AllColumns. The
 /// other columns are not pinned: reading one refuses. Pinned on normal tables
 /// of the workspace and the Base Application only: for another kind of table the row refuses where it could be found.
 fn rowversion_row(o: &Object, schema: &al_ir::Table, t: &TableDef, blank: &Blank, tid: u32) -> Option<Entry> {
@@ -411,9 +437,9 @@ fn rowversion_row(o: &Object, schema: &al_ir::Table, t: &TableDef, blank: &Blank
 }
 
 /// Whether the Field row of the rowversion of table `tid` is pinned: the same row, found the same way, for a table with TableType
-/// Normal (types/AjMisc.al:466-521), Temporary (an own one and Base Application table 33) and CRM (Base Application table 5341),
+/// Normal (corpus:"LT AJ Misc"/QT_FieldTable_OwnKeyOnRowVersion, corpus:"LT AJ Misc"/QT_FieldTable_OwnKeyOnRowVersion_TableWithModifyExtension, corpus:"LT AJ Misc"/QT_FieldTable_KeyOnRowVersionFromTableExtension, corpus:"LT AJ Misc"/QT_FieldTable_NoKeyOnRowVersion_Control), Temporary (an own one and Base Application table 33) and CRM (Base Application table 5341),
 /// and for the platform tables User (2000000120), Field (2000000041), Integer (2000000026) and Date (2000000007)
-/// (metadata/platform-tables/FieldTimestampRowTableTypes.al:153-369, al-runner issue 7465). Another TableType and another platform
+/// (corpus:"LT FTS Timestamp Row Types", al-runner issue 7465). Another TableType and another platform
 /// table are not pinned.
 fn rowversion_row_pinned(o: &Object, tid: u32) -> bool {
     if tid >= 2_000_000_000 {
@@ -430,7 +456,7 @@ fn rowversion_row_pinned(o: &Object, tid: u32) -> bool {
 }
 
 /// The FlowFields every table has under `Gate::PlatformMetadataColumnsFrom29`, with the columns the corpus pins: number, name, type Text, length and class
-/// FlowField (record/system-fields/W6SystemFieldStamps.al:239-246; their order after SystemModifiedBy: metadata/W6FieldKeyRows.al:
+/// FlowField (corpus:"W6 System Field Stamps"/UserNameSystemFields_NormalAndTemporaryRecord; their order after SystemModifiedBy: corpus:"W6 Field Key Rows":
 /// 267-268). The runtime's schema does not hold them (it keeps SystemRowVersion at 2000000005, where BC 27 and 28 have it;
 /// where BC 29 keeps it is not pinned); RecordRef.Field reaches them through `LibraryValue::UserNameFieldRef` (refs.rs).
 pub(crate) const USER_NAME_SYSTEM_FIELDS: [(u32, &str, i32); 4] = [
@@ -450,9 +476,9 @@ pub(crate) fn user_name_system_field(no: u32) -> Option<(&'static str, i32)> {
 
 /// The SystemId of a Field row: not the null Guid but the Field table's number, the table's number and the field's number, each as
 /// four little-endian bytes of the Guid's binary form (so the first two read as Data1 and Data2/Data3 in the text), then four zero
-/// bytes (metadata/WcFieldRowCopy.al, al-runner issue 6313: field 2 of table 90646
+/// bytes (corpus:"LT WC Field Row Copy", al-runner issue 6313: field 2 of table 90646
 /// is {77359429-6216-0001-0200-000000000000}, 2000000041 = 0x77359429; SystemCreatedByUserName 2000000005 is
-/// {77359429-6216-0001-0594-357700000000}; the rows of 2000000003-4 too, record/Y70Probes.al:780-837).
+/// {77359429-6216-0001-0594-357700000000}; the rows of 2000000003-4 too, corpus:"LT Y70 Probes"/FieldRow_PendingMove, corpus:"LT Y70 Probes"/FieldCount, corpus:"LT Y70 Probes"/FieldRow_SystemFieldSystemId, corpus:"LT Y70 Probes"/ObserveFieldRow, corpus:"LT Y70 Probes"/ReadUncommitted_NoWriteTransaction).
 /// Set in column SystemId (2000000000) when the Field table has it.
 fn set_field_row_system_id(t: &TableDef, r: &mut al_data::Row, table_no: u32, field_no: u32) {
     if let Some(col) = t.fields.iter().position(|x| x.id == 2_000_000_000) {
@@ -471,7 +497,7 @@ fn field_row_system_id(table_no: u32, field_no: u32) -> Value {
 }
 
 /// The Field rows of the [`USER_NAME_SYSTEM_FIELDS`] of table `o` (BC 29), every column as measured for an own and a Base
-/// Application table (corpus master metadata/platform-tables/Y35UserNameFieldRows.al C305_UserNameFieldRows_OwnTable,
+/// Application table (corpus master corpus:"LT Y35 UN Field Rows" C305_UserNameFieldRows_OwnTable,
 /// _Customer, _FilteredScans): TableNo, No., TableName, FieldName, Type Text, Len, Class FlowField, Enabled, Type Name
 /// Text50/Text80, ExternalName blank, Field Caption 'Created By (User Name)' and so on, RelationTableNo and RelationFieldNo 0,
 /// SQLDataType 0, OptionString blank, ObsoleteState No, ObsoleteReason blank, DataClassification SystemMetadata,
@@ -554,6 +580,7 @@ fn system_field_classification(id: u32) -> Option<i32> {
     }
 }
 
+/// Fills Field row `r` of field `f` of `table`; `Ok`: what its RelationTableNo and RelationFieldNo rest on, if any.
 fn field_row(
     c: &Catalog,
     table: &Object,
@@ -562,7 +589,7 @@ fn field_row(
     blank: &Blank,
     packages: &[(usize, Value)],
     r: &mut al_data::Row,
-) -> Result<(), String> {
+) -> Result<Option<super::field_relation::Rest>, String> {
     let what = || format!("field '{}' of table '{}'", f.name, table.name);
     let fprop = |name: &str| {
         f.properties
@@ -570,9 +597,9 @@ fn field_row(
             .find(|(k, _)| k.eq_ignore_ascii_case(name))
             .map(|(_, v)| v.trim())
     };
-    // SystemId is named `$systemId` (record/TestFieldLenAndFeatureKeyContracts.al:107-112).
+    // SystemId is named `$systemId` (corpus:"Probe Field Len Feature Key"/FeatureKey_Columns_AndRows_OfThe27Platform).
     // FieldName is cut to its 30 characters; a tableextension field may have a longer name
-    // (table-objects/extensions/TestTableExtFieldModify.al:204-216).
+    // (corpus:"TableExt Field Modify"/TableExt_FieldNameLongerThan30_NameAndValue).
     r[pos(t, 4)] = Value::Text(if f.id == 2_000_000_000 {
         "$systemId".into()
     } else {
@@ -590,36 +617,36 @@ fn field_row(
     );
     r[pos(t, 6)] =
         Value::Integer(field_len(&f.ty).ok_or_else(|| format!("{}: the length of the type is not pinned", what()))?);
-    // Class: Normal, FlowField, FlowFilter (TestFieldDataClassificationInheritance.al, the FlowField case).
+    // Class: Normal, FlowField, FlowFilter (corpus:"Test Field DC Inheritance", the FlowField case).
     let is_flow_field = !f.stored && !f.flow_filter;
     r[pos(t, 7)] = blank.option(t, 7, if f.flow_filter { 2 } else { i32::from(is_flow_field) });
     // TableName, Enabled and Field Caption come from the declaration (docs/probes-needed.md, probe batch 5):
     // the table's name, `Enabled = false`, and the Caption (else the English CaptionML, else the name).
     r[pos(t, 3)] = Value::Text(table.name.chars().take(30).collect());
     r[pos(t, 8)] = Value::Boolean(fprop("Enabled").is_none_or(truthy));
-    r[pos(t, 20)] = Value::Text(
-        super::objects::declared_caption(fprop("Caption"), fprop("CaptionML"), &f.name)
-            .map_err(|e| format!("{}: {e}", what()))?
-            .chars()
-            .take(80)
-            .collect(),
-    );
+    // A caption that is no literal, or a CaptionML without an ENU entry, leaves this column refused: corpus
+    // TranslatedCaptionsDa.al:307-323 pins the name only for FieldCaption and Field(n).Caption of such a field, not the Field
+    // table's Caption column.
+    r[pos(t, 20)] = match super::objects::declared_caption(fprop("Caption"), fprop("CaptionML"), &f.name) {
+        Ok(c) => Value::Text(c.chars().take(80).collect()),
+        Err(e) => super::unknown(t, 20, &format!("{}: {e}", what())),
+    };
     // Type Name: the type's name, with its length for a Text or Code (`Text30`, `Code20`), `Option` for an enum
-    // (record/PZFieldObsoleteRows.al:FieldRows_AllColumns_OfLivePendingAndRemovedField; metadata/platform-tables/
-    // BaFieldTypeName.al:52-69, every type below; metadata/W6FieldKeyRows.al:219-225).
+    // (corpus:"PZ Field Obsolete Rows"/FieldRows_AllColumns_OfLivePendingAndRemovedField; metadata/platform-tables/
+    // corpus:"LT BA Field Type Name"/BaFieldTypeName_Scalars, corpus:"LT BA Field Type Name"/BaFieldTypeName_Others, every type below; corpus:"W6 Field Key Rows"/Field_OtherColumns_Len_Class_TypeName_FieldCaption_Enabled).
     r[pos(t, 9)] = match type_name(&f.ty) {
         Some(n) => Value::Text(n.into()),
         None => super::unknown(t, 9, &what()),
     };
     // ExternalName (10) is blank and SQLDataType (23) Varchar for a Text field that declares neither (record/
-    // PZFieldObsoleteRows.al:48, :52: `Text30` fields). A declared ExternalName and the SQLDataType of the other
+    // corpus:"PZ Field Obsolete Rows"/FieldRows_AllColumns_OfLivePendingAndRemovedField: `Text30` fields). A declared ExternalName and the SQLDataType of the other
     // types are pinned by no corpus test: unknown, so a read of one is refused.
     if let Some(v) = fprop("ExternalName") {
         r[pos(t, 10)] = super::unknown(t, 10, &format!("{}, which declares ExternalName = {v}", what()));
     }
     if t.fields.iter().any(|x| x.id == 23) {
         // A Code field reads Varchar when it declares none, and the member it declares among Varchar, Integer, BigInteger and
-        // Variant (the writer's probe tests/al-language/record/system-fields/ Y82PkTests.al `Pk*_Meta`, needs corpus bump).
+        // Variant (the writer's probe tests/al-language/record/system-fields/ corpus:"LT Y82 Pk Tests" `Pk*_Meta`, needs corpus bump).
         let member = match (&f.ty, fprop("SQLDataType")) {
             (RtType::Text(Some(_)), None) | (RtType::Code(_), None) => Some("Varchar"),
             (RtType::Code(_), Some(v)) => ["Varchar", "Integer", "BigInteger", "Variant"]
@@ -658,7 +685,7 @@ fn field_row(
             };
         }
     }
-    // OptionString: the member names of an option or enum field, comma-joined (TestFieldEnumTypeVirtualTable.al:19-47).
+    // OptionString: the member names of an option or enum field, comma-joined (corpus:"Test Field Enum Type VTbl"/Field_EnumTypedField_OptionStringNamesTheEnumsMembers, corpus:"Test Field Enum Type VTbl"/Field_EnumTypedField_TypeIsReportedAsOption).
     let option_string = match &f.ty {
         RtType::Option(m) => m.join(","),
         RtType::Enum(e) => c.objects[*e as usize]
@@ -670,7 +697,7 @@ fn field_row(
         _ => String::new(),
     };
     r[pos(t, 24)] = Value::Text(option_string.into());
-    // ObsoleteState and ObsoleteReason (TestFieldObsoleteStateVirtualTable.al:18-45).
+    // ObsoleteState and ObsoleteReason (corpus:"Test Field ObsoleteState VTbl"/Field_Get_LiveField_ReportsObsoleteStateNo, corpus:"Test Field ObsoleteState VTbl"/Field_Get_PendingField_ReportsObsoleteStatePending).
     let state = match fprop("ObsoleteState") {
         None => 0,
         // PendingMove is ordinal 3, past the members No,Pending,Removed (Format prints `3`): Windows BC 29.0 probe
@@ -683,11 +710,11 @@ fn field_row(
     r[pos(t, 25)] = blank.option(t, 25, state);
     r[pos(t, 26)] = Value::Text(fprop("ObsoleteReason").and_then(string_lit).unwrap_or_default().into());
     // DataClassification: the field's own; else the table's; a FlowField is SystemMetadata and a
-    // silent Blob is CustomerContent (TestFieldDataClassificationInheritance.al:17-50).
+    // silent Blob is CustomerContent (corpus:"Test Field DC Inheritance"/FieldDcInherit_SilentOrdinaryField_ReportsTheTableValue, corpus:"Test Field DC Inheritance"/FieldDcInherit_FieldWithItsOwnValue_KeepsIt).
     let is_blob = matches!(&f.ty, RtType::Library(al_builtins::library_kind::LibraryKind::Blob));
     // SystemId and the audit fields have the platform's own: EndUserPseudonymousIdentifiers (4) for SystemId, SystemCreatedBy and
     // SystemModifiedBy, SystemMetadata (6) for SystemCreatedAt and SystemModifiedAt, whatever the table declares (Windows BC 27.5
-    // and 28.5 probe, pinned in the corpus at metadata/platform-tables/R6890SystemFieldClassification.al:97-157,
+    // and 28.5 probe, pinned in the corpus at corpus:"LT R6890 System Field Class"/R6890_SystemFieldRows_CustomerContentTable, corpus:"LT R6890 System Field Class"/R6890_SystemFieldRows_NoClassificationTable, corpus:"LT R6890 System Field Class"/R6890_SystemFieldRows_ToBeClassifiedTable,
     // R6890_SystemFieldRows_CustomerContentTable, _NoClassificationTable and _ToBeClassifiedTable).
     let dc = match (fprop("DataClassification"), is_flow_field, is_blob) {
         _ if system_field_classification(f.id).is_some() => system_field_classification(f.id).unwrap_or(0),
@@ -731,7 +758,7 @@ pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             let mut r = blank.row();
             r[pos(t, 1)] = Value::Integer(tid as i32);
             r[pos(t, 2)] = Value::Integer(n as i32 + 1);
-            // The fields, comma-separated in declaration order (TestKeyVirtualTable.al:73-82).
+            // The fields, comma-separated in declaration order (corpus:"Test Key Virtual Table"/Record_Key_OnTheProbeTable_ReturnsOneRowPerDeclaredKey).
             r[pos(t, 4)] = Value::Text(
                 key.iter()
                     .map(|&f| schema.fields[f].name.as_str())
@@ -740,7 +767,7 @@ pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
                     .into(),
             );
             // SumIndexFields: the names of the property, comma-joined without the blanks and quotes
-            // (metadata/platform-tables/PlatformMetadataColumnValues.al:KeyTable_SumIndexFields_OwnTable, _BaseApp).
+            // (corpus:"LT PM Values Tests"/KeyTable_SumIndexFields_OwnTable, corpus:"LT PM Values Tests"/KeyTable_SumIndexFields_BaseApp).
             if let (Some(col), Some(sum)) = (
                 t.fields.iter().position(|x| x.name == "SumIndexFields"),
                 kprop("SumIndexFields"),
@@ -751,7 +778,7 @@ pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             r[pos(t, 7)] = Value::Boolean(kprop("Enabled").is_none_or(truthy));
             r[pos(t, 10)] = Value::Boolean(n == 0 || kprop("Clustered").is_some_and(truthy));
             // True only for a key that has SumIndexFields and does not say `MaintainSIFTIndex = false`
-            // (record/TestPlatformMetadataDeclarationContracts.al:269-280).
+            // (corpus:"Probe Metadata Declaration"/Key_MaintainSIFTIndexAndObsoleteState_FromTheDeclaration).
             r[pos(t, 9)] =
                 Value::Boolean(kprop("SumIndexFields").is_some() && kprop("MaintainSIFTIndex").is_none_or(truthy));
             let state = match kprop("ObsoleteState") {

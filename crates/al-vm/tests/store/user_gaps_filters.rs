@@ -1,5 +1,5 @@
 //! Filter behaviors that external users reported as refused (AL Runner issues 5577 and 5578), each pinned by a corpus probe:
-//! record/filters/InvalidDecimalFilter.al and record/filters/WildcardGetFilter.al.
+//! corpus:"LT BL Invalid Decimal Filter" and corpus:"LT BL Wildcard GetFilter".
 
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
@@ -88,7 +88,7 @@ fn msg(filter: &str, field: &str, value: &str, ty: &str) -> String {
     )
 }
 
-/// InvalidDecimalFilter.al:66 (Repro_InvalidDecimalFilter): a Decimal filter of a text with hyphens raises the evaluate error.
+/// corpus:"LT BL Invalid Decimal Filter"/Repro_InvalidDecimalFilter (Repro_InvalidDecimalFilter): a Decimal filter of a text with hyphens raises the evaluate error.
 #[test]
 fn invalid_decimal_filter_with_hyphens_raises_the_evaluate_error() {
     assert_eq!(
@@ -97,7 +97,7 @@ fn invalid_decimal_filter_with_hyphens_raises_the_evaluate_error() {
     );
 }
 
-/// InvalidDecimalFilter.al:92-126 (Decimal_Forms): which texts raise the error, which value it names, and the forms that read.
+/// corpus:"LT BL Invalid Decimal Filter"/Decimal_Forms (Decimal_Forms): which texts raise the error, which value it names, and the forms that read.
 #[test]
 fn decimal_filter_forms_match_the_corpus() {
     let d = |f: &str, v: &str| msg(f, "Amount", v, "Decimal");
@@ -123,7 +123,7 @@ fn decimal_filter_forms_match_the_corpus() {
     assert_eq!(got, want.iter().map(String::as_str).collect::<Vec<_>>());
 }
 
-/// InvalidDecimalFilter.al:130-145 (Other_Types): the same text on BigInteger, Duration and Time fields.
+/// corpus:"LT BL Invalid Decimal Filter"/Other_Types (Other_Types): the same text on BigInteger, Duration and Time fields.
 #[test]
 fn not_a_number_on_other_number_types() {
     assert_eq!(
@@ -137,7 +137,7 @@ fn not_a_number_on_other_number_types() {
     );
 }
 
-/// InvalidDecimalFilter.al:148-170 (FilterKept_AfterError): the filter in force before the error stays.
+/// corpus:"LT BL Invalid Decimal Filter"/FilterKept_AfterError (FilterKept_AfterError): the filter in force before the error stays.
 #[test]
 fn the_filter_before_the_error_stays() {
     assert_eq!(text(run(BAD, "Kept")), "error|5|1");
@@ -258,13 +258,13 @@ fn lines(v: Result<Value, Signal>) -> Vec<String> {
         .collect()
 }
 
-/// record/filters/WildcardGetFilter.al:92 (Repro_NotWildcard_RoundTrips): `<>*` reads back as written.
+/// corpus:"LT BL Wildcard GetFilter"/Repro_NotWildcard_RoundTrips (Repro_NotWildcard_RoundTrips): `<>*` reads back as written.
 #[test]
 fn not_wildcard_filter_reads_back() {
     assert_eq!(text(run(WILD, "Repro")), "<>*|Yes");
 }
 
-/// WildcardGetFilter.al:106-139 (Forms_CodeField): GetFilter, GetFilters and the rows kept on a Code field.
+/// corpus:"LT BL Wildcard GetFilter"/Forms_CodeField (Forms_CodeField): GetFilter, GetFilters and the rows kept on a Code field.
 #[test]
 fn wildcard_forms_on_a_code_field() {
     assert_eq!(
@@ -287,7 +287,7 @@ fn wildcard_forms_on_a_code_field() {
     );
 }
 
-/// WildcardGetFilter.al:142-173 (Forms_TextField): the same on a Text field, case-sensitive unless `@`.
+/// corpus:"LT BL Wildcard GetFilter"/Forms_TextField (Forms_TextField): the same on a Text field, case-sensitive unless `@`.
 #[test]
 fn wildcard_forms_on_a_text_field() {
     assert_eq!(
@@ -309,7 +309,7 @@ fn wildcard_forms_on_a_text_field() {
     );
 }
 
-/// WildcardGetFilter.al:176-202 (Placeholders): `<>%1` with `*` is the literal text, `%1` with `A*` a pattern, and `<>%1*` keeps
+/// corpus:"LT BL Wildcard GetFilter"/Placeholders (Placeholders): `<>%1` with `*` is the literal text, `%1` with `A*` a pattern, and `<>%1*` keeps
 /// the placeholder as written.
 #[test]
 fn wildcard_placeholders() {
@@ -325,7 +325,7 @@ fn wildcard_placeholders() {
     );
 }
 
-/// WildcardGetFilter.al:205-222 (NotWildcard_GetView): the view, SetView and CopyFilters keep `<>*`.
+/// corpus:"LT BL Wildcard GetFilter"/NotWildcard_GetView (NotWildcard_GetView): the view, SetView and CopyFilters keep `<>*`.
 #[test]
 fn not_wildcard_in_a_view() {
     assert_eq!(
@@ -412,7 +412,7 @@ codeunit 50421 C
 }
 "#;
 
-/// record/filters/W4Filters.al:656-700 (SetFilterPercent1_WildcardsAroundThePlaceholder_BQ): a placeholder right before or right after
+/// corpus:"W4 Filter Tests"/SetFilterPercent1_WildcardsAroundThePlaceholder_BQ (SetFilterPercent1_WildcardsAroundThePlaceholder_BQ): a placeholder right before or right after
 /// a wildcard is not put in; the filter keeps `%1` as written, and on an Integer field it raises BC's errors.
 #[test]
 fn placeholder_next_to_a_wildcard_stays_as_written() {
@@ -434,9 +434,9 @@ fn placeholder_next_to_a_wildcard_stays_as_written() {
     );
 }
 
-/// onprem metadata/platform-tables/Y35StoredTables.al:194-195, :210 (C303_Webhook_RowsAndWrites): `@%1` with a value
+/// onprem corpus:"LT Y35 Webhook Tables"/C303_Webhook_RowsAndWrites (C303_Webhook_RowsAndWrites): `@%1` with a value
 /// that differs from the row only in case keeps no row; the `@` does not make the placeholder's value case-insensitive. The
-/// placeholder stays as written, as next to a wildcard (`@*%1*`, record/filters/W4Filters.al:662, :682); its read-back is a
+/// placeholder stays as written, as next to a wildcard (`@*%1*`, corpus:"W4 Filter Tests"/SetFilterPercent1_WildcardsAroundThePlaceholder_BQ); its read-back is a
 /// probes-needed row.
 #[test]
 fn at_sign_before_a_placeholder_keeps_it_as_written() {

@@ -1,6 +1,6 @@
 //! A Provider chain whose Provider part shows no row (al-runner issue 7392, the reporter's smaller shape): a Card with a
 //! ListPart `Lines`, a page extension that adds a ListPart `Details` outside FactBoxes with `Provider = Lines`, on a header
-//! with no lines. The cells of testpage/parts/ProviderNoRowFirst.al run as clean passes; one fact changed keeps main's
+//! with no lines. The cells of corpus:"TP R7392 Tests" run as clean passes; one fact changed keeps main's
 //! refusal.
 
 use al_testrun::Outcome;

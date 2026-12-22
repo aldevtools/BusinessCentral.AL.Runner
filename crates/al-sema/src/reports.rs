@@ -8,10 +8,13 @@
 //! Report objects: dataset walk, columns, and the IR it lowers to. Entry points: `layout`,
 //! `request_layout`, `build`, `build_ext`.
 
-use crate::check::posmap::FxMap as HashMap;
+use crate::check::posmap::{FxMap as HashMap, FxSet as HashSet};
 use crate::workspace::{ObjKind, Resolution, Workspace};
 use al_ir as ir;
 use al_syntax::{SyntaxKind, ast};
+
+mod column_source;
+use column_source::ColumnSource;
 
 /// Report properties that change nothing a processing run can observe.
 const INERT_OBJECT_PROPERTIES: &[&str] = &[
@@ -42,10 +45,10 @@ const INERT_OBJECT_PROPERTIES: &[&str] = &[
     "extensible",
     // Whether the client shows the print-status window. Run, RunModal, Execute and SaveAs give the same triggers, order,
     // results and handler needs with it true, false and unset (reports/runtime/
-    // LtTkShowPrintStatus.al; al-runner issue 6056); `false` with Report.Run is pinned (pages/properties/03-report-showprint.al:9, :43-45).
+    // corpus:"LT TK ShowPrintStatus Test"; al-runner issue 6056); `false` with Report.Run is pinned (corpus:report:"LT P121 Rpt ShowPrint", corpus:"LT P121 Rpt ShowPrint Test"/P121_RunReport).
     "showprintstatus",
     // Whether the client prints to the system printer. Run, RunModal, RunRequestPage, SaveAs, Execute and Print give the same
-    // triggers in the same order with it true and false (reports/Y13ReportSystemPrinter.al:289-528, corpus master,
+    // triggers in the same order with it true and false (corpus:"LT Y13 SP Tests", corpus master,
     // BC 27.5, 28.5 and 29.0); Report Metadata shows it (al-vm platform/reports.rs).
     "usesystemprinter",
 ];
@@ -78,9 +81,9 @@ const FORMAT_ONLY_COLUMN_PROPERTIES: &[&str] = &[
     "autoformatexpression",
     "decimalplaces",
     "includecaption",
-    // An Option column shows the caption of the session language (record/table-properties/XTablePropsTests.al:741-785).
+    // An Option column shows the caption of the session language (corpus:"LT X Table Props Tests"/ReportColumn_OptionCaptionML_CaptionPerLanguage).
     "optioncaptionml",
-    // A pending-obsolete column is written to the dataset like any other (corpus streams/P138ColObsolete.al).
+    // A pending-obsolete column is written to the dataset like any other (corpus:"LT P138 Col Obsolete Tests").
     "obsoletestate",
     "obsoletereason",
     "obsoletetag",
@@ -154,10 +157,12 @@ pub struct Layout {
     pub default_rendering: Option<String>,
     /// `ir::Report::layout_properties`.
     pub layout_properties: Vec<String>,
+    /// `ir::Report::extension_layouts`.
+    pub extension_layouts: Vec<String>,
 }
 
 /// The entries of a `labels` section: `Name = 'text'` with optional `Comment`, `MaxLength` and `Locked` after a comma,
-/// none of which reaches the dataset; an empty text reads as the name (corpus reports/PZReportLabels.al:
+/// none of which reaches the dataset; an empty text reads as the name (corpus:"PZ Report Labels":
 /// Labels_AreWrittenIntoTheDataset). `Err` names an entry whose text is not one plain literal.
 fn label_entries(section: &ast::Section) -> Result<Vec<(String, String)>, String> {
     let mut out = Vec::new();
@@ -290,7 +295,7 @@ fn default_layout_kind(obj: &ast::Object) -> String {
     }
 }
 
-/// A report with `DefaultLayout = ...` and no layout file at all (reports/PRSaveAsFormats.al: `DefaultLayout = RDLC`
+/// A report with `DefaultLayout = ...` and no layout file at all (corpus:"PR Save As Probe": `DefaultLayout = RDLC`
 /// and nothing else).
 fn layout_file_missing(obj: &ast::Object) -> bool {
     let has = |n: &str| obj.properties().any(|p| p.name().eq_ignore_ascii_case(n));
@@ -431,6 +436,7 @@ pub fn layout(obj: &ast::Object, timer_trigger: Option<&str>) -> Layout {
             .properties()
             .find(|p| p.name().eq_ignore_ascii_case("DefaultRenderingLayout"))
             .map(|p| p.value_text().trim().trim_matches('"').to_string()),
+        extension_layouts: Vec::new(),
     };
     for p in obj.properties() {
         let (name, value) = (p.name().to_ascii_lowercase(), p.value_text());
@@ -470,7 +476,7 @@ pub fn layout(obj: &ast::Object, timer_trigger: Option<&str>) -> Layout {
             "excellayoutmultipledatasheets" if bool_prop(&value) == Some(true) => out.excel_multiple_data_sheets = true,
             n if INERT_OBJECT_PROPERTIES.contains(&n) => {}
             // Rendering-only: how the report prints. `PreviewMode` belongs to the Base Application's
-            // G/L Register (xml/TestReportDatasetHelpLink.al runs its SaveAs).
+            // G/L Register (corpus:"Test Report Dataset HelpLink" runs its SaveAs).
             "defaultlayout"
             | "defaultrenderinglayout"
             | "rdlclayout"
@@ -483,7 +489,7 @@ pub fn layout(obj: &ast::Object, timer_trigger: Option<&str>) -> Layout {
                 .output
                 .push(format!("report property {name} (a layout) is not supported yet")),
             // The Schedule button of the request page: a run through `Report.Run` ignores it, true or false
-            // (reports/TestProbeReportContracts.al:AllowScheduling_TrueAndFalse_Run).
+            // (corpus:"PA Report Contracts"/AllowScheduling_TrueAndFalse_Run).
             "allowscheduling" => {}
             // The data item a Word layout is merged per record of: rendering only, by the
             // documentation (docs/probes-needed.md). Base Application's "Reference No Label" is named
@@ -522,7 +528,7 @@ pub fn layout(obj: &ast::Object, timer_trigger: Option<&str>) -> Layout {
                     }
                 }
             }
-            // Labels feed the layouts and the dataset a SaveAs writes (reports/PZReportLabels.al); a run renders
+            // Labels feed the layouts and the dataset a SaveAs writes (corpus:"PZ Report Labels"); a run renders
             // nothing from them.
             "labels" => match label_entries(&top) {
                 Ok(l) => out.labels.extend(l),
@@ -566,7 +572,7 @@ const INERT_REQUEST_PAGE_PROPERTIES: &[&str] = &[
     "contextsensitivehelppage",
 ];
 
-/// Request page properties of a page with a source table that the runtime handles (reports/request-page/YRequestPageTests.al:
+/// Request page properties of a page with a source table that the runtime handles (corpus:"LT Y Request Page Tests":
 /// 72-390; the parts the corpus does not pin are refused at run time, see `al-vm/src/pages/request.rs`). AutoSplitKey and
 /// MultipleNewLines stay refused: the keys and rows they give are not settled by the corpus.
 const SOURCE_TABLE_REQUEST_PAGE_PROPERTIES: &[&str] = &[
@@ -683,7 +689,7 @@ pub fn request_layout(
             // has them is not pinned, so a literal value passes here and the test client refuses to touch a
             // data item of a page that says `false` (docs/probes-needed.md).
             let show_filter = name == "showfilter" && bool_prop(&p.value_text()).is_some();
-            // `Editable = false` makes the page and its fields read Editable No (reports/PSRequestPageEditable.al).
+            // `Editable = false` makes the page and its fields read Editable No (corpus:"PS Rp Editable Probe").
             let editable = name == "editable" && bool_prop(&p.value_text()).is_some();
             if !["caption", "savevalues", "sourcetable"].contains(&name.as_str())
                 && !SOURCE_TABLE_REQUEST_PAGE_PROPERTIES.contains(&name.as_str())
@@ -773,13 +779,13 @@ fn visit(
             let temporary_ok =
                 pn == "usetemporary" && matches!(p.value_text().trim().to_ascii_lowercase().as_str(), "true" | "false");
             if pn == "calcfields" {
-                // Read by `item_ir` (corpus reports/PnH3Link.al:CalcFields_Property_CalculatesTheFlowField).
+                // Read by `item_ir` (corpus:"LT PnH Link Tests"/CalcFields_Property_CalculatesTheFlowField).
             } else if pn == "dataitemlinkreference" {
-                // Read by `item_ir` (corpus streams/TestReportDataItemLinkReferenceContracts.al).
+                // Read by `item_ir` (corpus:"Probe DataItemLinkReference").
             } else if pn == "maxiteration" {
                 // Read by `item_ir`; a positive number is pinned for an Integer item (misc/lt-probes-needed-8/
-                // PnH3Link.al:MaxIteration_*) and a record item (reports/dataset/SgMaxIterationTable.al with
-                // MaxIterationZero.al:153-199, al-runner #6412).
+                // corpus:"LT PnH Link Tests":MaxIteration_*) and a record item (corpus:report:"LT SG MaxIter Table Two", corpus:report:"LT SG MaxIter Table Skip", corpus:report:"LT SG MaxIter Table Few Desc", corpus:report:"LT SG MaxIter Table Child" with
+                // corpus:"LT MaxIter Zero", al-runner #6412).
                 let positive = p.value_text().trim().parse::<u32>().is_ok_and(|n| n > 0);
                 if !positive {
                     reasons.push(format!(
@@ -835,8 +841,11 @@ pub struct ExtLayout {
     /// The `labels` section of the extension.
     pub labels: Vec<(String, String)>,
     /// Why a run that renders output cannot run: the layouts of a `rendering` section. They change no dataset, so a
-    /// Report.SaveAs as Xml runs (reports/layouts-saveas/ReportExtensionSaveAs.al:194-201, :252-260).
+    /// Report.SaveAs as Xml runs (corpus:"LT SC ReportExt SaveAs"/BaseWithOwnLayout_Xml_Pdf, corpus:"LT SC ReportExt SaveAs"/BaseWithoutRendering_ExtensionOnlyLayout).
     pub output: Vec<String>,
+    /// The `Type` of each layout of its `rendering` section, lower-case, and the name of each layout section of another
+    /// kind (`ir::Report::extension_layouts`).
+    pub layouts: Vec<String>,
 }
 
 /// Whether a reportextension changes the run: a routine or trigger of its own, or a section other than `requestpage`. The
@@ -848,7 +857,7 @@ pub fn changes_a_run(ext: &ast::Object) -> bool {
 }
 
 /// Walks reportextension `obj`. Only what the corpus pins is understood
-/// (reportextension/TestReportExtensionTriggers.al): `OnPreReport` and `OnPostReport`,
+/// (corpus:"RXT Report Extension Tests"): `OnPreReport` and `OnPostReport`,
 /// `modify(Item)` with its two triggers, `add(Item)` of columns, and `addfirst`, `addlast`, `addbefore` and
 /// `addafter` of data items.
 pub fn ext_layout(obj: &ast::Object) -> ExtLayout {
@@ -859,6 +868,7 @@ pub fn ext_layout(obj: &ast::Object) -> ExtLayout {
         reasons: Vec::new(),
         labels: Vec::new(),
         output: Vec::new(),
+        layouts: Vec::new(),
     };
     for p in obj.properties() {
         let name = p.name().to_ascii_lowercase();
@@ -883,7 +893,7 @@ pub fn ext_layout(obj: &ast::Object) -> ExtLayout {
                     match kind.as_str() {
                         "modify" => {
                             for p in s.properties() {
-                                // Pinned: reports/runtime/YReportExt.al:231 (the field joins the data item's
+                                // Pinned: corpus:"LT Y Report Ext Tests"/ReportExtension_ModifyRequestFilterFields_AddsTheFieldToTheDataItem (the field joins the data item's
                                 // request filter fields, which the Report Data Items table shows).
                                 if p.name().eq_ignore_ascii_case("RequestFilterFields") {
                                     continue;
@@ -916,7 +926,7 @@ pub fn ext_layout(obj: &ast::Object) -> ExtLayout {
                             out.adds.push((target, s.clone()));
                         }
                         // The compiler allows addbefore and addafter on a nested data item only; addfirst and
-                        // addlast name the parent (reports/extensions/TestReportExtensionDataItemPlacementContracts.al).
+                        // addlast name the parent (corpus:"Probe Report Ext Placement").
                         "addlast" | "addfirst" | "addbefore" | "addafter" => {
                             if s.properties().next().is_some() || s.triggers().next().is_some() {
                                 out.reasons.push(format!(
@@ -946,14 +956,21 @@ pub fn ext_layout(obj: &ast::Object) -> ExtLayout {
                 }
             }
             "requestpage" => {}
-            // Written after the base report's labels (reports/PZReportLabels.al: Labels_AreWrittenIntoTheDataset).
+            // Written after the base report's labels (corpus:"PZ Report Labels": Labels_AreWrittenIntoTheDataset).
             "labels" => match label_entries(&top) {
                 Ok(l) => out.labels.extend(l),
                 Err(why) => out.reasons.push(format!("reportextension {why}")),
             },
-            n if LAYOUT_SECTIONS.contains(&n) => out
-                .output
-                .push(format!("reportextension section {n} (a layout) is not supported yet")),
+            n if LAYOUT_SECTIONS.contains(&n) => {
+                out.output
+                    .push(format!("reportextension section {n} (a layout) is not supported yet"));
+                if n == "rendering" {
+                    out.layouts
+                        .extend(rendering_layouts(obj).into_iter().map(|(_, kind, ..)| kind));
+                } else {
+                    out.layouts.push(n.to_string());
+                }
+            }
             other => out
                 .reasons
                 .push(format!("reportextension section {other} is not supported yet")),
@@ -977,12 +994,16 @@ pub struct Context<'a> {
     /// Why the order of the reportextensions that change what a run does is not pinned (`lower/ext_order.rs`). It becomes
     /// `ir::Report::extension_order`, which refuses a run of the report but not a variable of it.
     pub extension_reasons: Vec<String>,
+    /// [`Context::extensions`] are of independent apps, ordered by app id (`ir::Report::independent_extension_apps`).
+    pub extensions_independent: bool,
     /// The unprobed assumptions the order of [`Context::extensions`] rests on.
     pub extension_assumes: Vec<al_builtins::assumptions::Assumption>,
     /// The reportextensions (object indices) that change what a run does, in object id order.
     pub extensions: Vec<usize>,
     /// `lower/ext_request_page.rs` admits the request page with triggers on its extensions' request pages.
     pub request_page_ok_only: bool,
+    /// `lower/ext_request_triggers.rs` admits the triggers on the run-changing extensions' request pages.
+    pub(crate) request_page_ext: Option<super::lower::ext_request_triggers::Admitted>,
 }
 
 fn table_object(ws: &Workspace, file: usize, name: &str) -> Option<usize> {
@@ -1006,8 +1027,15 @@ struct Owner<'a> {
     column_routines: HashMap<usize, usize>,
     /// The syntax of each column's source expression, by column ordinal.
     column_syntax: HashMap<usize, ir::SourceSyntax>,
+    /// The ordinals of the columns whose source is a call of a procedure (`source_calls_procedure`).
+    column_calls: HashSet<usize>,
     /// The table of each global `Record` variable the object declares, by lower-case name.
     record_globals: HashMap<String, usize>,
+    /// The object is a report, not a reportextension: only a report's own columns take a dotted item qualifier.
+    report_itself: bool,
+    /// Set by [`build`] from [`dotted_columns_on`]: the report's columns qualified with their own item's dotted name take their
+    /// field, and the run is flagged.
+    dotted_on: bool,
 }
 
 impl<'a> Owner<'a> {
@@ -1029,6 +1057,7 @@ impl<'a> Owner<'a> {
             .map(|(i, _)| (crate::pages::column_name(i), i))
             .collect();
         let mut column_routines = HashMap::default();
+        let mut column_routine_nodes = HashMap::default();
         let mut column_syntax = HashMap::default();
         for r in ast::routines_in(obj.syntax()) {
             if let Some(&ordinal) = names.get(&r.name()) {
@@ -1036,19 +1065,47 @@ impl<'a> Owner<'a> {
                     column_routines.insert(ordinal, idx);
                 }
                 column_syntax.insert(ordinal, source_syntax(&r));
+                column_routine_nodes.insert(ordinal, r);
             }
         }
+        // The global Record and Codeunit variables, by lower-case name: the object whose procedures a call of the variable names.
+        let mut procedure_globals = HashMap::default();
         let mut record_globals = HashMap::default();
         for d in obj.var_decls() {
-            let Some(t) = d.type_ref().filter(|t| t.type_name().eq_ignore_ascii_case("record")) else {
+            let Some(t) = d.type_ref() else {
                 continue;
             };
-            if let Resolution::Found(table) = ws.resolve_ref(file, ObjKind::Table, &t.object_name_parts()) {
+            let kind = match t.type_name().to_ascii_lowercase().as_str() {
+                "record" => ObjKind::Table,
+                "codeunit" => ObjKind::Codeunit,
+                _ => continue,
+            };
+            if let Resolution::Found(target) = ws.resolve_ref(file, kind, &t.object_name_parts()) {
                 for name in d.names() {
-                    record_globals.insert(name.to_lowercase(), table);
+                    procedure_globals.insert(name.to_lowercase(), target);
+                    if kind == ObjKind::Table {
+                        record_globals.insert(name.to_lowercase(), target);
+                    }
                 }
             }
         }
+        let has_procedure = |object: usize, name: &str| {
+            members[object]
+                .procedures
+                .iter()
+                .any(|p| p.name.eq_ignore_ascii_case(name))
+        };
+        let column_calls = column_routine_nodes
+            .iter()
+            .filter(|(_, r)| {
+                source_calls_procedure(r, &|name| has_procedure(oi, name), &|var, name| {
+                    procedure_globals
+                        .get(&var.to_lowercase())
+                        .is_some_and(|&t| has_procedure(t, name))
+                })
+            })
+            .map(|(&ordinal, _)| ordinal)
+            .collect();
         Owner {
             ws,
             members,
@@ -1058,24 +1115,21 @@ impl<'a> Owner<'a> {
             column_starts,
             column_routines,
             column_syntax,
+            column_calls,
             record_globals,
+            report_itself: obj.kind().eq_ignore_ascii_case("report"),
+            dotted_on: false,
         }
     }
 
     /// `(table, field position)` of a source `Global.Field`, where `Global` is a global Record variable of the object.
-    fn global_record_field(&self, source: &str) -> Option<(usize, usize)> {
-        let parts = split_outside_quotes(source.trim());
-        let [var, member] = parts.as_slice() else {
-            return None;
-        };
-        let table = *self
-            .record_globals
-            .get(&crate::scan::unquote_double(var).to_lowercase())?;
-        let member = crate::scan::unquote_double(member);
+    fn global_record_field(&self, source: &ColumnSource) -> Option<(usize, usize)> {
+        let (var, member) = source.qualified()?;
+        let table = *self.record_globals.get(&var.to_lowercase())?;
         let pos = self.members[table]
             .fields
             .iter()
-            .position(|f| f.name.eq_ignore_ascii_case(&member))?;
+            .position(|f| f.name.eq_ignore_ascii_case(member))?;
         Some((table, pos))
     }
 
@@ -1097,7 +1151,7 @@ impl<'a> Owner<'a> {
                 for p in c.properties() {
                     let value = p.value_text();
                     match p.name().to_ascii_lowercase().as_str() {
-                        // reports/layouts-saveas/TestReportSaveAsColumnTypesContracts.al:222-248: `true` adds the label.
+                        // corpus:"Probe Col SaveAs"/Seed, corpus:"Probe Col SaveAs"/DatasetText, corpus:"Probe Col SaveAs"/Between: `true` adds the label.
                         "includecaption" => match value.trim().to_ascii_lowercase().as_str() {
                             "true" => include_caption = true,
                             "false" => {}
@@ -1137,26 +1191,50 @@ impl<'a> Owner<'a> {
                         .iter()
                         .position(|f| f.name.eq_ignore_ascii_case(&source))
                 });
-                // `Item.Field` on the item's own table (reports/layouts-saveas/BcXmlBlobObjects.al: `Row.Data`).
+                // `Item.Field` on the item's own table (corpus:table:"BC Blob Row", corpus:report:"BC Xml Blob Columns", corpus:report:"BC Xml Blob CalcFields", corpus:report:"BC Xml Company Picture": `Row.Data`). The split
+                // skips a dot inside a quoted name; a qualifier that holds one names its own item's field only when `build`
+                // admits the report's dotted columns (`dotted_columns_on`), else it names no field. Another item's dotted
+                // name takes main's rule, as an undotted one does (`caption_sources`).
+                let source = ColumnSource::of(&c);
+                // (position, the names as declared) of `Item.Field`.
                 let item_field = table.and_then(|t| {
                     let item = crate::scan::unquote_double(sec.args().first()?);
-                    let source = args.get(1)?;
-                    let (qualifier, member) = source.trim().split_once('.')?;
-                    if !crate::scan::unquote_double(qualifier).eq_ignore_ascii_case(&item) {
+                    let (qualifier, member) = source.qualified()?;
+                    let fields = &self.members[t].fields;
+                    if qualifier.contains('.') {
+                        let pos = fields.iter().position(|f| f.name == member);
+                        return pos
+                            .filter(|_| self.dotted_on && qualifier == item)
+                            .map(|pos| (pos, true));
+                    }
+                    if !qualifier.eq_ignore_ascii_case(&item) {
                         return None;
                     }
-                    let member = crate::scan::unquote_double(member);
-                    self.members[t]
-                        .fields
-                        .iter()
-                        .position(|f| f.name.eq_ignore_ascii_case(&member))
+                    let pos = fields.iter().position(|f| f.name.eq_ignore_ascii_case(member))?;
+                    Some((pos, qualifier == item && fields[pos].name == member))
                 });
+                // A bare field or `Item.Field` written with the names as declared, of the report itself: the rule of a
+                // measured shape (`column_source::measured_field`).
+                let written = match (field, item_field) {
+                    (Some(pos), _) if table.is_some_and(|t| self.members[t].fields[pos].name == source.parts[0]) => {
+                        Some((pos, column_source::Written::Bare))
+                    }
+                    (None, Some((pos, true))) => Some((pos, column_source::Written::Qualified)),
+                    _ => None,
+                };
+                let measured_field = match (table, written) {
+                    (Some(t), Some((pos, how))) if self.report_itself => {
+                        column_source::measured_field(&self.members[t].fields[pos], t, &c, how)
+                    }
+                    _ => ir::MeasuredField::None,
+                };
+                let item_field = item_field.map(|(pos, _)| pos);
                 // The field whose DecimalPlaces decide the `decimalformatter`: the bare field, `Item.Field` of the own item, or
-                // `Global.Field` of a global Record variable of the object (reports/dataset/DatasetDecimalPlacesValueOrigins.al:241
-                // `Row.D05`, :365 `RecLiteral.D05`). A field of another data item keeps the default.
+                // `Global.Field` of a global Record variable of the object (corpus:"RPT DecCol Tests"/Dataset_Decimal_StoredField_RoundOf1
+                // `Row.D05`, corpus:"RPT DecCol Tests"/Dataset_Decimal_NeverStored_GlobalRecordFields `RecLiteral.D05`). A field of another data item keeps the default.
                 let places = match (field, item_field) {
                     (Some(f), _) | (None, Some(f)) => table.map(|t| (t, f)),
-                    _ => self.global_record_field(args.get(1).map(String::as_str).unwrap_or_default()),
+                    _ => self.global_record_field(&source),
                 };
                 ir::ReportColumn {
                     name,
@@ -1167,7 +1245,7 @@ impl<'a> Owner<'a> {
                     include_caption,
                     stated_properties: c.properties().map(|p| p.name().to_ascii_lowercase()).collect(),
                     // A bare field or one written with the own data item's name (also one named like its table,
-                    // P138ColCaptionQualified.al:QS_Labels_DataItemNamedLikeTable); other items are resolved by `caption_sources`.
+                    // corpus:"LT P138 Col Caption Tests"/QS_Labels_DataItemNamedLikeTable); other items are resolved by `caption_sources`.
                     caption_table: field.or(item_field).and(table),
                     caption_field: field.or(item_field),
                     value_unsupported: None,
@@ -1178,8 +1256,10 @@ impl<'a> Owner<'a> {
                     source_syntax: ordinal
                         .and_then(|o| self.column_syntax.get(&o).copied())
                         .unwrap_or_default(),
+                    source_calls_procedure: ordinal.is_some_and(|o| self.column_calls.contains(&o)),
                     places_table: places.map(|p| p.0),
                     places_field: places.map(|p| p.1),
+                    measured_field,
                 }
             })
             .collect()
@@ -1211,22 +1291,37 @@ fn source_syntax(r: &ast::Routine) -> ir::SourceSyntax {
     }
 }
 
-/// `s` split at each dot outside double quotes.
-fn split_outside_quotes(s: &str) -> Vec<&str> {
-    let mut out = Vec::new();
-    let (mut start, mut quoted) = (0, false);
-    for (i, c) in s.char_indices() {
-        match c {
-            '"' => quoted = !quoted,
-            '.' if !quoted => {
-                out.push(&s[start..i]);
-                start = i + 1;
-            }
-            _ => {}
-        }
+/// Whether the source expression of a column routine is a call of a procedure of the report (`own_procedure`) or of a global Record or
+/// Codeunit variable's object (`global_procedure`: variable name, procedure name), with an argument list or without
+/// (`Fail(Row.Id)`, `Fail()`, `Fail`, `Meth.Fail`): the error of such a source is wrapped by the platform.
+fn source_calls_procedure(
+    r: &ast::Routine,
+    own_procedure: &dyn Fn(&str) -> bool,
+    global_procedure: &dyn Fn(&str, &str) -> bool,
+) -> bool {
+    let source = r
+        .body()
+        .and_then(|b| b.children().find(|n| n.kind() == SyntaxKind::ExitStmt))
+        .and_then(|e| e.children().next());
+    let Some(source) = source else {
+        return false;
+    };
+    let is_name = |n: &al_syntax::SyntaxNode| n.kind() == SyntaxKind::NameRef;
+    let text = |n: &al_syntax::SyntaxNode| n.text().to_string().trim().trim_matches('"').to_string();
+    let member = |n: &al_syntax::SyntaxNode| match n.children().collect::<Vec<_>>().as_slice() {
+        [var, name] if is_name(var) && is_name(name) => global_procedure(&text(var), &text(name)),
+        _ => false,
+    };
+    let callee = if source.kind() == SyntaxKind::CallExpr {
+        source.first_child()
+    } else {
+        Some(source)
+    };
+    match callee {
+        Some(n) if is_name(&n) => own_procedure(&text(&n)),
+        Some(n) if n.kind() == SyntaxKind::MemberExpr => member(&n),
+        _ => false,
     }
-    out.push(&s[start..]);
-    out
 }
 
 /// An enclosing data item a `DataItemLinkReference` names: its index and its table.
@@ -1264,7 +1359,7 @@ fn item_ir(
     };
     let mut link = Vec::new();
     // `DataItemLinkReference = Name` links the fields to the named enclosing data item's row, not the
-    // parent's (corpus streams/TestReportDataItemLinkReferenceContracts.al).
+    // parent's (corpus:"Probe DataItemLinkReference").
     let mut link_item = None;
     let mut reference_resolved = false;
     let mut parent_table = parent_table;
@@ -1322,7 +1417,7 @@ fn item_ir(
             }
         }
     }
-    // `CalcFields = A, "B C"`: the FlowFields to calculate for each row (reports/PnH3Link.al:
+    // `CalcFields = A, "B C"`: the FlowFields to calculate for each row (corpus:"LT PnH Link Tests":
     // CalcFields_Property_CalculatesTheFlowField pins one field of a top-level item).
     let mut calc_fields = Vec::new();
     if let Some(text) = prop("CalcFields") {
@@ -1366,7 +1461,7 @@ fn item_ir(
 }
 
 /// The field whose Caption an `IncludeCaption` column shows when its source is `Item.Field` of another data item: the parent, a
-/// child, or an earlier top-level item when both are top-level (streams/P138ColCaptionQualified.al:113-137,
+/// child, or an earlier top-level item when both are top-level (corpus:report:"LT QS Cap Same Name",
 /// QS_Labels_DataItemNamedLikeTable, QS_Labels_WhenNoRows; P138_Labels_OfQualifiedSources for the parent). Any other item (a
 /// grandparent, a later sibling, a nested sibling) is not pinned and keeps the column refused.
 fn caption_sources(members: &crate::members::MemberTable, raw: &[RawItem], items: &mut [ir::ReportItem]) {
@@ -1380,10 +1475,11 @@ fn caption_sources(members: &crate::members::MemberTable, raw: &[RawItem], items
             if k >= items[i].columns.len() {
                 break;
             }
-            let Some(parts) = sec.arg_name_parts(1).filter(|p| p.len() == 2) else {
+            let source = ColumnSource::of(sec);
+            let Some((qualifier, member)) = source.qualified() else {
                 continue;
             };
-            let Some(j) = raw.iter().position(|r| r.name.eq_ignore_ascii_case(&parts[0])) else {
+            let Some(j) = raw.iter().position(|r| r.name.eq_ignore_ascii_case(qualifier)) else {
                 continue;
             };
             // A field of a data item nested below the column's own: BC writes the value that item's first row holds
@@ -1413,7 +1509,7 @@ fn caption_sources(members: &crate::members::MemberTable, raw: &[RawItem], items
             let pos = members[t]
                 .fields
                 .iter()
-                .position(|f| f.name.eq_ignore_ascii_case(&parts[1]));
+                .position(|f| f.name.eq_ignore_ascii_case(member));
             if let Some(pos) = pos {
                 let c = &mut items[i].columns[k];
                 c.caption_table = Some(t);
@@ -1455,7 +1551,8 @@ fn request_rec_routines(o: &Owner, obj: &ast::Object) -> Vec<usize> {
 /// The IR of report `cx.oi`. `reasons` are what the lowering of the item variables found.
 pub fn build(cx: &Context, obj: &ast::Object, mut reasons: Vec<String>) -> ir::Report {
     let layout = cx.layout;
-    let o = Owner::new(cx.ws, cx.members, cx.file, cx.oi, cx.routine_at, obj);
+    let mut o = Owner::new(cx.ws, cx.members, cx.file, cx.oi, cx.routine_at, obj);
+    o.dotted_on = column_source::dotted_columns_on(cx);
     let mut items: Vec<ir::ReportItem> = Vec::new();
     for raw in &layout.items {
         let slot = cx.slots.get(&raw.name.to_lowercase()).copied();
@@ -1474,6 +1571,7 @@ pub fn build(cx: &Context, obj: &ast::Object, mut reasons: Vec<String>) -> ir::R
         items.push(item);
     }
     caption_sources(cx.members, &layout.items, &mut items);
+    column_source::parent_fields(cx.members, &layout.items, o.dotted_on, &mut items);
     reasons.extend(layout.reasons.iter().cloned());
     ir::Report {
         processing_only: layout.processing_only,
@@ -1487,10 +1585,18 @@ pub fn build(cx: &Context, obj: &ast::Object, mut reasons: Vec<String>) -> ir::R
         on_pre_rendering: object_trigger(&o, obj, "OnPreRendering"),
         extensions: cx.extensions.clone(),
         assumes: cx.extension_assumes.clone(),
+        independent_extension_apps: cx.extensions_independent,
         dependency_items: false,
         request_flag_slot: cx.request_flag_slot,
         request_rec_routines: request_rec_routines(&o, obj),
         request_page_ok_only: cx.request_page_ok_only,
+        request_page_ext_triggers: cx.request_page_ext.is_some(),
+        request_page_trace_tables: cx
+            .request_page_ext
+            .iter()
+            .flat_map(|x| x.trace_tables.clone())
+            .collect(),
+        request_page_assumes: cx.request_page_ext.iter().flat_map(|x| x.assumes.clone()).collect(),
         bare_processing_only: bare_processing_report(obj),
         output: layout.output.clone(),
         unsupported: reasons,
@@ -1520,6 +1626,7 @@ pub fn build(cx: &Context, obj: &ast::Object, mut reasons: Vec<String>) -> ir::R
         default_rendering_layout: layout.default_rendering.clone(),
         default_layout_kind: layout.default_layout_kind.clone(),
         layout_properties: layout.layout_properties.clone(),
+        extension_layouts: layout.extension_layouts.clone(),
     }
 }
 
@@ -1543,17 +1650,13 @@ fn resolve_layout_path(file: &str) -> String {
 /// A manifest edge, excluding the transitive visibility used for ordinary name lookup.
 pub(crate) fn direct_report_dependency(ws: &Workspace, consumer: usize, owner: usize) -> bool {
     let (consumer, owner) = (ws.objects[consumer].app, ws.objects[owner].app);
-    consumer != owner
-        && ws.apps[consumer]
-            .dependencies
-            .iter()
-            .any(|id| id.eq_ignore_ascii_case(&ws.apps[owner].id))
+    consumer != owner && ws.declares_dependency(consumer, &ws.apps[owner].id)
 }
 
 /// The owner extension's data items a consumer extension may name (ADR-075), all or none. Pinned shape
-/// (reports/extensions/TestReportDependencyDataItems.al:12, :26, :46): exactly two extensions change the run and the
+/// (corpus:"RPT Dependency Tests"/Report_SaveAs_DependencyExtension_UsesOwnedDataItem, corpus:"RPT Dependency Tests"/Report_SaveAs_RisingDependencyExtension_UsesOwnedDataItem, corpus:"RPT Dependency Tests"/AssertDependencyDataset): exactly two extensions change the run and the
 /// consumer's app depends directly on the owner's; the owner adds its items with addlast of a top-level base item
-/// (al-language-xapp-b/ReportDependencyB.ReportExt.al:11-36); no owner item is temporary or shares its name with another
+/// (corpus:reportextension:"RPT Dependency Adds Rows"); no owner item is temporary or shares its name with another
 /// item or a variable the consumer sees; the consumer modifies an owner top item as `measured_dependency_modify` says.
 /// Any other shape gives none, and the consumer's references to the owner's items refuse.
 pub(crate) fn dependency_dataset_items(ws: &Workspace, extension: usize, base: usize) -> Vec<(usize, usize, RawItem)> {
@@ -1626,7 +1729,7 @@ pub(crate) fn dependency_dataset_items(ws: &Workspace, extension: usize, base: u
         .collect()
 }
 
-/// A consumer's `modify` of an owner's item as pinned (al-language-xapp-c/ReportDependencyC.ReportExt.al:11-19): no
+/// A consumer's `modify` of an owner's item as pinned (corpus:reportextension:"RPT Dependency Uses Added Rows"): no
 /// property and exactly one trigger, OnAfterAfterGetRecord.
 pub(crate) fn measured_dependency_modify(sec: &ast::Section) -> bool {
     let mut triggers = sec.triggers();
@@ -1659,9 +1762,9 @@ pub fn alias_slot(i: usize) -> usize {
     i
 }
 
-/// Whether an added item may carry `DataItemLinkReference`. Pinned (TestReportExtensionParentLink.al:46-61, :72): an item
+/// Whether an added item may carry `DataItemLinkReference`. Pinned (corpus:reportextension:"RPT Parent Link Extension", corpus:"RPT Parent Link Tests"/SaveXml_ExplicitParentLinks_SelectRelatedRows): an item
 /// added with addbefore of a base sibling names its base parent, and an item nested in an added item names that item.
-/// Pinned (TestReportDependencyDataItems.al:46 `after=2`; al-language-xapp-c/ReportDependencyC.ReportExt.al:38-43): an
+/// Pinned (corpus:"RPT Dependency Tests"/AssertDependencyDataset `after=2`; corpus:reportextension:"RPT Dependency Uses Added Rows"): an
 /// item added with addafter of a nested item of a dependency's extension names that item's parent. Every other anchor
 /// refuses.
 fn pinned_link_anchor(
@@ -1685,9 +1788,9 @@ fn has_explicit_reference(raw: &RawItem) -> bool {
 }
 
 // addbefore and addafter of the owner's item nested in its top item: pinned at
-// reports/extensions/TestReportDependencyDataItems.al:46 (`before|footer|after=2`). The pinned addafter item carries
-// DataItemLinkReference (al-language-xapp-c/ReportDependencyC.ReportExt.al:38-52); one without it refuses. An addbefore
-// item with one refuses in `pinned_link_anchor` (the pinned one has none, :24-37).
+// corpus:"RPT Dependency Tests"/AssertDependencyDataset (`before|footer|after=2`). The pinned addafter item carries
+// DataItemLinkReference (corpus:reportextension:"RPT Dependency Uses Added Rows"); one without it refuses. An addbefore
+// item with one refuses in `pinned_link_anchor` (the pinned one has none, corpus:reportextension:"RPT Dependency Uses Added Rows").
 fn measured_sibling(cx: &ExtContext, raw: &RawItem, anchor: ir::ItemAnchor) -> bool {
     let ir::ItemAnchor::Foreign(item) = anchor else {
         return true;
@@ -1883,7 +1986,7 @@ pub fn build_ext(cx: &ExtContext, obj: &ast::Object) -> (ir::ReportExt, Vec<Stri
             .properties()
             .any(|p| p.name().eq_ignore_ascii_case("DataItemLink"));
         let enclosing = |name: &str| {
-            // Issue #7904 and corpus PR #1358: reports/extensions/TestReportExtensionParentLink.al:51-57.
+            // Issue #7904 and corpus PR #1358: corpus:reportextension:"RPT Parent Link Extension".
             let anchor = base_parent
                 .map(|p| (Some(p), cx.base_items[p].name.as_str()))
                 .or_else(|| parent.map(|p| (None, cx.layout.items[p].name.as_str())))
@@ -2069,7 +2172,7 @@ mod tests {
 
     #[test]
     fn procedures_next_to_added_data_items_and_variables_are_accepted() {
-        // Pinned by reports/extensions/W3RpExtProcedures.al: a procedure called through a report variable runs on the
+        // Pinned by corpus:"W3 ExtProc Probe": a procedure called through a report variable runs on the
         // extension's instance of that variable.
         let l = ext_layout_of(
             "reportextension 1 E extends R { dataset { addlast(A) { dataitem(B; Ledger) { } } } var G: Integer; procedure P() begin end; }",
@@ -2082,7 +2185,7 @@ mod tests {
         // Where `addafter` puts a column is pinned by no corpus test.
         let l = ext_layout_of("reportextension 1 E extends R { dataset { addafter(A) { column(X; No) { } } } }");
         assert!(l.reasons.join(";").contains("addafter(A)"), "{:?}", l.reasons);
-        // A data item is placed (reports/extensions/TestReportExtensionDataItemPlacementContracts.al).
+        // A data item is placed (corpus:"Probe Report Ext Placement").
         for kind in ["addfirst", "addlast", "addbefore", "addafter"] {
             let l = ext_layout_of(&format!(
                 "reportextension 1 E extends R {{ dataset {{ {kind}(A) {{ dataitem(B; Ledger) {{ }} }} }} }}"
@@ -2151,9 +2254,42 @@ mod tests {
         source_syntax(&r)
     }
 
-    /// The syntax of a column source (reports/dataset/DatasetDecimalPlacesValueOrigins.al:47 `D05`, :52 `Row.D05`, :71
-    /// `RecLiteral.D05`, :79 `VarLiteral`; :53 `D05 * 1` is an expression). The dataset no longer reads it (every shape is pinned,
-    /// reports/dataset/DatasetDecimalRoundScaleSources.al).
+    /// Whether a column source is a call of a procedure of the report (`GetV`) or of a global variable's object (`Helper.GetV`), with an
+    /// argument list or without; an operator around the call, parentheses, a field and another name are not (al-runner issue 6924).
+    #[test]
+    fn a_column_source_that_calls_a_procedure_is_told_from_a_field() {
+        for (source, want) in [
+            ("GetV(1, 2)", true),
+            ("GetV()", true),
+            ("GetV", true),
+            ("Helper.GetV(1)", true),
+            ("Helper.GetV()", true),
+            ("Helper.GetV", true),
+            ("Other()", false),
+            ("Helper.Other()", false),
+            ("Foo.GetV()", false),
+            ("Helper.D05", false),
+            ("D05", false),
+            ("Row.D05", false),
+            ("GetV() + 1", false),
+            ("(GetV())", false),
+            ("1.5", false),
+        ] {
+            let src = format!("codeunit 50100 C {{ procedure __column_0(): Variant begin exit({source}); end; }}");
+            let parse = al_syntax::parse(&src, &Default::default());
+            let root = ast::SourceFile::cast(parse.syntax()).unwrap();
+            let obj = root.objects().next().unwrap();
+            let r = ast::routines_in(obj.syntax()).into_iter().next().unwrap();
+            let got = source_calls_procedure(&r, &|n| n.eq_ignore_ascii_case("GetV"), &|v, n| {
+                v == "Helper" && n == "GetV"
+            });
+            assert_eq!(got, want, "{source}");
+        }
+    }
+
+    /// The syntax of a column source (corpus:report:"RPT DecCol Stored" `D05`, corpus:report:"RPT DecCol Stored" `Row.D05`, corpus:report:"RPT DecCol Memory"
+    /// `RecLiteral.D05`, corpus:report:"RPT DecCol Memory" `VarLiteral`; corpus:report:"RPT DecCol Stored" `D05 * 1` is an expression). The dataset no longer reads it (every shape is pinned,
+    /// corpus:"RPT DecRound Source Tests").
     #[test]
     fn a_column_source_is_a_name_two_names_or_other() {
         use ir::SourceSyntax::{Member, Name, Other};
@@ -2178,12 +2314,32 @@ mod tests {
         }
     }
 
-    /// `Global.Field` split at the dot, a dot inside a quoted name kept.
+    /// A column source split at each dot outside quotes, each part unquoted; `qualified` only for exactly two names.
     #[test]
-    fn a_source_splits_at_dots_outside_quotes() {
-        assert_eq!(split_outside_quotes("Rec.D05"), ["Rec", "D05"]);
-        assert_eq!(split_outside_quotes("\"A.B\".\"C.D\""), ["\"A.B\"", "\"C.D\""]);
-        assert_eq!(split_outside_quotes("D05"), ["D05"]);
-        assert_eq!(split_outside_quotes("A.B.C"), ["A", "B", "C"]);
+    fn a_column_source_splits_at_dots_outside_quotes() {
+        let l = layout_of(
+            "report 50100 R { dataset { dataitem(I; T) {
+                column(A; Rec.D05) { } column(B; \"A.B\".\"C.D\") { } column(C; D05) { } column(D; A.B.C) { }
+                column(E; \"Unit Amt.\") { } column(F; Rec.D05 * 2) { } column(G; \"A \"\"x\"\"\".F) { } } } }",
+        );
+        type Parsed = (Vec<String>, Option<(String, String)>);
+        let sources: Vec<Parsed> = l.items[0]
+            .section
+            .sections()
+            .map(|c| {
+                let s = ColumnSource::of(&c);
+                let q = s.qualified().map(|(a, b)| (a.to_string(), b.to_string()));
+                (s.parts, q)
+            })
+            .collect();
+        let pair = |a: &str, b: &str| Some((a.to_string(), b.to_string()));
+        let parts = |p: &[&str]| p.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(sources[0], (parts(&["Rec", "D05"]), pair("Rec", "D05")));
+        assert_eq!(sources[1], (parts(&["A.B", "C.D"]), pair("A.B", "C.D")));
+        assert_eq!(sources[2], (parts(&["D05"]), None));
+        assert_eq!(sources[3], (parts(&["A", "B", "C"]), None));
+        assert_eq!(sources[4], (parts(&["Unit Amt."]), None));
+        assert_eq!(sources[5], (parts(&["Rec", "D05 * 2"]), None));
+        assert_eq!(sources[6], (parts(&["A \"x\"", "F"]), pair("A \"x\"", "F")));
     }
 }

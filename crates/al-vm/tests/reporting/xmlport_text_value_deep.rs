@@ -1,6 +1,6 @@
 //! Text elements with a value next to a table element, three or more text levels below the root table element, several of them in
 //! one text element, and deeper inside the row of a table element (al-runner issue 7309; corpus
-//! xmlports/shapes-properties/XpTextValueNestedTable.al, BC 27.5, 28.5, 29.0).
+//! corpus:"LT X63 Tests", BC 27.5, 28.5, 29.0).
 //! BC writes the plain tree in schema order; each value element once.
 
 use super::xmlport_text_value_nested_table::{DECL, ORDERS, REFS, T1, USERNAME, export};
@@ -87,7 +87,7 @@ fn v(s: &str) -> [String; 1] {
 
 const L3: &[&str] = &["L2", "L1", "L0"];
 
-// XpTextValueNestedTable.al XTV_Root3TextsTableThenValue_Export (1 and 2 rows).
+// corpus:"LT X63 Tests" XTV_Root3TextsTableThenValue_Export (1 and 2 rows).
 #[test]
 fn a_value_element_after_a_table_element_three_text_levels_below_the_root_table_element() {
     let schema = a(L3, false, &format!("{ORDERS} {USERNAME}"));
@@ -99,7 +99,7 @@ fn a_value_element_after_a_table_element_three_text_levels_below_the_root_table_
     );
 }
 
-// XpTextValueNestedTable.al XTV_Root3TextsValueThenTable_Export (0 rows).
+// corpus:"LT X63 Tests" XTV_Root3TextsValueThenTable_Export (0 rows).
 #[test]
 fn a_value_element_before_a_table_element_three_text_levels_below_the_root_table_element() {
     let schema = a(L3, false, &format!("{USERNAME} {ORDERS}"));
@@ -110,7 +110,7 @@ fn a_value_element_before_a_table_element_three_text_levels_below_the_root_table
     );
 }
 
-// XpTextValueNestedTable.al XTV_Root3TextsNamespaces_Export (1 row).
+// corpus:"LT X63 Tests" XTV_Root3TextsNamespaces_Export (1 row).
 #[test]
 fn three_text_levels_with_namespaces_and_use_default_namespace() {
     let props = "Namespaces = soap = 'http://schemas.xmlsoap.org/soap/envelope/', tem = 'http://tempuri.org/'; UseDefaultNamespace = true;";
@@ -132,7 +132,7 @@ fn three_text_levels_with_namespaces_and_use_default_namespace() {
     );
 }
 
-// XpTextValueNestedTable.al XTV_Root4TextsTableThenValue_Export (1 row).
+// corpus:"LT X63 Tests" XTV_Root4TextsTableThenValue_Export (1 row).
 #[test]
 fn a_value_element_after_a_table_element_four_text_levels_below_the_root_table_element() {
     let levels = &["L3", "L2", "L1", "L0"];
@@ -143,7 +143,7 @@ fn a_value_element_after_a_table_element_four_text_levels_below_the_root_table_e
     );
 }
 
-// XpTextValueNestedTable.al XTV_Root3TextsTwoValues_Export (2 rows).
+// corpus:"LT X63 Tests" XTV_Root3TextsTwoValues_Export (2 rows).
 #[test]
 fn two_value_elements_around_a_table_element_three_text_levels_below_the_root_table_element() {
     let schema = a(L3, false, &format!("{USERNAME} {ORDERS} {PASSWORD}"));
@@ -161,7 +161,7 @@ fn two_value_elements_around_a_table_element_three_text_levels_below_the_root_ta
     );
 }
 
-// XpTextValueNestedTable.al XTV_Root2TextsTwoValues_Export (1 row).
+// corpus:"LT X63 Tests" XTV_Root2TextsTwoValues_Export (1 row).
 #[test]
 fn two_value_elements_before_a_table_element_two_text_levels_below_the_root_table_element() {
     let levels = &["L1", "L0"];
@@ -175,7 +175,7 @@ fn two_value_elements_before_a_table_element_two_text_levels_below_the_root_tabl
     );
 }
 
-// XpTextValueNestedTable.al XTV_RowTextTwoValuesThenTable_Export (0 and 1 rows).
+// corpus:"LT X63 Tests" XTV_RowTextTwoValuesThenTable_Export (0 and 1 rows).
 #[test]
 fn two_value_elements_before_a_table_element_in_a_text_element_inside_a_row() {
     let schema = b(&["TI"], &format!("{T1} {T2} {REFS}"));
@@ -185,7 +185,7 @@ fn two_value_elements_before_a_table_element_in_a_text_element_inside_a_row() {
     assert_eq!(export("", &schema, 1, 1), b_doc(&["TI"], &lines(&[&vals, &r("R1")])));
 }
 
-// XpTextValueNestedTable.al XTV_RowTextValueTableValue_Export (2 rows).
+// corpus:"LT X63 Tests" XTV_RowTextValueTableValue_Export (2 rows).
 #[test]
 fn value_elements_on_both_sides_of_a_table_element_in_a_text_element_inside_a_row() {
     let schema = b(&["TI"], &format!("{T1} {REFS} {T2}"));
@@ -198,7 +198,7 @@ fn value_elements_on_both_sides_of_a_table_element_in_a_text_element_inside_a_ro
     );
 }
 
-// XpTextValueNestedTable.al XTV_RowTextTableThenTwoValues_Export (1 row).
+// corpus:"LT X63 Tests" XTV_RowTextTableThenTwoValues_Export (1 row).
 #[test]
 fn two_value_elements_after_a_table_element_in_a_text_element_inside_a_row() {
     let schema = b(&["TI"], &format!("{REFS} {T1} {T2}"));
@@ -208,7 +208,7 @@ fn two_value_elements_after_a_table_element_in_a_text_element_inside_a_row() {
     );
 }
 
-// XpTextValueNestedTable.al XTV_RowTextThreeValuesThenTable_Export (1 row).
+// corpus:"LT X63 Tests" XTV_RowTextThreeValuesThenTable_Export (1 row).
 #[test]
 fn three_value_elements_before_a_table_element_in_a_text_element_inside_a_row() {
     let schema = b(&["TI"], &format!("{T1} {T2} {T3} {REFS}"));
@@ -221,7 +221,7 @@ fn three_value_elements_before_a_table_element_in_a_text_element_inside_a_row() 
     );
 }
 
-// XpTextValueNestedTable.al XTV_RowTextValueEmptyThenTable_Export (1 row).
+// corpus:"LT X63 Tests" XTV_RowTextValueEmptyThenTable_Export (1 row).
 #[test]
 fn a_value_element_and_an_empty_one_before_a_table_element_in_a_text_element_inside_a_row() {
     let schema = b(&["TI"], &format!("{T1} textelement(T2) {{ }} {REFS}"));
@@ -231,7 +231,7 @@ fn a_value_element_and_an_empty_one_before_a_table_element_in_a_text_element_ins
     );
 }
 
-// XpTextValueNestedTable.al XTV_RowDeepTwoValuesThenTable_Export (2 rows).
+// corpus:"LT X63 Tests" XTV_RowDeepTwoValuesThenTable_Export (2 rows).
 #[test]
 fn two_value_elements_two_text_levels_inside_a_row() {
     let levels = &["TI", "TJ"];
@@ -245,7 +245,7 @@ fn two_value_elements_two_text_levels_inside_a_row() {
     );
 }
 
-// XpTextValueNestedTable.al XTV_RowDeep3OneValueThenTable_Export (1 row).
+// corpus:"LT X63 Tests" XTV_RowDeep3OneValueThenTable_Export (1 row).
 #[test]
 fn a_value_element_three_text_levels_inside_a_row() {
     let levels = &["TI", "TJ", "TK"];
@@ -256,7 +256,7 @@ fn a_value_element_three_text_levels_inside_a_row() {
     );
 }
 
-// XpTextValueNestedTable.al XTV_RowFieldTwoValuesThenTable_Export (1 row).
+// corpus:"LT X63 Tests" XTV_RowFieldTwoValuesThenTable_Export (1 row).
 #[test]
 fn a_field_element_and_two_value_elements_before_a_table_element_inside_a_row() {
     let schema = b(
@@ -272,8 +272,8 @@ fn a_field_element_and_two_value_elements_before_a_table_element_inside_a_row() 
     );
 }
 
-// The import of these shapes is not pinned (XpTextValueNestedTable.al probes the export only): it is refused, also with two value
-// elements right below the root table element, where the import of one is pinned (XpTableRootNestedText.al XNT_TblText_Import).
+// The import of these shapes is not pinned (corpus:"LT X63 Tests" probes the export only): it is refused, also with two value
+// elements right below the root table element, where the import of one is pinned (corpus:"LT XNT Table Root Tests" XNT_TblText_Import).
 #[test]
 fn the_import_of_two_value_elements_or_deeper_ones_is_refused() {
     use super::xmlport_text_value_nested_table::import;

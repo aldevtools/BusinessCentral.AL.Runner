@@ -1,6 +1,6 @@
 //! TestPage.Close() on a page whose own OnQueryClosePage answers false: Close returns, and the last error is
 //! 'The page cannot be closed at this time.' with the code FormCloseNotAllowed, also inside a TryFunction and over an
-//! earlier error. An allowed close leaves the last error as it was (corpus testpage/TestPageCloseVeto_Tests.al:244-373;
+//! earlier error. An allowed close leaves the last error as it was (corpus:"QCV Close Veto Tests"/RP_PlainVeto_LastErrorAfterClose, corpus:"QCV Close Veto Tests"/RP_PlainVeto_LastErrorPerOpenMode, corpus:"QCV Close Veto Tests"/RP_Allowed_LastErrorAfterClose, corpus:"QCV Close Veto Tests"/RP_PlainVeto_ReplacesAnEarlierLastError, corpus:"QCV Close Veto Tests"/RP_ConfirmNoVeto_LastErrorAfterClose, corpus:"QCV Close Veto Tests"/RP_PlainVeto_TableCard_LastErrorInTryFunction;
 //! al-runner issue 5769).
 
 use al_testkit::{run_in, text};

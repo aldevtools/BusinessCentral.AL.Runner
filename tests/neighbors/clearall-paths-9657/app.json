@@ -1,0 +1,16 @@
+{
+  "id": "6d1f3c20-1a2b-4c3d-9e8f-896400009657",
+  "name": "Neighbors clearall-paths-9657",
+  "publisher": "AL Runner",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    { "from": 69160, "to": 69163 },
+    { "from": 86270, "to": 86270 },
+    { "from": 86890, "to": 86911 },
+    { "from": 88416, "to": 88450 }
+  ],
+  "dependencies": []
+}

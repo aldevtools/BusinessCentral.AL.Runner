@@ -8,12 +8,12 @@
 ADR-014 section 4 (streams, item 1) sends .NET the unread bytes of an AL `InStream`. The sidecar wraps them in a read-only
 `MemoryStream` that starts at 0, and after the call Rust moves the AL position by the bytes .NET consumed.
 
-BC hands .NET the Blob's own stream, which seeks (`SgDotNetStreams.al:106-126`). .NET code can seek back before the AL
+BC hands .NET the Blob's own stream, which seeks (`corpus:"LT SG DotNet Streams"/SG_OutStreamToStream_Describe`). .NET code can seek back before the AL
 position and read bytes AL or earlier .NET code already read. Microsoft's Excel Buffer does this: `SelectSheetsNameStream`
 and then `OpenBookStream` on one `InStream` call `WorkbookReader.Open` twice on the same stream (Base Application
 `ExcelBuffer.Table.al`, `GetSheetsNameListFromStream` and `OpenBookStream`; the AL code does not reset the stream). The second
 open reads the zip again from its start. Real BC 27.5, 28.5 and 29.0 pass this (al-runner issue 7134; corpus pull request 1152,
-`streams/excel-buffer-roundtrip/TestExcelStream.Codeunit.al`, `ExcelBuffer_SelectSheetThenRead_TempBlob_SameStream_PreservesCell`
+`corpus:"STR Excel Stream Test"`, `ExcelBuffer_SelectSheetThenRead_TempBlob_SameStream_PreservesCell`
 and `_StoredBlob_SameStream_PreservesCell`). This runtime sends the second call only the bytes after the position the first call
 left, and `WorkbookReader.Open` raises "The Microsoft Excel workbook cannot be opened". The test is refused.
 
@@ -59,4 +59,4 @@ Each needs the start position on the wire, which ADR-014 does not carry.
 - `crates/al-testrun/src/dotnet.rs` `encode` test: the `ins` tag with `p`.
 - `crates/al-vm/tests/dotnet.rs`: a second .NET call on a stream an earlier call read sends all bytes with the position, and the
   AL position follows what .NET reports.
-- Corpus: `TestExcelStream.Codeunit.al` same-stream cases, once pinned.
+- Corpus: `corpus:"STR Excel Stream Test"` same-stream cases, once pinned.

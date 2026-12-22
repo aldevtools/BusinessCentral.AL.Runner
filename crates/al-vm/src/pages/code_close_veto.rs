@@ -2,9 +2,9 @@
 //! OnQueryClosePage a second time, with the same action, and the page stays open when it refuses again.
 //!
 //! Pinned on a Card not run modally, for a close from OnAfterGetCurrRecord while the TestPage opens with OpenView
-//! (pages/parts/Y37PartAfterClose.al:660 CLP_AGCR_CloseVeto_PartAccess_Observe, :861 `operation.trace`
+//! (corpus:"LT Y37 PC Tests"/CLP_AGCR_CloseVeto_PartAccess_Observe, corpus:"LT Y37 PC Tests"/ClpExpect `operation.trace`
 //! `PARENT.AGCR;BEFORE.CLOSE;PARENT.QUERY:OK;AFTER.CLOSE;BEFORE.PART;...;PARENT.QUERY:OK;`) and for a close from an action
-//! (:676 CLP_Action_CloseVeto_PartAccess_Observe, :913 the same trace after `PARENT.ACTION`; pages/deleted-rows-navigation/
+//! (corpus:"LT Y37 PC Tests"/CLP_Action_CloseVeto_PartAccess_Observe, corpus:"LT Y37 PC Tests"/ClpExpect the same trace after `PARENT.ACTION`; pages/deleted-rows-navigation/
 //! Y89GoneSingleMove.al:3321 Y89_CA_False_OpenEdit_1Row_closeact `action log` `/Q:OK:10;Q:OK:10`, OpenEdit and OpenView). On a
 //! Card run modally through a static RunModal with a record, the action's close is asked again too, with the same LookupCancel
 //! (Y89GoneSingleMove.al:4079 Y89_CA_Modal_False_CloseAct `Q:LookupCancel:10` three times: the close, the return of the
@@ -16,7 +16,7 @@
 //!
 //! A `CurrPage.Close()` the page's OnQueryClosePage refused is asked again when the TestPage call
 //! returns (a Card, from an action or from OnAfterGetCurrRecord at OpenView; corpus
-//! pages/parts/Y37PartAfterClose.al); other shapes are refused. Entry points: `in_page_trigger` (by
+//! corpus:"LT Y37 PC Tests"); other shapes are refused. Entry points: `in_page_trigger` (by
 //! `page_trigger` and an action's OnAction), `code_close_client_call` (by `page_op_inner`),
 //! `note_code_close_veto` (by `CurrPage.Close`).
 
@@ -27,10 +27,24 @@ use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum TriggerKind {
     AfterGetCurrRecord,
+    /// OnAfterGetRecord: a part's `CurrPage.Update` asked in its host's is counted for the host's Next
+    /// (`part_refill_from_host.rs` `note_part_update_after_refill`), and one asked at the host's open read is pinned
+    /// (`part_refill_at_open.rs`).
+    AfterGetRecord,
     Action,
     /// OnOpenPage: a report's `UseRequestPage()` read there is pinned (`reports/running.rs`, `use_request_page_getter`).
     OpenPage,
     Other,
+}
+
+/// A page trigger running now: its page, its kind, for the OnOpenPage of a page the test opened with `TestPage.OpenView`
+/// its page object, the page's open id (`PageState::open_id`) and the trigger's frame (its index in `Session::frames`).
+pub(crate) struct PageTrigger {
+    pub(crate) page: *const RefCell<PageState>,
+    pub(crate) kind: TriggerKind,
+    pub(crate) view: Option<usize>,
+    pub(crate) open_id: u64,
+    pub(crate) frame: usize,
 }
 
 /// A vetoed `CurrPage.Close()` waiting for the end of the TestPage call it ran in.
@@ -51,21 +65,35 @@ impl Session {
     ) -> Result<T, Signal> {
         let kind = match name {
             "onaftergetcurrrecord" => TriggerKind::AfterGetCurrRecord,
+            "onaftergetrecord" => TriggerKind::AfterGetRecord,
             "onaction" => TriggerKind::Action,
             "onopenpage" => TriggerKind::OpenPage,
             _ => TriggerKind::Other,
         };
         let view = (kind == TriggerKind::OpenPage && st.borrow().test_open_view()).then(|| st.borrow().object as usize);
-        self.pages.trigger_kinds.push((Rc::as_ptr(st), kind, view));
+        let (page, open_id, frame) = (Rc::as_ptr(st), st.borrow().open_id, self.frames.len());
+        self.pages.trigger_kinds.push(PageTrigger {
+            page,
+            kind,
+            view,
+            open_id,
+            frame,
+        });
         let r = f(self);
         self.pages.trigger_kinds.pop();
         r
     }
 
+    /// The frame of the innermost page trigger running now when it is an OnAction of the page open `open_id`.
+    pub(crate) fn page_action_frame(&self, open_id: u64) -> Option<usize> {
+        let t = self.pages.trigger_kinds.last()?;
+        (t.kind == TriggerKind::Action && t.open_id == open_id).then_some(t.frame)
+    }
+
     /// Whether the innermost page trigger running now is the OnOpenPage of page object `page`, on a page the test opened with
     /// `TestPage.OpenView`.
     pub(crate) fn page_open_by_test_open_view(&self, page: usize) -> bool {
-        matches!(self.pages.trigger_kinds.last(), Some((_, TriggerKind::OpenPage, Some(p))) if *p == page)
+        matches!(self.pages.trigger_kinds.last(), Some(t) if t.kind == TriggerKind::OpenPage && t.view == Some(page))
     }
 
     /// Runs one TestPage call on page `st`; a `CurrPage.Close()` its code vetoed is asked again when it returns.
@@ -112,9 +140,9 @@ impl Session {
     }
 
     /// A TestPage call on a page whose close OnAfterGetCurrRecord requested at OpenView was refused twice. The page's own
-    /// Integer control then reads 0, though Rec holds 1 (Y37PartAfterClose.al:870 `follow.parent.id` 0; after a close vetoed
-    /// in an action it reads 1, :922), its part reads its own row (:874 `follow.part.id` 1), and Close asks OnQueryClosePage
-    /// once more and leaves the TestPage closed (:871-876 `follow.close.ok` T, `follow.queries` 3). Everything else, and
+    /// Integer control then reads 0, though Rec holds 1 (corpus:"LT Y37 PC Tests"/ClpExpect `follow.parent.id` 0; after a close vetoed
+    /// in an action it reads 1, corpus:"LT Y37 PC Tests"/ClpExpect), its part reads its own row (corpus:"LT Y37 PC Tests"/ClpExpect `follow.part.id` 1), and Close asks OnQueryClosePage
+    /// once more and leaves the TestPage closed (corpus:"LT Y37 PC Tests"/ClpExpect `follow.close.ok` T, `follow.queries` 3). Everything else, and
     /// another read of a control, is not pinned.
     fn call_after_open_veto(
         &mut self,
@@ -149,7 +177,7 @@ impl Session {
             && match veto.kind {
                 TriggerKind::Action => method.method() == PageMethod::Invoke,
                 TriggerKind::AfterGetCurrRecord => method.method() == PageMethod::OpenView && !page.borrow().modal,
-                TriggerKind::OpenPage | TriggerKind::Other => false,
+                TriggerKind::AfterGetRecord | TriggerKind::OpenPage | TriggerKind::Other => false,
             };
         if !pinned {
             return unsupported(format!(
@@ -199,11 +227,13 @@ impl Session {
             );
         }
         let kind = match self.pages.trigger_kinds.last() {
-            Some((p, k, _)) if *p == Rc::as_ptr(st) => *k,
+            Some(t) if t.page == Rc::as_ptr(st) => t.kind,
             _ => TriggerKind::Other,
         };
-        if matches!(kind, TriggerKind::Other | TriggerKind::OpenPage)
-            || (kind == TriggerKind::AfterGetCurrRecord && st.borrow().modal)
+        if matches!(
+            kind,
+            TriggerKind::Other | TriggerKind::OpenPage | TriggerKind::AfterGetRecord
+        ) || (kind == TriggerKind::AfterGetCurrRecord && st.borrow().modal)
         {
             return unsupported(
                 "a CurrPage.Close() that OnQueryClosePage refused, from a trigger other than an action or OnAfterGetCurrRecord at OpenView (not pinned)",

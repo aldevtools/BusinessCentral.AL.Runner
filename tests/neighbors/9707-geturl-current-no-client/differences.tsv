@@ -1,0 +1,165 @@
+# key	entry	version
+# Generated from the neighbor-diff run on BC 27.5, 28.5 and 29.0 (head column). Served cells run through
+# no-client-current-is-odata (corpus PR 1718); no-client-session and version-inherits-nearest-measured come with main's no-client-session entry (28.4 measured, 27 and 29 inherit).
+NG ListPageRecord::Run	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG ListPageRecord::Run	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG ListPageRecord::Run	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG OnRun Tests::ClientTypeOnRun	ASSUMED no-client-current-is-odata,test-codeunit-onrun-rows,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG OnRun Tests::ClientTypeOnRun	ASSUMED no-client-current-is-odata,test-codeunit-onrun-rows (corpus PR 1718, al-runner issue 9707)	28
+NG OnRun Tests::ClientTypeOnRun	ASSUMED no-client-current-is-odata,test-codeunit-onrun-rows,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG OnRun Tests::InOnRun	ASSUMED no-client-current-is-odata,test-codeunit-onrun-rows,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG OnRun Tests::InOnRun	ASSUMED no-client-current-is-odata,test-codeunit-onrun-rows (corpus PR 1718, al-runner issue 9707)	28
+NG OnRun Tests::InOnRun	ASSUMED no-client-current-is-odata,test-codeunit-onrun-rows,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG PageRecord::Run	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG PageRecord::Run	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG PageRecord::Run	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG PageRecordFiltered::Run	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG PageRecordFiltered::Run	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG PageRecordFiltered::Run	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG PageRecordFilteredFalse::Run	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG PageRecordFilteredFalse::Run	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG PageRecordFilteredFalse::Run	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG PageRecordFiltersFalse::Run	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG PageRecordFiltersFalse::Run	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG PageRecordFiltersFalse::Run	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG PageRecordFiltersTrue::Run	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG PageRecordFiltersTrue::Run	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG PageRecordFiltersTrue::Run	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG PageRecordNotInserted::Run	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG PageRecordNotInserted::Run	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG PageRecordNotInserted::Run	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG PageRecordOtherValue::Run	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG PageRecordOtherValue::Run	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG PageRecordOtherValue::Run	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG PageRecordRefFiltered::Run	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG PageRecordRefFiltered::Run	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG PageRecordRefFiltered::Run	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG PageRecordRefUseFilters::Run	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG PageRecordRefUseFilters::Run	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG PageRecordRefUseFilters::Run	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG PageRecordTemporary::Run	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG PageRecordTemporary::Run	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG PageRecordTemporary::Run	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG PublishedCodeunit::Run	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG PublishedCodeunit::Run	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG PublishedCodeunit::Run	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG PublishedPage::Run	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG PublishedPage::Run	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG PublishedPage::Run	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG R CompanyOtherChars::CompanyOtherChars	REFUSED GetUrl(ClientType::Current; the call had 2 arguments) in a session without a client (--no-client): a company of other characters than letters, digits, space and
+NG R OtherCompanyRecord::OtherCompanyRecord	REFUSED GetUrl(ClientType::Current; the call had 5 arguments) in a session without a client (--no-client): a company other than CompanyName() with a record is not measu
+NG R OtherCompanyUnknown::OtherCompanyUnknown	REFUSED GetUrl(ClientType::Current; the call had 4 arguments) in a session without a client (--no-client): a company other than CompanyName(), the empty text or My Comp
+NG R OtherSourceTablePage::OtherSourceTablePage	REFUSED GetUrl(ClientType::Current; the call had 5 arguments) in a session without a client (--no-client): this page with a record is not measured
+NG R SeededPageRecord::SeededPageRecord	REFUSED GetUrl(ClientType::Current; the call had 5 arguments) in a session without a client (--no-client): a page published as a web service with a record is not measur
+NG R UndeclaredReport::UndeclaredReport	REFUSED GetUrl(ClientType::Current; the call had 4 arguments) in a session without a client (--no-client): this object type or id is not measured
+NG ServiceRowCompanies::SeededQueryEmptyCompany	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG ServiceRowCompanies::SeededQueryEmptyCompany	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG ServiceRowCompanies::SeededQueryEmptyCompany	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG ServiceRowCompanies::SeededQueryMyCompany	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG ServiceRowCompanies::SeededQueryMyCompany	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG ServiceRowCompanies::SeededQueryMyCompany	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG Tests::CompanyChars	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG Tests::CompanyChars	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG Tests::CompanyChars	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG Tests::CompanyCurrent	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG Tests::CompanyCurrent	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG Tests::CompanyCurrent	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG Tests::CompanyDigits	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG Tests::CompanyDigits	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG Tests::CompanyDigits	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG Tests::CompanyEmpty	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG Tests::CompanyEmpty	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG Tests::CompanyEmpty	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG Tests::CompanyMy	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG Tests::CompanyMy	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG Tests::CompanyMy	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG Tests::CompanyPercent	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG Tests::CompanyPercent	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG Tests::CompanyPercent	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG Tests::CurrentClientTypeRead	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG Tests::CurrentClientTypeRead	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG Tests::CurrentClientTypeRead	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG Tests::DependencyReport	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG Tests::DependencyReport	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG Tests::DependencyReport	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG Tests::DependencyTable	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG Tests::DependencyTable	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG Tests::DependencyTable	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG Tests::EmptyCompanyPage	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG Tests::EmptyCompanyPage	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG Tests::EmptyCompanyPage	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG Tests::EmptyCompanyPageNoId	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG Tests::EmptyCompanyPageNoId	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG Tests::EmptyCompanyPageNoId	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG Tests::EmptyCompanyPageZero	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG Tests::EmptyCompanyPageZero	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG Tests::EmptyCompanyPageZero	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG Tests::EmptyCompanyReport	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG Tests::EmptyCompanyReport	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG Tests::EmptyCompanyReport	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG Tests::EmptyCompanyXmlport	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG Tests::EmptyCompanyXmlport	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG Tests::EmptyCompanyXmlport	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG Tests::InCalledCodeunit	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG Tests::InCalledCodeunit	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG Tests::InCalledCodeunit	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG Tests::InSubscriber	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG Tests::InSubscriber	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG Tests::InSubscriber	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG Tests::ObjCodeunit	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG Tests::ObjCodeunit	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG Tests::ObjCodeunit	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG Tests::ObjPage	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG Tests::ObjPage	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG Tests::ObjPage	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG Tests::ObjPageNegative	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG Tests::ObjPageNegative	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG Tests::ObjPageNegative	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG Tests::ObjPageNoId	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG Tests::ObjPageNoId	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG Tests::ObjPageNoId	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG Tests::ObjPageZero	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG Tests::ObjPageZero	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG Tests::ObjPageZero	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG Tests::ObjQuery	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG Tests::ObjQuery	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG Tests::ObjQuery	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG Tests::ObjReport	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG Tests::ObjReport	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG Tests::ObjReport	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG Tests::ObjTable	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG Tests::ObjTable	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG Tests::ObjTable	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG Tests::ObjXmlport	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG Tests::ObjXmlport	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG Tests::ObjXmlport	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG Tests::OtherCompanyPage	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG Tests::OtherCompanyPage	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG Tests::OtherCompanyPage	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG Tests::Plain	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG Tests::Plain	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG Tests::Plain	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG Tests::RecordRefMyPage	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG Tests::RecordRefMyPage	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG Tests::RecordRefMyPage	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG Tests::SeededPage	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG Tests::SeededPage	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG Tests::SeededPage	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG Tests::SeededPageEmptyCompany	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG Tests::SeededPageEmptyCompany	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG Tests::SeededPageEmptyCompany	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG Tests::SeededPageMyCompany	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG Tests::SeededPageMyCompany	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG Tests::SeededPageMyCompany	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG Tests::SeededQuery	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG Tests::SeededQuery	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG Tests::SeededQuery	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG Tests::TenantSeededPage	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG Tests::TenantSeededPage	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG Tests::TenantSeededPage	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG Tests::UndeclaredPage	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG Tests::UndeclaredPage	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG Tests::UndeclaredPage	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NG Tests::UndeclaredTable	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NG Tests::UndeclaredTable	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NG Tests::UndeclaredTable	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29

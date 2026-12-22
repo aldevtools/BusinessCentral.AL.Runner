@@ -1,0 +1,11 @@
+{
+  "id": "7a083d00-0b83-4c83-9e83-ad0830000101",
+  "name": "ADR-083 neighbors carry disabled",
+  "publisher": "AL Runner",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [ { "from": 58300, "to": 58399 } ],
+  "dependencies": []
+}

@@ -11,7 +11,7 @@
 //!
 //! The code the SaveRecord and Update(true) cells of `code_inserted_new_line.rs` run, line for line
 //! (`pinned_body.rs`): the pages, table, FactBox part and log procedures of
-//! pages/currpage/ListNewLineSaveRecordUpdate.al (pinned), and the reporter's repro of al-runner
+//! corpus:"LT NS Tests" (pinned), and the reporter's repro of al-runner
 //! issue 8285 (assumption `list-new-line-save-record-repro`, corpus pull request 1481). Entry points:
 //! `code_inserted_code` (by `code_inserted_cell`); any other code refuses the cell. Also the page
 //! with code of al-runner issue 8434: pages 97492/97493 of ListNewLineFactboxesCode.al, or the
@@ -23,10 +23,11 @@
 use super::pinned_body::{
     Callees, Names, callees_are, object_code_reads_as, page_is, page_reads_as, table_is, table_reads_as,
 };
+use super::pinned_shape::trace_log_routine;
 use super::state::CodedObjects;
 use super::*;
 
-/// Table 97470 "LT NS Line" (ListNewLineSaveRecordUpdate.al:18-61).
+/// Table 97470 "LT NS Line" (corpus:table:"LT NS Line").
 const PROBE_TABLE: &[&str] = &[
     "DataClassification = SystemMetadata",
     "field 1 \"Group Code\": Code[10]",
@@ -326,6 +327,8 @@ impl Session {
             return false;
         }
         let mut compared = vec![host, table];
+        // The tables the pages read (`trace_log_routine`): the host's, each part's and each table of the set.
+        let mut page_tables = vec![table];
         for &(control, lines, code) in &set.parts {
             let Some(part) = page
                 .controls
@@ -341,6 +344,7 @@ impl Session {
                 return false;
             }
             compared.push(part);
+            page_tables.extend(super::pinned_body::page_table(program, part));
         }
         for &(slot, lines) in set.tables {
             let Some(o) = named(program, ir::ObjKind::Table, names.bound(slot)) else {
@@ -351,6 +355,7 @@ impl Session {
             {
                 return false;
             }
+            page_tables.push(o);
         }
         let task = names.bound('N').and_then(|n| n.parse::<u32>().ok()).and_then(|id| {
             program
@@ -361,19 +366,33 @@ impl Session {
         let codeunits = set
             .codeunits
             .iter()
-            .map(|&(slot, lines)| (named(program, ir::ObjKind::Codeunit, names.bound(slot)), lines))
-            .chain([(task, set.task)])
+            .map(|&(slot, lines)| (slot, named(program, ir::ObjKind::Codeunit, names.bound(slot)), lines))
+            .chain([('N', task, set.task)])
             .collect::<Vec<_>>();
-        for (o, lines) in codeunits {
+        // The log codeunit (slot `L`) may be the shared trace instead: then every procedure of it the code calls is its Add
+        // (`trace_log_routine`); the rest of the codeunit is not called by the pages.
+        let mut traced = None;
+        for (slot, o, lines) in codeunits {
             let Some(o) = o else {
                 return false;
             };
-            if engine.events.any_subscriber_of(o) || !object_code_reads_as(program, o, lines, &mut callees, names) {
+            if engine.events.any_subscriber_of(o) {
+                return false;
+            }
+            let mut own = Callees::new();
+            if object_code_reads_as(program, o, lines, &mut own, names) {
+                callees.extend(own);
+            } else if slot == 'L' {
+                traced = Some(o);
+            } else {
                 return false;
             }
             compared.push(o);
         }
         callees.iter().all(|&(o, r)| {
+            if Some(o) == traced {
+                return trace_log_routine(&self.engine, o, r, &page_tables);
+            }
             compared.contains(&o)
                 || CODED_OUTSIDE.iter().any(|&(object, routine)| {
                     program.objects[o].name == object

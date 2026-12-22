@@ -1,5 +1,5 @@
 //! Format strings on a Text, a Code, a Boolean, an Option, an Enum, a Char and a Guid. Pinned by corpus master
-//! format-evaluate/format-matrix/FMText.al, FMCode.al, FMBoolean.al, FMOption.al, FMEnum.al, FMChar.al and FMGuid.al (corpus PR
+//! corpus:"LT FM Text", corpus:"LT FM Code", corpus:"LT FM Boolean", corpus:"LT FM Option", corpus:"LT FM Enum", corpus:"LT FM Char" and corpus:"LT FM Guid" (corpus PR
 //! 1256; al-runner issue 7470), English and German alike:
 //! - On a Text, a Boolean, an Option and an Enum, `<Text>` is the value's text (`Format(V)`: `Yes`, `Nein`, `Draft`, a caption,
 //!   `99` for an ordinal no member has) and literal text around it stays; `<Text,N>` is that text cut to N characters or filled on

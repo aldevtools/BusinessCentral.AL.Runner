@@ -1,0 +1,2 @@
+# Writes inside a TryFunction allowed (Business Central online): corpus PR 1858 does not measure LockTable in this mode.
+--allow-write-in-try-functions

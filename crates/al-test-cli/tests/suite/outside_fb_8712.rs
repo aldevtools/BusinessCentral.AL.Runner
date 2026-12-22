@@ -13,9 +13,34 @@ const PROBE: &str = include_str!("../../../../tests/neighbors/8712-new-line-extr
 /// The neighbors just past the cells, each with BC's answer (3 runs of 3 on BC 29.1).
 const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/8712-new-line-extra-code/src/Neighbors.al");
 
+/// `r`, the outcome of test `name`, is main's refusal at the landing's refresh.
+pub(super) fn assert_main_refusal(name: &str, r: &Outcome) {
+    assert!(
+        matches!(r, Outcome::NotRun(why) if why.starts_with("CurrPage.Update on a page that shows no row")),
+        "{name}: {r:?}"
+    );
+}
+
+/// The outcome of each test of codeunit `codeunit` in `src`, with the assumptions it ran under.
 pub(super) fn outcomes(src: &str, codeunit: &str) -> Vec<(String, Outcome, Vec<Assumption>)> {
+    outcomes_each(src, &[codeunit]).remove(0)
+}
+
+/// `outcomes` of each of `codeunits`, in their order, with `src` compiled once.
+pub(super) fn outcomes_each(src: &str, codeunits: &[&str]) -> Vec<Vec<(String, Outcome, Vec<Assumption>)>> {
     let l = al_testkit::compile_apps(vec![al_testkit::app(src)]);
     let engine = al_vm::Engine::new(l.program.clone(), al_testkit::blocked(&l));
+    codeunits
+        .iter()
+        .map(|codeunit| run_outcomes(&l, &engine, codeunit))
+        .collect()
+}
+
+fn run_outcomes(
+    l: &al_sema::lower::Lowered,
+    engine: &std::sync::Arc<al_vm::Engine>,
+    codeunit: &str,
+) -> Vec<(String, Outcome, Vec<Assumption>)> {
     let oi = l
         .program
         .objects
@@ -24,8 +49,8 @@ pub(super) fn outcomes(src: &str, codeunit: &str) -> Vec<(String, Outcome, Vec<A
         .expect("the codeunit");
     let mut hits = Vec::new();
     let outcomes = al_testrun::runtime::run_codeunit_full(
-        &engine,
-        &l,
+        engine,
+        l,
         oi,
         None,
         al_testrun::isolation::TestIsolation::Codeunit,
@@ -85,11 +110,13 @@ fn issue_8712_probe_cells() {
 /// view changed, `Update(true)` with a row before, a page with a trigger, and code after the `CurrPage.Update` (a modify through
 /// another record after `Update(false)` or `Update(true)`, a field set after `Update(false)`; review of #8720, points 1 and 2).
 /// A write of another table before the save, by the table field or the control, runs since ListNewLineWritesOtherTable.al
-/// measures it (`outside_fb_8735.rs`).
+/// measures it (`outside_fb_8735.rs`). The row the control's OnValidate rewrote through another record before the save
+/// (`Inserted::Rewritten`, measured at :443 under Page.RunModal with SaveRecord) is refused under TestPage.OpenEdit and before
+/// `Update(true)` without SaveRecord (al-runner issue 8812).
 #[test]
 fn issue_8712_neighbors_are_refused() {
     let o = outcomes(NEIGHBORS, "LT NN Tests");
-    assert_eq!(o.len(), 11);
+    assert_eq!(o.len(), 13);
     let other_tables = [
         "NewLine_TableFieldWritesAnotherTable_ShowsAndSavesTheRow",
         "NewLine_WriteAnotherTableBeforeSaveRecord_ShowsAndSavesTheRow",
@@ -103,4 +130,22 @@ fn issue_8712_neighbors_are_refused() {
         .map(|(name, r, _)| format!("{name}: {r:?}"))
         .collect();
     assert!(ran.is_empty(), "{ran:#?}");
+    // The rewritten row's two refusals and where they come from: the effect gate's (`extra_code_cell`) under OpenEdit, and
+    // the view without the line for Update(true), which the rewritten row's view never takes (`code_inserted_cell`).
+    for (name, reason) in [
+        (
+            "NewLine_RewrittenBeforeSaveRecord_OpenEdit_Refused",
+            "CurrPage.SaveRecord or Update(true) on the new line",
+        ),
+        (
+            "NewLine_RewrittenThenUpdateTrue_Refused",
+            "CurrPage.Update on a page that shows no row",
+        ),
+    ] {
+        let (_, r, _) = o.iter().find(|(n, _, _)| n == name).expect("the test");
+        assert!(
+            matches!(r, Outcome::NotRun(why) if why.starts_with(reason)),
+            "{name}: {r:?}"
+        );
+    }
 }

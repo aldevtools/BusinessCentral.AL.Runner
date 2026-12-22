@@ -16,7 +16,7 @@ namespace AlDotNetSidecar;
 
 public static class Program
 {
-    public const int ProtocolVersion = 6;
+    public const int ProtocolVersion = 8;
 
     public static int Main(string[] args)
     {

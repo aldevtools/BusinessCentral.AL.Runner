@@ -5,7 +5,7 @@ ReportHtmlRenderedText => {
     probe: "Corpus pull request 1362 (branch al-runtime-rs-staging-opaque-text, commit 928b6a93, open; measured on the two older BC majors, the newest not yet), reports/layouts-html-text/HtRenderedTextTests.al: Html_SaveAs_ReadWhole :98-153 (the read is whole, not empty, EOS after it), Html_Body_TextMoves :155-203 (Format, TextBuilder, StrSubstNo %1, Variant, List, Dictionary, BigText.GetSubText keep the text; T = known text No), Html_Body_StreamAndBlobRoundTrips :222-272 (UTF-8 stream and Blob field round trips keep it), FormatBigText_* :690-736. The FieldValue_* tests :645-679 (TestField.Value of plain, MultiLine and RichContent controls) are still in observe form: not measured.",
     awaiting: Awaiting {
         issues: &[6924],
-        files: &["tests/al-language/reports/layouts-html-text/HtRenderedTextTests.al"],
+        cases: &[r#"corpus-pr1362:"HT Rendered Text Tests""#],
         since: "2026-11-12",
     },
 }

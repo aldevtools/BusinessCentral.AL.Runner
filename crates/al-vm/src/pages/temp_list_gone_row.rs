@@ -1,13 +1,13 @@
 //! A List over a temporary source table whose action deleted the row it stood on while rows are left (al-runner issue 7940).
 //! On the probe's read-only list BC lands on the row BEFORE the deleted one, where a list over a stored table lands on the row
-//! after it (pages/W1Update.al:577): testpage/lifecycle/ReopenSameVariableState.al:469
+//! after it (corpus:"W1 Update Tests"/List_ActionDeletesOneOfTwoRows_WithoutUpdate): corpus:"PG6 FL Reopen State"/TempListRowGone_CloseReopen_DeleteAgain
 //! TempListRowGone_CloseReopen_DeleteAgain (`cursor-1` R1, `del-1` `[del(R2) agcr(R1) agcr(R1)]`, `next-in-1` R3, the same on the
 //! second open). Only that cell runs; every other such list is refused, because the landing main gives it (the row after) is
 //! the one the probe showed wrong.
 //!
 //! a top-level List over a temporary table whose action deleted the row it stood on with rows left
 //! (al-runner issue 7940): on the probe's read-only list (middle row of three) it lands on the row
-//! before (ReopenSameVariableState.al:469); other such lists refuse. Entry points:
+//! before (corpus:"PG6 FL Reopen State"/TempListRowGone_CloseReopen_DeleteAgain); other such lists refuse. Entry points:
 //! `settle_gone_row_of_temp_list` (from `settle_after_action`).
 
 use super::pinned_shape::{PinnedCode, TestCall, code_stmts, rec_text_log_call, without_pos};
@@ -15,9 +15,9 @@ use super::*;
 use al_builtins::builtin_id::ids;
 use al_builtins::page_op::PageMethod;
 
-/// ReopenSameVariableState.al:151 "PG6 FL Temp List": OnOpenPage fills Rec, OnAfterGetCurrRecord and OnClosePage log, fields of
+/// corpus:page:"PG6 FL Temp List" "PG6 FL Temp List": OnOpenPage fills Rec, OnAfterGetCurrRecord and OnClosePage log, fields of
 /// Rec in a repeater, one action whose OnAction deletes Rec; `Editable = false`, `SourceTableTemporary = true`; the table has
-/// OnModify only (:33). `action_props` lets the action in: it sets ApplicationArea, never an expression.
+/// OnModify only (corpus:table:"PG6 FL Row"/OnModify). `action_props` lets the action in: it sets ApplicationArea, never an expression.
 const CODE: PinnedCode = PinnedCode {
     triggers: &["onopenpage", "onaftergetcurrrecord", "onclosepage"],
     control_triggers: &["onaction"],
@@ -25,6 +25,7 @@ const CODE: PinnedCode = PinnedCode {
     action_props: Some(&["applicationarea"]),
     part_props: None,
     table_triggers: &["onmodify"],
+    action_groups: false,
 };
 
 impl Session {

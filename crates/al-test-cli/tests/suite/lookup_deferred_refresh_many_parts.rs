@@ -233,7 +233,7 @@ fn issue_6806_a_lookup_on_a_host_with_three_or_more_parts_shows_the_picked_value
     }
 }
 
-/// R6806LookupParts.al R6806_ABL_OtherBNextFirst: the reads that follow a move of a part are not built for three parts.
+/// corpus:"LT R6806 Lookup Part Tests" R6806_ABL_OtherBNextFirst: the reads that follow a move of a part are not built for three parts.
 #[test]
 fn issue_6806_a_part_move_after_the_lookup_on_three_parts_is_refused() {
     let o = outcomes_in(SRC, "Repro Lookup Link Tests");

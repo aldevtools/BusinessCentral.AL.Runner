@@ -1,5 +1,5 @@
 //! `New()` on a ListPart of a host the test opened with OpenView (al-vm `pages/part_view_host_new.rs`,
-//! pages/parts/PartSplitKeyInsertTiming.al:1353, :1383): the measured shape raises BC's error, another part refuses.
+//! corpus:"PG ST Insert Timing"/Doc_OpenView_New, corpus:"PG ST Insert Timing"/Card_OpenView_New): the measured shape raises BC's error, another part refuses.
 
 use al_testrun::Outcome;
 

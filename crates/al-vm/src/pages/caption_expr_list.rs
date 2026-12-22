@@ -7,17 +7,17 @@ use super::*;
 
 impl Session {
     /// The caption of a page with a repeater and `DataCaptionExpression`, pinned by
-    /// pages/properties/Y50ListCaptionExpr.al:
+    /// corpus:"LT Y50 DC Tests":
     /// - a List or Worksheet shows `<caption> - <value>`, the expression evaluated at each read: a global set before the run
-    ///   (:322-324 `- X1` after open, Next and GoToKey), a procedure reading Rec's filter (:367-369, also after
-    ///   TestPage.Filter.SetFilter), the current row (:409-411), a Worksheet in a modal handler (:384-386);
-    /// - an empty value shows the caption alone (:341 the global left empty, :368 no filter);
-    /// - on no row (an empty view) the caption alone (:412 `LT Y50 DC List Row|`);
-    /// - the page's DataCaptionFields add nothing next to the expression (:436-437);
+    ///   (corpus:"LT Y50 DC Tests"/G518_List_GlobalExpr_Set `- X1` after open, Next and GoToKey), a procedure reading Rec's filter (corpus:"LT Y50 DC Tests"/G518_List_FilterExpr, also after
+    ///   TestPage.Filter.SetFilter), the current row (corpus:"LT Y50 DC Tests"/G518_List_RowExpr), a Worksheet in a modal handler (corpus:"LT Y50 DC Tests"/G518_Worksheet_ProcExpr);
+    /// - an empty value shows the caption alone (corpus:"LT Y50 DC Tests"/G518_List_GlobalExpr_Empty the global left empty, corpus:"LT Y50 DC Tests"/G518_List_FilterExpr no filter);
+    /// - on no row (an empty view) the caption alone (corpus:"LT Y50 DC Tests"/G518_List_RowExpr `LT Y50 DC List Row|`);
+    /// - the page's DataCaptionFields add nothing next to the expression (corpus:"LT Y50 DC Tests"/G518_List_ExprAndDataCaptionFields);
     /// - a ListPart shows the value alone, without its caption (:452 `Part Alpha`); empty or on no row it is not pinned.
     ///
     /// A new row is not pinned and is refused. A Worksheet whose expression ran at the open shows what that run left
-    /// (`data_caption_open.rs`), and so does a Worksheet in a cell of WorksheetTriggersOpen.al, also on its new row
+    /// (`data_caption_open.rs`), and so does a Worksheet in a cell of corpus:"TRG Tests", also on its new row
     /// (`ws_trigger_order.rs`).
     pub(super) fn list_data_caption_expression_caption(&mut self, st: &St, base: String) -> Result<String, Signal> {
         if let Some(caption) = self.data_caption_open_caption(st, &base) {

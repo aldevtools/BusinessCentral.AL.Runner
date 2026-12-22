@@ -1,0 +1,11 @@
+{
+  "id": "3c9a6e21-58b4-4f0d-a7e3-9d1b2c4f6a85",
+  "name": "Neighbors temporary GetBySystemId of the null Guid",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 50440, "to": 50449 }],
+  "dependencies": []
+}

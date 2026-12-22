@@ -197,7 +197,7 @@ fn trigger_errors_propagate() {
 #[test]
 fn validate_runs_onvalidate_with_xrec() {
     // xRec.Amount is 5: InitValue applies at variable declaration
-    // (record/TestInitValueContracts.al:204).
+    // (corpus:"Test InitValue Contracts"/InitValue_Insert_Without_Init).
     let r = run(
         "procedure F(): Text var R: Record \"ALT T\"; begin R.Validate(Amount, 8); exit(R.Log); end;",
         "F",
@@ -243,7 +243,7 @@ fn table_procedures_run_on_the_receiver() {
 
 #[test]
 fn asserterror_rolls_back_to_the_last_commit() {
-    // record/TestRecordRenameRollback.al: an error caught by asserterror rolls back to the last commit point.
+    // corpus:"Test Record Rename Rollback": an error caught by asserterror rolls back to the last commit point.
     let r = run(
         "procedure F(): Text var R: Record \"ALT T\"; begin
             R.\"No.\" := 'A'; R.Insert(); Commit();
@@ -267,7 +267,7 @@ fn temporary_records_have_their_own_table() {
     assert_eq!(text(r), "10");
 }
 
-// record/TestTempTableContracts.al:TempVar_PassedByValue_CallerNotAffected -- a temporary record
+// corpus:"Test Temp Table Contracts"/TempVar_PassedByValue_CallerNotAffected -- a temporary record
 // passed by value arrives with an independent, empty table; by var it is the caller's table.
 #[test]
 fn temporary_records_passed_by_value_get_an_independent_empty_table() {
@@ -283,7 +283,7 @@ fn temporary_records_passed_by_value_get_an_independent_empty_table() {
     assert_eq!(text(r), "1122");
 }
 
-// record/TestRefusedWriteRowVersion.al -- a refused write hands the record no rowversion.
+// corpus:"Test Refused Write RowVersion" -- a refused write hands the record no rowversion.
 #[test]
 fn refused_writes_leave_the_record_without_a_rowversion() {
     let r = run(
@@ -314,7 +314,7 @@ fn find_without_argument_is_find_equal_by_primary_key() {
 }
 
 // Find honours the active filters; a key typed by hand outside the filter is not found
-// (record/TestFilterTextBooleanFindContracts.al:143, Find_AllForms_HonourTheActiveFilters).
+// (corpus:"Probe Filter Text Bool Find"/Find_AllForms_HonourTheActiveFilters, Find_AllForms_HonourTheActiveFilters).
 #[test]
 fn find_equal_honours_the_filters() {
     let r = run(
@@ -352,7 +352,7 @@ fn date_and_time_init_values() {
 
 // Was `rename_of_a_table_other_fields_relate_to_is_unsupported`: the refusal stood in for rename
 // propagation until it was implemented (tests/rename.rs holds the full set); the same scenario now
-// follows the relation (corpus record/TestRenamePropagation.al:20-40).
+// follows the relation (corpus:"Test Rename Propagation"/Record_Rename_ValidatedRelation_PropagatesToReferencingRecords, corpus:"Test Rename Propagation"/Record_Rename_UnvalidatedRelation_DoesNotPropagate).
 #[test]
 fn rename_of_a_table_other_fields_relate_to_rewrites_them() {
     let src = "table 50911 P { fields { field(1; K; Code[10]) { } } }\ntable 50912 Ch { fields { field(1; Id; Integer) { } field(2; Parent; Code[10]) { TableRelation = P.K; } } }\n";
@@ -395,7 +395,7 @@ fn setfilter_with_expressions_and_placeholders() {
 
 #[test]
 fn manual_subscribers_that_nothing_binds_do_not_block_writes() {
-    // corpus _fixtures/events/ALTManualTableEventSubscriber.al: a Manual subscriber only fires while bound.
+    // corpus:"ALT Manual Table Event Sub": a Manual subscriber only fires while bound.
     let src = format!("{TABLE}\ncodeunit 50101 Sub {{ EventSubscriberInstance = Manual;
         [EventSubscriber(ObjectType::Table, Database::\"ALT T\", 'OnAfterInsertEvent', '', false, false)]
         local procedure OnAfterInsert(var Rec: Record \"ALT T\") begin Error('must not fire'); end; }}
@@ -457,7 +457,7 @@ fn writes_assign_increasing_row_versions() {
     assert_eq!(text(r), "YesYes");
 }
 
-// record/TestRenamePropagationConditional.al: a rename must re-key related rows, and a conditional
+// corpus:"Test Rename Propagation Cond": a rename must re-key related rows, and a conditional
 // relation relates to every table of its arms (the else table too). Was a refusal until rename
 // propagation existed; now every arm's table renames, and tests/rename.rs pins what happens to the
 // related rows.
@@ -519,7 +519,7 @@ codeunit 50100 C
     assert!(call("R3").is_ok(), "{:?}", call("R3"));
 }
 
-// record/TestRecordStaleBufferWrite.al: a Modify through a buffer another variable has since
+// corpus:"Test Record Stale Buffer Write": a Modify through a buffer another variable has since
 // changed is accepted (last writer wins) -- unless a Commit sits between that other write and
 // this one, which refuses it with DB:RecordChanged. A buffer that never read the row (no
 // rowversion) is never stale.
@@ -624,7 +624,7 @@ fn clear_of_an_empty_temporary_record_resets_fields_and_filters() {
 
 #[test]
 fn clear_of_a_temporary_record_that_holds_rows_keeps_the_rows() {
-    // types/ProbeTypeFormsAndFilters.al:Clear_TemporaryRecordWithRows_ThenCount (BC 27.5): the buffer and the
+    // corpus:"Probe Type Forms"/Clear_TemporaryRecordWithRows_ThenCount (BC 27.5): the buffer and the
     // filters are reset, the rows stay and the record stays temporary.
     let r = run(
         "procedure F(): Text var R: Record \"ALT T\" temporary; begin
@@ -680,8 +680,8 @@ codeunit 50101 D {
 
 #[test]
 fn copy_filter_copies_one_fields_filter_to_a_field_of_another_record() {
-    // record/TestRecordFilter.al:226-239 (the filter string of the source arrives on the target) and
-    // record/TestFilterAdvancedContracts.al:216-223 (a source without a filter clears the target's).
+    // corpus:"Test Record Filter"/Record_CopyFilter_CopiesFilterToAnotherField (the filter string of the source arrives on the target) and
+    // corpus:"Test Filter Advanced Contracts"/CopyFilter_FromUnfilteredField_IsNoOp (a source without a filter clears the target's).
     let r = run(
         "procedure F(): Text var A: Record \"ALT T\"; B: Record \"ALT T\"; C: Record \"ALT T\"; R: Text; begin
             A.SetRange(Grp, 1, 5);
@@ -698,7 +698,7 @@ fn copy_filter_copies_one_fields_filter_to_a_field_of_another_record() {
 }
 
 // A second SetCurrentKey on a prefix of the record's ad hoc key (fields no key starts with) is
-// another ad hoc key: rows by those fields, then by the primary key (record/TestRecordNavContracts.al:180-195,
+// another ad hoc key: rows by those fields, then by the primary key (corpus:"Test Record Nav Contracts"/SetCurrentKey_NonexistentKey_HandledGracefully,
 // xmlports/TestXmlPortTriggersReplaceViewContracts.al:339-375). It matched the ad hoc key itself and
 // left the record on a key index the table does not have (a panic in Tests-General Journal).
 #[test]
@@ -718,7 +718,7 @@ fn set_current_key_on_a_prefix_of_the_ad_hoc_key() {
     assert_eq!(text(r), "BCA");
 }
 
-// record/ProbeClearAllSetKeyHyperlink.al:276-318 (BC 27.5): SetCurrentKey on a FlowField goes through, on a FlowFilter
+// corpus:"Probe ClearAll Key Hyperlink"/SetCurrentKey_OnFlowFieldFlowFilterBlob_Outcome, corpus:"Probe ClearAll Key Hyperlink"/TryKeyFlow, corpus:"Probe ClearAll Key Hyperlink"/TryKeyFlowFilter, corpus:"Probe ClearAll Key Hyperlink"/TryKeyBlob (BC 27.5): SetCurrentKey on a FlowField goes through, on a FlowFilter
 // field or a Blob it raises `Sorting cannot be done based on the <field> field(s) in the <table> table.` (DB:Ok).
 #[test]
 fn set_current_key_on_a_flow_field_works_and_on_a_flow_filter_or_blob_raises() {

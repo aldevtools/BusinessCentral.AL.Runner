@@ -9,11 +9,11 @@
 //! - members AL cannot name are read from their ordinal: ObjectType 2 Form and 10 Enum (:114-143), ReportFormat 0 None (also
 //!   the empty text) and 6 to 8 Jpeg, Xps, Meta, ExecutionContext 2 Uninstall, FieldClass 3 KeyFieldReference from BC 28
 //!   (:3560); the error lists them; their names read too (SoEvaluateSystemOptionsHidden.al, corpus PR 1225);
-//! - WebServiceActionResultCode reads the numbers 0, 200, 201 and 204 (SoEvaluateSystemOptionsHidden.al:1519);
+//! - WebServiceActionResultCode reads the numbers 0, 200, 201 and 204 (corpus:"LT SO Eval Hidden Members"/WebServiceActionResultCode_HttpNumbers);
 //! - a rejected text keeps the value and answers false; the statement form raises `'<text>' is not an option. The existing
 //!   options are: <names>` (names joined by `, `, a TAB shown as `\t`, the blanks and TABs around the text left out) with
-//!   code InvalidOptionString (:208-260, SoEvaluateSystemOptionsHidden.al:68);
-//! - format numbers 0, 2 and 9 read alike (:264-289).
+//!   code InvalidOptionString (corpus:"LT SO Eval Hidden Members"/ErrVerbosity, corpus:"LT SO Eval Hidden Members"/Verbosity_StatementBlanksText, corpus:"LT SO Eval Hidden Members"/Verbosity_StatementBlanksNumber, corpus:"LT SO Eval Hidden Members"/ObjectType_StatementBlanksText);
+//! - format numbers 0, 2 and 9 read alike (corpus:"LT SO Eval Hidden Members"/TryTelemetryScope, corpus:"LT SO Eval Hidden Members"/ShowTelemetryScope, corpus:"LT SO Eval Hidden Members"/ObsTelemetryScope, corpus:"LT SO Eval Hidden Members"/ObsTelemetryScopeFormat).
 
 use crate::native::{Ctx, Signal, unsupported};
 use crate::value::Value;
@@ -162,7 +162,7 @@ pub fn hidden_name(members: &[String], position: i32) -> Option<&'static str> {
 }
 
 /// The name `Format` shows for member `name` of these members when another member has its ordinal first: Updated is the code
-/// 200 of Get and shows as Get (SoEvaluateSystemOptionsHidden.al:1576 WebServiceActionResultCode_FormatOfMembers `Updated`
+/// 200 of Get and shows as Get (corpus:"LT SO Eval Hidden Members"/WebServiceActionResultCode_FormatOfMembers WebServiceActionResultCode_FormatOfMembers `Updated`
 /// `Get/Get/200/200`).
 pub fn shown_name(members: &[String], name: &str) -> Option<&'static str> {
     let (_, table) = type_of(members)?;
@@ -202,7 +202,7 @@ pub fn evaluate(c: &dyn Ctx, members: &std::sync::Arc<[String]>, text: &str) -> 
     let digits = t.strip_prefix('+').unwrap_or(t);
     let found = if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
         // The HTTP codes of WebServiceActionResultCode read as numbers like any ordinal, 200 as Get
-        // (SoEvaluateSystemOptionsHidden.al:1519 HttpNumbers, :1538 HttpNumberForms).
+        // (corpus:"LT SO Eval Hidden Members"/WebServiceActionResultCode_HttpNumbers HttpNumbers, corpus:"LT SO Eval Hidden Members"/WebServiceActionResultCode_HttpNumberForms HttpNumberForms).
         digits
             .parse::<i32>()
             .ok()
@@ -215,8 +215,8 @@ pub fn evaluate(c: &dyn Ctx, members: &std::sync::Arc<[String]>, text: &str) -> 
             })
         };
         // The name of a member AL cannot name reads like any other, in any case, with blanks and as a prefix
-        // (SoEvaluateSystemOptionsHidden.al:120 ObjectType_UnnamableNames1, :640-806 ReportFormat, :1286 ExecutionContext,
-        // :1722 FieldClass).
+        // (corpus:"LT SO Eval Hidden Members"/ObjectType_UnnamableNames1 ObjectType_UnnamableNames1, corpus:"LT SO Eval Hidden Members"/ReportFormat_StatementBlanksNumber, corpus:"LT SO Eval Hidden Members"/ReportFormat_UnnamableNames1, corpus:"LT SO Eval Hidden Members"/ReportFormat_UnnamableNames2, corpus:"LT SO Eval Hidden Members"/ReportFormat_UnnamableNames3, corpus:"LT SO Eval Hidden Members"/ReportFormat_UnnamableNames4, corpus:"LT SO Eval Hidden Members"/ReportFormat_UnnamableNames5, corpus:"LT SO Eval Hidden Members"/ReportFormat_UnnamableNames6, corpus:"LT SO Eval Hidden Members"/ReportFormat_UnnamableNames7 ReportFormat, corpus:"LT SO Eval Hidden Members"/ExecutionContext_UnnamableNames1 ExecutionContext,
+        // corpus:"LT SO Eval Hidden Members"/FieldClass_UnnamableNames1 FieldClass).
         exact.or_else(prefix).copied()
     };
     Ok(match found {
@@ -237,8 +237,8 @@ pub fn rejected_error<T>(c: &dyn Ctx, members: &[String], text: &str) -> Result<
     let Some((name, table)) = type_of(members) else {
         return unsupported("Evaluate into a platform option this runtime does not read");
     };
-    // The message names the text without the blanks and TABs around it (SoEvaluateSystemOptionsHidden.al:68
-    // ObjectType_StatementBlanksText, :96 _StatementBlanksNumber; the same for all 14 types).
+    // The message names the text without the blanks and TABs around it (corpus:"LT SO Eval Hidden Members"/ObjectType_StatementBlanksText
+    // ObjectType_StatementBlanksText, corpus:"LT SO Eval Hidden Members"/ObjectType_StatementBlanksNumber _StatementBlanksNumber; the same for all 14 types).
     let text = text.trim_matches([' ', '\t']);
     let names: Vec<&str> = live_members(c, name, table).iter().map(|m| m.0).collect();
     crate::native::raise(

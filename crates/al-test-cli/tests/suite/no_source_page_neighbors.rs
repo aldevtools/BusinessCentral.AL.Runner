@@ -1,9 +1,9 @@
-//! Pages without a source table: the shapes next to the ones events/page-events/NoSourcePageEvents.al pins keep the earlier
+//! Pages without a source table: the shapes next to the ones corpus:"LT PNS Events" pins keep the earlier
 //! behavior or are refused (al-runner PR 7787 review). A ModalPageHandler error on a Card or a List closes nothing (the close
-//! triggers run only on a NavigatePage, a CardPart and a ListPart, :1149, :1349, :1549); Next() after OpenView is refused (every
-//! navigation pin opens with OpenEdit, :3084-:3348), and so are Next() and New() on a Card a Page variable ran and the test
+//! triggers run only on a NavigatePage, a CardPart and a ListPart, corpus:"LT PNS Events"/NoSourceNavPage_RunModal_Cancel_EventLog, corpus:"LT PNS Events"/NoSourceCardPart_RunModal_Cancel_EventLog, corpus:"LT PNS Events"/NoSourceListPart_RunModal_Cancel_EventLog); Next() after OpenView is refused (every
+//! navigation pin opens with OpenEdit, corpus:"LT PNS Events"/NoSourceCard_Navigate_Next_EventLog, corpus:"LT PNS Events"/NoSourceCard_Navigate_Previous_EventLog, corpus:"LT PNS Events"/NoSourceCard_Navigate_First_EventLog, corpus:"LT PNS Events"/NoSourceCard_Navigate_Last_EventLog, corpus:"LT PNS Events"/NoSourceList_Navigate_New_EventLog, corpus:"LT PNS Events"/NoSourceList_Navigate_Next_EventLog, corpus:"LT PNS Events"/NoSourceList_Navigate_Previous_EventLog, corpus:"LT PNS Events"/NoSourceList_Navigate_First_EventLog, corpus:"LT PNS Events"/NoSourceList_Navigate_Last_EventLog, corpus:"LT PNS Events"/NoSourceWorksheet_Navigate_New_EventLog, corpus:"LT PNS Events"/NoSourceWorksheet_Navigate_Next_EventLog, corpus:"LT PNS Events"/NoSourceWorksheet_Navigate_Previous_EventLog, corpus:"LT PNS Events"/NoSourceWorksheet_Navigate_First_EventLog, corpus:"LT PNS Events"/NoSourceWorksheet_Navigate_Last_EventLog), and so are Next() and New() on a Card a Page variable ran and the test
 //! trapped, and Next() in a ModalPageHandler; a Card over no table whose parts have a source table closes them in the
-//! declared order (the reversed order is pinned for parts over no table, :2964); an action after a SetValue on an expression
+//! declared order (the reversed order is pinned for parts over no table, corpus:"LT PNS Events"/NoSourceHostCard_OpenView_PartsAndHostLog); an action after a SetValue on an expression
 //! control of a List or a Worksheet is refused (pinned on a Card and a NavigatePage only).
 
 use al_testkit::outcomes_in;

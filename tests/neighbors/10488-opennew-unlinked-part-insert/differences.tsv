@@ -1,0 +1,174 @@
+# key	entry
+# Measured (corpus PR 2042 NewHostUnlinkedPartRead.al, corpus PR 2048 NewHostUnlinkedPartShapes.al, corpus PR 2062
+# NewHostUnlinkedPartRoutes.al): main inserts nothing, the head inserts the host.
+NB NUT ListPlus::ListPlus_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2042: NewHostUnlinkedPart_ListPlus_PartVisible)
+NB NUT ListPlusEditable::ListPlus_PartEditable	ASSUMED new-host-unlinked-part-read (corpus PR 2042: NewHostUnlinkedPart_ListPlus_PartEditable)
+NB NUT Card::Card_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2042: NewHostUnlinkedPart_Card_PartVisible)
+NB NUT Document::Document_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2042: NewHostUnlinkedPart_Document_PartVisible)
+NB NUT CardEditable::Card_PartEditable	ASSUMED new-host-unlinked-part-read (corpus PR 2048: NewHostUnlinkedPart_Card_PartEditable)
+NB NUT DocumentEditable::Document_PartEditable	ASSUMED new-host-unlinked-part-read (corpus PR 2048: NewHostUnlinkedPart_Document_PartEditable)
+NB NUT ColumnVisible::ColumnVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2048: NewHostUnlinkedPart_ListPlus_ColumnVisible)
+NB NUT ColumnValue::ColumnValue	ASSUMED new-host-unlinked-part-read (corpus PR 2048: NewHostUnlinkedPart_Document_ColumnValue)
+NB NUT PartFirst::PartFirst	ASSUMED new-host-unlinked-part-read (corpus PR 2048: NewHostUnlinkedPart_ListPlus_PartFirst)
+NB NUT FirstThenVisible::FirstThenVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2048: NewHostUnlinkedPart_ListPlus_PartFirst, _ListPlus_PartVisibleTwice)
+NB NUT LineExists::LineExists_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2048: NewHostUnlinkedPart_ListPlus_LineExists_PartVisible)
+NB NUT PartLast::PartLast	ASSUMED new-host-unlinked-part-read (corpus PR 2048: NewHostUnlinkedPart_ListPlus_PartLast)
+NB NUT ColumnEditable::ColumnEditable	ASSUMED new-host-unlinked-part-read (corpus PR 2048: NewHostUnlinkedPart_ListPlus_ColumnEditable)
+NB NUT HostWithTrigger::HostWithTrigger_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2048: NewHostUnlinkedPart_TracedListPlus_PartVisible)
+NB NUT PartWithTrigger::PartWithTrigger_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2048: NewHostUnlinkedPart_TracedListPlus_PartVisible)
+NB NUT PartWithSubPageView::PartWithSubPageView_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2048: NewHostViewOnlyPart_ListPlus_PartVisible)
+NB NUT TwoParts::TwoParts_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2062: TwoParts_ListPlus_PartVisible)
+NB NUT HostModifyTrigger::HostModifyTrigger_PartRead	ASSUMED new-host-unlinked-part-read (corpus PR 2062: ModifyTrigger_ListPlus_PartVisible)
+NB NUT CloseTrigger::CloseTrigger_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2062: CloseTrigger_ListPlus_PartVisible)
+NB NUT AsIntegerColumn::AsInteger_Column	ASSUMED new-host-unlinked-part-read (corpus PR 2062: AsInteger_ListPlus_Column)
+NB NUT HostTriggerLast::HostTrigger_PartLast	ASSUMED new-host-unlinked-part-read (corpus PR 2062: Traced_ListPlus_PartLast)
+NB NUT HostTriggerColEditable::HostTrigger_ColumnEditable	ASSUMED new-host-unlinked-part-read (corpus PR 2062: Traced_ListPlus_ColumnEditable)
+NB NUT OpenEditNew::OpenEditNew_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2062: Route_ListPlus_OpenEdit_HostRow_New_PartVisible)
+NB NUT OpenNewNew::OpenNewNew_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2062: Route_ListPlus_OpenNew_New_PartVisible)
+NB NUT OpenEditEmptyNew::OpenEditEmptyNew_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2062: Route_ListPlus_OpenEdit_Empty_New_PartVisible)
+NB NUT VetoVisible::Veto_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2062: Veto_ListPlus_PartVisible)
+NB NUT ErrorVisible::Error_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2062: Error_ListPlus_PartVisible)
+NB NUT SeedVisible::Seed_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2062: Seed_ListPlus_PartVisible)
+NB NUT PageErrorVisible::PageError_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2062: PageError_ListPlus_PartVisible)
+NB NUT SubscriberErrorVisible::SubscriberError_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2062: SubscriberError_Card_PartVisible)
+NB NUT BlankKeyThenKey::BlankKey_ThenKeyTyped	ASSUMED new-host-unlinked-part-read (corpus PR 2048: NewHostUnlinkedPart_ListPlus_PartVisible_ThenKeyTyped)
+# One fact outside the measured shape, or a first call the probes do not measure: main inserts nothing, the head refuses.
+NB NUT ListHost::ListHost_PartVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT CardLineExists::CardLineExists	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT CardWithTrigger::CardWithTrigger_PartRead	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT DocSubPageView::DocSubPageView_PartRead	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT ListPlusFactBox::ListPlusFactBox_PartRead	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT ListPlusCardPart::ListPlusCardPart_PartRead	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT CardPartFirst::CardPartFirst_PartRead	REFUSED First() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT LinkedSibling::LinkedSibling_PartVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT DocTriggerEditable::DocumentTrigger_PartEditable	REFUSED Editable() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT ModifyTriggerEditable::ModifyTrigger_PartEditable	REFUSED Editable() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT TwoPartsEditable::TwoParts_PartEditable	REFUSED Editable() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+# A page trigger whose body is not one the probes measure (it writes a row of another table): main inserts nothing, the
+# head refuses.
+NB NUT PageWritesOther::PageWritesOther_PartVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT PartLastWrites::PartLastWrites_PartLast	REFUSED Last() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+# A row New() started on a page with a page trigger: the routes are measured on the plain pages alone.
+NB NUT OpenEditNewTraced::OpenEditNewTraced_PartVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+# An insert that fails, is vetoed or gives the part rows, at a call or on a page the probes do not measure: main inserts
+# nothing, the head refuses.
+NB NUT VetoEditable::Veto_PartEditable	REFUSED the page's OnInsertRecord answered false to the insert of a new host that Editable() of a part without a link or of one of its columns tried, other than Visible() of the part
+NB NUT VetoTwice::VetoTwice_PartVisible	REFUSED Visible on a part without a link after the insert of its new host failed or was vetoed (only Close is pinned)
+NB NUT ErrorColumnValue::Error_ColumnValue	REFUSED the insert of a new host that Value() of a part without a link makes, into a table whose fields, key or triggers differ from the measured ones (not pinned)
+NB NUT TestFieldVisible::TestField_PartVisible	REFUSED the insert of a new host that Visible() of a part without a link makes, into a table whose fields, key or triggers differ from the measured ones (not pinned)
+NB NUT SeedFirst::Seed_PartFirst	REFUSED the insert of a new host that First() of a part without a link makes, into a table whose fields, key or triggers differ from the measured ones (not pinned)
+NB NUT SeedTracedPart::SeedTracedPart_PartVisible	REFUSED the insert of a new host that the first call on a part without a link made gave the part rows, on a part with a trigger or not alone on its host (not pinned)
+NB NUT SeedCalledTwoParts::SeedCalledTwoParts_PartVisible	REFUSED the insert of a new host that the first call on a part without a link made gave the part rows, on a part with a trigger or not alone on its host (not pinned)
+NB NUT SeedSibling::SeedSibling_PartVisible	REFUSED the insert of a new host that Visible() of a part without a link makes, into a table whose fields, key or triggers differ from the measured ones (not pinned)
+NB NUT AfterSubscriberError::AfterSubscriberError_PartVisible	REFUSED a failed insert of a new host that Visible() of a part without a link tried, whose error was raised outside the body of the host table's OnInsert, the host page's OnInsertRecord or an OnBeforeInsertEvent subscriber of the host table
+NB NUT ExtTriggerError::ExtTriggerError_PartVisible	REFUSED the insert of a new host that Visible() of a part without a link makes, into a table whose fields, key or triggers differ from the measured ones (not pinned)
+# The other first calls on a row New() started, on the ListPlus host (review round 3 H1 and H6; corpus PR 2062 round 9).
+NB NUT RouteLast::OpenNewNew_PartLast	ASSUMED new-host-unlinked-part-read (corpus PR 2062: RouteCall_ListPlus_OpenNew_New_PartLast)
+NB NUT RouteLast::OpenEditNew_PartLast	ASSUMED new-host-unlinked-part-read (corpus PR 2062: RouteCall_ListPlus_OpenEdit_HostRow_New_PartLast)
+NB NUT RouteLast::OpenEditEmptyNew_PartLast	ASSUMED new-host-unlinked-part-read (corpus PR 2062: RouteCall_ListPlus_OpenEdit_Empty_New_PartLast)
+NB NUT RouteColumnValue::OpenNewNew_ColumnValue	ASSUMED new-host-unlinked-part-read (corpus PR 2062: RouteCall_ListPlus_OpenNew_New_ColumnValue)
+NB NUT RouteColumnValue::OpenEditNew_ColumnValue	ASSUMED new-host-unlinked-part-read (corpus PR 2062: RouteCall_ListPlus_OpenEdit_HostRow_New_ColumnValue)
+NB NUT RouteColumnValue::OpenEditEmptyNew_ColumnValue	ASSUMED new-host-unlinked-part-read (corpus PR 2062: RouteCall_ListPlus_OpenEdit_Empty_New_ColumnValue)
+# A host the table's OnInsert gives a key (review round 3 H3; corpus PR 2062 round 9): main inserts nothing; the head
+# stores the row with that key and keeps it when another key is typed.
+NB NUT KeyAssignedThenKey::KeyAssigned_ThenKeyTyped	ASSUMED new-host-unlinked-part-read (corpus PR 2062: KeyAssigned_ListPlus_PartVisible_ThenKeyTyped)
+# Review round 4 (H2, H3, H4): a host table with an event subscriber (a key cleared after the store, a seed from
+# OnBeforeInsertEvent) and a seed on a row New() started are not measured.
+NB NUT KeyClearedAfterInsert::KeyCleared_ThenKeyTyped	REFUSED the insert of a new host that Visible() of a part without a link makes, into a table whose fields, key or triggers differ from the measured ones (not pinned)
+NB NUT SeedNewRoute::OpenEditEmptyNew_Seed_PartVisible	REFUSED the insert of a new host that Visible() of a part without a link makes, into a table whose fields, key or triggers differ from the measured ones (not pinned)
+NB NUT SeedNewRoute::OpenEditNew_Seed_PartVisible	REFUSED the insert of a new host that Visible() of a part without a link makes, into a table whose fields, key or triggers differ from the measured ones (not pinned)
+NB NUT SeedNewRoute::OpenNewNew_Seed_PartVisible	REFUSED the insert of a new host that Visible() of a part without a link makes, into a table whose fields, key or triggers differ from the measured ones (not pinned)
+NB NUT SubscriberSeed::SubscriberSeed_PartVisible	REFUSED the insert of a new host that the first call on a part without a link made, whose table has a table extension or an event subscriber (not pinned)
+# Review round 5 (H1): after the first call stored a row New() started only Close is measured (a typed key or name is
+# measured on the row OpenNew opened alone), and a failed insert on that row is not measured. Since round 7 the failing
+# insert refuses earlier: its host table is not one a New() route measures.
+NB NUT NewRowError::OpenNewNew_Error_PartVisible	REFUSED the insert of a new host that Visible() of a part without a link makes, into a table whose fields, key or triggers differ from the measured ones (not pinned)
+NB NUT NewRowThenTyped::OpenEditEmptyNew_ThenKeyTyped	REFUSED a control call on a row New() started (or its part) that the first call on a part without a link stored (only Close and a static Caption are pinned)
+NB NUT NewRowThenTyped::OpenEditNew_ThenKeyTyped	REFUSED a control call on a row New() started (or its part) that the first call on a part without a link stored (only Close and a static Caption are pinned)
+NB NUT NewRowThenTyped::OpenNewNew_ThenNameTyped	REFUSED a control call on a row New() started (or its part) that the first call on a part without a link stored (only Close and a static Caption are pinned)
+# Review round 6 (Codex round 3 H2): the Caption of a control with no CaptionClass reads metadata alone, so it goes on its
+# own path after the first call stored a row New() started; the insert itself is the Route_* cell of each route.
+NB NUT NewRowCaption::OpenNewNew_Caption	ASSUMED new-host-unlinked-part-read (corpus PR 2062: Route_ListPlus_OpenNew_New_PartVisible)
+NB NUT NewRowCaption::OpenEditNew_Caption	ASSUMED new-host-unlinked-part-read (corpus PR 2062: Route_ListPlus_OpenEdit_HostRow_New_PartVisible)
+NB NUT NewRowCaption::OpenEditEmptyNew_Caption	ASSUMED new-host-unlinked-part-read (corpus PR 2062: Route_ListPlus_OpenEdit_Empty_New_PartVisible)
+# Review round 6 (Codex round 3 H3): on a row New() started only a blank key is measured; a key the host's OnInsert
+# assigned is measured on the row OpenNew opened alone (KeyAssigned_*). Main inserts nothing, the head refuses: since
+# round 7, because that host table is not the one a New() route measures.
+NB NUT NewRowKeyAssigned::OpenNewNew_KeyAssigned	REFUSED the insert of a new host that Visible() of a part without a link makes, into a table whose fields, key or triggers differ from the measured ones (not pinned)
+NB NUT NewRowKeyAssigned::OpenEditNew_KeyAssigned	REFUSED the insert of a new host that Visible() of a part without a link makes, into a table whose fields, key or triggers differ from the measured ones (not pinned)
+NB NUT NewRowKeyAssigned::OpenEditEmptyNew_KeyAssigned	REFUSED the insert of a new host that Visible() of a part without a link makes, into a table whose fields, key or triggers differ from the measured ones (not pinned)
+# Review round 7 (Codex round 4): only the measured pages and host tables insert. One fact changed at a time; main inserts
+# nothing, the head refuses at the call. H2: the host table reads line for line as a probe's (an OnInsert that sets the name,
+# a name with an InitValue, an Integer key, a key of two fields, an AutoIncrement field); H3: the part's columns declare no
+# property but ApplicationArea (Editable = false on the column or the repeater, Visible = false on the column; BC's
+# Visible() of a hidden column fails on main); H1: Caption() of a part column with a literal CaptionClass after the store
+# (since round 8 refused at the insert: the part's table is not the probes' line table), and a host field with one (its
+# table is not a measured one).
+NB NUT NewRowColumnProps::OpenEditEmptyNew_HiddenColumn_Visible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured one
+NB NUT NewRowColumnProps::OpenEditEmptyNew_ReadOnlyColumn_Editable	REFUSED Editable() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured on
+NB NUT NewRowColumnProps::OpenEditEmptyNew_ReadOnlyRepeater_Editable	REFUSED Editable() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured on
+NB NUT NewRowColumnProps::OpenEditNew_HiddenColumn_Visible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured one
+NB NUT NewRowColumnProps::OpenEditNew_ReadOnlyColumn_Editable	REFUSED Editable() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured on
+NB NUT NewRowColumnProps::OpenEditNew_ReadOnlyRepeater_Editable	REFUSED Editable() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured on
+NB NUT NewRowColumnProps::OpenNewNew_HiddenColumn_Visible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured one
+NB NUT NewRowColumnProps::OpenNewNew_ReadOnlyColumn_Editable	REFUSED Editable() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured on
+NB NUT NewRowColumnProps::OpenNewNew_ReadOnlyRepeater_Editable	REFUSED Editable() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured on
+NB NUT NewRowHostTables::OpenEditEmptyNew_InsertSetsName	REFUSED the insert of a new host that Visible() of a part without a link makes, into a table whose fields, key or triggers differ from the measured ones (not pinned)
+NB NUT NewRowHostTables::OpenEditNew_InsertSetsName	REFUSED the insert of a new host that Visible() of a part without a link makes, into a table whose fields, key or triggers differ from the measured ones (not pinned)
+NB NUT NewRowHostTables::OpenNewNew_AutoIncrement	REFUSED the insert of a new host that Visible() of a part without a link makes, into a table whose fields, key or triggers differ from the measured ones (not pinned)
+NB NUT NewRowHostTables::OpenNewNew_InsertSetsName	REFUSED the insert of a new host that Visible() of a part without a link makes, into a table whose fields, key or triggers differ from the measured ones (not pinned)
+NB NUT NewRowHostTables::OpenNewNew_IntegerKey	REFUSED the insert of a new host that Visible() of a part without a link makes, into a table whose fields, key or triggers differ from the measured ones (not pinned)
+NB NUT NewRowHostTables::OpenNewNew_NameInitValue	REFUSED the insert of a new host that Visible() of a part without a link makes, into a table whose fields, key or triggers differ from the measured ones (not pinned)
+NB NUT NewRowHostTables::OpenNewNew_PairKey	REFUSED the insert of a new host that Visible() of a part without a link makes, into a table whose fields, key or triggers differ from the measured ones (not pinned)
+NB NUT NewRowHostTables::OpenNew_InsertSetsName	REFUSED the insert of a new host that Visible() of a part without a link makes, into a table whose fields, key or triggers differ from the measured ones (not pinned)
+NB NUT NewRowLiteralCaption::OpenEditEmptyNew_PartColumnLiteralCaption	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured one
+NB NUT NewRowLiteralCaption::OpenEditNew_PartColumnLiteralCaption	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured one
+NB NUT NewRowLiteralCaption::OpenNewNew_HostFieldLiteralCaption	REFUSED the insert of a new host that Visible() of a part without a link makes, into a table whose fields, key or triggers differ from the measured ones (not pinned)
+NB NUT NewRowLiteralCaption::OpenNewNew_PartColumnLiteralCaption	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured one
+# Review round 8 (Codex round 5): the part's table reads as the probes' line table, and every other part on the host is a
+# plain probe part page too. One fact changed at a time; main inserts nothing, the head refuses at the call. H1: Editable =
+# false on the field behind a column, an InitValue, a FlowField column, on the row OpenNew opened and the three New()
+# routes; H2: a second part with Editable = false on its column or repeater, or Visible = false on its column.
+NB NUT PartTableFacts::OpenEditEmptyNew_FlowFieldColumn_Value	REFUSED Value() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT PartTableFacts::OpenEditEmptyNew_InitValueField_Value	REFUSED Value() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT PartTableFacts::OpenEditEmptyNew_ReadOnlyField_Editable	REFUSED Editable() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured on
+NB NUT PartTableFacts::OpenEditNew_FlowFieldColumn_Value	REFUSED Value() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT PartTableFacts::OpenEditNew_InitValueField_Value	REFUSED Value() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT PartTableFacts::OpenEditNew_ReadOnlyField_Editable	REFUSED Editable() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured on
+NB NUT PartTableFacts::OpenNewNew_FlowFieldColumn_Value	REFUSED Value() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT PartTableFacts::OpenNewNew_InitValueField_Value	REFUSED Value() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT PartTableFacts::OpenNewNew_ReadOnlyField_Editable	REFUSED Editable() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured on
+NB NUT PartTableFacts::OpenNew_FlowFieldColumn_Value	REFUSED Value() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT PartTableFacts::OpenNew_InitValueField_Value	REFUSED Value() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT PartTableFacts::OpenNew_ReadOnlyField_Editable	REFUSED Editable() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured on
+NB NUT TwoPartsProps::SecondPartHiddenColumn_PartVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured one
+NB NUT TwoPartsProps::SecondPartReadOnlyColumn_PartVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured one
+NB NUT TwoPartsProps::SecondPartReadOnlyRepeater_PartVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured one
+
+# Review rounds 9 to 12 (Codex rounds 6 to 9): corpus PR 2162 measures a part page without a SourceTable. No first call on
+# it inserts the host, on the three hosts, in the content or the FactBoxes, on every route, so the head runs it as main
+# does (NB NUT NoSourcePart, NoSourceTwoParts Card_*: no difference). Next to the line part on a ListPlus on the row
+# OpenNew opened, the line part's first Visible() inserts the host (TwoParts_*, Multi_*), which main does not: beside any
+# number of such parts, of any field count, with a Decimal field, in the FactBoxes, and beside a second line part. These
+# neighbors first expected no insert, a guess that passed on main; they now expect what BC shows.
+NB NUT NoSourceTwoParts::TwoParts_EmptySibling_LinesVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2162: TwoParts_Empty_ListPlus_LinesFirst_PartVisible)
+NB NUT NoSourceSiblingEdges::DecimalSibling_LinesVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2162: Multi_LinesDecimal_Lines_Rest)
+NB NUT NoSourceSiblingEdges::FactBoxSibling_LinesVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2162: Multi_LinesFB_Lines_Rest)
+NB NUT NoSourceSiblingBounds::FourSiblings_LinesVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2162: Multi_LinesFour_Lines_Rest)
+NB NUT NoSourceSiblingBounds::MixedSiblings_LinesVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2162: Multi_LinesMix_Lines_Rest)
+NB NUT NoSourceSiblingBounds::ElevenFieldSibling_LinesVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2162: Multi_LinesEleven_Lines_Rest)
+
+# Review round 13 (Codex round 10, MED 1): the bounds together. Corpus PR 2162 round 6 measures the line part next to
+# three ten-field CardParts and next to the typed CardParts, declared before and after it, read line part first and last.
+# Round 7 (review round 14, Codex round 11, MED 1) measures the neighbor's own shape: three ten-field CardParts that each
+# mix Text, Integer, Boolean and Date. The head inserts where BC does; main does not insert.
+NB NUT NoSourceSiblingCombos::ThreeTenFieldSiblings_LinesFirst	ASSUMED new-host-unlinked-part-read (corpus PR 2162: Multi_MixTenLines_Lines_Mixes)
+NB NUT NoSourceSiblingCombos::ThreeTenFieldSiblings_LinesLast	ASSUMED new-host-unlinked-part-read (corpus PR 2162: Multi_MixTenLines_Mixes_Lines)
+
+# Beside the line part, a part without a SourceTable of a kind corpus PR 2162 does not measure (an Option field, no field, a
+# page trigger, a ListPart with a field): the line part's first Visible() refuses. Main does not insert; each test expects
+# the insert BC shows beside every measured kind, so main fails them too.
+NB NUT NoSourceSiblingKinds::OptionSibling_LinesVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones (not pinned)
+NB NUT NoSourceSiblingKinds::NoFieldSibling_LinesVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones (not pinned)
+NB NUT NoSourceSiblingKinds::TriggerSibling_LinesVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones (not pinned)
+NB NUT NoSourceSiblingKinds::ListPartFieldSibling_LinesVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones (not pinned)

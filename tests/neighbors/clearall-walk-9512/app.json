@@ -1,0 +1,28 @@
+{
+  "id": "6d1f3c20-1a2b-4c3d-9e8f-951200000010",
+  "name": "Neighbors clearall-walk-9512",
+  "publisher": "AL Runner",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    {
+      "from": 69160,
+      "to": 69163
+    },
+    {
+      "from": 83100,
+      "to": 83199
+    },
+    {
+      "from": 91200,
+      "to": 91299
+    },
+    {
+      "from": 54900,
+      "to": 54925
+    }
+  ],
+  "dependencies": []
+}

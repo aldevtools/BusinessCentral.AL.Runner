@@ -162,7 +162,7 @@ fn target(shape: i32) -> Result<Value, Signal> {
 
 #[test]
 fn the_pinned_stream_converts_the_whole_stream() {
-    // Base64LineBreaks.al:186-193 (BC28PLUS): 10 bytes read, 138 characters.
+    // corpus:"B64 LineBreaks InStream"/ToBase64_InStream_EmptyPartReadAndSecondCall (BC28PLUS): 10 bytes read, 138 characters.
     let r = session().run_in("C", "Pinned");
     assert!(matches!(&r, Ok(Value::Text(t)) if &**t == "138"), "{r:?}");
 }

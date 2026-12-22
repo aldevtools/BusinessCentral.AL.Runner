@@ -1,0 +1,22 @@
+{
+ "id": "8d1a2b3c-0000-4000-8000-000000479800",
+ "name": "NR4 Flag Partner",
+ "publisher": "NW Partner Co",
+ "version": "1.0.0.0",
+ "platform": "27.0.0.0",
+ "runtime": "15.0",
+ "idRanges": [
+  {
+   "from": 61400,
+   "to": 61479
+  }
+ ],
+ "dependencies": [
+  {
+   "id": "8d1a2b3c-0000-4000-8000-000000679800",
+   "name": "NR4F Stand-in Platform",
+   "publisher": "Microsoft",
+   "version": "1.0.0.0"
+  }
+ ]
+}

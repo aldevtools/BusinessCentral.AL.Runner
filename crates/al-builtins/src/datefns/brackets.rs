@@ -72,7 +72,7 @@ pub(super) fn close(chars: &[char], i: usize) -> Inside {
 /// 6648; corpus writer Y64, branch al-runtime-rs-staging-y64 85d86e7b, types/date-time/DateFormulaEdges.al:636-722).
 /// Both brackets are dropped when the next term starts with a sign (`<CY><-10Y>` is `CY-10Y`, `<WD2><+1W>` is `WD2+1W`) or when
 /// only brackets follow (`<CY><>` is `CY`). A next term without a sign raises the missing-sign error, showing the formula
-/// without its outer brackets (`<-1Y><CY>`: '-1Y><CY'; P131CalcDate.al:111 `<1D><1D>`): pinned for a formula in one pair of
+/// without its outer brackets (`<-1Y><CY>`: '-1Y><CY'; corpus:"LT P131 CalcDate"/P131_CalcDate_BracketsAroundAPart#'<1D><1D>' `<1D><1D>`): pinned for a formula in one pair of
 /// outer brackets, refused otherwise (`Ok(false)`).
 pub(super) fn between_terms(text: &str, chars: &[char], i: usize) -> Result<bool, Signal> {
     if i == 0 || !chars[i - 1].is_ascii_alphanumeric() || chars.get(i + 1) != Some(&'<') {

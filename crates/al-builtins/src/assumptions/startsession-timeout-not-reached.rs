@@ -5,7 +5,7 @@ StartSessionTimeoutNotReached => {
     probe: "Y30StartSessionIsolDisabled.al Y30_StartSession_Timeout on branch al-runtime-rs-probe-y30-session (76761008); wanted in addition: a session that ends before its Timeout (its rows committed, IsSessionActive false after it).",
     awaiting: Awaiting {
         issues: &[],
-        files: &["tests/al-language/session/lt-y30-startsession-isol-disabled/Y30StartSessionIsolDisabled.al"],
+        cases: &["no-open-probe:Y30StartSessionIsolDisabled"],
         since: "2026-10-31",
     },
 }

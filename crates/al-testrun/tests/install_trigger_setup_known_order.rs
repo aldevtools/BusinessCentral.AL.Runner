@@ -1,10 +1,9 @@
-//! Install-time trigger events with the install order of the apps known (`host::set_publish_order_known`, as in a
-//! corpus run). Two apps with no dependency path between them: the subscribers of app B to `Global Triggers`
+//! Install-time trigger events of apps installed in list order (ADR-082 decision 2: apps with no dependency path between
+//! them install in the order the run lists them). Two apps with no dependency path between them: the subscribers of app B to `Global Triggers`
 //! (`GetGlobalTableTriggerMask`, `GetDatabaseTableTriggerSetup`, `OnDatabaseInsert`) run while app A installs exactly
 //! when B was installed first, and never in the per-database part of the install. Measured on BC 27.5, 28.5 and 29
-//! (corpus branch al-runtime-rs-staging-y79, install-upgrade/install-triggers/Y79InstallUnrelated.al:
+//! (corpus branch al-runtime-rs-staging-y79, corpus:"LT Y79 Install Unrelated":
 //! Y79_PerCompany_TriggerSubscribersOfInstalledApps, Y79_PerDatabase_NoTriggerSubscriberAsked; needs corpus bump).
-//! A process of its own: the setting is global to the process.
 
 use al_sema::workspace::AppSource;
 use al_testrun::runtime::CorpusRuntime;
@@ -133,7 +132,6 @@ fn app(id: &str, name: &str, src: &str) -> AppSource {
 
 /// The outcome of `case` with the apps listed in the order of `b_first`.
 fn outcome(b_first: bool, case: &str) -> Outcome {
-    al_testrun::host::set_publish_order_known(true);
     let (a, b) = (app(A_ID, "Order A", A), app(B_ID, "Order B", B));
     let apps = if b_first { vec![b, a] } else { vec![a, b] };
     let kinds = vec![al_sema::AppKind::Workspace; apps.len()];

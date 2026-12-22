@@ -39,6 +39,8 @@ pub struct ScannedObject {
     pub offset: usize,
     /// `extends X.Y` as parts.
     pub extends: Option<Vec<String>>,
+    /// The names after the first of an interface's `extends` list (`extends A, B, C` holds B and C here).
+    pub extends_more: Vec<Vec<String>>,
     pub implements: Vec<Vec<String>>,
     pub subscribers: Vec<ScannedSubscriber>,
     /// The properties written directly in the object body (`Caption = 'X';`), in source order:
@@ -241,7 +243,7 @@ fn scan_object(src: &str, sig: &[Tok], at: usize, out: &mut FileScan) -> usize {
         k += 1;
     }
     let name = qualified(&header[name_start..k]);
-    let (mut extends, mut implements) = (None, Vec::new());
+    let (mut extends, mut extends_more, mut implements) = (None, Vec::new(), Vec::new());
     // The AST reads clauses from the first clause word on.
     let mut c = header.iter().position(is_clause).unwrap_or(header.len());
     while c < header.len() && is_clause(&header[c]) {
@@ -265,7 +267,11 @@ fn scan_object(src: &str, sig: &[Tok], at: usize, out: &mut FileScan) -> usize {
             }
         }
         match kw.as_str() {
-            "extends" if extends.is_none() => extends = names.into_iter().next(),
+            "extends" if extends.is_none() => {
+                let mut names = names.into_iter();
+                extends = names.next();
+                extends_more = names.collect();
+            }
             "implements" if implements.is_empty() => implements = names,
             _ => {}
         }
@@ -276,6 +282,7 @@ fn scan_object(src: &str, sig: &[Tok], at: usize, out: &mut FileScan) -> usize {
         name,
         offset: header[0].start,
         extends,
+        extends_more,
         implements,
         subscribers: Vec::new(),
         properties: Vec::new(),
@@ -460,13 +467,13 @@ fn subscriber(sig: &[Tok], at: usize) -> Option<ScannedSubscriber> {
     // The event is a string, or the publisher method's name written bare (`OnAfterInsertEvent`).
     let ev = t(i + 1)?;
     let event = match ev.kind {
-        StringLit => ev.text.trim_matches('\'').replace("''", "'"),
+        StringLit => crate::ast::string_lit_text(ev.text),
         Ident | QuotedIdent => ev.ident_text(),
         _ => return None,
     };
     // , 'ElementName'
     let element = match (t(i + 2), t(i + 3)) {
-        (Some(c), Some(e)) if c.kind == Comma && e.kind == StringLit => e.text.trim_matches('\'').replace("''", "'"),
+        (Some(c), Some(e)) if c.kind == Comma && e.kind == StringLit => crate::ast::string_lit_text(e.text),
         _ => String::new(),
     };
     Some(ScannedSubscriber {
@@ -535,6 +542,22 @@ mod tests {
         let f = s("pageextension 50101 \"E\" extends 50100 { }");
         assert_eq!(f.objects[0].extends, Some(vec!["50100".to_string()]));
         assert_eq!(f.objects[0].name, "E");
+    }
+
+    #[test]
+    fn an_interface_extends_a_list_of_names() {
+        // al-runner issue 9865: the names after the first go to `extends_more`.
+        let f =
+            s("interface \"IBoth\" extends \"IFirst\", Ns.\"ISecond\", IThird { }\ninterface IOne extends IFirst { }");
+        assert_eq!(f.objects[0].extends, Some(vec!["IFirst".to_string()]));
+        assert_eq!(
+            f.objects[0].extends_more,
+            vec![
+                vec!["Ns".to_string(), "ISecond".to_string()],
+                vec!["IThird".to_string()]
+            ]
+        );
+        assert!(f.objects[1].extends_more.is_empty());
     }
 
     #[test]

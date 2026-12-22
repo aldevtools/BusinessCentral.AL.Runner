@@ -1,0 +1,2 @@
+# key	entry
+NC R2 Metadata::AppendsThenReadsTheTableName	PINNED corpus:"LT DJ Isol After Rollback"/S5_AutoIncrementNotReset an Insert with a key of the AutoIncrement counter reads none of the login rows, and the counter is the same whether BC kept them or rolled them back (corpus:"Test AutoIncrement Contracts"/AutoIncrement_Insert_AssignsPositiveEntryNo)

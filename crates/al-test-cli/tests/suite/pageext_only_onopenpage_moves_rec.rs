@@ -2,8 +2,8 @@
 //! (al-runner issue 6924, `IndicateDefaultShipToCodeOnShipToAddressList`: Microsoft's "Ship-to Address List" has no
 //! triggers, the partner's page extension moves `Rec` through a table procedure and a codeunit that take it as `var`).
 //! The corpus pins the same open when the base page also declares OnOpenPage and the extension's runs after it
-//! (pages/onopenpage-moves-rec/OnOpenPageGetChain.al:550 Og_ExtList_OpenView_Base1Ext0, :587 Og_ExtList_OpenView_Base0Ext1,
-//! :624 Og_ExtList_OpenView_Base0Ext2). Whether the base declares the trigger does not change which triggers run, so the
+//! (corpus:"LT OG Get Chain Tests"/Og_ExtList_OpenView_Base1Ext0 Og_ExtList_OpenView_Base1Ext0, corpus:"LT OG Get Chain Tests"/Og_ExtList_OpenView_Base0Ext1 Og_ExtList_OpenView_Base0Ext1,
+//! corpus:"LT OG Get Chain Tests"/Og_ExtList_OpenView_Base0Ext2 Og_ExtList_OpenView_Base0Ext2). Whether the base declares the trigger does not change which triggers run, so the
 //! open treats the extension's trigger as the page's.
 
 use al_sema::workspace::{AppKind, AppSource};

@@ -88,7 +88,7 @@ fn set_auto_calc_fields_zero_is_the_timestamp() {
 }
 
 /// AddLoadFields(0) after SetLoadFields(2) adds nothing: the request stays the key and Name
-/// (recordref-fieldref/recordref/Y71RecRefLoadFields.al:180-184, :380-382 `add_zero|loaded`).
+/// (corpus:"LT Y71 RecRef LoadFields"/TryShape, corpus:"LT Y71 RecRef LoadFields"/AddLoadFields_ZeroAndUnknown `add_zero|loaded`).
 const ADD_ZERO: &str = r#"
 table 60032 "LF Add Zero Row"
 {

@@ -1,5 +1,5 @@
 //! XmlElement.Create and XmlAttribute.Create with names that are not plain XML names (al-runner issue 7964 item 1;
-//! xml/XmlNameValidity.al:113-241, xml/XmlElement.al:98-141, xml/XmlAttributes.al:104-131): the empty name raises the
+//! corpus:"LT XmN Name Validity", corpus:"LT XmT Element"/Create_InvalidNames, corpus:"LT XmT Attributes"/Attribute_Create_InvalidName): the empty name raises the
 //! Argument error, the measured invalid names the XmlException with its position. Valid names keep main's result; a name
 //! outside the measured cells stays refused.
 

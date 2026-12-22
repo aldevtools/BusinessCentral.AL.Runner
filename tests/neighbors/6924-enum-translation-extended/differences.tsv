@@ -1,0 +1,64 @@
+# key	entry
+NB EX Tests::A_Dutch_BaseUnit	PINNED corpus:"RX Xl Status Ext Tests"/Format_Dutch base value, unit in the enum app's nl-NL file
+NB EX Tests::A_Dutch_BaseNoUnit	PINNED corpus:"RX Xl Status Ext Tests"/Format_Dutch base value without a unit: source caption
+NB EX Tests::A_Dutch_ExtUnit	PINNED corpus:"RX Xl Status Ext Tests"/Format_Dutch extension value, EnumExtension unit in the extension app's own file
+NB EX Tests::A_Dutch_ExtNoUnit	PINNED corpus:"RX Xl Status Ext Tests"/Format_Dutch extension value without a unit: source caption
+NB EX Tests::A_Belgian_BaseUnit	PINNED corpus:"RX Xl Status Ext Tests"/Format_Belgian nl-NL file under 2067
+NB EX Tests::A_Belgian_ExtUnit	PINNED corpus:"RX Xl Status Ext Tests"/Format_Belgian extension app's nl-NL file under 2067
+NB EX Tests::A_Dutch_EnumVariable	PINNED corpus:"RX Xl Status Ext Tests"/Format_Dutch Format of an Enum variable, same reader
+NB EX Tests::A_Dutch_RecordField	PINNED corpus:"RX Xl Status Ext Tests"/Format_Dutch Format of an Enum field, same reader
+NB EX Tests::A_Dutch_StrSubstNo	PINNED corpus:"RX Xl Status Ext Tests"/Format_Dutch StrSubstNo formats through the same reader
+NB EX Tests::A_Dutch_Evaluate_ExtCaption	PINNED corpus:"RX Xl Status Ext Tests"/Evaluate_Dutch the extension value's translated caption
+NB EX Tests::A_Dutch_Evaluate_BaseEnglish	PINNED corpus:"RX Xl Status Ext Tests"/Evaluate_Dutch the source caption of a translated value fails
+NB EX Tests::A_Dutch_Evaluate_ExtNoUnitEnglish	PINNED corpus:"RX Xl Status Ext Tests"/Evaluate_Dutch the source caption of an untranslated extension value
+NB EX Tests::A_Dutch_Evaluate_ExtOrdinal	PINNED corpus:"RX Xl Status Ext Tests"/Evaluate_Dutch the ordinal of an extension value
+NB EX Tests::A_Dutch_Evaluate_BaseOrdinal	PINNED corpus:"RX Xl Status Ext Tests"/Evaluate_Dutch composed from the ordinal step (RxXlStatusExtTests.al:132, the ordinal of an extension value); the ordinal step reads no caption and no declaring app
+NB EX Tests::G_Dutch_Evaluate_Ordinal_NotExtended	PINNED corpus:"RX Xl Status Ext Tests"/Evaluate_Dutch composed from the ordinal step (RxXlStatusExtTests.al:132); the ordinal step reads no caption and no declaring app, so an enum no extension extends reads the same
+NB EX Tests::A_English_ExtUnit	PINNED corpus:"RX Xl Status Ext Tests"/Format_English main flagged only because earlier tests of the codeunit were refused
+NB EX Tests::A_Dutch_TestField_ExtValue	PINNED corpus:"RX Xl Status Ext Tests"/Format_Dutch main flagged only because earlier tests of the codeunit were refused; TestField of equal values passes on both
+NB EX Tests::G_Dutch_Evaluate_Caption_NotExtended	PINNED corpus:"RX Xl Status Ext Tests"/Evaluate_Dutch main flagged only because earlier tests of the codeunit were refused; not-extended enum, main's path
+NB EX Tests::B_Belgian_BaseUnit_ExtAppNoFile	PINNED corpus:"RX Xl Status Ext Tests"/Format_Belgian base value reads the enum app's unit; the extension app ships no file (Waldo's shape, issue 6924)
+NB EX Tests::B_Dutch_BaseUnit_ExtAppNoFile	PINNED corpus:"RX Xl Status Ext Tests"/Format_Dutch base value reads the enum app's unit; the extension app ships no file
+NB EX Tests::B_Belgian_ExtValue_ExtAppNoFile	PINNED corpus:"RX Xl Status Ext Tests"/Format_Belgian extension value of an app with no translation file keeps its source caption (ADR-053 step 1: an app with no translation file keeps its source texts)
+NB EX Tests::B_Belgian_Evaluate_ExtAppNoFile	PINNED corpus:"RX Xl Status Ext Tests"/Evaluate_Dutch source caption of an untranslated extension value, extension app with no file
+NB EX Tests::C_Belgian_BaseUnit_TwoExtApps	PINNED corpus:"RX Xl Status Ext Tests"/Format_Belgian base value with two extension apps; each value reads its declaring app
+NB EX Tests::C_Dutch_BaseUnit_TwoExtApps	PINNED corpus:"RX Xl Status Ext Tests"/Format_Dutch base value with two extension apps, one with an nl-BE file only
+NB EX Tests::C_Belgian_NlNlExtValue_TwoExtApps	PINNED corpus:"RX Xl Status Ext Tests"/Format_Belgian extension value from its own app's nl-NL file, second extension app present
+NB EX Tests::C_Belgian_NlBeExtValue_TwoExtApps	PINNED corpus:"RX Xl Status Ext Tests"/Format_Belgian extension value from its own app's nl-BE file (exact culture, localization/app-xliff/TaXliff.al)
+NB EX Tests::C_Belgian_Evaluate_NlBe	PINNED corpus:"RX Xl Status Ext Tests"/Evaluate_Dutch Evaluate of the nl-BE caption of an extension value
+NB EX SameApp Tests::SA_Dutch_Base_EnumUnit	ASSUMED xliff-enum-ext-same-app-merged-unit (corpus PR 1929, EnumExtSameApp.al:214 base value, Enum unit)
+NB EX SameApp Tests::SA_Dutch_Base_NoUnit	ASSUMED xliff-enum-ext-same-app-merged-unit (corpus PR 1929, EnumExtSameApp.al:216 base value, no unit)
+NB EX SameApp Tests::SA_Dutch_Ext_ExtUnitOnly	ASSUMED xliff-enum-ext-same-app-merged-unit (corpus PR 1929, EnumExtSameApp.al:217 EnumExtension unit ignored)
+NB EX SameApp Tests::SA_Belgian_Ext_ExtUnitOnly	ASSUMED xliff-enum-ext-same-app-merged-unit (corpus PR 1929, EnumExtSameApp.al:233 EnumExtension unit ignored under 2067)
+NB EX SameApp Tests::SA_Dutch_Ext_MergedUnit	ASSUMED xliff-enum-ext-same-app-merged-unit (corpus PR 1929, EnumExtSameApp.al:218 merged Enum unit read)
+NB EX SameApp Tests::SA_Belgian_Ext_MergedUnit	ASSUMED xliff-enum-ext-same-app-merged-unit (corpus PR 1929, EnumExtSameApp.al:234 merged Enum unit under 2067)
+NB EX SameApp Tests::SA_Dutch_Ext_NoUnit	ASSUMED xliff-enum-ext-same-app-merged-unit (corpus PR 1929, EnumExtSameApp.al:219 no unit, source)
+NB EX SameApp Tests::SA_Dutch_Ext_BothUnits	ASSUMED xliff-enum-ext-same-app-merged-unit (corpus PR 1929, EnumExtSameApp.al:220 both units, Enum unit wins)
+NB EX SameApp Tests::SB_Dutch_Ext_ExtUnit_NoEnumUnit	ASSUMED xliff-enum-ext-same-app-merged-unit (corpus PR 1929, EnumExtSameApp.al:263 no Enum unit in the file, EnumExtension unit ignored)
+NB EX SameApp Tests::SC_Dutch_Ext_MergedUnit_BaseNoCaption	ASSUMED xliff-enum-ext-same-app-merged-unit (corpus PR 1929, EnumExtSameApp.al:266 the only Enum unit is the extension value's)
+NB EX SameApp Tests::SC_Dutch_Ext_ExtUnit_BaseNoCaption	ASSUMED xliff-enum-ext-same-app-merged-unit (corpus PR 1929, EnumExtSameApp.al:267)
+NB EX SameApp Tests::SD_Dutch_Base_CaptionNoUnit	ASSUMED xliff-enum-ext-same-app-merged-unit (corpus PR 1929, EnumExtSameApp.al:268)
+NB EX SameApp Tests::SD_Dutch_Ext_ExtUnit	ASSUMED xliff-enum-ext-same-app-merged-unit (corpus PR 1929, EnumExtSameApp.al:269)
+NB EX SameApp Tests::SD_Belgian_Ext_ExtUnit	ASSUMED xliff-enum-ext-same-app-merged-unit (corpus PR 1929, EnumExtSameApp.al:275-290 FormatBCD_Belgian)
+NB EX SameApp Tests::SA_Dutch_Evaluate_BaseTarget	ASSUMED xliff-enum-ext-same-app-merged-unit (corpus PR 1929, EnumExtSameApp.al:298)
+NB EX SameApp Tests::SA_Dutch_Evaluate_BaseSource	ASSUMED xliff-enum-ext-same-app-merged-unit (corpus PR 1929, EnumExtSameApp.al:299)
+NB EX SameApp Tests::SA_Dutch_Evaluate_IgnoredExtTarget	ASSUMED xliff-enum-ext-same-app-merged-unit (corpus PR 1929, EnumExtSameApp.al:300)
+NB EX SameApp Tests::SA_Belgian_Evaluate_IgnoredExtTarget	ASSUMED xliff-enum-ext-same-app-merged-unit (corpus PR 1929, EnumExtSameApp.al:315-334 EvaluateA_Belgian)
+NB EX SameApp Tests::SA_Dutch_Evaluate_ExtSource_UnitIgnored	ASSUMED xliff-enum-ext-same-app-merged-unit (corpus PR 1929, EnumExtSameApp.al:301)
+NB EX SameApp Tests::SA_Dutch_Evaluate_ExtName	ASSUMED xliff-enum-ext-same-app-merged-unit (corpus PR 1929, EnumExtSameApp.al:302)
+NB EX SameApp Tests::SA_Dutch_Evaluate_MergedTarget	ASSUMED xliff-enum-ext-same-app-merged-unit (corpus PR 1929, EnumExtSameApp.al:303)
+NB EX SameApp Tests::SA_Dutch_Evaluate_MergedSource	ASSUMED xliff-enum-ext-same-app-merged-unit (corpus PR 1929, EnumExtSameApp.al:304)
+NB EX SameApp Tests::SA_Dutch_Evaluate_BothExtTarget	ASSUMED xliff-enum-ext-same-app-merged-unit (corpus PR 1929, EnumExtSameApp.al:306)
+NB EX SameApp Tests::SA_Dutch_Evaluate_BothEnumTarget	ASSUMED xliff-enum-ext-same-app-merged-unit (corpus PR 1929, EnumExtSameApp.al:307)
+NB EX SameApp Tests::SA_Dutch_Evaluate_ExtOrdinal	ASSUMED xliff-enum-ext-same-app-merged-unit (corpus PR 1929, EnumExtSameApp.al:310 ordinal of a same-app extension value)
+NB EX SameApp Tests::SD_Dutch_Evaluate_ExtTarget	ASSUMED xliff-enum-ext-same-app-merged-unit (corpus PR 1929, EnumExtSameApp.al:373)
+NB EX SameApp Tests::SD_Dutch_Evaluate_ExtSource	ASSUMED xliff-enum-ext-same-app-merged-unit (corpus PR 1929, EnumExtSameApp.al:374)
+NB EX SameApp Tests::SE_Dutch_Base_TwoSameAppExts	ASSUMED xliff-enum-ext-same-app-merged-unit (corpus PR 1929, EnumExtSameApp.al; two same-app extensions: composed per value, count shape not gated)
+NB EX SameApp Tests::SE_Dutch_FirstExt_TwoSameAppExts	ASSUMED xliff-enum-ext-same-app-merged-unit (corpus PR 1929, EnumExtSameApp.al; two same-app extensions: composed per value, count shape not gated)
+NB EX SameApp Tests::SE_Dutch_SecondExt_TwoSameAppExts	ASSUMED xliff-enum-ext-same-app-merged-unit (corpus PR 1929, EnumExtSameApp.al; two same-app extensions: composed per value, count shape not gated)
+NB EX SameApp Tests::SE_Dutch_Evaluate_SecondExtTarget	ASSUMED xliff-enum-ext-same-app-merged-unit (corpus PR 1929, EnumExtSameApp.al; two same-app extensions: composed per value, count shape not gated)
+NB EX SameApp Tests::M_Dutch_Base_SameAndSecondApp	ASSUMED xliff-enum-ext-same-app-merged-unit (corpus PR 1929, EnumExtSameApp.al; same-app plus second-app extension: composed from this probe and RxXlStatusExtTests.al)
+NB EX SameApp Tests::M_Dutch_SameAppExt_SameAndSecondApp	ASSUMED xliff-enum-ext-same-app-merged-unit (corpus PR 1929, EnumExtSameApp.al; same-app value next to a second-app extension, composed)
+NB EX SameApp Tests::M_Dutch_SecondAppExt_SameAndSecondApp	ASSUMED xliff-enum-ext-same-app-merged-unit (corpus PR 1929, EnumExtSameApp.al; second-app value reads its EnumExtension unit as pinned by RxXlStatusExtTests.al:85; flagged because the enum has a same-app extension)
+NB EX SameApp Tests::M_Dutch_Evaluate_SameAppExtTarget	ASSUMED xliff-enum-ext-same-app-merged-unit (corpus PR 1929, EnumExtSameApp.al; same-app value next to a second-app extension, composed)
+NB EX SameApp Tests::SA_English_Ext_MergedUnit	PINNED corpus:"RX Xl Status Ext Tests"/Format_English main flagged only because earlier tests of the codeunit were refused; 1033 has no file, source caption

@@ -5,7 +5,7 @@ StartSessionRecordHandedOver => {
     probe: "Y30StartSessionIsolDisabled.al on branch al-runtime-rs-probe-y30-session (76761008): Y30_StartSession_TemporaryRecord, _RecordWithFilters, _RecordWithMarks, _UnsavedRecord. Not runnable by the corpus CI until a leg runs a test app under a runner with TestIsolation Disabled.",
     awaiting: Awaiting {
         issues: &[],
-        files: &["tests/al-language/session/lt-y30-startsession-isol-disabled/Y30StartSessionIsolDisabled.al"],
+        cases: &["no-open-probe:Y30StartSessionIsolDisabled"],
         since: "2026-10-31",
     },
 }

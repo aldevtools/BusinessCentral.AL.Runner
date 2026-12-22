@@ -1,0 +1,22 @@
+{
+  "id": "8d1a2b3c-0000-4000-8006-000000000002",
+  "name": "Unit Limit A 8006",
+  "publisher": "Unit Limit Co",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "15.0",
+  "idRanges": [
+    {
+      "from": 51210,
+      "to": 51219
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "8d1a2b3c-0000-4000-8006-000000000001",
+      "name": "Unit Limit P 8006",
+      "publisher": "Unit Limit Co",
+      "version": "1.0.0.0"
+    }
+  ]
+}

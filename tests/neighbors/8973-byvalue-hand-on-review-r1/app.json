@@ -1,0 +1,11 @@
+{
+  "id": "5d3c8a61-8973-4b2e-9a51-0c7e3f8973b2",
+  "name": "Neighbors by-value hand-on review round 1",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 50150, "to": 50199 }],
+  "dependencies": []
+}

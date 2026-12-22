@@ -1,15 +1,100 @@
 //! Notes of a record's writes for `stale_verdict`.
 
 use super::*;
-use crate::state::{TxWrite, TxWriteKind};
+use crate::state::{TxWrite, TxWriteKind, WriteBy};
 
 impl Session {
-    /// Records an Insert of `rec` for `stale_verdict`, keyed as the SQL row is (`sql_key`); a temporary table's is not
-    /// recorded, so its key is not worked out.
-    pub(super) fn note_insert(&mut self, rec: &Rec, t: &TableDef, before: u64) {
+    /// The variable's own Rename after its own Insert, in that transaction, makes the buffer's new version its own
+    /// write (record/crud/SbStaleOwnModify.al:268-298). After a Get it is not pinned: the origin is left behind.
+    /// `old`: the record's fields before the Rename.
+    pub(super) fn origin_after_rename(&self, t: &TableDef, rec: &Rec, old: &[Value]) {
+        if rec.borrow().temporary {
+            return;
+        }
+        let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_005) else {
+            return;
+        };
+        let mut r = rec.borrow_mut();
+        let (was, now) = match (&old[i], &r.fields[i]) {
+            (Value::BigInteger(a), Value::BigInteger(b)) => (*a, *b),
+            _ => (0, 0),
+        };
+        if let Some(o) = r.row_origin
+            && o.version == was
+            && now != was
+        {
+            let keep = o.own_write && !o.read_in_write_tx && o.commits == self.commits;
+            r.row_origin = keep.then_some(al_builtins::value::RowOrigin { version: now, ..o });
+        }
+    }
+
+    /// Records an Insert of `rec` for `stale_verdict`, keyed as the SQL row is (`sql_key`), with its writer and RunTrigger
+    /// argument `run` (`TxWrite::by`); a temporary table's is not recorded, so its key is not worked out.
+    pub(super) fn note_insert(&mut self, rec: &Rec, t: &TableDef, before: u64, run: bool) {
         if !rec.borrow().temporary {
             let pk = crate::sqltime::rounded_key(&t.primary_key(&rec.borrow().fields));
-            self.note_write(rec, t, crate::state::TxWriteKind::Insert, &pk, before);
+            self.note_write(
+                rec,
+                t,
+                TxWriteKind::Insert,
+                &pk,
+                before,
+                (Some(WriteBy::of(rec, run)), Vec::new()),
+            );
+        }
+    }
+
+    /// Records a single-row Modify of `rec` (the row of `pk`) for `stale_verdict`, with its writer and RunTrigger argument
+    /// `run` (`TxWrite::by`) and the fields it changed (`TxWrite::changed`, `modified_fields`).
+    pub(super) fn note_modify(
+        &mut self,
+        rec: &Rec,
+        t: &TableDef,
+        pk: &[Value],
+        before: u64,
+        (run, changed): (bool, Vec<u32>),
+        failed_insert_source_version: Option<i64>,
+    ) {
+        if rec.borrow().temporary {
+            return;
+        }
+        self.note_write(
+            rec,
+            t,
+            TxWriteKind::Modify,
+            pk,
+            before,
+            (Some(WriteBy::of(rec, run)), changed),
+        );
+        if let Some(version) = failed_insert_source_version
+            && let Some(write) = self.tx.open.writes.last_mut()
+        {
+            write.failed_insert_source_version = Some(version);
+        }
+    }
+
+    /// The ids of the stored fields below the system range (2000000000) whose value differs between the stored row `old` and
+    /// the row `new` a Modify writes (`TxWrite::changed`; none without a stored row). A pair of values that does not compare
+    /// counts as changed.
+    pub(super) fn modified_fields(t: &TableDef, old: Option<&[Value]>, new: &[Value]) -> Vec<u32> {
+        let Some(old) = old else { return Vec::new() };
+        t.fields
+            .iter()
+            .zip(old.iter().zip(new))
+            .filter(|(f, (a, b))| {
+                f.stored && f.id < 2_000_000_000 && !al_builtins::ops::compare(a, b).is_ok_and(|o| o.is_eq())
+            })
+            .map(|(f, _)| f.id)
+            .collect()
+    }
+}
+
+impl WriteBy {
+    /// A write of the record variable `rec` with RunTrigger `run`.
+    pub(crate) fn of(rec: &Rec, run: bool) -> WriteBy {
+        WriteBy {
+            writer: Rc::as_ptr(rec) as usize,
+            run_trigger: run,
         }
     }
 }

@@ -1,11 +1,11 @@
 //! Which prefix a namespace is written and named with: the declarations on an element, its ancestors and the writer's scope.
-//! Issue 7208 (al-runner): xml/xml/XmlNsPrefixes.al Decl7208_* and Attribute_PrefixNumbering.
+//! Issue 7208 (al-runner): corpus:"LT TF Xml Ns Prefixes" Decl7208_* and Attribute_PrefixNumbering.
 
 use super::*;
 
 /// The prefix of the first declaration for `uri` that is in scope of `h`, the element's own declarations in the order they were
 /// added first, then its ancestors' (`XElement.GetPrefixOfNamespace`). A default namespace declaration gives the empty prefix
-/// (xml/TestXmlRuntimeContracts.al:XmlElement_NamespaceLookups). `None` when no element declares it.
+/// (corpus:"Probe Xml Contracts"/XmlElement_NamespaceLookups). `None` when no element declares it.
 pub(super) fn declared_prefix(h: &Handle, uri: &str) -> Option<String> {
     let mut cur = Some(h.clone());
     while let Some(e) = cur {
@@ -33,7 +33,7 @@ pub(super) fn declared_prefix(h: &Handle, uri: &str) -> Option<String> {
 }
 
 /// The `Name` of an element or attribute that has a namespace but no prefix of its own (made by `Create`): the prefix a
-/// declaration in scope gives it, else a colon alone (xml/xml/XmlNsPrefixes.al:Decl7208_* `*_name`, `*_k2`,
+/// declaration in scope gives it, else a colon alone (corpus:"LT TF Xml Ns Prefixes" Decl7208_* `*_name`, `*_k2`,
 /// Attribute_PrefixNumbering `names_after_add`). An attribute that has no parent yet is named with `p0`
 /// (Attribute_PrefixNumbering `detached`); one that is attached and finds a declaration is not pinned.
 pub(super) fn unprefixed_name(h: &Handle, local: &str, ns: &str, is_attribute: bool) -> Result<String, Signal> {
@@ -60,7 +60,7 @@ pub(super) fn unprefixed_name(h: &Handle, local: &str, ns: &str, is_attribute: b
 }
 
 /// The prefix the writer uses for `uri` from its scope: the last declaration that is still visible and has a prefix
-/// (xml/xml/XmlNsPrefixes.al:Decl7208_TwoPrefixes `pq_txt`, `qp_txt`).
+/// (corpus:"LT TF Xml Ns Prefixes"/Decl7208_TwoPrefixes `pq_txt`, `qp_txt`).
 pub(super) fn scope_prefix(scope: &[(String, String)], uri: &str) -> Option<String> {
     scope
         .iter()

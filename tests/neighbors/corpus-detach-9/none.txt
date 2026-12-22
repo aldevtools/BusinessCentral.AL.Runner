@@ -1,0 +1,1 @@
+Harness only: awaited assumption cases are read as corpus citations by name (al-test-cli awaiting.rs, the registry's awaiting data); no runtime crate changes and no AL behavior changes.

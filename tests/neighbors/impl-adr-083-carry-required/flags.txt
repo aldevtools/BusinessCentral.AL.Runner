@@ -1,0 +1,4 @@
+# RequiredTestIsolation on the test codeunits (BC's TestRunnerHub): what a Disabled codeunit leaves carries into the later
+# ones (review of PR 9938, H1).
+--isolation
+required

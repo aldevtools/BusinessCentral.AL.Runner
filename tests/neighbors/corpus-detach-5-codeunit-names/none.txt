@@ -1,0 +1,1 @@
+A tooling change no AL code sees: the corpus rename map's codeunit-name lines and the citation rewrite at a pin bump (al-test-cli tooling, Rust tests in rename_map.rs and citation.rs).

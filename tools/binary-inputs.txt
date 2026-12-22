@@ -4,6 +4,7 @@
 # crates/al-test-cli/tests/suite/neighbor_rule.rs fails when a crate includes a file this list does not cover.
 :(glob)crates/*/src/**          the source of every crate, and the files it includes from its own src/
 :(glob)crates/*/build.rs        build scripts (al-builtins collects the assumption and refusal registries)
+crates/al-builtins/build_collect.rs  include! in the build scripts of al-builtins and al-vm (the registry collection)
 :(glob)crates/*/Cargo.toml      crate manifests: features and dependencies
 :(glob)crates/*/catalog/**      include_str! in crates/al-builtins/src/catalog.rs and features.rs
 Cargo.toml                      workspace manifest and profiles

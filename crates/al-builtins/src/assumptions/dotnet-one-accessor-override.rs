@@ -1,0 +1,11 @@
+DotNetOneAccessorOverride => {
+    id: "dotnet-one-accessor-override",
+    assumed: "A .NET property that the object's runtime type overrides with one accessor only is read or written through the other accessor of the declaration it overrides, invoked on the object, for these cells only (runtime type, member, accessor, declared type of the receiver variable; al-vm dotnet/one_accessor.rs `MEASURED`): System.Xml.XmlAttribute InnerText and InnerXml read on an XmlAttribute or XmlNode variable; System.Xml.XmlDocument InnerText read on an XmlDocument or XmlNode variable; System.Xml.XmlDataDocument InnerText read on an XmlDataDocument variable; System.IO.Pipes.AnonymousPipeServerStream ReadMode read on an AnonymousPipeServerStream or PipeStream variable; System.Collections.SortedList+SyncSortedList Capacity written on a SortedList variable. Each in property form and call form, with the member spelled as .NET spells it. The exception of the written base setter of SyncSortedList Capacity is an AL error with the text `A call to <runtime type>.<member> failed with this message: <.NET message>` and the code DotNetInvoke:ArgumentOutOfRange (al-vm dotnet/invoke_exception.rs `Shape::BaseSetter`). The runner permits the walk before the call (al-vm dotnet/one_accessor.rs `permitted`): in every other cell (another runtime type, member or declared type, a receiver that is the result of another DotNet call, a member in another letter case) the other accessor never runs and the member stays not found, as on main; an exception of a walked getter refuses.",
+    tests: "No pinned corpus test. Corpus PR 1893 (merged on the corpus master, not yet in the runner's pin): tests/al-language-onprem-dotnet/dotnet/dotnet/XmlSetterOnlyOverride.al:42-142 and OneAccessorOverride.al:150-262, the same values on every BC major its corpus CI run measured (run 47129508962).",
+    probe: "Corpus PR 1893 (merged): codeunits 99060 \"LT DotNet Xml SetterOnly Read\" and 99061 \"LT DotNet OneAccessor Override\". The entry goes when a corpus bump pins them.",
+    awaiting: Awaiting {
+        issues: &[10182],
+        cases: &[r#"corpus-pr1893:"LT DotNet Xml SetterOnly Read""#, r#"corpus-pr1893:"LT DotNet OneAccessor Override""#],
+        since: "2026-12-03",
+    },
+}

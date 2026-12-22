@@ -1,6 +1,6 @@
 //! Format strings with `<1000Character,x>` and `<Comma,y>` (al-runner issue 7369) and on the undefined Date (issue 7378):
-//! corpus master format-evaluate/FormatCommaMore.al Format_CommaAfterIntegerAndThousandChar_* and P144DateTextWidth.al
-//! Format_UndefinedDate_* (corpus PR 1247); Date2DMY of 0D with part 5 (format-matrix/FMDateTime.al:4000, corpus PR 1250).
+//! corpus master corpus:"LT FCM Tests" Format_CommaAfterIntegerAndThousandChar_* and corpus:"LT P144 Date Text Width"
+//! Format_UndefinedDate_* (corpus PR 1247); Date2DMY of 0D with part 5 (corpus:"LT FM Date Time"/Date2DMY_Date2DWY_0D, corpus PR 1250).
 
 use al_builtins::value::Value;
 use al_testkit::{Built, text};
@@ -76,7 +76,7 @@ fn t(s: &str) -> Value {
     Value::Text(s.to_string().into())
 }
 
-/// The table of FormatCommaMore.al: 1234567.891, 1234.5, 0.5 and -1234.5 are Decimals, 0 and 1000 Integer literals.
+/// The table of corpus:"LT FCM Tests": 1234567.891, 1234.5, 0.5 and -1234.5 are Decimals, 0 and 1000 Integer literals.
 fn table(b: &mut Built, fmt: &str, lang: i32, want: [&str; 6]) {
     let invalid = if lang == 1031 { INVALID_DE } else { INVALID_EN };
     let mut got: Vec<String> = Vec::new();

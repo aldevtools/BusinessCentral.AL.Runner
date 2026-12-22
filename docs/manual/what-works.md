@@ -63,7 +63,7 @@ Application tests do not run yet; see [Running Microsoft's tests](microsoft-test
 | Tables | An in-memory store | No row locks, no other session, no SQL errors. `LockTable(false)` is refused. |
 | Transactions | Snapshots. A passing test commits at its boundary. `asserterror` rolls back. | Commit order across sessions is not modeled. |
 | Test data | CRONUS from the artifact, loaded per table on first touch | Only the demo company. |
-| Companies | One company by default. `--companies LIST` or `all` models several, like Business Central ([Writing tests](writing-tests.md#companies)). | Microsoft's per-company tables read in another company are not run, except a few empty setup tables. |
+| Companies | One company by default. A read of the Company table that could list other companies (`FindSet`, `IsEmpty`) is not run unless `--companies` is passed. `--companies LIST` or `all` models several, like Business Central ([Writing tests](writing-tests.md#companies)). | Microsoft's per-company tables read in another company are not run, except a few empty setup tables. |
 | Identity | User `TESTUSER`, tenant `default`, one company (the session company), session 1 | Tests that probe real authentication or other users. |
 | Environment | `--environment saas` (default) or `onprem` | Server topology is fixed. |
 | Clock | Starts at the system time and moves forward 1 ms on every read. `Sleep(n)` moves it n ms and does not wait. | A test sees a jump, not a delay. |

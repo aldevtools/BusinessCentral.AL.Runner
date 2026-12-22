@@ -1,7 +1,7 @@
 //! An error of OnQueryClosePage at TestPage.Close() with a [MessageHandler]: the handler gets the error text, Close() returns
 //! and the error is the last error (GetLastErrorText, code TestField), whether the row is clean, dirty from another field, or
 //! dirty from a field whose OnValidate asked a Confirm; without a MessageHandler Close() raises "Unhandled UI: Message <text>"
-//! (corpus master text/TestPageQueryCloseErrorMessageHandler_Tests.al; al-runner issue 7457).
+//! (corpus master corpus:"LT QCM Close Error Tests"; al-runner issue 7457).
 
 use al_testkit::outcomes_in;
 use al_testrun::Outcome;

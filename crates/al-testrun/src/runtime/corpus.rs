@@ -6,6 +6,7 @@
 use super::carry_after::After;
 use super::narrowing::{Met, Narrowing};
 use super::*;
+use crate::events::Phase;
 
 impl CorpusRuntime {
     pub fn run(apps: Vec<al_sema::workspace::AppSource>, symbols: &BTreeSet<String>) -> CorpusRuntime {
@@ -272,14 +273,18 @@ impl CorpusRuntime {
 
     /// Runs `compiled` as `opts` says, then the codeunits of `opts.strict_after` once more with `strict_order` over the
     /// same compile (its own install baseline, no second compile), whose outcomes the first run's cases take. What the
-    /// second run met that the compile left out goes to the first's `met`.
+    /// second run met that the compile left out goes to the first's `met`. A first run that is itself in BC's order
+    /// (`AL_STRICT_ORDER_ALL`) runs nothing again: its outcomes already follow the codeunits before each.
     fn run_then_strict(
         compiled: &Compiled,
         target: Option<&al_version::Target>,
         dotnet: al_vm::dotnet::DotNetConfig,
         opts: &RunOptions,
     ) -> CorpusRuntime {
-        let strict = opts.strict_after.as_ref().filter(|s| !s.only.is_empty());
+        let strict = opts
+            .strict_after
+            .as_ref()
+            .filter(|s| !s.only.is_empty() && !opts.strict_order);
         // A run that is run again, or that may be redone on another compile, keeps its engines: the process does not end
         // after it, and engines it left unfreed would stay in memory beside the next compile.
         let redo = Narrowing::may_redo(compiled);
@@ -346,24 +351,36 @@ impl CorpusRuntime {
         // The variants are passes of one run: they read its one clock, as a variant's moved clock does (ADR-058).
         let opts = &*opts.with_run_clock();
         let mut out: Vec<CorpusRuntime> = Vec::with_capacity(perturbs.len());
-        // ADR-058 amendment 1: a `fresh` variant is formed from its carried twin's run.
-        let (from, check) = super::single_fresh::fresh_plan(perturbs);
+        // A variant whose install order is the declared one in this program (`order.installs`, ADR-082 decision 3: no two
+        // partner apps change places) gives the results of the variant that keeps the declared order: it is not run again.
+        let same_installs = |p: &crate::stability::Perturb| {
+            let mut p = p.clone();
+            if !crate::install::InstallView::changes(&compiled.lowered, p.install_order) {
+                p.install_order = crate::stability::MethodOrder::Declared;
+            }
+            p
+        };
+        let ran: Vec<crate::stability::Perturb> = perturbs.iter().map(same_installs).collect();
         for (i, p) in perturbs.iter().enumerate() {
             each(i);
-            if let Some(j) = from[i].filter(|&j| j < i) {
-                let rt = out[j].fresh_variant();
+            if let Some(j) = (0..i).find(|&j| ran[j] == ran[i] && perturbs[j] != perturbs[i]) {
+                eprintln!(
+                    "stability: variant {}: order.installs cannot change an outcome in this run: no two partner apps \
+                     without a dependency path change places; the results of variant {} are reused",
+                    i + 1,
+                    j + 1
+                );
+                let mut rt = out[j].clone();
+                // Nothing ran: no time spent.
+                let zero = std::time::Duration::ZERO;
+                (rt.phases.compile, rt.phases.baseline, rt.phases.tests) = (zero, zero, zero);
                 out.push(rt);
                 continue;
             }
             let o = RunOptions {
-                perturb: crate::stability::Perturb {
-                    single_fresh: false,
-                    ..p.clone()
-                },
-                single_fresh_check: check[i],
-                // ADR-066 amendment 12, "What changes in code": a stability run keeps its variants in BC's order (it
-                // implies `--strict-order`, ADR-070's sequential run).
-                strict_order: true,
+                perturb: p.clone(),
+                // ADR-070 decision 7: two plain runs.
+                strict_order: p.in_bc_order(),
                 process_ends_after: false,
                 hooks: if i == 0 { opts.hooks.clone() } else { Default::default() },
                 ..opts.clone()
@@ -372,9 +389,6 @@ impl CorpusRuntime {
             if i > 0 {
                 // The compile counts once, for the base variant.
                 rt.phases.compile = std::time::Duration::ZERO;
-            }
-            if from[i] == Some(i) {
-                rt = rt.fresh_variant();
             }
             out.push(rt);
         }
@@ -405,6 +419,11 @@ impl CorpusRuntime {
             false,
             &mut Grow::Off,
         )
+        .map(|(mut c, store)| {
+            // The caller goes on with the compile: a warm server keeps it, a test runs on it.
+            store.go_on(&mut c);
+            c
+        })
     }
 
     /// [`compile_suites`](Self::compile_suites); with `lean`, selected tests that are free of data are compiled without
@@ -421,7 +440,7 @@ impl CorpusRuntime {
         opts: &RunOptions,
         lean: bool,
         grow: &mut Grow,
-    ) -> Result<Compiled, String> {
+    ) -> Result<(Compiled, super::workspace_layer::Store), String> {
         use al_sema::check::tdd_decl;
         let ranges: std::collections::BTreeMap<String, Vec<(u32, u32)>> = if opts.tdd {
             apps.iter()
@@ -434,7 +453,7 @@ impl CorpusRuntime {
         } else {
             Default::default()
         };
-        let mut compiled =
+        let (mut compiled, mut store) =
             Self::compile_suites_once(apps, kinds, manifests, symbols, target, suites, opts, lean, grow)?;
         // `--tdd` (ADR-051 decision 10): the fields, enum values and objects the test apps need are declared in a stub
         // file of each, and the apps are compiled again (a stub table's fields are found only once it exists).
@@ -446,7 +465,7 @@ impl CorpusRuntime {
             let files = tdd_decl::stub_files(&compiled.ws, &seen, &ranges);
             let (mut apps, kinds) = compiled.into_apps();
             tdd_decl::set_stub_files(&mut apps, files);
-            compiled = Self::compile_suites_once(
+            let (next, more) = Self::compile_suites_once(
                 apps,
                 kinds,
                 manifests,
@@ -457,8 +476,10 @@ impl CorpusRuntime {
                 lean,
                 &mut Grow::Off,
             )?;
+            compiled = next;
+            store = store.and(more);
         }
-        Ok(compiled)
+        Ok((compiled, store))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -472,20 +493,12 @@ impl CorpusRuntime {
         opts: &RunOptions,
         lean: bool,
         grow: &mut Grow,
-    ) -> Result<Compiled, String> {
+    ) -> Result<(Compiled, super::workspace_layer::Store), String> {
         // AL_NO_BASELINE=1 leaves the install baseline out (to measure what it costs).
         let baseline_wanted =
             kinds.contains(&al_sema::AppKind::Dependency) && std::env::var_os("AL_NO_BASELINE").is_none();
-        // The baseline runs only when a selected test can observe it (`observe.rs`).
-        // AL_FORCE_BASELINE=1 runs it always: the other side of the differential check, which
-        // must show no outcome that changes. A run with a custom test runner keeps it too.
-        let try_skip = baseline_wanted
-            && std::env::var_os("AL_FORCE_BASELINE").is_none()
-            && !opts.execute
-            // A company built by a codeunit in the baseline is the company every test runs in.
-            && opts.company_data.is_none()
-            && suites.iter().all(|s| s.runner.is_none());
-        let compile_started = std::time::Instant::now();
+        let try_skip = baseline_wanted && may_skip_baseline(suites, opts);
+        let compile_started = opts.hooks.phase_starts(true, Phase::Compile { incremental: false });
         // The compile cache holds the dependency apps, which come first in the program (ADR-022).
         // The caller's order is kept in `order` (program app -> caller app) for what it gets back.
         let n_apps = apps.len();
@@ -494,54 +507,32 @@ impl CorpusRuntime {
         // app would be refused as outside the workspace (al-runner issue 6044). It is compiled with the
         // workspace, after the cached dependency apps.
         let on_workspace = dependency_apps_on_workspace(&apps, &kinds);
-        // ADR-063: a run that grows a kept compile has the kept compile's apps first, in its order, then its own.
-        let grow_order: Option<Vec<usize>> = match &*grow {
-            Grow::From(kept, _) => match kept.order_for(&apps, &kinds, manifests, symbols, target) {
-                Ok(order) => Some(order),
-                Err(why) => {
-                    eprintln!("note: this pass compiles its apps from source: {why}");
-                    None
-                }
-            },
-            _ => None,
-        };
-        if grow_order.is_none() && matches!(grow, Grow::From(..)) {
-            *grow = Grow::Off;
-        }
-        let use_cache = grow_order.is_none()
-            && opts.compile_cache.is_some()
+        let grow_order = grow.order_or_off(&apps, &kinds, manifests, symbols, target);
+        let cache_applies = opts.compile_cache.is_some()
             && (0..n_apps).any(|i| kinds[i] == al_sema::AppKind::Dependency && !on_workspace[i])
             && std::env::var_os("AL_EAGER_DEPENDENCIES").is_none();
+        let use_cache = grow_order.is_none() && cache_applies;
+        // A pass that keeps or grows a compile has its kept apps first in its program: its list (the order its apps
+        // install in, ADR-082 decision 1) is the one the same pass compiled from source has (al-runner issue 11002).
+        let list_of_caller: Option<Vec<usize>> =
+            (grow_order.is_some() || (matches!(&*grow, Grow::Keep(_)) && !use_cache)).then(|| {
+                let fresh = if cache_applies {
+                    cache_order(&apps, &kinds, manifests, &on_workspace).0
+                } else {
+                    (0..n_apps).collect()
+                };
+                let mut list = vec![0; n_apps];
+                for (place, &app) in fresh.iter().enumerate() {
+                    list[app] = place;
+                }
+                list
+            });
         // How many apps, from the first of the program, the compile cache holds.
         let mut n_cached = 0;
         let order: Option<Vec<usize>> = if use_cache {
-            // Dependency apps first, Microsoft's before the others (the layers of the compile
-            // cache follow this order), then the dependency apps that stand on a workspace app,
-            // then the workspace's.
-            let in_order = |deps: Vec<usize>| -> Vec<usize> {
-                let dep_apps: Vec<&al_sema::workspace::AppSource> = deps.iter().map(|&i| &apps[i]).collect();
-                let dep_manifests: Vec<Manifest> = deps
-                    .iter()
-                    .map(|&i| manifests.get(i).cloned().unwrap_or_default())
-                    .collect();
-                crate::compile_cache::dependency_order(&dep_apps, &dep_manifests)
-                    .into_iter()
-                    .map(|k| deps[k])
-                    .collect()
-            };
-            let cached = in_order(
-                (0..n_apps)
-                    .filter(|&i| kinds[i] == al_sema::AppKind::Dependency && !on_workspace[i])
-                    .collect(),
-            );
-            n_cached = cached.len();
-            Some(
-                cached
-                    .into_iter()
-                    .chain(in_order((0..n_apps).filter(|&i| on_workspace[i]).collect()))
-                    .chain((0..n_apps).filter(|&i| kinds[i] != al_sema::AppKind::Dependency))
-                    .collect(),
-            )
+            let (order, cached) = cache_order(&apps, &kinds, manifests, &on_workspace);
+            n_cached = cached;
+            Some(order)
         } else if grow_order.is_some() {
             grow_order
         } else if let Grow::Keep(shared) = &*grow {
@@ -556,56 +547,27 @@ impl CorpusRuntime {
         } else {
             None
         };
-        let (apps, mut kinds, manifests, suites_in, only, order) = if let Some(order) = order {
-            let mut new_of = vec![0; n_apps];
-            for (new, &old) in order.iter().enumerate() {
-                new_of[old] = new;
-            }
-            let mut slots: Vec<Option<al_sema::workspace::AppSource>> = apps.into_iter().map(Some).collect();
-            let apps: Vec<_> = order.iter().map(|&i| slots[i].take().expect("each app once")).collect();
-            let kinds: Vec<_> = order.iter().map(|&i| kinds[i]).collect();
-            let manifests: Vec<Manifest> = order
-                .iter()
-                .map(|&i| manifests.get(i).cloned().unwrap_or_default())
-                .collect();
-            let suites: Vec<SuiteRun> = suites
-                .iter()
-                .map(|s| SuiteRun {
-                    app: s.app.map(|a| new_of[a]),
-                    ..s.clone()
-                })
-                .collect();
-            let only = opts
-                .only
-                .as_ref()
-                .map(|v| v.iter().map(|&(a, id)| (new_of[a], id)).collect::<Vec<_>>());
-            (apps, kinds, manifests, suites, only, order)
-        } else {
-            (
+        let super::cache::InProgramOrder {
+            apps,
+            mut kinds,
+            manifests,
+            suites: suites_in,
+            only,
+            order,
+        } = super::cache::in_program_order_of(
+            order,
+            super::cache::Caller {
                 apps,
                 kinds,
-                manifests.to_vec(),
-                suites.to_vec(),
-                opts.only.clone(),
-                (0..n_apps).collect(),
-            )
-        };
+                manifests,
+                suites,
+                only: opts.only.as_ref(),
+            },
+        );
         let suites = &suites_in[..];
         let manifests = &manifests[..];
-        // A dependency app is compiled with the symbols of its own app.json, the project's apps with the
-        // project's (hard rule 6: a project that defines CLEAN25 does not change Base Application).
-        let dep_symbols: Vec<Option<BTreeSet<String>>> = kinds
-            .iter()
-            .enumerate()
-            .map(|(i, k)| {
-                (*k == al_sema::AppKind::Dependency).then(|| {
-                    manifests
-                        .get(i)
-                        .map(|m| m.symbols.iter().cloned().collect())
-                        .unwrap_or_default()
-                })
-            })
-            .collect();
+        let list_position: Option<Vec<usize>> = list_of_caller.map(|list| order.iter().map(|&c| list[c]).collect());
+        let dep_symbols = internals_grant::dependency_symbols(&kinds, manifests);
         let load_ws =
             |apps, kinds, lazy| internals_grant::load_workspace(apps, kinds, symbols, &dep_symbols, lazy, manifests);
         // The apps whose files hold no text yet, in program order.
@@ -616,12 +578,18 @@ impl CorpusRuntime {
         // with the compile cache keeps a baseline.
         let uncovered = use_cache.then(|| super::baseline_key::uncovered_apps(manifests, &identities, n_cached));
         let any_lazy = lazy.iter().any(Option::is_some);
-        let company_install_events = opts.test_data.is_some()
+        // The dependency apps' Company Triggers subscribers run in dependency installs: in selected backup companies
+        // (ADR-046 amendment 9), and in a partner dependency app's install session (`baseline_roots::RootRun::run_app`).
+        let backup_companies = opts.test_data.is_some()
             && match crate::host::companies() {
                 al_host::Companies::One => false,
                 al_host::Companies::List(companies) => companies.len() > 1,
                 al_host::Companies::All => true,
             };
+        let partner_dependency = kinds.iter().zip(manifests).any(|(k, m)| {
+            *k == al_sema::AppKind::Dependency && !crate::install_orders::is_microsoft_publisher(&m.publisher)
+        });
+        let company_install_events = backup_companies || (baseline_wanted && partner_dependency);
         let fill_all = |apps: &mut Vec<al_sema::workspace::AppSource>| {
             for (a, l) in apps.iter_mut().zip(&lazy) {
                 if let Some(l) = l {
@@ -654,10 +622,7 @@ impl CorpusRuntime {
         // Whether the install baseline runs, and why it does when it was weighed.
         let mut baseline = baseline_wanted;
         let mut baseline_note: Option<String> = None;
-        let catalog = match target {
-            Some(t) => al_builtins::catalog::Catalog::for_target(t),
-            None => al_builtins::catalog::Catalog::load(),
-        };
+        let catalog = catalog_for(target);
         let mut apps = apps;
         // Selected tests that look free of data are compiled first the way the demand-driven path
         // does it, without the baseline's roots and without the compile cache: that touches only what
@@ -678,7 +643,43 @@ impl CorpusRuntime {
         // A grown compile is the complete compile of its pass (its baseline is weighed on it below).
         let growing = matches!(grow, Grow::From(..));
         let mut grow_kept = None;
-        if try_skip
+        // The workspace layer of the compile cache (ADR-022 amendment 2026-11-15): a compile read from it is the compile.
+        let mut layer = workspace_layer::Layer::plan(&workspace_layer::LayerInputs {
+            opts,
+            apps: &apps,
+            kinds: &kinds,
+            manifests,
+            symbols,
+            target,
+            roots: &roots,
+            n_cached,
+            use_cache,
+            identities: &identities,
+            order: &order,
+            suites,
+            lean,
+            try_skip,
+            baseline_wanted,
+            growing: !matches!(grow, Grow::Off),
+        });
+        let hit = layer.read(
+            &mut apps,
+            &mut kinds,
+            manifests,
+            symbols,
+            target,
+            n_cached,
+            &lazy,
+            &identities,
+            &catalog,
+        );
+        if let Some((d, index)) = hit.as_ref().map(|h| (h.decided.clone(), h.source_index)) {
+            // A read compiles nothing (and so never says the compile was made twice).
+            (baseline, baseline_note, compiles) = (d.baseline, d.baseline_note, 0);
+            (compile_cache_skipped, source_index) = (d.compile_cache_skipped, index);
+        }
+        if hit.is_none()
+            && try_skip
             && !require_cache
             && !growing
             && crate::observe::text_looks_pure(&apps, &kinds, symbols, only.as_deref())
@@ -784,9 +785,10 @@ impl CorpusRuntime {
                 break;
             }
         }
-        let (ws, mut lowered, cache_report, layers) = match compiled {
-            Some((ws, lowered)) => (ws, lowered, None, None),
-            None => match opts.compile_cache.as_ref().filter(|_| use_cache) {
+        let (ws, mut lowered, cache_report, layers) = match (hit, compiled) {
+            (Some(h), _) => (h.ws, h.lowered, h.cache_report, h.layers),
+            (None, Some((ws, lowered))) => (ws, lowered, None, None),
+            (None, None) => match opts.compile_cache.as_ref().filter(|_| use_cache) {
                 Some(cc) => {
                     let (ws, lowered, report, layers) = compile_with_cache(
                         cc,
@@ -812,11 +814,11 @@ impl CorpusRuntime {
                         // ADR-063: the kept compile grown by this run's other apps, which follow its apps. The kept
                         // apps' sources are not read again: the kept compile has them.
                         Grow::From(kept, keep) => {
-                            let apps = std::mem::take(&mut apps);
                             let (ws, lowered, kept) = grow_from_kept(
                                 *kept,
                                 keep,
-                                apps,
+                                manifests,
+                                std::mem::take(&mut apps),
                                 &kinds,
                                 &dep_symbols,
                                 symbols,
@@ -913,9 +915,13 @@ impl CorpusRuntime {
                 eprintln!("{}", crate::reach::report(&ws, &lowered));
             }
         }
+        // The workspace layer stores the program as the compile made it, before the run applies the manifests.
+        let pre_apply = layer
+            .wants_store()
+            .then(|| (lowered.program.apps.clone(), lowered.program.sources.clone()));
         // Nothing else holds the program yet (a kept compile leaves it to the run, `al_sema::lower::Growable`), so this
         // does not copy it.
-        super::apply_manifests::apply(&mut lowered.program, manifests, &opts.layout_sources);
+        super::apply_manifests::apply(&mut lowered.program, manifests, list_position.as_deref(), opts, &ws);
         // The source lines of an app that includes its source in the symbols (the Code Coverage `Line`).
         {
             let program = std::sync::Arc::make_mut(&mut lowered.program);
@@ -941,10 +947,11 @@ impl CorpusRuntime {
             let out = lowered.left_out.iter().filter(|l| **l).count();
             (out > 0).then_some((out, all))
         };
-        Ok(Compiled {
+        let mut compiled = Compiled {
             ws,
             lowered,
             cache_report,
+            workspace_cache: None,
             baseline_wanted,
             baseline,
             baseline_note,
@@ -966,7 +973,9 @@ impl CorpusRuntime {
             kept: Default::default(),
             grow_kept,
             uncovered,
-        })
+        };
+        let store = layer.finish(&mut compiled, pre_apply);
+        Ok((compiled, store))
     }
 
     /// The run phase: engine, install baseline, the test codeunits. Leaves `compiled` as it was, so a warm
@@ -998,6 +1007,7 @@ impl CorpusRuntime {
             ws,
             lowered,
             cache_report,
+            workspace_cache,
             baseline_wanted,
             baseline,
             baseline_note,
@@ -1018,13 +1028,7 @@ impl CorpusRuntime {
             (*baseline_wanted, *baseline, *compile_cache_skipped, *source_index);
         let baseline_note = baseline_note.clone();
         // The selection of this request, in program order: a warm compile may reach more than the request asks for.
-        let in_program_order = |v: &[(usize, u32)]| {
-            let mut new_of = vec![0; order.len()];
-            for (new, &old) in order.iter().enumerate() {
-                new_of[old] = new;
-            }
-            v.iter().map(|&(a, id)| (new_of[a], id)).collect::<Vec<_>>()
-        };
+        let in_program_order = |v: &[(usize, u32)]| in_program_order(order, v);
         // The selection the compile was made for: a warm server's request may select less of it.
         let compiled_only = opts_only.as_deref();
         let mut opts_only = match &opts.only {
@@ -1037,26 +1041,23 @@ impl CorpusRuntime {
         if opts.stop_on_compile_errors && !compile_errors.is_empty() {
             // A debugger answers its client's `launch` with the first error; no test runs. A parse error has no AL code.
             if let (Some(ready), Some(e)) = (&opts.debug_ready, compile_errors.first()) {
-                let code = if e.code.is_empty() {
-                    String::new()
-                } else {
-                    format!("{} ", e.code)
-                };
                 (ready.0)(&DebugReady {
                     program: &lowered.program,
                     order,
-                    first_error: Some(format!("error {code}{}:{}:{}: {}", e.file, e.line, e.column, e.message)),
+                    first_error: Some(first_error_line(e)),
                 });
             }
             return CorpusRuntime {
                 outcomes: Default::default(),
                 times: Default::default(),
+                default_order: Default::default(),
                 suites: suites.iter().map(|s| s.name.clone()).collect(),
                 panics: 0,
                 phases: Phases {
                     compile: *compile_phase,
                     compile_parts: lowered.timings,
                     cache: cache_report.clone(),
+                    workspace_cache: workspace_cache.clone(),
                     lean: *lean,
                     compiles: *compiles,
                     ..Default::default()
@@ -1084,7 +1085,7 @@ impl CorpusRuntime {
         let mut workers = memory.workers();
         let baseline = baseline && !memory.halted(); // A run stopped at its memory limit builds no install baseline.
         let baseline_skipped = baseline_wanted && !baseline;
-        let engine_started = std::time::Instant::now();
+        let engine_started = opts.hooks.phase_starts(true, Phase::Engine);
         let make_engine = || {
             let mut engine = Engine::with_config(
                 lowered.program.clone(),
@@ -1108,7 +1109,7 @@ impl CorpusRuntime {
         let mut engine = reused_install.unwrap_or_else(make_engine);
         let engine_time = engine_started.elapsed();
         let compile_time = *compile_phase + engine_time;
-        let started = std::time::Instant::now();
+        let started = opts.hooks.phase_starts(baseline, Phase::Baseline);
         // With several test threads the tests get a second engine once the baseline has run (below).
         // It does not depend on the baseline, so it is built beside it, on another core.
         // The baseline of an earlier run of the same program, when the compile cache is on and nothing outside the
@@ -1224,10 +1225,6 @@ impl CorpusRuntime {
         // seed. The baseline itself ran before it knew; with several test threads, which each run
         // the baseline again (its data is not for sharing between threads), the engine that ran it
         // stays as it was and the tests get another.
-        let unseeded = baseline_run
-            .as_ref()
-            .map(crate::baseline::BaselineRun::engine_unseeded)
-            .unwrap_or_default();
         workers = memory.after_baseline(); // The fixed part is loaded (`memory.rs`).
         let baseline_engine = (workers > 1 && baseline_run.is_some()).then(|| engine.clone());
         let mut baseline_ids = crate::baseline::NoteFacts::default();
@@ -1237,9 +1234,7 @@ impl CorpusRuntime {
                 if from_cache {
                     eprintln!("baseline: read from the cache of an earlier run of this program");
                 }
-                for n in &b.notes {
-                    eprintln!("baseline: {n}");
-                }
+                crate::baseline::print_notes("baseline", &b.notes, false);
                 for l in b.restored_lines() {
                     eprintln!("baseline: {l}");
                 }
@@ -1256,12 +1251,10 @@ impl CorpusRuntime {
             if baseline_engine.is_some() {
                 engine = spare_engine.take().unwrap_or_else(|| sibling_of(&engine, opts));
             }
-            if let Some(e) = Arc::get_mut(&mut engine) {
-                e.unseeded = unseeded;
-            }
+            adopt_baseline(&mut engine, lowered, opts, b);
         }
         // A company built by a codeunit in the baseline (`company_data.rs`): when the codeunit did not run to its end, or
-        // the baseline did not run, no test runs.
+        // the baseline did not run, every test runs after it as a refused step (ADR-083, `run.rs`).
         let company_refusal = opts.company_data.as_ref().and_then(|c| match &baseline_run {
             Some(b) => crate::company_data::blocked(&b.notes),
             None => Some(format!(
@@ -1326,8 +1319,8 @@ impl CorpusRuntime {
         // have (ADR-047 rejected): a Count or IsEmpty of one of those tables before the test wrote to it is refused (`demo_row_tables`).
         // A company the baseline built (`--company-data demotool`) holds the rows its codeunit wrote, not the corpus
         // database's. The refusal is off there because nothing is missing: every row comes from Microsoft's own code
-        // (Company-Initialize and the DemoTool, compiled from their source and run to their end, else no test runs),
-        // so a Count or IsEmpty answers from the rows real BC would hold after the same code.
+        // (Company-Initialize and the DemoTool, compiled from their source and run to their end, else every test is
+        // flagged `ran-after-refused-step`), so a Count or IsEmpty answers from the rows real BC would hold after the same code.
         if opts.test_data.is_none() && opts.company_data.is_none() {
             let demo = crate::baseline::demo_row_tables(lowered);
             if !demo.is_empty() {
@@ -1337,9 +1330,7 @@ impl CorpusRuntime {
                 }
             }
         }
-        memory
-            .pool()
-            .share(shared_bytes_meter(&engine, baseline_engine.as_ref()));
+        share_with_pool(memory.pool(), &engine, baseline_engine.as_ref(), opts);
         let baseline_time = started.elapsed();
         let baseline_rows = baseline_run.as_ref().map(|b| b.baseline.rows());
         let mut baseline_run = baseline_run;
@@ -1370,7 +1361,7 @@ impl CorpusRuntime {
                     .map(|d| format!("error {} {}: {}", d.code, d.file, d.message)),
             });
         }
-        let tests_started = std::time::Instant::now();
+        let tests_started = opts.hooks.phase_starts(true, Phase::Tests);
         let mut outcomes = std::collections::HashMap::new();
         let mut marks_by_test: std::collections::HashMap<(usize, u32, String), Vec<Assumption>> =
             std::collections::HashMap::new();
@@ -1400,6 +1391,8 @@ impl CorpusRuntime {
         let installs = Arc::new(super::install_once::RunInstalls::default());
         let passes = Pass::of_run(opts, &opts_only, &memory, order, in_program_order);
         let mut entry_ranges: Vec<std::ops::Range<usize>> = Vec::new();
+        // Per finished pass: the reason of its first row that triggered its stop (`Scratch::stop_trigger`).
+        let mut triggers: Vec<Option<String>> = Vec::new();
         let mut pass_times: Vec<PassTime> = Vec::new();
         for pass in &passes {
             let start = list.len();
@@ -1408,8 +1401,10 @@ impl CorpusRuntime {
             let reset_ns = std::sync::atomic::AtomicU64::new(0);
             // Writing the snapshot the test threads read (the first pass on several threads does it).
             let mut encode_time = std::time::Duration::ZERO;
-            super::install_once::begin_pass(&engine, &pass.resources);
-            let (refused, skip) = pass_refused(install_read_resources, pass, &passes, &entry_ranges, &list);
+            let (refused, skip) = pass_refused(install_read_resources, pass, &passes, &triggers);
+            // The texts the entry's tests run with; a pass that runs none (`refused`) ran with none.
+            let installed = super::install_once::begin_pass(&engine, &pass.resources).filter(|_| refused.is_none());
+            let mut triggered: Option<String> = None;
             let (opts_only, limit) = (&pass.only, pass.limit);
             // The test codeunits to run, in the order the report lists them.
             let mut units: Vec<Unit> = Vec::new();
@@ -1461,12 +1456,11 @@ impl CorpusRuntime {
                             flags: super::session_flags::SessionFlags::of(opts),
                             report_unpinned_errors: opts.report_unpinned_errors,
                             skip_after_timeout: opts.skip_after_timeout,
-                            stop_after_first_failure: pass.stop.clone(),
+                            stop: pass.stop.clone(),
                             perturb: opts.perturb.clone(),
                             run_seed: opts.run_seed,
                             runner: *runner,
                             watch: false,
-                            takes_numbers: false,
                             numbers_unmeasured: None,
                             singles_past_stop: false,
                             driver,
@@ -1501,7 +1495,7 @@ impl CorpusRuntime {
                     .flat_map(|u| {
                         let names: Vec<String> = test_routines(&lowered.program.objects[u.oi])
                             .map(|r| r.name.to_lowercase())
-                            .filter(|n| u.run_only.as_ref().is_none_or(|k| k.contains(&(u.id, n.clone()))))
+                            .filter(|n| u.run_only.keeps(u.id, n))
                             .collect();
                         if names.len() < 2 {
                             return vec![u];
@@ -1509,7 +1503,10 @@ impl CorpusRuntime {
                         names
                             .into_iter()
                             .map(|n| Unit {
-                                run_only: Some(Arc::new([(u.id, n)].into_iter().collect())),
+                                run_only: RunOnly {
+                                    only: Some(Arc::new([(u.id, n)].into_iter().collect())),
+                                    ..u.run_only.clone()
+                                },
                                 ..u.clone()
                             })
                             .collect()
@@ -1526,12 +1523,12 @@ impl CorpusRuntime {
             use super::chain_walk::Link;
             super::order_hint::numbers_unchained(&mut units, opts.strict_order);
             // Codeunits runner 130450 runs whose OnRun can write (`Unit::carry`) join the chain after them: the hub runs
-            // its codeunits first (RqIsolationModes.al:12), and each carries what its OnRun left (leg 1).
+            // its codeunits first (the file header of corpus:"LT RQ Codeunit A"), and each carries what its OnRun left (leg 1).
             let discovery: Vec<(usize, u8, u32, Link)> = plans.iter().filter_map(|p| p.link(&units)).collect();
             let mut chain: Vec<(usize, u8, u32, Link)> = (0..units.len())
                 // A test runner's TestIsolation = Disabled (al-runner --isolation disabled, a runner codeunit of the suite)
                 // runs every codeunit this way, in id order: corpus PR 735, IsolProbeReader.Codeunit.al:82-89 and
-                // SdIsolCommitReader.Codeunit.al:3-4 (the reader, a higher id, runs after the writer and sees its rows).
+                // the file header of corpus:"LT SD Isol Commit Reader" (the reader, a higher id, runs after the writer and sees its rows).
                 .filter(|&k| units[k].isolation == TestIsolation::Disabled || units[k].carry.is_some())
                 .map(|k| {
                     (
@@ -1551,7 +1548,7 @@ impl CorpusRuntime {
                 .collect();
             // `order.codeunits` of a stability run (ADR-058): under al-runner's `--isolation disabled` the runner picks the
             // order of the test codeunits, so a variant may run them in another order. The TestRunnerHub's ascending id
-            // order (RequiredTestIsolation = Disabled, QuCommitIsolation.al:18-20) is BC's and stays.
+            // order (RequiredTestIsolation = Disabled, the file header of corpus:"LT QU Codeunit A") is BC's and stays.
             let mut place: std::collections::HashMap<(usize, u32), u32> = std::collections::HashMap::new();
             if opts.isolation == Some(TestIsolation::Disabled)
                 && opts.perturb.codeunit_order != crate::stability::MethodOrder::Declared
@@ -1576,7 +1573,7 @@ impl CorpusRuntime {
                 si == u.si && place(si, id) < place(u.si, u.id) && (leg == 0 || !u.hub_leg)
             };
             chain_report.single_lane.watched = super::single_lane::assign_watches(&mut units, &place, opts);
-            super::order_hint::note_numbers_order(&engine, lowered, &mut units, &place, opts, &mut chain_report);
+            super::order_hint::mark_unmeasured_numbers(lowered, &mut units, &place, opts);
             let mut slots: Vec<Option<UnitResult>> = (0..units.len()).map(|_| None).collect();
             chain_report.units += units.len() + chain.iter().filter(|c| matches!(c.3, Link::Refused(..))).count();
             let first_origin = baseline.as_ref().map(al_vm::Baseline::origin);
@@ -1599,7 +1596,7 @@ impl CorpusRuntime {
             // and the lane's analysis to do. By default the walk takes the carry chain only, each member with fresh single
             // instances.
             #[rustfmt::skip]
-            let carried = { let walk = super::chain_walk::ChainWalk { engine: &engine, lowered, baseline: baseline.as_ref(), units: &units, trace: opts.trace, limit, pool: memory.pool(), fresh_check: opts.single_fresh_check, sequential: opts.strict_order, unpinned: None }; if opts.strict_order { super::strict_walk::StrictRun { walk, place: &place, suites: opts.test_suites.as_deref(), refused: &refused_disabled, discovery: &discovery, workers, copies: baseline.is_none() || baseline_engine.is_some(), snapshot: &snapshot_once, thread_baseline: &thread_baseline }.run(&mut slots, &mut details, &mut chain_report); Vec::new() } else { walk.walk(chain, &mut |k, r| slots[k] = Some(r), &mut details, &mut chain_report) } };
+            let carried = { let walk = super::chain_walk::ChainWalk { engine: &engine, lowered, baseline: baseline.as_ref(), units: &units, trace: opts.trace, limit, pool: memory.pool(), sequential: opts.strict_order, unpinned: None }; if opts.strict_order { super::strict_walk::StrictRun { walk, place: &place, suites: opts.test_suites.as_deref(), refused: &refused_disabled, discovery: &discovery, workers, copies: baseline.is_none() || baseline_engine.is_some(), snapshot: &snapshot_once, thread_baseline: &thread_baseline }.run(&mut slots, &mut details, &mut chain_report); Vec::new() } else { walk.walk(chain, &mut |k, r| slots[k] = Some(r), &mut details, &mut chain_report) } };
             // The other codeunits run as before; one that comes after a Disabled codeunit notes whether it reads a table that
             // codeunit left rows in, and then runs again below, from what it left.
             note_leaks(&mut units, &carried, &sees);
@@ -1629,40 +1626,41 @@ impl CorpusRuntime {
                 super::threads::run_parallel(memory.pool(), rest.len(), baseline.as_ref(), &own, &run)
             };
             for (k, mut r) in rest.into_iter().zip(results) {
-                let before = carried
-                    .iter()
-                    .rev()
-                    .find(|(si, id, leg, _)| sees(*si, *id, *leg, &units[k]));
+                let at = carried.iter().rposition(|c| sees(c.0, c.1, c.2, &units[k]));
+                let before = at.map(|i| &carried[i]);
                 let after = before.map(|(_, _, leg, c)| (After::new(&engine, lowered, c, units[k].oi, *leg), c));
                 if let Some((after, c)) = after.filter(|(a, _)| a.read(&r)) {
-                    let storage = after.reaches_storage();
-                    let refused = after.outside_refusal(&r).cloned();
-                    match refused {
-                        Some(why) => {
-                            if let Ok(done) = &mut r.result {
-                                refuse_all(&mut done.0, &why);
-                            }
+                    let storage = after.read_storage(&r);
+                    // A refusal of every test ends the run; else the codeunit runs again from what the carry left, and the
+                    // tests a refusal of some tests names are judged again on that run.
+                    if let Some(all @ super::carry_after::Refused::All(_)) = after.outside_refusal(&r) {
+                        if let Ok(done) = &mut r.result {
+                            all.apply(&mut done.0);
                         }
-                        None => {
-                            // The run again is the one reported, so `--explain` names its site.
-                            let (si, id) = (units[k].si, units[k].id);
-                            let mut observe = |name: &str, _: &Outcome, seen: &Observed| {
-                                details.insert((si, id, name.to_lowercase()), observed_detail(lowered, seen));
-                            };
-                            let trace: Option<&mut Observer> = opts.trace.then_some(&mut observe);
-                            r = run_unit(&engine, lowered, c.baseline.as_ref(), &units[k], trace, limit);
-                            chain_report.reruns.push(super::ChainEntry {
-                                id,
-                                name: lowered.program.objects[units[k].oi].name.clone(),
-                                why: if storage {
-                                    super::RerunWhy::ReachesCarriedStorage
-                                } else {
-                                    super::RerunWhy::ReadCarriedTable
-                                },
-                                took: r.took,
-                                left: false,
-                            });
+                    } else {
+                        // The run again is the one reported, so `--explain` names its site.
+                        let (si, id) = (units[k].si, units[k].id);
+                        let mut observe = |name: &str, _: &Outcome, seen: &Observed| {
+                            details.insert((si, id, name.to_lowercase()), observed_detail(lowered, seen));
+                        };
+                        let trace: Option<&mut Observer> = opts.trace.then_some(&mut observe);
+                        r = run_unit(&engine, lowered, c.baseline.as_ref(), &units[k], trace, limit);
+                        if let (Some(refused), Ok(done)) = (after.refused(&r), &mut r.result) {
+                            refused.apply(&mut done.0);
                         }
+                        after.mark_read(&mut r);
+                        r.note_carry(at, None);
+                        chain_report.reruns.push(super::ChainEntry {
+                            id,
+                            name: lowered.program.objects[units[k].oi].name.clone(),
+                            why: if storage {
+                                super::RerunWhy::ReachesCarriedStorage
+                            } else {
+                                super::RerunWhy::ReadCarriedTable
+                            },
+                            took: r.took,
+                            left: false,
+                        });
                     }
                 }
                 slots[k] = Some(r);
@@ -1677,7 +1675,7 @@ impl CorpusRuntime {
                 .run(&mut slots, &mut chain_report.single_lane);
             }
             super::discovery::refuse_after_pass(&mut slots, &chain_report, &engine, lowered, opts.strict_order);
-            let results: Vec<UnitResult> = slots.into_iter().flatten().collect();
+            let results: Vec<UnitResult> = super::accounted::filled(slots, &units, lowered);
             for r in results {
                 suite_work.push((r.si, r.took));
                 codeunit_times.push(CodeunitTime {
@@ -1697,13 +1695,8 @@ impl CorpusRuntime {
                             messages: Vec<String>,
                             captured: Option<crate::events::CapturedAt>,
                             impact: Vec<u32>| {
+                    let (app, name) = (order[o.app as usize], o.name.clone());
                     list.push(TestResult {
-                        suite: r.si,
-                        app: order[o.app as usize],
-                        codeunit: r.id,
-                        codeunit_name: o.name.clone(),
-                        test: test.to_string(),
-                        outcome: outcome.clone(),
                         call_stack,
                         assumptions,
                         time,
@@ -1711,25 +1704,19 @@ impl CorpusRuntime {
                         messages,
                         captured,
                         impact,
-                        stubs: Vec::new(),
-                        ui_answered: Vec::new(),
-                        slept_ms: 0,
-                        entered: Vec::new(),
-                        dotnet: false,
-                        order_hint: None,
-                        cells: None,
-                        skipped_by_option: false,
+                        ..TestResult::bare(r.si, app, r.id, name, test.to_string(), outcome.clone())
                     })
                 };
                 match r.result {
                     Ok((done, stacks, times, hits, mut covs, mut scratch)) => {
+                        triggered = triggered.or_else(|| scratch.stop_trigger.take()?.kept_in(&done));
                         for (name, outcome) in done {
                             let stack = stacks.iter().find(|(n, _)| *n == name).map(|(_, s)| s.clone());
                             let marks = hits.iter().find(|(n, _)| *n == name).map(|(_, h)| h.clone());
                             let marks = marks.unwrap_or_default();
-                            if !marks.is_empty() {
-                                marks_by_test.insert((r.si, r.id, name.to_lowercase()), marks.clone());
-                            }
+                            // An empty set is recorded too: it says the test ran through no assumption, which
+                            // `recorded_assumptions_in` tells from a test the run recorded nothing for.
+                            marks_by_test.insert((r.si, r.id, name.to_lowercase()), marks.clone());
                             let time = times
                                 .iter()
                                 .find(|(n, _)| *n == name)
@@ -1818,13 +1805,10 @@ impl CorpusRuntime {
             if !opts.entries.is_empty() {
                 entry_ranges.push(start..list.len());
             }
-            pass_times.push(PassTime {
-                reset: encode_time
-                    + std::time::Duration::from_nanos(reset_ns.load(std::sync::atomic::Ordering::Relaxed)),
-                wall: pass_started.elapsed(),
-            });
+            triggers.push(triggered);
+            pass_times.push(PassTime::ended(pass_started, encode_time, &reset_ns, installed));
         }
-        let install_runs = super::install_once::end_run(&engine, &installs);
+        let installs_end = super::install_once::end_run(&engine, &installs);
         let login_replay = crate::login_start::phases(&engine);
         let tests_time = tests_started.elapsed();
         memory.pool().unwatch();
@@ -1869,13 +1853,13 @@ impl CorpusRuntime {
         CorpusRuntime {
             outcomes,
             times: times_by_case,
+            default_order: Default::default(),
             suites,
             panics,
             phases: Phases {
                 chain: chain_report,
                 memory: memory.report(),
                 baseline_assumptions: baseline_ids.assumptions,
-                baseline_install_orders: baseline_ids.install_orders,
                 baseline_roots,
                 compile: compile_time,
                 baseline: baseline_time,
@@ -1883,9 +1867,11 @@ impl CorpusRuntime {
                 suites: suite_times,
                 compile_parts,
                 cache: cache_report.clone(),
+                workspace_cache: workspace_cache.clone(),
                 engine: engine_time,
                 baseline_skipped,
-                install_runs,
+                install_runs: installs_end.runs,
+                install_rerun: installs_end.rerun,
                 baseline_why: baseline_note,
                 compile_cache_skipped,
                 source_index,
@@ -1926,6 +1912,7 @@ fn set_run_options(e: &mut Engine, opts: &RunOptions) {
     e.write_in_try_allowed = opts.allow_write_in_try_functions;
     e.dependencies_published_global = opts.dependencies_published_global;
     e.skipped_apps = opts.skipped_dependencies.clone();
+    crate::login_start::starts(e).set_limits(opts.login_replay_limits);
 }
 
 /// What the run did, counted (`Phases::work`, the work ratchet of `al-test-cli`).
@@ -1955,6 +1942,22 @@ fn run_work(
         cache_layers_built: cache_report.map_or(0, |c| c.layers.iter().filter(|l| l.built).count()),
         baseline_rows,
         tests_run: list.iter().filter(|r| !matches!(r.outcome, Outcome::NotRun(_))).count(),
+    }
+}
+
+/// What the install baseline leaves the tests' engine: the tables it could not seed, and the marks its install code
+/// followed (the engine works out the other install facts itself).
+fn adopt_baseline(
+    engine: &mut Arc<Engine>,
+    lowered: &al_sema::lower::Lowered,
+    opts: &RunOptions,
+    b: &crate::baseline::BaselineRun,
+) {
+    if let Some(marks) = &b.company_triggers_marks {
+        crate::company_open_marks::OtherOpens::restore(engine, lowered, opts.perturb.install_order, marks);
+    }
+    if let Some(e) = Arc::get_mut(engine) {
+        e.unseeded = b.engine_unseeded();
     }
 }
 
@@ -2052,13 +2055,19 @@ impl CorpusRuntime {
         self.details.get(&(si, case.codeunit, case.name.to_lowercase()))
     }
 
-    /// The unprobed assumptions `case` ran through in the run named `suite`; empty for a clean test.
+    /// The unprobed assumptions `case` ran through in the run named `suite`: `Some` (empty for a clean test) when the
+    /// run decided the case, `None` when it recorded nothing for it (a case it never started, or one it did not pick).
+    pub fn recorded_assumptions_in(&self, suite: &str, case: &CaseId) -> Option<&[Assumption]> {
+        let si = self.suites.iter().position(|s| s == suite)?;
+        self.marks
+            .get(&(si, case.codeunit, case.name.to_lowercase()))
+            .map(Vec::as_slice)
+    }
+
+    /// The unprobed assumptions `case` ran through in the run named `suite`; empty for a clean test and for a case
+    /// without a record (see [`recorded_assumptions_in`](Self::recorded_assumptions_in)).
     pub fn assumptions_in(&self, suite: &str, case: &CaseId) -> &[Assumption] {
-        self.suites
-            .iter()
-            .position(|s| s == suite)
-            .and_then(|si| self.marks.get(&(si, case.codeunit, case.name.to_lowercase())))
-            .map_or(&[], Vec::as_slice)
+        self.recorded_assumptions_in(suite, case).unwrap_or(&[])
     }
 
     /// How long `case` took in the first run.
@@ -2106,12 +2115,18 @@ impl CorpusRuntime {
 impl CorpusRuntime {
     /// ADR-066 amendment 12 (owner, 2026-11-09): the cases of the test codeunits `listed` (run name, codeunit id) take
     /// their outcome, time and assumptions from `from`, a `--strict-order` run of those codeunits alone. The corpus
-    /// harness does this for the order probes of `metrics/strict-order-files.txt`. What this run recorded for them is
-    /// dropped first, so a case `from` did not record has no outcome.
+    /// harness does this for the order probes of `metrics/strict-order-codeunits.txt`. What this run recorded for them
+    /// is dropped first, so a case `from` did not record has no outcome.
     pub fn adopt_cases(&mut self, from: &CorpusRuntime, listed: &BTreeSet<(String, u32)>) {
         let picked =
             |suites: &[String], si: usize, cu: u32| suites.get(si).is_some_and(|s| listed.contains(&(s.clone(), cu)));
         let suites = self.suites.clone();
+        self.default_order = self
+            .outcomes
+            .iter()
+            .filter(|((si, cu, _), _)| picked(&suites, *si, *cu))
+            .map(|(k, o)| (k.clone(), o.clone()))
+            .collect();
         self.outcomes.retain(|(si, cu, _), _| !picked(&suites, *si, *cu));
         self.times.retain(|(si, cu, _), _| !picked(&suites, *si, *cu));
         self.marks.retain(|(si, cu, _), _| !picked(&suites, *si, *cu));
@@ -2133,6 +2148,17 @@ impl CorpusRuntime {
                 }
             }
         }
+    }
+
+    /// The outcome `case` had in this run's default order before [`adopt_cases`](Self::adopt_cases) gave it the
+    /// strict run's (ADR-070 decision 5): in the run named `suite`, the first run when `None`. `None` when the case was
+    /// not adopted or the default run recorded nothing for it.
+    pub fn default_order_recorded(&self, suite: Option<&str>, case: &CaseId) -> Option<Outcome> {
+        let si = match suite {
+            Some(name) => self.suites.iter().position(|s| s == name)?,
+            None => 0,
+        };
+        super::case_lookup::find(&self.default_order, si, case.codeunit, &case.name.to_lowercase())
     }
 
     /// The outcome of `case` in the first run (the main corpus app, or the only run).
@@ -2191,21 +2217,41 @@ fn kept_backing(engine: &Engine) -> String {
 }
 
 /// What the kept engines of a warm server were built for besides the program ([`KeptEngines::key`]): the target, whether
-/// .NET can run, the test data and the skipped dependency apps. The engines serve only a run with the same.
+/// .NET can run, the test data, the skipped dependency apps and the install order (the install facts an engine keeps are
+/// of one order, `install::ensure_facts`). The engines serve only a run with the same.
 fn kept_engine_key(
     target: Option<&al_version::Target>,
     dotnet: &al_vm::dotnet::DotNetConfig,
     opts: &RunOptions,
 ) -> String {
     format!(
-        "target={target:?} dotnet={} test_data={:?} license={:?} skipped={:?} write_in_try={} deps_global={}",
+        "target={target:?} dotnet={} test_data={:?} license={:?} skipped={:?} write_in_try={} deps_global={} installs={:?}",
         dotnet.host.availability().is_ok(),
         opts.test_data.as_ref().map(|td| td.provider.identity()),
         opts.license.as_ref().map(|l| &l.sha256),
         opts.skipped_dependencies,
         opts.allow_write_in_try_functions,
         opts.dependencies_published_global,
+        opts.perturb.install_order,
     )
+}
+
+/// Hands the memory pool what the run's threads share ([`shared_bytes_meter`]) and, when the run keeps login starts, the
+/// room their caps still leave them (`Pool::reserve`): threads are admitted as if the starts held the most they can
+/// (`LoginReplayLimits::most_bytes`, al-runner issue 9173), so a raised `ALRUNNER_LOGIN_REPLAY_MAX_MB` shows in the
+/// budget (ADR-073 amendment 2026-11-26, al-runner issue 8211).
+pub(super) fn share_with_pool(
+    pool: &super::memory::Pool,
+    engine: &Arc<Engine>,
+    install: Option<&Arc<Engine>>,
+    opts: &RunOptions,
+) {
+    pool.share(shared_bytes_meter(engine, install));
+    if opts.keeps_login_starts() {
+        let starts = crate::login_start::starts(engine);
+        let most = opts.login_replay_limits.most_bytes();
+        pool.reserve(Arc::new(move || most.saturating_sub(starts.bytes())));
+    }
 }
 
 /// What the threads of a run share, for the memory pool (`Pool::share`, which counts what it reads beyond its first
@@ -2215,8 +2261,8 @@ fn kept_engine_key(
 /// engine shares the tests engine's cache (decision 4), which is then counted once.
 /// The starts count as what they grew since the meter was made: a kept engine's starts of earlier requests are in the
 /// fixed part already, and when this run evicts them the sum does not fall below that reading, so their eviction never
-/// Hides the test rows' growth (it can count up to the evicted bytes, at most `login_start::MAX_BYTES`,
-/// too much).
+/// hides the test rows' growth (it can count up to the evicted bytes, at most the run's
+/// `LoginReplayLimits::most_bytes`, too much).
 pub(super) fn shared_bytes_meter(
     engine: &Arc<Engine>,
     install: Option<&Arc<Engine>>,
@@ -2261,8 +2307,9 @@ fn take_kept_engines(
 
 /// The isolation BC's TestRunnerHub runs test codeunit `oi` under: its `RequiredTestIsolation`, `None` when that is
 /// Codeunit or not set (the codeunit then runs as under Microsoft's runner 130450, QuCommitIsolation.al:331-399 and
-/// :719-860 QU_C and QU_N). What the corpus pins are codeunits without handlers (QuCommitIsolation.al:10-16), with or
-/// without an `OnRun` trigger (RqIsolationModes.al); the rest is refused, with the reason.
+/// :719-860 QU_C and QU_N). What the corpus pins are codeunits without handlers (the file header of corpus:"LT QU Codeunit A"), with or
+/// without an `OnRun` trigger (with: corpus:"LT RQ Codeunit A", corpus:"LT RQ Function A", corpus:"LT RQ Disabled A";
+/// without: corpus:"LT RQ Codeunit B", corpus:"LT RQ Function B", corpus:"LT RQ Disabled B"); the rest is refused, with the reason.
 fn hub_isolation(lowered: &Lowered, oi: usize) -> Result<Option<TestIsolation>, String> {
     let o = &lowered.program.objects[oi];
     let Some(value) = o
@@ -2314,6 +2361,17 @@ fn run_serially<'a>(
         .collect()
 }
 
+/// Whether the compile may weigh the install baseline and leave it out: it runs only when a selected test can observe
+/// it (`observe.rs`). AL_FORCE_BASELINE=1 runs it always: the other side of the differential check, which must show no
+/// outcome that changes. A run with a custom test runner keeps it too.
+fn may_skip_baseline(suites: &[SuiteRun], opts: &RunOptions) -> bool {
+    std::env::var_os("AL_FORCE_BASELINE").is_none()
+        && !opts.execute
+        // A company built by a codeunit in the baseline is the company every test runs in.
+        && opts.company_data.is_none()
+        && suites.iter().all(|s| s.runner.is_none())
+}
+
 /// Whether test codeunits of `suite` without handlers run on the TestRunnerHub: the corpus CI on BC 28 and later runs
 /// them there, under their RequiredTestIsolation (`RunOptions::required_isolation`); BcContainerHelper has no hub
 /// (ADR-074).
@@ -2329,36 +2387,28 @@ fn pass_refused(
     install_read_resources: bool,
     pass: &Pass,
     passes: &[Pass],
-    ranges: &[std::ops::Range<usize>],
-    list: &[TestResult],
+    triggers: &[Option<String>],
 ) -> (Option<String>, bool) {
     if install_read_resources && !pass.resources.is_empty() {
         return (Some("the install code read a resource file, and an entry with resource files of its own would need an install baseline of its own (al-runner issue 5635)".to_string()), false);
     }
-    let stopped = pass_stopped(pass, passes, ranges, list);
+    let stopped = pass_stopped(pass, passes, triggers);
     let skipped = stopped.is_some();
     (stopped, skipped)
 }
 
-/// The reason `RunOptions::stop_after_first_failure` (al-runner issue 8210) runs no test of `pass`: an earlier pass
-/// with the same stop scope (`Pass::stop`; issue 8210) has a failed test, the first in `list` order. The entries
-/// without a group share one scope (the serve protocol refuses a mix of entries with and without one). `ranges[k]` holds the rows of `passes[k]` in
-/// `list`, one range per finished pass, so the `zip` ends at the current pass. With no entries `ranges` is empty, and
-/// the single pass has no earlier rows.
-fn pass_stopped(
-    pass: &Pass,
-    passes: &[Pass],
-    ranges: &[std::ops::Range<usize>],
-    list: &[TestResult],
-) -> Option<String> {
+/// The reason the stop of `pass` (`stop.rs`) runs no test of it: the first earlier pass with the same stop scope
+/// (`Pass::stop`; issue 8210) whose rows triggered the stop. `triggers[k]` is what the codeunit loop recorded for
+/// `passes[k]` (`Scratch::stop_trigger`, its first triggering row), one per finished pass, so the `zip` ends at the
+/// current pass; the texts of the rows are not matched again (issue 9213). The entries without a group share one scope
+/// (the serve protocol refuses a mix of entries with and without one).
+fn pass_stopped(pass: &Pass, passes: &[Pass], triggers: &[Option<String>]) -> Option<String> {
     let stop = pass.stop.as_ref()?;
-    let failed = ranges
+    triggers
         .iter()
         .zip(passes)
-        .filter(|(_, p)| p.stop.as_ref() == Some(stop))
-        .flat_map(|(r, _)| &list[r.clone()])
-        .find(|r| matches!(r.outcome, Outcome::Fail(_)))?;
-    Some(super::run::stopped_after_failure(stop, failed.codeunit, &failed.test))
+        .filter(|(_, p)| p.stop.as_ref().is_some_and(|s| s.scope == stop.scope))
+        .find_map(|(t, _)| t.clone())
 }
 
 /// The isolation of the runner the test codeunits of `suite` run under, or why none of them runs (`refused`). With
@@ -2398,8 +2448,8 @@ fn unit_runner(
 
 /// Whether BC runs test codeunit `oi` on the TestRunnerHub: `hub` (its RequiredTestIsolation is Function or Disabled), or
 /// on the hub path (`RunOptions::required_isolation`, no runner codeunit) a codeunit without handlers and with
-/// TestPermissions = Disabled, which the hub runs under Codeunit isolation (RqIsolationModes.al:9-15). Whether the hub
-/// runs its codeunits before runner 130450 runs the others is not pinned (:12 states it in the header only; corpus issue
+/// TestPermissions = Disabled, which the hub runs under Codeunit isolation (the file header of corpus:"LT RQ Codeunit A"). Whether the hub
+/// runs its codeunits before runner 130450 runs the others is not pinned (the file header of corpus:"LT RQ Codeunit A" states it in the header only; corpus issue
 /// #1559; `strict_walk.rs` `Unpinned`).
 fn on_hub(lowered: &Lowered, oi: usize, hub: bool, hub_path: bool) -> bool {
     let o = &lowered.program.objects[oi];
@@ -2441,22 +2491,14 @@ fn check_baseline_rule(lowered: &Lowered, units: &mut [Unit]) {
     );
 }
 
-/// Whether the static reach of test codeunit `oi` (its tests, their handler functions and its `OnRun`) can read or change isolated storage or a
-/// number sequence, or is not fully known. Only such a codeunit can see what an earlier Disabled codeunit left there
-/// (`Carried::everything`); one that cannot reach them does not depend on it.
-pub(super) fn reaches_session_storage(engine: &Arc<al_vm::Engine>, lowered: &Lowered, oi: usize) -> bool {
-    use super::written::{ReachIndex, state, union_reach_has};
-    let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
-    let bits = state::ISOLATED_STORAGE | state::NUMBER_SEQUENCE | state::MAY_LEAVE;
-    let roots = super::handlers::unit_roots(lowered, oi, true);
-    union_reach_has(&engine.events, lowered, &index, &roots, &|f| {
-        f.unknown.is_some() || (f.state_reads | f.state_writes) & bits != 0
-    })
-}
-
 /// Every outcome of a codeunit becomes not run, for `why`.
 pub(super) fn refuse_all(done: &mut [(String, Outcome)], why: &str) {
-    for (_, o) in done.iter_mut() {
+    refuse_from(done, 0, why);
+}
+
+/// The outcomes of a codeunit from index `first` on become not run, for `why`.
+pub(super) fn refuse_from(done: &mut [(String, Outcome)], first: usize, why: &str) {
+    for (_, o) in done.iter_mut().skip(first) {
         // A test the run did not reach before it stopped at its memory limit keeps that reason (ADR-066 amendment 10).
         if !super::memory::stopped_by_limit(o) {
             *o = Outcome::NotRun(why.to_string());
@@ -2527,8 +2569,9 @@ pub(super) fn observed_detail(lowered: &Lowered, seen: &Observed) -> explain::Te
 /// for it: the next pass has the kept compile's apps, not this pass's own.
 #[allow(clippy::too_many_arguments)]
 fn grow_from_kept(
-    kept: KeptCompile,
+    mut kept: KeptCompile,
     keep: bool,
+    manifests: &[Manifest],
     mut apps: Vec<al_sema::workspace::AppSource>,
     kinds: &[al_sema::AppKind],
     dep_symbols: &[Option<BTreeSet<String>>],
@@ -2537,6 +2580,9 @@ fn grow_from_kept(
     roots: al_sema::check::Roots,
 ) -> Result<(al_sema::Workspace, al_sema::lower::Lowered, Option<GrowKept>), String> {
     let n_kept = kept.ws.apps.len();
+    // The grown compile's implied dependencies are this pass's (al-sema `workspace/implied_use.rs`).
+    kept.ws
+        .set_implied_dependencies(internals_grant::implied_dependencies(&apps, manifests));
     let more = apps.split_off(n_kept);
     retire(apps);
     let grow = if keep { al_sema::lower::grow_growable } else { grow_only };
@@ -2587,4 +2633,23 @@ fn note_leaks(units: &mut [Unit], carried: &[super::chain_walk::Carry], sees: &d
             }
         }
     }
+}
+
+/// Test codeunits as (caller app, id), in the program's app numbering (`order`: program app -> caller app).
+fn in_program_order(order: &[usize], v: &[(usize, u32)]) -> Vec<(usize, u32)> {
+    let mut new_of = vec![0; order.len()];
+    for (new, &old) in order.iter().enumerate() {
+        new_of[old] = new;
+    }
+    v.iter().map(|&(a, id)| (new_of[a], id)).collect()
+}
+
+/// The first compile error as a debugger's client is told it (`DebugReady::first_error`); a parse error has no code.
+fn first_error_line(e: &super::CompileError) -> String {
+    let code = if e.code.is_empty() {
+        String::new()
+    } else {
+        format!("{} ", e.code)
+    };
+    format!("error {code}{}:{}:{}: {}", e.file, e.line, e.column, e.message)
 }

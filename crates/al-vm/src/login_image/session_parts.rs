@@ -1,5 +1,6 @@
 //! The `linked` fields of the session field table (`session_fields.rs`) that are not the object graph or the rows: the
-//! session's sub-states field by field, the SQL counters, WorkDate and the language, and the baseline origin. Each is
+//! session's sub-states field by field, the SQL counters, WorkDate and the language, the group 1 entries, and the baseline
+//! origin. Each is
 //! taken by value and written back through the session's own setter where one exists, so what it keeps in step follows.
 
 use super::NotImaged;
@@ -21,10 +22,12 @@ pub(crate) struct SessionParts {
     clientless_login_skipped: bool,
     events: EventsPart,
     media: MediaPart,
+    /// `Group1Filters::image`, each filter in its plain form.
+    group1: crate::group1_sessions::ImagedEntries<super::plain::PlainFilter>,
 }
 
 /// What a Commit leaves in `TxState` for a later test to read (state_facts.rs `transaction`); every other field holds a
-/// new session's value (`install_left::tx_left_as_new`). `commit_counter` equals the store's change counter, a fact the
+/// new session's value (`install_left::tx_not_as_new`). `commit_counter` equals the store's change counter, a fact the
 /// thaw writes again for the thawn store.
 struct TxPart {
     phase: crate::transactions::TxPhase,
@@ -35,6 +38,14 @@ struct TxPart {
     committed_row_version: i64,
     rolled_back: bool,
     last_commit_wrote: bool,
+    /// Read against the counts a record's row version source took (`version_entry.rs`), some taken in the login.
+    write_counts: crate::state::WriteCounts,
+    /// Read against the row versions of the rows, which the image keeps (`records/insert_buffer.rs`).
+    followed: crate::records::FollowedRows,
+    /// Read against the write log marks a record's row origin took in the login (`WriteLogMark`, `TxState::writes_since`):
+    /// the thawn twin reads them as from an ended transaction, as the session that ran its own login does (runner issue
+    /// 10224).
+    ended: u64,
 }
 
 /// The event state besides the manual bindings (the arena holds those) and what holds a new session's value
@@ -53,7 +64,7 @@ struct MediaPart {
     sets: HashMap<Id, Vec<Id>>,
     removed: HashSet<Id>,
     outside_tenant: HashSet<Id>,
-    removed_by_writes: Vec<(Id, MediaObject)>,
+    removed_by_writes: Vec<crate::RemovedMedia>,
 }
 
 impl SessionParts {
@@ -76,7 +87,11 @@ impl SessionParts {
         if !s.media_removed.0.is_empty() {
             return Err(NotImaged::Field("media_removed"));
         }
+        let group1 = (s.global_group1.image())
+            .and_then(|entries| entries.map(super::plain::PlainFilter::of))
+            .ok_or(NotImaged::Field("global_group1"))?;
         Ok(SessionParts {
+            group1,
             sql,
             baseline_origin: s.baseline_origin(),
             carried: crate::CarriedState {
@@ -101,6 +116,8 @@ impl SessionParts {
         s.ui_state.clientless_login_skipped = self.clientless_login_skipped;
         self.events.give(s);
         self.media.give(s);
+        let entries = self.group1.map(|p| Some(p.filter()));
+        s.global_group1.give(&entries.expect("every plain filter has a filter"));
     }
 }
 
@@ -115,6 +132,9 @@ impl TxPart {
             committed_row_version: tx.committed_row_version,
             rolled_back: tx.rolled_back,
             last_commit_wrote: tx.last_commit_wrote,
+            write_counts: tx.write_counts.clone(),
+            followed: tx.followed.clone(),
+            ended: tx.ended,
         }
     }
 
@@ -128,6 +148,9 @@ impl TxPart {
             committed_row_version,
             rolled_back,
             last_commit_wrote,
+            ref write_counts,
+            ref followed,
+            ended,
         } = *self;
         let tx = &mut s.tx;
         tx.phase = phase;
@@ -138,6 +161,9 @@ impl TxPart {
         tx.committed_row_version = committed_row_version;
         tx.rolled_back = rolled_back;
         tx.last_commit_wrote = last_commit_wrote;
+        tx.write_counts = write_counts.clone();
+        tx.followed = followed.clone();
+        tx.ended = ended;
         tx.commit_counter = s.store.change_counter();
     }
 }
@@ -158,6 +184,8 @@ impl EventsPart {
         let e = &mut s.events;
         e.caption_context_revision = self.caption_context_revision;
         e.global_setups.clone_from(&self.global_setups);
+        // A failed ask is read only in the call it ran in, which ended with the login.
+        e.failed_asks.clear();
         e.event_stats.calls.borrow_mut().clone_from(&self.calls);
         e.event_stats.active.borrow_mut().clone_from(&self.active);
         e.event_stats.language.set(self.language);

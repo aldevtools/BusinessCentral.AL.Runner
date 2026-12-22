@@ -1,6 +1,6 @@
 //! `<`, `>`, `<=`, `>=` and range ends of a text that holds a marker (ADR-040 amendment 2026-11-12, A5 and loss mode L13).
 //!
-//! BC orders text by culture, not by code point (types/TestFormatEvaluateTextContracts.al
+//! BC orders text by culture, not by code point (corpus:"Probe Format Eval Text"
 //! Operators_TextComparison_IsCultureOrderAndCaseSensitiveEquality), so the ordinal answer from the known characters before a
 //! mark would be wrong: `('Body ' + Mark) < 'body'` is false on BC. Every ordered comparison with a marked operand refuses,
 //! for every mark, with the mark at the start and after a known prefix that differs. `=` and `<>` keep their answers.

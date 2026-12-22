@@ -13,6 +13,8 @@ pub(crate) enum OptionCaptions {
     Ml,
     /// The field declares no caption: the member names.
     None,
+    /// The field's OptionCaption repeats its member names entry by entry.
+    SameAsNames,
 }
 
 impl Lowerer<'_> {
@@ -43,8 +45,8 @@ impl Lowerer<'_> {
         if matches!(ty, Ty::Variant) {
             self.local_variant_vars.insert(key.clone());
         }
-        if t.as_ref().is_some_and(label_maxlength) {
-            self.local_maxlength_labels.insert(key);
+        if let Some(max) = t.as_ref().and_then(label_maxlength) {
+            self.local_maxlength_labels.insert(key, max);
         }
     }
 
@@ -101,6 +103,7 @@ impl Lowerer<'_> {
         let params = locals.len();
         self.var_params.clone_from(&by_var);
         self.reads_var_max_len = false;
+        self.has_with = false;
         let ret_ty = r.return_type().map(|t| Ty::from_type_ref(&t));
         self.ret_decl = ret_ty.clone();
         let ret = match &ret_ty {
@@ -127,7 +130,7 @@ impl Lowerer<'_> {
             let attrs = var_attribute_names(&v);
             // A local record, also a temporary one, and every element of a local one-dimension array of records start with
             // the declared value and go back to it on Clear of the element and of the array
-            // (al-language/reports/runtime/SFSecurityFilteringFlow.al:429-459).
+            // (corpus:"LT SF Flow"/SF_ArrayAndTemporaryVariable).
             let declared = declared_security_filtering(&v, &attrs, || match self.rt(&ty) {
                 Ok(RtType::Record(..)) => true,
                 Ok(RtType::Array(dims, e)) => dims.len() == 1 && matches!(*e, RtType::Record(..)),
@@ -150,12 +153,13 @@ impl Lowerer<'_> {
                 if let Some(slot) = locals.get_mut(before) {
                     slot.security_filtering = declared.clone().and_then(Result::ok);
                     slot.security_filtering_not_kept = security_filtering_not_kept(&attrs, &declared);
+                    slot.declared_temporary = matches!(ty, Ty::Record { temporary: true, .. });
                 }
             }
         }
         // An InStream handed back (the named return value or a `var` parameter) that the routine created with the Blob or Temp
         // Blob CreateInStream on a local variable reads as empty once the local is out of scope (streams/
-        // DcInStreamScope.al:107-126, :128-166). The pinned shapes read as empty; the others are refused when the call runs
+        // corpus:"LT DC InStream Scope"/Item60_InStreamFromLocalTempBlob, corpus:"LT DC InStream Scope"/Item60_InStreamFromLocalTempRecord, corpus:"LT DC InStream Scope"/ViaLocalSource, corpus:"LT DC InStream Scope"/RH_VarInStreamFromOtherCodeunitLocalTempBlob). The pinned shapes read as empty; the others are refused when the call runs
         // (`stream_of_a_local_handed_back`). A procedure of another codeunit named CreateInStream is no such call.
         let is_instream = |t: Option<al_syntax::ast::TypeRef>| {
             t.is_some_and(|t| t.syntax().text_string().trim().eq_ignore_ascii_case("instream"))
@@ -188,9 +192,9 @@ impl Lowerer<'_> {
                 self.stream_scope = scope;
             }
         }
-        // OnQueryClosePage with a named Boolean return value (pages/triggers/QcrNamedResult.al): never assigned, the trigger
-        // answers Yes and the page closes (:204-242); read before an assignment it reads as Yes (:248-286, see the Load in
-        // lower/expr.rs); assigned false and ending without `exit`, the page stays open (:292-331). The `__assigned` flag
+        // OnQueryClosePage with a named Boolean return value (corpus:"LT QCR Named Tests"): never assigned, the trigger
+        // answers Yes and the page closes (corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedNeverAssignedHandlerOk_Observed, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedNeverAssignedHandlerCancel_Observed); read before an assignment it reads as Yes (corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedReadsResultFirstHandlerOk_Observed, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedReadsResultFirstHandlerCancel_Observed, see the Load in
+        // lower/expr.rs); assigned false and ending without `exit`, the page stays open (corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedFalseThenFallThroughHandlerOk_Observed, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedFalseThenFallThroughHandlerCancel_Observed). The `__assigned` flag
         // tells an unassigned value from an assigned one.
         let qcp =
             r.is_trigger() && r.name().eq_ignore_ascii_case("onqueryclosepage") && matches!(ret, Some(RtType::Boolean));
@@ -215,7 +219,7 @@ impl Lowerer<'_> {
         locals.append(&mut self.hidden_locals);
         if qcp {
             // A Boolean OnQueryClosePage that reaches its end without a value lets the page close
-            // (pages/triggers/QcrNamedBranches.al:OnQueryClosePage_NamedTrueIfFlagFlagFalseHandlerOk_Observed and its siblings).
+            // (corpus:"LT QCR Branch Tests"/OnQueryClosePage_NamedTrueIfFlagFlagFalseHandlerOk_Observed and its siblings).
             let yes = ir::Expr::Const(ir::Const::Boolean(true));
             match self.qcp_ret.take() {
                 Some((l, flag)) => {
@@ -302,21 +306,23 @@ impl Lowerer<'_> {
             begin_pos,
             expr_tys,
             reads_var_max_len: self.reads_var_max_len,
+            has_with: self.has_with,
             local: r.is_local(),
+            internal: r.is_internal(),
         }
     }
 
     /// The first argument of `Format`. An Option field with an `OptionCaption` formats as the
-    /// caption, not the member name (corpus recordref-fieldref/fieldref/TestPrecompiledFieldOptionCaption.al:47-55,
+    /// caption, not the member name (corpus:"Precompiled Field Opt Caption"/Format_OptionValue_AnswersItsCaption,
     /// a Base Application table whose caption differs from its member). The value keeps its
     /// ordinal and takes the caption list. Other Format forms on such a field are not pinned.
     /// `number9`: the call is `Format(x, 0, 9)`.
     ///
     /// A member named through the field, `Format(Row.Opt::Two)`, shows its caption too (misc/lt-probes-needed-2/
-    /// PnBRecordMisc.al:96, :113: `Dos`).
+    /// corpus:"LT PnB Enum Option"/OptionField_FormatUsesOptionCaption: `Dos`).
     ///
     /// A translation file of the field's app gives the captions in the language in force, at run time over the source
-    /// captions (localization/app-xliff/TaXliff.al:217-218, `System.TranslatedText#1`; ADR-053).
+    /// captions (corpus:"LT TA Xliff Tests"/TA_Captions_And_Options, `System.TranslatedText#1`; ADR-053).
     pub(crate) fn format_option_field(&mut self, plain: bool, number9: bool, arg: &SyntaxNode) -> L<ir::Expr> {
         let owner = self.option_caption_owner(arg);
         let value = self.format_option_captions(plain, number9, arg)?;
@@ -327,7 +333,7 @@ impl Lowerer<'_> {
     }
 
     /// [`Self::format_option_field`] with the source captions.
-    fn format_option_captions(&mut self, plain: bool, number9: bool, arg: &SyntaxNode) -> L<ir::Expr> {
+    pub(super) fn format_option_captions(&mut self, plain: bool, number9: bool, arg: &SyntaxNode) -> L<ir::Expr> {
         let value = self.expr(arg)?;
         let member = arg.kind() == SyntaxKind::ScopeExpr;
         let field_node = if member {
@@ -344,7 +350,7 @@ impl Lowerer<'_> {
         let Some(f) = self.members[table].fields.iter().find(|f| f.id == field) else {
             return Ok(value);
         };
-        // OptionCaptionML gives the captions of the session language (record/table-properties/XTablePropsTests.al:219-228):
+        // OptionCaptionML gives the captions of the session language (corpus:"LT X Table Props Tests"/OptionCaptionML_Field_CaptionPerLanguage):
         // the value takes them when it runs.
         if let (Ty::Option(_), Some((_, ml))) = (
             &f.ty,
@@ -391,10 +397,10 @@ impl Lowerer<'_> {
         if &captions == names {
             return Ok(value);
         }
-        // Every form of Format reads the caption list (text/TestProbeTextDateFormatContracts.al:
+        // Every form of Format reads the caption list (corpus:"PA Text Date Format":
         // Format_OptionFieldAndOptionVariable): standard formats 2 and 9 the ordinal, a length cuts or pads the caption.
-        // A member named through the field is pinned in the plain form (PnBRecordMisc.al:96) and with format number 9, which
-        // gives the ordinal (json/PnE10Formats.al:96-97, :127).
+        // A member named through the field is pinned in the plain form (corpus:"LT PnB Enum Option"/OptionField_FormatUsesOptionCaption) and with format number 9, which
+        // gives the ordinal (corpus:"LT PnE Format Option"/OptionField_CaptionDiffersFromMember, corpus:"LT PnE Format Option"/OptionField_CaptionDiffersFromMember_German).
         if member && !plain && !number9 {
             return Err(format!(
                 "Format of member {} of option field {} with a length or format number (only the plain form and `0, 9` are pinned)",
@@ -403,7 +409,7 @@ impl Lowerer<'_> {
             ));
         }
         // A caption list shorter than the members shows the member names past its end, a longer one is cut to the members
-        // (an ordinal past the members shows its number): format-evaluate/FormatOptionFieldCaptions.al:82-177
+        // (an ordinal past the members shows its number): corpus:"LT FmtOpt Captions"
         // (`Uno,Dos` for One,Two,Three: `Three`; `Uno,Dos,Tres,Quatro` for One,Two: ordinal 2 is `2`).
         let mut captions = captions;
         captions.truncate(names.len());
@@ -435,7 +441,7 @@ impl Lowerer<'_> {
     /// The OptionCaption entries of an Option table field passed as `arg`, as a comma list, when the field has a literal
     /// OptionCaption of as many entries as members that differs from them; for a field with OptionCaptionML, the property text
     /// and `true` (the captions of the session language are taken when it runs, format-evaluate/
-    /// OptionEvaluateCaptions.al:236 CaptionML_ByLanguage). `None` for any other argument.
+    /// corpus:"LT Option Evaluate Captions"/CaptionML_ByLanguage). `None` for any other argument.
     pub(crate) fn option_field_captions(&mut self, arg: &SyntaxNode) -> Option<(String, OptionCaptions)> {
         let Some(Res::Field { table, id: field }) = self.res(arg).cloned() else {
             return None;
@@ -468,16 +474,23 @@ impl Lowerer<'_> {
             .iter()
             .find(|(k, _)| k.eq_ignore_ascii_case("OptionCaption"))
         else {
-            // A field of an app's table that declares no caption: its members are its captions (record/filters/
-            // P68I_TransferEnumOption.al:303-332, errors/P137OptionEvaluate.al:155-231, format-evaluate/AxFormatOption.al:
-            // 187-212). The Option fields of platform tables keep the rules of their system options (`sysenum`).
+            // A field of an app's table that declares no caption: its members are its captions (corpus:"LT P68 Transfer Enum Opt"/OptionField_OrdinalNotAMember_ValidateAndEvaluate, corpus:"LT P137 Evaluate Opt"/P137_Evaluate_OptionFieldWithoutCaption, corpus:"LT P137 Evaluate Opt"/P137_Evaluate_OptionFieldResultUnused,
+            // corpus:"LT AX Format Option"/BlankFirstMember_Evaluate). The Option fields of platform tables keep the rules of their system options (`sysenum`).
             return (!platform && !names.iter().any(|n| n.contains(',')))
                 .then(|| (names.join(","), OptionCaptions::None));
         };
         let list = crate::members::first_string_literal(text)?;
         let captions: Vec<&str> = list.split(',').collect();
-        (captions.len() == names.len() && captions.iter().zip(names).any(|(c, n)| c != n))
-            .then(|| (list.to_string(), OptionCaptions::Caption))
+        if captions.len() != names.len() {
+            return None;
+        }
+        // Captions equal to the names, on a field of an app's table: al-builtins `evaluate::option_field` reads the shapes corpus
+        // PR 1577 and the reporter of al-runner issue 8355 measured, and the rest as a field without captions. A platform
+        // table's field with such captions keeps that reading (`None`): no evidence measured one.
+        if captions.iter().zip(names).all(|(c, n)| c == n) {
+            return (!platform).then(|| (list.to_string(), OptionCaptions::SameAsNames));
+        }
+        Some((list.to_string(), OptionCaptions::Caption))
     }
 
     /// Whether `arg` is the Class column of the Field table (2000000041), an Option field with the members of FieldClass.
@@ -513,7 +526,7 @@ impl Lowerer<'_> {
     }
 
     /// Whether the Decimal table field `arg` declares only `AutoFormatType = 0`: it formats as a plain Decimal
-    /// (text/text-methods/RwDecimalFieldPlaces.al:83 `Amt0`: `70`).
+    /// (corpus:"LT RW Decimal Field Places"/RW_StrSubstNo_DecimalField_TempRecord `Amt0`: `70`).
     pub(crate) fn decimal_field_is_plain(&mut self, arg: &SyntaxNode) -> bool {
         let Some(Res::Field { table, id: field }) = self.res(arg).cloned() else {
             return false;
@@ -535,7 +548,7 @@ impl Lowerer<'_> {
     /// Why `Format`, StrSubstNo, Message or Error of the Decimal table field `arg` is not pinned: its AutoFormatType is not
     /// modelled (`pagefmt::unmodelled_auto_format_type`), or the field declares `DecimalPlaces` and an AutoFormat beside it.
     /// Only `DecimalPlaces` with `AutoFormatType = 1` and a blank
-    /// `AutoFormatExpression` is pinned (the AutoFormat wins: text/text-methods/RwDecimalFieldPlaces.al:83
+    /// `AutoFormatExpression` is pinned (the AutoFormat wins: corpus:"LT RW Decimal Field Places"/RW_StrSubstNo_DecimalField_TempRecord
     /// `Dp33Amt1` gives `70.00`). `AutoFormatType = 0` is the default and keeps the places.
     pub(crate) fn decimal_field_format_unpinned(&mut self, arg: &SyntaxNode) -> Option<String> {
         let Some(Res::Field { table, id: field }) = self.res(arg).cloned() else {
@@ -560,15 +573,15 @@ impl Lowerer<'_> {
         match (aft.as_deref(), expr.as_deref()) {
             (None | Some("0"), None) | (Some("1"), Some("''")) => None,
             // An amount or a unit amount without an expression, or a unit amount with a blank one: the AutoFormat wins too
-            // (format-evaluate/format-matrix/FMFields.al StrSubstNo_Format_DecimalField_DecAf1Places, _DecAf2Places, _DecAf2Expr,
+            // (corpus:"LT FM Fields Tests" StrSubstNo_Format_DecimalField_DecAf1Places, _DecAf2Places, _DecAf2Expr,
             // corpus PR 1256; al-runner issue 7404).
             (Some("1" | "2"), None) | (Some("2"), Some("''")) => None,
-            // A unit amount whose expression is no text: the AutoFormat wins (text/text-methods/SaUnitAmountSubst.al
+            // A unit amount whose expression is no text: the AutoFormat wins (corpus:"LT SA UA Tests"
             // `A2Dp`, DecimalPlaces 0:1: `1,234.5000` with a currency of 4:4 unit-amount places).
             (Some("2"), Some(e)) if !e.starts_with('\'') => None,
             // The same for an amount whose expression is a field of the row or a procedure: `DecimalPlaces = 2 : 5` or `0 : 5`
-            // beside it, the currency's places win (format-evaluate/Y17AfProcedure.al:405 AF_DecimalPlaces_T1_FieldOfRow
-            // `0.010` with a currency of 3:3, `0.00` without one; :441 AF_DecimalPlaces_T1_Procedure).
+            // beside it, the currency's places win (corpus:"LT Y17 AF Procedure"/AF_DecimalPlaces_T1_FieldOfRow
+            // `0.010` with a currency of 3:3, `0.00` without one; corpus:"LT Y17 AF Procedure"/AF_DecimalPlaces_T1_Procedure).
             (Some("1"), Some(e)) if !e.starts_with('\'') => None,
             _ => Some(format!(
                 "Format of Decimal field {} with DecimalPlaces and an AutoFormat beside it (not pinned: only AutoFormatType = 1 \
@@ -614,12 +627,13 @@ impl Lowerer<'_> {
 
     /// The places `min:max` a Decimal table field declares for `Format`: its `DecimalPlaces`, else the precision of its
     /// `AutoFormatExpression` (type 10), else the 2:2 of a blank-expression amount (type 1) or 2:5 of a unit amount (type 2)
-    /// (pages/run-modal/P113AutoFormat.al:P113_AF_TableFieldFormatIsPlain, pages/properties/
-    /// P119Table.al:P119_DecimalPlaces). An amount (type 1) without an `AutoFormatExpression` gives 2:2 from BC 28 only (the
-    /// mode 1 beside it: `Gate::AutoFormatAmountFieldRoundsFrom28`, format-evaluate/AtPrecisionStandardFormat2.al:
-    /// 684-723); a unit amount (type 2) without one keeps every digit (:684 `1,234.5678`), except under the format strings measured
-    /// on fields, where it has 2:5 places on every BC version (mode 2: `.00` for `<Decimals>` of 5, :883-967 RO_FieldFormatStrings_
-    /// AutoFormatFields_*). Mode 0: the places always hold. `None` for any other argument or field.
+    /// (corpus:"LT P113 AutoFormat"/P113_AF_TableFieldFormatIsPlain, pages/properties/
+    /// corpus:"LT P119 Table Tests"/P119_DecimalPlaces). An amount (type 1) without an `AutoFormatExpression` gives 2:2 from BC 28 only (the
+    /// mode 1 beside it: `Gate::AutoFormatAmountFieldRoundsFrom28`,
+    /// corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs); a unit amount (type 2) without one keeps every digit
+    /// (the same test, `1,234.5678`), except under the format strings measured on fields, where it has 2:5 places on every BC
+    /// version (mode 2: `.00` for `<Decimals>` of 5, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_AutoFormatFields_EnUs_1
+    /// and its siblings _2 to _4). Mode 0: the places always hold. `None` for any other argument or field.
     pub(crate) fn decimal_field_places(&mut self, arg: &SyntaxNode) -> Option<(String, i32)> {
         let Some(Res::Field { table, id: field }) = self.res(arg).cloned() else {
             return None;
@@ -635,12 +649,12 @@ impl Lowerer<'_> {
                 .map(|(_, v)| v.trim().to_string())
         };
         let digits = |p: &str| p.split(':').all(|x| x.trim().parse::<u32>().is_ok());
-        // An amount AutoFormat with a blank expression wins over DecimalPlaces (RwDecimalFieldPlaces.al:83 `Dp33Amt1`: `70.00`).
+        // An amount AutoFormat with a blank expression wins over DecimalPlaces (corpus:"LT RW Decimal Field Places"/RW_StrSubstNo_DecimalField_TempRecord `Dp33Amt1`: `70.00`).
         if prop("AutoFormatType").as_deref() == Some("1") && prop("AutoFormatExpression").as_deref() == Some("''") {
             return Some(("2:2".into(), 0));
         }
         // An amount without an expression and a unit amount with a blank one win over DecimalPlaces as they do without it
-        // (FMFields.al StrSubstNo_Format_DecimalField_DecAf1Places: 2:2 from BC 28, every digit on 27.5; _DecAf2Expr: 2:5).
+        // (corpus:"LT FM Fields Tests" StrSubstNo_Format_DecimalField_DecAf1Places: 2:2 from BC 28, every digit on 27.5; _DecAf2Expr: 2:5).
         if prop("DecimalPlaces").is_some() {
             match (
                 prop("AutoFormatType").as_deref(),
@@ -652,8 +666,8 @@ impl Lowerer<'_> {
             }
         }
         // A unit amount whose expression is no text: its places come from the expression when it runs, DecimalPlaces beside it
-        // or not (`auto_format_expression_field`; SaUnitAmountSubst.al `A2Dp`). The same for an amount (types/
-        // lt-auto-format-currency/Y17AfProcedure.al:405, :441).
+        // or not (`auto_format_expression_field`; corpus:"LT SA UA Tests" `A2Dp`). The same for an amount (types/
+        // corpus:"LT Y17 AF Procedure"/AF_DecimalPlaces_T1_FieldOfRow).
         if matches!(prop("AutoFormatType").as_deref(), Some("1" | "2"))
             && prop("AutoFormatExpression").is_some_and(|e| !e.starts_with('\''))
         {
@@ -680,7 +694,7 @@ impl Lowerer<'_> {
 
     /// `arg` as a Decimal table field with AutoFormatType 2, 4 or 5, no AutoFormatExpression and no DecimalPlaces: the place of its
     /// record, its number and its AutoFormatType. `Format` of it (without a length or format) and StrSubstNo, Message and Error `%n`
-    /// take the places of General Ledger Setup when it runs (text/text-methods/SaUnitAmountSubst.al `A2No`, `A4No`,
+    /// take the places of General Ledger Setup when it runs (corpus:"LT SA UA Tests" `A2No`, `A4No`,
     /// `A5No`).
     pub(crate) fn auto_format_field_without_expression(&mut self, arg: &SyntaxNode) -> Option<(ir::Place, usize, i32)> {
         let Some(Res::Field { table, id: field }) = self.res(arg).cloned() else {
@@ -700,7 +714,7 @@ impl Lowerer<'_> {
             _ => return None,
         };
         // A unit amount with DecimalPlaces beside it takes the setup's places all the same (format-evaluate/format-matrix/
-        // FMFields.al StrSubstNo_Format_DecimalField_DecAf2Places, corpus PR 1256); for types 4 and 5 that is not pinned.
+        // corpus:"LT FM Fields Tests" StrSubstNo_Format_DecimalField_DecAf2Places, corpus PR 1256); for types 4 and 5 that is not pinned.
         if !matches!(f.ty, Ty::Decimal)
             || (prop("DecimalPlaces").is_some() && kind != 2)
             || prop("AutoFormatExpression").is_some()
@@ -715,9 +729,9 @@ impl Lowerer<'_> {
 
     /// Whether `arg` is a Decimal table field whose AutoFormatExpression is an expression (not a text): `Format` of it in
     /// code applies the field's AutoFormat, evaluated with the record when it runs (format-evaluate/
-    /// QiTableFieldAutoFormat.al:400-418 QI_TableFieldExpression_FormatInCode). Gives the place of the record and the
+    /// corpus:"LT QI Table Field AutoFormat"/QI_TableFieldExpression_FormatInCode). Gives the place of the record and the
     /// field's number, and 11 for AutoFormatType 11 (else 0): its expression, a text literal too, is the format string
-    /// (format-evaluate/Y43AfType11.al).
+    /// (corpus:"LT Y43 AF11 Tests").
     pub(crate) fn auto_format_expression_field(&mut self, arg: &SyntaxNode) -> Option<(ir::Place, usize, i32)> {
         let Some(Res::Field { table, id: field }) = self.res(arg).cloned() else {
             return None;
@@ -733,7 +747,7 @@ impl Lowerer<'_> {
                 .map(|(_, v)| v.trim().to_string())
         };
         let expr = prop("AutoFormatExpression")?;
-        // A constant currency code is pinned for an amount and a unit amount (SaUnitAmountSubst.al `A1Lit`, `A2Lit`: the
+        // A constant currency code is pinned for an amount and a unit amount (corpus:"LT SA UA Tests" `A1Lit`, `A2Lit`: the
         // currency's places), and for types 4 and 5 with a code that is no currency (format-evaluate/
         // AxFillerBuilderAutoFormat.al:193-260, checked when it runs); a blank text keeps its fixed places (`decimal_field_places`).
         let constant_code = matches!(prop("AutoFormatType").as_deref(), Some("1" | "2" | "4" | "5")) && expr.len() > 2;
@@ -754,7 +768,7 @@ impl Lowerer<'_> {
     pub(crate) fn attributes_of(&self, r: &ast::Routine) -> Vec<ir::Attribute> {
         r.attributes()
             .map(|a| ir::Attribute {
-                text: a.syntax().text_string(),
+                text: al_syntax::ast::plain_literals(&a.syntax().text_string()).into_owned(),
                 name: a.name(),
                 args: a
                     .args()
@@ -779,7 +793,7 @@ impl Lowerer<'_> {
     /// What `[EventSubscriber(ObjectType::<Kind>, <publisher>, ...)]` names as its publisher, resolved in this file
     /// (`Workspace::subscriber_publisher`); [`ir::PublisherRef::NotSubscriber`] for every other attribute. A publisher argument
     /// of another form than [`subscriber_publisher_parts`] reads is [`ir::PublisherRef::Unread`].
-    fn subscriber_publisher(&self, a: &al_syntax::ast::Attribute) -> ir::PublisherRef {
+    pub(super) fn subscriber_publisher(&self, a: &al_syntax::ast::Attribute) -> ir::PublisherRef {
         if !a.name().eq_ignore_ascii_case("EventSubscriber") {
             return ir::PublisherRef::NotSubscriber;
         }
@@ -838,7 +852,9 @@ impl Lowerer<'_> {
             begin_pos: ir::NO_POS,
             expr_tys: Vec::new(),
             reads_var_max_len: false,
+            has_with: false,
             local: r.is_local(),
+            internal: r.is_internal(),
         }
     }
 
@@ -877,6 +893,17 @@ impl Lowerer<'_> {
         out
     }
 
+    /// `asserterror` with its statement `body`.
+    fn assert_error_stmt(&mut self, body: Option<&SyntaxNode>) -> ir::Stmt {
+        let block = body.is_some_and(|k| k.kind() == SyntaxKind::Block);
+        let mut stmts = self.stmt_or_empty(body);
+        if block {
+            plain_fieldref_value_writes(&mut stmts);
+        }
+        refuse_assert_error_leaves(&mut stmts, false);
+        ir::Stmt::AssertError(stmts)
+    }
+
     pub(crate) fn stmt_or_empty(&mut self, n: Option<&SyntaxNode>) -> Vec<ir::Stmt> {
         n.map(|n| self.stmt(n)).unwrap_or_default()
     }
@@ -884,11 +911,14 @@ impl Lowerer<'_> {
     /// Notes that the lowering of the statement being lowered rests on assumption `a`: the statement is
     /// preceded by `Stmt::Assume(a)`, so a test that runs it is reported as flagged.
     pub(crate) fn assume(&self, a: al_builtins::assumptions::Assumption) {
-        if let Some(frame) = self.assumed.borrow_mut().last_mut() {
-            if !frame.contains(&a) {
-                frame.push(a);
-            }
-        }
+        mark_once(self.assumed.borrow_mut().last_mut(), a);
+    }
+
+    /// Notes assumption `a` on the outermost statement of the routine that holds the statement being lowered: a test
+    /// that runs that statement is flagged even when the inner statement never runs (a foreach of no element). For a
+    /// fact the routine's compile rests on rather than the run of the inner statement.
+    pub(crate) fn assume_outermost(&self, a: al_builtins::assumptions::Assumption) {
+        mark_once(self.assumed.borrow_mut().first_mut(), a);
     }
 
     /// `--tdd` (ADR-051 decision 10): a value written to a stub Text or Code field is refused when it is longer than the
@@ -1026,8 +1056,7 @@ impl Lowerer<'_> {
     /// A call or other expression used as a statement. A try function called as a statement behaves like a normal method
     /// (doc: TryFunction attribute), so its errors propagate.
     /// `continue;` in an object that declares a procedure named Continue calls the procedure; the loop goes on with the
-    /// rest of the body (corpus types/PUContinue.al:166-180, Continue_WithProcedureNamedContinue, codeunit 82150 at
-    /// :221-272: `123|calls=1`). Only a procedure of the object itself without parameters or return value is pinned.
+    /// rest of the body (corpus:"PU Continue Probe"/Continue_WithProcedureNamedContinue, codeunit 82150: `123|calls=1`). Only a procedure of the object itself without parameters or return value is pinned.
     fn continue_stmt(&mut self) -> L<ir::Stmt> {
         let found = self.members[self.oi]
             .procedures
@@ -1083,8 +1112,8 @@ impl Lowerer<'_> {
             _ if kids.len() < parts => Err(format!("{what} without its parts (the parser did not accept it)")),
             ExprStmt => {
                 // A call that passes `CurrFieldNo` to a `var` parameter: the callee works on a local that holds its value, and
-                // what the local holds afterwards becomes the record's CurrFieldNo (record/curr-field-no/CurrFieldNoVarParam.al:
-                // 103-106, :117; a copy of it is not the property, :128).
+                // what the local holds afterwards becomes the record's CurrFieldNo (corpus:"LT P170 Curr Var"/P170_CurrFieldNo_PassedToVarParameter_CalleeAssigns,
+                // corpus:"LT P170 Curr Var"/P170_CurrFieldNo_PassedToVarParameter_InValidate; a copy of it is not the property, corpus:"LT P170 Curr Var"/P170_CurrFieldNo_CopyIsNotTheProperty).
                 let outer = self.curr_field_args.replace(Vec::new());
                 let lowered = self.expr_stmt(&kids[0]);
                 let args = std::mem::replace(&mut self.curr_field_args, outer).unwrap_or_default();
@@ -1207,9 +1236,9 @@ impl Lowerer<'_> {
                 let var = self.place(&kids[0]);
                 let coll = self.expr(&kids[1]);
                 // `if ... then continue else ...` as the body of a foreach, or anywhere in a foreach nested in another loop: BC
-                // skips the else branch in the nested shape (corpus types/PUContinue.al:182-218, Continue_ForeachInFor_IfContinueElse:
+                // skips the else branch in the nested shape (corpus:"PU Continue Probe"/Continue_ForeachInFor_IfContinueElse, Continue_ForeachInFor_IfContinueElse:
                 // `seen` is empty; microsoft/AL issue 8339), which no rule explains yet. Only a block in a foreach that is not
-                // nested is pinned to behave as continue does elsewhere (:206-212, `A.C.`). Refused until a probe pins it.
+                // nested is pinned to behave as continue does elsewhere (corpus:"PU Continue Probe"/Continue_ForeachInFor_IfContinueElse, `A.C.`). Refused until a probe pins it.
                 // `loops` notes per enclosing loop whether it is such a nested foreach.
                 let nested = !self.loops.is_empty();
                 let direct = kids.get(2).is_some_and(continue_else);
@@ -1220,6 +1249,7 @@ impl Lowerer<'_> {
                     if direct {
                         return Err("`if ... then continue else ...` as the body of a foreach (microsoft/AL issue 8339, not pinned)".into());
                     }
+                    self.multi_extends_foreach(&kids[1])?;
                     Ok(ir::Stmt::Foreach {
                         var: var?,
                         collection: coll?,
@@ -1229,9 +1259,10 @@ impl Lowerer<'_> {
             }
             CaseStmt => self.case(&kids),
             // `with Rec do Stmt`: the names the checker took from the record read and write that record
-            // (corpus events/platform-triggers/P114WithStatement.al,
-            // events/binding-senders/WithStatementNested.al). The record is read as a place each time.
+            // (corpus:"LT P114 With Statement",
+            // corpus:"LT WithN"). The record is read as a place each time.
             WithStmt => {
+                self.has_with = true;
                 let start = usize::from(n.text_range().start());
                 let place = match self.ty_ref(&kids[0]) {
                     Ty::Record { .. } => self.place(&kids[0]),
@@ -1256,7 +1287,7 @@ impl Lowerer<'_> {
                     }
                     // A DotNet result must fit the return type exactly (ADR-014). An interface
                     // result takes what an interface variable takes: a codeunit that implements
-                    // it, an enum, or an interface it extends (codeunits/TestInterfaceRuntimeContracts.al:
+                    // it, an enum, or an interface it extends (corpus:"Probe Interface Contracts":
                     // Interface_VarParameterAndReturnValue_CarryTheReference, `exit(Impl)`).
                     if let Some(decl @ Ty::Object(ObjKind::Interface, _)) = self.ret_decl.clone() {
                         return self
@@ -1281,6 +1312,18 @@ impl Lowerer<'_> {
                             return self.convert_to(&decl, self.ty_ref(e), v).map(|v| ir::Stmt::Exit(Some(v)));
                         }
                     }
+                    // `exit(FR.Value())` from a procedure that returns a number converts as `I := FR.Value()` does
+                    // (al-vm `Op::ConvertFieldValue`; a Date, Time or DateTime value takes BC's error, issue 9265); the
+                    // result then converts into the return type as every exit value does. Into a Text or Code the op
+                    // takes the cells of `fieldref_value_text::fieldref_value_at_exit` (issue 9285). The lowered value
+                    // is checked, so a parenthesized `exit((FR.Value()))` takes this path too (issue 9305).
+                    if let Some(rt) = self.ret_ty.clone()
+                        && (al_builtins::fieldref_value_temporal::is_number_target(&rt)
+                            || matches!(rt, RtType::Text(_) | RtType::Code(_)))
+                        && super::convert::is_builtin(&v, "FieldRef.Value#1")
+                    {
+                        return Ok(ir::Stmt::Exit(Some(ir::Expr::Convert(rt, Box::new(v)))));
+                    }
                     Ok(ir::Stmt::Exit(Some(match (self.ty_ref(e), &self.ret_ty) {
                         (Ty::DotNet(a), Some(rt)) if a.is_empty() && !matches!(rt, RtType::DotNet(_)) => {
                             ir::Expr::DotNetCoerce(rt.clone(), Box::new(v))
@@ -1291,11 +1334,7 @@ impl Lowerer<'_> {
             },
             BreakStmt => Ok(ir::Stmt::Break),
             ContinueStmt => self.continue_stmt(),
-            AssertErrorStmt => {
-                let mut body = self.stmt_or_empty(kids.first());
-                refuse_assert_error_leaves(&mut body, false);
-                Ok(ir::Stmt::AssertError(body))
-            }
+            AssertErrorStmt => Ok(self.assert_error_stmt(kids.first())),
             other => Err(format!("statement {other:?} is not lowered yet")),
         };
         match r {
@@ -1346,6 +1385,47 @@ impl Lowerer<'_> {
         })
     }
 
+    /// The converted value of a compound assignment. Into a Decimal field it keeps its kind: its range check is not the
+    /// assignment's.
+    fn compound_value(&self, place: &ir::Place, target_ty: &Ty, value: ir::Expr) -> L<ir::Expr> {
+        let converted = ir::Expr::Convert(self.rt(target_ty)?, Box::new(value));
+        Ok(
+            if matches!(place, ir::Place::Field(..)) && matches!(target_ty, Ty::Decimal) {
+                ir::Expr::CompoundFieldValue(Box::new(converted))
+            } else {
+                converted
+            },
+        )
+    }
+
+    /// `CurrFieldNo := FieldNo(X)` in table code sets the field number of the implicit Rec. Base Application's
+    /// `SelltoContactLookup` does it before it validates a field. The corpus pins reading CurrFieldNo
+    /// (corpus:"TP CurrFieldNo Tests"); the assignment is not pinned (docs/probes-needed.md). `None`: the target
+    /// is not the implicit Rec's CurrFieldNo.
+    fn curr_field_no_assign(&mut self, n: &SyntaxNode, kids: &[SyntaxNode]) -> Option<L<ir::Stmt>> {
+        let target = kids[0].kind() == SyntaxKind::NameRef
+            && matches!(self.res(&kids[0]), Some(Res::Global(g)) if g == "currfieldno")
+            && !self.globals.contains_key("currfieldno");
+        target.then(|| self.set_curr_field_no(n, kids))
+    }
+
+    fn set_curr_field_no(&mut self, n: &SyntaxNode, kids: &[SyntaxNode]) -> L<ir::Stmt> {
+        if !sig_tokens(n).iter().any(|t| t.kind() == SyntaxKind::Assign) {
+            return Err("a compound assignment to CurrFieldNo is not lowered (not pinned)".into());
+        }
+        let rec = self
+            .rec_slot
+            .ok_or("CurrFieldNo outside code that has an implicit Rec")?;
+        let value = self.expr(&kids[1])?;
+        let value = self.convert_to(&Ty::Integer, self.ty_ref(&kids[1]), value)?;
+        Ok(ir::Stmt::Expr(ir::Expr::Builtin {
+            id: ir::BuiltinId::of("Record.SetCurrFieldNo#1").ok_or("Record.SetCurrFieldNo#1 has no builtin id")?,
+            receiver: Some(Box::new(ir::Arg::Ref(ir::Place::Global(rec)))),
+            args: vec![ir::Arg::Value(value)],
+            ret_used: false,
+        }))
+    }
+
     pub(crate) fn assign(&mut self, n: &SyntaxNode, kids: &[SyntaxNode]) -> L<ir::Stmt> {
         if self.bare_this_of_record(&kids[0]) {
             return Err("assignment to `this` of a table (not pinned)".into());
@@ -1356,28 +1436,12 @@ impl Lowerer<'_> {
         if let Some(stmt) = self.memberless_option_array_assign(n, kids) {
             return stmt;
         }
+        if let Some(stmt) = self.moved_stub_field_assign(n, &kids[0], &kids[1]) {
+            return stmt;
+        }
         self.own_named_caption_target(&kids[0])?;
-        // `CurrFieldNo := FieldNo(X)` in table code sets the field number of the implicit Rec. Base Application's
-        // `SelltoContactLookup` does it before it validates a field. The corpus pins reading CurrFieldNo
-        // (testpage/TestPageCurrFieldNo_Tests.al); the assignment is not pinned (docs/probes-needed.md).
-        if kids[0].kind() == SyntaxKind::NameRef
-            && matches!(self.res(&kids[0]), Some(Res::Global(g)) if g == "currfieldno")
-            && !self.globals.contains_key("currfieldno")
-        {
-            if !sig_tokens(n).iter().any(|t| t.kind() == SyntaxKind::Assign) {
-                return Err("a compound assignment to CurrFieldNo is not lowered (not pinned)".into());
-            }
-            let rec = self
-                .rec_slot
-                .ok_or("CurrFieldNo outside code that has an implicit Rec")?;
-            let value = self.expr(&kids[1])?;
-            let value = self.convert_to(&Ty::Integer, self.ty_ref(&kids[1]), value)?;
-            return Ok(ir::Stmt::Expr(ir::Expr::Builtin {
-                id: ir::BuiltinId::of("Record.SetCurrFieldNo#1").ok_or("Record.SetCurrFieldNo#1 has no builtin id")?,
-                receiver: Some(Box::new(ir::Arg::Ref(ir::Place::Global(rec)))),
-                args: vec![ir::Arg::Value(value)],
-                ret_used: false,
-            }));
+        if let Some(stmt) = self.curr_field_no_assign(n, kids) {
+            return stmt;
         }
         // `V := rhs` on a `[RunOnClient]` variable: `V := V.Create()` or `V := V.Ctor()` raises on the right side first
         // (`dotnet_member`), a service-tier object raises in the assignment (`run_on_client_assign`).
@@ -1426,10 +1490,10 @@ impl Lowerer<'_> {
             }));
         }
         // `Attr.Value := x` on an XmlAttribute is the call `Attr.Value(x)`: it changes the attribute inside its element, also
-        // after Add, to '' and with a namespace (xml/XmlAttributes.al:549, QZ_Attribute_ValueAssignment). The other Xml
+        // after Add, to '' and with a namespace (corpus:"LT XmT Attributes"/QZ_Attribute_ValueAssignment, QZ_Attribute_ValueAssignment). The other Xml
         // properties alc lets code assign are the same call (al-runner issue 6045): XmlText, XmlCData and XmlComment
         // `Value`, on a variable and on the result of `AsXmlText()`, and XmlDeclaration `Version`, `Encoding` and
-        // `Standalone` (call forms pinned by xml/XmlDocReadWrite.al:622-624). XmlDocumentType and XmlProcessingInstruction
+        // `Standalone` (call forms pinned by corpus:"LT XmT Doc ReadWrite"/Document_SetDeclaration). XmlDocumentType and XmlProcessingInstruction
         // have Set methods, no property (alc: AL0132). A compound assignment stays refused.
         if kids[0].kind() == SyntaxKind::MemberExpr && sig_tokens(n).iter().any(|t| t.kind() == SyntaxKind::Assign) {
             let setter = match (
@@ -1471,7 +1535,7 @@ impl Lowerer<'_> {
             return self.call(&kids[0], &kids[0], &kids[1..2]).map(unused_result);
         }
         // `Proc := value` calls a procedure of this object that takes one value parameter (Base Application's Service
-        // Line writes `SetHideWarrantyWarning := true`; corpus codeunits/procedures/ProcedureAssignmentOneParameter.al). The checker leaves the
+        // Line writes `SetHideWarrantyWarning := true`; corpus:"LT Assign One"). The checker leaves the
         // name unresolved (it looks for a call with no arguments), so the procedure is found here by its name.
         if kids[0].kind() == SyntaxKind::NameRef
             && self.res(&kids[0]).is_none()
@@ -1504,7 +1568,7 @@ impl Lowerer<'_> {
             }
         }
         // `FieldRef.Value := x` is the setter form of the `Value` method
-        // (corpus recordref-fieldref/recordref/TestRecordRefCRUD.al:20-23): not a place, a builtin call.
+        // (corpus:"Test RecordRef CRUD"/RecordRef_Insert_NewRecord_RecordExists): not a place, a builtin call.
         if let Some(Res::Builtin(id)) = self.res(&kids[0]).cloned() {
             let sig = self
                 .catalog
@@ -1552,7 +1616,7 @@ impl Lowerer<'_> {
                     return Err("compound assignment to a setter-form builtin is not lowered yet".into());
                 }
                 // `NsMgr.NameTable := Doc.NameTable` is the call form (al-runner issue 6526;
-                // xml/XmlXPathNamespaces.al Y29_NameTable_AssignForm_SelectsLikeCallForm).
+                // corpus:"LT XmT XPath Namespaces" Y29_NameTable_AssignForm_SelectsLikeCallForm).
                 let receiver = if member {
                     let recv = kids[0].children().next().ok_or("member base")?;
                     // `CurrReport` is the running report: the VM takes it when a report builtin has
@@ -1593,6 +1657,14 @@ impl Lowerer<'_> {
                     None
                 };
                 let rhs = self.expr(&kids[1])?;
+                let id = match id.as_str() {
+                    "FieldRef.Value#1" => {
+                        let recv = member.then(|| kids[0].children().next()).flatten();
+                        self.fieldref_value_written_id(recv.as_ref(), Some(&kids[1]))
+                            .map_or(id, str::to_string)
+                    }
+                    _ => id,
+                };
                 return Ok(ir::Stmt::Expr(ir::Expr::Builtin {
                     id: super::call::builtin_id(&id)?,
                     receiver,
@@ -1603,7 +1675,7 @@ impl Lowerer<'_> {
         }
         // `GlobalLanguage := Id` is the other spelling of `GlobalLanguage(Id)` (System Application's
         // "Reten. Pol. Telemetry Impl." writes it so; the setter is pinned by
-        // session-system/TestSessionSettings.al:534): a builtin call, not a place.
+        // corpus:"Test SessionSettings"/SessionSettings_RequestSessionUpdate_DoesNotChangeTheRunningSessionLanguage): a builtin call, not a place.
         if let Some(Res::Builtin(id)) = self.res(&kids[0]).cloned() {
             if id == "System.GlobalLanguage#1" && kids[0].kind() != SyntaxKind::MemberExpr {
                 if super::is_compound_assign(n) {
@@ -1657,13 +1729,13 @@ impl Lowerer<'_> {
         let variant_into_text_field = matches!(place, ir::Place::Field(..))
             && matches!(target_ty, Ty::Text(_) | Ty::Code(_))
             // `FieldRef.Value()` is typed Unknown by the checker: its number goes into the field as its Format text
-            // (types/variant/VariantFieldRefBigIntToText.al:TextField_FromFieldRefValue_Numbers), where a Variant holding
-            // a number raises TypeConversion (VariantNumberToField.al:TextField_FromVariantInteger_Result and siblings).
+            // (corpus:"LT VarNum FieldRef"/TextField_FromFieldRefValue_Numbers), where a Variant holding
+            // a number raises TypeConversion (corpus:"LT VarNum To Field"/TextField_FromVariantInteger_Result and siblings).
             && matches!(self.ty_ref(&kids[1]), Ty::Unknown)
             && matches!(op_kind, Some(SyntaxKind::Assign) | None);
         // A Variant holding an Integer or a Date assigned to a Text variable raises TypeConversion (corpus
-        // types/variant/VaTCompare.al:Concat_After_Conversion, af117 and af121); the conversion into a field, a parameter
-        // or a returned value is another path (VariantNumberToField.al; assumption date-to-text-is-format).
+        // corpus:"LT VaT Compare"/Concat_After_Conversion, af117 and af121); the conversion into a field, a parameter
+        // or a returned value is another path (corpus:"LT VarNum To Field"; assumption date-to-text-is-format).
         let variant_into_text_variable = matches!(
             place,
             ir::Place::Local(_) | ir::Place::Global(_) | ir::Place::BaseGlobal(_) | ir::Place::ExtGlobal(..)
@@ -1690,9 +1762,9 @@ impl Lowerer<'_> {
             return Ok(ir::Stmt::Assign(place, guarded));
         }
         // A Variant variable holding an Integer, a BigInteger or a Decimal assigned to a Text or Code field raises the same
-        // TypeConversion as into a variable (types/variant/VariantNumberToField.al:TextField_FromVariantInteger_Result,
+        // TypeConversion as into a variable (corpus:"LT VarNum To Field"/TextField_FromVariantInteger_Result,
         // _BigInteger_, _Decimal_, CodeField_FromVariantNumbers_Result, TextField_FromVariantNumber_TooLong); a call result such as
-        // `FieldRef.Value()` converts to its Format text (VariantFieldRefBigIntToText.al:TextField_FromFieldRefValue_Numbers).
+        // `FieldRef.Value()` converts to its Format text (corpus:"LT VarNum FieldRef"/TextField_FromFieldRefValue_Numbers).
         // Other contents of the Variant keep the unconverted path.
         if matches!(place, ir::Place::Field(..))
             && matches!(target_ty, Ty::Text(_) | Ty::Code(_))
@@ -1717,7 +1789,7 @@ impl Lowerer<'_> {
                     or(is("Variant.IsInteger#1")?, is("Variant.IsBigInteger#1")?),
                     is("Variant.IsDecimal#1")?,
                 ),
-                // An Enum or Option in a Variant raises too (types/variant/VariantEnumOptionToText.al: `text field`, `code field`).
+                // An Enum or Option in a Variant raises too (corpus:"LT VarNum Enum Option": `text field`, `code field`).
                 // A Date as well, as into a Text parameter (reports/request-page/P147DateToText.al:89-105).
                 or(is("Variant.IsOption#1")?, is("Variant.IsDate#1")?),
             );
@@ -1738,9 +1810,8 @@ impl Lowerer<'_> {
             );
             return Ok(ir::Stmt::Assign(place, guarded));
         }
-        // `B := A` of two interface variables raises when A holds no implementation (codeunits/interfaces/OjT71047.al:
-        // 250-251). A Variant into an Integer raises TypeConversion:Overflow for a BigInteger or Duration beyond its range
-        // (types/variant/VaTConvert.al:183-184; types/duration/D_Duration.al:226).
+        // `B := A` of two interface variables raises when A holds no implementation (corpus:"LT OjT Interface Basics"/Uninitialized_AssignedFromUninitialized). A Variant into an Integer raises TypeConversion:Overflow for a BigInteger or Duration beyond its range
+        // (corpus:"LT VaT Convert Errors"/BigIntegerVariant_To_Integer; corpus:"LT P85 Duration Convert"/Duration_Via_Variant).
         if matches!(op_kind, Some(SyntaxKind::Assign) | None) && !variant_into_text_field {
             let checked = match (&target_ty, self.ty_ref(&kids[1])) {
                 (Ty::Object(ObjKind::Interface, _), Ty::Object(ObjKind::Interface, _)) => {
@@ -1748,7 +1819,7 @@ impl Lowerer<'_> {
                 }
                 (Ty::Integer, Ty::Variant) => Some("Variant.IntoInteger#1"),
                 // A Variant into an Option variable or field: a BigInteger beyond Integer raises TypeConversion:Overflow
-                // (types/enum-option/BigIntToEnumOption.al:353-383 QO_Variant_ToOptionVariable,
+                // (corpus:"LT BigInt To Option"/QO_Variant_ToOptionVariable, corpus:"LT BigInt To Option"/QO_Variant_ToOptionField_Assign QO_Variant_ToOptionVariable,
                 // QO_Variant_ToOptionField_Assign); the value then converts as any value does.
                 (Ty::Option(_), Ty::Variant) => Some("Variant.IntoOption#1"),
                 _ => None,
@@ -1783,7 +1854,7 @@ impl Lowerer<'_> {
             return Ok(ir::Stmt::Assign(place, text_constant));
         }
         // A Byte assigned to a character of a Text or Code goes in unconverted: the runtime maps a byte from 0x80 up to the
-        // character Format shows for it (al-language-onprem/types/ByteFormat.al:13-31, `Interp::write_char`).
+        // character Format shows for it (corpus:"LT Byte Format"/Show, `Interp::write_char`).
         let byte_into_text_char = matches!(op_kind, Some(SyntaxKind::Assign) | None)
             && matches!(self.ty_ref(&kids[1]), Ty::Byte)
             && kids[0].kind() == SyntaxKind::IndexExpr
@@ -1793,8 +1864,8 @@ impl Lowerer<'_> {
                 .is_some_and(|b| matches!(self.ty_ref(&b), Ty::Text(_) | Ty::Code(_)));
         let value = match op_kind {
             _ if variant_into_text_field || byte_into_text_char => value,
-            Some(SyntaxKind::Assign) | None => self.convert_assigned(&target_ty, self.ty_ref(&kids[1]), value)?,
-            Some(_) => ir::Expr::Convert(self.rt(&target_ty)?, Box::new(value)),
+            Some(SyntaxKind::Assign) | None => self.converted_assigned(&place, &target_ty, &kids[1], value)?,
+            Some(_) => self.compound_value(&place, &target_ty, value)?,
         };
         let value = self.guard_var_dotnet_param(&place, &target_ty, value);
         if let Some((l, flag)) = self.qcp_ret {
@@ -1817,9 +1888,9 @@ impl Lowerer<'_> {
         let scrutinee = self.operand(&kids[0], ir::OperandUse::Value)?;
         // A text literal label of a Code selector is converted to the selector's Code: `'abc'` matches the Code `ABC` before the
         // label `'ABC'` does, and a label longer than the Code raises StringLengthExceeded with its text in upper case
-        // (types/TestCaseContracts.al:441-466, BN_Case_CodeSelectorAndLabels). A Text selector compares by case (:445-448).
+        // (corpus:"Test Case Contracts"/BN_Case_CodeSelectorAndLabels, BN_Case_CodeSelectorAndLabels). A Text selector compares by case (corpus:"Test Case Contracts"/BN_Case_CodeSelectorAndLabels).
         // A Text variable label and the bounds of a range (text literals or Text variables) are converted the same way
-        // (types/TestCaseContracts.al:509-545, PYC_Case_CodeSelector_VariableAndRangeLabels). A Code label whose length can
+        // (corpus:"Test Case Contracts"/PYC_Case_CodeSelector_VariableAndRangeLabels, PYC_Case_CodeSelector_VariableAndRangeLabels). A Code label whose length can
         // exceed the selector's is not pinned and is refused; other labels keep the plain comparison.
         let code_selector = match self.ty_of(&kids[0]) {
             t @ Ty::Code(_) => Some(t),
@@ -1854,7 +1925,7 @@ impl Lowerer<'_> {
             }
         }
         // `case <Variant> of <label>:` raises when the first label is compared, whatever the Variant holds and whatever the label is
-        // (types/variant/VariantUnassignedEnum.al: Unassigned_Variant_CaseMatches, EnumZero_, EnumOne_, IntegerZero_,
+        // (corpus:"LT VUE Tests": Unassigned_Variant_CaseMatches, EnumZero_, EnumOne_, IntegerZero_,
         // ClearedVariant_CaseMatches, Unassigned_Variant_CaseMatches_InsideProcedure). The scrutinee is evaluated first. The corpus asserts the text only (GetLastErrorText),
         // so the error code is left empty.
         if matches!(self.ty_of(&kids[0]), Ty::Variant) && branches.iter().any(|(labels, _)| !labels.is_empty()) {
@@ -1890,7 +1961,7 @@ impl Lowerer<'_> {
                 (Ty::Code(_), Ty::Code(None)) => Ok(e),
                 // A longer Code label is converted to the selector's Code as a Text label is: a value that fits compares as it is,
                 // a longer one raises StringLengthExceeded when the label is reached (al-runner issue 6491; corpus writer Y20,
-                // types/text-code-char/Y20CaseCodeLabel.al:18).
+                // corpus:"LT Y20 Case Code Label"/Y20_Case_CodeSelector_LongerCodeVariableLabels).
                 (t @ Ty::Code(_), Ty::Code(Some(_))) => this.convert_to(code, &t, e),
                 (t @ Ty::Code(_), _) => Err(format!(
                     "a case label of type {t} with a selector of type {code}: whether the label is converted to the selector's length is not pinned"
@@ -1947,7 +2018,7 @@ impl Lowerer<'_> {
     /// `CurrFieldNo` to event publishers that declare `var CallingFieldNo: Integer` (`Sales Header`,
     /// `OnBeforeShouldSearchForCustomerByName`). `CurrFieldNo` is no variable: in a call statement the callee gets a
     /// local that holds its value, and what it assigns comes back to `CurrFieldNo` after the call (record/curr-field-no/
-    /// CurrFieldNoVarParam.al:103-106, :117). In a call inside an expression it is refused.
+    /// corpus:"LT P170 Curr Var"/P170_CurrFieldNo_PassedToVarParameter_CalleeAssigns, corpus:"LT P170 Curr Var"/P170_CurrFieldNo_PassedToVarParameter_InValidate). In a call inside an expression it is refused.
     pub(crate) fn by_var_arg(&mut self, a: &SyntaxNode) -> L<ir::Arg> {
         // `this` in a report, passed to a `var` parameter of the report's type: the parameter holds the running
         // report (see `expr` for the assumption).
@@ -1982,8 +2053,8 @@ impl Lowerer<'_> {
     }
 
     /// Why a use of the variable `name` is refused for an attribute of its declaration: `[RunOnClient]` (BC raises
-    /// DotNetFromAlNotSupported, al-language-onprem-dotnet/dotnet/ac/AcDnAttributes.al:145-146) and `[WithEvents]` (the
-    /// `trigger Variable::Event` handlers run when the object raises the event, AcDnAttributes.al:50, :86) are not
+    /// DotNetFromAlNotSupported, corpus:"LT AC Dn RunOnClient"/AC_DnRunOnClient_GlobalVariable) and `[WithEvents]` (the
+    /// `trigger Variable::Event` handlers run when the object raises the event, corpus:"LT AC Dn WithEvents"/AC_DnWithEvents_DisposedEvent, corpus:"LT AC Dn SuppressDispose"/AC_DnSuppressDispose_Default) are not
     /// implemented, and running the variable without them would be silently wrong. The WithEvents variables `with_events::marker`
     /// accepts (a Timer, an AzureML variable of a codeunit with no trigger for it) are not refused here.
     pub(crate) fn var_attr_refusal(&self, name: &str, local: bool) -> Option<String> {
@@ -2009,7 +2080,7 @@ impl Lowerer<'_> {
             SyntaxKind::IndexExpr => {
                 let kids: Vec<SyntaxNode> = n.children().collect();
                 // `A[x] [y]` on a multi-dimensional array is `A[x, y]`: the chain becomes one index (types/arrays/
-                // ChainedArrayIndex.al:P168_Chained_TwoDimensions_ReadWrite, P168_Chained_ThreeDimensionsAndText).
+                // corpus:"LT P168 Chained Array Index"/P168_Chained_TwoDimensions_ReadWrite, P168_Chained_ThreeDimensionsAndText).
                 if kids[0].kind() == SyntaxKind::IndexExpr && matches!(self.ty_ref(&kids[0]), Ty::Array(..)) {
                     if let ir::Place::Index(root, mut idx) = self.place(&kids[0])? {
                         for k in &kids[1..] {
@@ -2023,6 +2094,7 @@ impl Lowerer<'_> {
                 Ok(ir::Place::Index(Box::new(base), idx))
             }
             _ => match self.res(n) {
+                Some(Res::MovedStubField { stub, id }) => Err(moved_stub::moved_stub_field_refusal(self.ws, *stub, *id)),
                 Some(Res::TddStub(site)) if site.kind != crate::check::tdd::TddKind::Proc => {
                     Err(crate::check::tdd_decl::site_reason(site))
                 }
@@ -2066,8 +2138,8 @@ impl Lowerer<'_> {
                         .map(|i| ir::Place::Global(*i))
                         .ok_or_else(|| format!("implicit variable `{name}` is not lowered yet"))
                 }
-                // The request page's Rec in OnInitReport: reading it raises (reports/request-page/YRequestPageTests.al:551,
-                // RS_RequestPageRec_ReadInOnInitReport_Raises; report 88566 in RsRequestPageRec.al:224). xRec is not pinned.
+                // The request page's Rec in OnInitReport: reading it raises (corpus:"LT Y Request Page Tests"/RS_RequestPageRec_ReadInOnInitReport_Raises,
+                // RS_RequestPageRec_ReadInOnInitReport_Raises; report 88566 in corpus:report:"LT RS RP Rec In Init"). xRec is not pinned.
                 Some(Res::Global(name))
                     if self.in_report_init_with_rec.is_some() && (name == "rec" || name == "xrec") =>
                 {
@@ -2093,7 +2165,7 @@ impl Lowerer<'_> {
                     .map(|i| ir::Place::Local(*i))
                     .ok_or_else(|| format!("local `{name}`")),
                 // An extension variable named like a base variable is its own (corpus
-                // pages/extensions/TestPageExtensionBaseAccessContracts.al:20, Shadow).
+                // the file header of corpus:"Probe Page Ext Base Access", Shadow).
                 Some(Res::Global(name)) if name == "rec" && self.declared_rec_slot.is_some() => self.declared_rec_place(n),
                 Some(Res::Global(name)) => self
                     .in_request_page
@@ -2119,10 +2191,10 @@ impl Lowerer<'_> {
                     Ok(ir::Place::ExtGlobal(ext, slot))
                 }
                 // `Other.<protected var> := ...` (or passed by var) in a table extension. Declared in another app it writes Other's
-                // variable (corpus PR 1126, branch al-runtime-rs-staging-r6983, table-objects/extensions/ProtectedVarCrossApp.al
+                // variable (corpus PR 1126, branch al-runtime-rs-staging-r6983, corpus:"TBL ProtVar Cross App"
                 // ProtVar_OtherRecordVariable_MemberForm_OtherApp, ProtVar_SalesLineStatusCheckSuspended_MemberForm; al-runner
                 // issue 6984). Declared in the same app, alc compiles it but real BC fails to compile the extension's C# (CS0131;
-                // ProtectedVarCrossApp.al, the comments at tables 95533 and 95535), so it is refused.
+                // corpus:"TBL ProtVar Cross App", the comments at tables 95533 and 95535), so it is refused.
                 Some(Res::RecGlobal { object, name }) => {
                     let (object, name) = (*object, name.clone());
                     if self.ws.objects[object].app == self.ws.objects[self.oi].app {
@@ -2137,7 +2209,7 @@ impl Lowerer<'_> {
                     let (table, id) = (*table, *id);
                     // A temporary record of a platform table is an ordinary temporary table: the
                     // columns the platform provider pins do not matter (record/
-                    // TestPlatformTablesWritableContracts.al:27-48).
+                    // corpus:"Probe Platform Tables Writable"/TemporaryPlatformTables_AreOrdinaryTemporaryTables).
                     let temporary = n.kind() == SyntaxKind::MemberExpr
                         && n.children()
                             .next()
@@ -2152,7 +2224,7 @@ impl Lowerer<'_> {
                     let field = self.field_ref(table, id);
                     let base = match n.kind() {
                         // `this.Field` in a table or table extension is the field of the current record, as the bare
-                        // name is (record/PnF18ThisInTable.al:48-51; al-runner issue 6211).
+                        // name is (corpus:table:"LT PnF This Row"/ViaThisField; al-runner issue 6211).
                         SyntaxKind::MemberExpr if self.this_is_current_record(n) => self.implicit_rec(n)?,
                         SyntaxKind::MemberExpr => self.place(&n.children().next().ok_or("member base")?)?,
                         _ => self.implicit_rec(n)?,
@@ -2175,7 +2247,7 @@ impl Lowerer<'_> {
 
 impl Lowerer<'_> {
     /// `Other.<protected var>` in a table extension as a place: the slot of the table's or the extension's variable on the
-    /// record in `Other` (al-runner issue 6984; corpus PR 1126, table-objects/extensions/ProtectedVarCrossApp.al, read in the
+    /// record in `Other` (al-runner issue 6984; corpus PR 1126, corpus:"TBL ProtVar Cross App", read in the
     /// same app by ProtVar_OtherRecordVariable_MemberFormRead_SameAppTable and _SameAppSibling).
     pub(crate) fn rec_global_place(&mut self, n: &SyntaxNode, object: usize, name: &str) -> L<ir::Place> {
         let slot = if self.ws.objects[object].kind == ObjKind::Table {
@@ -2300,9 +2372,9 @@ impl Lowerer<'_> {
     /// The calls `<receiver>.CreateInStream(<name>, ...)` of a routine body (calls in the syntax tree, so comments and
     /// strings never match) with `<name>` resolving to one of `handed` (an InStream the caller gets back), the receiver a
     /// Blob or the Temp Blob codeunit and its root name resolving to one of `locals` (a variable of the routine's own `var`
-    /// section). Pinned (streams/DcInStreamScope.al): the call is the last statement of the body, the
-    /// receiver is a local `Codeunit "Temp Blob"` (:18-26, :50-58, :128-166) or the Blob field of a local `temporary` record
-    /// (:60-80), and the body uses the local only as the root of a member (`TempBlob.CreateOutStream`, `TempRec.Id := 1`).
+    /// section). Pinned (corpus:"LT DC InStream Scope"): the call is the last statement of the body, the
+    /// receiver is a local `Codeunit "Temp Blob"` (corpus:"LT DC InStream Scope"/FromTempBlob, corpus:"LT DC InStream Scope"/FromTempBlobVar, corpus:"LT DC InStream Scope"/Item60_InStreamFromLocalTempRecord, corpus:"LT DC InStream Scope"/ViaLocalSource, corpus:"LT DC InStream Scope"/RH_VarInStreamFromOtherCodeunitLocalTempBlob) or the Blob field of a local `temporary` record
+    /// (corpus:"LT DC InStream Scope"/FromTempRecord, corpus:"LT DC InStream Scope"/FromTenantMedia), and the body uses the local only as the root of a member (`TempBlob.CreateOutStream`, `TempRec.Id := 1`).
     /// Those read as empty after the call; any other such call is refused when it runs.
     fn stream_of_a_local_handed_back(
         &self,
@@ -2435,8 +2507,8 @@ fn variant_into_text_guard(src_place: &ir::Place, target_ty: &Ty) -> L<(ir::Expr
         })
     };
     // A Date, Time or DateTime in a Variant raises into a Text and a Code variable alike
-    // (reports/request-page/P147DateToText.al:297-399, QO_*Variant_EachConversion; the
-    // NavCode text: types/variant/VariantNumberToField.al). Into a Code variable nothing else is settled.
+    // (corpus:"LT P147 Date To Text"/QO_DateVariant_EachConversion, corpus:"LT P147 Date To Text"/QO_BlankDateVariant_EachConversion, corpus:"LT P147 Date To Text"/QO_ClosingDateVariant_EachConversion, corpus:"LT P147 Date To Text"/QO_TimeVariant_EachConversion, corpus:"LT P147 Date To Text"/QO_DateTimeVariant_EachConversion, QO_*Variant_EachConversion; the
+    // NavCode text: corpus:"LT VarNum To Field"). Into a Code variable nothing else is settled.
     let or = |a: ir::Expr, b: ir::Expr| ir::Expr::Binary(ir::BinOp::Or, Box::new(a), Box::new(b));
     let dates = or(
         or(is("Variant.IsDate#1")?, is("Variant.IsTime#1")?),
@@ -2445,7 +2517,7 @@ fn variant_into_text_guard(src_place: &ir::Place, target_ty: &Ty) -> L<(ir::Expr
     Ok(if matches!(target_ty, Ty::Code(_)) {
         (dates, "NavCode")
     } else {
-        // An Enum or Option in a Variant raises too (VariantEnumOptionToText.al: `text variable`), a Boolean as well
+        // An Enum or Option in a Variant raises too (corpus:"LT VarNum Enum Option": `text variable`), a Boolean as well
         // (types/variant/Y67VariantNumeric.al:288-317 Variant_Numbers_B `boolean true`).
         let cond = or(
             or(or(is("Variant.IsInteger#1")?, is("Variant.IsBoolean#1")?), dates),
@@ -2468,6 +2540,21 @@ fn subscriber_publisher_parts(text: &str) -> Option<Vec<String>> {
         return (is_ident && parts.iter().all(|p| !p.is_empty())).then_some(parts);
     }
     (text.bytes().all(|b| b.is_ascii_digit()) && text.parse::<u32>().is_ok()).then(|| vec![text.to_string()])
+}
+
+/// The `FieldRef.Value` writes of an `asserterror begin ... end` block run as `FieldRef.Value#1`: corpus PR 1984 measured the
+/// bare statement (`asserterror FR0.Value(X);`, FvcIntegerIntoDateAssertError.al:48), and a block lowers to the same
+/// statements, so only the id tells al-vm `fieldref_value_into::lone_write` the two forms apart
+/// (`Lowerer::fieldref_value_written_id`).
+fn plain_fieldref_value_writes(body: &mut [ir::Stmt]) {
+    use al_builtins::builtin_id::ids::FIELDREF_VALUE_1;
+    for s in body.iter_mut() {
+        if let ir::Stmt::Expr(ir::Expr::Builtin { id, .. }) = s
+            && id.written_base() == FIELDREF_VALUE_1
+        {
+            *id = FIELDREF_VALUE_1;
+        }
+    }
 }
 
 /// Replaces each statement of `body`, the body of an `asserterror`, that leaves it by a refusal that is raised when the
@@ -2508,5 +2595,12 @@ fn refuse_assert_error_leaves(body: &mut [ir::Stmt], in_loop: bool) {
             | Stmt::Assume(_)
             | Stmt::TddMark(_) => {}
         }
+    }
+}
+
+/// Adds assumption `a` to the marks of a statement frame, once.
+fn mark_once(frame: Option<&mut Vec<al_builtins::assumptions::Assumption>>, a: al_builtins::assumptions::Assumption) {
+    if let Some(frame) = frame.filter(|f| !f.contains(&a)) {
+        frame.push(a);
     }
 }

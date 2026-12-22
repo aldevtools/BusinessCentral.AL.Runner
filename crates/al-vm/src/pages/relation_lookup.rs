@@ -9,7 +9,7 @@ use super::*;
 impl Session {
     /// The closed state of the lookup page a relation opens, in lookup mode, of the kind `LookupKind::Relation`. What is pinned
     /// for that kind: the lookup list has no new-row line, Next from its last row answers false
-    /// (testpage/P133RelationLookups.al:271-284; `lookup_list`).
+    /// (corpus:"LT P133 Relation Lookups"/P133_Lookup_SeveralArms_FirstArmMatches, corpus:"LT P133 Relation Lookups"/P133_Lookup_SeveralArms_SecondArmMatches; `lookup_list`).
     pub(super) fn relation_lookup_page(page_object: usize) -> St {
         let related = Rc::new(RefCell::new(PageState::closed(page_object as u32)));
         related.borrow_mut().open_as_lookup(LookupKind::Relation);
@@ -17,9 +17,9 @@ impl Session {
     }
 
     /// A relation lookup onto a list page with OnFindRecord: the `Which` its open is asked is not pinned. `=>` is pinned for
-    /// `LookupMode(true)` on a page variable (pages/list-order/QgGoToKeyNextCall.al:629) and for the static Page.RunModal
-    /// (pages/run-modal/StaticRunModalFindRecordLookup.al), `=><` for a page that is no lookup
-    /// (pages/extensions/PCCurrRecordReads.al FindList_OnFindRecordAndOnNextRecord); the one corpus file with a relation lookup
+    /// `LookupMode(true)` on a page variable (corpus:"LT QG GoToKey Next Call"/Nav_LookupHandler_GoToKey_ThenOK) and for the static Page.RunModal
+    /// (corpus:"LT SRF Tests"), `=><` for a page that is no lookup
+    /// (corpus:"PC Reads Probe" FindList_OnFindRecordAndOnNextRecord); the one corpus file with a relation lookup
     /// next to OnFindRecord (testpage/AnTestPageTests.al:444) logs no trigger. A page that does `Rec.Find(Which)` on a filtered
     /// view finds another row with one than with the other, so the lookup is refused before the page opens.
     fn refuse_relation_lookup_onto_find_list(&self, related: &St) -> Result<(), Signal> {
@@ -34,9 +34,9 @@ impl Session {
     /// The arm of the relation of `field` (the source field of control `idx`) that applies to the page's row, for
     /// `TestField.Lookup`: `if (Kind = const(1)) A else if (Kind = const(2)) B` opens the lookup page of the table whose
     /// condition holds for the row as the page shows it, also after a SetValue on the condition field
-    /// (testpage/P133RelationLookups.al:262-296 first and second arm, :318-338 the condition changed on the page, :340-356
+    /// (corpus:"LT P133 Relation Lookups"/P133_Lookup_SeveralArms_FirstArmMatches, corpus:"LT P133 Relation Lookups"/P133_Lookup_SeveralArms_SecondArmMatches, corpus:"LT P133 Relation Lookups"/P133_Lookup_SeveralArms_NoArmMatches first and second arm, corpus:"LT P133 Relation Lookups"/P133_Lookup_SeveralArms_KindChangedOnThePage the condition changed on the page, corpus:"LT P133 Relation Lookups"/P133_Lookup_SeveralArms_CancelKeepsTheValue
     /// cancel; al-runner issue 7454). `None` when no arm applies: no page opens, no handler is needed and the value stays
-    /// (:298-316). Conditions other than `Field = const(x)` on a stored field are not pinned for a lookup and refused.
+    /// (corpus:"LT P133 Relation Lookups"/P133_Lookup_SeveralArms_NoArmMatches). Conditions other than `Field = const(x)` on a stored field are not pinned for a lookup and refused.
     pub(super) fn lookup_relation_arm(
         &mut self,
         st: &St,
@@ -50,7 +50,7 @@ impl Session {
                 "Lookup over a TableRelation whose condition names a member of an enum the file that set it does not name (not pinned)",
             );
         }
-        // One arm without a condition, as before (testpage/TestPageFieldRelationLookup_Tests.al:104).
+        // One arm without a condition, as before (corpus:"TRL Tests"/Lookup_TableRelationOnly_OpensTheRelatedTablesLookupPage).
         if let [arm] = field.relation_arms.as_slice() {
             if arm.conditions.is_empty() {
                 return Ok(Some(arm.clone()));
@@ -82,8 +82,8 @@ impl Session {
 
     /// `Lookup()` on a control with its own `TableRelation` (and no OnLookup): the lookup page opens modally and the pick
     /// writes the relation's field. The page is the control's `LookupPageId` (pages/controls/
-    /// P115Lookups.al:108-124 P115_Lookup_PageIdAndRelation_OK: the related table has none; a pick writes `Descr`, the
-    /// relation's field) or else the related table's `LookupPageId` (pages/run-modal/P113Lookups.al:253-270
+    /// corpus:"LT P115 Lookups"/P115_Lookup_PageIdAndRelation_OK: the related table has none; a pick writes `Descr`, the
+    /// relation's field) or else the related table's `LookupPageId` (corpus:"LT P113 Lookups"/P113_LK_LookupWithPageRelation
     /// P113_LK_LookupWithPageRelation). Not pinned, so refused: a where() or conditional relation, a control relation over
     /// a field with its own relation or OnLookup, two different pages, a table with only a DrillDownPageId or no page.
     pub(super) fn control_relation_lookup(
@@ -177,8 +177,8 @@ impl Session {
 
     /// The lookup page of a relation opens modally on a blank field and a confirmed pick is written back through the
     /// control: `pos` is the related field (`None`: the first primary key field). Pinned for a table field's relation
-    /// (testpage/TestPageFieldRelationLookup_Tests.al:104, :122, :142) and a control's own relation (P115Lookups.al:108-124,
-    /// P113Lookups.al:253-270).
+    /// (testpage/TestPageFieldRelationLookup_Tests.al:104, :122, :142) and a control's own relation (corpus:"LT P115 Lookups"/P115_Lookup_PageIdAndRelation_OK,
+    /// corpus:"LT P113 Lookups"/P113_LK_LookupWithPageRelation).
     pub(super) fn lookup_through_page(
         &mut self,
         st: &St,
@@ -196,8 +196,8 @@ impl Session {
         self.page_instance(&related)?;
         self.refuse_relation_lookup_onto_find_list(&related)?;
         // A field that holds a value: the lookup page opens on the related row that holds it, a value that is no row opens on the
-        // first row like a blank field (pages/run-modal/Y80LookupHoldsValue.al Y80_LK_Card_HoldsMiddle, _HoldsNoRow,
-        // _HoldsBlank, _HoldsLowerCase, _AltHoldsMiddle; P82Lookups.al:247 Lookup_TableRelation_Ok for the first row). Pinned for a
+        // first row like a blank field (corpus:"LT Y80 LK Tests" Y80_LK_Card_HoldsMiddle, _HoldsNoRow,
+        // _HoldsBlank, _HoldsLowerCase, _AltHoldsMiddle; corpus:"LT P82 Lookups"/Lookup_TableRelation_Ok for the first row). Pinned for a
         // related table of up to four rows; a larger table is refused (how much of it the page reads around the row is not pinned).
         let start = if holds_value {
             self.lookup_start_row(&related, &current, pos)?
@@ -225,7 +225,7 @@ impl Session {
         let value = picked.borrow().fields[pos].clone();
         st.borrow_mut().refresh.cancel();
         // The control's OnAfterLookup(Selected: RecordRef) runs with the picked row before the value is written, so Rec still holds
-        // the old value (pages/pages-xmlports-upload-members/P112Pages.al:P112_Lookup_BasePageField_OK `base afterLookup sel=B rec=[]`,
+        // the old value (corpus:"LT P112 Pg Tests"/P112_Lookup_BasePageField_OK `base afterLookup sel=B rec=[]`,
         // P112_Lookup_ExtensionField_OK, P112_Lookup_ViewMode).
         {
             let engine = self.engine();
@@ -254,19 +254,55 @@ impl Session {
     }
 }
 
-/// The tables of the workspace a control's own TableRelation names as `name` (its name or its id).
-pub(super) fn tables_named(engine: &Engine, name: &str) -> Vec<usize> {
-    (0..engine.program.objects.len())
-        .filter(|&i| {
+/// The table objects of the program by lower-case ASCII name and by id, built once per engine: a page open asks
+/// [`tables_named`] for every control and relation, so a scan of every object per ask grew with the program.
+#[derive(Default)]
+struct TableIndex {
+    by_name: std::collections::HashMap<String, Vec<usize>>,
+    by_id: std::collections::HashMap<u32, Vec<usize>>,
+}
+
+impl TableIndex {
+    fn of(engine: &Engine) -> TableIndex {
+        let mut index = TableIndex::default();
+        for i in 0..engine.program.objects.len() {
             let o = &engine.program.objects[i];
-            o.is_kind(al_ir::ObjKind::Table) && o.table.is_some() && named(o, name)
-        })
-        .collect()
+            if !(o.is_kind(al_ir::ObjKind::Table) && o.table.is_some()) {
+                continue;
+            }
+            index.by_name.entry(o.name.to_ascii_lowercase()).or_default().push(i);
+            if let Some(id) = o.id {
+                index.by_id.entry(id).or_default().push(i);
+            }
+        }
+        index
+    }
+}
+
+/// The tables of the workspace a control's own TableRelation names as `name` (its name or its id), in program order.
+pub(super) fn tables_named(engine: &Engine, name: &str) -> Vec<usize> {
+    let index = engine.derived(|| TableIndex::of(engine));
+    let mut found = index
+        .by_name
+        .get(&name.to_ascii_lowercase())
+        .cloned()
+        .unwrap_or_default();
+    // The id is read only from a name of digits written as the id is (no sign, no leading zero), as `named` does.
+    if name.starts_with(|c: char| c.is_ascii_digit()) {
+        let by_id = name.parse::<u32>().ok().filter(|id| id.to_string() == name);
+        if let Some(ids) = by_id.and_then(|id| index.by_id.get(&id)) {
+            found.extend(ids.iter().filter(|i| !found.contains(i)).copied().collect::<Vec<_>>());
+            found.sort_unstable();
+        }
+    }
+    found
 }
 
 /// Whether object `o` is the one a relation or a page property names as `n` (its name or its id).
 fn named(o: &al_ir::Object, n: &str) -> bool {
-    o.name.eq_ignore_ascii_case(n) || o.id.is_some_and(|i| i.to_string() == n)
+    // The id is written out only for a name of digits: this runs for every object of the workspace.
+    o.name.eq_ignore_ascii_case(n)
+        || n.starts_with(|c: char| c.is_ascii_digit()) && o.id.is_some_and(|i| i.to_string() == n)
 }
 
 /// A `TableRelation` of the plain shape `Table` or `Table.Field` (each name bare or in double quotes): the table and
@@ -298,5 +334,151 @@ pub(super) fn simple_relation(text: &str) -> Option<(String, Option<String>)> {
         [t] => Some((t.clone(), None)),
         [t, f] => Some((t.clone(), Some(f.clone()))),
         _ => None,
+    }
+}
+
+/// One condition of a `TableRelation`'s `where` part: the field, the kind of its value in lower case (`const`, `field`,
+/// `filter`) and the text inside the kind's parentheses, names without their double quotes.
+pub(super) type RelationCondition = (String, String, String);
+
+/// A `TableRelation` read into its plain part (table, field) and its `where` conditions.
+pub(super) type RelationShape = ((String, Option<String>), Vec<RelationCondition>);
+
+/// A `TableRelation` of the shape `Table`, `Table.Field` or either followed by `where(Field = kind(value), ...)`: the plain part
+/// as [`simple_relation`] reads it, and each condition. Any other shape (`if`, a `where` part that does not end the text) gives
+/// `None`.
+pub(super) fn relation_with_conditions(text: &str) -> Option<RelationShape> {
+    let Some(at) = top_level_where(text) else {
+        return Some((simple_relation(text)?, Vec::new()));
+    };
+    let head = simple_relation(&text[..at])?;
+    let inner = text[at + "where".len()..].trim().strip_prefix('(')?.strip_suffix(')')?;
+    let mut conditions = Vec::new();
+    for item in split_outside(inner, ',') {
+        let (field, condition) = item.split_once('=')?;
+        let condition = condition.trim();
+        let open = condition.find('(')?;
+        let value = condition[open..].strip_prefix('(')?.strip_suffix(')')?;
+        let unquote = |s: &str| s.trim().trim_matches('"').to_string();
+        conditions.push((
+            unquote(field),
+            condition[..open].trim().to_ascii_lowercase(),
+            unquote(value),
+        ));
+    }
+    Some((head, conditions))
+}
+
+/// A control's own literal TableRelation of the shape `Table.Field`, with or without a `where` part, as the gates of the
+/// page-with-code shape read it: the one table of the workspace it names, the position of the field in that table, and the
+/// conditions. `None` for another shape, a name that is not exactly one table, or a field that table does not have.
+pub(super) fn control_relation_target(
+    engine: &Engine,
+    control: &ir::Control,
+) -> Option<(Arc<al_data::TableDef>, usize, Vec<RelationCondition>)> {
+    let Some(ir::PropVal::Lit(text)) = control.prop("tablerelation") else {
+        return None;
+    };
+    let ((name, Some(target)), conditions) = relation_with_conditions(text)? else {
+        return None;
+    };
+    let related = match tables_named(engine, &name).as_slice() {
+        [t] => engine.tables[*t].clone()?,
+        _ => return None,
+    };
+    let field = related
+        .fields
+        .iter()
+        .position(|d| d.name.eq_ignore_ascii_case(&target))?;
+    Some((related, field, conditions))
+}
+
+/// The byte position of the word `where` outside double quotes and parentheses, after a space and before a `(`.
+fn top_level_where(text: &str) -> Option<usize> {
+    let (mut quoted, mut depth) = (false, 0i32);
+    for (i, c) in text.char_indices() {
+        match c {
+            '"' => quoted = !quoted,
+            '(' if !quoted => depth += 1,
+            ')' if !quoted => depth -= 1,
+            _ if quoted || depth != 0 => {}
+            _ if text.get(i..i + 5).is_some_and(|w| w.eq_ignore_ascii_case("where")) => {
+                let before = text[..i].chars().next_back().is_some_and(char::is_whitespace);
+                if before && text[i + 5..].trim_start().starts_with('(') {
+                    return Some(i);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// `text` split at each `sep` outside double quotes, single quotes and parentheses.
+fn split_outside(text: &str, sep: char) -> Vec<&str> {
+    let (mut out, mut start, mut depth, mut quote) = (Vec::new(), 0, 0i32, None);
+    for (i, c) in text.char_indices() {
+        match (quote, c) {
+            (Some(q), c) if c == q => quote = None,
+            (Some(_), _) => {}
+            (None, '"' | '\'') => quote = Some(c),
+            (None, '(') => depth += 1,
+            (None, ')') => depth -= 1,
+            (None, c) if c == sep && depth == 0 => {
+                out.push(&text[start..i]);
+                start = i + c.len_utf8();
+            }
+            _ => {}
+        }
+    }
+    out.push(&text[start..]);
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SRC: &str = r#"
+table 50100 Cust { fields { field(1; Id; Integer) { } } }
+table 50101 "50100" { fields { field(1; Id; Integer) { } } }
+table 50102 "Ünï" { fields { field(1; Id; Integer) { } } }
+page 50104 "Cust" { SourceTable = Cust; }
+codeunit 50105 "50100" { }
+"#;
+
+    /// What `tables_named` answered before the index: a scan of every object, each tested with `named`.
+    fn scan(engine: &Engine, name: &str) -> Vec<usize> {
+        (0..engine.program.objects.len())
+            .filter(|&i| {
+                let o = &engine.program.objects[i];
+                o.is_kind(al_ir::ObjKind::Table) && o.table.is_some() && named(o, name)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_index_answers_what_the_scan_answered() {
+        let l = al_testkit::compile(SRC);
+        let engine = Engine::new(l.program.clone(), al_testkit::blocked(&l));
+        for name in [
+            "Cust",
+            "CUST",
+            "cust",
+            "50100",
+            "50101",
+            "050100",
+            "+50100",
+            "5010",
+            "99999999999",
+            "Ünï",
+            "ünï",
+            "ÜNÏ",
+            "Missing",
+            "",
+        ] {
+            assert_eq!(tables_named(&engine, name), scan(&engine, name), "{name:?}");
+        }
+        assert!(tables_named(&engine, "Cust").len() == 1 && tables_named(&engine, "50100").len() == 2);
     }
 }

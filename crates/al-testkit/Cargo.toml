@@ -12,6 +12,7 @@ al-sema.workspace = true
 al-vm.workspace = true
 al-builtins.workspace = true
 al-ir.workspace = true
+al-version.workspace = true
 al-testrun = { workspace = true, optional = true }
 
 [features]

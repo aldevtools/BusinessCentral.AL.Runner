@@ -1,6 +1,7 @@
 // Neighbors of ListNewLineExtraCode.al (al-runner issues 8712 and 8713): code just past what its cells measure, on a page like
 // the probe's (no page triggers, AutoSplitKey, opened by Page.RunModal on one group). Each test holds Business Central's
-// answer, measured on a local BC 29.1 container (3 runs of 3).
+// answer, measured on a local BC 29.1 container (3 runs of 3), but the two `_Refused` tests (al-runner issue 8812), which
+// the runner refuses and BC has not measured.
 table 97400 "LT NN Line"
 {
     DataClassification = CustomerContent;
@@ -151,6 +152,17 @@ page 97403 "LT NN Lines"
                                     Rec.Note := 'X';
                                     Rec.Modify();
                                     CurrPage.Update(false);
+                                end;
+                            11:
+                                begin
+                                    StampRow(Rec."Group Code", Rec."Entry No.");
+                                    CurrPage.SaveRecord();
+                                    CurrPage.Update(false);
+                                end;
+                            12:
+                                begin
+                                    StampRow(Rec."Group Code", Rec."Entry No.");
+                                    CurrPage.Update(true);
                                 end;
                         end;
                     end;
@@ -370,6 +382,37 @@ codeunit 97407 "LT NN Tests"
         Initialize();
         RunMode(10);
         Check('shown and rows', 'A/X/|A/X/V|A/X/V;', ShownAfterName + '|' + ShownAfterValue + '|' + Rows());
+    end;
+
+    // The row rewritten through another record before the save (the cell ListNewLineExtraCode.al:443), but under
+    // TestPage.OpenEdit with a filter of the test: not measured, refused. The expected values are the cell's (not measured).
+    [Test]
+    procedure NewLine_RewrittenBeforeSaveRecord_OpenEdit_Refused()
+    var
+        Mode: Codeunit "LT NN Mode";
+        Lines: TestPage "LT NN Lines";
+    begin
+        Initialize();
+        Mode.Set(11);
+        Lines.OpenEdit();
+        Lines.Filter.SetFilter("Group Code", 'G1');
+        Lines.New();
+        Lines.Name.SetValue('A');
+        Check('shown after the Name SetValue', 'A//', Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Value.Value());
+        Lines.Close();
+        Mode.Set(0);
+        Check('rows', 'A//;', Rows());
+    end;
+
+    // The row rewritten through another record, then CurrPage.Update(true) with no SaveRecord: not measured, refused. The
+    // expected values are those of the cell with SaveRecord (ListNewLineExtraCode.al:443; not measured).
+    [Test]
+    [HandlerFunctions('LinesHandler')]
+    procedure NewLine_RewrittenThenUpdateTrue_Refused()
+    begin
+        Initialize();
+        RunMode(12);
+        Check('shown and rows', 'A//|A//V|A//V;', ShownAfterName + '|' + ShownAfterValue + '|' + Rows());
     end;
 
     // The probe's field set before the save, on a page with OnAfterGetRecord.

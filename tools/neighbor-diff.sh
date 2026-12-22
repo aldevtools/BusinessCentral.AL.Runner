@@ -9,6 +9,7 @@
 #                                              that a change of a binary input adds one
 #   tools/neighbor-diff.sh [OPTIONS] --plan    only the rule and the list of apps (no build, no run)
 #   tools/neighbor-diff.sh [OPTIONS] --stale-mode APP...  "note" or "strict" per app: how its stale entries count
+#   tools/neighbor-diff.sh [OPTIONS] --main-sidecar  "own" or "shared": whether the main run builds its own sidecar
 #   tools/neighbor-diff.sh [OPTIONS] --same-inputs  the main commits, newest first from BASE, whose binary is BASE's
 #
 #   --bc-version N   a BC major to run on, repeatable (default 29); the build is the one oracle/oracle.toml pins
@@ -17,6 +18,9 @@
 # The head binary is built from the working tree. The main binary of BASE comes from the cache
 # (<cache>/main-bin/<commit>), else from the CI artifact `al-runner-main-<commit>` of BASE or of an older main commit
 # with the same binary inputs (tools/binary-inputs.txt), else it is built (one build at a time, under a lock).
+# Each binary runs with its own .NET sidecar: ALRT_DOTNET_SIDECAR (a sidecar built from the working tree, as CI sets it)
+# serves the head run, and the main run too when tools/dotnet-sidecar equals BASE's; otherwise the main run gets no
+# ALRT_DOTNET_SIDECAR and builds the sidecar sources built into it (once per source hash, in the sidecar cache).
 # Exit 0: every difference has an entry. 1: a difference has none, an entry is stale or malformed, the rule fails, or
 # the runs are not compared (a resource limit, no test ran, or nothing passed). 2: the tool could not finish.
 set -uo pipefail
@@ -37,7 +41,8 @@ while [ $# -gt 0 ]; do
     --plan) mode=plan; shift ;;
     --same-inputs) mode=same; shift ;;
     --stale-mode) mode=stale; shift ;;
-    -h | --help) sed -n '2,20p' "$0"; exit 0 ;;
+    --main-sidecar) mode=sidecar; shift ;;
+    -h | --help) sed -n '2,25p' "$0"; exit 0 ;;
     -*) echo "neighbor-diff: unknown option $1" >&2; exit 2 ;;
     *) apps+=("$(cd "$1" && pwd -P)") || exit 2; shift ;;
   esac
@@ -61,6 +66,12 @@ cap() {
     "$@"
   fi
 }
+
+# The cap of one neighbor app run. The first run on a binary that depends on the Base Application builds the compile
+# cache of the dependency layers cold, which peaks at 2.9 to 3.3 GB resident (measured, issue 10692); a 3 GB scope stops
+# that run at 7/8 of the cap. Every later run reads the cache and holds about 0.45 GB, so the cap is only room for the cold
+# build. A ceiling on one run, not a ratchet.
+app_run_cap=6G
 
 # The rule (tests/neighbors/README.md): a change of a binary input, other than a pure rename, comes with a changed
 # folder tests/neighbors/<topic>/ that holds an app (app.json) or a none.txt with the reason. Sets `apps`.
@@ -100,6 +111,7 @@ plan() {
 }
 
 # The al-runner of the working tree, copied to $1 so a later main build in the same target folder cannot replace it.
+# The CI job `neighbors` runs the same build in its own step first (same flags, `-q` aside; ci_neighbors.rs pins it).
 build_head() {
   (cd "$root" && cap 6G env CARGO_BUILD_JOBS="$jobs" "${CARGO:-cargo}" build --release -q -p alrunner-cli) >&2 || return 2
   cp "${CARGO_TARGET_DIR:-$root/target}/release/al-runner" "$1"
@@ -167,18 +179,33 @@ pinned_build() {
     maj == m && /^bc_build = / { gsub(/"/, "", $3); print $3; exit }' "$root/oracle/oracle.toml"
 }
 
-# A folder the pull request does not change already has its change on main: its stale entries are a note. Anything else
-# is strict: the app is outside the repository (physical path), or a git command fails or prints a change.
+# Prints 'own' when the working tree's tools/dotnet-sidecar differs from BASE's (the main run then must not take the
+# sidecar ALRT_DOTNET_SIDECAR names), else 'shared'. A failing git command counts as a difference.
+main_sidecar() {
+  local d=tools/dotnet-sidecar
+  git diff --quiet "$base" -- "$d" 2> /dev/null && [ -z "$(git ls-files --others --exclude-standard -- "$d")" ] &&
+    echo shared || echo own
+}
+
+# A folder the pull request does not change already has its change on main: its stale entries are a note. So has a
+# folder whose only change is its differences.tsv rewritten in citation tokens only (a corpus bump renames a cited
+# codeunit; tools/citations_only.py). Anything else is strict: the app is outside the repository (physical path), or a
+# git command fails or prints another change.
 stale_mode() {
   local rel changed
   case "$1" in "$root"/*) rel="${1#"$root"/}" ;; *) echo strict; return ;; esac
   changed="$(git diff --name-only "$base" -- "$rel")" || { echo strict; return; }
-  [ -z "$changed" ] || { echo strict; return; }
+  if [ -n "$changed" ]; then
+    [ "$changed" = "$rel/differences.tsv" ] &&
+      git diff -U0 --no-color "$base" -- "$rel/differences.tsv" | python3 "$here/citations_only.py" ||
+      { echo strict; return; }
+  fi
   changed="$(git ls-files --others --exclude-standard -- "$rel")" || { echo strict; return; }
   [ -z "$changed" ] && echo note || echo strict
 }
 
 [ "$mode" = same ] && { same_inputs; exit 0; }
+[ "$mode" = sidecar ] && { main_sidecar; exit 0; }
 if [ "$mode" = stale ]; then
   for app in "${apps[@]}"; do stale_mode "$app"; done
   exit 0
@@ -191,9 +218,16 @@ fi
 [ ${#apps[@]} -gt 0 ] || exit $status
 out="${NEIGHBOR_DIFF_OUT:-$cache/neighbor-diff/$(git rev-parse --short HEAD)}"
 mkdir -p "$out"
+# Absolute: each run changes into its own folder, so a relative $out would no longer name this one.
+out="$(cd "$out" && pwd -P)"
 head_bin="$out/al-runner-head"
 build_head "$head_bin" || { echo "neighbor-diff: the head build failed" >&2; exit 2; }
 main_bin="$(main_binary)" || { echo "neighbor-diff: no main binary for $base" >&2; exit 2; }
+main_env=()
+if [ "$(main_sidecar)" = own ] && [ -n "${ALRT_DOTNET_SIDECAR:-}" ]; then
+  echo "main run: tools/dotnet-sidecar differs from ${base:0:9}; the main binary builds its own sidecar" >&2
+  main_env=(-u ALRT_DOTNET_SIDECAR)
+fi
 for app in "${apps[@]}"; do
   name="$(basename "$app")"
   entries="$app/differences.tsv"
@@ -216,15 +250,23 @@ for app in "${apps[@]}"; do
   for v in "${versions[@]}"; do
     build="$(pinned_build "$v")"
     for side in main head; do
-      bin="$main_bin"
-      [ $side = head ] && bin="$head_bin"
-      rm -f "$out/$name-$v.$side.xml"
-      cap 3G timeout 900 "$bin" test "$run_app" "${dep_args[@]}" "${flag_args[@]}" --bc-version "${build:-$v}" --seed 1 --junit "$out/$name-$v.$side.xml" \
-        > "$out/$name-$v.$side.log" 2>&1
+      bin="$main_bin" side_env=("${main_env[@]}")
+      [ $side = head ] && bin="$head_bin" side_env=()
+      rm -f "$out/$name-$v.$side.xml" "$out/$name-$v.$side.json"
+      # Each run starts in a fresh copy of the app folder: a relative path in flags.txt (such as --files-dir) resolves
+      # against the app, wherever the script runs from, and files a run writes there touch neither the repo nor the other run.
+      cwd="$out/$name-$v.$side.cwd"
+      rm -rf "$cwd" && cp -r "$app" "$cwd" || exit 2
+      (cd "$cwd" && cap "$app_run_cap" env "${side_env[@]}" timeout 900 "$bin" test "$run_app" "${dep_args[@]}" "${flag_args[@]}" --bc-version "${build:-$v}" \
+        --seed 1 --junit "$out/$name-$v.$side.xml" --output-json="$out/$name-$v.$side.json") > "$out/$name-$v.$side.log" 2>&1
       [ -s "$out/$name-$v.$side.xml" ] || { echo "neighbor-diff: no JUnit file, see $out/$name-$v.$side.log" >&2; exit 2; }
     done
     note=()
     [ "$(stale_mode "$app")" = note ] && note=(--stale-note)
+    # The --output-json documents tell a test the test runner skipped (`status: skipped`, a SKIPPED entry) from a
+    # refusal; JUnit writes `<skipped>` for both.
+    [ -s "$out/$name-$v.main.json" ] && [ -s "$out/$name-$v.head.json" ] &&
+      note+=(--json "$out/$name-$v.main.json" "$out/$name-$v.head.json")
     python3 "$here/compare_junit.py" "${note[@]}" --entries "$entries" --build "${build:-$v}" --title "$name, BC ${build:-$v}" \
       "$out/$name-$v.main.xml" "$out/$name-$v.head.xml" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
     [ "${PIPESTATUS[0]}" -eq 0 ] || status=1

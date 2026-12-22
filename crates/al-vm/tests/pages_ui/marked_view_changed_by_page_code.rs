@@ -1,9 +1,9 @@
 //! After a marking OnDrillDown with `CurrPage.Update(false)` on a Worksheet with a ListPart, GoToRecord follows the marked view
 //! that the page code later changes and refreshes with `CurrPage.Update(false)`:
 //! - an action that turns MarkedOnly off and clears the marks: GoToRecord finds an unmarked row again (al-runner issue 6289;
-//!   corpus writer Y1, branch al-runtime-rs-staging-y1, pages/Y1ClearMarkedOnly.al:362, :390, :418, :446);
+//!   corpus writer Y1, branch al-runtime-rs-staging-y1, corpus:"LT Y1 Clear Marked Tests"/Y1_Clear_NameKeyWithPartAndTriggers, corpus:"LT Y1 Clear Marked Tests"/Y1_Clear_NameKeyWithPartAndTriggers_Row4, corpus:"LT Y1 Clear Marked Tests"/Y1_Clear_PrimaryKeyWithPartAndTriggers, corpus:"LT Y1 Clear Marked Tests"/Y1_Clear_NameKeyWithPartNoTriggers);
 //! - OnAfterGetCurrRecord that marks again after code outside the page cleared a row's flag: GoToRecord of that row is false
-//!   (al-runner issue 6288; testpage/Y1ExternalReapplyMarks.al:207, :238, :262).
+//!   (al-runner issue 6288; corpus:"LT Y1 Reapply Tests"/Y1_Reapply_FirstAfterExternalRefresh, corpus:"LT Y1 Reapply Tests"/Y1_Reapply_FirstWithoutRefresh, corpus:"LT Y1 Reapply Tests"/Y1_Reapply_GoToRecordAfterRefreshWithoutFirst).
 //!
 //! The fixtures are the corpus files with a local "Probe Observer" whose Verify raises the observations as the error text.
 

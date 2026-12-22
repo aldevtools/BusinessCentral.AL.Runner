@@ -1,5 +1,5 @@
 //! The `xml` prefix is bound without a declaration: an attribute under it is written back as it was read
-//! (xml/XmlDocReadWrite.al:259-265 ReadFrom_Whitespace_TextNode `xmlspace`).
+//! (corpus:"LT XmT Doc ReadWrite"/ReadFrom_Whitespace_TextNode ReadFrom_Whitespace_TextNode `xmlspace`).
 
 use al_testkit::text;
 
@@ -18,7 +18,7 @@ fn an_xml_prefixed_attribute_is_written_without_a_declaration() {
     );
 }
 
-// Once the earlier test of its codeunit runs, xml/XmlDocReadWrite.al:409-430 WriteTo_OutStream_RoundTrip runs too: a line end
+// Once the earlier test of its codeunit runs, corpus:"LT XmT Doc ReadWrite"/WriteTo_OutStream_RoundTrip WriteTo_OutStream_RoundTrip runs too: a line end
 // read right after the document's own declaration is written on a line of its own.
 #[test]
 fn a_line_end_after_a_read_declaration_is_written_on_its_own_line() {

@@ -1,7 +1,7 @@
 //! `Report.DefaultLayout(Number)`: the kind the report names with `DefaultLayout` or with the layout `DefaultRenderingLayout`
 //! picks, else RDLC; a processing-only report that names none is `None`
-//! (corpus metadata/platform-tables/ReportMetadata.al:272 P175_DefaultLayout_PerReport,
-//! reports/runtime/YReportPropsTests.al ExcelLayoutMultipleDataSheets_*, YReportExt.al:152: a Word or RDLC layout
+//! (corpus:"LT P175 Report Metadata"/P175_DefaultLayout_PerReport P175_DefaultLayout_PerReport,
+//! corpus:"LT Y Report Props Tests" ExcelLayoutMultipleDataSheets_*, corpus:"LT Y Report Ext Tests"/Facts: a Word or RDLC layout
 //! property alone leaves RDLC). Anything else is refused.
 
 use al_sema::workspace::AppSource;

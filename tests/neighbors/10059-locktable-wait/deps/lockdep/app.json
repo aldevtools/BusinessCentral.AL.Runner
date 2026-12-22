@@ -1,0 +1,3 @@
+{ "id": "6d2e8a41-3c7b-4f19-9a05-100590000002", "name": "Neighbors LockTable Wait Dependency", "publisher": "al-runner neighbors",
+  "version": "1.0.0.0", "platform": "27.0.0.0", "runtime": "16.0", "target": "Cloud",
+  "idRanges": [ { "from": 50580, "to": 50589 } ], "dependencies": [] }

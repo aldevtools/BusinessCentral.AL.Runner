@@ -2,7 +2,7 @@
 //!
 //! A whole text read of the Html placeholder of a Word layout report gives a text that holds only the mark of rendered content
 //! (`al_builtins::rendered_text`). It may move (table A3) and is known not to be `''`; every other use refuses (A3b). No corpus
-//! case reaches it (the corpus's Html read, AMReportOutputTests.al WordLayout_SaveAsHtml, reads characters and stays refused), so
+//! case reaches it (the corpus's Html read, corpus:"LT AM Report Output Tests" WordLayout_SaveAsHtml, reads characters and stays refused), so
 //! these tests cover the allow-list, the refusals and the loss modes of A8.
 
 use al_builtins::assumptions::{self, Assumption};
@@ -404,7 +404,7 @@ fn rendered_text_every_other_read_of_the_html_refuses() {
     refused("ReadCountUsed", "return value used");
     refused("ReadAfterAWriteOverIt", "after AL wrote over it");
     // The statement form of a save with no dataset row raises ReportResultEmpty before the read (corpus pull request 1371,
-    // reports/html-email-body/RxLayoutSelectionTests.al:915 NoRow_WordLayout_Html `statement err|code`); it refused before
+    // corpus:"RX Layout Selection Tests"/NoRow_WordLayout_Html NoRow_WordLayout_Html `statement err|code`); it refused before
     // that was measured.
     match run("ReadWithNoRows") {
         Err(Signal::Error(e)) => assert_eq!(e.code.as_str(), "ReportResultEmpty"),

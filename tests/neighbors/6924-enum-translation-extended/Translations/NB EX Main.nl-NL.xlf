@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file datatype="xml" source-language="en-US" target-language="nl-NL" original="NB EX Main">
+    <body>
+      <group id="body">
+        <trans-unit id="EnumExtension 4019728909 - EnumValue 2366151597 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>AExtra NL</target>
+          <note from="Xliff Generator" annotates="general" priority="3">EnumExtension NB EX A Main - EnumValue AExtra - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="EnumExtension 652802379 - EnumValue 2461757428 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>CMain NL</target>
+          <note from="Xliff Generator" annotates="general" priority="3">EnumExtension NB EX C Main - EnumValue CMain - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="EnumExtension 1266212408 - EnumValue 1009090040 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>FExtra NL</target>
+          <note from="Xliff Generator" annotates="general" priority="3">EnumExtension NB EX F Main - EnumValue FExtra - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Enum 1455218053 - EnumValue 253238575 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Concept SA NL</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Enum NB EX SA - EnumValue Draft - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="EnumExtension 4185243382 - EnumValue 1873146758 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Extra SA ExtNL</target>
+          <note from="Xliff Generator" annotates="general" priority="3">EnumExtension NB EX SA Ext - EnumValue Extra - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Enum 1455218053 - EnumValue 3117591400 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Merged SA EnumNL</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Enum NB EX SA - EnumValue Merged - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="EnumExtension 4185243382 - EnumValue 1562294763 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Both SA ExtNL</target>
+          <note from="Xliff Generator" annotates="general" priority="3">EnumExtension NB EX SA Ext - EnumValue Both - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Enum 1455218053 - EnumValue 1562294763 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Both SA EnumNL</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Enum NB EX SA - EnumValue Both - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="EnumExtension 3545888619 - EnumValue 1873146758 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Extra SB ExtNL</target>
+          <note from="Xliff Generator" annotates="general" priority="3">EnumExtension NB EX SB Ext - EnumValue Extra - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Enum 179824819 - EnumValue 3117591400 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Merged SC EnumNL</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Enum NB EX SC - EnumValue Merged - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="EnumExtension 1426434372 - EnumValue 1873146758 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Extra SC ExtNL</target>
+          <note from="Xliff Generator" annotates="general" priority="3">EnumExtension NB EX SC Ext - EnumValue Extra - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="EnumExtension 1012785017 - EnumValue 1873146758 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Extra SD ExtNL</target>
+          <note from="Xliff Generator" annotates="general" priority="3">EnumExtension NB EX SD Ext - EnumValue Extra - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Enum 3199398881 - EnumValue 253238575 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Draft SE NL</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Enum NB EX SE - EnumValue Draft - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Enum 3199398881 - EnumValue 3592160600 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>One SE EnumNL</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Enum NB EX SE - EnumValue One - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Enum 3199398881 - EnumValue 229761720 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>Two SE EnumNL</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Enum NB EX SE - EnumValue Two - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="EnumExtension 232063185 - EnumValue 3906422522 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>MMain NL</target>
+          <note from="Xliff Generator" annotates="general" priority="3">EnumExtension NB EX M Main - EnumValue MMain - Property Caption</note>
+        </trans-unit>
+
+      </group>
+    </body>
+  </file>
+</xliff>

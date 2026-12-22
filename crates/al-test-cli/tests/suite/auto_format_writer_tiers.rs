@@ -1,10 +1,10 @@
 //! A subscriber of AutoFormatTranslate outside Microsoft's apps that writes its result, inside a test run (al-runner issue 8011,
 //! review of PR 8015). What the test can see decides (`Unraised::seen_by`):
-//! - a writer the test can see refuses, except the two cells events/platform-triggers/PtObserve.al:482-497 and :558-570 measure
+//! - a writer the test can see refuses, except the two cells corpus:"LT W Pt Observe"/TestPage_List, corpus:"LT W Pt Observe"/TestPage_CardCue measure
 //!   (a List opened with OpenView, control type 1, and a Card opened with OpenEdit, control type 2; blank expression, Value read);
 //! - a writer the test cannot see that logs to no SingleInstance codeunit refuses (the reporter's shape);
 //! - a writer the test cannot see that holds a SingleInstance codeunit runs as on main (the shape of the corpus fixture
-//!   events/platform-triggers/PtFixtures.al:148-158; a known hole until the event is raised).
+//!   corpus:"LT W Pt Subs"/AutoFormatTranslate; a known hole until the event is raised).
 
 use al_testkit::outcomes_in;
 use al_testrun::Outcome;

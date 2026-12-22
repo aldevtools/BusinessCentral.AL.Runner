@@ -13,12 +13,22 @@ pub const NO_SOURCE_FILE: &str = "no source file for this app";
 /// A statement of a dependency app that no selected test reaches: it is not compiled (ADR-013 decision 6), so it cannot
 /// stop.
 pub const NOT_REACHED: &str = "the selected tests do not reach this statement";
+/// The breakpoint properties the adapter does not build yet (al-runner issue 10246; `initialize` says so): the DAP
+/// field and the reason its breakpoint is not verified. An empty text is no property (a client sends it when the user
+/// clears one).
+pub const UNSUPPORTED: [(&str, &str); 3] = [
+    ("condition", "conditional breakpoints are not supported yet"),
+    ("hitCondition", "hit counts are not supported yet"),
+    ("logMessage", "log points are not supported yet"),
+];
 
 /// A breakpoint the client asked for: line and column, 1-based.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Request {
     pub line: u32,
     pub column: Option<u32>,
+    /// A property it carries that is not built ([`UNSUPPORTED`]): it is answered unverified with this reason.
+    pub unsupported: Option<&'static str>,
 }
 
 /// The answer to one [`Request`].
@@ -489,9 +499,21 @@ mod tests {
         let r = ix.resolve(
             &file(&dir),
             &[
-                Request { line: 7, column: None },
-                Request { line: 8, column: None },
-                Request { line: 9, column: None },
+                Request {
+                    line: 7,
+                    column: None,
+                    unsupported: None,
+                },
+                Request {
+                    line: 8,
+                    column: None,
+                    unsupported: None,
+                },
+                Request {
+                    line: 9,
+                    column: None,
+                    unsupported: None,
+                },
             ],
         );
         assert!(
@@ -509,15 +531,23 @@ mod tests {
     #[test]
     fn a_column_narrows_to_the_statement_that_starts_or_holds_it() {
         let (dir, ix) = index();
-        let both = ix.resolve(&file(&dir), &[Request { line: 7, column: None }])[0]
-            .targets
-            .clone();
+        let both = ix.resolve(
+            &file(&dir),
+            &[Request {
+                line: 7,
+                column: None,
+                unsupported: None,
+            }],
+        )[0]
+        .targets
+        .clone();
         let at = |c| {
             ix.resolve(
                 &file(&dir),
                 &[Request {
                     line: 7,
                     column: Some(c),
+                    unsupported: None,
                 }],
             )
             .remove(0)
@@ -535,7 +565,14 @@ mod tests {
     fn a_file_that_is_not_part_of_the_app_is_not_verified() {
         let (dir, ix) = index();
         let other = dir.path().join("Other.al").to_string_lossy().into_owned();
-        let r = ix.resolve(&other, &[Request { line: 7, column: None }]);
+        let r = ix.resolve(
+            &other,
+            &[Request {
+                line: 7,
+                column: None,
+                unsupported: None,
+            }],
+        );
         assert_eq!((r[0].verified, r[0].message.as_deref()), (false, Some(NO_STATEMENT)));
     }
 

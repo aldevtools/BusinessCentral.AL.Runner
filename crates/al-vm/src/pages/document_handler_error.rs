@@ -1,11 +1,11 @@
 //! A Document page with hidden parts run by the static `Page.RunModal` with a record, whose ModalPageHandler raised an error
-//! or whose close by OK, Cancel or the platform failed (al-runner issue 7473; corpus pages/close-errors/CemDocumentTests.al,
+//! or whose close by OK, Cancel or the platform failed (al-runner issue 7473; corpus:"CEM Document Tests",
 //! codeunit 99523, page CEM Doc of CemFixtures.al). Pinned only for the exact shape of that page and of the handler's calls
 //! (`document_close_pinned`); every other page keeps the closes it had (`modal_handler_error.rs` refuses a page with an unsaved
 //! row or a hidden part).
 //!
 //! The pinned Document with hidden parts run by the static `Page.RunModal` (al-runner issue 7473,
-//! pages/close-errors/CemDocumentTests.al): the close after its handler raised an error, an
+//! corpus:"CEM Document Tests"): the close after its handler raised an error, an
 //! OnClosePage error at a close by an action or the platform, and a ListPart line the table refused
 //! at the platform's close. A handler that caught an error first closes the page as one that caught
 //! none (assumption `page-handler-caught-error-close`). Entry points: `document_close_pinned`,
@@ -17,7 +17,7 @@ use super::relation_lookup_close::closing_error;
 use super::*;
 use al_builtins::page_op::PageMethod;
 
-/// The kinds of a part of CEM Doc (CemFixtures.al:383-410), in its order: the content ListPart linked to the row, the
+/// The kinds of a part of CEM Doc (corpus:page:"CEM Doc"/OnModifyRecord), in its order: the content ListPart linked to the row, the
 /// CardPart factbox linked to it, the same hidden by `Visible = false`, the same unlinked and shown by a page variable.
 #[derive(PartialEq)]
 enum CemPart {
@@ -28,10 +28,10 @@ enum CemPart {
 }
 
 impl Session {
-    /// Whether `st` is page CEM Doc of the pins, run as they run it, every fact required (CemFixtures.al:348-424,
-    /// CemDocumentTests.al:168-924, al-runner PR 7816 review, round 3):
+    /// Whether `st` is page CEM Doc of the pins, run as they run it, every fact required (corpus:page:"CEM Doc",
+    /// corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerError_NoError, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerTableRefusesReturns_NoError, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerTableRefusesOk_NoError, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerLineRefusesReturns_NoError, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerLineRefusesOk_NoError, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerReturns_QueryCloseError, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerOk_QueryCloseError, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerCancel_QueryCloseError, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerEditReturns_QueryCloseError, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerEditOk_QueryCloseError, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerError_QueryCloseError, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerTableRefusesReturns_QueryCloseError, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerTableRefusesOk_QueryCloseError, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerLineRefusesReturns_QueryCloseError, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerLineRefusesOk_QueryCloseError, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerReturns_ClosePageError, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerOk_ClosePageError, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerCancel_ClosePageError, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerEditReturns_ClosePageError, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerEditOk_ClosePageError, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerError_ClosePageError, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerTableRefusesReturns_ClosePageError, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerTableRefusesOk_ClosePageError, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerLineRefusesReturns_ClosePageError, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerLineRefusesOk_ClosePageError, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerEditReturns_PageModifyRecordError, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerEditOk_PageModifyRecordError, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerTableRefusesReturns_PageModifyRecordError, corpus:"CEM Document Tests"/CemDocModal, al-runner PR 7816 review, round 3):
     /// - a top-level Document of a stored table, run modally in lookup mode by the static `Page.RunModal`
-    ///   (CemDocumentTests.al:177); no page property but PageType, SourceTable, ApplicationArea, UsageCategory and Caption;
+    ///   (corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerError_NoError); no page property but PageType, SourceTable, ApplicationArea, UsageCategory and Caption;
     /// - its own triggers exactly OnModifyRecord (a procedure of a codeunit variable, then `exit(true)`), OnQueryClosePage
     ///   (`exit` of a procedure of a codeunit variable) and OnClosePage (a procedure of a codeunit variable); what those
     ///   procedures do is checked where it shows: an error code the pins do not show, a veto or an unhandled dialog of OnClosePage is
@@ -85,7 +85,7 @@ impl Session {
             && part_tables.iter().all(|&t| t == table || Some(t) == line_table))
     }
 
-    /// The page code of CEM Doc (CemFixtures.al:412-423): its own triggers, their bodies, no extension and no subscriber.
+    /// The page code of CEM Doc (corpus:page:"CEM Doc"/OnModifyRecord, corpus:page:"CEM Doc"/OnQueryClosePage, corpus:page:"CEM Doc"/OnClosePage): its own triggers, their bodies, no extension and no subscriber.
     fn cem_doc_triggers(engine: &Engine, object: usize) -> bool {
         let program = &engine.program;
         let page = program.objects[object].page.as_ref().expect("a page");
@@ -105,7 +105,7 @@ impl Session {
                 .all(|(k, _)| pinned_shape::PLAIN_PROPERTIES.contains(&k.to_ascii_lowercase().as_str()))
     }
 
-    /// The controls of CEM Doc (CemFixtures.al:356-410, see `document_close_pinned`): the control index of the field with
+    /// The controls of CEM Doc (corpus:page:"CEM Doc"/OnModifyRecord, see `document_close_pinned`): the control index of the field with
     /// the OnValidate, and the control index and page object of the ListPart. `None` for any other page.
     fn cem_doc_controls(&self, engine: &Engine, object: usize) -> Option<(usize, (usize, usize))> {
         let program = &engine.program;
@@ -242,12 +242,12 @@ impl Session {
 
     /// The handler of the pinned page raised `e` and left the page open: what the platform does then.
     /// - The error came out of the close OK or Cancel asked in the handler, an OnQueryClosePage message nobody handled: the
-    ///   close is not asked again, and the error comes out wrapped (CemDocumentTests.al:349 HandlerOk_QueryCloseError, :376
-    ///   HandlerCancel_QueryCloseError, :430 HandlerEditOk_QueryCloseError `TestWrapped:MissingUIHandler`, `log` `Q-doc LookupOK;`).
+    ///   close is not asked again, and the error comes out wrapped (corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerOk_QueryCloseError HandlerOk_QueryCloseError, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerCancel_QueryCloseError
+    ///   HandlerCancel_QueryCloseError, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerEditOk_QueryCloseError HandlerEditOk_QueryCloseError `TestWrapped:MissingUIHandler`, `log` `Q-doc LookupOK;`).
     /// - The SetValue the handler made last raised: the save of the typed value, which the table's OnModify or the page's
     ///   OnModifyRecord refused, failed and left the row unsaved (the control's OnValidate calls `CurrPage.Update()`): the page
-    ///   closes without OnQueryClosePage or OnClosePage, and the handler's error comes out as it is (:212
-    ///   HandlerTableRefusesReturns_NoError, :239 _TableRefusesOk_, :483, :510, the `close` cases, and the PageModifyRecordError
+    ///   closes without OnQueryClosePage or OnClosePage, and the handler's error comes out as it is (corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerTableRefusesReturns_NoError
+    ///   HandlerTableRefusesReturns_NoError, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerTableRefusesOk_NoError _TableRefusesOk_, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerTableRefusesReturns_QueryCloseError, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerTableRefusesOk_QueryCloseError, the `close` cases, and the PageModifyRecordError
     ///   cases, `log` `M-doc FAILMOD; T-mod R1 FAILMOD;` `TestValidation`).
     /// - Any other error with nothing unsaved: the platform asks the close with LookupCancel, OnQueryClosePage and OnClosePage
     ///   run with the hidden parts, and the handler's error comes out (:185 HandlerError_NoError `Q-doc LookupCancel; C-doc;`
@@ -255,8 +255,8 @@ impl Session {
     ///   HandlerError_QueryCloseError `MissingUIHandler`), an OnClosePage error wrapped (HandlerError_ClosePageError
     ///   `One or more errors occurred while closing the page.\\CEM close page error` `TestWrapped`).
     ///
-    /// Every case above runs a handler of `CemDocModal` (:925-975), which catches no error. A handler that caught one first
-    /// closes the page in the same way: every test of CemDocumentTests.al gives its answer again with a handler that first
+    /// Every case above runs a handler of `CemDocModal` (corpus:"CEM Document Tests"/CemDocModal), which catches no error. A handler that caught one first
+    /// closes the page in the same way: every test of corpus:"CEM Document Tests" gives its answer again with a handler that first
     /// catches an error (corpus PR 1531, CemDocumentCaughtTests.al), and so do six ways of catching before a handler error
     /// (corpus PR 1524, CemHandlerCaughtErrors.al:398-:433). Such a close runs through the assumption
     /// `page-handler-caught-error-close`. The flag does not tell who caught the error: any error the session caught since
@@ -328,8 +328,8 @@ impl Session {
     }
 
     /// An error of OnClosePage `r` when an action or the platform closes the pinned page: the page closes and the error comes
-    /// out wrapped as at `TestPage.Close()` (CemDocumentTests.al:592 HandlerReturns_ClosePageError, :619 HandlerOk_, :646
-    /// HandlerCancel_, :673 HandlerEditReturns_, HandlerEditOk_ClosePageError `One or more errors occurred while closing the
+    /// out wrapped as at `TestPage.Close()` (corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerReturns_ClosePageError HandlerReturns_ClosePageError, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerOk_ClosePageError HandlerOk_, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerCancel_ClosePageError
+    /// HandlerCancel_, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerEditReturns_ClosePageError HandlerEditReturns_, HandlerEditOk_ClosePageError `One or more errors occurred while closing the
     /// page.\\CEM close page error` `TestWrapped`). `None` for every other page and error (an AL error only).
     pub(super) fn document_close_page_error(
         &mut self,
@@ -348,9 +348,9 @@ impl Session {
 
     /// The save of the ListPart's line `saved` failed when the platform or an action closes the pinned page. After the handler
     /// returned, the page closes without OnQueryClosePage and OnClosePage and the error comes out with the code TestWrapped
-    /// (CemDocumentTests.al:266 HandlerLineRefusesReturns_NoError `CEM line modify refused` `TestWrapped`, `log`
+    /// (corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerLineRefusesReturns_NoError HandlerLineRefusesReturns_NoError `CEM line modify refused` `TestWrapped`, `log`
     /// `L-mod R1 1 -1;`, and the `QueryCloseError` and `ClosePageError` cases of the same handler). At OK in the handler,
-    /// RunModal answers None without an error (:293 HandlerLineRefusesOk_NoError); that path is refused (the error would
+    /// RunModal answers None without an error (corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerLineRefusesOk_NoError HandlerLineRefusesOk_NoError); that path is refused (the error would
     /// already have left the handler). `None` for every other page and error.
     pub(super) fn document_part_save_error(
         &mut self,

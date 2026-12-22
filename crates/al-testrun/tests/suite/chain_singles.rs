@@ -92,6 +92,9 @@ fn app(id: &str, deps: &[&str], src: &str) -> AppSource {
 
 fn manifest(p: &str) -> Manifest {
     Manifest {
+        implied_dependencies: Vec::new(),
+        propagate_dependencies: None,
+        listed_dependencies: None,
         publisher: p.into(),
         version: "1.0.0.0".into(),
         resources: vec![],
@@ -104,6 +107,7 @@ fn manifest(p: &str) -> Manifest {
         translations: false,
         package_data: false,
         package_data_files: Vec::new(),
+        web_services: Default::default(),
         translation_files: Vec::new(),
         translation_source: None,
         runtime: None,
@@ -141,9 +145,9 @@ fn a_chain_whose_members_use_single_instance_state_keeps_it_from_member_to_membe
 
 /// ADR-070 (gap 1 of its review, numbers-only members with fresh state, closed): members that are in the chain only for
 /// the numbers their tests take keep the walk's single instances like every other codeunit of the strict walk, and none
-/// is flagged (P7: codeunits/TestCuP7BReader.al:24-37 against TestCuP7ASetter.al:24-58).
+/// is flagged (P7: corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft against corpus:"CU P7 A Setter"/OnRun, corpus:"CU P7 A Setter"/P7A_SetsSingleInstanceValueAndInsertsRows, corpus:"CU P7 A Setter"/P7A_SecondTestSeesFirstTestsStateAndRows).
 #[test]
-fn numbers_only_members_keep_the_single_instances_in_the_strict_walk() {
+fn members_that_take_numbers_keep_the_single_instances_in_the_strict_walk() {
     let rt = run(
         &source(false),
         &RunOptions {
@@ -170,11 +174,11 @@ fn numbers_only_members_keep_the_single_instances_in_the_strict_walk() {
     assert_eq!(chain.singles_kept, MEMBERS as usize, "{chain:?}");
 }
 
-/// ADR-066 amendment 11, option 1, with amendment 4, decision 2: a numbers-only member that fails with fresh
-/// SingleInstance state because it needs what an earlier member left (P7: codeunits/TestCuP7BReader.al:24-37 against
-/// TestCuP7ASetter.al:24-58) runs again in the lane in BC's order, passes and is flagged.
+/// ADR-070: a member that takes numbers and needs the SingleInstance state an earlier member left (P7:
+/// corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft against corpus:"CU P7 A Setter"/OnRun, corpus:"CU P7 A Setter"/P7A_SetsSingleInstanceValueAndInsertsRows, corpus:"CU P7 A Setter"/P7A_SecondTestSeesFirstTestsStateAndRows) runs once, in BC's order, and passes unflagged
+/// in the strict walk.
 #[test]
-fn a_numbers_only_member_that_needs_an_earlier_members_single_instance_state_runs_again_and_passes_flagged() {
+fn a_member_that_takes_numbers_and_needs_an_earlier_members_state_passes_unflagged_in_the_strict_walk() {
     let src = r#"
 codeunit 60300 "Numbers Setter"
 {

@@ -1,0 +1,226 @@
+//! xRec in a table extension's insert and delete triggers (al-runner issue 8986). Outside the call shapes
+//! `al-vm` `records/insert_delete_xrec.rs` serves (assumption `xrec-insert-delete-call`, corpus PR 1794), every read of it refuses
+//! (`records/ext_trigger_xrec.rs`); main once gave `OnAfterInsert` the blank xRec of a plain call, a wrong value. The unmeasured
+//! shape here is an `Insert(true)` on a record with a key that is not declared (`SetCurrentKey(Serial)`; the probe sets only declared
+//! keys, XRecInsDelTests.al:881). Each test reaches one reader of the mark (`Get` and `Count` too); the triggers that do not read
+//! xRec, and the pinned `OnAfterModify` (corpus:"TXT Table Trigger Tests"/TableExt_Procedure_RecIsTheExtendedRow_PassedOnAndXRec), still run, and so do
+//! the methods that read neither its buffer nor its view (`TableCaption`, `FieldNo`, `FieldCaption`). In the measured call the
+//! reads the probe runs (a field, `Get`, `Count`) run and the rest refuse.
+use al_testrun::Outcome;
+
+const SRC: &str = r#"
+codeunit 50400 "Z Mode" { SingleInstance = true; var M: Text; Log: Text;
+    procedure Set(V: Text) begin M := V; Log := ''; end; procedure Get(): Text begin exit(M); end;
+    procedure Add(V: Text) begin Log += V; end; procedure Take(): Text begin exit(Log); end; }
+table 50401 "Z Row"
+{
+    fields { field(1; Id; Integer) { } field(2; Serial; Integer) { }
+        field(3; Mirror; Integer) { trigger OnValidate() var Mode: Codeunit "Z Mode"; begin Mode.Add(Format(xRec.Serial)); end; } }
+    keys { key(PK; Id) { Clustered = true; } }
+    procedure BaseX(): Integer begin exit(xRec.Serial); end;
+    procedure SetMirror(V: Integer) begin Validate(Mirror, V); end;
+}
+tableextension 50402 "Z Ext" extends "Z Row"
+{
+    trigger OnBeforeInsert() begin end;
+    trigger OnInsert() begin end;
+    trigger OnBeforeDelete() begin end;
+    trigger OnAfterDelete() begin end;
+    trigger OnAfterInsert()
+    var Mode: Codeunit "Z Mode"; Other: Record "Z Row"; Via: Codeunit "Z Via";
+    begin
+        case Mode.Get() of
+            'read': Mode.Add(Format(xRec.Serial));
+            'rec': Mode.Add(Format(Rec.Serial));
+            'proc': Mode.Add(Format(Rec.BaseX()));
+            'cuproc': Mode.Add(Format(Via.BaseX(Rec)));
+            'copy': begin Other.Copy(xRec); Mode.Add('c'); end;
+            'write': begin xRec.Serial := 1; Mode.Add('w'); end;
+            'get': begin xRec.Get(Rec.Id); Mode.Add(Format(xRec.Serial)); end;
+            'count': Mode.Add(Format(xRec.Count()));
+            'validate': Rec.SetMirror(5);
+            'caption': Mode.Add(xRec.TableCaption() + Format(xRec.FieldNo(Serial)) + xRec.FieldCaption(Serial));
+        end;
+    end;
+    trigger OnDelete()
+    var Mode: Codeunit "Z Mode";
+    begin
+        if Mode.Get() = 'delete' then Mode.Add(Format(xRec.Serial));
+    end;
+    trigger OnAfterModify()
+    var Mode: Codeunit "Z Mode";
+    begin
+        if Mode.Get() = 'modify' then Mode.Add(Format(xRec.Serial));
+    end;
+}
+codeunit 50403 "Z Steps"
+{
+    procedure Run(How: Text): Text
+    var Mode: Codeunit "Z Mode";
+    begin
+        Quiet(How);
+        exit(Mode.Take());
+    end;
+
+    procedure Quiet(How: Text)
+    var Mode: Codeunit "Z Mode"; Row: Record "Z Row";
+    begin
+        Row.DeleteAll();
+        Mode.Set(How);
+        Row.Id := 1; Row.Validate(Serial, 42);
+        Row.Insert(true);
+        if How = 'delete' then Row.Delete(true);
+        if How = 'modify' then begin Row.Serial := 43; Row.Modify(true); end;
+    end;
+}
+codeunit 50422 "Z LogUnread" { Subtype = Test; [Test] procedure T() var S: Codeunit "Z Steps"; begin S.Quiet('read'); end; }
+codeunit 50420 "Z Via" { procedure BaseX(var R: Record "Z Row"): Integer begin exit(R.BaseX()); end; }
+codeunit 50421 "Z CuProc" { Subtype = Test; [Test] procedure T() var S: Codeunit "Z Steps"; begin S.Run('cuproc'); end; }
+codeunit 50404 "Z Read" { Subtype = Test; [Test] procedure T() var S: Codeunit "Z Steps"; begin S.Run('read'); end; }
+codeunit 50405 "Z Proc" { Subtype = Test; [Test] procedure T() var S: Codeunit "Z Steps"; begin S.Run('proc'); end; }
+codeunit 50406 "Z Copy" { Subtype = Test; [Test] procedure T() var S: Codeunit "Z Steps"; begin S.Run('copy'); end; }
+codeunit 50407 "Z Write" { Subtype = Test; [Test] procedure T() var S: Codeunit "Z Steps"; begin S.Run('write'); end; }
+codeunit 50408 "Z Delete" { Subtype = Test; [Test] procedure T() var S: Codeunit "Z Steps"; begin S.Run('delete'); end; }
+codeunit 50411 "Z Get" { Subtype = Test; [Test] procedure T() var S: Codeunit "Z Steps"; begin S.Run('get'); end; }
+codeunit 50412 "Z Count" { Subtype = Test; [Test] procedure T() var S: Codeunit "Z Steps"; begin S.Run('count'); end; }
+codeunit 50413 "Z Validate" { Subtype = Test; [Test] procedure T() var S: Codeunit "Z Steps"; begin S.Run('validate'); end; }
+codeunit 50414 "Z Caption" { Subtype = Test;
+    [Test] procedure T() var S: Codeunit "Z Steps"; begin if S.Run('caption') <> 'Z Row2Serial' then Error('other'); end; }
+codeunit 50409 "Z Rec" { Subtype = Test;
+    [Test] procedure T() var S: Codeunit "Z Steps"; begin if S.Run('rec') <> '42' then Error('other'); end; }
+codeunit 50410 "Z Modify" { Subtype = Test;
+    [Test] procedure T() var S: Codeunit "Z Steps"; begin if S.Run('modify') <> '43' then Error('other'); end; }
+"#;
+
+fn run(codeunit: &str) -> Vec<(String, Outcome)> {
+    al_testkit::outcomes_in(SRC, codeunit)
+}
+
+/// `SRC` with the insert made on a key that is not declared: no measured call, main's refusing xRec.
+fn run_unmeasured(codeunit: &str) -> Vec<(String, Outcome)> {
+    al_testkit::outcomes_in(
+        &SRC.replace("Row.Insert(true);", "Row.SetCurrentKey(Serial); Row.Insert(true);"),
+        codeunit,
+    )
+}
+
+const MARK: &str = "xRec in a table extension's insert or delete trigger";
+
+#[test]
+fn every_reader_of_the_ext_trigger_xrec_refuses() {
+    for codeunit in [
+        "Z Read",
+        "Z Proc",
+        "Z Copy",
+        "Z Write",
+        "Z Delete",
+        "Z Get",
+        "Z Count",
+        "Z Validate",
+    ] {
+        let o = run_unmeasured(codeunit);
+        assert!(
+            matches!(o.as_slice(), [(_, Outcome::NotRun(why))] if why.contains(MARK)),
+            "{codeunit}: {o:?}"
+        );
+    }
+}
+
+/// The measured call (corpus PR 1794): a field read (:595), `Delete(true)` (:513), `Get` (:284) and `Count` (:262) of the extension
+/// trigger's xRec run; a table procedure called on Rec straight from the trigger runs with the call's copy (assumption
+/// `xrec-copy-at-call`, corpus PR 1912 XRecRecMethodsSTests.al:1162 `S_Ins_E1AI_TableProc`), and so does a Validate in it, whose
+/// OnValidate gets the procedure's xRec (corpus:"XTC XRec Through Cu Tests"/OnInsert_RecProcValidates `OnInsert_RecProcValidates`); a
+/// copy, a field write and a table procedure called through a codeunit refuse.
+#[test]
+fn in_the_measured_call_the_probed_reads_run_and_the_rest_refuse() {
+    for codeunit in ["Z Read", "Z Delete", "Z Get", "Z Count", "Z Proc", "Z Validate"] {
+        let o = run(codeunit);
+        assert!(matches!(o.as_slice(), [(_, Outcome::Pass)]), "{codeunit}: {o:?}");
+    }
+    for codeunit in ["Z CuProc", "Z Copy", "Z Write"] {
+        let o = run(codeunit);
+        assert!(
+            matches!(o.as_slice(), [(_, Outcome::NotRun(why))] if why.contains(MARK)),
+            "{codeunit}: {o:?}"
+        );
+    }
+}
+
+#[test]
+fn a_trigger_that_does_not_read_xrec_and_the_pinned_after_modify_run() {
+    for codeunit in ["Z Rec", "Z Modify", "Z Caption"] {
+        let o = run(codeunit);
+        assert!(matches!(o.as_slice(), [(_, Outcome::Pass)]), "{codeunit}: {o:?}");
+    }
+}
+
+/// The refusal names the first fact of the measured call shape that does not hold (diagnostics, ADR-009; al-runner issue
+/// 6924): the same refusal, one text per fact (`records/ext_trigger_xrec.rs` `ExtXrecMiss`).
+#[test]
+fn the_refusal_names_the_fact_that_failed() {
+    let not_run = |o: &[(String, Outcome)], fact: &str| {
+        assert!(
+            matches!(o, [(_, Outcome::NotRun(why))] if why.contains(MARK) && why.contains(fact)),
+            "{fact}: {o:?}"
+        );
+    };
+    not_run(
+        &run_unmeasured("Z Read"),
+        "(an adhoc key or descending order on the record)",
+    );
+    // The frames that hold an `Insert(true)` statement are no fact of the call (corpus PR 1910, merged, not pinned:
+    // tableextension/general/LTXRFFramesTests.Codeunit.al, header "the frame makes no difference"; assumption
+    // `xrec-insert-delete-call`): a procedure that declares an attribute below the statement serves.
+    let attribute = SRC.replace("    procedure Run(How", "    [NonDebuggable] procedure Run(How");
+    let o = al_testkit::outcomes_in(&attribute, "Z Read");
+    assert!(matches!(o.as_slice(), [(_, Outcome::Pass)]), "attribute frame: {o:?}");
+    let touched = SRC.replace(
+        "trigger OnInsert() begin end;",
+        "trigger OnInsert() begin if Rec.IsEmpty() then; end;",
+    );
+    not_run(
+        &al_testkit::outcomes_in(&touched, "Z Read"),
+        "(a record method ran on Rec since the call)",
+    );
+    not_run(
+        &run("Z CuProc"),
+        "(a procedure called on Rec while the trigger runs, in a chain the corpus does not measure)",
+    );
+}
+
+/// The xRec an extension's trigger reads goes into a SingleInstance codeunit's log (corpus "XB XSM Item Ext" into "XA XSM Log"):
+/// a test that never reads the log passes clean; one that reads it passes flagged (`xrec-insert-delete-call`). The mark follows the
+/// value the trigger wrote.
+#[test]
+fn the_mark_of_a_read_xrec_follows_the_log_the_trigger_wrote() {
+    use al_builtins::assumptions::Assumption::XRecInsertDeleteCall;
+    let marks = |codeunit: &str| {
+        let o = al_testkit::outcomes_and_marks_in(SRC, codeunit);
+        assert!(matches!(o.as_slice(), [(_, Outcome::Pass, _)]), "{codeunit}: {o:?}");
+        o[0].2.contains(&XRecInsertDeleteCall)
+    };
+    assert!(!marks("Z LogUnread"), "the log is never read");
+    assert!(marks("Z Read"), "the test takes the log");
+}
+
+/// A trigger that also writes Rec (what the test can read from the row) or a record of a table (a row the test can read) keeps
+/// the mark at once, whether or not the log is read.
+#[test]
+fn a_trigger_that_writes_more_than_the_log_keeps_the_mark() {
+    use al_builtins::assumptions::Assumption::XRecInsertDeleteCall;
+    let rec_write = SRC.replace(
+        "'read': Mode.Add(Format(xRec.Serial));",
+        "'read': begin Mode.Add(Format(xRec.Serial)); Rec.Mirror := xRec.Serial; end;",
+    );
+    let row_write = SRC.replace(
+        "'read': Mode.Add(Format(xRec.Serial));",
+        "'read': begin Mode.Add(Format(xRec.Serial)); Other.Id := 7; Other.Serial := xRec.Serial; Other.Insert(); end;",
+    );
+    for (what, src) in [("Rec", rec_write), ("a row", row_write)] {
+        let o = al_testkit::outcomes_and_marks_in(&src, "Z LogUnread");
+        assert!(
+            matches!(o.as_slice(), [(_, Outcome::Pass, m)] if m.contains(&XRecInsertDeleteCall)),
+            "{what}: {o:?}"
+        );
+    }
+}

@@ -1,5 +1,5 @@
 //! The letters of a date formula in the global language: `Format(DateFormula, 0, 0)` and `Format(DateFormula, 0, 1)` print them,
-//! Evaluate reads a formula without angle brackets in them (format-evaluate/Y62DateFormulaFormat.al, codeunit
+//! Evaluate reads a formula without angle brackets in them (corpus:"LT Y62 DateFormula Format", codeunit
 //! 93262, writer Y62; the same on the BC Linux legs and the SaaS sandbox).
 
 use crate::native::{Signal, raise, unsupported};
@@ -16,9 +16,9 @@ fn letters(language: i32) -> Option<&'static [(char, char)]> {
     }
 }
 
-/// Format 0 of the stored formulas no rule above answers, as pinned (localization/global-language/GlobalLanguageDateFormula.al):
-/// under 1030 `1K` (:209) and `UD1` (:226, :410); under 1031 the Evaluate cells (:242, :247, :248, :263) and the cells after
-/// `Evaluate(DF, text, 9)` (:431-435). Danish `K` is Q and `UD` WD; German `T` is D, `J` Y, `L` C and `WT` WD. `None` for
+/// Format 0 of the stored formulas no rule above answers, as pinned (corpus:"LT GL Date Formula"):
+/// under 1030 `1K` (corpus:"LT GL Date Formula"/DateFormula_Evaluate_Danish1030#'1K') and `UD1` (corpus:"LT GL Date Formula"/DateFormula_Evaluate_Danish1030#'UD1', corpus:"LT GL Date Formula"/DateFormula_FormatAfterEvaluate9_Danish1030); under 1031 the Evaluate cells (corpus:"LT GL Date Formula"/DateFormula_Evaluate_German1031) and the cells after
+/// `Evaluate(DF, text, 9)` (corpus:"LT GL Date Formula"/DateFormula_FormatAfterEvaluate9_German1031). Danish `K` is Q and `UD` WD; German `T` is D, `J` Y, `L` C and `WT` WD. `None` for
 /// every other text.
 fn reported_format_zero(text: &str, language: i32) -> Option<&'static str> {
     Some(match (language, text) {
@@ -120,8 +120,8 @@ pub(crate) fn evaluate_text(text: &str, language: i32) -> Result<Option<String>,
 
 /// `Evaluate(DateFormula, text, 9)` under 1030 of a text without brackets that has a Danish letter (the letters of [`letters`]
 /// that are not their English letter: U, Å and L in either case). Format number 9 reads the English letters: the pinned texts
-/// `1U` and `1Å`, with the result used (localization/global-language/GlobalLanguageDateFormula.al:33), give false and leave the
-/// variable (:418, :420). `None` for every other language, number and text (main's reading); every other text with a Danish
+/// `1U` and `1Å`, with the result used (corpus:"LT GL Date Formula"/TryEvaluate9), give false and leave the
+/// variable (corpus:"LT GL Date Formula"/DateFormula_FormatAfterEvaluate9_Danish1030). `None` for every other language, number and text (main's reading); every other text with a Danish
 /// letter and the statement form refuse.
 fn danish_letter_number_nine(
     text: &str,
@@ -164,7 +164,7 @@ fn reported_evaluate(text: &str, language: i32) -> Option<Option<&'static str>> 
 }
 
 /// The texts pinned with `Evaluate(DF, text, 9)` under 1030 and 1031, which read the English letters
-/// (localization/global-language/GlobalLanguageDateFormula.al:407-410 for 1030, :431-436 for 1031). Under 1030 `1D`, `1M` and the
+/// (corpus:"LT GL Date Formula"/DateFormula_FormatAfterEvaluate9_Danish1030 for 1030, corpus:"LT GL Date Formula"/DateFormula_FormatAfterEvaluate9_German1031 for 1031). Under 1030 `1D`, `1M` and the
 /// empty text take the path of [`evaluate_text`].
 fn reported_number_nine(text: &str, language: i32) -> bool {
     match language {
@@ -210,13 +210,13 @@ pub(crate) fn evaluate(
 }
 
 /// CalcDate with a Text or Code formula, with or without a base date, under GlobalLanguage 1030, 1031, 1036, 1044 or 1053
-/// (localization/global-language/GlobalLanguageDateFormula.al:540-771; the errors at :647, :659, :671, :683, :695 and
-/// :719-769, the text `1D` at :553, :571, :589, :607, :625): the answer the language gives before or instead of the English
+/// (corpus:"LT GL Date Formula"; the errors at corpus:"LT GL Date Formula"/CalcDate_LocalLetters1_Danish1030, corpus:"LT GL Date Formula"/CalcDate_LocalLetters1_German1031, corpus:"LT GL Date Formula"/CalcDate_LocalLetters1_French1036, corpus:"LT GL Date Formula"/CalcDate_LocalLetters1_Norwegian1044, corpus:"LT GL Date Formula"/CalcDate_LocalLetters1_Swedish1053 and
+/// corpus:"LT GL Date Formula"/CalcDate_LocalLetters2_Danish1030, corpus:"LT GL Date Formula"/CalcDate_LocalLetters2_German1031, corpus:"LT GL Date Formula"/CalcDate_LocalLetters2_French1036, corpus:"LT GL Date Formula"/CalcDate_LocalLetters2_Norwegian1044, corpus:"LT GL Date Formula"/CalcDate_LocalLetters2_Swedish1053, the text `1D` at corpus:"LT GL Date Formula"/CalcDate_Units_Danish1030, corpus:"LT GL Date Formula"/CalcDate_Units_German1031, corpus:"LT GL Date Formula"/CalcDate_Units_French1036, corpus:"LT GL Date Formula"/CalcDate_Units_Norwegian1044, corpus:"LT GL Date Formula"/CalcDate_Units_Swedish1053): the answer the language gives before or instead of the English
 /// reading, or `None` to keep it. `unit_error`: the English reading raised the should-include-a-time-unit error. Measured: a
 /// formula `<1X>` with X one of U, K, Å, T, J, Z raises the language's text that lists the English units; the text `1D` without
 /// brackets reads the language's letters, the next day under 1030, 1044 and 1053, the language's text that lists its own units
 /// under 1031 and 1036. Every other text without brackets that has a letter refuses; a bracketed formula keeps the English reading.
-/// `text_with_base`: the formula is a Text value and a base date is given, the only call pinned (:37-39); a Code formula or a call
+/// `text_with_base`: the formula is a Text value and a base date is given, the only call pinned (corpus:"LT GL Date Formula"/TryCalcDate); a Code formula or a call
 /// without a base date refuses where the language would answer.
 pub(crate) fn calcdate_text(
     formula: &str,
@@ -298,7 +298,7 @@ mod tests {
         assert!(evaluate_text("-1W", 1030).is_err());
     }
 
-    // GlobalLanguageDateFormula.al:571 pins `1D` under 1031 only for a Text formula with a base date (:37-39).
+    // corpus:"LT GL Date Formula"/CalcDate_Units_German1031 pins `1D` under 1031 only for a Text formula with a base date (corpus:"LT GL Date Formula"/TryCalcDate).
     #[test]
     fn the_language_answer_needs_a_text_formula_with_a_base_date() {
         assert!(matches!(

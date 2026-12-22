@@ -1,11 +1,12 @@
 //! A Provider chain whose Provider part shows no row, with the linked part added by a page extension outside FactBoxes
-//! (al-runner issue 7392). BC shows no row in the linked part (ProviderPartOutsideFactBoxes.al:419 `h2`, with a detail row
-//! of `Line Ref` 0 stored at :273);
-//! only the cells of tests/al-language/testpage/parts/ProviderNoRowFirst.al:192, :240, :259, :278, :301 take this
-//! narrow landing path when no row matches the blank link. Other shapes use an empty link predicate in `sync_part`.
+//! (al-runner issue 7392). BC shows no row in the linked part (corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey#'h2' `h2`, with a detail row
+//! of `Line Ref` 0 stored at corpus:"LT PX Provider Outside FB"/Seed);
+//! the runner links it to the blank values instead, which shows the same only while no row holds them. Only the cells of
+//! corpus:"TP R7392 Tests"/TP7392_ExtOutside_NoLines_OpenView_First, corpus:"TP R7392 Tests"/TP7392_ExtOutside_NoLines_OpenView_DetailsFirstOnly, corpus:"TP R7392 Tests"/TP7392_ExtOutside_NoLines_OpenView_NoMove, corpus:"TP R7392 Tests"/TP7392_ExtOutside_NoLines_OpenView_LastNext, corpus:"TP R7392 Tests"/TP7392_ExtOutside_NoLines_OpenEditGoToKey_First take this path; every other shape keeps
+//! the refusal in `sync_part` (`NO_ROW_CHAIN_REFUSAL`).
 //!
 //! A Provider chain whose Provider part shows no row, the linked part added by a page extension
-//! outside FactBoxes (al-runner issue 7392) (testpage/parts/ProviderNoRowFirst.al): the entry
+//! outside FactBoxes (al-runner issue 7392) (corpus:"TP R7392 Tests"): the entry
 //! condition called from `sync_part` in place of its refusal (`provider_no_row_ext_chain`: the
 //! landing, the blank link selects no stored row), the pages (`probe_chain_pages`), and the calls let
 //! through after the landing (`LANDED_END`, `PinnedEnd::part_moves`).
@@ -15,8 +16,11 @@ use super::*;
 use al_builtins::filter::FieldFilter;
 use al_builtins::page_op::PageMethod;
 
-/// What the Card lets through after the landing: the calls ProviderNoRowFirst.al makes after it, value reads of a part's
-/// control (:204-205) and the moves of a part (:202-203, :250, :288-291), while the test writes nothing to the store.
+/// The refusal of a part linked through a Provider part that shows no row, outside the cells this module admits.
+pub(super) const NO_ROW_CHAIN_REFUSAL: &str = "a part linked through a Provider part that shows no row, on a Provider chain declared in the base page's FactBoxes or added by a page extension outside FactBoxes (BC shows no row; not modelled)";
+
+/// What the Card lets through after the landing: the calls corpus:"TP R7392 Tests" makes after it, value reads of a part's
+/// control (corpus:"TP R7392 Tests"/TP7392_ExtOutside_NoLines_OpenView_First) and the moves of a part (corpus:"TP R7392 Tests"/TP7392_ExtOutside_NoLines_OpenView_First, corpus:"TP R7392 Tests"/TP7392_ExtOutside_NoLines_OpenView_DetailsFirstOnly, corpus:"TP R7392 Tests"/TP7392_ExtOutside_NoLines_OpenView_LastNext), while the test writes nothing to the store.
 const LANDED_END: PinnedEnd = PinnedEnd {
     reason: "a call of the test on a Card whose Provider part shows no row, after the test wrote to the store, or other than a \
              value read of a part's control, First, Last or Next of a part, or Close (not pinned)",
@@ -32,6 +36,9 @@ const LANDED_END: PinnedEnd = PinnedEnd {
     close: true,
     ok: false,
     walk: false,
+    part_steps: &[],
+    reopen: false,
+    steps_assumption: None,
 };
 
 /// The globals the compiler gives every page; a page of the probe declares no other.
@@ -42,10 +49,10 @@ const FIRST_SYSTEM_FIELD: u32 = 2_000_000_000;
 
 impl Session {
     /// Whether part `child` (control `control` of `host`), whose Provider part `provider` shows no row, is in a cell
-    /// ProviderNoRowFirst.al measured, as far as the pages and the calls tell (asked before any link value is built). Every
+    /// corpus:"TP R7392 Tests" measured, as far as the pages and the calls tell (asked before any link value is built). Every
     /// fact is required:
-    /// - the landing: the test opened the Card with OpenView and its first call is a GoToRecord (:192 ExtOutside_NoLines_
-    ///   OpenView_First, :240 _DetailsFirstOnly, :259 _NoMove, :278 _LastNext), or with OpenEdit and a GoToKey (:301
+    /// - the landing: the test opened the Card with OpenView and its first call is a GoToRecord (corpus:"TP R7392 Tests"/TP7392_ExtOutside_NoLines_OpenView_First ExtOutside_NoLines_
+    ///   OpenView_First, corpus:"TP R7392 Tests"/TP7392_ExtOutside_NoLines_OpenView_DetailsFirstOnly _DetailsFirstOnly, corpus:"TP R7392 Tests"/TP7392_ExtOutside_NoLines_OpenView_NoMove _NoMove, corpus:"TP R7392 Tests"/TP7392_ExtOutside_NoLines_OpenView_LastNext _LastNext), or with OpenEdit and a GoToKey (corpus:"TP R7392 Tests"/TP7392_ExtOutside_NoLines_OpenEditGoToKey_First
     ///   ExtOutside_NoLines_OpenEditGoToKey_First), the host on a stored row; later syncs only under the `LANDED_END` that
     ///   landing set;
     /// - the pages as `probe_chain_pages` lists them.

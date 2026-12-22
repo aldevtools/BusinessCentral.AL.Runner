@@ -1,0 +1,59 @@
+# key	entry
+Repro Entry Tests::OpenEdit_VisibleDividesByZero_ShowsAndSavesTheRow	ASSUMED control-expr-arithmetic (corpus PR 1706)
+Repro Entry Tests::RunModal_VisibleDividesByZero_ShowsAndSavesTheRow	ASSUMED control-expr-arithmetic (corpus PR 1706)	29
+Repro Entry Tests::VisibleDividesByZero_ControlIsVisible	ASSUMED control-expr-arithmetic (corpus PR 1706)
+Repro Entry Tests::VisibleSlashByZero_ControlIsVisible	ASSUMED control-expr-arithmetic (corpus PR 1706)
+Repro Entry Tests::VisibleDivFalseForEveryRow_ControlIsVisible	ASSUMED control-expr-arithmetic (corpus PR 1706)
+Repro Entry Tests::VisiblePlusFalseForEveryRow_ControlIsVisible	ASSUMED control-expr-arithmetic (corpus PR 1706)
+Repro Entry Tests::VisibleTimesFalseForEveryRow_ControlIsVisible	ASSUMED control-expr-arithmetic (corpus PR 1706)
+Repro Entry Tests::ListVisibleDividesByZero_OpensAndControlIsHidden	ASSUMED control-expr-arithmetic (corpus PR 1706)	29
+Repro Entry Tests::ListVisibleDivTrueForEveryRow_ControlIsHidden	ASSUMED control-expr-arithmetic (corpus PR 1706)	29
+Repro Expression Tests::EditableDividesByZero_OpenRaisesParseError	ASSUMED control-expr-arithmetic (corpus PR 1706)
+Repro Expression Tests::EditableDivTrueForEveryRow_OpenRaisesParseError	ASSUMED control-expr-arithmetic (corpus PR 1706)
+Repro Expression Tests::EditablePlusTrueForEveryRow_OpenRaisesParseError	ASSUMED control-expr-arithmetic (corpus PR 1706)
+Repro Expression Tests::EditableSlashByZero_OpenRaisesParseError	ASSUMED control-expr-arithmetic (corpus PR 1706)
+Repro Expression Tests::EnabledDividesByZero_OpenRaisesParseError	ASSUMED control-expr-arithmetic (corpus PR 1706)
+Repro Expression Tests::EnabledPlusTrueForEveryRow_OpenRaisesParseError	ASSUMED control-expr-arithmetic (corpus PR 1706)
+Repro Arith Neighbors::VisibleDivZero_CardGroup_ReadsYesNextToAPlainOne	ASSUMED control-expr-arithmetic (corpus PR 1706)
+Repro Arith Neighbors::VisibleDivZero_CardGroup_TrapPageRunReadsYes	ASSUMED control-expr-arithmetic (corpus PR 1706)
+Repro Arith Neighbors::EditableDivOne_Card_OpenViewRaisesParseError	ASSUMED control-expr-arithmetic (corpus PR 1706)
+Repro Arith Neighbors::ActionEnabledPlus_Card_OpenEditRaisesParseError	ASSUMED control-expr-arithmetic (corpus PR 1706)
+Repro Arith Neighbors::EditableDivOne_CardLogged_RaisesAfterTheFirstRow	ASSUMED control-expr-arithmetic (corpus PR 1706)
+Repro Arith Neighbors::VisibleDivZero_CardTriggerError_OpenViewRaisesTheTriggerError	ASSUMED control-expr-arithmetic (corpus PR 1706)	29
+# Before 29 the open fails with Expression:Parse before the row trigger runs, and its text is not pinned: refused.
+Repro Arith Neighbors::VisibleDivZero_CardTriggerError_OpenViewRaisesTheTriggerError	REFUSED GetLastErrorText of an error whose text is not pinned	27
+Repro Arith Neighbors::VisibleDivZero_CardTriggerError_OpenViewRaisesTheTriggerError	REFUSED GetLastErrorText of an error whose text is not pinned	28
+# Keeps main's way (review of pull request 9710): where the expression raises as AL code, as main does, the error is refused.
+# A failure after such a refusal in the same codeunit, of a test that reads the table it can write, is not trusted (not run).
+Repro Arith Refused::ActionVisiblePlus_Card_ReadsYes	REFUSED an earlier test of this codeunit was refused while it ran
+Repro Arith Refused::EditableDivOne_ListOpenView_Raises	REFUSED an earlier test of this codeunit was refused while it ran
+Repro Arith Refused::EditableDivOne_NoRow_Raises	REFUSED an earlier test of this codeunit was refused while it ran
+Repro Arith Refused::EditableDivOne_WithOnFindRecord_Raises	REFUSED an earlier test of this codeunit was refused while it ran
+Repro Arith Refused::ExtensionControlVisibleDivZero_ReadsYes	REFUSED an error out of the control expression with a binary arithmetic operator
+Repro Arith Refused::GroupVisibleDivZero_Card_FieldReadsYes	REFUSED an error out of the control expression with a binary arithmetic operator
+Repro Arith Refused::VisibleAndEditableDiv_OnePage_OpenEditRaises	REFUSED an error out of the control expression with a binary arithmetic operator
+Repro Arith Refused::VisibleDivOne_EmptyList_ReadsNo	REFUSED an earlier test of this codeunit was refused while it ran
+Repro Arith Refused::VisibleDivOne_ListPartOnCard_ReadsNo	REFUSED an earlier test of this codeunit was refused while it ran
+Repro Arith Refused::VisibleDivOne_WorksheetRepeater_Read	REFUSED an earlier test of this codeunit was refused while it ran
+Repro Arith Refused::VisibleDivZero_NestedGroup_ReadsYes	REFUSED an error out of the control expression with a binary arithmetic operator
+Repro Arith Refused::VisibleDivZero_NextToIssue8660Control_ReadsYes	REFUSED an earlier test of this codeunit was refused while it ran	27
+Repro Arith Refused::VisibleDivZero_NextToIssue8660Control_ReadsYes	REFUSED an earlier test of this codeunit was refused while it ran	28
+Repro Arith Refused::VisibleDivZero_NextToIssue8660Control_ReadsYes	REFUSED an error out of the control expression with a binary arithmetic operator	29
+Repro Arith Refused::VisibleDivZero_RunModalReturnUsed_ReadsYes	REFUSED an error out of the control expression with a binary arithmetic operator
+Repro Arith Refused::VisibleDivZero_VariableControl_ReadsYes	REFUSED an earlier test of this codeunit was refused while it ran	27
+Repro Arith Refused::VisibleDivZero_VariableControl_ReadsYes	REFUSED an earlier test of this codeunit was refused while it ran	28
+Repro Arith Refused::VisibleDivZero_VariableControl_ReadsYes	REFUSED an error out of the control expression with a binary arithmetic operator	29
+Repro Arith Refused::VisibleDivZero_WithOnFindRecord_ReadsYes	REFUSED an error out of the control expression with a binary arithmetic operator
+Repro Entry Tests::ListVisibleDivTrueForEveryRow_ControlIsHidden	REFUSED an earlier test of this codeunit was refused while it ran	27
+Repro Entry Tests::ListVisibleDivTrueForEveryRow_ControlIsHidden	REFUSED an earlier test of this codeunit was refused while it ran	28
+Repro Entry Tests::ListVisibleDividesByZero_OpensAndControlIsHidden	REFUSED an error out of the control expression with a binary arithmetic operator	27
+Repro Entry Tests::ListVisibleDividesByZero_OpensAndControlIsHidden	REFUSED an error out of the control expression with a binary arithmetic operator	28
+Repro Entry Tests::RunModal_VisibleDividesByZero_ShowsAndSavesTheRow	REFUSED an error out of the control expression with a binary arithmetic operator	27
+Repro Entry Tests::RunModal_VisibleDividesByZero_ShowsAndSavesTheRow	REFUSED an error out of the control expression with a binary arithmetic operator	28
+# Review round 5 of PR 9710. A SourceTableView is no fact of the cells: main's way (on BC 29.1 the Visible reads Yes, the Editable fails OpenEdit with Expression:Parse).
+Repro Arith Neighbors::VisibleDivZero_CardSourceTableView_ReadsYes	REFUSED an error out of the control expression with a binary arithmetic operator
+# Before 29 the test before it is refused mid-run, so its failure is not trusted.
+Repro Arith Neighbors::EditableDivOne_CardSourceTableView_OpenEditRaisesParseError	REFUSED an earlier test of this codeunit was refused while it ran	27
+Repro Arith Neighbors::EditableDivOne_CardSourceTableView_OpenEditRaisesParseError	REFUSED an earlier test of this codeunit was refused while it ran	28
+# OnAfterGetRecord raising at OpenEdit of a Card whose Editable has arithmetic: BC 29.1 raises the trigger's own error, main closes the page; no cell has it, so the open fails with an error whose text is not answered and a read of that text is refused (a bare asserterror keeps main's pass).
+Repro Arith Neighbors::EditableDivOne_CardTriggerError_OpenEditRaisesTheTriggerError	REFUSED GetLastErrorText of an error whose text is not pinned

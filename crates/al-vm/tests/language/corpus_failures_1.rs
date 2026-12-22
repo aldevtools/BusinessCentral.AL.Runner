@@ -13,7 +13,7 @@ fn text(vars: &str, body: &str) -> String {
 
 #[test]
 fn a_dictionary_key_added_after_a_remove_takes_the_freed_slot() {
-    // collections/DictBasic.al:Dict_SetRemove
+    // corpus:"LT ClT Dict Basic"/Dict_SetRemove
     let r = text(
         "D: Dictionary of [Text, Integer]; K: Text; R: Text;",
         "D.Add('a', 1); D.Add('b', 2); D.Add('c', 3); D.Remove('b'); D.Add('b', 22); foreach K in D.Keys() do R += K; exit(R + Format(D.Count()));",
@@ -23,7 +23,7 @@ fn a_dictionary_key_added_after_a_remove_takes_the_freed_slot() {
 
 #[test]
 fn copy_array_raises_when_the_length_is_not_the_destination_length() {
-    // collections/Arrays.al:CopyArray_Forms
+    // corpus:"LT SyT Arrays"/CopyArray_Forms
     let r = text(
         "S: array[5] of Integer; D: array[5] of Integer;",
         "CopyArray(D, S, 3); exit('no error');",
@@ -36,8 +36,8 @@ fn copy_array_raises_when_the_length_is_not_the_destination_length() {
 
 #[test]
 fn an_unquoted_empty_option_member_shows_its_number_and_so_does_a_quoted_one() {
-    // text/P69OptionInText.al:Option_StrSubstNo, types/decimal-integer/ScT70053.al:Option_Format (`blank_len` 1 is the length of the
-    // ordinal `3`); `""` is the same nameless member as the unquoted empty one (format-evaluate/format-matrix/FMOptionBlankVar.al).
+    // corpus:"LT P69 Option In Text"/Option_StrSubstNo, corpus:"LT ScT Fmt Bool Char Opt"/Option_Format (`blank_len` 1 is the length of the
+    // ordinal `3`); `""` is the same nameless member as the unquoted empty one (corpus:"LT OB Var").
     let r = text(
         "O: Option Zero,,Two,\"\"; R: Text;",
         "O := 1; R := '[' + Format(O) + ']'; O := 3; exit(R + '[' + Format(O) + ']');",
@@ -47,7 +47,7 @@ fn an_unquoted_empty_option_member_shows_its_number_and_so_does_a_quoted_one() {
 
 #[test]
 fn a_notification_assignment_copies_it() {
-    // errors/errorinfo/EnTNotification.al:Copy_Semantics
+    // corpus:"LT EnT Notification"/Copy_Semantics
     let r = text(
         "A: Notification; B: Notification;",
         "A.Message := 'one'; B := A; B.Message := 'two'; exit(A.Message() + B.Message());",
@@ -57,7 +57,7 @@ fn a_notification_assignment_copies_it() {
 
 #[test]
 fn the_isolation_level_option_shows_member_names_in_the_number_form() {
-    // format-evaluate/PnAPlatformOptions.al:IsolationLevel_Members
+    // corpus:"LT PnA PlatformOptions"/IsolationLevel_Members
     let r = text(
         "L: IsolationLevel;",
         "L := IsolationLevel::UpdLock; exit(Format(L, 0, 2));",
@@ -67,7 +67,7 @@ fn the_isolation_level_option_shows_member_names_in_the_number_form() {
 
 #[test]
 fn a_negative_decimal_too_small_to_show_reads_minus_zero_in_the_xml_form() {
-    // streams/instream-outstream/PnAStreamDecimalBytes.al:Write_Decimal_Tiny `minus-1E-28`
+    // corpus:"LT PnA Stream DecBytes"/Write_Decimal_Tiny `minus-1E-28`
     let r = text(
         "D: Decimal;",
         "Evaluate(D, '-0.0000000000000000000000000001', 9); exit(Format(D, 0, 9));",

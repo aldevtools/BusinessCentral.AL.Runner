@@ -1,7 +1,7 @@
 //! A value set on a card TestPage that is still open when the test ends is saved when the card closes then, as `Close()`
 //! saves it, with and without OnQueryClosePage, for OpenEdit, OpenNew on a new key and OpenNew then GoToRecord of an existing
 //! row; a value whose OnValidate failed is not saved, a valid value set before it is lost too, and OnQueryClosePage does not run
-//! (corpus pages/lifecycle/Y7345SaveOnLeftOpen.al, al-runner issue 7345). The source is the corpus file with its observer
+//! (corpus:"LT SC Tests", al-runner issue 7345). The source is the corpus file with its observer
 //! replaced by plain checks.
 
 use al_sema::workspace::AppSource;

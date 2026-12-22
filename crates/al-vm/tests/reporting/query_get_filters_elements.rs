@@ -5,7 +5,7 @@ use al_builtins::native::Signal;
 use al_builtins::value::Value;
 use al_testkit::text;
 
-/// The table of queries/PnAQueryObjects.al:9-25 and query "LT PW Q Mixed" (:85-99).
+/// The table of corpus:table:"LT PnA Q Src" and query "LT PW Q Mixed" (corpus:query:"LT PW Q Mixed").
 const MIXED: &str = r#"
 table 70123 "PnA Src"
 {
@@ -97,7 +97,7 @@ fn run(objects: &str, body: &str) -> Result<Value, Signal> {
     al_testkit::run_in(&src, "C", "F")
 }
 
-// record/PnAQueryFiltersColumnNo.al:263-342 (PW_GetFilters_Order_Mixed): two filter elements keep
+// corpus:"LT PnA Q Filters"/PW_GetFilters_Order_Mixed (PW_GetFilters_Order_Mixed): two filter elements keep
 // the order they were set in, the columns come in column order, not field order.
 #[test]
 fn get_filters_with_two_filter_elements_and_columns_out_of_field_order() {
@@ -130,7 +130,7 @@ fn get_filters_with_two_filter_elements_and_columns_out_of_field_order() {
     );
 }
 
-// queries/P133QueryOuterFilters.al:657-718 (PX_Query_GetFilters_TwoDataItems_FilterElements_*):
+// corpus:"LT P133 Query Outer Filters"/PX_Query_GetFilters_TwoDataItems_FilterElements_1, corpus:"LT P133 Query Outer Filters"/PX_Query_GetFilters_TwoDataItems_FilterElements_2 (PX_Query_GetFilters_TwoDataItems_FilterElements_*):
 // filter elements on two dataitems.
 #[test]
 fn get_filters_with_filter_elements_on_two_dataitems() {

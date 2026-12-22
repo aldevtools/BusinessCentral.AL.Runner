@@ -5,7 +5,7 @@
 //! Entry points: `ModeActions`, field `PageState::mode_actions`.
 #![deny(clippy::wildcard_enum_match_arm)]
 //! The built-in View and Edit actions a TestPage variable handed out (`P.View()`, `P.Edit()`) and the open of the page each one
-//! is bound to (assumption `mode-actions-bound-to-earlier-open`, corpus PR 1467, open): an action taken once stays bound to that
+//! is bound to (assumption `mode-actions-bound-to-earlier-open`, corpus PR 1467, merged): an action taken once stays bound to that
 //! open after Close; the next open of the variable does not take it over, and `Clear(P)` frees both. The rules that read it are in
 //! `pages/builtin_mode_action.rs`.
 

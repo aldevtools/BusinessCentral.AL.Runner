@@ -1,0 +1,1 @@
+Harness tooling only: a new check in the al-test-cli citation converter (--convert-citations) leaves more old citations for a hand fix; no runtime crate changes and no AL behavior changes.

@@ -1,0 +1,7 @@
+# key	entry
+# Restored in PR 9840 round 1 (ADR-082). One dependency, no tie: a page of an app installed later, Object Name, a filter
+# on Object Name, a platform row (al-runner issue 9807). PageOfAnAppInstalledLaterKeepsMainsAnswer: main pass, head fail.
+# No probe measures a Page row of an app installed later; head reads it through the owner's default (rows of an app
+# not installed are not there), so LATERPAGE is No and the test, which asserts main's old answer, fails.
+<baseline>	ASSUMED allobjwithcaption-tabledata-columns,install-platform-tables-as-session (ADR-079 amendment 3)
+AON Tests::PageOfAnAppInstalledLaterKeepsMainsAnswer	ASSUMED install-platform-tables-as-session (ADR-079 amendment 3)

@@ -1,5 +1,5 @@
 //! More texts Evaluate reads into a DateTime without a number and with number 0 (al-runner issue 6655). Pinned by corpus
-//! format-evaluate/P86Eval.al:932-1110, `t4` to `t8` of Dflt1_* and Fmt01_*.
+//! corpus:"LT P86 Eval DateTime", `t4` to `t8` of Dflt1_* and Fmt01_*.
 
 use super::Parsed;
 use crate::value::Value;

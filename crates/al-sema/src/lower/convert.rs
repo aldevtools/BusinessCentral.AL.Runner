@@ -227,6 +227,12 @@ impl<'a> Lowerer<'a> {
             },
             Ty::Record { table, temporary } => {
                 let t = self.resolve_obj(ObjKind::Table, table)?;
+                // A name that binds a Moved stub (`Workspace::binds_moved_stub`) is a Record of the live table at run
+                // time: BC reads and writes the live table's rows with it (corpus PR 1939, MvMovedStubShapes.al
+                // StubOnlyAppNsRecord_InsertThenCount_LiveTableHoldsRows, _GetRowOfLiveTable_Found; assumption
+                // `moved-table-stub-of-dependency`). Its fields are mapped by `Checker::moved_stub_field`, its methods
+                // gated by `Lowerer::moved_stub_method`.
+                let t = self.ws.moved_table_of_dependency(t).unwrap_or(t);
                 // A table of another type (CRM, ExternalSQL, ...) is served by a table connection.
                 let kind = self.table_types(t).first().cloned();
                 // A CRM table is lowered: the VM refuses its first use (`Session::connection_check`).
@@ -241,7 +247,7 @@ impl<'a> Lowerer<'a> {
                     ));
                 }
                 // `TableType = Temporary` makes every record of the table temporary (corpus
-                // record/TestTempTableContracts.al:16).
+                // corpus:"Test Temp Table Contracts"/TempOnly_IsTemporary_AlwaysTrue).
                 RtType::Record(t as u32, *temporary || self.is_temporary_table(t))
             }
             other => return Err(format!("type {other} is not lowered yet")),
@@ -249,7 +255,7 @@ impl<'a> Lowerer<'a> {
     }
 
     /// Whether codeunit `cu` implements interface `iface`: it lists `iface`, or an interface that
-    /// extends it, after `implements` (codeunits/TestInterfaceRuntimeContracts.al:
+    /// extends it, after `implements` (corpus:"Probe Interface Contracts":
     /// Interface_ExtendedInterface_IsAndAs: a codeunit that implements `Probe IBar` answers a call
     /// through a `Probe IFoo` variable, and `is "Probe IFoo"` holds).
     pub(crate) fn implements(&self, cu: usize, iface: usize) -> bool {
@@ -263,13 +269,16 @@ impl<'a> Lowerer<'a> {
     /// Whether a Label or TextConst variable `node` going into a Variant at `site` makes the Variant hold a TextConstant
     /// (`Variant.FromTextConstant#1`): it answers IsTextConstant and no other Is... test; what every other reader gets is
     /// `al_builtins::conv::text_constant::read`. Pinned, for the forms `shared::plain_text_constant` names:
-    /// - assigned to a local Variant: a local Label (types/variant/VaTTextConst.al:283, :289; types/TestTernaryContracts.al:564,
-    ///   :572), a global Label (types/variant/VariantIsMatrix.al:224, :242), a local TextConst (TestTernaryContracts.al:566,
-    ///   :573), a global TextConst (VaTTextConst.al:137-149, :280, :287; VariantIsMatrix.al:226, :243);
+    /// - assigned to a local Variant: a local Label (corpus:"LT VaT TextConst"/PW_TextConst_In_Variant_OtherIsTests; corpus:"Test Ternary Contracts"/QW_Ternary_LabelIntoVariant,
+    ///   corpus:"Test Ternary Contracts"/QW_Ternary_LabelIntoVariant), a global Label (corpus:"LT VaM Is Matrix"/Simple_Kinds), a local TextConst (corpus:"Test Ternary Contracts"/QW_Ternary_LabelIntoVariant,
+    ///   corpus:"Test Ternary Contracts"/QW_Ternary_LabelIntoVariant), a global TextConst (corpus:"LT VaT TextConst"/TextConst_In_Variant, corpus:"LT VaT TextConst"/PW_TextConst_In_Variant_OtherIsTests; corpus:"LT VaM Is Matrix"/Simple_Kinds);
     /// - a global TextConst handed to a by-value Variant parameter of a `local procedure` of the same object with no
-    ///   attribute, called bare (VaTTextConst.al:124, :282, :288).
+    ///   attribute, called bare (corpus:"LT VaT TextConst"/VariantArg, corpus:"LT VaT TextConst"/PW_TextConst_In_Variant_OtherIsTests).
     ///
     /// Each pinned site is in a `[Test]` procedure of a codeunit with `Subtype = Test` (`in_text_constant_routine`).
+    /// - a global empty Label or TextConst of the forms `shared::empty_text_constant` names, assigned to a local Variant
+    ///   (text/verbatim-literals/VerbatimLiteralDeclarations.al:109, :144).
+    ///
     /// Any other TextConst into a Variant is refused. Any other Label keeps the runtime's earlier answer, a Text.
     /// `Some(true)` for a TextConst, `Some(false)` for a Label that goes in as a TextConstant.
     pub(crate) fn text_constant_into_variant(
@@ -281,16 +290,20 @@ impl<'a> Lowerer<'a> {
         if !matches!(target, Ty::Variant) {
             return Ok(None);
         }
-        let (global, textconst, plain) = match self.res(node) {
+        // Every site that puts a value into a Variant comes here: an interface of a list family refuses.
+        self.multi_extends_into_variant(target, node)?;
+        let (global, textconst, plain, empty) = match self.res(node) {
             Some(Res::Local(n)) => (
                 false,
                 self.local_textconsts.contains(n),
                 self.local_plain_text_constants.contains(n),
+                false,
             ),
             Some(Res::Global(n)) => (
                 true,
                 self.global_textconsts.contains(n),
                 self.global_plain_text_constants.contains(n),
+                self.global_empty_text_constants.contains(n),
             ),
             _ => return Ok(None),
         };
@@ -303,6 +316,11 @@ impl<'a> Lowerer<'a> {
         if pinned {
             return Ok(Some(textconst));
         }
+        // An empty Label or TextConst (`shared::empty_text_constant`): a global assigned to a local Variant in a test routine
+        // (VerbatimLiteralDeclarations.al:109, :144).
+        if empty && site == TextConstantSite::AssignToLocalVariant && self.in_text_constant_routine() {
+            return Ok(Some(textconst));
+        }
         if textconst {
             return Err("a TextConst in a Variant at a place or of a form the corpus does not pin".into());
         }
@@ -310,8 +328,8 @@ impl<'a> Lowerer<'a> {
     }
 
     /// The routine being lowered is a procedure whose only attribute is `[Test]`, of a codeunit with `Subtype = Test`:
-    /// the routines of every site `text_constant_into_variant` names (VaTTextConst.al:9, :273; TestTernaryContracts.al:3;
-    /// VariantIsMatrix.al:42).
+    /// the routines of every site `text_constant_into_variant` names (corpus:"LT VaT TextConst"/PW_TextConst_In_Variant_OtherIsTests;
+    /// corpus:"Test Ternary Contracts"; corpus:"LT VaM Is Matrix").
     fn in_text_constant_routine(&self) -> bool {
         let obj = &self.ws.objects[self.oi];
         let test_codeunit = obj.kind == ObjKind::Codeunit
@@ -364,8 +382,8 @@ impl<'a> Lowerer<'a> {
     }
 
     /// `value` (of type `src`) converted for a slot of type `target`. An interface slot takes a
-    /// codeunit that implements it (corpus codeunits/TestCodeunitInterface.al:14-26) or an enum
-    /// that implements it (types/TestEnumDefaultImplTests.Codeunit.al:30-42); everything else
+    /// codeunit that implements it (corpus:"Test Codeunit Interface"/Interface_Assign_DoubleImpl_ComputesDouble) or an enum
+    /// that implements it (corpus:"EDI Default Impl Tests"/EnumInterface_ValueWithoutOwnImplementation_UsesDefaultImplementation); everything else
     /// is refused.
     /// [`Self::convert_to`] for the right side of `Target := Value`: a Variant takes the rules measured only at an assignment
     /// first (`variant_into_assigned`).
@@ -380,8 +398,8 @@ impl<'a> Lowerer<'a> {
 
     pub(crate) fn convert_to(&mut self, target: &Ty, src: &Ty, value: ir::Expr) -> L<ir::Expr> {
         // A Variant into an Integer anywhere (`:=`, a by-value argument, `exit`): a BigInteger beyond Integer raises
-        // TypeConversion:Overflow (types/operators-expressions/Y31ConvCv.al, LT Y31 Cv Variant `Variant_To_Integer` big in all
-        // three; types/variant/VaTConvert.al:183-184).
+        // TypeConversion:Overflow (corpus:"LT Y31 Cv Variant"/Variant_To_Integer, a big value in all
+        // three; corpus:"LT VaT Convert Errors"/BigIntegerVariant_To_Integer).
         if matches!(src, Ty::Variant) && matches!(target, Ty::Integer) && !is_builtin(&value, "Variant.IntoInteger#1") {
             return Ok(ir::Expr::Builtin {
                 id: super::call::builtin_id("Variant.IntoInteger#1")?,
@@ -435,7 +453,7 @@ impl<'a> Lowerer<'a> {
 
     /// [`convert_to`](Self::convert_to) for a by-value argument: a text literal of one character handed to a Variant
     /// parameter is a Text there, not a Char (`','`, `'x'`: IsText; `V := ','` is IsChar), and a JSON helper that switches on
-    /// IsChar adds it as the text "," (al-runner issue 6924; types/variant/VaTIsChecks.al:179-180, :185,
+    /// IsChar adds it as the text "," (al-runner issue 6924; corpus:"LT VaT Is Scalars"/Is_OneCharacter_PassedToVariantParameter,
     /// json/JsonObjectBasics.al:485, :489).
     pub(crate) fn convert_arg(&mut self, target: &Ty, src: &Ty, value: ir::Expr) -> L<ir::Expr> {
         if self.char_literal_into_variant(target, &value) {
@@ -463,7 +481,7 @@ impl<'a> Lowerer<'a> {
         }
         // A value whose declared type is TransactionType (a variable, `TransactionType::X`, `CurrentTransactionType()`) carries
         // its type into a Variant, where IsTransactionType is true and IsOption false (tests/al-language/types/variant/
-        // VariantIsMatrix.al:135; tests/al-language/types/TestVariantExtended.al:238 pins the default value). An
+        // corpus:"LT VaM Is Matrix"/TransactionType_AllValues; corpus:"Test Variant Extended"/Variant_IsTransactionType_ReturnsTrue_WhenAssignedTransactionType pins the default value). An
         // Option with the same members stays an Option.
         let value = if matches!(src, Ty::Builtin(n) if n.eq_ignore_ascii_case("TransactionType"))
             && matches!(self.rt(target), Ok(RtType::Variant))
@@ -478,7 +496,7 @@ impl<'a> Lowerer<'a> {
             value
         };
         // The literal of an option member (`O::B`) is an Integer in a Variant; a platform enum's member keeps its type
-        // (types/variant/LTP89IsMisc.al:NearTypes `option_literal`, LTP89IsEnumsA.al `literal`).
+        // (corpus:"LT P89 Is Misc"/NearTypes_TextVsCode_IntegerVsBigInteger `option_literal`, corpus:"LT P89 Is Enums A" `literal`).
         if matches!(self.rt(target), Ok(RtType::Variant)) {
             if let ir::Expr::Const(ir::Const::Option(i, members)) = &value {
                 if !al_builtins::sysenum::is_platform(members) {
@@ -487,8 +505,8 @@ impl<'a> Lowerer<'a> {
             }
         }
         // A Media or MediaSet value in a Variant answers no Is... test (not even IsGuid) and formats as its media id
-        // (streams/media/VariantMedia.al:Variant_HoldingEmptyMediaField, _HoldingImportedMediaField;
-        // types/variant/VariantUnsupportedKinds.al:Variant_BlobAndMediaFieldValues).
+        // (corpus:"LT VM Tests"/Variant_HoldingEmptyMediaField, corpus:"LT VM Tests"/Variant_HoldingImportedMediaField;
+        // corpus:"LT VUK Variant Kinds"/Variant_BlobAndMediaFieldValues).
         if matches!(self.rt(target), Ok(RtType::Variant))
             && matches!(src, Ty::Builtin(n) if n.eq_ignore_ascii_case("Media") || n.eq_ignore_ascii_case("MediaSet"))
         {
@@ -529,27 +547,27 @@ impl<'a> Lowerer<'a> {
     }
 
     /// The false branch `value` (of type `f`) of a conditional expression whose true branch has type `t`. The true branch sets
-    /// the type of the expression and the false branch is converted to it when it is taken (corpus types/TestTernaryContracts.al:
-    /// BN_Ternary_IntegerAndDecimalBranches :236-280, an Integer true branch makes a Decimal 0.25 overflow; BN_Ternary_Code20TrueBranch
-    /// :289-337, a Code[20] true branch makes a 30-character Text fail StringLengthExceeded, a Text true branch takes a Code as it is;
-    /// BN_Ternary_VariantBranch :173-233, a Text true branch makes a Variant holding an Integer fail TypeConversion, a Variant true
+    /// the type of the expression and the false branch is converted to it when it is taken (corpus:"Test Ternary Contracts"/BN_Ternary_IntegerAndDecimalBranches,
+    /// an Integer true branch makes a Decimal 0.25 overflow; corpus:"Test Ternary Contracts"/BN_Ternary_Code20TrueBranch,
+    /// a Code[20] true branch makes a 30-character Text fail StringLengthExceeded, a Text true branch takes a Code as it is;
+    /// corpus:"Test Ternary Contracts"/BN_Ternary_VariantBranch, a Text true branch makes a Variant holding an Integer fail TypeConversion, a Variant true
     /// branch keeps the Text). Other pairs of different types are refused: their conversion is not pinned.
     ///
     /// `target` is the type of the plain assignment's target when the expression is its whole right side. A Text or Code
     /// longer than a Text true branch, assigned to a target of exactly the true branch's type, is taken as it is when it fits
-    /// and fails StringLengthExceeded with the target's length when it does not (types/operators-expressions/QxTernarySized.al:
-    /// 142-144, :152-155 `T80 := Cond ? T80 : T100`): whether BC converts it to the true branch's type first or not, the
+    /// and fails StringLengthExceeded with the target's length when it does not (corpus:"LT QX Tern Sized"/QX_Ternary_SizedTextTarget `T80 := Cond ? T80 : T100`): whether BC converts it to the true branch's type first or not, the
     /// result is the same there. Into another target the two differ, which no test pins: refused.
     /// The false branch of a conditional expression whose branches have different types, one of them a Label (al-runner issue
     /// 6047). The true branch decides the result type, as for the other pairs: a Code[N] true branch makes the Label false
     /// branch a Code (upper case, StringLengthExceeded past N), a Text[N] true branch limits it to N, and a Label true branch
     /// is a Text that takes a Code[N] or Text[N] false branch as it is.
-    /// Pinned on corpus master: a Label true branch against a text literal, MaxLength label included (types/TestTernaryContracts.al:
-    /// 464, :504-516), and an empty literal true branch against a Label (:466). The same file's TI_Ternary_*
-    /// tests pin Code[20] and Text[10] against a Label either way and a literal true branch against a Label; Y66TernaryLabel.al
+    /// Pinned on corpus master: a Label true branch against a text literal, MaxLength label included (corpus:"Test Ternary Contracts"/LabelForms,
+    /// corpus:"Test Ternary Contracts"/QW_Ternary_LabelMaxLengthAndTextConst), and an empty literal true branch against a Label
+    /// (corpus:"Test Ternary Contracts"/LabelForms). The same file's TI_Ternary_*
+    /// tests pin Code[20] and Text[10] against a Label either way and a literal true branch against a Label; corpus:"LT Y66 Ternary Label"
     /// pins Text[100], Text[3], Code[3], Code[10] and Code[250]; another length N of the Code or Text branch runs on the
     /// assumption `ternary-label-branch`.
-    /// A TextConst branch (BC does not publish the app, :518-521), a MaxLength label in any other pair and every other pair are
+    /// A TextConst branch (BC does not publish the app, corpus:"Test Ternary Contracts"/TextConstForms), a MaxLength label in any other pair and every other pair are
     /// refused.
     pub(crate) fn ternary_label_pair(
         &mut self,
@@ -561,8 +579,14 @@ impl<'a> Lowerer<'a> {
         let (no_node, value) = no;
         let form = |lw: &Self, node: &SyntaxNode| -> (bool, bool) {
             match lw.res(node) {
-                Some(Res::Local(n)) => (lw.local_textconsts.contains(n), lw.local_maxlength_labels.contains(n)),
-                Some(Res::Global(n)) => (lw.global_textconsts.contains(n), lw.global_maxlength_labels.contains(n)),
+                Some(Res::Local(n)) => (
+                    lw.local_textconsts.contains(n),
+                    lw.local_maxlength_labels.contains_key(n),
+                ),
+                Some(Res::Global(n)) => (
+                    lw.global_textconsts.contains(n),
+                    lw.global_maxlength_labels.contains_key(n),
+                ),
                 _ => (false, false),
             }
         };
@@ -583,7 +607,7 @@ impl<'a> Lowerer<'a> {
             ))
         };
         // A MaxLength label against a Text or Code branch, sized or not, either way, is as a label without MaxLength (al-runner
-        // issue 6659; types/text-code-char/Y66TernaryLabel.al:65-1335).
+        // issue 6659; corpus:"LT Y66 Ternary Label"/Y66_Ternary_Pair_1, corpus:"LT Y66 Ternary Label"/Pair1, corpus:"LT Y66 Ternary Label"/Pair1Variant, corpus:"LT Y66 Ternary Label"/Pair1Into, corpus:"LT Y66 Ternary Label"/Y66_Ternary_Pair_2, corpus:"LT Y66 Ternary Label"/Pair2, corpus:"LT Y66 Ternary Label"/Pair2Variant, corpus:"LT Y66 Ternary Label"/Pair2Into, corpus:"LT Y66 Ternary Label"/Y66_Ternary_Pair_3, corpus:"LT Y66 Ternary Label"/Pair3, corpus:"LT Y66 Ternary Label"/Pair3Variant, corpus:"LT Y66 Ternary Label"/Pair3Into, corpus:"LT Y66 Ternary Label"/Y66_Ternary_Pair_4, corpus:"LT Y66 Ternary Label"/Pair4, corpus:"LT Y66 Ternary Label"/Pair4Variant, corpus:"LT Y66 Ternary Label"/Pair4Into, corpus:"LT Y66 Ternary Label"/Y66_Ternary_Pair_5, corpus:"LT Y66 Ternary Label"/Pair5, corpus:"LT Y66 Ternary Label"/Pair5Variant, corpus:"LT Y66 Ternary Label"/Pair5Into, corpus:"LT Y66 Ternary Label"/Y66_Ternary_Pair_6, corpus:"LT Y66 Ternary Label"/Pair6, corpus:"LT Y66 Ternary Label"/Pair6Variant, corpus:"LT Y66 Ternary Label"/Pair6Into, corpus:"LT Y66 Ternary Label"/Y66_Ternary_Pair_7, corpus:"LT Y66 Ternary Label"/Pair7, corpus:"LT Y66 Ternary Label"/Pair7Variant, corpus:"LT Y66 Ternary Label"/Pair7Into, corpus:"LT Y66 Ternary Label"/Y66_Ternary_Pair_8, corpus:"LT Y66 Ternary Label"/Pair8, corpus:"LT Y66 Ternary Label"/Pair8Variant, corpus:"LT Y66 Ternary Label"/Pair8Into, corpus:"LT Y66 Ternary Label"/Y66_Ternary_Pair_9, corpus:"LT Y66 Ternary Label"/Pair9, corpus:"LT Y66 Ternary Label"/Pair9Variant, corpus:"LT Y66 Ternary Label"/Pair9Into, corpus:"LT Y66 Ternary Label"/Y66_Ternary_Pair_10, corpus:"LT Y66 Ternary Label"/Pair10, corpus:"LT Y66 Ternary Label"/Pair10Variant, corpus:"LT Y66 Ternary Label"/Pair10Into, corpus:"LT Y66 Ternary Label"/Y66_Ternary_Pair_11, corpus:"LT Y66 Ternary Label"/Pair11, corpus:"LT Y66 Ternary Label"/Pair11Variant, corpus:"LT Y66 Ternary Label"/Pair11Into, corpus:"LT Y66 Ternary Label"/Y66_Ternary_Pair_12, corpus:"LT Y66 Ternary Label"/Pair12, corpus:"LT Y66 Ternary Label"/Pair12Variant, corpus:"LT Y66 Ternary Label"/Pair12Into, corpus:"LT Y66 Ternary Label"/Y66_Ternary_Pair_13, corpus:"LT Y66 Ternary Label"/Pair13, corpus:"LT Y66 Ternary Label"/Pair13Variant, corpus:"LT Y66 Ternary Label"/Pair13Into, corpus:"LT Y66 Ternary Label"/Y66_Ternary_Pair_14, corpus:"LT Y66 Ternary Label"/Pair14, corpus:"LT Y66 Ternary Label"/Pair14Variant, corpus:"LT Y66 Ternary Label"/Pair14Into, corpus:"LT Y66 Ternary Label"/Y66_Ternary_Pair_15, corpus:"LT Y66 Ternary Label"/Pair15, corpus:"LT Y66 Ternary Label"/Pair15Variant, corpus:"LT Y66 Ternary Label"/Pair15Into, corpus:"LT Y66 Ternary Label"/Y66_Ternary_Pair_16, corpus:"LT Y66 Ternary Label"/Pair16, corpus:"LT Y66 Ternary Label"/Pair16Variant, corpus:"LT Y66 Ternary Label"/Pair16Into, corpus:"LT Y66 Ternary Label"/Y66_Ternary_Pair_17, corpus:"LT Y66 Ternary Label"/Pair17, corpus:"LT Y66 Ternary Label"/Pair17Variant, corpus:"LT Y66 Ternary Label"/Pair17Into, corpus:"LT Y66 Ternary Label"/Seed).
         let other = if matches!(t, Ty::Label) { f } else { t };
         if maxlength
             && !(matches!(t, Ty::Label) && literal(&value).is_some())
@@ -599,19 +623,20 @@ impl<'a> Lowerer<'a> {
             // A Guid true branch makes the Label a Guid (a text that is no GUID fails InvalidGuidFormat when that branch is taken);
             // a Label true branch makes the Guid a Text in braces (types/guid/UfTernaryGuidLabel.al:24-55, :61-75,
             // :78-104, :153-180; al-runner issue 6160).
-            // Pinned by types/guid/UfTernaryGuidLabel.al (was assumption `ternary-guid-branch`).
+            // Pinned by corpus:"LT UF Tern Guid Label" (was assumption `ternary-guid-branch`).
             (Ty::Guid, Ty::Label) | (Ty::Label, Ty::Guid) => {}
             (Ty::Text(_), Ty::Label) if literal(yes.1).is_some() => {}
             (Ty::Code(Some(_)) | Ty::Text(Some(_)), Ty::Label) | (Ty::Label, Ty::Code(Some(_)) | Ty::Text(Some(_))) => {
                 let sized = if matches!(t, Ty::Label) { f } else { t };
-                // Pinned lengths: Code[20] and Text[10] (TestTernaryContracts.al TI_Ternary_*), Text[100], Text[3], Code[3],
-                // Code[10] and Code[250] either way (types/text-code-char/Y66TernaryLabel.al, al-runner issue 6659).
+                // Pinned lengths: Code[20] and Text[10] (corpus:"Test Ternary Contracts" TI_Ternary_*), Text[100], Text[3], Code[3],
+                // Code[10] and Code[250] either way (corpus:"LT Y66 Ternary Label", al-runner issue 6659).
                 if !matches!(sized, Ty::Code(Some(3 | 10 | 20 | 250)) | Ty::Text(Some(3 | 10 | 100))) {
                     self.assume(al_builtins::assumptions::Assumption::TernaryLabelBranch)
                 }
             }
-            // The other pairs of the run matrix: the false branch converts to the true branch's type (types/lt-y31-conversion-
-            // matrix/Y31ConvCd.al, LT Y31 Cd Text `Text_Label`, LT Y31 Cd Label `Label_Text`, `Label_Char`, `Label_Guid`).
+            // The other pairs of the run matrix: the false branch converts to the true branch's type
+            // (corpus:"LT Y31 Cd Text"/Text_Label, corpus:"LT Y31 Cd Label"/Label_Text, corpus:"LT Y31 Cd Label"/Label_Char,
+            // corpus:"LT Y31 Cd Label"/Label_Guid).
             _ if super::conv_matrix::covers(al_builtins::conv::Family::Cd, t, f) => {}
             _ => return unpinned(),
         }
@@ -626,23 +651,23 @@ impl<'a> Lowerer<'a> {
         // taken, as `:=` converts it (corpus types/operators-expressions/Y31ConvCd.al, LT Y31 Cd: a Text[10] true branch
         // makes an 11-character Text fail StringLengthExceeded, a Byte true branch makes the Char 'a' a Byte, an Option true
         // branch makes a Duration its ordinal; the numbers, Char, Byte, Option, Enum, Duration, Text, Code, Guid and Label).
-        // Also types/TestTernaryContracts.al:236-337, types/operators-expressions/QxTernarySized.al:142-155,
-        // types/guid/UfTernaryGuidLabel.al:107-150, types/operators-expressions/UpTernary.al:111-188.
+        // Also corpus:"Test Ternary Contracts"/BN_Ternary_IntegerAndDecimalBranches, corpus:"Test Ternary Contracts"/TryIntTrue, corpus:"Test Ternary Contracts"/TryDecTrue, corpus:"Test Ternary Contracts"/BN_Ternary_Code20TrueBranch, corpus:"Test Ternary Contracts"/TryCodeTrue, corpus:"Test Ternary Contracts"/TryTextTrue, corpus:"LT QX Tern Sized"/QX_Ternary_SizedTextTarget,
+        // corpus:"LT UF Tern Guid Label"/GuidTrue_TextAndLiteralFalse, corpus:"LT UF Tern Guid Label"/GuidTrue_NonGuidTextBranch, types/operators-expressions/UpTernary.al:111-188.
         if super::conv_matrix::covers(al_builtins::conv::Family::Cd, t, f) {
             return self.convert_to(t, f, value);
         }
         let pinned = match (t, f) {
-            // Code[N] against another Code length (types/TestTernaryContracts.al:BN_Ternary_Code20TrueBranch :289-337).
+            // Code[N] against another Code length (corpus:"Test Ternary Contracts"/BN_Ternary_Code20TrueBranch).
             (Ty::Code(_), Ty::Code(_)) => true,
             // A Code true branch takes a Guid false branch as its text in braces, 38 characters, which fits a Code of 38 and more
             // (types/guid/UfTernaryGuidLabel.al:107-150, Code[40]; al-runner issue 6160).
             (Ty::Code(Some(n)), Ty::Guid) if *n >= 38 => true,
             // A Text true branch takes a Variant false branch's text, a Variant true branch keeps what the false branch is
-            // (BN_Ternary_VariantBranch :173-233).
+            // (corpus:"Test Ternary Contracts"/BN_Ternary_VariantBranch).
             (Ty::Text(_), Ty::Variant) => true,
             (Ty::Variant, _) => true,
             // An interface true branch takes a codeunit false branch that implements it, as an assignment to the interface does:
-            // the false branch calls the codeunit's implementation (types/operators-expressions/UpTernary.al:60, :70, :81 with :216-227;
+            // the false branch calls the codeunit's implementation (corpus:"LT UP Factory"/ViaCast, corpus:"LT UP Factory"/ViaVariable, corpus:"LT UP Factory"/AssignToInterfaceVariable with corpus:"LT UP Ternary Tests"/UP_Ternary_InterfaceTrueCodeunitFalse;
             // al-runner issue 6215). The reverse order does not compile (AL0122, must-not-compile 2291) and stays refused here.
             (Ty::Object(ObjKind::Interface, _), Ty::Object(ObjKind::Codeunit, _)) => true,
             _ => false,
@@ -658,7 +683,7 @@ impl<'a> Lowerer<'a> {
     fn convert_raw(&self, target: &Ty, src: &Ty, value: ir::Expr) -> L<ir::Expr> {
         let slot = self.rt(target)?;
         // A number variable into a Text or Code is AL0122 (must-not-compile 0069 for an Integer; the other numbers are not judged by
-        // the checker). Only a Variant (FieldRef.Value) converts at run time (types/variant/VariantFieldRefBigIntToText.al), so the direct
+        // the checker). Only a Variant (FieldRef.Value) converts at run time (corpus:"LT VarNum FieldRef"), so the direct
         // assignment stays refused.
         if matches!(slot, RtType::Text(_) | RtType::Code(_))
             && matches!(src, Ty::Integer | Ty::BigInteger | Ty::Decimal)
@@ -687,11 +712,13 @@ impl<'a> Lowerer<'a> {
         };
         let iface = iface as usize;
         let iname = &self.ws.objects[iface].name;
+        self.gate_multi_extends(iface)?;
         match src {
             // The same interface, or one it extends: the value is the same instance
-            // (codeunits/TestInterfaceRuntimeContracts.al:Interface_ExtendedInterface_IsAndAs).
+            // (corpus:"Probe Interface Contracts"/Interface_ExtendedInterface_IsAndAs).
             Ty::Object(ObjKind::Interface, n) => {
                 let from = self.resolve_obj(ObjKind::Interface, n)?;
+                self.gate_multi_extends(from)?;
                 if from != iface && !self.ws.interface_bases(from).contains(&iface) {
                     return Err(format!(
                         "interface \"{}\" into interface \"{iname}\", which it does not extend",
@@ -717,8 +744,8 @@ impl<'a> Lowerer<'a> {
 
     /// The cast of an enum value to interface `iface`: per declared ordinal the value's own
     /// `Implementation`, else the enum's `DefaultImplementation`; undeclared ordinals take
-    /// `UnknownValueImplementation` (corpus types/TestEnumDefaultImplTests.Codeunit.al:58-100,
-    /// types/TestEnumExtImplTests.Codeunit.al:33-76: an enumextension adds values with their own
+    /// `UnknownValueImplementation` (corpus:"EDI Default Impl Tests"/EnumInterface_ValueWithOwnImplementation_PrefersItOverTheDefault, corpus:"EDI Default Impl Tests"/EnumInterface_UndeclaredOrdinal_UsesUnknownValueImplementation, corpus:"EDI Default Impl Tests"/EnumInterface_DeclaredOrdinalThroughFromInteger_StillUsesTheDeclaredChain,
+    /// corpus:"EEI Enum Ext Impl Tests": an enumextension adds values with their own
     /// `Implementation` and falls back to the base enum's default).
     pub(crate) fn enum_impl(&self, enum_name: &str, iface: usize, value: ir::Expr) -> L<ir::Expr> {
         use crate::members::ImplSlot;
@@ -726,13 +753,22 @@ impl<'a> Lowerer<'a> {
         self.embeds.borrow_mut().insert(e);
         self.embeds.borrow_mut().insert(iface);
         let iname = &self.ws.objects[iface].name;
+        // An enum that implements an interface that extends `iface` and not `iface` itself, assigned to `iface`: the app
+        // compiles but BC cannot publish it, with one or many bases ("Failure while emitting method ... This program
+        // location is thought to be unreachable" on every major; header of IxMultiExtends.al).
+        // An enum whose list also names `iface` follows the rule of `lower/enum_lists_both.rs`.
+        let rule = self.enum_family_cast(e, iface)?;
+        if matches!(rule, super::enum_lists_both::FamilyCast::Main) && self.enum_implements_derived_only(e, iface) {
+            return Err(format!(
+                "enum \"{enum_name}\" implements an interface that extends \"{iname}\": BC cannot publish an app that assigns it to \"{iname}\" (\"This program location is thought to be unreachable\", header of IxMultiExtends.al)"
+            ));
+        }
         let find = |slot: &ImplSlot| -> L<Option<usize>> {
             for im in self.members[e].enum_impls.iter().filter(|i| i.slot == *slot) {
-                let file = self.ws.objects[im.declared_in].file;
-                if !matches!(self.ws.resolve_ref(file, ObjKind::Interface, &im.interface), Resolution::Found(i) if i == iface)
-                {
+                if !self.entry_names(im, iface) {
                     continue;
                 }
+                let file = self.ws.objects[im.declared_in].file;
                 return match self.ws.resolve_ref(file, ObjKind::Codeunit, &im.codeunit) {
                     Resolution::Found(c) => Ok(Some(c)),
                     _ => Err(format!("codeunit `{}` is outside the workspace", im.codeunit.join("."))),
@@ -753,6 +789,10 @@ impl<'a> Lowerer<'a> {
                 }
             }
         }
+        let cast_index = match rule {
+            super::enum_lists_both::FamilyCast::Served { cast_index } => cast_index,
+            super::enum_lists_both::FamilyCast::Main => None,
+        };
         let at = self.expansion(super::localize::Expanded::EnumImpl {
             enum_: e,
             interface: iface,
@@ -763,11 +803,12 @@ impl<'a> Lowerer<'a> {
             value: Box::new(value),
             by_ordinal: vec![(ir::walk::EXPAND_ORDINAL, at)],
             unknown: None,
+            cast_index,
         })
     }
 
     /// `x is I` and `x as I` on an interface value: whether the codeunit instance the variable
-    /// holds implements `I` (corpus codeunits/TestInterfaceRuntimeContracts.al:
+    /// holds implements `I` (corpus:"Probe Interface Contracts":
     /// Interface_ExtendedInterface_IsAndAs pins both for an implementing instance). The
     /// implementing codeunits are known here, so the test is a set of object indexes.
     pub(crate) fn interface_test(&mut self, n: &SyntaxNode, kids: &[SyntaxNode]) -> L<ir::Expr> {
@@ -777,6 +818,8 @@ impl<'a> Lowerer<'a> {
         }
         let name = crate::check::type_name_text(&kids[1]);
         let iface = self.resolve_obj(ObjKind::Interface, &name)?;
+        self.gate_multi_extends(iface)?;
+        self.gate_multi_extends_of(&kids[0])?;
         let objects: Vec<u32> = self.implementers(iface).iter().map(|&cu| cu as u32).collect();
         let value = Box::new(self.expr(&kids[0])?);
         let at = self.expansion(super::localize::Expanded::InterfaceTest {
@@ -794,7 +837,7 @@ impl<'a> Lowerer<'a> {
     /// whichever codeunit the variable holds, so every implementation is a possible target.
     /// The routine of interface procedure `offset` of `iface` when it has a body: the default
     /// implementation a codeunit that does not declare the member runs (runtime 18.0;
-    /// codeunits/CwDefaultInterfaceMethods.al:20-33).
+    /// corpus:interface:"LT CW I68"/Req, corpus:interface:"LT CW I68"/Opt, corpus:interface:"LT CW I68"/Chain).
     fn interface_default_body(&self, iface: usize, offset: usize) -> Option<usize> {
         let routine = self.routine_at.get(&(iface, offset))?;
         let node = self.routine_nodes.get(iface).get(routine)?;
@@ -803,7 +846,7 @@ impl<'a> Lowerer<'a> {
 
     /// Whether codeunit `cu` has a `local` procedure of the member's name beside the interface's default body. Which body
     /// a call through the interface runs then is not pinned (BC raised "Function ID ... was called" on the Linux tier;
-    /// codeunits/CwDefaultInterfaceMethods.al:6-9, not asserted), so the codeunit is left off the targets: a call on its
+    /// the file header of corpus:"LT CW Default Methods", not asserted), so the codeunit is left off the targets: a call on its
     /// instance refuses when it runs (`Session::interface_target_value`).
     fn local_beside_default(&self, cu: usize, name: &str) -> bool {
         self.members[cu]
@@ -820,16 +863,18 @@ impl<'a> Lowerer<'a> {
         args: &[SyntaxNode],
     ) -> L<ir::Expr> {
         // A bare call of a member in a default body of the same interface runs that member of the
-        // implementing instance the body runs on (codeunits/CwDefaultInterfaceMethods.al:30-33, `Chain`
-        // calls `Req`; :138, 'default chain of inherit req').
-        let in_default_body = receiver.is_none() && self.oi == iface;
+        // implementing instance the body runs on (corpus:interface:"LT CW I68"/Chain, `Chain`
+        // calls `Req`; corpus:"LT CW Default Methods"/CW_Default_NonPublicImplementations, 'default chain of inherit req').
+        self.gate_multi_extends(iface)?;
+        let in_default_body = receiver.is_none() && self.this_call_reaches(iface);
         // `this.Member(..)` there (the `this` receiver is dropped by `call`) does the same: it calls the implementing
         // codeunit's member, its override of another default member, and picks an overload by its arguments
-        // (codeunits/interfaces/R6924dThisInDefaultBody.al:72 R6924d_This_CallsImplementor, :93 R6924d_This_Overload).
+        // (corpus:"LT R6924d This Default"/R6924d_This_CallsImplementor, corpus:"LT R6924d This Default"/R6924d_This_Overload).
         if let Some(receiver) = receiver {
             if !matches!(self.ty_ref(receiver), Ty::Object(ObjKind::Interface, _)) {
                 return Err("an interface procedure called on something that is not an interface variable".into());
             }
+            self.gate_multi_extends_of(receiver)?;
         } else if !in_default_body {
             return Err("an interface procedure called without a receiver is not lowered yet".into());
         }
@@ -840,6 +885,12 @@ impl<'a> Lowerer<'a> {
             .ok_or("interface procedure signature")?
             .clone();
         let default_body = self.interface_default_body(iface, offset);
+        // The interface the call goes through: the receiver variable's, or in a default body the interface of the body.
+        let through = match receiver.map(|r| self.ty_ref(r)) {
+            Some(Ty::Object(ObjKind::Interface, n)) => self.resolve_obj(ObjKind::Interface, &n.clone())?,
+            _ => self.oi,
+        };
+        let omitters_left_off = self.omitted_default_left_off(through);
         let mut targets = Vec::new();
         for &cu in self.implementers(iface).iter() {
             let same_shape: Vec<_> = self.members[cu]
@@ -857,6 +908,9 @@ impl<'a> Lowerer<'a> {
                 .find(|p| p.params.iter().zip(&sig.params).all(|(a, b)| a.ty == b.ty));
             let Some(imp) = exact.or(same_shape.first()) else {
                 if let Some(routine) = default_body {
+                    if omitters_left_off {
+                        continue;
+                    }
                     if self.local_beside_default(cu, &sig.name) {
                         continue;
                     }
@@ -879,7 +933,7 @@ impl<'a> Lowerer<'a> {
         // No implementer in the workspace (an optional capability nobody added yet, an extensible enum
         // whose values live in apps not loaded): alc accepts the call, so it lowers with no targets
         // (al-runner issue 6299). The variable can then only be unassigned when the call runs, which
-        // raises "Interface not initialized" (codeunits/TestInterfaceRuntimeContracts.al:76); an instance
+        // raises "Interface not initialized" (corpus:"Probe Interface Contracts"/Interface_CallOnUnassignedVariable_Throws_InterfaceNotInitialized); an instance
         // the list does not hold is refused at run time (`interface_target_value`).
         let receiver = Box::new(match receiver {
             Some(r) => self.expr(r)?,
@@ -911,6 +965,7 @@ impl<'a> Lowerer<'a> {
             interface: iface,
             name: sig.name.to_lowercase(),
             params,
+            omitters_left_off,
             targets,
         });
         Ok(ir::Expr::InterfaceCall {

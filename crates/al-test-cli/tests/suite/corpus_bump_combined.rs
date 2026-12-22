@@ -199,6 +199,8 @@ struct Nightly {
     detail: serde_json::Value,
     /// BC 29.0's `comparison_detail` when it differs from `detail`.
     detail_29: Option<serde_json::Value>,
+    /// "schedule", or "workflow_dispatch" for a full run started by hand on master (corpus PR 1828).
+    event: &'static str,
 }
 
 fn night(id: u64, sha: &str, cmp: Option<&str>) -> Nightly {
@@ -213,6 +215,7 @@ fn night(id: u64, sha: &str, cmp: Option<&str>) -> Nightly {
         // The nightly compared attempt 1 of run 20, the run of `Spec::combined` (corpus PR 1443).
         detail: serde_json::json!({"compared_run": 20, "compared_attempt": 1, "compared": 4}),
         detail_29: None,
+        event: "schedule",
     }
 }
 
@@ -407,7 +410,7 @@ fn fixture(c: &Corpus, s: &Spec) -> (PathBuf, PathBuf, PathBuf) {
     let mut list = Vec::new();
     for (k, n) in s.nightlies.iter().enumerate() {
         let (nid, nsha) = (&n.id, &n.sha);
-        list.push(serde_json::json!({"databaseId": nid, "headSha": nsha, "attempt": n.attempt, "status": n.status, "conclusion": n.conclusion, "createdAt": format!("2026-11-{:02}T02:00:00Z", 10 + k)}));
+        list.push(serde_json::json!({"databaseId": nid, "headSha": nsha, "attempt": n.attempt, "status": n.status, "conclusion": n.conclusion, "createdAt": format!("2026-11-{:02}T02:00:00Z", 10 + k), "event": n.event}));
         let mut a = Vec::new();
         if let Some(cmp) = &n.cmp {
             let mut m = manifest(*nid, 1, nsha, "full", 0, 0);
@@ -439,19 +442,21 @@ fn fixture(c: &Corpus, s: &Spec) -> (PathBuf, PathBuf, PathBuf) {
             .unwrap();
         }
     }
-    // As gh run list -L 50 answers: the newest 50, with --status completed only completed runs.
+    // As gh run list -L 50 answers: the newest 50, with --status completed only completed runs, per event.
     list.reverse();
-    let newest = |completed: bool| {
+    let newest = |completed: bool, event: &str| {
         let l: Vec<_> = list
             .iter()
+            .filter(|n| n["event"] == event)
             .filter(|n| !completed || n["status"] == "completed")
             .take(50)
             .cloned()
             .collect();
         serde_json::Value::Array(l).to_string()
     };
-    std::fs::write(d.join("list.json"), newest(true)).unwrap();
-    std::fs::write(d.join("list-all.json"), newest(false)).unwrap();
+    std::fs::write(d.join("list.json"), newest(true, "schedule")).unwrap();
+    std::fs::write(d.join("list-all.json"), newest(false, "schedule")).unwrap();
+    std::fs::write(d.join("list-dispatch.json"), newest(true, "workflow_dispatch")).unwrap();
     // The bump bot's own listing (tools/corpus_bump_bot.sh find): no green push run, the spec's run as the one
     // green nightly.
     std::fs::write(
@@ -487,6 +492,8 @@ echo "$*" >> {dd}/calls.log
 case "$*" in
   *"run list"*"--event push"*"--status success"*) echo '[]' ;;
   *"run list"*"--event schedule"*"--status success"*) cat {dd}/bot-schedule.json ;;
+  *"run list"*"--event workflow_dispatch"*"--status success"*) echo '[]' ;;
+  *"run list"*"--event workflow_dispatch"*"--status completed"*) cat {dd}/list-dispatch.json ;;
   *"run view"*"--json jobs"*) cat {dd}/jobs-$3.json ;;
   *"run view"*) cat {dd}/view-$3.json ;;
   *"run list"*"--status completed"*) cat {dd}/list.json ;;
@@ -801,6 +808,37 @@ fn only_the_newest_nightly_at_or_before_the_commit_counts() {
         night(25, &c.c2, Some("identical")),
     ];
     accepted(&c, &s);
+}
+
+#[test]
+fn a_cancelled_nightly_at_or_before_the_commit_is_passed_over() {
+    // Corpus owner decision 2026-12-02 (corpus PR 1828 "CI: test master four times a day, not on every push", branch
+    // ci-master-batched-schedule, job prepare): a scheduled run of a commit that already has a green scheduled run
+    // cancels itself before any leg, so it has no manifest and compared nothing. The newest nightly at or before the
+    // commit that is not such a run is the one that counts.
+    let c = corpus();
+    let mut s = Spec::full(&c, &c.c1);
+    let mut skipped = night(16, &c.c1, None);
+    skipped.conclusion = "cancelled".into();
+    s.nightlies = vec![night(15, &c.c0, Some("identical")), skipped];
+    let out = accepted(&c, &s);
+    assert!(
+        out.contains("nightly run 15 at or before its commit reports no difference"),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_cancelled_nightly_with_a_manifest_is_not_passed_over() {
+    // A cancelled nightly can still hold the manifest of an earlier attempt (a "Re-run all jobs" whose new attempt
+    // was cancelled), and that manifest can report a difference. Only a cancelled nightly without a manifest compared
+    // nothing; this one still answers, and its difference blocks the bump as on a nightly that ended.
+    let c = corpus();
+    let mut s = Spec::full(&c, &c.c1);
+    let mut cancelled = night(16, &c.c1, Some("differs"));
+    cancelled.conclusion = "cancelled".into();
+    s.nightlies = vec![night(15, &c.c0, Some("identical")), cancelled];
+    refused(&c, &s, "the nightly run 16 reports comparison 'differs'");
 }
 
 #[test]
@@ -1505,12 +1543,76 @@ fn a_pull_request_run_with_a_manifest_is_refused() {
     refused(&c, &s, "event 'pull_request'");
 }
 
+/// Owner decision 2026-12-02 ("Cron plus a run per bump"): when master's head has no green full run, the orchestrator
+/// starts one by hand. The corpus writes the manifest and the comparison for a dispatch on master without inputs (corpus
+/// PR 1828, branch ci-master-batched-schedule, ci.yml job prepare output full_master), so such a run is bumped as a
+/// scheduled one.
 #[test]
-fn a_workflow_dispatch_run_with_a_manifest_is_refused() {
+fn a_full_run_started_by_hand_on_master_is_accepted() {
     let c = corpus();
-    let mut s = Spec::combined(&c);
+    let mut s = Spec::full(&c, &c.c1);
     s.event = "workflow_dispatch".into();
-    refused(&c, &s, "event 'workflow_dispatch'");
+    accepted(&c, &s);
+}
+
+/// A dispatch with an input (one BC version, a selection) writes no manifest: it is not a full master run.
+#[test]
+fn a_run_started_by_hand_without_a_manifest_is_refused() {
+    let c = corpus();
+    let mut s = green_nightly(&c);
+    s.event = "workflow_dispatch".into();
+    s.manifest = None;
+    for x in s.main.iter_mut().chain(s.onprem.iter_mut()) {
+        x.prov = None;
+    }
+    refused(
+        &c,
+        &s,
+        "run 20 was started by hand (workflow_dispatch) and has no results manifest",
+    );
+}
+
+/// A full run started by hand compares like a scheduled one, so its difference blocks a bump as a nightly's does.
+#[test]
+fn a_difference_found_by_a_run_started_by_hand_blocks_the_bump() {
+    let c = corpus();
+    let mut s = Spec::full(&c, &c.c1);
+    let mut by_hand = night(16, &c.c1, Some("differs"));
+    by_hand.event = "workflow_dispatch";
+    by_hand.conclusion = "failure".into();
+    s.nightlies = vec![night(15, &c.c0, Some("identical")), by_hand];
+    refused(&c, &s, "the nightly run 16 reports comparison 'differs'");
+}
+
+/// A dispatch on master with an input writes no manifest and compared nothing: it is passed over.
+#[test]
+fn a_run_started_by_hand_without_a_manifest_is_passed_over() {
+    let c = corpus();
+    let mut s = Spec::full(&c, &c.c1);
+    let mut by_hand = night(16, &c.c1, None);
+    by_hand.event = "workflow_dispatch";
+    s.nightlies = vec![night(15, &c.c0, Some("identical")), by_hand];
+    let out = accepted(&c, &s);
+    assert!(
+        out.contains("nightly run 15 at or before its commit reports no difference"),
+        "{out}"
+    );
+}
+
+/// Owner decision 2026-12-02: the bump tools say when master's head has no green full run and how to start one; they
+/// never start it (agents never start runs).
+#[test]
+fn the_bump_bot_says_when_masters_head_has_no_green_full_run() {
+    let c = corpus();
+    let (code, out) = bot_find(&c, &green_nightly(&c));
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        out.contains(&format!(
+            "no green full master run on {}: start one with gh workflow run",
+            &c.c2[..12]
+        )),
+        "{out}"
+    );
 }
 
 #[test]

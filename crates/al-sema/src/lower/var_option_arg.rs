@@ -1,8 +1,8 @@
 //! A `var` Option argument whose declared member list differs from the parameter's (al-runner issues 7994 and 8291). The run
 //! gives a parameter declared without members the caller's members, and the caller's variable its own back after the call
-//! (al-vm `var_option`; tests/al-language/types/enum-option/OptionVarMemberLists.al,
-//! OptionVarMemberlessEvaluate.al, OptionVarMemberlessCallers.al, OptionVarMemberlessWrites.al and
-//! OptionVarMemberlessDirectCallers.al). This module refuses each pair of call kind (procedure, interface method) and caller
+//! (al-vm `var_option`; corpus:"OVM Member Lists Tests",
+//! corpus:"OVM Memberless Eval Tests", corpus:"OVN Memberless Callers Tests", corpus:"OVN Memberless Writes Tests" and
+//! corpus:"OVN Direct Callers Tests"). This module refuses each pair of call kind (procedure, interface method) and caller
 //! the corpus does not pin, leaves an event publisher called directly to the run (al-vm
 //! `Session::var_option_publisher_args`), and routes `A[i] := x` into an array of memberless Options to the run, marking
 //! `x` when it is a variable of the routine's `var` section.
@@ -82,7 +82,7 @@ enum Caller {
 const REFUSED: &str = "an Option variable handed to a `var` Option parameter with another member list, from a caller the probe does not measure (not pinned)";
 
 /// Whether the corpus pins `caller`, with members, handed by `call` to a `var` Option parameter declared without
-/// members (OptionVarMemberLists.al (OVML), OptionVarMemberlessCallers.al (OVMC), OptionVarMemberlessWrites.al (OVMW)). An event's cells reach the publisher through a procedure (`RaiseMemberless`), so
+/// members (corpus:"OVM Member Lists Tests" (OVML), corpus:"OVN Memberless Callers Tests" (OVMC), corpus:"OVN Memberless Writes Tests" (OVMW)). An event's cells reach the publisher through a procedure (`RaiseMemberless`), so
 /// they measure the procedure call.
 fn measured_memberless(call: Call, caller: Caller) -> bool {
     use Call::{Interface, Procedure};
@@ -132,7 +132,7 @@ impl Lowerer<'_> {
     /// - a parameter with members: a record field or an array element (the usual conversion, as on main); from a procedure
     ///   call, a variable of the `var` section with other members or without members (OVML:398, :432), a parameter passed by
     ///   value (OVMC:131, :215) and a global with members of the running object
-    ///   (OptionVarMemberlessUnheard.al:415, :423); from a procedure call or an interface method, a memberless `var`
+    ///   (corpus:"OVU Unheard Callers Tests"/OtherMembersParameter_HandsOnToUnheard); from a procedure call or an interface method, a memberless `var`
     ///   parameter of the routine, which the run lets through or refuses by the list its value carries (al-vm
     ///   `var_option::carried_args`, assumption var-option-carried-members, corpus PR 1569).
     /// - a procedure's `var` array parameter of memberless Options, the caller an array with members of the `var` section
@@ -208,13 +208,12 @@ impl Lowerer<'_> {
     }
 
     fn var_option_caller(&mut self, a: &SyntaxNode, arg: &ir::Arg) -> Caller {
-        let params = self.var_params.len();
         let ir::Arg::Ref(place) = arg else {
             return Caller::Other;
         };
         match place {
             ir::Place::Local(s) if Some(*s) == self.named_ret => Caller::NamedReturn,
-            ir::Place::Local(s) if *s >= params => Caller::DeclaredLocal,
+            ir::Place::Local(s) if self.is_var_section_slot(*s) => Caller::DeclaredLocal,
             ir::Place::Local(s) if !self.var_params[*s] => Caller::ByValueParameter,
             ir::Place::Local(_) => match self.ty_of(a) {
                 Ty::Option(m) if memberless(&m) => Caller::MemberlessVarParameter,
@@ -237,10 +236,9 @@ impl Lowerer<'_> {
 
     /// The kind of record `base` is, for a field argument; `None`: the named return value or a record of another place.
     fn record_of(&self, base: &ir::Place) -> Option<Record> {
-        let params = self.var_params.len();
         match base {
             ir::Place::Local(s) if Some(*s) == self.named_ret => None,
-            ir::Place::Local(s) if *s >= params => Some(Record::Declared),
+            ir::Place::Local(s) if self.is_var_section_slot(*s) => Some(Record::Declared),
             ir::Place::Local(s) if self.var_params[*s] => Some(Record::VarParameter),
             ir::Place::Local(_) => Some(Record::ByValueParameter),
             ir::Place::Global(s) if Some(*s) == self.rec_slot => Some(Record::Rec),
@@ -252,10 +250,9 @@ impl Lowerer<'_> {
     /// The kind of array `base` is, for an element argument; `None`: a `var` parameter, the named return value or an array
     /// of another place.
     fn array_of(&self, base: &ir::Place) -> Option<Array> {
-        let params = self.var_params.len();
         match base {
             ir::Place::Local(s) if Some(*s) == self.named_ret => None,
-            ir::Place::Local(s) if *s >= params => Some(Array::Declared),
+            ir::Place::Local(s) if self.is_var_section_slot(*s) => Some(Array::Declared),
             ir::Place::Local(s) if !self.var_params[*s] => Some(Array::ByValueParameter),
             ir::Place::Global(_) => Some(Array::Global),
             _ => None,
@@ -317,11 +314,11 @@ impl Lowerer<'_> {
     /// `A[i] := x` into an element of an array of Options declared without members, `x` an Integer or an Option: the value goes
     /// in unconverted, so that the run tells an Integer, an Option without members and an Option with its own members apart
     /// in an element that holds a caller's members (al-vm `var_option::element_store`,
-    /// OptionVarMemberlessWrites.al:472); in any other element the run converts it as the assignment would. An Option `x` that is
+    /// corpus:"OVN Memberless Writes Tests"/VarArray_StoreOtherOption); in any other element the run converts it as the assignment would. An Option `x` that is
     /// a variable of the routine's `var` section goes in as `ir::Expr::VarSectionValue`: the measured stores take their value
-    /// from one (OVMW:762, :771, :780); the value of another place may hold another list than its declared one. `A := B` of an
+    /// from one (OVMW:762, corpus:"OVN Memberless Writes Tests"/ArrayStoreMemberlessLocal, corpus:"OVN Memberless Writes Tests"/ArrayStoreSameMembers); the value of another place may hold another list than its declared one. `A := B` of an
     /// array of Options with members into one of Options without members refuses: the probe notes that BC does not compile
-    /// it (AL0145, OptionVarMemberlessWrites.al:31) and measures CopyArray instead (:530, :551). `None`: another statement.
+    /// it (AL0145, the file header of corpus:"OVN Memberless Writes Tests") and measures CopyArray instead (corpus:"OVN Memberless Writes Tests"/VarArray_CopyArray, corpus:"OVN Memberless Writes Tests"/LocalArray_CopyToMemberless). `None`: another statement.
     pub(super) fn memberless_option_array_assign(
         &mut self,
         n: &SyntaxNode,

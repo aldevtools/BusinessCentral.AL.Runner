@@ -1,0 +1,10 @@
+{
+  "id": "40860557-a18d-42ad-aecb-22b7dd80dc80",
+  "name": "Permissions Mock",
+  "publisher": "Neighbor 9473",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "idRanges": [ { "from": 131006, "to": 131006 } ],
+  "dependencies": []
+}

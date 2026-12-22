@@ -1,6 +1,6 @@
 //! Truncate on a table whose OnDatabaseDelete is enabled through `GetDatabaseTableTriggerSetup` (al-runner issue 7385).
 //! Real BC deletes every row and raises no database or global delete event: corpus
-//! events/W4GlobalTriggers.al:397 Truncate_WithDatabaseDeleteEnabled passes on BC 27.5, 28.5 and 29 (oracle/*/junit.xml).
+//! corpus:"W4 GT Tests"/Truncate_WithDatabaseDeleteEnabled Truncate_WithDatabaseDeleteEnabled passes on BC 27.5, 28.5 and 29 (oracle/*/junit.xml).
 
 use al_builtins::native::Signal;
 use al_testkit::text;

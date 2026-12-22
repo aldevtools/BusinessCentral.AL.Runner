@@ -1,0 +1,5 @@
+# key	entry
+# Main trusts these failures after a stopped test that writes the file they read (BC wrote it); head marks them not run.
+NBO File Then Media Import::ImportsTheFileIntoAMedia	REFUSED an earlier test of this codeunit was refused while it ran
+NBO File Then MediaSet Import::ImportsTheFileIntoAMediaSet	REFUSED an earlier test of this codeunit was refused while it ran
+NBO MediaSet Export Then File::FindsTheExportedFile	REFUSED an earlier test of this codeunit was refused while it ran

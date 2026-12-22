@@ -1,9 +1,9 @@
 //! Report extensions of different apps that change the run, when a dependency path orders the apps (al-runner issue 6653): the
 //! base report's triggers, then the extensions' in dependency order (corpus writer Y64, branch al-runtime-rs-staging-y64 85d86e7b,
-//! reports/extensions/Y64XappRunOrder.al with the fixtures in al-language-xapp-a, -b and -c: apps A <- B <- C <- the
+//! corpus:"LT Y64 Xapp Run Order" with the fixtures in al-language-xapp-a, -b and -c: apps A <- B <- C <- the
 //! test app, extension ids rising along the chain). Pinned only where the dependency order and the object id order agree. Two
-//! apps with no dependency path between them: by app id where the app name sorts the same way (al-runner issue 7358,
-//! reports/extensions/IndependentAppsReportExtensions.al), a flagged pass (assumption `report-ext-independent-app-order`); otherwise, and with ids against the dependency order, refused.
+//! apps with no dependency path between them: by app id, one extension per app, whatever the app names (al-runner issue 7358,
+//! corpus:"RPT Order Rule Tests", corpus:"RPT Indep Ext Tests"); with a path between two of them, or ids against the dependency order, refused.
 
 use al_builtins::assumptions::Assumption;
 use al_sema::workspace::{AppKind, AppSource};
@@ -143,33 +143,131 @@ codeunit 62990 T
 }"#;
 
 #[test]
-fn two_apps_without_a_path_run_in_app_id_order_when_the_names_agree() {
+fn apps_without_a_path_run_in_app_id_order_whatever_their_names() {
     let a = BASE.to_string();
     // B (app1) and M (app2) have no dependency path between them; B's extension has the higher object id.
     let b = ext(62940, "B");
     let m = format!("{}{TEST_TWO}", ext(62930, "M"));
-    let names: Vec<String> = (0..3).map(|i| format!("app{i}")).collect();
-    let (o, hits) = run_marked(&[(&a, &[]), (&b, &[0]), (&m, &[0])], &names);
+    for names in [["app0", "app1", "app2"], ["base", "zulu", "alpha"]] {
+        let names: Vec<String> = names.iter().map(|n| n.to_string()).collect();
+        let (o, hits) = run_marked(&[(&a, &[]), (&b, &[0]), (&m, &[0])], &names);
+        assert_eq!(o, vec![("Run".to_string(), Outcome::Pass)], "{names:?}");
+        assert!(hits.is_empty(), "{names:?}: {hits:?}");
+    }
+}
+
+const TEST_SEVERAL: &str = r#"
+codeunit 62990 T
+{
+    Subtype = Test;
+    [Test] procedure Run()
+    var R: Record "XO Row"; Log: Codeunit "XO Log"; Rep: Report "XO Report"; Got: Text;
+    begin
+        R.Id := 1; R.Insert();
+        Log.Take();
+        Rep.UseRequestPage(false);
+        Rep.RunModal();
+        Got := Log.Take();
+        if Got <> 'B1:beforepredataitem;B2:beforepredataitem;M:beforepredataitem;base:predataitem;base:aftergetrecord;B1:afteraftergetrecord;B2:afteraftergetrecord;M:afteraftergetrecord;' then
+            Error('order: %1', Got);
+    end;
+}"#;
+
+const TEST_SEVERAL_THREE: &str = r#"
+codeunit 62991 T
+{
+    Subtype = Test;
+    [Test] procedure Run()
+    var R: Record "XO Row"; Log: Codeunit "XO Log"; Rep: Report "XO Report"; Got: Text;
+    begin
+        R.Id := 1; R.Insert();
+        Log.Take();
+        Rep.UseRequestPage(false);
+        Rep.RunModal();
+        Got := Log.Take();
+        if Got <> 'B1:beforepredataitem;B2:beforepredataitem;D:beforepredataitem;M:beforepredataitem;base:predataitem;base:aftergetrecord;B1:afteraftergetrecord;B2:afteraftergetrecord;D:afteraftergetrecord;M:afteraftergetrecord;' then
+            Error('order: %1', Got);
+    end;
+}"#;
+
+const TEST_HOLDER: &str = r#"
+codeunit 62992 T
+{
+    Subtype = Test;
+    [Test] procedure Run()
+    var R: Record "XO Row"; Log: Codeunit "XO Log"; Rep: Report "XO Report"; Got: Text;
+    begin
+        R.Id := 1; R.Insert();
+        Log.Take();
+        Rep.UseRequestPage(false);
+        Rep.RunModal();
+        Got := Log.Take();
+        if Got <> 'A1:beforepredataitem;B1:beforepredataitem;M:beforepredataitem;base:predataitem;base:aftergetrecord;A1:afteraftergetrecord;B1:afteraftergetrecord;M:afteraftergetrecord;' then
+            Error('order: %1', Got);
+    end;
+}"#;
+
+/// Several extensions in one of two apps without a path: the open probe (SeveralExtensionsOrder.al TwoApps_*) measures the
+/// app id order whatever the names; a flagged pass (assumption `report-ext-independent-app-order`).
+#[test]
+fn several_extensions_in_one_of_two_apps_without_a_path_are_a_flagged_pass() {
+    let a = BASE.to_string();
+    // B (app1) holds two extensions, M (app2) one with the lowest object id.
+    let b = format!("{}{}", ext(62940, "B2"), ext(62935, "B1"));
+    let m = format!("{}{TEST_SEVERAL}", ext(62930, "M"));
+    for names in [["app0", "app1", "app2"], ["base", "zulu", "alpha"]] {
+        let names: Vec<String> = names.iter().map(|n| n.to_string()).collect();
+        let (o, hits) = run_marked(&[(&a, &[]), (&b, &[0]), (&m, &[0])], &names);
+        assert_eq!(o, vec![("Run".to_string(), Outcome::Pass)], "{names:?}");
+        assert_eq!(
+            hits,
+            vec![("Run".to_string(), vec![Assumption::ReportExtIndependentAppOrder])],
+            "{names:?}"
+        );
+    }
+}
+
+/// Three apps without a path where one holds several extensions: the same app id order (SeveralExtensionsOrder.al ThreeApps_*).
+#[test]
+fn several_extensions_in_one_of_three_apps_without_a_path_are_a_flagged_pass() {
+    let a = BASE.to_string();
+    let b = format!("{}{}", ext(62940, "B2"), ext(62935, "B1"));
+    let d = ext(62950, "D");
+    let m = format!("{}{TEST_SEVERAL_THREE}", ext(62930, "M"));
+    let names: Vec<String> = ["app0", "app1", "app2", "app3"].iter().map(|n| n.to_string()).collect();
+    let (o, hits) = run_marked(&[(&a, &[]), (&b, &[0]), (&d, &[0]), (&m, &[0])], &names);
     assert_eq!(o, vec![("Run".to_string(), Outcome::Pass)]);
-    // One measured pair does not tell the rule: the pass is flagged until the corpus probe lands.
     assert_eq!(
         hits,
         vec![("Run".to_string(), vec![Assumption::ReportExtIndependentAppOrder])]
     );
 }
 
+/// The app that holds the report's extensions applies first, the apps that depend on it and not on each other follow by app id
+/// (SeveralExtensionsOrder.al DependencyPath_A2B2D1_*); a dependent app's extension with a lower object id than the holder's stays refused.
 #[test]
-fn apps_without_a_path_or_ids_against_it_stay_refused() {
-    let a = BASE.to_string();
-    // B and M have no dependency path between them, and their app names sort against their app ids.
-    let b = ext(62920, "B");
-    let m = format!("{}{TEST}", ext(62930, "M"));
-    let names = ["base".to_string(), "zulu".to_string(), "alpha".to_string()];
+fn a_holder_app_applies_first_then_the_independent_dependents() {
+    let a = format!("{BASE}{}", ext(62925, "A1"));
+    let b = ext(62940, "B1");
+    let m = format!("{}{TEST_HOLDER}", ext(62945, "M"));
+    let names: Vec<String> = ["app0", "app1", "app2"].iter().map(|n| n.to_string()).collect();
+    let (o, hits) = run_marked(&[(&a, &[]), (&b, &[0]), (&m, &[0])], &names);
+    assert_eq!(o, vec![("Run".to_string(), Outcome::Pass)]);
+    assert_eq!(
+        hits,
+        vec![("Run".to_string(), vec![Assumption::ReportExtIndependentAppOrder])]
+    );
+    let b = ext(62920, "B1");
     let o = run_named(&[(&a, &[]), (&b, &[0]), (&m, &[0])], &names);
     assert!(
         matches!(&o[..], [(_, Outcome::NotRun(why))] if why.contains("not pinned")),
         "{o:?}"
     );
+}
+
+#[test]
+fn apps_with_a_path_and_ids_against_it_stay_refused() {
+    let a = BASE.to_string();
     // The dependent app's extension has the lower id.
     let b = ext(62940, "B");
     let m = format!("{}{TEST}", ext(62930, "M"));
@@ -356,7 +454,7 @@ codeunit 62990 T
 }"#;
 
 /// The request page's OnInit runs when a procedure first uses the report (reports/request-page/
-/// RequestPageOnInitFirstUse.al:104-185). When and in which order an OnInit a reportextension adds runs there is not pinned,
+/// corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_ProcedureThenRunWithoutPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_ProcedureThenRunWithPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_NoProcedureRunWithoutPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_NoProcedureRunWithPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_TwoProceduresThenRun, corpus:"LT Y2 RP OnInit First Use"/OkHandler). When and in which order an OnInit a reportextension adds runs there is not pinned,
 /// so the call is refused, also where no run follows that would refuse it: here with a refused order of the extensions.
 #[test]
 fn a_procedure_call_refuses_the_request_page_oninit_extensions_add_in_a_refused_order() {
@@ -381,4 +479,53 @@ fn a_procedure_call_refuses_the_request_page_oninit_one_extension_adds() {
             if why.contains("OnInit a reportextension adds") && why.contains("first uses")),
         "{o:?}"
     );
+}
+
+/// `ir::Report::independent_extension_apps` of "XO Report" for apps (each depends on the ones listed by index in `deps`).
+fn independent_extension_apps(apps: &[(&str, &[usize])]) -> bool {
+    let sources = apps
+        .iter()
+        .enumerate()
+        .map(|(i, (src, deps))| AppSource {
+            id: format!("app{i}"),
+            name: format!("app{i}"),
+            dependencies: deps.iter().map(|&d| format!("app{d}")).collect(),
+            files: vec![(format!("app{i}.al"), src.to_string())],
+        })
+        .collect();
+    let mut kinds = vec![AppKind::Dependency; apps.len()];
+    *kinds.last_mut().unwrap() = AppKind::Workspace;
+    let (ws, l) = al_sema::lower::compile_apps(sources, kinds, &Default::default());
+    assert!(ws.diagnostics.is_empty(), "{:?}", ws.diagnostics);
+    let report = l.program.objects.iter().find(|o| o.name == "XO Report").unwrap();
+    report.report.as_ref().unwrap().independent_extension_apps
+}
+
+/// The label writer and the request page gate read `independent_extension_apps` for the shape the cells pin: one extension in
+/// each of apps with no dependency path (corpus:"RPT Order Rule Tests"). A layout with several extensions in one app or a holder
+/// app rests on the assumption and does not carry the bit (the open probe measures the order only).
+#[test]
+fn only_one_extension_per_independent_app_carries_the_independent_apps_bit() {
+    let a = BASE.to_string();
+    let (b, d) = (ext(62940, "B"), ext(62950, "D"));
+    assert!(independent_extension_apps(&[
+        (&a, &[]),
+        (&b, &[0]),
+        (&d, &[0]),
+        (TEST, &[0])
+    ]));
+    let b2 = format!("{}{}", ext(62940, "B2"), ext(62935, "B1"));
+    assert!(!independent_extension_apps(&[
+        (&a, &[]),
+        (&b2, &[0]),
+        (&d, &[0]),
+        (TEST, &[0])
+    ]));
+    let holder = format!("{a}{}", ext(62925, "A1"));
+    assert!(!independent_extension_apps(&[
+        (&holder, &[]),
+        (&b, &[0]),
+        (&d, &[0]),
+        (TEST, &[0])
+    ]));
 }

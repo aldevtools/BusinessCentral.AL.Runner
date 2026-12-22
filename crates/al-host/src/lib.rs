@@ -103,7 +103,8 @@ pub fn check_server_url(url: &str) -> Result<String, String> {
 /// (`--environment`, ADR-014 amendment 2026-10-15).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Environment {
-    /// The probed oracle tier: a SaaS-like sandbox (`IsSaaS` and `IsSandbox` Yes, `IsProduction` No).
+    /// The probed oracle tier: a SaaS-like sandbox (`IsSaaS` and `IsSandbox` Yes, `IsProduction` No). `IsOnPrem` is
+    /// Yes as well: it reads `Session.ApplicationIdentifier()` ('NAV'), not this setting (al-builtins `native/registry.rs`).
     #[default]
     Saas,
     /// An on-prem server, which Microsoft's own test suites run on: `IsSaaS`, `IsSandbox` No until
@@ -134,15 +135,15 @@ pub trait Identity {
     fn user_security_id(&self) -> [u8; 16];
     /// `CompanyName()`: the company the session runs in (`BcRuntime.cs:1309`).
     fn company_name(&self) -> String;
-    /// `SessionId()`; positive for a live session (session-system/TestSessionIdentityValues.al:43-59).
+    /// `SessionId()`; positive for a live session (corpus:"Test Session Identity Values"/SessionId_ForTheTestSession_IsPositive, corpus:"Test Session Identity Values"/SessionId_WithDatabasePrefix_IsPositiveAndAgrees).
     fn session_id(&self) -> i32;
-    /// `ServiceInstanceId()`; positive (session-system/TestSessionIdentityValues.al:24-40).
+    /// `ServiceInstanceId()`; positive (corpus:"Test Session Identity Values"/ServiceInstanceId_ForTheTestSession_IsPositive, corpus:"Test Session Identity Values"/ServiceInstanceId_WithDatabasePrefix_IsPositiveAndAgrees).
     fn service_instance_id(&self) -> i32;
-    /// `TenantId()`; not empty (session-system/TestDatabaseExtended.al:63-70).
+    /// `TenantId()`; not empty (corpus:"Test Database Extended"/Database_TenantId_NotThrow).
     fn tenant_id(&self) -> String;
-    /// `GuiAllowed()` (session-system/TestBCPlatformContracts.al:27-32).
+    /// `GuiAllowed()` (corpus:"Test BC Platform Contracts"/GuiAllowed_InTestContext_ReturnsTrue).
     fn gui_allowed(&self) -> bool;
-    /// `IsServiceTier()` (session-system/TestBCPlatformContracts.al:37-42).
+    /// `IsServiceTier()` (corpus:"Test BC Platform Contracts"/IsServiceTier_InTestContext_ReturnsTrue).
     fn is_service_tier(&self) -> bool;
     /// `WindowsLanguage()`: the language id of the Windows user (a positive LCID).
     fn windows_language(&self) -> i32;
@@ -171,7 +172,7 @@ pub trait Identity {
         "localhost".into()
     }
     /// The time zones the host knows, as the Time Zone table lists them (`No.` counts from 1 in
-    /// this order). The default is the corpus CI's 144 rows (record/table-properties/UvTimeZoneRows.al).
+    /// this order). The default is the corpus CI's 144 rows (corpus:"LT UV Time Zone Rows").
     fn time_zones(&self) -> Vec<TimeZoneInfo> {
         default_time_zones()
     }
@@ -195,6 +196,16 @@ pub enum Companies {
     All,
 }
 
+/// The first name a list holds twice. Names compare as written: no corpus case or BC measurement of the Company key's
+/// case rule exists, so the comparison stays the one `--companies` always had.
+fn first_duplicate(names: &[String]) -> Option<&str> {
+    names
+        .iter()
+        .enumerate()
+        .find(|(i, n)| names[..*i].contains(n))
+        .map(|(_, n)| n.as_str())
+}
+
 impl Companies {
     /// Parses the value of `--companies`: `all`, or names separated by commas. A name given twice, or an empty name, is
     /// an error; its text does not name the option, the caller puts its own name in front.
@@ -208,12 +219,12 @@ impl Companies {
             if n.is_empty() {
                 return Err(format!("`{text}`: an empty company name"));
             }
-            if names.iter().any(|m| m == n) {
-                return Err(format!("`{text}`: the company `{n}` is named twice"));
-            }
             names.push(n.to_string());
         }
-        Ok(Companies::List(names))
+        match first_duplicate(&names) {
+            Some(n) => Err(format!("`{text}`: the company `{n}` is named twice")),
+            None => Ok(Companies::List(names)),
+        }
     }
 
     /// Checks that a list starts with the session company `session` (ADR-046 decision 2: the first name is the session
@@ -226,6 +237,26 @@ impl Companies {
                 names.first().map(String::as_str).unwrap_or("")
             )),
             _ => Ok(()),
+        }
+    }
+
+    /// The list of a run whose session company is `name` (ADR-058 `company.name`): `name` takes the place of the first
+    /// company, the others keep theirs, so install code, the Company table and `CompanyName()` agree (BC opens a company
+    /// the database holds: `corpus:"LT V Platform Event Tests"/EventLog_InstallRowCompany` EventLog_InstallRowCompany,
+    /// `corpus:"Test Install Env Visible"/TestInstall_CompanyRowExistsDuringInstall`). A list that then names a company twice is an error. One
+    /// company and `All` name no other company here: the session company is the only one the rename touches.
+    pub fn with_session_renamed(&self, name: &str) -> Result<Companies, String> {
+        match self {
+            Companies::List(names) => {
+                let renamed: Vec<String> = std::iter::once(name.to_string())
+                    .chain(names.iter().skip(1).cloned())
+                    .collect();
+                match first_duplicate(&renamed) {
+                    Some(n) => Err(format!("the company `{n}` is already in the list")),
+                    None => Ok(Companies::List(renamed)),
+                }
+            }
+            Companies::One | Companies::All => Ok(self.clone()),
         }
     }
 
@@ -246,7 +277,7 @@ pub struct TimeZoneInfo {
     pub display_name: String,
 }
 
-/// The time zones of the default host: the 144 rows the corpus CI lists (record/table-properties/UvTimeZoneRows.al;
+/// The time zones of the default host: the 144 rows the corpus CI lists (corpus:"LT UV Time Zone Rows";
 /// see `time_zone_table` for why the real list depends on the host Windows version).
 pub fn default_time_zones() -> Vec<TimeZoneInfo> {
     time_zone_table::TIME_ZONE_ROWS
@@ -282,7 +313,7 @@ impl Identity for AlRunnerIdentity {
     fn user_security_id(&self) -> [u8; 16] {
         USER_SECURITY_ID
     }
-    /// The company of the oracle's test database (session-system/TestEnvironmentUserTenantContracts.al:235);
+    /// The company of the oracle's test database (corpus:"Probe Environment Contracts"/SystemFunctions_Answers);
     /// AL Runner's `My Company` (ADR-013 decision 9) is superseded.
     fn company_name(&self) -> String {
         "CRONUS International Ltd.".into()
@@ -318,12 +349,12 @@ impl Identity for AlRunnerIdentity {
     fn time_zone(&self) -> String {
         "UTC".into()
     }
-    /// The oracle's tests run in a web client session (session-system/W5SessionFacts.al:135, :137); AL Runner's
+    /// The oracle's tests run in a web client session (corpus:"W5 Session Facts Tests"/ClientType_CurrentAndDefault#'current_name', corpus:"W5 Session Facts Tests"/ClientType_CurrentAndDefault#'current_format_2'); AL Runner's
     /// `Background` is superseded.
     fn current_client_type(&self) -> ClientType {
         ClientType::Web
     }
-    /// The oracle's tier names Windows (session-system/W5SessionFacts.al:136, :138).
+    /// The oracle's tier names Windows (corpus:"W5 Session Facts Tests"/ClientType_CurrentAndDefault#'default_name', corpus:"W5 Session Facts Tests"/ClientType_CurrentAndDefault#'default_format_2').
     fn default_client_type(&self) -> ClientType {
         ClientType::Windows
     }
@@ -746,6 +777,11 @@ pub trait FileSystem {
     fn changed(&self) -> bool {
         true
     }
+    /// How many writes, removals and folder changes AL code made since it was made, for a file system that counts them
+    /// (`al-vm` stop_left.rs compares it around stopped Company Triggers); `None` for one that does not.
+    fn change_count(&self) -> Option<u64> {
+        None
+    }
 }
 
 /// The temporary folders of a run (`TemporaryPath()` is `\TEMP\`, `File.CreateTempFile` names files under `temp/`), as
@@ -768,8 +804,8 @@ fn mem_fold(path: &str) -> String {
 pub struct MemFileSystem {
     files: std::collections::BTreeMap<String, Vec<u8>>,
     dirs: std::collections::BTreeSet<String>,
-    /// [`FileSystem::changed`].
-    changed: bool,
+    /// [`FileSystem::change_count`].
+    changes: u64,
 }
 
 impl MemFileSystem {
@@ -784,7 +820,7 @@ impl FileSystem for MemFileSystem {
         self.files.get(path).cloned()
     }
     fn write(&mut self, path: &str, bytes: &[u8]) -> Result<(), String> {
-        self.changed = true;
+        self.changes += 1;
         self.files.insert(path.to_string(), bytes.to_vec());
         Ok(())
     }
@@ -792,26 +828,29 @@ impl FileSystem for MemFileSystem {
         self.files.contains_key(path)
     }
     fn remove(&mut self, path: &str) -> bool {
-        self.changed = true;
+        self.changes += 1;
         self.files.remove(path).is_some()
     }
     fn changed(&self) -> bool {
-        self.changed
+        self.changes > 0
+    }
+    fn change_count(&self) -> Option<u64> {
+        Some(self.changes)
     }
     fn in_memory(&self) -> bool {
         true
     }
     /// The temporary folders and a folder AL code created, until it is removed; the empty text names none
-    /// (QxDotNetDemoShapes.al:279-302: missing No, created Yes, with a closing separator Yes, a file No, '' No,
+    /// (corpus:"LT QX DotNet Demo Shapes"/RD_DirectoryExists_Static: missing No, created Yes, with a closing separator Yes, a file No, '' No,
     /// TemporaryPath Yes, deleted No).
     fn dir_exists(&self, path: &str) -> bool {
         let k = mem_dir_key(path);
         !path.is_empty() && (MEM_TEMP_ROOTS.contains(&k.as_str()) || self.dirs.contains(&k))
     }
-    /// The folder and the folders above it (a nested folder at once: QxDotNetDemoShapes.al:313-314). A file of that name
+    /// The folder and the folders above it (a nested folder at once: corpus:"LT QX DotNet Demo Shapes"/RD_FileManagement_ServerFolderOperations). A file of that name
     /// raises a .NET exception no test pins: refused.
     fn create_dir(&mut self, path: &str) -> Result<(), String> {
-        self.changed = true;
+        self.changes += 1;
         let k = mem_dir_key(path);
         if k.is_empty() || self.files.keys().any(|f| mem_dir_key(f) == k) {
             return Err("a file of that name exists, or the path is empty (the .NET exception is not pinned)".into());
@@ -823,10 +862,10 @@ impl FileSystem for MemFileSystem {
         }
         Ok(())
     }
-    /// A folder AL code created, with what it holds when `recursive` (QxDotNetDemoShapes.al:317-327); a missing folder,
+    /// A folder AL code created, with what it holds when `recursive` (corpus:"LT QX DotNet Demo Shapes"/RD_FileManagement_ServerFolderOperations); a missing folder,
     /// a temporary folder, and one that holds something without `recursive` raise .NET exceptions no test pins: refused.
     fn remove_dir(&mut self, path: &str, recursive: bool) -> Result<(), String> {
-        self.changed = true;
+        self.changes += 1;
         let k = mem_dir_key(path);
         if !self.dirs.contains(&k) {
             return Err("the folder does not exist (the .NET exception is not pinned)".into());
@@ -983,6 +1022,18 @@ impl Default for Host {
 mod tests {
     // ADR-046 decision 2: `--companies NAME[,NAME...]` or `all`; a name given twice is a usage error, and the first name
     // must be the session company.
+    #[test]
+    fn a_renamed_session_company_takes_the_place_of_the_first_company() {
+        use super::Companies;
+        let l = Companies::parse("A,B").unwrap();
+        assert_eq!(l.with_session_renamed("S").unwrap().key_text(), "S,B");
+        assert_eq!(l.with_session_renamed("A").unwrap(), l);
+        assert!(l.with_session_renamed("B").unwrap_err().contains("`B`"));
+        assert!(Companies::parse("A,B,A").unwrap_err().contains("`A` is named twice"));
+        assert_eq!(Companies::One.with_session_renamed("S").unwrap(), Companies::One);
+        assert_eq!(Companies::All.with_session_renamed("S").unwrap(), Companies::All);
+    }
+
     #[test]
     fn companies_parse_a_list_or_all_and_check_the_session_company_comes_first() {
         use super::Companies;

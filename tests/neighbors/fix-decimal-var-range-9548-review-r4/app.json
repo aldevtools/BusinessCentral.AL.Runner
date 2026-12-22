@@ -1,0 +1,11 @@
+{
+  "id": "3d9a6f2e-9548-4c1b-a7de-95480000c004",
+  "name": "Neighbors: round 4, a used TryFunction callee, a write before the raising write, another list index (issue 9548)",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{"from": 50540, "to": 50549}],
+  "dependencies": []
+}

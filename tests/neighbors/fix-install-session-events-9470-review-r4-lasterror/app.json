@@ -1,0 +1,23 @@
+{
+ "id": "7e2a4b10-9470-4000-8000-0000000005d1",
+ "name": "IS R4 T lasterror",
+ "publisher": "AL Runner",
+ "version": "1.0.0.0",
+ "platform": "27.0.0.0",
+ "runtime": "16.0",
+ "target": "OnPrem",
+ "idRanges": [
+  {
+   "from": 53560,
+   "to": 53560
+  }
+ ],
+ "dependencies": [
+  {
+   "id": "7e2a4b10-9470-4000-8000-000000000420",
+   "name": "IS R4 P20",
+   "publisher": "AL Runner",
+   "version": "1.0.0.0"
+  }
+ ]
+}

@@ -1,7 +1,7 @@
 //! The rows of the save table for a report declared as report 80040 "RXD Decl Word" is
-//! (reports/html-email-body/RxdDeclFixtures.al:31): `WordLayout` and `RDLCLayout` properties with `DefaultLayout = Word`, no
+//! (corpus:report:"RXD Decl Word"): `WordLayout` and `RDLCLayout` properties with `DefaultLayout = Word`, no
 //! rendering section, one data item without a trigger, no report trigger, no report extension, saved to a stream, no
-//! subscriber to a layout event. Every cell saved with two dataset rows (`Rows(2)`, RxdDeclFixtures.al:54), so every row reads
+//! subscriber to a layout event. Every cell saved with two dataset rows (`Rows(2)`, corpus:"RXD Decl Helper"/Rows), so every row reads
 //! the run's rows, the false answers too: they answer after the run, and a save with no dataset row refuses then. The false
 //! answers refuse before the run when a data item declares a trigger or a column whose source is not a stored field of its
 //! table (`refuse_unmeasured_data_items_before_false`). The probe binds no subscriber, so every row refuses a subscriber the test can see to any layout event (SubstituteReport,
@@ -67,6 +67,9 @@ fn base(answer: AnswerForm, format: Format, selection: Selection, stored: Stored
         data_items: Is(DataItems::One),
         extensions: Is(Extensions::None),
         triggers: Is(Triggers::None),
+        sole_layout: K::Unread,
+        own_layout: K::Unread,
+        init_triggers: K::Unread,
         custom: Is(false),
         selection: Is(selection),
         stored: Is(stored),

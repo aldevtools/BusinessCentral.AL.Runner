@@ -202,7 +202,7 @@ codeunit 69332 C
 
 // Base Application's Bin Content.Bin Code relates with `if ("Zone Code" = filter('')) Bin.Code where(...) else
 // if ("Zone Code" = filter(<> '')) Bin.Code where(...)`. The arm whose filter the field's value passes applies
-// (an assumption for `filter`, the `const` form is pinned by recordref-fieldref/fieldref/TestFieldRefRelation.al; docs/probes-needed.md).
+// (an assumption for `filter`, the `const` form is pinned by corpus:"Test FieldRef Relation"; docs/probes-needed.md).
 #[test]
 fn a_table_relation_with_filter_conditions_picks_the_arm_the_value_passes() {
     let src = r#"
@@ -255,12 +255,12 @@ codeunit 69342 C
     // No zone: any bin of the location (B1 and B2 exist). Zone Z1: the bins of that zone only (B2).
     assert_eq!(text(run(src, "F")), "okok|ok");
     // A failing check with a key and a non-key where() condition inside an if() arm fails the validation
-    // (record/table-relation/RelationWhereKeyCoverage.al:224).
+    // (corpus:"REC WhKey Tests"/IfArm_KeyAndBooleanNonKeyCondition_ErrorCodes).
     assert_eq!(text(run(src, "G")), "no");
 }
 
 // A failing TableRelation check with several where() conditions, none on a primary key field of the related table, answers
-// DB:NothingInsideFilter (record/table-relation/RelationWhereMulti.al:187-209, TwoNonKeyConditions_Validate).
+// DB:NothingInsideFilter (corpus:"LT Relation Where Multi"/TwoNonKeyConditions_Validate, TwoNonKeyConditions_Validate).
 #[test]
 fn a_failing_relation_with_several_non_key_conditions_answers_nothing_inside_filter() {
     let src = r#"
@@ -286,9 +286,9 @@ codeunit 69347 C
 
 // A failing TableRelation check with a condition on a primary key field and one on another field answers
 // DB:NothingInsideFilter, for a missing value, a value the non-key condition excludes and one the key condition excludes
-// (record/table-relation/RelationWhereMulti.al:85, :214-236, MixedKeyAndNonKey_Validate), in a plain relation. Three
-// conditions, two of them non-key, answer the same (:241-262). Key conditions alone that name the whole key answer
-// DB:RecordNotFound (:160-182).
+// (corpus:table:"LT RM Line", corpus:"LT Relation Where Multi"/MixedKeyAndNonKey_Validate, MixedKeyAndNonKey_Validate), in a plain relation. Three
+// conditions, two of them non-key, answer the same (corpus:"LT Relation Where Multi"/ThreeConditions_Validate). Key conditions alone that name the whole key answer
+// DB:RecordNotFound (corpus:"LT Relation Where Multi"/TwoKeyConditions_Validate).
 #[test]
 fn a_failing_relation_with_a_key_and_a_non_key_condition() {
     let src = r#"
@@ -347,7 +347,7 @@ codeunit 69344 C
         text(run(src, "F")),
         "ok DB:NothingInsideFilter DB:NothingInsideFilter DB:NothingInsideFilter |ok DB:NothingInsideFilter |ok DB:RecordNotFound "
     );
-    // Inside an if() arm the same mix answers DB:NothingInsideFilter (record/table-relation/RelationWhereKeyCoverage.al:224).
+    // Inside an if() arm the same mix answers DB:NothingInsideFilter (corpus:"REC WhKey Tests"/IfArm_KeyAndBooleanNonKeyCondition_ErrorCodes).
     assert_eq!(text(run(src, "InArm")), "ok DB:NothingInsideFilter ");
 }
 
@@ -371,7 +371,7 @@ codeunit 69351 C
 }
 
 // A buffer that wrote its row is current: after Insert, Modify and a Commit its next Modify is not stale
-// (record/TestRecordStaleBufferWrite.al pins the buffer older than ANOTHER buffer's committed change).
+// (corpus:"Test Record Stale Buffer Write" pins the buffer older than ANOTHER buffer's committed change).
 #[test]
 fn a_buffer_that_wrote_the_row_can_modify_it_after_a_commit() {
     let src = r#"

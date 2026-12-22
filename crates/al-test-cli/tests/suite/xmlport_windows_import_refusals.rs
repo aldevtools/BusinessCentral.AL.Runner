@@ -2,14 +2,14 @@
 //! root table element export and LinkTableForceInsert (al-runner issues 7775, 7396, 7441). A pinned shape runs; a neighbor that is
 //! not pinned is refused (NotRun) or keeps the behavior it had before those pins.
 //! - spaces around a text element value: only a quoted value with one trailing space in a WINDOWS port loses it
-//!   (xmlports/import/XpVarTextWindowsImport.al:409 `1/3=[say {}]`); a port without TextEncoding keeps the spaces as before;
+//!   (corpus:"XP VTW Tests"/VTW_Columns_WindowsFile_Semicolon_Quotes_Import `1/3=[say {}]`); a port without TextEncoding keeps the spaces as before;
 //! - the encoding a WINDOWS port decodes with: declared, or set on the variable before Import, or set in OnPreXmlPort
-//!   (XpVarTextWindowsImport.al:337, :349, :385, :457); set in OnInitXmlPort or after the source was decoded, MSDos or UTF16 set,
+//!   (corpus:"XP VTW Tests"/VTW_Columns_Utf8File_SetUtf8_Semicolon_Import, corpus:"XP VTW Tests"/VTW_Columns_WindowsFile_SetWindows_Semicolon_Import, corpus:"XP VTW Tests"/VTW_Columns_WindowsFile_SetUtf8_Semicolon_Import, corpus:"XP VTW Tests"/VTW_Fields_Windows_SetUtf8_Utf8File_Import); set in OnInitXmlPort or after the source was decoded, MSDos or UTF16 set,
 //!   a byte order mark, and the five bytes code page 1252 leaves undefined are refused;
 //! - a guarded static Import with a pending write is false before any trigger only for an Xml port
-//!   (XpRootTableNoChildren.al:438); a VariableText port with an empty source fails as before;
+//!   (corpus:"LT XRT Root Table No Children"/RootTableNoChildren_Import_MinZeroTriggersAttribute); a VariableText port with an empty source fails as before;
 //! - LinkTableForceInsert in an import: true on an unlinked table element with one linked child that has LinkFields runs
-//!   (XpLinkTableForceInsertUnlinked.al:586); every other import shape is refused;
+//!   (corpus:"LT XLF Force Insert Unlinked"/ForceOnUnlinkedParent_LinkedChild_Import); every other import shape is refused;
 //! - a childless root table element exports for a real table with Encoding = UTF8 (XpRootTableNoChildren.al:13-160); a temporary
 //!   one or one of a UTF-16 port is refused as before.
 

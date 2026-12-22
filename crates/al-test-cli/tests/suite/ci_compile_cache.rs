@@ -98,7 +98,7 @@ fn a_cleanup_job_keeps_the_github_cache_under_its_limit_and_cannot_fail_the_buil
         "github.event_name == 'push' && github.ref == 'refs/heads/main'",
         "actions: write",
         "--key compile-cache-",
-        ".[3:][].id",
+        ".[9:][].id",
         "--key v0-rust-",
         ".[1:][].id",
     ] {

@@ -117,14 +117,14 @@ fn a_part_or_element_no_measured_layout_has_is_not_measured() {
     let doc = |f: &mut LayoutFacts, e: &str| {
         f.elements.get_mut("word/document.xml").unwrap().insert(e.into());
     };
-    // The font table part (styles and header parts are measured, RxHtmlWidenTests.al:440, :568).
+    // The font table part (styles and header parts are measured, corpus:"RX Html Widen Tests"/Styles_ArialParagraphStyle, corpus:"RX Html Widen Tests"/Header_FromSectPr).
     let mut styles = measured();
     styles.parts.insert("word/fontTable.xml".into());
     let mut tab = measured();
     doc(&mut tab, "w:tab");
     let mut picture = measured();
     doc(&mut picture, "w:drawing");
-    // A footer part (a header part `word/header1.xml` is measured, RxHtmlWidenTests.al:568).
+    // A footer part (a header part `word/header1.xml` is measured, corpus:"RX Html Widen Tests"/Header_FromSectPr).
     let mut header = measured();
     header.parts.insert("word/footer1.xml".into());
     let mut setting = measured();
@@ -165,7 +165,7 @@ fn bound_shape(rows: usize) -> SaveShape {
 fn the_four_columns_are_measured_with_one_to_three_rows_only() {
     assert!(shape_is_measured(SHAPES, &bound_shape(1)));
     assert!(shape_is_measured(SHAPES, &bound_shape(3)));
-    // Two rows: every cell of RxHtmlWidenTests.al but BlankZero_IntegerZero.
+    // Two rows: every cell of corpus:"RX Html Widen Tests" but BlankZero_IntegerZero.
     assert!(shape_is_measured(SHAPES, &bound_shape(2)));
     for change in [
         // Four rows: the cells of this dataset have one, two and three.
@@ -184,7 +184,7 @@ fn the_four_columns_are_measured_with_one_to_three_rows_only() {
 
 /// The facts of the bound layout plus the part `part` with element names `names`, its relationship `rel`, the document
 /// elements `doc` and the namespace declarations `ns`, as RxWdStyles.docx, RxWdTheme.docx, RxWdNumbering.docx and
-/// RxWdHeader.docx add them to RxHashBound.docx (RxHtmlWidenTests.al).
+/// RxWdHeader.docx add them to RxHashBound.docx (corpus:"RX Html Widen Tests").
 fn with_part(part: &str, names: &[&str], rel: &str, doc: &[&str], ns: (&str, &str)) -> LayoutFacts {
     let mut f = LayoutFacts {
         parts: [
@@ -311,7 +311,7 @@ fn each_part_rx_html_widen_tests_adds_but_numbering_is_measured_with_its_element
 }
 
 /// The converter pads a list label to the indent by the label's width in its font, measured with the fonts of the host
-/// (Numbering_BulletList_NoTabs, RxHtmlWidenTests.al:524, gives other bytes on a host without a Times New Roman metric
+/// (Numbering_BulletList_NoTabs, corpus:"RX Html Widen Tests"/Numbering_BulletList_NoTabs, gives other bytes on a host without a Times New Roman metric
 /// font): a numbering part, and a paragraph that names a numbering, keep Part A.
 #[test]
 fn a_numbering_part_or_a_numbered_paragraph_keeps_part_a() {
@@ -392,7 +392,7 @@ fn title_of(props: &str) -> Option<super::shape::Title> {
 #[test]
 fn the_title_is_the_plain_caption_or_the_name() {
     use super::shape::Title;
-    // RX Wd Caption (RxHtmlWidenTests.al:190) and every report without a Caption.
+    // RX Wd Caption (corpus:report:"RX Wd Caption") and every report without a Caption.
     assert_eq!(
         title_of("Caption = 'Rx Cap';"),
         Some(Title {
@@ -449,7 +449,7 @@ fn a_field_column_is_measured_only_over_a_field_that_states_no_property() {
         .map(|c| super::shape::column_kind(table, c, &[]))
         .collect();
     use ColumnKind::*;
-    // RowTxt and Qty; then BlankZero = true (BlankZero_IntegerZero, RxHtmlWidenTests.al:664, binds another namespace than
+    // RowTxt and Qty; then BlankZero = true (BlankZero_IntegerZero, corpus:"RX Html Widen Tests"/BlankZero_IntegerZero, binds another namespace than
     // its report's, so its save keeps Part A), BlankZero = false, a Caption, BlankZero with BlankNumbers, BlankZero on a
     // Text field.
     assert_eq!(

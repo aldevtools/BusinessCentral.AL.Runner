@@ -52,7 +52,7 @@ fn a_handler_error_in_an_unchecked_send_still_reaches_the_caller() {
     assert_eq!(o, Outcome::Pass);
 }
 
-// A checked Send whose handler raises nothing answers true (ui-handlers/TestNotificationSendRecallContracts.al:89).
+// A checked Send whose handler raises nothing answers true (corpus:"Probe Notification Send"/Send_HandlerAnsweringFalse_StillReturnsTrue_AndTheSenderSeesTheChange).
 #[test]
 fn a_checked_send_whose_handler_raises_nothing_answers_true() {
     let o = one("[Test] [HandlerFunctions('QuietH')]
@@ -72,7 +72,7 @@ fn a_checked_send_without_a_message_is_refused() {
     );
 }
 
-// The unchecked form keeps its error (errors/errorinfo/EnTNotification.al:284).
+// The unchecked form keeps its error (corpus:"LT EnT Notification"/Send_EmptyMessage).
 #[test]
 fn an_unchecked_send_without_a_message_still_raises() {
     let o = one(

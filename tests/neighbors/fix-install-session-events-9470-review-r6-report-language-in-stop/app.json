@@ -1,0 +1,23 @@
+{
+ "id": "7e2a4b10-9470-4000-8000-0000000006e4",
+ "name": "IS R6 T report-language-in-stop",
+ "publisher": "AL Runner",
+ "version": "1.0.0.0",
+ "platform": "27.0.0.0",
+ "runtime": "16.0",
+ "target": "OnPrem",
+ "idRanges": [
+  {
+   "from": 53620,
+   "to": 53620
+  }
+ ],
+ "dependencies": [
+  {
+   "id": "7e2a4b10-9470-4000-8000-000000000435",
+   "name": "IS R6 P35",
+   "publisher": "AL Runner",
+   "version": "1.0.0.0"
+  }
+ ]
+}

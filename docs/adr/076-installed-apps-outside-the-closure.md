@@ -38,8 +38,8 @@ put in it. Two outside reports show where the difference changes a result:
   (`al-testrun/src/runtime/runner_reset.rs`, `ALTestRunnerResetEnvironment.Codeunit.al:54-62`). The reporter's BC has
   Tests-TestLibraries installed, so a write before any permission set fails there. The reporter's app does not depend
   on Tests-TestLibraries, so the runner models a server without it, and the write passes. The corpus pins both sides:
-  without the app the write passes (`pages/run-modal/StaticRunModalFindRecordLookup.al:127`, with `BaTpEnv.al:28`
-  showing 130302 is absent); with it BC refuses the write (`al-language-testlibraries/test-framework/testpermissions/BiTpDefault.al:35-45`).
+  without the app the write passes (`corpus:"LT SRF Tests"/AddRow`, with `corpus:"LT BA TP Env"/BaTpEnv_InstalledFrameworkCodeunits`
+  showing 130302 is absent); with it BC refuses the write (`corpus:"LT BI TP Default"/BiTpDefault_Insert`).
   Two things are missing for the second side, not one: 130302 must run (this ADR), and the permission sets it assigns
   must be enforced (ADR-062; see section 2).
 - **#8170.** The virtual Field table, AllObj, AllObjWithCaption, Table Metadata and the other metadata tables list the
@@ -82,7 +82,7 @@ another app. The runner treats it as it treats a dependency app, with two differ
 
 The apps an installed app depends on are installed too, with every effect of this ADR (they are "pulled in"). An app
 that the closure already holds stays a closure app. For Tests-TestLibraries this pulls in Base Application (through its
-`application` floor), Permissions Mock (`BiTpEnv.al:31` pins it as installed) and the test libraries it uses. For an
+`application` floor), Permissions Mock (`corpus:"LT BI TP Env"/BiTpEnv_InstalledFrameworkCodeunits` pins it as installed) and the test libraries it uses. For an
 app under test with no Base Application dependency, this adds Base Application's install code, its
 `Company-Initialize` data, its login code (WorkDate from G/L entries) and the default demo backup. Section 9 lists the
 pulled-in apps in the output.
@@ -119,10 +119,10 @@ measures; every other shape of that row refuses.
 
 | Observable for an app outside the closure | Pin (file:line) | Step 1 |
 |---|---|---|
-| AllObj codeunit rows | `testpermissions/BiTpEnv.al:27,30` | runs |
-| NAV App Installed App rows, by name | `BiTpEnv.al:28,31,79-97` | runs |
-| The test runner's steps find 130301 and 130302 by id and run them (`RunnerReset::of`, `TEST_RUNNER_CODEUNITS`) | `BiTpEnv.al:29,32` (runner frames) | runs. The denial needs ADR-062, see below |
-| A subscriber of an installed app runs (Backup Management's four `GetDatabaseTableTriggerSetup` flags) | `trigger-setup/BiTriggerSetup.al:222-260`, `setup-order/Y3SetupOrderTests.al:10,36`, `stale-delete-triggers/WbStaleDeleteTrace.al:25` | runs |
+| AllObj codeunit rows | `corpus:"LT BI TP Env"/BiTpEnv_InstalledFrameworkCodeunits` | runs |
+| NAV App Installed App rows, by name | `corpus:"LT BI TP Env"/BiTpEnv_InstalledFrameworkCodeunits, corpus:"LT BI TP Env"/InstalledApps` | runs |
+| The test runner's steps find 130301 and 130302 by id and run them (`RunnerReset::of`, `TEST_RUNNER_CODEUNITS`) | `corpus:"LT BI TP Env"/BiTpEnv_InstalledFrameworkCodeunits` (runner frames) | runs. The denial needs ADR-062, see below |
+| A subscriber of an installed app runs (Backup Management's four `GetDatabaseTableTriggerSetup` flags) | `corpus:"LT BI Trigger Setup"/BiTs_Row1_FlagsLeftAlone, corpus:"LT BI Trigger Setup"/BiTs_Row2_FalseInGlobalTriggersSubscriber`, `the file header of corpus:"LT Y3 Setup Order", corpus:"LT Y3 Setup Order"/SetupOrder_UnrelatedPartnerAppsAroundTestLibraries`, `stale-delete-triggers/WbStaleDeleteTrace.al:25` | runs |
 | Order of an installed app's subscribers against another app's subscribers to the same event | the existing rule in `al-vm/src/dispatch.rs` (section 2b) | runs (section 2b) |
 | Default test handlers (BC 29, ADR-059) of an app no test app declares | `al-language-xhandler-c`, `-d` (published, undeclared apps under test) | refuses in step 1 (no artifact app has one); the assumption `installed-app-default-handlers` is added when the probe measures one |
 | AllObj rows of other object types, AllObjWithCaption, Field, Key, Table Metadata, CodeUnit Metadata, the page and report metadata tables, Page Control Field | none (#8170's reporter measured a Field scan) | assumption `installed-app-metadata-rows` (the installed-app probe; evidence also the #8170 report) |
@@ -131,7 +131,7 @@ measures; every other shape of that row refuses.
 | Aggregate Permission Set, Metadata Permission Set, Expanded Permission rows | none | refuses, as above |
 | Table extension fields and triggers, page extension controls and triggers, report extensions, enum extension values, permission set extensions on closure objects | none | assumption `installed-app-extensions-apply` for the kinds the probe measures; other kinds refuse at compile, with a lowering reason that names the extension and its app |
 | Rows its install code leaves, per company and per database (ADR-046 A6) | none | assumption `installed-app-install-rows` |
-| Access by id from code of an app under test: `Codeunit.Run(id)`, `Page.Run(id)`, `RecordRef.Open(id)`, `NavApp.GetModuleInfo(id)` | only the Test Runner app's `Codeunit.Run` of 130301 and 130302 (`BiTpEnv.al:29,32`) | assumption `installed-app-reached-by-id` for the forms the probe measures; other forms refuse |
+| Access by id from code of an app under test: `Codeunit.Run(id)`, `Page.Run(id)`, `RecordRef.Open(id)`, `NavApp.GetModuleInfo(id)` | only the Test Runner app's `Codeunit.Run` of 130301 and 130302 (`corpus:"LT BI TP Env"/BiTpEnv_InstalledFrameworkCodeunits`) | assumption `installed-app-reached-by-id` for the forms the probe measures; other forms refuse |
 | Login code of a non-Microsoft app outside the closure (`OnAfterLogin`) | none | existing assumption `partner-login-subscriber-in-test-session` (`al-testrun/src/partner_login.rs`), as for a partner dependency app (step 2 only) |
 
 Further facts that hold for every row:
@@ -188,11 +188,11 @@ The order of subscribers to one event across apps has one owner, `al-vm/src/disp
 rule: app by app, each app's dependencies before it (depth first, post-order), apps that do not depend on each other in
 ascending app id; inside one app, ascending codeunit id. Its pins:
 
-- dependency order: `events/subscriber-order/BwSubscriberOrderTests.al:52-56` and `:150`;
+- dependency order: `corpus:"LT BW Subscriber Order Tests"/SubscriberOrder_OneEventOfADependencyApp_AcrossFourApps` and `:150`;
 - apps that do not depend on each other, by app id and not by publish order or name:
-  `BwSubscriberOrderTests.al` (`SubscriberOrder_PlatformTableEvent_AppsThatDoNotDependOnEachOther_SixApps`,
+  `corpus:"LT BW Subscriber Order Tests"` (`SubscriberOrder_PlatformTableEvent_AppsThatDoNotDependOnEachOther_SixApps`,
   `SubscriberOrder_PlatformTableEvent_DependenciesVisitedInAppIdOrderNotDeclaredOrder` and their install variants) and
-  `TtSubscriberOrderTests.al:37-44` (BC walks from every app, not only from the apps no other app depends on, and does
+  `corpus:"LT TT Subscriber Order Tests"/SubscriberOrder_CompanyOnAfterModifyEvent_TwoTopLevelApps` (BC walks from every app, not only from the apps no other app depends on, and does
   not sort by publisher; al-runner issue 6924).
 
 The sort reads only the loaded apps and their dependencies; it does not know how an app came to be loaded, and neither
@@ -201,7 +201,7 @@ measures (one of those apps was published first and still runs second). So the r
 
 The rule needs no refusal for installed apps. It is measured directly for an installed Microsoft app outside the
 closure against partner apps: Tests-TestLibraries was in the container before the corpus apps were published, and the
-observed orders are the rule's (`Y3SetupOrderTests.al:24-25`, `:37-38`; `BiTriggerSetup.al:21-22`; `dispatch.rs`
+observed orders are the rule's (`corpus:"LT Y3 Setup Order"/SetupOrder_MicrosoftTestLibrariesAgainstPartnerApps`, `:37-38`; `the file header of corpus:"LT BI Trigger Setup"`; `dispatch.rs`
 `MEASURED_PAIRS`). ADR-046 A8 still lists "across apps for one event (probe Q2)" as open; this ADR amends that line.
 
 ### 3. Install order
@@ -403,7 +403,7 @@ origin, `pulledInBy` when pulled in), next to `skippedDependencies`. Both are ad
 - **Load an installed app for the metadata tables only** (rows in AllObj and Field, subscribers and install code
   inert). BC has no such state. Every rule that hides part of an app is a place where a result can be wrong.
 - **Model a BcContainerHelper container by default** (Tests-TestLibraries and Data Archive always installed, or every
-  app of the artifact's database). It changes the corpus oracle environment (closure-only, BaTpEnv.al:28) and the
+  app of the artifact's database). It changes the corpus oracle environment (closure-only, corpus:"LT BA TP Env"/BaTpEnv_InstalledFrameworkCodeunits) and the
   result of every user run, and which apps a container has is not pinned. A preset on top of the explicit list is
   owner decision 6 (none now).
 - **A key in `app.json`.** `app.json` belongs to the AL compiler and describes the app, not the server it is tested on.

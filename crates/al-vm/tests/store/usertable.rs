@@ -80,7 +80,7 @@ fn unsupported(r: Result<Value, Signal>) -> String {
     }
 }
 
-/// TestUserAuthEmailTrigger.al:44-84, :109-140.
+/// corpus:"Test User Auth Email Trigger"/AuthEmail_Insert_TrimsSurroundingWhitespace, corpus:"Test User Auth Email Trigger"/AuthEmail_Insert_DisplayNameFormReducesToTheAddress, corpus:"Test User Auth Email Trigger"/AuthEmail_Insert_PlainAddressIsStoredUnchanged, corpus:"Test User Auth Email Trigger"/AuthEmail_Modify_ReducesAListToItsLastAddress, corpus:"Test User Auth Email Trigger"/AuthEmail_Modify_WhitespaceOnlyBecomesEmpty.
 #[test]
 fn the_email_is_normalised_on_insert_and_modify() {
     let r = run("NewUser(U, '   a@t.example.com   '); V.Get(U.\"User Security ID\"); \
@@ -103,7 +103,7 @@ fn the_email_is_normalised_on_insert_and_modify() {
     assert_eq!(text(r), "[]");
 }
 
-/// TestUserAuthEmailTrigger.al:86-106: Validate leaves the text, the Insert trims it.
+/// corpus:"Test User Auth Email Trigger"/AuthEmail_Validate_DoesNotNormalise: Validate leaves the text, the Insert trims it.
 #[test]
 fn validate_does_not_normalise_but_insert_does() {
     let r = run(
@@ -115,7 +115,7 @@ fn validate_does_not_normalise_but_insert_does() {
     assert_eq!(text(r), "a@t.example.com");
 }
 
-/// TestUserAuthEmailTrigger.al:143-159: refused, and the row is not inserted.
+/// corpus:"Test User Auth Email Trigger"/AuthEmail_Insert_InvalidAddressIsRefused: refused, and the row is not inserted.
 #[test]
 fn an_address_without_an_at_sign_is_refused_and_nothing_is_inserted() {
     let r = run(
@@ -125,7 +125,7 @@ fn an_address_without_an_at_sign_is_refused_and_nothing_is_inserted() {
     assert!(error(r).contains("You must specify a valid email address"));
 }
 
-/// TestUserAuthEmailTrigger.al:162-204, :275-319: only enabled users hold an address exclusively.
+/// corpus:"Test User Auth Email Trigger"/AuthEmail_Insert_EmailOfAnotherEnabledUserIsRefused, corpus:"Test User Auth Email Trigger"/AuthEmail_Insert_EmailOfADisabledUserIsAccepted, corpus:"Test User Auth Email Trigger"/AuthEmail_Insert_DisabledUserWithAnEnabledUsersEmailIsAccepted, corpus:"Test User Auth Email Trigger"/AuthEmail_Modify_DisabledUserToAnEnabledUsersEmailIsAccepted: only enabled users hold an address exclusively.
 #[test]
 fn only_enabled_users_hold_an_address_exclusively() {
     let taken = "NewUser(U, 'a@t.example.com'); ";
@@ -155,7 +155,7 @@ fn only_enabled_users_hold_an_address_exclusively() {
     assert_eq!(text(r), "ok");
 }
 
-/// TestUserAuthEmailTrigger.al:321-351.
+/// corpus:"Test User Auth Email Trigger"/UserName_Modify_ToAnotherUsersNameIsRefused, corpus:"Test User Auth Email Trigger"/UserName_Modify_ToAFreshNameIsAccepted.
 #[test]
 fn modify_refuses_the_name_of_another_user_and_accepts_a_fresh_one() {
     let r = run("NewUser(U, ''); NewUser(V, ''); V.\"User Name\" := U.\"User Name\"; V.Modify(); exit('x');");
@@ -164,7 +164,7 @@ fn modify_refuses_the_name_of_another_user_and_accepts_a_fresh_one() {
     assert_eq!(text(r), "ok");
 }
 
-/// TestUserAuthEmailTrigger.al:241-272.
+/// corpus:"Test User Auth Email Trigger"/AuthEmail_Modify_ChangingTheEmailClearsTheAuthenticationObjectId, corpus:"Test User Auth Email Trigger"/AuthEmail_Modify_KeepingTheEmailKeepsTheAuthenticationObjectId.
 #[test]
 fn changing_the_email_clears_the_authentication_object_id() {
     let set = "NewUser(U, 'a@t.example.com'); P.Get(U.\"User Security ID\"); P.\"Authentication Object ID\" := 'OBJ'; P.Modify(); ";
@@ -188,7 +188,7 @@ fn every_inserted_user_has_a_user_property_row_and_deleting_it_removes_it() {
          U.Delete(); if P.Get(U.\"User Security ID\") then exit('row stayed'); exit('ok');",
     );
     assert_eq!(text(r), "ok");
-    // TestUserDeleteCascadeOrder.al:62-84: DeleteAll goes through the same cascade.
+    // corpus:"Test User Delete Cascade Order"/UserDeleteOrder_DeleteAllOnBeforeDeleteSubscriberStillSeesUserProperty: DeleteAll goes through the same cascade.
     let r = run(
         "NewUser(U, ''); V.SetRange(\"User Security ID\", U.\"User Security ID\"); V.DeleteAll(); \
          if P.Get(U.\"User Security ID\") then exit('row stayed'); exit('ok');",
@@ -207,7 +207,7 @@ fn what_the_corpus_does_not_pin_is_refused() {
     assert!(unsupported(r).contains("Windows Security ID"));
 }
 
-/// Two '@' is an invalid form, pinned by Y66AuthEmailLocalPart.al:25-125 (BC 27.5, 28.5, 29.0).
+/// Two '@' is an invalid form, pinned by corpus:"LT Y66 Auth Email Local Part" (BC 27.5, 28.5, 29.0).
 #[test]
 fn two_at_signs_in_the_authentication_email_are_an_error() {
     let r = run(
@@ -217,7 +217,7 @@ fn two_at_signs_in_the_authentication_email_are_an_error() {
 }
 
 /// Deleting a User deletes its Access Control rows, and no one else's (staging
-/// tests/al-language-onprem/session-system/PZUserDelete.al:DeleteUser_WithRunTrigger_RemovesItsAccessControlRows and
+/// corpus:"PZ User Delete"/DeleteUser_WithRunTrigger_RemovesItsAccessControlRows and
 /// DeleteUser_WithoutRunTrigger_AccessControlRows, BC 29.0; also what Microsoft's codeunit 134614 needs).
 #[test]
 fn deleting_a_user_deletes_its_access_control_rows_and_only_those() {
@@ -250,7 +250,7 @@ fn writing_many_users_terminates() {
 
 /// With IsSaaS true (the default environment) deleting the only enabled SUPER user raises
 /// "There should be at least one enabled 'SUPER' user." with code Dialog (staging
-/// PZUserDelete.al:DeleteAllUsers_AsTheOnlySuperUser_IsRefused, BC 29.0). Other users go.
+/// corpus:"PZ User Delete"/DeleteAllUsers_AsTheOnlySuperUser_IsRefused, BC 29.0). Other users go.
 #[test]
 fn deleting_the_only_super_user_is_refused_on_saas() {
     let r = run(
@@ -281,7 +281,7 @@ fn error_with_code(r: Result<Value, Signal>) -> (String, String) {
     }
 }
 
-/// permissions/access-control/AvUserInsertErrors.al:45-120: the full texts and codes. A used Insert result still
+/// corpus:"LT AV User Insert Errors": the full texts and codes. A used Insert result still
 /// raises the name error.
 #[test]
 fn the_user_trigger_errors_carry_their_full_texts_and_codes() {

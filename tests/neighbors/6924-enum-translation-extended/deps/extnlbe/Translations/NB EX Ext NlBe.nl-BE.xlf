@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file datatype="xml" source-language="en-US" target-language="nl-BE" original="NB EX Ext NlBe">
+    <body>
+      <group id="body">
+        <trans-unit id="EnumExtension 3807332383 - EnumValue 143688344 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>x</source>
+          <target>CBe BE</target>
+          <note from="Xliff Generator" annotates="general" priority="3">EnumExtension NB EX C Be - EnumValue CBe - Property Caption</note>
+        </trans-unit>
+      </group>
+    </body>
+  </file>
+</xliff>

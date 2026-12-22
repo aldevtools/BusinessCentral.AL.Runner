@@ -1,10 +1,10 @@
 //! A List with the new-row line, opened for edit, that lost its only row to an action stands on its blank line (the action
 //! raised OnNewRecord and OnAfterGetCurrRecord three times, `settle_after_action`). What the moves and a later action do there
-//! (corpus master pages/deleted-rows/Y80GoneRows.al, codeunit 94230):
+//! (corpus master corpus:"LT Y80 Gone Row Tests", codeunit 94230):
 //! - First, Next, Last and Previous in a row answer No each and log `N:0;C:0;N:0;C:0` in all (Y80_Gone_All_OpenEdit_DeleteAllUpdate,
-//!   _DeleteAll, _DeleteCurrent `moves log`). First raises nothing (testpage/F3ListTests.al:189 DeleteOnlyRow_WithoutUpdate
-//!   `log_after_first`, testpage/PnGRefresh.al ListLosesOnlyRowDeleteNoUpdate, lt-outside-worksheet/
-//!   RmWorksheetGoneRow.al:436 `close log`). As a single move (pages/deleted-rows-navigation/Y89GoneSingleMove.al
+//!   _DeleteAll, _DeleteCurrent `moves log`). First raises nothing (corpus:"LT F3 List Delete Select"/DeleteOnlyRow_WithoutUpdate
+//!   `log_after_first`, corpus:"LT PnG Refresh" ListLosesOnlyRowDeleteNoUpdate, lt-outside-worksheet/
+//!   corpus:"LT RM Ws Gone Row Tests"/RM_WsWithNew_OpenEdit_DeleteAllUpdate `close log`). As a single move (corpus:"LT Y89 Gone Single Move"
 //!   Y89_All_OpenEdit_delall{,upd}_{first,next,previous,last,goto}) Last raises the pair twice and First, Next, Previous and GoToKey
 //!   raise nothing; every one answers No.
 //! - A second action that leaves the table empty again raises the pair twice (`second action log`).
@@ -51,7 +51,7 @@ impl Session {
             return Ok(None);
         }
         if matches!(how, PageMethod::Last) {
-            // Last raises the pair twice, Next and Previous raise nothing (Y89GoneSingleMove.al Y89_All_OpenEdit_delall{,upd}_last
+            // Last raises the pair twice, Next and Previous raise nothing (corpus:"LT Y89 Gone Single Move" Y89_All_OpenEdit_delall{,upd}_last
             // `move log N:0;C:0;N:0;C:0`, _next and _previous `move log` empty); all answer No.
             st.borrow_mut().window.clear();
             self.land_on_new_line(st)?;
@@ -74,14 +74,14 @@ impl Session {
 
     /// A card whose row an action deleted moves to another row, then asks OnQueryClosePage before it runs OnClosePage. A card
     /// without OnQueryClosePage moves the same way: OnAfterGetRecord runs for the next row, else the row before, and OnClosePage
-    /// sees Rec on it, or blank when no row is left (pages/deleted-rows-navigation/Y89GoneSingleMove.al
+    /// sees Rec on it, or blank when no row is left (corpus:"LT Y89 Gone Single Move"
     /// Y89_NQ_{OpenEdit,OpenView}_On20_delcur `D:20/R:20;R:30;X:30`, _On30_delcur `D:30/R:30;R:20;X:20`, _On20_delall
     /// `R:20;X:0`, _Only_delcur `R:10;X:0`, Y89_NQ_Modal_* the same with `result` LookupCancel).
     pub(super) fn card_query_close_before_forced_close(&mut self, st: &St) -> Result<(), Signal> {
-        // The card asks OnQueryClosePage first, then runs OnClosePage (corpus master pages/deleted-rows/Y80GoneRows.al
+        // The card asks OnQueryClosePage first, then runs OnClosePage (corpus master corpus:"LT Y80 Gone Row Tests"
         // Y80_Gone_Card_OpenEdit_DeleteAllUpdate, _DeleteCurrent, _OpenView_* `action log R:10;D:10;Q;X`). It receives the action
         // of a close by the page itself: OK, LookupCancel when run modally in lookup mode (pages/deleted-rows-navigation/
-        // Y89GoneSingleMove.al Y89_CA_True_{OpenEdit,OpenView}_* `Q:OK:..`, Y89_CA_Modal_True_* `Q:LookupCancel:..`). A veto is
+        // corpus:"LT Y89 Gone Single Move" Y89_CA_True_{OpenEdit,OpenView}_* `Q:OK:..`, Y89_CA_Modal_True_* `Q:LookupCancel:..`). A veto is
         // not pinned to the end (the page stays open and asks again in shapes that are not modelled): refused.
         self.rec_after_forced_close(st)?;
         if self.declares(st, "onqueryclosepage") {
@@ -104,7 +104,7 @@ impl Session {
     }
 
     /// The Rec of a card whose row is gone, as its OnQueryClosePage sees it: the next row of the view, else the nearest row
-    /// before it, else a blank record (Y89GoneSingleMove.al Y89_CA_True_*_2Row_delcur `Q:OK:20`, _1Row_* and
+    /// before it, else a blank record (corpus:"LT Y89 Gone Single Move" Y89_CA_True_*_2Row_delcur `Q:OK:20`, _1Row_* and
     /// _2Row_delall{,upd} `Q:OK:0`; corpus pages/deleted-rows-navigation/Y89GoneSingleMove.al:4328 Y89_CA_True_*_3Row_delcur_last
     /// `D:30/Q:OK:20;X:20`). OnAfterGetRecord runs for the row the card moves to, before OnQueryClosePage, whether it lies
     /// after or before the deleted one (:4372 Y89_CA_Get_OpenEdit_3Row_delcur_last `D:30/G:30;G:20;Q:OK:20;X:20`, :4378
@@ -138,7 +138,7 @@ impl Session {
 
     /// Whether the client reads the row once more after an action closed a card: a stored row, unless the card was closed by
     /// its deleted row and moved to another row, which OnAfterGetRecord already read before OnQueryClosePage (no read follows
-    /// the close: Y89GoneSingleMove.al:4372 and :4378, the log ends `X:20`).
+    /// the close: corpus:"LT Y89 Gone Single Move"/Y89_CA_Get_OpenEdit_3Row_delcur_last, corpus:"LT Y89 Gone Single Move"/Y89_CA_Get_OpenEdit_3Row_delcur_first, the log ends `X:20`).
     pub(super) fn reads_row_after_close(&mut self, st: &St, rec: &Rec) -> Result<bool, Signal> {
         if std::mem::take(&mut st.borrow_mut().gone_closed_on_row) {
             return Ok(false);

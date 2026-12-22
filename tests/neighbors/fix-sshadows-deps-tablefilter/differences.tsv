@@ -1,0 +1,10 @@
+# key	entry
+# ModuleInfo.Dependencies (al-runner issue 10062). N (no floor) and Q (`application` without `platform`) keep main's list: no row.
+NB Deps Tests::Pinned_OwnList_BothFloorsDeclared	PINNED corpus:"PA Misc Contracts"/ModuleInfo_CurrentModule both floors, declared apps and Application in ascending app id
+NB Deps Tests::S_ApplicationFloor_SystemApplication	ASSUMED module-dependencies-declared-and-application (corpus PR 1947 :345 fixture S, a dependency package)
+NB Deps Tests::T_ApplicationFloor_BaseApplication	ASSUMED module-dependencies-declared-and-application (corpus PR 1947 :359 fixture T, a dependency package)
+NB Deps Tests::O_ApplicationFloor_DeclaredDescending_SortedById	ASSUMED module-dependencies-declared-and-application (corpus PR 1947 :345 and :359, a dependency package in ascending app id)
+NB Deps Tests::A_PlatformOnly_SystemApplication	ASSUMED module-dependencies-declared-and-application (corpus master ImpliedAppTests.al:31 fixture A)
+NB Deps Tests::P_ApplicationFloor_NothingDeclared	ASSUMED module-dependencies-declared-and-application (corpus master ImpliedAppTests.al:101 fixture P)
+NB Deps Tests::U_PlatformOnly_NothingDeclared	ASSUMED module-dependencies-declared-and-application (corpus PR 1947 fixture U)
+NB Deps Tests::SystemApplicationStandIn_PlatformOnly_NothingDeclared	ASSUMED module-dependencies-declared-and-application (corpus PR 1947 fixture U)

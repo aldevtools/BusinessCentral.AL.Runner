@@ -8,11 +8,12 @@ mod arith;
 pub mod byte_char;
 mod compare;
 mod engine;
+pub mod option_field_variant;
 mod rows;
 pub mod text_constant;
 mod variant;
 mod variant_records;
-mod variant_scalars;
+pub(crate) mod variant_scalars;
 
 pub use arith::arith_cell;
 pub(crate) use arith::datetime_fraction_error;

@@ -1,0 +1,3 @@
+# The runner's TestIsolation = Disabled: what each codeunit leaves carries into the later ones (review of PR 9938, H1).
+--isolation
+disabled

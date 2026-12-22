@@ -1,4 +1,4 @@
-// The helpers of corpus master format-evaluate/format-matrix/FMEnum.al (corpus PRs 1249, 1250, 1256), for fm_format_matrix.rs.
+// The helpers of corpus master corpus:"LT FM Enum" (corpus PRs 1249, 1250, 1256), for fm_format_matrix.rs.
     [TryFunction]
     local procedure TryN(V: Enum "Warehouse Activity Type"; N: Integer; var R: Text)
     begin

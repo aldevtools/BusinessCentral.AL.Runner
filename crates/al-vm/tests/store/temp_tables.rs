@@ -74,13 +74,13 @@ fn the_temporary_table_of_a_local_record_is_freed_when_the_call_returns() {
 fn a_temporary_table_that_is_still_in_use_keeps_its_rows() {
     let (mut s, oi) = session();
     assert!(matches!(call(&mut s, oi, "Kept"), Ok(Value::Integer(2))));
-    // `Copy(x, true)` shares the table: the copy sees the rows of the original (record/TestTempTableContracts.al).
+    // `Copy(x, true)` shares the table: the copy sees the rows of the original (corpus:"Test Temp Table Contracts").
     assert!(matches!(call(&mut s, oi, "Shared"), Ok(Value::Integer(1))));
 }
 
 /// al-runner issue 5768: a temporary record handed by value to a `temporary` parameter, or to a parameter of a TableType =
 /// Temporary table, is an empty table with the current values, no filters, the primary key ascending and no marks; the
-/// caller keeps its own (record/temporary/QdStoredToTempParam.al:283-469).
+/// caller keeps its own (corpus:"LT QD Stored To Temp Param").
 #[test]
 fn a_temporary_record_by_value_to_a_temporary_parameter_has_no_view() {
     let src = r#"

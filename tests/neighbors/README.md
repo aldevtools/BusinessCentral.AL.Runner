@@ -12,12 +12,13 @@ scripts, manifests, `Cargo.lock`, and the files crates include, such as `docs/la
 the branch name or the issue. The folder holds exactly one of:
 
 - **A neighbor app**: `app.json`, `src/*.al` and `differences.tsv`, and optionally `flags.txt`: run options both
-  binaries get, one per line (`#` starts a comment), for example `--strict-order`.
+  binaries get, one per line (`#` starts a comment), for example `--strict-order`. Each run starts in a fresh copy of the app
+  folder, so a relative path there (for example `--files-dir files`) names a folder of the app.
 - **`none.txt`**: one line that says why no neighbor app applies, for example "comments only".
   The reviewer checks the reason. A change of comments only, or a tooling change no AL code sees, takes this form.
 
 CI fails when the rule fails, and when a test differs and has no entry. A stale entry (an entry whose test no longer differs) fails for a folder the pull request adds or changes. For a folder given as an argument in a local run that the pull request does not change, it is printed as a note. In CI (`--changed`) every folder that runs is a changed one, so a stale entry always fails there.
-A later pull request may delete old folders.
+A later pull request may delete old folders. Delete the folder once the fix has merged.
 
 ## The app
 
@@ -47,22 +48,34 @@ the row then counts, and is judged stale, only on runs of that version.
 ```
 # key	entry
 LT PR Tests::PartRefill_ListHost_Last	ASSUMED part-left-view-test-filter (corpus PR 1450)
-LT PR Tests::PartRefill_Worksheet_First	PINNED tests/al-language/pages/PartRefill.al:120
+DO Tests::MaxDecimalTimesTen	PINNED corpus:"LT PnB Runtime Errors"/Arithmetic_ErrorTexts#'decimalOverflow'
 LT PR Tests::PartRefill_SecondFilter	REFUSED First() on a part whose view no longer started with the rows it holds
 LT PR Tests::PartRefill_Guarded	REFUSED First() on a part	29.1
 ```
 
 An entry is one of. The check reads every fact it states; an entry that does not hold counts as missing.
 
-- `PINNED file:line`: the corpus case that pins the head result. `file` is relative to the corpus root
-  (`corpus/`): letters, digits, `_`, `.`, `-` and `/`, no leading `/`, no `..`, and it stays under `corpus/` after
-  symlinks. That file has the line. The head result is a clean pass or fail (no assumption id).
+- `PINNED token`: a pinned citation token (`corpus:...`, ADR-065 amendment 2) of the corpus case that pins the head
+  result, then nothing or optional text for the reader after a space. The token has the full form: an optional kind,
+  the object name in double quotes (not a `"<placeholder>"`), an optional member and cell; anything else after
+  `PINNED corpus:` is a malformed entry. The head result is a clean pass or fail (no assumption id). The al-test-cli
+  test `every_citation_by_name_resolves_at_the_pinned_corpus` resolves the tokens of every `differences.tsv` at the
+  pin. A corpus bump rewrites them (`--rewrite-citations`) and the bump bot commits that rewrite; a folder whose only
+  change is such a rewrite keeps its stale entries as notes. A pending token (`corpus-pr<N>:`) is no entry. Write new
+  rows this way.
+- `PINNED file:line`: the old form, accepted while open pull requests still write it. `file` is relative to the corpus
+  root (`corpus/`): letters, digits, `_`, `.`, `-` and `/`, no leading `/`, no `..`, and it stays under `corpus/`
+  after symlinks. That file has the line. The head result is a clean pass or fail.
 - `ASSUMED id[,id]`: the assumption registry entries the head result runs through (the file name of
   `crates/al-builtins/src/assumptions/<id>.rs`), comma separated, no spaces. The head result carries those ids, and
   every id it carries that main's result did not carry is named. Text after the ids (the open probe pull request) is
   for the reader; the check does not read it.
 - `REFUSED text`: the head refuses this shape on purpose, with a message that starts with `text`. The pull request
   body lists every shape that main answered and head now refuses, with the reason.
+- `SKIPPED text`: the test runner codeunit of the run skipped the test on the head (its `OnBeforeTestRun` answered
+  false: `status: skipped` in `--output-json`), clean, with a message that starts with `text`. A refusal with the same
+  text does not match it, and a SKIPPED head does not match `REFUSED`. A skip flagged by an assumption is
+  `SKIPPED ASSUMED id[,id] text`, the ids as for `ASSUMED`.
 
 Suite-level baseline: a head whose install baseline newly runs through an assumption (JUnit property
 `baseline_assumptions`) shows as the row `<baseline>`; it needs an `ASSUMED` entry like a test.
@@ -78,8 +91,8 @@ became flagged), or another failure message. Another refusal text is not a diffe
 ## Run it
 
 ```
-tools/neighbor-diff.sh --changed                     # what CI runs: the folders your branch changes
-tools/neighbor-diff.sh path/to/app [--bc-version 28]  # any app folder
+bash tools/neighbor-diff.sh --changed                # what CI runs: the folders your branch changes
+bash tools/neighbor-diff.sh path/to/app [--bc-version 28] # any app folder
 ```
 
 Default BC version: 29, and CI runs BC 29 only. A change that a BC version decides (a version guard, a major-gated

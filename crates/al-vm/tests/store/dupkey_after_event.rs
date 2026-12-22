@@ -1,5 +1,5 @@
 //! Gap C3-17: a statement-form duplicate-key Insert into a table with an OnAfterInsertEvent subscriber or a table-extension
-//! OnAfterInsert trigger (record/keys-sorting/Y38DupKeyAfterEvent.al, corpus writer Y38, measured on BC 27.5, 28.5,
+//! OnAfterInsert trigger (corpus:"LT Y38 DK Tests", corpus writer Y38, measured on BC 27.5, 28.5,
 //! 29.0): the After event or trigger runs with the duplicate's values, and the error is deferred to the next access as without
 //! them; a guarded Insert of the same key drops it.
 
@@ -146,7 +146,7 @@ fn call(b: &mut al_testkit::Built, routine: &str, args: Vec<al_builtins::value::
     al_testkit::text(Ok(v))
 }
 
-// Y38DupKeyAfterEvent.al D1 and D6: the After subscriber runs (RunTrigger as given), the next Count raises the duplicate.
+// corpus:"LT Y38 DK Tests" D1 and D6: the After subscriber runs (RunTrigger as given), the next Count raises the duplicate.
 #[test]
 fn the_after_event_runs_and_the_next_read_raises_the_duplicate() {
     use al_builtins::value::Value;
@@ -161,7 +161,7 @@ fn the_after_event_runs_and_the_next_read_raises_the_duplicate() {
     );
 }
 
-// Y38DupKeyAfterEvent.al D3: a guarded Insert of the same key answers false, runs no After event, and drops the pending error.
+// corpus:"LT Y38 DK Tests" D3: a guarded Insert of the same key answers false, runs no After event, and drops the pending error.
 #[test]
 fn a_guarded_insert_of_the_same_key_drops_the_pending_error() {
     let mut b = al_testkit::Built::from_source(SRC);
@@ -171,7 +171,7 @@ fn a_guarded_insert_of_the_same_key_drops_the_pending_error() {
     );
 }
 
-// Y38DupKeyAfterEvent.al D5: a read of the table inside the After subscriber raises the duplicate, so the Insert fails.
+// corpus:"LT Y38 DK Tests" D5: a read of the table inside the After subscriber raises the duplicate, so the Insert fails.
 #[test]
 fn a_read_inside_the_after_subscriber_raises_the_duplicate() {
     let mut b = al_testkit::Built::from_source(SRC);
@@ -181,7 +181,7 @@ fn a_read_inside_the_after_subscriber_raises_the_duplicate() {
     );
 }
 
-// Y38DupKeyAfterEvent.al D7: a table-extension OnAfterInsert trigger runs, the next Count raises the duplicate.
+// corpus:"LT Y38 DK Tests" D7: a table-extension OnAfterInsert trigger runs, the next Count raises the duplicate.
 #[test]
 fn a_table_extension_after_trigger_runs() {
     let mut b = al_testkit::Built::from_source(SRC);

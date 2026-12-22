@@ -1,5 +1,5 @@
 //! XPath axes of `SelectNodes`: following, preceding and namespace. Each test names the corpus test that pins it
-//! (xml/AyXPathAxesVariables.al).
+//! (corpus:"LT AY XPath Axes Variables").
 
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
@@ -26,25 +26,25 @@ fn text(path: &str) -> String {
 
 #[test]
 fn following_axis_is_every_later_node_but_descendants() {
-    // AyXPathAxesVariables.al:101 XPath_Axes_3: following::* of b is e, f, g.
+    // corpus:"LT AY XPath Axes Variables"/XPath_Axes_3 XPath_Axes_3: following::* of b is e, f, g.
     assert_eq!(text("following::*"), "Yes 3:e,f,g,");
 }
 
 #[test]
 fn preceding_axis_is_every_earlier_node_but_ancestors() {
-    // AyXPathAxesVariables.al:116 XPath_Axes_4: //g/preceding::* is a, b, c, d, e in document order.
+    // corpus:"LT AY XPath Axes Variables"/XPath_Axes_4 XPath_Axes_4: //g/preceding::* is a, b, c, d, e in document order.
     assert_eq!(text("//g/preceding::*"), "Yes 5:a,b,c,d,e,");
 }
 
 #[test]
 fn preceding_axis_position_counts_from_the_nearest_node() {
-    // AyXPathAxesVariables.al:176 XPath_Axes_8: //g/preceding::*[1] is e.
+    // corpus:"LT AY XPath Axes Variables"/XPath_Axes_8 XPath_Axes_8: //g/preceding::*[1] is e.
     assert_eq!(text("//g/preceding::*[1]"), "Yes 1:e,");
 }
 
 #[test]
 fn namespace_axis_is_refused() {
-    // AyXPathAxesVariables.al:161 XPath_Axes_7 pins only the names (xmlns:p, xmlns:xml); what the nodes are
+    // corpus:"LT AY XPath Axes Variables"/XPath_Axes_7 XPath_Axes_7 pins only the names (xmlns:p, xmlns:xml); what the nodes are
     // (value, owner, identity with the declaring attribute) is not pinned.
     assert!(matches!(select("namespace::*"), Err(Signal::Unsupported(_))));
 }

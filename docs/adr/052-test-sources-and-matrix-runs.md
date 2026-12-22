@@ -295,10 +295,10 @@ by default only each cell's failures and `Result:` line. Then:
 
 ```
 Matrix
-  cell              build             pass   flagged  fail  not run  exit
-  27.5 w1           27.5.<build>      1180   211      3     40       1
-  28.5 w1           28.5.<build>      1183   209      0     40       7
-  29.0 us           29.0.<build>      1175   220      2     46       1
+  cell              build             pass   flagged  fail  skipped  not run  exit
+  27.5 w1           27.5.<build>      1180   211      3     0        40       1
+  28.5 w1           28.5.<build>      1183   209      0     0        40       7
+  29.0 us           29.0.<build>      1175   220      2     0        46       1
 Differs between cells (5 tests)
   codeunit  test                         27.5 w1  28.5 w1  29.0 us
   50110     PostWithDiscount             FAIL     PASS     PASS

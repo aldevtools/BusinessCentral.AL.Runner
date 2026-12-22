@@ -1,0 +1,16 @@
+{
+ "id": "10062d00-0000-4000-8000-000000000053",
+ "name": "NB P",
+ "publisher": "Neighbor 10062",
+ "version": "1.0.0.0",
+ "platform": "27.0.0.0",
+ "application": "27.0.0.0",
+ "runtime": "15.0",
+ "idRanges": [
+  {
+   "from": 50305,
+   "to": 50305
+  }
+ ],
+ "dependencies": []
+}

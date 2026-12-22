@@ -221,22 +221,6 @@ pub fn company_name() -> Option<String> {
     COMPANY_NAME.read().ok().and_then(|r| r.clone())
 }
 
-/// The apps under test install in the order the run lists them, also two that do not depend on each other: the run
-/// publishes them as the corpus CI does (corpus `.github/workflows/ci.yml` `app_dirs`: fixture, A, D, B, C, then the main
-/// app, one after the other; `deps::corpus_publish_dirs`). Off by default: then the order of two apps under test with no
-/// dependency path between them is not known (`install::InstallView`).
-static PUBLISH_ORDER_KNOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// Sets whether the apps under test install in the order the run lists them ([`publish_order_known`]).
-pub fn set_publish_order_known(known: bool) {
-    PUBLISH_ORDER_KNOWN.store(known, std::sync::atomic::Ordering::Relaxed);
-}
-
-/// Whether the apps under test install in the order the run lists them (set by [`set_publish_order_known`]).
-pub fn publish_order_known() -> bool {
-    PUBLISH_ORDER_KNOWN.load(std::sync::atomic::Ordering::Relaxed)
-}
-
 /// The companies of the run's database (`--companies`, ADR-046 decision 2). The default is one company.
 static COMPANIES: std::sync::RwLock<al_host::Companies> = std::sync::RwLock::new(al_host::Companies::One);
 
@@ -314,13 +298,13 @@ fn host_in_company_perturbed(clock: RunClock, company: Option<&str>, p: &crate::
 /// outside the directory the user opted into).
 pub struct DirFileSystem {
     root: PathBuf,
-    /// [`FileSystem::changed`].
-    changed: bool,
+    /// [`FileSystem::change_count`].
+    changes: u64,
 }
 
 impl DirFileSystem {
     pub fn new(root: PathBuf) -> DirFileSystem {
-        DirFileSystem { root, changed: false }
+        DirFileSystem { root, changes: 0 }
     }
 
     fn resolve(&self, path: &str) -> Option<PathBuf> {
@@ -344,7 +328,7 @@ impl FileSystem for DirFileSystem {
         std::fs::read(self.resolve(path)?).ok()
     }
     fn write(&mut self, path: &str, bytes: &[u8]) -> Result<(), String> {
-        self.changed = true;
+        self.changes += 1;
         let p = self
             .resolve(path)
             .ok_or_else(|| format!("`{path}` is outside the files directory"))?;
@@ -357,11 +341,14 @@ impl FileSystem for DirFileSystem {
         self.resolve(path).is_some_and(|p| p.is_file())
     }
     fn remove(&mut self, path: &str) -> bool {
-        self.changed = true;
+        self.changes += 1;
         self.resolve(path).is_some_and(|p| std::fs::remove_file(p).is_ok())
     }
     fn changed(&self) -> bool {
-        self.changed
+        self.changes > 0
+    }
+    fn change_count(&self) -> Option<u64> {
+        Some(self.changes)
     }
     /// A folder the user put into the files directory: File.Create and File.Open into a subfolder of TemporaryPath() that
     /// does not exist fail (al-builtins file.rs `missing_folder`).

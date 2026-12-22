@@ -1,5 +1,5 @@
 //! TestPage SetValue on controls over TABLE fields that declare ValuesAllowed (al-runner issue 6672; corpus writer Y65,
-//! pages/values-allowed-table-field/Y65ValuesAllowedTableField.al:236-574 on corpus branch al-runtime-rs-staging-y65, not
+//! corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_EnumValues, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_EnumTextAndInteger, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_OptionAndInteger, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_DecimalAndControlList, corpus:"LT Y65 VA Tests"/TrySetCard, corpus:"LT Y65 VA Tests"/GetCard, corpus:"LT Y65 VA Tests"/TryCloseCard, corpus:"LT Y65 VA Tests"/CaseCard, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Card_EnumValues, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Card_EnumTextAndInteger, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Card_OptionAndInteger, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Card_DecimalAndControlList, corpus:"LT Y65 VA Tests"/TrySetList, corpus:"LT Y65 VA Tests"/GetList, corpus:"LT Y65 VA Tests"/TryCloseList, corpus:"LT Y65 VA Tests"/CaseList, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_List_EnumValues, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_List_EnumTextAndInteger, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_List_OptionAndInteger on corpus branch al-runtime-rs-staging-y65, not
 //! pinned yet): an Enum with gaps in its ordinals, an Option, an Integer and a Decimal, and an Enum field whose control declares
 //! a ValuesAllowed of its own, on a NavigatePage over a temporary table, a Card and a List. Each case opens a fresh page.
 
@@ -217,7 +217,7 @@ fn not_evaluated(text: &str, now: &str) -> String {
 
 const REFRESH: &str = " (Select Refresh to discard errors)";
 
-/// Y65ValuesAllowedTableField.al:236-306 (the Wizard tests): no Refresh hint, nothing stored.
+/// corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_EnumValues, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_EnumTextAndInteger, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_OptionAndInteger, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_DecimalAndControlList (the Wizard tests): no Refresh hint, nothing stored.
 #[test]
 fn a_navigate_page_over_table_fields_with_values_allowed() {
     let w = |r| run("VT Wizard", false, r);
@@ -280,7 +280,7 @@ fn a_navigate_page_over_table_fields_with_values_allowed() {
     );
 }
 
-/// Y65ValuesAllowedTableField.al:351-421 (the Card tests): the Refresh hint, and the stored row.
+/// corpus:"LT Y65 VA Tests"/GetCard, corpus:"LT Y65 VA Tests"/TryCloseCard, corpus:"LT Y65 VA Tests"/CaseCard, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Card_EnumValues, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Card_EnumTextAndInteger, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Card_OptionAndInteger (the Card tests): the Refresh hint, and the stored row.
 #[test]
 fn a_card_over_table_fields_with_values_allowed() {
     let c = |r| run("VT Card", true, r);
@@ -353,7 +353,7 @@ fn a_card_over_table_fields_with_values_allowed() {
     );
 }
 
-/// Y65ValuesAllowedTableField.al:470-540 (the List tests): no Refresh hint, the stored row.
+/// corpus:"LT Y65 VA Tests"/TrySetList, corpus:"LT Y65 VA Tests"/GetList, corpus:"LT Y65 VA Tests"/TryCloseList, corpus:"LT Y65 VA Tests"/CaseList, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_List_EnumValues, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_List_EnumTextAndInteger (the List tests): no Refresh hint, the stored row.
 #[test]
 fn a_list_over_table_fields_with_values_allowed() {
     let l = |r| run("VT List", true, r);

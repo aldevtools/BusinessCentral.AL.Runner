@@ -1,17 +1,18 @@
-//! The table code record/filters/SqlDateFloor1753.al ran around a write of a value the SQL
+//! The table code corpus:"LT SD Floor 1753" ran around a write of a value the SQL
 //! column cannot hold. The error rolls back what that code wrote to the database; the record variable keeps what a trigger set
 //! on it (Kept_RecordAfterModifyError: `Hits` 10 in the variable, 0 in the row). `records/sql_range.rs` takes a table with code
 //! only when that code has a measured body, statement for statement; every other body keeps the table out of the measured
 //! cells.
 //!
-//! - The table's own trigger (`LT SD Floor Trig`, SqlDateFloor1753.al:38-61): `Hits += 1` and `Hits += 10`, an Integer field
+//! - The table's own trigger (`LT SD Floor Trig`, corpus:table:"LT SD Floor Trig"): `Hits += 1` and `Hits += 10`, an Integer field
 //!   of Rec outside the primary key added to.
-//! - The OnModify trigger that logs (`LT SD Floor Trig Log`, :120-140): `Log.Add('<text>' + Format(Dt, 0, 9))` on a local of
+//! - The OnModify trigger that logs (`LT SD Floor Trig Log`, corpus:table:"LT SD Floor Trig Log"): `Log.Add('<text>' + Format(Dt, 0, 9))` on a local of
 //!   the log codeunit, Dt a Date field of Rec.
-//! - The OnModify trigger that sets a Date (`LT SD Floor Trig SetDt`, :162-183): `if Dt = <date> then Dt := <date> else
+//! - The OnModify trigger that sets a Date (`LT SD Floor Trig SetDt`, corpus:table:"LT SD Floor Trig SetDt"): `if Dt = <date> then Dt := <date> else
 //!   Dt := <date>`.
-//! - The subscribers (`LT SD Floor Subscribers`, :223-255): one static subscriber per event, whose body is `Log.Add('<text>')`
-//!   on a local of a codeunit whose procedure appends its Text parameter to a Text global (`LT SD Floor Log`, :200-221).
+//! - The subscribers (`LT SD Floor Subscribers`, corpus:"LT SD Floor Subscribers"): one static subscriber per event, whose body is `Log.Add('<text>')`
+//!   on a local of a codeunit whose procedure appends its Text parameter to a Text global (`LT SD Floor Log`, :200-221) or is
+//!   the shared trace's Add (`SH Trace`, which the case's later form calls, corpus PR 2411).
 //! - The After insert subscriber that reads Rec (`LT SD Floor Sub Read`, :257-264): `Log.Add('<text>' + Format(Rec.Dt, 0, 9))`.
 
 use al_builtins::builtin_id::ids;
@@ -22,6 +23,7 @@ use al_data::TableDef;
 use al_ir as ir;
 
 use crate::Session;
+use crate::pages::pinned_shape::trace_log_routine;
 
 impl Session {
     /// Whether routine `routine` of table `t` (its own trigger) has the measured trigger body: each statement adds Integer
@@ -60,7 +62,7 @@ impl Session {
             return false;
         };
         let rec = ir::Place::Global(rec);
-        self.one_statement(object, routine) && self.log_calls(object, routine, &|a| text_and_date(a, &rec, t))
+        self.one_statement(object, routine) && self.log_calls(t, object, routine, &|a| text_and_date(a, &rec, t))
     }
 
     /// Whether the body of routine `routine` of `object` is one statement.
@@ -102,7 +104,7 @@ impl Session {
     pub(super) fn one_log_subscriber(&mut self, t: &TableDef, event: &str) -> Result<bool, Signal> {
         let subs = self.event_subscribers(t.object as usize, event)?;
         Ok(match subs.as_slice() {
-            [s] => !s.manual && self.log_calls(s.object, s.routine, &text_const),
+            [s] => !s.manual && self.log_calls(t, s.object, s.routine, &text_const),
             _ => false,
         })
     }
@@ -122,15 +124,15 @@ impl Session {
                 !s.manual
                     && rec_param
                     && self.one_statement(s.object, s.routine)
-                    && self.log_calls(s.object, s.routine, &|a| text_and_date(a, &rec, t))
+                    && self.log_calls(t, s.object, s.routine, &|a| text_and_date(a, &rec, t))
             }
             _ => false,
         })
     }
 
     /// Whether routine `routine` of `object` only calls the measured log: each statement is `Local.Proc(<argument>)` on a
-    /// local of a codeunit whose procedure `Proc` has the body of `log_body`, the argument one `arg` takes.
-    fn log_calls(&self, object: usize, routine: usize, arg: &dyn Fn(&ir::Expr) -> bool) -> bool {
+    /// local of a codeunit whose procedure `Proc` `log_body` takes, the argument one `arg` takes. `t` is the written table.
+    fn log_calls(&self, t: &TableDef, object: usize, routine: usize, arg: &dyn Fn(&ir::Expr) -> bool) -> bool {
         let r = &self.engine.program.objects[object].routines[routine];
         self.runnable(object, routine)
             && r.body.stmts().iter().all(|s| match s {
@@ -145,15 +147,21 @@ impl Session {
                     matches!(&**inst, ir::Expr::Load(ir::Place::Local(l))
                         if *l >= r.params && r.locals.get(*l).is_some_and(|s| s.ty == RtType::Codeunit(*callee as u32)))
                         && matches!(args.as_slice(), [ir::Arg::Value(a)] if arg(a))
-                        && self.log_body(*callee, *proc)
+                        && self.log_body(t, *callee, *proc)
                 }
                 _ => false,
             })
     }
 
     /// Whether procedure `routine` of codeunit `object` has one Text parameter and each statement appends Text constants,
-    /// that parameter and Text globals of the codeunit to a Text global (`Entries += What + ';'`).
-    fn log_body(&self, object: usize, routine: usize) -> bool {
+    /// that parameter and Text globals of the codeunit to a Text global (`Entries += What + ';'`, corpus:"LT SD Floor 1753" with
+    /// `LT SD Floor Log`), or is the shared trace's Add (`trace_log_routine`: it keeps the line in a List of the codeunit and
+    /// its table write is never on). A rolled-back write takes neither back: the state of a
+    /// SingleInstance codeunit is not part of the transaction (corpus:"QEvt Iso Witness").
+    fn log_body(&self, t: &TableDef, object: usize, routine: usize) -> bool {
+        if trace_log_routine(&self.engine, object, routine, &[t.object as usize]) {
+            return self.runnable(object, routine);
+        }
         let o = &self.engine.program.objects[object];
         let r = &o.routines[routine];
         let text_global = |g: usize| o.globals.get(g).is_some_and(|s| s.ty == RtType::Text(None));

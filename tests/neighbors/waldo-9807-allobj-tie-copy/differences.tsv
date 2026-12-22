@@ -1,0 +1,4 @@
+# key	entry
+# Restored in PR 9840 round 1 (ADR-082): main and head give the same test results. Only the install baseline differs: main
+# flags it with the per-table install entries, head with the owner's default for platform tables in install code.
+<baseline>	ASSUMED install-platform-tables-as-session (ADR-079 amendment 3)

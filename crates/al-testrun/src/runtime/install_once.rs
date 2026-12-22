@@ -7,11 +7,12 @@
 //! session) and `start_installed` (run once per run in a session of its own, shared by every test
 //! thread through `RunInstalls` in `Unit` and `Scratch`, frozen with `Baseline::freeze`; again for
 //! other texts of the resource files it read; the codeunit's session restores what
-//! `Session::install_left` returned; when that is `None` the session the install code ran in becomes
+//! `Session::install_left` returned; when that is an error the session the install code ran in becomes
 //! the first codeunit's session and every later codeunit runs the install code itself).
 //! `installs_for` is the install step of `run_codeunit_inner`. `begin_pass` and `end_run` set and
-//! clear the entries' resource texts. Entry points: `installs_for`, `run_installs_in`, `RunInstalls`,
-//! `begin_pass`, `end_run`.
+//! clear the entries' resource texts; `end_run` also gives the first reason noted that the install's run cannot be
+//! shared (`Rerun`, the `--timings` line). Entry points: `installs_for`, `run_installs_in`, `RunInstalls`, `begin_pass`,
+//! `end_run`.
 use super::*;
 
 /// Runs the install code of the apps under test in `session`, as the codeunit's session does when no install baseline ran
@@ -19,8 +20,9 @@ use super::*;
 pub(super) fn run_installs_in(
     lowered: &Lowered,
     session: &mut Session,
-    installs: &RunInstalls,
+    scratch: &Scratch,
 ) -> Vec<al_vm::SkippedInstall> {
+    let installs = &scratch.installs;
     // As the baseline does (`baseline::run_traced`, ADR-046 amendment 4): the corpus CI database's session company is an
     // evaluation company.
     if session.engine.test_data.is_none() && session.companies().len() > 1 {
@@ -28,7 +30,7 @@ pub(super) fn run_installs_in(
     }
     installs.runs.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     session.set_install_scope(true);
-    let skipped = run_install_codeunits(lowered, session);
+    let skipped = run_install_codeunits(lowered, session, scratch.perturb.install_order);
     session.set_install_scope(false);
     skipped
 }
@@ -75,8 +77,8 @@ pub(super) fn installs_for(
     match baseline {
         FromBaseline::Installed(skipped) => skipped.to_vec(),
         FromBaseline::NoBaseline => start_installed(lowered, session, scratch, execute, observed, as_made_here)
-            .unwrap_or_else(|| run_installs_in(lowered, session, &scratch.installs)),
-        FromBaseline::NotInstalled => run_installs_in(lowered, session, &scratch.installs),
+            .unwrap_or_else(|| run_installs_in(lowered, session, scratch)),
+        FromBaseline::NotInstalled => run_installs_in(lowered, session, scratch),
     }
 }
 
@@ -89,20 +91,80 @@ pub(crate) struct RunInstalls {
     kept: std::sync::Mutex<Option<Installed>>,
     /// How many times the install code ran for the run's codeunits (`Phases::install_runs`).
     runs: std::sync::atomic::AtomicUsize,
+    /// The first reason noted that the install's run cannot be shared with a codeunit of the run, by whichever thread
+    /// noted one first; the first codeunit notes one too ([`start_installed`]; `Phases::install_rerun`).
+    rerun: std::sync::OnceLock<Rerun>,
+}
+
+/// Why the install code ran again for a test codeunit instead of the codeunit's session starting from what it left on
+/// its last run for the run: the first term of [`start_installed`] that fails, in the order it tries them. A diagnostic
+/// only: the `--timings` line of the first one names it (a shape whose install never shares is read from it).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Rerun {
+    /// A scratch run (`execute`).
+    Scratch,
+    /// A run that follows the code it runs (coverage, the impact trace, `--explain`, the profiler).
+    FollowsCode,
+    /// The codeunit's session is made otherwise than the session of the last run ([`Key`]).
+    Key,
+    /// The texts of the resource files the last run read differ now (`TextsRead::same_now`).
+    TextsRead,
+    /// Files on a real folder (`--files-dir`): the install code does not run in a session of its own.
+    FilesDir,
+    /// The install code left this session field other than a new session holds it (`Session::install_left`).
+    Left(&'static str),
+    /// Its data cannot be frozen for every thread (`Baseline::freeze`).
+    Freeze,
+}
+
+impl Rerun {
+    /// The reason, for the `--timings` line.
+    fn describe(self) -> String {
+        match self {
+            Rerun::Scratch => "a scratch run".into(),
+            Rerun::FollowsCode => "the run follows the code it runs".into(),
+            Rerun::Key => "another session key than its last run's".into(),
+            Rerun::TextsRead => "other texts of the resource files it read".into(),
+            Rerun::FilesDir => "files on a real folder".into(),
+            Rerun::Left(field) => format!("it left `{field}` not as a new session holds it"),
+            Rerun::Freeze => "its data cannot be frozen for every thread".into(),
+        }
+    }
+}
+
+impl RunInstalls {
+    /// Keeps `why` when it is the first reason noted in the run.
+    fn note(&self, why: Rerun) {
+        let _ = self.rerun.set(why);
+    }
 }
 
 /// What the install code left the last time it ran for a run ([`start_installed`]).
 struct Installed {
     /// The engine it ran on (`Engine::uid`) and how the codeunit's session was set up.
     key: Key,
-    /// The resource files it read (`Session::resource_reads`) and their texts when it ran (`ResourceReads::texts`).
-    reads: al_vm::ResourceReads,
-    texts: al_vm::ReadTexts,
-    /// What a codeunit's session starts from. `None`: the install code left state a new session does not start from
-    /// (`Session::install_left`), or data that cannot be shared between threads (`Baseline::freeze`); each codeunit's session
-    /// then runs the install code itself, as on a run without this path. The run keeps that verdict while the key and the
-    /// texts of the resource files the install code read stay the same.
-    left: Option<Left>,
+    /// The resource files it read (`Session::resource_reads`) and the digests of their texts when it ran.
+    read: al_vm::TextsRead,
+    /// What a codeunit's session starts from. An error: why it starts from nothing (the install code left state a new
+    /// session does not start from, `Session::install_left`, or data that cannot be shared between threads,
+    /// `Baseline::freeze`); each codeunit's session then runs the install code itself, as on a run without this path.
+    /// The run keeps that verdict while the key and the texts of the resource files the install code read stay the
+    /// same.
+    left: Result<Left, Rerun>,
+}
+
+impl Installed {
+    /// Why a codeunit's session made with `key` does not start from what this run of the install code left: the first
+    /// failing term, `Key`, `TextsRead`, then why the run left nothing to start from; `None`: it starts from it.
+    fn rerun_why(&self, key: &Key, engine: &Engine) -> Option<Rerun> {
+        if self.key != *key {
+            return Some(Rerun::Key);
+        }
+        if !self.read.same_now(engine) {
+            return Some(Rerun::TextsRead);
+        }
+        self.left.as_ref().err().copied()
+    }
 }
 
 /// What [`Installed`] hands to each codeunit's session.
@@ -127,24 +189,58 @@ struct Key {
 }
 
 /// The start of a pass: its entry's resource texts (`Engine::resource_overrides`), of which [`start_installed`] compares
-/// those of the files the install code read.
-pub(super) fn begin_pass(engine: &Engine, resources: &al_vm::ResourceOverrides) {
-    if let Ok(mut o) = engine.resource_overrides.write() {
-        o.clone_from(resources);
-    }
+/// those of the files the install code read. Returns the [`resources_digest`] of the texts as installed, where
+/// `NavApp.GetResourceAsText` reads them (`PassTime::resources_hash`).
+pub(super) fn begin_pass(engine: &Engine, resources: &al_vm::ResourceOverrides) -> Option<[u8; 32]> {
+    let mut o = engine.resource_overrides.write().ok()?;
+    o.clone_from(resources);
+    Some(resources_digest(&o))
 }
 
-/// The end of a run's passes: the resource texts of its entries are not the next run's. Returns how many times the
-/// install code ran for the run's codeunits (`Phases::install_runs`).
-pub(super) fn end_run(engine: &Engine, installs: &RunInstalls) -> usize {
+/// The digest of the resource texts `o` puts in force, as the serve protocol gives it (`resourcesHash`): SHA-256 over
+/// the (name, text) pairs of every app, an app's files replaced by the same text counting once, sorted by the bytes of
+/// the name (UTF-8) and then of the text; each pair as the u64 little-endian byte length of the name, the name, the
+/// u64 little-endian byte length of the text, the text. No texts: the digest of nothing.
+pub(crate) fn resources_digest(o: &al_vm::ResourceOverrides) -> [u8; 32] {
+    use sha2::{Digest, Sha256};
+    let mut pairs: Vec<(&[u8], &[u8])> = o
+        .values()
+        .flat_map(|files| files.iter())
+        .map(|(n, t)| (n.as_bytes(), t.as_slice()))
+        .collect();
+    pairs.sort_unstable();
+    pairs.dedup();
+    let mut h = Sha256::new();
+    for (name, text) in pairs {
+        for part in [name, text] {
+            h.update((part.len() as u64).to_le_bytes());
+            h.update(part);
+        }
+    }
+    h.finalize().into()
+}
+
+/// What [`end_run`] gives of a run's install code.
+pub(super) struct RunEnd {
+    /// How many times the install code ran for the run's codeunits (`Phases::install_runs`).
+    pub(super) runs: usize,
+    /// The first reason noted that its run cannot be shared, described (`Phases::install_rerun`); `None`: none was.
+    pub(super) rerun: Option<String>,
+}
+
+/// The end of a run's passes: the resource texts of its entries are not the next run's.
+pub(super) fn end_run(engine: &Engine, installs: &RunInstalls) -> RunEnd {
     if let Ok(mut o) = engine.resource_overrides.write() {
         o.clear();
     }
-    installs.runs.load(std::sync::atomic::Ordering::Relaxed)
+    RunEnd {
+        runs: installs.runs.load(std::sync::atomic::Ordering::Relaxed),
+        rerun: installs.rerun.get().map(|r| r.describe()),
+    }
 }
 
 /// The install code of the apps under test runs once per run, not once per test codeunit (al-runner issue 8144), in a
-/// session of its own, as publishing the app runs it (record/BfInstallTests.al:142-144; the install baseline does the same,
+/// session of its own, as publishing the app runs it (corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder; the install baseline does the same,
 /// `baseline.rs`). `session`, the codeunit's new session, starts from what it left: the data (`Baseline`) and the rest
 /// `Session::install_left` names (language, WorkDate, clock and the counters a later read compares with), which it returns
 /// only when every other field of that session still holds what a new session holds. Returned are the routines that could
@@ -173,7 +269,8 @@ fn start_installed(
     as_made_here: bool,
 ) -> Option<Vec<al_vm::SkippedInstall>> {
     let follows_code = session.notes_code_run() || observed || crate::profiling::active();
-    if execute || follows_code {
+    if let Some(why) = (execute.then_some(Rerun::Scratch)).or_else(|| follows_code.then_some(Rerun::FollowsCode)) {
+        scratch.installs.note(why);
         return None;
     }
     let engine = session.engine.clone();
@@ -190,14 +287,16 @@ fn start_installed(
         .kept
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let fits = kept.as_ref().is_some_and(|i| {
-        i.key == key
-            && engine
-                .resource_overrides
-                .read()
-                .is_ok_and(|o| i.reads.texts(&o) == i.texts)
-    });
-    if !fits {
+    // Nothing kept: the run's first run of the install code, which is no rerun.
+    let stale = match kept.as_ref().map(|i| i.rerun_why(&key, &engine)) {
+        None => true,
+        Some(Some(why @ (Rerun::Key | Rerun::TextsRead))) => {
+            scratch.installs.note(why);
+            true
+        }
+        Some(_) => false,
+    };
+    if stale {
         let (made, ran_in) = install(lowered, &engine, scratch, key);
         *kept = Some(made);
         if let (Some((own, skipped)), true) = (ran_in, as_made_here) {
@@ -206,7 +305,13 @@ fn start_installed(
             return Some(skipped);
         }
     }
-    let left = kept.as_ref().expect("kept or made just now").left.as_ref()?;
+    let left = match &kept.as_ref().expect("kept or made just now").left {
+        Ok(left) => left,
+        Err(why) => {
+            scratch.installs.note(*why);
+            return None;
+        }
+    };
     let mut data = left.data.thaw(Some(&engine));
     data.install_rows = Some(left.install_rows.clone());
     let rest = left.rest.clone();
@@ -228,43 +333,74 @@ fn install(lowered: &Lowered, engine: &Arc<Engine>, scratch: &Scratch, key: Key)
     if !host.files.in_memory() {
         let none = Installed {
             key,
-            reads: Default::default(),
-            texts: Vec::new(),
-            left: None,
+            read: Default::default(),
+            left: Err(Rerun::FilesDir),
         };
         return (none, None);
     }
     let mut s = Session::with_host(engine.clone(), host);
     scratch.flags.apply(&mut s);
-    let skipped = run_installs_in(lowered, &mut s, &scratch.installs);
-    let reads = s.resource_reads();
-    let texts = engine
-        .resource_overrides
-        .read()
-        .map(|o| reads.texts(&o))
-        .unwrap_or_default();
+    let skipped = run_installs_in(lowered, &mut s, scratch);
+    let read = al_vm::TextsRead::now(s.resource_reads(), engine);
     // Before the capture, which commits and clears part of what the check reads.
-    let Some(rest) = s.install_left() else {
-        let installed = Installed {
-            key,
-            reads,
-            texts,
-            left: None,
-        };
-        return (installed, Some((s, skipped)));
+    let rest = match s.install_left() {
+        Ok(rest) => rest,
+        Err(field) => {
+            let installed = Installed {
+                key,
+                read,
+                left: Err(Rerun::Left(field)),
+            };
+            return (installed, Some((s, skipped)));
+        }
     };
     let mut data = s.capture_baseline();
     data.workspace_installs = Some(skipped);
-    let left = data.freeze().ok().map(|data| Left {
+    let left = data.freeze().map_err(|_| Rerun::Freeze).map(|data| Left {
         data,
         install_rows: s.install_rows(),
         rest,
     });
-    let installed = Installed {
-        key,
-        reads,
-        texts,
-        left,
-    };
+    let installed = Installed { key, read, left };
     (installed, None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::resources_digest;
+    use std::sync::Arc;
+
+    fn hex(d: [u8; 32]) -> String {
+        d.iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    /// The digest is of the texts as installed: two apps under test whose file of one name the entry replaced count it
+    /// once, in any order of the apps, and no texts give the digest of nothing.
+    #[test]
+    fn the_digest_counts_a_text_two_apps_hold_once_and_none_is_the_empty_digest() {
+        let files = |pairs: &[(&str, &str)]| {
+            Arc::new(
+                pairs
+                    .iter()
+                    .map(|(n, t)| (n.to_string(), t.as_bytes().to_vec()))
+                    .collect::<Vec<_>>(),
+            )
+        };
+        let one = [(0, files(&[("other.txt", "x"), ("active.txt", "M0001")]))]
+            .into_iter()
+            .collect();
+        let two = [
+            (3, files(&[("active.txt", "M0001")])),
+            (1, files(&[("other.txt", "x"), ("active.txt", "M0001")])),
+        ]
+        .into_iter()
+        .collect();
+        let want = "b589aa5cbb6f0ba8c1defc2884eb82e47aeba964108a4736a440d004ccd51acd";
+        assert_eq!(hex(resources_digest(&one)), want);
+        assert_eq!(hex(resources_digest(&two)), want);
+        assert_eq!(
+            hex(resources_digest(&Default::default())),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+    }
 }

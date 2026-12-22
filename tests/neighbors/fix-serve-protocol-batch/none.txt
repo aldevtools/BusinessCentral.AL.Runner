@@ -1,0 +1,1 @@
+Serve protocol, debug adapter and CLI report tooling (capabilities, announcePhases, listTests, cancel of the running test, testsExact, compile errors on execute, absolute compilationErrors files, exit 3 before exit 6): no AL code sees it; tests/serve.rs and tests/debug.rs cover it.

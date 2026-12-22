@@ -1,7 +1,7 @@
 //! A text function whose result would hold half of a surrogate pair refuses (hard rule 4) until ADR-068 audits it.
 //! DelStr is audited (`text_lone_half.rs`); the others still refuse.
 //! Before, each turned the half into U+FFFD silently. The corpus pins that real BC keeps the half
-//! (text/lt-cr-text-leads/CrTextLeads.al:414-439, types/lt-text-char-index/TextCharIndexAssignEdges.al:88-116), so
+//! (corpus:"LT CR Text Leads"/Utf16_SurrogatePairs, corpus:"LT TextIdx Assign"/TextIndex_CharacterValues), so
 //! U+FFFD is a guessed value.
 
 use al_builtins::native::Signal;
@@ -57,7 +57,7 @@ fn a_cut_through_a_pair_refuses() {
 }
 
 /// `Text.Substring` and `Text.Remove` still give U+FFFD: the corpus reads only the length
-/// (text/text-methods/Index1.Codeunit.al:189, :192), which U+FFFD keeps. ADR-068 replaces this.
+/// (corpus:"LT TxA Index 1"/Index_Unicode), which U+FFFD keeps. ADR-068 replaces this.
 #[test]
 fn substring_and_remove_keep_the_pinned_length() {
     let src = r#"

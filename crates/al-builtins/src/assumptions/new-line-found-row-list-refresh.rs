@@ -5,7 +5,7 @@ NewLineFoundRowListRefresh => {
     probe: "Corpus pull request 1470 (merged, not pinned yet), tests/al-language/pages/failed-update/StaleUpdateNewLine.al:1242 (SaveRecord), :1280 (Update(true)).",
     awaiting: Awaiting {
         issues: &[8523],
-        files: &["tests/al-language/pages/failed-update/StaleUpdateNewLine.al"],
+        cases: &[r#"corpus-pr1470:"LT FU NewLine Tests""#],
         since: "2026-11-20",
     },
 }

@@ -1,0 +1,25 @@
+# key	entry
+# Evaluate into a TableFilter (al-runner issue 9625, corpus PR 1947 TableFilterBlankAndQuoted.al). Shapes that keep main's result
+# (blank member not first or captioned, Option without a blank member, padded `''`, `>=40.50`, `40..5`, `100..200`, `'04'`,
+# `'40.5'`, Integer `>=040` and `<=40`, `"A B"`, Decimal `>=-4`, `''` on an Enum without a blank member under
+# GlobalLanguage 1031) have no row.
+NB TFQ Tests::EnumBlankFirst	ASSUMED tablefilter-quoted-blank-kept (corpus PR 1947 :82)
+NB TFQ Tests::EnumBlankFirst_SecondCondition	ASSUMED tablefilter-quoted-blank-kept,ran-after-refused-step (corpus PR 1947 :82 in a second condition)
+NB TFQ Tests::EnumNoBlank_ResultUsed	ASSUMED tablefilter-quoted-blank-kept (corpus PR 1947 :83)
+NB TFQ Tests::OptionBlankFirst	ASSUMED tablefilter-quoted-blank-kept,ran-after-refused-step (corpus PR 1947 :84)
+NB TFQ Tests::DecAtLeastFraction	ASSUMED tablefilter-decimal-at-least-kept,ran-after-refused-step (corpus PR 1947 :103)
+NB TFQ Tests::DecAtLeastFractionOneDigit	ASSUMED tablefilter-decimal-at-least-kept,ran-after-refused-step (corpus PR 1947 :103 with a one-digit number)
+NB TFQ Tests::DecRangeTwoDigits	ASSUMED tablefilter-decimal-at-least-kept,ran-after-refused-step (corpus PR 1947 :104)
+NB TFQ Tests::DecQuotedTwoDigits	ASSUMED tablefilter-decimal-at-least-kept,ran-after-refused-step (corpus PR 1947 :105)
+NB TFQ Tests::DecQuotedOneDigit	ASSUMED tablefilter-decimal-at-least-kept,ran-after-refused-step (corpus PR 1947 :105 with one digit)
+NB TFQ Tests::IntAtLeast	ASSUMED tablefilter-decimal-at-least-kept,ran-after-refused-step (corpus PR 1947 :134, :137-138)
+NB TFQ Tests::TextQuotedWord	ASSUMED tablefilter-quoted-comma-text-kept,ran-after-refused-step (corpus PR 1947 :117)
+NB TFQ Tests::TextQuotedLowerWord	ASSUMED tablefilter-quoted-comma-text-kept,ran-after-refused-step (corpus PR 1947 :117, Text keeps the case)
+NB TFQ Tests::EnumNoBlank_LastError	ASSUMED tablefilter-quoted-blank-kept (corpus PR 1947 :179-181)
+NB TFQ Tests::EnumNoBlank_FilledHolder	ASSUMED tablefilter-quoted-blank-kept (corpus PR 1947 :182-184)
+NB TFQ Tests::EnumNoBlank_Statement	ASSUMED tablefilter-quoted-blank-kept (corpus PR 1947 :185-187)
+NB TFQ Tests::EnumNoBlank_Captions	ASSUMED tablefilter-quoted-blank-kept (corpus PR 1947 :188-190)
+NB TFQ Tests::EnumNoBlank_SecondCondition	ASSUMED tablefilter-quoted-blank-kept (corpus PR 1947 :191-193)
+NB TFQ Tests::DecAtLeastNegativeFraction	ASSUMED tablefilter-decimal-at-least-kept,ran-after-refused-step (corpus PR 1947 :205)
+NB TFQ Tests::DecAtLeastZeroFraction	ASSUMED tablefilter-decimal-at-least-kept,ran-after-refused-step (corpus PR 1947 :206)
+NB TFQ Tests::DecAtLeastNegativeZeroFraction	ASSUMED tablefilter-decimal-at-least-kept,ran-after-refused-step (corpus PR 1947 :207)

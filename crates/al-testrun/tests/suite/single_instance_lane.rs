@@ -1,7 +1,7 @@
 //! ADR-066 amendment 2 (al-runner issue 6924): a test codeunit that reads SingleInstance state an earlier test codeunit
 //! left runs, with the codeunits that wrote it, in one serial session in BC's order, and its tests are flagged. A
 //! lazy cache that gives the same value either way, and a run without such a dependence, cost no second run.
-//! BC runs all test codeunits in one session: codeunits/TestCuP7ASetter.al:24-58 against TestCuP7BReader.al:24-37.
+//! BC runs all test codeunits in one session: corpus:"CU P7 A Setter"/OnRun, corpus:"CU P7 A Setter"/P7A_SetsSingleInstanceValueAndInsertsRows, corpus:"CU P7 A Setter"/P7A_SecondTestSeesFirstTestsStateAndRows against corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft.
 
 use al_sema::workspace::AppSource;
 use al_testrun::Outcome;
@@ -81,6 +81,9 @@ fn app(id: &str, deps: &[&str], src: &str) -> AppSource {
 
 fn manifest(p: &str) -> Manifest {
     Manifest {
+        implied_dependencies: Vec::new(),
+        propagate_dependencies: None,
+        listed_dependencies: None,
         publisher: p.into(),
         version: "1.0.0.0".into(),
         resources: vec![],
@@ -93,6 +96,7 @@ fn manifest(p: &str) -> Manifest {
         translations: false,
         package_data: false,
         package_data_files: Vec::new(),
+        web_services: Default::default(),
         translation_files: Vec::new(),
         translation_source: None,
         runtime: None,
@@ -133,8 +137,8 @@ fn passed(rt: &CorpusRuntime, test: &str) -> bool {
 }
 
 /// ADR-066 amendment 8: the carry chain's walk keeps the SingleInstance state from member to
-/// member of a BC session, as BC's one test-runner session does (P7: codeunits/TestCuP7BReader.al:24-37 against
-/// TestCuP7ASetter.al:24-58). A chain member that reads what the member before it left passes in the walk itself:
+/// member of a BC session, as BC's one test-runner session does (P7: corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft against
+/// corpus:"CU P7 A Setter"/OnRun, corpus:"CU P7 A Setter"/P7A_SetsSingleInstanceValueAndInsertsRows, corpus:"CU P7 A Setter"/P7A_SecondTestSeesFirstTestsStateAndRows). A chain member that reads what the member before it left passes in the walk itself:
 /// no serial re-run, and its result is the run in BC's order.
 #[test]
 fn a_chain_member_sees_the_single_instance_state_the_member_before_it_left() {
@@ -362,8 +366,10 @@ codeunit 60741 "Chain Refusing Member"
         rt.results()
     );
     assert_eq!(failure(&rt, "Reports60740"), "saw []");
-    assert_eq!(failure(&rt, "Reports60742"), "saw [refusing]");
-    assert_eq!(failure(&rt, "Reports60743"), "saw [after]");
+    // ADR-083 decision 1: every later member of the session ran after the stopped codeunit and names it.
+    let after = "\nran after refused codeunit Chain Refusing Member (SetsThenIsRefused2: Sleep with Integer -1 (only a non-negative number is pinned)); the missing state may cause this";
+    assert_eq!(failure(&rt, "Reports60742"), format!("saw [refusing]{after}"));
+    assert_eq!(failure(&rt, "Reports60743"), format!("saw [after]{after}"));
 }
 
 // ADR-058 amendment 1: order dependence through SingleInstance state, in stability mode.
@@ -393,18 +399,19 @@ codeunit 60712 "Chain Fresh Bystander"
 }
 "#;
 
-fn fresh_opts() -> RunOptions {
+fn strict_opts() -> RunOptions {
     RunOptions {
         required_isolation: true,
-        single_fresh_check: true,
         strict_order: true,
         ..Default::default()
     }
 }
 
+/// ADR-070 decision 7: nothing runs again; the walk names the global and its writer, and the `fresh` variant of a
+/// stability run (the default isolated run) gives the reader its fresh outcome.
 #[test]
-fn a_chain_member_that_reads_a_carried_value_runs_again_fresh_and_names_the_global_and_its_writer() {
-    let rt = runtime_opts(CHAIN_PAIR, STATE, &fresh_opts());
+fn a_chain_member_that_reads_a_carried_value_names_the_global_and_its_writer() {
+    let rt = runtime_opts(CHAIN_PAIR, STATE, &strict_opts());
     // The base result stays BC's order.
     assert!(passed(&rt, "FreshReadsTheFlag"), "{:?}", rt.results());
     let carried: Vec<_> = rt.single_carried().collect();
@@ -421,40 +428,21 @@ fn a_chain_member_that_reads_a_carried_value_runs_again_fresh_and_names_the_glob
         (50451, "Lane State", "Flag")
     );
     assert_eq!(r.last_writer, Some((60710, "Chain Fresh Setter".to_string())));
-    let fresh = c.fresh.as_ref().expect("checked");
-    assert!(
-        matches!(&fresh[..], [(t, Outcome::Fail(m))] if t == "FreshReadsTheFlag" && m.contains("flag is []")),
-        "{fresh:?}"
-    );
-}
-
-#[test]
-fn without_the_check_a_suspect_is_listed_but_not_run_again() {
-    let opts = RunOptions {
-        strict_order: true,
-        required_isolation: true,
+    let fresh = al_testrun::stability::Perturb {
+        single_fresh: true,
         ..Default::default()
     };
-    let rt = runtime_opts(CHAIN_PAIR, STATE, &opts);
-    let carried: Vec<_> = rt.single_carried().collect();
-    assert_eq!(carried.len(), 1, "{carried:?}");
-    assert!(carried[0].fresh.is_none());
-}
-
-#[test]
-fn a_chain_member_rerun_hands_nothing_on() {
-    // The reader's fresh run sets nothing, so a later member that checks the flag still sees what the setter left.
-    let src = format!(
-        "{CHAIN_PAIR}{}",
-        chain_checker(60713, "RequiredTestIsolation = Disabled;", "left", "left")
+    let rts = variants_of(CHAIN_PAIR, &[fresh]);
+    assert!(
+        matches!(outcome_of(&rts[0], "FreshReadsTheFlag"), Outcome::Fail(m) if m.contains("flag is []")),
+        "{:?}",
+        rts[0].results()
     );
-    let rt = runtime_opts(&src, STATE, &fresh_opts());
-    assert!(passed(&rt, "Reports60713"), "{:?}", rt.results());
 }
 
 #[test]
-fn a_plain_dependent_codeunit_is_a_walk_member_and_runs_again_fresh() {
-    let rt = runtime_opts(DEPENDENT_PAIR, STATE, &fresh_opts());
+fn a_plain_dependent_codeunit_is_a_walk_member_and_is_listed() {
+    let rt = runtime_opts(DEPENDENT_PAIR, STATE, &strict_opts());
     assert!(passed(&rt, "ReadsTheFlag"), "{:?}", rt.results());
     let carried: Vec<_> = rt.single_carried().collect();
     assert_eq!(carried.len(), 1, "{carried:?}");
@@ -470,11 +458,6 @@ fn a_plain_dependent_codeunit_is_a_walk_member_and_runs_again_fresh() {
             .as_ref()
             .is_some_and(|w| w.1.contains("Lane Setter")),
         "{c:?}"
-    );
-    let fresh = c.fresh.as_ref().expect("checked");
-    assert!(
-        matches!(&fresh[..], [(t, Outcome::Fail(_))] if t == "ReadsTheFlag"),
-        "{fresh:?}"
     );
 }
 
@@ -502,10 +485,9 @@ fn outcome_of<'a>(rt: &'a CorpusRuntime, test: &str) -> &'a Outcome {
     &rt.results().iter().find(|r| r.test == test).expect("ran").outcome
 }
 
-/// ADR-058 amendment 1, decisions 2 and 3: the `fresh` variant is formed from the base variant's run: a suspect takes
-/// its fresh outcome, every other codeunit its base outcome.
+/// ADR-070 decision 7: the `fresh` variant is a plain default (isolated) run, the base variant a plain run in BC's order.
 #[test]
-fn the_fresh_variant_takes_each_suspects_fresh_outcome_and_every_other_base_outcome() {
+fn the_fresh_variant_is_a_plain_default_run_and_the_base_variant_a_strict_run() {
     let base = al_testrun::stability::Perturb::default();
     let fresh = al_testrun::stability::Perturb {
         single_fresh: true,
@@ -525,8 +507,11 @@ fn the_fresh_variant_takes_each_suspects_fresh_outcome_and_every_other_base_outc
     assert!(matches!(outcome_of(&rts[1], "FreshReadsTheFlag"), Outcome::Fail(_)));
     assert!(matches!(outcome_of(&rts[1], "ReadsTheFlag"), Outcome::Fail(_)));
     assert_eq!(outcome_of(&rts[1], "FreshUsesNothing"), &Outcome::Pass);
-    // The base variant ran with the check, so its list holds the fresh outcomes ("checked").
-    assert!(rts[0].single_carried().all(|c| c.fresh.is_some()));
+    let plain = RunOptions {
+        required_isolation: true,
+        ..Default::default()
+    };
+    assert_eq!(outcomes(&rts[1]), outcomes(&runtime_opts(&src, STATE, &plain)));
 }
 
 /// Codeunits outside the carry chain and in it whose outcome or message depends on the SingleInstance state that
@@ -738,7 +723,7 @@ fn a_lane_reader_outside_the_chain_sees_the_rows_a_member_left() {
 
 /// A member on the TestRunnerHub (`Lane Hub Writer`), then, outside the chain, a codeunit that sets the flag and one with
 /// handlers that counts the writer's rows and reads the flag. BC's CI runs a codeunit with handlers through another runner
-/// than the hub (QuCommitIsolation.al:11-13), so whether it runs before or after the member is not pinned.
+/// than the hub (the file header of corpus:"LT QU Codeunit A"), so whether it runs before or after the member is not pinned.
 const HANDLERS_AFTER_HUB: &str = r#"
 table 60830 "Lane Hub Row" { fields { field(1; Name; Text[30]) { } } keys { key(PK; Name) { } } }
 codeunit 60830 "Lane Hub Writer"

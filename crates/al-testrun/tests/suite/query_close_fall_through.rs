@@ -90,7 +90,7 @@ fn a_query_close_page_that_falls_through_lets_the_page_close() {
         &RunOptions::default(),
     );
     // A read of the named return value before it has one gives Yes, and an assigned false at the end of the trigger refuses
-    // the close: RunModal answers None (corpus pages/triggers/QcrNamedResult.al:248-286, :288-331).
+    // the close: RunModal answers None (corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedReadsResultFirstHandlerOk_Observed, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedReadsResultFirstHandlerCancel_Observed, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedFalseThenFallThroughHandlerOk_Observed, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedFalseThenFallThroughHandlerCancel_Observed).
     for name in [
         "NamedFallThroughCloses",
         "PlainFallThroughCloses",

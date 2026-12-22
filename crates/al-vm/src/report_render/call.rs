@@ -1,5 +1,5 @@
 //! The facts of the `Report.SaveAs` call of the Html hash cells (pinned corpus,
-//! reports/html-email-body/RxHtmlBodyFixtures.al:120-126 `TrySave`): `TempBlob.CreateOutStream(OutS, TextEncoding::UTF8)` on
+//! corpus:"RX Html Body"/TrySave `TrySave`): `TempBlob.CreateOutStream(OutS, TextEncoding::UTF8)` on
 //! a new Temp Blob, then `Ok := Report.SaveAs(ReportId, '', ReportFormat::Html, OutS)`, in a session of language 1033.
 
 use al_builtins::stream::{BlobRef, Encoding};

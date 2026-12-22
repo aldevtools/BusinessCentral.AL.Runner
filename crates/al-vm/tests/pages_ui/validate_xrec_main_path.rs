@@ -205,7 +205,7 @@ fn run(routine: &str) -> String {
 
 #[test]
 fn an_error_out_of_the_step_keeps_the_earlier_unsaved_edit_for_close() {
-    // Inside the step the page trigger sees Rec before the step (Y7403XRecAfterCurrPageUpdate.al:529-543); after the error the
+    // Inside the step the page trigger sees Rec before the step (corpus:"LT K12 Upd XRec Tests"/Y7403_List_F0_SetTwice_And_SameValue, corpus:"LT K12 Upd XRec Tests"/Y7403_List_F1_SetTwice_And_SameValue); after the error the
     // page holds the row it read as xRec again, so Close still saves the earlier edit.
     assert_eq!(
         run("QuietErrorThenClose"),
@@ -219,7 +219,7 @@ fn an_error_out_of_the_step_keeps_the_earlier_unsaved_edit_for_close() {
 
 #[test]
 fn a_save_inside_the_step_hands_the_table_the_row_the_page_read_as_xrec() {
-    // The page trigger sees Rec before the step (Y7403XRecAfterCurrPageUpdate.al:529-543); the save keeps the former xRec.
+    // The page trigger sees Rec before the step (corpus:"LT K12 Upd XRec Tests"/Y7403_List_F0_SetTwice_And_SameValue, corpus:"LT K12 Upd XRec Tests"/Y7403_List_F1_SetTwice_And_SameValue); the save keeps the former xRec.
     assert_eq!(
         run("UnsavedEditThenSave"),
         "F0 r=411111 x=111111; |; F1 r=451111 x=411111; TMOD r=451111 x=111111; |; |451111"

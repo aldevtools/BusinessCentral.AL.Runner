@@ -2,14 +2,14 @@
 //! none also with the result used (`content::read_as_secret`).
 //!
 //! A content carries the calls made on it so far as one [`SecretReadShape`]. Each shape is one call sequence of corpus
-//! al-language-onprem/http/N4ReadAsSecretStatement.al (cited below as N4) or of corpus http/CzHttpNoNetwork.al (Cz). A call, a copy or a request that those files do
+//! corpus:"N4 ReadAs Secret Statement" (cited below as N4) or of corpus:"LT CZ Http No Network" (Cz). A call, a copy or a request that those files do
 //! not have at that point gives `Other`, and `Other` never leaves: the read keeps the refusal it has on main.
 
 /// The calls made on an `HttpContent` so far, as far as the evidence follows them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SecretReadShape {
     /// A content variable no method was called on (N4:117 `Fresh`). `Clear(C)` and `ClearAll` give a new variable
-    /// (http/client/UfHttpClear.al:83-104 reads it, lists its headers and writes it as a new one; Cz:49 through the ClearAll
+    /// (corpus:"LT UF Http Clear"/ClearContent_AfterFilling reads it, lists its headers and writes it as a new one; Cz:49 through the ClearAll
     /// of Http Content Impl. Create).
     New,
     /// `New`, then `WriteFrom(SecretText)` of a secret that is not empty (N4:120).

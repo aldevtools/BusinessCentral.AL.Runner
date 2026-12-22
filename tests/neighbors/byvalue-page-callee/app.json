@@ -1,0 +1,11 @@
+{
+  "id": "4c2b8e51-7a90-4f3d-9b6e-859600009662",
+  "name": "Neighbors: by-value page Rec and temporary ad hoc key",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{"from": 50480, "to": 50510}],
+  "dependencies": []
+}

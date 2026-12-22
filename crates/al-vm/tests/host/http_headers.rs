@@ -1,10 +1,10 @@
 //! `HttpHeaders.Add` used as an expression and `GetValues` of a name that is not there, on request, content and response headers.
-//! Every literal is what real BC answered in the corpus: http/AyHeaderAddResult.al (codeunit 80507) and
-//! http/content/HttpContent.al:OldHeadersHandle_AfterWriteFrom (codeunit 72019).
+//! Every literal is what real BC answered in the corpus: corpus:"LT AY Header Add Result" (codeunit 80507) and
+//! corpus:"LT HtT Content Text"/OldHeadersHandle_AfterWriteFrom (codeunit 72019).
 
 use al_testkit::text;
 
-/// The helpers of AyHeaderAddResult.al:17-81: `ret=<Add result> <read back>` or `E[<error>|<code>] <read back>`, where the read back is
+/// The helpers of corpus:"LT AY Header Add Result"/TryAdd, corpus:"LT AY Header Add Result"/ReadBack, corpus:"LT AY Header Add Result"/TryGetValues, corpus:"LT AY Header Add Result"/AddTo, corpus:"LT AY Header Add Result"/Req, corpus:"LT AY Header Add Result"/Cnt, corpus:"LT AY Header Add Result"/Resp: `ret=<Add result> <read back>` or `E[<error>|<code>] <read back>`, where the read back is
 /// a GetValues statement inside a TryFunction (`get=E` when it raises).
 const SRC: &str = r#"
 codeunit 50190 C
@@ -130,7 +130,7 @@ const NAV_INVALID_HEADER: &str =
 
 #[test]
 fn get_values_of_a_missing_content_header_raises_as_a_statement_and_sets_the_last_error_when_used() {
-    // HttpContent.al:270 and :290-291 (statement), :226 and :281-283 (result used: false, nothing filled, the last error set).
+    // corpus:"LT HtT Content Text"/OldHeadersHandle_AfterWriteFrom (statement), corpus:"LT HtT Content Text"/TryOldGetValues, corpus:"LT HtT Content Text"/OldHeadersHandle_AfterWriteFrom (result used: false, nothing filled, the last error set).
     assert_eq!(
         text(al_testkit::run(SRC, "ContentStatement")),
         format!("{NAV_INVALID_HEADER}|InvalidHeader")
@@ -143,7 +143,7 @@ fn get_values_of_a_missing_content_header_raises_as_a_statement_and_sets_the_las
 
 #[test]
 fn get_values_statement_of_a_missing_name_raises_on_request_and_response_headers() {
-    // AyHeaderAddResult.al:88 (accept_noslash), :200 (range_bad), :283 (enc_bad), :87 (accept_ok): the Add refused the value, GetValues raises.
+    // corpus:"LT AY Header Add Result"/Add_AsExpression_BadTypedValues_1 (accept_noslash), corpus:"LT AY Header Add Result"/Add_TypedRequestHeaders_ValidAndInvalid_1 (range_bad), corpus:"LT AY Header Add Result"/Add_TypedContentHeaders_ValidAndInvalid_2 (enc_bad), corpus:"LT AY Header Add Result"/Add_AsExpression_BadTypedValues_1 (accept_ok): the Add refused the value, GetValues raises.
     assert_eq!(call("Req", "Accept", "json"), "ret=No get=E");
     assert_eq!(call("Req", "Range", "abc"), "ret=No get=E");
     assert_eq!(call("Cnt", "Content-Encoding", "g z"), "ret=No get=E");
@@ -155,8 +155,8 @@ fn get_values_statement_of_a_missing_name_raises_on_request_and_response_headers
 
 #[test]
 fn add_as_an_expression_answers_false_for_every_refused_name() {
-    // AyHeaderAddResult.al:159 (blank name, Argument), :186-187 (a content header on request headers and the reverse, InvalidOperation),
-    // :383 (Content-Type on response headers), :157, :172 and :185 (names that are no token, Format).
+    // corpus:"LT AY Header Add Result"/Add_AsExpression_BadNames_1 (blank name, Argument), corpus:"LT AY Header Add Result"/Add_AsExpression_BadNames_3 (a content header on request headers and the reverse, InvalidOperation),
+    // corpus:"LT AY Header Add Result"/Add_TypedResponseHeaders_ValidAndInvalid_4 (Content-Type on response headers), corpus:"LT AY Header Add Result"/Add_AsExpression_BadNames_1, corpus:"LT AY Header Add Result"/Add_AsExpression_BadNames_2, corpus:"LT AY Header Add Result"/Add_AsExpression_BadNames_3 (names that are no token, Format).
     assert_eq!(call("Req", "", "v"), "ret=No get=E");
     assert_eq!(call("Req", "Bad Name", "v"), "ret=No get=E");
     assert_eq!(call("Req", "X-Ä", "v"), "ret=No get=E");
@@ -168,7 +168,7 @@ fn add_as_an_expression_answers_false_for_every_refused_name() {
 
 #[test]
 fn typed_request_header_values_follow_the_probe() {
-    // AyHeaderAddResult.al:101 (Accept with an open quote), :241-243 (If-Range, Max-Forwards), :255-257 (Referer, Expect).
+    // corpus:"LT AY Header Add Result"/Add_AsExpression_BadTypedValues_2 (Accept with an open quote), corpus:"LT AY Header Add Result"/Add_TypedRequestHeaders_ValidAndInvalid_4 (If-Range, Max-Forwards), corpus:"LT AY Header Add Result"/Add_TypedRequestHeaders_ValidAndInvalid_5 (Referer, Expect).
     assert_eq!(call("Req", "Accept", "a/b; q=\""), "ret=No get=E");
     assert_eq!(call("Req", "If-Range", "abc"), "ret=No get=E");
     assert_eq!(call("Req", "Max-Forwards", "5"), "ret=Yes n=1[5]");
@@ -183,7 +183,7 @@ fn typed_request_header_values_follow_the_probe() {
 
 #[test]
 fn typed_content_header_values_follow_the_probe() {
-    // AyHeaderAddResult.al:270, :284-285, :297-299, :311, :325-327.
+    // corpus:"LT AY Header Add Result"/Add_TypedContentHeaders_ValidAndInvalid_1, corpus:"LT AY Header Add Result"/Add_TypedContentHeaders_ValidAndInvalid_2, corpus:"LT AY Header Add Result"/Add_TypedContentHeaders_ValidAndInvalid_3, corpus:"LT AY Header Add Result"/Add_TypedContentHeaders_ValidAndInvalid_4, corpus:"LT AY Header Add Result"/Add_TypedContentHeaders_ValidAndInvalid_5.
     assert_eq!(call("Cnt", "Content-Disposition", ";;;"), "ret=No get=E");
     assert_eq!(call("Cnt", "Content-Language", "e n"), "ret=No get=E");
     assert_eq!(
@@ -204,7 +204,7 @@ fn typed_content_header_values_follow_the_probe() {
 
 #[test]
 fn typed_response_header_values_follow_the_probe() {
-    // AyHeaderAddResult.al:339-341, :353-355, :367-369, :381-382.
+    // corpus:"LT AY Header Add Result"/Add_TypedResponseHeaders_ValidAndInvalid_1, corpus:"LT AY Header Add Result"/Add_TypedResponseHeaders_ValidAndInvalid_2, corpus:"LT AY Header Add Result"/Add_TypedResponseHeaders_ValidAndInvalid_3, corpus:"LT AY Header Add Result"/Add_TypedResponseHeaders_ValidAndInvalid_4.
     assert_eq!(call("Resp", "Age", "12"), "ret=Yes n=1[12]");
     assert_eq!(call("Resp", "Age", "old"), "ret=No get=E");
     assert_eq!(call("Resp", "ETag", "\"abc\""), "ret=Yes n=1[\"abc\"]");
@@ -223,8 +223,8 @@ fn typed_response_header_values_follow_the_probe() {
 }
 
 /// GetValues of a missing name as a statement on response headers raises an error whose text and code no corpus test pins
-/// (AyHeaderAddResult.al `get=E`; the text is pinned on content headers, HttpContent.al:290-291, and on request and client headers,
-/// UserAgentProductForms.al:116-118). Every read of them is
+/// (corpus:"LT AY Header Add Result" `get=E`; the text is pinned on content headers, corpus:"LT HtT Content Text"/OldHeadersHandle_AfterWriteFrom, and on request and client headers,
+/// corpus:"LT Y7 User Agent Forms"/Y7_UserAgent_RequestHeaders). Every read of them is
 /// refused, naming the probe.
 const UNPINNED_SRC: &str = r#"
 table 50191 "HH Row"
@@ -323,11 +323,11 @@ fn a_page_validation_error_built_from_the_unpinned_error_is_refused() {
     refused_naming_the_probe(al_testkit::run_in(UNPINNED_SRC, "C", "PageValidate"));
 }
 
-// Writer SE's probes, http/headers/SeHeaderValues.al (codeunit 89030, corpus bump PR 737; same on BC 27.5, 28.5, 29.0).
+// Writer SE's probes, corpus:"LT SE Header Values" (codeunit 89030, corpus bump PR 737; same on BC 27.5, 28.5, 29.0).
 
 #[test]
 fn se_headers_dotnet_types_check_on_request_headers() {
-    // SeHeaderValues.al:93-150 (SE_Untyped_Request_1 to _3).
+    // corpus:"LT SE Header Values"/SE_Untyped_Request_1, corpus:"LT SE Header Values"/SE_Untyped_Request_2, corpus:"LT SE Header Values"/SE_Untyped_Request_3 (SE_Untyped_Request_1 to _3).
     let cases = [
         ("Accept-Charset", "utf-8", "ret=Yes n=1[utf-8]"),
         ("Accept-Charset", "utf-8 ; q=0.5", "ret=Yes n=1[utf-8; q=0.5]"),
@@ -361,7 +361,7 @@ fn se_headers_dotnet_types_check_on_request_headers() {
 
 #[test]
 fn se_response_only_headers_check_on_response_headers() {
-    // SeHeaderValues.al:153-175 (SE_Untyped_Response).
+    // corpus:"LT SE Header Values"/SE_Untyped_Request_3, corpus:"LT SE Header Values"/SE_Untyped_Response (SE_Untyped_Response).
     let cases = [
         ("Server", "a/1.0 (x)", "ret=Yes n=2[a/1.0][(x)]"),
         ("Server", "a b", "ret=Yes n=2[a][b]"),
@@ -384,7 +384,7 @@ fn se_response_only_headers_check_on_response_headers() {
 
 #[test]
 fn se_headers_of_the_other_message_kind_are_stored_as_written() {
-    // SeHeaderValues.al:178-232 (SE_RequestHeaders_OnResponse, SE_ResponseHeaders_OnRequest).
+    // corpus:"LT SE Header Values"/SE_Untyped_Response, corpus:"LT SE Header Values"/SE_RequestHeaders_OnResponse, corpus:"LT SE Header Values"/SE_ResponseHeaders_OnRequest (SE_RequestHeaders_OnResponse, SE_ResponseHeaders_OnRequest).
     for (n, v) in [
         ("Range", "abc"),
         ("If-Match", "abc"),
@@ -415,7 +415,7 @@ fn se_headers_of_the_other_message_kind_are_stored_as_written() {
 
 #[test]
 fn se_client_headers_check_like_request_headers() {
-    // SeHeaderValues.al:235-256 (SE_ClientHeaders).
+    // corpus:"LT SE Header Values"/SE_ResponseHeaders_OnRequest, corpus:"LT SE Header Values"/SE_ClientHeaders (SE_ClientHeaders).
     let cases = [
         ("Range", "abc", "ret=No get=E"),
         ("Accept", "json", "ret=No get=E"),
@@ -797,7 +797,7 @@ fn a_read_adds_the_content_length_only_when_it_is_missing() {
         text(al_testkit::run(LENGTH_SRC, "InStreamThenText")),
         "No Yes[5] read=hello"
     );
-    // AyContentLength.al:PY_ContentLength_LongerBodyAfterRead (`rewritten` and `second_read` Yes[5]).
+    // corpus:"LT AY Content Length"/PY_ContentLength_LongerBodyAfterRead (`rewritten` and `second_read` Yes[5]).
     assert_eq!(
         text(al_testkit::run(LENGTH_SRC, "LongerAfterRead")),
         "Yes[5] Yes[5] read=a longer text"
@@ -858,7 +858,7 @@ fn y2_date_and_quality_shapes() {
     }
 }
 
-/// http/headers/UserAgentProductForms.al (codeunit 91350): the read back with the GetValues error and Contains.
+/// corpus:"LT Y7 User Agent Forms" (codeunit 91350): the read back with the GetValues error and Contains.
 const UA_SRC: &str = r#"
 codeunit 50195 U
 {
@@ -917,7 +917,7 @@ codeunit 50195 U
 
 #[test]
 fn user_agent_product_forms_follow_the_probe() {
-    // UserAgentProductForms.al:110-121 (request headers) and :132-143 (client headers).
+    // corpus:"LT Y7 User Agent Forms"/Y7_UserAgent_RequestHeaders (request headers) and corpus:"LT Y7 User Agent Forms"/Y7_UserAgent_DefaultRequestHeaders (client headers).
     let bad = "ret=No get=E[Exception of type 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNclInvalidHeaderEx|InvalidHeader] contains=No";
     for f in ["Req", "Cli"] {
         let call = |v: &str| {
@@ -935,5 +935,701 @@ fn user_agent_product_forms_follow_the_probe() {
         assert_eq!(call("/"), bad);
         assert_eq!(call("a/b/c"), bad);
         assert_eq!(call("a@b"), bad);
+    }
+}
+
+const EMPTY_CONTAINS_SRC: &str = r#"
+codeunit 50196 C
+{
+    [TryFunction]
+    local procedure TryContains(var H: HttpHeaders; N: Text; var Found: Boolean)
+    begin
+        Found := H.Contains(N);
+    end;
+
+    local procedure Check(var H: HttpHeaders): Text
+    var
+        Found: Boolean;
+    begin
+        ClearLastError();
+        if TryContains(H, '', Found) then
+            exit('ok=' + Format(Found));
+        exit('error=' + GetLastErrorCode() + '|' + GetLastErrorText());
+    end;
+
+    procedure Req(): Text
+    var
+        R: HttpRequestMessage;
+        H: HttpHeaders;
+    begin
+        R.GetHeaders(H);
+        exit(Check(H));
+    end;
+
+    procedure Fresh(): Text
+    var
+        H: HttpHeaders;
+    begin
+        exit(Check(H));
+    end;
+
+    procedure Cnt(): Text
+    var
+        C: HttpContent;
+        H: HttpHeaders;
+    begin
+        C.GetHeaders(H);
+        exit(Check(H));
+    end;
+
+    procedure Resp(): Text
+    var
+        R: HttpResponseMessage;
+        H: HttpHeaders;
+    begin
+        H := R.Headers();
+        exit(Check(H));
+    end;
+
+    procedure RespContent(): Text
+    var
+        R: HttpResponseMessage;
+        H: HttpHeaders;
+    begin
+        R.Content.GetHeaders(H);
+        exit(Check(H));
+    end;
+
+    procedure Cli(): Text
+    var
+        Client: HttpClient;
+        H: HttpHeaders;
+    begin
+        H := Client.DefaultRequestHeaders();
+        exit(Check(H));
+    end;
+
+    procedure SecretHeader(): Text
+    var
+        R: HttpRequestMessage;
+        H: HttpHeaders;
+        S: SecretText;
+    begin
+        S := SecretStrSubstNo('body');
+        R.GetHeaders(H);
+        H.Add('X-Secret', S);
+        exit(Check(H));
+    end;
+
+    procedure OtherHeader(): Text
+    var
+        R: HttpRequestMessage;
+        H: HttpHeaders;
+    begin
+        R.GetHeaders(H);
+        H.Add('X-Other', 'value');
+        exit(Check(H));
+    end;
+
+    procedure OtherSecretHeader(): Text
+    var
+        R: HttpRequestMessage;
+        H: HttpHeaders;
+        S: SecretText;
+    begin
+        S := SecretStrSubstNo('body');
+        R.GetHeaders(H);
+        H.Add('X-Other', S);
+        exit(Check(H));
+    end;
+
+    procedure SecretContent(): Text
+    var
+        C: HttpContent;
+        H: HttpHeaders;
+        S: SecretText;
+    begin
+        S := SecretStrSubstNo('body');
+        C.WriteFrom(S);
+        C.GetHeaders(H);
+        exit(Check(H));
+    end;
+}
+"#;
+
+/// `src` compiled and run on BC `major.minor`.
+fn built_on(src: &str, major: u16, minor: u16) -> al_testkit::Built {
+    let lowered = al_testkit::compile(src);
+    let target = al_version::Target::for_bc(al_version::BcVersion::new(major, minor));
+    let engine = al_vm::Engine::with_target(lowered.program.clone(), al_testkit::blocked(&lowered), Some(target));
+    al_testkit::Built {
+        session: al_vm::Session::new(engine),
+        lowered,
+    }
+}
+
+#[test]
+fn empty_name_does_not_bypass_the_secret_content_guard() {
+    let result = al_testkit::run(EMPTY_CONTAINS_SRC, "SecretContent");
+    assert!(
+        matches!(&result, Err(al_builtins::native::Signal::Unsupported(why)) if why.contains("headers of an HttpContent written from a SecretText")),
+        "{result:?}"
+    );
+}
+
+#[test]
+fn empty_name_is_refused_for_unmeasured_header_states() {
+    let mut built = built_on(EMPTY_CONTAINS_SRC, 28, 5);
+    for routine in ["OtherHeader", "OtherSecretHeader"] {
+        assert!(
+            matches!(built.run(routine), Err(al_builtins::native::Signal::Unsupported(_))),
+            "{routine}"
+        );
+    }
+}
+
+/// An unmeasured minor inherits the answer of the nearest measured one (al-version `http_probe_1424_measured`), flagged.
+#[test]
+fn empty_name_on_an_unmeasured_minor_inherits_the_measured_answer() {
+    use al_builtins::assumptions::{Assumption, take_hits};
+    let mut built = built_on(EMPTY_CONTAINS_SRC, 29, 2);
+    take_hits();
+    assert_eq!(
+        text(built.run("Req")),
+        "error=InvalidHeader:Argument|Invalid HTTP header. Please, make sure the format of the header is correct."
+    );
+    let hits = take_hits();
+    assert!(hits.contains(&Assumption::HttpContainsEmptyName), "{hits:?}");
+    assert!(hits.contains(&Assumption::VersionInheritsNearestMeasured), "{hits:?}");
+}
+
+#[test]
+fn measured_versions_contains_with_empty_name_raises_invalid_header_argument() {
+    use al_builtins::assumptions::{Assumption, take_hits};
+
+    for (major, minor) in [(27, 5), (28, 5), (29, 0), (29, 1)] {
+        let mut built = built_on(EMPTY_CONTAINS_SRC, major, minor);
+        for routine in ["Fresh", "Req", "Cnt", "Resp", "RespContent", "Cli", "SecretHeader"] {
+            take_hits();
+            assert_eq!(
+                text(built.run(routine)),
+                "error=InvalidHeader:Argument|Invalid HTTP header. Please, make sure the format of the header is correct.",
+                "BC {major}.{minor} {routine}"
+            );
+            assert!(take_hits().contains(&Assumption::HttpContainsEmptyName));
+        }
+    }
+}
+
+const STREAM_CONTENT_TYPE_SRC: &str = r#"
+table 50197 B
+{
+    TableType = Temporary;
+    fields { field(1; Id; Integer) { } field(2; Data; Blob) { } }
+    keys { key(PK; Id) { } }
+}
+
+codeunit 50197 C
+{
+    local procedure ContainsType(var H: HttpHeaders): Text
+    var
+        Values: List of [Text];
+        Value: Text;
+        Result: Text;
+    begin
+        if not H.GetValues('Content-Type', Values) then
+            exit('No');
+        Result := 'Yes';
+        foreach Value in Values do
+            Result += '[' + Value + ']';
+        exit(Result);
+    end;
+
+    procedure StreamAfterRemove(): Text
+    var
+        C: HttpContent;
+        H: HttpHeaders;
+        Data: Record B temporary;
+        OutS: OutStream;
+        InS: InStream;
+    begin
+        C.WriteFrom('before');
+        C.GetHeaders(H);
+        H.Remove('Content-Type');
+        Data.Data.CreateOutStream(OutS);
+        OutS.WriteText('after');
+        Data.Data.CreateInStream(InS);
+        C.WriteFrom(InS);
+        exit(ContainsType(H));
+    end;
+
+    procedure FreshStream(): Text
+    var
+        C: HttpContent;
+        H: HttpHeaders;
+        Data: Record B temporary;
+        OutS: OutStream;
+        InS: InStream;
+    begin
+        C.GetHeaders(H);
+        Data.Data.CreateOutStream(OutS);
+        OutS.WriteText('after');
+        Data.Data.CreateInStream(InS);
+        C.WriteFrom(InS);
+        exit(ContainsType(H));
+    end;
+
+    procedure TextAfterRemove(): Text
+    var
+        C: HttpContent;
+        H: HttpHeaders;
+    begin
+        C.WriteFrom('before');
+        C.GetHeaders(H);
+        H.Remove('Content-Type');
+        C.WriteFrom('after');
+        exit(ContainsType(H));
+    end;
+
+    local procedure WriteStream(var C: HttpContent)
+    var
+        Data: Record B temporary;
+        OutS: OutStream;
+        InS: InStream;
+    begin
+        Data.Data.CreateOutStream(OutS);
+        OutS.WriteText('stream body');
+        Data.Data.CreateInStream(InS);
+        C.WriteFrom(InS);
+    end;
+
+    procedure StreamAfterCopy(): Text
+    var
+        C: HttpContent;
+        Copy: HttpContent;
+        H: HttpHeaders;
+    begin
+        C.WriteFrom('before');
+        C.GetHeaders(H);
+        H.Remove('Content-Type');
+        Copy := C;
+        Copy.GetHeaders(H);
+        WriteStream(Copy);
+        exit(ContainsType(H));
+    end;
+
+    procedure StreamAfterReadd(): Text
+    var
+        C: HttpContent;
+        H: HttpHeaders;
+    begin
+        C.WriteFrom('before');
+        C.GetHeaders(H);
+        H.Remove('Content-Type');
+        H.Add('Content-Type', 'application/json');
+        WriteStream(C);
+        exit(ContainsType(H));
+    end;
+
+    procedure StreamAfterFreshReadd(): Text
+    var
+        C: HttpContent;
+        H: HttpHeaders;
+    begin
+        C.GetHeaders(H);
+        H.Remove('Content-Type');
+        H.Add('Content-Type', 'application/json');
+        WriteStream(C);
+        exit(ContainsType(H));
+    end;
+
+    procedure StreamAfterClearHeaders(): Text
+    var
+        C: HttpContent;
+        H: HttpHeaders;
+    begin
+        C.WriteFrom('before');
+        C.GetHeaders(H);
+        H.Clear();
+        WriteStream(C);
+        exit(ContainsType(H));
+    end;
+
+    procedure StreamAfterContentClear(): Text
+    var
+        C: HttpContent;
+        H: HttpHeaders;
+    begin
+        C.WriteFrom('before');
+        C.GetHeaders(H);
+        H.Remove('Content-Type');
+        C.Clear();
+        C.GetHeaders(H);
+        WriteStream(C);
+        exit(ContainsType(H));
+    end;
+
+    procedure StreamOnFreshResponse(): Text
+    var
+        R: HttpResponseMessage;
+        H: HttpHeaders;
+        Data: Record B temporary;
+        OutS: OutStream;
+        InS: InStream;
+    begin
+        Data.Data.CreateOutStream(OutS);
+        OutS.WriteText('stream body');
+        Data.Data.CreateInStream(InS);
+        R.Content.WriteFrom(InS);
+        R.Content.GetHeaders(H);
+        exit(ContainsType(H));
+    end;
+
+    procedure SecretThenStream(): Text
+    var
+        C: HttpContent;
+        Secret: SecretText;
+        Body: Text;
+    begin
+        Secret := SecretStrSubstNo('first');
+        C.WriteFrom(Secret);
+        WriteStream(C);
+        C.ReadAs(Body);
+        exit(Format(C.IsSecretContent()) + '|' + Body);
+    end;
+}
+"#;
+
+#[test]
+fn measured_versions_stream_writes_keep_the_current_content_type() {
+    use al_builtins::assumptions::{Assumption, take_hits};
+
+    for (major, minor) in [(27, 5), (28, 5), (29, 0), (29, 1)] {
+        let mut built = built_on(STREAM_CONTENT_TYPE_SRC, major, minor);
+        for (routine, expected) in [
+            ("StreamAfterRemove", "No"),
+            ("StreamOnFreshResponse", "No"),
+            ("StreamAfterCopy", "No"),
+            ("StreamAfterReadd", "Yes[application/json]"),
+            ("StreamAfterClearHeaders", "No"),
+        ] {
+            take_hits();
+            assert_eq!(text(built.run(routine)), expected, "BC {major}.{minor} {routine}");
+            assert!(take_hits().contains(&Assumption::HttpStreamWriteKeepsRemovedContentType));
+        }
+        take_hits();
+        assert_eq!(
+            text(built.run("StreamAfterContentClear")),
+            "Yes[text/plain; charset=utf-8]"
+        );
+        assert!(take_hits().is_empty());
+    }
+}
+
+/// An unmeasured minor inherits the answer of the nearest measured one (al-version `http_probe_1424_measured`), flagged.
+#[test]
+fn stream_with_changed_type_on_an_unmeasured_minor_inherits_the_measured_answer() {
+    use al_builtins::assumptions::{Assumption, take_hits};
+    let mut built = built_on(STREAM_CONTENT_TYPE_SRC, 29, 2);
+    take_hits();
+    assert_eq!(text(built.run("StreamAfterRemove")), "No");
+    let hits = take_hits();
+    assert!(
+        hits.contains(&Assumption::HttpStreamWriteKeepsRemovedContentType),
+        "{hits:?}"
+    );
+    assert!(hits.contains(&Assumption::VersionInheritsNearestMeasured), "{hits:?}");
+    assert_eq!(text(built.run("FreshStream")), "Yes[text/plain; charset=utf-8]");
+}
+
+#[test]
+fn stream_with_fresh_json_content_type_is_refused_until_measured() {
+    let mut built = built_on(STREAM_CONTENT_TYPE_SRC, 28, 5);
+    assert!(matches!(
+        built.run("StreamAfterFreshReadd"),
+        Err(al_builtins::native::Signal::Unsupported(_))
+    ));
+}
+
+/// No target is refused as before; every unmeasured minor takes the nearest measured one's answer, flagged.
+#[test]
+fn http_probe_changes_are_refused_with_no_target_and_inherited_on_unmeasured_versions() {
+    use al_builtins::assumptions::{Assumption, take_hits};
+    for (source, routine, measured) in [
+        (
+            EMPTY_CONTAINS_SRC,
+            "Req",
+            "error=InvalidHeader:Argument|Invalid HTTP header. Please, make sure the format of the header is correct.",
+        ),
+        (STREAM_CONTENT_TYPE_SRC, "StreamAfterRemove", "No"),
+    ] {
+        assert!(
+            matches!(
+                al_testkit::run(source, routine),
+                Err(al_builtins::native::Signal::Unsupported(_))
+            ),
+            "{routine} with no target"
+        );
+        for (major, minor) in [(27, 4), (28, 0), (28, 4), (28, 6), (29, 2)] {
+            let mut built = built_on(source, major, minor);
+            take_hits();
+            assert_eq!(text(built.run(routine)), measured, "{routine} on BC {major}.{minor}");
+            assert!(
+                take_hits().contains(&Assumption::VersionInheritsNearestMeasured),
+                "{routine} on BC {major}.{minor}"
+            );
+        }
+    }
+}
+
+#[test]
+fn stream_after_secret_content_keeps_the_pinned_plain_body() {
+    // corpus:"LT P97 Content Secret"/Secret_WriteFromInStream.
+    for (major, minor) in [(27, 5), (28, 5), (29, 0)] {
+        let mut built = built_on(STREAM_CONTENT_TYPE_SRC, major, minor);
+        assert_eq!(
+            text(built.run("SecretThenStream")),
+            "No|stream body",
+            "BC {major}.{minor}"
+        );
+    }
+}
+
+#[test]
+fn stream_write_keeps_removed_content_type_but_text_write_restores_it() {
+    use al_builtins::assumptions::{Assumption, take_hits};
+
+    let mut built = built_on(STREAM_CONTENT_TYPE_SRC, 28, 5);
+    take_hits();
+    assert_eq!(text(built.run("StreamAfterRemove")), "No");
+    assert!(take_hits().contains(&Assumption::HttpStreamWriteKeepsRemovedContentType));
+    take_hits();
+    assert_eq!(text(built.run("FreshStream")), "Yes[text/plain; charset=utf-8]");
+    assert!(take_hits().is_empty());
+    assert_eq!(text(built.run("TextAfterRemove")), "Yes[text/plain; charset=utf-8]");
+}
+
+/// The states next to the measured cells of corpus PR 1424 that the runner refuses: a header collection changed by a call the
+/// probe did not make (`HeaderBag::edited`), and a stream write after a ReadAs or from a partly read stream.
+const UNMEASURED_STATES_SRC: &str = r#"
+table 50198 B
+{
+    TableType = Temporary;
+    fields { field(1; Id; Integer) { } field(2; Data; Blob) { } }
+    keys { key(PK; Id) { } }
+}
+
+codeunit 50198 C
+{
+    local procedure Contains(var H: HttpHeaders): Boolean
+    begin
+        exit(H.Contains(''));
+    end;
+
+    local procedure Fill(var Data: Record B temporary; var InS: InStream)
+    var
+        OutS: OutStream;
+    begin
+        Data.Data.CreateOutStream(OutS);
+        OutS.WriteText('after');
+        Data.Data.CreateInStream(InS);
+    end;
+
+    procedure AddRemove(): Boolean
+    var
+        R: HttpRequestMessage;
+        H: HttpHeaders;
+    begin
+        R.GetHeaders(H);
+        H.Add('X-A', 'v');
+        H.Remove('X-A');
+        exit(Contains(H));
+    end;
+
+    procedure ClientClear(): Boolean
+    var
+        Client: HttpClient;
+        H: HttpHeaders;
+    begin
+        H := Client.DefaultRequestHeaders();
+        H.Add('X-A', 'v');
+        H.Clear();
+        exit(Contains(H));
+    end;
+
+    procedure ContentReadd(): Boolean
+    var
+        C: HttpContent;
+        H: HttpHeaders;
+    begin
+        C.GetHeaders(H);
+        H.Remove('Content-Type');
+        H.Add('Content-Type', 'text/plain; charset=utf-8');
+        exit(Contains(H));
+    end;
+
+    procedure SecondWrite(): Boolean
+    var
+        C: HttpContent;
+        H: HttpHeaders;
+    begin
+        C.WriteFrom('one');
+        C.WriteFrom('two');
+        C.GetHeaders(H);
+        exit(Contains(H));
+    end;
+
+    procedure ContentClear(): Boolean
+    var
+        C: HttpContent;
+        H: HttpHeaders;
+    begin
+        C.WriteFrom('one');
+        C.Clear();
+        C.GetHeaders(H);
+        exit(Contains(H));
+    end;
+
+    procedure CopyContent(): Boolean
+    var
+        C: HttpContent;
+        Copy: HttpContent;
+        H: HttpHeaders;
+    begin
+        C.WriteFrom('one');
+        Copy := C;
+        Copy.GetHeaders(H);
+        exit(Contains(H));
+    end;
+
+    procedure StreamWritten(): Boolean
+    var
+        C: HttpContent;
+        H: HttpHeaders;
+        Data: Record B temporary;
+        InS: InStream;
+    begin
+        Fill(Data, InS);
+        C.WriteFrom(InS);
+        C.GetHeaders(H);
+        exit(Contains(H));
+    end;
+
+    procedure RequestReadStream(): Boolean
+    var
+        Req: HttpRequestMessage;
+        H: HttpHeaders;
+        InS: InStream;
+    begin
+        Req.Content.WriteFrom('x');
+        Req.Content.ReadAs(InS);
+        Req.Content.GetHeaders(H);
+        exit(Contains(H));
+    end;
+
+    procedure FreshReadStream(): Boolean
+    var
+        C: HttpContent;
+        H: HttpHeaders;
+        InS: InStream;
+    begin
+        C.ReadAs(InS);
+        C.GetHeaders(H);
+        exit(Contains(H));
+    end;
+
+    procedure ResponseReadStream(): Boolean
+    var
+        R: HttpResponseMessage;
+        H: HttpHeaders;
+        InS: InStream;
+    begin
+        R.Content.ReadAs(InS);
+        R.Content.GetHeaders(H);
+        exit(Contains(H));
+    end;
+
+    procedure RequestReadSecret(): Boolean
+    var
+        Req: HttpRequestMessage;
+        H: HttpHeaders;
+        S: SecretText;
+    begin
+        Req.Content.WriteFrom('x');
+        if Req.Content.ReadAs(S) then;
+        Req.Content.GetHeaders(H);
+        exit(Contains(H));
+    end;
+
+    procedure StreamAfterReadAs()
+    var
+        C: HttpContent;
+        H: HttpHeaders;
+        Data: Record B temporary;
+        InS: InStream;
+        T: Text;
+    begin
+        C.WriteFrom('x');
+        C.ReadAs(T);
+        C.GetHeaders(H);
+        H.Clear();
+        Fill(Data, InS);
+        C.WriteFrom(InS);
+    end;
+
+    procedure StreamPartlyRead()
+    var
+        C: HttpContent;
+        H: HttpHeaders;
+        Data: Record B temporary;
+        InS: InStream;
+        T: Text;
+    begin
+        C.GetHeaders(H);
+        H.Remove('Content-Type');
+        Fill(Data, InS);
+        InS.ReadText(T, 3);
+        C.WriteFrom(InS);
+    end;
+}
+"#;
+
+#[test]
+fn empty_name_is_refused_after_a_change_the_probe_did_not_make() {
+    for (major, minor) in [(27, 5), (28, 5), (29, 0), (29, 1)] {
+        let mut built = built_on(UNMEASURED_STATES_SRC, major, minor);
+        for routine in [
+            "AddRemove",
+            "ClientClear",
+            "ContentReadd",
+            "SecondWrite",
+            "ContentClear",
+            "CopyContent",
+            "StreamWritten",
+            "RequestReadStream",
+            "FreshReadStream",
+            "ResponseReadStream",
+            "RequestReadSecret",
+        ] {
+            let result = built.run(routine);
+            assert!(
+                matches!(&result, Err(al_builtins::native::Signal::Unsupported(why)) if why.starts_with("HttpHeaders.Contains with an empty name")),
+                "{major}.{minor} {routine}: {result:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_stream_write_after_a_read_or_from_a_partly_read_stream_is_refused() {
+    for (major, minor) in [(27, 5), (28, 5), (29, 0), (29, 1)] {
+        let mut built = built_on(UNMEASURED_STATES_SRC, major, minor);
+        for routine in ["StreamAfterReadAs", "StreamPartlyRead"] {
+            let result = built.run(routine);
+            assert!(
+                matches!(&result, Err(al_builtins::native::Signal::Unsupported(why)) if why.starts_with("HttpContent.WriteFrom(InStream) with a changed Content-Type")),
+                "{major}.{minor} {routine}: {result:?}"
+            );
+        }
     }
 }

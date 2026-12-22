@@ -1,0 +1,8 @@
+# key	entry
+XRR Tests::Nested_InitThenTriggerAssigns_TwoSubscribers	ASSUMED xrec-table-proc-callers-subscribers,xrec-table-proc-routes (corpus PR 1583, merged, not pinned)
+XRN Tests::Nested_InitThenAssign_TwoSubsReaderFirst	ASSUMED xrec-table-proc-callers-subscribers,xrec-table-proc-routes the Planned No. cell sequence and subscriber set on another table (corpus PR 1583)
+XRN Tests::Nested_TwoSubsReaderFirst_RaisedTwice_OtherAssigns	ASSUMED xrec-table-proc-callers-subscribers,xrec-table-proc-routes the read in the first raise is the Planned No. cell's shape (corpus PR 1583); the read after the second raise refuses, as on main
+# The nest of the Validate in these cells is measured (corpus:"XNV Tests") and no longer flagged; the procedure xRec is not: main refused it too.
+XRN Tests::Nested_InitThenAssign_TwoSubs	REFUSED xRec in a table procedure called through other code on a record whose trigger or procedure runs
+XRN Tests::Nested_Init_OneSub	REFUSED xRec in a table procedure called through other code on a record whose trigger or procedure runs
+XRN Tests::Nested_NoInit_TwoSubs	REFUSED xRec in a table procedure called through other code on a record whose trigger or procedure runs

@@ -5,7 +5,7 @@ TextKeyAeSortsAsAe => {
     probe: "Corpus PR 1429 (draft, observe form), record/filters/FilterCollationNordic.al: The order of `Æ` and `æ` against `AE`, `Ae`, `A` and `B` in the key of a Text and of a Code field, on a normal and on a temporary table, in SetRange, SetFilter ranges and `<`/`>` filters, on every supported major.",
     awaiting: Awaiting {
         issues: &[8195],
-        files: &["tests/al-language/record/filters/FilterCollationNordic.al"],
+        cases: &[r#"corpus-pr1429:"Filter Collation Nordic""#],
         since: "2026-11-17",
     },
 }

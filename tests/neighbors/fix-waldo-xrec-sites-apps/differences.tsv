@@ -1,0 +1,4 @@
+# key	entry
+NXS Five Tests::TableInDepOneExtInFiveApps	ASSUMED xrec-insert-delete-call (six-app cells corpus XRecMsMultiAppsTests.al:1877, PR 1802)
+NXS Same Tests::FiveExtsTwoWithCodeTwoEmpty	ASSUMED xrec-insert-delete-call,same-app-table-ext-order-by-id (review of PR 10203 r2, H1; same-app order: corpus PR 1739)
+NXS Mixed Tests::TwoCodeExtsAndEmptyExtInOtherApp	ASSUMED xrec-insert-delete-call,same-app-table-ext-order-by-id (review of PR 10203 r2, H1; same-app order: corpus PR 1739)

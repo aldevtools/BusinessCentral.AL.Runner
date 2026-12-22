@@ -1,0 +1,2 @@
+# key	entry
+NSR2 Tests::TestPageActionAssertError	ASSUMED ran-after-refused-step,set-view-malformed-record (corpus PR 1838, SetView_EmptyWhere; it runs after the not-run TestPageActionInUsedTry, ADR-083)

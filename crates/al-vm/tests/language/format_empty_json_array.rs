@@ -1,5 +1,5 @@
-//! Format of a default or cleared JsonArray is `[]` (al-runner issue 5956; json/PnE09Platform.al:163,172,
-//! types/ProbeTypeFormsAndFilters.al:Clear_JsonTypes_GiveFreshUnassigned).
+//! Format of a default or cleared JsonArray is `[]` (al-runner issue 5956; corpus:"LT PnE Platform Probes"/JsonValue_NeverTouched,
+//! corpus:"Probe Type Forms"/Clear_JsonTypes_GiveFreshUnassigned).
 
 #[test]
 fn a_default_and_a_cleared_json_array_format_as_brackets() {
@@ -8,7 +8,7 @@ fn a_default_and_a_cleared_json_array_format_as_brackets() {
     assert_eq!(al_testkit::text(al_testkit::run_in(src, "C", "F")), "[]|[]");
 }
 
-/// Format(A, 0, 9) of a JsonArray nobody touched raises InvalidStandardFormat (json/JsonWriteTo.al FormatOfEmptyJsonArrays).
+/// Format(A, 0, 9) of a JsonArray nobody touched raises InvalidStandardFormat (corpus:"LT JsT WriteTo Streams" FormatOfEmptyJsonArrays).
 #[test]
 fn standard_format_9_of_a_default_json_array_raises() {
     let src = "codeunit 50600 C { procedure F(): Text var A: JsonArray; begin

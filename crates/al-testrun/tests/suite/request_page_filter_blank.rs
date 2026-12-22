@@ -1,5 +1,5 @@
 //! TestRequestPage data item filters set to an empty text or a text of spaces after a filter
-//! (testpage/AoTests.al:698-742, :888-928): an empty text clears the filter (GetFilter empty, the report runs
+//! (corpus:"LT AO TestPage Probes"/RptHandler, corpus:"LT AO TestPage Probes"/ReqFilterReset, corpus:"LT AO TestPage Probes"/RequestPage_SetFilterSpace, corpus:"LT AO TestPage Probes"/RequestPage_SetFilterEmpty, corpus:"LT AO TestPage Probes"/SfRptHandlerOnlyA, corpus:"LT AO TestPage Probes"/SF_RequestPage_SetFilterOnly, corpus:"LT AO TestPage Probes"/SF_RequestPage_SetFilterTwoSpaces): an empty text clears the filter (GetFilter empty, the report runs
 //! unfiltered); a text of spaces leaves GetFilter at the old filter while the report runs unfiltered, which this runtime
 //! does not model, so it is refused.
 

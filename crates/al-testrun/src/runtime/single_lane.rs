@@ -1,8 +1,8 @@
 //! SingleInstance state across the test codeunits of a run, in the default isolated mode (ADR-070, al-runner issue 6924).
 //!
 //! BC runs the test codeunits of a run in one session, so the globals of a SingleInstance codeunit that one codeunit
-//! left are what the next one starts with (al-language/codeunits/TestCuP7BReader.al:24-37, against
-//! TestCuP7ASetter.al:24-58). The default mode runs every test codeunit with fresh single instances, in parallel, and
+//! left are what the next one starts with (corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft, against
+//! corpus:"CU P7 A Setter"/OnRun, corpus:"CU P7 A Setter"/P7A_SetsSingleInstanceValueAndInsertsRows, corpus:"CU P7 A Setter"/P7A_SecondTestSeesFirstTestsStateAndRows). The default mode runs every test codeunit with fresh single instances, in parallel, and
 //! runs nothing again; `--strict-order` runs BC's order (`strict_walk.rs`). This module only tells the user where the
 //! default deviates:
 //!
@@ -238,9 +238,22 @@ pub struct LaneReport {
     pub hinted: usize,
     /// ADR-058 amendment 1: the dependent codeunits, with what they read.
     pub carried: Vec<super::CarriedCodeunit>,
+    /// ADR-070 decision 7: `CorpusRuntime::numbers_taken_after` (`order_hint::hint_numbers`).
+    pub numbers_taken_after: Vec<super::TakenAfter>,
 }
 
 impl LaneReport {
+    /// ADR-070 decision 4: the summary line of a default run, printed with or without `--timings`, when `n` reported
+    /// passing tests read carried state (`ChainReport::run_output_lines`).
+    pub(super) fn passing_line(n: usize) -> Option<String> {
+        (n > 0).then(|| {
+            format!(
+                "{n} passing tests read SingleInstance state that an earlier codeunit would have left differently on BC. \
+                 {STRICT_FLAG} runs BC's order."
+            )
+        })
+    }
+
     pub fn lines(&self) -> Vec<String> {
         if self.watched == 0 {
             return Vec::new();
@@ -273,6 +286,7 @@ impl Lane<'_> {
         // Amendment 6: a codeunit listed in two suites is in two sessions but runs and is reported once. The first
         // session (in the file's order) where it is dependent decides.
         let mut counted: BTreeSet<usize> = BTreeSet::new();
+        let mut numbered: BTreeSet<(usize, String)> = BTreeSet::new();
         for ks in streams(self.units, self.place, &has, self.suites) {
             let found = session_found(&ks, slots);
             let fresh: Vec<usize> = found
@@ -291,28 +305,34 @@ impl Lane<'_> {
                 self.note_carried(&ks, &found, p, report);
                 report.hinted += self.hint(&ks, &found, p, slots);
             }
+            // ADR-070 decision 3, after the SingleInstance hints: a test with both gets one hint.
+            let after = &mut report.numbers_taken_after;
+            report.hinted +=
+                super::order_hint::hint_numbers(self.lowered, self.units, &ks, &mut numbered, slots, after);
         }
     }
 
-    /// ADR-066 amendment 12, decision 2: the hint of each failed test of dependent codeunit `p` of session `ks` that
-    /// read first, in it or in a test before it, a global the earlier codeunits left otherwise. Returns how many tests
-    /// got one.
+    /// The hint of each failed test of dependent codeunit `p` of session `ks` that read first, in it or in a test
+    /// before it, a global the earlier codeunits left otherwise; the same reads on each passing test (ADR-070 decision
+    /// 4). Returns how many failed tests got one.
     fn hint(&self, ks: &[usize], found: &Found, p: usize, slots: &mut [Option<UnitResult>]) -> usize {
         let Some(Ok(done)) = slots[ks[p]].as_mut().map(|r| &mut r.result) else {
             return 0;
         };
+        let number = |t: &String, at: &[(u32, String)]| at.iter().find(|(_, name)| name == t).map(|(n, _)| *n);
         let failed: Vec<(String, Option<u32>)> = done
             .0
             .iter()
             .filter(|(_, o)| matches!(o, Outcome::Fail(_)))
-            .map(|(t, _)| {
-                let n = done.5.unfinished_at.iter().find(|(_, name)| name == t).map(|(n, _)| *n);
-                (t.clone(), n)
-            })
+            .map(|(t, _)| (t.clone(), number(t, &done.5.unfinished_at)))
             .collect();
-        if failed.is_empty() {
-            return 0;
-        }
+        // A passing test without a number (not watched) counts as the last test, as a failed one does.
+        let passing: Vec<(String, Option<u32>)> = done
+            .0
+            .iter()
+            .filter(|(_, o)| matches!(o, Outcome::Pass))
+            .map(|(t, _)| (t.clone(), number(t, &done.5.test_numbers)))
+            .collect();
         let empty = BTreeSet::new();
         let changed = found.changed.get(&p).unwrap_or(&empty);
         let writers: Vec<(GlobalKey, usize)> = found
@@ -324,9 +344,10 @@ impl Lane<'_> {
             .collect();
         let read_in = done.5.singles_out.as_ref().map(|o| &o.read_in);
         let hints = super::order_hint::hints_for(self.lowered, self.units, changed, &writers, read_in, &failed);
-        let n = hints.len();
-        done.5.order_hints.extend(hints);
-        n
+        let reads = super::order_hint::hints_for(self.lowered, self.units, changed, &writers, read_in, &passing);
+        let hinted = merge_hints(&mut done.5.order_hints, hints);
+        merge_hints(&mut done.5.order_hints, reads);
+        hinted
     }
 
     /// ADR-058 amendment 1, decision 4: dependent codeunit `p` of session `ks` and what it read, for the report.
@@ -360,6 +381,23 @@ impl Lane<'_> {
             self.name(ks[w])
         )
     }
+}
+
+/// Adds the SingleInstance reads of `hints` to the order hints of a unit: into the hint a test already has (the numbers
+/// hint an earlier session of a codeunit in two `--test-suites` sessions gave it), else as its hint. Returns how many
+/// tests got a hint they did not have.
+fn merge_hints(have: &mut Vec<(String, super::OrderHint)>, hints: Vec<(String, super::OrderHint)>) -> usize {
+    let mut added = 0;
+    for (test, hint) in hints {
+        match have.iter_mut().find(|(t, _)| *t == test) {
+            Some((_, h)) => h.reads.extend(hint.reads),
+            None => {
+                have.push((test, hint));
+                added += 1;
+            }
+        }
+    }
+    added
 }
 
 #[cfg(test)]

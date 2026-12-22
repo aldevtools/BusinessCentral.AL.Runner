@@ -1,8 +1,8 @@
 //! `Report.Execute(Parameters)` on a report whose request page has an OnInit: OnInitReport, the request page's OnInit, then the
 //! parameter values, then the page's OnOpenPage and OnClosePage (no OnQueryClosePage), then OnPreReport. A control the
 //! parameters do not name keeps the value OnInit gave it; with an empty string no page trigger after OnInit runs
-//! (reports/request-page/Y12ExecuteOnInit.al:117-156, corpus branch al-runtime-rs-staging-y12, al-runner issue 6446;
-//! RptRequestPage.al:878-893 RunRequestPage_ThenExecute_AppliesValues pins the order for parameters that name every control).
+//! (corpus:"LT Y12 Execute OnInit"/Y12_Execute_ParamsAfterRequestPageOnInit, corpus:"LT Y12 Execute OnInit"/Y12_SetTableView_Execute_ParamsAfterRequestPageOnInit, corpus:"LT Y12 Execute OnInit"/Y12_Execute_EmptyParameters_OnInitValues, corpus branch al-runtime-rs-staging-y12, al-runner issue 6446;
+//! corpus:"LT RpT Request Page"/RunRequestPage_ThenExecute_AppliesValues RunRequestPage_ThenExecute_AppliesValues pins the order for parameters that name every control).
 
 const SRC: &str = r#"
 table 91554 "RPI Row" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }

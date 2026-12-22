@@ -8,10 +8,10 @@ use crate::media::{MediaObject, StreamCall};
 
 /// Content that is no picture comes back unchanged from ExportStream: UTF-8 text (ASCII and non-ASCII) and binary bytes,
 /// imported with no MIME type or with `text/plain`, with or without a file name (.txt, .pdf, none), and the export of an
-/// export imported again (streams/media/Y44MediaExportStream.al:131-133 DocAttach_TextTxt_ExportStream, :160-164
-/// _RoundTrip, :197-204 Media_TextWithMime_ExportStream, :221-230 DocAttach_NonAscii_And_NoExtension, :262-264
-/// Media_Binary_ExportStream; the two argument import of text: streams/StTMedia.al TR_MediaImportStream_TextContent_ExportStream).
-/// A picture is re-encoded (Y44MediaExportStream.al:245-250 DocAttach_Png_ExportStream gives the 99 bytes of one 68-byte PNG only),
+/// export imported again (corpus:"LT Y44 Media ExportStream"/DocAttach_TextTxt_ExportStream DocAttach_TextTxt_ExportStream, corpus:"LT Y44 Media ExportStream"/DocAttach_TextTxt_RoundTrip
+/// _RoundTrip, corpus:"LT Y44 Media ExportStream"/Media_TextWithMime_ExportStream Media_TextWithMime_ExportStream, corpus:"LT Y44 Media ExportStream"/DocAttach_NonAscii_And_NoExtension DocAttach_NonAscii_And_NoExtension, corpus:"LT Y44 Media ExportStream"/Media_Binary_ExportStream
+/// Media_Binary_ExportStream; the two argument import of text: corpus:"LT StT Media" TR_MediaImportStream_TextContent_ExportStream).
+/// A picture is re-encoded (corpus:"LT Y44 Media ExportStream"/DocAttach_Png_ExportStream DocAttach_Png_ExportStream gives the 99 bytes of one 68-byte PNG only),
 /// so anything with a picture signature, another MIME type, a file column, empty content or a pending import mark keeps the
 /// refusal of a look at what ExportStream wrote.
 pub(crate) fn exports_unchanged(o: &MediaObject) -> bool {

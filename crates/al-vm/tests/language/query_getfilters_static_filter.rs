@@ -1,8 +1,8 @@
 //! `GetFilters` of a query with a static ColumnFilter on a plain (not aggregated) column (al-runner issue 5199). No
-//! corpus test reads the getters on such a column (queries/TestQueryColumnFilter.al:40-100 pins the rows only), so
+//! corpus test reads the getters on such a column (corpus:"QJ Query ColumnFilter Tests"/ColumnFilterOnSum_ExcludesZeroOrNegativeGroup_KeepsOnlyPositiveGroups, corpus:"QJ Query ColumnFilter Tests"/ColumnFilterOnSum_EveryGroupFails_ReturnsNoRows, corpus:"QJ Query ColumnFilter Tests"/ColumnFilterOnSum_RuntimeFilterOnSameColumn_ReplacesStaticFilter pins the rows only), so
 //! both getters refuse, in every state of the query (also after a SetRange on that column). `GetFilters` used to leave
 //! the column out and answer as if the query had no such filter. Runtime filters alone stay pinned
-//! (queries/TestQueryRuntimeContracts.al:203-229).
+//! (corpus:"Probe Query Contracts"/Query_GetFilters_TextForSingleAndCombinedFilters, corpus:"Probe Query Contracts"/Query_GetFilters_ThreeFilters_OrderIsNotColumnOrder).
 
 use al_builtins::native::Signal;
 use al_builtins::value::Value;

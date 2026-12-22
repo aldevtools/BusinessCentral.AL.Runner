@@ -1,6 +1,6 @@
 //! The static `Page.RunModal(0, Rec)` and `Page.RunModal(Page::"..", Rec)` of a list page with OnFindRecord (al-runner issue 6992;
 //! Base Application's "Item Variants"): the page opens in lookup mode and asks `=>`, as LookupMode(true) of a Page variable
-//! (corpus branch al-runtime-rs-staging-r6962, pages/run-modal/StaticRunModalFindRecordLookup.al).
+//! (corpus branch al-runtime-rs-staging-r6962, corpus:"LT SRF Tests").
 
 use al_testkit::outcomes_in;
 use al_testrun::Outcome;
@@ -51,7 +51,7 @@ codeunit 50763 T
 }
 "#;
 
-/// StaticRunModalFindRecordLookup.al: the logs and rows BC 29 gave.
+/// corpus:"LT SRF Tests": the logs and rows BC 29 gave.
 #[test]
 fn static_runmodal_of_a_list_with_onfindrecord_asks_find_forward() {
     let got: Vec<_> = outcomes_in(SRC, "T").into_iter().map(|(_, o)| o).collect();

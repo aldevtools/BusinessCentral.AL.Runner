@@ -79,6 +79,7 @@ impl Index {
             test: t.test.clone(),
             outcome: t.outcome.clone(),
             call_stack: String::new(),
+            frames: Vec::new(),
             assumptions: t
                 .assumptions
                 .iter()
@@ -97,6 +98,8 @@ impl Index {
             order_hint: None,
             cells: None,
             skipped_by_option: false,
+            ran_after_refused: None,
+            refusal: None,
         }
     }
 
@@ -122,6 +125,7 @@ impl Index {
                     Outcome::Pass => ("pass", ""),
                     Outcome::Fail(m) => ("fail", m.as_str()),
                     Outcome::NotRun(m) => ("notrun", m.as_str()),
+                    Outcome::Skipped(m) => ("skipped", m.as_str()),
                 };
                 json!({
                     "app": t.app,
@@ -171,6 +175,7 @@ impl Index {
                 Some("pass") => Outcome::Pass,
                 Some("fail") => Outcome::Fail(message),
                 Some("notrun") => Outcome::NotRun(message),
+                Some("skipped") => Outcome::Skipped(message),
                 other => {
                     return Err(format!(
                         "the index has a test with outcome `{}`",
@@ -613,7 +618,7 @@ mod tests {
         let file = dir.join("file.txt");
         std::fs::write(&file, "text").unwrap();
         type Change = fn(&mut TestArgs, &Path);
-        let options: [(&str, Change); 13] = [
+        let options: [(&str, Change); 14] = [
             ("test_runner", |a, _| {
                 a.test_runner = Some(al_testrun::runtime::TestRunner::Builtin)
             }),
@@ -632,6 +637,7 @@ mod tests {
             ("license", |a, f| a.license = Some(f.to_path_buf())),
             ("skip_after_timeout", |a, _| a.skip_after_timeout = true),
             ("stop_after_first_failure", |a, _| a.stop_after_first_failure = true),
+            ("stop_after_timeout", |a, _| a.stop_after_timeout = true),
             ("test_suites", |a, f| a.test_suites = Some(f.to_path_buf())),
         ];
         let plain = key(&TestArgs::default()).unwrap();

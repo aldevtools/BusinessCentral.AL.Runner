@@ -1,7 +1,7 @@
 //! InStream.Read(Text, Length) and ReadText(Text, Length) on UTF-8 and single-byte streams (al-runner issue 7113).
-//! Pins: streams/W7StreamRead.al:254-305 (UTF-8 counts characters, the result is the bytes of the text plus one, a zero byte
-//! stops the read on UTF-8 and on Windows), :336-370 (what one UTF-8 read consumes), streams/instream-outstream/
-//! StreamReadMatrix.al (`u8`, `win` and `dos` lines with the lengths 0 and 3), StreamUtf8CharsRead.al:156-284 (one character per
+//! Pins: corpus:"W7 Stream Read"/ReadTextWithLength_Utf8Sequences, corpus:"W7 Stream Read"/ReadTextWithLength_AsciiAndZeroByte (UTF-8 counts characters, the result is the bytes of the text plus one, a zero byte
+//! stops the read on UTF-8 and on Windows), corpus:"W7 Stream Read"/ReadTextWithLength_Utf8_WhatIsConsumed, corpus:"W7 Stream Read"/ReadTextWithLength_Utf16_WhatIsConsumed (what one UTF-8 read consumes), streams/instream-outstream/
+//! corpus:"LT TF Stream Read Matrix" (`u8`, `win` and `dos` lines with the lengths 0 and 3), corpus:"LT Stream Utf8 Chars" (one character per
 //! stream, a surrogate pair counts once, ReadText(Text, n) counts characters).
 
 use al_testkit::text;
@@ -50,7 +50,7 @@ fn read_len(bytes: &str, enc: &str, len: i32) -> String {
 
 const A_EACUTE_EURO_B: &str = "97, 195, 169, 226, 130, 172, 98";
 
-// W7StreamRead.al:268-277 ReadTextWithLength_Utf8Sequences; :358-366 the position after each length.
+// corpus:"W7 Stream Read"/ReadTextWithLength_Utf8Sequences ReadTextWithLength_Utf8Sequences; corpus:"W7 Stream Read"/ReadTextWithLength_Utf8_WhatIsConsumed the position after each length.
 #[test]
 fn a_utf8_read_with_a_length_counts_characters_and_answers_the_bytes_plus_one() {
     assert_eq!(read_len(A_EACUTE_EURO_B, "UTF8", 1), "2 [97] pos 2");
@@ -63,14 +63,14 @@ fn a_utf8_read_with_a_length_counts_characters_and_answers_the_bytes_plus_one() 
     );
 }
 
-// StreamUtf8CharsRead.al:242-258 Utf8_Emoji_ReadVariants: a surrogate pair is one character.
+// corpus:"LT Stream Utf8 Chars"/Utf8_Emoji_ReadVariants, corpus:"LT Stream Utf8 Chars"/Utf8_CjkRun_ThreeChars_LengthArguments Utf8_Emoji_ReadVariants: a surrogate pair is one character.
 #[test]
 fn a_utf8_read_with_a_length_takes_a_surrogate_pair_as_one_character() {
     assert_eq!(read_len("240, 159, 152, 128", "UTF8", 1), "5 [55357 56832] pos 5");
 }
 
-// W7StreamRead.al:296-303 ReadTextWithLength_AsciiAndZeroByte; StreamReadMatrix.al:415 Matrix_Utf16Ab `u8 len 3` (the zero byte is
-// consumed: the rest reads `b`), :180 Matrix_AbcZero `u8 len 3` (a zero byte after the last character is left).
+// corpus:"W7 Stream Read"/ReadTextWithLength_AsciiAndZeroByte ReadTextWithLength_AsciiAndZeroByte; corpus:"LT TF Stream Read Matrix"/Matrix_Utf16Ab#'u8 len 3' Matrix_Utf16Ab `u8 len 3` (the zero byte is
+// consumed: the rest reads `b`), corpus:"LT TF Stream Read Matrix"/Matrix_AbcZero#'u8 len 3' Matrix_AbcZero `u8 len 3` (a zero byte after the last character is left).
 #[test]
 fn a_utf8_read_with_a_length_stops_at_a_zero_byte_and_consumes_it() {
     assert_eq!(read_len("97, 98, 0, 99, 100", "UTF8", 5), "3 [97 98] pos 4");
@@ -95,8 +95,8 @@ fn a_utf8_read_without_a_length_over_a_mark_counts_the_text_only() {
     );
 }
 
-// W7StreamRead.al:298-299 (`Windows 5 bytes with a zero byte` 3, 97 98); StreamReadMatrix.al:189 Matrix_AbcZero `win len 3`, :222
-// Matrix_AbcZeroDef `win len 3` (rest `def`), :249-250 Matrix_TwoZeros `win len 0` and `win len 3`.
+// corpus:"W7 Stream Read"/ReadTextWithLength_AsciiAndZeroByte (`Windows 5 bytes with a zero byte` 3, 97 98); corpus:"LT TF Stream Read Matrix"/Matrix_AbcZero#'win len 3' Matrix_AbcZero `win len 3`, corpus:"LT TF Stream Read Matrix"/Matrix_AbcZeroDef#'win len 3'
+// Matrix_AbcZeroDef `win len 3` (rest `def`), corpus:"LT TF Stream Read Matrix"/Matrix_TwoZeros Matrix_TwoZeros `win len 0` and `win len 3`.
 #[test]
 fn a_windows_read_with_a_length_stops_at_a_zero_byte_and_counts_it() {
     assert_eq!(read_len("97, 98, 0, 99, 100", "Windows", 5), "3 [97 98] pos 4");
@@ -106,7 +106,7 @@ fn a_windows_read_with_a_length_stops_at_a_zero_byte_and_counts_it() {
     assert_eq!(read_len("97, 98, 99", "Windows", 0), "0 [] pos 1");
 }
 
-// W7StreamRead.al:237-249 ReadTextWithLength_BytesFrom128To159 (Windows lines): code page 1252, and the count past the end.
+// corpus:"W7 Stream Read"/ReadTextWithLength_BytesFrom128To159 ReadTextWithLength_BytesFrom128To159 (Windows lines): code page 1252, and the count past the end.
 #[test]
 fn a_windows_read_with_a_length_reads_bytes_128_to_159_through_code_page_1252() {
     let bytes = "65, 128, 142, 150, 159, 160, 233, 66";
@@ -117,7 +117,7 @@ fn a_windows_read_with_a_length_reads_bytes_128_to_159_through_code_page_1252() 
     );
 }
 
-// StreamUtf8CharsRead.al:196-197 Utf8_Euro_ReadVariants `ReadText(Text,1)`; W7StreamRead.al issue 7113 point 2.
+// corpus:"LT Stream Utf8 Chars"/Utf8_Euro_ReadVariants Utf8_Euro_ReadVariants `ReadText(Text,1)`; corpus:"W7 Stream Read" issue 7113 point 2.
 #[test]
 fn a_utf8_read_text_with_a_length_counts_characters() {
     assert_eq!(

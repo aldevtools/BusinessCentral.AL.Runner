@@ -16,7 +16,7 @@ pub(super) const REQUEST_PAGE_OFF: i32 = 2;
 /// pinned in OnPreReport only for the first, and refused elsewhere.
 pub(super) const REQUEST_PAGE_OFF_UNPINNED_GETTER: i32 = 3;
 /// After an `Execute` of a variable whose `UseRequestPage` was set: what the getter answers is not pinned
-/// (reports/PnH2UseRp.al:389 pins only the variable never set), so it is refused.
+/// (corpus:"LT PnH UseRp Tests"/WithRP_UseFalse_Run_RunModal_Execute pins only the variable never set), so it is refused.
 pub(super) const REQUEST_PAGE_UNPINNED_GETTER: i32 = 4;
 
 impl Session {

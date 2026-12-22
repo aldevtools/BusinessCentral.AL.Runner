@@ -85,9 +85,10 @@ fn the_action_saves_the_cache_only_after_a_successful_fetch_on_a_miss() {
     assert!(save.contains("key: ${{ steps.restore.outputs.cache-primary-key }}"));
 }
 
-/// The debug tests read the BC 27 build only (`al_testfiles::MAJOR`); the step comes before the tests.
+/// The debug tests read the build of every pinned major: a `--no-deps` run loads the `System.app` of the major it runs
+/// (ADR-084), and the suite runs BC 29 as well as BC 27. The step comes before the tests.
 #[test]
-fn the_test_job_fetches_the_bc_27_build_before_the_tests() {
+fn the_test_job_fetches_every_pinned_build_before_the_tests() {
     let job = job(&read(".github/workflows/ci.yml"), "test");
     before(
         &job,
@@ -96,21 +97,30 @@ fn the_test_job_fetches_the_bc_27_build_before_the_tests() {
     );
     before(&job, USES, "name: Tests (debug, binaries side by side)");
     assert!(job.contains("binary: ./target/debug/al-test-cli"));
-    assert!(job.contains("versions: --bc-version 27"));
+    assert!(job.contains("versions: --all-versions"));
 }
 
 #[test]
-fn the_release_tests_job_fetches_before_its_tests() {
-    let job = job(&read(".github/workflows/ci.yml"), "release-tests");
-    before(&job, "cargo build --release -p al-test-cli", USES);
-    before(&job, USES, "name: Perf budgets");
-    before(&job, USES, "name: Release tests");
+fn the_release_tests_jobs_fetch_before_their_tests() {
+    let ci = read(".github/workflows/ci.yml");
+    let harness = job(&ci, "release-tests-harness");
+    before(&harness, "cargo build --release -p al-test-cli", USES);
+    before(&harness, USES, "name: Release tests");
+    let misc = job(&ci, "release-tests-threads-and-misc");
+    before(&misc, "cargo build --release -p al-test-cli", USES);
+    before(&misc, USES, "name: Perf budgets");
+    before(&misc, USES, "name: Release tests");
+    let cli = job(&ci, "cli-end-to-end");
+    before(&cli, "cargo build --release -p al-test-cli", USES);
+    before(&cli, USES, "name: CLI end-to-end tests (dev_tooling");
 }
 
 #[test]
 fn the_corpus_job_and_the_bump_bot_fetch_through_the_same_action() {
-    let corpus = job(&read(".github/workflows/ci.yml"), "corpus");
+    let corpus = job(&read(".github/workflows/ci.yml"), "corpus-run");
     before(&corpus, USES, "name: Corpus pass rate");
+    // A leg fetches the build of its own version only.
+    assert!(corpus.contains("versions: --bc-version ${{ matrix.v }}"), "{corpus}");
     let bot = read(".github/workflows/corpus-bump-bot.yml");
     before(&bot, USES, "name: Bump");
     // The three steps are in the action only: no workflow carries its own copy.

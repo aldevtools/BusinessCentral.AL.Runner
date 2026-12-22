@@ -3,23 +3,23 @@
 //!
 //! Semantics, with the corpus tests that pin them:
 //! - Subscriber parameters are matched to the publisher's by name; a
-//!   subscriber may declare any subset (codeunits/TestCodeunitEventSenderPosition.al:
+//!   subscriber may declare any subset (corpus:"Test Codeunit Evt SenderPos":
 //!   a trailing parameter may be omitted), and with `IncludeSender` the
 //!   one parameter that matches no publisher parameter is the sender, at any
 //!   position (same file, SenderFirst/Middle/Last).
 //! - `var` parameters write back to the publisher (codeunits/TestEventContracts.al:12,
 //!   record/TestTableEventByRefMutation.al:23).
 //! - An error in a subscriber reaches the publisher's caller
-//!   (codeunits/TestEventUnderscoreName.al, UnderscoredEvent_SubscriberError_Propagates).
+//!   (corpus:"Test Event Underscore Name", UnderscoredEvent_SubscriberError_Propagates).
 //! - A `Manual` subscriber fires only on instances bound by `BindSubscription`
-//!   (codeunits/TestEventManualBinding.al, Contracts 1-3), once per bound
+//!   (corpus:"Test Event Manual Binding", Contracts 1-3), once per bound
 //!   instance (Contract 7), on the bound instance itself (Contract 2). A
 //!   binding lasts until `UnbindSubscription` or until the last reference to
-//!   the instance is gone (TestEventManualBinding.al Contract 10,
-//!   TestEventManualBindingByValue.al); a `SingleInstance` codeunit is its
+//!   the instance is gone (corpus:"Test Event Manual Binding" Contract 10,
+//!   corpus:"Test Manual Bind By Value"); a `SingleInstance` codeunit is its
 //!   session-wide instance, so it is never gone.
 //! - Isolated events: each subscriber is its own transaction when nothing is
-//!   pending (codeunits/TestIsolatedEventSubscriberError.al).
+//!   pending (corpus:"Test Isolated Event Sub Error").
 //!
 //! Event dispatch: publishers run their subscribers; EventCall; isolated events. Entry points:
 //! `publish`, `raise`, `event_targets`, `has_listeners`, `subscription`.
@@ -49,12 +49,31 @@ pub(crate) struct EventCall<'a> {
     pub sender: Option<Value>,
 }
 
+/// The manual bindings as a check read them ([`Session::bound_at`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct BoundAt(u64);
+
 /// One manual subscription: a codeunit instance whose manual subscribers receive events.
 pub(crate) struct Binding {
     pub instance: Weak<RefCell<Instance>>,
     /// Bound by `BindSubscription` with no subscriber running: the only bindings whose manual subscribers take a carried
     /// Option's origin (`var_option::carried::manual_takes_carried`).
     pub outside_subscriber: bool,
+    /// Where `BindSubscription` made it ([`BoundIn`]); `None` for a binding copied into another session.
+    pub bound_in: Option<BoundIn>,
+}
+
+/// The call whose `BindSubscription` made a [`Binding`] (read by the posting preview's call path,
+/// `Session::preview_subscriber`).
+#[derive(Clone, Copy)]
+pub(crate) struct BoundIn {
+    /// Its index in `Session::call_stack`.
+    pub frame: usize,
+    /// Its serial (`CallFrame::serial`): a later call at the same index has another one.
+    pub serial: u64,
+    /// The statement was the first of the routine and bound a new declared local
+    /// (`Session::binds_new_declared_local`).
+    pub new_declared_local: bool,
 }
 
 /// The error of a failed `BindSubscription` statement, code `EventBinding`.
@@ -79,6 +98,7 @@ impl Session {
     ) -> Result<(Value, Vec<Value>), Signal> {
         let origins = std::mem::take(&mut self.events.var_origins);
         let lens = std::mem::take(&mut self.events.publisher_var_lens);
+        let decimal_fields = std::mem::take(&mut self.events.next_decimal_fields);
         let engine = self.engine.clone();
         let p = &engine.events.publishers[&(object, routine)];
         // The origin marks reach the subscribers only under the event contract of OptionVarMembersBatch.al (corpus PR 1569):
@@ -96,18 +116,29 @@ impl Session {
             Vec::new()
         };
         self.note_event(p.object, &p.event, None);
+        if !self.validate_sites.is_empty() {
+            self.note_raise_under_validate(object, routine);
+        }
         let r = &engine.program.objects[object].routines[routine];
         let blob_publisher = crate::blob_transfer::measured_publisher(engine.program.objects[object].kind, r);
         let mut values = Vec::with_capacity(r.params);
+        let mut item_row = false;
         for (i, a) in args.into_iter().enumerate().take(r.params) {
             values.push(match (a, r.by_var.get(i).copied().unwrap_or(false)) {
                 (Value::Record(rc), false) => {
+                    item_row |= self.item_row_handed(&rc);
                     let copy = self.record_by_value_unmeasured(&rc);
                     crate::blob_transfer::publisher_copy(blob_publisher.is_some(), &rc, &copy);
+                    if matches!(
+                        r.locals.get(i).map(|l| &l.ty),
+                        Some(al_builtins::value::RtType::Variant)
+                    ) {
+                        crate::consistent_marks::page_view_into_variant(&rc, &copy);
+                    }
                     copy
                 }
                 // A Notification handed by value to an event is the caller's own notification: a subscriber's SetData and Message
-                // reach the publisher's caller (events/binding-senders/NotificationByValue.al:Event_ByValueArgument_SubscriberChanges).
+                // reach the publisher's caller (corpus:"LT NBV Tests"/Event_ByValueArgument_SubscriberChanges).
                 (a @ Value::Library(al_builtins::library_kind::LibraryKind::Notification, _), false) => a,
                 // An unknown event argument a subscriber passes on to its own event stays unknown (see `call_inner`).
                 (a @ Value::Unknown(_), false) => a,
@@ -132,7 +163,7 @@ impl Session {
             match (o.kind, o.rec_slot) {
                 // The sender of a reportextension's event is the report variable the extension belongs to: the subscriber
                 // calls the report's procedures and the extension's, and sees the state the caller set before the raise
-                // (ReportExtensionSender.al:Sender_IsTheRaisingReportVariable, Sender_TwoReportVariables, Sender_FreshReportVariable).
+                // (corpus:"LT RS Report Extension Sender"/Sender_IsTheRaisingReportVariable, Sender_TwoReportVariables, Sender_FreshReportVariable).
                 (al_ir::ObjKind::ReportExtension, _) => {
                     match instance.borrow().base.as_ref().and_then(std::rc::Weak::upgrade) {
                         Some(base) => Some(Value::Codeunit(base)),
@@ -147,7 +178,7 @@ impl Session {
                 }
                 // The sender of a page extension's event is the page instance the extension runs on, as a `Page` variable: the
                 // subscriber calls base and extension procedures through it, which read that instance's live Rec and variables
-                // (PageExtensionSender.al:Card_SubscriberSeesSender, Card_HeldSender_CallsWhileOpen, Card_TwoPagesTwoSenders,
+                // (corpus:"LT PES Page Extension Sender"/Card_SubscriberSeesSender, Card_HeldSender_CallsWhileOpen, Card_TwoPagesTwoSenders,
                 // List_SenderPerRow, Document_HeaderAndLinesSenders).
                 (al_ir::ObjKind::PageExtension, _) => {
                     let base = instance.borrow().base.as_ref().and_then(std::rc::Weak::upgrade);
@@ -168,13 +199,13 @@ impl Session {
                 (al_ir::ObjKind::Codeunit, _) => Some(Value::Codeunit(instance)),
                 // The sender of a page's event is the page (a `Page` variable), not its Rec: Item Tracking Lines
                 // publishes with IncludeSender and Asm. Item Tracking Mgt. takes `var sender: Page "Item Tracking
-                // Lines"`. Pinned by pages/triggers/PageEventSender.al:PageEvent_FromOpenPage_SenderIsTheOpenedPage, PageEvent_FromPageVariable_SenderIsTheVariable.
+                // Lines"`. Pinned by corpus:"LT PgSender Tests"/PageEvent_FromOpenPage_SenderIsTheOpenedPage, PageEvent_FromPageVariable_SenderIsTheVariable.
                 (al_ir::ObjKind::Page, _) => match o.globals.iter().position(|g| g.name == "CurrPage") {
                     Some(slot) => Some(instance.borrow().globals[slot].clone()),
                     None => return unsupported(format!("{}: IncludeSender on a page without CurrPage", r.name)),
                 },
                 // The sender of a report's event is the running report, as a Report variable: the subscriber calls the
-                // report's procedures and sees its state (pages/triggers/P84ReportSender.al).
+                // report's procedures and sees its state (corpus:"LT P84 RptSnd Tests").
                 (al_ir::ObjKind::Report, _) => Some(Value::Codeunit(instance)),
                 (_, Some(slot)) => Some(instance.borrow().globals[slot].clone()),
                 _ => return unsupported(format!("{}: IncludeSender on a {}", r.name, o.kind)),
@@ -192,22 +223,25 @@ impl Session {
             sender,
         };
         // The publisher's event frame stands below its subscribers' (corpus
-        // session-system/TestSessionInformationCallstackContracts.al:187).
+        // corpus:"Probe Session Callstack"/CharAt).
         self.frames.push(object);
         self.call_stack.push(crate::CallFrame {
             event: true,
             routine,
             pos: al_ir::NO_POS,
+            instance: std::ptr::null(),
+            serial: self.calls_made,
         });
         self.profile_enter(object, routine, true);
         self.events.publish_frame = true;
         self.events.blob_publisher = blob_publisher;
-        let var_param_arg = std::mem::take(&mut self.events.raise_arg_var_param);
-        self.events.by_value_publisher = Some((object, routine, var_param_arg));
+        let raise_args = std::mem::take(&mut self.events.raise_args);
+        self.events.by_value_publisher = Some((object, routine, raise_args, item_row));
         self.events.sender_refused = sender_refused;
         self.events.var_origins = origins;
         self.events.publisher_var_lens = lens;
         self.events.publisher_option_carried = carried;
+        self.events.publisher_decimal_fields = self.publisher_decimal_fields(decimal_fields, p);
         let raised = self.raise(&call, &mut values);
         self.events.publisher_option_carried.clear();
         self.events.sender_refused = None;
@@ -234,11 +268,11 @@ impl Session {
     pub(crate) fn raise(&mut self, ev: &EventCall, args: &mut [Value]) -> Result<(), Signal> {
         let from_publisher = std::mem::take(&mut self.events.publish_frame);
         // A table event (OnAfterInsertEvent and the others the platform raises) puts no frame of its own
-        // between the subscriber and the code that raised it (session-system/TestSessionCallstackSourcesContracts.al:
+        // between the subscriber and the code that raised it (corpus:"Probe Callstack Sources":
         // Callstack_FromTablePageReportAndExtensionCode, `table event`); page events and Global Triggers are
         // not measured, except these page events, whose subscriber stands right above the code that raised them as well
-        // (events/P128CallstackPageEvents.al:189-193, lt-ms-refusals-129/P129CallstackEvents.al:269-272,
-        // lt-ms-refusals-135/P135CallstackPage.al:244-246).
+        // (corpus:"LT P128 PE Tests"/P128_Callstack_PagePlatformEvents, corpus:"LT P129 CS Events"/P129_Callstack_IntegrationEventOfATableAndOfAPage,
+        // corpus:"LT P135 CS Tests Page"/P135_Callstack_PagePlatformEvents).
         let pinned_page_event = matches!(
             ev.event,
             "onopenpageevent"
@@ -285,6 +319,7 @@ impl Session {
         // 30). An event the platform raises has none: MaxStrLen refuses there when it runs.
         let lens = std::mem::take(&mut self.events.publisher_var_lens);
         let carried = std::mem::take(&mut self.events.publisher_option_carried);
+        let decimal_fields = std::mem::take(&mut self.events.publisher_decimal_fields);
         // The publisher's global a `var` argument names is the variable itself while the event runs: whoever changes it (a subscriber
         // through its parameter, or through the sender) changes what the next subscriber receives and what the publisher's caller sees.
         let refresh = |args: &mut [Value]| {
@@ -297,12 +332,7 @@ impl Session {
         // Manual instances that unbound themselves while one of their own subscriber methods ran in this raise.
         let mut self_unbound: Vec<Inst> = Vec::new();
         refresh(args);
-        self.events.trial.allowed = true;
-        self.events.trial.picked.clear();
-        let targets = self.event_targets(object, event, element);
-        self.events.trial.allowed = false;
-        let trials = std::mem::take(&mut self.events.trial.picked);
-        let targets = targets?;
+        let targets = self.event_targets(object, event, element)?;
         let subscribers = targets.len();
         // The bound instances the raise reaches, per manual subscriber codeunit, as it begins (`manual_takes_carried`).
         let bound_at_raise: Vec<Inst> = if carried.is_empty() {
@@ -356,7 +386,7 @@ impl Session {
             // An Isolated event runs each subscriber in its own transaction: with nothing pending
             // in the caller's, a subscriber's error is swallowed and only its writes are rolled
             // back; with a write pending the event is not isolated and the error propagates
-            // (codeunits/TestIsolatedEventSubscriberError.al). The swallowed error becomes the last
+            // (corpus:"Test Isolated Event Sub Error"). The swallowed error becomes the last
             // error, and a subscriber that succeeds has its writes committed (corpus
             // record/TestTableEventSequenceContracts.al:IsolatedEvent_SubscriberError_BecomesTheLastError_...).
             *self
@@ -367,7 +397,7 @@ impl Session {
                 .entry((s.object, s.routine))
                 .or_insert(0) += 1;
             let isolate = isolated && !self.store.has_uncommitted();
-            let before = isolate.then(|| self.store.clone());
+            let before = isolate.then(|| (self.store.clone(), self.demo_written.clone()));
             let phase = self.tx.phase;
             // A `var` argument that is a global of the publisher is the same variable as the subscriber's parameter.
             self.events.next_aliases = map
@@ -401,6 +431,9 @@ impl Session {
                     })
                     .collect();
             }
+            // Called for every subscriber: it marks the publisher parameters this one reaches written.
+            self.events.next_decimal_fields =
+                self.subscriber_decimal_fields(decimal_fields.as_deref(), (s.object, s.routine), &map);
             self.events.next_is_subscriber = true;
             self.events.next_event_args = self.event_args(by_value_publisher.as_ref(), &s, &map, subscribers);
             self.events.next_blob_event = crate::blob_transfer::measured_subscriber(blob_publisher, s.manual);
@@ -413,41 +446,13 @@ impl Session {
                 _ => None,
             });
             self.events.subscriber_stack.push(recursion_text);
-            let trial = trials.contains(&(s.object, s.routine));
-            let snapshot: Vec<Value> = if trial { call_args.clone() } else { Vec::new() };
-            let watch = trial.then(|| self.trial_start());
+            self.raise_watch_subscriber(Some((s.object, s.routine)));
+            self.runner_log_subscriber(isolate, true);
             let called = self.call(s.object, s.routine, inst, call_args);
+            self.runner_log_subscriber(isolate, false);
+            self.raise_watch_subscriber(None);
             self.events.subscriber_stack.pop();
             self.events.next_option_carried.clear();
-            if let Some(w) = watch {
-                let is_sender: Vec<bool> = map.iter().map(Option::is_none).collect();
-                let after = called.as_ref().ok().map(|(_, f)| f.as_slice());
-                match self.trial_end(w, s.object, &snapshot, after, &r.by_var, &is_sender, object) {
-                    Ok(crate::order_trial::Verdict::NoEffect) => {}
-                    Ok(crate::order_trial::Verdict::HandedToSender) => {
-                        self.events.trial.guarded.insert(engine.program.objects[s.object].app);
-                    }
-                    Err(_why) => {
-                        self.events.next_is_subscriber = false;
-                        self.events.next_blob_event = false;
-                        self.events.next_event_args.clear();
-                        self.events.next_aliases.clear();
-                        self.events.next_var_lens.clear();
-                        let app = engine.program.objects[s.object].app;
-                        self.note_order_unknown_hit(app);
-                        return unsupported(format!(
-                            "event {event}: a subscriber in app {} would run while an app installs that it has no dependency \
-                             path to; the install order of the two is not known",
-                            engine
-                                .program
-                                .apps
-                                .get(app as usize)
-                                .map(|a| a.name.as_str())
-                                .unwrap_or("?")
-                        ));
-                    }
-                }
-            }
             self.events.next_is_subscriber = false;
             self.events.next_blob_event = false;
             if let Some(i) = manual_inst {
@@ -460,22 +465,24 @@ impl Session {
             self.events.next_var_lens.clear();
             let (_, finals) = match called {
                 Err(Signal::Error(e)) if isolate => {
-                    self.store = before.expect("snapshot taken when isolating");
-                    // The subscriber's own transaction is gone with its writes.
-                    self.tx.phase = phase;
-                    self.catch_error(*e)?;
+                    self.undo_isolated_subscriber(before.expect("snapshot taken when isolating"), phase);
+                    self.catch_error(*e, crate::caught_errors::TrappedBy::IsolatedSubscriber)?;
                     continue;
                 }
                 r => r?,
             };
             if isolate {
-                self.commit_transaction();
+                self.commit_as(crate::CommitBy::IsolatedEvent);
             }
             for (i, m) in map.iter().enumerate() {
                 if let (Some(j), true) = (m, r.by_var[i]) {
+                    if let Value::Library(al_builtins::library_kind::LibraryKind::RecordRef, h) = &finals[i] {
+                        self.variant_refs.note_passed_back(h, self.call_stack.len());
+                    }
                     args[*j] = finals[i].clone();
                     if let Some(Some((inst, g))) = origins.get(*j) {
                         // A write of the publisher's global through a subscriber's `var` parameter (ADR-066 amendment 3, R1).
+                        self.marked_wrote(inst);
                         self.single_wrote(inst, *g);
                         inst.borrow_mut().globals[*g] = finals[i].clone();
                         self.single_written(inst, *g);
@@ -602,46 +609,6 @@ impl Session {
                     continue;
                 }
             }
-            // While an app installs, a subscriber of an app with no dependency path to it runs only if BC installed that app
-            // first, and nothing pins that order: refused. Apps with a path between them install in dependency order
-            // (corpus branch al-runtime-rs-staging-y3, install-upgrade/install-order/InstallOrderSubscriberTests.al:66-79, :104-117).
-            let app = engine.program.objects[s.object].app;
-            if !s.manual
-                && self
-                    .events
-                    .order_unknown_apps
-                    .as_ref()
-                    .is_some_and(|apps| apps.contains(&app))
-            {
-                // A trigger setup subscriber shown to change nothing for this table: the same outcome in either order
-                // (setup_no_op.rs).
-                if self.events.setup_no_ops.contains(&(s.object, s.routine)) {
-                    continue;
-                }
-                // A subscriber with no effect in either order, its own app's empty tables read (db_event_no_op.rs,
-                // empty_reads.rs; Y79InstallUnrelated.al:6-12: it runs only when its app installed first).
-                if self.inert_in_either_order(s.object, s.routine) {
-                    continue;
-                }
-                // A raise (not a question whether the event has listeners) runs it once under watch and refuses then when
-                // running it may make the order visible (order_trial.rs, al-runner issues 6972 and 6644).
-                if self.events.trial.allowed && self.events.trial.depth == 0 {
-                    self.events.trial.picked.push((s.object, s.routine));
-                    targets.push((s.clone(), self.static_instance(s.object)?));
-                    continue;
-                }
-                self.note_order_unknown_hit(app);
-                return unsupported(format!(
-                    "event {event}: a subscriber in app {} would run while an app installs that it has no dependency path \
-                     to; the install order of the two is not known",
-                    engine
-                        .program
-                        .apps
-                        .get(app as usize)
-                        .map(|a| a.name.as_str())
-                        .unwrap_or("?")
-                ));
-            }
             if self.events.skip_dependency_subscribers
                 && engine
                     .program
@@ -662,7 +629,7 @@ impl Session {
         }
         // Inside one app, subscribers run in ascending codeunit id, a bound manual one among them (corpus
         // record/TestTableEventSequenceContracts.al:Subscribers_RunInAscendingCodeunitIdOrder_...;
-        // events/subscriber-order/BwSubscriberOrderTests.al:66-67 for five codeunits whose names, namespaces and
+        // corpus:"LT BW Subscriber Order Tests"/SubscriberOrder_OneEventOfThisApp_FiveSubscriberCodeunits for five codeunits whose names, namespaces and
         // files predict other orders); the sort is stable, so one codeunit's subscribers keep their declaration order.
         let program = &engine.program;
         let id_of = |s: &crate::events::Subscriber| program.objects[s.object].id.unwrap_or(0);
@@ -671,9 +638,9 @@ impl Session {
             targets.sort_by_key(|(s, _)| id_of(s));
             return Ok(targets);
         }
-        // Across apps, app by app in dependency order (BwSubscriberOrderTests.al:52-56: `A1;A2;B1;B2;C1;C2;P;Q;R;S;T;` on
+        // Across apps, app by app in dependency order (corpus:"LT BW Subscriber Order Tests"/SubscriberOrder_OneEventOfADependencyApp_AcrossFourApps: `A1;A2;B1;B2;C1;C2;P;Q;R;S;T;` on
         // BC 27.5, 28.5 and 29.0, where A, B, C and the main app depend on each other in that order), also where an app
-        // has lower subscriber codeunit ids than an app it depends on (BwSubscriberOrderTests.al:150: `A;B1;B2;C;M;`, B
+        // has lower subscriber codeunit ids than an app it depends on (corpus:"LT BW Subscriber Order Tests"/SubscriberOrder_DependentAppsWithLowerSubscriberIds_AcrossFourApps: `A;B1;B2;C;M;`, B
         // and C with lower ids than A). The probes cannot tell dependency order from publish order (CI publishes in
         // dependency order). Apps that do not depend on each other: see `outside` below.
         let mut lowest: Vec<(usize, u32)> = Vec::new();
@@ -685,76 +652,28 @@ impl Session {
             }
         }
         lowest.sort_by_key(|&(_, id)| id);
-        let depends = |a: usize, b: usize| {
-            engine
-                .events
-                .depends
-                .get(a)
-                .and_then(|r| r.get(b))
-                .copied()
-                .unwrap_or(false)
-        };
-        // Dependency order; apps that do not depend on each other keep the order of their lowest subscriber id.
-        let mut order: Vec<usize> = Vec::with_capacity(lowest.len());
-        let mut left: Vec<usize> = lowest.iter().map(|&(a, _)| a).collect();
-        while !left.is_empty() {
-            let at = left
-                .iter()
-                .position(|&a| !left.iter().any(|&b| b != a && depends(a, b)))
-                .unwrap_or(0);
-            order.push(left.remove(at));
-        }
+        let apps: Vec<usize> = lowest.iter().map(|&(a, _)| a).collect();
+        // The order of the apps' blocks; it rests on an implied dependency only where it differs without them
+        // (`app_graph.rs`), worked out once per event and set of apps.
+        let order = engine.events.apps.answer_once(
+            || {
+                format!(
+                    "{object} {event} {}",
+                    apps.iter().map(usize::to_string).collect::<Vec<_>>().join(" ")
+                )
+            },
+            |graph| app_order(program, object, event, &apps, graph),
+        );
         // One block per app in `order`, subscribers of one app in ascending subscriber codeunit id.
-        let sorted = |order: &[usize], mut targets: Vec<(crate::events::Subscriber, Inst)>| {
-            let blocks: Vec<(usize, usize)> = order.iter().copied().enumerate().map(|(i, app)| (app, i)).collect();
-            let rank = |s: &crate::events::Subscriber| {
-                blocks
-                    .iter()
-                    .find(|&&(a, _)| a == app_of(s))
-                    .map_or(usize::MAX, |&(_, b)| b)
-            };
-            targets.sort_by_key(|(s, _)| (rank(s), id_of(s)));
-            targets
+        let blocks: Vec<(usize, usize)> = order.iter().copied().enumerate().map(|(i, app)| (app, i)).collect();
+        let rank = |s: &crate::events::Subscriber| {
+            blocks
+                .iter()
+                .find(|&&(a, _)| a == app_of(s))
+                .map_or(usize::MAX, |&(_, b)| b)
         };
-        let mut unrelated = false;
-        for (i, &first) in order.iter().enumerate() {
-            for &later in &order[i + 1..] {
-                if !depends(later, first) {
-                    unrelated = true;
-                }
-            }
-        }
-        if !unrelated {
-            return Ok(sorted(&order, targets));
-        }
-        // Apps under test that do not depend on each other. BC visits the apps in ascending app id and places each
-        // app's dependencies before it (depth first, post-order), the dependencies themselves in ascending app id:
-        // - corpus branch al-runtime-rs-staging-ua (bump PR 794), events/subscriber-order/BwSubscriberOrderTests.al
-        //   SubscriberOrder_PlatformTableEvent_AppsThatDoNotDependOnEachOther_SixApps and
-        //   SubscriberOrder_PlatformTableEvent_DuringInstallOfTheTestApp: A runs before F (lower app id; F has the
-        //   earlier name, the lower subscriber ids and was published first);
-        // - corpus branch al-runtime-rs-staging-ui (bump PR 801), the same file,
-        //   SubscriberOrder_PlatformTableEvent_DependenciesVisitedInAppIdOrderNotDeclaredOrder and
-        //   SubscriberOrder_PlatformTableEvent_DependenciesVisitedInAppIdOrder_DuringInstall,
-        //   `A1;A2;F1;F2;B1;B2;D1;D2;C1;C2;M1;M2;`: B declares F before A and A still runs first (declared order has no
-        //   effect); B (Zulu) runs before D (Mike) by app id (the publisher does not order dependencies).
-        // Still not pinned, so still refused where it changes the order (`visit_orders`): whether BC walks from every
-        // app or only from the apps no other app depends on, and whether it sorts those apps by publisher first. Both
-        // probes give the same order under each of these readings.
-        // Measured pairs of apps that do not depend on each other, for one event (`MEASURED_PAIRS`): when they and the
-        // dependencies order every pair of apps here, that order is served; anything else falls through to the readings.
-        if let Some(measured) = measured_order(program, object, event, &order, &depends) {
-            return Ok(sorted(&measured, targets));
-        }
-        // Every app in ascending app id, each app's dependencies before it (depth first, post-order). Pinned for apps that do
-        // not depend on each other by events/subscriber-order/TtSubscriberOrderTests.al:37-44 (`N;A;M;T;` on every major:
-        // BC walks from every app, not only from the apps no other app depends on, and does not sort by publisher; al-runner
-        // issue 6924).
-        let models = visit_orders(&program.apps);
-        let reading: Vec<usize> = models[0].1.iter().copied().filter(|a| order.contains(a)).collect();
-        let pinned = sorted(&reading, targets);
-        // Pinned by events/subscriber-order/BwSubscriberOrderTests.al SubscriberOrder_PlatformTableEvent_AppsThatDoNotDependOnEachOther_SixApps, SubscriberOrder_PlatformTableEvent_DuringInstallOfTheTestApp, SubscriberOrder_PlatformTableEvent_DependenciesVisitedInAppIdOrderNotDeclaredOrder, SubscriberOrder_PlatformTableEvent_DependenciesVisitedInAppIdOrder_DuringInstall (was assumption `cross-app-subscriber-order-by-app-id`).
-        Ok(pinned)
+        targets.sort_by_key(|(s, _)| (rank(s), id_of(s)));
+        Ok(targets)
     }
 
     /// Whether raising `event` of `object` now would reach any subscriber.
@@ -780,7 +699,7 @@ impl Session {
 
     /// The instance a static (automatic) subscriber runs on: the session's one instance for a
     /// `SingleInstance` codeunit, else a fresh one per event, so its globals start at their defaults
-    /// every time (corpus record/TestTableEventSequenceContracts.al:Insert_EventsAndTrigger_WithAndWithoutRunTrigger,
+    /// every time (corpus:"Probe Table Events"/Insert_EventsAndTrigger_WithAndWithoutRunTrigger,
     /// where the After event sees `hits=0` after the Before event counted 1).
     fn static_instance(&mut self, object: usize) -> Result<Inst, Signal> {
         let fresh = al_builtins::instance_cycles::shared(Instance {
@@ -792,6 +711,7 @@ impl Session {
 
     /// The live bindings of `inst`.
     pub(crate) fn bindings_of<'s>(&'s self, inst: &'s Inst) -> impl Iterator<Item = &'s Binding> + 's {
+        self.binding_read();
         self.events
             .bindings
             .iter()
@@ -799,7 +719,7 @@ impl Session {
     }
 
     /// Whether `inst` is bound right now.
-    fn is_bound(&self, inst: &Inst) -> bool {
+    pub(crate) fn is_bound(&self, inst: &Inst) -> bool {
         self.bindings_of(inst).next().is_some()
     }
 
@@ -815,6 +735,7 @@ impl Session {
 
     /// Whether an instance of codeunit `object` is bound right now.
     pub(crate) fn is_bound_object(&self, object: usize) -> bool {
+        self.binding_read();
         self.events
             .bindings
             .iter()
@@ -822,8 +743,69 @@ impl Session {
             .any(|i| i.borrow().object as usize == object)
     }
 
+    /// What the manual bindings were when a check read them: only a bind or an unbind moves it (`EventState::binding_revision`).
+    pub(crate) fn bound_at(&self) -> BoundAt {
+        BoundAt(self.events.binding_revision)
+    }
+
+    /// Whether subscriber `u` of an event the runtime does not raise can run in BC: a static one always, a Manual one only
+    /// while an instance of its codeunit is bound (an unbound Manual subscriber never runs). When the bindings changed since
+    /// `at` (a bind inside a report trigger, then maybe an unbind) a Manual one counts too: whether it was bound when BC
+    /// raised the event is not known. Pinned by the cases that pass on BC with such a subscriber in the app and never bind
+    /// it: corpus:"LT TK ShowPrintStatus Test"/Layout_T_Run and /Layout_T_SaveAsPdf (layout events, "LT SRS Subs"),
+    /// corpus:"LT NF Tests" (CaptionClassTranslate, "LT Y71 CC Subs"); the tests that bind them keep the refusal
+    /// (corpus:"LT Y71 Caption Class Events"/CaptionClass_AfterGlobalLanguage1030).
+    pub(crate) fn unraised_active(&self, u: &crate::events::Unraised, at: BoundAt) -> bool {
+        !u.manual || self.is_bound_object(u.object) || self.bound_at() != at
+    }
+
+    /// [`Registry::unraised_subscriber`] for the running test, counting only the subscribers that can run
+    /// ([`Session::unraised_active`] at `at`). Every refusal that asks whether a subscriber of an event the runtime does not
+    /// raise listens asks this.
+    pub(crate) fn unraised_subscriber_since(
+        &self,
+        publisher: &str,
+        event: Option<&str>,
+        but: Option<usize>,
+        at: BoundAt,
+    ) -> Option<(&str, &str)> {
+        self.unraised_subscriber_where(publisher, event, but, &|u| self.unraised_active(u, at))
+    }
+
+    /// [`Session::unraised_subscriber_since`] for the bindings as they are now.
+    pub(crate) fn unraised_subscriber_active(
+        &self,
+        publisher: &str,
+        event: Option<&str>,
+        but: Option<usize>,
+    ) -> Option<(&str, &str)> {
+        self.unraised_subscriber_since(publisher, event, but, self.bound_at())
+    }
+
+    /// The subscriber of the event the test can see, bound or not (a Manual one that is not bound now may be bound later).
+    pub(crate) fn unraised_subscriber_listed(
+        &self,
+        publisher: &str,
+        event: Option<&str>,
+        but: Option<usize>,
+    ) -> Option<(&str, &str)> {
+        self.unraised_subscriber_where(publisher, event, but, &|_| true)
+    }
+
+    fn unraised_subscriber_where(
+        &self,
+        publisher: &str,
+        event: Option<&str>,
+        but: Option<usize>,
+        active: &dyn Fn(&crate::events::Unraised) -> bool,
+    ) -> Option<(&str, &str)> {
+        let test = self.test_object.and_then(|t| self.engine.program.objects.get(t));
+        (self.engine.events).unraised_subscriber(publisher, event, test, self.test_object, but, active)
+    }
+
     /// Live bound instances of codeunit `object`, oldest binding first.
     pub(crate) fn bound_instances(&mut self, object: usize) -> Vec<Inst> {
+        self.binding_read();
         self.events.bindings.retain(|b| b.instance.strong_count() > 0);
         self.events
             .bindings
@@ -836,13 +818,18 @@ impl Session {
     /// The bound instances per manual subscriber codeunit, for the Event Subscription table.
     pub(crate) fn sync_active_instances(&mut self) {
         self.events.bindings.retain(|b| b.instance.strong_count() > 0);
+        *self.events.event_stats.active.borrow_mut() = self.live_active_instances();
+    }
+
+    /// What [`Session::sync_active_instances`] would write: the bound instances still alive, per subscriber codeunit.
+    pub(crate) fn live_active_instances(&self) -> std::collections::HashMap<usize, i64> {
         let mut active = std::collections::HashMap::new();
         for b in &self.events.bindings {
             if let Some(i) = b.instance.upgrade() {
                 *active.entry(i.borrow().object as usize).or_insert(0) += 1;
             }
         }
-        *self.events.event_stats.active.borrow_mut() = active;
+        active
     }
 
     /// The codeunit instances bound by `BindSubscription` and still alive, as addresses: a test runner compares them
@@ -855,8 +842,41 @@ impl Session {
             .collect()
     }
 
-    /// `BindSubscription(Codeunit)` (`bind`) and `UnbindSubscription(Codeunit)`.
-    pub(crate) fn subscription(&mut self, bind: bool, cu: Value, ret_used: bool) -> Result<Value, Signal> {
+    /// The test session's login ended (al-testrun `open_company`, on every path: run, replayed or taken from a held image):
+    /// the manual bindings live now are the ones the login left ([`Session::only_login_bindings`]).
+    pub fn note_login_end(&mut self) {
+        self.events.login_bindings = self.live_binding_instances().cloned().collect();
+    }
+
+    /// The bound instances of the live manual bindings, as `Weak` handles: a handle keeps its allocation, so no later instance
+    /// shares its address ([`Session::only_login_bindings`]).
+    fn live_binding_instances(&self) -> impl Iterator<Item = &Weak<RefCell<Instance>>> {
+        self.events
+            .bindings
+            .iter()
+            .map(|b| &b.instance)
+            .filter(|i| i.strong_count() > 0)
+    }
+
+    /// Whether the live manual bindings are none, or exactly the ones the test session's login left
+    /// ([`Session::note_login_end`]). BC's test session always runs the login (LgnLoginChecklistTests.al:13, :140), where
+    /// Base Application's "API - Upd. Ref. Fields Binder" binds "API - Update Referenced Fields" while API services are on
+    /// (TestServerSettingContracts.al:34); the runtime runs that code only when it raises the login (al-testrun `login.rs`).
+    pub(crate) fn only_login_bindings(&self) -> bool {
+        let live: Vec<_> = self.live_binding_instances().collect();
+        let login = &self.events.login_bindings;
+        live.is_empty() || (live.len() == login.len() && live.iter().zip(login).all(|(b, l)| Weak::ptr_eq(b, l)))
+    }
+
+    /// `BindSubscription(Codeunit)` (`bind`) and `UnbindSubscription(Codeunit)`; `new_declared_local`: see
+    /// [`BoundIn::new_declared_local`].
+    pub(crate) fn subscription(
+        &mut self,
+        bind: bool,
+        cu: Value,
+        ret_used: bool,
+        new_declared_local: bool,
+    ) -> Result<Value, Signal> {
         let Value::Codeunit(rc) = cu else {
             return unsupported(format!("BindSubscription of {}", cu.describe()));
         };
@@ -870,13 +890,13 @@ impl Session {
             .iter()
             .position(|b| b.instance.upgrade().is_some_and(|i| Rc::ptr_eq(&i, &inst)));
         if bind {
-            // Not Manual: false, no error (codeunits/TestEventManualBinding.al Contract 5, the
+            // Not Manual: false, no error (corpus:"Test Event Manual Binding" Contract 5, the
             // Boolean form only; the statement form is not pinned).
             if !manual {
                 return if ret_used {
                     Ok(Value::Boolean(false))
                 } else {
-                    // corpus record/TestTableEventSequenceContracts.al:BindSubscription_Manual_Twice_And_Static_Errors
+                    // corpus:"Probe Table Events"/BindSubscription_Manual_Twice_And_Static_Errors
                     Err(binding_error(
                         crate::object_ids::declared_id(self.engine.program.objects[object].id)?,
                         "The codeunit does not use manual binding",
@@ -897,9 +917,15 @@ impl Session {
             self.ensure_initialized(&inst);
             self.forget_page_held(&inst);
             self.events.caption_context_revision += 1;
+            self.events.binding_revision += 1;
             self.events.bindings.push(Binding {
                 instance: Rc::downgrade(&inst),
                 outside_subscriber: self.events.subscriber_stack.is_empty(),
+                bound_in: (self.call_stack.len().checked_sub(1)).map(|frame| BoundIn {
+                    frame,
+                    serial: self.call_stack[frame].serial,
+                    new_declared_local,
+                }),
             });
             self.note_page_binding(&inst);
             self.sync_active_instances();
@@ -909,12 +935,13 @@ impl Session {
             if let Some(i) = at {
                 self.events.bindings.remove(i);
                 self.events.caption_context_revision += 1;
+                self.events.binding_revision += 1;
             }
             self.forget_page_held(&inst);
             self.sync_active_instances();
             Ok(Value::Boolean(true))
         } else if ret_used {
-            // The corpus pins only that it does not raise (TestEventContracts.al Contract 6).
+            // The corpus pins only that it does not raise (corpus:"Test Event Contracts" Contract 6).
             Ok(Value::Boolean(false))
         } else {
             Ok(Value::Null)
@@ -942,14 +969,14 @@ const BASE_APPLICATION: &str = "437dbf0e-84ff-417a-965d-ed2bb9650972";
 const TESTS_TESTLIBRARIES: &str = "5d86850b-0d76-4eca-bd7b-951ad998e997";
 
 /// Measured on BC 27.5, 28.5 and 29.0, not derived from a rule (the order of apps that do not depend on each other is not
-/// predictable across the probes: corpus PR 883 and BwSubscriberOrderTests.al:253). Base Application's
+/// predictable across the probes: corpus PR 883 and corpus:"LT BW Subscriber Order Tests"/SubscriberOrder_PlatformTableEvent_DependenciesVisitedInAppIdOrderNotDeclaredOrder). Base Application's
 /// GlobalTriggerManagement (codeunit 49) .OnAfterGetDatabaseTableTriggerSetup, in the corpus TestLibraries job:
 /// - XApp D (e92be076-...) runs, then Tests-TestLibraries' 130011 "Backup Management", then the main corpus app
 ///   (a1b2c3d4-...): corpus PR 883, tests/al-language-testlibraries/test-framework/setup-order/Y3SetupOrderTests.al:38-46
 ///   (`M: seq=2 in=YesYesYesYes | D: seq=1 in=NoNoNoNo`);
 /// - 130011 runs before the corpus testlibraries app (a93b8636-...): tests/al-language-testlibraries/test-framework/trigger-setup/
-///   BiTriggerSetup.al:21-22;
-/// - XApp C (0df0fadc-...) runs before 130011: Y3SetupOrderTests.al:22-25 (`C: seq=2 in=NoNoNoNo | A: seq=1 in=NoNoNoNo`,
+///   the file header of corpus:"LT BI Trigger Setup";
+/// - XApp C (0df0fadc-...) runs before 130011: corpus:"LT Y3 Setup Order"/SetupOrder_MicrosoftTestLibrariesAgainstPartnerApps (`C: seq=2 in=NoNoNoNo | A: seq=1 in=NoNoNoNo`,
 ///   neither saw 130011's flags). XApp A and XApp D come before C through C's dependencies.
 /// - XApp A (cd6a4292-...) runs before 130011 too: the same line, A runs first and does not see 130011's flags (the order
 ///   that lets the corpus install routine "LT UT Install" run in the TestLibraries job, al-runner issue 6665).
@@ -990,6 +1017,61 @@ const MEASURED_PAIRS: &[MeasuredPair] = &[
         later: "a93b8636-cd55-4966-b98c-98f1e70e13f9",
     },
 ];
+
+/// The order of the blocks of `apps` (indexes into `program.apps`, in the order of their lowest subscriber codeunit id)
+/// for `event` of `object`, with the dependencies of `graph`.
+fn app_order(
+    program: &al_ir::Program,
+    object: usize,
+    event: &str,
+    apps: &[usize],
+    graph: crate::app_graph::View<'_>,
+) -> Vec<usize> {
+    let depends = |a: usize, b: usize| graph.depends(a, b);
+    // Dependency order; apps that do not depend on each other keep the order of their lowest subscriber id.
+    let mut order: Vec<usize> = Vec::with_capacity(apps.len());
+    let mut left: Vec<usize> = apps.to_vec();
+    while !left.is_empty() {
+        let at = left
+            .iter()
+            .position(|&a| !left.iter().any(|&b| b != a && depends(a, b)))
+            .unwrap_or(0);
+        order.push(left.remove(at));
+    }
+    let unrelated = order
+        .iter()
+        .enumerate()
+        .any(|(i, &first)| order[i + 1..].iter().any(|&later| !depends(later, first)));
+    if !unrelated {
+        return order;
+    }
+    // Apps under test that do not depend on each other. BC visits the apps in ascending app id and places each
+    // app's dependencies before it (depth first, post-order), the dependencies themselves in ascending app id:
+    // - corpus branch al-runtime-rs-staging-ua (bump PR 794), corpus:"LT BW Subscriber Order Tests"
+    //   SubscriberOrder_PlatformTableEvent_AppsThatDoNotDependOnEachOther_SixApps and
+    //   SubscriberOrder_PlatformTableEvent_DuringInstallOfTheTestApp: A runs before F (lower app id; F has the
+    //   earlier name, the lower subscriber ids and was published first);
+    // - corpus branch al-runtime-rs-staging-ui (bump PR 801), the same file,
+    //   SubscriberOrder_PlatformTableEvent_DependenciesVisitedInAppIdOrderNotDeclaredOrder and
+    //   SubscriberOrder_PlatformTableEvent_DependenciesVisitedInAppIdOrder_DuringInstall,
+    //   `A1;A2;F1;F2;B1;B2;D1;D2;C1;C2;M1;M2;`: B declares F before A and A still runs first (declared order has no
+    //   effect); B (Zulu) runs before D (Mike) by app id (the publisher does not order dependencies).
+    // Still not pinned, so still refused where it changes the order (`visit_orders`): whether BC walks from every
+    // app or only from the apps no other app depends on, and whether it sorts those apps by publisher first. Both
+    // probes give the same order under each of these readings.
+    // Measured pairs of apps that do not depend on each other, for one event (`MEASURED_PAIRS`): when they and the
+    // dependencies order every pair of apps here, that order is served; anything else falls through to the readings.
+    if let Some(measured) = measured_order(program, object, event, &order, &depends) {
+        return measured;
+    }
+    // Every app in ascending app id, each app's dependencies before it (depth first, post-order). Pinned for apps that do
+    // not depend on each other by corpus:"LT TT Subscriber Order Tests"/SubscriberOrder_CompanyOnAfterModifyEvent_TwoTopLevelApps (`N;A;M;T;` on every major:
+    // BC walks from every app, not only from the apps no other app depends on, and does not sort by publisher; al-runner
+    // issue 6924).
+    // Pinned by corpus:"LT BW Subscriber Order Tests" SubscriberOrder_PlatformTableEvent_AppsThatDoNotDependOnEachOther_SixApps, SubscriberOrder_PlatformTableEvent_DuringInstallOfTheTestApp, SubscriberOrder_PlatformTableEvent_DependenciesVisitedInAppIdOrderNotDeclaredOrder, SubscriberOrder_PlatformTableEvent_DependenciesVisitedInAppIdOrder_DuringInstall (was assumption `cross-app-subscriber-order-by-app-id`).
+    let models = visit_orders(&program.apps, graph);
+    models[0].1.iter().copied().filter(|a| order.contains(a)).collect()
+}
 
 /// The order of the apps in `apps` (indexes into `program.apps`) when the dependencies (`depends(a, b)`: a depends on b)
 /// and the measured pairs of this event order every pair of them, else `None`.
@@ -1053,25 +1135,15 @@ fn reaches(a: usize, b: usize, apps: &[usize], before: &dyn Fn(usize, usize) -> 
     false
 }
 
-pub(crate) fn visit_orders(apps: &[al_ir::AppInfo]) -> Vec<(&'static str, Vec<usize>)> {
-    // Worked out once: the lower-case id of each app, and its dependencies that are apps here, in ascending app id.
+pub(crate) fn visit_orders(
+    apps: &[al_ir::AppInfo],
+    graph: crate::app_graph::View<'_>,
+) -> Vec<(&'static str, Vec<usize>)> {
+    // Each app's dependencies that are apps here, in ascending app id (`app_graph.rs`).
     let keys: Vec<String> = apps.iter().map(|a| a.id.to_ascii_lowercase()).collect();
     let key = |a: usize| keys[a].as_str();
-    let deps: Vec<Vec<usize>> = (0..apps.len())
-        .map(|a| {
-            let mut out: Vec<usize> = Vec::new();
-            for d in &apps[a].dependencies {
-                if let Some(j) = apps.iter().position(|b| b.id.eq_ignore_ascii_case(d)) {
-                    if j != a && !out.contains(&j) {
-                        out.push(j);
-                    }
-                }
-            }
-            out.sort_by_key(|&x| key(x));
-            out
-        })
-        .collect();
-    let deps_of = |a: usize| -> Vec<usize> { deps[a].clone() };
+    let deps: Vec<&[usize]> = (0..apps.len()).map(|a| graph.direct(a)).collect();
+    let deps_of = |a: usize| -> Vec<usize> { deps[a].to_vec() };
     let depended_on: Vec<bool> = (0..apps.len())
         .map(|a| (0..apps.len()).any(|o| o != a && deps[o].contains(&a)))
         .collect();
@@ -1129,4 +1201,73 @@ pub(crate) fn visit_orders(apps: &[al_ir::AppInfo]) -> Vec<(&'static str, Vec<us
             tops_by_publisher,
         ),
     ]
+}
+
+#[cfg(test)]
+mod login_binding_tests {
+    use super::*;
+
+    fn bind(s: &mut Session, inst: &Inst) {
+        s.events.bindings.push(Binding {
+            instance: Rc::downgrade(inst),
+            outside_subscriber: true,
+            bound_in: None,
+        });
+    }
+
+    // The login's bound instance is unbound and freed, then the test binds a new instance: whatever address the new one
+    // gets, it is the test's own binding, not the login's (`only_login_bindings`).
+    #[test]
+    fn a_new_instance_after_the_login_instance_is_freed_is_not_the_login_binding() {
+        let mut s = crate::session_fields::tests::session();
+        let held = Rc::new(RefCell::new(Instance::default()));
+        bind(&mut s, &held);
+        s.note_login_end();
+        assert!(s.only_login_bindings());
+        s.events.bindings.clear();
+        drop(held);
+        assert!(s.only_login_bindings());
+        for _ in 0..64 {
+            let own = Rc::new(RefCell::new(Instance::default()));
+            bind(&mut s, &own);
+            assert!(!s.only_login_bindings());
+            s.events.bindings.clear();
+        }
+    }
+
+    // Strict order: the single instance the login of the first test codeunit's session bound moves to the next session and
+    // replaces the one that session's own login made. Its binding is still the login's (strict-order nightly of 2026-12-20,
+    // corpus:"CCA Own Area Tests" CaptionClassOwnArea.al:226 after codeunit 62357, whose own-area caption gate reads it); a
+    // single instance the test bound and that moved too is not the login's, and neither is a binding the test adds.
+    #[test]
+    fn a_login_binding_carried_to_the_next_session_is_still_the_login_binding() {
+        let carried = |test_binds_single: bool| {
+            let mut first = crate::session_fields::tests::session();
+            let held = Rc::new(RefCell::new(Instance::default()));
+            bind(&mut first, &held);
+            first.singletons.insert(0, held.clone());
+            first.note_login_end();
+            let extra = Rc::new(RefCell::new(Instance::default()));
+            if test_binds_single {
+                bind(&mut first, &extra);
+                first.singletons.insert(1, extra.clone());
+            }
+            let moved = first.take_single_instances();
+            let mut second = crate::session_fields::tests::session();
+            let own_login = Rc::new(RefCell::new(Instance::default()));
+            bind(&mut second, &own_login);
+            second.singletons.insert(0, own_login);
+            second.note_login_end();
+            second.adopt_single_instances(moved);
+            (second, held, extra)
+        };
+        let (second, _held, _extra) = carried(false);
+        assert!(second.only_login_bindings());
+        let (second, _held, _extra) = carried(true);
+        assert!(!second.only_login_bindings());
+        let (mut second, _held, _extra) = carried(false);
+        let own = Rc::new(RefCell::new(Instance::default()));
+        bind(&mut second, &own);
+        assert!(!second.only_login_bindings());
+    }
 }

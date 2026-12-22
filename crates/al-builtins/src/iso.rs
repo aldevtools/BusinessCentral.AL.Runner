@@ -79,7 +79,7 @@ mod tests {
 
     #[test]
     fn dates() {
-        // json/TestJsonComplete.al JsonObject_GetDate_ReturnsDate parses "2024-01-15".
+        // corpus:"Test Json Complete" JsonObject_GetDate_ReturnsDate parses "2024-01-15".
         assert_eq!(parse_date("2024-01-15"), Some(day_from_civil(2024, 1, 15)));
         assert_eq!(parse_date("2024-01-15T12:00:00"), Some(day_from_civil(2024, 1, 15)));
         assert_eq!(parse_date("2024-13-15"), None);
@@ -90,7 +90,7 @@ mod tests {
 
     #[test]
     fn times() {
-        // json/TestJsonComplete.al JsonObject_GetTime_ReturnsTime parses "12:00:00".
+        // corpus:"Test Json Complete" JsonObject_GetTime_ReturnsTime parses "12:00:00".
         assert_eq!(parse_time("12:00:00"), Some(43_200_000 + 1));
         assert_eq!(parse_time("00:00:00"), Some(1));
         assert_eq!(parse_time("12:00:00.5"), Some(43_200_500 + 1));
@@ -100,8 +100,8 @@ mod tests {
 
     #[test]
     fn datetimes() {
-        // json/TestJsonComplete.al JsonObject_GetDateTime_ReturnsDateTime parses "2024-01-15T12:00:00";
-        // session-system/TestSessionEvaluateRegionalPatterns.al:38 "2026-01-02T10:11:12.0000000Z".
+        // corpus:"Test Json Complete" JsonObject_GetDateTime_ReturnsDateTime parses "2024-01-15T12:00:00";
+        // corpus:"Test Session Evaluate Regional"/TestSession_EvaluateIntoDateTime_XmlFormatLiteral_Succeeds "2026-01-02T10:11:12.0000000Z".
         let day = i64::from(day_from_civil(2024, 1, 15)) - 1;
         assert_eq!(
             parse_datetime("2024-01-15T12:00:00"),

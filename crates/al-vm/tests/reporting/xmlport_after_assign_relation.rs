@@ -1,6 +1,6 @@
 //! An Xml import of a field node with OnAfterAssignField into a Code field with a TableRelation (al-runner issue 7863): the
 //! trigger runs first, then the field is validated with the value the trigger left; a temporary table element validates
-//! nothing; a blank field attribute runs no trigger (xmlports/import/XpAfterAssignTableRelation.al). The shapes that file does
+//! nothing; a blank field attribute runs no trigger (corpus:"XP AAR Tests"). The shapes that file does
 //! not measure keep main's result. No path of this area takes an assumption.
 
 use al_builtins::native::Signal;
@@ -189,7 +189,7 @@ fn build(p: &Port) -> Built {
     Built::from_source(&format!("{COMMON}{}", port(p)))
 }
 
-/// The six cases of XpAfterAssignTableRelation.al:1426-1434: existing, missing, blank (mode 0), missing then P2, existing then
+/// The six cases of corpus:"XP AAR Tests"/Probe: existing, missing, blank (mode 0), missing then P2, existing then
 /// MISS, existing then P2.
 fn six(p: &Port) -> Vec<Result<String, Signal>> {
     let cases: [(&str, i32); 6] = [("P1", 0), ("MISS", 0), ("", 0), ("MISS", 1), ("P1", 2), ("P1", 1)];
@@ -248,7 +248,7 @@ fn db(attr: bool, field: &'static str, props: &'static str) -> Port {
     }
 }
 
-/// XpAfterAssignTableRelation.al:1437 (attribute), :1450 (element), :1463 (FieldValidate = No), :1476 (ValidateTableRelation =
+/// corpus:"XP AAR Tests"/AAR_FieldAttribute_TableRelation_AfterAssign (attribute), corpus:"XP AAR Tests"/AAR_FieldElement_TableRelation_AfterAssign (element), corpus:"XP AAR Tests"/AAR_FieldAttribute_FieldValidateNo_AfterAssign (FieldValidate = No), corpus:"XP AAR Tests"/AAR_FieldAttribute_ValidateTableRelationFalse_AfterAssign (ValidateTableRelation =
 /// false): a temporary table element validates nothing; a blank attribute runs no trigger, a blank element does.
 #[test]
 fn a_temporary_table_element_runs_the_trigger_and_validates_nothing() {
@@ -277,7 +277,7 @@ fn a_temporary_table_element_runs_the_trigger_and_validates_nothing() {
     }
 }
 
-/// XpAfterAssignTableRelation.al:1489 (attribute) and :1501 (element): the trigger, then the TableRelation check and OnValidate
+/// corpus:"XP AAR Tests"/AAR_FieldAttribute_NotTemporary_AfterAssign (attribute) and corpus:"XP AAR Tests"/AAR_FieldElement_NotTemporary_AfterAssign (element): the trigger, then the TableRelation check and OnValidate
 /// with the value it left.
 #[test]
 fn a_stored_table_element_validates_the_value_the_trigger_left() {
@@ -300,7 +300,7 @@ fn a_stored_table_element_validates_the_value_the_trigger_left() {
     }
 }
 
-/// XpAfterAssignTableRelation.al:1514 (FieldValidate = No) and :1527 (ValidateTableRelation = false) on a stored table element.
+/// corpus:"XP AAR Tests"/AAR_FieldAttribute_FieldValidateNo_NotTemporary_AfterAssign (FieldValidate = No) and corpus:"XP AAR Tests"/AAR_FieldAttribute_ValidateTableRelationFalse_NotTemporary_AfterAssign (ValidateTableRelation = false) on a stored table element.
 #[test]
 fn a_stored_table_element_without_the_check() {
     assert_eq!(
@@ -452,7 +452,7 @@ codeunit 50150 "Repro After Assign Test"
 }
 "#;
 
-/// The reporter's repro (al-runner issue 7863, XpAfterAssignTableRelation.al:1642): the trigger sees the imported partner
+/// The reporter's repro (al-runner issue 7863, corpus:"XP AAR Tests"/AAR_NoOnValidate_Reporter_InstanceImport): the trigger sees the imported partner
 /// code.
 #[test]
 fn the_reporters_repro_returns_the_imported_partner_code() {
@@ -558,7 +558,7 @@ fn unmeasured_port_and_node_facts_keep_mains_refusal() {
 }
 
 /// Two rows into a field attribute with FieldValidate = No (stored and temporary): main's answer, no validation and then the
-/// trigger, which the measured order (the trigger, then no validation; XpAfterAssignTableRelation.al:1463, :1514) does not change
+/// trigger, which the measured order (the trigger, then no validation; corpus:"XP AAR Tests"/AAR_FieldAttribute_FieldValidateNo_AfterAssign, corpus:"XP AAR Tests"/AAR_FieldAttribute_FieldValidateNo_NotTemporary_AfterAssign) does not change
 /// for a value that is not blank. A blank second row is not measured and refuses (the first row's blank runs no trigger).
 #[test]
 fn two_rows_with_field_validate_no_keep_mains_answer() {
@@ -607,7 +607,7 @@ fn skip_in_the_trigger_before_the_validation_refuses() {
     }
 }
 
-/// `port` for the Integer field "Rel No": the trigger sets 2 (mode 1) or 99 (mode 2), as XpAfterAssignTableRelation.al
+/// `port` for the Integer field "Rel No": the trigger sets 2 (mode 1) or 99 (mode 2), as corpus:"XP AAR Tests"
 /// ports 77737-77738 do.
 fn int_port(p: &Port) -> String {
     int_text(port(p))
@@ -624,7 +624,7 @@ fn int_text(src: String) -> String {
         .replace(":= 'MISS'", ":= 99")
 }
 
-/// `port` without OnAfterAssignField (XpAfterAssignTableRelation.al ports 77714, 77716-77719, 77729, 77732-77733, 77739).
+/// `port` without OnAfterAssignField (corpus:"XP AAR Tests" ports 77714, 77716-77719, 77729, 77732-77733, 77739).
 fn plain_port(p: &Port) -> String {
     let src = port(p);
     let start = src.find("trigger OnAfterAssignField()").unwrap();
@@ -676,7 +676,7 @@ fn missing(field: &str, value: &str, table: &str) -> String {
     )
 }
 
-/// The reporter's shape (al-runner issue 7863), XpAfterAssignTableRelation.al:1654: a temporary table element, a field with a
+/// The reporter's shape (al-runner issue 7863), corpus:"XP AAR Tests"/AAR_NoOnValidate_Temporary_AfterAssign: a temporary table element, a field with a
 /// TableRelation and no OnValidate. The trigger sees the imported value; nothing is checked.
 #[test]
 fn the_reporters_shape_runs_the_trigger_and_validates_nothing() {
@@ -694,7 +694,7 @@ fn the_reporters_shape_runs_the_trigger_and_validates_nothing() {
     );
 }
 
-/// XpAfterAssignTableRelation.al:1677: the same field on a stored table element is checked after the trigger, with the value
+/// corpus:"XP AAR Tests"/AAR_NoOnValidate_NotTemporary_AfterAssign: the same field on a stored table element is checked after the trigger, with the value
 /// it left.
 #[test]
 fn a_field_without_on_validate_on_a_stored_table_element_is_checked_after_the_trigger() {
@@ -713,7 +713,7 @@ fn a_field_without_on_validate_on_a_stored_table_element_is_checked_after_the_tr
     );
 }
 
-/// XpAfterAssignTableRelation.al:1740 (temporary) and :1753 (stored): FieldValidate = Yes on the attribute is the default.
+/// corpus:"XP AAR Tests"/AAR_FieldAttribute_FieldValidateYes_AfterAssign (temporary) and corpus:"XP AAR Tests"/AAR_FieldAttribute_FieldValidateYes_NotTemporary_AfterAssign (stored): FieldValidate = Yes on the attribute is the default.
 #[test]
 fn field_validate_yes_with_the_trigger_is_the_default() {
     let p = temp(true, "Rel Code", "FieldValidate = Yes;");
@@ -741,7 +741,7 @@ fn field_validate_yes_with_the_trigger_is_the_default() {
     );
 }
 
-/// XpAfterAssignTableRelation.al:1786 (temporary) and :1799 (stored): a field element with FieldValidate = No runs the
+/// corpus:"XP AAR Tests"/AAR_FieldElement_FieldValidateNo_AfterAssign (temporary) and corpus:"XP AAR Tests"/AAR_FieldElement_FieldValidateNo_NotTemporary_AfterAssign (stored): a field element with FieldValidate = No runs the
 /// trigger, also on a blank element, and validates nothing.
 #[test]
 fn a_field_element_with_field_validate_no_runs_the_trigger_and_validates_nothing() {
@@ -769,7 +769,7 @@ fn a_field_element_with_field_validate_no_runs_the_trigger_and_validates_nothing
     }
 }
 
-/// XpAfterAssignTableRelation.al:1822 (temporary) and :1836 (stored): an Integer field related to an Integer key. A blank
+/// corpus:"XP AAR Tests"/AAR_IntegerRelation_AfterAssign (temporary) and corpus:"XP AAR Tests"/AAR_IntegerRelation_NotTemporary_AfterAssign (stored): an Integer field related to an Integer key. A blank
 /// attribute runs nothing and leaves 0; the value 0 runs the trigger and OnValidate and passes the check.
 #[test]
 fn an_integer_field_follows_the_same_order() {
@@ -802,7 +802,7 @@ fn an_integer_field_follows_the_same_order() {
     );
 }
 
-/// XpAfterAssignTableRelation.al:1861: a Code[10] field related to a Code[20] key, stored; a value too long fails at the
+/// corpus:"XP AAR Tests"/AAR_Code10Relation_NotTemporary_AfterAssign: a Code[10] field related to a Code[20] key, stored; a value too long fails at the
 /// assignment, before the trigger.
 #[test]
 fn a_code10_field_follows_the_same_order_and_a_long_value_fails_first() {
@@ -824,7 +824,7 @@ fn a_code10_field_follows_the_same_order_and_a_long_value_fails_first() {
     );
 }
 
-/// XpAfterAssignTableRelation.al:1700 (attribute), :1720 (element), :1766 (attribute with FieldValidate = Yes), :1667
+/// corpus:"XP AAR Tests"/AAR_FieldAttribute_Temporary_Plain (attribute), corpus:"XP AAR Tests"/AAR_FieldElement_Temporary_Plain (element), corpus:"XP AAR Tests"/AAR_FieldAttribute_FieldValidateYes_Plain (attribute with FieldValidate = Yes), corpus:"XP AAR Tests"/AAR_NoOnValidate_Temporary_Plain
 /// (attribute into the field without OnValidate): without triggers, a temporary table element validates nothing.
 #[test]
 fn a_temporary_table_element_without_triggers_validates_nothing() {
@@ -849,8 +849,8 @@ fn a_temporary_table_element_without_triggers_validates_nothing() {
     }
 }
 
-/// Main's answer stays, without either assumption, for the stored layouts without triggers (XpAfterAssignTableRelation.al:1710,
-/// :1730, :1850 measure the same values) and for temporary ones the probe did not measure (an Integer field, an element with
+/// Main's answer stays, without either assumption, for the stored layouts without triggers (corpus:"XP AAR Tests"/AAR_FieldAttribute_NotTemporary_Plain,
+/// corpus:"XP AAR Tests"/AAR_FieldElement_NotTemporary_Plain, corpus:"XP AAR Tests"/AAR_IntegerRelation_NotTemporary_Plain measure the same values) and for temporary ones the probe did not measure (an Integer field, an element with
 /// FieldValidate = Yes, ValidateTableRelation = false, another first node than the Integer key field `Id`, the measured node
 /// before it): main validates them.
 #[test]
@@ -894,7 +894,7 @@ fn layouts_without_triggers_outside_the_measured_temporary_ones_keep_mains_answe
         ok_cases(&plain_port(&p), &p, &[("MISS", 0)]),
         ["Yes |  |  | validate nv:MISS;before insert:MISS; | "]
     );
-    // The temporary layout with one fact the four measured ports (XpAfterAssignTableRelation.al:576, :694, :765, :935) do not
+    // The temporary layout with one fact the four measured ports (corpus:xmlport:"XP AAR NT Attr Plain", corpus:xmlport:"XP AAR Attr Plain", corpus:xmlport:"XP AAR Elem Plain", corpus:xmlport:"XP AAR Attr FVYes Plain") do not
     // have, flipped one at a time: main validates, without the assumption.
     let base = plain_port(&temp(true, "Rel Code", ""));
     let doc_miss = r#"<Root><Row Id="1" RelCode="MISS" /></Root>"#;

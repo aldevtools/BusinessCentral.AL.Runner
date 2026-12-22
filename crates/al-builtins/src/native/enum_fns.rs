@@ -1,6 +1,6 @@
 use super::*;
 
-/// `Enum.AsInteger()`: the ordinal (types/TestEnum.al:27-40).
+/// `Enum.AsInteger()`: the ordinal (corpus:"Test Enum"/Enum_Ordinal_ReturnsInteger, corpus:"Test Enum"/Enum_Default_IsFirstValue).
 pub(super) fn enum_as_integer(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
     match r {
         Some(Value::Enum(_, o)) => Ok(Value::Integer(*o)),
@@ -10,31 +10,35 @@ pub(super) fn enum_as_integer(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [V
 
 /// The enum a type-level call (`"Name".Names()`) or a call on a variable names: lowering passes
 /// the enum object as the receiver value.
-pub(super) fn enum_receiver(
-    ctx: &dyn Ctx,
-    r: Option<&mut Value>,
-    what: &str,
-) -> Result<(u32, Vec<(i32, String)>), Signal> {
+fn enum_receiver(r: Option<&mut Value>, what: &str) -> Result<u32, Signal> {
     let Some(Value::Enum(id, _)) = r else {
         return unsupported(format!("{what} without an enum receiver"));
     };
-    let id = *id;
-    ctx.enum_members(id)
-        .map(|m| (id, m))
-        .map_or_else(|| unsupported(format!("{what}: this context has no enum metadata")), Ok)
+    Ok(*id)
+}
+
+/// What a context without enum objects answers.
+fn no_metadata<T>(what: &str) -> Result<T, Signal> {
+    unsupported(format!("{what}: this context has no enum metadata"))
+}
+
+/// The values of the enum a call names, in the order AL sees them in.
+fn listed_members(ctx: &dyn Ctx, r: Option<&mut Value>, what: &str) -> Result<Vec<(i32, String)>, Signal> {
+    let id = enum_receiver(r, what)?;
+    ctx.enum_member_list(id).map_or_else(|| no_metadata(what), Ok)
 }
 
 /// `Enum.Names()`: every declared name, the blank ordinal included
-/// (types/TestEnumNamesContracts.al:19-60). The order is the declaration order, which matches
-/// `Ordinals()` position by position; BC's order is not pinned (docs/probes-needed.md).
+/// (corpus:"Test Enum Names Contracts"), position by position those of `Ordinals()`. The order is
+/// `Ctx::enum_member_list`'s.
 pub(super) fn enum_names(ctx: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
-    let (_, members) = enum_receiver(ctx, r, "Enum.Names")?;
+    let members = listed_members(ctx, r, "Enum.Names")?;
     Ok(read_only_list(
         members.into_iter().map(|(_, n)| Value::Text(n.into())).collect(),
     ))
 }
 
-/// The lists of `Enum.Names()` and `Enum.Ordinals()` cannot be changed (collections/CsCollections.al:
+/// The lists of `Enum.Names()` and `Enum.Ordinals()` cannot be changed (corpus:"LT CS Collections":
 /// EnumOrdinals_Mutations, EnumNames_Mutations).
 pub(super) fn read_only_list(items: Vec<Value>) -> Value {
     let mut l: crate::value::ListVec = items.into();
@@ -42,23 +46,26 @@ pub(super) fn read_only_list(items: Vec<Value>) -> Value {
     Value::List(Rc::new(std::cell::RefCell::new(l)))
 }
 
-/// `Enum.Ordinals()` (session-system/TestSystemExtended.al:381-390, types/TestLanguageEdgeCases.al:91-105).
+/// `Enum.Ordinals()` (corpus:"Test System Extended"/EnumOrdinals_ContainsExpectedValues, corpus:"Test Language Edge Cases"/Enum_Ordinals_IncludesBlanks, corpus:"Test Language Edge Cases"/Enum_Ordinals_ContainsAllDefinedValues).
 pub(super) fn enum_ordinals(ctx: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
-    let (_, members) = enum_receiver(ctx, r, "Enum.Ordinals")?;
+    let members = listed_members(ctx, r, "Enum.Ordinals")?;
     Ok(read_only_list(
         members.into_iter().map(|(o, _)| Value::Integer(o)).collect(),
     ))
 }
 
-/// `Enum.FromInteger(n)`: any number is carried, declared or not (types/TestEnum.al:83-91,
-/// types/TestEnumDefaultImplTests.Codeunit.al:70).
+/// `Enum.FromInteger(n)`: any number is carried, declared or not (corpus:"Test Enum"/Enum_FromInteger_OutOfRange_ReturnsOrdinal,
+/// corpus:"EDI Default Impl Tests"/EnumInterface_UndeclaredOrdinal_UsesUnknownValueImplementation).
 pub(super) fn enum_from_integer(ctx: &mut dyn Ctx, r: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
-    let (id, _) = enum_receiver(ctx, r, "Enum.FromInteger")?;
+    let id = enum_receiver(r, "Enum.FromInteger")?;
+    if ctx.enum_members(id).is_none() {
+        return no_metadata("Enum.FromInteger");
+    }
     // An Option argument converts to its ordinal, as any Integer parameter takes it.
     let n = match args.first() {
         Some(Value::Option(o, _)) => Some(*o),
         // A Variant that holds an Enum, a whole Decimal or a Text of digits takes the ordinal or the number
-        // (types/enum-option/EnumFromIntegerVariant.al:FromInteger_VariantHolding asserts the holders Integer, Enum, Decimal and Text; no other holder is added).
+        // (corpus:"LT FI Variant"/FromInteger_VariantHolding asserts the holders Integer, Enum, Decimal and Text; no other holder is added).
         // A fraction or a text that is not a whole number is not pinned.
         Some(Value::Enum(_, o)) => Some(*o),
         Some(Value::Decimal(d)) if d.fract().is_zero() => i32::try_from(d.trunc()).ok(),

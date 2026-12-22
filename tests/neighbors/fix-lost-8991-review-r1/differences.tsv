@@ -1,0 +1,4 @@
+# key	entry
+# No row differs. ByValueSubscriberVarHopGetTable: main refused it with its alias refusal (its write-back copy made three
+# handles); the head refuses it on purpose, with its own text: no cell of corpus PR 1726 measures a by-value event argument
+# pair after a var hop. The other three tests keep main's answer.

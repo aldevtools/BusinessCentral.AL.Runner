@@ -1,0 +1,4 @@
+# key	entry	version
+# Head = BC, main = not run. Every other test: head = main on BC 27, 28 and 29 (tools/neighbor-diff.sh, 2026-12-02); on BC 27 and 28 a Commit() keeps only at the frames SqCalledCommit.al measures (al-vm sequence_tx/commit_site.rs).
+N94 Write In Codeunit::C_Reads	ASSUMED sequence-after-failed-test (a commit after a Record write keeps (C1 SqCommitFail.al:31; handler, guarded run, subscriber, OnRun: C5-C8 of corpus PR 1465); model of al-vm sequence_tx.rs, corpus PR 1827 merged, not pinned)	27
+N94 Write In Codeunit::C_Reads	ASSUMED sequence-after-failed-test (a commit after a Record write keeps (C1 SqCommitFail.al:31; handler, guarded run, subscriber, OnRun: C5-C8 of corpus PR 1465); model of al-vm sequence_tx.rs, corpus PR 1827 merged, not pinned)	28

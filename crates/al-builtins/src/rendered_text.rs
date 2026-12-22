@@ -1,7 +1,7 @@
 //! Rendered content in a Text value (ADR-040 amendment 2026-11-12, Part A "the opaque value").
 //!
 //! A Text can hold the Html a Word layout report renders: text BC produced whose characters this runtime does not know. It is
-//! known to be not empty (reports/layouts-saveas/AMReportOutputTests.al:205-217, `has_output` Yes, `kind` markup) and nothing
+//! known to be not empty (corpus:"LT AM Report Output Tests"/WordLayout_SaveAsHtml, `has_output` Yes, `kind` markup) and nothing
 //! else. It stands in the text as [`RENDERED_TEXT_MARK`] followed by one character that numbers the render ([`Form`]): the
 //! fourth mark of `native::TEXT_MARKS`, so every text function, filter and key that refuses a marked text refuses it too.
 //!
@@ -158,19 +158,51 @@ pub fn marks(s: &str) -> Option<Vec<(u32, Form)>> {
         if c != RENDERED_TEXT_MARK {
             continue;
         }
-        let n = it.next()? as u32;
-        out.push(match n {
-            n if (WHOLE..WHOLE + MAX_RENDERS).contains(&n) => (n - WHOLE, Form::Whole),
-            n if (CHANGED..CHANGED + MAX_RENDERS).contains(&n) => (n - CHANGED, Form::Changed),
-            _ => return None,
-        });
+        out.push(number(it.next()?)?);
     }
     Some(out)
+}
+
+/// The render number and form the number character `c` after a mark names ([`mark_text`]), `None` for any other character.
+fn number(c: char) -> Option<(u32, Form)> {
+    match c as u32 {
+        n if (WHOLE..WHOLE + MAX_RENDERS).contains(&n) => Some((n - WHOLE, Form::Whole)),
+        n if (CHANGED..CHANGED + MAX_RENDERS).contains(&n) => Some((n - CHANGED, Form::Changed)),
+        _ => None,
+    }
 }
 
 /// Whether `s` holds rendered content.
 pub fn holds(s: &str) -> bool {
     s.contains(RENDERED_TEXT_MARK)
+}
+
+/// Whether bytes hold a mark in the form a rendered text writes it ([`mark_text`]): the mark followed directly by a number
+/// character, as UTF-8 bytes, or in text that is UTF-16 as a whole. The mark's bytes followed by anything else (a binary
+/// file holds them by chance) are no rendered text. The number names a render of the session that wrote it, so a file that
+/// holds a mark and that the reading session holds no mark for gets a placeholder mark (al-vm `outside_output_mark`).
+pub fn bytes_hold(b: &[u8]) -> bool {
+    let mut buf = [0; 4];
+    let mark = RENDERED_TEXT_MARK.encode_utf8(&mut buf).as_bytes();
+    // A number character is above U+FFFF, four bytes in UTF-8.
+    let utf8 = b.windows(mark.len()).enumerate().any(|(i, w)| {
+        w == mark
+            && b.get(i + mark.len()..i + mark.len() + 4)
+                .and_then(|n| std::str::from_utf8(n).ok())
+                .and_then(|n| n.chars().next())
+                .and_then(number)
+                .is_some()
+    });
+    utf8 || b.len() % 2 == 0 && {
+        let units = b.chunks_exact(2).map(|p| u16::from_le_bytes([p[0], p[1]]));
+        let (mut after_mark, mut has) = (false, false);
+        char::decode_utf16(units).all(|c| {
+            let Ok(c) = c else { return false };
+            has |= after_mark && number(c).is_some();
+            after_mark = c == RENDERED_TEXT_MARK;
+            true
+        }) && has
+    }
 }
 
 /// `s` with every mark in the changed form (`Format(BigText)`, P12).
@@ -243,7 +275,7 @@ fn value_text(v: &Value) -> Option<String> {
             Some(t.audited_str().to_string())
         }
         Value::Library(_, h) => match &*h.borrow() {
-            LibraryValue::Text(s) | LibraryValue::TextCap(s, _) if holds(s) => Some(s.clone()),
+            LibraryValue::Text(s) | LibraryValue::TextCap(s, _) if holds(s) => Some(s.to_string()),
             _ => None,
         },
         Value::List(l) => l.borrow().iter().find_map(value_text),
@@ -389,7 +421,7 @@ static ALLOWED: &[Row] = &[
         form: None,
         cite: "P3",
     },
-    // P4: a value of StrSubstNo goes in through Format (format-evaluate/P86StrSubstNo.al Sub_Percent).
+    // P4: a value of StrSubstNo goes in through Format (corpus:"LT P86 StrSubstNo" Sub_Percent).
     Row {
         name: "Text.StrSubstNo#1",
         at: At::From(1),
@@ -579,7 +611,7 @@ static ALLOWED: &[Row] = &[
     // An array that holds rendered content (review round 2 of the amendment, L23). P1: `CopyArray` moves each element unread;
     // the write-back of the destination gives each one the conversion of an assignment (al-vm `interp.rs`
     // `rendered_into_place`), which lets it into an unbounded Text and a Variant only. The destination is overwritten whole (its
-    // length is the copy's length, collections/Arrays.al:CopyArray_Forms).
+    // length is the copy's length, corpus:"LT SyT Arrays"/CopyArray_Forms).
     Row {
         name: "System.CopyArray#1",
         at: At::Arg(0),
@@ -594,7 +626,7 @@ static ALLOWED: &[Row] = &[
         form: None,
         cite: "P1",
     },
-    // P5: `CompressArray` drops the empty texts (streams/TestArrayStreamContracts.al), and rendered content is not empty; the
+    // P5: `CompressArray` drops the empty texts (corpus:"Test Array Stream Contracts"), and rendered content is not empty; the
     // rest moves unread.
     Row {
         name: "System.CompressArray#1",
@@ -611,7 +643,7 @@ static ALLOWED: &[Row] = &[
         form: None,
         cite: "P9",
     },
-    // P1: `Clear` gives the variable its default value without reading the old one (collections/Arrays.al:253-256 `T cleared`
+    // P1: `Clear` gives the variable its default value without reading the old one (corpus:"LT SyT Arrays"/Array_MultiDimensional_ClearAndCopy `T cleared`
     // for a Text array).
     Row {
         name: "System.Clear#1",
@@ -620,7 +652,7 @@ static ALLOWED: &[Row] = &[
         form: None,
         cite: "P1",
     },
-    // P10: telemetry is not readable by the test (session-system/session/SqlCounters.al:516).
+    // P10: telemetry is not readable by the test (corpus:"LT BL Sql Counters"/P6924_Counters_FormattedInTelemetryDimension_NoError).
     Row {
         name: "Session.LogMessage#1",
         at: At::From(0),
@@ -770,7 +802,7 @@ fn percent_only(args: &[Value], i: usize) -> bool {
 /// `ReplaceRgbaColorsWithRgb` (System Application) calls `Regex.Replace(Body, Pattern, Replacement)` on a `DotNet` variable
 /// that holds no object, with exactly this pattern and replacement, for every body that is not empty: `Email Message.Create`
 /// and `CreateReply` (through `UpdateMessage`), `SetBody` and `AppendToBody` (corpus pull request 1371,
-/// reports/html-email-body/RxEmailBodyTests.al:5-8).
+/// the file header of corpus:"RX Email Body Tests").
 pub static DOTNET_ALLOWED: &[DotNetEntry] = &[DotNetEntry {
     ty: "System.Text.RegularExpressions.Regex",
     member: "Replace",
@@ -787,7 +819,7 @@ pub struct DotNetEntry {
 }
 
 /// The pattern and replacement of `Email Message Impl.`.`ReplaceRgbaColorsWithRgb`, the same text in System Application
-/// of the three BC majors the corpus runs (RxEmailBodyTests.al:5-6).
+/// of the three BC majors the corpus runs (the file header of corpus:"RX Email Body Tests").
 const RGBA_PATTERN: &str = r"rgba\((\d{1,3}),\s*(\d{1,3}),\s*(\d{1,3}),\s*1(\.0{0,2})?\)";
 const RGBA_REPLACEMENT: &str = "rgb($1, $2, $3)";
 
@@ -860,7 +892,7 @@ pub enum Source<'a> {
 /// `BigText.Read(InStream)`, at position 0 of a buffer that holds rendered content. The Html placeholder gives the mark alone
 /// (its own markup never reaches AL, loss mode L8), and only while the buffer holds exactly the placeholder's bytes; a buffer a
 /// marked text was written to gives that text back as the pinned read of known text does: up to its first zero byte or the
-/// end (streams/ProbeJsonAndInStreamBytes.al InStreamRead_Text_OnWriteTextContent_NoTerminator), on a UTF-8 stream, the bytes
+/// end (corpus:"Probe Json Stream Bytes" InStreamRead_Text_OnWriteTextContent_NoTerminator), on a UTF-8 stream, the bytes
 /// UTF-8 and every mark whole. Such a buffer only ever took appends (`mark_written`, `stream::write_bytes`), so the bytes
 /// before a mark, and a text that ends at a zero byte before the first mark, are the known text AL wrote. The answer is the
 /// text and the bytes the read takes.
@@ -1021,5 +1053,10 @@ pub fn read_in(stream: Option<&Value>, ret_used: bool, what: &str) -> Option<Res
 /// TextBuilder's argument): it holds rendered content and no other mark but a call stack's. The guard decided before the native
 /// ran that the use is a row of [`ALLOWED`].
 pub fn carried(s: &str) -> bool {
-    holds(s) && !s.contains([crate::native::CARRIED_TEXT_MARK, crate::native::SQL_COUNT_TEXT_MARK])
+    holds(s)
+        && !s.contains([
+            crate::native::CARRIED_TEXT_MARK,
+            crate::native::SQL_COUNT_TEXT_MARK,
+            crate::native::SIZE_TEXT_MARK,
+        ])
 }

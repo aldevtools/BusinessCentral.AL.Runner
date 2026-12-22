@@ -1,21 +1,13 @@
-//! `HttpClient.UseServerCertificateValidation`. Pinned by http/CzHttpNoNetwork.al (codeunit 85600,
+//! `HttpClient.UseServerCertificateValidation`. Pinned by corpus:"LT CZ Http No Network" (codeunit 85600,
 //! BC 27, 28, 29): `false` detaches an HttpHeaders taken earlier from DefaultRequestHeaders, `true` keeps the link.
-//! http/client/Y6HttpSettingChanges.al (codeunit 91311, corpus master): the first call that leaves
+//! corpus:"LT Y6 Http Setting Changes" (codeunit 91311, corpus master): the first call that leaves
 //! the defaults (validation `false`, cookies `true`) rebuilds the client: default timeout, no base address, new default headers;
 //! a call that keeps a default and every later call change nothing; the call answers its argument.
 //! What is not pinned is refused: a setting call on a client cleared after its rebuild, and a request of such a client that
 //! no handler answers outside BlockOutboundRequests.
 
-use al_builtins::native::Signal;
-use al_builtins::value::Value;
+use al_testkit::refusal as refused;
 use al_testkit::{run, text};
-
-fn refused(r: Result<Value, Signal>) -> String {
-    match r {
-        Err(Signal::Unsupported(m)) => m.into_reason(),
-        other => panic!("expected a refusal, got {other:?}"),
-    }
-}
 
 const SRC: &str = r#"
 codeunit 50191 C

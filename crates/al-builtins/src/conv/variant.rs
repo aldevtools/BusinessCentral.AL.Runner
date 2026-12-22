@@ -1,7 +1,7 @@
 //! `Variant.Into#1`: the value a Variant holds, on its way into a slot of another type. The lowering puts it around every
 //! conversion whose source is a Variant (`al-sema` `lower/conv_matrix.rs`), so the cells the matrix pins only for a Variant
 //! (`Family::CvVariant`) apply there and nowhere else: a `FieldRef.Value` or a `TestField` value is no Variant here
-//! (recordref-fieldref/fieldref/FieldRefTestFieldWrongType.al, types/CxScalars.al).
+//! (corpus:"LT FRTF WrongType", corpus:"LT CX Scalars").
 
 use super::Kind;
 use crate::describe::Describe;
@@ -88,7 +88,7 @@ fn assigned(v: Value, code: i32) -> Result<Value, Signal> {
         return super::variant_records::into_record_slot(v, code);
     };
     // A Variant holding a text into an Integer: GetLastErrorText(true) leaves the text, for a text of letters
-    // (errors/last-error/LastErrorFlagRuntimeCodes.al:233-234, :242) and the empty text (DateAndConversionSites_ExcludeFlag
+    // (corpus:"ERR LastErr Codes Test"/Conversions_ExcludeFlag) and the empty text (DateAndConversionSites_ExcludeFlag
     // `variantempty_true`; corpus pull request 1327).
     if matches!(t, RtType::Integer)
         && matches!(&v, Value::Text(_))
@@ -100,10 +100,10 @@ fn assigned(v: Value, code: i32) -> Result<Value, Signal> {
     variant_into(v, &t)
 }
 
-/// An unassigned Variant assigned to a slot (types/variant/VaTConvert.al:EmptyVariant_To_Types, :284-305;
-/// VariantRecordIdConversions.al:UnassignedVariant_Uses, :267-319; recordref-fieldref/recordref/GetTableVariantKinds.al:176-191
+/// An unassigned Variant assigned to a slot (corpus:"LT VaT Convert Errors"/EmptyVariant_To_Types, corpus:"LT VaT Convert Errors"/EmptyVariant_To_Types;
+/// corpus:"TYP Variant RecId Conv Test"/UnassignedVariant_Uses, corpus:"TYP Variant RecId Conv Test"/TryUnassignedInto, corpus:"TYP Variant RecId Conv Test"/UnassignedVariant_Uses; corpus:"RRF GetTable Variant Kinds"/RecordFromVariant_UnassignedVariant
 /// for a Record): an Integer, Decimal, Boolean or Record raises
-/// NotInitialized; a Text and a Date take it without an error (the empty text, VariantRecordIdConversions.al `text`; the Date
+/// NotInitialized; a Text and a Date take it without an error (the empty text, corpus:"TYP Variant RecId Conv Test" `text`; the Date
 /// as before, its value not observed). Other slots: not measured.
 fn unassigned_into(code: i32) -> Result<Value, Signal> {
     if code == super::variant_records::RECORD {
@@ -122,9 +122,9 @@ fn unassigned_into(code: i32) -> Result<Value, Signal> {
     }
 }
 
-/// A Variant used as an AL condition (types/variant/VariantRecordIdConversions.al:VariantAsCondition, :238-265): unassigned
+/// A Variant used as an AL condition (corpus:"TYP Variant RecId Conv Test"/VariantAsCondition, corpus:"TYP Variant RecId Conv Test"/VariantAsCondition): unassigned
 /// raises NotInitialized, a Boolean is itself, the Integer 1 or 0 is true or false, the text 'true' or '' raises what `B := V`
-/// raises (`variant_into`; VaTConvert.al:69-71). Any other value is not measured.
+/// raises (`variant_into`; corpus:"LT VaT Convert Errors"/TextVariant_To_Date_Time_Decimal_Boolean). Any other value is not measured.
 fn as_condition(v: Value) -> Result<Value, Signal> {
     match v {
         Value::Null => Err(crate::xml::uninitialized("Variant")),

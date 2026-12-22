@@ -1,0 +1,4 @@
+# key	entry
+# Review round 3 of PR 9525: every shape of the review and every fact of the pinned cells keeps main's answer. The committed
+# row modified by another variable in the validated field instead of Note (R50438) refuses as on main: the cells pin a
+# Modify that changes Note only (record/validate/XRecTableProcThroughCodeunit.al:798-799).

@@ -1,0 +1,6 @@
+# key	entry
+# Main's answer kept: ByValueSubscriberHopReturnsGetTableReadInside/ReadCaller and VarCallerHopThenSubscriberHopGetTable (the
+# receiver handed back into a by-value place gets a buffer of its own; ReadCaller fails on main and head alike, BC's answer for
+# the caller is not measured: runner issue 9757). VarCallerHopThenByValueSubscriberGetTable: not run on both (a holder handed
+# back into a var parameter left main's handle on the row, a third holder; both refuse with the pinned check's text).
+NB VWR2 ByValueSubscriberHop::CallerHopThenByValueSubscriberGetTable	ASSUMED var-recordref-writeback-same-handle (corpus PR 1726; main gave the same answer through its write-back copy, unflagged)

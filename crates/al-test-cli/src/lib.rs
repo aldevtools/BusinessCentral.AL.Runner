@@ -12,9 +12,16 @@ static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 pub mod args;
 pub mod awaiting;
+pub mod awaiting_pending;
+pub mod awaiting_pending_removal;
+pub mod awaiting_remove;
 pub mod base_oracle;
 pub mod behavior_coverage;
 pub mod cell_report;
+pub mod citation;
+pub mod citation_convert;
+pub mod citation_old;
+pub mod citation_scan;
 pub mod config;
 pub mod corpus;
 pub mod coverage;
@@ -25,15 +32,21 @@ pub mod mnc;
 pub mod not_passing;
 pub mod oracle;
 pub mod output;
+pub mod pass;
+pub mod pass_loss;
 pub mod pin;
 pub mod platform_columns;
 pub mod refusal_keys;
+pub mod rename_map;
 pub mod report;
 pub mod runner;
 pub mod select;
+pub mod strict_not_run;
 pub mod strict_order;
 pub mod windows_language;
 pub mod work;
+pub mod workspace_equality;
+pub mod workspace_leg;
 
 /// What tells two builds of this binary apart: its size and when it was written, as
 /// `<bytes> bytes, written <UTC time>`. A rebuild (after a golden file such as

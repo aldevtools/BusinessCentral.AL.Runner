@@ -2,6 +2,7 @@
 //!
 //! Entry points: `object_ctx`, `check_object`, `check_routine_in`, `walk`.
 use super::*;
+use crate::members::FieldClass;
 
 impl<'a> Checker<'a> {
     pub(crate) fn new(
@@ -92,7 +93,43 @@ impl<'a> Checker<'a> {
             return None;
         };
         let ti = self.resolve(sc, ObjKind::Table, table)?;
-        self.members[ti].field(name).map(|f| Res::Field { table: ti, id: f.id })
+        self.members[ti].field(name).map(|f| self.table_field(ti, f.id))
+    }
+
+    /// `Res::Field` for field `id` of table `ti`, or [`Self::moved_stub_field`] when `ti` is a Moved stub a name bound.
+    pub(crate) fn table_field(&self, ti: usize, id: u32) -> Res {
+        match self.ws.moved_table_of_dependency(ti) {
+            Some(live) => self.moved_stub_field(ti, live, id),
+            None => Res::Field { table: ti, id },
+        }
+    }
+
+    /// Field `id` of the Moved stub `stub` that a name resolved to: only a name that binds the stub finds it
+    /// (`Workspace::binds_moved_stub`; every other name finds the live table). At run time the Record is the live table
+    /// `live` (corpus PR 1939, MvMovedStubShapes.al StubOnlyAppNsRecord_InsertThenCount_LiveTableHoldsRows and
+    /// _GetRowOfLiveTable_Found, assumption `moved-table-stub-of-dependency`), so the field is the live field of the
+    /// same id. The cells measure a stub field and a live field with the same id, name and type, of class Normal, with no
+    /// InitValue, CalcFormula or TableRelation on the stub's field (MvXbNsStub.al fields 1 and 2). Any other field is
+    /// [`Res::MovedStubField`].
+    fn moved_stub_field(&self, stub: usize, live: usize, id: u32) -> Res {
+        let of = |t: usize| self.members[t].fields.iter().find(|f| f.id == id);
+        let served = match (of(stub), of(live)) {
+            (Some(s), Some(l)) => {
+                s.name.eq_ignore_ascii_case(&l.name)
+                    && s.ty == l.ty
+                    && s.class == FieldClass::Normal
+                    && l.class == FieldClass::Normal
+                    && s.init_value.is_none()
+                    && s.calc_formula.is_none()
+                    && !s.table_relation
+            }
+            _ => false,
+        };
+        if served {
+            Res::Field { table: live, id }
+        } else {
+            Res::MovedStubField { stub, id }
+        }
     }
 
     pub(crate) fn resolve(&self, sc: &Scope, kind: ObjKind, name: &str) -> Option<usize> {
@@ -208,7 +245,7 @@ impl<'a> Checker<'a> {
             }
         }
         // The variables of a report's `requestpage` section are the globals of its request page; only its triggers
-        // see them (corpus reports/request-page/ABRequestPageExt.al:63, a request page extension that
+        // see them (corpus:reportextension:"LT AB RP Report Ext", a request page extension that
         // declares the same names as its base report). A report-level variable of the same name stays.
         for v in obj.request_page_var_decls() {
             let ty = v.type_ref().map(|t| Ty::from_type_ref(&t)).unwrap_or(Ty::Unknown);
@@ -237,7 +274,7 @@ impl<'a> Checker<'a> {
             let n = sec.name().to_ascii_lowercase();
             if n == "textelement" || n == "textattribute" {
                 if let Some(name) = sec.args().first() {
-                    // TextType = BigText makes the element a BigText variable (corpus xmlports/shapes-properties/XmlPortBigText.al).
+                    // TextType = BigText makes the element a BigText variable (corpus:"LT XmlPort BigText").
                     let big = sec.properties().any(|p| {
                         p.name().eq_ignore_ascii_case("TextType")
                             && p.value_text().trim().eq_ignore_ascii_case("BigText")
@@ -359,7 +396,7 @@ impl<'a> Checker<'a> {
                     Ty::Object(ObjKind::XmlPort, o.name.as_str().into()),
                 );
                 // The request page of an xmlport that states a `SourceTable` gives the xmlport's triggers, procedures and
-                // request page a `Rec` of that table (xmlports/shapes-properties/YXmlPortProps.al:421-470, al-runner issue
+                // request page a `Rec` of that table (corpus:xmlport:"LT RS XP Rec", al-runner issue
                 // 5756). Without one there is no `Rec` (AL0118: must-not-compile cases 2111 and 2112).
                 if let Some(table) = request_page_source_table(&obj) {
                     rec = Some(Ty::Record {
@@ -369,12 +406,12 @@ impl<'a> Checker<'a> {
                 }
             }
             // A query's procedures call the query's own methods unqualified and name its columns
-            // and filters (queries/TestQueryDataItemTableFilterDatabaseConst.al: `SetSourceFilter` of
+            // and filters (corpus:"QDB Table Filter Tests": `SetSourceFilter` of
             // Base App's query 522 does `SetRange(Source_Type, ..)`).
             ObjKind::Query => {
                 rec = Some(Ty::Object(ObjKind::Query, o.name.as_str().into()));
                 rec_unqualified = true;
-                // `CurrQuery` is the running query in its triggers (queries/TestQueryOnBeforeOpenVariablesContracts.al:75-77).
+                // `CurrQuery` is the running query in its triggers (corpus:query:"Probe Query Open"/OnBeforeOpen).
                 globals.insert("currquery".into(), Ty::Object(ObjKind::Query, o.name.as_str().into()));
             }
             _ => {}
@@ -404,7 +441,7 @@ impl<'a> Checker<'a> {
                         base_vars.insert(name);
                     }
                     // The protected variables of the other extensions of the page that this extension's app sees (its own
-                    // app or a dependency): one variable, shared by both (testpage/UeProtectedVarTests.al
+                    // app or a dependency): one variable, shared by both (corpus:"LT UE Protected Var Tests"
                     // ProtectedVar_OfAnotherExtension_IsSharedAndAssignable, same app; al-runner issue 6159).
                     if o.kind == ObjKind::PageExtension {
                         for &s in self.ws.extensions_of(b) {
@@ -441,10 +478,10 @@ impl<'a> Checker<'a> {
                     }
                     // The protected variables of another extension of the same table in the same app or in an app this one
                     // depends on: one variable per record variable, shared by both (al-runner issue 6485; corpus writer Y20,
-                    // table-objects/extensions/Y20TableExtSiblingGlobals.al, measured on BC; a plain `var` does not compile,
+                    // corpus:"LT Y20 TableExt Sib Globals", measured on BC; a plain `var` does not compile,
                     // must-not-compile 2356). Across apps (al-runner issue 6983): corpus PR 1126 (branch
-                    // al-runtime-rs-staging-r6983), table-objects/extensions/ProtectedVarCrossApp.al
-                    // ProtVar_OtherAppExtensionVar_ReadAndWrite with xapp-b/R6983XbProtectedVars.al; an app that does not
+                    // al-runtime-rs-staging-r6983), corpus:"TBL ProtVar Cross App"
+                    // ProtVar_OtherAppExtensionVar_ReadAndWrite with corpus:tableextension:"TBL ProtVar XB Ext"; an app that does not
                     // depend on the declaring one does not see it (must-not-compile 2952, AL0118).
                     for &s in self.ws.extensions_of(b) {
                         let so = &self.ws.objects[s];
@@ -538,94 +575,11 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// AL0132 and AL0383 for a `SubPageLink` `const(...)` on an Enum field of the part's table that names a value the enum lacks:
-    /// qualified, `const("Enum"::Nope)`, is AL0132 (corpus must-not-compile 2276), bare, `const(Nope)`, is AL0383 (2277); both on
-    /// corpus branch al-runtime-rs-staging-uj 1dc037a8. Only an enum of the workspace that no extension adds to is judged, and only
-    /// a bare name that is no number.
-    fn al_sub_page_link_enum_values(&mut self, oi: usize, obj: &ast::Object) {
-        if self.ws.objects[oi].kind != ObjKind::Page || self.ws.is_dependency(oi) {
-            return;
-        }
-        let file = self.ws.objects[oi].file;
-        for sec in crate::pages::control_sections(obj) {
-            if !sec.name().eq_ignore_ascii_case("part") {
-                continue;
-            }
-            let Some(text) = sec
-                .properties()
-                .find(|p| p.name().eq_ignore_ascii_case("SubPageLink"))
-                .map(|p| p.value_text())
-            else {
-                continue;
-            };
-            let Some(part) = sec
-                .args()
-                .get(1)
-                .and_then(|n| self.resolve_quiet(file, ObjKind::Page, n))
-            else {
-                continue;
-            };
-            let Some(ti) = self
-                .source_table(part)
-                .and_then(|t| self.resolve_quiet(self.ws.objects[part].file, ObjKind::Table, &t))
-            else {
-                continue;
-            };
-            let Ok(entries) = crate::pages::parse_run_page_link_kinds(&text) else {
-                continue;
-            };
-            for (left, rhs, is_const) in entries {
-                let Some(field) = self.members[ti].field(&left) else {
-                    continue;
-                };
-                let Ty::Enum(field_enum) = &field.ty else { continue };
-                let field_name = field.name.clone();
-                let (enum_name, member, code) = match rhs {
-                    crate::pages::LinkRhs::EnumValue(e, m) => (e, m, "AL0132"),
-                    crate::pages::LinkRhs::Filter(m)
-                        if is_const
-                            && !m.is_empty()
-                            && m.chars().all(|c| c.is_alphanumeric() || c == '_')
-                            && !m.chars().all(|c| c.is_ascii_digit()) =>
-                    {
-                        (field_enum.to_string(), m, "AL0383")
-                    }
-                    _ => continue,
-                };
-                let Some(ei) = self.resolve_quiet(file, ObjKind::Enum, &enum_name) else {
-                    continue;
-                };
-                if self.ws.is_dependency(ei)
-                    || !self.ws.extensions_of(ei).is_empty()
-                    || self.members[ei]
-                        .enum_values
-                        .iter()
-                        .any(|(_, n)| n.eq_ignore_ascii_case(&member))
-                {
-                    continue;
-                }
-                let message = if code == "AL0132" {
-                    let shown = crate::alcodes::quoted_if_needed(&self.ws.objects[ei].name);
-                    format!("'{shown}' does not contain a definition for '{member}'")
-                } else {
-                    format!("The option value '{member}' is not defined on field '{field_name}'.")
-                };
-                self.diags.push(Diagnostic {
-                    file: self.ws.files[file].path.clone(),
-                    app: self.ws.files[file].app,
-                    offset: usize::from(sec.syntax().text_range().start()),
-                    code,
-                    message,
-                });
-            }
-        }
-    }
-
     pub(crate) fn check_object(&mut self, oi: usize) {
         let ctx = self.object_ctx(oi);
         let obj = self.ws.object_ast(oi);
         self.al_page_field_sources(oi, &obj);
-        self.al_sub_page_link_enum_values(oi, &obj);
+        self.al_option_value_places(oi, &obj);
         for r in ast::routines_in(obj.syntax()) {
             let offset = usize::from(r.syntax().text_range().start());
             if !self.all_routines && self.ws.routine_unreached(oi, offset) {
@@ -840,8 +794,8 @@ impl<'a> Checker<'a> {
         }
         if node.kind() == SyntaxKind::WithStmt {
             // `with Rec do Stmt`: the record's members come before every variable and procedure of the code around
-            // it (corpus events/binding-senders/WithStatementAmbiguous.al: a field wins over a global, a
-            // local, a procedure of the codeunit and a builtin method of the same name; WithStatementNested.al:
+            // it (corpus:"LT WithAmb": a field wins over a global, a
+            // local, a procedure of the codeunit and a builtin method of the same name; corpus:"LT WithN":
             // the inner statement's record first, then the outer's). The record expression itself is read in the
             // scope outside this statement.
             let mut kids = node.children();
@@ -899,6 +853,7 @@ impl<'a> Checker<'a> {
                 if plain && self.conv_assign(sc, lhs, target, rhs, source).is_none() {
                     self.al_enum_assignment(sc, rhs, target, source);
                     self.al_integer_text_assignment(sc, rhs, target, source);
+                    self.al_call_result_assignment(sc, rhs, target, source);
                     self.al_scalar_assignment(sc, rhs, target, source);
                     self.al_xmlport_separator_into_char(sc, rhs, target);
                     self.al_enum_decimal_assignment(sc, rhs, target, source);
@@ -906,9 +861,14 @@ impl<'a> Checker<'a> {
                     self.al_no_result_builtin_assignment(sc, rhs, target);
                     self.al_interface_assignment(sc, rhs, target, source);
                 }
+                if plain {
+                    self.al_interface_to_interface(sc, rhs, target, source);
+                    self.al_fold_overflow(sc, rhs, target);
+                }
                 if al_syntax::ast::significant_green_tokens(node).any(|t| t.kind == SyntaxKind::PlusAssign) {
                     self.conv_compound_add(sc, lhs, target, rhs, source);
                 }
+                self.al_compound_joker(sc, node, lhs, target, rhs);
                 // `X := Target.Missing()` and `X += Target.Missing()`: the type of the target (ADR-051 decision 3).
                 let (target, rhs) = (target.clone(), rhs.clone());
                 self.tdd_settle(sc, &rhs, &target);
@@ -923,6 +883,7 @@ impl<'a> Checker<'a> {
             for child in node.children() {
                 if is_expr(child.kind()) {
                     self.ty(sc, &child);
+                    self.al_return_unused(sc, &child);
                     self.tdd_settle_statement(sc, &child);
                 } else {
                     self.walk(sc, &child);

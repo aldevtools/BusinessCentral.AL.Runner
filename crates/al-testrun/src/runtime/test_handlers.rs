@@ -3,12 +3,12 @@
 //! first, then those of its `TestHandlers` property.
 //!
 //! Pins (corpus al-language-testlibraries/test-framework/data-driven-tests-and-handlers/, all observed on BC 29):
-//! * BiTestHandlerDefault.al:15-16: OnBeforeTestCodeunitRun, OnRun, then per procedure OnBeforeTestProcedureRun, per case of a
+//! * the file header of corpus:"LT BI DD Only": OnBeforeTestCodeunitRun, OnRun, then per procedure OnBeforeTestProcedureRun, per case of a
 //!   data-driven procedure OnBeforeTestCaseRun, the body and OnAfterTestCaseRun, then OnAfterTestProcedureRun.
-//! * BiTestHandlerDefault.al:17: default handlers run before the TestHandlers handlers in every callback, After callbacks too.
-//! * BiTestHandlerDefault.al:18-19: one instance of a handler codeunit for the run of one test codeunit.
-//! * BiTestHandlerDefault.al:20, :287: what a handler sets in OnBeforeTestProcedureRun is visible to the body.
-//! * BiTestHandler.al:7-8, :124-125: `Skip` in OnBeforeTestProcedureRun skips the body and OnAfterTestProcedureRun.
+//! * the file header of corpus:"LT BI DD Only": default handlers run before the TestHandlers handlers in every callback, After callbacks too.
+//! * the file header of corpus:"LT BI DD Only": one instance of a handler codeunit for the run of one test codeunit.
+//! * the file header of corpus:"LT BI DD Only", corpus:"LT BI DD Only"/Rows2: what a handler sets in OnBeforeTestProcedureRun is visible to the body.
+//! * the file header of corpus:"LT BI TF Tests", corpus:"LT BI TF Tests"/BiTf_D_Observe: `Skip` in OnBeforeTestProcedureRun skips the body and OnAfterTestProcedureRun.
 //! * BiTestHandlerBehavior.al:204-219, :353-380, :382-420, :443-465: an error raised in OnBeforeTestCodeunitRun,
 //!   OnBeforeTestProcedureRun or OnAfterTestProcedureRun of a TestHandlers handler does not change the test's result and the
 //!   next handler still runs; `Skip` in OnBeforeTestCodeunitRun or OnAfterTestProcedureRun has no effect; a second handler
@@ -107,7 +107,7 @@ pub(crate) fn blocked(lowered: &Lowered, handlers: &[(usize, bool)]) -> Option<S
 }
 
 impl Handlers {
-    /// One instance per handler for the run of test codeunit `object` (BiTestHandlerDefault.al:18-19).
+    /// One instance per handler for the run of test codeunit `object` (the file header of corpus:"LT BI DD Only").
     pub(crate) fn start(
         session: &mut Session,
         lowered: &Lowered,
@@ -151,7 +151,7 @@ impl Handlers {
         Ok(th)
     }
 
-    /// OnAfterTestCodeunitRun, after the last test, where no test of the codeunit sees it (BiTestHandler.al:11-12): its
+    /// OnAfterTestCodeunitRun, after the last test, where no test of the codeunit sees it (the file header of corpus:"LT BI TF Tests"): its
     /// result changes no row.
     /// `Err(reason)`: the callback raised an error, skipped or wrote to the database, which is not pinned; the caller
     /// reports the passing tests as not run.
@@ -221,7 +221,7 @@ impl Handlers {
                         codeunit_name: self.codeunit_name.clone(),
                         procedure: procedure.to_string(),
                         case: case.to_string(),
-                        // BiTestHandlerSuccess.al:116: Success() is false in every Before callback.
+                        // corpus:"LT BI HS Pass"/BiTs_Z_Rows: Success() is false in every Before callback.
                         success: success.unwrap_or(false),
                         success_assumed: success.is_none() && h.default,
                         skip: None,
@@ -293,7 +293,7 @@ impl Handlers {
                     _ if h.default => {
                         return Err(format!("Skip in {} of a default test handler (not pinned)", cb.name()));
                     }
-                    // BiTestHandler.al:55-56, :124; BiTestHandlerBehavior.al:212-214, :418 (the next handler still runs).
+                    // corpus:"LT BI TF Handler"/OnBeforeTestProcedureRun, corpus:"LT BI TF Tests"/BiTf_D_Observe; BiTestHandlerBehavior.al:212-214, :418 (the next handler still runs).
                     Callback::BeforeProcedure => skipped = skipped.or(Some(reason)),
                     // BiTestHandlerBehavior.al:216-218, :463: no effect.
                     Callback::BeforeCodeunit | Callback::AfterProcedure => {}
@@ -305,7 +305,7 @@ impl Handlers {
     }
 }
 
-/// The result of a procedure a handler skipped. BC reports it as skipped (BiTestHandler.al:124, the JUnit file of the
+/// The result of a procedure a handler skipped. BC reports it as skipped (corpus:"LT BI TF Tests"/BiTf_D_Observe, the JUnit file of the
 /// corpus CI); the runner has no skipped result and reports it as not run, with the reason.
 fn skipped_reason(reason: &str) -> String {
     format!(
@@ -323,10 +323,12 @@ pub(crate) fn refusal(lowered: &Lowered, object: usize) -> Option<String> {
 
 type Called = Result<(Value, Vec<Value>), Signal>;
 
-/// Runs `body` of `procedure` between the callbacks of `handlers` (BiTestHandlerDefault.al:15-16). `case` is the case
+/// Runs `body` of `procedure` between the callbacks of `handlers` (the file header of corpus:"LT BI DD Only"). `case` is the case
 /// identifier of a data-driven procedure's case, whether it is the first and whether it is the last case. `all_ok` carries whether every case
 /// of a data-driven procedure so far succeeded, for its OnAfterTestProcedureRun. A refused callback refuses the test; a
-/// skipped procedure is a refusal that says so ([`skipped_reason`]).
+/// skipped procedure is a refusal that says so ([`skipped_reason`]). After a body the runner stopped (the time limit, a
+/// cancel, a memory halt) the After callbacks run to their end, as the runner's own steps after a test do (`Steps::after`
+/// clears the stop first; al-runner issue 9941); the test keeps its stopped row.
 pub(crate) fn around(
     session: &mut Session,
     lowered: &Lowered,
@@ -352,6 +354,7 @@ pub(crate) fn around(
             }
             let result = body(session);
             let ok = result.is_ok();
+            session.clear_stop();
             if let Err(why) = handlers.call(session, lowered, Callback::AfterProcedure, name, "", Some(ok)) {
                 return refuse(why);
             }
@@ -372,6 +375,7 @@ pub(crate) fn around(
             let result = body(session);
             let ok = result.is_ok();
             *all_ok &= ok;
+            session.clear_stop();
             if let Err(why) = handlers.call(session, lowered, Callback::AfterCase, procedure, id, Some(ok)) {
                 return refuse(why);
             }

@@ -3,28 +3,10 @@
 //! `--max-memory`). A binary of its own: it counts every allocation of the process with its own global allocator.
 
 use al_testrun::profiling::{AppRef, CodeunitProfile, Collected, Mode, Node, Options, Thread, write};
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+#[path = "support/counting_alloc.rs"]
+mod counting_alloc;
+
 use std::time::Duration;
-
-struct Counting;
-static NOW: AtomicUsize = AtomicUsize::new(0);
-static PEAK: AtomicUsize = AtomicUsize::new(0);
-
-unsafe impl GlobalAlloc for Counting {
-    unsafe fn alloc(&self, l: Layout) -> *mut u8 {
-        let n = NOW.fetch_add(l.size(), Relaxed) + l.size();
-        PEAK.fetch_max(n, Relaxed);
-        unsafe { System.alloc(l) }
-    }
-    unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
-        NOW.fetch_sub(l.size(), Relaxed);
-        unsafe { System.dealloc(p, l) }
-    }
-}
-
-#[global_allocator]
-static A: Counting = Counting;
 
 /// A codeunit profile of `n` nodes: a root, then a chain of routines, each with statements.
 fn profile(codeunit: u32, n: usize, mode: Mode) -> CodeunitProfile {
@@ -88,10 +70,7 @@ fn a_merged_profile_is_written_without_a_copy_of_it_in_memory() {
         let dir = std::env::temp_dir().join(format!("al-profile-mem-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("run.alcpuprofile");
-        let held = NOW.load(Relaxed);
-        PEAK.store(held, Relaxed);
-        write::write(&path, &c, &|_| None, &|| false).unwrap();
-        let extra = PEAK.load(Relaxed) - held;
+        let (_, extra) = counting_alloc::peak_during(|| write::write(&path, &c, &|_| None, &|| false).unwrap());
         let size = std::fs::metadata(&path).unwrap().len() as usize;
         let text = std::fs::read_to_string(&path).unwrap();
         let v: serde_json::Value = serde_json::from_str(&text).unwrap();

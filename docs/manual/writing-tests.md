@@ -74,6 +74,12 @@ Install code runs more than once only in the second case. `--timings` then print
 one `install baseline: install order: ...` line that names the apps and says how
 many orders ran. Add the dependency to `app.json` to give two apps a fixed order.
 
+Without an install baseline, the install code of your own apps runs once and every
+test codeunit starts from what it left. When it runs more than once, `--timings`
+prints `install code: ran N times for the test codeunits; first reason noted that its
+run cannot be shared: ...`, for example a session field the install code left
+changed, as in ``it left `encrypted` not as a new session holds it``.
+
 ## A test codeunit
 
 ```al
@@ -145,7 +151,8 @@ al-runner test ./MyApp ./MyApp.Test --exclude-test Slow
 - `--exclude-test-exact NAME`: leaves out the test whose method name or `Codeunit<ID>.<Method>` is exactly NAME (any case). It wins over every selecting option.
 
 `--filter` and `--test-exact` together select only the tests both match. All of them can be repeated. A selected test's codeunit runs whole, because the
-tests of a codeunit share state. Only the selected tests are reported, and only
+tests of a codeunit share state. A test that `--exclude-test` or `--exclude-test-exact` leaves out does not run at
+all: it takes no time, and what it would change does not reach the later tests. Only the selected tests are reported, and only
 the selected codeunits are compiled. If the selection matches no test, the run
 exits with 6.
 
@@ -297,7 +304,10 @@ package` only on `w1`). One bad cell stops the run with exit 2.
 
 By default a run has one company, the session company. The install code of your
 apps runs once, in that company. This matches a database with one company. A test
-that looks for other companies sees only that one.
+that could list other companies is not run, with the reason: `FindSet`, `Find*`,
+`Next`, `IsEmpty` and `CalcSums` on the Company table. `Get(CompanyName())`, a
+filter on one known company name and `Count` are answered. To make the list reads
+run, pass `--companies` with the session company's name.
 
 Many apps support customers with several companies. To test that, name the
 companies:
@@ -453,7 +463,8 @@ callbacks.
 
 `TestHandlerContext.Skip` in `OnBeforeTestProcedureRun` skips the test: its body and
 `OnAfterTestProcedureRun` do not run. BC reports such a test as skipped; the runner reports
-it as not run, with the skip reason, until it has a skipped result (ADR-059).
+it as not run, with the skip reason (ADR-059, note of 2026-12-01: the skipped result exists for a test the test runner
+codeunit skips, and is not used for a handler skip yet).
 
 These cases are not run yet, because BC's behavior is not measured: an error or `Skip` in a
 default handler, an error or `Skip` in the case callbacks, a callback that writes to the

@@ -1,15 +1,15 @@
 //! A part without a repeater (a CardPart) that shows no row while its host stands on a new row nobody stored yet.
 //!
-//! BC runs the part's OnAfterGetCurrRecord on the blank record, after the host's own (testpage/parts/HiddenPartOutsideChain.al:319
+//! BC runs the part's OnAfterGetCurrRecord on the blank record, after the host's own (corpus:"LT HO Outside Chain"/Chain_FbHidden_OpenNewTypeKey
 //! Chain_FbHidden_OpenNewTypeKey `new` `host-open | fb-open() | host-row() | fb-row()`, the same for the shown part and on a page
-//! without a Provider link, :333, :347, :361; testpage/parts/HiddenPartExtensionVariable.al:430 `host-agcr() ext-agcr() fb-agcr()`;
+//! without a Provider link, corpus:"LT HO Outside Chain"/Chain_FbShown_OpenNewTypeKey, corpus:"LT HO Outside Chain"/Plain_FbHidden_OpenNewTypeKey, corpus:"LT HO Outside Chain"/Plain_FbShown_OpenNewTypeKey; corpus:"TP HX Hidden Ext Part"/Hidden_OpenNew_TypeKeyAndName_Close `host-agcr() ext-agcr() fb-agcr()`;
 //! pages/parts/HeldSenderPartAccess.al:750 HS07 `sub.curr;f4.curr(0)`). It runs no OnAfterGetRecord. Whether it runs OnNewRecord
 //! is not measured there: a part that declares it or has a subscriber of its event is refused. Pinned for a top-level Card or
 //! Document host; a hidden part on another host, or with a repeater, is refused as the new row opens
 //! (`refuse_unpinned_hidden_part_on_new_host`).
 //!
 //! A part without a repeater that shows no row of a new, unsaved host row runs OnAfterGetCurrRecord
-//! on the blank record (testpage/parts/HiddenPartOutsideChain.al, hidden or shown). A hidden part
+//! on the blank record (corpus:"LT HO Outside Chain", hidden or shown). A hidden part
 //! with a repeater or on another host is refused as a new row opens
 //! (`refuse_unpinned_hidden_part_on_new_host`). Entry points: `card_part_of_new_host`,
 //! `card_part_blank_on_new_host` (by `page_first_row_from`; also for the CardPart FactBox of a List
@@ -69,8 +69,8 @@ impl Session {
     }
 
     /// The blank record of such a part: Rec is blank, and its OnAfterGetCurrRecord and that event's subscribers run once
-    /// (HiddenPartOutsideChain.al:320 `keyed` `fb-row()` after the key typed, a blank record again). The CardPart FactBox of a
-    /// List host takes it too inside the steps `list_factbox_new_line.rs` admits (pages/parts/ListHostFactBoxNewLine.al:162, :181).
+    /// (corpus:"LT HO Outside Chain"/Chain_FbHidden_OpenNewTypeKey#'keyed' `keyed` `fb-row()` after the key typed, a blank record again). The CardPart FactBox of a
+    /// List host takes it too inside the steps `list_factbox_new_line.rs` admits (corpus:"LT FB Tests"/ListHostFactBox_EmptyView_PartRunsOnAfterGetCurrRecordOnTheBlankLine, corpus:"LT FB Tests"/ListHostFactBox_RowBefore_New_PartKeepsTheRowUntilTheNextSetValue).
     pub(super) fn card_part_blank_on_new_host(&mut self, st: &St) -> Result<(), Signal> {
         let object = st.borrow().object as usize;
         if self.declares_or_ext_declares(st, "onnewrecord")
@@ -92,8 +92,8 @@ impl Session {
     /// A new row on a page without a Provider link, with a part a Visible expression hid that declares OnAfterGetCurrRecord,
     /// with a repeater, without a SubPageLink or on a host other than a top-level Card or Document page: what BC runs for it is not measured (a hidden
     /// ListPart reads its blank line fewer times than its shown twin inside a Provider chain, testpage/parts/
-    /// ProviderLinkedPartsMatrix.al:1225 against :1244). Refused before the parts open. With a Provider link the hidden parts read
-    /// as ProviderLinkedPartsMatrix.al pins.
+    /// corpus:"LT PV Provider Matrix"/Provider_BothVisible_OpenNewSetKeyClose against corpus:"LT PV Provider Matrix"/Provider_BothHidden_OpenNewSetKeyClose). Refused before the parts open. With a Provider link the hidden parts read
+    /// as corpus:"LT PV Provider Matrix" pins.
     pub(super) fn refuse_unpinned_hidden_part_on_new_host(
         &self,
         st: &St,

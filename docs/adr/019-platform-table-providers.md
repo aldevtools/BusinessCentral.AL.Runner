@@ -76,14 +76,14 @@ Each is also a line in `docs/owner-review.md`.
    answer for any other id between 1 and 65535 is refused; an id above that is no language (999999 is pinned).
 5. **A `Get` whose result is used, in a dependency app's code, on a table the install baseline could not seed is
    refused** like the raising form (`records.rs` `fail` checks `Engine::unseeded` before the quiet `false`).
-   With the platform tables loaded, `install-upgrade/TestRetenPolAllowedTables_Tests.al` ran one step further and failed,
+   With the platform tables loaded, `corpus:"Test Reten Pol Allowed Tables"` ran one step further and failed,
    because the retention policy list is filled by Base Application's install code.
 6. **Provider reads and snapshots.** A provider holds the engine weakly and a captured baseline holds no provider
    (`MemStore::detached`), so the engine stays unshared after the baseline and `Engine::unseeded` can be set.
 7. **Page Metadata:** a page type outside the thirteen the column names and PromptDialog (20) is poisoned; a page
    with no source table reports every source-object flag false (AL Runner measured this on BC); a
    `SourceTableView` is formatted only for the single `where(field = const(value))` form, with an option or enum
-   member as its ordinal (`Status = const(Active)` is `CONST(2)`, TestPageMetadataSourceObject.al:61-80).
+   member as its ordinal (`Status = const(Active)` is `CONST(2)`, corpus:"Test Page Metadata Src Object"/Record_PageMetadata_FivePropertyPage_ReportsEachDeclaredValue, corpus:"Test Page Metadata Src Object"/Record_PageMetadata_FlagsPage_ReportsThreeDeclaredSourceObjectFlags).
 8. **Page Control Field:** how a declared `Visible`, `Enabled` or `Editable` is spelled is lower case
    (`false`); only the undeclared defaults are pinned (`true`, `true`, `True`).
 9. **Date: "Period Invariant Name" equals "Period Name"**, because the culture is en-US and the declaration calls it
@@ -91,7 +91,7 @@ Each is also a line in `docs/owner-review.md`.
 10. **All Profile is a stored table.** A session seeds one row per `profile` object of every loaded app (Scope
     Tenant, the app's id), and two native rules guard those rows (`platform/profiles.rs`): they cannot be deleted
     or renamed away, with the texts the corpus pins. Options: a virtual table over the profile objects (rejected:
-    AL inserts, renames and deletes tenant rows, `profiles/TestAllProfileTable.al`).
+    AL inserts, renames and deletes tenant rows, `corpus:"Test All Profile Table"`).
 11. **Report Layout List, Report Metadata and Report Data Items** come from the program. The scanner now keeps
     the layouts of a report's `rendering` section (also for shells), the IR keeps `RequestFilterFields`. "Data
     Item ID" is the item's position times ten: the corpus only needs the ids of two items to differ. An
@@ -119,7 +119,7 @@ Each is also a line in `docs/owner-review.md`.
     unfiltered `DeleteAll` empties that table (`platform/coverage.rs`). A recording engine would replace this.
 18. **A platform table nothing provides is still a table (round 3).** It lowers and its shape is the declaration. A
     temporary record of it is an ordinary temporary table, as the corpus pins for Field, Date and Aggregate
-    Permission Set (record/TestTemporaryVirtualTableRecord.al); a variable that is declared and never read does
+    Permission Set (corpus:"Test Temporary Virtual Tbl Rec"); a variable that is declared and never read does
     not stop the code that holds it; a read or write of its persistent rows is refused at run time with
     `platform table 'X' (id) has no provider` (`Virtual::Unprovided`, `Providers::new`). Before, the first mention
     of such a table in a codeunit refused every test that reached the codeunit (about 1,900 tests on Microsoft's buckets).

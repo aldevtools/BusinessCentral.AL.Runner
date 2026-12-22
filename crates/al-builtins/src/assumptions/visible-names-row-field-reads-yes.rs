@@ -5,7 +5,7 @@ VisibleNamesRowFieldReadsYes => {
     probe: "Corpus PR 1504: tests/al-language/pages/controls/VisibleExpressionSource.al, three Card pages: an expression source with `Visible = Rec.Amount > 0`; expression, page variable and constant sources whose Visible names a field (both read Yes, behind the version guard of the newest major); field sources and Visibles that name no field, which read the value at open; and, behind the guard of the older majors, the error's text and code for OpenEdit, OpenView and OpenNew, the field it names when several controls qualify, and its order against OnOpenPage and OnAfterGetRecord; and, for the review of PR 8667, four more Cards (the named field bound by another control, a field-bound control first, the primary key, an `and` with one field bound) and the routes OpenView, OpenNew, a Trap of Page.Run and a ModalPageHandler, on every major; and, as a follow-up, the modal routes with a field argument, through the table's lookup page and with the return value used, and each modal shape with no handler (Unhandled UI first).",
     awaiting: Awaiting {
         issues: &[8660],
-        files: &["tests/al-language/pages/controls/VisibleExpressionSource.al"],
+        cases: &[r#"corpus-pr1504:"PGC Visible Source Tests""#],
         since: "2026-11-22",
     },
 }

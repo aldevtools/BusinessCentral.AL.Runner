@@ -180,6 +180,17 @@ jobs:
           Report problems, especially wrong results, as GitHub issues.
           NOTES
           sed -i 's/^          //' notes.md
+          # Known regressions: docs/known-regressions.md at the tag, when it lists any group ("- " lines), goes after the fixed text.
+          # This job has no checkout, so the file comes from the API.
+          if gh api -H 'Accept: application/vnd.github.raw' "repos/$GH_REPO/contents/docs/known-regressions.md?ref=$GITHUB_REF_NAME" > known.md 2>/dev/null \
+             && grep -q '^- ' known.md; then
+            { printf '\n## Known regressions in this release\n\n'; sed '/^# /d' known.md; } >> notes.md
+          fi
+          # Unreleased notes: docs/unreleased-notes.md at the tag, when it lists any item ("- " lines), goes after the known regressions, from its first "## " heading on.
+          if gh api -H 'Accept: application/vnd.github.raw' "repos/$GH_REPO/contents/docs/unreleased-notes.md?ref=$GITHUB_REF_NAME" > unreleased.md 2>/dev/null \
+             && grep -q '^- ' unreleased.md; then
+            { printf '\n'; sed -n '/^## /,$p' unreleased.md; } >> notes.md
+          fi
           # A normal release, marked latest. The commit list follows the fixed text (--generate-notes).
           gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --latest --generate-notes \
             --title "al-runner $VERSION" --notes-file notes.md

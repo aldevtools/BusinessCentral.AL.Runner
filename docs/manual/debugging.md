@@ -55,7 +55,11 @@ success with no filters. `disconnect` and `terminate` end the session. Every oth
   `the app did not compile`, `no executable AL statement on this line in this file`,
   `the selected tests do not reach this statement` (see dependencies below) or `no source file for this app`.
 - A new `setBreakpoints` for a file replaces that file's breakpoints. The old `lines` field works too.
-- No conditions, hit counts or log points (as v2).
+- No conditions, hit counts or log points (as v2). `initialize` answers `supportsConditionalBreakpoints`,
+  `supportsHitConditionalBreakpoints` and `supportsLogPoints` false, and a breakpoint that carries a non-empty
+  `condition`, `hitCondition` or `logMessage` comes back `verified: false` with the message
+  `conditional breakpoints are not supported yet`, `hit counts are not supported yet` or
+  `log points are not supported yet`; it does not stop (al-runner issue 10246).
 
 ### Breakpoints in dependencies
 
@@ -88,8 +92,9 @@ Microsoft's install code (the install baseline) is not debugged.
 - One stack frame per AL routine on the call stack, named `Object.Routine`, with its file, line and column.
   A frame with no source file has no `source` and line 0.
 - One scope, `Locals`, with the named local variables and parameters of the frame (as v2).
-- Values are written as in v2: a number bare, a text in JSON quotes, a record as its primary key. A value of a
-  type that is not rendered yet shows `<not rendered: KIND>`; it is never guessed.
+- Values are written as in v2: a number bare, a text in JSON quotes, a record as its primary key, an Option
+  or Enum as the name of its value in JSON quotes (not the caption). A value of a type that is not rendered yet
+  shows `<not rendered: KIND>`; it is never guessed.
 - No globals scope and no expandable records (as v2).
 
 ## What does not change

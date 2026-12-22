@@ -1,0 +1,4 @@
+{ "id": "99800000-0000-4000-8000-000000059901", "name": "Neighbor 9980-db-event-setup-reads-own", "publisher": "Neighbor 9980", "version": "1.0.0.0",
+  "platform": "27.0.0.0", "runtime": "16.0",
+  "idRanges": [ { "from": 59900, "to": 59949 } ],
+  "dependencies": [] }

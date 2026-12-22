@@ -15,8 +15,10 @@
 //! number by first sight, its globals once; an array and a List element by element with runs of equal elements once (a
 //! List with its change count); a Dictionary entry by entry as stored; a Record and a RecordRef by one rule (`record`):
 //! a temporary table by its number by first sight (its rows once), a real one by its id, and everything the variable
-//! carries (view, position, buffer, marks, load state, company, its table globals' instances; its own read as whether
-//! its counts are current); a FieldRef and a KeyRef by their record buffer and index; a RecordRef not open or closed as
+//! carries (view, position, buffer, marks, load state, company, its table globals' instances; every stamp of a session
+//! counter it holds, its own read, row origin, held version and probed source, as its relation to the same counter now,
+//! never as the number, which counts what the session did before: the runtime reads such a stamp only against that
+//! counter, runner issue 10224); a FieldRef and a KeyRef by their record buffer and index; a RecordRef not open or closed as
 //! that; JSON and XML nodes by their tree (a node reached from a variable with the node it hangs in); HTTP messages,
 //! content and headers, ErrorInfo, FilterPageBuilder and a query by their state with the values and handles they hold
 //! by these rules; text, TextBuilder, Version, Notification, ModuleInfo and the other plain library states by value;
@@ -44,6 +46,23 @@ pub(crate) fn content(x: &dyn std::fmt::Debug) -> String {
     format!("{x:?}")
 }
 
+/// The record state the state comparisons compare: a clone without what is not the record's content, the temporary
+/// table's id (`temp_tables` numbers it), the record methods the variable ran (al-builtins `MethodTrail`) and the source of
+/// its row (`RowSource`, the runtime's own bookkeeping for the hand-on of a Validate, not AL-visible state).
+pub(crate) fn compared(r: &RecordState) -> RecordState {
+    let mut view = r.clone();
+    view.temp_id = None;
+    view.methods = Default::default();
+    view.row_source = Default::default();
+    view
+}
+
+/// How far session counter `now` moved since a stamp took it as `then` (negative: the stamp is of a later value, which
+/// no reader expects, written as it is).
+fn since(now: u64, then: u64) -> i128 {
+    i128::from(now) - i128::from(then)
+}
+
 /// The renderer of one [`Session::state_lines`] call: what it numbered, and the lines it wrote for them.
 pub(crate) struct Render<'a> {
     session: &'a Session,
@@ -56,6 +75,9 @@ pub(crate) struct Render<'a> {
     handles: Vec<usize>,
     /// What a numbered table, instance or handle holds, one line each, written once.
     pub(crate) lines: Vec<String>,
+    /// Per temporary table seen (by number) and stored SystemRowVersion of a row in it, the row's place in the table
+    /// (`version_of`).
+    rows_by_version: std::collections::HashMap<(usize, i64), usize>,
 }
 
 impl<'a> Render<'a> {
@@ -66,6 +88,7 @@ impl<'a> Render<'a> {
             instances: Vec::new(),
             handles: Vec::new(),
             lines: Vec::new(),
+            rows_by_version: Default::default(),
         }
     }
 
@@ -83,7 +106,7 @@ impl<'a> Render<'a> {
                 s.library(kind, cell, depth)
             }),
             Value::Query(q) => self.shared(Rc::as_ptr(q) as usize, Rc::strong_count(q), |s| s.query(q, depth)),
-            Value::TextConst(..) => Ok(content(v)),
+            Value::TextConst(..) | Value::CaptionedOption(_) => Ok(content(v)),
             Value::TestPage(_) => Err("TestPage (a page the test client drives: it lives in its own session)".into()),
             Value::TestControl(_) => Err("TestControl (a control of a page the test client drives)".into()),
             Value::SqlCount(_) => Err("SQL counter value (its number counts the reads of its own session)".into()),
@@ -294,8 +317,13 @@ impl<'a> Render<'a> {
         if depth > DEEPEST {
             return Err(format!("Record: nested more than {DEEPEST} deep"));
         }
+        let mut temp = None;
         let table = match (&r.temp_id, r.temporary) {
-            (Some(t), true) if !t.rows_unmeasured() => format!("temp table {}", self.temp_table(t.id())),
+            (Some(t), true) if !t.rows_unmeasured() => {
+                let n = self.temp_table(t.id());
+                temp = Some(n);
+                format!("temp table {n}")
+            }
             (Some(_), true) => return Err("temporary Record whose rows are not measured".into()),
             (None, false) => format!(
                 "table {}",
@@ -303,15 +331,21 @@ impl<'a> Render<'a> {
             ),
             _ => return Err("Record whose temporary flag and table disagree".into()),
         };
-        // A clone leaves out what is not the record's content (the temporary table's id, which `temp_tables` numbers)
-        // and what a clone does not copy (the table globals, rendered below, the own read and the probed source).
-        let mut view = r.clone();
-        view.temp_id = None;
+        // The view leaves out what a clone does not copy (the table globals, rendered below, the own read and the probed
+        // source) and the stamps of the session's counters, written below as their relation to the counters now.
+        let mut view = compared(&r);
+        view.row_origin = None;
+        view.version_entry = Default::default();
+        // The IsDirty base is the record's own; a clone blanks it (`DirtyBase`'s `Clone`).
+        view.is_dirty_base = r.is_dirty_base.copy();
+        let origin = r.row_origin.as_ref().map(|o| self.origin(o, temp));
         let mut text = format!(
-            "{table}: {} own read {} probed {}",
+            "{table}: {} origin version {} held version {} own read {} probed {}",
             content(&view),
-            self.own_read(&r),
-            content(&r.probed_source)
+            origin.unwrap_or_else(|| "none".into()),
+            self.held_version(&r, temp),
+            self.own_read(&r, temp),
+            crate::blob_transfer::probed_reading(&r, self.session.commits)
         );
         for (what, set) in [
             ("globals", r.globals.instances()),
@@ -333,7 +367,7 @@ impl<'a> Render<'a> {
     /// A record's own Insert and Get (`RecordState::own_read`). Its counts are of the session and the record's store, and
     /// al-vm `assigned_audit.rs` reads them only as equal to the counts at a later write: written as whether they equal
     /// the counts now (the counts only grow), not as numbers, which count from what the session and the store did before.
-    fn own_read(&self, r: &RecordState) -> String {
+    fn own_read(&self, r: &RecordState, temp: Option<usize>) -> String {
         let Some(m) = &r.own_read.0 else {
             return "none".into();
         };
@@ -342,8 +376,119 @@ impl<'a> Render<'a> {
             None => self.session.store.change_counter(),
         };
         let current = m.commits == self.session.commits && m.store_changes == store;
-        let facts = (m.got, m.cleared, &m.system_id, m.version, current);
+        let version = m.version.map(|v| self.version_of(temp, v));
+        let facts = (m.got, m.cleared, &m.system_id, version, current);
         format!("(got, cleared, SystemId, version, current) {}", content(&facts))
+    }
+
+    /// Where a buffer's row version came from (`RecordState::row_origin`): its version by `version_of`, the commit count
+    /// then as the Commits since (the stale-buffer rules read it only as equal to the count now or one less,
+    /// `stale_buffer_origin.rs`, `locking_read_cells.rs`), the write log position by `log_mark`, the rest as it is.
+    fn origin(&self, o: &al_builtins::value::RowOrigin, temp: Option<usize>) -> String {
+        let al_builtins::value::RowOrigin {
+            own_write,
+            version,
+            commits,
+            read_in_write_tx,
+            lock_only,
+            own_modified,
+            from_find,
+            read_by,
+            read_at,
+        } = *o;
+        let facts = (
+            own_write,
+            since(self.session.commits, commits),
+            read_in_write_tx,
+            lock_only,
+            own_modified,
+            from_find,
+            read_by,
+            read_at.map(|m| self.log_mark(m)),
+        );
+        format!("{} {}", self.version_of(temp, version), content(&facts))
+    }
+
+    /// A position in the open transaction's write log (`WriteLogMark`): the runtime reads it only through
+    /// `TxState::writes_since`, as no position once a transaction ended since, else the writes after it. Written as that:
+    /// "ended", "nothing since" when no write followed, else the position and the log's length (the writes after it are
+    /// the open transaction's, not the record's).
+    fn log_mark(&self, m: al_builtins::value::WriteLogMark) -> String {
+        let (ended, len) = m.parts();
+        let tx = &self.session.tx;
+        match (ended == tx.ended, len == tx.open.writes.len()) {
+            (false, _) => "ended".into(),
+            (true, true) => "nothing since".into(),
+            (true, false) => format!("at {len} of {} ended {ended}", tx.open.writes.len()),
+        }
+    }
+
+    /// The row version a buffer holds for the failed-Insert Modify and the xRec of a nested Validate
+    /// (`RecordState::version_entry`, read by `version_entry.rs` and `nested_validate.rs`). Every counter the source
+    /// stamped is read only against the same counter now (equal, one more, a difference of two such stamps): written as
+    /// the distance to the counter now. The write log position is read only while no Commit and no rollback ran since:
+    /// "ended" after one, else "nothing since" or the position and the log's length.
+    fn held_version(&self, r: &RecordState, temp: Option<usize>) -> String {
+        let Some(h) = &r.version_entry.0 else {
+            return "none".into();
+        };
+        let al_builtins::value::HeldVersion {
+            source,
+            via,
+            failed_inserts,
+            failed_insert_hook,
+            failed_insert_before_copy,
+            deleted,
+            fields_replaced,
+            carried_from,
+        } = h;
+        let al_builtins::value::VersionSource {
+            version,
+            key,
+            how,
+            table_written,
+            company,
+            tests,
+            commits,
+            rollbacks,
+            writes,
+            log,
+        } = &**source;
+        let s = self.session;
+        let counts = &s.tx.write_counts;
+        let [all, unmeasured, of_table] = counts.now(r.table, company);
+        let open = s.tx.open.writes.len();
+        let log = match (s.commits == *commits && s.rollbacks == *rollbacks, *log == open) {
+            (false, _) => "ended".to_string(),
+            (true, true) => "nothing since".to_string(),
+            (true, false) => format!("at {log} of {open} commits {commits} rollbacks {rollbacks}"),
+        };
+        let stamped = (
+            since(u64::from(s.pages.test_methods_started), u64::from(*tests)),
+            since(s.commits, *commits),
+            since(s.rollbacks, *rollbacks),
+            [
+                since(all, writes[0]),
+                since(unmeasured, writes[1]),
+                since(of_table, writes[2]),
+                since(counts.at_commit, writes[0]),
+            ],
+            log,
+        );
+        let held = (
+            via,
+            failed_inserts,
+            failed_insert_hook,
+            failed_insert_before_copy,
+            deleted,
+            fields_replaced,
+            carried_from,
+        );
+        format!(
+            "{} {}",
+            self.version_of(temp, *version),
+            content(&((key, how, table_written, company), stamped, held)),
+        )
     }
 
     /// The number of temporary table `id`; on first sight its rows are written (`MemStore::export_current`).
@@ -354,8 +499,14 @@ impl<'a> Render<'a> {
         self.temp_tables.push(id);
         let n = self.temp_tables.len() - 1;
         let rows = self.session.temps.get(&id).map(|s| s.export_current());
+        let mut k = 0;
         for t in rows.unwrap_or_default() {
+            let pos = self.row_version_pos(t.object);
             for (_, row) in &t.rows {
+                if let Some(Value::BigInteger(v)) = pos.and_then(|p| row.get(p)) {
+                    self.rows_by_version.insert((n, *v), k);
+                }
+                k += 1;
                 self.lines.push(format!(
                     "temp table {n} row {}|{}|{}",
                     t.company,
@@ -365,6 +516,34 @@ impl<'a> Render<'a> {
             }
         }
         n
+    }
+
+    /// The place of SystemRowVersion among the fields of table `table` (object index).
+    fn row_version_pos(&self, table: u32) -> Option<usize> {
+        let def = self
+            .session
+            .engine
+            .tables
+            .get(table as usize)
+            .and_then(|d| d.as_deref());
+        def.and_then(|d| {
+            d.fields
+                .iter()
+                .position(|f| f.id == crate::hostvalues::SYSTEM_ROW_VERSION)
+        })
+    }
+
+    /// A row version a buffer of temporary table `temp` (by number) holds as its origin, held version or own read. The
+    /// runtime compares it only for equality, with row versions of the same store or the buffer's own SystemRowVersion
+    /// (`stale_rule.rs`, `assigned_audit.rs`, `stale_own_modify.rs`), and AL code never reads it: written as the row of
+    /// that table that stores it (its place among the rows written, `temp table <n> row` lines), which does not depend
+    /// on how many writes the session made before. Two equal texts still hold equal numbers, as the row's line writes
+    /// its stored number. The number where no row of the table stores it, or the buffer is of a real table.
+    fn version_of(&self, temp: Option<usize>, v: i64) -> String {
+        match temp.and_then(|n| self.rows_by_version.get(&(n, v)).map(|k| (n, k))) {
+            Some((n, k)) => format!("row {k} of temp table {n}"),
+            None => v.to_string(),
+        }
     }
 
     /// A query variable: its filters, cap, result set and cursor, and the instance of its code by number.
@@ -392,7 +571,11 @@ impl Render<'_> {
         };
         match &*lv {
             L::Empty if *kind == LibraryKind::RecordRef => Ok("RecordRef (not open)".into()),
-            L::Empty => Ok(format!("{kind} (empty)")),
+            // An empty XmlNode's mark is kept by the cell in a side table (al-builtins xml/emptied.rs).
+            L::Empty => Ok(match al_builtins::xml::emptied_of(cell) {
+                Some(how) => format!("{kind} (empty) {}", content(&how)),
+                None => format!("{kind} (empty)"),
+            }),
             L::ClosedRecordRef => Ok("RecordRef (closed)".into()),
             L::Text(_) if *kind == LibraryKind::SecretText => Err("SecretText (its text is never written out)".into()),
             L::ClearedStream
@@ -404,6 +587,7 @@ impl Render<'_> {
             | L::TextCap(..)
             | L::SystemTable(_)
             | L::RecordId { .. }
+            | L::RecordIdNoTable(_)
             | L::WebServiceAction(_)
             | L::SessionSettings(_)
             | L::Notification(_)
@@ -452,7 +636,7 @@ impl Render<'_> {
                 ))
             }
             L::Json(_) | L::Xml(_) => self.tree(kind, &lv, depth).map(|t| format!("{kind} {t}")),
-            L::XmlList(nodes) => {
+            L::XmlList(nodes, _) => {
                 let mut held = Vec::with_capacity(nodes.len());
                 for h in nodes {
                     held.push(self.top_node(kind, h, depth + 1)?);
@@ -556,7 +740,7 @@ impl Render<'_> {
         let own = self.node(kind, lv, depth)?;
         let parent = match lv {
             LibraryValue::Json(c) => c.parent.as_ref().and_then(std::rc::Weak::upgrade),
-            LibraryValue::Xml(c) => c.parent.as_ref().and_then(std::rc::Weak::upgrade),
+            LibraryValue::Xml(c) => c.parent.clone(),
             _ => None,
         };
         match parent {
@@ -568,7 +752,7 @@ impl Render<'_> {
     /// A JSON or XML node's content: its own data, its children by [`Render::child`].
     fn node(&mut self, kind: &LibraryKind, lv: &LibraryValue, depth: u8) -> Out {
         use al_builtins::json::JsonNode;
-        use al_builtins::xml::XData;
+        use al_builtins::xml::{EndTag, XData};
         if depth > DEEPEST {
             return Err(format!("{kind}: nested more than {DEEPEST} deep"));
         }
@@ -617,12 +801,17 @@ impl Render<'_> {
                     ns,
                     attrs,
                     children,
-                    open,
+                    end_tag,
                 } => Ok(format!(
-                    "element {} attributes {} children {} open {open}",
+                    "element {} attributes {} children {} end tag {}",
                     content(&(prefix, local, ns)),
                     kids(self, attrs)?,
-                    kids(self, children)?
+                    kids(self, children)?,
+                    match end_tag {
+                        EndTag::No => "No",
+                        EndTag::Parsed => "Parsed",
+                        EndTag::Given => "Given",
+                    }
                 )),
                 other => Ok(content(other)),
             },
@@ -642,6 +831,7 @@ impl Render<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use al_builtins::text::Txt;
     use al_builtins::value::{SqlCount, SqlForm, SqlType};
 
     /// A session over a table and a codeunit whose globals are a record of the table and a temporary one; the globals of
@@ -666,6 +856,76 @@ mod tests {
         (session, globals)
     }
 
+    // A temporary buffer's origin and own read name the row that stores their row version, not the number, which counts
+    // the writes the session made before (al-runner issue 10078).
+    #[test]
+    fn a_buffer_names_the_row_its_row_version_is_of() {
+        let l = al_testkit::compile(
+            "table 50100 Row { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
+            codeunit 50101 Memo { SingleInstance = true; var T: Record Row temporary;
+                procedure Fill() begin T.Id := 1; T.Insert(); T.Get(1); end; }",
+        );
+        let engine = crate::Engine::new(l.program.clone(), al_testkit::blocked(&l));
+        let memo = engine.program.objects.iter().position(|o| o.name == "Memo").unwrap();
+        let mut s = Session::new(engine);
+        let inst = s.codeunit_instance(memo);
+        assert!(s.call(memo, 0, inst, vec![]).is_ok());
+        let lines = s.single_states().remove(&memo).unwrap().unwrap();
+        let buffer = lines.iter().find(|l| l.contains("own read")).unwrap();
+        assert!(buffer.contains("origin version row 0 of temp table 0"), "{buffer}");
+        assert!(buffer.contains(r#"Some("row 0 of temp table 0")"#), "{buffer}");
+    }
+
+    /// A session over a table and a SingleInstance codeunit whose global record `R` reads a row of it (`Fill`), with the
+    /// session counters a record stamps advanced by `ahead` first; the object index of the codeunit.
+    fn session_with_counters_ahead(ahead: u64) -> (Session, usize) {
+        let l = al_testkit::compile(
+            "table 50100 Row { fields { field(1; Id; Integer) { } field(2; V; Integer) { } } keys { key(PK; Id) { } } }
+            codeunit 50101 Memo { SingleInstance = true; var R: Record Row;
+                procedure Fill(V: Integer) var X: Record Row; begin X.Id := 1; X.V := V; X.Insert(); R.Get(1); end; }",
+        );
+        let engine = crate::Engine::new(l.program.clone(), al_testkit::blocked(&l));
+        let memo = engine.program.objects.iter().position(|o| o.name == "Memo").unwrap();
+        let mut s = Session::new(engine);
+        s.commits += ahead;
+        s.rollbacks += ahead;
+        s.tx.ended += 2 * ahead;
+        s.pages.test_methods_started += ahead as u32;
+        let w = &mut s.tx.write_counts;
+        (w.all, w.unmeasured, w.at_commit) = (w.all + 3 * ahead, w.unmeasured + ahead, w.at_commit + 3 * ahead);
+        (s, memo)
+    }
+
+    fn fill(s: &mut Session, memo: usize, v: i32) -> Vec<String> {
+        let inst = s.codeunit_instance(memo);
+        assert!(s.call(memo, 0, inst, vec![Value::Integer(v)]).is_ok());
+        s.single_states().remove(&memo).unwrap().unwrap()
+    }
+
+    // Two sessions whose SingleInstance record read the same row compare equal when only the session counters the
+    // record's stamps were taken from differ (commits, rollbacks, ended transactions, test methods started, noted writes):
+    // the runtime reads a stamp only against the session's own counter, never AL code (runner issue 10224).
+    #[test]
+    fn stamps_taken_at_other_counter_values_compare_equal() {
+        let (mut a, memo) = session_with_counters_ahead(0);
+        let (mut b, _) = session_with_counters_ahead(5);
+        assert_eq!(fill(&mut a, memo, 10), fill(&mut b, memo, 10));
+    }
+
+    // What AL code reads (a field value) and how a stamp stands to the session's counter now (a Commit since the read,
+    // which the stale-buffer rules read) still tell two sessions apart.
+    #[test]
+    fn a_read_value_or_a_counter_moved_since_the_stamp_still_differs() {
+        let (mut a, memo) = session_with_counters_ahead(0);
+        let (mut b, _) = session_with_counters_ahead(5);
+        let held = fill(&mut a, memo, 10);
+        assert_ne!(held, fill(&mut b, memo, 11));
+        let (mut c, _) = session_with_counters_ahead(5);
+        fill(&mut c, memo, 10);
+        c.commits += 1;
+        assert_ne!(held, c.single_states().remove(&memo).unwrap().unwrap());
+    }
+
     fn library(kind: LibraryKind, v: LibraryValue) -> Value {
         Value::Library(kind, Rc::new(RefCell::new(v)))
     }
@@ -679,6 +939,7 @@ mod tests {
             n: 7,
             form: SqlForm::Delta,
             ty: SqlType::BigInteger,
+            assumed: Default::default(),
         };
         let host = al_builtins::value::DotNetObject::host(5, "System.Object".into(), Rc::default());
         let opaque = [
@@ -719,7 +980,7 @@ mod tests {
             (
                 library(
                     LibraryKind::OutStream,
-                    LibraryValue::OutStream(al_builtins::stream::new_blob(), Default::default(), None),
+                    LibraryValue::out_stream(al_builtins::stream::new_blob(), Default::default()),
                 ),
                 "OutStream (an open stream: it writes a Blob buffer it shares with its owner)",
             ),
@@ -752,6 +1013,67 @@ mod tests {
             render.value(&globals[1], 0),
             Err("temporary Record whose rows are not measured".into())
         );
+    }
+
+    // A record's version entry and IsDirty base are read from the record itself: a clone marks the entry `Cloned`, drops
+    // its failed Inserts (al-builtins `VersionEntry::carried`) and blanks the base, so a render through the clone alone
+    // could not tell two records apart that differ there (issue 9148).
+    #[test]
+    fn a_records_version_entry_and_dirty_base_are_rendered_as_the_record_holds_them() {
+        const SRC: &str = "table 50100 Row { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
+            codeunit 50100 Keeper { var R: Record Row; procedure Fill() begin R.Id := 1; R.Insert(); end; }";
+        let (ws, l) = al_sema::lower::compile(
+            vec![al_sema::workspace::AppSource {
+                id: "a".into(),
+                name: "a".into(),
+                dependencies: vec![],
+                files: vec![("f.al".into(), SRC.into())],
+            }],
+            &Default::default(),
+        );
+        assert!(ws.diagnostics.is_empty(), "{:?}", ws.diagnostics);
+        let engine = crate::Engine::new(l.program, Vec::new());
+        let at = engine.program.objects.iter().position(|o| o.name == "Keeper").unwrap();
+        let ri = engine.program.objects[at]
+            .routines
+            .iter()
+            .position(|r| r.name == "Fill")
+            .unwrap();
+        let mut session = Session::new(engine);
+        let inst = session.codeunit_instance(at);
+        session.call(at, ri, inst.clone(), vec![]).expect("Fill");
+        let Value::Record(r) = inst.borrow().globals[0].clone() else {
+            panic!("a record global")
+        };
+        // The record is held twice here (the global and `r`): its text is the render's line of the shared handle.
+        let text = |s: &Session| {
+            let mut render = Render::new(s);
+            render.value(&Value::Record(r.clone()), 0).expect("a comparable record");
+            render.lines.join("\n")
+        };
+        let own = text(&session);
+        let held = |r: &Rc<RefCell<RecordState>>| r.borrow().version_entry.0.is_some();
+        assert!(held(&r), "the Insert gave the buffer its version");
+        // A clone keeps only whether there was a failed Insert, and the way the copy came by as `carried_from`.
+        let mut seen = vec![own];
+        type Change = fn(&mut al_builtins::value::HeldVersion);
+        let changes: [(&str, Change); 4] = [
+            ("one failed Insert", |h| h.failed_inserts = 1),
+            ("two failed Inserts", |h| h.failed_inserts = 2),
+            ("via", |h| h.via = al_builtins::value::VersionVia::Assigned),
+            ("carried_from", |h| {
+                h.carried_from = Some(al_builtins::value::VersionVia::Copied)
+            }),
+        ];
+        for (what, change) in changes {
+            change(r.borrow_mut().version_entry.0.as_mut().unwrap());
+            let now = text(&session);
+            assert!(!seen.contains(&now), "{what}");
+            seen.push(now);
+        }
+        // The IsDirty base, which a clone blanks.
+        r.borrow_mut().is_dirty_base = al_builtins::value::DirtyBase::Fresh;
+        assert!(!seen.contains(&text(&session)), "is_dirty_base");
     }
 
     // Nesting deeper than the limit and a value in use are named as such.
@@ -809,7 +1131,9 @@ mod tests {
             field_no: 0,
             page_no: 0,
             custom_dimensions: None,
+            actions: 0,
             built: al_builtins::value::ErrorInfoBuilt::Other,
+            collected_internal: None,
         };
         let kind = LibraryKind::from("ErrorInfo");
         let (with, without) = (
@@ -843,5 +1167,49 @@ mod tests {
         let one = render(Value::DotNet(shared.clone()), Value::DotNet(shared));
         let two = render(Value::DotNet(object()), Value::DotNet(object()));
         assert_ne!(one, two);
+    }
+
+    // Issue 9202: the state lines the login replay check compares (and the replay key digests) wrote a lone surrogate
+    // half as the U+FFFD that holds its place, so a session holding the high half, the low half or U+FFFD itself
+    // rendered the same. Every text value the render takes keeps its exact units: a Text and a Code (the byte form,
+    // `value_codec`), a TextConst, a TextBuilder with and without a capacity and a BigText (the text form, `Txt`'s
+    // Debug).
+    #[test]
+    fn texts_that_differ_only_in_a_lone_half_render_apart() {
+        let (session, _) = session_and_records();
+        type Form = fn(Txt) -> Value;
+        let forms: [(&str, Form); 6] = [
+            ("Text", Value::Text),
+            ("Code", Value::Code),
+            ("TextConst", |t| {
+                Value::TextConst(t, al_builtins::value::TextConstFrom::Label)
+            }),
+            ("TextBuilder", |t| {
+                library(LibraryKind::TextBuilder, LibraryValue::Text(t))
+            }),
+            ("TextBuilder with a capacity", |t| {
+                library(LibraryKind::TextBuilder, LibraryValue::TextCap(t, 32))
+            }),
+            ("BigText", |t| library(LibraryKind::BigText, LibraryValue::Text(t))),
+        ];
+        let texts: [&[u16]; 5] = [
+            &[0x61, 0xD83D],
+            &[0x61, 0xD83E],
+            &[0x61, 0xDE01],
+            &[0x61, 0xFFFD],
+            &[0x61, 0x5C, 0x75],
+        ];
+        for (name, form) in forms {
+            let mut render = Render::new(&session);
+            let mut seen: Vec<(Out, &[u16])> = Vec::new();
+            for units in texts {
+                let out = render.value(&form(Txt::from_units(units)), 0);
+                assert!(out.is_ok(), "{name} {units:x?}: {out:?}");
+                if let Some((_, other)) = seen.iter().find(|(o, _)| *o == out) {
+                    panic!("{name}: {units:x?} renders as {other:x?} does: {out:?}");
+                }
+                seen.push((out, units));
+            }
+        }
     }
 }

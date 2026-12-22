@@ -1,6 +1,6 @@
 //! DataTransfer inside an install codeunit (al-vm `datatransfer`): the reporter's same-table CopyFields with a source filter
-//! (al-runner issue 6586) and a CopyRows between two tables, as install-upgrade/AsDtInstaller.al S1 and S3 pin, and both
-//! with table extensions of the same app (Y47DtInstall.al S4-S7).
+//! (al-runner issue 6586) and a CopyRows between two tables, as corpus:"LT AS DT Installer" S1 and S3 pin, and both
+//! with table extensions of the same app (corpus:"LT Y47 DT Installer" S4-S7).
 
 use al_sema::workspace::AppSource;
 use al_testrun::runtime::{CorpusRuntime, RunOptions, SuiteRun};
@@ -143,7 +143,7 @@ fn ext_outcome(apps: Vec<AppSource>, kinds: Vec<al_sema::AppKind>) -> Outcome {
 
 // Tables with a table extension of the same app: extension fields work as source, destination, source filter and join
 // target, an unmapped extension field gets its InitValue on CopyRows, and no trigger runs (record/lt-as-records/
-// Y47DtInstall.al S4-S7 with Y57DtExtTables.al, read by Y47DtInstallRead.al Y57_DtExt_Rows).
+// corpus:"LT Y47 DT Installer" S4-S7 with corpus:table:"LT Y57 DT Src", corpus:table:"LT Y57 DT Dest" and their extensions, read by corpus:"LT Y47 DT Install Read" Y57_DtExt_Rows).
 #[test]
 fn datatransfer_with_table_extension_fields_of_the_same_app() {
     let o = ext_outcome(
@@ -217,11 +217,12 @@ fn join_outcome(source_field: &str, dest_field: &str) -> Outcome {
 }
 
 #[test]
+// ADR-083 decision 2: the install code is refused; the test that reads its table runs after it and names it.
 fn a_datatransfer_join_of_two_fields_of_different_types_is_refused() {
     for (s, d) in [("Id", "\"Code\""), ("Txt", "\"Code\"")] {
         let o = join_outcome(s, d);
         assert!(
-            matches!(&o, Outcome::NotRun(why) if why.contains("AddJoin")),
+            matches!(&o, Outcome::Fail(why) if why.contains("\nran after refused install code (") && why.contains("AddJoin")),
             "{s} against {d}: {o:?}"
         );
     }
@@ -229,7 +230,7 @@ fn a_datatransfer_join_of_two_fields_of_different_types_is_refused() {
 
 // A join of two fields of the same type copies as before the refusal of issue 7644 (orchestrator decision on the review of
 // that change): Integer, Guid and Code[10] joins each copy the source name onto the matching destination row. The database
-// match for these types is the plain value equality the Code[20] cases pin (install-upgrade/AsDtInstaller.al:163); the
+// match for these types is the plain value equality the Code[20] cases pin (corpus:"LT AS DT Installer"/TryCopyFieldsJoin); the
 // matrix of other types is queued in docs/probes-needed.md.
 const SAME_TYPE_SRC: &str = r#"
 table 50590 "DTS Src" { fields { field(1; "Entry No."; Integer) { } field(2; Name; Text[50]) { } field(3; Id; Guid) { } field(4; Loc; Code[10]) { } } keys { key(PK; "Entry No.") { Clustered = true; } } }

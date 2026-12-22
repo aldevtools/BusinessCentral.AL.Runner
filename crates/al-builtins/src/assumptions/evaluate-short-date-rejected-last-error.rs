@@ -5,7 +5,7 @@ EvaluateShortDateRejectedLastError => {
     probe: "Corpus PR 1503 (open), format-evaluate/EvalShortUsDate.al: rejected `mm/dd/yy` texts with and without a time, into a Date and a DateTime, result used, `GetLastErrorCode`, en-US, three local BC versions.",
     awaiting: Awaiting {
         issues: &[8643],
-        files: &["tests/al-language/format-evaluate/EvalShortUsDate.al"],
+        cases: &[r#"corpus-pr1503:"FE ShortUsDate Tests""#],
         since: "2026-11-22",
     },
 }

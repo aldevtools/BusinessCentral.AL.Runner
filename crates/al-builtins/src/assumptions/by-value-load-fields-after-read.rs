@@ -5,7 +5,7 @@ ByValueLoadFieldsAfterRead => {
     probe: "record/filters/ByValueLoadFieldsAfterRead.al of corpus PR 1543 (open): SetLoadFields of one field then FindSet, FindFirst and Get; FindFirst then SetLoadFields; every field requested; no filter on the primary key; a declared secondary key with a filter set after the read; the caller reading a field it did not load before the hand-off; from a test codeunit, from a codeunit that is not a test codeunit and from a codeunit's OnRun trigger, into another codeunit's procedure and into a local procedure of the calling codeunit. Still to measure: the same record handed to a table's, report's or page's procedure, from a page, report or table, or with a filter in another filter group, an ad hoc key, a descending order or marks; a record after Clear, after Init, or with a field assigned while not loaded.",
     awaiting: Awaiting {
         issues: &[8839],
-        files: &["tests/al-language/record/filters/ByValueLoadFieldsAfterRead.al"],
+        cases: &[r#"corpus-pr1543:"BVL By Value Load Tests""#],
         since: "2026-11-23",
     },
 }

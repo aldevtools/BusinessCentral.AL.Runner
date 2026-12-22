@@ -1,8 +1,8 @@
 //! Whether a page's DataCaptionExpression can raise an error or leave something behind when it runs (al-runner issue 6924).
 //!
-//! BC runs the expression of a Worksheet at the open (corpus pages/properties/DataCaptionExprWorksheet.al:412, :439, :572,
-//! :586); main's path runs it only at a caption read. A page outside the measured cells refuses at the open and names what its
-//! expression can do (`pages/data_caption_open.rs`); the cells of DataCaptionGetOpen.al take only an expression that can do
+//! BC runs the expression of a Worksheet at the open (corpus:"DCW Tests"/WsDi_Run0_Subscriber_EmptyView_ItemFilter, corpus:"DCW Tests"/WsDi_Run0_Subscriber_OneRow_ItemFilter, corpus:"DCW Tests"/Ws_RunPageId_Subscriber_EmptyView_ItemFilter,
+//! corpus:"DCW Tests"/Ws_RunPageId_Subscriber_OneRow_ItemFilter); main's path runs it only at a caption read. A page outside the measured cells refuses at the open and names what its
+//! expression can do (`pages/data_caption_open.rs`); the cells of corpus:"DCG Tests" take only an expression that can do
 //! something (`pages/data_caption_get_open.rs`); a Worksheet the test opened refuses where it can (`pages/ws_trigger_order.rs`).
 //!
 //! The walk is [`Walk`] with `strict` set. It is an allowlist: each construct below is let through only in the form whose
@@ -65,7 +65,7 @@ const RECORD_READ: &[&str] = &[
 ];
 
 /// Record methods that read a field's caption: a field's CaptionClass runs AL code there, once per read, and what it changes
-/// stays changed (record/captions/QdCaptionClassAreas.al:323-372); a literal one runs the resolve subscribers.
+/// stays changed (corpus:"LT QD CaptionClass Areas"/Literals_FieldCaption, corpus:"LT QD CaptionClass Areas"/Expressions_FieldCaption); a literal one runs the resolve subscribers.
 const RECORD_CAPTION_READ: &[&str] = &["FieldCaption", "GetFilter", "GetFilters"];
 
 /// Record methods whose result is a Text (for [`Walk::text_valued`]).
@@ -95,6 +95,7 @@ fn fixed_length(ty: &RtType) -> bool {
 
 /// The class and method of builtin `id` (`Text.StrSubstNo#1` gives `("Text", "StrSubstNo")`).
 fn class_method(id: BuiltinId) -> (&'static str, &'static str) {
+    let id = id.written_base();
     let name = id.name().split('#').next().unwrap_or(id.name());
     name.split_once('.').unwrap_or(("", name))
 }
@@ -150,10 +151,12 @@ impl Engine {
             seen: HashSet::new(),
             kept: None,
             strict: true,
+            reads_collections: false,
             path: Vec::new(),
             top: (object, routine),
             rec_guarded: 0,
             checked_write: None,
+            dialog: None,
         };
         // The page's own instance outlives the run.
         let found = w.routine(object, routine, Inst::Lasting).err();
@@ -364,7 +367,8 @@ impl Walk<'_> {
         at: (usize, usize),
         inst: Inst,
     ) -> Found {
-        let full = id.name().split('#').next().unwrap_or(id.name());
+        let base = id.written_base().name();
+        let full = base.split('#').next().unwrap_or(base);
         let writes = match class_method(id) {
             // A length or a format argument can raise ("An invalid field or attribute has been specified for the 'Format'
             // property.").

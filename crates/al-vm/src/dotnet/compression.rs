@@ -2,14 +2,14 @@
 //! Application's "Data Compression" codeunit (`GZipCompress`, `GZipDecompress`). The runtime provides
 //! them itself (ADR-014 section 1), so a run needs no .NET host.
 //!
-//! Pinned by tests/al-language/types/PZGzip.al: text and all 256 byte values round trip; the packed bytes start with
+//! Pinned by corpus:"PZ Gzip Probe": text and all 256 byte values round trip; the packed bytes start with
 //! 31 and 139; empty input compresses to no bytes. What decompression gives and raises: `gzip_inflate`.
 //!
 //! Not pinned, so refused: a byte count in `CopyStream`, reading from a compressing stream or writing to a
 //! decompressing one. The bytes of the gzip header after the two magic numbers (modification time, operating system)
-//! are whatever the encoder writes; the corpus observes only the first four (GZipShortAndJoined.al:277).
+//! are whatever the encoder writes; the corpus observes only the first four (corpus:"LT P170 GZip Edges"/P170_GZip_CorruptAfterValidCompressedData).
 //!
-//! `GZipStream` and `CompressionMode` behind Data Compression's GZip methods (PZGzip.al): construct,
+//! `GZipStream` and `CompressionMode` behind Data Compression's GZip methods (corpus:"PZ Gzip Probe"): construct,
 //! `CopyStream` into a compressing stream, `Dispose`/`Close`, `CopyTo`.
 
 use super::registry::{MemberKind, Pin, RegistryMember, RegistryType};
@@ -34,6 +34,8 @@ const S_BUFFER: usize = 2;
 const S_DISPOSED: usize = 3;
 
 const DECOMPRESS: i64 = 0;
+/// What `ArrayPool<byte>.Shared.Rent(81920)` gives, the buffer of `CopyTo` without a size.
+const DEFAULT_COPY_BUFFER: usize = 131072;
 const COMPRESS: i64 = 1;
 
 fn pin() -> Pin {
@@ -102,21 +104,38 @@ fn mode_of(state: &RefCell<Vec<Value>>) -> i64 {
     }
 }
 
+/// `CopyTo(OutStream)` (Data Compression's `GZipDecompress`) and `CopyTo(OutStream, bufferSize)`. .NET rents the copy
+/// buffer from `ArrayPool<byte>.Shared`: the default 81920 bytes give 131072 (corpus:"GZZ GZip Trailer Sizes"/GZipDecompress_TrailerWrong_MoreSizes2 keeps 131072 of
+/// 131073 bytes). The bytes `gzip_inflate` keeps before a raise are written as any decoded bytes are: from the `InStream`'s
+/// position on, appended to the `OutStream`. An explicit size is measured for 81920 and 4096 only (corpus PR 1888,
+/// GZipDotNetBadTrailer.al:176-177), so it marks `gzip-decompress-shapes`.
 fn gzip_copy_to(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: &[Value]) -> Result<Value, Signal> {
     let state = state_of(this)?;
     if mode_of(state) != DECOMPRESS {
         return unsupported("GZipStream.CopyTo on a stream that compresses (not pinned)");
     }
-    let [Value::Library(kind, _)] = args else {
-        return unsupported("DotNet GZipStream.CopyTo takes one OutStream here");
+    let (target, buffer) = match args {
+        [target] => (target, DEFAULT_COPY_BUFFER),
+        [target, Value::Integer(81920)] => (target, DEFAULT_COPY_BUFFER),
+        [target, Value::Integer(4096)] => (target, 4096),
+        [_, _] => {
+            return unsupported("DotNet GZipStream.CopyTo with a buffer size other than 81920 or 4096 (not pinned)");
+        }
+        _ => return unsupported("DotNet GZipStream.CopyTo takes an OutStream and a buffer size here"),
     };
-    if kind != "OutStream" {
+    if !matches!(target, Value::Library(kind, _) if kind == "OutStream") {
         return unsupported("DotNet GZipStream.CopyTo into something that is not an OutStream");
+    }
+    if args.len() == 2 {
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GZipDecompressShapes);
     }
     let mut source = state.borrow()[S_STREAM].clone();
     let bytes = drain_in(&mut source)?;
-    let out = super::gzip_inflate::inflate(&bytes)?;
-    write_raw_bytes(&mut args[0].clone(), &out)?;
+    let decoded = super::gzip_inflate::copy_to(&bytes, buffer)?;
+    write_raw_bytes(&mut target.clone(), &decoded.bytes)?;
+    if decoded.raised {
+        return super::gzip_inflate::invalid_data();
+    }
     Ok(Value::Null)
 }
 
@@ -145,7 +164,7 @@ fn gzip_dispose(_: &mut Session, this: Option<&Rc<DotNetObject>>, _: &[Value]) -
         return Ok(Value::Null);
     }
     let raw = buffer.borrow().bytes.clone();
-    // Empty input gives no bytes at all, not even a header (PZGzip.al: GZip_EmptyInput).
+    // Empty input gives no bytes at all, not even a header (corpus:"PZ Gzip Probe": GZip_EmptyInput).
     if raw.is_empty() {
         return Ok(Value::Null);
     }

@@ -1,6 +1,6 @@
 //! al-runner issue 8198: `Format(DateFormula, Length)`. The reporter measured on BC 28.4 that `Format(DF, 4)` of
 //! `1Y+1M+1D` is `1Y+1`; the runner gave the whole text. No corpus test pins a length on a DateFormula, so the runner
-//! refuses it until a probe does. Without a length the text is pinned (types/TestDateRoundFormatStringContracts.al,
+//! refuses it until a probe does. Without a length the text is pinned (corpus:"Probe Date Round Format",
 //! DateFormula_Evaluate_ThenFormat_PrintsTheNormalizedFormula).
 
 use al_test_cli::report::Outcome;

@@ -21,18 +21,18 @@ impl Session {
 
     /// `RequestOptionsPage.Update(SaveRecord)` in a request page trigger. With `false` the controls show
     /// the variables as they are now, which they do on every read here, so nothing is left to do
-    /// (reports/TestReportRequestPageUpdateObjectIdContracts.al:RequestPageUpdate_RefreshesTheOtherControls:
+    /// (corpus:"Probe Report RPU"/RequestPageUpdate_RefreshesTheOtherControls:
     /// a handler sets Source to 21 and reads Derived 42 that the trigger set before it called Update(false)).
     /// `RequestOptionsPage.Caption := x` in the code of a report. Set while the request page's own OnOpenPage runs (in it
     /// or in a procedure it calls), it is the caption a request page handler reads
-    /// (reports/AqTests.al:313-330, Caption_SetInOnOpenPage_TestRequestPageCaption). Set in its OnInit it is the handler's
-    /// caption too, and OnOpenPage wins over it (reports/request-page/Y86RequestCaption.al). Set anywhere else (Base
+    /// (corpus:"LT AQ Req Page Tests"/Caption_SetInOnOpenPage_TestRequestPageCaption, corpus:"LT AQ Req Page Tests"/CaptionHandler, Caption_SetInOnOpenPage_TestRequestPageCaption). Set in its OnInit it is the handler's
+    /// caption too, and OnOpenPage wins over it (corpus:"LT Y86 Caption Tests"). Set anywhere else (Base
     /// Application's Financial Report also sets it from OnValidate) the code reads it back and the handler does not (pinned
     /// for OnValidate by the same file; a report trigger or report extension is the assumption request-page-caption-set).
     ///
     /// From the code of a report (a procedure, also called on a variable never run, and a report trigger) the getter reads the
     /// request page's `Caption`, and after a set the caption set, also inside a later run (reports/runtime/
-    /// Y40BareReportRun.al:344, Y40_BareRequestOptionsPage_Caption, corpus master ac3499d6). The caption of a report that also
+    /// corpus:"LT Y40 BRR Tests"/Y40_BareRequestOptionsPage_Caption, Y40_BareRequestOptionsPage_Caption, corpus master ac3499d6). The caption of a report that also
     /// declares its own Caption, or of a request page without one, is not pinned.
     pub(crate) fn request_page_caption(&mut self, args: &[Value], inst: &Inst) -> Result<Value, Signal> {
         self.report.request_captions.retain(|(w, ..)| w.strong_count() > 0);
@@ -68,7 +68,7 @@ impl Session {
                     Ok(Value::Text(crate::pages::unquote(rp).into()))
                 }
                 // A report with neither Caption: the request page's caption is the report's name (reports/request-page/
-                // Y86RequestCaption.al Y86_Caption_OnInitAndOnOpenPage `init_readback`).
+                // corpus:"LT Y86 Caption Tests" Y86_Caption_OnInitAndOnOpenPage `init_readback`).
                 (None, None) if o.kind == ir::ObjKind::Report => Ok(Value::Text(o.name.clone().into())),
                 _ => unsupported(
                     "RequestPage.Caption read in a report without a request page Caption, or that declares its own Caption (not pinned)",
@@ -83,7 +83,7 @@ impl Session {
             return Ok(Value::Null);
         }
         // Set in the request page's OnInit it is the caption a request page handler reads (reports/request-page/
-        // Y86RequestCaption.al); the page takes it when it opens (`request_page_takes_init_caption`).
+        // corpus:"LT Y86 Caption Tests"); the page takes it when it opens (`request_page_takes_init_caption`).
         let in_init = self.request_page_in_on_init(inst);
         match own {
             Some(i) => {
@@ -98,7 +98,7 @@ impl Session {
             }
         }
         // A set while the request page is open is the page's own code (a control's OnValidate, an action, a procedure of the page):
-        // the code reads it back and the handler does not (Y86RequestCaption.al Y86_Caption_OnValidateSets,
+        // the code reads it back and the handler does not (corpus:"LT Y86 Caption Tests" Y86_Caption_OnValidateSets,
         // _ProcedureFromOnValidateSets). A set before the page opens by other code (a report trigger or procedure) is the assumption
         // request-page-caption-set, marked when the page opens (`request_page_opens_after_caption_set`).
         Ok(Value::Null)
@@ -117,7 +117,7 @@ impl Session {
     }
 
     /// The caption the request page's OnInit set, for a page that opened without OnOpenPage setting one: what a handler reads
-    /// (Y86RequestCaption.al; OnOpenPage wins over OnInit).
+    /// (corpus:"LT Y86 Caption Tests"; OnOpenPage wins over OnInit).
     pub(crate) fn request_page_takes_init_caption(&self, inst: &Inst, st: &Rc<RefCell<crate::pages::PageState>>) {
         if st.borrow().caption.is_some() {
             return;

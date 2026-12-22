@@ -1,0 +1,22 @@
+{
+  "id": "5b2e9c41-7d10-4a8e-b0f3-104940000002",
+  "name": "Neighbors 10494 Close reads the cursor row after an open that stepped back",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "idRanges": [
+    {
+      "from": 98100,
+      "to": 98149
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "5b2e9c41-7d10-4a8e-b0f3-104940000003",
+      "name": "Neighbors 10494 Split Log",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    }
+  ]
+}

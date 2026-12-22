@@ -1,0 +1,10 @@
+{
+  "id": "c41e7a92-5d08-4b3f-9a6e-2f8b1d7c0e43",
+  "name": "Neighbors List search on JSON types review r4",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 50500, "to": 50509 }]
+}

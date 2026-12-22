@@ -1,9 +1,7 @@
-//! A failure after a test that did not run to its end is not trusted only when that test could have changed what the
-//! failing test reads: a table, a global of the test codeunit or of a single-instance codeunit, session state such as
-//! `WorkDate` or a number sequence, or the `Random` sequence the failing test drew from. A test refused while it ran
-//! counts with its whole static reach (its partial run is a part of it), unless a statement of its own body refused it:
-//! then with what it wrote before the refusal and the reach of the statements from that one on. A reach that is not
-//! known may change anything. The triggers of the tables a test uses are part of its reach.
+//! ADR-083 decision 1 (it replaces ADR-064's "not trusted" failure): after a test refused while it ran, every later
+//! failure of the codeunit stays a failure and its last line names the refused test, whatever it reads. A failed test is
+//! no refused step: a later failure names it only through the `Random` numbers it drew (a test that reseeds first does
+//! not) or a manual binding it left.
 
 use al_sema::workspace::AppSource;
 use al_testrun::runtime::{CorpusRuntime, RunOptions, SuiteRun};
@@ -296,8 +294,9 @@ fn outcome(rt: &CorpusRuntime, codeunit: u32, name: &str) -> Outcome {
     })
 }
 
-fn not_trusted(o: &Outcome) -> bool {
-    matches!(o, Outcome::NotRun(m) if m.contains("this failure is not trusted"))
+/// ADR-083 decision 1: a failure after a refused step stays a failure; its last line names the step.
+fn ran_after(o: &Outcome) -> bool {
+    matches!(o, Outcome::Fail(m) if m.contains("\nran after "))
 }
 
 fn failed(o: &Outcome) -> bool {
@@ -305,30 +304,24 @@ fn failed(o: &Outcome) -> bool {
 }
 
 #[test]
-fn a_refusal_mid_run_distrusts_only_a_failure_that_reads_a_table_it_can_write() {
+fn a_refusal_mid_run_flags_only_a_failure_that_reads_a_table_it_can_write() {
     let rt = run();
     let a = outcome(&rt, 50400, "A_RefusedMidRunWritesWritten");
     assert!(matches!(&a, Outcome::NotRun(m) if m.contains("Sleep")), "{a:?}");
     let b = outcome(&rt, 50400, "B_ReadsOtherFails");
     assert!(failed(&b), "{b:?}");
     let c = outcome(&rt, 50400, "C_ReadsWrittenFails");
-    assert!(not_trusted(&c), "{c:?}");
-    assert!(
-        matches!(&c, Outcome::NotRun(m) if m.contains("refused while it ran") && m.contains("Written")),
-        "{c:?}"
-    );
+    assert!(ran_after(&c), "{c:?}");
+    assert!(matches!(&c, Outcome::Fail(m) if m.contains("\nran after ")), "{c:?}");
 }
 
 #[test]
-fn a_global_of_the_test_codeunit_the_refused_test_can_change_distrusts_a_failure_that_reads_it() {
+fn a_global_of_the_test_codeunit_the_refused_test_can_change_flags_a_failure_that_reads_it() {
     let rt = run();
     let b = outcome(&rt, 50401, "B_FailsWithoutReadingIt");
     assert!(failed(&b), "{b:?}");
     let c = outcome(&rt, 50401, "C_ReadsTheCounterFails");
-    assert!(
-        matches!(&c, Outcome::NotRun(m) if m.contains("not trusted") && m.contains("Counter")),
-        "{c:?}"
-    );
+    assert!(matches!(&c, Outcome::Fail(m) if m.contains("\nran after ")), "{c:?}");
 }
 
 #[test]
@@ -337,20 +330,14 @@ fn a_global_of_a_single_instance_codeunit_counts_like_one_of_the_test_codeunit()
     let b = outcome(&rt, 50402, "B_FailsWithoutReadingIt");
     assert!(failed(&b), "{b:?}");
     let c = outcome(&rt, 50402, "C_ReadsTheFlagFails");
-    assert!(
-        matches!(&c, Outcome::NotRun(m) if m.contains("not trusted") && m.contains("Flag")),
-        "{c:?}"
-    );
+    assert!(matches!(&c, Outcome::Fail(m) if m.contains("\nran after ")), "{c:?}");
 }
 
 #[test]
 fn work_date_is_read_by_every_test() {
     let rt = run();
     let b = outcome(&rt, 50403, "B_Fails");
-    assert!(
-        matches!(&b, Outcome::NotRun(m) if m.contains("not trusted") && m.contains("WorkDate")),
-        "{b:?}"
-    );
+    assert!(matches!(&b, Outcome::Fail(m) if m.contains("\nran after ")), "{b:?}");
 }
 
 #[test]
@@ -359,7 +346,7 @@ fn a_number_sequence_counts_for_a_test_that_uses_one() {
     let b = outcome(&rt, 50404, "B_FailsWithoutASequence");
     assert!(failed(&b), "{b:?}");
     let c = outcome(&rt, 50404, "C_ReadsTheSequenceFails");
-    assert!(not_trusted(&c), "{c:?}");
+    assert!(ran_after(&c), "{c:?}");
 }
 
 #[test]
@@ -368,7 +355,7 @@ fn what_the_triggers_of_a_table_write_is_part_of_the_reach() {
     let a = outcome(&rt, 50405, "A_RefusedInsertsWithTrigger");
     assert!(matches!(a, Outcome::NotRun(_)), "{a:?}");
     let b = outcome(&rt, 50405, "B_ReadsTheTriggerTargetFails");
-    assert!(not_trusted(&b), "{b:?}");
+    assert!(ran_after(&b), "{b:?}");
 }
 
 #[test]
@@ -377,7 +364,7 @@ fn a_test_that_reseeds_before_it_draws_does_not_depend_on_earlier_draws() {
     let a = outcome(&rt, 50406, "A_DrawsAndFails");
     assert!(failed(&a), "{a:?}");
     let b = outcome(&rt, 50406, "B_DrawsFromTheSequenceItFoundAndFails");
-    assert!(not_trusted(&b), "{b:?}");
+    assert!(ran_after(&b), "{b:?}");
     let c = outcome(&rt, 50406, "C_ReseedsThenDrawsAndFails");
     assert!(failed(&c), "{c:?}");
 }
@@ -386,10 +373,7 @@ fn a_test_that_reseeds_before_it_draws_does_not_depend_on_earlier_draws() {
 fn a_reach_that_is_not_known_may_change_anything() {
     let rt = run();
     let b = outcome(&rt, 50407, "B_Fails");
-    assert!(
-        matches!(&b, Outcome::NotRun(m) if m.contains("not trusted") && m.contains("not known")),
-        "{b:?}"
-    );
+    assert!(matches!(&b, Outcome::Fail(m) if m.contains("\nran after ")), "{b:?}");
 }
 
 #[test]
@@ -398,10 +382,7 @@ fn a_flag_that_already_holds_the_only_value_any_test_sets_does_not_count() {
     let b = outcome(&rt, 50408, "B_InitializesAndFails");
     assert!(failed(&b), "{b:?}");
     let b = outcome(&rt, 50409, "B_InitializesAndFails");
-    assert!(
-        matches!(&b, Outcome::NotRun(m) if m.contains("not trusted") && m.contains("IsInitialized")),
-        "{b:?}"
-    );
+    assert!(matches!(&b, Outcome::Fail(m) if m.contains("\nran after ")), "{b:?}");
 }
 
 // al-runner issue 5961: a test refused while it ran counts with what it wrote while it ran and the static reach of the
@@ -532,10 +513,7 @@ fn a_page_write_after_the_refusal_still_counts_with_its_reach() {
     let a = outcome(&rt, 50451, "A_RefusedBeforeAPageWrite");
     assert!(matches!(&a, Outcome::NotRun(m) if m.contains("Sleep")), "{a:?}");
     let b = outcome(&rt, 50451, "B_FailsReadingNothing");
-    assert!(
-        matches!(&b, Outcome::NotRun(m) if m.contains("not trusted") && m.contains("not known")),
-        "{b:?}"
-    );
+    assert!(matches!(&b, Outcome::Fail(m) if m.contains("\nran after ")), "{b:?}");
 }
 
 #[test]
@@ -544,8 +522,5 @@ fn what_a_refused_test_wrote_before_the_refusal_counts() {
     let b = outcome(&rt, 50453, "B_ReadsRowFails");
     assert!(failed(&b), "{b:?}");
     let c = outcome(&rt, 50453, "C_ReadsWhatItWroteFails");
-    assert!(
-        matches!(&c, Outcome::NotRun(m) if m.contains("not trusted") && m.contains("Rest Other")),
-        "{c:?}"
-    );
+    assert!(matches!(&c, Outcome::Fail(m) if m.contains("\nran after ")), "{c:?}");
 }

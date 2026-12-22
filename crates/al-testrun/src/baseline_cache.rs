@@ -15,8 +15,10 @@ use al_builtins::value_codec::{Reader, put_i64, put_str, put_u8, put_u32, put_u6
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
-/// The first bytes of a file: what it is and which layout it has.
-const MAGIC: &[u8; 8] = b"ALBRUN\0\x07";
+/// The first bytes of a file: what it is and which layout it has. Layout 8: a Text or Code with half of a surrogate
+/// pair has a form of its own (al-builtins `value_codec`, issue 9202). Layout 9: a login record's assumption marks
+/// take one word per 64 registry entries (`HitBits`), so a file from a binary with another registry size is not read.
+const MAGIC: &[u8; 8] = b"ALBRUN\0\x0a";
 
 /// The extension of the entry files (the layers have `alcc`, the source index `alci`).
 pub const EXTENSION: &str = "albr";
@@ -115,6 +117,14 @@ pub fn encode(run: &BaselineRun, started_at: i64) -> Option<Vec<u8>> {
             put_u64(&mut out, w);
         }
     }
+    match &run.company_triggers_marks {
+        None => put_u8(&mut out, 0),
+        Some(marks) => {
+            put_u8(&mut out, 1);
+            put_u32(&mut out, marks.len() as u32);
+            marks.iter().for_each(|&t| put_u32(&mut out, t));
+        }
+    }
     put_u8(&mut out, u8::from(run.read_resources));
     put_u8(&mut out, 1);
     let baseline = run.baseline.to_bytes()?;
@@ -178,6 +188,11 @@ pub fn decode(bytes: &[u8]) -> Option<(BaselineRun, i64)> {
             hits,
         });
     }
+    let company_triggers_marks = match r.u8()? {
+        0 => None,
+        1 => Some((0..r.u32()?).map(|_| r.u32()).collect::<Option<_>>()?),
+        _ => return None,
+    };
     let read_resources = r.u8()? != 0;
     if r.u8()? != 1 {
         return None;
@@ -194,6 +209,7 @@ pub fn decode(bytes: &[u8]) -> Option<(BaselineRun, i64)> {
             restored,
             trace: None,
             login,
+            company_triggers_marks,
             read_resources,
         },
         started_at,
@@ -391,8 +407,13 @@ mod tests {
                 work_date: 739_000,
                 day: 739_100,
                 globals: vec![(3, 739_100, false), (5, 0, true)],
-                hits: al_builtins::assumptions::HitBits([5, 1 << 36, 0, 1 << 3]),
+                hits: al_builtins::assumptions::HitBits::EMPTY
+                    .with(al_builtins::assumptions::Assumption::ALL[0])
+                    .with(
+                        al_builtins::assumptions::Assumption::ALL[al_builtins::assumptions::Assumption::ALL.len() - 1],
+                    ),
             }],
+            company_triggers_marks: Some([4u32, 9].into_iter().collect()),
             read_resources: true,
         }
     }
@@ -405,6 +426,7 @@ mod tests {
             a.ran,
             a.total,
             &a.login,
+            &a.company_triggers_marks,
             a.read_resources,
             a.baseline.to_bytes(),
         ) == (
@@ -414,6 +436,7 @@ mod tests {
             b.ran,
             b.total,
             &b.login,
+            &b.company_triggers_marks,
             b.read_resources,
             b.baseline.to_bytes(),
         )
@@ -572,5 +595,47 @@ mod tests {
         part(&mut h, "day", b"1");
         part(&mut h, "source", b"one");
         assert_eq!(key, hex(&h));
+    }
+
+    /// Issue 9202 changed the byte form of a Text or Code that holds half of a surrogate pair (al-builtins
+    /// `value_codec`): a file written in the layout before it held such a text as U+FFFD. It is a miss, under its key
+    /// (MAGIC is part of the key) and when read as a file, never a run read wrong.
+    #[test]
+    fn a_file_of_the_layout_before_the_exact_lone_halves_is_a_miss() {
+        const BEFORE: &[u8; 8] = b"ALBRUN\0\x07";
+        assert_ne!(MAGIC, BEFORE);
+        let dir = tempfile::tempdir().unwrap();
+        write(dir.path(), "k1", &run(), 0);
+        let path = file(dir.path(), "k1");
+        let mut bytes = std::fs::read(&path).unwrap();
+        bytes[..8].copy_from_slice(BEFORE);
+        std::fs::write(&path, bytes).unwrap();
+        assert!(read(dir.path(), "k1").is_none());
+        assert!(!path.exists(), "the file of the earlier layout is gone");
+        let mut h = Sha256::new();
+        h.update(BEFORE);
+        part(&mut h, "day", b"1");
+        let mut b = KeyBuilder::new();
+        b.text("day", "1");
+        assert_ne!(b.finish(), hex(&h), "the key of the earlier layout is another key");
+    }
+
+    /// Issue 9233: the install baseline's bytes before layout 11 (al-vm `Baseline::to_bytes`) held no companies the
+    /// install code deleted, so a baseline read from them served the test data's rows of such a company again. A file
+    /// whose baseline has that layout is a miss, and the install code runs again.
+    #[test]
+    fn a_file_whose_baseline_has_the_layout_before_the_deleted_companies_is_a_miss() {
+        const BEFORE: &[u8; 8] = b"ALBASE\0\x0a";
+        let dir = tempfile::tempdir().unwrap();
+        write(dir.path(), "k1", &run(), 0);
+        let path = file(dir.path(), "k1");
+        let mut bytes = std::fs::read(&path).unwrap();
+        let at = (bytes.windows(7))
+            .position(|w| w == &BEFORE[..7])
+            .expect("the baseline's magic");
+        bytes[at..at + 8].copy_from_slice(BEFORE);
+        std::fs::write(&path, bytes).unwrap();
+        assert!(read(dir.path(), "k1").is_none());
+        assert!(!path.exists(), "the file of the earlier layout is gone");
     }
 }

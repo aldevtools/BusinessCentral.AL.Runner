@@ -1,7 +1,7 @@
 //! The session language (`GlobalLanguage`) and its one writer, `Session::set_language` (al-runner issue 7659). Besides
 //! the field, the language lives in three copies the builtins read without the session: `EventStats::language` (the
 //! Report Layout List's Description follows it), the thread-local Turkish `i` rule of Code conversions
-//! (`al_builtins::ops::set_turkic_code`, CaseConv.Codeunit.al:280-310) and the language a new field filter records
+//! (`al_builtins::ops::set_turkic_code`, corpus:"LT TxB CaseConv"/PYC_CodeAssign_Turkish) and the language a new field filter records
 //! (`al_builtins::filter::set_filter_language`). The value can only be made here, so every change keeps the copies in step.
 //!
 //! The session language (`GlobalLanguage`) and its one writer `Session::set_language`, which keeps

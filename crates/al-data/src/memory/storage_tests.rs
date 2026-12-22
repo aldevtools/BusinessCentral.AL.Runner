@@ -1,6 +1,6 @@
 //! A table whose primary key holds a Code field the database stores as a number keeps the number order of its keys on
 //! every way a store is rebuilt: an export and import, a freeze and thaw, a row-change replay (al-runner issue 7618).
-//! The order itself is pinned by Y82PkTests.al `PkInt_NumericOrder` (tests/al-language/record/system-fields/).
+//! The order itself is pinned by corpus:"LT Y82 Pk Tests" `PkInt_NumericOrder` (tests/al-language/record/system-fields/).
 
 use super::*;
 use crate::contract::{cx, row, table};
@@ -80,7 +80,7 @@ fn assert_number_order(s: &MemStore, how: &str) {
 fn an_imported_table_keeps_the_number_order_of_its_key() {
     let s = store();
     assert_number_order(&s, "written");
-    let back = MemStore::from_exported(s.export_committed().unwrap());
+    let back = MemStore::from_exported(s.export_committed().unwrap(), &[], &[]);
     assert_number_order(&back, "from_exported");
     let (one, emptied) = s.committed_table("C", 7).unwrap();
     let replaced = MemStore::default().with_committed_tables(vec![(one, emptied)], &[]);
@@ -102,4 +102,47 @@ fn a_view_without_rows_counts_nothing_and_leaves_the_store() {
     assert!(view.get(&cx("C"), &t, &code("9")).unwrap().is_none());
     assert!(s.get(&cx("C"), &t, &code("9")).unwrap().is_some());
     assert_eq!(order(&view).0, ["1", "10"]);
+}
+
+// A table marked as written stays marked in every copy of the store: a clone, a frozen store each thread thaws, a store
+// rebuilt from its export, through a commit and a later rollback (al-vm `records/op_inner.rs`, al-runner issue 8981).
+#[test]
+fn a_written_mark_goes_with_every_copy_of_the_store() {
+    let rebuild = |s: &MemStore| {
+        MemStore::from_exported(s.export_committed().unwrap(), &[], &[]).with_written(&s.committed_written_tables())
+    };
+    let mut s = store();
+    assert!(!s.was_written(7));
+    s.note_written(7);
+    s.commit();
+    s.rollback();
+    assert!(s.was_written(7) && s.clone().was_written(7));
+    assert!(FrozenStore::freeze(&s).unwrap().thaw().was_written(7));
+    let rebuilt = rebuild(&s);
+    assert!(rebuilt.was_written(7) && !rebuilt.was_written(8));
+    assert!(!rebuilt.same_unshown_marks(&MemStore::default()));
+    // A copy takes the committed rows, so it takes the committed mark: a mark set since the last commit is not in it.
+    s.note_written(8);
+    assert!(!FrozenStore::freeze(&s).unwrap().thaw().was_written(8));
+    let rebuilt = rebuild(&s);
+    assert!(rebuilt.was_written(7) && !rebuilt.was_written(8));
+}
+
+// A rollback undoes the writes since the last commit, and with them their mark and its change stamp (al-runner issue 9277;
+// corpus:"LT QU Codeunit A"/QU_C07_AssertErrorAroundCommit, body corpus:"LT QU Probe"/ObserveAssertErrorCommit). A mark committed before stays.
+#[test]
+fn a_rollback_undoes_a_written_mark_set_since_the_last_commit() {
+    let mut s = store();
+    let from = s.change_counter();
+    s.note_written(7);
+    assert!(s.tables_changed_since(from).contains(&7));
+    s.rollback();
+    assert!(!s.was_written(7));
+    assert!(!s.tables_changed_since(from).contains(&7));
+    s.note_written(8);
+    s.commit();
+    s.note_written(7);
+    s.rollback();
+    assert!(s.was_written(8) && !s.was_written(7));
+    assert!(s.tables_changed_since(from).contains(&8));
 }

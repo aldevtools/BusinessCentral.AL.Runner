@@ -3,28 +3,53 @@
 //!
 //! GoToKey on a list that opened on the last row of its descending view in a secondary key, the rows
 //! above it read up (al-runner issues 6363, 8172): runs only in the cells of rows held and rows above
-//! that WdModalGoToKeyDescSecondary.al measures (`MEASURED_HELD_ABOVE`). Entry points:
+//! that corpus:"LT WD Modal GoToKey Desc" measures (`MEASURED_HELD_ABOVE`). Entry points:
 //! `go_to_key_from_the_last_row_read_up` (from `page_go_to_key`).
 
 use super::*;
 use al_builtins::record_op::RecordOp;
 
-/// The measured cells of rows held by the open read and rows above the top row held (corpus
-/// testpage/WdModalGoToKeyDescSecondary.al): 30 rows hold 21 with 9 above (:146 D01, :165 D30), 5 rows hold all 5 with none
-/// above (:184 D02).
-const MEASURED_HELD_ABOVE: [(usize, usize); 2] = [(21, 9), (5, 0)];
+/// The measured cells of rows held and rows above the top row held (corpus:"LT WD Modal GoToKey Desc"), with the positions in the
+/// walk (the rows above, top first, then the rows held) of the targets measured: 30 rows hold 21 with 9 above
+/// (corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_Last D01, corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_First D30), 5 rows hold all 5 with none above
+/// (corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_FiveRows D02), 45 rows hold 21 with 24 above, the targets D45, D30, D03 at positions 0, 15, 42
+/// (corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_45Rows_First, corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_45Rows_AboveTheRowsHeld,
+/// corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_45Rows_InsideTheRowsHeld), and 60 rows hold 21 with 39 above, the target D60 at position 0
+/// (corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_60Rows_First). `None`: every target of the cell (the cells of 30 and 5 rows, as main).
+const MEASURED_HELD_ABOVE: [(usize, usize, Option<&[usize]>); 4] = [
+    (21, 9, None),
+    (5, 0, None),
+    (21, 24, Some(&[0, 15, 42])),
+    (21, 39, Some(&[0])),
+];
 
 /// Whether the open read held `held` rows with `above` rows above them, a cell the corpus measures.
 fn held_and_above_measured(held: usize, above: usize) -> bool {
-    MEASURED_HELD_ABOVE.contains(&(held, above))
+    MEASURED_HELD_ABOVE.iter().any(|&(h, a, _)| (h, a) == (held, above))
+}
+
+/// Whether the target at position `at` of the walk is one the cell of `held` and `above` measures.
+fn target_measured(held: usize, above: usize, at: usize) -> bool {
+    MEASURED_HELD_ABOVE
+        .iter()
+        .any(|&(h, a, targets)| (h, a) == (held, above) && targets.is_none_or(|t| t.contains(&at)))
+}
+
+/// The most rows above the rows held that a cell measures: more are not read up.
+fn most_rows_above_measured() -> usize {
+    MEASURED_HELD_ABOVE
+        .iter()
+        .map(|&(_, above, _)| above)
+        .max()
+        .unwrap_or(0)
 }
 
 impl Session {
     /// GoToKey on a list that opened as `read_rows_up_from_the_landed_last_row` models, the cursor still on the last row: the client
     /// reads from the top row it holds up to the row before the first of the view, then moves from the first row down one row at a
-    /// time, each move reading the row three times and running OnAfterGetCurrRecord, until the key (WdModalGoToKeyDescSecondary.al:146
-    /// `GoToKey log` `R:D21,...,R:D29,R:D30,R:D30,R:D30,C:D30,R:D29,R:D29,R:D29,C:D29,...,C:D01` for D01 of 30 rows, :165 _First
-    /// for D30, :184 _FiveRows for D02 of 5 rows `R:D05,R:D05,R:D05,C:D05,...,C:D02`). Pinned for a key the view has, in the cells
+    /// time, each move reading the row three times and running OnAfterGetCurrRecord, until the key (corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_Last
+    /// `GoToKey log` `R:D21,...,R:D29,R:D30,R:D30,R:D30,C:D30,R:D29,R:D29,R:D29,C:D29,...,C:D01` for D01 of 30 rows, corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_First _First
+    /// for D30, corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_FiveRows _FiveRows for D02 of 5 rows `R:D05,R:D05,R:D05,C:D05,...,C:D02`). Pinned for a key the view has, in the cells
     /// of `MEASURED_HELD_ABOVE`; other counts of rows held and above, a key the view does not have, and a second GoToKey or a move
     /// after it are refused.
     pub(super) fn go_to_key_from_the_last_row_read_up(&mut self, st: &St, want: &[Value]) -> Result<Value, Signal> {
@@ -66,6 +91,11 @@ impl Session {
                 "GoToKey for a key the view does not have, on a list that opened on the last row of its descending view (not pinned)",
             );
         };
+        if !target_measured(held, up.len() - 1, target) {
+            return unsupported(
+                "GoToKey on a list that opened on the last row of its descending view, for a row of the view that no case measures with this many rows above the rows held (not pinned)",
+            );
+        }
         // The reads up to the row before the first one.
         for f in up.iter().take(up.len() - 1) {
             rec.borrow_mut().fields = f.clone().into();
@@ -73,7 +103,7 @@ impl Session {
         }
         {
             let mut s = st.borrow_mut();
-            s.window = rows;
+            s.window = rows.into();
             s.window_from_start = true;
             s.read_up_from_last = ReadUpFromLast::WalkedFromFirst;
         }
@@ -85,7 +115,7 @@ impl Session {
     }
 
     /// The fields of the top row held and of each row above it up to the first of the view, read on a copy of the record; no
-    /// trigger runs. More rows above than a window holds are refused.
+    /// trigger runs. More rows above than the measured cells are refused.
     fn rows_up_from_the_top_held(
         &mut self,
         st: &St,
@@ -107,7 +137,7 @@ impl Session {
             {
                 return Ok(up);
             }
-            if up.len() > Self::WINDOW {
+            if up.len() > most_rows_above_measured() {
                 return unsupported(
                     "GoToKey on a list that opened on the last row of its descending view, with more rows above the rows it holds than a window (not pinned)",
                 );

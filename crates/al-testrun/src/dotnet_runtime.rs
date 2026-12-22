@@ -26,8 +26,10 @@
 //! Which `Microsoft.NETCore.App` the sidecar runs on: the major the runtime configuration of the
 //! run's service tier names (`ServiceRuntime`: a fetched tier or an extracted service folder; an
 //! unreadable one refuses every DotNet call), else the BC major's table (8 for BC 27-28, 10 for BC 29),
-//! and the newest installed patch of it, or a newer major with `--dotnet-allow-roll-forward`.
-//! Entry points: `ServiceRuntime`, `need`, `runtime_major_for_bc`, `pick_runtime`.
+//! and the newest installed patch of it, or a newer major with `--dotnet-allow-roll-forward`. Another extracted build of
+//! the major is probed last, and only on that major (`probe_folders`).
+//! Entry points: `ServiceRuntime`, `need`, `probe_folders`, `start_note` (asked once at the start of an offline run), `runtime_major_for_bc`,
+//! `pick_runtime`.
 
 use al_deps::artifact::Cdn;
 use al_deps::service_tier::ServiceTier;
@@ -89,32 +91,29 @@ impl ServiceRuntime {
     }
 }
 
-/// The runtime when the sidecar loads the service-tier assemblies from the extracted folder `dir`. The folder answers when
-/// it is the run build's own folder (`own_dir`) or the run has no build (`run_tier` `None`). The folder of another build of
-/// the major (`crate::dotnet::default_probe_dir`'s fall back) answers only when its major equals the one the run build's
-/// own service tier names, and then as that tier; else every DotNet call is refused, naming both.
-pub fn of_extracted(dir: PathBuf, own_dir: Option<&Path>, run_tier: Option<ServiceRuntime>) -> ServiceRuntime {
-    let is_own = own_dir == Some(dir.as_path());
-    let folder = ServiceRuntime::of_dir(dir);
-    if is_own {
-        return folder;
+/// The folders the sidecar probes, in order: `dirs` (the user's folders, the run build's own extracted or fetched
+/// service folder), then `other_build`, the newest extracted build of the BC major for a named build that is not
+/// extracted (alrunner-cli `service_tier::dotnet_dirs`), only when its runtime configuration names the major `need`
+/// holds, the one the run build's own service tier names. Asked at the sidecar's resolve, so the run build's tier is
+/// read lazily. Main served that folder for such a run (as the only one, without a fetch); it stays the last source
+/// here, so the run build's own assemblies win whenever they are cached or fetched.
+pub fn probe_folders(dirs: &[PathBuf], other_build: Option<&Path>, need: &Need) -> Vec<PathBuf> {
+    let mut out = dirs.to_vec();
+    let serves = |d: &Path| matches!(al_deps::service_runtime::major_in_dir(d), Some(Ok(m)) if m == need.major);
+    out.extend(other_build.filter(|d| serves(d)).map(Path::to_path_buf));
+    out
+}
+
+/// Run start (issue 8977): with downloading off, asks the run's service tier once which runtime it runs on, before any
+/// test, from the cache and the disk only; the answer names the build and the missing file here, once, instead of first
+/// at a DotNet call. With downloading on it asks nothing and makes no request: the tier is asked at the first DotNet call.
+/// `Some`: the line to print, when every DotNet call of the run will be refused with that reason.
+pub fn start_note(service: Option<&ServiceRuntime>, download: bool) -> Option<String> {
+    if download {
+        return None;
     }
-    match run_tier {
-        Some(run) => ServiceRuntime(Arc::new(move || {
-            let (f, r) = ((folder.0)()?, (run.0)()?);
-            if f.major == r.major {
-                return Ok(r);
-            }
-            Err(format!(
-                "the assemblies come from {}, of another build of the major, which runs on .NET {}; {}'s service tier runs on .NET {}",
-                f.of.unwrap_or_default(),
-                f.major,
-                r.of.unwrap_or_default(),
-                r.major
-            ))
-        })),
-        None => folder,
-    }
+    let why = (service?.0)().err()?;
+    Some(format!("warning: every DotNet call of this run will be refused: {why}"))
 }
 
 /// What the sidecar needs: the service tier's own answer when the run has one, else the BC major's table.
@@ -230,62 +229,59 @@ mod tests {
         dir
     }
 
-    /// The run build's own service tier, answering `major` (or an error when `None`).
-    fn run_tier(build: &str, major: Option<u32>) -> ServiceRuntime {
-        let of = format!("BC build {build}");
-        ServiceRuntime(Arc::new(move || {
-            major
-                .map(|major| Need {
-                    major,
-                    of: Some(of.clone()),
-                })
-                .ok_or_else(|| format!("the .NET runtime of {of}'s service tier is not known: not cached"))
-        }))
-    }
-
+    /// Issue 8977: offline, a fetched tier whose runtime configuration the cache lacks is named once at the start of the
+    /// run, with the build and the file's place in the cache, not first at a DotNet call.
     #[test]
-    fn another_builds_folder_on_another_major_is_refused_naming_both_builds() {
-        let t = tempfile::tempdir().unwrap();
-        let dir = folder(t.path(), "27.5.54899.58349", "10.0.0");
-        let rt = of_extracted(dir, None, Some(run_tier("27.5.46862.58057", Some(8))));
-        let why = need(Some(&rt), Some(27)).unwrap_err();
+    fn the_start_note_names_the_build_and_the_missing_file_of_an_offline_tier() {
+        let cache = tempfile::tempdir().unwrap();
+        let build = al_deps::build::BuildId::parse("29.0.54011.55816").unwrap();
+        let tier = Arc::new(ServiceTier::new(
+            al_deps::artifact::HttpCdn::new("http://127.0.0.1:9"),
+            cache.path(),
+            build.clone(),
+            false,
+        ));
+        let file = al_deps::service_tier::service_dir(cache.path(), &build)
+            .join(al_deps::service_runtime::SERVER_RUNTIME_CONFIG);
+        let note = start_note(Some(&ServiceRuntime::of_tier(tier)), false).unwrap();
         assert!(
-            why.contains("27.5.54899.58349") && why.contains("BC build 27.5.46862.58057") && why.contains(".NET 10"),
-            "{why}"
+            note.starts_with("warning: every DotNet call of this run will be refused: ")
+                && note.contains("BC build 29.0.54011.55816")
+                && note.contains(&file.display().to_string())
+                && note.contains("downloading is off"),
+            "{note}"
         );
-        // The mirror shape: the run build on .NET 10, the other build's folder on .NET 8.
-        let dir = folder(t.path(), "27.5.46862.56249", "8.0.0");
-        let rt = of_extracted(dir, None, Some(run_tier("27.5.54899.58349", Some(10))));
-        assert!(need(Some(&rt), Some(27)).is_err());
+        // A tier that answers, and a run without one, have no note.
+        let t = tempfile::tempdir().unwrap();
+        let dir = folder(t.path(), "29.0.54011.55816", "10.0.0");
+        assert_eq!(start_note(Some(&ServiceRuntime::of_dir(dir)), false), None);
+        assert_eq!(start_note(None, false), None);
     }
 
+    /// Issue 8977, review round 1: with downloading on, the start of a run does not ask the service tier at all, so it
+    /// makes no request; the tier is asked at the first DotNet call, as before the start note.
     #[test]
-    fn another_builds_folder_on_the_same_major_answers_with_the_run_builds_tier() {
-        let t = tempfile::tempdir().unwrap();
-        let dir = folder(t.path(), "27.5.46862.56249", "8.0.0");
-        let rt = of_extracted(dir, None, Some(run_tier("27.5.46862.58057", Some(8))));
-        assert_eq!(
-            need(Some(&rt), Some(27)),
-            Ok(Need {
-                major: 8,
-                of: Some("BC build 27.5.46862.58057".into())
-            })
-        );
-        // An unknown run build's tier refuses too: the other build's folder alone does not decide.
-        let dir = folder(t.path(), "27.5.46862.56250", "8.0.0");
-        let rt = of_extracted(dir, None, Some(run_tier("27.5.46862.58057", None)));
-        assert!(need(Some(&rt), Some(27)).unwrap_err().contains("not cached"));
-    }
-
-    #[test]
-    fn the_run_builds_own_folder_or_a_run_without_a_build_takes_the_folders_answer() {
-        let t = tempfile::tempdir().unwrap();
-        let dir = folder(t.path(), "27.5.54899.58349", "10.0.0");
-        // The run build's own tier is not asked (it would refuse).
-        let own = of_extracted(dir.clone(), Some(&dir), Some(run_tier("27.5.54899.58349", None)));
-        assert_eq!(need(Some(&own), Some(27)).map(|n| n.major), Ok(10));
-        let no_build = of_extracted(dir, None, None);
-        assert_eq!(need(Some(&no_build), Some(27)).map(|n| n.major), Ok(10));
+    fn with_downloading_on_the_start_note_does_not_ask_the_service_tier() {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        let calls = Arc::new(AtomicU32::new(0));
+        let counted = calls.clone();
+        let rt = ServiceRuntime(Arc::new(move || {
+            counted.fetch_add(1, Ordering::SeqCst);
+            Err("asked".into())
+        }));
+        assert_eq!(start_note(Some(&rt), true), None);
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+        // An online tier whose feed cannot be reached: no note, and nothing is written into its folder.
+        let cache = tempfile::tempdir().unwrap();
+        let build = al_deps::build::BuildId::parse("29.0.54011.55816").unwrap();
+        let tier = Arc::new(ServiceTier::new(
+            al_deps::artifact::HttpCdn::new("http://127.0.0.1:9"),
+            cache.path(),
+            build.clone(),
+            true,
+        ));
+        assert_eq!(start_note(Some(&ServiceRuntime::of_tier(tier)), true), None);
+        assert!(!al_deps::service_tier::service_dir(cache.path(), &build).exists());
     }
 
     #[test]
@@ -333,5 +329,141 @@ mod tests {
         // With the needed major installed, the flag changes nothing.
         let c = pick_runtime(&vs(&["8.0.33", "10.0.14"]), &of_bc(8, Some(28)), true).unwrap();
         assert_eq!((c.version.as_str(), c.rolled_forward), ("8.0.33", false));
+    }
+
+    /// The run build's own service tier in the cache `cache`, offline or online with a feed that cannot be reached: its
+    /// runtime configuration names `netcore` when `Some`, and the folder holds `dlls`.
+    fn own_tier(
+        cache: &Path,
+        netcore: Option<&str>,
+        dlls: &[&str],
+        download: bool,
+    ) -> Arc<ServiceTier<al_deps::artifact::HttpCdn>> {
+        let build = al_deps::build::BuildId::parse("29.0.54011.55816").unwrap();
+        let dir = al_deps::service_tier::service_dir(cache, &build);
+        std::fs::create_dir_all(&dir).unwrap();
+        if let Some(v) = netcore {
+            let cfg = format!(
+                r#"{{"runtimeOptions":{{"frameworks":[{{"name":"Microsoft.NETCore.App","version":"{v}"}}]}}}}"#
+            );
+            std::fs::write(dir.join(al_deps::service_runtime::SERVER_RUNTIME_CONFIG), cfg).unwrap();
+        }
+        write_dlls(&dir, dlls);
+        Arc::new(ServiceTier::new(
+            al_deps::artifact::HttpCdn::new("http://127.0.0.1:9"),
+            cache,
+            build,
+            download,
+        ))
+    }
+
+    fn write_dlls(dir: &Path, dlls: &[&str]) {
+        for d in dlls {
+            std::fs::write(dir.join(format!("{d}.dll")), b"").unwrap();
+        }
+    }
+
+    /// The extracted service folder of another build of the major (29.1), on `netcore`, holding `dlls`.
+    fn other_build(root: &Path, netcore: &str, dlls: &[&str]) -> PathBuf {
+        let dir = folder(root, "29.1.57326.58076", netcore);
+        write_dlls(&dir, dlls);
+        dir
+    }
+
+    /// The probe folders of a named build that is not extracted (alrunner-cli `dotnet_dirs`: the own fetched folder),
+    /// with the other build's folder, as the sidecar's resolve makes them; and the folder each of `names` loads from.
+    fn served(
+        tier: &Arc<ServiceTier<al_deps::artifact::HttpCdn>>,
+        other: &Path,
+        names: &[&str],
+    ) -> Result<Vec<Option<PathBuf>>, String> {
+        let need = need(Some(&ServiceRuntime::of_tier(tier.clone())), Some(29))?;
+        let dirs = probe_folders(&[tier.dir()], Some(other), &need);
+        Ok(names
+            .iter()
+            .map(|n| dirs.iter().find(|d| crate::dotnet::holds_assembly(d, n)).cloned())
+            .collect())
+    }
+
+    /// Review round 2 of PR 10195, downloading on: the own fetched folder comes first, the other build's folder after it.
+    #[test]
+    fn online_the_own_fetched_folder_wins_over_another_builds_folder() {
+        let (cache, t) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let tier = own_tier(cache.path(), Some("10.0.0"), &["A"], true);
+        let other = other_build(t.path(), "10.0.0", &["A"]);
+        assert_eq!(served(&tier, &other, &["A"]), Ok(vec![Some(tier.dir())]));
+    }
+
+    /// Downloading off, every assembly in the own cache: the own folder serves them all.
+    #[test]
+    fn offline_with_every_assembly_cached_the_own_folder_serves() {
+        let (cache, t) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let tier = own_tier(cache.path(), Some("10.0.0"), &["A", "B"], false);
+        let other = other_build(t.path(), "10.0.0", &["A", "B"]);
+        assert_eq!(
+            served(&tier, &other, &["A", "B"]),
+            Ok(vec![Some(tier.dir()), Some(tier.dir())])
+        );
+    }
+
+    /// Downloading off, only the own runtime configuration and some assemblies cached (the edge gate's bucket suites on
+    /// 29.0 with 29.1 extracted): another build of the major on the same .NET major fills what is missing, as main did.
+    #[test]
+    fn offline_with_some_assemblies_cached_another_build_on_the_same_net_major_fills_the_rest() {
+        let (cache, t) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let tier = own_tier(cache.path(), Some("10.0.0"), &["A"], false);
+        let other = other_build(t.path(), "10.0.0", &["A", "B"]);
+        assert_eq!(
+            served(&tier, &other, &["A", "B"]),
+            Ok(vec![Some(tier.dir()), Some(other.clone())])
+        );
+        let empty = tempfile::tempdir().unwrap();
+        let none = own_tier(empty.path(), Some("10.0.0"), &[], false);
+        assert_eq!(served(&none, &other, &["A"]), Ok(vec![Some(other)]));
+    }
+
+    /// Downloading off, another build of the major on another .NET major: its folder is not probed.
+    #[test]
+    fn another_build_on_another_net_major_is_not_probed() {
+        let (cache, t) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let tier = own_tier(cache.path(), Some("10.0.0"), &["A"], false);
+        let other = other_build(t.path(), "8.0.0", &["A", "B"]);
+        assert_eq!(served(&tier, &other, &["A", "B"]), Ok(vec![Some(tier.dir()), None]));
+    }
+
+    /// Downloading off, the own runtime configuration not cached: every DotNet call is refused with the tier's reason, as
+    /// on main; the other build's folder does not decide the runtime.
+    #[test]
+    fn offline_without_the_own_runtime_configuration_is_refused_with_the_tiers_reason() {
+        let (cache, t) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let tier = own_tier(cache.path(), None, &["A"], false);
+        let other = other_build(t.path(), "10.0.0", &["A"]);
+        let why = served(&tier, &other, &["A"]).unwrap_err();
+        assert!(
+            why.contains("BC build 29.0.54011.55816") && why.contains("downloading is off"),
+            "{why}"
+        );
+    }
+
+    /// Downloading on, the fetch fails after the own runtime configuration was cached: another build of the major on the
+    /// same .NET major fills what is missing, and the failed fetch is not reported (a probe folder holds the assembly).
+    #[test]
+    fn a_failed_fetch_is_filled_by_another_build_on_the_same_net_major_without_a_warning() {
+        let (cache, t) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let tier = own_tier(cache.path(), Some("10.0.0"), &["A"], true);
+        let other = other_build(t.path(), "10.0.0", &["A", "B"]);
+        let why = tier.ensure("B").unwrap_err();
+        assert_eq!(
+            served(&tier, &other, &["A", "B"]),
+            Ok(vec![Some(tier.dir()), Some(other.clone())])
+        );
+        let need = need(Some(&ServiceRuntime::of_tier(tier.clone())), Some(29)).unwrap();
+        let dirs = probe_folders(&[tier.dir()], Some(&other), &need);
+        assert_eq!(crate::dotnet::fetch_warning("B", &why, &dirs), None);
+        let warning = crate::dotnet::fetch_warning("C", &why, &dirs).unwrap();
+        assert!(
+            warning.starts_with("warning: DotNet assembly C was not fetched from the BC artifacts: "),
+            "{warning}"
+        );
     }
 }

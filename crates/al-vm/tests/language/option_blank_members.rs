@@ -1,6 +1,6 @@
 //! Blank option members: `""` and an unquoted empty member are the same nameless member and format as their ordinal at any
-//! position, `" "` is a member of its own and formats as a space (corpus format-evaluate/format-matrix/FMOptionBlankVar.al,
-//! FMOptionBlankEnum.al, FMOptionBlankField.al; the nameless member of a `Base Application` option, `OptionMembers = ,Customer`).
+//! position, `" "` is a member of its own and formats as a space (corpus:"LT OB Var",
+//! corpus:"LT OB Enum", corpus:"LT OB Field"; the nameless member of a `Base Application` option, `OptionMembers = ,Customer`).
 
 use al_testkit::text;
 

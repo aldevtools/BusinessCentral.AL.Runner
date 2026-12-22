@@ -1,5 +1,5 @@
 //! A Guid given to TextBuilder.Append, AppendLine, Insert and Replace is its upper-case braced text, also inside a Variant
-//! (text/textbuilder-bigtext/Y49TextBuilderGuid.al:60-219, corpus master).
+//! (corpus:"LT Y49 TB Guid"/TbAppendGuid_Field_Filter, corpus:"LT Y49 TB Guid"/TrySetFilter, corpus:"LT Y49 TB Guid"/TbAppendGuid_Parameter, corpus:"LT Y49 TB Guid"/TbAppendLineGuid_Insert, corpus:"LT Y49 TB Guid"/TbAppendGuid_Case, corpus:"LT Y49 TB Guid"/TbAppendGuid_Variant, corpus:"LT Y49 TB Guid"/TryAppendVariant, corpus master).
 
 const SRC: &str = r#"
 codeunit 50770 C {

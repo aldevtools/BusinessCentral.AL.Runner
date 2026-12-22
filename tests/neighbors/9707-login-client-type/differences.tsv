@@ -1,0 +1,12 @@
+# key	entry	version
+# Generated from the neighbor-diff run on BC 27.5, 28.5 and 29.0 (head column). Served cells run through
+# no-client-current-is-odata (corpus PR 1718); no-client-session and version-inherits-nearest-measured come with main's no-client-session entry (28.4 measured, 27 and 29 inherit).
+LC Tests::LoginCurrentClientType	ASSUMED no-client-current-is-odata,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+LC Tests::LoginCurrentClientType	ASSUMED no-client-current-is-odata (corpus PR 1718, al-runner issue 9707)	28
+LC Tests::LoginCurrentClientType	ASSUMED no-client-current-is-odata,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+LC Tests::LoginGetUrlCurrent	ASSUMED no-client-current-is-odata,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+LC Tests::LoginGetUrlCurrent	ASSUMED no-client-current-is-odata (corpus PR 1718, al-runner issue 9707)	28
+LC Tests::LoginGetUrlCurrent	ASSUMED no-client-current-is-odata,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+LC Tests::LoginGetUrlCurrentCompany	ASSUMED no-client-current-is-odata,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+LC Tests::LoginGetUrlCurrentCompany	ASSUMED no-client-current-is-odata (corpus PR 1718, al-runner issue 9707)	28
+LC Tests::LoginGetUrlCurrentCompany	ASSUMED no-client-current-is-odata,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29

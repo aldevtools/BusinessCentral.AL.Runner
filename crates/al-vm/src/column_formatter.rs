@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 /// The formatter of a Decimal column from its own `DecimalPlaces`, `AutoFormatType` and `AutoFormatExpression`, else the
 /// `DecimalPlaces` of its field (`field_places`). Pinned by al-language-onprem/reports/dataset/
-/// Y67SaveAsXmlColumns.al:370 Columns_DecimalFormatters (BC 27.5, 28.5, 29.0):
+/// corpus:"LT Y67 RC Tests"/Columns_DecimalFormatters (BC 27.5, 28.5, 29.0):
 /// - DecimalPlaces of the column or the field (`dataset::decimal_formatter`): `0 : 0` `#,##0`, `1` `#,##0.0`, `2 : 4`
 ///   `#,##0.00##`, `0 : 5` `#,##0.#####`, `3` on an expression `#,##0.000`;
 /// - AutoFormatType 0 and 1 without an expression: `#,##0.00`; 2 (a unit amount) without one: `#,##0.00###`;
@@ -88,14 +88,22 @@ impl Session {
     /// earlier BC 28 `#,##0.00###` was a value left by an earlier test).
     ///
     /// A column that states no AutoFormatType takes its field's: a type the runtime does not model is refused (al-runner issue
-    /// 8011); a modelled one keeps the rule above. The column's type, else its field's, is refused while a subscriber could write
+    /// 8011); `ReportColumn::measured_field` gives the formatter of the shapes a probe measures; any other type keeps the rule
+    /// above. The column's type, else its field's, is refused while a subscriber could write
     /// the AutoFormat result (`auto_format_writer`).
     pub(crate) fn decimal_column_formatter(
         &self,
         t: &Option<Arc<al_data::TableDef>>,
         c: &al_ir::ReportColumn,
     ) -> Result<String, Signal> {
-        let from_field = |name: &str| match (t, c.field, c.places_table.zip(c.places_field)) {
+        // A parent's field (`MeasuredField::ParentField`) whose AutoFormatType a subscriber outside Microsoft's apps could
+        // write keeps main's rule for another item's field: no field, not flagged, no refusal.
+        let places_at = c.places_table.zip(c.places_field).filter(|&at| {
+            c.measured_field != al_ir::MeasuredField::ParentField
+                || field_property(&self.engine.program, at, "AutoFormatType")
+                    .is_none_or(|k| self.auto_format_writer_refusal(&k, false).is_none())
+        });
+        let from_field = |name: &str| match (t, c.field, places_at) {
             (Some(t), Some(pos), _) => self.field_property(t, pos, name),
             (_, None, Some(at)) => field_property(&self.engine.program, at, name),
             _ => None,
@@ -120,6 +128,28 @@ impl Session {
             return Err(Signal::unsupported(format!(
                 "the decimalformatter of a report column: {why}"
             )));
+        }
+        // The shapes al-sema `reports/column_source.rs` measures (`ir::MeasuredField`).
+        match c.measured_field {
+            // A field's AutoFormatType 2: the formatter of a column's own AutoFormatType 2 (`#,##0.00###`, corpus PR 1652).
+            al_ir::MeasuredField::UnitAmount => {
+                let expr = from_field("AutoFormatExpression");
+                return column_formatter(None, field_type.as_deref(), expr.as_deref(), None);
+            }
+            // AutoFormatType 1 beside DecimalPlaces: the AutoFormatType decides from BC 28, the DecimalPlaces before
+            // (corpus:"LT RCF Tests"/RCF_AutoFormatColumns_AndOptionCaptions).
+            al_ir::MeasuredField::AmountOverPlaces => {
+                if self.has(al_version::Gate::AutoFormatAmountFieldRoundsFrom28) {
+                    return column_formatter(None, field_type.as_deref(), None, None);
+                }
+            }
+            // A parent's field in a child column: its DecimalPlaces, `#,##0.####` for AutoFormatType 1 (corpus PR 1652).
+            al_ir::MeasuredField::ParentField if places_at.is_some() => {
+                if field_type.as_deref() == Some("1") {
+                    return dataset::decimal_formatter(Some("0:4"));
+                }
+            }
+            al_ir::MeasuredField::ParentField | al_ir::MeasuredField::None | al_ir::MeasuredField::OptionCaption => {}
         }
         of_column(c, from_field("DecimalPlaces").as_deref())
     }

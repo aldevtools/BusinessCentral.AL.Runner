@@ -3,9 +3,9 @@
 //!
 //! - RDLC or Word default layout: the run goes on and answers as BC does (reports/runtime/LtTkShowPrintStatus.al:960-984
 //!   Layout_T_Run, _RunModal, _Execute and :1009 Layout_F_*: OnPreReport, the rows, OnPostReport, Yes). BC renders and raises
-//!   the layout and printer events there (events/platform-triggers/PeVTests.al:740-763, Windows values); this path raises none
+//!   the layout and printer events there (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal, corpus:"LT V Platform Event Tests"/PW_RaisedEvents_Execute, Windows values); this path raises none
 //!   of them, so a subscriber the test can see refuses the run. Assumption `report-run-without-output`.
-//! - Excel default layout: BC refuses the operation before OnPreReport (reports/CiReportRunLeads.al:236-260
+//! - Excel default layout: BC refuses the operation before OnPreReport (corpus:"LT CI Report Run Leads"/ExcelOnly_Run_RunModal_Execute_Print_SaveAs
 //!   ExcelOnly_Run_RunModal_Execute_Print_SaveAs: `ReportUnsupportedOperation`, no trigger logged). Pinned for a report
 //!   without OnInitReport, request page or reportextension; with one of them, whether it runs first is not pinned.
 //! - Any other default layout (Custom, none that can be told, a missing layout file) keeps the refusal.
@@ -13,11 +13,12 @@
 //!   print (SystemPrinter `true`, or a report that declares `UseSystemPrinter = true`) refuse the run. Printing is not part of
 //!   the amendment ("What stays refused"), and BC may run an Excel layout report a selection points at a Word layout.
 
+use crate::dispatch::BoundAt;
 use crate::reports::Schema;
 use crate::{Session, Signal, Value};
 use al_builtins::native::{AlError, unsupported};
 
-/// The layout and printer events BC raises around the render of a Run, RunModal or Execute (PeVTests.al:740-763) that this
+/// The layout and printer events BC raises around the render of a Run, RunModal or Execute (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal, corpus:"LT V Platform Event Tests"/PW_RaisedEvents_Execute) that this
 /// runtime does not raise. SubstituteReport is raised by the static forms already.
 const RUN_EVENTS: &[&str] = &[
     "getprintername",
@@ -44,14 +45,9 @@ impl Session {
         if !matches!(report.default_layout_kind.as_str(), "rdlc" | "word" | "excel") {
             return refused();
         }
-        self.refuse_run_layout_events(schema)?;
-        if let Some(who) = self.run_event_subscriber() {
-            return unsupported(format!(
-                "a run of report \"{}\" with {who} (BC raises the printer and download events around a render; this runtime \
-                 renders nothing and raises none of them)",
-                schema.name()
-            ));
-        }
+        let at = self.bound_at();
+        self.refuse_run_layout_events(schema, at)?;
+        self.refuse_run_event_subscriber(schema, at)?;
         let declared = self.object_property(schema.object(), "UseSystemPrinter");
         if self.report.system_printer || declared.is_some_and(|v| v.trim().eq_ignore_ascii_case("true")) {
             return unsupported(format!(
@@ -86,30 +82,59 @@ impl Session {
         bare: bool,
         run: impl FnOnce(&mut Self) -> Result<(), Signal>,
     ) -> Result<(), Signal> {
-        let outer = std::mem::replace(&mut self.report.run_modal, modal);
-        let outer_bare = std::mem::replace(&mut self.report.run_bare, bare);
+        let outer = self.report.start_run(crate::state::RunStart {
+            modal,
+            bare,
+            by_variable: false,
+        });
         let printer = matches!(printer, Some(Value::Boolean(true)));
         let outer_printer = std::mem::replace(&mut self.report.system_printer, printer);
         let ran = run(self);
-        (self.report.run_modal, self.report.system_printer) = (outer, outer_printer);
-        self.report.run_bare = outer_bare;
+        self.report.end_run(outer);
+        self.report.system_printer = outer_printer;
         ran
     }
 
-    /// The first subscriber the test can see to an event of [`RUN_EVENTS`], as text for a refusal.
-    fn run_event_subscriber(&self) -> Option<String> {
-        let program = &self.engine.program;
-        let test = self.test_object.and_then(|t| program.objects.get(t));
-        RUN_EVENTS.iter().find_map(|e| {
-            self.engine
-                .events
-                .unraised_subscriber(
-                    &crate::events::unraised_key(al_ir::REPORTING_CODEUNIT),
-                    Some(e),
-                    test,
-                    self.test_object,
-                )
-                .map(|(_, sub)| format!("a subscriber to {e} ({sub})"))
-        })
+    /// Everything of a run after its request page: the triggers and the data items. A run that renders checks the events BC
+    /// raises around the render before the triggers (`run_without_output`) and again after them, where BC raises them: a
+    /// subscriber a trigger bound is seen there (`refuse_rebound_run_events`).
+    pub(crate) fn report_after_page(&mut self, run: &crate::reports::Run, schema: &Schema) -> Result<bool, Signal> {
+        let at = self.bound_at();
+        let done = self.report_triggers_and_items(run, schema)?;
+        if !run.dataset && !schema.report().output.is_empty() {
+            self.refuse_rebound_run_events(schema, at)?;
+        }
+        Ok(done)
+    }
+
+    /// Refuses a run while a subscriber the test can see listens to an event of [`RUN_EVENTS`].
+    fn refuse_run_event_subscriber(&self, schema: &Schema, at: BoundAt) -> Result<(), Signal> {
+        let who = RUN_EVENTS.iter().find_map(|e| {
+            self.unraised_subscriber_since(
+                &crate::events::unraised_key(al_ir::REPORTING_CODEUNIT),
+                Some(e),
+                None,
+                at,
+            )
+            .map(|(_, sub)| format!("a subscriber to {e} ({sub})"))
+        });
+        match who {
+            Some(who) => unsupported(format!(
+                "a run of report \"{}\" with {who} (BC raises the printer and download events around a render; this runtime \
+                 renders nothing and raises none of them)",
+                schema.name()
+            )),
+            None => Ok(()),
+        }
+    }
+
+    /// Where BC raises the events of a run that renders (once the triggers ran): the first check ran at `at`, so a subscriber
+    /// bound inside a trigger of the report (maybe unbound again since) is seen here.
+    pub(crate) fn refuse_rebound_run_events(&self, schema: &Schema, at: BoundAt) -> Result<(), Signal> {
+        if self.bound_at() == at {
+            return Ok(());
+        }
+        self.refuse_run_layout_subscribers(schema, at)?;
+        self.refuse_run_event_subscriber(schema, at)
     }
 }

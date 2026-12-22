@@ -1,0 +1,3 @@
+# key	entry
+# Head gives main's answer in every cell: a refused writer whose reach writes through a RecordRef does not bound what it
+# left (Carried::unbounded), so what later links wrote stays not known. Cell 3 (a bounded writer) is RC Clean Writer in 9980-refused-carry.

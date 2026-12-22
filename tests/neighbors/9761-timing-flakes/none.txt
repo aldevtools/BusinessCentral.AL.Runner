@@ -1,0 +1,1 @@
+Compile cache key only: the build hash reads the executable in 1 MiB chunks instead of one Vec and gives the same value (unit tests in compile_cache.rs build_identity_tests, tests/build_hash_memory.rs); the rest is test code; no AL code sees a difference

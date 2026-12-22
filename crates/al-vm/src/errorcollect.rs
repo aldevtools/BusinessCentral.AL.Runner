@@ -1,13 +1,13 @@
 //! Error collection: `[ErrorBehavior(ErrorBehavior::Collect)]`, `Error(ErrorInfo)` of a collectible
 //! error, `GetCollectedErrors`, `HasCollectedErrors`, `ClearCollectedErrors`, `IsCollectingErrors`.
 //!
-//! Every rule is pinned by corpus errors/errorinfo/TestErrorInfoType.al (its header, findings A to D, and
-//! the tests at :448-520); what it does not pin is refused or listed in docs/probes-needed.md.
+//! Every rule is pinned by corpus:"Test ErrorInfo Type" (its header, findings A to D, and
+//! the tests at corpus:"Test ErrorInfo Type"/CollectibleError_UnderCollectScope_DoesNotAbortCaller, corpus:"Test ErrorInfo Type"/CollectibleError_IsCollectedWithItsMessage, corpus:"Test ErrorInfo Type"/NonCollectibleError_InCollectScope_IsNotCollected, corpus:"Test ErrorInfo Type"/CollectedErrors_AccumulateInRaiseOrder, corpus:"Test ErrorInfo Type"/ClearCollectedErrors_EmptiesTheSetInsideTheScope); what it does not pin is refused or listed in docs/probes-needed.md.
 //!
 //! - The attribute opens a scope for the dynamic extent of the procedure it is on. It does not
 //!   catch an `Error` raised in that procedure's own body, only in what it calls (finding B).
 //! - A collectible `Error(ErrorInfo)` inside a scope is kept and the call returns normally; a
-//!   non-collectible one unwinds as usual (:474-490).
+//!   non-collectible one unwinds as usual (corpus:"Test ErrorInfo Type"/NonCollectibleError_InCollectScope_IsNotCollected).
 //! - Closing the OUTERMOST scope rethrows what it holds: the message itself for one error, a
 //!   summary for several; the set is gone afterwards (finding C). An inner scope hands its errors
 //!   to the outer one.
@@ -18,6 +18,7 @@
 
 use crate::{AlError, Session, Signal};
 use al_builtins::builtin_id::ids;
+use al_builtins::native::{Collection, mark_collection};
 use al_builtins::value::Value;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -71,7 +72,7 @@ pub(crate) fn declares_collect(attrs: &[al_ir::Attribute]) -> Result<bool, Signa
 
 /// The text a scope raises when it closes holding several errors. The corpus pins that it carries
 /// the first message and calls it a "Multiple errors occurred..." summary (errorinfo/
-/// TestErrorInfoType.al:129,500-503); the whole text is session-system/TestProbeSessionMiscContracts.al:ErrorCollection_ScopeExitText.
+/// the file header of corpus:"Test ErrorInfo Type", corpus:"Test ErrorInfo Type"/CollectedErrors_AccumulateInRaiseOrder); the whole text is corpus:"PA Misc Contracts"/ErrorCollection_ScopeExitText.
 fn summary(first: &str) -> String {
     format!(
         "Multiple errors occurred during the operation the first of which is: {first}. All errors can be found under 'Detailed Information'."
@@ -85,6 +86,13 @@ impl Session {
     pub(crate) fn collect_error_if_collecting(&self) -> bool {
         self.bg_note_worker_collection();
         !self.error_scopes.starts.is_empty()
+    }
+
+    /// How many scopes are open, how many errors they hold and how many of those are Internal, `(open, held, held Internal)`.
+    pub(crate) fn error_scopes_open_and_held(&self) -> (usize, usize, usize) {
+        let held = &self.error_scopes.held;
+        let internal = held.iter().filter(|e| al_builtins::errorinfo::is_internal(e)).count();
+        (self.error_scopes.starts.len(), held.len(), internal)
     }
 
     /// `Error(ErrorInfo)` of a collectible error: kept when a scope is open.
@@ -110,16 +118,14 @@ impl Session {
         let start = sc.starts.pop().unwrap_or(0);
         if matches!(&outcome, Err(e) if !matches!(e, Signal::Exit(_) | Signal::Break | Signal::Continue)) {
             sc.held.truncate(start);
-            return outcome;
+            return mark_collection(outcome, Collection::Scope);
         }
         if !sc.starts.is_empty() || sc.held.len() <= start {
             return outcome;
         }
         let held = std::mem::take(&mut sc.held);
-        let mut first = al_builtins::errorinfo::message_of(&held[0]).unwrap_or_default();
-        // An Internal error raises the generic text with a backslash before its correlation id, where its collected Message
-        // has a line break (errors/PnBErrorsCollections.al:360-375 RO_CollectedErrorInfo_Internal_NotCleared_
-        // ScopeExit). As the first of several, the summary is not measured.
+        // An Internal error raises its own error (al-builtins `errorinfo::internal_scope_end_error`). As the first of several,
+        // the summary is not measured.
         if al_builtins::errorinfo::is_internal(&held[0]) {
             if held.len() > 1 {
                 return Err(Signal::Unsupported(
@@ -127,16 +133,26 @@ impl Session {
                         .into(),
                 ));
             }
-            first = first.replace("\r\n", "\\");
+            let collected = al_builtins::errorinfo::message_of(&held[0]).unwrap_or_default();
+            return mark_collection(
+                Err(Signal::Error(Box::new(
+                    al_builtins::errorinfo::internal_scope_end_error(&held[0], &collected),
+                ))),
+                Collection::Scope,
+            );
         }
+        let first = al_builtins::errorinfo::message_of(&held[0]).unwrap_or_default();
         let message = if held.len() == 1 { first } else { summary(&first) };
-        // session-system/TestProbeSessionMiscContracts.al:ErrorCollection_ScopeExitText, ErrorCollection_SingleError: code Dialog.
-        Err(Signal::Error(Box::new(AlError {
-            message,
-            code: "Dialog".into(),
-            call_stack: String::new(),
-            ..Default::default()
-        })))
+        // corpus:"PA Misc Contracts"/ErrorCollection_ScopeExitText, ErrorCollection_SingleError: code Dialog.
+        mark_collection(
+            Err(Signal::Error(Box::new(AlError {
+                message,
+                code: "Dialog".into(),
+                call_stack: String::new(),
+                ..Default::default()
+            }))),
+            Collection::Scope,
+        )
     }
 
     /// The error-collection builtins; `None` when `id` is not one of them.
@@ -148,7 +164,7 @@ impl Session {
         let result = match id {
             ids::SYSTEM_ISCOLLECTINGERRORS_1 => Ok(Value::Boolean(!self.error_scopes.starts.is_empty())),
             // Outside a scope the platform computes 0 < 0 - (-1), which is true
-            // (errors/errorinfo/TestErrorInfoType.al:133-141, corpus docs/al-language-coverage-gaps.md:518).
+            // (the file header of corpus:"Test ErrorInfo Type", corpus docs/al-language-coverage-gaps.md:518).
             ids::SYSTEM_HASCOLLECTEDERRORS_1 => Ok(Value::Boolean(
                 self.error_scopes.starts.is_empty() || !self.error_scopes.visible().is_empty(),
             )),
@@ -160,7 +176,7 @@ impl Session {
             }
             ids::SYSTEM_GETCOLLECTEDERRORS_1 => {
                 // The list is what the scope holds; with `Clear` true the scope is emptied afterwards, as the
-                // documentation says (recordref-fieldref/PWRefusedBuiltins.al:FieldError_WithErrorInfo_InCollectScope pins the
+                // documentation says (corpus:"PW Refused Builtins Probe"/FieldError_WithErrorInfo_InCollectScope pins the
                 // list a call with true returns; that it empties the scope is the documented meaning only).
                 let clear = match args.first() {
                     None | Some(Value::Null) => false,

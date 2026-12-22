@@ -1,5 +1,5 @@
 //! Tenant Media rows that an AL `Insert(false)` stores in the record store, next to the rows the media store computes.
-//! Pinned by corpus streams/media/Y48TenantMediaRows.al:634-649 (Record_Insert_TenantMediaDescriptionOnly_ReadsBack):
+//! Pinned by corpus:"LT Y48 Tenant Media Rows"/Record_Insert_TenantMediaDescriptionOnly_ReadsBack (Record_Insert_TenantMediaDescriptionOnly_ReadsBack):
 //! `Init`, an `ID` and a `Description`, `Insert(false)`, then `Get`, `TestField(Description)` and `Delete()` of that row.
 //! The provider refuses a scan while such a row is there (`platform::Providers::tenant_media_scan`) and the store refuses
 //! its Modify (`VirtualTables::modifies_stored_rows`); this module checks the Record calls that name one row, and owns the
@@ -7,6 +7,8 @@
 //! (`Session::release_media`, `MediaSet.Insert`).
 
 use super::*;
+use al_builtins::assumptions::{self, Assumption};
+use al_ir::{ObjKind, PublisherRef};
 
 impl Session {
     /// Whether `t` is the platform table Tenant Media.
@@ -15,7 +17,7 @@ impl Session {
     }
 
     /// `RecordRef.Get(RecordId)` of Tenant Media while a row an AL Insert stored is there: the case reads that row with a
-    /// Record `Get` (Y48TenantMediaRows.al:646) only. Every other table and a temporary record keep their path.
+    /// Record `Get` (corpus:"LT Y48 Tenant Media Rows"/Record_Insert_TenantMediaDescriptionOnly_ReadsBack) only. Every other table and a temporary record keep their path.
     pub(crate) fn tenant_media_recordref_get_check(&self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
         if !rec.borrow().temporary && self.is_tenant_media(t) && self.tenant_media_has_stored_rows(t, rec)? {
             return tenant_media_read_refusal();
@@ -27,6 +29,10 @@ impl Session {
     fn tenant_media_has_stored_rows(&self, t: &TableDef, rec: &Rec) -> Result<bool, Signal> {
         let cx = self.cx_for(rec, t)?;
         Ok(!self.store.stored_rows(&cx, t).is_empty())
+    }
+
+    fn null_media_key(key: &[Value]) -> bool {
+        matches!(key, [Value::Guid(id)] if *id == [0; 16])
     }
 
     /// Whether the key of `rec` names a row an AL Insert stored, not one the media store computes.
@@ -41,7 +47,7 @@ impl Session {
     }
 
     /// Whether `id` is the ID of a Tenant Media row an AL Insert stored. The media store does not hold such a row, so what a
-    /// Media or MediaSet field that holds its ID does with it is not pinned (Y48TenantMediaRows.al:634-649 sets no field).
+    /// Media or MediaSet field that holds its ID does with it is not pinned (corpus:"LT Y48 Tenant Media Rows"/Record_Insert_TenantMediaDescriptionOnly_ReadsBack sets no field).
     pub(crate) fn is_stored_tenant_media_id(&self, id: [u8; 16]) -> bool {
         let Some(t) = self.table_def(crate::permissions::TENANT_MEDIA) else {
             return false;
@@ -56,7 +62,8 @@ impl Session {
     }
 
     /// The Record calls on a stored Tenant Media row: an Insert is the measured one or refused; a Delete of a stored row is
-    /// the measured `Delete()` or refused; a CalcFields of one is refused; while such a row is there, a Find is refused (a
+    /// the measured `Delete()` or refused; CalcFields serves only the empty Content read below and refuses every other
+    /// CalcFields shape on a stored row. While such a row is there, a Find is refused (a
     /// RecordRef Get: `tenant_media_recordref_get_check`). The case makes both writes through a Record
     /// variable in their statement form: through a RecordRef or with the return value used they are refused. Every other
     /// table and a temporary record keep their path.
@@ -74,7 +81,12 @@ impl Session {
             RecordOp::Insert => self.tenant_media_insert_check(t, rec, args),
             RecordOp::Delete if self.tenant_media_stored_key(t, rec)? => self.tenant_media_delete_check(t, args),
             RecordOp::CalcFields if self.tenant_media_stored_key(t, rec)? => {
-                unsupported("CalcFields of a Tenant Media row an AL Insert stored (not pinned)")
+                if !self.empty_media_content(t, &rec.borrow(), args) {
+                    return unsupported("CalcFields of a Tenant Media row an AL Insert stored (not pinned)");
+                }
+                // Corpus PR 2343, record/crud/TestTenantMediaZeroGuid.al, automatic reader after the manual insert.
+                assumptions::assume(Assumption::TenantMediaEmptyContent);
+                Ok(())
             }
             // The case reads the stored row with a Record `Get` (:646) only.
             RecordOp::Find if self.tenant_media_has_stored_rows(t, rec)? => tenant_media_read_refusal(),
@@ -82,11 +94,10 @@ impl Session {
         }
     }
 
-    /// `Insert(false)` (Y48TenantMediaRows.al:644), a Record statement, of a row whose `ID` is a GUID no row has (:642, a fixed GUID that
-    /// Initialize, :650-656, removed first), with a `Description` (:643) and every other field as `Init` left it (:641).
-    /// Any non-null ID and any non-empty Description are accepted on purpose: they are data the row stores as given and the
-    /// Get reads back (BC keeps an AL-inserted row as inserted, :469 and :475), not a shape of the call.
-    /// No insert subscriber or global insert trigger: the case has none.
+    /// Statement Insert(false), a fresh key (including the null GUID), a nonempty Description
+    /// and otherwise default fields. The table must have no insert subscribers or global insert trigger.
+    /// See corpus:"LT Y48 Tenant Media Rows"/Record_Insert_TenantMediaDescriptionOnly_ReadsBack
+    /// and corpus:"REC TenantMediaZeroGu Tests"/DirectTenantMediaInsertKeepsExplicitZeroGuid.
     fn tenant_media_insert_check(&mut self, t: &TableDef, rec: &Rec, args: &[Value]) -> Result<(), Signal> {
         let measured_call = args.len() == 1
             && !self.through_recordref
@@ -98,13 +109,19 @@ impl Session {
         if !measured_call {
             return unsupported("an Insert into Tenant Media other than the measured Insert(false) (not pinned)");
         }
+        let mut null_id = false;
         let measured_row = {
             let record = rec.borrow();
             t.fields
                 .iter()
                 .zip(&record.fields)
                 .all(|(field, value)| match (field.id, value) {
-                    (1, Value::Guid(id)) => *id != [0; 16],
+                    (1, Value::Guid(_)) => {
+                        null_id = Self::null_media_key(std::slice::from_ref(value));
+                        // Keep main's non-null rule intact. The extra state checks bound only
+                        // the newly admitted null-key writes and are not measured for other IDs.
+                        !null_id || self.fresh_null_media_row(&record)
+                    }
                     (2, Value::Text(text)) => !text.is_empty(),
                     (3, Value::Blob(blob)) => {
                         let content = blob.borrow();
@@ -117,7 +134,7 @@ impl Session {
         };
         if !measured_row {
             return unsupported(
-                "an Insert into Tenant Media with a null ID, no Description, content or other metadata (not pinned)",
+                "an Insert into Tenant Media outside the fresh-key, description-only shape (not pinned)",
             );
         }
         let cx = self.cx_for(rec, t)?;
@@ -130,10 +147,59 @@ impl Session {
         if exists {
             return unsupported("an Insert into Tenant Media of an ID that has a row (not pinned)");
         }
+        // TestTenantMediaZeroGuid.al:11-26 covers one direct write. At this point the
+        // GUID does not tell us its source or the transaction that produced it. Flag
+        // every accepted null-key write until the controls in corpus PR 2343 are pinned.
+        if null_id {
+            assumptions::assume(Assumption::TenantMediaEmptyId);
+        }
         Ok(())
     }
 
-    /// `Delete()` without an argument (Y48TenantMediaRows.al:648), a Record statement, and no delete subscriber or global delete trigger.
+    /// Corpus PR 2343, TestTenantMediaZeroGuid.al: the manual and direct writers both feed an automatic reader.
+    /// The table event subscriber got the row by the null key. Content is still an empty Blob.
+    /// Keep the normal CalcFields path so all its read checks still apply.
+    fn empty_media_content(&self, t: &TableDef, record: &RecordState, args: &[Value]) -> bool {
+        let [Value::Integer(pos)] = args else {
+            return false;
+        };
+        let pos = *pos as usize;
+        !self.through_recordref
+            && !self.ret_used
+            && t.fields.get(pos).is_some_and(|field| field.id == 3)
+            && Self::null_media_key(&t.primary_key(&record.fields))
+            && record.position.as_deref().is_some_and(Self::null_media_key)
+            && matches!(record.fields.get(pos), Some(Value::Blob(blob)) if {
+                let content = blob.borrow();
+                content.bytes.is_empty() && content.render_pending.is_none()
+            })
+            && self.empty_media_reader(record)
+    }
+
+    fn fresh_null_media_row(&self, record: &RecordState) -> bool {
+        !record.inserted && !record.change_company_called && record.filters.is_empty() && !self.used_try_write_applies()
+    }
+
+    fn empty_media_reader(&self, record: &RecordState) -> bool {
+        if !self.fresh_null_media_row(record) {
+            return false;
+        }
+        let (Some(&object), Some(call)) = (self.frames.last(), self.call_stack.last()) else {
+            return false;
+        };
+        let owner = &self.engine.program.objects[object];
+        !self.of_microsoft_app(owner.app)
+            && !self.is_bound_object(object)
+            && owner.routines[call.routine].attributes.iter().any(|a| {
+                let PublisherRef::Only(publisher) = &a.publisher else {
+                    return false;
+                };
+                self.engine.program.objects[*publisher as usize].kind == ObjKind::Table
+                    && a.name.eq_ignore_ascii_case("EventSubscriber")
+            })
+    }
+
+    /// `Delete()` without an argument (corpus:"LT Y48 Tenant Media Rows"/Record_Insert_TenantMediaDescriptionOnly_ReadsBack), a Record statement, and no delete subscriber or global delete trigger.
     fn tenant_media_delete_check(&mut self, t: &TableDef, args: &[Value]) -> Result<(), Signal> {
         if args.is_empty()
             && !self.through_recordref

@@ -45,8 +45,8 @@ fn a_read_of_a_marked_single_instance_is_refused_and_a_write_runs() {
     let mut b = marked();
     b.run_in("Unm Driver", "Put").expect("a write runs");
     assert!(refused(b.run_in("Unm Driver", "Read")));
-    // `Log.Add` reaches the list through a read of the global.
-    assert!(refused(b.run_in("Unm Driver", "Add")));
+    // `Log.Add` writes the list and reads nothing it held (`single_unmeasured::receiver_unread`): it runs.
+    b.run_in("Unm Driver", "Add").expect("List.Add is a write");
 }
 
 #[test]

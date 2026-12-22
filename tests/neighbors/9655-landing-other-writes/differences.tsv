@@ -1,0 +1,6 @@
+# key	entry
+# Two to five writes between the landing control's save and its update (Modify calls of rows of other tables, ModifyAll calls
+# of the page's table matching no row): the base refused them at the Update(false); the head runs them.
+LT NX2 Tests::NewLine_LandingWritesFiveTimesBetweenSaveAndUpdate_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-other-writes,list-new-line-extra-code-coded-other-row,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1712, open: ListNewLineExtraCodeCodedLandingOtherWrites.al:1105)
+LT NX2 Tests::NewLine_LandingModifiesOneOtherRowThroughTwoRecordsBetweenSaveAndUpdate_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-other-writes,list-new-line-extra-code-coded-other-row,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1712, open: ListNewLineExtraCodeCodedLandingOtherWrites.al:1120)
+LT NX2 Tests::NewLine_LandingModifiesRowsOfTwoOtherTablesBetweenSaveAndUpdate_ShowsAndSavesTheRow	ASSUMED list-new-line-extra-code-coded-other-writes,list-new-line-extra-code-coded-other-row,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1712, open: ListNewLineExtraCodeCodedLandingOtherWrites.al:1150)

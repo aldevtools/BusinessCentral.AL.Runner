@@ -1,0 +1,1 @@
+Comments and help text only: the ApplicationIdentifier native gets its corpus citation, and the --environment help and the Environment::Saas doc say that IsOnPrem is Yes under saas (corpus:"Probe Environment Contracts"/EnvironmentInformation_Answers); no AL code sees a difference

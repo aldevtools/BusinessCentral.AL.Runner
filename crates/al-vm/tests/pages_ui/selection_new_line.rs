@@ -1,5 +1,5 @@
 //! CurrPage.SetSelectionFilter in OnAfterGetCurrRecord while an editable list stands on its new line (pages/pageops.rs,
-//! pages/page_var_view.rs). Each test names the corpus test of testpage/Y61SelectionComposite.al that pins it.
+//! pages/page_var_view.rs). Each test names the corpus test of corpus:"LT Y61 Sel Composite" that pins it.
 
 const SRC: &str = r#"
 table 69990 "SN Log" { fields { field(1; Id; Integer) { } field(2; Txt; Text[250]) { } } keys { key(PK; Id) { } } }
@@ -87,7 +87,7 @@ fn run(proc_name: &str) -> Vec<String> {
     out.split('|').map(str::to_string).collect()
 }
 
-/// Y61SelectionComposite.al:391 G612_EditableList_NewLine_OnNewRecordFills_NoRow: the list filtered to no row opens on its new line,
+/// corpus:"LT Y61 Sel Composite"/G612_EditableList_NewLine_OnNewRecordFills_NoRow G612_EditableList_NewLine_OnNewRecordFills_NoRow: the list filtered to no row opens on its new line,
 /// OnNewRecord and OnAfterGetCurrRecord run twice, the selection is the blank key (`Id: 0`, count 0) though OnNewRecord filled a field.
 #[test]
 fn the_new_line_of_a_list_opened_on_no_row_selects_the_blank_key() {
@@ -95,7 +95,7 @@ fn the_new_line_of_a_list_opened_on_no_row_selects_the_blank_key() {
     assert_eq!(out, [&format!("{NEW};{NEW}"), "0", "New", "", "3"]);
 }
 
-/// Y61SelectionComposite.al:416 G612_EditableList_NewLine_OnNewRecordFills_Rows: Next past the last row lands on the new line.
+/// corpus:"LT Y61 Sel Composite"/G612_EditableList_NewLine_OnNewRecordFills_Rows G612_EditableList_NewLine_OnNewRecordFills_Rows: Next past the last row lands on the new line.
 #[test]
 fn next_onto_the_new_line_selects_the_blank_key() {
     let out = run("Rows");

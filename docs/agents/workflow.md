@@ -51,10 +51,14 @@ iterate on either). `./target/release/al-test-cli --help` lists every flag.
    `--file SUFFIX` (repeatable, union). Only the selected test codeunits are compiled and run,
    and only the selected cases are checked against the lists. Add `--no-deps` for a run of about half a
    second when the test needs no Microsoft app.
-4. Before committing, one run with `--baseline-diff` on each of BC 27, 28 and 29 (`--bc-version N`, about 20 s each; owner, 2026-11-10): it lists,
-   by area, the regressions, the stale lines, the cases still listed and the cases without an
-   outcome. Then `--prune-not-passing --bc-version N`, one run per major, deletes the stale lines of that major (without
-   `--bc-version` it prunes only the newest; it refuses while a selection is active).
+4. Before the push, one run with `--baseline-diff --bc-version 29` (owner, 2026-12-22; it replaces the run on all three
+   versions): it lists, by area, the regressions, the stale lines, the cases still listed and the cases without an
+   outcome. A change that depends on the BC version also runs the version it names. BC 27, 28 and 29 run in the merge
+   train and in the CI of a pull request that is not a draft. The orchestrator prunes the stale lines while building the
+   train, with `--prune-not-passing --bc-version N`, one run per major (without `--bc-version` it prunes only the newest; it
+   refuses while a selection is active).
+   On a machine that cannot render reports, `--baseline-diff` first warns once with the renderer's reason: the Word-layout
+   report cases it then lists as regressions are the machine's, not the change's.
 5. `--timings` says where a run spent its time (load, compile, install baseline, tests).
 6. `AL_REACH_REPORT=1` prints, after the compile, how many routines each kind of root pulls in, which are refused,
    and how many only matter through a refused routine (slow on a bucket: it walks every test).
@@ -72,9 +76,21 @@ owner's OK; CI shows it in the job summary. No bot pushes to `main`.
 ## Order probes
 
 **Order probes** (ADR-066 amendment 12): the corpus runs in the default order (fresh SingleInstance state and the
-install baseline's NumberSequence values per test codeunit). Corpus files that pin what carries from one test
-codeunit to the next are listed in `metrics/strict-order-files.txt`; each pass runs their codeunits once more,
+install baseline's NumberSequence values per test codeunit). Corpus test codeunits that pin what carries from one
+test codeunit to the next are listed by name in `metrics/strict-order-codeunits.txt`; each pass runs them once more,
 alone, with `--strict-order`, and their cases take that outcome. They must pass there and get no not-passing line.
+The nightly CI runs the whole corpus in BC's order (`AL_STRICT_ORDER_ALL=1`, ADR-070 decision 5), where the order probes
+keep the outcome of that run (nothing runs once more). It holds the
+not-passing lists and `metrics/<major>/strict-order-not-run.txt`: the cases the default run passes and that run does not
+run yet. That list only shrinks (`--list-changes` exits 3 on an added line); prune it with
+`AL_STRICT_ORDER_ALL=1 al-test-cli --root . --bc-version 29 --prune-not-passing`.
+A new list file (a seed line) needs a paragraph whose first comment line starts with `not run:` and whose
+comments name `issue <number>` (`issue #123` is refused); `--list-changes` exits 3 without it. `AL_STRICT_ORDER_ALL` is
+`1` or unset. A ratcheted run fails with "passes in the default order and in BC's order; delete its line" when every
+case of a listed codeunit passes in both orders: delete that line from `metrics/strict-order-codeunits.txt`. A writer that must
+stay (it sets state its reader reads) gets one more line, `<writer> writes-for <reader>`; it is held while the reader is
+listed and not reported itself. The nightly also prints a note for a default-list case that passes in BC's order and is
+not listed; it is not a failure.
 
 ## Generated docs and ids
 
@@ -90,14 +106,20 @@ After adding a builtin to the catalog or a registry, or an invented id: `cargo r
 
 **PR CI is the gate** (owner, 2026-11-05). Do not run `./check.sh`, `cargo test --workspace` or an
 `--all-versions` corpus run locally before a pull request: on this shared machine they cost up to an
-hour, and PR CI runs the full corpus on every major in about 6 to 12 minutes. Locally run
+hour, and CI runs the full corpus on every major for the merge train. Locally run
 `cargo test -p` and `cargo clippy -p ... -- -D warnings` for the crates you touched, and `cargo fmt --all`. `./check.sh` (fmt, clippy, all tests, the lists) stays for a person who
 wants the full check on their own machine.
+
+**Local Business Central** (owner, 2026-12-22): a probe runs locally only as a small standalone app on one BC version, on
+one container that stays up between runs (1 to 2 minutes per run). The full corpus app takes about 27 minutes and up to
+13 cores per version on a local container, so it runs only in the CI of the corpus pull request, which measures BC 27, 28 and 29.
 
 ## Draft pull requests and merge trains
 
 Open the pull request as a draft and without auto-merge (owner, 2026-11-09): CI runs only the `test` job on a draft (owner, 2026-11-10),
-so it takes little of the CI queue. The orchestrator reviews it. Every reviewed PR lands through
+so it takes little of the CI queue. The orchestrator reviews it.
+While building the train, the orchestrator prunes the stale not-passing lines on BC 27, 28 and 29 and commits them on the
+train branch. Every reviewed PR lands through
 a merge train, never on its own (owner, 2026-11-13): the train's pull request runs CI once for all of them. An outside
 PR with one small thing left joins the train as it is, and the orchestrator fixes that thing in the train. The orchestrator fixes or hands back
 what that run reports.
@@ -114,6 +136,10 @@ workflow run; observation runs are local, and CI is only the PR's own run.
 
 ## Corpus bumps
 
+The rules are in ADR-081, amendment 2: a bump only moves the pin. It holds no runtime behavior, and no corpus,
+partner or Microsoft test that passes on main may fail or stop running. New cases that do not pass go on the
+not-passing lists with an issue per area.
+
 **Corpus bumps**: `tools/corpus_bump.sh RUN_ID` takes the oracle from a green corpus master run.
 `tools/corpus_bump.sh --from-pr N[,N...]` (owner, 2026-11-05) does not wait for that run (about 55
 minutes): the pin moves to the merge commit of the corpus pull requests, and only the codeunits their own
@@ -121,7 +147,9 @@ CI runs ran get those runs' results; every other case keeps the current oracle. 
 not green, a BC version is missing, a shared fixture changed, or it cannot show the run tested the merged
 files. `--dry-run` shows what it would take, `--body FILE` writes the pull request body (which runs the
 oracle came from). The next bump from a master run corrects anything only master shows. After the oracle, a
-bump also regenerates the golden files (`pinned_columns.rs`, `expected-unresolved.txt`; commit them with the bump),
+bump also regenerates the tables derived from corpus files (`tools/corpus_tables.sh`: `catalog/signatures.txt`,
+`builtin_ids.rs`, `windows_language_rows.rs`, `conv/rows.rs`) before the first list pass and the golden files
+(`pinned_columns.rs`, `expected-unresolved.txt`) after it (commit them all with the bump),
 prunes the lists again, runs `cargo test -p al-version`, and prints what a person must fix (a regression, a case
 without an outcome, a gate to extend) as a to-do list before it exits 1.
 

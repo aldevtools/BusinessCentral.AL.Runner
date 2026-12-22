@@ -1,0 +1,1 @@
+Comment and doc text only in al-builtins, al-testrun and docs (corpus citations rewritten to the token form by --convert-citations); the converter change is tooling that no AL code sees.

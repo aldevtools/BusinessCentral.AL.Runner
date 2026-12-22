@@ -1,14 +1,14 @@
 //! What a test codeunit under runner 130450 leaves for the later codeunits besides what its OnRun trigger wrote: the numbers
 //! its tests took from older number sequences. The codeunit's rollback does not give them back, while it drops the tests'
-//! new sequences and their isolated storage writes (testlibraries test-framework/onrun-storage/Y35OnRunStorage.al:30-31,
-//! C302_B2_TestWritesStorage :447-457).
+//! new sequences and their isolated storage writes (testlibraries the file header of corpus:"LT Y35 A0 Prepare",
+//! C302_B2_TestWritesStorage corpus:"LT Y35 B2 Reads Test"/C302_B2_TestWritesStorage).
 
 use super::run::{CARRIED, Carried};
 
 /// What the `OnRun` trigger of a codeunit under runner 130450 left, right after it ran (`run.rs`): `start` is the state
 /// captured before it, `baseline` the one the codeunit's session started from, and `changes_from` the store's change
 /// counter before OnRun. OnRun ran outside the codeunit isolation: the later codeunits start from what it left, committed
-/// and open, whatever the tests do (codeunits/run-onrun/RqIsolationModes.al:357-369 #else).
+/// and open, whatever the tests do (corpus:"LT RQ Codeunit B"/RQ_C11_NextCodeunitSees #else).
 pub(super) fn onrun_left(
     session: &mut al_vm::Session,
     start: &al_vm::Baseline,
@@ -16,7 +16,7 @@ pub(super) fn onrun_left(
     skipped_installs: &[al_vm::SkippedInstall],
     changes_from: u64,
 ) -> Carried {
-    let everything = session.storage_or_sequences_differ(start);
+    let storage = session.storage_set_differ(start);
     let as_started = baseline.is_some_and(|b| {
         b.workspace_installs.as_deref() == Some(skipped_installs) && session.holds_what_it_started_from(b)
     });
@@ -28,13 +28,19 @@ pub(super) fn onrun_left(
         baseline: Some(left),
         tables: session.store_mut().tables_changed_since(changes_from),
         unfinished: None,
+        unknown: Default::default(),
+        unbounded: false,
+        storage_by_reach: false,
         // Isolated storage and number sequences carry as the rows do, committed and open
-        // (testlibraries test-framework/onrun-storage/Y35OnRunStorage.al C301_B1_OnRunCommittedStorage,
-        // C301_B1_OnRunSequences, C301_B1_OnRunOpenWrites): a later codeunit whose reach can touch them
-        // starts from this baseline (`corpus.rs`, `Carried::everything`).
+        // (corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunCommittedStorage,
+        // corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunSequences, corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunOpenWrites): a later codeunit whose reach can touch them
+        // starts from this baseline (`corpus.rs`, `Carried::storage`).
         storage_why: None,
-        everything,
+        storage,
+        unpinned: Default::default(),
+        after_refused: None,
         as_started,
+        hub_disabled: false,
     }
 }
 
@@ -76,9 +82,15 @@ fn left_after_tests(
                 baseline: Some(baseline),
                 tables: Default::default(),
                 unfinished: None,
+                unknown: Default::default(),
+                unbounded: false,
                 storage_why: None,
-                everything: false,
+                storage: Default::default(),
+                unpinned: Default::default(),
+                storage_by_reach: false,
+                after_refused: None,
                 as_started: false,
+                hub_disabled: false,
             }
         }
         None => return None,
@@ -97,9 +109,19 @@ fn left_after_tests(
         // the same; the carry chain can then tell that it left nothing (`chain.rs`).
         None if left.as_started => left.baseline = None,
         None => {}
-        Some(true) => left.everything = true,
-        Some(false) => {
-            left.everything = true;
+        Some(Ok(())) => left.storage.merge(&any_sequence()),
+        // Only the sequences the session changed otherwise are not followed: a later codeunit that names none of them
+        // finds what `b` holds, as the sequences of `b` it left alone. No corpus cell reads a sequence untouched after such a
+        // codeunit; SeqCarry.al:206-277 ("LT Y56 D2 Reads" later_d) reads one it deleted without taking numbers at `b`'s state,
+        // and a sequence outside `names` is `b`'s here too. A later link that read one of `names` is refused and widens the
+        // set (`carry_after.rs` `follow`).
+        Some(Err(names)) => {
+            left.storage.merge(&any_sequence());
+            left.unpinned.merge(&al_vm::StorageSet::new(
+                al_vm::StorageKinds::only(al_vm::StorageKind::Sequences),
+                al_vm::SeqScope::Keys(names),
+                Default::default(),
+            ));
             left.storage_why.get_or_insert_with(|| {
                 format!(
                     "an earlier codeunit under runner 130450, {}, deleted a number sequence it had taken numbers from \
@@ -110,4 +132,13 @@ fn left_after_tests(
         }
     }
     Some(left)
+}
+
+/// Any number sequence: the numbers taken or the restart or delete is not followed by name.
+fn any_sequence() -> al_vm::StorageSet {
+    al_vm::StorageSet {
+        kinds: al_vm::StorageKinds::only(al_vm::StorageKind::Sequences),
+        seq: al_vm::SeqScope::Any,
+        iso: Default::default(),
+    }
 }

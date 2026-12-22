@@ -14,6 +14,7 @@ use super::pinned_shape::TestCall;
 use super::*;
 use crate::pages::state::RecCall;
 use al_builtins::record_op::RecordOp;
+use al_builtins::value::RtType;
 
 /// The record methods that load a row into Rec or move it, recorded while a control's OnValidate runs (`note_page_rec_call`).
 const POSITIONING: [RecordOp; 16] = [
@@ -106,9 +107,9 @@ impl Session {
     ///
     /// From the untouched new-row line of an empty view, to a view with rows, the page leaves the line and refreshes as from a
     /// stored row: it stands on the row Rec is on, else the next row of the view after Rec's key, else the one before
-    /// (pages/triggers/Y50UpdateFromNewLine.al:556 G520_FromNewLine_ToBatchWithRows `V:done 10000;R:B2/10000;
-    /// R:B2/20000;R:B2/10000;R:B2/10000;C:B2/10000` as Y17JournalBatchSwitch.al:466 from a row; :574 _NoFind, Rec still the
-    /// new-line buffer, lands on 20000; :592 _ThenLast; :610 _UpdateTrue; :646 the same on a List). To a view without rows it
+    /// (corpus:"LT Y50 NL Tests"/G520_FromNewLine_ToBatchWithRows `V:done 10000;R:B2/10000;
+    /// R:B2/20000;R:B2/10000;R:B2/10000;C:B2/10000` as corpus:"LT Y17 JB Tests"/UpdWs_BatchSwitch_ToBatchWithRows from a row; corpus:"LT Y17 JB Tests"/UpdWs_BatchSwitch_NoFindInCode_ToEmptyBatch _NoFind, Rec still the
+    /// new-line buffer, lands on 20000; corpus:"LT Y17 JB Tests"/UpdWs_BatchSwitch_FilterGroup0 _ThenLast; corpus:"LT Y17 JB Tests"/UpdWs_BatchSwitch_WithFactBox _UpdateTrue; corpus:"LT Y17 JB Tests"/SwitchBack the same on a List). To a view without rows it
     /// shows the new-row line of that view, as from a stored row (`show_new_line_of_empty_view`; measured, see
     /// `new_line_to_empty_view`).
     pub(super) fn validate_refresh_start(&mut self, st: &St, without_curr: bool) -> Result<Option<bool>, Signal> {
@@ -140,7 +141,7 @@ impl Session {
     /// worksheet without lines, al-runner issue 6924): BC shows the new-row line of the new view. OnNewRecord and
     /// OnAfterGetCurrRecord run twice after the OnValidate, Rec holding the values of the new filters; no row is read or
     /// stored, and page code that reads Rec next (an action) sees the new view. Pinned by pages/journal-batch-switch/
-    /// EmptyToEmptyBatchSwitch.al:402 (MovementWs_EmptyToEmpty_ThenAction `V:start;V:done;N:B/L2;C:B/L2;N:B/L2;C:B/L2;`, current
+    /// corpus:"LT EE Batch Switch Tests"/MovementWs_EmptyToEmpty_ThenAction (MovementWs_EmptyToEmpty_ThenAction `V:start;V:done;N:B/L2;C:B/L2;N:B/L2;C:B/L2;`, current
     /// `T1/B/L2/10000`, action `A:B/L2;...`, result `T1/B/L2`; _NoAction; _SecondTest; JournalWs_EmptyToEmpty_ThenAction with
     /// AutoSplitKey, current `T1/B/L2/0`). Microsoft's Tests-SCM 137293 RequisitionLineForItemWithSKU passes through it. A
     /// refresh that leaves OnAfterGetCurrRecord out is not measured and stays refused.
@@ -154,7 +155,7 @@ impl Session {
     }
 
     /// The same OnValidate when the filters it set are the ones the page had (the name the page already shows): the new-row
-    /// line is shown again all the same, OnNewRecord and OnAfterGetCurrRecord twice (EmptyToEmptyBatchSwitch.al:459
+    /// line is shown again all the same, OnNewRecord and OnAfterGetCurrRecord twice (corpus:"LT EE Batch Switch Tests"/MovementWs_SameName_ThenAction
     /// MovementWs_SameName_ThenAction `V:start;V:done;N:A/L1;C:A/L1;N:A/L1;C:A/L1;`). `false` for every other page or state:
     /// the refresh runs as before.
     pub(super) fn same_filters_on_empty_new_line(
@@ -174,23 +175,31 @@ impl Session {
         {
             return Ok(false);
         }
-        self.show_new_line_of_empty_view(st, without_parts)?;
+        self.show_new_line_of_empty_view(st, without_parts, false)?;
         Ok(true)
     }
 
     /// The refresh of a page that offers the new-row line, on a view without rows: it shows that line, OnNewRecord and
     /// OnAfterGetCurrRecord run twice, the key from the filters, nothing is inserted (corpus master 97c29f86,
     /// pages/journal-batch-switch/Y17JournalBatchSwitch.al:485 UpdWs_BatchSwitch_ToEmptyBatch `V:done 20000;N:B3/0 below=Yes;
-    /// C:B3/0;N:B3/0 below=Yes;C:B3/0`, :560 without the Find in code).
-    pub(super) fn show_new_line_of_empty_view(&mut self, st: &St, without_parts: bool) -> Result<(), Signal> {
+    /// C:B3/0;N:B3/0 below=Yes;C:B3/0`, :560 without the Find in code); with `once` one time (`failed_step_lands_on_new_line`).
+    pub(super) fn show_new_line_of_empty_view(
+        &mut self,
+        st: &St,
+        without_parts: bool,
+        once: bool,
+    ) -> Result<(), Signal> {
         {
             let mut s = st.borrow_mut();
-            s.window = Vec::new();
+            s.window = Default::default();
             s.focus = None;
             s.focus_in_row = false;
         }
         let r = (|| {
             self.land_on_new_line(st)?;
+            if once {
+                return Ok(());
+            }
             self.land_on_new_line(st)
         })();
         self.torn_down_on_error(st, r)?;
@@ -227,7 +236,7 @@ impl Session {
     /// The refresh after a control's OnValidate from the stored row Rec stands on: the client reads the view from its first row
     /// (the rows it held do not matter), the row again unless `read_row_again` is false, then OnAfterGetCurrRecord
     /// (`refresh_after_validate_filter`, and the new line the table code inserted, `code_inserted_new_line.rs`:
-    /// ListNewLineCodeInsertUpdate.al:419 `ExpectedSetName`).
+    /// corpus:"LT NI Tests"/ExpectedSetName `ExpectedSetName`).
     pub(super) fn reread_view_from_row(
         &mut self,
         st: &St,
@@ -257,7 +266,7 @@ impl Session {
 
     /// `CurrPage.Update(true)` in a control's OnValidate, on the untouched new-row line, after page code moved Rec onto a stored
     /// row (the batch switch with Find('-')): the page leaves the line and modifies that row, OnModifyRecord and the table's
-    /// OnModify running inside the OnValidate (Y50UpdateFromNewLine.al:610 G520_FromNewLine_ToBatchWithRows_UpdateTrue
+    /// OnModify running inside the OnValidate (corpus:"LT Y50 NL Tests"/G520_FromNewLine_ToBatchWithRows_UpdateTrue
     /// `V:start 0;M:B2/10000;L.OnModify:B2/10000;V:done 10000;...`). `CurrPage.SaveRecord()` in the same place saves the row
     /// too, then the page refreshes as after Update(true): assumption `new-line-saverecord-found-row` (corpus pull request 1470,
     /// pages/failed-update/StaleUpdateNewLine.al:498, :914, :1242, :1318), only in `found_row_cell` and only when the save was
@@ -366,9 +375,17 @@ impl Session {
 
     /// Page code called `CurrPage.SaveRecord()` (`save_record`) or `CurrPage.Update(save)` on `st`: the running control
     /// OnValidate records it (`ControlOnValidate::saves`, read by `found_row_cell`).
-    pub(super) fn note_currpage_save(st: &St, save_record: bool, save: bool) {
+    pub(super) fn note_currpage_save(&self, st: &St, save_record: bool, save: bool) {
         use crate::pages::state::CurrPageSave;
+        // A page without a source table has no Rec and no filters.
+        let has_rec = self.engine.program.objects[st.borrow().object as usize]
+            .rec_slot
+            .is_some();
+        let filtered = has_rec && !self.page_rec(st).borrow().filters.is_empty();
         if let Some(v) = st.borrow_mut().control_onvalidate.as_mut() {
+            if !save_record {
+                v.update_on_filtered_view.get_or_insert(filtered);
+            }
             v.saves.push(if save_record {
                 CurrPageSave::SaveRecord
             } else {
@@ -378,7 +395,7 @@ impl Session {
     }
 
     /// Whether `refresh_after_validate_filter` runs on this page: one that offers the new-row line is pinned on a Worksheet
-    /// (Y17JournalBatchSwitch.al), and on a List from that line (`validate_refresh_start`); from a row a List that offers it keeps
+    /// (corpus:"LT Y17 JB Tests"), and on a List from that line (`validate_refresh_start`); from a row a List that offers it keeps
     /// the refresh after it. A List the OnValidate's save moved from that line (`ValidateStart::left_new_line`) reads the view
     /// from its first row as from the line: assumption `new-line-found-row-list-refresh` (corpus pull request 1470,
     /// StaleUpdateNewLine.al:1242 SaveRecord and :1280 Update(true), `R:B2/10000;R:B2/20000;R:B2/10000;R:B2/10000;C:B2/10000`).
@@ -397,10 +414,12 @@ impl Session {
     /// - the page: PageType Worksheet (page 73682, :54) or List (page 73683, :182), the probe's code line for line
     ///   (`found_row_code_is`), over a database table, opened by the test with OpenEdit, no part shown;
     /// - the test's calls since the open are value reads and the running SetValue of a control bound to a page variable, none of
-    ///   them failed (a failed earlier step changes the refresh: :514-580, not run here);
+    ///   them failed; on the List for Update(true) also after one failed SetValue of such a control (`only_var_control_written`,
+    ///   the failed step of `failed_step_blank.rs`);
     /// - the CurrPage calls of that OnValidate, this one last (`ControlOnValidate::saves`): on the Worksheet SaveRecord alone
     ///   (:914) or after a first SaveRecord (:498, :1318); on the List SaveRecord (:1242) or Update(true) (:1280) after a first
-    ///   SaveRecord; nothing written to the store since the OnValidate began;
+    ///   SaveRecord, and after the failed step Update(true) also alone (:3601); nothing written to the store since the OnValidate
+    ///   began;
     /// - the last record call of page code on Rec in that OnValidate (`ControlOnValidate::positioned`) is Find('-') (SetBatch,
     ///   :168-174; Get, FindFirst and FindSet are not measured);
     /// - the row: `found_row_first_of_view`, Rec as stored, or on the Worksheet after a first SaveRecord with one Text field
@@ -422,28 +441,322 @@ impl Session {
         let Some(onvalidate) = onvalidate.filter(|_| page_ok && opened) else {
             return Ok(false);
         };
-        let calls: Option<Vec<TestCall>> = Self::test_calls_all_succeeded(st)
-            .map(|calls| calls.into_iter().filter(|c| *c != TestCall::Read).collect());
-        let calls_ok = matches!(calls.as_deref(), Some([TestCall::Write(i)])
-            if matches!(page_of(&self.engine(), st).controls[*i].binding, ir::Binding::Var(_)));
+        // On the List the refresh of Update(true) after a first SaveRecord is the same after a failed step (StaleUpdateNewLine.al:1311
+        // List_Save_UpdateTrue_AfterFailedUpdateTrue, :3425, :3447, :3469 Boom modes 0, 2 and 3), and after a failed step also
+        // without the first SaveRecord (:3601 List_NoSave_UpdateTrue_AfterErrorOnly), through assumption `new-line-failed-step-blank`.
+        let after_failed = !worksheet && call == FoundRowSave::UpdateTrue && self.only_var_control_written(st, true);
+        let calls_ok = self.only_var_control_written(st, false) || after_failed;
         let first_save = matches!(onvalidate.saves.as_slice(), [Save, _]);
         let saves_ok = matches!(
             (worksheet, call, onvalidate.saves.as_slice()),
             (true, FoundRowSave::SaveRecord, [Save] | [Save, Save])
                 | (false, FoundRowSave::SaveRecord, [Save, Save])
                 | (false, FoundRowSave::UpdateTrue, [Save, Update(true)])
-        );
+        ) || (after_failed && matches!(onvalidate.saves.as_slice(), [Update(true)]));
         let touch = worksheet && call == FoundRowSave::SaveRecord && first_save;
         let find_first_row = onvalidate.positioned
             == Some(RecCall {
                 op: RecordOp::Find,
                 which: Some("-".to_string()),
             });
-        Ok(calls_ok
+        let cell = calls_ok
             && saves_ok
             && find_first_row
             && self.store.change_counter() == onvalidate.changes
-            && self.found_row_first_of_view(st, touch)?)
+            && self.found_row_first_of_view(st, touch)?;
+        if cell && !self.only_var_control_written(st, false) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NewLineFailedStepBlank);
+        }
+        Ok(cell)
+    }
+
+    /// The test's calls on page `st` since the open are value reads and one SetValue of a control bound to a page variable, the
+    /// running one, and none of them failed; with `after_one_failed`, one earlier SetValue of a control bound to a page variable
+    /// failed too, and it is the call that marked the failed step of `failed_step_blank.rs` (`failed_step_call`).
+    pub(super) fn only_var_control_written(&self, st: &St, after_one_failed: bool) -> bool {
+        self.var_control_written_after(st, after_one_failed, false)
+    }
+
+    /// `only_var_control_written`, with the calls of the left-row cells (`validate_left_row.rs`) when `left_row_cell`: `GoToKey`
+    /// calls among the earlier calls, and one gap of a DeleteAll of another table between two calls (`TreeGap::DeletedOtherTable`).
+    pub(super) fn var_control_written_after(&self, st: &St, after_one_failed: bool, left_row_cell: bool) -> bool {
+        let engine = self.engine();
+        let var_write = |call: TestCall| matches!(call, TestCall::Write(i) if matches!(page_of(&engine, st).controls[i].binding, ir::Binding::Var(_)));
+        let s = st.borrow();
+        let known = !s.tree_calls_unknown
+            || (left_row_cell
+                && s.tree_gap == crate::pages::tree_gap::TreeGap::DeletedOtherTable
+                && crate::pages::pinned_shape::tree_calls_all_kept(&s));
+        if s.host.is_some() || !known || s.tree_calls.iter().any(|c| c.part.is_some()) {
+            return false;
+        }
+        let Some((running, earlier)) = s.tree_calls.split_last() else {
+            return false;
+        };
+        let reads = earlier.iter().filter(|c| !c.failed).all(|c| {
+            (c.call == TestCall::Read
+                || (left_row_cell && c.call == TestCall::Page(al_builtins::page_op::PageMethod::GoToKey)))
+                && !c.no
+        });
+        let failed: Vec<(usize, TestCall)> = earlier
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.failed)
+            .map(|(i, c)| (i, c.call))
+            .collect();
+        let failed_ok = match (after_one_failed, failed.as_slice()) {
+            (false, []) => true,
+            (true, [(i, f)]) => var_write(*f) && Self::failed_step_call(st) == Some(*i),
+            _ => false,
+        };
+        reads && failed_ok && var_write(running.call)
+    }
+
+    /// `CurrPage.Update` in a control's OnValidate that changed the filters, on the untouched new-row line of a list over an
+    /// empty view that stays empty, when the page does not declare both OnAfterGetRecord and OnAfterGetCurrRecord (the
+    /// pinned refresh of `refresh_after_validate_filter` needs both). `false`, main's refresh, when the line's values from the
+    /// filters (`filter_stamps`) do not change. Where they change, the line is shown again with the new values
+    /// (`show_new_line_of_empty_view`) only in the cell of Microsoft's Tests-SCM 137156 (`get_record_free_cell`), through
+    /// Assumption::NewLineEmptyRefreshWithoutGetRecord, when its function controls are hidden (`function_controls_hidden`);
+    /// every other such page is refused. OnAfterGetCurrRecord runs twice there, as on BC (corpus pull request 1593,
+    /// NewLineFilterRefreshWithoutGetRecord.al:1509 EnumCurr_OpenFilter_KindFilterWithSave `log` `Curr C//;Curr C//;`, :2290
+    /// TwoCurr_OpenFilter_SalesTypeFilterWithSave).
+    pub(super) fn empty_new_line_without_get_record(
+        &mut self,
+        st: &St,
+        start: &crate::pages::state::ValidateStart,
+        without_curr: bool,
+        without_parts: bool,
+    ) -> Result<bool, Signal> {
+        let on_line = {
+            let s = st.borrow();
+            s.cursor == Cursor::NewLine && s.placeholder_line && s.new_line
+        };
+        if !on_line || self.view_row_count(st)? != 0 {
+            return Ok(false);
+        }
+        let (_, stamps) = self.filter_stamps(st)?;
+        let rec = self.page_rec(st);
+        let changes = stamps
+            .iter()
+            .any(|(pos, v)| !ops::compare(&rec.borrow().fields[*pos], v).is_ok_and(|o| o.is_eq()));
+        if !changes {
+            return Ok(false);
+        }
+        if !self.get_record_free_cell(st, start, &stamps, without_curr)? {
+            return unsupported(
+                "CurrPage.Update in a control's OnValidate that changed a single-value filter on the new-row line of a list over an empty view, on a page that does not declare both OnAfterGetRecord and OnAfterGetCurrRecord, outside the shape of Microsoft's Tests-SCM 137156 (whether the line takes the new filter value there is not pinned)",
+            );
+        }
+        if !self.function_controls_hidden(st)? {
+            return unsupported(
+                "a function control in a shown group of a list on its new-row line, at the refresh after CurrPage.Update in a control's OnValidate that changed a single-value filter on a page that does not declare OnAfterGetRecord (BC runs it there; this refresh does not)",
+            );
+        }
+        self.show_new_line_of_empty_view(st, without_parts, false)?;
+        // BC evaluates a function control's group after each OnAfterGetCurrRecord run (corpus pull request 1593,
+        // NewLineFilterRefreshWithoutGetRecord.al:2756 `Fn C;Curr C//;Fn C;Fn C;Curr C//;Fn C;`), so a trigger that shows the
+        // group makes BC run the control, and this refresh runs none.
+        if !self.function_controls_hidden(st)? {
+            return unsupported(
+                "a function control in a group that OnAfterGetCurrRecord shows, on the new-row line at the refresh after CurrPage.Update in a control's OnValidate that changed a single-value filter on a page that does not declare OnAfterGetRecord (a function control in a shown group BC runs after each OnAfterGetCurrRecord run; this refresh does not)",
+            );
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NewLineEmptyRefreshWithoutGetRecord);
+        Ok(true)
+    }
+
+    /// The shape of pages 7002 "Sales Prices" and 7004 "Sales Line Discounts" in Microsoft's Tests-SCM 137156 "SCM Orders IV"
+    /// (CheckValueOfSalesTypeOnSalesPricesPage, CheckValueOfSalesTypeOnSalesLineDiscounts), every fact by equality:
+    /// - the page: PageType List, DelayedInsert true, AutoSplitKey false, over a database table, opened by the test with
+    ///   OpenEdit, no part; it declares OnAfterGetCurrRecord and none of OnAfterGetRecord, OnNewRecord, OnFindRecord and
+    ///   OnNextRecord; no page extension declares OnAfterGetCurrRecord, nothing subscribes to the page's
+    ///   OnAfterGetCurrRecordEvent, and the trigger's code leaves nothing behind outside the page (`Engine::lasting_effect`:
+    ///   no store write, no dialog, no write to a SingleInstance codeunit, no subscriber that does one);
+    /// - the test's calls since the open: value reads and the running SetValue of a control bound to a page variable
+    ///   (`only_var_control_written`); `CurrPage.Update(false)` without OnAfterGetCurrRecord left out (`without_curr` false);
+    /// - that OnValidate called `CurrPage.SaveRecord()` then `CurrPage.Update(false)`, made no record call on Rec that loads
+    ///   or moves a row, assigned no field of Rec (`ValidateStart::fields`) and wrote nothing to the store;
+    /// - the filters (`measured_filter_cell`): page 7002, one single-value filter in group 0 on an Enum field of the primary
+    ///   key, changed; or page 7004, two single-value filters in group 0 on fields of the primary key, the one on the key's
+    ///   first field (an Enum) the same before and after and equal to the line's value, the other (an Option) changed.
+    fn get_record_free_cell(
+        &mut self,
+        st: &St,
+        start: &crate::pages::state::ValidateStart,
+        stamps: &[(usize, Value)],
+        without_curr: bool,
+    ) -> Result<bool, Signal> {
+        use crate::pages::state::CurrPageSave::{SaveRecord as Save, Update};
+        let object = st.borrow().object as usize;
+        let page_ok = self.engine().object_facts[object].page_type == Some(al_ir::PageType::List)
+            && self.page_property_true(st, "DelayedInsert")
+            && !self.page_property_true(st, "AutoSplitKey");
+        let declares = [
+            "onaftergetcurrrecord",
+            "onaftergetrecord",
+            "onnewrecord",
+            "onfindrecord",
+            "onnextrecord",
+        ]
+        .map(|t| self.declares(st, t));
+        let opened = {
+            let s = st.borrow();
+            s.test_open_edit() && s.parts.is_empty() && s.hidden_parts.is_empty()
+        };
+        let rec = self.page_rec(st);
+        let Some(onvalidate) = &start.ran else {
+            return Ok(false);
+        };
+        let rec_unchanged = Self::same_values(&start.fields, &rec.borrow().fields);
+        Ok(page_ok
+            && declares == [true, false, false, false, false]
+            && self.curr_record_trigger_leaves_nothing(st)
+            && opened
+            && !rec.borrow().temporary
+            && !without_curr
+            && self.only_var_control_written(st, false)
+            && matches!(onvalidate.saves.as_slice(), [Save, Update(false)])
+            && onvalidate.positioned.is_none()
+            && rec_unchanged
+            && self.store.change_counter() == onvalidate.changes
+            && self.measured_filter_cell(&rec, &start.filters, stamps)?)
+    }
+
+    /// The page's OnAfterGetCurrRecord, which `show_new_line_of_empty_view` runs twice, is its own trigger alone (no page
+    /// extension declares it, nothing subscribes to OnAfterGetCurrRecordEvent) and its code leaves nothing behind outside the
+    /// page (`Engine::lasting_effect` is `None` and no Record write is let through, `caption_checked_write`, no dialog,
+    /// `walked_dialog`).
+    fn curr_record_trigger_leaves_nothing(&self, st: &St) -> bool {
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        let page = page_of(&engine, st);
+        let own: Vec<usize> = page
+            .triggers
+            .iter()
+            .filter(|(n, _)| n == "onaftergetcurrrecord")
+            .map(|(_, r)| *r)
+            .collect();
+        let ext = page.ext_triggers.iter().any(|(n, _, _)| n == "onaftergetcurrrecord");
+        matches!(own.as_slice(), [routine]
+            if !ext
+                && !engine.events.is_subscribed(object, "onaftergetcurrrecordevent")
+                && engine.lasting_effect(object, *routine).is_none()
+                && engine.caption_checked_write(object, *routine).is_none()
+                && engine.walked_dialog(object, *routine).is_none())
+    }
+
+    /// Every function control of the page (an expression control whose routine calls something, `call_free_routine`) is the
+    /// page's own and sits in a group whose Visible is false now. BC does not run such a control at this refresh (corpus pull
+    /// request 1593, NewLineFilterRefreshWithoutGetRecord.al:2648 EnumFnHidden_OpenFilter_KindFilterWithSave_ReadsSeen `seen`
+    /// empty, a group with `Visible = false`), and `show_new_line_of_empty_view` runs none. In a shown group BC runs it (:2756
+    /// EnumFnVisible_OpenFilter_KindFilterWithSave_ReadsSeen `seen` C), so that page is refused.
+    fn function_controls_hidden(&mut self, st: &St) -> Result<bool, Signal> {
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        let page = page_of(&engine, st);
+        for c in &page.controls {
+            let ir::Binding::Expr(r) = c.binding else {
+                continue;
+            };
+            if c.owner.is_none() && super::lookup_refresh::call_free_routine(&engine.program, object, r) {
+                continue;
+            }
+            let mut hidden = false;
+            let mut parent = c.parent;
+            while let Some(p) = parent {
+                hidden |= matches!(page.controls[p].kind, ir::ControlKind::Group)
+                    && !self.prop_bool_now(st, p, "visible", true)?;
+                parent = page.controls[p].parent;
+            }
+            if c.owner.is_some() || !hidden {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    /// The filters of the two measured pages before (`before`) and after the OnValidate, with the line's values from the
+    /// filters after it (`stamps`, field order): page 7002 "Sales Prices", whose source table's "Sales Type" is an Enum
+    /// field of the primary key, filtered to one value (one filter, changed); page 7004 "Sales Line Discounts", whose
+    /// OnOpenPage and OnValidate set `Type` (the key's first field, an Enum) to Item and "Sales Type" (an Option, in the
+    /// key) to the chosen value (two filters, `Type` unchanged).
+    fn measured_filter_cell(
+        &mut self,
+        rec: &Rec,
+        before: &[al_builtins::filter::FieldFilter],
+        stamps: &[(usize, Value)],
+    ) -> Result<bool, Signal> {
+        use al_builtins::filter::{FieldFilter, FilterExpr};
+        let table = self.table(rec)?;
+        let r = rec.borrow();
+        let single = |f: &FieldFilter| match &f.expr {
+            FilterExpr::Eq(v) => Some(v.clone()),
+            FilterExpr::Range(Some(a), Some(b))
+                if Self::same_values(std::slice::from_ref(a), std::slice::from_ref(b)) =>
+            {
+                Some(a.clone())
+            }
+            _ => None,
+        };
+        let key_filter = |f: &FieldFilter, enum_field: bool| {
+            let ty_ok = if enum_field {
+                matches!(table.fields[f.field].ty, RtType::Enum(_))
+            } else {
+                matches!(table.fields[f.field].ty, RtType::Option(_))
+            };
+            f.group == 0 && table.keys[0].contains(&f.field) && ty_ok && single(f).is_some()
+        };
+        let on = |filters: &[FieldFilter], field: usize| -> Option<FieldFilter> {
+            match filters
+                .iter()
+                .filter(|f| f.field == field)
+                .collect::<Vec<_>>()
+                .as_slice()
+            {
+                [f] => Some((*f).clone()),
+                _ => None,
+            }
+        };
+        let is_line = |field: usize, v: &Value| Self::same_values(&r.fields[field..=field], std::slice::from_ref(v));
+        let now = &r.filters;
+        Ok(match (before, now.as_slice(), stamps) {
+            // Page 7002: "Sales Type".
+            ([b], [a], [(field, v)]) => {
+                b.field == *field
+                    && a.field == *field
+                    && key_filter(b, true)
+                    && key_filter(a, true)
+                    && !is_line(*field, v)
+            }
+            // Page 7004: `Type` (the key's first field) unchanged, "Sales Type" changed. `stamps` is in field order, which
+            // need not be key order.
+            ([_, _], [_, _], [(f1, v1), (f2, v2)]) => {
+                let Some(&first) = table.keys[0].first() else {
+                    return Ok(false);
+                };
+                let ((kept_field, kept), (changed, v)) = match (*f1 == first, *f2 == first) {
+                    (true, false) => ((*f1, v1), (*f2, v2)),
+                    (false, true) => ((*f2, v2), (*f1, v1)),
+                    _ => return Ok(false),
+                };
+                let pair = (
+                    on(before, kept_field),
+                    on(now, kept_field),
+                    on(before, changed),
+                    on(now, changed),
+                );
+                let (Some(kb), Some(ka), Some(cb), Some(ca)) = pair else {
+                    return Ok(false);
+                };
+                [&kb, &ka].iter().all(|f| key_filter(f, true))
+                    && [&cb, &ca].iter().all(|f| key_filter(f, false))
+                    && kb.expr.identical(&ka.expr)
+                    && is_line(kept_field, kept)
+                    && !is_line(changed, v)
+            }
+            _ => false,
+        })
     }
 
     /// Whether page `st`, its source table and the procedures they call read line for line as the probe's (`FOUND_ROW_PAGE` after

@@ -59,6 +59,9 @@ fn app(id: &str, deps: &[&str], src: &str) -> AppSource {
 
 fn manifest(publisher: &str) -> Manifest {
     Manifest {
+        implied_dependencies: Vec::new(),
+        propagate_dependencies: None,
+        listed_dependencies: None,
         publisher: publisher.into(),
         version: "1.0.0.0".into(),
         resources: vec![],
@@ -71,6 +74,7 @@ fn manifest(publisher: &str) -> Manifest {
         translations: false,
         package_data: false,
         package_data_files: Vec::new(),
+        web_services: Default::default(),
         translation_files: Vec::new(),
         translation_source: None,
         runtime: None,

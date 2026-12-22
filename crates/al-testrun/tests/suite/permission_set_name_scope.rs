@@ -1,7 +1,7 @@
 //! The object a permission set line names is the one its own app sees: the app and its dependencies, as the AL compiler resolves
-//! it. Corpus `permissions/lt-y94-page-open-abp/Y94AbpActionRef.al` Y94_Ref_GrantsB (BC 27, 28, 29): `Mock.Set('D365 BASIC')`
+//! it. Corpus `corpus:"LT Y94 Abp Action Ref"` Y94_Ref_GrantsB (BC 27, 28, 29): `Mock.Set('D365 BASIC')`
 //! composes in full although the corpus app declares a table of the same name as one a Base Application set names
-//! (`_fixtures/ALTRelationNameCollisionTables.al:28` table 60991 "Config. Package Table" against Base Application table 8613).
+//! (`corpus:table:"Config. Package Table"` table 60991 "Config. Package Table" against Base Application table 8613).
 
 use super::permission_writes::{BASE, run_main_on};
 use al_testrun::Outcome;

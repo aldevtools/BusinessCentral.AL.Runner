@@ -1,0 +1,7 @@
+# key	entry
+# PR 10471 has merged; its own rows are gone (stale against main). The refill of the part whose page extension adds
+# OnAfterGetRecord (al-runner issue 10515, the widen of 10406; corpus PR 2038 and probe PR 2064): main refuses the Previous on
+# the rows held, whose asked refresh still waits; the head reads the part again after the host control's Update(false).
+NB10469 Tests::WD_DayReadHost_RunModal_Refill_ThenFivePrevious_Ok	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (corpus PR 2038, merged: WD_DayReadHost_RunModal_Refill_ThenFivePrevious_Ok)
+NB10469 Tests::WD_DayReadHost_RunModal_Refill_ThenTwentyOnePrevious_Ok	ASSUMED list-previous-on-top-held-row-close-code-reads-first,list-previous-on-top-held-row-steps-up,part-refill-from-host-variable,part-refill-with-extension-reads (corpus PR 2038, merged: WD_DayReadHost_RunModal_Refill_ThenTwentyOnePrevious_Ok)
+NB10469 Tests::WD_DayReadHost_Trap_Refill_ThenTwentyOnePrevious_Close	ASSUMED list-previous-on-top-held-row-close-code-reads-first,list-previous-on-top-held-row-steps-up,part-refill-from-host-variable,part-refill-with-extension-reads (corpus PR 2038, merged: WD_DayReadHost_Trap_Refill_ThenTwentyOnePrevious_Close)

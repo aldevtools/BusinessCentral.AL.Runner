@@ -11,16 +11,17 @@ const SRC: &str = r#"
 codeunit 50550 "T"
 {
     Subtype = Test;
-    [Test]
-    procedure FailsWithUnpinnedText()
-    begin
-        if CalcDate('<WD0>', 20240101D) = 0D then;
-    end;
-
+    // The pinned failure comes first: a test after the refused one would name it (ADR-083 decision 1).
     [Test]
     procedure FailsWithPinnedText()
     begin
         Error('Plain failure');
+    end;
+
+    [Test]
+    procedure FailsWithUnpinnedText()
+    begin
+        if CalcDate('<WD0>', 20240101D) = 0D then;
     end;
 }
 "#;

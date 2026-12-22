@@ -1,6 +1,6 @@
 //! A TransactionType = Update report run with no request page, by the moment it runs at. The corpus measures the platform's
-//! transaction-world decision at the start of the test method (record/TestTxModelReportRun.al:177-211 Test07/Test08;
-//! record/TestTxModelReportExec.al:137-171, :213-257 Test06/07/10/11/12), and the open probe of al-runner issue 8324
+//! transaction-world decision at the start of the test method (corpus:"Test TxModel Report Run"/TxReportRun_Test07_TransactionTypeUpdateReportCommitsItsOwnWrites, corpus:"Test TxModel Report Run"/TxReportRun_Test08_TransactionTypeUpdateReportWithPendingWriteIsRefused Test07/Test08;
+//! corpus:"Test TxModel Report Exec"/TxReportExec_Test06_ExecuteUpdateReportWithPendingWriteIsRefused, corpus:"Test TxModel Report Exec"/TxReportExec_Test07_ExecuteUpdateReportCommitsItsOwnWrites, corpus:"Test TxModel Report Exec"/TxReportExec_Test10_StaticExecuteUpdateReportWithPendingWriteIsRefused, corpus:"Test TxModel Report Exec"/TxReportExec_Test11_PrintUpdateReportWithPendingWriteIsRefused, corpus:"Test TxModel Report Exec"/TxReportExec_Test12_AutoRollbackExecuteUpdateReportRuns Test06/07/10/11/12), and the open probe of al-runner issue 8324
 //! (corpus pull request 1488, record/TxTypeUpdateReport.al, copied to fixtures/outside-fb/Issue8324Probe.al) measures it
 //! after a Commit and after a CurrentTransactionType set: no world while the session's type is Update, a world for every
 //! other type. Every other moment (a rollback, a Codeunit.Run, a read and a write, a TryFunction, a lock, TransactionModel
@@ -88,6 +88,51 @@ codeunit 50306 "Repro Subscriber"
         Commit();
         CurrentTransactionType(TransactionType::Update);
         ReproUpdateReport.Run();
+    end;
+}
+
+// The steps of the asserterror cells of corpus pull request 1725 (record/TxTypeUpdateReportAssertError.al:268 TxA03), in the
+// procedure the test calls.
+codeunit 50307 "Repro Library"
+{
+    procedure RefreshThenError(Modal: Boolean)
+    var
+        ReproUpdateReport: Report "Repro Update Report";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        if Modal then
+            ReproUpdateReport.RunModal()
+        else
+            ReproUpdateReport.Run();
+        Error('after the run');
+    end;
+
+    // The steps inside an asserterror block of the library itself (review of pull request 9742).
+    procedure TrapBlockThenError()
+    var
+        ReproUpdateReport: Report "Repro Update Report";
+    begin
+        asserterror begin
+            Commit();
+            CurrentTransactionType(TransactionType::Update);
+            ReproUpdateReport.RunModal();
+            Error('after the run');
+        end;
+    end;
+
+    procedure CommitAndSet()
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+    end;
+
+    procedure RunThenError()
+    var
+        ReproUpdateReport: Report "Repro Update Report";
+    begin
+        ReproUpdateReport.RunModal();
+        Error('after the run');
     end;
 }
 
@@ -394,6 +439,63 @@ codeunit 50302 "Repro Report Tx Tests"
         ReproUpdateReport.Run();
     end;
 
+    // The library steps inside an asserterror (TxA03): no world, so the trapped error rolls back the report's Modify; the
+    // type stays Update.
+    [Test]
+    procedure LibraryStepsInAssertError()
+    var
+        ReproRow: Record "Repro Row";
+        ReproLibrary: Codeunit "Repro Library";
+    begin
+        ReproRow."Entry No." := 30;
+        ReproRow.Insert();
+        asserterror ReproLibrary.RefreshThenError(true);
+        if GetLastErrorText() <> 'after the run' then
+            Error('error: %1', GetLastErrorText());
+        ReproRow.Get(30);
+        if ReproRow.Touched then
+            Error('the report entered a world');
+        if Format(CurrentTransactionType()) <> 'Update' then
+            Error('type: %1', CurrentTransactionType());
+    end;
+
+    // The same steps with Run: the cells run RunModal inside an asserterror.
+    [Test]
+    procedure LibraryStepsRunInAssertError()
+    var
+        ReproLibrary: Codeunit "Repro Library";
+    begin
+        asserterror ReproLibrary.RefreshThenError(false);
+    end;
+
+    // The library opens the asserterror: the cells open it in the test method.
+    [Test]
+    procedure LibraryTrapBlockInAssertError()
+    var
+        ReproLibrary: Codeunit "Repro Library";
+    begin
+        ReproLibrary.TrapBlockThenError();
+    end;
+
+    // The Commit and the set in one call, the run in the next: the cells run them in one call.
+    [Test]
+    procedure LibrarySplitStepsInAssertError()
+    var
+        ReproLibrary: Codeunit "Repro Library";
+    begin
+        asserterror begin
+            ReproLibrary.CommitAndSet();
+            ReproLibrary.RunThenError();
+        end;
+    end;
+
+    // The steps in a local procedure of the test codeunit: the cells run them in a procedure of a Normal codeunit.
+    [Test]
+    procedure LocalStepsInAssertError()
+    begin
+        asserterror LocalStepsThenError();
+    end;
+
     // The run inside an asserterror: the probe runs a report that enters no world only outside one.
     [Test]
     procedure CommitSetUpdateRunInAssertError()
@@ -503,6 +605,16 @@ codeunit 50302 "Repro Report Tx Tests"
         CurrentTransactionType(TransactionType::Update);
     end;
 
+    local procedure LocalStepsThenError()
+    var
+        ReproUpdateReport: Report "Repro Update Report";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        ReproUpdateReport.RunModal();
+        Error('after the run');
+    end;
+
     // An isolated storage write after the Commit: it starts the transaction outside the calls the probe makes.
     [Test]
     procedure CommitIsolatedStorageRun()
@@ -582,6 +694,7 @@ fn run_in_order(names: &[&str]) -> Outcome {
     let helpers: String = [
         "local procedure TryRun()",
         "local procedure CommitAndSetUpdate()",
+        "local procedure LocalStepsThenError()",
         "procedure RP(",
     ]
     .iter()
@@ -625,6 +738,10 @@ fn an_update_report_without_its_page_runs_at_the_measured_moments_and_is_refused
         "CommitSetUpdateLockTable",
         "CommitSetUpdateRunInTry",
         "CommitSetUpdateRunInAssertError",
+        "LibraryStepsRunInAssertError",
+        "LibraryTrapBlockInAssertError",
+        "LibrarySplitStepsInAssertError",
+        "LocalStepsInAssertError",
         "CommitSetUpdateThreeRuns",
         "CommitSetSnapshotThenRead",
         "SetUpdateAtStartDeleteAll",
@@ -651,6 +768,7 @@ fn an_update_report_without_its_page_runs_at_the_measured_moments_and_is_refused
         "AtTestStartWithoutWrite",
         "AfterCommitWithRequestPage",
         "AutoRollbackAtTestStart",
+        "LibraryStepsInAssertError",
     ] {
         let o = run_alone(&[t]);
         if o != Outcome::Pass {
@@ -664,10 +782,10 @@ fn an_update_report_without_its_page_runs_at_the_measured_moments_and_is_refused
             "AfterCommitWithoutWrite after Update: expected its own refusal, got {other:?}"
         )),
     }
-    // A test refused while it ran whose reach sets the type leaves a type that is not known: the next test's pinned shape
-    // refuses. One whose reach sets none leaves the type it had.
+    // A test refused while it ran after it set the type: the next test runs from the type it left (ADR-083 decision 1),
+    // a moment no cell measures, so it is refused with its own reason. One whose reach sets none leaves the type it had.
     match run_alone(&["SetSnapshotAtTestStart", "AtTestStartWithoutWrite"]) {
-        Outcome::NotRun(r) if r.contains("did not run to its end and could set it") => {}
+        Outcome::NotRun(r) if r.starts_with("TransactionType = Update report") && r.contains(UNMEASURED) => {}
         other => wrong.push(format!(
             "AtTestStartWithoutWrite after a refused test that sets the type: expected a refusal, got {other:?}"
         )),

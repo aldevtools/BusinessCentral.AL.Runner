@@ -8,27 +8,20 @@
 //! refused too. Without a Commit(), the take-back runs only after a failed test that reached no table or reached tables
 //! through Record reads and writes alone ([`Reached`]); after any other access the new sequences are refused.
 //!
-//! Corpus PR 1465 (merged, not yet pinned; assumption `sequence-after-failed-test`) measured more under the runners of
-//! [`failed_test_runner_measured`]: what a failed test reached of the tables decides ([`CodeunitSequences::measured_leaves`]).
-//!
-//! What a failed test under TestIsolation = Codeunit leaves of the number sequences:
-//! `CodeunitSequences` (begun after OnRun, fed per test body by `noting_body` with its commits, its
-//! table access, al-vm `Session::data_access`, and whether it raised), main's rule, and the cells of
-//! corpus PR 1465 and the RecordRef cells of corpus PR 1468 under the runners of
-//! `failed_test_runner_measured` (assumption `sequence-after-failed-test`). The bindings a failed
-//! test leaves on a global of the test codeunit are kept in `runtime/run.rs` `left_bindings`
-//! (assumption `binding-after-failed-test`). Entry points: `CodeunitSequences`, `noting_body`,
+//! Under the runners of [`failed_test_runner_measured`] the one-owner model of al-vm `sequence_tx.rs` answers instead
+//! (corpus PRs 1465, 1468, 1572, 1647, 1713 and 1827; assumption `sequence-after-failed-test`) for a trusted failure its body
+//! raised under TransactionModel AutoCommit, when every new sequence was inserted under AutoCommit; main's rule answers
+//! the rest. The bindings a failed test leaves on a global of the test codeunit are kept in `runtime/run.rs`
+//! `left_bindings` (assumption `binding-after-failed-test`). Entry points: `CodeunitSequences`, `noting_body`,
 //! `failed_test_runner_measured`.
 
 use al_builtins::native::Signal;
-use al_vm::{DataAccess, SequenceStart, Session, TxModel};
+use al_vm::{DataAccess, Reached, SequenceStart, Session, TxModel};
 
 use super::TestIsolation;
 
-type Key = (String, String);
-
 /// The runner codeunit of corpus PR 1465 with TestIsolation = Codeunit (tests/al-language-isolation-probe/src/
-/// IsolProbeRunnerCodeunit.Codeunit.al:10), matched by object id and name.
+/// corpus:"Isol Probe Runner Codeunit"), matched by object id and name.
 const PROBE_CODEUNIT_RUNNER: (u32, &str) = (61_301, "Isol Probe Runner Codeunit");
 
 /// Whether corpus PR 1465 measured what a failed test leaves under this runner: TestIsolation = Codeunit, not on the
@@ -48,6 +41,18 @@ pub fn failed_test_runner_measured(
         Some((id, name)) => id == PROBE_CODEUNIT_RUNNER.0 && name.eq_ignore_ascii_case(PROBE_CODEUNIT_RUNNER.1),
     };
     isolation == TestIsolation::Codeunit && !hub && !execute && runner_measured
+}
+
+/// Whether corpus PR 1827 measured the commit runner 130450 runs after a passing test (RcFixture.al header, RC1-RC20, BC
+/// 27.5, 28.5 and 29.0, BcContainerHelper's route): runner codeunit 130450 by object id, or al-runner's own runner, which
+/// replays its steps (ADR-066 decision 6). Runner 61301 and the other runners are not measured. Read only on that route
+/// (`runtime/run.rs` begins the model with it there); elsewhere [`CodeunitSequences::begin`] begins it after OnRun with
+/// the runner's commit not measured.
+pub fn runner_commit_measured(runner: Option<(u32, &str)>) -> bool {
+    match runner {
+        None => true,
+        Some((id, _)) => id == crate::runtime::MICROSOFT_ISOL_CODEUNIT,
+    }
 }
 
 /// The number sequences of one test codeunit under TestIsolation = Codeunit when its tests began (after OnRun), and what
@@ -71,98 +76,19 @@ struct Body {
     autocommit: bool,
     /// Its call returned an AL error (an `Error()` or a runtime error it did not catch).
     raised: bool,
-    /// The sequences when it began.
-    before: SequenceStart,
-    /// [`Session::commits`] when it began and when it ended.
-    commits: (u64, u64),
     /// [`Session::data_access`] when it began and when it ended.
     access: (DataAccess, DataAccess),
 }
 
-/// What a body reached of the table data. A table call is a Record method or a RecordRef, FieldRef or KeyRef method al-vm
-/// `measured_ref_method` names, on a RecordRef that is not temporary and of the session's company ([`DataAccess`]).
-#[derive(Debug, PartialEq, Eq)]
-enum Reached {
-    /// No table was read or written, no table call ran, and no other RecordRef, FieldRef, KeyRef or Query method or
-    /// session builtin other than NumberSequence was called.
-    Nothing,
-    /// As `Nothing`, except that RecordRef.Open and RecordRef.Close ran, and no other table call.
-    RefOpenOnly,
-    /// Tables were read and none was written, every read inside a Record method call, and nothing else was called.
-    RecordReads,
-    /// As `RecordReads`, and a Record method call wrote a table.
-    RecordWrites,
-    /// Tables were read and none was written, every read inside a RecordRef table call, Record calls that read no table
-    /// and CompanyName calls aside, and nothing else was called.
-    RefReads,
-    /// Every table read and write ran inside a table call, a RecordRef one among them read or wrote a table, one wrote, and
-    /// nothing else was called but CompanyName.
-    RefWrites,
-    /// Anything else.
-    Other,
-}
-
 impl Body {
-    /// How much `count` of [`DataAccess`] grew while the body ran.
-    fn delta(&self, count: fn(&DataAccess) -> u64) -> u64 {
-        count(&self.access.1).saturating_sub(count(&self.access.0))
-    }
-
     fn reached(&self) -> Reached {
-        if self.access.0 == self.access.1 {
-            return Reached::Nothing;
-        }
-        let delta = |count| self.delta(count);
-        let store = delta(|a| a.store);
-        let refs = delta(|a| a.ref_calls) > 0;
-        let writes = delta(|a| a.table_writes) > 0;
-        // CompanyName counts only in a body that read through a RecordRef, as GetNewLineNo does (SqRecordRefFail.al:80).
-        let company_name = delta(|a| a.company_name_calls) > 0;
-        if delta(|a| a.other_calls) > 0 || (company_name && !(refs && store > 0)) {
-            return Reached::Other;
-        }
-        if store == 0 {
-            let open_close = delta(|a| a.ref_open_close_calls) == delta(|a| a.ref_calls);
-            return match refs && open_close && delta(|a| a.record_calls) == 0 {
-                true => Reached::RefOpenOnly,
-                false => Reached::Other,
-            };
-        }
-        match (delta(|a| a.table_store) == store, refs, writes) {
-            (true, false, false) => Reached::RecordReads,
-            (true, false, true) => Reached::RecordWrites,
-            (true, true, false) if delta(|a| a.ref_store) == store => Reached::RefReads,
-            (true, true, true) if delta(|a| a.ref_store) > 0 => Reached::RefWrites,
-            _ => Reached::Other,
-        }
+        Reached::of(&self.access.0, &self.access.1)
     }
 
     /// Every cell of corpus PR 1465 fails by an error its body raised, in a test with TransactionModel AutoCommit.
     fn measured_failure(&self) -> bool {
         self.raised && self.autocommit
     }
-
-    /// The Record calls of cells R14R and R2R of corpus PR 1468 (LastLineByRecord, SqRecordRefFail.al:118): Record.SetRange
-    /// and exactly one Record.FindLast, which did not fail, and every table read inside that FindLast. Any other Record call
-    /// (SetAutoCalcFields, LockTable, SetLoadFields, FilterGroup, a second FindLast) or no SetRange is not measured.
-    fn reads_by_find_last(&self) -> bool {
-        let delta = |count| self.delta(count);
-        let (find_last, set_range) = (delta(|a| a.find_last_calls), delta(|a| a.set_range_calls));
-        find_last == 1
-            && set_range > 0
-            && delta(|a| a.record_calls) == find_last + set_range
-            && delta(|a| a.find_last_failures) == 0
-            && delta(|a| a.find_last_store) == delta(|a| a.store)
-    }
-}
-
-/// What a failed test leaves of the sequences, as corpus PR 1465 measured it.
-#[derive(Debug, PartialEq, Eq)]
-enum Leaves {
-    /// Every sequence stays as it is; these are the ones the failed test's rollback could have reached.
-    Kept(Vec<Key>),
-    /// These sequences, the ones inserted since the codeunit's tests began, are gone.
-    Gone(Vec<Key>),
 }
 
 /// Runs `body`, a test method's body under TransactionModel `model`, and notes in `sequences` what it did.
@@ -177,15 +103,15 @@ pub fn noting_body<V>(
     };
     let before = session.sequences_at_start();
     let (commits, access) = (session.commits, session.data_access());
+    session.note_body(true);
     let out = body(session);
+    session.note_body(false);
     let autocommit = model == TxModel::AutoCommit;
     sequences.committed |= session.commits > commits;
     sequences.autocommit_inserts &= autocommit || session.sequences_inserted_since(&before).is_empty();
     sequences.body = Some(Body {
         autocommit,
         raised: matches!(out, Err(Signal::Error(_))),
-        before,
-        commits: (commits, session.commits),
         access: (access, session.data_access()),
     });
     out
@@ -193,7 +119,12 @@ pub fn noting_body<V>(
 
 impl CodeunitSequences {
     /// The sequences now, as the codeunit's tests begin; `measured`: [`failed_test_runner_measured`].
-    pub fn begin(session: &Session, measured: bool) -> CodeunitSequences {
+    pub fn begin(session: &mut Session, measured: bool) -> CodeunitSequences {
+        session.note_tx_ends(measured);
+        // Under BcContainerHelper's route the run begins the codeunit's transaction before OnRun (`runtime/run.rs`).
+        if measured && !session.sequence_tx_active() {
+            session.begin_sequence_tx(false, true);
+        }
         CodeunitSequences {
             start: session.sequences_at_start(),
             measured,
@@ -209,91 +140,35 @@ impl CodeunitSequences {
         self.body.as_ref().is_some_and(Body::measured_failure)
     }
 
-    /// A test ended; `failed`: it failed, `trusted`: and its failure is not judged not trusted.
+    /// A test ended; `failed`: it failed, `trusted`: and its failure ran after no refused step (ADR-083).
     pub(super) fn after_test(&mut self, session: &mut Session, failed: bool, trusted: bool, routine: &str) {
         let body = self.body.take();
+        // DE (corpus PR 1573, SqExistingRestart.al:2487) measures the Delete an asserterror undid only in a test that fails.
+        let deletes_undone = session.take_deletes_undone();
         if !failed {
+            for key in deletes_undone {
+                let why = format!(
+                    "a test of this codeunit, {routine}, passed after an asserterror undid the Delete of number \
+                     sequence '{}': what that leaves of the sequence is measured only in a test that fails after the asserterror",
+                    key.1
+                );
+                session.refuse_unmeasured_sequence(&key, why);
+            }
             return;
         }
+        // The one-owner model (al-vm `sequence_tx.rs`) answers a trusted failure raised by the body under AutoCommit, with
+        // every new sequence inserted under AutoCommit, under the runners of `failed_test_runner_measured`.
         let measured = body
             .as_ref()
-            .filter(|_| trusted)
-            .and_then(|b| self.measured_leaves(session, b));
-        match measured {
-            Some(Leaves::Kept(keys)) => session.assume_sequences_after_failure(&keys),
-            Some(Leaves::Gone(keys)) => {
-                session.drop_sequences_inserted_since(&self.start);
-                session.assume_sequences_after_failure(&keys);
-            }
-            None => self.mains_rule(session, body.map(|b| b.reached()), routine),
+            .filter(|b| self.measured && self.autocommit_inserts && trusted && b.measured_failure());
+        let reached = body.as_ref().map(Body::reached);
+        let mains_pinned = !self.committed && matches!(reached, Some(Reached::RecordReads | Reached::RecordWrites));
+        if measured.is_some() && session.sequence_tx_failed_test(mains_pinned) {
+            return;
         }
-    }
-
-    /// What corpus PR 1465 measured a failed test leaves (assumption `sequence-after-failed-test`, cells of
-    /// tests/al-language-isolation-probe/src/SqCommitFail.al asserted by SqReader.al, BC 27.5, 28.5 and 29.0, runners 61301
-    /// and 130450). Each cell has one failed test, raised by its body under AutoCommit, and no sequence an earlier failure
-    /// left, and no cell calls a temporary record in its failed test. `None`: a shape it does not measure, or one where main's
-    /// rule gives the same answer.
-    fn measured_leaves(&self, session: &Session, body: &Body) -> Option<Leaves> {
-        let no_temporary_record = body.delta(|a| a.temporary_record_calls) == 0;
-        if !(self.measured && self.autocommit_inserts && body.measured_failure() && no_temporary_record) {
-            return None;
-        }
-        let new = session.sequences_inserted_since(&self.start);
-        let changed = session.unkept_sequences_since(&self.start);
-        if (new.is_empty() && changed.is_empty())
-            || new.iter().chain(&changed).any(|k| session.sequence_left_by_failure(k))
-        {
-            return None;
-        }
-        let (from, to) = body.commits;
-        let in_body = |k: &Key| !body.before.holds(k);
-        let inserted_at = |k: &Key| session.sequence_inserted_at(k);
-        // The C2 and C14 shape: the failed test ran no commit, an earlier test did, and earlier tests inserted every new
-        // sequence and changed none that existed.
-        let earlier_inserts_after_a_commit =
-            from == to && self.committed && changed.is_empty() && new.iter().all(|k| body.before.holds(k));
-        match body.reached() {
-            // Kept: C13 :541 (SqReader.al:138), C3 :100 (:68) with a Commit() before the insert, C8-C11 :354-505, C15 :638,
-            // C16 :698, D1-D4 :758-912, D6 :1225 (:201) after an earlier test's Commit(); B1-B4 :963-1135 (:215-236) for a
-            // sequence that existed and that the failed test itself restarted or deleted, with or without a Commit().
-            Reached::Nothing
-                if new.iter().filter(|k| in_body(k)).all(|k| inserted_at(k) == Some(to))
-                    && body.before.unkept_since(&self.start).is_empty() =>
-            {
-                Some(Leaves::Kept([new, changed].concat()))
-            }
-            // Gone: C2 :64 (:61) and C14 :570 (:145), each inserted by an earlier test, after an earlier test's Commit(); the
-            // failed test wrote a row. Without any Commit() main's rule drops them too (C12 :510, D5 :918, D7 :1260; pinned
-            // for a Get by IsolProbeAfterRollback.Codeunit.al:72-79, :117-123). The same with RecordRef access, corpus PR
-            // 1468 (draft) SqRecordRefFail.al: a RecordRef read R14O :192, R14E :483, R2O :655 (SqRecordRefReader.al:37, :72,
-            // :93), the GetNewRecNo copy R14V :249, R2V :697 (:44, :100), a Record passed to a RecordRef parameter R14P :309,
-            // R2P :742 (:51, :107), RecordRef.Insert R14W :369, R2W :787 (:58, :114), GetNewRecNo and Record.Insert R14M
-            // :540, R2M :871 (:79, :128).
-            Reached::RecordWrites | Reached::RefReads | Reached::RefWrites if earlier_inserts_after_a_commit => {
-                Some(Leaves::Gone(new))
-            }
-            // Gone: Record.SetRange and Record.FindLast alone (LastLineByRecord :118), PR 1468 R14R :597, a row found, R2R :913,
-            // none found (SqRecordRefReader.al:86, :135).
-            Reached::RecordReads if earlier_inserts_after_a_commit && body.reads_by_find_last() => {
-                Some(Leaves::Gone(new))
-            }
-            // Kept: RecordRef.Open and Close alone, PR 1468 R14N :426, R2N :829 (SqRecordRefReader.al:65, :121).
-            Reached::RefOpenOnly if earlier_inserts_after_a_commit => Some(Leaves::Kept(new)),
-            // Kept: C1 :31 (:54), C4 :130 (:75), C5 :248 (:82, a MessageHandler's Commit()), C6 :289 (:89, a guarded
-            // Codeunit.Run), C7 :322 (:96, an isolated subscriber): the failed test wrote a row and inserted each sequence
-            // before its last commit.
-            Reached::RecordWrites
-                if from < to
-                    && changed.is_empty()
-                    && new
-                        .iter()
-                        .all(|k| in_body(k) && inserted_at(k).is_some_and(|at| at < to)) =>
-            {
-                Some(Leaves::Kept(new))
-            }
-            _ => None,
-        }
+        // The model gave up or does not answer this failure: main's rule, from now on to the codeunit's end.
+        session.sequence_tx_give_up();
+        self.mains_rule(session, reached, routine);
     }
 
     /// Main's rule (module doc); `reached`: what the failed test's body reached, `None` when no body ran.
@@ -305,7 +180,8 @@ impl CodeunitSequences {
                 format!(
                     "a test of this codeunit, {routine}, failed after number sequence '{}' was inserted and a test of the \
                      codeunit ran a Commit() since its tests began: what the rollback of the failed test leaves of it under \
-                     TestIsolation = Codeunit is not measured (only a new NumberSequence.Insert without a Commit() is)",
+                     TestIsolation = Codeunit is not measured for what the tests reached around their commits (only the \
+                     shapes of corpus PRs 1465, 1468 and 1572 are)",
                     key.1
                 )
             } else if matches!(
@@ -377,104 +253,5 @@ mod tests {
         assert!(!m(TestIsolation::Codeunit, None, false, true));
         assert!(!m(TestIsolation::Function, None, false, false));
         assert!(!m(TestIsolation::Disabled, probe, false, false));
-    }
-
-    fn access(store: u64, table_store: u64, table_writes: u64, record_calls: u64, other_calls: u64) -> DataAccess {
-        DataAccess {
-            store,
-            table_store,
-            table_writes,
-            record_calls,
-            other_calls,
-            ..DataAccess::default()
-        }
-    }
-
-    fn by_ref(a: DataAccess, ref_store: u64, ref_calls: u64) -> DataAccess {
-        DataAccess {
-            ref_store,
-            ref_calls,
-            ..a
-        }
-    }
-
-    fn body(from: DataAccess, to: DataAccess) -> Body {
-        Body {
-            autocommit: true,
-            raised: true,
-            before: SequenceStart::default(),
-            commits: (0, 0),
-            access: (from, to),
-        }
-    }
-
-    #[test]
-    fn only_table_access_inside_record_calls_is_record_access() {
-        let from = access(5, 3, 1, 2, 1);
-        assert_eq!(body(from, from).reached(), Reached::Nothing);
-        assert_eq!(body(from, access(9, 7, 1, 4, 1)).reached(), Reached::RecordReads);
-        assert_eq!(body(from, access(9, 7, 2, 4, 1)).reached(), Reached::RecordWrites);
-        // A Record call that reached no table (a temporary record, Init).
-        assert_eq!(body(from, access(5, 3, 1, 3, 1)).reached(), Reached::Other);
-        // A table read outside a Record call (a page, a native).
-        assert_eq!(body(from, access(9, 6, 2, 4, 1)).reached(), Reached::Other);
-        // A RecordRef method no cell of corpus PR 1468 calls, a Query or session builtin call.
-        assert_eq!(body(from, access(9, 7, 2, 4, 2)).reached(), Reached::Other);
-    }
-
-    #[test]
-    fn recordref_table_calls_are_told_apart_from_record_calls() {
-        let from = access(5, 3, 1, 2, 1);
-        let open_close = |a: DataAccess, n: u64| DataAccess {
-            ref_open_close_calls: n,
-            ..a
-        };
-        // Open and Close only.
-        assert_eq!(
-            body(from, open_close(by_ref(from, 0, 2), 2)).reached(),
-            Reached::RefOpenOnly
-        );
-        // Open, Close and RecordRef calls that read no table (KeyIndex, FieldRef.SetRange or Value, GetTable and Number).
-        assert_eq!(body(from, open_close(by_ref(from, 0, 4), 2)).reached(), Reached::Other);
-        assert_eq!(body(from, by_ref(from, 0, 2)).reached(), Reached::Other);
-        // Open and Close, and a Record write: the RecordRef calls read and wrote no table.
-        assert_eq!(
-            body(from, open_close(by_ref(access(9, 7, 2, 3, 1), 0, 2), 2)).reached(),
-            Reached::Other
-        );
-        // Open and Close, and a Record call that reached no table.
-        assert_eq!(
-            body(from, by_ref(access(5, 3, 1, 3, 1), 0, 2)).reached(),
-            Reached::Other
-        );
-        // Every read through a RecordRef.
-        assert_eq!(
-            body(from, by_ref(access(9, 7, 1, 2, 1), 4, 3)).reached(),
-            Reached::RefReads
-        );
-        // Reads through a RecordRef and through a Record.
-        assert_eq!(
-            body(from, by_ref(access(9, 7, 1, 3, 1), 2, 3)).reached(),
-            Reached::Other
-        );
-        // A RecordRef read and a Record write (GetNewRecNo, then Insert).
-        assert_eq!(
-            body(from, by_ref(access(9, 7, 2, 3, 1), 2, 3)).reached(),
-            Reached::RefWrites
-        );
-        // CompanyName counts only beside a RecordRef read (GetNewLineNo).
-        let named = |a: DataAccess| DataAccess {
-            company_name_calls: 1,
-            ..a
-        };
-        assert_eq!(
-            body(from, named(by_ref(access(9, 7, 2, 3, 1), 2, 3))).reached(),
-            Reached::RefWrites
-        );
-        assert_eq!(body(from, named(access(9, 7, 2, 4, 1))).reached(), Reached::Other);
-        assert_eq!(
-            body(from, named(open_close(by_ref(from, 0, 2), 2))).reached(),
-            Reached::Other
-        );
     }
 }

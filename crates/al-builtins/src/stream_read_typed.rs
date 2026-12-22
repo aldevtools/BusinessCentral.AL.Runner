@@ -8,7 +8,7 @@ use crate::value::{RtType, Value};
 /// The bytes a `Read` into `v` takes; the other types are refused.
 pub(crate) fn width_of(v: &Value) -> Result<usize, Signal> {
     Ok(match v {
-        // An Option is its ordinal in 4 bytes (streams/instream-outstream/StreamLengthOthers.al:Option_WriteReadLength_1 `nb_rd`).
+        // An Option is its ordinal in 4 bytes (corpus:"LT Q Stream Len Oth"/Option_WriteReadLength_1 `nb_rd`).
         Value::Integer(_) | Value::Boolean(_) | Value::Date(..) | Value::Option(..) => 4,
         Value::Byte(_) | Value::Char(_) => 1,
         Value::BigInteger(_) => 8,
@@ -25,7 +25,7 @@ pub(crate) fn width_of(v: &Value) -> Result<usize, Signal> {
 }
 
 /// The value `v` takes from the first read at the end of a stream that holds data: the default of its type
-/// (streams/media/P102ReadTyped.al: every `pastend_*`).
+/// (corpus:"LT P102 Read Typed": every `pastend_*`).
 pub(crate) fn default_after_end(v: &Value) -> Value {
     Value::default_for(&match v {
         Value::Integer(_) => RtType::Integer,
@@ -35,7 +35,7 @@ pub(crate) fn default_after_end(v: &Value) -> Value {
         Value::Char(_) => RtType::Char,
         Value::BigInteger(_) => RtType::BigInteger,
         Value::Guid(_) => RtType::Guid,
-        // The first member (StreamLengthOthers.al:Option_WriteReadLength_1 `nb_rd2` is A).
+        // The first member (corpus:"LT Q Stream Len Oth"/Option_WriteReadLength_1 `nb_rd2` is A).
         Value::Option(_, names) => RtType::Option(names.clone()),
         _ => RtType::Decimal,
     })
@@ -63,7 +63,7 @@ pub(crate) fn decode(v: &Value, bytes: &[u8]) -> Result<Value, Signal> {
             } else {
                 let closing = (n - 731) % 2 != 0;
                 let day = (n - 731 - i32::from(closing)) / 2;
-                // Bytes that are no date raise (streams/PnAStreamReadMisc.al:Read_Types_A `op5`).
+                // Bytes that are no date raise (corpus:"LT PnA Stream ReadMisc"/Read_Types_A `op5`).
                 if !(1..=3_652_059).contains(&day) {
                     return Err(Signal::Error(Box::new(crate::native::AlError {
                         message: "The date is not valid.".into(),

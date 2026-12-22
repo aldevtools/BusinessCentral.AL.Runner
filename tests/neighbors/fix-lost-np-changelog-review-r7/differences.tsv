@@ -1,0 +1,2 @@
+# key	entry
+NC R7 Whole Key Log::InsertIntoALogWhoseKeyIsTheAutoIncrement	PINNED corpus:"LT DJ Isol After Rollback"/S5_AutoIncrementNotReset the key is the AutoIncrement field alone, as in the pin: the Insert reads none of the login rows; main refuses the table the login wrote

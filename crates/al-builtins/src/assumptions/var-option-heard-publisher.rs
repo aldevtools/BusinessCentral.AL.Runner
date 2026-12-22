@@ -5,7 +5,7 @@ VarOptionHeardPublisher => {
     probe: "Corpus PR 1453 (merged, not pinned yet), tests/al-language/types/enum-option/OptionVarMemberlessHeard.al: :141-350 the callers, :360 an error after the subscriber's write, :444-546 other list lengths and numbers outside the list, :548 subscriber shapes. A variable of the `var` section with a shorter list than the publisher's, holding a number past both lists or past its own only, gives the same rule on a local BC of the newest supported major (corpus PR 1478, open: OptionVarMemberlessHeard.al:611). Not measured: such a publisher with a parameter without members, from or to an object other than a codeunit, or outside the event contract of its cells; a field of a temporary record handed to it; a number outside the publisher's list handed in or left behind in a place other than a variable of the `var` section. Measured and refused by the runner: a `var` parameter of the running routine and a global (:254, :225), and an error after the subscriber's write (:360).",
     awaiting: Awaiting {
         issues: &[8384],
-        files: &["tests/al-language/types/enum-option/OptionVarMemberlessHeard.al"],
+        cases: &[r#"corpus-pr1453:"OVH Heard Callers Tests""#],
         since: "2026-11-19",
     },
 }

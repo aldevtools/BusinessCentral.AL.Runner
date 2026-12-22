@@ -73,8 +73,8 @@ fn error_text(body: &str) -> String {
 
 #[test]
 fn field_and_table_metadata() {
-    // corpus recordref-fieldref/fieldref/TestPrecompiledFieldOptionCaption.al:100-125 (Caption property, else the name),
-    // record/TestRecordTableCaption.al, recordref-fieldref/recordref/TestRecordRefField.al:118-131
+    // corpus:"Precompiled Field Opt Caption"/FieldCaption_NoDeclaredCaption_AnswersTheName, corpus:"Precompiled Field Opt Caption"/TestPage_Value_AnswersTheTableFieldCaption (Caption property, else the name),
+    // corpus:"Test Record TableCaption", corpus:"Test RecordRef Field"/RecordRef_Field_Name_ReturnsFieldName
     let r = run(
         "procedure F(): Text var R: Record \"ALT T\"; begin
             exit(R.FieldCaption(Amount) + '|' + R.FieldCaption(Grp) + '|' + R.FieldName(Amount) + '|' + Format(R.FieldNo(Grp)) + '|' + R.TableCaption() + '|' + R.TableName());
@@ -95,7 +95,7 @@ fn testfield_on_an_empty_field_names_field_table_and_key() {
 
 #[test]
 fn testfield_passes_on_a_populated_field_and_on_a_matching_value() {
-    // corpus record/TestRecordTestField.al:25-40, :60-72
+    // corpus:"Test Record TestField"/Record_TestField_EmptyInteger_Throws, corpus:"Test Record TestField"/Record_TestField_PopulatedInteger_Succeeds, corpus:"Test Record TestField"/Record_TestField_PopulatedText_Succeeds, corpus:"Test Record TestField"/Record_TestField_IntegerMatch_Succeeds
     let r = run(
         "procedure F(): Integer var R: Record \"ALT T\"; begin
             R.Grp := 7; R.TestField(Grp); R.TestField(Grp, 7); R.Descr := 'x'; R.TestField(Descr, 'x');
@@ -115,8 +115,8 @@ fn text_or_int(r: Result<Value, Signal>) -> i32 {
 
 #[test]
 fn testfield_with_a_wrong_value_names_the_field() {
-    // corpus errors/TestErrorTextContracts.al:68-79 pins only the field caption; the
-    // rest of the wording is Assert.al's documented format (docs/probes-needed.md).
+    // corpus:"Test Error Text Contracts"/TestField_WrongValue_ErrorContainsFieldCaption pins only the field caption; the
+    // rest of the wording is corpus:"Assert"'s documented format (docs/probes-needed.md).
     let m = error_text("R.TestField(Grp, 99);");
     assert!(m.contains("Grp"), "{m}");
     assert!(m.contains("99") && m.contains("7"), "{m}");
@@ -124,7 +124,7 @@ fn testfield_with_a_wrong_value_names_the_field() {
 
 #[test]
 fn testfield_rejects_every_kind_of_empty_value() {
-    // corpus record/TestRecordTestField.al:42-52 (Text), :246-262 (Code), BigInteger, Decimal, Boolean
+    // corpus:"Test Record TestField"/Record_TestField_EmptyText_Throws (Text), corpus:"Test Record TestField"/Record_TestField_GuidMismatch_Throws (Code), BigInteger, Decimal, Boolean
     let m = error_text("R.TestField(Descr);");
     assert!(m.starts_with("Descr must have a value in"), "{m}");
     let m = error_text("R.TestField(\"No.\"); R.Flag := false; R.TestField(Flag);");
@@ -133,7 +133,7 @@ fn testfield_rejects_every_kind_of_empty_value() {
 
 #[test]
 fn truncate_deletes_every_row_and_returns_true() {
-    // corpus record/TestRecordDelete.al:169-188, TestBCSystemFieldContracts.al:180-205
+    // corpus:"Test Record Delete"/Record_Truncate_AllRecordsDeleted_TableIsEmpty, corpus:"Test BC System Field Contracts"/Truncate_AllRecords_Deleted, corpus:"Test BC System Field Contracts"/Truncate_ReturnsTrue_OnSuccess
     let r = run(
         "procedure F(): Text var R: Record \"ALT T\"; ok: Boolean; begin
             R.\"No.\" := 'A'; R.Insert(); R.\"No.\" := 'B'; R.Insert();
@@ -147,7 +147,7 @@ fn truncate_deletes_every_row_and_returns_true() {
 
 #[test]
 fn truncate_on_an_empty_table_does_not_throw() {
-    // corpus record/TestBCSystemFieldContracts.al:207-215
+    // corpus:"Test BC System Field Contracts"/Truncate_EmptyTable_DoesNotThrow
     let r = run(
         "procedure F(): Text var R: Record \"ALT T\"; begin R.Truncate(); exit('ok'); end;",
         "F",
@@ -157,7 +157,7 @@ fn truncate_on_an_empty_table_does_not_throw() {
 
 #[test]
 fn truncate_refuses_a_filter_on_a_flowfield() {
-    // corpus record/TestRecordTruncateEventAndFilterGuards.al:112-125 (exact text)
+    // corpus:"Test Record Truncate Guards"/Truncate_WithFilterOnANormalField_Succeeds (exact text)
     assert_eq!(
         error_text("R.SetRange(Total, 0, 100); R.Truncate();"),
         "Truncate does not support filters on FlowFields."
@@ -166,7 +166,7 @@ fn truncate_refuses_a_filter_on_a_flowfield() {
 
 #[test]
 fn truncate_inside_a_try_function_is_refused_even_nested() {
-    // corpus record/TestRecordTruncateTryScope.al:36-110 (exact text, direct and nested)
+    // corpus:"Test Record Truncate Try"/Truncate_NestedInsideATryFunction_IsRefused, corpus:"Test Record Truncate Try"/Truncate_DirectlyInsideATryFunction_IsRefused, corpus:"Test Record Truncate Try"/Truncate_OutsideAnyTryFunction_Succeeds (exact text, direct and nested)
     let r = run(
         "[TryFunction] local procedure Direct() var R: Record \"ALT T\"; begin R.Truncate(); end;
          local procedure Helper() var R: Record \"ALT T\"; begin R.Truncate(); end;
@@ -230,7 +230,7 @@ codeunit 50100 C { procedure F() var P: Record "Parent B"; begin P.Code := 'OLD'
 
 #[test]
 fn system_field_captions_only_where_the_corpus_pins_them() {
-    // corpus record/TestRecordSystemId.al:178 pins SystemId's caption; the audit fields are
+    // corpus:"Test Record SystemId"/Record_SystemId_FieldCaption_IsSystemID pins SystemId's caption; the audit fields are
     // refused at lowering when AL names them (SystemCreatedAt/By, SystemModifiedAt/By).
     let r = run(
         "procedure F(): Text var R: Record \"ALT T\"; begin exit(R.FieldCaption(SystemId)); end;",
@@ -241,7 +241,7 @@ fn system_field_captions_only_where_the_corpus_pins_them() {
 
 #[test]
 fn a_tableextension_modify_changes_the_caption_the_ref_and_the_record_answer() {
-    // corpus table-objects/extensions/TestTableExtFieldModify.al:40-100
+    // corpus:"TableExt Field Modify"
     let src = r#"
 table 50930 T { fields { field(1; A; Integer) { Caption = 'Orig A'; } field(2; B; Integer) { Caption = 'Orig B'; } } keys { key(PK; A) { } } }
 tableextension 50931 X extends T { fields { modify(A) { Caption = 'New A'; } } }
@@ -263,8 +263,8 @@ codeunit 50100 C { procedure F(): Text var R: Record T; RR: RecordRef; begin RR.
 
 #[test]
 fn ascending_current_key_and_is_temporary() {
-    // corpus record/TestRecordSort.al:111-112 (default true), TestSortingKeyContracts.al:224,
-    // TestCopyOntoTemporaryRecord.al:89-93 (CurrentKey is the key's field names)
+    // corpus:"Test Record Sort"/Record_Ascending_Default_IsAscending (default true), corpus:"Test Sorting Key Contracts"/SetCurrentKey_Amount_Descending_FindFirst_ReturnsMax,
+    // corpus:"ALT Copy Onto Temporary Tests"/CopyOntoTemporary_CarriesFiltersKeyAndDirection_AndKeepsItsOwnRows (CurrentKey is the key's field names)
     let r = run(
         "procedure F(): Text var R: Record \"ALT T\"; T: Record \"ALT T\" temporary; s: Text; begin
             s := Format(R.Ascending()) + '|' + R.CurrentKey() + '|';
@@ -280,7 +280,7 @@ fn ascending_current_key_and_is_temporary() {
 
 #[test]
 fn filters_read_back_per_field_and_in_total() {
-    // corpus record/TestCopyOntoTemporaryRecord.al:91-92 ('<>L0001', 'Included'), TestFilterAdvancedContracts.al:204-211
+    // corpus:"ALT Copy Onto Temporary Tests"/CopyOntoTemporary_CarriesFiltersKeyAndDirection_AndKeepsItsOwnRows ('<>L0001', 'Included'), corpus:"Test Filter Advanced Contracts"/HasFilter_AfterFilterGroup2_SetRange_ReturnsTrue
     let r = run(
         "procedure F(): Text var R: Record \"ALT T\"; s: Text; begin
             s := Format(R.HasFilter()) + '[' + R.GetFilters() + ']';
@@ -296,7 +296,7 @@ fn filters_read_back_per_field_and_in_total() {
 
 #[test]
 fn getview_setview_round_trip_and_setrecfilter() {
-    // corpus record/TestFilterAdvancedContracts.al:125-141,144-160, TestRecordFilter.al:344-385
+    // corpus:"Test Filter Advanced Contracts"/GetView_SetView_Roundtrip, corpus:"Test Filter Advanced Contracts"/SetRecFilter_AfterGet_ExactRecord, corpus:"Test Record Filter"/Record_SetView_SetsFilterAndSort, corpus:"Test Record Filter"/Record_SetView_AfterSetView_FindSetSucceeds, corpus:"Test Record Filter"/Record_SetRecFilter_SetsCurrentKeyFilter
     let r = run(
         "procedure F(): Text var R: Record \"ALT T\"; R2: Record \"ALT T\"; i: Integer; s: Text; begin
             for i := 1 to 5 do begin R.\"No.\" := Format(i); R.Grp := i; R.Insert(); end;
@@ -313,7 +313,7 @@ fn getview_setview_round_trip_and_setrecfilter() {
         "F",
     );
     // GetView starts with VERSION(1); without names the filter kind is a number (corpus
-    // record/TestRecordRuntimeTextsAndViews.al:Record_GetView_And_GetFilters_Texts).
+    // corpus:"Probe Record Texts"/Record_GetView_And_GetFilters_Texts).
     assert_eq!(
         text(r),
         "YesYes3VERSION(1) SORTING(Field1) WHERE(Field3=1(2..4))|1".to_string() + "5Yes"
@@ -322,7 +322,7 @@ fn getview_setview_round_trip_and_setrecfilter() {
 
 #[test]
 fn copy_filters_and_copy_onto_a_temporary_record() {
-    // corpus record/TestFilterContracts.al:137-152 (CopyFilters), TestCopyOntoTemporaryRecord.al:66-110
+    // corpus:"Test Filter Contracts"/CopyFilters_TransfersAllFilterGroups (CopyFilters), corpus:"ALT Copy Onto Temporary Tests"/SeedTableAndBuffer, corpus:"ALT Copy Onto Temporary Tests"/CopyOntoTemporary_CarriesFiltersKeyAndDirection_AndKeepsItsOwnRows, corpus:"ALT Copy Onto Temporary Tests"/CopyOntoTemporary_WithoutTheCopy_TheBufferIsUnfilteredAndAscending
     let r = run(
         "procedure F(): Text var Src: Record \"ALT T\"; B: Record \"ALT T\" temporary; C: Record \"ALT T\"; i: Integer; s: Text; begin
             for i := 1 to 4 do begin B.\"No.\" := 'T' + Format(i); B.Grp := i; B.Insert(); end;
@@ -345,8 +345,8 @@ fn copy_filters_and_copy_onto_a_temporary_record() {
 
 #[test]
 fn filter_groups_combine_as_and_and_reset_clears_all() {
-    // corpus record/TestFilterContracts.al:98-113,154-175, TestFilterAdvancedContracts.al:181-212,
-    // TestRecordFilter.al:270-305
+    // corpus:"Test Filter Contracts"/FilterGroup2_CombinesWithFilterGroup0_AsAND, corpus:"Test Filter Contracts"/Reset_AfterFilterGroup2_ClearsBothGroups, corpus:"Test Filter Contracts"/FindFirst_OnEmptyFilteredSet_ReturnsFalse_NoError, corpus:"Test Filter Advanced Contracts"/FilterGroup2_Survives_FilterGroup0_Reset, corpus:"Test Filter Advanced Contracts"/HasFilter_AfterFilterGroup2_SetRange_ReturnsTrue,
+    // corpus:"Test Record Filter"/Record_FilterGroup_DefaultGroup_ReturnsZero, corpus:"Test Record Filter"/Record_FilterGroup_SetGroup2_ReturnsTwo, corpus:"Test Record Filter"/Record_FilterGroup_Group2Filters_CombineWithGroup0
     let r = run(
         "procedure F(): Text var R: Record \"ALT T\"; i: Integer; s: Text; begin
             for i := 1 to 5 do begin R.\"No.\" := Format(i); R.Grp := i; R.Insert(); end;
@@ -368,7 +368,7 @@ fn filter_groups_combine_as_and_and_reset_clears_all() {
     assert_eq!(text(r), "02|1..3||3|22..5|5");
 }
 
-// SetRecFilter keeps the filters on other fields (record/TestRecordViewCopyMarkContracts.al:41,
+// SetRecFilter keeps the filters on other fields (corpus:"Probe Record View Copy Mark"/SetRecFilter_KeepsFiltersOnOtherFields_AndFiltersOnThePrimaryKey,
 // SetRecFilter_KeepsFiltersOnOtherFields_AndFiltersOnThePrimaryKey).
 #[test]
 fn setrecfilter_keeps_a_filter_on_another_field() {
@@ -381,7 +381,7 @@ fn setrecfilter_keeps_a_filter_on_another_field() {
 
 #[test]
 fn insert_with_system_id_keeps_the_assigned_id_and_get_by_system_id_finds_the_row() {
-    // corpus record/TestRecordInsert.al:84-110, TestRecordSystemId.al:10-60,285-330
+    // corpus:"Test Record Insert"/Record_Insert_InsertWithSystemId_PreservesGuid, corpus:"Test Record Insert"/Record_Insert_InsertWithoutSystemId_GeneratesNonEmptyGuid, corpus:"Test Record SystemId"/Record_GetBySystemId_ExistingSystemId_ReturnsTrue, corpus:"Test Record SystemId"/Record_GetBySystemId_InvalidSystemId_ReturnsFalse, corpus:"Test Record SystemId"/Record_GetBySystemId_ReturnsCorrectRecord, corpus:"Test Record SystemId"/Record_ModifyAll_OnTemporarySystemId_Fails, corpus:"Test Record SystemId"/Record_ModifyAll_OnOrdinaryField_SucceedsAndKeepsSystemId, corpus:"Test Record SystemId"/Record_Insert_SystemIdOfADeletedRow_IsAcceptedAgain
     let r = run(
         "procedure F(): Text var R: Record \"ALT T\"; F: Record \"ALT T\"; G: Guid; s: Text; begin
             G := CreateGuid();
@@ -399,8 +399,8 @@ fn insert_with_system_id_keeps_the_assigned_id_and_get_by_system_id_finds_the_ro
 
 #[test]
 fn a_duplicate_system_id_is_refused_until_the_row_is_gone() {
-    // corpus record/TestRecordSystemId.al:86-168 ('unique index', the caption and the quoted value),
-    // :330-400 (a deleted or deleted-all row frees its id)
+    // corpus:"Test Record SystemId"/Record_Insert_DuplicateSystemId_Refused, corpus:"Test Record SystemId"/Record_Insert_DifferentSystemIds_BothSucceed, corpus:"Test Record SystemId"/Record_Insert_DuplicateSystemId_ErrorNamesFieldByCaption, corpus:"Test Record SystemId"/Record_Insert_DuplicateSystemId_ErrorQuotesTheFormattedValue ('unique index', the caption and the quoted value),
+    // corpus:"Test Record SystemId"/Record_Insert_SystemIdOfADeletedRow_IsAcceptedAgain, corpus:"Test Record SystemId"/Record_Insert_SystemIdFreedByDeleteAll_IsAcceptedAgain, corpus:"Test Record SystemId"/Record_Modify_AfterKeySetToAnotherRow_TargetKeepsItsOwnSystemId (a deleted or deleted-all row frees its id)
     let m = error_text(
         "R.\"No.\" := 'B'; R.SystemId := CreateGuid(); R.Insert(false, true); R.\"No.\" := 'C'; R.Insert(false, true);",
     );
@@ -432,7 +432,7 @@ fn a_duplicate_system_id_is_refused_until_the_row_is_gone() {
 
 #[test]
 fn modify_never_changes_the_stored_system_id() {
-    // corpus record/TestRecordSystemId.al:176-215,285-300: the buffer's SystemId is not written
+    // corpus:"Test Record SystemId"/Record_SystemId_FieldCaption_IsSystemID, corpus:"Test Record SystemId"/Record_Modify_KeepsOriginalSystemId, corpus:"Test Record SystemId"/Record_Modify_AfterGet_KeepsOriginalSystemId, corpus:"Test Record SystemId"/Record_ModifyAll_OnTemporarySystemId_Fails, corpus:"Test Record SystemId"/Record_ModifyAll_OnOrdinaryField_SucceedsAndKeepsSystemId: the buffer's SystemId is not written
     let r = run(
         "procedure F(): Text var R: Record \"ALT T\"; F: Record \"ALT T\"; A: Guid; B: Guid; begin
             R.\"No.\" := 'A'; R.Insert(); A := R.SystemId; Clear(R);
@@ -477,7 +477,7 @@ fn a_refused_write_hands_the_buffer_no_row_version() {
 
 #[test]
 fn modify_all_updates_every_filtered_row_and_refuses_system_id() {
-    // corpus record/TestRecordModify.al:87-142, TestRecordSystemId.al:215-270
+    // corpus:"Test Record Modify"/Record_ModifyAll_BulkUpdate_AllRecordsUpdated, corpus:"Test Record Modify"/Record_ModifyAll_WithFilter_OnlyMatchingUpdated, corpus:"Test Record SystemId"/Record_Modify_AfterGet_KeepsOriginalSystemId, corpus:"Test Record SystemId"/Record_ModifyAll_OnSystemId_Fails, corpus:"Test Record SystemId"/Record_ModifyAll_OnTemporarySystemId_Fails
     let r = run(
         "procedure F(): Text var R: Record \"ALT T\"; C: Record \"ALT T\"; i: Integer; begin
             for i := 1 to 5 do begin R.\"No.\" := Format(i); R.Grp := i; R.Insert(); end;
@@ -495,7 +495,7 @@ fn modify_all_updates_every_filtered_row_and_refuses_system_id() {
 
 #[test]
 fn get_range_min_and_max_read_the_set_range() {
-    // corpus record/TestFilterContracts.al:214-235, TestRecordFilter.al:436-458
+    // corpus:"Test Filter Contracts"/GetRangeMin_AfterSetRange_ReturnsExactBound, corpus:"Test Filter Contracts"/GetRangeMax_AfterSetRange_ReturnsExactBound, corpus:"Test Record Filter"/Record_GetRangeMin_AfterSetRange_ReturnsMin, corpus:"Test Record Filter"/Record_GetRangeMax_AfterSetRange_ReturnsMax
     let r = run(
         "procedure F(): Text var R: Record \"ALT T\"; begin
             R.SetRange(Grp, 5, 10);
@@ -504,7 +504,7 @@ fn get_range_min_and_max_read_the_set_range() {
         "F",
     );
     assert_eq!(text(r), "5|10");
-    // Without a filter: DB:NoFilter (corpus record/filters/GetRangeFilterGroups.al: P168_GetRange_FilterOnlyInGroup2).
+    // Without a filter: DB:NoFilter (corpus:"LT P168 GetRange Groups": P168_GetRange_FilterOnlyInGroup2).
     let r = run(
         "procedure F(): Text var R: Record \"ALT T\"; begin exit(Format(R.GetRangeMin(Grp))); end;",
         "F",
@@ -517,7 +517,7 @@ fn get_range_min_and_max_read_the_set_range() {
 
 #[test]
 fn marks_restrict_the_set_when_marked_only() {
-    // corpus record/TestRecordFind.al:225-300, TestRecordNavContracts.al:283-302
+    // corpus:"Test Record Find"/Record_Mark_MarkTrue_MarksRecord, corpus:"Test Record Find"/Record_Mark_MarkFalse_UnmarksRecord, corpus:"Test Record Find"/Record_MarkedOnly_True_ShowsOnlyMarked, corpus:"Test Record Find"/Record_MarkedOnly_False_ShowsAll, corpus:"Test Record Find"/Record_ClearMarks_AfterMark_ClearsAllMarks, corpus:"Test Record Nav Contracts"/MarkedOnly_True_WithNoMarks_FindFirst_ReturnsFalse
     let r = run(
         "procedure F(): Text var R: Record \"ALT T\"; s: Text; i: Integer; begin
             for i := 1 to 3 do begin R.\"No.\" := Format(i); R.Insert(); end;
@@ -571,7 +571,7 @@ codeunit 50100 C { procedure F(): Text var R: Record "Temp Only"; S: Record "Tem
 
 #[test]
 fn locking_isolation_and_security_settings_round_trip() {
-    // corpus record/TestRecordLock.al:13-104, TestSecurityFilteringContracts.al:16-175, session-system/TestBCLockingContracts.al
+    // corpus:"Test Record Lock", corpus:"Test Security Filtering", corpus:"Test BC Locking Contracts"
     let r = run(
         "procedure F(): Text var R: Record \"ALT T\"; RR: RecordRef; s: Text; begin
             R.LockTable(); R.LockTable(true); R.Consistent(true); R.Consistent(false);
@@ -596,7 +596,7 @@ fn locking_isolation_and_security_settings_round_trip() {
 
 #[test]
 fn lock_table_without_waiting_fails() {
-    // record/TestRecordLock.al:38 and record/crud/RcBMeta.al:415-419 pin the text and code.
+    // corpus:"Test Record Lock"/Record_LockTable_WaitFalse_CloudSandbox_Throws and corpus:"LT RcB Meta Test"/LockTable_Variants pin the text and code.
     let r = run(
         "procedure F() var R: Record \"ALT T\"; begin R.LockTable(false, true); end;",
         "F",
@@ -610,7 +610,7 @@ fn lock_table_without_waiting_fails() {
 
 #[test]
 fn count_approx_and_current_company() {
-    // corpus record/TestRecordCount.al:52-76 (> 0 with rows), TestRecordChangeCompanyRows.al (CurrentCompany names the company)
+    // corpus:"Test Record Count"/Record_CountApprox_ReturnsNonNegativeInteger, corpus:"Test Record Count"/Record_CountApprox_ApproximatesActualCount (> 0 with rows), TestRecordChangeCompanyRows.al (CurrentCompany names the company)
     let r = run(
         "procedure F(): Text var R: Record \"ALT T\"; i: Integer; begin
             for i := 1 to 3 do begin R.\"No.\" := Format(i); R.Insert(); end;
@@ -623,7 +623,7 @@ fn count_approx_and_current_company() {
 
 #[test]
 fn positions_round_trip_and_set_position_restores_the_key_fields() {
-    // corpus record/TestRecordExtended.al:188-206, TestRecordFilter.al:480-520, recordref-fieldref/recordref/TestBCMetadataContracts.al:195-212
+    // corpus:"Test Record Extended"/Record_Copy_WithShareTable_False_IndependentView, corpus:"Test Record Extended"/Record_GetPosition_SetPosition_RoundTrips, corpus:"Test Record Filter"/Record_GetPosition_ReturnsCurrentKey, corpus:"Test Record Filter"/Record_SetPosition_RestoresRecord, corpus:"Test Record Filter"/Record_GetPosition_UseNamesFalse_ReturnsNumbers, corpus:"Test BC Metadata Contracts"/Record_GetPosition_SetPosition_CrossVariable
     let r = run(
         "procedure F(): Text var A: Record \"ALT T\"; B: Record \"ALT T\"; P: Text; s: Text; begin
             A.\"No.\" := 'K1'; A.Grp := 5; A.Insert(); A.\"No.\" := 'K2'; A.Grp := 6; A.Insert();
@@ -644,7 +644,7 @@ fn positions_round_trip_and_set_position_restores_the_key_fields() {
 
 #[test]
 fn transfer_fields_copies_by_field_number_and_honours_the_key_flag() {
-    // corpus record/TestRecordTransferFields.al:14-95
+    // corpus:"Test Record TransferFields"
     let r = run(
         "procedure F(): Text var S: Record \"ALT T\"; D: Record \"ALT T\"; res: Text; begin
             S.\"No.\" := 'SRC'; S.Grp := 42; S.Descr := 'hello';
@@ -700,11 +700,11 @@ fn transfer_fields_moves_the_ordinal_between_an_enum_and_an_option_field() {
         end;",
         "F",
     );
-    // The ordinal moves although the Enum lacks it, with no error (corpus TransferEnumOption.al: P98_OptionToEnum_MissingOrdinal).
+    // The ordinal moves although the Enum lacks it, with no error (corpus:"LT P98 TransferEnumOpt": P98_OptionToEnum_MissingOrdinal).
     assert!(r.is_ok(), "{r:?}");
 }
 
-// record/TestRecordSort.al:184-203 (SetAscending(false) makes FindFirst return the largest) and :205-.
+// corpus:"Test Record Sort"/Record_SetAscending_SetFalse_DescendingOrder (SetAscending(false) makes FindFirst return the largest) and corpus:"Test Record Sort"/Record_SetAscending_SetTrue_AscendingOrder-.
 #[test]
 fn set_ascending_on_a_single_field_key_reverses_the_order() {
     let r = run(
@@ -724,7 +724,7 @@ fn set_ascending_on_a_single_field_key_reverses_the_order() {
     assert_eq!(text(r), "15|5");
 }
 
-// record/TestRecordSort.al:158-181: GetAscending reads what SetAscending wrote; the default is true.
+// corpus:"Test Record Sort"/Record_Ascending_DescendingOrder_FindFirstReturnsLast, corpus:"Test Record Sort"/Record_GetAscending_AscendingField_ReturnsTrue, corpus:"Test Record Sort"/Record_GetAscending_DescendingField_ReturnsFalse: GetAscending reads what SetAscending wrote; the default is true.
 // `Ascending()` after a per-field SetAscending is not pinned and is refused.
 #[test]
 fn get_ascending_reads_the_direction_of_a_key_field() {
@@ -746,11 +746,11 @@ fn get_ascending_reads_the_direction_of_a_key_field() {
         end;",
         "F",
     );
-    // record/TestProbeRecordRefContracts.al:GetTable_CopiesBufferFiltersKeyDirection (`rr_ascending`): the property reads the direction set.
+    // corpus:"PA RecordRef Contracts"/GetTable_CopiesBufferFiltersKeyDirection (`rr_ascending`): the property reads the direction set.
     assert!(matches!(r, Ok(Value::Boolean(false))), "{r:?}");
 }
 
-// A field outside the current sorting raises the pinned error (record/filters/P68D_Ascending.al:Field_Not_In_Key);
+// A field outside the current sorting raises the pinned error (corpus:"LT P68 Ascending"/Field_Not_In_Key);
 // a field of a multi-field key has a direction of its own (same file: Composite_Key_Second_Descending).
 #[test]
 fn set_ascending_outside_the_sorting_raises_and_inside_a_composite_key_is_per_field() {
@@ -802,7 +802,7 @@ end; }"#;
     let engine = Engine::new(l.program, blocked);
     let mut s = Session::new(engine);
     let inst = s.instance(oi);
-    // The key value is spelled with Format (types/TestFormatEvaluateTextContracts.al:Format_Duration_StandardFormats).
+    // The key value is spelled with Format (corpus:"Probe Format Eval Text"/Format_Duration_StandardFormats).
     let r = s.call(oi, 0, inst, vec![]);
     assert!(
         matches!(&r, Err(Signal::Error(e)) if e.message.ends_with("Span='5 seconds'")),
@@ -812,8 +812,8 @@ end; }"#;
 
 #[test]
 fn set_current_key_on_fields_no_key_starts_with_orders_by_them_then_the_primary_key() {
-    // record/TestRecordNavContracts.al:180-195 (SetCurrentKey on a non-key field does not throw and
-    // the record still finds), recordref-fieldref/recordref/TestRecordRefRuntimeContracts.al:115-143 (CurrentKey is
+    // corpus:"Test Record Nav Contracts"/SetCurrentKey_NonexistentKey_HandledGracefully (SetCurrentKey on a non-key field does not throw and
+    // the record still finds), corpus:"Probe RecordRef Contracts"/RecordRef_GetTableAndSetTable_CopyFiltersKeyAndDirection (CurrentKey is
     // just `Text Field`; GetTable and SetTable carry the key and the direction),
     // xmlports/TestXmlPortTriggersReplaceViewContracts.al:339-375 (ascending: by the field, ties by
     // primary key; Ascending(false) reverses both).
@@ -845,7 +845,7 @@ fn set_current_key_on_fields_no_key_starts_with_orders_by_them_then_the_primary_
 
 #[test]
 fn set_ascending_true_after_ascending_false_keeps_ties_in_descending_primary_key_order() {
-    // record/keys-sorting/RecordSortAscendingViews.al:P161_SetAscending_Single_AscendingMethodAndTies `back.walk`.
+    // corpus:"LT P161 Sort Views"/P161_SetAscending_Single_AscendingMethodAndTies `back.walk`.
     let r = run(
         "procedure F(): Text var R: Record \"ALT T\"; s: Text; begin
             R.\"No.\" := 'A'; R.Descr := 'k'; R.Insert();
@@ -865,7 +865,7 @@ fn set_ascending_true_after_ascending_false_keeps_ties_in_descending_primary_key
 
 #[test]
 fn view_and_ascending_after_set_ascending_true_following_ascending_false_ignore_the_tie_order() {
-    // record/keys-sorting/RecordSortAscendingViews.al:P161_SetAscending_Single_AscendingMethodAndTies `back.asc`, `back.view`.
+    // corpus:"LT P161 Sort Views"/P161_SetAscending_Single_AscendingMethodAndTies `back.asc`, `back.view`.
     let r = run(
         "procedure F(): Text var R: Record \"ALT T\"; begin
             R.SetCurrentKey(Descr);
@@ -892,7 +892,7 @@ fn set_current_key_on_a_field_that_is_not_stored_is_refused() {
 
 #[test]
 fn testfield_on_the_blank_member_of_an_option_or_enum_says_must_not_be_the_caption() {
-    // record/TestTestFieldOptionEnumContracts.al:TestField_ZeroMember_RaisesMustNotBeTheCaption.
+    // corpus:"Probe TestField Option Enum"/TestField_ZeroMember_RaisesMustNotBeTheCaption.
     for field in ["Kind", "Kind2", "Kind3"] {
         let r = run(
             &format!("procedure F() var R: Record \"ALT Blank\"; begin R.Id := 'A'; R.TestField({field}); end;"),
@@ -913,7 +913,7 @@ fn testfield_on_the_blank_member_of_an_option_or_enum_says_must_not_be_the_capti
 
 #[test]
 fn field_active_is_true_for_an_enabled_field() {
-    // corpus record/TestRecordTriggers.al:223-231 (Record_FieldActive_EnabledField_ReturnsTrue)
+    // corpus:"Test Record Triggers"/Record_FieldActive_EnabledField_ReturnsTrue (Record_FieldActive_EnabledField_ReturnsTrue)
     let r = run(
         "procedure F(): Boolean var R: Record \"ALT T\"; begin exit(R.FieldActive(Amount) and R.FieldActive(Grp)); end;",
         "F",
@@ -923,7 +923,7 @@ fn field_active_is_true_for_an_enabled_field() {
 
 #[test]
 fn field_active_of_a_disabled_field_is_false() {
-    // record/TestRowVersionFieldNumberFieldActiveContracts.al:FieldActive_FalseForADisabledField_TrueForPendingObsolete.
+    // corpus:"Probe RowVer FieldActive"/FieldActive_FalseForADisabledField_TrueForPendingObsolete.
     let src = r#"
 table 50935 T2 { fields { field(1; A; Integer) { } field(2; B; Integer) { Enabled = false; } } keys { key(PK; A) { } } }
 codeunit 50101 C2 { procedure F(): Boolean var R: Record T2; begin exit(R.FieldActive(B)); end; }
@@ -944,8 +944,8 @@ codeunit 50101 C2 { procedure F(): Boolean var R: Record T2; begin exit(R.FieldA
 
 #[test]
 fn special_filter_values_are_quoted_escaped_and_round_trip() {
-    // TestFilterQuotedLiterals.al:95-105 pins doubled apostrophes in quoted literals;
-    // TestSetFilterSpecialTextContracts.al:78-87 and record/filters/W4Filters.al:174-191 pin operator quoting.
+    // corpus:"Test Filter Quoted Literals"/SetFilter_QuotedDoubledSingleQuote_MatchesLiterally pins doubled apostrophes in quoted literals;
+    // corpus:"Probe SetFilter Special Text"/FilterCharacters_AreQuotedInGetFilter_AndMatchOnlyThatText and corpus:"W4 Filter Tests"/SetFilterPercent1_GreaterThanAndDoubleQuote pin operator quoting.
     for (value, quoted) in [
         ("Diana's (Meals)", "'Diana''s (Meals)'"),
         ("'A|B'", "'''A|B'''"),
@@ -1008,8 +1008,8 @@ fn code_filter_with_angle_brackets_round_trips_through_a_view() {
 }
 
 // A parenthesis inside a quoted value does not count as a group of the view: an unmatched ( or ) round trips
-// (the quoting of a value with ( or ) is record/TestSetFilterSpecialTextContracts.al, record/filters/
-// UcQuotedValues.al:Value05_ApostropheAndParens).
+// (the quoting of a value with ( or ) is corpus:"Probe SetFilter Special Text", record/filters/
+// corpus:"LT UC Quoted Values"/Value05_ApostropheAndParens).
 #[test]
 fn a_value_with_an_unmatched_parenthesis_round_trips_through_a_view() {
     for (value, quoted) in [
@@ -1045,7 +1045,7 @@ fn a_value_with_an_unmatched_parenthesis_round_trips_through_a_view() {
     }
 }
 
-// record/filters/UcQuotedValues.al:SetView_FilterGreaterB: in a view given to SetView, FILTER('>B') is
+// corpus:"LT UC Quoted Values"/SetView_FilterGreaterB: in a view given to SetView, FILTER('>B') is
 // the literal value (`view_cd_ids` 2,16, GetFilter `'>B'`) and FILTER(>B) a comparison (`view_cd_plain_ids` 5,14,15).
 #[test]
 fn set_view_reads_a_quoted_greater_than_as_a_literal_and_a_bare_one_as_a_comparison() {
@@ -1074,7 +1074,7 @@ fn set_view_reads_a_quoted_greater_than_as_a_literal_and_a_bare_one_as_a_compari
     assert_eq!(text(r), "1:'>B';1:'>b';1;1");
 }
 
-// format-evaluate/Y14Small.al:309 (corpus master): a case-insensitive `@` value with `>` reads back quoted, `@` inside the
+// corpus:"LT Y14 SM Tests"/SetFilter_Percent_GreaterAndAt (corpus master): a case-insensitive `@` value with `>` reads back quoted, `@` inside the
 // quotes, and matches the value ignoring case; a lone `@` is the quoted text `@`.
 #[test]
 fn setfilter_placeholder_case_insensitive_text_with_a_greater_than_is_quoted() {
@@ -1094,7 +1094,7 @@ fn setfilter_placeholder_case_insensitive_text_with_a_greater_than_is_quoted() {
 
 #[test]
 fn setfilter_placeholder_text_with_wildcard_and_operator_runs_and_a_leading_at_is_refused() {
-    // Wildcards mixed with operators are quoted and keep the wildcard (record/filters/W4Filters.al
+    // Wildcards mixed with operators are quoted and keep the wildcard (corpus:"W4 Filter Tests"
     // SetFilterPercent1_WildcardTogetherWithOperators: `a*&b` matches `a&b`).
     let r = run(
         "procedure F(): Integer var R: Record \"ALT T\"; begin
@@ -1134,9 +1134,9 @@ fn setfilter_placeholder_text_with_wildcard_and_operator_runs_and_a_leading_at_i
 }
 
 // RecordRef.GetBySystemId, as probed on BC 27.5: corpus branch al-runtime-rs-staging (ae3fe88),
-// tests/al-language/types/PXEnumRecordRef.al:199-246 (found loads every field, a missing or null
-// Guid answers false and leaves the buffer), :249-270 (the result unused: a miss raises
-// DB:RecordNotFound), :273-301 (found outside the filters, the filters stay; a RecordRef never
+// corpus:"PX Enum Probe"/RecordRef_GetBySystemId_FoundAndNotFound (found loads every field, a missing or null
+// Guid answers false and leaves the buffer), corpus:"PX Enum Probe"/RecordRef_GetBySystemId_ResultUnused (the result unused: a miss raises
+// DB:RecordNotFound), corpus:"PX Enum Probe"/RecordRef_GetBySystemId_WithFilters_AndClosedRef (found outside the filters, the filters stay; a RecordRef never
 // opened answers false and Number() 0).
 #[test]
 fn record_ref_get_by_system_id_loads_the_row_and_a_miss_keeps_the_buffer() {
@@ -1200,7 +1200,7 @@ fn record_ref_get_by_system_id_ignores_the_filters_and_a_never_opened_ref_answer
 }
 
 // The direction characters of Find are tried in the order written, and the first that finds a row wins
-// (types/PYLoadFindThis.al:Find_DirectionCharacters_Orders, all eleven orders on BC 27.5 and 29.0): `=<>` takes the
+// (corpus:"PY LoadFields Probe"/Find_DirectionCharacters_Orders, all eleven orders on BC 27.5 and 29.0): `=<>` takes the
 // row itself, `<>=` the row before it even when the key exists.
 #[test]
 fn find_tries_the_directions_in_the_order_written() {
@@ -1216,7 +1216,7 @@ fn find_tries_the_directions_in_the_order_written() {
     assert_eq!(text(r), "YesAYesA");
 }
 
-// record/filters/P68C_EmptyFinds.al:215-250 (FindFirst, FindLast; the BC 27 oracle passes it too), ErTTriggerErrors.al:140-147
+// corpus:"LT P68 Empty Finds"/Empty_Asserterror_FindFirst_FindLast (FindFirst, FindLast; the BC 27 oracle passes it too), corpus:"LT ErT Trigger Errors"/ModifyAllWithTriggerError
 // (FindSet): an unfiltered, empty table.
 #[test]
 fn find_first_last_and_set_on_an_empty_unfiltered_table_say_the_table_is_empty() {
@@ -1234,7 +1234,7 @@ fn find_first_last_and_set_on_an_empty_unfiltered_table_say_the_table_is_empty()
     assert_eq!(text(r), format!("{one}#{one}#{one}"));
 }
 
-// record/crud/FindEmptyTable.al:Find_EmptyTable: Find with the result unused on an empty, unfiltered table.
+// corpus:"LT FE Find"/Find_EmptyTable: Find with the result unused on an empty, unfiltered table.
 #[test]
 fn find_on_an_empty_unfiltered_table_with_an_unused_result_raises_the_pinned_errors() {
     let one = |call: &str| {
@@ -1262,7 +1262,7 @@ fn find_on_an_empty_unfiltered_table_with_an_unused_result_raises_the_pinned_err
 }
 
 // Find of a missing key in a table that has rows, and on an empty table with a key value other than the default: the
-// record's key in the text (writer TV, corpus branch al-runtime-rs-staging-tv, FindEmptyTable.al TV_Find_TableWithRows_NoMatch,
+// record's key in the text (writer TV, corpus branch al-runtime-rs-staging-tv, corpus:"LT FE Find" TV_Find_TableWithRows_NoMatch,
 // TV_Find_EmptyTable_KeyNotDefault; assumption find-miss-key-text).
 #[test]
 fn find_of_a_missing_key_in_a_table_with_rows_names_the_key() {

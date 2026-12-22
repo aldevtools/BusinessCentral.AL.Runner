@@ -1,5 +1,5 @@
-//! A text filter on a Blob field (recordref-fieldref/fieldref/FieldRefFilterEmptyText.al:192-240,
-//! FieldRef_SetFilter_EmptyQuotesOnBlob; FieldRefFilterMatrix.al:3063-3250, Filter_Blob_*; al-runner issue 7426).
+//! A text filter on a Blob field (corpus:"LT FRF Filter Empty Text"/FieldRef_SetFilter_EmptyQuotesOnBlob,
+//! FieldRef_SetFilter_EmptyQuotesOnBlob; corpus:"LT FRM Binary Tests"/Filter_Blob_Compare, corpus:"LT FRM Binary Tests"/Filter_Blob_Lists, corpus:"LT FRM Binary Tests"/Filter_Blob_Wild, corpus:"LT FRM Binary Tests"/Filter_Blob_Empty, corpus:"LT FRM Binary Tests"/Filter_Blob_Args, corpus:"LT FRM Binary Tests"/Filter_Blob_Range, corpus:"LT FRM Binary Tests"/Filter_Blob_View, corpus:"LT FRM Binary Tests"/SeedMedia, Filter_Blob_*; al-runner issue 7426).
 //!
 //! Two single quotes keep the rows whose Blob has no content and read back as `' '`; `<>''` keeps the rows with content and
 //! reads back as `<>' '`. `*` keeps the rows with content and `<>*` those without; `1` and `<>1` read as those two. `<>` alone and one single quote raise the
@@ -14,7 +14,7 @@ pub fn is_blob(ty: &RtType) -> bool {
     matches!(ty, RtType::Library(crate::library_kind::LibraryKind::Blob))
 }
 
-/// The value `''` stands for on a Blob field: it reads back as `' '` (FieldRefFilterEmptyText.al:226, :229).
+/// The value `''` stands for on a Blob field: it reads back as `' '` (corpus:"LT FRF Filter Empty Text"/FieldRef_SetFilter_EmptyQuotesOnBlob).
 fn no_content() -> Value {
     Value::Text(" ".into())
 }
@@ -28,12 +28,12 @@ pub fn parse(text: &str) -> Result<FilterExpr, String> {
         "<>''" => return Ok(FilterExpr::Ne(no_content())),
         "*" => return Ok(FilterExpr::Like("*".into(), false)),
         "<>*" => return Ok(FilterExpr::NotLike("*".into(), false)),
-        // The number 1 reads as `*`, and `<>1` as `<>*` (FieldRefFilterMatrix.al:3097-3098, :3104-3105 `ordinal.Blob`,
+        // The number 1 reads as `*`, and `<>1` as `<>*` (corpus:"LT FRM Binary Tests"/Filter_Blob_Lists `ordinal.Blob`,
         // `neordinal.Blob`). Another number is not pinned.
         "1" => return Ok(FilterExpr::Like("*".into(), false)),
         "<>1" => return Ok(FilterExpr::NotLike("*".into(), false)),
         "<>" => return Err(format!("{FILTER_SYNTAX}A value is expected after the '<>'.")),
-        // The wording is BC's (FieldRefFilterMatrix.al:3147 `unterm.Blob`).
+        // The wording is BC's (corpus:"LT FRM Binary Tests"/Filter_Blob_Empty#'unterm.Blob' `unterm.Blob`).
         "'" => return Err(format!("{FILTER_SYNTAX}An single quote (') is missing.")),
         _ => {}
     }
@@ -89,7 +89,7 @@ mod tests {
             .to_string()
     }
 
-    // FieldRefFilterMatrix.al:3064-3150, :3232-3250: the value each error names.
+    // corpus:"LT FRM Binary Tests"/Filter_Blob_Compare, corpus:"LT FRM Binary Tests"/Filter_Blob_Lists, corpus:"LT FRM Binary Tests"/Filter_Blob_Wild, corpus:"LT FRM Binary Tests"/Filter_Blob_Empty, corpus:"LT FRM Binary Tests"/Filter_Blob_View, corpus:"LT FRM Binary Tests"/SeedMedia: the value each error names.
     #[test]
     fn the_error_names_the_first_value() {
         for (text, value) in [

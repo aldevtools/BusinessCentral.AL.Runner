@@ -58,13 +58,14 @@ fn selected_backup_companies_are_available_end_to_end_and_single_company_keeps_i
             matches!(scan, Outcome::NotRun(ref why) if why.contains("Company table")),
             "{file}: {scan:?}"
         );
-        assert_eq!(
-            rt.first_outcome(&CaseId {
-                codeunit: 50001,
-                name: "OtherCompany".into()
-            }),
-            Outcome::Fail("The company \"ProbeCo\" does not exist.".into()),
-            "{file}"
+        // It runs after the refused scan (ADR-083 decision 5): the failure keeps the reporter line that names it.
+        let other = rt.first_outcome(&CaseId {
+            codeunit: 50001,
+            name: "OtherCompany".into(),
+        });
+        assert!(
+            matches!(&other, Outcome::Fail(m) if m.starts_with("The company \"ProbeCo\" does not exist.\nran after refused test Companies (FindSet on the Company table")),
+            "{file}: {other:?}"
         );
     }
 }

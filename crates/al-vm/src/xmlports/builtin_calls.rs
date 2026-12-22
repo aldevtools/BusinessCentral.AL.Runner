@@ -22,19 +22,17 @@ impl Session {
             }
             _ => return unsupported(format!("{id} outside the triggers where it is pinned")),
         }
-        let kind = match id {
-            ids::XMLPORT_BREAK_1 => "1",
-            ids::XMLPORT_BREAKUNBOUND_1 => "2",
-            ids::XMLPORT_SKIP_1 => "4",
-            _ => "3",
+        let flow = match id {
+            ids::XMLPORT_BREAK_1 => Flow::Break,
+            ids::XMLPORT_BREAKUNBOUND_1 => Flow::Unbound,
+            ids::XMLPORT_SKIP_1 => Flow::Skip,
+            _ => Flow::Quit,
         };
-        let mut s = inst.borrow_mut();
-        s.xp_text.retain(|(k, _)| *k != 8);
-        s.xp_text.push((8, kind.to_string()));
+        Self::xp_set_flow(&inst, flow);
         Err(Signal::Exit(None))
     }
 
-    /// Filename(): empty until set, per instance (P94XpFilename.al: Fresh_Empty, Set_ReadBack, Set_TwoInstancesIndependent).
+    /// Filename(): empty until set, per instance (corpus:"LT P94 Xp Filename": Fresh_Empty, Set_ReadBack, Set_TwoInstancesIndependent).
     pub(super) fn xp_filename_builtin(
         &mut self,
         id: al_ir::BuiltinId,
@@ -66,7 +64,7 @@ impl Session {
         }
     }
 
-    /// TextEncoding(): MSDos until declared or set (UTF8 when declared so); the setter takes the member (P94XpEncoding.al:
+    /// TextEncoding(): MSDos until declared or set (UTF8 when declared so); the setter takes the member (corpus:"LT P94 Xp Encoding":
     /// Getter_Defaults, Setter_ReadBack). Which bytes an export then writes is separate.
     pub(super) fn xp_text_encoding_builtin(
         &mut self,
@@ -118,7 +116,7 @@ impl Session {
         let Some(Value::Integer(n)) = args.first() else {
             return unsupported(format!("{id} with an id that is not an integer"));
         };
-        let object = self.xp_static_object(id, *n)?;
+        let object = self.xp_static_object(id, *n, args.len())?;
         let inst = self.instance(object);
         let schema = self.xp_schema(&inst)?;
         let (slot, want) = match dir {
@@ -131,8 +129,11 @@ impl Session {
             }
             other => return unsupported(format!("{id} with the stream {}", other.describe())),
         }
+        if dir == Dir::Export {
+            root_lines::refuse_unmeasured_run_form(&schema, args.get(2))?;
+        }
         // The record only seeds the table view
-        // (xmlports/TestXmlPortObject.al:XmlPort_Import_StaticWithRecord_GivenVariableUnchangedWithoutExplicitGet,
+        // (corpus:"Test XmlPort Object"/XmlPort_Import_StaticWithRecord_GivenVariableUnchangedWithoutExplicitGet,
         // :XmlPort_Export_StaticWithRecord_RespectsFilters).
         if let Some(rec) = args.get(2) {
             self.xp_set_view(&inst, Some(rec))?;
@@ -141,7 +142,7 @@ impl Session {
     }
 
     /// The static `Xmlport.Run(Number, RequestWindow, Import, Record)`. Pinned: an id no xmlport declares raises the missing-object
-    /// error (metadata/session-system/P94XpPathFlow.al:RunStatic_UnknownNumbers; errors/W5MissingObject.al:
+    /// error (corpus:"LT P94 Xp Run"/RunStatic_UnknownNumbers; corpus:"W5 Missing Object Tests":
     /// MissingReport_Page_XmlPort), and an import of an export-only xmlport raises its direction error (same file:
     /// RunStatic_ImportWithoutSource). What a run that passes those checks reads or writes is in no corpus test and is refused.
     pub(super) fn xp_static_run(&mut self, id: al_ir::BuiltinId, args: &[Value]) -> Result<Value, Signal> {
@@ -168,7 +169,11 @@ impl Session {
                     "Xmlport.Run of xmlport {n}, which belongs to a dependency app and was not compiled (no code the workspace reaches uses it)"
                 ));
             }
-            return Err(self.missing_object("XmlPort", i64::from(*n)));
+            return Err(self.missing_object_of_run(
+                crate::missing_object::RunById::XmlportRun,
+                i64::from(*n),
+                args.len(),
+            ));
         };
         let import = matches!(args.get(2), Some(Value::Boolean(true)));
         let inst = self.instance(object);

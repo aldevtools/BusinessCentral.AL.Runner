@@ -341,7 +341,7 @@ pub fn build_with(
                     c.flagged += usize::from(!marks.is_empty());
                 }
                 Outcome::Fail(_) => c.fail += 1,
-                Outcome::NotRun(_) => c.not_run += 1,
+                Outcome::NotRun(_) | Outcome::Skipped(_) => c.not_run += 1,
             }
         }
     }
@@ -360,6 +360,7 @@ mod tests {
         OracleCase {
             id: id(cu, n),
             bc_failed,
+            bc_skipped: false,
         }
     }
     fn id(cu: u32, n: &str) -> CaseId {

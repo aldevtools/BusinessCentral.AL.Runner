@@ -39,7 +39,7 @@ impl Session {
     }
 
     /// The `RunRequestPage` builtin on report `object`: `pinned_call` says it is the static form with the report id as its only
-    /// argument, and no SubstituteReport subscriber swapped the report (IndependentAppsReportExtensions.al:78).
+    /// argument, and no SubstituteReport subscriber swapped the report (corpus:"RPT Indep Ext Tests"/ObserveRequestPage).
     pub(crate) fn request_ok_only_call(&self, object: usize, pinned_call: bool) -> Result<(), Signal> {
         if self.request_ok_only(object) && !pinned_call {
             return self.refuse_ok_only(
@@ -78,7 +78,7 @@ impl Session {
     }
 
     /// The handler `hroutine` of object `hobject` that page `object` is handed to: its body is the one statement
-    /// `<its TestRequestPage parameter>.OK().Invoke()` of the pin (IndependentAppsReportExtensions.al:143-153), no other
+    /// `<its TestRequestPage parameter>.OK().Invoke()` of the pin (corpus:"RPT Indep Ext Tests"/OneHandler, corpus:"RPT Indep Ext Tests"/TwoHandler), no other
     /// code and no helper procedure.
     pub(super) fn request_ok_only_handler(&self, object: usize, hobject: usize, hroutine: usize) -> Result<(), Signal> {
         if !self.request_ok_only(object) {

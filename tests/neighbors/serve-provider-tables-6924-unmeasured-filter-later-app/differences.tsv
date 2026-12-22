@@ -1,0 +1,4 @@
+# key	entry
+# Restored in PR 9840 round 1 (ADR-082). D1's install counts the root app's test codeunit (installed after D1). Main and
+# head give the same test results; only the install baseline's ids differ.
+<baseline>	ASSUMED install-platform-tables-as-session (ADR-079 amendment 3)

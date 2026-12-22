@@ -5,7 +5,7 @@ HeldPagePartAfterTestPageClose => {
     probe: "pages/parts/HeldSenderPartReopenWrite.al: the same TestPage variable reopened after the held part was touched (touch count and mark of the held part against the new page's part); a reopen through a by-value copy of the TestPage while a Page variable holds the page; a field write on the held part's Rec and what Rec.Count() and a procedure of the part read afterwards; xRec of the held part; Rec.FindFirst and Modify on the held part's Rec; CurrPage.Update, SetRecord and SaveRecord in the held part; a TestPage left open and closed at the end of the test; a Close() OnQueryClosePage refused; the OK action. Also HS05 of HeldSenderPartAccess.al (a Page variable that never ran, reached from a factbox event while a TestPage of the same page is open) differs: BC touch=2 read=id=1, the runtime touch=1 read=id=0.",
     awaiting: Awaiting {
         issues: &[6924],
-        files: &["tests/al-language/pages/parts/HeldSenderPartReopenWrite.al"],
+        cases: &["no-open-probe:HeldSenderPartReopenWrite"],
         since: "2026-11-11",
     },
 }

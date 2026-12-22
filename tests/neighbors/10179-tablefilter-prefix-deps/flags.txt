@@ -1,0 +1,2 @@
+# A test run that compiles dependency apps on demand: unreached dependency tables stay uncompiled.
+--no-compile-cache

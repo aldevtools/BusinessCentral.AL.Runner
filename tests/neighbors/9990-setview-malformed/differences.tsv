@@ -1,0 +1,8 @@
+# key	entry
+NSV Raises::EmptyWhereErrorText	ASSUMED set-view-malformed-record (corpus PR 1838, SetView_EmptyWhere)
+NSV Raises::EmptyWhereWithoutAsserterror	ASSUMED set-view-malformed-record (corpus PR 1838, SetView_EmptyWhere; the error ends the test)
+NSV Tests::PrefixOfOneField	ASSUMED set-view-malformed-record (corpus PR 1838, SetView_UnknownFieldPrefixOfReal)
+PSV Tests::SetViewEmptyWhere	ASSUMED set-view-malformed-record (corpus PR 1838, SetView_EmptyWhere)
+PSV Tests::SetViewUnknownField	ASSUMED set-view-malformed-record (corpus PR 1838, SetView_UnknownFieldNameWithDot)
+PSV Tests::SetViewQualifiedFieldName	PINNED corpus:"LT SetView Caption"/SetView_UnknownField_ErrorText the only condition on a name of no field is dropped; no longer runs after a refused test
+PSV Tests::SetViewWellFormed	PINNED corpus:"Probe Record View Copy Mark"/SetView_ReplacesTheFilters_KeepsTheDirection_AndRejectsGarbage no longer runs after a refused test

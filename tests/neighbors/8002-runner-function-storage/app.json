@@ -1,0 +1,4 @@
+{ "id": "80020000-0000-4000-8000-000000008002", "name": "Neighbor 8002 runner function storage", "publisher": "Neighbor 8002", "version": "1.0.0.0",
+  "platform": "27.0.0.0", "runtime": "15.0",
+  "idRanges": [ { "from": 50643, "to": 50644 }, { "from": 50800, "to": 50899 } ],
+  "dependencies": [] }

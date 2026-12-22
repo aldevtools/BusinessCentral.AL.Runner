@@ -342,6 +342,46 @@ fn a_breakpoint_stops_before_its_statement_with_the_stack_and_the_locals_over_tc
     breakpoint_session(Client::tcp(&fixture("breakpoint"), &[]));
 }
 
+/// The values of `Locals` come from the renderer of the captures (ADR-048 decision 8): an Enum is the name of its member.
+#[test]
+fn an_enum_local_shows_the_name_of_its_member() {
+    let d = tempfile::tempdir().unwrap();
+    let file = d.path().join("T.al");
+    std::fs::write(
+        d.path().join("app.json"),
+        r#"{"id":"11111111-0000-0000-0000-000000000077","name":"enum","publisher":"Test","version":"1.0.0.0","dependencies":[]}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        &file,
+        "enum 50400 \"DE Shade\" { value(0; None) { } value(1; Red) { Caption = 'Crimson'; } }
+codeunit 50401 \"DE Tests\"
+{
+    Subtype = Test;
+    [Test]
+    procedure Shows()
+    var
+        S: Enum \"DE Shade\";
+    begin
+        S := S::Red;
+        S := S::None;
+    end;
+}
+",
+    )
+    .unwrap();
+    let mut c = Client::stdio(&d.path().to_string_lossy());
+    c.start(json!({"linesStartAt1": true, "columnsStartAt1": true}));
+    c.set_breakpoints(&file.to_string_lossy(), &[11]);
+    c.request("configurationDone", json!({}));
+    c.stopped();
+    let top = c.top_frame();
+    let vars = c.locals(top["id"].as_i64().unwrap());
+    assert_eq!(vars["S"], "\"Red\"", "{vars:?}");
+    c.request("continue", json!({"threadId": 1}));
+    assert_eq!(c.finish(), 0);
+}
+
 #[test]
 fn the_same_session_over_stdio_writes_only_frames_on_stdout() {
     // `read_frame` fails the test on any byte of stdout that is not part of a frame.
@@ -478,6 +518,55 @@ fn the_old_lines_field_sets_breakpoints_too() {
     assert_eq!(r["body"]["breakpoints"][0]["verified"], true, "{r}");
     c.request("configurationDone", json!({}));
     assert_eq!(c.stopped()["line"], SECOND_COUNTER_LINE);
+    c.request("continue", json!({"threadId": 1}));
+    assert_eq!(c.finish(), 0);
+}
+
+/// Al-runner issue 10246: until conditions, hit counts and log points are built (ADR-057 section 5), the adapter says it
+/// does not support them: `initialize` names the three capabilities false, and a breakpoint that carries one is not
+/// verified and does not stop.
+#[test]
+fn a_breakpoint_with_a_condition_hit_count_or_log_message_is_not_verified_and_does_not_stop() {
+    let mut c = Client::tcp(&fixture("breakpoint"), &[]);
+    let r = c.request("initialize", json!({}));
+    for capability in [
+        "supportsConditionalBreakpoints",
+        "supportsHitConditionalBreakpoints",
+        "supportsLogPoints",
+    ] {
+        assert_eq!(r["body"][capability], false, "{capability}: {r}");
+    }
+    c.event("initialized");
+    assert_eq!(c.request("launch", json!({}))["success"], true);
+    let file = fixture_file("breakpoint", BREAKPOINT_FILE);
+    let r = c.request(
+        "setBreakpoints",
+        json!({"source": {"path": file}, "breakpoints": [
+            {"line": 11, "condition": "Counter = 3"},
+            {"line": 12, "hitCondition": "2"},
+            {"line": 13, "logMessage": "counter is {Counter}"},
+            {"line": 14, "condition": ""},
+        ]}),
+    );
+    let bps = r["body"]["breakpoints"].as_array().unwrap();
+    let answers: Vec<(bool, Option<&str>)> = bps
+        .iter()
+        .map(|b| (b["verified"].as_bool().unwrap(), b["message"].as_str()))
+        .collect();
+    assert_eq!(
+        answers,
+        [
+            (false, Some("conditional breakpoints are not supported yet")),
+            (false, Some("hit counts are not supported yet")),
+            (false, Some("log points are not supported yet")),
+            // An empty condition is no condition (what a client sends when the user clears it).
+            (true, None),
+        ],
+        "{r}"
+    );
+    assert!(bps[..3].iter().all(|b| b.get("column").is_none()), "{r}");
+    c.request("configurationDone", json!({}));
+    assert_eq!(c.stopped()["line"], 14, "only the plain breakpoint stops");
     c.request("continue", json!({"threadId": 1}));
     assert_eq!(c.finish(), 0);
 }

@@ -1,0 +1,3 @@
+# A test runner of the app under test (ADR-066) that reads its Test Method Line rows and skips SkippedByRunner.
+--test-runner
+61536

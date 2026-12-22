@@ -1,0 +1,2 @@
+# key	entry
+NL Reader::R4_ReadsTheLogAfterASetupThatReadsNoRow	PINNED corpus:"W4 GT Tests"/SetupSubscriberWritesTheAskedTable (with corpus:"Test Trigger Dispatch Order"/TriggerOrder_GlobalTriggerDispatch_MatchesObservedRuntime for the enabled half) the setup asked from the writer's start enables no database event for its table and reads no row, so the log subscriber never wrote

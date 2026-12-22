@@ -29,12 +29,12 @@ impl Session {
         }
     }
 
-    /// One of the two cells measured with a writer the test can see (the corpus fixture PtFixtures.al:148-158, log mode 2), each fact
+    /// One of the two cells measured with a writer the test can see (the corpus fixture corpus:"LT W Pt Subs"/AutoFormatTranslate, log mode 2), each fact
     /// by equality: a List opened by the test's OpenView with the control's own AutoFormatType 1 (events/platform-triggers/
-    /// PtObserve.al:463-465, :482-497 with PtObjects.al:31, :45), or a Card opened by the test's OpenEdit with the control's own
-    /// AutoFormatType 2 (PtObserve.al:546-549, :558-570 with PtObjects.al:57, :67); both with the control's literal blank
+    /// corpus:"LT W Pt Observe"/TestPage_List with corpus:page:"LT W Pt List"), or a Card opened by the test's OpenEdit with the control's own
+    /// AutoFormatType 2 (corpus:"LT W Pt Observe"/TestPage_CardCue with corpus:page:"LT W Pt Card"); both with the control's literal blank
     /// AutoFormatExpression, no DecimalPlaces on the control, and bound to a Decimal field of Rec that declares no AutoFormatType,
-    /// AutoFormatExpression or DecimalPlaces (PtObjects.al:15). The read is `Value()` (the caller).
+    /// AutoFormatExpression or DecimalPlaces (corpus:table:"LT W Pt Row"). The read is `Value()` (the caller).
     fn auto_format_writer_cell(&self, st: &St, idx: usize) -> bool {
         let engine = self.engine();
         let object = st.borrow().object as usize;

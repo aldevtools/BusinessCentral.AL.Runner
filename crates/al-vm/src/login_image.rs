@@ -28,8 +28,9 @@
 use crate::Session;
 
 mod arena;
-mod fields;
+pub(crate) mod fields;
 mod freeze;
+mod json;
 mod library;
 mod plain;
 mod record;
@@ -106,6 +107,8 @@ pub enum NotThawed {
     /// The session's store does not take the rows the login wrote: it lacks a table the login changed row by row (a
     /// base of another shape than the image's).
     Rows,
+    /// The image's own data is broken (its arena): what the thaw found (`thaw::make`).
+    Image(&'static str),
 }
 
 impl NotThawed {
@@ -115,6 +118,7 @@ impl NotThawed {
             NotThawed::Engine => "an image of another engine".to_string(),
             NotThawed::Target(field) => format!("the target is not a new session: {field}"),
             NotThawed::Rows => "the target's store does not take the rows the login wrote".to_string(),
+            NotThawed::Image(what) => format!("the image's own data is broken: {what}"),
         }
     }
 }
@@ -206,6 +210,11 @@ impl LoginBase {
     /// The shape of the store before the login.
     pub fn shape(&self) -> &BaseShape {
         &self.shape
+    }
+
+    /// The session's data before the login, without a Commit (`Session::data_now`); `None` only for the test base.
+    pub fn data(&self) -> Option<&crate::Baseline> {
+        self.data.as_ref()
     }
 
     /// [`Session::thaw_target_why`] before the login.
@@ -343,18 +352,31 @@ impl Session {
         }
         // Every table the login changed row by row is one the start's base held; a target whose base has its shape (the
         // replay's gate compares them) holds each, and another target is refused here, before anything changes.
-        image.rows.put_on(&mut self.store).ok_or(NotThawed::Rows)?;
+        // The new store counts a rollback and a commit among this thread's store operations, which the SQL counters
+        // compare (`sqlcount.rs`): a refused thaw gives that count back, as no store of `self` did them.
+        let ops = al_data::memory::store_ops();
+        let store = image.rows.put_on(&self.store).ok_or(NotThawed::Rows)?;
+        // The graph is built before anything changes: an image whose own data is broken leaves `self` as it was.
+        let thawn = match thaw::make(self, image, store.change_counter()) {
+            Ok(thawn) => thawn,
+            Err(broken) => {
+                al_data::memory::set_store_ops(ops);
+                return Err(NotThawed::Image(broken));
+            }
+        };
+        self.store = store;
         // The counters a baseline carries are plain fields (next_guid, autoinc, sequences, isolated storage, last_stamp,
         // the copies, the restamped rows), and `parts` gives the committed row version and the baseline origin.
         image.plain.give(self);
         image.parts.give(self);
-        thaw::thaw(self, image);
+        thawn.install(self);
         Ok(())
     }
 
     /// The first fact of a thaw's target that the thaw does not write and that does not hold a new session's value, by
     /// the rules the image is taken by (`SessionParts::take`): the transaction state besides what a Commit leaves, the
-    /// event state besides what the image carries, the UI state, and the Temp Blob fields (the thaw adds its own).
+    /// event state besides what the image carries, the UI state, the group 1 state and the Temp Blob fields (the thaw adds
+    /// its own).
     fn unwritten_fact_why(&self) -> Option<&'static str> {
         if let Some(field) = crate::install_left::tx_not_as_new(&self.tx) {
             return Some(field);
@@ -365,7 +387,18 @@ impl Session {
         if let Some(field) = crate::install_left::clients::events_not_as_new(&self.events) {
             return Some(field);
         }
+        if !self.global_group1.as_new() {
+            return Some("global_group1");
+        }
         (!self.temp_blob_impl_fields.as_new()).then_some("temp_blob_impl_fields")
+    }
+}
+
+impl LoginImage {
+    /// Whether the image holds a node of a JSON tree (`json.rs`).
+    pub(crate) fn holds_json(&self) -> bool {
+        use arena::Node;
+        (self.arena.nodes.iter()).any(|n| matches!(n, Node::Library(_, library::LibraryNode::Json(_))))
     }
 }
 

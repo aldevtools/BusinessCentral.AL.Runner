@@ -159,7 +159,7 @@ fn cell(datetime: bool, ret_used: bool, s: &Shape) -> Option<Cell> {
         (true, Tail::T1200) => Some(Cell::DateOnly),
         (true, _) => None,
         // Date_WithTime_* and Date_Statement_*: `12:00 PM`, `12:00 AM`, `1:20 AM`, `13:00 PM`, two blanks, `23:59:59`, `noon`,
-        // `T12:00`. `hh:mm` after a blank (`25:00`) is pinned (date_forms `dropped_suffix`, FMEvalDate.al:338).
+        // `T12:00`. `hh:mm` after a blank (`25:00`) is pinned (date_forms `dropped_suffix`, corpus:"LT FM Eval Date"/Evaluate_Date_5).
         (false, Tail::H2500) => None,
         (false, _) => Some(Cell::DateOnly),
     }
@@ -174,10 +174,7 @@ fn measured_cell(datetime: bool, ret_used: bool, text: &str) -> Option<(Shape<'_
 /// Whether `text` is a measured cell for a target of this kind (`datetime`: a DateTime, else a Date), in the en-US session of the
 /// probe: GlobalLanguage 1033 and no `CurrReport.FormatRegion` set in a report (every date cell depends on the region).
 pub(super) fn measured(c: &dyn Ctx, datetime: bool, text: &str) -> bool {
-    c.language() == 1033
-        && c.region().is_none()
-        && c.region_unpinned().is_none()
-        && measured_cell(datetime, c.ret_used(), text).is_some()
+    crate::format::en_us_session(c) && measured_cell(datetime, c.ret_used(), text).is_some()
 }
 
 /// The reading of a text [`measured`] took.

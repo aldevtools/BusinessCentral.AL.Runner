@@ -1,5 +1,5 @@
 //! The edit a TestPage holds is saved before the next step (corpus probe pages/actions/
-//! Y45SaveBeforeAction.al, file header lines 7-26, measured on BC 27.5, 28.5 and 29.0): an action, a RunObject codeunit or
+//! corpus:"LT Y45 Save Before Action", file header lines 7-26, measured on BC 27.5, 28.5 and 29.0): an action, a RunObject codeunit or
 //! page, Next, Previous, GoToRecord, GoToKey, OK and Close each save the dirty row first (OnModifyRecord, OnBeforeModifyEvent,
 //! OnModify, OnAfterModifyEvent), then run.
 //!
@@ -50,7 +50,7 @@ impl Session {
             }
         }
         // A host with a part linked by field(filter(...)) saves its edit before the action, and the part reads its rows once, at
-        // the action's CurrPage.Update (pages/link-filter/Y37LinkFilterTests.al:418 LT_C311_Link_ValueChangedOnPage
+        // the action's CurrPage.Update (corpus:"LT Y37 LF Tests"/LT_C311_Link_ValueChangedOnPage
         // `update log` `LP.c B2 ...` once, `rows after update` B1,B2, and after a reopen).
         let engine = self.engine();
         let filter_linked = page_of(&engine, st).controls.iter().any(|c| {
@@ -65,6 +65,7 @@ impl Session {
         if filter_linked && edited && self.has_source(st) {
             self.save_row(st)?;
         }
+        self.save_delayed_card_before_action(st, idx)?;
         self.save_before_run_object(st, idx)
     }
 
@@ -105,8 +106,8 @@ impl Session {
 
     /// After a control validated: the row CurrPage.SaveRecord stored becomes xRec, and a change a page variable control's
     /// OnValidate made to Rec in code marks the row edited, so the next page variable SetValue, an action, Next or Close saves
-    /// it (pages/extensions/Y65CodeChangeNextField.al:305 Y65_Worksheet_Reporter_NameSecretActivate,
-    /// :327 _SecretOnlyThenActivate, :413 _SecretThenAction, :433 _SecretThenClose, :452 _SecretThenNext, :553 Card, :614 List;
+    /// it (corpus:"LT Y65 Code Change Next Field"/Y65_Worksheet_Reporter_NameSecretActivate,
+    /// corpus:"LT Y65 Code Change Next Field"/Y65_Worksheet_SecretOnlyThenActivate _SecretOnlyThenActivate, corpus:"LT Y65 Code Change Next Field"/Y65_Worksheet_SecretThenAction _SecretThenAction, corpus:"LT Y65 Code Change Next Field"/Y65_Worksheet_SecretThenClose _SecretThenClose, corpus:"LT Y65 Code Change Next Field"/Y65_Worksheet_SecretThenNext _SecretThenNext, corpus:"LT Y65 Code Change Next Field"/Y65_Card_NameSecretActivate Card, corpus:"LT Y65 Code Change Next Field"/Y65_List_NameSecretActivate List;
     /// writer Y65's corpus branch, assumption page-var-validate-code-change-saved until the pin).
     pub(super) fn after_validate_rows(&mut self, st: &St) {
         let pending_xrec = st.borrow_mut().xrec_after_validate.take();
@@ -133,10 +134,10 @@ impl Session {
     }
 
     /// Before an action reads the row of a page that holds an edit again (it asks for that refresh here): a top-level page
-    /// without row triggers saves the row first; the read clears the edit, which was lost before (pages/extensions/Y65CodeChangeNextField.al:413
-    /// Y65_Worksheet_SecretThenAction, :594 Y65_Card_TableTriggerChangeThenAction `peek db ... cnt=7`; writer Y65's corpus branch,
+    /// without row triggers saves the row first; the read clears the edit, which was lost before (corpus:"LT Y65 Code Change Next Field"/Y65_Worksheet_SecretThenAction
+    /// Y65_Worksheet_SecretThenAction, corpus:"LT Y65 Code Change Next Field"/Y65_Card_TableTriggerChangeThenAction `peek db ... cnt=7`; writer Y65's corpus branch,
     /// assumption page-var-validate-code-change-saved until the pin; the save before an action is pinned for pages with row
-    /// triggers by pages/actions/Y45SaveBeforeAction.al, file header lines 7-26).
+    /// triggers by corpus:"LT Y45 Save Before Action", file header lines 7-26).
     pub(super) fn save_edit_before_action_read(&mut self, st: &St) -> Result<(), Signal> {
         let edited = {
             let s = st.borrow();
@@ -175,13 +176,13 @@ impl Session {
             return Ok(());
         }
         // The request page of a report saves nothing first: the row typed before stays an edit until the close
-        // (reports/request-page/Y80ReportExtRequestPage.al Y80_RX_SetBoth_OK `setnum log` empty).
+        // (corpus:"LT Y80 RX Tests" Y80_RX_SetBoth_OK `setnum log` empty).
         if self.is_request_page(st) {
             return Ok(());
         }
         // A page variable outside the repeater of a page that has one (a journal's batch field in a header group) saves
         // nothing first: its OnValidate runs, then its CurrPage.SaveRecord saves (pages/journal-batch-switch/
-        // Y17JournalBatchSwitch.al:522 UpdWs_BatchSwitch_AfterEdit `validate log` `V:start 20000;M:B1/20000;...`).
+        // corpus:"LT Y17 JB Tests"/UpdWs_BatchSwitch_AfterEdit `validate log` `V:start 20000;M:B1/20000;...`).
         let has_repeater = page_of(&engine, st)
             .controls
             .iter()
@@ -203,9 +204,9 @@ impl Session {
                 .iter()
                 .any(|(k, v)| k.eq_ignore_ascii_case("DelayedInsert") && v.trim().eq_ignore_ascii_case("true"));
             // A new row of a DelayedInsert ListPart on a Document host is not saved first: the control's OnValidate runs on the
-            // typed row, and a CurrPage.Update() in it inserts the row (pages/parts/PartNewRowPageVariable.al:966
-            // Delayed_NewRow_RecordFieldsThenVariableWithUpdate `V-UPD 0 | T-V 0 1 | INS 0 1`; :1023 without the update the row
-            // is inserted at Close; the same with AutoSplitKey :1470 and PopulateAllFields :1722).
+            // typed row, and a CurrPage.Update() in it inserts the row (corpus:"PG NV New Row Page Variable"/Delayed_NewRow_RecordFieldsThenVariableWithUpdate
+            // Delayed_NewRow_RecordFieldsThenVariableWithUpdate `V-UPD 0 | T-V 0 1 | INS 0 1`; corpus:"PG NV New Row Page Variable"/Delayed_NewRow_RecordFieldThenVariableNoUpdate without the update the row
+            // is inserted at Close; the same with AutoSplitKey corpus:"PG NV New Row Page Variable"/DelayedSplit_NewRow_RecordFieldsThenVariableWithUpdate and PopulateAllFields corpus:"PG NV New Row Page Variable"/DelayedSplitPop_NewRow_RecordFieldsThenVariableWithUpdate).
             if delayed && self.new_row_part_pinned(st) {
                 return Ok(());
             }
@@ -216,8 +217,8 @@ impl Session {
             }
         } else if Self::same_values(&self.page_rec(st).borrow().fields, &self.page_xrec_fields(st)) {
             // A stored row of a ListPart on a Document host set to the values it holds is not saved first, as an untouched one
-            // (PartNewRowPageVariable.al:885 Plain_StoredRow_SameValueThenVariableWithUpdate `V-UPD 10000 | T-V 10000 2 | MOD 10000 2`,
-            // the same with DelayedInsert :1137, AutoSplitKey :1389, both :1641 and PopulateAllFields :1893).
+            // (corpus:"PG NV New Row Page Variable"/Plain_StoredRow_SameValueThenVariableWithUpdate `V-UPD 10000 | T-V 10000 2 | MOD 10000 2`,
+            // the same with DelayedInsert corpus:"PG NV New Row Page Variable"/Delayed_StoredRow_SameValueThenVariableWithUpdate, AutoSplitKey corpus:"PG NV New Row Page Variable"/Split_StoredRow_SameValueThenVariableWithUpdate, both corpus:"PG NV New Row Page Variable"/DelayedSplit_StoredRow_SameValueThenVariableWithUpdate and PopulateAllFields corpus:"PG NV New Row Page Variable"/DelayedSplitPop_StoredRow_SameValueThenVariableWithUpdate).
             if self.new_row_part_pinned(st) {
                 return Ok(());
             }
@@ -252,7 +253,7 @@ impl Session {
     }
 
     /// The page the client saves for: the page itself, or the host of a part.
-    fn top_page(st: &St) -> St {
+    pub(super) fn top_page(st: &St) -> St {
         st.borrow()
             .host
             .as_ref()
@@ -292,11 +293,15 @@ impl Session {
         self.end_test_filter_steps_elsewhere(st, method);
         let call = self.note_test_call(st, method, None, args.len());
         self.end_read_at_test_call(st, call);
+        self.served_part_read(st);
         Self::end_deferred_host_reread(st, call, method.method());
         self.refuse_after_pinned_end(st, call, None)?;
+        self.call_on_held(st, call)?;
+        Self::note_kept_view_touch(st, call);
         self.validate_view_call(st, call, None, args)?;
-        self.refuse_off_factbox_row(st, call)?;
+        self.refuse_off_factbox_row(st, call, None)?;
         self.coded_line_before_set_value(st, call)?;
+        self.refuse_joined_visible_true(st, call)?;
         Self::refuse_ws_trigger_order_step(st, call)?;
         if call.is_none() {
             // Page code calls a method of the page (`CurrPage.Update`): no List-host cell does (`empty_part_rec`).
@@ -328,6 +333,9 @@ impl Session {
                 )),
             };
         }
+        if let Some(answer) = self.failed_step_page_method(st, call.is_some(), name) {
+            return answer;
+        }
         // New() on a part of a host opened with OpenNew whose row a SetValue already inserted: the host's edit is saved first (Y45SaveBeforeAction.al:1684
         // Doc_New_HeadThenLine_Action `set line` `pM nn/ db=/0;eBM nn t=Yes db=/0;tM nn/ db=/0;eAM db=nn/0;lpN;lC 0;vDesc nl/`).
         if name == PageMethod::New && !Rc::ptr_eq(&top, st) {
@@ -342,9 +350,9 @@ impl Session {
         if name == PageMethod::Next && self.is_card(st) && self.refused_entry_held(st) {
             return Ok(Value::Boolean(false));
         }
-        // Close then runs no close trigger either (:1296 Card_ValidateError_Action `close` empty, the page's OnQueryClosePage
+        // Close then runs no close trigger either (corpus:"LT AH Part Tests"/DocumentHost_PartEditExistingLine Card_ValidateError_Action `close` empty, the page's OnQueryClosePage
         // logs). It stores nothing and leaves the error as the last error, as `close_with` does after such a refusal
-        // (testpage/AhPageTests.al:155-159).
+        // (corpus:"LT AH Card Tests"/Close_AfterRefusedOnValidate).
         if name == PageMethod::Close && (self.is_card(st) || self.is_list(st)) && self.refused_entry_held(st) {
             let trigger_errors = st.borrow().trigger_errors.clone();
             self.last_error = match trigger_errors.as_slice() {
@@ -360,7 +368,12 @@ impl Session {
         }
         let card_next = name == PageMethod::Next && self.is_card(st) && st.borrow().host.is_none() && st.borrow().dirty;
         if !card_next {
+            let lent = self.lend_view_line(st, call)?;
             let r = self.test_page_op(method, st, args);
+            Self::end_view_line_step(st, lent);
+            if name == PageMethod::First {
+                Self::finish_scan_first(st, &r);
+            }
             return Self::journal_next_after_turn(st, name, r);
         }
         let depth = self.frames.len();
@@ -385,19 +398,30 @@ impl Session {
         self.end_test_filter_steps_elsewhere(st, method);
         let call = self.note_test_call(st, method, Some(&c.target), args.len());
         self.end_read_at_test_call(st, call);
+        self.served_part_read(st);
         Self::end_deferred_host_reread(st, call, method.method());
+        let scan = self.begin_saved_scan(st, call, method.method(), &c.target);
         self.refuse_after_pinned_end(st, call, Some(&c.target))?;
+        self.call_on_held(st, call)?;
+        Self::note_kept_view_touch(st, call);
         self.validate_view_call(st, call, Some(&c.target), args)?;
-        self.refuse_off_factbox_row(st, call)?;
-        self.coded_line_before_set_value(st, call)?;
         let control = match c.target {
             ControlTarget::Control(i) => Some(i),
             _ => None,
         };
+        self.refuse_off_factbox_row(st, call, control)?;
+        self.coded_typed_begins(st, call, args)?;
+        self.coded_line_before_set_value(st, call)?;
+        self.coded_expressions_true(st, control, call)?;
+        self.refuse_joined_visible_true(st, call)?;
         self.refuse_rec_control_after_open(st, control)?;
         Self::refuse_ws_trigger_order_step(st, call)?;
         // An Invoke of an action of a part that shows no row may be a read of its Rec a List-host cell measured.
-        self.reading_empty_list_rec(st, call, |s| s.test_control_op_noted(method, c, args))
+        let result = self.reading_empty_list_rec(st, call, |s| s.test_control_op_noted(method, c, args));
+        if let Some(next) = scan {
+            Self::finish_saved_scan(st, next, result.is_ok());
+        }
+        result
     }
 
     /// `test_control_op_held` after the call is noted.
@@ -421,17 +445,7 @@ impl Session {
                     };
                     let engine = self.engine();
                     let name = page_of(&engine, st).controls[idx].name.clone();
-                    let hint = if self.is_list(st) {
-                        ""
-                    } else {
-                        " (Select Refresh to discard errors)"
-                    };
-                    Err(error_code(
-                        format!(
-                            "Validation error for Field: {name},  Message = 'This field cannot be validated since the key fields are not valid.{hint}'"
-                        ),
-                        "TestValidation",
-                    ))
+                    Err(key_fields_not_valid(&name, !self.is_list(st)))
                 }
                 // `second action` empty, no error.
                 PageMethod::Invoke if own => Ok(Value::Null),
@@ -462,12 +476,12 @@ impl Session {
 
     /// An action on a new row of a top-level Card or Document page with a part, whose key a SetValue typed (the key differs from
     /// the one the row started with, `PageState::draft_start`) and that is not stored: BC stores the row before the action and
-    /// reads the host and its parts again in an order of its own (testpage/parts/HiddenPartExtensionVariable.al:454
+    /// reads the host and its parts again in an order of its own (corpus:"TP HX Hidden Ext Part"/Hidden_OpenNew_Key_HostActions
     /// Hidden_OpenNew_Key_HostActions `plain` `3 [act-plain host-agcr(H3) ext-agcr(H3) fb-agr(H3) fb-agcr(H3)]`, shown the same;
-    /// pages/parts/HeldSenderPartAccess.al:743 HS07 `T:set;h3.getrec(2);sub.hold;action(2);h3.getrec(2);sub.hold;h3.getrec(2)`).
+    /// corpus:"LT HS Shape Hidden Raw"/HS07_ShapeHiddenRaw_OpenNewSetKeyInvokeAction HS07 `T:set;h3.getrec(2);sub.hold;action(2);h3.getrec(2);sub.hold;h3.getrec(2)`).
     /// Not implemented: refused before the action saves anything. A new row whose key nobody typed is not stored before the
-    /// action (HiddenPartExtensionVariable.al:502 Hidden_OpenNew_ActionsBeforeTheKey `plain` `2 [act-plain]`) and runs as before;
-    /// so does a card without parts (`plain_card_draft`).
+    /// action (corpus:"TP HX Hidden Ext Part"/Hidden_OpenNew_ActionsBeforeTheKey#'plain' Hidden_OpenNew_ActionsBeforeTheKey `plain` `2 [act-plain]`) and runs as before;
+    /// so does a card without parts (`card_draft_delayed`).
     fn refuse_action_on_new_host_with_parts(&mut self, st: &St) -> Result<(), Signal> {
         let new_row = {
             let s = st.borrow();
@@ -487,4 +501,22 @@ impl Session {
         }
         Ok(())
     }
+}
+
+/// The TestValidation error a SetValue of control `name` raises on a page whose save failed: "This field cannot be validated
+/// since the key fields are not valid.", with the Refresh hint when `hint` (Y45SaveBeforeAction.al:1808
+/// Card_ModifyError_Action_PageState, :1907 List_ModifyError_Action_PageState; after a save a part call swallowed,
+/// `part_save_swallowed.rs`). Each caller decides `hint` from the page types its cells measure.
+pub(super) fn key_fields_not_valid(name: &str, hint: bool) -> Signal {
+    let hint = if hint {
+        " (Select Refresh to discard errors)"
+    } else {
+        ""
+    };
+    error_code(
+        format!(
+            "Validation error for Field: {name},  Message = 'This field cannot be validated since the key fields are not valid.{hint}'"
+        ),
+        "TestValidation",
+    )
 }

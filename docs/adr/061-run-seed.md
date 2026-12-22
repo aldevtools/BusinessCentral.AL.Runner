@@ -39,7 +39,7 @@ Owner decisions:
 
 BC seeds `Random` from the clock and creates random Guids. AL code sees only the range of the numbers and the
 format of the Guids. So any seed is as correct as 1 (ADR-009), and a fresh seed per run is closer to BC than a fixed
-one. What BC defines exactly stays fixed: the sequence after `Randomize(n)` (`types/TestRandomSeededContracts.al`),
+one. What BC defines exactly stays fixed: the sequence after `Randomize(n)` (`corpus:"Probe Random Seeded"`),
 including that the sequence goes on into the next test of the codeunit (same file, lines 111-131).
 
 ## Decision
@@ -60,7 +60,7 @@ One run seed derives each of these values. Each has its own derivation key, so t
 
 | Value | Derivation | When it applies |
 |---|---|---|
-| The session's `Random` at the start of each test method | `Derive(runSeed, codeunitId, methodName)`, v2's FNV-1a formula | Before each test method, unless AL code in this session called `Randomize(n)` with a seed. Then the sequence goes on, as BC does (`types/TestRandomSeededContracts.al:111-131`). |
+| The session's `Random` at the start of each test method | `Derive(runSeed, codeunitId, methodName)`, v2's FNV-1a formula | Before each test method, unless AL code in this session called `Randomize(n)` with a seed. Then the sequence goes on, as BC does (`corpus:"Probe Random Seeded"/RJ_Randomize_Seed7_InOneTest, corpus:"Probe Random Seeded"/RJ_Randomize_Seed7_RandomInTheNextTest`). |
 | `Randomize()` without a seed | the test's derived seed plus the count of such calls | Inside a test method |
 | `CreateGuid` and new SystemIds | a 64-bit key of `(runSeed, codeunitId, methodName, "guid")` and a counter | Inside a test method. The 64-bit key keeps two methods from getting the same Guids. |
 | `Library - Random` seed | `Derive(runSeed, codeunitId, methodName, "library")`, applied through ADR-058's `random.librarySeed` hook (the runner calls `LibraryRandom.SetSeed(n)` after codeunit 130301) | Only with `--seed-library` or a stability variant (owner decision 2). By default the runner keeps `SetSeed(1)`. |
@@ -142,7 +142,7 @@ shows `--baseline-diff` with no lost case, for every major.
 - Unit tests in `al-host`/`al-vm`: golden values of `Derive` taken from v2's `RunSeedTests`; the same run seed
   gives the same `Random` numbers and Guids per test method; a different seed gives different ones.
 - A test that `Randomize(n)` in one test method still carries over to the next method of the codeunit
-  (`types/TestRandomSeededContracts.al:111-131`) for every run seed.
+  (`corpus:"Probe Random Seeded"/RJ_Randomize_Seed7_InOneTest, corpus:"Probe Random Seeded"/RJ_Randomize_Seed7_RandomInTheNextTest`) for every run seed.
 - A test that `--seed N --test X` gives X the same values as the full run with `--seed N`.
 - A test that the install baseline is identical for two different run seeds.
 - CLI tests: the `Seed:` lines, the JSON `seed`/`seedSource`, the JUnit property, the `serve` summary field, and

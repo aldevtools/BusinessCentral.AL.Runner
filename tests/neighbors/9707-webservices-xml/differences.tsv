@@ -1,0 +1,19 @@
+# key	entry	version
+# Generated from the neighbor-diff run on BC 27.5, 28.5 and 29.0 (head column). Served cells run through
+# no-client-current-is-odata (corpus PR 1718); the published shapes no cell measured keep main's result (no row).
+NGX R XmlPageRecord::XmlPageRecord	REFUSED GetUrl(ClientType::Current; the call had 5 arguments) in a session without a client (--no-client): a page published as a web service with a record
+NGX Tests::PlainPage	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NGX Tests::PlainPage	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NGX Tests::PlainPage	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NGX Tests::XmlCodeunit	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NGX Tests::XmlCodeunit	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NGX Tests::XmlCodeunit	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NGX Tests::XmlPage	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NGX Tests::XmlPage	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NGX Tests::XmlPage	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NGX Tests::XmlPageEmptyCompany	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NGX Tests::XmlPageEmptyCompany	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NGX Tests::XmlPageEmptyCompany	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29
+NGX Tests::XmlPageMyCompany	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	27
+NGX Tests::XmlPageMyCompany	ASSUMED no-client-current-is-odata,no-client-session (corpus PR 1718, al-runner issue 9707)	28
+NGX Tests::XmlPageMyCompany	ASSUMED no-client-current-is-odata,no-client-session,version-inherits-nearest-measured (corpus PR 1718, al-runner issue 9707)	29

@@ -2,7 +2,7 @@
 //!
 //! Measured by corpus writer Y65 on BC 29 (pages/cue-visible/Y65CueVisible.al:235, :262): a cuegroup's Visible bound to a page variable (set in OnInit, OnOpenPage or
 //! OnAfterGetRecord), `not` a variable or `not Rec.IsEmpty()` reads the value it has after the page opened (an array element
-//! reads Yes on BC 29 whatever it holds, :316-331, and is refused);
+//! reads Yes on BC 29 whatever it holds, corpus:"LT Y65 Cue Visible Tests"/Y65_CueVisible_ComplexGroupExpressions, and is refused);
 //! bound to a call of the page's own procedure with no arguments (`IsShown()`) it reads No. BC compiles any Boolean expression
 //! there (must-not-compile 2630: an Integer does not compile). What else a call does there is not measured: refused.
 
@@ -11,7 +11,7 @@ use al_ir::ControlKind;
 
 /// Whether property `prop` of a control of `kind` reads No when it is bound to a call of one of the page's own procedures with
 /// no arguments (the procedure never runs). An action's Visible or Enabled and an action group's Visible
-/// (pages/actions/QqBoundProps.al:29, :77-211); a cuegroup's Visible (Y65CueVisible.al:117 GrpCall,
+/// (corpus:"LT QQ Bound Props"/QQ_ProcBound_VisibleEnabled, corpus:"LT QQ Bound Props"); a cuegroup's Visible (Y65CueVisible.al:117 GrpCall,
 /// `cuegroup IsShown() (J)` reads `No 0` at :235 and :262).
 pub fn bound_to_procedure_call(kind: Option<&ControlKind>, prop: &str) -> bool {
     match kind {
@@ -36,7 +36,7 @@ pub fn procedure_bound_value(kind: Option<&ControlKind>) -> String {
 /// refused.
 pub fn client_expression_of(kind: Option<&ControlKind>, prop: &str, value: &str) -> Option<ClientExpr> {
     if matches!(kind, Some(ControlKind::CueGroup)) && prop == "visible" {
-        // An array element there reads Yes on BC 29 whatever it holds (Y65CueVisible.al:316-331 `ShowArr[1] false (A)` is
+        // An array element there reads Yes on BC 29 whatever it holds (corpus:"LT Y65 Cue Visible Tests"/Y65_CueVisible_ComplexGroupExpressions `ShowArr[1] false (A)` is
         // `Yes 0`); the runtime reads the element, and BC 27 and 28 are not measured: refused.
         if value.contains('[') {
             return Some(ClientExpr::Refused(format!(
@@ -78,7 +78,7 @@ fn without_rec_is_empty(value: &str) -> String {
 }
 
 /// Whether a `fixed` or `grid` section binds Visible to an expression: the shapes no corpus test measures (a cuegroup's are
-/// pages/properties/ABCueProps.al and pages/cue-visible/Y65CueVisible.al).
+/// pages/properties/ABCueProps.al and corpus:"LT Y65 Cue Visible Tests").
 pub fn holder_visible_awaits_pin(section: &al_syntax::ast::Section) -> bool {
     let name = section.name().to_ascii_lowercase();
     if !["fixed", "grid"].contains(&name.as_str()) {
@@ -116,7 +116,7 @@ mod tests {
         assert!(client_expression_of(Some(&ControlKind::CueGroup), "visible", "IsShown() and X").is_some());
     }
 
-    /// Y65CueVisible.al:316-331 (BC 29): a cuegroup's Visible bound to an array element reads Yes even when the element is
+    /// corpus:"LT Y65 Cue Visible Tests"/Y65_CueVisible_ComplexGroupExpressions (BC 29): a cuegroup's Visible bound to an array element reads Yes even when the element is
     /// false, which the runtime does not serve: refused. On BC 27 and 28 it is not measured.
     #[test]
     fn a_cuegroup_visible_bound_to_an_array_element_is_refused() {

@@ -1,6 +1,6 @@
 //! The layout files of an app folder: the files a report names with `LayoutFile` in a rendering section and with the legacy
 //! `RDLCLayout` and `WordLayout` properties, by their path from the app folder (corpus
-//! reports/layouts-saveas/Y17LayoutExportTests.al:105-124 Export_LegacyProperties exports the files of those two properties;
+//! corpus:"LT Y17 Layout Export Tests"/Export_LegacyProperties Export_LegacyProperties exports the files of those two properties;
 //! an app under test missed them, al-runner issue 5712, the reporter's `WordLayout = 'layouts/ALR Layout Repro.docx'`).
 //! No corpus case exports the file of a legacy `ExcelLayout` property: it is not held. A path that leaves the app folder
 //! names no file of the app: it is not held.

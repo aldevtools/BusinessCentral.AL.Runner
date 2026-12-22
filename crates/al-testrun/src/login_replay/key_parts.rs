@@ -165,7 +165,7 @@ impl Companies {
 }
 
 /// The keys of `a` and `b` whose digests differ, one of the two having no entry included, in key order.
-fn differing<'a, K: Ord>(a: &'a BTreeMap<K, LinesDigest>, b: &'a BTreeMap<K, LinesDigest>) -> Vec<&'a K> {
+pub(crate) fn differing<'a, K: Ord>(a: &'a BTreeMap<K, LinesDigest>, b: &'a BTreeMap<K, LinesDigest>) -> Vec<&'a K> {
     let keys: BTreeSet<&K> = a.keys().chain(b.keys()).collect();
     keys.into_iter().filter(|k| a.get(*k) != b.get(*k)).collect()
 }

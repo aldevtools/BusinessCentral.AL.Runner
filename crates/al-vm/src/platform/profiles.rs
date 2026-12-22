@@ -4,19 +4,19 @@
 //! insert, change and delete tenant-owned rows like any stored row. The platform's own rules on the
 //! rows of installed apps are native triggers (below).
 //!
-//! Pinned by corpus profiles/TestAllProfileTable.al and TestCopyProfile.al:
+//! Pinned by corpus:"Test All Profile Table" and corpus:"Test Copy Profile":
 //! - an app's profile is a row of Scope `Tenant` under the app's id (Scope `System` is empty:
-//!   TestAllProfileTable.al:81-92), with the declared `Caption`, the declared `ProfileDescription`
-//!   as "Description" (a profile that declares only `Description` has an empty one: :52-66), the page
+//!   corpus:"Test All Profile Table"/AllProfile_ScopeSystem_IsEmpty, corpus:"Test All Profile Table"/AllProfile_GetOnUndeclaredProfileId_Fails), with the declared `Caption`, the declared `ProfileDescription`
+//!   as "Description" (a profile that declares only `Description` has an empty one: corpus:"Test All Profile Table"/AllProfile_ProfileDeclaringLegacyDescription_HasEmptyDescription), the page
 //!   id of its `RoleCenter`, `Enabled`, `Promoted` and the app's name;
 //! - a row of an installed app cannot be deleted (`Cannot delete '<id>' profile from an Installed
-//!   Application.`, :96-107), and a rename that changes the key of such a row, or moves a tenant
+//!   Application.`, corpus:"Test All Profile Table"/AllProfile_GetOnUndeclaredProfileId_Fails, corpus:"Test All Profile Table"/AllProfile_DeleteAppOwnedProfile_RaisesCannotDeleteFromInstalledApplication), and a rename that changes the key of such a row, or moves a tenant
 //!   row onto an installed app's id, is refused with `Cannot modify the Scope, Profile ID, or
-//!   RoleCenter fields on the <new id> profile because it is part of an installed app.` (:109-148);
+//!   RoleCenter fields on the <new id> profile because it is part of an installed app.` (corpus:"Test All Profile Table"/AllProfile_DeleteAppOwnedProfile_RaisesCannotDeleteFromInstalledApplication, corpus:"Test All Profile Table"/AllProfile_RenameAppOwnedProfile_IsRefused, corpus:"Test All Profile Table"/AllProfile_RenameAppOwnedProfileToItsOwnKey_Succeeds);
 //!   a rename onto the row's own key succeeds (:150-166);
 //! - a tenant-owned row (empty App ID) can be inserted, read back and deleted (:200-232).
 //!
-//! A profile extension that declares `Enabled` decides the column (Y88PageProbes.al:239-247, UPageProps.al:340-365).
+//! A profile extension that declares `Enabled` decides the column (Y88PageProbes.al:239-247, corpus:"LT U Page Props Tests"/ProfileExtension_EnabledFalse_ProfileLookup).
 //!
 //! Not pinned, so documented defaults or refused columns: `Enabled` of a profile that does not declare
 //! it (true, the AL default), `Caption` of a profile that declares none (its name), "Use Comments"
@@ -133,6 +133,7 @@ impl Session {
         for (id, v) in [(1, app), (2, profile_id)] {
             let field = pos(&m, id);
             filters.push(al_builtins::filter::FieldFilter {
+                typed_equal_ends: false,
                 lang: al_builtins::filter::filter_language(),
                 field,
                 expr: al_builtins::filter::FilterExpr::Eq(al_builtins::ops::convert(v.clone(), &m.fields[field].ty)?),
@@ -162,7 +163,7 @@ impl Session {
     }
 
     /// After a rename of an All Profile row: the Tenant Profile Page Metadata rows of a tenant profile (empty App ID) follow
-    /// it to the new Profile ID, the rows of another profile stay (al-language-onprem/profiles/TestTenantProfileRenameCascade.al:
+    /// it to the new Profile ID, the rows of another profile stay (corpus:"Test Tenant Profile Rename":
     /// 83-118). Rows of a profile whose rename is not of that shape are not pinned: refused.
     pub(crate) fn profile_after_rename(&mut self, t: &TableDef, old: &[Value], new: &[Value]) -> Result<(), Signal> {
         let (scope, app, id) = (pos(t, 1), pos(t, 2), pos(t, 3));
@@ -203,7 +204,7 @@ impl Session {
     }
 
     /// An Insert of Tenant Profile Page Metadata with an empty Profile ID raises an uncatchable error on the tier
-    /// (al-language-onprem/session-system/PZPlatformSurvey.al:12): refused.
+    /// (the file header of corpus:"PZ Platform Survey"): refused.
     pub(crate) fn page_metadata_before_insert(&self, t: &TableDef, row: &[Value]) -> Result<(), Signal> {
         if self.engine.program.objects[t.object as usize].id == Some(TENANT_PROFILE_PAGE_METADATA)
             && al_builtins::native::text_of(&row[pos(t, 2)]).is_some_and(|s| s.trim().is_empty())
@@ -277,7 +278,7 @@ fn error(message: String) -> Signal {
 ///
 /// The Enabled column is the profile's own `Enabled` (true when undeclared), over which a profile extension that declares
 /// `Enabled` wins, the last one in object order; an extension that declares only a Caption changes nothing
-/// (testpage/Y88PageProbes.al:239-247, Y88_Profile_EnabledForms; pages/extensions/UPageProps.al:340-365,
+/// (testpage/Y88PageProbes.al:239-247, Y88_Profile_EnabledForms; corpus:"LT U Page Props Tests"/ProfileExtension_EnabledFalse_ProfileLookup,
 /// an extension false over a true profile). It depends on the program only, so it is worked out here once, not by each
 /// session scanning every object for each profile.
 pub(crate) fn profile_seeds(program: &al_ir::Program) -> Vec<(usize, i32, bool)> {

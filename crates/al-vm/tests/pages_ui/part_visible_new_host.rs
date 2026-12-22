@@ -105,7 +105,7 @@ fn visible_of_a_hidden_part_on_a_new_card_with_blank_key_rows() {
     );
 }
 
-/// The objects of corpus pages/parts/PartLineBeforeHostKey.al (tables 67573 and 67576, log 67579, part 67578, hosts 95160-95166 of
+/// The objects of corpus:"LT DL Tests" (tables 67573 and 67576, log 67579, part 67578, hosts 95160-95166 of
 /// writer r6920) and a codeunit that runs the probe's steps on each host.
 const PROBE_SRC: &str = r#"
 table 67573 "LT DL Header"
@@ -749,7 +749,7 @@ fn probe(host: &str, rows: bool, new_host: bool, visible_first: bool) -> String 
     text(b.call(oi, ri, args).map(|(v, _)| v))
 }
 
-/// What PartLineBeforeHostKey.al R6920_<host>_<rows>_<open>_<first> pins for a host whose part's Visible is a page variable:
+/// What corpus:"LT DL Tests" R6920_<host>_<rows>_<open>_<first> pins for a host whose part's Visible is a page variable:
 /// on OpenNew the first Visible() or Editable() of the part inserts the host (H.OnInsert), with or without rows of the
 /// blank key, and nothing later inserts again; on OpenEdit of an empty header table nothing is inserted and the part shows
 /// no row. Visible() gives the variable as the page code left it; Editable() gives Yes although the part's Editable is the
@@ -797,37 +797,37 @@ fn check_host(host: &str, visible: bool) {
     }
 }
 
-/// PartLineBeforeHostKey.al R6920_DocAfterGet_*: the variable OnAfterGetRecord would set stays false on a new host.
+/// corpus:"LT DL Tests" R6920_DocAfterGet_*: the variable OnAfterGetRecord would set stays false on a new host.
 #[test]
 fn document_host_visible_set_in_on_after_get_record() {
     check_host("DocAfterGet", false);
 }
 
-/// PartLineBeforeHostKey.al R6920_DocOpenPage_*.
+/// corpus:"LT DL Tests" R6920_DocOpenPage_*.
 #[test]
 fn document_host_visible_set_in_on_open_page() {
     check_host("DocOpenPage", true);
 }
 
-/// PartLineBeforeHostKey.al R6920_CardAfterGet_*.
+/// corpus:"LT DL Tests" R6920_CardAfterGet_*.
 #[test]
 fn card_host_visible_set_in_on_after_get_record() {
     check_host("CardAfterGet", false);
 }
 
-/// PartLineBeforeHostKey.al R6920_CardOpenPage_*.
+/// corpus:"LT DL Tests" R6920_CardOpenPage_*.
 #[test]
 fn card_host_visible_set_in_on_open_page() {
     check_host("CardOpenPage", true);
 }
 
-/// PartLineBeforeHostKey.al R6920_CardIssue_*: the shape of issue 6920.
+/// corpus:"LT DL Tests" R6920_CardIssue_*: the shape of issue 6920.
 #[test]
 fn card_host_of_the_issue() {
     check_host("CardIssue", false);
 }
 
-/// PartLineBeforeHostKey.al R6920_{Doc,Card}Const_*: a part whose Visible is the constant false is not on the page; Visible(),
+/// corpus:"LT DL Tests" R6920_{Doc,Card}Const_*: a part whose Visible is the constant false is not on the page; Visible(),
 /// Editable() and a field read fail with TestPartNotFound and run no trigger.
 #[test]
 fn a_part_hidden_by_a_constant_is_not_on_the_page() {

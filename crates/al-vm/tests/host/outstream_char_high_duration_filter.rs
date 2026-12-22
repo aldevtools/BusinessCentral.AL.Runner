@@ -1,7 +1,7 @@
 //! OutStream.Write of a Char above 127 with a length and Write(Text, Length) of non-ASCII text (al-runner issue 7387:
-//! streams/instream-outstream/StreamLengthOthers.al Char_WriteReadLength_High_1, _2, Text_WriteLength_NonAscii), FieldRef.SetFilter
-//! of Duration texts (issue 7388: recordref-fieldref/fieldref/TestFieldRefFilter.al FieldRef_SetFilter_Zero_Duration, _DurationTexts),
-//! all corpus PR 1248; Decimal fields with an AutoFormat and DecimalPlaces (issue 7404: format-evaluate/format-matrix/FMFields.al
+//! corpus:"LT Q Stream Len Oth" Char_WriteReadLength_High_1, _2, Text_WriteLength_NonAscii), FieldRef.SetFilter
+//! of Duration texts (issue 7388: corpus:"Test FieldRef Filter" FieldRef_SetFilter_Zero_Duration, _DurationTexts),
+//! all corpus PR 1248; Decimal fields with an AutoFormat and DecimalPlaces (issue 7404: corpus:"LT FM Fields Tests"
 //! StrSubstNo_Format_DecimalField_*, corpus PR 1256).
 
 use al_testkit::{run, text};

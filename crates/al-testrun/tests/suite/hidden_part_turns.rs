@@ -1,7 +1,7 @@
 //! Parts a Visible expression hid (al-runner issue 7722): which turns to visible run as pinned, which are flagged and which
-//! are refused, and the new-row shapes that keep main's behavior. Pins: testpage/parts/HiddenPartExtensionVariable.al:632 (a
+//! are refused, and the new-row shapes that keep main's behavior. Pins: corpus:"TP HX Hidden Ext Part"/Hidden_OpenEdit_FlipTheVariable_ThenActions (a
 //! Document host whose action body turns a hidden CardPart visible once: one extra read before the refresh),
-//! testpage/parts/HiddenPartOutsideChain.al:319-363 (OpenNew, linked CardPart, Close of the new row). Every other shape is
+//! corpus:"LT HO Outside Chain" (OpenNew, linked CardPart, Close of the new row). Every other shape is
 //! refused or flagged, and these tests keep it so (the not-passing lists cannot tell a refusal from a failure).
 
 use al_builtins::assumptions::Assumption;
@@ -203,7 +203,7 @@ codeunit 71006 "TF Seed"
 
 /// One test codeunit per shape (id, test name, body), so a refusal in one leaves the others alone.
 const TESTS: &[(u32, &str, &str)] = &[
-    // HiddenPartExtensionVariable.al:632: the pinned turn.
+    // corpus:"TP HX Hidden Ext Part"/Hidden_OpenEdit_FlipTheVariable_ThenActions: the pinned turn.
     (
         71100,
         "DocFirstTurnByAction",

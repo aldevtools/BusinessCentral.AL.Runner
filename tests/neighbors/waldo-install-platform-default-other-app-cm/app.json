@@ -1,0 +1,28 @@
+{
+  "id": "9aa36924-0000-4000-8000-000000000000",
+  "name": "IPC T",
+  "publisher": "IPD Nb",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "idRanges": [
+    {
+      "from": 71380,
+      "to": 71399
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "9aa36924-0000-4000-8000-000000000001",
+      "name": "IPC D1",
+      "publisher": "IPD Nb",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "9aa36924-0000-4000-8000-000000000002",
+      "name": "IPC D2",
+      "publisher": "IPD Nb",
+      "version": "1.0.0.0"
+    }
+  ]
+}

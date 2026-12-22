@@ -20,12 +20,12 @@ Commands (not case sensitive): `runTests`, `execute`, `cancel`, `shutdown`.
 - **`runTests`** writes one `test` line per test as it finishes, then a `summary`.
 - **`execute`** runs one `OnRun` trigger per app, or inline `code`, and answers
   with one line.
-- **`cancel`** is answered at once and stops the run after the current test. The
-  summary has `cancelled: true` and `exitCode: 130`.
+- **`cancel`** is answered at once and stops the running test and the run. The
+  stopped test is a `notRun` line, and the summary has `cancelled: true` and `exitCode: 130`.
 - **`shutdown`** stops a running request the same way and exits.
 
 A `runTests` request carries `sourcePaths`, `packagePaths`, `test`, `excludeTests`, `excludeTestsExact`,
-`testIsolation`, `coverage`, `perTestCoverage`, `captureValues`, `iterationTracking`,
+`testIsolation`, `coverage`, `perTestCoverage`, `captureValues`, `iterationTracking`, `recordEvents`,
 `announceStart`, `serverUrl`, `tdd`, `runSelectedOnly`, `ignorePermissionMock`,
 `affectedOnly`, `includeFailing`, `strictEnvironment` and `entries` (several runs on
 one compile). `serve --tdd` makes `tdd` the default.

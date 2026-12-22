@@ -10,9 +10,9 @@
 //! - on the `Next()` after it, onto the new line, runs the part's OnAfterGetCurrRecord on the blank record (:183
 //!   `next2log=F.AGCR();`).
 //!
-//! pages/currpage/ListNewLineCodeInsertUpdate.al shows the same at the
+//! corpus:"LT NI Tests" shows the same at the
 //! open, `New()` and these moves on another host (two CardPart FactBoxes on a two-field key, AutoSplitKey, a control's
-//! OnValidate; :713-740 `open=F.AGCR();`, `newparts=A/`, `nextlog=F.AGR(X);F.AGCR(X);`, `nextlog=T.M(X/V);F.AGCR();`), which
+//! OnValidate; corpus:"LT NI Tests"/ListNewLine_PartsHost_FieldValidateInserts_Update_RowBefore_PartsFollowTheLine, corpus:"LT NI Tests"/ListNewLine_PartsHost_FieldValidateInserts_Update_EmptyView_PartsFollowTheLine `open=F.AGCR();`, `newparts=A/`, `nextlog=F.AGR(X);F.AGCR(X);`, `nextlog=T.M(X/V);F.AGCR();`), which
 //! this module does not admit: its open refuses (`code_inserted_new_line.rs` `refuse_code_inserted_parts_host`).
 //!
 //! Each step runs only on the probe's page shapes (`factbox_line_pages`) and after the probe's earlier steps
@@ -22,7 +22,7 @@
 //! (`factbox_line_call`).
 //!
 //! A top-level List page's CardPart FactBox, linked to the key, around the new line (al-runner issue
-//! 8188, pages/parts/ListHostFactBoxNewLine.al): on the probe's page shapes only
+//! 8188, corpus:"LT FB Tests"): on the probe's page shapes only
 //! (`factbox_line_pages`) and after the probe's earlier steps (`FactboxLine` on
 //! `PageState::factbox_line`, `steps_are`), the open of an empty view, the key's SetValue on the new
 //! line and the Next onto it run the part's OnAfterGetCurrRecord on the blank record
@@ -36,8 +36,9 @@
 //! `controls.rs`), `sync_parts_after_host_step` (by `fn_controls.rs`), `factbox_line_after_set_value`
 //! (by `pageops.rs`: a SetValue that raised an error ends the steps).
 
-use super::pinned_shape::{PinnedCode, TestCall, code_stmts, rec_text_log_call};
+use super::pinned_shape::{PinnedCode, TestCall, code_stmts, rec_text_log_call, rec_text_or_trace_log_call};
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 
 /// The last measured step of the host's FactBox around the new line (`PageState::factbox_line`). Each step requires the one
@@ -58,7 +59,7 @@ pub(crate) enum FactboxLine {
     Back,
 }
 
-/// The calls of the RowBefore test up to each step, reads left out (ListHostFactBoxNewLine.al:184-202): `New()`, the key's
+/// The calls of the RowBefore test up to each step, reads left out (corpus:"LT FB Tests"/ListHostFactBox_RowBefore_New_PartKeepsTheRowUntilTheNextSetValue): `New()`, the key's
 /// SetValue, the SetValue of another field, `Previous()`, `Next()` and `Next()`.
 enum Seq {
     New,
@@ -81,7 +82,7 @@ impl Session {
     ///   OnAfterGetCurrRecord (:78-86), its controls fields of Rec without a trigger and with no property but ApplicationArea
     ///   (:74), no other page property, no page extension, no subscriber; its Rec stored, not marked, filtered by the link only;
     /// - each trigger of both pages only calls a log procedure of a codeunit variable with a text of constants and fields of Rec
-    ///   (`rec_text_log_call`; :57, :80, :85, the procedure :99-102);
+    ///   (`rec_text_or_trace_log_call`; :57, :80, :85, the procedure :99-102);
     /// - the table: no property but DataClassification (:14), its own fields without a property (:18-19), one Code field in its
     ///   primary key (:18, :24), no trigger, no procedure, no table extension, no subscriber.
     pub(super) fn factbox_line_pages(&mut self, host: &St) -> Result<Option<(usize, St)>, Signal> {
@@ -102,6 +103,7 @@ impl Session {
             action_props: None,
             part_props: Some(&[]),
             table_triggers: &[],
+            action_groups: false,
         };
         let part_code = PinnedCode {
             triggers: &["onaftergetrecord", "onaftergetcurrrecord"],
@@ -110,6 +112,7 @@ impl Session {
             action_props: None,
             part_props: None,
             table_triggers: &[],
+            action_groups: false,
         };
         if !(self.page_code_is(host, &host_code)? && self.page_code_is(part, &part_code)?) {
             return Ok(None);
@@ -134,6 +137,7 @@ impl Session {
         }
         let engine = self.engine();
         let program = &engine.program;
+        let page_tables = [host_rec.borrow().table as usize];
         let control = &page_of(&engine, host).controls[*idx];
         let link = control.part_link.as_ref().is_some_and(|l| {
             l.provider.is_none()
@@ -147,14 +151,20 @@ impl Session {
                 .all(|(k, _)| k == "applicationarea" || k == "subpagelink")
             && engine.object_facts[part.borrow().object as usize].page_type
                 == Some(ir::PageType::Other("cardpart".into()));
+        // A log call that only the shared trace's Add answers is served under `list-factbox-new-line-shared-trace`.
+        let traced = std::cell::Cell::new(false);
         let logs_only = |p: &St| {
             let object = p.borrow().object as usize;
             page_of(&engine, p).triggers.iter().all(|(_, r)| {
                 let stmts = code_stmts(program, object, *r);
                 !stmts.is_empty()
-                    && stmts
-                        .iter()
-                        .all(|s| matches!(s, ir::Stmt::Expr(e) if rec_text_log_call(program, object, e)))
+                    && stmts.iter().all(|s| match s {
+                        ir::Stmt::Expr(e) if rec_text_or_trace_log_call(self, object, e, &page_tables) => {
+                            traced.set(traced.get() || !rec_text_log_call(program, object, e));
+                            true
+                        }
+                        _ => false,
+                    })
             })
         };
         // The field controls carry no property but ApplicationArea (:41-42, :74), the repeater none (:39-40); the one part
@@ -191,6 +201,9 @@ impl Session {
             && matches!(table.fields[key].ty, RtType::Code(_))
             && logs_only(host)
             && logs_only(part);
+        if pinned && traced.get() {
+            assume(Assumption::ListFactboxNewLineSharedTrace);
+        }
         Ok(pinned.then(|| (*idx, part.clone())))
     }
 
@@ -264,6 +277,8 @@ impl Session {
     /// on the blank record (:162 `open=F.AGCR();`, `part=`).
     pub(super) fn sync_parts_at_list_open(&mut self, st: &St) -> Result<(), Signal> {
         self.refuse_code_inserted_parts_host(st)?;
+        // Which parts had an `Update(false)` asked before they read (`part_find_again_at_open.rs`).
+        self.note_host_row_read_before_parts(st);
         let empty =
             Self::on_untouched_line(st) && self.factbox_line_pages(st)?.is_some() && self.view_row_count(st)? == 0;
         if !empty {

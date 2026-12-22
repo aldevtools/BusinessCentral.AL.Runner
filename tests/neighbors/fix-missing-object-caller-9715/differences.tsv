@@ -1,0 +1,14 @@
+# key	entry
+NMO Tests::Nested_Codeunit	ASSUMED missing-object-emit-version-from-artifact the caller is pinned by corpus:"LT AZ Error Texts"/PYD_MissingCodeunit_TwoHelpersDeep; the emit version is main's assumption
+NMO Tests::Direct_XmlPort	ASSUMED missing-object-emit-version-from-artifact the caller is pinned by corpus:"LT AZ Error Texts"/PYD_MissingXmlPort_OutsideTry; the emit version is main's assumption
+NMO Tests::Nested_Report	ASSUMED missing-object-caller-nested,missing-object-emit-version-from-artifact (corpus PR 1716)
+NMO Tests::Nested_Page	ASSUMED missing-object-caller-nested,missing-object-emit-version-from-artifact (corpus PR 1716)
+NMO Tests::Nested_XmlPort	ASSUMED missing-object-caller-nested,missing-object-emit-version-from-artifact (corpus PR 1716)
+NMO Tests::Deep_Codeunit	ASSUMED missing-object-caller-nested,missing-object-emit-version-from-artifact (corpus PR 1716)
+NMO Tests::HelperLocal_Codeunit	ASSUMED missing-object-caller-nested,missing-object-emit-version-from-artifact (corpus PR 1716)
+NMO Tests::Deep_Report	ASSUMED missing-object-caller-nested,missing-object-emit-version-from-artifact (corpus PR 1716)
+NMO Tests::HelperLocal_XmlPortExport	ASSUMED missing-object-emit-version-from-artifact the caller is pinned by corpus:"LT XpT Static And Instance"/Static_ExportNonexistentId; the emit version is main's assumption
+NMO Tests::Helper_Page	ASSUMED missing-object-caller-nested,missing-object-emit-version-from-artifact (corpus PR 1716 Helper_All)
+NMO Tests::Deep_Page	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names for a page
+NMO Tests::Local_ThenHelperPage	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names for a page
+NMO Tests::Nested_PageRunModal	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names for a page

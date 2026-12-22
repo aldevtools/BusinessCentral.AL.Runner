@@ -1,0 +1,20 @@
+# key	entry
+# The copies of the probe's pages run the rule (corpus PR 1325, OpenNewTempOnOpenPageRow.al at corpus 4623dffc). Three of the six
+# have a row here; the copy NavTemp gives main's answer, because main's wizard shape (`open_new_wizard_shape`) admits it with
+# the same output. The Card copies CardTemp and CardTempLogged keep main's Close error since round 3 dropped the Close relabel.
+# Of the 16 other tests, 7 meet the measured conditions and run the rule (Kind, NavTempLabelSet, NavTempLoggedOtherNew,
+# NavTempTwoWide; since round 2, corpus PR 1970: NavTempThree, NavTempTwoDesc and NavDb_StoredRowBefore). NavTempWide meets them too but gives main's answer, for the same reason as NavTemp.
+# The other 8 change one fact the rule reads and keep main's result: the page type over a database table (CardDb), a
+# subscriber (NavTempTwoSubscribed), the log's body (NavTempTwoOtherLog), a trigger calling a page procedure that assigns
+# Rec (NavTempCallSetsRec), a trigger calling an event publisher (NavTempCallsPublisher), an OnOpenPage statement outside Init, assign and Insert (NavTempOpenSetRange), an OnClosePage that
+# writes (KindCloseWrites) and a table trigger (KindTableTrigger).
+N OpenNew Tests::Kind_OpenNew	ASSUMED open-new-temp-navigate-page-edits-inserted-row (corpus PR 1325)
+N OpenNew Tests::NavDb_OpenNew	ASSUMED open-new-temp-navigate-page-edits-inserted-row (corpus PR 1325)
+N OpenNew Tests::NavTempLabelSet_OpenNew	ASSUMED open-new-temp-navigate-page-edits-inserted-row (corpus PR 1325)
+N OpenNew Tests::NavTempLoggedOtherNew_OpenNew	ASSUMED open-new-temp-navigate-page-edits-inserted-row (corpus PR 1325)
+N OpenNew Tests::NavTempLogged_OpenNew	ASSUMED open-new-temp-navigate-page-edits-inserted-row (corpus PR 1325)
+N OpenNew Tests::NavTempTwoWide_OpenNew	ASSUMED open-new-temp-navigate-page-edits-inserted-row (corpus PR 1325)
+N OpenNew Tests::NavTempTwo_OpenNew	ASSUMED open-new-temp-navigate-page-edits-inserted-row (corpus PR 1325)
+N OpenNew Tests::NavTempThree_OpenNew	ASSUMED open-new-temp-navigate-page-edits-inserted-row (corpus PR 1970, OpenNewRowCount.al NavTempThree_OpenNew_SetValue_Close)
+N OpenNew Tests::NavTempTwoDesc_OpenNew	ASSUMED open-new-temp-navigate-page-edits-inserted-row (corpus PR 1970, OpenNewRowCount.al NavTempDesc_OpenNew_SetValue_Close)
+N OpenNew Tests::NavDb_StoredRowBefore_OpenNew	ASSUMED open-new-temp-navigate-page-edits-inserted-row (corpus PR 1970, OpenNewRowDbSource.al NavDbNum_StoredRowBefore)

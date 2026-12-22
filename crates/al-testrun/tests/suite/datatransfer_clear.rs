@@ -1,5 +1,5 @@
 //! Clear of a DataTransfer variable inside install code, and SetTables twice on one variable without Clear
-//! (install-upgrade/AsDtInstaller.al C1-C3, read back by AsDtInstallRead.al Install_Clear_BetweenSetTables_CopyRows,
+//! (corpus:"LT AS DT Installer" C1-C3, read back by corpus:"LT AS DT Install Read" Install_Clear_BetweenSetTables_CopyRows,
 //! Install_SetTablesTwice_NoClear_CopyRows, Install_Clear_ThenCopyRowsWithoutSetTables).
 
 use al_sema::workspace::AppSource;
@@ -90,7 +90,7 @@ codeunit 50597 "DTC Test"
 }
 "#;
 
-// AsDtInstallRead.al Install_Clear_BetweenSetTables_CopyRows (C1): Clear drops the filter, the mappings and the constant
+// corpus:"LT AS DT Install Read" Install_Clear_BetweenSetTables_CopyRows (C1): Clear drops the filter, the mappings and the constant
 // staged before it. Install_SetTablesTwice_NoClear_CopyRows (C2): a second SetTables keeps the field mappings, so mapping
 // Code again raises. Install_Clear_ThenCopyRowsWithoutSetTables (C3): after Clear, CopyRows asks for SetTables.
 #[test]

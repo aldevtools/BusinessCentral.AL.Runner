@@ -46,22 +46,34 @@ fn issue_8078_action_added_after_a_separator() {
 
 const RELATION_TEXT: &str = "SetValue of a text into a Text page variable with a TableRelation";
 
-/// Issue 8339: SetValue of a text into a Text page variable and a request page variable with `TableRelation = Company`: refused.
+/// The refusal of a variable control on a Card without a source table or on a request page whose relation the corpus does
+/// not measure (`pages/relation_text_entry.rs`): Company's primary key is a Text field, the probes' a Code field.
+const UNMEASURED_RELATION: &str =
+    "SetValue of a text into a page variable with a TableRelation, in a shape the corpus does not measure";
+
+/// Issue 8339: SetValue of a text into a Text page variable and a request page variable with `TableRelation = Company`:
+/// refused. The reporter's answer (the stored name) fits the rule of corpus PR 1646, but the probes measure Code keys only.
 #[test]
 fn issue_8339_text_entry_into_a_related_text_control_is_refused() {
     let o = outcomes(
         include_str!("../fixtures/outside-id/Issue8339.al"),
         "ALR P CompanyRelationSetValue",
     );
-    refused(&o, "PageVariableWithCompanyRelationTakesStoredName", RELATION_TEXT);
+    refused(
+        &o,
+        "PageVariableWithCompanyRelationTakesStoredName",
+        UNMEASURED_RELATION,
+    );
     refused(
         &o,
         "RequestPageVariableWithCompanyRelationTakesStoredName",
-        RELATION_TEXT,
+        UNMEASURED_RELATION,
     );
 }
 
 /// Neighbors of issue 8339 keep main's result: a Text control without a relation and a Code control with one keep the text typed.
+/// The Code control is related to Company, whose key is a Text field; the corpus measures Code keys only, and a Code
+/// variable related to a Text key keeps main's path (`pages/relation_text_entry.rs`).
 #[test]
 fn issue_8339_neighbors_keep_the_typed_text() {
     let file = include_str!("../fixtures/outside-id/Issue8339.al");
@@ -102,7 +114,8 @@ fn issue_8339_neighbors_keep_the_typed_text() {
 }
 
 /// Neighbor of issue 8339: a Text page variable whose TableRelation names a table with `TableType = Temporary` (no stored row
-/// can be related) keeps the typed text, as on main; the same relation to a normal table stays refused.
+/// can be related) keeps the typed text, as on main; the same relation to a normal table stays refused (its key is an Integer,
+/// which the corpus does not measure).
 #[test]
 fn issue_8339_relation_to_a_temporary_table_keeps_the_typed_text() {
     let relation_to = |table_type: &str| {
@@ -133,21 +146,25 @@ fn issue_8339_relation_to_a_temporary_table_keeps_the_typed_text() {
         "{o:#?}"
     );
     let o = outcomes(&relation_to(""), "ALR P CompanyRelationSetValue");
-    refused(&o, "PageVariableWithCompanyRelationTakesStoredName", RELATION_TEXT);
+    refused(
+        &o,
+        "PageVariableWithCompanyRelationTakesStoredName",
+        UNMEASURED_RELATION,
+    );
 }
 
-/// Issue 8340: OnNewRecord raises an error at the OpenEdit of a Card over an empty table: refused.
+/// Issue 8340: OnNewRecord raises an error at the OpenEdit of a Card over an empty table. The error does not come out of OpenEdit:
+/// the open succeeds. Evidence: the reporter's own repro (this fixture), green on BC 29.1 (issue 8340), and the open probe's Card cell
+/// (corpus PR 2359, NreOpenModes.al Plain_Card_OpenEdit_NoRows_Raise: OpenEdit does not raise, the text is the last error, First
+/// answers No), which hides the rows by a filter where the repro has an empty table; the empty table lands as main's pinned step
+/// (PageTypesEmptyTable.al:260 Card_OpenEdit_EmptyTable). Assumption `new-record-error-held`; the run is a flagged pass.
 #[test]
-fn issue_8340_error_in_on_new_record_at_open_is_refused() {
+fn issue_8340_error_in_on_new_record_at_open_is_held() {
     let o = outcomes(
         include_str!("../fixtures/outside-id/Issue8340.al"),
         "ALR P OpenEditOnEmptyCard",
     );
-    refused(
-        &o,
-        "OpenEditOnEmptyCard",
-        "an error raised by OnNewRecord or OnAfterGetCurrRecord at the open",
-    );
+    assert_eq!(outcome_of(&o, "OpenEditOnEmptyCard"), Outcome::Pass);
 }
 
 /// Neighbor of issue 8340: an OnNewRecord that raises no error opens as on main.
@@ -329,8 +346,8 @@ fn issue_8344_on_a_list_is_refused() {
     refused(&o, "NewLineAfterActionPositionedOnFirstRow", "left Rec on a stored row");
 }
 
-/// Issue 8339: a page extension field bound to the base page's protected Text variable, and SetValue of an Integer into the
-/// Text variable: refused.
+/// Issue 8339: a page extension field bound to the base page's protected Text variable (the old refusal), and SetValue of an
+/// Integer into the Text variable (a value the corpus does not measure): refused.
 #[test]
 fn issue_8339_base_variable_and_non_text_value_are_refused() {
     let src = format!(
@@ -376,14 +393,15 @@ codeunit 50219 "ALR P CompanyRelationMore"
     );
     let o = outcomes(&src, "ALR P CompanyRelationMore");
     refused(&o, "ExtensionFieldOnBaseVariable", RELATION_TEXT);
-    refused(&o, "IntegerIntoTextVariable", RELATION_TEXT);
+    refused(&o, "IntegerIntoTextVariable", UNMEASURED_RELATION);
 }
 
-const OPEN_ERROR: &str = "an error raised by OnNewRecord or OnAfterGetCurrRecord at the open";
-
-/// Issue 8340 on a List, a Worksheet and a Document page: the same error at the open over an empty table: refused.
+/// Issue 8340 on a List, a Worksheet and a Document page: the same error at the open over an empty table is held too (the page
+/// type is not read: the landing is main's own step, the error's boundary is the same). Measured: the List cell (corpus PR 2359,
+/// Plain_List_OpenEdit_NoRows_Raise). Worksheet and Document have no cell yet: they are assumed from the landing step, open under
+/// `new-record-error-held` ("still to measure"), and the reporter's repro is a Card.
 #[test]
-fn issue_8340_on_list_worksheet_and_document_is_refused() {
+fn issue_8340_on_list_worksheet_and_document_is_held() {
     let repeater = (
         "            field(\"Code\"; Rec.\"Code\") { }\n            field(Description; Rec.Description) { }\n",
         "            repeater(R)\n            {\n                field(\"Code\"; Rec.\"Code\") { }\n                field(Description; Rec.Description) { }\n            }\n",
@@ -395,12 +413,12 @@ fn issue_8340_on_list_worksheet_and_document_is_refused() {
             &[("PageType = Card;", to.as_str()), repeater],
         );
         let o = outcomes(&src, "ALR P OpenEditOnEmptyCard");
-        refused(&o, "OpenEditOnEmptyCard", OPEN_ERROR);
+        assert_eq!(outcome_of(&o, "OpenEditOnEmptyCard"), Outcome::Pass);
     }
     let src = with(
         include_str!("../fixtures/outside-id/Issue8340.al"),
         &[("PageType = Card;", "PageType = Document;")],
     );
     let o = outcomes(&src, "ALR P OpenEditOnEmptyCard");
-    refused(&o, "OpenEditOnEmptyCard", OPEN_ERROR);
+    assert_eq!(outcome_of(&o, "OpenEditOnEmptyCard"), Outcome::Pass);
 }

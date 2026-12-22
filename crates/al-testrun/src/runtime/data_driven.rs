@@ -21,12 +21,23 @@ pub(crate) enum Step {
     /// A plain `[Test]` procedure.
     Plain,
     /// A data-driven procedure whose cases are not listed yet: `ListTestCases` is called when the loop reaches it
-    /// (BiDataDriven.al:13-16: list once, right before the first case).
+    /// (the file header of corpus:"LT BI DD Calls": list once, right before the first case).
     Source,
     /// One case: `GetTestCase(DataSet, index, identifier)` and then the procedure with the context it returns.
     Case { source: Source, index: i32, id: String },
     /// A result decided without running anything.
     Decided(Outcome),
+}
+
+impl Step {
+    /// The result decided without running anything, and the case to run, whichever this step is.
+    pub(crate) fn into_decided_and_case(self) -> (Option<Outcome>, Option<(Source, i32, String)>) {
+        match self {
+            Step::Decided(o) => (Some(o), None),
+            Step::Case { source, index, id } => (None, Some((source, index, id))),
+            Step::Plain | Step::Source => (None, None),
+        }
+    }
 }
 
 /// The run loop's work item: the test routine, the result name and what to do.
@@ -123,7 +134,7 @@ fn source_of(lowered: &Lowered, object: usize, routine: usize) -> Result<Source,
             .ok_or_else(|| format!("the data source codeunit {id} has no {n}"))
     };
     let (list, get) = (find("ListTestCases")?, find("GetTestCase")?);
-    // BiDataDriven.al:29-34: a source whose ListTestCases contains a DataSourceContext member call, even one it never
+    // the file header of corpus:"LT BI DD Calls": a source whose ListTestCases contains a DataSourceContext member call, even one it never
     // reaches, ends the session of every codeunit that uses it; so does a call in GetTestCase. Any call in the source
     // codeunit counts here.
     let calls_context = src.routines.iter().any(|r| {
@@ -237,6 +248,27 @@ pub(crate) fn end_session(
     }
 }
 
+/// Lists the cases of the data-driven procedure `routine` and puts its items first in `queue`. True when BC ends the
+/// session instead ([`end_session`]).
+pub(crate) fn expand_source(
+    session: &mut Session,
+    lowered: &Lowered,
+    object: usize,
+    routine: usize,
+    name: &str,
+    queue: &mut VecDeque<Item>,
+) -> bool {
+    match list(session, lowered, object, routine, name) {
+        Listed::Items(items) => {
+            for it in items.into_iter().rev() {
+                queue.push_front(it);
+            }
+            false
+        }
+        Listed::SessionEnds => true,
+    }
+}
+
 /// Calls `ListTestCases` for data-driven procedure `routine` and turns its answer into the cases to run.
 pub(crate) fn list(session: &mut Session, lowered: &Lowered, object: usize, routine: usize, name: &str) -> Listed {
     let decided = |o: Outcome| {
@@ -301,7 +333,7 @@ pub(crate) fn list(session: &mut Session, lowered: &Lowered, object: usize, rout
             .enumerate()
             .map(|(i, id)| Item {
                 routine,
-                // BiDataDriven.al:19 and the corpus CI of BC 29: `Rows[alpha]`, identifiers unchanged.
+                // the file header of corpus:"LT BI DD Calls" and the corpus CI of BC 29: `Rows[alpha]`, identifiers unchanged.
                 name: format!("{name}[{id}]"),
                 step: Step::Case {
                     source: source.clone(),
@@ -341,7 +373,7 @@ pub(crate) fn run_case(
             "GetTestCase wrote to the database: whether that belongs to the test case is not pinned".into(),
         ));
     }
-    // BiDataDriven.al:20: the ITestContext GetTestCase returns is what the procedure receives.
+    // the file header of corpus:"LT BI DD Calls": the ITestContext GetTestCase returns is what the procedure receives.
     if !matches!(got, Value::Codeunit(_)) {
         return Err(Signal::unsupported(format!(
             "GetTestCase returned {} instead of a codeunit",

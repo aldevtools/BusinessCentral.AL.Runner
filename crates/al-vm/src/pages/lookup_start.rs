@@ -1,5 +1,5 @@
 //! The row a lookup page opens on when the field already holds a value
-//! (pages/run-modal/Y80LookupHoldsValue.al).
+//! (corpus:"LT Y80 LK Tests").
 
 use super::*;
 
@@ -8,7 +8,7 @@ impl Session {
     /// key field) equals the held value, text compared without case (Y80_LK_Card_HoldsLowerCase, _AltHoldsMiddle). A value that is
     /// no row, or a blank one, opens on the first row like a blank field (Y80_LK_Card_HoldsNoRow); that is `None`. A related table
     /// of more rows reads a window of 20 rows from the held row on and steps back over at most 20 rows above it, as any list does that
-    /// opens on a row (testpage/Y87BigLookup.al Y87_BL_{7,30,120,300}_{First,Middle,Last,NoRow}: 7 rows held at the
+    /// opens on a row (corpus:"LT Y87 Big Lookup Tests" Y87_BL_{7,30,120,300}_{First,Middle,Last,NoRow}: 7 rows held at the
     /// middle `R[11]`, 30 and more rows held at the first row `R[23]`, at the last `R[24]`, in the middle `R[44]`).
     pub(super) fn lookup_start_row(
         &mut self,
@@ -39,7 +39,7 @@ impl Session {
     }
 
     /// What a lookup page does before it opens, over a field of a card or list: OnOpenPage runs once more, and for a held value that
-    /// names a row the page opens on it, after its own OnOpenPage a first OnAfterGetRecord reads that row (`lead_read`) (Y80LookupHoldsValue.al `handler log` of every case:
+    /// names a row the page opens on it, after its own OnOpenPage a first OnAfterGetRecord reads that row (`lead_read`) (corpus:"LT Y80 LK Tests" `handler log` of every case:
     /// `open();open();R:G2;R:G2;R:G3;R:G4;R:G2;R:G1;R:G2;R:G2;C:G2`, a blank or unmatched value `open();open();R:G1;R:G2;...`). The page
     /// then opens on that row (`lookup_held_row`, `handed_or_group_list_on_row`).
     pub(super) fn lookup_pre_open(

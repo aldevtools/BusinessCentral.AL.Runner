@@ -1,16 +1,17 @@
 //! A copy of a RecordRef (al-runner issue 6924).
 //!
-//! `V := RecRef` gives a Variant that holds a RecordRef (types/variant/VariantRecordReassign.al:201-203), and the RecordRef
+//! `V := RecRef` gives a Variant that holds a RecordRef (corpus:"LT VRR Tests"/Variant_RecordRef_ThenRecord), and the RecordRef
 //! taken back out shares the record buffer with the original while both are open: a field written through one is read through
-//! the other (types/variant/CxVariants.al:194-198).
+//! the other (corpus:"LT CX Variants"/RecordToRecordRef_Implicit).
 //!
 //! Every copy of an open RecordRef is a RecordRef of its own on that buffer, so when one copy leaves the buffer (Close, Open
 //! again) the others still hold it open, positioned as they were. Pinned by recordref-fieldref/recordref/
-//! RecordRefInVariantAfterClose.al for `V := RecRef` (:125-206, Format of the Variant not empty, IsRecordRef, the row taken back
-//! out), `R := V` then `R.Close()` (:207-230), the original opened again (:266-285), a Variant by value and by var (:329-400), a
-//! RecordRef handed to a Variant parameter (:401), `RR2 := RR` with a Close of either side (:424-459), a move of either side
-//! seen by the other (:460-482) and a RecordRef parameter by value that the callee closes (:484-500).
+//! corpus:"RecordRef In Variant Close" for `V := RecRef` (corpus:"RecordRef In Variant Close"/Variant_OriginalClosed_VariantItself, corpus:"RecordRef In Variant Close"/Variant_OriginalClosed_TakenOutRecordRef, corpus:"RecordRef In Variant Close"/Variant_OriginalClosed_TakenOutBeforeClose, corpus:"RecordRef In Variant Close"/Variant_TakenOutClosed_VariantAndOriginal, Format of the Variant not empty, IsRecordRef, the row taken back
+//! out), `R := V` then `R.Close()` (corpus:"RecordRef In Variant Close"/Variant_TakenOutClosed_VariantAndOriginal), the original opened again (corpus:"RecordRef In Variant Close"/Variant_OriginalOpenedAgain_TakenOutRecordRef, corpus:"RecordRef In Variant Close"/Variant_OriginalCleared_TakenOutRecordRef), a Variant by value and by var (corpus:"RecordRef In Variant Close"/VariantByValue_OriginalClosed_Callee, corpus:"RecordRef In Variant Close"/VariantByValue_CalleeClosesTakenOut_Caller, corpus:"RecordRef In Variant Close"/VariantByVar_OriginalClosed_Callee, corpus:"RecordRef In Variant Close"/VariantByVar_CalleeClosesTakenOut_Caller, corpus:"RecordRef In Variant Close"/RecordRefArgument_VariantParameter_Close), a
+//! RecordRef handed to a Variant parameter (corpus:"RecordRef In Variant Close"/RecordRefArgument_VariantParameter_Close), `RR2 := RR` with a Close of either side (corpus:"RecordRef In Variant Close"/RecordRefAssign_OriginalClosed_Copy, corpus:"RecordRef In Variant Close"/RecordRefAssign_CopyClosed_Original, corpus:"RecordRef In Variant Close"/RecordRefAssign_OriginalMoves_Copy), a move of either side
+//! seen by the other (corpus:"RecordRef In Variant Close"/RecordRefAssign_OriginalMoves_Copy) and a RecordRef parameter by value that the callee closes (corpus:"RecordRef In Variant Close"/RecordRefByValue_CalleeCloses_Caller, corpus:"RecordRef In Variant Close"/CloseByValue).
 
+use al_builtins::assumptions::{self, Assumption};
 use al_builtins::library_kind::LibraryKind;
 use al_builtins::native::Signal;
 use al_builtins::value::{LibraryValue, RecordState, RtType, Value};
@@ -21,8 +22,8 @@ type Lib = Rc<RefCell<LibraryValue>>;
 type WeakLib = Weak<RefCell<LibraryValue>>;
 
 /// "Microsoft.Dynamics.Nav.Runtime.NavVariant variable not initialized." (NotInitialized): `RecordRef.SetTable` and
-/// `RecordRef.GetTable` of a Variant that holds nothing (types/WcSetTableVariant.al:188-203 WC_SetTable_EmptyVariant;
-/// recordref-fieldref/recordref/GetTableVariantKinds.al:79-116).
+/// `RecordRef.GetTable` of a Variant that holds nothing (corpus:"LT WC Set Table Variant"/WC_SetTable_EmptyVariant;
+/// corpus:"RRF GetTable Variant Kinds"/GetTable_UnassignedVariant_AssertError, corpus:"RRF GetTable Variant Kinds"/GetTable_UnassignedVariant_TryFunction).
 pub(crate) fn variant_not_initialized() -> Signal {
     crate::transactions::al_error_code(
         "Microsoft.Dynamics.Nav.Runtime.NavVariant variable not initialized.",
@@ -35,15 +36,79 @@ pub(crate) fn variant_not_initialized() -> Signal {
 pub(crate) struct VariantRefs {
     /// The `RecordRef.GetTable` that runs was given a Variant (refs.rs `ref_op`).
     pub(crate) get_table: bool,
-    /// Live typed RecordRef handles copied by assignment or by an event argument.
-    typed_aliases: Vec<(WeakLib, WeakLib)>,
+    /// Live typed RecordRef handles copied by assignment or by an event argument, with how the pair was made.
+    typed_aliases: Vec<(WeakLib, WeakLib, PairMade)>,
     /// RecordRef handles a Variant holds (`variant_copy`): a RecordRef assigned from one makes no typed alias.
     variant_held: Vec<WeakLib>,
+    /// RecordRef handles the write-back of a `var` parameter handed back (`note_handed_back`): a GetTable on a buffer one of
+    /// them holds runs through an assumption (`install_get_table_buffer`).
+    handed_back: Vec<HandedBack>,
+}
+
+/// A RecordRef handle the write-back of a `var` RecordRef parameter handed back (`VariantRefs::note_handed_back`).
+struct HandedBack {
+    handle: WeakLib,
+    /// Its last write-back went into a `var` parameter of the caller: the `var` chain still runs.
+    into_var_parameter: bool,
+    /// The handles main's write-back copies left in the outer frames of the `var` chain, outermost first (`MainLeft`).
+    main_left: Vec<MainLeft>,
+}
+
+impl HandedBack {
+    /// Whether this is the entry of `handle`.
+    fn is(&self, handle: &Lib) -> bool {
+        self.handle.as_ptr() == Rc::as_ptr(handle)
+    }
+}
+
+/// A handle main's write-back copy of a `var` RecordRef parameter left behind: main gave the frame at call level `level` a
+/// copy, and the frames below it that shared the old handle kept it, on `buffer`. Head hands the one handle back instead
+/// (`hands_back_handle`), so it counts main's left handles only where it keeps main's answer (`VariantRefs::main_holders`).
+struct MainLeft {
+    level: usize,
+    buffer: Weak<RefCell<RecordState>>,
+}
+
+/// What main's left handles `left` of RecordRef `handle` become when the frame at call level `level` takes `handle` back
+/// from a call it made. `copied`: main gave the frame a copy (the write-back of a `var` RecordRef parameter), not the
+/// callee's handle itself (a `var` subscriber's write-back to its publisher, `VariantRefs::note_passed_back`).
+fn take_back(left: &mut Vec<MainLeft>, handle: &Lib, level: usize, copied: bool) {
+    match left.iter().position(|l| level < l.level) {
+        // The frame held a left handle (the frames from the one before up to this level held it): the frames below keep
+        // it, and the frames above have returned. A frame that held a copy of its own ends the left handle.
+        Some(i) => {
+            left.truncate(i + 1);
+            if i > 0 && left[i - 1].level == level {
+                left.pop();
+            } else {
+                left[i].level = level;
+            }
+        }
+        // The frame held the callee's handle: main's copy leaves it to the frames below, unless the frame already held a
+        // copy of its own (no frame below shares it).
+        None if copied && left.last().map(|l| l.level) != Some(level) => left.push(MainLeft {
+            level,
+            buffer: match &*handle.borrow() {
+                LibraryValue::RecordRef(rec) => Rc::downgrade(rec),
+                _ => Weak::new(),
+            },
+        }),
+        None => {}
+    }
+}
+
+/// How a typed alias pair was made (`VariantRefs::copy_typed_alias`).
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum PairMade {
+    /// `Alias := Ref` (corpus:"REC RecordRefGetTable Tests"/GetTableUpdatesAnAssignedAliasOfTheSameTable), and main's write-back copy.
+    Assignment,
+    /// A subscriber's by-value RecordRef parameter (corpus:"REC RecordRefGetTable Tests"/GetTableInByValueSubscriberChangesPublisherRow).
+    EventArgument,
 }
 
 /// The value a copy of the RecordRef `h` holds: for an open one, a RecordRef of its own on the same buffer. A RecordRef that is
 /// not open is handed on as it is: Format of a Variant holding one ends the test with an uncatchable CLR exception on BC
-/// (RecordRefInVariantAfterClose.al:12-17), so nothing pins another answer.
+/// (the file header of corpus:"RecordRef In Variant Close"), so nothing pins another answer.
 pub(crate) fn own_copy(h: &Lib) -> Value {
     let copy = match &*h.borrow() {
         LibraryValue::RecordRef(rec) => Rc::new(RefCell::new(LibraryValue::RecordRef(rec.clone()))),
@@ -70,6 +135,27 @@ pub(crate) fn takes_param(ty: &RtType, by_var: bool) -> bool {
     }
 }
 
+/// Whether a parameter of type `ty` is a `var RecordRef` one: it keeps the caller's handle (`takes_param`), and its write-back
+/// is `Store::CallBack { var_recordref: true }` (`hands_back_handle`).
+pub(crate) fn var_recordref_param(ty: &RtType, by_var: bool) -> bool {
+    by_var && matches!(ty, RtType::Library(LibraryKind::RecordRef))
+}
+
+/// Whether store `how` of a RecordRef into a RecordRef place hands the handle over as it is: the write-back of a parameter the
+/// callee declares `var RecordRef` (`var_recordref_param`). Every other write-back (a `var` Variant parameter) keeps main's
+/// copy (`copy_typed_alias`). The parameter got the caller's handle, so the write-back gives the caller the callee's variable
+/// itself, never a copy: a copy would make a typed alias pair of one variable, and the callee's handle would stay a second
+/// holder of the buffer in every outer frame of a `var` chain (al-runner issue 8991; ASSUMED
+/// var-recordref-writeback-same-handle until its probe is pinned).
+pub(crate) fn hands_back_handle(how: crate::var_option::Store) -> bool {
+    matches!(how, crate::var_option::Store::CallBack { var_recordref: true })
+}
+
+/// Whether RecordRef `handle` is open on buffer `current`.
+fn holds_buffer(handle: &Lib, current: &crate::records::Rec) -> bool {
+    matches!(&*handle.borrow(), LibraryValue::RecordRef(rec) if Rc::ptr_eq(rec, current))
+}
+
 impl VariantRefs {
     /// Holds what a new session holds (`install_left.rs`). Every field is named: a new one does not compile here until
     /// it is decided.
@@ -78,8 +164,9 @@ impl VariantRefs {
             get_table,
             typed_aliases,
             variant_held,
+            handed_back,
         } = self;
-        !get_table && typed_aliases.is_empty() && variant_held.is_empty()
+        !get_table && typed_aliases.is_empty() && variant_held.is_empty() && handed_back.is_empty()
     }
 
     /// Holds what a new session holds as far as code can tell: no `GetTable` runs, every Variant-held handle is gone and
@@ -91,12 +178,14 @@ impl VariantRefs {
             get_table,
             typed_aliases,
             variant_held,
+            handed_back,
         } = self;
         !get_table
             && typed_aliases
                 .iter()
-                .all(|(a, b)| a.strong_count() == 0 || b.strong_count() == 0)
+                .all(|(a, b, _)| a.strong_count() == 0 || b.strong_count() == 0)
             && variant_held.iter().all(|h| h.strong_count() == 0)
+            && handed_back.iter().all(|e| e.handle.strong_count() == 0)
     }
 
     /// The value a parameter of type `ty` gets for RecordRef `handle` (`takes_param`). By value: a RecordRef of its own on
@@ -111,7 +200,7 @@ impl VariantRefs {
                 Value::Library(LibraryKind::RecordRef, handle)
             }
             RtType::Variant => self.variant_copy(&handle),
-            _ if is_subscriber => self.copy_typed_alias(&handle),
+            _ if is_subscriber => self.copy_typed_alias(&handle, PairMade::EventArgument),
             _ => own_copy(&handle),
         }
     }
@@ -126,6 +215,67 @@ impl VariantRefs {
         copy
     }
 
+    /// Notes `handle` as handed back by the write-back of a `var` RecordRef parameter (`hands_back_handle`) to the frame at
+    /// call level `level`. `into_var_parameter`: the place it went to is a `var` parameter of the caller, where main's copy
+    /// left the old handle to the frames below (`take_back`); any other place ends the `var` chain and main's left handles.
+    pub(crate) fn note_handed_back(&mut self, handle: &Lib, into_var_parameter: bool, level: usize) {
+        let mut main_left = self.take_entry(handle).map(|e| e.main_left).unwrap_or_default();
+        if into_var_parameter {
+            take_back(&mut main_left, handle, level, true);
+        } else {
+            main_left.clear();
+        }
+        self.handed_back.push(HandedBack {
+            handle: Rc::downgrade(handle),
+            into_var_parameter,
+            main_left,
+        });
+    }
+
+    /// The publisher's frame at call level `level` takes RecordRef `handle` back from a `var` subscriber: main passed the
+    /// subscriber's handle itself, no copy (`take_back`).
+    pub(crate) fn note_passed_back(&mut self, handle: &Lib, level: usize) {
+        if let Some(e) = self.handed_back.iter_mut().find(|e| e.is(handle)) {
+            take_back(&mut e.main_left, handle, level, false);
+        }
+    }
+
+    /// Removes and returns the entry of `handle`, and the entries of handles that are gone.
+    fn take_entry(&mut self, handle: &Lib) -> Option<HandedBack> {
+        self.handed_back.retain(|e| e.handle.strong_count() > 0);
+        let i = self.handed_back.iter().position(|e| e.is(handle))?;
+        Some(self.handed_back.swap_remove(i))
+    }
+
+    /// Main's count of the holders of buffer `current`: head's, and the handles main's write-back copies left on it
+    /// (`MainLeft`), which main's pinned check counted.
+    fn main_holders(&self, current: &crate::records::Rec) -> usize {
+        let left = self
+            .handed_back
+            .iter()
+            .filter(|e| e.handle.strong_count() > 0)
+            .flat_map(|e| &e.main_left)
+            .filter(|l| l.buffer.as_ptr() == Rc::as_ptr(current))
+            .count();
+        Rc::strong_count(current) + left
+    }
+
+    /// Whether the last write-back that handed `handle` back went into a `var` parameter of the caller: the `var` chain still
+    /// runs, and its outer frames hold the handle too. Handed back into any other place, the handle reads as main's
+    /// write-back copy did.
+    fn in_var_chain(&self, handle: &Lib) -> bool {
+        self.handed_back.iter().any(|e| e.into_var_parameter && e.is(handle))
+    }
+
+    /// The live handles the write-back of a `var` parameter handed back that hold buffer `current`, each with whether it went
+    /// into a `var` parameter of the caller (`note_handed_back`).
+    fn handed_back_holders<'a>(&'a self, current: &'a crate::records::Rec) -> impl Iterator<Item = (Lib, bool)> + 'a {
+        self.handed_back
+            .iter()
+            .filter_map(|e| Some((e.handle.upgrade()?, e.into_var_parameter)))
+            .filter(|(h, _)| holds_buffer(h, current))
+    }
+
     /// Notes `handle` as held by a Variant: a Variant's copy, or a RecordRef bound to a `var` Variant parameter.
     pub(crate) fn note_variant_held(&mut self, handle: &Lib) {
         self.variant_held.retain(|h| h.strong_count() > 0);
@@ -133,9 +283,9 @@ impl VariantRefs {
     }
 
     /// The copy of RecordRef `source` that a RecordRef variable or a RecordRef parameter of a subscriber gets. The pair is
-    /// kept as a typed alias (an assigned RecordRef, a by-value event argument: TestRecordRefGetTableAlias.al:13-29,
-    /// :37-52) only when `source` is not a handle a Variant holds; a RecordRef assigned from a Variant was not measured.
-    pub(crate) fn copy_typed_alias(&mut self, source: &Lib) -> Value {
+    /// kept as a typed alias (an assigned RecordRef, a by-value event argument: corpus:"REC RecordRefGetTable Tests"/GetTableInByValueSubscriberChangesPublisherRow,
+    /// corpus:"REC RecordRefGetTable Tests"/GetTableUpdatesAnAssignedAliasOfTheSameTable) only when `source` is not a handle a Variant holds; a RecordRef assigned from a Variant was not measured.
+    pub(crate) fn copy_typed_alias(&mut self, source: &Lib, made: PairMade) -> Value {
         if self
             .variant_held
             .iter()
@@ -148,32 +298,86 @@ impl VariantRefs {
             && !Rc::ptr_eq(source, handle)
         {
             self.typed_aliases
-                .retain(|(a, b)| a.strong_count() > 0 && b.strong_count() > 0);
-            self.typed_aliases.push((Rc::downgrade(source), Rc::downgrade(handle)));
+                .retain(|(a, b, _)| a.strong_count() > 0 && b.strong_count() > 0);
+            self.typed_aliases
+                .push((Rc::downgrade(source), Rc::downgrade(handle), made));
         }
         copy
     }
 
-    /// Whether `receiver` is the copy of a typed alias pair (TestRecordRefGetTableAlias.al:51 measures GetTable on the copy,
-    /// not on the source) and both handles still share `current`.
-    fn has_typed_alias(&self, receiver: &Lib, current: &crate::records::Rec) -> bool {
-        self.typed_aliases.iter().any(|(a, b)| {
-            let (Some(a), Some(b)) = (a.upgrade(), b.upgrade()) else {
-                return false;
-            };
-            Rc::ptr_eq(receiver, &b)
-                && [a, b]
-                    .iter()
-                    .all(|handle| matches!(&*handle.borrow(), LibraryValue::RecordRef(rec) if Rc::ptr_eq(rec, current)))
+    /// How the typed alias pair was made whose copy `receiver` is (corpus:"REC RecordRefGetTable Tests"/GetTableUpdatesAnAssignedAliasOfTheSameTable measures GetTable on the
+    /// copy, not on the source), when both handles still share `current`.
+    fn typed_alias(&self, receiver: &Lib, current: &crate::records::Rec) -> Option<PairMade> {
+        self.typed_aliases.iter().find_map(|(a, b, made)| {
+            let (a, b) = (a.upgrade()?, b.upgrade()?);
+            (Rc::ptr_eq(receiver, &b) && holds_buffer(&a, current) && holds_buffer(&b, current)).then_some(*made)
         })
+    }
+
+    /// The buffer GetTable with a Record of the same table writes for receiver `lib`, the copy of a live typed pair made
+    /// `made` on `current` (`install_get_table_buffer`): `None` for a buffer of its own.
+    fn typed_pair_buffer(
+        &self,
+        lib: &Lib,
+        current: &crate::records::Rec,
+        made: PairMade,
+        copy: &RecordState,
+    ) -> Result<Option<crate::records::Rec>, Signal> {
+        let holders: Vec<(Lib, bool)> = self.handed_back_holders(current).collect();
+        // No probe cell measures an event-argument pair after a hand-back, so it keeps main's answer, which main's
+        // write-back copy decided. The receiver handed back into a by-value place: the copy replaced its handle, the pair
+        // was gone, and it got a buffer of its own.
+        if made == PairMade::EventArgument
+            && holders
+                .iter()
+                .any(|(h, into_var_parameter)| !into_var_parameter && Rc::ptr_eq(h, lib))
+        {
+            return Ok(None);
+        }
+        // An assigned pair a handed-back handle holds is what the probe cells measure (AliasGetTableInVarCalleeAfterInnerVarCall,
+        // OriginalHandedBackThenAliasGetTable, VarEventGetTableAssignedAlias): head's holders. Every other pair keeps main's
+        // answer: main's pinned check, on main's holders.
+        let measured = made == PairMade::Assignment && !holders.is_empty();
+        let pinned = {
+            let buffer = current.borrow();
+            let plain = |r: &RecordState| r.filters.is_empty() && r.key == 0 && r.adhoc.is_none();
+            let count = if measured {
+                Rc::strong_count(current)
+            } else {
+                self.main_holders(current)
+            };
+            plain(copy) && plain(&buffer) && count == 2
+        };
+        if !pinned {
+            return Err(Signal::Unsupported(
+                "GetTable on a RecordRef that shares its row with another handle, outside the pinned shape (two handles, unfiltered, primary key, same table, not temporary) (not pinned)".into(),
+            ));
+        }
+        if !holders.is_empty() {
+            // Measured, or an event-argument pair main passed with the same two holders: what the handles read after the
+            // GetTable follows the hand-back.
+            assumptions::assume(Assumption::VarRecordrefWritebackSameHandle);
+        }
+        Ok(Some(current.clone()))
     }
 
     /// GetTable on the copy of a typed alias pair (an assigned RecordRef or a by-value subscriber argument) with a Record of the
     /// same table replaces the row both handles share, in the pinned shape only (recordref-fieldref/recordref/
-    /// TestRecordRefGetTableAlias.al:13-29 and :37-52): the Record is not temporary, unfiltered and in its primary key, and the
+    /// corpus:"REC RecordRefGetTable Tests"/GetTableInByValueSubscriberChangesPublisherRow, corpus:"REC RecordRefGetTable Tests"/GetTableUpdatesAnAssignedAliasOfTheSameTable): the Record is not temporary, unfiltered and in its primary key, and the
     /// shared buffer is not temporary, unfiltered, in its primary key and held by exactly the two handles of the pair. With a
     /// Record and a buffer of that table, both not temporary, another filter, key or number of handles refuses. `record_source`:
     /// the argument was a Record, not a Variant. Every other GetTable gives the receiver a buffer of its own (main's path).
+    ///
+    /// A handle the write-back of a `var` parameter handed back (`hands_back_handle`) runs through the assumption
+    /// var-recordref-writeback-same-handle (al-runner issue 8991, measured on local BC 27.5, 28.5 and 29.0 by the probe
+    /// RecordRefVarWriteBack.al, corpus pull request 1726): the rule above on the copy of a live assigned pair whose buffer
+    /// such a handle holds; every other pair keeps main's answer, main's pinned check on main's holders (`typed_pair_buffer`,
+    /// `main_holders`); as the receiver
+    /// inside the `var` chain (`in_var_chain`), held by no other handle, a buffer of its own (the only handle reads the new
+    /// row, as the caller of the `var` chain does on BC: VarChainEventGetTableFilteredSeenByCaller); as the receiver inside the
+    /// chain, with more holders of the buffer (an assigned alias of the source, a FieldRef), it refuses: BC gives the other
+    /// RecordRef the new row (VarChainEventGetTableAssignedAliasOfCaller), a buffer of its own would not. Any other receiver
+    /// keeps main's path.
     pub(crate) fn install_get_table_buffer(
         &self,
         lib: &Lib,
@@ -182,22 +386,24 @@ impl VariantRefs {
     ) -> Result<(), Signal> {
         let shared = match &*lib.borrow() {
             LibraryValue::RecordRef(current)
-                if record_source && !copy.temporary && self.has_typed_alias(lib, current) && {
+                if record_source && !copy.temporary && {
                     let buffer = current.borrow();
                     !buffer.temporary && buffer.table == copy.table
                 } =>
             {
-                let pinned = {
-                    let buffer = current.borrow();
-                    let plain = |r: &RecordState| r.filters.is_empty() && r.key == 0 && r.adhoc.is_none();
-                    plain(&copy) && plain(&buffer) && Rc::strong_count(current) == 2
-                };
-                if !pinned {
-                    return Err(Signal::Unsupported(
-                        "GetTable on a RecordRef that shares its row with another handle, outside the pinned shape (two handles, unfiltered, primary key, same table, not temporary) (not pinned)".into(),
-                    ));
+                if let Some(made) = self.typed_alias(lib, current) {
+                    self.typed_pair_buffer(lib, current, made, &copy)?
+                } else if self.in_var_chain(lib) {
+                    if Rc::strong_count(current) >= 2 {
+                        return Err(Signal::Unsupported(
+                            "GetTable on a RecordRef a var parameter handed back, while another handle shares its row (not pinned)".into(),
+                        ));
+                    }
+                    assumptions::assume(Assumption::VarRecordrefWritebackSameHandle);
+                    None
+                } else {
+                    None
                 }
-                Some(current.clone())
             }
             _ => None,
         };
@@ -212,9 +418,9 @@ impl VariantRefs {
 
 impl crate::Session {
     /// A RecordRef (held by a Variant) handed by value to a Record parameter of table `table`: of the same table, the Record
-    /// `ops::record_ref_into_record` makes (streams/ArRecordProbes.al:366 VariantRecordRef_PassedToRecordParameter).
+    /// `ops::record_ref_into_record` makes (corpus:"LT AR Record Probes"/VariantRecordRef_PassedToRecordParameter).
     /// Of another table it raises ObjectDefinitionChanged, naming the first field of the ref's table: pinned for that field a Code
-    /// where the parameter's table has an Integer (ArRecordProbes.al SG_VariantRecordRef_OtherTable_AssignAndParameter `param`, corpus bump PR
+    /// where the parameter's table has an Integer (corpus:"LT AR Record Probes" SG_VariantRecordRef_OtherTable_AssignAndParameter `param`, corpus bump PR
     /// 738); other pairs of types and a ref not open raise an unpinned error.
     pub(crate) fn record_ref_into_record_param(&mut self, h: &Lib, table: u32) -> Result<Value, Signal> {
         let other = match &*h.borrow() {

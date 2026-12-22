@@ -195,6 +195,13 @@ fn a_site_whose_type_cannot_be_inferred_refuses_its_test_and_the_others_run() {
         "{r:#}"
     );
     assert_eq!(row(&doc, "StillRuns")["status"], "pass");
+    // ADR-083 decision 5: it ran after the refused tests of its codeunit and names them.
+    assert!(
+        row(&doc, "StillRuns")["ranAfterRefused"]
+            .as_str()
+            .is_some_and(|l| l.starts_with("ran after refused test ")),
+        "{doc:#}"
+    );
 }
 
 #[test]
@@ -206,7 +213,8 @@ fn the_text_output_names_the_stubs_and_counts_stubbed_tests_apart() {
         "{t}"
     );
     assert!(
-        t.contains("Tests: 18 total, 15 passed (12 stubbed), 1 failed (1 stubbed), 2 not run"),
+        // ADR-083 decision 3: StillRuns passes after the two refused tests of its codeunit, so it is a flagged pass.
+        t.contains("Tests: 18 total, 15 passed (12 stubbed, 1 flagged: rely on unprobed assumptions), 1 failed (1 stubbed), 2 not run"),
         "{t}"
     );
     assert!(t.contains("--tdd: generated 15 member(s) this run:"), "{t}");

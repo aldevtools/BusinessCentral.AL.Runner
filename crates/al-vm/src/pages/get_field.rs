@@ -324,6 +324,9 @@ impl Session {
             return not_found(id);
         };
         let major = self.engine.target.as_ref().map_or(29, |t| t.bc.major);
+        // A major no cell measured takes the nearest measured one's answer, as a flagged pass (marked where it is served).
+        let finds = al_version::getfield_finds_extension_fields(major);
+        let inherit = |r| al_builtins::assumptions::inherited_in(self.engine.target.as_ref(), r);
         let kind = self.get_field_kind(st);
         if area == Some(true) {
             let card = matches!(self.get_field_page_types(st), (Some(al_ir::PageType::Card), None));
@@ -331,7 +334,6 @@ impl Session {
             if ctl_kind != ir::ControlKind::Field
                 || !(card || kind == GetFieldKind::Worksheet)
                 || !self.page_states_area_all(st)
-                || al_version::getfield_finds_extension_fields(major).is_none()
                 || self.control_eliminated(st, idx)
                 || self.off_page(st, idx)
             {
@@ -339,6 +341,7 @@ impl Session {
                     "TestPage.GetField with the id of a page extension's field with ApplicationArea = All, on a page kind or of a shape no cell measures (not measured)",
                 );
             }
+            inherit(finds);
             assume(Assumption::TestPageGetFieldControlId);
             return Ok(test_control_by_id(st.clone(), idx, ById::ValueOnly));
         }
@@ -350,14 +353,14 @@ impl Session {
                 "TestPage.GetField with the id of a page extension's field with an ApplicationArea other than All (not measured)",
             );
         }
-        match (ctl_kind, al_version::getfield_finds_extension_fields(major)) {
-            (_, Some(false)) => not_found(id),
-            (ir::ControlKind::Field, Some(true)) => {
+        match (ctl_kind, inherit(finds)) {
+            (_, false) => not_found(id),
+            (ir::ControlKind::Field, true) => {
                 assume(Assumption::TestPageGetFieldControlId);
                 Ok(test_control_by_id(st.clone(), idx, ById::ValueOnly))
             }
-            (_, _) => unsupported(
-                "TestPage.GetField with the id of a page extension's control on this BC version, or of one that is no field (not measured)",
+            (_, true) => unsupported(
+                "TestPage.GetField with the id of a page extension's control that is no field (not measured)",
             ),
         }
     }

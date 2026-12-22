@@ -1,8 +1,8 @@
 //! A query Sum or Average whose sum does not fit the column's type.
 //! Pinned: a BigInteger Sum of 9223372036854775807 and 1 raises `CalculationOverflow:Sql`, from BC 29 only
-//! (queries/W7QueryAggregates.al:168, inside the `#if BC29PLUS` guard at :148). Not pinned: the same Sum below
+//! (corpus:"W7 Query Aggregates"/Aggregates_OverBigInteger, inside the `#if BC29PLUS` guard at corpus:"W7 Query Aggregates"/Aggregates_OverBigInteger). Not pinned: the same Sum below
 //! BC 29, and an Average whose sum overflows (BC averages in SQL; the corpus query that overflows also has a Sum
-//! column, W7QueryObjects.al:183-186). Both are refused.
+//! column, corpus:query:"W7 Q Aggregates Big"). Both are refused.
 
 use al_builtins::native::Signal;
 use al_builtins::value::Value;

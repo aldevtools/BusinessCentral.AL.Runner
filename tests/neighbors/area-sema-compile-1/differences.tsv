@@ -1,0 +1,4 @@
+# key	entry
+# Every shape here keeps compiling on head (the new AL0192, AL0130, AL0133 and AL0371 checks do not judge it), so no
+# test differs from main. The refused shapes cannot sit in this app: a compile error fails the whole app. They are
+# Rust tests in crates/al-sema/src/check/compile_parity_tests.rs and must-not-compile 1444, 1601, 2628, 2640, 2718.

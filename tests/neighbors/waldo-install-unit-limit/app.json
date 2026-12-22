@@ -1,0 +1,52 @@
+{
+  "id": "8d1a2b3c-0000-4000-8005-000000000099",
+  "name": "Unit Limit T 8005",
+  "publisher": "Unit Limit Co",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "15.0",
+  "idRanges": [
+    {
+      "from": 51140,
+      "to": 51149
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "8d1a2b3c-0000-4000-8005-000000000002",
+      "name": "Unit Limit A 8005",
+      "publisher": "Unit Limit Co",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "8d1a2b3c-0000-4000-8005-000000000011",
+      "name": "Unit Limit B1 8005",
+      "publisher": "Unit Limit Co",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "8d1a2b3c-0000-4000-8005-000000000012",
+      "name": "Unit Limit B2 8005",
+      "publisher": "Unit Limit Co",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "8d1a2b3c-0000-4000-8005-000000000013",
+      "name": "Unit Limit B3 8005",
+      "publisher": "Unit Limit Co",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "8d1a2b3c-0000-4000-8005-000000000014",
+      "name": "Unit Limit B4 8005",
+      "publisher": "Unit Limit Co",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "8d1a2b3c-0000-4000-8005-000000000015",
+      "name": "Unit Limit B5 8005",
+      "publisher": "Unit Limit Co",
+      "version": "1.0.0.0"
+    }
+  ]
+}

@@ -5,7 +5,7 @@ XmlportLinkedViewConst => {
     probe: "Corpus PR 1550, tests/al-language/xmlports/shapes-properties/XpAutoUpdateAssign.al Suite_Fresh_SuiteEvaluator (element SuiteEval, `where(LineNo = const(0))`, LineNo not carried, initial value 0: row `EA/0/e0`); measured identical on the three supported majors.",
     awaiting: Awaiting {
         issues: &[8877],
-        files: &["tests/al-language/xmlports/shapes-properties/XpAutoUpdateAssign.al"],
+        cases: &[r#"corpus-pr1550:"LT XmlPort AutoUpdate Assign""#],
         since: "2026-11-23",
     },
 }

@@ -1,0 +1,7 @@
+# key	entry	version
+RS P1 Runner::P1_HubSessionActive	ASSUMED hub-login-later-runners (corpus PR 1657: probe-runner-sessions-9393, LgnRunnerSessions.al:439: IsSessionActive of the hub id is false)	28
+RS P2 Runner::P2_OwnSessionRows	ASSUMED hub-disabled-login-once,hub-login-later-runners,test-codeunit-onrun-rows (corpus PR 1657: probe-runner-sessions-9393, LgnRunnerSessions.al:431, :433)	28
+RS P2 Runner::P2_SameSessionAsP1	ASSUMED hub-disabled-login-once,hub-login-later-runners,test-codeunit-onrun-rows (corpus PR 1657: probe-runner-sessions-9393, LgnRunnerSessions.al:436, :488)	28
+RS P1 Runner::P1_HubSessionActive	ASSUMED hub-login-later-runners (corpus PR 1657: probe-runner-sessions-9393, LgnRunnerSessions.al:439: IsSessionActive of the hub id is false)	29
+RS P2 Runner::P2_OwnSessionRows	ASSUMED hub-disabled-login-once,hub-login-later-runners,test-codeunit-onrun-rows (corpus PR 1657: probe-runner-sessions-9393, LgnRunnerSessions.al:431, :433)	29
+RS P2 Runner::P2_SameSessionAsP1	ASSUMED hub-disabled-login-once,hub-login-later-runners,test-codeunit-onrun-rows (corpus PR 1657: probe-runner-sessions-9393, LgnRunnerSessions.al:436, :488)	29

@@ -1,0 +1,2 @@
+# key	entry
+NSP Action Update::ListHost_Action_UpdateFalse	ASSUMED sourceless-part-own-update (al-runner issue 10340; corpus PR 1980, NoSrcPartOwnUpdate)

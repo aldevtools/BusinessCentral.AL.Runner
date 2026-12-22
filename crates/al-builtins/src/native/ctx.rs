@@ -10,9 +10,35 @@ pub enum ModuleLookup {
     NotInstalled,
     /// An app a manifest names as a dependency, which is not part of the workspace.
     OutsideWorkspace,
-    /// Whether the app is installed depends on an install order nobody pinned (an app with no dependency path to the app
-    /// whose install code runs): why.
-    OrderUnknown(String),
+}
+
+/// What a codeunit id names, for `ErrorInfo.AddAction` (`errorinfo::add_action`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum CodeunitShape {
+    /// No codeunit of the program has this id.
+    Missing,
+    /// A compiled codeunit that declares no `Subtype`, with both an `OnRun` trigger and `TableNo` (`on_run`) or neither.
+    Normal { on_run: bool },
+    /// Any other codeunit, and why it is not `Normal`: it declares a `Subtype` (also `Normal`), it has `OnRun` without
+    /// `TableNo` or `TableNo` without `OnRun`, or it is a dependency shell that was not compiled.
+    Other(&'static str),
+}
+
+/// Whether a codeunit declares a procedure of a name, for `ErrorInfo.AddAction` (`errorinfo::add_action`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ProcedureLookup {
+    /// Not known: no compiled codeunit has this id (a missing id, a dependency shell that was not compiled), or the session
+    /// knows no program.
+    Unknown,
+    /// The compiled codeunit declares a procedure (not a trigger) of that name, in any letter case.
+    Declared,
+    /// The compiled codeunit declares no procedure of that name; `own_app`: it is a codeunit of the app under test.
+    NotDeclared { own_app: bool },
+}
+
+impl CodeunitShape {
+    /// What a session that knows no program answers (the default of `Ctx::codeunit_shape`).
+    pub const UNKNOWN: Self = Self::Other("no program in this session");
 }
 
 /// What builtins need from the running session.
@@ -22,7 +48,7 @@ pub struct HttpOutgoing {
     /// `GET`, `POST`, `PUT`, `DELETE`, `PATCH`, `HEAD` or the request's own method, upper case.
     pub method: String,
     /// The absolute uri in its normal form; for a relative path with no base address (or a request with no uri) the path as
-    /// written, which only a request that no handler sees can carry (http/client/HttpRelativeRequestPath.al).
+    /// written, which only a request that no handler sees can carry (corpus:"LT P168 Http Relative Path").
     pub url: String,
     pub has_secret_uri: bool,
     /// The uri came from joining a path to the client's base address in a form the corpus does not pin (registry entry
@@ -42,13 +68,69 @@ pub struct TableFilterTable {
     pub name: String,
     /// The caption the FieldNotFound error names the table by.
     pub caption: String,
+    /// `caption` is a CaptionML entry the runner serves under the assumption tablefilter-name-forms.
+    pub caption_assumed: bool,
     pub fields: Vec<TableFilterField>,
 }
 
-/// A field of a [`TableFilterTable`].
+/// What the context finds for the table part of a TableFilter text (see [`Ctx::table_filter_table`]).
+pub enum TableFilterLookup {
+    Table(TableFilterTable),
+    /// No table has that name or number.
+    NoTable,
+    /// Main's error text stays: the table found is one the run did not compile (a dependency table nothing reached), or two
+    /// tables have that name or number (not measured).
+    KeepMain,
+}
+
+/// Whether a TableFilter table part is a number in form: an optional sign, then ASCII digits, also more than any integer
+/// holds. The name stages past the exact name do not read such a text (main's result stays for it).
+pub fn table_filter_number_text(text: &str) -> bool {
+    let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
+    !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// How a TableFilter text names a table or field name, compared with Unicode case rules (corpus PR 1890,
+/// format-evaluate/tablefilter-neutral/TableFilterNameResolveR1.al:465 Unicode_TableNames, :512 Unicode_FieldNames, :549
+/// Unicode_TableNames_Deu: `ärger` finds `Ärger A`, `ØRE B` finds `øre B`, `FAẞ`, `faß` and `FASS` find `Faß A`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NameMatch {
+    Equal,
+    Prefix,
+}
+
+/// `text` against `name`: equal or a prefix after case folding (ASCII and the Latin-1 letters by their lowercase, `ß` and `ẞ`
+/// as `ss`), `None` for no match, an empty text, a character outside those the probe measured, or a prefix that ends inside
+/// the `ss` of a `ß` (not measured).
+pub fn table_filter_name_match(name: &str, text: &str) -> Option<NameMatch> {
+    let (name, text) = (folded(name)?, folded(text)?);
+    if text.is_empty() || text.len() > name.len() || name.iter().zip(&text).any(|(a, b)| a.0 != b.0) {
+        return None;
+    }
+    if text.len() == name.len() {
+        return Some(NameMatch::Equal);
+    }
+    name[text.len() - 1].1.then_some(NameMatch::Prefix)
+}
+
+/// The folded characters of `s`, each with whether it ends a character of `s`.
+fn folded(s: &str) -> Option<Vec<(char, bool)>> {
+    let mut out = Vec::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            'ß' | '\u{1E9E}' => out.extend([('s', false), ('s', true)]),
+            c if c.is_ascii() => out.push((c.to_ascii_lowercase(), true)),
+            '\u{C0}'..='\u{FF}' if ch != '×' && ch != '÷' => out.push((ch.to_lowercase().next()?, true)),
+            _ => return None,
+        }
+    }
+    Some(out)
+}
+
 /// A member of an Option or Enum field: (ordinal, name, caption).
 pub type FieldMember = (i32, String, String);
 
+/// A field of a [`TableFilterTable`].
 pub struct TableFilterField {
     pub number: u32,
     pub name: String,
@@ -57,6 +139,17 @@ pub struct TableFilterField {
     /// For a field whose caption is a literal CaptionClass (`caption` is refused): its declared caption (the Caption property,
     /// else the English CaptionML, else its name), which the virtual Field table gives as its "Field Caption".
     pub class_caption: Option<String>,
+    /// The field declares a CaptionClass property (also one whose caption the runner reads, like `'3,<text>'`).
+    pub declares_caption_class: bool,
+    /// The text a declared CaptionClass resolves to, when the runner reads it as a text (`'3,Cls Cap'` gives `Cls Cap`).
+    pub class_text: Option<String>,
+    /// `caption` is served under an assumption (tablefilter-name-forms, for a CaptionML entry and for
+    /// the declared caption of a CaptionClass field); marked when the field is the one found.
+    pub caption_assumed: Option<crate::assumptions::Assumption>,
+    /// Where a name or caption prefix puts the field: (field class, table extension, position). See `table_filter_names`.
+    pub order: (u8, u32, u32),
+    /// `Enabled = false`: found by its number only.
+    pub disabled: bool,
     pub ty: crate::value::RtType,
     /// An Option or Enum field's members as (ordinal, name, caption), or why reading them is refused; `Ok(None)` for other
     /// fields.
@@ -72,6 +165,9 @@ pub struct FieldTarget {
     /// The captions of an Option field that declares an OptionCaption (not OptionCaptionML), as a comma list in member order.
     pub option_captions: Option<String>,
 }
+
+/// The bytes `File.Open` opens and the placeholder mark they open with ([`Ctx::fs_read_to_open`]).
+pub type OpenedFile = (Vec<u8>, Option<std::sync::Arc<str>>);
 
 pub trait Ctx: FormatCtx {
     /// Gives `request` to the running test's `[HttpClientHandler]` and answers the response it filled; raises the
@@ -101,10 +197,24 @@ pub trait Ctx: FormatCtx {
         Ok(None)
     }
 
+    /// Whether the source OptionCaption of a field that table `table` declares is the text a reader sees: the language in
+    /// force is 1033 and the table's app ships no translation file of that language (`conv::option_field_variant`). A
+    /// context without a program answers `false`.
+    fn source_option_captions_in_force(&self, table: i32) -> bool {
+        let _ = table;
+        false
+    }
+
     /// `Error` with a text is about to raise: a context may refuse it where the error is not measured (al-vm, a CaptionClass
     /// run of a page). A context without pages lets it raise.
     fn error_text_raise(&self) -> Result<(), Signal> {
         Ok(())
+    }
+
+    /// The code that raises runs directly in the body of a TryFunction whose result its caller uses (and no `asserterror` body
+    /// is running): that TryFunction catches the error. A context without TryFunctions answers `false`.
+    fn raised_in_own_used_try(&self) -> bool {
+        false
     }
 
     fn last_error(&self) -> AlError;
@@ -117,6 +227,21 @@ pub trait Ctx: FormatCtx {
     /// Whether the run has the newer behaviour of `gate` (ADR-015 3.4); a context with no target has every gate.
     fn gate(&self, _gate: al_version::Gate) -> bool {
         true
+    }
+    /// Whether the run's major is one the assumption entries measured (each supported major); a context with no target
+    /// answers yes, as the VM does.
+    fn supported_major(&self) -> bool {
+        true
+    }
+    /// `al_version::http_probe_1424_measured` for the run's target (`crate::assumptions::measured_in`: a minor that inherits
+    /// the answer marks this read). Without a target nothing is measured.
+    fn http_probe_1424_measured(&self) -> bool {
+        false
+    }
+    /// `media::measured_jpeg_logo` for the run's target: which logo of open corpus PR 1594 `bytes` is, on a major it measured.
+    /// A context other than a session knows none.
+    fn measured_jpeg_logo(&self, _bytes: &[u8]) -> Option<crate::media::MeasuredJpegLogo> {
+        None
     }
     /// Record methods (`Record.Insert`, ...) need the store, triggers and
     /// table metadata: the VM implements them. `method` is the catalog name.
@@ -146,6 +271,39 @@ pub trait Ctx: FormatCtx {
     fn record_setrange_variant(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
         self.record(crate::record_op::RecordOp::SetRange, rec, args)
     }
+    /// `Record.SetRange(Field, FR.Value())` (lowering picks `Record.SetRangeFieldRefValue#1`): the same.
+    fn record_setrange_fieldref_value(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+        self.record(crate::record_op::RecordOp::SetRange, rec, args)
+    }
+    /// `Record.SetRange(Field, V, FR.Value())` (lowering picks `Record.SetRangeVariantFieldRefValue#1`): the same.
+    fn record_setrange_variant_fieldref_value(
+        &mut self,
+        rec: Option<&mut Value>,
+        args: &mut [Value],
+    ) -> Result<Value, Signal> {
+        self.record(crate::record_op::RecordOp::SetRange, rec, args)
+    }
+    /// `Record.SetFilter(Field, Text, V, ...)` with every value written as a Variant (lowering picks
+    /// `Record.SetFilterVariant#1`): the same.
+    fn record_setfilter_variant(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+        self.record(crate::record_op::RecordOp::SetFilter, rec, args)
+    }
+    /// `Record.SetRange(Field, X)` with `X` a Text, Code or Label (lowering picks `Record.SetRangeText#1`): the same.
+    fn record_setrange_text(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+        self.record(crate::record_op::RecordOp::SetRange, rec, args)
+    }
+    /// `Record.SetFilter(Field, Text, X)` with `X` a Text, Code or Label (lowering picks `Record.SetFilterText#1`): the same.
+    fn record_setfilter_text(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+        self.record(crate::record_op::RecordOp::SetFilter, rec, args)
+    }
+    /// `Record.SetFilter(Field, Text, FR.Value())` (lowering picks `Record.SetFilterFieldRefValue#1`): the same.
+    fn record_setfilter_fieldref_value(
+        &mut self,
+        rec: Option<&mut Value>,
+        args: &mut [Value],
+    ) -> Result<Value, Signal> {
+        self.record(crate::record_op::RecordOp::SetFilter, rec, args)
+    }
     /// `TestPage` / `TestField` / `TestAction` methods: the VM's test client
     /// implements them (ADR-012). `method` is `Receiver.Name`.
     fn page(
@@ -160,6 +318,10 @@ pub trait Ctx: FormatCtx {
     /// Set around a `TestField.SetValue` whose argument is written as a Variant (lowering picks
     /// `TestField.SetValueVariant#1`): BC reads a Text inside a Variant differently on an Enum or Option control.
     fn set_value_from_variant(&mut self, _on: bool) {}
+
+    /// Set around a call lowering picked by the written type of its argument (`fieldref_variant_cells::WrittenArg`), `None`
+    /// after it: read by `fieldref_variant_cells::integer_into_date_field` (through al-vm `fieldref_value_into`).
+    fn set_written_arg(&mut self, _w: Option<crate::fieldref_variant_cells::WrittenArg>) {}
 
     /// `Query` variable methods: the VM executes the query (`al-vm/src/queries.rs`).
     /// `method` is the catalog name (`Open`, `SetRange`, ...).
@@ -247,9 +409,18 @@ pub trait Ctx: FormatCtx {
     ) -> Option<Result<Option<crate::value::LibraryValue>, Signal>> {
         None
     }
-    /// `Evaluate` into a TableFilter: the table `table` names (its name in any casing, or its number), with its fields.
-    /// `Some(Ok(None))` where no single table has that name, `None` where the context has no program.
-    fn table_filter_table(&mut self, _table: &str) -> Option<Result<Option<TableFilterTable>, Signal>> {
+    /// [`Ctx::evaluate_record_id`] into a RecordId variable of the routine's `var` section or `var` parameter
+    /// (`System.EvaluateLocalVariable#1`), where a table number may stand in place of the name (corpus PR 1863).
+    fn evaluate_record_id_variable(
+        &mut self,
+        text: &str,
+        number: i64,
+    ) -> Option<Result<Option<crate::value::LibraryValue>, Signal>> {
+        self.evaluate_record_id(text, number)
+    }
+    /// `Evaluate` into a TableFilter: the table `table` names (its name in any casing, a prefix of it, or its number), with its fields.
+    /// `None` where the context has no program.
+    fn table_filter_table(&mut self, _table: &str) -> Option<Result<TableFilterLookup, Signal>> {
         None
     }
     /// The field a `FieldRef` stands on, for `Evaluate` into it: its record buffer, position, declared type and whether the field
@@ -257,10 +428,14 @@ pub trait Ctx: FormatCtx {
     fn evaluate_field_target(&mut self, _v: &Value) -> Option<Result<FieldTarget, Signal>> {
         None
     }
-    /// The declared values of enum object `id` as (ordinal, name), in declaration order with
-    /// extension values after them. `None` when the context has no program.
+    /// The declared values of enum object `id` as (ordinal, name), for a lookup by one of them: their order
+    /// is not the one AL sees ([`Self::enum_member_list`]). `None` when the context has no program.
     fn enum_members(&self, _id: u32) -> Option<Vec<(i32, String)>> {
         None
+    }
+    /// [`Self::enum_members`] in the order AL sees the list in.
+    fn enum_member_list(&self, id: u32) -> Option<Vec<(i32, String)>> {
+        self.enum_members(id)
     }
     /// The captions the values of enum object `id` declare, as (ordinal, caption).
     fn enum_captions(&self, _id: u32) -> Vec<(i32, String)> {
@@ -283,7 +458,7 @@ pub trait Ctx: FormatCtx {
         None
     }
     /// The profile id, the profile's app id and the company of the session user's User Personalization row, which
-    /// `SessionSettings.Init` reads (session-system/W6UserPersonalization.al). `None` where the context has none.
+    /// `SessionSettings.Init` reads (corpus:"W6 User Personalization"). `None` where the context has none.
     fn session_profile(&self) -> Option<(String, [u8; 16], String)> {
         None
     }
@@ -334,11 +509,20 @@ pub trait Ctx: FormatCtx {
             version: None,
             dependencies: Vec::new(),
             synthesized: true,
+            dependencies_assume: None,
         }
     }
     /// The installed app with this id.
     fn module_by_id(&self, _id: &[u8; 16]) -> ModuleLookup {
         ModuleLookup::NotInstalled
+    }
+    /// What codeunit `id` (greater than 0) names in the program.
+    fn codeunit_shape(&self, _id: u32) -> CodeunitShape {
+        CodeunitShape::UNKNOWN
+    }
+    /// Whether codeunit `id` declares a procedure named `name` (see [`ProcedureLookup`]).
+    fn codeunit_procedure(&self, _id: u32, _name: &str) -> ProcedureLookup {
+        ProcedureLookup::Unknown
     }
     /// Whether table `number` (`Database::"Name"`) is declared in the workspace.
     fn workspace_table(&self, _number: i32) -> bool {
@@ -406,6 +590,11 @@ pub trait Ctx: FormatCtx {
     fn collect_error(&mut self, _info: &Value) -> bool {
         false
     }
+    /// How many `[ErrorBehavior(Collect)]` scopes are open, how many errors they hold and how many of those are Internal
+    /// ones, `(open, held, held Internal)`; `(0, 0, 0)` in a context without collecting scopes.
+    fn error_scopes_open_and_held(&self) -> (usize, usize, usize) {
+        (0, 0, 0)
+    }
     /// The session's media objects and media sets (`Media` and `MediaSet` fields).
     fn media_store(&mut self) -> Option<&mut crate::media::MediaStore> {
         None
@@ -422,13 +611,29 @@ pub trait Ctx: FormatCtx {
     fn fs_exists(&mut self, _path: &str) -> Result<bool, Signal> {
         Err(Signal::Unsupported("File: this context has no file system".into()))
     }
-    /// The bytes of the file at `path`, `None` if there is none.
+    /// The bytes of the file at `path` for a read of its content, `None` if there is none.
     fn fs_read(&mut self, _path: &str) -> Result<Option<Vec<u8>>, Signal> {
         Err(Signal::Unsupported("File: this context has no file system".into()))
+    }
+    /// The bytes of the file at `path` for `File.Open`, with the placeholder mark they open with when a read of their content
+    /// is refused, `None` if there is no file.
+    fn fs_read_to_open(&mut self, path: &str) -> Result<Option<OpenedFile>, Signal> {
+        Ok(self.fs_read(path)?.map(|bytes| (bytes, None)))
+    }
+    /// The bytes of the file at `path` for a copy that looks at none of them (`File.Copy`, `File.Rename`), `None` if there is
+    /// none.
+    fn fs_read_to_move(&mut self, path: &str) -> Result<Option<Vec<u8>>, Signal> {
+        self.fs_read(path)
     }
     /// Creates the file at `path` or replaces its content; the host's reason if it cannot.
     fn fs_write(&mut self, _path: &str, _bytes: &[u8]) -> Result<(), String> {
         Err("this context has no file system".into())
+    }
+    /// Writes a byte copy of the file at `from` (read with [`Ctx::fs_read_to_move`]) to `to`, or, with no `from`, bytes no
+    /// file AL code knows holds (a buffer that carried a mark): as [`Ctx::fs_write`], but the bytes are not content AL code
+    /// knows unless `from` held such content.
+    fn fs_write_moved(&mut self, _from: Option<&str>, to: &str, bytes: &[u8]) -> Result<(), String> {
+        self.fs_write(to, bytes)
     }
     /// Deletes the file at `path`; `false` if there was none.
     fn fs_remove(&mut self, _path: &str) -> Result<bool, Signal> {
@@ -450,6 +655,10 @@ pub trait Ctx: FormatCtx {
     }
     /// `File.Create` or `File.Open` opened an AL File on `path` (not a temporary file); it holds the file until `fs_closed`.
     fn fs_opened(&mut self, _path: &str) {}
+    /// `File.Open` opened `buffer`, the AL File's copy of the file at `path`, after `fs_read_to_open` or `fs_placeholder`.
+    fn fs_opened_buffer(&mut self, _path: &str, _buffer: &crate::stream::BlobRef) {}
+    /// `File.Close` of a File opened for writing is about to write `buffer` to its file.
+    fn fs_closing_write(&mut self, _buffer: &crate::stream::BlobRef) {}
     /// `File.Close` closed an AL File that was open on `path` (not a temporary file), after the close wrote what it writes.
     fn fs_closed(&mut self, _path: &str, _handle: &crate::file::FileHandle) {}
     /// Whether `Clear` of a DotNet variable holding the host object `handle` of type `clr_type` changes nothing AL can see, so
@@ -471,6 +680,17 @@ pub trait Ctx: FormatCtx {
     /// Whether `b` is the Blob field of the temporary record a live instance of System Application's "Temp Blob Impl." holds
     /// now, the field that codeunit's CreateInStream or CreateOutStream opened a stream on (al-vm `temp_blob_impl_field`).
     fn held_by_temp_blob_impl(&self, _b: &crate::stream::BlobRef) -> bool {
+        false
+    }
+    /// Whether `b` is the Blob field of a live record of a `TableType = Temporary` table in a local variable of a `[Test]`
+    /// method, the field a CreateInStream or CreateOutStream of that method opened a stream on (al-vm
+    /// `temp_blob_impl_field`).
+    fn held_by_temporary_table_test_local(&self, _b: &crate::stream::BlobRef) -> bool {
+        false
+    }
+    /// `al_version::temporary_table_blob_line_breaks_measured` for the run's target (`crate::assumptions::measured_in`: a
+    /// major that inherits the answer marks this read). Without a target nothing is measured.
+    fn temporary_table_blob_line_breaks_measured(&self) -> bool {
         false
     }
     /// The app name and object name of the AL routine that made the current call.
@@ -506,7 +726,7 @@ pub trait Ctx: FormatCtx {
         Err(Signal::Unsupported("Message: this context has no UI".into()))
     }
     /// `Confirm(question, default)`: the question is NOT substituted
-    /// (corpus ui-handlers/TestConfirmFormatArgs.al).
+    /// (corpus:"Test Confirm Format Args").
     /// `Hyperlink(url)` in a test with a bound `[HyperlinkHandler]`: runs the handler with the URL and answers true. False
     /// when no such handler is bound (the caller then raises `Unhandled UI: Hyperlink <url>`).
     fn ui_hyperlink(&mut self, _url: String) -> Result<bool, Signal> {

@@ -1,5 +1,5 @@
 //! MinOccurs = Zero on the root text element of an Xml port (AL Runner issue 6963; corpus
-//! xmlports/shapes-properties/XpRootMinOccursZero.al on branch al-runtime-rs-staging-r6963).
+//! corpus:"XP Root Min Zero" on branch al-runtime-rs-staging-r6963).
 
 const SRC: &str = r#"
 table 69960 "XR Blob" { fields { field(1; Code; Code[10]) { } field(2; Data; Blob) { } } keys { key(PK; Code) { } } }
@@ -60,7 +60,7 @@ fn import_reads_the_rows_below_an_optional_root() {
     assert_eq!(al_testkit::text(al_testkit::run_in(SRC, "C", "Import")), "A=urn:a,B=,");
 }
 
-/// The ports of XpRootMinOccursZero.al (corpus branch al-runtime-rs-staging-r6963): `schema` inside the port, Encoding UTF-8 for
+/// The ports of corpus:"XP Root Min Zero" (corpus branch al-runtime-rs-staging-r6963): `schema` inside the port, Encoding UTF-8 for
 /// Xml. `Export(Rows)` writes no rows (false) or A 'urn:a' and B '' (true) and gives the lines joined by |; `Import(Data)` gives
 /// the rows the import made.
 fn port(format: &str, schema: &str) -> String {

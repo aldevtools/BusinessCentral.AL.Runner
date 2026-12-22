@@ -1,0 +1,7 @@
+# key	entry
+# The measured denied reads, served on Business Central 27, 28 and 29; every other test keeps main's result.
+STR Cell 06::Denied_User_IsEmpty	ASSUMED system-table-read-narrow-set (corpus PR 1762)
+STR Cell 07::Denied_User_FindFirst	ASSUMED system-table-read-narrow-set (corpus PR 1762)
+STR Cell 08::Denied_ServerInstance_FindFirst	ASSUMED system-table-read-narrow-set (corpus PR 1762)
+STR Cell 09::Denied_TenantWebService_IsEmpty	ASSUMED system-table-read-narrow-set (corpus PR 1762)
+STR Cell 10::Denied_UserPersonalization_FindFirst	ASSUMED system-table-read-narrow-set (corpus PR 1762)

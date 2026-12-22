@@ -5,8 +5,10 @@
 //! calls, values and rows; names use the measured slots. They run under assumption
 //! `part-update-first-row-find-forward`; after the read the test only reads and closes (`PinnedEnd`). Entry:
 //! `part_refresh_find_forward` (by `part_update_host_unchanged` in `parts.rs`).
+//! Other OnFindRecord parts keep the open read's `=><`: the same rows are read, and Base Application's sales
+//! subforms take this path under Microsoft's tests.
 
-use super::pinned_body::{Callees, Names, callees_are, page_is, table_is};
+use super::pinned_body::{Callees, Names, callees_are_or_trace, page_is, table_is};
 use super::pinned_shape::{NextEnd, PartStep, PinnedEnd, PinnedPart, Reads, TestCall};
 use super::*;
 use al_builtins::page_op::PageMethod;
@@ -23,8 +25,11 @@ const REFRESH_PAGES: PinnedPart = PinnedPart {
     part_field_validate_update: true,
     part_expression_controls: false,
     unlinked: false,
+    card_part: false,
+    view_filter: false,
     sibling_parts: false,
     user_filter: false,
+    temporary: false,
 };
 
 /// One exact host-and-part shape measured by the original reporter or corpus PR 1574.
@@ -149,6 +154,9 @@ impl Session {
             close: true,
             ok: false,
             walk: false,
+            part_steps: &[],
+            reopen: false,
+            steps_assumption: None,
         });
         match read {
             RefreshRead::First => {
@@ -235,10 +243,8 @@ impl Session {
         }
         let host_table = self.page_rec(host).borrow().table as usize;
         let part_table = rec.borrow().table as usize;
-        let engine = self.engine();
-        let original = Self::refresh_code_is(&engine, host, c, st, host_table, part_table, &ORIGINAL_CELL);
-        let standalone = Self::refresh_code_is(&engine, host, c, st, host_table, part_table, &STANDALONE_CELL);
-        drop(engine);
+        let original = self.refresh_code_is(host, c, st, host_table, part_table, &ORIGINAL_CELL);
+        let standalone = self.refresh_code_is(host, c, st, host_table, part_table, &STANDALONE_CELL);
         if let (false, false) = (original, standalone) {
             return Ok(None);
         }
@@ -265,15 +271,9 @@ impl Session {
     }
 
     /// One exact body/property cell, with fresh body-call and name bindings.
-    fn refresh_code_is(
-        engine: &Engine,
-        host: &St,
-        c: usize,
-        st: &St,
-        host_table: usize,
-        part_table: usize,
-        cell: &Cell,
-    ) -> bool {
+    fn refresh_code_is(&self, host: &St, c: usize, st: &St, host_table: usize, part_table: usize, cell: &Cell) -> bool {
+        let engine_arc = self.engine();
+        let engine = &*engine_arc;
         let host_object = host.borrow().object as usize;
         let part_object = st.borrow().object as usize;
         let mut callees = Callees::new();
@@ -284,7 +284,7 @@ impl Session {
             && names.bound('P') == Some(engine.program.objects[part_object].name.as_str())
             && table_is(engine, host_table, HEADER_TABLE, &mut callees, &mut names)
             && table_is(engine, part_table, LINE_TABLE, &mut callees, &mut names)
-            && callees_are(engine, &callees, LOG_ADD, &mut names)
+            && callees_are_or_trace(self, &[host_table, part_table], &callees, LOG_ADD, &mut names)
             && no_update_propagation_both
     }
 

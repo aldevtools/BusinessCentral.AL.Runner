@@ -18,7 +18,7 @@
 //! count for `--timings`.
 
 use super::carry_after::After;
-use super::corpus::{observed_detail, refuse_all};
+use super::corpus::observed_detail;
 use super::not_run_link::not_run_link;
 use super::*;
 
@@ -48,9 +48,6 @@ pub(super) struct ChainWalk<'a> {
     pub limit: Option<std::time::Duration>,
     /// The run's test threads and their memory (`memory.rs`): the walk's own run counts as a running codeunit.
     pub pool: &'a super::memory::Pool,
-    /// ADR-058 amendment 1, decision 2 (`RunOptions::single_fresh_check`): a member that read a carried
-    /// SingleInstance value runs once more with fresh single instances, from the same database start.
-    pub fresh_check: bool,
     /// ADR-070 step 2: this is the walk of one BC session of the sequential strict run (`strict_walk.rs`); see the head of
     /// the file. The caller runs it on a thread of its own that already counts as a running codeunit.
     pub sequential: bool,
@@ -143,14 +140,13 @@ impl ChainWalk<'_> {
         // Per suite, in id order: the codeunit id and what it left, with the tables of every one before it.
         let mut carried: Vec<Carry> = Vec::new();
         // The sequential walk keeps the SingleInstance state from member to member of a BC session (suite and hub leg),
-        // as BC's one test-runner session does (P7: `TestCuP7BReader.al:24-37`); `run.rs` `LANE_SINGLES` moves it. The
+        // as BC's one test-runner session does (P7: `corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft`); `run.rs` `LANE_SINGLES` moves it. The
         // default walk starts each member with fresh single instances.
         let keep = self.sequential;
         let mut singles = KeptSingles::default();
-        // Sequential: what the members that stopped (a test refused while it ran, a time-limit stop, a codeunit not run as
-        // a whole) and the ones flagged after them could have changed: a later member that can read it is flagged
-        // (`strict_taint.rs`).
-        let mut taint = super::strict_taint::Taint::default();
+        // Sequential: the first member that stopped the session (a test refused while it ran, a time-limit stop, a codeunit
+        // not run as a whole); every later member is flagged (ADR-083, `strict_walk::Stopped`).
+        let mut taint = super::strict_walk::Stopped::default();
         let mut hub_left = super::strict_walk::HubLeft::default();
         super::run::CARRIED.with(|c| c.borrow_mut().take());
         if keep {
@@ -171,6 +167,18 @@ impl ChainWalk<'_> {
                 Link::Refused(oi, _) => Some(*oi),
                 _ => None,
             };
+            // Whether this link is a hub writer of the shape measured, as `strict_walk.rs` `groups` counts the writers: one
+            // that leaves nothing or a discovery pass is no writer, a refused one is not measured.
+            let disabled_writer = match &link {
+                Link::Run(k) => {
+                    super::carry_after::writer_disabled(&units[*k]) || super::strict_walk::leaves_nothing(&units[*k])
+                }
+                Link::Discovery(_) => true,
+                Link::Refused(..) => false,
+            };
+            // A run link that ran to a result and read nothing a link before it left unknown (`After::refusal`): what it
+            // wrote is known (`Carried::unknown`).
+            let mut known_run = false;
             let mut left = match link {
                 Link::Run(k) => {
                     let start = match before {
@@ -190,13 +198,20 @@ impl ChainWalk<'_> {
                     // a thread. The walk's thread never ends for memory.
                     let running = (!self.sequential).then(|| self.pool.enter());
                     let held = self.sequential && super::strict_walk::singles_held();
+                    super::not_run_link::STOPPED.with(|s| *s.borrow_mut() = Some(None));
                     let mut r = run_unit(engine, lowered, start, &u, trace, self.limit);
                     drop(running);
                     let mut left = super::run::CARRIED.with(|c| c.borrow_mut().take());
+                    let stopped = super::not_run_link::STOPPED.with(|s| s.borrow_mut().take()).flatten();
                     let plain = self.sequential && super::strict_walk::leaves_nothing(&units[k]);
                     if self.sequential {
                         let dropped = held && !super::strict_walk::singles_held();
-                        super::strict_walk::after_run(&mut taint, engine, lowered, &units[k], &mut r, dropped);
+                        super::strict_walk::after_run(
+                            &mut taint,
+                            &lowered.program.objects[units[k].oi].name,
+                            &mut r,
+                            dropped,
+                        );
                         // A codeunit whose tests roll back and whose OnRun cannot write leaves nothing in the database even
                         // when it was not run: the later codeunits are flagged when they can read what it changed, not refused.
                         if plain && left.is_none() {
@@ -209,7 +224,9 @@ impl ChainWalk<'_> {
                         Vec::new()
                     };
                     if !reads.is_empty() {
-                        self.suspect(k, &reads, start, before.map(|(_, _, _, c)| c), &r, report);
+                        // ADR-058 amendment 1: noted for the stability report and `--timings`.
+                        let c = super::single_fresh::carried_codeunit(self.lowered, self.units, k, true, &reads);
+                        report.carried.push(c);
                     }
                     report.members.push(super::ChainEntry {
                         id,
@@ -233,10 +250,19 @@ impl ChainWalk<'_> {
                         // (`strict_walk.rs` `groups`) is refused when it read what those writers left.
                         let unpinned = (self.unpinned.and_then(|u| u.get(&id)))
                             .and_then(|w| hub_left.refusal(w, lowered, units[k].oi, &r));
-                        let why = after.refusal(&r).cloned().or(unpinned);
-                        if let (Some(why), Ok(done)) = (why, &mut r.result) {
-                            refuse_all(&mut done.0, &why);
+                        let refused = super::carry_after::Refused::with_whole(
+                            after.refused(&r),
+                            after.login_only(&r).or(unpinned.as_ref()),
+                        );
+                        known_run = r.result.is_ok() && refused.is_none();
+                        if let (Some(refused), Ok(done)) = (&refused, &mut r.result) {
+                            refused.apply(&mut done.0);
                         }
+                        // A run refused in part still ran its other tests from the carry.
+                        after.mark(&mut r);
+                    }
+                    if !self.sequential {
+                        r.note_carry(carried.iter().rposition(|c| c.0 == si), Some(carried.len()));
                     }
                     slots(k, r);
                     left.unwrap_or_else(|| {
@@ -246,6 +272,7 @@ impl ChainWalk<'_> {
                             units[k].oi,
                             units[k].isolation != TestIsolation::Disabled,
                             "it was not run as a whole".into(),
+                            stopped.as_ref(),
                         )
                     })
                 }
@@ -253,8 +280,7 @@ impl ChainWalk<'_> {
                 Link::Refused(oi, why) => {
                     if self.sequential {
                         // `KeptSingles::enter(None)` dropped the single instances the session held (review finding 1).
-                        taint.add(&super::strict_taint::unit_facts(engine, lowered, oi), true);
-                        taint.singles_lost();
+                        taint.note(&lowered.program.objects[oi].name, &why);
                     }
                     report.members.push(super::ChainEntry {
                         id,
@@ -263,7 +289,7 @@ impl ChainWalk<'_> {
                         took: std::time::Duration::ZERO,
                         left: true,
                     });
-                    not_run_link(engine, lowered, oi, false, why)
+                    not_run_link(engine, lowered, oi, false, why, None)
                 }
             };
             if let (Some(oi), Some(_)) = (hub_oi, self.unpinned) {
@@ -276,14 +302,9 @@ impl ChainWalk<'_> {
                 left.baseline = self.baseline.cloned();
             }
             if let Some((_, _, _, b)) = before {
-                left.tables.extend(b.tables.iter().copied());
-                left.unfinished = left.unfinished.or_else(|| b.unfinished.clone());
-                left.storage_why = left.storage_why.or_else(|| b.storage_why.clone());
-                left.everything |= b.everything;
-                if left.baseline.is_none() {
-                    left.baseline = b.baseline.clone();
-                }
+                super::carry_after::follow(&mut left, b, known_run);
             }
+            left.hub_disabled = disabled_writer && before.is_none_or(|(_, _, _, b)| b.hub_disabled);
             carried.push((si, id, leg, left));
             // The sequential walk needs only the last: each carries the tables and flags of the ones before it.
             if self.sequential && carried.len() > 1 {
@@ -302,12 +323,12 @@ impl ChainWalk<'_> {
         &self,
         si: usize,
         p: &super::discovery::Pass,
-        taint: &mut super::strict_taint::Taint,
+        taint: &mut super::strict_walk::Stopped,
         report: &mut super::ChainReport,
     ) -> super::run::Carried {
         let mut u = self.units[p.unit].clone();
         u.discovery = Some(p.objects.clone());
-        u.run_only = Some(Arc::new(BTreeSet::new()));
+        u.run_only = super::RunOnly::nothing();
         u.leak = None;
         u.carry = None;
         let running = (!self.sequential).then(|| self.pool.enter());
@@ -335,32 +356,11 @@ impl ChainWalk<'_> {
         match (left, &r.result) {
             (Some(left), Ok(_)) => left,
             (_, Err(panic)) => {
-                taint.singles_lost();
+                taint.note("BcContainerHelper discovery pass", panic);
                 super::discovery::not_known(panic)
             }
             (None, Ok(_)) => super::discovery::not_known("it was refused before it ran"),
         }
-    }
-
-    /// Member `k` read carried SingleInstance values (`reads`): noted in `report.carried`, and under `fresh_check` run
-    /// once more from `start` with fresh single instances (ADR-058 amendment 1, decision 2; the run hands nothing on).
-    fn suspect(
-        &self,
-        k: usize,
-        reads: &[(al_vm::single_track::GlobalKey, usize)],
-        start: Option<&al_vm::Baseline>,
-        before: Option<&super::run::Carried>,
-        r: &UnitResult,
-        report: &mut super::ChainReport,
-    ) {
-        let mut c = super::single_fresh::carried_codeunit(self.lowered, self.units, k, true, reads);
-        if self.fresh_check && r.result.is_ok() {
-            let mut u = self.units[k].clone();
-            u.leak = super::carry_after::leak(before);
-            let fresh = super::single_fresh::rerun_fresh(self.engine, self.lowered, start, &u, self.limit, self.pool);
-            c.fresh = Some(super::single_fresh::outcomes_of(&fresh));
-        }
-        report.carried.push(c);
     }
 }
 

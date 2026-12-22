@@ -1,31 +1,31 @@
 //! The platform's close of a modal page a ModalPageHandler returned from without closing it, when the save of the edited row
 //! raises an AL error (al-runner issue 7400).
 //!
-//! Pinned by pages/close-errors/CemModalHandlerTests.al (BC 27.5, 28.5, 29.0): on a Card and a List with no parts, run by a
+//! Pinned by corpus:"CEM Modal Handler Tests" (BC 27.5, 28.5, 29.0): on a Card and a List with no parts, run by a
 //! static `Page.RunModal` or a Page variable's `RunModal`, whose handler edited an existing row and returned, the save at close
-//! raises the error of the page's OnModifyRecord (:900 CardStaticRunModal_HandlerEditReturns_PageModifyRecordError, :1743
-//! ListStaticRunModal_HandlerEditReturns_PageModifyRecordError, :983 and :1829 _HandlerTableRefusesReturns_PageModifyRecordError)
-//! or of the table's OnModify (:250 CardStaticRunModal_HandlerTableRefusesReturns_NoError, :1295 the List, and the
+//! raises the error of the page's OnModifyRecord (corpus:"CEM Modal Handler Tests"/CardStaticRunModal_HandlerEditReturns_PageModifyRecordError, corpus:"CEM Modal Handler Tests"/ListStaticRunModal_HandlerEditReturns_PageModifyRecordError
+//! ListStaticRunModal_HandlerEditReturns_PageModifyRecordError, corpus:"CEM Modal Handler Tests"/CardStaticRunModal_HandlerTableRefusesReturns_PageModifyRecordError, corpus:"CEM Modal Handler Tests"/ListStaticRunModal_HandlerTableRefusesReturns_PageModifyRecordError _HandlerTableRefusesReturns_PageModifyRecordError)
+//! or of the table's OnModify (corpus:"CEM Modal Handler Tests"/CardStaticRunModal_HandlerTableRefusesReturns_NoError, corpus:"CEM Modal Handler Tests"/ListStaticRunModal_HandlerTableRefusesReturns_NoError the List, and the
 //! CardVariableRunModal and ListVariableRunModal cells of the same name): RunModal fails with the error's own text and the code
 //! TestWrapped; OnQueryClosePage and OnClosePage do not run.
 //!
-//! Pinned by pages/close-errors/ModalCloseSaveErrorShapes.al (BC 27.5, 28.5, 29.0) on pages without OnQueryClosePage: on a List
+//! Pinned by corpus:"MCS Modal Close Save Tests" (BC 27.5, 28.5, 29.0) on pages without OnQueryClosePage: on a List
 //! and a Card run by a static `Page.RunModal(Id, Rec)` whose return value is used (on a List also called as a statement), a TestField error raised in the page's
 //! OnModifyRecord (by a codeunit it runs, the al-runner issue 7400 report, or by the page's own code) keeps its text and the code
-//! TestField, and the save runs once more first (:250, :271, :314, :336, `log` twice). A TestField error raised in a table trigger
+//! TestField, and the save runs once more first (corpus:"MCS Modal Close Save Tests"/List_CodeunitTestField_HandlerEditReturns, corpus:"MCS Modal Close Save Tests"/List_TestField_HandlerEditReturns, corpus:"MCS Modal Close Save Tests"/List_CodeunitTestField_LastErrorCode, corpus:"MCS Modal Close Save Tests"/Card_CodeunitTestField_HandlerEditReturns, `log` twice). A TestField error raised in a table trigger
 //! (the table's OnModify at the save, or reached by `Modify(true)` in OnModifyRecord), after a Page variable's RunModal or on a
 //! page with OnQueryClosePage is not measured and refused, and so is every error after a static `Page.RunModal(Id)` without a record (every pinned static call passes one). An Error()
-//! gets the code TestWrapped (:292, :356), also on a Worksheet (:376) and on a List run by a Page variable in LookupMode (:419),
+//! gets the code TestWrapped (corpus:"MCS Modal Close Save Tests"/List_Error_HandlerEditReturns, corpus:"MCS Modal Close Save Tests"/Card_Error_HandlerEditReturns), also on a Worksheet (corpus:"MCS Modal Close Save Tests"/Worksheet_Error_HandlerEditReturns) and on a List run by a Page variable in LookupMode (corpus:"MCS Modal Close Save Tests"/ListVariableLookupMode_Error_HandlerEditReturns),
 //! where only Error() is measured.
-//! A new row's insert at close (:398 measures one, but the runtime inserts the row at SetValue and no corpus case shows when a
-//! List without DelayedInsert inserts it in a TestPage), a Document or any page with parts (pages/close-errors/CemDocumentTests.al
+//! A new row's insert at close (corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerEditReturns_QueryCloseError measures one, but the runtime inserts the row at SetValue and no corpus case shows when a
+//! List without DelayedInsert inserts it in a TestPage), a Document or any page with parts (corpus:"CEM Document Tests"
 //! pins another error there), another error code and every other page type keep the refusal.
 //!
 //! The platform's close of a modal page a ModalPageHandler returned from without closing, when the
-//! save of the edited row raises (al-runner issue 7400; pages/close-errors/CemModalHandlerTests.al):
+//! save of the edited row raises (al-runner issue 7400; corpus:"CEM Modal Handler Tests"):
 //! on a Card or a List without parts saving an existing row RunModal fails with the error's text and
 //! the code TestWrapped, a TestField error keeps its code after a second save
-//! (ModalCloseSaveErrorShapes.al); a Worksheet and a LookupMode Page variable for Error() only; the
+//! (corpus:"MCS Modal Close Save Tests"); a Worksheet and a LookupMode Page variable for Error() only; the
 //! TestField only when the page's own code or a codeunit raised it (`Session::error_raised_in`), not
 //! a table trigger; a static `Page.RunModal` counts only with a record
 //! (`PageState::static_run_record`); other shapes are refused. Entry points: `close_modal_left_open`
@@ -52,8 +52,8 @@ impl Session {
             .filter(|(o, _)| *o == object)
             .map(|(_, name)| name);
         let saved = std::mem::take(&mut self.pages.close_save_error);
-        // The TestField is pinned raised by the page's own code or by a codeunit it calls (ModalCloseSaveErrorShapes.al:34 the
-        // TableNo codeunit's OnRun, :74 a codeunit procedure); one raised in a table trigger the save reaches is not.
+        // The TestField is pinned raised by the page's own code or by a codeunit it calls (corpus:"MCS Entry Edit"/OnRun the
+        // TableNo codeunit's OnRun, corpus:"MCS Cfg"/ModRec a codeunit procedure); one raised in a table trigger the save reaches is not.
         let raised_in = self.pages.close_save_raised_in.take();
         let raised_in_page_or_codeunit = raised_in
             .is_some_and(|o| o == object as usize || self.engine.program.objects[o].kind == al_ir::ObjKind::Codeunit);
@@ -87,7 +87,7 @@ impl Session {
             && raised_in_page_or_codeunit
             && !self.query_close_code(st)
         {
-            // The save runs once more and raises the TestField error again (ModalCloseSaveErrorShapes.al:250 `log` M-list NEW twice).
+            // The save runs once more and raises the TestField error again (corpus:"MCS Modal Close Save Tests"/List_CodeunitTestField_HandlerEditReturns `log` M-list NEW twice).
             match self.save_row(st) {
                 Err(Signal::Error(again)) if again.code == "TestField" => wrapped = (*again).clone(),
                 Err(Signal::Error(_)) | Ok(_) => {
@@ -115,7 +115,7 @@ impl Session {
     /// The shape whose save error is pinned, and the error codes pinned on it: a modal Card, List or Worksheet with no parts,
     /// holding an edited row that exists (no new row, no pending insert). A Card or List in lookup mode as a static
     /// `Page.RunModal(Id, Rec)` puts it there, and a List that call opened as a statement: Dialog and TestField (the TestField only from OnModifyRecord without
-    /// OnQueryClosePage, `close_modal_left_open`). A Card or List not in lookup mode (CemModalHandlerTests.al CardVariableRunModal,
+    /// OnQueryClosePage, `close_modal_left_open`). A Card or List not in lookup mode (corpus:"CEM Modal Handler Tests" CardVariableRunModal,
     /// ListVariableRunModal cells), a Worksheet in lookup mode as a static `Page.RunModal(Id, Rec)` puts it there, and a List in
     /// lookup mode by `LookupMode(true)` on its Page variable: Dialog.
     fn modal_close_save_pinned(&self, st: &St) -> Option<PinnedCodes> {
@@ -134,8 +134,8 @@ impl Session {
             return None;
         }
         let page_type = self.engine.object_facts[s.object as usize].page_type.clone();
-        // How the page was run. Every pinned static `Page.RunModal` passes a record (ModalCloseSaveErrorShapes.al:258, :321,
-        // :343, :384; CemModalHandlerTests.al: all 66 calls are `Page.RunModal(Id, Row)`); one without a record is no pinned
+        // How the page was run. Every pinned static `Page.RunModal` passes a record (corpus:"MCS Modal Close Save Tests"/List_CodeunitTestField_HandlerEditReturns, corpus:"MCS Modal Close Save Tests"/List_CodeunitTestField_LastErrorCode,
+        // corpus:"MCS Modal Close Save Tests"/Card_CodeunitTestField_HandlerEditReturns, corpus:"MCS Modal Close Save Tests"/Worksheet_Error_HandlerEditReturns; corpus:"CEM Modal Handler Tests": all 66 calls are `Page.RunModal(Id, Row)`); one without a record is no pinned
         // shape and keeps the refusal.
         let run = match (s.modal_run, s.static_run_record, s.lookup.then_some(s.lookup_kind)) {
             (ModalRun::Static, true, Some(LookupKind::StaticRunModal)) => Run::StaticRecordUsed,
@@ -149,10 +149,10 @@ impl Session {
             (al_ir::PageType::Card | al_ir::PageType::List, Run::StaticRecordUsed) => {
                 Some(PinnedCodes::DialogAndTestField)
             }
-            // ModalCloseSaveErrorShapes.al:314 List_CodeunitTestField_LastErrorCode: `asserterror Page.RunModal(Id, Rec)`.
+            // corpus:"MCS Modal Close Save Tests"/List_CodeunitTestField_LastErrorCode: `asserterror Page.RunModal(Id, Rec)`.
             (al_ir::PageType::List, Run::StaticRecordStatement) => Some(PinnedCodes::DialogAndTestField),
-            // CemModalHandlerTests.al:900, :1743 (`Page.RunModal(Id, Row)` as a statement) and the CardVariableRunModal and
-            // ListVariableRunModal cells; ModalCloseSaveErrorShapes.al:376 the Worksheet, :419 the List in LookupMode.
+            // corpus:"CEM Modal Handler Tests"/CardStaticRunModal_HandlerEditReturns_PageModifyRecordError, corpus:"CEM Modal Handler Tests"/ListStaticRunModal_HandlerEditReturns_PageModifyRecordError (`Page.RunModal(Id, Row)` as a statement) and the CardVariableRunModal and
+            // ListVariableRunModal cells; corpus:"MCS Modal Close Save Tests"/Worksheet_Error_HandlerEditReturns the Worksheet, corpus:"MCS Modal Close Save Tests"/ListVariableLookupMode_Error_HandlerEditReturns the List in LookupMode.
             (al_ir::PageType::Card, Run::StaticRecordStatement)
             | (al_ir::PageType::Card | al_ir::PageType::List, Run::NoLookup)
             | (al_ir::PageType::Worksheet, Run::StaticRecordUsed)

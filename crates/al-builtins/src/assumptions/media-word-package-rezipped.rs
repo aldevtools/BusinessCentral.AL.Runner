@@ -5,7 +5,7 @@ MediaWordPackageRezipped => {
     probe: "Corpus PR 1469 (merged), streams/media/MediaDocxRezip.al:820 Docx_MediaImportFile_DotxExtension, :856 _DocmExtension, :995 Docx_MediaSetImportFile_Stored (each the package of :46-57 into a new row); its parts :383-384; facts header :10-14.",
     awaiting: Awaiting {
         issues: &[8519],
-        files: &["tests/al-language-onprem/streams/media/MediaDocxRezip.al"],
+        cases: &[r#"corpus-pr1469:"LT S Media Docx Rezip""#],
         since: "2026-11-20",
     },
 }

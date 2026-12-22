@@ -3,7 +3,11 @@
 //! ran would go on: the data ([`crate::Baseline`]) and [`InstallLeft`] are carried, and every other field of [`Session`]
 //! must still hold what a new session holds ([`Session::install_left`] checks each, by name).
 //!
-//! , `install_left/clients.rs` (~260): What install code that ran in a session of its own left (al-
+//! The fields a later read sees besides the `refuse` class are one table, `install_left/reads.rs`: per field whether it
+//! holds a new session's value and what stopped Company Triggers of a partner app's install session must leave of it
+//! (`stop_left.rs`); `install_left/clients.rs` makes the rows of the UI and event state.
+//!
+//! `install_left/clients.rs` (~260): What install code that ran in a session of its own left (al-
 //! testrun `install_once.rs`): `Session::install_left` names every `Session` field (carried in
 //! `Baseline` or `InstallLeft`, checked against a new session's value, or not written by install code
 //! with the reason) and returns `None` when one differs; the sub-states answer `as_new` in their
@@ -14,6 +18,9 @@
 use crate::Session;
 
 pub(crate) mod clients;
+pub(crate) mod reads;
+
+use crate::login_image::fields::Canon;
 
 /// The state besides the data that a session starting from the install code's session takes over
 /// ([`Session::install_left`], [`Session::restore_install_left`]).
@@ -21,6 +28,10 @@ pub(crate) mod clients;
 pub struct InstallLeft {
     /// GlobalLanguage and WorkDate.
     carried: crate::CarriedState,
+    /// The last error install code caught (`GetLastErrorText`, the error codeunits read it in a test's first call) and the
+    /// object that raised it (`Session::error_raised_in`, which a failed save of a page close reads): AL code reads both.
+    last_error: al_builtins::native::AlError,
+    error_raised_in: Option<usize>,
     /// How far the install code moved the session's clock (`Sleep`, clock readings, stamps: `waited_ms`), and how many
     /// stamp draws it made (`clock_draws`).
     clock_ms: i64,
@@ -47,32 +58,42 @@ pub struct InstallLeft {
 
 impl Session {
     /// What the install code left besides its data, when every other field of the session holds what a new session
-    /// holds; `None` otherwise (the caller then runs the install code in each test codeunit's own session). Called after
-    /// the install code ran and before [`Session::capture_baseline`], which commits and clears what it captures.
+    /// holds; otherwise the first term that does not, by its field name (the caller then runs the install code in each
+    /// test codeunit's own session, and its `--timings` line names the term). Called after the install code ran and
+    /// before [`Session::capture_baseline`], which commits and clears what it captures.
     ///
     /// Every field is named: a new field of `Session` does not compile here until it is decided. Each is one of
     /// - carried: in the `Baseline` the caller captures, or in [`InstallLeft`] (the comment says which);
     /// - not written by install code, or the same in every session of the run (the comment gives the reason);
     /// - checked, a field without a comment: [`Session::at_rest_why`] (what runs now, the `rest` class of the session field
-    ///   table, `session_fields.rs`) or [`Session::holds_as_new`] (what a test reads, and the owners' sub-states) require a
-    ///   new session's value.
-    pub fn install_left(&self) -> Option<InstallLeft> {
+    ///   table, `session_fields.rs`) or [`Session::not_as_new_why`] (what a test reads, and the owners' sub-states)
+    ///   require a new session's value.
+    ///
+    /// The terms, in the order they are tried: [`Session::at_rest_why`], [`Session::not_as_new_why`], then `sql` (`SqlCounters::left_inactive`).
+    pub fn install_left(&self) -> Result<InstallLeft, &'static str> {
         let Session {
             // Same engine: the caller keys what it keeps by `Engine::uid`.
             engine: _,
+            // Carried in InstallLeft.
             last_error: _,
             // Counts read only as a difference around one call (pages/modal_handler_error.rs).
             caught_errors: _,
             depth: _,
             // Spare allocations, no AL value.
             spare_vecs: _,
+            xrec_operation: _,
             xp_pass_views: _,
             frames: _,
+            runner_steps: _,
             next_interface_call: _,
+            next_call: _,
             xp_unlinked_passes: _,
             xp_link_hidden: _,
             call_stack: _,
+            // Carried in InstallLeft, with `last_error`.
             error_raised_in: _,
+            // Only read by a routine the runner stops, which notes it at its start (`faultsite.rs`).
+            raised_before: _,
             runner_frames: _,
             // Diagnostics of the run (`--explain`), set from the caller before any code runs.
             fault_trace: _,
@@ -84,12 +105,15 @@ impl Session {
             isolated_set_in_test: _,
             // Carried in InstallLeft.
             isolated_written_in_codeunit: _,
-            // Checked (`holds_as_new`): nothing is noted before a test codeunit's first test (`begin_codeunit_row_locks`).
+            // Checked (`not_as_new_why`): nothing is noted before a test codeunit's first test
+            // (`begin_codeunit_row_locks`).
             row_locks: _,
             unmeasured: _,
             tasks: _,
             install_scope: _,
             company_build: _,
+            opening_company: _,
+            company_open_assumed: _,
             // Set from the run's session flags before any code runs, the same in every session of the run.
             no_client: _,
             background_session: _,
@@ -97,6 +121,10 @@ impl Session {
             install_without_client: _,
             // Carried: `Baseline::company_built`.
             company_built: _,
+            // Carried: `Baseline::held_logins`.
+            held_logins: _,
+            // Carried: `Baseline::codeunit_left`.
+            codeunit_left: _,
             demo_written: _,
             gl_setup_written: _,
             setup_caption_read_early: _,
@@ -108,6 +136,8 @@ impl Session {
             sequences_changed: _,
             // Counts and insert stamps al-testrun compares within one test only (`sequence_start.rs`).
             access_notes: _,
+            // Begun by al-testrun when a test codeunit begins (`sequence_tx.rs`).
+            sequence_tx: _,
             // Set by the caller after the install code, from the run's order (al-testrun `order_hint.rs`).
             numbers_unmeasured: _,
             singletons: _,
@@ -144,7 +174,7 @@ impl Session {
             // Carried: the Baseline.
             next_row_version: _,
             // Counts read only as a difference around one call (pages.rs, pages/empty_part_rec.rs).
-            deletes: _,
+            writes: _,
             rollbacks: _,
             install_row_version: _,
             // Made from the engine's test data, the same in every session of the run.
@@ -158,9 +188,20 @@ impl Session {
             validate_events: _,
             validate_site: _,
             validate_sites: _,
+            write_trigger_runs: _,
             plain_proc_xrec: _,
+            ext_xrec_triggers: _,
+            ext_before_watch: _,
+            insert_delete_calls: _,
+            write_calls: _,
+            running_ops: _,
+            statement_table_triggers: _,
+            modify_all_pk_xrec: _,
+            row_code_unmeasured: _,
             shared_proc_xrec: _,
             iface_frames: _,
+            run_callers: _,
+            walk_test_locals: _,
             cx: _,
             // Carried: `Baseline::install_rows` (the session has no baseline, so it is empty).
             baseline_rows: _,
@@ -176,6 +217,7 @@ impl Session {
             in_test_codeunit: _,
             isolation_from_hub: _,
             hub_disabled: _,
+            blob_saves: _,
             iso_min: _,
             runner_permission_step: _,
             runner_host: _,
@@ -192,6 +234,7 @@ impl Session {
             permission_from_recordref: _,
             record_calls: _,
             setfilter_from_al: _,
+            setfilter_from_fieldref: _,
             permission_autocalc: _,
             permission_page_calc: _,
             find_first_read: _,
@@ -205,6 +248,7 @@ impl Session {
             test_object: _,
             http_policy: _,
             scratch_messages: _,
+            test_local_blob_fields: _,
             tdd_reached: _,
             global_group1: _,
             // Set by the caller after the install code (al-testrun run.rs: capture, debugger).
@@ -219,9 +263,15 @@ impl Session {
             // (stale_buffer_origin.rs:55, assigned_audit.rs:327), a blob (blob_transfer.rs:977), a query (query_reopen.rs:43),
             // a page run (pages/page_run_close.rs:631), the SQL counters (sqlcount.rs:886, reset by `left_inactive`).
             commits: _,
-            // Checked (`holds_as_new`).
+            // Says only whether a live record of the session may carry a Blob-source mark. The codeunit's session starts
+            // from what install code left with none of its records: `InstallLeft` and the Baseline carry rows and values,
+            // and the test session does not see the install run's SingleInstance state (al-testrun `install.rs`). So the
+            // new session's `Sources::default()` is exact after any install code (issue 9227).
             blob_sources: _,
+            // Checked (`not_as_new_why`).
             error_scopes: _,
+            // Checked too (the `refuse` class, `session_fields.rs`).
+            appended_key_marked: _,
             // Caches of what the program defines: the same values in every session.
             initial_cache: _,
             adhoc_tables: _,
@@ -230,6 +280,8 @@ impl Session {
             bulk_modify: _,
             variant_refs: _,
             set_value_from_variant: _,
+            written_arg: _,
+            lone_assert: _,
             host_new_running: _,
             part_open_running: _,
             host_move_running: _,
@@ -249,13 +301,13 @@ impl Session {
             company_unknown: _,
             full_copies: _,
             restamped_rows: _,
-            run_trigger_unknown: _,
+            copy_company: _,
             package_load: _,
             // Carried in InstallLeft.
             waited_ms: _,
             // Read by the caller (`Session::resource_reads`).
             resource_reads: _,
-            // Checked (`holds_as_new`).
+            // Checked (`not_as_new_why`).
             sleep_budget: _,
             slept_in_test: _,
             encrypted: _,
@@ -272,6 +324,7 @@ impl Session {
             work_date: _,
             global_language: _,
             caption_translations: _,
+            full_get_rows: _,
             ui_caption_translated: _,
             get_load: _,
             sysid_load: _,
@@ -279,6 +332,7 @@ impl Session {
             find_through_recordref: _,
             through_recordref: _,
             relation_field_no_refs: _,
+            relation_field_no_stored: _,
             tx: _,
             ui_state: _,
             pages: _,
@@ -286,93 +340,63 @@ impl Session {
             coverage: _,
             report: _,
         } = self;
-        // The object that raised the last error is a `plain` field of the table (it goes with `last_error`); install code
-        // may not leave one.
-        if !(self.at_rest_why().is_none() && self.error_raised_in.is_none() && self.holds_as_new()) {
-            return None;
+        if let Some(why) = (self.at_rest_why()).or_else(|| self.not_as_new_why()) {
+            return Err(why);
         }
-        Some(InstallLeft {
+        Ok(InstallLeft {
             carried: crate::CarriedState {
                 language: self.global_language(),
                 work_date: self.work_date,
             },
+            last_error: self.last_error.clone(),
+            error_raised_in: self.error_raised_in,
             clock_ms: self.waited_ms,
             clock_draws: self.clock_draws,
             isolated_written: self.isolated_written_in_codeunit.clone(),
             last_commit_wrote: self.tx.last_commit_wrote,
             transaction_type: self.tx.transaction_type,
             type_origin: self.tx.type_origin,
-            sql: self.sql.left_inactive()?,
+            sql: self.sql.left_inactive().ok_or("sql")?,
             caption_context_revision: self.events.caption_context_revision,
             subscriber_calls: self.events.event_stats.calls.borrow().clone(),
         })
     }
 
-    /// The fields a test reads, and the owners' sub-states, hold what a new session holds: the `refuse` predicates of the
-    /// session field table (`session_fields.rs`, [`Session::install_refused_field`]), and the fields the table holds by
-    /// value or by hand but install code may not leave changed.
-    fn holds_as_new(&self) -> bool {
-        let fresh_guid_key = al_host::seed::fixed_guid_key(self.host.guid_seed.unwrap_or(self.host.random_seed));
-        // State a test reads that a new session holds, by the reviewer's table of PR 8153 and the field list above.
-        self.install_refused_field().is_none()
-            && self.last_error == al_builtins::native::AlError::default()
-            && self.isolated_committed == self.isolated_storage
-            && self.demo_written.is_empty()
-            && !self.gl_setup_written
-            && !self.setup_caption_read_early
-            && self.table_connections.is_empty()
-            && self.default_table_connection.is_empty()
-            && self.sequences_changed.is_empty()
-            && self.singletons.is_empty()
-            && self.guid_key == fresh_guid_key
-            && self.unseeded_base == self.host.random_seed
-            && !self.randomized_with_seed
-            && self.random_draws == 0
-            && !self.reseeded_in_test
-            && self.inherited_draws == 0
-            && !self.run_seeded_in_test
-            && self.carried_draws == 0
-            && self.unseeded_randomizes == 0
-            && self.install_row_version == self.restored_row_version
-            && self.baseline_origin.is_none()
-            && !self.in_test_codeunit
-            && !self.isolation_from_hub
-            && !self.hub_disabled
-            && self.test_object.is_none()
-            && self.http_policy.is_none()
-            && self.tdd_reached.is_empty()
-            && self.media.objects.borrow().is_empty()
-            && self.media.sets.borrow().is_empty()
-            && self.media.removed.borrow().is_empty()
-            && self.media.outside_tenant.borrow().is_empty()
-            && self.media_removed.0.is_empty()
-            && self.media_removed.1.is_empty()
-            && self.application_areas.is_empty()
-            && self.encrypted.is_empty()
-            && self.encryption_key == crate::EncryptionKey::Present
-            && self.clock_key == al_host::seed::clock_key(self.host.run_seed, 0, "")
-            && self.caption_translations.is_empty()
-            && self.ui_caption_translated.is_empty()
-            && self.tx_left_as_after_commit()
-            && self.blob_sources.as_new()
-            && self.variant_refs.as_new()
-            && self.temp_blob_impl_fields.as_new()
-            && clients::ui_as_new(&self.ui_state)
-            && clients::events_as_new(&self.events)
+    /// The first of the fields a test reads, and of the owners' sub-states, that does not hold what a new session
+    /// holds, by its name; `None` when each does: the `refuse` predicates of the session field table
+    /// (`session_fields.rs`, [`Session::install_refused_field`]), then the rows of the table of what a later read sees
+    /// (`install_left/reads.rs`, [`Session::read_rows`]), which stopped Company Triggers are held to as well
+    /// (`stop_left.rs`).
+    fn not_as_new_why(&self) -> Option<&'static str> {
+        (self.install_refused_field()).or_else(|| reads::first_not_held(self.read_rows()))
     }
 
-    /// The transaction state after the install's last Commit: what a new session holds ([`tx_left_as_new`]), except what the
-    /// Commit sets (`committed_row_version`, carried in the Baseline; `commit_counter`, the store's change counter, which
-    /// [`Session::restore_install_left`] sets again; `last_commit_wrote`, `transaction_type` and `type_origin`, carried).
-    fn tx_left_as_after_commit(&self) -> bool {
+    /// The rows (`tx.<field>`) of the transaction state after the install's last Commit ([`tx_rows`] besides). Not
+    /// checked: what the Commit sets (`committed_row_version`, carried in the Baseline; `last_commit_wrote`,
+    /// `transaction_type` and `type_origin`, carried), and `commit_counter` is the store's change counter, which
+    /// [`Session::restore_install_left`] sets again.
+    pub(crate) fn tx_after_commit_rows(&self) -> Vec<reads::Read> {
         let fresh = crate::state::TxState::fresh();
         let tx = &self.tx;
-        tx.phase == fresh.phase
-            && tx.lock_timeout == fresh.lock_timeout
-            && tx.lock_timeout_duration == fresh.lock_timeout_duration
-            && tx.commit_counter == self.store.change_counter()
-            && !tx.rolled_back
-            && tx_left_as_new(tx)
+        let mut rows = vec![
+            reads::elsewhere(tx.phase == fresh.phase, "tx.phase", SET_BACK),
+            reads::value(tx.lock_timeout == fresh.lock_timeout, "tx.lock_timeout", |s| {
+                s.tx.lock_timeout.canon()
+            }),
+            reads::value(
+                tx.lock_timeout_duration == fresh.lock_timeout_duration,
+                "tx.lock_timeout_duration",
+                |s| s.tx.lock_timeout_duration.canon(),
+            ),
+            reads::elsewhere(
+                tx.commit_counter == self.store.change_counter(),
+                "tx.commit_counter",
+                SET_BACK,
+            ),
+            reads::elsewhere(!tx.rolled_back, "tx.rolled_back", SET_BACK),
+        ];
+        rows.extend(tx_rows(tx));
+        rows
     }
 
     /// Starts this new session from what install code left in a session of its own: the clock first (the restore keeps
@@ -383,6 +407,8 @@ impl Session {
         self.restore_baseline(data);
         self.baseline_origin = None;
         self.restore_carried(left.carried);
+        self.last_error = left.last_error.clone();
+        self.error_raised_in = left.error_raised_in;
         self.clock_draws = left.clock_draws;
         self.isolated_written_in_codeunit = left.isolated_written.clone();
         self.tx.last_commit_wrote = left.last_commit_wrote;
@@ -399,16 +425,18 @@ impl Session {
     }
 }
 
-/// The transaction state field by field: what a new session holds ([`crate::state::TxState::fresh`]), except what a
-/// Commit leaves for a later test to read (`phase`, `transaction_type`, `type_origin`, `lock_timeout`,
-/// `lock_timeout_duration`, `committed_row_version`, `commit_counter`, `rolled_back`, `last_commit_wrote`), which the
-/// callers decide: no transaction is open and no call left anything behind.
-pub(crate) fn tx_left_as_new(tx: &crate::state::TxState) -> bool {
-    tx_not_as_new(tx).is_none()
+/// The first field of the transaction state, as `tx.<field>`, that does not hold what a new session holds
+/// ([`crate::state::TxState::fresh`]); `None` when each does ([`tx_rows`]).
+pub(crate) fn tx_not_as_new(tx: &crate::state::TxState) -> Option<&'static str> {
+    reads::first_not_held(tx_rows(tx))
 }
 
-/// The first field [`tx_left_as_new`] finds not as new, as `tx.<field>`.
-pub(crate) fn tx_not_as_new(tx: &crate::state::TxState) -> Option<&'static str> {
+/// [`tx_not_as_new`]'s rows: the state of a call in progress, with no comparable form (`reads::Stop::AsNew`), and the
+/// stale-buffer rule's rollback marks ([`STALE_RULE`]). Not checked: what a Commit leaves for a later test to read
+/// (`phase`, `transaction_type`, `type_origin`, `lock_timeout`, `lock_timeout_duration`, `committed_row_version`,
+/// `commit_counter`, `write_counts`, `followed`, `ended`, `rolled_back`, `last_commit_wrote`), which the callers decide: no transaction is
+/// open and no call left anything behind.
+fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
     let crate::state::TxState {
         tx_world,
         commit_behavior,
@@ -416,19 +444,25 @@ pub(crate) fn tx_not_as_new(tx: &crate::state::TxState) -> Option<&'static str> 
         transaction_type: _,
         type_origin: _,
         test_ended,
-        saved_types,
         runner_tx_rolled_back,
         lock_timeout: _,
         lock_timeout_duration: _,
         committed_row_version: _,
         commit_counter: _,
+        // Read only against the counts a record's version entry noted (`version_entry.rs`), and no record outlives the
+        // install code: any value.
+        write_counts: _,
+        followed: _,
+        ended: _,
         rolled_back: _,
         rollback_unpinned,
         rollback_kind,
         last_commit_wrote: _,
+        last_commit: _,
         open,
         failed_sql_rename,
         insert_from_al,
+        insert_from_import,
         rename_from_al,
         get_from_al,
         write_of_al,
@@ -438,39 +472,59 @@ pub(crate) fn tx_not_as_new(tx: &crate::state::TxState) -> Option<&'static str> 
         deferred_raised,
         immediate_errors,
         try_depth,
-        assert_depth,
+        assert_frames,
         used_tries,
+        set_aside_tries,
         guarded_runs,
         guarded_bodies,
         xp_export_try_world,
     } = tx;
     let fresh = crate::state::TxState::fresh();
-    [
-        (*tx_world == fresh.tx_world, "tx.tx_world"),
-        (!test_ended, "tx.test_ended"),
-        (saved_types.is_empty(), "tx.saved_types"),
-        (!runner_tx_rolled_back, "tx.runner_tx_rolled_back"),
-        (*commit_behavior == fresh.commit_behavior, "tx.commit_behavior"),
-        (rollback_unpinned.is_none(), "tx.rollback_unpinned"),
-        (rollback_kind.is_none(), "tx.rollback_kind"),
-        (failed_sql_rename.is_none(), "tx.failed_sql_rename"),
-        (!insert_from_al, "tx.insert_from_al"),
-        (!rename_from_al, "tx.rename_from_al"),
-        (!get_from_al, "tx.get_from_al"),
-        (write_of_al.is_none(), "tx.write_of_al"),
-        (deferred_by.is_none(), "tx.deferred_by"),
-        (queue_pending.is_none(), "tx.queue_pending"),
-        (queue_counted.is_empty(), "tx.queue_counted"),
-        (*deferred_raised == 0, "tx.deferred_raised"),
-        (!immediate_errors, "tx.immediate_errors"),
-        (*try_depth == 0, "tx.try_depth"),
-        (*assert_depth == 0, "tx.assert_depth"),
-        (used_tries.is_empty(), "tx.used_tries"),
-        (guarded_runs.is_empty(), "tx.guarded_runs"),
-        (guarded_bodies.is_empty(), "tx.guarded_bodies"),
-        (xp_export_try_world.is_none(), "tx.xp_export_try_world"),
-        (open.is_clear(), "tx.open"),
+    vec![
+        reads::as_new(*tx_world == fresh.tx_world, "tx.tx_world"),
+        reads::as_new(!test_ended, "tx.test_ended"),
+        reads::as_new(!runner_tx_rolled_back, "tx.runner_tx_rolled_back"),
+        reads::as_new(*commit_behavior == fresh.commit_behavior, "tx.commit_behavior"),
+        reads::elsewhere(rollback_unpinned.is_none(), "tx.rollback_unpinned", STALE_RULE),
+        reads::elsewhere(rollback_kind.is_none(), "tx.rollback_kind", STALE_RULE),
+        // Each reader passes over a record that is gone (`caught_errors.rs` `refuse_live_failed_rename`).
+        reads::live_as_new(
+            failed_sql_rename.is_none(),
+            failed_sql_rename.as_ref().is_none_or(|w| !reads::lives(w)),
+            "tx.failed_sql_rename",
+        ),
+        reads::as_new(!insert_from_al, "tx.insert_from_al"),
+        reads::as_new(!insert_from_import, "tx.insert_from_import"),
+        reads::as_new(!rename_from_al, "tx.rename_from_al"),
+        reads::as_new(!get_from_al, "tx.get_from_al"),
+        reads::as_new(write_of_al.is_none(), "tx.write_of_al"),
+        reads::as_new(deferred_by.is_none(), "tx.deferred_by"),
+        reads::as_new(queue_pending.is_none(), "tx.queue_pending"),
+        reads::as_new(queue_counted.is_empty(), "tx.queue_counted"),
+        reads::elsewhere(
+            *deferred_raised == 0,
+            "tx.deferred_raised",
+            "a counter read only as a difference around one TestPage action (pages/actions.rs)",
+        ),
+        reads::as_new(!immediate_errors, "tx.immediate_errors"),
+        reads::as_new(*try_depth == 0, "tx.try_depth"),
+        reads::as_new(assert_frames.is_empty(), "tx.assert_frames"),
+        reads::as_new(used_tries.is_empty(), "tx.used_tries"),
+        reads::as_new(*set_aside_tries == 0, "tx.set_aside_tries"),
+        reads::as_new(guarded_runs.is_empty(), "tx.guarded_runs"),
+        reads::as_new(guarded_bodies.is_empty(), "tx.guarded_bodies"),
+        reads::as_new(xp_export_try_world.is_none(), "tx.xp_export_try_world"),
+        reads::as_new(open.is_clear(), "tx.open"),
     ]
-    .into_iter()
-    .find_map(|(holds, field)| (!holds).then_some(field))
 }
+
+/// What the set-back of stopped Company Triggers moves itself (al-testrun `isolation::Checkpoint`: its rollback), which no
+/// AL code reads ([`Session::tx_after_commit_rows`]).
+const SET_BACK: &str =
+    "the set-back's rollback of the rows sets it (al-testrun isolation::Checkpoint); no AL code reads it";
+
+/// The rollback marks of the stale-buffer rule (records/stale_rule.rs `after_rollback`): the set-back's rollback notes
+/// `rollback_unpinned` (`note_rollback_for_stale_rule`), so the rule refuses a later write through a stale buffer until
+/// the next Commit clears both, whatever `rollback_kind` holds ([`tx_rows`]).
+const STALE_RULE: &str =
+    "the set-back's rollback notes rollback_unpinned, so the stale-buffer rule refuses until a Commit";

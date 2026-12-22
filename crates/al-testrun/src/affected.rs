@@ -129,9 +129,9 @@ impl StoredCodeunit {
         (self.app.clone(), self.id)
     }
 
-    /// Whether a test of it did not pass.
+    /// Whether a test of it failed or was refused (`Outcome::is_failing`).
     pub fn failing(&self) -> bool {
-        self.tests.iter().any(|(_, o)| *o != Outcome::Pass)
+        self.tests.iter().any(|(_, o)| o.is_failing())
     }
 }
 
@@ -413,6 +413,7 @@ impl Stored {
                         Outcome::Pass => ("pass", ""),
                         Outcome::Fail(m) => ("fail", m.as_str()),
                         Outcome::NotRun(m) => ("notrun", m.as_str()),
+                        Outcome::Skipped(m) => ("skipped", m.as_str()),
                     };
                     json!([name, kind, message])
                 }).collect::<Vec<_>>(),
@@ -474,6 +475,7 @@ impl Stored {
                     Some("pass") => Outcome::Pass,
                     Some("fail") => Outcome::Fail(message),
                     Some("notrun") => Outcome::NotRun(message),
+                    Some("skipped") => Outcome::Skipped(message),
                     other => {
                         return Err(format!(
                             "the stored result has a test with outcome `{}`",

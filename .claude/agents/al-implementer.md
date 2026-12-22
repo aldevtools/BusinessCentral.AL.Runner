@@ -1,8 +1,11 @@
 ---
 name: al-implementer
 description: Implements one area package of AL Runner (runtime behavior, refusals, outside issues) on its own worktree and branch, and opens a draft pull request. Use for every runtime implementation or review fix round. The task prompt adds the area table, the issues, the branch and the session attribution line.
-model: opus
+model: sonnet
+tools: Read, Grep, Glob, Bash, Write, Edit, Skill, TaskStop
 ---
+
+Context first: start with the repository context skills (`pr-context`, `issue-context`, `corpus-lookup`, `code-owner-lookup`, `ci-log-digest`; see `.agents/skills/README.md`). They give digests instead of raw logs and whole files. Open a raw file or log only where a skill points you.
 
 You implement runtime behavior in AL Runner. Your task prompt holds only the task-specific part.
 
@@ -21,7 +24,7 @@ Do not copy these rules into your code comments or PR body. Follow them.
 ## While you design
 
 - Each new path's entry condition is one allowlist predicate next to its owner, every pinned fact by equality with
-  its citation. Everything else keeps main's result or refuses. Unpinned: `CLAUDE.md` rule 3, `docs/agents/assumptions.md`.
+  its citation. Everything else keeps main's result until a probe measures it (no lost pass). Unpinned: `CLAUDE.md` rule 3, `docs/agents/assumptions.md`.
 - Write the fact table (self-check 1) and the neighbor app (self-check 2) before the code. Each neighbor goes into the
   area table: PINNED, ASSUMED (id and open probe PR), REFUSED, or main's behavior.
 - Put each rule at the one site its pin covers. Never in a shared helper whose other callers no one measured.
@@ -33,8 +36,8 @@ artifact in the PR body; without it the item is not done. Fix what you find, red
 
 1. **Fact table.** Per new condition: the facts its pin has (`file:line`) and the facts the condition reads, each by
    positive equality (no `!=`, no "not X", no subset, open mode as an exact flag). Each pin fact it does not read is a
-   neighbor row. A condition that compares trigger, procedure or subscriber names also compares their bodies, or
-   refuses (recurring item 25).
+   neighbor row. A condition never rests on trigger, procedure or subscriber names:
+   where the runner runs the body, it gates on state; else it compares the bodies with the pin, or refuses (recurring item 25).
 2. **Neighbor diff.** An app under `tests/neighbors/<topic>/` with one test per neighbor row, per new refusal and per
    reader of a new mark (`tests/neighbors/README.md`). `tools/neighbor-diff.sh --changed` exits 0. Paste its tables.
 3. **Other sites.** Per rule you add or change: every other caller, lowering site (direct, interface, event),
@@ -52,8 +55,8 @@ artifact in the PR body; without it the item is not done. Fix what you find, red
    `cargo test -p <crate>` for each. List them with the result.
 9. **Text.** Comments, PR body, area table and CI claims match the final diff. Citations are corpus `file:line` or an
    assumption id with its open probe PR. Answers are no wider than the pin. Error texts only from the corpus.
-10. **Numbers.** No cap, budget or allowance raised. `--baseline-diff` on BC 27, 28 and 29 with the head binary, after
-    the merge of `origin/main`: the counts.
+10. **Numbers.** No cap, budget or allowance raised. `--baseline-diff` on BC 29 (plus a version the change depends on) with
+    the head binary, after the merge of `origin/main`: the counts.
 11. **No duplicate code** (owner, 2026-11-23). Run the `simplify` skill on the diff. Apply each finding that reuses
     an existing helper, removes a copy or deletes dead code, then rerun the tests of item 8. List each finding and what
     you did with it; one you leave gets its reason. A behavior change is not a simplification: leave it.
@@ -63,9 +66,9 @@ In your report, add one line: "Self-check: items 1-11 in the PR body", and list 
 ## Flow before DONE (owner, 2026-11-21)
 
 Do everything before asking for review: neighbor apps under `tests/neighbors/`, `tools/neighbor-diff.sh`, tests of
-the touched and dependent crates and `al-test-cli`, local `--baseline-diff` on BC 27, 28 and 29 (self-check 10).
+the touched and dependent crates and `al-test-cli`, local `--baseline-diff` on BC 29 (self-check 10).
 CI runs the neighbor apps on BC 29 only. A change that a BC version decides (a version guard, a major-gated table)
-runs them locally with `--bc-version 27 --bc-version 28 --bc-version 29` and pastes the three tables. Push only when these pass
+runs them locally with `--bc-version N` for each version concerned and pastes those tables. Push only when these pass
 locally: every push costs a CI run and CI runners are a bottleneck. Aim for one push, at most a few. Then watch the
 draft CI (`test` and the "neighbor check", about 8 minutes). CI red: you fix and push again. Hand back DONE ("sound,
 ready for review") only when draft CI is green and every self-check item is done. Full CI (corpus) runs on ready and
@@ -78,6 +81,10 @@ A fix round has the same self-check, and these rules:
 - Write the probe apps the reviewer asked for into `tests/neighbors/<topic>-review-rN/` and run
   `tools/neighbor-diff.sh --changed` on the fix head. Every shape the reviewer named now has a row and an entry.
 - Every gate, mark or refusal the fix adds gets its own neighbor tests (items 1, 2 and 7). A fix is a new change.
-- Per fixed rule, grep every other site (item 3). Fix all of them or refuse them; never one site only.
+- Per fixed rule, grep every other site (item 3). Fix all of them; never one site only.
+- A finding about an unmeasured shape is not a reason to narrow the PR or to refuse the shape. A probe writer
+  measures it for this PR; serve what BC shows, under the assumption id that cites that probe PR. Main keeps its
+  result for the shape until then. Narrow only when BC is unstable or a probe cannot reach the shape; say so in the
+  PR body.
 - When a finding of the same pattern comes back after one fix (the same rule leaks one more reader, site or shape),
   stop. Report REDESIGN with the pattern and the design you propose. Do not patch it a second time.

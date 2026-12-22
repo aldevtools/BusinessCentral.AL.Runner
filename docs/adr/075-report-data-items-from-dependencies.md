@@ -16,11 +16,11 @@ its row, and the serialized XML contained the consumer's column and the linked
 siblings in their observed positions.
 
 The proposed corpus pin in PR #1342 uses two separate reports in
-`reports/extensions/TestReportDependencyDataItems.al`. The reversed-ID fixture
-has owner 61144 in `ReportDependencyB.ReportExt.al` and consumer 61124 in
-`ReportDependencyC.ReportExt.al`. The rising-ID fixture has owner 61186 in
-`ReportDependencyRisingB.ReportExt.al` and consumer 61361 in
-`ReportDependencyRisingC.ReportExt.al`. Both use the same XApp A/B/C dependency
+`corpus:"RPT Dependency Tests"`. The reversed-ID fixture
+has owner 61144 in `corpus:reportextension:"RPT Dependency Adds Rows"` and consumer 61124 in
+`corpus:reportextension:"RPT Dependency Uses Added Rows"`. The rising-ID fixture has owner 61186 in
+`corpus:reportextension:"RPT Rising Adds Rows"` and consumer 61361 in
+`corpus:reportextension:"RPT Rising Uses Added Rows"`. Both use the same XApp A/B/C dependency
 topology and assert the same trigger trace and XML column value.
 
 ## Options

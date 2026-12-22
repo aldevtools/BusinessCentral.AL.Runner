@@ -25,7 +25,7 @@ now has 1370 files (121 of them in `_fixtures`) and 723 test codeunits.
 ## First-task answers
 
 **Assert codeunit.** The corpus ships its own `codeunit 60021 Assert`
-(`_fixtures/Assert.al`), modelled on Microsoft's Library Assert but written in
+(`corpus:"Assert"`), modelled on Microsoft's Library Assert but written in
 plain AL. No native shim is needed: the runtime executes it like any other
 codeunit. It does lean on `Variant` type inspection, `RecordRef`, `GetLastErrorText`,
 `GetLastErrorCode` and `StrPos`, so those are on the M2 critical path.

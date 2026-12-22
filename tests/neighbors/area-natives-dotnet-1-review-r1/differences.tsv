@@ -1,0 +1,9 @@
+# key	entry
+# A never-assigned XmlNode global, and IsXmlText after XmlDocument.SelectSingleNode found nothing, answer No in the
+# session that ran the company open and in a later one alike. The cleared and ClearAll rows refuse on both binaries.
+XR Login First::UntouchedIsText	PINNED corpus:"LT XmT Nodes"/Node_Uninitialized
+XR Login First::UntouchedIsDocument	PINNED corpus:"LT XmT Nodes"/Node_Uninitialized
+XR Login First::MissingIsText	PINNED corpus:"LT XmT XPath Namespaces"/SelectSingleNode_Missing_Into_Unassigned
+XR Login Thawed::UntouchedIsText	PINNED corpus:"LT XmT Nodes"/Node_Uninitialized
+XR Login Thawed::UntouchedIsDocument	PINNED corpus:"LT XmT Nodes"/Node_Uninitialized
+XR Login Thawed::MissingIsText	PINNED corpus:"LT XmT XPath Namespaces"/SelectSingleNode_Missing_Into_Unassigned

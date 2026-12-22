@@ -1,0 +1,2 @@
+# key	entry	version
+# Every test: head = main on BC 27, 28 and 29 (tools/neighbor-diff.sh, 2026-12-02). F7 (the posting preview form of SqEarlierCommit.al EB) takes main's answer: the rollback of its failed guarded run comes after the entries were kept, which gives up (al-vm sequence_tx.rs `rollback_seen`).

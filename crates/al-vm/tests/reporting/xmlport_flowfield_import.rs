@@ -1,7 +1,7 @@
 //! An Xml-format import skips a field element bound to a FlowField: the field keeps its value and the element's
-//! OnAfterAssignField does not run (corpus xmlports/shapes-properties/AyXmlPortLookupFlowField.al:Import_AutoCalc, Import_NoAutoCalc
-//! for Lookup; xmlports/shapes-properties/XmlPortFlowFieldSumCount.al:326-347 for Sum with OnAfterAssignField, and
-//! :350-372 for Sum and Count). Other FlowField methods are refused.
+//! OnAfterAssignField does not run (corpus:"LT AY Lk FlowField Tests"/Import_AutoCalc, Import_NoAutoCalc
+//! for Lookup; corpus:"LT XpFS FlowField"/Import_Xml_FlowFieldElementNoSave_Result for Sum with OnAfterAssignField, and
+//! corpus:"LT XpFS FlowField"/Import_Xml_FlowFieldElementSave_Result for Sum and Count). Other FlowField methods are refused.
 
 use al_builtins::native::Signal;
 use al_testkit::run;
@@ -77,8 +77,8 @@ fn an_import_does_not_run_the_trigger_of_a_sum_flowfield_element() {
     assert_eq!(al_testkit::text(run(&s, "F")), "before=0;A");
 }
 
-// AyXmlPortLookupFlowField.al:364 PYD_Import_Xml_ExistMinMaxAverage: an Exist FlowField is skipped too; :402 a text that is
-// no Boolean is skipped without an error, :377 one that is no Integer fails the schema check.
+// corpus:"LT AY Lk FlowField Tests"/PYD_Import_Xml_ExistMinMaxAverage PYD_Import_Xml_ExistMinMaxAverage: an Exist FlowField is skipped too; corpus:"LT AY Lk FlowField Tests"/PYD_Import_Xml_FlowFieldValuesOfWrongType_Boolean a text that is
+// no Boolean is skipped without an error, corpus:"LT AY Lk FlowField Tests"/PYD_Import_Xml_FlowFieldValuesOfWrongType_Integer one that is no Integer fails the schema check.
 #[test]
 fn an_import_skips_an_exist_flowfield_and_checks_an_integer_one() {
     let s = src(r#"exist("XF Master" where(Code = field(MasterCode)))"#, "")

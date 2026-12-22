@@ -1,4 +1,4 @@
-//! The Variant.IsXxx methods that tests/al-language/types/variant/VariantIsMatrix.al:135-493 pins (al-runner issue 7963):
+//! The Variant.IsXxx methods that corpus:"LT VaM Is Matrix" pins (al-runner issue 7963):
 //! IsTransactionType, IsDataClassificationType and IsSecurityFiltering answer
 //! only for the kinds the probe held ([`measured`]); every other kind refuses. IsOption of a TransactionType value is false. A
 //! TransactionType value is one whose declared type is TransactionType (`sysenum::is_transaction_type`); an Option with the same
@@ -7,9 +7,9 @@
 use super::*;
 use crate::library_kind::LibraryKind;
 
-/// The kinds of value the probe put into a Variant (VariantIsMatrix.al:135 TransactionType, :176 unassigned, :186 simple kinds,
-/// :250 date and time kinds, :288 record kinds, :322 streams and collections, :365 JSON, :393 platform options, :445 and :493
-/// XML). An XmlNode counts only while it holds an element (:493).
+/// The kinds of value the probe put into a Variant (corpus:"LT VaM Is Matrix"/TransactionType_AllValues TransactionType, corpus:"LT VaM Is Matrix"/Unassigned_Variant unassigned, corpus:"LT VaM Is Matrix"/Simple_Kinds simple kinds,
+/// corpus:"LT VaM Is Matrix"/Date_Time_Kinds date and time kinds, corpus:"LT VaM Is Matrix"/Record_Kinds record kinds, corpus:"LT VaM Is Matrix"/Stream_Builder_Collection_Kinds streams and collections, corpus:"LT VaM Is Matrix"/Json_Kinds JSON, corpus:"LT VaM Is Matrix"/Platform_Option_Kinds platform options, corpus:"LT VaM Is Matrix"/Xml_Kinds_A, corpus:"LT VaM Is Matrix"/Xml_Kinds_B
+/// XML). An XmlNode counts only while it holds an element (corpus:"LT VaM Is Matrix"/Xml_Kinds_B).
 fn measured(c: &mut dyn Ctx, v: Option<&mut Value>) -> Result<bool, Signal> {
     let Some(v) = v else { return Ok(true) };
     Ok(match v {
@@ -87,7 +87,7 @@ fn is_kind(c: &mut dyn Ctx, r: Option<&mut Value>, kind: &str) -> Result<Value, 
             "Variant.Is{kind} of a {held} value (VariantIsMatrix.al measures only the kinds it puts into a Variant)"
         ));
     }
-    // The default TransactionType value is IsTransactionType: pinned by types/TestVariantExtended.al:238.
+    // The default TransactionType value is IsTransactionType: pinned by corpus:"Test Variant Extended"/Variant_IsTransactionType_ReturnsTrue_WhenAssignedTransactionType.
     if kind == "TransactionType"
         && matches!(r.as_deref(), Some(Value::Option(0, m)) if crate::sysenum::is_transaction_type(m))
     {

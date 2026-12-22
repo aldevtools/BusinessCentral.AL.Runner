@@ -1,0 +1,12 @@
+# key	entry
+# Four apps with no dependency path read platform tables in install code. Main: these reads touch everything, so the
+# four-app tie is not proven and no test runs. Head: each read is the test session's and meets only the apps of its rows.
+<baseline>	ASSUMED install-platform-tables-as-session (ADR-079 amendment 3)
+IPD Tests::InstallDoesNotSeeACodeunitCaptionOfAnAppInstalledLater	ASSUMED install-platform-tables-as-session (ADR-079 amendment 3, owner default; corpus PRs 1608, 1730, 1752, 1756, 1760)
+IPD Tests::InstallDoesNotSeeAPageOfAnAppInstalledLater	ASSUMED install-platform-tables-as-session (ADR-079 amendment 3, owner default; corpus PRs 1608, 1730, 1752, 1756, 1760)
+IPD Tests::TiedInstallCalcFieldsTheOwnCodeunitCaption	ASSUMED install-platform-tables-as-session (ADR-079 amendment 3, owner default; corpus PRs 1608, 1730, 1752, 1756, 1760)
+IPD Tests::TiedInstallFiltersFeatureKeyOnCanTry	ASSUMED install-platform-tables-as-session (ADR-079 amendment 3, owner default; corpus PRs 1608, 1730, 1752, 1756, 1760)
+IPD Tests::TiedInstallFiltersOnObjectName	ASSUMED install-platform-tables-as-session (ADR-079 amendment 3, owner default; corpus PRs 1608, 1730, 1752, 1756, 1760)
+IPD Tests::TiedInstallReadsTheOwnCodeunitMetadata	ASSUMED install-platform-tables-as-session (ADR-079 amendment 3, owner default; corpus PRs 1608, 1730, 1752, 1756, 1760)
+IPD Tests::TiedInstallReadsTheOwnCodeunitName	ASSUMED install-platform-tables-as-session (ADR-079 amendment 3, owner default; corpus PRs 1608, 1730, 1752, 1756, 1760)
+IPD Tests::TiedInstallReadsTheOwnPageCaption	ASSUMED install-platform-tables-as-session (ADR-079 amendment 3, owner default; corpus PRs 1608, 1730, 1752, 1756, 1760)

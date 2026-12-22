@@ -1,7 +1,7 @@
 //! Report parameters with empty options: a self-closing `<Field name="X" />` or an empty `<Field name="X"></Field>` sets the
 //! variable to its blank value, over what the request page's OnInit set; the other types' filled forms; the root and Options
 //! forms without fields; a SaveAs with parameters after the request page's OnInit
-//! (reports/runtime/Y68SelfClosingParams.al, corpus master 0d01b0cc).
+//! (corpus:"LT Y68 SC Tests", corpus master 0d01b0cc).
 
 use al_builtins::native::Signal;
 
@@ -154,7 +154,7 @@ fn run(routine: &str) -> Result<al_builtins::value::Value, Signal> {
 
 #[test]
 fn a_self_closing_option_blanks_every_type() {
-    // Y68SelfClosingParams.al:263-343 (Q1_Execute_SelfClosing_TextLike, _OtherTypes).
+    // corpus:"LT Y68 SC Tests"/Q1_Execute_SelfClosing_TextLike, corpus:"LT Y68 SC Tests"/Q1_Execute_SelfClosing_OtherTypes, corpus:"LT Y68 SC Tests"/Q1_Execute_EmptyWithEndTag_AndMixed (Q1_Execute_SelfClosing_TextLike, _OtherTypes).
     assert_eq!(
         al_testkit::text(run("SelfClosingAll")),
         "t=[] c=[] d=[] tm=[] dt=[] i=0 dc=0 b=No o=Alpha e=First bg=0"
@@ -167,7 +167,7 @@ fn a_self_closing_option_blanks_every_type() {
 
 #[test]
 fn an_empty_option_with_an_end_tag_blanks_too_and_mixes_with_filled_ones() {
-    // Y68SelfClosingParams.al:318-343 (Q1_Execute_EmptyWithEndTag_AndMixed).
+    // corpus:"LT Y68 SC Tests"/Q1_Execute_EmptyWithEndTag_AndMixed (Q1_Execute_EmptyWithEndTag_AndMixed).
     assert_eq!(
         al_testkit::text(run("EndTagEmpty")),
         INIT.replacen("d=[2024-01-15]", "d=[]", 1).replacen("i=7", "i=0", 1)
@@ -181,7 +181,7 @@ fn an_empty_option_with_an_end_tag_blanks_too_and_mixes_with_filled_ones() {
 
 #[test]
 fn filled_options_of_every_type_land() {
-    // Y68SelfClosingParams.al:345-371 (Q1_Execute_Filled_AllTypes `filled all`).
+    // corpus:"LT Y68 SC Tests"/Q1_Execute_Filled_AllTypes (Q1_Execute_Filled_AllTypes `filled all`).
     assert_eq!(
         al_testkit::text(run("FilledAll")),
         "t=[a b] c=[XY] d=[2025-12-31] tm=[23:59:58] dt=[2025-12-31T23:59:58Z] i=-3 dc=0.75 b=No o=Beta e=First bg=5000000000"
@@ -190,7 +190,7 @@ fn filled_options_of_every_type_land() {
 
 #[test]
 fn an_option_by_name_and_a_bad_integer_raise_the_pinned_errors() {
-    // Y68SelfClosingParams.al:358-370 (BC 28 and later; the testkit runs as BC 29).
+    // corpus:"LT Y68 SC Tests"/Q1_Execute_Filled_AllTypes (BC 28 and later; the testkit runs as BC 29).
     assert_eq!(
         al_testkit::error_message(run("OptionByName")),
         "The value \"Beta\" can't be evaluated into type Option."
@@ -210,7 +210,7 @@ fn unpinned_option_texts_are_refused() {
 
 #[test]
 fn a_parameters_text_without_fields_keeps_the_oninit_values() {
-    // Y68SelfClosingParams.al:373-405 (Q1_Execute_SelfClosing_OptionsAndRoot).
+    // corpus:"LT Y68 SC Tests"/Q1_Execute_SelfClosing_OptionsAndRoot, corpus:"LT Y68 SC Tests"/DataXml (Q1_Execute_SelfClosing_OptionsAndRoot).
     for routine in ["OptionsSelfClosing", "RootSelfClosing", "NoOptions"] {
         assert_eq!(al_testkit::text(run(routine)), INIT, "{routine}");
     }
@@ -218,13 +218,13 @@ fn a_parameters_text_without_fields_keeps_the_oninit_values() {
 
 #[test]
 fn a_saveas_with_parameters_applies_them_after_the_request_page_oninit() {
-    // Y68SelfClosingParams.al:420-444 (Q1_SaveAs_SelfClosing_DataReport `text`).
+    // corpus:"LT Y68 SC Tests"/Q1_SaveAs_SelfClosing_DataReport, corpus:"LT Y68 SC Tests"/Q1_RunRequestPage_WithSelfClosing_AndRoundTrip (Q1_SaveAs_SelfClosing_DataReport `text`).
     assert_eq!(al_testkit::text(run("SaveAsAfterOnInit")), "t=[] i=7");
 }
 
 #[test]
 fn an_execute_of_a_report_whose_default_layout_names_no_layout_fails() {
-    // Y68SelfClosingParams.al:420-444 (Q1_SaveAs_SelfClosing_DataReport `execute text`: DefaultLayout = RDLC and no layout).
+    // corpus:"LT Y68 SC Tests"/Q1_SaveAs_SelfClosing_DataReport, corpus:"LT Y68 SC Tests"/Q1_RunRequestPage_WithSelfClosing_AndRoundTrip (Q1_SaveAs_SelfClosing_DataReport `execute text`: DefaultLayout = RDLC and no layout).
     assert_eq!(
         al_testkit::error_message(run("ExecuteDataReport")),
         "Report 91592 does not have a valid layout. Valid layout types are: Word, RDLC, Excel, and Custom."

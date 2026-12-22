@@ -1,6 +1,6 @@
 //! Expand(true) on a row without children under a parent, on a tree with OnAfterGetRecord and OnAfterGetCurrRecord: nothing
 //! happens, no trigger runs, the cursor stays and the rows shown stay (al-runner issue 6947; corpus
-//! pages/tree-expand-leaf/TreeExpandIndentedLeaf.al, measured on BC 27.5, 28.5 and 29.0).
+//! corpus:"PAG TreeExpand Leaf Tests", measured on BC 27.5, 28.5 and 29.0).
 
 const SRC: &str = r#"
 codeunit 69970 "TL Log"
@@ -64,7 +64,7 @@ codeunit 69973 C
 }
 "#;
 
-// TreeExpandIndentedLeaf.al Collapsed_ExpandTrue_LeafLevel2 `expand 30` `Yes/No/30:`, `next 3` `Yes/40`, walk
+// corpus:"PAG TreeExpand Leaf Tests" Collapsed_ExpandTrue_LeafLevel2 `expand 30` `Yes/No/30:`, `next 3` `Yes/40`, walk
 // `10,20,30,40,50,70,` (each row read R;R;C).
 #[test]
 fn expand_of_a_leaf_at_level_2_changes_nothing() {

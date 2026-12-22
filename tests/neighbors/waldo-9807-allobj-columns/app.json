@@ -1,0 +1,40 @@
+{
+  "id": "9a079807-0000-4000-8000-000000000100",
+  "name": "AOC T",
+  "publisher": "AO Nb",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "idRanges": [
+    {
+      "from": 68090,
+      "to": 68099
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "9a079807-0000-4000-8000-000000000101",
+      "name": "AOC D1",
+      "publisher": "AO Nb",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "9a079807-0000-4000-8000-000000000102",
+      "name": "AOC D2",
+      "publisher": "AO Nb",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "9a079807-0000-4000-8000-000000000103",
+      "name": "AOC D3",
+      "publisher": "AO Nb",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "9a079807-0000-4000-8000-000000000104",
+      "name": "AOC D4",
+      "publisher": "AO Nb",
+      "version": "1.0.0.0"
+    }
+  ]
+}

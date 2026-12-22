@@ -1,5 +1,5 @@
 //! The partner dependency apps' login subscribers in the test session (al-runner issue 8115, scenario s09;
-//! `partner_login.rs`; pinned: G1sInstallSessionTests.al:98, :103 and PlLoginSingleTests.al:54-128).
+//! `partner_login.rs`; pinned: corpus:"LT G1S Install Session Tests"/G1S_LoginFilter_ClearedInInstallCode and PlLoginSingleTests.al:54-128).
 use super::app_outcomes_tests::{OutcomesAndHits, outcomes_and_hits_with};
 use super::*;
 
@@ -19,7 +19,7 @@ fn sys(isolated: bool) -> String {
 }
 
 /// A partner dependency app (`dep2`): table `Other`, a SingleInstance `Cache` of the measured shape (two Integers, a list of
-/// Text and a Text, PlXaLoginSingles.al:12-27), SingleInstance codeunits of other shapes: `Counter` (one Integer), `Wider`
+/// Text and a Text, corpus:"LT PL XA Singles"), SingleInstance codeunits of other shapes: `Counter` (one Integer), `Wider`
 /// (the measured globals and one Text more), `Flags` (a Boolean and a record global) and `Env Memo` (two Booleans, filled
 /// on first use as Environment Information Impl. keeps IsSaaS),
 /// a manual subscriber `Hook`, and the OnAfterLogin subscriber with body `login`.
@@ -54,7 +54,7 @@ fn partner(login: &str) -> String {
 /// A row of `Other` with a key of its own in each session (the install sessions raise the login too).
 const INSERTS: &str = "var G: Record Other; begin G.No := Format(G.Count()); if G.Insert() then; end;";
 
-/// Scenario s09 (G1sXaInstall.al:116-124): a group 1 filter on `Other`.
+/// Scenario s09 (corpus:"LT G1S XA Log"/OnAfterLogin): a group 1 filter on `Other`.
 const SETS_FILTER: &str =
     "var G: Record Other; begin G.FilterGroup(1); G.SetRange(Blocked, true); G.FilterGroup(0); end;";
 
@@ -105,9 +105,18 @@ fn clean(hits: &[(String, Vec<&'static str>)]) -> bool {
     hits.iter().all(|(_, h)| h.is_empty())
 }
 
-// Scenario s09: the partner subscriber's group 1 filter is in the test session (G1sInstallSessionTests.al:103). On main the
+/// The mark of a test that ran after a refused test of its codeunit (ADR-083 decision 1).
+const RAN: &str = "ran-after-refused-step";
+
+/// The only mark of each test is [`RAN`]: the first test was refused, and every later one ran after it.
+fn only_after_refused(hits: &[(String, Vec<&'static str>)]) -> bool {
+    hits.iter().all(|(_, h)| *h == [RAN])
+}
+
+// Scenario s09: the partner subscriber's group 1 filter is in the test session (corpus:"LT G1S Install Session Tests"/G1S_LoginFilter_ClearedInInstallCode). On main the
 // test counted 2 rows and failed; the filter another record set is now there, and the runtime refuses a record without it
-// (al-vm group1_sessions.rs `Session::group1_use`). The tests that do not touch the table pass clean.
+// (al-vm group1_sessions.rs `Session::group1_use`). The tests that do not touch the table pass, marked as having run
+// after the refused one (ADR-083 decision 1).
 #[test]
 fn a_partner_login_subscribers_group1_filter_reaches_the_test_session() {
     let (o, hits) = run(SETS_FILTER);
@@ -115,7 +124,8 @@ fn a_partner_login_subscribers_group1_filter_reaches_the_test_session() {
     for k in 1..4 {
         assert_eq!(o[k].1, Outcome::Pass, "{o:?}");
     }
-    assert!(clean(&hits), "{hits:?}");
+    assert_eq!(hits.len(), 3, "{hits:?}");
+    assert!(only_after_refused(&hits), "{hits:?}");
 }
 
 // A neighbor that keeps main's result: the subscriber of a dependency app published by Microsoft is not run here (only the
@@ -140,17 +150,18 @@ fn under_disabled_isolation_the_partner_subscriber_keeps_mains_result() {
     assert!(matches!(&o[0].1, Outcome::Fail(m) if m.contains("rows 2")), "{o:?}");
 }
 
-// Rows the subscriber writes are not measured: a test that touches the table is not run, the others run clean.
+// Rows the subscriber writes are not measured: a test that touches the table is not run; the others run, marked as having
+// run after it (ADR-083 decision 1).
 #[test]
 fn a_test_that_touches_a_table_the_partner_subscriber_wrote_is_not_run() {
     let (o, hits) = run(INSERTS);
     assert!(not_run_for(&o[0].1, "partner dependency apps"), "{o:?}");
     assert_eq!(o[2].1, Outcome::Pass, "{o:?}");
     assert_eq!(o[3].1, Outcome::Pass, "{o:?}");
-    assert!(clean(&hits), "{hits:?}");
+    assert!(only_after_refused(&hits), "{hits:?}");
 }
 
-// A SingleInstance global of the measured shape the subscriber sets is in the test session (PlLoginSingleTests.al:54-74):
+// A SingleInstance global of the measured shape the subscriber sets is in the test session (corpus:"LT PL Login Singles A"/PlA_T1_FirstRead_ThenCntPlusOne):
 // the test that reads it sees 10, clean.
 #[test]
 fn a_test_that_reads_a_single_instance_global_the_partner_subscriber_set_sees_it() {
@@ -410,7 +421,7 @@ fn two_subscribers_that_change_the_same_global_of_one_memo_refuse_its_reads() {
         );
         assert!(not_run_for(&o[0].1, &why), "{login3}: {o:?}");
         assert_eq!(o[1].1, Outcome::Pass, "{login3}: {o:?}");
-        assert!(marks(&hits, "ReadsNothing").is_empty(), "{hits:?}");
+        assert_eq!(marks(&hits, "ReadsNothing"), [RAN], "{hits:?}");
     }
 }
 
@@ -598,7 +609,7 @@ fn a_partner_subscriber_error_refuses_the_codeunit() {
 }
 
 // In an isolated OnAfterLogin (as System Application declares it) the error is rolled back and the session goes on
-// (codeunits/TestIsolatedEventSubscriberError.al): the tests run as on main.
+// (corpus:"Test Isolated Event Sub Error"): the tests run as on main.
 #[test]
 fn a_partner_subscriber_error_in_an_isolated_event_is_rolled_back() {
     let (o, _) = run_with(
@@ -622,18 +633,17 @@ fn a_partner_subscriber_that_cannot_run_refuses_the_codeunit() {
     );
 }
 
-// The test codeunit's OnRun reads the table the subscriber wrote: the codeunit is not run.
+// The test codeunit's OnRun reads the table the subscriber wrote: OnRun is refused, and the tests run after it, marked
+// (ADR-083 decision 2).
 #[test]
-fn an_onrun_that_reads_a_table_the_partner_subscriber_wrote_refuses_the_codeunit() {
+fn an_onrun_that_reads_a_table_the_partner_subscriber_wrote_marks_the_codeunits_tests() {
     let tests = "codeunit 60911 Inst { Subtype = Install; trigger OnInstallAppPerCompany() begin end; }
         codeunit 60912 T { Subtype = Test;
             trigger OnRun() var O: Record Other; begin if O.IsEmpty() then; end;
             [Test] procedure NoTable() begin end; }";
-    let (o, _) = run_with("Probe", INSERTS, tests, false, TestIsolation::Codeunit);
-    assert!(
-        not_run_for(&o[0].1, "OnRun: the login subscribers of the partner"),
-        "{o:?}"
-    );
+    let (o, hits) = run_with("Probe", INSERTS, tests, false, TestIsolation::Codeunit);
+    assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
+    assert_eq!(marks(&hits, "NoTable"), [RAN], "{hits:?}");
 }
 
 // Probe n8 of the review of al-runner PR 8119: an app under test with its own OnAfterLogin subscriber (Login::Own) next to
@@ -703,7 +713,7 @@ fn an_own_login_subscriber_that_changes_a_memo_after_a_partner_one_refuses_its_r
         "{o:?}"
     );
     assert_eq!(o[1].1, Outcome::Pass, "{o:?}");
-    assert_eq!(marks(&hits, "ReadsCounter"), [MEMO_KEPT], "{hits:?}");
+    assert_eq!(marks(&hits, "ReadsCounter"), [MEMO_KEPT, RAN], "{hits:?}");
     assert_eq!(o[2].1, Outcome::Pass, "{o:?}");
 }
 
@@ -832,7 +842,7 @@ fn run_counts(tests: &str, codeunit: &str) -> OutcomesAndHits {
 }
 
 // The value the login left carries from test to test of the codeunit: the next test after `Cnt += 1` reads 11
-// (PlLoginSingleTests.al:79-98), and a list keeps the login's entry.
+// (corpus:"LT PL Login Singles A"/PlA_T2_AfterCntPlusOne), and a list keeps the login's entry.
 #[test]
 fn the_login_value_carries_to_the_later_tests_of_the_codeunit() {
     let tests = "codeunit 60951 A { Subtype = Test;
@@ -857,7 +867,7 @@ fn company_open_completed(body: &str) -> String {
     )
 }
 
-// The app's own session-open code after the login reads the login's value (PlLoginSingleTests.al:66-74: it reads 10) and
+// The app's own session-open code after the login reads the login's value (corpus:"LT PL Login Singles A"/PlA_T1_FirstRead_ThenCntPlusOne: it reads 10) and
 // copies it into its own SingleInstance codeunit.
 #[test]
 fn own_session_open_code_after_the_login_reads_its_global() {
@@ -884,4 +894,242 @@ fn own_session_open_code_after_the_login_that_reads_its_table_refuses_the_codeun
             .all(|(_, x)| not_run_for(x, "partner dependency apps ran before the first test and wrote")),
         "{o:?}"
     );
+}
+
+/// The partner app with tables `Log Row` and `Unique Log` (a unique secondary key) whose keys are AutoIncrement fields, and
+/// `Non-Key Log` and `Pair Log`, whose AutoIncrement field is outside the key or one of two key fields; its subscriber adds a row to each and to `Other` (the shape of a change log a partner login turns on, al-runner issue
+/// 9699).
+fn run_appends(tests: &str) -> OutcomesAndHits {
+    let login = "var L: Record \"Log Row\"; U: Record \"Unique Log\"; O: Record Other; N: Record \"Non-Key Log\"; P: Record \"Pair Log\"; begin L.Note := 'login'; L.Insert(); U.Note := 'login' + Format(U.Count()); if U.Insert() then; O.No := Format(O.Count()); if O.Insert() then; N.No := Format(N.Count()); if N.Insert() then; P.No := 'login'; P.Insert(); end;";
+    let dep2 = format!(
+        "{}
+        table 60920 \"Log Row\" {{ fields {{ field(1; \"Entry No.\"; Integer) {{ AutoIncrement = true; }} field(2; Note; Text[20]) {{ }} }}
+            keys {{ key(PK; \"Entry No.\") {{ }} }} }}
+        table 60921 \"Unique Log\" {{ fields {{ field(1; \"Entry No.\"; Integer) {{ AutoIncrement = true; }} field(2; Note; Text[20]) {{ }} }}
+            keys {{ key(PK; \"Entry No.\") {{ }} key(N; Note) {{ Unique = true; }} }} }}
+        table 60922 \"Non-Key Log\" {{ fields {{ field(1; No; Code[20]) {{ }} field(2; \"Entry No.\"; Integer) {{ AutoIncrement = true; }} }}
+            keys {{ key(PK; No) {{ }} }} }}
+        table 60923 \"Pair Log\" {{ fields {{ field(1; No; Code[20]) {{ }} field(2; \"Entry No.\"; Integer) {{ AutoIncrement = true; }} }}
+            keys {{ key(PK; No, \"Entry No.\") {{ }} }} }}",
+        partner(login)
+    );
+    outcomes_and_hits_with(
+        &[
+            ("dep", &[], &sys(false)),
+            ("dep2", &["dep"], &dep2),
+            ("main", &["dep2"], tests),
+        ],
+        &[("dep", "Microsoft"), ("dep2", "Probe")],
+        "T",
+        TestIsolation::Codeunit,
+    )
+}
+
+const APPEND_TESTS: &str = "codeunit 60911 Inst { Subtype = Install; trigger OnInstallAppPerCompany() begin end; }
+    codeunit 60912 T { Subtype = Test;
+        [Test] procedure Append() var L: Record \"Log Row\"; begin L.Note := 'a'; L.Insert(); end;
+        [Test] procedure AppendTrue() var L: Record \"Log Row\"; begin L.Note := 'b'; L.Insert(true); end;
+        [Test] procedure AppendRecordRef() var R: RecordRef; begin R.Open(Database::\"Log Row\"); R.Insert(); end;
+        [Test] procedure AppendThenCount() var L: Record \"Log Row\"; begin L.Insert(); if L.Count() = 0 then Error('none'); end;
+        [Test] procedure AppendThenGet() var L: Record \"Log Row\"; begin L.Insert(); L.Get(L.\"Entry No.\"); end;
+        [Test] procedure AppendThenModify() var L: Record \"Log Row\"; begin L.Insert(); L.Note := 'm'; L.Modify(); end;
+        [Test] procedure ExplicitKey() var L: Record \"Log Row\"; begin L.\"Entry No.\" := 100; L.Insert(); end;
+        [Test] procedure UniqueKeyAppend() var U: Record \"Unique Log\"; begin U.Note := 'u'; U.Insert(); end;
+        [Test] procedure KeyedInsert() var O: Record Other; begin O.No := 'Z'; O.Insert(); end;
+        [Test] procedure AppendThenReadsTheKey() var L: Record \"Log Row\"; begin L.Insert(); if L.\"Entry No.\" = 0 then Error('none'); end;
+        [Test] procedure AppendThenErrorsWithTheKey() var L: Record \"Log Row\"; begin L.Insert(); Error('key=%1', L.\"Entry No.\"); end;
+        [Test] procedure AppendThenFormats() var L: Record \"Log Row\"; T: Text; begin L.Insert(); T := Format(L); end;
+        [Test] procedure AppendThenFieldRefReads() var R: RecordRef; V: Variant; begin R.Open(Database::\"Log Row\"); R.Insert(); V := R.Field(1).Value; end; }";
+
+// An Insert whose key the AutoIncrement counter gave, into a table the partner login wrote, reads none of its rows
+// (`PartnerLogin::test_hit`): the test runs, clean, by Record (with and without its triggers) and by RecordRef. Every
+// other access of that table, a unique key's check, a key the test chose and a table without such a key keep main's
+// refusal, and so does every read of the key the append took: its value counts the login's inserts, which no pin measures.
+#[test]
+fn an_append_to_a_table_the_partner_login_wrote_runs_and_other_accesses_stay_refused() {
+    let (o, hits) = run_appends(APPEND_TESTS);
+    assert_eq!(o.len(), 13, "{o:?}");
+    for (name, outcome) in &o[..3] {
+        assert_eq!(*outcome, Outcome::Pass, "{name}: {o:?}");
+    }
+    // A Count, a Get and a Modify on the buffer of the appended row read its key, which refuses first.
+    for (name, outcome) in &o[3..] {
+        let key = not_run_for(outcome, "AutoIncrement key of a row appended");
+        let table = not_run_for(outcome, "partner dependency apps");
+        assert!(key || table, "{name}: {o:?}");
+        assert_eq!(
+            key,
+            matches!(
+                name.as_str(),
+                "AppendThenCount"
+                    | "AppendThenGet"
+                    | "AppendThenModify"
+                    | "AppendThenReadsTheKey"
+                    | "AppendThenErrorsWithTheKey"
+                    | "AppendThenFormats"
+                    | "AppendThenFieldRefReads"
+            ),
+            "{name}: {o:?}"
+        );
+    }
+    assert!(clean(&hits), "{hits:?}");
+}
+
+// An AutoIncrement field that is not the whole primary key (outside it, or one of two key fields): the test chooses the key,
+// or part of it, so whether the Insert meets a row of the login depends on what the login wrote. The Insert is no append;
+// it reads the table and keeps main's refusal (the pin's key is the AutoIncrement field alone, `counter_gave_the_key`).
+#[test]
+fn an_insert_into_a_table_whose_auto_increment_field_is_not_the_key_stays_refused() {
+    let tests = "codeunit 60911 Inst { Subtype = Install; trigger OnInstallAppPerCompany() begin end; }
+        codeunit 60912 T { Subtype = Test;
+            [Test] procedure NonKey() var N: Record \"Non-Key Log\"; begin N.No := 'T'; N.Insert(); end;
+            [Test] procedure PairKey() var P: Record \"Pair Log\"; begin P.No := 'login'; P.Insert(); end; }";
+    let (o, _) = run_appends(tests);
+    assert_eq!(o.len(), 2, "{o:?}");
+    for (name, outcome) in &o {
+        assert!(not_run_for(outcome, "partner dependency apps"), "{name}: {o:?}");
+    }
+}
+
+const KEY_READER_TESTS: &str = "codeunit 60911 Inst { Subtype = Install; trigger OnInstallAppPerCompany() begin end; }
+    codeunit 60912 T { Subtype = Test;
+        [Test] procedure ReadsTheMetadata() var L: Record \"Log Row\"; begin L.Insert(); if L.IsTemporary() or (L.TableName() = '') then Error('m'); end;
+        [Test] procedure WritesTheKeyThenAppendsAgain() var L: Record \"Log Row\"; begin L.Insert(); L.\"Entry No.\" := 0; L.Insert(); end;
+        [Test] procedure InsertsAgain() var L: Record \"Log Row\"; begin L.Insert(); L.Insert(); end;
+        [Test] procedure InsertsACopy() var L: Record \"Log Row\"; C: Record \"Log Row\"; begin L.Insert(); C := L; C.Insert(); end;
+        [Test] procedure TakesTheRecordId() var L: Record \"Log Row\"; R: RecordId; begin L.Insert(); R := L.RecordId(); end;
+        [Test] procedure Marks() var L: Record \"Log Row\"; begin L.Insert(); L.Mark(true); end;
+        [Test] procedure SetsTheRecFilter() var L: Record \"Log Row\"; begin L.Insert(); L.SetRecFilter(); end;
+        [Test] procedure TakesTheRecordIdByRecordRef() var R: RecordRef; I: RecordId; begin R.Open(Database::\"Log Row\"); R.Insert(); I := R.RecordId(); end;
+        [Test] procedure InsertsAgainByRecordRef() var R: RecordRef; begin R.Open(Database::\"Log Row\"); R.Insert(); R.Insert(); end; }";
+
+// Every method on a buffer that holds the appended key refuses, by Record and by RecordRef, also on a copy, unless it reads
+// neither the key nor the buffer (records/appended_key.rs); a write of the key field drops the mark.
+#[test]
+fn a_method_that_reads_the_appended_key_refuses() {
+    let (o, _) = run_appends(KEY_READER_TESTS);
+    assert_eq!(o.len(), 9, "{o:?}");
+    for (name, outcome) in &o[..2] {
+        assert_eq!(*outcome, Outcome::Pass, "{name}: {o:?}");
+    }
+    for (name, outcome) in &o[2..] {
+        assert!(
+            not_run_for(outcome, "AutoIncrement key of a row appended"),
+            "{name}: {o:?}"
+        );
+    }
+}
+
+const HOST_ARGUMENT_TESTS: &str = "codeunit 60911 Inst { Subtype = Install; trigger OnInstallAppPerCompany() begin end; }
+    page 60913 \"Log Card\" { PageType = Card; SourceTable = \"Log Row\"; layout { area(Content) { field(Note; Rec.Note) { } } } }
+    codeunit 60912 T { Subtype = Test;
+        procedure Take(L: Record \"Log Row\") begin Page.Run(Page::\"Log Card\", L); end;
+        [Test] procedure CopiesTheBuffer() var L: Record \"Log Row\"; C: Record \"Log Row\"; begin L.Insert(); C.Copy(L); end;
+        [Test] procedure ClearsTheBuffer() var L: Record \"Log Row\"; begin L.Insert(); Clear(L); end;
+        [Test] procedure RunsAPage() var L: Record \"Log Row\"; begin L.Insert(); Page.Run(Page::\"Log Card\", L); end;
+        [Test] procedure RunsAPageModal() var L: Record \"Log Row\"; begin L.Insert(); Page.RunModal(Page::\"Log Card\", L); end;
+        [Test] procedure SetsThePageRecord() var L: Record \"Log Row\"; P: Page \"Log Card\"; begin L.Insert(); P.SetRecord(L); end;
+        [Test] procedure PassesItToAProcedure() var L: Record \"Log Row\"; begin L.Insert(); Take(L); end;
+        [Test] procedure RunsAPageOnAVariant() var L: Record \"Log Row\"; V: Variant; begin L.Insert(); V := L; Page.Run(Page::\"Log Card\", V); end; }";
+
+// A buffer that holds the appended key, as an argument of a builtin that takes the record (a page's Run, RunModal,
+// SetRecord, by value through a procedure or as a Variant), refuses (`Session::appended_key_args`); Copy and Clear only
+// move the buffer and run.
+#[test]
+fn a_host_that_takes_the_appended_buffer_refuses() {
+    let (o, _) = run_appends(HOST_ARGUMENT_TESTS);
+    assert_eq!(o.len(), 7, "{o:?}");
+    for (name, outcome) in &o[..2] {
+        assert_eq!(*outcome, Outcome::Pass, "{name}: {o:?}");
+    }
+    for (name, outcome) in &o[2..] {
+        assert!(
+            not_run_for(outcome, "AutoIncrement key of a row appended"),
+            "{name}: {o:?}"
+        );
+    }
+}
+
+// The same buffer as a RecordRef, FieldRef, a Variant holding one, an array element or a procedure's parameter: each shape in
+// a codeunit of its own (a refusal while a test runs marks the later tests of its codeunit), each refused by
+// `holds_marked_buffer`.
+#[test]
+fn a_host_that_takes_a_ref_to_the_appended_buffer_refuses() {
+    let shapes = [
+        "R.GetTable(L); V := R; Page.Run(Page::\"Log Card\", V);",
+        "R.GetTable(L); V := R; Page.RunModal(Page::\"Log Card\", V);",
+        "R.GetTable(L); TakeRef(R);",
+        "R.GetTable(L); F := R.Field(1); V := F; Page.Run(Page::\"Log Card\", V);",
+        "A[1].Insert(); Page.Run(Page::\"Log Card\", A[1]);",
+    ];
+    for shape in shapes {
+        let tests = format!(
+            "codeunit 60911 Inst {{ Subtype = Install; trigger OnInstallAppPerCompany() begin end; }}
+            page 60913 \"Log Card\" {{ PageType = Card; SourceTable = \"Log Row\"; layout {{ area(Content) {{ field(Note; Rec.Note) {{ }} }} }} }}
+            codeunit 60912 T {{ Subtype = Test;
+                procedure TakeRef(R: RecordRef) var V: Variant; begin V := R; Page.Run(Page::\"Log Card\", V); end;
+                [Test] procedure Shape() var L: Record \"Log Row\"; A: array[2] of Record \"Log Row\"; R: RecordRef; F: FieldRef; V: Variant; begin L.Insert(); {shape} end; }}"
+        );
+        let (o, _) = run_appends(&tests);
+        assert_eq!(o.len(), 1, "{shape}: {o:?}");
+        assert!(
+            not_run_for(&o[0].1, "AutoIncrement key of a row appended"),
+            "{shape}: {o:?}"
+        );
+    }
+}
+
+// The gate of the appended key runs before every early return of `fieldref_op` and `recordref_op_inner` (review round 6 of
+// the change log pull request): a user-name FieldRef (`LibraryValue::UserNameFieldRef`, which shares the marked buffer) answers
+// Number, Class, Type, Length and Name, as every FieldRef does on a marked buffer, and refuses CalcField and GetFilter (Value
+// passes the gate and keeps its own refusal before CalcField);
+// RecordRef Open, Close, GetTable and Copy move the buffer and run, Get(RecordId) reads it and refuses.
+#[test]
+fn a_user_name_fieldref_on_the_appended_buffer_runs_only_what_reads_no_field() {
+    let shape = |body: &str| {
+        format!(
+            "codeunit 60911 Inst {{ Subtype = Install; trigger OnInstallAppPerCompany() begin end; }}
+            codeunit 60912 T {{ Subtype = Test;
+                [Test] procedure Shape() var L: Record \"Log Row\"; R: RecordRef; F: FieldRef; V: Variant; I: RecordId; begin L.Insert(); R.GetTable(L); {body} end; }}"
+        )
+    };
+    let runs = [
+        "F := R.Field(2000000006); if (F.Number() <> 2000000006) or (F.Name() = '') or (F.Length() <> 80) then Error('m');",
+    ];
+    let refuses = [
+        "F := R.Field(2000000006); F.CalcField(); V := F.Value();",
+        "F := R.Field(2000000006); V := F.GetFilter();",
+    ];
+    for body in runs {
+        let (o, _) = run_appends(&shape(body));
+        assert_eq!(o[0].1, Outcome::Pass, "{body}: {o:?}");
+    }
+    for body in refuses {
+        let (o, _) = run_appends(&shape(body));
+        assert!(
+            not_run_for(&o[0].1, "AutoIncrement key of a row appended"),
+            "{body}: {o:?}"
+        );
+    }
+    let moves = [
+        "R.Close();",
+        "S.GetTable(K);",
+        "S.Open(Database::\"Log Row\"); R.Copy(S);",
+    ];
+    for body in moves {
+        let tests = format!(
+            "codeunit 60911 Inst {{ Subtype = Install; trigger OnInstallAppPerCompany() begin end; }}
+            codeunit 60912 T {{ Subtype = Test;
+                [Test] procedure Shape() var L: Record \"Log Row\"; K: Record Other; R: RecordRef; S: RecordRef; begin L.Insert(); R.GetTable(L); {body} end; }}"
+        );
+        let (o, _) = run_appends(&tests);
+        assert_eq!(o[0].1, Outcome::Pass, "{body}: {o:?}");
+    }
+    // The id is of a row of `Mine`, a table no login wrote, so only the gate of `R.Get` can refuse.
+    let get = "table 60913 Mine { fields { field(1; No; Code[10]) { } } keys { key(PK; No) { } } }
+        codeunit 60911 Inst { Subtype = Install; trigger OnInstallAppPerCompany() begin end; }
+        codeunit 60912 T { Subtype = Test;
+            [Test] procedure Shape() var L: Record \"Log Row\"; M: Record Mine; R: RecordRef; I: RecordId; begin M.No := 'A'; M.Insert(); I := M.RecordId(); L.Insert(); R.GetTable(L); if R.Get(I) then; end; }";
+    let (o, _) = run_appends(get);
+    assert!(not_run_for(&o[0].1, "AutoIncrement key of a row appended"), "{o:?}");
 }

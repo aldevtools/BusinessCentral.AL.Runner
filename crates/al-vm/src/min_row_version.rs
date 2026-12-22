@@ -64,7 +64,7 @@ impl Session {
     /// After a test runner's trigger ran (ADR-066); `before`: the row versions handed out when it began. Its rows are not
     /// the tests': while no test has read the value or written a row, a value taken moves to the state after the trigger
     /// once the trigger's rows are committed (BC passes the corpus's MinimumActiveRowVersion cases,
-    /// metadata/platform-tables/PlTRowVersionValue.al, through runner 130450, whose triggers write rows before each test;
+    /// corpus:"LT RV Tests", through runner 130450, whose triggers write rows before each test;
     /// the commit after OnBeforeTestRun is pinned by tests/al-language-isolation-probe/src/RpReader.Codeunit.al:94-98,
     /// ADR-066 P4). Once a test read the value or wrote a row, the value stays: the next test of the codeunit reads the
     /// same value (the probe in the head of this module, lines 105-111).
@@ -95,7 +95,6 @@ impl Session {
     /// `Database.LastUsedRowVersion`: what the database holds committed, raised by the rows the open transaction sent
     /// (`Session::last_used_row_version`).
     pub(crate) fn last_used_row_version_native(&mut self) -> Result<Value, Signal> {
-        self.note_footprint_row_version();
         match self.last_used_row_version() {
             Ok(v) => Ok(Value::BigInteger(v)),
             Err(why) => unsupported(format!("Database.LastUsedRowVersion after {why} (not pinned)")),
@@ -103,10 +102,9 @@ impl Session {
     }
 
     pub(crate) fn minimum_active_row_version(&mut self) -> Result<Value, Signal> {
-        self.note_footprint_row_version();
         if let Some(min) = self.iso_min.value {
             // LastUsedRowVersion() counts committed rows only. After an Insert and a read of its table it grows on BC
-            // (PlTRowVersionValue.al:157-172, `insert open last > start last`), and after a Modify too (PlTDatabase.al:
+            // (PlTRowVersionValue.al:157-172, `insert open last > start last`), and after a Modify too (corpus:"LT PlT Database":
             // 220-245, `after_modify_greater`): tests compare the two, so the value is refused while the open transaction
             // holds a Delete, Rename or bulk write whose effect on LastUsedRowVersion() is not pinned.
             if let Err(why) = self.last_used_row_version() {
@@ -123,9 +121,9 @@ impl Session {
             return Ok(Value::BigInteger(min));
         }
         // After a Commit that ended a transaction without writes, and with no write since, it is LastUsedRowVersion() + 1
-        // (platform/lt-platform-members/PlTRowVersionValue.al:MinimumActiveRowVersion_NoWrite_Committed line 40 and
+        // (corpus:"LT RV Tests"/MinimumActiveRowVersion_NoWrite_Committed line 40 and
         // _PrefixedCallEqualsBareCall). Outside the tests of a test codeunit, inside a write transaction or after a Commit
-        // that made writes durable, the value is not pinned: refused. platform/lt-platform-members/PlTDatabase.al:250-264
+        // that made writes durable, the value is not pinned: refused. corpus:"LT PlT Database"/MinimumActiveRowVersion_Relations
         // pins the bounds 0 <= value <= LastUsedRowVersion() + 1 only.
         if self.tx.phase == crate::transactions::TxPhase::Write || self.tx.last_commit_wrote || self.tx.open.locks.any()
         {

@@ -313,15 +313,18 @@ fn floor_symbols(root: &std::path::Path) -> Result<std::collections::BTreeSet<St
 pub fn corpus_workspace(root: &std::path::Path) -> Result<Workspace, String> {
     let tests = root.join("corpus/tests");
     let corpus_deps = crate::deps::corpus_publish_dirs(&tests.join("al-language"))?;
-    let mut apps = Vec::new();
-    for dir in &corpus_deps {
-        apps.push(crate::runtime::load_app(dir)?);
-    }
-    for name in CORPUS_TEST_APPS {
-        apps.push(crate::runtime::load_app(&tests.join(name))?);
-    }
+    let dirs: Vec<std::path::PathBuf> = corpus_deps
+        .iter()
+        .cloned()
+        .chain(CORPUS_TEST_APPS.iter().map(|name| tests.join(name)))
+        .collect();
+    let mut apps = dirs
+        .iter()
+        .map(|d| crate::runtime::load_app(d))
+        .collect::<Result<Vec<_>, _>>()?;
     let mut kinds = vec![al_sema::AppKind::Workspace; apps.len()];
     let dependencies = corpus_dependencies(root, &corpus_deps)?;
+    dependencies.add_implied_to_folders(&mut apps, &dirs)?;
     kinds.extend(dependencies.apps.iter().map(|_| al_sema::AppKind::Dependency));
     apps.extend(dependencies.apps);
     Ok(Workspace::load_apps(apps, kinds, &floor_symbols(root)?))

@@ -1,0 +1,4 @@
+# key	entry
+# No difference: Xmlport.Export, NavApp.IsInstalling and Xmlport.Break keep touching everything on head; three
+# tied installs have all their orders tried on both sides. Four such installs stay refused on both sides (no test runs, so
+# a neighbor app cannot show it; the rule is al-vm install_footprint_tests.rs app_resources_and_the_xmlport_import_keep_nothing).

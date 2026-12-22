@@ -5,7 +5,7 @@ MediaWordImportNotAPackage => {
     probe: "Corpus PR 1469 (merged), streams/media/MediaDocxRezip.al:789 Docx_MediaImportFile_NotAPackage, :959 Docx_MediaImportStream_NotAPackageDocxMime (both with the text `hello docx`); facts header :21-22.",
     awaiting: Awaiting {
         issues: &[8519],
-        files: &["tests/al-language-onprem/streams/media/MediaDocxRezip.al"],
+        cases: &[r#"corpus-pr1469:"LT S Media Docx Rezip""#],
         since: "2026-11-20",
     },
 }

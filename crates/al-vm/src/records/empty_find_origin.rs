@@ -82,11 +82,11 @@ impl Session {
     }
 
     /// The table is empty (DB:TableIsEmpty), with no filter: the text as it is.
-    /// - Record: FindFirst and FindLast on every version (format-evaluate/P86LastError.al:339-353); FindSet, Find('-') and Find('+')
-    ///   from BC 28 (errors/last-error/FindEmptyTableExcludeFlag.al:99-121, guarded with BC28PLUS); a temporary one: FindFirst only
+    /// - Record: FindFirst and FindLast on every version (corpus:"LT P86 Last Error"/RuntimeError_Other); FindSet, Find('-') and Find('+')
+    ///   from BC 28 (corpus:"LT FND Find Flag"/FindOnEmptyTable_ExcludeFlag, guarded with BC28PLUS); a temporary one: FindFirst only
     ///   (errors/last-error/LastErrorFlagRuntimeCodes.al:146 `empty_true`).
     /// - RecordRef: the five finds of a database table, Find('-') and Find('+') of a temporary one, on BC 27.5, 28.5 and 29.0
-    ///   (LastErrorFlagRuntimeCodes.al RecordRef_EmptyTable_NoFilter_ExcludeFlag, RecordRef_Temporary_ExcludeFlag; corpus pull
+    ///   (corpus:"ERR LastErr Codes Test" RecordRef_EmptyTable_NoFilter_ExcludeFlag, RecordRef_Temporary_ExcludeFlag; corpus pull
     ///   request 1327, al-runner issue 7806).
     ///
     /// Everything else is not measured.
@@ -107,8 +107,8 @@ impl Session {
     }
 
     /// No row within the filter (DB:NothingInsideFilter): the filters hidden.
-    /// - Record: FindFirst, FindLast and FindSet of a table with rows (errors/last-error/FindEmptyTableExcludeFlag.al:148, :152,
-    ///   :156), Find('-') and Find('+') of one and all five on an empty table (LastErrorFlagRuntimeCodes.al:
+    /// - Record: FindFirst, FindLast and FindSet of a table with rows (corpus:"LT FND Find Flag"/FindNothingInFilter_NonEmptyTable_ExcludeFlag,
+    ///   corpus:"LT FND Find Flag"/FindNothingInFilter_NonEmptyTable_ExcludeFlag), Find('-') and Find('+') of one and all five on an empty table (corpus:"ERR LastErr Codes Test":
     ///   NothingInsideFilter_EmptyTable_ExcludeFlag, _FindMinusPlus_TableWithRows_); FindFirst of a temporary record, with rows or
     ///   empty (_TemporaryRecord_ExcludeFlag).
     /// - RecordRef: the five finds of a database table, empty or with rows (RecordRef_EmptyTable_Filtered_ExcludeFlag,
@@ -132,8 +132,8 @@ impl Session {
     }
 
     /// Find('=') of an empty database table with the blank key (DB:RecordNotFound): the key hidden. Record: from BC 28
-    /// (errors/last-error/FindEmptyTableExcludeFlag.al:123, guarded with BC28PLUS). RecordRef: on BC 27.5, 28.5 and 29.0
-    /// (LastErrorFlagRuntimeCodes.al RecordRef_EmptyTable_NoFilter_ExcludeFlag `equal_true`; corpus pull request 1327). Other
+    /// (corpus:"LT FND Find Flag"/FindOnEmptyTable_ExcludeFlag, guarded with BC28PLUS). RecordRef: on BC 27.5, 28.5 and 29.0
+    /// (corpus:"ERR LastErr Codes Test" RecordRef_EmptyTable_NoFilter_ExcludeFlag `equal_true`; corpus pull request 1327). Other
     /// search strings, tables with rows, other keys and temporary records are not measured.
     pub(crate) fn record_not_found_origin(
         &self,

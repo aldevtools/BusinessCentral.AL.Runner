@@ -12,7 +12,7 @@ pub struct NsDecl {
 }
 
 /// The declarations of an `XmlNamespaceManager` and its scope depth (0 before any PushScope). The behavior is pinned by
-/// xml/xml/P104NsManager.al (BC 27, 28, 29); each method cites its tests.
+/// corpus:"LT P104 NsManager" (BC 27, 28, 29); each method cites its tests.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct NsScopes {
     decls: Vec<NsDecl>,
@@ -35,7 +35,7 @@ impl NsScopes {
     }
 
     /// The namespace `prefix` stands for: the newest declaration, else `xml` and the empty prefix, which are known without
-    /// being added (xml/XmlXPathNamespaces.al:408 NamespaceManager_AddLookup `lookup_xml`, `lookup_empty`).
+    /// being added (corpus:"LT XmT XPath Namespaces"/NamespaceManager_AddLookup NamespaceManager_AddLookup `lookup_xml`, `lookup_empty`).
     fn lookup(&self, prefix: &str) -> Result<Option<String>, Signal> {
         Ok(match self.newest(prefix)? {
             Some(d) => d.uri.clone(),
@@ -92,7 +92,7 @@ pub(super) fn with_manager<R>(
 
 /// `NameTable(NewValue)` is accepted and has no effect (names are compared as text);
 /// reading it back is not pinned.
-/// (xml/TestXmlRuntimeContracts.al:XmlDocument_SelectNodes_DefaultNamespace_NeedsAPrefixedName)
+/// (corpus:"Probe Xml Contracts"/XmlDocument_SelectNodes_DefaultNamespace_NeedsAPrefixedName)
 pub(super) fn manager_name_table(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     manager_cell(r)?;
     if a.is_empty() {
@@ -102,7 +102,7 @@ pub(super) fn manager_name_table(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
 }
 
 /// `AddNamespace(Prefix, Uri)`: a prefix the current scope already declares gets the new namespace in place, so a lookup of
-/// the old namespace finds the next prefix that still stands for it (P104NsManager.al:P104_LookupPrefix `redefined_old`
+/// the old namespace finds the next prefix that still stands for it (corpus:"LT P104 NsManager"/P104_LookupPrefix `redefined_old`
 /// `q`, `redefined_new` `p`; P104_RemoveNamespace_InScope `p_redefined_remove_old`); otherwise it is a new declaration of the
 /// current scope.
 pub(super) fn manager_add_namespace(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
@@ -127,9 +127,9 @@ pub(super) fn manager_add_namespace(_: &mut dyn Ctx, r: Option<&mut Value>, a: &
     })
 }
 
-/// `LookupNamespace(Prefix, var Uri)` (xml/TestProbeXmlContracts.al:XPath_NamespaceManager: `p` gives `Yes urn:p`, an unknown
+/// `LookupNamespace(Prefix, var Uri)` (corpus:"PA Xml Contracts"/XPath_NamespaceManager: `p` gives `Yes urn:p`, an unknown
 /// prefix `No`). An inner scope sees the outer declarations and its own shadow them; PopScope brings the outer ones back
-/// (P104NsManager.al:P104_PushScope_PopScope, P104_Scopes_Nested). A removed prefix is unknown (P104_RemoveNamespace `p_removed`).
+/// (corpus:"LT P104 NsManager"/P104_PushScope_PopScope, P104_Scopes_Nested). A removed prefix is unknown (P104_RemoveNamespace `p_removed`).
 pub(super) fn manager_lookup_namespace(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let prefix = arg_text(a, 0)?;
     let found = with_manager(r, |m| m.lookup(&prefix))?;
@@ -144,7 +144,7 @@ pub(super) fn manager_lookup_namespace(c: &mut dyn Ctx, r: Option<&mut Value>, a
 }
 
 /// `HasNamespace(Prefix)` answers only for the current scope: an inner scope does not have the outer declarations
-/// (P104NsManager.al:P104_PushScope_PopScope `inner_sees_outer` No, P104_Scopes_Nested `level3_a`), and `xml` is not one
+/// (corpus:"LT P104 NsManager"/P104_PushScope_PopScope `inner_sees_outer` No, P104_Scopes_Nested `level3_a`), and `xml` is not one
 /// (P104_RemoveNamespace `xml_after`). The empty prefix declared with an empty namespace is not pinned.
 pub(super) fn manager_has_namespace(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let prefix = arg_text(a, 0)?;
@@ -167,7 +167,7 @@ pub(super) fn manager_has_namespace(_: &mut dyn Ctx, r: Option<&mut Value>, a: &
 }
 
 /// `PushScope()` opens a scope; `PopScope()` drops the declarations of the current scope. A PopScope with no scope open
-/// does nothing and raises nothing (P104NsManager.al:P104_PopScope_Unbalanced). Its result is not pinned.
+/// does nothing and raises nothing (corpus:"LT P104 NsManager"/P104_PopScope_Unbalanced). Its result is not pinned.
 pub(super) fn manager_push_scope(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult {
     with_manager(r, |m| {
         m.scope += 1;
@@ -191,7 +191,7 @@ pub(super) fn manager_pop_scope(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut 
 
 /// `RemoveNamespace(Prefix, Uri)` drops the declaration of the current scope that has both; anything else (an outer
 /// declaration, another namespace, an unknown or empty prefix, `xml`) is left and raises nothing
-/// (P104NsManager.al:P104_RemoveNamespace, P104_RemoveNamespace_InScope `inner_p_removed`, `p_redefined_remove_old`).
+/// (corpus:"LT P104 NsManager"/P104_RemoveNamespace, P104_RemoveNamespace_InScope `inner_p_removed`, `p_redefined_remove_old`).
 pub(super) fn manager_remove_namespace(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let (prefix, uri) = (arg_text(a, 0)?, arg_text(a, 1)?);
     with_manager(r, |m| {
@@ -206,7 +206,7 @@ pub(super) fn manager_remove_namespace(_: &mut dyn Ctx, r: Option<&mut Value>, a
 }
 
 /// `LookupPrefix(Uri, var Prefix)` gives the newest prefix that still stands for the namespace, compared with case
-/// (P104NsManager.al:P104_LookupPrefix: `two_prefixes_same_uri` q, `redefined_old` q, `case_differs` No;
+/// (corpus:"LT P104 NsManager"/P104_LookupPrefix: `two_prefixes_same_uri` q, `redefined_old` q, `case_differs` No;
 /// P104_PushScope_PopScope `inner_lookup_outer_uri` No while `p` is shadowed). The empty namespace is the empty prefix's until a
 /// prefix is declared for it (`empty_uri`, `empty_uri_added` r); the xml and xmlns namespaces give `xml` and `xmlns`
 /// (`xml_uri`, `xmlns_uri`). Not found answers false and leaves the variable (`missing`); unused, it is not pinned.

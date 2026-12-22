@@ -67,13 +67,13 @@ fn last_index_of_agrees_for_ascii_and_non_ascii_text() {
 
 #[test]
 fn last_index_of_start_index_may_be_one_past_the_end() {
-    // corpus text/text-methods/Search1.Codeunit.al:LastIndexOf_StartIndex
+    // corpus:"LT TxA Search 1"/LastIndexOf_StartIndex
     assert_eq!(
         text(
             "T := 'abcabcabc'; exit(Format(T.LastIndexOf('a', 10)) + ',' + Format(T.LastIndexOf('', 5)) + ',' + Format(T.LastIndexOf('', 9)));"
         ),
         "7,6,10"
     );
-    // On an empty text the empty text is found at 1 (Search1.Codeunit.al:351, LastIndexOf_StartIndex_Empty).
+    // On an empty text the empty text is found at 1 (corpus:"LT TxA Search 1"/LastIndexOf_StartIndex_Empty, LastIndexOf_StartIndex_Empty).
     assert_eq!(text("T := ''; exit(Format(T.LastIndexOf('', 1)));"), "1");
 }

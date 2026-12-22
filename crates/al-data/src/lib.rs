@@ -28,7 +28,7 @@ pub struct FieldDef {
 }
 
 /// The column type of a Code field (`SQLDataType`). An `Integer` or `BigInteger` one sorts by number: the empty value first,
-/// then 9 before 10 (corpus record/table-properties/XTablePropsTests.al:322-325; the primary key, BigInteger and Variant:
+/// then 9 before 10 (corpus:"LT X Table Props Tests"/SQLDataType_Code_ReadRowsAndKeys; the primary key, BigInteger and Variant:
 /// see [`code_storage`]). A `Variant` one sorts the texts before the numbers. Any other SQLDataType is `Other`: a read that
 /// sorts or filters by it is refused, and so is a non-empty value written into it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -127,7 +127,17 @@ impl TableDef {
     }
 
     pub fn primary_key(&self, row: &[Value]) -> Vec<Value> {
-        self.keys[0].iter().map(|&i| row[i].clone()).collect()
+        self.primary_key_values(row).collect()
+    }
+
+    /// [`TableDef::primary_key`] in one shared allocation, for a key several holders keep (a record's position and its
+    /// row version's stamp).
+    pub fn primary_key_shared(&self, row: &[Value]) -> std::rc::Rc<[Value]> {
+        self.primary_key_values(row).collect()
+    }
+
+    fn primary_key_values<'a>(&'a self, row: &'a [Value]) -> impl ExactSizeIterator<Item = Value> + 'a {
+        self.keys[0].iter().map(|&i| row[i].clone())
     }
 }
 
@@ -287,6 +297,13 @@ pub trait Store {
 /// The position of `row` in key `key`: key fields then primary key fields.
 pub fn position(t: &TableDef, key: usize, row: &[Value]) -> Vec<Value> {
     t.keys[key].iter().chain(&t.keys[0]).map(|&i| row[i].clone()).collect()
+}
+
+/// `key_cmp(&position(t, key, row), at)` without making the position: the comparison of a scan that looks a row up by its place
+/// in the listing makes one per probe, and a walk over a big listing makes one per row.
+pub fn position_cmp(t: &TableDef, key: usize, row: &[Value], at: &[Value]) -> std::cmp::Ordering {
+    let cols = t.keys[key].iter().chain(&t.keys[0]);
+    al_builtins::filter::key_cmp_of(cols.clone().map(|&i| &row[i]), cols.count(), at)
 }
 
 /// Stores whose whole state can be captured and restored in O(1) (ADR-004).

@@ -1,7 +1,8 @@
 //! What the lowering of a page does with a Boolean control expression BC compiles on the client when the page opens
 //! (`crate::pages::client_expression`): refuse what the client compile fails on, set aside a BigInteger literal, check
 //! the types behind a qualified value through a member (`E.Mode::Beta`), and find the first field of the page's record it
-//! names (`visible_row_field`).
+//! names (`visible_row_field`), and the controls whose expression has a binary arithmetic operator (`take_client_arithmetic`;
+//! al-runner issue 9698, answered or run as main does by the VM's `pages/client_arithmetic.rs`).
 //!
 //! the client-compile check of a Boolean control expression (refused forms, BigInteger literal, the
 //! typed check of a qualified value through a member), and whether a field control's own Visible
@@ -11,32 +12,65 @@ use super::*;
 use al_builtins::assumptions::Assumption;
 use std::cell::RefCell;
 
+/// The controls with arithmetic, in the order noted: (control, its `ir::Control::client_arithmetic` entry).
+pub(super) type ArithmeticNotes = RefCell<Vec<(String, ir::ClientArithmetic)>>;
+
+/// Where `client_expr_reasons` writes: refusals, BigInteger literals, and (assumptions, arithmetic).
+pub(super) type ClientExprNotes<'a> = (
+    &'a mut Vec<String>,
+    &'a mut Vec<String>,
+    (&'a RefCell<Vec<Assumption>>, &'a ArithmeticNotes),
+);
+
 impl Lowerer<'_> {
+    /// The properties `client_expr_reasons` noted with arithmetic for control `control` (the page's own or an extension's).
+    pub(super) fn take_client_arithmetic(arithmetic: &ArithmeticNotes, control: &str) -> Vec<ir::ClientArithmetic> {
+        let mut all = arithmetic.borrow_mut();
+        let (mine, rest): (Vec<_>, Vec<_>) = all.drain(..).partition(|(c, _)| c == control);
+        *all = rest;
+        mine.into_iter().map(|(_, p)| p).collect()
+    }
+
     /// Checks Boolean control expression `value` of property `name` (written at `off` in `owner`, the page or an extension)
     /// of control `control`. What the client compile fails on goes to `unsupported`, a BigInteger literal to `big_integer`.
     /// A control expression of an extension that runs through an Enum field of a global Record marks its assumption in
-    /// `assumes`.
+    /// `assumes`. A binary arithmetic operator goes to `arithmetic`, plain unless the expression also has one of those forms,
+    /// for the VM to answer on a measured page or to run as main does (`pages/client_arithmetic.rs`); `kind` is given only for
+    /// a page's own controls.
     pub(super) fn client_expr_reasons(
         &self,
         (owner, off): (usize, usize),
         kind: Option<&ir::ControlKind>,
         (name, value, control): (&str, &str, &str),
-        (unsupported, big_integer, assumes): (&mut Vec<String>, &mut Vec<String>, &RefCell<Vec<Assumption>>),
+        (unsupported, big_integer, (assumes, arithmetic)): ClientExprNotes<'_>,
     ) {
+        let notes_arithmetic = |plain: bool| {
+            let ops = crate::pages::binary_arithmetic(value);
+            if !ops.is_empty() {
+                let entry = ir::ClientArithmetic {
+                    prop: name.to_string(),
+                    plain,
+                    ops,
+                };
+                arithmetic.borrow_mut().push((control.to_string(), entry))
+            }
+        };
         match crate::pages::client_expression_of(kind, name, value) {
             Some(crate::pages::ClientExpr::Refused(why)) => {
                 unsupported.push(format!("property {name} of control {control}: {why}"))
             }
             Some(crate::pages::ClientExpr::BigIntegerLiteral(why)) => {
+                notes_arithmetic(false);
                 big_integer.push(format!("property {name} of control {control}: {why}"))
             }
             Some(crate::pages::ClientExpr::QualifiedThroughMember(why)) => {
+                notes_arithmetic(false);
                 let synthetic = crate::pages::synthetic_name(name, off);
                 let routine = self.routine_nodes.get(owner).iter().find(|r| r.name() == synthetic);
                 if !routine.is_some_and(|r| self.qualified_values_pinned(owner, r)) {
                     unsupported.push(format!("property {name} of control {control}: {why}"));
                 } else if self.ws.objects[owner].kind == ObjKind::PageExtension {
-                    // Only a page's own controls are pinned (testpage/CcPageLeads.al:1051, :1118, :1185, :1386). A control an
+                    // Only a page's own controls are pinned (corpus:"LT CC Page Leads"/VisibleExpr_V1_MemberEnumValue, corpus:"LT CC Page Leads"/VisibleExpr_V2_MemberEnumValue, corpus:"LT CC Page Leads"/VisibleExpr_V3_MemberEnumValue, corpus:"LT CC Page Leads"/VisibleExpr_V6_MemberEnumValue). A control an
                     // extension declares or changes, through the extension's own global, takes the same rule: an outside
                     // reporter's tests run it on real BC (al-runner issue 6924); the probe wins.
                     let mut a = assumes.borrow_mut();
@@ -45,13 +79,13 @@ impl Lowerer<'_> {
                     }
                 }
             }
-            None => {}
+            None => notes_arithmetic(true),
         }
     }
 
     /// Whether every qualified value through a member in synthetic routine `routine` of `owner` is the form BC compiles and
     /// runs: an Enum value through an Enum field of a global Record variable of `owner`, `E.Mode::Beta` and
-    /// `E."Mode Two"::"Gamma Delta"` (testpage/CcPageLeads.al:1051 VisibleExpr_V1, :1118 V2, :1185 V3, :1386 V6). BC replaces the
+    /// `E."Mode Two"::"Gamma Delta"` (corpus:"LT CC Page Leads"/VisibleExpr_V1_MemberEnumValue VisibleExpr_V1, corpus:"LT CC Page Leads"/VisibleExpr_V2_MemberEnumValue V2, corpus:"LT CC Page Leads"/VisibleExpr_V3_MemberEnumValue V3, corpus:"LT CC Page Leads"/VisibleExpr_V6_MemberEnumValue V6). BC replaces the
     /// value by its constant before the client compile; the lowering does too (a `Res::EnumValue` lowers to a constant), so
     /// the record is never read. Not pinned, so refused: an Option field (`Res::OptionValue`), a namespace-qualified enum
     /// (`Ns."Kind"::Beta`, its base is no variable), a table procedure named without parentheses that returns the Enum
@@ -69,7 +103,7 @@ impl Lowerer<'_> {
                     return false;
                 };
                 if qualifier.kind() != SyntaxKind::MemberExpr {
-                    // `"Enum"::Value`, `EnumVar::Value`: accepted by the text scan already (CcPageLeads.al:1252, :1319).
+                    // `"Enum"::Value`, `EnumVar::Value`: accepted by the text scan already (corpus:"LT CC Page Leads"/VisibleExpr_V4_MemberEnumValue, corpus:"LT CC Page Leads"/VisibleExpr_V5_MemberEnumValue).
                     return true;
                 }
                 let Some(base) = qualifier.first_child() else {

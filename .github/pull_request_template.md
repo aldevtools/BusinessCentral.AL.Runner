@@ -25,6 +25,14 @@ event subscribers, record states, call order) must keep main's result or refuse.
 neighbor app under tests/neighbors/<topic>/ (tests/neighbors/README.md) and paste the table that
 `tools/neighbor-diff.sh --changed` prints. CI runs the same check. -->
 
+## Before review (CONTRIBUTING.md, "Before you ask for review")
+- [ ] Every served behavior cites a corpus test (file:line) or an assumption entry (`assume(...)` call, `awaiting` probe pull request, regenerated `docs/probes-needed.md` row; see `docs/agents/assumptions.md`)
+- [ ] Probe: one small standalone extension proved it on a local BC; the corpus case is its translation; if the case differs, the pull request says why
+- [ ] The corpus case ran red before and green after (`--file` or `--codeunit`), and its not-passing line is deleted
+- [ ] Error texts come only from the corpus
+- [ ] No new refusal of a shape `main` runs, or the refusal stops a test that passes on `main` for the wrong reason (name it):
+- [ ] Shapes served, each checked against the corpus by caller kind, app ownership, BC major, operand types, TryFunction and error kind (list them under "Where the behavior is pinned")
+
 ## Checks
 - [ ] A test that failed before this change and passes now
 - [ ] A neighbor app with its differences.tsv, or a none.txt with the reason (`tools/neighbor-diff.sh --changed` exits 0)

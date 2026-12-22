@@ -1,0 +1,6 @@
+# key	entry	version
+# Same on both: ARC F Reads Refused Out::F1_ReadsRefusedOut (after a refused test, main's path) and ARC G Reads Nothing::G1_ReadsNothing (reads nothing the earlier codeunits wrote).
+ARC A OnRun Disabled::A1_WritesOther	ASSUMED ran-after-refused-step ADR-083: marks a gap in what the runner ran, no BC behavior (no probe)
+ARC B Reads Other::B1_ReadsOther	ASSUMED ran-after-refused-step ADR-083: marks a gap in what the runner ran, no BC behavior (no probe)
+ARC C Install Disabled::C1_CopiesInstallRows	ASSUMED ran-after-refused-step ADR-083: marks a gap in what the runner ran, no BC behavior (no probe)
+ARC D Reads Copies::D1_ReadsCopies	ASSUMED ran-after-refused-step ADR-083: marks a gap in what the runner ran, no BC behavior (no probe)

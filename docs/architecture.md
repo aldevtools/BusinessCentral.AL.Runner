@@ -35,6 +35,7 @@ The IR is compiled to register bytecode per routine on its first call (ADR-034);
 | `al-builtins` | Builtin catalog, generated from the corpus surface file plus evidence-backed overrides, keyed by overload id (`Record.Insert#2`); the value model; natives for text, format/evaluate, filters, JSON, XML, streams, collections, refs |
 | `al-ir` | Typed IR: program, objects, routines, places, expressions, table and page schemas |
 | `al-vm` | Engine (immutable, `Arc`) and Session (all mutable state). Records, triggers, events and subscribers, FlowFields, AutoIncrement, RecordRef/FieldRef, relations and rename propagation, UI dialogs and handlers, the headless page client and its state (`pages/state/mod.rs`; a `Value::TestPage` holds it behind an opaque handle, ADR-072) |
+| `al-cache` | The compile cache's file formats (ADR-022), as bytes only (no OS access; `al-testrun` reads, writes and prunes the files in `<cache dir>/compile/`): a dependency layer `.alcc`, the source index `.alci`, and an entry of the workspace layer `.alcw` (the compiled workspace apps, amendment 2026-11-15: an outer header around a layer file, plus the key and what the compile decided). The install baseline `.albr` lives next to them (`al-testrun` `baseline_cache.rs`) |
 | `al-data` | The `Store` trait (ADR-003), `MemStore` on `im` persistent maps, and its contract suite |
 | `al-host` | Capability traits for the host (ADR-006): `Clock` and `Identity` with AL Runner's defaults (ADR-013); the session reads them for `Today`, `UserId`, the system field stamps and the like. The command line injects the system clock (`al-test-cli/src/host.rs`). Also `DotNetHost` / `DotNetSession` and the default `NoDotNet` (ADR-014) |
 | `al-deps` | Dependency apps (ADR-013): version selection, the ZIP and NAVX reader (CRC checked), the `.alpackages` pool. May touch the OS |
@@ -58,8 +59,8 @@ The IR is compiled to register bytecode per routine on its first call (ADR-034);
   Filter text quotes literal comparison characters, including `>`, and doubles embedded
   apostrophes. `SetView` at run time reads those quoted Text/Code values as literals; in an object
   property (`SourceTableView`, `SubPageView`, ...) a quoted `'>B'` still compares (corpus
-  `record/filters/W4Filters.al`, `record/TestFilterQuotedLiterals.al` and
-  `record/filters/UcQuotedValues.al`).
+  `corpus:"W4 Filter Tests"`, `corpus:"Test Filter Quoted Literals"` and
+  `corpus:"LT UC Quoted Values"`).
 - **Test runner semantics** (pinned by the corpus):
   - One session and one fresh store per test codeunit; install codeunits run first. A test
     codeunit is the **isolation unit** (`al-test-cli/src/isolation.rs`): its methods share the
@@ -109,7 +110,7 @@ The IR is compiled to register bytecode per routine on its first call (ADR-034);
   shares the records. `RunModal` of a one-table builder goes to the bound
   `[FilterPageHandler]` (`UiKind::FilterPage`), which gets a RecordRef on the control's
   record; without one it answers false and sets the last error.
-- **Culture.** Fixed en-US, which matches the oracle.
+- **Culture.** en-US by default, which matches the oracle. A session culture option exists; under another culture, culture-dependent builtins refuse until a corpus probe measures them (ADR-012, amendment 2026-12-08).
 - **DotNet (ADR-014).** A `dotnet { assembly(..) { type(..; Alias) } }` block declares
   aliases; `X: DotNet Alias` lowers to `RtType::DotNet` and member uses to `Expr::DotNet`
   (constructor, call, property get and set), whose results have no static type and are coerced
@@ -234,9 +235,18 @@ varies by half between runs of the same code. Two checks of the corpus job catch
   - The counts depend on the Microsoft build of the dependency apps; another build of the same minor changes them by
     far less than 10 %. The file records the build it was made with.
 - **Step time guard** (`tools/step_time_guard.py`). The step of the normal run fails when it took more than 1.5 times
-  the median of the same step in main's last 10 successful CI runs on a push (read with the workflow token through the GitHub
-  API). Only the time of the normal run counts, so the nightly run, whose step also holds the eager and fresh runs
-  (owner, 2026-11-04), is compared like for like. With fewer than 5 earlier runs, or when the API cannot be read, it prints a note and passes.
+  the median of the same step of the same job in main's last 10 successful CI runs on a push (read with the workflow
+  token through the GitHub API). Since 2026-12-19 the corpus step runs once per BC version, in the jobs `corpus run BC
+  27`, `28` and `29`, and each leg is compared with the same leg (`--job`). Only the time of the normal run counts, so the nightly run, whose step also holds the eager and fresh runs
+  (owner, 2026-11-04), is compared like for like. Only runs on the same corpus version count
+  (2026-12-19): a time on another set of tests measures the corpus, not the runner. With fewer than 5 of
+  them, as after a corpus bump, or when the API cannot be read, it prints the time with a note and passes. The pull
+  request of a corpus bump therefore states the old and the new time of the step, per test and with its reason.
+  The limit stays at 1.5, and the guard is weak on a shared runner: the same step took 896 s in one run and 1464 s in
+  another, on the same binary, image and test counts. Every CPU-bound step of the slow run was 1.45 to 1.65 times
+  slower, and only the runner region differed (centralus against eastus2). A run on a slow runner can therefore
+  fail the guard, or a real slowdown of less than 1.5 times can pass on a fast one. Read a failure of the guard
+  together with the other steps of the same job before you blame the code.
 
 `cargo run --release -p al-test-cli --example phases` prints timings per
 phase. `--example compile_dump` dumps every compile output so a performance

@@ -1,0 +1,7 @@
+# key	entry
+# An explicit assignment that reads its destination is an ordinary assignment: main stored the value with no error.
+DOV Review Tests::FieldRange_NormalExplicitNegativeSumRaises	ASSUMED decimal-field-assign-range (corpus PR 1630, field_minusassign_negmax_max: a negative value on a normal record)
+DOV Review Tests::FieldRange_TemporaryExplicitTimesRaises	ASSUMED decimal-field-assign-range (corpus PR 1669 at c67f59c1, temp_assign_1e15)
+# A limit-valued InitValue: main refused; each test that builds the record now marks the assumption (InitValue is listed as unmeasured in its text).
+DOV Review Tests::RoundDown_LimitInitValueFirst	ASSUMED decimal-limit-rounds-down (corpus PR 1630; InitValue named in the entry as unmeasured)
+DOV Review Tests::RoundDown_LimitInitValueSecond	ASSUMED decimal-limit-rounds-down (corpus PR 1630; InitValue named in the entry as unmeasured)

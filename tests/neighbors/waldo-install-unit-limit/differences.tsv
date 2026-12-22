@@ -1,0 +1,4 @@
+# key	entry
+# al-runner issue 6924, from PR 9832 (moved here by PR 9840): A's install reads from five apps of one app each. Main refuses
+# (the order proof stops at three inputs). Head (ADR-082): each app installs once in the fixed order, no count limit.
+Unit Limit Tests 8005::FeatureRowExists	PINNED corpus:"LT Y79 Install Unrelated"/Y79_Install_AllInstallCodeRan the install code of every independent app runs once (ADR-082 decision 2: no limit on the number of apps an install reads from)

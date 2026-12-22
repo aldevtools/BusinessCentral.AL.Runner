@@ -75,7 +75,7 @@ codeunit 50100 C
     assert_eq!(text(run(&src, "F")), "100|");
 }
 
-// codeunits/TestIntegrationEventFanout.al:16 -- every subscriber receives each publish.
+// corpus:"Test Integration Event Fanout"/IntegrationEvent_Fanout_MultipleSubscribers_AllReceiveSinglePublish -- every subscriber receives each publish.
 // Order among subscribers is not pinned, so the effects below commute.
 #[test]
 fn every_subscriber_runs_once_per_publish() {
@@ -105,7 +105,7 @@ codeunit 50100 C
     assert_eq!(int(run(&src, "F")), 1101);
 }
 
-// codeunits/TestEventUnderscoreName.al:UnderscoredEvent_SubscriberError_Propagates
+// corpus:"Test Event Underscore Name"/UnderscoredEvent_SubscriberError_Propagates
 #[test]
 fn a_subscriber_error_reaches_the_publishers_caller() {
     let src = format!(
@@ -127,7 +127,7 @@ codeunit 50100 C
     assert_eq!(error_message(run(&src, "F")), "Strict subscriber rejected 5");
 }
 
-// codeunits/TestEventUnderscoreName.al:UnderscoredEvent_RaisedFromSubscriber_ReachesItsSubscriber
+// corpus:"Test Event Underscore Name"/UnderscoredEvent_RaisedFromSubscriber_ReachesItsSubscriber
 #[test]
 fn a_subscriber_may_raise_another_event() {
     let src = r#"
@@ -152,7 +152,7 @@ codeunit 50100 C
     assert_eq!(text(run(src, "F")), "Outer;Inner;");
 }
 
-// Quoted event names: codeunits/TestEventQuotedName.al.
+// Quoted event names: corpus:"Test Event Quoted Name".
 #[test]
 fn quoted_event_and_procedure_names_match() {
     let src = r#"
@@ -215,7 +215,7 @@ codeunit 50100 C
     procedure F3(): Text begin exit(F(3)); end;
 }"#;
 
-// codeunits/TestCodeunitEventSenderPosition.al: the sender binds wherever it is declared,
+// corpus:"Test Codeunit Evt SenderPos": the sender binds wherever it is declared,
 // even when a trailing publisher parameter is omitted, and is the publishing instance.
 #[test]
 fn include_sender_binds_the_publisher_instance_at_any_position() {
@@ -269,7 +269,7 @@ codeunit 50100 C
     end;
 }"#;
 
-// codeunits/TestIsolatedEventSubscriberError.al: with nothing pending, an isolated subscriber's
+// corpus:"Test Isolated Event Sub Error": with nothing pending, an isolated subscriber's
 // error is swallowed and its writes are rolled back, the other subscribers still run and
 // keep theirs.
 #[test]
@@ -364,7 +364,7 @@ codeunit 50100 C
     local procedure BindShared() var A: Codeunit Manual; B: Codeunit Manual; begin B := A; BindSubscription(A); end;
 }"#;
 
-// codeunits/TestEventManualBinding.al Contract 1.
+// corpus:"Test Event Manual Binding" Contract 1.
 #[test]
 fn an_unbound_manual_subscriber_never_fires() {
     assert!(!boolean(run(MANUAL, "Unbound")));
@@ -398,7 +398,7 @@ fn each_bound_instance_of_a_manual_subscriber_fires_once() {
     assert_eq!(text(run(MANUAL, "TwoInstances")), "11");
 }
 
-// Contract 10 and TestEventManualBindingByValue.al: a binding ends with the last
+// Contract 10 and corpus:"Test Manual Bind By Value": a binding ends with the last
 // reference to the instance; a global variable keeps it.
 #[test]
 fn a_binding_ends_when_the_last_reference_to_the_instance_is_gone() {
@@ -409,7 +409,7 @@ fn a_binding_ends_when_the_last_reference_to_the_instance_is_gone() {
     assert!(!boolean(run(MANUAL, "TwoLocalsSharingOneInstance")));
 }
 
-// TestEventManualBindingByValue.al:SingleInstanceLocalBoundInCallee_StillFiresAfterReturn
+// corpus:"Test Manual Bind By Value"/SingleInstanceLocalBoundInCallee_StillFiresAfterReturn
 #[test]
 fn a_single_instance_manual_subscriber_stays_bound_and_unbinds_through_any_variable() {
     let src = r#"
@@ -440,7 +440,7 @@ codeunit 50100 C
     assert_eq!(text(run(src, "F")), "YesNo");
 }
 
-// TestEventManualBinding.al Contract 9: a binding made through a codeunit's global
+// corpus:"Test Event Manual Binding" Contract 9: a binding made through a codeunit's global
 // variable survives the procedure, and a second bind in the next procedure on the same
 // instance is the "already bound" error.
 #[test]
@@ -560,14 +560,14 @@ codeunit 50100 C
     run(&src, "F")
 }
 
-// record/TestTriggerDispatchOrder.al:TriggerOrder_Insert_RecordPipeline_IsStable -- the
-// Before event, then OnInsert, then the After event; record/TestTableEventDispatch.al:TableEvent_OnAfterInsert_Subscriber_Fires.
+// corpus:"Test Trigger Dispatch Order"/TriggerOrder_Insert_RecordPipeline_IsStable -- the
+// Before event, then OnInsert, then the After event; corpus:"Test Table Event Dispatch"/TableEvent_OnAfterInsert_Subscriber_Fires.
 #[test]
 fn insert_raises_the_before_event_then_the_trigger_then_the_after_event() {
     assert_eq!(text(trace("R.\"No.\" := 1; R.Insert(true);")), "BIYes,OnInsert,AI1");
 }
 
-// record/TestStorageLayerFieldWriteRoutes.al:StorageWrite_InsertFalse_RunsNoTrigger_ButStillWritesKeyAndStamps
+// corpus:"Test Storage Write Routes"/StorageWrite_InsertFalse_RunsNoTrigger_ButStillWritesKeyAndStamps
 // -- Insert(false) runs no trigger, but the event subscribers still run.
 #[test]
 fn table_events_fire_even_when_the_trigger_does_not_run() {
@@ -576,7 +576,7 @@ fn table_events_fire_even_when_the_trigger_does_not_run() {
 
 // TriggerOrder_Modify_RecordPipeline_IsStable and TableEvent_OnAfterModify_Subscriber_Fires:
 // xRec equals Rec when code drives the Modify, in both events and the trigger (corpus
-// record/TestTableEventSequenceContracts.al:ModifyRenameDelete_EventsAndTrigger,
+// corpus:"Probe Table Events"/ModifyRenameDelete_EventsAndTrigger,
 // 'S.BeforeModify(run=Yes,rec=a2,x=a2)').
 #[test]
 fn modify_raises_before_trigger_after_with_xrec_equal_to_rec() {
@@ -610,7 +610,7 @@ fn rename_raises_before_trigger_after_with_old_and_new_keys() {
 
 // TriggerOrder_Validate_FieldPipeline_IsStable (without the table-extension steps):
 // OnBeforeValidateEvent, the field's OnValidate, OnAfterValidateEvent. Only the
-// subscribed field raises it (record/TestNoSubscriberEvents.al, per (table, event)).
+// subscribed field raises it (corpus:"Test No Subscriber Events", per (table, event)).
 #[test]
 fn validate_raises_before_on_validate_after_for_the_subscribed_field_only() {
     assert_eq!(
@@ -619,7 +619,7 @@ fn validate_raises_before_on_validate_after_for_the_subscribed_field_only() {
     );
 }
 
-// record/TestNoSubscriberEvents.al: a table nobody subscribes to raises nothing; with a
+// corpus:"Test No Subscriber Events": a table nobody subscribes to raises nothing; with a
 // subscriber on another event of the same table, an unsubscribed event raises nothing.
 #[test]
 fn unsubscribed_tables_raise_nothing() {
@@ -638,7 +638,7 @@ codeunit 50100 C
     assert_eq!(text(run(&src, "F")), "ok");
 }
 
-// record/TestTableEventByRefMutation.al: a Before subscriber's change to Rec is stored;
+// corpus:"Test Event ByRef Mut": a Before subscriber's change to Rec is stored;
 // an After subscriber's change is visible to the caller's variable but not stored.
 #[test]
 fn rec_is_passed_by_reference_to_table_event_subscribers() {
@@ -676,7 +676,7 @@ codeunit 50100 C
     assert_eq!(text(run(src, "F")), "before|xrec-mutated");
 }
 
-// record/TestTableEventAsyncSubscriberError.al: an error in a Before subscriber refuses the write.
+// corpus:"Test Tbl Evt Async Sub Error": an error in a Before subscriber refuses the write.
 #[test]
 fn an_error_in_a_before_event_subscriber_refuses_the_write() {
     let src = r#"
@@ -704,7 +704,7 @@ codeunit 50100 C
     assert_eq!(text(run(src, "F")), "refused 3|0");
 }
 
-// record/TestTriggerContracts.al:DeleteAll_WithTrigger_FiresForEachFilteredRecord -- DeleteAll(true)
+// corpus:"Test Trigger Contracts"/DeleteAll_WithTrigger_FiresForEachFilteredRecord -- DeleteAll(true)
 // is one Delete(true) per matching row; that the events fire per row too is
 // docs/probes-needed.md. Only the filtered rows go.
 #[test]
@@ -720,7 +720,7 @@ fn delete_all_true_deletes_row_by_row_with_trigger_and_events() {
 }
 
 // DeleteAll(false) raises no trigger, but the delete events fire per row (real BC 27.5, probe
-// codeunit 68212, record/TestTableExtensionTriggerOrderContracts.al:102
+// codeunit 68212, corpus:"Probe Table Ext Trigger Order"/Delete_And_DeleteAll_WithAndWithoutRunTrigger
 // Delete_And_DeleteAll_WithAndWithoutRunTrigger). A table without delete subscribers just deletes.
 #[test]
 fn delete_all_false_raises_the_delete_events_per_row() {
@@ -745,7 +745,7 @@ codeunit 50100 C
 }
 
 // Temporary records raise the table events and run the triggers (corpus
-// record/TestTableEventSequenceContracts.al:TemporaryRecord_RaisesTheEventsAndRunsTheTriggers).
+// corpus:"Probe Table Events"/TemporaryRecord_RaisesTheEventsAndRunsTheTriggers).
 #[test]
 fn table_events_on_temporary_records_fire() {
     assert_eq!(
@@ -773,7 +773,7 @@ codeunit 50100 C
     run(&src, "F")
 }
 
-// record/TestTableEventManualBinding.al Contracts 1-3 on a table event: a Manual subscriber
+// corpus:"Test Table Event Manual Bind" Contracts 1-3 on a table event: a Manual subscriber
 // to a table event fires only while bound, on the bound instance.
 #[test]
 fn a_manual_subscriber_to_a_table_event_fires_only_while_bound() {
@@ -963,8 +963,8 @@ fn database_events_follow_the_setup_event_per_table() {
     assert_eq!(int(run(&src, "Other")), 1);
 }
 
-// al-language/install-upgrade/install-triggers/Y79InstallUnrelated.al (test session, Y79_TestSession_Table61370/61371/61377/61378
-// via Verdicts, :345-347 and :420-431): a mask of 16, 32, 64 or 128 raises no global event, and the database events follow the setup.
+// corpus:"LT Y79 Install Unrelated" (test session, Y79_TestSession_Table61370/61371/61377/61378
+// via Verdicts, corpus:"LT Y79 Install Unrelated"/Clean, corpus:"LT Y79 Install Unrelated"/Verdicts): a mask of 16, 32, 64 or 128 raises no global event, and the database events follow the setup.
 #[test]
 fn mask_bits_above_the_four_low_ones_raise_no_global_event() {
     for mask in [16, 32, 64, 128] {
@@ -992,7 +992,7 @@ fn deleteall_with_nothing_to_delete_raises_no_global_trigger_event() {
     assert_eq!(text(run(&src, "Empty")), "");
 }
 
-// session-system/TestEnvironmentUserTenantContracts.al:272-296 and :374-396 (probe batch 3): the first write
+// corpus:"Probe Environment Contracts"/TestLibrariesInstalled, corpus:"Probe Environment Contracts"/YesNo, corpus:"Probe Environment Contracts"/GlobalTriggers_PlainTable_FlagsAreSetOnlyBySubscribersOfTheOnAfterEvent, corpus:"Probe Environment Contracts"/GlobalTriggers_ChangeLogSetup_LogsOnlyTheKindsOfChangeTheTableIsSetUpFor, corpus:"Probe Environment Contracts"/GlobalTriggers_SubscriberSetsInsertFlag_RaisesOnDatabaseInsertForBothInsertForms (probe batch 3): the first write
 // to a table, a DeleteAll that finds no row included, asks for the mask and then the setup, once per
 // session; a subscriber that sets OnDatabaseInsert gets OnDatabaseInsert for Insert(true) and Insert(false).
 fn setup_log_src(extra: &str) -> String {
@@ -1051,7 +1051,7 @@ fn the_first_write_even_a_deleteall_of_nothing_asks_the_mask_then_the_setup_once
     assert_eq!(text(run(&src, "Both")), "OnDatabaseInsert;OnDatabaseInsert;");
 }
 
-// record/TestManualTableIntegrationEvent.al and record/TestManualTableIncludeSenderEvent.al: an
+// corpus:"Test Manual TableEvent" and corpus:"Test Table IncludeSender Evt": an
 // [IntegrationEvent] declared on a table is raised from the table's own code and reaches
 // its subscribers, with Rec or as Sender.
 #[test]
@@ -1134,7 +1134,7 @@ codeunit 50100 C
     assert!(r.starts_with("11") && r.contains("already exists"), "{r}");
 }
 
-// record/TestTriggerRollback.al:OnValidate_Throws_FieldValueRolledBack -- when the field's
+// corpus:"Test Trigger Rollback"/OnValidate_Throws_FieldValueRolledBack -- when the field's
 // OnValidate raises, the field is back at its old value.
 #[test]
 fn an_error_in_on_validate_puts_the_field_back() {
@@ -1214,8 +1214,8 @@ codeunit 50100 C
     run(&src, "F")
 }
 
-// table-objects/extensions/TestTableExtensionTableTriggers_Tests.al and
-// record/TestTriggerDispatchOrder.al: the extension's OnBefore/OnAfter triggers bracket the
+// corpus:"TXT Table Trigger Tests" and
+// corpus:"Test Trigger Dispatch Order": the extension's OnBefore/OnAfter triggers bracket the
 // base table's own trigger, inside the Before and After events; Insert(false) runs none.
 #[test]
 fn table_extension_insert_triggers_bracket_the_base_trigger_inside_the_events() {
@@ -1262,7 +1262,7 @@ fn delete_all_true_runs_the_extension_triggers_per_row_and_false_runs_none() {
     );
 }
 
-// events/TestProbeEventContracts.al:ExtensionTriggers_TwoExtensionsSameTrigger_Order: two extensions' triggers of the same
+// corpus:"PA Event Contracts"/ExtensionTriggers_TwoExtensionsSameTrigger_Order: two extensions' triggers of the same
 // kind run one after the other, in the order of the extensions' object ids (here 50302 before 50303, whichever is declared first).
 #[test]
 fn two_extensions_declaring_the_same_trigger_run_in_the_order_of_their_ids() {
@@ -1341,7 +1341,7 @@ codeunit 50100 C
     assert_eq!(text(run(src, "Extra")), "EXTFIELD");
 }
 
-// record/TestXRecContracts.al:OnValidate_Nested_InnerTrigger_SeesPreOuterValidateBeforeImage -- a
+// corpus:"Test xRec Contracts"/OnValidate_Nested_InnerTrigger_SeesPreOuterValidateBeforeImage -- a
 // Validate nested in another Validate's trigger on the same record keeps the outer call's
 // xRec (the record as it was before the outer call), and a Validate afterwards starts afresh.
 #[test]
@@ -1450,14 +1450,14 @@ codeunit 50100 C
 
 // A static subscriber on a SingleInstance codeunit runs on that one instance: its global
 // state survives from one event to the next and is what the codeunit's callers see.
-// (Corpus: codeunits/TestEventContracts.al uses SingleInstance trace codeunits the same way.)
+// (Corpus: corpus:"Test Event Contracts" uses SingleInstance trace codeunits the same way.)
 #[test]
 fn a_single_instance_static_subscriber_keeps_its_globals_between_events() {
     assert_eq!(int(run(STATEFUL_SUB, "F")), 2);
 }
 
 // A static subscriber that is not SingleInstance gets a fresh instance for every event, so its
-// globals never reach another instance (corpus record/TestTableEventSequenceContracts.al:
+// globals never reach another instance (corpus:"Probe Table Events":
 // Insert_EventsAndTrigger_WithAndWithoutRunTrigger, hits=1 then hits=0). `SingleInstance = false`
 // is not SingleInstance: the caller's own instance of the codeunit sees nothing.
 #[test]
@@ -1468,7 +1468,7 @@ fn a_static_subscriber_with_globals_and_single_instance_false_gets_a_fresh_insta
 
 // Only a *Manual* EventSubscriberInstance is manual. Naming the default, StaticAutomatic,
 // still fires the subscriber without a binding, and BindSubscription on it is false.
-// (codeunits/TestEventManualBinding.al Contract 5 covers the property being absent.)
+// (corpus:"Test Event Manual Binding" Contract 5 covers the property being absent.)
 #[test]
 fn an_explicit_static_automatic_subscriber_fires_unbound_and_cannot_be_bound() {
     let src = r#"
@@ -1493,7 +1493,7 @@ codeunit 50100 C
 }
 
 // Unbinding a static subscriber raises nothing; as a value it is false (only "no error" is
-// pinned by codeunits/TestEventContracts.al Contract 6, the value is in docs/probes-needed.md).
+// pinned by corpus:"Test Event Contracts" Contract 6, the value is in docs/probes-needed.md).
 #[test]
 fn unbinding_a_static_subscriber_does_not_raise_and_is_false_as_a_value() {
     let src = r#"
@@ -1507,7 +1507,7 @@ codeunit 50100 C
     assert!(!boolean(run(src, "Value")));
 }
 
-// session-system/TestEnvironmentUserTenantContracts.al:411-441: a write to a temporary record asks for no
+// corpus:"Probe Environment Contracts"/GlobalTriggers_TemporaryRecord_RaisesNoDatabaseEventAndAsksNoSetup: a write to a temporary record asks for no
 // trigger setup and raises no database event, also when the table's database triggers are enabled;
 // the real table still does.
 #[test]
@@ -1533,7 +1533,7 @@ fn a_temporary_record_raises_no_database_event() {
 // al-runner issue 6148: a setup subscriber reads a per-company table with IsEmpty and no CompanyName() guard. With no
 // company open (the per-database part of an install) a write asks for no setup and raises no database event, so the
 // subscriber does not run and the write succeeds; in each company the setup is asked again (corpus branch
-// install-upgrade/install-triggers/UgInstallTests.al
+// corpus:"LT UG Install Tests"
 // TriggerSetup_AskedPerCompanyInInstall_NeverInPerDatabasePart).
 #[test]
 fn the_database_trigger_setup_is_asked_per_company_and_not_without_a_company() {
@@ -1603,7 +1603,7 @@ codeunit 50100 C
     assert_eq!(int(run(&src, "F")), 5);
 }
 
-// corpus events/lt-report-extension-sender/ReportExtensionSender.al: the Sender is the report variable that raised the event.
+// corpus:"LT RS Report Extension Sender": the Sender is the report variable that raised the event.
 #[test]
 fn a_reportextension_event_with_include_sender_hands_a_subscriber_the_report_variable() {
     let src = format!(
@@ -1625,7 +1625,7 @@ codeunit 50100 C
 // the sender (`Sender.SetFlag()`), without touching its own copy of the parameter, keeps the change: Base Application's
 // "Create Inventory Pick/Movement" passes its globals LineCreated and CurrWarehouseActivityHeader to
 // OnAutoCreatePickOrMoveFromWhseRequest, and the manufacturing subscriber fills them through `sender.CreatePickOrMoveLine`
-// (Tests-SCM "SCM Extend Warehouse".SC4TC41Silver and 34 more). Pinned by events/binding-senders/EventVarThroughSender.al.
+// (Tests-SCM "SCM Extend Warehouse".SC4TC41Silver and 34 more). Pinned by corpus:"LT EvVar Tests".
 const ALIAS: &str = r#"
 codeunit 50200 Pub
 {
@@ -1734,15 +1734,15 @@ codeunit 50100 C
 }
 "#;
 
-// events/platform-triggers/PtObserve.al:Bad_Int (:276-286): a filter text of one word of letters on an Integer field raises
+// corpus:"LT W Pt Observe"/Bad_Int (corpus:"LT W Pt Observe"/Bad_Int): a filter text of one word of letters on an Integer field raises
 // `MakeIntFilter` with the text, and the text a subscriber writes is read instead (m3 `res=5`).
 #[test]
 fn make_int_filter_is_raised_for_a_word_of_letters() {
     assert_eq!(text(run(INT_FILTER, "Word")), "5|MakeIntFilter(abc)");
 }
 
-// The failing piece of a range (`1..x`) is asked about by MakeIntFilter (events/table-events/BdFilterEvents.al:BdFilter_Int_1
-// to _4). This subscriber leaves `x` as it is, so the evaluate error follows (record/crud/RcAFilters.al:392-414).
+// The failing piece of a range (`1..x`) is asked about by MakeIntFilter (corpus:"BD Filter Event Tests"/BdFilter_Int_1
+// to _4). This subscriber leaves `x` as it is, so the evaluate error follows (corpus:"LT RcA SetFilter"/SetFilter_Integer_Invalid).
 #[test]
 fn with_a_make_int_filter_subscriber_an_unrepaired_range_piece_raises_the_evaluate_error() {
     match run(INT_FILTER, "Range") {
@@ -1766,7 +1766,7 @@ fn with_a_make_int_filter_subscriber_another_bad_text_is_refused() {
     }
 }
 
-// events/W4GlobalTriggers.al:327, :341: a DeleteAll asks for the setup before it looks for rows, so a row the setup
+// corpus:"W4 GT Tests"/SetupSubscriberWritesTheAskedTable: a DeleteAll asks for the setup before it looks for rows, so a row the setup
 // subscriber inserts is deleted with the database event.
 #[test]
 fn deleteall_asks_the_setup_before_it_counts_the_rows() {
@@ -1862,7 +1862,7 @@ fn raise_order(apps: Vec<AppSource>) -> Result<Value, Signal> {
 
 /// Across apps, BC runs one event's subscribers app by app in dependency order (A, then B on A, then C on A and B, then
 /// M on all three), in ascending codeunit id inside each app; not in codeunit id across apps (corpus
-/// events/subscriber-order/BwSubscriberOrderTests.al:52-56, `A1;A2;B1;B2;C1;C2;P;Q;R;S;T;` on BC 27.5, 28.5, 29.0).
+/// corpus:"LT BW Subscriber Order Tests"/SubscriberOrder_OneEventOfADependencyApp_AcrossFourApps, `A1;A2;B1;B2;C1;C2;P;Q;R;S;T;` on BC 27.5, 28.5, 29.0).
 #[test]
 fn subscribers_of_one_event_run_app_by_app_in_dependency_order() {
     let a = format!("{ORDER_PUBLISHER}{}{}", order_sub(61105, "A1"), order_sub(61135, "A2"));
@@ -1880,7 +1880,7 @@ fn subscribers_of_one_event_run_app_by_app_in_dependency_order() {
 }
 
 /// Dependency order, not the apps' lowest subscriber codeunit ids: B depends on A but has the lower ids and still runs
-/// after A (corpus events/subscriber-order/BwSubscriberOrderTests.al:150, `A;B1;B2;C;M;` on BC 27.5, 28.5, 29.0).
+/// after A (corpus:"LT BW Subscriber Order Tests"/SubscriberOrder_DependentAppsWithLowerSubscriberIds_AcrossFourApps, `A;B1;B2;C;M;` on BC 27.5, 28.5, 29.0).
 #[test]
 fn a_dependent_app_with_lower_subscriber_ids_runs_after_the_app_it_depends_on() {
     let a = format!("{ORDER_PUBLISHER}{}", order_sub(61138, "A"));
@@ -1897,7 +1897,7 @@ fn a_dependent_app_with_lower_subscriber_ids_runs_after_the_app_it_depends_on() 
 }
 
 /// An app outside every other app's dependencies: corpus app D depends on A only, nothing depends on it, it is published
-/// right after A, and its subscriber runs last, after the main app (BwSubscriberOrderTests.al, last test,
+/// right after A, and its subscriber runs last, after the main app (corpus:"LT BW Subscriber Order Tests", last test,
 /// `A;B1;B2;C;M;D;` on BC 27.5, 28.5, 29.0). `apps` in publish order, named and with ids as in the corpus.
 fn outside_app_shape(d_id: &str, d_name: &str, d_deps: &[&str], d_after: bool) -> Vec<AppSource> {
     let named = |id: &str, name: &str, deps: &[&str], src: String| AppSource {
@@ -2059,7 +2059,7 @@ fn two_unrelated_apps_under_test_run_in_ascending_app_id() {
     assert_eq!(text(r), "Y;X;");
 }
 
-/// The writer UI pin (corpus branch al-runtime-rs-staging-ui, bump PR 801, BwSubscriberOrderTests.al
+/// The writer UI pin (corpus branch al-runtime-rs-staging-ui, bump PR 801, corpus:"LT BW Subscriber Order Tests"
 /// SubscriberOrder_PlatformTableEvent_DependenciesVisitedInAppIdOrderNotDeclaredOrder and its install variant,
 /// `A1;A2;F1;F2;B1;B2;D1;D2;C1;C2;M1;M2;`): the six apps above, with C now declaring B, A, D and B declaring F before A.
 /// An app's dependencies are visited in ascending app id, not in declared order (A before F), and the publisher does not
@@ -2111,7 +2111,7 @@ fn dependencies_are_visited_in_ascending_app_id_whatever_the_declared_order_and_
     assert_eq!(text(r), "X;Y;");
 }
 
-/// Pinned (events/subscriber-order/TtSubscriberOrderTests.al:37-44, `N;A;M;T;` on every major; al-runner issue 6924): BC
+/// Pinned (corpus:"LT TT Subscriber Order Tests"/SubscriberOrder_CompanyOnAfterModifyEvent_TwoTopLevelApps, `N;A;M;T;` on every major; al-runner issue 6924): BC
 /// walks from every app in ascending app id, not only from the apps no other app depends on, and does not sort those by
 /// publisher first. X and Y have different publishers and nothing depends on either; L is a low app id that only R depends on,
 /// and Q an app nothing depends on whose app id lies between L's and R's.
@@ -2140,7 +2140,7 @@ fn unrelated_apps_run_in_the_every_app_walk_whatever_the_publisher() {
 /// Measured pairs (an explicit list, not a rule): on Base Application's GlobalTriggerManagement
 /// .OnAfterGetDatabaseTableTriggerSetup, Tests-TestLibraries (5d86850b-...) runs before the main corpus app
 /// (a1b2c3d4-..., corpus PR 883, al-language-testlibraries/test-framework/setup-order/Y3SetupOrderTests.al:38-46, BC 27.5, 28.5,
-/// 29.0) and before the corpus testlibraries app (a93b8636-..., BiTriggerSetup.al:22), and XApp D (e92be076-...) runs
+/// 29.0) and before the corpus testlibraries app (a93b8636-..., the file header of corpus:"LT BI Trigger Setup"), and XApp D (e92be076-...) runs
 /// before Tests-TestLibraries (Y3SetupOrderTests.al:38-46). The same apps on another event follow the every-app walk.
 #[test]
 fn measured_pairs_order_unrelated_apps_on_the_trigger_setup_event_only() {
@@ -2198,12 +2198,12 @@ codeunit 49 "GlobalTriggerManagement"
         b.run_in("GlobalTriggerManagement", "Raise")
     };
     assert_eq!(text(run(false)), "TTL;M;T;");
-    // Another event of the same apps: the every-app walk decides (TtSubscriberOrderTests.al:37-44), here the same order.
+    // Another event of the same apps: the every-app walk decides (corpus:"LT TT Subscriber Order Tests"/SubscriberOrder_CompanyOnAfterModifyEvent_TwoTopLevelApps), here the same order.
     assert_eq!(text(run(true)), "TTL;M;T;");
 }
 
 /// The XApps of the corpus TestLibraries job on Base Application's GlobalTriggerManagement.OnAfterGetDatabaseTableTriggerSetup:
-/// XApp C (0df0fadc-...) runs before Tests-TestLibraries (al-language-testlibraries/test-framework/setup-order/Y3SetupOrderTests.al:22-25,
+/// XApp C (0df0fadc-...) runs before Tests-TestLibraries (corpus:"LT Y3 Setup Order"/SetupOrder_MicrosoftTestLibrariesAgainstPartnerApps,
 /// `C: seq=2 in=NoNoNoNo | A: seq=1 in=NoNoNoNo`: neither saw 130011's flags). With the dependencies (D on A, C on A and D) and
 /// XApp D before Tests-TestLibraries, every pair of A, D, C, Tests-TestLibraries and the main corpus app is ordered.
 #[test]
@@ -2261,9 +2261,9 @@ codeunit 49 "GlobalTriggerManagement"
 }
 
 /// Dependency apps (Microsoft's) that depend on each other run in dependency order too, whatever their lowest subscriber
-/// ids (BwSubscriberOrderTests.al:150 pins dependency order over lower subscriber ids). Dependency apps that do not
+/// ids (corpus:"LT BW Subscriber Order Tests"/SubscriberOrder_DependentAppsWithLowerSubscriberIds_AcrossFourApps pins dependency order over lower subscriber ids). Dependency apps that do not
 /// depend on each other run in the pinned walk: every app in ascending app id, each app's dependencies before it
-/// (corpus events/subscriber-order/TtSubscriberOrderTests.al:37-44, `N;A;M;T;` on every major; al-runner issue 6924),
+/// (corpus:"LT TT Subscriber Order Tests"/SubscriberOrder_CompanyOnAfterModifyEvent_TwoTopLevelApps, `N;A;M;T;` on every major; al-runner issue 6924),
 /// not in ascending codeunit id across them.
 #[test]
 fn dependency_apps_run_in_dependency_order_and_unrelated_ones_in_the_every_app_walk() {
@@ -2315,7 +2315,7 @@ fn dependency_apps_run_in_dependency_order_and_unrelated_ones_in_the_every_app_w
     assert_eq!(run(apps), "X1;X2;Y;T;");
 }
 
-// A placeholder kept as written next to a wildcard (`%1*`) raises BC's error without subscribers (record/filters/W4Filters.al:694); whether
+// A placeholder kept as written next to a wildcard (`%1*`) raises BC's error without subscribers (corpus:"W4 Filter Tests"/SetFilterPercent1_WildcardsAroundThePlaceholder_BQ); whether
 // BC raises `MakeIntFilter` for it first is not pinned, so with a subscriber present it is refused.
 #[test]
 fn a_placeholder_next_to_a_wildcard_with_a_make_int_filter_subscriber_is_refused() {

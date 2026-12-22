@@ -56,22 +56,22 @@ fn outcome(bc: &str, hub_leg: bool) -> Outcome {
     out.remove(0).1
 }
 
-// Runner 130450 runs every codeunit that is not on the hub leg (codeunits/run-onrun/RqIsolationModes.al:9-12), and under it
-// the six frames show on BC 28 and 29 too (session-system/callstack/CallstackRunnerFrames.al, the `Handler` cases).
+// Runner 130450 runs every codeunit that is not on the hub leg (the file header of corpus:"LT RQ Codeunit A"), and under it
+// the six frames show on BC 28 and 29 too (corpus:"LT RF Callstack Frames Handler", every case).
 #[test]
 fn a_codeunit_under_runner_130450_shows_the_runner_frames_on_bc_28() {
     assert!(matches!(outcome("28.5", false), Outcome::Pass), "BC 28.5");
     assert!(matches!(outcome("29.0", false), Outcome::Pass), "BC 29.0");
 }
 
-// The hub adds no AL frame on BC 28 and later (CallstackRunnerFrames.al:17-20, the `Plain` cases: no handlers and
+// The hub adds no AL frame on BC 28 and later (corpus:"LT RF Callstack Frames Plain", the `Plain` cases: no handlers and
 // TestPermissions = Disabled).
 #[test]
 fn a_codeunit_on_the_hub_leg_shows_no_runner_frames_from_bc_28() {
     assert!(matches!(outcome("28.5", true), Outcome::Fail(_)), "BC 28.5");
 }
 
-// BC 27 runs every codeunit under runner 130450 (RqIsolationModes.al:11).
+// BC 27 runs every codeunit under runner 130450 (the file header of corpus:"LT RQ Codeunit A").
 #[test]
 fn bc_27_shows_the_runner_frames() {
     assert!(matches!(outcome("27.5", false), Outcome::Pass));

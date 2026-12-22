@@ -6,21 +6,20 @@
 
 use crate::*;
 use al_builtins::filter::FieldFilter;
-use band::Band;
+use band::pk_band;
 pub use key::PkStorage;
 use key::{Key, table_storage};
+use scan::{KeyOrder, Placed};
 use std::cmp::Ordering;
 
 mod alt_cache;
 #[cfg(test)]
 mod alt_cache_tests;
+mod append_watch;
 mod band;
 #[cfg(test)]
 mod collation_read_tests;
-mod footprint;
-#[cfg(test)]
-mod footprint_tests;
-pub use footprint::{Resource, RowKey, StoreFootprint, WriteIndex};
+mod export;
 mod frozen;
 mod held_cols;
 mod key;
@@ -29,17 +28,23 @@ mod key_value_tests;
 mod order_carry;
 mod replace;
 mod row_changes;
-pub use row_changes::BeforeRows;
+mod row_writes;
+mod scan;
 mod shape;
+pub use row_writes::{RowMark, WriteClock};
 pub use shape::{CommittedMarks, CommittedRows};
+#[cfg(test)]
+mod row_changes_tests;
 mod source_stamps;
 #[cfg(test)]
 mod source_stamps_tests;
 #[cfg(test)]
 mod storage_tests;
+pub use export::ExportedTable;
 pub use frozen::{FrozenRows, FrozenStore, NotShareable, not_shareable, shareable};
 
-type Table = crate::pmap::PMap<Key, Row>;
+/// A table's rows by primary key, each with its hidden write mark (`row_writes.rs`).
+type Table = crate::pmap::PMap<Key, row_writes::Stored>;
 /// A table's place in the store: its company (empty for a table that is not per company) and its object. The company
 /// is a shared name, so building a slot for an operation copies a pointer, not a string.
 type Slot = (std::sync::Arc<str>, u32);
@@ -69,7 +74,7 @@ impl Rows {
             return Err(e.to_string());
         }
         let n = rows.len();
-        let map: Table = rows.into_iter().map(|r| (Key::of(t, t.primary_key(&r)), r)).collect();
+        let map = Table::of_rows(rows.into_iter().map(|r| (Key::of(t, t.primary_key(&r)), r)));
         if map.len() == n {
             Ok(Rows(map, 0))
         } else {
@@ -185,6 +190,21 @@ pub struct MemStore {
     /// rollback (and a snapshot), so it holds exactly while that DeleteAll stands.
     emptied: crate::pmap::PMap<Slot, ()>,
     committed_emptied: crate::pmap::PMap<Slot, ()>,
+    /// The tables (object index, in any company) the runtime marked as written ([`MemStore::note_written`]). It follows
+    /// `tables` through commit and rollback, so a rolled-back write leaves no mark (al-runner issue 9277; asserterror undoes
+    /// the writes since the last Commit, corpus:"LT QU Codeunit A"/QU_C07_AssertErrorAroundCommit, body
+    /// corpus:"LT QU Probe"/ObserveAssertErrorCommit), and every copy of the store (a clone, a snapshot, a frozen store, the bytes of a baseline) keeps the
+    /// committed mark with the committed rows.
+    written: std::collections::BTreeSet<u32>,
+    committed_written: std::collections::BTreeSet<u32>,
+    /// The change counter each table of `written` got when this store marked it ([`MemStore::note_written`]): a mark set
+    /// without a row change (a DeleteAll of an empty table) still counts as a change of the table
+    /// ([`MemStore::tables_changed_since`]). It follows `written` through commit and rollback. A copy made from bytes and
+    /// a thawed frozen store start with the mark and no stamp.
+    written_stamps: std::collections::BTreeMap<u32, u64>,
+    committed_written_stamps: std::collections::BTreeMap<u32, u64>,
+    /// The mark the next Insert, Modify or Rename gives the row it writes ([`MemStore::mark_next_write`]); `None` at rest.
+    next_row_write: Option<RowMark>,
     /// The primary keys of a big table in the order of one of its other keys, as of a shape stamp. Shared by the clones
     /// of the store, so a session restored to a snapshot finds the orders built since the snapshot was taken (al-runner
     /// issue 5884: each test session asks for the last G/L entry by Posting Date). Safe to share because a stamp is
@@ -233,14 +253,11 @@ pub struct MemStore {
     /// Per table with noted columns, the Modifies since its last other write (`held_cols::ModifyRun`).
     modify_runs: std::collections::HashMap<Slot, held_cols::ModifyRun>,
     /// A virtual table took a change (a Feature Key's Enabled) since the last commit: whether a rollback undoes it is
-    /// not settled (metadata/platform-tables/AwTests.al:557-576, a Linux suspect), so the session refuses that rollback.
+    /// not settled (corpus:"LT AW Feature Key Tests"/FeatureKey_D_ModifyThenRollback, a Linux suspect), so the session refuses that rollback.
     virtual_write_pending: bool,
     /// While set, the tables whose access is watched and the first one that was read or written ([`MemStore::watch`]).
     /// Shared by the clones of the store, so a snapshot, a restore or a rollback does not lose it.
     watch: Option<std::rc::Rc<std::cell::RefCell<Watch>>>,
-    /// While set, what the store reads and writes, for an install session's footprint (ADR-079, `footprint.rs`). Shared by
-    /// the clones of the store and kept by a restore.
-    footprint: Option<std::rc::Rc<footprint::Recorder>>,
     /// How many reads and writes of a table the store took ([`MemStore::accesses`], [`MemStore::writes`]). Shared by the
     /// clones of the store, so a snapshot put back does not lower them.
     counts: std::rc::Rc<AccessCounts>,
@@ -258,18 +275,17 @@ struct Watch {
     hit: Option<u32>,
     /// Every watched table that was read or written ([`MemStore::watch_hits`]).
     hits: std::collections::BTreeSet<u32>,
+    /// Every watched table that was read or written other than by an append ([`MemStore::watch_reads`]).
+    reads: std::collections::BTreeSet<u32>,
+    /// The table an append runs on now ([`MemStore::insert_appending`]): its accesses are no read.
+    appending: Option<u32>,
+    /// The watched tables whose appends leave the key they took unmeasured ([`MemStore::watch_appends`]).
+    unmeasured_keys: std::collections::BTreeSet<u32>,
     window: Option<(std::collections::BTreeSet<u32>, Option<u32>)>,
-}
-
-/// One table of an exported store ([`MemStore::export_committed`]): its company (empty for a table that is not per
-/// company), its object, and its rows with their primary keys, in key order.
-#[derive(Debug, Clone)]
-pub struct ExportedTable {
-    pub company: String,
-    pub object: u32,
-    /// How the table's primary key fields are stored: the order of its keys (`memory/key.rs`).
-    pub pk_storage: PkStorage,
-    pub rows: Vec<(Vec<Value>, Row)>,
+    /// The watched tables accessed while each open recording runs ([`MemStore::watch_record`]), innermost last.
+    recordings: Vec<std::collections::BTreeSet<u32>>,
+    /// The watched tables an answer made from them was taken again ([`MemStore::watch_again`]), with no access.
+    again: std::collections::BTreeSet<u32>,
 }
 
 /// A change to a row the restored company holds, made while recording was on.
@@ -304,28 +320,6 @@ fn slot(cx: &AccessContext, t: &TableDef) -> Slot {
 fn key_fields_differ(key: &[usize], old: &[Value], new: &[Value]) -> bool {
     key.iter()
         .any(|&i| al_builtins::ops::compare_key_value(&old[i], &new[i]).map_or(true, |o| o != Ordering::Equal))
-}
-
-/// `key_cmp(position(t, key, row), other)` without building the position.
-fn cmp_row_to_position(t: &TableDef, key: usize, row: &[Value], other: &[Value]) -> Ordering {
-    for (&i, x) in t.keys[key].iter().chain(&t.keys[0]).zip(other) {
-        match t.cmp_key_field(i, &row[i], x) {
-            Ordering::Equal => continue,
-            o => return o,
-        }
-    }
-    (t.keys[key].len() + t.keys[0].len()).cmp(&other.len())
-}
-
-/// `key_cmp(position(t, key, a), position(t, key, b))` without building the positions.
-fn cmp_rows(t: &TableDef, key: usize, a: &[Value], b: &[Value]) -> Ordering {
-    for &i in t.keys[key].iter().chain(&t.keys[0]) {
-        match t.cmp_key_field(i, &a[i], &b[i]) {
-            Ordering::Equal => continue,
-            o => return o,
-        }
-    }
-    Ordering::Equal
 }
 
 /// The part of the order of a key that the filters narrow down (ADR-035): the position tuple of the first row a scan
@@ -396,6 +390,8 @@ impl Seek {
     /// The bounds the filters give for key `key` of `t`; `None` when they give none.
     pub fn of(t: &TableDef, key: usize, filters: &[FieldFilter], sample: Option<&Row>) -> Option<Seek> {
         use al_builtins::filter::{FilterExpr as E, OR_GROUP};
+        #[cfg(test)]
+        SEEKS_WORKED_OUT.with(|c| c.set(c.get() + 1));
         if filters.is_empty() {
             return None;
         }
@@ -523,29 +519,8 @@ impl Seek {
 thread_local! {
     /// How many rows `passes` looked at: the tests of the key seek count what a scan reads.
     static ROWS_LOOKED_AT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
-/// The rows of `table` (in primary key order) that can pass `filters`: those between the bounds the filters on the
-/// leading primary key fields give. A row of the band may still fail them, so the caller checks `passes`.
-fn pk_band<'a>(
-    table: &'a Table,
-    t: &TableDef,
-    filters: &[FieldFilter],
-) -> Box<dyn Iterator<Item = (&'a Key, &'a Row)> + 'a> {
-    use std::ops::Bound::{Included, Unbounded};
-    let Some(seek) = Seek::of(t, 0, filters, table.values().next()) else {
-        return Box::new(table.iter());
-    };
-    let lower = if seek.lo.is_empty() {
-        Unbounded
-    } else {
-        Included(Key::of(t, seek.lo.clone()))
-    };
-    Box::new(
-        table
-            .range((lower, Unbounded))
-            .take_while(move |(_, r)| seek.after(r) != Some(true)),
-    )
+    /// How many times `Seek::of` worked out the bounds of a key: the tests of the kept lists count them.
+    static SEEKS_WORKED_OUT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// Every read that checks rows here refused a filter whose matching is not pinned first (`unpinned_match_read`).
@@ -626,8 +601,8 @@ impl MemStore {
     }
 
     /// This store as the database: a row it keeps holds each Decimal without trailing zeros, as BC reads a row back from
-    /// SQL (reports/dataset/DatasetDecimalPlacesValueOrigins.al:495-510: the stored `1.50` read by `Get` is `1.5`, times
-    /// two `3.0`; :535-550: a FlowField summed over the rows `1` and `1.50` is `2.5`; :241-247: a data item's row read
+    /// SQL (corpus:"RPT DecCol Tests"/Dataset_Decimal_Matrix_RecordReadByGet_Field, corpus:"RPT DecCol Tests"/Dataset_Decimal_Matrix_RecordReadByGet_FieldTimesTwo: the stored `1.50` read by `Get` is `1.5`, times
+    /// two `3.0`; corpus:"RPT DecCol Tests"/Dataset_Decimal_Matrix_FlowFieldAfterCalcFields, corpus:"RPT DecCol Tests"/Dataset_Decimal_Matrix_FlowFieldAfterCalcFieldsTimesOne: a FlowField summed over the rows `1` and `1.50` is `2.5`; corpus:"RPT DecCol Tests"/Dataset_Decimal_StoredField_RoundOf1: a data item's row read
     /// back from `1.00000` gives `D05 * 1` = `1`). A temporary table stays in memory and keeps the values as written.
     pub fn as_database(mut self) -> MemStore {
         self.database = true;
@@ -733,7 +708,6 @@ impl MemStore {
     /// Notes that `copy` holds the backing rows of `source` (a company `copy_company` made, in a store read back from
     /// an export, which holds the tables but not the link) as committed data.
     pub fn note_copy(&mut self, copy: &str, source: &str) {
-        self.footprint_everything("a company copied");
         let source = self.copy_source(source);
         self.copies.insert(copy.into(), source.clone());
         self.committed_copies.insert(copy.into(), source);
@@ -750,6 +724,12 @@ impl MemStore {
     fn copy_source(&self, company: &str) -> std::sync::Arc<str> {
         let key: std::sync::Arc<str> = company.into();
         self.copies.get(&key).cloned().unwrap_or(key)
+    }
+
+    /// Whether the untouched tables read rows of a backing (ADR-020); without one, the company copies and deleted
+    /// companies change no read (`backing_rows`, `has_company_rows`).
+    pub fn has_backing(&self) -> bool {
+        self.backing.is_some()
     }
 
     /// The identity of the rows the untouched tables read ([`Backing::identity`]): `Some((0, 0))` without a backing,
@@ -788,7 +768,7 @@ impl MemStore {
     pub fn stored_rows(&self, cx: &AccessContext, t: &TableDef) -> Vec<Row> {
         bump();
         self.table(cx, t)
-            .map(|tb| tb.values().cloned().collect())
+            .map(|tb| tb.rows().cloned().collect())
             .unwrap_or_default()
     }
 
@@ -925,27 +905,24 @@ impl MemStore {
     /// table nothing wrote to is the backing's.
     pub fn committed_get(&self, cx: &AccessContext, t: &TableDef, pk: &[Value]) -> Option<Row> {
         bump();
-        let _fp = self.footprint_note(cx, t, Some(pk), footprint::Touch::ReadRow);
         let slot = slot(cx, t);
         match self.committed.get(&slot) {
-            Some(table) => table.get(&Key::of(t, pk.to_vec())).cloned(),
+            Some(table) => table.row(&Key::of(t, pk.to_vec())).cloned(),
             None => self
                 .backing_rows(&slot.0, slot.1)?
                 .0
-                .get(&Key::of(t, pk.to_vec()))
+                .row(&Key::of(t, pk.to_vec()))
                 .cloned(),
         }
     }
 
     /// The stamp the last commit left for table `t`: it changes when a commit writes the table, never at a rollback.
     pub fn committed_stamp(&self, cx: &AccessContext, t: &TableDef) -> Option<u64> {
-        let _fp = self.footprint_note(cx, t, None, footprint::Touch::ReadExtent);
         self.committed_versions.get(&slot(cx, t)).copied()
     }
 
     /// Whether a write since the last commit changed table `t` (and no rollback undid it).
     pub fn written_since_commit(&self, cx: &AccessContext, t: &TableDef) -> bool {
-        let _fp = self.footprint_note(cx, t, None, footprint::Touch::ReadExtent);
         let slot = slot(cx, t);
         self.versions.get(&slot) != self.committed_versions.get(&slot)
     }
@@ -953,7 +930,6 @@ impl MemStore {
     /// The table objects (in any company) that a write after the change counter was `counter` changed, and that neither a
     /// commit kept nor a rollback undid: the tables whose rows of those writes a rollback now takes back.
     pub fn tables_rolled_back_since(&self, counter: u64) -> std::collections::BTreeSet<u32> {
-        self.footprint_changes_since(counter);
         self.versions
             .iter()
             .filter(|(slot, v)| **v > counter && self.committed_versions.get(slot) != Some(*v))
@@ -963,7 +939,6 @@ impl MemStore {
 
     /// Whether any write since the last commit or rollback is pending.
     pub fn has_uncommitted(&self) -> bool {
-        self.footprint_pending_read();
         !(self.tables.ptr_eq(&self.committed) || (self.tables.is_empty() && self.committed.is_empty()))
     }
 
@@ -973,13 +948,19 @@ impl MemStore {
     }
 
     /// The table objects (in any company) whose rows changed after the change counter was `counter`, and whose change a
-    /// rollback has not undone (`versions` follows rollback).
+    /// rollback has not undone (`versions` follows rollback), with the tables [`MemStore::note_written`] marked after it
+    /// that a rollback has not undone either.
     pub fn tables_changed_since(&self, counter: u64) -> std::collections::BTreeSet<u32> {
-        self.footprint_changes_since(counter);
+        let marked = self
+            .written_stamps
+            .iter()
+            .filter(|(_, v)| **v > counter)
+            .map(|(object, _)| *object);
         self.versions
             .iter()
             .filter(|(_, v)| **v > counter)
             .map(|((_, object), _)| *object)
+            .chain(marked)
             .collect()
     }
 
@@ -1002,6 +983,41 @@ impl MemStore {
     /// Every watched table that was read or written since [`MemStore::watch`].
     pub fn watch_hits(&self) -> std::collections::BTreeSet<u32> {
         self.watch.as_ref().map(|w| w.borrow().hits.clone()).unwrap_or_default()
+    }
+
+    /// Starts a recording of the watched tables read or written ([`MemStore::watch`]) until [`MemStore::watch_record_end`],
+    /// so a caller that keeps an answer made meanwhile can note them again where it takes that answer
+    /// ([`MemStore::note_again`]). Recordings nest. Nothing is recorded while nothing is watched.
+    pub fn watch_record_begin(&mut self) {
+        if let Some(w) = &self.watch {
+            w.borrow_mut().recordings.push(Default::default());
+        }
+    }
+
+    /// Ends the innermost recording of [`MemStore::watch_record_begin`]: the watched tables accessed since (empty when
+    /// nothing was watched at its start; the runner sets a watch only between the code it runs).
+    pub fn watch_record_end(&mut self) -> std::collections::BTreeSet<u32> {
+        (self.watch.as_ref())
+            .and_then(|w| w.borrow_mut().recordings.pop())
+            .unwrap_or_default()
+    }
+
+    /// Code took again an answer made from the tables `tables` ([`MemStore::watch_record`]): those of them watched now are
+    /// noted in [`MemStore::watch_again`], apart from the accesses of [`MemStore::watch_hits`].
+    pub fn note_again(&mut self, tables: &std::collections::BTreeSet<u32>) {
+        if let Some(w) = &self.watch {
+            let mut w = w.borrow_mut();
+            let watched: Vec<u32> = tables.intersection(&w.tables).copied().collect();
+            w.again.extend(watched);
+        }
+    }
+
+    /// Every watched table that an answer taken again since [`MemStore::watch`] was made from ([`MemStore::note_again`]).
+    pub fn watch_again(&self) -> std::collections::BTreeSet<u32> {
+        self.watch
+            .as_ref()
+            .map(|w| w.borrow().again.clone())
+            .unwrap_or_default()
     }
 
     /// Opens a window on `tables`: [`MemStore::watch_window_end`] says which of them was accessed first while it is
@@ -1045,31 +1061,49 @@ impl MemStore {
     /// session's noted writes to it (al-vm `writes_all_noted`) finds them all. The deleted rows' table gets a new version, so a
     /// result cached by its stamp is not taken for the full table's.
     pub fn without_rows(&self, cx: &AccessContext, t: &TableDef, keys: &[Vec<Value>]) -> Result<MemStore, StoreError> {
-        let (ops, accesses, writes) = (store_ops(), self.accesses(), self.writes());
         let mut view = self.clone();
         let (watch, log) = (view.watch.take(), view.restored_log.take());
         // The copy's deletes are no write of the session; what a reader of the copy reads is the table without them.
-        let _fp = self.footprint_note(cx, t, None, footprint::Touch::ReadExtent);
-        let r = Self::footprint_unrecorded(&mut view, |view| {
-            keys.iter().try_for_each(|k| Store::delete(view, cx, t, k).map(|_| ()))
+        let r = self.uncounted(|| {
+            keys.iter()
+                .try_for_each(|k| Store::delete(&mut view, cx, t, k).map(|_| ()))
         });
         (view.watch, view.restored_log) = (watch, log);
         view.counter = self.counter;
+        r.map(|()| view)
+    }
+
+    /// Runs the read `f` of this store as no read: no access, write or store operation is counted and the watch sees nothing.
+    /// For a reader that only looks (al-vm `capture/events.rs`, the rows the recorder of record events keeps).
+    pub fn read_silently<R>(&mut self, f: impl FnOnce(&MemStore) -> R) -> R {
+        let watch = self.watch.take();
+        let r = self.uncounted(|| f(self));
+        self.watch = watch;
+        r
+    }
+
+    /// Runs `f` and puts the counts of store operations, accesses and writes back to what they were before it.
+    fn uncounted<R>(&self, f: impl FnOnce() -> R) -> R {
+        let (ops, accesses, writes) = (store_ops(), self.accesses(), self.writes());
+        let r = f();
         STORE_OPS.with(|c| c.set(ops));
         self.counts.accesses.set(accesses);
         self.counts.writes.set(writes);
-        r.map(|()| view)
+        r
     }
 
     /// Notes an access to table `object` for the watch and the count of [`MemStore::accesses`].
     fn seen(&self, object: u32) {
-        self.footprint_seen(object);
         self.counts.accesses.set(self.counts.accesses.get() + 1);
         if let Some(w) = &self.watch {
             let mut w = w.borrow_mut();
             if w.tables.contains(&object) {
                 w.hit.get_or_insert(object);
                 w.hits.insert(object);
+                w.recordings.iter_mut().for_each(|r| _ = r.insert(object));
+                if w.appending != Some(object) {
+                    w.reads.insert(object);
+                }
             }
             if let Some((tables, hit @ None)) = &mut w.window {
                 if tables.contains(&object) {
@@ -1081,7 +1115,6 @@ impl MemStore {
 
     /// Notes an access to every watched table (a read of the whole store).
     fn seen_all(&self) {
-        self.footprint_everything("a read of every table");
         self.counts.accesses.set(self.counts.accesses.get() + 1);
         if let Some(w) = &self.watch {
             let mut w = w.borrow_mut();
@@ -1089,17 +1122,20 @@ impl MemStore {
                 w.hit = w.tables.iter().next().copied();
             }
             w.hits = w.tables.clone();
+            w.reads = w.tables.clone();
+            let w = &mut *w;
+            w.recordings.iter_mut().for_each(|r| r.extend(w.tables.iter().copied()));
             if let Some((tables, hit @ None)) = &mut w.window {
                 *hit = tables.iter().next().copied();
             }
         }
     }
 
-    /// Whether a table of the store holds a row now, read with no footprint and no access counted: a decision of the VM,
+    /// How many rows the tables of the store hold now, read with no access counted: a decision of the VM,
     /// not a read of AL code (al-vm `clear_shared_codeunit.rs`). The backing is not read; a temporary record's own store
     /// has none.
-    pub fn holds_rows_unobserved(&self) -> bool {
-        self.tables.iter().any(|(_, t)| !t.is_empty())
+    pub fn rows_unobserved(&self) -> usize {
+        self.tables.iter().map(|(_, t)| t.len()).sum()
     }
 
     /// Whether table object `object` holds a row now (committed or not) in any company.
@@ -1125,77 +1161,14 @@ impl MemStore {
             })
     }
 
-    /// The table objects that hold a committed row in any company.
-    /// The committed rows of every table the store holds an entry for, for a snapshot on disk or for
-    /// another thread (the rows are plain values; [`MemStore::from_exported`] is the way back).
-    /// A store with a backing (test data) exports the tables it holds: those a write reached, which
-    /// carry the backing's rows with the changes, and an emptied one stays empty. The tables it has
-    /// no entry for are the backing's and are not exported; the importer puts the same backing back
-    /// (`with_backing`). The record of changes to restored rows is a log and is not exported.
-    /// Changes that are not committed are not exported.
-    pub fn export_committed(&self) -> Option<Vec<ExportedTable>> {
-        self.footprint_everything("an export of the store");
-        Some(Self::export(&self.committed))
-    }
-
-    /// The tables the store holds now, uncommitted changes included, as [`MemStore::export_committed`] gives the committed
-    /// ones (a temporary table's store, which never commits; al-vm `Session::state_lines`). Counts no store operation.
-    pub fn export_current(&self) -> Vec<ExportedTable> {
-        self.footprint_everything("an export of the store");
-        Self::export(&self.tables)
-    }
-
-    /// Every table of `tables` with its rows in key order ([`MemStore::export_committed`], [`MemStore::export_current`]).
-    fn export(tables: &Tables) -> Vec<ExportedTable> {
-        tables
-            .iter()
-            .map(|((company, object), table)| ExportedTable {
-                company: company.to_string(),
-                object: *object,
-                pk_storage: table_storage(table),
-                rows: table.iter().map(|(k, r)| (k.0.clone(), r.clone())).collect(),
-            })
-            .collect()
-    }
-
-    /// A store whose committed (and current) data is `tables`, with no provider and no backing. Its stamps are new
-    /// ones: a stamp only says whether a table changed, and no cache of this store knows an older one.
-    pub fn from_exported(tables: Vec<ExportedTable>) -> MemStore {
-        let mut s = MemStore::default();
-        for t in tables {
-            let slot: Slot = (std::sync::Arc::from(t.company.as_str()), t.object);
-            let table: Table = t
-                .rows
-                .into_iter()
-                .map(|(k, r)| (Key::in_table(k, &t.pk_storage), r))
-                .collect();
-            s.counter = next_stamp();
-            s.versions.insert(slot.clone(), s.counter);
-            s.shapes.insert(slot.clone(), s.counter);
-            s.tables.insert(slot, table);
-        }
-        s.committed = s.tables.clone();
-        s.committed_versions = s.versions.clone();
-        s.committed_shapes = s.shapes.clone();
-        s.with_held_noted()
-    }
-
     /// The committed tables (company, object) of this store that a write reached since it was `base` (a clone of
     /// `base`, restored, written and committed, as a session's capture of its baseline is): a table whose stamp differs
     /// from `base`'s or that `base` does not hold, and the tables `base` holds that this store does not (second list).
-    /// A write always gives its table a new stamp, so a table with `base`'s stamp holds `base`'s rows. `None` when the
-    /// company copies differ (`MemStore::copy_company`).
+    /// A write always gives its table a new stamp, so a table with `base`'s stamp holds `base`'s rows. What the untouched
+    /// tables answer besides (company copies and deleted companies) is not in the lists: two stores compare it with
+    /// [`MemStore::same_unshown_marks`].
     #[allow(clippy::type_complexity)]
-    pub fn committed_changes_from(&self, base: &MemStore) -> Option<(Vec<(String, u32)>, Vec<(String, u32)>)> {
-        self.footprint_everything("a comparison of the store");
-        let same_copies = self.committed_copies.len() == base.committed_copies.len()
-            && self
-                .committed_copies
-                .iter()
-                .all(|(k, v)| base.committed_copies.get(k) == Some(v));
-        if !same_copies {
-            return None;
-        }
+    pub fn committed_changes_from(&self, base: &MemStore) -> (Vec<(String, u32)>, Vec<(String, u32)>) {
         let name = |s: &Slot| (s.0.to_string(), s.1);
         let changed = self
             .committed
@@ -1211,66 +1184,12 @@ impl MemStore {
             .filter(|s| !self.committed.contains_key(*s))
             .map(name)
             .collect();
-        Some((changed, gone))
-    }
-
-    /// The committed rows of table `object` in `company` that the store holds, and whether a DeleteAll without filters
-    /// emptied it ([`MemStore::emptied`]); `None` when the store holds no entry for it.
-    pub fn committed_table(&self, company: &str, object: u32) -> Option<(ExportedTable, bool)> {
-        self.footprint_everything("an export of the store");
-        let slot: Slot = (std::sync::Arc::from(company), object);
-        let table = self.committed.get(&slot)?;
-        Some((
-            ExportedTable {
-                company: company.to_string(),
-                object,
-                pk_storage: table_storage(table),
-                rows: table.iter().map(|(k, r)| (k.0.clone(), r.clone())).collect(),
-            },
-            self.committed_emptied.contains_key(&slot),
-        ))
-    }
-
-    /// This store, with no change open, holding `tables` (each with whether a DeleteAll emptied it) in place of what it
-    /// held for them and nothing for `gone`; the other tables keep their rows and stamps. The replaced tables get new
-    /// stamps, as a write gives them.
-    pub fn with_committed_tables(mut self, tables: Vec<(ExportedTable, bool)>, gone: &[(String, u32)]) -> MemStore {
-        self.rollback();
-        for (company, object) in gone {
-            let slot: Slot = (std::sync::Arc::from(company.as_str()), *object);
-            self.tables.remove(&slot);
-            self.versions.remove(&slot);
-            self.shapes.remove(&slot);
-            self.emptied.remove(&slot);
-        }
-        for (t, emptied) in tables {
-            let slot: Slot = (std::sync::Arc::from(t.company.as_str()), t.object);
-            let table: Table = t
-                .rows
-                .into_iter()
-                .map(|(k, r)| (Key::in_table(k, &t.pk_storage), r))
-                .collect();
-            self.counter = next_stamp();
-            self.versions.insert(slot.clone(), self.counter);
-            self.shapes.insert(slot.clone(), self.counter);
-            if emptied {
-                self.emptied.insert(slot.clone(), ());
-            } else {
-                self.emptied.remove(&slot);
-            }
-            // The rows come in without a write of each, so note their held columns as `from_exported` does: the store
-            // then refuses the reads the store the tables came from refuses.
-            self.note_held_rows(t.object, &table);
-            self.tables.insert(slot, table);
-        }
-        self.commit();
-        self
+        (changed, gone)
     }
 
     /// How many committed rows the store holds, over every table and company (a count for the work ratchet of the
     /// corpus run; it marks nothing as read).
     pub fn committed_row_count(&self) -> usize {
-        self.footprint_everything("a read of every table");
         self.committed.iter().map(|(_, t)| t.len()).sum()
     }
 
@@ -1331,7 +1250,6 @@ impl MemStore {
     /// Removes every row of `company`'s tables, as deleting the company does. Part of the open
     /// transaction: a rollback puts the rows back.
     pub fn drop_company(&mut self, company: &str) {
-        self.footprint_everything("a company removed");
         let doomed: Vec<Slot> = self
             .tables
             .keys()
@@ -1350,9 +1268,8 @@ impl MemStore {
     }
 
     /// Moves every row of company `old` to company `new`, as renaming the company does
-    /// (record/TestChangeCompanyFiltersCopyDeleteContracts.al:170-212). Part of the open transaction.
+    /// (corpus:"Probe Chg Company Rename"/Rename_TakesTheData_AndDeleteDropsIt). Part of the open transaction.
     pub fn rename_company(&mut self, old: &str, new: &str) {
-        self.footprint_everything("a company renamed");
         let moved: Vec<Slot> = self
             .tables
             .keys()
@@ -1386,7 +1303,6 @@ impl MemStore {
     /// `Database.CopyCompany` does, the backing's rows of the tables nothing wrote to included. Part of the open
     /// transaction.
     pub fn copy_company(&mut self, from: &str, to: &str) {
-        self.footprint_everything("a company copied");
         if self.backing.is_some() {
             let source = self.copy_source(from);
             self.copies.insert(to.into(), source);
@@ -1409,14 +1325,12 @@ impl MemStore {
 
     /// Whether table `t` changed in the open transaction, in the company of `cx`.
     pub fn table_changed(&self, cx: &AccessContext, t: &TableDef) -> bool {
-        let _fp = self.footprint_note(cx, t, None, footprint::Touch::ReadExtent);
         let slot = slot(cx, t);
         self.versions.get(&slot) != self.committed_versions.get(&slot)
     }
 
     /// Whether a table of `company` changed in the open transaction.
     pub fn company_changed(&self, company: &str) -> bool {
-        self.footprint_everything("a read of whether a company changed");
         self.versions
             .iter()
             .chain(self.committed_versions.iter())
@@ -1425,9 +1339,8 @@ impl MemStore {
     }
 
     /// A number that changes whenever the rows of table `t` change (a rollback included). Queries
-    /// compare it to tell whether their result set is stale (corpus queries/TestQueryReadAfterWrite.al).
+    /// compare it to tell whether their result set is stale (corpus:"QRW Query Read After Write").
     pub fn table_stamp(&self, cx: &AccessContext, t: &TableDef) -> u64 {
-        let _fp = self.footprint_note(cx, t, None, footprint::Touch::ReadExtent);
         if self.virtual_of(t).is_some() {
             return 0;
         }
@@ -1481,8 +1394,9 @@ impl MemStore {
         let ck = (slot.clone(), key);
         let moved = self.moves.get(&ck).copied().unwrap_or(0);
         ORDER_BUILDS.with(|n| n.set(n.get() + 1));
-        let mut rows: Vec<(&Key, &Row)> = table.iter().collect();
-        rows.sort_by(|a, b| cmp_rows(t, key, a.1, b.1));
+        let mut rows: Vec<(&Key, &Row)> = table.keyed_rows().collect();
+        let by = KeyOrder::sorting(t, key);
+        rows.sort_by(|a, b| by.cmp_rows(a.1, b.1));
         let order = std::rc::Rc::new(
             rows.into_iter()
                 .map(|(k, _)| std::rc::Rc::new(k.clone()))
@@ -1506,131 +1420,8 @@ impl MemStore {
         order
     }
 
-    /// A scan whose own key is not bounded by the filters, but another key is (an index the filters narrow, as SQL
-    /// picks one): the rows that pass are found in that key's band and put in the order of the scan's key, once
-    /// per table version and set of filters (the cache `alt_cache`). `None`: the caller walks.
-    ///
-    /// The first step of a scan reads the band; the second builds the sorted list; later steps search it. The step
-    /// right after a write walks (a loop that writes in every step must not pay for a band in every step).
-    ///
-    /// `own`: the number of rows of the band of the scan's own key, when the filters bound it (`None`: they do not). Another
-    /// key's band is then read only when it is a clear gain over that band.
-    fn alt_next(
-        &self,
-        cx: &AccessContext,
-        t: &TableDef,
-        scan: &Scan,
-        table: &Table,
-        own: Option<usize>,
-    ) -> Option<Option<Row>> {
-        if scan.filters.is_empty()
-            || (own.is_none() && Seek::of(t, scan.key, scan.filters, table.values().next()).is_some())
-        {
-            return None;
-        }
-        let sample = table.values().next();
-        if !(0..t.keys.len()).any(|j| j != scan.key && Seek::of(t, j, scan.filters, sample).is_some()) {
-            return None;
-        }
-        let slot = slot(cx, t);
-        let stamp = self.stamp_of(&slot, &self.versions);
-        let fields: Vec<usize> = if scan.key == 0 {
-            t.keys[0].clone()
-        } else {
-            t.keys[scan.key].iter().chain(&t.keys[0]).copied().collect()
-        };
-        // How a row stands to the position `a`.
-        let cmp_after = |r: &[Value], a: &[Value]| -> Ordering {
-            for (&i, x) in fields.iter().zip(a) {
-                match t.cmp_key_field(i, &r[i], x) {
-                    Ordering::Equal => continue,
-                    o => return o,
-                }
-            }
-            Ordering::Equal
-        };
-        let after_ok = |r: &[Value]| {
-            scan.after.is_none_or(|a| {
-                let o = cmp_after(r, a);
-                if scan.ascending {
-                    o == Ordering::Greater
-                } else {
-                    o == Ordering::Less
-                }
-            })
-        };
-        let calls = match self.alt_step(&slot, scan.key, scan.filters, stamp) {
-            alt_cache::AltStep::Walk => return None,
-            alt_cache::AltStep::Sorted(keys) => return Some(self.search_sorted(table, &keys, scan, &cmp_after)),
-            alt_cache::AltStep::Band(calls) => calls,
-        };
-        // When `own` is `None` the filters do not bound the scan's key (checked above), so it has no band to leave out.
-        let Some(band) = self.narrowest_band(&slot, t, table, scan.filters, scan.key, own) else {
-            self.alt_keep(&slot, scan.key, scan.filters, None);
-            return None;
-        };
-        let band_keys: Vec<Key> = match &band {
-            Band::Pk => pk_band(table, t, scan.filters).map(|(k, _)| k.clone()).collect(),
-            Band::Order(order, range) => order[range.clone()].iter().map(|k| (**k).clone()).collect(),
-        };
-        if calls < 2 {
-            // The first step: the best row of the band.
-            let mut best: Option<&Row> = None;
-            for k in &band_keys {
-                let Some(r) = table.get(k) else { continue };
-                if !passes(r, scan.filters) || !after_ok(r) {
-                    continue;
-                }
-                let better = best.is_none_or(|b| {
-                    let o = cmp_rows(t, scan.key, r, b);
-                    if scan.ascending {
-                        o == Ordering::Less
-                    } else {
-                        o == Ordering::Greater
-                    }
-                });
-                if better {
-                    best = Some(r);
-                }
-            }
-            return Some(best.cloned());
-        }
-        let mut rows: Vec<(&Key, &Row)> = band_keys
-            .iter()
-            .filter_map(|k| table.get_key_value(k))
-            .filter(|(_, r)| passes(r, scan.filters))
-            .collect();
-        rows.sort_by(|a, b| cmp_rows(t, scan.key, a.1, b.1));
-        let keys = std::rc::Rc::new(rows.into_iter().map(|(k, _)| k.clone()).collect::<Vec<_>>());
-        self.alt_keep(&slot, scan.key, scan.filters, Some(keys.clone()));
-        Some(self.search_sorted(table, &keys, scan, &cmp_after))
-    }
-
-    /// The row after the position of `scan` in `keys` (the rows that pass, in the order of the scan's key).
-    fn search_sorted(
-        &self,
-        table: &Table,
-        keys: &[Key],
-        scan: &Scan,
-        cmp_after: &dyn Fn(&[Value], &[Value]) -> Ordering,
-    ) -> Option<Row> {
-        let at = |i: usize| table.get(&keys[i]);
-        if scan.ascending {
-            let start = scan.after.map_or(0, |a| {
-                keys.partition_point(|k| table.get(k).is_some_and(|r| cmp_after(r, a) != Ordering::Greater))
-            });
-            (start < keys.len()).then(|| at(start).cloned()).flatten()
-        } else {
-            let end = scan.after.map_or(keys.len(), |a| {
-                keys.partition_point(|k| table.get(k).is_some_and(|r| cmp_after(r, a) == Ordering::Less))
-            });
-            (end > 0).then(|| at(end - 1).cloned()).flatten()
-        }
-    }
-
     fn table_mut(&mut self, cx: &AccessContext, t: &TableDef) -> &mut Table {
         self.seen(t.object);
-        self.footprint_written(t.object);
         let slot = slot(cx, t);
         if !self.tables.contains_key(&slot) {
             let start = self.backing_rows(&slot.0, slot.1).map_or_else(Table::new, |r| r.0);
@@ -1647,6 +1438,11 @@ impl MemStore {
         );
         table
     }
+}
+
+/// Whether `order` (an order `order_of` gave) holds the rows of `table`: as many, and the first is one of them.
+fn order_fits(order: &[OrderKey], table: &Table) -> bool {
+    order.len() == table.len() && order.iter().take(1).all(|k| table.get(k).is_some())
 }
 
 thread_local! {
@@ -1672,10 +1468,16 @@ pub fn store_ops() -> u64 {
     STORE_OPS.with(|c| c.get())
 }
 
+/// Sets the count of [`store_ops`] back to `ops`, a value it had: the operations of a store that ran in between (al-vm
+/// `ThreadFollows`) are none of the session's whose SQL counters compare it.
+pub fn set_store_ops(ops: u64) {
+    STORE_OPS.with(|c| c.set(ops));
+}
+
 impl Store for MemStore {
     fn insert(&mut self, cx: &AccessContext, t: &TableDef, row: Row) -> Result<InsertOutcome, StoreError> {
         bump();
-        let _fp = self.footprint_note(cx, t, Some(&t.primary_key(&row)), footprint::Touch::InsertOrDelete);
+        let mark = self.next_row_write.take();
         let row = self.kept(t, row);
         t.check_key_values(&row)?;
         if let Some(v) = self.virtual_of(t) {
@@ -1693,7 +1495,7 @@ impl Store for MemStore {
             return Ok(InsertOutcome::AlreadyExists);
         }
         let kept = carry.then(|| k.clone());
-        table.insert(k, row);
+        table.insert(k, row_writes::Stored::marked(row, mark));
         let from = self.stamp_of(&slot(cx, t), &self.shapes);
         self.touch_shape(cx, t);
         if let Some(k) = kept {
@@ -1704,23 +1506,24 @@ impl Store for MemStore {
 
     fn get(&self, cx: &AccessContext, t: &TableDef, pk: &[Value]) -> Result<Option<Row>, StoreError> {
         bump();
-        let _fp = self.footprint_note(cx, t, Some(pk), footprint::Touch::ReadRow);
         t.check_primary_key(pk)?;
         if let Some(v) = self.virtual_of(t) {
             return v.get(self, cx, t, pk);
         }
-        Ok(self.table(cx, t).and_then(|m| m.get(&Key::of(t, pk.to_vec())).cloned()))
+        Ok(self.table(cx, t).and_then(|m| m.row(&Key::of(t, pk.to_vec())).cloned()))
     }
 
     fn modify(&mut self, cx: &AccessContext, t: &TableDef, row: Row) -> Result<WriteOutcome, StoreError> {
         bump();
-        let _fp = self.footprint_note(cx, t, Some(&t.primary_key(&row)), footprint::Touch::Modify);
+        let mark = self.next_row_write.take();
         let row = self.kept(t, row);
         t.check_key_values(&row)?;
         if let Some(v) = self.virtual_of(t) {
             let k = Key::of(t, t.primary_key(&row));
             if v.modifies_stored_rows(t) && self.table(cx, t).is_some_and(|m| m.contains_key(&k)) {
-                self.table_mut(cx, t).insert(k, row);
+                let table = self.table_mut(cx, t);
+                let stored = row_writes::Stored::modified(row, mark, || table.get(&k));
+                table.insert(k, stored);
                 self.touch(cx, t);
                 return Ok(WriteOutcome::Done);
             }
@@ -1738,12 +1541,14 @@ impl Store for MemStore {
                 if let Some(old) = old.filter(|old| !differs(old, false)) {
                     if differs(&old, true) {
                         let k = Key::of(t, t.primary_key(&row));
-                        self.table_mut(cx, t).insert(k, row);
+                        let table = self.table_mut(cx, t);
+                        let stored = row_writes::Stored::modified(row, mark, || table.get(&k));
+                        table.insert(k, stored);
                         self.touch(cx, t);
                         self.virtual_write_pending = true;
                         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FeatureKeyEnabledModify);
                     }
-                    // A Modify that changes nothing succeeds and changes nothing (record/Y70Probes.al:868-922).
+                    // A Modify that changes nothing succeeds and changes nothing (corpus:"LT Y70 Probes"/FeatureKey_Modify, corpus:"LT Y70 Probes"/Suspect_IsolatedStorage_EncryptedOverwrite).
                     return Ok(WriteOutcome::Done);
                 }
             }
@@ -1777,7 +1582,8 @@ impl Store for MemStore {
         // The row it replaces comes back from the map, so a cached order can be carried over the move (order_carry).
         let kept = (carry && !moved.is_empty()).then(|| k.clone());
         let new_row = carry.then(|| row.clone());
-        let old = table.insert(k, row);
+        let stored = row_writes::Stored::modified(row, mark, || table.get(&k));
+        let old = table.insert(k, stored).map(|old| old.row);
         let stale = match &new_row {
             Some(new) => self.stale_adhoc_orders(&sl, t, &moved, old.as_ref(), new),
             None => Vec::new(),
@@ -1801,7 +1607,6 @@ impl Store for MemStore {
 
     fn delete(&mut self, cx: &AccessContext, t: &TableDef, pk: &[Value]) -> Result<WriteOutcome, StoreError> {
         bump();
-        let _fp = self.footprint_note(cx, t, Some(pk), footprint::Touch::InsertOrDelete);
         t.check_primary_key(pk)?;
         if let Some(v) = self.virtual_of(t) {
             let k = Key::of(t, pk.to_vec());
@@ -1830,10 +1635,7 @@ impl Store for MemStore {
         row: Row,
     ) -> Result<RenameOutcome, StoreError> {
         bump();
-        let _fp = (
-            self.footprint_note(cx, t, Some(old), footprint::Touch::InsertOrDelete),
-            self.footprint_note(cx, t, Some(&t.primary_key(&row)), footprint::Touch::InsertOrDelete),
-        );
+        let mark = self.next_row_write.take();
         let row = self.kept(t, row);
         t.check_primary_key(old)?;
         t.check_key_values(&row)?;
@@ -1850,14 +1652,13 @@ impl Store for MemStore {
             return Ok(RenameOutcome::AlreadyExists);
         }
         table.remove(&Key::of(t, old.to_vec()));
-        table.insert(new_k, row);
+        table.insert(new_k, row_writes::Stored::marked(row, mark));
         self.touch_shape(cx, t);
         Ok(RenameOutcome::Renamed)
     }
 
     fn next(&self, cx: &AccessContext, t: &TableDef, scan: &Scan) -> Result<Option<Row>, StoreError> {
         bump();
-        let _fp = self.footprint_note(cx, t, None, footprint::Touch::ReadExtent);
         if let Some(at) = scan.after {
             t.check_position(scan.key, at)?;
         }
@@ -1876,134 +1677,12 @@ impl Store for MemStore {
         let Some(table) = self.table(cx, t) else {
             return Ok(None);
         };
-        let numbers = crate::code_storage::number_filters(t, scan.filters, &mut table.values())?;
+        let numbers = crate::code_storage::number_filters(t, scan.filters, &mut table.rows())?;
         let scan = &Scan {
             filters: &numbers,
             ..scan.clone()
         };
-        if table.len() >= INDEX_MIN_ROWS {
-            if let Some(found) = self.alt_next(cx, t, scan, &table, None) {
-                return Ok(found);
-            }
-        }
-        // In primary key order the table is already in the order of the scan: step to the first row past
-        // the position and look at the rows from there on until one passes the filters.
-        if scan.key == 0 {
-            use std::ops::Bound::{Excluded, Included, Unbounded};
-            let k = t.keys[0].len();
-            let after = scan.after.map(|a| Key::of(t, a[..k.min(a.len())].to_vec()));
-            if scan.ascending {
-                let seek = Seek::of(t, 0, scan.filters, table.values().next());
-                let from = seek
-                    .as_ref()
-                    .filter(|s| !s.lo.is_empty())
-                    .map(|s| Key::of(t, s.lo.clone()));
-                let lower = match (after, from) {
-                    (Some(a), Some(f)) if a.cmp(&f) == Ordering::Less => Included(f),
-                    (Some(a), _) => Excluded(a),
-                    (None, Some(f)) => Included(f),
-                    (None, None) => Unbounded,
-                };
-                return Ok(table
-                    .range((lower, Unbounded))
-                    .map(|(_, r)| r)
-                    // Past the last row the filters allow (a row that does not compare is looked at).
-                    .take_while(|r| seek.as_ref().is_none_or(|s| s.after(r) != Some(true)))
-                    .find(|r| passes(r, scan.filters))
-                    .cloned());
-            }
-            let upper = after.map_or(Unbounded, Excluded);
-            return Ok(table
-                .range((Unbounded, upper))
-                .rev()
-                .map(|(_, r)| r)
-                .find(|r| passes(r, scan.filters))
-                .cloned());
-        }
-        // A big table in another key: step through the table's rows in that key's order.
-        if table.len() >= INDEX_MIN_ROWS {
-            let slot = slot(cx, t);
-            let order = self.order_of(&slot, scan.key, t, &table);
-            let row_at = |k: &Key| table.get(k);
-            if order.len() == table.len() && order.iter().take(1).all(|k| row_at(k).is_some()) {
-                // The slice of the order the filters on the leading fields of the key leave (ADR-035).
-                let seek = Seek::of(t, scan.key, scan.filters, table.values().next());
-                let mut band = 0..order.len();
-                if let Some(sk) = &seek {
-                    let trusted = std::cell::Cell::new(true);
-                    let probe = |k: &Key, f: &dyn Fn(&[Value]) -> Option<bool>| match row_at(k).map(|r| f(r)) {
-                        Some(Some(b)) => b,
-                        _ => {
-                            trusted.set(false);
-                            false
-                        }
-                    };
-                    let start = order.partition_point(|k| probe(k, &|r| sk.before(r)));
-                    let end = order.partition_point(|k| !probe(k, &|r| sk.after(r)));
-                    // Rows that do not compare: the order cannot be trusted, so the whole of it is looked at.
-                    if trusted.get() && start <= end {
-                        band = start..end;
-                    }
-                    // A wide band of this key: another key the filters bound may hold far fewer rows
-                    // (Tests-SCM codeunit 137380 TenThousandSerialNos: "Reservation Entry" by source line and serial number).
-                    if band.len() >= INDEX_MIN_ROWS {
-                        if let Some(found) = self.alt_next(cx, t, scan, &table, Some(band.len())) {
-                            return Ok(found);
-                        }
-                    }
-                }
-                let found = if scan.ascending {
-                    let start = scan.after.map_or(0, |a| {
-                        order.partition_point(|k| {
-                            row_at(k).is_some_and(|r| cmp_row_to_position(t, scan.key, r, a) != Ordering::Greater)
-                        })
-                    });
-                    order[start.max(band.start).min(band.end)..band.end]
-                        .iter()
-                        .filter_map(|k| row_at(k))
-                        .find(|r| passes(r, scan.filters))
-                } else {
-                    let end = scan.after.map_or(order.len(), |a| {
-                        order.partition_point(|k| {
-                            row_at(k).is_some_and(|r| cmp_row_to_position(t, scan.key, r, a) == Ordering::Less)
-                        })
-                    });
-                    order[band.start.min(end)..end.min(band.end)]
-                        .iter()
-                        .rev()
-                        .filter_map(|k| row_at(k))
-                        .find(|r| passes(r, scan.filters))
-                };
-                return Ok(found.cloned());
-            }
-        }
-        // A small table in another key: every row is looked at, without building its position (a copy of the key fields).
-        let mut best: Option<&Row> = None;
-        for row in table.values().filter(|r| passes(r, scan.filters)) {
-            let after_ok = scan.after.is_none_or(|a| {
-                let o = cmp_row_to_position(t, scan.key, row, a);
-                if scan.ascending {
-                    o == Ordering::Greater
-                } else {
-                    o == Ordering::Less
-                }
-            });
-            if !after_ok {
-                continue;
-            }
-            let better = best.is_none_or(|b| {
-                let o = cmp_rows(t, scan.key, row, b);
-                if scan.ascending {
-                    o == Ordering::Less
-                } else {
-                    o == Ordering::Greater
-                }
-            });
-            if better {
-                best = Some(row);
-            }
-        }
-        Ok(best.cloned())
+        Ok(self.step(cx, t, scan, &table))
     }
 
     fn count(&self, cx: &AccessContext, t: &TableDef, f: &[FieldFilter]) -> Result<usize, StoreError> {
@@ -2012,7 +1691,6 @@ impl Store for MemStore {
 
     fn delete_all(&mut self, cx: &AccessContext, t: &TableDef, f: &[FieldFilter]) -> Result<usize, StoreError> {
         bump();
-        let _fp = self.footprint_note(cx, t, None, footprint::Touch::DeleteAll);
         if self.virtual_of(t).is_some() {
             return Err(self.read_only(t, "DeleteAll"));
         }
@@ -2023,7 +1701,7 @@ impl Store for MemStore {
         self.collation_read(cx, t, f, None)?;
         let doomed: Vec<Key> = match self.table(cx, t) {
             Some(table) => {
-                let f = &*crate::code_storage::number_filters(t, f, &mut table.values())?;
+                let f = &*crate::code_storage::number_filters(t, f, &mut table.rows())?;
                 pk_band(&table, t, f)
                     .filter(|(_, r)| passes(r, f))
                     .map(|(k, _)| k.clone())
@@ -2058,6 +1736,8 @@ impl Store for MemStore {
         self.committed_dropped_backed_companies = self.dropped_backed_companies.clone();
         self.committed_source_stamps = self.source_stamps.clone();
         self.committed_emptied = self.emptied.clone();
+        self.committed_written = self.written.clone();
+        self.committed_written_stamps = self.written_stamps.clone();
     }
 
     fn rollback(&mut self) {
@@ -2071,6 +1751,8 @@ impl Store for MemStore {
         self.dropped_backed_companies = self.committed_dropped_backed_companies.clone();
         self.source_stamps = self.committed_source_stamps.clone();
         self.emptied = self.committed_emptied.clone();
+        self.written = self.committed_written.clone();
+        self.written_stamps = self.committed_written_stamps.clone();
     }
 }
 
@@ -2078,7 +1760,6 @@ impl MemStore {
     /// Whether a DeleteAll without filters emptied table `t` and still stands: the rows it held before (rows of the tenant
     /// the store does not hold) are gone, and what it holds now is what was written since.
     pub fn emptied(&self, cx: &AccessContext, t: &TableDef) -> bool {
-        let _fp = self.footprint_note(cx, t, None, footprint::Touch::ReadExtent);
         self.emptied.contains_key(&slot(cx, t))
     }
 
@@ -2089,7 +1770,6 @@ impl MemStore {
 
     /// A virtual table took a change since the last commit (see the field).
     pub fn virtual_write_pending(&self) -> bool {
-        self.footprint_pending_read();
         self.virtual_write_pending
     }
 }
@@ -2104,9 +1784,7 @@ impl SnapshotStore for MemStore {
         let counter = self.counter.max(s.counter);
         // Whether the store stands for the database or a table connection is its role, not part of the rows a snapshot holds.
         let (database, connection) = (self.database, self.connection);
-        let footprint = self.footprint.take();
         *self = s;
-        self.footprint = footprint;
         self.counter = counter;
         self.database = database;
         self.connection = connection;

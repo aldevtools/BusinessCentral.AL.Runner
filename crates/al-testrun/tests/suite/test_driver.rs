@@ -1,7 +1,7 @@
 //! ADR-074 (owner decision 2026-11-12, option 1): the test driver. `bc-linux`, the default, runs a test codeunit's OnRun
 //! once; `bccontainerhelper` first runs BcContainerHelper's discovery pass (the OnRun of every test codeunit, without
 //! test isolation, what it writes staying), then OnRun again inside the runner's isolation. Pinned by corpus
-//! tests/al-language-isolation-probe/src/SwOnRunRunner.al:19-26 (Windows nightly run 43058375098 and BC 27.5, 28.5,
+//! the file header of corpus:"LT SW OnRun Writes" (Windows nightly run 43058375098 and BC 27.5, 28.5,
 //! 29.0); the corpus case itself (`OnRunWrites_DiscoveryRowAndRollback`) is the red/green test, run with
 //! `al-runner test --test-driver bccontainerhelper --strict-order`. These tests pin the switch and the refusals.
 
@@ -273,7 +273,7 @@ codeunit 50790 "Own Runner"
 "#;
 
 /// Review finding (round 2, MED 1): the discovery pass is measured under runner 130450 (TestIsolation = Codeunit,
-/// SwOnRunRunner.al:3-6) and under the runners the isolation suites' Windows oracle was recorded with; any other
+/// the file header of corpus:"LT SW OnRun Writes") and under the runners the isolation suites' Windows oracle was recorded with; any other
 /// isolation or runner is refused under bccontainerhelper.
 #[test]
 fn bccontainerhelper_refuses_every_isolation_and_runner_it_was_not_measured_under() {
@@ -476,7 +476,7 @@ codeunit 50761 "Other" { Subtype = Test; [Test] procedure T2() begin end; }
 }
 
 /// Review finding (round 2, LOW): only the rows and the SingleInstance state the discovery pass leaves are pinned
-/// (SwOnRunRunner.al:19-26). A number sequence or isolated storage it changed is refused for every codeunit of the
+/// (the file header of corpus:"LT SW OnRun Writes"). A number sequence or isolated storage it changed is refused for every codeunit of the
 /// session whose reach can read them: the earlier one, the writer itself and the later one.
 #[test]
 fn bccontainerhelper_refuses_every_reader_of_a_number_sequence_or_isolated_storage_the_pass_changed() {
@@ -575,7 +575,7 @@ codeunit 50702 "Later"
 
 /// Review finding (round 2, MED 2): with Microsoft's apps loaded, the discovery pass changes SingleInstance state of
 /// Microsoft codeunits (System Application's "Server Setting Impl." cache). BC keeps it into the run, in the one session
-/// of page 130455 (SwOnRunRunner.al:18-20), so al-runner and serve model BcContainerHelper in BC's order
+/// of page 130455 (the file header of corpus:"LT SW OnRun Writes"), so al-runner and serve model BcContainerHelper in BC's order
 /// (`TestDriver::one_session`): there the pinned shape runs. In the default order (fresh SingleInstance state per test
 /// codeunit) a test that reads such state is refused, which is what al-runner did before.
 #[test]

@@ -1,5 +1,5 @@
 //! ADR-062 probe P21: a page that lists AccessByPermission-guarded actions again with actionref (area(Promoted), a group, a page
-//! extension). Values: corpus `permissions/lt-y94-page-open-abp/Y94AbpActionRef.al` and `permission-sets/Y90PermActionRef.al`
+//! extension). Values: corpus `corpus:"LT Y94 Abp Action Ref"` and `corpus:"LT Y90 Perm ActionRef"`
 //! (BC 27, 28, 29): the page opens under a restricted session, the guarded action is off when the guard is not held (TestActionNotFound
 //! on Invoke) and runs when it is held; the actionref changes nothing. A TestPage call on the actionref of a guarded action that is off
 //! is not pinned and refuses.

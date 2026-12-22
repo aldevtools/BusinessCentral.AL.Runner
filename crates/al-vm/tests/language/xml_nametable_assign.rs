@@ -30,12 +30,12 @@ fn assigning_the_name_table_of_a_namespace_manager_calls_its_setter() {
         .iter()
         .map(|a| a.info().id)
         .collect();
-    // Pinned by xml/XmlXPathNamespaces.al Y29_NameTable_AssignForm_SelectsLikeCallForm: no assumption is marked.
+    // Pinned by corpus:"LT XmT XPath Namespaces" Y29_NameTable_AssignForm_SelectsLikeCallForm: no assumption is marked.
     assert!(!hits.contains(&"nametable-assign-is-call"), "{hits:?}");
 }
 
 // The assignment form of the other members with one form that takes one value is the call too (corpus writer Y29 on
-// the SaaS sandbox, record/ProbePropertyAssignmentForms.al on branch al-runtime-rs-staging-y29: Y29_TextBuilder_AssignForms,
+// the SaaS sandbox, corpus:"Probe Property Assign Forms" on branch al-runtime-rs-staging-y29: Y29_TextBuilder_AssignForms,
 // Y29_Collections_Text_Sleep_AssignForms, Y29_XmlNodes_AssignForms, Y29_HttpClient_AssignForms, Y29_HttpRequestMessage_AssignForms).
 const OTHERS: &str = r#"
 codeunit 69864 T

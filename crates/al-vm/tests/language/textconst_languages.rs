@@ -1,5 +1,5 @@
 //! A TextConst reads the text of the language in force, else its ENU text, else (with no ENU text) the text of its only
-//! language, or of DEU then FRA in 1033 (text/P140TextConstNoEnu.al, P140TextConstLang.al). Other
+//! language, or of DEU then FRA in 1033 (corpus:"LT P140 TextConst NoEnu", corpus:"LT P140 TextConst Lang"). Other
 //! languages than 1033, 1031 and 1036 are refused.
 
 use al_builtins::native::Signal;
@@ -24,7 +24,7 @@ fn refused(src: &str) {
 
 #[test]
 fn a_textconst_without_enu_reads_its_only_or_its_deu_first_text_in_the_default_language() {
-    // P140TextConstNoEnu.al:23-71 (P140_ReadAsText_DefaultLanguage): `deufra_text` 'Hallo', `onlyfra_text` 'Seulement'.
+    // corpus:"LT P140 TextConst NoEnu"/P140_ReadAsText_DefaultLanguage (P140_ReadAsText_DefaultLanguage): `deufra_text` 'Hallo', `onlyfra_text` 'Seulement'.
     let src = code(&format!(
         "{DECLS} procedure F(): Text begin exit(DeuFra + '|' + OnlyFra + '|' + Format(StrLen(DeuFra))); end;"
     ));
@@ -35,7 +35,7 @@ fn a_textconst_without_enu_reads_its_only_or_its_deu_first_text_in_the_default_l
 
 #[test]
 fn a_textconst_reads_the_text_of_the_language_in_force() {
-    // P140TextConstLang.al:20-56 (P140_ReadAsText_Deu), :58-91 (P140_ReadAsText_Fra), :163-191 (BM_TextConst_Methods).
+    // corpus:"LT P140 TextConst Lang"/P140_ReadAsText_Deu (P140_ReadAsText_Deu), corpus:"LT P140 TextConst Lang"/P140_ReadAsText_Fra, corpus:"LT P140 TextConst Lang"/P140_Error_Languages (P140_ReadAsText_Fra), corpus:"LT P140 TextConst Lang"/BM_TextConst_Methods (BM_TextConst_Methods).
     let src = code(&format!(
         "{DECLS} procedure F(): Text var R: Text; begin GlobalLanguage(1031); \
          R := DeuFra + '|' + OnlyFra + '|[' + EnuEmptyDeu + ']|' + EnuDeu; GlobalLanguage(1036); \
@@ -59,7 +59,7 @@ fn a_textconst_whose_fallback_is_not_pinned_is_refused() {
 
 #[test]
 fn a_textconst_read_in_a_language_no_test_pins_is_refused() {
-    // Every pinned read runs in 1033, 1031 or 1036 (P140TextConstLang.al, P140TextConstNoEnu.al): another language may
+    // Every pinned read runs in 1033, 1031 or 1036 (corpus:"LT P140 TextConst Lang", corpus:"LT P140 TextConst NoEnu"): another language may
     // fall back through its parent culture, so even an ENU text or a single text is not pinned there.
     refused(&code(
         "var G: TextConst ENU = 'Hello', DEU = 'Hallo'; procedure F(): Text begin GlobalLanguage(1030); exit(G); end;",
@@ -71,7 +71,7 @@ fn a_textconst_read_in_a_language_no_test_pins_is_refused() {
 
 #[test]
 fn a_textconst_with_deu_first_and_a_language_other_than_fra_is_refused() {
-    // Only `DEU = .., FRA = ..` read where neither matches is pinned (P140TextConstNoEnu.al:23-71, `DeuFra` in 1033).
+    // Only `DEU = .., FRA = ..` read where neither matches is pinned (corpus:"LT P140 TextConst NoEnu"/P140_ReadAsText_DefaultLanguage, `DeuFra` in 1033).
     refused(&code(
         "var G: TextConst DEU = 'Hallo', NLD = 'Hallo'; procedure F(): Text begin exit(G); end;",
     ));

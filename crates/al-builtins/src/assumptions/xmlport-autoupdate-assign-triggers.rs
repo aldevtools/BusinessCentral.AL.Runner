@@ -5,7 +5,7 @@ XmlportAutoupdateAssignTriggers => {
     probe: "Corpus PR 1550, tests/al-language/xmlports/shapes-properties/XpAutoUpdateAssign.al KeyTrig_Existing_NameCarried, KeyTrig_Existing_NameAbsent (an OnAfterAssignField of the key field element), FieldTrig_Existing (of a carried field element), TextTrig_Existing (an OnAfterAssignVariable of a text element), InitTrig_Existing_NameCarried, InitTrig_Existing_NameAbsent (an OnAfterInitRecord); measured identical on the three supported majors.",
     awaiting: Awaiting {
         issues: &[8877],
-        files: &["tests/al-language/xmlports/shapes-properties/XpAutoUpdateAssign.al"],
+        cases: &[r#"corpus-pr1550:"LT XmlPort AutoUpdate Assign""#],
         since: "2026-11-23",
     },
 }

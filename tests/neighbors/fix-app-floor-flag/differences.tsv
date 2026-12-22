@@ -1,0 +1,3 @@
+# key	entry
+# Run by al-runner: main and head agree, clean, no id. al-runner never takes the corpus path, where the head drops the
+# flag for this form (al-sema workspace/implied_use.rs; the corpus case is tests/al-language-webservice-probe).

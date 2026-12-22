@@ -1,0 +1,11 @@
+# key	entry
+CTR ClearAll Temp Tests::RunBound_ClearAllInOnRun	ASSUMED clear-all-unshared-temp-store (open corpus PR 1800, ClearAllTempRowsRun.al)
+CTR ClearAll Temp Tests::RunUnbound_ClearAllInOnRun	ASSUMED clear-all-unshared-temp-store (open corpus PR 1800, ClearAllTempRowsRun.al)
+CTR ClearAll Temp Tests::VarRunTwice_ClearAllInSecondOnRun	ASSUMED clear-all-unshared-temp-store (open corpus PR 1800, ClearAllTempRowsRun.al)
+CTR ClearAll Temp Tests::Procedure_ResetState_Unbound	ASSUMED clear-all-unshared-temp-store (open corpus PR 1800, ClearAllTempRowsRun.al)
+CTR ClearAll Temp Tests::Procedure_ResetState_Bound	ASSUMED clear-all-unshared-temp-store (open corpus PR 1800, ClearAllTempRowsRun.al)
+CTR ClearAll Temp Tests::TempMarksKeyAuto_ClearAll	ASSUMED clear-all-unshared-temp-store (open corpus PR 1800, ClearAllTempRowsRun.al)
+CTR ClearAll Temp Tests::TempAutoIncrement_ClearAll	ASSUMED clear-all-unshared-temp-store (open corpus PR 1800, ClearAllTempRowsRun.al)
+CTR ClearAll Temp Tests::TryFunction_ClearAll	ASSUMED clear-all-unshared-temp-store (open corpus PR 1800, ClearAllTempRowsRun.al)
+CTR ClearAll Temp Tests::TryFunction_ClearAllThenError	ASSUMED clear-all-unshared-temp-store (open corpus PR 1800, ClearAllTempRowsRun.al)
+CTR Neighbor Tests::TableNoOwner_TryResetAsStatement	ASSUMED clear-all-unshared-temp-store (open corpus PR 1800, a TryFunction whose result is unused is a plain procedure call, Procedure_ResetState_Unbound :389)

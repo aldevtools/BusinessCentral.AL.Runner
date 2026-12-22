@@ -1,7 +1,7 @@
 //! A key that starts with a Lookup FlowField, on a temporary record and with SetAutoCalcFields (al-runner issue 7427). Pinned:
 //! on a temporary record, SetCurrentKey with a Boolean lookup first and its answer used answers false (record/keys-sorting/
-//! KeyLookupFlowFieldFirst.al:383-386), and with a Text lookup first as a statement raises "Sorting cannot be done"
-//! (SetCurrentKeyFlowFieldOrder.al:316); SetAutoCalcFields under a lookup key (KeyLookupFlowFieldFirst.al:351-352). Every other
+//! corpus:"REC LkKey Tests"/SetCurrentKey_BooleanLookupFirst_TemporaryCopy), and with a Text lookup first as a statement raises "Sorting cannot be done"
+//! (corpus:"LT P166 Key Flow Order"/SetCurrentKey_LookupFlowField_TemporaryRecord_BQ); SetAutoCalcFields under a lookup key (corpus:"REC LkKey Tests"/SetCurrentKey_BooleanLookupFirst_FilterOnTheFlowField). Every other
 //! lookup type, sign and use on a temporary record, and SetAutoCalcFields under a sum or count key, keep the refusal.
 
 use al_testkit::run_in;

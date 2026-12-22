@@ -98,8 +98,11 @@ codeunit 62001 BInstall
     trigger OnInstallAppPerCompany()
     var
         E: Codeunit Events;
+        P: Record Probe;
     begin
         E.Raise('b-install');
+        P.K := 'b-install';
+        if P.Insert(true) then;
     end;
 }
 "#;
@@ -168,6 +171,26 @@ codeunit 64001 T
         Expect('B-sub|b-install', true);
         Expect('C-sub|a-install', false);
         Expect('C-sub|b-install', false);
+    end;
+
+    [Test]
+    procedure UnrelatedAppListedEarlierIsInstalled()
+    begin
+        Expect('C-sub|a-install', false);
+        Expect('C-sub|b-install', true);
+    end;
+
+    [Test]
+    procedure UnrelatedExtensionListedEarlierRan()
+    begin
+        Expect('C-ext|a-install', false);
+        Expect('C-ext|b-install', true);
+    end;
+
+    [Test]
+    procedure UnrelatedExtensionListedLaterDidNotRun()
+    begin
+        Expect('C-ext|b-install', false);
     end;
 
     [Test]

@@ -27,6 +27,8 @@ pub struct AppInput {
     pub outside_reads: Vec<PathBuf>,
     /// [`AppInput::test_codeunits`], found once per read.
     test_codeunits: std::sync::OnceLock<Vec<(u32, Vec<String>)>>,
+    /// [`AppInput::manifest_digest`], made once per read.
+    manifest_digest: std::sync::OnceLock<[u8; 32]>,
 }
 
 impl AppInput {
@@ -39,6 +41,24 @@ impl AppInput {
                 .collect()
         })
     }
+
+    /// The digest of the app's manifest as the key of serve's kept compile holds it
+    /// (`al_testrun::workspace_cache::manifest_digest`), made once per read of the app: that key is made on every request
+    /// (`workspace_layer::warm_key`), and the digest formats and hashes every translation unit of the app. A warm server
+    /// keeps it with the app (`kept_apps.rs`), as it keeps the manifest it was made from.
+    pub fn manifest_digest(&self) -> [u8; 32] {
+        *self.manifest_digest.get_or_init(|| {
+            #[cfg(test)]
+            MANIFEST_DIGESTS.with(|n| n.set(n.get() + 1));
+            al_testrun::workspace_cache::manifest_digest(&self.manifest)
+        })
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many manifest digests [`AppInput::manifest_digest`] made on this thread (tests).
+    pub(crate) static MANIFEST_DIGESTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// Reads `path`. `build` is an exact build that fills Microsoft's build variables in a source
@@ -57,7 +77,7 @@ pub fn load(path: &Path, build: Option<&str>) -> Result<AppInput, String> {
     let mut manifest = Manifest {
         publisher: m.publisher.clone(),
         version: m.version.to_string(),
-        // A package file's own resources, for NavApp.GetResource of the test app (session-system/TestNavAppGetResource.al:26-69);
+        // A package file's own resources, for NavApp.GetResource of the test app (corpus:"Test NavApp GetResource");
         // a folder's are read with its app.json below.
         resources: if path.is_file() {
             al_deps::load::package_resources_at(path, build)?
@@ -80,6 +100,12 @@ pub fn load(path: &Path, build: Option<&str>) -> Result<AppInput, String> {
         translations: al_deps::load::ships_translations(path),
         package_data: al_deps::load::ships_package_data(path),
         package_data_files: al_deps::load::package_data_files(path).map_err(|e| e.to_string())?,
+        web_services: al_deps::load::web_services_xml(path),
+        // al-runner keeps its own rule for an app with floors and names no implied dependencies (al-runner issue 10028).
+        implied_dependencies: Vec::new(),
+        // A package's manifest value is not read; a folder's app.json replaces this below.
+        propagate_dependencies: None,
+        listed_dependencies: Some(m.listed_dependencies()),
         translation_files: Vec::new(),
         // A package's translation files are read on demand; a folder's are read with its app.json below.
         translation_source: (path.is_file() && al_deps::load::ships_translations(path)).then(|| {
@@ -137,6 +163,7 @@ pub fn load(path: &Path, build: Option<&str>) -> Result<AppInput, String> {
         symbols,
         outside_reads,
         test_codeunits: Default::default(),
+        manifest_digest: Default::default(),
     })
 }
 

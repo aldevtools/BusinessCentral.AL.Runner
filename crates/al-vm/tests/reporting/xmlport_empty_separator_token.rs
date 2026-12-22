@@ -1,5 +1,5 @@
 //! FieldDelimiter = '<>' (the empty separator token) of a VariableText port (AL Runner issue 6965; corpus
-//! xmlports/shapes-properties/XpSeparatorTokens.al on branch al-runtime-rs-staging-r6963).
+//! corpus:"XP Separator Tokens" on branch al-runtime-rs-staging-r6963).
 
 const SRC: &str = r#"
 table 69980 "XE Blob" { fields { field(1; Code; Code[10]) { } field(2; Data; Blob) { } } keys { key(PK; Code) { } } }
@@ -116,7 +116,7 @@ fn import(fd: &str, fs: &str, data: &str) -> Result<al_builtins::value::Value, a
     .map(|(v, _)| v)
 }
 
-/// XpSeparatorTokens.al (corpus branch al-runtime-rs-staging-r6963) VariableText_Export_*: `<>`, `<tab>` and `<none>` are
+/// corpus:"XP Separator Tokens" (corpus branch al-runtime-rs-staging-r6963) VariableText_Export_*: `<>`, `<tab>` and `<none>` are
 /// written as these characters; the tokens as their characters.
 #[test]
 fn export_writes_the_tokens_the_probe_measured() {
@@ -150,7 +150,7 @@ fn export_writes_the_tokens_the_probe_measured() {
     }
 }
 
-/// XpSeparatorTokens.al VariableText_Import_*: values with and without the `<>` around them read the same; a literal separator
+/// corpus:"XP Separator Tokens" VariableText_Import_*: values with and without the `<>` around them read the same; a literal separator
 /// that is not in the line leaves the whole line to the first field.
 #[test]
 fn import_reads_values_as_the_probe_measured() {

@@ -5,7 +5,7 @@ use super::*;
 /// A member call on a `[RunOnClient]` variable that no corpus test pins (Microsoft's Office Host Provider.OnGetHostType:
 /// `HostType := OfficeHost.HostType()`) is refused when it runs, but its reach is known: the call runs on the client, which a
 /// test session does not have, so it changes nothing on the service tier except what its arguments and its target hold
-/// (corpus onprem-dotnet/runonclient/BgRunOnClient.al:122-150, :186-209, :282-302: every call on such a variable raises
+/// (corpus:"LT BG RunOnClient"/BG_RunOnClient_OtherType_Constructor, corpus:"LT BG RunOnClient"/BG_RunOnClient_OtherType_StaticCall, corpus:"LT BG RunOnClient"/TY_RunOnClient_GuiAllowedGuard_CameraCreate, corpus:"LT BG RunOnClient"/Y16_RunOnClient_CreateThroughVarParameter: every call on such a variable raises
 /// DotNetFromAlNotSupported and the variable never holds an object). A later failure after an earlier test refused at such a
 /// call is therefore a verdict, not "not trusted: part of its reach is not known" (al-runner issue 6924).
 #[test]

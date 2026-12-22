@@ -83,7 +83,7 @@ pub fn id_list(hits: &[Assumption]) -> String {
 /// the note. `--list-assumptions` has the whole entry.
 pub fn render_explain(hits: &[Assumption], outcome: &crate::Outcome) -> String {
     let mut s = match outcome {
-        crate::Outcome::NotRun(_) => {
+        crate::Outcome::NotRun(_) | crate::Outcome::Skipped(_) => {
             return format!(
                 "Assumptions this test ran through before it was refused (--list-assumptions describes them): {}\n",
                 hits.iter().map(|a| a.info().id).collect::<Vec<_>>().join(", ")

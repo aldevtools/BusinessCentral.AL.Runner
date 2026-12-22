@@ -63,7 +63,7 @@ impl Met {
             .iter()
             .filter_map(|r| match &r.outcome {
                 Outcome::NotRun(why) | Outcome::Fail(why) => Some(Met::of_reason(why)),
-                Outcome::Pass => None,
+                Outcome::Pass | Outcome::Skipped(_) => None,
             })
             .fold(rt.met, Met::or)
     }
@@ -85,14 +85,16 @@ struct InstallMet {
 
 /// Install code of an app under test could not run (`why`). When it met a routine the compile left out, the engine notes
 /// it, so the run is redone whatever the selected tests touch: what the install code would have left (rows, number
-/// sequences, isolated storage) is not known.
-pub(crate) fn note_install(engine: &Engine, why: &str) {
+/// sequences, isolated storage) is not known. Returns whether it noted that.
+pub(crate) fn note_install(engine: &Engine, why: &str) -> bool {
     let met = Met::of_reason(why);
-    if met != Met::default() {
+    let redone = met != Met::default();
+    if redone {
         let noted = engine.derived(InstallMet::default);
         noted.left_out.fetch_or(met.left_out, Ordering::Relaxed);
         noted.unselected.fetch_or(met.unselected, Ordering::Relaxed);
     }
+    redone
 }
 
 /// What the install code met on `engines` since the last call, and clears it (a warm server keeps the engines).

@@ -55,6 +55,16 @@ pub struct Program {
     /// it runs of this program.
     #[serde(default)]
     pub assumes: Vec<al_builtins::assumptions::Assumption>,
+    /// The apps (index into `apps`, ascending) an answer of whose compile rested on a dependency only a floor implies (al-sema
+    /// `Workspace::apps_using_implied_dependencies`, assumption `application-floor-implies-dependencies`, set by al-testrun
+    /// `apply_manifests`): a test that reaches an object of one, or an object one extends, carries the id (al-vm
+    /// `app_graph.rs`).
+    #[serde(default)]
+    pub implied_compile_apps: Vec<u32>,
+    /// The enums (index into `objects`, ascending) whose `enum_values` do not stand in the order BC lists them in, each with its ordinals
+    /// in BC's order (al-sema `lower/ext_order.rs`, `enum_value_order`). A reader that shows the list asks al-vm `enum_list_order.rs`.
+    #[serde(default)]
+    pub enum_value_order: Vec<(u32, Vec<i32>)>,
 }
 
 /// An event subscriber that is declared but not compiled (see [`Program::uncompiled_subscribers`]).
@@ -91,10 +101,23 @@ pub enum PlatformPublisher {
 
 /// The events of the `Caption Class` codeunit (42) the runtime raises for a caption class translation: `OnResolveCaptionClass`
 /// for an area no built-in resolver claims, then `OnAfterCaptionClassResolve` with the caption the translation gave
-/// (types/caption-class-events/Y71CaptionClassEvents.al:235-246).
+/// (corpus:"LT Y71 Caption Class Events"/CaptionClassTranslate_Statement_AfterLanguageChange).
 pub const RAISED_CAPTION_CLASS_EVENTS: [&str; 2] = ["OnResolveCaptionClass", "OnAfterCaptionClassResolve"];
 
 /// Whether `event` (any case) is one of [`RAISED_CAPTION_CLASS_EVENTS`].
+/// An argument handed to a procedure called on the current instance (`same_instance`), of the object that calls it
+/// (`same_object`), declared `local` (`callee_local`) and without attributes (so no TryFunction and no publisher). The
+/// lowering (`TextConstantSite::ArgumentOfSameObjectProcedure`) and the VM compiler (the measured place of a
+/// `FieldRef.Value()` argument, FvcTemporalIntoNumberPlaces.al `argument`) both ask this.
+pub fn is_same_object_procedure_argument(
+    same_object: bool,
+    same_instance: bool,
+    callee_local: bool,
+    callee_has_attributes: bool,
+) -> bool {
+    same_object && same_instance && callee_local && !callee_has_attributes
+}
+
 pub fn is_raised_caption_class_event(event: &str) -> bool {
     RAISED_CAPTION_CLASS_EVENTS
         .iter()
@@ -102,8 +125,8 @@ pub fn is_raised_caption_class_event(event: &str) -> bool {
 }
 
 /// The events of `Reporting Triggers` the runtime raises: `CustomDocumentMergerEx` for a custom layout, and
-/// `SubstituteReport` and `OnDocumentReady` around an Xml `SaveAs` (events/platform-triggers/PeVTests.al:432), and
-/// `SetupPrinters` for the static `Report.RunRequestPage` (PeVTests.al:450).
+/// `SubstituteReport` and `OnDocumentReady` around an Xml `SaveAs` (corpus:"LT V Platform Event Tests"/SaveAs_Xml_RaisedEvents), and
+/// `SetupPrinters` for the static `Report.RunRequestPage` (corpus:"LT V Platform Event Tests"/RunRequestPage_RaisedEvents).
 pub const RAISED_REPORTING_EVENTS: [&str; 4] = [
     "CustomDocumentMergerEx",
     "SubstituteReport",
@@ -116,11 +139,14 @@ pub const RAISED_REPORTING_EVENTS: [&str; 4] = [
 pub const REPORT_MANAGEMENT_LAYOUT_EVENTS: [&str; 2] = ["SelectReportLayoutCode", "SelectedBuiltinLayoutType"];
 
 /// The publishers of the login events an app under test can subscribe to: (codeunit id, name, event in lower case), in
-/// the order the login raises them: "Guided Experience".`OnRegisterAssistedSetup` before "System Initialization".
-/// `OnAfterLogin` (LgnLoginChecklistTests.al:140, the expected entries).
+/// the order a company opens: "System Initialization".`OnAfterInitialization` first (its Company Triggers subscriber runs
+/// before the app's `OnCompanyOpen`: corpus:"LT IS9 Install Session Tests"/TestSession_Control_CallsAndUserLogin, the
+/// expected calls), then "Guided Experience".`OnRegisterAssistedSetup` before "System Initialization".
+/// `OnAfterLogin` (corpus:"LGN Login Checklist Tests"/LoginChecklist_FirstTest_WhatTheSessionSaw, the expected entries).
 /// `OnRegisterManualSetup` and `OnRegisterGuidedExperienceItem` follow the first in Microsoft's
 /// `Checklist.InitializeGuidedExperienceItems`; the pin covers only the first (al-testrun `login::RAISE_ONLY`).
 pub const LOGIN_EVENTS: &[(u32, &str, &str)] = &[
+    (150, "System Initialization", "onafterinitialization"),
     (1990, "Guided Experience", "onregisterassistedsetup"),
     (1990, "Guided Experience", "onregistermanualsetup"),
     (1990, "Guided Experience", "onregisterguidedexperienceitem"),
@@ -153,7 +179,7 @@ pub fn is_report_management(id: Option<u32>, name: &str, app_id: &str) -> bool {
 }
 
 /// The events of `Filter Helper Triggers` the runtime raises (MakeDateFilter, MakeIntFilter and MakeTimeFilter:
-/// events/platform-triggers/PtObserve.al) or refuses to raise (MakeDateTimeFilter).
+/// corpus:"LT W Pt Observe") or refuses to raise (MakeDateTimeFilter).
 pub const RAISED_FILTER_EVENTS: [&str; 4] = [
     "MakeDateFilter",
     "MakeIntFilter",
@@ -168,7 +194,7 @@ pub const UI_HELPER_CODEUNIT: (u32, &str) = (2_000_000_004, "UI Helper Triggers"
 pub const REPORTING_CODEUNIT: (u32, &str) = (2_000_000_005, "Reporting Triggers");
 
 /// The event of `UI Helper Triggers` the runtime raises: `CaptionClassTranslate`, from the `CaptionClassTranslate` statement
-/// (events/platform-triggers/P114GlobalTriggerEvents.al:309-330).
+/// (corpus:"LT P114 Global Events"/P114_CaptionClassTranslateCall).
 pub const CAPTION_CLASS_TRANSLATE: &str = "CaptionClassTranslate";
 
 /// The System Application's app id.
@@ -191,7 +217,7 @@ pub fn is_system_application_codeunit(stand_in: &str, name: &str, app_id: &str) 
 /// event of a page is refused when the page opens.
 pub const RAISED_PAGE_EVENTS: [&str; 10] = [
     "onopenpageevent",
-    // After the page's OnAfterGetRecord and the extensions' (events/ClEventLeads.al:530); only on a page that declares the
+    // After the page's OnAfterGetRecord and the extensions' (corpus:"LT CL Event Leads"/PageTriggers_ExtensionsAndSubscribers_Order); only on a page that declares the
     // trigger (`check_page_events` refuses the others).
     "onaftergetrecordevent",
     "onqueryclosepageevent",
@@ -200,7 +226,7 @@ pub const RAISED_PAGE_EVENTS: [&str; 10] = [
     "onnewrecordevent",
     "oninsertrecordevent",
     "onmodifyrecordevent",
-    // Around the OnAction trigger of an action a TestPage invokes (corpus events/platform-triggers/P114PageActionEvents.al).
+    // Around the OnAction trigger of an action a TestPage invokes (corpus:"LT P114 Page Events").
     "onbeforeactionevent",
     "onafteractionevent",
 ];
@@ -253,6 +279,31 @@ pub enum AppLogo {
     File(Vec<u8>),
 }
 
+/// The `WebServices.xml` an app ships (at the root of its folder or package): the web services BC publishes when it installs
+/// the app. Read by the runner (`al_deps::load::web_services_xml`); read by the runtime only for `GetUrl(ClientType::Current)`
+/// under `--no-client` (al-vm `geturl/no_client.rs`).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum WebServicesXml {
+    /// The app ships none.
+    #[default]
+    None,
+    /// The rows of the file, in file order.
+    Rows(Vec<WebServicesXmlRow>),
+    /// The app ships one that the runner cannot read: why.
+    Unread(String),
+}
+
+/// One row of a `WebServices.xml`: the element texts as the file has them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WebServicesXmlRow {
+    /// A `TenantWebService` element (else a `WebService` element).
+    pub tenant: bool,
+    pub object_type: String,
+    pub object_id: String,
+    pub service_name: String,
+    pub published: String,
+}
+
 /// Reads a file of an app's package or folder when the run asks for it: the layout files of a Microsoft app are too many
 /// and too large to hold in the program (Base Application: 460 files, 80 MB). The front end that loaded the app supplies it
 /// (core crates do no OS access, ADR-006).
@@ -277,6 +328,18 @@ impl PartialEq for LayoutSourceRef {
     }
 }
 
+/// An app's manifest as `ModuleInfo.Dependencies` reads it: the dependencies it declares and its floors, before a runner
+/// adds the dependencies a floor implies.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ListedDependencies {
+    /// The ids of the declared dependencies, in manifest order.
+    pub declared: Vec<String>,
+    /// The manifest sets `platform`.
+    pub platform: bool,
+    /// The manifest sets `application`.
+    pub application: bool,
+}
+
 /// What `NavApp.GetCurrentModuleInfo` reports about an app.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct AppInfo {
@@ -287,6 +350,22 @@ pub struct AppInfo {
     pub version: String,
     /// Ids of the apps it depends on.
     pub dependencies: Vec<String>,
+    /// The ids of `dependencies` a corpus run added for the app's floors (al-testrun `Dependencies::add_implied_to_folders`,
+    /// assumption `application-floor-implies-dependencies`); the runtime's `app_graph.rs` reads them. Set by the front end
+    /// on every run (`apply_manifests`); not part of the cache.
+    #[serde(skip)]
+    pub implied_dependencies: Vec<String>,
+    /// The app's place in the list of the run that installs the apps in list order (ADR-082 decision 1), when the
+    /// program's order is not that list: a pass that keeps or grows the compile of another pass has the kept apps first
+    /// (ADR-063), and installs them in the order the same pass compiled from source does (al-testrun
+    /// `install::InstallView`, al-runner issue 11002). Every app 0 where the program's order is the list. Set by the
+    /// front end on every run (`apply_manifests`); not part of the cache.
+    #[serde(skip)]
+    pub list_position: usize,
+    /// What the app's manifest says that `ModuleInfo.Dependencies` lists (al-vm `module_dependencies.rs`); `None` when no
+    /// manifest was read. Set by the front end on every run (`apply_manifests`); not part of the cache.
+    #[serde(skip)]
+    pub listed_dependencies: Option<ListedDependencies>,
     /// The packaged resources (`resourceFolders` of the manifest): name relative to its folder, content.
     #[serde(default)]
     pub resources: Vec<(String, Vec<u8>)>,
@@ -339,6 +418,17 @@ pub struct AppInfo {
     /// `translations` is set.
     #[serde(skip)]
     pub translation_source: Option<TranslationSourceRef>,
+    /// The app's `WebServices.xml`. Set by the front end on every run (`apply_manifests`); not part of the cache.
+    #[serde(skip)]
+    pub web_services: WebServicesXml,
+}
+
+/// Whether a manifest's publisher `publisher` counts as Microsoft's: `Microsoft` (any case), or no publisher given (then an
+/// app keeps the rules that need no partner fact). The one copy of the rule (al-testrun `install_orders.rs`, al-vm
+/// `setup_ask_cells.rs`).
+pub fn is_microsoft_publisher(publisher: &str) -> bool {
+    let p = publisher.trim();
+    p.is_empty() || p.eq_ignore_ascii_case("Microsoft")
 }
 
 impl AppInfo {
@@ -430,8 +520,13 @@ impl TranslationFile {
     /// The target and the state of unit `id`, when the file gives a text for it.
     pub fn unit(&self, id: &str) -> Option<(&str, &UnitState)> {
         static ABSENT: UnitState = UnitState::Absent;
-        let i = self.units.binary_search_by(|(k, _)| k.as_str().cmp(id)).ok()?;
+        let i = self.unit_index(id)?;
         Some((self.units[i].1.as_str(), self.states.get(i).unwrap_or(&ABSENT)))
+    }
+
+    /// The position of unit `id` in `units`.
+    fn unit_index(&self, id: &str) -> Option<usize> {
+        self.units.binary_search_by(|(k, _)| k.as_str().cmp(id)).ok()
     }
 }
 
@@ -653,10 +748,15 @@ pub struct Report {
     /// `lower/ext_order.rs`). Empty: none does.
     #[serde(default)]
     pub extensions: Vec<usize>,
-    /// The unprobed assumptions the report's run rests on (the order of `extensions`); the VM marks them when the report
-    /// runs or its layout parts are read.
+    /// The unprobed assumptions the report's run rests on (the order of `extensions` for several extensions in one of two
+    /// independent apps); the VM marks them when the report runs or its layout parts are
+    /// read.
     #[serde(default)]
     pub assumes: Vec<al_builtins::assumptions::Assumption>,
+    /// `extensions` are of apps with no dependency path between any two of them, one extension per app, applied by app id
+    /// (al-sema `lower/ext_order.rs`): the one order of extensions whose labels the corpus pins (al-vm `reports.rs`).
+    #[serde(default)]
+    pub independent_extension_apps: bool,
     /// A reportextension of the run names a data item that another of its extensions adds (ADR-075). Only a static
     /// `Report.SaveAs` to an XML stream runs such a report (al-vm `reports/dependency_items.rs`).
     #[serde(default)]
@@ -665,7 +765,7 @@ pub struct Report {
     pub request_flag_slot: usize,
     /// Procedures of the report whose body names `Rec` or `xRec` of a request page that states `SourceTable`: one called
     /// while OnInitReport runs is refused (Rec read in OnInitReport itself raises `ReportRequestPageNotInitialized`,
-    /// reports/request-page/YRequestPageTests.al:551; through a procedure it is not pinned).
+    /// corpus:"LT Y Request Page Tests"/RS_RequestPageRec_ReadInOnInitReport_Raises; through a procedure it is not pinned).
     #[serde(default)]
     pub request_rec_routines: Vec<usize>,
     /// The request page is the one al-sema `lower/ext_request_page.rs` admits with triggers on the request pages of two
@@ -673,6 +773,19 @@ pub struct Report {
     /// everything else on it (al-vm `pages/request_ok_only.rs`).
     #[serde(default)]
     pub request_page_ok_only: bool,
+    /// The request page has triggers on the request pages of run-changing reportextensions that al-sema
+    /// `lower/ext_request_triggers.rs` admits: the VM refuses it after a call that gave an extension state and on an error
+    /// raised while it is open (al-vm `pages/request_ext_triggers.rs`).
+    #[serde(default)]
+    pub request_page_ext_triggers: bool,
+    /// The tables (object indices) that the shared trace's `Add`, which those triggers call, writes when its `AlsoToTable` is true
+    /// (al-sema `ext_request_triggers::shared_trace_add`); the VM refuses a write to them while the request page is open.
+    #[serde(default)]
+    pub request_page_trace_tables: Vec<u32>,
+    /// The unprobed assumptions the triggers of that request page rest on (their order across extensions: al-sema
+    /// `ext_request_triggers::order_assumption`); the VM marks them when the page opens.
+    #[serde(default)]
+    pub request_page_assumes: Vec<al_builtins::assumptions::Assumption>,
     /// The source is, member for member, `ProcessingOnly = true;`, a `dataset` of one `dataitem` with nothing in it, and
     /// `requestpage { layout { area(Content) { } } }`, and nothing else (al-sema `reports::bare_processing_report`): the report
     /// of the `--no-client` measurement (al-vm `clientless.rs`).
@@ -738,6 +851,10 @@ pub struct Report {
     /// The kinds the `RDLCLayout`, `WordLayout` and `ExcelLayout` properties declare (`rdlc`, `word`, `excel`), in that order.
     #[serde(default)]
     pub layout_properties: Vec<String>,
+    /// The layouts the reportextensions of the run add: the `Type` of each layout of a `rendering` section, lower-case, and
+    /// the section name of any other layout section. Empty: no extension adds a layout.
+    #[serde(default)]
+    pub extension_layouts: Vec<String>,
 }
 
 impl Report {
@@ -795,20 +912,20 @@ pub struct ReportColumn {
     pub stated_properties: Vec<String>,
     /// The table (object index) and the field position whose Caption an `IncludeCaption` label shows: the field the source names,
     /// bare or written with the name of the own, the parent, a child or an earlier top-level data item
-    /// (streams/P138ColCaptionQualified.al, QS_* tests). `None` for any other source.
+    /// (corpus:"LT P138 Col Caption Tests", QS_* tests). `None` for any other source.
     #[serde(default)]
     pub caption_table: Option<usize>,
     #[serde(default)]
     pub caption_field: Option<usize>,
     /// Why writing a value of this column is refused although its label is known: a field of a data item nested below the
-    /// column's own, which BC reads after that item's first row (P138ColCaptionQualified.al:QS_Columns_DataItemNamedLikeTable).
+    /// column's own, which BC reads after that item's first row (corpus:"LT P138 Col Caption Tests"/QS_Columns_DataItemNamedLikeTable).
     #[serde(default)]
     pub value_unsupported: Option<String>,
     /// The `DecimalPlaces` property as written (`1 : 1`); it decides the `decimalformatter`.
     #[serde(default)]
     pub decimal_places: Option<String>,
     /// The `OptionCaptionML` property as written (`ENU = '..', DEU = '..'`): an Option value shows the caption of the session
-    /// language (record/table-properties/XTablePropsTests.al:741-785).
+    /// language (corpus:"LT X Table Props Tests"/ReportColumn_OptionCaptionML_CaptionPerLanguage).
     #[serde(default)]
     pub option_caption_ml: Option<String>,
     /// The `AutoFormatType` and `AutoFormatExpression` properties of the column as written; with `decimal_places` they decide
@@ -818,15 +935,42 @@ pub struct ReportColumn {
     #[serde(default)]
     pub auto_format_expression: Option<String>,
     /// The syntax of the source expression. No runtime path reads it since every dataset Decimal shape is pinned
-    /// (reports/dataset/DatasetDecimalRoundScaleSources.al); kept until it is removed from the IR.
+    /// (corpus:"RPT DecRound Source Tests"); kept until it is removed from the IR.
     #[serde(default)]
     pub source_syntax: SourceSyntax,
+    /// The source is a call of a procedure of the report itself or of the object of a global Record or Codeunit variable, with an
+    /// argument list or without (`Value(Row.Id)`, `Value()`, `Value`, `Setup.Title(Row.Id)`). Only the error wrap of
+    /// `dataset_column` (al-vm `reports/column_source_error.rs`) reads it.
+    #[serde(default)]
+    pub source_calls_procedure: bool,
     /// The table (object index) and field position whose `DecimalPlaces` decide the `decimalformatter` when the column states
     /// none: the field the source names (bare, `Item.Field` of the own item, or `Global.Field` of a global Record variable).
     #[serde(default)]
     pub places_table: Option<usize>,
     #[serde(default)]
     pub places_field: Option<usize>,
+    /// The rule of a column shape a probe measures beyond the rules above (al-sema `reports/column_source.rs`).
+    #[serde(default)]
+    pub measured_field: MeasuredField,
+}
+
+/// How a report column reads its field in a shape a probe measures where the general rules of [`ReportColumn`] do not give
+/// BC's answer. Each variant is set by one gate in al-sema `reports/column_source.rs` and read by al-vm.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum MeasuredField {
+    /// The general rules.
+    #[default]
+    None,
+    /// The `decimalformatter` of the field's AutoFormatType 2, `#,##0.00###` (`field_unit_amount_measured`).
+    UnitAmount,
+    /// A field with AutoFormatType 1 beside DecimalPlaces: from BC 28 the `decimalformatter` of AutoFormatType 1, `#,##0.00`;
+    /// before, that of DecimalPlaces (`amount_places_pinned`, `amount_places_measured`).
+    AmountOverPlaces,
+    /// A Decimal field of the direct parent data item (`places_table`, `places_field`): its DecimalPlaces, `#,##0.####` for
+    /// AutoFormatType 1 (`parent_field_measured`).
+    ParentField,
+    /// An Option field written `Item.Field`: the OptionCaption, as a bare Option field shows (`option_caption_measured`).
+    OptionCaption,
 }
 
 /// The syntax tree of a report column's source expression, as written: parentheses, operators, indexes and calls with an
@@ -875,7 +1019,7 @@ pub struct ReportExtAdd {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReportExtModify {
     pub item: ItemAnchor,
-    /// `RequestFilterFields` as written, from the block's property (reports/runtime/YReportExt.al:231).
+    /// `RequestFilterFields` as written, from the block's property (corpus:"LT Y Report Ext Tests"/ReportExtension_ModifyRequestFilterFields_AddsTheFieldToTheDataItem).
     #[serde(default)]
     pub request_filter_fields: Option<String>,
     /// `OnBeforeAfterGetRecord` and `OnAfterAfterGetRecord` as routine indices.
@@ -926,7 +1070,7 @@ pub struct ForeignReportItem {
 }
 
 /// `addfirst`, `addlast`, `addbefore` and `addafter`
-/// (reports/extensions/TestReportExtensionDataItemPlacementContracts.al).
+/// (corpus:"Probe Report Ext Placement").
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AddedPlace {
     #[default]
@@ -1028,7 +1172,7 @@ pub struct XmlPort {
     #[serde(default)]
     pub utf8: bool,
     /// `Encoding = UTF8` on a Format = Xml port: the export declares UTF-8 and writes UTF-8 bytes with no byte order mark
-    /// (corpus xmlports/shapes-properties/AfXmlPortEncoding.al:AF_Encoding_Export). `Encoding = UTF16` is the default.
+    /// (corpus:"LT AF XmlPort Encoding"/AF_Encoding_Export). `Encoding = UTF16` is the default.
     #[serde(default)]
     pub xml_utf8: bool,
     /// `InlineSchema = true`: the export writes an XSD inside the root element.
@@ -1044,14 +1188,14 @@ pub struct XmlPort {
     #[serde(default)]
     pub namespaces: Vec<(String, String)>,
     /// `UseDefaultNamespace = true` without `DefaultNamespace`: every element is in BC's own namespace
-    /// `urn:microsoft-dynamics-nav/xmlports/x<id>` (corpus xmlports/shapes-properties/BdXmlPort.al:499).
+    /// `urn:microsoft-dynamics-nav/xmlports/x<id>` (corpus:"BD XmlPort Tests"/SqUseDefaultNamespace_NoDefaultNamespace).
     #[serde(default)]
     pub default_ns: Option<String>,
     /// `UseDefaultNamespace = true` with `Namespaces` (`default_ns` is the `DefaultNamespace`, else BC's namespace of the port):
     /// the export writes the root without its prefix, with the uri of that prefix as the default namespace, and an element without
     /// a prefix declares the port's namespace where the namespace in scope differs (corpus
-    /// xmlports/shapes-properties/XpUseDefaultNsPrefixes.al; with DefaultNamespace: corpus PR 1158,
-    /// XpUseDefaultNsWithDefault.al). Its import is refused.
+    /// corpus:"LT XUD Namespace Tests"; with DefaultNamespace: corpus PR 1158,
+    /// corpus:"LT XDN Namespace Tests"). Its import is refused.
     #[serde(default)]
     pub udn_root_prefix: bool,
     /// A `TextEncoding` property other than UTF8 was declared (its value is not kept).
@@ -1061,11 +1205,11 @@ pub struct XmlPort {
     #[serde(default)]
     pub text_encoding: Option<String>,
     /// `FormatEvaluate = Xml`: values export and import in their XML forms. The default and
-    /// `Legacy` use the display text (xmlports/TestXmlPortFormatEvaluateContracts.al).
+    /// `Legacy` use the display text (corpus:"Probe XmlPort FormatEvaluate").
     #[serde(default)]
     pub format_evaluate_xml: bool,
     /// The port declares `FormatEvaluate`. Without it an import reads the display text and, when that fails, the XML form
-    /// (xmlports/import/XpTImportBasic.al:Import_OneItem; an export writes the display text).
+    /// (corpus:"LT XpT Import Basic"/Import_OneItem; an export writes the display text).
     #[serde(default)]
     pub format_evaluate_declared: bool,
     /// `DefaultFieldsValidation = false`: an import validates only the field elements that say `FieldValidate = Yes`
@@ -1130,6 +1274,9 @@ pub struct XmlNode {
     /// `MinOccurs = Zero`: the element may be missing from an imported document.
     #[serde(default)]
     pub min_zero: bool,
+    /// An explicit `MinOccurs = Once`: told apart from no `MinOccurs` (the default), which `min_zero = false` alone does not.
+    #[serde(default)]
+    pub min_once: bool,
     /// A declared `MaxOccurs`: `Some(true)` for `Unbounded`, `Some(false)` for `Once`; `None` when the node does not declare it.
     #[serde(default)]
     pub max_unbounded: Option<bool>,
@@ -1137,7 +1284,7 @@ pub struct XmlNode {
     #[serde(default)]
     pub width: Option<usize>,
     /// `NamespacePrefix` of a field node: the prefix the port declares in `Namespaces`. A field element is written
-    /// `prefix:Name`; a field attribute is written without it (corpus xmlports/shapes-properties/YXmlPortProps.al:
+    /// `prefix:Name`; a field attribute is written without it (corpus:"LT Y XmlPort Tests":
     /// NodeProperties_Export_NamesPrefixesAutoCalc).
     #[serde(default)]
     pub ns_prefix: Option<String>,
@@ -1146,7 +1293,7 @@ pub struct XmlNode {
     pub auto_calc: Option<bool>,
     /// `Unbound = true` on a field element or a leaf text element: a field element imports as without it, its export is not
     /// pinned (YXmlPortProps.al:712, BC's export of such a port does not end). A text element imports as without it in an Xml
-    /// port and takes every further column on a VariableText import (Y60XpUnboundText.al); its export does not end either.
+    /// port and takes every further column on a VariableText import (corpus:"LT Y60 UT Tests"); its export does not end either.
     #[serde(default)]
     pub unbound: bool,
     /// `Occurrence` of a text or field attribute as declared: `Some(true)` Required, `Some(false)` Optional, `None` not declared
@@ -1164,21 +1311,21 @@ pub struct XmlNode {
     #[serde(default)]
     pub source_view: Option<String>,
     /// `CalcFields` of a table element: the positions of the FlowFields an export calculates on each row before its
-    /// OnAfterGetRecord (xmlports/shapes-properties/Y68XmlPortShapes.al:567-621).
+    /// OnAfterGetRecord (corpus:"LT Y68 XP Tests"/Q4_CalcFields_Export_RealTable, corpus:"LT Y68 XP Tests"/Q4_CalcFields_Export_NestedLinkedTableElement, corpus:"LT Y68 XP Tests"/Q4_CalcFields_Export_TemporaryTableElement, corpus:"LT Y68 XP Tests"/Q4_CalcFields_Export_TemporaryTableElement_NoProperty).
     #[serde(default)]
     pub calc_fields: Vec<usize>,
     /// A field node in the import layout of al-sema `xmlports/measured_shapes.rs` `after_assign_layout`
-    /// (XpAfterAssignTableRelation.al): al-vm `xmlports/after_assign.rs` checks the field and the record, then runs
+    /// (corpus:"XP AAR Tests"): al-vm `xmlports/after_assign.rs` checks the field and the record, then runs
     /// OnAfterAssignField before the validation.
     #[serde(default)]
     pub after_assign_layout: bool,
     /// A field node in the import layout without triggers of al-sema `xmlports/measured_shapes.rs` `plain_import_layout`
-    /// (XpAfterAssignTableRelation.al): al-vm `xmlports/after_assign.rs` checks the field and the record and
+    /// (corpus:"XP AAR Tests"): al-vm `xmlports/after_assign.rs` checks the field and the record and
     /// validates nothing on a temporary table element.
     #[serde(default)]
     pub plain_import_layout: bool,
     /// A text element in the export shape of al-sema `xmlports/measured_shapes.rs` `text_attr_export`
-    /// (XpTextElemFieldAttrExport.al): al-vm `xmlports/text_attr_export.rs` writes it.
+    /// (corpus:"XP TEA Tests"): al-vm `xmlports/text_attr_export.rs` writes it.
     #[serde(default)]
     pub text_attr_export: bool,
     /// Triggers by lower-case name (`onbeforepassvariable`, ...) to routine index.
@@ -1303,10 +1450,14 @@ pub struct Page {
     #[serde(default)]
     pub big_integer_expressions: Vec<String>,
     /// Why a restricted session (permission sets a test lowered) refuses to open the page: a control guarded by
-    /// AccessByPermission is left off the page by BC when the set does not grant it (ADR-062 stage 3, Y24PermExecute.al
+    /// AccessByPermission is left off the page by BC when the set does not grant it (ADR-062 stage 3, corpus:"LT Y24 Perm Execute"
     /// Y24_P21_*), which is not built. Empty = nothing guarded.
     #[serde(default)]
     pub restricted_refusals: Vec<String>,
+    /// How many `systempart`, `customaction`, `usercontrol` and `fileuploadaction` the layout declares (also in page
+    /// extensions). The page lists none of them as a control: the test client has no member for them.
+    #[serde(default)]
+    pub dropped_parts: usize,
 }
 
 /// An `area(Name)` of a page's `actions` section.
@@ -1327,7 +1478,7 @@ pub enum ControlKind {
     SystemAction,
     ActionGroup,
     /// A `cuegroup`: a group whose fields take `SetValue` without effect
-    /// (corpus testpage/TestPageCueGroupFixedGridContracts.al).
+    /// (corpus:"Probe Cue Fixed Grid").
     CueGroup,
     Part,
     /// A data item of a report's request page: its `binding` is the global slot of the item's
@@ -1349,7 +1500,7 @@ pub enum Binding {
     /// A read-only expression: a routine returning the value.
     Expr(usize),
     /// A `label` control: its value is its caption and it is not editable
-    /// (corpus testpage/TestPageLabelControlContracts.al).
+    /// (corpus:"Probe Page Label Control").
     Caption,
 }
 
@@ -1365,9 +1516,36 @@ impl Binding {
     }
 }
 
-/// The property that marks a control of a reportextension that changes the run, bound to a variable of the base report: a
-/// value set through the control is dropped.
+/// The property that marks a control of a reportextension bound to a variable of the base report: a value set through the
+/// control is dropped. Its value says why (al-sema `ext_mirror`): `EXT_MIRROR_DROP` or `EXT_MIRROR_DEAD`.
 pub const EXT_MIRROR_PROPERTY: &str = "__ext_mirror";
+
+/// `EXT_MIRROR_PROPERTY` of a control of a reportextension that changes the run.
+pub const EXT_MIRROR_DROP: &str = "true";
+
+/// `EXT_MIRROR_PROPERTY` of a control on a variable of the base that no control of the base shows, dead because an extension
+/// with a lower object id has a control on the variable that writes it.
+pub const EXT_MIRROR_DEAD: &str = "dead";
+
+/// The property that marks a control of a reportextension on a variable of the base report that a SaveValues close stores with
+/// the base's variables (al-sema `ext_mirror`; al-vm `var_slots`). Its value names the closes that are measured:
+/// `EXT_MIRROR_SAVED_AS_XML` or `EXT_MIRROR_SAVED_OK`.
+pub const EXT_MIRROR_SAVED_PROPERTY: &str = "__ext_mirror_saved";
+
+/// `EXT_MIRROR_SAVED_PROPERTY` of a control whose store is measured for the SaveAsXml close only.
+pub const EXT_MIRROR_SAVED_AS_XML: &str = "SaveAsXml";
+
+/// `EXT_MIRROR_SAVED_PROPERTY` of a control whose store is measured for the SaveAsXml and the OK close (al-vm
+/// `refuse_ext_save_values_close` serves the OK close of a page whose run-changing controls all have it).
+pub const EXT_MIRROR_SAVED_OK: &str = "OK";
+
+/// The property that marks a dead control (`EXT_MIRROR_DEAD`) of a pair with a run-changing extension whose parameters text
+/// seeds are not measured (al-sema `ext_mirror`, `seed_pair`): a parameters text keeps main's answer there (al-vm
+/// pages/request.rs). Its one value is `EXT_MIRROR_SEED_MAIN`.
+pub const EXT_MIRROR_SEED_PROPERTY: &str = "__ext_mirror_seed";
+
+/// `EXT_MIRROR_SEED_PROPERTY` of a dead control whose pair keeps main's answer for a parameters text.
+pub const EXT_MIRROR_SEED_MAIN: &str = "main";
 
 /// The property under which a report's `properties` keep its request page's own `Caption` as written (the report's `Caption`,
 /// when it declares one, wins under `Caption`). `RequestOptionsPage.Caption` reads it (al-vm `reports.rs`).
@@ -1398,6 +1576,18 @@ pub fn apply_modify_prop(props: &mut Vec<(String, PropVal)>, replaced: &mut Vec<
         }
         None => props.push((name.to_string(), val)),
     }
+}
+
+/// Applies a page extension's `modify` block to `Control::client_arithmetic` of its control: each property the block sets
+/// (`props`) replaces the note of the value before it, and the block's own notes (`notes`) are added. A plain replacement
+/// thus leaves no note (al-runner issue 9698).
+pub fn apply_modify_arithmetic(
+    arithmetic: &mut Vec<ClientArithmetic>,
+    props: &[(String, PropVal)],
+    notes: &[ClientArithmetic],
+) {
+    arithmetic.retain(|a| !props.iter().any(|(n, _)| n == &a.prop));
+    arithmetic.extend(notes.iter().cloned());
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1433,6 +1623,10 @@ pub struct Control {
     /// its own declaration or an earlier extension ([`apply_modify_prop`]).
     #[serde(default)]
     pub ext_replaced: Vec<String>,
+    /// The page extensions (objects) whose `modify` block names the control, in the order they apply, whatever the block sets:
+    /// a property it adds leaves no trace in `ext_replaced`.
+    #[serde(default)]
+    pub ext_modifies: Vec<usize>,
     /// For actions: what `RunObject` runs (ADR-012 follow-up).
     #[serde(default)]
     pub run_object: Option<RunObject>,
@@ -1458,19 +1652,19 @@ pub struct Control {
     /// For a page's own control bound to an expression of a form Page Control Field serves (an element of a page array with a
     /// number index `Costs[1]`, a field of a page record variable `OtherLine.Amount`, an arithmetic expression `Costs[1] +
     /// Costs[2]`): the source as written, its SourceExpression, and whether the default of its Editable column is `True`
-    /// (record/TestPageControlFieldArraySource.al).
+    /// (corpus:"LT SC Control Field Arr Tests").
     #[serde(default)]
     pub expr_source: Option<(String, bool)>,
-    /// Set when `expr_source` comes from one of the expression shapes of pages/controls/PageControlFieldExpressionShapes.al
+    /// Set when `expr_source` comes from one of the expression shapes of corpus:"PG PcfExpr Tests"
     /// (al-runner issue 7442). BC lists a page's rows in ControlId order, an id the compiler derives, and the order of these rows
-    /// is not pinned (FilterOnFieldNoZero_PageWithExpressionControls_ControlNames, :323-332): a read in key order that chooses
+    /// is not pinned (FilterOnFieldNoZero_PageWithExpressionControls_ControlNames, corpus:"PG PcfExpr Tests"/FilterOnFieldNoZero_PageWithExpressionControls_ControlNames): a read in key order that chooses
     /// between two controls of a page leaves the columns that tell this row apart unknown.
     #[serde(default)]
     pub expr_row_unordered: bool,
     /// For a page's own control bound to an expression that is a single call written as a name with or without an argument
     /// list (`CompanyName`, `Format(Costs[1])`), or a member call (`Rec.DisplayCode()`, `Names.NameOf(Rec."No.")`): Page
-    /// Control Field serves its row with no source field (record/WbPageControlBuiltIn.al, al-runner issue 6284;
-    /// record/X3PageControlCalls.al, al-runner issue 6368).
+    /// Control Field serves its row with no source field (corpus:"LT WB PX Tests", al-runner issue 6284;
+    /// corpus:"LT X3 PCF Call Controls", al-runner issue 6368).
     #[serde(default)]
     pub expr_call: bool,
     /// For a page's own control whose source is a Record method written without parentheses (`Rec.Count`): the methods
@@ -1479,12 +1673,12 @@ pub struct Control {
     pub rec_method_source: bool,
     /// For a page's own control bound to an element of a one-dimensional page array variable with a number index
     /// (`ElementText[2]`): the slot of the array among the page's globals and the element's 0-based position. It shows
-    /// what a control bound to a plain page variable shows (testpage/Y5PartArrayElementControl.al on corpus branch
+    /// what a control bound to a plain page variable shows (corpus:"LT Y5 AE Tests" on corpus branch
     /// al-runtime-rs-staging-y5, al-runner issue 6379).
     #[serde(default)]
     pub array_element: Option<(usize, usize)>,
     /// A page extension's control whose source is a bare quoted name (no `Rec.`, warning AL0604) of a table extension's field
-    /// (`field("LT WD Profile"; "LT WD Profile Code")`): from BC 28 a TestPage cannot read it (testpage/WdBareQuotedField.al:185).
+    /// (`field("LT WD Profile"; "LT WD Profile Code")`): from BC 28 a TestPage cannot read it (corpus:"LT WD Bare Quoted Field"/WD_BareNameExt_ValueReadError).
     #[serde(default)]
     pub bare_quoted_ext_source: bool,
     /// For a page's own field control whose source is no field of the source table (a page variable, or an arithmetic or
@@ -1494,8 +1688,13 @@ pub struct Control {
     /// 8660, `al_version::visible_names_row_field_reads_yes`, assumption `visible-names-row-field-reads-yes`).
     #[serde(default)]
     pub visible_row_field: Option<String>,
+    /// The control's Boolean control expressions with a binary arithmetic operator, which BC compiles on the client when the
+    /// page opens, with a grammar that has none (al-runner issue 9698): the VM answers the measured shapes and runs the rest as
+    /// main does (al-vm `pages/client_arithmetic.rs`).
+    #[serde(default)]
+    pub client_arithmetic: Vec<ClientArithmetic>,
     /// For a report's own request page control bound to an expression: the source as written, trimmed (`BufArr[1].Name`).
-    /// `Report.RunRequestPage` names the control's parameter by it (reports/request-page/R6960RequestParamBindings.al).
+    /// `Report.RunRequestPage` names the control's parameter by it (corpus:"R6960 Param Bindings").
     #[serde(default)]
     pub source_text: Option<String>,
     /// Declared in the layout's `area(FactBoxes)`.
@@ -1505,6 +1704,28 @@ pub struct Control {
     /// empty, where a group's id finds nothing (corpus pull request 1538, testpage/GetFieldByControlId.al:545, :630).
     #[serde(default)]
     pub fixed_or_grid: bool,
+}
+
+/// One Boolean control expression of a control with a binary arithmetic operator (`Control::client_arithmetic`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClientArithmetic {
+    /// The property, lower case (`visible`, `editable`, `enabled`, `hidevalue`).
+    pub prop: String,
+    /// No BigInteger literal and no qualified value through a member next to the arithmetic.
+    pub plain: bool,
+    /// The binary operators the expression uses, each once.
+    pub ops: Vec<ArithOp>,
+}
+
+/// A binary arithmetic operator of a control expression.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ArithOp {
+    Div,
+    Mod,
+    Times,
+    Slash,
+    Plus,
+    Minus,
 }
 
 /// The action an `actionref` delegates to.
@@ -1635,9 +1856,19 @@ pub struct Table {
 /// The field number AL code sees for the schema id `id` of a user-name system FlowField (SystemCreatedByUserName and the
 /// three others, BC 29), or `None` when `id` is not one. The schema keeps them at 2000001005 to 2000001008 because
 /// 2000000005 is SystemRowVersion's id there; AL code sees 2000000005 to 2000000008
-/// (metadata/platform-tables/Y35UserNameFieldRows.al:88-90).
+/// (corpus:"LT Y35 UN Field Rows"/C305_UserNameFieldRows_OwnTable).
 pub fn user_name_field_no(id: u32) -> Option<u32> {
     (2_000_001_005..=2_000_001_008).contains(&id).then(|| id - 1_000)
+}
+
+/// What set a field's `TableRelation`: its declaration (also when nothing did), or the `modify(..)` block of one table
+/// extension, or those of two or more.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum RelationSetBy {
+    #[default]
+    Declaration,
+    OneModify,
+    SeveralModifies,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1703,6 +1934,9 @@ pub struct Field {
     /// extension's. Empty when the field has at most one. Only the Field platform table reads them.
     #[serde(default)]
     pub relation_texts: Vec<String>,
+    /// What set the field's `TableRelation`. Only the Field platform table reads it.
+    #[serde(default)]
+    pub relation_set_by: RelationSetBy,
     /// `--tdd` (ADR-051 decision 10): the field is a stub Text or Code field whose real length is not known yet; a
     /// write longer than its declared length raises `Signal::Unsupported` with this reason (FieldRef, TransferFields;
     /// assignment and Validate use `Expr::TddFit`). `None` without `--tdd`.
@@ -1764,6 +1998,10 @@ pub struct MetaRelationArm {
     /// ordinal of a `const` option member, the ordinals of a `filter(A | B)` joined by `|`.
     #[serde(default)]
     pub values: Vec<Option<String>>,
+    /// Parallel to `conditions`: for `const(" ")` on an Option with a blank member, that member's position. Lowering leaves a blank
+    /// member that is not the first one without a relation arm (al-sema `blank_const_member`).
+    #[serde(default)]
+    pub blank_member: Vec<Option<usize>>,
     /// Object index of the related table.
     pub table: usize,
     /// Position of the related field; `None`: the first primary key field.
@@ -1869,6 +2107,18 @@ pub struct Slot {
     /// `shared::comment_label`).
     #[serde(default)]
     pub comment_label: bool,
+    /// A global declared `Label 'text', Locked = true` with a text that is not empty and no other property (al-sema
+    /// `shared::locked_label`).
+    #[serde(default)]
+    pub locked_label: bool,
+    /// A global declared `Label` (with or without properties) or `TextConst`: one al-sema `shared::label_text` gives a text.
+    #[serde(default)]
+    pub label: bool,
+    /// A local variable declared `Record X temporary`. `ty` cannot tell it apart from a local of a `TableType = Temporary`
+    /// table declared without `temporary`: both lower to a temporary record (al-sema `convert`). Read by al-vm
+    /// `temp_blob_impl_field` (assumption `base-convert-line-breaks-temporary-table-blob` measures the record without it).
+    #[serde(default)]
+    pub declared_temporary: bool,
 }
 
 impl Slot {
@@ -1881,6 +2131,9 @@ impl Slot {
             security_filtering_not_kept: false,
             plain_label: false,
             comment_label: false,
+            locked_label: false,
+            label: false,
+            declared_temporary: false,
         }
     }
 }
@@ -1927,9 +2180,15 @@ pub struct Routine {
     /// other call pays for.
     #[serde(default)]
     pub reads_var_max_len: bool,
+    /// The source has a `with`: the lowering keeps only its body, so the record expression is in no statement.
+    #[serde(default)]
+    pub has_with: bool,
     /// The routine is declared `local`.
     #[serde(default)]
     pub local: bool,
+    /// The routine is declared `internal`.
+    #[serde(default)]
+    pub internal: bool,
 }
 
 fn no_pos() -> u32 {
@@ -2044,7 +2303,8 @@ pub(crate) fn shift_stmts(stmts: &mut [Stmt], by: u32) {
 pub struct Attribute {
     pub name: String,
     pub args: Vec<Const>,
-    /// The attribute as written (`[EventSubscriber(ObjectType::Table, ...)]`).
+    /// The attribute as written (`[EventSubscriber(ObjectType::Table, ...)]`), a multiline text literal `@'...'` written as its plain
+    /// counterpart (al-syntax `ast::plain_literals`).
     pub text: String,
     /// For an `EventSubscriber` attribute: the object its publisher name names, as the compile resolved it in the subscriber's
     /// file (al-sema `Workspace::subscriber_publisher`). [`PublisherRef::NotSubscriber`] for every other attribute.
@@ -2067,7 +2327,7 @@ pub enum PublisherRef {
     /// The one object visible from the subscriber's app that has the kind and name (or id).
     Only(u32),
     /// Several visible objects have the kind and name (`twins`, `object` among them); the subscriber's file names `object`
-    /// (events/subscriber-namespace/SnUsingTests.al, SnOwnNamespaceTests.al, SnOwnOverUsingTests.al).
+    /// (corpus:"LT SN Using Tests", corpus:"LT SN Own Ns Tests", corpus:"LT SN Own Using Tests").
     Picked { object: u32, twins: Vec<u32> },
     /// Several visible objects have the kind and name, and the file names none of them by a measured rule: raising the event
     /// of any of them is refused.
@@ -2136,7 +2396,7 @@ pub enum BinOp {
     Gt,
     Ge,
     /// `=` and `<>` with a `DotNet` operand (ADR-024): a CLR string compares case sensitively
-    /// (tests/al-language-onprem-dotnet/TestDotNetValueKindsContracts.al, codeunit 61400,
+    /// (corpus:"Test DotNet Value Kinds", codeunit 61400,
     /// `IntegerProperties_TakePartInIntegerExpressions_AndStringCompareIsCaseSensitive`);
     /// any other pair of kinds compares as `Eq` and `Ne` do.
     DotNetEq,
@@ -2246,11 +2506,14 @@ pub enum Expr {
     /// implements the interface for the value's ordinal. `by_ordinal` has every declared
     /// ordinal of the enum (extensions included), already resolved through the value's own
     /// `Implementation` and the enum's `DefaultImplementation`; `unknown` is the
-    /// `UnknownValueImplementation` for ordinals the enum does not declare.
+    /// `UnknownValueImplementation` for ordinals the enum does not declare. `cast_index`: an ordinal with no value and no
+    /// `unknown` raises "Unable to cast enum ... to interface at index I." with this position of the interface in the
+    /// enum's `implements` list, not "Enum does not contain value N." (al-sema `lower/enum_lists_both.rs`).
     EnumImpl {
         value: Box<Expr>,
         by_ordinal: Vec<(i32, usize)>,
         unknown: Option<usize>,
+        cast_index: Option<u32>,
     },
     /// A control of the test page `page` evaluates to (`TP.Ctl`), by index
     /// into the page's control list (ADR-012).
@@ -2327,6 +2590,23 @@ pub enum Expr {
     /// of Options declared without members: the run tells it from the value of another place, which may hold another member
     /// list than its declared one (al-sema `memberless_option_array_assign`, al-vm `var_option::element_store`).
     VarSectionValue(Box<Expr>),
+    /// The value of a compound assignment (`+=`, `-=`, `*=`, `/=`) into a Decimal record field: `inner` is the converted
+    /// `field op x`. It tells the compound form from the explicit `field := field op x`, an ordinary assignment, whose
+    /// range check differs (al-vm `Op::StorePlace` `own`, al-builtins `ops/decimal_overflow/field_range.rs`). Its value is
+    /// `inner`'s.
+    CompoundFieldValue(Box<Expr>),
+}
+
+impl Expr {
+    /// The expression without the type conversions the lowering wraps around it (an assigned value, an argument).
+    pub fn unconverted(&self) -> &Expr {
+        let mut e = self;
+        // The compound marker is no conversion but holds the same value: a reader of the shape sees through it.
+        while let Expr::Convert(_, inner) | Expr::CompoundFieldValue(inner) = e {
+            e = inner;
+        }
+        e
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2404,7 +2684,9 @@ mod tests {
             body: body.into(),
             expr_tys: vec![],
             reads_var_max_len: false,
+            has_with: false,
             local: false,
+            internal: false,
         }
     }
 
@@ -2468,6 +2750,8 @@ mod tests {
             apps: vec![],
             tdd_stubs: vec!["C: procedure \"P\"()".into()],
             assumes: vec![al_builtins::assumptions::Assumption::MovedTableStubOfDependency],
+            implied_compile_apps: vec![1],
+            enum_value_order: vec![(0, vec![0, 2, 1])],
             sources: vec![],
             positions: Default::default(),
             uncompiled_subscribers: vec![UncompiledSubscriber {
@@ -2521,7 +2805,9 @@ mod tests {
                     begin_pos: NO_POS,
                     expr_tys: vec![],
                     reads_var_max_len: false,
+                    has_with: false,
                     local: false,
+                    internal: false,
                     body: vec![
                         Stmt::Pos(0),
                         Stmt::Assign(

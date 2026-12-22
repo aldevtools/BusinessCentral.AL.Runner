@@ -1,23 +1,23 @@
 //! al-runner issue 7821, the reporter's variants of the journal whose Post left another primary key in Rec on its new-row line:
 //! the page with one more field, two and three rows, one more row in another batch, and subscribers to the Post action. The
-//! objects and tests are the pinned corpus file testpage/R7821JournalPostVariants.al, unchanged, with the corpus's Probe
+//! objects and tests are the pinned corpus file corpus:"TP R7821V Tests", unchanged, with the corpus's Probe
 //! Observer (crates/al-vm/src/pages/post_left_new_line.rs). Each neighbor below changes one fact of a measured cell and keeps
 //! main's refusal.
 
+use crate::corpus_file::{corpus_file, probe_observer};
 use al_builtins::assumptions::Assumption;
 use al_testkit::{blocked, compile};
 use al_testrun::Outcome;
 use al_testrun::isolation::TestIsolation;
 
-/// The corpus's Probe Observer (codeunits 69160 and 69163).
-const OBSERVER: &str = include_str!("../../../../corpus/tests/al-language/_fixtures/ProbeObserver.Codeunit.al");
-
 /// The pinned corpus file of the measured cells.
-const PROBE: &str = include_str!("../../../../corpus/tests/al-language/testpage/R7821JournalPostVariants.al");
+fn probe() -> &'static str {
+    corpus_file(r#"corpus:"TP R7821V Tests""#)
+}
 
 /// Each test of codeunit `codeunit`, its outcome and the assumptions it went through.
 fn run(src: &str, codeunit: &str) -> Vec<(String, Outcome, Vec<Assumption>)> {
-    let l = compile(&format!("{src}\n{OBSERVER}"));
+    let l = compile(&format!("{src}\n{}", probe_observer()));
     let engine = al_vm::Engine::new(l.program.clone(), blocked(&l));
     let oi = l
         .program
@@ -65,7 +65,7 @@ fn outcome(src: &str, test: &str) -> (Outcome, Vec<Assumption>) {
 
 /// `src` with each `(from, to)` of `edits` applied once; each `from` must be there.
 fn variant(edits: &[(&str, &str)]) -> String {
-    edits.iter().fold(PROBE.to_string(), |s, (from, to)| {
+    edits.iter().fold(probe().to_string(), |s, (from, to)| {
         assert!(s.contains(from), "not in the probe: {from}");
         s.replacen(from, to, 1)
     })
@@ -73,7 +73,7 @@ fn variant(edits: &[(&str, &str)]) -> String {
 
 #[test]
 fn the_probe_passes_without_an_assumption() {
-    let all = run(PROBE, TESTS);
+    let all = run(probe(), TESTS);
     assert_eq!(all.len(), 11);
     for (name, o, marks) in all {
         assert!(matches!(o, Outcome::Pass), "{name}: {o:?}");
@@ -251,12 +251,12 @@ fn refused_after_post(o: &Outcome) -> bool {
 /// probe's read of the shown line is refused.
 #[test]
 fn the_repro_cell_keeps_only_close_after_the_post() {
-    let start = PROBE.find("// V4: counts the runs").expect("the subscribers");
-    let end = PROBE.find("codeunit 67210").expect("the tests");
+    let start = probe().find("// V4: counts the runs").expect("the subscribers");
+    let end = probe().find("codeunit 67210").expect("the tests");
     let src = format!(
         "{}codeunit 67208 \"TP R7821V Subs\" {{ procedure Count(): Integer begin end; }}\ncodeunit 67209 \"TP R7821V Log Subs\" {{ }}\n{}",
-        &PROBE[..start],
-        &PROBE[end..]
+        &probe()[..start],
+        &probe()[end..]
     );
     let (o, marks) = outcome(&src, "TPV7821_Base_OneLine_PageRun");
     assert!(
@@ -422,7 +422,7 @@ fn other_reads_after_the_post_of_a_variant_cell_are_refused() {
 /// test passes as with the corpus file's spelling.
 #[test]
 fn the_probe_passes_with_the_table_named_without_quotes() {
-    let src = PROBE.replace("\"TP R7821V Line\"", "TPR7821VLine");
+    let src = probe().replace("\"TP R7821V Line\"", "TPR7821VLine");
     for (name, o, marks) in run(&src, TESTS) {
         assert!(matches!(o, Outcome::Pass), "{name}: {o:?}");
         assert!(marks.is_empty(), "{name}: {marks:?}");

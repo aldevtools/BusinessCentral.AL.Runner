@@ -1,0 +1,12 @@
+{
+ "id": "80155000-0000-4000-8000-000000006924",
+ "name": "Neighbor 6924 missing tests",
+ "publisher": "Neighbor 6924",
+ "version": "1.0.0.0",
+ "platform": "27.0.0.0",
+ "runtime": "15.0",
+ "idRanges": [ { "from": 50810, "to": 50829 } ],
+ "dependencies": [
+  { "id": "23de40a6-dfe8-4f80-80db-d70f83ce8caf", "name": "Test Runner", "publisher": "Microsoft", "version": "27.0.0.0" }
+ ]
+}

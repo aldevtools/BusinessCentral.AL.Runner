@@ -1,0 +1,1 @@
+Harness only: a neighbor PINNED entry names its corpus case by citation token (compare_junit.py, citation_scan.rs); no runtime crate changes and no AL behavior changes.

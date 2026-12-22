@@ -1,0 +1,2 @@
+# key	entry
+IS R3 Tests::PartnerDependency_RandomReadAfterStop_InstallRow	REFUSED FindFirst on IS R3 P5 Log: BC holds rows here that an install trigger or Company-Initialize creates, and the install baseline could not create them (ADR-013 decision 5), because IS R3 P5 Install.OnInstallAppPerCompany stopped: Random after Company Triggers subscribers moved the Random sequence

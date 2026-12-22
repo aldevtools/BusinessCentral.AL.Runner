@@ -2,7 +2,7 @@
 //!
 //! A page's trigger calls a codeunit held in a global of the page, and that codeunit binds a manual subscriber held in a
 //! global of its own (a license controller). A binding lives as long as the bound instance (codeunits/
-//! TestEventManualBinding.al:161-200, Contract 9), and here the page instance is what holds it. Real BC drops the page
+//! corpus:"Test Event Manual Binding"/ManualSubscriber_Test09a_BindsAndDeliberatelyNeverUnbinds, corpus:"Test Event Manual Binding"/ManualSubscriber_Test09b_RebindOnSameInstanceAfterPriorTestNeverUnbound, Contract 9), and here the page instance is what holds it. Real BC drops the page
 //! instance, and with it the binding (corpus codeunits/TestEventManualBinding.al, Contract 11):
 //! - while the page is open the binding fires (:277 Test11a);
 //! - a TestPage's page drops it when the TestPage closes, its variable still in scope (:302 Test11c), and so the next test
@@ -19,7 +19,7 @@
 //! drops by itself: the binding is ended here. Not pinned, and refused when an event would reach the binding: a Page
 //! variable's non-modal `Run` while the variable is still in scope.
 //!
-//! Manual bindings a page's globals hold (al-runner issue 6924; TestEventManualBinding.al Contract 11):
+//! Manual bindings a page's globals hold (al-runner issue 6924; corpus:"Test Event Manual Binding" Contract 11):
 //! the page values form a reference cycle, so the binding is ended here when the page instance
 //! is gone (a TestPage closed, a page no variable holds closed or left open, a Page variable gone); a
 //! page whose fate is not pinned (a Page variable after its non-modal Run) refuses the event. Entry
@@ -49,6 +49,35 @@ pub(crate) struct PageHeld {
     unknown: bool,
 }
 
+/// No entry of `held` can be read: every reader matches an entry by its bound instance (`refuse_unpinned_page_binding`,
+/// `forget_page_held`) or drops it when the instance is gone (`prune_page_held`), so one whose instance is gone is as none.
+pub(crate) fn no_live_page_held(held: &[PageHeld]) -> bool {
+    held.iter().all(|h| h.instance.strong_count() == 0)
+}
+
+/// A page of `EventState::pages_with_instance` code can still run code of: open, or held by a variable (a page's own
+/// `CurrPage` globals keep it from being dropped and do not count, `page_outside_refs`). `drop_finished_pages` drops the
+/// others at any note, so no reader tells them from a list without them.
+fn page_with_instance_lives(p: &Weak<RefCell<PageState>>) -> bool {
+    p.upgrade()
+        .is_some_and(|st| st.borrow().open || page_outside_refs(&st) > 1)
+}
+
+/// A page of `EventState::page_var_runs` a variable still holds; `drop_finished_pages` drops the others.
+fn page_var_run_lives(p: &Weak<RefCell<PageState>>) -> bool {
+    p.upgrade().is_some_and(|st| page_outside_refs(&st) > 1)
+}
+
+/// No page of `pages_with_instance` still lives ([`page_with_instance_lives`]).
+pub(crate) fn no_live_page_with_instance(pages: &[Weak<RefCell<PageState>>]) -> bool {
+    !pages.iter().any(page_with_instance_lives)
+}
+
+/// No page of `page_var_runs` still lives ([`page_var_run_lives`]).
+pub(crate) fn no_live_page_var_run(pages: &[Weak<RefCell<PageState>>]) -> bool {
+    !pages.iter().any(page_var_run_lives)
+}
+
 /// What became of the page that holds a binding.
 #[derive(PartialEq)]
 enum Fate {
@@ -72,13 +101,8 @@ impl Session {
 
     /// Drops the pages nothing can run code of any more (a closed page no variable holds) from the list.
     fn drop_finished_pages(&mut self) {
-        self.events
-            .page_var_runs
-            .retain(|p| p.upgrade().is_some_and(|st| page_outside_refs(&st) > 1));
-        self.events.pages_with_instance.retain(|p| {
-            p.upgrade()
-                .is_some_and(|st| st.borrow().open || page_outside_refs(&st) > 1)
-        });
+        self.events.page_var_runs.retain(page_var_run_lives);
+        self.events.pages_with_instance.retain(page_with_instance_lives);
     }
 
     /// Whether `st` is the only page of its page object that has an instance and still lives (open, or held by a variable). `run_by_currpage` tells
@@ -203,7 +227,7 @@ impl Session {
         let var_run = self.events.page_var_runs.iter().any(|p| p.as_ptr() == Rc::as_ptr(st));
         let s = st.borrow();
         // A Page variable that never ran holds its instance like a codeunit variable does (types/operators-expressions/
-        // Y73ThisObjects.al:498 Page_OwnType_And_Codeunit_Variable binds a global of one); once the variable is gone it
+        // corpus:"LT Y73 Object Tests"/Page_OwnType_And_Codeunit_Variable binds a global of one); once the variable is gone it
         // is not pinned.
         // A page still open that no variable holds any more (a local TestPage left open at the end of a test method or of
         // a helper procedure) is gone: TestEventManualBinding.al:393 Test11j, :404 Test11k (and :379 Test11i: it lives

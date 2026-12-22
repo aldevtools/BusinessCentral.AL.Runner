@@ -134,6 +134,7 @@ fn handle(h: u64, ty: &str) -> DotNetValue {
 
 const DOTNET: &str = "dotnet { assembly(\"netstandard\") {
     type(\"System.Convert\"; \"Convert\") { }
+    type(\"System.Text.RegularExpressions.Regex\"; \"Regex\") { }
     type(\"System.Security.Cryptography.X509Certificates.X509Certificate2\"; \"X509Certificate2\") { }
     type(\"System.Uri\"; \"Uri\") { }
     type(\"System.Timers.Timer\"; \"Timer\") { }
@@ -144,6 +145,10 @@ const DOTNET: &str = "dotnet { assembly(\"netstandard\") {
     type(\"System.DateTime\"; \"ClrDateTime\") { }
     type(\"System.DateTimeOffset\"; \"ClrDateTimeOffset\") { }
     type(\"System.Byte\"; \"ClrByte\") { }
+    type(\"System.Int32\"; \"ClrInt32\") { }
+    type(\"System.Boolean\"; \"ClrBoolean\") { }
+    type(\"System.TimeSpan\"; \"ClrTimeSpan\") { }
+    type(\"System.Int64\"; \"ClrInt64\") { }
     type(\"System.IO.File\"; \"File\") { }
     type(\"System.IO.Directory\"; \"Directory\") { }
     type(\"System.IO.DirectoryInfo\"; \"DirectoryInfo\") { }
@@ -167,6 +172,7 @@ const DOTNET: &str = "dotnet { assembly(\"netstandard\") {
     type(\"Microsoft.Dynamics.Nav.Service.CopilotApi.AL.ALCopilotFunctions\"; \"ALCopilotFunctions\") { }
     type(\"Microsoft.Dynamics.Nav.AzureADGraphClient.GraphQuery\"; \"GraphQuery\") { }
     type(\"Microsoft.Dynamics.Nav.LicensingService.Model.UserInfo\"; \"UserInfo\") { }
+    type(\"Microsoft.Dynamics.Nav.LicensingService.Model.ServicePlanInfo\"; \"ServicePlanInfo\") { }
     type(\"Microsoft.Dynamics.Nav.LicensingService.Model.TenantInfo\"; \"TenantInfo\") { }
   }
   assembly(\"mscorlib\") {
@@ -186,6 +192,7 @@ const DOTNET: &str = "dotnet { assembly(\"netstandard\") {
     type(\"System.Type\"; \"ClrType\") { }
   }
   assembly(\"Microsoft.Exchange.WebServices\") { type(\"Microsoft.Exchange.WebServices.Data.ExchangeService\"; \"ExchangeService\") { } }
+  assembly(\"Microsoft.Dynamics.Nav.ImageProcessing\") { type(\"Microsoft.Dynamics.Nav.ImageProcessing.ImageHandler\"; \"ImageHandler\") { } }
 }\n";
 
 const TABLE: &str = r#"
@@ -212,7 +219,30 @@ fn compile(
     body: &str,
     ret: &str,
 ) -> (std::sync::Arc<al_ir::Program>, Vec<Vec<Option<String>>>, usize, usize) {
-    let src = format!("{DOTNET}{TABLE}\ncodeunit 50100 C {{ procedure F(){ret} var {vars} begin {body} end; }}");
+    compile_extra(vars, body, ret, "")
+}
+
+/// `compile` with `extra`, more procedures of the codeunit (text after `F`).
+fn compile_extra(
+    vars: &str,
+    body: &str,
+    ret: &str,
+    extra: &str,
+) -> (std::sync::Arc<al_ir::Program>, Vec<Vec<Option<String>>>, usize, usize) {
+    compile_in("", vars, body, ret, extra)
+}
+
+/// As `compile_extra`, with `head` before `procedure F()` (for example a `Subtype` and an attribute of `F`).
+fn compile_in(
+    head: &str,
+    vars: &str,
+    body: &str,
+    ret: &str,
+    extra: &str,
+) -> (std::sync::Arc<al_ir::Program>, Vec<Vec<Option<String>>>, usize, usize) {
+    let src = format!(
+        "{DOTNET}{TABLE}\ncodeunit 50100 C {{ {head}procedure F(){ret} var {vars} begin {body} end; {extra} }}"
+    );
     let (ws, l) = al_sema::lower::compile(
         vec![AppSource {
             id: "a".into(),
@@ -243,7 +273,19 @@ fn run_with(cfg: DotNetConfig, vars: &str, body: &str, ret: &str) -> Ran {
 
 /// As `run_with`, after `setup` has changed the session (for example `in_test_codeunit`).
 fn run_setup(cfg: DotNetConfig, vars: &str, body: &str, ret: &str, setup: impl FnOnce(&mut Session)) -> Ran {
-    let (program, blocked, oi, ri) = compile(vars, body, ret);
+    run_extra(cfg, vars, body, ret, "", setup)
+}
+
+/// `run_setup` with `extra`, more procedures of the codeunit.
+fn run_extra(
+    cfg: DotNetConfig,
+    vars: &str,
+    body: &str,
+    ret: &str,
+    extra: &str,
+    setup: impl FnOnce(&mut Session),
+) -> Ran {
+    let (program, blocked, oi, ri) = compile_extra(vars, body, ret, extra);
     if let Some(Some(r)) = blocked.get(oi).and_then(|o| o.get(ri)) {
         return Ran {
             result: Err(Signal::unsupported(r.clone())),
@@ -427,7 +469,7 @@ fn an_unregistered_member_of_a_registered_type_is_refused_by_name_not_forwarded(
 }
 
 /// The test library's setter reaches `SetTestTenantEnvironmentType`; it changes nothing a test can see
-/// (corpus tests/al-language-onprem/session-system/PVEnvironmentTestability.al, staging 8217373).
+/// (corpus:"PV Environment Testability", staging 8217373).
 #[test]
 fn set_test_tenant_environment_type_is_accepted_and_changes_nothing() {
     let host = Fake::new(|r| panic!("the host must not be called: {r:?}"));
@@ -564,6 +606,31 @@ fn copystream_into_a_dotnet_stream_hands_the_unread_bytes_to_the_host_and_ends_t
     assert!(matches!(r.result, Ok(Value::Boolean(true))), "{:?}", r.result);
     assert!(
         host.log().contains(&Req::StreamWrite(9, b"abc".to_vec())),
+        "{:?}",
+        host.log()
+    );
+}
+
+/// assumption `instream-live-view`: CopyStream into a DotNet stream reads like ReadText, so a reader that read to the end of an
+/// old content that was replaced by a shorter one refuses (BC returns freed memory there), and nothing reaches the host.
+#[test]
+fn copystream_into_a_dotnet_stream_refuses_a_reader_past_the_end_of_replaced_content() {
+    let host = Fake::new(|r| match r {
+        Req::Construct(..) => reply(handle(9, "System.IO.MemoryStream")),
+        other => panic!("{other:?}"),
+    });
+    let r = run(
+        &host,
+        "M: DotNet MemoryStream; B: Record \"ALT Blob\" temporary; C: Record \"ALT Blob\" temporary; O: OutStream; I: InStream; T: Text;",
+        "B.Code := 'a'; B.Insert(); B.Data.CreateOutStream(O); O.WriteText('abcdefghijkl'); B.Modify(); \
+         C.Code := 'b'; C.Insert(); C.Data.CreateOutStream(O); O.WriteText('hello'); C.Modify(); C.CalcFields(Data); B.CalcFields(Data); \
+         B.Data.CreateInStream(I); I.ReadText(T); B.Data := C.Data; M := M.MemoryStream(); CopyStream(M, I);",
+        "",
+    );
+    let why = unsupported(&r);
+    assert!(why.contains("stands past the end"), "{why}");
+    assert!(
+        !host.log().iter().any(|q| matches!(q, Req::StreamWrite(..))),
         "{:?}",
         host.log()
     );
@@ -793,6 +860,7 @@ fn linux_zone_host() -> Fake {
             reply(DotNetValue::TimeSpan(-34_200 * 10_000_000))
         }
         Req::Invoke(DotNetTarget::Instance(8), m, _) if m == "GetUtcOffset" => reply(DotNetValue::TimeSpan(0)),
+        Req::Invoke(DotNetTarget::Instance(7), m, _) if m == "IsDaylightSavingTime" => reply(DotNetValue::Bool(true)),
         Req::Invoke(DotNetTarget::Instance(7), m, _) if m == "ToString" => {
             reply(DotNetValue::Str("(UTC-10:00) Hawaii-Aleutian Time (Honolulu)".into()))
         }
@@ -854,6 +922,10 @@ fn base_utc_offset_still_reaches_dotnet_off_windows() {
 
 const ZONE_VARS: &str = "Z: DotNet TimeZoneInfo; D: Duration;";
 const HAWAII: &str = "Z := Z.FindSystemTimeZoneById('Hawaiian Standard Time');";
+/// The one origin of an AL DateTime that `GetUtcOffset` runs for (assumption `zone-datetime-utc-instant`): a by-value
+/// DateTime parameter, as in the probe's `DoMember(ZoneId, Dt: DateTime, ...)`.
+const OFFSET_OF_PARAM: &str = "procedure Off(At: DateTime): Text var Z: DotNet TimeZoneInfo; D: Duration; begin \
+    Z := Z.FindSystemTimeZoneById('Hawaiian Standard Time'); D := Z.GetUtcOffset(At); exit(Format(D)); end;";
 
 /// `GetUtcOffset` on `Hawaiian Standard Time` for 1945 (the session clock is in 2024): off Windows the host answers from
 /// the IANA data (DST in 1933-1947), Windows has no DST for the zone. Refused before the host (issue 8012).
@@ -889,7 +961,7 @@ fn utc_offset_of_a_datetimeoffset_is_refused_off_windows() {
 }
 
 /// `ToString()` and `Format` of a zone give its display name, which off Windows comes from the host's ICU data, where
-/// BC gives the Windows text (record/table-properties/UvTimeZoneRows.al:45 pins "(UTC-10:00) Hawaii"). Refused there.
+/// BC gives the Windows text (corpus:"LT UV Time Zone Rows"/TimeZone_Rows001To012 pins "(UTC-10:00) Hawaii"). Refused there.
 #[test]
 fn text_of_a_zone_is_refused_off_windows() {
     for text in ["exit(Z.ToString());", "exit(Format(Z));"] {
@@ -929,8 +1001,8 @@ fn a_zone_passed_to_another_member_is_refused_off_windows() {
 #[test]
 fn utc_offset_of_the_session_year_reaches_dotnet_off_windows() {
     let host = linux_zone_host();
-    let body = format!("{HAWAII} D := Z.GetUtcOffset(CreateDateTime(DMY2Date(1, 6, 2024), 120000T)); exit(Format(D));");
-    let r = run_with(zone_cfg(&host, false), ZONE_VARS, &body, ": Text");
+    let body = "exit(Off(CreateDateTime(DMY2Date(1, 6, 2024), 120000T)));";
+    let r = run_extra(zone_cfg(&host, false), "", body, ": Text", OFFSET_OF_PARAM, |_| {});
     assert!(r.result.is_ok(), "{:?}", r.result);
     assert!(reached(&host, "GetUtcOffset"), "{:?}", host.calls());
 }
@@ -977,10 +1049,7 @@ fn utc_offset_of_a_date_is_refused_off_windows() {
 #[test]
 fn every_zone_member_reaches_dotnet_on_windows() {
     for (vars, body) in [
-        (
-            ZONE_VARS,
-            "D := Z.GetUtcOffset(CreateDateTime(DMY2Date(1, 6, 1945), 120000T)); exit(Format(D));",
-        ),
+        ("", "exit(Off(CreateDateTime(DMY2Date(1, 6, 1945), 120000T)));"),
         (
             "Z: DotNet TimeZoneInfo; O: DotNet ClrDateTimeOffset; D: Duration;",
             "O := O.DateTimeOffset(CreateDateTime(DMY2Date(1, 7, 1975), 120000T)); D := Z.GetUtcOffset(O); exit(Format(D));",
@@ -993,7 +1062,12 @@ fn every_zone_member_reaches_dotnet_on_windows() {
         ),
     ] {
         let host = linux_zone_host();
-        let r = run_with(zone_cfg(&host, true), vars, &format!("{HAWAII} {body}"), ": Text");
+        let body = if vars.is_empty() {
+            body.to_string()
+        } else {
+            format!("{HAWAII} {body}")
+        };
+        let r = run_extra(zone_cfg(&host, true), vars, &body, ": Text", OFFSET_OF_PARAM, |_| {});
         assert!(r.result.is_ok(), "{body}: {:?}", r.result);
     }
 }
@@ -1238,7 +1312,7 @@ fn a_result_of_another_kind_is_not_stored_into_a_typed_variable() {
     assert!(why.contains("Integer") && why.contains("not pinned"), "{why}");
 }
 
-// Y51DotNetInt64IntoInteger.al: a .NET long into an Integer is the number when it fits, else an overflow error.
+// corpus:"LT Y51 DotNet Int64": a .NET long into an Integer is the number when it fits, else an overflow error.
 #[test]
 fn a_long_result_into_an_integer_narrows_or_overflows() {
     assert!(matches!(
@@ -1331,7 +1405,7 @@ fn get_encoding_failure(clr_type: &'static str, message: &'static str) -> Fake {
 }
 
 // An out-of-range code page: BC raises the .NET message with code DotNetInvoke:ArgumentOutOfRange
-// (corpus tests/al-language-onprem-dotnet/dotnet/dotnet/RaEncodingCodePages.al:168, :244).
+// (corpus:"LT RA Encoding Code Pages"/RA_GetEncoding_UnknownCodePage, corpus:"LT RA Encoding Code Pages"/RA_DotNetEncodingCodeunit_StreamRoundTrip).
 #[test]
 fn get_encoding_of_an_out_of_range_code_page_raises_argument_out_of_range() {
     let host = get_encoding_failure(
@@ -1351,7 +1425,7 @@ fn get_encoding_of_an_out_of_range_code_page_raises_argument_out_of_range() {
     );
 }
 
-// An unknown encoding name: code DotNetInvoke:Argument (RaEncodingCodePages.al:168).
+// An unknown encoding name: code DotNetInvoke:Argument (corpus:"LT RA Encoding Code Pages"/RA_GetEncoding_UnknownCodePage).
 #[test]
 fn get_encoding_of_an_unknown_name_raises_argument() {
     let host = get_encoding_failure(
@@ -1468,10 +1542,10 @@ fn an_instream_argument_sends_the_unread_bytes_and_the_read_position_follows_wha
     assert_eq!(text(r), "ef", "AL reads on from the byte after the four .NET consumed");
 }
 
-// BC hands .NET the Blob's own seekable stream (SgDotNetStreams.al:106-126): a second .NET call on an InStream that an earlier
+// BC hands .NET the Blob's own seekable stream (corpus:"LT SG DotNet Streams"/SG_OutStreamToStream_Describe): a second .NET call on an InStream that an earlier
 // .NET call read to its end can seek back and read the whole stream again. Excel Buffer's SelectSheetsNameStream then
 // OpenBookStream on one InStream read the workbook twice (al-runner issue 7134; corpus streams/excel-buffer-roundtrip/
-// TestExcelStream.Codeunit.al ExcelBuffer_SelectSheetThenRead_TempBlob_SameStream_PreservesCell).
+// corpus:"STR Excel Stream Test" ExcelBuffer_SelectSheetThenRead_TempBlob_SameStream_PreservesCell).
 #[test]
 fn an_instream_dotnet_already_read_is_sent_whole_with_its_position_and_the_position_follows_dotnet() {
     let host = Fake::new(|r| match r {
@@ -1584,7 +1658,7 @@ fn a_reply_naming_an_unknown_stream_bridge_is_refused() {
 }
 
 // al-runner issue 6317: BC hands .NET the Blob's own stream, so a ZipArchive in Read mode over an OutStream sees the bytes AL
-// wrote through it (corpus tests/al-language-onprem-dotnet/dotnet/dotnet/WdZipArchiveOverOutStream.al WD_Zip_ReadThroughAnOutStream).
+// wrote through it (corpus:"LT WD Zip Over OutStream" WD_Zip_ReadThroughAnOutStream).
 #[test]
 fn an_outstream_argument_over_written_bytes_carries_them_to_the_bridge() {
     let host = Fake::new(|r| match r {
@@ -1616,6 +1690,99 @@ fn an_outstream_argument_over_written_bytes_carries_them_to_the_bridge() {
     );
 }
 
+/// A fake that bridges the seeded OutStream on `Open` and rewrites its whole content on `Dispose` (the reply shape of the
+/// sidecar for a disposed Update-mode ZipArchive, corpus the file header of corpus:"GZZ Zip Blob Update").
+fn rewriting_host() -> Fake {
+    Fake::new(|r| match r {
+        Req::Invoke(_, m, _) if m == "Open" => Ok(DotNetReply {
+            value: DotNetValue::Null,
+            by_ref: vec![],
+            streams: StreamEffects {
+                bridges: vec![(0, 9)],
+                ..Default::default()
+            },
+        }),
+        Req::Invoke(_, m, _) if m == "Dispose" => Ok(DotNetReply {
+            value: DotNetValue::Null,
+            by_ref: vec![],
+            streams: StreamEffects {
+                replaced: vec![(9, 6, b"new".to_vec(), Some(al_host::dotnet::Rewrite::ZipUpdate4))],
+                ..Default::default()
+            },
+        }),
+        other => panic!("{other:?}"),
+    })
+}
+
+// al-runner issue 8360: a rewrite replaces the Blob's bytes, the new content shorter than the seed included.
+#[test]
+fn a_rewrite_of_a_seeded_bridge_replaces_the_blobs_bytes() {
+    let r = run(
+        &rewriting_host(),
+        "C: DotNet Convert; B: Record \"ALT Blob\"; O: OutStream; I: InStream; T: Text;",
+        "B.Code := 'S'; B.Data.CreateOutStream(O); O.WriteText('PK zip'); C.Open(O); C.Dispose(); B.Insert(); B.Get('S');
+         B.CalcFields(Data); B.Data.CreateInStream(I); I.ReadText(T); exit(T);",
+        ": Text",
+    );
+    assert_eq!(text(r), "new");
+}
+
+// al-runner issue 8360: AL wrote into the Blob between the call that bridged it and the rewrite, so the Blob no longer holds
+// the bridge's bytes; what BC then holds is not measured, so the rewrite is refused.
+#[test]
+fn a_rewrite_of_a_bridge_al_wrote_into_since_is_refused() {
+    let r = run(
+        &rewriting_host(),
+        "C: DotNet Convert; B: Record \"ALT Blob\"; O: OutStream;",
+        "B.Code := 'S'; B.Data.CreateOutStream(O); O.WriteText('PK zip'); C.Open(O); O.WriteText('x'); C.Dispose(); exit('');",
+        ": Text",
+    );
+    let why = unsupported(&r);
+    assert!(
+        why.contains("a .NET rewrite of an OutStream AL wrote into since the call before"),
+        "{why}"
+    );
+}
+
+// al-runner issue 9291: a host append after an AL write does not hide that write, so the rewrite after it is still refused.
+#[test]
+fn a_host_append_after_an_al_write_keeps_the_rewrite_refused() {
+    let host = Fake::new(|r| {
+        let streams = match r {
+            Req::Invoke(_, m, _) if m == "Open" => StreamEffects {
+                bridges: vec![(0, 9)],
+                ..Default::default()
+            },
+            Req::Invoke(_, m, _) if m == "Append" => StreamEffects {
+                written: vec![(9, b"!".to_vec())],
+                ..Default::default()
+            },
+            Req::Invoke(_, m, _) if m == "Dispose" => StreamEffects {
+                replaced: vec![(9, 8, b"new".to_vec(), Some(al_host::dotnet::Rewrite::ZipUpdate4))],
+                ..Default::default()
+            },
+            other => panic!("{other:?}"),
+        };
+        Ok(DotNetReply {
+            value: DotNetValue::Null,
+            by_ref: vec![],
+            streams,
+        })
+    });
+    let r = run(
+        &host,
+        "C: DotNet Convert; B: Record \"ALT Blob\"; O: OutStream;",
+        "B.Code := 'S'; B.Data.CreateOutStream(O); O.WriteText('PK zip'); C.Open(O); O.WriteText('x'); C.Append(); C.Dispose();
+         exit('');",
+        ": Text",
+    );
+    let why = unsupported(&r);
+    assert!(
+        why.contains("a .NET rewrite of an OutStream AL wrote into since the call before"),
+        "{why}"
+    );
+}
+
 // ---- the shipped registry (owner decision 2026-10-14) ------------------------------------
 
 fn no_host() -> Fake {
@@ -1639,7 +1806,7 @@ fn the_ring_name_is_empty() {
 
 /// Each value, with its source. The ALConfigSettings flags, the environment type, the topology and
 /// the application family are measured on real BC 27.5 and later (corpus
-/// `session-system/TestEnvironmentUserTenantContracts.al` and the OnPrem suite's `TestServerSettingContracts.al`). The probe
+/// `corpus:"Probe Environment Contracts"` and the OnPrem suite's `corpus:"Test Server Setting Contracts"`). The probe
 /// wins over AL Runner v2 where they differ: the oracle tenant is a sandbox on Azure topology.
 #[test]
 fn the_server_class_members_answer_the_values_of_the_probe_and_al_runner_v2() {
@@ -1669,7 +1836,7 @@ fn the_server_class_members_answer_the_values_of_the_probe_and_al_runner_v2() {
         run_text(t, "T.GetEnvironmentApplicationSetting('EnableAgentBuilder')"),
         ""
     );
-    // IsAzure is false on every major (session-system/TestEnvironmentUserTenantContracts.al:185), 27.5 included.
+    // IsAzure is false on every major (corpus:"Probe Environment Contracts"/EnvironmentInformation_IsSaaSInfrastructure_DiffersBetween28And29), 27.5 included.
     assert_eq!(
         text(run_as(
             Some("27.5"),
@@ -1682,7 +1849,7 @@ fn the_server_class_members_answer_the_values_of_the_probe_and_al_runner_v2() {
 }
 
 /// Tests-ERM `Azure AD Identity Mgmt.IsUserDelegatedAdmin`: the session user is not delegated (corpus
-/// `session-system/TestEnvironmentUserTenantContracts.al:242`, `IsUserDelegated` false), and a delegated admin is a
+/// `corpus:"Probe Environment Contracts"/UserPermissions_And_AzureAdUserManagement_Answers`, `IsUserDelegated` false), and a delegated admin is a
 /// delegated user, so it is not a delegated admin either.
 #[test]
 fn the_session_user_is_not_a_delegated_admin() {
@@ -1699,7 +1866,7 @@ fn the_session_user_is_not_a_delegated_admin() {
 
 /// System Application `Azure AD Graph User Impl.IsUserDelegated` calls `NavUserAccountHelper.IsDelegatedUser()`; 165 Microsoft
 /// tests (for example Suggest Price Lines UT T202) need it. False in a test session (corpus
-/// `al-language-onprem-dotnet/dotnet/dotnet/AlUserAccountHelper.al:61`).
+/// `corpus:"LT AL UserAccountHelper"/ALUserAccountHelper_Delegated`).
 #[test]
 fn the_session_user_is_not_a_delegated_user() {
     assert_eq!(
@@ -1715,7 +1882,7 @@ fn the_session_user_is_not_a_delegated_user() {
 
 /// System Application `Azure AD User Mgmt. Impl.` (run by System Initialization on company open) calls
 /// `NavUserAccountHelper.IsUserDelegatedHelpdesk()`: false in a test session on every supported major (corpus
-/// `al-language-onprem-dotnet/dotnet/dotnet/AlUserAccountHelper.al:63`).
+/// `corpus:"LT AL UserAccountHelper"/ALUserAccountHelper_Delegated`).
 #[test]
 fn the_session_user_is_not_a_delegated_helpdesk() {
     for bc in [Some("27.5"), Some("28.5"), Some("29.0")] {
@@ -1733,7 +1900,7 @@ fn the_session_user_is_not_a_delegated_helpdesk() {
 }
 
 /// `Environment Information.IsSaaSInfrastructure` is `NavUserAccountHelper.IsAzure()`: false on every
-/// major (corpus `session-system/TestEnvironmentUserTenantContracts.al:185`). No target is the newest.
+/// major (corpus `corpus:"Probe Environment Contracts"/EnvironmentInformation_IsSaaSInfrastructure_DiffersBetween28And29`). No target is the newest.
 #[test]
 fn is_azure_is_false_on_every_major() {
     let u = "U: DotNet NavUserAccountHelper;";
@@ -1799,7 +1966,7 @@ fn copilot_platform_authorization_is_not_configured_for_a_partner_caller() {
 }
 
 /// A SUPER session on table data: the four data rights, no Execute (corpus
-/// `session-system/TestSessionCompanyInfoExperienceClose.al`); a codeunit gives Execute only (corpus
+/// `corpus:"Test Session Comp Info Close"`); a codeunit gives Execute only (corpus
 /// `session/TestSessionEffectivePermission.al` EffectivePermission_Codeunit_Page_Report). Another user is refused.
 #[test]
 fn the_effective_permission_of_the_session_user_is_the_four_data_rights_on_table_data_and_execute_on_a_codeunit() {
@@ -1847,7 +2014,7 @@ fn an_instance_of_a_registered_type_serves_its_members_from_the_registry() {
 #[test]
 fn registry_results_are_operands() {
     let host = no_host();
-    // IsAzure is false on every major (session-system/TestEnvironmentUserTenantContracts.al:185).
+    // IsAzure is false on every major (corpus:"Probe Environment Contracts"/EnvironmentInformation_IsSaaSInfrastructure_DiffersBetween28And29).
     let r = run_as(
         Some("27.5"),
         "U: DotNet NavUserAccountHelper; C: DotNet ALConfigSettings; N: Integer;",
@@ -1879,7 +2046,7 @@ fn try_get_string_tenant_setting_answers_the_pinned_names_and_not_the_others() {
         "exit(Format(T.TryGetStringTenantSetting('SOMETHINGELSE', V)));",
         ": Text",
     );
-    // BbNavHelpers.al:127 `LTBBNOSUCHSETTING`: an unknown name is not found.
+    // corpus:"LT BB Nav Helpers"/TenantSettings_TryGetStringTenantSetting `LTBBNOSUCHSETTING`: an unknown name is not found.
     assert_eq!(text(r), "No");
     assert_eq!(host.log(), vec![]);
 }
@@ -1981,6 +2148,8 @@ fn the_declared_result_types_match_the_registry() {
         if [
             al_builtins::dotnet_sigs::NAV_BLOB_STREAM,
             al_builtins::dotnet_sigs::NAV_BLOB_STREAM_TYPE,
+            // Needs an AL InStream and a handler made from one; corpus lt-image-handler (PR 1848) runs it.
+            al_builtins::dotnet_sigs::IMAGE_HANDLER,
         ]
         .contains(clr)
         {
@@ -2039,6 +2208,8 @@ fn the_declared_result_types_match_the_registry() {
             | "GetAzureKeyVaultCertificate" => continue,
             // Needs a length and a minimum; tests/host/server_helpers.rs runs it.
             "GeneratePassword" => continue,
+            // Raise the NullReference corpus PR 1612 measures on a tier without Entra ID; the Graph tests here run them.
+            "GetUserByObjectId" | "IsGroupMember" => continue,
             // Need a user's Guid and the User tables; tests/store/user_account_keys.rs runs them.
             "IsPasswordSet"
             | "TryGetAuthenticationKey"
@@ -2107,7 +2278,7 @@ fn graph_query_without_a_directory_answers_as_probed() {
 }
 
 // GetCurrentUser on a tier without Entra ID returns without an error and leaves the UserInfo null (probe agent,
-// BC 29.0.54011.55816, OnPrem codeunit 61296, tests/al-language-onprem/session-system/PZAzureAdUser.al): Microsoft's path
+// BC 29.0.54011.55816, OnPrem codeunit 61296, corpus:"PZ Azure AD User"): Microsoft's path
 // (`Azure AD Graph User`.InitializeGraphUser) then asks for the user's authentication object id. The runtime
 // answers it itself; nothing goes to .NET.
 #[test]
@@ -2123,9 +2294,197 @@ fn graph_get_current_user_returns_null_without_an_error() {
     assert_eq!(host.log(), vec![]);
 }
 
+// GetUserByObjectId (a guid text and '') and IsGroupMember (two guid texts) on a tier without Entra ID raise the
+// NullReference of the other directory calls (corpus PR 1612, Y93GraphNoDirectory.al GraphQuery_Direct_WithoutDirectory,
+// cells get_user_by_object_id, get_user_by_object_id_empty, is_group_member). Not pinned yet: each call marks the entry.
+#[test]
+fn graph_user_by_object_id_and_is_group_member_raise_the_null_reference() {
+    use al_builtins::assumptions::{Assumption, take_hits};
+    let host = no_host();
+    take_hits();
+    let r = run(
+        &host,
+        "G: DotNet GraphQuery; U: DotNet UserInfo; s: Text;",
+        "G := G.GraphQuery();
+         asserterror U := G.GetUserByObjectId('00000000-0000-0000-0000-000000000001'); s := GetLastErrorText() + '#' + GetLastErrorCode();
+         asserterror U := G.GetUserByObjectId(''); s += '|' + GetLastErrorText();
+         asserterror if G.IsGroupMember('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002') then; s += '|' + GetLastErrorText() + '#' + GetLastErrorCode();
+         exit(s);",
+        ": Text",
+    );
+    let m = |name: &str| {
+        format!(
+            "A call to Microsoft.Dynamics.Nav.AzureADGraphClient.GraphQuery.{name} failed with this message: Object reference not set to an instance of an object."
+        )
+    };
+    assert_eq!(
+        text(r),
+        format!(
+            "{}#DotNetInvoke:NullReference|{}|{}#DotNetInvoke:NullReference",
+            m("GetUserByObjectId"),
+            m("GetUserByObjectId"),
+            m("IsGroupMember")
+        )
+    );
+    assert_eq!(take_hits(), vec![Assumption::GraphNoDirectoryMembers]);
+    assert_eq!(host.log(), vec![]);
+}
+
+// Shapes corpus PR 1612 did not measure keep main's refusal: GetUserByObjectId without an argument, IsGroupMember with
+// one.
+#[test]
+fn graph_user_by_object_id_and_is_group_member_refuse_other_argument_shapes() {
+    for body in [
+        "G := G.GraphQuery(); U := G.GetUserByObjectId();",
+        "G := G.GraphQuery(); if G.IsGroupMember('a') then;",
+    ] {
+        let host = no_host();
+        let r = run(&host, "G: DotNet GraphQuery; U: DotNet UserInfo;", body, "");
+        assert!(
+            matches!(r.result, Err(Signal::Unsupported(_))),
+            "{body}: {:?}",
+            r.result
+        );
+    }
+}
+
+// The members ObjectId, AssignedPlans, Roles and Groups of a UserInfo that holds no object (the answer of GetCurrentUser,
+// and a variable never assigned), also as the collection of a foreach, raise DotNetVariableNotCreated naming the member,
+// the codeunit and the procedure (corpus PR 1612, Y93GraphNoDirectory.al UserInfo_FromGetCurrentUser_Members and
+// UserInfo_Unassigned_Members). Not pinned yet: each marks the entry.
+#[test]
+fn members_of_a_null_user_info_raise_variable_not_created() {
+    use al_builtins::assumptions::{Assumption, take_hits};
+    for (init, body) in [
+        (
+            "G := G.GraphQuery(); U := G.GetCurrentUser();",
+            "s := Format(U.ObjectId());",
+        ),
+        ("", "s := Format(U.ObjectId());"),
+        ("", "if IsNull(U.AssignedPlans()) then;"),
+        ("", "if IsNull(U.Roles()) then;"),
+        (
+            "G := G.GraphQuery(); U := G.GetCurrentUser();",
+            "if IsNull(U.Groups()) then;",
+        ),
+        ("", "foreach P in U.AssignedPlans() do;"),
+    ] {
+        let host = no_host();
+        take_hits();
+        let r = run(
+            &host,
+            "G: DotNet GraphQuery; U: DotNet UserInfo; P: DotNet ServicePlanInfo; s: Text;",
+            &format!("{init} asserterror begin {body} end; exit(GetLastErrorText() + '#' + GetLastErrorCode());"),
+            ": Text",
+        );
+        let member = ["ObjectId", "AssignedPlans", "Roles", "Groups"]
+            .into_iter()
+            .find(|m| body.contains(&format!("U.{m}(")))
+            .unwrap();
+        assert_eq!(
+            text(r),
+            format!(
+                "A DotNet variable has not been instantiated. Attempting to call Microsoft.Dynamics.Nav.LicensingService.Model.UserInfo.{member} in CodeUnit C: F#DotNetVariableNotCreated"
+            ),
+            "{body}"
+        );
+        assert_eq!(take_hits(), vec![Assumption::GraphNoDirectoryMembers], "{body}");
+        assert_eq!(host.log(), vec![]);
+    }
+}
+
+// Neighbors: another member of a null UserInfo, and one of the four with an argument, keep main's refusal.
+#[test]
+fn other_members_of_a_null_user_info_keep_the_refusal() {
+    for body in ["s := Format(U.DisplayName());", "if IsNull(U.Roles(1)) then;"] {
+        let host = no_host();
+        let r = run(&host, "U: DotNet UserInfo; s: Text;", body, "");
+        assert!(
+            matches!(r.result, Err(Signal::Unsupported(_))),
+            "{body}: {:?}",
+            r.result
+        );
+    }
+}
+
+// The members the static reach walk takes as answer-only (al-testrun `written.rs`): the GraphQuery members and the
+// UserInfo members corpus PR 1612 measures, and the GraphQuery constructor. ServicePlanInfo, RoleInfo and GroupInfo
+// members, unreachable on that tier, and other members are not.
+#[test]
+fn the_graph_members_corpus_pr_1612_measures_are_answer_only() {
+    use al_vm::dotnet::server_classes::answers_only;
+    let (gq, ui) = (
+        al_builtins::dotnet_sigs::GRAPH_QUERY,
+        al_builtins::dotnet_sigs::USER_INFO,
+    );
+    for m in [
+        "GraphQuery",
+        "GetCurrentUser",
+        "GetUserByObjectId",
+        "GetUser",
+        "IsGroupMember",
+        "GetEnvironmentDirectoryGroup",
+    ] {
+        assert!(answers_only(gq, m), "{m}");
+    }
+    for m in ["ObjectId", "AssignedPlans", "Roles", "Groups"] {
+        assert!(answers_only(ui, m), "{m}");
+    }
+    for (t, m) in [
+        (gq, "GetGroupPage"),
+        (gq, "GetTenantDetail"),
+        (ui, "DisplayName"),
+        (
+            "Microsoft.Dynamics.Nav.LicensingService.Model.ServicePlanInfo",
+            "ServicePlanId",
+        ),
+        (
+            "Microsoft.Dynamics.Nav.LicensingService.Model.RoleInfo",
+            "RoleTemplateId",
+        ),
+        ("Microsoft.Dynamics.Nav.LicensingService.Model.GroupInfo", "DisplayName"),
+    ] {
+        assert!(!answers_only(t, m), "{t}.{m}");
+    }
+}
+
+// The walk takes the item members of a foreach over AssignedPlans, Roles or Groups of a UserInfo as answer-only because
+// that body never runs on this tier (corpus PR 1612 cell "ServicePlanInfo/RoleInfo/GroupInfo members: not reachable on
+// this tier"; assumption graph-no-directory-members). The runtime is the backstop: no item member is served, so a call
+// that runs anyway is refused, never answered.
+#[test]
+fn the_items_of_the_unrun_user_info_collections_are_refused_when_called() {
+    use al_vm::dotnet::server_classes::unrun_item_type;
+    let ui = al_builtins::dotnet_sigs::USER_INFO;
+    let model = "Microsoft.Dynamics.Nav.LicensingService.Model.";
+    for (m, item) in [
+        ("AssignedPlans", "ServicePlanInfo"),
+        ("Roles", "RoleInfo"),
+        ("Groups", "GroupInfo"),
+    ] {
+        assert_eq!(unrun_item_type(ui, m), Some(format!("{model}{item}").as_str()), "{m}");
+    }
+    assert_eq!(unrun_item_type(ui, "ObjectId"), None);
+    assert_eq!(unrun_item_type(al_builtins::dotnet_sigs::GRAPH_QUERY, "Roles"), None);
+    for body in [
+        "s := Format(P.ServicePlanId());",
+        "s := P.CapabilityStatus();",
+        "s := P.ServicePlanName();",
+    ] {
+        let host = no_host();
+        let r = run(&host, "P: DotNet ServicePlanInfo; s: Text;", body, "");
+        assert!(
+            matches!(r.result, Err(Signal::Unsupported(_))),
+            "{body}: {:?}",
+            r.result
+        );
+        assert_eq!(host.log(), vec![]);
+    }
+}
+
 // GetTenantDetail answers a TenantInfo, not null, whose InitialDomain, CountryLetterCode and PreferredLanguage are
 // empty: Microsoft's Azure AD Tenant Impl. raises "Failed to retrieve ..." for a null TenantInfo, and the corpus
-// test expects '' from all three (session-system/TestEnvironmentUserTenantContracts.al:210-229).
+// test expects '' from all three (corpus:"Probe Environment Contracts"/EnvironmentInformation_VersionInstalled_OfTheNullAppId, corpus:"Probe Environment Contracts"/TenantAndAzureAd_Answers).
 #[test]
 fn graph_get_tenant_detail_answers_an_empty_tenant_info() {
     let host = no_host();
@@ -2158,7 +2517,7 @@ fn a_dotnet_result_is_added_to_a_collection_as_its_element_type() {
     assert_eq!(text(r), "AbcAbc");
 }
 
-/// After `Clear` no set is assigned: the user's own permissions apply again (TestPermissionsMockEnforcement.al:74-97),
+/// After `Clear` no set is assigned: the user's own permissions apply again (corpus:"Test Perm Mock Enforcement"/ClearedAssignments_TheSameInsertIsAllowed),
 /// and the insert goes through.
 #[test]
 fn clearing_the_assigned_sets_makes_the_session_unrestricted_again() {
@@ -2174,8 +2533,8 @@ fn clearing_the_assigned_sets_makes_the_session_unrestricted_again() {
 
 /// `Permissions Mock`.Start/Stop/ClearAssignments (codeunit 131006) construct, clear and dispose the platform's
 /// `PermissionTestHelper`. With no permission set assigned the user's own permissions apply (corpus
-/// permissions/TestPermissionsMockEnforcement.al:74-97), and Start, Stop and ClearAssignments are accepted
-/// (permissions/TestPermissionsMockLifecycle.al:29-82). BC's test runner starts and stops the mock around every
+/// corpus:"Test Perm Mock Enforcement"/ClearedAssignments_TheSameInsertIsAllowed), and Start, Stop and ClearAssignments are accepted
+/// (corpus:"Test Permissions Mock Lifecyc"/StartThenStopFlipsIsStartedInBothDirections, corpus:"Test Permissions Mock Lifecyc"/ClearAssignmentsIsAcceptedWhileStarted). BC's test runner starts and stops the mock around every
 /// test method (Test Runner app, TestRunnerMgt.Codeunit.al:105 and :127).
 #[test]
 fn the_permission_test_helper_starts_clears_and_stops_without_the_host() {
@@ -2191,7 +2550,7 @@ fn the_permission_test_helper_starts_clears_and_stops_without_the_host() {
 }
 
 /// Assigning a permission set lowers the session's permissions (enforced on BC: corpus
-/// permissions/TestPermissionsMockEnforcement.al:28-47). A set the program does not declare leaves the session not fully
+/// corpus:"Test Perm Mock Enforcement"/MockedSet_WithoutTheGrant_RefusesInsert). A set the program does not declare leaves the session not fully
 /// composed (ADR-062 stage 1), so a write its known sets do not grant is refused, not raised.
 #[test]
 fn a_denial_under_an_unknown_permission_set_is_refused() {
@@ -2210,7 +2569,7 @@ fn a_denial_under_an_unknown_permission_set_is_refused() {
 }
 
 /// A .NET String passed straight to SecretStrSubstNo becomes the secret's content
-/// (tests/al-language-onprem-dotnet/TestDotNetValueKindsContracts.al:463, QA_StringResult_IntoSecretText `SecretStrSubstNo`).
+/// (corpus:"Test DotNet Value Kinds"/QA_StringResult_IntoSecretText, QA_StringResult_IntoSecretText `SecretStrSubstNo`).
 #[test]
 fn a_dotnet_string_passed_to_secret_str_subst_no_is_its_content() {
     let host = convert_script();
@@ -2243,7 +2602,7 @@ fn a_dotnet_integer_passed_to_secret_str_subst_no_is_refused() {
 }
 
 /// A .NET String assigned to a SecretText is its content, and a null string an empty SecretText
-/// (TestDotNetValueKindsContracts.al:463, QA_StringResult_IntoSecretText cases 1 and 4).
+/// (corpus:"Test DotNet Value Kinds"/QA_StringResult_IntoSecretText, QA_StringResult_IntoSecretText cases 1 and 4).
 #[test]
 fn a_dotnet_string_assigned_to_a_secret_text_is_its_content() {
     let host = convert_script();
@@ -2471,6 +2830,11 @@ const ENUMERATE_XML: &str = "DirectoryInfo := DirectoryInfo.DirectoryInfo(Path);
     exit(R);";
 
 fn run_staged_defs(path: &str, pattern: &str, files: bool) -> (Ran, Fake) {
+    let h = al_host::Host::default();
+    run_staged_on(path, pattern, if files { h.with_files(StagedDefs) } else { h })
+}
+
+fn run_staged_on(path: &str, pattern: &str, h: al_host::Host) -> (Ran, Fake) {
     let host = Fake::new(|r| panic!("unexpected request {r:?}"));
     let (program, blocked, oi, ri) = compile(
         "DirectoryInfo: DotNet DirectoryInfo; FileInfo: DotNet FileInfo; Enumerator: DotNet IEnumerator; Path: Text; Pattern: Text; R: Text;",
@@ -2478,8 +2842,7 @@ fn run_staged_defs(path: &str, pattern: &str, files: bool) -> (Ran, Fake) {
         ": Text",
     );
     let engine = Engine::with_dotnet(program, blocked, cfg(&host));
-    let h = al_host::Host::default();
-    let mut s = Session::with_host(engine, if files { h.with_files(StagedDefs) } else { h });
+    let mut s = Session::with_host(engine, h);
     let inst = s.instance(oi);
     let result = s.call(oi, ri, inst, vec![]).map(|(v, _)| v);
     (
@@ -2489,6 +2852,39 @@ fn run_staged_defs(path: &str, pattern: &str, files: bool) -> (Ran, Fake) {
         },
         host,
     )
+}
+
+/// [`StagedDefs`] where `c.xml` holds the start of a placeholder Html page another session wrote (al-runner issues 8702,
+/// 8703).
+struct StagedOutsideOutput;
+
+impl al_host::FileSystem for StagedOutsideOutput {
+    fn read(&self, path: &str) -> Option<Vec<u8>> {
+        match path.rsplit('\\').next()? {
+            "c.xml" => Some(b"<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title></title></head>".to_vec()),
+            _ => StagedDefs.read(path),
+        }
+    }
+    fn write(&mut self, p: &str, b: &[u8]) -> Result<(), String> {
+        StagedDefs.write(p, b)
+    }
+    fn exists(&self, p: &str) -> bool {
+        StagedDefs.exists(p)
+    }
+    fn remove(&mut self, p: &str) -> bool {
+        StagedDefs.remove(p)
+    }
+    fn staged_folder_files(&self, dir: &str) -> Option<Vec<String>> {
+        StagedDefs.staged_folder_files(dir)
+    }
+}
+
+#[test]
+fn file_info_length_of_a_staged_placeholder_another_session_wrote_is_refused() {
+    let (r, host) = run_staged_on(DEFS, "*.xml", al_host::Host::default().with_files(StagedOutsideOutput));
+    let why = unsupported(&r);
+    assert!(why.contains("a placeholder Html written outside this session"), "{why}");
+    assert!(host.calls().is_empty(), "{:?}", host.calls());
 }
 
 #[test]
@@ -2615,7 +3011,7 @@ fn a_directory_delete_the_file_system_cannot_do_is_refused() {
     assert!(unsupported(&r).contains("Directory.Delete"), "{}", unsupported(&r));
 }
 
-// QxDotNetDemoShapes.al:370-377 (RD_ServerTempFileName_XmlSave_Compress): XmlDocument.Save of a server file writes what .NET
+// corpus:"LT QX DotNet Demo Shapes"/RD_ServerTempFileName_XmlSave_Compress (RD_ServerTempFileName_XmlSave_Compress): XmlDocument.Save of a server file writes what .NET
 // writes to a stream; in the company build the bytes go to its file system.
 #[test]
 fn xml_document_save_to_a_file_of_the_temporary_folder_saves_into_a_stream_and_writes_the_bytes() {
@@ -2667,7 +3063,7 @@ fn run_mem(host: &Fake, vars: &str, body: &str) -> Ran {
     run_temp(host, vars, body, None)
 }
 
-// The same calls as the company build's (QxDotNetDemoShapes.al:279-302, :306-357), on the default in-memory file system of
+// The same calls as the company build's (corpus:"LT QX DotNet Demo Shapes"/RD_DirectoryExists_Static, corpus:"LT QX DotNet Demo Shapes"/RD_FileManagement_ServerFolderOperations), on the default in-memory file system of
 // every session (ADR-056), never through the .NET host.
 #[test]
 fn static_directory_and_file_calls_are_served_by_the_in_memory_file_system() {
@@ -2678,7 +3074,7 @@ fn static_directory_and_file_calls_are_served_by_the_in_memory_file_system() {
     assert!(host.calls().is_empty(), "{:?}", host.calls());
 }
 
-// RD_DirectoryExists_Static, QxDotNetDemoShapes.al:279-302: missing No, created Yes, with a closing separator Yes, a file
+// RD_DirectoryExists_Static, corpus:"LT QX DotNet Demo Shapes"/RD_DirectoryExists_Static: missing No, created Yes, with a closing separator Yes, a file
 // No, '' No, TemporaryPath Yes, deleted No.
 #[test]
 fn directory_exists_answers_as_the_corpus_pins_it_on_the_in_memory_file_system() {
@@ -2775,7 +3171,7 @@ fn with_a_files_directory_dotnet_file_calls_stay_refused() {
 }
 
 // XmlDocument.Save of a file: .NET saves into an AL stream and the bytes become the file of the in-memory file system,
-// as in the company build (QxDotNetDemoShapes.al:370-377).
+// as in the company build (corpus:"LT QX DotNet Demo Shapes"/RD_ServerTempFileName_XmlSave_Compress).
 #[test]
 fn xml_document_save_to_a_file_writes_the_in_memory_file_system() {
     let host = Fake::new(|r| match r {
@@ -2853,7 +3249,7 @@ fn a_dotnet_constructor_that_opens_a_file_by_path_is_refused_before_the_host() {
     assert!(host.calls().is_empty(), "{:?}", host.calls());
 }
 
-// ---- An AL stream held by a DotNet System.IO.Stream (SgDotNetStreams.al) ------------------
+// ---- An AL stream held by a DotNet System.IO.Stream (corpus:"LT SG DotNet Streams") ------------------
 
 const STREAM_VARS: &str = "B: Record \"ALT Blob\" temporary; O: OutStream; I: InStream; S: DotNet Stream; T: Text;";
 
@@ -3306,7 +3702,7 @@ fn workbook_writer_open_of_a_file_is_refused_before_the_host() {
 /// Every environment variable reads as not set (owner decision 2026-10-30, issue 6222): the answer of a BC container
 /// that sets none, never the host's environment. An unset variable is a null string: `= ''` is true, `+ 'x'` gives
 /// 'x', assigned to a Text it is empty and to a Variant it is neither Text nor DotNet
-/// (tests/al-language-onprem-dotnet/TestDotNetValueKindsContracts.al:130-131 and :181-190).
+/// (corpus:"Test DotNet Value Kinds"/ClrResults_ReadAsTheirAlKind, corpus:"Test DotNet Value Kinds"/NullStringResult_IsEmptyInExpressions).
 #[test]
 fn every_environment_variable_reads_as_a_null_string_without_the_host() {
     let host = Fake::new(|r| panic!("the host must not be called: {r:?}"));
@@ -3396,7 +3792,7 @@ codeunit 50100 C
 
 /// al-runner issue 6380: `Identity Management.IsWindowsAuthentication` (and its two siblings) asks
 /// `NavUserAccountHelper` for the service tier's credential type. The corpus CI containers answer user name and password
-/// (corpus writer Y5, branch al-runtime-rs-staging-y5, al-language-onprem/session-system/authentication-type/Y5AuthenticationTypeOnPrem.al:29-31), and
+/// (corpus writer Y5, branch al-runtime-rs-staging-y5, corpus:"LT Y5 Auth OnPrem Tests"/Y5_AuthOnPrem_CredentialTypeMembers), and
 /// both of the runner's environments are such a container.
 #[test]
 fn the_credential_type_is_user_name_and_password() {
@@ -3443,7 +3839,7 @@ fn xml_exception(message: &'static str) -> Fake {
 }
 
 // XmlDocument.Load and LoadXml raise the XmlException's message as `A call to System.Xml.XmlDocument.<member> failed with this
-// message: ...`, code DotNetInvoke:Xml (onprem-dotnet dotnet/dotnet/AeXmlDocumentLoadErrors.al:112-128 LoadXml_NotXml, :149-166
+// message: ...`, code DotNetInvoke:Xml (onprem-dotnet corpus:"LT AE XmlDocument Load Errors"/LoadXml_NotXml LoadXml_NotXml, corpus:"LT AE XmlDocument Load Errors"/Load_EmptyStream
 // Load_EmptyStream).
 #[test]
 fn xml_document_load_and_load_xml_raise_the_xml_exception() {
@@ -3470,7 +3866,7 @@ fn xml_document_load_and_load_xml_raise_the_xml_exception() {
     );
 }
 
-// ---- ZipArchive in Create mode (al-language-onprem-dotnet/dotnet/zip-create/Y44ZipCreateMode.al, corpus PR 962) ----------
+// ---- ZipArchive in Create mode (corpus:"LT Y44 Zip Create Mode", corpus PR 962) ----------
 
 /// A ZipArchive (1) over a MemoryStream (9); CreateEntry gives entry 2, 4, ...; Open on an entry gives stream entry + 1.
 fn zip_host(fail: Option<(&'static str, &'static str, &'static str)>) -> Fake {
@@ -3526,7 +3922,7 @@ fn disposed(host: &Fake) -> Vec<u64> {
         .collect()
 }
 
-/// Y44ZipCreateMode.al Zip_TwoEntries_CopyStreamIntoOpen: the stream Open() returns is closed at the end of the statement, so
+/// corpus:"LT Y44 Zip Create Mode" Zip_TwoEntries_CopyStreamIntoOpen: the stream Open() returns is closed at the end of the statement, so
 /// the next CreateEntry works; Zip_OpenTemporaryNoCopy_SecondCreate: also when it is the receiver of a call.
 #[test]
 fn the_temporary_stream_of_zip_archive_entry_open_is_disposed_after_its_statement() {
@@ -3543,7 +3939,7 @@ fn the_temporary_stream_of_zip_archive_entry_open_is_disposed_after_its_statemen
     assert_eq!(disposed(&host), vec![3, 5]);
 }
 
-/// Y44ZipCreateMode.al Zip_OpenKeptInVariable_SecondCreate: a stream kept in a variable stays open (CopyStream does not close it).
+/// corpus:"LT Y44 Zip Create Mode" Zip_OpenKeptInVariable_SecondCreate: a stream kept in a variable stays open (CopyStream does not close it).
 #[test]
 fn a_zip_entry_stream_kept_in_a_variable_is_not_disposed() {
     let host = zip_host(None);
@@ -3567,7 +3963,7 @@ fn zip_error(fail: (&'static str, &'static str, &'static str), body: &str) -> St
     text(r)
 }
 
-/// Y44ZipCreateMode.al Zip_OpenKeptInVariable_SecondCreate, Zip_EntriesInCreateMode, Zip_CreateEntry_AfterDispose.
+/// corpus:"LT Y44 Zip Create Mode" Zip_OpenKeptInVariable_SecondCreate, Zip_EntriesInCreateMode, Zip_CreateEntry_AfterDispose.
 #[test]
 fn the_pinned_zip_archive_exceptions_raise_dotnet_invoke_errors() {
     assert_eq!(
@@ -3605,7 +4001,7 @@ fn the_pinned_zip_archive_exceptions_raise_dotnet_invoke_errors() {
     );
 }
 
-/// Y44ZipCreateMode.al Zip_CreateEntry_NoObject: CreateEntry, Entries and Dispose on a ZipArchive variable that holds no object.
+/// corpus:"LT Y44 Zip Create Mode" Zip_CreateEntry_NoObject: CreateEntry, Entries and Dispose on a ZipArchive variable that holds no object.
 #[test]
 fn a_zip_archive_member_on_no_object_raises_dotnet_variable_not_created() {
     for (body, member) in [
@@ -3628,7 +4024,7 @@ fn a_zip_archive_member_on_no_object_raises_dotnet_variable_not_created() {
     }
 }
 
-/// Y44ZipCreateMode.al ReadZip (Zip_TwoEntries_CopyStreamIntoOpen `content_<i>`): CopyStream from the temporary stream of
+/// corpus:"LT Y44 Zip Create Mode" ReadZip (Zip_TwoEntries_CopyStreamIntoOpen `content_<i>`): CopyStream from the temporary stream of
 /// ZipArchiveEntry.Open() reads it whole, then closes it; from a stream kept in a variable it stays refused.
 #[test]
 fn copystream_from_a_temporary_zip_entry_stream_reads_it_whole_and_closes_it() {
@@ -3660,7 +4056,7 @@ fn copystream_from_a_temporary_zip_entry_stream_reads_it_whole_and_closes_it() {
     );
 }
 
-/// Y44ZipCreateMode.al Zip_EntriesInCreateMode `stack_list_create`: an error the DotNet collection of a `foreach` raises is
+/// corpus:"LT Y44 Zip Create Mode" Zip_EntriesInCreateMode `stack_list_create`: an error the DotNet collection of a `foreach` raises is
 /// reported at the line of the first statement of the body.
 #[test]
 fn an_error_in_a_dotnet_foreach_header_names_the_line_of_the_body() {
@@ -3681,7 +4077,7 @@ fn an_error_in_a_dotnet_foreach_header_names_the_line_of_the_body() {
 
 // NavTenantSettingsHelper.GetPlatformVersion() is the platform file version: a System.Version whose ToString equals
 // "Application System Constants".PlatformFileVersion() (Base Application codeunit 9015) on 27.5, 28.5 and 29.0 (corpus
-// master tests/al-language-onprem-dotnet/dotnet/platform-version/Y35PlatformVersion.al C304_GetPlatformVersion). The
+// master corpus:"LT Y35 Platform Version" C304_GetPlatformVersion). The
 // runtime asks codeunit 9015 for the text and builds the System.Version with System.Version.Parse on the host.
 #[test]
 fn get_platform_version_is_the_parsed_platform_file_version_of_codeunit_9015() {
@@ -3739,7 +4135,24 @@ codeunit 50100 C {{ procedure F(): Text var T: DotNet NavTenantSettingsHelper; V
 
 /// `run` on an engine that runs as `bc` with the fake host `host`.
 fn run_as_with(bc: &str, host: &Fake, vars: &str, body: &str, ret: &str) -> Ran {
-    let (program, blocked, oi, ri) = compile(vars, body, ret);
+    run_as_extra(bc, host, vars, body, ret, "")
+}
+
+/// `run_as_with` with `extra`, more procedures of the codeunit.
+fn run_as_extra(bc: &str, host: &Fake, vars: &str, body: &str, ret: &str, extra: &str) -> Ran {
+    run_compiled(bc, host, compile_extra(vars, body, ret, extra))
+}
+
+/// As `run_as_extra`, with `F` a `[Test]` method of a test codeunit.
+fn run_as_test_extra(bc: &str, host: &Fake, vars: &str, body: &str, extra: &str) -> Ran {
+    run_compiled(bc, host, compile_in("Subtype = Test; [Test] ", vars, body, "", extra))
+}
+
+fn run_compiled(
+    bc: &str,
+    host: &Fake,
+    (program, blocked, oi, ri): (std::sync::Arc<al_ir::Program>, Vec<Vec<Option<String>>>, usize, usize),
+) -> Ran {
     if let Some(Some(r)) = blocked.get(oi).and_then(|o| o.get(ri)) {
         return Ran {
             result: Err(Signal::unsupported(r.clone())),
@@ -3804,7 +4217,7 @@ fn another_service_tier_object_assigned_to_a_run_on_client_variable_is_refused()
     assert!(unsupported(&r).contains("RunOnClient"), "{}", unsupported(&r));
 }
 
-// tests/al-language-onprem-dotnet/dotnet/dotnet-builtin-args/Y51DotNetBuiltinArgs.al:DotNetString_ErrorInfoCreate: a variable
+// corpus:"LT Y51 DotNet Builtin Args"/DotNetString_ErrorInfoCreate: a variable
 // declared `DotNet String` into ErrorInfo.Create is the message (the `String` overload; gap G5-22).
 #[test]
 fn a_dotnet_string_into_error_info_create_is_the_message() {
@@ -3818,7 +4231,7 @@ fn a_dotnet_string_into_error_info_create_is_the_message() {
     assert_eq!(text(r), "LT dn message|Yes");
 }
 
-// Y51DotNetBuiltinArgs.al:DotNetMemoryStream_XmlDocumentReadFrom and DotNetMemoryStream_Null_XmlReadFrom: XmlDocument.ReadFrom reads
+// corpus:"LT Y51 DotNet Builtin Args"/DotNetMemoryStream_XmlDocumentReadFrom and DotNetMemoryStream_Null_XmlReadFrom: XmlDocument.ReadFrom reads
 // the whole MemoryStream and leaves its Position at the end; a variable that holds no object is a Conversion error.
 #[test]
 fn a_memory_stream_into_xml_document_read_from_reads_it_whole() {
@@ -3857,7 +4270,7 @@ fn a_memory_stream_into_xml_document_read_from_reads_it_whole() {
     }
 }
 
-// Y51DotNetDictNoCap.al:DnDictNoCap_TextKeys_ContainsAdd and DnDictNoCap_ObjectValues: a parameterless Dictionary`2 with Text
+// corpus:"LT Y51 DotNet Dict NoCap"/DnDictNoCap_TextKeys_ContainsAdd and DnDictNoCap_ObjectValues: a parameterless Dictionary`2 with Text
 // keys compared exactly, Remove, TryGetValue into a var argument, and Values in insertion order.
 #[test]
 fn a_parameterless_dictionary_takes_text_keys() {
@@ -3875,7 +4288,7 @@ fn a_parameterless_dictionary_takes_text_keys() {
     assert_eq!(text(r), "YesNov1NoYesNovb");
 }
 
-// Y51BlobStreamPosition.al: Position follows what AL read, a Position set reads back and does not move AL, and the stream assigned
+// corpus:"LT Y51 Blob Stream Position": Position follows what AL read, a Position set reads back and does not move AL, and the stream assigned
 // back to the InStream reads it from its start.
 #[test]
 fn a_position_set_on_a_stream_over_an_instream_and_the_stream_assigned_back() {
@@ -3930,8 +4343,8 @@ fn position_follows_al_reads_and_a_set_after_the_end_does_not_restart() {
 }
 
 // GetDotNetType of an unassigned Dictionary`2 is System.Type.GetType of its name, pinned (no assumption hit)
-// (N4GetDotNetTypeGeneric.al:118-134); an unassigned Queue`1 keeps main's refusal. (An unassigned List`1 was the refused
-// neighbor here until corpus PR 1365, N4GetDotNetTypeGeneric.al:119-134, measured it as its open definition.)
+// (corpus:"N4 GetDotNetType Generic"/N4_GetDotNetType_UnassignedOpenGenerics); an unassigned Queue`1 keeps main's refusal. (An unassigned List`1 was the refused
+// neighbor here until corpus PR 1365, corpus:"N4 GetDotNetType Generic"/N4_GetDotNetType_UnassignedOpenGenerics, measured it as its open definition.)
 #[test]
 fn get_dotnet_type_of_an_unassigned_dictionary_is_its_definition_and_of_a_queue_refused() {
     let host = Fake::new(|r| match r {
@@ -3964,7 +4377,7 @@ fn get_dotnet_type_of_an_unassigned_dictionary_is_its_definition_and_of_a_queue_
     assert!(unsupported(&r).contains("Queue`1"), "{}", unsupported(&r));
 }
 
-// ---- .NET exceptions as AL errors (al-runner issue 7924; corpus PR 1365, DotNetExceptionOutcome.al) ----------------------
+// ---- .NET exceptions as AL errors (al-runner issue 7924; corpus PR 1365, corpus:"DnExc Outcome") ----------------------
 
 /// A host whose `Uri` constructor gives object 3, and whose other requests throw `class` with `message`, the binding `bound`.
 fn throwing(class: &'static str, message: &'static str, bound: &'static str, folded: bool) -> Fake {
@@ -3987,7 +4400,7 @@ fn hits() -> Vec<al_builtins::assumptions::Assumption> {
 }
 
 // An instance method that throws ArgumentNullException: asserterror catches it, the text and code are the measured rule's, and
-// GetLastErrorObject is a NavNCLDotNetInvokeException over the .NET exception (DotNetExceptionOutcome.al:305-323).
+// GetLastErrorObject is a NavNCLDotNetInvokeException over the .NET exception (corpus:"DnExc Outcome"/DnExc_AssertError_LastError_Uri).
 #[test]
 fn a_measured_dotnet_exception_is_an_al_error_with_the_measured_text_code_and_object() {
     let host = throwing("System.ArgumentNullException", URI_NULL, "method", false);
@@ -4010,7 +4423,7 @@ fn a_measured_dotnet_exception_is_an_al_error_with_the_measured_text_code_and_ob
     assert!(hits().is_empty(), "the measured calls run without an assumption");
 }
 
-// A static method, a property get and a constructor (DotNetExceptionOutcome.al:229-256): a constructor names the type only, and the
+// A static method, a property get and a constructor (corpus:"DnExc Outcome"/DnExc_PlainCall_CodeunitRun_UriConvert, corpus:"DnExc Outcome"/DnExc_PlainCall_CodeunitRun_GetterCtor, corpus:"DnExc Outcome"/DnExc_AssertError_TextNotRead): a constructor names the type only, and the
 // whole .NET message is kept, its second line too.
 #[test]
 fn a_static_method_a_property_get_and_a_constructor_raise_the_measured_texts() {
@@ -4066,7 +4479,7 @@ fn a_static_method_a_property_get_and_a_constructor_raise_the_measured_texts() {
 }
 
 // The inner exception's Message of a message with more than one line is measured only for the StringBuilder constructor
-// (DotNetExceptionOutcome.al:369-385, the probe reads its first line, :184). The same multi-line message from another measured
+// (corpus:"DnExc Outcome"/DnExc_AssertError_LastError_Ctor, the probe reads its first line, corpus:"DnExc Outcome"/DescribeLastError). The same multi-line message from another measured
 // call refuses its inner Message; the error text itself is kept.
 #[test]
 fn a_multi_line_inner_message_runs_only_for_the_measured_constructor() {
@@ -4095,7 +4508,7 @@ fn a_multi_line_inner_message_runs_only_for_the_measured_constructor() {
 }
 
 // System.ArgumentException of the X509Certificate2 constructor is an AL error a TryFunction catches (System Application's
-// TryInitializeCertificate answers false, Y58AzureKeyVault.al:317-325); its text and code are not pinned, so a read of them, or of
+// TryInitializeCertificate answers false, corpus:"LT Y58 Azure Key Vault"/KeyVault_Certificates); its text and code are not pinned, so a read of them, or of
 // its object, refuses. No assumption: the oracle case pins it.
 #[test]
 fn argument_exception_of_the_certificate_constructor_is_an_error_whose_text_is_refused() {
@@ -4135,6 +4548,38 @@ fn argument_exception_of_the_certificate_constructor_is_an_error_whose_text_is_r
         "",
     );
     assert!(matches!(r.result, Err(Signal::Error(_))), "{:?}", r.result);
+}
+
+// RegexParseException of the Regex constructor: BC's text and code, caught by asserterror, and a plain call fails with it
+// (assumption dotnet-regex-parse-exception).
+#[test]
+fn regex_parse_exception_of_the_regex_constructor_is_an_al_error_with_bc_text() {
+    let host = throwing(
+        "System.Text.RegularExpressions.RegexParseException",
+        "Invalid pattern '[invalid(' at offset 9. Unterminated [] set.",
+        "constructor",
+        false,
+    );
+    hits();
+    let r = run(
+        &host,
+        "R: DotNet Regex;",
+        "asserterror R := R.Regex('[invalid('); exit(GetLastErrorText() + '|' + GetLastErrorCode());",
+        ": Text",
+    );
+    assert_eq!(
+        text(r),
+        "A call to System.Text.RegularExpressions.Regex failed with this message: Invalid pattern '[invalid(' at offset 9. Unterminated [] set.|DotNetInvoke:RegexParse"
+    );
+    assert_eq!(
+        hits(),
+        vec![al_builtins::assumptions::Assumption::DotNetRegexParseException]
+    );
+    let r = run(&host, "R: DotNet Regex;", "R := R.Regex('[invalid(');", "");
+    assert!(matches!(r.result, Err(Signal::Error(_))), "{:?}", r.result);
+    // Only the one- and three-argument constructors are measured; a two-argument one keeps main's refusal.
+    let r = run(&host, "R: DotNet Regex;", "R := R.Regex('[invalid(', 1);", "");
+    assert!(matches!(r.result, Err(Signal::Unsupported(_))), "{:?}", r.result);
 }
 
 // Outside the measured calls nothing is shown as an AL error: ArgumentException of another constructor or of a method, a measured
@@ -4264,8 +4709,8 @@ fn an_exception_class_without_evidence_keeps_the_refusal() {
 }
 
 // A failed call that sent an InStream or an OutStream keeps main's refusal: .NET may have read or written the stream before it
-// threw, and the reply of a failed call does not carry that (the measured calls send no stream, DotNetExceptionOutcome.al:66,
-// :71, :76, :79). A member with a by-reference parameter is the sidecar's to leave unbound (dotnet_sidecar.rs).
+// threw, and the reply of a failed call does not carry that (the measured calls send no stream, corpus:"DnExc Raiser"/Raise,
+// corpus:"DnExc Raiser"/Raise). A member with a by-reference parameter is the sidecar's to leave unbound (dotnet_sidecar.rs).
 #[test]
 fn a_failed_call_with_a_stream_argument_keeps_the_refusal() {
     let host = throwing("System.FormatException", "bad", "method", false);
@@ -4287,7 +4732,7 @@ fn a_failed_call_with_a_stream_argument_keeps_the_refusal() {
     }
 }
 
-// ---- GetDotNetType of an open generic (al-runner issue 7833; N4GetDotNetTypeGeneric.al) ----------------------
+// ---- GetDotNetType of an open generic (al-runner issue 7833; corpus:"N4 GetDotNetType Generic") ----------------------
 
 /// A host that answers `System.Type.GetType(name)` with a type object and records the names asked.
 fn type_host(asked: Arc<Mutex<Vec<String>>>) -> Fake {
@@ -4346,7 +4791,7 @@ fn get_dotnet_type_of_the_measured_open_generics_is_their_definition() {
 }
 
 // The pin makes the dictionary with the parameterless constructor in the variable it reads, and adds nothing
-// (N4GetDotNetTypeGeneric.al:100-108). A dictionary copied from another variable, one made with a capacity and one that holds
+// (corpus:"N4 GetDotNetType Generic"/TryAssignedDictionary). A dictionary copied from another variable, one made with a capacity and one that holds
 // entries are not measured: GetDotNetType refuses.
 #[test]
 fn get_dotnet_type_of_a_dictionary_outside_the_pin_is_refused() {
@@ -4370,7 +4815,7 @@ fn get_dotnet_type_of_a_dictionary_outside_the_pin_is_refused() {
     }
 }
 
-// ---- [WithEvents] Timer, no trigger or an Elapsed trigger (al-runner issue 7832; pinned N4WithEventsNoRaise.al) ------------
+// ---- [WithEvents] Timer, no trigger or an Elapsed trigger (al-runner issue 7832; pinned corpus:"N4 WE With Disposed") ------------
 
 /// Runs `routine` of `object` in `src` (after the shared DotNet declarations) on `host`.
 fn run_src(host: &Fake, src: &str, object: &str, routine: &str) -> Ran {
@@ -4437,8 +4882,8 @@ const TIMER_USES: &str = "procedure F(): Text var S: Text; begin S := Format(IsN
 const ELAPSED: &str = "trigger Tm::Elapsed(sender: Variant; e: DotNet ClrObject) begin N += 1; end;";
 
 // The uses the probe made run on a codeunit, a page, a table and a report, and the Elapsed trigger never runs
-// (N4WithEventsNoRaise.al:291-318, :372-385, :387-403, :405-417); on a codeunit with no trigger for the Timer they run too
-// (:320-345). The file is pinned: no assumption.
+// (corpus:"N4 WE With Disposed"/N4_WithEvents_ElapsedOnly_Helper, corpus:"N4 WE With Disposed"/N4_WithEvents_Page_OnOpenPage, corpus:"N4 WE With Disposed"/N4_WithEvents_Table_Procedure, corpus:"N4 WE With Disposed"/N4_WithEvents_Report_OnPreReport); on a codeunit with no trigger for the Timer they run too
+// (corpus:"N4 WE With Disposed"/N4_WithEvents_NoTrigger_Helper). The file is pinned: no assumption.
 #[test]
 fn a_with_events_timer_with_an_elapsed_trigger_runs_its_measured_uses() {
     let src = format!("codeunit 50100 W {{ var [WithEvents] Tm: DotNet Timer; N: Integer; {TIMER_USES} }}");
@@ -4466,7 +4911,7 @@ fn a_with_events_timer_with_an_elapsed_trigger_runs_its_measured_uses() {
 
 // The report of the probe runs: ProcessingOnly, no request page, OnPreReport assigns the Timer, OnAfterGetRecord of a one-row
 // data item reads it; Run completes, GetShown of the variable after Run is empty and the Elapsed trigger never runs
-// (N4WithEventsNoRaise.al:113-152, :405-415; the probe's data item is the Integer table, outside this test's workspace).
+// (corpus:report:"N4 WE Report"/OnPreReport, corpus:report:"N4 WE Report"/GetShown, corpus:report:"N4 WE Report"/Timer, corpus:"N4 WE With Disposed"/N4_WithEvents_Report_OnPreReport; the probe's data item is the Integer table, outside this test's workspace).
 #[test]
 fn a_report_with_a_with_events_timer_runs_as_the_probe_runs_it() {
     let src = format!(
@@ -4639,25 +5084,210 @@ fn an_azure_ml_with_events_variable_runs_flagged_in_the_shape_of_codeunit_2001()
 /// write) that writes no argument back.
 #[test]
 fn the_members_that_only_answer_are_registered_calls() {
-    use al_vm::dotnet::server_classes::{ANSWERS_ONLY, answers_only, holds_answering_class};
+    use al_vm::dotnet::server_classes::{ANSWERS_ONLY, answers_only};
     let reg = Registry::builtin();
     for (clr, member) in ANSWERS_ONLY {
+        // The UserInfo members are served only on the null UserInfo, where they raise (`not_created.rs`; the
+        // null-UserInfo tests here run them): the class is not registered.
+        if *clr == al_builtins::dotnet_sigs::USER_INFO {
+            continue;
+        }
         let t = reg.get(clr).unwrap_or_else(|| panic!("{clr} is not registered"));
+        // A constructor is listed by the class's short name (`constructor_answers_only`).
+        let kind = if clr.rsplit('.').next() == Some(*member) {
+            MemberKind::Construct
+        } else {
+            MemberKind::Call
+        };
         let m = t
-            .member(member, MemberKind::Call)
-            .unwrap_or_else(|| panic!("{clr}.{member} is not a call"));
-        assert_eq!(m.kind, MemberKind::Call, "{clr}.{member}");
+            .member(member, kind)
+            .unwrap_or_else(|| panic!("{clr}.{member} is not a {kind:?}"));
+        assert_eq!(m.kind, kind, "{clr}.{member}");
         assert!(m.call_ref.is_none(), "{clr}.{member} writes an argument back");
         assert!(
             answers_only(&clr.to_lowercase(), &member.to_uppercase()),
             "{clr}.{member}"
         );
-        assert!(holds_answering_class(clr), "{clr}");
     }
     let helper = al_builtins::dotnet_sigs::TENANT_SETTINGS_HELPER;
     assert!(!answers_only(helper, "IsProduction"));
     assert!(!answers_only(helper, "SetTestTenantEnvironmentType"));
-    assert!(!holds_answering_class("System.Text.StringBuilder"));
+}
+
+/// The wire values of the arguments of the first request of `member`.
+fn args_of(host: &Fake, member: &str) -> Vec<DotNetValue> {
+    host.calls()
+        .iter()
+        .find_map(|c| match c {
+            Req::Invoke(_, m, a) if m == member => Some(a.iter().map(|a| a.value.clone()).collect()),
+            _ => None,
+        })
+        .unwrap_or_default()
+}
+
+/// Issue 8587: `GetUtcOffset` gets an AL DateTime parameter as a UTC moment (kind Utc on the wire), on a Windows host and, for the
+/// session clock's year, off Windows (assumption `zone-datetime-utc-instant`).
+#[test]
+fn an_al_datetime_parameter_reaches_a_zone_as_a_utc_moment() {
+    let at = "CreateDateTime(DMY2Date(1, 6, 2024), 120000T)";
+    for windows in [true, false] {
+        let host = linux_zone_host();
+        let r = run_extra(
+            zone_cfg(&host, windows),
+            "",
+            &format!("exit(Off({at}));"),
+            ": Text",
+            OFFSET_OF_PARAM,
+            |_| {},
+        );
+        assert!(r.result.is_ok(), "{windows}: {:?}", r.result);
+        assert!(
+            matches!(args_of(&host, "GetUtcOffset").as_slice(), [DotNetValue::DateTimeUtc(_)]),
+            "{windows}: {:?}",
+            host.calls()
+        );
+    }
+}
+
+/// Issue 8587, the shapes the assumption does not cover, on a Windows host where the policy lets every member through: a
+/// DateTime a DotNet variable holds, a Date, and another member that reads a DateTime's kind are refused before the host.
+#[test]
+fn a_zone_refuses_a_datetime_of_unmeasured_kind_on_windows() {
+    let at = "CreateDateTime(DMY2Date(1, 6, 2024), 120000T)";
+    for (member, vars, body) in [
+        (
+            "GetUtcOffset",
+            "Z: DotNet TimeZoneInfo; D: Duration; Dn: DotNet ClrDateTime;",
+            format!("Dn := {at}; D := Z.GetUtcOffset(Dn); exit(Format(D));"),
+        ),
+        (
+            "GetUtcOffset",
+            ZONE_VARS,
+            "D := Z.GetUtcOffset(DMY2Date(1, 6, 2024)); exit(Format(D));".to_string(),
+        ),
+        // Only BC on Linux measured it (corpus pull request 1582); no Windows run yet.
+        (
+            "IsDaylightSavingTime",
+            ZONE_VARS,
+            format!("exit(Format(Z.IsDaylightSavingTime({at})));"),
+        ),
+        (
+            "IsAmbiguousTime",
+            ZONE_VARS,
+            format!("exit(Format(Z.IsAmbiguousTime({at})));"),
+        ),
+        (
+            "ConvertTimeFromUtc",
+            ZONE_VARS,
+            format!("exit(Format(Z.ConvertTimeFromUtc({at}, Z)));"),
+        ),
+        (
+            "GetUtcOffset",
+            ZONE_VARS,
+            format!("D := Z.GetUtcOffset(RoundDateTime({at}, 1000)); exit(Format(D));"),
+        ),
+        // The probe measured a parameter only: every other origin of an AL DateTime is refused.
+        (
+            "GetUtcOffset",
+            ZONE_VARS,
+            format!("D := Z.GetUtcOffset({at}); exit(Format(D));"),
+        ),
+        (
+            "GetUtcOffset",
+            "Z: DotNet TimeZoneInfo; D: Duration; At: DateTime;",
+            format!("At := {at}; D := Z.GetUtcOffset(At); exit(Format(D));"),
+        ),
+        (
+            "GetUtcOffset",
+            ZONE_VARS,
+            "D := Z.GetUtcOffset(CurrentDateTime); exit(Format(D));".to_string(),
+        ),
+    ] {
+        let host = linux_zone_host();
+        let r = run_with(zone_cfg(&host, true), vars, &format!("{HAWAII} {body}"), ": Text");
+        let why = unsupported(&r);
+        assert!(
+            why.contains(&format!("System.TimeZoneInfo.{member}")) && why.contains("not measured"),
+            "{body}: {why}"
+        );
+        assert!(!reached(&host, member), "{body}: {:?}", host.calls());
+    }
+}
+
+/// Issue 9052: BC gives a DotNet DateTime assigned from an AL DateTime the kind Utc (corpus pull request 1582,
+/// `kind_2023-01-15T12:00:00Z`); the runner does not track the kind, so the members that read it are refused before the host.
+#[test]
+fn a_dotnet_datetime_refuses_the_members_that_read_its_kind() {
+    let at = "CreateDateTime(DMY2Date(1, 6, 2024), 120000T)";
+    let vars = "Dn: DotNet ClrDateTime; T: Text;";
+    for (member, body) in [
+        ("Kind", "T := Format(Dn.Kind);"),
+        ("ToString", "T := Dn.ToString('o');"),
+        ("ToString", "T := Dn.ToString('O');"),
+        ("ToString", "T := Dn.ToString('yyyy-MM-ddTHH:mm:ssK');"),
+        ("ToString", "T := Dn.ToString('HH:mm zzz');"),
+        ("ToBinary", "T := Format(Dn.ToBinary());"),
+        // Before 1601 .NET raises (not measured): main's refusal is kept (`datetime_utc_zone_member`).
+        (
+            "ToFileTime",
+            "Dn := CreateDateTime(DMY2Date(1, 1, 1600), 0T); T := Format(Dn.ToFileTime());",
+        ),
+        // The result of ToUniversalTime is served, its kind is not kept.
+        ("Kind", "Dn := Dn.ToUniversalTime(); T := Format(Dn.Kind);"),
+    ] {
+        let host = linux_zone_host();
+        let r = run_with(
+            zone_cfg(&host, true),
+            vars,
+            &format!("Dn := {at}; {body} exit(T);"),
+            ": Text",
+        );
+        let why = unsupported(&r);
+        assert!(
+            why.contains(&format!("System.DateTime.{member}")) && why.contains("kind"),
+            "{body}: {why}"
+        );
+        assert!(!reached(&host, member), "{body}: {:?}", host.calls());
+    }
+}
+
+/// Issues 9052 and 9092: `ToUniversalTime()`, `ToLocalTime()` and `ToFileTime()` give the same answer for every kind while the
+/// service tier's zone is UTC (corpus pull request 1653, DotNetDateTimeKind.al: Origin_AlParam :367 touniversal, tolocal
+/// `al=2023-01-15T12:00:00Z`, tofiletime `133182576000000000`); the runner answers them with no host call, flagged.
+#[test]
+fn a_dotnet_datetime_answers_the_utc_zone_conversions_without_the_host() {
+    use al_builtins::assumptions::{Assumption, take_hits};
+    let at = "CreateDateTime(DMY2Date(15, 1, 2023), 120000T)";
+    let vars = "Dn: DotNet ClrDateTime; Al: DateTime; T: Text;";
+    for (member, body, want) in [
+        (
+            "ToUniversalTime",
+            "Dn := Dn.ToUniversalTime(); Al := Dn; T := Format(Al, 0, 9);",
+            "2023-01-15T12:00:00Z",
+        ),
+        (
+            "ToLocalTime",
+            "Al := Dn.ToLocalTime(); T := Format(Al, 0, 9);",
+            "2023-01-15T12:00:00Z",
+        ),
+        ("ToFileTime", "T := Format(Dn.ToFileTime());", "133182576000000000"),
+    ] {
+        let host = linux_zone_host();
+        take_hits();
+        let r = run_with(
+            zone_cfg(&host, true),
+            vars,
+            &format!("Dn := {at}; {body} exit(T);"),
+            ": Text",
+        );
+        assert_eq!(text(r), want, "{body}");
+        assert_eq!(
+            take_hits(),
+            vec![Assumption::DotnetDatetimeUtcZoneConversions],
+            "{body}"
+        );
+        assert!(!reached(&host, member), "{body}: {:?}", host.calls());
+    }
 }
 
 /// Every member of `server_classes::CONSTANT_ANSWERS` is a registered call (al-runner issue 8954), apart from
@@ -4668,10 +5298,16 @@ fn the_constant_answers_are_registered_calls() {
     let reg = Registry::builtin();
     for (clr, member) in CONSTANT_ANSWERS {
         let t = reg.get(clr).unwrap_or_else(|| panic!("{clr} is not registered"));
+        // A constructor is listed by the class's short name (`constructor_answers_only`).
+        let kind = if clr.rsplit('.').next() == Some(*member) {
+            MemberKind::Construct
+        } else {
+            MemberKind::Call
+        };
         let m = t
-            .member(member, MemberKind::Call)
-            .unwrap_or_else(|| panic!("{clr}.{member} is not a call"));
-        assert_eq!(m.kind, MemberKind::Call, "{clr}.{member}");
+            .member(member, kind)
+            .unwrap_or_else(|| panic!("{clr}.{member} is not a {kind:?}"));
+        assert_eq!(m.kind, kind, "{clr}.{member}");
         assert_eq!(
             m.call_ref.is_some(),
             *member == "TryGetStringTenantSetting",
@@ -4686,4 +5322,221 @@ fn the_constant_answers_are_registered_calls() {
     assert!(ANSWERS_ONLY.iter().all(|(c, m)| keeps_nothing(c, m)));
     let helper = al_builtins::dotnet_sigs::TENANT_SETTINGS_HELPER;
     assert!(!keeps_nothing(helper, "SetTestTenantEnvironmentType"));
+}
+
+// ---- A null DotNet passed where its declared type is a .NET value type (al-runner issue 8268; assumption
+// dotnet-null-value-type-argument, corpus pull request 1623, dotnet-null-valuetype/N8268DotNetNullValueType.al) ----
+
+/// [TryFunction] helpers that take the null as a by-value parameter, the place the probe measured most cells in
+/// (N8268DotNetNullValueType.al:337-407).
+const TRY_HELPERS: &str = "[TryFunction] local procedure TryToInt32(Bo: DotNet ClrBoolean) var Cv: DotNet Convert; T: Text; begin T := Format(Cv.ToInt32(Bo)); end; \
+    [TryFunction] local procedure TrySbRemove(I: DotNet ClrInt32) var Sb: DotNet StringBuilder; begin Sb := Sb.StringBuilder('abcdef'); Sb.Remove(I, 2); end; \
+    [TryFunction] local procedure TrySbCtor(I: DotNet ClrInt32) var Sb: DotNet StringBuilder; begin Sb := Sb.StringBuilder(I, 5); end; \
+    [TryFunction] local procedure TryLocal() var B: DotNet ClrByte; Cv: DotNet Convert; T: Text; begin T := Cv.ToString(B, 2); end; \
+    local procedure Plain(B: DotNet ClrByte) var Cv: DotNet Convert; T: Text; begin T := Cv.ToString(B, 2); end;";
+
+/// The wire values of the arguments of the first request the host got for `member`.
+fn sent_args(host: &Fake, member: &str) -> Vec<DotNetValue> {
+    host.log()
+        .into_iter()
+        .find_map(|r| match r {
+            Req::Invoke(_, m, a) if m == member => Some(a.into_iter().map(|a| a.value).collect()),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("no {member} request"))
+}
+
+// N8268DotNetNullValueType.al:167 (Convert.ToString(null Byte, 2) = '0', a local of the test), :211 (Convert.ToInt32(null
+// Boolean) = 0) and :275 (StringBuilder.Remove(null Int32, 2)), both through a by-value parameter of a [TryFunction]
+// (:346, :389): the null goes to .NET as the default value of its declared type.
+#[test]
+fn a_null_value_type_argument_of_a_measured_method_goes_to_dotnet_as_its_default() {
+    let host = Fake::new(|r| match r {
+        Req::Invoke(_, m, _) if m == "ToString" => reply(DotNetValue::Str("0".into())),
+        Req::Invoke(_, m, _) if m == "ToInt32" => reply(DotNetValue::Int32(0)),
+        Req::Construct(t, _) if t == "System.Text.StringBuilder" => reply(handle(7, "System.Text.StringBuilder")),
+        Req::Invoke(_, m, _) if m == "Remove" => reply(handle(7, "System.Text.StringBuilder")),
+        _ => reply(DotNetValue::Null),
+    });
+    let vars = "B: DotNet ClrByte; Bo: DotNet ClrBoolean; I: DotNet ClrInt32; Cv: DotNet Convert; Sb: DotNet StringBuilder; T: Text;";
+    let body = "T := Cv.ToString(B, 2); if not TryToInt32(Bo) then Error('x'); if not TrySbRemove(I) then Error('y');";
+    for bc in ["27.5", "28.5", "29.0"] {
+        let r = run_as_test_extra(bc, &host, vars, body, TRY_HELPERS);
+        assert!(r.result.is_ok(), "{bc}: {:?}", r.result);
+    }
+    assert_eq!(
+        sent_args(&host, "ToString"),
+        vec![DotNetValue::Byte(0), DotNetValue::Int32(2)]
+    );
+    assert_eq!(sent_args(&host, "ToInt32"), vec![DotNetValue::Bool(false)]);
+    assert_eq!(
+        sent_args(&host, "Remove"),
+        vec![DotNetValue::Int32(0), DotNetValue::Int32(2)]
+    );
+}
+
+// N8268DotNetNullValueType.al:48-57 (DateTimeOffset(D, null TimeSpan), a local of the test) and :293 (StringBuilder(null
+// Int32, 5) through a by-value parameter of a [TryFunction], :400): a constructor raises DotNetCreate:NullReference naming
+// the assembly BC 27 or BC 28 and later reports; .NET is not called.
+#[test]
+fn a_null_value_type_argument_of_a_measured_constructor_raises_dotnet_create() {
+    let host = Fake::new(|r| match r {
+        Req::Invoke(_, m, _) if m == "UtcNow" => reply(DotNetValue::DateTime(638_000_000_000_000_000)),
+        other => panic!("unexpected request {other:?}"),
+    });
+    let vars = "D: DotNet ClrDateTime; Ts: DotNet ClrTimeSpan; Dto: DotNet ClrDateTimeOffset; I: DotNet ClrInt32; Sb: DotNet StringBuilder;";
+    let cases = [
+        (
+            "D := D.UtcNow(); Dto := Dto.DateTimeOffset(D, Ts);",
+            "System.DateTimeOffset",
+        ),
+        ("TrySbCtor(I);", "System.Text.StringBuilder"),
+    ];
+    for (body, ty) in cases {
+        for (bc, assembly) in [
+            (
+                "27.5",
+                "System.Runtime, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a",
+            ),
+            (
+                "28.5",
+                "mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089",
+            ),
+            (
+                "29.0",
+                "mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089",
+            ),
+        ] {
+            match run_as_test_extra(bc, &host, vars, body, TRY_HELPERS).result {
+                Err(Signal::Error(e)) => {
+                    assert_eq!(e.code, "DotNetCreate:NullReference", "{bc} {ty}");
+                    assert_eq!(
+                        e.message,
+                        format!(
+                            "Cannot create an instance of the following .NET Framework object: assembly {assembly}, type {ty}."
+                        ),
+                        "{bc}"
+                    );
+                }
+                other => panic!("{bc} {ty}: {other:?}"),
+            }
+        }
+    }
+}
+
+// Shapes the probe did not measure refuse: a null Int64, a null Int32 into Convert.ToString with a Text second argument, a
+// null Int32 to a property setter, a measured method or constructor on a BC major the probe did not run, a measured call
+// whose null comes through a var parameter, and a measured call with its null in the other place: a local where the probe
+// passed a [TryFunction] parameter, a parameter of a plain procedure, a local of a [TryFunction] or a local of a procedure that
+// is no [Test] method where it used a local of the test (N8268DotNetNullValueType.al:167 against :337-407).
+#[test]
+fn a_null_value_type_argument_outside_the_measured_calls_is_refused() {
+    // The replies of the measured calls, so that only the null argument can refuse.
+    let host = Fake::new(|r| match r {
+        Req::Invoke(_, m, _) if m == "ToString" => reply(DotNetValue::Str("0".into())),
+        Req::Invoke(_, m, _) if m == "ToInt32" => reply(DotNetValue::Int32(0)),
+        Req::Construct(t, _) if t == "System.Text.StringBuilder" => reply(handle(7, "System.Text.StringBuilder")),
+        Req::Invoke(_, m, _) if m == "Remove" => reply(handle(7, "System.Text.StringBuilder")),
+        _ => reply(DotNetValue::Null),
+    });
+    let vars = "L: DotNet ClrInt64; I: DotNet ClrInt32; B: DotNet ClrByte; Bo: DotNet ClrBoolean; Cv: DotNet Convert; Sb: DotNet StringBuilder; T: Text;";
+    let extra = format!(
+        "{TRY_HELPERS} procedure G(var N: DotNet ClrInt32) var Cv: DotNet Convert; T: Text; begin T := Cv.ToString(N, 2); end;"
+    );
+    let refused = [
+        ("29.0", "T := Cv.ToString(L, 2);"),
+        ("29.0", "T := Cv.ToString(I, 'x');"),
+        ("29.0", "Sb := Sb.StringBuilder(); Sb.Capacity := I;"),
+        ("26.5", "Sb := Sb.StringBuilder(I, 5);"),
+        ("26.5", "T := Cv.ToString(B, 2);"),
+        ("30.0", "T := Cv.ToString(B, 2);"),
+        ("26.5", "TrySbCtor(I);"),
+        ("30.0", "TrySbCtor(I);"),
+        ("29.0", "G(I);"),
+        ("29.0", "T := Format(Cv.ToInt32(Bo));"),
+        ("29.0", "Sb := Sb.StringBuilder('abcdef'); Sb.Remove(I, 2);"),
+        ("29.0", "Sb := Sb.StringBuilder(I, 5);"),
+        ("29.0", "Plain(B);"),
+        ("29.0", "TryLocal();"),
+    ]
+    .map(|(bc, body)| (bc, body, run_as_test_extra(bc, &host, vars, body, &extra).result));
+    // The measured Convert.ToString(null Byte, 2) with its null in a local of a procedure that is no [Test] method.
+    let helper_local = (
+        "29.0",
+        "helper local",
+        run_as_extra("29.0", &host, vars, "T := Cv.ToString(B, 2);", "", "").result,
+    );
+    let served: Vec<String> = refused
+        .into_iter()
+        .chain([helper_local])
+        .filter(|(_, _, r)| !matches!(r, Err(Signal::Unsupported(why)) if why.contains(": a null ")))
+        .map(|(bc, body, r)| format!("{bc} {body}: {r:?}"))
+        .collect();
+    assert!(served.is_empty(), "{served:#?}");
+}
+
+// ---- ImageHandler (al-vm dotnet/image_handler.rs; probes of corpus PR 1848 and 1978, assumption image-handler-measured-images) ----
+
+/// The answer of `F` after the handler was made from a stream holding `put` (statements that write the Blob).
+fn image_handler(put: &str, after: &str) -> Ran {
+    let vars = "Holder: Record \"ALT Blob\" temporary; Ins: InStream; Out: OutStream; H: DotNet ImageHandler; B: Byte; Skip: Text[2];";
+    let body = format!(
+        "Holder.Data.CreateOutStream(Out); {put} Holder.Data.CreateInStream(Ins); {after} H := H.ImageHandler(Ins); H.ResizeImage(0, 0, 200);"
+    );
+    run_extra(cfg(&no_host()), vars, &body, "", "", |_| {})
+}
+
+const TIFF_SIGNATURE: &str = "B := 73; Out.Write(B); Out.Write(B); B := 42; Out.Write(B); B := 0; Out.Write(B);";
+
+#[test]
+fn image_handler_refuses_what_a_linux_host_measured_and_windows_did_not_confirm() {
+    for (what, put) in [
+        ("TIFF", TIFF_SIGNATURE),
+        (
+            "ICO",
+            "B := 0; Out.Write(B); Out.Write(B); B := 1; Out.Write(B); B := 0; Out.Write(B);",
+        ),
+    ] {
+        let why = unsupported(&image_handler(put, ""));
+        assert!(why.contains("Windows nightly check open"), "{what}: {why}");
+    }
+}
+
+#[test]
+fn image_handler_refuses_a_header_the_probes_do_not_measure() {
+    let why = unsupported(&image_handler(
+        "B := 1; Out.Write(B); B := 2; Out.Write(B); B := 3; Out.Write(B);",
+        "",
+    ));
+    assert!(why.contains("an image header the probes do not measure"), "{why}");
+}
+
+#[test]
+fn image_handler_refuses_a_successful_resize_and_a_side_with_the_quality_out_of_range() {
+    // Plain text is 1 x 1 for the handler (measured), so the constructor passes and ResizeImage answers.
+    let why = unsupported(&image_handler("Out.WriteText('abc');", ""));
+    assert!(why.contains("both out of range"), "{why}");
+    let vars = "Holder: Record \"ALT Blob\" temporary; Ins: InStream; Out: OutStream; H: DotNet ImageHandler;";
+    let body = "Holder.Data.CreateOutStream(Out); Out.WriteText('abc'); Holder.Data.CreateInStream(Ins); H := H.ImageHandler(Ins); H.ResizeImage(1, 1, 90);";
+    let why = unsupported(&run_extra(cfg(&no_host()), vars, body, "", "", |_| {}));
+    assert!(why.contains("the bytes of a resized image are not measured"), "{why}");
+}
+
+#[test]
+fn image_handler_reads_the_whole_stream_from_any_position_and_leaves_it_there() {
+    let vars =
+        "Holder: Record \"ALT Blob\" temporary; Ins: InStream; Out: OutStream; H: DotNet ImageHandler; Skip: Text[2];";
+    let body = "Holder.Data.CreateOutStream(Out); Out.WriteText('abc'); Holder.Data.CreateInStream(Ins); Ins.Read(Skip, 2); H := H.ImageHandler(Ins); exit(Format(H.Width) + 'x' + Format(H.Height) + ' ' + Format(Ins.Position));";
+    let r = run_extra(cfg(&no_host()), vars, body, ": Text", "", |_| {});
+    assert_eq!(text(r), "1x1 3");
+}
+
+#[test]
+fn image_handler_of_a_stream_never_created_raises_not_initialized() {
+    let vars = "Ins: InStream; H: DotNet ImageHandler;";
+    let r = run_extra(cfg(&no_host()), vars, "H := H.ImageHandler(Ins);", "", "", |_| {});
+    match r.result {
+        Err(Signal::Error(e)) => assert_eq!(e.code, "NotInitialized"),
+        other => panic!("{other:?}"),
+    }
 }

@@ -1,7 +1,7 @@
 //! The `NavUserAccountHelper` members the User Card reads (`al-vm/src/user_password.rs` `user_password_is_set`,
 //! `al-vm/src/user_account_keys.rs`), against fixture tables with the platform's ids and field names. The measured answers
 //! are pinned by corpus PR 1330 (al-language-onprem session-system/database-and-blob-operations/
-//! SetUserPasswordStatement.al:284, :323); these tests hold the refusals of the states the probe did not measure.
+//! corpus:"LT SUP SetUserPassword Stmt"/SetUserPasswordStmt_IsUserPasswordSet, corpus:"LT SUP SetUserPassword Stmt"/SetUserPasswordStmt_UserCardIdentityFacts); these tests hold the refusals of the states the probe did not measure.
 
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
@@ -78,7 +78,7 @@ fn unsupported(r: Result<Value, Signal>) -> String {
     }
 }
 
-/// The measured answers for a user row AL inserted (SetUserPasswordStatement.al:284, :323).
+/// The measured answers for a user row AL inserted (corpus:"LT SUP SetUserPassword Stmt"/SetUserPasswordStmt_IsUserPasswordSet, corpus:"LT SUP SetUserPassword Stmt"/SetUserPasswordStmt_UserCardIdentityFacts).
 #[test]
 fn a_new_user_has_no_password_and_blank_keys() {
     let r = run("NewUser(U); \
@@ -90,7 +90,7 @@ fn a_new_user_has_no_password_and_blank_keys() {
     assert_eq!(text(r), "No Yes[] Yes[] Yes[][] 0");
 }
 
-/// IsPasswordSet for an unknown user raises the NothingInsideFilter error of User Property (SetUserPasswordStatement.al:284).
+/// IsPasswordSet for an unknown user raises the NothingInsideFilter error of User Property (corpus:"LT SUP SetUserPassword Stmt"/SetUserPasswordStmt_IsUserPasswordSet).
 #[test]
 fn is_password_set_for_an_unknown_user_raises_nothing_inside_filter() {
     match run("Evaluate(Unknown, '{7E57C0DE-0000-4000-8000-00000000A0A2}'); exit(Format(H.IsPasswordSet(Unknown)));") {

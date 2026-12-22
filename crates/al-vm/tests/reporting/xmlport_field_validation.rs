@@ -105,7 +105,7 @@ fn validation_on_another_format_is_refused() {
     );
 }
 
-// metadata/platform-tables/AgXmlPortImport.al:678 (QX_VariableText_TextElementEvaluateAndShortLines, xmlport 87567): on a
+// corpus:"LT AG XP Import"/QX_VariableText_TextElementEvaluateAndShortLines (QX_VariableText_TextElementEvaluateAndShortLines, xmlport 87567): on a
 // VariableText port with DefaultFieldsValidation = false, a field element without FieldValidate is not validated (the Iso
 // field's OnValidate never runs). The same port with the property true or left out is not pinned.
 fn text_src(port_props: &str) -> String {
@@ -159,7 +159,7 @@ fn a_variable_text_port_with_default_fields_validation_false_does_not_validate()
     }
 }
 
-// AgXmlPortImport.al:678 (xmlport 87567): a VariableText record that ends early leaves its lacking `MinOccurs = Zero` field
+// corpus:"LT AG XP Import"/QX_VariableText_TextElementEvaluateAndShortLines (xmlport 87567): a VariableText record that ends early leaves its lacking `MinOccurs = Zero` field
 // elements as initialized, and one value too many is left out. A record lacking a field element without MinOccurs = Zero, or with two values too many, is not pinned.
 fn short_src(doc: &str) -> String {
     format!(
@@ -195,12 +195,12 @@ fn a_variable_text_record_of_another_length() {
     assert_eq!(al_testkit::text(run(&short_src("A;1;02:02#"), "F")), "A:1:02:02,");
     assert_eq!(al_testkit::text(run(&short_src("A;1"), "F")), "A:1:,");
     assert_eq!(al_testkit::text(run(&short_src("A;1;x;extra#"), "F")), "A:1:x,");
-    // Several values too many are left out (xmlports/shapes-properties/Y83XpMiscTests.al:VariableText_ImportValueCount_1 `vt five
+    // Several values too many are left out (corpus:"LT Y83 Misc Tests"/VariableText_ImportValueCount_1 `vt five
     // values`, _2 `vt five values two rows`; needs the corpus bump).
     assert_eq!(al_testkit::text(run(&short_src("A;1;x;e1;e2"), "F")), "A:1:x,");
 }
 
-/// A port whose fields arrive as attributes (corpus pages/properties/06-xmlport-fvat.al:7-30, :107-152,
+/// A port whose fields arrive as attributes (corpus:xmlport:"LT P121 XP FieldValAttr", corpus:"LT P121 XP FieldValAttr Test"/P121_Import, corpus:"LT P121 XP FieldValAttr Test"/BP_Import_xRecInOnValidate,
 /// and xmlports/import/BjXmlPortDefaultValidation.al:185-405 for the field with a TableRelation).
 fn attr_src(port_props: &str, txt_props: &str, doc: &str) -> String {
     format!(
@@ -260,14 +260,14 @@ const ATTR_DOC: &str = r#"<Root><Row Id="21" Txt="t21" Qty="5"/></Root>"#;
 
 #[test]
 fn a_field_attribute_is_validated_with_field_validate_yes_and_not_with_no() {
-    // 06-xmlport-fvat.al:118-119: only Txt (FieldValidate = Yes) is validated, Qty (No) is stored as it is.
+    // corpus:"LT P121 XP FieldValAttr Test"/P121_Import: only Txt (FieldValidate = Yes) is validated, Qty (No) is stored as it is.
     let r = run(&attr_src("", "FieldValidate = Yes;", ATTR_DOC), "F");
     assert_eq!(al_testkit::text(r), "val Txt=t21 xRec=t21;21:t21:5:,");
 }
 
 #[test]
 fn a_field_attribute_without_field_validate_follows_default_fields_validation() {
-    // BjXmlPortDefaultValidation.al:625 (AttrDef under DefaultFieldsValidation = true: validated), :657 (under false:
+    // corpus:"LT BJ Xv Tests"/RG_FieldAttribute_Relation_DfvTrue_AutoSaveOn (AttrDef under DefaultFieldsValidation = true: validated), corpus:"LT BJ Xv Tests"/RG_FieldAttribute_Relation_DfvFalse_AutoSaveOn (under false:
     // stored as it is; AttrYes still validated).
     for port in ["", "DefaultFieldsValidation = true;"] {
         let r = run(&attr_src(port, "", ATTR_DOC), "F");
@@ -284,7 +284,7 @@ fn a_field_attribute_without_field_validate_follows_default_fields_validation() 
 
 #[test]
 fn a_validated_field_attribute_checks_the_table_relation() {
-    // BjXmlPortDefaultValidation.al:625, :689: R1 runs OnValidate, NOPE fails the import before any row is inserted.
+    // corpus:"LT BJ Xv Tests"/RG_FieldAttribute_Relation_DfvTrue_AutoSaveOn, corpus:"LT BJ Xv Tests"/RG_FieldAttribute_Relation_DfvTrue_AutoSaveOff: R1 runs OnValidate, NOPE fails the import before any row is inserted.
     let r = run(&attr_src("", "", r#"<Root><Row Id="1" Rel="R1"/></Root>"#), "F");
     assert_eq!(al_testkit::text(r), "val Rel=R1;1::0:R1,");
     let r = run(&attr_src("", "", r#"<Root><Row Id="1" Rel="NOPE"/></Root>"#), "F");
@@ -305,14 +305,14 @@ fn a_validated_field_attribute_checks_the_table_relation() {
 
 #[test]
 fn a_blank_field_attribute_with_a_table_relation_is_not_validated() {
-    // BjXmlPortDefaultValidation.al:625 ('AttrDef blank', 'AttrYes blank'): no OnValidate, the row is inserted.
+    // corpus:"LT BJ Xv Tests"/RG_FieldAttribute_Relation_DfvTrue_AutoSaveOn ('AttrDef blank', 'AttrYes blank'): no OnValidate, the row is inserted.
     let r = run(&attr_src("", "", r#"<Root><Row Id="1" Rel=""/></Root>"#), "F");
     assert_eq!(al_testkit::text(r), "1::0:,");
 }
 
 #[test]
 fn a_blank_validated_field_attribute_without_a_table_relation_is_refused() {
-    // Only fields with a TableRelation are pinned for a blank attribute (BjXmlPortDefaultValidation.al:625).
+    // Only fields with a TableRelation are pinned for a blank attribute (corpus:"LT BJ Xv Tests"/RG_FieldAttribute_Relation_DfvTrue_AutoSaveOn).
     let r = run(
         &attr_src("", "FieldValidate = Yes;", r#"<Root><Row Id="1" Txt=""/></Root>"#),
         "F",

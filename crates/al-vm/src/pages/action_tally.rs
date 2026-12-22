@@ -39,9 +39,9 @@ impl ActionTally {
         self.codeunit_runs += 1;
     }
 
-    /// The action did what pages/actions/ActionReportInsertsOneRowOnEmptyList.al's does and nothing else: it ran one report
-    /// with its request page (:81 `Pg.AddByReport.Invoke()`, handler :232-:237), which inserted one row into the page's table
-    /// with a statement-form `Insert()` (ActionReportInsertsRowsOnEmptyList.al:57 `Line.Insert()`), with no other write, no
+    /// The action did what corpus:"PAG OneRow Tests"'s does and nothing else: it ran one report
+    /// with its request page (corpus:"PAG OneRow Tests"/RunDelayed `Pg.AddByReport.Invoke()`, handler corpus:"PAG OneRow Tests"/OneRowHandler), which inserted one row into the page's table
+    /// with a statement-form `Insert()` (corpus:report:"PAG AddRows Report" `Line.Insert()`), with no other write, no
     /// Commit and no Codeunit.Run.
     pub(crate) fn is_one_report_insert(&self, table: usize) -> bool {
         matches!(self.writes.as_slice(), [(t, RecordOp::Insert, true)] if *t == table)
@@ -69,8 +69,11 @@ impl crate::Session {
         std::mem::replace(&mut self.pages.action_tally, outer)
     }
 
-    /// A report starts (`report_run_entered`): counts it when a tally is armed. Answers whether its request page opens.
-    pub(crate) fn note_report_start(&mut self, request_page: bool) -> bool {
+    /// A report starts (`report_run_entered`), by `Run` or `RunModal` (`run`) or not, with its request page when `window`:
+    /// counts it when a tally is armed, and tells a watch (`watched_calls.rs`). Answers whether its request page opens.
+    pub(crate) fn note_report_start(&mut self, run: bool, window: bool) -> bool {
+        self.note_report_run_start(run, window);
+        let request_page = run && window;
         if let Some(t) = self.pages.action_tally.as_mut() {
             t.report_runs.push(request_page);
         }

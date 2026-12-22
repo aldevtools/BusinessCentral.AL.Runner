@@ -126,41 +126,41 @@ mod tests {
 
     #[rustfmt::skip]
     const CASES: &[Case] = &[
-        // Format_Prec11Std0CommaComma_En (FormatCommaMore.al, GlobalLanguage 1033)
+        // Format_Prec11Std0CommaComma_En (corpus:"LT FCM Tests", GlobalLanguage 1033)
         ("<Precision,1:1><Standard Format,0><Comma,,>", 0, &[("0", "0,0"), ("0.04", "0,0"), ("-0.04", "-0,0"), ("0.05", "0,1"), ("-1.45", "-1,5"), ("6.38", "6,4"), ("999.94", "999,9"), ("999.95", "1,000,0"), ("1234.5", "1,234,5"), ("1234567.89", "1,234,567,9")]),
-        // Format_Std0CommaComma_En (FormatCommaMore.al, GlobalLanguage 1033)
+        // Format_Std0CommaComma_En (corpus:"LT FCM Tests", GlobalLanguage 1033)
         ("<Standard Format,0><Comma,,>", 0, &[("0", "0"), ("0.04", "0,04"), ("-0.04", "-0,04"), ("0.05", "0,05"), ("-1.45", "-1,45"), ("6.38", "6,38"), ("999.94", "999,94"), ("999.95", "999,95"), ("1234.5", "1,234,5"), ("1234567.89", "1,234,567,89")]),
-        // Format_Prec11Std0CommaComma_De (FormatCommaMore.al, GlobalLanguage 1031)
+        // Format_Prec11Std0CommaComma_De (corpus:"LT FCM Tests", GlobalLanguage 1031)
         ("<Precision,1:1><Standard Format,0><Comma,,>", 0, &[("0", "0,0"), ("0.04", "0,0"), ("-0.04", "-0,0"), ("0.05", "0,1"), ("-1.45", "-1,5"), ("6.38", "6,4"), ("999.94", "999,9"), ("999.95", "1,000,0"), ("1234.5", "1,234,5"), ("1234567.89", "1,234,567,9")]),
-        // Format_Std0CommaComma_De (FormatCommaMore.al, GlobalLanguage 1031)
+        // Format_Std0CommaComma_De (corpus:"LT FCM Tests", GlobalLanguage 1031)
         ("<Standard Format,0><Comma,,>", 0, &[("0", "0"), ("0.04", "0,04"), ("-0.04", "-0,04"), ("0.05", "0,05"), ("-1.45", "-1,45"), ("6.38", "6,38"), ("999.94", "999,94"), ("999.95", "999,95"), ("1234.5", "1,234,5"), ("1234567.89", "1,234,567,89")]),
-        // Format_Prec11Std0CommaDot_En (FormatCommaMore.al, GlobalLanguage 1033)
+        // Format_Prec11Std0CommaDot_En (corpus:"LT FCM Tests", GlobalLanguage 1033)
         ("<Precision,1:1><Standard Format,0><Comma,.>", 0, &[("0", "0.0"), ("0.04", "0.0"), ("-0.04", "-0.0"), ("0.05", "0.1"), ("-1.45", "-1.5"), ("6.38", "6.4"), ("999.94", "999.9"), ("999.95", "1,000.0"), ("1234.5", "1,234.5"), ("1234567.89", "1,234,567.9")]),
-        // Format_Std0CommaDot_De (FormatCommaMore.al, GlobalLanguage 1031)
+        // Format_Std0CommaDot_De (corpus:"LT FCM Tests", GlobalLanguage 1031)
         ("<Standard Format,0><Comma,.>", 0, &[("0", "0"), ("0.04", "0.04"), ("-0.04", "-0.04"), ("0.05", "0.05"), ("-1.45", "-1.45"), ("6.38", "6.38"), ("999.94", "999.94"), ("999.95", "999.95"), ("1234.5", "1,234.5"), ("1234567.89", "1,234,567.89")]),
-        // Format_Prec22Std0CommaComma_En (FormatCommaMore.al, GlobalLanguage 1033)
+        // Format_Prec22Std0CommaComma_En (corpus:"LT FCM Tests", GlobalLanguage 1033)
         ("<Precision,2:2><Standard Format,0><Comma,,>", 0, &[("0", "0,00"), ("0.04", "0,04"), ("-0.04", "-0,04"), ("0.05", "0,05"), ("-1.45", "-1,45"), ("6.38", "6,38"), ("999.94", "999,94"), ("999.95", "999,95"), ("1234.5", "1,234,50"), ("1234567.89", "1,234,567,89")]),
-        // Format_Prec02Std0CommaComma_En (FormatCommaMore.al, GlobalLanguage 1033)
+        // Format_Prec02Std0CommaComma_En (corpus:"LT FCM Tests", GlobalLanguage 1033)
         ("<Precision,0:2><Standard Format,0><Comma,,>", 0, &[("0", "0"), ("0.04", "0,04"), ("-0.04", "-0,04"), ("0.05", "0,05"), ("-1.45", "-1,45"), ("6.38", "6,38"), ("999.94", "999,94"), ("999.95", "999,95"), ("1234.5", "1,234,5"), ("1234567.89", "1,234,567,89")]),
-        // Format_Prec11Std1CommaComma_En (FormatCommaMore.al, GlobalLanguage 1033)
+        // Format_Prec11Std1CommaComma_En (corpus:"LT FCM Tests", GlobalLanguage 1033)
         ("<Precision,1:1><Standard Format,1><Comma,,>", 0, &[("0", "0,0"), ("0.04", "0,0"), ("-0.04", "-0,0"), ("0.05", "0,1"), ("-1.45", "-1,5"), ("6.38", "6,4"), ("999.94", "999,9"), ("999.95", "1000,0"), ("1234.5", "1234,5"), ("1234567.89", "1234567,9")]),
-        // Format_Prec11Std2CommaComma_En (FormatCommaMore.al, GlobalLanguage 1033)
+        // Format_Prec11Std2CommaComma_En (corpus:"LT FCM Tests", GlobalLanguage 1033)
         ("<Precision,1:1><Standard Format,2><Comma,,>", 0, &[("0", "0,0"), ("0.04", "0,0"), ("-0.04", "-0,0"), ("0.05", "0,1"), ("-1.45", "-1,5"), ("6.38", "6,4"), ("999.94", "999,9"), ("999.95", "1000,0"), ("1234.5", "1234,5"), ("1234567.89", "1234567,9")]),
-        // Format_Prec11Std3CommaComma_En (FormatCommaMore.al, GlobalLanguage 1033)
+        // Format_Prec11Std3CommaComma_En (corpus:"LT FCM Tests", GlobalLanguage 1033)
         ("<Precision,1:1><Standard Format,3><Comma,,>", 0, &[("0", "0.0 "), ("0.04", "0.0 "), ("-0.04", "0.0-"), ("0.05", "0.1 "), ("-1.45", "1.5-"), ("6.38", "6.4 "), ("999.94", "999.9 "), ("999.95", "1,000.0 "), ("1234.5", "1,234.5 "), ("1234567.89", "1,234,567.9 ")]),
-        // Format_Prec11Std4CommaComma_En (FormatCommaMore.al, GlobalLanguage 1033)
+        // Format_Prec11Std4CommaComma_En (corpus:"LT FCM Tests", GlobalLanguage 1033)
         ("<Precision,1:1><Standard Format,4><Comma,,>", 0, &[("0", "0.0 "), ("0.04", "0.0 "), ("-0.04", "0.0-"), ("0.05", "0.1 "), ("-1.45", "1.5-"), ("6.38", "6.4 "), ("999.94", "999.9 "), ("999.95", "1000.0 "), ("1234.5", "1234.5 "), ("1234567.89", "1234567.9 ")]),
-        // Format_Std9CommaComma_En (FormatCommaMore.al, GlobalLanguage 1033)
+        // Format_Std9CommaComma_En (corpus:"LT FCM Tests", GlobalLanguage 1033)
         ("<Standard Format,9><Comma,,>", 0, &[("0", "0"), ("0.04", "0,04"), ("-0.04", "-0,04"), ("0.05", "0,05"), ("-1.45", "-1,45"), ("6.38", "6,38"), ("999.94", "999,94"), ("999.95", "999,95"), ("1234.5", "1234,5"), ("1234567.89", "1234567,89")]),
-        // Format_Prec11Std0CommaOther_En (FormatCommaMore.al, GlobalLanguage 1033)
+        // Format_Prec11Std0CommaOther_En (corpus:"LT FCM Tests", GlobalLanguage 1033)
         ("<Precision,1:1><Standard Format,0><Comma,;>", 0, &[("0", "0;0"), ("0.04", "0;0"), ("-0.04", "-0;0"), ("0.05", "0;1"), ("-1.45", "-1;5"), ("6.38", "6;4"), ("999.94", "999;9"), ("999.95", "1,000;0"), ("1234.5", "1,234;5"), ("1234567.89", "1,234,567;9")]),
-        // Format_Prec11Std0CommaOther_En (FormatCommaMore.al, GlobalLanguage 1033)
+        // Format_Prec11Std0CommaOther_En (corpus:"LT FCM Tests", GlobalLanguage 1033)
         ("<Precision,1:1><Standard Format,0><Comma>", 0, &[("0", "error"), ("0.04", "error"), ("-0.04", "error"), ("0.05", "error"), ("-1.45", "error"), ("6.38", "error"), ("999.94", "error"), ("999.95", "error"), ("1234.5", "error"), ("1234567.89", "error")]),
-        // Format_CommaFirstPrec11Std0_En (FormatCommaMore.al, GlobalLanguage 1033)
+        // Format_CommaFirstPrec11Std0_En (corpus:"LT FCM Tests", GlobalLanguage 1033)
         ("<Comma,,><Precision,1:1><Standard Format,0>", 0, &[("0", "0.0"), ("0.04", "0.0"), ("-0.04", "-0.0"), ("0.05", "0.1"), ("-1.45", "-1.5"), ("6.38", "6.4"), ("999.94", "999.9"), ("999.95", "1,000.0"), ("1234.5", "1,234.5"), ("1234567.89", "1,234,567.9")]),
-        // Format_CommaFirstPrec11Std0_En (FormatCommaMore.al, GlobalLanguage 1033)
+        // Format_CommaFirstPrec11Std0_En (corpus:"LT FCM Tests", GlobalLanguage 1033)
         ("<Precision,1:1><Comma,,><Standard Format,0>", 0, &[("0", "0.0"), ("0.04", "0.0"), ("-0.04", "-0.0"), ("0.05", "0.1"), ("-1.45", "-1.5"), ("6.38", "6.4"), ("999.94", "999.9"), ("999.95", "1,000.0"), ("1234.5", "1,234.5"), ("1234567.89", "1,234,567.9")]),
-        // Format_Prec11Std0CommaComma_Length12_En (FormatCommaMore.al, GlobalLanguage 1033)
+        // Format_Prec11Std0CommaComma_Length12_En (corpus:"LT FCM Tests", GlobalLanguage 1033)
         ("<Precision,1:1><Standard Format,0><Comma,,>", 12, &[("0", "         0,0"), ("0.04", "         0,0"), ("-0.04", "        -0,0"), ("0.05", "         0,1"), ("-1.45", "        -1,5"), ("6.38", "         6,4"), ("999.94", "       999,9"), ("999.95", "     1,000,0"), ("1234.5", "     1,234,5"), ("1234567.89", " 1,234,567,9")]),
     ];
 

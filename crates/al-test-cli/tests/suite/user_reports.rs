@@ -65,7 +65,7 @@ pub(crate) fn all_pass(results: Vec<(String, Outcome)>) {
 /// Issue 250: the enum field that a table extension of another app adds,
 /// read from a TEMPORARY record after Insert and Get, is an enum value in a Variant, also before any value is
 /// assigned (that default read as no type at all before PR 260), so `IsOption` is true (the
-/// type test Library Assert's AreEqual makes) and it equals the enum constant. Pins: types/TestVariantExtended.al:261
+/// type test Library Assert's AreEqual makes) and it equals the enum constant. Pins: corpus:"Test Variant Extended"/Variant_IsOption_ReturnsTrue_WhenAssignedEnum
 /// (an enum in a Variant reports IsOption).
 #[test]
 fn issue_250_enum_field_of_extension_on_temporary_record_is_an_option() {
@@ -90,7 +90,7 @@ codeunit 69502 T { Subtype = Test;
 }
 
 /// Issue 255: `Info.SystemId(Value)` in method form sets the SystemId and `Info.SystemId()` reads it back.
-/// Pin: errors/errorinfo/EnTErrorInfoProps.al:106-115 and :259-262 (a SystemId round-trips).
+/// Pin: corpus:"LT EnT ErrorInfo Props"/Create_FullOverload, corpus:"LT EnT ErrorInfo Props"/Properties_RecordId_SystemId (a SystemId round-trips).
 #[test]
 fn issue_255_error_info_system_id_method_form_round_trips() {
     let main = "
@@ -106,7 +106,7 @@ codeunit 69511 T { Subtype = Test;
 }
 
 /// Issue 292: a procedure of a Page variable that never ran calls `CurrPage.Update(false)`; the call does nothing and the
-/// procedure goes on. Pin: pages/currpage/ClosedPageVariableCurrPageUpdate.al:83-99 (Update_NeverRun).
+/// procedure goes on. Pin: corpus:"LT Closed Update Tests"/Update_NeverRun (Update_NeverRun).
 #[test]
 fn issue_292_currpage_update_false_on_a_page_variable_that_never_ran_returns() {
     let main = "
@@ -121,8 +121,8 @@ codeunit 69521 T { Subtype = Test;
     all_pass(run_with_deps(&[], main));
 }
 
-/// Issues 293 and 5580: `SessionInformation.SqlStatementsExecuted()` answers whether it is negative (no: session-system/TestMiscTypes.al:96-114,
-/// session-system/session/SqlCounters.al:74-84); an exact count is not pinned and refuses the test.
+/// Issues 293 and 5580: `SessionInformation.SqlStatementsExecuted()` answers whether it is negative (no: corpus:"Test Misc Types"/SessionInformation_SqlStatementsExecuted_NonNegative, corpus:"Test Misc Types"/SessionInformation_SqlRowsRead_NonNegative,
+/// corpus:"LT BL Sql Counters"/Counters_NotNegative); an exact count is not pinned and refuses the test.
 #[test]
 fn issue_293_sql_statements_executed_answers_only_the_pinned_comparisons() {
     let main = "
@@ -141,7 +141,7 @@ codeunit 69522 T { Subtype = Test;
 }
 
 /// al-runner issue 5761: the reporter's statement budget, 10 inserts and a Count right after a Commit, within (0, 100].
-/// Pin: session-system/session/SqlCounters.al:282-305 (RO_Counters_StatementBudget_Repro, 3 statements); 11 inserts
+/// Pin: corpus:"LT BL Sql Counters"/RoSeries, corpus:"LT BL Sql Counters"/RO_Counters_StatementBudget_Repro (RO_Counters_StatementBudget_Repro, 3 statements); 11 inserts
 /// are not measured and refuse.
 #[test]
 fn issue_5761_statement_budget_of_inserts_and_count() {
@@ -172,7 +172,7 @@ codeunit 50125 T {{ Subtype = Test; TestPermissions = Disabled;
 }
 
 /// Issue 297: a page extension adds to the `Creation` action area of a page that declares no actions, and a TestPage of
-/// the page opens and closes. Pin: pages/W1ActionAreas.al:44-115 and :137-157 (ExtensionActions_InImplicitAreas_Run: the
+/// the page opens and closes. Pin: corpus:pageextension:"W1 No Actions Ext", corpus:"W1 Area Tests"/ExtensionActions_InImplicitAreas_Run (ExtensionActions_InImplicitAreas_Run: the
 /// extension adds to Navigation, Creation, Reporting, Processing and Prompting of a page with no actions).
 #[test]
 fn issue_297_extension_adds_to_the_implicit_creation_area() {
@@ -190,7 +190,7 @@ codeunit 69525 T { Subtype = Test;
 }
 
 /// Found next to issue 292: `CurrPage.Close()` in a procedure of a Page variable that never ran does nothing either.
-/// Pin: pages/currpage/ClosedPageVariableCurrPageClose.al:83-99 (Close_NeverRun).
+/// Pin: corpus:"LT Closed Close Tests"/Close_NeverRun (Close_NeverRun).
 #[test]
 fn issue_292_currpage_close_on_a_page_variable_that_never_ran_returns() {
     let main = "
@@ -225,7 +225,7 @@ codeunit 50301 T { Subtype = Test; [Test] procedure Compiles() begin end; }";
 /// base page's code the base page's protected one; a call from outside on a page variable runs the base page's public
 /// procedure, as the extension's local one is not visible there. alc binds the calls that way (a probe with alc: the extension's
 /// local `F(): Text` next to the base's protected `F(): Integer` makes `I := F()` in the extension a Text-to-Integer
-/// error); corpus pages/extensions/ExtLocalSameNameTests.al:48-72 pins it on real BC.
+/// error); corpus:"LT TI Same Name Tests"/TI_PageExt_LocalSameName_OpenPage, corpus:"LT TI Same Name Tests"/TI_PageExt_LocalSameName_BaseOwnCalls pins it on real BC.
 #[test]
 fn issue_6043_a_bare_call_runs_the_procedure_of_the_calling_object() {
     let base = "table 50200 \"Repro Rec\" { fields { field(1; \"No.\"; Code[10]) { } } keys { key(PK; \"No.\") { Clustered = true; } } }
@@ -309,7 +309,7 @@ report 50203 \"Repro Rep\" {{ ProcessingOnly = true; dataset {{ dataitem(R; \"Re
 /// - the same app, `internal` on either side: the declarations compile, a bare call in the extension is AL0196.
 ///
 /// Which body a call runs is pinned only for an internal extension procedure beside a public or protected page procedure
-/// of another app (permissions/WdPageExtInternalTwin.al); in the other shapes that compile every call of the name
+/// of another app (corpus:"LT WD PageExt Internal Twin"); in the other shapes that compile every call of the name
 /// refuses: a bare call in the base and in the extension, and a call on a page variable from outside.
 #[test]
 fn issue_6043_extension_procedure_named_like_a_base_procedure_compiles_as_alc_does_and_its_calls_refuse() {
@@ -366,7 +366,7 @@ fn issue_6043_extension_procedure_named_like_a_base_procedure_compiles_as_alc_do
         let (codes, r) = codes_and_outcomes(&[&twin_base(base)], &format!("{page_ext}\n{tests}"));
         assert!(codes.is_empty(), "{label}: {codes:?}");
         // An internal extension procedure beside a public or protected page procedure: the base's own call runs the base's,
-        // the extension's own call its own (permissions/WdPageExtInternalTwin.al, al-runner issue 6294). A Page variable
+        // the extension's own call its own (corpus:"LT WD PageExt Internal Twin", al-runner issue 6294). A Page variable
         // call from the extension's own app is not pinned.
         if ext == "internal" && base != "internal" {
             passes(&r, "Base");
@@ -624,7 +624,7 @@ fn issue_6116_find_set_after_the_same_query_found_nothing_stays_refused() {
 }
 
 /// Issue 6129: `X::Value` where the implicit Rec has a field `X` and an enum type `X` exists too. The objects of the
-/// corpus pin tests/al-language/types/enum-option/EnumTypeBeforeRecField.al (corpus branch
+/// corpus pin corpus:"LT UB Enum Type Test" (corpus branch
 /// al-runtime-rs-staging-ub, bump PR 793; not in the pinned corpus yet): `body` goes into the test procedure.
 fn issue_6129_objects(body: &str) -> String {
     format!(
@@ -758,7 +758,7 @@ table 50002 \"MNC UB Rec\" { fields { field(1; Id; Integer) { } field(2; \"MNC U
 }
 
 /// Issue 6129: corpus master now pins the reading in a procedure of a TableNo codeunit
-/// (types/enum-option/EnumTypeBeforeRecField.al:142-149), so the assumption is retired and no
+/// (corpus:"LT UB Enum Type Test"/TableNoCodeunit_ResolvesToEnumType), so the assumption is retired and no
 /// reading marks it any more; the field readings stay unflagged as before.
 #[test]
 fn issue_6129_no_reading_is_flagged_once_pinned() {
@@ -772,8 +772,8 @@ fn issue_6129_no_reading_is_flagged_once_pinned() {
 
 /// Issue 6168: `FilterPageBuilder.RunModal` reaches the bound `[FilterPageHandler]`, which gets a RecordRef on the
 /// builder's table; the filters it sets come back through `GetView`, and its answer is the result of `RunModal`.
-/// Pins: pages/filterpagebuilder/W3FilterPageBuilder.al:159-212 (FieldRef.SetFilter in the handler, answer true and false),
-/// metadata/platform-tables/PlTFilterPageBuilder.al:293-311 (Record.SetView of the builder's view).
+/// Pins: corpus:"W3 FilterPage Probe"/ConfirmHandler, corpus:"W3 FilterPage Probe"/RunModal_WithAFilterPageHandler_Confirmed, corpus:"W3 FilterPage Probe"/RunModal_WithAFilterPageHandler_Cancelled (FieldRef.SetFilter in the handler, answer true and false),
+/// corpus:"LT PlT FilterPageBuilder"/RunModal_HandlerSetsView (Record.SetView of the builder's view).
 #[test]
 fn issue_6168_filter_page_handler_answers_run_modal() {
     let objects = "
@@ -831,7 +831,7 @@ codeunit 69622 T {
 }
 
 /// al-runner issue 6179: a generic field-by-field copy compares `FieldRef.Length` of every field, a Media and a MediaSet field
-/// included. Pin: record/crud/MediaLengthFindEmpty.al:43-62 (Media 16, MediaSet 16).
+/// included. Pin: corpus:"LT AD Media Find Empty"/FieldRef_Length_Media (Media 16, MediaSet 16).
 #[test]
 fn issue_6179_fieldref_length_of_media_and_mediaset() {
     let main = "
@@ -848,9 +848,9 @@ codeunit 69541 T { Subtype = Test;
 }
 
 /// al-runner issue 6176: robust JSON parsing reads a property of the wrong type with `AsBoolean` inside a TryFunction; the
-/// conversion error is caught and the TryFunction returns false. Pin: json/JsonValueGetters.al:172 (`text_asboolean`, a text of
+/// conversion error is caught and the TryFunction returns false. Pin: corpus:"LT JsT Value Getters"/TextGetters#'text_asboolean' (`text_asboolean`, a text of
 /// letters raises "Unable to convert ... System.Boolean."); the reporter's text with blanks: record/
-/// Y70Probes.al:557-579 (JsonValue_AsBooleanOtherText).
+/// corpus:"LT Y70 Probes"/JsonValue_AsBooleanOtherText (JsonValue_AsBooleanOtherText).
 #[test]
 fn issue_6176_json_text_as_boolean_in_a_try_function() {
     let main = "
@@ -871,7 +871,7 @@ codeunit 69542 T { Subtype = Test;
 }
 
 /// al-runner issue 6178: Microsoft's retention policy code calls `Dialog.HideSubsequentDialogs(true)` before it opens a progress
-/// dialog (only under GuiAllowed); the call changes nothing a test sees. Pin: errors/errorinfo/EnTDialogSession.al
+/// dialog (only under GuiAllowed); the call changes nothing a test sees. Pin: corpus:"LT EnT Dialog Session"
 /// UJ_Dialog_HideSubsequent_OpenUpdateClose (corpus branch al-runtime-rs-staging-uj 1dc037a8; assumption
 /// `dialog-hide-subsequent-dialogs-no-headless-effect` until the bump).
 #[test]
@@ -889,7 +889,7 @@ codeunit 69543 T { Subtype = Test;
 }
 
 /// al-runner issue 6181: a part's `SubPageLink` with `const("Enum"::Value)` compiles and filters the part on that value.
-/// Pin: testpage/UjSubPageLink.al UJ_SubPageLink_ConstEnum_Rows (corpus branch al-runtime-rs-staging-uj
+/// Pin: corpus:"LT UJ SubPageLink Tests" UJ_SubPageLink_ConstEnum_Rows (corpus branch al-runtime-rs-staging-uj
 /// 1dc037a8; former assumption `subpagelink-const-qualified-enum-value` (pinned on corpus master since bump 1030) until the bump).
 #[test]
 fn issue_6181_subpagelink_const_with_a_qualified_enum_value() {
@@ -918,7 +918,7 @@ codeunit 69549 T { Subtype = Test;
 }
 
 /// al-runner issue 6182: a page extension declares OnPageBackgroundTaskCompleted (Microsoft's User Card Perf. Factboxes); the
-/// TestPage opens and the page's trigger runs before the extension's. Pin: collections/UjPageExtBgTask.al
+/// TestPage opens and the page's trigger runs before the extension's. Pin: corpus:"LT UJ Page Ext Bg Tests"
 /// UJ_PageExt_BgTask_Completed (corpus branch al-runtime-rs-staging-uj 1dc037a8; former assumption `pageext-background-task-triggers` (pinned on corpus master since bump 1030)).
 #[test]
 fn issue_6182_page_extension_background_task_completed() {
@@ -945,7 +945,7 @@ codeunit 69555 T { Subtype = Test;
 }
 
 /// al-runner issue 6180: a history list over a temporary table without the new-row line, run modally; its action rebuilds the rows,
-/// then the handler filters, goes to the first row and reads it. Pin: testpage/UjTempList.al
+/// then the handler filters, goes to the first row and reads it. Pin: corpus:"LT UJ Temp List Tests"
 /// UJ_Temp_List_Modal_FilterAfterRebuild (corpus branch al-runtime-rs-staging-uj 1dc037a8; former assumption `list-action-rebuilds-rows` (pinned on corpus master since bump 1030)).
 #[test]
 fn issue_6180_history_list_action_rebuilds_temporary_rows() {
@@ -981,7 +981,7 @@ codeunit 69558 T { Subtype = Test; var Seen: Text;
 /// Issue 6173: reading a query `filter()` element (not a column) before a row is read raises the error a column
 /// read without a row raises, before Open and after Open without a Read. After a Read BC returns the value of
 /// another column or crashes, so that form stays refused. Pins: corpus branch al-runtime-rs-staging-uh (commit
-/// ab6c6eb2, corpus PR 799) queries/P131QueryOuterFilter.al UH_Query_ReadFilter_BeforeOpen,
+/// ab6c6eb2, corpus PR 799) corpus:"LT P131 Query Outer" UH_Query_ReadFilter_BeforeOpen,
 /// UH_Query_ReadFilter_OpenNoRead (assumption query-filter-element-read-without-row until that is pinned).
 const ISSUE_6173_OBJECTS: &str = "
 table 69630 \"UR Qf Addr\" { fields { field(1; \"No.\"; Code[20]) { } field(2; Country; Code[10]) { } field(3; \"Post Box\"; Text[30]) { } } keys { key(PK; \"No.\") { Clustered = true; } } }
@@ -1142,7 +1142,7 @@ codeunit 69644 T {
 /// SystemCreatedByFullName 2000000006, SystemModifiedByUserName 2000000007, SystemModifiedByFullName 2000000008):
 /// class FlowField, and after `CalcField` the user name fields hold `UserId()` and the full name fields the User row's
 /// Full Name (not blank, not the user name) on a normal record; all four are blank on a temporary record. Pin:
-/// record/system-fields/W6SystemFieldStamps.al:216-248 (UserNameSystemFields_NormalAndTemporaryRecord).
+/// corpus:"W6 System Field Stamps"/UserNameSystemFields_NormalAndTemporaryRecord (UserNameSystemFields_NormalAndTemporaryRecord).
 const ISSUE_6177_OBJECTS: &str = "
 table 69650 \"UR Un Row\" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { Clustered = true; } } }
 codeunit 69651 T {
@@ -1203,8 +1203,8 @@ fn issue_6177_user_name_system_flow_fields_through_record_ref() {
 }
 
 /// Issue 6220: a bound `[HyperlinkHandler]` receives the URL `Hyperlink` opens; without one the call raises
-/// `Unhandled UI: Hyperlink <url>`. Pins: ui-handlers/W3Hyperlink.al:24-38 (Hyperlink_WithHandler), :40-63 (empty and mailto
-/// URLs), :65-83 (Hyperlink_WithoutHandler).
+/// `Unhandled UI: Hyperlink <url>`. Pins: corpus:"W3 Hyperlink Probe"/Hyperlink_WithHandler (Hyperlink_WithHandler), corpus:"W3 Hyperlink Probe"/Hyperlink_WithHandler, corpus:"W3 Hyperlink Probe"/Hyperlink_WithHandler_EmptyAndMailtoUrl (empty and mailto
+/// URLs), corpus:"W3 Hyperlink Probe"/Hyperlink_WithHandler_EmptyAndMailtoUrl, corpus:"W3 Hyperlink Probe"/Hyperlink_WithoutHandler (Hyperlink_WithoutHandler).
 #[test]
 fn issue_6220_hyperlink_handler_gets_the_url() {
     let objects = "
@@ -1257,7 +1257,7 @@ codeunit 69661 T {
 /// Issue 6216: a page extension's `OnBeforeAction` in `modify(<action>)` runs before the action's `OnAction`, its
 /// `OnAfterAction` after; an error in `OnBeforeAction` runs neither and reaches `Invoke` as `TestWrapped:Dialog`; opening
 /// the page runs none. Pins (corpus branch al-runtime-rs-staging-uq at d651ec93, bump PR 809):
-/// pages/extensions/PageExtensionActionOnAfterAction.al UQ_OpenWithoutInvoke_NoBeforeOrAfter,
+/// corpus:"LT PgExtAct" UQ_OpenWithoutInvoke_NoBeforeOrAfter,
 /// UQ_BeforeAndAfterInOneModify_Order, UQ_BeforeActionRaises_OnActionAndAfterSkipped.
 #[test]
 fn issue_6216_pageext_on_before_action_runs_before_on_action() {
@@ -1380,8 +1380,8 @@ codeunit 69666 T {
 
 /// Issue 6221: a SaveValues page that a page extension extends with a control bound to the extension's own variable opens;
 /// nothing is stored before the first close, and the next open restores the extension's variable as it does the page's.
-/// Pin: pages/PnF02SaveValuesExt.al:157-205 (SaveValues_Ext_OkThenReopen: first open all blank, after OK
-/// `second_A` and `second_B`, `second_E` restored) and :207-234 (a Cancel stores nothing).
+/// Pin: corpus:"LT PnF SV Test"/Prepare, corpus:"LT PnF SV Test"/SaveValues_Ext_OkThenReopen, corpus:"LT PnF SV Test"/SaveValues_Ext_CancelThenReopen (SaveValues_Ext_OkThenReopen: first open all blank, after OK
+/// `second_A` and `second_B`, `second_E` restored) and corpus:"LT PnF SV Test"/SaveValues_Ext_CancelThenReopen (a Cancel stores nothing).
 #[test]
 fn issue_6221_savevalues_page_with_extension_variable() {
     let objects = "
@@ -1577,7 +1577,7 @@ fn issue_6211_table_field_through_this_reads_assigns_and_calls_as_the_unqualifie
 }
 
 /// A bare `this` in a table, passed on by value, hands over the current record (misc/lt-probes-needed-6/
-/// PnF18ThisInTable.al:64-67). Passed to a `var` parameter it is refused: no corpus test pins it.
+/// corpus:table:"LT PnF This Row"/PassThis). Passed to a `var` parameter it is refused: no corpus test pins it.
 #[test]
 fn issue_6211_bare_this_in_a_table_by_value_runs_and_by_var_is_refused() {
     let objects = "
@@ -1759,7 +1759,7 @@ const MAIN_ID: &str = "5d86850b-0d76-4eca-bd7b-951ad998e997";
 
 /// al-runner issue 6148, cause 3: install code asks AllObj for the TableData row of a Base Application table (Contact)
 /// before it seeds setup rows. The row exists with the Table row's name and package ids; a table that does not exist
-/// has none. Pin: metadata/session-system/AllObjNamespace.al UG_AllObj_TableDataRow_OfContact_AllColumns and
+/// has none. Pin: corpus:"LT P163 AllObj Namespace" UG_AllObj_TableDataRow_OfContact_AllColumns and
 /// UG_AllObj_TableDataRow_OfMissingTable_EveryAccessForm (corpus branch al-runtime-rs-staging-ug eff7eb2a; assumption
 /// `allobj-tabledata-row-of-dependency-table` until the bump).
 #[test]
@@ -1786,7 +1786,7 @@ codeunit 50000 T { Subtype = Test;
 /// al-runner issue 6148, cause 2: Company-Initialize reaches Guided Experience Impl.GetExtensionLogo for an app that
 /// registers assisted setup: the Published Application row's Logo, then the Media row by its MediaId. An app whose
 /// app.json declares no logo has a blank Logo and no Media row; an app whose manifest was not read stays refused.
-/// Pin: onprem session-system/PZPublishedApplicationColumns.al Logo_GuidedExperienceSequence_OfThisAppAndMicrosoftApps
+/// Pin: onprem corpus:"PZ Published App Columns" Logo_GuidedExperienceSequence_OfThisAppAndMicrosoftApps
 /// (corpus branch al-runtime-rs-staging-ug eff7eb2a).
 #[test]
 fn issue_6148_extension_logo_of_an_app_without_a_logo() {
@@ -1817,8 +1817,8 @@ const TINY_PNG: [u8; 67] = [
 
 /// al-runner issue 6148, the rest of cause 2: the Published Application Logo of an app whose manifest declares a logo is a
 /// media with a value, the same id on every read, and a Media row that holds the logo file's bytes unchanged: image/png, the
-/// picture's height and width, every other column empty, Prohibit Cache No. Pin: onprem session-system/UsAppLogo.al:82-118
-/// UsLogo_TinyPng_AppD and :121-147 UsLogo_BigPng_AppC. A logo that is no PNG stays refused.
+/// picture's height and width, every other column empty, Prohibit Cache No. Pin: onprem corpus:"LT US App Logo"/UsLogo_TinyPng_AppD
+/// UsLogo_TinyPng_AppD and corpus:"LT US App Logo"/UsLogo_BigPng_AppC UsLogo_BigPng_AppC. A logo that is no PNG stays refused.
 #[test]
 fn issue_6148_extension_logo_of_an_app_with_a_logo() {
     let main = format!(
@@ -1887,8 +1887,9 @@ const XAPP_E_JPEG: [u8; 307] = [
 
 /// al-runner issue 8061: the Published Application Logo of an app whose manifest declares a baseline JPEG logo is a media with a
 /// value and the same id on every read; its Media row holds the file's bytes unchanged, the picture's size, every other column
-/// empty, and Mime Type image/png on BC 27.5 and 28.5, image/jpeg on BC 29.0 (onprem session-system/UsAppLogoJpeg.al:82-120,
-/// pinned). A pass without an assumption. A progressive JPEG, and a JPEG of another size, stay refused.
+/// empty, and Mime Type image/png on BC 27.5 and 28.5, image/jpeg on BC 29.0 (onprem corpus:"LT US App Logo Jpeg"/UsLogo_Jpeg_AppE,
+/// pinned). A pass without an assumption. A JPEG built otherwise stays refused; a JPEG of another size stays refused on BC 28
+/// (on 27 and 29 the sizes corpus PR 1594 measured run through an assumption: `issue_9111_jpeg_logos_of_the_measured_sizes`).
 #[test]
 fn issue_8061_extension_logo_of_an_app_with_a_jpeg_logo() {
     let main = |mime: &str| {
@@ -1919,23 +1920,24 @@ codeunit 50000 T {{ Subtype = Test;
         )
     };
     let jpeg = || Some(al_ir::AppLogo::File(XAPP_E_JPEG.to_vec()));
-    for (target, mime) in [
-        (Some("27.5"), "image/png"),
-        (Some("28.5"), "image/png"),
-        (Some("29.0"), "image/jpeg"),
-    ] {
+    for (target, mime) in JPEG_LOGO_MIME_8X8 {
         let o = run_over_system_as(target, MAIN_ID, jpeg(), None, &main(mime));
         assert_eq!(o[0].1, Outcome::Pass, "{target:?}: {o:?}");
         assert!(o[0].2.is_empty(), "{target:?}: pinned, no assumption");
     }
-    // A JPEG built otherwise than the measured one, or built so in another size than 8 x 8: not measured, refused as on main.
+    // A JPEG built otherwise than the measured one: not measured, refused as on main. One built so in another size than 8 x 8:
+    // refused on BC 28, which corpus PR 1594 did not measure on Windows.
     let sized = [
         include_bytes!("../fixtures/jpeg/wide16x8.jpg").to_vec(),
         include_bytes!("../fixtures/jpeg/big400x300.jpg").to_vec(),
     ];
-    for other in unmeasured_jpegs().into_iter().chain(sized) {
+    let runs = unmeasured_jpegs()
+        .into_iter()
+        .map(|b| (None, b))
+        .chain(sized.into_iter().map(|b| (Some("28.5"), b)));
+    for (target, other) in runs {
         let o = run_over_system_as(
-            None,
+            target,
             MAIN_ID,
             Some(al_ir::AppLogo::File(other)),
             None,
@@ -1943,6 +1945,223 @@ codeunit 50000 T {{ Subtype = Test;
         );
         assert!(matches!(&o[0].1, Outcome::NotRun(why) if why.contains("Logo")), "{o:?}");
     }
+}
+
+/// The Mime Type of the pinned 8 x 8 JPEG logo's Media row per version (corpus:"LT US App Logo Jpeg"/UsLogo_Jpeg_AppE).
+const JPEG_LOGO_MIME_8X8: [(Option<&str>, &str); 3] = [
+    (Some("27.5"), "image/png"),
+    (Some("28.5"), "image/png"),
+    (Some("29.0"), "image/jpeg"),
+];
+
+/// al-runner issue 9111: the four JPEG logos of open corpus PR 1594 (UsAppLogoJpegSizes.al: baseline 535 x 534, 16 x 8 and
+/// 400 x 300, progressive 535 x 534) on Windows BC 27.5 and 29.0: the Logo has a value, its Media row holds the file's bytes,
+/// Mime Type image/jpeg and the picture's size. A pass through assumption `app-logo-jpeg-sizes`; BC 28 stays refused, and so
+/// does the measured 535 x 534 file with a JFIF header of units 1 and 96 dpi.
+#[test]
+fn issue_9111_jpeg_logos_of_the_measured_sizes() {
+    let main = |w: i32, h: i32, len: usize| {
+        format!(
+            r#"
+codeunit 50000 T {{ Subtype = Test;
+  [Test] procedure JpegLogo() var App: Record "Published Application"; Media: Record Media; InS: InStream; B: Byte; N: Integer; begin
+    App.SetRange(ID, '{MAIN_ID}');
+    App.SetRange("Tenant Visible", true);
+    if not App.FindFirst() then Error('no row');
+    if not App.Logo.HasValue() then Error('no logo');
+    Media.SetRange(ID, App.Logo.MediaId());
+    if not Media.FindFirst() then Error('no media row');
+    if Media."Mime Type" <> 'image/jpeg' then Error('mime %1', Media."Mime Type");
+    if (Media.Width <> {w}) or (Media.Height <> {h}) then Error('size %1 x %2', Media.Width, Media.Height);
+    Media.CalcFields(Content);
+    Media.Content.CreateInStream(InS);
+    while not InS.EOS() do begin InS.Read(B); N += 1; end;
+    if N <> {len} then Error('length %1', N); end; }}"#
+        )
+    };
+    let logos: [(&[u8], i32, i32); 4] = [
+        (include_bytes!("../fixtures/jpeg/base535x534.jpg"), 535, 534),
+        (include_bytes!("../fixtures/jpeg/wide16x8.jpg"), 16, 8),
+        (include_bytes!("../fixtures/jpeg/big400x300.jpg"), 400, 300),
+        (include_bytes!("../fixtures/jpeg/prog535x534.jpg"), 535, 534),
+    ];
+    for (bytes, w, h) in logos {
+        let code = main(w, h, bytes.len());
+        for target in ["27.5", "29.0"] {
+            let o = run_over_system_as(
+                Some(target),
+                MAIN_ID,
+                Some(al_ir::AppLogo::File(bytes.to_vec())),
+                None,
+                &code,
+            );
+            assert_eq!(o[0].1, Outcome::Pass, "{target} {w} x {h}: {o:?}");
+            assert_eq!(
+                o[0].2,
+                [al_builtins::assumptions::Assumption::AppLogoJpegSizes],
+                "{target}"
+            );
+        }
+        let o = run_over_system_as(
+            Some("28.5"),
+            MAIN_ID,
+            Some(al_ir::AppLogo::File(bytes.to_vec())),
+            None,
+            &code,
+        );
+        assert!(
+            matches!(&o[0].1, Outcome::NotRun(why) if why.contains("Logo")),
+            "28.5 {w} x {h}: {o:?}"
+        );
+    }
+    let mut dpi96 = include_bytes!("../fixtures/jpeg/base535x534.jpg").to_vec();
+    dpi96[13..18].copy_from_slice(&[1, 0, 0x60, 0, 0x60]);
+    let o = run_over_system_as(
+        Some("29.0"),
+        MAIN_ID,
+        Some(al_ir::AppLogo::File(dpi96)),
+        None,
+        &main(535, 534, 14191),
+    );
+    assert!(matches!(&o[0].1, Outcome::NotRun(why) if why.contains("Logo")), "{o:?}");
+}
+
+/// al-runner issue 9111: the import the Guided Experience makes of an app's logo (`Icon.ImportStream(InStream, ExtensionId)`: two
+/// arguments, a Guid description, a Media field that holds none). For a logo of open corpus PR 1594 on BC 27 and 29 its Tenant
+/// Media row has the picture's size and Mime Type image/jpeg (UsAppLogoJpegSizes.al UsLogo_GuidedExperienceIcon_*), through
+/// assumption `app-logo-jpeg-sizes`, and its content is the file with bytes 14, 16 and 18 (1-based) set to 1, 0, 0 as Windows BC
+/// stores it (corpus PR 1594 at d030ce03, 'icon vs logo media, differing bytes'), of the file's length. A text description, and
+/// BC 28, keep main's 0 x 0 and the file's bytes. The other columns of the logo's own Media row refuse (the probe does not
+/// observe them).
+#[test]
+fn issue_9111_guided_experience_icon_of_a_measured_logo() {
+    let main = |description: &str, check: &str| {
+        format!(
+            r#"
+table 50001 Holder {{ fields {{ field(1; K; Integer) {{ }} field(2; Pic; Media) {{ }} }} keys {{ key(PK; K) {{ }} }} }}
+codeunit 50000 T {{ Subtype = Test;
+  [Test] procedure Icon() var App: Record "Published Application"; Media: Record Media; H: Record Holder; TM: Record "Tenant Media";
+    InS: InStream; B: Byte; N: Integer; I: Integer; T: Text; Id: Guid; begin
+    Id := '{MAIN_ID}';
+    App.SetRange(ID, Id);
+    App.SetRange("Tenant Visible", true);
+    App.FindFirst();
+    Media.SetRange(ID, App.Logo.MediaId());
+    Media.FindFirst();
+    Media.CalcFields(Content);
+    Media.Content.CreateInStream(InS);
+    H.K := 1;
+    H.Pic.ImportStream(InS, {description});
+    H.Insert();
+    TM.SetRange(ID, H.Pic.MediaId());
+    TM.FindFirst();
+    {check} end; }}"#
+        )
+    };
+    let size = |w: i32, h: i32, mime: &str| {
+        format!(
+            "if (TM.Width <> {w}) or (TM.Height <> {h}) then Error('size %1 x %2', TM.Width, TM.Height); \
+             if TM.\"Mime Type\" <> '{mime}' then Error('mime %1', TM.\"Mime Type\");"
+        )
+    };
+    let length = |len: usize| {
+        format!(
+            "TM.CalcFields(Content); TM.Content.CreateInStream(InS); \
+             while not InS.EOS() do begin InS.Read(B); N += 1; end; if N <> {len} then Error('length %1', N);"
+        )
+    };
+    let header = |expected: &str| {
+        format!(
+            "TM.CalcFields(Content); TM.Content.CreateInStream(InS); \
+             while (not InS.EOS()) and (N < 18) do begin InS.Read(B); N += 1; I := B; \
+             if N in [14, 16, 18] then T += Format(I); end; \
+             if T <> '{expected}' then Error('header %1', T);"
+        )
+    };
+    let g = || {
+        Some(al_ir::AppLogo::File(
+            include_bytes!("../fixtures/jpeg/base535x534.jpg").to_vec(),
+        ))
+    };
+    let e = || Some(al_ir::AppLogo::File(XAPP_E_JPEG.to_vec()));
+    let assumed = [al_builtins::assumptions::Assumption::AppLogoJpegSizes];
+    for target in ["27.5", "29.0"] {
+        let o = run_over_system_as(
+            Some(target),
+            MAIN_ID,
+            g(),
+            None,
+            &main("Id", &size(535, 534, "image/jpeg")),
+        );
+        assert_eq!(
+            (&o[0].1, &o[0].2[..]),
+            (&Outcome::Pass, &assumed[..]),
+            "{target} G: {o:?}"
+        );
+        for (what, check) in [("length", length(14191)), ("header", header("100"))] {
+            let o = run_over_system_as(Some(target), MAIN_ID, g(), None, &main("Id", &check));
+            assert_eq!(
+                (&o[0].1, &o[0].2[..]),
+                (&Outcome::Pass, &assumed[..]),
+                "{target} G {what}: {o:?}"
+            );
+        }
+        let o = run_over_system_as(Some(target), MAIN_ID, e(), None, &main("Id", &size(8, 8, "image/jpeg")));
+        assert_eq!(
+            (&o[0].1, &o[0].2[..]),
+            (&Outcome::Pass, &assumed[..]),
+            "{target} E: {o:?}"
+        );
+        for (what, check) in [("length", length(307)), ("header", header("100"))] {
+            let o = run_over_system_as(Some(target), MAIN_ID, e(), None, &main("Id", &check));
+            assert_eq!(
+                (&o[0].1, &o[0].2[..]),
+                (&Outcome::Pass, &assumed[..]),
+                "{target} E {what}: {o:?}"
+            );
+        }
+    }
+    // Not the measured call: a text description (main's 0 x 0 stays); BC 28 (main's answer for the pinned 8 x 8 logo).
+    let o = run_over_system_as(
+        Some("29.0"),
+        MAIN_ID,
+        g(),
+        None,
+        &main("'a logo'", &size(0, 0, "application/octet-stream")),
+    );
+    assert_eq!(o[0].1, Outcome::Pass, "text description: {o:?}");
+    let o = run_over_system_as(Some("29.0"), MAIN_ID, g(), None, &main("'a logo'", &header("011")));
+    assert_eq!(o[0].1, Outcome::Pass, "text description, header: {o:?}");
+    let o = run_over_system_as(
+        Some("28.5"),
+        MAIN_ID,
+        e(),
+        None,
+        &main("Id", &size(0, 0, "application/octet-stream")),
+    );
+    assert_eq!((&o[0].1, o[0].2.is_empty()), (&Outcome::Pass, true), "28.5 E: {o:?}");
+    let o = run_over_system_as(Some("28.5"), MAIN_ID, e(), None, &main("Id", &header("011")));
+    assert_eq!(
+        (&o[0].1, o[0].2.is_empty()),
+        (&Outcome::Pass, true),
+        "28.5 E header: {o:?}"
+    );
+    // The logo's own Media row: its other columns are the blank row (corpus UsAppLogoJpegSizes.al "Columns (asserted)").
+    let o = run_over_system_as(
+        Some("29.0"),
+        MAIN_ID,
+        g(),
+        None,
+        &main(
+            "Id",
+            "if Media.Description <> '' then Error('d'); if Media.\"File Name\" <> '' then Error('f');",
+        ),
+    );
+    assert_eq!(
+        (&o[0].1, &o[0].2[..]),
+        (&Outcome::Pass, &assumed[..]),
+        "G Description: {o:?}"
+    );
 }
 
 /// JPEG files built otherwise than the measured logo [`XAPP_E_JPEG`]: progressive (start-of-frame FF C2), cut after the
@@ -2002,6 +2221,31 @@ fn jfif_logo_size_takes_the_measured_structure_only() {
     assert_eq!(al_builtins::media::jfif_logo_size(wide), Some((16, 8)));
     let big = include_bytes!("../fixtures/jpeg/big400x300.jpg");
     assert_eq!(al_builtins::media::jfif_logo_size(big), Some((400, 300)));
+    // The logos of corpus PR 1594: baseline and progressive 535 x 534, each read by its own walk only, all with its JFIF header.
+    let base = include_bytes!("../fixtures/jpeg/base535x534.jpg");
+    let prog = include_bytes!("../fixtures/jpeg/prog535x534.jpg");
+    assert_eq!(al_builtins::media::jfif_logo_size(base), Some((535, 534)));
+    assert_eq!(al_builtins::media::jfif_progressive_logo_size(base), None);
+    assert_eq!(al_builtins::media::jfif_progressive_logo_size(prog), Some((535, 534)));
+    assert_eq!(al_builtins::media::jfif_logo_size(prog), None);
+    let probed = |b: &[u8]| al_builtins::media::measured_jpeg_logo(b, None).map(|r| r.value);
+    use al_builtins::media::MeasuredJpegLogo::{Fixture8x8, Sized};
+    assert_eq!(probed(&base[..]), Some(Sized(535, 534)));
+    assert_eq!(probed(&prog[..]), Some(Sized(535, 534)));
+    assert_eq!(probed(&wide[..]), Some(Sized(16, 8)));
+    assert_eq!(probed(&big[..]), Some(Sized(400, 300)));
+    assert_eq!(probed(&XAPP_E_JPEG[..]), Some(Fixture8x8));
+    // The progressive walk: a restart marker in a scan, bytes after FF D9, a cut file, a scan before the frame.
+    let sos = prog.windows(2).position(|w| w == [0xFF, 0xDA]).unwrap();
+    let mut restart = prog[..sos + 15].to_vec();
+    restart.extend_from_slice(&[0xFF, 0xD0]);
+    restart.extend_from_slice(&prog[sos + 15..]);
+    let mut trailing = prog.to_vec();
+    trailing.extend_from_slice(b"GE");
+    let cut = prog[..prog.len() - 2].to_vec();
+    for other in [restart, trailing, cut] {
+        assert_eq!(al_builtins::media::jfif_progressive_logo_size(&other), None);
+    }
     for other in unmeasured_jpegs() {
         assert_eq!(
             al_builtins::media::jfif_logo_size(&other),
@@ -2013,7 +2257,7 @@ fn jfif_logo_size_takes_the_measured_structure_only() {
 }
 
 /// al-runner issue 8061: a dependency app published as global rests on `dependency-published-as-global`; its JPEG logo, pinned
-/// only on a row that rests on no assumption (UsAppLogoJpeg.al:82-120), is not served on that row, and its Media row is not
+/// only on a row that rests on no assumption (corpus:"LT US App Logo Jpeg"/UsLogo_Jpeg_AppE), is not served on that row, and its Media row is not
 /// listed either (`apps::served_logo`, the one owner of both). A read of the Logo refuses.
 #[test]
 fn issue_8061_jpeg_logo_of_a_dependency_published_as_global_is_refused() {
@@ -2037,7 +2281,7 @@ codeunit 50000 T {{ Subtype = Test;
 /// al-runner issue 6148: Guided Experience Impl.InsertGuidedExperienceItem imports the app's logo with the extension id (a
 /// Guid) as the description: `Icon.ImportStream(IconInStream, ExtensionId)`. The Tenant Media row's Description is the
 /// Guid's text form in braces and upper case, MIME type image/png, the picture's size, no file name. Pin: onprem
-/// session-system/UsAppLogo.al:170-186 UsLogo_GuidedExperienceIcon_CallerD (corpus PR 816). Its bytes (re-encoded) stay refused.
+/// corpus:"LT US App Logo"/UsLogo_GuidedExperienceIcon_CallerD UsLogo_GuidedExperienceIcon_CallerD (corpus PR 816). Its bytes (re-encoded) stay refused.
 #[test]
 fn issue_6148_media_import_stream_with_a_guid_description() {
     let main = format!(
@@ -2066,7 +2310,7 @@ codeunit 50000 T {{ Subtype = Test;
         None,
         &main,
     ));
-    // BC re-encodes the picture it imports (UsAppLogo.al:7; types/W7Media.al:141-145): a look at the Tenant Media bytes is refused.
+    // BC re-encodes the picture it imports (the file header of corpus:"LT US App Logo"; corpus:"W7 Media Probes"/ExportStream_OfAnImportedPicture): a look at the Tenant Media bytes is refused.
     let look = main
         .replace(
             "if (TM.Width <> 1) or (TM.Height <> 1) then Error('size'); end;",
@@ -2114,8 +2358,8 @@ codeunit 50000 T { Subtype = Test;
 
 /// Issue 6213: a conditional expression with a Text[N] true branch and an unbounded Text false branch (a Text variable or a
 /// StrSubstNo result). A false value that fits is returned unchanged; a longer one raises StringLengthExceeded with the value
-/// in the message cut to its first 200 characters plus `...`. Pins: types/operators-expressions/UpTernary.al (corpus PR 808, branch
-/// commit 910da83e) UP_Ternary_Text250TrueUnboundedTextFalse and _Length; types/TestTernaryContracts.al PYC_Ternary_MoreBranchPairs
+/// in the message cut to its first 200 characters plus `...`. Pins: corpus:"LT UP Ternary Tests" (corpus PR 808, branch
+/// commit 910da83e) UP_Ternary_Text250TrueUnboundedTextFalse and _Length; corpus:"Test Ternary Contracts" PYC_Ternary_MoreBranchPairs
 /// (Text[10] against a 12-character Text).
 const ISSUE_6213_OBJECTS: &str = "
 codeunit 50100 \"TT Url Builder\"
@@ -2217,7 +2461,7 @@ codeunit 50101 T
 #[test]
 fn issue_6213_text_n_true_branch_and_unbounded_text_false_branch() {
     // Another length than 10 and 250 (here Text[30]) runs too: the false branch converts to the true branch's Text[N] for
-    // every length (types/operators-expressions/Y31ConvCd.al:3015 Text10_Text).
+    // every length (corpus:"LT Y31 Cd Text10"/Text10_Text Text10_Text).
     for (name, outcome) in run_with_deps(&[], ISSUE_6213_OBJECTS) {
         assert_eq!(outcome, Outcome::Pass, "{name}");
     }
@@ -2225,10 +2469,10 @@ fn issue_6213_text_n_true_branch_and_unbounded_text_false_branch() {
 
 /// Issue 6213 (reopened): a Text[50] true branch and a built-in function returning Text as false branch (CompanyName(),
 /// UserId(), Format(x)) compiles; a false value that fits is returned unchanged, and the result assigned to a shorter Text
-/// fails as that assignment does. Pins: session-system/SsTernaryBuiltinText.al (corpus branch al-runtime-rs-staging-ss1030 at
-/// c36d14ea, not yet on master): Ternary_TextNTrue_BuiltinFalse_ValuesAndLengths (:47-69) and _IntoShorterTarget (:71-98).
+/// fails as that assignment does. Pins: corpus:"LT SS Ternary Builtin" (corpus branch al-runtime-rs-staging-ss1030 at
+/// c36d14ea, not yet on master): Ternary_TextNTrue_BuiltinFalse_ValuesAndLengths (corpus:"LT SS Ternary Builtin"/Ternary_TextNTrue_BuiltinFalse_ValuesAndLengths) and _IntoShorterTarget (corpus:"LT SS Ternary Builtin"/Ternary_TextNTrue_BuiltinFalse_IntoShorterTarget).
 /// A false value longer than 50 raises StringLengthExceeded when the branch is taken, as a false branch longer than the true
-/// branch's Text[N] does (types/operators-expressions/Y31ConvCd.al:3015 Text10_Text, `eleven` and `guidlow`).
+/// branch's Text[N] does (corpus:"LT Y31 Cd Text10"/Text10_Text Text10_Text, `eleven` and `guidlow`).
 const ISSUE_6213B_OBJECTS: &str = "
 codeunit 50100 \"TB Holder\"
 {
@@ -2333,7 +2577,7 @@ fn issue_6213_text_50_true_branch_and_builtin_text_false_branch() {
 }
 
 /// Issue 6215: an interface true branch and a codeunit false branch that implements it compiles and the false branch calls
-/// the codeunit's implementation. Pin: types/operators-expressions/UpTernary.al (corpus PR 808, branch commit 910da83e)
+/// the codeunit's implementation. Pin: corpus:"LT UP Ternary Tests" (corpus PR 808, branch commit 910da83e)
 /// UP_Ternary_InterfaceTrueCodeunitFalse.
 const ISSUE_6215_OBJECTS: &str = "
 interface \"TI Preview\" { procedure GetPreview(): Text; }
@@ -2402,7 +2646,7 @@ fn issue_6215_interface_true_branch_and_implementing_codeunit_false_branch() {
 
 /// Issue 6217: addafter/addlast of a promoted category group the page does not declare (Category_Category7,
 /// Category_Category12, Category_New) compiles and the extension's action and actionref run from a TestPage. Pin:
-/// pages/extensions/UpPromotedCategories.al (corpus PR 808, branch commit 910da83e).
+/// corpus:"LT UP Promoted Tests" (corpus PR 808, branch commit 910da83e).
 fn issue_6217_objects(anchor: &str) -> String {
     format!(
         "
@@ -2504,7 +2748,7 @@ fn issue_6217_unpinned_promoted_category_forms_stay_refused() {
 }
 
 /// Issue 6219: a page extension reads its base page's protected var through `CurrPage.` and assigns the plain name. Pin:
-/// pages/extensions/UpPageExt.al (corpus PR 808, branch commit 910da83e) UP_PageExt_ReadsProtectedVarThroughCurrPage.
+/// corpus:"LT UP Page Ext Tests" (corpus PR 808, branch commit 910da83e) UP_PageExt_ReadsProtectedVarThroughCurrPage.
 /// Assigning through `CurrPage.<var>` is not pinned (real BC failed to open the page in the writer's probe) and stays refused.
 fn issue_6219_objects(trigger_body: &str) -> String {
     format!(
@@ -2574,8 +2818,8 @@ fn issue_6219_assigning_through_currpage_stays_refused() {
 
 /// al-runner #6412: MaxIteration on a data item over a record table stops it after that many rows, a skipped row counting
 /// toward them, and the record stands on the next row in OnPostDataItem (reports/dataset/
-/// SgMaxIterationTable.al with MaxIterationZero.al:153-199; corpus branch al-runtime-rs-staging-y11
-/// Y11MaxIterationRecord.al).
+/// SgMaxIterationTable.al with corpus:"LT MaxIter Zero"; corpus branch al-runtime-rs-staging-y11
+/// corpus:"LT Y11 MI Tests").
 #[test]
 fn issue_6412_max_iteration_caps_a_record_data_item() {
     let main = "
@@ -2604,8 +2848,8 @@ codeunit 69644 T { Subtype = Test;
 }
 
 /// Gap cycle G8: OnPrem platform tables that a fresh tenant leaves empty and that take every write
-/// (al-language-onprem/metadata/PtOnPremTables.al:57-78, :80-101, :149-170, :192-213), and Device, whose Insert raises the
-/// license error and stores nothing (:172-190).
+/// (corpus:"LT PT OnPrem Tables"/ConfigurationPackageFile_InsertModifyDelete, corpus:"LT PT OnPrem Tables"/DocumentServiceScenario_InsertModifyDelete, corpus:"LT PT OnPrem Tables"/ReportSettingsOverride_InsertModifyDelete, corpus:"LT PT OnPrem Tables"/TenantProfile_InsertModifyDelete), and Device, whose Insert raises the
+/// license error and stores nothing (corpus:"LT PT OnPrem Tables"/Device_InsertModifyDelete).
 #[test]
 fn empty_writable_onprem_platform_tables() {
     let main = r#"
@@ -2638,7 +2882,7 @@ codeunit 50000 T { Subtype = Test;
     all_pass(run_over_system(MAIN_ID, None, None, main));
 }
 
-/// Gap cycle G8: a Device Insert without triggers is not pinned (PtOnPremTables.al:180 inserts with triggers).
+/// Gap cycle G8: a Device Insert without triggers is not pinned (corpus:"LT PT OnPrem Tables"/Device_InsertModifyDelete inserts with triggers).
 #[test]
 fn device_insert_without_triggers_is_refused() {
     let main = r#"
@@ -2650,7 +2894,7 @@ codeunit 50000 T { Subtype = Test;
 }
 
 /// Gap cycle G8: a guarded Codeunit.Run does not trap the license error of a Device Insert: it reaches the asserterror
-/// around the call (al-language-onprem/metadata/PtOnPremTables.al:177-185).
+/// around the call (corpus:"LT PT OnPrem Tables"/Device_InsertModifyDelete).
 #[test]
 fn device_license_error_passes_a_guarded_codeunit_run() {
     let main = r#"
@@ -2695,7 +2939,7 @@ codeunit 50000 T { Subtype = Test;
     }
 }
 
-/// Issue 7769: the source FlowFilter probe (RelationWhereFlowFilter.al) measures an
+/// Issue 7769: the source FlowFilter probe (corpus:"LT RelFF Where Flowfilter") measures an
 /// unset or exact value. The remaining shapes and the unmeasured error code refuse.
 #[test]
 fn issue_7769_source_flowfilter_refuses_unmeasured_shapes() {
@@ -2775,7 +3019,7 @@ codeunit 69502 T {{ Subtype = Test;
 }
 
 /// Issue 7770: only the focus move on an unfiltered OpenNew Document without parts
-/// is covered by TestPageBlankKeyInsert.al. The neighboring focus moves must refuse; a value typed into the variable
+/// is covered by corpus:"TPBK Tests". The neighboring focus moves must refuse; a value typed into the variable
 /// control with no focus move (first control, or after `New`) keeps main's outcome (its Modify finds no row).
 #[test]
 fn issue_7770_document_variable_validation_refuses_unmeasured_shapes() {
@@ -2841,7 +3085,7 @@ codeunit 69503 T {{ Subtype = Test;
     }
 }
 
-/// Issue 7771: SelectionFilterNoRow.al measures a static modal Worksheet
+/// Issue 7771: corpus:"LT SSN Tests" measures a static modal Worksheet
 /// with DelayedInsert and just one exact filter in group 2.
 #[test]
 fn issue_7771_empty_modal_worksheet_refuses_unmeasured_shapes() {
@@ -2946,7 +3190,7 @@ fn issue_7877_other_group_two_flowfilter_shapes_keep_their_refusals() {
                 r#"Source.SetRange("Kind Filter", Source."Kind Filter"::Other, Source."Kind Filter"::Selected);"#,
             ),
         ),
-        // The pin sets the group 2 filter with SetRange (TestRecordEnumFlowFilterGroup.al:139); SetFilter is not measured.
+        // The pin sets the group 2 filter with SetRange (corpus:"REC Enum Group Tests"/SetGroupTwoFilter); SetFilter is not measured.
         (
             "SetFilter",
             source.replace(
@@ -3013,7 +3257,7 @@ codeunit 50993 T {
     all_pass(run_with_deps(&[], source));
 }
 
-/// The pin calls `CurrPage.SaveRecord()` on a ListPart (TestCurrPageSaveRecordName1Fixture51744.al:9,28); on a Card the
+/// The pin calls `CurrPage.SaveRecord()` on a ListPart (corpus:page:"Probe Auto Split Lines"); on a Card the
 /// same collision is not measured and refuses.
 #[test]
 fn currpage_save_record_collision_on_a_card_refuses() {
@@ -3090,7 +3334,15 @@ fn measured_card_new_skips_empty_part_current_record() {
     all_pass(run_with_deps(&[], include_str!("../fixtures/card-new-empty-part.al")));
 }
 
-/// The pin opens the Card host with the test's own OpenEdit (TestCardNewEmptyPartRead.al:22); a host that AL code ran and
+#[test]
+fn trapped_card_new_skips_current_record_callbacks_of_multiple_empty_parts() {
+    all_pass(run_with_deps(
+        &[],
+        include_str!("../fixtures/trapped-card-multiple-empty-parts.al"),
+    ));
+}
+
+/// The pin opens the Card host with the test's own OpenEdit (corpus:"PAG CardNewEmptyPartR Tests"/HostNewWithEmptyPartTrace); a host that AL code ran and
 /// the test trapped is not measured and refuses.
 #[test]
 fn card_new_empty_part_on_a_trapped_host_refuses() {
@@ -3141,7 +3393,7 @@ fn report_extension_refuses_unmeasured_parent_references() {
             fixture.replacen("DataItemLink = ParentId = field(Id);", "", 1),
             "DataItemLinkReference",
         ),
-        // The pin adds the item with addbefore of a base sibling (TestReportExtensionParentLink.al:46-51): the other
+        // The pin adds the item with addbefore of a base sibling (corpus:reportextension:"RPT Parent Link Extension"): the other
         // anchors that name the same parent are not measured.
         (
             "addlast",
@@ -3176,7 +3428,7 @@ fn measured_trapped_card_sets_non_key_field_with_blank_part_rows() {
     ));
 }
 
-/// The pin runs the Card with a static `Page.Run(Id, Header)` (TestTrappedCardBlankPart.al:26); a Page.Run without a record
+/// The pin runs the Card with a static `Page.Run(Id, Header)` (corpus:"PAG TrappedCardBlankP Tests"/SetValueOnNewCardWithBlankLinkedRows); a Page.Run without a record
 /// is not measured and keeps the refusal.
 #[test]
 fn trapped_card_run_without_a_record_keeps_the_refusal() {
@@ -3406,7 +3658,7 @@ fn default_update_propagation_keeps_main_scan_result() {
     );
 }
 
-/// The pin opens the Document host with the test's own OpenEdit (TestCardPartDrilldownRefresh.al:22); a trapped host is not
+/// The pin opens the Document host with the test's own OpenEdit (corpus:"PAG CardPartDrilldown Tests"/DrilldownRefreshesTheHeaderBeforeTheNextScan); a trapped host is not
 /// measured and keeps main's scan result (no deferred reread).
 #[test]
 fn trapped_document_host_keeps_main_scan_result() {
@@ -3474,7 +3726,7 @@ fn measured_recordref_get_table_updates_the_shared_event_buffer() {
 }
 
 /// The pin hands GetTable an unfiltered Record in its primary key, on the copy of a pair of handles that share an unfiltered
-/// buffer in its primary key (TestRecordRefGetTableAlias.al:44-52). A filtered or keyed source, a filtered original and a
+/// buffer in its primary key (corpus:"REC RecordRefGetTable Tests"/GetTableUpdatesAnAssignedAliasOfTheSameTable). A filtered or keyed source, a filtered original and a
 /// third handle are not measured: GetTable refuses.
 #[test]
 fn recordref_get_table_on_an_alias_outside_the_pin_is_refused() {
@@ -3963,6 +4215,47 @@ codeunit 52013 T {",
 }
 
 #[test]
+fn table_id_membership_blank_enum_in_table_subscriber() {
+    let dep = include_str!("../../../../tests/neighbors/table-id-membership-blank-enum/deps/External/src/External.al");
+    let src = include_str!("../../../../tests/neighbors/table-id-membership-blank-enum/src/Checks.al")
+        .replace("\"IP Membership Tests\"", "T");
+    let results = run_with_deps(&[dep], &src);
+    assert_eq!(results.len(), 44);
+    all_pass(results);
+    // Keep the grouped control independent of the mutated predicate. The selected
+    // case still reaches the subscriber when the blank value moves off ordinal zero.
+    let src = src.replace('\r', "").replace(
+        "    begin\n        Row.Visited",
+        "    var Other: Record \"IP Source\";\n    begin\n        Row.Visited",
+    );
+    for (from, to) in [
+        ("and (Row.Choice", "and (Other.Choice"),
+        ("Row.Choice::\" \"", "Other.Choice::\" \""),
+        ("and (Row.Choice", "or (Row.Choice"),
+        ("and (Row.Choice", "xor (Row.Choice"),
+        ("Row.Choice = ", "Row.Choice <> "),
+        ("Row.Choice::\" \"", "Row.Choice::Selected"),
+        ("Row.Choice::\" \"", "\"IP Choice\"::\" \""),
+        ("Database::\"IP First\", Database::\"IP Second\"", "69982, 69983"),
+        (
+            "Database::\"IP First\", Database::\"IP Second\"",
+            "Database::\"IP First\"",
+        ),
+        ("Database::\"IP Second\"]", "Database::\"IP First\"]"),
+        ("Database::\"IP Second\"]", "Codeunit::\"IP Subscriber\"]"),
+        ("value(0;", "value(2;"),
+    ] {
+        let changed = src.replacen(from, to, 1);
+        assert_ne!(src, changed);
+        let result = run_with_deps(&[dep], &changed);
+        assert!(
+            matches!(&result[1].1, Outcome::NotRun(why) if why.contains("set followed by")),
+            "{to}: {result:?}"
+        );
+    }
+}
+
+#[test]
 fn measured_integer_record_field_in_set_and_boolean() {
     all_pass(run_with_deps(&[], include_str!("../fixtures/record-in-and-boolean.al")));
 }
@@ -4124,7 +4417,7 @@ fn dependency_report_graph(graph: &[(&str, &[usize])], cached: usize) -> Vec<(St
     report_outcomes(apps, kinds, cached)
 }
 
-// The pinned shape (reports/extensions/TestReportDependencyDataItems.al:12, :26, :46) in both extension ID orders, also
+// The pinned shape (corpus:"RPT Dependency Tests"/Report_SaveAs_DependencyExtension_UsesOwnedDataItem, corpus:"RPT Dependency Tests"/Report_SaveAs_RisingDependencyExtension_UsesOwnedDataItem, corpus:"RPT Dependency Tests"/AssertDependencyDataset) in both extension ID orders, also
 // with the base and owner apps from the compile cache.
 #[test]
 fn measured_report_extension_targets_dependency_data_items() {
@@ -4259,10 +4552,10 @@ fn dependency_report_extension_refuses_unmeasured_owners_and_modifications() {
     }
 }
 
-/// Shapes next to the pinned ones (reports/extensions/TestReportDependencyDataItems.al:12, :26) that the corpus does not
-/// measure: a consumer modify without the one OnAfterAfterGetRecord trigger (al-language-xapp-c/ReportDependencyC.ReportExt.al:11-19),
-/// an owner item added with addfirst instead of addlast (al-language-xapp-b/ReportDependencyB.ReportExt.al:11), an
-/// addafter item without DataItemLinkReference (the pinned one has it, ReportDependencyC.ReportExt.al:42), and a
+/// Shapes next to the pinned ones (corpus:"RPT Dependency Tests"/Report_SaveAs_DependencyExtension_UsesOwnedDataItem, corpus:"RPT Dependency Tests"/Report_SaveAs_RisingDependencyExtension_UsesOwnedDataItem) that the corpus does not
+/// measure: a consumer modify without the one OnAfterAfterGetRecord trigger (corpus:reportextension:"RPT Dependency Uses Added Rows"),
+/// an owner item added with addfirst instead of addlast (corpus:reportextension:"RPT Dependency Adds Rows"), an
+/// addafter item without DataItemLinkReference (the pinned one has it, corpus:reportextension:"RPT Dependency Uses Added Rows"), and a
 /// consumer variable named like an owner item. Each refuses, in both extension ID orders.
 #[test]
 fn dependency_report_extension_refuses_unmeasured_neighbors() {

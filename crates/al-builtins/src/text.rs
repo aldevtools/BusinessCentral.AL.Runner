@@ -10,7 +10,7 @@
 //! Internals are free (ADR-009): nothing AL code can see changes.
 //!
 //! A text that holds half of a surrogate pair (ADR-068): AL texts are UTF-16 and keep a lone half (`T[2] := 55296`,
-//! corpus types/text-code-char/TextCharIndexAssignEdges.al:100-118), which a Rust `String` cannot hold. Such a text keeps
+//! corpus:"LT TextIdx Assign"/TextIndex_CharacterValues), which a Rust `String` cannot hold. Such a text keeps
 //! U+FFFD at each lone position in its string (one UTF-16 unit, as the half is, so lengths and positions stay right) and the
 //! real halves in a side list. Halves that meet merge into the real character (`from_units`). Only the readers that are
 //! known to match BC on such a text use [`Txt::audited_str`] or [`Txt::units`]; every other read (`Deref`, `as_str`, a
@@ -114,7 +114,7 @@ pub fn unaudited_reason(at: &Location<'_>) -> String {
 
 const REPLACEMENT: u16 = 0xFFFD;
 
-fn is_surrogate(u: u16) -> bool {
+pub(crate) fn is_surrogate(u: u16) -> bool {
     (0xD800..0xE000).contains(&u)
 }
 
@@ -262,7 +262,7 @@ impl Txt {
     }
 
     /// Appends `more`, exactly: a lone high half at the end of this text and a lone low half at the start of `more` become
-    /// one character (corpus text/text-methods/ForeachText.al, Foreach_Text_SurrogatePair).
+    /// one character (corpus:"LT Foreach Text", Foreach_Text_SurrogatePair).
     pub fn push_txt(&mut self, more: &Txt) {
         if self.0.lone.is_none() && more.0.lone.is_none() {
             self.push_str(&more.0.s);
@@ -329,6 +329,15 @@ impl Txt {
     }
 }
 
+/// The one gate of every reader that keeps a lone surrogate half unit by unit (TextBuilder, comparison, the text
+/// functions): when any of `texts` holds a half, the run passes the assumption `text-surrogate-half-readers` (corpus PR
+/// 1605, tests/al-language/text/LtSurrogateHalves.al, open).
+pub fn half_kept(texts: &[&Txt]) {
+    if texts.iter().any(|t| t.has_lone()) {
+        crate::assumptions::assume(crate::assumptions::Assumption::TextSurrogateHalfReaders);
+    }
+}
+
 impl Deref for Txt {
     type Target = str;
     #[inline]
@@ -361,9 +370,24 @@ impl fmt::Display for Txt {
     }
 }
 
+/// The string's Debug form, a lone half written as its unit (`\u{d83d}`) instead of the U+FFFD that holds its place in
+/// the string: two texts that differ only in a lone half have two forms (the state lines the login replay check
+/// compares, issue 9202). A backslash is written `\\`, so no text without a lone half has that form.
 impl fmt::Debug for Txt {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Debug::fmt(&self.0.s, f)
+        let Some(lone) = &self.0.lone else {
+            return fmt::Debug::fmt(&self.0.s, f);
+        };
+        let (mut at, mut halves) = (0u32, lone.iter().peekable());
+        f.write_str("\"")?;
+        for c in self.0.s.chars() {
+            match halves.next_if(|(i, _)| *i == at) {
+                Some((_, u)) => write!(f, "\\u{{{u:x}}}")?,
+                None => write!(f, "{}", c.escape_debug())?,
+            }
+            at += c.len_utf16() as u32;
+        }
+        f.write_str("\"")
     }
 }
 
@@ -518,7 +542,7 @@ mod tests {
         assert!(u.is_ascii());
     }
 
-    // ADR-068: a lone half keeps its unit and its position (corpus types/text-code-char/TextCharIndexAssignEdges.al:116).
+    // ADR-068: a lone half keeps its unit and its position (corpus:"LT TextIdx Assign"/TextIndex_CharacterValues).
     #[test]
     fn a_lone_half_keeps_its_unit_and_position() {
         let t = Txt::from_units(&[0x61, 0xD800, 0x63]);
@@ -533,7 +557,7 @@ mod tests {
         assert_eq!(u.units(), vec![0xD83D, 0xDE00, 0xDC00]);
     }
 
-    // Halves that meet merge into the character (corpus text/text-methods/ForeachText.al, Foreach_Text_SurrogatePair).
+    // Halves that meet merge into the character (corpus:"LT Foreach Text", Foreach_Text_SurrogatePair).
     #[test]
     fn halves_that_meet_merge() {
         let mut t = Txt::from_unit(0xD83D);

@@ -1,0 +1,10 @@
+{
+  "id": "5d1f7a32-8c4e-4b19-9e6a-2f7c3b8d1a94",
+  "name": "Neighbors Format date string length",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 50460, "to": 50479 }]
+}

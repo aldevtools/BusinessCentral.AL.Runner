@@ -5,7 +5,7 @@ RelationConditionEnumOfDeclaringFile => {
     probe: "Corpus PR 1437 (merged, not pinned yet), tests/al-language/table-objects/extensions/ExtRelationEnumNamespace_Tests.al: Validate :49-158, the table's own arm :159, a rename :176-223, the extension's own field :224-260, FieldRef.Relation :261, Table Relations Metadata :297-352, the Field row :353, a member qualified with the field :369, an enum of the same name in the extension's namespace :400, the extension in another app :424. All 18 green on every supported major in its CI.",
     awaiting: Awaiting {
         issues: &[8297],
-        files: &["tests/al-language/table-objects/extensions/ExtRelationEnumNamespace_Tests.al"],
+        cases: &[r#"corpus-pr1437:"LT ERN Tests""#],
         since: "2026-11-18",
     },
 }

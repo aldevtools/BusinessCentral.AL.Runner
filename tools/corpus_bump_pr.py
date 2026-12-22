@@ -32,16 +32,10 @@ import xml.etree.ElementTree as ET
 REPO = "aldevtools/BusinessCentral.AL.Language.Tests"
 WORKFLOW = "AL Language Test Suite"
 LEGS = [("27.5", "27"), ("28.5", "28"), ("29.0", "29")]
-# The JUnit file an artifact holds -> (the test app it reports, the oracle file of a major).
-ROLES = {
-    "junit-al-language.xml": ("tests/al-language", "junit.xml"),
-    "junit-al-language-onprem.xml": ("tests/al-language-onprem", "junit-onprem.xml"),
-    "junit-al-language-onprem-dotnet.xml": ("tests/al-language-onprem-dotnet", "junit-dotnet.xml"),
-    "junit-al-language-testlibraries.xml": ("tests/al-language-testlibraries", "junit-testlibraries.xml"),
-    "junit-al-language-isolation-disabled.xml": ("tests/al-language-isolation-disabled", "junit-isolation-disabled.xml"),
-    # The job "BC TryWrites" (server setting DisableWriteInsideTryFunctions=false; oracle.toml suite trywrite-allowed).
-    "junit-al-language-trywrite-allowed.xml": ("tests/al-language-trywrite-allowed", "junit-trywrite-allowed.xml"),
-}
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I drops the script's directory
+from corpus_bump_suites import ROLES as SUITE_ROLES  # noqa: E402
+# The JUnit file an artifact holds -> (the test app it reports, the oracle file of a major): tools/corpus_bump_suites.py.
+ROLES = {r.xml: (r.app, r.oracle) for r in SUITE_ROLES}
 ROLE_OF_APP = {app: role for role, (app, _) in ROLES.items()}
 SECTION_START = "<!-- pr-results-bump:start -->"
 SECTION_END = "<!-- pr-results-bump:end -->"

@@ -1,5 +1,7 @@
 //! `+` and `-` of the arithmetic cells of the run matrix whose operand converts in a way the general arithmetic does not
-//! know (LT Y31 Ar, Y31ConvAr.al).
+//! know: the cells its arms name, of corpus:"LT Y31 Ar Char", corpus:"LT Y31 Ar Date", corpus:"LT Y31 Ar DateTime",
+//! corpus:"LT Y31 Ar Decimal", corpus:"LT Y31 Ar Duration", corpus:"LT Y31 Ar Enum", corpus:"LT Y31 Ar Guid",
+//! corpus:"LT Y31 Ar Option" and corpus:"LT Y31 Ar Time".
 
 use super::{Family, Kind};
 use crate::native::Signal;

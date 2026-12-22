@@ -1,6 +1,6 @@
 //! A card without OnQueryClosePage run by Page.RunModal whose row the handler's action deletes: the card moves to the next row,
 //! else the row before, runs OnAfterGetRecord for it, and OnClosePage sees Rec on it (blank when no row is left); RunModal
-//! returns LookupCancel (corpus pages/deleted-rows-navigation/Y89GoneSingleMove.al, codeunit 94730, Y89_NQ_Modal_On20_delcur
+//! returns LookupCancel (corpus:"LT Y89 Gone Single Move", codeunit 94730, Y89_NQ_Modal_On20_delcur
 //! `D:20/R:20;R:20;R:30;X:30`, _On30_delcur `D:30/R:30;R:30;R:20;X:20`, _Only_delcur `D:10/R:10;R:10;X:0`, _On20_delall
 //! `D:10;D:20;D:30/R:20;R:20;X:0`, `result` LookupCancel in each).
 

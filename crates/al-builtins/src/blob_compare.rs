@@ -6,13 +6,13 @@ use crate::native::Signal;
 use crate::stream::BlobRef;
 use std::cmp::Ordering;
 
-/// What a comparison sees of a Blob in a record variable (recordref-fieldref/recordref/Y49BlobCompare.al, corpus master):
+/// What a comparison sees of a Blob in a record variable (corpus:"LT Y49 Blob Compare", corpus master):
 /// - not loaded (read with Get, or the copy a record assignment made; `FieldRef.Value` of such a Blob with content is the
 ///   `unread_content` stand-in): only whether the row has content. Rows `abc` and `xyz`
-///   are equal, `abc` and none differ (:189-233 `1-3`, `1-4`, `4-4`; :120-149 `copy`; :152-187 `temp vs stored`).
-/// - loaded (CalcFields, a stream write, a fresh record, TransferFields): the bytes (:189-233 `... calc`; :235-255).
-/// - a loaded value against one that is not differs (:120-149 `copy calc rec only`, `copy rec written same text`; :152-187
-///   `temp calc only`, `transfer vs stored`; :189-233 `1 calc-3`). Where one side has content and the other none they differ
+///   are equal, `abc` and none differ (corpus:"LT Y49 Blob Compare"/BlobCmp_FieldRef_DifferentRows `1-3`, `1-4`, `4-4`; corpus:"LT Y49 Blob Compare"/BlobCmp_FieldRef_CopyInVariable `copy`; corpus:"LT Y49 Blob Compare"/BlobCmp_FieldRef_TempAgainstStored `temp vs stored`).
+/// - loaded (CalcFields, a stream write, a fresh record, TransferFields): the bytes (corpus:"LT Y49 Blob Compare"/BlobCmp_FieldRef_DifferentRows `... calc`; corpus:"LT Y49 Blob Compare"/BlobCmp_FieldRef_BothEmpty).
+/// - a loaded value against one that is not differs (corpus:"LT Y49 Blob Compare"/BlobCmp_FieldRef_CopyInVariable `copy calc rec only`, `copy rec written same text`; corpus:"LT Y49 Blob Compare"/BlobCmp_FieldRef_TempAgainstStored
+///   `temp calc only`, `transfer vs stored`; corpus:"LT Y49 Blob Compare"/BlobCmp_FieldRef_DifferentRows `1 calc-3`). Where one side has content and the other none they differ
 ///   whatever is compared; an empty loaded Blob against a row without content that is not loaded is not pinned and refused.
 #[derive(PartialEq)]
 enum Seen {

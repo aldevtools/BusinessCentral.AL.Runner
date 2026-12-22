@@ -1,7 +1,7 @@
 //! al-runner issue 7347: with `--allow-write-in-try-functions` a write through a RecordRef inside a TryFunction whose result
 //! is used runs as a write through a Record does: Insert, Modify, Delete, DeleteAll and Rename change the rows, the
 //! TryFunction returns true, and an error after the write makes it return false without undoing the write (corpus
-//! tests/al-language-trywrite-allowed/TryWriteAllowed.al, the RecRef* tests, run by the corpus CI job "BC TryWrites").
+//! corpus:"LT TW Allowed Tests", the RecRef* tests, run by the corpus CI job "BC TryWrites").
 
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
@@ -83,7 +83,7 @@ fn probe(allowed: bool, op: &str, fail_after: bool) -> Result<Value, Signal> {
         .map(|(v, _)| v)
 }
 
-/// TryWriteAllowed.al RecRefInsert_* to RecRefRename_*: the same results as the writes through a Record.
+/// corpus:"LT TW Allowed Tests" RecRefInsert_* to RecRefRename_*: the same results as the writes through a Record.
 #[test]
 fn recordref_writes_in_try_function_run_with_writes_allowed() {
     let cases = [

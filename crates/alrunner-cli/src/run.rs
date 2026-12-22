@@ -8,22 +8,25 @@
 //! `--refusal-detail`); a refusal is `TestResult::is_refusal` (not run, not left out by a stop
 //! option). A serve request keeps the dependency apps it read (`WarmCtx::dependencies`, checked by
 //! `kept_apps::stamps`) and the apps under test (`WarmCtx::apps`, `kept_apps.rs`) and says where its
-//! time went (`RequestTimings`, the summary's `timings`). Entry: `test`.
+//! time went (`request_timings.rs`, the summary's `timings`). Entry: `test`.
 
 use crate::apps::{self, AppInput};
 use crate::args::{DEFAULT_TOP, TestArgs};
 use crate::capture;
 use crate::coverage;
 use crate::output::{self, Counts};
-use crate::setup_timings::{Laps, Part, SetupParts};
+pub use crate::request_timings::RequestTimings;
+use crate::setup_timings::{Laps, Part};
 use crate::style;
 use crate::testdata;
+use crate::workspace_layer::own_report;
 use al_bcdb_std::BackupProvider;
 use al_deps::load::WorkspaceApp;
 use al_host::dotnet::DotNetHost;
 use al_host::testdata::TestData;
 use al_testrun::deps::{self, Provision};
 use al_testrun::dotnet::SidecarHost;
+use al_testrun::events::Phase;
 use al_testrun::runtime::{CorpusRuntime, RunOptions, SuiteRun, TestResult};
 use al_testrun::{CaseId, Outcome, target};
 use std::collections::BTreeSet;
@@ -79,7 +82,7 @@ fn fold(s: &str) -> String {
 }
 
 /// `Codeunit<ID>.<Method>`, the name AL Runner v2 reports and accepts.
-fn qualified(codeunit: u32, test: &str) -> String {
+pub(crate) fn qualified(codeunit: u32, test: &str) -> String {
     format!("Codeunit{codeunit}.{test}")
 }
 
@@ -122,12 +125,15 @@ impl Selection {
         };
         let included = self.includes_none() || self.codeunits.contains(&codeunit) || by_name;
         included
-            && !self.excludes.iter().any(|x| Self::matches(x, codeunit, test))
-            && !self
-                .excludes_exact
-                .iter()
-                .any(|x| Self::matches_exact(x, codeunit, test))
+            && !self.leaves_out(codeunit, test)
             && !self.parity.as_ref().is_some_and(|d| d.is_disabled(codeunit, test))
+    }
+
+    /// Whether `--exclude-test` or `--exclude-test-exact` leaves out test `test` of codeunit `codeunit`. Such a test is
+    /// not picked, and does not run either (issue 9941, `left_out`).
+    fn leaves_out(&self, codeunit: u32, test: &str) -> bool {
+        self.excludes.iter().any(|x| Self::matches(x, codeunit, test))
+            || (self.excludes_exact.iter()).any(|x| Self::matches_exact(x, codeunit, test))
     }
 }
 
@@ -219,7 +225,7 @@ fn disabled_line(
         match r.outcome {
             Outcome::Pass => pass += 1,
             Outcome::Fail(_) => fail += 1,
-            Outcome::NotRun(_) => not_run += 1,
+            Outcome::NotRun(_) | Outcome::Skipped(_) => not_run += 1,
         }
     }
     format!("Disabled by Microsoft: {n} of the tests run ({pass} passed, {fail} failed, {not_run} not run; {list})")
@@ -284,8 +290,33 @@ fn print_compile_phases(p: &al_testrun::runtime::Phases) {
     }
 }
 
-/// The `--timings` lines of the compile cache.
-fn print_compile_cache(p: &al_testrun::runtime::Phases) {
+/// The `--timings` lines of the compile cache. `workspace`: the run's own report of the workspace layer
+/// (`workspace_layer::own_report`).
+fn print_compile_cache(
+    p: &al_testrun::runtime::Phases,
+    workspace: Option<&al_testrun::workspace_cache::WorkspaceReport>,
+) {
+    // The workspace layer (ADR-022 amendment 2026-11-15): `workspaceCache` of serve's timings.
+    if let Some(w) = workspace {
+        eprintln!(
+            "compile cache: workspace layer {}, {}, open {}, store {}{}{}",
+            w.state.as_str(),
+            // An entry written after the run (decision 6) has no size yet.
+            if w.bytes == 0 && w.state == al_testrun::workspace_cache::WorkspaceState::Built {
+                "written after the run".to_string()
+            } else {
+                format!("{:.1} MB", w.bytes as f64 / 1e6)
+            },
+            secs(w.open),
+            secs(w.store),
+            w.file.as_ref().map_or(String::new(), |f| format!("; {}", f.display())),
+            if w.notes.is_empty() {
+                String::new()
+            } else {
+                format!(" ({})", w.notes.join("; "))
+            }
+        );
+    }
     if let Some(c) = &p.cache {
         eprintln!(
             "compile cache: {}; {} {}",
@@ -419,6 +450,19 @@ fn test_timeout_secs(a: &TestArgs) -> Result<u64, String> {
     Ok(DEFAULT_TEST_TIMEOUT_SECS)
 }
 
+/// The compile cache of a run whose cache is on: under the cache folder of `--cache-dir` or the environment, with the
+/// `--require-compile-cache` and `--rebuild-compile-cache` switches.
+fn compile_cache(a: &TestArgs, country: &str) -> al_testrun::compile_cache::CompileCache {
+    al_testrun::compile_cache::CompileCache {
+        dir: al_testrun::compile_cache::CompileCache::under(&al_deps::cache::cache_root_from_env(
+            a.cache_dir.as_deref(),
+        )),
+        require: a.require_compile_cache,
+        rebuild: a.rebuild_compile_cache,
+        country: country.to_string(),
+    }
+}
+
 /// The time limit of a test from a number of seconds: `0` is no limit.
 fn time_limit(secs: u64) -> Option<std::time::Duration> {
     (secs > 0).then(|| std::time::Duration::from_secs(secs))
@@ -522,10 +566,55 @@ fn with_skipped_dependencies(doc: String, dependencies: &al_testrun::deps::Depen
 /// A run whose selected tests and coverage statements are handed back in `into` (one side of an impact run).
 /// Prints the summary line of the run but no verdict.
 pub fn test_collect(a: &TestArgs, into: &mut Collected) -> Result<u8, String> {
-    test_inner(a, None, Some(into), None, false)
+    let code = test_inner(a, None, Some(into), None, false);
+    // The process makes another run next: this run's workspace layer entry is written now, so the compiled objects it
+    // holds do not live on into that run (ADR-022 amendment 2026-11-15, decision 6).
+    al_testrun::workspace_cache::wait_for_writes();
+    code
 }
 
-/// What the server hears for each test as it finishes: the event, and its capture as JSON.
+/// The fields a streamed `test` line gets from the run, which has the apps' paths at hand: the test's capture
+/// (`capture::json`; its loop ids from `next_loop` on, so the ids of a request do not repeat) and its frames
+/// ([`with_frames`]). `None` when it has neither.
+fn line_extras(
+    e: &al_testrun::events::TestEvent,
+    cfg: al_vm::CaptureConfig,
+    next_loop: &std::sync::atomic::AtomicU32,
+    files: &coverage::AppFiles,
+) -> Option<serde_json::Value> {
+    let json = e.captured.as_ref().map(|c| {
+        let base = next_loop.fetch_add(c.captured.loops.len() as u32, std::sync::atomic::Ordering::SeqCst);
+        capture::json(c, cfg, base, &|app, file| files.absolute(app, file))
+    });
+    with_frames(json, &e.frames, files)
+}
+
+/// `json` with `frames` (`output::frames_json`) added when the test has any (issue 9985).
+fn with_frames(
+    json: Option<serde_json::Value>,
+    frames: &[al_testrun::events::FrameAt],
+    files: &coverage::AppFiles,
+) -> Option<serde_json::Value> {
+    if frames.is_empty() {
+        return json;
+    }
+    let mut json = json.unwrap_or_else(|| serde_json::json!({}));
+    json["frames"] = output::frames_json(frames, &|app, file| files.absolute(app, file));
+    Some(json)
+}
+
+/// The files of the run's apps by the index a capture or a frame carries ([`coverage::AppFiles`]): the apps under test,
+/// then the dependency apps, as [`build_apps`] hands them to the compiler.
+fn app_files(inputs: &[AppInput], dependencies: &deps::Dependencies) -> coverage::AppFiles {
+    let names = dependencies.apps.iter().map(|app| app.name.clone());
+    coverage::AppFiles::new(
+        inputs.iter().map(|i| i.path.clone()),
+        dependencies.paths.iter().cloned().zip(names),
+    )
+}
+
+/// What the server hears for each test as it finishes: the event, and the fields the run adds to its line
+/// ([`line_extras`]).
 pub type OnTest = Arc<dyn Fn(al_testrun::events::TestEvent, Option<serde_json::Value>) + Send + Sync>;
 
 /// What `al-runner serve` keeps between requests, and how it hears about a request's run (ADR-028).
@@ -533,10 +622,12 @@ pub type OnTest = Arc<dyn Fn(al_testrun::events::TestEvent, Option<serde_json::V
 pub struct WarmCtx {
     pub runtime: al_testrun::runtime::Warm,
     /// Called for each selected test as it finishes.
-    /// With a capture asked for, the second argument is its JSON for that test (`capture::json`).
+    /// The second argument is what [`line_extras`] gives for that test.
     pub on_test: Option<OnTest>,
     /// Called just before each selected test starts to run.
     pub on_start: Option<al_testrun::events::OnStart>,
+    /// Called as each phase of the request's run starts (al-runner issue 10244).
+    pub on_phase: Option<al_testrun::events::OnPhase>,
     /// The entries of the request (`runTests` with `entries`, issue 5635): each runs its own tests with its own
     /// resource files, over one compile and one install baseline. Empty: one run, as the arguments say.
     pub entries: Vec<Entry>,
@@ -556,6 +647,9 @@ pub struct WarmCtx {
     pub license: Option<(String, al_testrun::license::LicenseUse)>,
     /// The emit version of the build a request used, by build (`run_emit_version`).
     pub emit_version: Option<(String, al_vm::emit_version::EmitVersion)>,
+    /// The login replay's settings, read once when the server started ([`LoginReplay::read`], al-runner issue 9174).
+    /// `None`: each run reads them from the environment when it starts (a recipe's lanes).
+    pub login_replay: Option<LoginReplay>,
 }
 
 /// The dependency apps a warm server read for a request ([`WarmCtx::dependencies`]).
@@ -567,57 +661,13 @@ pub struct KeptDependencies {
     deps: Arc<deps::Dependencies>,
 }
 
-/// Where a server request spent its time, by phase (al-runner issue 5856).
-#[derive(Debug, Clone, Default)]
-pub struct RequestTimings {
-    /// Before the compile, by part (al-runner issue 8205); `SetupParts::total` is `setupMs`.
-    pub setup: SetupParts,
-    /// Finding the kept compile, updating it, or compiling again.
-    pub compile: std::time::Duration,
-    /// Building the engine the tests run on from the compiled program, or setting up a kept one.
-    pub engine: std::time::Duration,
-    /// The request ran on the engines an earlier request over the same compile kept.
-    pub engine_kept: bool,
-    /// Test sessions that took a login start in place of running the login, and the starts kept (al-runner issue 8211),
-    /// over every request the engine ran.
-    pub login_replays: u64,
-    pub login_starts: usize,
-    /// Setting up the install baseline: running the install code, or reading it.
-    pub baseline: std::time::Duration,
-    /// `ran`, `cache` or `kept` (`Phases::baseline_source`); `None`: no baseline.
-    pub baseline_source: Option<&'static str>,
-    /// Running the test codeunits, every pass.
-    pub tests: std::time::Duration,
-    /// Building the coverage document.
-    pub coverage: std::time::Duration,
-    /// Per pass (one per entry of the request): the threads' baseline copy and the pass's wall time.
-    pub passes: Vec<al_testrun::runtime::PassTime>,
-}
-
-impl RequestTimings {
-    /// A request's timings: its setup parts, the run's phases and the time the coverage document took.
-    fn of(setup: SetupParts, p: &al_testrun::runtime::Phases, coverage: Duration) -> RequestTimings {
-        RequestTimings {
-            setup,
-            compile: p.warm_compile.unwrap_or(p.compile),
-            engine: p.engine,
-            engine_kept: p.engine_kept,
-            login_replays: p.login_replay.replays,
-            login_starts: p.login_replay.starts,
-            baseline: p.baseline,
-            baseline_source: p.baseline_source,
-            tests: p.tests,
-            coverage,
-            passes: p.passes.clone(),
-        }
-    }
-}
-
 /// One entry of a server request (`WarmCtx::entries`).
 #[derive(Debug, Clone, Default)]
 pub struct Entry {
     /// As `--test` and `--exclude`, for this entry.
     pub filters: Vec<String>,
+    /// As `--test-exact`, for this entry (al-runner issue 10248).
+    pub exact: Vec<String>,
     pub excludes: Vec<String>,
     /// As `--exclude-test-exact`, for this entry.
     pub excludes_exact: Vec<String>,
@@ -658,7 +708,8 @@ pub struct Report {
     pub messages: Vec<Vec<String>>,
     /// Per test of `doc["tests"]`: the name of its codeunit.
     pub object_names: Vec<String>,
-    /// Per test of `doc["tests"]`: its capture as JSON (`capture::json`), when one was asked for.
+    /// Per test of `doc["tests"]`: its capture as JSON (`capture::json`), when one was asked for, and its frames
+    /// ([`with_frames`]).
     pub captured: Vec<Option<serde_json::Value>>,
     /// Why the run came to its exit code when no test could tell (a selection that matches no test).
     pub warnings: Vec<String>,
@@ -678,66 +729,6 @@ impl Report {
     }
 }
 
-/// Everything the compile depends on but the selection and the text of the workspace files: the workspace file names,
-/// the manifests (resources, layout files, `app.json`), the dependency apps, the symbols, the target.
-fn warm_key(
-    inputs: &[AppInput],
-    dependencies: &al_testrun::deps::Dependencies,
-    symbols: &BTreeSet<String>,
-    target: &str,
-) -> String {
-    use std::hash::{Hash, Hasher};
-    let mut h = std::collections::hash_map::DefaultHasher::new();
-    for i in inputs {
-        i.source.id.hash(&mut h);
-        i.source.dependencies.hash(&mut h);
-        // The names of the files, not their text: a change of text is the warm compile's to take in.
-        for (path, _) in &i.source.files {
-            path.hash(&mut h);
-        }
-        // What the app's manifest gives the program beside its code: a change to a layout file or `app.json` is a new
-        // key, as the warm compile takes in only source text (issue 5604). The resource files are not: they are
-        // run-time data, which each request hands to the program as they are then (issue 5635).
-        let m = &i.manifest;
-        (
-            &m.publisher,
-            &m.version,
-            m.include_source,
-            &m.target,
-            &m.symbols,
-            &m.layout_files,
-            m.package_data,
-            &m.package_data_files,
-        )
-            .hash(&mut h);
-        i.symbols.hash(&mut h);
-        let j = &i.json;
-        (&j.id, &j.name, &j.publisher, j.version.to_string()).hash(&mut h);
-        (
-            j.platform.as_ref().map(ToString::to_string),
-            j.application.as_ref().map(ToString::to_string),
-        )
-            .hash(&mut h);
-    }
-    for (app, lazy) in dependencies.apps.iter().zip(&dependencies.lazy) {
-        app.id.hash(&mut h);
-        app.files.len().hash(&mut h);
-        match lazy {
-            Some(l) => l.identity.hash(&mut h),
-            None => {
-                for (path, text) in &app.files {
-                    path.hash(&mut h);
-                    text.len().hash(&mut h);
-                }
-            }
-        }
-    }
-    dependencies.summary.hash(&mut h);
-    symbols.hash(&mut h);
-    target.hash(&mut h);
-    format!("{:016x}", h.finish())
-}
-
 pub fn test_with(a: &TestArgs, warm: Option<&mut WarmCtx>) -> Result<u8, String> {
     profiled(a, || test_inner(a, warm, None, None, false))
 }
@@ -754,6 +745,23 @@ pub struct DebugSetup {
     pub on_test: Arc<dyn Fn(al_testrun::events::TestEvent) + Send + Sync>,
     /// Filled with the sources of the run's apps before the compile (where breakpoints bind, ADR-048 decision 6).
     pub sources: Arc<std::sync::Mutex<Option<crate::debug::breakpoints::Sources>>>,
+}
+
+/// Each compile error as (file, the error after the file), twice: the file by its path from the working folder when it is
+/// under it (stderr), and by its absolute path, as every other position of the JSON document (al-runner issue 10251).
+type Located = Vec<(String, String)>;
+fn located_compile_errors(errors: &[al_testrun::runtime::CompileError], inputs: &[AppInput]) -> (Located, Located) {
+    let cwd = std::env::current_dir().unwrap_or_default();
+    errors
+        .iter()
+        .map(|e| {
+            let label = inputs.get(e.app).map(|i| coverage::label(&i.path, &e.file, &cwd));
+            let (relative, absolute) =
+                label.map_or_else(|| (e.file.clone(), e.file.clone()), |l| (l.relative, l.absolute));
+            let line = output::compile_error_line(e);
+            ((relative, line.clone()), (absolute, line))
+        })
+        .unzip()
 }
 
 /// `al-runner debug`: the run of `al-runner test` with a debugger. The report goes to stderr.
@@ -791,10 +799,10 @@ fn no_test_selected(a: &TestArgs, selected: bool, started: Instant, warm: Option
     Ok(6)
 }
 
-/// Of a selected codeunit only the selected tests run: `--run-selected-only` (issue 5611), and `--stop-after-first-failure`
-/// (issue 8210), so a test the selection leaves out cannot stop the run.
+/// Of a selected codeunit only the selected tests run: `--run-selected-only` (issue 5611), `--stop-after-first-failure`
+/// (issue 8210) and `--stop-after-timeout` (issue 9213), so a test the selection leaves out cannot stop the run.
 fn selected_only(a: &TestArgs) -> bool {
-    a.run_selected_only || a.stop_after_first_failure
+    a.run_selected_only || a.stop_after_first_failure || a.stop_after_timeout
 }
 
 /// `--run-selected-only` (issue 5611): the selected tests of the selected codeunits (`RunOptions::run_only`); the rest do
@@ -804,17 +812,63 @@ fn run_only_picks(
     selection: &Selection,
     found: &[Found],
 ) -> Option<Arc<std::collections::BTreeSet<(u32, String)>>> {
-    (selection.active() && !a.execute)
-        .then(|| {
-            let picked: std::collections::BTreeSet<(u32, String)> = found
-                .iter()
-                .flat_map(|f| f.tests.iter().map(move |t| (f.id, t)))
-                .filter(|(id, t)| selection.picks(*id, t))
-                .map(|(id, t)| (id, t.to_lowercase()))
-                .collect();
-            (selected_only(a) || (a.single_test_alone && picked.len() == 1)).then(|| Arc::new(picked))
-        })
-        .flatten()
+    if !selection.active() || a.execute {
+        return None;
+    }
+    let picked = picked_tests(selection, found);
+    (selected_only(a) || (a.single_test_alone && picked.len() == 1)).then(|| Arc::new(picked))
+}
+
+/// The options of `RunOptions` that say which tests of a codeunit run; the others at their defaults.
+fn selection_options(a: &TestArgs, selection: &Selection, found: &[Found]) -> RunOptions {
+    RunOptions {
+        // `--run-selected-only` (issue 5611): the selected tests of the selected codeunits; the rest do not run.
+        run_only: run_only_picks(a, selection, found),
+        // `--exclude-test` and `--exclude-test-exact` (issue 9941): the excluded tests do not run.
+        left_out: left_out(a, selection),
+        // `--parity` (issue 9744): the tests on Microsoft's list do not run, in every entry.
+        disabled_tests: selection.parity.clone(),
+        ..Default::default()
+    }
+}
+
+/// Issue 9941: the tests `--exclude-test` and `--exclude-test-exact` leave out (`Selection::leaves_out`) do not run, also
+/// of a codeunit that otherwise runs whole (`RunOptions::left_out`, matched against the program's test methods): an
+/// excluded test costs no time, and its state does not reach the later tests, as BC's test tool skips a test method
+/// that is not enabled (issue 5611, `--run-selected-only`). `None` without an exclusion, and in a scratch run.
+fn left_out(a: &TestArgs, selection: &Selection) -> Option<al_testrun::runtime::LeftOut> {
+    if a.execute || (selection.excludes.is_empty() && selection.excludes_exact.is_empty()) {
+        return None;
+    }
+    let selection = selection.clone();
+    Some(al_testrun::runtime::LeftOut(Arc::new(move |id, test| {
+        selection.leaves_out(id, test)
+    })))
+}
+
+/// The tests of `found` that `selection` picks, as (codeunit id, test name in lower case).
+fn picked_tests(selection: &Selection, found: &[Found]) -> std::collections::BTreeSet<(u32, String)> {
+    found
+        .iter()
+        .flat_map(|f| f.tests.iter().map(move |t| (f.id, t)))
+        .filter(|(id, t)| selection.picks(*id, t))
+        .map(|(id, t)| (id, t.to_lowercase()))
+        .collect()
+}
+
+/// Each resource file an entry replaces (issue 5635) is one an app under test has: an entry adds none.
+fn check_entry_resources(entries: &[Entry], inputs: &[AppInput]) -> Result<(), String> {
+    for name in entries.iter().flat_map(|e| e.resources.keys()) {
+        if !inputs
+            .iter()
+            .any(|i| i.manifest.resources.iter().any(|(n, _)| n == name))
+        {
+            return Err(format!(
+                "`entries`: no app under test has a resource file `{name}` (an entry replaces the text of one; it adds none)"
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// ADR-046 decision 2: a companies list names the session company `session` first. The message names the serve field when the
@@ -874,16 +928,23 @@ fn run_license(
 }
 
 /// The emit version of the build the run uses (`al_testrun::emit_version`), read when the missing-object error first needs
-/// it; a server keeps it for its next request of that build. No build: none.
+/// it; a server keeps it for its next request of that build. The build is the one the Microsoft apps came from; when
+/// every dependency was on disk (`--package-cache`, `--dep`, `.alpackages`) no artifact chose one, and it is the build
+/// `--bc-version` names exactly (al-runner issue 9714). No build: none.
 fn run_emit_version(
     a: &TestArgs,
     warm: Option<&mut WarmCtx>,
     dependencies: &deps::Dependencies,
 ) -> al_vm::emit_version::EmitVersion {
-    let Some(u) = &dependencies.build else {
+    let named = || {
+        a.bc_version
+            .as_deref()
+            .and_then(|v| al_deps::build::BuildId::parse(v).ok())
+    };
+    let Some(run_build) = dependencies.build.as_ref().map(|u| u.build.clone()).or_else(named) else {
         return Default::default();
     };
-    let build = u.build.to_string();
+    let build = run_build.to_string();
     if let Some((_, v)) = warm
         .as_deref()
         .and_then(|w| w.emit_version.as_ref())
@@ -892,7 +953,7 @@ fn run_emit_version(
         return v.clone();
     }
     let v = al_testrun::emit_version::of_build(
-        &u.build,
+        &run_build,
         &al_deps::cache::cache_root_from_env(a.cache_dir.as_deref()),
         !a.no_download,
         al_deps::cache::bcartifacts_sandbox_from_env().as_deref(),
@@ -911,11 +972,10 @@ fn entry_runs(
     entry_selections: &[Selection],
     found: &[Found],
     inputs: &[AppInput],
+    files: &coverage::AppFiles,
     request_hooks: &al_testrun::events::Hooks,
 ) -> Vec<al_testrun::runtime::EntryRun> {
     let cfg = a.capture;
-    let paths: Vec<PathBuf> = inputs.iter().map(|i| i.path.clone()).collect();
-    let cwd = std::env::current_dir().unwrap_or_default();
     let next_loop = Arc::new(std::sync::atomic::AtomicU32::new(0));
     w.entries
         .iter()
@@ -936,12 +996,7 @@ fn entry_runs(
             // runner call per method does in BC (issue 7207; BC 28.4 measured by the reporter): the siblings that
             // would run first do not leave their WorkDate or other state behind. Entries are not in v2, so the
             // "selection runs whole codeunits" rule of the plain `test` field stays as it is.
-            let picked: std::collections::BTreeSet<(u32, String)> = found
-                .iter()
-                .flat_map(|f| f.tests.iter().map(move |t| (f.id, t)))
-                .filter(|(id, t)| sel.picks(*id, t))
-                .map(|(id, t)| (id, t.to_lowercase()))
-                .collect();
+            let picked = picked_tests(sel, found);
             let single_method = picked.len() == 1 && sel.active() && !a.execute;
             let run_only = ((selected_only(a) && sel.active()) || single_method).then(|| Arc::new(picked));
             let resources = e.resources_in(
@@ -952,22 +1007,17 @@ fn entry_runs(
             );
             let pick = sel.clone();
             let forward = w.on_test.clone();
-            let (paths, cwd, next_loop) = (paths.clone(), cwd.clone(), next_loop.clone());
+            let (files, next_loop) = (files.clone(), next_loop.clone());
             al_testrun::runtime::EntryRun {
                 only: Some(units),
                 run_only,
+                left_out: left_out(a, sel),
                 hooks: al_testrun::events::Hooks {
                     on_test: forward.map(|f| {
                         Arc::new(move |mut e: al_testrun::events::TestEvent| {
                             if pick.picks(e.codeunit, &e.test) {
                                 e.entry = Some(k);
-                                let json = e.captured.as_ref().map(|c| {
-                                    let base = next_loop
-                                        .fetch_add(c.captured.loops.len() as u32, std::sync::atomic::Ordering::SeqCst);
-                                    capture::json(c, cfg, base, &|app: usize, file: &str| {
-                                        coverage::label(&paths[app], file, &cwd)
-                                    })
-                                });
+                                let json = line_extras(&e, cfg, &next_loop, &files);
                                 f(e, json)
                             }
                         }) as Arc<dyn Fn(al_testrun::events::TestEvent) + Send + Sync>
@@ -978,6 +1028,68 @@ fn entry_runs(
                 test_time_limit: e.test_timeout_secs.map(time_limit),
                 stop_group: e.stop_group.clone(),
             }
+        })
+        .collect()
+}
+
+/// The login replay's settings of a run (al-runner issue 8211, internal and opt-in): `ALRUNNER_LOGIN_REPLAY=1`,
+/// `ALRUNNER_LOGIN_REPLAY_CHECK` and the start caps (`ALRUNNER_LOGIN_REPLAY_MAX_IMAGES`, `ALRUNNER_LOGIN_REPLAY_MAX_MB`).
+#[derive(Debug, Clone, Copy)]
+pub struct LoginReplay {
+    check: bool,
+    replay: bool,
+    limits: al_testrun::runtime::LoginReplayLimits,
+}
+
+impl LoginReplay {
+    /// The settings in the environment; a bad cap is an error that names its variable, also with the replay off. A
+    /// one-shot run reads them when it starts ([`LoginReplay::of_run`]); `al-runner serve` reads them once when the
+    /// server starts and exits on a bad cap, since its environment does not change while it runs (al-runner issue
+    /// 9174).
+    pub fn read() -> Result<Self, String> {
+        Ok(LoginReplay {
+            check: std::env::var_os("ALRUNNER_LOGIN_REPLAY_CHECK").is_some(),
+            replay: std::env::var_os("ALRUNNER_LOGIN_REPLAY").is_some_and(|v| v == "1"),
+            limits: al_testrun::runtime::LoginReplayLimits::read(|v| std::env::var_os(v))?,
+        })
+    }
+
+    /// The settings of run `a`, checked when it starts, before any app is read or anything is downloaded: those the
+    /// server read when it started (`WarmCtx::login_replay`), or else the environment's ([`LoginReplay::read`]); and,
+    /// when the run keeps starts, the start check of the starts' most bytes against `a.max_memory` (`--max-memory`, or
+    /// this serve request's `maxMemory`), per run as the limit is.
+    fn of_run(a: &TestArgs, warm: &Option<&mut WarmCtx>) -> Result<Self, String> {
+        let settings = match warm.as_ref().and_then(|w| w.login_replay) {
+            Some(kept) => kept,
+            None => Self::read()?,
+        };
+        if settings.check || settings.replay {
+            settings.limits.check_memory_limit(a.max_memory)?;
+        }
+        Ok(settings)
+    }
+
+    /// Sets the settings on the run's options.
+    fn apply(self, opts: &mut RunOptions) {
+        (opts.login_replay_check, opts.login_replay, opts.login_replay_limits) = (self.check, self.replay, self.limits);
+    }
+}
+
+/// The runs of a scratch run (`TestArgs::execute`), each running the `OnRun` of one codeunit of its app: one for every
+/// app, for the inline app only, or none (`TestArgs::scratch_runs`).
+fn scratch_suites(a: &TestArgs, inputs: &[AppInput]) -> Vec<SuiteRun> {
+    use crate::args::ScratchRuns;
+    (inputs.iter().enumerate())
+        .filter(|(_, input)| match &a.scratch_runs {
+            ScratchRuns::EveryApp => true,
+            ScratchRuns::Only(app) => *app == input.path,
+            ScratchRuns::Nothing => false,
+        })
+        .map(|(i, input)| SuiteRun {
+            name: input.source.name.clone(),
+            app: Some(i),
+            runner: None,
+            driver: None,
         })
         .collect()
 }
@@ -1020,7 +1132,7 @@ fn test_inner(
         // A server request is never colored.
         style::set(warm.is_none() && debug.is_none() && a.color.enabled(terminal, no_color));
     }
-    let test_timeout = test_timeout_secs(a)?;
+    let (test_timeout, login_replay) = (test_timeout_secs(a)?, LoginReplay::of_run(a, &warm)?);
     // The country of the run (ADR-020 amendment): only `--country` selects it. An unknown one stops here, before
     // anything is loaded.
     let country = a.country().to_string();
@@ -1116,20 +1228,12 @@ fn test_inner(
     };
     // A request with entries (issue 5635): each entry selects its own tests; the run compiles for all of them.
     let entries: Vec<Entry> = warm.as_deref().map(|w| w.entries.clone()).unwrap_or_default();
-    for name in entries.iter().flat_map(|e| e.resources.keys()) {
-        if !inputs
-            .iter()
-            .any(|i| i.manifest.resources.iter().any(|(n, _)| n == name))
-        {
-            return Err(format!(
-                "`entries`: no app under test has a resource file `{name}` (an entry replaces the text of one; it adds none)"
-            ));
-        }
-    }
+    check_entry_resources(&entries, &inputs)?;
     let entry_selections: Vec<Selection> = entries
         .iter()
         .map(|e| Selection {
             filters: e.filters.clone(),
+            exact: e.exact.clone(),
             excludes: e.excludes.clone(),
             excludes_exact: e.excludes_exact.clone(),
             ..selection.clone()
@@ -1146,14 +1250,8 @@ fn test_inner(
         .iter()
         .filter(|f| f.tests.iter().any(|t| picks(f.id, t)))
         .collect();
-    if chosen_units.is_empty() && !a.execute {
-        return no_test_selected(
-            a,
-            selection.active() || !entries.is_empty(),
-            started,
-            warm.as_deref_mut(),
-        );
-    }
+    // No test chosen: exit 6, but only once the apps compile (al-runner issue 10252): a compile error answers exit 3.
+    let no_test = (chosen_units.is_empty() && !a.execute).then(|| selection.active() || !entries.is_empty());
     // Al-runner issue 5704: an entry whose own selection matches no test gets the signal a whole request gets (exit
     // code 6, the reason in `warnings`), and the request's exit code is 6 (section 5 of docs/manual/tool-protocol.md ranks
     // 6 over 1, 8 and 7). Decided from the tests found, not the results, so a cancelled entry is not counted as empty.
@@ -1411,14 +1509,18 @@ fn test_inner(
     }
     // `--isolation required` follows BC's TestRunnerHub, which takes the isolation from RequiredTestIsolation on BC 28 and
     // later. On BC 27 the corpus CI runs every test codeunit under runner 130450 (TestIsolation = Codeunit), whatever the
-    // property says (corpus codeunits/run-onrun/QuCommitIsolation.al:36-40, the BC28PLUS guards at :443,
-    // :531 and :724); AL Runner runs it that way.
+    // property says (corpus the file header of corpus:"LT QU Codeunit A", the BC28PLUS guards at corpus:"LT QU Function A"/QU_F04_NextTestSees,
+    // corpus:"LT QU Function A"/QU_F09_LaterTestSeesCommittedRows, corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees); AL Runner runs it that way.
     let hub = a.required_isolation
         && chosen
             .target
             .has(al_version::Gate::TestRunnerHubRequiredIsolationFrom28);
     // ADR-074: BcContainerHelper runs every test codeunit through the runner codeunit; it has no TestRunnerHub.
     let driver = a.test_driver.unwrap_or_default();
+    // `--stability-replay` (ADR-058): one variant as a normal run, in the order of its stability run (ADR-070 decision 7).
+    let cell = format!("{}.{}-{}", chosen.target.bc.major, chosen.target.bc.minor, country);
+    let replayed = crate::stability::replay(a, &cell, test_data.is_some())?;
+    let (bc_order, order_mode) = crate::order_mode::OrderMode::of_run(a, driver, replayed.as_ref());
     if a.required_isolation && driver == al_testrun::runtime::TestDriver::BcContainerHelper {
         return Err("--isolation required follows the TestRunnerHub of the bc-linux driver; --test-driver bccontainerhelper has no hub".into());
     }
@@ -1435,6 +1537,7 @@ fn test_inner(
         say!("{}", style::bold(&crate::version::line()));
         // ADR-061 section 3: the seed before the first test, so a run that never ends still shows it.
         say!("{}", crate::seed::line(run_seed));
+        say!("{}", order_mode.line());
     }
     // Setup details: --verbose only (see HELP, "Output").
     if a.verbose {
@@ -1501,13 +1604,7 @@ fn test_inner(
         // An app with an `application` or `platform` floor sees `Application`, what it propagates and
         // `System` without declaring them.
         for (app, input) in all_apps.iter_mut().zip(&inputs) {
-            let implied =
-                dependencies.implied_dependencies(input.json.platform.is_some(), input.json.application.is_some());
-            for id in implied {
-                if !id.eq_ignore_ascii_case(&app.id) && !app.dependencies.contains(&id) {
-                    app.dependencies.push(id);
-                }
-            }
+            dependencies.add_implied_dependencies(app, &input.json);
         }
         let mut kinds = vec![al_sema::AppKind::Workspace; all_apps.len()];
         let mut manifests: Vec<al_testrun::runtime::Manifest> = inputs.iter().map(|i| i.manifest.clone()).collect();
@@ -1538,8 +1635,10 @@ fn test_inner(
     let sidecar_host = host.clone();
     // ADR-038: the closed set of pure framework members is answered in process; ALRUNNER_NO_INPROC=1 sends all to the sidecar.
     let host = al_host::inproc::wrap(host);
-    // An impact run names the test codeunits on both sides, so that the extensions' own are not compiled as tests.
-    let opts_only = ((selection.active() || !entries.is_empty() || a.test_apps.is_some()) && !a.execute).then(|| {
+    // An impact run names the test codeunits on both sides, so that the extensions' own are not compiled as tests. A run
+    // with no test chosen names none: it only compiles.
+    let named = selection.active() || !entries.is_empty() || a.test_apps.is_some() || no_test.is_some();
+    let opts_only = (named && !a.execute).then(|| {
         let mut v: Vec<(usize, u32)> = chosen_units.iter().map(|f| (f.app, f.id)).collect();
         v.sort_unstable();
         v.dedup();
@@ -1554,8 +1653,7 @@ fn test_inner(
             && std::env::var_os("AL_FORCE_BASELINE").is_none()
             && al_testrun::observe::text_looks_pure(&all_apps, &kinds, &symbols, opts_only.as_deref())
     };
-    let compile_cache_on =
-        !a.no_compile_cache && !std::env::var("ALRUNNER_NO_COMPILE_CACHE").is_ok_and(|v| !v.is_empty() && v != "0");
+    let compile_cache_on = !a.no_compile_cache && !al_testrun::switches::on("ALRUNNER_NO_COMPILE_CACHE");
     if !dependencies.apps.is_empty() && !looks_pure {
         // The Microsoft apps call .NET (Media, images). Without the compile cache the compile takes
         // seconds: start the helper processes now so the starts overlap it. With the cache the
@@ -1587,26 +1685,20 @@ fn test_inner(
             let pick = selection.clone();
             let forward = w.on_test.clone();
             let cfg = a.capture;
-            let paths: Vec<PathBuf> = inputs.iter().map(|i| i.path.clone()).collect();
-            let cwd = std::env::current_dir().unwrap_or_default();
+            let files = app_files(&inputs, &dependencies);
             // Loop ids are not repeated within a request, whatever test they come from.
             let next_loop = Arc::new(std::sync::atomic::AtomicU32::new(0));
             al_testrun::events::Hooks {
                 on_test: forward.map(|f| {
                     Arc::new(move |e: al_testrun::events::TestEvent| {
                         if pick.picks(e.codeunit, &e.test) {
-                            let json = e.captured.as_ref().map(|c| {
-                                let base = next_loop
-                                    .fetch_add(c.captured.loops.len() as u32, std::sync::atomic::Ordering::SeqCst);
-                                capture::json(c, cfg, base, &|app: usize, file: &str| {
-                                    coverage::label(&paths[app], file, &cwd)
-                                })
-                            });
+                            let json = line_extras(&e, cfg, &next_loop, &files);
                             f(e, json)
                         }
                     }) as Arc<dyn Fn(al_testrun::events::TestEvent) + Send + Sync>
                 }),
                 on_start: w.on_start.clone(),
+                on_phase: w.on_phase.clone(),
                 cancel: w.cancel.clone(),
                 ..Default::default()
             }
@@ -1657,7 +1749,7 @@ fn test_inner(
         isolation: a.isolation,
         // By default AL Runner runs every test codeunit as Microsoft's runner 130450 does (TestIsolation = Codeunit unless
         // --isolation says otherwise); RequiredTestIsolation on a codeunit has no effect there, as on BC. `--isolation
-        // required` runs each one under its RequiredTestIsolation, as BC 28's TestRunnerHub does (QuCommitIsolation.al:10-16).
+        // required` runs each one under its RequiredTestIsolation, as BC 28's TestRunnerHub does (the file header of corpus:"LT QU Codeunit A").
         required_isolation: hub,
         coverage: a.coverage,
         execute: a.execute,
@@ -1678,7 +1770,6 @@ fn test_inner(
         debug_ready: debug.as_ref().map(|d| d.ready.clone()),
         // Code the AL compiler rejects is not run (al-runner issue 5602): exit 3 with the errors.
         stop_on_compile_errors: true,
-        entries: Vec::new(),
         skipped_dependencies: dependencies.skipped.clone(),
         layout_sources: dependencies.layout_sources(),
         process_ends_after,
@@ -1686,62 +1777,44 @@ fn test_inner(
         ignore_permission_mock: a.ignore_permission_mock,
         skip_after_timeout: a.skip_after_timeout,
         stop_after_first_failure: a.stop_after_first_failure, // issue 8210
+        stop_after_timeout: a.stop_after_timeout,             // issue 9213
         // `ALRUNNER_REPORT_UNPINNED_ERRORS=1` (issue 6487, opt-in): an unpinned error text fails the test, marked.
         report_unpinned_errors: crate::unpinned::enabled(),
         permissions_off: a.permissions_off, // `--permissions off` (ADR-062 section 5).
-        dev_endpoint_ui: crate::dev_endpoint_ui::for_major(a.dev_endpoint_ui, chosen.target.bc.major)?, // issue 3697
+        dev_endpoint_ui: crate::dev_endpoint_ui::for_major(a.dev_endpoint_ui, chosen.target.bc.major), // issue 3697
         no_client: a.no_client,             // issue 7564
         allow_write_in_try_functions: a.allow_write_in_try_functions, // issue 7143
         dependencies_published_global: a.dependencies_published_global, // issue 7169
-        // `--strict-order` (ADR-070); BcContainerHelper runs in one session (`TestDriver::one_session`).
-        strict_order: a.strict_order || driver.one_session(),
+        strict_order: bc_order,
         test_suites, // `--test-suites FILE` (ADR-066 amendment 6)
         memory: crate::memory_budget::budget(a.max_memory, warm.is_none() && debug.is_none()), // `--max-memory`
         private_baseline: std::env::var_os("AL_PRIVATE_BASELINE").is_some(), // ADR-069 decision 11
-        login_replay_check: std::env::var_os("ALRUNNER_LOGIN_REPLAY_CHECK").is_some(), // issue 8211, internal
-        login_replay: std::env::var_os("ALRUNNER_LOGIN_REPLAY").is_some_and(|v| v == "1"), // issue 8211, internal
         test_driver: driver,
-        // `--run-selected-only` (issue 5611): the selected tests of the selected codeunits; the rest do not run.
-        run_only: run_only_picks(a, &selection, &found),
         test_data: test_data.as_ref().map(|(d, _)| d.clone()),
         company_data: company_data.clone(),
-        compile_cache: compile_cache_on.then(|| al_testrun::compile_cache::CompileCache {
-            dir: al_testrun::compile_cache::CompileCache::under(&al_deps::cache::cache_root_from_env(
-                a.cache_dir.as_deref(),
-            )),
-            require: a.require_compile_cache,
-            rebuild: a.rebuild_compile_cache,
-            country: country.clone(),
-        }),
-        // Left at their defaults: `single_fresh_check` (set per variant in stability mode, ADR-058 amendment 1), `perturb`, `check_baseline_rule`.
-        ..Default::default()
+        workspace_cache: crate::workspace_layer::options(a, &inputs),
+        compile_cache: compile_cache_on.then(|| compile_cache(a, &country)),
+        // The tests that run (`selection_options`); left at their defaults: `perturb` (set per variant in stability mode),
+        // `check_baseline_rule`.
+        ..selection_options(a, &selection, &found)
     };
+    login_replay.apply(&mut opts);
     laps.lap(Part::Prepare);
     if let Some(w) = warm.as_deref() {
-        opts.entries = entry_runs(a, w, &entry_selections, &found, &inputs, &opts.hooks);
+        let files = app_files(&inputs, &dependencies);
+        opts.entries = entry_runs(a, w, &entry_selections, &found, &inputs, &files, &opts.hooks);
     }
     laps.lap(Part::Entries);
     let setup = laps.finish();
-    // A scratch run has a run of its own for every app; a test run has one for all of them.
     let suites: Vec<SuiteRun> = if a.execute {
-        inputs
-            .iter()
-            .enumerate()
-            .map(|(i, input)| SuiteRun {
-                name: input.source.name.clone(),
-                app: Some(i),
-                runner: None,
-                driver: None,
-            })
-            .collect()
+        scratch_suites(a, &inputs)
     } else {
         vec![SuiteRun::everything()]
     };
     // `--stability` (ADR-058): the variants of the config, run over one compile; `--stability-replay`: one variant as a
     // normal run.
-    let cell = format!("{}.{}-{}", chosen.target.bc.major, chosen.target.bc.minor, country);
-    let stability_plan = crate::stability::plan(a, &cell)?;
-    if let Some(v) = crate::stability::replay(a, &cell)? {
+    let stability_plan = crate::stability::plan(a, &cell, test_data.is_some())?;
+    if let Some(v) = replayed {
         opts.perturb = v.perturb;
     }
     if (stability_plan.is_some() || a.stability_replay.is_some()) && warm.is_some() {
@@ -1791,9 +1864,7 @@ fn test_inner(
             }
         }
         Some(w) => {
-            // The options that change what the compile holds (`run_inputs.rs`) are part of the key.
-            let target_key = crate::run_inputs::RunInputs::of(a).compile_key(&chosen.target);
-            let key = warm_key(&inputs, &dependencies, &symbols, &target_key);
+            let key = crate::workspace_layer::warm_key(a, &inputs, &dependencies, &symbols, &chosen.target);
             let files: Vec<al_testrun::runtime::FileChange> = inputs
                 .iter()
                 .enumerate()
@@ -1832,16 +1903,9 @@ fn test_inner(
     // (corpus/tests/must-not-compile), and every other corpus file parses (al-syntax/tests/corpus_parse.rs). alc's
     // code for it is not known, so its line has our parser's message and no AL code. A dependency app's file the
     // parser rejects is not judged here (`compile_errors` leaves dependencies out): the tests that need it are not run.
-    let cwd = std::env::current_dir().unwrap_or_default();
-    let located = |e: &al_testrun::runtime::CompileError| {
-        let file = inputs
-            .get(e.app)
-            .map_or_else(|| e.file.clone(), |i| coverage::label(&i.path, &e.file, &cwd).relative);
-        (file, output::compile_error_line(e))
-    };
     if !rt.compile_errors().is_empty() {
-        let errors: Vec<(String, String)> = rt.compile_errors().iter().map(located).collect();
-        for (file, line) in errors.iter().take(100) {
+        let (shown, errors) = located_compile_errors(rt.compile_errors(), &inputs);
+        for (file, line) in shown.iter().take(100) {
             eprintln!("compile: {file}{line}");
         }
         if errors.len() > 100 {
@@ -1861,16 +1925,16 @@ fn test_inner(
         if a.timings {
             eprintln!("{}", setup.line());
             print_compile_phases(p);
-            print_compile_cache(p);
+            print_compile_cache(p, own_report(p, warm.as_deref()));
             eprintln!("time: total {}", secs(total_time));
         }
         say!("{why}");
         let result = format!("Result: COMPILE ERRORS (exit {code})");
         say!("{}", style::bold(&style::yellow(&result)));
-        let doc = crate::seed::json(
+        let doc = order_mode.json(crate::seed::json(
             output::json_compile_errors(code, total_time.as_secs_f64(), &errors),
             run_seed,
-        );
+        ));
         if let Some(w) = warm {
             w.report = Some(Report {
                 doc: serde_json::from_str(&doc).unwrap_or_default(),
@@ -1888,6 +1952,9 @@ fn test_inner(
             }
         }
         return Ok(code);
+    }
+    if let Some(selected) = no_test {
+        return no_test_selected(a, selected, started, warm);
     }
 
     // The selected tests, in a stable order: app, codeunit, then declaration order.
@@ -1915,7 +1982,7 @@ fn test_inner(
         let mut out = crate::stability::compare(plan, &seen);
         // ADR-058 amendment 1: order dependence through SingleInstance state, from the base variant's tracking.
         let own: Vec<String> = inputs.iter().map(|i| i.json.id.clone()).collect();
-        let si = crate::stability_si::SiReport::new(rt.single_carried(), &own, plan);
+        let si = crate::stability_si::SiReport::of_runs(&rt, &variant_rts, &own, plan, &seen);
         out.with_single_instance(plan, si, &seen[0]);
         (plan, per_variant, seen, out)
     });
@@ -1994,7 +2061,7 @@ fn test_inner(
         if let Some(cost) = test_data.as_ref().and_then(|(d, _)| d.provider.cost()) {
             eprintln!("test data: {cost}");
         }
-        print_compile_cache(p);
+        print_compile_cache(p, own_report(p, warm.as_deref()));
         let slowest: Vec<String> = p
             .slowest
             .iter()
@@ -2024,13 +2091,9 @@ fn test_inner(
             );
         }
     }
-    // ADR-066 amendment 7, option 2: a re-run skipped for the length of its chain is said with or without `--timings`
-    // (`--timings` prints it with the other lane lines).
-    if !a.timings {
-        // ADR-066 amendment 12, decision 3: and the numbers list (`--timings` prints it with the chain lines).
-        for line in p.chain.run_output_lines() {
-            eprintln!("{line}");
-        }
+    // ADR-070 decision 4: the passing tests that read carried state, with or without `--timings`.
+    for line in p.chain.run_output_lines(&results) {
+        eprintln!("{line}");
     }
     if rt.panics > 0 {
         eprintln!(
@@ -2058,9 +2121,9 @@ fn test_inner(
                         style::cyan(" (flagged)")
                     }
                 ),
-                Outcome::NotRun(why) if a.verbose => format!(
+                Outcome::NotRun(why) | Outcome::Skipped(why) if a.verbose => format!(
                     "{} {} {} {}.{}: {}",
-                    style::yellow("NOT RUN"),
+                    style::yellow(output::not_run_label(&r.outcome)),
                     ms(r.time),
                     r.codeunit,
                     r.codeunit_name,
@@ -2141,7 +2204,9 @@ fn test_inner(
     }
 
     let mut coverage_doc: Option<serde_json::Value> = None;
-    let coverage_started = std::time::Instant::now();
+    let coverage_started = opts
+        .hooks
+        .phase_starts(a.coverage && collect.is_none(), Phase::Coverage);
     // An impact run counts statements for its own report and writes no coverage file.
     if a.coverage && collect.is_none() {
         let cwd = std::env::current_dir().unwrap_or_default();
@@ -2178,6 +2243,7 @@ fn test_inner(
     if let (Some(path), Some((plan, per_variant, _, out))) = (&a.junit, &stability) {
         write_file(
             path,
+            // Each variant's testsuite has the order mode it ran in (`stability::junit`).
             &crate::seed::junit_license(
                 &crate::seed::junit(&crate::stability::junit(plan, per_variant, out), run_seed),
                 &license,
@@ -2189,20 +2255,19 @@ fn test_inner(
         write_file(
             path,
             &crate::unpinned::junit(
-                &crate::seed::junit_license(
+                &order_mode.junit(&crate::seed::junit_license(
                     &crate::seed::junit(
-                        &output::junit_with(
+                        &output::junit(
                             &with_skipped,
                             bc_build.as_deref(),
                             total_time.as_secs_f64(),
                             &|cu, t| disabled.as_ref().is_some_and(|d| d.is_disabled(cu, t)),
                             &rt.phases.baseline_assumptions,
-                            &|r| output::order_properties(&rt.phases.chain, r),
                         ),
                         run_seed,
                     ),
                     &license,
-                ),
+                )),
                 crate::unpinned::enabled(),
             ),
         )?;
@@ -2356,16 +2421,22 @@ fn test_inner(
         })
     );
     if let Some(w) = warm {
-        w.timings = Some(RequestTimings::of(setup, p, coverage_time));
+        w.timings = Some(RequestTimings::of(
+            setup,
+            p,
+            coverage_time,
+            test_data.as_ref(),
+            own_report(p, Some(w)),
+        ));
         w.report = Some(Report {
             doc: serde_json::from_str(&crate::unpinned::json(
-                crate::seed::json(
+                order_mode.json(crate::seed::json(
                     crate::affected::with_selection(
                         output::json_tdd(&results, code, total_time.as_secs_f64(), tdd_stubs),
                         affected.as_ref(),
                     ),
                     run_seed,
-                ),
+                )),
                 crate::unpinned::enabled(),
                 crate::unpinned::count(results.iter().map(|r| &r.outcome)),
             ))
@@ -2395,18 +2466,17 @@ fn test_inner(
             messages: results.iter().map(|r| r.messages.clone()).collect(),
             object_names: results.iter().map(|r| r.codeunit_name.clone()).collect(),
             captured: {
-                let cwd = std::env::current_dir().unwrap_or_default();
+                let files = app_files(&inputs, &dependencies);
                 let mut base = 0u32;
                 results
                     .iter()
                     .map(|r| {
-                        r.captured.as_ref().map(|c| {
-                            let json = capture::json(c, a.capture, base, &|app: usize, file: &str| {
-                                coverage::label(&inputs[app].path, file, &cwd)
-                            });
+                        let json = r.captured.as_ref().map(|c| {
+                            let json = capture::json(c, a.capture, base, &|app, file| files.absolute(app, file));
                             base += c.captured.loops.len() as u32;
                             json
-                        })
+                        });
+                        with_frames(json, &r.frames, &files)
                     })
                     .collect()
             },
@@ -2415,7 +2485,7 @@ fn test_inner(
     }
     if let Some(target) = &a.output_json {
         let doc = crate::unpinned::json(
-            crate::seed::json(
+            order_mode.json(crate::seed::json(
                 crate::seed::json_license(
                     crate::affected::with_selection(
                         output::json_tdd(&results, code, total_time.as_secs_f64(), tdd_stubs),
@@ -2424,7 +2494,7 @@ fn test_inner(
                     &license,
                 ),
                 run_seed,
-            ),
+            )),
             crate::unpinned::enabled(),
             crate::unpinned::count(results.iter().map(|r| &r.outcome)),
         );
@@ -2518,7 +2588,7 @@ fn explain(
         println!("{}", al_testrun::flagged::render_explain(&r.assumptions, &r.outcome));
     }
     Ok(match r.outcome {
-        Outcome::Pass => 0,
+        Outcome::Pass | Outcome::Skipped(_) => 0,
         Outcome::Fail(_) => 1,
         Outcome::NotRun(_) => 7,
     })

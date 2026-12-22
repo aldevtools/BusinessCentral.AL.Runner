@@ -18,7 +18,7 @@ use al_ir::CalcMethod;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Formula {
-    /// A leading `-` (corpus: record/TestCalcFormulaSignFiltersHeader.Table.al:24).
+    /// A leading `-` (corpus:table:"CFS Header").
     pub negate: bool,
     pub method: CalcMethod,
     /// The table's own name (the last segment of `table_path`).
@@ -333,7 +333,7 @@ mod tests {
 
     #[test]
     fn leading_sign_with_and_without_a_space() {
-        // record/TestCalcFormulaSignFiltersHeader.Table.al:24 and :71
+        // corpus:table:"CFS Header"
         assert!(parse("-sum(T.F)").unwrap().negate);
         assert!(parse("- exist(T where(A = field(B)))").unwrap().negate);
         assert!(!parse("sum(T.F)").unwrap().negate);
@@ -358,7 +358,7 @@ mod tests {
 
     #[test]
     fn parentheses_and_quotes_inside_quoted_names_are_literal() {
-        // record/TestCalcFormulaQuotedFilterHeader.Table.al:22
+        // corpus:table:"CFQ Header"
         let f = parse(
             "sum(\"CFQ Line\".Amount where(\"Header No.\" = field(\"No.\"), \"Entry Type\" = filter(\"Payment Discount (VAT Excl.)\")))",
         )
@@ -376,7 +376,7 @@ mod tests {
 
     #[test]
     fn flow_filter_references() {
-        // record/TestCalcFormulaFlowFiltersHeader.Table.al:44,52
+        // corpus:table:"CFF Header"
         let f = parse(
             "sum(L.A where(D = field(N), P = field(upperlimit(\"Date Filter\")), Q = field(filter(\"Account Totaling\"))))",
         )
@@ -392,7 +392,7 @@ mod tests {
 
     #[test]
     fn const_with_an_object_reference_and_a_string() {
-        // record/TestCalcFormulaDatabaseConst.Codeunit.al:7
+        // the file header of corpus:"CDC Tests"
         let f = parse("count(R where(\"Table ID\" = const(Database::\"CDC Owner\"), K = const('a)b')))").unwrap();
         assert_eq!(
             f.conds,
@@ -405,7 +405,7 @@ mod tests {
 
     #[test]
     fn a_condition_list_as_in_a_query_table_filter() {
-        // queries/TestQueryDataItemTableFilter.al: `Status = const(Open), Amount = filter(> 100)`.
+        // corpus:"QDTF Table Filter Tests": `Status = const(Open), Amount = filter(> 100)`.
         let conds = parse_conditions("Status = const(Open), Amount = filter(> 100)").unwrap();
         assert_eq!(
             conds,

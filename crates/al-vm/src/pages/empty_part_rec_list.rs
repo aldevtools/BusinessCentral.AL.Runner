@@ -1,7 +1,7 @@
 //! The List-host cells of the empty ListPart Rec (`empty_part_rec.rs`): a ListPart that shows no row, on a top-level List page,
 //! holds the single values of its SubPageLink on Rec, as on a Card or Document host. Al-runner issue 6924, comment 6822249976
 //! (the reporter's host is a List page with Base Application page 1178 in its FactBoxes). Pinned by
-//! tests/al-language/pages/parts/EmptyPartRecLinkList.al in the cells it measures; every other shape refuses the read.
+//! corpus:"PG EPL Tests" in the cells it measures; every other shape refuses the read.
 //!
 //! `list_host_cell` is the allowlist: every fact the probe holds fixed is required by equality, each against the probe object
 //! that holds it. Two kinds of cell: the probe's first hosts, whose facts the probe varies one by one (`HOST_PROPS`,
@@ -14,7 +14,7 @@
 //! cell only while a read the cell measured runs (`Session::reading_empty_list_rec`). The facts no probe object varies are named
 //! in the entry's text.
 //!
-//! The List-host cells of `empty_part_rec.rs`, pinned by pages/parts/EmptyPartRecLinkList.al: an
+//! The List-host cells of `empty_part_rec.rs`, pinned by corpus:"PG EPL Tests": an
 //! allowlist of the host (top-level List opened by TestPage.OpenEdit/OpenView, its properties and
 //! trigger sets, no extension or subscriber), the landing (open, GoToRecord that left or stayed,
 //! Next), the part control and its link, and the part page (properties, trigger sets, no extension or
@@ -39,7 +39,7 @@ use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
 use al_data::TableDef;
 
-/// Page properties of the probe's List hosts (EmptyPartRecLinkList.al page 76843 "PG EPL List ConstField" and its siblings, and
+/// Page properties of the probe's List hosts (corpus:"PG EPL Tests" page 76843 "PG EPL List ConstField" and its siblings, and
 /// page 76855 "PG EPL List Rep", which has a Caption), by lower-case name with the value they hold (`None`: any value; the
 /// property names an object, a usage or a label, not a behavior).
 const HOST_PROPS: [(&str, Option<&str>); 5] = [
@@ -108,9 +108,9 @@ type Rows = (i32, i32);
 /// A landing a host with the triggers of probe 1378 measured: the open form, the landing and the rows around the host's row.
 type TriggerLanding = (PageMode, Landing, Rows);
 
-/// The landings of the first List host shape with the triggers of probe 1378 (EmptyPartRecListHostTriggers.al pages 76865-76867,
-/// heads A and B): as opened on A (:593 OpenEdit, :613 OpenView), after GoToRecord to B (:633, :655) and after Next (:677, :698),
-/// and the same cells with the other trigger sets, CurrPage.Editable and notifications (:720-:1639).
+/// The landings of the first List host shape with the triggers of probe 1378 (corpus:"PG EPT Tests" pages 76865-76867,
+/// heads A and B): as opened on A (corpus:"PG EPT Tests"/EmptyPart_ListBoth_EditableNoNotify_OpenEdit_ActionReadsRec OpenEdit, corpus:"PG EPT Tests"/EmptyPart_ListBoth_EditableNoNotify_OpenView_ActionReadsRec OpenView), after GoToRecord to B (corpus:"PG EPT Tests"/EmptyPart_ListBoth_EditableNoNotify_OpenEdit_GoToRecord_ActionReadsRec, corpus:"PG EPT Tests"/EmptyPart_ListBoth_EditableNoNotify_OpenView_GoToRecord_ActionReadsRec) and after Next (corpus:"PG EPT Tests"/EmptyPart_ListBoth_EditableNoNotify_OpenEdit_Next_ActionReadsRec, corpus:"PG EPT Tests"/EmptyPart_ListBoth_EditableNoNotify_OpenView_Next_ActionReadsRec),
+/// and the same cells with the other trigger sets, CurrPage.Editable and notifications (corpus:"PG EPT Tests").
 const FIRST_FORM_TRIGGER_LANDINGS: &[TriggerLanding] = &[
     (PageMode::Edit, Landing::Open, (0, 1)),
     (PageMode::View, Landing::Open, (0, 1)),
@@ -120,9 +120,9 @@ const FIRST_FORM_TRIGGER_LANDINGS: &[TriggerLanding] = &[
     (PageMode::View, Landing::NextToLastRow, (1, 0)),
 ];
 
-/// The landings of the reporter's form with the triggers of probe 1378 (EmptyPartRecListHostTriggers.al pages 76868-76870, heads
-/// RA, RB and RC): as opened on RA, at RB which a GoToRecord to RC passes, and at RC, opened for edit and for view (:1659-:2363;
-/// :2080 `open | pcur=76860/RA/0 | pcur=76860/RB/0 | pcur=76860/RC/0 | act=76860/RC/0/ | pcur=76860/RC/0`).
+/// The landings of the reporter's form with the triggers of probe 1378 (corpus:"PG EPT Tests" pages 76868-76870, heads
+/// RA, RB and RC): as opened on RA, at RB which a GoToRecord to RC passes, and at RC, opened for edit and for view (corpus:"PG EPT Tests"/EmptyPart_RepBoth_EditableNoNotify_OpenEdit_ActionReadsRec, corpus:"PG EPT Tests"/EmptyPart_RepBoth_EditableNoNotify_OpenView_ActionReadsRec, corpus:"PG EPT Tests"/EmptyPart_RepBoth_EditableNoNotify_OpenEdit_GoToLastRow_ActionReadsRec, corpus:"PG EPT Tests"/EmptyPart_RepBoth_EditableNoNotify_OpenView_GoToLastRow_ActionReadsRec, corpus:"PG EPT Tests"/EmptyPart_RepBoth_EditableNotify_OpenEdit_ActionReadsRec, corpus:"PG EPT Tests"/EmptyPart_RepBoth_EditableNotify_OpenView_ActionReadsRec, corpus:"PG EPT Tests"/EmptyPart_RepBoth_EditableNotify_OpenEdit_GoToLastRow_ActionReadsRec, corpus:"PG EPT Tests"/EmptyPart_RepBoth_EditableNotify_OpenView_GoToLastRow_ActionReadsRec, corpus:"PG EPT Tests"/EmptyPart_RepBoth_NotEditableNoNotify_OpenEdit_ActionReadsRec, corpus:"PG EPT Tests"/EmptyPart_RepBoth_NotEditableNoNotify_OpenView_ActionReadsRec, corpus:"PG EPT Tests"/EmptyPart_RepBoth_NotEditableNoNotify_OpenEdit_GoToLastRow_ActionReadsRec, corpus:"PG EPT Tests"/EmptyPart_RepBoth_NotEditableNoNotify_OpenView_GoToLastRow_ActionReadsRec, corpus:"PG EPT Tests"/EmptyPart_RepBoth_NotEditableNotify_OpenEdit_ActionReadsRec, corpus:"PG EPT Tests"/EmptyPart_RepBoth_NotEditableNotify_OpenView_ActionReadsRec, corpus:"PG EPT Tests"/EmptyPart_RepBoth_NotEditableNotify_OpenEdit_GoToLastRow_ActionReadsRec, corpus:"PG EPT Tests"/EmptyPart_RepBoth_NotEditableNotify_OpenView_GoToLastRow_ActionReadsRec, corpus:"PG EPT Tests"/EmptyPart_RepBoth_Notify_OpenEdit_NoHandler_ActionReadsRec, corpus:"PG EPT Tests"/EmptyPart_RepOpenOnly_Editable_OpenEdit_ActionReadsRec, corpus:"PG EPT Tests"/EmptyPart_RepOpenOnly_Editable_OpenView_ActionReadsRec, corpus:"PG EPT Tests"/EmptyPart_RepOpenOnly_Editable_OpenEdit_GoToLastRow_ActionReadsRec, corpus:"PG EPT Tests"/EmptyPart_RepOpenOnly_Editable_OpenView_GoToLastRow_ActionReadsRec, corpus:"PG EPT Tests"/EmptyPart_RepOpenOnly_NotEditable_OpenEdit_ActionReadsRec, corpus:"PG EPT Tests"/EmptyPart_RepOpenOnly_NotEditable_OpenView_ActionReadsRec, corpus:"PG EPT Tests"/EmptyPart_RepOpenOnly_NotEditable_OpenEdit_GoToLastRow_ActionReadsRec, corpus:"PG EPT Tests"/EmptyPart_RepOpenOnly_NotEditable_OpenView_GoToLastRow_ActionReadsRec, corpus:"PG EPT Tests"/EmptyPart_RepCurrOnly_NoNotify_OpenEdit_ActionReadsRec, corpus:"PG EPT Tests"/EmptyPart_RepCurrOnly_NoNotify_OpenView_ActionReadsRec, corpus:"PG EPT Tests"/EmptyPart_RepCurrOnly_NoNotify_OpenEdit_GoToLastRow_ActionReadsRec, corpus:"PG EPT Tests"/EmptyPart_RepCurrOnly_NoNotify_OpenView_GoToLastRow_ActionReadsRec, corpus:"PG EPT Tests"/EmptyPart_RepCurrOnly_Notify_OpenEdit_ActionReadsRec, corpus:"PG EPT Tests"/EmptyPart_RepCurrOnly_Notify_OpenView_ActionReadsRec, corpus:"PG EPT Tests"/EmptyPart_RepCurrOnly_Notify_OpenEdit_GoToLastRow_ActionReadsRec, corpus:"PG EPT Tests"/EmptyPart_RepCurrOnly_Notify_OpenView_GoToLastRow_ActionReadsRec, corpus:"PG EPT Tests"/EmptyPart_RepCurrOnly_Notify_OpenEdit_NoHandler_ActionReadsRec;
+/// corpus:"PG EPT Tests"/EmptyPart_RepOpenOnly_Editable_OpenEdit_GoToLastRow_ActionReadsRec `open | pcur=76860/RA/0 | pcur=76860/RB/0 | pcur=76860/RC/0 | act=76860/RC/0/ | pcur=76860/RC/0`).
 const REPORTER_TRIGGER_LANDINGS: &[TriggerLanding] = &[
     (PageMode::Edit, Landing::Open, (0, 2)),
     (PageMode::View, Landing::Open, (0, 2)),
@@ -137,7 +137,7 @@ const REPORTER_TRIGGER_LANDINGS: &[TriggerLanding] = &[
 pub(super) struct ListCell {
     /// The number of reads by an action of the part the cell measured after its landing (`Session::measured_read`).
     pub(super) reads: usize,
-    /// The host has the page triggers of EmptyPartRecListHostTriggers.al (pinned, `empty_part_rec_list_triggers.rs`).
+    /// The host has the page triggers of corpus:"PG EPT Tests" (pinned, `empty_part_rec_list_triggers.rs`).
     pub(super) triggers: bool,
 }
 
@@ -166,11 +166,11 @@ const LAST_ROW_EDIT_VIEW: &[(PageMode, Landing)] = &[
     (PageMode::View, Landing::GoToLastRow),
 ];
 
-/// The forms of EmptyPartRecLinkList.al (corpus pull request 1339, commit 831ae544), each cell `act=76840/<link values>/0/`:
+/// The forms of corpus:"PG EPL Tests" (corpus pull request 1339, commit 831ae544), each cell `act=76840/<link values>/0/`:
 /// observed on BC 27.5, 28.5 and 29.0 alike.
 const FORM_CELLS: [FormCell; 5] = [
-    // Page 76854 "PG EPL List DocBoth": OpenEdit as opened (:1800), GoToRecord to the last of two rows (:1818), GoToRecord to the
-    // only row opened for edit (:1836) and for view (:1854).
+    // Page 76854 "PG EPL List DocBoth": OpenEdit as opened (corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_PartDocBoth_FactBox_ActionReadsRec), GoToRecord to the last of two rows (corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_GoToRecord_PartDocBoth_FactBox_ActionReadsRec), GoToRecord to the
+    // only row opened for edit (corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_OneHead_GoToSameRow_PartDocBoth_FactBox_ActionReadsRec) and for view (corpus:"PG EPL Tests"/EmptyPart_ListOpenView_OneHead_GoToSameRow_PartDocBoth_FactBox_ActionReadsRec).
     FormCell {
         control: &[
             ("applicationarea", None),
@@ -222,7 +222,7 @@ const FORM_CELLS: [FormCell; 5] = [
 ];
 
 impl Session {
-    /// Whether `host` is a top-level List page (the probe's hosts, EmptyPartRecLinkList.al page 76843 and its siblings).
+    /// Whether `host` is a top-level List page (the probe's hosts, corpus:"PG EPL Tests" page 76843 and its siblings).
     pub(super) fn top_list(&self, host: &St) -> bool {
         let h = host.borrow();
         h.host.is_none() && self.engine().object_facts[h.object as usize].page_type == Some(al_ir::PageType::List)
@@ -266,7 +266,7 @@ impl Session {
                      open on a host without a filter",
                 ));
             }
-            // Two reads after a GoToRecord that left the row (EmptyPartRecLinkList.al:1370 at commit 831ae544,
+            // Two reads after a GoToRecord that left the row (corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_GoToRecord_FactBoxConstField_ActionTwice at commit 831ae544,
             // EmptyPart_ListOpenEdit_GoToRecord_FactBoxConstField_ActionTwice `act=76840/B/0/ | act=76840/B/0/`); one read after
             // the open, the other GoToRecord landings and Next.
             let goto_left = self.host_move_running == Some(HostMove::moved(PageMethod::GoToRecord));
@@ -298,14 +298,14 @@ impl Session {
                 "the part read again at a host move or in an open form no probe cell of its host form has",
             ));
         }
-        // Every cell of a host form reads once, with one action (EmptyPartRecLinkList.al:1800-2031).
+        // Every cell of a host form reads once, with one action (corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_PartDocBoth_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_GoToRecord_PartDocBoth_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_OneHead_GoToSameRow_PartDocBoth_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenView_OneHead_GoToSameRow_PartDocBoth_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_Reporter_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenView_Reporter_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_GoToLastRow_Reporter_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenView_GoToLastRow_Reporter_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_GoToLastRow_ReporterCaptionOnly_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenView_GoToLastRow_ReporterCaptionOnly_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_GoToLastRow_ReporterNotEditable_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenView_GoToLastRow_ReporterNotEditable_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_GoToLastRow_ReporterCardPage_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenView_GoToLastRow_ReporterCardPage_FactBox_ActionReadsRec).
         Ok(Ok(ListCell { reads: 1, triggers }))
     }
 
-    /// The first List host shape with the triggers of probe 1378 (EmptyPartRecListHostTriggers.al pages 76865-76867): the part is
-    /// page 76863 "PG EPT Part" (as EmptyPartRecLinkList.al page 76842: InsertAllowed = false and no DeleteAllowed, DelayedInsert
+    /// The first List host shape with the triggers of probe 1378 (corpus:"PG EPT Tests" pages 76865-76867): the part is
+    /// page 76863 "PG EPT Part" (as corpus:"PG EPL Tests" page 76842: InsertAllowed = false and no DeleteAllowed, DelayedInsert
     /// or Caption, OnAfterGetCurrRecord and an action's OnAction only), in area(FactBoxes), linked by a `const(..)` then a field
-    /// link (:247 `"Table ID" = const(76860), "No." = field("No.")`), at a landing of `FIRST_FORM_TRIGGER_LANDINGS`.
+    /// link (corpus:page:"PG EPL List FilterRange" `"Table ID" = const(76860), "No." = field("No.")`), at a landing of `FIRST_FORM_TRIGGER_LANDINGS`.
     fn first_form_trigger_cell(
         &mut self,
         st: &St,
@@ -382,7 +382,7 @@ impl Session {
 
     /// The walk of `host` to the row a GoToRecord finds passes rows for its one part (`walk_parts.rs`): the part showed no row and
     /// landed in a cell of a host with the page triggers of probe 1378, the GoToRecord is the test's first call since the open on
-    /// a host without a filter, and the row it wants is one the host holds (EmptyPartRecListHostTriggers.al:2080, GoToRecord to
+    /// a host without a filter, and the row it wants is one the host holds (corpus:"PG EPT Tests"/EmptyPart_RepOpenOnly_Editable_OpenEdit_GoToLastRow_ActionReadsRec, GoToRecord to
     /// the last of three rows).
     pub(super) fn trigger_cell_walk(&self, host: &St) -> bool {
         let part = match host.borrow().parts.as_slice() {
@@ -483,17 +483,17 @@ impl Session {
     }
 
     /// The running host move `method` is the test's first call on the host and its parts since the open, with no write to the
-    /// store between them, on a host without a filter: every cell of probe 1339 that moves the host (EmptyPartRecLinkList.al at
+    /// store between them, on a host without a filter: every cell of probe 1339 that moves the host (corpus:"PG EPL Tests" at
     /// commit 831ae544: `Host.OpenEdit()` or `Host.OpenView()`, then one `Host.GoToRecord(Head)` or `Host.Next()`, then the
     /// read).
-    fn first_host_step(&self, st: &St, host: &St, method: PageMethod) -> bool {
+    pub(super) fn first_host_step(&self, st: &St, host: &St, method: PageMethod) -> bool {
         Self::part_steps(st) == Some(vec![PartStep::Host(TestCall::Page(method))])
             && self.page_rec(host).borrow().filters.is_empty()
     }
 
     /// The landing of a `FORM_CELLS` form: the open, a GoToRecord that moved the host to the last of its rows, or a GoToRecord
     /// that stayed on the host's only row, the GoToRecord as the test's first call since the open (`first_host_step`;
-    /// EmptyPartRecLinkList.al:1818-2031). `None` for any other.
+    /// corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_GoToRecord_PartDocBoth_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_OneHead_GoToSameRow_PartDocBoth_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenView_OneHead_GoToSameRow_PartDocBoth_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_Reporter_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenView_Reporter_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_GoToLastRow_Reporter_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenView_GoToLastRow_Reporter_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_GoToLastRow_ReporterCaptionOnly_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenView_GoToLastRow_ReporterCaptionOnly_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_GoToLastRow_ReporterNotEditable_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenView_GoToLastRow_ReporterNotEditable_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_GoToLastRow_ReporterCardPage_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenView_GoToLastRow_ReporterCardPage_FactBox_ActionReadsRec). `None` for any other.
     fn form_landing(&mut self, st: &St, host: &St) -> Result<Option<Landing>, Signal> {
         if self.part_open_running {
             return Ok(Some(Landing::Open));
@@ -560,7 +560,7 @@ impl Session {
     }
 
     /// The facts every `FORM_CELLS` cell holds besides its host form's, with or without the triggers of probe 1378
-    /// (EmptyPartRecLinkList.al pages 76854-76859 at commit 831ae544, EmptyPartRecListHostTriggers.al pages 76868-76870): the part
+    /// (corpus:"PG EPL Tests" pages 76854-76859 at commit 831ae544, corpus:"PG EPT Tests" pages 76868-76870): the part
     /// is page 76851 "PG EPL Part Doc" (page 1178's triggers, DeleteAllowed = true and DelayedInsert = true, an action's OnAction
     /// and a field's OnDrillDown), its control sits in area(FactBoxes), and the link is a `const(..)` on an Integer field then a
     /// field link (page 76854 `"Table ID" = const(..), "No." = field("No.")`, page 76855 `"Table ID" = const(..), "No." =
@@ -576,7 +576,7 @@ impl Session {
         doc_props && doc_triggers && doc_control_triggers && c.factbox && const_then_field(c)
     }
 
-    /// The host has no trigger: every `FORM_CELLS` host of EmptyPartRecLinkList.al (pages 76854-76859 at commit 831ae544).
+    /// The host has no trigger: every `FORM_CELLS` host of corpus:"PG EPL Tests" (pages 76854-76859 at commit 831ae544).
     fn host_without_triggers(&self, host: &St) -> bool {
         trigger_set_measured(&page_of(&self.engine(), host).triggers, &HOST_TRIGGERS[..1])
     }
@@ -647,7 +647,7 @@ impl Session {
 }
 
 /// Every field control of the part has no property but ApplicationArea and Editable = false: the probe parts' field controls
-/// (EmptyPartRecLinkList.al:75-76 `{ ApplicationArea = All; }`, :300-313 page 1178's shape with `Editable = false`).
+/// (corpus:page:"PG EPL Part" `{ ApplicationArea = All; }`, corpus:page:"PG EPL Part Doc" page 1178's shape with `Editable = false`).
 fn part_field_control_props_measured(page: &ir::Page) -> bool {
     let mut fields = page.controls.iter().filter(|c| c.kind == ir::ControlKind::Field);
     fields.all(|c| {
@@ -659,7 +659,7 @@ fn part_field_control_props_measured(page: &ir::Page) -> bool {
     })
 }
 
-/// The part control's link is a `const(..)` on its first field then a field link (EmptyPartRecLinkList.al page 76854
+/// The part control's link is a `const(..)` on its first field then a field link (corpus:"PG EPL Tests" page 76854
 /// `"Table ID" = const(..), "No." = field("No.")`).
 fn const_then_field(c: &ir::Control) -> bool {
     c.part_link.as_ref().is_some_and(|l| {
@@ -689,9 +689,9 @@ fn props_set(props: &[(String, String)], required: &[(&str, &str)]) -> bool {
     })
 }
 
-/// Every field control of the page has a field of Rec as its source: the probe's pages have no other (EmptyPartRecLinkList.al at
-/// commit 831ae544, the parts :75-76 and :300-309 `field(LineNoCtl; Rec."Line No.")`, `field(KindCtl; Rec.Kind)`, every host
-/// as :120-121 `field(NoCtl; Rec."No.")`, `field(RefCtl; Rec."Ref Code")`). A source expression is code that reads Rec, and when
+/// Every field control of the page has a field of Rec as its source: the probe's pages have no other (corpus:"PG EPL Tests" at
+/// commit 831ae544, the parts corpus:page:"PG EPL Part", corpus:page:"PG EPL Part Doc" `field(LineNoCtl; Rec."Line No.")`, `field(KindCtl; Rec.Kind)`, every host
+/// as corpus:page:"PG EPL List ConstField" `field(NoCtl; Rec."No.")`, `field(RefCtl; Rec."Ref Code")`). A source expression is code that reads Rec, and when
 /// BC runs it is not measured.
 fn field_controls_bound_to_rec(page: &ir::Page) -> bool {
     let mut fields = page.controls.iter().filter(|c| c.kind == ir::ControlKind::Field);

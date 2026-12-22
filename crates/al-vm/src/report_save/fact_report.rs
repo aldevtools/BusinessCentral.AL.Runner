@@ -5,7 +5,7 @@ use super::Schema;
 use super::facts::{DataItems, Decl, Declares, Extensions, Kind, Layout, LayoutFile, Triggers};
 
 /// What the report declares, as the cells tell it apart.
-pub(super) struct ReportFacts {
+pub(crate) struct ReportFacts {
     pub kind: Kind,
     pub layout: Layout,
     pub decl: Decl,
@@ -15,9 +15,19 @@ pub(super) struct ReportFacts {
     pub data_items: DataItems,
     pub extensions: Extensions,
     pub triggers: Triggers,
+    pub own_layout: bool,
+    pub sole_layout: bool,
+    pub init_triggers: bool,
+    /// Exactly one reportextension, which adds layouts and nothing else (`adds_nothing_to_the_run`).
+    pub layouts_only_extension: bool,
+    /// The data items of a run that writes no dataset row, when the tree has an item below a top-level one and every top-level
+    /// item yields no row in a way corpus pull requests 1717, 1991 and 2013 measure (`tops_empty_at_once`), for a report with an item below a top-level one or with more than three items (two or three top-level
+    /// items alone are the top-level cells); `None` otherwise. Applied after the run only
+    /// (`Facts::with_rows`): a run that wrote rows keeps `data_items`.
+    pub empty_tree: Option<DataItems>,
 }
 
-pub(super) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportFacts {
+pub(crate) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportFacts {
     let report = schema.report();
     let kind = match report.default_layout_kind.as_str() {
         "rdlc" => Kind::Rdlc,
@@ -32,21 +42,29 @@ pub(super) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportF
         [a, b, c] if a.parent.is_none() && b.parent.is_none() && c.parent.is_none() => DataItems::ThreeTopLevel,
         _ => DataItems::Other,
     };
+    // A tree whose top-level items all yield no row (`tops_empty_at_once`); two or three top-level items without an item below
+    // them are answered by the run's `Rows::Zero` and the top-level cells (corpus pull request 1508).
+    let empty_tree = tops_empty_at_once(program, schema)
+        .filter(|_| report.items.iter().any(|i| i.parent.is_some()) || report.items.len() > 3);
+    // `ReportLayout::None`: no DefaultRenderingLayout, no DefaultLayout, no layout property and no layout section (al-sema
+    // `reports::default_layout`), so a lone WordLayout property or a rendering section without DefaultRenderingLayout is a
+    // layout of its own.
+    let own_layout = report.layout != al_ir::ReportLayout::None;
     let extensions = match report.extensions.as_slice() {
         [] => Extensions::None,
-        [e] => match program.objects[*e].report_ext.as_ref() {
-            Some(x)
-                if x.on_pre.is_none()
-                    && x.on_post.is_none()
-                    && x.modifies.is_empty()
-                    && x.added.is_empty()
-                    && x.labels.is_empty()
-                    && !x.adds.is_empty() =>
-            {
-                Extensions::OneAddingColumns
-            }
-            _ => Extensions::Other,
-        },
+        [e] if adds_columns_only(program, *e) => Extensions::OneAddingColumns,
+        // Corpus pull request 1747, SaveAsTriggerErrorsReportExt.al at f19b3ef7: "SRX Rdlc Ext" :164-181, "SRX Word Ext"
+        // :221-238, "SRX No Layout Ext" :639-656.
+        [e] if adds_columns_and_on_pre_report(program, *e) => Extensions::OneAddingColumnsAndOnPreReport,
+        // To a report with no layout of its own and a data item with a column (SaveAsTriggerErrors.al "SAE No Layout Rpt",
+        // `column(N; Number)`; without a column `no_valid_layout` gives no ReportNoLayout either).
+        [e] if adds_nothing_to_the_run(program, *e)
+            && report.extension_layouts == ["word"]
+            && !own_layout
+            && report.items.iter().any(|i| !i.columns.is_empty()) =>
+        {
+            Extensions::OneAddingWordLayout
+        }
         _ => Extensions::Other,
     };
     let triggers = if report.on_post.is_some() {
@@ -56,6 +74,21 @@ pub(super) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportF
     } else {
         Triggers::None
     };
+    // corpus pull request 1579 (reports/layouts-saveas/SaveAsTriggerErrors.al): its reports have no OnInitReport and no request
+    // page; the Word, RDLC and Excel ones declare one layout, "SAE Processing Rpt" and "SAE No Layout Rpt" declare none. The
+    // processing-only report of corpus:report:"LT PnH SaveAsPO" declares no layout, no OnInitReport and no request page; the Html hash
+    // cells (`html_cell`) one layout.
+    let sole_layout = report.layout_properties.is_empty()
+        && report.rendering_layouts.len() == 1
+        && report.extension_layouts.is_empty();
+    // A request page trigger counts also when a reportextension adds it (`ir::Page::ext_triggers`), and any extension of
+    // the request page counts, since none is measured (the runtime refuses an extension's OnInit where the page's runs,
+    // `reports/request_unshown.rs`).
+    let init_triggers = report.on_init.is_some()
+        || program.objects[schema.object]
+            .page
+            .as_ref()
+            .is_some_and(|p| !p.triggers.is_empty() || !p.ext_triggers.is_empty() || !p.extensions.is_empty());
     ReportFacts {
         kind,
         layout: if report.layout == al_ir::ReportLayout::Rdlc {
@@ -68,7 +101,7 @@ pub(super) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportF
         } else {
             Decl::Legacy
         },
-        // reports/html-email-body/RxdDeclFixtures.al:31, report 80040.
+        // corpus:report:"RXD Decl Word", report 80040.
         declares: if report.rendering_layouts.is_empty() && report.layout_properties == ["rdlc", "word"] {
             Declares::WordAndRdlcProperties
         } else {
@@ -83,10 +116,151 @@ pub(super) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportF
         data_items,
         extensions,
         triggers,
+        own_layout,
+        sole_layout,
+        init_triggers,
+        layouts_only_extension: matches!(report.extensions.as_slice(), [e] if adds_nothing_to_the_run(program, *e)),
+        empty_tree,
     }
 }
 
-/// Whether every data item is as the false answers measured it (reports/html-email-body/RxdDeclFixtures.al:39-43): it declares
+/// How the top-level item yields no row (`top_empty_way`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Way {
+    /// It calls `CurrReport.Break()` in OnPreDataItem.
+    Break,
+    /// It reads Integer through a view that matches no row.
+    ViewEmpty,
+    /// It reads a table of the app through no view and the table holds no row.
+    TableEmpty,
+}
+
+/// The data items of a report whose every top-level item yields no row in one of the three ways (`Way`) corpus pull requests 1717,
+/// 1991 and 2013 measure (reports/layouts-word-render/WrSaveAsNestedNoRows.al, WrSaveAsBranchNoRows.al and WrSaveAsMixedTops.al,
+/// `top_empty_way`), whatever the tree below them and however many top-level items there are, in any mix and order (BC gives the
+/// empty-report error exactly when no top-level item yields a row: WrSaveAsMixedTops.al:403-:693 the pairs, :1868-:2092 three and
+/// four items):
+/// - `TreeTopsBreak` when every top-level item breaks;
+/// - `TreeTopsBreakAndView` when they yield no row in more than one way, a Break and an empty view among them (the RDLC layout
+///   measures this mix, WrSaveAsMixedTops.al:2870-:2983);
+/// - `TreeTopsEmpty` for every other way or mix.
+///
+/// Every item below a top-level one reads Integer through `DataItemTableView = where(Number = const(1))` and declares no
+/// trigger, every item has a column, and the report declares no Labels block and no column with IncludeCaption. The run then
+/// writes no dataset row, and runs no AL code of an item but the Break.
+fn tops_empty_at_once(program: &al_ir::Program, schema: &Schema) -> Option<DataItems> {
+    let report = schema.report();
+    let below = report
+        .items
+        .iter()
+        .filter(|i| i.parent.is_some())
+        .all(|i| no_item_trigger(i) && item_source(program, i, Some(VIEW_ONE)));
+    let plain = report
+        .items
+        .iter()
+        .all(|i| !i.columns.is_empty() && i.columns.iter().all(|c| !c.include_caption))
+        && report.labels.is_empty();
+    let ways: Option<Vec<Way>> = report
+        .items
+        .iter()
+        .filter(|i| i.parent.is_none())
+        .map(|t| top_empty_way(program, schema, t))
+        .collect();
+    let ways = ways.filter(|w| below && plain && !w.is_empty())?;
+    Some(if ways.iter().all(|w| *w == Way::Break) {
+        DataItems::TreeTopsBreak
+    } else if ways.contains(&Way::Break) && ways.contains(&Way::ViewEmpty) {
+        DataItems::TreeTopsBreakAndView
+    } else {
+        DataItems::TreeTopsEmpty
+    })
+}
+
+/// `DataItemTableView` of every item of the probe's reports but the empty top-level items (WrSaveAsNestedNoRows.al:64, :68,
+/// :132, :136, :140, :366, :394, :423, :427; WrSaveAsBranchNoRows.al, every item).
+const VIEW_ONE: &str = "where(Number = const(1))";
+
+/// The three ways the probe's top-level item yields no row:
+/// - on Integer through `VIEW_ONE`, declaring only OnPreDataItem, with no local variable and a body that is exactly
+///   `CurrReport.Break()` (reports 91741 and 91743, WrSaveAsNestedNoRows.al:62-76, :130-149);
+/// - on Integer through `DataItemTableView = where(Number = filter('1&2'))`, with no trigger (reports 91821 and 91823, :360-369,
+///   :417-431);
+/// - on a table of the app that states no TableType, with no view and no trigger (report 91822 on table 91820, :389-397,
+///   :338-351); the save's row requires a run that wrote no dataset row, and this item has a column, so its table held no row.
+fn top_empty_way(program: &al_ir::Program, schema: &Schema, top: &al_ir::ReportItem) -> Option<Way> {
+    use al_builtins::builtin_id::ids;
+    use al_ir::{Expr, Stmt};
+    const VIEW_NONE: &str = "where(Number = filter('1&2'))";
+    let breaks = top.on_pre.and_then(|r| program.objects[schema.object].routines.get(r)).is_some_and(|pre| {
+        let body: Vec<&Stmt> = pre.body.stmts().iter().filter(|s| !matches!(s, Stmt::Pos(_))).collect();
+        matches!(
+            body.as_slice(),
+            [Stmt::Expr(Expr::Builtin { id, receiver: None, args, .. })] if *id == ids::REPORT_BREAK_1 && args.is_empty()
+        ) && pre.locals.is_empty()
+    });
+    let only_pre = top.on_after_get.is_none() && top.on_post.is_none();
+    if breaks && only_pre && item_source(program, top, Some(VIEW_ONE)) {
+        return Some(Way::Break);
+    }
+    if no_item_trigger(top) && item_source(program, top, Some(VIEW_NONE)) {
+        return Some(Way::ViewEmpty);
+    }
+    (no_item_trigger(top) && top.view.is_none() && app_table_without_type(program, top)).then_some(Way::TableEmpty)
+}
+
+fn no_item_trigger(item: &al_ir::ReportItem) -> bool {
+    item.on_pre.is_none() && item.on_after_get.is_none() && item.on_post.is_none()
+}
+
+/// Whether the data item reads the Integer table through exactly `view`.
+fn item_source(program: &al_ir::Program, item: &al_ir::ReportItem, view: Option<&str>) -> bool {
+    item.table.and_then(|t| program.objects[t].id) == Some(crate::reports::INTEGER_TABLE)
+        && item.view.as_deref() == view
+}
+
+/// Whether the data item's table is one of the app's ids (below the platform's 2000000000) that states no TableType, as table
+/// 91820 (WrSaveAsNestedNoRows.al:338-351).
+fn app_table_without_type(program: &al_ir::Program, item: &al_ir::ReportItem) -> bool {
+    const PLATFORM_IDS: u32 = 2_000_000_000;
+    item.table
+        .map(|t| &program.objects[t])
+        .is_some_and(|o| o.id.is_some_and(|id| id < PLATFORM_IDS) && al_ir::ObjectFacts::of(o).table_type.is_none())
+}
+
+/// Whether the reportextension (object index) only adds columns to the report's data items.
+fn adds_columns_only(program: &al_ir::Program, ext: usize) -> bool {
+    extension_shape(program, ext, false, |x| !x.adds.is_empty())
+}
+
+/// Whether the reportextension adds columns and an OnPreReport, and no OnPostReport, data item, label or `modify`.
+fn adds_columns_and_on_pre_report(program: &al_ir::Program, ext: usize) -> bool {
+    extension_shape(program, ext, true, |x| !x.adds.is_empty())
+}
+
+/// Whether the reportextension adds no column either: what it adds then is layouts (`ir::Report::extension_layouts`).
+fn adds_nothing_to_the_run(program: &al_ir::Program, ext: usize) -> bool {
+    extension_shape(program, ext, false, |x| x.adds.is_empty())
+}
+
+/// The reportextension has an OnPreReport exactly when `on_pre`, no OnPostReport, data item, label or `modify`, and `adds`
+/// holds for its `add(Item)` blocks.
+fn extension_shape(
+    program: &al_ir::Program,
+    ext: usize,
+    on_pre: bool,
+    adds: impl Fn(&al_ir::ReportExt) -> bool,
+) -> bool {
+    program.objects[ext].report_ext.as_ref().is_some_and(|x| {
+        x.on_pre.is_some() == on_pre
+            && x.on_post.is_none()
+            && x.modifies.is_empty()
+            && x.added.is_empty()
+            && x.labels.is_empty()
+            && adds(x)
+    })
+}
+
+/// Whether every data item is as the false answers measured it (corpus:report:"RXD Decl Word"): it declares
 /// no OnPreDataItem, OnAfterGetRecord or OnPostDataItem, and every column's source is a stored field of the item's own table
 /// (`column(RowId; Id)`, `column(RowTxt; Txt)`), so a run before the false answer runs no AL code.
 pub(super) fn data_items_as_measured_for_false(

@@ -9,13 +9,14 @@
 //!
 //! Comments and string literals are not code and are not counted; `env!` and `option_env!` read
 //! at compile time and are not OS access. Overlapping names count once (`std::env::var` is one
-//! place). Exempt: test code in the source (a `#[cfg(test)]` item and a file named `tests.rs`
-//! or under a `tests/` folder) and generated files.
+//! place). Exempt: test code in the source (a `#[cfg(test)]` item and a file
+//! `rust_scan/test_code.rs` calls test code) and generated files.
 
 mod rust_scan;
 
 use rust_scan::{blank, is_generated, matching_brace, parse_table};
 use std::collections::BTreeMap;
+use std::path::Path;
 
 const TABLE: &str = "metrics/os-access.toml";
 
@@ -119,10 +120,6 @@ fn os_sites(src: &str) -> usize {
     count
 }
 
-fn is_test_file(path: &str) -> bool {
-    path.ends_with("/tests.rs") || path.split('/').skip(3).any(|seg| seg == "tests")
-}
-
 /// (path, count) of every core source file that names an OS API.
 fn all_sites() -> Vec<(String, usize)> {
     let root = rust_scan::root();
@@ -130,8 +127,8 @@ fn all_sites() -> Vec<(String, usize)> {
     for krate in CORE {
         let dir = root.join("crates").join(krate);
         assert!(dir.is_dir(), "core crate {krate} is not in crates/; update CORE");
-        for (path, text) in rust_scan::rust_files(&dir.join("src"), &root) {
-            if is_generated(&text) || is_test_file(&path) {
+        for (path, text) in rust_scan::production_files(&root, krate) {
+            if is_generated(&text) {
                 continue;
             }
             let n = os_sites(&text);
@@ -228,9 +225,19 @@ fn test_code_is_exempt() {
          #[cfg(test)]\nfn helper() {{ {s}env::var(\"X\"); }}\n#[cfg(test)]\nmod more;\n"
     );
     assert_eq!(os_sites(&src), 0);
-    assert!(is_test_file("crates/al-vm/src/runtime/tests.rs"));
-    assert!(is_test_file("crates/al-vm/src/runtime/tests/a.rs"));
-    assert!(!is_test_file("crates/al-vm/src/runtime/run.rs"));
+    // A file is exempt by its declaration, not its name: a production `tests.rs` is counted.
+    let file = |p: &str, t: &str| (p.to_string(), t.to_string());
+    let kept = rust_scan::without_test_code(
+        Path::new("crates/x/src"),
+        vec![
+            file("crates/x/src/lib.rs", "#[cfg(test)]\nmod checks;\nmod tests;\n"),
+            file("crates/x/src/checks.rs", "mod deep;\n"),
+            file("crates/x/src/checks/deep.rs", ""),
+            file("crates/x/src/tests.rs", ""),
+        ],
+    );
+    let kept: Vec<&str> = kept.iter().map(|(p, _)| p.as_str()).collect();
+    assert_eq!(kept, ["crates/x/src/lib.rs", "crates/x/src/tests.rs"]);
 }
 
 #[test]

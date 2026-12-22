@@ -3,7 +3,7 @@
 //!
 //! al-runner issue 8123: format 9 names the table and never its caption, so the session language does not change it, also
 //! when an app with a translation file for that language extends the table
-//! (localization/app-xliff/lt-r7144-ext-caption/R7184BaseAppCaption.al:249-255).
+//! (corpus:"LT R7184 Base App Caption"/R8123_RecordIdFormat9_ExtendedBaseAppTables_Dutch_EnglishText).
 //!
 //! al-runner issue 8135: format 1 names the table by its caption as the source declares it, never translated: the unit for
 //! the table's own caption gives `TableCaption` its text, not format 1, and an app that extends the table leaves format 1 as
@@ -135,6 +135,37 @@ codeunit 50833 "ALR RecordId Format Tests"
     end;
 
     [Test]
+    procedure Format1OfTheExtendedTableUnderDanish()
+    var
+        R: Record "ALR Unit";
+    begin
+        R.Code := 'U1';
+        GlobalLanguage(1030);
+        Error('%1', Format(R.RecordId(), 0, 1));
+    end;
+
+    [Test]
+    procedure Format1OfAnOwnTableOfTheTranslatingAppUnderDanish()
+    var
+        R: Record "ALR Own Gadget";
+    begin
+        R."No." := 'G1';
+        GlobalLanguage(1030);
+        Error('%1', Format(R.RecordId(), 0, 1));
+    end;
+
+    [Test]
+    procedure TableCaptionOfAnOwnTableOfTheTranslatingAppUnderDanish()
+    var
+        R: Record "ALR Own Gadget";
+    begin
+        GlobalLanguage(1030);
+        Error('%1', R.TableCaption());
+    end;
+
+    // The refused shapes come after the measured ones: every test after a refused test of the codeunit is flagged
+    // (ADR-083 decision 3), and the measured ones are checked clean.
+    [Test]
     procedure Format9OfAnOwnTableOfTheTranslatingAppUnderDanish()
     var
         R: Record "ALR Own Row";
@@ -162,35 +193,6 @@ codeunit 50833 "ALR RecordId Format Tests"
         R."No." := 'B1';
         GlobalLanguage(1030);
         Error('%1', Format(R.RecordId(), 0, 9));
-    end;
-
-    [Test]
-    procedure Format1OfTheExtendedTableUnderDanish()
-    var
-        R: Record "ALR Unit";
-    begin
-        R.Code := 'U1';
-        GlobalLanguage(1030);
-        Error('%1', Format(R.RecordId(), 0, 1));
-    end;
-
-    [Test]
-    procedure Format1OfAnOwnTableOfTheTranslatingAppUnderDanish()
-    var
-        R: Record "ALR Own Gadget";
-    begin
-        R."No." := 'G1';
-        GlobalLanguage(1030);
-        Error('%1', Format(R.RecordId(), 0, 1));
-    end;
-
-    [Test]
-    procedure TableCaptionOfAnOwnTableOfTheTranslatingAppUnderDanish()
-    var
-        R: Record "ALR Own Gadget";
-    begin
-        GlobalLanguage(1030);
-        Error('%1', R.TableCaption());
     end;
 
     [Test]

@@ -2,7 +2,7 @@
 //! itself does not: must-not-compile 1786/1787), and Microsoft's Batch Processing Mgt. (codeunit 1380, InvokeProcessing)
 //! relies on it. Rec is the RecordRef's row with its filters, a Modify stores the change and the RecordRef reads it after
 //! the run; a RecordRef of another table fails before the run, also in the guarded form
-//! (recordref-fieldref/recordref/RecordRefVariantToRecord.al, QP_CodeunitRun_* tests).
+//! (corpus:"LT RRVar To Record", QP_CodeunitRun_* tests).
 //! Before, the runtime ran OnRun on a blank Rec (Tests-ERM 139444 "Unhandled UI: Page 700").
 
 use al_builtins::native::Signal;
@@ -118,13 +118,13 @@ codeunit 50102 "Rep Caller"
 }
 "#;
 
-/// RecordRefVariantToRecord.al QP_CodeunitRun_VariantRecordRef_Plain.
+/// corpus:"LT RRVar To Record" QP_CodeunitRun_VariantRecordRef_Plain.
 #[test]
 fn rec_is_the_recordrefs_row_and_the_change_reaches_it() {
     assert_eq!(text(run(SRC, "Plain")), "onrun k=2 d=second filters=[];changed|changed");
 }
 
-/// RecordRefVariantToRecord.al QP_CodeunitRun_VariantRecordRef_Filtered.
+/// corpus:"LT RRVar To Record" QP_CodeunitRun_VariantRecordRef_Filtered.
 #[test]
 fn the_recordrefs_filters_carry_over() {
     assert_eq!(
@@ -133,7 +133,7 @@ fn the_recordrefs_filters_carry_over() {
     );
 }
 
-/// RecordRefVariantToRecord.al QP_CodeunitRun_VariantRecordRef_OtherTable: the guarded form does not catch it.
+/// corpus:"LT RRVar To Record" QP_CodeunitRun_VariantRecordRef_OtherTable: the guarded form does not catch it.
 #[test]
 fn a_recordref_of_another_table_fails_before_the_run() {
     assert_eq!(
@@ -184,7 +184,7 @@ codeunit 50111 C
 "#;
 
 // A Variant holding a RecordRef, passed by value to a Record parameter: real BC hands the procedure the ref's row without its
-// filters (streams/ArRecordProbes.al:366 VariantRecordRef_PassedToRecordParameter `3|r3||4`).
+// filters (corpus:"LT AR Record Probes"/VariantRecordRef_PassedToRecordParameter VariantRecordRef_PassedToRecordParameter `3|r3||4`).
 #[test]
 fn a_variant_record_ref_passed_to_a_record_parameter_drops_the_filters() {
     assert_eq!(text(al_testkit::run_in(PARAM, "C", "Passed")), "3|");

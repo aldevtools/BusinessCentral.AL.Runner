@@ -1,6 +1,6 @@
 //! Evaluate(FieldRef, Text) into a Guid field as a statement (the result unused), al-runner issue 6924. Pinned by
-//! recordref-fieldref/N582EvalFieldRefUnused.al:218-249 (N582_Evaluate_FieldRef_Guid_Statement); the other field types of
-//! :251-332 are checked below.
+//! corpus:"LT N582 Eval FieldRef"/N582_Evaluate_FieldRef_Guid_Statement, corpus:"LT N582 Eval FieldRef"/N582_Evaluate_FieldRef_Guid_ResultUsedAndFormat9 (N582_Evaluate_FieldRef_Guid_Statement); the other field types of
+//! corpus:"LT N582 Eval FieldRef"/N582_Evaluate_FieldRef_Guid_ResultUsedAndFormat9, corpus:"LT N582 Eval FieldRef"/N582_Evaluate_FieldRef_Statement_BadText_MoreTypes are checked below.
 
 const GUID_ERR: &str = "Invalid format of GUID string. The correct format of the GUID string is: CDEF7890-ABCD-0123-1234-567890ABCDEF where 0-9, A-F symbolizes hexadecimal digits.|InvalidGuidFormat";
 

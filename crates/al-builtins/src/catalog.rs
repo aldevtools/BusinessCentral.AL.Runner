@@ -163,7 +163,7 @@ pub fn apply_overrides(lines: &[&str], overrides: &str) -> Result<Vec<String>, S
 /// (`Message(...)`, `Format(...)`, `CopyStr(...)`, `Commit()`, `BindSubscription(...)`).
 /// `File` is here because Base Application's File Management codeunit calls `Download(...)`,
 /// `Upload(...)` and `Exists(...)` unqualified (the static methods of the File type).
-/// `SecretText` is here because corpus types/TestSecretText.al:73 calls
+/// `SecretText` is here because corpus:"Test SecretText"/SecretText_SecretStrSubstNo_TemplateOnly_IsNotEmpty calls
 /// `SecretStrSubstNo(...)` unqualified and BC compiles it.
 pub const GLOBAL_RECEIVERS: &[&str] = &["System", "Dialog", "Text", "Database", "Session", "SecretText", "File"];
 

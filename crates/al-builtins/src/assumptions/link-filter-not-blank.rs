@@ -5,7 +5,7 @@ LinkFilterNotBlank => {
     probe: "Open corpus pull request 1548, tests/al-language/pages/subpagelink-empty-term/SubPageLinkNotBlank.al: the rows and Filter.GetFilter of a list part linked `filter(<> '')` on a Code field next to `field(...)` (:177, and on another host :263), `filter(<>'')` (:200), the term alone (:221), on a Text field (:242), and an action's RunPageLink on a Code (:282) and a Text field (:307).",
     awaiting: Awaiting {
         issues: &[8873],
-        files: &["tests/al-language/pages/subpagelink-empty-term/SubPageLinkNotBlank.al"],
+        cases: &[r#"corpus-pr1548:"LT SubPageLink Not Blank""#],
         since: "2026-11-23",
     },
 }

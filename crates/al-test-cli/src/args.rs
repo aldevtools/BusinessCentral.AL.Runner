@@ -27,16 +27,22 @@ pub struct Args {
     /// `--list-new-cases REV` (ADR-065, corpus bumps): add lines for the cases that do not pass and that the oracle
     /// at REV (the base branch) does not have.
     pub list_new_cases: Option<String>,
-    /// `--list-changes REV`: print how the not-passing lists changed against REV, then stop (the CI job summary).
+    /// `--list-changes REV`: print how the not-passing lists changed against REV, then stop (the CI job summary); a line
+    /// added to a strict list (`strict_not_run.rs`) or an id to `metrics/awaiting-pending.txt` at the same pin exits 3;
+    /// with `--pass-loss-before`, a line added for a pass the pin does not show wrong exits 5; a line added for a case
+    /// REV's oracle had while the corpus pin moves exits 6 (ADR-081 decision 1b).
     pub list_changes: Option<String>,
     /// `--update-work`: rewrite `metrics/<major>/work.json` from this run's counts (the work ratchet, `work.rs`).
     pub update_work: bool,
     /// `--no-ratchet`: report only; do not check the not-passing lists (for running the corpus
     /// without the dependency apps the lists assume).
     pub no_ratchet: bool,
+    /// Every pass runs in BC's order, and the lists are checked by `strict_not_run.rs` (ADR-070 decision 5). Set by
+    /// `main.rs` from the internal environment switch `AL_STRICT_ORDER_ALL`, never by a flag.
+    pub strict_order_all: bool,
     /// Extra directories of `.app` packages, searched after the project's `.alpackages`.
     pub deps: Vec<PathBuf>,
-    /// Run without dependency apps (the corpus alone).
+    /// Run without the app layers: the corpus with the platform layer (`System.app`) only (ADR-084).
     pub no_deps: bool,
     /// `--no-client`: run the corpus as a session without a client (`RunOptions::no_client`).
     pub no_client: bool,
@@ -121,10 +127,31 @@ pub struct Args {
     pub assumptions_doc: bool,
     /// `--refusals-doc`: rewrite the refusal keys table of `docs/probes-needed.md` from the key lists, then stop.
     pub refusals_doc: bool,
+    /// `--check-citations`: every corpus citation by name in `crates/` and `docs/` resolves at the pinned corpus.
+    pub check_citations: bool,
+    /// `--rewrite-citations REV`: rewrite the citations by name from the corpus at REV to the pinned corpus.
+    pub rewrite_citations: Option<String>,
+    /// `--convert-citations PATH` (repeatable): convert the old `File.al:line` citations under PATH to tokens by name.
+    pub convert_citations: Vec<PathBuf>,
+    /// `--dry-run`: with `--convert-citations`, report and write nothing.
+    pub dry_run: bool,
     /// `--awaiting-assumptions`: check the assumptions that wait for a corpus pin against the pinned corpus.
     pub awaiting_assumptions: bool,
     /// `--summary` (with `--awaiting-assumptions`): one line, the oldest entry first.
     pub summary: bool,
+    /// `--update-awaiting-pending` (with `--awaiting-assumptions`): rewrite `metrics/awaiting-pending.txt` (the serving
+    /// ids and the pending-removal rows) by one rename; it adds an id or row only at a new corpus pin (ADR-081,
+    /// `awaiting_pending.rs`).
+    pub update_awaiting_pending: bool,
+    /// `--apply-removals` (with `--awaiting-assumptions`): remove each landed entry whose removal plan is automatic
+    /// (ADR-081 decision 3, `awaiting_remove::plan`).
+    pub apply_removals: bool,
+    /// `--pass-loss-before FILE` (with `--baseline-diff`): the `--json` report of the old pin (`pass-rate.json` names
+    /// `pass-rate-<major>.json`); each version prints its pass-loss table (ADR-081, `pass_loss.rs`).
+    pub pass_loss_before: Option<PathBuf>,
+    /// `--pass-loss-awaiting FILE` (with `--pass-loss-before`): the output of the bump's `--awaiting-assumptions` run;
+    /// its BLOCK verdicts name the assumptions the new pin contradicts, whose lost flagged passes do not block.
+    pub pass_loss_awaiting: Option<PathBuf>,
     /// `--top-refusals-area AREA`: the ranking counts only that area (and selects it).
     pub top_refusals_area: Option<String>,
     /// `--baseline-diff`: by area, the regressions, the stale lines, what is still listed and the cases without an outcome.
@@ -202,26 +229,6 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Parsed, String> {
             a.top_refusals = Some(n);
             continue;
         }
-        if flag == "--list-assumptions" {
-            a.list_assumptions = true;
-            continue;
-        }
-        if flag == "--assumptions-doc" {
-            a.assumptions_doc = true;
-            continue;
-        }
-        if flag == "--refusals-doc" {
-            a.refusals_doc = true;
-            continue;
-        }
-        if flag == "--awaiting-assumptions" {
-            a.awaiting_assumptions = true;
-            continue;
-        }
-        if flag == "--summary" {
-            a.summary = true;
-            continue;
-        }
         if flag == "--top-assumptions" {
             let n = match it.peek() {
                 Some(v) if !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()) => {
@@ -256,9 +263,20 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Parsed, String> {
             "--markdown" => a.markdown = Some(text()?.into()),
             "--junit" => a.junit = Some(text()?.into()),
             "--cell-report" => a.cell_report = Some(text()?.into()),
+            "--list-assumptions" => a.list_assumptions = true,
+            "--assumptions-doc" => a.assumptions_doc = true,
+            "--refusals-doc" => a.refusals_doc = true,
+            "--check-citations" => a.check_citations = true,
+            "--dry-run" => a.dry_run = true,
+            "--awaiting-assumptions" => a.awaiting_assumptions = true,
+            "--summary" => a.summary = true,
+            "--update-awaiting-pending" => a.update_awaiting_pending = true,
+            "--apply-removals" => a.apply_removals = true,
             "--prune-not-passing" => a.prune_not_passing = true,
             "--list-new-cases" => a.list_new_cases = Some(text()?),
             "--list-changes" => a.list_changes = Some(text()?),
+            "--rewrite-citations" => a.rewrite_citations = Some(text()?),
+            "--convert-citations" => a.convert_citations.push(text()?.into()),
             "--update-work" => a.update_work = true,
             "--no-ratchet" => a.no_ratchet = true,
             "--deps" | "--dep" => a.deps.push(text()?.into()),
@@ -330,6 +348,8 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Parsed, String> {
                 a.top_refusals.get_or_insert(DEFAULT_TOP);
             }
             "--baseline-diff" => a.baseline_diff = true,
+            "--pass-loss-before" => a.pass_loss_before = Some(text()?.into()),
+            "--pass-loss-awaiting" => a.pass_loss_awaiting = Some(text()?.into()),
             "--timings" => a.timings = true,
             "--timings-table" => a.timings_tables.push(text()?.into()),
             "--permission-shadow" => a.permission_shadow = Some(text()?.into()),
@@ -408,7 +428,7 @@ INPUT
   --bc-version PREFIX         which BC version's oracle to run, e.g. 28 or 28.5 (default: the newest)
   --all-versions              run every version in the oracle table, then compare them
   --deps DIR, --dep DIR       extra directory of .app packages for the dependencies (repeatable)
-  --no-deps                   run the corpus alone, without Microsoft's apps
+  --no-deps                   run the corpus with the platform layer (System.app) only, without the apps
   --no-client                 run the tests as a web-service session (the handlers answer the dialogs, as measured by a
                               user on BC; calls not measured there are refused; as `al-runner test --no-client`)
   --test-runner R             builtin (default), microsoft (runner 130450 run as BcContainerHelper runs it;
@@ -455,15 +475,37 @@ DIAGNOSE
                               of unprobed assumptions, then stop
   --refusals-doc              rewrite the refusal keys table of docs/probes-needed.md from the
                               refusal key lists (ADR-071), then stop
+  --check-citations           check that every corpus citation by name (ADR-065 amendment 2) in
+                              crates/ and docs/ resolves at the pinned corpus;
+                              exit 1 on a citation that does not, then stop
+  --rewrite-citations REV     rewrite those citations from the corpus at REV (the old pin) to the
+                              pinned corpus, through the rename map; a split or removed test is
+                              listed, not rewritten, then stop
+  --convert-citations PATH    convert the old File.al:line corpus citations under PATH (a file or
+                              folder; repeatable) to citations by name, read at the corpus pin of
+                              the commit that wrote each line; print a table per class and area
+                              and one row per citation, then stop
+  --dry-run                   with --convert-citations: print, write nothing
   --awaiting-assumptions      the assumptions that wait for a corpus pin (`awaiting` in the registry):
                               when every awaited file is in the pinned corpus, run those files and
                               fail with one line per assumption, `the pin landed: remove the
-                              assumption` or `the pin contradicts the assumption: fix the code`;
-                              some files present is a warning. Add --summary for one status line
-                              (count, oldest first) without a run
+                              assumption` (with the edits) or `the pin contradicts the assumption:
+                              fix the code`; tests not run yet are `serving pending`, listed per
+                              area, and kept in metrics/awaiting-pending.txt (ADR-081); some files
+                              present is a warning. Add --summary for one status line (count,
+                              oldest first) without a run, --update-awaiting-pending to rewrite
+                              the pending list (adds only at a new corpus pin), --apply-removals
+                              to remove each entry whose pin landed when its removal is
+                              automatic (awaited_cover_gates, mark statements only)
   --top-refusals-area FOLDER  the same for one corpus folder; also selects that folder
   --baseline-diff             per version and test app, by area: regressions (not listed, not passing),
                               stale lines to delete, the cases still listed, cases without an outcome
+  --pass-loss-before FILE     with --baseline-diff: the --json report of the old corpus pin
+                              (pass-rate.json names pass-rate-<major>.json); print the passes each
+                              version lost, true and flagged apart, and exit 1 on a blocking loss (ADR-081)
+  --pass-loss-awaiting FILE   with --pass-loss-before: the output of the bump's --awaiting-assumptions run;
+                              a lost flagged pass does not block only when the pin contradicts (BLOCK) one
+                              of its assumptions there; without it every lost flagged pass blocks
   --timings                   print how long loading, compiling and running took, and the slowest
                               test codeunits (the --json and --markdown reports always carry the
                               times); for the time per AL routine set AL_PROFILE=FILE (see the
@@ -477,7 +519,9 @@ NOT-PASSING LISTS (ADR-065) AND REPORTS
   Each version and test app has a list of the oracle cases real BC passes and the runtime does not pass
   yet (metrics/<major>/not-passing*.txt, `baseline` in oracle.toml). A run fails (exit 1) when a case
   that is not listed does not pass, when a listed case passes or left the oracle (a stale line), and
-  when an oracle case got no outcome.
+  when an oracle case got no outcome. With AL_STRICT_ORDER_ALL=1 (the nightly run of the whole corpus in
+  BC's order) a case may also be on metrics/<major>/strict-order-not-run.txt when it is not run (never when
+  it fails); only that list has stale lines then, and only it is pruned.
   --baseline FILE             check against this list instead of metrics/<major>/not-passing.txt
   --suite-baseline NAME=FILE  the list of an extra test app (repeatable)
   --prune-not-passing         delete the stale lines from the lists; never adds a line
@@ -486,7 +530,12 @@ NOT-PASSING LISTS (ADR-065) AND REPORTS
                               case REV's oracle has (that line would hide a regression)
   --list-changes REV          print, as Markdown, the lines each list gained and lost against REV, the
                               gained ones split into new cases and accepted regressions (cases REV's oracle
-                              had), then stop; exit 1 when a regression was accepted
+                              had), then stop; exit 1 when a regression was accepted, exit 3 when a line was
+                              added to a strict list (metrics/<major>/strict-order-not-run.txt, which only shrinks)
+                              or an id to metrics/awaiting-pending.txt at the same corpus pin; with
+                              --pass-loss-before FILE, exit 5 when a line was added for a pass the pin does not
+                              show wrong; exit 6 when a line was added for a case REV's oracle had while the
+                              corpus pin moves (ADR-081: a bump never takes a lost pass)
   --update-work               rewrite metrics/<major>/work.json, the expected work counts, from this run
                               (refused unless the run is the full corpus without the compile cache)
   --no-ratchet                report only; do not check the not-passing lists
@@ -585,7 +634,28 @@ mod tests {
     }
 
     #[test]
+    fn the_citation_flags_parse() {
+        assert!(run(&["--check-citations"]).unwrap().check_citations);
+        let a = run(&["--rewrite-citations", "abc123"]).unwrap();
+        assert_eq!(a.rewrite_citations.as_deref(), Some("abc123"));
+        let a = run(&[
+            "--convert-citations",
+            "crates/al-cache",
+            "--convert-citations",
+            "docs",
+            "--dry-run",
+        ])
+        .unwrap();
+        assert_eq!(
+            a.convert_citations,
+            [PathBuf::from("crates/al-cache"), PathBuf::from("docs")]
+        );
+        assert!(a.dry_run);
+    }
+
+    #[test]
     fn assumptions_doc_is_a_flag() {
+        assert!(run(&["--apply-removals"]).unwrap().apply_removals);
         assert!(run(&["--assumptions-doc"]).unwrap().assumptions_doc);
         assert!(!run(&["--no-deps"]).unwrap().assumptions_doc);
     }

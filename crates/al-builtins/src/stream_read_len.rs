@@ -22,17 +22,17 @@ pub(crate) fn invalid_data() -> Signal {
 /// How many bytes later reads of the rest of the stream are checked for being UTF-8 (see [`utf8`]).
 const RESTCHECK: usize = 1024;
 
-/// A UTF-8 stream: Length counts characters, a surrogate pair once (streams/W7StreamRead.al:268-277 ReadTextWithLength_Utf8Sequences;
-/// streams/instream-outstream/StreamUtf8CharsRead.al:242-258 Utf8_Emoji_ReadVariants `Read(Text,1)`, :277-282
+/// A UTF-8 stream: Length counts characters, a surrogate pair once (corpus:"W7 Stream Read"/ReadTextWithLength_Utf8Sequences ReadTextWithLength_Utf8Sequences;
+/// corpus:"LT Stream Utf8 Chars"/Utf8_Emoji_ReadVariants, corpus:"LT Stream Utf8 Chars"/Utf8_CjkRun_ThreeChars_LengthArguments Utf8_Emoji_ReadVariants `Read(Text,1)`, corpus:"LT Stream Utf8 Chars"/Utf8_CjkRun_ThreeChars_LengthArguments
 /// Utf8_CjkRun_ThreeChars_LengthArguments). The count is the bytes of the text plus one, also for Length 0 and at the end
-/// (W7StreamRead.al:296-303, :358-370; StreamReadMatrix.al:149 `u8 len 0`, :150 `u8 len 3`). The position moves by the bytes of
-/// the characters read (W7StreamRead.al:358-370 ReadTextWithLength_Utf8_WhatIsConsumed).
-/// - A zero byte stops the read and is consumed (W7StreamRead.al:296-297; StreamReadMatrix.al:415 Matrix_Utf16Ab `u8 len 3`: the rest
-///   reads `b`); one after the last character is left (:180 Matrix_AbcZero `u8 len 3`, `eos No rest 1 []`).
-/// - A byte order mark at the start is skipped and not counted (:535 Matrix_Utf8Bom `u8 len 3`); with Length 0 the stream answers
-///   '' and 1 and the next read skips it (:534 `u8 len 0`), so only the Position in between is not pinned.
-/// - A lead byte left alone at the end is dropped (:355 Matrix_TruncatedUtf8 `u8 len 3`, :296 Matrix_EacuteLatin1); the byte FF
-///   raises (:325-327 Matrix_ByteFF `u8 len 3`).
+/// (corpus:"W7 Stream Read"/ReadTextWithLength_AsciiAndZeroByte, corpus:"W7 Stream Read"/ReadTextWithLength_Utf8_WhatIsConsumed, corpus:"W7 Stream Read"/ReadTextWithLength_Utf16_WhatIsConsumed; corpus:"LT TF Stream Read Matrix"/Matrix_Abc#'u8 len 0' `u8 len 0`, corpus:"LT TF Stream Read Matrix"/Matrix_Abc#'u8 len 3' `u8 len 3`). The position moves by the bytes of
+/// the characters read (corpus:"W7 Stream Read"/ReadTextWithLength_Utf8_WhatIsConsumed, corpus:"W7 Stream Read"/ReadTextWithLength_Utf16_WhatIsConsumed ReadTextWithLength_Utf8_WhatIsConsumed).
+/// - A zero byte stops the read and is consumed (corpus:"W7 Stream Read"/ReadTextWithLength_AsciiAndZeroByte; corpus:"LT TF Stream Read Matrix"/Matrix_Utf16Ab#'u8 len 3' Matrix_Utf16Ab `u8 len 3`: the rest
+///   reads `b`); one after the last character is left (corpus:"LT TF Stream Read Matrix"/Matrix_AbcZero#'u8 len 3' Matrix_AbcZero `u8 len 3`, `eos No rest 1 []`).
+/// - A byte order mark at the start is skipped and not counted (corpus:"LT TF Stream Read Matrix"/Matrix_Utf16Bom Matrix_Utf8Bom `u8 len 3`); with Length 0 the stream answers
+///   '' and 1 and the next read skips it (corpus:"LT TF Stream Read Matrix"/Matrix_Utf16Bom `u8 len 0`), so only the Position in between is not pinned.
+/// - A lead byte left alone at the end is dropped (corpus:"LT TF Stream Read Matrix"/Matrix_TruncatedUtf8#'u8 len 3' Matrix_TruncatedUtf8 `u8 len 3`, corpus:"LT TF Stream Read Matrix"/Matrix_EacuteLatin1#'u8 len 3' Matrix_EacuteLatin1); the byte FF
+///   raises (corpus:"LT TF Stream Read Matrix"/Matrix_ByteFF Matrix_ByteFF `u8 len 3`).
 ///
 /// Not pinned, refused: a negative Length, other bytes that are not UTF-8, a cut sequence with continuation bytes, and invalid bytes
 /// in the rest of the stream after what was read (the tier decodes ahead, so they might raise in this read).
@@ -62,8 +62,8 @@ pub(crate) fn utf8(s: &mut InState, n: i32) -> Result<LenRead, Signal> {
             0xC2..=0xDF => 2,
             0xE0..=0xEF => 3,
             0xF0..=0xF4 => 4,
-            // A byte that cannot start a character raises: FF (StreamReadMatrix.al:325-327 Matrix_ByteFF), FC and a continuation
-            // byte 80 alone (streams/instream-outstream/StreamRawBytes.al P175_Raw_UUml_Read and P175_Raw_Euro_Read `single utf8`).
+            // A byte that cannot start a character raises: FF (corpus:"LT TF Stream Read Matrix"/Matrix_ByteFF Matrix_ByteFF), FC and a continuation
+            // byte 80 alone (corpus:"LT P175 Stream Raw" P175_Raw_UUml_Read and P175_Raw_Euro_Read `single utf8`).
             0x80..=0xBF | 0xF5..=0xFF => return Err(invalid_data()),
             _ => {
                 return unsupported(
@@ -77,7 +77,7 @@ pub(crate) fn utf8(s: &mut InState, n: i32) -> Result<LenRead, Signal> {
                 break;
             }
             // A lead byte whose missing bytes run past the end and that a byte other than a continuation byte follows raises:
-            // 61 F0 9F 62 (streams/instream-outstream/StreamRawBytes.al P175_Raw_Emoji_Read `trunc utf8` InvalidStreamData).
+            // 61 F0 9F 62 (corpus:"LT P175 Stream Raw" P175_Raw_Emoji_Read `trunc utf8` InvalidStreamData).
             if body[i + 1..].iter().any(|b| !(0x80..=0xBF).contains(b)) {
                 return Err(invalid_data());
             }
@@ -93,7 +93,7 @@ pub(crate) fn utf8(s: &mut InState, n: i32) -> Result<LenRead, Signal> {
     }
     let after = &body[i + extra..];
     let window = &after[..after.len().min(RESTCHECK)];
-    // With Length 0 bytes after the read do not raise (StreamReadMatrix.al:324 Matrix_ByteFF `u8 len 0`, `1 [] eos No rest error`).
+    // With Length 0 bytes after the read do not raise (corpus:"LT TF Stream Read Matrix"/Matrix_ByteFF#'u8 len 0' Matrix_ByteFF `u8 len 0`, `1 [] eos No rest error`).
     if n > 0
         && let Err(e) = std::str::from_utf8(window)
         // A window that ends inside a character is fine; anything else is not pinned.
@@ -108,12 +108,12 @@ pub(crate) fn utf8(s: &mut InState, n: i32) -> Result<LenRead, Signal> {
     Ok(LenRead { text, count: i + 1 })
 }
 
-/// A Windows or MS-DOS stream: Length bytes, one character each (xml/TestXmlDocumentWriteToOutStreamContracts.al:LeadingBytes), the
-/// count the bytes consumed (W7StreamRead.al:237-249 ReadTextWithLength_BytesFrom128To159, also past the end: `Windows 100 bytes` 8;
-/// :278-281). A zero byte where the read stops, met before Length bytes or right after them, is consumed and counted
-/// (W7StreamRead.al:298-299 `Windows 5 bytes with a zero byte` 3 and 97 98; StreamReadMatrix.al:189 Matrix_AbcZero `win len 3`
-/// `4 ... eos Yes`, :222 Matrix_AbcZeroDef `win len 3` with the rest `def`, :249-250 Matrix_TwoZeros `win len 0` and `win len 3`,
-/// :186, :219, :247 the same on MS-DOS). Bytes 128 to 159 read through code page 1252 on Windows (W7StreamRead.al:237-249).
+/// A Windows or MS-DOS stream: Length bytes, one character each (corpus:"Probe XmlDoc WriteTo OutStream"/LeadingBytes), the
+/// count the bytes consumed (corpus:"W7 Stream Read"/ReadTextWithLength_BytesFrom128To159 ReadTextWithLength_BytesFrom128To159, also past the end: `Windows 100 bytes` 8;
+/// corpus:"W7 Stream Read"/ReadTextWithLength_Utf8Sequences). A zero byte where the read stops, met before Length bytes or right after them, is consumed and counted
+/// (corpus:"W7 Stream Read"/ReadTextWithLength_AsciiAndZeroByte `Windows 5 bytes with a zero byte` 3 and 97 98; corpus:"LT TF Stream Read Matrix"/Matrix_AbcZero#'win len 3' Matrix_AbcZero `win len 3`
+/// `4 ... eos Yes`, corpus:"LT TF Stream Read Matrix"/Matrix_AbcZeroDef#'win len 3' Matrix_AbcZeroDef `win len 3` with the rest `def`, corpus:"LT TF Stream Read Matrix"/Matrix_TwoZeros Matrix_TwoZeros `win len 0` and `win len 3`,
+/// corpus:"LT TF Stream Read Matrix"/Matrix_AbcZero, corpus:"LT TF Stream Read Matrix"/Matrix_AbcZeroDef, corpus:"LT TF Stream Read Matrix"/Matrix_TwoZeros the same on MS-DOS). Bytes 128 to 159 read through code page 1252 on Windows (corpus:"W7 Stream Read"/ReadTextWithLength_BytesFrom128To159).
 pub(crate) fn single_byte(s: &mut InState, n: i32) -> Result<LenRead, Signal> {
     let Ok(n) = usize::try_from(n) else {
         return unsupported("InStream.Read(Text, Length) with a negative length (not pinned)");
@@ -131,14 +131,14 @@ pub(crate) fn single_byte(s: &mut InState, n: i32) -> Result<LenRead, Signal> {
     Ok(LenRead { text, count: consumed })
 }
 
-/// A UTF-16 stream (little endian), for `Read(Text)` (`n` None) and `Read(Text, Length)`: StreamReadMatrix.al, every `u16` line.
-/// - The count is two bytes per character read plus two, whatever ends the read: the zero unit (:181, :242 Matrix_TwoZeros `2 []`),
-///   the end of the stream, a stream that is empty or at its end (:122-124, `rest 2 []` at :216), or Length (:216
-///   Matrix_AbcZeroDef `u16 len 3` `8`). Read(Text, 0) reads nothing and answers 2 (:243 `eos No rest 2 []`).
-/// - A zero unit ends the read and is consumed (:242 `eos Yes`). A byte left alone at the end is dropped and consumed when the read
-///   reaches it (:151 Matrix_Abc `4 [25185] eos Yes`, :445 Matrix_Utf16Odd), and left when Length stopped the read before it (:216).
-/// - Every other unit is its character, also above 127 (:270 `43459`, :475 `33506 25260`; streams/W7StreamRead.al:244-245,
-///   :382-391; session-system/Y18NavAppResourceEncodings.al:73).
+/// A UTF-16 stream (little endian), for `Read(Text)` (`n` None) and `Read(Text, Length)`: corpus:"LT TF Stream Read Matrix", every `u16` line.
+/// - The count is two bytes per character read plus two, whatever ends the read: the zero unit (corpus:"LT TF Stream Read Matrix"/Matrix_AbcZero, corpus:"LT TF Stream Read Matrix"/Matrix_TwoZeros Matrix_TwoZeros `2 []`),
+///   the end of the stream, a stream that is empty or at its end (corpus:"LT TF Stream Read Matrix"/Matrix_Empty, `rest 2 []` at corpus:"LT TF Stream Read Matrix"/Matrix_AbcZeroDef), or Length (corpus:"LT TF Stream Read Matrix"/Matrix_AbcZeroDef
+///   Matrix_AbcZeroDef `u16 len 3` `8`). Read(Text, 0) reads nothing and answers 2 (corpus:"LT TF Stream Read Matrix"/Matrix_TwoZeros `eos No rest 2 []`).
+/// - A zero unit ends the read and is consumed (corpus:"LT TF Stream Read Matrix"/Matrix_TwoZeros `eos Yes`). A byte left alone at the end is dropped and consumed when the read
+///   reaches it (corpus:"LT TF Stream Read Matrix"/Matrix_Abc Matrix_Abc `4 [25185] eos Yes`, corpus:"LT TF Stream Read Matrix"/Matrix_Utf16Odd Matrix_Utf16Odd), and left when Length stopped the read before it (corpus:"LT TF Stream Read Matrix"/Matrix_AbcZeroDef).
+/// - Every other unit is its character, also above 127 (corpus:"LT TF Stream Read Matrix"/Matrix_EacuteUtf8 `43459`, corpus:"LT TF Stream Read Matrix"/Matrix_EuroUtf8 `33506 25260`; corpus:"W7 Stream Read"/ReadTextWithLength_BytesFrom128To159,
+///   corpus:"W7 Stream Read"/ReadTextWithLength_Utf16_WhatIsConsumed; session-system/Y18NavAppResourceEncodings.al:73).
 /// - A byte order mark FF FE at the start is skipped and not counted (:539-541 Matrix_Utf16Bom `4 [97]`).
 ///
 /// Not pinned, refused: a surrogate alone and a surrogate pair with a Length (a pair without one is pinned, see the loop), a mark followed by a zero unit, a zero unit right after Length characters (UTF-8 leaves it, the
@@ -185,7 +185,7 @@ pub(crate) fn utf16(s: &mut InState, n: Option<i32>) -> Result<LenRead, Signal> 
             break;
         }
         // A surrogate pair read without a Length is its two units, two characters of the count (streams/instream-outstream/
-        // StreamRawBytes.al P175_Raw_Emoji_Read `utf16 utf16` `ret=10;len=4;codes=97,55357,56832,98`). A surrogate alone and a
+        // corpus:"LT P175 Stream Raw" P175_Raw_Emoji_Read `utf16 utf16` `ret=10;len=4;codes=97,55357,56832,98`). A surrogate alone and a
         // pair with a Length are not pinned.
         let pair_starts = (0xD800..=0xDBFF).contains(&u)
             && n == usize::MAX

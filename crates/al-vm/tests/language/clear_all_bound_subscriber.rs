@@ -1,5 +1,5 @@
 //! `ClearAll()` in a codeunit whose global holds a bound manual subscriber (al-runner issue 6974). Measured on BC 29.0
-//! (corpus branch al-runtime-rs-staging-6974, events/binding-senders/BindSubscriptionClearAll.al
+//! (corpus branch al-runtime-rs-staging-6974, corpus:"EVT BindSub ClearAll Tests"
 //! ClearAll_HolderWithBoundGlobal_Binding, ClearAll_TestCodeunitWithBoundGlobal_Binding): the variable keeps the bound
 //! instance and the binding stays, but the instance's own globals are reset. A second BindSubscription of the variable
 //! raises "already been bound"; UnbindSubscription of it ends the binding. Clear of the global gives a fresh, unbound

@@ -15,6 +15,9 @@ fn app(id: &str, deps: &[&str], src: &str) -> AppSource {
 
 fn manifest(publisher: &str, resources: Vec<(String, Vec<u8>)>) -> Manifest {
     Manifest {
+        implied_dependencies: Vec::new(),
+        propagate_dependencies: None,
+        listed_dependencies: None,
         publisher: publisher.into(),
         version: "1.0.0.0".into(),
         resources,
@@ -27,6 +30,7 @@ fn manifest(publisher: &str, resources: Vec<(String, Vec<u8>)>) -> Manifest {
         translations: false,
         package_data: false,
         package_data_files: Vec::new(),
+        web_services: Default::default(),
         translation_files: Vec::new(),
         translation_source: None,
         runtime: None,
@@ -263,6 +267,12 @@ fn install_code_that_reads_a_resource_runs_again_for_an_entry_with_other_texts()
     }
     // The second entry has the first one's texts; each other entry has texts of its own.
     assert_eq!(rt.phases.install_runs, 3, "{got:?}");
+    assert_eq!(
+        crate::install_once::install_line(&rt).as_deref(),
+        Some(
+            "install code: ran 3 times for the test codeunits; first reason noted that its run cannot be shared: other texts of the resource files it read"
+        ),
+    );
 }
 
 /// An entry that replaces `name` with `text`.
@@ -360,4 +370,10 @@ fn a_run_that_notes_the_code_it_runs_runs_the_install_code_for_each_entry() {
         "{got:?}"
     );
     assert_eq!(rt.phases.install_runs, 3, "{got:?}");
+    assert_eq!(
+        crate::install_once::install_line(&rt).as_deref(),
+        Some(
+            "install code: ran 3 times for the test codeunits; first reason noted that its run cannot be shared: the run follows the code it runs"
+        ),
+    );
 }

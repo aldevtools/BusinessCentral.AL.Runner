@@ -1,6 +1,7 @@
 //! Constructors and properties of the document, name, text, doctype, declaration and processing-instruction nodes.
 
 use super::*;
+use crate::assumptions::{Assumption, assume};
 
 pub(super) fn doc_create(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let doc = new_node(XData::Document {
@@ -16,7 +17,7 @@ pub(super) fn doc_create(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]
     Ok(tagged("XmlDocument", doc))
 }
 
-/// `XmlDocument.Create` and `Add` of an empty or blank text to a document (xml/PnAXmlNodeAdds.al
+/// `XmlDocument.Create` and `Add` of an empty or blank text to a document (corpus:"LT PnA Xml NodeAdds"
 /// TT_EmptyOrBlankTextIntoXmlDocument on corpus writer TT's branch al-runtime-rs-staging-tt; former assumption `xml-doc-blank-text` (pinned on corpus master since bump 1030)): an
 /// empty Text adds no node; a blank Text, or an empty or blank XmlText, is appended as a node before or after the root, and
 /// `WriteTo` writes it as it is. A second text node in the document is not pinned. `false` for any other argument.
@@ -26,7 +27,7 @@ pub(super) fn doc_blank_text(doc: &Handle, arg: &Value) -> Result<bool, Signal> 
     }
     let node = match arg {
         Value::Text(t) | Value::Code(t) if t.is_empty() => {
-            // Pinned by xml/PnAXmlNodeAdds.al TT_EmptyOrBlankTextIntoXmlDocument (was assumption `xml-doc-blank-text`).
+            // Pinned by corpus:"LT PnA Xml NodeAdds" TT_EmptyOrBlankTextIntoXmlDocument (was assumption `xml-doc-blank-text`).
             return Ok(true);
         }
         Value::Text(t) | Value::Code(t) if t.trim().is_empty() => new_node(XData::Text(t.to_string())),
@@ -45,7 +46,7 @@ pub(super) fn doc_blank_text(doc: &Handle, arg: &Value) -> Result<bool, Signal> 
     {
         return unsupported("a second empty or blank text added to an XmlDocument (not pinned)");
     }
-    // Pinned by xml/PnAXmlNodeAdds.al TT_EmptyOrBlankTextIntoXmlDocument (was assumption `xml-doc-blank-text`).
+    // Pinned by corpus:"LT PnA Xml NodeAdds" TT_EmptyOrBlankTextIntoXmlDocument (was assumption `xml-doc-blank-text`).
     with(doc, |d| {
         if let XData::Document { children, .. } = d {
             children.push(node.clone());
@@ -63,7 +64,12 @@ pub(super) fn check_name(n: &str) -> Result<(), Signal> {
     }
 }
 
-pub(super) fn element_create_name(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
+pub(super) fn element_create_name(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    // A list among the content is new; a node alone is main's path and gives what `Add` gives.
+    if a[1..].iter().any(|v| list_nodes(v).is_some()) && node_as_content(a) {
+        assume(Assumption::XmlEmptyStringContent);
+        return create_with_node_content(c, a);
+    }
     let name = arg_text(a, 0)?;
     if a.len() == 1 {
         create_names::check_create_name(&name, create_names::Site::Element)?;
@@ -75,28 +81,148 @@ pub(super) fn element_create_name(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mu
         ns: String::new(),
         attrs: Vec::new(),
         children: Vec::new(),
-        open: false,
+        end_tag: EndTag::No,
     });
-    insert(&el, None, content_nodes(&a[1..])?)?;
+    element_content(&a[1..])?.insert_into(&el, None)?;
     Ok(tagged("XmlElement", el))
 }
 
-pub(super) fn element_create_ns(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
+/// A node as the second argument is content, not a namespace: `Create(Name, Node, Content...)` is `Create(Name)` then
+/// `Add(Node, Content...)`, the owner of what content does ([`add`]). Measured on 27.5, 28.5 and 29.0, the same (corpus
+/// PR 2410 (branch p1220-probe-train-c), tests/al-language/xml/XmlEmptyStringCreateVsAdd.al, codeunit "LT Xml CreateVsAdd
+/// Tests", 339 cells: each run as `Create` and as `Add` on a new element, the same in every cell): the node kind (XmlText,
+/// XmlElement, XmlComment, XmlCData, XmlProcessingInstruction, XmlAttribute, an XmlNode that holds one of them); the node never
+/// attached, attached in another tree, attached then removed, the root of a document (a node with a parent is copied, the others
+/// are taken over, so the variable points into the new element); the same variable more than once (the later ones are copies);
+/// nothing, an empty string, a text, an element or a text node after it (a text after a text node is appended to that node); more
+/// nodes after it. An assigned XmlNodeList is content too ([`list_content`]). Gate: the second argument is such a node or list and
+/// each other argument is such a node, a list or a text without marker. Every other call keeps main's path: a namespace text, an
+/// unassigned XmlNodeList, a document, a node of another kind in an XmlNode, a marked text, a Char.
+fn node_as_content(a: &[Value]) -> bool {
+    a.get(1).is_some_and(is_content_node) && a[2..].iter().all(|v| is_content_node(v) || is_plain_text(v))
+}
+
+/// An XML node variable of a kind measured as content: typed as its own kind, or an XmlNode that holds one of those kinds; or an
+/// XmlNodeList that was assigned ([`list_content`]).
+fn is_content_node(v: &Value) -> bool {
+    let Value::Library(name, h) = v else { return false };
+    if list_nodes(v).is_some() {
+        return true;
+    }
+    if !is_xml(h) {
+        return false;
+    }
+    let k = kind(h);
+    let measured = matches!(
+        k,
+        "XmlText" | "XmlElement" | "XmlComment" | "XmlCData" | "XmlProcessingInstruction" | "XmlAttribute"
+    );
+    measured && (name.as_str() == "XmlNode" || name.as_str() == k)
+}
+
+/// The nodes of an assigned XmlNodeList; `None` for every other value, also a list nobody assigned.
+fn list_nodes(v: &Value) -> Option<Vec<Handle>> {
+    match v {
+        Value::Library(name, h) if name.as_str() == "XmlNodeList" => match &*h.borrow() {
+            LibraryValue::XmlList(items, _) => Some(items.clone()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// An XmlNodeList as content is the text of its nodes, each written as by `WriteTo(Text)` and joined, added as text (an empty list
+/// adds nothing, not even the end-tag mark); a text node of the list stays one text (cells `L.*`, `S.L*`, `C.*L*`). That holds for
+/// every kind of member, none is refused or copied as a node: an element, text, CDATA, comment, processing instruction, attribute,
+/// a document type, and the document itself (written with its declaration), from `GetChildNodes()` of a document or from XPath; also
+/// followed by a text, an element, an attribute or a second list, and after an element (corpus branch p1220-review-cells,
+/// tests/al-language/xml/XmlElementCreateNodeList.al, "LT Xml CreateList Cells" DocList_* and XPath_*, BC 27.5, 28.5, 29.0, the same;
+/// `no-open-probe:XmlElementCreateNodeList`).
+fn list_content(nodes: &[Handle]) -> Result<Option<Value>, Signal> {
+    if nodes.is_empty() {
+        return Ok(None);
+    }
+    let mut text = String::new();
+    for n in nodes {
+        match serialize_checked(n, true)? {
+            Ok(t) => text.push_str(&t),
+            Err(_) => {
+                return unsupported(
+                    "a node with a character XML 1.0 does not allow in an XmlNodeList given as content (not pinned)",
+                );
+            }
+        }
+    }
+    Ok(Some(Value::Text(text.into())))
+}
+
+fn is_plain_text(v: &Value) -> bool {
+    matches!(v, Value::Text(t) | Value::Code(t) if !t.has_marker() && !t.has_lone())
+}
+
+pub(super) fn element_create_ns(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    if node_as_content(a) {
+        assume(Assumption::XmlEmptyStringContent);
+        return create_with_node_content(c, a);
+    }
     let (local, ns) = (arg_text(a, 0)?, arg_text(a, 1)?);
     if a.len() == 2 {
         create_names::check_create_name(&local, create_names::Site::ElementNs(&ns))?;
     }
     check_name(&local)?;
+    let content = ns_list_content(a)?;
     let el = new_node(XData::Element {
         prefix: String::new(),
         local,
         ns,
         attrs: Vec::new(),
         children: Vec::new(),
-        open: false,
+        end_tag: EndTag::No,
     });
-    insert(&el, None, content_nodes(&a[2..])?)?;
+    element_content(&content)?.insert_into(&el, None)?;
     Ok(tagged("XmlElement", el))
+}
+
+/// `Create(Name, Namespace, List)`: the text second argument is the namespace and the assigned, non-empty list is the content, the text
+/// of its members as for a list after a node ([`list_content`]); measured with the namespaces `x` and the empty text (cells F7, F8 of
+/// corpus branch p1220-review-cells, tests/al-language/xml/XmlElementCreateNodeList.al, `no-open-probe:XmlElementCreateNodeList`).
+/// Any other call with a list after a namespace (an empty list, more content, a text with a marker) keeps main's answer.
+fn ns_list_content(a: &[Value]) -> Result<Vec<Value>, Signal> {
+    if let [_, ns, list] = a
+        && is_plain_text(ns)
+        && let Some(nodes) = list_nodes(list)
+        && let Some(text) = list_content(&nodes)?
+    {
+        assume(Assumption::XmlEmptyStringContent);
+        return Ok(vec![text]);
+    }
+    Ok(a[2..].to_vec())
+}
+
+/// `Create(Name, Node, Content...)` as `Create(Name)` then `Add(Node, Content...)` (see [`node_as_content`]).
+fn create_with_node_content(c: &mut dyn Ctx, a: &mut [Value]) -> NResult {
+    let name = arg_text(a, 0)?;
+    check_name(&name)?;
+    let mut el = tagged(
+        "XmlElement",
+        new_node(XData::Element {
+            prefix: String::new(),
+            local: name,
+            ns: String::new(),
+            attrs: Vec::new(),
+            children: Vec::new(),
+            end_tag: EndTag::No,
+        }),
+    );
+    let mut content = Vec::with_capacity(a.len() - 1);
+    for v in &a[1..] {
+        match list_nodes(v) {
+            Some(nodes) => content.extend(list_content(&nodes)?),
+            None => content.push(v.clone()),
+        }
+    }
+    add(c, Some(&mut el), &mut content)?;
+    Ok(el)
 }
 
 pub(super) fn plain_attribute(name: String, value: String) -> NResult {
@@ -125,7 +251,7 @@ pub(super) fn attribute_create_ns(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mu
         return plain_attribute(local, value);
     }
     // The attribute has no prefix of its own: detached it is named `p0:k`, attached it takes the prefix a declaration gives it or
-    // the writer makes one up (xml/xml/XmlNsPrefixes.al:Attribute_PrefixNumbering, Decl7208_AttributeInNamespace).
+    // the writer makes one up (corpus:"LT TF Xml Ns Prefixes"/Attribute_PrefixNumbering, Decl7208_AttributeInNamespace).
     // A name with a colon or an invalid name is not pinned with a namespace.
     if local.contains(':') {
         return unsupported("XmlAttribute.Create with a namespace and a colon in the name (not pinned)");
@@ -143,11 +269,11 @@ pub(super) fn attribute_create_ns(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mu
 }
 
 pub(super) fn attribute_create_ns_decl(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    // xml/TestXmlDeep.al XmlAttribute_CreateNamespaceDeclaration_HasPrefixAndUri: prefix `xmlns`.
+    // corpus:"Test Xml Deep" XmlAttribute_CreateNamespaceDeclaration_HasPrefixAndUri: prefix `xmlns`.
     let (prefix, uri) = (arg_text(a, 0)?, arg_text(a, 1)?);
     // The call itself raises, before any Add: an empty prefix or namespace is an argument error, a colon in the prefix the XML
     // name error, and the prefixes `xmlns` and `xml` an argument error with another namespace
-    // (xml/xml/XmlNsPrefixes.al:119-157,159-178 Decl_EmptyPrefixOrNamespace; xml/XmlXPathNamespaces.al:616 af476).
+    // (corpus:"LT TF Xml Ns Prefixes"/Decl_EmptyPrefixOrNamespace Decl_EmptyPrefixOrNamespace; corpus:"LT XmT XPath Namespaces"/Namespaces_SetDefault_Via_Attribute af476).
     verify_ncname(&prefix)?;
     if uri.is_empty() {
         return Err(nav_argument());
@@ -192,13 +318,13 @@ pub(super) fn comment_create(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Va
 }
 
 /// The name of a document type, as `XmlConvert.VerifyName` takes it: an empty name is an argument error, a bad character
-/// the XML exception with its place (xml/xml/DocTypeErrors.al:Create_InvalidNames, DocTypeSetters.al:SetName).
+/// the XML exception with its place (corpus:"LT P83 DocType Errors"/Create_InvalidNames, corpus:"LT P83 DocType Setters"/SetName).
 pub(super) fn verify_name(name: &str) -> Result<(), Signal> {
     verify_name_with(name, true)
 }
 
 /// [`verify_name`] for a name without a prefix (`XmlConvert.VerifyNCName`): a colon is refused too (xml/xml/
-/// P97DocQuery.al:GetChildElements_LocalNameAndNamespace `*` and `b:r`).
+/// corpus:"LT P97 Doc Query"/GetChildElements_LocalNameAndNamespace `*` and `b:r`).
 pub(super) fn verify_ncname(name: &str) -> Result<(), Signal> {
     verify_name_with(name, false)
 }
@@ -224,27 +350,21 @@ pub(super) fn verify_name_with(name: &str, colon: bool) -> Result<(), Signal> {
         } else {
             continue;
         };
-        return Err(error(
-            format!(
-                "The following exception was encountered when processing XML data: '{message}' at line 0 and position {}.",
-                i + 1
-            ),
-            "Xml:Xml",
-        ));
+        return Err(xml_data_error(&message, 0, i + 1));
     }
     Ok(())
 }
 
 /// `XmlDocumentType.Create(Name, Public, System, Subset)` makes a usable type. `Create(Name)` and `Create(Name, Public,
-/// System)` make one whose members raise `MemberNotInitialized` (DocTypeCreate.al:Create_NameOnly, Create_ThreeArguments);
+/// System)` make one whose members raise `MemberNotInitialized` (corpus:"LT P83 DocType Create"/Create_NameOnly, Create_ThreeArguments);
 /// the two-argument form is not pinned.
 pub(super) fn doctype_create(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let name = arg_text(a, 0)?;
     verify_name(&name)?;
     let (public, system, subset, ready) = match a.len() {
         1 => (String::new(), String::new(), String::new(), false),
-        // Written `<!DOCTYPE r PUBLIC "pub" "">` (xml/xml/P104WriteDocType.al:150 `v2_m1`,
-        // P104DocTypeCreate.al `doc2`); its getters are not pinned (doctype_get refuses them).
+        // Written `<!DOCTYPE r PUBLIC "pub" "">` (corpus:"LT P104 Write DocType"/P104_Text_Detached#'v2_m1' `v2_m1`,
+        // corpus:"LT P104 DocType Create" `doc2`); its getters are not pinned (doctype_get refuses them).
         2 => (arg_text(a, 1)?, String::new(), String::new(), false),
         3 => (arg_text(a, 1)?, arg_text(a, 2)?, String::new(), false),
         4 => (arg_text(a, 1)?, arg_text(a, 2)?, arg_text(a, 3)?, true),
@@ -327,7 +447,7 @@ doctype_set!(doctype_set_system, system, |_| Ok(()));
 doctype_set!(doctype_set_subset, subset, |_| Ok(()));
 
 /// `XmlProcessingInstruction.Create(Target, Data)`: an empty target and `xml` raise an Argument error, a target with a blank the
-/// XML name error (xml/XmlNodes.al:203-208 `empty_target`, `xml_target`, `space_target`); data holding `?>` is taken (`bad_data`).
+/// XML name error (corpus:"LT XmT Nodes"/PI_Create `empty_target`, `xml_target`, `space_target`); data holding `?>` is taken (`bad_data`).
 /// Other invalid targets are not pinned.
 pub(super) fn pi_create(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let target = arg_text(a, 0)?;
@@ -385,7 +505,7 @@ decl_prop!(decl_encoding, encoding);
 decl_prop!(decl_standalone, standalone);
 
 pub(super) fn value_prop(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    // Reading the Value of an unassigned XmlAttribute raises NotInitialized (xml/XmlAttributes.al:519-524 Attribute_Uninitialized).
+    // Reading the Value of an unassigned XmlAttribute raises NotInitialized (corpus:"LT XmT Attributes"/Attribute_Uninitialized Attribute_Uninitialized).
     if a.is_empty() && unassigned(&r, "XmlAttribute") {
         return Err(uninitialized("XmlAttribute"));
     }
@@ -443,7 +563,7 @@ pub(super) fn pi_get_data(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value
 }
 
 /// A processing instruction target: an empty one raises an Argument error and one with a blank (after a valid start) the XML
-/// name error (P90PIRead.al:2215, xml/XmlNodes.al:203-208); another valid name is taken. Other invalid names, and `xml` in
+/// name error (corpus:"LT P90 PI Read"/PI_GetSetTargetAndData, corpus:"LT XmT Nodes"/PI_Create); another valid name is taken. Other invalid names, and `xml` in
 /// any case, are not pinned (Create raises for `xml` itself).
 pub(super) fn check_pi_target(name: &str) -> Result<(), Signal> {
     if let Err(e) = verify_name(name) {
@@ -462,7 +582,7 @@ pub(super) fn check_pi_target(name: &str) -> Result<(), Signal> {
     Ok(())
 }
 
-/// `XmlProcessingInstruction.SetTarget(Name)` (xml/xml/P90PIRead.al:2215 PI_GetSetTargetAndData):
+/// `XmlProcessingInstruction.SetTarget(Name)` (corpus:"LT P90 PI Read"/PI_GetSetTargetAndData PI_GetSetTargetAndData):
 /// `t2` is written `<?t2 data1?>`; an empty name raises an Argument error and a name with a blank the XML name error, both
 /// leaving the target as it was. Other invalid names, and names starting with `xml`, are not pinned.
 pub(super) fn pi_set_target(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
@@ -477,8 +597,8 @@ pub(super) fn pi_set_target(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Val
     Ok(Value::Null)
 }
 
-/// `XmlProcessingInstruction.SetData(Data)`: an empty text leaves `<?t2?>` and GetData reads it empty (P90PIRead.al:2215
-/// `doc-after-empty-data`; xml/XmlNodes.al:199 `setdata`); `?>` is taken and written `? >` (P90PIRead.al:2110 `pi-end-doc`).
+/// `XmlProcessingInstruction.SetData(Data)`: an empty text leaves `<?t2?>` and GetData reads it empty (corpus:"LT P90 PI Read"/PI_GetSetTargetAndData
+/// `doc-after-empty-data`; corpus:"LT XmT Nodes"/PI_Create `setdata`); `?>` is taken and written `? >` (corpus:"LT P90 PI Read"/SetValue_Special_2 `pi-end-doc`).
 pub(super) fn pi_set_data(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = recv_or_uninit(r, "XmlProcessingInstruction")?;
     let v = arg_text(a, 0)?;

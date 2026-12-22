@@ -7,7 +7,7 @@ use super::*;
 impl Lowerer<'_> {
     /// The binding of a control over `Rec.<name>`: the field of that name, else, in an extension, the source routine
     /// (`pages::needed` made it) when `name` is a parameterless procedure of the table: the control shows its value as the call
-    /// does (pages/record-method-controls/TestRecordMethodControls.al:39 PageExtension_RecordMethod_NoParentheses_ReadsCalculatedValue,
+    /// does (corpus:"PAG Record Method Tests"/PageExtension_RecordMethod_NoParentheses_ReadsCalculatedValue,
     /// corpus pull request 1152, al-runner issue 7133).
     fn rec_name_binding(
         &self,
@@ -71,13 +71,11 @@ impl Lowerer<'_> {
     ) -> ir::Page {
         let (mut unsupported, mut big_integer_expressions) = (reasons.to_vec(), Vec::new());
         let ext_assumes = std::cell::RefCell::new(layout.assumes.clone());
+        let arithmetic = std::cell::RefCell::new(Vec::new());
         let table = self.table_of[oi];
         let own_rec_methods = request_section.is_none() && crate::pages::rec_method::measured_page(obj);
         let extensions: Vec<usize> = self.page_extensions.get(&oi).cloned().unwrap_or_default();
-        unsupported.extend(super::shared::over_max_length_of(self.ws, oi));
-        for &e in &extensions {
-            unsupported.extend(super::shared::over_max_length_of(self.ws, e));
-        }
+        unsupported.extend(super::shared::over_max_length_with(self.ws, oi, &extensions));
         // The code a control's text names lives in its owner: the page, or the extension. Each owner is built once per
         // page and shared by its controls (built per control, the global-name set and the syntax tree of an extension
         // cost a walk of the whole object for every control).
@@ -113,12 +111,11 @@ impl Lowerer<'_> {
         };
         let routine_named = |ow: &Owner, name: &str| {
             ow.routines
+                // Reversed, so the first routine of a name is the one that stays.
                 .get_or_init(|| {
-                    let mut map = HashMap::default();
-                    for (i, r) in self.routine_nodes.get(ow.object).iter().enumerate() {
-                        map.entry(r.name()).or_insert(i);
-                    }
-                    map
+                    (self.routine_nodes.get(ow.object).iter().enumerate().rev())
+                        .map(|(i, r)| (r.name(), i))
+                        .collect()
                 })
                 .get(name)
                 .copied()
@@ -139,7 +136,7 @@ impl Lowerer<'_> {
             let off = usize::from(p.syntax().text_range().start()) - ow.base;
             // An action's Visible or Enabled, or an action group's Visible, bound to a call of one of the page's own
             // procedures with no arguments compiles with warning AL0573 and reads No whatever the procedure returns; the
-            // procedure never runs (pages/actions/QqBoundProps.al:29, :77-211, QQ_ProcBound_VisibleEnabled
+            // procedure never runs (corpus:"LT QQ Bound Props"/QQ_ProcBound_VisibleEnabled, corpus:"LT QQ Bound Props", QQ_ProcBound_VisibleEnabled
             // and QQ_ProcBound_EditMode, on BC 27, 28 and 29). Only `kind` of the page's own controls is passed. A call with
             // arguments, inside a larger expression or of anything else is not pinned and stays refused below.
             let procedure_bound = crate::pages::bound_to_procedure_call(kind.as_ref(), &name)
@@ -155,7 +152,7 @@ impl Lowerer<'_> {
             let dynamic = crate::pages::dynamic_type(&name).filter(|t| !crate::pages::is_literal(*t, &value));
             // A Boolean control expression BC compiles on the client when the page opens (see `client_expression`).
             if dynamic == Some(crate::pages::PropType::Boolean) {
-                let notes = (&mut *unsupported, &mut *big_integer, &ext_assumes);
+                let notes = (&mut *unsupported, &mut *big_integer, (&ext_assumes, &arithmetic));
                 self.client_expr_reasons((ow.object, off), kind.as_ref(), (&name, &value, control), notes);
             }
             let val = match dynamic {
@@ -215,7 +212,8 @@ impl Lowerer<'_> {
             let mut ext_triggers = Vec::new();
             let mut caption_modifies = Vec::new();
             let mut ext_replaced = Vec::new();
-            let props_before = (!raw.modifies.is_empty()).then(|| props.clone());
+            let mut client_arithmetic = Self::take_client_arithmetic(&arithmetic, &raw.name);
+            let props_before = (!raw.modifies.is_empty()).then(|| (props.clone(), client_arithmetic.clone()));
             for (e, msec) in &raw.modifies {
                 let mow = owner_of(Some(*e));
                 let mut changed = Vec::new();
@@ -251,46 +249,22 @@ impl Lowerer<'_> {
                 if ir::Control::sets_caption(&changed) {
                     caption_modifies.push((*e, written.clone()));
                 }
+                let notes = Self::take_client_arithmetic(&arithmetic, &raw.name);
+                ir::apply_modify_arithmetic(&mut client_arithmetic, &changed, &notes);
                 self.page_mods.borrow_mut().mods.push(super::localize::PageMod {
                     control: controls.len(),
                     ext: *e,
                     name: written,
                     props: changed,
                     triggers: added,
+                    client_arithmetic: notes,
                 });
             }
             if let Some(before) = props_before {
                 self.page_mods.borrow_mut().before.push((controls.len(), before));
             }
-            // What Page Control Field reports for an expression-valued Visible, Enabled or Editable of the page's own control
-            // that no extension changes (crate::pages::control_expr_text). A plain field or variable is no expression.
-            let mut prop_texts = Vec::new();
-            if raw.owner.is_none() {
-                let changed: Vec<String> = raw
-                    .modifies
-                    .iter()
-                    .flat_map(|(_, m)| m.properties().map(|p| p.name().to_ascii_lowercase()))
-                    .collect();
-                for p in sec.properties() {
-                    let name = p.name().to_ascii_lowercase();
-                    if !["visible", "enabled", "editable"].contains(&name.as_str()) || changed.contains(&name) {
-                        continue;
-                    }
-                    let fields = expr_fields.get_or_init(|| {
-                        table
-                            .map(|t| self.members[t].fields.iter().map(|f| f.name.clone()).collect())
-                            .unwrap_or_default()
-                    });
-                    let globals = expr_globals
-                        .get_or_init(|| obj.var_decls().flat_map(|v| v.names()).map(|n| n.to_string()).collect());
-                    if let Some(text) = obj
-                        .id()
-                        .and_then(|id| crate::pages::control_expr_text(&p.value_text(), id, globals, fields))
-                    {
-                        prop_texts.push((name, text));
-                    }
-                }
-            }
+            // What Page Control Field reports for an expression-valued property of the control (`expr_prop_texts`).
+            let prop_texts = self.expr_prop_texts(raw, obj, table, (&expr_fields, &expr_globals));
             let mut binding = ir::Binding::None;
             let mut var_field = None;
             let mut var_slot = None;
@@ -353,10 +327,10 @@ impl Lowerer<'_> {
                         }
                     }
                     // A bare name of a field of the source table (no `Rec.`, warning AL0604) is that field: the control shows
-                    // the field's caption and value (pages/controls/AaControls.al:684-692, `SystemId`). Pinned only where
+                    // the field's caption and value (corpus:"LT AA Controls Tests"/AA_BP_Page_BareSystemIdField, `SystemId`). Pinned only where
                     // nothing else in scope has the name; with a procedure of the page or the table or a page variable of that
                     // name, which one BC binds is not pinned: refused. Another CONTROL of that name does not change the binding: both
-                    // read and write the field (testpage/R6858ControlNamedLikeField.al, al-runner issue 6858).
+                    // read and write the field (corpus:"LT R6858 Control Names", al-runner issue 6858).
                     Some(crate::pages::Source::Expr)
                         if let Some((n, p)) = crate::pages::plain_name(raw_args.get(1).map_or("", |a| a.as_str()))
                             .and_then(|n| {
@@ -387,7 +361,7 @@ impl Lowerer<'_> {
                         } else {
                             binding = ir::Binding::Field(p);
                             // In a page extension, a bare quoted name of a table extension's field: a TestPage cannot read the
-                            // control from BC 28 (testpage/WdBareQuotedField.al:185, al-runner issue 6314).
+                            // control from BC 28 (corpus:"LT WD Bare Quoted Field"/WD_BareNameExt_ValueReadError, al-runner issue 6314).
                             let declared_in_ext =
                                 table.is_some_and(|t| self.members[t].fields[p].declared_in.is_some_and(|d| d != t));
                             bare_quoted_ext_source = raw.owner.is_some()
@@ -415,7 +389,7 @@ impl Lowerer<'_> {
                                     });
                                     // An element of a one-dimensional page array with a number index in its bounds
                                     // (`ElementText[2]`): shown as a plain page variable is (al-runner issue 6379; corpus
-                                    // branch al-runtime-rs-staging-y5, testpage/Y5PartArrayElementControl.al). Only a
+                                    // branch al-runtime-rs-staging-y5, corpus:"LT Y5 AE Tests"). Only a
                                     // page's own control (owner None, this block): `globals` are the page's variables, not
                                     // those of a pageextension that adds the control.
                                     array_element = args.get(1).and_then(|a| page_array_element(a, globals));
@@ -424,7 +398,7 @@ impl Lowerer<'_> {
                                 }
                                 // An expression of a pinned shape, on a page or added by a page extension: the row names the
                                 // source as written and an undeclared Editable is `False` (`pages::expression_source_pinned`,
-                                // pages/controls/PageControlFieldExpressionShapes.al:211-301; al-runner issue 7442). Where BC
+                                // corpus:"PG PcfExpr Tests"; al-runner issue 7442). Where BC
                                 // lists the row among the page's other rows is not pinned (`Control::expr_row_unordered`).
                                 if expr_source.is_none() {
                                     expr_source = raw_args
@@ -490,14 +464,13 @@ impl Lowerer<'_> {
             };
             let action_ref = action_ref(sec, layout);
             // An action that declares both RunObject and OnAction runs only the RunObject
-            // (testpage/TestPageRunObjectContracts.al:371-390).
+            // (corpus:"Probe RunObject Contracts"/RunObject_ActionWithBothRunObjectAndOnAction_OnlyTheTargetRuns, corpus:"Probe RunObject Contracts"/PlainHandler, corpus:"Probe RunObject Contracts"/RunObject_Actionref_InvokeRunsTheAction_VisibleAndEnabledAnswerYes).
             let run_object = self.run_object(oi, file, sec);
-            // A control of a reportextension that changes the run, bound to a variable of the base report: it shows the
-            // variable but a value set through it is dropped (reports/extensions/W3RpExtRequestPage.al:359-364
-            // Bind_ExtControlOnBaseVariable_SetAlone, :381-383 and :402-404 for the two orders with the base's own control).
-            if matches!(binding, ir::Binding::BaseVar(_)) && self.in_run_changing_report_ext(raw.owner) {
-                props.push((ir::EXT_MIRROR_PROPERTY.to_string(), ir::PropVal::Lit("true".into())));
-            }
+            // Which control of a reportextension writes a variable of the base report: `ext_mirror` owns the rule.
+            let (mirror, assumed) = self.ext_mirror(&binding, raw.owner, (layout, sec), (globals, request_section));
+            props.extend(mirror);
+            let assumed = assumed.filter(|a| !ext_assumes.borrow().contains(a));
+            ext_assumes.borrow_mut().extend(assumed);
             // Not measured: a field of a record variable, an array element, a call (`[` or `(` in the source as written).
             let other_source = var_field.is_some()
                 || array_element.is_some()
@@ -523,6 +496,7 @@ impl Lowerer<'_> {
                 ext_triggers,
                 caption_modifies,
                 ext_replaced,
+                ext_modifies: raw.modifies.iter().map(|(e, _)| *e).collect(),
                 run_object,
                 action_ref,
                 prop_texts,
@@ -536,6 +510,7 @@ impl Lowerer<'_> {
                 array_element,
                 bare_quoted_ext_source,
                 visible_row_field,
+                client_arithmetic,
                 factbox: raw.factbox,
                 fixed_or_grid: raw.kind == ir::ControlKind::Group
                     && ["fixed", "grid"].iter().any(|k| sec.name().eq_ignore_ascii_case(k)),
@@ -584,7 +559,49 @@ impl Lowerer<'_> {
             action_areas: layout.action_areas.clone(),
             assumes: ext_assumes.into_inner(),
             big_integer_expressions,
+            dropped_parts: layout.dropped_parts,
         }
+    }
+
+    /// What Page Control Field reports for an expression-valued Visible, Enabled or Editable of the page's own control
+    /// `raw` that no extension changes (crate::pages::control_expr_text). A plain field or variable is no expression.
+    /// `expr_fields` and `expr_globals` are the table's field names and the page's global names, made once per page, when
+    /// the first control needs them.
+    fn expr_prop_texts(
+        &self,
+        raw: &crate::pages::RawControl,
+        obj: &ast::Object,
+        table: Option<usize>,
+        (expr_fields, expr_globals): (&std::cell::OnceCell<Vec<String>>, &std::cell::OnceCell<Vec<String>>),
+    ) -> Vec<(String, String)> {
+        let mut prop_texts = Vec::new();
+        if raw.owner.is_none() {
+            let changed: Vec<String> = raw
+                .modifies
+                .iter()
+                .flat_map(|(_, m)| m.properties().map(|p| p.name().to_ascii_lowercase()))
+                .collect();
+            for p in raw.section.properties() {
+                let name = p.name().to_ascii_lowercase();
+                if !["visible", "enabled", "editable"].contains(&name.as_str()) || changed.contains(&name) {
+                    continue;
+                }
+                let fields = expr_fields.get_or_init(|| {
+                    table
+                        .map(|t| self.members[t].fields.iter().map(|f| f.name.clone()).collect())
+                        .unwrap_or_default()
+                });
+                let globals = expr_globals
+                    .get_or_init(|| obj.var_decls().flat_map(|v| v.names()).map(|n| n.to_string()).collect());
+                if let Some(text) = obj
+                    .id()
+                    .and_then(|id| crate::pages::control_expr_text(&p.value_text(), id, globals, fields))
+                {
+                    prop_texts.push((name, text));
+                }
+            }
+        }
+        prop_texts
     }
 
     /// The `RunObject` of action `sec` of page `oi` with its `RunPageLink`, `RunPageView`,
@@ -627,7 +644,7 @@ impl Lowerer<'_> {
             Some(v) => out.unsupported = Some(format!("RunPageMode = {v}")),
         }
         // The test surface refuses a report, xmlport or query before it looks at the target
-        // (corpus testpage/TestPageActionRunObjectKinds_Tests.al:RunObjectNamingAReportIsRefused...,
+        // (corpus:"TPAROK Tests":RunObjectNamingAReportIsRefused...,
         // ...KindsPrecompiled_Tests.al: the same for objects outside the workspace), so none of
         // them needs resolving.
         let target = match kind {
@@ -705,7 +722,7 @@ impl Lowerer<'_> {
         for (left, rhs) in crate::pages::parse_run_page_link(text).map_err(|e| e.replace("RunPageLink", what))? {
             let pf = field_pos(target_table, &left)?;
             // `filter(<> "Enum"::Member)`, `filter("Enum"::A | "Enum"::B)` and the like: each operand is resolved first
-            // (`link_qualified_operands`, pages/link-filter/LinkEnumQualifiedAndObjectConstants.al, al-runner issue 7405).
+            // (`link_qualified_operands`, corpus:"PG LV Link Value Forms", al-runner issue 7405).
             let rhs = match rhs {
                 LinkRhs::Filter(t) if t.contains("::") => {
                     LinkRhs::Filter(self.link_qualified_operands(file, target_table, pf, &t).unwrap_or(t))
@@ -719,7 +736,7 @@ impl Lowerer<'_> {
                     ir::LinkEntry::Field(pf, field_pos(ht, &f)?)
                 }
                 // The host field's value is a filter text: pinned for a Normal Text or Code host field and a FlowFilter host
-                // field (pages/link-filter/Y37LinkFilterTests.al:183-202, :386-416).
+                // field (corpus:"LT Y37 LF Tests"/LT_C311_Link_FilterValue, corpus:"LT Y37 LF Tests"/LT_C311_Link_HostFlowFilter).
                 LinkRhs::FieldFilter(f) => {
                     let ht = host_table
                         .ok_or_else(|| format!("{what} reads a host field, but the host has no source table"))?;
@@ -734,11 +751,11 @@ impl Lowerer<'_> {
                     ir::LinkEntry::FieldFilter(pf, hf)
                 }
                 // An empty `const('')` selects the blank value, as in a where() (corpus record/table-relation/
-                // RelationWhereEmptyTerm.al); Production BOM's `"Version Code" = const('')` (Tests-SCM-Manufacturing).
+                // corpus:"LT Relation Where Empty"); Production BOM's `"Version Code" = const('')` (Tests-SCM-Manufacturing).
                 LinkRhs::Filter(t) if t.is_empty() => ir::LinkEntry::Filter(pf, "''".to_string()),
                 // A member name in AL's identifier quotes is the member, as in a TableRelation filter (`rewrite_quotes`): `filter(Open | "Bank
-                // Acc. Entry Applied")` on an Option or Enum field (pages/lt-y42-link-quoted-member/Y42LinkQuotedMember.al:318
-                // Lq_Option_FilterQuoted, :386 Lq_Option_ConstQuoted, :408 Lq_Option_NotEqualQuoted; AL Runner issue 6915).
+                // Acc. Entry Applied")` on an Option or Enum field (corpus:"LT Y42 Lq Link Quoted"/Lq_Option_FilterQuoted
+                // Lq_Option_FilterQuoted, corpus:"LT Y42 Lq Link Quoted"/Lq_Option_ConstQuoted, corpus:"LT Y42 Lq Link Quoted"/Lq_Option_NotEqualQuoted; AL Runner issue 6915).
                 LinkRhs::Filter(t)
                     if t.contains('"')
                         && matches!(self.members[target_table].fields[pf].ty, Ty::Option(_) | Ty::Enum(_)) =>
@@ -757,7 +774,7 @@ impl Lowerer<'_> {
                         ir::LinkEntry::Filter(pf, t)
                     }
                 }
-                // A qualified enum value is the member of the field's enum (testpage/UjSubPageLink.al
+                // A qualified enum value is the member of the field's enum (corpus:"LT UJ SubPageLink Tests"
                 // UJ_SubPageLink_ConstEnum_Rows, corpus branch al-runtime-rs-staging-uj 1dc037a8: the field may share the enum's
                 // name). The checker rejects a member the enum lacks (AL0132, must-not-compile 2276); an enum other than the
                 // field's is not pinned.
@@ -947,22 +964,15 @@ impl Lowerer<'_> {
         };
         self.field_of(t, &f)
     }
-
-    /// Whether `owner` is a reportextension that changes the run.
-    fn in_run_changing_report_ext(&self, owner: Option<usize>) -> bool {
-        owner.is_some_and(|e| {
-            self.ws.objects[e].kind == ObjKind::ReportExtension && crate::reports::changes_a_run(&self.ws.object_ast(e))
-        })
-    }
 }
 
 /// The control of a data item of a request page: the test client reads and writes the filters of its record (`binding`).
 /// The source of a page's or report's own control, or of a control of a reportextension that changes the run (`listed`), bound to an
 /// expression, as written and trimmed (`ir::Control::source_text`).
 /// The Page Control Field source of a page's own control bound to `text`, and whether its undeclared Editable is `True`. A call as
-/// written, Editable False (record/X3PageControlCalls.al:142-147, `pages::call_source_pinned`). Otherwise only text with no quote and
+/// written, Editable False (corpus:"LT X3 PCF Call Controls"/ApiPage_CallControlRows, `pages::call_source_pinned`). Otherwise only text with no quote and
 /// single spaces (how BC writes other text is not pinned): an element of a page array or a field of a page record variable
-/// (`var_field`), Editable True, or an arithmetic expression, Editable False (record/TestPageControlFieldArraySource.al).
+/// (`var_field`), Editable True, or an arithmetic expression, Editable False (corpus:"LT SC Control Field Arr Tests").
 fn own_expr_source(text: &str, globals: &[ir::Slot], var_field: bool) -> Option<(String, bool)> {
     let written = text.trim().to_string();
     if crate::pages::call_source_pinned(text) {
@@ -1022,6 +1032,7 @@ fn data_item_control(name: &str, binding: ir::Binding) -> ir::Control {
         ext_triggers: Vec::new(),
         caption_modifies: Vec::new(),
         ext_replaced: Vec::new(),
+        ext_modifies: Vec::new(),
         run_object: None,
         action_ref: None,
         prop_texts: Vec::new(),
@@ -1035,6 +1046,7 @@ fn data_item_control(name: &str, binding: ir::Binding) -> ir::Control {
         array_element: None,
         bare_quoted_ext_source: false,
         visible_row_field: None,
+        client_arithmetic: Vec::new(),
         source_text: None,
         factbox: false,
         fixed_or_grid: false,
@@ -1042,7 +1054,7 @@ fn data_item_control(name: &str, binding: ir::Binding) -> ir::Control {
 }
 
 /// The variable names a control's source of this owner can name: its globals, and for an extension the variables of its request
-/// page too (corpus reports/request-page/Y80ReportExtRequestPage.al, `ExtNum`).
+/// page too (corpus:"LT Y80 RX Tests", `ExtNum`).
 fn owner_names(obj: &ast::Object, is_extension: bool) -> std::collections::BTreeSet<String> {
     let mut names = crate::pages::global_names(obj);
     if is_extension {
@@ -1056,7 +1068,7 @@ fn owner_names(obj: &ast::Object, is_extension: bool) -> std::collections::BTree
 }
 
 /// The slot of the page array and the 0-based position of `ElementText[2]`, an element of a one-dimensional array with a number
-/// index in its bounds (al-runner issue 6379; testpage/Y5PartArrayElementControl.al).
+/// index in its bounds (al-runner issue 6379; corpus:"LT Y5 AE Tests").
 fn page_array_element(src: &str, globals: &[ir::Slot]) -> Option<(usize, usize)> {
     let (v, text) = crate::pages::array_element(src)?;
     let index: usize = text.split_once('[')?.1.strip_suffix(']')?.trim().parse().ok()?;

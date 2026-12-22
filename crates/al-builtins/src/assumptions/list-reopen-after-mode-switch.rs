@@ -5,7 +5,7 @@ ListReopenAfterModeSwitch => {
     probe: "Corpus PR 1467, tests/al-language/testpage/lifecycle/ReopenAfterListModeSwitch.al: ViewEdit_Close_OpenEdit_Reads, _Walk, _SwitchAgain, ViewEdit_SetValue_Close_OpenEdit_ShowsValue, ViewEdit_Close_OpenView_Reads, _WalkThenEdit, ViewEdit_Close_OpenNew_Reads, OpenView_Edit_Close_OpenEdit_Reads, ViewEdit_OpenEditWithoutClose. Not measured: OpenView or OpenNew after Edit on a page opened for view, OpenView or OpenNew on the open page, another close than TestPage.Close(), a reopen in a later test method (a global TestPage), a filter or sort, a FlowField on the table, other pages.",
     awaiting: Awaiting {
         issues: &[8501],
-        files: &["tests/al-language/testpage/lifecycle/ReopenAfterListModeSwitch.al"],
+        cases: &[r#"corpus-pr1467:"RLS Reopen After Switch""#],
         since: "2026-11-20",
     },
 }

@@ -1,0 +1,1 @@
+Login image and state comparison only: record stamps are written as their relation to the session's counters; the flag set at the corpus pin is unchanged (0 clean-to-flagged rows) and no AL shape differs on main, which has no login replay input a plain app can build.

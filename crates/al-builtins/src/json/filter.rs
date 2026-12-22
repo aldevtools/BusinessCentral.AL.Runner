@@ -1,6 +1,6 @@
 //! `SelectToken` paths with a filter indexer `[?(@.name == x)]`, `!=`, `>` or `<=`: the forms
-//! json/DbJPathLeads.al:52-85 and json/DcJsonLeads.al:286-345 pin, and the `Y47_*` tests
-//! of DbJPathLeads.al:184-388 (al-runner issue 6588).
+//! corpus:"LT DB JPath Leads"/Filter_DoubleAndSingleQuotes, corpus:"LT DB JPath Leads"/Union_OfKeys and corpus:"LT DC Json Leads"/Item54_SelectTokenFilterMatches pin, and the `Y47_*` tests
+//! of corpus:"LT DB JPath Leads"/Y47_TrySelArr, corpus:"LT DB JPath Leads"/Y47_SelArr, corpus:"LT DB JPath Leads"/Y47_TrySelTok, corpus:"LT DB JPath Leads"/Y47_SelTok, corpus:"LT DB JPath Leads"/Y47_Records, corpus:"LT DB JPath Leads"/Y47_TwoMatches, corpus:"LT DB JPath Leads"/Y47_ArrayFilter_ReporterShapes, corpus:"LT DB JPath Leads"/Y47_ArrayFilter_Neighbours, corpus:"LT DB JPath Leads"/Y47_TokenFilter, corpus:"LT DB JPath Leads"/Y47_SelectTokens_ArrayFilter (al-runner issue 6588).
 
 use super::{Handle, JsonNode, Scalar, Seg, error, tagged, with_node};
 use crate::native::{Ctx, Signal};
@@ -8,9 +8,9 @@ use crate::value::Value;
 
 /// The right side of a filter's comparison.
 pub(super) enum Operand {
-    /// A whole number: `@.salary==200` (DbJPathLeads.al:61), `@.id==1` (DcJsonLeads.al:294).
+    /// A whole number: `@.salary==200` (corpus:"LT DB JPath Leads"/Filter_DoubleAndSingleQuotes), `@.id==1` (corpus:"LT DC Json Leads"/Item54_SelectTokenFilterMatches).
     Int(i64),
-    /// A text in single quotes: `@.id=='John'` (DbJPathLeads.al:58), `@.name=='z'` (DcJsonLeads.al:310).
+    /// A text in single quotes: `@.id=='John'` (corpus:"LT DB JPath Leads"/Filter_DoubleAndSingleQuotes), `@.name=='z'` (corpus:"LT DC Json Leads"/Item54_SelectTokenFilterMatches).
     Text(String),
 }
 
@@ -20,7 +20,7 @@ enum Op {
     Eq,
     /// `!=` (`Y47_ArrayFilter_Neighbours` `ne`).
     Ne,
-    /// `>` (DbJPathLeads.al:62).
+    /// `>` (corpus:"LT DB JPath Leads"/Filter_DoubleAndSingleQuotes).
     Gt,
     /// `<=` (`Y47_ArrayFilter_Neighbours` `le`).
     Le,
@@ -35,7 +35,7 @@ pub(super) struct Filter {
 
 /// Why a filter indexer is not a [`Filter`].
 pub(super) enum FilterErr {
-    /// A path the platform cannot read: a text in double quotes, `@.id=="John"` (DbJPathLeads.al:57, :60, :67-69).
+    /// A path the platform cannot read: a text in double quotes, `@.id=="John"` (corpus:"LT DB JPath Leads"/Filter_DoubleAndSingleQuotes).
     Invalid,
     Refused(&'static str),
 }
@@ -100,7 +100,7 @@ fn keep(h: &Handle, f: &Filter) -> Result<Vec<Handle>, Signal> {
             _ => Err(()),
         });
         // An element without the name is left out, as SelectTokens leaves it out (json/json/
-        // SelectTokensList.al:265 `{"x":30}`).
+        // corpus:"LT S Object SelectTokens"/SelectTokens_Object `{"x":30}`).
         let field = match field {
             Ok(Some(c)) => c,
             Ok(None) => continue,
@@ -131,10 +131,10 @@ fn keep(h: &Handle, f: &Filter) -> Result<Vec<Handle>, Signal> {
 }
 
 /// `SelectToken` over a path with a filter: every match of each step is followed, then the path must end on exactly one
-/// token. One: true and the token (DcJsonLeads.al:294, :300). None or more than one: false when the result is used, with no
-/// last error (DbJPathLeads.al:59, :62; DcJsonLeads.al:296, :298), else "The JSON path '<path>' does not match any tokens." or
+/// token. One: true and the token (corpus:"LT DC Json Leads"/Item54_SelectTokenFilterMatches). None or more than one: false when the result is used, with no
+/// last error (corpus:"LT DB JPath Leads"/Filter_DoubleAndSingleQuotes; corpus:"LT DC Json Leads"/Item54_SelectTokenFilterMatches), else "The JSON path '<path>' does not match any tokens." or
 /// "The set of tokens matching the JSON path '<path>' contains more than one element." (InvalidJsonPathSelection,
-/// DcJsonLeads.al:302-305, :333-336).
+/// corpus:"LT DC Json Leads"/Item54_SelectTokenFilterMatches).
 pub(super) fn select(root: Handle, segs: &[Seg], p: &str, used: bool, out: &mut Value) -> Result<Value, Signal> {
     let mut cur = vec![root];
     for seg in segs {
@@ -177,7 +177,7 @@ pub(super) fn select(root: Handle, segs: &[Seg], p: &str, used: bool, out: &mut 
 }
 
 /// A filter path the platform cannot read with the result used: false, and the last error "The requested operation cannot
-/// be performed in this context." (InvalidOperation) without raising it (DbJPathLeads.al:67-69), with what
+/// be performed in this context." (InvalidOperation) without raising it (corpus:"LT DB JPath Leads"/Filter_DoubleAndSingleQuotes), with what
 /// GetLastErrorText(true) answers for it (`origin`, from the caller's measured site).
 pub(super) fn invalid(c: &mut dyn Ctx, origin: crate::native::ErrorOrigin) -> Value {
     c.set_last_error(crate::native::AlError {

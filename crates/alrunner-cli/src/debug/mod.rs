@@ -145,10 +145,16 @@ impl Shared {
     /// Answers a `setBreakpoints` once the compile is known, and arms what it verified (replacing the file's earlier
     /// breakpoints).
     fn answer_breakpoints(&self, st: &mut State, seq: i64, path: &str, requests: &[Request]) {
-        let resolved: Vec<Resolved> = match &st.compile {
+        let mut resolved: Vec<Resolved> = match &st.compile {
             Compile::Ready(ix) => ix.resolve(path, requests),
             _ => breakpoints::unverified(requests, breakpoints::NOT_COMPILED),
         };
+        // A property that is not built: the breakpoint does not stop (al-runner issue 10246).
+        for (r, q) in resolved.iter_mut().zip(requests) {
+            if let Some(why) = q.unsupported {
+                *r = breakpoints::unverified(std::slice::from_ref(q), why).remove(0);
+            }
+        }
         let file = breakpoints::key(Path::new(path));
         if let Some(old) = st.by_file.remove(&file) {
             for p in old {
@@ -360,6 +366,7 @@ fn outcome_word(o: &al_testrun::Outcome) -> &'static str {
         al_testrun::Outcome::Pass => "Pass",
         al_testrun::Outcome::Fail(_) => "Fail",
         al_testrun::Outcome::NotRun(_) => "NotRun",
+        al_testrun::Outcome::Skipped(_) => "Skipped",
     }
 }
 
@@ -556,7 +563,17 @@ fn handle(shared: &Shared, seq: i64, command: &str, args: &Value) -> bool {
             st.initialized = true;
             st.lines_from_1 = args["linesStartAt1"] != false;
             st.columns_from_1 = args["columnsStartAt1"] != false;
-            out.ok(seq, command, Some(json!({"supportsConfigurationDoneRequest": true})));
+            // Conditions, hit counts and log points are not built (al-runner issue 10246).
+            out.ok(
+                seq,
+                command,
+                Some(json!({
+                    "supportsConfigurationDoneRequest": true,
+                    "supportsConditionalBreakpoints": false,
+                    "supportsHitConditionalBreakpoints": false,
+                    "supportsLogPoints": false,
+                })),
+            );
             out.event("initialized", None);
         }
         "launch" | "attach" => {
@@ -577,9 +594,14 @@ fn handle(shared: &Shared, seq: i64, command: &str, args: &Value) -> bool {
             if let Some(list) = args["breakpoints"].as_array() {
                 for b in list {
                     if let Some(l) = b["line"].as_i64() {
+                        let unsupported = breakpoints::UNSUPPORTED
+                            .iter()
+                            .find(|(field, _)| b[*field].as_str().is_some_and(|t| !t.is_empty()))
+                            .map(|(_, why)| *why);
                         requests.push(Request {
                             line: to_u32(line_in(l)),
                             column: b["column"].as_i64().map(|c| to_u32(column_in(c))),
+                            unsupported,
                         });
                     }
                 }
@@ -588,6 +610,7 @@ fn handle(shared: &Shared, seq: i64, command: &str, args: &Value) -> bool {
                     requests.push(Request {
                         line: to_u32(line_in(l)),
                         column: None,
+                        unsupported: None,
                     });
                 }
             }

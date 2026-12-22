@@ -1,5 +1,5 @@
-//! A VariableText port whose table element holds another table element (corpus streams/DfXmlPortLeads.al:
-//! VariableText_Nested_Export and _Import; the staged probe xmlports/shapes-properties/Y83XpMiscTests.al:VariableText_Nested).
+//! A VariableText port whose table element holds another table element (corpus:"LT DF XmlPort Leads":
+//! VariableText_Nested_Export and _Import; the staged probe corpus:"LT Y83 Misc Tests"/VariableText_Nested).
 //! Export: the first child record follows the parent's values on its line, the other child records follow on lines of their own,
 //! the table separator ends the children of a parent, and a record separator joins the parents. Import: every line is a record of
 //! the parent table; a required child table is then missing, an empty line is an unexpected child.
@@ -76,7 +76,7 @@ const SEED: &str = "H.No := 'H1'; H.Descr := 'First'; H.Insert(); H.No := 'H2'; 
 
 #[test]
 fn the_export_writes_the_first_child_on_the_parent_line() {
-    // DfXmlPortLeads.al:VariableText_Nested_Export (TableSeparator <NewLine><NewLine>: 4 bytes, here the default CR/LF twice).
+    // corpus:"LT DF XmlPort Leads"/VariableText_Nested_Export (TableSeparator <NewLine><NewLine>: 4 bytes, here the default CR/LF twice).
     assert_eq!(
         al_testkit::text(run(&src("", "", SEED, "''"), "Export")),
         "\"H1\",\"First\",\"10\",\"A\"\r\n\"20\",\"B\"\r\n\r\n\r\n\"H2\",\"Second\",\"10\",\"C\"\r\n\r\n"
@@ -126,7 +126,7 @@ fn an_optional_child_table_reads_every_line_as_a_parent() {
 
 #[test]
 fn a_required_child_table_is_missing_after_the_first_parent() {
-    // Y83XpMiscTests.al:VariableText_Nested `nested doc two`, `nested doc three`: nothing is stored.
+    // corpus:"LT Y83 Misc Tests"/VariableText_Nested `nested doc two`, `nested doc three`: nothing is stored.
     for doc in ["'7,seven,c7a' + Cr + Lf", "'7,seven' + Cr + Lf + 'c7a' + Cr + Lf"] {
         assert_eq!(
             al_testkit::text(run(&src("", "", "", doc), "Import")),

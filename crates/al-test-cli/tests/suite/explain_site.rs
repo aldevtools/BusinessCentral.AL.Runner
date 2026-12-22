@@ -188,10 +188,17 @@ fn a_refusal_while_running_names_the_statement() {
 fn an_error_that_was_caught_does_not_stand_for_a_later_one() {
     let (_, rows) = run();
     let (_, outcome, d) = of(&rows, "AssertErrorIsCaught_ThenSecondErrorEscapes");
-    // ReadsTheUndefinedDate, which runs before it, was refused while it ran, but its reach changes nothing this test
-    // reads (only locals), so the failure is trusted (runtime/written.rs); the error is the second one, and
-    // `--explain` shows where it was raised.
-    assert_eq!(outcome, &Outcome::Fail("second, escapes".into()), "{outcome:?}");
+    // ReadsTheUndefinedDate, which runs before it, was refused while it ran: the failure is reported with the line that
+    // names it (ADR-083 decision 1); the error is the second one, and `--explain` shows where it was raised.
+    assert_eq!(
+        outcome,
+        &Outcome::Fail(
+            "second, escapes\nran after refused test ReadsTheUndefinedDate (Date2DMY of an undefined date with a part \
+             other than 0 to 4 (not pinned)); the missing state may cause this"
+                .into()
+        ),
+        "{outcome:?}"
+    );
     assert_eq!(d.raised_in.len(), 1);
     assert_eq!(
         d.raised_in[0].at, "a: src/t.al:25:9",

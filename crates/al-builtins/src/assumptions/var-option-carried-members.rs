@@ -5,11 +5,7 @@ VarOptionCarriedMembers => {
     probe: "Corpus PR 1569 (open), tests/al-language/types/enum-option/OptionVarMembersCallee.al: VarHop_Same_*, VarHop_Other_*, VarHop_Memberless_* (each: a table, a codeunit, a local, a table hop, a codeunit hop, an interface callee, two hops), CalleeErrors_VarHop_Same; OptionVarMembersBatch.al: BatchEvent_Confirmed, BatchEvent_Declined (the event path), BatchQueued_Confirmed, BatchQueued_Declined (the queued path); OptionVarMembersBatchManual.al (a manual subscriber): bound in OnRun of `Codeunit.Run` ManualRun_* :180/:212 and ManualRunQueued_* :244/:276, bound in a procedure ManualBound_* :308/:340 and ManualBoundQueued_* :372/:404, bound by the test ManualTestBound_* :436/:472, unbound before the raise ManualUnbound_* :508/:540 and ManualUnboundQueued_* :572/:604, never bound ManualNeverBound_* :636/:668 and ManualNeverBoundQueued_* :700/:732 (no subscriber runs), the queued loop called directly ManualQueuedDirect_* :764/:796. Measured and run: CalleeOps_VarHop_Other, CalleeErrors_VarHop_Other, CalleeErrors_VarHop_Memberless, CalleeClear_VarHop_Other_ThenReuse (Evaluate, Clear, `:= 1`, the hand-on to `HandOnMemberless` and `HandOnByValue`), CalleeOps_VarHop_Same (the hand-on from a parameter with members to `HandOnMemberless`). Measured and refused by the runner: CalleeOps_VarHop_Memberless and CalleeClear_VarHop_Memberless_ThenReuse (Clear of a value that carries no list: BC leaves the callee's list in the memberless callers, which the run does not model). Not measured: the other origins, uses, texts and contracts the entry refuses, two instances of a manual subscriber bound at once, and a binding made inside a subscriber.",
     awaiting: Awaiting {
         issues: &[8971],
-        files: &[
-            "tests/al-language/types/enum-option/OptionVarMembersCallee.al",
-            "tests/al-language/types/enum-option/OptionVarMembersBatch.al",
-            "tests/al-language/types/enum-option/OptionVarMembersBatchManual.al",
-        ],
+        cases: &[r#"corpus-pr1569:"OVB Var Hop Tests""#, r#"corpus-pr1569:"OVB Callee Body Tests""#, r#"corpus-pr1569:"OVB Other Callers Tests""#, r#"corpus-pr1569:"OVB Batch Shape Tests""#, r#"corpus-pr1569:"OVB Manual Batch Tests""#],
         since: "2026-11-24",
     },
 }

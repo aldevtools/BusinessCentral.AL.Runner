@@ -1,0 +1,5 @@
+# key	entry
+# main refused every read of 9034 after the partner login; head keeps what the login subscriber left (Initialized only, outside any raise)
+AZ Login Tests A::ReadsCacheFirstTest	ASSUMED partner-login-azure-ad-subscribers (corpus PR 1738, open)
+AZ Login Tests A::FillsAgainSecondTest	ASSUMED partner-login-azure-ad-subscribers (corpus PR 1738, open)
+AZ Login Tests B::ReadsCacheSecondCodeunit	ASSUMED partner-login-azure-ad-subscribers (corpus PR 1738, open)

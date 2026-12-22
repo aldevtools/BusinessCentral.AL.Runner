@@ -9,8 +9,8 @@
 //! (`SkippedInstall`: `tables`, `assumed`, `why`). Entry points: `Baseline`, `SkippedInstall`.
 
 use crate::Session;
+use crate::storage_kind::{StorageKind, StorageKinds};
 
-mod install_orders;
 mod shared;
 pub use shared::{NotShared, SharedBaseline};
 
@@ -44,6 +44,14 @@ pub struct Baseline {
     pub full_copies: Vec<String>,
     /// The rows whose SystemRowVersion is the Insert's, not BC's (`Session::restamped_rows`).
     restamped_rows: Vec<crate::state::RestampedRows>,
+    /// The rows that were sent in one insert batch with a later row (`TxState::followed`).
+    followed: std::sync::Arc<crate::records::RestoredBatches>,
+    /// The logins whose writes the data holds ([`crate::HeldLogins`]: `Session::hold_login`, `Session::hold_runner_login`).
+    /// Not part of the bytes; a frozen copy keeps them.
+    pub held_logins: crate::HeldLogins,
+    /// The data is what a test codeunit left: captured in a session that entered one (`Session::in_test_codeunit`) or
+    /// that started from such data. Not part of the bytes (no such baseline goes through them); a frozen copy keeps it.
+    pub codeunit_left: bool,
     /// Names what the baseline holds: baselines with the same origin hold the same data. Each baseline made gets a
     /// number of its own; [`Baseline::with_origin`] gives a copy read from another's bytes that one's.
     origin: u64,
@@ -80,7 +88,8 @@ fn new_origin() -> u64 {
 }
 
 /// The first bytes of a snapshot: what it is and which layout it has. A change of the layout changes the last digit.
-const MAGIC: &[u8; 8] = b"ALBASE\0\x09";
+/// Layout 13: the rows sent in one insert batch with a later row follow the restamped rows (al-runner issue 10598).
+const MAGIC: &[u8; 8] = b"ALBASE\0\x0d";
 
 /// The order of a table's keys (`al_data::memory::PkStorage`): the count of its key fields (0 for text order), then one
 /// byte per field.
@@ -121,6 +130,22 @@ impl Baseline {
                     return None;
                 }
             }
+        }
+        let emptied = self.store.committed_emptied();
+        put_u32(&mut out, emptied.len() as u32);
+        for (company, object) in &emptied {
+            put_str(&mut out, company);
+            put_u32(&mut out, *object);
+        }
+        let deleted = self.store.committed_deleted_companies();
+        put_u32(&mut out, deleted.len() as u32);
+        for company in &deleted {
+            put_str(&mut out, company);
+        }
+        let written = self.store.committed_written_tables();
+        put_u32(&mut out, written.len() as u32);
+        for object in &written {
+            put_u32(&mut out, *object);
         }
         put_u64(&mut out, self.next_guid);
         put_i64(&mut out, self.next_row_version);
@@ -194,6 +219,18 @@ impl Baseline {
             put_u32(&mut out, r.table);
             put_i64(&mut out, r.from);
             put_i64(&mut out, r.to);
+            out.push(u8::from(r.insert_value_read));
+        }
+        put_u32(&mut out, self.followed.len() as u32);
+        for ((table, company), batches) in self.followed.iter() {
+            put_u32(&mut out, *table);
+            put_u8(&mut out, company.is_some() as u8);
+            put_str(&mut out, company.as_deref().unwrap_or_default());
+            put_u32(&mut out, batches.len() as u32);
+            for (first, last) in batches {
+                put_i64(&mut out, *first);
+                put_i64(&mut out, *last);
+            }
         }
         Some(out)
     }
@@ -222,6 +259,16 @@ impl Baseline {
                 rows,
             });
         }
+        let mut emptied = Vec::new();
+        for _ in 0..r.u32()? {
+            let company = r.str()?;
+            emptied.push((company, r.u32()?));
+        }
+        let mut deleted = Vec::new();
+        for _ in 0..r.u32()? {
+            deleted.push(r.str()?);
+        }
+        let written = (0..r.u32()?).map(|_| r.u32()).collect::<Option<Vec<u32>>>()?;
         let next_guid = r.u64()?;
         let next_row_version = r.i64()?;
         let committed_row_version = r.i64()?;
@@ -286,17 +333,30 @@ impl Baseline {
         for _ in 0..r.u32()? {
             let table = r.u32()?;
             let from = r.i64()?;
+            let to = r.i64()?;
             restamped_rows.push(crate::state::RestampedRows {
                 table,
                 from,
-                to: r.i64()?,
+                to,
+                insert_value_read: r.u8()? == 1,
             });
+        }
+        let mut followed = crate::records::RestoredBatches::new();
+        for _ in 0..r.u32()? {
+            let table = r.u32()?;
+            let other = r.u8()? == 1;
+            let name = r.str()?;
+            let company = other.then_some(name);
+            let batches = (0..r.u32()?)
+                .map(|_| Some((r.i64()?, r.i64()?)))
+                .collect::<Option<Vec<_>>>()?;
+            followed.push(((table, company), batches));
         }
         if !r.is_empty() {
             return None;
         }
         Some(Baseline {
-            store: al_data::memory::MemStore::from_exported(tables),
+            store: al_data::memory::MemStore::from_exported(tables, &emptied, &deleted).with_written(&written),
             next_guid,
             next_row_version,
             committed_row_version,
@@ -306,9 +366,13 @@ impl Baseline {
             last_stamp,
             workspace_installs,
             company_built,
+            // Not part of the bytes (see the field).
+            held_logins: Default::default(),
+            codeunit_left: false,
             company_unknown,
             full_copies,
             restamped_rows,
+            followed: followed.into(),
             install_rows: None,
             origin: new_origin(),
         })
@@ -341,6 +405,23 @@ impl Baseline {
     pub fn with_origin(mut self, origin: u64) -> Baseline {
         self.origin = origin;
         self
+    }
+
+    /// This baseline with the rows of `start` in place of its own (every table and company), and everything else as it
+    /// is: the counters, isolated storage, number sequences and last stamp. It holds data of its own, so it gets an origin
+    /// of its own.
+    pub fn with_rows_of(&self, start: &Baseline) -> Baseline {
+        Baseline {
+            store: start.store.clone(),
+            origin: new_origin(),
+            ..self.clone()
+        }
+    }
+
+    /// Whether the rows of this baseline are those of `start` plus new rows in each table that differs (Inserts; a Modify, a
+    /// Delete or a new table is `false`).
+    pub fn only_adds_rows_to(&self, start: &Baseline) -> bool {
+        self.store.only_rows_added_from(&start.store) == Some(true)
     }
 
     /// The table objects that hold a row in the baseline.
@@ -390,6 +471,8 @@ impl Session {
             last_stamp: self.last_stamp,
             workspace_installs: None,
             company_built: self.company_built,
+            held_logins: self.held_logins.clone(),
+            codeunit_left: self.in_test_codeunit || self.codeunit_left,
             company_unknown: {
                 let mut v: Vec<(String, u32, String)> = self
                     .company_unknown
@@ -401,6 +484,7 @@ impl Session {
             },
             full_copies: self.full_copies.iter().cloned().collect(),
             restamped_rows: self.restamped_rows.clone(),
+            followed: self.tx.followed.for_baseline(),
             install_rows: Some(self.baseline_rows.clone()),
             origin: new_origin(),
         }
@@ -423,18 +507,54 @@ impl Session {
     /// be accessed.
     pub fn set_company(&mut self, company: &str) -> String {
         let old = std::mem::replace(&mut self.cx.company, company.into()).to_string();
-        if old != company && !self.events.global_setups.is_empty() {
+        if old != company {
             // The per-company part of an install asks for the setup again in each company
-            // (install-upgrade/install-triggers/UgInstallTests.al:59 "asked once for each company").
+            // (corpus:"LT UG Install Tests"/TriggerSetup_AskedPerCompanyInInstall_NeverInPerDatabasePart "asked once for each company").
             self.events.global_setups.clear();
+            self.events.failed_asks.clear();
         }
         old
     }
 
-    /// The isolated storage and the number sequences of the session now differ from those of `start` (state a later
-    /// session sees besides the tables).
-    pub fn storage_or_sequences_differ(&self, start: &Baseline) -> bool {
-        self.isolated_storage != start.isolated_storage || self.sequences != start.sequences
+    /// The stores of the session (isolated storage, number sequences) that now differ from those of `start`: state a
+    /// later session sees besides the tables, kept per kind ([`StorageKinds`]).
+    pub fn storage_kinds_differ(&self, start: &Baseline) -> StorageKinds {
+        let mut kinds = StorageKinds::NONE;
+        if self.isolated_storage != start.isolated_storage {
+            kinds = kinds.with(StorageKind::IsolatedStorage);
+        }
+        if self.sequences != start.sequences {
+            kinds = kinds.with(StorageKind::Sequences);
+        }
+        kinds
+    }
+
+    /// What differs from `start` of the two stores ([`StorageKinds`]) and which sequences ([`SeqScope`]).
+    pub fn storage_set_differ(&self, start: &Baseline) -> crate::StorageSet {
+        crate::StorageSet::new(
+            self.storage_kinds_differ(start),
+            crate::SeqScope::Keys(self.sequence_keys_differ(start)),
+            crate::storage_kind::iso_slots_differ(&start.isolated_storage, &self.isolated_storage),
+        )
+    }
+
+    /// The sequences (company, name) that differ from those of `start`: added, removed or changed. A later session reads
+    /// a sequence only through a call that names it, so the sequences outside this set hold what `start` holds.
+    pub fn sequence_keys_differ(&self, start: &Baseline) -> std::collections::BTreeSet<(String, String)> {
+        let mut keys = std::collections::BTreeSet::new();
+        for (k, v) in &self.sequences {
+            if start.sequences.get(k) != Some(v) {
+                keys.insert(k.clone());
+            }
+        }
+        keys.extend(
+            start
+                .sequences
+                .keys()
+                .filter(|k| !self.sequences.contains_key(*k))
+                .cloned(),
+        );
+        keys
     }
 
     /// Whether a session restored from a capture of this one now ([`Session::capture_baseline`]) would start exactly as one
@@ -476,9 +596,15 @@ impl Session {
     /// Delete of a sequence of `b` that it had not taken numbers from, and what it did with the name after (Insert,
     /// Next), is rolled back the same way. codeunits/run-onrun/SeqCarry.al (corpus pin 9cf26907, every CI major and
     /// SaaS): Restart R1_Act :391-411, read by R2_Act :503-510; Delete D1_Act :123-132, read by D2_Act :206-211.
-    /// `None`: no number was taken and nothing was rolled back. `Some(false)`: a sequence of `b` was changed otherwise (a
-    /// Delete after numbers were taken from it, or both Restart and Delete), which is not pinned; `b` is left as it was.
-    pub fn carry_numbers_taken(&self, b: &mut Baseline) -> Option<bool> {
+    /// `None`: no number was taken and nothing was rolled back. `Some(Ok(()))`: followed. `Some(Err(names))`: a
+    /// sequence of `b` was changed otherwise (a Delete after numbers were taken from it, or both Restart and Delete),
+    /// which is not pinned; `b` is left as it was, and `names` are the sequences of the session that differ from `b` or
+    /// that a Restart or Delete touched: the only ones whose state the later codeunits may not see as `b` holds it. A
+    /// sequence outside `names` is `b`'s in the session too.
+    pub fn carry_numbers_taken(
+        &self,
+        b: &mut Baseline,
+    ) -> Option<Result<(), std::collections::BTreeSet<(String, String)>>> {
         let mut taken = Vec::new();
         let mut rolled_back = false;
         for (k, then) in &b.sequences {
@@ -486,7 +612,7 @@ impl Session {
                 let seen = match (c.restarted, c.deleted) {
                     (true, false) => &c.before,
                     (false, true) if c.before == *then => then,
-                    _ => return Some(false),
+                    _ => return Some(Err(self.numbers_not_followed(b))),
                 };
                 rolled_back = true;
                 if seen != then {
@@ -498,7 +624,7 @@ impl Session {
                 continue;
             }
             let Some(now) = self.sequences.get(k) else {
-                return Some(false);
+                return Some(Err(self.numbers_not_followed(b)));
             };
             let moved_on = now.increment == then.increment
                 && now.seed == then.seed
@@ -508,7 +634,7 @@ impl Session {
                     _ => false,
                 };
             if !moved_on {
-                return Some(false);
+                return Some(Err(self.numbers_not_followed(b)));
             }
             taken.push((k.clone(), now.clone()));
         }
@@ -516,7 +642,15 @@ impl Session {
             return None;
         }
         b.sequences.extend(taken);
-        Some(true)
+        Some(Ok(()))
+    }
+
+    /// The sequences [`Session::carry_numbers_taken`] leaves unfollowed: those that differ from `b` and those a Restart or
+    /// Delete touched.
+    fn numbers_not_followed(&self, b: &Baseline) -> std::collections::BTreeSet<(String, String)> {
+        let mut names = self.sequence_keys_differ(b);
+        names.extend(self.sequences_changed.keys().cloned());
+        names
     }
 
     /// Replaces the session's data with the baseline's (a new session starts here).
@@ -531,6 +665,7 @@ impl Session {
         self.store = b.store.clone().attached(provider).as_database();
         self.next_guid = b.next_guid;
         self.next_row_version = b.next_row_version;
+        self.full_get_rows.clear();
         self.tx.committed_row_version = b.committed_row_version;
         self.autoinc = b.autoinc.clone();
         self.isolated_storage = b.isolated_storage.clone();
@@ -538,14 +673,26 @@ impl Session {
         self.isolated_written_in_codeunit.clear();
         self.sequences = b.sequences.clone();
         self.sequences_changed.clear();
+        self.clear_tx_changes();
         self.clear_unmeasured();
         // The install ran on a clock that its own Sleep calls had moved forward (hours, in Business Central's install
         // code); the session starts on the real clock again, and a stamp must not stay ahead of it: a row inserted by the
-        // first test would otherwise be stamped hours after CurrentDateTime (corpus record/TestSystemFieldStampsContracts.al:
+        // first test would otherwise be stamped hours after CurrentDateTime (corpus:"Probe System Field Stamps":
         // Insert_StampsBothFieldsWithTheUtcClock_SystemIdIsSetBeforeOnInsert).
-        self.last_stamp = b.last_stamp.min(self.now_millis());
+        //
+        // What a test codeunit left is not install code: its last stamp stands, and the clock starts no earlier than it,
+        // so stamps stay strictly increasing over the codeunits that carry (ADR-045; the earlier session's clock may
+        // have run ahead, `restore_install_left`; the case DLW_G1B_AfterDisabledA of the corpus bump 1210, LgnDisabledLoginWrites.al:470-493).
+        if b.codeunit_left {
+            self.last_stamp = b.last_stamp;
+            self.waited_ms += (b.last_stamp - self.now_millis()).max(0);
+        } else {
+            self.last_stamp = b.last_stamp.min(self.now_millis());
+        }
         self.baseline_rows = b.install_rows.clone().unwrap_or_else(|| b.nonempty_tables());
         self.company_built = b.company_built;
+        self.held_logins = b.held_logins.clone();
+        self.codeunit_left = b.codeunit_left;
         self.company_unknown = b
             .company_unknown
             .iter()
@@ -553,6 +700,7 @@ impl Session {
             .collect();
         self.full_copies = b.full_copies.iter().cloned().collect();
         self.restamped_rows = b.restamped_rows.clone();
+        self.tx.followed = crate::records::FollowedRows::restored(&b.followed);
         // A store read back from bytes holds the copies' tables but not which restored rows they read (see
         // `MemStore::note_copy`): a full copy is a copy of the session company.
         let session = self.cx.company.to_string();
@@ -577,6 +725,9 @@ impl Session {
 mod blob_tests;
 
 #[cfg(test)]
+mod numbers_taken_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use al_data::memory::ExportedTable;
@@ -595,7 +746,7 @@ mod tests {
             )],
         };
         Baseline {
-            store: al_data::memory::MemStore::from_exported(vec![table]),
+            store: al_data::memory::MemStore::from_exported(vec![table], &[], &[]),
             next_guid: 41,
             next_row_version: 1_000_000_007,
             committed_row_version: 1_000_000_001,
@@ -623,13 +774,24 @@ mod tests {
                 why: "why".to_string(),
             }]),
             company_built: true,
+            held_logins: Default::default(),
+            codeunit_left: false,
             company_unknown: vec![("My Company".into(), 311, "why".into())],
             full_copies: vec!["Copy".into()],
             restamped_rows: vec![crate::state::RestampedRows {
                 table: 50000,
                 from: 1_000_000_002,
                 to: 1_000_000_004,
+                insert_value_read: true,
             }],
+            followed: vec![
+                (
+                    (50000, None),
+                    vec![(1_000_000_005, 1_000_000_007), (1_000_000_009, 1_000_000_010)],
+                ),
+                ((50000, Some("B".into())), vec![(1_000_000_011, 1_000_000_012)]),
+            ]
+            .into(),
             install_rows: None,
             origin: new_origin(),
         }
@@ -639,7 +801,8 @@ mod tests {
     fn summary(b: &Baseline) -> String {
         let rows = b.store.export_committed().expect("no backing");
         format!(
-            "{rows:?} {} {} {} {:?} {:?} {:?} {} {:?} {:?} {:?} {:?}",
+            "{rows:?} {:?} {} {} {} {:?} {:?} {:?} {} {:?} {:?} {:?} {:?} {:?}",
+            b.store.committed_emptied(),
             b.next_guid,
             b.next_row_version,
             b.committed_row_version,
@@ -650,7 +813,8 @@ mod tests {
             b.workspace_installs,
             b.company_unknown,
             b.full_copies,
-            b.restamped_rows
+            b.restamped_rows,
+            b.followed
         )
     }
 
@@ -674,6 +838,39 @@ mod tests {
                 built
             );
         }
+    }
+
+    // What a Disabled codeunit on the hub left after the run's one login stays marked on a copy for another thread; the
+    // bytes do not hold it: only install baselines, which never hold it, go through them.
+    #[test]
+    fn the_held_login_survives_a_freeze_but_not_the_bytes() {
+        let mut b = sample();
+        b.held_logins.hub = Some(std::sync::Arc::new(crate::HeldLogin {
+            image: Err("none".into()),
+            singles: vec![3],
+            opened: Box::new(()),
+            own_session_starts: Default::default(),
+            ran_on: None,
+        }));
+        b.held_logins.runner = b.held_logins.hub.clone();
+        assert!(
+            b.freeze()
+                .unwrap()
+                .thaw(None)
+                .held_logins
+                .hub
+                .is_some_and(|h| h.singles == [3])
+        );
+        assert!(b.freeze().unwrap().thaw(None).held_logins.runner.is_some());
+        assert!(
+            Baseline::from_bytes(&b.to_bytes().unwrap())
+                .unwrap()
+                .held_logins
+                .hub
+                .is_none()
+        );
+        b.codeunit_left = true;
+        assert!(b.freeze().unwrap().thaw(None).codeunit_left);
     }
 
     #[test]
@@ -717,7 +914,7 @@ mod tests {
     }
 
     /// The table `Names` (object 11) of al-data's collation tests: the Text key `Name`, the Code field `Tag`.
-    fn names() -> al_data::TableDef {
+    pub(super) fn names() -> al_data::TableDef {
         let f = |id, name: &str, ty| al_data::FieldDef {
             id,
             name: name.into(),
@@ -779,8 +976,97 @@ mod tests {
         assert!(ordered_read_refused(&shared.store.as_database()), "the shared baseline");
     }
 
+    /// Table `Power BI Blob` (object 2000000144, a platform table of `al_builtins::platform::UNSEEDED_ROWS`), with only its key.
+    fn power_bi_blob() -> al_data::TableDef {
+        al_data::TableDef {
+            object: 2_000_000_144,
+            name: "Power BI Blob".into(),
+            fields: vec![al_data::FieldDef {
+                id: 1,
+                name: "Id".into(),
+                ty: al_builtins::value::RtType::Guid,
+                stored: true,
+                code_storage: Default::default(),
+            }],
+            keys: vec![vec![0]],
+            per_company: false,
+        }
+    }
+
+    // A platform table of `UNSEEDED_ROWS` that the session's own DeleteAll without filters emptied is read
+    // (`Session::is_unseeded`, al-vm records.rs; al-language-onprem/metadata/PtOnPremTables.al Y17_PowerBIBlob_BlobRoundTrip,
+    // corpus master 97c29f86). A baseline read back from its bytes (a thread's own copy, the shared baseline, the baseline
+    // cache) holds what the captured one holds, so it holds the mark too.
+    #[test]
+    fn a_baseline_read_back_from_bytes_keeps_the_tables_a_delete_all_emptied() {
+        use al_data::Store;
+        let cx = al_data::contract::cx("C");
+        let t = power_bi_blob();
+        let mut store = al_data::memory::MemStore::default().as_database();
+        store.delete_all(&cx, &t, &[]).unwrap();
+        store
+            .insert(&cx, &t, vec![al_builtins::value::Value::Guid([7; 16])])
+            .unwrap();
+        store.commit();
+        let mut b = sample();
+        b.store = store;
+        let answer = |s: &al_data::memory::MemStore| (s.emptied(&cx, &t), s.count(&cx, &t, &[]).unwrap());
+        assert_eq!(answer(&b.store), (true, 1), "the captured baseline");
+        let back = Baseline::from_bytes(&b.to_bytes().unwrap()).unwrap();
+        assert_eq!(answer(&back.store.as_database()), (true, 1), "read back from its bytes");
+        let shared = b.freeze().unwrap().thaw(None);
+        assert_eq!(answer(&shared.store.as_database()), (true, 1), "the shared baseline");
+    }
+
+    /// Test data of two companies: table `Names` holds one row in company `D` (and none in `C`).
+    struct TwoCompanyRows;
+
+    impl al_data::memory::Backing for TwoCompanyRows {
+        fn company(&self) -> &str {
+            "C"
+        }
+        fn companies(&self) -> Vec<String> {
+            vec!["C".into(), "D".into()]
+        }
+        fn rows(&self, company: &str, object: u32) -> Option<al_data::memory::Rows> {
+            let row = vec![
+                al_builtins::value::Value::Text("Delta".into()),
+                al_builtins::value::Value::Code("D".into()),
+            ];
+            (company == "D" && object == 11)
+                .then(|| al_data::memory::Rows::from_rows(&names(), vec![row]).ok())
+                .flatten()
+        }
+    }
+
+    // Issue 9233: install code that deletes a company the test data holds rows of (`MemStore::drop_company`) leaves a
+    // company that holds none: a company inserted again under that name starts empty
+    // (corpus:"Probe Chg Company Rename"/Rename_TakesTheData_AndDeleteDropsIt, corpus:"Probe Chg Company Delete False"/DeleteWithoutTriggers_OfACompanyWithRows_RemovesTheCompany_AndANewOneStartsEmpty). A baseline read back from its bytes
+    // and the thawed shared one hold what the captured one holds, so the test data's rows stay gone there too.
+    #[test]
+    fn a_baseline_read_back_from_bytes_keeps_the_companies_install_code_deleted() {
+        use al_data::Store;
+        let backing: std::rc::Rc<dyn al_data::memory::Backing> = std::rc::Rc::new(TwoCompanyRows);
+        let mut store = al_data::memory::MemStore::default()
+            .as_database()
+            .with_backing(backing.clone());
+        let cx = al_data::contract::cx("D");
+        assert_eq!(store.count(&cx, &names(), &[]).unwrap(), 1, "the test data's row");
+        store.drop_company("D");
+        store.commit();
+        let mut b = sample();
+        b.store = store;
+        let answer = |s: &al_data::memory::MemStore| (s.has_company_rows("D"), s.count(&cx, &names(), &[]).unwrap());
+        assert_eq!(answer(&b.store), (false, 0), "the captured baseline");
+        let back = Baseline::from_bytes(&b.to_bytes().unwrap()).unwrap();
+        let read_back = back.store.as_database().with_backing(backing.clone());
+        assert_eq!(answer(&read_back), (false, 0), "read back from its bytes");
+        let thawed = b.freeze().unwrap().thaw(None).store.as_database().with_backing(backing);
+        assert_eq!(answer(&thawed), (false, 0), "the shared baseline");
+    }
+
     /// The rows `--test-data` backs table `Names` with in company `C`: `Alpha`, `ærø` and `Bravo`.
-    struct NameRows;
+    pub(super) struct NameRows;
 
     impl al_data::memory::Backing for NameRows {
         fn company(&self) -> &str {
@@ -826,7 +1112,7 @@ mod tests {
         assert!(ordered_read_refused(&thawed), "the shared baseline");
     }
 
-    // corpus record/TestSystemFieldStampsContracts.al:Insert_StampsBothFieldsWithTheUtcClock_SystemIdIsSetBeforeOnInsert:
+    // corpus:"Probe System Field Stamps"/Insert_StampsBothFieldsWithTheUtcClock_SystemIdIsSetBeforeOnInsert:
     // the install ran on a clock its Sleep calls had moved forward; a session restored from its baseline stamps on the real clock.
     #[test]
     fn a_restored_session_does_not_stamp_ahead_of_the_clock() {
@@ -846,5 +1132,64 @@ mod tests {
         older.last_stamp = session.now_millis() - 10_000;
         session.restore_baseline(&older);
         assert!(session.stamp_millis() > older.last_stamp);
+    }
+
+    // ADR-045 amendment of 2026-12-11, install code keeps the clamp: a baseline install code left, whose Sleep calls moved its
+    // clock ahead, does not move the start of the next session.
+    #[test]
+    fn a_baseline_install_code_left_does_not_move_the_start_of_the_next_session() {
+        let engine = crate::Engine::new(al_ir::Program::default(), Vec::new());
+        let mut session = Session::new(engine);
+        let start = session.now_millis();
+        let mut b = sample();
+        assert!(!b.codeunit_left);
+        b.last_stamp = start + 6 * 3_600_000;
+        session.restore_baseline(&b);
+        assert!(
+            session.now_millis() < start + 1_000,
+            "the clock moved to the install's stamp"
+        );
+    }
+
+    // A session whose baseline no test codeunit left (nothing carried) keeps its old start whatever the stamp: a later stamp
+    // moves the clock only for a baseline a codeunit left.
+    #[test]
+    fn a_session_that_takes_over_no_codeunit_data_keeps_its_start_time() {
+        let engine = crate::Engine::new(al_ir::Program::default(), Vec::new());
+        let mut session = Session::new(engine);
+        let start = session.now_millis();
+        let mut b = sample();
+        b.codeunit_left = false;
+        b.last_stamp = start - 10_000;
+        session.restore_baseline(&b);
+        assert!(session.now_millis() < start + 1_000);
+        assert!(session.stamp_millis() > b.last_stamp);
+    }
+
+    // ADR-045 (stamps strictly increasing): a session that starts from what a test codeunit left starts its clock no earlier
+    // than the last stamp that codeunit's session wrote, whose clock may have run ahead (an install's Sleep calls,
+    // `restore_install_left`); a session that starts from install code is clamped as above.
+    // the case DLW_G1B_AfterDisabledA of the corpus bump 1210 (LgnDisabledLoginWrites.al:470-493): a login stamped by an earlier
+    // codeunit's session is not later than the end of the next codeunit.
+    #[test]
+    fn a_session_that_starts_from_what_a_codeunit_left_starts_no_earlier_than_its_last_stamp() {
+        let engine = crate::Engine::new(al_ir::Program::default(), Vec::new());
+        let mut session = Session::new(engine);
+        let mut b = sample();
+        b.codeunit_left = true;
+        b.last_stamp = session.now_millis() + 31 * 60_000;
+        session.restore_baseline(&b);
+        assert!(
+            session.now_millis() >= b.last_stamp,
+            "the clock starts behind the carried stamp"
+        );
+        assert!(session.stamp_millis() > b.last_stamp);
+        // A carried stamp in the past moves nothing.
+        let before = session.now_millis();
+        let mut older = sample();
+        older.codeunit_left = true;
+        older.last_stamp = before - 10_000;
+        session.restore_baseline(&older);
+        assert_eq!(session.now_millis(), before);
     }
 }

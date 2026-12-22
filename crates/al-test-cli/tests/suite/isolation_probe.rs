@@ -56,18 +56,28 @@ fn agree(rt: &CorpusRuntime, suite: &str, file: &str) {
     // Writes_AfterOnRun, RaisesDiscovery_AfterOnRun and the reader tests OnRunWrites_DiscoveryRowAndRollback and
     // OnRunRaisesInDiscovery_Rows); BC's isolation oracle covers the eleven of the first probe codeunits. Under
     // BcContainerHelper (ADR-074) RaisesDiscovery_AfterOnRun gets no row: its OnRun raised in the discovery pass
-    // (SwOnRunRunner.al:24-26), so 100 report.
+    // (the file header of corpus:"LT SW OnRun Writes"), so 100 reported. The corpus bump to 600cb7324e adds the SqTestPage* probe files (62 files in the app): 1544 report.
     assert_eq!(
         rt.cases_in(suite),
-        100,
-        "the probe app reports 100 methods under {suite} isolation"
+        1544,
+        "the probe app reports 1544 methods under {suite} isolation"
     );
     let bc = real_bc(file);
-    assert_eq!(bc.len(), 49, "the oracle has 49 methods");
+    assert_eq!(bc.len(), 64, "the oracle has 64 methods");
     for c in &bc {
         let ours = rt.outcome_in(suite, &c.case.id);
         match (&c.message, &ours) {
             (None, Outcome::Pass) => {}
+            // The corpus bump to 600cb7324e adds codeunit 55870 (corpus:"LT SQP PB1") to the app. Its OnRun changes a number sequence in
+            // the discovery pass, so the runtime refuses a whole codeunit that makes a NumberSequence or IsolatedStorage call in a test
+            // (al-testrun `discovery.rs` `unpinned_reach`; CLAUDE.md rule 4), also its methods that make none. A refusal is no wrong
+            // value; the probe app is not in the Linux legs, so no baseline list holds these cases.
+            (_, Outcome::NotRun(why)) if why.contains("ran the OnRun trigger of codeunit 55870") => {}
+            // The cells of DiscoveryOnRunProbe.al (codeunits 61323 to 61329, the cells A to G; the name "LT DO Cell A" is in two apps now) write a key or a sequence
+            // in their OnRun, and their own test methods read it through a method that names no slot (`Contains`, `Exists`), or the
+            // shared one: the unpinned reach refuses them. The other codeunits of the app, which name other keys, run (61309 S1-S6).
+            (_, Outcome::NotRun(why))
+                if (61323..=61329).any(|id| why.contains(&format!("ran the OnRun trigger of codeunit {id},"))) => {}
             // BC's text is the message of the AL `Error` the fixture raises; ours is the same.
             // The AutoIncrement counter of the probe table (61309 S4) is the Entry No. the oracle run's database had reached
             // (4: the earlier probe runs advanced it, and AutoIncrement is never rolled back); ours starts at 1. Only that
@@ -90,7 +100,7 @@ fn agree(rt: &CorpusRuntime, suite: &str, file: &str) {
 #[test]
 fn under_function_isolation_every_method_ends_as_in_bc() {
     // T8 and T10 fail with the deferred duplicate-key error, the rest pass
-    // (IsolProbeFixture.Codeunit.al:118-160).
+    // (corpus:"Isol Probe Fixture"/T8_EndsWithDeferredDuplicateInsert, corpus:"Isol Probe Fixture"/T9_RowOfT8IsGoneAfterItsDeferredDuplicate, corpus:"Isol Probe Fixture"/T10_EndsWithDeferredDuplicateInsertAfterCommit, corpus:"Isol Probe Fixture"/T11_CommittedRowOfT10IsGone).
     agree(&run(), "function", "xunit-isolation-function.xml");
 }
 
@@ -143,7 +153,7 @@ fn the_onrun_writes_reader_passes_under_bccontainerhelper_only() {
     assert!(matches!(outcome(runtime::TestDriver::BcLinux), Outcome::Fail(ref m) if m.contains("OnRun calls 1")));
 }
 
-/// StartSession under the runners' TestIsolation (SdIsolStartSession.Codeunit.al:22-30, measured on BC 27.5, 28.5 and
+/// StartSession under the runners' TestIsolation (corpus:"LT SD Isol StartSession"/S1_RemovesTheSessionRow, measured on BC 27.5, 28.5 and
 /// 29.0): under Disabled (61304) and no property (61305) S1-S3 pass; under Function (61300) and Codeunit (61301) S2 and S3
 /// fail. Al-runner issue 5609.
 #[test]
