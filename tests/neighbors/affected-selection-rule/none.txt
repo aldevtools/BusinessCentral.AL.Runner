@@ -1,1 +1,1 @@
-The change decides which codeunits --affected selects; a neighbor run has no stored result and no --affected. The al-vm and al-builtins edits are the impact trace and facts only that selection reads.
+The change decides which codeunits --affected selects; a neighbor run has no stored result and no --affected. The al-vm and al-builtins edits are the impact trace and the facts only selection reads, plus a split of the AllObjWithCaption, CodeUnit Metadata and Table Metadata row builders that keeps their rows (corpus tests read all three).
