@@ -100,6 +100,7 @@ impl Session {
         if let Some(i) = st.borrow().instance.clone() {
             return Ok(i);
         }
+        Self::note_cleared_page_var_use(st);
         let engine = self.engine();
         let object = st.borrow().object as usize;
         let page = page_of(&engine, st);

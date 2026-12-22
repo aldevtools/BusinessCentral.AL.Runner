@@ -1028,6 +1028,8 @@ pub struct PageState {
     /// What closed the page the last time (`None` before the first close, reset when the page opens). Decides what the
     /// page's code reaches through a part after the close (`pages/held_page_part.rs`).
     pub closed_by: Option<ClosedBy>,
+    /// A `RunModal` of this Page variable ended in an error and the state was replaced (`page_var_view.rs`).
+    pub cleared_by_failed_run: bool,
     /// On a new row whose key fields were still blank, a field outside the key was typed.
     pub typed_before_key: bool,
     /// The page reached a state whose behavior is not pinned: every later call on it or its parts except Close is refused

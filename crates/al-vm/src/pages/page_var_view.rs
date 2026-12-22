@@ -1,5 +1,5 @@
 //! `SetTableView` and `SetRecord` on a Page variable: what the page takes of the record it is handed, and what
-//! `SetSelectionFilter` hands back after the page closed.
+//! `SetSelectionFilter` hands back after the page closed, and what a failed `RunModal` leaves of the variable.
 
 use super::pinned_shape::{TestCall, capital_word, open_page_filters_then_find, table_code};
 use super::*;
@@ -46,7 +46,33 @@ impl Session {
         s.run_asserted = asserted;
         drop(s);
         self.note_kept_run_modal(st);
-        self.run_page_var(st, true)
+        let was_open = st.borrow().open;
+        let result = self.run_page_var(st, true);
+        if !was_open && matches!(result, Err(Signal::Error(_))) {
+            self.clear_failed_page_var(st);
+        }
+        result
+    }
+
+    /// A Page variable's `RunModal` that ends in an error clears the variable, as `Clear(P)` does: a fresh page with no
+    /// instance, so the globals of the page and its extensions, `LookupMode`, `Editable`, `SetTableView` and `SetRecord`
+    /// are gone. The state is replaced in place, the variable keeps its handle. Assumption
+    /// `modal-handler-error-close-outside-lookup`, passed where the cleared variable is used again.
+    fn clear_failed_page_var(&mut self, st: &St) {
+        if st.borrow().open {
+            self.mark_closed(st);
+        }
+        let mut fresh = PageState::closed(st.borrow().object);
+        fresh.cleared_by_failed_run = true;
+        let old = std::mem::replace(&mut *st.borrow_mut(), fresh);
+        drop(old);
+    }
+
+    /// A statement uses a Page variable that a failed `RunModal` cleared ([`Self::clear_failed_page_var`]).
+    pub(super) fn note_cleared_page_var_use(st: &St) {
+        if st.borrow().cleared_by_failed_run {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ModalHandlerErrorCloseOutsideLookup);
+        }
     }
 
     /// `P.SetRecord(Rec)` with a record whose MarkedOnly is on hands the page neither the marks nor MarkedOnly: the page shows all

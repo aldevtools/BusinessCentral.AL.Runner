@@ -158,10 +158,6 @@ impl Session {
         }
         let action = self.unattended_action(st);
         let lookup = st.borrow().lookup;
-        // The page variable reads its globals as they were before the close code (cells: `P.GetG()` is 0 after close
-        // triggers that add to it).
-        let instance = st.borrow().instance.clone();
-        let globals = instance.as_ref().map(|i| i.borrow().globals.clone());
         self.pages.measured_close_walk = true;
         match self.close_with(st, action, false, false) {
             Err(Signal::Error(_)) => {
@@ -169,9 +165,6 @@ impl Session {
             }
             other => other?,
         };
-        if let (Some(instance), Some(globals)) = (instance, globals) {
-            instance.borrow_mut().globals = globals;
-        }
         let refused = st.borrow().open && st.borrow().close.vetoed();
         let errored = self.pages.walk_raised.take();
         let asserted = st.borrow().run_asserted;
@@ -195,6 +188,7 @@ impl Session {
             .collect();
         let none = members.iter().position(|m| m == "None").unwrap_or(0) as i32;
         let pages: Vec<&St> = parts.iter().rev().chain(std::iter::once(st)).collect();
+        let pending_before = self.deferred_insert_is_duplicate_key();
         for (i, page) in pages.iter().enumerate() {
             let is_host = i == parts.len();
             let action = Value::Option(if is_host { action } else { none }, members.clone());
@@ -214,17 +208,15 @@ impl Session {
                         "The message shown for an error of OnQueryClosePage",
                     )?;
                     self.hold_error((*e).clone())?;
-                    let raised = match self.ui_message(e.message.clone()) {
-                        Ok(()) => e,
-                        Err(Signal::Error(unhandled)) => unhandled,
-                        Err(other) => return Err(other),
-                    };
+                    let raised = self.raised_by_query_code_error(e)?;
                     self.pages.walk_raised = Some(*raised);
                     return Ok(false);
                 }
                 Err(other) => return Err(other),
             }
         }
+        // A duplicate-key Insert without a return value does not raise at its statement: the walk goes on through both
+        // phases and raises it afterwards as an error of close code (the queue is records/insert_buffer.rs).
         let mut first = None;
         for page in pages {
             match self.close_one_page(page) {
@@ -234,13 +226,37 @@ impl Session {
                 other => other?,
             }
         }
+        if first.is_none() && !pending_before && self.deferred_insert_is_duplicate_key() {
+            first = self.take_deferred_insert_error().map(Box::new);
+        }
         if let Some(e) = first {
             al_builtins::native::refuse_unpinned_text(&e, "The error of close code after a ModalPageHandler's error")?;
-            if let Signal::Error(wrapped) = crate::pages::relation_lookup_close::closing_error(&e.message) {
+            // `Error('')` has no text of its own in the closing error: the platform's exception text stands there.
+            let text = if is_empty_error(&e) { EMPTY_ERROR_TEXT } else { e.message.as_str() };
+            if let Signal::Error(wrapped) = crate::pages::relation_lookup_close::closing_error(text) {
                 self.pages.walk_raised = Some(*wrapped);
             }
         }
         Ok(true)
+    }
+
+    /// What RunModal raises for error `e` of query-close code: its text is shown as a Message first, and without a
+    /// MessageHandler the unhandled Message is raised instead. `Error('')` shows nothing. An unhandled Confirm shows
+    /// nothing and is raised with code TestWrapped.
+    fn raised_by_query_code_error(&mut self, e: Box<AlError>) -> Result<Box<AlError>, Signal> {
+        if is_empty_error(&e) {
+            return Ok(e);
+        }
+        if self.unhandled_ui_is(&e, crate::ui::UiKind::Confirm) {
+            let mut wrapped = e;
+            wrapped.code = "TestWrapped".into();
+            return Ok(wrapped);
+        }
+        match self.ui_message(e.message.clone()) {
+            Ok(()) => Ok(e),
+            Err(Signal::Error(unhandled)) => Ok(unhandled),
+            Err(other) => Err(other),
+        }
     }
 
     /// The query phase of one page: whether its triggers and its subscribers all allow the close.
@@ -255,4 +271,13 @@ impl Session {
         self.page_trigger(page, "onclosepage", vec![])?;
         self.page_event(page, "onclosepageevent", None, None).map(|_| ())
     }
+}
+
+/// The text the closing error holds for `Error('')` in close code.
+const EMPTY_ERROR_TEXT: &str =
+    "Exception of type 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException' was thrown.";
+
+/// `Error('')`.
+fn is_empty_error(e: &AlError) -> bool {
+    e.message.is_empty() && e.code == "Dialog"
 }
