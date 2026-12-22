@@ -560,6 +560,18 @@ codeunit 71212 "PF Runner"
         exit(C.CalcVal.Value());
     end;
 
+    procedure FieldAfterSetValueSameRow(): Text
+    var
+        C: TestPage "PF Card Field";
+    begin
+        SeedOne();
+        C.OpenView();
+        C.Close();
+        C.OpenView();
+        C.Code.SetValue('H1');
+        exit(C.CalcVal.Value());
+    end;
+
     procedure FieldAfterHostNext(): Text
     var
         C: TestPage "PF Card Field";
@@ -669,6 +681,14 @@ fn reading_open_computed_field_after_edit_dirty_set_value_or_host_next_refuses()
             other => panic!("{proc_name}: expected Signal::Unsupported, got {other:?}"),
         }
     }
+}
+
+// OpenFirstRowWhich.al:2920 (`HostFieldUpdatesPart_Reopen_HostSetValue_FieldRead`): a SetValue that leaves the row as it was.
+#[test]
+fn open_computed_field_keeps_its_value_after_a_set_value_that_leaves_the_row() {
+    let (v, hit) = run_with_hits("FieldAfterSetValueSameRow");
+    assert_eq!(al_testkit::text(v), "V:H1");
+    assert!(hit);
 }
 
 #[test]

@@ -62,7 +62,8 @@ impl Session {
             value.clone()
         };
         let row_changed = !Self::same_values(&st.borrow().rec_at_fields_run, &self.page_rec(st).borrow().fields);
-        if st.borrow().row_read_since_open_fields || row_changed || !self.card_open_view_as_opened(st) {
+        // A SetValue that leaves the row as it was keeps the value (:2920), so what was typed is not asked about here.
+        if st.borrow().row_read_since_open_fields || row_changed || !self.card_open_view_on_row(st) {
             return unsupported(
                 "reading a TestPage field whose source ran at the open, after the page read its row again or changed state \
                  (al-runner issue 10668)",
@@ -136,13 +137,17 @@ impl Session {
 
     /// Host `st` is a Card the test opened with OpenView, still as opened, on a row, with no draft and nothing typed.
     fn card_open_view_as_opened(&self, st: &St) -> bool {
+        self.card_open_view_on_row(st) && !st.borrow().dirty
+    }
+
+    /// The same, whatever was typed.
+    fn card_open_view_on_row(&self, st: &St) -> bool {
         let s = st.borrow();
         self.engine.object_facts[s.object as usize].page_type == Some(al_ir::PageType::Card)
             && s.test_open_view()
             && s.still_as_opened()
             && s.cursor == Cursor::Row
             && !s.draft
-            && !s.dirty
     }
 
     /// The content fields of host `st` whose source is a call, outside a repeater, with no `Visible` on them or a group
