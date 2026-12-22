@@ -94,8 +94,8 @@
 //!   `static CLOSED_PAGE`, `crates/al-builtins/src/sysenum.rs` `static LIST`, `crates/al-vm/src/auto_format_writer.rs`
 //!   `static EVENTS`, `crates/al-vm/src/platform/fields.rs` `static WHY`, `static PACKAGE_WHY`,
 //!   `crates/al-vm/src/platform/mod.rs` `static SHARED`, `crates/al-vm/src/refs.rs` `static C`,
-//!   `crates/al-vm/src/report_save/cells.rs` `static CELLS`: run (tables of the program and the platform, the same for
-//!   every session).
+//!   `crates/al-vm/src/report_save/cells.rs` `static CELLS`, `crates/al-vm/src/dotnet/graph_mock.rs` `static CLASSES`:
+//!   run (tables of the program and the platform, the same for every session).
 //!
 //! Every `Session` field in one class of one table (al-runner issue 8211): `plain`, `linked`,
 //! `fresh`, `refuse` (a new session's value, the predicate next to the field), `rest` (no code runs,
@@ -181,8 +181,8 @@ macro_rules! session_fields {
                 hub_disabled,
                 // TestIsolation = Codeunit, and the Find method whose load runs (`records/blob_saves.rs`).
                 blob_saves,
-                // The login replay key holds it in a field of its own (al-testrun `Key::test_codeunit`), not in the
-                // state lines, so the check can compare the logins of two test codeunits.
+                // The login replay key holds the codeunit only when the login read it (`StartKey::codeunit`, ADR-073
+                // amendment 2026-12-19), not in the state lines; `Key::test_codeunit` is a detail the lookup reads.
                 test_object [own_key_field],
                 // The run's one login a Disabled codeunit on the hub carried, and the login of the session runner 130450
                 // runs its codeunits in after it (`held_login.rs` `HeldLogins`): set by al-testrun `open_company` and
@@ -200,7 +200,7 @@ macro_rules! session_fields {
                 // answers without the call.
                 calls_made,
                 // `pages.rs` (`write_mark`, compared before and after: `page_run_close.rs`, `pages/next_held_row_read.rs`,
-                // `pages/part_insert_swallowed.rs`, `pages/list_factbox_new_line.rs`, `pages/code_inserted_new_line.rs`).
+                // `pages/part_save_swallowed.rs`, `pages/list_factbox_new_line.rs`, `pages/code_inserted_new_line.rs`).
                 // The stores keep the marks it gave their rows (`row_writes.rs`), compared with a mark of the same clock
                 // only: a new session's clock has an id of its own, and the marks of another reach it as 0 (al-data
                 // `row_writes.rs`), so a session that takes over a store or a temporary table needs no value of it.
