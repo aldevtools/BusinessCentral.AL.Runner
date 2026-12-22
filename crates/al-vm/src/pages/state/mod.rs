@@ -47,6 +47,7 @@ pub use stages::{ActionSaveCaptions, ChainRefill, HeldAbove, ModalRun, PreviousO
 pub use tree_call_set::TreeCallSet;
 pub use window::Window;
 
+use crate::pages::blank_record::NoRow;
 use al_builtins::page_handle::{ControlHandle, PageHandle};
 use al_builtins::value::{Instance, RecordState, RunPageLinkFill, Value};
 use std::cell::RefCell;
@@ -606,6 +607,9 @@ pub struct PageState {
     /// The filters the test's `TestFilter.SetFilter` put on fields of Rec, with the text it typed (`filter.rs`). Read through
     /// `PageState::test_typed_filter`, which checks that the filter is still on the field. Cleared at the open and the close.
     pub test_filters: Vec<TestTypedFilter>,
+    /// How the TestPage reads the filters of Boolean, Option and Enum fields (`filter_reading.rs`). Reset at the open and
+    /// the close.
+    pub filter_reading: crate::pages::filter_reading::FilterReading,
     /// The DataCaptionExpression of this page ran at the open as `data_caption_open.rs` measured: a TestPage's Caption() shows
     /// what that run left (`data_caption_value`) and does not evaluate the expression again. Cleared at the next open.
     pub data_caption_at_open: bool,
@@ -644,9 +648,9 @@ pub struct PageState {
     /// The columns (control indices) that first OnAfterGetRecord turned from hidden to shown (`pages/ext_column_visible.rs`
     /// `ext_column_shown`); set anew by every open.
     pub ext_columns_shown: Vec<usize>,
-    /// The page opened for edit over an empty view and ran its new-record triggers on a blank record; it shows no row and its
-    /// field controls are not editable.
-    pub blank_on_open: bool,
+    /// What the page shows when its view holds no row (`blank_record.rs`, the only writer of the landing states). Set anew by
+    /// every open. Private: read it with `no_row()`, write it with `set_no_row` and `drop_held`.
+    no_row: NoRow,
     /// The Rec values a measured open over an empty view left on a page that shows no row (`empty_view_open.rs`); set anew by
     /// every open. `cancelled_lookup_key_fields` reads a Rec that still holds them as main read the blank Rec.
     pub empty_open_fields: Option<Vec<Value>>,
@@ -823,6 +827,18 @@ pub struct PageState {
     /// move reads next is not pinned (corpus:"LT PnG Show Row"/NonEmptyListInsertViaRec `first-after` reads
     /// nothing, the Next after it reads the row it lands on twice); a move is refused.
     pub action_landed_on_new_row: bool,
+    /// An action's filter landed a Card on another row (`card_action_landing.rs`): the calls that follow run main's code; the mark serves `card_landed_flag_number_read`.
+    /// Cleared when the page opens again (`forget_flags_at_reopen`) and when it closes (`mark_closed`): a reopened variable is a fresh page.
+    pub(in crate::pages) card_landed: bool,
+    /// The field of the Flag-view landing's filter (`SetRange(Flag, true)`, `Session::card_lands_after_action`); `None` after an Integer-view
+    /// landing and after the next action invoke (`run_action_body`), which runs main's code and may set any filter. Only a `SetFilter` on this
+    /// field is served (`card_number_read_shape`). Also cleared by every call that is not a read the cells ran before their SetFilter
+    /// (`card_number_read_ends`), by the first SetFilter, at close and at reopen.
+    pub(in crate::pages) card_landed_flag_field: Option<usize>,
+    /// The fields a `Filter.SetFilter` of the test filtered on the page: no landing starts after one (`card_action_start`), and the
+    /// `Filter.GetFilter` of a Boolean one reads 0 or 1 after the first SetFilter '0' or '1' over the landing's Flag filter (the bool, `Session::card_landed_flag_number_read`).
+    /// Cleared with `card_landed`.
+    pub(in crate::pages) card_set_filter_fields: Vec<(usize, bool)>,
     /// The action of a tree part that showed no row left rows and the part read them (al-vm `pages/part_tree_typed.rs`
     /// `land_empty_tree_part_after_action`); read and cleared by `action_invoke`.
     pub empty_tree_part_landed: bool,
@@ -930,6 +946,12 @@ pub struct PageState {
     pub mode_actions: ModeActions,
     /// The test method the page last opened in (`PageClients::test_methods_started` at the open).
     pub opened_in_test_method: u32,
+    /// Since the page opened, each `CurrPage.Update` its code asked (`part_find_again_at_open.rs`).
+    pub updates_asked: u32,
+    /// The part had exactly one `Update(false)` asked, before its first read at its host's open.
+    pub asked_before_first_read: bool,
+    /// The session opened this page's object before this open, noted as its parts are about to read.
+    pub object_opened_before: bool,
     /// A list with the new-row line lost its only row to an action and stands on that line: its fields show the blank Rec's
     /// values, an Integer key 0 (corpus:"LT RM Ws Gone Row Tests"/RM_WsWithNew_OpenEdit_DeleteAllUpdate `shown after action = 0|`).
     pub gone_blank_shows_line: bool,
@@ -984,6 +1006,9 @@ pub struct PageState {
     pub opened_by_test: bool,
     /// The built-in Edit or View action switched the page's mode since it opened (`switch_mode`).
     pub mode_switched_since_open: bool,
+    /// OnInit of the page or of an extension wrote a filter of Rec (`Record::filter_generation` moved): no cell does, so the page
+    /// keeps main's text for every read (`filter_reading_opened`).
+    pub init_wrote_filters: bool,
     /// What the test did to the page since it opened, for the hand-on cells (`pages/hand_on_route.rs`).
     pub hand_on_move: super::hand_on_cells::HandOnMove,
     /// How many times the test invoked an action of the page since it opened: no page cell has a second Invoke
@@ -1299,6 +1324,32 @@ impl std::fmt::Debug for PageState {
 }
 
 impl PageState {
+    /// What the page shows over its view: `Off` whenever the cursor stands on a row or the new-row line, so no reader sees a
+    /// blank record behind a row (`blank_record.rs` table of states).
+    pub fn no_row(&self) -> NoRow {
+        if self.cursor == Cursor::None {
+            self.no_row
+        } else {
+            NoRow::Off
+        }
+    }
+
+    /// Sets the state; a blank or held record is the page showing no row, with no draft.
+    pub(in crate::pages) fn set_no_row(&mut self, v: NoRow) {
+        if v != NoRow::Off {
+            self.cursor = Cursor::None;
+            self.draft = false;
+        }
+        self.no_row = v;
+    }
+
+    /// A held error ends where a row or a landing comes: the state goes `Off`.
+    pub(in crate::pages) fn drop_held(&mut self) {
+        if self.no_row == NoRow::Held {
+            self.no_row = NoRow::Off;
+        }
+    }
+
     /// Forget what a measured open over an empty view left; every open starts from none.
     pub fn reset_empty_open(&mut self) {
         self.empty_open_fields = None;
@@ -1546,6 +1597,9 @@ impl PageState {
     /// name their starting variant with `#[default]`). A new field needs no line here.
     /// The page opens: what the rules pinned for one scenario noted on its last run is gone (`pinned_shape.rs`).
     pub(crate) fn forget_pinned_scenario(&mut self) {
+        self.updates_asked = 0;
+        self.asked_before_first_read = false;
+        self.object_opened_before = false;
         self.test_calls = Vec::new();
         self.test_calls_overflow = false;
         self.first_last_stay = false;
@@ -1578,6 +1632,7 @@ impl PageState {
         self.data_caption_open_kept = None;
         self.ws_trigger_order = None;
         self.test_filters = Vec::new();
+        self.filter_reading = Default::default();
         self.open_editable = OpenEditable::Unset;
         self.editable_set_after_open = false;
         self.provider_no_row_landed = false;

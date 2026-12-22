@@ -1988,6 +1988,11 @@ impl Session {
         if how == PageMethod::First && self.first_on_first_row(st)? {
             return Ok(true);
         }
+        if how == PageMethod::First {
+            if let Some(answer) = self.first_on_no_row(st, None)? {
+                return Ok(answer);
+            }
+        }
         let cursor = st.borrow().cursor;
         let landed = match how {
             PageMethod::First => self.nav_find(st, "-")?,
@@ -2061,6 +2066,10 @@ impl Session {
         if landed {
             st.borrow_mut().cursor = Cursor::Row;
             self.arrive(st)?;
+        } else if how == PageMethod::First {
+            if let Some(answer) = self.first_on_no_row(st, Some(false))? {
+                return Ok(answer);
+            }
         }
         Ok(landed)
     }
@@ -2520,6 +2529,11 @@ impl Session {
     /// Whether the view of the page's source has a row (a probe on a copy of Rec, which keeps its filters).
     pub(super) fn page_view_has_rows(&mut self, st: &St) -> bool {
         let rec = self.page_rec(st);
+        self.view_has_rows(&rec)
+    }
+
+    /// Whether the view of `rec` has a row (a probe on a copy, which keeps its filters); `true` when the read raised.
+    pub(super) fn view_has_rows(&mut self, rec: &Rec) -> bool {
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         self.ret_used = true;
         !matches!(
@@ -2695,6 +2709,11 @@ impl Session {
         // table, on a list and a card, with OK, Cancel, a Close action, a pick and a FilterGroup 2 filter
         // (corpus:"LT P106 Run Static"/P106_RunModal_NumRecFieldNo_List, corpus:"LT P106 Run Static"/P106_RunModal_NumRecFieldNo_Pick, corpus:"LT P106 Run Static"/P106_RunModal_NumRecFieldNo_Filtered, corpus:"LT P106 Run Static"/P106_RunModal_NumRecFieldNo_Card, corpus:"LT P106 Run Static"/P106_RunModal_NumRecFieldNo_CardEdit, corpus:"LT P106 Run Static"/P106_RunModal_NumRecFieldAny, corpus:"LT P106 Run Static"/P106_RunModal_NumRecFieldRef, corpus:"LT P106 Run Static"/P106_RunModal_NumRecFieldRef_Pick, corpus:"LT P106 Run Static"/P106_RunModal_NumRecFieldRef_Card, corpus:"LT P106 Run Static"/P106_RunModal_Group_Variants, corpus:"LT P106 Run Static"/P106_Run_NumRecFieldNo_List, corpus:"LT P106 Run Static"/P106_Run_NumRecFieldNo_Card, corpus:"LT P106 Run Static"/P106_Run_NumRecFieldNo_CardEdit, corpus:"LT P106 Run Static"/P106_Run_NumRecFieldAny, corpus:"LT P106 Run Static"/P106_Run_LiteralNumbers, corpus:"LT P106 Run Static"/P106_RunModal_LiteralNumbers, corpus:"LT P106 Run Static"/P106_BP_RunModal_IntegerFieldOfAnotherTable, corpus:"LT P106 Run Static"/P106_BP_RunModal_IntegerVariableFromAnotherTable, corpus:"LT P106 Run Static"/TryRunModal P106_RunModal_NumRecField*, P106_Run_NumRecField*,
         // P106_BP_*; corpus:"LT P106 Run Static"/RP_RunModal_FieldArg_FilterGroup2_GoToRecord, corpus:"LT P106 Run Static"/RP_RunModal_FieldArg_FilterGroup2_GoToRecordOutsideFilter, corpus:"LT P106 Run Static"/RP_RunModal_FieldArg_ReadOnlyList_NoFilter, corpus:"LT P106 Run Static"/RP_Run_FieldArg_FilterGroup2_GoToRecord RP_RunModal_FieldArg_*, RP_Run_FieldArg_FilterGroup2_GoToRecord; al-runner issue 5753).
+        if self.no_source_hand_back_unmeasured(&st) {
+            return unsupported(
+                "Page.RunModal(0, Rec) with its result used and a TestPage handler, on a page without a SourceTable (not pinned)",
+            );
+        }
         self.hand_back_selection(&st, &handed, &answer);
         // After a LookupOK the page variable holds the row the page closed on, and the next run of the variable opens on it;
         // after OK it does not (corpus:"LT P106 Run Instance"/P106_Inst_RunModal_LookupMode,
