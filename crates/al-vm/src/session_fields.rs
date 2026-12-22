@@ -114,8 +114,9 @@ macro_rules! session_fields {
                 last_error: al_builtins::native::AlError,
                 // The object that raised the last error; goes with `last_error`. AL code reads it: a failed save of a page
                 // close names TestField only for the page's own error (`pages/close_save_failed.rs`). An install routine
-                // the runner stopped puts it back ([`Session::forget_refusal`]) unless the routine caught an error.
+                // that ended with an uncaught error puts it back ([`Session::forget_uncaught_raise`]).
                 error_raised_in: Option<usize>,
+                raised_before: Option<usize>,
                 isolated_storage: HashMap<(String, String), (String, bool, bool)>,
                 isolated_committed: HashMap<(String, String), (String, bool, bool)>,
                 isolated_written_in_codeunit: HashSet<(String, String)>,

@@ -71,7 +71,7 @@ pub use capture::{
 pub(crate) use ctx::base_slot_missing;
 pub use debug::{DebugFrame, DebugHook, DebugView, Resume};
 pub use exec::{disassemble as exec_disassemble, report as exec_report};
-pub use faultsite::{FaultFrame, RefusalMark};
+pub use faultsite::FaultFrame;
 pub(crate) use interp::constant;
 #[doc(hidden)]
 pub use platform::{FieldGetByKey, RECORD_LINK, field_get_by_key_pairs};
@@ -944,6 +944,8 @@ pub struct Session {
     pub(crate) call_stack: Vec<CallFrame>,
     /// The object whose routine raised the last AL error that left a routine (the innermost frame of its call stack).
     pub(crate) error_raised_in: Option<usize>,
+    /// `error_raised_in` before that error (`faultsite.rs`).
+    raised_before: Option<usize>,
     /// The test runner's frames below a test, in `Callstack` form (`callstack.rs`); empty outside a test run.
     pub(crate) runner_frames: String,
     /// `faultsite.rs`: whether to record where errors and refusals leave from, and the last one.
@@ -1638,6 +1640,7 @@ impl Session {
             next_call: Default::default(),
             call_stack: Vec::new(),
             error_raised_in: None,
+            raised_before: None,
             runner_frames: String::new(),
             fault_trace: false,
             fault_site_lost: false,
@@ -2717,7 +2720,7 @@ impl Session {
         // An error that leaves the routine takes the routine's frame into its call stack.
         if let (Err(Signal::Error(e)), Some(&top)) = (&mut outcome, self.call_stack.last()) {
             if e.call_stack.is_empty() {
-                self.error_raised_in = Some(object);
+                self.raised_before = self.error_raised_in.replace(object);
             }
             self.add_leaving_frame(e, object, top);
         }

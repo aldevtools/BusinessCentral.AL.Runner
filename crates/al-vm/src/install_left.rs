@@ -92,6 +92,8 @@ impl Session {
             call_stack: _,
             // Carried in InstallLeft, with `last_error`.
             error_raised_in: _,
+            // Only read by a routine the runner stops, which notes it at its start (`faultsite.rs`).
+            raised_before: _,
             runner_frames: _,
             // Diagnostics of the run (`--explain`), set from the caller before any code runs.
             fault_trace: _,

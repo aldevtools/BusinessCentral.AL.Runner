@@ -246,7 +246,8 @@ fn install_code_that_registers_a_table_connection_runs_per_codeunit() {
 }
 
 /// Install code whose try function failed leaves the last error AL code reads; each codeunit's session starts with it, as
-/// when the install code ran there, and the install code runs once.
+/// when the install code ran there, and the install code runs once. No corpus case shows this; the source is main's
+/// per-codeunit install run.
 #[test]
 fn install_code_whose_try_function_failed_runs_once_per_run() {
     let src = app(

@@ -2372,9 +2372,6 @@ pub(crate) struct Stopped {
     root: (usize, usize),
     /// The session language and WorkDate right before `root` ran.
     before: al_vm::CarriedState,
-    /// The session's diagnostics right before `root` ran: [`Stopped::roll_back`] puts them back when it has read the
-    /// reason, so a session that ran refused install code is held to what AL code can read of it (`Session::forget_refusal`).
-    diagnostics: Box<al_vm::RefusalMark>,
     /// The store's change counter when the install code the roll back takes back started: the first of the roots
     /// [`watching_skipped`] ran.
     mark: u64,
@@ -2412,7 +2409,7 @@ impl Stopped {
             crate::stopped_state::roll_back_stopped_install(lowered, session, self.root, self.before, self.by_runner)
                 .or_else(|| self.leaves.clone());
         // The reason and the set-back have read the fault site; AL code cannot (`Session::forget_refusal`).
-        session.forget_refusal((*self.diagnostics).clone());
+        session.forget_refusal();
         let why = format!(
             "install code {} did not run to its end and what it wrote was rolled back: {}",
             label(lowered, self.root.0, self.root.1),
@@ -2496,14 +2493,12 @@ fn watching_skipped(
     run: impl FnOnce(&mut Session) -> Result<(), Stopped>,
 ) -> Result<(), Stopped> {
     let before = session.carried_state();
-    let diagnostics = Box::new(session.refusal_mark());
     let mark = session.store_mut().change_counter();
     match crate::runtime::watching_skipped_installs(lowered, session, skipped, crate::runtime::Assumed::Refused, run) {
         (Ok(()), Some(why)) => Err(Stopped {
             why,
             root: roots[0],
             before,
-            diagnostics,
             mark,
             by_runner: false,
             leaves: leaves_outside_rows(&session.engine.clone(), lowered, roots),
@@ -2580,12 +2575,10 @@ fn guarded(
 ) -> Result<bool, Stopped> {
     let before = session.carried_state();
     let mark = session.store_mut().change_counter();
-    let diagnostics = Box::new(session.refusal_mark());
     let stopped = |why, by_runner| Stopped {
         why,
         root,
         before,
-        diagnostics: diagnostics.clone(),
         mark,
         by_runner,
         leaves: None,
@@ -2597,6 +2590,7 @@ fn guarded(
         return Err(stopped(reason, true));
     }
     session.clear_fault_site();
+    session.note_raised_mark();
     match call(session) {
         Ok(()) => Ok(true),
         // The reason names the routine and statement the refusal left from (al-runner issue 8142).
@@ -2604,7 +2598,10 @@ fn guarded(
             let at = crate::explain::site_suffix(&lowered.program, session.refusal_site().unwrap_or_default());
             Err(stopped(format!("{}{at}", r.into_reason()), true))
         }
-        Err(Signal::Error(e)) => Err(stopped(format!("failed (behaviour not pinned): {}", e.message), false)),
+        Err(Signal::Error(e)) => {
+            session.forget_uncaught_raise();
+            Err(stopped(format!("failed (behaviour not pinned): {}", e.message), false))
+        }
         Err(_) => Ok(false),
     }
 }
