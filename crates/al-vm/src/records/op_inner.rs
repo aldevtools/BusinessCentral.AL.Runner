@@ -8,6 +8,17 @@ use super::*;
 use crate::state::{UnpinnedLock, WriteOfAl};
 
 impl Session {
+    /// A method that writes filters moves the write counter of the record it writes (`FilterGeneration`): the receiver, and for
+    /// `CopyFilter` its target argument.
+    pub(super) fn note_filter_write(method: RecordOp, rec: &Rec, args: &[Value]) {
+        if method.writes_filters() {
+            rec.borrow_mut().filter_generation.bump();
+        }
+        if let (RecordOp::CopyFilter, Some(Value::Record(target))) = (method, args.get(1)) {
+            target.borrow_mut().filter_generation.bump();
+        }
+    }
+
     /// The record methods that read the database: a call of one on a database record starts the transaction when nothing has
     /// yet (`TxPhase::Read`).
     pub(super) fn is_read_call(method: RecordOp) -> bool {

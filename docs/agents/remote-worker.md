@@ -55,7 +55,7 @@ Worktrees share the clone's settings and need nothing else.
    repository is complete).
 3. `cargo build --release`
 4. `./target/release/al-test-cli --root . --all-versions --fetch-deps --fetch-render-pieces`
-   Once per machine: it downloads Microsoft's apps of the pinned builds into the artifact cache
+   Once per machine: it only downloads and runs no test, so it may name `--all-versions`. It puts Microsoft's apps of the pinned builds into the artifact cache
    (`~/.cache/al-runtime/artifacts`, about 41 MB per BC version, and about 120 MB more for the report render pieces). Corpus runs and the Rust tests that read a
    Microsoft file take them only from there. A test never downloads; it fails with this command when a file is missing.
    Run it again after `bc_build` in `oracle/oracle.toml` moves.
@@ -191,17 +191,17 @@ later runtime fixes find their pin already there. The working method is
 observe then assert, your own
 corpus branch `al-runtime-rs-writer-laptop`, ids 70000-74999, names prefixed `LT `.
 GitHub CI of the corpus repo proves the corpus file on BC 27, 28 and 29.
-The runtime pins the corpus default branch `master` (since 2026-10-19). Only the
-publisher moves it, through a pull request from staging ("How a bump lands on
-master" in `docs/agents/corpus-writer.md`).
+The runtime pins the corpus default branch `master` (since 2026-10-19). It moves only
+through a pull request, which the publisher or the orchestrator merges ("How a bump
+lands on master" in `docs/agents/corpus-writer.md`).
 
 Topic issues carry the label `corpus-topic`. Each round: take the oldest open
 `corpus-topic` issue without `in-progress`, `ready-for-review` or `blocked`; claim it;
 write and measure the probes in the standalone app; translate them into the corpus files; merge
-`al-runtime-rs-staging` into your branch; push your branch; dispatch the corpus
-matrix on it; comment the report (topic, members pinned with file names, members
+`origin/master` into your branch; push your branch; open a draft pull request into `master`
+(its CI is the run); comment the report (topic, members pinned with file names, members
 left and why, findings that surprised you, the CI run) and label `ready-for-review`.
-The publisher (a local agent) merges your branch into staging. When no topic issue is
+The publisher (a local agent) merges the pull request. When no topic issue is
 left, take the next type from `docs/corpus-coverage.md` (pinned X of Y per type; make it with
 `al-test-cli --root . --coverage-map`, it is not committed),
 open a `corpus-topic` issue for it labelled `found-by-agent`, and take it.
@@ -209,5 +209,5 @@ open a `corpus-topic` issue for it labelled `found-by-agent`, and take it.
 Starting prompt for this mode:
 
 ```
-/loop Write corpus probes for aldevtools/BusinessCentral.AL.Runner, one topic at a time, following the "Corpus writer mode" section of docs/agents/remote-worker.md and docs/agents/corpus-writer.md. Before the first topic, read both files, CLAUDE.md and docs/probes-needed.md, and set up the local BC 28.5 container as the guide says. Each round: take the oldest open GitHub issue with label corpus-topic and without in-progress, ready-for-review and blocked; claim it (label in-progress, comment "Taking this."); pin every member of the topic with observe-then-assert in a small standalone app on the local BC 28.5 container, asserting only the measured facts, then translate the tests into the corpus files (never publish the full corpus app locally); merge al-runtime-rs-staging into your branch al-runtime-rs-writer-laptop; push that branch only; dispatch the corpus matrix on it; comment the report; label ready-for-review and remove in-progress; take the next topic. If an issue you labelled in-progress is still open, resume it first. When no topic issue is left, open one for the type with the fewest pinned members in docs/corpus-coverage.md (labels corpus-topic and found-by-agent) and take it. Never push master or al-runtime-rs-staging of the corpus repo (master is the branch the runtime pins; it takes pull requests only), never edit or delete an existing corpus test, never change al-runtime-rs code, and keep public comments factual and short. Never stop the loop; if blocked, comment why, label blocked, and move to the next topic.
+/loop Write corpus probes for aldevtools/BusinessCentral.AL.Runner, one topic at a time, following the "Corpus writer mode" section of docs/agents/remote-worker.md and docs/agents/corpus-writer.md. Before the first topic, read both files, CLAUDE.md and docs/probes-needed.md, and set up the local BC 28.5 container as the guide says. Each round: take the oldest open GitHub issue with label corpus-topic and without in-progress, ready-for-review and blocked; claim it (label in-progress, comment "Taking this."); pin every member of the topic with observe-then-assert in a small standalone app on the local BC 28.5 container, asserting only the measured facts, then translate the tests into the corpus files (never publish the full corpus app locally); merge origin/master into your branch al-runtime-rs-writer-laptop; push that branch only; open a draft pull request into master (its CI is the run; never start a workflow run); comment the report; label ready-for-review and remove in-progress; take the next topic. If an issue you labelled in-progress is still open, resume it first. When no topic issue is left, open one for the type with the fewest pinned members in docs/corpus-coverage.md (labels corpus-topic and found-by-agent) and take it. Never push master of the corpus repo, and never merge (master is the branch the runtime pins; it takes pull requests only), never edit or delete an existing corpus test, never change al-runtime-rs code, and keep public comments factual and short. Never stop the loop; if blocked, comment why, label blocked, and move to the next topic.
 ```
