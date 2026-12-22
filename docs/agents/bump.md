@@ -4,7 +4,7 @@ Moved out of `brief.md`. Read it when you bump the corpus or change a generated 
 
 - **A probe that passed on real BC is enough to implement and merge.** When a probe
   sits on the corpus branch `al-runtime-rs-staging` (or a writer branch) and passed
-  on real BC (the local BC 29 container or the corpus CI), implement against it and
+  on real BC (a small standalone app on the local BC container, or the corpus CI), implement against it and
   cite the staging file. The branch may merge into `main` before the corpus bump;
   the bump then turns the cited behavior into a ratcheted corpus case. Do not wait.
 - **Corpus branches.** The `corpus` submodule pins a commit of the corpus default

@@ -1163,6 +1163,10 @@ impl Session {
         if !child.borrow().open {
             return Ok(());
         }
+        // A self-filled part served at its host's open on no row keeps its row at the host's filter (`self_filled_part.rs`).
+        if self.self_filled_part_keeps_at_host_filter(host, child)? {
+            return Ok(());
+        }
         if child.borrow().link_validate_failed {
             return unsupported(
                 "a part read again after its link value failed its validation as the host opened (not pinned)",
