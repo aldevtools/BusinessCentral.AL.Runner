@@ -59,9 +59,23 @@ codeunit 53708 "NB Install"
 
     trigger OnInstallAppPerCompany()
     begin
+        if not NumberSequence.Exists('NB-SPARE') then
+            NumberSequence.Insert('NB-SPARE', 900, 1);
         if not NumberSequence.Exists('NB-OTHER') then
             NumberSequence.Insert('NB-OTHER', 500, 1);
         if not NumberSequence.Exists('NB-SETUP') then
             NumberSequence.Insert('NB-SETUP', 500, 1);
+    end;
+}
+
+codeunit 53709 "NB Reads Spare"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure ReadsSequenceTheRefusedRunDidNotName()
+    begin
+        NumberSequence.Next('NB-SPARE');
     end;
 }

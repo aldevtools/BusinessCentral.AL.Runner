@@ -84,25 +84,27 @@ codeunit 53606 "NR Exists Untouched"
     end;
 }
 
-codeunit 53607 "NR Reads Own Of Other"
-{
-    Subtype = Test;
-    TestPermissions = Disabled;
-
-    [Test]
-    procedure ReadsOwnSequenceOfAnEarlierKnownRun()
-    begin
-        NumberSequence.Next('NR-OWN');
-    end;
-}
-
 codeunit 53608 "NR Install"
 {
     Subtype = Install;
 
     trigger OnInstallAppPerCompany()
     begin
+        if not NumberSequence.Exists('NR-SPARE') then
+            NumberSequence.Insert('NR-SPARE', 900, 1);
         if not NumberSequence.Exists('NR-OTHER') then
             NumberSequence.Insert('NR-OTHER', 500, 1);
+    end;
+}
+
+codeunit 53609 "NR Reads Spare"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure ReadsSequenceTheRefusedRunDidNotName()
+    begin
+        NumberSequence.Next('NR-SPARE');
     end;
 }

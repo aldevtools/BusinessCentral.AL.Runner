@@ -179,6 +179,8 @@ impl ChainWalk<'_> {
             // A run link that ran to a result and read nothing a link before it left unknown (`After::refusal`): what it
             // wrote is known (`Carried::unknown`).
             let mut known_run = false;
+            // The sequences a run that is not known named (`carry_after.rs` `follow`).
+            let mut named = BTreeSet::new();
             let mut left = match link {
                 Link::Run(k) => {
                     let start = match before {
@@ -258,6 +260,9 @@ impl ChainWalk<'_> {
                         if let (Some(refused), Ok(done)) = (&refused, &mut r.result) {
                             refused.apply(&mut done.0);
                         }
+                        if let (false, Ok(done)) = (known_run, &r.result) {
+                            named.clone_from(&done.5.calls.sequences);
+                        }
                         // A run refused in part still ran its other tests from the carry.
                         after.mark(&mut r);
                     }
@@ -302,7 +307,7 @@ impl ChainWalk<'_> {
                 left.baseline = self.baseline.cloned();
             }
             if let Some((_, _, _, b)) = before {
-                super::carry_after::follow(&mut left, b, known_run);
+                super::carry_after::follow(&mut left, b, known_run, &named);
             }
             left.hub_disabled = disabled_writer && before.is_none_or(|(_, _, _, b)| b.hub_disabled);
             carried.push((si, id, leg, left));

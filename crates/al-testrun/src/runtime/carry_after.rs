@@ -229,7 +229,7 @@ impl<'c> After<'c> {
 /// after links whose rows are not known (`Carried::unfinished`) is not known either, unless it is a known run; what the
 /// links before them left stays known (`Carried::unknown`). An unbounded carry stays unbounded (`Carried::unbounded`):
 /// every table it names counts as not known ([`After::new`]).
-pub(super) fn follow(left: &mut Carried, before: &Carried, known_run: bool) {
+pub(super) fn follow(left: &mut Carried, before: &Carried, known_run: bool, named: &BTreeSet<(String, String)>) {
     if before.unfinished.is_some() && !known_run {
         left.unknown.extend(left.tables.iter().copied());
     }
@@ -242,12 +242,18 @@ pub(super) fn follow(left: &mut Carried, before: &Carried, known_run: bool) {
     left.storage.merge(&before.storage);
     left.unpinned.merge(&before.unpinned);
     // A run that was refused for reading one of the sequences `before` did not follow (or that did not end) took its
-    // numbers from a state BC may not have had, so what it leaves of any sequence is not known either (main refused every
-    // later reader of any sequence there: `numbers_taken.rs` named all of them).
+    // numbers from a state BC may not have had. So what it leaves is not known of any sequence there is when it ends (at
+    // its start too: it, or BC's run, may have deleted one), nor of one it named (`named`: its calls, a sequence it
+    // inserted included). Main refused every later reader of any sequence there. A name outside that set stays a later
+    // codeunit's own (corpus:"SQFI Setup F P"/Setup_SequencesExist runs after such refused readers).
     if !known_run && before.unpinned.kinds.contains(al_vm::StorageKind::Sequences) {
+        let mut names = named.clone();
+        for b in [&before.baseline, &left.baseline].into_iter().flatten() {
+            names.extend(b.sequence_keys().cloned());
+        }
         left.unpinned.merge(&al_vm::StorageSet::new(
             al_vm::StorageKinds::only(al_vm::StorageKind::Sequences),
-            al_vm::SeqScope::Any,
+            al_vm::SeqScope::Keys(names),
             Default::default(),
         ));
     }
@@ -453,7 +459,12 @@ mod tests {
         let table = oi(&l, "T") as u32;
         let mut left = Carried::nothing();
         left.tables.insert(table);
-        follow(&mut left, &super::super::discovery::not_known("a panic"), true);
+        follow(
+            &mut left,
+            &super::super::discovery::not_known("a panic"),
+            true,
+            &Default::default(),
+        );
         let reader = oi(&l, "ReadsATable");
         let after = After::new(&engine, &l, &left, reader, 1);
         assert!(after.refusal(&run(reader, StorageKinds::NONE, Some(table))).is_some());
@@ -688,7 +699,7 @@ mod tests {
         };
         setup.unpinned = setup.storage.clone();
         setup.storage_why = Some("why".into());
-        follow(&mut setup, &onrun, true);
+        follow(&mut setup, &onrun, true, &Default::default());
         let after = After::new(&engine, &l, &setup, o, 1);
         assert!(
             after
@@ -697,13 +708,31 @@ mod tests {
         );
     }
 
-    /// A link whose run was refused for reading a sequence an earlier link did not follow leaves no known state of any
-    /// sequence (issue 11005, review round 1): a later reader of another name is refused as on main. A known run keeps
-    /// the names.
+    /// The state after AL code inserted the sequences `names`.
+    fn baseline_with(names: &[&str]) -> al_vm::Baseline {
+        let inserts: String = names
+            .iter()
+            .map(|n| format!("NumberSequence.Insert('{n}', 1, 1); "))
+            .collect();
+        let src = format!("codeunit 50100 S {{ procedure P() begin {inserts} end; }}");
+        let (l, engine) = super::super::tests::engine_for(&src);
+        let mut session = al_vm::Session::new(engine);
+        let o = l.program.objects.iter().position(|o| o.name == "S").unwrap();
+        let inst = session.instance(o);
+        session.call(o, 0, inst, Vec::new()).unwrap();
+        session.capture_baseline()
+    }
+
+    /// A link whose run was refused for reading a sequence an earlier link did not follow leaves unknown every sequence
+    /// there is when it ends, and every one it named (issue 11005, PR 11091 review round 1): a later reader of another
+    /// such name is refused as on main. A name outside them stays a later codeunit's own. A known run keeps the names.
     #[test]
-    fn a_refused_link_leaves_every_sequence_unpinned() {
-        let key = |n: &str| ("".to_string(), n.to_string());
+    fn a_refused_link_leaves_every_existing_sequence_unpinned() {
+        let existing = baseline_with(&["S1", "S3"]);
+        let company = existing.sequence_keys().next().unwrap().0.clone();
+        let key = |n: &str| (company.clone(), n.to_string());
         let mut before = Carried::nothing();
+        before.baseline = Some(existing);
         before.unpinned = al_vm::StorageSet::new(
             StorageKinds::only(StorageKind::Sequences),
             al_vm::SeqScope::Keys([key("S1")].into()),
@@ -716,11 +745,21 @@ mod tests {
                 &al_vm::IsoScope::Any,
             )
         };
+        let named = [key("MADE")].into();
         let (mut refused, mut known) = (Carried::nothing(), Carried::nothing());
-        follow(&mut refused, &before, false);
-        follow(&mut known, &before, true);
-        assert!(reads(&refused, "S3") && reads(&refused, "S1"));
+        refused.baseline = Some(baseline_with(&["NEW"]));
+        follow(&mut refused, &before, false, &named);
+        follow(&mut known, &before, true, &Default::default());
+        for n in ["S1", "S3", "NEW", "MADE"] {
+            assert!(reads(&refused, n), "{n}");
+        }
+        assert!(!reads(&refused, "OWN"));
         assert!(reads(&known, "S1") && !reads(&known, "S3"));
+        // No sequence was left unknown before: a refused link adds none.
+        before.unpinned = Default::default();
+        let mut other = Carried::nothing();
+        follow(&mut other, &before, false, &named);
+        assert!(!reads(&other, "S3") && !reads(&other, "MADE"));
     }
 
     /// `follow` keeps the kinds of the links before: two links that changed one store each carry both.
@@ -730,16 +769,16 @@ mod tests {
         left.storage.kinds = StorageKinds::only(StorageKind::Sequences);
         let mut before = Carried::nothing();
         before.storage.kinds = StorageKinds::only(StorageKind::IsolatedStorage);
-        follow(&mut left, &before, true);
+        follow(&mut left, &before, true, &Default::default());
         assert_eq!(left.storage.kinds, StorageKinds::ALL);
         // Named sequences join; an unknown scope absorbs.
         let key = |n: &str| (String::new(), n.to_string());
         left.storage.seq = al_vm::SeqScope::Keys([key("A")].into());
         before.storage.seq = al_vm::SeqScope::Keys([key("B")].into());
-        follow(&mut left, &before, true);
+        follow(&mut left, &before, true, &Default::default());
         assert_eq!(left.storage.seq, al_vm::SeqScope::Keys([key("A"), key("B")].into()));
         before.storage.seq = al_vm::SeqScope::Any;
-        follow(&mut left, &before, true);
+        follow(&mut left, &before, true, &Default::default());
         assert_eq!(left.storage.seq, al_vm::SeqScope::Any);
     }
 
@@ -760,20 +799,20 @@ mod tests {
         before.storage = only_seq.clone();
         let mut stopped = Carried::nothing();
         stopped.unfinished = Some("stopped".into());
-        follow(&mut stopped, &before, false);
+        follow(&mut stopped, &before, false, &Default::default());
         assert_eq!(stopped.storage, all);
         let mut after_refused = Carried::nothing();
         after_refused.after_refused = Some(super::super::after_refused::Step::new("refused install code", "why"));
         before.storage = only_iso.clone();
-        follow(&mut after_refused, &before, true);
+        follow(&mut after_refused, &before, true, &Default::default());
         assert_eq!(after_refused.storage, all);
         // A clean link after a clean link keeps the united kinds; a partial link with nothing before it changed nothing.
         let mut clean = Carried::nothing();
-        follow(&mut clean, &before, true);
+        follow(&mut clean, &before, true, &Default::default());
         assert_eq!(clean.storage, only_iso);
         let mut empty = Carried::nothing();
         empty.unfinished = Some("stopped".into());
-        follow(&mut empty, &Carried::nothing(), false);
+        follow(&mut empty, &Carried::nothing(), false, &Default::default());
         assert_eq!(empty.storage, none);
         // The partial link first, a clean link after it (round 2 HIGH 1): the first link's diff is empty, the second changes
         // one store, a later reader of the other store may not be served.
@@ -781,13 +820,13 @@ mod tests {
         stopped_first.unfinished = Some("stopped".into());
         let mut clean_after = Carried::nothing();
         clean_after.storage = only_seq.clone();
-        follow(&mut clean_after, &stopped_first, true);
+        follow(&mut clean_after, &stopped_first, true, &Default::default());
         assert_eq!(clean_after.storage, all);
         let mut refused_first = Carried::nothing();
         refused_first.after_refused = Some(super::super::after_refused::Step::new("refused install code", "why"));
         let mut clean_after = Carried::nothing();
         clean_after.storage = only_iso.clone();
-        follow(&mut clean_after, &refused_first, true);
+        follow(&mut clean_after, &refused_first, true, &Default::default());
         assert_eq!(clean_after.storage, all);
     }
 }

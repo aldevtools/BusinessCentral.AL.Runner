@@ -112,6 +112,11 @@ fn read_pk_storage(r: &mut al_builtins::value_codec::Reader<'_>) -> Option<al_da
 }
 
 impl Baseline {
+    /// The sequences (company, name) there are (al-testrun `carry_after.rs` `follow`).
+    pub fn sequence_keys(&self) -> impl Iterator<Item = &(String, String)> {
+        self.sequences.keys()
+    }
+
     /// The baseline as bytes, to keep on disk or to hand to another thread (a `Baseline` holds `Rc`s and cannot go
     /// there itself). `None` when it cannot be written: a row holds something that is not a plain value. Over test
     /// data the bytes hold the tables the install code wrote to (see [`Baseline::backed_by`]). The same baseline always gives the same bytes.

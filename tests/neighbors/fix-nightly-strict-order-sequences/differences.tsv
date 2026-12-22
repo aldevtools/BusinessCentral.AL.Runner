@@ -2,3 +2,5 @@
 # BC 27 has no TestRunnerHub: it runs these under Codeunit isolation, and nothing differs there.
 NR Own Sequence::ReadsOwnSequence	PINNED corpus:"SQFI Setup F P"/Setup_SequencesExist (a later codeunit after the refused readers of an earlier Disabled codeunit's sequences uses its own)	28
 NR Own Sequence::ReadsOwnSequence	PINNED corpus:"SQFI Setup F P"/Setup_SequencesExist (a later codeunit after the refused readers of an earlier Disabled codeunit's sequences uses its own)	29
+NR Exists Untouched::ExistsOfAnUntouchedName	PINNED corpus:"SQFI Setup F P"/Setup_SequencesExist (a name no earlier codeunit held or named)	28
+NR Exists Untouched::ExistsOfAnUntouchedName	PINNED corpus:"SQFI Setup F P"/Setup_SequencesExist (a name no earlier codeunit held or named)	29
