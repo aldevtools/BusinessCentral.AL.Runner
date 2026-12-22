@@ -1863,9 +1863,14 @@ pub enum SwallowedSave {
 }
 
 /// A swallowed save of a part call (`PageState::part_save_swallowed`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct PartSaveSwallowed {
     pub kind: SwallowedSave,
     /// The host control the test typed before the call (every Fail_* cell types the Name field).
     pub typed: usize,
+    /// The record the swallow restored, and the database writes made until then.
+    pub record: Rc<[Value]>,
+    pub writes: (i64, u64),
+    /// The test typed again after the swallow.
+    pub typed_since: bool,
 }

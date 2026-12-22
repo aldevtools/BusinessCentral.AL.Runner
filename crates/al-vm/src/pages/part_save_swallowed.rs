@@ -39,8 +39,9 @@
 //! `marks` = `1|1`).
 //!
 //! After any of them but TestField, Close runs nothing and stores nothing (`close_log` = `[]`). Each cell makes one later
-//! call before its reads and Close; it runs nothing and moves nothing (`again_log` = `[]`), so a chain of those calls is a
-//! chain of measured steps and is served at any depth (CLAUDE.md hard rule 3).
+//! call before its reads and Close, and nothing tries again (`again_log` = `[]`). Moves and part calls leave the page as it
+//! was, so a chain of them is served while the host is still as the swallow left it (`host_as_swallowed`); a SetValue of the
+//! typed control ends that state, and only reads and Close follow it.
 //! After the plain `Error()` of "LT NTC Fail Host" (`SwallowedSave::PlainError`): a second Visible() or Editable() of the
 //! part (Fail_*_PartVisibleTwice, Fail_*_ThenPartEditable), a SetValue of the control the test typed
 //! (Fail_*_ThenTypedAgain), and the host's Next(), Previous() and Last(), which answer false, First(), which answers true,
@@ -143,10 +144,17 @@ impl Session {
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::UnlinkedPartCallSaveFailureSwallowed);
         self.page_rec(host).borrow_mut().fields = before.to_vec().into();
+        let writes = self.write_mark();
         {
             let mut h = host.borrow_mut();
             h.dirty = kind == SwallowedSave::TestField;
-            h.part_save_swallowed = Some(PartSaveSwallowed { kind, typed });
+            h.part_save_swallowed = Some(PartSaveSwallowed {
+                kind,
+                typed,
+                record: before.into(),
+                writes,
+                typed_since: false,
+            });
         }
         self.last_error = e;
         Ok(())
@@ -155,7 +163,7 @@ impl Session {
     /// TestPage.Close() of `st` after the swallowed save of a part call (`swallow_part_call_save`): it saves nothing (module
     /// header). After a TestField error it is refused: corpus PR 2213 holds that cell.
     pub(super) fn close_after_swallowed_part_save(&mut self, st: &St) -> Result<(), Signal> {
-        match st.borrow().part_save_swallowed.map(|p| p.kind) {
+        match st.borrow().part_save_swallowed.as_ref().map(|p| p.kind) {
             None => return Ok(()),
             Some(SwallowedSave::TestField) => {
                 return unsupported(
@@ -173,7 +181,7 @@ impl Session {
     /// (module header). `None`: another call, or another state.
     pub(super) fn host_move_after_swallowed_part_save(&self, st: &St, m: PageMethod) -> Option<Value> {
         if st.borrow().host.is_some()
-            || st.borrow().part_save_swallowed.map(|p| p.kind) != Some(SwallowedSave::PlainError)
+            || st.borrow().part_save_swallowed.as_ref().map(|p| p.kind) != Some(SwallowedSave::PlainError)
         {
             return None;
         }
@@ -208,10 +216,10 @@ impl Session {
             .and_then(|(h, _)| h.upgrade())
             .unwrap_or_else(|| st.clone());
         let on_part = !Rc::ptr_eq(&host, st);
-        let Some(swallowed) = host.borrow().part_save_swallowed else {
+        let Some(swallowed) = host.borrow().part_save_swallowed.clone() else {
             return Ok(());
         };
-        let PartSaveSwallowed { kind, typed } = swallowed;
+        let PartSaveSwallowed { kind, typed, .. } = swallowed;
         let plain = kind == SwallowedSave::PlainError;
         let read = match (on_part, target) {
             (false, None) => m == PageMethod::Close,
@@ -241,10 +249,13 @@ impl Session {
             (true, None) => plain && matches!(m, PageMethod::Visible | PageMethod::Editable),
             (_, Some(_)) => false,
         };
-        if !later {
+        if !(later && self.host_as_swallowed(&host, &swallowed)) {
             return unsupported(format!(
                 "TestPage.{m} on a host (or its part) whose save at the first call on a part without a link failed and was swallowed (not pinned)"
             ));
+        }
+        if let Some(p) = host.borrow_mut().part_save_swallowed.as_mut() {
+            p.typed_since |= m == PageMethod::SetValue;
         }
         if kind == SwallowedSave::ValidatedError {
             // Fail_*_ThenTypedValidated: no hint on the ListPlus host, the hint on the Card and the Document host.
@@ -255,6 +266,16 @@ impl Session {
             return Err(super::dirty_step::key_fields_not_valid(&name, !list_plus));
         }
         Ok(())
+    }
+
+    /// Whether `host` is still as the swallow left it, the state every later call of a Fail_* cell starts from: no SetValue
+    /// since, the page record the restored one, the host table holding the one row, and no database write since (review of
+    /// runner PR 10823).
+    fn host_as_swallowed(&self, host: &St, s: &PartSaveSwallowed) -> bool {
+        !s.typed_since
+            && s.writes == self.write_mark()
+            && Self::same_values(&self.page_rec(host).borrow().fields, &s.record)
+            && self.source_table_holds(host, 1)
     }
 
     /// Control `idx` of `st` runs no validate trigger: none on the control, and its field has no OnValidate and no

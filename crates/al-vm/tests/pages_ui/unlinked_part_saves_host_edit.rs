@@ -361,6 +361,29 @@ codeunit 50858 C
         exit(Log.Take());
     end;
 
+    procedure FailingDocumentThenTypedAgainThenNext(): Text
+    var P: TestPage "THV Failing Document";
+    begin
+        P.OpenNew();
+        P.Name.SetValue('N1');
+        P.Lines.Visible();
+        P.Name.SetValue('N2');
+        P.Next();
+        exit('no error');
+    end;
+
+    procedure FailingDocumentThenInsertThenNext(): Text
+    var P: TestPage "THV Failing Document"; H: Record "THV Failing Host";
+    begin
+        P.OpenNew();
+        P.Name.SetValue('N1');
+        P.Lines.Visible();
+        H."No." := 'Z1';
+        H.Insert();
+        P.Next();
+        exit('no error');
+    end;
+
     procedure DivZeroDocumentThenNext(): Text
     var P: TestPage "THV DivZero Document";
     begin
@@ -459,6 +482,18 @@ fn a_host_move_after_the_swallowed_save_answers_without_moving() {
 #[test]
 fn a_chain_of_calls_after_the_swallowed_save_is_served() {
     assert_eq!(run("FailingDocumentThenTwoMoves").0.expect("runs"), "No Yes N1");
+}
+
+/// Fail_*_ThenTypedAgain only reads and closes after its SetValue (round 3, H1).
+#[test]
+fn a_move_after_typing_again_is_refused() {
+    refused("FailingDocumentThenTypedAgainThenNext", "TestPage.Next on a host");
+}
+
+/// Every Fail_* move cell runs with no row written since the swallow (round 3, H2).
+#[test]
+fn a_move_after_a_row_was_written_is_refused() {
+    refused("FailingDocumentThenInsertThenNext", "TestPage.Next on a host");
 }
 
 /// Fail_*_ThenTypedAgain types the Name field again; a SetValue of another control is refused (round 1, H2).

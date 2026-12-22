@@ -2129,6 +2129,43 @@ codeunit 51550 "NB UPS Tests"
         R += ' first ' + Format(P.First());
         Error('trace: %1', R);
     end;
+
+    [Test]
+    procedure Refused_Card_TypedAgainThenNext()
+    var
+        H: Record "NB UPS Fail Host";
+        P: TestPage "NB UPS Fail";
+        R: Text;
+    begin
+        Initialize();
+        P.OpenNew();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows(Database::"NB UPS Fail Host");
+        ClearLastError();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows(Database::"NB UPS Fail Host");
+        P.Name.SetValue('N2');
+        R += ' next ' + Format(P.Next());
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Refused_Card_InsertThenNext()
+    var
+        H: Record "NB UPS Fail Host";
+        P: TestPage "NB UPS Fail";
+        R: Text;
+    begin
+        Initialize();
+        P.OpenNew();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows(Database::"NB UPS Fail Host");
+        ClearLastError();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows(Database::"NB UPS Fail Host");
+        H."No." := 'Z1';
+        H.Insert();
+        R += ' next ' + Format(P.Next());
+        Error('trace: %1', R);
+    end;
 }
 
 // The shapes that keep main's path: a codeunit of their own, so none runs after a test main refuses.

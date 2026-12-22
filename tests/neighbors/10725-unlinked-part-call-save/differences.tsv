@@ -31,3 +31,5 @@ NB UPS Tests::Swallowed_Card_WritingKeepsRow	ASSUMED unlinked-part-call-save-fai
 NB UPS Tests::Swallowed_Document_ThenEditable	ASSUMED unlinked-part-call-save-failure-swallowed,unlinked-part-call-saves-host-edit (corpus PR 2213, NewHostTypedPartCallShapes.al Fail_Document_ThenPartEditable)
 NB UPS Tests::Swallowed_ListPlus_LastError	ASSUMED unlinked-part-call-save-failure-swallowed,unlinked-part-call-saves-host-edit (corpus PR 2213, NewHostTypedPartCallShapes.al Fail_ListPlus_PartVisible_LastError)
 NB UPS Tests::Swallowed_Card_ThenNextThenFirst	ASSUMED ran-after-refused-step,unlinked-part-call-save-failure-swallowed,unlinked-part-call-saves-host-edit (corpus PR 2213, Fail_Card_ThenNext and Fail_Card_ThenFirst chained)
+NB UPS Tests::Refused_Card_TypedAgainThenNext	REFUSED TestPage.Next on a host (or its part) whose save at the first call on a part without a link failed and was swallowed
+NB UPS Tests::Refused_Card_InsertThenNext	REFUSED TestPage.Next on a host (or its part) whose save at the first call on a part without a link failed and was swallowed
