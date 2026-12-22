@@ -1,5 +1,5 @@
 // An isolated event's subscriber that commits and then raises (al-runner issue 10987). The rule (corpus PR 2400,
-// CommitThenError_RowsAfterTheEvent; corpus PR 2405 (open), the H cells): the error undoes the writes since the last Commit
+// CommitThenError_RowsAfterTheEvent; corpus PR 2405 (merged, not yet pinned), the H cells): the error undoes the writes since the last Commit
 // and every Commit is durable, wherever the Commit runs: two commits, a commit in a procedure the subscriber calls, a rollback
 // after the commit, a commit in a nested isolated event. The control without the error keeps both rows.
 table 77100 "NB IsoCommit Row"

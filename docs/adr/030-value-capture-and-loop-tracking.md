@@ -114,9 +114,55 @@ the store, each with its key, its changed fields and its statement. The wire for
 - **No effect.** The read of the row before a write is not counted as an operation of the store, so the SQL counters AL
   can read are the same. Records taken without the flag do not change, in content or in cost.
 
+## Amendment 2026-12-19: transaction ends
+
+Additive, tooling only (ADR-009), al-runner issue 10894 part 3; the maintainer's answers on the issue, 2026-12-19. With
+`recordEvents`, each commit and each rollback that AL code reached in the test is an event of kind `transactionEnd` in the
+same list and the same count (`seq`) as the writes. Capability `recordTransactionEnds`. The wire format is in
+`docs/manual/tool-protocol.md`, section 4c.
+
+- **One hook in the owner that exists.** Every commit and rollback passes `Session::note_tx_end`
+  (`al-vm` `sequence_start.rs`), which already knows who ended the transaction (`access_notes.commit_by`,
+  `access_notes.rollback_by`). The recorder hook reads those notes there, before they are taken; it classifies nothing of its
+  own. An end whose note is empty is the runner's or the platform's (the test-end commit or rollback, the restore of
+  `TestIsolation = Function`, seeding commits) and is not reported. When ADR-087 step 2 replaces `note_tx_end` and
+  `CommitBy`, the log's transaction-end entry calls the same hook; the recorder and the wire stay.
+- **The isolated subscriber.** The rollback of an isolated subscriber that raised puts back a copy of the store
+  (`dispatch.rs`) and does not pass `note_tx_end`. A named function (`Session::undo_isolated_subscriber`, `transactions.rs`)
+  restores the copy and calls only the recorder hook,
+  so `tx_log` and `settle_tx_changes` see what they saw before. It is the one transaction end outside the owner: ADR-087
+  risk 2 ("an effect that does not reach the log") names this gap, and moving it to the owner belongs to ADR-087.
+- **`RollbackBy::FailedCommit`** (additive): a guarded run that fails at its own commit (a deferred duplicate Insert) is told
+  apart from a report's rollback. Every other reader treats it as `OtherInRun`, so no answer changes.
+- **What a rollback undid.** A rollback lists the `seq` of the writes it undid, in `seq` order: the writes a row of which
+  reached the session's store since the end before (not a temporary record's, not a CRM connection's), whatever their `ok`: an `Insert` whose
+  `OnAfterInsertEvent` subscriber raised and a `ModifyAll` that wrote rows and then raised are listed, a write that never
+  reached the store is not. The recorder notes it where the row reaches the store (`Recorder::reached`); every end clears
+  the mark of the writes still running (`Session::cap_end`), so a `ModifyAll` whose trigger commits is listed again by
+  the next rollback once another of its rows reaches the store. The client does
+  not compute it, because a guarded run and an isolated subscriber have transactions of their own. When the bound of events dropped
+  some of those writes, the event says its list is incomplete (`undoneIncomplete`). A rollback that undoes nothing new (an
+  asserterror around a report that already rolled back) is an event with an empty list.
+- **The place.** The statement that ended the transaction; of an asserterror, the `asserterror` statement and no loop of
+  its body: `op_assert` closes the statements and the loops the error left open (the loops as `Unfinished`) before it
+  rolls back (`Session::cap_close_to`).
+- **An isolated subscriber that commits and then raises.** The restore puts back the store as it was at the subscriber's last
+  Commit (`al-vm isolated_commit.rs`, issue 10987, corpus PRs 2400 and 2405), so the committed row stays and is not in
+  `undone`.
+- **The bound.** The ends have a bound of their own, equal to that of the writes (`MAX_RECORD_EVENTS`), so an end after
+  the writes' bound is still kept (proposal (a), accepted by the maintainer on al-runner issue 10894). One rule serves both
+  lists (`room` in `capture/events.rs`): past its bound an event is dropped, its list's flag is set
+  (`recordEventsTruncated` for the writes, `transactionEndsTruncated` for the ends), and the dropped event still uses up
+  its `seq`. So a kept end's `seq` comes after that of every kept write, and a client never reads "no more ends" as
+  "nothing was rolled back".
+- **Not reported:** a TryFunction, which never ends a transaction; a background session's ends
+  (`Session::background_session`), which no corpus test pins yet (a probe is welcome; the event follows its pin).
+- **No effect.** The hook reads no store and changes no count; without the flag it is the same `capture.is_some()` check as
+  the write hooks.
+
 ## Conformance
 
-`crates/al-testrun/tests/suite/capture.rs` (values, parameters, callee scopes, loop passes and tags, nesting across calls and
+`crates/al-testrun/tests/suite/capture_transaction_ends.rs` (the transaction ends); `crates/al-testrun/tests/suite/capture.rs` (values, parameters, callee scopes, loop passes and tags, nesting across calls and
 `closedBy`, an error through a loop, each flag alone, the bound) and `capture_assigned_field.rs` and `capture_enum.rs` beside it (the assigned field, the Enum values); `crates/alrunner-cli/src/capture.rs` (the JSON shapes);
 `crates/alrunner-cli/tests/serve.rs` (`execute` with both flags against the example of v2's documentation, and `runTests`
 lines).

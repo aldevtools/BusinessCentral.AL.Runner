@@ -16,39 +16,25 @@ fn legs() -> Vec<(u16, BTreeSet<String>)> {
     oracle.legs_symbols().into_iter().collect()
 }
 
+/// Every `.al` file under `dir` (path from the corpus root, source): the table finds its source by object name.
+fn al_files(corpus: &Path, dir: &Path, out: &mut Vec<(String, String)>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let p = entry.unwrap().path();
+        if p.is_dir() {
+            al_files(corpus, &p, out);
+        } else if p.extension().is_some_and(|e| e == "al") {
+            let name = p.strip_prefix(corpus).unwrap().to_str().unwrap().to_string();
+            out.push((name, std::fs::read_to_string(&p).unwrap()));
+        }
+    }
+}
+
 #[test]
 fn windows_language_rows_are_current() {
-    let dir = root().join("corpus").join(al_test_cli::windows_language::FOLDER);
-    let mut files: Vec<(String, String)> = std::fs::read_dir(&dir)
-        .map(|d| {
-            d.filter_map(|e| {
-                let p = e.ok()?.path();
-                (p.extension()? == "al").then(|| {
-                    let name = format!(
-                        "{}/{}",
-                        al_test_cli::windows_language::FOLDER,
-                        p.file_name().unwrap().to_str().unwrap()
-                    );
-                    (name, std::fs::read_to_string(&p).unwrap())
-                })
-            })
-            .collect()
-        })
-        .unwrap_or_default();
-    files.sort();
-    let legs = legs();
-    let tables = al_test_cli::windows_language::tables(&files, &legs).unwrap();
-    // Only the files that give a row are named, so a probe file of the folder does not make the header stale.
-    let named: Vec<String> = files
-        .iter()
-        .filter(|f| al_test_cli::windows_language::tables(std::slice::from_ref(f), &legs).is_ok_and(|t| !t.is_empty()))
-        .map(|(n, _)| n.clone())
-        .collect();
-    // A held pin generates the empty table (`windows_language::HELD`).
-    let text = match al_test_cli::windows_language::HELD {
-        Some(_) => al_test_cli::windows_language::to_rust(&Default::default(), &[]),
-        None => al_test_cli::windows_language::to_rust(&tables, &named),
-    };
+    let corpus = root().join("corpus");
+    let mut files = Vec::new();
+    al_files(&corpus, &corpus.join("tests"), &mut files);
+    let text = al_test_cli::windows_language::generate(&files, &legs()).unwrap();
     let path = root().join("crates/al-vm/src/platform/windows_language_rows.rs");
     if std::env::var_os("UPDATE_GOLDEN").is_some() {
         std::fs::write(&path, &text).unwrap();

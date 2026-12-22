@@ -1,4 +1,4 @@
-//! The cells of corpus PR 2405 (open), TransactionBoundaryShapes.al, codeunit corpus-pr2405:"TxB Event Tests", that
+//! The cells of corpus PR 2405 (merged, not yet pinned), TransactionBoundaryShapes.al, codeunit corpus-pr2405:"TxB Event Tests", that
 //! settle the review of al-runner PR 10992 (issue 10987, al-vm `isolated_commit.rs`), one test per cell, each with the
 //! readings of BC 27.5, 28.5 and 29.0 (the same on all three): an isolated subscriber's error undoes its writes since
 //! the last Commit, and every Commit is durable, whatever the Commit's call depth (H1), the writes before it (H2), the

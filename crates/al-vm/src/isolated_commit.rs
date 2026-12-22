@@ -3,7 +3,7 @@
 //! An isolated event runs each subscriber in its own transaction, and a subscriber's error is swallowed with its writes
 //! (`Session::raise_to_subscribers`, corpus:"Test Isolated Event Sub Error"). Business Central's rule: the error undoes
 //! exactly the writes since the last Commit, and every Commit is durable (corpus PR 2400, `TransactionEndShapes.al`,
-//! `CommitThenError_RowsAfterTheEvent`; corpus PR 2405 (open, corpus-pr2405:"TxB Event Tests"),
+//! `CommitThenError_RowsAfterTheEvent`; corpus PR 2405 (merged, not yet pinned, corpus-pr2405:"TxB Event Tests"),
 //! `TransactionBoundaryShapes.al`, the H cells, the same on BC 27.5, 28.5 and 29.0; assumption
 //! `isolated-subscriber-commit-kept` until they are pinned). The cells vary where the Commit runs (in a helper, levels
 //! down: H1), what was written before it (none, a Modify, a Delete, one to five rows, a trigger's write to a second
@@ -57,7 +57,7 @@ impl Session {
         }
     }
 
-    /// What the error of the subscriber of `frame` puts back: the save of the last Commit that ran while it ran (draft corpus
+    /// What the error of the subscriber of `frame` puts back: the save of the last Commit that ran while it ran (corpus
     /// PR 2405, the H cells), else the save from its start. A demo table write during the invocation keeps the save from
     /// its start, as before (no cell).
     pub(crate) fn isolated_subscriber_restore(&self, frame: IsolatedFrame) -> Saved {

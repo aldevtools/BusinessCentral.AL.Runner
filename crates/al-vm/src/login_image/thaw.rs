@@ -85,6 +85,7 @@ impl Maker<'_> {
     pub(crate) fn value(&self, f: &Frozen) -> Value {
         match f {
             Frozen::Plain(p) => p.value(),
+            Frozen::ClosedPage(object) => Value::TestPage(crate::pages::state::closed_page(*object)),
             Frozen::Node(id) => match self.made(*id) {
                 Some(Made::Instance(r)) => Value::Codeunit(r.clone()),
                 Some(Made::Array(r)) => Value::Array(r.clone()),

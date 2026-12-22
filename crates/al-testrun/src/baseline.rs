@@ -51,6 +51,9 @@ pub struct BaselineRun {
     /// The recorded runs of the login code over this baseline (`install::login_work_date`), kept in its file of the
     /// compile cache so that a later run replays them instead of running the code again.
     pub login: Vec<LoginRecord>,
+    /// The tables `install-company-triggers-all-apps` marks, followed from what the install code wrote
+    /// (`company_open_marks::OtherOpens::finish`; `InstallFacts::company_triggers_marks`).
+    pub company_triggers_marks: Option<BTreeSet<u32>>,
     /// The install code read a resource file (`Engine::resources_read`, set while it ran): an entry with resource files of
     /// its own is then not run, whether this baseline ran for the request or was kept (al-runner issues 5635, 8206).
     pub read_resources: bool,
@@ -339,6 +342,7 @@ pub fn run_traced_halting(
     }
 
     crate::install::ensure_facts(engine, lowered, perturb.install_order);
+    crate::company_open_marks::OtherOpens::begin(engine);
     // A variant of a stability run (ADR-058 section 7): install code sees the variant's host values (clock, seeds,
     // identity, company), as the tests do. The run's clock, as the tests' sessions have it (`RunClock`).
     let host = crate::host::host_perturbed(clock, perturb);
@@ -477,6 +481,7 @@ pub fn run_traced_halting(
     // The workspace app's own install codeunits run here, once, so that the data they write is part of what every
     // test codeunit starts from (publishing the app runs them once; they are not re-run for each codeunit).
     let workspace_installs = crate::runtime::run_install_codeunits(lowered, &mut session, perturb.install_order);
+    let company_triggers_marks = crate::company_open_marks::OtherOpens::finish(engine, lowered, perturb.install_order);
     // The baseline is not a test, so no test carries its marks; the run says what the shared start relied on (the
     // apps under test's install code included).
     for a in al_builtins::assumptions::take_hits() {
@@ -503,6 +508,7 @@ pub fn run_traced_halting(
         restored,
         trace,
         login: Vec::new(),
+        company_triggers_marks,
         read_resources: session.engine.resources_read.load(std::sync::atomic::Ordering::Relaxed),
     })
 }

@@ -1,0 +1,15 @@
+{
+  "id": "3b8f6a21-9d47-4c05-b1e3-7a52c0d94e68",
+  "name": "Neighbors by-value Validate hand-on, review round 9",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [
+    {
+      "from": 51810,
+      "to": 51849
+    }
+  ]
+}

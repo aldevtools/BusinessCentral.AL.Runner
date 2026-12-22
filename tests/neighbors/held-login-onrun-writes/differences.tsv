@@ -1,0 +1,7 @@
+# key	entry	version
+HL R1 After Insert One::R1_Count	PINNED corpus:"LGN RS After Writers"/RS_ReadN_Rows one row inserted in OnRun into the login table is gone for the next runner codeunit (the Observer expects INSERT rows 0)	28
+HL R1 After Insert One::R1_Count	PINNED corpus:"LGN RS After Writers"/RS_ReadN_Rows one row inserted in OnRun into the login table is gone for the next runner codeunit (the Observer expects INSERT rows 0)	29
+HL R2 After Insert Two::R2_Count	PINNED corpus:"LGN RS After Writers"/RS_ReadN_Rows two rows inserted in OnRun into the login table are gone for the next runner codeunit: the Insert step of that case again (R1 one row)	28
+HL R2 After Insert Two::R2_Count	PINNED corpus:"LGN RS After Writers"/RS_ReadN_Rows two rows inserted in OnRun into the login table are gone for the next runner codeunit: the Insert step of that case again (R1 one row)	29
+HL W5 Other Table::W5_Sees	ASSUMED test-codeunit-onrun-rows (OnRun wrote a table the login did not: main's answer, only the flag set differs)	28
+HL W5 Other Table::W5_Sees	ASSUMED test-codeunit-onrun-rows (OnRun wrote a table the login did not: main's answer, only the flag set differs)	29
