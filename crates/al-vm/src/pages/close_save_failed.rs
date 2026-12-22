@@ -66,6 +66,9 @@ const MEASURED: &[(&str, &[(Opened, Row)])] = &[
     ("headlinepart", &[EDIT]),
     // A_ConfigDlg_*
     ("configurationdialog", &[EDIT]),
+    // A_Prompt_PageModifyError_LeftOpen and _Read: the row New() started is stored by the time of the Close. A temporary
+    // source only, the one the probe's PromptDialog reads.
+    ("promptdialog", &[EDIT]),
 ];
 
 /// The page types on which `Error('')` was measured, an existing row after OpenEdit (Y67CloseSaveErrorBodies.al
@@ -144,7 +147,7 @@ impl Session {
                 .iter()
                 .any(|(t, states)| *t == page_type && states.contains(&(opened, row)));
             let (_, source, _) = SOURCES.iter().find(|(c, _, rows)| *c == code && rows.contains(&row))?;
-            if !measured {
+            if !measured || (page_type == "promptdialog" && !self.page_rec(st).borrow().temporary) {
                 return None;
             }
             retries = *source == Source::TestField;
