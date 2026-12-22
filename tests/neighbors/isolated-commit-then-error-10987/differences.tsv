@@ -52,5 +52,10 @@ NB Snap Tests::HandlerRunsCodeunit	ASSUMED request-page-handler-no-transaction (
 NB Snap Tests::HandlerRunsCodeunitUsed	PINNED corpus:"Test Codeunit Run Write Tx"/GuardedRun_LeavingUncommittedWrite_CommitsItWithTheRunsOwnTransaction
 NB Snap Tests::HandlerRunsThenWrites	ASSUMED request-page-handler-no-transaction (corpus PR 2472 Snapshot_Handler_CodeunitRunThenInsert_RaisesNoTransaction)
 NB Snap Tests::HandlerTries	ASSUMED request-page-handler-no-transaction (corpus PR 2472 Snapshot_Handler_TryFunction_RaisesTryFunctionWrite)
+NB Snap Tests::HandlerWritesItself	ASSUMED request-page-handler-no-transaction (corpus PR 2472 Snapshot_RequestPageHandler_Insert)
+NB Snap Tests::HandlerRaisesEvent	ASSUMED request-page-handler-no-transaction (corpus PR 2494 Handler_SnapshotSubscriber)
+NB Snap Tests::HandlerValidates	ASSUMED request-page-handler-no-transaction (corpus PR 2494 Handler_SnapshotValidateTrigger)
+NB Snap Tests::HandlerInsertsTrue	ASSUMED request-page-handler-no-transaction (corpus PR 2494 Handler_SnapshotTempInsertTrigger)
+NB Snap Tests::HandlerTruncates	ASSUMED request-page-handler-no-transaction (corpus PR 2494 Handler_SnapshotTruncate)
 NB Snap Tests::OnInitReport	ASSUMED transaction-type-read-only-writes (corpus PR 2472 Snapshot_InitReport_Insert_RaisesTransactionStopped)
 NB Snap Tests::PendingInCaller	ASSUMED transaction-type-read-only-writes (corpus PR 2472 Snapshot_PendingWrite_ReportRun_RaisesTransactionStopped)
