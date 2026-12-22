@@ -116,7 +116,7 @@ pub fn is_verbatim_lit(token: &str) -> bool {
 
 /// `text` (a property value, an attribute as written) with each multiline text literal `@'...'` written as the plain literal
 /// `'...'` that has the same text, so the readers of property values and attribute texts read both alike. A `@` inside a
-/// literal or a quoted name stays. Corpus pull request 1892 (assumption `verbatim-literal-positions`):
+/// literal or a quoted name stays. Pinned by
 /// text/verbatim-literals/VerbatimLiteralProperties.al:21-267, captions, option captions, InitValue, const and filter
 /// values, report columns and labels, event names and handler names read as their plain counterparts.
 pub fn plain_literals(text: &str) -> std::borrow::Cow<'_, str> {

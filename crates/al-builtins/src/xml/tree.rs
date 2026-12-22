@@ -1,6 +1,7 @@
 //! Natives that add, remove, replace and navigate to nodes.
 
 use super::*;
+use crate::assumptions::{Assumption, assume};
 
 // ----- structure
 
@@ -14,8 +15,9 @@ pub(super) fn add(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
     reject_unassigned_element_content(&h, a, "Add")?;
     // A text given as a string joins the text node it follows; an XmlText node is its own node
     // (corpus:"PA Xml Contracts"/AdjacentTextNodes_NotMerged).
-    let single_statement = matches!(a, [Value::Library(n, _)] if n.as_str() == "XmlElement") && !c.ret_used();
+    let single_element = is_single_element(a);
     let last = a.len().saturating_sub(1);
+    let mut empty_string = false;
     for (i, arg) in a.iter().enumerate() {
         // An XmlWriteOptions after a node, given to Add of a document or an element, is accepted and adds nothing
         // (writer TV, corpus branch al-runtime-rs-staging-tv 8ae7ac0b, corpus:"LT DE Xml Declaration Encoding"/TV_XmlWriteOptions_AsContent_DocumentAdd
@@ -42,35 +44,63 @@ pub(super) fn add(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
                 continue;
             }
         }
-        let nodes: Vec<Handle> = content_nodes(std::slice::from_ref(arg))?
+        let content = element_content(std::slice::from_ref(arg))?;
+        empty_string |= content.empty_string;
+        let nodes: Vec<Handle> = content
+            .nodes
             .into_iter()
-            .map(|n| self_copy(&h, n, single_statement))
+            .map(|n| self_copy(&h, n, single_element, !c.ret_used()))
             .collect();
         reject_declaration_in_document(&h, &nodes)?;
         insert(&h, None, nodes)?;
     }
+    settle_empty_string(&h, empty_string);
     Ok(Value::Boolean(true))
 }
 
-/// `E.Add(E)`, one argument typed XmlElement, the result unused, of a [`lone_created_element`] adds a copy of `E` as it
-/// was before the call, with no error (corpus:"LT XmT Element"/Add_Self_Error Add_Self_Error: `<a>` then holds `<a />`). An element with a parent is already
-/// copied by `content_nodes`; every other self add is not pinned and keeps `check_fits`'s refusal.
-fn self_copy(container: &Handle, node: Handle, single_statement: bool) -> Handle {
-    if single_statement && Rc::ptr_eq(container, &node) && lone_created_element(&node) {
+/// One argument, typed XmlElement.
+fn is_single_element(a: &[Value]) -> bool {
+    matches!(a, [Value::Library(n, _)] if n.as_str() == "XmlElement")
+}
+
+/// `E.Add(E)` and `E.AddFirst(E)`, one argument typed XmlElement, of a [`lone_created_element`] add a copy of `E` as it was before
+/// the call, with no error, as a statement and with the result used (Yes): corpus:"LT XmT Element"/Add_Self_Error Add_Self_Error
+/// (`<a>` then holds `<a />`), and for the states of `lone_created_element` XmlEmptyStringStates.al
+/// `Element_RemoveAndAddSelf_*` (the copy keeps the mark and the text). An element with a parent is already copied by
+/// `content_nodes`; every other self add is not pinned and keeps `check_fits`'s refusal.
+/// Only `Add` as a statement of an element with no child and no mark (`pinned_call`) is pinned; every other state or call is flagged.
+fn self_copy(container: &Handle, node: Handle, single_element: bool, pinned_call: bool) -> Handle {
+    if single_element && Rc::ptr_eq(container, &node) && lone_created_element(&node) {
+        if !(pinned_call && lone_pin_state(&node)) {
+            assume(Assumption::XmlEmptyStringContent);
+        }
         deep_clone(&node)
     } else {
         node
     }
 }
 
-/// The element both pins of a lone element have (corpus:"LT XmT Element"/Add_Self_Error Add_Self_Error, corpus:"LT XmT Element"/Remove_Root_Lone Remove_Root_Lone): made by
-/// `XmlElement.Create(Name)` and never attached; no prefix, no namespace, no attribute, no child.
+/// The element the pins of a lone element have (corpus:"LT XmT Element"/Add_Self_Error Add_Self_Error, corpus:"LT XmT Element"/Remove_Root_Lone
+/// Remove_Root_Lone, and XmlEmptyStringStates.al `Element_RemoveAndAddSelf_*`: `Create(Name)`, `Create(Name, '')`, `Create(Name, '', '')`,
+/// `Create(Name)` then `Add('')`, `Create(Name, '', 'x')`): created and never attached; no prefix, no namespace, no attribute, and no
+/// child node or one text node. The end-tag mark does not matter. Elements with attributes or other children are not measured.
 fn lone_created_element(h: &Handle) -> bool {
     never_attached(h)
         && with(h, |d| {
             matches!(d, XData::Element { prefix, ns, attrs, children, .. }
-                if prefix.is_empty() && ns.is_empty() && attrs.is_empty() && children.is_empty())
+            if prefix.is_empty() && ns.is_empty() && attrs.is_empty()
+                && match children.as_slice() {
+                    [] => true,
+                    [only] => with(only, |c| matches!(c, XData::Text(_))),
+                    _ => false,
+                })
         })
+}
+
+/// The state both pins have: no child node and no end-tag mark. Every other [`lone_created_element`] is measured by the corpus
+/// branch p1219-probe-train only (flagged).
+fn lone_pin_state(h: &Handle) -> bool {
+    end_tag_of(h) == EndTag::No && children_of(h).is_empty()
 }
 
 /// `Add` of an XML declaration to a document raises (a declaration comes with `Create` or `SetDeclaration`:
@@ -94,25 +124,57 @@ pub(super) fn reject_attributes(nodes: &[Handle]) -> Result<(), Signal> {
 pub(super) fn add_first(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = recv(r)?;
     reject_unassigned_element_content(&h, a, "AddFirst")?;
-    let nodes = content_nodes(a)?;
+    let single_element = is_single_element(a);
+    let Content { nodes, empty_string } = element_content(a)?;
     reject_declaration_in_document(&h, &nodes)?;
-    if !c.ret_used() && add_first_attribute_raises(&h, &nodes) {
-        return Err(nav_argument());
+    if never_attached(&h) && attribute_refused(&h, &nodes, a) {
+        // The pin: an element with child nodes and an attribute, the attribute the only argument; the statement form.
+        return attribute_refusal(
+            c,
+            a.len() == 1 && !children_of(&h).is_empty() && !attrs_of(&h).is_empty(),
+        );
     }
+    let nodes: Vec<Handle> = nodes
+        .into_iter()
+        .map(|n| self_copy(&h, n, single_element, false))
+        .collect();
     insert(&h, Some(0), nodes)?;
+    settle_empty_string(&h, empty_string);
     Ok(Value::Boolean(true))
 }
 
-/// AddFirst, as a statement, of an attribute to an element raises an Argument error and leaves the element as it was, in the
-/// cell corpus:"LT XmT Element"/Add_Basic Add_Basic measured (`af296`, `addfirstattr`). The gate checks:
-/// - the element `a`: made by `XmlElement.Create`, never had a parent, no prefix or namespace, has child nodes and has attributes,
-///   all without a prefix or namespace (the pin: two elements, a text and a comment; the attribute `k`);
-/// - one argument, the attribute `k2`: made by `XmlAttribute.Create`, never had a parent, no prefix or namespace, and no
+/// What `AddFirst` and `AddAfterSelf` of an [`attribute_refused`] attribute do: raise an Argument error as a statement, and answer No
+/// with the result used (nothing is added either way).
+fn attribute_refusal(c: &mut dyn Ctx, pinned: bool) -> NResult {
+    if c.ret_used() || !pinned {
+        assume(Assumption::XmlEmptyStringContent);
+    }
+    if c.ret_used() {
+        Ok(Value::Boolean(false))
+    } else {
+        Err(nav_argument())
+    }
+}
+
+/// `AddFirst` of an attribute to an element, and `AddAfterSelf` of one next to an element, raise an Argument error as a statement and
+/// answer No with the result used, adding nothing, in every state of the element measured: with and without an attribute, with a
+/// text, element, comment, CDATA or processing instruction child, with the end-tag mark, and in an element with siblings. The
+/// attribute may stand alone or next to empty strings, before or after them (1 to 5 arguments)
+/// (corpus:"LT XmT Element"/Add_Basic Add_Basic `af296`, `addfirstattr`; XmlEmptyStringStates.al `Element_AddAttribute_*`;
+/// corpus PR 2406 (merged), tests/al-language/xml/XmlEmptyStringAttrCreate.al, AddFirst_* and AddAfterSelf_* and More_*). The gate checks:
+/// - the element `h`: no prefix or namespace, and its attributes none with one (callers add where it stands: `AddFirst` on one
+///   never attached, `AddAfterSelf` on one inside an element);
+/// - the arguments as written `a`: one XmlAttribute and nothing but empty strings otherwise (the nodes `nodes` are the one
+///   attribute, as `element_content` dropped the empty strings);
+/// - the attribute `k2`: made by `XmlAttribute.Create`, never had a parent, no prefix or namespace, and no
 ///   attribute of the element has its name.
 ///
 /// Every other shape keeps main's path (the attribute is added, or a duplicate name raises).
-fn add_first_attribute_raises(h: &Handle, nodes: &[Handle]) -> bool {
+fn attribute_refused(h: &Handle, nodes: &[Handle], a: &[Value]) -> bool {
     let [n] = nodes else { return false };
+    let only_attribute = a.iter().filter(|v| !is_empty_string(v)).count() == 1
+        && a.iter()
+            .any(|v| matches!(v, Value::Library(name, _) if name.as_str() == "XmlAttribute"));
     let element_plain = with(
         h,
         |d| matches!(d, XData::Element { prefix, ns, .. } if prefix.is_empty() && ns.is_empty()),
@@ -124,10 +186,8 @@ fn add_first_attribute_raises(h: &Handle, nodes: &[Handle]) -> bool {
             _ => String::new(),
         })
     };
-    element_plain
-        && never_attached(h)
-        && !children_of(h).is_empty()
-        && !attrs.is_empty()
+    only_attribute
+        && element_plain
         && attrs.iter().all(attribute_without_namespace)
         && kind(n) == "XmlAttribute"
         && never_attached(n)
@@ -142,20 +202,30 @@ fn add_first_attribute_raises(h: &Handle, nodes: &[Handle]) -> bool {
 ///   (.NET) is not pinned, nor is the sign of a negative;
 /// - an empty text adds nothing (corpus:"LT P104 Tree1 Comment"/P104_AddAfterSelf_Contents#'c15', corpus:"LT P104 Tree1 Comment"/P104_AddBeforeSelf_Contents#'c15' `c15`; corpus:"LT P104 Tree2 Comment"/P104_ReplaceWith_Contents#'c15' `c15`).
 ///
+/// An element whose parent is an element takes an empty string as `Create`, `Add` and the others do (`element_content`;
+/// corpus-pr2393:"LT PnA Xml Empty Text" `c70`..`c80`): it adds nothing, and `ReplaceWith` of the only child leaves the parent holding
+/// the empty string. An Integer there is not pinned and is refused by `content_nodes`. `ReplaceWith` of an XmlText in an element
+/// does the same (`replace_with`).
+///
 /// For other receivers neither is pinned: an Integer is refused by content_nodes and an empty text here.
-pub(super) fn sibling_content_nodes(h: &Handle, args: &[Value]) -> Result<Vec<Handle>, Signal> {
+pub(super) fn sibling_content_nodes(h: &Handle, args: &[Value]) -> Result<Content, Signal> {
     let pinned = with(h, |d| {
         !matches!(
             d,
             XData::Element { .. } | XData::Document { .. } | XData::Attribute { .. }
         )
     });
+    let element_in_element = kind(h) == "XmlElement" && parent_of(h).is_some_and(|p| kind(&p) == "XmlElement");
     let mut conv: Vec<Value> = Vec::with_capacity(args.len());
+    let mut empty_string = false;
     for a in args {
         conv.push(match a {
             Value::Integer(n) if pinned && (0..=999).contains(n) => Value::Text(n.to_string().into()),
-            Value::Text(t) | Value::Code(t) if t.is_empty() => {
-                if !pinned {
+            a if is_empty_string(a) => {
+                if element_in_element {
+                    assume(Assumption::XmlEmptyStringContent);
+                    empty_string = true;
+                } else if !pinned {
                     return unsupported(format!(
                         "an empty text as sibling content of a {} (not pinned)",
                         kind(h)
@@ -166,7 +236,10 @@ pub(super) fn sibling_content_nodes(h: &Handle, args: &[Value]) -> Result<Vec<Ha
             other => other.clone(),
         });
     }
-    content_nodes(&conv)
+    Ok(Content {
+        nodes: content_nodes(&conv)?,
+        empty_string,
+    })
 }
 
 /// A text, CDATA, comment or processing instruction whose sibling operation gets one unassigned `XmlNode` raises
@@ -241,12 +314,16 @@ pub(super) fn reject_unassigned_element_content(h: &Handle, a: &[Value], method:
     Ok(())
 }
 
-pub(super) fn add_after_self(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+pub(super) fn add_after_self(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = recv_text_kind_or_uninit(r)?;
     reject_unassigned_sibling_arg(&h, a)?;
     reject_unassigned_element_content(&h, a, "AddAfterSelf")?;
     let (p, i) = position_in_parent(&h, a)?;
-    let nodes = sibling_content_nodes(&h, a)?;
+    let nodes = sibling_content_nodes(&h, a)?.nodes;
+    if kind(&h) == "XmlElement" && kind(&p) == "XmlElement" && attribute_refused(&h, &nodes, a) {
+        // Main raised for the attribute as the only argument: the statement form is its answer (the arguments as written).
+        return attribute_refusal(c, a.len() == 1);
+    }
     insert_siblings(&h, &p, i + 1, nodes)?;
     Ok(Value::Boolean(true))
 }
@@ -256,7 +333,7 @@ pub(super) fn add_before_self(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [V
     reject_unassigned_sibling_arg(&h, a)?;
     reject_unassigned_element_content(&h, a, "AddBeforeSelf")?;
     let (p, i) = position_in_parent(&h, a)?;
-    let nodes = sibling_content_nodes(&h, a)?;
+    let nodes = sibling_content_nodes(&h, a)?.nodes;
     insert_siblings(&h, &p, i, nodes)?;
     Ok(Value::Boolean(true))
 }
@@ -286,6 +363,9 @@ pub(super) fn remove(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) ->
         // A [`lone_created_element`] through an XmlElement variable, statement form (corpus:"LT XmT Element"/Remove_Root_Lone
         // Remove_Root_Lone `lone_remove`).
         let lone_element = element_receiver && lone_created_element(&h);
+        if lone_element && !c.ret_used() && !lone_pin_state(&h) {
+            assume(Assumption::XmlEmptyStringContent);
+        }
         if (detached_is_invalid(&h) || lone_attribute || lone_element) && !c.ret_used() {
             return Err(error(
                 "The requested operation cannot be performed in this context.",
@@ -321,7 +401,7 @@ pub(super) fn replace_with(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Valu
     // DocLevel_BeforeSelf_AndReplace, corpus:"LT P90 PI Read").
     if kind(&p) == "XmlDocument" && with(&h, |d| matches!(d, XData::Comment(_) | XData::Pi { .. })) {
         detach(&h);
-        let nodes = sibling_content_nodes(&h, a)?;
+        let nodes = sibling_content_nodes(&h, a)?.nodes;
         reject_attributes(&nodes)?;
         for n in &nodes {
             check_fits(&p, n, &[], Some(i))?;
@@ -334,12 +414,20 @@ pub(super) fn replace_with(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Valu
     // (corpus:"LT P90 CData Edit"/ReplaceWith_Attached_InvalidKinds ReplaceWith_Attached_InvalidKinds `k6`..`k9`,
     // ReplaceWith_Attached_ExistingNodes `k11`, ReplaceWith_ThreeNodes_OneInvalid `t1_6_3`).
     if is_text_like(&h) {
+        // Measured for an XmlText in an element only; the parent is read before the text goes.
+        let text_in_element = kind(&h) == "XmlText" && kind(&p) == "XmlElement";
         detach(&h);
-        let nodes = sibling_content_nodes(&h, a)?;
+        let nodes = sibling_content_nodes(&h, a)?.nodes;
         insert_siblings(&h, &p, i, nodes)?;
+        if text_in_element && a.iter().any(is_empty_string) && children_of(&p).is_empty() {
+            // The only child gone: main left the element without a child node and not holding the empty string (flagged). With
+            // siblings left both answer the same (corpus:"LT P104 Tree2 Text"/P104_ReplaceWith_Contents `c15`).
+            assume(Assumption::XmlEmptyStringContent);
+            settle_empty_string(&p, true);
+        }
         return Ok(Value::Boolean(true));
     }
-    let nodes = sibling_content_nodes(&h, a)?;
+    let Content { nodes, empty_string } = sibling_content_nodes(&h, a)?;
     reject_attributes(&nodes)?;
     // A document type that cannot be replaced is removed all the same (corpus:"LT P83 DocType Node"/ReplaceWith_Element: the document
     // is `<a />` afterwards).
@@ -357,6 +445,7 @@ pub(super) fn replace_with(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Valu
     }
     detach(&h);
     insert(&p, Some(i), nodes)?;
+    settle_empty_string(&p, empty_string);
     Ok(Value::Boolean(true))
 }
 
@@ -365,18 +454,19 @@ pub(super) fn remove_nodes(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Valu
     for c in children_of(&h) {
         detach(&c);
     }
+    clear(&h);
     Ok(Value::Null)
 }
 
 pub(super) fn replace_nodes(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = recv(r)?;
-    let nodes = content_nodes(a)?;
+    let content = element_content(a)?;
     let old = children_of(&h);
-    for n in &nodes {
+    for n in &content.nodes {
         check_fits(&h, n, &old, None)?;
     }
     remove_nodes(c, Some(&mut tagged("XmlElement", h.clone())), &mut [])?;
-    insert(&h, None, nodes)?;
+    content.insert_into(&h, None)?;
     Ok(Value::Boolean(true))
 }
 
