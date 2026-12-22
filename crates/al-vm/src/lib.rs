@@ -66,7 +66,7 @@ mod isolated_storage_reads;
 pub use baseline::{Baseline, NotShared, SharedBaseline, SkippedInstall};
 pub use capture::{
     AssignedField, CaptureConfig, Captured, ClosedBy, FieldChange, FieldValue, LoopRecord, MAX_RECORD_EVENTS,
-    MAX_RECORDS, MessageRecord, RecordEvents, Rendered, TxEndBy, TxEndEvent, TxEndOp, ValueRecord, WriteEvent,
+    MAX_RECORDS, LoadEvent, MessageRecord, RecordEvents, Rendered, TxEndBy, TxEndEvent, TxEndOp, ValueRecord, WriteEvent,
 };
 pub(crate) use ctx::base_slot_missing;
 pub use debug::{DebugFrame, DebugHook, DebugView, Resume};

@@ -1517,6 +1517,83 @@ fn transaction_ends_are_record_events_with_the_writes_they_undid() {
     s.line();
 }
 
+/// Al-runner issue 10894 part 2 (capability `recordLoads`): each load of a record that AL code ran is an event of kind `load`
+/// in `recordEvents`; without the flag the line has no such list.
+#[test]
+fn loads_are_record_events_with_the_key_they_read_or_asked_for() {
+    let d = tempfile::tempdir().unwrap();
+    let a = app(d.path(), "loads", LOAD_APP);
+    let mut s = started();
+    s.send(json!({"command": "runTests", "sourcePaths": [a]}));
+    let lines = s.until_summary();
+    let t = lines.iter().find(|l| l["type"] == "test").unwrap();
+    assert_eq!(t["status"], "pass", "{t}");
+    assert!(t.get("recordEvents").is_none(), "{t}");
+    s.send(json!({"command": "runTests", "sourcePaths": [a], "recordEvents": true}));
+    let lines = s.until_summary();
+    let t = lines.iter().find(|l| l["type"] == "test").unwrap();
+    let mut loads: Vec<Value> = (t["recordEvents"].as_array().unwrap().iter())
+        .filter(|e| e["kind"] == "load")
+        .cloned()
+        .collect();
+    for e in &mut loads {
+        let file = e["file"].as_str().unwrap().to_string();
+        assert!(file.ends_with("src/T.al"), "{file}");
+        for k in ["statementId", "file", "column"] {
+            assert!(e.as_object_mut().unwrap().remove(k).is_some(), "{k}: {t}");
+        }
+    }
+    let table = json!({"id": 50320, "name": "Loaded Line"});
+    let key = |line: u64| {
+        json!([{"id": 1, "name": "Header No.", "value": "H1"}, {"id": 2, "name": "Line No.", "value": line}])
+    };
+    assert_eq!(
+        loads,
+        [
+            json!({"seq": 1, "kind": "load", "operation": "load", "found": true, "table": table, "temporary": false,
+                   "key": key(1), "scopeName": "Loads", "variableName": "L", "line": 25}),
+            json!({"seq": 2, "kind": "load", "operation": "load", "found": false, "table": table, "temporary": false,
+                   "key": key(9), "scopeName": "Loads", "variableName": "L", "line": 26}),
+            json!({"seq": 3, "kind": "load", "operation": "load", "found": false, "table": table, "temporary": false,
+                   "scopeName": "Loads", "variableName": "L", "line": 28}),
+        ]
+    );
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
+const LOAD_APP: &str = r#"
+table 50320 "Loaded Line"
+{
+    fields
+    {
+        field(1; "Header No."; Code[10]) { }
+        field(2; "Line No."; Integer) { }
+    }
+    keys { key(PK; "Header No.", "Line No.") { } }
+}
+
+codeunit 50321 "Load Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Loads()
+    var
+        L: Record "Loaded Line";
+    begin
+        L."Header No." := 'H1';
+        L."Line No." := 1;
+        L.Insert();
+
+        L.Get('h1', 1);
+        if L.Get('H1', 9) then;
+        L.SetRange("Line No.", 9);
+        if L.FindFirst() then;
+    end;
+}
+"#;
+
 /// `field` and `fieldValue` (ADR-030, amendment 2026-12-13): the field an assignment assigned, beside the key in `value`.
 #[test]
 fn an_assignment_to_a_field_has_the_field_and_its_value() {
@@ -6064,6 +6141,7 @@ fn capabilities_names_the_protocol_additions_and_the_build() {
             "capturedAssignedField",
             "recordWrites",
             "recordTransactionEnds",
+            "recordLoads",
         ]
     );
     s.send(json!({"command": "capabilities", "extra": 1}));

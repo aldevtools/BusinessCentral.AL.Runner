@@ -1,7 +1,7 @@
 //! `captureValues` and `iterationTracking` (ADR-030): what a test's code did, as the JSON of AL Runner v2's `execute`.
 
 use al_testrun::events::CapturedAt;
-use al_vm::{CaptureConfig, ClosedBy, FieldChange, FieldValue, Rendered, TxEndBy, TxEndEvent, TxEndOp, WriteEvent};
+use al_vm::{CaptureConfig, ClosedBy, FieldChange, FieldValue, LoadEvent, Rendered, TxEndBy, TxEndEvent, TxEndOp, WriteEvent};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeSet;
 
@@ -128,6 +128,35 @@ fn write_event(w: &WriteEvent, c: &CapturedAt, base: u32, files: &dyn Fn(usize, 
     Value::Object(m)
 }
 
+/// One load (al-runner issue 10894 part 2). What does not apply is left out, and `inDependency` is there only when it is true.
+fn load_event(l: &LoadEvent, c: &CapturedAt, base: u32, files: &dyn Fn(usize, &str) -> Option<String>) -> Value {
+    let mut m = Map::new();
+    m.insert("seq".into(), json!(l.seq));
+    m.insert("kind".into(), json!("load"));
+    m.insert("operation".into(), json!("load"));
+    m.insert("found".into(), json!(l.found));
+    if l.in_dependency {
+        m.insert("inDependency".into(), json!(true));
+    }
+    m.insert("table".into(), json!({"id": l.table_id, "name": l.table_name}));
+    m.insert("temporary".into(), json!(l.temporary));
+    if !l.key.is_empty() {
+        m.insert("key".into(), l.key.iter().map(key_field).collect());
+    }
+    if let Some(scope) = &l.scope {
+        m.insert("scopeName".into(), json!(scope));
+    }
+    if let Some(variable) = &l.variable {
+        m.insert("variableName".into(), json!(variable));
+    }
+    if let Some(s) = l.statement {
+        m.insert("statementId".into(), json!(s));
+        place(&mut m, c, s, files);
+    }
+    tag(&mut m, base, l.loop_id, l.iteration);
+    Value::Object(m)
+}
+
 /// What ended a transaction, as clients read it (docs/manual/tool-protocol.md, section 4c).
 fn ended_by(by: TxEndBy) -> &'static str {
     match by {
@@ -176,7 +205,7 @@ fn number_of(m: &mut Map<String, Value>, seq: Option<&u32>) {
 /// The capture of one test as v2 puts it into a test result: `capturedValues` with `captureValues`, `loops` with
 /// `iterationTracking`, and (with `iterationTracking`) `messages`, the tagged `Message` calls. The value of a statement that
 /// assigned one field of a record has `field` and `fieldValue` too. Each value and message has
-/// the place of its statement, as a loop has. `recordEvents` with `recordEvents`: the writes of records and the transaction ends
+/// the place of its statement, as a loop has. `recordEvents` with `recordEvents`: the writes of records, the loads and the transaction ends
 /// in the order of `seq`, and then `seq` on each
 /// value and message. Loop ids are `base` and above, so the ids of a response do not repeat.
 /// `files` names the files (`coverage::AppFiles::absolute`); `None` leaves a place out.
@@ -188,7 +217,7 @@ pub fn json(c: &CapturedAt, cfg: CaptureConfig, base: u32, files: &dyn Fn(usize,
     }
     let events = c.events.as_ref().filter(|_| cfg.events);
     if let Some(e) = events {
-        // What the bound of each list dropped (`al_vm::MAX_RECORD_EVENTS`): writes, transaction ends.
+        // What a bound dropped (`al_vm::MAX_RECORD_EVENTS`): writes and loads, transaction ends.
         let missing = [
             ("recordEventsTruncated", e.truncated),
             ("transactionEndsTruncated", e.ends_truncated),
@@ -200,7 +229,8 @@ pub fn json(c: &CapturedAt, cfg: CaptureConfig, base: u32, files: &dyn Fn(usize,
         }
         let writes = e.writes.iter().map(|w| (w.seq, write_event(w, c, base, files)));
         let ends = e.ends.iter().map(|t| (t.seq, end_event(t, c, base, files)));
-        let mut all: Vec<(u32, Value)> = writes.chain(ends).collect();
+        let loads = e.loads.iter().map(|l| (l.seq, load_event(l, c, base, files)));
+        let mut all: Vec<(u32, Value)> = writes.chain(loads).chain(ends).collect();
         all.sort_by_key(|(seq, _)| *seq);
         out.insert("recordEvents".into(), all.into_iter().map(|(_, v)| v).collect());
     }
@@ -394,6 +424,7 @@ mod tests {
     fn a_record_event_has_its_shape_and_the_values_and_messages_their_numbers() {
         let mut c = sample();
         c.events = Some(RecordEvents {
+            loads: Vec::new(),
             writes: vec![WriteEvent {
                 seq: 1,
                 operation: RecordOp::Modify,
