@@ -51,10 +51,12 @@ iterate on either). `./target/release/al-test-cli --help` lists every flag.
    `--file SUFFIX` (repeatable, union). Only the selected test codeunits are compiled and run,
    and only the selected cases are checked against the lists. Add `--no-deps` for a run of about half a
    second when the test needs no Microsoft app.
-4. Before committing, one run with `--baseline-diff` on each of BC 27, 28 and 29 (`--bc-version N`, about 20 s each; owner, 2026-11-10): it lists,
-   by area, the regressions, the stale lines, the cases still listed and the cases without an
-   outcome. Then `--prune-not-passing --bc-version N`, one run per major, deletes the stale lines of that major (without
-   `--bc-version` it prunes only the newest; it refuses while a selection is active).
+4. Before the push, one run with `--baseline-diff --bc-version 29` (owner, 2026-12-22; it replaces the run on all three
+   versions): it lists, by area, the regressions, the stale lines, the cases still listed and the cases without an
+   outcome. A change that depends on the BC version also runs the version it names. BC 27, 28 and 29 run in the merge
+   train and in the CI of a pull request that is not a draft. The train deletes the stale lines with
+   `--prune-not-passing --bc-version N`, one run per major (without `--bc-version` it prunes only the newest; it
+   refuses while a selection is active).
    On a machine that cannot render reports, `--baseline-diff` first warns once with the renderer's reason: the Word-layout
    report cases it then lists as regressions are the machine's, not the change's.
 5. `--timings` says where a run spent its time (load, compile, install baseline, tests).
@@ -104,9 +106,13 @@ After adding a builtin to the catalog or a registry, or an invented id: `cargo r
 
 **PR CI is the gate** (owner, 2026-11-05). Do not run `./check.sh`, `cargo test --workspace` or an
 `--all-versions` corpus run locally before a pull request: on this shared machine they cost up to an
-hour, and PR CI runs the full corpus on every major in about 6 to 12 minutes. Locally run
+hour, and CI runs the full corpus on every major for the merge train. Locally run
 `cargo test -p` and `cargo clippy -p ... -- -D warnings` for the crates you touched, and `cargo fmt --all`. `./check.sh` (fmt, clippy, all tests, the lists) stays for a person who
 wants the full check on their own machine.
+
+**Local Business Central** (owner, 2026-12-22): a probe runs locally only as a small standalone app on one BC version, on
+one container that stays up between runs (1 to 2 minutes per run). The full corpus app takes about 27 minutes and up to
+13 cores per version on a local container, so it runs only in the CI of the corpus pull request, which measures BC 27, 28 and 29.
 
 ## Draft pull requests and merge trains
 

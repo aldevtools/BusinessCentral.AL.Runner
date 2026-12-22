@@ -75,11 +75,11 @@ depend on.
 
 ## Before you hand back, in this order
 1. `git fetch && git merge origin/main`.
-2. `./target/release/al-test-cli --root . --baseline-diff --bc-version N` for N = 27, 28 and 29
-   (about 20 s each): 0 regressions, 0 cases without an outcome.
+2. `./target/release/al-test-cli --root . --baseline-diff --bc-version 29`, plus the version a version-dependent
+   change names: 0 regressions, 0 cases without an outcome. The merge train runs BC 27, 28 and 29.
 3. No new failure: no case may fail on your branch that passed or was not run on `origin/main`
    (how to list them: `docs/agents/checks.md`).
-4. `--prune-not-passing` for every major. Commit the deleted lines.
+4. `--prune-not-passing --bc-version 29`. Commit the deleted lines. The merge train prunes the other majors.
 5. After a corpus bump: regenerate the goldens
    (`UPDATE_GOLDEN=1 cargo test --release -p al-test-cli --test corpus_resolve_deps -- --ignored`)
    and check the `cargo test -p al-version` gate evidence for new BC28PLUS guards.

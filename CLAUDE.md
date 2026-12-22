@@ -109,7 +109,8 @@ question, choose the better long-term solution over the quicker one.
 Commands, flags and reasons: `docs/agents/workflow.md`. The quoted names below are its sections.
 
 - Build once: `cargo build --release`, then use `./target/release/al-test-cli --root .` ("Build and run").
-- Iterate on one codeunit, area or file. Before committing: `--baseline-diff` and `--prune-not-passing` on BC 27, 28, 29 ("Fast loop").
+- Iterate on one codeunit, area or file. Before the push: one `--baseline-diff` on BC 29 ("Fast loop"). The merge train runs and prunes BC 27, 28, 29.
+- Never run locally what CI proves (owner, 2026-12-22): no second or third BC version, no full corpus app on a local BC ("PR CI is the gate").
 - PR CI is the gate. Locally run only `cargo test -p`, `cargo clippy -p ... -- -D warnings` and `cargo fmt --all` ("PR CI is the gate").
 - Pull requests are drafts, without auto-merge. Reviewed PRs land through a merge train ("Draft pull requests and merge trains").
 - Never run `pkill`, `git stash`, `git commit -a` / `git add -A`. Never start a workflow run ("Commands agents never run").
