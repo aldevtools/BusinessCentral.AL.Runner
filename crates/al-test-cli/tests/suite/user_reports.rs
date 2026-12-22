@@ -1925,26 +1925,6 @@ codeunit 50000 T {{ Subtype = Test;
         assert_eq!(o[0].1, Outcome::Pass, "{target:?}: {o:?}");
         assert!(o[0].2.is_empty(), "{target:?}: pinned, no assumption");
     }
-    // A JPEG built otherwise than the measured one: not measured, refused as on main. One built so in another size than 8 x 8:
-    // refused on BC 28, which corpus PR 1594 did not measure on Windows.
-    let sized = [
-        include_bytes!("../fixtures/jpeg/wide16x8.jpg").to_vec(),
-        include_bytes!("../fixtures/jpeg/big400x300.jpg").to_vec(),
-    ];
-    let runs = unmeasured_jpegs()
-        .into_iter()
-        .map(|b| (None, b))
-        .chain(sized.into_iter().map(|b| (Some("28.5"), b)));
-    for (target, other) in runs {
-        let o = run_over_system_as(
-            target,
-            MAIN_ID,
-            Some(al_ir::AppLogo::File(other)),
-            None,
-            &main("image/jpeg"),
-        );
-        assert!(matches!(&o[0].1, Outcome::NotRun(why) if why.contains("Logo")), "{o:?}");
-    }
 }
 
 /// The Mime Type of the pinned 8 x 8 JPEG logo's Media row per version (corpus:"LT US App Logo Jpeg"/UsLogo_Jpeg_AppE).
@@ -1955,9 +1935,8 @@ const JPEG_LOGO_MIME_8X8: [(Option<&str>, &str); 3] = [
 ];
 
 /// al-runner issue 9111: the four JPEG logos of open corpus PR 1594 (UsAppLogoJpegSizes.al: baseline 535 x 534, 16 x 8 and
-/// 400 x 300, progressive 535 x 534) on Windows BC 27.5 and 29.0: the Logo has a value, its Media row holds the file's bytes,
-/// Mime Type image/jpeg and the picture's size. A pass through assumption `app-logo-jpeg-sizes`; BC 28 stays refused, and so
-/// does the measured 535 x 534 file with a JFIF header of units 1 and 96 dpi.
+/// 400 x 300, progressive 535 x 534): the Logo has a value, its Media row holds the file's bytes,
+/// Mime Type image/jpeg and the picture's size. A pass through assumption `app-logo-jpeg-sizes`.
 #[test]
 fn issue_9111_jpeg_logos_of_the_measured_sizes() {
     let main = |w: i32, h: i32, len: usize| {
@@ -1987,7 +1966,7 @@ codeunit 50000 T {{ Subtype = Test;
     ];
     for (bytes, w, h) in logos {
         let code = main(w, h, bytes.len());
-        for target in ["27.5", "29.0"] {
+        for target in ["27.5", "28.5", "29.0"] {
             let o = run_over_system_as(
                 Some(target),
                 MAIN_ID,
@@ -2002,36 +1981,15 @@ codeunit 50000 T {{ Subtype = Test;
                 "{target}"
             );
         }
-        let o = run_over_system_as(
-            Some("28.5"),
-            MAIN_ID,
-            Some(al_ir::AppLogo::File(bytes.to_vec())),
-            None,
-            &code,
-        );
-        assert!(
-            matches!(&o[0].1, Outcome::NotRun(why) if why.contains("Logo")),
-            "28.5 {w} x {h}: {o:?}"
-        );
     }
-    let mut dpi96 = include_bytes!("../fixtures/jpeg/base535x534.jpg").to_vec();
-    dpi96[13..18].copy_from_slice(&[1, 0, 0x60, 0, 0x60]);
-    let o = run_over_system_as(
-        Some("29.0"),
-        MAIN_ID,
-        Some(al_ir::AppLogo::File(dpi96)),
-        None,
-        &main(535, 534, 14191),
-    );
-    assert!(matches!(&o[0].1, Outcome::NotRun(why) if why.contains("Logo")), "{o:?}");
 }
 
 /// al-runner issue 9111: the import the Guided Experience makes of an app's logo (`Icon.ImportStream(InStream, ExtensionId)`: two
 /// arguments, a Guid description, a Media field that holds none). For a logo of open corpus PR 1594 on BC 27 and 29 its Tenant
 /// Media row has the picture's size and Mime Type image/jpeg (UsAppLogoJpegSizes.al UsLogo_GuidedExperienceIcon_*), through
 /// assumption `app-logo-jpeg-sizes`, and its content is the file with bytes 14, 16 and 18 (1-based) set to 1, 0, 0 as Windows BC
-/// stores it (corpus PR 1594 at d030ce03, 'icon vs logo media, differing bytes'), of the file's length. A text description, and
-/// BC 28, keep main's 0 x 0 and the file's bytes. The other columns of the logo's own Media row refuse (the probe does not
+/// stores it (corpus PR 1594 at d030ce03, 'icon vs logo media, differing bytes'), of the file's length. A text description keeps
+/// the bytes; on BC 28 the icon's row is refused when read. The other columns of the logo's own Media row refuse (the probe does not
 /// observe them).
 #[test]
 fn issue_9111_guided_experience_icon_of_a_measured_logo() {
@@ -2121,139 +2079,18 @@ codeunit 50000 T {{ Subtype = Test;
             );
         }
     }
-    // Not the measured call: a text description (main's 0 x 0 stays); BC 28 (main's answer for the pinned 8 x 8 logo).
+    // A text description: the type and size of the bytes (open corpus PR 2282). BC 28, where the icon is not measured: the
+    // row is refused when read.
     let o = run_over_system_as(
         Some("29.0"),
         MAIN_ID,
         g(),
         None,
-        &main("'a logo'", &size(0, 0, "application/octet-stream")),
+        &main("'a logo'", &size(535, 534, "image/jpeg")),
     );
-    assert_eq!(o[0].1, Outcome::Pass, "text description: {o:?}");
-    let o = run_over_system_as(Some("29.0"), MAIN_ID, g(), None, &main("'a logo'", &header("011")));
-    assert_eq!(o[0].1, Outcome::Pass, "text description, header: {o:?}");
-    let o = run_over_system_as(
-        Some("28.5"),
-        MAIN_ID,
-        e(),
-        None,
-        &main("Id", &size(0, 0, "application/octet-stream")),
-    );
-    assert_eq!((&o[0].1, o[0].2.is_empty()), (&Outcome::Pass, true), "28.5 E: {o:?}");
-    let o = run_over_system_as(Some("28.5"), MAIN_ID, e(), None, &main("Id", &header("011")));
-    assert_eq!(
-        (&o[0].1, o[0].2.is_empty()),
-        (&Outcome::Pass, true),
-        "28.5 E header: {o:?}"
-    );
-    // The logo's own Media row: its other columns are the blank row (corpus UsAppLogoJpegSizes.al "Columns (asserted)").
-    let o = run_over_system_as(
-        Some("29.0"),
-        MAIN_ID,
-        g(),
-        None,
-        &main(
-            "Id",
-            "if Media.Description <> '' then Error('d'); if Media.\"File Name\" <> '' then Error('f');",
-        ),
-    );
-    assert_eq!(
-        (&o[0].1, &o[0].2[..]),
-        (&Outcome::Pass, &assumed[..]),
-        "G Description: {o:?}"
-    );
-}
-
-/// JPEG files built otherwise than the measured logo [`XAPP_E_JPEG`]: progressive (start-of-frame FF C2), cut after the
-/// start-of-frame segment, bytes after FF D9, one component, an EXIF segment after the JFIF one, and precision 12.
-fn unmeasured_jpegs() -> Vec<Vec<u8>> {
-    let sof = XAPP_E_JPEG.windows(2).position(|w| w == [0xFF, 0xC0]).unwrap();
-    let sos = XAPP_E_JPEG.windows(2).position(|w| w == [0xFF, 0xDA]).unwrap();
-    let mut progressive = XAPP_E_JPEG.to_vec();
-    progressive[sof + 1] = 0xC2;
-    let cut = XAPP_E_JPEG[..sos].to_vec();
-    let mut trailing = XAPP_E_JPEG.to_vec();
-    trailing.extend_from_slice(b"GE");
-    let mut gray = XAPP_E_JPEG.to_vec();
-    gray[sof + 9] = 1;
-    let mut exif = XAPP_E_JPEG[..20].to_vec();
-    exif.extend_from_slice(&[0xFF, 0xE1, 0x00, 0x08, b'E', b'x', b'i', b'f', 0, 0]);
-    exif.extend_from_slice(&XAPP_E_JPEG[20..]);
-    let mut precision = XAPP_E_JPEG.to_vec();
-    precision[sof + 4] = 12;
-    // The images of the round-2 review of al-runner PR 8131: bytes and a second FF D9 after the real end marker
-    // (trail_ffd9.jpg), the file twice (double.jpg), FF D9 right after the start-of-scan header (noscan.jpg), and a width
-    // of 0 in the frame (zerowidth.jpg); a height of 0 (the height comes from a DNL marker) and a restart marker.
-    let mut trail_ffd9 = XAPP_E_JPEG.to_vec();
-    trail_ffd9.extend_from_slice(b"XXXX\xff\xd9");
-    let double = [XAPP_E_JPEG, XAPP_E_JPEG].concat();
-    let mut noscan = XAPP_E_JPEG[..sos + 14].to_vec();
-    noscan.extend_from_slice(&[0xFF, 0xD9]);
-    let mut zero_width = XAPP_E_JPEG.to_vec();
-    zero_width[sof + 7..sof + 9].copy_from_slice(&[0, 0]);
-    let mut zero_height = XAPP_E_JPEG.to_vec();
-    zero_height[sof + 5..sof + 7].copy_from_slice(&[0, 0]);
-    let mut restart = XAPP_E_JPEG[..sos + 15].to_vec();
-    restart.extend_from_slice(&[0xFF, 0xD0]);
-    restart.extend_from_slice(&XAPP_E_JPEG[sos + 15..]);
-    vec![
-        progressive,
-        cut,
-        trailing,
-        gray,
-        exif,
-        precision,
-        trail_ffd9,
-        double,
-        noscan,
-        zero_width,
-        zero_height,
-        restart,
-    ]
-}
-
-/// The JPEG logo reader takes the measured file's structure by equality and reads the size from its frame.
-#[test]
-fn jfif_logo_size_takes_the_measured_structure_only() {
-    assert_eq!(al_builtins::media::jfif_logo_size(&XAPP_E_JPEG), Some((8, 8)));
-    // Two baseline JFIF files of the same structure in other sizes (round-2 review of al-runner PR 8131).
-    let wide = include_bytes!("../fixtures/jpeg/wide16x8.jpg");
-    assert_eq!(al_builtins::media::jfif_logo_size(wide), Some((16, 8)));
-    let big = include_bytes!("../fixtures/jpeg/big400x300.jpg");
-    assert_eq!(al_builtins::media::jfif_logo_size(big), Some((400, 300)));
-    // The logos of corpus PR 1594: baseline and progressive 535 x 534, each read by its own walk only, all with its JFIF header.
-    let base = include_bytes!("../fixtures/jpeg/base535x534.jpg");
-    let prog = include_bytes!("../fixtures/jpeg/prog535x534.jpg");
-    assert_eq!(al_builtins::media::jfif_logo_size(base), Some((535, 534)));
-    assert_eq!(al_builtins::media::jfif_progressive_logo_size(base), None);
-    assert_eq!(al_builtins::media::jfif_progressive_logo_size(prog), Some((535, 534)));
-    assert_eq!(al_builtins::media::jfif_logo_size(prog), None);
-    let probed = |b: &[u8]| al_builtins::media::measured_jpeg_logo(b, None).map(|r| r.value);
-    use al_builtins::media::MeasuredJpegLogo::{Fixture8x8, Sized};
-    assert_eq!(probed(&base[..]), Some(Sized(535, 534)));
-    assert_eq!(probed(&prog[..]), Some(Sized(535, 534)));
-    assert_eq!(probed(&wide[..]), Some(Sized(16, 8)));
-    assert_eq!(probed(&big[..]), Some(Sized(400, 300)));
-    assert_eq!(probed(&XAPP_E_JPEG[..]), Some(Fixture8x8));
-    // The progressive walk: a restart marker in a scan, bytes after FF D9, a cut file, a scan before the frame.
-    let sos = prog.windows(2).position(|w| w == [0xFF, 0xDA]).unwrap();
-    let mut restart = prog[..sos + 15].to_vec();
-    restart.extend_from_slice(&[0xFF, 0xD0]);
-    restart.extend_from_slice(&prog[sos + 15..]);
-    let mut trailing = prog.to_vec();
-    trailing.extend_from_slice(b"GE");
-    let cut = prog[..prog.len() - 2].to_vec();
-    for other in [restart, trailing, cut] {
-        assert_eq!(al_builtins::media::jfif_progressive_logo_size(&other), None);
-    }
-    for other in unmeasured_jpegs() {
-        assert_eq!(
-            al_builtins::media::jfif_logo_size(&other),
-            None,
-            "{:02x?}",
-            &other[..24]
-        );
-    }
+    assert_eq!((&o[0].1, &o[0].2[..]), (&Outcome::Pass, &assumed[..]), "text description: {o:?}");
+    let o = run_over_system_as(Some("28.5"), MAIN_ID, e(), None, &main("Id", &size(0, 0, "")));
+    assert!(matches!(&o[0].1, Outcome::NotRun(why) if why.contains("icon imported from an app logo")), "28.5: {o:?}");
 }
 
 /// al-runner issue 8061: a dependency app published as global rests on `dependency-published-as-global`; its JPEG logo, pinned

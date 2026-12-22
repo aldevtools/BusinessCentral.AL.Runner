@@ -13,6 +13,7 @@
 
 mod application_row;
 mod apps;
+pub(crate) use apps::app_logo_bytes;
 
 /// The platform table Media Resources (`al_builtins::platform::REGISTRY`).
 pub(crate) const MEDIA_RESOURCES: u32 = 2_000_000_182;
@@ -543,7 +544,7 @@ impl Providers {
                     blob.borrow_mut().render_pending = Some(mark.clone());
                 } else if al_builtins::media::jpg_holding_png(o) {
                     blob.borrow_mut().render_pending = Some(al_builtins::stream::MEDIA_JPG_HOLDING_PNG.into());
-                } else if al_builtins::media::png_size(&o.bytes).is_some() {
+                } else if al_builtins::picture::png_size(&o.bytes).is_some() {
                     // BC stores an imported PNG re-encoded (onprem the file header of corpus:"LT US App Logo", the Icon of an app's logo; corpus:"W7 Media Probes"/ExportStream_OfAnImportedPicture):
                     // a look at the bytes is refused.
                     blob.borrow_mut().render_pending = Some(al_builtins::stream::MEDIA_PNG_STORED_REENCODED.into());
@@ -575,9 +576,9 @@ impl Providers {
                 {
                     row[p] = Value::Text(self.ident.company.clone().into());
                 }
-                // The icon of a logo of open corpus PR 1594: its Content, Mime Type, Height and Width (`media::measured_jpeg_logo`).
-                match o.logo_icon {
-                    Some(_) => mat::Entry::ok(row).assuming(al_builtins::assumptions::Assumption::AppLogoJpegSizes),
+                // A picture's Mime Type, size and bytes may rest on an assumption (`media::import_picture`).
+                match o.assumed {
+                    Some(x) => mat::Entry::ok(row).assuming(x),
                     None => mat::Entry::ok(row),
                 }
             })

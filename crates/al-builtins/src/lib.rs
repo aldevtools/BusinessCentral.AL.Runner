@@ -95,6 +95,7 @@ pub mod pagebuiltins;
 pub mod pagefmt;
 pub mod permission_shadow;
 pub mod pinned_columns;
+pub mod picture;
 pub mod placeholder_output;
 pub mod platform;
 pub mod platform_native;

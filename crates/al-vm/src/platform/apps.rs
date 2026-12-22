@@ -9,6 +9,9 @@
 
 use super::mat::{Entry, Mat, SharedMat};
 use super::{Providers, blank, ids, pos};
+use crate::Engine;
+use al_builtins::assumptions::Assumption;
+use al_builtins::picture;
 use al_builtins::value::Value;
 use al_data::TableDef;
 use std::sync::{Arc, Mutex};
@@ -38,7 +41,7 @@ enum Route {
 ///   reads it there; corpus:"LT AW OnPrem Tests"/PublishedApplication_TenantId, the coverage app the onprem app depends on);
 /// - `--dependencies-published-global` makes such a dependency Global, for a pipeline that publishes dependencies as
 ///   compiled apps (a documented setting: assumption `dependency-published-as-global`).
-fn route(a: &al_ir::AppInfo, dependencies_global: bool) -> (Route, Option<al_builtins::assumptions::Assumption>) {
+fn route(a: &al_ir::AppInfo, dependencies_global: bool) -> (Route, Option<Assumption>) {
     if !a.dependency {
         (Route::Dev, None)
     } else if a.publisher.eq_ignore_ascii_case("Microsoft") {
@@ -46,7 +49,7 @@ fn route(a: &al_ir::AppInfo, dependencies_global: bool) -> (Route, Option<al_bui
     } else if dependencies_global {
         (
             Route::Global,
-            Some(al_builtins::assumptions::Assumption::DependencyPublishedAsGlobal),
+            Some(Assumption::DependencyPublishedAsGlobal),
         )
     } else {
         (Route::Dev, None)
@@ -227,17 +230,10 @@ pub(super) fn published_application_listing(
     Ok(m)
 }
 
-/// Media (2000000181): the row under `media_id`, the id the Published Application Logo of an app whose logo [`served_logo`]
-/// serves holds; `None` when no app's served logo has that id. Only that app's logo is built: an app's id gives its media id
-/// alone ([`ids::logo_media_id`]), so the other apps' logos are never copied. The row holds the logo file's bytes unchanged,
-/// `image/png`, the picture's height and width, and every other column empty (Description, Company Name, Expiration Date,
-/// File Name, Security Token, Creating User; Prohibit Cache No): onprem corpus:"LT US App Logo"/UsLogo_TinyPng_AppD (a 1 x 1 PNG of
-/// 67 bytes) and corpus:"LT US App Logo"/UsLogo_BigPng_AppC (a 300 x 300 PNG of 90393 bytes, same SHA-256). A JPEG logo [`served_logo`] serves has the same
-/// row, with the Mime Type [`served_logo`] gives it (corpus UsAppLogoJpegSizes.al "Columns (asserted)" pins the other columns of
-/// the four logos of its probe); the row of a logo served by an assumption marks it.
-pub(super) fn logo_media_row(p: &Providers, t: &TableDef, media_id: [u8; 16]) -> Option<Entry> {
-    let engine = p.engine();
-    let (bytes, (width, height), mime, assumed) = engine
+/// The served logo ([`served_logo`]) under the media id `media_id`: bytes, size, Mime Type and assumption. Only that app's
+/// logo is looked at.
+fn logo_under(engine: &Engine, media_id: [u8; 16]) -> Option<(&[u8], (i32, i32), &'static str, Option<Assumption>)> {
+    engine
         .program
         .apps
         .iter()
@@ -256,7 +252,28 @@ pub(super) fn logo_media_row(p: &Providers, t: &TableDef, media_id: [u8; 16]) ->
                 } => Some((bytes, size, mime, assumed)),
                 Logo::None | Logo::Unknown(_) => None,
             }
-        })?;
+        })
+}
+
+/// What `Logo.ExportStream` writes for the Logo under `media_id`: the file's bytes. The export itself is measured by open
+/// corpus PR 2282 only (LTUSAppLogoMatrixExport.Codeunit.al), so it notes assumption `app-logo-jpeg-sizes`.
+pub(crate) fn app_logo_bytes(engine: &Engine, media_id: [u8; 16]) -> Option<Vec<u8>> {
+    let (bytes, ..) = logo_under(engine, media_id)?;
+    al_builtins::assumptions::assume(Assumption::AppLogoJpegSizes);
+    Some(bytes.to_vec())
+}
+
+/// Media (2000000181): the row under `media_id`, the id the Published Application Logo of an app whose logo [`served_logo`]
+/// serves holds; `None` when no app's served logo has that id. Only that app's logo is built: an app's id gives its media id
+/// alone ([`ids::logo_media_id`]), so the other apps' logos are never copied. The row holds the logo file's bytes unchanged,
+/// `image/png`, the picture's height and width, and every other column empty (Description, Company Name, Expiration Date,
+/// File Name, Security Token, Creating User; Prohibit Cache No): onprem corpus:"LT US App Logo"/UsLogo_TinyPng_AppD (a 1 x 1 PNG of
+/// 67 bytes) and corpus:"LT US App Logo"/UsLogo_BigPng_AppC (a 300 x 300 PNG of 90393 bytes, same SHA-256). A JPEG logo [`served_logo`] serves has the same
+/// row, with the Mime Type [`served_logo`] gives it (corpus UsAppLogoJpegSizes.al "Columns (asserted)" pins the other columns of
+/// the four logos of its probe); the row of a logo served by an assumption marks it.
+pub(super) fn logo_media_row(p: &Providers, t: &TableDef, media_id: [u8; 16]) -> Option<Entry> {
+    let engine = p.engine();
+    let (bytes, (width, height), mime, assumed) = logo_under(&engine, media_id)?;
     let field = |name: &str| t.fields.iter().position(|f| f.name.eq_ignore_ascii_case(name));
     let mut r = blank(t);
     r[pos(t, 1)] = Value::Guid(media_id);
@@ -294,72 +311,57 @@ enum Logo<'a> {
         bytes: &'a [u8],
         size: (i32, i32),
         mime: &'static str,
-        assumed: Option<al_builtins::assumptions::Assumption>,
+        assumed: Option<Assumption>,
     },
     /// Not pinned: why.
     Unknown(String),
 }
 
-/// The size of the measured JPEG logo, width by height (corpus:"LT US App Logo Jpeg"/UsLogo_Jpeg_AppE `Height=8;Width=8`).
-const MEASURED_JPEG_SIZE: (i32, i32) = (8, 8);
-
-/// A PNG logo is served (onprem corpus:"LT US App Logo"/UsLogo_TinyPng_AppD, corpus:"LT US App Logo"/UsLogo_BigPng_AppC), Mime
-/// Type `image/png`. A JPEG built as the measured one ([`al_builtins::media::jfif_logo_size`]) of the measured size, 8 x 8, is
-/// served the same (corpus:"LT US App Logo Jpeg"/UsLogo_Jpeg_AppE, cross-app fixture E's logo.jpg) on a row that rests on no assumption (the
-/// fixture's row rests on none), Mime Type `image/png` before BC 29 and `image/jpeg` from BC 29 (corpus:"LT US App Logo Jpeg"/UsLogo_Jpeg_AppE).
-/// The other logos of open corpus PR 1594 are served by assumption `app-logo-jpeg-sizes` ([`al_builtins::media::measured_jpeg_logo`]). Every other logo,
-/// a JPEG on a row that rests on an assumption, and an app whose manifest was not read, are not pinned.
-fn served_logo<'a>(
-    a: &'a al_ir::AppInfo,
-    row_assumed: Option<al_builtins::assumptions::Assumption>,
-    target: Option<&al_version::Target>,
-) -> Logo<'a> {
+/// What the app's logo is, from its bytes ([`al_builtins::picture`]):
+/// - a PNG is served (onprem corpus:"LT US App Logo"/UsLogo_TinyPng_AppD, corpus:"LT US App Logo"/UsLogo_BigPng_AppC);
+/// - the JPEG logo of the corpus's fixture E ([`picture::is_pinned_jpeg_logo`]) is served as pinned, Mime Type `image/png`
+///   before the 29 series and `image/jpeg` from it (corpus:"LT US App Logo Jpeg"/UsLogo_Jpeg_AppE);
+/// - every other JPEG, GIF or BMP is served with the type and size of its bytes, by assumption `app-logo-jpeg-sizes` (open
+///   corpus PR 2282, LTUSAppLogoMatrixRead.Codeunit.al; open corpus PR 1594).
+/// Any other bytes, a picture other than a PNG on a row that rests on an assumption, and an app whose manifest was not
+/// read, are not pinned.
+fn served_logo<'a>(a: &'a al_ir::AppInfo, row_assumed: Option<Assumption>, target: Option<&al_version::Target>) -> Logo<'a> {
     let bytes = match &a.logo {
         Some(al_ir::AppLogo::None) => return Logo::None,
         Some(al_ir::AppLogo::File(bytes)) => bytes.as_slice(),
         None => return Logo::Unknown(format!("app '{}': its manifest's logo was not read", a.name)),
     };
-    let picture = |size, mime, assumed| Logo::Picture {
+    let served = |picture: picture::Picture, assumed| Logo::Picture {
         bytes,
-        size,
-        mime,
+        size: picture.size,
+        mime: picture.mime,
         assumed,
     };
-    if row_assumed.is_none()
-        && let Some(r) = al_builtins::media::measured_jpeg_logo(bytes, target)
-        && let al_builtins::media::MeasuredJpegLogo::Sized(w, h) = r.value
-    {
-        al_builtins::assumptions::inherited_in(target, r);
-        let assumed = Some(al_builtins::assumptions::Assumption::AppLogoJpegSizes);
-        return picture((w, h), "image/jpeg", assumed);
-    }
-    let jpeg_mime = if al_version::gate_on(target, al_version::Gate::ProbedValuesDifferFrom29) {
-        "image/jpeg"
-    } else {
-        "image/png"
-    };
-    match (
-        al_builtins::media::png_size(bytes),
-        al_builtins::media::jfif_logo_size(bytes),
-        row_assumed,
-    ) {
-        (Some(size), _, _) => picture(size, "image/png", None),
-        (None, Some(MEASURED_JPEG_SIZE), None) => picture(MEASURED_JPEG_SIZE, jpeg_mime, None),
-        (None, Some((width, height)), None) => Logo::Unknown(format!(
-            "app '{}', whose JPEG logo is {width} x {height}: only the measured 8 x 8 is pinned, and assumption \
-             app-logo-jpeg-sizes covers the logo files of open corpus PR 1594 only, on BC 27 and 29",
+    let Some(picture) = picture::read(bytes) else {
+        return Logo::Unknown(format!(
+            "app '{}', whose logo is not a PNG, JPEG, GIF or BMP picture as measured (the Media row of other bytes is not pinned)",
             a.name
-        )),
-        (None, Some(_), Some(other)) => Logo::Unknown(format!(
-            "app '{}', whose JPEG logo is served only on a row that rests on no assumption (this row rests on '{}')",
+        ));
+    };
+    if picture.mime == "image/png" {
+        return served(picture, None);
+    }
+    if let Some(other) = row_assumed {
+        return Logo::Unknown(format!(
+            "app '{}', whose logo is not a PNG: it is served only on a row that rests on no assumption (this row rests on '{}')",
             a.name,
             other.info().id
-        )),
-        (None, None, _) => Logo::Unknown(format!(
-            "app '{}', whose logo is neither a PNG nor a JPEG built as the measured one (the Media row of another picture is not pinned)",
-            a.name
-        )),
+        ));
     }
+    if picture::is_pinned_jpeg_logo(bytes) {
+        let mime = if al_version::gate_on(target, al_version::Gate::ProbedValuesDifferFrom29) {
+            "image/jpeg"
+        } else {
+            "image/png"
+        };
+        return served(picture::Picture { mime, ..picture }, None);
+    }
+    served(picture, Some(Assumption::AppLogoJpegSizes))
 }
 
 /// NAV App Extra: "Runtime Package ID" (1), "Tenant Visible" (2), "PerTenant Or Installed" (3). One row per listed app, both
@@ -415,94 +417,39 @@ pub(super) fn installed_application_rows(p: &Providers, t: &TableDef) -> Vec<Ent
 #[cfg(test)]
 mod tests {
     use super::*;
-    use al_builtins::assumptions::Assumption;
 
-    /// A JPEG logo on a row that rests on an assumption is not served, so neither the row's Logo nor a Media row has it; on a
-    /// row that rests on none the measured 8 x 8 one is served without an assumption, and one of another size is not served.
-    /// A file that is no picture is not served either way.
+    /// A JPEG that is not the pinned fixture logo is served with the type and size of its bytes by assumption
+    /// `app-logo-jpeg-sizes` on every major; a row that rests on an assumption keeps the refusal for it, and serves a PNG.
     #[test]
-    fn a_jpeg_logo_is_served_only_on_a_row_without_an_assumption() {
-        let app = |logo: Vec<u8>| al_ir::AppInfo {
-            name: "D".into(),
-            logo: Some(al_ir::AppLogo::File(logo)),
-            ..Default::default()
-        };
-        let bytes = jfif_8x8();
-        let global = Some(Assumption::DependencyPublishedAsGlobal);
-        assert!(matches!(
-            served_logo(&app(bytes.clone()), None, None),
-            Logo::Picture {
-                mime: "image/jpeg",
-                size: (8, 8),
-                assumed: None,
-                ..
-            }
-        ));
-        let mut wide = bytes.clone();
-        let sof = wide.windows(2).position(|w| w == [0xFF, 0xC0]).unwrap();
-        wide[sof + 8] = 16;
-        assert_eq!(al_builtins::media::jfif_logo_size(&wide), Some((16, 8)));
-        assert!(matches!(served_logo(&app(wide), None, None), Logo::Unknown(why) if why.contains("8 x 8")));
-        assert!(
-            matches!(served_logo(&app(bytes), global, None), Logo::Unknown(why) if why.contains("dependency-published-as-global"))
-        );
-        assert!(matches!(served_logo(&app(vec![1, 2, 3]), None, None), Logo::Unknown(_)));
-    }
-
-    /// Assumption `app-logo-jpeg-sizes` serves a JPEG with the probe's JFIF header in a measured size on BC 27 and 29 only, on
-    /// a row that rests on no other assumption, with Mime Type image/jpeg; one fact changed at a time keeps main's answer: BC
-    /// 28, another size, another JFIF header, a row that rests on an assumption.
-    #[test]
-    fn a_jpeg_logo_of_a_measured_size_is_served_by_its_assumption_only_as_measured() {
+    fn a_logo_is_read_from_its_bytes_and_a_row_with_an_assumption_serves_a_png_only() {
         let app = |logo: Vec<u8>| al_ir::AppInfo {
             name: "D".into(),
             logo: Some(al_ir::AppLogo::File(logo)),
             ..Default::default()
         };
         let target = |major| Some(al_version::Target::for_bc(al_version::BcVersion::new(major, 0)));
-        let sized = |w: u16, h: u16, header: [u8; 9]| {
-            let mut b = jfif_8x8();
-            b[11..20].copy_from_slice(&header);
-            let sof = b.windows(2).position(|w| w == [0xFF, 0xC0]).unwrap();
-            b[sof + 5..sof + 7].copy_from_slice(&h.to_be_bytes());
-            b[sof + 7..sof + 9].copy_from_slice(&w.to_be_bytes());
-            b
-        };
-        let measured_header = [1, 1, 0, 0, 1, 0, 1, 0, 0];
-        for major in [27, 29] {
-            for (w, h) in [(535, 534), (16, 8), (400, 300)] {
-                let logo = app(sized(w, h, measured_header));
-                assert!(matches!(
-                    served_logo(&logo, None, target(major).as_ref()),
-                    Logo::Picture { mime: "image/jpeg", size, assumed: Some(Assumption::AppLogoJpegSizes), .. }
-                        if size == (i32::from(w), i32::from(h))
-                ));
-            }
-        }
-        let g = app(sized(535, 534, measured_header));
-        assert!(matches!(served_logo(&g, None, target(28).as_ref()), Logo::Unknown(_)));
         let global = Some(Assumption::DependencyPublishedAsGlobal);
-        assert!(matches!(served_logo(&g, global, target(29).as_ref()), Logo::Unknown(_)));
-        let other_size = app(sized(300, 300, measured_header));
+        for major in [27, 28, 29] {
+            assert!(matches!(
+                served_logo(&app(jfif_8x8()), None, target(major).as_ref()),
+                Logo::Picture {
+                    mime: "image/jpeg",
+                    size: (8, 8),
+                    assumed: Some(Assumption::AppLogoJpegSizes),
+                    ..
+                }
+            ));
+        }
+        assert!(
+            matches!(served_logo(&app(jfif_8x8()), global, None), Logo::Unknown(why) if why.contains("dependency-published-as-global"))
+        );
+        let mut png = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, b'I', b'H', b'D', b'R'];
+        png.extend_from_slice(&[0, 0, 0, 2, 0, 0, 0, 3]);
         assert!(matches!(
-            served_logo(&other_size, None, target(29).as_ref()),
-            Logo::Unknown(_)
+            served_logo(&app(png), global, None),
+            Logo::Picture { mime: "image/png", size: (2, 3), assumed: None, .. }
         ));
-        let dpi96 = app(sized(535, 534, [1, 1, 1, 0, 0x60, 0, 0x60, 0, 0]));
-        assert!(matches!(
-            served_logo(&dpi96, None, target(29).as_ref()),
-            Logo::Unknown(_)
-        ));
-        // The pinned 8 x 8 logo with the probe's header stays pinned: image/png on 27, no assumption.
-        let e = app(sized(8, 8, measured_header));
-        assert!(matches!(
-            served_logo(&e, None, target(27).as_ref()),
-            Logo::Picture {
-                mime: "image/png",
-                assumed: None,
-                ..
-            }
-        ));
+        assert!(matches!(served_logo(&app(vec![1, 2, 3]), None, None), Logo::Unknown(_)));
     }
 
     /// A read of Media by one app's logo id writes that app's logo alone, not the logo of every app (issue 8608): of
