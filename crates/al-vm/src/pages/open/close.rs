@@ -462,13 +462,7 @@ impl Session {
         // Only an AL error of the page's own OnClosePage at TestPage.Close() is pinned (CcPageLeads.al:624-633, wrapped in
         // `page_close`). An error of a part's OnClosePage or of an OnClosePageEvent subscriber, and an OnClosePage error at a
         // close by an action or a handler, are refused.
-        let refuse_error = |r: Result<Option<Value>, Signal>, what: &str| -> Result<(), Signal> {
-            match r {
-                Err(Signal::Error(e)) if raw_errors => Err(Signal::Error(e)),
-                Err(Signal::Error(_)) => unsupported(format!("an error in {what} while the page closes (not pinned)")),
-                other => other.map(|_| ()),
-            }
-        };
+        let refuse_error = |r: Result<Option<Value>, Signal>, what: &str| close_code_result(r, what, raw_errors);
         for part in &open_parts {
             let r = self.page_trigger(part, "onclosepage", vec![]);
             refuse_error(r, "a part's OnClosePage")?;
@@ -776,5 +770,15 @@ impl Session {
         ["onqueryclosepageevent", "onclosepageevent"]
             .iter()
             .any(|e| self.engine().events.is_subscribed(object, e))
+    }
+}
+
+/// The result of close code that runs after OnQueryClosePage: an AL error is refused unless `raw_errors` hands it to the
+/// caller as raised.
+fn close_code_result(r: Result<Option<Value>, Signal>, what: &str, raw_errors: bool) -> Result<(), Signal> {
+    match r {
+        Err(Signal::Error(e)) if raw_errors => Err(Signal::Error(e)),
+        Err(Signal::Error(_)) => unsupported(format!("an error in {what} while the page closes (not pinned)")),
+        other => other.map(|_| ()),
     }
 }
