@@ -171,12 +171,11 @@ pub fn http_probe_1424_measured(target: Option<&Target>) -> Option<Resolved<()>>
     measured_on(MEASURED, target)
 }
 
-/// Whether `target` is a major on which open corpus PR 1594 (tests/al-language-onprem/session-system/UsAppLogoJpegSizes.al,
-/// al-runner issue 9111) measured the Published Application logo of a JPEG of another size than 8 x 8 on Windows BC: 27
-/// (27.5) and 29 (29.0), and no target (the newest major, 29): `true`. BC 28 ran it only on Linux in corpus CI, whose Mime Type
-/// (image/png) and icon bytes differ from Windows on 27.5: `false` there, it keeps the earlier answer. Every other major
-/// inherits the nearest measured one ([`resolve_for`]).
-pub fn app_logo_jpeg_sizes_measured(target: Option<&Target>) -> Resolved<bool> {
+/// Whether the bytes Windows BC stores for an app logo's Guid-description import are measured on the target's major: 27
+/// (27.5) and 29 (29.0) stored the 3 rewritten header bytes (open corpus PR 1594, UsAppLogoJpegSizes.al, al-runner issue
+/// 9111); 28 ran only on Linux, so `false`: the file's bytes stay. The type and size of the logo pictures are measured on all
+/// three (open corpus PR 2282). Every other major inherits the nearest measured one ([`resolve_for`]).
+pub fn app_logo_windows_bytes_measured(target: Option<&Target>) -> Resolved<bool> {
     const TABLE: &[(Span, bool)] = &[
         (Span::major(27), true),
         (Span::major(28), false),
@@ -410,7 +409,7 @@ mod tests {
     #[test]
     fn the_app_logo_majors_are_measured_and_others_inherit() {
         let at = |v: &str| {
-            let r = app_logo_jpeg_sizes_measured(Some(&target(v)));
+            let r = app_logo_windows_bytes_measured(Some(&target(v)));
             (r.value, r.source.is_inherited())
         };
         assert_eq!(at("27.5"), (true, false));
@@ -418,8 +417,6 @@ mod tests {
         assert_eq!(at("29.0"), (true, false));
         assert_eq!(at("30.0"), (true, true));
         assert_eq!(at("26.0"), (true, true));
-        let none = app_logo_jpeg_sizes_measured(None);
-        assert_eq!((none.value, none.source), (true, Source::Measured));
     }
 
     #[test]

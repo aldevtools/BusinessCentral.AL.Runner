@@ -238,9 +238,13 @@ pub trait Ctx: FormatCtx {
     fn http_probe_1424_measured(&self) -> bool {
         false
     }
-    /// `media::measured_jpeg_logo` for the run's target: which logo of open corpus PR 1594 `bytes` is, on a major it measured.
-    /// A context other than a session knows none.
-    fn measured_jpeg_logo(&self, _bytes: &[u8]) -> Option<crate::media::MeasuredJpegLogo> {
+    /// `picture::windows_bytes_measured` for the run's target; `false` in a context other than a session.
+    fn app_logo_windows_bytes_measured(&self) -> bool {
+        false
+    }
+    /// The bytes of the app logo whose Media row has `id`, noting what the read rests on; `None` when no app's served logo
+    /// has that id (and in a context other than a session).
+    fn app_logo_bytes(&self, _id: [u8; 16]) -> Option<Vec<u8>> {
         None
     }
     /// Record methods (`Record.Insert`, ...) need the store, triggers and

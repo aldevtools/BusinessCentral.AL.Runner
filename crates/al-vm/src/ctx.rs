@@ -170,9 +170,11 @@ impl al_builtins::native::Ctx for Session {
         let target = self.engine.target.as_ref();
         al_builtins::assumptions::measured_in(target, al_version::http_probe_1424_measured(target))
     }
-    fn measured_jpeg_logo(&self, bytes: &[u8]) -> Option<al_builtins::media::MeasuredJpegLogo> {
-        let target = self.engine.target.as_ref();
-        al_builtins::media::measured_jpeg_logo(bytes, target).map(|r| al_builtins::assumptions::inherited_in(target, r))
+    fn app_logo_windows_bytes_measured(&self) -> bool {
+        al_builtins::picture::windows_bytes_measured(self.engine.target.as_ref())
+    }
+    fn app_logo_bytes(&self, id: [u8; 16]) -> Option<Vec<u8>> {
+        crate::platform::app_logo_bytes(&self.engine, id)
     }
     fn raised_in_own_used_try(&self) -> bool {
         self.in_own_used_try()
