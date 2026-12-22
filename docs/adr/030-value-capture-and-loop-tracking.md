@@ -148,7 +148,8 @@ same list and the same count (`seq`) as the writes. Capability `recordTransactio
   rolls back (`Session::cap_close_to`).
 - **An isolated subscriber that commits and then raises.** The restore puts back the store as it was at the subscriber's last
   Commit (`al-vm isolated_commit.rs`, issue 10987, corpus PRs 2400 and 2405), so the committed row stays and is not in
-  `undone`.
+  `undone`. When a demo table was written while the subscriber ran, the restore goes back to the subscriber's start instead: the
+  committed rows are gone too, and `undone` does not list them (a known gap).
 - **The bound.** The ends have a bound of their own, equal to that of the writes (`MAX_RECORD_EVENTS`), so an end after
   the writes' bound is still kept (proposal (a), accepted by the maintainer on al-runner issue 10894). One rule serves both
   lists (`room` in `capture/events.rs`): past its bound an event is dropped, its list's flag is set

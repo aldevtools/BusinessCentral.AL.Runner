@@ -31,6 +31,13 @@ impl DemoWritten {
         self.notes
     }
 
+    /// The tables as `saved` holds them. The count of notes stays: a write that is undone happened all the same, and an isolated
+    /// subscriber around the undone one asks for it.
+    pub(crate) fn put_back(&mut self, saved: Self) {
+        self.now = saved.now;
+        self.committed = saved.committed;
+    }
+
     /// Whether a write of demo table `object` by the running test stands.
     pub(crate) fn contains(&self, object: u32) -> bool {
         self.now.contains(&object)

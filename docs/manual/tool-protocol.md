@@ -393,7 +393,9 @@ Each commit and each rollback that AL code reached in the test is an event in th
 - A background session (`StartSession`): its commit or rollback.
 
 An isolated event's subscriber that commits (`Commit()`) and then raises keeps the committed rows: the events show the
-`statement` commit, and an `isolatedSubscriber` rollback whose `undone` lists only the writes after that commit.
+`statement` commit, and an `isolatedSubscriber` rollback whose `undone` lists only the writes after that commit. One case differs:
+when a demo table was written while the subscriber ran, the store goes back to the subscriber's start. The committed rows are then gone
+too, and `undone` does not list them.
 
 The transaction ends have a bound of 50 000 of their own: an end after the bound of the writes is still in the list.
 Past it the line has `transactionEndsTruncated: true`, so a missing end is never read as "nothing was rolled back". A

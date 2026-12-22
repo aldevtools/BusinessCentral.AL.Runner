@@ -982,7 +982,9 @@ impl Session {
     /// `tx_log` and `settle_tx_changes` see what they saw before. It is the one transaction end outside that owner, the gap
     /// ADR-087 names as risk 2 ("an effect that does not reach the log"); moving it there belongs to ADR-087.
     pub(crate) fn undo_isolated_subscriber(&mut self, restored: crate::isolated_commit::Saved, phase: TxPhase) {
-        (self.store, self.demo_written) = restored;
+        let (store, demo_written) = restored;
+        self.store = store;
+        self.demo_written.put_back(demo_written);
         self.tx.phase = phase;
         self.cap_tx_end(crate::TxEndOp::Rollback, Some(crate::TxEndBy::IsolatedSubscriber));
     }
