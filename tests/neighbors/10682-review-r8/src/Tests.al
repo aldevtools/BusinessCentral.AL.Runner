@@ -232,3 +232,55 @@ codeunit 80657 "NB R8 Quiet Then Filter"
         Error('not refused');
     end;
 }
+
+// What a marked log does not refuse: a new open of the closed host, and calls that only read the open one (review round 10).
+
+codeunit 80658 "NB R8 Quiet Then Reopen"
+{
+    Subtype = Test;
+    TestIsolation = Codeunit;
+
+    var
+        Log: Codeunit "NB NRH Log";
+
+    [Test]
+    procedure ClosedThenQuietThenOpenEdit()
+    var
+        Row: Record "NB NRH Row";
+        H: TestPage "NB NRH Card Host Stored";
+        Other: TestPage "NB NRH Host OnOpen Stored";
+    begin
+        Log.InsertRows(Row);
+        Log.Clear();
+        H.OpenView();
+        H.Close();
+        Other.OpenView();
+        H.OpenEdit();
+        H.Close();
+    end;
+}
+
+codeunit 80659 "NB R8 Quiet Then Reads"
+{
+    Subtype = Test;
+    TestIsolation = Codeunit;
+
+    var
+        Log: Codeunit "NB NRH Log";
+
+    [Test]
+    procedure ServedThenQuietThenReads()
+    var
+        Row: Record "NB NRH Row";
+        H: TestPage "NB NRH Card Host Stored";
+        Other: TestPage "NB NRH Host OnOpen Stored";
+    begin
+        Log.InsertRows(Row);
+        Log.Clear();
+        H.OpenView();
+        Other.OpenView();
+        H.HostNo.AssertEquals('');
+        if H.Caption() = '' then;
+        if H.Lines.NoCtl.Value() = '' then;
+    end;
+}

@@ -8,3 +8,5 @@ NB R8 Between Then Filter::ServedThenOtherThenFilter	REFUSED an unlinked part re
 NB R8 Control::ServedFilterClose	ASSUMED no-row-host-unlinked-part-any-open,no-row-host-unlinked-part-calls,no-row-host-unlinked-part-close-kinds,no-row-host-unlinked-part-reads,unlinked-part-filter-lands-at-start (corpus PR 2231, merged as 27139c2, not pinned: NoRowHostClosePartKinds.al:2924)
 NB R8 Quiet Then First::ServedThenQuietThenFirst	REFUSED an unlinked part read on a host that shows no row after an earlier open of it that was not served is not measured
 NB R8 Quiet Then Filter::ServedThenQuietThenFilter	REFUSED an unlinked part read on a host that shows no row after an earlier open of it that was not served is not measured
+NB R8 Quiet Then Reads::ServedThenQuietThenReads	ASSUMED no-row-host-unlinked-part-any-open,no-row-host-unlinked-part-reads (the served open; reads and the end of the test stay as measured there)
+NB R8 Quiet Then Reopen::ClosedThenQuietThenOpenEdit	ASSUMED no-row-host-unlinked-part-any-open,no-row-host-unlinked-part-calls,no-row-host-unlinked-part-reads (the served open and its Close; the OpenEdit after it is main's)

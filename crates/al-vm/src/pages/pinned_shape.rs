@@ -271,7 +271,10 @@ impl Session {
         control: Option<&ControlTarget>,
     ) -> Result<(), Signal> {
         let (root, part) = Self::tree_root(st);
-        self.refuse_marked_since_open(&root)?;
+        // A marked log refuses the calls that can run part code; one that only reads cannot reach the log.
+        if call.is_some_and(|c| !Self::call_only_reads(c)) {
+            self.refuse_marked_since_open(&root)?;
+        }
         let Some(end) = root.borrow().pinned_end else {
             return Ok(());
         };
