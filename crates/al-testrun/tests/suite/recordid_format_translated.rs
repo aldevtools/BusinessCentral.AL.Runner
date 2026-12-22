@@ -400,9 +400,8 @@ fn format_1_in_unmeasured_shapes_stays_refused() {
     }
 }
 
-/// An own table of the translating app that the app also extends, without a unit for its caption in the app's file: format 1
-/// gives the source caption, clean, because no translated text exists. The same table with a unit reads the unit, flagged
-/// (corpus-pr2203:"TlCaptionExtendedTable"; its cells are in `translated_reads`).
+/// An own table of the translating app that the app also extends: format 1 gives the source caption, clean, as for a table
+/// without an extension, with or without a unit for the caption (the cells with a unit are in `translated_reads`).
 #[test]
 fn format_1_of_an_own_table_the_translating_app_also_extends_without_a_unit_gives_the_source_caption_clean() {
     let got = run();

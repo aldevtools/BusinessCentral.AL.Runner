@@ -47,10 +47,15 @@ impl Session {
         match self.table_caption_translation(
             t.object as usize,
             why,
-            reader.serves_own_app_extension(),
-            reader.serves_foreign_extension(),
+            reader.serves_extensions(),
+            reader.serves_extensions(),
         ) {
-            Ok(Some(text)) => Ok(text),
+            Ok(Some((text, assumption))) => {
+                if let Some(assumption) = assumption {
+                    al_builtins::assumptions::assume(assumption);
+                }
+                Ok(text)
+            }
             Ok(None) => Ok(self.source_caption(t)),
             Err(why) => Err(Signal::unsupported(why)),
         }
@@ -109,11 +114,8 @@ impl Session {
         let Some(o) = self.engine.tables.get(other).cloned().flatten() else {
             return unsupported("Get of a RecordId of a table that was not compiled");
         };
-        let other = self.caption_checked(&o, CaptionReader::OtherRecordIdError)?;
-        Err(record_id_of_other_table(
-            &other,
-            &self.caption_checked(t, CaptionReader::OtherRecordIdError)?,
-        ))
+        let other = self.caption_checked(&o, CaptionReader::Other)?;
+        Err(record_id_of_other_table(&other, &self.caption_checked(t, CaptionReader::Other)?))
     }
 
     pub(crate) fn caption_refused(&self, object: usize) -> Option<String> {

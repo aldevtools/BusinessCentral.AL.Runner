@@ -1262,30 +1262,6 @@ codeunit 50834 "ALR Own Caption Tests"
     end;
 
     [Test]
-    procedure OwnAppExtension_GetRecordIdOfPlain_German()
-    var
-        Own: Record "ALR Own Captioned";
-        Other: Record "ALR Plain Captioned";
-    begin
-        Other.Init();
-        Other."No." := 'X';
-        GlobalLanguage(1031);
-        Own.Get(Other.RecordId);
-    end;
-
-    [Test]
-    procedure PlainRecord_GetRecordIdOfOwnAppExtension_German()
-    var
-        Own: Record "ALR Plain Captioned";
-        Other: Record "ALR Own Captioned";
-    begin
-        Other.Init();
-        Other."No." := 'X';
-        GlobalLanguage(1031);
-        Own.Get(Other.RecordId);
-    end;
-
-    [Test]
     procedure OwnAppExtension_ThreeExtensions_TableCaption_German()
     var
         R: Record "ALR Three Own Captioned";
@@ -1516,6 +1492,30 @@ codeunit 50834 "ALR Own Caption Tests"
         GlobalLanguage(1031);
         Error('%1', Format(R.RecordId, 0, 1));
     end;
+
+    [Test]
+    procedure OwnAppExtension_GetRecordIdOfPlain_German()
+    var
+        Own: Record "ALR Own Captioned";
+        Other: Record "ALR Plain Captioned";
+    begin
+        Other.Init();
+        Other."No." := 'X';
+        GlobalLanguage(1031);
+        Own.Get(Other.RecordId);
+    end;
+
+    [Test]
+    procedure PlainRecord_GetRecordIdOfOwnAppExtension_German()
+    var
+        Own: Record "ALR Plain Captioned";
+        Other: Record "ALR Own Captioned";
+    begin
+        Other.Init();
+        Other."No." := 'X';
+        GlobalLanguage(1031);
+        Own.Get(Other.RecordId);
+    end;
 }
 "#;
 
@@ -1635,47 +1635,36 @@ fn an_own_app_extension_without_a_caption_takes_the_tables_caption_from_the_owni
     }
 }
 
-/// `Format(RecordId, 0, 1)` of an own-app extended table gives the translated caption and the key (measured on BC 27.6,
-/// probe `Table Caption Own Probe` T09/T10/T17/T18).
+/// `Format(RecordId, 0, 1)` of an own-app extended table names it by the source caption, clean, as for a table without an
+/// extension (measured on BC 28.5, W1, a de-DE file under GlobalLanguage 1031: probe `Table Caption Own Probe`; the
+/// translated text a German tenant gave is another session shape).
 #[test]
-fn an_own_app_extension_format_record_id_one_gives_the_translated_caption() {
+fn an_own_app_extension_format_record_id_one_gives_the_source_caption_clean() {
     let got = run_own_extension_caption(true);
     let (_, outcome, assumed) = find(&got, "OwnAppExtension_FormatRecordId1_German");
     assert!(
-        matches!(outcome, Outcome::Fail(m) if m == "Eigene Beschriftung: A"),
+        matches!(outcome, Outcome::Fail(m) if m == "Own Captioned: A"),
         "{outcome:?}"
     );
-    assert_eq!(
-        assumed,
-        &[al_testrun::assumptions::Assumption::XliffOwnAppExtensionCaption]
-    );
+    assert!(assumed.is_empty(), "{assumed:?}");
 }
 
-/// The `Get(RecordId)` error text names both tables by their translated captions, one own-app extended and one plain
-/// (measured on BC 27.6, probe `Table Caption Own Probe` T12/T13/T14).
+/// The `Get(RecordId)` error text stays refused for an own-app extended table: BC writes the whole sentence in the session's
+/// language (BC 28.5, W1, GlobalLanguage 1031, probe `Table Caption Own Probe`: `Ein RecordID-Wert aus der Tabelle 'DE One
+/// Ext' kann nicht mit einem Datensatz aus der Tabelle 'DE Plain' verwendet werden.`), and the runner has only the English one.
 #[test]
-fn an_own_app_extension_get_record_id_error_names_both_captions_translated() {
+fn an_own_app_extension_get_record_id_error_stays_refused() {
     let got = run_own_extension_caption(true);
-    for (test, message) in [
-        (
-            "OwnAppExtension_GetRecordIdOfPlain_German",
-            "A RecordID from table 'Schlicht Beschriftung' cannot be used with a record from table 'Eigene Beschriftung'.",
-        ),
-        (
-            "PlainRecord_GetRecordIdOfOwnAppExtension_German",
-            "A RecordID from table 'Eigene Beschriftung' cannot be used with a record from table 'Schlicht Beschriftung'.",
-        ),
+    for test in [
+        "OwnAppExtension_GetRecordIdOfPlain_German",
+        "PlainRecord_GetRecordIdOfOwnAppExtension_German",
     ] {
         let (_, outcome, assumed) = find(&got, test);
         assert!(
-            matches!(outcome, Outcome::Fail(m) if m == message),
+            matches!(outcome, Outcome::NotRun(why) if why.contains("the caption of")),
             "{test}: {outcome:?}"
         );
-        assert_eq!(
-            assumed,
-            &[al_testrun::assumptions::Assumption::XliffOwnAppExtensionCaption],
-            "{test}"
-        );
+        assert!(assumed.is_empty(), "{test}: {assumed:?}");
     }
 }
 
