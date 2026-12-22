@@ -201,6 +201,14 @@ pub struct DotNetState {
     pub(crate) al_datetime_args: u64,
     /// Set by `finish_call` just before a call, taken by the callee's frame (`mock_param.rs`, `Frame::direct_dotnet`).
     pub(crate) next_direct_params: mock_param::DirectParams,
+    /// How many assignments to a by-value `MockGraphQuery` parameter ran. Only two readings around one call are compared
+    /// (`mock_param.rs`, `mock_assigned_then_failed`).
+    pub(crate) mock_param_assigns: u64,
+    /// How many MockGraphQuery objects the session built. While it is 0 the watch of a mock parameter's global does nothing
+    /// (`interp.rs` `alias_access`): every such variable is empty, as on main, which builds none.
+    pub(crate) mocks_made: u64,
+    /// How many running event raises were handed a shared mock parameter (`mock_param.rs`, `refuse_shared`).
+    pub(crate) shared_in_event: u32,
     /// The last .NET result was a null `string` (ADR-024). Set by the reply of a host call and
     /// cleared at the start of every `DotNet` member, so a settle step that runs right after
     /// the member reads the declared type of the null it got.
@@ -242,6 +250,9 @@ impl DotNetState {
             result_ty,
             al_datetime_args,
             next_direct_params,
+            mock_param_assigns: _,
+            mocks_made: _,
+            shared_in_event: _,
             null_string,
             password_rng,
             host_calls,
@@ -291,6 +302,9 @@ impl DotNetState {
             result_ty: _,
             al_datetime_args: _,
             next_direct_params: _,
+            mock_param_assigns: _,
+            mocks_made: _,
+            shared_in_event: _,
             null_string: _,
             password_rng,
             host_calls,
@@ -546,8 +560,14 @@ impl Session {
         // `[RunOnClient]` bookkeeping, not a .NET call: it leaves the null-string flag of the value it passes on.
         match op {
             ir::DotNetOp::ClientNull => return Ok(run_on_client_null()),
-            ir::DotNetOp::ClientAssign => return self.run_on_client_assign(recv, &values),
-            ir::DotNetOp::MockParamAssign => return Ok(mock_param::mock_param_assign(recv, &values, &places, f)),
+            ir::DotNetOp::ClientAssign => {
+                mock_param::refuse_shared(&recv, &values, &places, self.dotnet.shared_in_event > 0, f)?;
+                return self.run_on_client_assign(recv, &values);
+            }
+            ir::DotNetOp::MockParamAssign => {
+                mock_param::refuse_shared(&recv, &values, &places, self.dotnet.shared_in_event > 0, f)?;
+                return Ok(self.dotnet.mock_param_assign(recv, &values, &places, f));
+            }
             ir::DotNetOp::ClientCall(why) => return unsupported(why.clone()),
             _ => {}
         }

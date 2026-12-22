@@ -1034,9 +1034,9 @@ impl Session {
         } else if facts.publisher {
             self.events.publisher_var_lens = self.var_lens_of(object, routine, args, f);
         }
-        // A scalar global of the caller passed by `var` is watched while the call runs (`alias_access`); to a procedure of
-        // the same instance the parameter aliases it. Not for an event publisher: there the subscribers alias the variable,
-        // which is pinned (above).
+        // A scalar global of the caller passed by `var`, or a global handed to a MockGraphQuery parameter, is watched while
+        // the call runs (`alias_access`); to a procedure of the same instance the parameter aliases it. Not for an event
+        // publisher: there the subscribers alias the variable, which is pinned (above).
         let watched = if facts.publisher {
             0
         } else {
@@ -1051,13 +1051,11 @@ impl Session {
         if self.call_stack.len() == self.test_frame_base() + 1 {
             self.note_test_locals(f);
         }
-        let bound = if facts.dotnet_refs {
-            let program = &self.engine.program;
-            crate::dotnet::mock_param::bound_mocks(program, &program.objects[object].routines[routine], &values)
-        } else {
-            Vec::new()
-        };
+        let mock_assigns = self.dotnet.mock_param_assigns;
+        let shared_event = facts.publisher && self.shared_to_event();
+        self.dotnet.shared_in_event += u32::from(shared_event);
         let result = self.call_with_facts(object, routine, inst, values, facts);
+        self.dotnet.shared_in_event -= u32::from(shared_event);
         if try_call {
             self.leave_used_try();
         }
@@ -1105,7 +1103,9 @@ impl Session {
                 return Err(crate::var_option::heard_publisher_error());
             }
             if let Some(finals) = self.error_finals.take() {
-                self.settle_mock_params(&bound, args, &finals, true, &mut kept, f)?;
+                if facts.dotnet_refs {
+                    self.mock_assigned_then_failed(mock_assigns);
+                }
                 self.write_backs((object, routine), args, finals.into_iter(), &kept, f)?;
             }
         }
@@ -1124,13 +1124,13 @@ impl Session {
         };
         let mut finals = finals;
         crate::var_option::heard_finals(&heard, &finals)?;
-        self.settle_mock_params(&bound, args, &finals, false, &mut kept, f)?;
         self.write_backs((object, routine), args, finals.drain(..), &kept, f)?;
         self.return_vec(finals);
         Ok(ret)
     }
 
-    /// Starts watching the scalar globals of the caller's instance that `args` pass by `var`; returns how many were added.
+    /// Starts watching the scalar globals of the caller's instance that `args` pass by `var`, and its globals handed to a
+    /// MockGraphQuery parameter by reference (assumed, `dotnet/mock_param.rs`); returns how many were added.
     /// To a procedure of the caller's own instance the parameter and the global are one variable
     /// (corpus:"LT QP Alias Host"/GlobalChangedByName, corpus:"LT QP Alias Host"/ParamChanged, corpus:"LT QP Alias Host"/BothChanged, corpus:"LT QP Alias Host"/IntegerOnly, corpus:"LT QP Alias Host"/TextOnly, corpus:"LT QP Alias Host"/P_ReadAfterQ, corpus:"LT QP Alias Host"/P_ChangeThenQ, corpus:"LT QP Alias Host"/P_Both, corpus:"LT QP Alias Host"/P_Int, corpus:"LT QP Alias Host"/P_Txt, corpus:"LT QP Alias Host"/Q_SetGlobals, corpus:"LT QP Alias Host"/Q_ReadGlobals, tests corpus:"LT QP Var Global Alias"): the callee's frame aliases the global (`Frame::aliases`),
     /// also when the argument is a parameter of the caller that aliases it. To another instance only the copy is made, and
@@ -1145,66 +1145,52 @@ impl Session {
         f: &Frame,
     ) -> usize {
         let mut added = 0;
-        let same = Rc::ptr_eq(callee, &f.instance);
+        let program = &self.engine.program;
+        let r = &program.objects[object].routines[routine];
+        let own = Rc::ptr_eq(callee, &f.instance);
         for (i, a) in args.iter().enumerate() {
             // Only an argument that names a variable can be watched; a value needs no look at the parameter.
-            if matches!(a, ir::Arg::Value(_)) {
+            if matches!(a, ir::Arg::Value(_)) || r.by_var.get(i) != Some(&true) {
                 continue;
             }
-            let by_var = self.engine.program.objects[object].routines[routine]
-                .by_var
-                .get(i)
-                .copied()
-                .unwrap_or(false);
+            // A by-reference MockGraphQuery parameter is watched by its type, so an empty variable counts too
+            // (`dotnet/mock_param.rs`); a by-name access of its global is assumed. One variable handed to two of them is
+            // not measured: reaching the global by its name is refused, as for another instance.
+            let mock = crate::dotnet::mock_param::is_mock_ref_param(program, r, i);
+            if !mock && !values.get(i).is_some_and(is_alias_scalar) {
+                continue;
+            }
+            let same = own && !(mock && crate::dotnet::mock_param::handed_twice(args, i));
+            let assumed = mock.then_some(al_builtins::assumptions::Assumption::MockGraphQueryByValueParameter);
             // A subscriber's parameter that is a global of the publisher's instance (`dispatch`), handed on by `var`: to a
             // procedure of the subscriber's own instance it stays that global, at any depth (events/binding-senders/
             // EventVarThroughSender.al:284-306, modes 2-5 and 7; :308-330). To another instance it is not measured: reaching the
             // global by its name while the call runs is refused.
-            if let ir::Arg::Ref(ir::Place::Local(slot)) = a {
-                if let Some((_, owner, g)) = f
-                    .aliases
-                    .iter()
+            let sender = match a {
+                ir::Arg::Ref(ir::Place::Local(slot)) => (f.aliases.iter())
                     .find(|(s, inst, _)| s == slot && !Rc::ptr_eq(inst, &f.instance))
-                {
-                    if by_var && values.get(i).is_some_and(is_alias_scalar) {
-                        self.var_alias_watch.push(crate::AliasWatch {
-                            instance: owner.clone(),
-                            global: *g,
-                            live: if same { Some(false) } else { None },
-                        });
-                        if same {
-                            self.events.next_aliases.push((i, owner.clone(), *g));
-                        }
-                        added += 1;
-                    }
-                    continue;
-                }
-            }
-            let g = match a {
-                ir::Arg::Ref(ir::Place::Global(g)) => *g,
-                ir::Arg::Ref(ir::Place::Local(slot)) => match own_alias_of_slot(f, *slot) {
-                    Some(g) => g,
+                    .map(|(_, owner, g)| (owner.clone(), *g, if same { Some(false) } else { None })),
+                _ => None,
+            };
+            let (instance, global, live) = match (sender, a) {
+                (Some(watch), _) => watch,
+                (None, ir::Arg::Ref(ir::Place::Global(g))) => (f.instance.clone(), *g, same.then_some(true)),
+                (None, ir::Arg::Ref(ir::Place::Local(slot))) => match own_alias_of_slot(f, *slot) {
+                    Some(g) => (f.instance.clone(), g, same.then_some(true)),
                     None => continue,
                 },
                 _ => continue,
             };
-            if by_var && values.get(i).is_some_and(is_alias_scalar) {
-                if same {
-                    self.var_alias_watch.push(crate::AliasWatch {
-                        instance: f.instance.clone(),
-                        global: g,
-                        live: Some(true),
-                    });
-                    self.events.next_aliases.push((i, f.instance.clone(), g));
-                } else {
-                    self.var_alias_watch.push(crate::AliasWatch {
-                        instance: f.instance.clone(),
-                        global: g,
-                        live: None,
-                    });
-                }
-                added += 1;
+            if same {
+                self.events.next_aliases.push((i, instance.clone(), global));
             }
+            self.var_alias_watch.push(crate::AliasWatch {
+                instance,
+                global,
+                live,
+                assumed,
+            });
+            added += 1;
         }
         added
     }
@@ -1274,6 +1260,13 @@ impl Session {
         for w in &self.var_alias_watch {
             if w.global != i || !Rc::ptr_eq(&w.instance, &f.instance) {
                 continue;
+            }
+            if let Some(id) = w.assumed {
+                // No mock exists: the variable and the parameter are empty, and main's answer is kept.
+                if self.dotnet.mocks_made == 0 {
+                    continue;
+                }
+                al_builtins::assumptions::assume(id);
             }
             match w.live {
                 Some(false) => {}

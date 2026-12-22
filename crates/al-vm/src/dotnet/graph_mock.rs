@@ -432,8 +432,9 @@ const M_SKUS: usize = 4;
 const M_M365: usize = 5;
 const M_ENV_GROUP: usize = 6;
 
-fn mock_new(_: &mut Session, _: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
+fn mock_new(session: &mut Session, _: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
     no_args(args, "MockGraphQuery constructor")?;
+    session.dotnet.mocks_made += 1;
     let list = || new_list(Vec::new(), 0);
     Ok(object(
         MOCK_GRAPH_QUERY,
@@ -447,6 +448,11 @@ fn mock_new(_: &mut Session, _: Option<&Rc<DotNetObject>>, args: Args) -> Result
             Value::Null,
         ],
     ))
+}
+
+/// Whether `v` is a mock.
+pub(super) fn is_mock(v: &Value) -> bool {
+    object_of(v, MOCK_GRAPH_QUERY).is_some()
 }
 
 /// The mock a `GraphQuery(mock)` wraps: the one object argument of its constructor.

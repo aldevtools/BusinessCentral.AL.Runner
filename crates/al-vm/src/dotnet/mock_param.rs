@@ -12,25 +12,42 @@
 //! an event raise, by an interface call or by any other argument is not, and neither is one that was handed on from it.
 //! A variable handed to two parameters of one call is not bound directly either.
 //!
-//! A by-reference mock parameter goes back to the caller only when it no longer holds the object it was bound with
-//! (`settle_mock_params`). The callee may change that variable by another way meanwhile (a global by its name, a second
-//! parameter), and the old value must not overwrite it (same PR, ByValue_GlobalAssigned_ParamFollows).
-//! When the parameter and that variable were both assigned during the call, their order is not kept: the call refuses.
+//! While the call runs, a by-reference mock parameter (`var` or not) and a global of the caller's own instance are one
+//! variable: `interp.rs` `watch_var_globals` aliases them as it does a scalar passed by `var` (same PR,
+//! ByValue_Global_ChangedDuringCall, ByValue_GlobalAssigned_ParamFollows). Reaching that global by its name marks the
+//! assumption (`AliasWatch::assumed`). The return writes the parameter back as for every other parameter.
+//!
+//! One variable handed to two mock parameters of one call is not measured (`Bound::Shared`): an assignment to either
+//! parameter is refused, at any number of calls by name or interface calls further down. While an event that was handed such
+//! a parameter runs, every assignment of or over a mock to a DotNet parameter is refused: the subscribers' frames do not
+//! know the binding. Where no mock is involved (nothing held, nothing assigned; no mock built in the session) main's
+//! answer is kept.
 //!
 //! When a corpus bump pins the assumption, the bindings go with it (`Frame::direct_dotnet`, `RoutineFacts::dotnet_refs`).
 //! Entry points: `Session::direct_dotnet_params` (the call), `DotNetState::take_direct_params` (the callee's frame),
-//! `mock_param_assign` (the assignment), `bound_mocks` and `Session::settle_mock_params` (the return).
+//! `mock_param_assign` and `refuse_shared` (the assignment), `Session::shared_to_event` (an event raise),
+//! `Session::mock_assigned_then_failed` (a failed call).
 
 use crate::{Frame, Session, Signal};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::dotnet_sigs::MOCK_GRAPH_QUERY;
 use al_builtins::value::{RtType, Value};
 use al_ir as ir;
-use std::rc::Rc;
 
-/// What `finish_call` leaves for the frame of the routine it calls: the routine (object, routine) and, per parameter, whether
-/// it is bound directly.
-pub(crate) type DirectParams = Option<((usize, usize), Vec<bool>)>;
+/// How a call bound a DotNet parameter passed by reference.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Bound {
+    /// By calls by name only, to a variable of the caller (the module header).
+    Direct,
+    /// A `MockGraphQuery` parameter whose variable the call, or a call before it, also handed to another parameter.
+    Shared,
+    /// Any other way.
+    Other,
+}
+
+/// What `finish_call` leaves for the frame of the routine it calls: the routine (object, routine) and its parameters'
+/// bindings.
+pub(crate) type DirectParams = Option<((usize, usize), Vec<Bound>)>;
 
 /// Whether a call hands `r` a DotNet variable by reference (`RoutineFacts::dotnet_refs`): only such a call works out the
 /// bindings.
@@ -38,118 +55,122 @@ pub(crate) fn has_dotnet_ref_param(r: &ir::Routine) -> bool {
     (r.locals.iter().zip(&r.by_var).take(r.params)).any(|(l, by_var)| *by_var && matches!(l.ty, RtType::DotNet(_)))
 }
 
-/// The value each by-reference `MockGraphQuery` parameter of `r` is bound with, by argument index.
-pub(crate) fn bound_mocks(program: &ir::Program, r: &ir::Routine, values: &[Value]) -> Vec<(usize, Value)> {
-    let is_mock = |ty: &RtType| match ty {
-        RtType::DotNet(i) => program.dotnet_types[*i as usize].type_name == MOCK_GRAPH_QUERY,
-        _ => false,
-    };
-    (r.locals.iter().zip(&r.by_var).zip(values).take(r.params).enumerate())
-        .filter(|(_, ((l, by_var), _))| **by_var && is_mock(&l.ty))
-        .map(|(i, (_, v))| (i, v.clone()))
-        .collect()
+/// Whether parameter `i` of `r` is a `MockGraphQuery` passed by reference (written with `var` or without).
+pub(crate) fn is_mock_ref_param(program: &ir::Program, r: &ir::Routine, i: usize) -> bool {
+    i < r.params
+        && r.by_var.get(i) == Some(&true)
+        && matches!(&r.locals[i].ty, RtType::DotNet(t) if program.dotnet_types[*t as usize].type_name == MOCK_GRAPH_QUERY)
 }
 
-const BOTH_ASSIGNED: &str = "a MockGraphQuery parameter and the variable it stands for were both assigned during the call: \
-                             the order of the two assignments is not kept";
-
-/// The same object, or nothing both times.
-fn still_holds(now: &Value, was: &Value) -> bool {
-    match (now, was) {
-        (Value::Null, Value::Null) => true,
-        (Value::DotNet(a), Value::DotNet(b)) => Rc::ptr_eq(a, b),
-        _ => false,
-    }
+/// Whether the call hands the variable of argument `i` to another parameter too.
+pub(crate) fn handed_twice(args: &[ir::Arg], i: usize) -> bool {
+    matches!(&args[i], ir::Arg::Ref(p) if args.iter().filter(|a| matches!(a, ir::Arg::Ref(q) if q == p)).count() > 1)
 }
+
+const SHARED: &str = "one variable handed to two parameters of a call, one of them a DotNet MockGraphQuery";
 
 impl Session {
-    /// Before a call's final values go back: a mock parameter that still holds what it was bound with is added to `kept`, so
-    /// the caller's variable stays as it is. The assumption is marked when that variable no longer holds the bound object,
-    /// and when an error (`failed`) leaves a parameter changed (corpus PR 2449, ByValue_AssignThenError_Kept).
-    ///
-    /// Unsupported: a changed parameter whose variable also took another value, by its name or through a second parameter.
-    pub(crate) fn settle_mock_params(
-        &mut self,
-        bound: &[(usize, Value)],
+    /// For a call of `callee` from frame `f`: how each parameter is bound. A call through an interface binds nothing
+    /// directly. An event's subscribers get no bindings (`dispatch.rs` calls them); `shared_to_event` covers them.
+    pub(crate) fn direct_dotnet_params(
+        &self,
+        callee: (usize, usize),
         args: &[ir::Arg],
-        finals: &[Value],
-        failed: bool,
-        kept: &mut Vec<usize>,
-        f: &mut Frame,
-    ) -> Result<(), Signal> {
-        for (i, was) in bound {
-            let Some(now) = finals.get(*i) else { continue };
-            if !still_holds(now, was) {
-                let by_name = matches!(args.get(*i), Some(ir::Arg::Ref(p))
-                    if !self.read(p, f).is_ok_and(|caller| still_holds(&caller, was) || still_holds(&caller, now)));
-                let by_parameter = bound.iter().any(|(j, was_j)| {
-                    args.get(*j) == args.get(*i)
-                        && finals
-                            .get(*j)
-                            .is_some_and(|other| !still_holds(other, was_j) && !still_holds(other, now))
-                });
-                if by_name || by_parameter {
-                    return Err(Signal::unsupported(BOTH_ASSIGNED.to_string()));
+        f: &Frame,
+    ) -> DirectParams {
+        let by_name = !self.next_interface_call;
+        let program = &self.engine.program;
+        let caller_params = program.objects[f.object].routines[f.routine].params;
+        let r = &program.objects[callee.0].routines[callee.1];
+        let of_caller = |slot: usize| f.direct_dotnet.get(slot).copied().unwrap_or(Bound::Other);
+        let bound: Vec<Bound> = (args.iter().enumerate())
+            .map(|(i, a)| match a {
+                ir::Arg::Ref(ir::Place::Local(slot)) if *slot < caller_params && of_caller(*slot) == Bound::Shared => {
+                    Bound::Shared
                 }
-                if failed {
-                    assume(Assumption::MockGraphQueryByValueParameter);
-                }
-                continue;
-            }
-            kept.push(*i);
-            if let Some(ir::Arg::Ref(p)) = args.get(*i)
-                && !self.read(p, f).is_ok_and(|caller| still_holds(&caller, was))
-            {
-                assume(Assumption::MockGraphQueryByValueParameter);
-            }
-        }
-        Ok(())
-    }
-
-    /// For a call by name of `callee` from frame `f`: per parameter, whether it is bound directly (see the module header).
-    /// `None` for a call through an interface. An event raise never comes here: `dispatch.rs` calls the subscribers.
-    pub(crate) fn direct_dotnet_params(&self, callee: (usize, usize), args: &[ir::Arg], f: &Frame) -> DirectParams {
-        if self.next_interface_call {
-            return None;
-        }
-        let caller_params = self.engine.program.objects[f.object].routines[f.routine].params;
-        let twice = |p: &ir::Place| args.iter().filter(|a| matches!(a, ir::Arg::Ref(q) if q == p)).count() > 1;
-        let direct = args
-            .iter()
-            .map(|a| match a {
-                ir::Arg::Ref(p) if twice(p) => false,
-                ir::Arg::Ref(ir::Place::Global(_)) => true,
-                ir::Arg::Ref(ir::Place::Local(slot)) if *slot < caller_params => {
-                    f.direct_dotnet.get(*slot) == Some(&true)
-                }
-                ir::Arg::Ref(ir::Place::Local(_)) => true,
-                _ => false,
+                ir::Arg::Ref(_) if handed_twice(args, i) => match is_mock_ref_param(program, r, i) {
+                    true => Bound::Shared,
+                    false => Bound::Other,
+                },
+                ir::Arg::Ref(ir::Place::Local(slot)) if by_name && *slot < caller_params => of_caller(*slot),
+                ir::Arg::Ref(ir::Place::Global(_) | ir::Place::Local(_)) if by_name => Bound::Direct,
+                _ => Bound::Other,
             })
             .collect();
-        Some((callee, direct))
+        Some((callee, bound))
+    }
+
+    /// Whether the bindings left for a call hold a shared mock parameter: for the raise of an event, whose subscribers'
+    /// frames do not know it (`DotNetState::shared_in_event` counts the running ones).
+    pub(crate) fn shared_to_event(&self) -> bool {
+        matches!(&self.dotnet.next_direct_params, Some((_, bound)) if bound.contains(&Bound::Shared))
+    }
+
+    /// After a call of a routine with a DotNet parameter by reference failed with an error: an assignment to a by-value mock
+    /// parameter that ran during it (`since`: `DotNetState::mock_param_assigns` before the call) and stays in the caller's
+    /// variable is assumed (corpus PR 2449, ByValue_AssignThenError_Kept).
+    pub(crate) fn mock_assigned_then_failed(&self, since: u64) {
+        if self.dotnet.mock_param_assigns != since {
+            assume(Assumption::MockGraphQueryByValueParameter);
+        }
     }
 }
 
 impl super::DotNetState {
     /// The bindings `direct_dotnet_params` left for the frame of `callee`; empty for any other frame (a subscriber, the
     /// routine of an interface call, a routine the platform calls).
-    pub(crate) fn take_direct_params(&mut self, callee: (usize, usize)) -> Vec<bool> {
+    pub(crate) fn take_direct_params(&mut self, callee: (usize, usize)) -> Vec<Bound> {
         match self.next_direct_params.take() {
-            Some((routine, direct)) if routine == callee => direct,
+            Some((routine, bound)) if routine == callee => bound,
             _ => Vec::new(),
         }
     }
+
+    /// `Target := recv` where `Target` is a by-value `MockGraphQuery` parameter: `places` names it, `args` holds its value.
+    /// The caller's variable takes `recv`. Pinned for a directly bound parameter that holds nothing and is given an object;
+    /// assumed otherwise.
+    pub(super) fn mock_param_assign(
+        &mut self,
+        recv: Value,
+        args: &[Value],
+        places: &[Option<ir::Place>],
+        f: &Frame,
+    ) -> Value {
+        self.mock_param_assigns += 1;
+        let direct = bound_of(places, f) == Some(Bound::Direct);
+        let pinned = direct && matches!(args.first(), Some(Value::Null)) && !matches!(recv, Value::Null);
+        if !pinned {
+            assume(Assumption::MockGraphQueryByValueParameter);
+        }
+        recv
+    }
 }
 
-/// `Target := recv` where `Target` is a by-value `MockGraphQuery` parameter: `places` names it, `args` holds its value. The
-/// caller's variable takes `recv`. Pinned for a directly bound parameter that holds nothing and is given an object;
-/// assumed otherwise.
-pub(super) fn mock_param_assign(recv: Value, args: &[Value], places: &[Option<ir::Place>], f: &Frame) -> Value {
-    let direct =
-        matches!(places.first(), Some(Some(ir::Place::Local(slot))) if f.direct_dotnet.get(*slot) == Some(&true));
-    let pinned = direct && matches!(args.first(), Some(Value::Null)) && !matches!(recv, Value::Null);
-    if !pinned {
-        assume(Assumption::MockGraphQueryByValueParameter);
+/// How the parameter that `places` names, the target of an assignment, is bound.
+fn bound_of(places: &[Option<ir::Place>], f: &Frame) -> Option<Bound> {
+    match places.first() {
+        Some(Some(ir::Place::Local(slot))) => f.direct_dotnet.get(*slot).copied(),
+        _ => None,
     }
-    recv
+}
+
+/// Unsupported: `Target := recv` where `Target` (`places`, its value in `args`) is a shared mock parameter, or any
+/// parameter given or holding a mock while an event that was handed a shared mock parameter runs (`in_event`). Which of the
+/// two parameters the caller's variable follows is not measured. Nothing assigned to nothing keeps main's answer.
+pub(super) fn refuse_shared(
+    recv: &Value,
+    args: &[Value],
+    places: &[Option<ir::Place>],
+    in_event: bool,
+    f: &Frame,
+) -> Result<(), Signal> {
+    let is_mock = |v: &Value| super::graph_mock::is_mock(v);
+    let shared = match bound_of(places, f) {
+        Some(Bound::Shared) => !matches!(recv, Value::Null) || !matches!(args.first(), Some(Value::Null) | None),
+        _ => in_event && (is_mock(recv) || args.first().is_some_and(is_mock)),
+    };
+    match shared {
+        true => Err(Signal::unsupported(format!("{SHARED}: an assignment to the parameter"))),
+        false => Ok(()),
+    }
 }

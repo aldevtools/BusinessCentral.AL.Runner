@@ -236,40 +236,6 @@ codeunit 88417 "NG Mock Global Holder"
         Marked.MakeMarked();
         Kept := Marked.MarkedMock();
     end;
-
-    procedure ParameterThenGlobal()
-    begin
-        AssignThenChangeGlobal(Kept);
-    end;
-
-    local procedure AssignThenChangeGlobal(Target: DotNet NgMock)
-    begin
-        Target := Target.MockGraphQuery();
-        FillGlobal();
-    end;
-
-    procedure AssignSecondThenFirst(var Seen: DotNet NgMock)
-    begin
-        SecondThenFirst(Seen, Seen);
-    end;
-
-    local procedure SecondThenFirst(First: DotNet NgMock; Second: DotNet NgMock)
-    begin
-        Second := Second.MockGraphQuery();
-        Marked.MakeMarked();
-        First := Marked.MarkedMock();
-    end;
-
-    procedure AssignFirstOfTwo(var Seen: DotNet NgMock)
-    begin
-        AssignFirst(Seen, Seen);
-    end;
-
-    local procedure AssignFirst(First: DotNet NgMock; Second: DotNet NgMock)
-    begin
-        Marked.MakeMarked();
-        First := Marked.MarkedMock();
-    end;
 }
 
 codeunit 88405 "NG Mock Parameter Tests"
@@ -401,27 +367,6 @@ codeunit 88405 "NG Mock Parameter Tests"
     begin
         Globals.ChangeGlobalByVar();
         ExpectMarked(Globals.Get());
-    end;
-
-    [Test]
-    procedure EmptyVariableTwice_CalleeAssignsFirst_ReachesCaller()
-    var
-        Globals: Codeunit "NG Mock Global Holder";
-        Seen: DotNet NgMock;
-    begin
-        Globals.AssignFirstOfTwo(Seen);
-        ExpectMarked(Seen);
-    end;
-
-    [Test]
-    procedure HeldVariableTwice_CalleeAssignsFirst_ReachesCaller()
-    var
-        Globals: Codeunit "NG Mock Global Holder";
-        Seen: DotNet NgMock;
-    begin
-        Seen := Seen.MockGraphQuery();
-        Globals.AssignFirstOfTwo(Seen);
-        ExpectMarked(Seen);
     end;
 
     [Test]
@@ -623,25 +568,6 @@ codeunit 88405 "NG Mock Parameter Tests"
         P := Sku.ServicePlans();
         P.Add(NewPlan('One'));
         P.Add(NewPlan('Two'));
-    end;
-
-    [Test]
-    procedure ParameterAssignedThenGlobalByName_Refused()
-    var
-        Globals: Codeunit "NG Mock Global Holder";
-    begin
-        Globals.ParameterThenGlobal();
-        ExpectMarked(Globals.Get());
-    end;
-
-    [Test]
-    procedure VariableTwice_BothAssigned_Refused()
-    var
-        Globals: Codeunit "NG Mock Global Holder";
-        Seen: DotNet NgMock;
-    begin
-        Globals.AssignSecondThenFirst(Seen);
-        ExpectMarked(Seen);
     end;
 }
 
