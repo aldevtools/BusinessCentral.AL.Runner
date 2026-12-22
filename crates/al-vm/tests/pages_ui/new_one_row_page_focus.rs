@@ -411,7 +411,7 @@ fn a_part_call_after_new_keeps_the_focus_on_the_old_row() {
 fn activate_after_new_keeps_the_focus_on_the_old_row() {
     assert_eq!(
         al_testkit::text(al_testkit::run_in(SRC, "C", "ActivateAfterNew")),
-        "0 1"
+        "0 0"
     );
 }
 
