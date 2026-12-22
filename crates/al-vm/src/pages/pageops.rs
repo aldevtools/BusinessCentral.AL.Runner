@@ -293,7 +293,9 @@ impl Session {
                 let st = st_of(st).clone();
                 Self::note_page_code_call(&st, method);
                 let step = self.begin_hand_on_step(&st, method.method(), None, args);
-                self.refuse_held_part_page_method(&st, method)?;
+                if let Some(v) = self.held_part_page_method(&st, method)? {
+                    return Ok(v);
+                }
                 self.pending_add_in_reread(&st, method.method())?;
                 self.factbox_line_call(method, &st, None, args)?;
                 if method.method() != PageMethod::New {
@@ -1423,7 +1425,7 @@ impl Session {
     }
 
     /// CurrPage.SaveRecord / Update(true): write the page's row now.
-    fn save_record_now(&mut self, st: &St, method: PageOp) -> Result<(), Signal> {
+    pub(super) fn save_record_now(&mut self, st: &St, method: PageOp) -> Result<(), Signal> {
         {
             // Page code changed Rec: SaveRecord writes it whether or not the client typed anything
             // (corpus:"Test Page Trigger Events", ModifyRecordEvent_PageDrivenSave_*).

@@ -1,0 +1,17 @@
+# key	entry
+NHE Tests 0::B_Card_OnClosePage_OpenView	ASSUMED held-host-closed-at-test-end (corpus PR 2432 and corpus PR 1983)
+NHE Tests 1::B_Card_OnClosePage_OpenEdit	ASSUMED held-host-closed-at-test-end (corpus PR 2432 and corpus PR 1983)
+NHE Tests 2::A_Card_OnClosePage_OpenNew	ASSUMED held-host-closed-at-test-end (corpus PR 2432 and corpus PR 1983)
+NHE Tests 3::B_Card_OnQueryClosePageOnly_OpenView	ASSUMED held-host-closed-at-test-end (corpus PR 2432 and corpus PR 1983)
+NHE Tests 4::B_Card_NoCloseTrigger_OpenView	ASSUMED held-host-closed-at-test-end (corpus PR 2432 and corpus PR 1983)
+NHE Tests 5::B_Document_OnClosePage_OpenView	ASSUMED held-host-closed-at-test-end (corpus PR 2432 and corpus PR 1983)
+NHE Tests 8::B_Card_QcVeto_OpenView	ASSUMED held-host-closed-at-test-end (corpus PR 2432 and corpus PR 1983)
+NHE Tests 9::B_Card_QcAndClosePage_OpenView	ASSUMED held-host-closed-at-test-end (corpus PR 2432 and corpus PR 1983)
+NHE U Tests U6::A_U6_Card_Veto_ClearWhileOpen	REFUSED Clear of a held page whose close is vetoed or raises an erro
+NHE U Tests U7::B_U7_Card_PartActivate	REFUSED Page.Activate on a part of a page the test client closed
+NHE Tests 6::B_Card_HiddenPart_OpenView	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
+NHE Tests 7::B_Card_ListPart_OpenView	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
+NHE U Tests U1::B_U1_Card_ExtPart	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
+NHE U Tests U2::B_U2_List_NoTriggers	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
+NHE U Tests U3::B_U3_Document_ExtQc	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
+NHE U Tests U4::B_U4_Document_Plain_OwnPart	ASSUMED held-host-closed-at-test-end (corpus PR 2432)

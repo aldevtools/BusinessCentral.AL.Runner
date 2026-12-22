@@ -244,6 +244,7 @@ const NEUTRAL_SYSTEM: &[&str] = &[
     "Clear",
     "ClearCollectedErrors",
     "ClearLastError",
+    "ClearPageVariable",
     "ClearWithEventsTimer",
     "ClosingDate",
     "CompressArray",

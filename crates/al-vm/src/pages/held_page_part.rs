@@ -1,27 +1,29 @@
 //! What the code of a page that ran and is closed reaches through `CurrPage.<part>.Page`: the page's own part instances,
 //! which its state keeps after the close (`PageState::closed_parts` for the shown parts, `hidden_parts` for the ones a
-//! Visible expression hid). What closed the page (`PageState::closed_by`, set where the close happens) decides whether the
-//! part answers or the call is refused:
+//! Visible expression hid). What closed the page (`PageState::closed_by`, `ClosedBy`, set where the close happens) decides
+//! whether the part answers or the call is refused:
 //! - a modal run closed by an action (OK, Cancel) or by the platform after its handler: corpus:"LT WD Part After RunModal",
 //!   corpus:"LT Y37 PC Tests", corpus:"LT NeverRan ReadRec";
 //! - the page's own `CurrPage.Close`: corpus:"LT Y37 PC Tests";
-//! - `TestPage.Close()` of a page the test opened: pages/parts/HeldSenderPartAccess.al (al-runner issue 6924).
+//! - `TestPage.Close()` of a page the test opened: pages/parts/HeldSenderPartAccess.al (al-runner issue 6924);
+//! - the close at the end of the test (`closes_like_test_close`, `ClosedBy::TestEnd`, assumption
+//!   `held-host-closed-at-test-end`, cells corpus-pr2432:"HR Held Host", "PGA HD Held Document Host" and "R2 H1" to "R2 H4").
 //!
-//! Every other close is refused: the close at the end of the test, a refused or failed `TestPage.Close()`, the built-in OK
-//! action on a TestPage the test opened, a modal page closed after its handler raised an error.
-//! Inside a part reached after `TestPage.Close()` only what the probe measured runs: the part's procedures, its globals, the
-//! fields of its Rec and `Rec.Count()`; a page method on the part, any other method of its Rec and its xRec refuse. A field
-//! write on its Rec runs and marks the assumption `held-page-part-after-testpage-close`, as does a reopen of the same TestPage
-//! variable while a SingleInstance codeunit holds the page (`fresh_page_for_held_reopen`).
+//! The rule the cells measure (the three majors of the corpus CI, identical): a page the test left open closes at the end of the
+//! test exactly as `TestPage.Close()` closes it, whatever holds it and whatever its type, mode, triggers, parts and row are
+//! (save, OnQueryClosePage, the extension's, OnQueryClosePageEvent, the parts' OnClosePage, the host's, the extension's,
+//! OnClosePageEvent). Every error there is swallowed: the test passes and nothing after the error runs. A veto runs the event
+//! and nothing after it. Whatever happened, the page counts as closed, and a part called later answers: a page method of it
+//! (Update, SetRecord, SaveRecord, Close) runs no trigger, no event and changes no row (`held_part_page_method`), and its
+//! Rec keeps the last record.
 //!
-//! What the code of a page that ran and is closed reaches through `CurrPage.<part>.Page`: its own
-//! part instances (`PageState::closed_parts`, `hidden_parts`), by what closed the page
-//! (`PageState::closed_by`, `ClosedBy`, set at the close sites): a modal run closed by an action,
-//! `CurrPage.Close`, and `TestPage.Close()` of a page the test opened (al-runner issue 6924,
-//! assumption `held-page-part-after-testpage-close`; inside such a part a page method and Rec methods
-//! other than Count refuse, `records::HELD_PART_REC`); every other close refuses. Also the reopen of
-//! a TestPage variable whose page another value holds (`fresh_page_for_held_reopen`). Entry points:
-//! `closed_page_part` (by `part_page`), `mark_closed_as`, `mark_closed_by_test` (by `page_close`).
+//! Every other close is refused: a refused or failed `TestPage.Close()`, the
+//! built-in OK action on a TestPage the test opened, a modal page closed after its handler raised an error. Inside a
+//! part reached after a held close only what the cells measured runs: the part's procedures, its globals, the fields of its Rec
+//! and `Rec.Count()`; any other page method on the part, any other method of its Rec and its xRec refuse. A field write on its
+//! Rec runs and marks the assumption `held-page-part-after-testpage-close`, as does a reopen of the same TestPage variable
+//! while a SingleInstance codeunit holds the page (`fresh_page_for_held_reopen`). Entry points: `closed_page_part` (by
+//! `part_page`), `mark_closed_as`, `mark_closed_by_test` (by `page_close`), `mark_closed_at_test_end`.
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -57,6 +59,84 @@ impl Session {
         self.mark_closed_as(st, by);
     }
 
+    /// The one owner of "the test client closes this page as `TestPage.Close()` does" outside a `TestPage.Close()` call: at
+    /// the end of the test (`test_end.rs`) and at a `Clear` while another variable holds the page (`clear_test_page.rs`).
+    /// The page is one the cells hold (`held_by_test_client`) on which no SetValue raised. After a SetValue that raised
+    /// nothing runs (corpus:"LT SC Tests"/Y7345_Write3_EditInvalid_NoQuery; corpus-pr2432:"R2 H2 Clear" `raise`): main's
+    /// answer stays at the end of the test, and a `Clear` runs nothing (`cleared_test_page`).
+    pub(super) fn closes_like_test_close(&self, st: &St) -> bool {
+        self.held_by_test_client(st) && !st.borrow().set_value_raised
+    }
+
+    /// The pages the cells of the close at the end of the test and at a `Clear` hold, each fact by equality: a top-level
+    /// Card, Document or List with a source table that the test opened, not run modally, in a run that is not under
+    /// Disabled isolation, and no close of which failed (`CloseOutcome::failed`: a `Clear` of such a page keeps the answer
+    /// of the earlier rules, not measured) (corpus-pr2432:"R2 H3 Errors", "R2 H4 Documents": the three types alike, with both, one or no
+    /// close trigger, an own part or none, OpenView, OpenEdit and OpenNew; "R2 H1 Ops After Close": a temporary source,
+    /// extension triggers), and no part `close_with` refuses to close (`part_close_refused`).
+    pub(super) fn held_by_test_client(&self, st: &St) -> bool {
+        let s = st.borrow();
+        s.host.is_none()
+            && s.opened_by_test
+            && !s.modal
+            && !s.close.failed()
+            && !self.hub_disabled
+            && self.has_source(st)
+            && !self.part_close_refused(st)
+            && matches!(
+                self.engine.object_facts[s.object as usize].page_type_lower(),
+                "card" | "document" | "list"
+            )
+    }
+
+    /// The page `st`, a TestPage left open at the end of the test, is closed (or refused its close). A page the rule above
+    /// closed (`like`) is `ClosedBy::TestEnd` whatever its close did, a veto and an error included: BC lets the page's code
+    /// reach its part afterwards. Any other page is `ClosedBy::Other` once it is closed, as before.
+    pub(super) fn mark_closed_at_test_end(&mut self, st: &St, like: bool) {
+        if like {
+            // The mark alone is no assumed behavior: what it lets a part answer marks the assumption where it is asked
+            // (`closed_page_part`, `held_part_page_method`).
+            self.mark_closed_as(st, ClosedBy::TestEnd);
+        } else if !st.borrow().open {
+            self.mark_closed_as(st, ClosedBy::Other);
+        }
+    }
+
+    /// `Clear` of the TestPage variable of a page another variable still holds, or of a Page variable of a page with no
+    /// unsaved change: `TestPage.Close()` at the `Clear` (corpus-pr2432:"R2 H2 Clear" `ClearTP_view`, `_val`, `_key`,
+    /// `ClearPg_view`; "HR Held Host" S2 `var_open`, `var_close`). A veto or an error there is not measured and refuses, as
+    /// main refuses the `Clear` of an open page with a close trigger.
+    pub(super) fn close_held_host_in_clear(&mut self, st: &St) -> Result<(), Signal> {
+        assume(Assumption::HeldHostClosedAtTestEnd);
+        // `close_with` leaves a page open that OnQueryClosePage vetoed or that raised an error.
+        self.pages.test_close = true; // `close_with` takes the flag itself
+        let closed = self.close_with(st, "OK", false, false);
+        if let Err(e @ Signal::Unsupported(_)) = closed {
+            return Err(e);
+        }
+        let refused = {
+            let s = st.borrow();
+            s.open || s.close.vetoed() || s.close.error()
+        };
+        if refused || closed.is_err() {
+            return unsupported("Clear of a held page whose close is vetoed or raises an error (not measured)");
+        }
+        self.mark_closed_as(st, ClosedBy::TestEnd);
+        Ok(())
+    }
+
+    /// OnQueryClosePage answered false at the close at the end of the test: its OnQueryClosePageEvent subscribers still run,
+    /// and nothing after them (corpus-pr2432:"HR Held Host" S3 `a.end` = `c.qc(OK);qc=false;sub.qclose(allow=Yes);`: the event
+    /// sees AllowClose Yes). A `TestPage.Close()` that is vetoed keeps main's answer (no event): not measured.
+    pub(super) fn query_close_event_after_test_end_veto(&mut self, st: &St) -> Result<(), Signal> {
+        let object = st.borrow().object as usize;
+        if st.borrow().close.is_at_test_end() && self.engine().events.is_subscribed(object, "onqueryclosepageevent") {
+            assume(Assumption::HeldHostClosedAtTestEnd);
+            self.page_event(st, "onqueryclosepageevent", Some(true), None)?;
+        }
+        Ok(())
+    }
+
     /// The part page of control `control` of `st`, a page that is not open, as the page's own code reaches it.
     pub(super) fn closed_page_part(&mut self, st: &St, control: usize) -> Result<St, Signal> {
         let (ran, modal_run, by) = {
@@ -78,9 +158,15 @@ impl Session {
             // TestPage of the same page opens; a part a Visible expression hid answers the same (pages/parts/
             // corpus:"LT HS Tests"/HS01_HeldSender_WhileOpenAndAfterClose HS01 `closed.touch` 2, `closed.read`, `closed.mark`; corpus:"LT HS Tests"/HS02_HeldSender_NextTest_BeforeAnyOpen HS02; corpus:"LT HS Tests"/HS03_HeldFirstInstance_SecondOpen_FactboxEventReaches
             // HS03; corpus:"LT HS Shape Hidden Try"/HS08_ShapeHiddenTry_OpenEditThenClose HS08 and corpus:"LT HS Shape Visible Try"/HS12_ShapeVisibleTry_OpenEditThenClose HS12, hidden and shown part).
-            Some(ClosedBy::TestClose) => {
+            // The same after the close at the end of the test (`ClosedBy::TestEnd`): corpus-pr1983:"PGA HA Held Across Tests"/F06
+            // `f2.refresh(H1,n=2);ret=2`, F10; corpus-pr2432:"PGA HD Held Document Host" P01d `ret=2`, P05d, P07d, P08d; a hidden
+            // part, a ListPart, a List host, a temporary source and extension triggers in corpus-pr2432:"R2 H1 Ops After Close" `end`.
+            Some(by @ (ClosedBy::TestClose | ClosedBy::TestEnd)) => {
                 let found = shown.or_else(hidden);
                 if let Some(c) = &found {
+                    if by == ClosedBy::TestEnd {
+                        assume(Assumption::HeldHostClosedAtTestEnd);
+                    }
                     self.mark_held_part_rec(c);
                 }
                 found
@@ -131,23 +217,32 @@ impl Session {
         }
     }
 
-    /// Refuses a page method (CurrPage.Update, SetRecord, SaveRecord, Close, ...) on a part reached through a page the test
-    /// client closed: HeldSenderPartAccess.al calls only procedures of the part.
-    pub(super) fn refuse_held_part_page_method(&self, st: &St, method: PageOp) -> Result<(), Signal> {
+    /// A page method of a part (CurrPage.Update, SetRecord, SaveRecord, Close) whose host a TestPage.Close() or the end of the
+    /// test closed answers and does nothing: no trigger, no event, no row changes (S1 `Upd0`, `Upd1`, `SetRec`, `Save`, `Close`
+    /// with the host left open or closed by `TestPage.Close()`). `None`: not such a call. Another method is refused: the cells
+    /// call only these.
+    pub(super) fn held_part_page_method(&self, st: &St, method: PageOp) -> Result<Option<Value>, Signal> {
         let held = {
             let s = st.borrow();
             !s.open
-                && s.host
-                    .as_ref()
-                    .and_then(|(h, _)| h.upgrade())
-                    .is_some_and(|h| !h.borrow().open && h.borrow().closed_by == Some(ClosedBy::TestClose))
+                && s.host.as_ref().and_then(|(h, _)| h.upgrade()).is_some_and(|h| {
+                    let h = h.borrow();
+                    !h.open && matches!(h.closed_by, Some(ClosedBy::TestClose | ClosedBy::TestEnd))
+                })
         };
-        if held {
-            return unsupported(format!(
-                "{method} on a part of a page the test client closed (only the part's procedures are measured there)"
-            ));
+        if !held {
+            return Ok(None);
         }
-        Ok(())
+        if matches!(
+            method.method(),
+            PageMethod::Update | PageMethod::SetRecord | PageMethod::SaveRecord | PageMethod::Close
+        ) {
+            assume(Assumption::HeldHostClosedAtTestEnd);
+            return Ok(Some(Value::Null));
+        }
+        unsupported(format!(
+            "{method} on a part of a page the test client closed (only the part's procedures and Update, SetRecord, SaveRecord and Close are measured there)"
+        ))
     }
 
     /// TestPage.OpenEdit, OpenView or OpenNew on a variable whose page a Page variable of a SingleInstance codeunit still

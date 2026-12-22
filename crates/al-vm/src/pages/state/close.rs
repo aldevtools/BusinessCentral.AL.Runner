@@ -30,17 +30,45 @@ pub struct CloseOutcome {
     test_vetoed_in_handler: bool,
     /// A `TestPage.Close()` in the modal page's handler closed the page (no veto).
     test_closed_in_handler: bool,
+    /// The last close raised an error out of `TestPage.Close()` or the close at the end of the test.
+    raised: bool,
+    /// The close runs at the end of the test (`Session::close_test_pages_at_test_end`), not as `TestPage.Close()`.
+    at_test_end: bool,
 }
 
 impl CloseOutcome {
     /// A close starts: an earlier veto no longer counts; an earlier error stays until the query is asked again.
     pub fn close_started(&mut self) {
         self.vetoed = false;
+        self.raised = false;
     }
 
     /// A `TestPage.Close()` starts: an earlier error of OnQueryClosePage no longer counts.
     pub fn test_close_started(&mut self) {
         self.error = false;
+    }
+
+    /// The close raised an error to its caller, whatever source raised it.
+    pub fn close_raised(&mut self) {
+        self.raised = true;
+    }
+
+    /// A close of this page failed, on the save of its row or with an error that reached its caller: the client is done
+    /// with the page. It does not close again at the end of the test and no subscriber or trigger runs, also while the
+    /// runner still holds it open (corpus-pr2432:"R2 H5 Parts" `Card_tpclose_value_p_mod`, `Doc_tpclose_p_sub_qclose`:
+    /// nothing after the raised `TestPage.Close()`).
+    pub fn failed(&self) -> bool {
+        self.raised || self.save_failed
+    }
+
+    /// The close at the end of the test starts (`true`) or ends (`false`).
+    pub fn at_test_end(&mut self, on: bool) {
+        self.at_test_end = on;
+    }
+
+    /// The close that runs now is the one at the end of the test.
+    pub fn is_at_test_end(&self) -> bool {
+        self.at_test_end
     }
 
     /// OnQueryClosePage raised an error, shown as a message (or a Confirm no handler took): the close is refused. Only `error`
@@ -186,6 +214,18 @@ mod tests {
         assert!(c.save_failed() && !c.refused_or_handled());
         c.save_failure_cleared();
         assert!(!c.save_failed());
+    }
+
+    #[test]
+    fn a_raised_close_is_failed_until_the_next_close_starts() {
+        let mut c = CloseOutcome::default();
+        c.close_raised();
+        assert!(c.failed() && !c.save_failed() && !c.refused_or_handled());
+        c.close_started();
+        assert!(!c.failed());
+        c.save_failed_at_close();
+        c.close_started();
+        assert!(c.failed());
     }
 
     #[test]

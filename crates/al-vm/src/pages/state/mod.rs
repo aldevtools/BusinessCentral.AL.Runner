@@ -370,8 +370,11 @@ pub enum ClosedBy {
     Action,
     /// The platform, after a page handler returned and left the page open.
     Platform,
-    /// Any other close: a refused or failed `TestPage.Close()`, the close at the end of the test, a modal page closed after
-    /// its handler raised an error, an error while the page opened, a failed save.
+    /// The close at the end of the test of a page the test opened and left open (`Session::closes_like_test_close`),
+    /// whatever the close did: a veto and an error included (`Session::mark_closed_at_test_end`).
+    TestEnd,
+    /// Any other close: a refused or failed `TestPage.Close()`, the close at the end of the test of any other page, a modal
+    /// page closed after its handler raised an error, an error while the page opened, a failed save.
     Other,
 }
 
@@ -706,6 +709,9 @@ pub struct PageState {
     /// (corpus:"IPF Tests"): `refused` keeps the line, `pending`
     /// is the line left behind by Previous()/First(), whose insert fails again at Close().
     pub refused: bool,
+    /// A SetValue on the page, or on a part of it, raised since the page opened: neither the end of the test nor a `Clear`
+    /// closes such a page (`Session::closes_like_test_close`, `Session::cleared_test_page`).
+    pub set_value_raised: bool,
     /// How the last close ended (`close.rs`).
     pub close: CloseOutcome,
     /// How the current modal run started (`stages.rs`).
@@ -1331,6 +1337,14 @@ impl std::fmt::Debug for PageState {
 }
 
 impl PageState {
+    /// A page that opens has no failure: no refused entry, no refused line, no SetValue that raised.
+    pub fn reset_failures(&mut self) {
+        self.errors = Vec::new();
+        self.trigger_errors = Vec::new();
+        self.refused = false;
+        self.set_value_raised = false;
+    }
+
     /// What the page shows over its view: `Off` whenever the cursor stands on a row or the new-row line, so no reader sees a
     /// blank record behind a row (`blank_record.rs` table of states).
     pub fn no_row(&self) -> NoRow {

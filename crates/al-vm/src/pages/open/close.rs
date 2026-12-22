@@ -1,4 +1,5 @@
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::record_op::RecordOp;
 
 impl Session {
@@ -52,6 +53,9 @@ impl Session {
         let page_run = self.page_run_close(st, action, false, true)?;
         let format_procedures = self.format_procedures_close_saves(st)?;
         let (r, origin) = self.traced(st, |s| s.close_with(st, action, false, false));
+        if matches!(r, Err(Signal::Error(_))) {
+            st.borrow_mut().close.close_raised();
+        }
         if let Some(r) = self.after_failed_close_save(st, &r) {
             return r;
         }
@@ -345,24 +349,8 @@ impl Session {
         // as with no shown part (corpus:"TP HX Hidden Ext Part"/Hidden_OpenEdit_HostActions#'closed' Hidden_OpenEdit_HostActions `closed`
         // `[fb-query fb-close]`, its shown part Lines has none). Their order among shown parts that do run close code is not
         // pinned: refused.
-        let open_parts = {
-            let s = st.borrow();
-            let mut all: Vec<(usize, St, bool)> = s
-                .parts
-                .iter()
-                .map(|(i, c)| (*i, c.clone(), false))
-                .chain(s.hidden_parts.iter().map(|(i, c)| (*i, c.clone(), true)))
-                .filter(|(_, c, _)| c.borrow().open)
-                .collect();
-            all.sort_by_key(|(i, _, _)| *i);
-            all
-        };
-        let observes = |hidden: bool| {
-            open_parts
-                .iter()
-                .any(|(_, c, h)| *h == hidden && self.runs_close_code(c))
-        };
-        if observes(true) && observes(false) {
+        let open_parts = open_parts_of(st);
+        if self.shown_and_hidden_parts_run_close_code(&open_parts) {
             return unsupported(
                 "closing a host with a shown part and a part hidden by a Visible expression that both have close triggers (order not pinned)",
             );
@@ -378,6 +366,11 @@ impl Session {
                 return unsupported("closing a host whose part page has parts of its own (close order not pinned)");
             }
             let answer = match self.query_close_answer(part, vec![Value::Option(none_ordinal, members.clone())]) {
+                // At the close at the end of the test the close stops there (corpus-pr2432:"R2 H5 Parts").
+                Err(e @ Signal::Error(_)) if st.borrow().close.is_at_test_end() => {
+                    assume(Assumption::HeldHostClosedAtTestEnd);
+                    return Err(e);
+                }
                 Err(Signal::Error(_)) => {
                     return unsupported("an error in a part's OnQueryClosePage (not pinned)");
                 }
@@ -391,7 +384,19 @@ impl Session {
                 st.borrow_mut().close.vetoed_by_part();
                 return Ok(Value::Null);
             }
-            if answer == Some(false) || !self.page_event(part, "onqueryclosepageevent", Some(true), None)? {
+            // A veto at the close at the end of the test: the part's event still runs, and nothing after it
+            // (corpus-pr2432:"R2 H5 Parts").
+            if answer == Some(false) && st.borrow().close.is_at_test_end() {
+                assume(Assumption::HeldHostClosedAtTestEnd);
+                self.page_event(part, "onqueryclosepageevent", Some(true), None)?;
+                return Ok(Value::Null);
+            }
+            let event = answer != Some(false) && self.page_event(part, "onqueryclosepageevent", Some(true), None)?;
+            if !event && answer != Some(false) && st.borrow().close.is_at_test_end() {
+                assume(Assumption::HeldHostClosedAtTestEnd);
+                return Ok(Value::Null);
+            }
+            if !event {
                 return unsupported("a part's OnQueryClosePage that refuses the close (not pinned)");
             }
         }
@@ -444,6 +449,7 @@ impl Session {
         if veto == Some(false) {
             self.refuse_veto_after_previous_on_top_row(st)?;
             self.refuse_relation_close_veto(st)?;
+            self.query_close_event_after_test_end_veto(st)?;
             return Ok(Value::Null);
         }
         if !self.page_event(st, "onqueryclosepageevent", Some(true), None)? {
@@ -452,16 +458,30 @@ impl Session {
         // Only an AL error of the page's own OnClosePage at TestPage.Close() is pinned (CcPageLeads.al:624-633, wrapped in
         // `page_close`). An error of a part's OnClosePage or of an OnClosePageEvent subscriber, and an OnClosePage error at a
         // close by an action or a handler, are refused.
+        // At the close at the end of the test the error stays an error: `test_end.rs` swallows it (corpus-pr2432:"R2 H3 Errors").
+        let at_test_end = st.borrow().close.is_at_test_end();
         let refuse_error = |r: Result<Option<Value>, Signal>, what: &str| -> Result<(), Signal> {
             match r {
-                Err(Signal::Error(_)) => unsupported(format!("an error in {what} while the page closes (not pinned)")),
+                Err(Signal::Error(_)) if !at_test_end => {
+                    unsupported(format!("an error in {what} while the page closes (not pinned)"))
+                }
                 other => other.map(|_| ()),
             }
         };
+        // At the close at the end of the test an error of a part's OnClosePage skips that part's event only, and the close
+        // goes on after either error (corpus-pr2432:"R2 H5 Parts").
         for part in &open_parts {
             let r = self.page_trigger(part, "onclosepage", vec![]);
+            if at_test_end && matches!(r, Err(Signal::Error(_))) {
+                assume(Assumption::HeldHostClosedAtTestEnd);
+                continue;
+            }
             refuse_error(r, "a part's OnClosePage")?;
             let r = self.page_event(part, "onclosepageevent", None, None).map(|_| None);
+            if at_test_end && matches!(r, Err(Signal::Error(_))) {
+                assume(Assumption::HeldHostClosedAtTestEnd);
+                continue;
+            }
             refuse_error(r, "an OnClosePageEvent subscriber of a part")?;
         }
         let r = self.page_trigger(st, "onclosepage", vec![]);
@@ -698,6 +718,23 @@ impl Session {
         }
     }
 
+    /// `close_with` refuses to close the parts of `st`: a part page with parts of its own, or shown and hidden parts that
+    /// both run close code.
+    pub(in crate::pages) fn part_close_refused(&self, st: &St) -> bool {
+        let open_parts = open_parts_of(st);
+        open_parts.iter().any(|(_, c, _)| !c.borrow().parts.is_empty())
+            || self.shown_and_hidden_parts_run_close_code(&open_parts)
+    }
+
+    fn shown_and_hidden_parts_run_close_code(&self, open_parts: &[(usize, St, bool)]) -> bool {
+        let observes = |hidden: bool| {
+            open_parts
+                .iter()
+                .any(|(_, c, h)| *h == hidden && self.runs_close_code(c))
+        };
+        observes(true) && observes(false)
+    }
+
     /// Whether closing part page `st` runs AL code: its or a page extension's OnQueryClosePage or OnClosePage, or a subscriber
     /// of their events.
     pub(in crate::pages) fn runs_close_code(&self, st: &St) -> bool {
@@ -707,6 +744,20 @@ impl Session {
             || self.close_events_subscribed(st)
     }
 
+    /// Whether anything can see the close of page `st`: on it or an open part, an unsaved value or new line, a close trigger
+    /// or close-event subscriber, or SaveValues.
+    pub(in crate::pages) fn close_observable(&self, st: &St) -> bool {
+        std::iter::once(st.clone())
+            .chain(open_parts_of(st).into_iter().map(|(_, part, _)| part))
+            .any(|p| {
+                let unsaved = {
+                    let s = p.borrow();
+                    s.dirty || s.pending.is_some()
+                };
+                unsaved || self.runs_close_code(&p) || self.save_values(&p)
+            })
+    }
+
     /// A subscriber listens to the OnQueryClosePageEvent or OnClosePageEvent of page `st`.
     pub(in crate::pages) fn close_events_subscribed(&self, st: &St) -> bool {
         let object = st.borrow().object as usize;
@@ -714,4 +765,18 @@ impl Session {
             .iter()
             .any(|e| self.engine().events.is_subscribed(object, e))
     }
+}
+
+/// The open parts of `st` in control order, each with whether a Visible expression hid it.
+fn open_parts_of(st: &St) -> Vec<(usize, St, bool)> {
+    let s = st.borrow();
+    let mut all: Vec<(usize, St, bool)> = s
+        .parts
+        .iter()
+        .map(|(i, c)| (*i, c.clone(), false))
+        .chain(s.hidden_parts.iter().map(|(i, c)| (*i, c.clone(), true)))
+        .filter(|(_, c, _)| c.borrow().open)
+        .collect();
+    all.sort_by_key(|(i, _, _)| *i);
+    all
 }

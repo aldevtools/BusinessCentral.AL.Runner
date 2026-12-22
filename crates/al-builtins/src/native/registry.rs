@@ -189,6 +189,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("Database.Commit#1", |c, _, _| c.commit().map(|_| Value::Null)),
     ("Database.SID#1", database_sid),
     ("System.Clear#1", clear),
+    ("System.ClearPageVariable#1", clear_page_variable),
     ("System.ClearWithEventsTimer#1", clear_with_events_timer),
     ("System.ArrayLen#1", array_len),
     // A progress dialog is a headless no-op in a test (corpus:"Test Handlers Dialog NoOp"/ProgressDialog_OpenUpdateClose_IsNoOp_CodeAfterRuns, corpus:"Test Handlers Dialog NoOp"/ProgressDialog_DoesNotSwallowSubsequentError, corpus:"Test Handlers Dialog NoOp"/ProgressDialog_UpdateWithNoArguments_IsNoOp_CodeAfterRuns, corpus:"Test Handlers Dialog NoOp"/ProgressDialog_UpdateWithNoArguments_DoesNotSwallowSubsequentError, corpus:"Test Handlers Dialog NoOp"/Initialize).
