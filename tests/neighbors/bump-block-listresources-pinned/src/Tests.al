@@ -17,10 +17,10 @@ codeunit 63220 "NBLP Tests"
         if Expected <> '' then
             Names := Expected.Split('|');
         if Listed.Count() <> Names.Count() then
-            Error('count %1: %2', Listed.Count(), Listed);
+            Error('count %1', Listed.Count());
         foreach Name in Names do
             if not Listed.Contains(Name) then
-                Error('%1 missing: %2', Name, Listed);
+                Error('%1 missing', Name);
     end;
 
     [Test]
