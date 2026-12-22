@@ -190,8 +190,13 @@ impl Session {
             .filter(|(n, _, _)| n == "onqueryclosepage" || n == "onclosepage")
             .map(|(_, extension, _)| *extension)
             .collect();
-        let shape =
-            own_q <= 1 && own_c <= 1 && ext_q <= 1 && ext_c <= 1 && sub_q <= 1 && sub_c <= 1 && close_extensions.len() <= 1;
+        let shape = own_q <= 1
+            && own_c <= 1
+            && ext_q <= 1
+            && ext_c <= 1
+            && sub_q <= 1
+            && sub_c <= 1
+            && close_extensions.len() <= 1;
         match (shape, ext_q + ext_c + sub_q + sub_c) {
             (false, _) => None,
             (true, 0) => Some((CloseCode::Triggers, complete)),
