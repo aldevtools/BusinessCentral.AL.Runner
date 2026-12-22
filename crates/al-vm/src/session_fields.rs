@@ -55,6 +55,9 @@
 //! - `crates/al-builtins/src/filter.rs` `static FILTER_LANGUAGE`, `crates/al-builtins/src/ops.rs` `static TURKIC_CODE`:
 //!   follows, `Session::restore_carried`.
 //! - `crates/al-builtins/src/value.rs` `static BORN_RESTRICTED`: follows, each instance's `born`.
+//! - `crates/al-builtins/src/value.rs` `static NEXT` (`FilterGeneration::bump`): run (an id counter: a write of a record's filters
+//!   takes the next value, and a value is only compared with the one a page reading recorded; the text of a record state
+//!   shows none).
 //! - `crates/al-builtins/src/instance_cycles.rs` `static MADE`, `static PRUNE_AT`, `static GUARDS`, `static LIVE`:
 //!   follows, an instance is made by `instance_cycles::shared`, and a thread frees its cycles at its end (`RunEnd`).
 //!   `static PAGE_INSTANCES`: run (a function registered once).
@@ -406,7 +409,7 @@ macro_rules! session_fields {
                 package_load => |s: &Session| !s.package_load,
                 get_load => |s: &Session| !s.get_load,
                 sysid_load => |s: &Session| !s.sysid_load,
-                find_load => |s: &Session| !s.find_load,
+                find_load => |s: &Session| s.find_load.is_none(),
                 find_through_recordref => |s: &Session| !s.find_through_recordref,
                 through_recordref => |s: &Session| !s.through_recordref,
             }

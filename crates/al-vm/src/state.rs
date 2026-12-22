@@ -194,6 +194,8 @@ pub(crate) struct TxLocks {
     pub(crate) locking_reads: Vec<crate::records::LockingReadNote>,
     /// How many database reads (record methods that read a table that is not temporary) ran since the last Commit or rollback.
     pub(crate) db_reads: u32,
+    /// The one read seen while classifying a failed-Insert database callback, absent outside that callback.
+    pub(crate) failed_insert_hook_get: Option<crate::stale_own_modify::HookGet>,
     /// A read under UpdLock or RepeatableRead whose effect on the write transaction is not pinned ran since the last Commit
     /// (a FindFirst, FindSet, FindLast or another Find under an isolation set in an earlier transaction): `lock_unpinned`
     /// then refuses IsInWriteTransaction. Without it, the pinned reads that set `lock_unpinned` open no write transaction.
@@ -532,6 +534,8 @@ pub(crate) struct TxWrite {
     pub(crate) bulk: Option<BulkEnd>,
     /// The write ran through a RecordRef (`Session::through_recordref`).
     pub(crate) through_recordref: bool,
+    /// Source row version of a measured failed-Insert Modify with database hooks.
+    pub(crate) failed_insert_source_version: Option<i64>,
     /// The record facts of a bulk Record write (`Session::note_bulk_write`); all false for other writes.
     pub(crate) bulk_shape: BulkShape,
     /// A single-row Insert or Modify, or a DeleteAll, of a Record: the variable that wrote and its RunTrigger argument. `None`
@@ -657,6 +661,10 @@ pub(crate) struct PageClients {
     /// Open TestPages in a state whose end of scope is not pinned (what BC saves when the variable goes away): a routine
     /// whose local holds the last reference to one is refused when it returns.
     pub(crate) scope_unpinned: Vec<Rc<RefCell<crate::pages::PageState>>>,
+    /// The single instances of the measured self-filled part's log codeunit that an open of the part on a host with no row
+    /// wrote into without being served: their entries lack what BC read there for as long as they live
+    /// (`pages/open/self_filled_part.rs`). They move with the instances to a later session (`take_single_instances`).
+    pub(crate) self_filled_unserved: Vec<std::rc::Weak<RefCell<crate::Instance>>>,
     /// A page background task worker is running: its parameters and the result it set.
     pub(crate) bg_worker: Option<pages::BgWorker>,
     /// The test session's last error as a worker's end gave it back, when the worker had set one of its own: until the first
@@ -1330,6 +1338,7 @@ impl OpenTx {
                     isolation_lock_tables,
                     locking_reads,
                     db_reads,
+                    failed_insert_hook_get,
                     locking_read_tx_unpinned,
                     recordref_locks,
                 },
@@ -1360,6 +1369,7 @@ impl OpenTx {
             && isolation_lock_tables.is_empty()
             && locking_reads.is_empty()
             && *db_reads == 0
+            && failed_insert_hook_get.is_none()
             && !locking_read_tx_unpinned
             && recordref_locks.is_empty()
     }
