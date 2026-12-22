@@ -72,6 +72,17 @@ fn kinds() -> Vec<Kind> {
             page: false,
             body: "ProcessingOnly = true; {L} trigger OnPreReport() var Log: Record \"MX Log\"; begin Log.Name := Gl; if Log.Insert() then; end; procedure SetGlobal(NewValue: Text) begin Gl := NewValue; end; var Gl: Text[30];",
         },
+        // The first use of K5 by a procedure with an attribute, or with a bounded Text parameter (it can raise a length error): no cell.
+        Kind {
+            key: "K5a",
+            page: false,
+            body: "ProcessingOnly = true; {L} trigger OnPreReport() var Log: Record \"MX Log\"; begin Log.Name := Gl; if Log.Insert() then; end; [TryFunction] procedure SetGlobal(NewValue: Text) begin Gl := NewValue; end; var Gl: Text[30];",
+        },
+        Kind {
+            key: "K5b",
+            page: false,
+            body: "ProcessingOnly = true; {L} trigger OnPreReport() var Log: Record \"MX Log\"; begin Log.Name := Gl; if Log.Insert() then; end; procedure SetGlobal(NewValue: Text[3]) begin Gl := NewValue; end; var Gl: Text[30];",
+        },
         Kind {
             key: "K6",
             page: false,
@@ -170,6 +181,41 @@ fn kinds() -> Vec<Kind> {
             body: leak(format!(
                 "UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; {{L}} dataset {{ dataitem(Row; \"MX Log\") {{ DataItemTableView = sorting(Name) where(Name = filter('a'|'b')); column(N; Name) {{ }} }} }} {LOG}"
             )),
+        },
+        // The same two views with a blank before the parenthesis: the same fact, so the same forms.
+        Kind {
+            key: "K9i",
+            page: false,
+            body: leak(format!(
+                "UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; {{L}} dataset {{ dataitem(Row; \"MX Row\") {{ DataItemTableView = sorting(Id) order (descending); column(Id; Id) {{ }} }} }} {LOG}"
+            )),
+        },
+        Kind {
+            key: "K9j",
+            page: false,
+            body: leak(format!(
+                "UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; {{L}} dataset {{ dataitem(Row; \"MX Log\") {{ DataItemTableView = sorting(Name) where(Name = filter ('a'|'b')); column(N; Name) {{ }} }} }} {LOG}"
+            )),
+        },
+        // The view of K9g on a report with a rendering section: only SaveAs cells ran it, so `Run(Id, false)` keeps main's refusal.
+        Kind {
+            key: "K9k",
+            page: false,
+            body: leak(format!(
+                "UseRequestPage = false; DefaultRenderingLayout = L; {{L}} dataset {{ dataitem(Row; \"MX Row\") {{ DataItemTableView = sorting(Id) order(descending); column(Id; Id) {{ }} }} }} {RDLC} {LOG}"
+            )),
+        },
+        // A property stated with its default: `UseTemporary = false` makes no temporary item (a nested item without a link refuses),
+        // `IncludeCaption = false` no caption column (R3 states `true`).
+        Kind {
+            key: "K9l",
+            page: false,
+            body: "UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; {L} dataset { dataitem(Row; \"MX Row\") { column(Id; Id) { } dataitem(Tmp; \"MX Row\") { UseTemporary = false; column(TmpId; Id) { } } } }",
+        },
+        Kind {
+            key: "K9m",
+            page: false,
+            body: "UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; {L} dataset { dataitem(Row; \"MX Row\") { column(Id; Id) { IncludeCaption = false; } } }",
         },
         // The same items in the other order (the temporary one first): no cell ran it.
         Kind {
@@ -358,6 +404,11 @@ const SERVED: &[(&str, &str, &str)] = &[
     ("K9h", "SaveXmlStatic", "G5_19 :2693"),
     // The RecordRef of "MX Log" is of the item's table.
     ("K9h", "SaveXmlRefOtherTable", "G5_19 :2693"),
+    ("K9i", "SaveXmlStatic", "G5_19 :2693"),
+    ("K9i", "SaveXmlRef", "G5_19 :2693"),
+    ("K9j", "SaveXmlStatic", "G5_19 :2693"),
+    ("K9j", "SaveXmlRefOtherTable", "G5_19 :2693"),
+    ("K9k", "SaveXmlStatic", "G5_19 :2693"),
     // An RDLC report with a request page that is not shown (FRP).
     ("K8", "RunIdFalse", "FRP :7171/:7181/:7191"),
     ("K8", "SaveXmlStatic", "FRP :7201/:7211/:7221"),
@@ -380,7 +431,7 @@ fn params(name: &str, id: u32) -> String {
 fn forms_of(kind: &Kind) -> impl Iterator<Item = &'static Form> + '_ {
     FORMS
         .iter()
-        .filter(|f| !PROCEDURE_FORMS.contains(&f.name) || matches!(kind.key, "K5" | "K6"))
+        .filter(|f| !PROCEDURE_FORMS.contains(&f.name) || matches!(kind.key, "K5" | "K5a" | "K5b" | "K6"))
 }
 
 /// The app: two tables, one report per kind and letter, one test codeunit per kind and letter with one test per form. Every test

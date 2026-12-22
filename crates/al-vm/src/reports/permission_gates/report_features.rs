@@ -54,13 +54,17 @@ pub(super) struct Covered {
     pub page: Page,
     /// The items have a structure only the SaveAs cells with the result used ran (G1_S1 to G1_S10: SA and SAR, never a dropped result).
     pub used_only: bool,
+    /// An item has a view or a link that only the SaveAs cells ran (`save_only_item`), so `Run(Id, false)` keeps main's refusal.
+    pub save_only: bool,
 }
 
 impl Covered {
     /// Whether the cells ran `twin` on a report with this request page and these items, besides what its `Kind` serves.
     pub(super) fn serves(self, twin: super::twin_forms::Twin) -> bool {
         use super::twin_forms::Twin;
-        self.page.serves(twin) && !(self.used_only && matches!(twin, Twin::SaveXmlDropped | Twin::SaveXmlRefDropped))
+        self.page.serves(twin)
+            && !(self.used_only && matches!(twin, Twin::SaveXmlDropped | Twin::SaveXmlRefDropped))
+            && !(self.save_only && twin == Twin::RunIdFalse)
     }
 }
 
@@ -173,7 +177,11 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Covered, 
     for (n, i) in r.items.iter().enumerate() {
         let nested_without_link = i.parent.is_some() && i.link.is_empty();
         // R2: the nested item is a temporary one, without a link.
-        let temporary = i.stated_properties.iter().any(|p| p == "usetemporary");
+        let temporary = states_temporary(i);
+        // `UseTemporary = false`, or a table that is temporary by its own `TableType`: no cell ran either.
+        if temporary != temporary_record(o, i) {
+            return Err("a data item whose record is not what its UseTemporary says");
+        }
         if nested_without_link && !(temporary && !po) {
             return Err("a nested data item without DataItemLink that is no temporary item of an RDLC report");
         }
@@ -183,7 +191,7 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Covered, 
             && n == 1
             && i.parent.is_none()
             && i.link.is_empty()
-            && !r.items[0].stated_properties.iter().any(|p| p == "usetemporary")
+            && !states_temporary(&r.items[0])
             && i.table != r.items[0].table;
         if temporary && !nested_without_link && !top_temporary {
             return Err("UseTemporary on a data item that is no item without a link of an RDLC report");
@@ -208,7 +216,7 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Covered, 
         {
             return Err("a data item property");
         }
-        if !i.view.as_deref().is_none_or(view_measured) {
+        if i.view.as_deref().is_some_and(|v| view_facts(v).is_none()) {
             return Err("a data item view no cell has");
         }
         request_filter |= i.request_filter_fields.is_some();
@@ -219,7 +227,10 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Covered, 
                 .all(|p| matches!(p.as_str(), "caption" | "includecaption"));
             // A `Caption` the runner does not implement refuses the column on the twin as well (the twin principle: the same refusal).
             let stated_caption = c.stated_properties.iter().any(|p| p == "caption");
+            // `IncludeCaption = false`: the cells state `true` (R3).
+            let stated_include = c.stated_properties.iter().any(|p| p == "includecaption");
             if (c.unsupported.is_some() && !stated_caption)
+                || (stated_include && !c.include_caption)
                 || !plain
                 || (po && (!c.stated_properties.is_empty() || c.include_caption))
             {
@@ -246,7 +257,8 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Covered, 
         .page
         .as_ref()
         .is_some_and(|p| p.triggers.iter().any(|(n, _)| n == "onqueryclosepage"));
-    let used_only = used_only_structure(engine, r);
+    let save_only = r.items.iter().any(|i| save_only_item(engine, i));
+    let used_only = save_only || used_only_structure(r);
     let mut page = Page::Free;
     if r.has_request_page {
         if po {
@@ -308,6 +320,7 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Covered, 
             starts,
             page,
             used_only,
+            save_only,
         });
     }
     let starts = if po_round6 {
@@ -327,6 +340,7 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Covered, 
         starts,
         page,
         used_only,
+        save_only,
     })
 }
 
@@ -344,9 +358,20 @@ enum Node {
     TopTemp,
 }
 
+/// The item states `UseTemporary`; `covered` refuses one whose record is not temporary (`temporary_record`), so it says `true`.
+pub(super) fn states_temporary(i: &ir::ReportItem) -> bool {
+    i.stated_properties.iter().any(|p| p == "usetemporary")
+}
+
+/// The record of the item is a temporary one: `UseTemporary = true`, or a table with `TableType = Temporary`.
+fn temporary_record(o: &ir::Object, i: &ir::ReportItem) -> bool {
+    use al_builtins::value::RtType;
+    let slot = i.slot.and_then(|s| o.globals.get(s));
+    slot.is_some_and(|s| matches!(s.ty, RtType::Record(_, true)))
+}
+
 fn node(i: &ir::ReportItem) -> Option<Node> {
-    let temporary = i.stated_properties.iter().any(|p| p == "usetemporary");
-    match (i.parent.is_some(), !i.link.is_empty(), temporary) {
+    match (i.parent.is_some(), !i.link.is_empty(), states_temporary(i)) {
         (false, false, false) => Some(Node::Top),
         (true, true, false) => Some(Node::Linked),
         (true, false, true) => Some(Node::NestedTemp),
@@ -461,31 +486,46 @@ fn group<'a>(s: &'a str, keyword: &str) -> Option<(&'a str, &'a str)> {
 /// The `DataItemTableView` texts of the cells: `sorting(<fields>)`, then optionally `order(descending)`, then optionally
 /// `where(<conditions>)`, a condition being `<field> = const(<value>)` or `<field> = filter(<filter>)` (FDP :15500 `sorting("Document Type",
 /// "No.") where("Document Type" = const(Order))`, G1_S3 :1433 `where("No." = filter(1 .. 2))`, G5_19 :2693 `sorting(Val) order(descending)
-/// where(Grp = const(1), "No." = filter(1 .. 3))`, G5_19 `where(Val = filter('a'|'b'|'e'))`). Any other text refuses.
-fn view_measured(view: &str) -> bool {
-    let Some((keys, rest)) = group(view, "sorting") else {
-        return false;
+/// where(Grp = const(1), "No." = filter(1 .. 3))`, G5_19 `where(Val = filter('a'|'b'|'e'))`). `None`: any other text, which refuses.
+fn view_facts(view: &str) -> Option<ViewFacts> {
+    let (keys, rest) = group(view, "sorting")?;
+    let (descending, rest) = match group(rest, "order") {
+        Some((direction, rest)) if direction.trim().eq_ignore_ascii_case("descending") => (true, rest),
+        Some(_) => return None,
+        None => (false, rest),
     };
-    let rest = match group(rest, "order") {
-        Some((direction, rest)) if direction.trim().eq_ignore_ascii_case("descending") => rest,
-        Some(_) => return false,
-        None => rest,
+    let mut facts = ViewFacts {
+        descending,
+        filtered: Vec::new(),
     };
-    let condition = |c: &str| {
-        let Some((field, rhs)) = c.split_once('=') else {
-            return false;
-        };
+    let conditions = match group(rest, "where") {
+        Some((conditions, after)) if after.trim().is_empty() => crate::views::split_top(conditions, ','),
+        None if rest.trim().is_empty() => Vec::new(),
+        _ => return None,
+    };
+    for c in conditions {
+        let (field, rhs) = c.split_once('=')?;
+        let field = field.trim();
         let value =
             |keyword| group(rhs, keyword).is_some_and(|(v, after)| !v.trim().is_empty() && after.trim().is_empty());
-        !field.trim().is_empty() && (value("const") || value("filter"))
-    };
-    !keys.trim().is_empty()
-        && match group(rest, "where") {
-            Some((conditions, after)) => {
-                after.trim().is_empty() && crate::views::split_top(conditions, ',').into_iter().all(condition)
-            }
-            None => rest.trim().is_empty(),
+        if value("filter") {
+            facts.filtered.push(field.trim_matches('"').to_string());
+        } else if !value("const") {
+            return None;
         }
+        if field.is_empty() {
+            return None;
+        }
+    }
+    (!keys.trim().is_empty()).then_some(facts)
+}
+
+/// What a `DataItemTableView` of the cells' form says (`view_facts`, the one reader of the text).
+struct ViewFacts {
+    /// `order(descending)`.
+    descending: bool,
+    /// The names of the fields with a `filter(..)` condition.
+    filtered: Vec<String>,
 }
 
 /// The controls of a request page that are no data item's filter tab (those stand beside the fields).
@@ -547,63 +587,45 @@ fn po_request_page_unshown(o: &ir::Object, r: &ir::Report) -> bool {
         && controls.iter().all(field_ok)
 }
 
-/// The structures that only the Twin10 cells (corpus PR 2136 round 10) ran with the result used: two link pairs, a
-/// `DataItemLinkReference` (every chain, fan and mix of linked items, G1_S4 to G1_S10), an `order(` or Text `filter(` view, a nested
-/// temporary item over its parent's own table (G5_20 :2753-:2803), two top-level items over one table (C2's pair is over two tables) and
+/// The structures that only the Twin10 cells (corpus PR 2136 round 10) ran with the result used, besides `save_only_item`: a
+/// `DataItemLinkReference` (every chain, fan and mix of linked items, G1_S4 to G1_S10), a nested temporary item over its parent's own table (G5_20 :2753-:2803), two top-level items over one table (C2's pair is over two tables) and
 /// several nested temporary items under one parent (G1_S9 :2033). Their dropped-result forms have no cell. The structures a cell ran with the
 /// result dropped are one item (S1 :25594, R9 :25723), a top-level item and a temporary top-level item over another table (R8 :25859) and
 /// R4's top-level item with one nested temporary item (Twin10 G3_12 :2153); no item count decides.
-fn used_only_structure(engine: &crate::Engine, r: &ir::Report) -> bool {
-    let temporary = |i: &ir::ReportItem| i.stated_properties.iter().any(|p| p == "usetemporary");
-    r.items.iter().any(|i| i.link.len() > 1 || round10_view(engine, i))
-        || r.items.iter().enumerate().any(|(k, i)| {
-            i.parent
-                .is_some_and(|p| i.link.is_empty() && r.items[p].table == i.table && k > p)
-        })
-        || r.items
-            .iter()
-            .any(|i| i.stated_properties.iter().any(|p| p == "dataitemlinkreference"))
+fn used_only_structure(r: &ir::Report) -> bool {
+    r.items.iter().enumerate().any(|(k, i)| {
+        i.parent
+            .is_some_and(|p| i.link.is_empty() && r.items[p].table == i.table && k > p)
+    }) || r
+        .items
+        .iter()
+        .any(|i| i.stated_properties.iter().any(|p| p == "dataitemlinkreference"))
         || r.items
             .iter()
             .enumerate()
             .any(|(n, i)| i.parent.is_none() && r.items[..n].iter().any(|j| j.parent.is_none() && j.table == i.table))
         || r.items.iter().enumerate().any(|(n, i)| {
-            i.parent.is_some() && temporary(i) && r.items[..n].iter().any(|j| j.parent == i.parent && temporary(j))
+            i.parent.is_some()
+                && states_temporary(i)
+                && r.items[..n].iter().any(|j| j.parent == i.parent && states_temporary(j))
         })
 }
 
-/// Whether an item's view says what only the cells of round 10 ran with the result used: `order(` (G5_19 :2693) or a `filter(` on a field
-/// that is no Integer (G5_19, a Text field).
-fn round10_view(engine: &crate::Engine, item: &ir::ReportItem) -> bool {
+/// Whether an item has what only the SaveAs cells of round 10 with the result used ran (G5_19 :2693, no Run and no dropped result): two
+/// link pairs, `order(descending)`, or a `filter(..)` on a field that is no Integer (a Text field).
+fn save_only_item(engine: &crate::Engine, item: &ir::ReportItem) -> bool {
     use al_builtins::value::RtType;
-    let Some(view) = item.view.as_deref() else {
-        return false;
-    };
-    if view.to_ascii_lowercase().contains("order(") {
-        return true;
-    }
     let fields = item
         .table
         .and_then(|t| engine.program.objects[t].table.as_ref())
         .map(|t| &t.fields);
-    let mut rest = view;
-    while let Some(at) = rest.to_ascii_lowercase().find("filter(") {
-        let before = rest[..at].trim_end().trim_end_matches('=').trim_end();
-        let name = before
-            .rsplit([',', '('])
-            .next()
-            .unwrap_or_default()
-            .trim()
-            .trim_matches('"');
-        let integer = fields
+    let integer = |name: &String| {
+        fields
             .and_then(|f| f.iter().find(|f| f.name.eq_ignore_ascii_case(name)))
-            .is_some_and(|f| matches!(f.ty, RtType::Integer));
-        if !integer {
-            return true;
-        }
-        rest = &rest[at + "filter(".len()..];
-    }
-    false
+            .is_some_and(|f| matches!(f.ty, RtType::Integer))
+    };
+    let view = item.view.as_deref().and_then(view_facts);
+    item.link.len() > 1 || view.is_some_and(|v| v.descending || !v.filtered.iter().all(integer))
 }
 
 /// Whether the declaring report calls `CurrReport.Quit` where no cell measured it. P3 and C1 call it in a local procedure of a

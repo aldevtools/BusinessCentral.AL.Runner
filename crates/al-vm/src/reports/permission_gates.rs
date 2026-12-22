@@ -107,7 +107,8 @@ fn is_log_table(engine: &crate::Engine, table: usize) -> bool {
 }
 
 /// OnPreReport of the 2075 report: assigns a text to the first field of a local log record and inserts it, nothing else (no `with`
-/// either: the lowering drops its record expression, `ir::Routine::has_with`).
+/// either: the lowering drops its record expression, `ir::Routine::has_with`). The text fits the field, so the assignment raises nothing;
+/// that the insert runs no other code is `log_insert_heard`'s part.
 fn log_insert_only(engine: &crate::Engine, routine: &ir::Routine) -> bool {
     use al_builtins::builtin_id::ids;
     use ir::{Expr, Place, Stmt};
@@ -129,7 +130,7 @@ fn log_insert_only(engine: &crate::Engine, routine: &ir::Routine) -> bool {
                 Stmt::Assign(Place::Field(rec, 0), Expr::Convert(_, text)),
                 Stmt::Expr(Expr::Builtin { id, receiver: Some(recv), args, ret_used: false }),
             ] if matches!(**rec, Place::Local(0))
-                && matches!(**text, Expr::Const(_))
+                && matches!(&**text, Expr::Const(ir::Const::Text(t)) if t.encode_utf16().count() <= 50)
                 && *id == ids::RECORD_INSERT_1
                 && matches!(**recv, ir::Arg::Ref(Place::Local(0)))
                 && args.is_empty()
@@ -427,10 +428,8 @@ impl Session {
                         && rec.load.list.request().is_none();
                     // A temporary item's table is no cell's RecordRef (R8's is the first item's).
                     plain
-                        && (schema.report().items.iter()).any(|i| {
-                            i.table == Some(rec.table as usize)
-                                && !i.stated_properties.iter().any(|p| p == "usetemporary")
-                        })
+                        && (schema.report().items.iter())
+                            .any(|i| i.table == Some(rec.table as usize) && !report_features::states_temporary(i))
                 }
                 _ => false,
             },
@@ -655,7 +654,27 @@ impl Session {
     /// The 2075 report under a lowered session of a test codeunit with `TestPermissions = Disabled`, as every cell of corpus PR 2075 ran
     /// (`corpus-pr2075:"LT RI Report Execute"`, `TestPermissions = Disabled`).
     fn measured_lowered(&self, object: usize) -> bool {
-        measured_report(&self.engine, object) && self.test_method_permissions_disabled()
+        measured_report(&self.engine, object)
+            && !self.log_insert_heard(object)
+            && self.test_method_permissions_disabled()
+    }
+
+    /// Whether the log insert of a `measured_report` can run other code: a subscriber to an event of the log table, or the global insert
+    /// trigger of the table, unless it is known to be off (the cells' `Log.DeleteAll()` before the start asks for it, corpus-pr2075
+    /// ReportInherentExecute.al:254). No cell had either.
+    fn log_insert_heard(&self, object: usize) -> bool {
+        use al_builtins::value::RtType;
+        let o = &self.engine.program.objects[object];
+        let pre = o.report.as_ref().and_then(|r| r.on_pre);
+        let log = pre.and_then(|r| match o.routines[r].locals.first().map(|l| &l.ty) {
+            Some(&RtType::Record(t, _)) => Some(t as usize),
+            _ => None,
+        });
+        let schema = log.and_then(|t| self.engine.tables.get(t).and_then(Option::as_ref));
+        !schema.is_some_and(|t| {
+            !self.engine.events.any_subscriber_of(t.object as usize)
+                && self.global_known_off(t, crate::globaltriggers::GlobalOp::Insert)
+        })
     }
 
     /// The lowered arm's admission: the start context, and a verdict that is known (`Verdict::Refuse` is not measured, whatever the arm).
@@ -685,7 +704,7 @@ impl Session {
 
     /// The first use of a variable of a declaring report by a procedure, as cells 13 to 18 ran it (Twin10 :2513-:2663; P2 :10801, C1
     /// :12392 earlier): a public procedure of the report with one parameter by value, Text (`SetGlobal`, `Mark`) or Boolean (`SetGuard`),
-    /// and no return value or an Integer (`Mark` returned 41), called by test code or by a codeunit it called (`G4_15`, the variable as a
+    /// unbounded and without an attribute (a `[TryFunction]` hands the caller a Boolean), and no return value or an Integer (`Mark` returned 41), called by test code or by a codeunit it called (`G4_15`, the variable as a
     /// `var` parameter). Which procedure, how many variables of the report and in which order they go on to `UseRequestPage(false)` and
     /// `Run()` is not read: each variable has its own phase (`variable_phase`) and cells 16 and 17 ran two variables in both orders.
     /// A trigger, a local or internal procedure, other parameters or a caller that is no codeunit keep main's refusal.
@@ -696,9 +715,13 @@ impl Session {
             !r.is_trigger
                 && !r.local
                 && !r.internal
+                && r.attributes.is_empty()
                 && r.params == 1
                 && r.by_var == [false]
-                && matches!(r.locals.first().map(|l| &l.ty), Some(RtType::Text(_) | RtType::Boolean))
+                && matches!(
+                    r.locals.first().map(|l| &l.ty),
+                    Some(RtType::Text(None) | RtType::Boolean)
+                )
                 && matches!(r.ret, None | Some(RtType::Integer))
         });
         let by_codeunits = (self.frames.iter().copied())

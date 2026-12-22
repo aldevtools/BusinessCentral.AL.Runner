@@ -26,9 +26,9 @@ table 51601 "RX Log"
     keys { key(PK; Name) { Clustered = true; } }
 }
 
-permissionset 51600 "RX A" { Assignable = true; Permissions = tabledata "RX Row" = RIMD, tabledata "RX Log" = RIMD; }
+permissionset 51600 "RX A" { Assignable = true; Permissions = tabledata "RX Row" = RIMD, tabledata "RX Log" = RIMD, tabledata "RX Heard Log" = RIMD; }
 permissionset 51601 "RX A2" { Assignable = true; Permissions = tabledata "RX Row" = R; }
-permissionset 51602 "RX C" { Assignable = true; Permissions = tabledata "RX Row" = RIMD, tabledata "RX Log" = RIMD, report * = X, codeunit * = X; }
+permissionset 51602 "RX C" { Assignable = true; Permissions = tabledata "RX Row" = RIMD, tabledata "RX Log" = RIMD, tabledata "RX Heard Log" = RIMD, report * = X, codeunit * = X; }
 
 report 51610 "RX Plain"
 {
@@ -759,6 +759,34 @@ report 52110 "RX With Body X"
         Src: Codeunit "RX Pick";
 }
 
+table 52114 "RX Heard Log" { fields { field(1; Name; Text[50]) { } } keys { key(PK; Name) { Clustered = true; } } }
+
+codeunit 52115 "RX Hears"
+{
+    [EventSubscriber(ObjectType::Table, Database::"RX Heard Log", 'OnAfterInsertEvent', '', false, false)]
+    local procedure Heard(var Rec: Record "RX Heard Log"; RunTrigger: Boolean) begin Error('Heard ran'); end;
+}
+
+report 52116 "RX Heard X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Heard Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 52117 "RX Long Literal X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'; Log.Insert(); end;
+}
+
 codeunit 52111 "RX Pick" { procedure Pick(): Integer begin Error('Pick ran'); end; }
 
 report 51623 "RX Init X"
@@ -954,6 +982,10 @@ codeunit 51620 "RX Cell"
                 Report.Run(Report::"RX Ext Curr X");
             86:
                 Report.Run(Report::"RX Other Body X");
+            214:
+                Report.Run(Report::"RX Heard X");
+            215:
+                Report.Run(Report::"RX Long Literal X");
             213:
                 Report.Run(Report::"RX With Body X");
             210:
@@ -1201,6 +1233,10 @@ codeunit 52101 "RX V211" { Subtype = Test; TestPermissions = Disabled; [Test] pr
 codeunit 52102 "RX V212" { Subtype = Test; TestPermissions = Disabled; [Test] procedure ColumnProperty_X_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 212); end; }
 codeunit 52112 "RX V213" { Subtype = Test; TestPermissions = Disabled; [Test] procedure WithBody_X_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 213); end; }
 codeunit 52113 "RX V214" { Subtype = Test; TestPermissions = Disabled; [Test] procedure WithBody_X_Lowered() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 213); end; }
+codeunit 52118 "RX V215" { Subtype = Test; TestPermissions = Disabled; [Test] procedure HeardLog_X_Granted() var Cell: Codeunit "RX Cell"; HeardLog: Record "RX Heard Log"; begin HeardLog.DeleteAll(); Cell.Lowered('RX C', '', 214); end; }
+codeunit 52119 "RX V216" { Subtype = Test; TestPermissions = Disabled; [Test] procedure HeardLog_X_Lowered() var Cell: Codeunit "RX Cell"; HeardLog: Record "RX Heard Log"; begin HeardLog.DeleteAll(); Cell.Lowered('RX A', '', 214); end; }
+codeunit 52120 "RX V217" { Subtype = Test; TestPermissions = Disabled; [Test] procedure LongLiteral_X_Granted() var Cell: Codeunit "RX Cell"; HeardLog: Record "RX Heard Log"; begin HeardLog.DeleteAll(); Cell.Lowered('RX C', '', 215); end; }
+codeunit 52121 "RX V218" { Subtype = Test; TestPermissions = Disabled; [Test] procedure LongLiteral_X_Lowered() var Cell: Codeunit "RX Cell"; HeardLog: Record "RX Heard Log"; begin HeardLog.DeleteAll(); Cell.Lowered('RX A', '', 215); end; }
 codeunit 51973 "RX V151" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RowOtherTable_X_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 151); end; }
 codeunit 51981 "RX V160" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Permissions_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(160); end; }
 codeunit 51982 "RX V161" { Subtype = Test; TestPermissions = Disabled; [Test] procedure UseTemporary_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(161); end; }
@@ -1669,6 +1705,11 @@ fn a_report_whose_body_differs_from_the_probes_is_not_served() {
     // A `with` around the log insert: the lowering keeps the two statements only, and `Pick` in its record expression would never run.
     refused_granted("WithBody_X_Granted");
     refused("WithBody_X_Lowered");
+    // The insert itself can run more: a subscriber to an event of the log table, or a length error of the literal.
+    refused_granted("HeardLog_X_Granted");
+    refused("HeardLog_X_Lowered");
+    refused_granted("LongLiteral_X_Granted");
+    refused("LongLiteral_X_Lowered");
 }
 
 #[test]
