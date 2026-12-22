@@ -243,8 +243,8 @@ fn the_key_fields_come_first_and_then_the_declared_order() {
         // A TableType changes nothing (Order_TableTypeTemporary and Order_TableTypeCRM of corpus PR 2415).
         ("TableTypeTemporary", "3 1 2 "),
         ("TypeCRM", "2 3 1 "),
-        // Nor does an extension that adds no field (Order_ProcedureExtensionTemporary, Order_ProcedureExtensionCRM and
-        // Order_KeyExtensionTemporary of corpus PR 2479).
+        // Nor does an extension that adds no field (Order_ProcedureExtensionTemporary_KeyFirst, Order_ProcedureExtensionCRM_KeyFirst and
+        // Order_KeyExtensionTemporary_KeyFirst of corpus PR 2479).
         ("TemporaryWithProcedureExtension", "3 1 2 "),
         ("CrmWithProcedureExtension", "2 3 1 "),
         ("TemporaryWithKeyExtension", "3 1 2 "),

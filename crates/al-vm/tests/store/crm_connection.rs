@@ -255,7 +255,7 @@ fn rows_after_a_rollback_are_refused() {
     refused("RowsAfterRollback", "rollback");
 }
 
-// Corpus PR 2479, FieldIndexKeyOrder.al Order_TableTypeCRM_GetTableNoConnection and _GetTableTestConnection: RecordRef.GetTable of a
+// Corpus PR 2479, FieldIndexKeyOrder.al Order_TableTypeCRM_GetTableNoConnection_RaisesArgument and _GetTableTestConnection: RecordRef.GetTable of a
 // plain record is a use of it, so it needs the default connection; with one, FieldIndex gives the key first (al-runner issue 10886).
 #[test]
 fn get_table_needs_the_default_connection() {
