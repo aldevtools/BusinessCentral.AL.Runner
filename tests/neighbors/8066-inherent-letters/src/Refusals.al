@@ -1,5 +1,5 @@
-// The shapes the head refuses and no cell of corpus PR 2487 measures. One codeunit each, with a spacer test: a refused
-// test leaves the lowered permissions set, and the test runner's trigger of the next test meets it.
+// Shapes main refuses. The head still refuses execute permission and table extension trigger code: each of those codeunits
+// has a spacer test, because a refused test leaves the lowered permissions set and the next test meets it.
 table 78906 "NL Ext Base"
 {
     Permissions = tabledata "NL Row" = rimd;
@@ -105,11 +105,6 @@ codeunit 78931 "NL Page Caller Tests"
         end;
         Error(Steps.Done());
     end;
-
-    [Test]
-    procedure Spacer()
-    begin
-    end;
 }
 
 codeunit 78932 "NL Port Tests"
@@ -134,11 +129,6 @@ codeunit 78932 "NL Port Tests"
     begin
         Port.InsertI();
         Error('NL ok');
-    end;
-
-    [Test]
-    procedure Spacer()
-    begin
     end;
 }
 
@@ -196,11 +186,6 @@ codeunit 78934 "NL Truncate Tests"
     begin
         T.TruncateNoRow();
         Error('NL ok');
-    end;
-
-    [Test]
-    procedure Spacer()
-    begin
     end;
 }
 

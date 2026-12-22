@@ -3,10 +3,8 @@ NL Execute Tests::Execute_LowerX_NoGrant	REFUSED a permission denial (execute pe
 NL Execute Tests::Spacer	REFUSED the test runner codeunit 130450 "Test Runner - Isol. Codeunit"'s OnBeforeTestRun trigger f
 NL Ext Trigger Tests::Insert_InTableExtensionTrigger	REFUSED the code of tableextension NL Ext Trigger makes an access the assigned permission sets do 
 NL Ext Trigger Tests::Spacer	REFUSED the test runner codeunit 130450 "Test Runner - Isol. Codeunit"'s OnBeforeTestRun trigger f
-NL Page Caller Tests::Insert_LetterOnPageCaller	REFUSED a permission denial (insert permission on object type 0 id 78900) where an inherent permis
-NL Page Caller Tests::Spacer	REFUSED the test runner codeunit 130450 "Test Runner - Isol. Codeunit"'s OnBeforeTestRun trigger f
-NL Port Tests::Insert_LetterOnXmlPort	REFUSED a permission denial (insert permission on object type 0 id 78900) where an inherent permis
-NL Port Tests::Spacer	REFUSED the test runner codeunit 130450 "Test Runner - Isol. Codeunit"'s OnBeforeTestRun trigger f
+NL Page Caller Tests::Insert_LetterOnPageCaller	ASSUMED error-text-procedure-result,inherent-permissions-lower-case-letters (corpus PR 2487)
+NL Port Tests::Insert_LetterOnXmlPort	ASSUMED error-text-procedure-result,inherent-permissions-lower-case-letters (corpus PR 2487)
 NL Tests::Delete_GetUnderR	ASSUMED error-text-procedure-result,inherent-permissions-lower-case-letters (corpus PR 2487)
 NL Tests::Execute_LowerX	ASSUMED error-text-procedure-result
 NL Tests::InsertI_ChainOtherCodeunit	ASSUMED error-text-procedure-result,inherent-permissions-lower-case-letters (corpus PR 2487)
@@ -30,5 +28,4 @@ NL Tests::Read_NoLetter	ASSUMED error-text-procedure-result,inherent-permissions
 NL Tests::Read_UpperLetterOfModify	ASSUMED error-text-procedure-result,inherent-permissions-lower-case-letters (corpus PR 2487)
 NL Tests::TableProperty_I_AttributeM_Insert	ASSUMED error-text-procedure-result,inherent-permissions-indirect-and-objects
 NL Tests::TableProperty_M_ReadUnderNone	ASSUMED error-text-procedure-result,inherent-permissions-lower-case-letters (corpus PR 2487)
-NL Truncate Tests::Spacer	REFUSED the test runner codeunit 130450 "Test Runner - Isol. Codeunit"'s OnBeforeTestRun trigger f
-NL Truncate Tests::Truncate_NoRow_Denied	REFUSED a permission denial (delete permission on object type 0 id 78900) whose error is not pinne
+NL Truncate Tests::Truncate_NoRow_Denied	ASSUMED error-text-procedure-result,inherent-permissions-lower-case-letters (corpus PR 2487)
