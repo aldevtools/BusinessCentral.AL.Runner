@@ -27,17 +27,23 @@ codeunit 50860 "NFI Tests"
         CheckOrder(RR, '3,1,2');
     end;
 
-    // No cell has this table yet: the order is read, not checked, and is main's until the cell reads.
+    // No cell has the tables of these two tests yet: the order is main's until a cell reads it.
     [Test]
     procedure Unread_TableTypeTemporary()
     var
         RR: RecordRef;
-        Numbers: Text;
-        I: Integer;
     begin
         RR.Open(Database::"NFI Table Type Temp", true);
-        for I := 1 to RR.FieldCount() do
-            Numbers += Format(RR.FieldIndex(I).Number(), 0, 9);
+        CheckOrder(RR, '1,2,3');
+    end;
+
+    [Test]
+    procedure Unread_TableTypeCrm()
+    var
+        RR: RecordRef;
+    begin
+        RR.Open(Database::"NFI Table Type CRM", true);
+        CheckOrder(RR, '1,2,3');
     end;
 
     [Test]

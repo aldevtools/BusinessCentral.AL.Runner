@@ -326,10 +326,13 @@ fn field_order(s: &Session, t: &TableDef) -> FieldOrder {
     // corpus PR 2321), and several files by file (Order_ThreeFiles, served in pull request 10899). No cell has them of several apps.
     let mut extensions = fields.iter().filter_map(|&i| extension(i)).map(|e| (e.app, e.id));
     let first = extensions.next();
-    // A table with TableType = Temporary: no cell reads its order yet (Order_TableTypeTemporary of corpus PR 2415, open), so
-    // main's order (review of PR 10891, HIGH 1).
-    let temporary_type = s.engine.object_facts[t.object as usize].table_type == Some(al_ir::TableType::Temporary);
-    if temporary_type || extensions.any(|e| Some(e) != first) {
+    // The cells read tables of the normal type. A table of another TableType (Temporary: Order_TableTypeTemporary of corpus PR 2415,
+    // open; CRM) has none yet, so main's order. The other types are refused before.
+    let normal_type = matches!(
+        s.engine.object_facts[t.object as usize].table_type,
+        None | Some(al_ir::TableType::Normal)
+    );
+    if !normal_type || extensions.any(|e| Some(e) != first) {
         return FieldOrder {
             fields: fields.into(),
             assumed: Box::default(),

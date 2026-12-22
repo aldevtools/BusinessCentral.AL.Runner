@@ -3,6 +3,7 @@
 //! the key, then the others in the order they are declared, then the FlowFilters and the FlowFields.
 
 use al_builtins::assumptions::{self, Assumption};
+use al_builtins::native::Signal;
 use al_testkit::text;
 
 const SRC: &str = r#"
@@ -126,12 +127,17 @@ table 69915 "FIO Type Normal"
 codeunit 69890 C
 {
     procedure Order(Table: Integer; Temp: Boolean): Text
-    var RR: RecordRef; I: Integer; Numbers: Text;
+    var RR: RecordRef;
     begin
         RR.Open(Table, Temp);
+        exit(Numbers(RR));
+    end;
+
+    local procedure Numbers(var RR: RecordRef) Listed: Text
+    var I: Integer;
+    begin
         for I := 1 to RR.FieldCount() do
-            Numbers += Format(RR.FieldIndex(I).Number(), 0, 9) + ' ';
-        exit(Numbers);
+            Listed += Format(RR.FieldIndex(I).Number(), 0, 9) + ' ';
     end;
 
     procedure KeyLast(): Text begin exit(Order(Database::"FIO Key Last", false)); end;
@@ -145,10 +151,10 @@ codeunit 69890 C
     procedure KeyFirst(): Text begin exit(Order(Database::"FIO Key First", false)); end;
     procedure TableTypeTemporary(): Text begin exit(Order(Database::"FIO Table Type Temporary", true)); end;
     procedure TypeCRM(): Text begin exit(Order(Database::"FIO Type CRM", true)); end;
-    procedure TypeExternalSQL(): Text begin exit(Order(Database::"FIO Type ExternalSQL", true)); end;
-    procedure TypeExchange(): Text begin exit(Order(Database::"FIO Type Exchange", true)); end;
-    procedure TypeMicrosoftGraph(): Text begin exit(Order(Database::"FIO Type MicrosoftGraph", true)); end;
-    procedure TypeCDS(): Text begin exit(Order(Database::"FIO Type CDS", true)); end;
+    procedure TypeExternalSQL(): Text var Row: Record "FIO Type ExternalSQL" temporary; RR: RecordRef; begin RR.GetTable(Row); exit(Numbers(RR)); end;
+    procedure TypeExchange(): Text var Row: Record "FIO Type Exchange" temporary; RR: RecordRef; begin RR.GetTable(Row); exit(Numbers(RR)); end;
+    procedure TypeMicrosoftGraph(): Text var Row: Record "FIO Type MicrosoftGraph" temporary; RR: RecordRef; begin RR.GetTable(Row); exit(Numbers(RR)); end;
+    procedure TypeCDS(): Text var Row: Record "FIO Type CDS" temporary; RR: RecordRef; begin RR.GetTable(Row); exit(Numbers(RR)); end;
     procedure TypeNormal(): Text begin exit(Order(Database::"FIO Type Normal", true)); end;
     procedure FlowDeclared(): Text begin exit(Order(Database::"FIO Flow Declared", false)); end;
 
@@ -204,12 +210,14 @@ fn an_order_by_number_is_no_assumption() {
     assert_eq!(order("TwoExtensions"), ("1 69892 69893 ".to_string(), false));
     // TableType = Temporary: no cell has it yet (Order_TableTypeTemporary is to come), so main's order (review of PR 10891, HIGH 1).
     assert_eq!(order("TableTypeTemporary"), ("1 2 3 ".to_string(), false));
-    // The other table types: no cell reads one, so main's order (review of PR 10891, round 1, HIGH 1).
-    for kind in ["CRM", "ExternalSQL", "Exchange", "MicrosoftGraph", "CDS"] {
-        assert_eq!(
-            order(&format!("Type{kind}")),
-            ("1 2 3 ".to_string(), false),
-            "TableType = {kind}"
+    // TableType = CRM: no cell reads one either (review of PR 10891, round 1, HIGH 1).
+    assert_eq!(order("TypeCRM"), ("1 2 3 ".to_string(), false));
+    // The tables of the other types are refused before a RecordRef is on them.
+    for kind in ["ExternalSQL", "Exchange", "MicrosoftGraph", "CDS"] {
+        let got = al_testkit::run_in(SRC, "C", &format!("Type{kind}"));
+        assert!(
+            matches!(got, Err(Signal::Unsupported(_))),
+            "TableType = {kind}: {got:?}"
         );
     }
     // TableType = Normal is what a table without the property has.

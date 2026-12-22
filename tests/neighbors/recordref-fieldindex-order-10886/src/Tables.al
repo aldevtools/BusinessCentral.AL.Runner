@@ -194,3 +194,22 @@ table 50869 "NFI Table Type Temp"
         key(PK; C) { }
     }
 }
+
+// TableType = CRM: no cell reads one yet.
+table 50870 "NFI Table Type CRM"
+{
+    TableType = CRM;
+    ExternalName = 'nfi';
+
+    fields
+    {
+        field(3; C; Integer) { }
+        field(1; A; Integer) { }
+        field(2; B; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; B) { }
+    }
+}
