@@ -1369,7 +1369,11 @@ fn a_dependency_app_sees_every_overload_whatever_the_target_runtime() {
     let m = crate::members::build(&w);
     let target = al_version::Target::for_bc(al_version::BcVersion::parse("27").unwrap());
     let r = check(&w, &m, &Catalog::for_target(&target));
-    let got: Vec<String> = r.diagnostics.iter().map(|d| format!("{} {}", d.code, d.message)).collect();
+    let got: Vec<String> = r
+        .diagnostics
+        .iter()
+        .map(|d| format!("{} {}", d.code, d.message))
+        .collect();
     assert_eq!(
         got,
         vec![

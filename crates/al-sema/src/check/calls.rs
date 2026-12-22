@@ -260,7 +260,9 @@ impl<'a> Checker<'a> {
             if let Res::Builtin(id) = &c.target {
                 let id = id.clone();
                 // The app's runtime: the one it declares, else the catalog's (a dependency app is never gated).
-                let at = declared.or(self.catalog.runtime()).filter(|_| !self.in_dependency(sc.file));
+                let at = declared
+                    .or(self.catalog.runtime())
+                    .filter(|_| !self.in_dependency(sc.file));
                 if let Some(r) = at {
                     // Below the runtime floor the catalog's tags say nothing: the AL compiler's measurement decides.
                     // At or above it, only a method removed before the app's runtime (TestPage.Prev: must-not-compile
