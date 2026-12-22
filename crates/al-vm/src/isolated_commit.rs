@@ -4,7 +4,7 @@
 //! (`Session::raise_to_subscribers`, corpus:"Test Isolated Event Sub Error"). Business Central's rule: the error undoes
 //! exactly the writes since the last Commit, and every Commit is durable (corpus PR 2400, `TransactionEndShapes.al`,
 //! `CommitThenError_RowsAfterTheEvent`; corpus PR 2405 (merged, not yet pinned, corpus-pr2405:"TxB Event Tests"),
-//! `TransactionBoundaryShapes.al`, the H cells, the same on BC 27.5, 28.5 and 29.0; assumption
+//! `IsolatedCommitBoundaries.al`, the H cells, the same on BC 27.5, 28.5 and 29.0; assumption
 //! `isolated-subscriber-commit-kept` until they are pinned). The cells vary where the Commit runs (in a helper, levels
 //! down: H1), what was written before it (none, a Modify, a Delete, one to five rows, a trigger's write to a second
 //! table: H2), the other subscribers of the raise (the rollback is done before the next one runs: H3), a nested
@@ -72,7 +72,8 @@ impl Session {
 
     /// A transaction ended (`Session::note_tx_end`, after the store committed or rolled back); `commit`: by a commit. A
     /// Commit is durable for every isolated subscriber that runs, the nested ones and those around them
-    /// (H4a_NestedInnerSucceeds_RowsAfterTheEvent, H4c_NestedInnerCommitsThenErrors_RowsAfterTheEvent): each frame
+    /// (IsolatedEvent_Commit_NestedInnerSucceedsOuterFails_InnerRowStays,
+    /// IsolatedEvent_Commit_NestedInnerCommitsThenFails_InnerCommittedRowStays): each frame
     /// takes the save at it. A rollback changes no save.
     pub(crate) fn isolated_subscriber_tx_end(&mut self, commit: bool) {
         if commit && !self.events.isolated_subscribers.is_empty() {
