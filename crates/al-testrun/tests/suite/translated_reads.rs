@@ -1635,18 +1635,18 @@ fn an_own_app_extension_without_a_caption_takes_the_tables_caption_from_the_owni
     }
 }
 
-/// `Format(RecordId, 0, 1)` of an own-app extended table names it by the source caption, clean, as for a table without an
-/// extension (measured on BC 28.5, W1, a de-DE file under GlobalLanguage 1031: probe `Table Caption Own Probe`; the
+/// `Format(RecordId, 0, 1)` of an own-app extended table names it by the source caption, as for a table without an
+/// extension, flagged until corpus PR 2203 pins it (measured on BC 28.5, W1, a de-DE file under GlobalLanguage 1031: probe `Table Caption Own Probe`; the
 /// translated text a German tenant gave is another session shape).
 #[test]
-fn an_own_app_extension_format_record_id_one_gives_the_source_caption_clean() {
+fn an_own_app_extension_format_record_id_one_gives_the_source_caption_flagged() {
     let got = run_own_extension_caption(true);
     let (_, outcome, assumed) = find(&got, "OwnAppExtension_FormatRecordId1_German");
     assert!(
         matches!(outcome, Outcome::Fail(m) if m == "Own Captioned: A"),
         "{outcome:?}"
     );
-    assert!(assumed.is_empty(), "{assumed:?}");
+    assert_eq!(assumed, &[al_testrun::assumptions::Assumption::XliffOwnAppExtensionCaption]);
 }
 
 /// The `Get(RecordId)` error text stays refused for an own-app extended table: BC writes the whole sentence in the session's

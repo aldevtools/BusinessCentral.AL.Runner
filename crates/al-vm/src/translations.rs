@@ -227,7 +227,8 @@ impl Session {
     /// 8135): localization/app-xliff/lt-r7144-ext-caption/R7184BaseAppCaption.al:305-336 R8123_RecordIdFormat1_Dutch_SourceCaptions,
     /// `LT TA Item: R8123` for the corpus app's own table whose unit gives `TableCaption` `LT TA Artikel`, and `Item: R8123` and
     /// `Sales Invoice Header: R8123` for the tables an extension of another app extends. A table only its own app extends
-    /// names the source caption too (BC 28.5, W1, probe `Table Caption Own Probe`). Any other refused caption, and an own table whose file could not be read for the
+    /// names the source caption too (BC 28.5, W1, probe `Table Caption Own Probe`; flagged
+    /// `xliff-own-app-extension-caption` until corpus PR 2203 pins it). Any other refused caption, and an own table whose file could not be read for the
     /// language, keeps format 1 refused.
     pub(crate) fn record_id_caption(&self, t: &al_data::TableDef) -> Option<String> {
         let object = t.object as usize;
@@ -240,8 +241,14 @@ impl Session {
         ) {
             // No unit for the caption: the source caption, as `TableCaption` gives it.
             (Ok(None), _) => Some(self.source_caption(t)),
-            (Ok(Some(_)), Some(RecordIdCaptionShape::OwnAppTranslates))
-            | (Err(_), Some(RecordIdCaptionShape::ExtendedByTranslatingApp)) => Some(self.source_caption(t)),
+            // The assumption comes back only for a table an extension extends.
+            (Ok(Some((_, assumption))), Some(RecordIdCaptionShape::OwnAppTranslates)) => {
+                if let Some(assumption) = assumption {
+                    al_builtins::assumptions::assume(assumption);
+                }
+                Some(self.source_caption(t))
+            }
+            (Err(_), Some(RecordIdCaptionShape::ExtendedByTranslatingApp)) => Some(self.source_caption(t)),
             _ => None,
         }
     }
