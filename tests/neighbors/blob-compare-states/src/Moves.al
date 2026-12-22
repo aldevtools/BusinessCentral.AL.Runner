@@ -159,6 +159,57 @@ codeunit 50821 "NB Blob Moves"
         Loaded(Got(C));
     end;
 
+    // The source is a global variable, or one filled before the Commit.
+    [Test]
+    procedure RecordValidateFromGlobal_TargetLoaded()
+    var
+        C: Record "NB Move Row";
+    begin
+        Save(Global);
+        C.Validate(Bin, Global.Bin);
+        C.Validate(BinU, Global.BinU);
+        C.Validate(BinE, Global.BinE);
+        Loaded(Got(C));
+    end;
+
+    [Test]
+    procedure RecordValidateFromRecordFilledBeforeCommit_TargetLoaded()
+    var
+        A: Record "NB Move Row";
+        C: Record "NB Move Row";
+    begin
+        Save(A);
+        Commit();
+        C.Validate(Bin, A.Bin);
+        C.Validate(BinU, A.BinU);
+        C.Validate(BinE, A.BinE);
+        Loaded(Got(C));
+    end;
+
+    [Test]
+    procedure RecordValidateWithoutValue_Saved()
+    var
+        A: Record "NB Move Row";
+    begin
+        Save(A);
+        A.Validate(Bin);
+        A.Validate(BinU);
+        A.Validate(BinE);
+        Saved(Got(A));
+    end;
+
+    [Test]
+    procedure RecordValidateOfItsOwnValue_Loaded()
+    var
+        A: Record "NB Move Row";
+    begin
+        Save(A);
+        A.Validate(Bin, A.Bin);
+        A.Validate(BinU, A.BinU);
+        A.Validate(BinE, A.BinE);
+        Loaded(Got(A));
+    end;
+
     [Test]
     procedure FieldRefValueSet_TargetLoaded_SourceSaved()
     var

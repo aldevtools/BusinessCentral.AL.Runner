@@ -724,7 +724,10 @@ pub(crate) fn moved(
     holder: Holder,
     kind: impl FnOnce() -> FieldKind,
 ) -> Result<Value, Signal> {
-    let out = end_saved_write(how, moved_blob(cur, v, how, holder, kind)?);
+    let mut out = moved_blob(cur, v, how, holder, kind)?;
+    if how.writes_a_field() {
+        out = written_into_field(cur, out);
+    }
     unmeasured_after_move(how, &out);
     Ok(out)
 }
@@ -808,26 +811,30 @@ fn moved_blob(
     };
     let Some(cell) = cell else { return Ok(v) };
     Ok(Value::Blob(match cell {
-        Cell::Copy => cell_copy(how, b),
+        Cell::Copy => cell_copy(b),
         Cell::Unread => new_blob(),
         Cell::UnreadRow => copy_blob_db_row_of(b, uncompressed),
     }))
 }
 
 /// The copy of a measured cell.
-fn cell_copy(how: BlobMove, b: &al_builtins::stream::BlobRef) -> al_builtins::stream::BlobRef {
+fn cell_copy(b: &al_builtins::stream::BlobRef) -> al_builtins::stream::BlobRef {
     let copy = copy_for_assignment(b);
-    copy.borrow_mut().saved_write = !how.writes_a_field() && b.borrow().saved_write;
+    copy.borrow_mut().saved_write = b.borrow().saved_write;
     copy
 }
 
-/// `BlobBuf::saved_write` after move `how` gave `v`: a move of a whole record keeps it, a write of one field into a record
-/// does not, and the source keeps its own (`blob-compare-record-states`; standalone probe on the 28 series, minor 5, corpus case still to write). A buffer the source
-/// still holds is copied here, because it cannot hold both.
-fn end_saved_write(how: BlobMove, v: Value) -> Value {
+/// `v` as a write of one field of a record, which holds `cur` now, stores it: the field does not take the saved state (`BlobBuf::saved_write`), and
+/// the source keeps its own. A buffer another holder still has is copied here, because it cannot hold both; the field's own
+/// buffer written back into it loses the state where it is (a stream created on it keeps writing there). A move of a whole
+/// record keeps the state, as do Delete, a rollback and a `Validate` without a value, which write no value into the field
+/// (`blob-compare-record-states`; standalone probe on the 28 series, minor 5, corpus case still to write). Every write of a
+/// value into one field comes here: through [`moved`], and from `Record.Validate`, which stores its value without it.
+pub(crate) fn written_into_field(cur: Option<&Value>, v: Value) -> Value {
     match v {
-        Value::Blob(b) if how.writes_a_field() && b.borrow().saved_write && !b.borrow().bytes.is_empty() => {
-            if std::sync::Arc::strong_count(&b) > 1 {
+        Value::Blob(b) if b.borrow().saved_write && !b.borrow().bytes.is_empty() => {
+            let own = matches!(cur, Some(Value::Blob(c)) if std::sync::Arc::ptr_eq(c, &b));
+            if !own && std::sync::Arc::strong_count(&b) > 1 {
                 return Value::Blob(copy_for_assignment(&b));
             }
             b.borrow_mut().saved_write = false;
