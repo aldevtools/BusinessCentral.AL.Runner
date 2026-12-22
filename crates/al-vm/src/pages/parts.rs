@@ -45,9 +45,13 @@ impl Session {
     /// the cause (`mark_closed_as`).
     pub(super) fn mark_closed(&mut self, st: &St) {
         st.borrow_mut().open = false;
+        st.borrow_mut().card_landed = false;
+        st.borrow_mut().card_landed_flag_field = None;
+        st.borrow_mut().card_set_filter_fields.clear();
         st.borrow_mut().closed_by = Some(ClosedBy::Other);
         st.borrow_mut().page_run = None;
         st.borrow_mut().test_filters = Vec::new();
+        st.borrow_mut().filter_reading = Default::default();
         st.borrow_mut().ws_trigger_order = None;
         st.borrow_mut().factbox_line = Default::default();
         st.borrow_mut().factbox_blank_landing = false;
