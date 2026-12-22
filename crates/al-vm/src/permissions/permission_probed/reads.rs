@@ -368,7 +368,8 @@ impl Session {
 
     fn other_company_text(&self, rec: &crate::records::Rec, access: Access, indirect: bool) -> Signal {
         let r = rec.borrow();
-        let name = &self.engine.program.objects.heads()[r.table as usize].name;
+        // The denied table: of a FlowField, its source, not the record's.
+        let name = self.table_name_of_id(access.id);
         let company = r.company.as_deref().unwrap_or(&self.cx.company);
         let word = access.op.word();
         let prefix = if indirect { "Indirect" } else { "" };

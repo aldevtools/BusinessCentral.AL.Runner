@@ -1696,6 +1696,16 @@ impl Session {
         ))
     }
 
+    /// The name of the table object with id `id`, as BC's texts name it.
+    pub(crate) fn table_name_of_id(&self, id: u32) -> &str {
+        let heads = self.engine.program.objects.heads();
+        heads
+            .iter()
+            .find(|o| o.kind == al_ir::ObjKind::Table && o.id == Some(id))
+            .map(|o| o.name.as_str())
+            .unwrap_or_default()
+    }
+
     /// BC's permission error: `text_word` in the message (`Read`, `IndirectRead`, `Insert`, ...), `code_word` in the code
     /// (`DB:Client<code_word>Denied`); `by` is the object whose code makes the access (its app names the error).
     pub(crate) fn denial_error(&self, access: Access, text_word: &str, code_word: &str, by: usize) -> Signal {
@@ -1710,11 +1720,7 @@ impl Session {
             ));
         }
         let heads = self.engine.program.objects.heads();
-        let name = heads
-            .iter()
-            .find(|o| o.kind == al_ir::ObjKind::Table && o.id == Some(access.id))
-            .map(|o| o.name.as_str())
-            .unwrap_or_default();
+        let name = self.table_name_of_id(access.id);
         let app = self
             .engine
             .program

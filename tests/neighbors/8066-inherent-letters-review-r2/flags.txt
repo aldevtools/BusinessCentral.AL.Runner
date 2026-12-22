@@ -1,0 +1,2 @@
+# the other-company shapes need a second company
+--companies=CRONUS International Ltd.,My Company
