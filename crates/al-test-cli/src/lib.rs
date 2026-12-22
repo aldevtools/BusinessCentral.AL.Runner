@@ -32,6 +32,7 @@ pub mod mnc;
 pub mod not_passing;
 pub mod oracle;
 pub mod output;
+pub mod pass;
 pub mod pass_loss;
 pub mod pin;
 pub mod platform_columns;

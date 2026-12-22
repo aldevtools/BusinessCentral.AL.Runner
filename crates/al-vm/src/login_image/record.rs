@@ -9,7 +9,7 @@ use super::thaw::Maker;
 use al_builtins::load_list::LoadList;
 use al_builtins::value::{
     Buffer, ByValueRefSource, DirtyBase, FetchedRow, FieldSet, HeldVersion, LoadState, OwnRead, OwnReadAt,
-    ProbedSource, RecordState, RowOrigin, TableGlobals, Value, VersionEntry, VersionSource,
+    ProbedSource, RecordState, RowOrigin, RowSource, TableGlobals, Value, VersionEntry, VersionSource,
 };
 use std::rc::Rc;
 
@@ -46,8 +46,8 @@ pub(crate) struct RecordNode {
     assigned: bool,
     inserted: bool,
     fields_from_other: bool,
-    whole_write_unmeasured: bool,
     copied_in: bool,
+    array_element: bool,
     dirty_base: Option<Vec<Frozen>>,
     is_dirty_base: DirtyNode,
     last_modify: Option<Vec<Frozen>>,
@@ -63,6 +63,7 @@ pub(crate) struct RecordNode {
     view_assumption: Option<al_builtins::assumptions::Assumption>,
     buffer_assumption: Option<al_builtins::assumptions::Assumption>,
     auto_calc_dropped: bool,
+    row_source: RowSource,
     methods: al_builtins::record_op::MethodTrail,
 }
 
@@ -235,8 +236,8 @@ impl Walker<'_> {
             assigned,
             inserted,
             fields_from_other,
-            whole_write_unmeasured,
             copied_in,
+            array_element,
             dirty_base,
             is_dirty_base,
             last_modify,
@@ -258,6 +259,7 @@ impl Walker<'_> {
             methods,
             // The image thaws it unset: the group A hand-on then keeps main's refusal.
             codeunit_read: _,
+            row_source,
             // No kind of mark exists yet (ADR-088): the set is empty, and the thaw makes an empty one.
             value_marks: _,
         } = r;
@@ -354,8 +356,8 @@ impl Walker<'_> {
             assigned: *assigned,
             inserted: *inserted,
             fields_from_other: *fields_from_other,
-            whole_write_unmeasured: *whole_write_unmeasured,
             copied_in: *copied_in,
+            array_element: *array_element,
             dirty_base,
             is_dirty_base,
             last_modify,
@@ -370,6 +372,7 @@ impl Walker<'_> {
             view_assumption: *view_assumption,
             buffer_assumption: *buffer_assumption,
             auto_calc_dropped: *auto_calc_dropped,
+            row_source: *row_source,
             methods: *methods,
         })
     }
@@ -538,8 +541,8 @@ impl Maker<'_> {
             assigned,
             inserted,
             fields_from_other,
-            whole_write_unmeasured,
             copied_in,
+            array_element,
             dirty_base,
             is_dirty_base,
             last_modify,
@@ -554,6 +557,7 @@ impl Maker<'_> {
             view_assumption,
             buffer_assumption,
             auto_calc_dropped,
+            row_source,
             methods,
         } = n;
         let temp_id = temp.and_then(|t| self.temp_id(t));
@@ -588,8 +592,8 @@ impl Maker<'_> {
             assigned: *assigned,
             inserted: *inserted,
             fields_from_other: *fields_from_other,
-            whole_write_unmeasured: *whole_write_unmeasured,
             copied_in: *copied_in,
+            array_element: *array_element,
             dirty_base: rows(dirty_base),
             is_dirty_base: match is_dirty_base {
                 DirtyNode::Unknown(why) => DirtyBase::Unknown(why),
@@ -622,6 +626,7 @@ impl Maker<'_> {
             run_page_link: None,
             page_view: Default::default(),
             codeunit_read: Default::default(),
+            row_source: *row_source,
             value_marks: Default::default(),
             rolled_read: Default::default(),
             failed_insert_id: false,

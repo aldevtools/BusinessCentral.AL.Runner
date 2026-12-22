@@ -177,7 +177,7 @@ tableextension 50870 "NFI Ext Key Ext" extends "NFI Ext Key"
     }
 }
 
-// TableType = Temporary, the key on its last field: no cell reads it yet (Order_TableTypeTemporary of corpus PR 2321 is to come).
+// TableType = Temporary, the key on its last field: no cell reads it yet (Order_TableTypeTemporary of corpus PR 2415 is to come).
 table 50869 "NFI Table Type Temp"
 {
     TableType = Temporary;
