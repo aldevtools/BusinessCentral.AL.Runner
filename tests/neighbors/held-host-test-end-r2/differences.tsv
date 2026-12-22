@@ -87,7 +87,7 @@ R2 H2 Clear::B_H2_CardT_ClearPg_key	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_
 R2 H2 Clear::B_H2_CardT_ClearPg_raise	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler no flag: the B half only reads what the A half logged; main fails it after its refused or unclosed A half
 R2 H2 Clear::B_H2_CardT_ClearPg_val	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler no flag: the B half only reads what the A half logged; main fails it after its refused or unclosed A half
 R2 H2 Clear::B_H2_CardT_ClearPg_view	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler no flag: the B half only reads what the A half logged; main fails it after its refused or unclosed A half
-R2 H2 Clear::B_H2_CardT_ClearTP_key	ASSUMED held-host-closed-at-test-end (corpus PR 2432); fails: the close inserts the new host row and the runner reads the CardPart again, BC leaves it unread (the same through TestPage.Close() on main; issue draft in the pull request body)
+R2 H2 Clear::B_H2_CardT_ClearTP_key	ASSUMED held-host-closed-at-test-end (corpus PR 2432); fails: the close inserts the new host row and the runner reads the CardPart again, BC leaves it unread (the same through TestPage.Close() on main; issue 11127)
 R2 H2 Clear::B_H2_CardT_ClearTP_raise	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler no flag: the B half only reads what the A half logged; main fails it after its refused or unclosed A half
 R2 H2 Clear::B_H2_CardT_ClearTP_val	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 R2 H2 Clear::B_H2_CardT_ClearTP_view	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
@@ -184,3 +184,56 @@ R2 H4 Documents::B_H4_DocQ_new	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftO
 R2 H4 Documents::B_H4_DocQ_val	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler no flag: the B half only reads what the A half logged; main fails it after its refused or unclosed A half
 R2 H4 Documents::B_H4_DocQ_view	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler no flag: the B half only reads what the A half logged; main fails it after its refused or unclosed A half
 R2 H4 Documents::Z_Forgot	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler the pinned close, no flag; main flags or refuses it only as a run after its refused tests
+R2 H5 Parts::A_Card_end_p_close	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
+R2 H5 Parts::A_Card_end_p_qc	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
+R2 H5 Parts::A_Card_end_p_qc_false	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
+R2 H5 Parts::A_Card_end_p_sub_close	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
+R2 H5 Parts::A_Card_end_p_sub_false	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
+R2 H5 Parts::A_Card_end_p_sub_qclose	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
+R2 H5 Parts::A_Card_end_value	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler head passes; B_ only reads the log of its A_ cell (corpus PR 2432); main refuses or fails it
+R2 H5 Parts::A_Card_end_value_p_mod	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
+R2 H5 Parts::A_Card_tpclose_none	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler head passes; B_ only reads the log of its A_ cell (corpus PR 2432); main refuses or fails it
+R2 H5 Parts::A_Card_tpclose_p_sub_qclose	ASSUMED held-host-closed-at-test-end (corpus PR 2432); the close at the test end also runs the page again after its failed TestPage.Close(), BC runs nothing
+R2 H5 Parts::A_Card_tpclose_value_p_mod	ASSUMED held-host-closed-at-test-end (corpus PR 2432); the close at the test end also runs the page again after its failed TestPage.Close(), BC runs nothing
+R2 H5 Parts::A_Doc_end_none	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
+R2 H5 Parts::A_Doc_end_p_close	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
+R2 H5 Parts::A_Doc_end_p_qc	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
+R2 H5 Parts::A_Doc_end_p_qc_false	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
+R2 H5 Parts::A_Doc_end_p_sub_close	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
+R2 H5 Parts::A_Doc_end_p_sub_false	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
+R2 H5 Parts::A_Doc_end_p_sub_qclose	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
+R2 H5 Parts::A_Doc_end_value	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
+R2 H5 Parts::A_Doc_end_value_p_mod	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
+R2 H5 Parts::A_Doc_tpclose_p_sub_qclose	ASSUMED held-host-closed-at-test-end (corpus PR 2432); the close at the test end also runs the page again after its failed TestPage.Close(), BC runs nothing
+R2 H5 Parts::A_Doc_tpclose_value_p_mod	ASSUMED held-host-closed-at-test-end (corpus PR 2432); the close at the test end also runs the page again after its failed TestPage.Close(), BC runs nothing
+R2 H5 Parts::B_Card_end_p_close	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler head passes; B_ only reads the log of its A_ cell (corpus PR 2432); main refuses or fails it
+R2 H5 Parts::B_Card_end_p_qc	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler head passes; B_ only reads the log of its A_ cell (corpus PR 2432); main refuses or fails it
+R2 H5 Parts::B_Card_end_p_qc_false	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler head passes; B_ only reads the log of its A_ cell (corpus PR 2432); main refuses or fails it
+R2 H5 Parts::B_Card_end_p_sub_close	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler head passes; B_ only reads the log of its A_ cell (corpus PR 2432); main refuses or fails it
+R2 H5 Parts::B_Card_end_p_sub_false	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler head passes; B_ only reads the log of its A_ cell (corpus PR 2432); main refuses or fails it
+R2 H5 Parts::B_Card_end_p_sub_qclose	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler head passes; B_ only reads the log of its A_ cell (corpus PR 2432); main refuses or fails it
+R2 H5 Parts::B_Card_end_value	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler head passes; B_ only reads the log of its A_ cell (corpus PR 2432); main refuses or fails it
+R2 H5 Parts::B_Card_end_value_p_mod	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler head passes; B_ only reads the log of its A_ cell (corpus PR 2432); main refuses or fails it
+R2 H5 Parts::B_Card_tpclose_none	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler head passes; B_ only reads the log of its A_ cell (corpus PR 2432); main refuses or fails it
+R2 H5 Parts::B_Card_tpclose_p_close	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler head fails like main: TestPage.Close() with an error or veto in a part (issue 11128), and B_ reads the log of its A_ cell
+R2 H5 Parts::B_Card_tpclose_p_qc	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler head fails like main: TestPage.Close() with an error or veto in a part (issue 11128), and B_ reads the log of its A_ cell
+R2 H5 Parts::B_Card_tpclose_p_qc_false	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler head fails like main: TestPage.Close() with an error or veto in a part (issue 11128), and B_ reads the log of its A_ cell
+R2 H5 Parts::B_Card_tpclose_p_sub_close	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler head fails like main: TestPage.Close() with an error or veto in a part (issue 11128), and B_ reads the log of its A_ cell
+R2 H5 Parts::B_Card_tpclose_p_sub_false	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler head fails like main: TestPage.Close() with an error or veto in a part (issue 11128), and B_ reads the log of its A_ cell
+R2 H5 Parts::B_Card_tpclose_p_sub_qclose	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler head fails like main: TestPage.Close() with an error or veto in a part (issue 11128), and B_ reads the log of its A_ cell
+R2 H5 Parts::B_Card_tpclose_value_p_mod	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler head fails like main: TestPage.Close() with an error or veto in a part (issue 11128), and B_ reads the log of its A_ cell
+R2 H5 Parts::B_Doc_end_none	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler head passes; B_ only reads the log of its A_ cell (corpus PR 2432); main refuses or fails it
+R2 H5 Parts::B_Doc_end_p_close	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler head passes; B_ only reads the log of its A_ cell (corpus PR 2432); main refuses or fails it
+R2 H5 Parts::B_Doc_end_p_qc	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler head passes; B_ only reads the log of its A_ cell (corpus PR 2432); main refuses or fails it
+R2 H5 Parts::B_Doc_end_p_qc_false	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler head passes; B_ only reads the log of its A_ cell (corpus PR 2432); main refuses or fails it
+R2 H5 Parts::B_Doc_end_p_sub_close	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler head passes; B_ only reads the log of its A_ cell (corpus PR 2432); main refuses or fails it
+R2 H5 Parts::B_Doc_end_p_sub_false	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler head passes; B_ only reads the log of its A_ cell (corpus PR 2432); main refuses or fails it
+R2 H5 Parts::B_Doc_end_p_sub_qclose	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler head passes; B_ only reads the log of its A_ cell (corpus PR 2432); main refuses or fails it
+R2 H5 Parts::B_Doc_end_value	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler head passes; B_ only reads the log of its A_ cell (corpus PR 2432); main refuses or fails it
+R2 H5 Parts::B_Doc_end_value_p_mod	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler head passes; B_ only reads the log of its A_ cell (corpus PR 2432); main refuses or fails it
+R2 H5 Parts::B_Doc_tpclose_p_close	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler head fails like main: TestPage.Close() with an error or veto in a part (issue 11128), and B_ reads the log of its A_ cell
+R2 H5 Parts::B_Doc_tpclose_p_qc	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler head fails like main: TestPage.Close() with an error or veto in a part (issue 11128), and B_ reads the log of its A_ cell
+R2 H5 Parts::B_Doc_tpclose_p_qc_false	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler head fails like main: TestPage.Close() with an error or veto in a part (issue 11128), and B_ reads the log of its A_ cell
+R2 H5 Parts::B_Doc_tpclose_p_sub_close	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler head fails like main: TestPage.Close() with an error or veto in a part (issue 11128), and B_ reads the log of its A_ cell
+R2 H5 Parts::B_Doc_tpclose_p_sub_false	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler head fails like main: TestPage.Close() with an error or veto in a part (issue 11128), and B_ reads the log of its A_ cell
+R2 H5 Parts::B_Doc_tpclose_p_sub_qclose	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler head fails like main: TestPage.Close() with an error or veto in a part (issue 11128), and B_ reads the log of its A_ cell
