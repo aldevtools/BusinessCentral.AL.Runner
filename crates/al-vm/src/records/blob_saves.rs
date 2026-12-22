@@ -120,12 +120,11 @@ impl Session {
     /// (corpus:"LT BC3 Record Moves"/ByValue_Get#'bv get row' `bv get row`). A temporary record does the same, whatever its key, filters and
     /// source: a stale read (BlobReadByPlatform.al SharedTable_Get_StaleModify, SharedTable_FindSet_StaleModify; BlobModifyUnloadedTemp.al
     /// of corpus pull request 2465, open, Stale_*), another row's key (Stale_OtherRowsKey), and a copy of another record by := or Copy
-    /// (Other_*, Shared_*). A row an Insert or Rename left without content and a record that called ChangeCompany (M7) are not served and
-    /// store as before. A database row's Blob that the Modify leaves as it was keeps the row's
+    /// (Other_*, Shared_*, Database_Assign_*). A row an Insert or Rename left without content stays empty (LeftEmpty_*). A record that
+    /// called ChangeCompany (M7) is not served and stores as before. A database row's Blob that the Modify leaves as it was keeps the row's
     /// `never_loaded_insert` ([`Session::keep_row_mark`]). Then the Blobs are marked as not an Insert's.
     pub(crate) fn blobs_to_modify(&self, rec: &Rec, stored: &mut [Value], old: Option<&[Value]>) {
         // Not served: a record that called ChangeCompany (M7, BC raises DB:RecordChanged, the runner modifies the row).
-        let temporary = rec.borrow().temporary;
         let measured = !rec.borrow().change_company_called;
         // A database table's row holds its own copy of each Blob (`to_store`).
         if let (Some(old), true) = (old, rec.borrow().temp_id.is_none()) {
@@ -136,12 +135,15 @@ impl Session {
                 let (Value::Blob(b), Value::Blob(o)) = (v, &old[i]) else {
                     continue;
                 };
-                let left_empty = temporary && (b.borrow().never_loaded_insert || o.borrow().never_loaded_insert);
-                if Self::never_loaded(v) && !left_empty && b.borrow().bytes != o.borrow().bytes {
+                // A temporary row left without content holds the bytes it was inserted with.
+                let differs = b.borrow().bytes != o.borrow().bytes || o.borrow().never_loaded_insert;
+                if Self::never_loaded(v) && differs {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlobNeverLoadedNotStored);
                     let kept = al_builtins::stream::copy_blob(o, true);
                     // A row the assumption stored with no Blob keeps the mark that flags its reads.
                     kept.borrow_mut().never_loaded_insert = o.borrow().never_loaded_insert;
+                    // A read of a temporary row gets its own copy, not the row's Blob (`load`).
+                    kept.borrow_mut().persisted = rec.borrow().temp_id.is_some();
                     stored[i] = Value::Blob(kept);
                 }
             }

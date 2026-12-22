@@ -42,3 +42,6 @@ NB BM Tests::Stale_KeyChangedAndBack	ASSUMED blob-never-loaded-not-stored (corpu
 NB BM Tests::Stale_OtherRowsKey	ASSUMED blob-never-loaded-not-stored (corpus PR 2465, BlobModifyUnloadedTemp.al Stale_OtherRowsKey_KeepsTargetContent)
 NB BM Tests::Get_Copy_Insert	ASSUMED blob-never-loaded-not-stored (corpus PR 2436, BlobInsertUnloadedTempForms.al H_Copy)
 NB BM Tests::Get_ByValue_Insert	ASSUMED blob-never-loaded-not-stored (corpus PR 2436, BlobInsertUnloadedTempForms.al H_ByValue)
+NB BM Tests::LeftEmpty_OwnContent	ASSUMED blob-never-loaded-not-stored (corpus PR 2465, BlobModifyUnloadedTemp.al LeftEmpty_Insert_OtherModify_StaysEmpty)
+NB BM Tests::LeftEmpty_OtherModify	ASSUMED blob-never-loaded-not-stored (corpus PR 2465, BlobModifyUnloadedTemp.al LeftEmpty_Insert_OtherModify_StaysEmpty)
+NB BM Tests::LeftEmpty_Rename	ASSUMED blob-never-loaded-not-stored (corpus PR 2465, BlobModifyUnloadedTemp.al LeftEmpty_Rename_OtherModify_StaysEmpty)

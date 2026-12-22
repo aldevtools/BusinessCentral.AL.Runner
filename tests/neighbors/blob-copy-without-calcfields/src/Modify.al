@@ -185,6 +185,12 @@ codeunit 50100 "NB BM Tests"
     end;
 
     [Test]
+    procedure LeftEmpty_OwnContent()
+    begin
+        LeftEmpty('own');
+    end;
+
+    [Test]
     procedure LeftEmpty_OtherModify()
     begin
         LeftEmpty('other');
@@ -224,7 +230,7 @@ codeunit 50100 "NB BM Tests"
             A.Note := 'b';
             A.Modify();
         end else begin
-            B.Get('T2');
+            if Form = 'own' then B.Get('T1') else B.Get('T2');
             if Form = 'loaded' then B.CalcFields(Body);
             B.K := 'T9';
             B.Note := 'b';

@@ -230,7 +230,7 @@ codeunit 50131 C
             A.Note := 'b';
             A.Modify();
         end else begin
-            B.Get('T2');
+            if Form = 'own' then B.Get('T1') else B.Get('T2');
             if Form = 'loaded' then B.CalcFields(Body);
             B.K := 'T9';
             B.Note := 'b';
@@ -241,11 +241,21 @@ codeunit 50131 C
         W.Get('T9');
         Before := Format(W.Body.HasValue());
         W.CalcFields(Body);
-        exit(W.Note + ' ' + Before + ' ' + Lib.Show(W));
+        W.Get('T9');
+        exit(W.Note + ' ' + Before + ' ' + Format(W.Body.HasValue()) + ' ' + Stored9(A));
+    end;
+    local procedure Stored9(var Rec: Record "Bp Row" temporary): Text
+    var R: Record "Bp Row" temporary;
+    begin
+        R.Copy(Rec, true);
+        R.Reset();
+        R.Get('T9');
+        R.CalcFields(Body);
+        exit(Lib.Show(R));
     end;
     procedure LeftEmptyAll(): Text
     begin
-        exit(LeftEmpty('other') + ';' + LeftEmpty('same') + ';' + LeftEmpty('rename') + ';' + LeftEmpty('loaded'));
+        exit(LeftEmpty('own') + ';' + LeftEmpty('other') + ';' + LeftEmpty('same') + ';' + LeftEmpty('rename') + ';' + LeftEmpty('loaded'));
     end;
     procedure CopiedInsert(): Text begin exit(Copied(false) + ';' + Copied(true)); end;
     local procedure Copied(ByGet: Boolean): Text
@@ -349,9 +359,9 @@ fn a_record_copy_and_a_by_value_copy_of_a_temporary_row_insert_no_blob() {
 #[test]
 fn a_modify_with_an_unloaded_blob_leaves_a_row_without_content_empty() {
     // LeftEmpty_Insert_OtherModify, LeftEmpty_Insert_SameModify, LeftEmpty_Rename_OtherModify and Loaded_Control of corpus PR 2465:
-    // HasValue before CalcFields, then the content.
+    // each with HasValue before CalcFields, HasValue of a read after another read's CalcFields, and the content.
     assert_eq!(
         text(run_in(SRC, "C", "LeftEmptyAll")),
-        "b Yes No[];b Yes No[];b Yes No[];b Yes Yes[hello-2]"
+        "b Yes Yes No[];b Yes Yes No[];b Yes Yes No[];b Yes Yes No[];b Yes Yes Yes[hello-2]"
     );
 }
