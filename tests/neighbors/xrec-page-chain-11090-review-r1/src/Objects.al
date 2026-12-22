@@ -128,6 +128,21 @@ codeunit 52142 "NR11090 Chain 2"
     end;
 }
 
+interface "NR11090 IChain"
+{
+    procedure Read(var Loc: Record Location);
+}
+
+codeunit 52146 "NR11090 Chain Impl" implements "NR11090 IChain"
+{
+    procedure Read(var Loc: Record Location)
+    var
+        Log: Codeunit "NR11090 Log";
+    begin
+        Log.Add('iface rp=' + Loc.ReadXRecM());
+    end;
+}
+
 codeunit 52143 "NR11090 Subs"
 {
     [EventSubscriber(ObjectType::Table, Database::Location, 'OnBeforeValidateEvent', 'NR11090 Chain S', false, false)]
@@ -288,6 +303,8 @@ tableextension 52144 "NR11090 Location Ext" extends Location
     var
         Log: Codeunit "NR11090 Log";
         Chain: Codeunit "NR11090 Chain";
+        Impl: Codeunit "NR11090 Chain Impl";
+        IChain: Interface "NR11090 IChain";
     begin
         case Log.Kind() of
             'v', 'vc':
@@ -317,6 +334,11 @@ tableextension 52144 "NR11090 Location Ext" extends Location
                         Chain.ViaLocal(Rec);
                     '3':
                         Chain.Three(Rec);
+                    'iface':
+                        begin
+                            IChain := Impl;
+                            IChain.Read(Rec);
+                        end;
                 end;
             'hv':
                 Validate("NR11090 Chain H", 1);
@@ -392,4 +414,9 @@ page 52145 "NR11090 Card"
             field(Name; Rec.Name) { ApplicationArea = All; }
         }
     }
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+        Rec.Name := 'DEF';
+    end;
 }

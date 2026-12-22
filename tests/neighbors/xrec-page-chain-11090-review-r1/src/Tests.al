@@ -72,286 +72,300 @@ codeunit 52150 "NR11090 Tests"
     procedure Card_v_read()
     begin
         CardInsert('v:read');
-        Done('');
+        Done('OBS AI r=XPC1|DEF|Yes x=|DEF|Yes ## V x=|DEF|Yes ## AI-end r=XPC1|DEF|Yes x=|DEF|Yes ##  STORED XPC1|DEF|00000 ;');
     end;
 
     [Test]
     procedure Card_v_copy()
     begin
         CardInsert('v:copy');
-        Done('');
+        Done('OBS AI r=XPC1|DEF|Yes x=|DEF|Yes ## V copy=|DEF|Yes f=[] ## AI-end r=XPC1|DEF|Yes x=|DEF|Yes ##  STORED XPC1|DEF|00000 ;');
     end;
 
     [Test]
     procedure Card_v_write()
     begin
         CardInsert('v:write');
-        Done('');
+        Done('OBS AI r=XPC1|DEF|Yes x=|DEF|Yes ## V xw=|W|Yes r=XPC1|DEF|Yes ## AI-end r=XPC1|DEF|Yes x=|W|Yes ##  STORED XPC1|DEF|00000 ;');
     end;
 
     [Test]
     procedure Card_v_getfilters()
     begin
         CardInsert('v:getfilters');
-        Done('');
+        Done('OBS AI r=XPC1|DEF|Yes x=|DEF|Yes ## V xf=[] ## AI-end r=XPC1|DEF|Yes x=|DEF|Yes ##  STORED XPC1|DEF|00000 ;');
     end;
 
     [Test]
     procedure Card_v_getposition()
     begin
         CardInsert('v:getposition');
-        Done('');
+        Done('OBS AI r=XPC1|DEF|Yes x=|DEF|Yes ## V xp=Code=CONST() ## AI-end r=XPC1|DEF|Yes x=|DEF|Yes ##  STORED XPC1|DEF|00000 ;');
     end;
 
     [Test]
     procedure Card_v_find()
     begin
         CardInsert('v:find');
-        Done('');
+        Done('OBS AI r=XPC1|DEF|Yes x=|DEF|Yes ## V find=No x=|DEF|Yes ## AI-end r=XPC1|DEF|Yes x=|DEF|Yes ##  STORED XPC1|DEF|00000 ;');
     end;
 
     [Test]
     procedure Card_v_setrange()
     begin
         CardInsert('v:setrange');
-        Done('');
+        Done('OBS AI r=XPC1|DEF|Yes x=|DEF|Yes ## V xf=[Name: Q] rf=[Name: Q] ## AI-end r=XPC1|DEF|Yes x=|DEF|Yes ##  STORED XPC1|DEF|00000 ;');
     end;
 
     [Test]
     procedure Card_v_init()
     begin
         CardInsert('v:init');
-        Done('');
+        Done('OBS AI r=XPC1|DEF|Yes x=|DEF|Yes ## V xinit=||Yes ## AI-end r=XPC1|DEF|Yes x=||Yes ##  STORED XPC1|DEF|00000 ;');
     end;
 
     [Test]
     procedure Card_v_assignx()
     begin
         CardInsert('v:assignx');
-        Done('');
+        Done('OBS AI r=XPC1|DEF|Yes x=|DEF|Yes ## V xassign=O|OTHER|Yes ## AI-end r=XPC1|DEF|Yes x=O|OTHER|Yes ##  STORED XPC1|DEF|00000 ;');
     end;
 
     [Test]
     procedure Card_v_sub()
     begin
         CardInsert('v:sub');
-        Done('');
+        Done('OBS AI r=XPC1|DEF|Yes x=|DEF|Yes ## SB x=|DEF|Yes r=XPC1|DEF ## S r=XPC1|DEF|Yes ## SA x=|DEF|Yes r=XPC1|DEF ## AI-end r=XPC1|DEF|Yes x=|DEF|Yes ##  STORED XPC1|DEF|00000 ;');
     end;
 
     [Test]
     procedure Card_vc_write()
     begin
         CardInsert('vc:write');
-        Done('');
+        Done('OBS AI r=XPC1|DEF|Yes x=|DEF|Yes ## V xw=|W|Yes r=XPC1|DEF|Yes ## cu rp=|W|Yes ## AI-end r=XPC1|DEF|Yes x=|W|Yes ##  STORED XPC1|DEF|00000 ;');
     end;
 
     [Test]
     procedure Card_vc_assignx()
     begin
         CardInsert('vc:assignx');
-        Done('');
+        Done('OBS AI r=XPC1|DEF|Yes x=|DEF|Yes ## V xassign=O|OTHER|Yes ## cu rp=O|OTHER|Yes ## AI-end r=XPC1|DEF|Yes x=O|OTHER|Yes ##  STORED XPC1|DEF|00000 ;');
     end;
 
     [Test]
     procedure Card_vc_init()
     begin
         CardInsert('vc:init');
-        Done('');
+        Done('OBS AI r=XPC1|DEF|Yes x=|DEF|Yes ## V xinit=||Yes ## cu rp=||Yes ## AI-end r=XPC1|DEF|Yes x=||Yes ##  STORED XPC1|DEF|00000 ;');
     end;
 
     [Test]
     procedure Card_t_modify()
     begin
         CardInsert('t:modify');
-        Done('');
+        Done('OBS AI r=XPC1|DEF|Yes x=|DEF|Yes ## cu rp=|DEF|Yes ## AI-end r=XPC1|DEF|Yes x=|DEF|Yes ##  STORED XPC1|DEF|00000 ;');
     end;
 
     [Test]
     procedure Card_t_get()
     begin
         CardInsert('t:get');
-        Done('');
+        Done('OBS AI r=XPC1|DEF|Yes x=|DEF|Yes ## cu rp=|DEF|Yes ## AI-end r=XPC1|DEF|Yes x=|DEF|Yes ##  STORED XPC1|DEF|00000 ;');
     end;
 
     [Test]
     procedure Card_t_init()
     begin
         CardInsert('t:init');
-        Done('');
+        Done('OBS AI r=XPC1|DEF|Yes x=|DEF|Yes ## cu rp=|DEF|Yes ## AI-end r=XPC1||Yes x=|DEF|Yes ##  STORED XPC1|DEF|00000 ;');
     end;
 
     [Test]
     procedure Card_t_setrange()
     begin
         CardInsert('t:setrange');
-        Done('');
+        Done('OBS AI r=XPC1|DEF|Yes x=|DEF|Yes ## cu rp=|DEF|Yes ## AI-end r=XPC1|DEF|Yes x=|DEF|Yes ##  STORED XPC1|DEF|00000 ;');
     end;
 
     [Test]
     procedure Card_t_assign()
     begin
         CardInsert('t:assign');
-        Done('');
+        Done('OBS AI r=XPC1|DEF|Yes x=|DEF|Yes ## cu rp=|DEF|Yes ## AI-end r=XPC1|ASG|Yes x=|DEF|Yes ##  STORED XPC1|DEF|00000 ;');
     end;
 
     [Test]
     procedure Card_tv_modify()
     begin
         CardInsert('tv:modify');
-        Done('');
+        Done('OBS AI r=XPC1|DEF|Yes x=|DEF|Yes ## VX r=XPC1|DEF|Yes x=|DEF|Yes rf=[] ## AI-end r=XPC1|DEF|Yes x=|DEF|Yes ##  STORED XPC1|DEF|00000 ;');
     end;
 
     [Test]
     procedure Card_tv_get()
     begin
         CardInsert('tv:get');
-        Done('');
+        Done('OBS AI r=XPC1|DEF|Yes x=|DEF|Yes ## VX r=XPC1|DEF|Yes x=|DEF|Yes rf=[] ## AI-end r=XPC1|DEF|Yes x=|DEF|Yes ##  STORED XPC1|DEF|00000 ;');
     end;
 
     [Test]
     procedure Card_tv_init()
     begin
         CardInsert('tv:init');
-        Done('');
+        Done('OBS AI r=XPC1|DEF|Yes x=|DEF|Yes ## VX r=XPC1||Yes x=|DEF|Yes rf=[] ## AI-end r=XPC1||Yes x=|DEF|Yes ##  STORED XPC1|DEF|00000 ;');
     end;
 
     [Test]
     procedure Card_tv_setrange()
     begin
         CardInsert('tv:setrange');
-        Done('');
+        Done('OBS AI r=XPC1|DEF|Yes x=|DEF|Yes ## VX r=XPC1|DEF|Yes x=|DEF|Yes rf=[Name: ZZ] ## AI-end r=XPC1|DEF|Yes x=|DEF|Yes ##  STORED XPC1|DEF|00000 ;');
     end;
 
     [Test]
     procedure Card_tv_assign()
     begin
         CardInsert('tv:assign');
-        Done('');
+        Done('OBS AI r=XPC1|DEF|Yes x=|DEF|Yes ## VX r=XPC1|ASG|Yes x=|DEF|Yes rf=[] ## AI-end r=XPC1|ASG|Yes x=|DEF|Yes ##  STORED XPC1|DEF|00000 ;');
     end;
 
     [Test]
     procedure Card_c_modify()
     begin
         CardInsert('c:modify');
-        Done('');
+        Done('OBS AI r=XPC1|DEF|Yes x=|DEF|Yes ## cu-act rp=|DEF|Yes r=XPC1|DEF rf=[] ## AI-end r=XPC1|DEF|Yes x=|DEF|Yes ##  STORED XPC1|DEF|00000 ;');
     end;
 
     [Test]
     procedure Card_c_get()
     begin
         CardInsert('c:get');
-        Done('');
+        Done('OBS AI r=XPC1|DEF|Yes x=|DEF|Yes ## cu-act rp=|DEF|Yes r=XPC1|DEF rf=[] ## AI-end r=XPC1|DEF|Yes x=|DEF|Yes ##  STORED XPC1|DEF|00000 ;');
     end;
 
     [Test]
     procedure Card_c_init()
     begin
         CardInsert('c:init');
-        Done('');
+        Done('OBS AI r=XPC1|DEF|Yes x=|DEF|Yes ## cu-act rp=|DEF|Yes r=XPC1| rf=[] ## AI-end r=XPC1||Yes x=|DEF|Yes ##  STORED XPC1|DEF|00000 ;');
     end;
 
     [Test]
     procedure Card_c_setrange()
     begin
         CardInsert('c:setrange');
-        Done('');
+        Done('OBS AI r=XPC1|DEF|Yes x=|DEF|Yes ## cu-act rp=|DEF|Yes r=XPC1|DEF rf=[Name: ZZ] ## AI-end r=XPC1|DEF|Yes x=|DEF|Yes ##  STORED XPC1|DEF|00000 ;');
     end;
 
     [Test]
     procedure Card_c_assign()
     begin
         CardInsert('c:assign');
-        Done('');
+        Done('OBS AI r=XPC1|DEF|Yes x=|DEF|Yes ## cu-act rp=|DEF|Yes r=XPC1|ASG rf=[] ## AI-end r=XPC1|ASG|Yes x=|DEF|Yes ##  STORED XPC1|DEF|00000 ;');
     end;
 
     [Test]
     procedure Card_h_1()
     begin
         CardInsert('h:1');
-        Done('');
+        Done('OBS AI r=XPC1|DEF|Yes x=|DEF|Yes ## cu rp=|DEF|Yes ## AI-end r=XPC1|DEF|Yes x=|DEF|Yes ##  STORED XPC1|DEF|00000 ;');
     end;
 
     [Test]
     procedure Card_h_2()
     begin
         CardInsert('h:2');
-        Done('');
+        Done('OBS AI r=XPC1|DEF|Yes x=|DEF|Yes ## cu2 rp=|DEF|Yes ## AI-end r=XPC1|DEF|Yes x=|DEF|Yes ##  STORED XPC1|DEF|00000 ;');
     end;
 
     [Test]
     procedure Card_h_local()
     begin
         CardInsert('h:local');
-        Done('');
+        Done('OBS AI r=XPC1|DEF|Yes x=|DEF|Yes ## local rp=|DEF|Yes ## AI-end r=XPC1|DEF|Yes x=|DEF|Yes ##  STORED XPC1|DEF|00000 ;');
     end;
 
     [Test]
     procedure Card_h_3()
     begin
         CardInsert('h:3');
-        Done('');
+        Done('OBS AI r=XPC1|DEF|Yes x=|DEF|Yes ## cu2 local rp=|DEF|Yes ## AI-end r=XPC1|DEF|Yes x=|DEF|Yes ##  STORED XPC1|DEF|00000 ;');
+    end;
+
+    [Test]
+    procedure Card_h_iface()
+    begin
+        CardInsert('h:iface');
+        Done('OBS AI r=XPC1|DEF|Yes x=|DEF|Yes ## iface rp=|DEF|Yes ## AI-end r=XPC1|DEF|Yes x=|DEF|Yes ##  STORED XPC1|DEF|00000 ;');
     end;
 
     [Test]
     procedure Card_hv_3()
     begin
         CardInsert('hv:3');
-        Done('');
+        Done('OBS AI r=XPC1|DEF|Yes x=|DEF|Yes ## cu2 local rp=|DEF|Yes ## AI-end r=XPC1|DEF|Yes x=|DEF|Yes ##  STORED XPC1|DEF|00000 ;');
     end;
 
     [Test]
     procedure Card_m_val()
     begin
         CardInsert('m:val');
-        Done('');
+        Done('OBS N r=XPC1|DEF|Yes ##  STORED XPC1|DEF|00000 ;');
     end;
 
     [Test]
     procedure Card_m_proc()
     begin
         CardInsert('m:proc');
-        Done('');
+        Done('OBS noread XPC1 ##  STORED XPC1|DEF|00000 ;');
     end;
 
     [Test]
     procedure Card_m_sub()
     begin
         CardInsert('m:sub');
-        Done('');
+        Done('OBS S r=XPC1|DEF|Yes ##  STORED XPC1|DEF|00000 ;');
     end;
 
     [Test]
     procedure DirectInsert_h_2()
     begin
         DirectInsert('h:2');
-        Done('');
+        Done('OBS AI r=XPC1|CALLER|Yes x=XPC1|CALLER|Yes ## cu2 rp=XPC1|CALLER|Yes ## AI-end r=XPC1|CALLER|Yes x=XPC1|CALLER|Yes ##  STORED XPC1|CALLER|00000 ;');
     end;
 
     [Test]
     procedure DirectInsert_h_local()
     begin
         DirectInsert('h:local');
-        Done('');
+        Done('OBS AI r=XPC1|CALLER|Yes x=XPC1|CALLER|Yes ## local rp=XPC1|CALLER|Yes ## AI-end r=XPC1|CALLER|Yes x=XPC1|CALLER|Yes ##  STORED XPC1|CALLER|00000 ;');
     end;
 
     [Test]
     procedure DirectInsert_h_3()
     begin
         DirectInsert('h:3');
-        Done('');
+        Done('OBS AI r=XPC1|CALLER|Yes x=XPC1|CALLER|Yes ## cu2 local rp=XPC1|CALLER|Yes ## AI-end r=XPC1|CALLER|Yes x=XPC1|CALLER|Yes ##  STORED XPC1|CALLER|00000 ;');
+    end;
+
+    [Test]
+    procedure DirectInsert_h_iface()
+    begin
+        DirectInsert('h:iface');
+        Done('OBS AI r=XPC1|CALLER|Yes x=XPC1|CALLER|Yes ## iface rp=XPC1|CALLER|Yes ## AI-end r=XPC1|CALLER|Yes x=XPC1|CALLER|Yes ##  STORED XPC1|CALLER|00000 ;');
     end;
 
     [Test]
     procedure DirectInsert_hv_3()
     begin
         DirectInsert('hv:3');
-        Done('');
+        Done('OBS AI r=XPC1|CALLER|Yes x=XPC1|CALLER|Yes ## cu2 local rp=XPC1|CALLER|Yes ## AI-end r=XPC1|CALLER|Yes x=XPC1|CALLER|Yes ##  STORED XPC1|CALLER|00000 ;');
     end;
 
     [Test]
     procedure DirectDelete_h_3()
     begin
         DirectDelete('h:3');
-        Done('');
+        Done('OBS AD r=XPC1|SEED|Yes x=XPC1|SEED|Yes ## cu2 local rp=XPC1|SEED|Yes ## AD-end r=XPC1|SEED|Yes x=XPC1|SEED|Yes ##  STORED');
     end;
 }
