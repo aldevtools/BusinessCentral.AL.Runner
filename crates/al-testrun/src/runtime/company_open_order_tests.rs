@@ -191,10 +191,10 @@ fn two_crossed_steps_that_both_write_rows_mark_every_test() {
     assert!(marked(marks));
 }
 
-/// Steps that leave nothing for one another (each reads a table of its own, neither writes; no SingleInstance codeunit
-/// between them) run in dependency order too, but the two orders leave the same: no mark.
+/// A read starts the transaction, which the next step runs in: two crossed steps that only read leave it otherwise in the
+/// other order (review of PR 11055, round 5), so every test carries the mark.
 #[test]
-fn steps_that_share_nothing_carry_no_mark() {
+fn two_crossed_steps_that_only_read_mark_every_test() {
     let a = format!(
         "{LOG} {READER} {}",
         step(50990, "A", "S: Record Seen;", "if S.IsEmpty() then;")
@@ -205,7 +205,7 @@ fn steps_that_share_nothing_carry_no_mark() {
     );
     let (log, marks) = opened(&[("A", &[], &a, true), ("B", &[0], &b, true)]);
     assert_eq!(log, "");
-    assert!(!marked(marks));
+    assert!(marked(marks));
 }
 
 /// HIGH 1 of review round 3. A (the lower app, the higher codeunit id) inserts into Seen. B inserts into Flag only when Seen
@@ -491,4 +491,61 @@ fn a_transaction_type_one_step_sets_and_the_other_reads_or_writes_under_marks_ev
 fn a_crossed_step_that_writes_rows_marks_every_test_beside_any_step() {
     assert!(transaction_crossed("L.Id := 1; L.Insert();", "M.Set(1);"));
     assert!(transaction_crossed("", "U.Id := 1; U.Insert();"));
+}
+
+/// What the company open of a chain A <- B under test does with `a_body` in A (the lower app) and `b_body` in B, with the
+/// codeunit ids `ids` of A and B and, above them, an app X of the codeunit id `x`: the marks every test carries, or why the
+/// company did not open. Each body has a record `L` of table Seen and the SingleInstance codeunit `M`.
+fn after_a_read(a_body: &str, b_body: &str, ids: (u32, u32), x: u32) -> Result<al_builtins::assumptions::HitBits, String> {
+    let vars = "L: Record Seen; M: Codeunit Single;";
+    let a = format!("{LOG} {SINGLE} {}", step(ids.0, "A", vars, a_body));
+    let b = step(ids.1, "B", vars, b_body);
+    let x = step(x, "X", "", "");
+    al_builtins::assumptions::clear_hits();
+    let (l, engine) = program(&[("A", &[], &a, true), ("B", &[0], &b, true), ("X", &[1], &x, true)]);
+    let mut session = Session::new(engine);
+    crate::install::test_session_company_open(&l, &mut session, false, &[], false).map_err(|e| format!("{e:?}"))?;
+    Ok(al_builtins::assumptions::take_hit_bits())
+}
+
+const READS: &str = "if L.FindFirst() then;";
+const SETS_TYPE: &str = "CurrentTransactionType(TransactionType::Update); \
+    if CurrentTransactionType() <> TransactionType::Update then Error('not set');";
+
+/// Review round 5 of PR 11055: by codeunit id B runs first and its set takes effect; in dependency order A's read has
+/// started the transaction. Company-open code keeps main's answer: the set takes effect, and every test carries the mark.
+#[test]
+fn a_set_of_the_transaction_type_after_a_read_of_a_step_main_runs_later_takes_effect() {
+    let marks = after_a_read(READS, SETS_TYPE, (50990, 50920), 50999).expect("the set takes effect, as on main");
+    assert!(marked(marks));
+}
+
+/// The same after a lock: main runs the setter before the lock too.
+#[test]
+fn a_set_of_the_transaction_type_after_a_lock_of_a_step_main_runs_later_takes_effect() {
+    for lock in ["L.LockTable();", "L.LockTable(); if L.FindFirst() then;"] {
+        let marks = after_a_read(lock, SETS_TYPE, (50990, 50920), 50999).expect(lock);
+        assert!(marked(marks), "{lock}");
+    }
+}
+
+/// The lock is still there for what is pinned: the setter's app asks for the write transaction and gets the lock's.
+#[test]
+fn a_lock_of_a_step_main_runs_later_still_holds_the_write_transaction() {
+    let asks = "if not Database.IsInWriteTransaction() then Error('no write transaction');";
+    after_a_read("L.LockTable();", asks, (50990, 50920), 50999).expect("the lock opened it");
+}
+
+/// The mirrored shape: main runs the reader first too (A has the lower id), so the set after it is refused as on main. A step
+/// that reads or locks before its own set is refused in either order.
+#[test]
+fn a_set_of_the_transaction_type_after_a_read_main_runs_first_stays_refused() {
+    // B and X cross (X has an id below B's); A keeps the first place in both orders.
+    for a in [READS, "L.LockTable();"] {
+        assert!(after_a_read(a, SETS_TYPE, (50910, 50990), 50920).is_err(), "{a}");
+    }
+    for own in [READS, "L.LockTable();"] {
+        let b = format!("{own} {SETS_TYPE}");
+        assert!(after_a_read(READS, &b, (50990, 50920), 50999).is_err(), "{own}");
+    }
 }

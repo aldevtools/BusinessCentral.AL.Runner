@@ -50,7 +50,7 @@ fn after_step(step: &str) -> (al_sema::lower::Lowered, Session, CompanyOpenWrite
     let mut session = Session::new(engine);
     clear_hits();
     let mut followed = Followed::default();
-    let start = Followed::begin(&mut session, None);
+    let start = followed.begin(&mut session, None);
     assert!(
         start.is_some(),
         "a program with a marked install table follows its steps"
@@ -88,7 +88,7 @@ fn run_test(l: &al_sema::lower::Lowered, session: &mut Session, name: &str) -> H
 fn a_program_without_a_marked_install_table_follows_nothing() {
     let (_, engine) = super::tests::engine_for(SRC);
     let mut session = Session::new(engine);
-    assert!(Followed::begin(&mut session, None).is_none());
+    assert!(Followed::default().begin(&mut session, None).is_none());
 }
 
 /// A step that read a marked table gives its marks to what it wrote: the table, the SingleInstance codeunit it changed.

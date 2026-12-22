@@ -19,7 +19,7 @@ use al_builtins::assumptions::{Assumption, HitBits, add_hit_bits};
 use al_builtins::library_kind::LibraryKind;
 use al_builtins::value::RtType;
 use al_sema::lower::Lowered;
-use al_vm::{Engine, LeftStamp, Session};
+use al_vm::{Engine, LeftStamp, Session, TxStartAside};
 use std::collections::BTreeSet;
 
 /// What the steps that read a marked table wrote so far, and what each step did while it ran when the dependency order
@@ -37,6 +37,11 @@ pub(crate) struct Followed {
     moves: Moves,
     /// What each step did, by the place it ran at ([`Moves`]); filled only while `moves` follows the steps.
     steps: Vec<Step>,
+    /// The places of the steps that used the database (a read or a lock) as far as main's order knows
+    /// ([`Followed::begin`]).
+    used: BTreeSet<usize>,
+    /// The transaction had started before the first step.
+    started_before: bool,
 }
 
 /// The state of the session when a step began.
@@ -49,6 +54,8 @@ pub(crate) struct StepStart {
     tx: String,
     /// The place the step runs at when the run records it as a [`Step`].
     place: Option<usize>,
+    /// The start of the transaction by steps main runs after this one, set aside while it runs.
+    aside: Option<TxStartAside>,
 }
 
 impl Followed {
@@ -67,7 +74,12 @@ impl Followed {
 
     /// Before the step that runs at `place`. `None` when the program has no install fact a read can mark and the moves do
     /// not follow the steps: no step has marks to carry.
-    pub fn begin(session: &mut Session, place: Option<usize>) -> Option<StepStart> {
+    ///
+    /// Company-open code runs around every test, so it keeps main's answer where what refuses it is only that another
+    /// step runs first now: where every step that used the database before this one is one main runs after it, this step
+    /// starts in a transaction nothing has started (al-vm `Session::set_aside_tx_start`). Its set of the transaction type
+    /// then takes effect (review of PR 11055, round 5). The pair carries the mark ([`Step::left_tx`]).
+    pub fn begin(&mut self, session: &mut Session, place: Option<usize>) -> Option<StepStart> {
         session.company_open_assumed.set(HitBits::EMPTY);
         let marked = session
             .engine
@@ -75,6 +87,12 @@ impl Followed {
             .get()
             .is_some_and(|f| !f.assumed.is_empty());
         (marked || place.is_some()).then(|| {
+            if place == Some(0) {
+                self.started_before = session.tx_started();
+            }
+            let aside = place
+                .filter(|&p| !self.started_before && self.used.iter().all(|&q| self.moves.crossed(q, p)))
+                .and_then(|_| session.set_aside_tx_start());
             if place.is_some() {
                 session.store_mut().access_log_begin();
                 session.watch_last_error();
@@ -93,6 +111,7 @@ impl Followed {
                     String::new()
                 },
                 place,
+                aside,
             }
         })
     }
@@ -129,6 +148,14 @@ impl Followed {
                 self.steps.resize(place + 1, Step::default());
             }
             self.steps[place] = step;
+            // A step that set nothing aside runs after one main runs before it, which counts for every later step too.
+            let used = start.aside.is_none() || session.tx_started();
+            if let Some(aside) = start.aside {
+                session.take_back_tx_start(aside);
+            }
+            if used {
+                self.used.insert(place);
+            }
         }
         if marks == HitBits::EMPTY {
             return;

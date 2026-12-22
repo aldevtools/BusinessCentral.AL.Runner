@@ -116,6 +116,8 @@ pub(crate) struct TxState {
     /// The transaction world of an XmlPort export started inside a TryFunction whose result is used: its triggers' Insert and
     /// Modify are not writes of the try (corpus:"LT Y XmlPort Tests"/RS_XmlPortRequestPageRec_Export); other writes there are refused.
     pub(crate) xp_export_try_world: Option<usize>,
+    /// A lock set aside from the running step had opened the write transaction (`Session::set_aside_tx_start`).
+    pub(crate) later_steps_write_tx: bool,
 }
 
 /// What ends with the open transaction: every field goes back to its default at a Commit and at a rollback
@@ -613,6 +615,7 @@ impl TxState {
             guarded_runs: Vec::new(),
             guarded_bodies: Vec::new(),
             xp_export_try_world: None,
+            later_steps_write_tx: false,
         }
     }
 }

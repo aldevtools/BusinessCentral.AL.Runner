@@ -1828,7 +1828,8 @@ fn open_test_session_company(
     let mut own_wrote = BTreeSet::new();
     let mut followed = crate::company_open_marks::Followed::new(moves);
     for (place, slot) in order.into_iter().enumerate() {
-        let start = crate::company_open_marks::Followed::begin(session, followed.follows().then_some(place));
+        let follows = followed.follows();
+        let start = followed.begin(session, follows.then_some(place));
         let (o, r) = match slot {
             Opens::Subscriber(o, r) => (o, r),
             Opens::Initialization => {

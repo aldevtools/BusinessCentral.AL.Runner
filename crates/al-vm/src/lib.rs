@@ -236,6 +236,7 @@ mod views_cross_enum;
 mod xmlports;
 mod xrec_blobs;
 pub use install_left::InstallLeft;
+pub use stop_left::TxStartAside;
 pub use resource_reads::{ResourceReads, TextsRead};
 pub use transactions::TxModel;
 pub use ui::{UiHandler, UiKind, Unexecuted};
@@ -1811,6 +1812,7 @@ impl Session {
     /// Test13d end it with the run or the page operation, and a rollback ends it too).
     fn end_open_transaction(&mut self) {
         self.tx.open = Default::default();
+        self.tx.later_steps_write_tx = false;
         self.tx.ended += 1;
         self.tx.commit_counter = self.store.change_counter();
         if self.tx.phase == crate::transactions::TxPhase::Write {

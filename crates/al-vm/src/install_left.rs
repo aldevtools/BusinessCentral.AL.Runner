@@ -478,6 +478,8 @@ fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
         guarded_runs,
         guarded_bodies,
         xp_export_try_world,
+        // Set and cleared around a company-open step of the test session.
+        later_steps_write_tx: _,
     } = tx;
     let fresh = crate::state::TxState::fresh();
     vec![

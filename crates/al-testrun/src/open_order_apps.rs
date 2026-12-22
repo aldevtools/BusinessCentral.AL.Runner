@@ -25,7 +25,7 @@ pub(crate) struct Step {
     /// The SingleInstance codeunits (object index) whose globals it changed, and the ones it called into.
     pub singles_changed: BTreeSet<usize>,
     pub singles_touched: BTreeSet<usize>,
-    /// It left the transaction changed: rows written, a lock taken, the transaction type set, a commit or a rollback. The
+    /// It left the transaction changed: started by a read, rows written, a lock taken, the transaction type set, a commit or a rollback. The
     /// company open commits between no two steps, so the next step runs in that transaction, and no reader of it is recorded
     /// (every record operation reads it).
     pub left_tx: bool,
@@ -90,6 +90,11 @@ impl Moves {
     /// Whether the run records every step ([`Step`]): the order of some pair changed.
     pub fn follows(&self) -> bool {
         !self.crossed.is_empty()
+    }
+
+    /// Whether main runs the step at `later` before the one at `earlier`, which runs before it now.
+    pub fn crossed(&self, earlier: usize, later: usize) -> bool {
+        self.crossed.contains(&(earlier, later))
     }
 
     /// Whether the order of a crossed pair can show, given what each step did while it ran (`steps`, by place; a place
