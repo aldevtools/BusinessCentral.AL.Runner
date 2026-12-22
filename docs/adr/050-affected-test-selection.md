@@ -101,23 +101,41 @@ from v2, where the command line needs `--watch`.
      extension the codeunit used (`enum`);
    - a changed object holds an event subscriber (added, removed or changed) to an event the codeunit raised (trace
      key `event`); a `Global Triggers` subscriber selects every codeunit that wrote any table;
-   - the codeunit read a platform table (supervisor, 2026-12-22) whose rows a change can alter. A stored platform
-     table does not count: AL code writes its rows, and the other rules select the code that writes them. AllObj and
-     AllObjWithCaption count when the row facts of a changed object differ. Another virtual table counts when an object
-     of a kind its rows are made from changed (`al_builtins::platform::ROW_KINDS`: Field, Key; Feature Key, Integer
-     and Date are made from no object); a virtual table without an entry counts on any change. All Profile is derived
-     from the apps and counts like a virtual table. A change the install baseline reaches is a full run (decision 6);
+   - the codeunit read a platform table (supervisor, 2026-12-22) that shows a changed object. One table,
+     `al_builtins::platform::ROW_KINDS`, says for each registered platform table, stored or virtual, which object
+     kinds its rows are made from or a write to it checks, and which fact of a changed object counts:
+     - AllObj and AllObjWithCaption: an object of any kind, when its row facts differ.
+     - CodeUnit Metadata and Table Metadata: a codeunit or a table, when the row it has there differs. A changed
+       routine body leaves the row as it was. The objects a row names by id count too: a table for CodeUnit Metadata
+       (TableNo) and a page for Table Metadata (LookupPageId, DrillDownPageId) when their AllObj row differs, and any
+       changed table extension for Table Metadata (DataCaptionFields).
+     - Field, Key, All Profile and the tenant profile tables: any change of an object of the listed kinds.
+     - Tenant Report Layout and Tenant Report Layout Cfg: any changed report or report extension. An Insert into
+       them reads the report's layouts from the program, though the tables are stored.
+     - A table made from no object (host facts, apps, constants of a fresh tenant, rows AL code wrote) never counts.
+       The other rules select the code that writes its rows.
+     - A registered table without an entry counts on any change. A unit test of `al-builtins` lists these tables, so
+       a new registered table is seen.
+     - A table id the registry does not hold shows no object: the runtime refuses every read of a platform table
+       without a provider, and a table of an app holds only what AL code wrote.
+
+     A change the install baseline reaches is a full run (decision 6);
    - the codeunit is new, was not recorded, or its last run ended in a time limit, a panic, a cancel or a refusal;
    - with `includeFailing`, a test of it did not pass last time.
    - a test of it reached .NET in the stored run.
 
    **.NET (supervisor, 2026-12-22).** The trace does not follow .NET state, so a codeunit that reached a `DotNet`
    value or a .NET static is selected in every narrowed run. It does not force a full run.
-   - Code the platform starts by itself does not count as a test reaching .NET, when only dependency-app routines are
-     on that part of the call stack. The platform starts the install baseline with `Company-Initialize`, the test
-     session's company open, and the `GetDatabaseTableTriggerSetup` ask of a table's first write. The Microsoft apps
-     call .NET there, so without this rule every codeunit of an app with `application` counts. A workspace routine
-     anywhere on that part of the stack counts.
+   - The company open of the test session sets no .NET mark, whatever is on the stack. It runs in every session, so
+     one call there would mark every codeunit. The workspace objects the open entered are in the record of the
+     session's codeunit, so a change that reaches one of them selects that codeunit.
+   - Other code the platform starts by itself does not count as a test reaching .NET, when only dependency-app
+     routines are on that part of the call stack: the install baseline with `Company-Initialize`, a step of the test
+     runner around a test method, and the `GetDatabaseTableTriggerSetup` ask of a table's first write. The Microsoft
+     apps call .NET there, so without this rule every codeunit of an app with `application` counts. The ask's part
+     of the stack starts at the ask. A workspace routine on that part of the stack counts.
+   - The .NET mark of the install baseline itself selects nothing. The baseline is no codeunit's record. A change
+     that reaches what the baseline entered or touched is a full run (decision 6).
    - The record must come from the same runner build and the same dependency apps. A missing record runs its
      codeunit; another build, BC version or dependency app is a full run (decisions 7 and 10). A dependency app's own
      code therefore cannot change under a stored record.

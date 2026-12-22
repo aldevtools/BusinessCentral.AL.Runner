@@ -1126,6 +1126,11 @@ fn thaw_target_why_names_what_keeps_a_session_from_a_start() {
     let mut s = new_session(&f.session);
     s.enable_coverage();
     assert_eq!(s.thaw_target_why(), Some("coverage"));
+    // The impact trace (`--affected`): a held login is not thawed, so the login runs in the session and its trace
+    // lands in the record of the session's codeunit.
+    let mut s = new_session(&f.session);
+    s.enable_impact_trace();
+    assert_eq!(s.thaw_target_why(), Some("coverage"));
     let mut s = new_session(&f.session);
     s.trace_faults(true);
     assert_eq!(s.thaw_target_why(), Some("fault_trace"));

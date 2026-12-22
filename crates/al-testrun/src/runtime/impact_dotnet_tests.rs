@@ -1,7 +1,6 @@
 //! Which .NET calls the impact trace counts (`--affected`, ADR-050 decision 6): the harness's own rule, which the corpus
-//! cannot reach. The calls of the Microsoft apps in code no test started (install baseline, company open, the
-//! database trigger setup ask) are
-//! no test's (al-vm `Session::note_dotnet`).
+//! cannot reach. The company open sets no mark. The calls of the Microsoft apps in other code no test started (install
+//! baseline, a test runner step, the database trigger setup ask) are no test's (al-vm `Session::note_dotnet`).
 use super::*;
 
 /// The dependency app. `Run` reaches the .NET call of `CallDotNet` through its own event.

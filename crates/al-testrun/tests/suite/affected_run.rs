@@ -36,7 +36,7 @@ fn the_narrow_callback_sees_the_hash_of_every_workspace_object() {
         object_hashes: true,
         impact_trace: true,
         narrow: Some(Narrow(Arc::new(move |input: &NarrowInput| {
-            let facts = al_testrun::affected::facts(input.lowered);
+            let facts = al_testrun::affected::facts(input.lowered, input.engine);
             *out.lock().unwrap() = facts.iter().map(|f| f.key()).collect();
             None
         }))),
@@ -73,7 +73,7 @@ fn hashing(out: Arc<Mutex<Vec<(String, String)>>>) -> RunOptions {
         object_hashes: true,
         impact_trace: true,
         narrow: Some(Narrow(Arc::new(move |input: &NarrowInput| {
-            let facts = al_testrun::affected::facts(input.lowered);
+            let facts = al_testrun::affected::facts(input.lowered, input.engine);
             let mut v: Vec<(String, String)> = facts.iter().map(|f| (f.key(), f.hash.clone())).collect();
             v.sort();
             *out.lock().unwrap() = v;

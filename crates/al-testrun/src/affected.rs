@@ -17,6 +17,7 @@
 //! `Roots::object_hashes`), `entered_keys`.
 
 use crate::Outcome;
+use al_builtins::platform::{Rows, Shown};
 use al_ir::ObjKind;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -52,6 +53,9 @@ pub struct ObjectFacts {
     /// extended object's AllObjWithCaption row holds; both empty for an object without rows.
     pub all_obj: String,
     pub all_obj_caption: String,
+    /// What its row of CodeUnit Metadata (a codeunit) or of Table Metadata (a table) holds (`al_vm::metadata_fact`);
+    /// empty for another object.
+    pub metadata: String,
     /// The hash of its symbolic IR with its source positions (positions relative to the app root).
     pub hash: String,
     /// The trace keys whose use a change of this object can change besides entering its code: `table <id>` for a
@@ -166,44 +170,6 @@ pub struct Selection {
     pub run: BTreeSet<(String, u32)>,
     /// The changed objects as `Kind id Name`, sorted.
     pub changed: Vec<String>,
-}
-
-/// What a test that read table `id` reads of the workspace (ADR-050 decision 4).
-#[derive(PartialEq, Eq)]
-enum Reads {
-    /// Only rows that AL wrote, so the code that writes them selects by the other rules.
-    Rows,
-    /// The names, ids and subtypes of the objects (AllObj).
-    ObjectList,
-    /// The same with the captions (AllObjWithCaption).
-    ObjectCaptions,
-    /// Rows made from the objects of these kinds (`al_builtins::platform::row_kinds`); `None`: of any kind.
-    Objects(Option<&'static [&'static str]>),
-}
-
-/// The stored platform tables whose rows the runtime derives from the workspace's objects (`al-vm`
-/// `platform/seed.rs`, `program_seed_rows`): All Profile, one row per `profile` object. The other seed rows are
-/// constants of a fresh tenant.
-const DERIVED_STORED: [u32; 1] = [2_000_000_178];
-
-/// Table ids from this one up are the platform's. A table below it holds only rows that AL code wrote.
-const PLATFORM_TABLES: u32 = 2_000_000_000;
-
-/// What a read of table `table` shows of the workspace's objects (ADR-050 decision 4, supervisor, 2026-12-22). A
-/// stored table shows none: its rows are written by code, and a change of that code selects by the other rules.
-/// Only a virtual table and a derived stored one show objects, and of those only the kinds its rows are made from.
-fn reads(table: u32) -> Reads {
-    use al_builtins::platform::{Provider, Virtual, provider, row_kinds};
-    if table < PLATFORM_TABLES {
-        return Reads::Rows;
-    }
-    match provider(table) {
-        Some(Provider::Virtual(Virtual::AllObj)) => Reads::ObjectList,
-        Some(Provider::Virtual(Virtual::AllObjWithCaption)) => Reads::ObjectCaptions,
-        Some(Provider::Stored) if !DERIVED_STORED.contains(&table) => Reads::Rows,
-        // The other virtual tables, the derived stored ones, and a table the registry does not know.
-        _ => Reads::Objects(row_kinds(table)),
-    }
 }
 
 /// What the install baseline of the current compile raised, touched and entered: it ran before every test, so a change
@@ -356,19 +322,29 @@ impl Stored {
             let Some(table) = key.strip_prefix("table ").and_then(|id| id.parse().ok()) else {
                 return false;
             };
-            match reads(table) {
-                Reads::Rows => false,
-                Reads::Objects(None) => !changed.is_empty(),
-                Reads::Objects(Some(kinds)) => changed
-                    .iter()
-                    .any(|(b, n)| kinds.contains(&n.or(*b).expect("one side").kind.label())),
-                Reads::ObjectList => changed
-                    .iter()
-                    .any(|(b, n)| b.map(|f| &f.all_obj) != n.map(|f| &f.all_obj)),
-                Reads::ObjectCaptions => changed
-                    .iter()
-                    .any(|(b, n)| b.map(|f| &f.all_obj_caption) != n.map(|f| &f.all_obj_caption)),
-            }
+            // The one owner of what a platform table shows of the objects: `al_builtins::platform::ROW_KINDS`.
+            let Some(rows) = al_builtins::platform::row_kinds(table) else {
+                return !changed.is_empty();
+            };
+            changed.iter().any(|(b, n)| {
+                let shown = match rows {
+                    Rows::Every(shown) => shown,
+                    Rows::Kinds(kinds) => {
+                        let kind = n.or(*b).expect("one side").kind.label();
+                        match kinds.iter().find(|(k, _)| *k == kind) {
+                            Some((_, shown)) => *shown,
+                            None => return false,
+                        }
+                    }
+                };
+                let differs = |fact: fn(&ObjectFacts) -> &String| b.map(fact) != n.map(fact);
+                match shown {
+                    Shown::Object => true,
+                    Shown::Listed => differs(|f| &f.all_obj),
+                    Shown::Captioned => differs(|f| &f.all_obj_caption),
+                    Shown::Metadata => differs(|f| &f.metadata),
+                }
+            })
         };
         // Code that raised and touched `keys` and entered `entered` can act differently after the change.
         let reaches = |keys: &[String], entered: &[String]| {
@@ -458,6 +434,7 @@ impl Stored {
                 "hash": o.hash,
                 "allObj": o.all_obj,
                 "allObjCaption": o.all_obj_caption,
+                "metadata": o.metadata,
                 "uses": o.uses,
                 "subscribes": o.subscribes,
                 "globalTriggers": o.global_triggers,
@@ -527,6 +504,7 @@ impl Stored {
                 hash: text(&o["hash"]),
                 all_obj: text(&o["allObj"]),
                 all_obj_caption: text(&o["allObjCaption"]),
+                metadata: text(&o["metadata"]),
                 uses: texts(&o["uses"]),
                 subscribes: texts(&o["subscribes"]),
                 global_triggers: o["globalTriggers"].as_bool().unwrap_or(true),
@@ -700,8 +678,8 @@ pub fn entered_keys(program: &al_ir::Program, t: &al_vm::impact::Touches, depend
 }
 
 /// The facts of the workspace objects of a compile made with `Roots::object_hashes`: what [`Stored::select`] reads
-/// of the current compile and keeps for the next one.
-pub fn facts(lowered: &al_sema::lower::Lowered) -> Vec<ObjectFacts> {
+/// of the current compile and keeps for the next one. `engine` is the engine of that compile (`lowered.program`).
+pub fn facts(lowered: &al_sema::lower::Lowered, engine: &al_vm::Engine) -> Vec<ObjectFacts> {
     use crate::impact_static::GLOBAL_WRITE_EVENTS;
     use crate::impact_trace::{PAGE_EVENTS, TABLE_EVENTS, publisher};
     let program = &lowered.program;
@@ -803,6 +781,7 @@ pub fn facts(lowered: &al_sema::lower::Lowered) -> Vec<ObjectFacts> {
                 hash: h.hash.clone(),
                 all_obj,
                 all_obj_caption,
+                metadata: al_vm::metadata_fact(engine, oi).unwrap_or_default(),
                 uses,
                 subscribes: Vec::new(),
                 global_triggers: false,

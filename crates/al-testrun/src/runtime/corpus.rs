@@ -1340,6 +1340,7 @@ impl CorpusRuntime {
             let input = NarrowInput {
                 program: &lowered.program,
                 lowered,
+                engine: &engine,
                 order,
                 only: opts.only.as_deref(),
                 baseline: baseline_trace.as_deref(),

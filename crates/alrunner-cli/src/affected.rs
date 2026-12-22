@@ -235,7 +235,7 @@ impl Affected {
         let (include_failing, workspace) = (self.include_failing, self.workspace);
         Narrow(Arc::new(move |input: &NarrowInput| {
             let tc = TestCodeunits::of(input, workspace);
-            let objects = al_testrun::affected::facts(input.lowered);
+            let objects = al_testrun::affected::facts(input.lowered, input.engine);
             let selection = match &stored {
                 Ok(s) => s.select(&Current {
                     header: &header,

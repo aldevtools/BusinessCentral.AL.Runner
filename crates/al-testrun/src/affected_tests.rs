@@ -29,6 +29,7 @@ fn obj(kind: ObjKind, id: u32, hash: &str) -> ObjectFacts {
         hash: hash.into(),
         all_obj: format!("4=O{id};"),
         all_obj_caption: format!("20=O{id};"),
+        metadata: format!("2=O{id};"),
         uses,
         subscribes: Vec::new(),
         global_triggers: false,
@@ -416,11 +417,102 @@ fn a_reader_of_all_obj_runs_only_when_an_objects_row_changes() {
 }
 
 #[test]
-fn a_reader_of_a_virtual_table_without_a_kind_list_runs_on_any_change() {
-    // Table Metadata (no entry in `al_builtins::platform::ROW_KINDS`); a table the registry has not.
-    for table in [2_000_000_136, 2_000_999_999] {
+fn a_reader_of_a_registered_table_without_a_kind_list_runs_on_any_change() {
+    // Page Metadata and Code Coverage: registered, no entry in `al_builtins::platform::ROW_KINDS`.
+    for table in [2_000_000_138, 2_000_000_049] {
+        assert_eq!(al_builtins::platform::row_kinds(table), None, "{table}");
         assert!(reader_runs(table, |o| set_hash(o, 50000, "c0'")), "{table}");
     }
+}
+
+#[test]
+fn a_table_the_registry_does_not_hold_shows_no_object() {
+    // `al-vm` refuses every read of a platform table without a provider (`Virtual::Unprovided`), and a table of an
+    // app holds what AL wrote.
+    for table in [2_000_999_999, 2_000_000_265, 50001] {
+        assert!(!reader_runs(table, |o| set_hash(o, 50000, "c0'")), "{table}");
+    }
+}
+
+#[test]
+fn a_reader_of_a_metadata_table_runs_only_when_an_objects_row_changes() {
+    const CODEUNIT_METADATA: u32 = 2_000_000_137;
+    const TABLE_METADATA: u32 = 2_000_000_136;
+    // A changed codeunit body leaves both tables as they were; so does a changed table body.
+    for table in [CODEUNIT_METADATA, TABLE_METADATA] {
+        assert!(!reader_runs(table, |o| set_hash(o, 50000, "c0'")), "{table}");
+        assert!(!reader_runs(table, |o| set_hash(o, 50001, "t1'")), "{table}");
+    }
+    let row = |id: u32, hash: &'static str| {
+        move |o: &mut Vec<ObjectFacts>| {
+            let f = object(o, id);
+            f.hash = hash.into();
+            f.metadata = "4=true;".into();
+        }
+    };
+    // SingleInstance of the codeunit, DataPerCompany of the table: each in its own table only.
+    assert!(reader_runs(CODEUNIT_METADATA, row(50000, "c0'")));
+    assert!(!reader_runs(TABLE_METADATA, row(50000, "c0'")));
+    assert!(reader_runs(TABLE_METADATA, row(50001, "t1'")));
+    assert!(!reader_runs(CODEUNIT_METADATA, row(50001, "t1'")));
+    // The id of the table a codeunit's TableNo names, and of the page a LookupPageId names: the AllObj row.
+    let listed = |id: u32, hash: &'static str| {
+        move |o: &mut Vec<ObjectFacts>| {
+            let f = object(o, id);
+            f.hash = hash.into();
+            f.all_obj = "4=New;".into();
+        }
+    };
+    assert!(reader_runs(CODEUNIT_METADATA, listed(50001, "t1'")));
+    let page = |hash: &'static str, all_obj: &'static str| {
+        move |stored: &mut Stored, now: &mut Vec<ObjectFacts>| {
+            stored.objects.push(obj(ObjKind::Page, 50900, "p"));
+            let mut p = obj(ObjKind::Page, 50900, hash);
+            p.all_obj = all_obj.into();
+            now.push(p);
+        }
+    };
+    let with = |table: u32, change: &dyn Fn(&mut Stored, &mut Vec<ObjectFacts>)| {
+        let (mut stored, mut now) = reader_of(table);
+        change(&mut stored, &mut now);
+        let s = select(&stored, &now);
+        s.full.is_some() || ran(&s).contains(&60002)
+    };
+    assert!(with(TABLE_METADATA, &page("p'", "4=New;")));
+    assert!(!with(TABLE_METADATA, &page("p'", "4=O50900;")));
+    assert!(!with(CODEUNIT_METADATA, &page("p'", "4=New;")));
+    // A table extension's fields count for DataCaptionFields.
+    let extension = |stored: &mut Stored, now: &mut Vec<ObjectFacts>| {
+        stored.objects.push(obj(ObjKind::TableExtension, 50900, "x"));
+        now.push(obj(ObjKind::TableExtension, 50900, "x'"));
+    };
+    assert!(with(TABLE_METADATA, &extension));
+    assert!(!with(CODEUNIT_METADATA, &extension));
+}
+
+#[test]
+fn a_stored_table_whose_write_checks_the_program_runs_its_reader_when_such_an_object_changes() {
+    // Tenant Report Layout and Tenant Report Layout Cfg: an Insert reads the report's layouts (review round 1, HIGH 1).
+    // Tenant Profile Setting: a write is linked to the All Profile row, which a profile makes.
+    let runs = |table: u32, kind: ObjKind| {
+        let (mut stored, mut now) = reader_of(table);
+        if kind == ObjKind::Codeunit {
+            set_hash(&mut now, 50000, "c0'");
+        } else {
+            stored.objects.push(obj(kind, 50900, "x"));
+            now.push(obj(kind, 50900, "x'"));
+        }
+        let s = select(&stored, &now);
+        s.full.is_some() || ran(&s).contains(&60002)
+    };
+    for table in [2_000_000_232, 2_000_000_249] {
+        assert!(runs(table, ObjKind::Report), "{table}");
+        assert!(runs(table, ObjKind::ReportExtension), "{table}");
+        assert!(!runs(table, ObjKind::Codeunit), "{table}");
+        assert!(!runs(table, ObjKind::Table), "{table}");
+    }
+    assert!(runs(2_000_000_083, ObjKind::Profile));
+    assert!(!runs(2_000_000_083, ObjKind::Codeunit));
 }
 
 #[test]
@@ -642,7 +734,8 @@ fn the_facts_of_a_compiled_workspace() {
             ..Default::default()
         },
     );
-    let facts = facts(&lowered);
+    let engine = al_vm::Engine::new(lowered.program.clone(), Vec::new());
+    let facts = facts(&lowered, &engine);
     let f = |id: u32| {
         facts
             .iter()

@@ -804,63 +804,106 @@ pub(super) fn application_object_metadata_rows(p: &Providers, t: &TableDef) -> V
 
 // ---- CodeUnit Metadata ----------------------------------------------------------------------------
 
-pub(super) fn codeunit_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
+const CODEUNIT_METADATA: u32 = 2_000_000_137;
+const TABLE_METADATA: u32 = 2_000_000_136;
+
+/// The row of `o` in the metadata table of its kind: CodeUnit Metadata or Table Metadata.
+type MetadataRow = fn(&Catalog, &TableDef, &ObjectHead, &mut Row) -> Result<(), String>;
+
+/// The metadata table that holds one row per object of `kind`, and what fills the row after its key (the object id).
+fn metadata_table(kind: al_ir::ObjKind) -> Option<(u32, MetadataRow)> {
+    match kind {
+        al_ir::ObjKind::Codeunit => Some((CODEUNIT_METADATA, codeunit_metadata_row)),
+        al_ir::ObjKind::Table => Some((TABLE_METADATA, table_metadata_row)),
+        _ => None,
+    }
+}
+
+/// The rows of metadata table `t` (id `table`): one per object of its kind that has an id.
+fn metadata_rows(p: &Providers, t: &TableDef, table: u32) -> Vec<Entry> {
     let engine = p.engine();
     let c = Catalog::new(&engine);
     entries(
         &c,
         t,
-        |o| match (o.id, o.kind) {
-            (Some(id), al_ir::ObjKind::Codeunit) => Some(vec![(1, Value::Integer(id as i32))]),
+        |o| match (o.id, metadata_table(o.kind)) {
+            (Some(id), Some((of, _))) if of == table => Some(vec![(1, Value::Integer(id as i32))]),
             _ => None,
         },
-        |o, r| {
-            let subtype = match prop(o, "Subtype") {
-                None => "Normal",
-                Some(v) => member(CODEUNIT_SUBTYPES, v)
-                    .ok_or_else(|| format!("codeunit '{}': Subtype `{v}` is not understood", o.name))?,
-            };
-            // Install does not reach the metadata: the compiler writes Normal (corpus:"Test Codeunit Metadata Virt T",
-            // `InstallCodeunit_ReportsSubtypeNormal`, `QuotedSubtypeInstall_ReportsSubtypeNormal`).
-            let ordinal = match subtype {
-                "Test" => 1,
-                "TestRunner" => 2,
-                "Upgrade" => 3,
-                _ => 0,
-            };
-            r[pos(t, 2)] = Value::Text(o.name.clone().into());
-            r[pos(t, 3)] = Value::Integer(table_no(&c, o)? as i32);
-            r[pos(t, 4)] = Value::Boolean(prop(o, "SingleInstance").is_some_and(truthy));
-            r[pos(t, 5)] = option(t, 5, ordinal);
-            r[pos(t, 6)] = Value::Guid(c.owner(o));
-            r[pos(t, 7)] = Value::Text(truncate(&ident(prop(o, "InherentPermissions").unwrap_or("")), 5).into());
-            r[pos(t, 8)] = Value::Text(truncate(&ident(prop(o, "InherentEntitlements").unwrap_or("")), 5).into());
-            // TestType and RequiredTestIsolation read the declared member; a test codeunit without them reads
-            // UnitTest and None (corpus:"LT X Object Props Tests"/TestCodeunits_TestTypeAndRequiredTestIsolation_InMetadata, corpus:"LT X Object Props Tests"/TestCodeunits_TestTypeAndRequiredTestIsolation_InMetadata2, corpus:"LT X Object Props Tests"/TestCodeunits_TestTypeAndRequiredTestIsolation_InMetadata3), any other
-            // codeunit None and None (corpus:"Test Codeunit Metadata Virt T"/Record_CodeunitMetadata_Get_TestCodeunit_ReportsTestTypeUnitTest, corpus:"Test Codeunit Metadata Virt T"/Record_CodeunitMetadata_Get_RequiredTestIsolation_ReportsNoneForEveryCodeunit). A non-test
-            // codeunit that declares either is not pinned: refused.
-            let declared = |name: &str, members: &[&str]| -> Result<Option<i32>, String> {
-                match prop(o, name) {
-                    None => Ok(None),
-                    Some(_) if subtype != "Test" => Err(format!(
-                        "codeunit '{}': {name} on a codeunit that is not Subtype = Test is not pinned",
-                        o.name
-                    )),
-                    Some(v) => members
-                        .iter()
-                        .position(|m| m.eq_ignore_ascii_case(&ident(v)))
-                        .map(|i| Some(i as i32))
-                        .ok_or_else(|| format!("codeunit '{}': {name} `{v}` is not understood", o.name)),
-                }
-            };
-            let test_type = declared("TestType", TEST_TYPES)?.unwrap_or(i32::from(subtype == "Test"));
-            r[pos(t, 9)] = option(t, 9, test_type);
-            let isolation = declared("RequiredTestIsolation", TEST_ISOLATIONS)?.unwrap_or(0);
-            r[pos(t, 10)] = option(t, 10, isolation);
-            r[pos(t, 11)] = Value::Text(namespace(o).into());
-            Ok(())
-        },
+        |o, r| metadata_table(o.kind).expect("wanted").1(&c, t, o, r),
     )
+}
+
+/// What the row of object `oi` in CodeUnit Metadata (a codeunit) or in Table Metadata (a table) holds, or why the row
+/// is refused; `None` for an object without such a row. Two compiles whose texts are equal serve the same row for it,
+/// as long as the objects its properties name kept their ids (`--affected`, ADR-050 decision 4;
+/// `al_builtins::platform::ROW_KINDS` lists those kinds).
+pub fn metadata_fact(engine: &Engine, oi: usize) -> Option<String> {
+    let c = Catalog::new(engine);
+    let o = c.objects.get(oi)?;
+    let (table, fill) = metadata_table(o.kind)?;
+    o.id?;
+    let at = c
+        .objects
+        .iter()
+        .position(|h| h.kind == al_ir::ObjKind::Table && h.id == Some(table))?;
+    let t = engine.tables.get(at)?.as_ref()?;
+    let mut r = Blank::new(t).row();
+    Some(match fill(&c, t, o, &mut r) {
+        Ok(()) => format!("{r:?}"),
+        Err(why) => why,
+    })
+}
+
+pub(super) fn codeunit_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
+    metadata_rows(p, t, CODEUNIT_METADATA)
+}
+
+fn codeunit_metadata_row(c: &Catalog, t: &TableDef, o: &ObjectHead, r: &mut Row) -> Result<(), String> {
+    let subtype = match prop(o, "Subtype") {
+        None => "Normal",
+        Some(v) => member(CODEUNIT_SUBTYPES, v)
+            .ok_or_else(|| format!("codeunit '{}': Subtype `{v}` is not understood", o.name))?,
+    };
+    // Install does not reach the metadata: the compiler writes Normal (corpus:"Test Codeunit Metadata Virt T",
+    // `InstallCodeunit_ReportsSubtypeNormal`, `QuotedSubtypeInstall_ReportsSubtypeNormal`).
+    let ordinal = match subtype {
+        "Test" => 1,
+        "TestRunner" => 2,
+        "Upgrade" => 3,
+        _ => 0,
+    };
+    r[pos(t, 2)] = Value::Text(o.name.clone().into());
+    r[pos(t, 3)] = Value::Integer(table_no(c, o)? as i32);
+    r[pos(t, 4)] = Value::Boolean(prop(o, "SingleInstance").is_some_and(truthy));
+    r[pos(t, 5)] = option(t, 5, ordinal);
+    r[pos(t, 6)] = Value::Guid(c.owner(o));
+    r[pos(t, 7)] = Value::Text(truncate(&ident(prop(o, "InherentPermissions").unwrap_or("")), 5).into());
+    r[pos(t, 8)] = Value::Text(truncate(&ident(prop(o, "InherentEntitlements").unwrap_or("")), 5).into());
+    // TestType and RequiredTestIsolation read the declared member; a test codeunit without them reads
+    // UnitTest and None (corpus:"LT X Object Props Tests"/TestCodeunits_TestTypeAndRequiredTestIsolation_InMetadata, corpus:"LT X Object Props Tests"/TestCodeunits_TestTypeAndRequiredTestIsolation_InMetadata2, corpus:"LT X Object Props Tests"/TestCodeunits_TestTypeAndRequiredTestIsolation_InMetadata3), any other
+    // codeunit None and None (corpus:"Test Codeunit Metadata Virt T"/Record_CodeunitMetadata_Get_TestCodeunit_ReportsTestTypeUnitTest, corpus:"Test Codeunit Metadata Virt T"/Record_CodeunitMetadata_Get_RequiredTestIsolation_ReportsNoneForEveryCodeunit). A non-test
+    // codeunit that declares either is not pinned: refused.
+    let declared = |name: &str, members: &[&str]| -> Result<Option<i32>, String> {
+        match prop(o, name) {
+            None => Ok(None),
+            Some(_) if subtype != "Test" => Err(format!(
+                "codeunit '{}': {name} on a codeunit that is not Subtype = Test is not pinned",
+                o.name
+            )),
+            Some(v) => members
+                .iter()
+                .position(|m| m.eq_ignore_ascii_case(&ident(v)))
+                .map(|i| Some(i as i32))
+                .ok_or_else(|| format!("codeunit '{}': {name} `{v}` is not understood", o.name)),
+        }
+    };
+    let test_type = declared("TestType", TEST_TYPES)?.unwrap_or(i32::from(subtype == "Test"));
+    r[pos(t, 9)] = option(t, 9, test_type);
+    let isolation = declared("RequiredTestIsolation", TEST_ISOLATIONS)?.unwrap_or(0);
+    r[pos(t, 10)] = option(t, 10, isolation);
+    r[pos(t, 11)] = Value::Text(namespace(o).into());
+    Ok(())
 }
 
 /// The id of the table a codeunit's `TableNo` names; 0 for none.
@@ -923,85 +966,77 @@ fn data_caption_field_ids(o: &ObjectHead) -> Result<String, String> {
 }
 
 pub(super) fn table_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
-    let engine = p.engine();
-    let c = Catalog::new(&engine);
-    entries(
-        &c,
-        t,
-        |o| match (o.id, o.kind) {
-            (Some(id), al_ir::ObjKind::Table) => Some(vec![(1, Value::Integer(id as i32))]),
-            _ => None,
-        },
-        |o, r| {
-            let bad = |name: &str, v: &str| format!("table '{}': {name} `{v}` is not understood", o.name);
-            let opt = |name: &str, members: &[&str], default: i32| -> Result<i32, String> {
-                match prop(o, name) {
-                    None => Ok(default),
-                    Some(v) => ordinal_of(members, v).ok_or_else(|| bad(name, v)),
-                }
-            };
-            let page = |name: &str| -> Result<i32, String> {
-                match prop(o, name) {
-                    None => Ok(0),
-                    Some(v) => c
-                        .id_of(al_ir::ObjKind::Page, v)
-                        .map(|i| i as i32)
-                        .map_err(|why| format!("table '{}': {name} {why}", o.name)),
-                }
-            };
-            r[pos(t, 2)] = Value::Text(o.name.clone().into());
-            // Caption is a Text[80] field that holds a 120-character caption whole (corpus:"LT CY Long Caption Probe":
-            // 47-56); a longer one is not pinned.
-            r[pos(t, 3)] = if caption(o).chars().count() > 120 {
-                Value::Unknown(
-                    format!(
-                        "Table Metadata.Caption of table '{}', longer than 120 characters (not pinned)",
-                        o.name
-                    )
-                    .into(),
-                )
-            } else {
-                caption_value(o, 120)
-            };
-            // DataPerCompany defaults to true (corpus:"Test Table Metadata Virt Tbl", `DeclaredTable_ReturnsMatchingRow`).
-            r[pos(t, 4)] = Value::Boolean(prop(o, "DataPerCompany").is_none_or(truthy));
-            r[pos(t, 5)] = Value::Integer(page("LookupPageId")?);
-            r[pos(t, 6)] = Value::Integer(page("DrillDownPageId")?);
-            // DataCaptionFields: the ids of the fields it names, comma-joined; a table extension's counts (link merges it,
-            // corpus:"LT X Table Props Tests"/TableProperties_Metadata_LookupDrillDownDataCaption `1,4`).
-            r[pos(t, 7)] = Value::Text(data_caption_field_ids(o)?.into());
-            // LinkedObject (corpus:"LT X Table Props Tests"/TableProperties_Metadata_LookupDrillDownDataCaption: `Yes` on a table that declares it, `No` without).
-            r[pos(t, 9)] = Value::Boolean(prop(o, "LinkedObject").is_some_and(truthy));
-            // PasteIsValid defaults to true in AL; no corpus test reads it.
-            r[pos(t, 8)] = Value::Boolean(prop(o, "PasteIsValid").is_none_or(truthy));
-            r[pos(t, 11)] = option(t, 11, opt("TableType", TABLE_TYPES, 0)?);
-            r[pos(t, 12)] =
-                Value::Text(truncate(&prop(o, "ExternalName").and_then(string_lit).unwrap_or_default(), 248).into());
-            r[pos(t, 13)] = option(t, 13, opt("ObsoleteState", OBSOLETE_STATES, 0)?);
-            r[pos(t, 14)] =
-                Value::Text(truncate(&prop(o, "ObsoleteReason").and_then(string_lit).unwrap_or_default(), 248).into());
-            // No DataClassification reads CustomerContent (same file, `TableDeclaringNoDataClassification_ReportsTheDefault`).
-            r[pos(t, 15)] = option(t, 15, opt("DataClassification", DATA_CLASSIFICATIONS, 0)?);
-            r[pos(t, 16)] = Value::Boolean(prop(o, "ReplicateData").is_none_or(truthy));
-            r[pos(t, 17)] = option(t, 17, opt("CompressionType", COMPRESSION_TYPES, 0)?);
-            r[pos(t, 18)] = Value::Guid(c.owner(o));
-            // InherentPermissions: `X` as declared, blank when not (corpus:"W6 Permission Columns"
-            // Y17_TableMetadata_InherentPermissions, corpus master 97c29f86); another value is not pinned.
-            r[pos(t, 19)] = match ident(prop(o, "InherentPermissions").unwrap_or("")) {
-                v if v.is_empty() || v == "X" => Value::Text(v.into()),
-                v => super::unknown(
-                    t,
-                    19,
-                    &format!("table '{}', which declares InherentPermissions = {v}", o.name),
-                ),
-            };
-            r[pos(t, 20)] = Value::Text(truncate(&ident(prop(o, "InherentEntitlements").unwrap_or("")), 5).into());
-            r[pos(t, 21)] = option(t, 21, opt("Scope", SCOPES, 0)?);
-            r[pos(t, 22)] = option(t, 22, opt("Access", ACCESS, 0)?);
-            r[pos(t, 23)] = Value::Text(namespace(o).into());
-            Ok(())
-        },
-    )
+    metadata_rows(p, t, TABLE_METADATA)
+}
+
+fn table_metadata_row(c: &Catalog, t: &TableDef, o: &ObjectHead, r: &mut Row) -> Result<(), String> {
+    let bad = |name: &str, v: &str| format!("table '{}': {name} `{v}` is not understood", o.name);
+    let opt = |name: &str, members: &[&str], default: i32| -> Result<i32, String> {
+        match prop(o, name) {
+            None => Ok(default),
+            Some(v) => ordinal_of(members, v).ok_or_else(|| bad(name, v)),
+        }
+    };
+    let page = |name: &str| -> Result<i32, String> {
+        match prop(o, name) {
+            None => Ok(0),
+            Some(v) => c
+                .id_of(al_ir::ObjKind::Page, v)
+                .map(|i| i as i32)
+                .map_err(|why| format!("table '{}': {name} {why}", o.name)),
+        }
+    };
+    r[pos(t, 2)] = Value::Text(o.name.clone().into());
+    // Caption is a Text[80] field that holds a 120-character caption whole (corpus:"LT CY Long Caption Probe":
+    // 47-56); a longer one is not pinned.
+    r[pos(t, 3)] = if caption(o).chars().count() > 120 {
+        Value::Unknown(
+            format!(
+                "Table Metadata.Caption of table '{}', longer than 120 characters (not pinned)",
+                o.name
+            )
+            .into(),
+        )
+    } else {
+        caption_value(o, 120)
+    };
+    // DataPerCompany defaults to true (corpus:"Test Table Metadata Virt Tbl", `DeclaredTable_ReturnsMatchingRow`).
+    r[pos(t, 4)] = Value::Boolean(prop(o, "DataPerCompany").is_none_or(truthy));
+    r[pos(t, 5)] = Value::Integer(page("LookupPageId")?);
+    r[pos(t, 6)] = Value::Integer(page("DrillDownPageId")?);
+    // DataCaptionFields: the ids of the fields it names, comma-joined; a table extension's counts (link merges it,
+    // corpus:"LT X Table Props Tests"/TableProperties_Metadata_LookupDrillDownDataCaption `1,4`).
+    r[pos(t, 7)] = Value::Text(data_caption_field_ids(o)?.into());
+    // LinkedObject (corpus:"LT X Table Props Tests"/TableProperties_Metadata_LookupDrillDownDataCaption: `Yes` on a table that declares it, `No` without).
+    r[pos(t, 9)] = Value::Boolean(prop(o, "LinkedObject").is_some_and(truthy));
+    // PasteIsValid defaults to true in AL; no corpus test reads it.
+    r[pos(t, 8)] = Value::Boolean(prop(o, "PasteIsValid").is_none_or(truthy));
+    r[pos(t, 11)] = option(t, 11, opt("TableType", TABLE_TYPES, 0)?);
+    r[pos(t, 12)] =
+        Value::Text(truncate(&prop(o, "ExternalName").and_then(string_lit).unwrap_or_default(), 248).into());
+    r[pos(t, 13)] = option(t, 13, opt("ObsoleteState", OBSOLETE_STATES, 0)?);
+    r[pos(t, 14)] =
+        Value::Text(truncate(&prop(o, "ObsoleteReason").and_then(string_lit).unwrap_or_default(), 248).into());
+    // No DataClassification reads CustomerContent (same file, `TableDeclaringNoDataClassification_ReportsTheDefault`).
+    r[pos(t, 15)] = option(t, 15, opt("DataClassification", DATA_CLASSIFICATIONS, 0)?);
+    r[pos(t, 16)] = Value::Boolean(prop(o, "ReplicateData").is_none_or(truthy));
+    r[pos(t, 17)] = option(t, 17, opt("CompressionType", COMPRESSION_TYPES, 0)?);
+    r[pos(t, 18)] = Value::Guid(c.owner(o));
+    // InherentPermissions: `X` as declared, blank when not (corpus:"W6 Permission Columns"
+    // Y17_TableMetadata_InherentPermissions, corpus master 97c29f86); another value is not pinned.
+    r[pos(t, 19)] = match ident(prop(o, "InherentPermissions").unwrap_or("")) {
+        v if v.is_empty() || v == "X" => Value::Text(v.into()),
+        v => super::unknown(
+            t,
+            19,
+            &format!("table '{}', which declares InherentPermissions = {v}", o.name),
+        ),
+    };
+    r[pos(t, 20)] = Value::Text(truncate(&ident(prop(o, "InherentEntitlements").unwrap_or("")), 5).into());
+    r[pos(t, 21)] = option(t, 21, opt("Scope", SCOPES, 0)?);
+    r[pos(t, 22)] = option(t, 22, opt("Access", ACCESS, 0)?);
+    r[pos(t, 23)] = Value::Text(namespace(o).into());
+    Ok(())
 }
 
 #[cfg(test)]
