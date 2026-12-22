@@ -227,7 +227,10 @@ codeunit 80628 "NB NCL Tests"
         H.OpenView();
         H.Close();
         H.OpenView();
-        Log.Clear();
+        // The first Which, unmasked (corpus PR 2182's parts).
+        Got := Log.Take();
+        if not Got.StartsWith('F:=>=') then
+            Error('open %1', Got);
         Got := Format(H.Lines.Next()) + '|' + Log.Take() + '|';
         H.Close();
         Check(Got + Log.Take(), 'Yes||R:R2;');

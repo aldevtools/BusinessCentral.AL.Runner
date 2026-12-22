@@ -114,6 +114,9 @@ codeunit 80630 "NB NRH Tests"
         Log.Clear();
         H.OpenView();
         Open := Log.Take();
+        // The first Which, unmasked: a part that fills its own temporary source.
+        if not Open.StartsWith('F:=>=') then
+            Error('open %1', Open);
         Cur := H.Lines.NoCtl.Value();
         H.Close();
         Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[] after=[]');
@@ -158,6 +161,9 @@ codeunit 80630 "NB NRH Tests"
         Log.Clear();
         H.OpenView();
         Open := Log.Take();
+        // The first Which, unmasked: the stored part.
+        if not Open.StartsWith('F:=><=') then
+            Error('open %1', Open);
         Cur := H.Lines.NoCtl.Value();
         H.Close();
         Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[] after=[]');
@@ -597,6 +603,9 @@ codeunit 80630 "NB NRH Tests"
         LogPlus.Clear();
         H.OpenView();
         Open := LogPlus.Take();
+        // The first Which, unmasked: a part that fills its own temporary source.
+        if not Open.StartsWith('F:=>=') then
+            Error('open %1', Open);
         Cur := H.Lines.NoCtl.Value();
         H.Close();
         Check(Open, Cur, CallText, CallLog, After, 'open=[] cur=[] call=[] calllog=[] after=[]');
@@ -765,6 +774,9 @@ codeunit 80630 "NB NRH Tests"
         NrxLog.Clear();
         H.OpenView();
         Open := NrxLog.Take();
+        // The first Which, unmasked: a part that fills its own temporary source.
+        if not Open.StartsWith('F:=>=') then
+            Error('open %1', Open);
         Cur := H.Lines.NoCtl.Value();
         H.Close();
         Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[] after=[]');
