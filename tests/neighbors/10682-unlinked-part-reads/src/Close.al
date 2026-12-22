@@ -226,6 +226,7 @@ codeunit 80628 "NB NCL Tests"
         Initialize(false);
         H.OpenView();
         H.Close();
+        Log.Clear();
         H.OpenView();
         // The first Which, unmasked (corpus PR 2182's parts).
         Got := Log.Take();

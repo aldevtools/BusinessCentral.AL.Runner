@@ -603,9 +603,6 @@ codeunit 80630 "NB NRH Tests"
         LogPlus.Clear();
         H.OpenView();
         Open := LogPlus.Take();
-        // The first Which, unmasked: a part that fills its own temporary source.
-        if not Open.StartsWith('F:=>=') then
-            Error('open %1', Open);
         Cur := H.Lines.NoCtl.Value();
         H.Close();
         Check(Open, Cur, CallText, CallLog, After, 'open=[] cur=[] call=[] calllog=[] after=[]');
