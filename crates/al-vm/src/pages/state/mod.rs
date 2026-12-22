@@ -688,6 +688,10 @@ pub struct PageState {
     /// (corpus:"IPF Tests"): `refused` keeps the line, `pending`
     /// is the line left behind by Previous()/First(), whose insert fails again at Close().
     pub refused: bool,
+    /// A SetValue on the page, or on a part of it, raised since the page opened. What BC's close does after that differs by
+    /// version once a later write went through (corpus:pages/extensions/TestModifiedControlValidateTriggers_Tests.al:160), so
+    /// the close of a held host at the end of the test leaves such a page as it was (`test_end.rs`).
+    pub set_value_raised: bool,
     /// How the last close ended (`close.rs`).
     pub close: CloseOutcome,
     /// How the current modal run started (`stages.rs`).

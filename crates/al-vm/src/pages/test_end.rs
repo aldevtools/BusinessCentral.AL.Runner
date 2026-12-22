@@ -82,15 +82,16 @@ impl Session {
             return Ok(false);
         }
         // A held host closes in any mode and with any triggers, as the cells measure (`held_host_shape`), when no failure
-        // marks it (a failed SetValue, a refused or failed save, a draft) and a changed row is a new one, or still stored, and may be modified: the cells hold no
+        // marks it (a SetValue that raised, a refused or failed save, a started line outside an untouched new page) and a changed row is a new one, or still stored, and may be modified: the cells hold no
         // such page and main left it open.
         let (unmarked, dirty, is_new) = {
             let s = st.borrow();
-            (
-                s.errors.is_empty() && !s.save_failed && !s.refused && !s.draft && !s.close.save_failed(),
-                s.dirty,
-                s.mode == crate::pages::PageMode::New,
-            )
+            let is_new = s.mode == crate::pages::PageMode::New;
+            // A new page nothing was typed on stands on its started line: the cells close it and insert nothing.
+            let draft = s.draft && !(is_new && !s.dirty);
+            let failed =
+                !s.errors.is_empty() || s.save_failed || s.refused || s.close.save_failed() || s.set_value_raised;
+            (!failed && !draft, s.dirty, is_new)
         };
         if (unmarked
             && self.held_host_shape(st).is_some()

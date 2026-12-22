@@ -13,6 +13,14 @@ impl Session {
     /// and records a refusal in the control's ledger (corpus:"TestPage ValidationError Tests",
     /// the file header of corpus:"RSV Tests", corpus:"TPB Bool Tests").
     pub(super) fn control_set_value(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
+        let r = self.control_set_value_unmarked(st, idx, args);
+        if matches!(r, Err(Signal::Error(_))) {
+            Self::top_page(st).borrow_mut().set_value_raised = true;
+        }
+        r
+    }
+
+    fn control_set_value_unmarked(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
         if st.borrow().request_new_blank {
             return unsupported("SetValue on a request page after New() (only Close, OK and Cancel are pinned)");
         }
