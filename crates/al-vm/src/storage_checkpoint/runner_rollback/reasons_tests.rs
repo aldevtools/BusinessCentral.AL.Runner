@@ -30,17 +30,6 @@ fn text(f: &Facts, on_run: &Stretch, test: &Stretch) -> String {
 }
 
 #[test]
-fn the_end_of_a_transaction_world() {
-    let all = key("");
-    let mut test = range(&all);
-    test.world_commits = 1;
-    assert_eq!(
-        text(&served(&all), &found(&all), &test),
-        "the end of a transaction that a report, an XMLport or a page began"
-    );
-}
-
-#[test]
 fn a_sequence_of_another_company() {
     let other = key("d");
     assert_eq!(

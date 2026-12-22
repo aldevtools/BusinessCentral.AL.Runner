@@ -20,6 +20,7 @@ codeunit 55665 "RC Range Event C"
     end;
 }
 
+// Served, where main refuses it: a report run after the draw (corpus PR 2437, "LT SQBR J4 C").
 codeunit 55666 "RC Range Report C"
 {
     Subtype = Test;
@@ -40,6 +41,7 @@ codeunit 55666 "RC Range Report C"
     end;
 }
 
+// Refused, as on main.
 codeunit 55667 "RC Range Import C"
 {
     Subtype = Test;

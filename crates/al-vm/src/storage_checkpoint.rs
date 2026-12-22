@@ -226,19 +226,31 @@ impl Session {
         (self.tx_model != crate::transactions::TxModel::AutoCommit).then_some(NotKept::TransactionModel)
     }
 
-    /// AL code trapped an error (`runner_rollback::Beyond::TrappedError`). The cells have an asserterror and a failed
-    /// guarded run directly in the test: one inside a run, an asserterror's body or a TryFunction whose result is used,
-    /// one under a TransactionModel other than AutoCommit, and any other trap are another step. A guarded run that
-    /// fails inside an asserterror's body is named apart from a nested asserterror. The run has lowered `tx_world`
-    /// before its catch, and an asserterror's own catch comes after its frame is closed, so `assert_frames` holds only
-    /// the bodies around it. A TryFunction that fails rolls nothing back and is no step of its own
-    /// (`runner_rollback::statements_kept`).
+    /// Runs `body`, a report run, between its begin and its end in the log (`runner_rollback::Log::report_begins`).
+    pub(crate) fn runner_logged_report<T>(
+        &mut self,
+        body: impl FnOnce(&mut Self) -> Result<T, Signal>,
+    ) -> Result<T, Signal> {
+        let own = self.outside_uncounted_step();
+        if let (Some(log), true) = (&mut self.unmeasured.runner_log, own) {
+            log.report_begins();
+        }
+        let result = body(self);
+        if let (Some(log), true) = (&mut self.unmeasured.runner_log, own) {
+            log.report_ended(result.is_err());
+        }
+        result
+    }
+
+    /// AL code trapped an error (`runner_rollback::Beyond::TrappedError`). The cells have an asserterror directly in the test or
+    /// inside another asserterror, and a failed guarded run in either place or inside another run. An asserterror inside a
+    /// run, a trap in a TryFunction whose result is used, one under a TransactionModel other than AutoCommit, and any other
+    /// trap are another step. The run has lowered `tx_world` before its catch, so inside another run it is not 0. A TryFunction
+    /// that fails rolls nothing back and is no step of its own (`runner_rollback::statements_kept`).
     pub(crate) fn runner_log_trapped(&mut self, by: TrappedBy) {
         let not_measured = match by {
             TrappedBy::TryFunction => return,
-            TrappedBy::AssertError | TrappedBy::GuardedRun if self.tx.tx_world != 0 => Some(NotKept::TrapInsideRun),
-            TrappedBy::AssertError if !self.tx.assert_frames.is_empty() => Some(NotKept::TrapInsideAssertError),
-            TrappedBy::GuardedRun if !self.tx.assert_frames.is_empty() => Some(NotKept::GuardedRunFailedInAssertError),
+            TrappedBy::AssertError if self.tx.tx_world != 0 => Some(NotKept::TrapInsideRun),
             TrappedBy::AssertError | TrappedBy::GuardedRun if self.used_try_running() => {
                 Some(NotKept::TrapInTryFunction)
             }
@@ -373,7 +385,8 @@ impl Session {
             Assumption::RunnerFunctionNextKept => al_version::runner_function_next_kept_measured(target),
             Assumption::RunnerFunctionRangeCommit
             | Assumption::RunnerFunctionCodeunitRun
-            | Assumption::RunnerFunctionTrappedError => al_version::runner_function_range_commit_measured(target),
+            | Assumption::RunnerFunctionTrappedError
+            | Assumption::RunnerFunctionReportRun => al_version::runner_function_range_commit_measured(target),
             _ => None,
         };
         let (e_cells, no_commit_cells, next_kept_cells, range_commit_cells) = (
@@ -432,10 +445,13 @@ impl Session {
             let shape = not_kept.to_string();
             if let Left::KeptOn(_, on) = left {
                 log.kept_on.insert(loose(&key.0, &key.1), on);
-                // The first assumption's cells have no Codeunit.Run: the run's assumption marks the next reader too (review
-                // of PR 10901, round 1).
-                if on == Assumption::RunnerFunctionCodeunitRun {
-                    ran_now.push(key.clone());
+                // The first assumption's cells have no Codeunit.Run and no report: the assumption of either marks the next
+                // reader too (review of PR 10901, round 1).
+                if matches!(
+                    on,
+                    Assumption::RunnerFunctionCodeunitRun | Assumption::RunnerFunctionReportRun
+                ) {
+                    ran_now.push((key.clone(), on));
                 }
             }
             match left {
@@ -474,8 +490,8 @@ impl Session {
                 self.assume_sequence(&sequence.key, Assumption::VersionInheritsNearestMeasured);
             }
         }
-        for key in &ran_now {
-            self.assume_kept_on(key, Assumption::RunnerFunctionCodeunitRun);
+        for (key, on) in &ran_now {
+            self.assume_kept_on(key, *on);
         }
         for ((slot, a), inherits) in served_slots.iter().zip(slot_marks) {
             self.unmeasured
@@ -489,6 +505,7 @@ impl Session {
                     | Assumption::RunnerFunctionRangeCommit
                     | Assumption::RunnerFunctionCodeunitRun
                     | Assumption::RunnerFunctionTrappedError
+                    | Assumption::RunnerFunctionReportRun
             )
         });
         changes.served_sequences = next_test.into_iter().map(|(s, _)| s).collect();

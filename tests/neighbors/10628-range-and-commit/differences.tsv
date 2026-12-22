@@ -1,3 +1,5 @@
 # key	entry
 # Draws and Commit() statements under --isolation test (al-runner issue 10628). No row: main's result.
 RC Failed Between C::C_Reads	ASSUMED runner-function-range-commit (corpus PR 2379, "LT SQBS M1 C")
+RC Range Report C::B_Reads	ASSUMED runner-function-report-run (corpus PR 2437, "LT SQBR J4 C")
+RC Nested Trap C::B_Reads	ASSUMED runner-function-trapped-error (corpus PR 2346, "LT SQAE N1 C")
