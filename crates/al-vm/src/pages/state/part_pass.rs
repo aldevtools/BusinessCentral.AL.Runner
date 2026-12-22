@@ -1,4 +1,4 @@
-//! What a host with two parts remembers for the part reload of `part_reload_on_write.rs`: the part a field's DrillDown showed
+//! What a host with two parts remembers for the part reload of `part_reads_again.rs`: the part a field's DrillDown showed
 //! through `CurrPage.Update(false)`, and the reload of all parts that Update left for the next part call or host edit
 //! (`PartPass`). Entry points: `PartPass`, field `PageState::part_pass` (on the host).
 

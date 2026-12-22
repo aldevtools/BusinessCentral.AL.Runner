@@ -1067,7 +1067,7 @@ pub struct PageState {
     pub shows_sibling_save: Option<Vec<Value>>,
     /// A part: a TestPart call or a call on one of its fields reached it since its host opened.
     pub part_accessed: bool,
-    /// A part: its host's field validate was served by the part reload (`part_reload_on_write.rs`); a first field read on it
+    /// A part: its host's field validate was served by the part reload (`part_reads_again.rs`); a first field read on it
     /// saves nothing.
     pub host_write_served: bool,
     /// A host with two parts: the drilldown that showed its second part and the reload it left (`state/part_pass.rs`).

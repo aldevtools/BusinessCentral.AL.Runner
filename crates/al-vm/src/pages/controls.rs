@@ -1,12 +1,12 @@
 //! Writing a control and the `TestField` methods. Entry points: `control_set_value`,
 //! `test_control_op`.
 use super::ext_validate_part_reads::PartProbe;
+use super::part_reads_again::ValidateStart;
 use super::pinned_shape::TestCall;
 use super::*;
 use crate::platform::relation_field_no_readers::ControlRead;
 use crate::records::ValidateSite;
 use al_builtins::page_op::{PageMethod, PageOp};
-use al_builtins::value::WriteLogMark;
 
 impl Session {
     /// `TestField.SetValue`: activates the control, turns the value into what the control would
@@ -226,7 +226,7 @@ impl Session {
 
     /// The refresh after a SetValue of a control of `st` validated without an error: the page's own refresh (or its host's, after
     /// a part's CurrPage.Update), the parts' rows again after the host's CurrPage.SaveRecord, and, when the control's own
-    /// OnValidate ran (`own_onvalidate`), the parts' link again (`part_kept_view.rs` `link_again_after_host_validate`). A list
+    /// OnValidate ran (`own_onvalidate`), the parts' link again (`part_reads_again.rs` `relink_parts_after_validate`). A list
     /// that showed no row before the OnValidate of control `idx` (`empty_view`) may be filled instead
     /// (`refresh_after_control_validate`).
     fn refresh_after_validate(
@@ -236,7 +236,7 @@ impl Session {
         rec_bound: bool,
         own_onvalidate: bool,
         empty_view: bool,
-        writes: WriteLogMark,
+        start: ValidateStart,
     ) -> Result<(), Signal> {
         let saved = std::mem::take(&mut st.borrow_mut().save_record_called);
         let update_asked = st.borrow().refresh.asked();
@@ -246,14 +246,14 @@ impl Session {
         let part_updates = Self::part_updates_in_validate(st);
         self.refresh_after_control_validate(st, idx, empty_view, update_asked)?;
         if own_onvalidate {
-            self.link_again_after_host_validate(st)?;
+            self.relink_parts_after_validate(st)?;
             self.refill_parts_after_host_validate(st, idx, &part_updates, update_asked || saved)?;
         }
         if saved && !update_asked && rec_bound {
             self.reread_parts_after_host_save_record(st)?;
         }
         if !saved {
-            self.reload_parts_after_host_validate_writes(st, writes, update_asked)?;
+            self.reload_parts_after_host_validate_writes(st, start, update_asked)?;
         }
         self.refresh_caption_classes(st)
     }
@@ -266,12 +266,12 @@ impl Session {
         idx: usize,
         flags: (bool, bool, bool),
         discard: Option<Vec<Value>>,
-        writes: WriteLogMark,
+        start: ValidateStart,
     ) -> Result<(), Signal> {
         let (rec_bound, own_onvalidate, empty_view) = flags;
         self.validated_row_typed(st, rec_bound, discard)?;
         clear_refused_entries(st, idx);
-        self.refresh_after_validate(st, idx, rec_bound, own_onvalidate, empty_view, writes)
+        self.refresh_after_validate(st, idx, rec_bound, own_onvalidate, empty_view, start)
     }
 
     fn control_set_value_now(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
@@ -402,7 +402,7 @@ impl Session {
         // first, as it does when the host moves (corpus:"LT PnG Part Rows"/PendingPartRowSavedWhenHostMoves
         // PendingPartRowSavedWhenHostMoves) and when it closes (corpus:"OKP Ok Part Row Tests"); for a SetValue on a Document host
         // corpus:"LT QI SP Tests"/QI_PartNewRow_ThenHostSetValue, corpus:"LT QI SP Tests"/QI_PartEditedRow_ThenHostSetValue pin it (other hosts: assumption part-row-saved-before-host-set-value).
-        let writes = self.save_before_host_edit(st)?;
+        let start = self.save_before_host_edit(st)?;
         // OnBefore/AfterValidate of `modify` wrap the control's OnValidate on a field-bound control (pageextensiontrigger/TestModified
         // ControlValidateTriggers_Tests.al); on a variable-bound request page control OnAfterValidate (6651, corpus:"LT Y64 LP Tests"/Y64_ReportExt_RequestPageLocal_ReporterShape), and OnBeforeValidate too on the
         // request page `unpinned_ext_validate` names;
@@ -1083,7 +1083,7 @@ impl Session {
         match result {
             Ok(discard) => {
                 let own_onvalidate = ctl.trigger("onvalidate").is_some();
-                self.validated_set_value_done(st, idx, (rec_bound, own_onvalidate, empty_view), discard, writes)?;
+                self.validated_set_value_done(st, idx, (rec_bound, own_onvalidate, empty_view), discard, start)?;
                 Ok(Value::Null)
             }
             Err(Signal::Error(e)) => {
