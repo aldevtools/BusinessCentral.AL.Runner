@@ -472,6 +472,15 @@ impl WriteCounts {
         self.unmeasured += 1;
     }
 
+    /// The writes of `tables` in every company, so far.
+    pub(crate) fn of_tables(&self, tables: &[u32]) -> u64 {
+        self.tables
+            .iter()
+            .filter(|(t, _, _)| tables.contains(t))
+            .map(|(_, _, n)| *n)
+            .sum()
+    }
+
     /// All writes, the unmeasured ones, and those of `table` in `company`, so far.
     pub(crate) fn now(&self, table: u32, company: &Option<String>) -> [u64; 3] {
         let of = self.tables.get(table, company).copied().unwrap_or(0);
@@ -759,6 +768,8 @@ pub(crate) struct EventState {
     pub(crate) bindings: Vec<dispatch::Binding>,
     /// Successful binding and language changes invalidate literal field caption reuse.
     pub(crate) caption_context_revision: u64,
+    /// Moved only by a successful `BindSubscription` and an unbind (`Session::bound_at`), unlike `caption_context_revision`.
+    pub(crate) binding_revision: u64,
     /// The bound instances of the live manual bindings when the test session's login ended (`Session::note_login_end`), as
     /// `Weak` handles so a freed instance's address is never taken by a later one; empty before it and in a session that
     /// opens no company.

@@ -54,10 +54,11 @@ pub(crate) mod insert_delete_xrec;
 mod nested_validate;
 pub(crate) mod page_insert_xrec;
 mod running_call_xrec;
+pub(crate) mod running_ops;
 pub(crate) mod same_dep_cell;
+mod system_id_unique;
 pub(crate) mod transfer_removed;
 pub(crate) mod validate_event_xrec;
-pub(crate) mod whole_write_cells;
 pub(crate) mod write_call_xrec;
 pub(crate) mod xrec_operation;
 mod xrec_route_cells;
@@ -65,7 +66,7 @@ mod xrec_view_to_rec;
 mod xrec_written;
 use ext_trigger_xrec::unmeasured_trigger_xrec;
 use insert_delete_xrec::{ByStatement, CallKind, RowOf, XREC_OF_INSERT_DELETE_CALL};
-pub(crate) use nested_validate::{BeforeImage, ProcXrec, ValidateRun, ValidateSite, XREC_OF_RUNNING_CALL};
+pub(crate) use nested_validate::{BeforeImage, ProcXrec, ValidateRun, ValidateSite, WholeWriter, XREC_OF_RUNNING_CALL};
 use page_insert_xrec::served_page_xrec_read;
 pub(crate) use running_call_xrec::{WriteTriggerRun, XREC_CHANGED_UNDER_NESTED_VALIDATE, XrecView};
 mod by_value_view;
@@ -1203,6 +1204,8 @@ impl Session {
     ) -> Result<Value, Signal> {
         let of_al = self.take_write_of_al(crate::state::WriteOfAl::Delete) || delete_all.is_some();
         let cx = self.cx_for(rec, t)?;
+        // The row's key and stored version when the statement begins (`before_row_write`).
+        let mut entry = (Vec::new(), None, self.store.change_counter());
         // A Delete through a stale buffer follows the rule of a Modify (corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_Delete_NothingAfterCommit, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_Delete_OtherGetModifyUnchanged); with
         // triggers or events, where the check falls among them is pinned for the shapes below only.
         if !rec.borrow().temporary && t.fields.iter().any(|f| f.id == 2_000_000_005) {
@@ -1213,6 +1216,10 @@ impl Session {
                 .map_err(|e| Signal::unsupported(format!("{e}")))?;
             let i = t.fields.iter().position(|f| f.id == 2_000_000_005).expect("checked");
             if let Some(Value::BigInteger(theirs)) = stored.as_ref().map(|r| r[i].clone()) {
+                // A buffer that does not hold the stored version (the target of a failed Insert) keeps main's answer.
+                if matches!(&rec.borrow().fields[i], Value::BigInteger(m) if *m == theirs) {
+                    entry = (pk.clone(), Some(Value::BigInteger(theirs)), entry.2);
+                }
                 let verdict = self.stale_verdict(t, rec, &cx, &pk, theirs, StaleWrite::Delete)?;
                 if verdict != StaleVerdict::Fresh {
                     let mut ext = false;
@@ -1285,6 +1292,7 @@ impl Session {
             self.run_insert_delete_ext_trigger(t, "OnDelete", rec, call.0.as_ref())?;
         }
         self.global_trigger(t, GlobalOp::Delete, rec, None)?;
+        self.before_row_write(t, rec, Some((&entry.0, entry.1.as_ref(), entry.2)))?;
         let user_row = self.is_user_row(t, rec.borrow().temporary);
         if user_row {
             self.user_before_delete(t, rec)?;
@@ -1862,50 +1870,6 @@ impl Session {
             }
         }
         Ok(false)
-    }
-
-    /// Whether another row of the record's table holds the SystemId in its buffer.
-    fn system_id_taken(&mut self, rec: &Rec, t: &TableDef) -> Result<bool, Signal> {
-        let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_000) else {
-            return Ok(false);
-        };
-        let id = rec.borrow().fields[i].clone();
-        let filters = [FieldFilter {
-            typed_equal_ends: false,
-            lang: al_builtins::filter::filter_language(),
-            field: i,
-            expr: FilterExpr::Eq(id),
-            group: 0,
-        }];
-        let cx = self.cx_for(rec, t)?;
-        self.store_for(rec)?
-            .exists(&cx, t, &filters)
-            .map_err(|e| Signal::unsupported(format!("{e}")))
-    }
-
-    /// Refuses an explicit SystemId another row already holds. The wording after the pinned
-    /// fragments is docs/probes-needed.md (record/TestRecordSystemId.al:86-168, TestAutoIncrementEdges.al:282).
-    fn check_system_id_unique(&mut self, rec: &Rec, t: &TableDef) -> Result<(), Signal> {
-        let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_000) else {
-            return Ok(());
-        };
-        if !self.system_id_taken(rec, t)? {
-            return Ok(());
-        }
-        let id = rec.borrow().fields[i].clone();
-        let shown = al_builtins::format::try_format(&id, 0, 0, self).map_err(Signal::unsupported)?;
-        Err(Signal::Error(Box::new(AlError {
-            // corpus:"Probe System Field Stamps"/SystemId_Duplicate_And_ModifyAll_Texts (SystemId_Duplicate_And_ModifyAll_Texts;
-            // the caption of the field is "System ID").
-            message: format!(
-                "There is already a record in table {} that has the same values in a unique index for the following fields: System ID='{}'",
-                self.caption(t),
-                shown
-            ),
-            code: "DB:RecordExists".into(),
-            call_stack: String::new(),
-            ..Default::default()
-        })))
     }
 
     /// Reads a row into the record, then calculates its `SetAutoCalcFields` fields. A database

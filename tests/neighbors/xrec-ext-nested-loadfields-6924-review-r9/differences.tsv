@@ -1,0 +1,6 @@
+# key	entry
+NR9 Tests::Modify_NestedModifySame	ASSUMED row-written-during-statement (corpus PR 2401 EM_L1V_ModSame: the nested Modify(true) wrote the row, the outer write raises DB:RecordChanged)
+NR9 Tests::Modify_NestedModifySame_SubscriberRewritesOtherRow	ASSUMED row-written-during-statement (corpus PR 2401 EM_L1V_ModSame: the version the nested Modify(true) stored is still the stored one; the subscriber wrote another row)
+NR9 Tests::Modify_NestedInsertDuplicate	ASSUMED insert-queue-sent-at-write (corpus PR 2401 EM_L1V_InsSame: the store refused the nested Insert(true) itself, the outer write raises its error)
+NR9 Tests::Insert_NestedModifyOther_RecTakesRow	ASSUMED insert-key-error-before-system-id (corpus PR 2401 EI_R1V_ModOther: the row at the key is the row the nested Modify stored)
+NR9 Tests::Insert_RenameInCodeunit_ReadXRec	ASSUMED xrec-insert-delete-call (corpus PR 2401 EAI_R1V_RenOther: the xRec of the insert call shows the xRec of the Rename)

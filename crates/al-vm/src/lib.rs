@@ -52,7 +52,7 @@ pub use native_rows::TriggersAsked;
 pub use raise_watch::{AskChangers, RaiseChanges, WatchNotes};
 pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, SequenceStart};
 pub use single_unmeasured::MarkedUses;
-pub use storage_kind::{IsoScope, SeqScope, StorageKind, StorageKinds, StorageSet};
+pub use storage_kind::{IsoScope, SeqScope, StorageCalls, StorageKind, StorageKinds, StorageSet};
 mod storage_checkpoint;
 pub use autoinc::AutoIncrementCounters;
 pub use pages::{FunctionRunner, PageValuesCheckpoint};
@@ -321,6 +321,9 @@ pub struct Engine {
     /// The lookups of `platform::objects::Catalog` by object name and id, built on the first ask. The program is shared
     /// with the siblings and does not change under them, so they share the lookups too.
     pub(crate) catalog_maps: Arc<std::sync::OnceLock<platform::objects::Maps>>,
+    /// Per (codeunit, Boolean global), whether nothing in the program ever sets it (`pages/trace_boolean.rs`), found on the
+    /// first ask; shared with the siblings, which have the same program.
+    pub(crate) trace_never_on: Arc<std::sync::Mutex<std::collections::HashMap<(usize, usize), bool>>>,
     /// The tables a non-manual subscriber listens to the delete events of (see
     /// `autoinc::tables_with_delete_subscribers`), found when `Truncate` first asks.
     /// The profiles that get an All Profile row (see `platform::profiles::profile_seeds`).
@@ -642,6 +645,7 @@ impl Engine {
             enumerable_fields,
             uid: NEXT_ENGINE_UID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             catalog_maps: Default::default(),
+            trace_never_on: Default::default(),
             delete_subscribed: Default::default(),
             lasting_effects: Default::default(),
             caption_open_risks: Default::default(),
@@ -695,6 +699,7 @@ impl Engine {
             enumerable_fields: self.enumerable_fields.clone(),
             uid: NEXT_ENGINE_UID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             catalog_maps: self.catalog_maps.clone(),
+            trace_never_on: self.trace_never_on.clone(),
             delete_subscribed: Default::default(),
             lasting_effects: Default::default(),
             caption_open_risks: Default::default(),
@@ -788,6 +793,7 @@ impl Engine {
             derived: _,
             install_facts: _,
             catalog_maps: _,
+            trace_never_on: _,
             // Kept: state shared between the sessions of this engine is keyed by it.
             uid: _,
         } = self;
@@ -845,31 +851,6 @@ const SPARE_CAPACITY: usize = 256;
 
 /// The reason `Signal::Unsupported` carries when the runner stopped the test (`Session::stop_flag`).
 pub const STOPPED: &str = "the runner stopped the test";
-
-/// Whether the default value of a variable of this type holds no state of its own, so copies of one default are as good as
-/// separate defaults.
-fn plain_default(t: &RtType) -> bool {
-    matches!(
-        t,
-        RtType::Boolean
-            | RtType::Integer
-            | RtType::BigInteger
-            | RtType::Decimal
-            | RtType::Byte
-            | RtType::Char
-            | RtType::Text(_)
-            | RtType::Code(_)
-            | RtType::Date
-            | RtType::Time
-            | RtType::DateTime
-            | RtType::Duration
-            | RtType::Guid
-            | RtType::DateFormula
-            | RtType::Option(_)
-            | RtType::Enum(_)
-            | RtType::Variant
-    )
-}
 
 /// An Integer, BigInteger or Boolean for a parameter of its own type: `ops::convert_plain` hands it back unchanged, so a
 /// call binds it without a look at the other kinds of argument.
@@ -1124,6 +1105,9 @@ pub struct Session {
     pub(crate) insert_delete_calls: crate::records::insert_delete_xrec::InsertDeleteCalls,
     /// The running calls of `records/write_call_xrec.rs`, newest last.
     pub(crate) write_calls: crate::records::write_call_xrec::WriteCalls,
+    /// Every running `Insert`, `Delete`, `Modify`, `Rename` and `DeleteAll` row, admitted as a call or not, newest last
+    /// (`records/running_ops.rs`).
+    pub(crate) running_ops: crate::records::running_ops::RunningOps,
     /// The `call_stack` lengths at which a table's own `OnInsert` or `OnDelete` of a single statement runs, innermost last
     /// (`records/insert_delete_xrec.rs` `Session::run_insert_delete_table_trigger`).
     pub(crate) statement_table_triggers: Vec<usize>,
@@ -1627,6 +1611,7 @@ impl Session {
             ext_before_watch: Default::default(),
             insert_delete_calls: Default::default(),
             write_calls: Default::default(),
+            running_ops: Default::default(),
             statement_table_triggers: Vec::new(),
             modify_all_pk_xrec: false,
             row_code_unmeasured: Default::default(),
@@ -1889,45 +1874,6 @@ impl Session {
     /// The session's database, for runners that manage transactions around tests.
     pub fn store_mut(&mut self) -> &mut al_data::memory::MemStore {
         &mut self.store
-    }
-
-    /// The initial value of a slot of type `t`.
-    pub fn default_value(&mut self, t: &RtType) -> Value {
-        match t {
-            RtType::Record(table, temporary) => {
-                // A table declared `TableType = Temporary` is temporary for every variable
-                // (corpus record 60198 TempOnly_IsTemporary_AlwaysTrue).
-                let temporary = *temporary || self.engine.object_facts[*table as usize].temporary();
-                Value::Record(Rc::new(RefCell::new(self.fresh_record(*table, temporary))))
-            }
-            // Each element of an array is a variable of its own: an array of records holds records, not
-            // nulls (Tests-ERM "Discount Setup Notifications": `A: array[2] of Record "General Posting Setup"`).
-            RtType::Array(dims, el) => {
-                let n = dims.iter().map(|d| *d as usize).product();
-                // An element that is a plain value (no shared state behind it) is built once and copied.
-                let cells: Vec<Value> = if plain_default(el) {
-                    vec![Value::default_for(el); n]
-                } else {
-                    (0..n).map(|_| self.default_value(el)).collect()
-                };
-                // The elements of an array of temporary records share one temporary table: Inventory Profile
-                // Offsetting keeps demand and supply in `InventoryProfile: array[2] of Record "Inventory Profile"
-                // temporary`, fills element 1 and plans with element 2 (Base Application, Microsoft's Tests-SCM-Planning
-                // need it). Not pinned by a corpus test (assumption temporary-record-array-shares-table).
-                if let Some(Value::Record(first)) = cells.first() {
-                    if let Some(id) = first.borrow().temp_id.clone() {
-                        for c in cells.iter().skip(1) {
-                            if let Value::Record(rc) = c {
-                                rc.borrow_mut().temp_id = Some(id.clone());
-                            }
-                        }
-                        // corpus:"LT Rec Temp Array Elements"/P174_NonTempArray_SharesDatabaseTable, P174_Array_ThirdElement_SharesToo.
-                    }
-                }
-                Value::Array(Rc::new(RefCell::new(cells)))
-            }
-            other => Value::default_for(other),
-        }
     }
 
     /// What `ModuleInfo` reports for app `index` of the program, from its manifest.
@@ -2535,7 +2481,10 @@ impl Session {
         for (i, s) in r.locals.iter().enumerate() {
             // The default of a parameter that is passed in is never seen: the argument replaces it. One with state of
             // its own (a record takes the number of a temporary table) is still made, as the values are made in order.
-            if i < passed && (plain_default(&s.ty) || matches!(&s.ty, RtType::Array(_, el) if plain_default(el))) {
+            if i < passed
+                && (slot_default::plain_default(&s.ty)
+                    || matches!(&s.ty, RtType::Array(_, el) if slot_default::plain_default(el)))
+            {
                 locals.push(Value::Null);
             } else if i < passed && self.record_without_state(&s.ty) {
                 // A record of a stored table takes no temporary table: its fresh buffer would only be dropped (issue 6133).
