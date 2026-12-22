@@ -18,6 +18,10 @@ use al_builtins::native::{Signal, unsupported};
 use al_builtins::value::{LibraryValue, RtType, Value};
 
 mod no_client;
+mod object;
+mod record_part;
+
+use object::{Family, ObjectPart, assume_page_record_five_arguments, is_open_recordref, object_part};
 
 impl Session {
     /// Whether the program declares an object of `kind` with id `id`.
@@ -196,19 +200,12 @@ impl Session {
         };
         let mut url = format!("dynamicsnav://{}/{company}/", rest.trim_end_matches('/'));
         if args.len() > 2 {
+            // Step O: an object with a record that has no address (see `object::object_part` for the pins).
+            if object_part(self, Family::Default { windows }, args)? == ObjectPart::NoAddress {
+                return Ok(Value::Text("".into()));
+            }
             let id = match args.get(3) {
                 Some(Value::Integer(n)) if *n > 0 => *n,
-                // Page 0 with a record and UseFilters true has no address (corpus:"LT P95 GetUrl Objects" GetUrl_ObjectIdZero_Record_2
-                // `default_page0_true`, `windows_page0_true`).
-                Some(Value::Integer(n))
-                    if *n <= 0
-                        && args.len() == 6
-                        && member(args.get(2)).as_deref() == Some("Page")
-                        && matches!(args.get(5), Some(Value::Boolean(true))) =>
-                {
-                    record_arg(self, args.get(4))?;
-                    return Ok(Value::Text("".into()));
-                }
                 other => {
                     return unsupported(format!(
                         "GetUrl(ClientType::Default) with object id {} (only a positive id is pinned)",
@@ -219,10 +216,21 @@ impl Session {
             match (member(args.get(2)).as_deref(), args.len()) {
                 (Some("Page"), 4) => url.push_str(&format!("runpage?page={id}")),
                 (Some("Report"), 4) => url.push_str(&format!("runreport?report={id}")),
-                (Some("Page"), 6) if matches!(args.get(5), Some(Value::Boolean(false))) => {
+                // 5 arguments (no UseFilters): the UseFilters false text, for a Record and a RecordRef (corpus PR 2098,
+                // GetUrlPageRecordClients.al SixForms `record 5 args`, `recordref 5 args`, `record 5 = record false`).
+                (Some("Page"), 6) | (Some("Page"), 5)
+                    if match args.len() {
+                        5 => matches!(args.get(4), Some(Value::Record(_))) || is_open_recordref(args.get(4)),
+                        _ => matches!(args.get(5), Some(Value::Boolean(false))),
+                    } =>
+                {
                     let rec = record_arg(self, args.get(4))?;
                     url.push_str(&format!("runpage?page={id}"));
-                    if let Some(part) = self.url_record_part(&rec, false)? {
+                    let part = self.url_record_part(&rec, false)?;
+                    if args.len() == 5 {
+                        assume_page_record_five_arguments();
+                    }
+                    if let Some(part) = part {
                         url.push('&');
                         url.push_str(&part);
                     }
@@ -243,18 +251,7 @@ impl Session {
                         url.push_str(filter);
                     }
                 }
-                // A report with a record has no address for Windows, UseFilters true and false (corpus:"LT P95 GetUrl Objects"
-                // GetUrl_DefaultClientTypeFunction_PageRecord_3 `fn_report_recref_true`, `_false`); not probed for Default.
-                (Some("Report"), 6) if windows && matches!(args.get(5), Some(Value::Boolean(_))) => {
-                    record_arg(self, args.get(4))?;
-                    return Ok(Value::Text("".into()));
-                }
-                (kind, n) => {
-                    return unsupported(format!(
-                        "GetUrl(ClientType::Default or Windows) of object type {} with {n} arguments (only a page or a report, and a page with a record and UseFilters false, or true for Default, are pinned)",
-                        kind.unwrap_or("?")
-                    ));
-                }
+                (kind, n) => return object::refuse_default_form(kind, n),
             }
         }
         Ok(Value::Text(url.into()))
@@ -426,12 +423,8 @@ impl Session {
         // Tablet, page 0 with a record and UseFilters true: no address (corpus:"LT P95 GetUrl Objects" GetUrl_ObjectIdZero_Record_2
         // `tablet_page0_true`, corpus PR 1248). Phone and Desktop are not probed with it.
         if member(args.first()).as_deref() == Some("Tablet")
-            && args.len() == 6
-            && member(args.get(2)).as_deref() == Some("Page")
-            && matches!(args.get(3), Some(Value::Integer(n)) if *n <= 0)
-            && matches!(args.get(5), Some(Value::Boolean(true)))
+            && object_part(self, Family::Tablet, args)? == ObjectPart::NoAddress
         {
-            record_arg(self, args.get(4))?;
             return Ok(Value::Text("".into()));
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GetUrlClientHostPort);
@@ -499,6 +492,10 @@ impl Session {
                 }
                 other => return unsupported(format!("GetUrl with object id {}", other.describe())),
             };
+            // Step O: an object with a record that has no address (see `object::object_part` for the pins).
+            if args.len() > 4 && object_part(self, Family::Web, args)? == ObjectPart::NoAddress {
+                return Ok(Value::Text("".into()));
+            }
             let key = match kind.as_deref() {
                 Some("Page") => "page",
                 Some("Report") => "report",
@@ -507,10 +504,6 @@ impl Session {
                 // codeunits and XMLports have no web client address (corpus:"LT P95 GetUrl Objects"/GetUrl_Object_Types_Web); a codeunit with a record
                 // and UseFilters false neither (corpus:"LT T GetUrl Tests"/GetUrl_Web_ReportQueryCodeunitWithRecord).
                 Some("Codeunit") | Some("XMLport") | Some("XmlPort") if args.len() == 4 => {
-                    return Ok(Value::Text("".into()));
-                }
-                Some("Codeunit") if args.len() == 6 && matches!(args.get(5), Some(Value::Boolean(false))) => {
-                    record_arg(self, args.get(4))?;
                     return Ok(Value::Text("".into()));
                 }
                 other => {
@@ -525,31 +518,12 @@ impl Session {
                 return Ok(Value::Text("".into()));
             }
             if args.len() > 4 {
-                // A record of another object kind than a page: no address (GetUrlShape.al:152-163 `table_record`;
-                // the report and query forms are pinned only to have no '?', GetUrlBookmarkFilter.al:`report`, `query`).
+                // Here the object is a page with a positive id, or a report or a query whose form step O did not measure.
                 let rec = record_arg(self, args.get(4))?;
-                if key == "report" || key == "query" {
-                    // A report or a query with a record has no address: the empty text (corpus:"LT T GetUrl Tests"/GetUrl_Web_ReportQueryCodeunitWithRecord,
-                    // 389-394 GetUrl_Web_ReportQueryCodeunitWithRecord: a report with UseFilters false and true, with
-                    // and without filters on the record; a query with UseFilters false). Other forms are not pinned.
-                    let pinned = matches!(
-                        (key, args.len(), args.get(5)),
-                        ("report", 6, Some(Value::Boolean(_))) | ("query", 6, Some(Value::Boolean(false)))
-                    );
-                    if !pinned {
-                        return unsupported(format!(
-                            "GetUrl of a {key} with a record: only \"no query part\" is pinned, not the value"
-                        ));
-                    }
-                    return Ok(Value::Text("".into()));
-                }
                 if key != "page" {
-                    return Ok(Value::Text("".into()));
-                }
-                // Page 0 or a negative page with a record has no address, with UseFilters true and false
-                // (corpus:"LT P95 GetUrl Objects" GetUrl_ObjectIdZero_Record_2 `web_page0_true`, `web_page0_false`, `web_pageneg1_true`).
-                if id <= 0 {
-                    return Ok(Value::Text("".into()));
+                    return unsupported(format!(
+                        "GetUrl of a {key} with a record: only \"no query part\" is pinned, not the value"
+                    ));
                 }
                 let use_filters = match args.get(5) {
                     None => false,
@@ -592,8 +566,7 @@ impl Session {
         id: Option<i32>,
         v: Option<&Value>,
     ) -> Result<bool, Signal> {
-        let ref_not_open =
-            matches!(v, Some(Value::Library(_, l)) if !matches!(&*l.borrow(), LibraryValue::RecordRef(_)));
+        let ref_not_open = matches!(v, Some(Value::Library(..))) && !is_open_recordref(v);
         if ref_not_open {
             return unsupported(
                 "GetUrl of a service client type with a RecordRef that is not open (its error is pinned for ClientType::Web only)",
@@ -611,74 +584,5 @@ impl Session {
         let list_page = compiled(al_ir::ObjKind::Page)
             .filter(|&p| self.engine.object_facts[p].page_type == Some(al_ir::PageType::List));
         Ok(stored && list_page.is_some_and(|p| self.page_source_table_is(p, table)))
-    }
-
-    /// The `bookmark=` or `filter=` part for a record: the filters when `use_filters` and there are some, nothing when
-    /// `use_filters` and there are none, else the bookmark of the key (corpus:"LT GUB GetUrl Bookmark Filter"/GetUrl_Filter_Text,
-    /// GetUrl_Bookmark_TwoFieldKey `usefilters_true_not_inserted`).
-    fn url_record_part(&mut self, rec: &Rec, use_filters: bool) -> Result<Option<String>, Signal> {
-        let t = self.table(rec)?;
-        {
-            let r = rec.borrow();
-            if r.temporary {
-                return unsupported("GetUrl with a temporary record (not pinned)");
-            }
-            if r.marked_only || !r.marks.is_empty() && use_filters {
-                return unsupported("GetUrl with marked records (not pinned)");
-            }
-        }
-        if use_filters {
-            let (groups_ok, mut fields) = {
-                let r = rec.borrow();
-                (
-                    r.filter_group == 0 && r.filters.iter().all(|f| f.group == 0),
-                    r.filters.iter().map(|f| f.field).collect::<Vec<_>>(),
-                )
-            };
-            if !groups_ok {
-                return unsupported("GetUrl with filters in a filter group other than 0 (not pinned)");
-            }
-            if fields.is_empty() {
-                return Ok(None);
-            }
-            fields.sort_unstable();
-            fields.dedup();
-            let mut parts = Vec::new();
-            for pos in fields {
-                let f = &t.fields[pos];
-                if !f.stored || !matches!(f.ty, RtType::Code(_) | RtType::Text(_) | RtType::Integer) {
-                    return unsupported(format!(
-                        "GetUrl filter on field {} (only Code, Text and Integer fields of the table are pinned)",
-                        f.name
-                    ));
-                }
-                if self.field_caption(&t, pos) != f.name {
-                    return unsupported("GetUrl filter on a field whose caption differs from its name (not pinned)");
-                }
-                let text = self.field_filter_text(rec, pos)?;
-                parts.push(format!("'{}' IS '{}'", f.name, text.replace('\'', "''")));
-            }
-            return Ok(Some(format!("filter={}", encode(&parts.join(" AND "))?)));
-        }
-        // The bookmark: the table number, then the primary key fields (al_builtins::bookmark, which names the pinned keys).
-        let table_id = match self.engine.program.objects[t.object as usize].id {
-            Some(id) => id,
-            None => return unsupported("GetUrl bookmark of a table without an id"),
-        };
-        let r = rec.borrow();
-        let key = &t.keys[0];
-        let shape: Vec<&RtType> = key.iter().map(|&p| &t.fields[p].ty).collect();
-        if !al_builtins::bookmark::url_shape_pinned(&shape) {
-            return unsupported(
-                "GetUrl bookmark of a primary key other than Code[10], Code[20], Code[50], Integer, Code[20] and Integer, or two Code[20] (not pinned)",
-            );
-        }
-        let values: Vec<&Value> = key.iter().map(|&p| &r.fields[p]).collect();
-        let (size, data) = al_builtins::bookmark::encode(table_id, &shape, &values).map_err(Signal::unsupported)?;
-        let b64 = base64(&data)
-            .replace('+', "%2b")
-            .replace('/', "%2f")
-            .replace('=', "%3d");
-        Ok(Some(format!("bookmark={size}%3b{b64}")))
     }
 }
