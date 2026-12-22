@@ -283,7 +283,7 @@ impl Session {
             let s = st.borrow();
             (s.opened_by_test, s.opened_in(), s.mode, s.draft)
         };
-        if !by_test {
+        if !by_test || !self.has_source(st) {
             return None;
         }
         let opened = match (opened_in, mode) {
