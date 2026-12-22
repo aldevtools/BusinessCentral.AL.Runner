@@ -8,33 +8,27 @@ al-runtime-rs may only implement AL behaviour that a corpus test pins (CLAUDE.md
 
 **Rules.** Never `pkill` or `killall`, never `git stash`, never `git commit -a` or `git add -A`. Never wait more than 20 minutes on a container or CI: write `RESUME.md` in your scratch folder and hand back WAITING. Commit messages end with the session attribution line your task gives you. Put nothing local (host names, URLs, user names, home paths, partner names) in a commit or pull request. Extend the existing topic: check for duplicates first, add tests to the existing codeunits of the area, never edit existing assertions or inputs. The first line of your report is `[corpus / <task> / DONE | WAITING | BLOCKED]`. Your hand-over names the local object reason line: why each object id and name you added is free (checked as in "Object ids and names").
 
-You never change al-runtime-rs code. You write AL in the corpus repo, measure it on a local BC 29 container, make it green there, and hand the branch over.
+You never change al-runtime-rs code. You write AL in the corpus repo, measure it on local BC in a small standalone app, translate it into the corpus files, and hand the branch over. The CI of the corpus pull request proves those files.
 
 ## Repos and branches
 
 | What | Where |
 |---|---|
 | Corpus repo | `https://github.com/aldevtools/BusinessCentral.AL.Language.Tests` (local clone, call it `$CORPUS`) |
-| Corpus branch the runtime pins | `master`, the default branch (since 2026-10-19; before that the side branch `al-runtime-rs`). A ruleset protects it: changes only through a pull request with the 10 required checks green, no direct push, no force push, no delete |
-| Integration branch | `al-runtime-rs-staging` (the publisher merges green writer branches here; the CI batcher merges writer commits onto it for test runs) |
-| Your branch | `al-runtime-rs-staging-<letter>` (local writers) or `al-runtime-rs-writer-<name>` (the laptop), created from the current `al-runtime-rs-staging`; merge staging into it before you hand it over |
+| Corpus branch the runtime pins | `master`, the default branch. A ruleset protects it: changes only through a pull request with the 10 required checks green, no direct push, no force push, no delete |
+| Your branch | `al-runtime-rs-writer-<name>`, created from the current `origin/master`; merge `origin/master` into it before you hand it over |
 | Local BC container | `https://github.com/aldevtools/MsDyn365Bc.On.Linux` (call it `$BCLINUX`) |
 | Tools for this guide | `tools/corpus-writer/` in al-runtime-rs |
 
-Never push to `master` or `al-runtime-rs-staging`, and never open a pull request to `master` (the publisher does that, see "How a bump lands on master"). Never edit or delete an existing test (add new ones). Never put secrets in files.
+Never push to `master`, and never merge. Changes reach `master` through your draft pull request ("Handing a branch over"). Never edit or delete an existing test (add new ones). Never put secrets in files.
 
 ### How a bump lands on master
 
-For the publisher and the orchestrator. Writers only hand over their branch.
+For the publisher and the orchestrator. Writers only hand over their pull request.
 
-1. Make the bump branch from `origin/al-runtime-rs-staging`: `al-runtime-rs-staging-pub<n>`. If `git merge-base --is-ancestor origin/master origin/al-runtime-rs-staging` fails (an outside pull request was merged into `master`), merge `origin/master` into the bump branch first. The pull request run tests the bump branch merged with `master`; the pinned commit must hold every file that run tested, and `tools/corpus_bump.sh` refuses the pin otherwise.
-2. Merge the green writer branches into the bump branch and push it.
-3. Open the pull request from the bump branch into `master`. Its CI run (event `pull_request`) is the matrix of the bump: legs 27.5, 28.5 and 29.0 of the Cloud, OnPrem and OnPrem DotNet jobs, plus the object-id gate. These ten checks are the required ones. Fix on the bump branch and push until the run is green; do not dispatch a second matrix run for the same commit. Never open the pull request from `al-runtime-rs-staging` itself: the repository deletes the head branch of a merged pull request.
-4. When the run is green, merge with a merge commit: `gh pr merge <N> --merge`. Never squash or rebase: both rewrite the commit, and the run's commit would then not be on `master`.
-5. Fast-forward staging to `master`, so writers and the CI batcher start from the new state: `git push origin origin/master:refs/heads/al-runtime-rs-staging` (check `git merge-base --is-ancestor origin/al-runtime-rs-staging origin/master` first).
-6. In al-runtime-rs, `tools/corpus_bump.sh <run id>` with the id of that pull request run. It checks that the run's commit is on `master` and that the merge commit has the same files as the run's commit.
-
-Outside contributors open pull requests to `master` as before. They merge with a merge commit too; step 1 then brings their commits into the next bump branch.
+1. The writer's pull request into `master` runs the matrix: legs 27.5, 28.5 and 29.0 of the Cloud, OnPrem and OnPrem DotNet jobs, plus the object-id gate. These ten checks are the required ones. Fix on the same branch until the run is green; do not dispatch a second matrix run for the same commit.
+2. The publisher or the orchestrator merges the green, reviewed pull request.
+3. In al-runtime-rs, `tools/corpus_bump.sh <run id>` moves the pin to the commit of a green CI run on `master`, or `tools/corpus_bump.sh --from-pr N[,N...]` to merged pull requests. Its header says what it checks.
 
 The corpus app is `tests/al-language` (Cloud target, BC 27 symbols, runtime 16.0). Two more apps exist: `tests/al-language-onprem` (Target OnPrem: for `Scope = OnPrem` objects such as `Database.SID`, `Report.SaveAsPdf`, `Environment Info Test Library`) and `tests/al-language-onprem-dotnet` (needs AL compiler 18 or newer).
 
@@ -45,56 +39,53 @@ Every object id in the corpus app must lie in `idRanges` of `tests/al-language/a
 | Writer | Ids |
 |---|---|
 | Publisher (existing objects) | 60000-60999, 67000-69999 |
-| Laptop writer | **70000-74999** (already in `idRanges` on `al-runtime-rs-staging`) |
+| Laptop writer | **70000-74999** (already in `idRanges` on `master`) |
 
 Use ids only from your own range. Object **names** must be unique per object type in the app and at most 30 characters: give them a short prefix of your own (for example `LT `) so they cannot clash with the publisher's (`PA `, `W1 ` to `W7 `, `PX `, ...). Both gates fail the build; the object-id gate also catches two branches that use the same id once they are merged.
 
 ## Local setup (once)
 
+**Local BC runs only a small standalone app** (owner, 2026-12-22): one BC version (28.5), on one container that stays up.
+Never publish or run the full corpus app there; the CI of the corpus pull request does that. On the shared machine the
+orchestrator's observe tool runs your app on that container, so skip these steps. On a machine of your own:
+
 You need Docker, Python 3, .NET (for the AL compiler) and about **12 GB of free RAM**: the BC container needs about 5-6 GB and the SQL container keeps its database in a 4 GB tmpfs. The first start downloads about 3 GB of artifacts and takes 5-10 minutes; later starts reuse the cache volumes. Linux is the supported host. On macOS use `docker-compose.macos.yml` and `MacOS.md` of bc-linux; on Windows use WSL2 with Docker Desktop and run everything inside WSL (not tried by the publisher).
 
-1. Clone bc-linux and the corpus; check out your branch:
+1. Clone bc-linux and the corpus; create your branch:
    ```bash
    git clone git@github.com:aldevtools/MsDyn365Bc.On.Linux.git ~/bc-linux
    git clone https://github.com/aldevtools/BusinessCentral.AL.Language.Tests ~/corpus
-   cd ~/corpus && git checkout -b al-runtime-rs-writer-<name> origin/al-runtime-rs-staging
+   cd ~/corpus && git checkout -b al-runtime-rs-writer-<name> origin/master
    ```
-2. Start **BC 29.0.54011.55816** (the build the CI legs pin; same platform as the oracle):
+2. Start **BC 28.5** once and keep it up:
    ```bash
    cd ~/bc-linux
-   BC_VERSION=29.0 BC_ARTIFACT_URL=https://bcartifacts-exdbf9fwegejdqak.b02.azurefd.net/sandbox/29.0.54011.55816/w1 docker compose up -d --wait
+   BC_VERSION=28.5 docker compose up -d --wait
    ```
-   The database is wiped when the containers are recreated (`docker compose down`, then `up`). That is how you get a **fresh install** (see pitfalls).
-3. Install the AL compiler and stage the symbols the corpus needs:
+3. Install the AL compiler and stage the symbols. Your standalone app (step 1 of the loop) compiles against BC 28.5, `compile-legs.sh` (see "Pitfalls") against BC 29:
    ```bash
    cd ~/bc-linux
-   eval "$(bash scripts/install-al-compiler.sh 29.0)"          # prints AL_BIN_DIR; put it on PATH
+   eval "$(bash scripts/install-al-compiler.sh 28.5)"          # prints AL_BIN_DIR; put it on PATH
    export PATH="$AL_BIN_DIR:$PATH"
-   ARTIFACTS=<the artifact dir inside the bc volume, or the folder download-artifacts.sh used>
-   python3 scripts/stage-symbols.py --app-json ~/corpus/tests/al-language/app.json --artifact-dir "$ARTIFACTS" --out-dir ~/corpus/tests/al-language/.alpackages
+   bash scripts/download-artifacts.sh sandbox 28.5 w1 ~/.cache/corpus-writer/bc28
+   python3 scripts/stage-symbols.py --app-json "$DRAFTS/<topic>/app.json" --artifact-dir ~/.cache/corpus-writer/bc28 --out-dir "$DRAFTS/<topic>/.alpackages"
+   bash scripts/download-artifacts.sh sandbox 29.0 w1 ~/.cache/corpus-writer/bc29
+   python3 scripts/stage-symbols.py --app-json ~/corpus/tests/al-language/app.json --artifact-dir ~/.cache/corpus-writer/bc29 --out-dir ~/corpus/tests/al-language/.alpackages
    ```
-   (`al-compile` from `StefanMaron/al-smart-compile` is an optional wrapper that does the symbol lookup for you; `run-corpus.sh` uses it when it is installed.)
-4. Publish the fixture app the corpus depends on (once per fresh database):
-   ```bash
-   cd ~/corpus/tests/al-language-internals-fixture && AL compile /project:. /packagecachepath:../al-language/.alpackages /out:fixture.app
-   cd ~/bc-linux && bash -c '. scripts/publish-app.sh; bc_publish_app ~/corpus/tests/al-language-internals-fixture/fixture.app'
-   ```
-5. Check the setup with a known test: `export CORPUS=~/corpus BCLINUX=~/bc-linux; SYMS=BC27PLUS,BC28PLUS,BC29PLUS tools/corpus-writer/run-corpus.sh 69100` (in al-runtime-rs). Expect "passed 1 failed 0".
 
-Timings on a laptop-class machine: compiling and publishing the corpus app takes 1 to 2 minutes per run, running one test codeunit a few seconds, a batch of 100 to 150 tests about 5 minutes with observe, verify and fixes.
-
-Environment variables used by the tools: `CORPUS` (corpus clone), `BCLINUX` (bc-linux clone), `WORK` (scratch folder, default `~/.cache/corpus-writer`), `DRAFTS` (folder with your draft AL files, default `$WORK/drafts`), `SYMS` (preprocessor symbols; always `BC27PLUS,BC28PLUS,BC29PLUS` on the BC 29 container so `#if BC29PLUS` code is compiled the way CI compiles it for 29).
+Variables used below: `CORPUS` (corpus clone), `BCLINUX` (bc-linux clone), `DRAFTS` (folder with your standalone apps, for example `~/.cache/corpus-writer/drafts`).
 
 ## The loop: observe, then assert
 
 You write tests that only **observe**, run them once on the container, and a script turns what BC did into assertions. You never type an expected value by hand.
 
-1. **Draft** the AL in `$DRAFTS/<topic>/` (any sub folders). Every test ends with `Observer.Finish();` and records facts with the helper `"Probe Observer"` (codeunit 69160, in `corpus:"Probe Observer"`):
+1. **Draft** a small standalone extension in `$DRAFTS/<topic>/`: its own `app.json` (own id; `idRanges` cover your object ids and 69160-69163; `preprocessorSymbols` `BC27PLUS`, `BC28PLUS`), Microsoft dependencies only, no corpus fixtures. Add the observing form of the helper: run `python3 tools/corpus-writer/obsmode.py on`, copy `$CORPUS/tests/al-language/_fixtures/ProbeObserver.Codeunit.al` into the app, then run `obsmode.py off`. Every test ends with `Observer.Finish();` and records facts in the global variable `Observer` of the helper `"Probe Observer"` (codeunit 69160, in `corpus:"Probe Observer"`):
    ```al
+   var
+       Observer: Codeunit "Probe Observer"; // global: a `_More` test reads the rest of a cut observation from it
+
    [Test]
    procedure Label_Split_OneSeparator()
-   var
-       Observer: Codeunit "Probe Observer";
    begin
        Observer.Observe('parts', Format(MyLabel.Split(',').Count()));   // a fact: name and value (Text)
        asserterror SomethingThatShouldFail();
@@ -103,15 +94,11 @@ You write tests that only **observe**, run them once on the container, and a scr
    end;
    ```
    Good examples to copy the style from: `corpus:"PX Enum Probe"`, `corpus:"PR Decimal Integer Probe"`, `corpus:"PU TestField Probe"`, `corpus:"PC Reads Probe"` (pages, logs), `corpus:"PR Query Probe"`.
-2. **Run the pipeline** (observes, converts to assertions, verifies):
-   ```bash
-   export CORPUS=~/corpus BCLINUX=~/bc-linux SYMS=BC27PLUS,BC28PLUS,BC29PLUS
-   python3 tools/corpus-writer/pipeline.py <topic> <fixes.py|-> "<test codeunit ids, a|b|c>"
-   ```
-   The test codeunit ids: `python3 tools/corpus-writer/testids.py $DRAFTS/<topic>`. `pipeline.py` copies the drafts into the corpus app, switches the helper to its observing variant, runs every test (they fail on purpose with `OBSERVE:` messages), rewrites each `Observer.Finish();` into `Observer.Expect(...)` lines plus `Observer.Verify();`, switches the helper back, and runs the result. It prints `0 failing` when everything is green and `FAIL ...` lines otherwise. Long observations continue in generated `_More` tests; the script handles it.
-3. **Fix what failed** in `fixes.py` (a Python file the pipeline runs after copying; helpers in `tools/corpus-writer/fixes-lib.py`: `drop_test`, `sub`, `noerr`). Typical causes: a statement you thought would raise does not (turn `asserterror X; ObserveError` into `X; Observe('..','no error')`), a test that fails by itself (drop it), a value that varies per run (drop the observation or hide it, see rules). Repeat step 2.
-4. **Check the file headers**: each new file starts with a comment block in the style of the existing files (BC Documentation link, Scope, Fixtures used, "Probe: written against ...", the facts in plain words, BC versions).
-5. **Run the repo gates** and commit:
+2. **Observe** (1 to 2 minutes per run): run the app on the BC 28.5 container, on the shared machine with the orchestrator's observe tool; on your own machine compile it, publish it with `bc_publish_app` and run bc-linux `scripts/run-tests.sh --app <app> --codeunit-range <ids> --junit-output observe.xml`. Every test fails on purpose with an `OBSERVE:` message. Raise the version in `app.json` before every publish: the container silently ignores a lower or equal version.
+3. **Assert**: `python3 tools/corpus-writer/needmore.py observe.xml` lists cut messages (add the missing `_More` tests with `addmore.py`). Copy the app folder first: `convert.py` rewrites the files in place, and only the copy can observe again. `python3 tools/corpus-writer/convert.py observe.xml - <your .al files>` rewrites each `Observer.Finish();` into `Observer.Expect(...)` lines plus `Observer.Verify();`. Put the published helper file back into the app and run again until every test passes. Then run `python3 tools/corpus-writer/dropempty.py <your .al files>`: it removes a test that has an `Ignore` line and no `Expect` line. Typical causes of a failure: a statement you thought would raise does not (turn `asserterror X; ObserveError` into `X; Observe('..','no error')`), a test that fails by itself (drop it), a value that varies per run (drop the observation or hide it, see rules). After you change a statement, change it in the copy, observe and convert again.
+4. **Translate** the tests into the corpus app (corpus ids, fixtures, file placement). The CI of the corpus pull request proves them on BC 27, 28 and 29. If a test behaves differently there, do not just edit it until it is green: find what in the corpus differs (version, subscribers, fixtures, data) and report it.
+5. **Check the file headers**: each new file starts with a comment block in the style of the existing files (BC Documentation link, Scope, Fixtures used, "Probe: written against ...", the facts in plain words, BC versions).
+6. **Run the repo gates** and commit:
    ```bash
    cd ~/corpus
    python3 .github/scripts/check-object-ids.py && python3 .github/scripts/check-singleinstance-fixture-owners.py && python3 .github/scripts/check-install-triggers.py .
@@ -142,24 +129,21 @@ Each of these broke a published batch.
 
 ## Pitfalls
 
-- **Upgrade versus fresh install.** `run-corpus.sh` bumps the app version on every run, so after the first run the container does an *upgrade*: install triggers do **not** run. A broken install trigger only shows on a fresh database. The gate rejects install codeunits, so you should not have any; if you ever add one on purpose, test it with `docker compose down && docker compose up -d --wait` (wipes the database; republish the fixture) and then one run.
-- **A lower or equal app version is silently ignored** by the container. The script keeps the counter in `$WORK/ver.n`; if the container was recreated, delete it.
-- **Compile as every CI leg does before each push.** CI compiles every leg with one compiler (`al_tool_version` of the `test` job in the corpus `ci.yml`, the newest one) and gives each leg its own preprocessor symbols and app runtime (BC 27: 16.1, BC 28: 17.1, BC 29: app.json's). Code that compiles under runtime 18.0 can fail under 16.1 or 17.1 (example: an Integer FlowField over a BigInteger field gives AL0427 on 27 and 28 only). That turns every 27 and 28 leg red at compile time with no test run. `CORPUS=~/corpus BCLINUX=~/bc-linux tools/corpus-writer/compile-legs.sh` reads the pin and the `app_dirs` of the `test` job from `ci.yml`, installs that compiler, then per leg (27, 28, 29) sets the leg's symbols (from `al-test-cli --print-symbols` for the leg's `bc_version` in `oracle/oracle.toml`, so build release first; ADR-078) and runtime, compiles the `app_dirs` fixture apps (with the leg's symbols too) into a scratch package cache, compiles the Cloud app and fails on any error, on a missing compiler or on a missing package. A missing `ci.yml`, pin or `app_dirs` block is exit 2 before any leg runs. Microsoft packages that `.alpackages` lacks (System Application Test Library, Permissions Mock) come from folders listed in `EXTRA_PACKAGES` (colon-separated; a folder without `*.app` is an error). Run it after the BC 29 loop and before every push to your branch.
+- **Compile before each push.** A compile error costs a full CI run. CI compiles every leg with one compiler (`al_tool_version` of the `test` job in the corpus `ci.yml`, the newest one) and gives each leg its own preprocessor symbols and app runtime (BC 27: 16.1, BC 28: 17.1, BC 29: app.json's). By default the script compiles the BC 29 leg only. Add `--all-legs` when the code can differ by leg: code that compiles under runtime 18.0 can fail under 16.1 or 17.1 (example: an Integer FlowField over a BigInteger field gives AL0427 on 27 and 28 only). `CORPUS=~/corpus BCLINUX=~/bc-linux tools/corpus-writer/compile-legs.sh` reads the pin and the `app_dirs` of the `test` job from `ci.yml`, installs that compiler, then per compiled leg sets the leg's symbols (from `al-test-cli --print-symbols` for the leg's `bc_version` in `oracle/oracle.toml`, so build release first; ADR-078) and runtime, compiles the `app_dirs` fixture apps (with the leg's symbols too) into a scratch package cache, compiles the Cloud app and fails on any error, on a missing compiler or on a missing package. A missing `ci.yml`, pin or `app_dirs` block is exit 2 before any leg runs. Microsoft packages that `.alpackages` lacks (System Application Test Library, Permissions Mock) come from folders listed in `EXTRA_PACKAGES` (colon-separated; a folder without `*.app` is an error).
 - **Absolute dates from `Today` depend on the run date.** A test that prints or compares a date derived from `Today`, `WorkDate` or `CurrentDateTime` against a literal (for example `Expect(..., '10/15/26')`) passes only on the day it was written. Derive the expected value from `Today` or `WorkDate` instead. The al-runtime-rs harness starts each oracle codeunit's clock at its suite `timestamp` as a safety net, but real BC does not.
 - Do not run two compile/publish runs at the same time against one container.
 - If the container is out of memory the whole machine suffers: close other heavy programs. `docker stats` shows the use.
-- After each run the script restores `app.json` and generated layout files; do not commit `tests/al-language/app.json` changes of version or `preprocessorSymbols`.
 - Test pages open slowly the first time after a restart (a first failure such as "page definition has changed" disappears on the second run).
 
 ## Handing a branch over
 
-When everything is green locally on BC 29 and the gates pass:
+When your standalone app passes, the tests are translated and the gates pass:
 
-1. `git fetch && git merge origin/al-runtime-rs-staging` into your branch; re-run the gates and your new tests once.
-2. Push your branch.
-3. Tell the publisher (SendMessage or the coordinator): branch, last commit, number of tests, rows or topic pinned, and anything you dropped and why.
+1. `git fetch && git merge origin/master` into your branch; re-run the gates once.
+2. Push your branch and open a draft pull request into `master`. Its CI is the run.
+3. Tell the publisher (SendMessage or the coordinator): pull request, last commit, number of tests, rows or topic pinned, and anything you dropped and why.
 
-The publisher merges your branch into staging, runs the matrix (the bump pull request to `master`, see above) and answers with failures. A 27 or 28 difference found there is fixed with a version guard, not by dropping the probe, unless it is a runner artefact (rule 2).
+The publisher merges the pull request and answers with failures. A version difference found there is fixed with a version guard, not by dropping the probe, unless it is a runner artefact (rule 2).
 
 ## CI
 
@@ -218,7 +202,7 @@ Before you write a test for a member, in this order:
 3. Write your tests. Before you hand the branch over run the duplicate finder:
 
 ```bash
-python3 tools/corpus-writer/dupfinder.py --corpus ~/corpus --new-git origin/al-runtime-rs-staging --show
+python3 tools/corpus-writer/dupfinder.py --corpus ~/corpus --new-git origin/master --show
 ```
 
 It lists the new tests whose facts (member plus literal inputs) already exist in other files, with the place they exist. Remove or reduce a test that only repeats an existing fact. A listed test that also checks other inputs or another context stays; say so in the handover message. The publisher runs the same command on your branch before merging.
