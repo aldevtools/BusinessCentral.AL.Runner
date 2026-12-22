@@ -148,6 +148,50 @@ codeunit 50420 "Logo Probe"
         Row(Holder.Pic.MediaId(), W, H, Mime);
     end;
 
+    procedure IconExport(AppId: Guid)
+    var
+        Holder: Record "Logo Holder";
+        Buffer: Record "Logo Buffer" temporary;
+        OutS: OutStream;
+    begin
+        Import(AppId, Holder, 1);
+        Buffer.Data.CreateOutStream(OutS);
+        if not Holder.Pic.ExportStream(OutS) then
+            Error('not exported');
+    end;
+
+    // The 1-based positions where the imported media's content differs from the logo file.
+    procedure ImportedBytes(AppId: Guid; Kind: Integer; Expected: Text)
+    var
+        Holder: Record "Logo Holder";
+        Media: Record Media;
+        Stored: Record "Tenant Media";
+        SourceIn: InStream;
+        StoredIn: InStream;
+        X: Byte;
+        Y: Byte;
+        I: Integer;
+        Positions: Text;
+    begin
+        Import(AppId, Holder, Kind);
+        Logo(AppId, Media);
+        Media.CalcFields(Content);
+        Media.Content.CreateInStream(SourceIn);
+        Stored.SetRange(ID, Holder.Pic.MediaId());
+        Stored.FindFirst();
+        Stored.CalcFields(Content);
+        Stored.Content.CreateInStream(StoredIn);
+        while not (SourceIn.EOS() or StoredIn.EOS()) do begin
+            SourceIn.Read(X);
+            StoredIn.Read(Y);
+            I += 1;
+            if X <> Y then
+                Positions += Format(I) + ';';
+        end;
+        if Positions <> Expected then
+            Error('differs at %1', Positions);
+    end;
+
     procedure ImportMime(AppId: Guid)
     var
         Holder: Record "Logo Holder";

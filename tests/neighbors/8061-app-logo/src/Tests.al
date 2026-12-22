@@ -208,4 +208,58 @@ codeunit 50421 "Logo Neighbor Tests"
     begin
         Probe.ImportSet('8061a000-0000-4000-9000-000000000001');
     end;
+
+    [Test]
+    procedure IconExport_jpeg()
+    begin
+        Probe.IconExport('8061a000-0000-4000-9000-000000000001');
+    end;
+
+    [Test]
+    procedure IconExport_prog()
+    begin
+        Probe.IconExport('8061a000-0000-4000-9000-000000000003');
+    end;
+
+    [Test]
+    procedure IconExport_gif()
+    begin
+        Probe.IconExport('8061a000-0000-4000-9000-000000000007');
+    end;
+
+    [Test]
+    procedure IconExport_bmp()
+    begin
+        Probe.IconExport('8061a000-0000-4000-9000-000000000008');
+    end;
+
+    [Test]
+    procedure IconExport_png()
+    begin
+        Probe.IconExport('8061a000-0000-4000-9000-000000000005');
+    end;
+
+    [Test]
+    procedure IconBytes_jpeg()
+    begin
+        Probe.ImportedBytes('8061a000-0000-4000-9000-000000000001', 1, '14;16;18;');
+    end;
+
+    [Test]
+    procedure TextBytes_jpeg()
+    begin
+        Probe.ImportedBytes('8061a000-0000-4000-9000-000000000001', 0, '14;16;18;');
+    end;
+
+    [Test]
+    procedure IconBytes_exif()
+    begin
+        Probe.ImportedBytes('8061a000-0000-4000-9000-000000000002', 1, '');
+    end;
+
+    [Test]
+    procedure IconBytes_gif()
+    begin
+        Probe.ImportedBytes('8061a000-0000-4000-9000-000000000007', 1, '');
+    end;
 }
