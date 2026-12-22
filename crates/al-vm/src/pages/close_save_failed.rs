@@ -109,6 +109,12 @@ const SOURCES: &[(&str, Source, &[Row])] = &[
     ("DB:RecordExists", Source::Plain, &[Row::Changed, Row::New]),
 ];
 
+/// The kind of the failing save's error code, if it was measured on this row.
+fn measured_source(code: &str, row: Row) -> Option<Source> {
+    let (_, source, _) = SOURCES.iter().find(|(c, _, rows)| *c == code && rows.contains(&row))?;
+    Some(*source)
+}
+
 impl Session {
     /// The client's save of the row at a close (`close_with`): an AL Error of the save is noted for `page_close` and
     /// `close_modal_left_open`. A page that saves nothing at Close keeps the stored row.
@@ -165,8 +171,7 @@ impl Session {
         let mut retries = false;
         if !pinned {
             let (_, row) = self.measured_state(st)?;
-            let (_, source, _) = SOURCES.iter().find(|(c, _, rows)| *c == code && rows.contains(&row))?;
-            retries = *source == Source::TestField;
+            retries = measured_source(&code, row)? == Source::TestField;
             assume(Assumption::CloseSaveErrorPageTypes);
         }
         st.borrow_mut().close.save_failed_at_close(!pinned);
@@ -224,14 +229,14 @@ impl Session {
             return Ok(());
         };
         let empty = e.code == "Dialog" && e.message.is_empty();
-        let Some((_, source, _)) = SOURCES.iter().find(|(c, _, rows)| *c == e.code && rows.contains(&row)) else {
+        let Some(source) = measured_source(&e.code, row) else {
             return Ok(());
         };
         if empty && !(page_type == "card" && row == Row::Changed) {
             return Ok(());
         }
         assume(Assumption::CloseSaveErrorPageTypes);
-        let retries = empty || *source == Source::TestField;
+        let retries = empty || source == Source::TestField;
         if retries
             && let Err(again) = self.save_row(st)
             && !matches!(again, Signal::Error(_))
@@ -303,8 +308,7 @@ impl Session {
         }
         // A DelayedInsert page's failing insert behaves otherwise (the BD_ cells are not served), and a blank key is not a
         // cell.
-        let object = st.borrow().object as usize;
-        (!self.delayed_insert_true(object) && self.key_is_set(st)).then_some((opened, Row::New))
+        (!self.page_property_true(st, "DelayedInsert") && self.key_is_set(st)).then_some((opened, Row::New))
     }
 
     /// Some field of the new row's primary key holds a value.
@@ -326,13 +330,6 @@ impl Session {
             && s.host.is_none()
             && self.ui_state.page_handler_depth == 0
             && s.parts.iter().all(|(_, p)| !p.borrow().dirty)
-    }
-
-    fn delayed_insert_true(&self, object: usize) -> bool {
-        self.engine.program.objects[object]
-            .properties
-            .iter()
-            .any(|(k, v)| k.eq_ignore_ascii_case("DelayedInsert") && v.trim().eq_ignore_ascii_case("true"))
     }
 
     /// The close action of a page that saves nothing of its changed row at Close, clean or failing: a ConfirmationDialog
@@ -361,8 +358,12 @@ impl Session {
         let top = pending && self.top_level(st);
         let action = match (self.engine.object_facts[object].page_type_lower(), route) {
             ("confirmationdialog", Route::TestClose) if top && (by_edit || by_view) => "Cancel",
-            ("api", Route::TestClose | Route::Builtin) if top && by_edit && self.delayed_insert_true(object) => "OK",
-            ("api", Route::Builtin) if run_modal && self.delayed_insert_true(object) => "OK",
+            ("api", Route::TestClose | Route::Builtin)
+                if top && by_edit && self.page_property_true(st, "DelayedInsert") =>
+            {
+                "OK"
+            }
+            ("api", Route::Builtin) if run_modal && self.page_property_true(st, "DelayedInsert") => "OK",
             _ => return None,
         };
         assume(Assumption::CloseSaveErrorPageTypes);
@@ -396,7 +397,7 @@ impl Session {
             s.opened_by_test
                 && s.opened_in() == PageMode::Edit
                 && self.engine.object_facts[object].page_type_lower() == "api"
-                && self.delayed_insert_true(object)
+                && self.page_property_true(st, "DelayedInsert")
         } && self.top_level(st);
         denied.then(|| {
             // The failure of this New() is this rule's (`saves_nothing_at_close`), not an error of main's own checks.
