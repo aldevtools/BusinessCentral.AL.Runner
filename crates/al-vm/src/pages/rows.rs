@@ -1,6 +1,7 @@
 //! The row window, navigation, `GoToKey`, `Find`, modal answers. Entry points: `populate_window`,
 //! `page_move`, `page_go_to_key`.
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
 
@@ -1946,7 +1947,7 @@ impl Session {
                 // brought none), OnAfterGetCurrRecord the row the cursor left (corpus PR 2470).
                 assume(Assumption::ListMovesGrowOneBlock);
                 if let (0, Some(left)) = (new_rows, &left) {
-                    self.set_xrec_fields(st, left.clone());
+                    st.borrow_mut().agr_xrec = Some(left.clone());
                 }
                 return self.read_client_row_from(st, idx, false, left);
             }

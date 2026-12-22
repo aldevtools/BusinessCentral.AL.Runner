@@ -127,6 +127,8 @@ impl Session {
             let mut s = st.borrow_mut();
             s.draft = false;
             s.cursor = Cursor::Row;
+            // The reads after the blank line start over: OnAfterGetRecord sees a blank row as xRec.
+            s.agr_xrec = None;
         }
         self.set_xrec(st);
         let target = st.borrow().window.len() - 1;

@@ -121,7 +121,10 @@ impl Session {
             if how == PageMethod::Next {
                 on_row(self, &rec)?;
                 self.populate_current(st)?;
-                self.current_record_trigger(st, gone.or(before))?;
+                if gone.is_some() {
+                    st.borrow_mut().agcr_xrec = gone;
+                }
+                self.current_record_trigger(st, before)?;
                 return Ok(Some(true));
             }
             let now = kept.len();
@@ -139,7 +142,8 @@ impl Session {
                 return unsupported("a move onto a deleted row that ends on the row the cursor stands on (not pinned)");
             }
             if let Some(gone) = gone {
-                self.read_client_row_from(st, next_target, false, Some(gone))?;
+                st.borrow_mut().agcr_xrec = Some(gone);
+                self.read_client_row(st, next_target)?;
                 return Ok(Some(true));
             }
             self.read_client_row(st, next_target)?;
