@@ -993,21 +993,9 @@ impl Session {
             // Doc (Record.SetRecFilter): filters the primary key fields to the current values; the
             // filters on other fields stay (corpus:"Probe Record View Copy Mark"/SetRecFilter_KeepsFiltersOnOtherFields_AndFiltersOnThePrimaryKey,
             // SetRecFilter_KeepsFiltersOnOtherFields_AndFiltersOnThePrimaryKey).
-            // With another current key it also filters that key's fields, after the primary key's
-            // (corpus:"W4 RecRef Sort Tests"/RecordRef_SetRecFilter_AndRecordSetRecFilter: current key Txt gives
-            // `Id: 3, Txt: b`, on a Record and on a RecordRef, BC 27.5 and 29.0).
             RecordOp::SetRecFilter => {
                 let group = rec.borrow().filter_group;
-                let mut pk: Vec<usize> = t.keys[0].clone();
-                let current = rec.borrow().key;
-                if let Some(k) = t.keys.get(current) {
-                    for &p in k {
-                        if !pk.contains(&p) {
-                            pk.push(p);
-                        }
-                    }
-                }
-                let pk = &pk;
+                let pk = &rec_filter_fields(t, rec.borrow().key);
                 let mut r = rec.borrow_mut();
                 r.filters.retain(|f| !(pk.contains(&f.field) && f.group == group));
                 for &p in pk {
@@ -2930,4 +2918,17 @@ fn not_an_option(v: &str, captions: &[String]) -> Result<Value, Signal> {
         ),
         "InvalidOptionString",
     )
+}
+
+/// The fields `SetRecFilter` filters on a record whose current key is `key`: the primary key's, then those of another current
+/// key (corpus:"W4 RecRef Sort Tests"/RecordRef_SetRecFilter_AndRecordSetRecFilter: current key Txt gives `Id: 3, Txt: b`, on a
+/// Record and on a RecordRef, BC 27.5 and 29.0).
+pub(crate) fn rec_filter_fields(t: &TableDef, key: usize) -> Vec<usize> {
+    let mut fields = t.keys[0].clone();
+    for &p in t.keys.get(key).into_iter().flatten() {
+        if !fields.contains(&p) {
+            fields.push(p);
+        }
+    }
+    fields
 }

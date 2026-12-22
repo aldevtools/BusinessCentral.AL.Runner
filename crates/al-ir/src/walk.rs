@@ -311,6 +311,7 @@ fn walk_routine<V: RefVisitor>(r: &mut Routine, v: &mut V) {
         container: _,
         expr_tys: _,
         reads_var_max_len: _,
+        has_with: _,
         local: _,
         internal: _,
     } = r;
@@ -839,6 +840,7 @@ fn walk_page<V: RefVisitor>(p: &mut Page, v: &mut V) {
         action_areas: _,
         big_integer_expressions: _,
         restricted_refusals: _,
+        dropped_parts: _,
     } = p;
     // The page each part shows, before the walk renumbers it (a `Provider` link reads the row of
     // another part).

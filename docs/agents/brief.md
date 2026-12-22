@@ -23,6 +23,7 @@ finding goes into `docs/agents/recurring-findings.md` (and its examples file), n
    Microsoft's apps of the pinned builds (`~/.cache/al-runtime/artifacts`, shared by every worktree). Corpus runs and
    the Rust tests that read a Microsoft file take them only from there; a test never downloads and fails with this
    command when a file is missing. Run it again after `bc_build` in `oracle/oracle.toml` moves.
+   `--fetch-deps` downloads only and runs no test, so this fill may name `--all-versions`.
 
 ## Rules
 1. **Cite, assume, or refuse**: `CLAUDE.md` hard rules 3 and 4. List a refused path under "needs probe".
