@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """coverage_select.py: from a git diff, the tests most likely to fail, by the coverage map of tools/coverage_map.py.
 
-  coverage_select.py [--base REV] [--head REV] [--budget-rust 60] [--budget-corpus 30] [--map FILE] [--run] [--json]
+  coverage_select.py [--base REV] [--head REV] [--budget-rust 60] [--map FILE] [--usable | --run]
 
 The map (~/.cache/al-runtime/coverage-map/map.sqlite, not committed) says which Rust functions each test executed.
-The selection is a local pre-check. The full run stays with PR CI.
+The selection is a local pre-check. The full run stays with PR CI. It selects Rust tests only, no corpus codeunits.
 
 Rules, in this order:
   1. A changed line inside a function selects that function, at both ends of the diff (old lines in BASE, new in HEAD).
@@ -12,8 +12,8 @@ Rules, in this order:
   2. A changed line outside every function (const, static, type, field, use, macro_rules) selects every function of
      that file, at a lower weight (FILE_WEIGHT): the map does not know who reads a const or expands a macro.
   3. A changed function the map does not hold (new, renamed, or never executed) falls back to rule 2 for its file.
-  4. A build file (Cargo.toml, Cargo.lock, build.rs, rust-toolchain*, .cargo/) cannot be selected for: `full` names
-     the crates whose whole test run is needed (`*` = the workspace).
+  4. A build file (Cargo.toml, Cargo.lock, build.rs, rust-toolchain*, .cargo/) cannot be selected for: exit code 3,
+     the caller runs the full tests. The same without a map.
   5. A test is ranked by the sum of the inverse frequency of the changed functions it executes: a function that most
      tests execute adds almost nothing. The sum is divided by the square root of the test's seconds (a long test
      executes much and would win every time). The best tests are taken until the time budget is used.
@@ -30,6 +30,7 @@ import re
 import sqlite3
 import subprocess
 import sys
+import time
 import zlib
 
 MAP = os.path.expanduser("~/.cache/al-runtime/coverage-map/map.sqlite")
@@ -46,6 +47,8 @@ ALWAYS = [
     ("al-test-cli", "fn_length_ratchet", ""),
     ("al-test-cli", "os_access_ratchet", ""),
     ("al-version", "no_version_literals", ""),
+    # A table check: the declared .NET result types against the registry. It reads tables, no changed function.
+    ("al-vm", "dotnet", "the_declared_result_types_match_the_registry"),
     # Tests of memory use and of the build's identity: any change can move them, no function names them.
     ("alrunner-cli", "cli", "memory::"),
     ("al-testrun", "lib", "compile_cache::build_identity_tests::"),
@@ -245,10 +248,9 @@ class Map:
             yield fid, file, name, ids
 
 
-def select(mp, ch, budget, kind="rust", jobs=None):
-    """(chosen [(score, test id)], always [test id], scores {test id: score}). `kind` is "rust" or "corpus"."""
-    jobs = jobs or float(mp.meta.get("jobs_" + kind, 8))
-    is_kind = (lambda t: t[0] == "corpus") if kind == "corpus" else (lambda t: t[0] != "corpus")
+def select(mp, ch, budget, jobs=None):
+    """(chosen [(score, test id)], always [test id], scores {test id: score})."""
+    jobs = jobs or float(mp.meta.get("jobs_rust", 8))
     score, seen = {}, set()
 
     def add(where, args, weight):
@@ -280,7 +282,7 @@ def select(mp, ch, budget, kind="rust", jobs=None):
         if any(pkg == p and target == t and name.startswith(pre) for p, t, pre in list(ch["tests"]) + ALWAYS):
             always.append(i)
     always_set = set(always)
-    ranked = sorted(((s, t) for t, s in score.items() if is_kind(mp.tests[t]) and t not in always_set), key=lambda x: -x[0] / math.sqrt(max(mp.tests[x[1]][3], 0.05)))
+    ranked = sorted(((s, t) for t, s in score.items() if t not in always_set), key=lambda x: -x[0] / math.sqrt(max(mp.tests[x[1]][3], 0.05)))
     chosen, used = [], 0.0
     for s, t in ranked:
         cost = mp.tests[t][3] / jobs
@@ -292,37 +294,90 @@ def select(mp, ch, budget, kind="rust", jobs=None):
         used += cost
         if used >= budget:
             break
-    return chosen, [t for t in always if is_kind(mp.tests[t])], score
+    return chosen, always, score
 
 
-def commands(mp, ids, ch, root="."):
-    """The command lines that run the tests `ids`, the changed test files and the always-run rules."""
-    groups = {}
+def wanted(mp, ids, ch):
+    """{(package, target): (test names, name prefixes)} of the tests to run: the chosen ones, the changed test files and
+    the always-run rules."""
+    out = {}
+    for pkg, target, prefix in list(ch["tests"]) + ALWAYS:
+        out.setdefault((pkg, target), (set(), set()))[1].add(prefix)
     for t in ids:
         pkg, target, name, _s = mp.tests[t]
-        groups.setdefault((pkg, target), set()).add(name)
-    cmds, corpus = [], sorted(groups.pop(("corpus", "29"), ()))
-    prefixes = {}
-    for pkg, target, pre in list(ch["tests"]) + ALWAYS:
-        prefixes.setdefault((pkg, target), set()).add(pre)
-    for key in sorted(set(groups) | set(prefixes)):
-        pkg, target = key
-        tgt = ["--lib"] if target == "lib" else ["--bin", target[4:]] if target.startswith("bin:") else ["--test", target]
-        pres = sorted(prefixes.get(key, ()))
-        names = sorted(n for n in groups.get(key, ()) if not any(n.startswith(p) for p in pres))
-        if "" in pres:
-            cmds.append(["cargo", "test", "-p", pkg, *tgt])
+        out.setdefault((pkg, target), (set(), set()))[0].add(name)
+    return out
+
+
+def build_command(want):
+    """One build of every test binary of `want`, so that there is one wait for a slot and one feature resolution."""
+    cmd = ["cargo", "test", "--no-run", "--message-format=json-render-diagnostics"]
+    for pkg in sorted({p for p, _t in want}):
+        cmd += ["-p", pkg]
+    targets = {t for _p, t in want}
+    cmd += ["--lib"] if "lib" in targets else []
+    for t in sorted(targets - {"lib"}):
+        cmd += ["--bin", t[4:]] if t.startswith("bin:") else ["--test", t]
+    return cmd
+
+
+def executables(lines):
+    """[(package, target, path, is test binary)] from cargo's --message-format=json lines."""
+    out = {}
+    for ln in lines:
+        if not ln.startswith('{"reason":"compiler-artifact"'):
             continue
-        if names:
-            cmds.append(["cargo", "test", "-p", pkg, *tgt, "--", "--exact", *names])
-        if pres:
-            cmds.append(["cargo", "test", "-p", pkg, *tgt, "--", *pres])
-    if corpus:
-        cmd = ["./target/release/al-test-cli", "--root", root, "--bc-version", "29"]
-        for c in corpus:
-            cmd += ["--codeunit", c]
-        cmds.append(cmd)
-    return cmds
+        m = json.loads(ln)
+        if not m.get("executable"):
+            continue
+        pkg = re.search(r"[/#]([A-Za-z0-9_-]+)[@#][0-9]", m["package_id"]) or re.search(r"/([^/#]+)#", m["package_id"])
+        kind, name, test = m["target"]["kind"][0], m["target"]["name"], m["profile"]["test"]
+        target = "lib" if kind == "lib" else f"bin:{name}" if kind == "bin" else name
+        out[m["executable"]] = (pkg.group(1), target, m["executable"], test)
+    return list(out.values())
+
+
+def picked(listed, names, prefixes):
+    """The tests of one binary to run: of the names it lists, those chosen or below a prefix."""
+    return [n for n in listed if n in names or any(n.startswith(p) for p in prefixes)]
+
+
+def run_selection(repo, want):
+    """Builds and runs the tests of `want`. Every binary runs also after a failure; 0 when all passed."""
+    t0 = time.time()
+    build = subprocess.run(build_command(want), cwd=repo, stdout=subprocess.PIPE, text=True, errors="replace")
+    if build.returncode != 0:
+        print("coverage_select: FAILED: the test build", flush=True)
+        return 1
+    built, total, failed, crates = time.time() - t0, 0, [], set()
+    for pkg, target, exe, is_test in sorted(executables(build.stdout.splitlines())):
+        if not is_test or (pkg, target) not in want:
+            continue
+        cwd = os.path.join(repo, "crates", pkg)
+        env = dict(os.environ, CARGO_MANIFEST_DIR=cwd)
+        listed = subprocess.run([exe, "--list", "--format", "terse"], cwd=cwd, env=env, capture_output=True, text=True).stdout
+        names = picked([ln[:-6] for ln in listed.splitlines() if ln.endswith(": test")], *want[(pkg, target)])
+        if not names:
+            continue
+        total += len(names)
+        crates.add(pkg)
+        print(f"coverage_select: {pkg} {target}: {len(names)} tests", flush=True)
+        if subprocess.run(["nice", "-n", "10", exe, "--exact", *names], cwd=cwd, env=env).returncode != 0:
+            failed.append(f"{pkg} {target}")
+    print(f"coverage_select: ran {total} tests of {len(crates)} crates ({' '.join(sorted(crates))}); "
+          f"build {built:.0f} s, run {time.time() - t0 - built:.0f} s; CI runs all")
+    if failed:
+        print("coverage_select: FAILED: " + ", ".join(failed))
+    return 1 if failed else 0
+
+
+def age(built):
+    """How old the map is, from its `built` stamp."""
+    try:
+        hours = (time.time() - time.mktime(time.strptime(built, "%Y-%m-%d %H:%M"))) / 3600
+    except (TypeError, ValueError):
+        return "age unknown"
+    return f"{hours:.0f} h old" if hours < 48 else f"{hours / 24:.0f} days old"
 
 
 def main():
@@ -330,37 +385,31 @@ def main():
     ap.add_argument("--base", default="origin/main")
     ap.add_argument("--head", default="HEAD")
     ap.add_argument("--budget-rust", type=float, default=60)
-    ap.add_argument("--budget-corpus", type=float, default=30)
     ap.add_argument("--map", default=MAP)
-    ap.add_argument("--run", action="store_true", help="run the commands; exit 1 when one fails")
-    ap.add_argument("--json", action="store_true")
+    ap.add_argument("--usable", action="store_true", help="only exit 0 when a selection can replace the full run, else 3")
+    ap.add_argument("--run", action="store_true", help="build and run the selection; exit 1 when a test fails")
     a = ap.parse_args()
     repo = git(".", "rev-parse", "--show-toplevel").strip() or "."
     if not os.path.exists(a.map):
-        print(f"coverage_select: no map at {a.map}: run the full crate tests (tools/coverage_map.py builds the map)")
+        print(f"coverage_select: no map at {a.map}: run the full tests (tools/coverage_map.py builds the map)")
         return 3
     base = git(repo, "merge-base", a.base, a.head).strip() or a.base
-    ch, mp = changed(repo, base, a.head), Map(a.map)
-    rust, always, _ = select(mp, ch, a.budget_rust, "rust")
-    corpus, _, _ = select(mp, ch, a.budget_corpus, "corpus")
-    cmds = commands(mp, [t for _s, t in rust + corpus] + always, ch)
-    secs = lambda ts: sum(mp.tests[t][3] for t in ts)
-    if a.json:
-        print(json.dumps({"map_commit": mp.meta.get("commit"), "full": sorted(ch["full"]), "unmapped": ch["other"], "commands": cmds}))
-    else:
-        print(f"coverage_select: map of {mp.meta.get('commit', '?')[:12]} ({mp.meta.get('built', '?')}); {len(ch['fns'])} changed functions, "
-              f"{len(ch['files'])} files changed outside a function")
-        print(f"  rust: {len(rust)} tests by coverage ({secs(t for _s, t in rust):.0f} test-seconds), {len(always)} always-run; "
-              f"corpus: {len(corpus)} codeunits ({secs(t for _s, t in corpus):.0f} s)")
-        if ch["full"]:
-            print(f"  build file changed: run the whole test run of: {' '.join(sorted(ch['full']))}")
-        for c in cmds:
-            print("  " + " ".join(c if len(c) < 14 else c[:12] + [f"... ({len(c) - 12} more)"]))
+    ch = changed(repo, base, a.head)
+    if ch["full"]:
+        print(f"coverage_select: a build file changed ({' '.join(sorted(ch['full']))}): run the full tests")
+        return 3
+    if a.usable:
+        return 0
+    mp = Map(a.map)
+    chosen, always, _ = select(mp, ch, a.budget_rust)
+    want = wanted(mp, [t for _s, t in chosen] + always, ch)
+    print(f"coverage_select: map of {mp.meta.get('commit', '?')[:12]}, {age(mp.meta.get('built'))}; budget {a.budget_rust:.0f} s; "
+          f"{len(ch['fns'])} changed functions, {len(ch['files'])} files changed outside a function")
+    print(f"coverage_select: {len(chosen)} tests by coverage ({sum(mp.tests[t][3] for _s, t in chosen):.0f} test-seconds), "
+          f"plus always-run and changed test files; crates {' '.join(sorted({p for p, _t in want}))}; CI runs all", flush=True)
     if a.run:
-        for c in cmds:
-            if subprocess.run(c, cwd=repo).returncode != 0:
-                print("coverage_select: FAILED: " + " ".join(c[:8]))
-                return 1
+        return run_selection(repo, want)
+    print("  " + " ".join(build_command(want)))
     return 0
 
 

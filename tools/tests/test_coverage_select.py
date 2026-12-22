@@ -90,6 +90,25 @@ class Selection(unittest.TestCase):
         self.assertEqual(sorted(self.map.count.items()), [(("al-test-cli", "suite"), 11), (("al-vm", "lib"), 1)])
 
 
+class Always(unittest.TestCase):
+    def test_a_table_check_that_executes_no_changed_code_is_always_run(self):
+        # It failed twice in the replay without executing a changed function.
+        self.assertIn(("al-vm", "dotnet", "the_declared_result_types_match_the_registry"), cs.ALWAYS)
+
+
+class Run(unittest.TestCase):
+    WANT = {("al-vm", "lib"): ({"a::one"}, set()), ("al-vm", "dotnet"): (set(), {"table"}),
+            ("alrunner-cli", "bin:al-runner"): ({"b"}, set())}
+
+    def test_one_build_names_every_package_and_target(self):
+        self.assertEqual(cs.build_command(self.WANT)[4:],
+                         ["-p", "al-vm", "-p", "alrunner-cli", "--lib", "--bin", "al-runner", "--test", "dotnet"])
+
+    def test_a_binary_runs_its_chosen_tests_and_its_prefixes_once(self):
+        self.assertEqual(cs.picked(["a::one", "a::two", "table_x"], {"a::one", "gone"}, {"table"}), ["a::one", "table_x"])
+        self.assertEqual(cs.picked(["a::one"], set(), {""}), ["a::one"])
+
+
 class Diff(unittest.TestCase):
     def test_changed_lines_map_to_functions_at_both_ends(self):
         with tempfile.TemporaryDirectory() as repo:
