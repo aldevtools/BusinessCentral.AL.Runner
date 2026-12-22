@@ -165,7 +165,8 @@ impl Session {
             .is_some_and(|id| MEASURED_1829_TABLES.contains(&id))
     }
 
-    /// The call of `kind` on table object `table` stands where a measured cell's statement stands: in a `[Test]` method or a
+    /// The call of `kind` on table object `table`, other than a single `Insert(true)` or `Delete(true)` statement (which
+    /// `Session::write_call_miss` admits in every frame), stands where a measured cell's statement stands: in a `[Test]` method or a
     /// procedure it called (`Session::no_trigger_frame`, corpus PRs 1794, 1802, 1812), or as a statement of
     /// - the `OnInsert` (for an insert) or `OnDelete` (for a delete) of another table that is no table extension, run by a
     ///   single `Insert(true)` or `Delete(true)` statement there ("XA XSM Parent", XRecMsTablesTests.al:1373, :1395;

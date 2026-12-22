@@ -253,7 +253,7 @@ pub fn member_call_shape(text: &str) -> bool {
 
 /// Text of a call control whose SourceExpression is pinned as written: a call ([`call_shape`] or [`member_call_shape`])
 /// with an empty argument list or one argument that is a field of `Rec`, with no white space. BC keeps the text as
-/// written, `Rec.` included (record/X3PageControlCalls.al:142-147: `Format(Rec.Kind)`, `Rec.DisplayCode()`,
+/// written, `Rec.` included (corpus:"LT X3 PCF Call Controls"/ApiPage_CallControlRows: `Format(Rec.Kind)`, `Rec.DisplayCode()`,
 /// `Names.NameOf(Rec."No.")`, `Names.Fixed()`). Other arguments, white space and a bare name are not pinned.
 pub fn call_source_pinned(text: &str) -> bool {
     let t = text.trim();
@@ -331,10 +331,10 @@ pub fn source_text_pinned(text: &str, var_field: bool) -> bool {
 ///   corpus:page:"PG PcfExpr Card", corpus:pageextension:"PG PcfExpr Card Ext");
 /// - a unary minus before one field of `Rec` (`-Rec.Qty`: corpus:page:"PG PcfExpr Card");
 /// - parentheses around a field of `Rec`, a `not` shape or a binary shape (`(Rec.Qty)`, `(not IsNullGuid(Rec.Link))`,
-///   `(Rec.Qty <> 0)`: :51, :55, :60);
-/// - operands joined by one operator, repeated or not, of `>`, `<>`, `=`, `and`, `or`, `+`, `*`, `div`, `mod` (:54-57, :61-66, :73,
-///   :90-91), each operand a field of `Rec` (plain or quoted), a number, a text literal, a pinned call, a variable of the owner or a
-///   parenthesized shape; and `Rec.<field> in [<number> .. <number>]` (:58).
+///   `(Rec.Qty <> 0)`: corpus:page:"PG PcfExpr Card");
+/// - operands joined by one operator, repeated or not, of `>`, `<>`, `=`, `and`, `or`, `+`, `*`, `div`, `mod` (corpus:page:"PG PcfExpr Card",
+///   corpus:pageextension:"PG PcfExpr Card Ext"), each operand a field of `Rec` (plain or quoted), a number, a text literal, a pinned call, a variable of the owner or a
+///   parenthesized shape; and `Rec.<field> in [<number> .. <number>]` (corpus:page:"PG PcfExpr Card").
 ///
 /// Any other text keeps the behavior it had before: a bare name, an array element (`Costs[I]`: Editable `True`,
 /// corpus:"LT SM PCF Source Forms"/SourceForms_Rows), a field or call of a record variable, a quoted name, a built-in name used as an
@@ -1392,7 +1392,7 @@ impl Tree {
             }
             // movefirst / movelast into a group, moveafter / movebefore next to a control, of one control of the layout, inside one
             // group and from one group into another (corpus:"Test Page Control Fld PageExt"/QZ_PageExtMoves_PageOpensAndControlsWork
-            // QZ_PageExtMoves_PageOpensAndControlsWork, corpus:"Test Page Control Fld PageExt"/QZ_PageExtMoves_PageControlFieldRows QZ_PageExtMoves_PageControlFieldRows, fixtures QzPageExtMoves.al).
+            // QZ_PageExtMoves_PageOpensAndControlsWork, corpus:"Test Page Control Fld PageExt"/QZ_PageExtMoves_PageControlFieldRows, fixtures corpus:table:"LT QZ Move Row", corpus:page:"LT QZ Move Card", corpus:pageextension:"LT QZ Move Ext").
             // Actions move the same way, one or several at once, into an action group or an area of `actions` too (al-runner
             // issue 6483): a test page names an action and never lists them, and no table reports their order, so the order a
             // move gives them is not observable (ADR-009); each one stays in the tree with what it holds. Several controls of
@@ -1752,7 +1752,7 @@ pub enum LinkRhs {
 const NOT_BLANK_TERMS: [&str; 2] = ["<> ''", "<>''"];
 
 /// `"Enum Name"::Member` or `Enum::"Member"`: the enum and member names, unquoted; `None` for any other text.
-fn qualified_enum_value(inner: &str) -> Option<(String, String)> {
+pub(crate) fn qualified_enum_value(inner: &str) -> Option<(String, String)> {
     let mut quote = false;
     let at = inner.char_indices().find_map(|(i, c)| match c {
         '"' => {
@@ -1852,38 +1852,46 @@ pub fn parse_run_page_link_kinds(text: &str) -> Result<Vec<(String, LinkRhs, boo
     parse_sub_page_link_kinds(text).map_err(|e| e.replace("SubPageLink", "RunPageLink"))
 }
 
+/// One `SubPageLink` or `RunPageLink` entry `Field = kind(inner)`: the field unquoted, the lower-case kind and the text
+/// between the parentheses as written.
+pub(crate) fn split_link_entry(item: &str) -> Result<(String, String, &str), String> {
+    let eq = {
+        // The first `=` outside quotes separates the part's field from the rhs.
+        let mut quote: Option<char> = None;
+        item.char_indices().find_map(|(i, c)| match (quote, c) {
+            (Some(q), c) if c == q => {
+                quote = None;
+                None
+            }
+            (Some(_), _) => None,
+            (None, '\'' | '"') => {
+                quote = Some(c);
+                None
+            }
+            (None, '=') => Some(i),
+            _ => None,
+        })
+    };
+    let Some(eq) = eq else {
+        return Err(format!("SubPageLink entry `{item}`"));
+    };
+    let rhs = item[eq + 1..].trim();
+    let open = rhs.find('(').ok_or_else(|| format!("SubPageLink entry `{item}`"))?;
+    if !rhs.ends_with(')') {
+        return Err(format!("SubPageLink entry `{item}`"));
+    }
+    Ok((
+        crate::scan::unquote_double(&item[..eq]),
+        rhs[..open].trim().to_ascii_lowercase(),
+        rhs[open + 1..rhs.len() - 1].trim(),
+    ))
+}
+
 /// `parse_sub_page_link` with, per entry, whether it is written `const(...)` (not `field(...)` or `filter(...)`).
 pub fn parse_sub_page_link_kinds(text: &str) -> Result<Vec<(String, LinkRhs, bool)>, String> {
     let mut out = Vec::new();
     for item in crate::scan::split_trimmed(text, ',') {
-        let eq = {
-            // The first `=` outside quotes separates the part's field from the rhs.
-            let mut quote: Option<char> = None;
-            item.char_indices().find_map(|(i, c)| match (quote, c) {
-                (Some(q), c) if c == q => {
-                    quote = None;
-                    None
-                }
-                (Some(_), _) => None,
-                (None, '\'' | '"') => {
-                    quote = Some(c);
-                    None
-                }
-                (None, '=') => Some(i),
-                _ => None,
-            })
-        };
-        let Some(eq) = eq else {
-            return Err(format!("SubPageLink entry `{item}`"));
-        };
-        let left = crate::scan::unquote_double(&item[..eq]);
-        let rhs = item[eq + 1..].trim();
-        let open = rhs.find('(').ok_or_else(|| format!("SubPageLink entry `{item}`"))?;
-        if !rhs.ends_with(')') {
-            return Err(format!("SubPageLink entry `{item}`"));
-        }
-        let kind = rhs[..open].trim().to_ascii_lowercase();
-        let inner = rhs[open + 1..rhs.len() - 1].trim();
+        let (left, kind, inner) = split_link_entry(&item)?;
         let parsed = match kind.as_str() {
             "field" => match inner.get(..7) {
                 Some(head) if head.eq_ignore_ascii_case("filter(") && inner.ends_with(')') => {
@@ -2159,8 +2167,8 @@ mod tests {
             .collect()
     }
 
-    // Corpus pages/extensions/TestPageExtensionControlTrapped_Page.al (`addafter("Rec Text")`),
-    // testpage/TestPageExtensionActionWithPart_Page.al (`addfirst(FactBoxes)`), testpage/TestPageExtensionActionInvoke_Page.al
+    // Corpus corpus:table:"PXR Row", corpus:page:"PXR List", corpus:pageextension:"PXR List Ext" (`addafter("Rec Text")`),
+    // corpus:page:"TPXP List", corpus:page:"TPXP FactBox", corpus:pageextension:"TPXP List Ext" (`addfirst(FactBoxes)`), corpus:page:"TPX List", corpus:pageextension:"TPX List Ext"
     // (`addlast(Processing)`): extension controls land where the section names them.
     #[test]
     fn extension_sections_place_controls_first_last_after_and_before() {
@@ -2210,7 +2218,7 @@ mod tests {
         }
     }
 
-    // corpus:"Test Page Control Fld PageExt"/QZ_PageExtMoves_PageControlFieldRows QZ_PageExtMoves_PageControlFieldRows: B, Id, C | E, D, A.
+    // corpus:"Test Page Control Fld PageExt"/QZ_PageExtMoves_PageControlFieldRows: B, Id, C | E, D, A.
     #[test]
     fn moves_of_an_extension_reorder_the_controls_inside_and_across_groups() {
         let base = "page 50100 P { layout { area(Content) { group(G) { field(Id; Rec.Id) { } field(A; Rec.A) { } field(B; Rec.B) { } } group(D2) { field(C; Rec.C) { } field(D; Rec.D) { } field(E; Rec.E) { } } } } }";
@@ -2363,7 +2371,7 @@ mod tests {
 
     // A page that declares no `actions` still has the area an extension adds to. Microsoft's own extensions of
     // Base App pages do it and compile in real BC; the corpus tests that open them pass there
-    // (corpus:"TP Modal Handler Precompiled"/RunModalOnErrorMessages_HandlerInvokesOk_ReturnsActionOk RunModalOnErrorMessages_HandlerInvokesOk_ReturnsActionOk
+    // (corpus:"TP Modal Handler Precompiled"/RunModalOnErrorMessages_HandlerInvokesOk_ReturnsActionOk
     // over "Error Messages" + `addfirst(Processing)`, RunModalOnNoSeries_HandlerInvokesOk_ReturnsActionOk over
     // "No. Series" + `addfirst(Prompting)`).
     #[test]
@@ -2492,7 +2500,7 @@ mod tests {
         assert_eq!(l.controls[0].kind, al_ir::ControlKind::CueGroup);
     }
 
-    // Corpus testpage/TestPagePromotedActionref_Page.al: an actionref is a control that names its target.
+    // Corpus corpus:page:"TPR List", corpus:pageextension:"TPR List Ext": an actionref is a control that names its target.
     #[test]
     fn an_actionref_is_a_control() {
         let base = "page 50100 P { actions { area(Processing) { action(Act) { } } area(Promoted) { actionref(Act_Promoted; Act) { } } } }";
@@ -2506,7 +2514,7 @@ mod tests {
     // A page field whose source is a lone quoted name with spaces or punctuation
     // (`field("Assign-to No."; "Assign-to No.")` in Base Application) keeps its quotes in the routine
     // that reads it; unquoted, `exit(Assign-to No.)` parses as a subtraction. The quotes of the
-    // control's name are not part of the name (testpage/TestPageActionRunPageView.al names controls
+    // control's name are not part of the name (corpus:"ARPV Tests", corpus:"ARPV Precompiled Tests" names controls
     // the same way).
     #[test]
     fn a_lone_quoted_field_source_keeps_its_quotes_in_the_routine() {

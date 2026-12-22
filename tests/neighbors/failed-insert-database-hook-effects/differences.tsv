@@ -6,3 +6,5 @@ REC Hook Effect Tests::Record_Modify_DuplicateModifyCallbackReadsTarget_Saves	AS
 REC Hook Effect Tests::Record_Modify_DuplicateModifyCallbackReadsSource_Saves	ASSUMED local-failed-insert-modify-database-hooks
 REC Hook Effect Tests::Record_Modify_DuplicateModifyCallbackReadsAnotherTable_Saves	ASSUMED local-failed-insert-modify-database-hooks
 REC Hook Effect Tests::Record_Modify_DuplicateModifyCallbackChangesRefFilter_Saves	ASSUMED local-failed-insert-modify-database-hooks
+REC Hook Effect Tests::Record_Modify_DuplicateInsertCallbackIntegerKeyGet_Saves	ASSUMED local-failed-insert-modify-database-hooks
+REC Hook Effect Tests::Record_Modify_DuplicateModifyCallbackIntegerKeyGet_Saves	ASSUMED local-failed-insert-modify-database-hooks

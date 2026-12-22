@@ -314,6 +314,78 @@ codeunit 59482 "REC Filtered Batch Copy Tests"
         SaveSlot(Source, '1', 101);
     end;
 
+    [Test]
+    procedure Record_FindSet_FirstKindOnly_ChecksCopy()
+    // CLAIM: Changing only Kind in this batch lies outside the measured cross-header copy.
+    begin
+        Initialize();
+        WriteSourceRows(true);
+        WriteBatch(3, 4, 'SOURCE', 300);
+        CopyBetween(1, 4, 'SOURCE', 3, 4, 'SOURCE');
+        AssertBatch(3, 4, 'SOURCE');
+    end;
+
+    [Test]
+    procedure Record_FindSet_FirstScopeOnly_ChecksCopy()
+    // CLAIM: Changing only Scope in this batch lies outside the measured cross-header copy.
+    begin
+        Initialize();
+        WriteSourceRows(true);
+        WriteBatch(1, 7, 'SOURCE', 300);
+        CopyBetween(1, 4, 'SOURCE', 1, 7, 'SOURCE');
+        AssertBatch(1, 7, 'SOURCE');
+    end;
+
+    [Test]
+    procedure Record_FindSet_FirstBucketOnly_ChecksCopy()
+    // CLAIM: Changing only Bucket in this batch lies outside the measured cross-header copy.
+    begin
+        Initialize();
+        WriteSourceRows(true);
+        WriteBatch(1, 4, 'SECOND', 300);
+        CopyBetween(1, 4, 'SOURCE', 1, 4, 'SECOND');
+        AssertBatch(1, 4, 'SECOND');
+    end;
+
+    [Test]
+    procedure Record_FindSet_SecondKindOnly_ChecksCopy()
+    // CLAIM: Changing only Kind in this batch lies outside the measured cross-header copy.
+    begin
+        Initialize();
+        WriteSourceRows(true);
+        WriteTargetRows(true);
+        CopyRows();
+        WriteBatch(3, 4, 'SOURCE', 300);
+        CopyBetween(1, 4, 'SOURCE', 3, 4, 'SOURCE');
+        AssertBatch(3, 4, 'SOURCE');
+    end;
+
+    [Test]
+    procedure Record_FindSet_SecondScopeOnly_ChecksCopy()
+    // CLAIM: Changing only Scope in this batch lies outside the measured cross-header copy.
+    begin
+        Initialize();
+        WriteSourceRows(true);
+        WriteTargetRows(true);
+        CopyRows();
+        WriteBatch(1, 7, 'SOURCE', 300);
+        CopyBetween(1, 4, 'SOURCE', 1, 7, 'SOURCE');
+        AssertBatch(1, 7, 'SOURCE');
+    end;
+
+    [Test]
+    procedure Record_FindSet_SecondBucketOnly_ChecksCopy()
+    // CLAIM: Changing only Bucket in this batch lies outside the measured cross-header copy.
+    begin
+        Initialize();
+        WriteSourceRows(true);
+        WriteTargetRows(true);
+        CopyRows();
+        WriteBatch(1, 4, 'SECOND', 300);
+        CopyBetween(1, 4, 'SOURCE', 1, 4, 'SECOND');
+        AssertBatch(1, 4, 'SECOND');
+    end;
+
     local procedure CheckCopiesRowsWrittenInThisTransaction()
     var
         Observer: Codeunit "REC Batch Copy Hook Observer";

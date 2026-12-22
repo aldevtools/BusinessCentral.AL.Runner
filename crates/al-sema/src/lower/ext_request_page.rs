@@ -9,7 +9,7 @@
 //! WD_ReportExt_RequestPageFieldsReachTheRun, al-runner issue 6302), as does one bound to a field of a data item or of its own
 //! record variable (corpus:"W3 RpExt Probe"/BindSeed, corpus:"W3 RpExt Probe"/BindControls, corpus:"W3 RpExt Probe"/Bind_ExtControlOnBaseVariable_SetAlone_ReachesTheRun, corpus:"W3 RpExt Probe"/BindExtOnlyHandler, corpus:"W3 RpExt Probe"/Bind_ExtControlThenBaseControl_SameVariable_ReachesTheRun, corpus:"W3 RpExt Probe"/BindExtThenBaseHandler, corpus:"W3 RpExt Probe"/Bind_BaseControlThenExtControl_SameVariable_ReachesTheRun, corpus:"W3 RpExt Probe"/BindBaseThenExtHandler, corpus:"W3 RpExt Probe"/Bind_ExtControlOnDataItemField_ReachesTheRun, corpus:"W3 RpExt Probe"/BindRowFieldHandler, corpus:"W3 RpExt Probe"/Bind_ExtControlOnOwnVariable_ReachesTheRun, corpus:"W3 RpExt Probe"/BindOwnHandler, corpus:"W3 RpExt Probe"/Bind_RunRequestPage_ParametersText_AllBindings, corpus:"W3 RpExt Probe"/BindAllHandler, corpus:"LT OR RpExt Own Record"/Run_OwnRecordControls_ReachOnBeforePreDataItemAndPreReport). A field bound to a variable of the report reads
 //! apart from the report's own control (corpus:"W3 RpExt Probe"/Seed `after ext after=6: main=[5]`) and SaveValues keeps the
-//! extension's variables (reports/AqTests.al:479 SavedExt_2_NextRunShows): neither is built, so both stay refused, as does a
+//! extension's variables (corpus:"LT AQ Saved Ext Tests"/SavedExt_2_NextRunShows): neither is built, so both stay refused, as does a
 //! field bound to anything else. SaveValues: the SaveAsXml and Cancel closes are pinned (al-language-onprem/reports/
 //! corpus:"LT Y60 OP Ext SaveAsXml"); the VM refuses the other closes (`refuse_ext_save_values_close`).
 //!
@@ -24,9 +24,9 @@ use std::collections::HashSet;
 /// `Some(order)` only for the request page of report `oi` that the corpus pins with triggers on its extensions' request
 /// pages; each fact is required by equality:
 /// - the report's request page is the measured one (`base_anchor`; corpus:report:"RPT XA Indep One");
-/// - its request page extensions `request_exts` are its run-changing extensions `changing`, and there are two
+/// - its request page extensions `request_exts` are its run-changing extensions `changing`, and there are two or more
 ///   (corpus:reportextension:"RPT Indep One Zulu", corpus:reportextension:"RPT Indep One Alpha");
-/// - they are of two apps with no dependency path between them (`ExtOrder::independent_pair`; xapp-b and xapp-d app.json);
+/// - they are of apps with no dependency path between any two (`ExtOrder::independent_apps`; xapp-b, -d, -f and -m app.json), two or more;
 /// - each extension's request page is the measured one (`extension_anchor`), and both add after the one field of the
 ///   report's request page (corpus:report:"RPT XA Indep One", corpus:reportextension:"RPT Indep One Zulu", corpus:reportextension:"RPT Indep One Alpha").
 ///
@@ -48,11 +48,11 @@ pub(crate) fn pinned_request_page(
     let (mut a, mut b) = (request_exts.to_vec(), changing.to_vec());
     a.sort_unstable();
     b.sort_unstable();
-    if a != b || a.len() != 2 {
+    if a != b || a.len() < 2 {
         return None;
     }
     let order = super::ext_order::report_extension_order(ws, oi, changing).ok()?;
-    if !order.independent_pair {
+    if !order.independent_apps {
         return None;
     }
     let anchors: Vec<String> = order

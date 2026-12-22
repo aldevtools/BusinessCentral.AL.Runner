@@ -122,27 +122,6 @@ impl Session {
         }
     }
 
-    /// `Op::StoreRecordOfVariant`: `v`, what a Variant gave a Record slot, into place `p`. A record goes in as
-    /// `var_option::Store::AssignRecordOfVariant`, which writes as `:=` does and tells `records/whole_write_cells.rs` that
-    /// the source is a Variant; any other value as `:=`.
-    #[inline(never)]
-    fn store_record_of_variant(&mut self, chunk: &Chunk, p: u32, v: Value, f: &mut Frame) -> Result<(), Signal> {
-        let how = match v {
-            Value::Record(_) => crate::var_option::Store::AssignRecordOfVariant,
-            _ => crate::var_option::Store::Assign,
-        };
-        self.write_as(&chunk.places[p as usize], v, f, how)
-    }
-
-    /// `Op::StoreVarSectionValue` and `Op::StoreRecordOfVariant`: the two stores below, one arm of `run_range`.
-    fn store_pair(&mut self, chunk: &Chunk, op: Op, f: &mut Frame) -> Result<(), Signal> {
-        match op {
-            Op::StoreRecordOfVariant { p, a } => self.store_record_of_variant(chunk, p, take(f, a, chunk.nlocals), f),
-            Op::StoreVarSectionValue { p, a } => self.store_var_section(chunk, p, take(f, a, chunk.nlocals), f),
-            _ => unreachable!("run_range sends only the two store ops here"),
-        }
-    }
-
     /// `Op::StoreVarSectionValue`: `v`, a variable of the running routine's `var` section, into element place `p` of an
     /// array of memberless Options (`var_option::Store::AssignVarSection`).
     fn store_var_section(&mut self, chunk: &Chunk, p: u32, v: Value, f: &mut Frame) -> Result<(), Signal> {
@@ -281,7 +260,7 @@ impl Session {
                     }
                 }
                 Op::StorePlace { p, a, fr, own } => self.store_place(chunk, p, take(f, a, nl), f, (fr, own))?,
-                Op::StoreVarSectionValue { .. } | Op::StoreRecordOfVariant { .. } => self.store_pair(chunk, op, f)?,
+                Op::StoreVarSectionValue { p, a } => self.store_var_section(chunk, p, take(f, a, nl), f)?,
                 Op::StoreVariantCopy { s, a } => self.variant_copy_op(chunk, s, a, f)?,
                 Op::Bin { op, d, a, b } => {
                     let v = Self::binary_op(op, &f.locals[a as usize], &f.locals[b as usize])?;
@@ -392,8 +371,7 @@ impl Session {
                 Op::CapBegin { p } => self.cap_push_stmt(p),
                 Op::CapEnd { s } => {
                     self.cap_pop_stmt();
-                    let site = &chunk.cap_sites[s as usize];
-                    self.cap_after_writes(site.pos, &site.writes, f);
+                    self.cap_after_writes(&chunk.cap_sites[s as usize], f);
                 }
                 Op::CapPop => self.cap_pop_stmt(),
                 Op::CapLoopEnter { d } => {
@@ -541,7 +519,7 @@ impl Session {
     /// them; on an error the call answers false and the code goes on after it.
     #[inline(never)]
     fn op_try_args(&mut self, chunk: &Chunk, f: &mut Frame, pc: usize, stop: usize, d: u16) -> Result<usize, Signal> {
-        let open = self.cap_stmt_depth();
+        let open = self.cap_open_now();
         match self.run_range::<true>(chunk, f, pc, stop) {
             Ok(at) => Ok(at),
             // Only an error of a procedure the arguments call is pinned (its frame is in the error's call stack already). An
@@ -549,9 +527,10 @@ impl Session {
             // lane T14 keeps the conversion of a by-value argument there, not pinned (docs/probes-needed.md).
             Err(Signal::Error(e)) if e.call_stack.is_empty() => Err(Signal::Error(e)),
             Err(Signal::Error(mut e)) => {
-                self.cap_stmt_truncate(open);
+                self.cap_close_to(open);
                 self.add_top_frame(&mut e);
-                self.catch_error(*e)?;
+                // No cell of `runner_rollback::statements_kept` has an error in the arguments.
+                self.catch_error(*e, crate::caught_errors::TrappedBy::TryArguments)?;
                 set(&mut f.locals[d as usize], Value::Boolean(false));
                 Ok(stop + 1)
             }
@@ -573,7 +552,7 @@ impl Session {
         lone: bool,
     ) -> Result<usize, Signal> {
         let nl = chunk.nlocals;
-        let open = self.cap_stmt_depth();
+        let open = self.cap_open_now();
         self.tx.assert_frames.push(self.call_stack.len());
         // Whether this body is one `FieldRef.Value` write (`Session::lone_assert`), restored when it ends.
         let outer = std::mem::replace(&mut self.lone_assert, lone.then_some(self.tx.assert_frames.len()));
@@ -593,12 +572,14 @@ impl Session {
             // An `exit` with a value that left the body (al-sema `refuse_assert_error_leaves` turns every other leave into a refusal).
             Ok(_) | Err(Signal::Exit(_)) => Err(Signal::unsupported(ir::ASSERT_ERROR_LEAVE)),
             Err(Signal::Error(mut e)) => {
+                // The statements and the loops the error left open are closed first: the record events place the
+                // rollback at the `asserterror`, outside the loops of its body (al-runner issue 10894 part 3).
+                // Nothing in between reads them.
+                self.cap_close_to(open);
                 self.guarded_bodies_leave_pin();
                 self.trapped_error_rollback(&e, crate::records::TrappedRollback::AssertError)?;
-                // The statements the error left open are closed.
-                self.cap_stmt_truncate(open);
                 self.add_top_frame(&mut e);
-                self.catch_error(*e)?;
+                self.catch_error(*e, crate::caught_errors::TrappedBy::AssertError)?;
                 // Temporaries of the body that the error left behind hold nothing alive.
                 for r in from.max(nl) as usize..f.locals.len() {
                     f.locals[r] = Value::Null;
@@ -1046,10 +1027,16 @@ impl Session {
         if !site.field_reads.is_empty() {
             self.call_field_reads(site, &mut values, f)?;
         }
-        // Taken by the callee's frame (`records::ByValueCall`); cleared here too when the call ends before its frame.
-        if !site.local_values.is_empty() || self.engine.program.objects[f.object].kind == ir::ObjKind::Page {
-            self.next_arg_origins = self.by_value_arg_origins(site, f, &values);
-        }
+        // Taken once by the callee's frame (`records::ByValueCall`); cleared here too when the call ends before its frame.
+        let from_page = self.engine.program.objects[f.object].kind == ir::ObjKind::Page;
+        self.next_call = crate::records::NextCall {
+            origins: if !site.local_values.is_empty() || from_page {
+                self.by_value_arg_origins(site, f, &values)
+            } else {
+                Vec::new()
+            },
+            receiver: site.instance.is_some(),
+        };
         let r = self.call_site(
             site.object,
             site.routine,
@@ -1059,7 +1046,7 @@ impl Session {
             site.try_call,
             f,
         );
-        self.next_arg_origins.clear();
+        self.next_call = Default::default();
         r
     }
 
@@ -1205,6 +1192,17 @@ impl Session {
         recv: Option<&Value>,
         values: &mut [Value],
     ) -> Result<(), Signal> {
+        // A held TestPage field may be passed by value. Check the callback before
+        // dispatch so the plain, stream and VM paths use the same allowlist.
+        if let Some(hook) = &mut self.tx.open.locks.failed_insert_hook_get {
+            let base_caller = matches!(hook, crate::stale_own_modify::HookGet::FilteredStock { .. })
+                .then(|| self.frames.last())
+                .flatten()
+                .map(|&object| &self.engine.program.objects[object])
+                .filter(|o| self.engine.program.apps[o.app as usize].id == al_ir::BASE_APPLICATION_APP_ID)
+                .map(|o| o.name.as_str());
+            hook.note_call(site.id, base_caller);
+        }
         self.note_stream_write(recv, values);
         crate::assigned_audit::own_read_end_for_operands(site.id, values);
         crate::records::rolled_read_end_for_operands(values);
@@ -1428,7 +1426,8 @@ impl Session {
         Ok(())
     }
 
-    /// `Op::Builtin`: runs the builtin on its short or full path, then lets the profiler book a pending tick to it.
+    /// `Op::Builtin`: runs the builtin on its short or full path, lets an error leave it (`leave_builtin`), then lets the
+    /// profiler book a pending tick to it.
     #[inline(always)]
     fn op_builtin(&mut self, site: &BuiltinSite, f: &mut Frame, nl: u16) -> Result<Value, Signal> {
         let v = match (site.plain, site.native, site.stream_local) {
@@ -1438,6 +1437,9 @@ impl Session {
             }
             _ => self.run_builtin(site, f, nl),
         };
+        // The one place an error crosses a builtin (al-builtins `leave_builtin`): it notes the call that raised it and keeps
+        // the answer of `Error(<global Text variable>)` only where measured.
+        let v = al_builtins::native::leave_builtin(site.id, v);
         if let Some(g) = site.single_write {
             self.single_written(&f.instance, g as usize);
         }

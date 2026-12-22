@@ -51,6 +51,9 @@ pub struct BaselineRun {
     /// The recorded runs of the login code over this baseline (`install::login_work_date`), kept in its file of the
     /// compile cache so that a later run replays them instead of running the code again.
     pub login: Vec<LoginRecord>,
+    /// The tables `install-company-triggers-all-apps` marks, followed from what the install code wrote
+    /// (`company_open_marks::OtherOpens::finish`; `InstallFacts::company_triggers_marks`).
+    pub company_triggers_marks: Option<BTreeSet<u32>>,
     /// The install code read a resource file (`Engine::resources_read`, set while it ran): an entry with resource files of
     /// its own is then not run, whether this baseline ran for the request or was kept (al-runner issues 5635, 8206).
     pub read_resources: bool,
@@ -339,6 +342,7 @@ pub fn run_traced_halting(
     }
 
     crate::install::ensure_facts(engine, lowered, perturb.install_order);
+    crate::company_open_marks::OtherOpens::begin(engine);
     // A variant of a stability run (ADR-058 section 7): install code sees the variant's host values (clock, seeds,
     // identity, company), as the tests do. The run's clock, as the tests' sessions have it (`RunClock`).
     let host = crate::host::host_perturbed(clock, perturb);
@@ -477,6 +481,7 @@ pub fn run_traced_halting(
     // The workspace app's own install codeunits run here, once, so that the data they write is part of what every
     // test codeunit starts from (publishing the app runs them once; they are not re-run for each codeunit).
     let workspace_installs = crate::runtime::run_install_codeunits(lowered, &mut session, perturb.install_order);
+    let company_triggers_marks = crate::company_open_marks::OtherOpens::finish(engine, lowered, perturb.install_order);
     // The baseline is not a test, so no test carries its marks; the run says what the shared start relied on (the
     // apps under test's install code included).
     for a in al_builtins::assumptions::take_hits() {
@@ -503,6 +508,7 @@ pub fn run_traced_halting(
         restored,
         trace,
         login: Vec::new(),
+        company_triggers_marks,
         read_resources: session.engine.resources_read.load(std::sync::atomic::Ordering::Relaxed),
     })
 }
@@ -579,7 +585,7 @@ struct RecRefWrites {
     /// assignment to a RecordRef variable such as `R := RecId.GetRecord()` or `R := FieldRef.Record()`), and every write
     /// whose RecordRef is not a local variable of the reach (a parameter of the root, a global, a returned value).
     any_table: bool,
-    /// An Insert, Modify, Rename, ModifyAll, Delete or DeleteAll on a RecordRef.
+    /// An Insert, Modify, Rename, ModifyAll, Delete, DeleteAll or Truncate on a RecordRef.
     writes: bool,
 }
 
@@ -617,7 +623,7 @@ pub(crate) fn tables_changed_or_loaded(lowered: &Lowered, object: usize, routine
 pub(crate) fn recordref_opens(lowered: &Lowered, o: usize, r: usize) -> Option<BTreeSet<u32>> {
     let obj = &lowered.program.objects[o];
     let rt = &obj.routines[r];
-    let (mut out, mut recref) = (BTreeSet::new(), RecRefWrites::default());
+    let (mut out, mut validated, mut recref) = (BTreeSet::new(), BTreeSet::new(), RecRefWrites::default());
     WriteWalk {
         locals: &rt.locals,
         root_params: rt.params,
@@ -626,6 +632,7 @@ pub(crate) fn recordref_opens(lowered: &Lowered, o: usize, r: usize) -> Option<B
         loads: true,
         deletes: false,
         out: &mut out,
+        validated: &mut validated,
         recref: &mut recref,
     }
     .stmts(&rt.body);
@@ -645,23 +652,28 @@ pub(crate) fn variable_of(p: &Place) -> Option<&Place> {
     }
 }
 
-/// The table of the record variable (not declared temporary) place `p` is, among `locals` and `globals`.
-pub(crate) fn record_table(locals: &[al_ir::Slot], globals: &[al_ir::Slot], p: &Place) -> Option<u32> {
+/// The table of the record variable place `p` is, among `locals` and `globals`, and whether it is declared temporary.
+pub(crate) fn record_variable(locals: &[al_ir::Slot], globals: &[al_ir::Slot], p: &Place) -> Option<(u32, bool)> {
     let ty = match variable_of(p)? {
         Place::Local(i) => &locals.get(*i)?.ty,
         Place::Global(i) => &globals.get(*i)?.ty,
         _ => return None,
     };
     match ty {
-        RtType::Record(t, false) => Some(*t),
+        RtType::Record(t, temporary) => Some((*t, *temporary)),
         _ => None,
     }
+}
+
+/// The table of the record variable (not declared temporary) place `p` is, among `locals` and `globals`.
+pub(crate) fn record_table(locals: &[al_ir::Slot], globals: &[al_ir::Slot], p: &Place) -> Option<u32> {
+    record_variable(locals, globals, p).and_then(|(t, temporary)| (!temporary).then_some(t))
 }
 
 /// The record methods [`tables_written`] counts as writes; `Delete` and `DeleteAll` too when `deletes`.
 pub(crate) fn is_record_write(method: &str, deletes: bool) -> bool {
     matches!(method, "Insert" | "Modify" | "Rename" | "ModifyAll")
-        || (deletes && matches!(method, "Delete" | "DeleteAll"))
+        || (deletes && matches!(method, "Delete" | "DeleteAll" | "Truncate"))
 }
 
 /// The walk of [`tables_written_in`] over one routine body.
@@ -675,6 +687,8 @@ struct WriteWalk<'a> {
     /// A record variable's `Delete` and `DeleteAll` count too ([`tables_changed_or_loaded`]).
     deletes: bool,
     out: &'a mut BTreeSet<u32>,
+    /// The tables of a record variable's `Validate` (not a write; it runs the OnValidate triggers of the table).
+    validated: &'a mut BTreeSet<u32>,
     recref: &'a mut RecRefWrites,
 }
 impl WriteWalk<'_> {
@@ -718,7 +732,7 @@ impl WriteWalk<'_> {
                 }
             }
             "Get" | "GetTableVariant" => self.recref.any_table = true,
-            "Insert" | "Modify" | "Rename" | "ModifyAll" | "Delete" | "DeleteAll" => {
+            "Insert" | "Modify" | "Rename" | "ModifyAll" | "Delete" | "DeleteAll" | "Truncate" => {
                 self.recref.writes = true;
                 let local = match receiver {
                     Arg::Ref(Place::Local(i)) | Arg::Value(Expr::Load(Place::Local(i))) => *i >= self.root_params,
@@ -825,15 +839,24 @@ impl WriteWalk<'_> {
                 if let Some(r) = receiver {
                     if let Some(rest) = id.name().strip_prefix("Record.") {
                         let method = rest.split('#').next().unwrap_or("");
-                        if is_record_write(method, self.deletes) {
-                            let place = match &**r {
-                                Arg::Ref(p) => Some(p),
-                                Arg::Value(Expr::Load(p)) => Some(p),
-                                Arg::Value(_) => None,
-                            };
-                            if let Some(t) = place.and_then(|p| self.record_of(p)) {
+                        let place = match &**r {
+                            Arg::Ref(p) => Some(p),
+                            Arg::Value(Expr::Load(p)) => Some(p),
+                            Arg::Value(_) => None,
+                        };
+                        if let Some(t) = place.and_then(|p| self.record_of(p)) {
+                            if is_record_write(method, self.deletes) {
                                 self.out.insert(t);
                             }
+                        }
+                        // A temporary record's Validate runs the triggers too, and they write real tables.
+                        if let (true, Some(t)) = (
+                            method == "Validate",
+                            place
+                                .and_then(|p| record_variable(self.locals, self.globals, p))
+                                .map(|v| v.0),
+                        ) {
+                            self.validated.insert(t);
                         }
                     }
                     self.arg(r);
@@ -902,13 +925,17 @@ impl WriteWalk<'_> {
     }
 }
 
-fn tables_written_in(
+/// The tables the reach writes ([`tables_written`], [`tables_written_or_loaded`], [`tables_changed_or_loaded`] by
+/// `(loads, deletes)`) and the tables of a record variable's `Validate` in it (run their OnValidate triggers; no row
+/// changes).
+fn write_reach(
     lowered: &Lowered,
     object: usize,
     routine: usize,
     (loads, deletes): (bool, bool),
-) -> BTreeSet<u32> {
+) -> (BTreeSet<u32>, BTreeSet<u32>) {
     let mut out = BTreeSet::new();
+    let mut validated = BTreeSet::new();
     let mut recref = RecRefWrites::default();
     let mut seen = BTreeSet::new();
     let mut stack = vec![(object, routine)];
@@ -926,6 +953,7 @@ fn tables_written_in(
             loads,
             deletes,
             out: &mut out,
+            validated: &mut validated,
             recref: &mut recref,
         }
         .stmts(&rt.body);
@@ -946,7 +974,18 @@ fn tables_written_in(
     // data (a subscriber that writes a table when something else is configured), and counting every
     // subscriber the tables could reach marks tables BC does not fill (measured: Dimension
     // Correction). A table only a subscriber fills stays unmarked (docs/probes-needed.md).
-    out
+    (out, validated)
+}
+
+fn tables_written_in(lowered: &Lowered, object: usize, routine: usize, mode: (bool, bool)) -> BTreeSet<u32> {
+    write_reach(lowered, object, routine, mode).0
+}
+
+/// The tables whose fields the reach `Validate`s through a record variable (not declared temporary): the OnValidate
+/// triggers of those tables and their extensions run, whether or not the reach writes the table (ADR-083 amendment of
+/// 2026-12-13, `install::written_over`).
+pub(crate) fn tables_validated(lowered: &Lowered, object: usize, routine: usize) -> BTreeSet<u32> {
+    write_reach(lowered, object, routine, (false, false)).1
 }
 
 #[cfg(test)]

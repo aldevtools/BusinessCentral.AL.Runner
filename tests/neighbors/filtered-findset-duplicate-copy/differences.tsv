@@ -5,3 +5,6 @@ REC Filtered Batch Copy Tests::FilteredFindSetCopiesTwoHeaderPairsInOneTransacti
 REC Filtered Batch Copy Tests::FilteredFindSetCopiesAfterTwoCompletedHeaderPairs	ASSUMED filtered-findset-batch-after-failed-insert (corpus PR 2106)
 REC Filtered Batch Copy Tests::FilteredFindSetRepeatedFirstTargetSaves	REFUSED Modify after a failed Insert of a REC Batch Copy Row buffer
 REC Filtered Batch Copy Tests::FilteredFindSetRestartAfterTwoSavesSaves	REFUSED Modify after a failed Insert of a REC Batch Copy Row buffer
+REC Filtered Batch Copy Tests::Record_FindSet_SecondKindOnly_ChecksCopy	REFUSED Modify after a failed Insert of a REC Batch Copy Row buffer
+REC Filtered Batch Copy Tests::Record_FindSet_SecondScopeOnly_ChecksCopy	REFUSED Modify after a failed Insert of a REC Batch Copy Row buffer
+REC Filtered Batch Copy Tests::Record_FindSet_SecondBucketOnly_ChecksCopy	REFUSED Modify after a failed Insert of a REC Batch Copy Row buffer

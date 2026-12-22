@@ -28,6 +28,12 @@
 //! between two calls, for any number of calls (`Session::test_calls_since_open_only`); an action, a SetValue, a RunObject
 //! target or any other call keeps the earlier behavior.
 //!
+//! The close list also runs over the walker of corpus:"TP FL Wide Day Walker" as corpus PR 2155 changed it (merged on corpus master,
+//! not yet in the pin; PnF06FindListMoves.al of 49f798a02, walker :7631 to 7839, the cell WD_DayCloseList_NoMove_Close
+//! :3275): its Read calls ErrorIfAt first, which the pinned body (`WIDE_CALLEES`, by
+//! what it does: exit unless the trigger global equals Which, then count) leaves a no-op while the walker's trigger global is
+//! empty (`error_unarmed`). After a `SetErrorAt` the close read is not measured: Close keeps reading nothing.
+//!
 //! Every other shape keeps reading nothing at Close, as before: another route (OpenEdit, a part, Page.Run), another close
 //! action, another page, table or body (a displayed FlowField, a control expression, a page extension, an event subscriber,
 //! another trigger or close trigger), a descending view, a page that read rows since the open (a read-on, First, a trigger),
@@ -129,12 +135,41 @@ const LOGGING_LIST_GLOBALS: &[&str] = &[
     "var Pos: Date",
 ];
 
-/// Each page of the cells with its globals (`declaration_lines`).
-const PAGES: &[(&[&str], &[&str])] = &[
-    (DAY_LIST, LIST_GLOBALS),
-    (EDITABLE_DAY_LIST, LIST_GLOBALS),
-    (OPEN_DAY_LIST, LOGGING_LIST_GLOBALS),
-    (CLOSE_DAY_LIST, LOGGING_LIST_GLOBALS),
+/// The procedures, signatures and objects the code a page runs on its own reads as (`callees_with_calls_are`,
+/// `callee_declarations_are`).
+struct Code {
+    callees: &'static [&'static str],
+    signatures: &'static [&'static str],
+    objects: &'static [&'static [&'static str]],
+    /// The walker's ErrorIfAt exits only while its trigger global (`«V»`) is empty (`error_unarmed`).
+    arming: bool,
+}
+
+/// The walker and log of corpus-pr2046:"LT CR Day Walker".
+const CELLS: Code = Code {
+    callees: CALLEES,
+    signatures: SIGNATURES,
+    objects: &[WALKER, LOG],
+    arming: false,
+};
+
+/// The walker of corpus:"TP FL Wide Day Walker" since corpus PR 2155, the one the close list of the cell of
+/// corpus-pr2155:"LT PnF Find List Moves"/WD_DayCloseList_NoMove_Close runs over (PnF06FindListMoves.al of 49f798a02, :7631 to 7839).
+const WIDE_WALKER: Code = Code {
+    callees: WIDE_CALLEES,
+    signatures: WIDE_SIGNATURES,
+    objects: &[WIDE_WALKER_GLOBALS, LOG],
+    arming: true,
+};
+
+/// Each page of the cells with its globals (`declaration_lines`) and its code. The close list over the wide walker is the one
+/// page with it: the cell is the test itself, and no other page was measured over that walker.
+const PAGES: &[(&[&str], &[&str], &Code)] = &[
+    (DAY_LIST, LIST_GLOBALS, &CELLS),
+    (EDITABLE_DAY_LIST, LIST_GLOBALS, &CELLS),
+    (OPEN_DAY_LIST, LOGGING_LIST_GLOBALS, &CELLS),
+    (CLOSE_DAY_LIST, LOGGING_LIST_GLOBALS, &CELLS),
+    (CLOSE_DAY_LIST, LOGGING_LIST_GLOBALS, &WIDE_WALKER),
 ];
 
 /// The source table of every cell: table:"LT SF Day Row" of testpage/PnF06FindListMoves.al.
@@ -167,6 +202,37 @@ const WALKER: &[&str] = &[
     "var StartDayNo: Integer",
 ];
 const LOG: &[&str] = &["SingleInstance = true", "var Entries: Text"];
+
+/// The global of the wide walker that arms an error (`SetErrorAt`).
+const WIDE_TRIGGER: &str = "ErrorTrigger";
+
+/// `CALLEES` over the wide walker: its Read calls ErrorIfAt first, which exits unless `SetErrorAt` armed the trigger: the walker's
+/// global `ErrorTrigger` (`WIDE_TRIGGER`, pinned by `WIDE_WALKER_GLOBALS`), which the walker's instance must hold empty
+/// (`error_unarmed`); otherwise ErrorIfAt only counts.
+const WIDE_CALLEES: &[&str] = &[
+    "\"«W»\".ErrorIfAt: var Row: Record \"«R»\"; begin if (Which <> ErrorTrigger) then begin exit; end; «C» := («C» + 1); if («C» <> «N») then begin exit; end; ErrorTrigger := ''; Row.Init(); Row.\"Id\" := 7; case «K» of 12: begin Row.TestField(field#1); end; 14: begin Row.FieldErrorComputed(field#1, 'is wrong'); end; end; Error('WD %1 error on day %2', Which, Day); end",
+    "\"«W»\".Read: begin ErrorIfAt('R', DayNo(Row.\"Day\")); Pos := Row.\"Day\"; Log.Add(('R' + Format(DayNo(Row.\"Day\")))); end",
+    "\"«W»\".DayNo: begin if (Day = date#0) then begin exit(0); end; exit((Day - date#741077)); end",
+    "\"«L»\".Add: begin Entries := (Entries + (Entry + ';')); end",
+];
+const WIDE_SIGNATURES: &[&str] = &[
+    "\"«W»\".Read(var Row: Record \"«T»\" temporary; var Pos: Date)",
+    "\"«W»\".ErrorIfAt(Which: Text; Day: Integer)",
+    "\"«W»\".DayNo(Day: Date): Integer",
+    "\"«L»\".Add(Entry: Text)",
+];
+const WIDE_WALKER_GLOBALS: &[&str] = &[
+    "SingleInstance = true",
+    "var Log: Codeunit \"«L»\"",
+    "var LastDayNo: Integer",
+    "var StartDayNo: Integer",
+    "var NoRows: Boolean",
+    "var EffectKind: Integer",
+    "var ErrorTrigger: Text",
+    "var ErrorNth: Integer",
+    "var ErrorCalls: Integer",
+    "var ErrorKind: Integer",
+];
 
 impl Session {
     /// `TestPage.Close()` (`test_close`) of `st`: reads the row the cursor stands on when the page is in a measured shape (the
@@ -230,26 +296,40 @@ impl Session {
         let table = self.table(&rec)?.object as usize;
         let engine = self.engine();
         let globals = declaration_lines(&engine.program, object);
-        let Some(mut names) = PAGES.iter().find_map(|(want, want_globals)| {
-            let mut names = Names::default();
-            let measured = page_is(&engine, object, want, &mut Vec::new(), &mut names)
-                && globals.as_deref().is_some_and(|g| names.lines_are(g, want_globals));
-            measured.then_some(names)
-        }) else {
-            return Ok(false);
-        };
-        if !table_is(&engine, table, DAY_ROW, &mut Vec::new(), &mut names) {
-            return Ok(false);
-        }
-        let mut callees = Vec::new();
-        for (trigger, r) in &page_of(&engine, st).triggers {
-            if !matches!(trigger.as_str(), "onfindrecord" | "onnextrecord")
-                && routine_text(&engine.program, object, *r, &mut callees).is_none()
-            {
-                return Ok(false);
+        let callees_of = |names: &mut Names| -> Option<Vec<_>> {
+            let mut callees = Vec::new();
+            for (trigger, r) in &page_of(&engine, st).triggers {
+                if !matches!(trigger.as_str(), "onfindrecord" | "onnextrecord")
+                    && routine_text(&engine.program, object, *r, &mut callees).is_none()
+                {
+                    return None;
+                }
             }
-        }
-        Ok(callees_with_calls_are(&engine, &callees, CALLEES, &mut names)
-            && callee_declarations_are(&engine, object, &callees, SIGNATURES, &[WALKER, LOG], &mut names))
+            table_is(&engine, table, DAY_ROW, &mut Vec::new(), names).then_some(callees)
+        };
+        Ok(PAGES.iter().any(|(want, want_globals, code)| {
+            let mut names = Names::default();
+            page_is(&engine, object, want, &mut Vec::new(), &mut names)
+                && globals.as_deref().is_some_and(|g| names.lines_are(g, want_globals))
+                && callees_of(&mut names).is_some_and(|callees| {
+                    callees_with_calls_are(&engine, &callees, code.callees, &mut names)
+                        && callee_declarations_are(&engine, object, &callees, code.signatures, code.objects, &mut names)
+                        && (!code.arming || self.error_unarmed(WIDE_TRIGGER))
+                })
+        }))
+    }
+
+    /// No SingleInstance codeunit the session holds has the global `trigger` (the walker's `ErrorTrigger`) other than empty: no
+    /// `SetErrorAt` armed an error of the walker's procedures (`SetDays` ends it). The close read of a list armed so is not
+    /// measured (assumption list-close-reads-cursor-row-after-open), it keeps reading nothing, as before.
+    fn error_unarmed(&self, trigger: &str) -> bool {
+        let program = &self.engine().program;
+        self.singletons.iter().all(|(&object, inst)| {
+            let at = program.objects[object]
+                .globals
+                .iter()
+                .position(|g| g.name.eq_ignore_ascii_case(trigger));
+            at.is_none_or(|i| matches!(inst.borrow().globals.get(i), Some(Value::Text(t)) if t.is_empty()))
+        })
     }
 }
