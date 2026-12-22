@@ -1,0 +1,53 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuites name="DEFAULT" tests="39" failures="0" errors="0" skipped="0" time="11.000" timestamp="2026-12-10T15:03:54Z"><testsuite name="Codeunit 80919" tests="9" failures="0" errors="0" skipped="0" time="0.649" timestamp="2026-12-10T15:03:51Z">
+    <properties><property name="source_run" value="48538196226" /><property name="source_attempt" value="1" /><property name="source_commit" value="600cb7324e0473968dfc2b2ebc419cfde9fd4bcf" /><property name="bc_build" value="27.5.54899.59592" /><property name="app" value="full" /></properties><testcase classname="Codeunit 80919" name="T01_LoginAHolder" time="0.320" />
+    <testcase classname="Codeunit 80919" name="T02_LoginBHolder" time="0.047" />
+    <testcase classname="Codeunit 80919" name="T03_LoginCHolder" time="0.046" />
+    <testcase classname="Codeunit 80919" name="T04_LoginDHolder" time="0.046" />
+    <testcase classname="Codeunit 80919" name="T05_LoginEHolder" time="0.047" />
+    <testcase classname="Codeunit 80919" name="T06_ReadOnlySubscribers" time="0.030" />
+    <testcase classname="Codeunit 80919" name="T07_SharedRelayLicense" time="0.026" />
+    <testcase classname="Codeunit 80919" name="T08_AskPhasesOfA" time="0.050" />
+    <testcase classname="Codeunit 80919" name="T09_AskOnlyAndSession" time="0.037" />
+  </testsuite>
+  <testsuite name="Codeunit 80920" tests="9" failures="0" errors="0" skipped="0" time="0.181" timestamp="2026-12-10T15:03:52Z">
+    <properties><property name="source_run" value="48538196226" /><property name="source_attempt" value="1" /><property name="source_commit" value="600cb7324e0473968dfc2b2ebc419cfde9fd4bcf" /><property name="bc_build" value="27.5.54899.59592" /><property name="app" value="full" /></properties><testcase classname="Codeunit 80920" name="T01_LoginAHolder" time="0.016" />
+    <testcase classname="Codeunit 80920" name="T02_LoginBHolder" time="0.016" />
+    <testcase classname="Codeunit 80920" name="T03_LoginCHolder" time="0.016" />
+    <testcase classname="Codeunit 80920" name="T04_LoginDHolder" time="0.016" />
+    <testcase classname="Codeunit 80920" name="T05_LoginEHolder" time="0.016" />
+    <testcase classname="Codeunit 80920" name="T06_ReadOnlySubscribers" time="0.013" />
+    <testcase classname="Codeunit 80920" name="T07_SharedRelayLicense" time="0.027" />
+    <testcase classname="Codeunit 80920" name="T08_AskPhasesOfA" time="0.024" />
+    <testcase classname="Codeunit 80920" name="T09_AskOnlyAndSession" time="0.037" />
+  </testsuite>
+  <testsuite name="Codeunit 80921" tests="9" failures="0" errors="0" skipped="0" time="0.177" timestamp="2026-12-10T15:03:53Z">
+    <properties><property name="source_run" value="48538196226" /><property name="source_attempt" value="1" /><property name="source_commit" value="600cb7324e0473968dfc2b2ebc419cfde9fd4bcf" /><property name="bc_build" value="27.5.54899.59592" /><property name="app" value="full" /></properties><testcase classname="Codeunit 80921" name="T01_LoginAHolder" time="0.020" />
+    <testcase classname="Codeunit 80921" name="T02_LoginBHolder" time="0.023" />
+    <testcase classname="Codeunit 80921" name="T03_LoginCHolder" time="0.020" />
+    <testcase classname="Codeunit 80921" name="T04_LoginDHolder" time="0.016" />
+    <testcase classname="Codeunit 80921" name="T05_LoginEHolder" time="0.020" />
+    <testcase classname="Codeunit 80921" name="T06_ReadOnlySubscribers" time="0.017" />
+    <testcase classname="Codeunit 80921" name="T07_SharedRelayLicense" time="0.017" />
+    <testcase classname="Codeunit 80921" name="T08_AskPhasesOfA" time="0.024" />
+    <testcase classname="Codeunit 80921" name="T09_AskOnlyAndSession" time="0.020" />
+  </testsuite>
+  <testsuite name="Codeunit 80922" tests="9" failures="0" errors="0" skipped="0" time="0.182" timestamp="2026-12-10T15:03:53Z">
+    <properties><property name="source_run" value="48538196226" /><property name="source_attempt" value="1" /><property name="source_commit" value="600cb7324e0473968dfc2b2ebc419cfde9fd4bcf" /><property name="bc_build" value="27.5.54899.59592" /><property name="app" value="full" /></properties><testcase classname="Codeunit 80922" name="T01_LoginAHolder" time="0.020" />
+    <testcase classname="Codeunit 80922" name="T02_LoginBHolder" time="0.020" />
+    <testcase classname="Codeunit 80922" name="T03_LoginCHolder" time="0.024" />
+    <testcase classname="Codeunit 80922" name="T04_LoginDHolder" time="0.020" />
+    <testcase classname="Codeunit 80922" name="T05_LoginEHolder" time="0.020" />
+    <testcase classname="Codeunit 80922" name="T06_ReadOnlySubscribers" time="0.017" />
+    <testcase classname="Codeunit 80922" name="T07_SharedRelayLicense" time="0.017" />
+    <testcase classname="Codeunit 80922" name="T08_AskPhasesOfA" time="0.024" />
+    <testcase classname="Codeunit 80922" name="T09_AskOnlyAndSession" time="0.020" />
+  </testsuite>
+  <testsuite name="Codeunit 80923" tests="1" failures="0" errors="0" skipped="0" time="0.030" timestamp="2026-12-10T15:03:53Z">
+    <properties><property name="source_run" value="48538196226" /><property name="source_attempt" value="1" /><property name="source_commit" value="600cb7324e0473968dfc2b2ebc419cfde9fd4bcf" /><property name="bc_build" value="27.5.54899.59592" /><property name="app" value="full" /></properties><testcase classname="Codeunit 80923" name="FailingAskAtFirstWrite" time="0.030" />
+  </testsuite>
+  <testsuite name="Codeunit 80924" tests="2" failures="0" errors="0" skipped="0" time="0.058" timestamp="2026-12-10T15:03:54Z">
+    <properties><property name="source_run" value="48538196226" /><property name="source_attempt" value="1" /><property name="source_commit" value="600cb7324e0473968dfc2b2ebc419cfde9fd4bcf" /><property name="bc_build" value="27.5.54899.59592" /><property name="app" value="full" /></properties><testcase classname="Codeunit 80924" name="T1_WriteFreshTableAndTouch" time="0.044" />
+    <testcase classname="Codeunit 80924" name="T2_NextTestSeesTheChange" time="0.014" />
+  </testsuite>
+</testsuites>

@@ -1,6 +1,7 @@
 //! Inserting, detaching and replacing nodes in a tree.
 
 use super::*;
+use crate::assumptions::{Assumption, assume};
 use crate::refusal::keys;
 use crate::refuse;
 
@@ -43,6 +44,65 @@ pub(super) fn content_nodes(args: &[Value]) -> Result<Vec<Handle>, Signal> {
     Ok(out)
 }
 
+/// Nodes of content arguments given to an element, and whether one of them was an empty string.
+///
+/// An empty string gives an element no node: BC keeps the element without child nodes, and an element that ends with no
+/// child node, no matter where the empty string stood, holds the empty string as its content: it is written `<P></P>` and
+/// `IsEmpty` is No (the end-tag mark; `Create`, `Add`, `AddFirst`, `ReplaceNodes` and `ReplaceWith` of the only child, measured on
+/// 27.5, 28.5 and 29.0 by corpus-pr2393:"LT PnA Xml Empty Text" `c1`, `c2`, `c4`, `c8`..`c11`, `c18`, `c23`, `c30`, `c31`,
+/// `c34`, `c35`, `c42`, `c50`, `c53`, `c56`, `c60`..`c64`, `c67`, `c68` and `c72`). Next to other content the empty string
+/// leaves no trace (`c5`, `c36`, `c38`, `c80`).
+/// A document drops it too and holds nothing for it (`c100`..`c107`, `c109`; `Create` and `Add` also corpus:"LT PnA Xml NodeAdds"
+/// TT_EmptyOrBlankTextIntoXmlDocument).
+pub(super) struct Content {
+    pub(super) nodes: Vec<Handle>,
+    pub(super) empty_string: bool,
+}
+
+pub(super) fn is_empty_string(a: &Value) -> bool {
+    matches!(a, Value::Text(t) | Value::Code(t) if t.is_empty())
+}
+
+pub(super) fn element_content(args: &[Value]) -> Result<Content, Signal> {
+    // Strings given one after the other make one text node (an XmlText node stays its own; corpus-pr2393:"LT PnA Xml Empty Text"
+    // `c7`, `c110`..`c116`).
+    let mut joined: Vec<Value> = Vec::with_capacity(args.len());
+    let mut strings = 0;
+    for a in args.iter().filter(|a| !is_empty_string(a)) {
+        strings += usize::from(matches!(a, Value::Text(_) | Value::Code(_)));
+        match (joined.last_mut(), a) {
+            (Some(Value::Text(prev) | Value::Code(prev)), Value::Text(t) | Value::Code(t))
+                if !prev.has_lone() && !t.has_lone() =>
+            {
+                *prev = format!("{prev}{t}").into();
+            }
+            _ => joined.push(a.clone()),
+        }
+    }
+    let empty_string = args.iter().any(is_empty_string);
+    let strings_joined = joined
+        .iter()
+        .filter(|a| matches!(a, Value::Text(_) | Value::Code(_)))
+        .count()
+        < strings;
+    if strings_joined {
+        assume(Assumption::XmlEmptyStringContent);
+    }
+    Ok(Content {
+        empty_string,
+        nodes: content_nodes(&joined)?,
+    })
+}
+
+impl Content {
+    /// Inserts the nodes, then lets the empty string settle (`settle_empty_string`).
+    pub(super) fn insert_into(self, container: &Handle, at: Option<usize>) -> Result<(), Signal> {
+        insert(container, at, self.nodes)?;
+        settle_empty_string(container, self.empty_string);
+        Ok(())
+    }
+}
+
 /// Whether `node` may be added to `container`. `removed` are children that go first (a replace).
 pub(super) fn check_fits(
     container: &Handle,
@@ -57,7 +117,7 @@ pub(super) fn check_fits(
     let n_kind = kind(node);
     let ok = match (c_kind, n_kind) {
         ("XmlDocument", "XmlComment" | "XmlProcessingInstruction" | "XmlDeclaration") => true,
-        // One document type, before the root element (xml/xml/DocTypeInDoc.al:DocumentAdd_*).
+        // One document type, before the root element (corpus:"LT P83 DocType In Doc" DocumentAdd_*).
         ("XmlDocument", "XmlDocumentType") => {
             let kids: Vec<Handle> = children_of(container);
             let keep = |c: &&Handle| !removed.iter().any(|r| Rc::ptr_eq(r, c));
@@ -167,16 +227,16 @@ pub(super) fn insert(container: &Handle, at: Option<usize>, nodes: Vec<Handle>) 
                     }
                 });
             }
-            _ => with(container, |d| {
-                if let XData::Element { filled, .. } = d {
-                    *filled = true;
-                }
-                if let XData::Document { children, .. } | XData::Element { children, .. } = d {
-                    let pos = at.unwrap_or(children.len()).min(children.len());
-                    children.insert(pos, n.clone());
-                    at = Some(pos + 1);
-                }
-            }),
+            _ => {
+                with(container, |d| {
+                    if let XData::Document { children, .. } | XData::Element { children, .. } = d {
+                        let pos = at.unwrap_or(children.len()).min(children.len());
+                        children.insert(pos, n.clone());
+                        at = Some(pos + 1);
+                    }
+                });
+                child_inserted(container);
+            }
         }
         set_parent(&n, Some(container));
     }
@@ -195,24 +255,30 @@ pub(super) fn same_attr_name(a: &Handle, b: &Handle) -> bool {
 
 pub(super) fn detach(h: &Handle) {
     let Some(p) = parent_of(h) else { return };
-    with(&p, |d| match d {
+    let was_child = with(&p, |d| match d {
         XData::Document { decl, children } => {
             children.retain(|c| !Rc::ptr_eq(c, h));
             if decl.as_ref().is_some_and(|x| Rc::ptr_eq(x, h)) {
                 *decl = None;
             }
+            false
         }
         XData::Element { attrs, children, .. } => {
+            let before = children.len();
             children.retain(|c| !Rc::ptr_eq(c, h));
             attrs.retain(|c| !Rc::ptr_eq(c, h));
+            children.len() < before
         }
-        _ => {}
+        _ => false,
     });
     set_parent(h, None);
+    if was_child {
+        children_gone(&p);
+    }
 }
 
 /// A text, CDATA, comment, processing instruction or document type without a parent: every sibling operation and `Remove` on it
-/// raises `InvalidOperation` (xml/lt-xml-cdata-comment-pi-text/P90*Edit.al:AfterSelf_Detached_*, BeforeSelf_Detached_*,
+/// raises `InvalidOperation` (corpus:"LT P90 CData Edit", "LT P90 Text Edit", "LT P90 PI Edit" and "LT P90 Comment Edit" AfterSelf_Detached_*, BeforeSelf_Detached_*,
 /// ReplaceWith_Detached_*, Remove_Detached_Twice; corpus:"LT P83 DocType Node"). Other kinds are not pinned.
 pub(super) fn detached_is_invalid(h: &Handle) -> bool {
     with(h, |d| {
@@ -234,7 +300,7 @@ pub(super) fn detached_is_invalid(h: &Handle) -> bool {
 /// - A document raises `InvalidOperation` for every argument kind, except that an unassigned `XmlNode` argument raises
 ///   `NotInitialized` first (corpus:"LT P97 Doc Edit":*_Kinds `k14`, *_Typed `t1`..`t11`; corpus:"LT P97 Doc Misc"/Uninitialised_Document_Edits).
 /// - An element without a parent raises `InvalidOperation` for element arguments (corpus:"LT XmT Element"/AddAfterSelf_Root_Error
-///   AddAfterSelf_Root_Error `lone_after`, `lone_before`; corpus:"LT XmT Element"/ReplaceWith_Root_Unparented ReplaceWith_Root_Unparented `lone`); other arguments are
+///   AddAfterSelf_Root_Error `lone_after`, `lone_before`; corpus:"LT XmT Element"/ReplaceWith_Root_Unparented `lone`); other arguments are
 ///   not pinned.
 pub(super) fn unparented_sibling_error(h: &Handle, args: &[Value]) -> Signal {
     let invalid = || {
@@ -288,7 +354,7 @@ pub(super) fn position_in_parent(h: &Handle, args: &[Value]) -> Result<(Handle, 
     let pos = children_of(&p).iter().position(|c| Rc::ptr_eq(c, h));
     match pos {
         Some(i) => Ok((p, i)),
-        // A declaration is no child of its document (xml/xml/P104TreeBDecl.al:P104_ReplaceWith_*).
+        // A declaration is no child of its document (corpus:"LT P104 Tree2 Decl" P104_ReplaceWith_*).
         None if with(h, |d| matches!(d, XData::Declaration { .. })) => Err(error(
             "The requested operation cannot be performed in this context.",
             "InvalidOperation",

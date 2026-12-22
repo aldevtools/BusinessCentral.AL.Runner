@@ -39,9 +39,6 @@ impl Lowerer<'_> {
         if t.as_ref().is_some_and(label_locked) {
             self.local_locked_labels.insert(key.clone());
         }
-        if t.as_ref().is_some_and(verbatim_text_decl) {
-            self.local_verbatim_texts.insert(key.clone());
-        }
         if t.as_ref().is_some_and(plain_text_constant) {
             self.local_plain_text_constants.insert(key.clone());
         }
@@ -81,7 +78,6 @@ impl Lowerer<'_> {
         self.local_variant_vars.clear();
         self.local_textconst_languages.clear();
         self.local_locked_labels.clear();
-        self.local_verbatim_texts.clear();
         self.local_maxlength_labels.clear();
         self.local_var_attrs.clear();
         self.tys.clear();
@@ -795,7 +791,7 @@ impl Lowerer<'_> {
     /// What `[EventSubscriber(ObjectType::<Kind>, <publisher>, ...)]` names as its publisher, resolved in this file
     /// (`Workspace::subscriber_publisher`); [`ir::PublisherRef::NotSubscriber`] for every other attribute. A publisher argument
     /// of another form than [`subscriber_publisher_parts`] reads is [`ir::PublisherRef::Unread`].
-    fn subscriber_publisher(&self, a: &al_syntax::ast::Attribute) -> ir::PublisherRef {
+    pub(super) fn subscriber_publisher(&self, a: &al_syntax::ast::Attribute) -> ir::PublisherRef {
         if !a.name().eq_ignore_ascii_case("EventSubscriber") {
             return ir::PublisherRef::NotSubscriber;
         }

@@ -419,20 +419,61 @@ fn a_feature_key_enabled_can_be_modified_and_reads_back_and_another_column_raise
 }
 
 /// Feature Key Description, "Learn More Link" and "Description In English" of the keys corpus:"LT BA Feature Key Texts"
-/// pins (the same on 27.5, 28.5 and 29.0); of another key they are unknown, so a read is refused.
+/// pins (the same on 27.5, 28.5 and 29.0); on a list the corpus did not measure row by row (27.0) of another key they are
+/// unknown, so a read is refused.
 #[test]
 fn feature_key_texts_are_pinned_for_five_keys() {
-    let o = outcomes(
-        r#"codeunit 50000 "T" { Subtype = Test;
+    let src = r#"codeunit 50000 "T" { Subtype = Test;
   [Test] procedure Pinned() var K: Record "Feature Key"; begin K.Get('SalesPrices');
     if K.Description <> 'Feature Update: New sales pricing experience' then Error(K.Description);
     if K."Learn More Link" <> 'https://go.microsoft.com/fwlink/?linkid=2136722' then Error(K."Learn More Link");
     if K."Description In English" <> K.Description then Error(K."Description In English"); end;
-  [Test] procedure Other() var K: Record "Feature Key"; begin K.Get('AdvancedTellMe'); if K.Description = '' then; end; }"#,
-    );
+  [Test] procedure Other() var K: Record "Feature Key"; begin K.Get('AdvancedTellMe'); if K.Description = '' then; end; }"#;
+    let o = outcomes_bc("main", src, al_sema::check::Roots::default(), "27.0.0.0");
     passes(&o, "Pinned");
     let why = not_run(&o, "Other");
     assert!(why.contains("Description"), "{why}");
+}
+
+/// The text columns of every key of the lists 27.5, 28.5 and 29.0 (corpus record/FeatureKeyTexts275.al:41, :72, :103,
+/// FeatureKeyTexts285.al, FeatureKeyRowsReads290.al:56, :88): the text is per list, AdvancedTellMe reads '(preview)' on
+/// 27.5 and 28.5 and without it on 29.0, and 29.0 has the Learn More Link 'TODO' for AcceleratedDepreciation.
+#[test]
+fn feature_key_texts_of_every_key_follow_the_list() {
+    let src = r#"codeunit 50000 "T" { Subtype = Test;
+  [Test] procedure Tell() var K: Record "Feature Key"; begin K.Get('AdvancedTellMe');
+    if K.Description <> 'Feature: Advanced Tell Me (preview)' then Error(K.Description);
+    if K."Description In English" <> 'Feature: Advanced Tell Me (preview)' then Error(K."Description In English");
+    if K."Learn More Link" <> 'https://go.microsoft.com/fwlink/?linkid=2331650' then Error(K."Learn More Link"); end;
+  [Test] procedure TellNoPreview() var K: Record "Feature Key"; begin K.Get('AdvancedTellMe');
+    if K.Description <> 'Feature: Advanced Tell Me' then Error(K.Description);
+    if K."Description In English" <> 'Feature: Advanced Tell Me' then Error(K."Description In English"); end;
+  [Test] procedure Mcp() var K: Record "Feature Key"; begin K.Get('EnableMcpAccess');
+    if K.Description <> 'Feature: Enable MCP Server access' then Error(K.Description);
+    if K."Learn More Link" <> 'https://go.microsoft.com/fwlink/?linkid=2336932' then Error(K."Learn More Link"); end;
+  [Test] procedure Soap() var K: Record "Feature Key"; begin K.Get('ConcealedMaskType');
+    if K.Description <> 'Feature: Introduce UI support for masking sensitive data.' then Error(K.Description); end;
+  [Test] procedure Depreciation() var K: Record "Feature Key"; begin K.Get('AcceleratedDepreciation');
+    if K.Description <> 'Feature Update: Accelerated Depreciation' then Error(K.Description);
+    if K."Learn More Link" <> 'TODO' then Error(K."Learn More Link"); end; }"#;
+    let roots = al_sema::check::Roots::default;
+    // The other tests fail on a list: the text differs, or the key is not in it.
+    for (bc, pass) in [
+        ("27.5.0.0", &["Tell", "Mcp", "Soap"][..]),
+        ("28.5.0.0", &["Tell", "Soap"][..]),
+        ("29.0.0.0", &["TellNoPreview", "Depreciation"][..]),
+    ] {
+        let o = outcomes_bc("main", src, roots(), bc);
+        for t in pass {
+            passes(&o, t);
+        }
+        for (n, out) in &o {
+            assert!(
+                pass.contains(&n.as_str()) || !matches!(out, Outcome::Pass),
+                "{bc}: {n} must not pass"
+            );
+        }
+    }
 }
 
 /// Truncate of the computed tables Integer and AllObj raises "The table does not support truncation." and, with the result used,
@@ -759,7 +800,7 @@ fn date_and_time_zone_and_windows_language_answer_from_their_pins() {
     }
 }
 
-/// A major the corpus table of Windows Language (record/table-properties, BC 27 to 29) does not cover: the
+/// A major the corpus table of Windows Language (corpus:"LT Y39 WinLang Table", BC 27 to 29) does not cover: the
 /// runtime keeps its older rows for it, and the tests of those rows run on it (`al_test_cli::windows_language`).
 const FALLBACK_BC: &str = "30.0.0.0";
 
@@ -1500,42 +1541,50 @@ codeunit 50000 "T" { Subtype = Test;
 
 /// A tableextension `modify(..) { TableRelation }` on a field whose base relation is unconditional: the Field row keeps
 /// the base's table when the extension adds an unconditional relation (corpus:"Test TableExt Field Relation"/TableExt_ModifyTableRelation_Unconditional_ValidateUsesWhichTable)
-/// or a conditional one with an else arm (corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseUnconditional_ExtElseArm_XY). An extension relation without an else arm is not pinned: refused.
+/// or a conditional one with an else arm (corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseUnconditional_ExtElseArm_XY). Its RelationFieldNo is 0
+/// through assumption `relation-field-no-without-field` (corpus PR 2287: FieldRelationFieldNoMoreShapes.al, FieldTable_Modify_VendorThenVendor).
+/// An extension relation without an else arm over a relation onto a table of the same app: the only cell of that shape,
+/// FieldTable_Modify_VendorThenConditional, relates to a table of Base Application, so no measured family holds it and the
+/// row keeps main's refusal (owner's decision on PR 10861, 2026-12-18).
 /// A conditional base relation reads 0 (corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseConditional_ExtUnconditional_XY, corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_BaseElseArm_ExtConditional_XY, corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_TwoExtensions_Conditional_XY, corpus:"Test TableExt Field Relation"/PYD_ModifyTableRelation_TwoExtensions_Unconditional_XY).
+/// A base relation that names a field, its table's key field or another, and an extension relation that ends in a condition:
+/// no cell (FieldTable_Modify_VendorThenConditional names no field), so the row is refused, as main does.
 #[test]
 fn field_row_of_an_unconditional_base_relation_modified_by_an_extension() {
-    let o = outcomes(
-        r#"table 50001 "A" { fields { field(1; Code; Code[20]) { } } keys { key(PK; Code) { Clustered = true; } } }
+    let src = r#"table 50001 "A" { fields { field(1; Code; Code[20]) { } field(2; Name; Code[20]) { } } keys { key(PK; Code) { Clustered = true; } } }
 table 50002 "B" { fields { field(1; Code; Code[20]) { } } keys { key(PK; Code) { Clustered = true; } } }
 table 50003 "Base" { fields { field(1; Id; Integer) { } field(2; Kind; Option) { OptionMembers = X,Y,Z; }
     field(3; Uncond; Code[20]) { TableRelation = A; } field(4; Else; Code[20]) { TableRelation = A; } field(5; NoElse; Code[20]) { TableRelation = A; }
-    field(6; CondBase; Code[20]) { TableRelation = if (Kind = const(X)) A; } }
+    field(6; CondBase; Code[20]) { TableRelation = if (Kind = const(X)) A; }
+    field(7; KeyFieldNoElse; Code[20]) { TableRelation = A.Code; } field(8; OtherFieldNoElse; Code[20]) { TableRelation = A.Name; } }
   keys { key(PK; Id) { Clustered = true; } } }
 tableextension 50004 "Ext" extends "Base" { fields { modify(Uncond) { TableRelation = B; }
-    modify(Else) { TableRelation = if (Kind = const(Y)) B else B; } modify(NoElse) { TableRelation = if (Kind = const(Y)) B; } modify(CondBase) { TableRelation = B; } } }
+    modify(Else) { TableRelation = if (Kind = const(Y)) B else B; } modify(NoElse) { TableRelation = if (Kind = const(Y)) B; } modify(CondBase) { TableRelation = B; }
+    modify(KeyFieldNoElse) { TableRelation = if (Kind = const(Y)) B; } modify(OtherFieldNoElse) { TableRelation = if (Kind = const(Y)) B; } } }
 codeunit 50000 "T" { Subtype = Test;
   [Test] procedure Uncond() var F: Record "Field"; begin F.Get(50003, 3); if F.RelationTableNo <> 50001 then Error('uncond %1', F.RelationTableNo); end;
-  [Test] procedure UncondFieldNo() var F: Record "Field"; begin F.Get(50003, 3); if F.RelationFieldNo = 0 then; end;
+  [Test] procedure UncondFieldNo() var F: Record "Field"; begin F.Get(50003, 3); if F.RelationFieldNo <> 0 then Error('uncond field %1', F.RelationFieldNo); end;
   [Test] procedure ElseArm() var F: Record "Field"; begin F.Get(50003, 4); if F.RelationTableNo <> 50001 then Error('else %1', F.RelationTableNo); end;
   [Test] procedure NoElse() var F: Record "Field"; begin F.Get(50003, 5); if F.RelationTableNo <> 50001 then Error('noelse %1', F.RelationTableNo); end;
-  [Test] procedure CondBase() var F: Record "Field"; begin F.Get(50003, 6); if (F.RelationTableNo <> 0) or (F.RelationFieldNo <> 0) then Error('condbase %1', F.RelationTableNo); end; }"#,
-    );
+  [Test] procedure CondBase() var F: Record "Field"; begin F.Get(50003, 6); if (F.RelationTableNo <> 0) or (F.RelationFieldNo <> 0) then Error('condbase %1', F.RelationTableNo); end;
+  [Test] procedure KeyFieldNoElse() var F: Record "Field"; begin F.Get(50003, 7); if F.RelationFieldNo = 0 then; end;
+  [Test] procedure OtherFieldNoElse() var F: Record "Field"; begin F.Get(50003, 8); if F.RelationFieldNo = 0 then; end; }"#;
+    let o = outcomes(src);
     passes(&o, "Uncond");
-    // The RelationFieldNo of a modify-extended relation without a field is not measured (metadata/platform-tables/
-    // corpus:"RFN Relation Field No Tests"): a read refuses.
-    assert!(
-        not_run(&o, "UncondFieldNo").contains("RelationFieldNo"),
-        "{:?}",
-        not_run(&o, "UncondFieldNo")
-    );
     passes(&o, "ElseArm");
-    assert!(
-        not_run(&o, "NoElse").contains("TableRelation"),
-        "{:?}",
-        not_run(&o, "NoElse")
-    );
+    let hits = ext_event_hits(src, None);
+    let (_, o_field_no, ids) = hits
+        .iter()
+        .find(|(n, _, _)| n == "UncondFieldNo")
+        .expect("UncondFieldNo");
+    assert_eq!(*o_field_no, Outcome::Pass, "UncondFieldNo: {o_field_no:?}");
+    assert_eq!(*ids, ["relation-field-no-without-field"], "UncondFieldNo");
     // A conditional base relation reads 0 whatever the extension adds (:368, :409, :450, :491).
     passes(&o, "CondBase");
+    for name in ["NoElse", "KeyFieldNoElse", "OtherFieldNoElse"] {
+        let why = not_run(&o, name);
+        assert!(why.contains("ends in a condition"), "{name}: {why}");
+    }
 }
 
 /// The code coverage tables hold nothing until a recording starts; after one they hold what ran
@@ -3096,8 +3145,7 @@ fn feature_key_rows_follow_the_platform_build() {
         for (n, o) in &out {
             let ok = match n.as_str() {
                 "Bar" | "BarTexts" | "RowCount" | "Order" => matches!(o, Outcome::Fail(_)),
-                // The Description of a key corpus:"LT BA Feature Key Texts" does not pin stays refused on the 13-row list.
-                "AllDescriptions" => matches!(o, Outcome::NotRun(_) | Outcome::Fail(_)),
+                // AllDescriptions passes on the 13-row list: FeatureKeyRowsReads290.al:87-99 pins the Description of every key.
                 _ => *o == Outcome::Pass,
             };
             if !ok || hits.iter().any(|(_, m)| m.contains(&a) || m.contains(&inherits)) {
@@ -3120,7 +3168,6 @@ fn feature_key_rows_follow_the_platform_build() {
         for (n, o) in &out {
             let ok = match n.as_str() {
                 "Bar" | "BarTexts" | "RowCount" | "Order" if !fourteen => matches!(o, Outcome::Fail(_)),
-                "AllDescriptions" if !fourteen => matches!(o, Outcome::NotRun(_) | Outcome::Fail(_)),
                 _ => *o == Outcome::Pass,
             };
             // Every read marks the inheritance; the 14 rows rest on their own assumption too.

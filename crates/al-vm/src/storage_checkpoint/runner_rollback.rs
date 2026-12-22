@@ -39,6 +39,11 @@ pub(crate) const NEXT_TEST_MARKS: [Assumption; 3] = [
     Assumption::VersionInheritsNearestMeasured,
 ];
 
+/// The assumptions of [`statements_kept`], which serve every later test of the codeunit. Every test between the draws and a
+/// read in their cells passed and did nothing else, so a test that did not ([`Log::note_ended`]) ends them
+/// (`Session::restore_storage_checkpoint`).
+pub(crate) const RULE_MARKS: [Assumption; 1] = [Assumption::RunnerFunctionRangeCommit];
+
 /// How the test that just ended ended, for [`left`]; `None` where it is passed: the runner is not one the probe ran.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TestEnd {
@@ -425,15 +430,16 @@ impl Log {
         std::mem::take(&mut self.test)
     }
 
-    /// A test of the codeunit ended (`end`), with its calls `test`: the tests after it are not the codeunit's first.
-    pub(crate) fn note_ended(&mut self, test: Option<Stretch>, end: Option<TestEnd>) {
+    /// A test of the codeunit ended (`end`), with its calls `test`: the tests after it are not the codeunit's first. Answers
+    /// the first shape of it that no cell has ([`Stretch::only_draws_and_rows`]), or that it did not pass.
+    pub(crate) fn note_ended(&mut self, test: Option<Stretch>, end: Option<TestEnd>) -> Option<NotKept> {
         let why = match (end, &test) {
             (Some(TestEnd::Passed), Some(test)) => test.only_draws_and_rows().err(),
             (Some(TestEnd::Passed), None) => Some(NotKept::Unseen),
             _ => Some(NotKept::TestFailed),
         };
-        if let (true, Some(why)) = (self.other_before.is_none(), why) {
-            self.other_before = Some(NotKept::EarlierTest(self.ending_test.clone(), Box::new(why)));
+        if let (true, Some(why)) = (self.other_before.is_none(), &why) {
+            self.other_before = Some(NotKept::EarlierTest(self.ending_test.clone(), Box::new(why.clone())));
         }
         self.beyond_before = self
             .beyond_before
@@ -442,6 +448,7 @@ impl Log {
             self.first = test;
         }
         self.tests_ended += 1;
+        why
     }
 
     /// The first test that ended and did something else than draw, read, write rows and Commit(), or did not pass.
@@ -593,6 +600,8 @@ pub(crate) fn left(f: &Facts, on_run: &Stretch, test: &Stretch) -> Left {
 /// - Each test before it passed, ran under AutoCommit and did nothing else either ([`Stretch::only_draws_and_rows`]): ten tests with a Commit() and a
 ///   Next each (Q27), ten with a Range each (Q26), three that mix Next, Range, rows and Commit() (H1 to H3), one that wrote a row
 ///   without and with a Commit() (H5, H4), one that only read (E1, E2), empty ones (Q5 to Q7, Z7).
+/// - Each test between the draws and a read passed and did nothing else too: in the cells the tests after the draws read
+///   and take a Next. A test that did not ends what the rule serves ([`RULE_MARKS`]).
 /// - A TryFunction that fails with an error that is no failed draw (SqFailedTryFunction.al of corpus PR 2286, TE, TG, TW, TI,
 ///   TM, TP, TD): it rolls nothing back, and a draw it took before its error is kept (TD1, TD2).
 /// - A Codeunit.Run that ended without an error, guarded or not, by id or through a variable: what it does counts as done by the

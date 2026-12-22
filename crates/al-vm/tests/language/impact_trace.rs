@@ -203,6 +203,7 @@ fn the_trace_holds_an_enum_whose_value_was_formatted_or_captured() {
     b.session.enable_capture(al_vm::CaptureConfig {
         values: true,
         loops: false,
+        events: false,
     });
     b.run_in("ER C", "Assigns").unwrap();
     assert!(b.session.take_impact_trace().enums.contains(&shade), "captured");

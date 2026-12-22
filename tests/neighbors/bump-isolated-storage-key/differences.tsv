@@ -1,0 +1,3 @@
+# key	entry
+NI Other Key Set Get::OtherKey_SetGet	PINNED corpus:"LT AC IsoStorage IsoLevel"/AC_IsoGet_NoDataScope_Text Set of other slots leaves a slot, Get of another key finds nothing
+NI Same Key Other Scope::SameKey_CompanyScope	PINNED corpus:"LT AC IsoStorage IsoLevel"/AC_IsoGet_DataScope_Text a Get of the same key in another scope

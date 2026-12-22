@@ -73,8 +73,10 @@ question, choose the better long-term solution over the quicker one.
      their assumption ids. An unmeasured step still refuses. Depth and hop count are never shapes, and neither is the app of
      the code a value passes through. Where the app decides a step's own result (extension order, an
      object of another app), that step is its own shape.
-   - When a corpus bump pins the probe, delete the assumption and cite the pin. If the probe
-     disagrees, fix the code. The probe always wins.
+   - When a corpus bump pins the probe (ADR-081): when every pinned test passes, delete the assumption and cite the pin.
+     Tests that do not pass yet go on the not-passing lists with an issue, and the assumption stays. A bump holds no
+     runtime behavior, and no test that passes on main may fail or stop running. The probe always wins: fix a wrong
+     value in its own pull request.
    - No probe written: refuse. Never run a behavior that has neither a pin nor an assumption id.
    - Error texts come only from the corpus. Never invent one.
 4. **Unsupported is refused explicitly, never run silently.** Refuse
@@ -82,6 +84,11 @@ question, choose the better long-term solution over the quicker one.
    `al-sema`, so the runner reports the test as not run before it starts.
    What can only be discovered mid-run raises `Signal::Unsupported`. A
    guessed or partial behaviour is never an acceptable stand-in.
+   Exception for shared setup code (owner, 2026-12-19; ADR-081 amendment 2, point 9): install, upgrade, login,
+   company-open and test runner event code runs around every test, so one new refusal there can stop them all. Do not
+   add a refusal there for a shape that main runs today only because it is unmeasured or not implemented (this goes
+   before rule 3): keep main's answer, write the probe, open an issue. Refuse only to stop a false pass that you
+   name; list the passes it costs, and the owner accepts it first.
 5. **Seams change only through an ADR** in `docs/adr/`. Draft it as Proposed
    and ask the project owner (AskUserQuestion; a sub-agent stops that part and reports it,
    `docs/agents/brief.md` rule 15) to accept it before building on

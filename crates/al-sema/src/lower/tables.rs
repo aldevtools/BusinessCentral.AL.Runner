@@ -213,19 +213,12 @@ impl Lowerer<'_> {
                 });
             }
             // The whole path names a table, or all but the last part do and the last is a field.
-            let resolve = |parts: &[String]| match self.ws.resolve_relation_target(file, ObjKind::Table, parts) {
-                Resolution::Found(t) => Some(t),
-                _ => None,
-            };
-            let (table, field) = match resolve(&a.path) {
-                Some(t) => (Some(t), None),
-                None if a.path.len() > 1 => match resolve(&a.path[..a.path.len() - 1]) {
-                    Some(t) => match field_pos(&self.members[t], &a.path[a.path.len() - 1]) {
-                        Some(p) => (Some(t), Some(p)),
-                        None => return Vec::new(),
-                    },
-                    None => (None, None),
+            let (table, field) = match self.ws.relation_path_target(file, &a.path) {
+                Some((t, Some(name))) => match field_pos(&self.members[t], name) {
+                    Some(p) => (Some(t), Some(p)),
+                    None => return Vec::new(),
                 },
+                Some((t, None)) => (Some(t), None),
                 None => (None, None),
             };
             // A relation onto SystemRowVersion relates to the primary key instead (BC encodes
@@ -238,7 +231,9 @@ impl Lowerer<'_> {
                 (Some(ws), Some(t)) => ws
                     .iter()
                     .map(|w| match w {
-                        crate::relation::ParsedWhere::Value { related, text, filter } => {
+                        crate::relation::ParsedWhere::Value {
+                            related, text, filter, ..
+                        } => {
                             let p = field_pos(&self.members[t], related)?;
                             let date = matches!(self.members[t].fields[p].ty, Ty::Date);
                             // `Database::"X"` / `Report::"X"` etc.: the object's id, as for a
@@ -909,6 +904,7 @@ impl Lowerer<'_> {
                     }
                     _ => (None, None),
                 };
+                let (relation_texts, relation_set_by) = f.modified_relation();
                 let (arms, runtime_arms, meta) = if self.early_relations {
                     self.field_relations(oi, f)
                 } else {
@@ -966,7 +962,8 @@ impl Lowerer<'_> {
                     relation_arms: arms,
                     relation_runtime: runtime_arms,
                     relation_meta: meta,
-                    relation_texts: Vec::new(),
+                    relation_texts,
+                    relation_set_by,
                     on_validate: match (f.declared_in, f.on_validate) {
                         (Some(o), Some(off)) => routine_at.get(&(o, off)).map(|r| (o, r)),
                         _ => None,
@@ -1042,9 +1039,18 @@ impl Lowerer<'_> {
             key_props.push(Vec::new());
         }
         let key_declared_in: Vec<Option<u32>> = key_owners.iter().map(|&o| (!added_key).then_some(o as u32)).collect();
-        let per_company = !obj.properties().any(|p| {
-            p.name().eq_ignore_ascii_case("DataPerCompany") && p.value_text().trim().eq_ignore_ascii_case("false")
+        // The platform's Windows Language table is no per-company table: the host computes its rows, and install code reads them with
+        // no company chosen, in OnInstallAppPerDatabase, and in every company alike (install-upgrade/WlInstallWindowsLanguageTests.al:117-128).
+        let host_computed_for_all_companies = self.ws.objects[oi].id.is_some_and(|id| {
+            matches!(
+                al_builtins::platform::virtual_table(id),
+                Some(al_builtins::platform::Virtual::WindowsLanguage)
+            )
         });
+        let per_company = !host_computed_for_all_companies
+            && !obj.properties().any(|p| {
+                p.name().eq_ignore_ascii_case("DataPerCompany") && p.value_text().trim().eq_ignore_ascii_case("false")
+            });
         (
             ir::Table {
                 fields,

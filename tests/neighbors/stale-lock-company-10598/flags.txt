@@ -1,0 +1,3 @@
+# Three declared companies: tests lock the table in the second one, and ThirdCompany_ tests in the third.
+--companies
+CRONUS International Ltd.,SLC Other Co,SLC Third Co
