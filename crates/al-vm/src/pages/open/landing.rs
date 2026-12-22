@@ -205,7 +205,8 @@ impl Session {
             } else if lookup && asks_forward && self.is_list(st) {
                 "=>"
             } else if self.onopenpage_row_asks_forward(st)? {
-                // A list whose OnOpenPage left Rec on a stored row of its view, in the pinned shapes (`first_row_which.rs`).
+                // Rec left on a stored row of its view by OnOpenPage, in the pinned or assumed shapes of a list or list part
+                // (`first_row_which.rs`).
                 "=>"
             } else {
                 "=><"

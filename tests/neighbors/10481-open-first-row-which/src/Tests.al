@@ -612,8 +612,10 @@ codeunit 79620 "NB OFR Tests"
         ExpectFirstFind('F:=>=Yes');
     end;
 
-    // Review round 9: the Copy without sharing with its source's version assigned or stale before it, with R1 of Rec's own
-    // store modified after it, or Rec read and assigned the source after it: not measured, main's `=><`.
+    // Review round 9: the Copy without sharing with its source's version assigned before it leaves Rec's buffer other than
+    // its stored row: not measured, main's `=><`. The shapes after it, to CalcFields: no temporary write changes a row
+    // version (corpus:"LT QR Temp Timestamp"/QR_Temp_InsertModifyGet, TempRowVersionCopies.al), so Rec's buffer holds its
+    // stored row in every field, the state the first-row cells measure `=>` on.
     [Test]
     procedure List_OpenView_CopyNoShareSourceAssigned()
     begin
@@ -627,7 +629,7 @@ codeunit 79620 "NB OFR Tests"
     begin
         Initialize(Mode::CopyNoShareSourceStale);
         OpenListView(Mode::CopyNoShareSourceStale);
-        ExpectFirstFind('F:=><=Yes');
+        ExpectFirstFind('F:=>=Yes');
     end;
 
     [Test]
@@ -635,7 +637,7 @@ codeunit 79620 "NB OFR Tests"
     begin
         Initialize(Mode::CopyNoShareOwnModified);
         OpenListView(Mode::CopyNoShareOwnModified);
-        ExpectFirstFind('F:=><=Yes');
+        ExpectFirstFind('F:=>=Yes');
     end;
 
     [Test]
@@ -643,7 +645,7 @@ codeunit 79620 "NB OFR Tests"
     begin
         Initialize(Mode::CopyNoShareReassign);
         OpenListView(Mode::CopyNoShareReassign);
-        ExpectFirstFind('F:=><=Yes');
+        ExpectFirstFind('F:=>=Yes');
     end;
 
     [Test]
@@ -651,7 +653,7 @@ codeunit 79620 "NB OFR Tests"
     begin
         Initialize(Mode::CopyNoShareReadAssign);
         OpenListView(Mode::CopyNoShareReadAssign);
-        ExpectFirstFind('F:=><=Yes');
+        ExpectFirstFind('F:=>=Yes');
     end;
 
     [Test]
@@ -659,7 +661,7 @@ codeunit 79620 "NB OFR Tests"
     begin
         Initialize(Mode::CopyNoShareAssignBack);
         OpenListView(Mode::CopyNoShareAssignBack);
-        ExpectFirstFind('F:=><=Yes');
+        ExpectFirstFind('F:=>=Yes');
     end;
 
     [Test]
@@ -667,7 +669,7 @@ codeunit 79620 "NB OFR Tests"
     begin
         Initialize(Mode::CopyNoShareValidate);
         OpenListView(Mode::CopyNoShareValidate);
-        ExpectFirstFind('F:=><=Yes');
+        ExpectFirstFind('F:=>=Yes');
     end;
 
     [Test]
@@ -675,7 +677,7 @@ codeunit 79620 "NB OFR Tests"
     begin
         Initialize(Mode::CopyNoShareCalcFields);
         OpenListView(Mode::CopyNoShareCalcFields);
-        ExpectFirstFind('F:=><=Yes');
+        ExpectFirstFind('F:=>=Yes');
     end;
 
     [Test]
@@ -932,14 +934,14 @@ codeunit 79620 "NB OFR Tests"
         ExpectFirstFind('F:=><=Yes@B');
     end;
 
-    // Review round 6 (H1): Rec's buffer the stored row with an older SystemRowVersion (stale), or with that field assigned:
-    // not measured, main's `=><`. Only the newer one a non-sharing Copy from another store carries is measured.
+    // Review round 6 (H1): a Modify through a shared copy changes no row version of a temporary row, so Rec holds its stored
+    // row and is asked `=>`; with SystemRowVersion assigned it does not: not measured, main's `=><`.
     [Test]
     procedure List_OpenView_StaleRowVersion()
     begin
         Initialize(Mode::StaleRowVersion);
         OpenListView(Mode::StaleRowVersion);
-        ExpectFirstFind('F:=><=Yes');
+        ExpectFirstFind('F:=>=Yes');
     end;
 
     [Test]

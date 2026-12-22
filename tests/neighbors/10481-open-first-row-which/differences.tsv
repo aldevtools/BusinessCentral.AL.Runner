@@ -49,3 +49,12 @@ NB OFR Tests::List_OpenView_CalcCountTwoLines_Measured	ASSUMED onopenpage-first-
 NB OFR Tests::List_OpenView_FirstRow_IgnoringBody_Measured	ASSUMED onopenpage-first-row-find-forward (corpus PR 2044 List_OpenView_FirstRow: an OnFindRecord that keeps the view and leaves Rec on R1)
 NB OFR Tests::List_OpenView_FirstRow_DeepBody_Measured	ASSUMED onopenpage-first-row-find-forward (corpus PR 2044 List_OpenView_FirstRow: the find nine procedures deep is the cells' Rec.Find(Which))
 NB OFR Tests::List_OpenView_FirstRow_ReadWorkDate_Measured	ASSUMED onopenpage-first-row-find-forward (corpus PR 2044 List_OpenView_FirstRow: reading the WorkDate before the cells' Rec.Find(Which) changes nothing)
+# A temporary write changes no row version (corpus PR 2354), so these Recs hold their stored row: the `=>` of the first-row cells.
+NB OFR Tests::List_OpenView_CopyNoShareSourceStale	ASSUMED onopenpage-first-row-find-forward (corpus PR 2072 first-row cells, corpus PR 2354 temporary row versions)
+NB OFR Tests::List_OpenView_CopyNoShareOwnModified	ASSUMED onopenpage-first-row-find-forward (corpus PR 2072 first-row cells, corpus PR 2354 temporary row versions)
+NB OFR Tests::List_OpenView_CopyNoShareReassign	ASSUMED onopenpage-first-row-find-forward (corpus PR 2072 first-row cells, corpus PR 2354 temporary row versions)
+NB OFR Tests::List_OpenView_CopyNoShareReadAssign	ASSUMED onopenpage-first-row-find-forward (corpus PR 2072 first-row cells, corpus PR 2354 temporary row versions)
+NB OFR Tests::List_OpenView_CopyNoShareAssignBack	ASSUMED onopenpage-first-row-find-forward (corpus PR 2072 first-row cells, corpus PR 2354 temporary row versions)
+NB OFR Tests::List_OpenView_CopyNoShareValidate	ASSUMED onopenpage-first-row-find-forward (corpus PR 2072 first-row cells, corpus PR 2354 temporary row versions)
+NB OFR Tests::List_OpenView_CopyNoShareCalcFields	ASSUMED onopenpage-first-row-find-forward (corpus PR 2072 first-row cells, corpus PR 2354 temporary row versions)
+NB OFR Tests::List_OpenView_StaleRowVersion	ASSUMED onopenpage-first-row-find-forward (corpus PR 2072 first-row cells, corpus PR 2354 temporary row versions)
