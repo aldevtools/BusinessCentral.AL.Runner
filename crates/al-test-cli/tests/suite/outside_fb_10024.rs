@@ -583,12 +583,13 @@ fn issue_10348_one_fact_beside_a_pinned_sorted_layout_keeps_the_assumption() {
 
 /// As `issue_10348_one_fact_beside_a_pinned_layout_keeps_the_assumption` on the sorted page with a TableRelation (LT NT8
 /// fixtures, RelationFactNeighbors.al): where a literal control stands, a systempart, a property value of the page, a
-/// FactBox part control and a control of a part page, and the TableRelation (review of al-runner PR 11071).
+/// FactBox part control and a control of a part page, the TableRelation; R06 is a page only
+/// the walk serves, whose table has an OnLookup trigger (review of al-runner PR 11071).
 #[test]
 fn issue_10348_one_fact_beside_a_pinned_relation_page_keeps_the_assumption() {
     let facts = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/RelationFactNeighbors.al");
     let source = format!("{RELATION}\n{facts}");
-    for n in 0..6 {
+    for n in 0..7 {
         passes_flagged(&source, &format!("LT NT8 R{n:02} Tests"), 1);
     }
 }

@@ -726,7 +726,8 @@ fn table_changes(
 /// Whether `table` declares, beside its fields and key columns, what the line tables of the literal cells declare (LT NT8
 /// Line :1422-:1447): DataClassification = CustomerContent, data per company, a clustered
 /// primary key and no other key property, such as Unique, and the OnInsert that numbers "Sort No." on the tables that
-/// have the field, no other table trigger or extension. Asked for the literal mark alone; the walk serves as before.
+/// have the field, no other table trigger, no OnLookup on a field and no extension. Asked for the literal mark alone, so
+/// a check belongs here and not in `line_fields`, which the walk serves by.
 pub(super) fn table_as_plain(engine: &crate::Engine, table: &al_data::TableDef) -> bool {
     let object = &engine.program.objects[table.object as usize];
     let Some(declared) = object.table.as_ref() else {
@@ -753,6 +754,7 @@ pub(super) fn table_as_plain(engine: &crate::Engine, table: &al_data::TableDef) 
             _ => false,
         });
     classified
+        && declared.fields.iter().all(|f| f.on_lookup.is_none())
         && triggers == expected
         && keys
         && declared.unique_keys.iter().skip(1).all(|unique| !unique)
@@ -796,7 +798,6 @@ pub(super) fn line_fields<'a>(
             let plain = name_is(&d.name, name)
                 && field_properties_as_base(field, name)
                 && !field.relation
-                && field.on_lookup.is_none()
                 && field.ext_before_validate.is_empty()
                 && field.ext_after_validate.is_empty();
             plain.then_some((name, d, field))
