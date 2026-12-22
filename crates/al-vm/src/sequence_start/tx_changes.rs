@@ -259,9 +259,8 @@ impl Session {
     fn later_read_step_fate(&self, key: &Key, c: &TxChange, by: RollbackBy) -> Option<Fate> {
         let notes = &self.access_notes;
         let log = notes.tx_log.as_deref()?;
-        let measured_run = by == RollbackBy::AssertError { literal: true }
-            && notes.measured
-            && self.tx_model == TxModel::AutoCommit;
+        let measured_run =
+            by == RollbackBy::AssertError { literal: true } && notes.measured && self.tx_model == TxModel::AutoCommit;
         let one_step = c.new_in_tx
             && !c.repeated
             && (key.0.is_empty() || key.0 == *self.cx.company)
@@ -273,7 +272,9 @@ impl Session {
         // Delete and Insert (D3, D4, O4, O5): the Insert is the first call after the Delete.
         let inserted = c.calls_after.first().is_some_and(|(m, _)| *m == "Insert");
         let reads = &c.calls_after[usize::from(inserted)..];
-        let measured_calls = reads.iter().all(|(m, k)| k == key && ["Exists", "Current", "Next"].contains(m));
+        let measured_calls = reads
+            .iter()
+            .all(|(m, k)| k == key && ["Exists", "Current", "Next"].contains(m));
         let exists = self.sequences.contains_key(key);
         let shape = match c.step {
             SequenceStep::Restart => !inserted && !notes.inserted_at.contains_key(key),

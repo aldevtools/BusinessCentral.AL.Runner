@@ -635,7 +635,8 @@ impl Session {
             .collect();
         // The one place the marks go to the later codeunits, ahead of every return below.
         b.later_codeunit_sequences.extend(served);
-        b.later_codeunit_sequences.extend(self.later_codeunit_sequences.iter().cloned());
+        b.later_codeunit_sequences
+            .extend(self.later_codeunit_sequences.iter().cloned());
         for (k, then) in &b.sequences {
             if own(k) {
                 continue;

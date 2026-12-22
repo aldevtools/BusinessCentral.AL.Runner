@@ -1,6 +1,7 @@
 // Review round 1 of the later-codeunit number sequences (al-runner issues 10496 and 11085).
 // "NSR O*" cells use an older sequence (made by the install code), "NSR W1" reads an own sequence in a later OnRun only.
-// The K, I cells are shapes corpus PRs 2065 and 2429 measure; the X cells are one fact off them and keep main's answer.
+// The K, I cells are shapes corpus PRs 2065 and 2429 measure; X1, X2 and X4 are one fact off them and keep main's answer. X3 is the measured undone step followed by
+// a second asserterror, which has no step to roll back.
 codeunit 55600 "NSR Probe"
 {
     procedure Seed()
@@ -432,7 +433,7 @@ codeunit 55630 "NSR Z Reader"
     procedure R_X3()
     begin
         Message('nsr');
-        Probe.Expect('NSR-X3', 1);
+        Probe.Expect('NSR-X3', 2);
     end;
 
     [Test]
