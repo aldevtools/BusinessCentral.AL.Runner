@@ -146,8 +146,8 @@ fn a_commit_in_a_nested_isolated_event_stays_after_the_outer_error() {
 }
 
 /// Table `Demo` is a demo table (`Engine::demo_tables`); codeunit `D` commits row 1 of `Demo` as the caller and raises the
-/// isolated event of `DPub`, whose subscriber writes `Demo` (`Shape` 1) or not (`Shape` 2), commits, inserts row 20 of
-/// `Row` and raises. Each routine returns rows 2 and 3 of `Demo` and rows 10 and 20 of `Row`.
+/// isolated event of `DPub`, whose subscriber writes `Demo` (`Shape` 1) or not (`Shape` 2), or raises a nested isolated event
+/// after its commit whose subscriber writes `Demo` and fails (`Shape` 3), commits, inserts row 20 of `Row` and raises. Each routine returns rows 2 and 3 of `Demo` and rows 10 and 20 of `Row`.
 const DEMO: &str = r#"
 table 50300 Row { fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { } } }
 table 50301 Demo { fields { field(1; "No."; Integer) { } } keys { key(PK; "No.") { } } }
@@ -155,19 +155,29 @@ codeunit 50200 DPub
 {
     [IntegrationEvent(false, false, true)] local procedure OnIsolated(Shape: Integer) begin end;
     procedure Raise(Shape: Integer) begin OnIsolated(Shape); end;
+    [IntegrationEvent(false, false, true)] local procedure OnInner() begin end;
+    procedure RaiseInner() begin OnInner(); end;
 }
 codeunit 50201 DSubs
 {
     [EventSubscriber(ObjectType::Codeunit, Codeunit::DPub, 'OnIsolated', '', false, false)]
     local procedure Work(Shape: Integer)
-    var D: Record Demo; R: Record Row;
+    var D: Record Demo; R: Record Row; P: Codeunit DPub;
     begin
         if Shape = 1 then begin D."No." := 2; D.Insert(); end;
         R."No." := 10; R.Insert();
         Commit();
         if Shape = 1 then begin D."No." := 3; D.Insert(); end;
+        if Shape = 3 then P.RaiseInner();
         R."No." := 20; R.Insert();
         Error('fails');
+    end;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::DPub, 'OnInner', '', false, false)]
+    local procedure Inner()
+    var D: Record Demo;
+    begin
+        D."No." := 3; D.Insert();
+        Error('inner fails');
     end;
 }
 codeunit 50100 D
@@ -181,6 +191,7 @@ codeunit 50100 D
     end;
     procedure DemoWrittenInside(): Text begin exit(Run(1)); end;
     procedure DemoWrittenBeforeOnly(): Text begin exit(Run(2)); end;
+    procedure DemoWrittenInRolledBackInner(): Text begin exit(Run(3)); end;
 }"#;
 
 /// Routine `routine` of `D` with table `Demo` a demo table.
@@ -208,6 +219,15 @@ fn run_demo(routine: &str) -> (String, Vec<Assumption>) {
 #[test]
 fn a_demo_table_written_inside_the_subscriber_keeps_the_answer_from_before() {
     let (got, hits) = run_demo("DemoWrittenInside");
+    assert_eq!(got, "NoNoNoNo");
+    assert!(!marked(&hits), "{hits:?}");
+}
+
+// The same when the demo write is a nested isolated subscriber's that its own error already undid: putting the store back for the
+// inner one does not make the outer one forget the write.
+#[test]
+fn a_demo_table_written_in_a_nested_subscriber_that_failed_keeps_the_answer_from_before() {
+    let (got, hits) = run_demo("DemoWrittenInRolledBackInner");
     assert_eq!(got, "NoNoNoNo");
     assert!(!marked(&hits), "{hits:?}");
 }
