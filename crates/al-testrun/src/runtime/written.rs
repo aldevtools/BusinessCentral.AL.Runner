@@ -294,6 +294,18 @@ impl ReachIndex {
         }
     }
 
+    /// The `Global Triggers` database event subscribers that are not those of Microsoft's dependency apps: those of
+    /// the apps under test and of other publishers' apps (`not_run_link::can_change_sequences`).
+    pub(crate) fn own_database_subscribers(&self, program: &al_ir::Program) -> Vec<(usize, usize)> {
+        let microsofts = |o: usize| {
+            let app = program.apps.get(program.objects[o].app as usize);
+            app.is_some_and(|a| a.dependency && al_ir::is_microsoft_publisher(&a.publisher))
+        };
+        (self.global_triggers.iter().copied())
+            .filter(|&(o, _)| !microsofts(o))
+            .collect()
+    }
+
     /// How many routines are known to reach no report the runtime refuses.
     #[cfg(test)]
     fn report_clean_routines(&self) -> usize {
@@ -2059,6 +2071,28 @@ mod tests {
     // The full walk of a test codeunit (`login.rs`) is put together from the walk without the `Global Triggers` database
     // events and the walk of their subscribers, which a caller keeps per engine: the same facts, for roots that write and
     // roots that do not, with and without routines to skip.
+    // Only the subscribers of Microsoft's dependency apps are left out of the own database event subscribers.
+    #[test]
+    fn own_database_subscribers_leave_out_microsofts_dependency_apps() {
+        let src = r#"codeunit 50106 Log {
+            [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'OnDatabaseInsert', '', false, false)]
+            local procedure OnInsert(RecRef: RecordRef) begin end; }"#;
+        let mut l = lowered(src);
+        let events = al_vm::events::Registry::build(&l.program);
+        let index = ReachIndex::new(&events, &l);
+        let cases = [(false, "Microsoft", 1), (true, "Partner", 1), (true, "Microsoft", 0)];
+        for (dependency, publisher, count) in cases {
+            let app = al_ir::AppInfo {
+                dependency,
+                publisher: publisher.into(),
+                ..Default::default()
+            };
+            std::sync::Arc::get_mut(&mut l.program).expect("unshared").apps = vec![app];
+            let own = index.own_database_subscribers(&l.program);
+            assert_eq!(own.len(), count, "{dependency} {publisher}");
+        }
+    }
+
     #[test]
     fn the_full_walk_is_the_walk_without_database_events_and_their_subscribers() {
         let src = r#"

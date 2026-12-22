@@ -88,7 +88,6 @@ pub struct DataAccess {
     pub other_calls: u64,
 }
 
-/// The counts behind [`DataAccess`] and when each number sequence was inserted (`tx_changes.rs`).
 /// Where a `NumberSequence.Insert` and the Commit statement that kept it ran ([`Session::insert_committed`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SequenceSite {
@@ -98,6 +97,7 @@ pub enum SequenceSite {
     TestBody,
 }
 
+/// The counts behind [`DataAccess`] and when each number sequence was inserted (`tx_changes.rs`).
 #[derive(Debug, Default)]
 pub(crate) struct Notes {
     access: DataAccess,
