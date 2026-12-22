@@ -43,6 +43,7 @@ impl Session {
         let Some(base) = st.borrow().instance.clone() else {
             return Ok(Value::Null);
         };
+        self.alias_any(&base, f)?;
         let bo = &objects[base.borrow().object as usize];
         let keep: Vec<usize> = bo
             .rec_slot

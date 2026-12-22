@@ -63,28 +63,113 @@ pub(crate) fn is_mock_ref_param(program: &ir::Program, r: &ir::Routine, i: usize
         && matches!(&r.locals[i].ty, RtType::DotNet(t) if program.dotnet_types[*t as usize].type_name == MOCK_GRAPH_QUERY)
 }
 
-/// Whether the call from frame `f` hands the variable of argument `i` to another parameter too: the two places have one
-/// root (`variable_of`). Two elements of one array count as one variable, whatever their indexes.
-pub(crate) fn handed_twice(args: &[ir::Arg], i: usize, f: &Frame) -> bool {
+/// The caller's variable behind an argument place. Every kind of `ir::Place` is decided once, in `variable_of`; what the
+/// call does about each root is `Session::mock_argument_global`.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(crate) enum Root {
+    /// A local of the frame, or a parameter it got by value: no other routine names it.
+    Local(usize),
+    /// A parameter the frame got by reference that stands for no known global: the call that bound it decided its variable.
+    Param(usize),
+    /// A global of the frame's own instance, also for a parameter that stands for it (`Frame::aliases`).
+    Global(usize),
+    /// A global of the base object's instance, named in an extension.
+    Base(usize),
+    /// A protected global (slot `.1`) of extension `.0` of the same page.
+    Ext(usize, usize),
+    /// A protected global (object `.1`, slot `.2`) of the record whose variable has root `.0`.
+    Rec(Box<Root>, usize, usize),
+}
+
+/// The variable that place `p` is or is part of, as frame `f` of routine `caller` knows it, the record place of a
+/// `Root::Rec`, and whether `p` is only a part of the variable (an element, a field).
+pub(crate) fn variable_of<'a>(p: &'a ir::Place, caller: &ir::Routine, f: &Frame) -> (Root, Option<&'a ir::Place>, bool) {
+    match p {
+        ir::Place::Index(base, _) | ir::Place::Field(base, _) => {
+            let (root, rec, _) = variable_of(base, caller, f);
+            (root, rec, true)
+        }
+        ir::Place::RecGlobal(base, object, slot) => {
+            (Root::Rec(Box::new(variable_of(base, caller, f).0), *object, *slot), Some(base), false)
+        }
+        ir::Place::Local(slot) => match crate::interp::own_alias_of_slot(f, *slot) {
+            Some(g) => (Root::Global(g), None, false),
+            None if *slot < caller.params && caller.by_var.get(*slot) == Some(&true) => (Root::Param(*slot), None, false),
+            None => (Root::Local(*slot), None, false),
+        },
+        ir::Place::Global(g) => (Root::Global(*g), None, false),
+        ir::Place::BaseGlobal(g) => (Root::Base(*g), None, false),
+        ir::Place::ExtGlobal(ext, g) => (Root::Ext(*ext, *g), None, false),
+    }
+}
+
+/// Whether the call from frame `f` of routine `caller` hands the variable of argument `i` to another parameter too: the
+/// two places have one root (`variable_of`). Two elements of one array count as one variable, whatever their indexes;
+/// two protected variables of one record are two variables.
+pub(crate) fn handed_twice(args: &[ir::Arg], i: usize, caller: &ir::Routine, f: &Frame) -> bool {
     let ir::Arg::Ref(p) = &args[i] else {
         return false;
     };
-    let root = variable_of(p, f);
-    (args.iter().enumerate()).any(|(j, a)| j != i && matches!(a, ir::Arg::Ref(q) if variable_of(q, f) == root))
+    let root = variable_of(p, caller, f).0;
+    (args.iter().enumerate())
+        .any(|(j, a)| j != i && matches!(a, ir::Arg::Ref(q) if variable_of(q, caller, f).0 == root))
 }
 
-/// The variable that place `p` is or is part of, as frame `f` knows it: an element or a field belongs to its array or
-/// record, and a parameter that stands for a global of the frame's own instance (`Frame::aliases`) is that global.
-fn variable_of(p: &ir::Place, f: &Frame) -> ir::Place {
-    match p {
-        ir::Place::Index(base, _) | ir::Place::Field(base, _) | ir::Place::RecGlobal(base, _, _) => {
-            variable_of(base, f)
+/// The refusal of an element of an array the caller got by reference, handed to a mock parameter: the frame does not
+/// know which variable the array is, so no watch can cover it.
+const ARRAY_PARAM_ELEMENT: &str = "an element of an array parameter handed to a DotNet MockGraphQuery parameter (whether                                    the parameter and the caller's variable are one variable is not pinned)";
+
+/// What a by-reference mock parameter is to the caller's variable behind its argument.
+pub(crate) enum MockArgument {
+    /// No routine but the caller names the variable (a local), or the call that bound the caller's parameter decided it:
+    /// the parameter is a copy that the return writes back.
+    Copy,
+    /// Global `.1` of instance `.0`. `.2`: the argument is that whole global of the caller's own instance, which is one
+    /// variable with a parameter of a procedure of the same instance (measured). Otherwise reaching the global by its
+    /// name while the call runs is not measured.
+    Global(std::rc::Rc<std::cell::RefCell<crate::Instance>>, usize, bool),
+}
+
+impl Session {
+    /// Before a call of `callee` from frame `f`, once a mock object exists: refused when an element of an array the caller
+    /// got by reference goes to a by-reference `MockGraphQuery` parameter (`ARRAY_PARAM_ELEMENT`).
+    pub(crate) fn refuse_array_param_element(&self, callee: (usize, usize), args: &[ir::Arg], f: &Frame) -> Result<(), Signal> {
+        if self.dotnet.mocks_made == 0 {
+            return Ok(());
         }
-        ir::Place::Local(slot) => match crate::interp::own_alias_of_slot(f, *slot) {
-            Some(g) => ir::Place::Global(g),
-            None => p.clone(),
-        },
-        _ => p.clone(),
+        let program = &self.engine.program;
+        let r = &program.objects[callee.0].routines[callee.1];
+        let caller = &program.objects[f.object].routines[f.routine];
+        let refused = (args.iter().enumerate()).any(|(i, a)| {
+            matches!(a, ir::Arg::Ref(p) if is_mock_ref_param(program, r, i)
+                && matches!(variable_of(p, caller, f), (Root::Param(_), _, true)))
+        });
+        match refused {
+            true => Err(Signal::unsupported(ARRAY_PARAM_ELEMENT)),
+            false => Ok(()),
+        }
+    }
+
+    /// For argument place `p` of a by-reference `MockGraphQuery` parameter, in a call from frame `f`: the caller's variable
+    /// the call watches. Every root kind is decided here. The argument was read just before, so its instance exists; one
+    /// that does not resolve is not watched.
+    pub(crate) fn mock_argument(&mut self, p: &ir::Place, f: &mut Frame) -> MockArgument {
+        let engine = self.engine.clone();
+        let caller = &engine.program.objects[f.object].routines[f.routine];
+        let (root, rec, part) = variable_of(p, caller, f);
+        let other = |instance: Result<_, Signal>, g| match instance {
+            Ok(instance) => MockArgument::Global(instance, g, false),
+            Err(_) => MockArgument::Copy,
+        };
+        match (root, rec) {
+            // A local; a parameter (the call that bound it watches its variable; its element: `refuse_array_param_element`).
+            (Root::Local(_) | Root::Param(_), _) => MockArgument::Copy,
+            (Root::Global(g), _) => MockArgument::Global(f.instance.clone(), g, !part),
+            (Root::Base(g), _) => other(self.base_instance(f), g),
+            (Root::Ext(ext, g), _) => other(self.sibling_instance(f, ext), g),
+            (Root::Rec(_, object, g), Some(base)) => other(self.record_instance(base, object, f), g),
+            (Root::Rec(..), None) => MockArgument::Copy,
+        }
     }
 }
 
@@ -96,19 +181,19 @@ impl Session {
     pub(crate) fn direct_dotnet_params(&self, callee: (usize, usize), args: &[ir::Arg], f: &Frame) -> DirectParams {
         let by_name = !self.next_interface_call;
         let program = &self.engine.program;
-        let caller_params = program.objects[f.object].routines[f.routine].params;
-        let r = &program.objects[callee.0].routines[callee.1];
+                let r = &program.objects[callee.0].routines[callee.1];
+        let caller = &program.objects[f.object].routines[f.routine];
         let of_caller = |slot: usize| f.direct_dotnet.get(slot).copied().unwrap_or(Bound::Other);
         let bound: Vec<Bound> = (args.iter().enumerate())
             .map(|(i, a)| match a {
-                ir::Arg::Ref(ir::Place::Local(slot)) if *slot < caller_params && of_caller(*slot) == Bound::Shared => {
+                ir::Arg::Ref(ir::Place::Local(slot)) if *slot < caller.params && of_caller(*slot) == Bound::Shared => {
                     Bound::Shared
                 }
-                ir::Arg::Ref(_) if handed_twice(args, i, f) => match is_mock_ref_param(program, r, i) {
+                ir::Arg::Ref(_) if handed_twice(args, i, caller, f) => match is_mock_ref_param(program, r, i) {
                     true => Bound::Shared,
                     false => Bound::Other,
                 },
-                ir::Arg::Ref(ir::Place::Local(slot)) if by_name && *slot < caller_params => of_caller(*slot),
+                ir::Arg::Ref(ir::Place::Local(slot)) if by_name && *slot < caller.params => of_caller(*slot),
                 ir::Arg::Ref(ir::Place::Global(_) | ir::Place::Local(_)) if by_name => Bound::Direct,
                 _ => Bound::Other,
             })

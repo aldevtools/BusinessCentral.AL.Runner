@@ -348,7 +348,7 @@ impl Session {
         };
         let table_like = matches!(o.kind, al_ir::ObjKind::Table | al_ir::ObjKind::TableExtension);
         let page_ext = o.kind == al_ir::ObjKind::PageExtension;
-        self.alias_any(f)?;
+        self.alias_any(&f.instance, f)?;
         let globals = f.instance.borrow().globals.clone();
         let site = crate::clear_shared_codeunit::ClearAllSite {
             instance: &f.instance,
@@ -525,6 +525,7 @@ impl Session {
             ));
         }
         for (o, inst) in others {
+            self.alias_any(&inst, f)?;
             let keep = slots(o);
             let fresh = self.cleared_slot_defaults(&objects[o].globals);
             let mut i = inst.borrow_mut();
@@ -959,6 +960,9 @@ impl Session {
         // A publisher's `var` argument that is a global of the caller's instance is that variable itself for its subscribers
         // (corpus:"LT EvVar Tests"): they alias it, see `Frame::aliases`.
         let facts = self.engine.routine_facts(object, routine);
+        if facts.dotnet_refs && !facts.publisher {
+            self.refuse_array_param_element((object, routine), args, f)?;
+        }
         // A memberless `var` Option parameter of the caller handed to one with members (`var_option::carried_args`).
         let carried_kept = if facts.option_hops {
             self.carried_args(object, routine, args, &values, f)?
@@ -1142,25 +1146,28 @@ impl Session {
         callee: &Rc<RefCell<Instance>>,
         args: &[ir::Arg],
         values: &[Value],
-        f: &Frame,
+        f: &mut Frame,
     ) -> usize {
         let mut added = 0;
-        let program = &self.engine.program;
+        let engine = self.engine.clone();
+        let program = &engine.program;
         let r = &program.objects[object].routines[routine];
+        let caller = &program.objects[f.object].routines[f.routine];
         let own = Rc::ptr_eq(callee, &f.instance);
         for (i, a) in args.iter().enumerate() {
             // Only an argument that names a variable can be watched; a value needs no look at the parameter.
             if matches!(a, ir::Arg::Value(_)) || r.by_var.get(i) != Some(&true) {
                 continue;
             }
-            // A by-reference MockGraphQuery parameter is watched by its type, so an empty variable counts too
-            // (`dotnet/mock_param.rs`); a by-name access of its global is assumed. One variable handed to two of them is
-            // not measured: reaching the global by its name is refused, as for another instance.
+            // A by-reference MockGraphQuery parameter is watched by its type, so an empty variable counts too; a by-name
+            // access of its global is assumed. Which variable of the caller it is, for every kind of argument place:
+            // `dotnet/mock_param.rs` `mock_argument`. One variable handed to two of them is not measured: reaching the
+            // global by its name is refused, as for another instance.
             let mock = crate::dotnet::mock_param::is_mock_ref_param(program, r, i);
             if !mock && !values.get(i).is_some_and(is_alias_scalar) {
                 continue;
             }
-            let same = own && !(mock && crate::dotnet::mock_param::handed_twice(args, i, f));
+            let same = own && !(mock && crate::dotnet::mock_param::handed_twice(args, i, caller, f));
             let assumed = mock.then_some(al_builtins::assumptions::Assumption::MockGraphQueryByValueParameter);
             // A subscriber's parameter that is a global of the publisher's instance (`dispatch`), handed on by `var`: to a
             // procedure of the subscriber's own instance it stays that global, at any depth (events/binding-senders/
@@ -1174,6 +1181,12 @@ impl Session {
             };
             let (instance, global, live) = match (sender, a) {
                 (Some(watch), _) => watch,
+                (None, ir::Arg::Ref(p)) if mock => match self.mock_argument(p, f) {
+                    crate::dotnet::mock_param::MockArgument::Copy => continue,
+                    crate::dotnet::mock_param::MockArgument::Global(instance, g, whole) => {
+                        (instance, g, (same && whole).then_some(true))
+                    }
+                },
                 (None, ir::Arg::Ref(ir::Place::Global(g))) => (f.instance.clone(), *g, same.then_some(true)),
                 (None, ir::Arg::Ref(ir::Place::Local(slot))) => match own_alias_of_slot(f, *slot) {
                     Some(g) => (f.instance.clone(), g, same.then_some(true)),
@@ -1181,7 +1194,7 @@ impl Session {
                 },
                 _ => continue,
             };
-            if same {
+            if live.is_some() {
                 self.events.next_aliases.push((i, instance.clone(), global));
             }
             self.var_alias_watch.push(crate::AliasWatch {
@@ -1258,14 +1271,10 @@ impl Session {
     #[inline(never)]
     fn alias_access_slow(&self, i: usize, f: &Frame) -> Result<(), Signal> {
         for w in &self.var_alias_watch {
-            if w.global != i || !Rc::ptr_eq(&w.instance, &f.instance) {
+            if w.global != i || !self.watch_covers(w, &f.instance, f) {
                 continue;
             }
             if let Some(id) = w.assumed {
-                // No mock exists: the variable and the parameter are empty, and main's answer is kept.
-                if self.dotnet.mocks_made == 0 {
-                    continue;
-                }
                 al_builtins::assumptions::assume(id);
             }
             match w.live {
@@ -1274,18 +1283,38 @@ impl Session {
                     Some(slot) => {
                         f.instance.borrow_mut().globals[i] = f.locals[slot].clone();
                     }
-                    None => return Err(self.alias_refusal(i, f, "from code the procedure did not call")),
+                    None => return Err(self.alias_refusal(i, &f.instance, "from code the procedure did not call")),
                 },
-                None => {
-                    return Err(self.alias_refusal(
-                        i,
-                        f,
-                        "(whether the parameter and the global are one variable is not pinned)",
-                    ));
-                }
+                None => return Err(self.alias_refusal(i, &f.instance, ONE_VARIABLE_NOT_PINNED)),
             }
         }
         Ok(())
+    }
+
+    /// Whether watch `w` counts when code of frame `f` reaches a global of `instance` by its name: the one condition of
+    /// `alias_access`, `alias_access_of` and `alias_any`. A pinned scalar counts for code of the instance itself, as on
+    /// main. A global handed to a MockGraphQuery parameter counts for any code, once the session has built a mock
+    /// object: before that every such variable is empty, and main's answer is kept.
+    fn watch_covers(&self, w: &crate::AliasWatch, instance: &Rc<RefCell<Instance>>, f: &Frame) -> bool {
+        Rc::ptr_eq(&w.instance, instance)
+            && match w.assumed {
+                None => Rc::ptr_eq(instance, &f.instance),
+                Some(_) => self.dotnet.mocks_made > 0,
+            }
+    }
+
+    /// Before a read or a write of global `i` of `instance`, another instance than the frame's, by its name (a global of the
+    /// base object, a protected variable of another extension or record): refused while a procedure that got it as a
+    /// MockGraphQuery parameter runs (not measured, `dotnet/mock_param.rs`).
+    #[inline]
+    pub(crate) fn alias_access_of(&self, instance: &Rc<RefCell<Instance>>, i: usize, f: &Frame) -> Result<(), Signal> {
+        if self.var_alias_watch.is_empty() {
+            return Ok(());
+        }
+        match (self.var_alias_watch.iter()).find(|w| w.global == i && self.watch_covers(w, instance, f)) {
+            Some(_) => Err(self.alias_refusal(i, instance, ONE_VARIABLE_NOT_PINNED)),
+            None => Ok(()),
+        }
     }
 
     /// After a write of global `i` by its own name: in the frame of a procedure whose parameter aliases it, the parameter
@@ -1301,22 +1330,18 @@ impl Session {
         }
     }
 
-    fn alias_refusal(&self, i: usize, f: &Frame, why: &str) -> Signal {
-        let name = &self.engine.program.objects[f.instance.borrow().object as usize].globals[i].name;
+    fn alias_refusal(&self, i: usize, instance: &Rc<RefCell<Instance>>, why: &str) -> Signal {
+        let name = &self.engine.program.objects[instance.borrow().object as usize].globals[i].name;
         Signal::unsupported(format!(
             "the global variable {name} is read or changed by its name while a procedure it was passed to by var runs {why}"
         ))
     }
 
-    /// Whether any global of the frame's instance is watched (for ClearAll, which resets them all: not pinned for a
-    /// global a running procedure got by var).
-    pub(crate) fn alias_any(&self, f: &Frame) -> Result<(), Signal> {
-        match self
-            .var_alias_watch
-            .iter()
-            .find(|w| Rc::ptr_eq(&w.instance, &f.instance))
-        {
-            Some(w) => Err(self.alias_refusal(w.global, f, "(ClearAll of it is not pinned)")),
+    /// Whether any global of `instance` is watched (`watch_covers`), for ClearAll in frame `f`, which resets them all: not
+    /// pinned for a global a running procedure got by var.
+    pub(crate) fn alias_any(&self, instance: &Rc<RefCell<Instance>>, f: &Frame) -> Result<(), Signal> {
+        match (self.var_alias_watch.iter()).find(|w| self.watch_covers(w, instance, f)) {
+            Some(w) => Err(self.alias_refusal(w.global, instance, "(ClearAll of it is not pinned)")),
             None => Ok(()),
         }
     }
@@ -1465,7 +1490,7 @@ impl Session {
     /// The instance of table or table extension `object` on the record in place `base` (`Other.<protected var>` in a table
     /// extension, al-runner issue 6984): the one the record's calls run on, made and kept in the record when it has none yet
     /// (ADR-021 per-record instances; corpus PR 1126, corpus:"TBL ProtVar Cross App").
-    fn record_instance(
+    pub(crate) fn record_instance(
         &mut self,
         base: &ir::Place,
         object: usize,
@@ -1654,16 +1679,19 @@ impl Session {
             ir::Place::Global(i) => self.global_value(*i, f),
             ir::Place::BaseGlobal(i) => {
                 let base = self.base_instance(f)?;
+                self.alias_access_of(&base, *i, f)?;
                 let v = base.borrow().globals.get(*i).cloned();
                 v.ok_or_else(|| base_slot_missing(*i))
             }
             ir::Place::ExtGlobal(e, i) => {
                 let ext = self.sibling_instance(f, *e)?;
+                self.alias_access_of(&ext, *i, f)?;
                 let v = ext.borrow().globals.get(*i).cloned();
                 v.ok_or_else(|| base_slot_missing(*i))
             }
             ir::Place::RecGlobal(base, o, i) => {
                 let inst = self.record_instance(base, *o, f)?;
+                self.alias_access_of(&inst, *i, f)?;
                 let v = inst.borrow().globals.get(*i).cloned();
                 v.ok_or_else(|| base_slot_missing(*i))
             }
@@ -2177,6 +2205,7 @@ impl Session {
             ir::Place::Global(i) => self.put_global(*i, v, f, assign)?,
             ir::Place::BaseGlobal(i) => {
                 let base = self.base_instance(f)?;
+                self.alias_access_of(&base, *i, f)?;
                 let mut b = base.borrow_mut();
                 match b.globals.get_mut(*i) {
                     Some(slot) => *slot = v,
@@ -2185,6 +2214,7 @@ impl Session {
             }
             ir::Place::ExtGlobal(e, i) => {
                 let ext = self.sibling_instance(f, *e)?;
+                self.alias_access_of(&ext, *i, f)?;
                 let mut b = ext.borrow_mut();
                 match b.globals.get_mut(*i) {
                     Some(slot) => *slot = v,
@@ -2193,6 +2223,7 @@ impl Session {
             }
             ir::Place::RecGlobal(base, o, i) => {
                 let inst = self.record_instance(base, *o, f)?;
+                self.alias_access_of(&inst, *i, f)?;
                 let mut b = inst.borrow_mut();
                 match b.globals.get_mut(*i) {
                     Some(slot) => *slot = v,
@@ -2680,6 +2711,9 @@ impl ForKind {
         }
     }
 }
+
+/// Why a global handed to a procedure that does not alias it is not reached by its name while the call runs.
+const ONE_VARIABLE_NOT_PINNED: &str = "(whether the parameter and the global are one variable is not pinned)";
 
 /// The global of the frame's own instance that parameter `slot` aliases.
 pub(crate) fn own_alias_of_slot(f: &Frame, slot: usize) -> Option<usize> {
