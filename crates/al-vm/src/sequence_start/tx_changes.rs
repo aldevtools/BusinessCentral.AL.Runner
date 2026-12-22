@@ -41,6 +41,8 @@ pub(crate) struct TxChange {
     repeated: bool,
     /// The NumberSequence calls since, by method and sequence ([`Session::note_sequence_call`]).
     calls_after: Vec<(&'static str, Key)>,
+    /// One of those calls was a Next made after the transaction had reached a table ([`Interval::of`]).
+    next_after_reach: bool,
 }
 
 /// What rolls back the open transaction inside a run ([`Session::note_rollback_by`]).
@@ -96,13 +98,16 @@ impl Session {
                 new_in_tx,
                 repeated,
                 calls_after: Vec::new(),
+                next_after_reach: false,
             },
         );
     }
 
     /// AL code called NumberSequence `method` on `key`: noted on every Restart and Delete of the open transaction.
     pub(crate) fn note_sequence_call(&mut self, method: &'static str, key: &Key) {
+        let now = self.data_access();
         for c in self.access_notes.tx_changes.values_mut() {
+            c.next_after_reach |= method == "Next" && Interval::of(&c.access, &now) != Interval::Untouched;
             c.calls_after.push((method, key.clone()));
         }
     }
@@ -254,8 +259,9 @@ impl Session {
     /// The shapes of corpus PRs 2065 (SeqRestartRollback.al) and 2429 (SeqLaterCodeunitCodeunit.al), measured on every
     /// supported major under runner 130450 (assumption `later-codeunit-sequences`): an asserterror of an `Error` with a
     /// literal text after one Restart, Delete, or Delete and Insert of a sequence, CompanyWide or not, with any Exists,
-    /// Current and Next of it since. A Record write between the step and the asserterror undoes it; with nothing reached
-    /// it is kept. Every fact is read by equality.
+    /// Current and Next of it since, each Next before any table is reached (R1, D3, O5 take it before the write; no cell
+    /// takes one after it). A Record write between the step and the asserterror undoes it; with nothing reached it is
+    /// kept. Every fact is read by equality.
     fn later_read_step_fate(&self, key: &Key, c: &TxChange, by: RollbackBy) -> Option<Fate> {
         let notes = &self.access_notes;
         let log = notes.tx_log.as_deref()?;
@@ -284,7 +290,7 @@ impl Session {
                     && (!inserted || c.calls_after[0].1 == *key)
             }
         };
-        if !(measured_calls && shape) {
+        if !(measured_calls && shape && c.next_after_reach == false) {
             return None;
         }
         let (last, now) = (log.last()?, self.data_access());

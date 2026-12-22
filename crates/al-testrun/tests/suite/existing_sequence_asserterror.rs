@@ -4,7 +4,8 @@
 //! SqExistingRestart.al, measured on BC 29.0 under runners 130450 and 61301: after a Record write the asserterror undoes
 //! the step at once, also in a test that passes (RE :892, RE2 :976, DE :2487, RE5 :1224); with nothing reached since the
 //! step it keeps it (RE3 :1059, RE4 :1142). Until a corpus bump pins them, a test that reads such a sequence is a flagged
-//! pass; every other shape refuses the later calls on the sequence.
+//! pass. Shapes PR 1573 does not hold are answered by the cells of corpus PRs 2065 and 2429 where they hold them
+//! (`later-codeunit-sequences`); every other shape refuses the later calls on the sequence.
 
 use super::runner_isolation::{not_run, results_on};
 use al_testrun::Outcome;
@@ -25,6 +26,13 @@ fn flagged(o: &[Row], test: &str, seen: &str) {
     let r = row(o, test);
     assert_eq!(r.2, Outcome::Fail(seen.into()), "{test}: {o:?}");
     assert!(r.3.contains(&ID), "{test} is not flagged {ID}: {r:?}");
+}
+
+/// `test` failed with `seen` and passed through `later-codeunit-sequences`.
+fn flagged_later(o: &[Row], test: &str, seen: &str) {
+    let r = row(o, test);
+    assert_eq!(r.2, Outcome::Fail(seen.into()), "{test}: {o:?}");
+    assert!(r.3.contains(&"later-codeunit-sequences"), "{test}: {r:?}");
 }
 
 /// The fixture of each cell: OnRun makes the sequence when it is missing (Insert(Name, 1, 1), Next twice: Current 2),
@@ -158,22 +166,31 @@ fn a_failed_tests_rollback_right_after_the_asserterror_keeps_the_kept_restart() 
 fn asserterror_shapes_beside_the_cells_are_refused() {
     let o = cells(TestIsolation::Codeunit);
     for (test, key) in [
+        // No cell takes a Next after the Record write.
         ("C_NXReads", "'P5NX'"),
         ("C_WBReads", "'P5WB'"),
-        ("C_CWReads", "'P5CW'"),
         ("C_RDReads", "'P5RD'"),
         ("C_ARReads", "'P5AR'"),
         ("C_LBReads", "'P5LB'"),
         ("C_GRReads", "'P5GR'"),
         ("C_HKReads", "'P5HK'"),
         ("C_DPReads", "'P5DP'"),
-        ("C_DNReads", "'P5DN'"),
-        ("C_NRReads", "'P5NR'"),
-        ("C_COReads", "'P5CO'"),
         ("C_TSReads", "'P5TS'"),
     ] {
         assert!(not_run(&row(&o, test).2, key), "{test}: {o:?}");
     }
+}
+
+/// Shapes corpus PR 1573 does not hold and the merged cells of corpus PR 2065 (SeqRestartRollback.al) do: a
+/// CompanyWide = false sequence (R13:1158), a Delete with nothing reached (D2:1762), a Restart with nothing reached (R4:427;
+/// the reads of a cell only log, so NR and CO are the same step).
+#[test]
+fn the_cells_of_pr_2065_answer_what_pr_1573_does_not() {
+    let o = cells(TestIsolation::Codeunit);
+    flagged_later(&o, "C_CWReads", "OBS cur=2 row=No");
+    flagged_later(&o, "C_DNReads", "OBS missing row=No");
+    flagged_later(&o, "C_NRReads", "OBS cur=1002 row=No");
+    flagged_later(&o, "C_COReads", "OBS cur=1002 row=No");
 }
 
 #[test]
@@ -192,17 +209,17 @@ fn a_read_in_the_steps_test_after_the_asserterror_is_refused() {
     }
 }
 
+/// PR 1573 is measured on the 29 series alone. The older minors read the cells of corpus PR 2065, measured on every
+/// supported major: a write undoes the step (R2:262, D1:1680), nothing reached keeps it (R4:427). DE's test fails after
+/// the asserterror, which no corpus cell can hold (a green corpus test cannot fail): corpus PR 2065's header records the
+/// undone step behind a failed test (R6, D5).
 #[test]
-fn on_bc_27_and_28_the_asserterror_cells_are_refused() {
+fn on_bc_27_and_28_the_asserterror_cells_read_what_pr_2065_measures() {
     for major in [27, 28] {
         let target = al_version::Target::for_bc(al_version::BcVersion::new(major, 5));
         let o = cells_on(TestIsolation::Codeunit, Some(&target));
-        for (test, key) in [
-            ("C_RE5Reads", "'P5RE5'"),
-            ("C_RE4Reads", "'P5RE4'"),
-            ("C_DEReads", "'P5DE'"),
-        ] {
-            assert!(not_run(&row(&o, test).2, key), "BC {major} {test}: {o:?}");
-        }
+        flagged_later(&o, "C_RE5Reads", "OBS cur=2 row=No");
+        flagged_later(&o, "C_RE4Reads", "OBS cur=1002 row=No");
+        flagged_later(&o, "C_DEReads", "OBS cur=2 row=No");
     }
 }
