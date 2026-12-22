@@ -39,15 +39,22 @@ table 50101 "Parcel"
         field(20; ConstBranch; Code[20]) { TableRelation = if (Kind = const(A)) Shelf; }
         field(21; FilterElse; Code[20]) { TableRelation = if (Kind = filter(A | B)) Shelf.Code else Parcel; }
         field(22; WhereFilter; Code[20]) { TableRelation = Shelf.Code where(Aisle = filter('X*')); }
-        // Not measured (review round 1, HIGH 1 and LOW 1): a const() on a blank first Option member, an Enum, a Boolean, a Code and a Text
-        // field, alone and beside a filter; three conditions. Each keeps main's answer.
+        // One const() the runtime applies: 0/0 as on main (corpus PR 2370, FieldTable_ConstKinds).
         field(30; ConstBlankFirst; Code[20]) { TableRelation = if (Slot = const(" ")) Shelf; }
         field(31; ConstEnum; Code[20]) { TableRelation = if (Sort = const(Y)) Shelf; }
         field(32; ConstBoolean; Code[20]) { TableRelation = if (Flag = const(true)) Shelf; }
         field(33; ConstCode; Code[20]) { TableRelation = if (Tag = const('X')) Shelf; }
         field(34; ConstText; Code[20]) { TableRelation = if (Label = const('X')) Shelf; }
+        // Beside a filter, and three or more conditions (corpus PR 2370, FieldTable_ConstFilter and FieldTable_Conditions).
         field(35; CodeConstAndFilter; Code[20]) { TableRelation = if (Tag = const('X'), Kind = filter(A | B)) Shelf; }
         field(36; ThreeConditions; Code[20]) { TableRelation = if (Kind = filter(A | B), Level = filter(1 .. 5), Tag = filter(<> '')) Shelf; }
+        field(37; EnumConstAndFilter; Code[20]) { TableRelation = if (Sort = const(Y), Kind = filter(A | B)) Shelf; }
+        field(38; ConstAndTwoFilters; Code[20]) { TableRelation = if (Kind = const(A), Level = filter(1 .. 5), Tag = filter(<> '')) Shelf; }
+        field(39; FourConditions; Code[20]) { TableRelation = if (Kind = filter(A | B), Level = filter(1 .. 5), Tag = filter(<> ''), Label = filter(<> '')) Shelf; }
+        // Not measured beside a filter: main's answer, the related table.
+        field(40; BooleanConstAndFilter; Code[20]) { TableRelation = if (Flag = const(true), Kind = filter(A | B)) Shelf; }
+        field(41; TextConstAndFilter; Code[20]) { TableRelation = if (Label = const('X'), Kind = filter(A | B)) Shelf; }
+        field(42; BlankFirstConstAndFilter; Code[20]) { TableRelation = if (Slot = const(" "), Kind = filter(A | B)) Shelf; }
     }
     keys { key(PK; Id) { } }
 }
@@ -96,6 +103,12 @@ codeunit 50120 T
     [Test] procedure ConstText() begin Expect(34, '0/0'); end;
     [Test] procedure CodeConstAndFilter() begin Expect(35, '0/0'); end;
     [Test] procedure ThreeConditions() begin Expect(36, '0/0'); end;
+    [Test] procedure EnumConstAndFilter() begin Expect(37, '0/0'); end;
+    [Test] procedure ConstAndTwoFilters() begin Expect(38, '0/0'); end;
+    [Test] procedure FourConditions() begin Expect(39, '0/0'); end;
+    [Test] procedure BooleanConstAndFilter() begin Expect(40, '0/0'); end;
+    [Test] procedure TextConstAndFilter() begin Expect(41, '0/0'); end;
+    [Test] procedure BlankFirstConstAndFilter() begin Expect(42, '0/0'); end;
 }
 "#;
 
@@ -118,17 +131,21 @@ fn issue_10396_one_filter_branch_reads_zero() {
             // A const() condition that the runtime does not apply.
             "ConstBlankMember",
             "ConstDateTime",
+            // Corpus PR 2370: a Code and an Enum const() beside a filter, and any number of conditions.
+            "CodeConstAndFilter",
+            "EnumConstAndFilter",
+            "ThreeConditions",
+            "ConstAndTwoFilters",
+            "FourConditions",
         ],
         Assumption::RelationColumnsFilterBranch,
     );
 }
 
-/// A const() of a kind no cell has, alone or beside a filter, keeps main's answer: the gate serves a filter() condition, an Option
-/// const of a named member beside a filter (corpus PR 2287, ConstFilterOneBranch), and a const() on a blank Option member that is
-/// not the first or on a DateTime (corpus PR 2324, ConstBranch) only (review of PR 10864, round 1, HIGH 1). Three conditions keep
-/// main's answer too: the cells have one and two (LOW 1).
+/// The assumption is not used where the runtime applies the one const() (0/0, as on main: corpus PR 2370, FieldTable_ConstKinds)
+/// and not for a const() beside a filter of a kind no cell has: a Boolean, a Text, the blank first member of an Option.
 #[test]
-fn issue_10396_a_const_of_a_kind_no_cell_has_keeps_mains_answer() {
+fn issue_10396_every_other_const_keeps_mains_answer() {
     let o = run_alone(&[(APP_ID, AppKind::Workspace, SRC)]);
     for n in [
         "ConstBlankFirst",
@@ -136,8 +153,9 @@ fn issue_10396_a_const_of_a_kind_no_cell_has_keeps_mains_answer() {
         "ConstBoolean",
         "ConstCode",
         "ConstText",
-        "CodeConstAndFilter",
-        "ThreeConditions",
+        "BooleanConstAndFilter",
+        "TextConstAndFilter",
+        "BlankFirstConstAndFilter",
     ] {
         let (_, _, hits) = outcome(&o, n);
         assert!(
