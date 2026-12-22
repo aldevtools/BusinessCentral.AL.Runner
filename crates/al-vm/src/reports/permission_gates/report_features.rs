@@ -220,24 +220,10 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Covered, 
             return Err("a data item view no cell has");
         }
         request_filter |= i.request_filter_fields.is_some();
-        for c in &i.columns {
-            let plain = c
-                .stated_properties
-                .iter()
-                .all(|p| matches!(p.as_str(), "caption" | "includecaption"));
-            // A `Caption` the runner does not implement refuses the column on the twin as well (the twin principle: the same refusal).
-            let stated_caption = c.stated_properties.iter().any(|p| p == "caption");
-            // `IncludeCaption = false`: the cells state `true` (R3).
-            let stated_include = c.stated_properties.iter().any(|p| p == "includecaption");
-            if (c.unsupported.is_some() && !stated_caption)
-                || (stated_include && !c.include_caption)
-                || !plain
-                || (po && (!c.stated_properties.is_empty() || c.include_caption))
-            {
-                return Err("a column property");
-            }
-            column_properties |= !c.stated_properties.is_empty();
+        if !columns_measured(po, i) {
+            return Err("a column property");
         }
+        column_properties |= i.columns.iter().any(|c| !c.stated_properties.is_empty());
     }
     for &e in &r.extensions {
         // Its own OnPreReport and added columns, no property.
@@ -341,6 +327,19 @@ pub(super) fn covered(engine: &crate::Engine, object: usize) -> Result<Covered, 
         page,
         used_only,
         save_only,
+    })
+}
+
+/// The columns of an item state only what the cells' columns do: `Caption` and `IncludeCaption = true` (R3), on an RDLC report.
+fn columns_measured(po: bool, i: &ir::ReportItem) -> bool {
+    i.columns.iter().all(|c| {
+        let states = |name: &str| c.stated_properties.iter().any(|p| p == name);
+        let plain = (c.stated_properties.iter()).all(|p| matches!(p.as_str(), "caption" | "includecaption"));
+        // A `Caption` the runner does not implement refuses the column on the twin as well (the twin principle: the same refusal).
+        (c.unsupported.is_none() || states("caption"))
+            && plain
+            && (c.include_caption || !states("includecaption"))
+            && !(po && (!c.stated_properties.is_empty() || c.include_caption))
     })
 }
 
