@@ -47,7 +47,7 @@ impl Session {
         }
         let access = access(Op::Insert);
         self.permissions = Some(eff);
-        let verdict = self.permission_verdict(access, Some(table), false);
+        let verdict = self.permission_verdict(access, Some(table), crate::permissions::permission_probed::grant::Calc::No);
         self.permissions = None;
         match verdict {
             Verdict::Deny { indirect: false, by: b } if b == by => {

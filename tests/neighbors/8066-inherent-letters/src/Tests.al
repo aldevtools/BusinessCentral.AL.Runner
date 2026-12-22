@@ -421,13 +421,6 @@ codeunit 78930 "NL Tests"
         Error('NL ok');
     end;
 
-    // A refused test leaves the lowered permissions set, and the test runner's trigger of the next test meets it: this
-    // test takes that hit, so the second refused shape is reached.
-    [Test]
-    procedure AfterRefusal_Spacer()
-    begin
-    end;
-
     [Test]
     procedure Modify_FindSetUnderNone()
     var
@@ -445,10 +438,5 @@ codeunit 78930 "NL Tests"
     begin
         W.ModifyFindSet();
         Error('NL ok');
-    end;
-
-    [Test]
-    procedure AfterRefusal_Last()
-    begin
     end;
 }

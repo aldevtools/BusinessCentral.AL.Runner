@@ -312,6 +312,13 @@ codeunit 78920 "NL Steps"
         H.AddEffectivePermissionSet(Role);
     end;
 
+    procedure SetBare(Role: Code[20])
+    begin
+        H := H.PermissionTestHelper();
+        H.Clear();
+        H.AddEffectivePermissionSet(Role);
+    end;
+
     procedure Done(): Text
     var
         Observed: Text;

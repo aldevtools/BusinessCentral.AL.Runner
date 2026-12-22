@@ -337,7 +337,7 @@ impl Session {
         let company = r.company.as_deref().unwrap_or(&self.cx.company);
         crate::transactions::al_error_code(
             &format!(
-                "You do not have the following permissions on TableData {} {name}: {word} for company {company}.\\To view details about your permissions, see the Effective Permissions page. To report a problem, refer to the following server session ID: '{}'.",
+                "You do not have the following permissions on TableData {} {name}: {word} for company {company}.\\\\To view details about your permissions, see the Effective Permissions page. To report a problem, refer to the following server session ID: '{}'.",
                 access.id,
                 self.session_id()
             ),

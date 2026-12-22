@@ -574,7 +574,7 @@ codeunit 52430 "PQ Tests"
         B.FindFirst();
     end;
 
-    // A Modify from table extension code: not measured.
+    // A Modify from a procedure of table extension code, whose base table declares no Permissions.
     [Test]
     procedure TableExtensionModify()
     var
@@ -806,17 +806,22 @@ fn measured_indirect_letters_pass_and_neighbors_refuse() {
     );
     // A Get denied to code whose Permissions grants it names `IndirectRead`, with or without an attribute (PR 2452).
     assert_flagged(28, "IndirectReadWithoutAttribute");
-    // Find('=') of an existing row: the same text (PR 2452), which the test does not catch.
-    let r = result(28, "IndirectFindEq");
-    assert!(
-        matches!(&r.outcome, Outcome::Fail(why) if why.contains("PQ T IndirectRead"))
-            && r.assumptions.contains(&LETTERS),
-        "{:?} {:?}",
-        r.outcome,
-        r.assumptions
-    );
-    for test in ["IndirectNext", "IndirectNoMatchFindFirst", "IndirectGetBySystemId"] {
-        assert_refused(28, test, "by code whose Permissions property grants it");
+    // Find('=') of an existing row: the same text (PR 2452), and for Next, GetBySystemId and a FindFirst with no matching row
+    // (corpus PR 2487), which these tests do not catch.
+    for test in [
+        "IndirectFindEq",
+        "IndirectNext",
+        "IndirectNoMatchFindFirst",
+        "IndirectGetBySystemId",
+    ] {
+        let r = result(28, test);
+        assert!(
+            matches!(&r.outcome, Outcome::Fail(why) if why.contains("PQ T IndirectRead"))
+                && r.assumptions.contains(&LETTERS),
+            "{test}: {:?} {:?}",
+            r.outcome,
+            r.assumptions
+        );
     }
 }
 
@@ -836,7 +841,14 @@ fn extension_code_grants_follow_the_measured_majors() {
     for major in [28, 29] {
         assert_clean(major, "TableExtensionTriggerInsert");
         assert_clean(major, "PageExtensionOpenViewCloses");
-        assert_refused(major, "TableExtensionModify", "which Permissions property covers");
+        // A procedure of the extension reads under the extended table's Permissions (corpus PR 2487), which "PQ E" lacks.
+        let r = result(major, "TableExtensionModify");
+        assert!(
+            matches!(&r.outcome, Outcome::Fail(why) if why.contains("PQ B Read: base")) && r.assumptions.contains(&LETTERS),
+            "{major}: {:?} {:?}",
+            r.outcome,
+            r.assumptions
+        );
         assert_refused(major, "PageExtensionOpenEdit", "which Permissions property covers");
         assert_refused(
             major,
