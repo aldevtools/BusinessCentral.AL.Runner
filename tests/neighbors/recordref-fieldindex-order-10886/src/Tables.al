@@ -219,7 +219,7 @@ table 50890 "NFI Names"
     }
 }
 
-// TableType = Temporary, the key on its last field: no cell reads it yet (Order_TableTypeTemporary of corpus PR 2415 is to come).
+// TableType = Temporary, the key on its last field (Order_TableTypeTemporary of corpus PR 2415).
 table 50869 "NFI Table Type Temp"
 {
     TableType = Temporary;
@@ -237,7 +237,7 @@ table 50869 "NFI Table Type Temp"
     }
 }
 
-// TableType = CRM: no cell reads one yet.
+// TableType = CRM (Order_TableTypeCRM of corpus PR 2415).
 table 50870 "NFI Table Type CRM"
 {
     TableType = CRM;

@@ -88,6 +88,16 @@ table 69899 "FIO Table Type Temporary"
     fields { field(1; A; Integer) { } field(2; B; Integer) { } field(3; C; Integer) { } }
     keys { key(PK; C) { } }
 }
+table 69916 "FIO Temporary Extended"
+{
+    TableType = Temporary;
+    fields { field(1; A; Integer) { } field(2; B; Integer) { } field(3; C; Integer) { } }
+    keys { key(PK; C) { } }
+}
+tableextension 69895 "FIO Temporary Extension" extends "FIO Temporary Extended"
+{
+    fields { field(69895; X; Integer) { } }
+}
 table 69910 "FIO Type CRM"
 {
     TableType = CRM; ExternalName = 'fio';
@@ -150,6 +160,7 @@ codeunit 69890 C
     procedure ExtensionKey(): Text begin exit(Order(Database::"FIO Extension Key", false)); end;
     procedure KeyFirst(): Text begin exit(Order(Database::"FIO Key First", false)); end;
     procedure TableTypeTemporary(): Text begin exit(Order(Database::"FIO Table Type Temporary", true)); end;
+    procedure TemporaryWithExtension(): Text begin exit(Order(Database::"FIO Temporary Extended", true)); end;
     procedure TypeCRM(): Text begin exit(Order(Database::"FIO Type CRM", true)); end;
     procedure TypeExternalSQL(): Text var Row: Record "FIO Type ExternalSQL" temporary; RR: RecordRef; begin RR.GetTable(Row); exit(Numbers(RR)); end;
     procedure TypeExchange(): Text var Row: Record "FIO Type Exchange" temporary; RR: RecordRef; begin RR.GetTable(Row); exit(Numbers(RR)); end;
@@ -196,6 +207,9 @@ fn the_key_fields_come_first_and_then_the_declared_order() {
         ("FlowDeclared", "1 6 5 3 "),
         // A key of an extension is not the primary key.
         ("ExtensionKey", "3 1 2 69894 "),
+        // A TableType changes nothing (Order_TableTypeTemporary and Order_TableTypeCRM of corpus PR 2415, open).
+        ("TableTypeTemporary", "3 1 2 "),
+        ("TypeCRM", "2 3 1 "),
     ] {
         assert_eq!(order(procedure), (want.to_string(), true), "{procedure}");
     }
@@ -208,10 +222,8 @@ fn an_order_by_number_is_no_assumption() {
     assert_eq!(order("CountOnly"), ("4".to_string(), false));
     // Two extensions whose place in the file gives the order by number too.
     assert_eq!(order("TwoExtensions"), ("1 69892 69893 ".to_string(), false));
-    // TableType = Temporary: no cell has it yet (Order_TableTypeTemporary is to come), so main's order (review of PR 10891, HIGH 1).
-    assert_eq!(order("TableTypeTemporary"), ("1 2 3 ".to_string(), false));
-    // TableType = CRM: no cell reads one either (review of PR 10891, round 1, HIGH 1).
-    assert_eq!(order("TypeCRM"), ("1 2 3 ".to_string(), false));
+    // No cell has a table extension on a table of another TableType, so main's order.
+    assert_eq!(order("TemporaryWithExtension"), ("1 2 3 69895 ".to_string(), false));
     // The tables of the other types are refused before a RecordRef is on them.
     for kind in ["ExternalSQL", "Exchange", "MicrosoftGraph", "CDS"] {
         let got = al_testkit::run_in(SRC, "C", &format!("Type{kind}"));

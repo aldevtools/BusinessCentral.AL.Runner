@@ -27,23 +27,23 @@ codeunit 50860 "NFI Tests"
         CheckOrder(RR, '3,1,2');
     end;
 
-    // No cell has the tables of these two tests yet: the order is main's until a cell reads it.
+    // A TableType changes nothing (corpus PR 2415).
     [Test]
-    procedure Unread_TableTypeTemporary()
+    procedure Order_TableTypeTemporary()
     var
         RR: RecordRef;
     begin
         RR.Open(Database::"NFI Table Type Temp", true);
-        CheckOrder(RR, '1,2,3');
+        CheckOrder(RR, '3,1,2');
     end;
 
     [Test]
-    procedure Unread_TableTypeCrm()
+    procedure Order_TableTypeCrm()
     var
         RR: RecordRef;
     begin
         RR.Open(Database::"NFI Table Type CRM", true);
-        CheckOrder(RR, '1,2,3');
+        CheckOrder(RR, '2,3,1');
     end;
 
     [Test]
