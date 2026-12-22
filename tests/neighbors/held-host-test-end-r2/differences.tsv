@@ -193,8 +193,8 @@ R2 H5 Parts::A_Card_end_p_sub_qclose	ASSUMED held-host-closed-at-test-end (corpu
 R2 H5 Parts::A_Card_end_value	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler head passes; B_ only reads the log of its A_ cell (corpus PR 2432); main refuses or fails it
 R2 H5 Parts::A_Card_end_value_p_mod	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 R2 H5 Parts::A_Card_tpclose_none	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler head passes; B_ only reads the log of its A_ cell (corpus PR 2432); main refuses or fails it
-R2 H5 Parts::A_Card_tpclose_p_sub_qclose	ASSUMED held-host-closed-at-test-end,ran-after-refused-step (corpus PR 2432); the close at the test end also runs the page again after its failed TestPage.Close(), BC runs nothing
-R2 H5 Parts::A_Card_tpclose_value_p_mod	ASSUMED held-host-closed-at-test-end,ran-after-refused-step (corpus PR 2432); the close at the test end also runs the page again after its failed TestPage.Close(), BC runs nothing
+R2 H5 Parts::A_Card_tpclose_p_sub_qclose	ASSUMED held-host-closed-at-test-end,ran-after-refused-step (corpus PR 2432)
+R2 H5 Parts::A_Card_tpclose_value_p_mod	ASSUMED held-host-closed-at-test-end,ran-after-refused-step (corpus PR 2432)
 R2 H5 Parts::A_Doc_end_none	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 R2 H5 Parts::A_Doc_end_p_close	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 R2 H5 Parts::A_Doc_end_p_qc	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
@@ -204,8 +204,6 @@ R2 H5 Parts::A_Doc_end_p_sub_false	ASSUMED held-host-closed-at-test-end (corpus 
 R2 H5 Parts::A_Doc_end_p_sub_qclose	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 R2 H5 Parts::A_Doc_end_value	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
 R2 H5 Parts::A_Doc_end_value_p_mod	ASSUMED held-host-closed-at-test-end (corpus PR 2432)
-R2 H5 Parts::A_Doc_tpclose_p_sub_qclose	ASSUMED held-host-closed-at-test-end (corpus PR 2432); the close at the test end also runs the page again after its failed TestPage.Close(), BC runs nothing
-R2 H5 Parts::A_Doc_tpclose_value_p_mod	ASSUMED held-host-closed-at-test-end (corpus PR 2432); the close at the test end also runs the page again after its failed TestPage.Close(), BC runs nothing
 R2 H5 Parts::B_Card_end_p_close	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler head passes; B_ only reads the log of its A_ cell (corpus PR 2432); main refuses or fails it
 R2 H5 Parts::B_Card_end_p_qc	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler head passes; B_ only reads the log of its A_ cell (corpus PR 2432); main refuses or fails it
 R2 H5 Parts::B_Card_end_p_qc_false	PINNED corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler head passes; B_ only reads the log of its A_ cell (corpus PR 2432); main refuses or fails it
@@ -220,8 +218,8 @@ R2 H5 Parts::B_Card_tpclose_p_qc	ASSUMED ran-after-refused-step (corpus PR 2432)
 R2 H5 Parts::B_Card_tpclose_p_qc_false	ASSUMED ran-after-refused-step (corpus PR 2432); head fails like main: TestPage.Close() with a part error or veto stays refused (issue 11128)
 R2 H5 Parts::B_Card_tpclose_p_sub_close	ASSUMED ran-after-refused-step (corpus PR 2432); head fails like main: TestPage.Close() with a part error or veto stays refused (issue 11128)
 R2 H5 Parts::B_Card_tpclose_p_sub_false	ASSUMED ran-after-refused-step (corpus PR 2432); head fails like main: TestPage.Close() with a part error or veto stays refused (issue 11128)
-R2 H5 Parts::B_Card_tpclose_p_sub_qclose	ASSUMED ran-after-refused-step (corpus PR 2432); head fails like main: TestPage.Close() with a part error or veto stays refused (issue 11128)
-R2 H5 Parts::B_Card_tpclose_value_p_mod	ASSUMED ran-after-refused-step (corpus PR 2432); head fails like main: TestPage.Close() with a part error or veto stays refused (issue 11128)
+R2 H5 Parts::B_Card_tpclose_p_sub_qclose	ASSUMED ran-after-refused-step (corpus PR 2432); head fails like main on the error text of TestPage.Close() alone (issue 11128)
+R2 H5 Parts::B_Card_tpclose_value_p_mod	ASSUMED ran-after-refused-step (corpus PR 2432); head passes: nothing runs after the raised TestPage.Close(); main fails it after its refused A_ cell
 R2 H5 Parts::B_Doc_end_none	ASSUMED ran-after-refused-step (corpus PR 2432); B_ only reads the log of its A_ cell
 R2 H5 Parts::B_Doc_end_p_close	ASSUMED ran-after-refused-step (corpus PR 2432); B_ only reads the log of its A_ cell
 R2 H5 Parts::B_Doc_end_p_qc	ASSUMED ran-after-refused-step (corpus PR 2432); B_ only reads the log of its A_ cell
@@ -236,4 +234,4 @@ R2 H5 Parts::B_Doc_tpclose_p_qc	ASSUMED ran-after-refused-step (corpus PR 2432);
 R2 H5 Parts::B_Doc_tpclose_p_qc_false	ASSUMED ran-after-refused-step (corpus PR 2432); head fails like main: TestPage.Close() with a part error or veto stays refused (issue 11128)
 R2 H5 Parts::B_Doc_tpclose_p_sub_close	ASSUMED ran-after-refused-step (corpus PR 2432); head fails like main: TestPage.Close() with a part error or veto stays refused (issue 11128)
 R2 H5 Parts::B_Doc_tpclose_p_sub_false	ASSUMED ran-after-refused-step (corpus PR 2432); head fails like main: TestPage.Close() with a part error or veto stays refused (issue 11128)
-R2 H5 Parts::B_Doc_tpclose_p_sub_qclose	ASSUMED ran-after-refused-step (corpus PR 2432); head fails like main: TestPage.Close() with a part error or veto stays refused (issue 11128)
+R2 H5 Parts::B_Doc_tpclose_p_sub_qclose	ASSUMED ran-after-refused-step (corpus PR 2432); head fails like main on the error text of TestPage.Close() alone (issue 11128)
