@@ -23,7 +23,7 @@ const OWN_CALL: &str = "dotnet { assembly(\"mscorlib\") { type(\"System.Version\
         local procedure OnOpen() var V: DotNet Version; begin V := V.Version(); end;
     }";
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 enum Phase {
     Test,
     Install,
@@ -40,6 +40,11 @@ fn noted(ws: &str, procedure: &str, phase: Phase) -> bool {
 
 /// [`noted`] for `<object>.<procedure>` with `dep` as the dependency app's source.
 fn traced(dep: &str, ws: &str, object: &str, procedure: &str, phase: Phase) -> bool {
+    touched(dep, ws, object, procedure, phase).0.dotnet
+}
+
+/// The trace of `<object>.<procedure>` run in `phase`, and the names of the objects it entered.
+fn touched(dep: &str, ws: &str, object: &str, procedure: &str, phase: Phase) -> (al_vm::impact::Touches, Vec<String>) {
     let (program, mut l) = al_sema::lower::compile(
         [("dep", Vec::new(), dep), ("ws", vec!["dep".to_string()], ws)]
             .into_iter()
@@ -73,7 +78,9 @@ fn traced(dep: &str, ws: &str, object: &str, procedure: &str, phase: Phase) -> b
         Phase::RunnerStep => session.in_runner_step(|s| s.call(o, r, inst, Vec::new())),
         _ => session.call(o, r, inst, Vec::new()),
     };
-    session.take_impact_trace().dotnet
+    let t = session.take_impact_trace();
+    let entered = (t.entered.iter()).map(|&o| l.program.objects[o].name.clone()).collect();
+    (t, entered)
 }
 
 const SHARED_START: [Phase; 3] = [Phase::Install, Phase::CompanyOpen, Phase::RunnerStep];
@@ -90,9 +97,25 @@ fn dotnet_of_a_dependency_app_in_the_shared_start_is_no_tests_state() {
 
 #[test]
 fn dotnet_with_a_workspace_subscriber_on_the_stack_counts() {
-    for phase in SHARED_START {
+    for phase in [Phase::Install, Phase::RunnerStep] {
         assert!(noted(THROUGH_DEP, "Run", phase), "called by a workspace subscriber");
         assert!(noted(OWN_CALL, "Run", phase), "made by a workspace subscriber");
+    }
+}
+
+// The company open of a test session runs in every session: a workspace subscriber that reaches .NET there would make
+// every codeunit a .NET one (measured on the corpus app: a workspace login subscriber, through Microsoft's telemetry
+// code, in each of its sessions). The subscriber is in the trace's `entered` instead, which lands in the codeunit's
+// record (al-testrun tests/suite/affected_run.rs), so a change that reaches it selects the codeunit.
+#[test]
+fn dotnet_of_a_workspace_subscriber_in_the_company_open_selects_through_entered() {
+    for ws in [THROUGH_DEP, OWN_CALL] {
+        let (t, entered) = touched(DEP, ws, "Step", "Run", Phase::CompanyOpen);
+        assert!(
+            !t.dotnet,
+            "a workspace subscriber of the open made every codeunit a .NET one"
+        );
+        assert!(entered.contains(&"Sub".to_string()), "{entered:?}");
     }
 }
 
@@ -136,6 +159,9 @@ fn dotnet_of_the_trigger_setup_ask_of_a_tests_write_counts_only_for_workspace_co
             !traced(ASKED, WRITE, "Sub", "Write", phase),
             "a workspace write in the shared start made its codeunit a .NET one"
         );
-        assert!(traced(table, ws_answers, "Sub", "Write", phase));
+        // In the company open the answering subscriber selects through `entered`.
+        let (t, entered) = touched(table, ws_answers, "Sub", "Write", phase);
+        assert_eq!(t.dotnet, !matches!(phase, Phase::CompanyOpen), "{phase:?}");
+        assert!(entered.contains(&"Sub".to_string()), "{entered:?}");
     }
 }
