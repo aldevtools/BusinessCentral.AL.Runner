@@ -47,10 +47,7 @@ fn route(a: &al_ir::AppInfo, dependencies_global: bool) -> (Route, Option<Assump
     } else if a.publisher.eq_ignore_ascii_case("Microsoft") {
         (Route::Global, None)
     } else if dependencies_global {
-        (
-            Route::Global,
-            Some(Assumption::DependencyPublishedAsGlobal),
-        )
+        (Route::Global, Some(Assumption::DependencyPublishedAsGlobal))
     } else {
         (Route::Dev, None)
     }
@@ -325,7 +322,11 @@ enum Logo<'a> {
 ///   corpus PR 2282, LTUSAppLogoMatrixRead.Codeunit.al; open corpus PR 1594).
 /// Any other bytes, a picture other than a PNG on a row that rests on an assumption, and an app whose manifest was not
 /// read, are not pinned.
-fn served_logo<'a>(a: &'a al_ir::AppInfo, row_assumed: Option<Assumption>, target: Option<&al_version::Target>) -> Logo<'a> {
+fn served_logo<'a>(
+    a: &'a al_ir::AppInfo,
+    row_assumed: Option<Assumption>,
+    target: Option<&al_version::Target>,
+) -> Logo<'a> {
     let bytes = match &a.logo {
         Some(al_ir::AppLogo::None) => return Logo::None,
         Some(al_ir::AppLogo::File(bytes)) => bytes.as_slice(),
@@ -443,11 +444,18 @@ mod tests {
         assert!(
             matches!(served_logo(&app(jfif_8x8()), global, None), Logo::Unknown(why) if why.contains("dependency-published-as-global"))
         );
-        let mut png = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, b'I', b'H', b'D', b'R'];
+        let mut png = vec![
+            0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, b'I', b'H', b'D', b'R',
+        ];
         png.extend_from_slice(&[0, 0, 0, 2, 0, 0, 0, 3]);
         assert!(matches!(
             served_logo(&app(png), global, None),
-            Logo::Picture { mime: "image/png", size: (2, 3), assumed: None, .. }
+            Logo::Picture {
+                mime: "image/png",
+                size: (2, 3),
+                assumed: None,
+                ..
+            }
         ));
         assert!(matches!(served_logo(&app(vec![1, 2, 3]), None, None), Logo::Unknown(_)));
     }

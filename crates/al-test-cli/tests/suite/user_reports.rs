@@ -2088,9 +2088,16 @@ codeunit 50000 T {{ Subtype = Test;
         None,
         &main("'a logo'", &size(535, 534, "image/jpeg")),
     );
-    assert_eq!((&o[0].1, &o[0].2[..]), (&Outcome::Pass, &assumed[..]), "text description: {o:?}");
+    assert_eq!(
+        (&o[0].1, &o[0].2[..]),
+        (&Outcome::Pass, &assumed[..]),
+        "text description: {o:?}"
+    );
     let o = run_over_system_as(Some("28.5"), MAIN_ID, e(), None, &main("Id", &size(0, 0, "")));
-    assert!(matches!(&o[0].1, Outcome::NotRun(why) if why.contains("icon imported from an app logo")), "28.5: {o:?}");
+    assert!(
+        matches!(&o[0].1, Outcome::NotRun(why) if why.contains("icon imported from an app logo")),
+        "28.5: {o:?}"
+    );
 }
 
 /// al-runner issue 8061: a dependency app published as global rests on `dependency-published-as-global`; its JPEG logo, pinned

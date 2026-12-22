@@ -11,8 +11,8 @@
 
 use crate::assumptions::Assumption;
 use crate::describe::Describe;
-use crate::picture::{self, jpeg_size, png_size};
 use crate::native::{Ctx, NativeFn, Signal, unsupported};
+use crate::picture::{self, jpeg_size, png_size};
 use crate::value::{LibraryValue, Value};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -194,13 +194,18 @@ fn import_object(c: &mut dyn Ctx, a: &[Value], empty_media: bool) -> Result<Opti
         None => pending,
     };
     let id = c.new_guid();
-    let stored = import_picture(c, a, stream_call, Stored {
-        size: picture::png_size(&bytes),
-        bytes,
-        mime,
-        pending,
-        assumed: None,
-    });
+    let stored = import_picture(
+        c,
+        a,
+        stream_call,
+        Stored {
+            size: picture::png_size(&bytes),
+            bytes,
+            mime,
+            pending,
+            assumed: None,
+        },
+    );
     let (width, height) = stored.size.unwrap_or((0, 0));
     store(c)?.objects.borrow_mut().insert(
         id,
