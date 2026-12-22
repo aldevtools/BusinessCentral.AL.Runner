@@ -105,6 +105,42 @@ codeunit 77133 "NB Snap Place"
     end;
 }
 
+// A subscriber and two table triggers that write a row, for the handler to set off.
+table 77132 "NB Snap Trigger"
+{
+    TableType = Temporary;
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Entry; Integer)
+        {
+            trigger OnValidate()
+            var
+                Place: Codeunit "NB Snap Place";
+            begin
+                Place.Write(2);
+            end;
+        }
+    }
+    keys { key(PK; Id) { } }
+    trigger OnInsert()
+    var
+        Place: Codeunit "NB Snap Place";
+    begin
+        Place.Write(2);
+    end;
+}
+codeunit 77136 "NB Snap Subscriber"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"NB Snap Tests", OnHandler, '', false, false)]
+    local procedure WriteRow()
+    var
+        Place: Codeunit "NB Snap Place";
+    begin
+        Place.Write(2);
+    end;
+}
+
 codeunit 77135 "NB Snap Writer"
 {
     trigger OnRun()
@@ -221,6 +257,46 @@ codeunit 77134 "NB Snap Tests"
         At('try', Report::"NB Snap Page Report", 'TryFunctionWrite: 1');
     end;
 
+    [Test]
+    [HandlerFunctions('PageOk')]
+    procedure HandlerWritesItself()
+    begin
+        At('own', Report::"NB Snap Page Report", 'DB:BWTMissing: 1');
+    end;
+
+    [Test]
+    [HandlerFunctions('PageOk')]
+    procedure HandlerRaisesEvent()
+    begin
+        At('event', Report::"NB Snap Page Report", 'DB:BWTMissing: 1');
+    end;
+
+    [Test]
+    [HandlerFunctions('PageOk')]
+    procedure HandlerValidates()
+    begin
+        At('trigger', Report::"NB Snap Page Report", 'DB:BWTMissing: 1');
+    end;
+
+    [Test]
+    [HandlerFunctions('PageOk')]
+    procedure HandlerInsertsTrue()
+    begin
+        At('insert true', Report::"NB Snap Page Report", 'DB:BWTMissing: 1');
+    end;
+
+    [Test]
+    [HandlerFunctions('PageOk')]
+    procedure HandlerTruncates()
+    begin
+        At('truncate', Report::"NB Snap Page Report", 'DB:BWTMissing: 1');
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnHandler()
+    begin
+    end;
+
     [TryFunction]
     local procedure TryWrite()
     var
@@ -233,9 +309,24 @@ codeunit 77134 "NB Snap Tests"
     [RequestPageHandler]
     procedure PageOk(var Page: TestRequestPage "NB Snap Page Report")
     var
+        Row: Record "NB IsoRun Row";
+        WithTriggers: Record "NB Snap Trigger";
         Place: Codeunit "NB Snap Place";
     begin
         case Place.Get() of
+            'own':
+                begin
+                    Row."Entry No." := 2;
+                    Row.Insert();
+                end;
+            'event':
+                OnHandler();
+            'trigger':
+                WithTriggers.Validate(Entry, 1);
+            'insert true':
+                WithTriggers.Insert(true);
+            'truncate':
+                Row.Truncate();
             'handler':
                 Place.Write(2);
             'validate':
