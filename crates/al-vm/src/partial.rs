@@ -411,7 +411,7 @@ impl Session {
                 // Under a key changed since the fetch, the row read is the fetched one, so its SystemId is compared with
                 // the one fetched: an `Insert` gave the buffer a new one for the new key, and BC still reads the field
                 // from the fetched row with no error (al-runner PR 11106 review round 1, cells `C_S1I_*`,
-                // corpus pull request still to open; `xrec-insert-delete-call`).
+                // corpus PR 2478; `xrec-insert-delete-call`).
                 if !key_changed || self.jit_inconsistent_read(&t, &fetched, &stored, p)?.is_some() {
                     return Err(e);
                 }

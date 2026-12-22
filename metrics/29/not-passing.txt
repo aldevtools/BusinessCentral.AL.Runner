@@ -147,10 +147,6 @@
 54200 Location_Chain_OnAfterDelete_Validate
 54200 Location_Chain_OnAfterInsert_CodeunitProc
 54200 Location_Chain_OnAfterInsert_Validate
-54320 A_Delete_CodeunitChangesCopy
-54320 A_Delete_VarChangesXRec
-54320 A_Insert_CodeunitChangesCopy
-54320 A_Insert_VarChangesXRec
 54320 B_Validate_AfterAssignment
 54320 B_Validate_AfterGet
 54320 B_Validate_AfterInsertFalse
@@ -339,8 +335,6 @@
 54946 TestLocal_HoldsNested_ClearAllInHelper
 54946 VariantGlobalSingleInstance_HoldsNested
 54946 VariantGlobalSingleInstance_HoldsRoot
-55469 Kept_Delete_ThenTriggerWrites
-55469 Kept_Insert_ThenTriggerWrites
 55640 NewLine_SortedLiteralRelationWideLaterValueControlOnMarkFieldWithRelatedRowInactive_ShowsAndSavesTheRow
 55640 NewLine_SortedLiteralRelationWideLaterValueControlOnMarkFieldWithRelatedRowOfOtherLine_ShowsAndSavesTheRow
 55640 NewLine_SortedLiteralRelationWideLaterValueControlOnMarkFieldWithRelatedRowOfTheLineInOtherCase_KeepsTypedValue
@@ -2916,7 +2910,6 @@
 76271 ById_CaptionClass42_OnResolveCaptionClass
 76271 ById_ExtensionTriggers_OnInstallApp
 76271 ById_UIHelperTriggers_CaptionClassTranslate
-76388 Insert_ModeAssignXRecFromRec_ExtTriggers
 76388 Insert_Page_OpenNew_ExtAndTableTriggers
 76388 Insert_RecordRef_AfterValidate_ExtAndTableTriggers
 76403 RPS_Execute_DeclarationShapes
@@ -4806,12 +4799,6 @@
 79264 Del_EA_TabProcPassesOwn
 79264 Del_EA_TabProcWritesOwn
 79264 Del_EA_WriteThenRead
-79264 Del_EA_WrittenActCopyFilters
-79264 Del_EA_WrittenActFilterGroup2
-79264 Del_EA_WrittenActNone
-79264 Del_EA_WrittenActReset
-79264 Del_EA_WrittenActSetCurrentKey
-79264 Del_EA_WrittenActSetFilter
 79264 Del_EB_ActCopyFilters
 79264 Del_EB_ActFilterGroup2
 79264 Del_EB_ActReset
@@ -4826,7 +4813,6 @@
 79264 Del_EB_WriteThenRead
 79264 Del_EB_WrittenActCopyFilters
 79264 Del_EB_WrittenActFilterGroup2
-79264 Del_EB_WrittenActNone
 79264 Del_EB_WrittenActReset
 79264 Del_EB_WrittenActSetCurrentKey
 79264 Del_EB_WrittenActSetFilter
@@ -4842,7 +4828,6 @@
 79264 Del_T_WriteThenRead
 79264 Del_T_WrittenActCopyFilters
 79264 Del_T_WrittenActFilterGroup2
-79264 Del_T_WrittenActNone
 79264 Del_T_WrittenActReset
 79264 Del_T_WrittenActSetCurrentKey
 79264 Del_T_WrittenActSetFilter
@@ -4853,12 +4838,6 @@
 79264 Ins_EA_TabProcPassesOwn
 79264 Ins_EA_TabProcWritesOwn
 79264 Ins_EA_WriteThenRead
-79264 Ins_EA_WrittenActCopyFilters
-79264 Ins_EA_WrittenActFilterGroup2
-79264 Ins_EA_WrittenActNone
-79264 Ins_EA_WrittenActReset
-79264 Ins_EA_WrittenActSetCurrentKey
-79264 Ins_EA_WrittenActSetFilter
 79264 Ins_EB_ActCopyFilters
 79264 Ins_EB_ActFilterGroup2
 79264 Ins_EB_ActReset
@@ -4873,7 +4852,6 @@
 79264 Ins_EB_WriteThenRead
 79264 Ins_EB_WrittenActCopyFilters
 79264 Ins_EB_WrittenActFilterGroup2
-79264 Ins_EB_WrittenActNone
 79264 Ins_EB_WrittenActReset
 79264 Ins_EB_WrittenActSetCurrentKey
 79264 Ins_EB_WrittenActSetFilter
@@ -4887,8 +4865,6 @@
 79264 Ins_T_TabProcWritesOwn
 79264 Ins_T_WriteThenRead
 79264 Ins_T_WrittenActCopyFilters
-79264 Ins_T_WrittenActFilterGroup2
-79264 Ins_T_WrittenActNone
 79264 Ins_T_WrittenActReset
 79264 Ins_T_WrittenActSetCurrentKey
 79264 Ins_T_WrittenActSetFilter
@@ -5292,7 +5268,6 @@
 81758 Insert_ThreeExt_TestPageOpenNew
 81758 Insert_True_ThreeExt_ChangeCompanyOther
 81758 Insert_True_ThreeExt_Descending_Filters
-81758 Insert_True_ThreeExt_ExtAssignsXRecFromRec
 81758 Insert_True_ThreeExt_ExtWritesXRecField
 81758 Insert_True_ThreeExt_FilterGroup2_Filters
 81758 Insert_True_ThreeExt_KeyNotDeclared_Filters
@@ -5323,20 +5298,13 @@
 81764 Insert_True_Customer_SystemId
 81776 Multi4_Insert_TestPageOpenNew
 81776 Multi4_Insert_True_CallerFilter_Filters
-81776 Multi4_Insert_True_ExtAssignsXRecFromRec
 81776 Multi4_Insert_True_ExtWritesXRecField
 81776 Multi4_Insert_True_RecordRefOpen
 81776 Spec_Insert_TestPageOpenNew
-81776 Spec_Insert_True_ExtAssignsXRecFromRec
-81776 Spec_Insert_True_ExtWritesXRecField
 81776 Spec_Insert_True_RecordRefOpen
 81776 StdText_Insert_TestPageOpenNew
-81776 StdText_Insert_True_ExtAssignsXRecFromRec
-81776 StdText_Insert_True_ExtWritesXRecField
 81776 StdText_Insert_True_RecordRefOpen
 81776 Whse_Insert_TestPageOpenNew
-81776 Whse_Insert_True_ExtAssignsXRecFromRec
-81776 Whse_Insert_True_ExtWritesXRecField
 81776 Whse_Insert_True_RecordRefOpen
 81861 P6924_Counters_Format_DigitsOnly
 81876 Other_Types

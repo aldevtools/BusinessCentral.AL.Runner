@@ -106,7 +106,7 @@ pub(crate) type WriteCalls = Rc<RefCell<Vec<Rc<WriteCall>>>>;
 ///   (corpus PR 2401 XRecLoadFieldsTests.Codeunit.al `Del_LoadA_Get` :387, all eight lines after the row is gone).
 /// - A field written to xRec, and Rec assigned to it, is read by every later trigger of the call, whichever trigger
 ///   wrote it (an extension's before trigger, the table's own, an extension's after trigger), for a partial, whole,
-///   copied and fresh record; Rec keeps its own value (the 76 cells of al-runner PR 11106 review round 1, corpus pull request still to open).
+///   copied and fresh record; Rec keeps its own value (the 76 cells of al-runner PR 11106 review round 1, corpus PR 2478 and, for 16 of them, merged XRec tests).
 /// - A read in a copy of xRec loads the copy only (corpus PR 1864 XRecWholeTests.al `Row_LoadFields_DeleteTrue` :5000,
 ///   `JustInTimeFieldLoad` at `OnAfterDelete`; that cell still fails here, because an unloaded field of Rec read in
 ///   `OnAfterDelete` gives the value held before the delete, as on main).
