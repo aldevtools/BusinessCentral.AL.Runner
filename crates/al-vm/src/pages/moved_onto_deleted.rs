@@ -117,7 +117,11 @@ impl Session {
             || (self.has(al_version::Gate::MovedOntoDeletedStaysFrom28)
                 && !self.has(al_version::Gate::MovedOntoDeletedRefreshesAgainFrom29));
         if stays {
-            st.borrow_mut().window.remove(target);
+            if block {
+                st.borrow_mut().window.drop_gone(target);
+            } else {
+                st.borrow_mut().window.remove(target);
+            }
             if how == PageMethod::Next {
                 on_row(self, &rec)?;
                 self.populate_current(st)?;

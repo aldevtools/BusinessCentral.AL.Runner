@@ -73,6 +73,8 @@ pub struct RowBlock {
     /// The cursor stands on the last row because `Last` put it there (`grow_block_last`). Every move, New and every new
     /// set of rows clears it.
     pub by_last: bool,
+    /// Rows a move dropped because the table no longer has them: a load they were part of stays read.
+    dropped: usize,
 }
 
 impl Deref for RowBlock {
@@ -93,6 +95,7 @@ impl RowBlock {
     pub fn set_rows(&mut self, rows: Vec<WindowRow>) {
         self.rows = rows.into();
         self.by_last = false;
+        self.dropped = 0;
     }
 
     /// Whether no row is held and no read showed anything about the view.
@@ -116,9 +119,15 @@ impl RowBlock {
         &self.rows[LOAD - 1]
     }
 
+    /// Drops the row at `idx`, which the table no longer has.
+    pub fn drop_gone(&mut self, idx: usize) {
+        self.rows.remove(idx);
+        self.dropped += 1;
+    }
+
     /// The block holds as many rows as a load reads, or more.
     pub fn holds_a_load(&self) -> bool {
-        fills_a_load(self.rows.len())
+        !self.rows.is_empty() && fills_a_load(self.rows.len() + self.dropped)
     }
 
     /// The block holds exactly the rows of one load.
