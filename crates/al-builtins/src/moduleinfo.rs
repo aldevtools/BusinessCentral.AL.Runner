@@ -585,7 +585,10 @@ fn listed_by_pin(filter: &str, name: &str) -> bool {
         match p.split_once('*') {
             None => p == t,
             Some((head, rest)) => t.strip_prefix(head).is_some_and(|t| {
-                t.char_indices().map(|(i, _)| i).chain([t.len()]).any(|i| glob(rest, &t[i..]))
+                t.char_indices()
+                    .map(|(i, _)| i)
+                    .chain([t.len()])
+                    .any(|i| glob(rest, &t[i..]))
             }),
         }
     }
@@ -650,7 +653,11 @@ mod tests {
 
     #[test]
     fn the_id_is_taken_where_the_pinned_reading_differs() {
-        for (f, n) in [("*.json", "nrs/obj.json"), ("a.yaml", "a.yaml"), ("nrs/*", "nrs/sub/e.xml")] {
+        for (f, n) in [
+            ("*.json", "nrs/obj.json"),
+            ("a.yaml", "a.yaml"),
+            ("nrs/*", "nrs/sub/e.xml"),
+        ] {
             assert_eq!(listed(f, n), listed_by_pin(f, n), "{f} {n}");
         }
         for (f, n) in [("a.yaml", "nrs/sub/a.yaml"), ("*.yaml", "x.yaXml"), ("nrs*", "nrs")] {
