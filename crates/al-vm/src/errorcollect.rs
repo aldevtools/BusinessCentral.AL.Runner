@@ -18,6 +18,7 @@
 
 use crate::{AlError, Session, Signal};
 use al_builtins::builtin_id::ids;
+use al_builtins::native::{Collection, mark_collection};
 use al_builtins::value::Value;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -117,7 +118,7 @@ impl Session {
         let start = sc.starts.pop().unwrap_or(0);
         if matches!(&outcome, Err(e) if !matches!(e, Signal::Exit(_) | Signal::Break | Signal::Continue)) {
             sc.held.truncate(start);
-            return outcome;
+            return mark_collection(outcome, Collection::Scope);
         }
         if !sc.starts.is_empty() || sc.held.len() <= start {
             return outcome;
@@ -133,9 +134,12 @@ impl Session {
                 ));
             }
             let collected = al_builtins::errorinfo::message_of(&held[0]).unwrap_or_default();
-            return Err(Signal::Error(Box::new(
-                al_builtins::errorinfo::internal_scope_end_error(&held[0], &collected),
-            )));
+            return mark_collection(
+                Err(Signal::Error(Box::new(
+                    al_builtins::errorinfo::internal_scope_end_error(&held[0], &collected),
+                ))),
+                Collection::Scope,
+            );
         }
         let first = al_builtins::errorinfo::message_of(&held[0]).unwrap_or_default();
         let message = if held.len() == 1 { first } else { summary(&first) };
@@ -146,7 +150,10 @@ impl Session {
             call_stack: String::new(),
             ..Default::default()
         }));
-        Err(crate::field_error_flag::scope_end_error(&held, error))
+        mark_collection(
+            Err(crate::field_error_flag::scope_end_error(&held, error)),
+            Collection::Scope,
+        )
     }
 
     /// The error-collection builtins; `None` when `id` is not one of them.
