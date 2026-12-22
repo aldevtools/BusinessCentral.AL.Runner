@@ -1062,9 +1062,13 @@ impl MemStore {
         self.counts.mutations.get()
     }
 
+    fn count_mutation(&self) {
+        self.counts.mutations.set(self.counts.mutations.get() + 1);
+    }
+
     /// The next change stamp: a new change counter, and one more of [`MemStore::mutations`].
     fn stamp(&mut self) {
-        self.counts.mutations.set(self.counts.mutations.get() + 1);
+        self.count_mutation();
         self.counter = next_stamp();
     }
 
@@ -1277,6 +1281,7 @@ impl MemStore {
         }
         self.dropped_backed_companies.insert(company.into(), ());
         self.copies.remove(&std::sync::Arc::from(company));
+        self.count_mutation();
         self.source_changed(company);
     }
 
@@ -1308,6 +1313,7 @@ impl MemStore {
         }
         self.dropped_backed_companies.insert(old.into(), ());
         self.dropped_backed_companies.remove(&std::sync::Arc::from(new));
+        self.count_mutation();
         self.source_changed(old);
         self.source_changed(new);
     }
@@ -1321,6 +1327,7 @@ impl MemStore {
             self.copies.insert(to.into(), source);
         }
         self.dropped_backed_companies.remove(&std::sync::Arc::from(to));
+        self.count_mutation();
         self.source_changed(to);
         let copied: Vec<(Slot, Table)> = self
             .tables

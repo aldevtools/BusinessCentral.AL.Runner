@@ -25,7 +25,7 @@ impl Session {
         appends: bool,
     ) -> Result<(InsertOutcome, bool), Signal> {
         let after = self.cap_row_copy(&row);
-        self.bg_write_check();
+        self.bg_record_write_check(rec, t);
         let store = self.store_for(rec)?;
         store.mark_next_write(mark);
         let done = store.insert_appending(cx, t, row, appends).map_err(refused)?;
@@ -47,7 +47,7 @@ impl Session {
     ) -> Result<WriteOutcome, Signal> {
         let after = self.cap_row_copy(&row);
         let before = (after.as_deref()).and_then(|r| self.cap_row_before(rec, cx, t, &t.primary_key(r)));
-        self.bg_write_check();
+        self.bg_record_write_check(rec, t);
         let store = self.store_for(rec)?;
         store.mark_next_write(mark);
         let done = store.modify(cx, t, row).map_err(refused)?;
@@ -75,7 +75,7 @@ impl Session {
             });
         }
         let (before, after) = (self.cap_row_before(rec, cx, t, old_pk), self.cap_row_copy(&row));
-        self.bg_write_check();
+        self.bg_record_write_check(rec, t);
         let store = self.store_for(rec)?;
         store.mark_next_write(mark);
         let done = store.rename(cx, t, old_pk, row).map_err(refused)?;
@@ -95,7 +95,7 @@ impl Session {
         pk: &[Value],
     ) -> Result<WriteOutcome, Signal> {
         let before = self.cap_row_before(rec, cx, t, pk);
-        self.bg_write_check();
+        self.bg_record_write_check(rec, t);
         let done = self.store_for(rec)?.delete(cx, t, pk).map_err(refused)?;
         self.bg_write_done();
         if matches!(done, WriteOutcome::Done) {
@@ -113,7 +113,7 @@ impl Session {
         filters: &[FieldFilter],
     ) -> Result<(), Signal> {
         let rows = self.cap_rows_before(rec, cx, t, filters);
-        self.bg_write_check();
+        self.bg_record_write_check(rec, t);
         self.store_for(rec)?.delete_all(cx, t, filters).map_err(refused)?;
         self.bg_write_done();
         self.cap_rows_deleted(rows);

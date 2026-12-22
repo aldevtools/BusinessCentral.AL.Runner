@@ -1,7 +1,8 @@
 // Neighbors of al-vm bgsession.rs `failed_session_served` (assumption failed-session-rolls-back, al-runner issue 10993): a
 // background session that fails. The refusals of this file are shapes no cell measures; they keep main's refusal ("NotRun"
 // on both binaries, so no row in differences.tsv): a Timeout (R13), no Record handed over (R14), a
-// filtered Record (R15), a session that ends with no error (R16), an error TestField raises (R17), a Modify of a missing row (R18), a SetTaskReady call (R19).
+// filtered Record (R15), a session that ends with no error (R16), an error TestField raises (R17), a Modify of a missing row (R18), a SetTaskReady call (R19), a write
+// of the Company table (R20 Insert, R21 Delete of a company with no written table) or of the User table (R22 Modify).
 // Each has a table, a worker and a test codeunit of its own under RequiredTestIsolation = Disabled, so a refused scenario does
 // not taint the later ones. Matrix.al holds the served cells (the corpus file BgSessionMatrix.al, with its controls). On BC 27 the
 // corpus harness refuses StartSession in a test (RQ_D03's #else branch): each test then checks that text and ends.
@@ -581,5 +582,197 @@ codeunit 50159 "BN T Set Task Ready"
     local procedure TryStart(var SessionId: Integer; var Row: Record "BN R19")
     begin
         Session.StartSession(SessionId, Codeunit::"BN W19", CompanyName(), Row);
+    end;
+}
+
+
+// R20: the failed session writes a system table, which no cell of BgSessionMatrix.al writes: main's refusal is kept (NotRun on
+// both binaries, no row in differences.tsv).
+
+table 50120 "BN R20"
+{
+    DataClassification = SystemMetadata;
+    fields { field(1; "Key"; Code[30]) { } }
+    keys { key(PK; "Key") { Clustered = true; } }
+}
+
+codeunit 50170 "BN W20"
+{
+    TableNo = "BN R20";
+
+    trigger OnRun()
+    var
+        Row: Record "BN R20";
+        Comp: Record Company;
+    begin
+        Row."Key" := 'ROW';
+        Row.Insert();
+        Comp.Name := 'BN NEW CO';
+        Comp.Insert();
+        Error('fails on purpose');
+    end;
+}
+
+codeunit 50180 "BN T R20"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    [Test]
+    procedure Case()
+    var
+        H: Codeunit "BN Helper";
+        Row: Record "BN R20";
+        Comp: Record Company;
+        SessionId: Integer;
+    begin
+        H.Clean(Database::"BN R20", 'ROW');
+        if Comp.Get('BN NEW CO') then
+            Comp.Delete();
+        Commit();
+        Row."Key" := 'GO';
+        ClearLastError();
+        if not H.Started(TryStart(SessionId, Row), SessionId) then
+            exit;
+        if H.Has(Database::"BN R20", 'ROW') then
+            Error('the row is there');
+    end;
+
+    [TryFunction]
+    local procedure TryStart(var SessionId: Integer; var Row: Record "BN R20")
+    begin
+        Session.StartSession(SessionId, Codeunit::"BN W20", CompanyName(), Row);
+    end;
+}
+
+
+// R21: the failed session writes a system table, which no cell of BgSessionMatrix.al writes: main's refusal is kept (NotRun on
+// both binaries, no row in differences.tsv).
+
+table 50121 "BN R21"
+{
+    DataClassification = SystemMetadata;
+    fields { field(1; "Key"; Code[30]) { } }
+    keys { key(PK; "Key") { Clustered = true; } }
+}
+
+codeunit 50171 "BN W21"
+{
+    TableNo = "BN R21";
+
+    trigger OnRun()
+    var
+        Row: Record "BN R21";
+        Comp: Record Company;
+    begin
+        Row."Key" := 'ROW';
+        Row.Insert();
+        Comp.Get('BN EMPTY CO');
+        Comp.Delete();
+        Error('fails on purpose');
+    end;
+}
+
+codeunit 50181 "BN T R21"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    [Test]
+    procedure Case()
+    var
+        H: Codeunit "BN Helper";
+        Row: Record "BN R21";
+        Comp: Record Company;
+        SessionId: Integer;
+    begin
+        H.Clean(Database::"BN R21", 'ROW');
+        if not Comp.Get('BN EMPTY CO') then begin
+            Comp.Name := 'BN EMPTY CO';
+            Comp.Insert();
+        end;
+        Commit();
+        Row."Key" := 'GO';
+        ClearLastError();
+        if not H.Started(TryStart(SessionId, Row), SessionId) then
+            exit;
+        if H.Has(Database::"BN R21", 'ROW') then
+            Error('the row is there');
+    end;
+
+    [TryFunction]
+    local procedure TryStart(var SessionId: Integer; var Row: Record "BN R21")
+    begin
+        Session.StartSession(SessionId, Codeunit::"BN W21", CompanyName(), Row);
+    end;
+}
+
+
+// R22: the failed session writes a system table, which no cell of BgSessionMatrix.al writes: main's refusal is kept (NotRun on
+// both binaries, no row in differences.tsv).
+
+table 50122 "BN R22"
+{
+    DataClassification = SystemMetadata;
+    fields { field(1; "Key"; Code[30]) { } }
+    keys { key(PK; "Key") { Clustered = true; } }
+}
+
+codeunit 50172 "BN W22"
+{
+    TableNo = "BN R22";
+
+    trigger OnRun()
+    var
+        Row: Record "BN R22";
+        U: Record User;
+    begin
+        Row."Key" := 'ROW';
+        Row.Insert();
+        U.SetRange("User Name", 'BNUSER');
+        U.FindFirst();
+        U."Full Name" := 'changed';
+        U.Modify();
+        Error('fails on purpose');
+    end;
+}
+
+codeunit 50182 "BN T R22"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    [Test]
+    procedure Case()
+    var
+        H: Codeunit "BN Helper";
+        Row: Record "BN R22";
+        U: Record User;
+        SessionId: Integer;
+    begin
+        H.Clean(Database::"BN R22", 'ROW');
+        U.SetRange("User Name", 'BNUSER');
+        if U.IsEmpty() then begin
+            U.Init();
+            U."User Security ID" := CreateGuid();
+            U."User Name" := 'BNUSER';
+            U.Insert();
+        end;
+        Commit();
+        Row."Key" := 'GO';
+        ClearLastError();
+        if not H.Started(TryStart(SessionId, Row), SessionId) then
+            exit;
+        if H.Has(Database::"BN R22", 'ROW') then
+            Error('the row is there');
+    end;
+
+    [TryFunction]
+    local procedure TryStart(var SessionId: Integer; var Row: Record "BN R22")
+    begin
+        Session.StartSession(SessionId, Codeunit::"BN W22", CompanyName(), Row);
     end;
 }
