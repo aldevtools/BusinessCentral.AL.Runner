@@ -1,5 +1,6 @@
 # key	entry
-# Main looks the SystemId up in the session company. The Same_ tests are the same on both.
+# Main looks the SystemId up in the session company. After_Delete and Ref_Modify give the same result on main, unflagged; the Same_
+# tests are the same on both.
 NSC Tests::R1_RowOnlyInOther	ASSUMED getbysystemid-record-company (corpus PR 2351)
 NSC Tests::R2_RowOnlyInOwn	ASSUMED getbysystemid-record-company (corpus PR 2351)
 NSC Tests::R3_SameSystemIdInBoth	ASSUMED getbysystemid-record-company (corpus PR 2351)
@@ -17,3 +18,5 @@ NSC Tests::With_CommittedRows	ASSUMED getbysystemid-record-company (corpus PR 24
 NSC Tests::With_TheOwnRowReadFirst	ASSUMED getbysystemid-record-company (corpus PR 2454)
 NSC Tests::Ref_CalcField	ASSUMED getbysystemid-record-company (corpus PR 2454)
 NSC Tests::Ref_GetTableOfAChangedRecord	ASSUMED getbysystemid-record-company (corpus PR 2454)
+NSC Tests::After_Delete	ASSUMED getbysystemid-record-company (corpus PR 2454)
+NSC Tests::Ref_Modify	ASSUMED getbysystemid-record-company (corpus PR 2454)
