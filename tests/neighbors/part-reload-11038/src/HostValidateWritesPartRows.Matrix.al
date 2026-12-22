@@ -1389,7 +1389,7 @@ codeunit 94754 "LT HVP Tests"
     end;
 
     // NB6: Document host with one part: read again as on a Card (corpus PR 2470).
-    // CLAIM: the part shows NEW2 (not measured: main's result stays).
+    // CLAIM: the part shows NEW2.
     [Test]
     procedure NB6_DocumentHost_OnePart()
     var
