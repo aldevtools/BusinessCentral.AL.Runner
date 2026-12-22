@@ -376,6 +376,8 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         report_flow,
         // Read only by the SaveAs whose run set it, which clears it before the run.
         failed_trigger: _,
+        // Set by a failed column and taken by the SaveAs whose run set it; cleared at the start of each run.
+        column_error: _,
         // A counter read only as a difference over one SaveAs run.
         reports_started: _,
         // Set only while a SaveAs run is in progress, and cleared when it ends.

@@ -969,6 +969,9 @@ pub(crate) struct ReportState {
     /// The run failed on a DataItemTableView `const(0D)` (`report_prepare`): a SaveAs whose answer is used keeps that error
     /// as the last error (corpus:"LT CJ Dataset Tests"/ZeroDateView_ConstZeroDate_SaveAsXml).
     pub(crate) zero_date_view_failed: bool,
+    /// What the failed column source of the run left (`reports/column_source_error.rs`), taken by the `save_trigger_error` of the
+    /// SaveAs whose run set it.
+    pub(crate) column_error: ColumnError,
     pub(crate) report_executed: Vec<std::rc::Weak<RefCell<Instance>>>,
     /// The parameters string of the `Execute` about to run (taken by `report_body`).
     pub(crate) execute_parameters: Option<String>,
@@ -1129,6 +1132,17 @@ pub(crate) struct RunningReport {
     /// The run entered a transaction world of a TransactionType = Update report: its writes run in that world's
     /// transaction, whatever the session's type (record/TxTypeUpdateReport.al TxU13 to TxU15 of corpus pull request 1488).
     pub(crate) update_world: bool,
+}
+
+/// The error a failed report column source left in the run of a SaveAs (`ReportState::column_error`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum ColumnError {
+    #[default]
+    None,
+    /// Wrapped as "The SourceExpr for report control '<column>' is not valid. ..." (code ReportSourceExpression).
+    Wrapped,
+    /// An operator error of the column's arguments on a BC major that leaves it as it is (code AL:DivideByZero or AL:Overflow).
+    Unwrapped,
 }
 
 /// How a running report body was started (`report_preview_pinned`).
