@@ -99,12 +99,18 @@ fn edit(dir: &Path, file: &str, from: &str, to: &str) {
 }
 
 fn alrunner(args: &[&str]) -> Output {
+    alrunner_env(args, &[])
+}
+
+/// [`alrunner`] with the environment variables `env`.
+fn alrunner_env(args: &[&str], env: &[(&str, &str)]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_al-runner"))
         .env("AL_CHECK_THREADS", "2")
         .env("AL_LOWER_THREADS", "2")
         .env("AL_TEST_THREADS", "2")
         .env("ALRUNNER_NO_PATH_NOTE", "1")
         .env("NO_COLOR", "1")
+        .envs(env.iter().copied())
         .args(args)
         .output()
         .expect("run al-runner")
@@ -128,6 +134,10 @@ fn s(p: &Path) -> String {
 
 /// A text run of the app in `dir` with `--affected` and the store in `dir`.
 fn run(dir: &Path, extra: &[&str]) -> Output {
+    run_env(dir, extra, &[])
+}
+
+fn run_env(dir: &Path, extra: &[&str], env: &[(&str, &str)]) -> Output {
     let app = s(&dir.join("app"));
     let store = s(&dir.join("store.json.gz"));
     let mut args = vec![
@@ -140,14 +150,18 @@ fn run(dir: &Path, extra: &[&str]) -> Output {
         store.as_str(),
     ];
     args.extend_from_slice(extra);
-    alrunner(&args)
+    alrunner_env(&args, env)
 }
 
 /// The `--output-json` document of [`run`].
 fn json_run(dir: &Path, extra: &[&str]) -> (Value, Output) {
+    json_run_env(dir, extra, &[])
+}
+
+fn json_run_env(dir: &Path, extra: &[&str], env: &[(&str, &str)]) -> (Value, Output) {
     let mut args = vec!["--output-json"];
     args.extend_from_slice(extra);
-    let o = run(dir, &args);
+    let o = run_env(dir, &args, env);
     let doc: Value = serde_json::from_slice(&o.stdout).unwrap_or_else(|e| panic!("{e}: {}", text(&o)));
     (doc, o)
 }
@@ -688,6 +702,18 @@ const ROW_READER: &str = r#"codeunit 50113 "Tests Row"
 }
 "#;
 
+const INSTALL_WAY: &str = r#"codeunit 50103 "Way"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    var
+        W: Codeunit "Row Writer";
+    begin
+        W.Write();
+    end;
+}
+"#;
+
 /// The reader, `Lib B` with its tests (which nothing writes for), the writer, and `way`, the object that calls it.
 fn row_app(name: &str, way: &str) -> PathBuf {
     let dir = scratch(name);
@@ -700,15 +726,30 @@ fn row_app(name: &str, way: &str) -> PathBuf {
     dir
 }
 
-/// Changes the value the writer writes, and expects the reader of the row to run.
-fn a_changed_writer_runs_the_reader(dir: &Path) {
-    let (doc, o) = json_run(dir, &[]);
-    assert_eq!(code(&o), 0, "{}", text(&o));
+/// The status of test `method` in a run's document.
+fn status(doc: &Value, method: &str) -> String {
+    let tests = doc["tests"].as_array().unwrap();
+    let t = tests.iter().find(|t| t["method"] == method);
+    t.unwrap_or_else(|| panic!("{method} did not run: {doc:#}"))["status"]
+        .as_str()
+        .unwrap()
+        .to_string()
+}
+
+/// Runs, changes the value the writer writes, runs again: the documents of both runs.
+fn runs_around_a_changed_writer(dir: &Path, extra: &[&str], env: &[(&str, &str)]) -> (Value, Value) {
+    let (doc, _) = json_run_env(dir, extra, env);
     edit(dir, "RowWriter.Codeunit.al", "'one'", "'two'");
-    let (doc2, o) = json_run(dir, &[]);
-    assert_eq!(code(&o), 0, "{}", text(&o));
-    assert!(methods(&doc2).contains(&"SeesTheRow".to_string()), "{doc:#}\n{doc2:#}");
-    eprintln!("DOC2 {doc2:#}");
+    let (doc2, _) = json_run_env(dir, extra, env);
+    (doc, doc2)
+}
+
+/// Changes the value the writer writes, and expects the reader of the row to run and pass in both runs.
+fn a_changed_writer_runs_the_reader(dir: &Path, extra: &[&str], env: &[(&str, &str)]) -> Value {
+    let (doc, doc2) = runs_around_a_changed_writer(dir, extra, env);
+    assert_eq!(status(&doc, "SeesTheRow"), "pass", "{doc:#}");
+    assert_eq!(status(&doc2, "SeesTheRow"), "pass", "{doc:#}\n{doc2:#}");
+    doc2
 }
 
 #[test]
@@ -730,30 +771,20 @@ fn a_changed_codeunit_a_test_enters_runs_that_test_for_the_platform_row_it_write
     );
     // The reader is the writer's caller here: it reads what it wrote.
     edit(&dir, "TestsRow.Codeunit.al", "    begin\n", "        W: Codeunit \"Row Writer\";\n    begin\n        W.Write();\n");
-    a_changed_writer_runs_the_reader(&dir);
+    let doc = a_changed_writer_runs_the_reader(&dir, &[], &[]);
+    assert_eq!(doc["selection"]["forcedFull"], false, "{doc:#}");
 }
 
 #[test]
 fn a_changed_helper_of_install_code_runs_the_readers_of_the_platform_row_it_writes() {
-    let dir = row_app(
-        "row_install",
-        r#"codeunit 50103 "Way"
-{
-    Subtype = Install;
-    trigger OnInstallAppPerCompany()
-    var
-        W: Codeunit "Row Writer";
-    begin
-        W.Write();
-    end;
-}
-"#,
-    );
-    a_changed_writer_runs_the_reader(&dir);
+    let dir = row_app("row_install", INSTALL_WAY);
+    // Without a dependency app the install code runs in each test's session, and the reader entered the writer.
+    let doc = a_changed_writer_runs_the_reader(&dir, &[], &[]);
+    assert_eq!(doc["selection"]["forcedFull"], false, "{doc:#}");
 }
 
 #[test]
-fn a_changed_helper_of_a_company_open_subscriber_runs_the_readers_of_the_platform_row_it_writes() {
+fn a_reader_refused_for_a_company_open_subscriber_runs_again_after_a_changed_helper() {
     let dir = row_app(
         "row_company_open",
         r#"codeunit 50103 "Way"
@@ -768,5 +799,13 @@ fn a_changed_helper_of_a_company_open_subscriber_runs_the_readers_of_the_platfor
 }
 "#,
     );
-    a_changed_writer_runs_the_reader(&dir);
+    // A subscriber of the company open that writes the database is refused (not pinned), so the reader is not run, and
+    // a codeunit with a test that was not run runs again in every narrowed run.
+    let (doc, doc2) = runs_around_a_changed_writer(&dir, &[], &[]);
+    for d in [&doc, &doc2] {
+        let t = d["tests"].as_array().unwrap().iter().find(|t| t["method"] == "SeesTheRow");
+        let message = t.and_then(|t| t["message"].as_str()).unwrap_or_default();
+        assert!(message.starts_with("NotRun: "), "{doc:#}\n{doc2:#}");
+    }
+    assert_eq!(doc2["selection"]["forcedFull"], false, "{doc2:#}");
 }
