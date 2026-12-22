@@ -1,0 +1,4 @@
+# key	entry
+NB CS Tests::CopyCompany_WithSubscribers_RaisesBothEventsWithRunTriggerTrue	PINNED tests/al-language/session-system/company/LtCsCombinedTests.al:124 (copy log 3; the After event :132; Rec.Id empty before, set after :123)
+NB CS Tests::DeletedCompany_ChangeCompanyAnswersFalse	PINNED tests/al-language/record/TestRecordChangeCompanyRows.al:167 (main: flagged only because an earlier test of the codeunit ran after a refused CopyCompany)
+NB CS Tests::PlainInsert_IdSetInAfterEvent	PINNED tests/al-language/session-system/company/LtCsCombinedTests.al:112 (setup log 5, Rec.Id set in the After event of a plain Insert())

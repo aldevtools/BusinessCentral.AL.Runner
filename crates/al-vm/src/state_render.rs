@@ -47,11 +47,13 @@ pub(crate) fn content(x: &dyn std::fmt::Debug) -> String {
 }
 
 /// The record state the state comparisons compare: a clone without what is not the record's content, the temporary
-/// table's id (`temp_tables` numbers it) and the record methods the variable ran (al-builtins `MethodTrail`).
+/// table's id (`temp_tables` numbers it), the record methods the variable ran (al-builtins `MethodTrail`) and the source of
+/// its row (`RowSource`, the runtime's own bookkeeping for the hand-on of a Validate, not AL-visible state).
 pub(crate) fn compared(r: &RecordState) -> RecordState {
     let mut view = r.clone();
     view.temp_id = None;
     view.methods = Default::default();
+    view.row_source = Default::default();
     view
 }
 
@@ -748,7 +750,7 @@ impl Render<'_> {
     /// A JSON or XML node's content: its own data, its children by [`Render::child`].
     fn node(&mut self, kind: &LibraryKind, lv: &LibraryValue, depth: u8) -> Out {
         use al_builtins::json::JsonNode;
-        use al_builtins::xml::XData;
+        use al_builtins::xml::{EndTag, XData};
         if depth > DEEPEST {
             return Err(format!("{kind}: nested more than {DEEPEST} deep"));
         }
@@ -797,13 +799,17 @@ impl Render<'_> {
                     ns,
                     attrs,
                     children,
-                    open,
-                    filled,
+                    end_tag,
                 } => Ok(format!(
-                    "element {} attributes {} children {} open {open} filled {filled}",
+                    "element {} attributes {} children {} end tag {}",
                     content(&(prefix, local, ns)),
                     kids(self, attrs)?,
-                    kids(self, children)?
+                    kids(self, children)?,
+                    match end_tag {
+                        EndTag::No => "No",
+                        EndTag::Parsed => "Parsed",
+                        EndTag::Given => "Given",
+                    }
                 )),
                 other => Ok(content(other)),
             },

@@ -1535,7 +1535,7 @@ impl Session {
                     kept.push(f);
                 }
             }
-            rec.borrow_mut().filters = kept;
+            rec.borrow_mut().filters = kept.into();
             any |= dropped;
         }
         Ok(any)
@@ -1696,8 +1696,8 @@ impl Session {
         self.hand_run_to_report_handler(inst, schema)
     }
 
-    /// Everything of a run after its request page: the triggers and the data items.
-    pub(crate) fn report_after_page(&mut self, run: &Run, schema: &Schema) -> Result<bool, Signal> {
+    /// The triggers and the data items of a run after its request page (`report_after_page`, `report_placeholder/run.rs`).
+    pub(crate) fn report_triggers_and_items(&mut self, run: &Run, schema: &Schema) -> Result<bool, Signal> {
         let report = schema.report();
         // A report that renders and declares no layout at all stops after OnInitReport and the request page with an error: no
         // OnPreReport, no data item (corpus:"LT RptPreRender Run": P195_ReportRun_PreRenderingOrder,
@@ -2013,7 +2013,7 @@ pub(crate) struct Run {
     /// The instance and object index of each extension that changes the run, in object id order.
     exts: Vec<(Inst, usize)>,
     /// The run writes the dataset of a `SaveAs` (into `Session::dataset`).
-    dataset: bool,
+    pub(crate) dataset: bool,
 }
 
 impl Run {
@@ -3375,11 +3375,10 @@ impl Session {
         let engine = self.engine.clone();
         // The Labels block: the caption labels of the base report's IncludeCaption columns, data items in declaration order
         // (nested ones where they stand), then the labels it declares, then for an extension the caption labels of its columns in
-        // the order of its `add` blocks and then its labels (format-evaluate/
-        // corpus:"LT P144 Report Labels Caption"/Sq_TwoDataItems_Labels_Order, corpus:"LT P144 Report Labels Caption"/Sq_TwoDataItems_ExtensionLabels_Order: Head, nested
-        // Line, Tail; `add(Line)` before `add(Head)`; corpus:"LT SM RptMrg Labels" for one data
-        // item; corpus:"PZ Report Labels": Labels_AreWrittenIntoTheDataset). Two extensions that add captions or labels are not
-        // pinned (their order) and are refused when the dataset is written.
+        // the order of its `add` blocks and then its labels; independent apps' extensions that each declare one label and no caption
+        // label: corpus:"RPT Order Rule Tests"/OrderRule_Labels (corpus:"LT P144 Report Labels Caption"/Sq_TwoDataItems_Labels_Order,
+        // /Sq_TwoDataItems_ExtensionLabels_Order; corpus:"LT SM RptMrg Labels"; corpus:"PZ Report Labels": Labels_AreWrittenIntoTheDataset).
+        // Two extensions adding captions or labels (order not pinned) are refused when the dataset is written.
         // (label, is a caption label): a caption label is written once, a declared one as often as it is declared.
         let mut labels: Vec<((String, String), bool)> = Vec::new();
         let push = |label: (String, String), labels: &mut Vec<((String, String), bool)>| {
@@ -3393,7 +3392,7 @@ impl Session {
             }
         }
         labels.extend(schema.report().labels.iter().cloned().map(|l| (l, false)));
-        let mut contributing = 0;
+        let (mut contributing, mut one_label_each) = (0, schema.report().independent_extension_apps);
         for &e in &schema.report().extensions {
             let Some(x) = engine.program.objects[e].report_ext.as_ref() else {
                 continue;
@@ -3401,6 +3400,7 @@ impl Session {
             let captions: Vec<(String, String)> = x.adds.iter().flat_map(|a| self.caption_labels(&a.columns)).collect();
             if !captions.is_empty() || !x.labels.is_empty() {
                 contributing += 1;
+                one_label_each &= captions.is_empty() && x.labels.len() == 1;
             }
             for label in captions {
                 push(label, &mut labels);
@@ -3408,7 +3408,7 @@ impl Session {
             labels.extend(x.labels.iter().cloned().map(|l| (l, false)));
         }
         let ds = self.report.dataset.as_mut().expect("a SaveAs run has a dataset");
-        if contributing > 1 {
+        if contributing > 1 && !one_label_each {
             // Observable only in the written dataset (`Dataset::finish`).
             ds.labels_unpinned = Some(
                 "a report with two extensions that add caption labels or labels (their order is not pinned)"
@@ -3619,7 +3619,7 @@ impl Session {
             // An Option field (`blob_column::option_field`) shows its OptionCaption (`Beta cap`), the way Format(Opt) does;
             // its OptionCaptionML the caption of the session language (corpus:"LT X Table Props Tests"/ReportColumn_OptionCaptionML_CaptionPerLanguage, `Plain` shows `Zwei` in 1031).
             Value::Option(n, _) if blob_column::option_field(&t, c).is_some() => {
-                let (t, pos) = blob_column::shown_option_field(&t, c).expect("checked");
+                let (t, pos) = blob_column::option_field(&t, c).expect("checked");
                 match self.members_of_field_in(t, pos, true)? {
                     Some((enum_field, members)) => match members.iter().find(|(ord, _, _)| ord == n) {
                         Some((_, name, caption)) => {

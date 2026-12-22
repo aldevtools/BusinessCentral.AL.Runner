@@ -64,7 +64,7 @@ struct MediaPart {
     sets: HashMap<Id, Vec<Id>>,
     removed: HashSet<Id>,
     outside_tenant: HashSet<Id>,
-    removed_by_writes: Vec<(Id, MediaObject)>,
+    removed_by_writes: Vec<crate::RemovedMedia>,
 }
 
 impl SessionParts {
