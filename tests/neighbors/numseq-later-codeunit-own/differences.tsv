@@ -1,0 +1,4 @@
+# key	entry	version
+NS Z Reader::R_N1	ASSUMED later-codeunit-sequences,ran-after-refused-step (corpus-pr2429:"NSQ Reader"/A_Current, own, Next Next (N1))
+NS Z Reader::R_N2	ASSUMED later-codeunit-sequences,ran-after-refused-step (corpus-pr2429:"NSQ Reader"/A_Current, own, Restart, write, asserterror (N2))
+NS Z Reader::R_N3	ASSUMED later-codeunit-sequences,ran-after-refused-step (corpus-pr2429:"NSQ Reader"/A_Current, own, Delete, write, asserterror (N3))
