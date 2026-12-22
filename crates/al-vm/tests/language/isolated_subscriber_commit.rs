@@ -1,8 +1,8 @@
 //! An isolated event's subscriber that commits and then raises (al-runner issue 10987, al-vm `isolated_commit.rs`).
 //!
 //! The rule: the error undoes the subscriber's writes since the last Commit, and every Commit is durable (corpus PR
-//! 2400, `TransactionEndShapes.al`, `CommitThenError_RowsAfterTheEvent`; corpus PR 2405 (merged, not yet pinned, corpus-pr2405:"TxB Event
-//! Tests"), `TransactionBoundaryShapes.al`, the H cells, reproduced in `isolated_subscriber_cells.rs`), served under
+//! 2400, `TransactionEndShapes.al`, `CommitThenError_RowsAfterTheEvent`; corpus PR 2405 (merged, not yet pinned),
+//! corpus-pr2405:"TxB Event Tests", `TransactionBoundaryShapes.al`, the H cells, reproduced in `isolated_subscriber_cells.rs`), served under
 //! the assumption `isolated-subscriber-commit-kept`. The shapes here are the first ones the runner met; a write of a
 //! demo table inside the subscriber is the one shape no cell reaches and keeps the answer from before, the store as it
 //! was when the subscriber started, with no mark.
