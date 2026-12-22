@@ -13,10 +13,20 @@
 //! A variable handed to two parameters of one call is not bound directly either (`handed_twice`: also two elements of one
 //! array, and a global together with the caller's parameter that stands for it).
 //!
-//! While the call runs, a by-reference mock parameter (`var` or not) and a global of the caller's own instance are one
-//! variable: `interp.rs` `watch_var_globals` aliases them as it does a scalar passed by `var` (same PR,
+//! While the call runs, a by-reference mock parameter (`var` or not) and a whole global of the caller's own instance are
+//! one variable: `interp.rs` `watch_var_globals` aliases them as it does a scalar passed by `var` (same PR,
 //! ByValue_Global_ChangedDuringCall, ByValue_GlobalAssigned_ParamFollows). Reaching that global by its name marks the
 //! assumption (`AliasWatch::assumed`). The return writes the parameter back as for every other parameter.
+//!
+//! Which variable of the caller the argument is, is decided once for every kind of `ir::Place`: `variable_of` gives its
+//! `Root`, and `Session::mock_argument` says what the call does about it. A local, an element of a local array and a
+//! parameter the caller got are a copy that the return writes back: the callee cannot name them. For every other root
+//! (an element of a global array, a global of the base object, a protected variable of another extension or record, a
+//! global handed to another instance) one variable is not measured: the call watches the global, and a read, a write or
+//! a `ClearAll` of it by its name refuses while the call runs (`interp.rs` `watch_covers`, the one condition). A call that
+//! hands an element of an array the caller got by reference refuses (`refuse_array_param_element`): the frame does not know
+//! which variable the array is. All of this starts when the session has built a mock object; before that main's answer
+//! is kept.
 //!
 //! One variable handed to two mock parameters of one call is not measured (`Bound::Shared`): an assignment to either
 //! parameter is refused, at any number of calls by name or interface calls further down. While an event that was handed such
@@ -25,7 +35,7 @@
 //! answer is kept.
 //!
 //! When a corpus bump pins the assumption, the bindings go with it (`Frame::direct_dotnet`, `RoutineFacts::dotnet_refs`).
-//! Entry points: `Session::direct_dotnet_params` (the call), `DotNetState::take_direct_params` (the callee's frame),
+//! Entry points: `Session::direct_dotnet_params` and `Session::mock_argument` (the call), `DotNetState::take_direct_params` (the callee's frame),
 //! `assign_reference` (the assignment: `refuse_shared`, then `mock_param_assign`), `Session::shared_to_event` (an event raise),
 //! `Session::mock_assigned_then_failed` (a failed call).
 
@@ -64,7 +74,7 @@ pub(crate) fn is_mock_ref_param(program: &ir::Program, r: &ir::Routine, i: usize
 }
 
 /// The caller's variable behind an argument place. Every kind of `ir::Place` is decided once, in `variable_of`; what the
-/// call does about each root is `Session::mock_argument_global`.
+/// call does about each root is `Session::mock_argument`.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) enum Root {
     /// A local of the frame, or a parameter it got by value: no other routine names it.
@@ -83,20 +93,31 @@ pub(crate) enum Root {
 
 /// The variable that place `p` is or is part of, as frame `f` of routine `caller` knows it, the record place of a
 /// `Root::Rec`, and whether `p` is only a part of the variable (an element, a field).
-pub(crate) fn variable_of<'a>(p: &'a ir::Place, caller: &ir::Routine, f: &Frame) -> (Root, Option<&'a ir::Place>, bool) {
+pub(crate) fn variable_of<'a>(
+    p: &'a ir::Place,
+    caller: &ir::Routine,
+    f: &Frame,
+) -> (Root, Option<&'a ir::Place>, bool) {
+    root_of(p, &|slot| match crate::interp::own_alias_of_slot(f, slot) {
+        Some(g) => Root::Global(g),
+        None if slot < caller.params && caller.by_var.get(slot) == Some(&true) => Root::Param(slot),
+        None => Root::Local(slot),
+    })
+}
+
+/// `variable_of`, with the root of a local slot given by `local`. The one match over the kinds of `ir::Place`.
+fn root_of<'a>(p: &'a ir::Place, local: &dyn Fn(usize) -> Root) -> (Root, Option<&'a ir::Place>, bool) {
     match p {
         ir::Place::Index(base, _) | ir::Place::Field(base, _) => {
-            let (root, rec, _) = variable_of(base, caller, f);
+            let (root, rec, _) = root_of(base, local);
             (root, rec, true)
         }
-        ir::Place::RecGlobal(base, object, slot) => {
-            (Root::Rec(Box::new(variable_of(base, caller, f).0), *object, *slot), Some(base), false)
-        }
-        ir::Place::Local(slot) => match crate::interp::own_alias_of_slot(f, *slot) {
-            Some(g) => (Root::Global(g), None, false),
-            None if *slot < caller.params && caller.by_var.get(*slot) == Some(&true) => (Root::Param(*slot), None, false),
-            None => (Root::Local(*slot), None, false),
-        },
+        ir::Place::RecGlobal(base, object, slot) => (
+            Root::Rec(Box::new(root_of(base, local).0), *object, *slot),
+            Some(base),
+            false,
+        ),
+        ir::Place::Local(slot) => (local(*slot), None, false),
         ir::Place::Global(g) => (Root::Global(*g), None, false),
         ir::Place::BaseGlobal(g) => (Root::Base(*g), None, false),
         ir::Place::ExtGlobal(ext, g) => (Root::Ext(*ext, *g), None, false),
@@ -117,7 +138,8 @@ pub(crate) fn handed_twice(args: &[ir::Arg], i: usize, caller: &ir::Routine, f: 
 
 /// The refusal of an element of an array the caller got by reference, handed to a mock parameter: the frame does not
 /// know which variable the array is, so no watch can cover it.
-const ARRAY_PARAM_ELEMENT: &str = "an element of an array parameter handed to a DotNet MockGraphQuery parameter (whether                                    the parameter and the caller's variable are one variable is not pinned)";
+const ARRAY_PARAM_ELEMENT: &str = "an element of an array parameter handed to a DotNet MockGraphQuery parameter (whether \
+    the parameter and the caller's variable are one variable is not pinned)";
 
 /// What a by-reference mock parameter is to the caller's variable behind its argument.
 pub(crate) enum MockArgument {
@@ -133,7 +155,12 @@ pub(crate) enum MockArgument {
 impl Session {
     /// Before a call of `callee` from frame `f`, once a mock object exists: refused when an element of an array the caller
     /// got by reference goes to a by-reference `MockGraphQuery` parameter (`ARRAY_PARAM_ELEMENT`).
-    pub(crate) fn refuse_array_param_element(&self, callee: (usize, usize), args: &[ir::Arg], f: &Frame) -> Result<(), Signal> {
+    pub(crate) fn refuse_array_param_element(
+        &self,
+        callee: (usize, usize),
+        args: &[ir::Arg],
+        f: &Frame,
+    ) -> Result<(), Signal> {
         if self.dotnet.mocks_made == 0 {
             return Ok(());
         }
@@ -181,7 +208,7 @@ impl Session {
     pub(crate) fn direct_dotnet_params(&self, callee: (usize, usize), args: &[ir::Arg], f: &Frame) -> DirectParams {
         let by_name = !self.next_interface_call;
         let program = &self.engine.program;
-                let r = &program.objects[callee.0].routines[callee.1];
+        let r = &program.objects[callee.0].routines[callee.1];
         let caller = &program.objects[f.object].routines[f.routine];
         let of_caller = |slot: usize| f.direct_dotnet.get(slot).copied().unwrap_or(Bound::Other);
         let bound: Vec<Bound> = (args.iter().enumerate())
@@ -291,5 +318,34 @@ fn refuse_shared(
     match shared {
         true => Err(Signal::unsupported(format!("{SHARED}: an assignment to the parameter"))),
         false => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn root(p: &ir::Place) -> Root {
+        root_of(p, &Root::Local).0
+    }
+
+    fn rec_global(object: usize, slot: usize) -> ir::Place {
+        ir::Place::RecGlobal(Box::new(ir::Place::Local(0)), object, slot)
+    }
+
+    /// Lowering refuses `Other.<protected var>` as an argument today, so no AL test reaches these roots.
+    #[test]
+    fn two_protected_variables_of_one_record_are_two_variables() {
+        assert_ne!(root(&rec_global(7, 1)), root(&rec_global(7, 2)));
+        assert_ne!(root(&rec_global(7, 1)), root(&rec_global(8, 1)));
+        assert_eq!(root(&rec_global(7, 1)), root(&rec_global(7, 1)));
+        assert_eq!(root(&rec_global(7, 1)), Root::Rec(Box::new(Root::Local(0)), 7, 1));
+    }
+
+    #[test]
+    fn a_protected_variable_of_another_extension_keeps_extension_and_slot() {
+        assert_ne!(root(&ir::Place::ExtGlobal(1, 3)), root(&ir::Place::ExtGlobal(2, 3)));
+        assert_ne!(root(&ir::Place::ExtGlobal(1, 3)), root(&ir::Place::BaseGlobal(3)));
+        assert_ne!(root(&ir::Place::BaseGlobal(3)), root(&ir::Place::Global(3)));
     }
 }

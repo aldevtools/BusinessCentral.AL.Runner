@@ -1,7 +1,8 @@
 // Scope: in-scope, OnPrem app (DotNet)
 // Neighbors of "which variable of the caller a by-reference MockGraphQuery parameter is": one row per kind of place the
 // argument can be x how the callee reaches the variable by its name (1 read, 2 write, 3 ClearAll, 4 read in a procedure
-// of the variable's owner) x whether a MockGraphQuery object was built. Written by a generator; own objects only.
+// of the variable's owner, 5 not at all: the callee assigns the parameter only) x whether a MockGraphQuery object was
+// built. Written by a generator; own objects only.
 codeunit 88450 "NG Place Host"
 {
     var
@@ -157,6 +158,12 @@ codeunit 88450 "NG Place Host"
                         Lib.Make(T, 'B');
                     R := 'owner=' + ByName(K) + ' param=' + Lib.Desc(T);
                 end;
+            5:
+                begin
+                    if M then
+                        Lib.Make(T, 'B');
+                    R := 'param=' + Lib.Desc(T);
+                end;
         end;
     end;
 
@@ -186,6 +193,12 @@ codeunit 88450 "NG Place Host"
                     if M then
                         Lib.Make(T, 'B');
                     R := 'owner=' + ByName(K) + ' param=' + Lib.Desc(T);
+                end;
+            5:
+                begin
+                    if M then
+                        Lib.Make(T, 'B');
+                    R := 'param=' + Lib.Desc(T);
                 end;
         end;
     end;
@@ -326,6 +339,12 @@ pageextension 88452 "NG Place Page Ext" extends "NG Place Page"
                         Lib.Make(T, 'B');
                     R := 'owner=' + OwnerDesc(K) + ' param=' + Lib.Desc(T);
                 end;
+            5:
+                begin
+                    if M then
+                        Lib.Make(T, 'B');
+                    R := 'param=' + Lib.Desc(T);
+                end;
         end;
     end;
 }
@@ -429,6 +448,12 @@ pageextension 88455 "NG Place Ext User" extends "NG Place Page Two"
                         Lib.Make(T, 'B');
                     R := 'owner=' + OwnerDesc() + ' param=' + Lib.Desc(T);
                 end;
+            5:
+                begin
+                    if M then
+                        Lib.Make(T, 'B');
+                    R := 'param=' + Lib.Desc(T);
+                end;
         end;
     end;
 }
@@ -524,6 +549,12 @@ tableextension 88457 "NG Place Table Ext" extends "NG Place Table"
                     if M then
                         Lib.Make(T, 'B');
                     R := 'owner=' + Other.OwnerDesc() + ' param=' + Lib.Desc(T);
+                end;
+            5:
+                begin
+                    if M then
+                        Lib.Make(T, 'B');
+                    R := 'param=' + Lib.Desc(T);
                 end;
         end;
     end;
@@ -654,6 +685,14 @@ codeunit 88459 "NG Place No Mock Tests"
     end;
 
     [Test]
+    procedure K02_GlobalElementConstIndex_ParamOnly_NoMock_AsMain()
+    var
+        R: Codeunit "NG Place Run";
+    begin
+        R.Expect('param=null after=null', R.Host(2, 5, false, false));
+    end;
+
+    [Test]
     procedure K02_GlobalElementConstIndex_Var_ReadByName_NoMock_AsMain()
     var
         R: Codeunit "NG Place Run";
@@ -675,6 +714,14 @@ codeunit 88459 "NG Place No Mock Tests"
         R: Codeunit "NG Place Run";
     begin
         R.Expect('param=null after=null', R.Host(2, 3, false, true));
+    end;
+
+    [Test]
+    procedure K02_GlobalElementConstIndex_Var_ParamOnly_NoMock_AsMain()
+    var
+        R: Codeunit "NG Place Run";
+    begin
+        R.Expect('param=null after=null', R.Host(2, 5, false, true));
     end;
 
     [Test]
@@ -702,6 +749,14 @@ codeunit 88459 "NG Place No Mock Tests"
     end;
 
     [Test]
+    procedure K03_GlobalElementVarIndex_ParamOnly_NoMock_AsMain()
+    var
+        R: Codeunit "NG Place Run";
+    begin
+        R.Expect('param=null after=null', R.Host(3, 5, false, false));
+    end;
+
+    [Test]
     procedure K03_GlobalElementVarIndex_Var_ReadByName_NoMock_AsMain()
     var
         R: Codeunit "NG Place Run";
@@ -723,6 +778,14 @@ codeunit 88459 "NG Place No Mock Tests"
         R: Codeunit "NG Place Run";
     begin
         R.Expect('param=null after=null', R.Host(3, 3, false, true));
+    end;
+
+    [Test]
+    procedure K03_GlobalElementVarIndex_Var_ParamOnly_NoMock_AsMain()
+    var
+        R: Codeunit "NG Place Run";
+    begin
+        R.Expect('param=null after=null', R.Host(3, 5, false, true));
     end;
 
     [Test]
@@ -822,6 +885,14 @@ codeunit 88459 "NG Place No Mock Tests"
     end;
 
     [Test]
+    procedure K07_ElementOfArrayParameter_ParamOnly_NoMock_AsMain()
+    var
+        R: Codeunit "NG Place Run";
+    begin
+        R.Expect('param=null after=null', R.Host(7, 5, false, false));
+    end;
+
+    [Test]
     procedure K08_BasePageGlobal_ReadByName_NoMock_AsMain()
     var
         R: Codeunit "NG Place Run";
@@ -854,6 +925,14 @@ codeunit 88459 "NG Place No Mock Tests"
     end;
 
     [Test]
+    procedure K08_BasePageGlobal_ParamOnly_NoMock_AsMain()
+    var
+        R: Codeunit "NG Place Run";
+    begin
+        R.Expect('param=null after=null', R.Page(8, 5, false));
+    end;
+
+    [Test]
     procedure K09_BasePageElement_ReadByName_NoMock_AsMain()
     var
         R: Codeunit "NG Place Run";
@@ -883,6 +962,14 @@ codeunit 88459 "NG Place No Mock Tests"
         R: Codeunit "NG Place Run";
     begin
         R.Expect('owner=null param=null after=null', R.Page(9, 4, false));
+    end;
+
+    [Test]
+    procedure K09_BasePageElement_ParamOnly_NoMock_AsMain()
+    var
+        R: Codeunit "NG Place Run";
+    begin
+        R.Expect('param=null after=null', R.Page(9, 5, false));
     end;
 
     [Test]
@@ -951,6 +1038,7 @@ codeunit 88459 "NG Place No Mock Tests"
 
 }
 
+// A MockGraphQuery object is built in every test. The rows head serves.
 codeunit 88460 "NG Place Mock Tests"
 {
     Subtype = Test;
@@ -973,14 +1061,6 @@ codeunit 88460 "NG Place Mock Tests"
     end;
 
     [Test]
-    procedure K01_Global_ClearAll_Mock_NotMeasured_Refused()
-    var
-        R: Codeunit "NG Place Run";
-    begin
-        R.Expect('not measured', R.Host(1, 3, true, false));
-    end;
-
-    [Test]
     procedure K01_Global_Var_ReadByName_Mock_OneVariable()
     var
         R: Codeunit "NG Place Run";
@@ -994,6 +1074,135 @@ codeunit 88460 "NG Place Mock Tests"
         R: Codeunit "NG Place Run";
     begin
         R.Expect('param=mock[C] name=mock[C] after=mock[C]', R.Host(1, 2, true, true));
+    end;
+
+    [Test]
+    procedure K02_GlobalElementConstIndex_ParamOnly_Mock_WrittenBack()
+    var
+        R: Codeunit "NG Place Run";
+    begin
+        R.Expect('param=mock[B] after=mock[B]', R.Host(2, 5, true, false));
+    end;
+
+    [Test]
+    procedure K02_GlobalElementConstIndex_Var_ParamOnly_Mock_WrittenBack()
+    var
+        R: Codeunit "NG Place Run";
+    begin
+        R.Expect('param=mock[B] after=mock[B]', R.Host(2, 5, true, true));
+    end;
+
+    [Test]
+    procedure K03_GlobalElementVarIndex_ParamOnly_Mock_WrittenBack()
+    var
+        R: Codeunit "NG Place Run";
+    begin
+        R.Expect('param=mock[B] after=mock[B]', R.Host(3, 5, true, false));
+    end;
+
+    [Test]
+    procedure K03_GlobalElementVarIndex_Var_ParamOnly_Mock_WrittenBack()
+    var
+        R: Codeunit "NG Place Run";
+    begin
+        R.Expect('param=mock[B] after=mock[B]', R.Host(3, 5, true, true));
+    end;
+
+    [Test]
+    procedure K04_Local_ReadByName_Mock_Copy()
+    var
+        R: Codeunit "NG Place Run";
+    begin
+        R.Expect('name=none param=mock[B] after=mock[B]', R.Host(4, 1, true, false));
+    end;
+
+    [Test]
+    procedure K04_Local_WriteByName_Mock_Copy()
+    var
+        R: Codeunit "NG Place Run";
+    begin
+        R.Expect('param=mock[A] name=none after=mock[A]', R.Host(4, 2, true, false));
+    end;
+
+    [Test]
+    procedure K04_Local_ClearAll_Mock_Copy()
+    var
+        R: Codeunit "NG Place Run";
+    begin
+        R.Expect('param=mock[A] after=mock[A]', R.Host(4, 3, true, false));
+    end;
+
+    [Test]
+    procedure K05_LocalElement_ReadByName_Mock_Copy()
+    var
+        R: Codeunit "NG Place Run";
+    begin
+        R.Expect('name=none param=mock[B] after=mock[B]', R.Host(5, 1, true, false));
+    end;
+
+    [Test]
+    procedure K05_LocalElement_WriteByName_Mock_Copy()
+    var
+        R: Codeunit "NG Place Run";
+    begin
+        R.Expect('param=mock[A] name=none after=mock[A]', R.Host(5, 2, true, false));
+    end;
+
+    [Test]
+    procedure K05_LocalElement_ClearAll_Mock_Copy()
+    var
+        R: Codeunit "NG Place Run";
+    begin
+        R.Expect('param=mock[A] after=mock[A]', R.Host(5, 3, true, false));
+    end;
+
+    [Test]
+    procedure K06_ParameterForTheGlobal_ReadByName_Mock_OneVariable()
+    var
+        R: Codeunit "NG Place Run";
+    begin
+        R.Expect('name=mock[B] param=mock[B] after=mock[B]', R.Host(6, 1, true, false));
+    end;
+
+    [Test]
+    procedure K06_ParameterForTheGlobal_WriteByName_Mock_OneVariable()
+    var
+        R: Codeunit "NG Place Run";
+    begin
+        R.Expect('param=mock[C] name=mock[C] after=mock[C]', R.Host(6, 2, true, false));
+    end;
+
+    [Test]
+    procedure K08_BasePageGlobal_ParamOnly_Mock_WrittenBack()
+    var
+        R: Codeunit "NG Place Run";
+    begin
+        R.Expect('param=mock[B] after=mock[B]', R.Page(8, 5, true));
+    end;
+
+    [Test]
+    procedure K09_BasePageElement_ParamOnly_Mock_WrittenBack()
+    var
+        R: Codeunit "NG Place Run";
+    begin
+        R.Expect('param=mock[B] after=mock[B]', R.Page(9, 5, true));
+    end;
+
+}
+
+// A MockGraphQuery object is built in every test. The rows head refuses: an own codeunit, so that no served row runs
+// after a refused one.
+codeunit 88461 "NG Place Refused Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure K01_Global_ClearAll_Mock_NotMeasured_Refused()
+    var
+        R: Codeunit "NG Place Run";
+    begin
+        R.Expect('not measured', R.Host(1, 3, true, false));
     end;
 
     [Test]
@@ -1101,70 +1310,6 @@ codeunit 88460 "NG Place Mock Tests"
     end;
 
     [Test]
-    procedure K04_Local_ReadByName_Mock_Copy()
-    var
-        R: Codeunit "NG Place Run";
-    begin
-        R.Expect('name=none param=mock[B] after=mock[B]', R.Host(4, 1, true, false));
-    end;
-
-    [Test]
-    procedure K04_Local_WriteByName_Mock_Copy()
-    var
-        R: Codeunit "NG Place Run";
-    begin
-        R.Expect('param=mock[A] name=none after=mock[A]', R.Host(4, 2, true, false));
-    end;
-
-    [Test]
-    procedure K04_Local_ClearAll_Mock_Copy()
-    var
-        R: Codeunit "NG Place Run";
-    begin
-        R.Expect('param=mock[A] after=mock[A]', R.Host(4, 3, true, false));
-    end;
-
-    [Test]
-    procedure K05_LocalElement_ReadByName_Mock_Copy()
-    var
-        R: Codeunit "NG Place Run";
-    begin
-        R.Expect('name=none param=mock[B] after=mock[B]', R.Host(5, 1, true, false));
-    end;
-
-    [Test]
-    procedure K05_LocalElement_WriteByName_Mock_Copy()
-    var
-        R: Codeunit "NG Place Run";
-    begin
-        R.Expect('param=mock[A] name=none after=mock[A]', R.Host(5, 2, true, false));
-    end;
-
-    [Test]
-    procedure K05_LocalElement_ClearAll_Mock_Copy()
-    var
-        R: Codeunit "NG Place Run";
-    begin
-        R.Expect('param=mock[A] after=mock[A]', R.Host(5, 3, true, false));
-    end;
-
-    [Test]
-    procedure K06_ParameterForTheGlobal_ReadByName_Mock_OneVariable()
-    var
-        R: Codeunit "NG Place Run";
-    begin
-        R.Expect('name=mock[B] param=mock[B] after=mock[B]', R.Host(6, 1, true, false));
-    end;
-
-    [Test]
-    procedure K06_ParameterForTheGlobal_WriteByName_Mock_OneVariable()
-    var
-        R: Codeunit "NG Place Run";
-    begin
-        R.Expect('param=mock[C] name=mock[C] after=mock[C]', R.Host(6, 2, true, false));
-    end;
-
-    [Test]
     procedure K06_ParameterForTheGlobal_ClearAll_Mock_NotMeasured_Refused()
     var
         R: Codeunit "NG Place Run";
@@ -1194,6 +1339,14 @@ codeunit 88460 "NG Place Mock Tests"
         R: Codeunit "NG Place Run";
     begin
         R.Expect('not measured', R.Host(7, 3, true, false));
+    end;
+
+    [Test]
+    procedure K07_ElementOfArrayParameter_ParamOnly_Mock_NotMeasured_Refused()
+    var
+        R: Codeunit "NG Place Run";
+    begin
+        R.Expect('not measured', R.Host(7, 5, true, false));
     end;
 
     [Test]

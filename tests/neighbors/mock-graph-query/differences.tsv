@@ -52,3 +52,34 @@ NG Alias Twice Tests E::LocalTwice_FirstHandedOnAndAssigned_Refused	REFUSED one 
 NG Alias Twice Tests F::LocalTwice_FirstHandedToAnInterfaceAndAssigned_Refused	REFUSED one variable handed to two parameters of a call, one of them a DotNet MockGraphQuery
 NG Alias Twice Tests I::GlobalTwice_GlobalChangedByName_BothRead_Refused	REFUSED the global variable G is read or changed by its name while a procedure it was passed to by var runs
 # The other refused shapes (NG Alias Twice Tests A, B, D, G, H, J, K, L) are not run on both binaries and show no difference: main refuses at DotNet new.
+# Place kinds of the argument (NeighborMockPlaces.al). The other refused rows (ClearAll, K07, K10, K11) are not run on both binaries: main refuses at DotNet new or at lowering.
+NG Place Mock Tests::K01_Global_ReadByName_Mock_OneVariable	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_GlobalAssigned_ParamFollows)
+NG Place Mock Tests::K01_Global_Var_ReadByName_Mock_OneVariable	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_GlobalAssigned_ParamFollows)
+NG Place Mock Tests::K01_Global_Var_WriteByName_Mock_OneVariable	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_Global_ChangedDuringCall)
+NG Place Mock Tests::K01_Global_WriteByName_Mock_OneVariable	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_Global_ChangedDuringCall)
+NG Place Mock Tests::K02_GlobalElementConstIndex_ParamOnly_Mock_WrittenBack	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_ArrayElement_ElementChanges)
+NG Place Mock Tests::K02_GlobalElementConstIndex_Var_ParamOnly_Mock_WrittenBack	PINNED corpus:"LT Y58 MockGraphQuery"/MockGraph_MissingUser (a var parameter as on main; the difference is that the mock is built)
+NG Place Mock Tests::K03_GlobalElementVarIndex_ParamOnly_Mock_WrittenBack	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_ArrayElement_ElementChanges)
+NG Place Mock Tests::K03_GlobalElementVarIndex_Var_ParamOnly_Mock_WrittenBack	PINNED corpus:"LT Y58 MockGraphQuery"/MockGraph_MissingUser (a var parameter as on main; the difference is that the mock is built)
+NG Place Mock Tests::K04_Local_ClearAll_Mock_Copy	PINNED corpus:"LT Y58 AAD Graph With Mock"/AadGraph_Mock_SaaS_ReadsMock (no parameter is assigned)
+NG Place Mock Tests::K04_Local_ReadByName_Mock_Copy	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449; the parameter is assigned over a held mock)
+NG Place Mock Tests::K04_Local_WriteByName_Mock_Copy	PINNED corpus:"LT Y58 AAD Graph With Mock"/AadGraph_Mock_SaaS_ReadsMock (no parameter is assigned)
+NG Place Mock Tests::K05_LocalElement_ClearAll_Mock_Copy	PINNED corpus:"LT Y58 AAD Graph With Mock"/AadGraph_Mock_SaaS_ReadsMock (no parameter is assigned)
+NG Place Mock Tests::K05_LocalElement_ReadByName_Mock_Copy	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449; the parameter is assigned over a held mock)
+NG Place Mock Tests::K05_LocalElement_WriteByName_Mock_Copy	PINNED corpus:"LT Y58 AAD Graph With Mock"/AadGraph_Mock_SaaS_ReadsMock (no parameter is assigned)
+NG Place Mock Tests::K06_ParameterForTheGlobal_ReadByName_Mock_OneVariable	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_GlobalAssigned_ParamFollows)
+NG Place Mock Tests::K06_ParameterForTheGlobal_WriteByName_Mock_OneVariable	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449 ByValue_Global_ChangedDuringCall)
+NG Place Mock Tests::K08_BasePageGlobal_ParamOnly_Mock_WrittenBack	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449; a base page global as the argument is not in the probe: follow-up cells)
+NG Place Mock Tests::K09_BasePageElement_ParamOnly_Mock_WrittenBack	ASSUMED mock-graph-query-by-value-parameter (corpus PR 2449; a base page global as the argument is not in the probe: follow-up cells)
+NG Place Refused Tests::K02_GlobalElementConstIndex_ReadByName_Mock_NotMeasured_Refused	REFUSED the global variable Arr is read or changed by its name while a procedure it was passed to by var runs
+NG Place Refused Tests::K02_GlobalElementConstIndex_Var_ReadByName_Mock_NotMeasured_Refused	REFUSED the global variable Arr is read or changed by its name while a procedure it was passed to by var runs
+NG Place Refused Tests::K02_GlobalElementConstIndex_Var_WriteByName_Mock_NotMeasured_Refused	REFUSED the global variable Arr is read or changed by its name while a procedure it was passed to by var runs
+NG Place Refused Tests::K02_GlobalElementConstIndex_WriteByName_Mock_NotMeasured_Refused	REFUSED the global variable Arr is read or changed by its name while a procedure it was passed to by var runs
+NG Place Refused Tests::K03_GlobalElementVarIndex_ReadByName_Mock_NotMeasured_Refused	REFUSED the global variable Arr is read or changed by its name while a procedure it was passed to by var runs
+NG Place Refused Tests::K03_GlobalElementVarIndex_Var_ReadByName_Mock_NotMeasured_Refused	REFUSED the global variable Arr is read or changed by its name while a procedure it was passed to by var runs
+NG Place Refused Tests::K03_GlobalElementVarIndex_Var_WriteByName_Mock_NotMeasured_Refused	REFUSED the global variable Arr is read or changed by its name while a procedure it was passed to by var runs
+NG Place Refused Tests::K03_GlobalElementVarIndex_WriteByName_Mock_NotMeasured_Refused	REFUSED the global variable Arr is read or changed by its name while a procedure it was passed to by var runs
+NG Place Refused Tests::K08_BasePageGlobal_ReadByName_Mock_NotMeasured_Refused	REFUSED the global variable G is read or changed by its name while a procedure it was passed to by var runs
+NG Place Refused Tests::K08_BasePageGlobal_ReadInOwner_Mock_NotMeasured_Refused	REFUSED the global variable G is read or changed by its name while a procedure it was passed to by var runs
+NG Place Refused Tests::K09_BasePageElement_ReadByName_Mock_NotMeasured_Refused	REFUSED the global variable Arr is read or changed by its name while a procedure it was passed to by var runs
+NG Place Refused Tests::K09_BasePageElement_ReadInOwner_Mock_NotMeasured_Refused	REFUSED the global variable Arr is read or changed by its name while a procedure it was passed to by var runs
