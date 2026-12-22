@@ -1453,6 +1453,10 @@ pub struct Page {
     /// Y24_P21_*), which is not built. Empty = nothing guarded.
     #[serde(default)]
     pub restricted_refusals: Vec<String>,
+    /// How many `systempart`, `customaction`, `usercontrol` and `fileuploadaction` the layout declares (also in page
+    /// extensions). The page lists none of them as a control: the test client has no member for them.
+    #[serde(default)]
+    pub dropped_parts: usize,
 }
 
 /// An `area(Name)` of a page's `actions` section.
@@ -2171,6 +2175,9 @@ pub struct Routine {
     /// other call pays for.
     #[serde(default)]
     pub reads_var_max_len: bool,
+    /// The source has a `with`: the lowering keeps only its body, so the record expression is in no statement.
+    #[serde(default)]
+    pub has_with: bool,
     /// The routine is declared `local`.
     #[serde(default)]
     pub local: bool,
@@ -2672,6 +2679,7 @@ mod tests {
             body: body.into(),
             expr_tys: vec![],
             reads_var_max_len: false,
+            has_with: false,
             local: false,
             internal: false,
         }
@@ -2792,6 +2800,7 @@ mod tests {
                     begin_pos: NO_POS,
                     expr_tys: vec![],
                     reads_var_max_len: false,
+                    has_with: false,
                     local: false,
                     internal: false,
                     body: vec![

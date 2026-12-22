@@ -422,8 +422,14 @@ impl Session {
             let static_lookup = s.lookup && s.lookup_kind == LookupKind::StaticRunModal && !s.statement_run;
             (static_lookup, s.lookup_page_from_table)
         };
-        let measured =
-            static_lookup && (zero && !self.page_rec(st).borrow().temporary || self.empty_open_probe_list(st));
+        // 1882 measured pages with a SourceTable only: a page without one has no Rec to read here. The List without a
+        // SourceTable and with `Editable = false` that `Page.RunModal(Id)` opens is the assumption's (corpus PR 2024).
+        if static_lookup && !zero && !st.borrow().static_run_record && self.no_source_list(st) == Some(true) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NoSourceListLookupRecord);
+        }
+        let measured = static_lookup
+            && self.has_source(st)
+            && (zero && !self.page_rec(st).borrow().temporary || self.empty_open_probe_list(st));
         measured.then(|| self.empty_open_left_on_cancel(st, None)).flatten()
     }
 
@@ -459,6 +465,7 @@ impl Session {
         };
         let list = self.engine.object_facts[object].page_type == Some(al_ir::PageType::List);
         list && is("Editable", "false")
+            && self.has_source(st)
             && self.object_property(object, "SourceTableTemporary").is_none()
             && !self.page_rec(st).borrow().temporary
     }
