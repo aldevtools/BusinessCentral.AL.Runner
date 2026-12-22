@@ -1,5 +1,5 @@
 # key	entry
-NB RH Tests::Run_Insert	ASSUMED request-page-handler-no-transaction (corpus PR 2494 Handler_Insert_None_Ok_RaisesNoTransaction)
+NB RH Tests::Run_Insert	PINNED corpus:"LT AZ Handler Tests"/RequestPageHandler_InsertBeforeOk
 NB RH Tests::Run_ModifyAll	ASSUMED request-page-handler-no-transaction (corpus PR 2494 Handler_ModifyAll_None_Ok_RaisesNoTransaction)
 NB RH Tests::Run_Helper	ASSUMED request-page-handler-no-transaction (corpus PR 2494 Handler_HelperCodeunit_None_Ok_RaisesNoTransaction)
 NB RH Tests::Run_Subscriber	ASSUMED request-page-handler-no-transaction (corpus PR 2494 Handler_Subscriber_None_Ok_RaisesNoTransaction)

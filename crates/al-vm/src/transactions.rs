@@ -948,7 +948,7 @@ impl Session {
     /// `Insert` is pinned (codeunits/TestWriteTxTestBoundary.al:Test09_NoneTestCannotWriteDirectly);
     /// the other writes are refused as unsupported rather than given a guessed outcome.
     pub(crate) fn gate_write(&self, method: RecordOp) -> Result<(), Signal> {
-        if !self.no_transaction() && !self.request_handler_refuses_write() {
+        if !self.no_transaction() && !self.request_handler_refuses_write(method) {
             return Ok(());
         }
         match method {

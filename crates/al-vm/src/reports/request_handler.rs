@@ -10,6 +10,7 @@
 use crate::transactions::{TxModel, no_transaction_error};
 use crate::{Session, Signal};
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::record_op::RecordOp;
 
 /// The `[RequestPageHandler]` that runs (`ReportState::request_handler`).
 #[derive(Clone, Copy)]
@@ -73,19 +74,34 @@ impl Session {
     }
 
     /// Whether a write now finds no transaction because a handler's own code makes it. In a TryFunction whose result the handler
-    /// uses the write raises that error instead (`gate_used_try_write`). Marked where the answer is not the one from before: the
-    /// own code of a `RunRequestPage`'s handler is pinned (corpus:"PA Report Contracts"/RequestPage_TableWriteInsideHandler), and
-    /// what a handler of a report run starts wrote already.
-    pub(crate) fn request_handler_refuses_write(&self) -> bool {
+    /// uses the write raises that error instead (`gate_used_try_write`), unless such writes are allowed. Not marked: what answers as
+    /// before (the own code of a `RunRequestPage`'s handler, corpus:"PA Report Contracts"/RequestPage_TableWriteInsideHandler; what
+    /// the handler of a report run starts), and [`Session::pinned_handler_write`].
+    pub(crate) fn request_handler_refuses_write(&self, method: RecordOp) -> bool {
         let Some(handler) = self.report.request_handler else {
             return false;
         };
         let own = self.in_request_handler();
-        let in_try = own && self.tx.used_tries.last().is_some_and(|t| t.world == self.tx.tx_world);
-        if own != handler.run_request_page || in_try {
+        let in_try = own
+            && !self.engine.write_in_try_allowed
+            && (self.tx.used_tries.last()).is_some_and(|t| t.world == self.tx.tx_world);
+        let as_before = own == handler.run_request_page;
+        if in_try || !(as_before || own && self.pinned_handler_write(method, &handler)) {
             assume(Assumption::RequestPageHandlerNoTransaction);
         }
         own && !in_try
+    }
+
+    /// The write the corpus pins: an Insert in the body of the handler of a static `Report.Run` of a report without a
+    /// TransactionType (corpus:"LT AZ Handler Tests"/RequestPageHandler_InsertBeforeOk).
+    fn pinned_handler_write(&self, method: RecordOp, handler: &RequestHandler) -> bool {
+        let run = &self.report;
+        method == RecordOp::Insert
+            && handler.depth + 1 == self.call_stack.len()
+            && run.run_bare
+            && !run.run_modal
+            && !run.run_by_variable
+            && run.report_running.last().is_none_or(|r| r.typed_world.is_none())
     }
 
     /// `LockTable()` by the own code of a handler, on a table that is not temporary.

@@ -235,7 +235,7 @@ codeunit 50806 "RH Tests"
 }
 "#;
 
-/// Corpus PR 2494, ReportRequestHandlerWrites.al, codeunit "LT RHW Tests". Clean where `main` gave the measured answer already: what
+/// Corpus PR 2494, ReportRequestHandlerWrites.al, codeunit "LT RHW Tests". Clean in the pinned Run_Insert (corpus:"LT AZ Handler Tests"/RequestPageHandler_InsertBeforeOk) and where `main` gave the measured answer already: what
 /// the handler starts, and corpus:"PA Report Contracts"/RequestPage_TableWriteInsideHandler (`Page_Insert`).
 #[test]
 fn issue_11124_the_own_code_of_a_request_page_handler_finds_no_transaction() {
@@ -257,7 +257,7 @@ fn issue_11124_the_own_code_of_a_request_page_handler_finds_no_transaction() {
     let assumed = Some("request-page-handler-no-transaction");
     let mut wrong = Vec::new();
     for (test, id) in [
-        ("Run_Insert", assumed),
+        ("Run_Insert", None),
         ("Run_ModifyAll", assumed),
         ("Run_Helper", assumed),
         ("Run_Subscriber", assumed),
