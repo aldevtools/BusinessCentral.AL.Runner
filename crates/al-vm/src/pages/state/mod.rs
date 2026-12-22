@@ -1075,6 +1075,8 @@ pub struct PageState {
     pub before_new: super::new_row_focus::BeforeNew,
     /// Set while New() left the focus in the new row and no other call followed: the focus of before (`new_row_focus.rs`).
     pub new_row_focus_was: Option<Option<usize>>,
+    /// The row the page stands on was inserted by the SetValue after such a New(); on main it is not stored yet.
+    pub new_row_inserted_by_focus: bool,
     /// A host that is a new, unsaved record while a part linked by a field shows rows of the blank key: only Close, OK, New()
     /// and a read of a host field are pinned for it, and a part field read or First that inserts it (pages/
     /// corpus:"LT DL Tests" QH_BlankRows_*).

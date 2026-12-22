@@ -7,3 +7,4 @@ NB NSI Tests::Served_Document_Linked_Empty_New	ASSUMED new-row-focus-stays-in-ro
 NB NSI Tests::Served_ListPlus_Unlinked_HostRow_New	ASSUMED new-row-focus-stays-in-row (corpus PR 2213)
 NB NSI Tests::Served_Card_Reopened	ASSUMED new-row-focus-stays-in-row (corpus PR 2241)
 NB NSI Tests::Kept_Card_NewTypedNew	ASSUMED new-row-focus-stays-in-row (corpus PR 2241)
+NB NSI Tests::Served_Document_PartReadAfterTyped	ASSUMED new-row-focus-stays-in-row (corpus PR 2241)

@@ -34,8 +34,7 @@
 //! - its Rec at New(): no filter, no marks, not temporary;
 //! - the host table: Text, Code and Integer fields over a Code key, DataClassification only, on the table and its fields, one key, no table extension, no subscriber, no
 //!   field trigger, and the cells' code exactly: OnInsert, OnModify and OnRename each one log call, and one procedure that
-//!   returns its fields as text (al-runner PR 10826 review, round 2).
-//!
+//!   returns its fields as text (al-runner PR 10826 review, round 2);
 //! - no stored row has the new row's blank key.
 //!
 //! After New() only host field reads and a SetValue outside the key that the field takes keep the focus in the new row
@@ -103,6 +102,7 @@ impl Session {
         });
         let mut s = host.borrow_mut();
         s.new_row_focus_was = None;
+        s.new_row_inserted_by_focus = typed.is_some_and(|(i, _)| s.focus != Some(i));
         match typed {
             Some((i, _)) if s.focus != Some(i) => {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NewRowFocusStaysInRow)
@@ -117,6 +117,10 @@ impl Session {
 
     /// Notes a test call on a page itself: any but the open, New() and Close (a move, a search, a mode action) is in no cell.
     pub(super) fn note_page_call_before_new(st: &St, m: PageMethod) {
+        if m != PageMethod::Close {
+            // Another page call leaves the row the SetValue after New() inserted.
+            st.borrow_mut().new_row_inserted_by_focus = false;
+        }
         if !matches!(
             m,
             PageMethod::OpenNew | PageMethod::OpenEdit | PageMethod::New | PageMethod::Close

@@ -2332,6 +2332,10 @@ impl Session {
             // 78622 DocumentHost_HeaderEditAndPartEdit; 60412 HostEdit_SurvivesAPartSavingItsOwnRow).
             return Ok(());
         }
+        // The row the SetValue after New() inserted (`new_row_focus.rs`) is not stored on main: nothing to save or refuse.
+        if host.borrow().new_row_inserted_by_focus {
+            return Ok(());
+        }
         if self.engine.object_facts[o].page_type != Some(al_ir::PageType::Document) || other_reached {
             return unsupported(
                 "a first field read on a part while its host holds an unsaved edit, other than on the only part reached of a Document page (whether the host saves first is not pinned)",

@@ -1376,4 +1376,38 @@ codeunit 51613 "NB NSI Tests"
         Trace += 'close=' + Log.Take() + ' rows=' + Rows();
         Error('%1', Trace);
     end;
+
+    [Test]
+    procedure Served_Document_PartReadAfterTyped()
+    var
+        P: TestPage "NB NSI Document Linked";
+    begin
+        Initialize();
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        Log.Take();
+        Trace += 'read=' + P.Lines.Note.Value() + Log.Take() + ' ';
+        P.Close();
+        Trace += 'close=' + Log.Take() + ' rows=' + Rows();
+        Error('%1', Trace);
+    end;
+
+    [Test]
+    procedure Kept_Card_FilterBeforeNew()
+    var
+        P: TestPage "NB NSI Card";
+    begin
+        Initialize();
+        AddHost();
+        P.OpenEdit();
+        P.Filter.Ascending(false);
+        P.New();
+        Log.Take();
+        P.Name.SetValue('N1');
+        Trace += 'typed=' + Log.Take() + ' rows=' + Rows() + ' ';
+        P.Close();
+        Trace += 'close=' + Log.Take() + ' rows=' + Rows();
+        Error('%1', Trace);
+    end;
 }

@@ -304,6 +304,28 @@ codeunit 52825 C
         P.Close();
         exit(s + ' ' + Format(H.Count()));
     end;
+    procedure PartReadAfterTyped(): Text
+    var P: TestPage "NRF Card Lines"; H: Record "NRF Host"; s: Text;
+    begin
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        s := P.Lines.Note.Value();
+        P.Close();
+        exit(Format(H.Count()));
+    end;
+    procedure FilterBeforeNew(): Text
+    var P: TestPage "NRF Card"; H: Record "NRF Host"; s: Text;
+    begin
+        Store('H1');
+        P.OpenEdit();
+        P.Filter.Ascending(false);
+        P.New();
+        P.Name.SetValue('N1');
+        s := Format(H.Count());
+        P.Close();
+        exit(s + ' ' + Format(H.Count()));
+    end;
     procedure PartLineBeforeNew(): Text
     var P: TestPage "NRF Card Lines"; H: Record "NRF Host"; s: Text;
     begin
@@ -496,4 +518,19 @@ fn a_second_field_after_the_focused_one_keeps_the_focus_on_the_old_row() {
         al_testkit::text(al_testkit::run_in(SRC, "C", "SecondFieldAfterSameControl")),
         "1 2"
     );
+}
+
+/// On main the new row is not stored here, so the read saves nothing and refuses nothing.
+#[test]
+fn a_part_field_read_after_the_typed_new_row_runs_as_on_main() {
+    assert_eq!(
+        al_testkit::text(al_testkit::run_in(SRC, "C", "PartReadAfterTyped")),
+        "1"
+    );
+}
+
+/// No cell calls the filter before New().
+#[test]
+fn a_filter_call_before_new_keeps_the_focus_on_the_old_row() {
+    assert_eq!(al_testkit::text(al_testkit::run_in(SRC, "C", "FilterBeforeNew")), "1 2");
 }
