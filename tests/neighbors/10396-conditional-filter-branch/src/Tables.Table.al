@@ -33,8 +33,8 @@ table 50101 "NB CFB Parcel"
         field(20; Moment; DateTime) { }
         field(21; ConstBlankMember; Code[20]) { TableRelation = if (Place = const(" ")) "NB CFB Shelf"; }
         field(22; ConstDateTime; Code[20]) { TableRelation = if (Moment = const(0DT)) "NB CFB Shelf"; }
-        // Not measured yet (review of PR 10864, round 1): a const() on a blank first Option member, an Enum, a Boolean, a Code and a Text
-        // field, a Code const beside a filter, and three filter conditions.
+        // Fields 30 to 34: one const() the runtime applies, 0/0 on both. Fields 35 to 39: beside a filter, and three or more conditions
+        // (corpus PR 2370). Fields 40 to 42: no cell has the kind beside a filter.
         field(23; Slot; Option) { OptionMembers = " ",A,B; }
         field(24; Sort; Enum "NB CFB Sort") { }
         field(25; Flag; Boolean) { }
@@ -46,6 +46,12 @@ table 50101 "NB CFB Parcel"
         field(34; ConstText; Code[20]) { TableRelation = if (Label = const('X')) "NB CFB Shelf"; }
         field(35; CodeConstAndFilter; Code[20]) { TableRelation = if ("Group Code" = const('X'), Kind = filter(A | B)) "NB CFB Shelf"; }
         field(36; ThreeFilters; Code[20]) { TableRelation = if (Kind = filter(A | B), Level = filter(1 .. 5), "Group Code" = filter(<> '')) "NB CFB Shelf"; }
+        field(37; EnumConstAndFilter; Code[20]) { TableRelation = if (Sort = const(Y), Kind = filter(A | B)) "NB CFB Shelf"; }
+        field(38; ConstAndTwoFilters; Code[20]) { TableRelation = if (Kind = const(A), Level = filter(1 .. 5), "Group Code" = filter(<> '')) "NB CFB Shelf"; }
+        field(39; FourFilters; Code[20]) { TableRelation = if (Kind = filter(A | B), Level = filter(1 .. 5), "Group Code" = filter(<> ''), Label = filter(<> '')) "NB CFB Shelf"; }
+        field(40; BooleanConstAndFilter; Code[20]) { TableRelation = if (Flag = const(true), Kind = filter(A | B)) "NB CFB Shelf"; }
+        field(41; TextConstAndFilter; Code[20]) { TableRelation = if (Label = const('X'), Kind = filter(A | B)) "NB CFB Shelf"; }
+        field(42; BlankFirstConstAndFilter; Code[20]) { TableRelation = if (Slot = const(" "), Kind = filter(A | B)) "NB CFB Shelf"; }
     }
     keys { key(PK; Id) { Clustered = true; } }
 }

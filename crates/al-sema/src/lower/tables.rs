@@ -163,8 +163,8 @@ impl Lowerer<'_> {
                     });
                     continue;
                 }
-                // A blank member that is not the first has no arm the runtime applies ([`blank_member_not_first`]).
-                if blank_member_not_first(&own.fields[pos].ty, value) {
+                // Only a blank member that is the first one has an arm the runtime applies ([`blank_const_member`]).
+                if blank_const_member(&own.fields[pos].ty, value).is_some_and(|p| p != Some(0)) {
                     return Vec::new();
                 }
                 // `const("Enum"::Value)` on an Enum field of that enum names the member as `const(Value)` does
@@ -1429,15 +1429,20 @@ fn field_qualified_member(raw: &str, name: &str) -> Option<String> {
     .then(|| member.to_string())
 }
 
-/// `const(" ")` on an Option field `ty` names its blank member; pinned only for a blank FIRST member (OptionMembers = " ",A:
-/// corpus:"LT TR Arms", the arm of the blank member and of A). A blank member elsewhere has no arm the runtime applies, and
-/// reads 0/0 in the Field table (corpus PR 2324, FieldRelationFieldNoTypePairs.al, ConstBranch).
-fn blank_member_not_first(ty: &Ty, value: &str) -> bool {
+/// `const(" ")` on an Option field `ty` names its blank member: `Some` of that member's position, `Some(None)` when the Option has
+/// none (BC refuses that relation, AL0383); `None` for any other condition. The arm is pinned only for a blank FIRST member
+/// (OptionMembers = " ",A: corpus:"LT TR Arms", the arm of the blank member and of A).
+fn blank_const_member(ty: &Ty, value: &str) -> Option<Option<usize>> {
     match ty {
-        Ty::Option(members) => {
-            value.trim().trim_matches('"').trim().is_empty()
-                && members.iter().position(|m| m.trim().is_empty()) != Some(0)
+        Ty::Option(members) if value.trim().trim_matches('"').trim().is_empty() => {
+            Some(members.iter().position(|m| m.trim().is_empty()))
         }
-        _ => false,
+        _ => None,
     }
+}
+
+/// Whether the condition is `const(" ")` on an Option whose blank member is not its first one: it has no arm the runtime applies,
+/// and reads 0/0 in the Field table (corpus PR 2324, FieldRelationFieldNoTypePairs.al, ConstBranch).
+fn blank_member_not_first(ty: &Ty, value: &str) -> bool {
+    matches!(blank_const_member(ty, value), Some(Some(n)) if n > 0)
 }

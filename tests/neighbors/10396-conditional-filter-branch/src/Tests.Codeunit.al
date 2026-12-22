@@ -199,48 +199,84 @@ codeunit 50150 "NB CFB Tests"
         Check(Database::"NB CFB Parcel", 22, 0, 0);
     end;
 
-    // Not measured yet: main's answer on both until the held probe reads them; 0/0 is what BC gives every other conditional relation.
+    // Applied_*: one const() the runtime applies, 0/0 as on main (corpus PR 2370, FieldTable_ConstKinds). Unmeasured_*: a const() beside a
+    // filter of a kind no cell has keeps main's answer, a refusal of RelationFieldNo; 0/0 is what BC gives every other conditional relation.
 
     [Test]
-    procedure Unmeasured_ConstBlankFirst()
+    procedure Applied_ConstBlankFirst()
     begin
         Check(Database::"NB CFB Parcel", 30, 0, 0);
     end;
 
     [Test]
-    procedure Unmeasured_ConstEnum()
+    procedure Applied_ConstEnum()
     begin
         Check(Database::"NB CFB Parcel", 31, 0, 0);
     end;
 
     [Test]
-    procedure Unmeasured_ConstBoolean()
+    procedure Applied_ConstBoolean()
     begin
         Check(Database::"NB CFB Parcel", 32, 0, 0);
     end;
 
     [Test]
-    procedure Unmeasured_ConstCode()
+    procedure Applied_ConstCode()
     begin
         Check(Database::"NB CFB Parcel", 33, 0, 0);
     end;
 
     [Test]
-    procedure Unmeasured_ConstText()
+    procedure Applied_ConstText()
     begin
         Check(Database::"NB CFB Parcel", 34, 0, 0);
     end;
 
     [Test]
-    procedure Unmeasured_CodeConstAndFilter()
+    procedure Measured_CodeConstAndFilter()
     begin
         Check(Database::"NB CFB Parcel", 35, 0, 0);
     end;
 
-    // Three conditions: the cells have one and two.
     [Test]
-    procedure Unmeasured_ThreeFilters()
+    procedure Measured_ThreeFilters()
     begin
         Check(Database::"NB CFB Parcel", 36, 0, 0);
+    end;
+
+    [Test]
+    procedure Measured_EnumConstAndFilter()
+    begin
+        Check(Database::"NB CFB Parcel", 37, 0, 0);
+    end;
+
+    [Test]
+    procedure Measured_ConstAndTwoFilters()
+    begin
+        Check(Database::"NB CFB Parcel", 38, 0, 0);
+    end;
+
+    [Test]
+    procedure Measured_FourFilters()
+    begin
+        Check(Database::"NB CFB Parcel", 39, 0, 0);
+    end;
+
+    [Test]
+    procedure Unmeasured_BooleanConstAndFilter()
+    begin
+        Check(Database::"NB CFB Parcel", 40, 0, 0);
+    end;
+
+    [Test]
+    procedure Unmeasured_TextConstAndFilter()
+    begin
+        Check(Database::"NB CFB Parcel", 41, 0, 0);
+    end;
+
+    [Test]
+    procedure Unmeasured_BlankFirstConstAndFilter()
+    begin
+        Check(Database::"NB CFB Parcel", 42, 0, 0);
     end;
 }

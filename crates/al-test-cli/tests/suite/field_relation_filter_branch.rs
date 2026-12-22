@@ -1,5 +1,5 @@
 //! Field.RelationTableNo and RelationFieldNo of a TableRelation with one `if` branch, a filter condition and no `else` are 0,
-//! as those of every conditional relation (corpus PR 2287, merged, and corpus PR 2324, open; al-runner issue 10396).
+//! as those of every conditional relation (corpus PRs 2287, 2324 and 2370; al-runner issue 10396).
 //!
 //! Needs `System.app` of the pinned build in the artifact cache (`al_testfiles`).
 
@@ -82,6 +82,8 @@ codeunit 50120 T
             Error('field %1: %2, expected %3', FieldNo, Got, Expected);
     end;
 
+    // A scan that filters on RelationTableNo leaves the rows out whose value rests on the entry.
+    [Test] procedure ScanByRelationTableNo() var F: Record Field; begin F.SetRange(TableNo, Database::Parcel); F.SetRange("No.", 10); F.SetRange(RelationTableNo, 50100); if not F.IsEmpty() then Error('found'); end;
     [Test] procedure Plain() begin Expect(10, '0/0'); end;
     [Test] procedure Named() begin Expect(11, '0/0'); end;
     [Test] procedure NamedWhere() begin Expect(12, '0/0'); end;
@@ -120,6 +122,7 @@ fn issue_10396_one_filter_branch_reads_zero() {
         &o,
         &[
             "Plain",
+            "ScanByRelationTableNo",
             "Named",
             "NamedWhere",
             "ConstAndFilter",

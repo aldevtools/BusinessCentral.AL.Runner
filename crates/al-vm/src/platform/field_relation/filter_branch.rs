@@ -4,20 +4,18 @@
 use al_builtins::value::RtType;
 use al_ir::{MetaRelationArm, ObjectHead as Object};
 
-/// Whether every condition of the one branch `m` is of a kind the cells of `relation-columns-filter-branch` have: a `filter(...)`
-/// (on an Option, a Code and an Integer field; corpus PR 2287 FilterOneBranch, FilterFilterOneBranch, ConstFilterOneBranch), an
-/// Option `const(...)` of a named member beside a filter (ConstFilterOneBranch: `Kind = const(A), Level = filter(1 .. 5)`), and a
-/// `const(...)` the runtime does not apply on a blank Option member that is not the first or on a DateTime (corpus PR 2324,
-/// ConstBranch). The cells have one and two conditions (corpus PR 2287, FilterFilterOneBranch and ConstFilterOneBranch); a branch
-/// with more keeps main's answer until a cell reads it.
+/// Whether every condition of the one branch `m` is of a kind the cells of `relation-columns-filter-branch` have:
+/// - a `filter(...)` (corpus PR 2287, FilterOneBranch and FilterFilterOneBranch);
+/// - a `const(...)` the runtime does not apply, on a blank Option member that is not the first or on a DateTime (corpus PR 2324,
+///   ConstBranch);
+/// - beside a filter, an Option `const(...)` of a named member (corpus PR 2287, ConstFilterOneBranch) and a `const(...)` on a Code
+///   or an Enum field (corpus PR 2370, FieldTable_ConstFilter).
+///
+/// The number of conditions does not matter: the cells have one, two and three (corpus PR 2370, FieldTable_Conditions).
 pub(super) fn measured(table: &Object, m: &MetaRelationArm) -> bool {
     let Some(schema) = table.table.as_ref() else {
         return false;
     };
-    // The condition counts the cells have.
-    if m.conditions.len() > 2 {
-        return false;
-    }
     let any_filter = m.filters.iter().any(|f| *f);
     m.conditions.iter().enumerate().all(|(i, &pos)| {
         if m.filters.get(i).copied().unwrap_or(false) {
@@ -35,6 +33,7 @@ pub(super) fn measured(table: &Object, m: &MetaRelationArm) -> bool {
                 Some(_) => any_filter,
                 None => false,
             },
+            Some(RtType::Code(_) | RtType::Enum(_)) => any_filter,
             _ => false,
         }
     })
