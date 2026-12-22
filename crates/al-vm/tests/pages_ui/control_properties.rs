@@ -67,7 +67,7 @@ fn editable_false_in_on_open_page_of_a_new_card_keeps_the_page_editable_and_lock
 }
 
 /// The page reads Yes and a page-variable control No (assumption open-editable-false-new-row; the `OpenNew_Off` cell
-/// of corpus PR @NEW@ "LT POM Tests" reads `pe=Yes;nameE=No;noteE=No`).
+/// of corpus PR 2511 "PAG OMb ByPageType" reads `pe=Yes;nameE=No;noteE=No`).
 #[test]
 fn a_variable_control_of_a_new_card_after_editable_false_reads_not_editable() {
     assert_eq!(text(al_testkit::run_in(LOCK, "C", "NewVar")), "No");

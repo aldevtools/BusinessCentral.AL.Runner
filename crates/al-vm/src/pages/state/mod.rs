@@ -1584,7 +1584,7 @@ impl PageState {
     /// OnInit has run: the Editable set on the page variable before it ran applies now, and what OnInit assigned to
     /// `CurrPage.Editable` is forgotten (`open_editable` keeps that it happened). On a non-modal `Page.Run` of a Card
     /// with no preset it stands (assumption trap-page-editable-preset; a `TestPage.Open*` and a RunObject action forget it,
-    /// corpus PR @NEW@ "LT POM Tests").
+    /// corpus PR 2511 "PAG OMa PresetsAndCreate").
     pub(crate) fn editable_after_init(&mut self) {
         let stands = std::mem::take(&mut self.oninit_editable_stands);
         match self.take_editable_preset() {

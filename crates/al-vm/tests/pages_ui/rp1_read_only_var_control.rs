@@ -70,6 +70,6 @@ fn a_variable_control_of_a_read_only_card_opened_for_view_reads_not_editable() {
 
 #[test]
 fn a_variable_control_of_a_read_only_worksheet_reads_not_editable() {
-    // Assumption readonly-page-variable-control-page-types; the `OpenEdit_RoWksh` cell of corpus PR @NEW@ "LT POM Tests".
+    // Assumption readonly-page-variable-control-page-types; the `OpenEdit_RoWksh` cell of corpus PR 2511 "PAG OMb ByPageType".
     assert_eq!(text(run_in(SRC, "C", "Worksheet")), "No");
 }
