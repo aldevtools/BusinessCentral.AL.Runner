@@ -332,7 +332,7 @@ impl Session {
         }
         self.save_before_page_var_validate(st, idx)?;
         if matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Field(_)) && self.has_source(st) {
-            self.reset_table_globals(&self.page_rec(st));
+            self.reset_table_globals(&self.page_rec(st))?;
         }
         self.activate_for_set_value(st, idx)?;
         // Only an Update() requested by this call's triggers refreshes at its end.
@@ -1960,9 +1960,9 @@ impl Session {
         // A validation through the page runs the table's OnValidate on fresh table
         // globals, and leaves the page's record with fresh globals (ADR-021 decision 8;
         // corpus probes TableGlobals_PageFieldValidate_*, TableGlobals_PageRec_ActionGlobalsAreLostAfterPageFieldValidation).
-        self.reset_table_globals(rec);
+        self.reset_table_globals(rec)?;
         let validated = self.platform_validate(self.test_page_control_site(st), rec, pos, value);
-        self.reset_table_globals(rec);
+        self.reset_table_globals(rec)?;
         self.pages.curr_field_no.pop();
         validated.map(drop)
     }
