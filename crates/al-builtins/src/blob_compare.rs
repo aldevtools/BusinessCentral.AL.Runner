@@ -39,7 +39,7 @@ struct Seen {
     row: bool,
     /// `row` holds only because this variable saved what it wrote (`BlobBuf::saved_write`).
     saved_write: bool,
-    /// The bytes are those of a loaded Blob a record assignment copied: they show, not the stored row (corpus-pr2467).
+    /// The bytes are those of a loaded Blob a record assignment copied: they show, not the stored row (corpus PR 2467).
     copied_loaded: bool,
 }
 
