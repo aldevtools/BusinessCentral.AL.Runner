@@ -27,6 +27,9 @@ table 50101 "Parcel"
         field(9; Flag; Boolean) { }
         field(23; Tag; Code[20]) { }
         field(24; Label; Text[20]) { }
+        field(25; First; Enum "Parcel First") { }
+        field(26; Later; Enum "Parcel Later") { }
+        field(27; Amount; Decimal) { }
         field(10; Plain; Code[20]) { TableRelation = if (Kind = filter(A | B)) Shelf; }
         field(11; Named; Code[20]) { TableRelation = if (Kind = filter(A | B)) Shelf.Aisle; }
         field(12; NamedWhere; Code[20]) { TableRelation = if (Kind = filter(<> A)) Shelf.Code where(Aisle = const('X')); }
@@ -51,13 +54,28 @@ table 50101 "Parcel"
         field(37; EnumConstAndFilter; Code[20]) { TableRelation = if (Sort = const(Y), Kind = filter(A | B)) Shelf; }
         field(38; ConstAndTwoFilters; Code[20]) { TableRelation = if (Kind = const(A), Level = filter(1 .. 5), Tag = filter(<> '')) Shelf; }
         field(39; FourConditions; Code[20]) { TableRelation = if (Kind = filter(A | B), Level = filter(1 .. 5), Tag = filter(<> ''), Label = filter(<> '')) Shelf; }
-        // Not measured beside a filter: main's answer, the related table.
+        // The other kinds and the blank values beside a filter (corpus PR 2453).
         field(40; BooleanConstAndFilter; Code[20]) { TableRelation = if (Flag = const(true), Kind = filter(A | B)) Shelf; }
         field(41; TextConstAndFilter; Code[20]) { TableRelation = if (Label = const('X'), Kind = filter(A | B)) Shelf; }
         field(42; BlankFirstConstAndFilter; Code[20]) { TableRelation = if (Slot = const(" "), Kind = filter(A | B)) Shelf; }
+        field(43; CodeBlankAndFilter; Code[20]) { TableRelation = if (Tag = const(''), Kind = filter(A | B)) Shelf; }
+        field(44; EnumBlankFirstAndFilter; Code[20]) { TableRelation = if (First = const(" "), Kind = filter(A | B)) Shelf; }
+        field(45; EnumBlankLaterAndFilter; Code[20]) { TableRelation = if (Later = const(" "), Kind = filter(A | B)) Shelf; }
+        field(46; BlankLaterConstAndFilter; Code[20]) { TableRelation = if (Place = const(" "), Kind = filter(A | B)) Shelf; }
+        field(47; BooleanFalseAndFilter; Code[20]) { TableRelation = if (Flag = const(false), Kind = filter(A | B)) Shelf; }
+        field(48; TextBlankAndFilter; Code[20]) { TableRelation = if (Label = const(''), Kind = filter(A | B)) Shelf; }
+        field(49; DateTimeAndFilter; Code[20]) { TableRelation = if (Moment = const(0DT), Kind = filter(A | B)) Shelf; }
+        field(50; IntegerZeroAndFilter; Code[20]) { TableRelation = if (Level = const(0), Kind = filter(A | B)) Shelf; }
+        field(51; IntegerFiveAndFilter; Code[20]) { TableRelation = if (Level = const(5), Kind = filter(A | B)) Shelf; }
+        field(52; FilterThenCode; Code[20]) { TableRelation = if (Kind = filter(A | B), Tag = const('X')) Shelf; }
+        field(53; TwoConstsAndFilter; Code[20]) { TableRelation = if (Tag = const('X'), Sort = const(Y), Kind = filter(A | B)) Shelf; }
+        // Measured only with the empty value, which the gate does not see: main's answer, the related table.
+        field(54; DecimalAndFilter; Code[20]) { TableRelation = if (Amount = const(5), Kind = filter(A | B)) Shelf; }
     }
     keys { key(PK; Id) { } }
 }
+enum 50103 "Parcel First" { value(0; " ") { } value(1; A) { } }
+enum 50104 "Parcel Later" { value(0; A) { } value(1; " ") { } }
 enum 50102 "Parcel Sort" { value(0; X) { } value(1; Y) { } }
 tableextension 50101 "Parcel Ext" extends Parcel
 {
@@ -111,6 +129,18 @@ codeunit 50120 T
     [Test] procedure BooleanConstAndFilter() begin Expect(40, '0/0'); end;
     [Test] procedure TextConstAndFilter() begin Expect(41, '0/0'); end;
     [Test] procedure BlankFirstConstAndFilter() begin Expect(42, '0/0'); end;
+    [Test] procedure CodeBlankAndFilter() begin Expect(43, '0/0'); end;
+    [Test] procedure EnumBlankFirstAndFilter() begin Expect(44, '0/0'); end;
+    [Test] procedure EnumBlankLaterAndFilter() begin Expect(45, '0/0'); end;
+    [Test] procedure BlankLaterConstAndFilter() begin Expect(46, '0/0'); end;
+    [Test] procedure BooleanFalseAndFilter() begin Expect(47, '0/0'); end;
+    [Test] procedure TextBlankAndFilter() begin Expect(48, '0/0'); end;
+    [Test] procedure DateTimeAndFilter() begin Expect(49, '0/0'); end;
+    [Test] procedure IntegerZeroAndFilter() begin Expect(50, '0/0'); end;
+    [Test] procedure IntegerFiveAndFilter() begin Expect(51, '0/0'); end;
+    [Test] procedure FilterThenCode() begin Expect(52, '0/0'); end;
+    [Test] procedure TwoConstsAndFilter() begin Expect(53, '0/0'); end;
+    [Test] procedure DecimalAndFilter() begin Expect(54, '0/0'); end;
 }
 "#;
 
@@ -140,13 +170,28 @@ fn issue_10396_one_filter_branch_reads_zero() {
             "ThreeConditions",
             "ConstAndTwoFilters",
             "FourConditions",
+            // Corpus PR 2453: the other kinds and the blank values beside a filter.
+            "BooleanConstAndFilter",
+            "TextConstAndFilter",
+            "BlankFirstConstAndFilter",
+            "CodeBlankAndFilter",
+            "EnumBlankFirstAndFilter",
+            "EnumBlankLaterAndFilter",
+            "BlankLaterConstAndFilter",
+            "BooleanFalseAndFilter",
+            "TextBlankAndFilter",
+            "DateTimeAndFilter",
+            "IntegerZeroAndFilter",
+            "IntegerFiveAndFilter",
+            "FilterThenCode",
+            "TwoConstsAndFilter",
         ],
         Assumption::RelationColumnsFilterBranch,
     );
 }
 
 /// The assumption is not used where the runtime applies the one const() (0/0, as on main: corpus PR 2370, FieldTable_ConstKinds)
-/// and not for a const() beside a filter of a kind no cell has: a Boolean, a Text, the blank first member of an Option.
+/// and not for a Decimal const() beside a filter: measured only with 0 (corpus PR 2453), and the gate does not see the value.
 #[test]
 fn issue_10396_every_other_const_keeps_mains_answer() {
     let o = run_alone(&[(APP_ID, AppKind::Workspace, SRC)]);
@@ -156,9 +201,7 @@ fn issue_10396_every_other_const_keeps_mains_answer() {
         "ConstBoolean",
         "ConstCode",
         "ConstText",
-        "BooleanConstAndFilter",
-        "TextConstAndFilter",
-        "BlankFirstConstAndFilter",
+        "DecimalAndFilter",
     ] {
         let (_, _, hits) = outcome(&o, n);
         assert!(
