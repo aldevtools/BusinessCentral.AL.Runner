@@ -122,6 +122,7 @@ codeunit 50100 C
         Found := RR.GetBySystemId(Same());
         exit(Format(Found) + '|' + Format(RR.Field(2).Value));
     end;
+    procedure MissInBoth(): Text begin Setup(true, true); exit(ReadRecord('B', Another()) + ' ' + ReadRef(Another())); end;
     procedure C1(): Text begin Setup(true, false); exit(ReadRecord(CompanyName(), Same())); end;
     procedure NoChange(): Text
     var
@@ -235,6 +236,13 @@ fn a_lookup_in_the_session_company_a_temporary_record_and_a_shared_table_stay_as
     ] {
         assert_eq!(answer(cell), (want.to_string(), false), "{cell}");
     }
+}
+
+/// A SystemId neither company has: both answers are a miss, so the test does not rest on the assumption (review of al-runner PR 11095,
+/// round 2, HIGH 2).
+#[test]
+fn a_miss_in_both_companies_is_not_flagged() {
+    assert_eq!(answer("MissInBoth"), ("No| No|".to_string(), false));
 }
 
 /// A company the run made holds the rows that installing the apps makes there, which the runtime made for the session company only
