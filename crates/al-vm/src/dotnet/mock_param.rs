@@ -77,7 +77,9 @@ pub(crate) fn handed_twice(args: &[ir::Arg], i: usize, f: &Frame) -> bool {
 /// record, and a parameter that stands for a global of the frame's own instance (`Frame::aliases`) is that global.
 fn variable_of(p: &ir::Place, f: &Frame) -> ir::Place {
     match p {
-        ir::Place::Index(base, _) | ir::Place::Field(base, _) | ir::Place::RecGlobal(base, _, _) => variable_of(base, f),
+        ir::Place::Index(base, _) | ir::Place::Field(base, _) | ir::Place::RecGlobal(base, _, _) => {
+            variable_of(base, f)
+        }
         ir::Place::Local(slot) => match crate::interp::own_alias_of_slot(f, *slot) {
             Some(g) => ir::Place::Global(g),
             None => p.clone(),
@@ -91,12 +93,7 @@ const SHARED: &str = "one variable handed to two parameters of a call, one of th
 impl Session {
     /// For a call of `callee` from frame `f`: how each parameter is bound. A call through an interface binds nothing
     /// directly. An event's subscribers get no bindings (`dispatch.rs` calls them); `shared_to_event` covers them.
-    pub(crate) fn direct_dotnet_params(
-        &self,
-        callee: (usize, usize),
-        args: &[ir::Arg],
-        f: &Frame,
-    ) -> DirectParams {
+    pub(crate) fn direct_dotnet_params(&self, callee: (usize, usize), args: &[ir::Arg], f: &Frame) -> DirectParams {
         let by_name = !self.next_interface_call;
         let program = &self.engine.program;
         let caller_params = program.objects[f.object].routines[f.routine].params;
