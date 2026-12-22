@@ -735,6 +735,10 @@ impl Session {
         column: usize,
         global: Option<(usize, usize)>,
     ) -> Result<Value, Signal> {
+        // Reading a buffered column bypasses builtin dispatch and makes no store access.
+        if let Some(hook) = &mut self.tx.open.locks.failed_insert_hook_get {
+            *hook = crate::stale_own_modify::HookGet::Unmeasured;
+        }
         let Value::Query(qs) = q else {
             return unsupported(format!("a query column of {}", q.describe()));
         };
