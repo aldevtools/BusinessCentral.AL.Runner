@@ -51,3 +51,12 @@ LT XNM Tests::InsertFalse_BeforeSub_TableProcReadsCallBuffer	ASSUMED xrec-insert
 LT XNM Tests::InsertFalse_BeforeSub_ModifyAfterGetRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
 LT XNM Tests::InsertFalse_BeforeSub_ModifyAfterOwnInsertRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
 LT XNM Tests::InsertFalse_AfterSub_TableProcReadsCallBuffer	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_BeforeSub_ValidateXRecIsRec	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_IntegrSub_ValidateXRecIsRec	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_AfterSub_ValidateXRecIsRec	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_AfterSub_ModifyAfterGetSucceeds	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_AfterSub_ModifyAfterOwnInsertSucceeds	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertFalse_BeforeSub_ValidateXRecIsRec	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertFalse_AfterSub_ValidateXRecIsRec	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertFalse_AfterSub_ModifyAfterGetSucceeds	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertFalse_AfterSub_ModifyAfterOwnInsertSucceeds	ASSUMED xrec-insert-delete-call corpus PR 2483
