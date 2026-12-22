@@ -106,15 +106,7 @@ impl Session {
     /// Content chains, so those new hosts remain refused. Base FactBox chains use the existing single blank read
     /// (ProviderPartOutsideFactBoxes.al:500-506).
     pub(super) fn refuse_factbox_vs_extension_chain(&self, st: &St) -> Result<(), Signal> {
-        let extension_content_chain =
-            {
-                let engine = self.engine();
-                let object = st.borrow().object as usize;
-                page_of(&engine, st).controls.iter().enumerate().any(|(i, c)| {
-                    c.owner.is_some_and(|o| o != object) && !c.factbox && self.part_in_provider_chain(st, i)
-                })
-            };
-        if st.borrow().draft && extension_content_chain {
+        if st.borrow().draft && self.any_chain_part(st, |c, extension, _| extension && !c.factbox) {
             return unsupported(
                 "a new host with a Provider-chain part added by a page extension outside FactBoxes (its blank line reads on OpenNew are not modelled)",
             );
@@ -122,28 +114,55 @@ impl Session {
         Ok(())
     }
 
+    /// A read-only ListPart of a chain `chain_outside_pinned_areas` names, whose Card host stands on a stored row for which
+    /// it finds no row: it runs OnAfterGetCurrRecord once on the blank record (testpage/parts/
+    /// corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey#'h2' `lines-row(0) | detail-row()`, `next-host`). A
+    /// part with OnNewRecord keeps what it ran before: what BC runs there is not measured.
+    pub(super) fn read_only_chain_part_left_empty(&self, st: &St) -> bool {
+        let Some((host, idx)) = st
+            .borrow()
+            .host
+            .as_ref()
+            .and_then(|(h, c)| h.upgrade().map(|h| (h, *c)))
+        else {
+            return false;
+        };
+        let stored = host.borrow().cursor == Cursor::Row && !host.borrow().draft;
+        let object = st.borrow().object as usize;
+        stored
+            && st.borrow().mode == PageMode::Edit
+            && self.has_source(st)
+            && self.says_editable_false(st)
+            && self.has_repeater(st)
+            && self.part_in_provider_chain(&host, idx)
+            && self.chain_outside_pinned_areas(&host)
+            && !self.declares_or_ext_declares(st, "onnewrecord")
+            && !self.engine().events.is_subscribed(object, "onnewrecordevent")
+    }
+
     /// Whether host `st` has a Provider chain of the shapes corpus:"LT PX Provider Outside FB" measures beyond
     /// corpus:"LT PV Provider Matrix": a Provider part declared in the FactBoxes area of the host page itself (host `LT PX Host Base
     /// FB`), or a chain part a page extension added outside FactBoxes (hosts `LT PX Host Ext Content`, `LT PX Host Both Ext`).
     pub(super) fn chain_outside_pinned_areas(&self, st: &St) -> bool {
+        self.any_chain_part(st, |c, extension, is_provider| {
+            (c.factbox && !extension && is_provider) || (extension && !c.factbox)
+        })
+    }
+
+    /// Whether a part of the page tree of `st` in a Provider chain passes `test` (its control, whether a page extension added
+    /// it, whether it is a Provider). A removed part is not in the tree, so it decides nothing (testpage/parts).
+    fn any_chain_part(&self, st: &St, test: impl Fn(&ir::Control, bool, bool) -> bool) -> bool {
         let (parts, object) = {
             let s = st.borrow();
-            (
-                s.parts
-                    .iter()
-                    .chain(s.hidden_parts.iter())
-                    .map(|(i, _)| *i)
-                    .collect::<Vec<_>>(),
-                s.object as usize,
-            )
+            let parts = s.parts.iter().chain(s.hidden_parts.iter()).map(|(i, _)| *i);
+            (parts.collect::<Vec<_>>(), s.object as usize)
         };
         let engine = self.engine();
         let page = page_of(&engine, st);
         parts.into_iter().any(|i| {
             let c = &page.controls[i];
             let extension = c.owner.is_some_and(|o| o != object);
-            self.part_in_provider_chain(st, i)
-                && ((c.factbox && !extension && self.part_is_provider(st, i)) || (extension && !c.factbox))
+            self.part_in_provider_chain(st, i) && test(c, extension, self.part_is_provider(st, i))
         })
     }
 
