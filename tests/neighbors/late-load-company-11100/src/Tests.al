@@ -91,6 +91,9 @@ codeunit 53802 "NLL Tests"
     procedure B1() begin Equal(RunB1(), 'blob-other'); end;
 
     [Test]
+    procedure Control_Used_Own() begin Equal(RunCall('Used', '', '', 'Plain'), 'Yes|Yes'); end;
+
+    [Test]
     procedure Modify_ToOther() begin Equal(RunCall('Modify', '', OtherCo, 'Plain'), 'DB:RecordChanged'); end;
 
     [Test]
@@ -176,6 +179,66 @@ codeunit 53802 "NLL Tests"
 
     [Test]
     procedure Rename_Other_GoneBlobOnly() begin Equal(RunCall('Rename', OtherCo, OtherCo, 'GoneBlobOnly'), 'DB:RecordNotFound'); end;
+
+    [Test]
+    procedure Read_ToOwn_BlobOnlyThere() begin Equal(RunCall('ReadName', OtherCo, '', 'NoBlob'), 'InconsistentRead|Data|Name'); end;
+
+    [Test]
+    procedure DeleteStatement_Own_Gone() begin Equal(RunCall('DeleteStatement', '', '', 'Gone'), 'JustInTimeFieldLoad|Name, Amount'); end;
+
+    [Test]
+    procedure DeleteStatement_ToOther_OtherId() begin Equal(RunCall('DeleteStatement', '', OtherCo, 'Plain'), 'InconsistentRead|$systemId|Name, Amount'); end;
+
+    [Test]
+    procedure Used_ToOther_OtherId() begin Equal(RunCall('Used', '', OtherCo, 'Plain'), 'InconsistentRead|$systemId|Name'); end;
+
+    [Test]
+    procedure Used_ToOther_SameId() begin Equal(RunCall('Used', '', OtherCo, 'SameId'), 'InconsistentRead|SystemCreatedAt|Name'); end;
+
+    [Test]
+    procedure Used_Own_Reinserted() begin Equal(RunCall('Used', '', '', 'AgainOtherId'), 'InconsistentRead|$systemId|Name'); end;
+
+    [Test]
+    procedure LoadFields_Own_Gone() begin Equal(RunCall('LoadFields', '', '', 'Gone'), 'JustInTimeFieldLoad|Name'); end;
+
+    [Test]
+    procedure Used_Own_Gone() begin Equal(RunCall('Used', '', '', 'Gone'), 'No|No'); end;
+
+    [Test]
+    procedure LoadFields_Other_Gone() begin Equal(RunCall('LoadFields', OtherCo, OtherCo, 'Gone'), 'JustInTimeFieldLoad|Name'); end;
+
+    [Test]
+    procedure Used_Other_Gone() begin Equal(RunCall('Used', OtherCo, OtherCo, 'Gone'), 'No|No'); end;
+
+    [Test]
+    procedure LoadFields_ToOther_Gone() begin Equal(RunCall('LoadFields', '', OtherCo, 'Gone'), 'JustInTimeFieldLoad|Name'); end;
+
+    [Test]
+    procedure Used_ToOther_Gone() begin Equal(RunCall('Used', '', OtherCo, 'Gone'), 'No|No'); end;
+
+    [Test]
+    procedure LoadFields_Own_Reinserted() begin Equal(RunCall('LoadFields', '', '', 'AgainOtherId'), 'InconsistentRead|$systemId|Name'); end;
+
+    [Test]
+    procedure Validate_Own_Reinserted() begin Equal(RunCall('Validate', '', '', 'AgainOtherId'), 'InconsistentRead|$systemId|Name'); end;
+
+    [Test]
+    procedure Rename_Own_Reinserted() begin Equal(RunCall('Rename', '', '', 'AgainOtherId'), 'InconsistentRead|$systemId|Name, Amount'); end;
+
+    [Test]
+    procedure Delete_Own_Reinserted() begin Equal(RunCall('Delete', '', '', 'AgainOtherId'), 'InconsistentRead|$systemId|Name, Amount'); end;
+
+    [Test]
+    procedure LoadFields_Other_Reinserted() begin Equal(RunCall('LoadFields', OtherCo, OtherCo, 'AgainOtherId'), 'InconsistentRead|$systemId|Name'); end;
+
+    [Test]
+    procedure Validate_Other_Reinserted() begin Equal(RunCall('Validate', OtherCo, OtherCo, 'AgainOtherId'), 'InconsistentRead|$systemId|Name'); end;
+
+    [Test]
+    procedure Rename_Other_Reinserted() begin Equal(RunCall('Rename', OtherCo, OtherCo, 'AgainOtherId'), 'InconsistentRead|$systemId|Name, Amount'); end;
+
+    [Test]
+    procedure Delete_Other_Reinserted() begin Equal(RunCall('Delete', OtherCo, OtherCo, 'AgainOtherId'), 'InconsistentRead|$systemId|Name, Amount'); end;
 
     local procedure Setup()
     var
@@ -472,9 +535,11 @@ codeunit 53802 "NLL Tests"
             'Gone', 'GoneBlobOnly':
                 DeleteRow(Reached);
             'AgainSameId':
-                Again(Reached, 'b');
+                Again(Reached, 'b', true);
             'AgainNoBlob':
-                Again(Reached, '');
+                Again(Reached, '', true);
+            'AgainOtherId':
+                Again(Reached, 'b', false);
         end;
         if Reached <> Fetched then
             if Reached = '' then
@@ -497,12 +562,15 @@ codeunit 53802 "NLL Tests"
             'JustInTimeFieldLoad':
                 exit('JustInTimeFieldLoad|' + Parts.Get(2));
         end;
+        if CallName = 'Used' then
+            exit(GetLastErrorText());
         exit(GetLastErrorCode());
     end;
 
     local procedure CallOn(var Row: Record "NLL Row"; CallName: Text)
     var
         Value: Text;
+        Loaded: Boolean;
     begin
         case CallName of
             'ReadName':
@@ -515,6 +583,13 @@ codeunit 53802 "NLL Tests"
                 Row.Rename(9);
             'Delete':
                 if Row.Delete() then;
+            'DeleteStatement':
+                Row.Delete();
+            'Used':
+                begin
+                    Loaded := Row.LoadFields(Name);
+                    Error('%1|%2', Loaded, Row.AreFieldsLoaded(Name));
+                end;
             'Modify':
                 begin
                     Row.Amount := 77;
@@ -536,17 +611,17 @@ codeunit 53802 "NLL Tests"
             InsertBlobRow(OtherCo, 'other', 200, '', false)
         else
             InsertBlobRow(OtherCo, 'other', 200, 'b', State = 'SameId');
-        if State in ['AgainSameId', 'AgainNoBlob'] then begin
-            Again('', 'b');
-            Again(OtherCo, 'b');
+        if State in ['AgainSameId', 'AgainNoBlob', 'AgainOtherId'] then begin
+            Again('', 'b', true);
+            Again(OtherCo, 'b', true);
             Sleep(20);
         end;
     end;
 
-    local procedure Again(InCompany: Text; Data: Text)
+    local procedure Again(InCompany: Text; Data: Text; SameId: Boolean)
     begin
         DeleteRow(InCompany);
-        InsertBlobRow(InCompany, 'again', 5, Data, true);
+        InsertBlobRow(InCompany, 'again', 5, Data, SameId);
     end;
 
     local procedure InsertBlobRow(InCompany: Text; Name: Text; Amount: Integer; Data: Text; SameId: Boolean)

@@ -1,5 +1,6 @@
 # key	entry
-# Main loads the field from the session company. RF1, RF2, L11, B1 and the Same_ tests give the same result on both.
+# Main loads the field from the session company, and checks the row only for a read. RF1, RF2, L11, B1 and the Same_, Modify_ and Control_
+# tests give the same result on both.
 NLL Tests::G1	ASSUMED late-load-record-company (corpus PR 2461)
 NLL Tests::G2	ASSUMED late-load-record-company (corpus PR 2461)
 NLL Tests::G3	ASSUMED late-load-record-company (corpus PR 2461)
@@ -42,3 +43,23 @@ NLL Tests::Delete_Own_Gone	ASSUMED late-load-record-company (corpus PR 2461 Late
 NLL Tests::Rename_Own_Gone	ASSUMED late-load-record-company (corpus PR 2461 LateLoad_G5_RenameAfterDeleteOwnCompany_JitLoadError)
 NLL Tests::Rename_Own_GoneBlobOnly	ASSUMED late-load-record-company (corpus PR 2461 LateLoad_D3_RenameBlobOnly_OwnGone_RaisesRecordNotFound)
 NLL Tests::Rename_Other_GoneBlobOnly	ASSUMED late-load-record-company (corpus PR 2461 LateLoad_D1_RenameBlobOnly_OtherGone_RaisesRecordNotFound)
+NLL Tests::Read_ToOwn_BlobOnlyThere	ASSUMED late-load-record-company (corpus PR 2461 LateLoad_H1_OtherId_BlobOnlyOnReachedRow_InconsistentData)
+NLL Tests::DeleteStatement_Own_Gone	ASSUMED late-load-record-company (corpus PR 2461 LateLoad_K9_DeleteStatement_OwnGone_JitLoadError)
+NLL Tests::DeleteStatement_ToOther_OtherId	ASSUMED late-load-record-company (corpus PR 2461 LateLoad_K10_DeleteStatement_ToOtherOtherId_InconsistentSystemId)
+NLL Tests::Used_ToOther_OtherId	ASSUMED late-load-record-company (corpus PR 2461 LateLoad_K4_LoadFieldsUsed_ToOtherOtherId_InconsistentSystemId)
+NLL Tests::Used_ToOther_SameId	ASSUMED late-load-record-company (corpus PR 2461 LateLoad_K5_LoadFieldsUsed_ToOtherSameId_InconsistentSystemCreatedAt)
+NLL Tests::Used_Own_Reinserted	ASSUMED late-load-record-company (corpus PR 2461 LateLoad_K6_LoadFieldsUsed_OwnReinserted_InconsistentSystemId)
+NLL Tests::LoadFields_Own_Gone	ASSUMED late-load-record-company (corpus PR 2461 LateLoad_F1_LoadFields_OwnGone_JitLoadError)
+NLL Tests::Used_Own_Gone	ASSUMED late-load-record-company (corpus PR 2461 LateLoad_K1_LoadFieldsUsed_OwnGone_ReturnsFalse)
+NLL Tests::LoadFields_Other_Gone	ASSUMED late-load-record-company (corpus PR 2461 LateLoad_F2_LoadFields_OtherGone_JitLoadError)
+NLL Tests::Used_Other_Gone	ASSUMED late-load-record-company (corpus PR 2461 LateLoad_K2_LoadFieldsUsed_OtherGone_ReturnsFalse)
+NLL Tests::LoadFields_ToOther_Gone	ASSUMED late-load-record-company (corpus PR 2461 LateLoad_LoadFields_ToOther_Gone_JitLoadError)
+NLL Tests::Used_ToOther_Gone	ASSUMED late-load-record-company (corpus PR 2461 LateLoad_K3_LoadFieldsUsed_ToOtherGone_ReturnsFalse)
+NLL Tests::LoadFields_Own_Reinserted	ASSUMED late-load-record-company (corpus PR 2461 LateLoad_E1_LoadFields_OwnReinserted_InconsistentSystemId)
+NLL Tests::Validate_Own_Reinserted	ASSUMED late-load-record-company (corpus PR 2461 LateLoad_E2_Validate_OwnReinserted_InconsistentSystemId)
+NLL Tests::Rename_Own_Reinserted	ASSUMED late-load-record-company (corpus PR 2461 LateLoad_E3_Rename_OwnReinserted_InconsistentSystemId)
+NLL Tests::Delete_Own_Reinserted	ASSUMED late-load-record-company (corpus PR 2461 LateLoad_E4_Delete_OwnReinserted_InconsistentSystemId)
+NLL Tests::LoadFields_Other_Reinserted	ASSUMED late-load-record-company (corpus PR 2461 LateLoad_E5_LoadFields_OtherReinserted_InconsistentSystemId)
+NLL Tests::Validate_Other_Reinserted	ASSUMED late-load-record-company (corpus PR 2461 LateLoad_E6_Validate_OtherReinserted_InconsistentSystemId)
+NLL Tests::Rename_Other_Reinserted	ASSUMED late-load-record-company (corpus PR 2461 LateLoad_E7_Rename_OtherReinserted_InconsistentSystemId)
+NLL Tests::Delete_Other_Reinserted	ASSUMED late-load-record-company (corpus PR 2461 LateLoad_E8_Delete_OtherReinserted_InconsistentSystemId)

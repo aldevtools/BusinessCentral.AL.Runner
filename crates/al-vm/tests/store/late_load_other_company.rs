@@ -290,6 +290,7 @@ codeunit 50100 C
         Row.Get(1);
         exit(Row.Name);
     end;
+    procedure Control_Used_Own(): Text begin exit(RunCall('Used', '', '', 'Plain')); end;
     procedure Modify_ToOther(): Text begin exit(RunCall('Modify', '', 'B', 'Plain')); end;
     procedure Modify_ToOwn(): Text begin exit(RunCall('Modify', 'B', '', 'Plain')); end;
     procedure Read_ToOther_WithoutBlob(): Text begin exit(RunCall('ReadName', '', 'B', 'NoBlob')); end;
@@ -319,6 +320,26 @@ codeunit 50100 C
     procedure Rename_Own_Gone(): Text begin exit(RunCall('Rename', '', '', 'Gone')); end;
     procedure Rename_Own_GoneBlobOnly(): Text begin exit(RunCall('Rename', '', '', 'GoneBlobOnly')); end;
     procedure Rename_Other_GoneBlobOnly(): Text begin exit(RunCall('Rename', 'B', 'B', 'GoneBlobOnly')); end;
+    procedure Read_ToOwn_BlobOnlyThere(): Text begin exit(RunCall('ReadName', 'B', '', 'NoBlob')); end;
+    procedure DeleteStatement_Own_Gone(): Text begin exit(RunCall('DeleteStatement', '', '', 'Gone')); end;
+    procedure DeleteStatement_ToOther_OtherId(): Text begin exit(RunCall('DeleteStatement', '', 'B', 'Plain')); end;
+    procedure Used_ToOther_OtherId(): Text begin exit(RunCall('Used', '', 'B', 'Plain')); end;
+    procedure Used_ToOther_SameId(): Text begin exit(RunCall('Used', '', 'B', 'SameId')); end;
+    procedure Used_Own_Reinserted(): Text begin exit(RunCall('Used', '', '', 'AgainOtherId')); end;
+    procedure LoadFields_Own_Gone(): Text begin exit(RunCall('LoadFields', '', '', 'Gone')); end;
+    procedure Used_Own_Gone(): Text begin exit(RunCall('Used', '', '', 'Gone')); end;
+    procedure LoadFields_Other_Gone(): Text begin exit(RunCall('LoadFields', 'B', 'B', 'Gone')); end;
+    procedure Used_Other_Gone(): Text begin exit(RunCall('Used', 'B', 'B', 'Gone')); end;
+    procedure LoadFields_ToOther_Gone(): Text begin exit(RunCall('LoadFields', '', 'B', 'Gone')); end;
+    procedure Used_ToOther_Gone(): Text begin exit(RunCall('Used', '', 'B', 'Gone')); end;
+    procedure LoadFields_Own_Reinserted(): Text begin exit(RunCall('LoadFields', '', '', 'AgainOtherId')); end;
+    procedure Validate_Own_Reinserted(): Text begin exit(RunCall('Validate', '', '', 'AgainOtherId')); end;
+    procedure Rename_Own_Reinserted(): Text begin exit(RunCall('Rename', '', '', 'AgainOtherId')); end;
+    procedure Delete_Own_Reinserted(): Text begin exit(RunCall('Delete', '', '', 'AgainOtherId')); end;
+    procedure LoadFields_Other_Reinserted(): Text begin exit(RunCall('LoadFields', 'B', 'B', 'AgainOtherId')); end;
+    procedure Validate_Other_Reinserted(): Text begin exit(RunCall('Validate', 'B', 'B', 'AgainOtherId')); end;
+    procedure Rename_Other_Reinserted(): Text begin exit(RunCall('Rename', 'B', 'B', 'AgainOtherId')); end;
+    procedure Delete_Other_Reinserted(): Text begin exit(RunCall('Delete', 'B', 'B', 'AgainOtherId')); end;
     // CallName on a partial record of row 1, fetched in the company Fetched; the call reaches the row of the company Reached.
     local procedure RunCall(CallName: Text; Fetched: Text; Reached: Text; State: Text): Text
     var
@@ -338,9 +359,11 @@ codeunit 50100 C
             'Gone', 'GoneBlobOnly':
                 DeleteRow(Reached);
             'AgainSameId':
-                Again(Reached, 'b');
+                Again(Reached, 'b', true);
             'AgainNoBlob':
-                Again(Reached, '');
+                Again(Reached, '', true);
+            'AgainOtherId':
+                Again(Reached, 'b', false);
         end;
         if Reached <> Fetched then
             if Reached = '' then
@@ -363,12 +386,15 @@ codeunit 50100 C
             'JustInTimeFieldLoad':
                 exit('JustInTimeFieldLoad|' + Parts.Get(2));
         end;
+        if CallName = 'Used' then
+            exit(GetLastErrorText());
         exit(GetLastErrorCode());
     end;
 
     local procedure CallOn(var Row: Record "LL Row"; CallName: Text)
     var
         Value: Text;
+        Loaded: Boolean;
     begin
         case CallName of
             'ReadName':
@@ -381,6 +407,13 @@ codeunit 50100 C
                 Row.Rename(9);
             'Delete':
                 if Row.Delete() then;
+            'DeleteStatement':
+                Row.Delete();
+            'Used':
+                begin
+                    Loaded := Row.LoadFields(Name);
+                    Error('%1|%2', Loaded, Row.AreFieldsLoaded(Name));
+                end;
             'Modify':
                 begin
                     Row.Amount := 77;
@@ -403,17 +436,17 @@ codeunit 50100 C
             InsertBlobRow('B', 'other', 200, '', false)
         else
             InsertBlobRow('B', 'other', 200, 'b', State = 'SameId');
-        if State in ['AgainSameId', 'AgainNoBlob'] then begin
-            Again('', 'b');
-            Again('B', 'b');
+        if State in ['AgainSameId', 'AgainNoBlob', 'AgainOtherId'] then begin
+            Again('', 'b', true);
+            Again('B', 'b', true);
             Sleep(20);
         end;
     end;
 
-    local procedure Again(InCompany: Text; Data: Text)
+    local procedure Again(InCompany: Text; Data: Text; SameId: Boolean)
     begin
         DeleteRow(InCompany);
-        InsertBlobRow(InCompany, 'again', 5, Data, true);
+        InsertBlobRow(InCompany, 'again', 5, Data, SameId);
     end;
 
     local procedure InsertBlobRow(InCompany: Text; Name: Text; Amount: Integer; Data: Text; SameId: Boolean)
@@ -517,6 +550,7 @@ fn a_later_load_outside_another_companys_rows_rests_on_no_assumption() {
 fn issue_11100_every_call_that_loads_late_checks_the_row_it_reaches() {
     let mut wrong = Vec::new();
     for (cell, want) in [
+        ("Control_Used_Own", "Yes|Yes"),
         ("Modify_ToOther", "DB:RecordChanged"),
         ("Modify_ToOwn", "done own/77 other/200"),
         ("Read_ToOther_WithoutBlob", "InconsistentRead|Data|Name"),
@@ -546,12 +580,35 @@ fn issue_11100_every_call_that_loads_late_checks_the_row_it_reaches() {
         ("Rename_Own_Gone", "JustInTimeFieldLoad|Name, Amount"),
         ("Rename_Own_GoneBlobOnly", "DB:RecordNotFound"),
         ("Rename_Other_GoneBlobOnly", "DB:RecordNotFound"),
+        ("Read_ToOwn_BlobOnlyThere", "InconsistentRead|Data|Name"),
+        ("DeleteStatement_Own_Gone", "JustInTimeFieldLoad|Name, Amount"),
+        (
+            "DeleteStatement_ToOther_OtherId",
+            "InconsistentRead|$systemId|Name, Amount",
+        ),
+        ("Used_ToOther_OtherId", "InconsistentRead|$systemId|Name"),
+        ("Used_ToOther_SameId", "InconsistentRead|SystemCreatedAt|Name"),
+        ("Used_Own_Reinserted", "InconsistentRead|$systemId|Name"),
+        ("LoadFields_Own_Gone", "JustInTimeFieldLoad|Name"),
+        ("Used_Own_Gone", "No|No"),
+        ("LoadFields_Other_Gone", "JustInTimeFieldLoad|Name"),
+        ("Used_Other_Gone", "No|No"),
+        ("LoadFields_ToOther_Gone", "JustInTimeFieldLoad|Name"),
+        ("Used_ToOther_Gone", "No|No"),
+        ("LoadFields_Own_Reinserted", "InconsistentRead|$systemId|Name"),
+        ("Validate_Own_Reinserted", "InconsistentRead|$systemId|Name"),
+        ("Rename_Own_Reinserted", "InconsistentRead|$systemId|Name, Amount"),
+        ("Delete_Own_Reinserted", "InconsistentRead|$systemId|Name, Amount"),
+        ("LoadFields_Other_Reinserted", "InconsistentRead|$systemId|Name"),
+        ("Validate_Other_Reinserted", "InconsistentRead|$systemId|Name"),
+        ("Rename_Other_Reinserted", "InconsistentRead|$systemId|Name, Amount"),
+        ("Delete_Other_Reinserted", "InconsistentRead|$systemId|Name, Amount"),
     ] {
         take_hits();
         let got = answer(cell);
         let flagged = take_hits().contains(&Assumption::LateLoadRecordCompany);
-        // A Modify is main's answer, but its load from the other company's row is flagged.
-        if got != want || (!flagged && !cell.starts_with("Modify")) {
+        // A Modify and the control are main's answer.
+        if got != want || (!flagged && !cell.starts_with("Modify") && !cell.starts_with("Control")) {
             wrong.push(format!("{cell}: {got} (flagged {flagged})\n   want {want}"));
         }
     }
