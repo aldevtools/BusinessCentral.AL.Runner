@@ -314,7 +314,8 @@ fn issue_10348_one_fact_beside_a_pinned_layout_keeps_the_assumption() {
     let facts = include_str!("../../../../tests/neighbors/9655-literal-properties/src/SlotFactNeighbors.al");
     let values = include_str!("../../../../tests/neighbors/9655-literal-properties/src/ValueNeighbors.al");
     let source = format!("{KINDS}\n{facts}\n{values}");
-    // M04 (no OnValidate on Value) is refused at a later step, so it is the neighbor app's alone.
+    // M04 (no OnValidate on Value) and M17 (Remark outside the repeater) are refused at a later step, so they are the
+    // neighbor app's alone.
     for n in [0, 1, 2, 3, 5, 6, 7, 8, 9] {
         passes_flagged(&source, &format!("LT NB1 M{n:02} Tests"), 1);
     }

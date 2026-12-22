@@ -453,7 +453,7 @@ impl Session {
     /// 1981), and keeps the assumption.
     pub(super) fn literal_relation_page_pinned(&self, st: &St) -> Result<bool, Signal> {
         let table = self.table(&self.page_rec(st))?;
-        if !table_as_plain(&self.engine(), &table) {
+        if !(table_as_plain(&self.engine(), &table) && self.relation_frame_as_cells(st)?) {
             return Ok(false);
         }
         Ok(self
@@ -796,6 +796,7 @@ pub(super) fn line_fields<'a>(
             let plain = name_is(&d.name, name)
                 && field_properties_as_base(field, name)
                 && !field.relation
+                && field.on_lookup.is_none()
                 && field.ext_before_validate.is_empty()
                 && field.ext_after_validate.is_empty();
             plain.then_some((name, d, field))

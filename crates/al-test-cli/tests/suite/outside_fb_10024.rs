@@ -578,4 +578,17 @@ fn issue_10348_one_fact_beside_a_pinned_sorted_layout_keeps_the_assumption() {
     for n in 10..19 {
         passes_flagged(&source, &format!("LT SB0T{n} Tests"), 1);
     }
+    // M19 (Remark outside the repeater) is refused at a later step, so it is the neighbor app's alone.
+}
+
+/// As `issue_10348_one_fact_beside_a_pinned_layout_keeps_the_assumption` on the sorted page with a TableRelation (LT NT8
+/// fixtures, RelationFactNeighbors.al): where a literal control stands, a systempart, and a property value of the page,
+/// a FactBox part control and a control of a part page (review of al-runner PR 11071).
+#[test]
+fn issue_10348_one_fact_beside_a_pinned_relation_page_keeps_the_assumption() {
+    let facts = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/RelationFactNeighbors.al");
+    let source = format!("{RELATION}\n{facts}");
+    for n in 0..5 {
+        passes_flagged(&source, &format!("LT NT8 R{n:02} Tests"), 1);
+    }
 }

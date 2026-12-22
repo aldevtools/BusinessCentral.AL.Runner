@@ -7,10 +7,11 @@
 //! What decides is where the literal controls stand among the field controls, on each family of pages the cells measure
 //! (`Family`): unsorted or sorted (a SourceTableView on "Sort No."), no TableRelation or one on the landing control
 //! (Name) or the later control (Value), and whether the page carries its own property kind of
-//! ListNewLineExtraCodeCodedPageProperties.al (Caption, Editable, Extensible). Everything beside that is compared with
-//! the cells by equality: every property with its value (`facts`; only the text of a Caption or ToolTip is not), every
-//! field, action and part page control with its triggers and binding, and the source table (`table_as_cells`,
-//! `table_as_plain`). The field controls are Name, Note, Mark, Value, Shown, Status, then Checked on the later-relation
+//! ListNewLineExtraCodeCodedPageProperties.al (Caption, Editable, Extensible). Beside that these are compared with the
+//! cells by equality: the properties of the page, its controls and its part pages with their values (`facts`; only the
+//! text of a Caption or ToolTip is not), each control's binding and the names of its triggers, that every field control
+//! stands in the repeater, and the source table (`table_as_cells`, `table_as_plain`). Code bodies are not compared, nor
+//! the area an action stands in. The field controls are Name, Note, Mark, Value, Shown, Status, then Checked on the later-relation
 //! pages, then Kind (on the page's Text variable), and the literal controls: Remark (Editable = true with Style = None,
 //! or one of them) and Hint (Visible = false with Editable = true, or Visible = false alone). The measured layouts
 //! (`measured`), all in the pinned corpus:
@@ -185,14 +186,33 @@ impl Session {
             facts(c) == want
         });
         let repeater_ok = facts(repeater) == wanted && repeater.triggers.is_empty();
-        let plain = repeater_ok && plain_fields && plain_actions(page) && self.plain_parts(st, engine, page)?;
+        let plain = repeater_ok
+            && plain_fields
+            && fields_in_repeater(page)
+            && plain_actions(page)
+            && self.plain_parts(st, engine, page, false)?;
         Ok(plain.then_some(page_kind))
+    }
+
+    /// Whether host `st`, a sorted page with a TableRelation the walk takes, has around its field controls what 1901's
+    /// pages have, in the values the walk does not compare: the page's properties (`PLAIN_PAGE` or `WHOLE_PAGE` beside the
+    /// view), every field control in the repeater, and the FactBox parts (`plain_parts`, a part page with a Caption as the
+    /// walk counts it).
+    pub(super) fn relation_frame_as_cells(&self, st: &St) -> Result<bool, Signal> {
+        let engine = self.engine();
+        let page = page_of(&engine, st);
+        let object = st.borrow().object as usize;
+        let mut properties = page_facts(&engine.program.objects[object].properties);
+        properties.retain(|p| p != SORT_VIEW);
+        let plain_page = properties == PLAIN_PAGE || properties == WHOLE_PAGE;
+        Ok(plain_page && fields_in_repeater(page) && self.plain_parts(st, &engine, page, true)?)
     }
 
     /// Whether the FactBox parts of host `st` are the three of the cells' pages (1871 LT NA1 Plain Info :319, Plain
     /// Picture :344, Plain Usage :376): each over the host's table, linked on its key, with ApplicationArea = All alone
-    /// on every control, each bound as `part_controls_as_base` has it, and no systempart beside them.
-    fn plain_parts(&self, st: &St, engine: &crate::Engine, page: &ir::Page) -> Result<bool, Signal> {
+    /// on every control, each bound as `part_controls_as_base` has it, and no systempart beside them. A part page may carry a
+    /// Caption when `captioned`.
+    fn plain_parts(&self, st: &St, engine: &crate::Engine, page: &ir::Page, captioned: bool) -> Result<bool, Signal> {
         let parts = st.borrow().parts.clone();
         if parts.len() != 3 || !page.system_parts.is_empty() {
             return Ok(false);
@@ -209,8 +229,10 @@ impl Session {
                 };
                 facts(c) == AREA && triggers(c) == code
             });
+            let mut properties = page_facts(&engine.program.objects[object].properties);
+            properties.retain(|p| !(captioned && p == "caption"));
             let plain = facts(&page.controls[*idx]) == ["applicationarea=all", LINK]
-                && page_facts(&engine.program.objects[object].properties) == ["pagetype=cardpart", "sourcetable"]
+                && properties == ["pagetype=cardpart", "sourcetable"]
                 && table.object == line
                 && controls
                 && part_controls_as_base(engine, object, &table, i);
@@ -220,6 +242,15 @@ impl Session {
         }
         Ok(true)
     }
+}
+
+/// Whether every field control of `page` stands in its repeater, as on every cell's page.
+fn fields_in_repeater(page: &ir::Page) -> bool {
+    let repeater = page.controls.iter().position(|c| c.kind == ir::ControlKind::Repeater);
+    page.controls
+        .iter()
+        .filter(|c| c.kind == ir::ControlKind::Field)
+        .all(|c| repeater.is_some() && c.parent == repeater)
 }
 
 /// The related control of the landing pages (1857 LT NJ1 Lines :271); its TableRelation is main's gate's.
