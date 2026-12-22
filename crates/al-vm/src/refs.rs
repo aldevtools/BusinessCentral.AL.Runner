@@ -2009,7 +2009,7 @@ impl Session {
                         .as_ref()
                         .is_some_and(|s| s.fields[pos].stored || s.fields[pos].flow_filter);
                 if stored {
-                    if !self.calc_field_of_normal_measured(t.object as usize, pos) {
+                    if !self.field_ref_calc_field_of_normal_measured(t.object as usize, pos) {
                         return unsupported("FieldRef.CalcField of a field that is not a FlowField (not pinned)");
                     }
                     assume(Assumption::LastErrorFlagRuntimeErrors);

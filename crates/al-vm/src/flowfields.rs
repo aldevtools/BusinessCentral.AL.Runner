@@ -235,6 +235,14 @@ impl Session {
         al_version::gate_on(self.engine.target.as_ref(), gate)
     }
 
+    /// Whether `FieldRef.CalcField` of a normal field has a pinned error: Integer
+    /// (corpus:"LT RfT Field Filters"/CalcField_Errors_NonFlowField) or Decimal (corpus-pr2462:"LT EXS Raise Sites"
+    /// CalcFieldsNormal_AssertError `fieldref_calcfield`).
+    pub(crate) fn field_ref_calc_field_of_normal_measured(&self, table: usize, pos: usize) -> bool {
+        let f = &self.engine.program.objects[table].table.as_ref().expect("table").fields[pos];
+        f.stored && !f.flow_filter && matches!(f.ty, RtType::Decimal | RtType::Integer)
+    }
+
     /// Whether `CalcFields` of the field is the call corpus PR 2462 measured: a normal Decimal, Integer or Text field.
     pub(crate) fn calc_field_of_normal_measured(&self, table: usize, pos: usize) -> bool {
         let f = &self.engine.program.objects[table].table.as_ref().expect("table").fields[pos];
