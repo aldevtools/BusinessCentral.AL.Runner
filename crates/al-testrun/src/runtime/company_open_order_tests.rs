@@ -558,3 +558,48 @@ fn another_global_without_a_comparable_form_still_counts_as_changed() {
     );
     assert!(after_a_first_step(&both, "", ""));
 }
+
+/// Whether two crossed steps mark every test: A (the lower app, the higher codeunit id) runs `a_body`, B runs `b_body`.
+/// Both have a record `L` of table Seen, a record `U` of SeenToo and the SingleInstance codeunit `M`.
+fn transaction_crossed(a_body: &str, b_body: &str) -> bool {
+    let vars = "L: Record Seen; U: Record SeenToo; M: Codeunit Single;";
+    let a = format!("{LOG} {OTHER_LOG} {SINGLE} {}", step(50990, "A", vars, a_body));
+    let b = step(50920, "B", vars, b_body);
+    let (_, _, global) = opened_with(&[("A", &[], &a, true), ("B", &[0], &b, true)]);
+    global.has(Assumption::CompanyOpenOrderAcrossApps)
+}
+
+const ASKS_WRITE_TX: &str = "if not Database.IsInWriteTransaction() then M.Set(1);";
+
+/// The company open does not commit between two subscribers, so the write transaction one step opens is open for the
+/// next: a step that asks for it gets another answer in the other order (review of PR 11055, round 4: B accessed no
+/// table A changed, only A wrote rows, and only B called the SingleInstance codeunit).
+#[test]
+fn a_step_that_asks_for_the_write_transaction_another_step_opened_marks_every_test() {
+    assert!(transaction_crossed("L.Id := 1; L.Insert();", ASKS_WRITE_TX));
+    assert!(transaction_crossed(ASKS_WRITE_TX, "L.Id := 1; L.Insert();"));
+}
+
+/// A lock opens the write transaction too (corpus:"Test Codeunit Run Write Tx"/RN_LockTable_WriteTransactionState).
+#[test]
+fn a_step_that_asks_for_the_write_transaction_another_steps_lock_opened_marks_every_test() {
+    assert!(transaction_crossed("L.LockTable();", ASKS_WRITE_TX));
+}
+
+/// One step sets the transaction type; the other reads it, or writes rows under it.
+#[test]
+fn a_transaction_type_one_step_sets_and_the_other_reads_or_writes_under_marks_every_test() {
+    let set = "CurrentTransactionType(TransactionType::Update);";
+    assert!(transaction_crossed(
+        set,
+        "if CurrentTransactionType() = TransactionType::Update then M.Set(1);"
+    ));
+    assert!(transaction_crossed(set, "U.Id := 1; U.Insert();"));
+}
+
+/// A step that writes rows and one that neither asks for the transaction nor touches the table: both orders leave the same.
+#[test]
+fn a_step_that_never_asks_for_the_transaction_marks_no_test_beside_one_that_writes() {
+    assert!(!transaction_crossed("L.Id := 1; L.Insert();", "M.Set(1);"));
+    assert!(!transaction_crossed("L.Id := 1; L.Insert();", "if U.IsEmpty() then;"));
+}
