@@ -53,6 +53,7 @@ pub use raise_watch::{AskChangers, RaiseChanges, WatchNotes};
 pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, SequenceSite, SequenceStart};
 pub use single_unmeasured::MarkedUses;
 pub use storage_kind::{IsoScope, SeqScope, StorageCalls, StorageKind, StorageKinds, StorageSet};
+pub use test_runner_host::effective_test_permissions;
 mod storage_checkpoint;
 pub use autoinc::AutoIncrementCounters;
 pub use pages::{FunctionRunner, PageValuesCheckpoint};
@@ -1186,6 +1187,9 @@ pub struct Session {
     /// Run", al-testrun `runner_reset.rs`): `PermissionTestHelper.AddEffectivePermissionSet` runs there on the assumption
     /// `runner-permission-sets-grant-all` instead of refusing.
     pub runner_permission_step: bool,
+    /// The TestPermissions of the running test method (`effective_test_permissions`) and the test codeunit it was set for, as the runner's
+    /// reset step found them; `None` outside a test method (an OnRun, an install). Read by `test_method_permissions_disabled`.
+    pub test_method_permissions: Option<(Option<usize>, String)>,
     /// ADR-066 decision 1: the test codeunit run of a test runner codeunit (`test_runner_host.rs`).
     pub(crate) runner_host: test_runner_host::RunnerHost,
     /// `al-runner test --ignore-permission-mock`: a test that assigns a permission set itself
@@ -1687,6 +1691,7 @@ impl Session {
             hub_disabled: false,
             blob_saves: Default::default(),
             runner_permission_step: false,
+            test_method_permissions: None,
             runner_host: Default::default(),
             ignore_permission_mock: false,
             permissions_off: false,
@@ -1754,6 +1759,9 @@ impl Session {
             coverage: CoverageState::default(),
             report: ReportState::default(),
         };
+        // No permission is lowered yet: what a session run before this one on the thread left in the thread-local that new
+        // instances read must not make this run's first instances (the `Permissions Mock` of its first test) born restricted.
+        al_builtins::value::set_born_restricted(false);
         session.set_language(session.host.identity.global_language());
         session.seed_platform_rows(&ident);
         session
@@ -2478,7 +2486,7 @@ impl Session {
         if self.coverage.cells.is_some() {
             self.tap_cells(object, routine, &instance);
         }
-        self.first_use(&instance)?;
+        self.first_use(&instance, routine)?;
         self.note_caller_writes(&instance, object, routine)?;
         let engine = self.engine.clone();
         let r = &engine.program.objects[object].routines[routine];
