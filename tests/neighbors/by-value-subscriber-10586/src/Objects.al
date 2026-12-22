@@ -216,3 +216,32 @@ codeunit 70971 "NBS Manual Subscriber"
         Log.Put('manual', StrSubstNo('id=%1 after={%2} n=%3', Row.Id, Row.GetFilters(), Row.Count()));
     end;
 }
+
+// One parameter, one subscriber: the shape of corpus "BVV By Value View Tests" with a caller's view that cell does not have.
+codeunit 70972 "NBS One Publisher"
+{
+    procedure Raise(var Row: Record "NBS Row")
+    begin
+        OnOne(Row);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnOne(Row: Record "NBS Row")
+    begin
+    end;
+}
+
+codeunit 70973 "NBS One Subscriber"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"NBS One Publisher", 'OnOne', '', false, false)]
+    local procedure OnOne(Row: Record "NBS Row")
+    var
+        Log: Codeunit "NBS Log";
+        Before: Text;
+    begin
+        Before := Row.GetFilters();
+        Row.SetRange(Skip, false);
+        Log.Put('one', StrSubstNo('id=%1 before={%2} after={%3} grp=%4 key=%5 n=%6',
+            Row.Id, Before, Row.GetFilters(), Row.FilterGroup(), Row.CurrentKey(), Row.Count()));
+    end;
+}

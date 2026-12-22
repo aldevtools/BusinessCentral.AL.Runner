@@ -40,13 +40,15 @@
 //! `by-value-temporary-adhoc-key`, al-runner issue 9662). The others are pinned by
 //! corpus:"BVV By Value View Tests" (`Evidence::Pinned`); a copy of `by-value-table-proc-other-
 //! table` holds that assumption in `RecordState::view_assumption`, marked on a read of its view. An
-//! event subscriber's parameter gets the fresh view (corpus:"BVV By Value View Tests"/ByValue_EventSubscriberParameter) only where
-//! `event_args` says `EventArg::Measured` (a by-value parameter of a codeunit's
-//! IntegrationEvent(false, false) without CommitBehavior, of a publisher codeunit that is not
-//! SingleInstance, raised by a call of the publisher (`event_publisher`, once per raise), to a
-//! subscriber codeunit that is neither manual nor SingleInstance) for a record with filters in group
-//! 0 only and the plain view (`group0_view`, `subscriber_view`); `dispatch.rs` `raise_to_subscribers`
-//! hands the answers to the subscriber's frame (`EventState::next_event_args`). Any other view, an
+//! event subscriber's parameter gets the fresh view where `event_args` says `EventArg::CodeunitEvent`
+//! (a by-value parameter of a codeunit's IntegrationEvent(false, false) without CommitBehavior, raised by
+//! a procedure of that codeunit with each Record argument in one of its variables, `event_publisher` once
+//! per raise, to a `local` subscriber of a codeunit; neither codeunit states a property) and
+//! `event_view_measured` holds for the caller's record (corpus:"BVE Event View Tests", corpus:"BTC Four
+//! Param Event Tests", `subscriber_view`). `EventArg::Measured` is what stays of the older one-parameter
+//! cell (corpus:"BVV By Value View Tests"/ByValue_EventSubscriberParameter): a raising trigger or
+//! procedure with an attribute, where only GetFilters and Count of the copy run. `dispatch.rs`
+//! `raise_to_subscribers` hands the answers to the subscriber's frame (`EventState::next_event_args`). Any other view, an
 //! interface call, a parameter of another object kind with filters, or another subscriber copy whose
 //! publisher parameter is a by-value Record (`EventArg::PublisherByValue`) without the view of a
 //! fresh record (`fresh_view`), gives a copy marked `BY_VALUE_VIEW` whose view reads refuse; a
@@ -92,12 +94,13 @@ pub(crate) fn by_value_mark(why: &str) -> bool {
     why == BY_VALUE_VIEW || why == BY_VALUE_EVENT_READS
 }
 
-/// What corpus:"BVV By Value View Tests" pins of one Record parameter of an event subscriber ([`Session::event_args`]).
+/// What the corpus pins of one Record parameter of an event subscriber ([`Session::event_args`]).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum EventArg {
-    /// The parameter of the measured cell (record/filters/ByValueRecordView.al:286-308): the publisher, its parameter, the raise
-    /// and the subscriber have every fact [`Session::event_publisher`] and [`Session::event_args`] name. The caller's record
-    /// is checked at the copy (`Session::cell_record`).
+    /// The parameter of the older one-parameter cell (record/filters/ByValueRecordView.al:286-308), with the facts
+    /// [`EventArg::CodeunitEvent`] does not have (a raising trigger or procedure with an attribute): the publisher, its
+    /// parameter, the raise and the subscriber have every fact [`Session::event_publisher`] and [`Session::event_args`]
+    /// name. The caller's record is checked at the copy (`Session::cell_record`).
     Measured,
     /// A by-value Record parameter of a codeunit's integration event, handed to a by-value Record parameter of a subscriber,
     /// with the facts the cells of corpus:"BVE Event View Tests" and corpus:"BTC Four Param Event Tests" share
@@ -860,7 +863,8 @@ impl Session {
 
     /// Per parameter of subscriber `s` (`map`: the publisher's parameter each one takes) of the raise of `publisher`
     /// ([`Session::event_publisher`]), one of `subscribers` the raise reaches, what the corpus pins of it
-    /// (record/filters/ByValueRecordView.al:286-308, `ByValue_EventSubscriberParameter` :964-978). [`EventArg::Measured`],
+    /// (record/filters/ByValueRecordView.al:286-308, `ByValue_EventSubscriberParameter` :964-978). [`EventArg::CodeunitEvent`]:
+    /// [`EventPublisher::routine_variables`] and the event cells' subscriber (below). Else [`EventArg::Measured`],
     /// every fact by equality: the publisher's own facts are the cell's ([`EventPublisher`]); its parameter is a Record of a
     /// table that is not TableType = Temporary, passed by value (:294); `s` is the event's only subscriber, of a codeunit that
     /// states no property (:299-300), a `local` procedure with exactly one parameter, a Record of the same table, by value
@@ -914,10 +918,10 @@ impl Session {
                     let same_record = matches!(p.locals[j].ty, RtType::Record(t, false) if !engine.object_facts[t as usize].temporary())
                         && r.by_var.get(i) == Some(&false)
                         && r.locals[i].ty == p.locals[j].ty;
-                    if publisher.measured && measured_subscriber && same_record {
-                        EventArg::Measured
-                    } else if publisher.routine_variables && event_subscriber && same_record {
+                    if publisher.routine_variables && event_subscriber && same_record {
                         EventArg::CodeunitEvent
+                    } else if publisher.measured && measured_subscriber && same_record {
+                        EventArg::Measured
                     } else if objects[publisher.object].kind == ObjKind::Codeunit {
                         EventArg::PublisherByValue
                     } else {
@@ -1560,7 +1564,7 @@ impl Session {
         }
     }
 
-    /// Whether `s` is the caller's record of the subscriber cell (corpus:"BVV By Value View Tests"/ByValue_EventSubscriberParameter), every fact by
+    /// Whether `s` is the caller's record of the older subscriber cell (corpus:"BVV By Value View Tests"/ByValue_EventSubscriberParameter), every fact by
     /// equality: a fresh record (it read no row, no field written, no Insert of its own, no ChangeCompany) with the view
     /// [`group0_view`] names and exactly one filter, `SetRange(Status, ..)` in group 0 on a field of FieldClass Normal (corpus:"BVV By Value View Tests"/ByValue_EventSubscriberParameter).
     fn cell_record(&self, s: &RecordState) -> bool {

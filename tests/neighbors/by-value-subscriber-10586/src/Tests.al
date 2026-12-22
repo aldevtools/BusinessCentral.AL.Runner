@@ -7,6 +7,7 @@ codeunit 70975 "NBS Served Tests"
         Log: Codeunit "NBS Log";
         FreshTotalsTxt: Label 'line=%1 before={} after={NBS Skip: No} grp=0 key=Document Type,Document No.,Line No. n=3 total={Document Type: Order, Document No.: NBS1}', Locked = true;
         FreshRowTxt: Label 'id=%1 before={} after={Skip: No} grp=0 key=Id n=3', Locked = true;
+        QuoteTotalsTxt: Label 'line=%1 before={} after={NBS Skip: No} grp=0 key=Document Type,Document No.,Line No. n=%2 total={Document Type: Quote, Document No.: NBSQ1}', Locked = true;
 
     local procedure SeedLines()
     var
@@ -173,6 +174,90 @@ codeunit 70975 "NBS Served Tests"
         Row.MarkedOnly(true);
         Publisher.Raise(Row, Other);
         Expect('row', StrSubstNo(FreshRowTxt, 1));
+    end;
+
+    [Test]
+    procedure Row_OneParameter_FindFirst()
+    var
+        Row: Record "NBS Row";
+        Publisher: Codeunit "NBS One Publisher";
+    begin
+        SeedRows();
+        Row.SetRange(Skip, false);
+        Row.FindFirst();
+        Publisher.Raise(Row);
+        Expect('one', StrSubstNo(FreshRowTxt, 1));
+    end;
+
+    // The caller's record of the "BVV" cell: one filter and no row read. The subscriber calls SetRange on its copy.
+    [Test]
+    procedure Row_OneParameter_FilterOnly_SetRange()
+    var
+        Row: Record "NBS Row";
+        Publisher: Codeunit "NBS One Publisher";
+    begin
+        SeedRows();
+        Row.SetRange(Skip, false);
+        Publisher.Raise(Row);
+        Expect('one', StrSubstNo(FreshRowTxt, 0));
+    end;
+
+    local procedure SeedQuote()
+    var
+        SalesHeader: Record "Sales Header";
+        Buffer: Record "Sales Quote Entity Buffer";
+        SalesLine: Record "Sales Line";
+        I: Integer;
+    begin
+        SalesLine.DeleteAll(false);
+        if SalesHeader.Get(SalesHeader."Document Type"::Quote, 'NBSQ1') then
+            SalesHeader.Delete(false);
+        SalesHeader.Init();
+        SalesHeader."Document Type" := SalesHeader."Document Type"::Quote;
+        SalesHeader."No." := 'NBSQ1';
+        SalesHeader.Insert(false);
+        if not Buffer.Get('NBSQ1') then begin
+            Buffer.Init();
+            Buffer."No." := 'NBSQ1';
+            Buffer.Insert(false);
+        end;
+        for I := 1 to 4 do begin
+            SalesLine.Init();
+            SalesLine."Document Type" := SalesLine."Document Type"::Quote;
+            SalesLine."Document No." := 'NBSQ1';
+            SalesLine."Line No." := I * 10000;
+            SalesLine."NBS Skip" := I = 4;
+            SalesLine."Line Amount" := I;
+            SalesLine."Recalculate Invoice Disc." := true;
+            SalesLine.Insert(false);
+        end;
+        Log.Reset();
+    end;
+
+    // The reporter's route: Base Application's own "Graph Mgt - Sales Quote Buffer" subscriber of the Sales Line's
+    // OnAfterModifyEvent reaches "Document Totals" through AssignTotalsFromSalesLine.
+    [Test]
+    procedure Route_QuoteBuffer_OnAfterModifySalesLine()
+    var
+        SalesLine: Record "Sales Line";
+    begin
+        SeedQuote();
+        SalesLine.Get(SalesLine."Document Type"::Quote, 'NBSQ1', 20000);
+        SalesLine.Description := 'changed';
+        SalesLine.Modify(false);
+        Expect('totals', StrSubstNo(QuoteTotalsTxt, 20000, 3));
+    end;
+
+    // The same from OnAfterDeleteEvent: a local record under three filters in group 0 and a FindFirst.
+    [Test]
+    procedure Route_QuoteBuffer_OnAfterDeleteSalesLine()
+    var
+        SalesLine: Record "Sales Line";
+    begin
+        SeedQuote();
+        SalesLine.Get(SalesLine."Document Type"::Quote, 'NBSQ1', 10000);
+        SalesLine.Delete(false);
+        Expect('totals', StrSubstNo(QuoteTotalsTxt, 20000, 2));
     end;
 }
 
