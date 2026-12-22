@@ -15,8 +15,8 @@
 //! - the route (`host_route_measured`): the test's OpenEdit or OpenView (`OpenEdit_RoHost`, `OpenView_RoHost`), its
 //!   OpenNew over a table (`OpenNew_RoSrcHost`), TestPage.Trap with the static `Page.Run(Id)` (`PageRun_RoHost`), the
 //!   static `Page.RunModal(Id)` with a handler (`RunModal_RoHost`), still as opened;
-//! - the host's record (`host_record_measured`): a host over a table stands on a row (OpenNew: its new record) and the
-//!   test moved it by no call;
+//! - the host's record (`host_record_measured`): a host over a table stands on a row (OpenNew: its new record), and the
+//!   only calls of the test on the host are value and `Editable()` reads of its controls;
 //! - the part: a ListPart or a CardPart that is not in lookup mode (`Cells`, `CardCells`), also one that says
 //!   `Editable = true` or `Editable = false` (`EdCells`, `RoCells`), with no page property but PageType, SourceTable,
 //!   `InsertAllowed = false`, `DeleteAllowed = false`, Editable, ApplicationArea and UsageCategory;
