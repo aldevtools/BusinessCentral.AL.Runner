@@ -22,7 +22,7 @@
 //! TestWrapped:Dialog). A write before the error changes no answer (ModalFormsWrites.al), so the gate reads none. Every other run
 //! form or part kind keeps main's answer.
 //!
-//! Events (assumption text; corpus branch p1219-modal-parts-events, ModalCloseEvents*.al, no pull request yet): per element the
+//! Events (assumption text; corpus PR 2401, ModalCloseEvents*.al): per element the
 //! trigger, its page extension's trigger, then its OnQueryClosePageEvent subscriber, whatever the trigger answered; a refusal by a
 //! trigger or a subscriber stops the walk after that element's own events; the close phase runs OnClosePage, the extension's, then
 //! OnClosePageEvent in the same order. A page without parts runs its own triggers and events. Measured on a Card over no table

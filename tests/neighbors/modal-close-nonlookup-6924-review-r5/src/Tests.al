@@ -164,13 +164,38 @@ codeunit 69626 "NB R5 T 69626"
 
     [Test]
     [HandlerFunctions('H')]
-    procedure ListHost_BlankRow_LookupMode_OnePart_Flagged()
+    procedure ListHost_EmptyTable_LookupMode_OnePart_MainsAnswer()
     var
         Row: Record "NB R5 Row";
         P: Page "NB R5 List OnePart";
     begin
         Row.DeleteAll();
         P.LookupMode(true);
+        asserterror P.RunModal();
+        if GetLastErrorText() <> 'Handler failure' then
+            Error('got %1', GetLastErrorText());
+    end;
+
+    [ModalPageHandler]
+    procedure H(var Modal: TestPage "NB R5 List OnePart")
+    begin
+        Error('Handler failure');
+    end;
+}
+
+codeunit 69627 "NB R5 T 69627"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure ListHost_BlankRow_OnePart_Flagged()
+    var
+        Row: Record "NB R5 Row";
+        P: Page "NB R5 List OnePart";
+    begin
+        Row.DeleteAll();
         asserterror P.RunModal();
         if GetLastErrorText() <> 'Handler failure' then
             Error('got %1', GetLastErrorText());
