@@ -1,5 +1,6 @@
-// Refused at the read, as on main: a run that failed inside a run that succeeded; a run that opens a page or restarts the sequence; a run in OnRun; a run in a TryFunction; a run under
+// Refused at the read, as on main: a run that opens a page or restarts the sequence; a run in OnRun; a run in a TryFunction; a run under
 // TransactionModel None; a run of a codeunit without an OnRun; a codeunit that runs in a session of its own.
+// Served, where main refuses it: a guarded run that failed inside a run that drew and ended well (corpus PR 2437, "LT SQBR M5 C").
 codeunit 55720 "RC Nested Failed Run C"
 {
     Subtype = Test;
@@ -20,6 +21,7 @@ codeunit 55720 "RC Nested Failed Run C"
     end;
 }
 
+// Refused, as on main.
 codeunit 55721 "RC Run Page C"
 {
     Subtype = Test;
