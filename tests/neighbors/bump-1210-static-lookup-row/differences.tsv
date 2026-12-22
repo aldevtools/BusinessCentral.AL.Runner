@@ -1,0 +1,3 @@
+# key	entry
+NS Static Lookup Tests::RunModal0_OneRowNoFilter_Cancel	PINNED corpus:"ELK Empty Lookup Tests"/RunModal0_NonEmpty_NoFilter
+NS Static Lookup Tests::RunModalId_TempPage_OneRowKeyFilter_Cancel	PINNED corpus:"ELK Empty Lookup Tests"/RunModalTemp_RecNormalWithRow_PkFg0

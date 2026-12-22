@@ -1,6 +1,7 @@
 //! `E.Add(E)` and `E.Remove()` of an element made by `XmlElement.Create(Name)` that never had a parent (corpus
-//! corpus:"LT XmT Element"/Add_Self_Error Add_Self_Error, corpus:"LT XmT Element"/Remove_Root_Lone Remove_Root_Lone). Only the pinned element shape runs; an element
-//! with content, an attribute or a namespace, one taken off a parent, and another call form keep the refusal.
+//! corpus:"LT XmT Element"/Add_Self_Error Add_Self_Error, corpus:"LT XmT Element"/Remove_Root_Lone Remove_Root_Lone), and the lone states
+//! of XmlEmptyStringStates.al `Element_RemoveAndAddSelf_*`. An element with an element child, an attribute or a namespace, one taken
+//! off a parent, and another call form keep the refusal.
 
 use al_builtins::native::Signal;
 
@@ -32,7 +33,6 @@ fn a_self_add_of_another_element_shape_keeps_the_refusal() {
         "E := XmlElement.Create('a', 'urn:u'); E.Add(E);",
         "P := XmlElement.Create('p'); E := XmlElement.Create('a'); P.Add(E); E.Remove(); E.Add(E);",
         "E := XmlElement.Create('a'); X := XmlElement.Create('x'); E.Add(X, E);",
-        "E := XmlElement.Create('a'); E.AddFirst(E);",
         "E := XmlElement.Create('a'); E.Add(E.AsXmlNode());",
     ] {
         let r = run(&format!("{body} exit('');"));
@@ -41,9 +41,15 @@ fn a_self_add_of_another_element_shape_keeps_the_refusal() {
 }
 
 #[test]
-fn a_self_add_with_the_result_used_keeps_the_refusal() {
-    let r = run("E := XmlElement.Create('a'); B := E.Add(E); exit(Format(B));");
-    assert!(refused(&r, SELF), "{r:?}");
+fn a_self_add_with_the_result_used_adds_a_copy_too() {
+    let r = run("E := XmlElement.Create('a'); B := E.Add(E); E.WriteTo(S); exit(Format(B) + S);");
+    assert_eq!(r.ok().as_deref(), Some("Yes<a>\r\n  <a />\r\n</a>"));
+}
+
+#[test]
+fn a_self_add_first_adds_a_copy() {
+    let r = run("E := XmlElement.Create('a', '', ''); E.AddFirst(E); E.WriteTo(S); exit(S);");
+    assert_eq!(r.ok().as_deref(), Some("<a>\r\n  <a></a>\r\n</a>"));
 }
 
 #[test]

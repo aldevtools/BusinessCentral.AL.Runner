@@ -1,6 +1,6 @@
 //! The `TestPage.*` and `TestField.*` methods. Entry points: `page_op`, `test_page_op`.
 use super::*;
-use crate::records::whole_write_cells::WholeWrite;
+use crate::records::WholeWriter;
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 use al_builtins::record_op::RecordOp;
 
@@ -287,6 +287,7 @@ impl Session {
                 self.fresh_page_for_held_reopen(method, st);
                 let st = st_of(st).clone();
                 Self::note_page_code_call(&st, method);
+                let step = self.begin_hand_on_step(&st, method.method(), None, args);
                 self.refuse_held_part_page_method(&st, method)?;
                 self.pending_add_in_reread(&st, method.method())?;
                 self.factbox_line_call(method, &st, None, args)?;
@@ -303,6 +304,7 @@ impl Session {
                     })
                 });
                 self.test_call_ended(method, &st, &moved);
+                self.end_hand_on_step(&st, step, &moved);
                 let moved = self.lookup_move_stopped(&st, carried, moved)?;
                 self.lookup_move_refresh_after(&st, &moved)?;
                 Ok(moved)
@@ -310,6 +312,7 @@ impl Session {
             Some(Value::TestControl(c)) => {
                 let c = control_of(c).clone();
                 let page = c.page.clone();
+                let step = self.begin_hand_on_step(&page, method.method(), Some(&c.target), args);
                 self.pending_add_in_reread(&page, method.method())?;
                 self.factbox_line_call(method, &page, Some(&c.target), args)?;
                 page.borrow_mut().saved_by_update = false;
@@ -322,6 +325,7 @@ impl Session {
                     })
                 });
                 self.test_call_ended(method, &page, &result);
+                self.end_hand_on_step(&page, step, &result);
                 Self::factbox_line_after_set_value(method, &page, &result);
                 let result = self.refuse_error_after_found_row_save(&page, result);
                 if method == PageOp::TestFieldSetValue {
@@ -1184,7 +1188,7 @@ impl Session {
                 }
                 dst.borrow_mut().filters.clear();
                 let new = src.borrow().fields.clone();
-                self.replace_record_fields(dst, &mut dst.borrow_mut(), new, WholeWrite::Page);
+                self.replace_record_fields(dst, &mut dst.borrow_mut(), new, WholeWriter::Page);
                 // The primary key's fields alone get the filter, whatever the current key: a record with `SetCurrentKey(Grp, Name)` ends
                 // with `Id: 2` only and keeps its key (corpus:"LT P135 Sel Filter Tests":
                 // P135_SelFilter_FreshRecord_AndOtherFieldFilters `keyed`).
@@ -1329,7 +1333,7 @@ impl Session {
                 self.require_open(st)?;
                 // CurrPage.Update() without an argument saves (the parameter defaults to true).
                 let save = (method == PageOp::PageSaveRecord) || !matches!(args.first(), Some(Value::Boolean(false)));
-                Self::note_currpage_save(st, method == PageOp::PageSaveRecord, save);
+                self.note_currpage_save(st, method == PageOp::PageSaveRecord, save);
                 if !(method == PageOp::PageSaveRecord) {
                     self.ask_update_refresh(st, save, args.first())?;
                 }

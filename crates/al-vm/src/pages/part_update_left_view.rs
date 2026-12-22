@@ -226,7 +226,8 @@ impl Session {
                 && s.open
                 && s.window_from_start
                 && s.refresh.update_left_view().is_some_and(|held| {
-                    held.len() == s.window.len() && held.iter().zip(&s.window).all(|(k, w)| Self::same_key(k, &w.key))
+                    held.len() == s.window.len()
+                        && held.iter().zip(s.window.iter()).all(|(k, w)| Self::same_key(k, &w.key))
                 })
         };
         if !waits || self.reads_no_row(st, m, target)? {

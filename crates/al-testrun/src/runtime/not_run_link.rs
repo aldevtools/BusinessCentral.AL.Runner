@@ -253,13 +253,19 @@ pub(super) fn not_run_link(
         unbounded,
         unfinished: Some(reason.clone()),
         storage: if storage {
-            al_vm::StorageKinds::ALL
+            al_vm::StorageSet::all()
         } else {
-            al_vm::StorageKinds::NONE
+            Default::default()
+        },
+        unpinned: if storage {
+            al_vm::StorageSet::all()
+        } else {
+            Default::default()
         },
         storage_by_reach: false,
         storage_why: storage.then_some(reason),
         after_refused: None,
         as_started: false,
+        hub_disabled: false,
     }
 }

@@ -167,7 +167,7 @@ impl Session {
         window.extend(after);
         {
             let mut s = st.borrow_mut();
-            s.window = window;
+            s.window = window.into();
             s.refreshed_after_gone_move = true;
         }
         Ok(Some(true))

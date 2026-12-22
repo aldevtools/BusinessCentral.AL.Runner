@@ -994,6 +994,8 @@ pub struct Context<'a> {
     /// Why the order of the reportextensions that change what a run does is not pinned (`lower/ext_order.rs`). It becomes
     /// `ir::Report::extension_order`, which refuses a run of the report but not a variable of it.
     pub extension_reasons: Vec<String>,
+    /// [`Context::extensions`] are of independent apps, ordered by app id (`ir::Report::independent_extension_apps`).
+    pub extensions_independent: bool,
     /// The unprobed assumptions the order of [`Context::extensions`] rests on.
     pub extension_assumes: Vec<al_builtins::assumptions::Assumption>,
     /// The reportextensions (object indices) that change what a run does, in object id order.
@@ -1001,9 +1003,7 @@ pub struct Context<'a> {
     /// `lower/ext_request_page.rs` admits the request page with triggers on its extensions' request pages.
     pub request_page_ok_only: bool,
     /// `lower/ext_request_triggers.rs` admits the triggers on the run-changing extensions' request pages.
-    pub request_page_ext_triggers: bool,
-    /// The unprobed assumptions the triggers of that request page rest on (`ir::Report::request_page_assumes`).
-    pub request_page_assumes: Vec<al_builtins::assumptions::Assumption>,
+    pub(crate) request_page_ext: Option<super::lower::ext_request_triggers::Admitted>,
 }
 
 fn table_object(ws: &Workspace, file: usize, name: &str) -> Option<usize> {
@@ -1187,10 +1187,7 @@ impl<'a> Owner<'a> {
                     (Some(pos), _) if table.is_some_and(|t| self.members[t].fields[pos].name == source.parts[0]) => {
                         Some((pos, column_source::Written::Bare))
                     }
-                    (None, Some((pos, true))) => {
-                        let dotted = source.dotted();
-                        Some((pos, column_source::Written::Qualified { dotted }))
-                    }
+                    (None, Some((pos, true))) => Some((pos, column_source::Written::Qualified)),
                     _ => None,
                 };
                 let measured_field = match (table, written) {
@@ -1508,7 +1505,7 @@ pub fn build(cx: &Context, obj: &ast::Object, mut reasons: Vec<String>) -> ir::R
         items.push(item);
     }
     caption_sources(cx.members, &layout.items, &mut items);
-    column_source::parent_fields(cx.members, &layout.items, &mut items);
+    column_source::parent_fields(cx.members, &layout.items, o.dotted_on, &mut items);
     reasons.extend(layout.reasons.iter().cloned());
     ir::Report {
         processing_only: layout.processing_only,
@@ -1521,21 +1518,19 @@ pub fn build(cx: &Context, obj: &ast::Object, mut reasons: Vec<String>) -> ir::R
         on_post: object_trigger(&o, obj, "OnPostReport"),
         on_pre_rendering: object_trigger(&o, obj, "OnPreRendering"),
         extensions: cx.extensions.clone(),
-        assumes: cx
-            .extension_assumes
-            .iter()
-            .copied()
-            .chain(
-                o.dotted_on
-                    .then_some(al_builtins::assumptions::Assumption::ReportColumnDottedItemQualifier),
-            )
-            .collect(),
+        assumes: cx.extension_assumes.clone(),
+        independent_extension_apps: cx.extensions_independent,
         dependency_items: false,
         request_flag_slot: cx.request_flag_slot,
         request_rec_routines: request_rec_routines(&o, obj),
         request_page_ok_only: cx.request_page_ok_only,
-        request_page_ext_triggers: cx.request_page_ext_triggers,
-        request_page_assumes: cx.request_page_assumes.clone(),
+        request_page_ext_triggers: cx.request_page_ext.is_some(),
+        request_page_trace_tables: cx
+            .request_page_ext
+            .iter()
+            .flat_map(|x| x.trace_tables.clone())
+            .collect(),
+        request_page_assumes: cx.request_page_ext.iter().flat_map(|x| x.assumes.clone()).collect(),
         bare_processing_only: bare_processing_report(obj),
         output: layout.output.clone(),
         unsupported: reasons,
