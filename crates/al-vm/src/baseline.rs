@@ -631,14 +631,7 @@ impl Session {
             let Some(now) = self.sequences.get(k) else {
                 return Some(Err(self.numbers_not_followed(b)));
             };
-            let moved_on = now.increment == then.increment
-                && now.seed == then.seed
-                && match (then.last, now.last) {
-                    (None, Some(_)) => true,
-                    (Some(a), Some(z)) => (z - a).signum() == then.increment.signum(),
-                    _ => false,
-                };
-            if !moved_on {
+            if !now.took_numbers_since(then) {
                 return Some(Err(self.numbers_not_followed(b)));
             }
             taken.push((k.clone(), now.clone()));
@@ -648,6 +641,19 @@ impl Session {
         }
         b.sequences.extend(taken);
         Some(Ok(()))
+    }
+
+    /// Of the sequences that differ from `start`, those the session changed other than by inserting them or taking
+    /// numbers from them: the ones a Restart or Delete touched, and any other change.
+    pub fn sequences_changed_otherwise(&self, start: &Baseline) -> std::collections::BTreeSet<(String, String)> {
+        let mut names = self.sequence_keys_differ(start);
+        names.retain(|k| match (start.sequences.get(k), self.sequences.get(k)) {
+            _ if self.sequences_changed.contains_key(k) => true,
+            (None, Some(_)) => false,
+            (Some(then), Some(now)) => !now.took_numbers_since(then),
+            _ => true,
+        });
+        names
     }
 
     /// The sequences [`Session::carry_numbers_taken`] leaves unfollowed: those that differ from `b` and those a Restart or

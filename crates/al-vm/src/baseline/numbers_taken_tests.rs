@@ -17,6 +17,14 @@ codeunit 50100 Seqs
     begin
         NumberSequence.Next('S1'); NumberSequence.Next('S2'); NumberSequence.Delete('S1');
     end;
+    procedure TakeAndInsert()
+    begin
+        NumberSequence.Next('S1'); NumberSequence.Insert('NEW');
+    end;
+    procedure RestartDeleteAndReinsert()
+    begin
+        NumberSequence.Restart('S1', 9); NumberSequence.Next('S1'); NumberSequence.Delete('S2'); NumberSequence.Next('S3');
+    end;
     procedure TakeOnly()
     begin
         NumberSequence.Next('S1');
@@ -71,4 +79,19 @@ fn a_delete_after_numbers_were_taken_leaves_only_the_changed_names_unfollowed() 
 fn numbers_taken_alone_are_followed() {
     let (s, mut b) = after("TakeOnly");
     assert!(matches!(s.carry_numbers_taken(&mut b), Some(Ok(()))));
+}
+
+#[test]
+fn inserting_and_taking_numbers_changes_nothing_otherwise() {
+    let (s, b) = after("TakeAndInsert");
+    assert!(s.sequences_changed_otherwise(&b).is_empty());
+}
+
+#[test]
+fn a_restart_and_a_delete_are_changes_otherwise() {
+    let (s, b) = after("RestartDeleteAndReinsert");
+    let names: Vec<String> = (s.sequences_changed_otherwise(&b).into_iter())
+        .map(|(_, name)| name.to_uppercase())
+        .collect();
+    assert_eq!(names, ["S1", "S2"]);
 }

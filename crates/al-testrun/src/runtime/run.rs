@@ -1735,8 +1735,10 @@ fn carry_disabled(
             unbounded |= unfinished.is_some() && super::not_run_link::writes_unbounded(engine, lowered, object, r);
         }
     }
-    // Isolated storage and number sequences carry over as well, but who reads them later is not followed.
+    // Isolated storage and number sequences carry over as well; who reads them later is followed only for the
+    // sequences of `disabled_unpinned`.
     let storage = super::carry_after::widen_if_partial(partial, session.storage_set_differ(&start));
+    let unpinned = super::numbers_taken::disabled_unpinned(session, &start, partial, &storage);
     let storage_why = (!storage.is_empty()).then(|| {
         format!(
             "an earlier codeunit under {mode}, {}, changed isolated storage or a number sequence, which every \
@@ -1758,7 +1760,7 @@ fn carry_disabled(
         unbounded,
         unfinished,
         storage_why,
-        unpinned: storage.clone(),
+        unpinned,
         storage,
         storage_by_reach: false,
         after_refused,

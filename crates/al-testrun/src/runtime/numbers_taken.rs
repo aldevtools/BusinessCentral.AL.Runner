@@ -134,6 +134,27 @@ fn left_after_tests(
     Some(left)
 }
 
+/// What of `changed`, the stores a codeunit under Disabled isolation changed since `start`, a later codeunit does not
+/// find as BC leaves it. Everything such a codeunit wrote persists, so a sequence it only inserted or took numbers from
+/// holds that in the next codeunit (corpus:"SQFI Cross F"/Z_Cross reads what "SQFI Setup F", Disabled, made). Left
+/// out: isolated storage, a Restart or a Delete, and all of it when the codeunit did not run whole (`partial`).
+pub(super) fn disabled_unpinned(
+    session: &al_vm::Session,
+    start: &al_vm::Baseline,
+    partial: bool,
+    changed: &al_vm::StorageSet,
+) -> al_vm::StorageSet {
+    let mut unpinned = changed.clone();
+    if !partial {
+        let names = session.sequences_changed_otherwise(start);
+        if names.is_empty() {
+            unpinned.kinds = unpinned.kinds.without(al_vm::StorageKind::Sequences);
+        }
+        unpinned.seq = al_vm::SeqScope::Keys(names);
+    }
+    unpinned
+}
+
 /// Any number sequence: the numbers taken or the restart or delete is not followed by name.
 fn any_sequence() -> al_vm::StorageSet {
     al_vm::StorageSet {

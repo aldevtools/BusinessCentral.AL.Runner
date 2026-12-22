@@ -14,7 +14,8 @@ codeunit 53601 "NR Setup"
     [Test]
     procedure MakesSequence()
     begin
-        NumberSequence.Next('NR-SETUP');
+        // A Restart keeps the sequence unpinned after a Disabled codeunit (an insert or a Next alone would not).
+        NumberSequence.Restart('NR-SETUP', 100);
     end;
 }
 
