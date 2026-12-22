@@ -224,7 +224,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `property_values.rs`: AL0169, a property set to a name that is none of its values, of properties alc reads. Entry: `check`.
 - `base_access.rs`: Page and report extension code that names the base… Entry: `PINNED`.
 - `calcformula.rs`: The `CalcFormula` property of a FlowField, as syntax. Entry: `Formula`.
-- `check/` (24 files): Resolves names, member access and calls; the file list is in `check/mod.rs`. Entry: `check_with`.
+- `check/` (25 files): Resolves names, member access and calls; the file list is in `check/mod.rs`. Entry: `check_with`.
 - `lib.rs`: Crate root of the semantic model.
 - `lower/` (25 files): Lowers resolved syntax to the typed IR (ADR-011); the file list is in `lower/mod.rs`. Entry: `Lowered`.
 - `members.rs`: Members of objects: table fields, enum values. Entry: `MemberTable`.

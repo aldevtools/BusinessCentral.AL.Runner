@@ -15,7 +15,7 @@ or more pull requests gets an item here and there, in the change that fixes it.
 7a. **A value stamped at a measured landing outlives the landing.** Keep it off the record except while the measured read runs.
 8. **Citations** (6). `file:line` in the pinned corpus, same move and kinds. An unpinned probe is an assumption entry. A citation placer or checker that accepts a member only because it is named near the span: take only a member that covers the span in some revision of the corpus file; a name near the span only chooses among those.
 9. **Caps, budgets and ratchets** (5). Never raise one. Measure a hot-path cost before and after.
-10. **Checks run on one major only, or on an old binary** (4). `--baseline-diff` on BC 27, 28 and 29 with the head binary.
+10. **Checks run on an old binary, or not on the version a rule names** (4). `--baseline-diff` with the head binary on BC 29 and on every version the changed rule names.
 11. **The answer says more than the pin** (4). No exact value where only the sign is pinned. No composed error text.
 12. **Unknown reach counted as safe** (3). Unknown entries in a reach analysis fail a "nothing else sees this" check.
 13. **Microsoft text in fixtures.** Write stand-ins from the pinned behavior. Only signatures may match the source.

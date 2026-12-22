@@ -224,6 +224,9 @@ impl Session {
         save_as: bool,
     ) -> Result<bool, Signal> {
         self.report.reports_started += 1;
+        if shows_page {
+            self.runner_log_other_step(crate::storage_checkpoint::NotKept::ReportPage);
+        }
         self.report_handler_takes_run(inst, schema, shows_page, save_as)
     }
 

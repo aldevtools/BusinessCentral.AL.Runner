@@ -273,9 +273,9 @@ A perf cost on a hot path (a check on every write) is measured before and after.
   branch before hand-back (al-runner PR 8005).
 - A "walk from the newest row" shortcut assumes keys rise. Measure with keys that fall too (al-runner PR 8005).
 
-## 10. Checks run on one major only, or on an old binary (4 of 34)
+## 10. Checks run on an old binary, or not on the version a rule names (4 of 34)
 
-Run `--baseline-diff` on BC 27, 28 and 29. Rerun Microsoft suite comparisons with the head binary, not the
+Run `--baseline-diff` on BC 29 and on every version the changed rule names. Rerun Microsoft suite comparisons with the head binary, not the
 first commit. A rule gated to BC 28 must still answer the BC 27 cells the corpus measures.
 
 ## 11. The answer says more than the pin (4 of 34)
