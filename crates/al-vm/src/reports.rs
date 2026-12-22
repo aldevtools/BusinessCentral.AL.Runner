@@ -604,9 +604,14 @@ impl Session {
                 let run = |s: &mut Self| {
                     s.reading_saved_values(reads_saved, |s| s.report_run(&inst, &schema, Entry::Run, window, None))
                 };
-                let bare = args.len() == 1 && number.is_none();
-                self.run_started_as(id == ids::REPORT_RUNMODAL_3, args.get(2), bare, number.is_some(), run)
-                    .map(|()| Value::Null)
+                let start = crate::state::RunStart {
+                    modal: id == ids::REPORT_RUNMODAL_3,
+                    bare: args.len() == 1 && number.is_none(),
+                    substituted: number.is_some(),
+                    record: args.get(3).is_some(),
+                    by_variable: false,
+                };
+                self.run_started_as(start, args.get(2), run).map(|()| Value::Null)
             }
             ids::REPORT_EXECUTE_1 => {
                 let (inst, quit) = self.report_instance(receiver, InitQuit::Stops)?;

@@ -1015,6 +1015,8 @@ pub(crate) struct ReportState {
     pub(crate) run_bare: bool,
     /// The report running now is one SubstituteReport put in the place of a static call's.
     pub(crate) run_substituted: bool,
+    /// The report running now was started by a static `Run` or `RunModal` that has a record argument.
+    pub(crate) run_record: bool,
     /// The report running now was started by `Run` or `RunModal` on a report variable (`reports.rs`), not by a static form
     /// (`run_started_as`); read by `report_procedure_caller` (records/xrec_route_cells.rs).
     pub(crate) run_by_variable: bool,
@@ -1042,6 +1044,7 @@ pub(crate) struct RunStart {
     pub(crate) modal: bool,
     pub(crate) bare: bool,
     pub(crate) substituted: bool,
+    pub(crate) record: bool,
     pub(crate) by_variable: bool,
 }
 
@@ -1057,6 +1060,7 @@ impl ReportState {
             modal,
             bare: false,
             substituted: false,
+            record: false,
             by_variable: true,
         })
     }
@@ -1072,12 +1076,14 @@ impl ReportState {
             modal: self.run_modal,
             bare: self.run_bare,
             substituted: self.run_substituted,
+            record: self.run_record,
             by_variable: self.run_by_variable,
         };
         RunStart {
             modal: self.run_modal,
             bare: self.run_bare,
             substituted: self.run_substituted,
+            record: self.run_record,
             by_variable: self.run_by_variable,
         } = start;
         before

@@ -155,33 +155,6 @@ codeunit 88151 "NB Saved Values"
 
     [Test]
     [HandlerFunctions('TextPage')]
-    procedure VarSave_Edit_VarRun()
-    var
-        A: Report "NB Text";
-        B: Report "NB Text";
-    begin
-        Clear(Seen);
-        Log.Reset();
-        Options.Reset();
-        Options.SetRange("Object Type", Options."Object Type"::Report);
-        Options.SetRange("Object ID", Report::"NB Text");
-        Options.DeleteAll();
-        Commit();
-        Mode := 0;
-        A.RunModal();
-        Commit();
-        Log.Reset();
-        Options.FindFirst();
-        Options."Public Visible" := true;
-        Options.Modify();
-        Commit();
-        Mode := 1;
-        B.RunModal();
-        Error('rows=%1 seen=%2 ran=%3', Options.Count(), Seen, Log.Get());
-    end;
-
-    [Test]
-    [HandlerFunctions('TextPage')]
     procedure VarNoPageRun_AfterSave()
     var
         A: Report "NB Text";
@@ -968,6 +941,34 @@ codeunit 88151 "NB Saved Values"
         Commit();
         C.RunModal();
         Error('rows=%1 seen=%2', N, Seen);
+    end;
+
+    // Refuses on head: stays last, so the refusal marks no other test.
+    [Test]
+    [HandlerFunctions('TextPage')]
+    procedure VarSave_Edit_VarRun()
+    var
+        A: Report "NB Text";
+        B: Report "NB Text";
+    begin
+        Clear(Seen);
+        Log.Reset();
+        Options.Reset();
+        Options.SetRange("Object Type", Options."Object Type"::Report);
+        Options.SetRange("Object ID", Report::"NB Text");
+        Options.DeleteAll();
+        Commit();
+        Mode := 0;
+        A.RunModal();
+        Commit();
+        Log.Reset();
+        Options.FindFirst();
+        Options."Public Visible" := true;
+        Options.Modify();
+        Commit();
+        Mode := 1;
+        B.RunModal();
+        Error('rows=%1 seen=%2 ran=%3', Options.Count(), Seen, Log.Get());
     end;
 
     [RequestPageHandler]

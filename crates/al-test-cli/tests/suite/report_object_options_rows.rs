@@ -1026,6 +1026,32 @@ fn issue_8250_read_by_another_run_modal_overload_refuses() {
     assert_refused(&o, &["N04_ReadByRunModalIdTrue"]);
 }
 
+/// Issue 8815: a static run with a record argument reads blank after the row is deleted
+/// (corpus-pr2464:"SRR Saved Row Tests"/SRR_StaticRunModalWithRecord_OkWritesRow).
+#[test]
+fn issue_8815_static_run_with_a_record_after_delete_is_blank() {
+    let o = run_tests(
+        r#"
+    [Test]
+    [HandlerFunctions('HandlerItem')]
+    procedure N13_ReadByRunModalWithRecord()
+    var
+        Num: Record Integer;
+    begin
+        ClearRows(Report::"Repro Data Item");
+        RunSet(Report::"Repro Data Item", 'OBO-N13');
+        ClearRows(Report::"Repro Data Item");
+        Mode := Mode::Read;
+        SeenTxt := 'not read';
+        Commit();
+        Report.RunModal(Report::"Repro Data Item", true, false, Num);
+        Expect('next run', SeenTxt, '');
+    end;
+"#,
+    );
+    assert_flagged_pass(&o, &["N13_ReadByRunModalWithRecord"]);
+}
+
 /// Review of PR 8511 round 2, A: the probe's run is not substituted. A run that SubstituteReport swaps for another report keeps
 /// main's result: no row for either report.
 #[test]

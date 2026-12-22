@@ -222,11 +222,12 @@ impl Session {
             && matches!(saved, [(None, _, Value::Text(_))])
     }
 
-    /// The run going on is `Run` or `RunModal` on a report variable, or `Report.Run(Id)` or `Report.RunModal(Id)` with the
-    /// report id as its only argument and no SubstituteReport swap (`ReportState::run_bare`). Not `Execute`, `SaveAs` or
-    /// `RunRequestPage`.
+    /// The run going on is `Run` or `RunModal` on a report variable, or a static one with no SubstituteReport swap and either
+    /// the report id as its only argument (`ReportState::run_bare`) or a record argument (`run_record`). Not `Execute`,
+    /// `SaveAs` or `RunRequestPage`.
     fn opened_by_run(&self) -> bool {
-        (self.report.run_by_variable || self.report.run_bare)
+        let r = &self.report;
+        (r.run_by_variable || r.run_bare || (r.run_record && !r.run_substituted))
             && self.report.report_preview_pinned.last() == Some(&crate::state::ReportStart::Run)
     }
 
@@ -302,8 +303,14 @@ impl Session {
             // No row under this session's key, read by a run (`opened_by_run`) with no write transaction open: the page's own
             // values (corpus:"OBO Object Options Tests" after a delete, another User Name, Company Name or Parameter Name;
             // corpus:"OBV Var Run Tests"/VarRunModal_DeleteRows_NextVarRunShowsBlank, VarRunModal_DeleteRows_StaticRunModalShowsBlank,
-            // VarRun_DeleteRows_NextRunShowsBlank, VarRunModal_RowOfAnotherUser_NextVarRunShowsBlank).
-            None if self.opened_by_run() && matches!(self.in_write_transaction(), Ok(false)) => Ok(None),
+            // VarRun_DeleteRows_NextRunShowsBlank, VarRunModal_RowOfAnotherUser_NextVarRunShowsBlank). A static call with a
+            // record argument awaits corpus-pr2464:"SRR Saved Row Tests"/SRR_StaticRunModalWithRecord_OkWritesRow.
+            None if self.opened_by_run() && matches!(self.in_write_transaction(), Ok(false)) => {
+                if self.report.run_record {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SavedRequestValuesRow);
+                }
+                Ok(None)
+            }
             None => refuse("a deleted or moved row, read by an unmeasured form of run or in a write transaction"),
             Some(_) => refuse("an edit of the row, or another row under its key"),
         }

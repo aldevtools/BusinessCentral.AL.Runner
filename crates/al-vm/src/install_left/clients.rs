@@ -408,6 +408,7 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         run_modal,
         run_bare,
         run_substituted,
+        run_record,
         run_by_variable,
         system_printer,
         // Set and taken around one report run.
@@ -454,6 +455,7 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         && !run_modal
         && !run_bare
         && !run_substituted
+        && !run_record
         && !run_by_variable
         && !unshown_reads_saved
         && !system_printer
