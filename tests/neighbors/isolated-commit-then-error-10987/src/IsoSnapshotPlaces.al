@@ -43,14 +43,36 @@ report 77132 "NB Snap Page Report"
     }
     requestpage
     {
+        layout
+        {
+            area(Content)
+            {
+                field(Entry; Entry)
+                {
+                    ApplicationArea = All;
+                    trigger OnValidate()
+                    begin
+                        if Place.Get() = 'validate' then
+                            Place.Write(2);
+                    end;
+                }
+            }
+        }
         trigger OnOpenPage()
         begin
             if Place.Get() in ['open', 'open+data'] then
                 Place.Write(2);
         end;
+
+        trigger OnClosePage()
+        begin
+            if Place.Get() = 'close' then
+                Place.Write(2);
+        end;
     }
     var
         Place: Codeunit "NB Snap Place";
+        Entry: Text;
     trigger OnInitReport()
     begin
         if Place.Get() = 'init' then
@@ -80,6 +102,16 @@ codeunit 77133 "NB Snap Place"
     begin
         Row."Entry No." := EntryNo;
         Row.Insert();
+    end;
+}
+
+codeunit 77135 "NB Snap Writer"
+{
+    trigger OnRun()
+    var
+        Place: Codeunit "NB Snap Place";
+    begin
+        Place.Write(2);
     end;
 }
 
@@ -147,13 +179,80 @@ codeunit 77134 "NB Snap Tests"
         At('pending', Report::"NB Snap Init Report", 'DB:Ok: 1');
     end;
 
+    [Test]
+    [HandlerFunctions('PageOk')]
+    procedure HandlerSetsField()
+    begin
+        At('validate', Report::"NB Snap Page Report", ': 1 2');
+    end;
+
+    [Test]
+    [HandlerFunctions('PageOk')]
+    procedure HandlerCloses()
+    begin
+        At('close', Report::"NB Snap Page Report", ': 1 2');
+    end;
+
+    [Test]
+    [HandlerFunctions('PageOk')]
+    procedure HandlerRunsCodeunit()
+    begin
+        At('run', Report::"NB Snap Page Report", ': 1 2');
+    end;
+
+    [Test]
+    [HandlerFunctions('PageOk')]
+    procedure HandlerRunsCodeunitUsed()
+    begin
+        At('run used', Report::"NB Snap Page Report", ': 1 2');
+    end;
+
+    [Test]
+    [HandlerFunctions('PageOk')]
+    procedure HandlerRunsThenWrites()
+    begin
+        At('run+write', Report::"NB Snap Page Report", 'DB:BWTMissing: 1 2');
+    end;
+
+    [Test]
+    [HandlerFunctions('PageOk')]
+    procedure HandlerTries()
+    begin
+        At('try', Report::"NB Snap Page Report", 'TryFunctionWrite: 1');
+    end;
+
+    [TryFunction]
+    local procedure TryWrite()
+    var
+        Row: Record "NB IsoRun Row";
+    begin
+        Row."Entry No." := 2;
+        Row.Insert();
+    end;
+
     [RequestPageHandler]
     procedure PageOk(var Page: TestRequestPage "NB Snap Page Report")
     var
         Place: Codeunit "NB Snap Place";
     begin
-        if Place.Get() = 'handler' then
-            Place.Write(2);
+        case Place.Get() of
+            'handler':
+                Place.Write(2);
+            'validate':
+                Page.Entry.SetValue('x');
+            'run':
+                Codeunit.Run(Codeunit::"NB Snap Writer");
+            'run used':
+                if not Codeunit.Run(Codeunit::"NB Snap Writer") then
+                    Error(GetLastErrorText());
+            'run+write':
+                begin
+                    Codeunit.Run(Codeunit::"NB Snap Writer");
+                    Place.Write(3);
+                end;
+            'try':
+                if TryWrite() then;
+        end;
         Page.OK().Invoke();
     end;
 }

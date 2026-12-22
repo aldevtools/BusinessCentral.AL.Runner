@@ -72,6 +72,15 @@ impl Session {
     }
 
     fn page_op_outer(&mut self, method: PageOp, recv: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+        self.outside_request_handler(|s| s.page_op_in_world(method, recv, args))
+    }
+
+    fn page_op_in_world(
+        &mut self,
+        method: PageOp,
+        recv: Option<&mut Value>,
+        args: &mut [Value],
+    ) -> Result<Value, Signal> {
         self.runner_log_other_step(crate::storage_checkpoint::NotKept::PageOperation);
         // A TestPage begins a transaction of its own (see `in_page_transaction`). Page.Run and Page.RunModal with a handler that writes are allowed under None, and the
         // transaction the page began has ended afterwards

@@ -298,7 +298,9 @@ impl Session {
     /// the error is raised with an unpinned text.
     pub(crate) fn enter_used_try(&mut self, object: usize, routine: usize) {
         let base = self.test_frame_base();
+        let handler = self.snapshot_handler_scope();
         let scope = match self.call_stack.len() - base {
+            _ if handler.is_some() => handler,
             // The runner's name per major (al_version::test_runner_root_scope, corpus commit ff42e3d3).
             0 | 1 => {
                 let name = al_version::test_runner_root_scope(self.engine.target.as_ref());
@@ -798,7 +800,10 @@ impl Session {
         // Codeunit.Run begins a transaction of its own, so a write is allowed inside it even
         // under TransactionModel::None, and the transaction ends with the run
         // (codeunits/TestWriteTxTestBoundary.al:Test10_ARunCodeunitMayWriteUnderNone).
-        let began_world = self.tx_model == TxModel::None && self.tx.tx_world == 0;
+        // So it is in the request page handler of a Snapshot report: the run's row stays when the handler's own write is refused
+        // later (corpus PR 2472, ReportSnapshotWritePlaces.al: Snapshot_Handler_CodeunitRunThenInsert_*).
+        let from_handler = self.in_snapshot_handler();
+        let began_world = from_handler || self.no_transaction();
         let marks_before = if guarded { self.mark_snapshot() } else { Vec::new() };
         let commits_before = self.commits;
         let run_arg = RunArg::of(record_arg, &self.engine.field_facts, &self.engine.tables);
@@ -893,6 +898,9 @@ impl Session {
             }
             Ok(_) => {
                 if began_world {
+                    if from_handler {
+                        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TransactionTypeReadOnlyWrites);
+                    }
                     self.refuse_inconsistent_end("Codeunit.Run")?;
                     self.commit_as(crate::CommitBy::Other);
                 }
@@ -940,6 +948,10 @@ impl Session {
                 return Ok(());
             }
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TransactionTypeReadOnlyWrites);
+            // In a TryFunction of the handler the write raises that error, not this one (`gate_used_try_write`).
+            if self.tx.used_tries.last().is_some_and(|t| t.world == self.tx.tx_world) {
+                return Ok(());
+            }
         }
         match method {
             RecordOp::Insert

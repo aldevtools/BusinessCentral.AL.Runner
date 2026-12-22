@@ -289,7 +289,7 @@ fn issue_10987_a_snapshot_report_refuses_its_writes_and_only_the_pinned_form_is_
         ("HandlerSetsField", assumed),
         ("HandlerClosesQuery", assumed),
         ("HandlerCloses", assumed),
-        ("HandlerRuns", None),
+        ("HandlerRuns", assumed),
         ("HandlerRunsUsed", None),
         ("HandlerRunsThenWrites", assumed),
         ("HandlerTries", assumed),

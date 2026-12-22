@@ -1144,8 +1144,8 @@ pub(crate) enum RequestPagePhase {
     Closed,
     /// The page runs its own triggers.
     Page,
-    /// The `[RequestPageHandler]` runs.
-    Handler,
+    /// The `[RequestPageHandler]` runs; the call stack's length before its frame.
+    Handler(usize),
 }
 
 /// How a running report body was started (`report_preview_pinned`).
