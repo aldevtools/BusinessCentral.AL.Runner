@@ -15,7 +15,7 @@ impl Session {
                 .iter()
                 .any(|w| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, inst)))
         {
-            self.report_clear(inst);
+            self.report_clear(inst)?;
             return Err(already_run());
         }
         // A variable whose RunModal ran to its end cannot RunModal again: the error, and nothing runs
@@ -28,7 +28,7 @@ impl Session {
                 // after the error (corpus:"LT Y40 BRR Tests"/Y40_BareRunModal_SecondCallOnSameVariable,
                 // Y40_BareRunModal_SecondCallOnSameVariable, corpus master ac3499d6: `found=Yes visited=2`).
                 if !Rc::ptr_eq(running, inst) {
-                    self.report_clear(inst);
+                    self.report_clear(inst)?;
                 }
                 return Err(already_run());
             }

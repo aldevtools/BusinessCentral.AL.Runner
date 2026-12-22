@@ -1,7 +1,9 @@
 //! `captureValues` and `iterationTracking` (ADR-030): what a test's code did, as the JSON of AL Runner v2's `execute`.
 
 use al_testrun::events::CapturedAt;
-use al_vm::{CaptureConfig, ClosedBy, FieldChange, FieldValue, Rendered, TxEndBy, TxEndEvent, TxEndOp, WriteEvent};
+use al_vm::{
+    CaptureConfig, ClosedBy, FieldChange, FieldValue, LoadEvent, Rendered, TxEndBy, TxEndEvent, TxEndOp, WriteEvent,
+};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeSet;
 
@@ -103,28 +105,63 @@ fn write_event(w: &WriteEvent, c: &CapturedAt, base: u32, files: &dyn Fn(usize, 
     if let Some(run) = w.run_trigger {
         m.insert("runTrigger".into(), json!(run));
     }
-    m.insert("table".into(), json!({"id": w.table_id, "name": w.table_name}));
-    m.insert("temporary".into(), json!(w.temporary));
-    if !w.key.is_empty() {
-        m.insert("key".into(), w.key.iter().map(key_field).collect());
-    }
+    record_of(&mut m, w.table_id, &w.table_name, w.temporary, &w.key);
     if let Some(fields) = &w.fields {
         m.insert("fields".into(), fields.iter().map(changed_field).collect());
     }
     if let Some(rows) = w.rows {
         m.insert("rows".into(), json!(rows));
     }
-    if let Some(scope) = &w.scope {
-        m.insert("scopeName".into(), json!(scope));
-    }
     if let Some(variable) = &w.variable {
         m.insert("variableName".into(), json!(variable));
     }
-    if let Some(s) = w.statement {
-        m.insert("statementId".into(), json!(s));
-        place(&mut m, c, s, files);
-    }
+    at_statement(&mut m, &w.scope, w.statement, c, files);
     tag(&mut m, base, w.loop_id, w.iteration);
+    Value::Object(m)
+}
+
+/// The record of a write or a load event.
+fn record_of(m: &mut Map<String, Value>, table_id: Option<u32>, table_name: &str, temporary: bool, key: &[FieldValue]) {
+    m.insert("table".into(), json!({"id": table_id, "name": table_name}));
+    m.insert("temporary".into(), json!(temporary));
+    if !key.is_empty() {
+        m.insert("key".into(), key.iter().map(key_field).collect());
+    }
+}
+
+/// Where a record event happened: its procedure, its statement and the statement's place.
+fn at_statement(
+    m: &mut Map<String, Value>,
+    scope: &Option<String>,
+    statement: Option<u32>,
+    c: &CapturedAt,
+    files: &dyn Fn(usize, &str) -> Option<String>,
+) {
+    if let Some(scope) = scope {
+        m.insert("scopeName".into(), json!(scope));
+    }
+    if let Some(s) = statement {
+        m.insert("statementId".into(), json!(s));
+        place(m, c, s, files);
+    }
+}
+
+/// One load (al-runner issue 10894 part 2). What does not apply is left out, and `inDependency` is there only when it is true.
+fn load_event(l: &LoadEvent, c: &CapturedAt, base: u32, files: &dyn Fn(usize, &str) -> Option<String>) -> Value {
+    let mut m = Map::new();
+    m.insert("seq".into(), json!(l.seq));
+    m.insert("kind".into(), json!("load"));
+    m.insert("operation".into(), json!("load"));
+    m.insert("found".into(), json!(l.found));
+    if l.in_dependency {
+        m.insert("inDependency".into(), json!(true));
+    }
+    record_of(&mut m, l.table_id, &l.table_name, l.temporary, &l.key);
+    if let Some(variable) = &l.variable {
+        m.insert("variableName".into(), json!(variable));
+    }
+    at_statement(&mut m, &l.scope, l.statement, c, files);
+    tag(&mut m, base, l.loop_id, l.iteration);
     Value::Object(m)
 }
 
@@ -155,13 +192,7 @@ fn end_event(t: &TxEndEvent, c: &CapturedAt, base: u32, files: &dyn Fn(usize, &s
     if t.undone_incomplete {
         m.insert("undoneIncomplete".into(), json!(true));
     }
-    if let Some(scope) = &t.scope {
-        m.insert("scopeName".into(), json!(scope));
-    }
-    if let Some(s) = t.statement {
-        m.insert("statementId".into(), json!(s));
-        place(&mut m, c, s, files);
-    }
+    at_statement(&mut m, &t.scope, t.statement, c, files);
     tag(&mut m, base, t.loop_id, t.iteration);
     Value::Object(m)
 }
@@ -176,7 +207,7 @@ fn number_of(m: &mut Map<String, Value>, seq: Option<&u32>) {
 /// The capture of one test as v2 puts it into a test result: `capturedValues` with `captureValues`, `loops` with
 /// `iterationTracking`, and (with `iterationTracking`) `messages`, the tagged `Message` calls. The value of a statement that
 /// assigned one field of a record has `field` and `fieldValue` too. Each value and message has
-/// the place of its statement, as a loop has. `recordEvents` with `recordEvents`: the writes of records and the transaction ends
+/// the place of its statement, as a loop has. `recordEvents` with `recordEvents`: the writes of records, the loads and the transaction ends
 /// in the order of `seq`, and then `seq` on each
 /// value and message. Loop ids are `base` and above, so the ids of a response do not repeat.
 /// `files` names the files (`coverage::AppFiles::absolute`); `None` leaves a place out.
@@ -188,9 +219,10 @@ pub fn json(c: &CapturedAt, cfg: CaptureConfig, base: u32, files: &dyn Fn(usize,
     }
     let events = c.events.as_ref().filter(|_| cfg.events);
     if let Some(e) = events {
-        // What the bound of each list dropped (`al_vm::MAX_RECORD_EVENTS`): writes, transaction ends.
+        // What a bound dropped (`al_vm::MAX_RECORD_EVENTS`, one per list): writes, loads, transaction ends.
         let missing = [
             ("recordEventsTruncated", e.truncated),
+            ("recordLoadsTruncated", e.loads_truncated),
             ("transactionEndsTruncated", e.ends_truncated),
         ];
         for (name, missing) in missing {
@@ -200,7 +232,8 @@ pub fn json(c: &CapturedAt, cfg: CaptureConfig, base: u32, files: &dyn Fn(usize,
         }
         let writes = e.writes.iter().map(|w| (w.seq, write_event(w, c, base, files)));
         let ends = e.ends.iter().map(|t| (t.seq, end_event(t, c, base, files)));
-        let mut all: Vec<(u32, Value)> = writes.chain(ends).collect();
+        let loads = e.loads.iter().map(|l| (l.seq, load_event(l, c, base, files)));
+        let mut all: Vec<(u32, Value)> = writes.chain(loads).chain(ends).collect();
         all.sort_by_key(|(seq, _)| *seq);
         out.insert("recordEvents".into(), all.into_iter().map(|(_, v)| v).collect());
     }
@@ -394,6 +427,8 @@ mod tests {
     fn a_record_event_has_its_shape_and_the_values_and_messages_their_numbers() {
         let mut c = sample();
         c.events = Some(RecordEvents {
+            loads: Vec::new(),
+            loads_truncated: false,
             writes: vec![WriteEvent {
                 seq: 1,
                 operation: RecordOp::Modify,
