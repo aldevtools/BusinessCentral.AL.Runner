@@ -10,10 +10,13 @@ codeunit 130441 "NB LEF Tests"
     var
         Row: Record "NB LEF Row";
         Dims: Dictionary of [Text, Text];
+        Info: ErrorInfo;
     begin
         Dims.Add('k', 'v');
         Row.Code := 'A';
-        asserterror Row.FieldError(Name, ErrorInfo.Create('literal', true, Row, 2, '', Verbosity::Error, DataClassification::SystemMetadata, Dims));
+        Info := ErrorInfo.Create('literal', true);
+        Info.CustomDimensions(Dims);
+        asserterror Row.FieldError(Name, Info);
         Report();
     end;
 

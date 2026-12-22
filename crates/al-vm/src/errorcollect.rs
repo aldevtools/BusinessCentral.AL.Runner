@@ -186,7 +186,7 @@ impl Session {
                     .error_scopes
                     .visible()
                     .iter()
-                    .filter_map(al_builtins::errorinfo::copy_of)
+                    .filter_map(al_builtins::errorinfo::copy_handed_out)
                     .collect();
                 if clear {
                     if let Some(&s) = self.error_scopes.starts.last() {

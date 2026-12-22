@@ -840,6 +840,14 @@ pub fn mark_collected_field_error(copy: &Value) {
     state_mut_of(copy, |s| s.collected_field_error = Some(s.message.clone()));
 }
 
+/// The copy of a collected error that AL code receives: it no longer carries the `FieldError` mark, so that raising it
+/// again leaves the scope-end text unknown (no cell measured that).
+pub fn copy_handed_out(held: &Value) -> Option<Value> {
+    let copy = copy_of(held)?;
+    state_mut_of(&copy, |s| s.collected_field_error = None);
+    Some(copy)
+}
+
 /// Whether the copy still holds the Message a measured `FieldError` collected it with.
 pub fn is_collected_field_error(held: &Value) -> bool {
     state_of(held, |s| s.collected_field_error.as_ref() == Some(&s.message)).unwrap_or(false)
