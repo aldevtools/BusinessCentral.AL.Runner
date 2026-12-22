@@ -88,6 +88,17 @@ codeunit 52825 C
         H.FindFirst();
         exit(H.Name);
     end;
+    procedure PartReadAfterSameControlTypedAgain(): Text
+    var P: TestPage "NRF Card Lines"; H: Record "NRF Host"; s: Text;
+    begin
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        P.Name.SetValue('N2');
+        s := P.Lines.Note.Value();
+        H.FindFirst();
+        exit(H.Name);
+    end;
     procedure PartReadAfterSecondTyped(): Text
     var P: TestPage "NRF Card Lines"; s: Text;
     begin
@@ -551,13 +562,13 @@ fn a_linked_part_field_read_saves_the_typed_new_row() {
     );
 }
 
-/// A call that moves nothing keeps the typed new row for the part read.
+/// A call that moves nothing, or a SetValue that inserts nothing on main, is in no cell: the read then saves and
+/// refuses nothing, as on main.
 #[test]
-fn a_host_call_that_moves_nothing_keeps_the_typed_new_row() {
-    assert_eq!(
-        al_testkit::text(al_testkit::run_in(SRC, "C", "PartReadAfterHostAssert")),
-        "N1"
-    );
+fn another_host_call_before_the_part_read_saves_nothing() {
+    for routine in ["PartReadAfterHostAssert", "PartReadAfterSameControlTypedAgain"] {
+        assert_eq!(al_testkit::text(al_testkit::run_in(SRC, "C", routine)), "", "{routine}");
+    }
 }
 
 /// On main the second SetValue inserts the row, so the read on a Card is refused there.

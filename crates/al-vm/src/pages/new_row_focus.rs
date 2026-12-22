@@ -40,6 +40,8 @@
 //! After New() only host field reads and a SetValue outside the key that the field takes keep the focus in the new row
 //! (`before_call_after_new`); any other call brings main's state back before it runs.
 //!
+//! The row that SetValue inserts is `TypedRow`, which `parts.rs` `first_part_access` reads: corpus PR 2241 `*_PartValue`.
+//!
 //! Entry points: `new_row_takes_focus`, called by `start_draft`; `before_call_after_new`, by the held test calls.
 
 use super::pinned_shape::{code_stmts, field_of, log_call, log_text};
@@ -55,6 +57,19 @@ pub(crate) enum BeforeNew {
     Edited,
     /// `New()` was called: another `New()` may follow (`*_NewTwice`), but no SetValue before one.
     AfterNew,
+    Unmeasured,
+}
+
+/// The row the SetValue after `New()` inserted, which main has not stored: what a first field read on a part may do with
+/// its edit (`parts.rs` `first_part_access`).
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+pub(crate) enum TypedRow {
+    /// No such row, or a later call inserts it on main too.
+    #[default]
+    None,
+    /// Only host field reads since that SetValue, as in the cells.
+    Measured,
+    /// Another call that inserts nothing on main followed: in no cell, so the read saves and refuses nothing.
     Unmeasured,
 }
 
@@ -84,12 +99,13 @@ impl Session {
             _ => None,
         };
         let read = control.is_some_and(|(_, args)| args.is_empty()) && Self::field_read(m);
-        // Another control outside the key takes the focus: main inserts the row there too.
-        if matches!(m, PageMethod::SetValue | PageMethod::Activate)
-            && host.borrow().new_row_inserted_by_focus
-            && control.is_some_and(|(i, _)| host.borrow().focus != Some(i) && self.control_outside_key(&host, i))
-        {
-            host.borrow_mut().new_row_inserted_by_focus = false;
+        let after = host.borrow().typed_new_row;
+        if let Some((i, _)) = control.filter(|_| !read && after != TypedRow::None) {
+            // Another control outside the key takes the focus: main inserts the row there too.
+            let inserts = matches!(m, PageMethod::SetValue | PageMethod::Activate)
+                && host.borrow().focus != Some(i)
+                && self.control_outside_key(&host, i);
+            host.borrow_mut().typed_new_row = if inserts { TypedRow::None } else { TypedRow::Unmeasured };
         }
         let Some(was) = host.borrow().new_row_focus_was else {
             return;
@@ -110,7 +126,11 @@ impl Session {
         });
         let mut s = host.borrow_mut();
         s.new_row_focus_was = None;
-        s.new_row_inserted_by_focus = typed.is_some_and(|(i, _)| s.focus != Some(i));
+        s.typed_new_row = if typed.is_some_and(|(i, _)| s.focus != Some(i)) {
+            TypedRow::Measured
+        } else {
+            TypedRow::None
+        };
         match typed {
             Some((i, _)) if s.focus != Some(i) => {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NewRowFocusStaysInRow)
@@ -125,17 +145,20 @@ impl Session {
 
     /// Notes a test call on a page itself: any but the open, New() and Close (a move, a search, a mode action) is in no cell.
     pub(super) fn note_page_call_before_new(st: &St, m: PageMethod) {
-        if !matches!(
-            m,
-            PageMethod::Close
-                | PageMethod::Caption
-                | PageMethod::Editable
-                | PageMethod::ValidationErrorCount
-                | PageMethod::GetValidationError
-        ) {
+        let after = st.borrow().typed_new_row;
+        st.borrow_mut().typed_new_row = match m {
+            PageMethod::Close => after,
+            PageMethod::Caption
+            | PageMethod::Editable
+            | PageMethod::ValidationErrorCount
+            | PageMethod::GetValidationError
+                if after != TypedRow::None =>
+            {
+                TypedRow::Unmeasured
+            }
             // Another page call leaves the row the SetValue after New() inserted.
-            st.borrow_mut().new_row_inserted_by_focus = false;
-        }
+            _ => TypedRow::None,
+        };
         if !matches!(
             m,
             PageMethod::OpenNew | PageMethod::OpenEdit | PageMethod::New | PageMethod::Close

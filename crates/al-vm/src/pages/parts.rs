@@ -2,6 +2,7 @@
 //! (the `TestPart` handle is that child's `Value::TestPage`). The child opens right after the
 //! host's OnOpenPage, and its rows follow the host's current row through `SubPageLink`.
 
+use super::new_row_focus::TypedRow;
 use super::part_filter_find::FindPartAt;
 use super::*;
 use al_builtins::filter::{FieldFilter, FilterExpr};
@@ -2337,11 +2338,13 @@ impl Session {
             return Ok(());
         }
         // After the typed insert after New() (`new_row_focus.rs`), corpus PR 2241 "NSI Tests"/*_PartValue: Value() of a
-        // field of a part linked to the host key saves the inserted row's edit, of a FactBox part without a link saves
-        // nothing (a content part without a link is taken above, corpus PR 2213). No other field read is in a cell, and
-        // main saves and refuses nothing there.
-        if host.borrow().new_row_inserted_by_focus {
-            if m != PageMethod::Value || target.is_none() || other_reached || !self.part_is_linked(&host, child) {
+        // field of a part in the content linked to the host key saves the inserted row's edit, of a FactBox part without
+        // a link saves nothing (a content part without a link is taken above, corpus PR 2213). No other read is in a
+        // cell, and main saves and refuses nothing there.
+        let typed = host.borrow().typed_new_row;
+        if typed != TypedRow::None {
+            let measured = typed == TypedRow::Measured && m == PageMethod::Value && target.is_some() && !other_reached;
+            if !measured || !self.part_is_linked(&host, child) || self.part_in_factbox(&host, child) {
                 return Ok(());
             }
         } else if self.engine.object_facts[o].page_type != Some(al_ir::PageType::Document) || other_reached {
@@ -2363,6 +2366,14 @@ impl Session {
                 .as_ref()
                 .is_some_and(|l| l.entries.iter().any(|e| matches!(e, ir::LinkEntry::Field(..))))
         })
+    }
+
+    fn part_in_factbox(&self, host: &St, child: &St) -> bool {
+        child
+            .borrow()
+            .host
+            .as_ref()
+            .is_some_and(|&(_, i)| page_of(&self.engine(), host).controls[i].factbox)
     }
 
     /// The client's whole view of a part that offers the blank line, held from its first row and asked of no page trigger: the
