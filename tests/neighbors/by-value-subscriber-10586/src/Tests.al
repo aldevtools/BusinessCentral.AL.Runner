@@ -379,6 +379,22 @@ codeunit 70976 "NBS Kept Tests"
         Expect('row', StrSubstNo(FreshRowTxt, 1));
     end;
 
+    // Not measured: the caller's record stands in another company (ChangeCompany).
+    [Test]
+    procedure Row_ChangeCompanyCaller()
+    var
+        Row: Record "NBS Row";
+        Publisher: Codeunit "NBS Publisher";
+        Other: Record "NBS Row";
+    begin
+        SeedRows();
+        Row.ChangeCompany(CompanyName());
+        Row.SetRange(Skip, false);
+        Row.FindFirst();
+        Publisher.Raise(Row, Other);
+        Expect('row', StrSubstNo(FreshRowTxt, 1));
+    end;
+
     // Not measured: a temporary record handed to the event.
     [Test]
     procedure Row_TemporaryCaller()

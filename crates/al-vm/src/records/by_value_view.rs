@@ -443,7 +443,8 @@ fn fresh_view(s: &RecordState) -> bool {
 /// standing in group 0, the primary or a declared key in either order with or without a field sorted descending by
 /// SetAscending (corpus:"BVE Event View Tests"/EventView_TwoParams_FindSetNext_Group2_SetAscendingFalse,
 /// corpus:"BVE Event View Tests"/EventView_ThreeParams_FindMinus_Group0_AscendingFalse), marks with MarkedOnly on or off, no
-/// SetLoadFields, SetAutoCalcFields or ReadIsolation ([`plain_state`]). The cells hand a fresh record and one after Find,
+/// SetLoadFields, SetAutoCalcFields or ReadIsolation ([`plain_state`]), in the session company with no link filter of a page
+/// ([`session_table_view`]). The cells hand a fresh record and one after Find,
 /// FindSet and Next, FindFirst, FindLast, FindMinus and Get; a FindSet loop under two filters in group 0 is
 /// corpus:"BTC Four Param Event Tests"/FourParams_LoopLine_VariantGetTable.
 fn event_view_measured(table: Option<&ir::Table>, s: &RecordState) -> bool {
@@ -454,6 +455,7 @@ fn event_view_measured(table: Option<&ir::Table>, s: &RecordState) -> bool {
         && s.adhoc.is_none()
         && s.load.list.request().is_none()
         && plain_state(s)
+        && session_table_view(s)
 }
 
 /// The view of `copy`, the by-value copy of `s` for a Record parameter of an event subscriber, of which
@@ -836,8 +838,8 @@ impl Session {
     /// attribute (corpus:"BVV Publisher"/OnThing), raised by a call of the publisher procedure whose argument is a `var` parameter of the raising
     /// procedure (corpus:"BVV Publisher"/Raise).
     ///
-    /// `routine_variables`: the same facts of the codeunit and the event, with one to four parameters beside or without other
-    /// types (corpus:"BVE Publisher"/OnTwo `(var Text; Record)`, corpus:"BVE Publisher"/OnThree `(Integer; var Text; Record)`,
+    /// `routine_variables`: the same facts of the codeunit and the event, with parameters beside or without other
+    /// types (their number is no fact: the cells measure two to four, the older cell one; corpus:"BVE Publisher"/OnTwo `(var Text; Record)`, corpus:"BVE Publisher"/OnThree `(Integer; var Text; Record)`,
     /// corpus:"BTC Publisher"/OnAfterInsertLine `(var Record; Record; Record; Record)` of two tables), raised with each
     /// Record argument held by a variable of the raising procedure ([`RaiseArgs`]).
     pub(crate) fn event_publisher(&self, publisher: Option<(usize, usize, RaiseArgs, bool)>) -> Option<EventPublisher> {
@@ -893,22 +895,17 @@ impl Session {
         }
         let sub = &objects[s.object];
         let r = &sub.routines[s.routine];
-        let measured_subscriber = subscribers == 1
-            && sub.kind == ObjKind::Codeunit
-            && sub.properties.is_empty()
-            && r.local
-            && r.params == 1
-            && s.element.is_empty()
-            && r.attributes.iter().any(cell_subscriber_attribute);
         // The subscriber of the event cells: a `local` procedure of a codeunit that states no property, under the attribute of
-        // the cell, one of one or two subscribers of the event, in one codeunit or two, that takes every parameter of the
-        // event or only the record (corpus:"BVE Subscriber"/HandleTwo, corpus:"BVE Subscriber A"/HandleMulti and
+        // the cell, that takes every parameter of the event or only the record (their number is no fact: the cells have one
+        // and two, in one codeunit or two; corpus:"BVE Subscriber"/HandleTwo, corpus:"BVE Subscriber A"/HandleMulti and
         // corpus:"BVE Subscriber B"/HandleMulti, corpus:"BTC Subscriber"/HandleFour and corpus:"BTC Subscriber"/HandleLineOnly).
         let event_subscriber = sub.kind == ObjKind::Codeunit
             && sub.properties.is_empty()
             && r.local
             && s.element.is_empty()
             && r.attributes.iter().any(cell_subscriber_attribute);
+        // The older cell's: the only subscriber, with exactly one parameter.
+        let measured_subscriber = event_subscriber && subscribers == 1 && r.params == 1;
         let item_row = publisher.item_row && item_row_event(self, publisher, (s, subscribers), map);
         map.iter()
             .enumerate()
@@ -1639,9 +1636,10 @@ impl Session {
                 && held(arg, 0..c.params, true)),
             routine_variables: !c.is_trigger
                 && c.attributes.is_empty()
-                && values
-                    .iter()
-                    .all(|v| !matches!(v, Value::Record(arg) if !held(arg, 0..c.locals.len(), false))),
+                && values.iter().all(|v| match v {
+                    Value::Record(arg) => held(arg, 0..c.locals.len(), false),
+                    _ => true,
+                }),
         }
     }
 
