@@ -23,6 +23,9 @@ codeunit 79670 "NB OFR Tests"
             Error('current [%1], want [%2]; log [%3]', Current, Want, Dump);
         if Reads <> (StrPos(Dump, 'R:R3;') > 0) then
             Error('reads %1; log [%2]', Reads, Dump);
+        // A part that reads is first asked `=>` (OpenFirstRowWhich.al:989 `F:=>=Yes;R:R1;...`, al-runner issue 10481).
+        if Reads and (StrPos(Dump, 'F:=>=Yes;') <> 1) then
+            Error('first find; log [%1]', Dump);
     end;
 
     // The cell (OpenFirstRowWhich.al:989): the test opens the host for view and closes it, then opens it for view again,
@@ -84,8 +87,10 @@ codeunit 79670 "NB OFR Tests"
         H.OpenView();
         H.Close();
         H.OpenView();
-        // Two full reads (the first find's Which is al-runner issue 10481's, not this PR's).
+        // Two full reads, each from `=>`.
         Dump := Log.Dump();
+        if StrPos(CopyStr(Dump, 2), 'F:=>=Yes;') = 0 then
+            Error('second first find; log [%1]', Dump);
         if StrPos(CopyStr(Dump, StrPos(Dump, 'R:R3;N:1=0;R:R1;N:-1=0;') + 1), 'R:R3;N:1=0;R:R1;N:-1=0;') = 0 then
             Error('log [%1]', Dump);
         Expect(H.Lines.NoCtl.Value(), 'R1', true);
