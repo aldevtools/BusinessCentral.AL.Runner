@@ -2303,6 +2303,26 @@ fn every_reader_of_all_obj_with_caption_is_a_clean_pass() {
     assert_eq!(o.len(), 3);
 }
 
+/// A mark made while a kept listing is built (here the order of a capital `Æ` in a layout name) is every reader's, the one
+/// that built it included (al-runner issue 11152).
+#[test]
+fn every_reader_of_a_kept_listing_takes_the_marks_of_its_build() {
+    let o = hits_as(
+        r#"codeunit 50000 "T" { Subtype = Test;
+  [Test] procedure FirstReader() var L: Record "Report Layout List"; begin L.SetRange("Report ID", 50001); L.FindFirst(); end;
+  [Test] procedure SecondReader() var L: Record "Report Layout List"; begin L.SetRange("Report ID", 50001); L.FindFirst(); end; }
+report 50001 "R" { DefaultRenderingLayout = "Alpha"; dataset { dataitem(I; Integer) { } }
+  rendering { layout("Alpha") { Type = RDLC; LayoutFile = './a.rdlc'; } layout("Ærø") { Type = RDLC; LayoutFile = './b.rdlc'; } } }"#,
+        None,
+        "27.5.0.0",
+    );
+    for (name, outcome, hits) in &o {
+        assert!(matches!(outcome, Outcome::Pass), "{name}: {outcome:?}");
+        assert!(hits.contains(&"text-key-ae-sorts-as-ae"), "{name}: {hits:?}");
+    }
+    assert_eq!(o.len(), 2);
+}
+
 #[test]
 fn an_install_that_cannot_run_flags_the_tests_after_it_and_not_the_object_listings() {
     let o = hits_as(

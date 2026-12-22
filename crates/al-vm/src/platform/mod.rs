@@ -491,7 +491,6 @@ impl Providers {
             Some(m) => Listed::Shared(m),
             None => Listed::Own(Rc::new(build())),
         };
-        m.replay_build_marks();
         self.listed.borrow_mut().insert(kind, m.clone());
         Some(m)
     }
@@ -799,6 +798,7 @@ impl Providers {
                 Err(m) => Listed::Own(Rc::new(*m)),
             }
         };
+        m.replay_build_marks();
         self.listed.borrow_mut().insert(kind, m.clone());
         Ok(m)
     }
