@@ -135,6 +135,7 @@ closed_check! {
     save_failure_depth: save_failure_depth.is_none(),
     save_failed: !*save_failed,
     refused: !*refused,
+    set_value_raised: !*set_value_raised,
     close: untouched(close),
     modal_run: untouched(modal_run),
     selection: selection.is_none(),
