@@ -491,6 +491,7 @@ impl Providers {
             Some(m) => Listed::Shared(m),
             None => Listed::Own(Rc::new(build())),
         };
+        m.replay_build_marks();
         self.listed.borrow_mut().insert(kind, m.clone());
         Some(m)
     }
@@ -751,6 +752,7 @@ impl Providers {
             return Ok(Listed::Own(Rc::new(mat::Mat::new(t, self.list_rows(t, kind)))));
         }
         if let Some(m) = self.listed.borrow().get(&kind) {
+            m.replay_build_marks();
             return Ok(m.clone());
         }
         // Refused before anything is built.
@@ -778,7 +780,7 @@ impl Providers {
             Virtual::TenantMedia => return Ok(Listed::Own(Rc::new(mat::Mat::new(t, self.tenant_media_rows(t))))),
             _ => {}
         }
-        let build = || mat::Mat::new(t, self.list_rows(t, kind));
+        let build = || mat::Mat::listed(t, || self.list_rows(t, kind));
         // A listing that holds a handle is the session's own; it is built once (Published Application's descriptions are
         // Blobs).
         let m = if Self::shares(kind) {

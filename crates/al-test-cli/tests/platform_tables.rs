@@ -2281,6 +2281,28 @@ codeunit 50000 "T" { Subtype = Test;
 /// AllObj and AllObjWithCaption are listed from the compiled objects only, so an install that reads them changes nothing
 /// a test reads there: a test that reads them runs unflagged (corpus:"LT CM Install"/CountOwnObjects reads AllObjWithCaption
 /// and then calls Confirm).
+/// No reader of AllObjWithCaption is flagged, whoever lists it first: not a reader of a Codeunit row, and not one of the
+/// app and namespace columns of a TableData row, which are pinned (corpus:"LT P163 AllObj
+/// Namespace"/Y79_AllObjWithCaption_TableDataRow_AppColumns; al-runner issues 11152, 9953).
+#[test]
+fn every_reader_of_all_obj_with_caption_is_a_clean_pass() {
+    let o = hits_as(
+        r#"codeunit 50000 "T" { Subtype = Test;
+  [Test] procedure FirstReader() var A: Record AllObjWithCaption; begin A.Get(A."Object Type"::Codeunit, 50000); end;
+  [Test] procedure SecondReader() var A: Record AllObjWithCaption; begin A.Get(A."Object Type"::Codeunit, 50000); end;
+  [Test] procedure ColumnReader() var A: Record AllObjWithCaption; G: Guid; begin A.Get(A."Object Type"::TableData, 2000000006); G := A."App Package ID"; end; }"#,
+        None,
+        "27.5.0.0",
+    );
+    for (name, outcome, hits) in &o {
+        assert!(
+            matches!(outcome, Outcome::Pass) && hits.is_empty(),
+            "{name}: {outcome:?} {hits:?}"
+        );
+    }
+    assert_eq!(o.len(), 3);
+}
+
 #[test]
 fn an_install_that_cannot_run_flags_the_tests_after_it_and_not_the_object_listings() {
     let o = hits_as(
