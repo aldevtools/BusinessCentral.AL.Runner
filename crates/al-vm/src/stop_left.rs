@@ -22,44 +22,8 @@
 //! ([`Session::left_by_stopped_code`], al-testrun `baseline_roots.rs` `BeforeOpen`), or read-only, setting nothing back
 //! ([`Session::code_left`], al-testrun `suite_rows.rs`: the Test Runner's setup ask that read a kept login cache).
 
-use crate::transactions::TxPhase;
 use al_builtins::native::{Signal, unsupported};
 use std::collections::{BTreeSet, HashMap, HashSet};
-
-/// What [`Session::set_aside_tx_start`] set aside.
-pub struct TxStartAside {
-    phase: TxPhase,
-    ended: u64,
-    locks: crate::state::TxLocks,
-}
-
-/// Adds to `locks` the ones taken after them. Every field is named: a new one does not compile here until it is decided.
-fn append_locks(locks: &mut crate::state::TxLocks, since: crate::state::TxLocks) {
-    let crate::state::TxLocks {
-        lock_tx,
-        lock_unpinned,
-        recref_lock_tx,
-        isolation_lock,
-        isolation_lock_tables,
-        locking_reads,
-        db_reads,
-        failed_insert_hook_get,
-        locking_read_tx_unpinned,
-        recordref_locks,
-    } = since;
-    locks.lock_tx |= lock_tx;
-    locks.lock_unpinned = locks.lock_unpinned.or(lock_unpinned);
-    locks.recref_lock_tx |= recref_lock_tx;
-    locks.isolation_lock |= isolation_lock;
-    for (table, company) in isolation_lock_tables {
-        locks.note_isolation_lock(table, company);
-    }
-    locks.locking_reads.extend(locking_reads);
-    locks.db_reads += db_reads;
-    locks.failed_insert_hook_get = failed_insert_hook_get.or(locks.failed_insert_hook_get.take());
-    locks.locking_read_tx_unpinned |= locking_read_tx_unpinned;
-    locks.recordref_locks.extend(recordref_locks);
-}
 
 /// The mark (`CoverageState::stop_left`).
 #[derive(Default)]
@@ -265,106 +229,6 @@ impl crate::Session {
             (tx.ended, self.commits, tx.last_commit_wrote, tx.committed_row_version),
             (tx.transaction_type, tx.type_origin),
         ))
-    }
-
-    /// Whether a database read or a lock has started the open transaction.
-    pub fn tx_started(&self) -> bool {
-        self.tx.phase != TxPhase::Fresh || self.tx.open.locks.any() || self.tx.open.locks.recref_lock_tx
-    }
-
-    /// Sets aside the start of an open transaction that wrote nothing: until [`Session::take_back_tx_start`], the code that
-    /// runs sees one no read and no lock started. Only [`Session::in_write_transaction`] still sees a set-aside lock: what a
-    /// lock opens is pinned. `None` after a write, which stays. For a step of a company open that main runs before the
-    /// steps that started the transaction (al-testrun `company_open_marks.rs`).
-    pub fn set_aside_tx_start(&mut self) -> Option<TxStartAside> {
-        if self.tx.phase == TxPhase::Write || self.store.has_uncommitted() {
-            return None;
-        }
-        let aside = TxStartAside {
-            phase: self.tx.phase,
-            ended: self.tx.ended,
-            locks: std::mem::take(&mut self.tx.open.locks),
-        };
-        self.tx.later_steps_write_tx = aside.locks.lock_tx || aside.locks.recref_lock_tx;
-        self.tx.phase = TxPhase::Fresh;
-        Some(aside)
-    }
-
-    /// Puts back what [`Session::set_aside_tx_start`] set aside, under what the code did since. Code that ended the
-    /// transaction released the locks and left the phase it left.
-    pub fn take_back_tx_start(&mut self, aside: TxStartAside) {
-        self.tx.later_steps_write_tx = false;
-        if self.tx.ended != aside.ended {
-            return;
-        }
-        if self.tx.phase == TxPhase::Fresh {
-            self.tx.phase = aside.phase;
-        }
-        let since = std::mem::replace(&mut self.tx.open.locks, aside.locks);
-        append_locks(&mut self.tx.open.locks, since);
-    }
-
-    /// What code can leave of the transaction for the code after it, as the debug format writes it: the open transaction
-    /// ([`Session::open_tx_line_but_reads`]), its ends and type ([`Session::tx_ends_line`]), whether a read or a write call
-    /// started it (a later set of the type depends on it), the lock timeout, the rollbacks, whether a write is pending and the rows the test codeunit holds. Two equal lines around code
-    /// tell that the code left the transaction as it was (al-testrun `open_order_apps.rs`). Every field of `TxState` is named:
-    /// a new one does not compile here until it is decided.
-    pub fn tx_left_line(&self) -> String {
-        let crate::state::TxState {
-            phase,
-            lock_timeout,
-            lock_timeout_duration,
-            commit_counter,
-            rolled_back,
-            rollback_unpinned,
-            runner_tx_rolled_back,
-            // `tx_ends_line`.
-            transaction_type: _,
-            type_origin: _,
-            committed_row_version: _,
-            ended: _,
-            last_commit_wrote: _,
-            // `open_tx_line_but_reads`.
-            open: _,
-            // Describe writes and ends the lines above already tell apart.
-            write_counts: _,
-            followed: _,
-            last_commit: _,
-            rollback_kind: _,
-            // Set by the test runner between tests, never by a step.
-            test_ended: _,
-            // Depths, stacks and flags of the calls running: back at rest when a step ends.
-            tx_world: _,
-            commit_behavior: _,
-            failed_sql_rename: _,
-            insert_from_al: _,
-            insert_from_import: _,
-            rename_from_al: _,
-            get_from_al: _,
-            write_of_al: _,
-            deferred_by: _,
-            queue_pending: _,
-            queue_counted: _,
-            deferred_raised: _,
-            immediate_errors: _,
-            try_depth: _,
-            assert_frames: _,
-            used_tries: _,
-            set_aside_tries: _,
-            guarded_runs: _,
-            guarded_bodies: _,
-            xp_export_try_world: _,
-            // Set and cleared around a step.
-            later_steps_write_tx: _,
-        } = &self.tx;
-        let rest = crate::state_render::content(&(
-            phase,
-            (lock_timeout, lock_timeout_duration),
-            (commit_counter, rolled_back, rollback_unpinned, runner_tx_rolled_back),
-            self.store.has_uncommitted(),
-            self.row_locks.held(),
-        ));
-        format!("{}{}{rest}", self.open_tx_line_but_reads(), self.tx_ends_line())
     }
 
     /// [`Session::code_left`] after a set-back of stopped Company Triggers: the session fields by

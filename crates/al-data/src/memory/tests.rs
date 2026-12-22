@@ -975,18 +975,3 @@ fn committed_rows_are_committed_tables_rows_by_reference_in_key_order() {
     assert_eq!(format!("{by_ref:?}"), format!("{expected:?}"));
     assert_eq!((by_ref.len(), entry.len()), (3, 3), "the uncommitted row is not in it");
 }
-
-// The access log of a company-open step holds the other state the caller noted and a read of the last error; nothing is
-// logged while no log runs.
-#[test]
-fn the_access_log_holds_what_the_caller_noted_while_it_ran() {
-    let mut s = MemStore::default();
-    s.note_other(3);
-    assert_eq!(s.access_log_end(), AccessLog::default(), "no log ran");
-    s.access_log_begin();
-    s.note_other(4);
-    s.log_last_error_read();
-    let log = s.access_log_end();
-    assert_eq!((log.other, log.last_error_read), ([4].into(), true));
-    assert_eq!(s.access_log_end(), AccessLog::default(), "ended");
-}

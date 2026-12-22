@@ -225,7 +225,7 @@ impl Session {
                 self.mark_closed(&target_state);
                 if let (Some(_), Signal::Error(e)) = (&ro.link, self.unhandled_page(kind, target as u32)) {
                     self.error_finals = None;
-                    self.last_error = (*e).into();
+                    self.last_error = *e;
                 }
                 Ok(())
             }

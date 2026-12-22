@@ -1,4 +1,4 @@
-//! The session's last error ([`LastError`]) and the count of errors AL code caught in a session. Code that clears or restores the last error (ClearLastError, a caught
+//! The count of errors AL code caught in a session. Code that clears or restores the last error (ClearLastError, a caught
 //! error with the same text as the one before) leaves the count as it was, so "the code caught an error" is read from the
 //! count, never from a change of the last error. Its reader: the close of the pinned Document after its ModalPageHandler
 //! raised (pages/document_handler_error.rs `close_document_after_handler_error`), whose pinned handler catches nothing
@@ -19,50 +19,8 @@
 //! `caught_errors`.
 
 use al_builtins::native::{AlError, ExceptionKind, Signal};
-use std::ops::Deref;
 
 use crate::Session;
-
-/// The session's last error, and whether it was written since [`Session::watch_last_error`]. A write replaces the whole
-/// value (`error.into()`) and there is no `DerefMut`, so no write goes unseen, also one that leaves the same error.
-/// The read side is `Ctx::last_error` (ctx.rs), which notes it in the store's access log.
-/// The flag is no part of the value: two compare, and print in the state lines, by their error alone.
-#[derive(Default, Clone)]
-pub struct LastError {
-    error: AlError,
-    watched: bool,
-}
-
-impl Deref for LastError {
-    type Target = AlError;
-    fn deref(&self) -> &AlError {
-        &self.error
-    }
-}
-
-impl From<AlError> for LastError {
-    fn from(error: AlError) -> Self {
-        Self { error, watched: false }
-    }
-}
-
-impl std::fmt::Debug for LastError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.error.fmt(f)
-    }
-}
-
-impl PartialEq for LastError {
-    fn eq(&self, other: &Self) -> bool {
-        self.error == other.error
-    }
-}
-
-impl PartialEq<AlError> for LastError {
-    fn eq(&self, other: &AlError) -> bool {
-        self.error == *other
-    }
-}
 
 /// What trapped an error of AL code ([`Session::catch_error`]): every trap names it, for the rule of the number sequences
 /// (`Session::runner_log_trapped`).
@@ -105,7 +63,7 @@ impl Session {
         self.refuse_live_failed_rename()?;
         self.clear_trigger_origin();
         self.error_finals = None;
-        self.last_error = e.into();
+        self.last_error = e;
         Ok(())
     }
 
@@ -121,7 +79,7 @@ impl Session {
     fn note_caught(&mut self, e: AlError) {
         self.clear_trigger_origin();
         self.error_finals = None;
-        self.last_error = e.into();
+        self.last_error = e;
         self.caught_errors += 1;
     }
 
@@ -129,20 +87,10 @@ impl Session {
     /// builtin that calls it caught `e` because its result is used.
     pub(crate) fn set_last_error_of_builtin(&mut self, e: AlError) {
         if e.exception == ExceptionKind::Cleared {
-            self.last_error = e.into();
+            self.last_error = e;
         } else {
             self.note_caught(e);
         }
-    }
-
-    /// Starts to watch for writes of the last error ([`Session::last_error_written`]).
-    pub fn watch_last_error(&mut self) {
-        self.last_error.watched = true;
-    }
-
-    /// Whether the last error was written since [`Session::watch_last_error`].
-    pub fn last_error_written(&self) -> bool {
-        !self.last_error.watched
     }
 
     /// How many errors AL code caught in this session so far.

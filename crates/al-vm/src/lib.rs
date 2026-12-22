@@ -89,7 +89,6 @@ mod auto_format_writer;
 mod caller_writes;
 mod callstack;
 mod caught_errors;
-pub use caught_errors::LastError;
 mod clear_all_page_ext;
 mod clear_shared_codeunit;
 mod code_storage_check;
@@ -237,7 +236,6 @@ mod xmlports;
 mod xrec_blobs;
 pub use install_left::InstallLeft;
 pub use resource_reads::{ResourceReads, TextsRead};
-pub use stop_left::TxStartAside;
 pub use transactions::TxModel;
 pub use ui::{UiHandler, UiKind, Unexecuted};
 
@@ -912,7 +910,7 @@ impl CarriedState {
 
 pub struct Session {
     pub engine: Arc<Engine>,
-    pub last_error: LastError,
+    pub last_error: AlError,
     /// How many errors AL code caught in this session (`Session::catch_error`, caught_errors.rs).
     caught_errors: u64,
     depth: usize,
@@ -1565,7 +1563,7 @@ impl Session {
             clock_draws: 0,
             work_date: None,
             engine,
-            last_error: LastError::default(),
+            last_error: AlError::default(),
             caught_errors: 0,
             depth: 0,
             spare_vecs: Vec::new(),
@@ -1812,7 +1810,6 @@ impl Session {
     /// Test13d end it with the run or the page operation, and a rollback ends it too).
     fn end_open_transaction(&mut self) {
         self.tx.open = Default::default();
-        self.tx.later_steps_write_tx = false;
         self.tx.ended += 1;
         self.tx.commit_counter = self.store.change_counter();
         if self.tx.phase == crate::transactions::TxPhase::Write {

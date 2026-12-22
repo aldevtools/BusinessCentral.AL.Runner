@@ -498,13 +498,12 @@ impl Session {
             ));
         }
         if !scope.handlers.iter().any(|h| h.kind == UiKind::FilterPage) {
-            self.last_error = (AlError {
+            self.last_error = AlError {
                 message: "Unhandled UI: FilterPage 9598".into(),
                 code: "MissingUIHandler".into(),
                 call_stack: String::new(),
                 ..Default::default()
-            })
-            .into();
+            };
             return Ok(false);
         }
         let handed = crate::refs::record_ref_shared(record);

@@ -198,7 +198,6 @@ impl Session {
             || self.tx.phase == TxPhase::Write
             || self.tx.open.locks.lock_tx
             || self.tx.open.locks.recref_lock_tx
-            || self.tx.later_steps_write_tx
         {
             return Ok(true);
         }

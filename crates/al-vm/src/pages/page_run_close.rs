@@ -753,7 +753,7 @@ impl Session {
         };
         match c?.by {
             CloseBy::Returned | CloseBy::HandlerError | CloseBy::HandlerCancel => {
-                self.last_error = al_builtins::native::unpinned_error().into();
+                self.last_error = al_builtins::native::unpinned_error();
                 Some(Ok(()))
             }
             CloseBy::Ok => {
@@ -775,7 +775,7 @@ impl Session {
 
     /// The page closes and `Page.Run` returns; the last error is not pinned.
     fn page_run_closed_without_error(&mut self, st: &St) -> Value {
-        self.last_error = al_builtins::native::unpinned_error().into();
+        self.last_error = al_builtins::native::unpinned_error();
         self.mark_closed(st);
         Value::Null
     }

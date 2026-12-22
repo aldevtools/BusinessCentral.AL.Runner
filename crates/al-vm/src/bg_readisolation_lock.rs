@@ -91,11 +91,6 @@ impl CodeunitRowLocks {
         self.codeunit_isolation.is_none() && self.written.is_empty() && self.unknown.is_empty()
     }
 
-    /// How much is held: the noted writes and the tables whose locks are not known. Both only grow while code runs.
-    pub(crate) fn held(&self) -> (usize, usize) {
-        (self.written.values().map(Vec::len).sum(), self.unknown.len())
-    }
-
     fn mark_unknown(&mut self, table: u32, why: &'static str) {
         if !self.unknown.iter().any(|(t, _)| *t == table) {
             self.unknown.push((table, why));

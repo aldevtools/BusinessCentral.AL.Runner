@@ -287,7 +287,7 @@ impl Session {
             // What the last error is then is not pinned: every pin raises its own error right after the lookup. Measured on
             // the runner before this rule (PR 7816 review round 2): the message of OnQueryClosePage, or the error before the
             // lookup after an error of OnClosePage; neither is BC's, so the last error refuses to be read.
-            self.last_error = al_builtins::native::unpinned_error().into();
+            self.last_error = al_builtins::native::unpinned_error();
             return Ok(Value::Null);
         }
         e.code = match e.code.as_str() {

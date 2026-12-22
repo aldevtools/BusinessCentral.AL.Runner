@@ -12,7 +12,6 @@ use key::{Key, table_storage};
 use scan::{KeyOrder, Placed};
 use std::cmp::Ordering;
 
-mod access_log;
 mod alt_cache;
 #[cfg(test)]
 mod alt_cache_tests;
@@ -41,7 +40,6 @@ mod source_stamps;
 mod source_stamps_tests;
 #[cfg(test)]
 mod storage_tests;
-pub use access_log::AccessLog;
 pub use export::ExportedTable;
 pub use frozen::{FrozenRows, FrozenStore, NotShareable, not_shareable, shareable};
 
@@ -260,9 +258,6 @@ pub struct MemStore {
     /// While set, the tables whose access is watched and the first one that was read or written ([`MemStore::watch`]).
     /// Shared by the clones of the store, so a snapshot, a restore or a rollback does not lose it.
     watch: Option<std::rc::Rc<std::cell::RefCell<Watch>>>,
-    /// While set, the last-error reads and the other state noted ([`MemStore::access_log_begin`]); shared by the clones of the
-    /// store like the watch.
-    access_log: Option<std::rc::Rc<std::cell::RefCell<access_log::AccessLog>>>,
     /// How many reads and writes of a table the store took ([`MemStore::accesses`], [`MemStore::writes`]). Shared by the
     /// clones of the store, so a snapshot put back does not lower them.
     counts: std::rc::Rc<AccessCounts>,

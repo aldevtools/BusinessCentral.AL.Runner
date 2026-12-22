@@ -167,7 +167,6 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `lib.rs`: The Store trait and table definitions. Entry: `Store`.
 - `memory.rs`: In-memory store on persistent maps. Entry: `MemStore`.
 - `memory/` (11 files): Parts of `MemStore`; each file's `//!` header says what it owns.
-- `memory/access_log.rs`: The log of the last-error reads and other state one company-open step noted while it ran. Entry: `MemStore::access_log_begin`.
 
 ### al-deps
 
@@ -322,8 +321,8 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `install_reliance.rs`: Install writes relying on earlier code. Entry: `relying_writes`.
 - `impact_static.rs`: Static selection: routine and object graph. Entry: `Graph`.
 - `login.rs`: The test session's login. Entry: `decide`.
-- `company_open_marks.rs`: Install marks of the company-open step, carried by what it wrote. Entry: `Followed::finish`.
-- `open_order_apps.rs`: Order of the apps under test among the Company Triggers subscribers the test session opens the company with (dependency order for a chain of apps), and whether the order of a reversed pair of steps can show (`Moves::conflict`). Entry: `by_dependencies`.
+- `company_open_marks.rs`: Install marks of the company-open step. Entry: `Followed::finish`.
+- `open_order_apps.rs`: Order of the apps under test among the Company Triggers subscribers the test session opens the company with (dependency order for a chain of apps). Entry: `by_dependencies`.
 - `login_replay.rs`: Checks that replaying the raised login would… Entry: `Key::of`, `StartKey`.
 - `login_replay/` (3 files): The login replay report's parts. Entry: `differences`, `KeyParts::of`. Files: `difference.rs`, `key_parts.rs`, `rows_digest.rs`
 - `login_start.rs`: Replaying the raised login from a kept start (opt-in). Entry: `replay`.
@@ -394,7 +393,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `baseline.rs`: Install baseline. Entry: `Baseline`.
 - `stop_left.rs`: What a run of code left in the session (stopped Company Triggers, setup ask). Entry: `before_code`.
 - `callstack.rs`: AL call stacks: an error's and the live one. Entry: `add_frame`.
-- `caught_errors.rs`: The last error (`LastError`, its writes) and the count of errors AL code caught. Entry: `catch_error`.
+- `caught_errors.rs`: Count of errors AL code caught: asserterror. Entry: `catch_error`.
 - `clear_shared_codeunit.rs`: Clear/ClearAll of a shared codeunit variable. Entry: `clear_shared_codeunit`.
 - `clear_shared_codeunit/uncalled_tree.rs`: ClearAll of a never-called tree. Entry: `uncalled_tree_pair`.
 - `clear_shared_codeunit/self_tree.rs`: ClearAll of a self-holding store tree. Entry: `self_tree`.

@@ -90,7 +90,6 @@ canon_by_debug!(
     u64,
     String,
     al_builtins::native::AlError,
-    crate::LastError,
     al_host::random::NetRandom,
     crate::blob_transfer::Sources,
     crate::EncryptionKey,

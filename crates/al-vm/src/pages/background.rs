@@ -41,7 +41,7 @@ struct ChildParked {
     bindings: Vec<crate::dispatch::Binding>,
     session_id_override: Option<i32>,
     /// The test session's last error and its collecting scopes (assumption `bg-task-worker-last-error`).
-    last_error: crate::LastError,
+    last_error: AlError,
     error_scopes: crate::errorcollect::Scopes,
     /// The test session's count of caught errors (`caught_errors.rs`): what the worker catches is not counted there.
     caught_errors: u64,
@@ -244,7 +244,7 @@ impl Session {
         }
         let worker_error = std::mem::replace(&mut self.last_error, parked.last_error);
         if worker_error != AlError::default() && worker_error != self.last_error {
-            *self.pages.bg_kept_last_error.borrow_mut() = Some((*self.last_error).clone());
+            *self.pages.bg_kept_last_error.borrow_mut() = Some(self.last_error.clone());
         }
     }
 

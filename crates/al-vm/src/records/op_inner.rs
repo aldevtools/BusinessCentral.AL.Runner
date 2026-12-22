@@ -702,7 +702,7 @@ impl Session {
                             Self::restore_row_version(rec, old_version);
                             Self::unstamp(rec, stamped);
                             if self.ret_used {
-                                self.last_error = al_builtins::native::unpinned_error().into();
+                                self.last_error = al_builtins::native::unpinned_error();
                                 return Ok(Value::Boolean(false));
                             }
                             return unsupported(format!(
@@ -790,7 +790,7 @@ impl Session {
                                 .is_some_and(|d| d.error.message == same_key)
                             {
                                 // GetLastErrorText then gives the duplicate's text (`guarded`).
-                                self.last_error = (self.tx.open.deferred_insert.take().expect("checked").error).into();
+                                self.last_error = self.tx.open.deferred_insert.take().expect("checked").error;
                             }
                         }
                         // The flag hides the key of a duplicate Insert into a table with a Blob field (error-handling/

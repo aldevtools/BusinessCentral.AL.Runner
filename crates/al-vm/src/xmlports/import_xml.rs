@@ -126,7 +126,7 @@ impl Session {
             return unsupported("guarded XmlPort.Import with a pending write under AutoRollback (not pinned)");
         }
         // Whether the trapped refusal becomes the last error, and with what text, is not pinned: reading it is refused.
-        self.last_error = al_builtins::native::unpinned_error().into();
+        self.last_error = al_builtins::native::unpinned_error();
         Ok(true)
     }
 

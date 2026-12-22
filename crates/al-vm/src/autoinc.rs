@@ -151,7 +151,7 @@ impl Session {
             // With the result used it answers false, keeps the rows and leaves the text in GetLastErrorText
             // (corpus:"LT P163 Truncate Guards"/P163_Truncate_Temporary_ReturnValueUsed_BQ).
             if self.ret_used {
-                self.last_error = e.into();
+                self.last_error = e;
                 return Ok(Value::Boolean(false));
             }
             return Err(Signal::Error(Box::new(e)));
@@ -197,7 +197,7 @@ impl Session {
                 ..Default::default()
             };
             if self.ret_used {
-                self.last_error = e.into();
+                self.last_error = e;
                 return Ok(Value::Boolean(false));
             }
             return Err(Signal::Error(Box::new(e)));

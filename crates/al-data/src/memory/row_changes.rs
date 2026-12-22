@@ -209,7 +209,6 @@ impl MemStore {
             fold_indexes: _,
             modify_runs: _,
             watch: _,
-            access_log: _,
             counts: _,
             database: _,
             connection: _,

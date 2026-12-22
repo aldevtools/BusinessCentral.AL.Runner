@@ -29,7 +29,6 @@
 //! `ensure_facts`, `run_apps_under_test`, `not_ended_before_first_test`.
 
 use crate::install_ranks::{arranged_ranks, install_ranks};
-use crate::open_order_apps::Moves;
 use crate::stability::MethodOrder;
 use al_builtins::assumptions::Assumption;
 use al_builtins::describe::Describe;
@@ -1327,20 +1326,17 @@ pub(crate) enum Opens {
 /// corpus:"LT IS9 Install Session Tests"/TestSession_Control_CallsAndUserLogin).
 ///
 /// `by_apps` (the test session's company): the subscribers of apps under test that depend on one another in a chain run
-/// app by app in dependency order ([`crate::open_order_apps`], assumption `company-open-order-across-apps`); the steps whose order it
-/// changed come back as [`Moves`]. The install session
-/// keeps the order by codeunit id for every app (assumption `install-company-triggers-all-apps`).
+/// app by app in dependency order ([`crate::open_order_apps`]). The install session keeps the order by codeunit id for every
+/// app (assumption `install-company-triggers-all-apps`).
 pub(crate) fn open_order(
     lowered: &Lowered,
-    engine: &Engine,
+    events: &al_vm::events::Registry,
     keep: impl Fn(usize, &str) -> bool,
     (initialization, login): (bool, bool),
     by_apps: bool,
-) -> (Vec<Opens>, Moves) {
+) -> Vec<Opens> {
     let objs = &lowered.program.objects;
-    let events = &engine.events;
     let mut out = Vec::new();
-    let mut moves = Moves::default();
     for (event, raise, own) in [
         ("oncompanyopen", initialization, Opens::Initialization),
         ("oncompanyopencompleted", login, Opens::Login),
@@ -1358,15 +1354,11 @@ pub(crate) fn open_order(
         }
         slots.sort_by_key(|&(id, _)| id);
         if by_apps {
-            moves.absorb(
-                crate::open_order_apps::by_dependencies(lowered, engine, &mut slots),
-                out.len(),
-            );
+            crate::open_order_apps::by_dependencies(lowered, events, &mut slots);
         }
         out.extend(slots.into_iter().map(|(_, slot)| slot));
     }
-    moves.note_steps(&out);
-    (out, moves)
+    out
 }
 
 /// Runs the Company Triggers OnCompanyOpen and OnCompanyOpenCompleted subscribers in the install session of app `app`, as
@@ -1421,13 +1413,12 @@ fn open_roots(order: &[Opens], events: &[crate::login::OwnEvent]) -> Vec<(usize,
 fn installed_open_order(lowered: &Lowered, session: &Session, with_dependencies: bool) -> Vec<Opens> {
     open_order(
         lowered,
-        &session.engine,
+        &session.engine.events,
         // A dependency app that is not installed yet has no subscribers in the session (`InstallView::apply`).
         |o, _| app_installed(lowered, session, o) && (with_dependencies || !lowered.dependency[o]),
         (!with_dependencies, !with_dependencies),
         false,
     )
-    .0
 }
 
 /// The login events of the installed apps under test, as raised in a company where the dependency apps' Company Triggers
@@ -1817,19 +1808,18 @@ fn open_test_session_company(
     let steps = crate::partner_login::steps(lowered, &engine.events, own_events, &partner);
     let (init_steps, login_steps): (Vec<_>, Vec<_>) =
         steps.into_iter().partition(|s| s.event == crate::login::INITIALIZATION);
-    let (order, moves) = open_order(
+    let order = open_order(
         lowered,
-        &engine,
+        &engine.events,
         |o, event| !lowered.dependency[o] || (raise && event == "oncompanyopencompleted"),
         (!init_steps.is_empty(), !login_steps.is_empty()),
         true,
     );
     wrote.raised = raise;
     let mut own_wrote = BTreeSet::new();
-    let mut followed = crate::company_open_marks::Followed::new(moves);
-    for (place, slot) in order.into_iter().enumerate() {
-        let follows = followed.follows();
-        let start = followed.begin(session, follows.then_some(place));
+    let mut followed = crate::company_open_marks::Followed::default();
+    for slot in order {
+        let start = crate::company_open_marks::Followed::begin(session);
         let (o, r) = match slot {
             Opens::Subscriber(o, r) => (o, r),
             Opens::Initialization => {

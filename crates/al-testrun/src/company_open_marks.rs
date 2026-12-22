@@ -13,17 +13,13 @@
 //! mark, as before.
 
 use crate::install::{CompanyOpenWrites, HeldMarks};
-use crate::open_order_apps::{Moves, Step};
 use crate::stability::MethodOrder;
-use al_builtins::assumptions::{Assumption, HitBits, add_hit_bits};
-use al_builtins::library_kind::LibraryKind;
-use al_builtins::value::RtType;
+use al_builtins::assumptions::{HitBits, add_hit_bits};
 use al_sema::lower::Lowered;
-use al_vm::{Engine, LeftStamp, Session, TxStartAside};
+use al_vm::{Engine, LeftStamp, Session};
 use std::collections::BTreeSet;
 
-/// What the steps that read a marked table wrote so far, and what each step did while it ran when the dependency order
-/// changed the order of some ([`Moves`]).
+/// What the steps that read a marked table wrote so far.
 #[derive(Default)]
 pub(crate) struct Followed {
     marks: HitBits,
@@ -34,147 +30,51 @@ pub(crate) struct Followed {
     /// A step wrote state a read cannot be followed to: the session language, WorkDate, number sequences, isolated
     /// storage or `Random`. Any code reads those.
     unfollowed: bool,
-    moves: Moves,
-    /// What each step did, by the place it ran at ([`Moves`]); filled only while `moves` follows the steps.
-    steps: Vec<Step>,
-    /// The places of the steps that used the database (a read or a lock) as far as main's order knows
-    /// ([`Followed::begin`]).
-    used: BTreeSet<usize>,
-    /// The transaction had started before the first step.
-    started_before: bool,
 }
 
 /// The state of the session when a step began.
 pub(crate) struct StepStart {
     stamp: LeftStamp,
     counter: u64,
-    /// The unstamped lines of the session ([`Session::unstamped_lines`]).
-    unstamped: Vec<String>,
-    /// The transaction state of the session ([`Session::tx_left_line`]).
-    tx: String,
-    /// The place the step runs at when the run records it as a [`Step`].
-    place: Option<usize>,
-    /// The start of the transaction by steps main runs after this one, set aside while it runs.
-    aside: Option<TxStartAside>,
 }
 
 impl Followed {
-    /// Follows `moves`: the steps whose order the dependency order changed (`open_order_apps`).
-    pub fn new(moves: Moves) -> Self {
-        Self {
-            moves,
-            ..Self::default()
-        }
-    }
-
-    /// Whether the run records every step ([`Moves::follows`]).
-    pub fn follows(&self) -> bool {
-        self.moves.follows()
-    }
-
-    /// Before the step that runs at `place`. `None` when the program has no install fact a read can mark and the moves do
-    /// not follow the steps: no step has marks to carry.
-    ///
-    /// Company-open code runs around every test, so it keeps main's answer where what refuses it is only that another
-    /// step runs first now: where every step that used the database before this one is one main runs after it, this step
-    /// starts in a transaction nothing has started (al-vm `Session::set_aside_tx_start`). Its set of the transaction type
-    /// then takes effect (review of PR 11055, round 5). The pair carries the mark ([`Step::left_tx`]).
-    pub fn begin(&mut self, session: &mut Session, place: Option<usize>) -> Option<StepStart> {
+    /// Before a step. `None` when the program has no install fact a read can mark: no step has marks to carry.
+    pub fn begin(session: &mut Session) -> Option<StepStart> {
         session.company_open_assumed.set(HitBits::EMPTY);
         let marked = session
             .engine
             .install_facts
             .get()
             .is_some_and(|f| !f.assumed.is_empty());
-        (marked || place.is_some()).then(|| {
-            if place == Some(0) {
-                self.started_before = session.tx_started();
-            }
-            let aside = place
-                .filter(|&p| !self.started_before && self.used.iter().all(|&q| self.moves.crossed(q, p)))
-                .and_then(|_| session.set_aside_tx_start());
-            if place.is_some() {
-                session.store_mut().access_log_begin();
-                session.watch_last_error();
-            }
-            StepStart {
-                stamp: session.left_stamp(),
-                counter: session.store_mut().change_counter(),
-                unstamped: if place.is_some() {
-                    session.unstamped_lines()
-                } else {
-                    Vec::new()
-                },
-                tx: if place.is_some() {
-                    session.tx_left_line()
-                } else {
-                    String::new()
-                },
-                place,
-                aside,
-            }
+        marked.then(|| StepStart {
+            stamp: session.left_stamp(),
+            counter: session.store_mut().change_counter(),
         })
     }
 
     /// After a step that began with `start`: when it read a marked table, what it wrote carries the marks.
     pub fn end(&mut self, session: &mut Session, start: Option<StepStart>) {
         let marks = session.company_open_assumed.replace(HitBits::EMPTY);
-        let Some(start) = start else {
+        let Some(start) = start.filter(|_| marks != HitBits::EMPTY) else {
             return;
         };
         let after = session.left_stamp();
         let change = start.stamp.changed(&after);
-        let unfollowed =
+        self.unfollowed |=
             change.language_or_work_date() || change.number_sequences || change.isolated_storage || change.random;
-        let bindings = change.bindings_only();
-        let tables = session.store_mut().tables_changed_since(start.counter);
+        self.bindings |= change.bindings_only();
         // A filter in filter group 1 applies to every access to its table.
-        let group1 = start.stamp.group1_changed(&after);
-        if let Some(place) = start.place {
-            let log = session.store_mut().access_log_end();
-            let mut step = Step {
-                singles_changed: (change.singles.iter())
-                    .filter(|&(&o, globals)| log.other.contains(&o) || !only_secret_texts(session, o, globals))
-                    .map(|(&o, _)| o)
-                    .collect(),
-                singles_touched: log.other,
-                left_tx: !tables.is_empty() || start.tx != session.tx_left_line(),
-                error_written: session.last_error_written(),
-                error_read: log.last_error_read,
-                state: unfollowed || bindings || !group1.is_empty() || start.unstamped != session.unstamped_lines(),
-            };
-            step.singles_touched.extend(step.singles_changed.iter().copied());
-            if self.steps.len() <= place {
-                self.steps.resize(place + 1, Step::default());
-            }
-            self.steps[place] = step;
-            // A step that set nothing aside runs after one main runs before it, which counts for every later step too.
-            let used = start.aside.is_none() || session.tx_started();
-            if let Some(aside) = start.aside {
-                session.take_back_tx_start(aside);
-            }
-            if used {
-                self.used.insert(place);
-            }
-        }
-        if marks == HitBits::EMPTY {
-            return;
-        }
-        self.unfollowed |= unfollowed;
-        self.bindings |= bindings;
-        self.tables.extend(group1);
+        self.tables.extend(start.stamp.group1_changed(&after));
         self.marks = self.marks | marks;
-        self.tables.extend(tables);
+        self.tables
+            .extend(session.store_mut().tables_changed_since(start.counter));
         self.singles.extend(change.singles.into_keys());
     }
 
     /// After the last step: the tests that see what the steps wrote carry their marks (`wrote.company_open_marks`); where
-    /// the writes cannot be followed, every test does. Every test carries `company-open-order-across-apps` where the order
-    /// of two steps the dependency order reversed can show ([`Moves::conflict`]).
+    /// the writes cannot be followed, every test does.
     pub fn finish(self, wrote: &mut CompanyOpenWrites) {
-        if self.moves.conflict(&self.steps) {
-            add_hit_bits(HitBits::EMPTY.with(Assumption::CompanyOpenOrderAcrossApps));
-        }
         if self.marks == HitBits::EMPTY {
             return;
         }
@@ -183,7 +83,7 @@ impl Followed {
             return;
         }
         if self.bindings {
-            wrote.company_open_bindings = wrote.company_open_bindings | self.marks;
+            wrote.company_open_bindings = self.marks;
         }
         wrote.company_open_marks = Some(HeldMarks {
             tables: self.tables,
@@ -193,21 +93,6 @@ impl Followed {
             marks: self.marks,
         });
     }
-}
-
-/// Whether each of the globals `globals` of codeunit `o` is declared as a SecretText. A SecretText has no comparable form, so
-/// a stamp counts one that is set as changed at every step (al-vm `LeftChange::singles`), also in the session where the
-/// login left one before the steps (corpus:"LGN RS Write Subs"/AfterLogin, tests/al-language/events/platform-triggers/
-/// LgnRunnerSessions.al:618). It is a value no other variable shares and no method changes, so only an assignment to the
-/// global changes it, and only code that runs on the codeunit's instance assigns its globals: a step that made no call on
-/// the instance (al-vm `Session::shared_instance` notes every call) did not change it.
-fn only_secret_texts(session: &Session, o: usize, globals: &BTreeSet<usize>) -> bool {
-    let slots = &session.engine.program.objects[o].globals;
-    (globals.iter()).all(|&g| {
-        slots
-            .get(g)
-            .is_some_and(|s| s.ty == RtType::Library(LibraryKind::SecretText))
-    })
 }
 
 /// A Company Triggers subscriber of another app that runs in an app's install session: the app and the store's change

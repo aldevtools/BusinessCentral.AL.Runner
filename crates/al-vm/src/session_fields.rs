@@ -114,7 +114,7 @@ macro_rules! session_fields {
         $with! {
             plain {
                 // A caught error of the login stays GetLastErrorText (state_stamp.rs `last error`).
-                last_error: crate::LastError,
+                last_error: al_builtins::native::AlError,
                 // The object that raised the last error; goes with `last_error`. AL code reads it: a failed save of a page
                 // close names TestField only for the page's own error (`pages/close_save_failed.rs`). An install routine
                 // that ended with an uncaught error puts it back ([`Session::forget_uncaught_raise`]).

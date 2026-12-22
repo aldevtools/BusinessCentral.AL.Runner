@@ -25,7 +25,7 @@ struct Parked {
     si_track: Option<Box<crate::single_track::Track>>,
     bindings: Vec<dispatch::Binding>,
     global_group1: group1_sessions::Filters,
-    last_error: crate::LastError,
+    last_error: AlError,
     session_id_override: Option<i32>,
     ui_scope: Option<ui::UiScope>,
     tx: TxState,
