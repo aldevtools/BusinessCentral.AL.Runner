@@ -91,10 +91,10 @@ impl Session {
         };
         let host_kind = engine.object_facts[host.object as usize].page_type_lower();
         let list_host = host_kind == "list";
-        // List host: the run forms of the cells (ModalCloseEventsParts.al `*_LST_Err_{VarPlain,VarLookupStmt,StaticAct}`,
-        // ModalCloseEventsLookup.al `LH*`). Another form with two or more parts that run close code keeps main's order.
-        let list_form_ok = !list_host || list_form_measured(&host);
-        if !(handler_calls
+        // A List host is served in the run forms its cells hold, by the number of its open parts (`list_form_measured`); every
+        // other form keeps main's answer.
+        if !((!list_host || list_form_measured(&host, parts.len()))
+            && handler_calls
             && host.modal
             && run_form_measured(&host)
             && host.host.is_none()
@@ -128,11 +128,12 @@ impl Session {
             return false;
         }
         // Close code beyond the pages' own triggers (an extension, a subscriber of a close event): measured on a Card over no
-        // table (ModalCloseEventsParts.al `H*_Err_*`, the six forms) and, in `list_form_measured`'s forms, on the parts of a List
-        // over a table (`*_LST_Err_*`). On the host page itself only the Card has cells with it.
+        // table (ModalCloseEventsParts.al `H*_Err_*`, the six forms) and on the parts of a List over a table (`*_LST_Err_*`:
+        // no LookupMode call, `LookupMode(true)`, the used static result). On the host page itself only the Card has cells with it.
         let events_here = |host_side: bool| match (host_kind, source) {
             ("card", false) => true,
-            ("list", true) => !host_side && list_form_measured(&st.borrow()),
+            // `parts.len()` 1 is left out: `LookupMode(false)` has no cell with events.
+            ("list", true) => !host_side && list_form_measured(&st.borrow(), 0),
             _ => false,
         };
         // With events in the walk every element has both close triggers or none (the cells' `T` and `U`): a page that declares
@@ -143,9 +144,7 @@ impl Session {
             Some((CloseCode::WithEvents, complete)) => complete && events_here(host_side),
             None => false,
         };
-        element(st, true)
-            && parts.iter().all(|part| element(part, false))
-            && (list_form_ok || !self.main_close_order_not_last_first(st, parts))
+        element(st, true) && parts.iter().all(|part| element(part, false))
     }
 
     /// The only unsaved state of the cells: a List page over a table shows its blank row (`draft`) with nothing typed.
@@ -167,8 +166,9 @@ impl Session {
 
     /// What page `st` runs when it closes, by equality with the cells (ModalCloseEventsParts.al: per element `T`/`U` trigger, `N`,
     /// `B`, `Q`, `C` subscriber, `E` extension): its own triggers (both of OnQueryClosePage and OnClosePage, or none), at most one
-    /// page extension that declares both, at most one subscriber of each close event. Any other mix is not measured (`None`). The flag
-    /// tells whether the page and its extension each declare both triggers or none.
+    /// page extension that declares both, at most one subscriber of each close event. Any other mix, two extensions that split the
+    /// two triggers among them, is not measured (`None`). The flag tells whether the page and its extension each declare both
+    /// triggers or none.
     fn close_code(&self, st: &St) -> Option<(CloseCode, bool)> {
         let engine = self.engine();
         let object = st.borrow().object as usize;
@@ -184,7 +184,14 @@ impl Session {
         );
         let (sub_q, sub_c) = (subscribers("onqueryclosepageevent"), subscribers("onclosepageevent"));
         let complete = own_q == own_c && ext_q == ext_c;
-        let shape = own_q <= 1 && own_c <= 1 && ext_q <= 1 && ext_c <= 1 && sub_q <= 1 && sub_c <= 1;
+        let close_extensions: std::collections::BTreeSet<usize> = page
+            .ext_triggers
+            .iter()
+            .filter(|(n, _, _)| n == "onqueryclosepage" || n == "onclosepage")
+            .map(|(_, extension, _)| *extension)
+            .collect();
+        let shape =
+            own_q <= 1 && own_c <= 1 && ext_q <= 1 && ext_c <= 1 && sub_q <= 1 && sub_c <= 1 && close_extensions.len() <= 1;
         match (shape, ext_q + ext_c + sub_q + sub_c) {
             (false, _) => None,
             (true, 0) => Some((CloseCode::Triggers, complete)),
@@ -202,12 +209,16 @@ enum CloseCode {
     WithEvents,
 }
 
-/// The run forms of the List host cells: a Page variable's `RunModal()` outside lookup mode, with `LookupMode(true)`, and the
-/// static `Page.RunModal(Id)` or `Page.RunModal(Id, Rec)` with its result used (a lookup the platform opens; `run_form_measured`
-/// has the record and field rule).
-fn list_form_measured(s: &PageState) -> bool {
-    matches!(
-        (s.modal_run, s.lookup, s.lookup_kind),
-        (ModalRun::Variable, false, LookupKind::None) | (ModalRun::Variable, true, LookupKind::Variable)
-    ) || (s.modal_run == ModalRun::Static && s.lookup && s.lookup_kind == LookupKind::StaticRunModal)
+/// The run forms of the List host cells, `open_parts` the number of its open parts: a Page variable's `RunModal()` outside lookup
+/// mode and with `LookupMode(true)`, and the static `Page.RunModal(Id)` or `Page.RunModal(Id, Rec)` with its result used
+/// (ModalCloseEventsLookup.al `LH*_{Var,VarLookup,Static,StaticRec}_Err`, 0 to 3 parts; `run_form_measured` has the record and
+/// field rule). `LookupMode(false)` has a List cell with one part only (corpus PR 2350
+/// `VarLookupFalse_List_TempRow_Exit_*`). The static statement has no List cell.
+fn list_form_measured(s: &PageState, open_parts: usize) -> bool {
+    match (s.modal_run, s.lookup, s.lookup_kind) {
+        (ModalRun::Variable, false, LookupKind::None) | (ModalRun::Variable, true, LookupKind::Variable) => true,
+        (ModalRun::Static, true, LookupKind::StaticRunModal) => true,
+        (ModalRun::Variable, false, LookupKind::Variable) => open_parts == 1,
+        _ => false,
+    }
 }

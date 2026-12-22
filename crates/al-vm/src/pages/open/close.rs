@@ -413,7 +413,11 @@ impl Session {
         self.modal_card_empty_read_at_close(st)?;
         // An AL error raised in OnQueryClosePage is shown as a message and refuses the close
         // (corpus:"QCE Query Close Error Tests").
+        // The measured walk of a page without open parts hands an error of its close code to
+        // `close_modal_after_handler_error` as it is raised: no message, no refusal.
+        let raw_errors = measured_close_walk && open_parts.is_empty();
         let veto = match self.query_close_answer(st, vec![Value::Option(ordinal, members)]) {
+            Err(Signal::Error(e)) if raw_errors => return Err(Signal::Error(e)),
             Err(Signal::Error(e)) => {
                 // A Confirm with no ConfirmHandler at TestPage.Close() raises its own error (query_close_unhandled.rs).
                 if let Some(raised) = test_close.then(|| self.unhandled_confirm_in_query_close(&e)).flatten() {
@@ -457,6 +461,7 @@ impl Session {
         // close by an action or a handler, are refused.
         let refuse_error = |r: Result<Option<Value>, Signal>, what: &str| -> Result<(), Signal> {
             match r {
+                Err(Signal::Error(e)) if raw_errors => Err(Signal::Error(e)),
                 Err(Signal::Error(_)) => unsupported(format!("an error in {what} while the page closes (not pinned)")),
                 other => other.map(|_| ()),
             }

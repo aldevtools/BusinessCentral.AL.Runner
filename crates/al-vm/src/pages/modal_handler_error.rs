@@ -96,7 +96,8 @@ impl Session {
         let lookup = st.borrow().lookup;
         self.pages.measured_close_walk = pinned;
         // Where head answers differently from main the path passes the assumption; where both answer alike it is a clean pass.
-        let differs = pinned && (events || parts.is_empty() || self.main_close_order_not_last_first(st, &parts));
+        let differs =
+            pinned && (events || blank_row || parts.is_empty() || self.main_close_order_not_last_first(st, &parts));
         let assume_pinned = || {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ModalHandlerErrorCloseOutsideLookup)
         };
@@ -104,6 +105,9 @@ impl Session {
         // caller sees (ModalCommit*.al `<Loc>_<Write|NoWrite>_<Cfg>_<Form>`); what it committed stays after the error.
         let closed = self.close_with(st, a, false, false);
         match closed {
+            // A page without open parts whose close code raises: no cell, so main's answer stays, the handler's error. Main
+            // ran no close code of such a page.
+            Err(Signal::Error(_)) if pinned && parts.is_empty() => Ok(None),
             // A refused close in a measured form (`handler_error_close_pinned`): RunModal raises FormCloseNotAllowed when the
             // RunModal call is compiled in the method body of the asserterror (corpus PR 2352 `NoLookup_*_Refused`, the probes
             // ModalFormsStatement.al `<Form>_Herr_Refused` and ModalLookupParts*.al `<Host>_<Cfg>_<Form>`), and the handler's or the
