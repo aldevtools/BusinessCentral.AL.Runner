@@ -1148,7 +1148,6 @@
 67749 PendingWrite_Print
 67749 TransactionTypeBrowse_ReportThatWrites
 67749 TransactionTypeReport_ReportThatWrites
-67749 TransactionTypeSnapshot_ReportThatWrites
 67761 FormatRegion_OddValues
 67761 Language_RejectedValues
 67761 Language_Set1031_FormatAndColumns

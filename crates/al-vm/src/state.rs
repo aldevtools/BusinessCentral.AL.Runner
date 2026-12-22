@@ -828,6 +828,8 @@ pub(crate) struct EventState {
     /// the shapes whose event recursion error text is pinned, `None` for another (the call-depth error names event
     /// recursion when any is on the stack).
     pub(crate) subscriber_stack: Vec<Option<(usize, usize, usize)>>,
+    /// The isolated event subscribers that run, innermost last, with what an error of each puts back (`isolated_commit.rs`).
+    pub(crate) isolated_subscribers: Vec<crate::isolated_commit::IsolatedFrame>,
     /// Set by `finish_call` just before the call, taken by the callee's frame (`Frame::var_lens`).
     pub(crate) next_var_lens: Vec<Option<i32>>,
     /// Set by `finish_call` just before the call, taken by the callee's frame (`Frame::var_codeunits`).
@@ -1138,9 +1140,24 @@ pub(crate) struct RunningReport {
     /// one page trigger above them belong to this run (`running_page_answer`).
     pub(crate) depth: usize,
     pub(crate) page_triggers: usize,
-    /// The run entered a transaction world of a TransactionType = Update report: its writes run in that world's
-    /// transaction, whatever the session's type (record/TxTypeUpdateReport.al TxU13 to TxU15 of corpus pull request 1488).
-    pub(crate) update_world: bool,
+    /// The transaction world the run entered for its TransactionType Update or Snapshot: the type decides whether a write is
+    /// allowed there, whatever the session's type (`Session::gate_read_only_type`). With it `TxState::tx_world` in the report's own
+    /// code: a higher one is a Codeunit.Run, an import or a report it runs.
+    pub(crate) typed_world: Option<(i32, usize)>,
+    /// Who has control while this run's request page is open.
+    pub(crate) request_page: RequestPagePhase,
+}
+
+/// [`RunningReport::request_page`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum RequestPagePhase {
+    /// The page is not open: before it, after it, or a run without it.
+    #[default]
+    Closed,
+    /// The page runs its own triggers.
+    Page,
+    /// The `[RequestPageHandler]` runs; the call stack's length before its frame.
+    Handler(usize),
 }
 
 /// The error a failed report column source left in the run of a SaveAs (`ReportState::column_error`).
