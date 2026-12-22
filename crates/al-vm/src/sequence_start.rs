@@ -96,6 +96,10 @@ pub(crate) struct Notes {
     table_depth: u32,
     /// Where in `tx_log` each number sequence was last inserted while the log was kept.
     inserted_at: HashMap<Key, usize>,
+    /// The sequences inserted in the open transaction.
+    inserts_open: Vec<Key>,
+    /// The sequences whose last Insert a Commit statement kept ([`Session::insert_committed`]).
+    inserts_committed: HashSet<Key>,
     /// What the next commit is the commit of ([`Session::commit_as`]).
     pub(crate) commit_by: Option<CommitBy>,
     /// The transaction ends and test method bodies since [`Session::note_tx_ends`]; `None` while not noted.
@@ -473,7 +477,15 @@ impl Session {
         if let Some(log) = &self.access_notes.tx_log {
             self.access_notes.inserted_at.insert(key.clone(), log.len());
         }
+        self.access_notes.inserts_committed.remove(&key);
+        self.access_notes.inserts_open.push(key.clone());
         self.sequences.insert(key, sequence);
+    }
+
+    /// A Commit statement ended the transaction of the last `NumberSequence.Insert` of `key`, as the Commit of "SQFI Setup F"
+    /// does (corpus:"SQFI F CM C A"/A_DrawThenCommitKind). Another commit (a test's end, a run's) or a rollback is not it.
+    pub(crate) fn insert_committed(&self, key: &Key) -> bool {
+        self.access_notes.inserts_committed.contains(key)
     }
 
     /// `NumberSequence.Next` or `Range` took numbers from the sequence `key` ([`Session::take_numbers_taken`]).
@@ -648,6 +660,10 @@ impl Session {
         }
         self.settle_tx_changes(commit);
         let by = self.access_notes.commit_by.take().unwrap_or(CommitBy::Other);
+        let inserted = std::mem::take(&mut self.access_notes.inserts_open);
+        if commit && by == CommitBy::Statement {
+            self.access_notes.inserts_committed.extend(inserted);
+        }
         self.note_tx_point(match commit {
             true => TxPointKind::Commit(by),
             false => TxPointKind::Rollback,

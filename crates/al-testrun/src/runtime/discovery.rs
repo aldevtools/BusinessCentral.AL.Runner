@@ -545,6 +545,7 @@ pub(super) fn run_pass(
         unfinished,
         storage,
         unpinned,
+        inserted: false,
         storage_by_reach: false,
         after_refused: None,
         as_started: false,
@@ -590,6 +591,7 @@ pub(super) fn not_known(why: &str) -> Carried {
         unbounded: true,
         storage: al_vm::StorageSet::all(),
         unpinned: al_vm::StorageSet::all(),
+        inserted: false,
         storage_by_reach: true,
         storage_why: Some(why),
         ..Carried::nothing()

@@ -828,7 +828,7 @@ fn run_codeunit_inner(
     let company_open_marks = marks | app_install_marks(engine, lowered, object, scratch.perturb.install_order);
     let changes_from = session.store_mut().change_counter();
     let row_versions_from = session.row_versions_handed_out();
-    let carried_from = carries.then(|| session.capture_baseline());
+    let carried_from = carries.then(|| (session.capture_baseline(), session.rollbacks_made()));
     // Under runner 130450 what the OnRun trigger writes reaches the later codeunits (`Scratch::onrun_carry`).
     let onrun_from = (scratch.onrun_carry && !execute).then(|| session.capture_baseline());
     let mut onrun_left: Option<Carried> = None;
@@ -1687,7 +1687,7 @@ fn not_run_after_panic(
 #[allow(clippy::too_many_arguments)]
 fn carry_disabled(
     session: &mut Session,
-    start: al_vm::Baseline,
+    (start, rollbacks_at_start): (al_vm::Baseline, u64),
     runner_disabled: bool,
     out: &[(String, Outcome)],
     (engine, lowered): (&Arc<Engine>, &Lowered),
@@ -1738,8 +1738,8 @@ fn carry_disabled(
     // Isolated storage and number sequences carry over as well; who reads them later is followed only for the
     // sequences of `disabled_unpinned`.
     let storage = super::carry_after::widen_if_partial(partial, session.storage_set_differ(&start));
-    let followed = !partial && !runner_disabled;
-    let unpinned = super::numbers_taken::disabled_unpinned(session, &start, followed, &storage);
+    let followed = !partial && !runner_disabled && session.rollbacks_made() == rollbacks_at_start;
+    let (unpinned, inserted) = super::numbers_taken::disabled_unpinned(session, &start, followed, &storage);
     let storage_why = (!storage.is_empty()).then(|| {
         format!(
             "an earlier codeunit under {mode}, {}, changed isolated storage or a number sequence, which every \
@@ -1762,6 +1762,7 @@ fn carry_disabled(
         unfinished,
         storage_why,
         unpinned,
+        inserted,
         storage,
         storage_by_reach: false,
         after_refused,
@@ -2140,6 +2141,10 @@ pub(crate) struct Carried {
     /// pinned (an OnRun's, `numbers_taken.rs`) and is not refused for the reason of another link (`carry_after.rs`
     /// `After::refusal`).
     pub unpinned: al_vm::StorageSet,
+    /// A link under RequiredTestIsolation = Disabled changed a number sequence that `unpinned` leaves out
+    /// (`numbers_taken.rs` `disabled_unpinned`). A later link that is refused may have changed it in BC's run
+    /// (`carry_after.rs` `follow`).
+    pub inserted: bool,
     /// A BcContainerHelper discovery pass that did not run to its end left it (`discovery::not_known`): a later codeunit
     /// whose static reach can touch number sequences or isolated storage also counts as reading them
     /// (`discovery::reach_reads_storage`).
@@ -2169,6 +2174,7 @@ impl Carried {
             unbounded: false,
             storage: Default::default(),
             unpinned: Default::default(),
+            inserted: false,
             storage_by_reach: false,
             storage_why: None,
             after_refused: None,

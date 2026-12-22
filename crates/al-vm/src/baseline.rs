@@ -645,17 +645,23 @@ impl Session {
         Some(Ok(()))
     }
 
-    /// Of the sequences that differ from `start`, those the session did more to than insert them: all but one that is
-    /// absent at `start`, that no number was taken from and that no Restart or Delete touched.
-    pub fn sequences_not_only_inserted(&self, start: &Baseline) -> std::collections::BTreeSet<(String, String)> {
+    /// Of the sequences that differ from `start`, those the session only inserted and kept with a Commit statement: absent
+    /// at `start`, no number taken, no Restart or Delete, and the Insert committed ([`Session::insert_committed`]).
+    pub fn sequences_inserted_and_committed(&self, start: &Baseline) -> std::collections::BTreeSet<(String, String)> {
         let mut names = self.sequence_keys_differ(start);
         names.retain(|k| {
-            let only_inserted = !start.sequences.contains_key(k)
+            !start.sequences.contains_key(k)
                 && !self.sequences_changed.contains_key(k)
-                && self.sequences.get(k).is_some_and(|now| now.last.is_none());
-            !only_inserted
+                && self.sequences.get(k).is_some_and(|now| now.last.is_none())
+                && self.insert_committed(k)
         });
         names
+    }
+
+    /// How many transactions the session rolled back so far, whoever did it (an asserterror, an AutoRollback test, a failed
+    /// run, the runner).
+    pub fn rollbacks_made(&self) -> u64 {
+        self.rollbacks
     }
 
     /// The sequences [`Session::carry_numbers_taken`] leaves unfollowed: those that differ from `b` and those a Restart or

@@ -19,19 +19,31 @@ codeunit 50100 Seqs
     end;
     procedure TakeAndInsert()
     begin
-        NumberSequence.Next('S1'); NumberSequence.Insert('NEW');
+        NumberSequence.Next('S1'); NumberSequence.Insert('NEW'); Commit();
     end;
     procedure InsertOnly()
     begin
         NumberSequence.Insert('NEW');
     end;
+    procedure InsertAndCommit()
+    begin
+        NumberSequence.Insert('NEW'); Commit();
+    end;
+    procedure CommitThenInsert()
+    begin
+        Commit(); NumberSequence.Insert('NEW');
+    end;
+    procedure InsertCommitAndReinsert()
+    begin
+        NumberSequence.Insert('NEW'); Commit(); NumberSequence.Delete('NEW'); Commit(); NumberSequence.Insert('NEW');
+    end;
     procedure InsertAndTake()
     begin
-        NumberSequence.Insert('NEW'); NumberSequence.Next('NEW');
+        NumberSequence.Insert('NEW'); NumberSequence.Next('NEW'); Commit();
     end;
     procedure InsertAndRange()
     begin
-        NumberSequence.Insert('NEW'); NumberSequence.Range('NEW', 3);
+        NumberSequence.Insert('NEW'); NumberSequence.Range('NEW', 3); Commit();
     end;
     procedure RestartDeleteAndReinsert()
     begin
@@ -93,22 +105,33 @@ fn numbers_taken_alone_are_followed() {
     assert!(matches!(s.carry_numbers_taken(&mut b), Some(Ok(()))));
 }
 
-fn not_only_inserted(procedure: &str) -> Vec<String> {
+fn inserted_and_committed(procedure: &str) -> Vec<String> {
     let (s, b) = after(procedure);
-    (s.sequences_not_only_inserted(&b).into_iter())
+    (s.sequences_inserted_and_committed(&b).into_iter())
         .map(|(_, name)| name.to_uppercase())
         .collect()
 }
 
 #[test]
-fn an_insert_alone_is_the_only_change_left_out() {
-    assert_eq!(not_only_inserted("InsertOnly"), Vec::<String>::new());
-    assert_eq!(not_only_inserted("TakeAndInsert"), ["S1"]);
-    assert_eq!(not_only_inserted("InsertAndTake"), ["NEW"]);
-    assert_eq!(not_only_inserted("InsertAndRange"), ["NEW"]);
+fn only_an_insert_with_a_commit_statement_after_it_is_named() {
+    assert_eq!(inserted_and_committed("InsertAndCommit"), ["NEW"]);
+    assert_eq!(inserted_and_committed("InsertOnly"), Vec::<String>::new());
+    assert_eq!(inserted_and_committed("CommitThenInsert"), Vec::<String>::new());
+    assert_eq!(inserted_and_committed("InsertCommitAndReinsert"), Vec::<String>::new());
+    assert_eq!(inserted_and_committed("TakeAndInsert"), ["NEW"]);
 }
 
 #[test]
-fn a_restart_and_a_delete_are_more_than_an_insert() {
-    assert_eq!(not_only_inserted("RestartDeleteAndReinsert"), ["S1", "S2", "S3"]);
+fn a_number_taken_a_restart_and_a_delete_are_more_than_an_insert() {
+    assert_eq!(inserted_and_committed("InsertAndTake"), Vec::<String>::new());
+    assert_eq!(inserted_and_committed("InsertAndRange"), Vec::<String>::new());
+    assert_eq!(inserted_and_committed("RestartDeleteAndReinsert"), Vec::<String>::new());
+}
+
+#[test]
+fn a_rollback_is_counted() {
+    let (mut s, _) = after("InsertAndCommit");
+    let before = s.rollbacks_made();
+    s.rollback_transaction();
+    assert_eq!(s.rollbacks_made(), before + 1);
 }

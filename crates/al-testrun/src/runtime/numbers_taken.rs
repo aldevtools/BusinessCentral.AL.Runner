@@ -38,6 +38,7 @@ pub(super) fn onrun_left(
         storage_why: None,
         storage,
         unpinned: Default::default(),
+        inserted: false,
         after_refused: None,
         as_started,
         hub_disabled: false,
@@ -87,6 +88,7 @@ fn left_after_tests(
                 storage_why: None,
                 storage: Default::default(),
                 unpinned: Default::default(),
+                inserted: false,
                 storage_by_reach: false,
                 after_refused: None,
                 as_started: false,
@@ -135,26 +137,31 @@ fn left_after_tests(
 }
 
 /// What of `changed`, the stores a codeunit under Disabled isolation changed since `start`, a later codeunit does not
-/// find as BC leaves it. `followed`: the codeunit declares `RequiredTestIsolation = Disabled` (not a runner's
-/// `TestIsolation = Disabled`) and ran whole. Then a sequence it inserted and took no number from is there in the next
-/// codeunit as inserted: "SQFI Setup F" inserts and commits, and the next codeunit's first `Next` returns the seed
-/// (corpus:"SQFI F CM C A"/A_DrawThenCommitKind, the value asserted by its Z_Report as `a:seedoff=S+0`). Numbers
-/// taken (from an older sequence or an inserted one), a Restart, a Delete and isolated storage stay as they are.
+/// find as BC leaves it, and whether some sequence it changed is left out of that (`Carried::inserted`). `followed`: the
+/// codeunit declares `RequiredTestIsolation = Disabled` (not a runner's `TestIsolation = Disabled`), ran whole and rolled
+/// no transaction back. Then a sequence it inserted, kept with a Commit statement and took no number from is there in
+/// the next codeunit as inserted: "SQFI Setup F" inserts and commits, and the next codeunit's first `Next` returns the
+/// seed (corpus:"SQFI F CM C A"/A_DrawThenCommitKind, the value asserted by its Z_Report as `a:seedoff=S+0`). An Insert
+/// without that Commit, numbers taken (from an older sequence or an inserted one), a Restart, a Delete and isolated
+/// storage stay as they are.
 pub(super) fn disabled_unpinned(
     session: &al_vm::Session,
     start: &al_vm::Baseline,
     followed: bool,
     changed: &al_vm::StorageSet,
-) -> al_vm::StorageSet {
+) -> (al_vm::StorageSet, bool) {
     let mut unpinned = changed.clone();
-    if followed {
-        let names = session.sequences_not_only_inserted(start);
-        if names.is_empty() {
-            unpinned.kinds = unpinned.kinds.without(al_vm::StorageKind::Sequences);
-        }
-        unpinned.seq = al_vm::SeqScope::Keys(names);
+    if !followed {
+        return (unpinned, false);
     }
-    unpinned
+    let inserted = session.sequences_inserted_and_committed(start);
+    let mut names = session.sequence_keys_differ(start);
+    names.retain(|k| !inserted.contains(k));
+    if names.is_empty() {
+        unpinned.kinds = unpinned.kinds.without(al_vm::StorageKind::Sequences);
+    }
+    unpinned.seq = al_vm::SeqScope::Keys(names);
+    (unpinned, !inserted.is_empty())
 }
 
 /// Any number sequence: the numbers taken or the restart or delete is not followed by name.

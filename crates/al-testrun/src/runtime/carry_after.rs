@@ -241,16 +241,17 @@ pub(super) fn follow(left: &mut Carried, before: &Carried, known_run: bool) {
     left.storage_why = left.storage_why.take().or_else(|| before.storage_why.clone());
     left.storage.merge(&before.storage);
     left.unpinned.merge(&before.unpinned);
-    // A run that was refused for reading one of the sequences `before` did not follow (or that did not end) took its
-    // numbers from a state BC may not have had, so what it leaves of any sequence is not known either (main refused every
-    // later reader of any sequence there: `numbers_taken.rs` named all of them).
-    if !known_run && before.unpinned.kinds.contains(al_vm::StorageKind::Sequences) {
+    // A run that was refused (or that did not end) took its numbers from a state BC may not have had, so what it leaves of
+    // any sequence is not known when a link before it changed one that is not followed by name or that `unpinned` leaves
+    // out (`Carried::inserted`): main refused every later reader of any sequence there (`numbers_taken.rs` named all of them).
+    if !known_run && (before.unpinned.kinds.contains(al_vm::StorageKind::Sequences) || before.inserted) {
         left.unpinned.merge(&al_vm::StorageSet::new(
             al_vm::StorageKinds::only(al_vm::StorageKind::Sequences),
             al_vm::SeqScope::Any,
             Default::default(),
         ));
     }
+    left.inserted |= before.inserted;
     // After the merge: a partial link anywhere in the chain, the earlier one included, widens what the chain changed.
     let partial = left.unfinished.is_some() || left.after_refused.is_some();
     if partial && !left.storage.is_empty() {
