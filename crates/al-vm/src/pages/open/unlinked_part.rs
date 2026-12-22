@@ -59,7 +59,8 @@
 //!   (:3105 - :4795). Assumption::NoRowHostUnlinkedPartCloseMore.
 //!
 //! An open that is not served, on a host that stands on no stored row, marks the log's single instance for as long as it
-//! lives (`note_unserved_open`): no later open of that log is served (`UNSERVED_BEFORE`).
+//! lives (`note_unserved_open`): no later open of that log is served, and a host already served on it lets no further call
+//! or landing through (`refuse_marked_since_open`; `UNSERVED_BEFORE`).
 //!
 //! Served: a part, its table and the whole log codeunit its triggers call that read line for line as a measured one
 //! (`KINDS`, `pinned_body.rs`), on a host of `NO_ROW_HOSTS` (the test's own OpenView on no row, any open of it), landing as
@@ -895,6 +896,16 @@ impl Session {
         }
     }
 
+    /// Refuses a call or landing on `host` when an open marked the log it was served on since then: its entries would land
+    /// in a log that lacks what BC logged at that open (`mark_unserved`; a second page's open may write no row, so no call
+    /// list sees it).
+    pub(in crate::pages) fn refuse_marked_since_open(&self, host: &St) -> Result<(), Signal> {
+        match host.borrow().unlinked_served_log {
+            Some(log) if self.unserved_before(log) => unsupported(UNSERVED_BEFORE),
+            _ => Ok(()),
+        }
+    }
+
     /// Whether the single instance of `log` carries the mark of `mark_unserved`.
     fn unserved_before(&self, log: usize) -> bool {
         self.singletons.get(&log).is_some_and(|inst| {
@@ -1131,9 +1142,9 @@ impl Session {
                 // SingleInstance: its entries outlive the method), would read into a log that lacks the earlier open's
                 // entries, cleared since or not (nothing tells a Clear apart from a log that was already empty): BC's log
                 // holds both opens (corpus PR 2187, NoRowHostPartLogs.al:1522: the OneRow open logs
-                // F:=>=Yes;R:R1;N:1=0;N:-1=0; before the FirstRow open's full read), so it is refused (hard rule 4). A
-                // later landing needs a served open first, and another open between them is refused already.
-                if landing == Landing::Open && no_row && self.unserved_before(log) {
+                // F:=>=Yes;R:R1;N:1=0;N:-1=0; before the FirstRow open's full read), so it is refused (hard rule 4). So is
+                // a later landing after such an open.
+                if no_row && self.unserved_before(log) {
                     return unsupported(UNSERVED_BEFORE);
                 }
                 if landing == Landing::Open {
@@ -1142,6 +1153,9 @@ impl Session {
                 } else {
                     assume(kind.calls);
                     assume(Assumption::NoRowHostUnlinkedPartCalls);
+                }
+                if no_row {
+                    host.borrow_mut().unlinked_served_log = Some(log);
                 }
                 if landing == Landing::Open && no_row {
                     // The calls after an open whose view is not R1, R2, R3 (the OneRow log, the stored part with other

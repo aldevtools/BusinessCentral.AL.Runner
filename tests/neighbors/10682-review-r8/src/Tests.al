@@ -179,3 +179,56 @@ codeunit 80655 "NB R8 Control"
             Error('close log [%1]', Log.Dump());
     end;
 }
+
+// The second page's open writes no row: a stored part on a host outside the six, over the same log. It marks the log, so
+// the served host's later calls are refused (review round 9, MED 1).
+
+codeunit 80656 "NB R8 Quiet Then First"
+{
+    Subtype = Test;
+    TestIsolation = Codeunit;
+
+    var
+        Log: Codeunit "NB NRH Log";
+
+    [Test]
+    procedure ServedThenQuietThenFirst()
+    var
+        Row: Record "NB NRH Row";
+        H: TestPage "NB NRH Card Host Stored";
+        Other: TestPage "NB NRH Host OnOpen Stored";
+    begin
+        Log.InsertRows(Row);
+        Log.Clear();
+        H.OpenView();
+        Other.OpenView();
+        H.Lines.First();
+        if Log.Dump() = '' then;
+        Error('not refused');
+    end;
+}
+
+codeunit 80657 "NB R8 Quiet Then Filter"
+{
+    Subtype = Test;
+    TestIsolation = Codeunit;
+
+    var
+        Log: Codeunit "NB NRH Log";
+
+    [Test]
+    procedure ServedThenQuietThenFilter()
+    var
+        Row: Record "NB NRH Row";
+        H: TestPage "NB NRH Card Host No Row";
+        Other: TestPage "NB NRH Host OnOpen Stored";
+    begin
+        Log.InsertRows(Row);
+        Log.Clear();
+        H.OpenView();
+        Other.OpenView();
+        H.Lines.Filter.SetFilter("No.", 'R2..R3');
+        if Log.Dump() = '' then;
+        Error('not refused');
+    end;
+}

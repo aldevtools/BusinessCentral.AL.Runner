@@ -228,3 +228,26 @@ page 80608 "NB NRH Host OnOpen"
         if Rec.IsEmpty() then;
     end;
 }
+
+page 80609 "NB NRH Host OnOpen Stored"
+{
+    PageType = Card;
+    SourceTable = "NB NRH Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB NRH Stored Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        if Rec.IsEmpty() then;
+    end;
+}

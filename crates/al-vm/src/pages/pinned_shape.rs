@@ -271,6 +271,7 @@ impl Session {
         control: Option<&ControlTarget>,
     ) -> Result<(), Signal> {
         let (root, part) = Self::tree_root(st);
+        self.refuse_marked_since_open(&root)?;
         let Some(end) = root.borrow().pinned_end else {
             return Ok(());
         };
