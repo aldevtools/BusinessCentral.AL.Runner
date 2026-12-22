@@ -1,0 +1,83 @@
+{
+  "id": "8061a000-0000-4000-9000-000000000000",
+  "name": "Neighbors App Logo",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [
+    {
+      "from": 50420,
+      "to": 50429
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "8061a000-0000-4000-9000-000000000001",
+      "name": "Logo jpeg",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "8061a000-0000-4000-9000-000000000002",
+      "name": "Logo exif",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "8061a000-0000-4000-9000-000000000003",
+      "name": "Logo prog",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "8061a000-0000-4000-9000-000000000004",
+      "name": "Logo sofone",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "8061a000-0000-4000-9000-000000000005",
+      "name": "Logo png",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "8061a000-0000-4000-9000-000000000006",
+      "name": "Logo pngjpg",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "8061a000-0000-4000-9000-000000000007",
+      "name": "Logo gif",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "8061a000-0000-4000-9000-000000000008",
+      "name": "Logo bmp",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "8061a000-0000-4000-9000-000000000009",
+      "name": "Logo cut",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "8061a000-0000-4000-9000-000000000010",
+      "name": "Logo webp",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "8061a000-0000-4000-9000-000000000011",
+      "name": "Logo none",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    }
+  ]
+}

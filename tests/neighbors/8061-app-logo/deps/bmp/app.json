@@ -1,0 +1,16 @@
+{
+  "id": "8061a000-0000-4000-9000-000000000008",
+  "name": "Logo bmp",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [
+    {
+      "from": 50407,
+      "to": 50407
+    }
+  ],
+  "logo": "logo.bmp"
+}
