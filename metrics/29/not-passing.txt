@@ -4762,10 +4762,6 @@
 79264 Del_EA_WrittenActSetCurrentKey
 79264 Del_EA_WrittenActSetFilter
 79264 Del_EB_ActCopyFilters
-79264 Del_EB_ActFilterGroup2
-79264 Del_EB_ActReset
-79264 Del_EB_ActSetCurrentKey
-79264 Del_EB_ActSetFilter
 79264 Del_EB_CuWriteThenRead
 79264 Del_EB_ExtProcPassesOwn
 79264 Del_EB_ExtProcWritesOwn
@@ -4780,10 +4776,6 @@
 79264 Del_EB_WrittenActSetCurrentKey
 79264 Del_EB_WrittenActSetFilter
 79264 Del_T_ActCopyFilters
-79264 Del_T_ActFilterGroup2
-79264 Del_T_ActReset
-79264 Del_T_ActSetCurrentKey
-79264 Del_T_ActSetFilter
 79264 Del_T_CuWriteThenRead
 79264 Del_T_ReadWriteRead
 79264 Del_T_TabProcPassesOwn
@@ -4809,10 +4801,6 @@
 79264 Ins_EA_WrittenActSetCurrentKey
 79264 Ins_EA_WrittenActSetFilter
 79264 Ins_EB_ActCopyFilters
-79264 Ins_EB_ActFilterGroup2
-79264 Ins_EB_ActReset
-79264 Ins_EB_ActSetCurrentKey
-79264 Ins_EB_ActSetFilter
 79264 Ins_EB_CuWriteThenRead
 79264 Ins_EB_ExtProcPassesOwn
 79264 Ins_EB_ExtProcWritesOwn
@@ -4827,9 +4815,6 @@
 79264 Ins_EB_WrittenActSetCurrentKey
 79264 Ins_EB_WrittenActSetFilter
 79264 Ins_T_ActCopyFilters
-79264 Ins_T_ActReset
-79264 Ins_T_ActSetCurrentKey
-79264 Ins_T_ActSetFilter
 79264 Ins_T_CuWriteThenRead
 79264 Ins_T_ReadWriteRead
 79264 Ins_T_TabProcPassesOwn
@@ -5265,7 +5250,6 @@
 81764 Insert_NoArg_Customer
 81764 Insert_True_Customer
 81764 Insert_True_Customer_AfterGetOtherRow
-81764 Insert_True_Customer_CallerFilter_Filters
 81764 Insert_True_Customer_ExtAssignsXRecFromRec
 81764 Insert_True_Customer_ExtWritesName
 81764 Insert_True_Customer_ExtWritesXRecField
@@ -6199,7 +6183,6 @@
 88269 Y34_Tree_ExpandAfterRefill_D_To_AB
 88269 Y34_Tree_Fewer_AB_To_B
 88269 Y34_Tree_ToEmpty_AB
-88415 Insert_ExtSetCurrentKey
 88422 CodeunitRun_WrittenBefore_OwnerWritesInOnRun
 88422 LibraryGlobalHolder_NeverCalled_OwnerRunsInOnRun_ThenLibraryRuns
 88422 LibraryLocalDepth_Direct_NeverCalled_OwnerRunsInOnRun_ThenLibraryRuns
