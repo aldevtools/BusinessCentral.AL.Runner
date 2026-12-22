@@ -320,8 +320,8 @@ enum Logo<'a> {
 /// - a PNG is served (onprem corpus:"LT US App Logo"/UsLogo_TinyPng_AppD, corpus:"LT US App Logo"/UsLogo_BigPng_AppC);
 /// - the JPEG logo of the corpus's fixture E ([`picture::is_pinned_jpeg_logo`]) is served as pinned, Mime Type `image/png`
 ///   before the 29 series and `image/jpeg` from it (corpus:"LT US App Logo Jpeg"/UsLogo_Jpeg_AppE);
-/// - every other JPEG, GIF or BMP is served with the type and size of its bytes, by assumption `app-logo-jpeg-sizes` (open
-///   corpus PR 2282, LTUSAppLogoMatrixRead.Codeunit.al; open corpus PR 1594).
+/// - every other JPEG, GIF or BMP is served with the type and size of its bytes, by assumption `app-logo-jpeg-sizes` (a
+///   major without a measurement is marked as inherited too; open corpus PR 2282, LTUSAppLogoMatrixRead.Codeunit.al; open corpus PR 1594).
 ///
 /// Any other bytes, a picture other than a PNG on a row that rests on an assumption, and an app whose manifest was not
 /// read, are not pinned.
@@ -365,6 +365,7 @@ fn served_logo<'a>(
         };
         return served(picture::Picture { mime, ..picture }, None);
     }
+    picture::windows_bytes_measured(target);
     served(picture, Some(Assumption::AppLogoJpegSizes))
 }
 

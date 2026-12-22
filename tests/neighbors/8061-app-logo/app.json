@@ -68,6 +68,24 @@
       "version": "1.0.0.0"
     },
     {
+      "id": "8061a000-0000-4000-9000-000000000014",
+      "name": "Logo bmpbare",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "8061a000-0000-4000-9000-000000000013",
+      "name": "Logo gifbare",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "8061a000-0000-4000-9000-000000000012",
+      "name": "Logo jpgbare",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    },
+    {
       "id": "8061a000-0000-4000-9000-000000000010",
       "name": "Logo webp",
       "publisher": "al-runner neighbors",

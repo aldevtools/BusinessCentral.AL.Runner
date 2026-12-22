@@ -170,6 +170,9 @@ impl al_builtins::native::Ctx for Session {
         let target = self.engine.target.as_ref();
         al_builtins::assumptions::measured_in(target, al_version::http_probe_1424_measured(target))
     }
+    fn app_logo_windows_bytes_measured(&self) -> bool {
+        al_builtins::picture::windows_bytes_measured(self.engine.target.as_ref())
+    }
     fn app_logo_bytes(&self, id: [u8; 16]) -> Option<Vec<u8>> {
         crate::platform::app_logo_bytes(&self.engine, id)
     }

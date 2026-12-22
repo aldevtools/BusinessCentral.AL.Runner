@@ -1985,12 +1985,11 @@ codeunit 50000 T {{ Subtype = Test;
 }
 
 /// al-runner issue 9111: the import the Guided Experience makes of an app's logo (`Icon.ImportStream(InStream, ExtensionId)`: two
-/// arguments, a Guid description, a Media field that holds none). For a logo of open corpus PR 1594 on BC 27 and 29 its Tenant
-/// Media row has the picture's size and Mime Type image/jpeg (UsAppLogoJpegSizes.al UsLogo_GuidedExperienceIcon_*), through
-/// assumption `app-logo-jpeg-sizes`, and its content is the file with bytes 14, 16 and 18 (1-based) set to 1, 0, 0 as Windows BC
-/// stores it (corpus PR 1594 at d030ce03, 'icon vs logo media, differing bytes'), of the file's length. A text description keeps
-/// the bytes; on BC 28 the icon's row is refused when read. The other columns of the logo's own Media row refuse (the probe does not
-/// observe them).
+/// arguments, a Guid description, a Media field that holds none). The Tenant Media row has the picture's size and Mime Type
+/// image/jpeg, through assumption `app-logo-jpeg-sizes`, and on the 27 and 29 series its content is the file with bytes 14, 16 and
+/// 18 (1-based) set to 1, 0, 0 as Windows BC stores it (corpus PR 1594 at d030ce03, 'icon vs logo media, differing bytes'), of the
+/// file's length. A text description and the 28 series keep the file's bytes (not measured on Windows). A major without a
+/// measurement is marked as inherited.
 #[test]
 fn issue_9111_guided_experience_icon_of_a_measured_logo() {
     let main = |description: &str, check: &str| {
@@ -2079,24 +2078,48 @@ codeunit 50000 T {{ Subtype = Test;
             );
         }
     }
-    // A text description: the type and size of the bytes (open corpus PR 2282). BC 28, where the icon is not measured: the
-    // row is refused when read.
-    let o = run_over_system_as(
-        Some("29.0"),
-        MAIN_ID,
-        g(),
-        None,
-        &main("'a logo'", &size(535, 534, "image/jpeg")),
+    // A text description (open corpus PR 2282) and the 28 series: the same type and size, the file's own bytes.
+    for (target, description) in [("29.0", "'a logo'"), ("28.5", "Id")] {
+        for (what, check) in [("size", size(8, 8, "image/jpeg")), ("header", header("011"))] {
+            let o = run_over_system_as(Some(target), MAIN_ID, e(), None, &main(description, &check));
+            assert_eq!(
+                (&o[0].1, &o[0].2[..]),
+                (&Outcome::Pass, &assumed[..]),
+                "{target} {description} {what}: {o:?}"
+            );
+        }
+    }
+    let o = run_over_system_as(Some("30.0"), MAIN_ID, g(), None, &main("Id", &size(535, 534, "image/jpeg")));
+    assert_eq!(o[0].1, Outcome::Pass, "30.0: {o:?}");
+    assert!(
+        o[0].2
+            .contains(&al_builtins::assumptions::Assumption::VersionInheritsNearestMeasured),
+        "30.0: {o:?}"
     );
+}
+
+/// al-runner issue 8061: the pinned JPEG logo is recognized by its bytes, so a file that differs from it in one scan byte
+/// takes the flagged path (assumption `app-logo-jpeg-sizes`).
+#[test]
+fn issue_8061_one_scan_byte_off_the_pinned_jpeg_logo_is_flagged() {
+    let mut other = XAPP_E_JPEG.to_vec();
+    other[XAPP_E_JPEG.len() - 4] ^= 1;
+    let main = format!(
+        r#"
+codeunit 50000 T {{ Subtype = Test;
+  [Test] procedure JpegLogo() var App: Record "Published Application"; Media: Record Media; begin
+    App.SetRange(ID, '{MAIN_ID}');
+    App.SetRange("Tenant Visible", true);
+    App.FindFirst();
+    Media.SetRange(ID, App.Logo.MediaId());
+    Media.FindFirst();
+    if Media."Mime Type" <> 'image/jpeg' then Error('mime %1', Media."Mime Type"); end; }}"#
+    );
+    let o = run_over_system_as(Some("28.5"), MAIN_ID, Some(al_ir::AppLogo::File(other)), None, &main);
     assert_eq!(
         (&o[0].1, &o[0].2[..]),
-        (&Outcome::Pass, &assumed[..]),
-        "text description: {o:?}"
-    );
-    let o = run_over_system_as(Some("28.5"), MAIN_ID, e(), None, &main("Id", &size(0, 0, "")));
-    assert!(
-        matches!(&o[0].1, Outcome::NotRun(why) if why.contains("icon imported from an app logo")),
-        "28.5: {o:?}"
+        (&Outcome::Pass, &[al_builtins::assumptions::Assumption::AppLogoJpegSizes][..]),
+        "{o:?}"
     );
 }
 

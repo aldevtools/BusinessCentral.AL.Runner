@@ -238,6 +238,10 @@ pub trait Ctx: FormatCtx {
     fn http_probe_1424_measured(&self) -> bool {
         false
     }
+    /// `picture::windows_bytes_measured` for the run's target; `false` in a context other than a session.
+    fn app_logo_windows_bytes_measured(&self) -> bool {
+        false
+    }
     /// The bytes of the app logo whose Media row has `id`, noting what the read rests on; `None` when no app's served logo
     /// has that id (and in a context other than a session).
     fn app_logo_bytes(&self, _id: [u8; 16]) -> Option<Vec<u8>> {

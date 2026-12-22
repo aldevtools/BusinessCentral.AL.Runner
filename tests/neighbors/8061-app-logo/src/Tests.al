@@ -60,6 +60,24 @@ codeunit 50421 "Logo Neighbor Tests"
     end;
 
     [Test]
+    procedure MediaRow_jpgbare()
+    begin
+        Probe.MediaRow('8061a000-0000-4000-9000-000000000012', 20, 12, 'image/jpeg', 291);
+    end;
+
+    [Test]
+    procedure MediaRow_gifbare()
+    begin
+        Probe.MediaRow('8061a000-0000-4000-9000-000000000013', 9, 6, 'image/gif', 37);
+    end;
+
+    [Test]
+    procedure MediaRow_bmpbare()
+    begin
+        Probe.MediaRow('8061a000-0000-4000-9000-000000000014', 11, 4, 'image/bmp', 54);
+    end;
+
+    [Test]
     procedure MediaRow_webp()
     begin
         Probe.MediaRow('8061a000-0000-4000-9000-000000000010', 8, 8, 'image/webp', 88);
@@ -248,7 +266,7 @@ codeunit 50421 "Logo Neighbor Tests"
     [Test]
     procedure TextBytes_jpeg()
     begin
-        Probe.ImportedBytes('8061a000-0000-4000-9000-000000000001', 0, '14;16;18;');
+        Probe.ImportedBytes('8061a000-0000-4000-9000-000000000001', 0, '');
     end;
 
     [Test]

@@ -171,6 +171,19 @@ pub fn http_probe_1424_measured(target: Option<&Target>) -> Option<Resolved<()>>
     measured_on(MEASURED, target)
 }
 
+/// Whether the bytes Windows BC stores for an app logo's Guid-description import are measured on the target's major: 27
+/// (27.5) and 29 (29.0) stored the 3 rewritten header bytes (open corpus PR 1594, UsAppLogoJpegSizes.al, al-runner issue
+/// 9111); 28 ran only on Linux, so `false`: the file's bytes stay. The type and size of the logo pictures are measured on all
+/// three (open corpus PR 2282). Every other major inherits the nearest measured one ([`resolve_for`]).
+pub fn app_logo_windows_bytes_measured(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), true),
+        (Span::major(28), false),
+        (Span::major(29), true),
+    ];
+    resolve_for(TABLE, target, 0)
+}
+
 /// What a TestPage does with a Card's field control bound to no field of the source table whose own Visible names a field of
 /// the record (`ir::Control::visible_row_field`; open corpus PR 1504, tests/al-language/pages/controls/VisibleExpressionSource.al,
 /// al-runner issue 8660): `Some(true)` on 29, where its Visible reads Yes whatever the row holds; `Some(false)` on 27 and 28,
@@ -391,6 +404,19 @@ mod tests {
         }
         assert_eq!(at("30.0"), Some(true));
         assert_eq!(is(temporary_table_blob_line_breaks_measured(None)), None);
+    }
+
+    #[test]
+    fn the_app_logo_majors_are_measured_and_others_inherit() {
+        let at = |v: &str| {
+            let r = app_logo_windows_bytes_measured(Some(&target(v)));
+            (r.value, r.source.is_inherited())
+        };
+        assert_eq!(at("27.5"), (true, false));
+        assert_eq!(at("28.5"), (false, false));
+        assert_eq!(at("29.0"), (true, false));
+        assert_eq!(at("30.0"), (true, true));
+        assert_eq!(at("26.0"), (true, true));
     }
 
     #[test]
