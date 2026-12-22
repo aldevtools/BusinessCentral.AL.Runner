@@ -245,3 +245,18 @@ fn an_implied_edge_between_extension_apps_is_marked_on_every_run_even_where_the_
         assert_eq!((got.as_str(), marks), (log, [true, true]), "{go}");
     }
 }
+
+/// An extension may name an app that `Program::apps` does not hold (the default is empty): the list of the table's
+/// extensions then leaves that app unplaced instead of indexing out of bounds, and the object id orders them.
+#[test]
+fn a_program_without_app_facts_orders_the_extensions_by_object_id() {
+    let mut lowered = al_testkit::compile_apps(vec![AppSource {
+        id: "a-ext-table".into(),
+        name: "Ext Table".into(),
+        dependencies: vec![],
+        files: vec![("t.al".into(), TABLE_APP.into()), ("d.al".into(), DEPENDENT.into())],
+    }]);
+    Arc::make_mut(&mut lowered.program).apps.clear();
+    let mut b = al_testkit::Built::new(lowered);
+    assert_eq!(al_testkit::text(b.run_in("Ext Go", "Go")), "Z;B;Z;B;");
+}

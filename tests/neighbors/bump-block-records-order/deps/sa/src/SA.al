@@ -503,3 +503,93 @@ tableextension 51756 "NB BBR SA Rev1" extends "NB BBR ThreeRev"
         }
     }
 }
+
+tableextension 51584 "NB BBR SA Mixa" extends "NB BBR RevMix"
+{
+    fields
+    {
+        modify(Name)
+        {
+            trigger OnBeforeValidate()
+            var
+                Log: Codeunit "NB BBR Log";
+            begin
+                Log.Add('Sa.B');
+            end;
+
+            trigger OnAfterValidate()
+            var
+                Log: Codeunit "NB BBR Log";
+            begin
+                Log.Add('Sa.A');
+            end;
+        }
+    }
+
+    trigger OnModify()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('Sa.M');
+    end;
+}
+
+tableextension 51582 "NB BBR SA Mixb" extends "NB BBR RevMix"
+{
+    fields
+    {
+        modify(Name)
+        {
+            trigger OnBeforeValidate()
+            var
+                Log: Codeunit "NB BBR Log";
+            begin
+                Log.Add('Sb.B');
+            end;
+
+            trigger OnAfterValidate()
+            var
+                Log: Codeunit "NB BBR Log";
+            begin
+                Log.Add('Sb.A');
+            end;
+        }
+    }
+
+    trigger OnModify()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('Sb.M');
+    end;
+}
+
+tableextension 51580 "NB BBR SA Mixc" extends "NB BBR RevMix"
+{
+    fields
+    {
+        modify(Name)
+        {
+            trigger OnBeforeValidate()
+            var
+                Log: Codeunit "NB BBR Log";
+            begin
+                Log.Add('Sc.B');
+            end;
+
+            trigger OnAfterValidate()
+            var
+                Log: Codeunit "NB BBR Log";
+            begin
+                Log.Add('Sc.A');
+            end;
+        }
+    }
+
+    trigger OnModify()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('Sc.M');
+    end;
+}

@@ -140,18 +140,16 @@ impl Session {
             l.sort_by_key(|&(o, _)| (order.iter().position(|&a| a == objects[o].app as usize), objects[o].id));
             l
         };
-        if apps.len() == 1 {
-            return Ok((by(&before, &apps), by(&after, &apps)));
-        }
-        // Across apps: the table's list. Main ran the visit order from every app (the Y20 pin of the module header): the
+        // The table's list, for one app as for several. Across apps: the table's list. Main ran the visit order from every app (the Y20 pin of the module header): the
         // list is flagged where it runs the bodies with code in another order (an app without an extension of the table
         // moves no app: corpus PR 2284 `ExtensionTriggers_FiveApps_DependenciesFirst`).
         let table = t.object as usize;
         let (listed_before, listed_after) = (self.ext_listed(table, &before), self.ext_listed(table, &after));
         let every_app: Vec<usize> = (0..program.apps.len()).collect();
         let visit = walk_in(&program.apps, self.engine.events.apps.view_all(), &every_app);
-        if self.order_of_code(&listed_before) != self.order_of_code(&by(&before, &visit))
-            || self.order_of_code(&listed_after) != self.order_of_code(&by(&after, &visit))
+        if apps.len() > 1
+            && (self.order_of_code(&listed_before) != self.order_of_code(&by(&before, &visit))
+                || self.order_of_code(&listed_after) != self.order_of_code(&by(&after, &visit)))
         {
             assume(Assumption::CrossAppTableExtTriggerOrder);
         }
@@ -324,7 +322,8 @@ pub(crate) struct ExtLists {
 /// One view of the app graph, no mark.
 fn walk_in(apps_of_program: &[al_ir::AppInfo], view: crate::app_graph::View<'_>, roots: &[usize]) -> Vec<usize> {
     let keys = app_id_keys(apps_of_program);
-    let mut roots = roots.to_vec();
+    // An app `Program::apps` does not hold is no start: it stays unplaced.
+    let mut roots: Vec<usize> = roots.iter().copied().filter(|&a| a < keys.len()).collect();
     roots.sort_by(|&a, &b| keys[a].cmp(&keys[b]));
     dependency_walk(apps_of_program.len(), view, &roots)
 }

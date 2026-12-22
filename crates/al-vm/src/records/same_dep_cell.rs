@@ -2,10 +2,10 @@
 //! of a dependency app with one table extension in that same app, alone or with one more in another dependency app and one in
 //! the app under test (tables "XA XSD SameA", "SameAM", "SameAB", "SameABM" of XApp A; their extensions in XApp A, XApp B and
 //! the test app, XRecSameDepObjects.al). [`Session::same_dep_cell`] is the one predicate, by facts of the table's declarations
-//! only; two rules read it (the xRec of an `Insert(true)`, `Delete(true)` or `DeleteAll(true)` holds the record at the call
-//! in every placement, cells `Same*_Insert_True`, `Same*_Delete_True`, `Same*_DeleteAll_True`, and reads no placement). The
-//! order of the extensions' triggers is not one of them: it is the general rule of `ext_validate_order.rs` `Session::ext_lists`
-//! (assumption `cross-app-table-ext-trigger-order`).
+//! only. Two rules read it. The order of the extensions' triggers is not one of them: it is the general rule of
+//! `ext_validate_order.rs` `Session::ext_lists` (assumption `cross-app-table-ext-trigger-order`).
+//! - the xRec of an `Insert(true)`, `Delete(true)` or `DeleteAll(true)` holds the record at the call in every placement (cells
+//!   `Same*_Insert_True`, `Same*_Delete_True`, `Same*_DeleteAll_True`) and reads no placement;
 //! - the record of each row of a `ModifyAll` or `DeleteAll` ([`Session::same_dep_bulk_row`], called from a test of an app that
 //!   depends on the table's app, as the cells' tests do): with a subscriber of the
 //!   statement's events, the primary key as the current key of a `ModifyAll` row (cells `Sub*_ModifyAll_*` `rk=Entry No.`)

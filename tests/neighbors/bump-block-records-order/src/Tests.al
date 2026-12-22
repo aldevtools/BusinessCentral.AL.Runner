@@ -426,7 +426,7 @@ codeunit 51820 "NB BBR Tests"
         Check('F1.B;F2.B;F3.B;F4.B;F1.A;F2.A;F3.A;F4.A;');
     end;
 
-    // Three extensions in SA whose names run against their ids: unmeasured (the cells have ids and names in one order), refused as on main.
+    // Three extensions in one app, names against object ids: the object id (probe K0, corpus PR 2284 TxNameTests.al).
     [Test]
     procedure ThreeInOneApp_NamesAgainstIds_Validate()
     var
@@ -439,7 +439,7 @@ codeunit 51820 "NB BBR Tests"
         Check('R3.B;R2.B;R1.B;R3.A;R2.A;R1.A;');
     end;
 
-    // Three extensions in the table's own app next to one in SB: unmeasured (the cells' table is in no extension's app), refused as on main.
+    // Three extensions in the table's own app next to one in SB: the table's app first, by object id (probe K7).
     [Test]
     procedure ThreeInTableApp_OneInOther_Validate()
     var
@@ -450,6 +450,38 @@ codeunit 51820 "NB BBR Tests"
         Log.Reset();
         Line.Validate(Name, 'x');
         Check('O1.B;O2.B;O3.B;SB.B;O1.A;O2.A;O3.A;SB.A;');
+    end;
+
+    // Four extensions in the table's own app, names against object ids, no other app (probe K9).
+    [Test]
+    procedure FourInTableApp_NamesAgainstIds()
+    var
+        Line: Record "NB BBR FourOwn";
+    begin
+        Line."Line No." := 1;
+        Line.Insert(false);
+        Log.Reset();
+        Line.Validate(Name, 'x');
+        Check('Td.B;Tc.B;Tb.B;Ta.B;Td.A;Tc.A;Tb.A;Ta.A;');
+        Log.Reset();
+        Line.Modify(true);
+        Check('Td.M;Tc.M;Tb.M;Ta.M;');
+    end;
+
+    // Three in SA with names against object ids and one in SB, OnModify through the table-level list (probe K4).
+    [Test]
+    procedure NamesAgainstIds_OtherApp()
+    var
+        Line: Record "NB BBR RevMix";
+    begin
+        Line."Line No." := 1;
+        Line.Insert(false);
+        Log.Reset();
+        Line.Validate(Name, 'x');
+        Check('Sc.B;Sb.B;Sa.B;Z.B;Sc.A;Sb.A;Sa.A;Z.A;');
+        Log.Reset();
+        Line.Modify(true);
+        Check('Sc.M;Sb.M;Sa.M;Z.M;');
     end;
 
     local procedure Check(Expected: Text)

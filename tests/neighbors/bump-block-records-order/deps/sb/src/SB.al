@@ -236,3 +236,33 @@ tableextension 51760 "NB BBR SB ThreeOwn" extends "NB BBR ThreeOwn"
         }
     }
 }
+
+tableextension 51479 "NB BBR SB MixZ" extends "NB BBR RevMix"
+{
+    fields
+    {
+        modify(Name)
+        {
+            trigger OnBeforeValidate()
+            var
+                Log: Codeunit "NB BBR Log";
+            begin
+                Log.Add('Z.B');
+            end;
+
+            trigger OnAfterValidate()
+            var
+                Log: Codeunit "NB BBR Log";
+            begin
+                Log.Add('Z.A');
+            end;
+        }
+    }
+
+    trigger OnModify()
+    var
+        Log: Codeunit "NB BBR Log";
+    begin
+        Log.Add('Z.M');
+    end;
+}
