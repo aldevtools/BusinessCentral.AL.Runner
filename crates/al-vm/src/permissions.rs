@@ -1633,7 +1633,10 @@ impl Session {
                 let rows = al_data::Store::count(&*self.store_for(rec)?, &cx, &t, &[])
                     .map_err(|e| Signal::unsupported(format!("store error {e}")))?;
                 let triggers = match method {
-                    R::ModifyAll => args.len() > 2 && matches!(args.last(), Some(Value::Boolean(true))),
+                    R::ModifyAll => matches!(
+                        crate::records::modify_all::run_trigger_arg(args),
+                        Some(Value::Boolean(true))
+                    ),
                     _ => matches!(args.last(), Some(Value::Boolean(true))),
                 };
                 if rows == 0 {

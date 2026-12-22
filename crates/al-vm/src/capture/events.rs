@@ -426,7 +426,9 @@ impl Session {
             operation: method,
             run_trigger: match method {
                 RecordOp::Rename | RecordOp::Truncate => None,
-                RecordOp::ModifyAll => run(2),
+                RecordOp::ModifyAll => Some(
+                    crate::records::modify_all::run_trigger_arg(args).is_some_and(|v| ops::truthy(v).unwrap_or(false)),
+                ),
                 _ => run(0),
             },
             table,
@@ -455,20 +457,25 @@ impl Session {
         true
     }
 
-    /// The field and value of a ModifyAll, as the field takes the value.
+    /// The fields and values of a ModifyAll, as the fields take the values.
     fn cap_set_field(&mut self, method: RecordOp, table: u32, args: &[Value]) -> Option<Vec<FieldChange>> {
-        let (RecordOp::ModifyAll, Some(Value::Integer(pos)), Some(value)) = (method, args.first(), args.get(1)) else {
+        if method != RecordOp::ModifyAll {
             return None;
-        };
+        }
         let t = self.engine.tables.get(table as usize)?.clone()?;
-        let f = t.fields.get(*pos as usize)?;
-        let value = ops::convert(value.clone(), &f.ty).ok()?;
-        Some(vec![FieldChange {
-            id: crate::refs::al_field_no(f.id),
-            name: f.name.clone(),
-            before: None,
-            after: Some(self.field_shown(&f.ty, &value)),
-        }])
+        args.chunks_exact(2)
+            .map(|pair| {
+                let Value::Integer(pos) = pair[0] else { return None };
+                let f = t.fields.get(pos as usize)?;
+                let value = ops::convert(pair[1].clone(), &f.ty).ok()?;
+                Some(FieldChange {
+                    id: crate::refs::al_field_no(f.id),
+                    name: f.name.clone(),
+                    before: None,
+                    after: Some(self.field_shown(&f.ty, &value)),
+                })
+            })
+            .collect()
     }
 
     /// The event of the innermost write was made.

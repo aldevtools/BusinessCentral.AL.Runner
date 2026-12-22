@@ -317,7 +317,9 @@ impl Session {
         Ok(match method {
             RecordOp::Delete => Some(StoredStep::Delete(key)),
             RecordOp::DeleteAll => Some(StoredStep::DeleteAll),
-            RecordOp::ModifyAll if matches!(args.first(), Some(Value::Integer(p)) if *p as usize == at) => {
+            RecordOp::ModifyAll
+                if args.chunks_exact(2).any(|pair| matches!(pair[0], Value::Integer(p) if p as usize == at)) =>
+            {
                 Some(StoredStep::Rewritten(self.relation_field_no_kept_keys(rec, &t)?))
             }
             _ => None,

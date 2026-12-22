@@ -57,6 +57,9 @@ impl Session {
     /// A RecordRef method that forwards to the record method of the same name (`Find`, `FindFirst`, `Insert`, ...).
     pub(crate) fn recordref_record_op(&mut self, method: &str, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
         let op = RecordOp::from_name(method).expect("a RecordRef method that forwards to the record");
+        if op == RecordOp::ModifyAll {
+            return unsupported("RecordRef.ModifyAll (not measured)");
+        }
         self.find_through_recordref = matches!(
             op,
             RecordOp::Find | RecordOp::FindFirst | RecordOp::FindLast | RecordOp::FindSet

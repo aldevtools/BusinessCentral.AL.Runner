@@ -39,6 +39,9 @@ pub const MIN_BC_MAJOR: u16 = 27;
 /// Runtime major minus BC major (ADR-015 2.0): BC 27 is runtime 16.0.
 const RUNTIME_OFFSET: u16 = 11;
 
+/// The first BC major whose runtime has the major's own number.
+const FIRST_ALIGNED_MAJOR: u16 = 30;
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum VersionError {
     Empty,

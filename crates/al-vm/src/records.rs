@@ -38,6 +38,7 @@ mod flowfield_key;
 mod followed_target;
 mod insert_buffer;
 mod measured_setfilter;
+pub(crate) mod modify_all;
 mod option_caption_filter;
 mod option_filter_error;
 mod placeholder_wildcard_edge;

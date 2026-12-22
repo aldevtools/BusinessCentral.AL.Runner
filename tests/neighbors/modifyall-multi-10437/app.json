@@ -1,0 +1,10 @@
+{
+  "id": "3f6b1c2d-4e5a-4b8c-9d10-104370000001",
+  "name": "Neighbors ModifyAll Pairs",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "30.0.0.0",
+  "runtime": "30.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 50480, "to": 50489 }]
+}
