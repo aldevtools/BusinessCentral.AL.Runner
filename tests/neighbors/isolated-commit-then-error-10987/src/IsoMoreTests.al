@@ -28,6 +28,10 @@ codeunit 77121 "NB IsoMore Subscriber"
                 Import(Kind);
             'Q1':
                 Report.Run(Report::"NB IsoMore Snapshot");
+            'Q5':
+                Report.Run(Report::"NB IsoMore Snapshot Modify");
+            'Q6':
+                Report.Run(Report::"NB IsoMore Snapshot Delete");
             'Q3':
                 Report.Run(Report::"NB IsoMore Req");
             'Q4':
@@ -198,6 +202,53 @@ report 77127 "NB IsoMore Req Update"
     }
 }
 
+report 77129 "NB IsoMore Snapshot Modify"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+    TransactionType = Snapshot;
+
+    dataset
+    {
+        dataitem(Loop; Integer)
+        {
+            DataItemTableView = sorting(Number) where(Number = const(1));
+
+            trigger OnAfterGetRecord()
+            var
+                Row: Record "NB IsoRun Row";
+            begin
+                Row.Get(1);
+                Row.Source := 'report';
+                Row.Modify();
+            end;
+        }
+    }
+}
+
+report 77130 "NB IsoMore Snapshot Delete"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+    TransactionType = Snapshot;
+
+    dataset
+    {
+        dataitem(Loop; Integer)
+        {
+            DataItemTableView = sorting(Number) where(Number = const(1));
+
+            trigger OnAfterGetRecord()
+            var
+                Row: Record "NB IsoRun Row";
+            begin
+                Row.Get(1);
+                Row.Delete();
+            end;
+        }
+    }
+}
+
 codeunit 77128 "NB IsoMore Tests"
 {
     Subtype = Test;
@@ -241,6 +292,20 @@ codeunit 77128 "NB IsoMore Tests"
     procedure SnapshotReportCannotWrite()
     begin
         Check('Q1', 'Write operations in the database (INSERT, DELETE, and MODIFY) are not allowed for the selected transaction type.:');
+    end;
+
+    // Q5
+    [Test]
+    procedure SnapshotReportCannotModify()
+    begin
+        Check('Q5', 'Write operations in the database (INSERT, DELETE, and MODIFY) are not allowed for the selected transaction type.:');
+    end;
+
+    // Q6
+    [Test]
+    procedure SnapshotReportCannotDelete()
+    begin
+        Check('Q6', 'Write operations in the database (INSERT, DELETE, and MODIFY) are not allowed for the selected transaction type.:');
     end;
 
     // Q3

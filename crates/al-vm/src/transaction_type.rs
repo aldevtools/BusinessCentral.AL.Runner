@@ -189,15 +189,24 @@ impl Session {
             // A report that entered the world of its TransactionType = Update writes there (record/TxTypeUpdateReport.al TxU13 to
             // TxU15 of corpus pull request 1488).
             Some((UPDATE, _)) => return Ok(()),
-            // One of TransactionType = Snapshot does not (corpus:"W3 Tx Probe"/TransactionTypeSnapshot_ReportThatWrites, an Insert;
-            // its app subscribes to the global triggers, which are off for the table).
-            // Any other write, and one in a Codeunit.Run the report does, keeps the answer from before: no cell is pinned.
+            // One of TransactionType = Snapshot does not: an Insert (corpus:"W3 Tx Probe"/TransactionTypeSnapshot_ReportThatWrites;
+            // its app subscribes to the global triggers, which are off for the table), and as statements a Modify and a Delete
+            // (corpus PR 2466, IsolatedSubscriberMoreCommits.al Q5 and Q6). Any other write, and one in a Codeunit.Run the report
+            // does, keeps the answer from before: no cell is measured.
             Some((SNAPSHOT, world))
                 if world == self.tx.tx_world
-                    && method == RecordOp::Insert
-                    && self.no_code_before_write(method, t, args)?
-                    && !self.global_enabled(t, GlobalOp::Insert)? =>
+                    && match method {
+                        RecordOp::Insert => true,
+                        RecordOp::Modify | RecordOp::Delete => !self.ret_used,
+                        _ => false,
+                    }
+                    && self.plain_write(method, t, rec, args)?
+                    && !self.global_enabled(t, global_op(method))?
+                    && self.write_changes_a_row(method, t, rec, cx)? =>
             {
+                if method != RecordOp::Insert {
+                    al_builtins::assumptions::assume(Assumption::TransactionTypeReadOnlyWrites);
+                }
                 return Err(type_is_read_only());
             }
             _ => {}
@@ -279,25 +288,47 @@ impl Session {
         args: &[Value],
         cx: &al_data::AccessContext,
     ) -> Result<bool, Signal> {
+        Ok(self.report.report_running.is_empty()
+            && self.tx.tx_world == 0
+            && !self.no_transaction()
+            && !self.ret_used
+            && !self.engine.events.has_global_triggers
+            && self.plain_write(method, t, rec, args)?
+            && self.write_changes_a_row(method, t, rec, cx)?)
+    }
+
+    /// Whether the write is one on a record variable of an application table with no AutoIncrement field, outside a TryFunction, with
+    /// no AL code before it ([`Session::no_code_before_write`]).
+    fn plain_write(
+        &mut self,
+        method: RecordOp,
+        t: &al_data::TableDef,
+        rec: &crate::records::Rec,
+        args: &[Value],
+    ) -> Result<bool, Signal> {
         let obj = &self.engine.program.objects[t.object as usize];
         let auto_increment = obj
             .table
             .as_ref()
             .is_some_and(|s| s.fields.iter().any(|f| f.auto_increment));
-        if !(self.report.report_running.is_empty()
-            && self.tx.tx_world == 0
-            && self.tx.try_depth == 0
-            && !self.no_transaction()
+        Ok(self.tx.try_depth == 0
             && !rec.borrow().crm
             && !self.through_recordref
-            && !self.ret_used
             && obj.id.is_none_or(|id| id < 2_000_000_000)
             && !auto_increment
-            && !self.engine.events.has_global_triggers
             && self.no_code_before_write(method, t, args)?)
-        {
-            return Ok(false);
-        }
+    }
+
+    /// Whether the write would change the table: an Insert of a key that is not stored, a Modify that changes a field of a fully
+    /// loaded row that is stored, a Delete of a stored row, a DeleteAll (also of no row) and a ModifyAll of at least one row, with no
+    /// FlowField filter.
+    fn write_changes_a_row(
+        &mut self,
+        method: RecordOp,
+        t: &al_data::TableDef,
+        rec: &crate::records::Rec,
+        cx: &al_data::AccessContext,
+    ) -> Result<bool, Signal> {
         let mut stored = || -> Result<Option<Vec<Value>>, Signal> {
             let pk: Vec<Value> = {
                 let r = rec.borrow();
@@ -406,4 +437,13 @@ fn type_is_read_only() -> Signal {
         "Write operations in the database (INSERT, DELETE, and MODIFY) are not allowed for the selected transaction type.",
         "DB:TransActionIsReadOnly",
     )
+}
+
+/// The database trigger of a row write.
+fn global_op(method: RecordOp) -> GlobalOp {
+    match method {
+        RecordOp::Modify => GlobalOp::Modify,
+        RecordOp::Delete => GlobalOp::Delete,
+        _ => GlobalOp::Insert,
+    }
 }
