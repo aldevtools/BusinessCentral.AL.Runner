@@ -1689,7 +1689,7 @@ impl Session {
         // A write in a TryFunction whose result is used raises TryFunctionWrite before the permission check; a Truncate
         // there has its own error (corpus PR 2487).
         match method {
-            R::Truncate => self.refuse_used_try_write(method)?,
+            R::Truncate => self.gate_truncate_try_function()?,
             _ => self.gate_used_try_write(&method.name().to_ascii_uppercase())?,
         }
         let heads = self.engine.program.objects.heads();
@@ -1898,6 +1898,10 @@ impl Session {
             .map_err(|e| Signal::unsupported(format!("store error {e}")))?;
         // A CalcSums is denied whether a row matches or not (corpus PR 2487).
         if method == R::CalcSums {
+            // The matrix has the indirect level from permission sets and attributes, never from a license: main's refusal.
+            if indirect && !self.license_leaves_read(access.id) {
+                return refuse("CalcSums of a table the license grants only indirectly (no cell has such a license)");
+            }
             // Main raised this with a matching row, by code without the grant.
             if n == 0 || self.object_grant_of(access, by) == Ok(true) {
                 assume(Assumption::InherentPermissionsLowerCaseLetters);

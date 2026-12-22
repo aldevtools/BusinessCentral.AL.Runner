@@ -26,6 +26,15 @@ table 78952 "NR Empty" { fields { field(1; Id; Integer) { } } keys { key(PK; Id)
 
 table 78953 "NR Other" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { Clustered = true; } } }
 
+table 78961 "NR Trig"
+{
+    fields { field(1; Id; Integer) { } field(2; Value; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+    trigger OnDelete()
+    begin
+    end;
+}
+
 permissionset 78954 "All Objects"
 {
     Assignable = true;
@@ -93,6 +102,7 @@ codeunit 78959 "NR Steps"
     var
         Row: Record "NR Row";
         Prop: Record "NR Prop R";
+        Trig: Record "NR Trig";
     begin
         if Company <> '' then begin
             Row.ChangeCompany(Company);
@@ -105,6 +115,9 @@ codeunit 78959 "NR Steps"
         Prop.DeleteAll();
         Prop.Id := 1;
         Prop.Insert();
+        Trig.DeleteAll();
+        Trig.Id := 1;
+        Trig.Insert();
     end;
 
     procedure Lower()

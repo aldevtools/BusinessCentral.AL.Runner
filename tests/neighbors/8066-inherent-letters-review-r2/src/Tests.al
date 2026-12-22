@@ -444,4 +444,109 @@ codeunit 78960 "NR Tests"
         Row.Truncate();
         Error('NR ok');
     end;
+
+    [Test]
+    procedure Truncate_Denied_InTry()
+    var
+        Steps: Codeunit "NR Steps";
+        Company: Text;
+    begin
+        Company := '';
+        Steps.Seed(Company);
+        Steps.Lower();
+        asserterror Op20(Company);
+        Error(Steps.Done(Company));
+    end;
+
+    local procedure Op20(Company: Text)
+    var
+        Row: Record "NR Row";
+    begin
+        if not Try20() then
+            Error('trapped %1', GetLastErrorText());
+        Error('NR ok');
+    end;
+
+    [TryFunction]
+    local procedure Try20()
+    var
+        Row: Record "NR Row";
+    begin
+        Row.Truncate();
+    end;
+
+    [Test]
+    procedure Insert_Denied_InTry()
+    var
+        Steps: Codeunit "NR Steps";
+        Company: Text;
+    begin
+        Company := '';
+        Steps.Seed(Company);
+        Steps.Lower();
+        asserterror Op21(Company);
+        Error(Steps.Done(Company));
+    end;
+
+    local procedure Op21(Company: Text)
+    var
+        Row: Record "NR Row";
+    begin
+        if not Try21() then
+            Error('trapped %1', GetLastErrorText());
+        Error('NR ok');
+    end;
+
+    [TryFunction]
+    local procedure Try21()
+    var
+        Row: Record "NR Row";
+    begin
+        Row.Id := 5;
+        Row.Insert();
+    end;
+
+    [Test]
+    procedure DeleteAll_NoMatch_Trigger()
+    var
+        Steps: Codeunit "NR Steps";
+        Company: Text;
+    begin
+        Company := '';
+        Steps.Seed(Company);
+        Steps.Lower();
+        asserterror Op22(Company);
+        Error(Steps.Done(Company));
+    end;
+
+    local procedure Op22(Company: Text)
+    var
+        Row: Record "NR Trig";
+    begin
+        Row.SetRange(Id, 99);
+        Row.DeleteAll(true);
+        Error('NR ok');
+    end;
+
+    [Test]
+    procedure DeleteAll_NoMatch_Trigger_NotRun()
+    var
+        Steps: Codeunit "NR Steps";
+        Company: Text;
+    begin
+        Company := '';
+        Steps.Seed(Company);
+        Steps.Lower();
+        asserterror Op23(Company);
+        Error(Steps.Done(Company));
+    end;
+
+    local procedure Op23(Company: Text)
+    var
+        Row: Record "NR Trig";
+    begin
+        Row.SetRange(Id, 99);
+        Row.DeleteAll(false);
+        Error('NR ok');
+    end;
 }

@@ -202,9 +202,7 @@ impl Session {
             }
             return Err(Signal::Error(Box::new(e)));
         }
-        if self.tx.try_depth > 0 {
-            return error("Truncate is not supported in try functions.");
-        }
+        self.gate_truncate_try_function()?;
         // A subscriber that was not compiled is a subscriber to BC all the same.
         let undeclared_delete_subscriber = ["onbeforedeleteevent", "onafterdeleteevent"]
             .iter()
@@ -243,6 +241,20 @@ impl Session {
         // A temporary record was refused above; an install Truncate leaves an unseeded table unseeded, as DeleteAll does.
         self.forget_install_emptied(&cx, t, false);
         Ok(Value::Boolean(true))
+    }
+
+    /// `Truncate` inside a try function raises its own error (corpus:"Test Record Truncate Try"), also before a permission
+    /// denial (corpus PR 2487).
+    pub(crate) fn gate_truncate_try_function(&self) -> Result<(), Signal> {
+        if self.tx.try_depth == 0 {
+            return Ok(());
+        }
+        Err(Signal::Error(Box::new(AlError {
+            message: "Truncate is not supported in try functions.".into(),
+            code: String::new(),
+            call_stack: String::new(),
+            ..Default::default()
+        })))
     }
 
     /// Whether a non-manual subscriber listens to the table's OnBeforeDelete or OnAfterDelete event.
