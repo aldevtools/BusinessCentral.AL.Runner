@@ -681,6 +681,7 @@ impl Session {
                         Self::blobs_after_insert(rec, &t, empty_blob, &never_loaded);
                         rec.borrow_mut().inserted = true;
                         self.note_inserted_row(&t, rec);
+                        crate::partial::note_inserted(&t, &mut rec.borrow_mut());
                         if let (Some(a), false) = (auto, taken) {
                             self.note_explicit_key(&t, a, &row, &cx.company);
                         }

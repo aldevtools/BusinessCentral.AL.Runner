@@ -367,6 +367,7 @@ enum CallPath {
 pub(crate) struct LiveCall {
     /// One `Insert` or `Delete` statement (no row of a `DeleteAll`): `xrec_operation.rs` reads it.
     statement: bool,
+    kind: CallKind,
     table: usize,
     /// Rec's fields at the call (for an insert, with the SystemId `insert_xrec` gives xRec).
     fields: Vec<Value>,
@@ -389,6 +390,10 @@ pub(crate) struct LiveCall {
     /// table's own trigger): which xRec a later trigger sees is not measured. The fields and the load state of the call's
     /// xRec are handed on (`write_call_xrec.rs` `XrecBuffer`).
     changed: Cell<bool>,
+    /// A row of a `DeleteAll` that runs through the live cursor (`RowOf::Cursor`).
+    cursor_row: bool,
+    /// A trigger of this cursor row left its xRec with no filter, which cleared the cursor's ([`LiveCall::row_view_cleared`]).
+    view_cleared: Cell<bool>,
     /// Some code of the table or of its extensions names xRec (`table_code_names_xrec`): only then can a served xRec be read.
     xrec_named: bool,
     /// The table and its extensions are placed as in a cell main served (`Session::placement_pinned`); read only while
@@ -414,8 +419,34 @@ impl LiveCall {
     /// A new xRec of the call for `rec`: the fields and xRec's filters at the call, Rec's other state.
     fn xrec(&self, rec: &Rec) -> Rec {
         let x = Session::xrec_handle(rec, self.fields.clone());
-        x.borrow_mut().filters = self.xfilters.clone().into();
+        if !self.view_cleared.get() {
+            x.borrow_mut().filters = self.xfilters.clone().into();
+        }
         x
+    }
+
+    /// In a row of a `DeleteAll(true)` that runs through the live cursor `rec`, the xRec shares the caller's view: a
+    /// trigger that returns with xRec `x` holding no filter (`Clear(xRec)`), its view else as `before`, leaves the
+    /// cursor without its filters, so the statement goes on to the rows after the filtered ones; the row's later
+    /// triggers get an xRec with no filter (al-runner PR 11106 review round 2, cells `C_S5_*_5` and `C_S6_*_5`, corpus
+    /// PR 2478: with `SetRange(K, 'K1')` the rows K2 and K3 run after K1; `Init`, a `Get` and `TransferFields`, which
+    /// keep the filters, end at K1, `C_S5_EBD_3`, `_4`, `_8`).
+    fn row_view_cleared(&self, rec: &Rec, x: &RecordState, before: &XrecView) -> bool {
+        let no_filter = (self.statement, self.cursor_row) == (false, true)
+            && x.filters.is_empty()
+            && XrecView::of(x).same_beside_filters(before);
+        if !no_filter || self.xfilters.is_empty() {
+            return false;
+        }
+        if self.view_cleared.get() {
+            return rec.borrow().filters.is_empty();
+        }
+        if !crate::records::same_filters(&rec.borrow().filters, &self.xfilters) {
+            return false;
+        }
+        rec.borrow_mut().filters = Default::default();
+        self.view_cleared.set(true);
+        true
     }
 }
 
@@ -751,6 +782,7 @@ impl Session {
         };
         let live = Rc::new(LiveCall {
             statement: delete_all.is_none(),
+            kind,
             table,
             fields: rec.borrow().fields.to_vec(),
             view: XrecView::of(&rec.borrow()),
@@ -760,6 +792,8 @@ impl Session {
             after_whole_write: rec.borrow().fields_from_other,
             touched,
             changed: Cell::new(false),
+            cursor_row: matches!(delete_all, Some(RowOf::Cursor(_))),
+            view_cleared: Cell::new(false),
             xrec_named,
             placement_pinned,
         });
@@ -1243,7 +1277,8 @@ impl Session {
             ran?;
             if measured {
                 call.write.call().trigger_returned(&x);
-                if !view_held(live, &x.borrow(), &live.xview) {
+                let x = x.borrow();
+                if !(live.row_view_cleared(rec, &x, &live.xview) || view_held(live, &x, &live.xview)) {
                     live.changed.set(true);
                 }
             }
@@ -1279,6 +1314,7 @@ impl Session {
                 true
             }
             RecordOp::Clear => true,
+            RecordOp::Modify => !self.xrec_modify_before_version_compare(rec)?,
             m => metadata || !writes_view(Some(m)),
         };
         if !measured {
@@ -1291,6 +1327,38 @@ impl Session {
             served_xrec_read();
         }
         self.record_op_unflagged(method, rec, args)
+    }
+
+    /// A `Modify` through the call's xRec `x` (or a copy of it) that BC answers with DB:RecordChanged, at once or at the
+    /// statement's own write, in a single statement while the row under the xRec's key is stored:
+    /// - in a `Delete(true)`: the Modify writes the row, and the delete then raises it after the extension's OnDelete
+    ///   (al-runner PR 11106 review round 2, cells `C_S1_*_13`, `_14`, `C_S2_*_13`, `_14` at `E.BD`, `T.D`, `E.D`, corpus
+    ///   PR 2478);
+    /// - in an `Insert(true)` whose xRec holds another row version than the inserted row: the Modify raises it
+    ///   (`C_S3_EAI_13`, `_14`; with the row's own version it writes, `C_S4_EAI_13`).
+    ///
+    /// The compare of the fetched row version at these writes is not built (al-runner issue 11109), so they keep main's
+    /// refusal. Where no row is stored the Modify raises DB:RecordNotFound as it does (`C_S1_EAD_13`, `C_S3_EBI_13`), and
+    /// in a row of a `DeleteAll(true)` it writes and the row is deleted (`C_S5_*_13`, `C_S6_*_13`).
+    fn xrec_modify_before_version_compare(&mut self, x: &Rec) -> Result<bool, Signal> {
+        let table = x.borrow().table as usize;
+        let call = (self.insert_delete_calls.borrow().iter().rev())
+            .find(|c| c.table == table)
+            .map(|c| (c.statement, c.kind));
+        let Some((true, kind)) = call else {
+            return Ok(false);
+        };
+        let t = self.table(x)?;
+        let cx = self.cx_for(x, &t)?;
+        let pk = Self::sql_key(x, &t, &x.borrow().fields);
+        let stored = al_data::Store::get(&*self.store_for(x)?, &cx, &t, &pk)
+            .map_err(|e| Signal::unsupported(format!("{e}")))?;
+        let Some(stored) = stored else {
+            return Ok(false);
+        };
+        let version = (t.fields.iter()).position(|f| f.id == crate::hostvalues::SYSTEM_ROW_VERSION);
+        let same_version = version.is_some_and(|i| x.borrow().fields[i].identical(&stored[i]));
+        Ok(matches!(kind, CallKind::Delete) || !same_version)
     }
 
     /// The routine running now is a trigger `OnBeforeInsert` or `OnBeforeDelete` (of a table extension, at the caller).
@@ -1387,7 +1455,8 @@ impl Session {
             let taken = call.is_some() && by.write().is_some_and(|w| w.trigger_returned(x));
             if let (Some(c), Some((fields, view))) = (call, before) {
                 let xs = x.borrow();
-                if !((taken || fields_identical(&xs.fields, &fields)) && view_held(&c.live, &xs, &view)) {
+                let view_as_bc = c.live.row_view_cleared(rec, &xs, &view) || view_held(&c.live, &xs, &view);
+                if !((taken || fields_identical(&xs.fields, &fields)) && view_as_bc) {
                     c.live.changed.set(true);
                 }
             }
