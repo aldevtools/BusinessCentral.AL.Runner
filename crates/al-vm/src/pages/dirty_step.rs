@@ -445,17 +445,7 @@ impl Session {
                     };
                     let engine = self.engine();
                     let name = page_of(&engine, st).controls[idx].name.clone();
-                    let hint = if self.is_list(st) {
-                        ""
-                    } else {
-                        " (Select Refresh to discard errors)"
-                    };
-                    Err(error_code(
-                        format!(
-                            "Validation error for Field: {name},  Message = 'This field cannot be validated since the key fields are not valid.{hint}'"
-                        ),
-                        "TestValidation",
-                    ))
+                    Err(key_fields_not_valid(&name, !self.is_list(st)))
                 }
                 // `second action` empty, no error.
                 PageMethod::Invoke if own => Ok(Value::Null),
@@ -511,4 +501,22 @@ impl Session {
         }
         Ok(())
     }
+}
+
+/// The TestValidation error a SetValue of control `name` raises on a page whose save failed: "This field cannot be validated
+/// since the key fields are not valid.", with the Refresh hint when `hint` (Y45SaveBeforeAction.al:1808
+/// Card_ModifyError_Action_PageState, :1907 List_ModifyError_Action_PageState; after a save a part call swallowed,
+/// `part_save_swallowed.rs`). Each caller decides `hint` from the page types its cells measure.
+pub(super) fn key_fields_not_valid(name: &str, hint: bool) -> Signal {
+    let hint = if hint {
+        " (Select Refresh to discard errors)"
+    } else {
+        ""
+    };
+    error_code(
+        format!(
+            "Validation error for Field: {name},  Message = 'This field cannot be validated since the key fields are not valid.{hint}'"
+        ),
+        "TestValidation",
+    )
 }
