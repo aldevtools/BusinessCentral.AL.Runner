@@ -190,13 +190,12 @@ impl Session {
         }
     }
 
-    /// The running NumberSequence.Next or Range on sequence `key` took its numbers, `taken` of them
-    /// ([`Session::begin_runner_log`]), from a sequence with a negative increment when `descending`: no cell of corpus PRs
-    /// 2260 and 2286 draws from one (I10 varies a positive increment), so that draw is a step no cell has (pull request
-    /// 10827, review round 2).
-    pub(crate) fn runner_log_drew(&mut self, key: &Key, taken: i64, descending: bool) {
+    /// The running NumberSequence.Next or Range took its numbers ([`Session::begin_runner_log`]), from a sequence with a
+    /// negative increment when `descending`: no cell of corpus PRs 2260 and 2286 draws from one (I10 varies a positive
+    /// increment), so that draw is a step no cell has (pull request 10827, review round 2).
+    pub(crate) fn runner_log_drew(&mut self, descending: bool) {
         if let Some(log) = &mut self.unmeasured.runner_log {
-            log.drew(loose(&key.0, &key.1), taken);
+            log.drew();
             if descending {
                 log.other_step(NotKept::Descending);
             }

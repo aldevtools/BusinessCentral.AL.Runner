@@ -39,19 +39,13 @@ pub(crate) const NEXT_TEST_MARKS: [Assumption; 3] = [
     Assumption::VersionInheritsNearestMeasured,
 ];
 
-/// The assumptions of [`statements_kept`], which serve every later test of the codeunit. Every test between the draws and a
-/// read in their cells passed and only read, or read and took a Next (in those with a run too: SqCodeunitRunFunction.al:12 of
-/// corpus PR 2341, "B and C each read, then take a Next"; in those with a trapped error: SqTrappedErrorFunction.al:9-10 of
-/// corpus PR 2342, "test B reads and takes a Next, and test C only reads"). A test there that did not pass, or whose stretch
-/// [`Stretch::only_draws_and_rows`] rejects, ends them ([`Log::note_ended`], `Session::restore_storage_checkpoint`). One that
-/// passed and only trapped an error or ran a codeunit that ended well ([`Beyond`]) does not: no cell has it, and the later read
-/// keeps main's answer, a flagged pass, until its cells are measured.
-/// `runner-function-trapped-error` serves later tests too but is not in this list, as on main: main serves the later read through it after a failed test or a
-/// TestPage between, a flagged pass, and no cell reads those middle tests yet (review of PR 10949, round 3, HIGH 2).
-pub(crate) const RULE_MARKS: [Assumption; 2] = [
-    Assumption::RunnerFunctionRangeCommit,
-    Assumption::RunnerFunctionCodeunitRun,
-];
+/// The assumption of [`statements_kept`] that a test between the draws and a read can end: one that did a step no cell has, or
+/// failed after more than reads ([`Log::note_ended`], `Session::restore_storage_checkpoint`). A test there that only reads, or
+/// reads and takes a Next, keeps the draws in every cell; so does one that also traps an error or runs a codeunit (corpus PR
+/// 2379, SqBesideShapesFunction.al, "LT SQBS M7 C" to "M12 F") and one that reads and then fails ("M1 C", "M1 F", "M4 F").
+/// `runner-function-codeunit-run` and `runner-function-trapped-error` serve later tests too and no test ends them, as on main:
+/// after a page or another step no cell has, main serves the later read through them, a flagged pass.
+pub(crate) const RULE_MARKS: [Assumption; 1] = [Assumption::RunnerFunctionRangeCommit];
 
 /// How the test that just ended ended, for [`left`]; `None` where it is passed: the runner is not one the probe ran.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -82,15 +76,13 @@ pub(crate) enum Committed {
 
 /// One call on a key: the method, and how many AL `Commit()` statements (`commits_before`), commits of any kind
 /// (`all_commits_before`) and ends of a transaction world (`world_commits_before`, [`Stretch`]) the same stretch (OnRun,
-/// or the test) made before it. `taken`: the numbers a Next or a Range took ([`Log::drew`]); 0 for any other call and
-/// for a draw that took none.
+/// or the test) made before it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Call {
     pub method: &'static str,
     pub commits_before: u32,
     pub all_commits_before: u32,
     pub world_commits_before: u32,
-    pub taken: i64,
 }
 
 /// What a test did beyond draws, AL Commit() statements and rows, as far as the cells of [`statements_kept`] have it. Each
@@ -140,8 +132,6 @@ pub(crate) enum NotKept {
     /// A guarded Codeunit.Run failed, and its error was trapped, while the body of an asserterror ran.
     GuardedRunFailedInAssertError,
     TrapInTryFunction,
-    /// A trapped error beside other draws on the sequence than one Range of 3 and then one Next ([`draws_range_and_next`]).
-    TrapBesideOtherDraws,
     TrapInArguments,
     RunFailedAtCommit,
     FailedDraw,
@@ -205,7 +195,6 @@ impl std::fmt::Display for NotKept {
             NotKept::TrapInsideAssertError => "an error trapped inside another asserterror",
             NotKept::GuardedRunFailedInAssertError => "a guarded Codeunit.Run that failed inside an asserterror",
             NotKept::TrapInTryFunction => "an error trapped inside a TryFunction whose result is used",
-            NotKept::TrapBesideOtherDraws => "a trapped error beside draws other than one Range of 3 and then one Next",
             NotKept::TrapInArguments => "an error in the arguments of a TryFunction call",
             NotKept::RunFailedAtCommit => "a guarded Codeunit.Run that failed at its commit",
             NotKept::FailedDraw => "a Next or Range that took no number",
@@ -385,23 +374,15 @@ impl Log {
             commits_before: stretch.commits,
             all_commits_before: stretch.all_commits,
             world_commits_before: stretch.world_commits,
-            taken: 0,
         };
         stretch.open_draws += u32::from(matches!(method, "Next" | "Range"));
         stretch.calls.entry((kind, key)).or_default().push(call);
     }
 
-    /// The last Next or Range, on sequence `key`, took its numbers: `taken` of them.
-    pub(crate) fn drew(&mut self, key: Key, taken: i64) {
+    /// The last Next or Range took its numbers.
+    pub(crate) fn drew(&mut self) {
         let stretch = self.running();
         stretch.open_draws = stretch.open_draws.saturating_sub(1);
-        if let Some(call) = stretch
-            .calls
-            .get_mut(&(Kind::Sequence, key))
-            .and_then(|calls| calls.last_mut())
-        {
-            call.taken = taken;
-        }
     }
 
     /// The test took `step`.
@@ -461,7 +442,10 @@ impl Log {
     }
 
     /// A test of the codeunit ended (`end`), with its calls `test`: the tests after it are not the codeunit's first. Answers
-    /// the first shape of it that no cell has ([`Stretch::only_draws_and_rows`]), or that it did not pass.
+    /// what of it ends the draws that [`RULE_MARKS`] serves: the first shape that no cell has
+    /// ([`Stretch::only_draws_and_rows`]), or that it failed after more than reads. One that only read and then failed ends
+    /// nothing (corpus PR 2379, "LT SQBS M1 C", "M1 F" and "M4 F"), but the draws of a later test are not served beside it
+    /// ([`Log::other_before`]).
     pub(crate) fn note_ended(&mut self, test: Option<Stretch>, end: Option<TestEnd>) -> Option<NotKept> {
         let why = match (end, &test) {
             // No probe ran this runner (al-testrun passes no end): nothing failed, the runner is the reason.
@@ -473,6 +457,7 @@ impl Log {
         if let (true, Some(why)) = (self.other_before.is_none(), &why) {
             self.other_before = Some(NotKept::EarlierTest(self.ending_test.clone(), Box::new(why.clone())));
         }
+        let read_and_failed = end == Some(TestEnd::FailedTrusted) && test.as_ref().is_some_and(Stretch::only_read);
         self.beyond_before = self
             .beyond_before
             .max(test.as_ref().map_or(Beyond::Nothing, |t| t.beyond));
@@ -480,7 +465,7 @@ impl Log {
             self.first = test;
         }
         self.tests_ended += 1;
-        why
+        why.filter(|_| !read_and_failed)
     }
 
     /// The first test that ended and did something else than draw, read, write rows and Commit(), or did not pass.
@@ -633,10 +618,8 @@ pub(crate) fn left(f: &Facts, on_run: &Stretch, test: &Stretch) -> Left {
 /// - Each test before it passed, ran under AutoCommit and did nothing else either ([`Stretch::only_draws_and_rows`]): ten tests with a Commit() and a
 ///   Next each (Q27), ten with a Range each (Q26), three that mix Next, Range, rows and Commit() (H1 to H3), one that wrote a row
 ///   without and with a Commit() (H5, H4), one that only read (E1, E2), empty ones (Q5 to Q7, Z7).
-/// - Each test between the draws and a read passed: in the cells the tests after the draws read and take a Next. One that did
-///   not pass, or that [`Stretch::only_draws_and_rows`] rejects, ends what the rule serves ([`RULE_MARKS`]), but not the
-///   trapped-error mark, as on main. One that passed
-///   and only trapped an error or ran a codeunit that ended well, drawing nothing, has no cell and keeps main's answer.
+/// - A test between the draws and a read may read and take a Next, trap an error, run a codeunit, or read and then fail: see
+///   [`RULE_MARKS`], which also names what ends the rule there.
 /// - A TryFunction that fails with an error that is no failed draw (SqFailedTryFunction.al of corpus PR 2286, TE, TG, TW, TI,
 ///   TM, TP, TD): it rolls nothing back, and a draw it took before its error is kept (TD1, TD2).
 /// - A Codeunit.Run that ended without an error, guarded or not, by id or through a variable, with a record (J, P, U1 to U5, U8)
@@ -647,7 +630,9 @@ pub(crate) fn left(f: &Facts, on_run: &Stretch, test: &Stretch) -> Left {
 /// - An error trapped directly in the test, by asserterror or by a guarded Codeunit.Run that failed: before the draws, after
 ///   them or between them (A1 to A3), after the draws in the code that failed, a procedure or a run (A4, B5, B7), in a test
 ///   before (C8), in three tests in a row (C9); all but B6, C9 and D also with a Commit() before the error. It undoes the rows since
-///   the last Commit(), and no draw. The errors are an Error, a TestField (D1) and a Get (D2); every other kind takes the same path
+///   the last Commit(), and no draw. No count and no order of the draws beside it matters: two Ranges, a Next first, two Nexts, a
+///   Range of 2 (corpus PR 2379, "LT SQBS L1 C" to "L4 F"), a Range alone (corpus PR 2437, "LT SQBR T1 C" to "T8 F"), a Commit()
+///   before each of two Nexts, also with a guarded run that fails (corpus PR 2437, "LT SQSF X1 C" to "X2 F"). The errors are an Error, a TestField (D1) and a Get (D2); every other kind takes the same path
 ///   and is served without a cell, but a failed draw.
 ///
 /// Refused by name ([`Log::other_step`]): isolated events, reports, XMLports and pages, another TransactionModel of the
@@ -668,23 +653,7 @@ fn statements_kept(f: &Facts, on_run: &Stretch, test: &Stretch) -> Result<(), No
     }
     check(!test.writes(f.kind, f.key).is_empty(), NotKept::Unseen)?;
     test.only_draws_and_rows()?;
-    f.other_before.map_or(Ok(()), |why| Err(why.clone()))?;
-    let trapped = test.beyond.max(f.beyond_before) >= Beyond::TrappedError;
-    check(!trapped || draws_range_and_next(f, test), NotKept::TrapBesideOtherDraws)
-}
-
-/// Every cell of corpus PR 2342 with a trapped error draws on the sequence exactly one Range(3) and then one Next, in the
-/// test that draws or in the run it makes; the trap sits before both, between them or after both
-/// (SqTrappedErrorFunction.al:11-30 at head a2cca13e: A1 to A4, B5 to B7, C8, C9, D1, D2; the drawing run of B6 and C9,
-/// :35). No cell has another count, two Ranges, two Nexts or a Next before the Range: those shapes have no cell (review of
-/// PR 10949, LOW 1). A Next alone beside a trap is read as on main, by [`next_kept`] in [`left`], before this rule.
-/// The trap cells use the overloads without CompanySpecific and with CompanySpecific = false (SqTrappedErrorFunction.al:8 of
-/// corpus PR 2342). CompanySpecific = true is the sequence of the overload without it, one key (`sequence_key`): Next(Name)
-/// draws a sequence inserted with true (codeunits/run-onrun/SeqOverloads.al:66-83), and B C and B T read alike without a trap
-/// (corpus PR 2286, SqRangeSpreadFunction.al:15-19). So the overload is not checked here.
-fn draws_range_and_next(f: &Facts, test: &Stretch) -> bool {
-    let draws: Vec<(&str, i64)> = test.writes(f.kind, f.key).iter().map(|c| (c.method, c.taken)).collect();
-    draws == [("Range", 3_i64), ("Next", 1_i64)]
+    f.other_before.map_or(Ok(()), |why| Err(why.clone()))
 }
 
 /// Why [`left`] does not keep the draws for every later test: the first shape that no cell of [`statements_kept`] has. For
@@ -875,8 +844,7 @@ mod tests {
         (company.into(), "s".into())
     }
 
-    /// A stretch whose calls on `key` are `calls` (method, AL Commit() statements before it), with `commits` in all. A Range
-    /// takes 3 numbers, as in every cell of corpus PR 2342, and a Next one.
+    /// A stretch whose calls on `key` are `calls` (method, AL Commit() statements before it), with `commits` in all.
     pub(super) fn stretch(kind: Kind, k: &Key, calls: &[(&'static str, u32)], commits: u32) -> Stretch {
         let mut s = Stretch::default();
         let list = calls
@@ -886,11 +854,6 @@ mod tests {
                 commits_before,
                 all_commits_before: commits_before,
                 world_commits_before: 0,
-                taken: match method {
-                    "Range" => 3,
-                    "Next" => 1,
-                    _ => 0,
-                },
             })
             .collect();
         s.calls.insert((kind, k.clone()), list);
@@ -1366,20 +1329,15 @@ mod tests {
             ..quiet(&own)
         };
         assert_eq!(left(&after_run, &found(&own), &range(0)), KEPT_RUN);
-        // A1, also after a test with a run; C8: the trapped error is in a test before. Every such cell of corpus PR 2342 draws
-        // with Range(3) and Next; a trap beside a Range alone has none (`draws_range_and_next`).
-        let range_next = || stretch(seq, &own, &[("Range", 0), ("Next", 0)], 0);
-        let mut trap = range_next();
-        trap.beyond = Beyond::TrappedError;
+        // A1, also after a test with a run; C8: the trapped error is in a test before.
+        let trap = flip(&|s| s.beyond = Beyond::TrappedError);
         assert_eq!(left(&quiet(&own), &found(&own), &trap), KEPT_TRAP);
         assert_eq!(left(&after_run, &found(&own), &trap), KEPT_TRAP);
         let after_trap = Facts {
             beyond_before: Beyond::TrappedError,
             ..quiet(&own)
         };
-        assert_eq!(left(&after_trap, &found(&own), &range_next()), KEPT_TRAP);
-        unmeasured(&quiet(&own), &found(&own), &flip(&|s| s.beyond = Beyond::TrappedError));
-        unmeasured(&after_trap, &found(&own), &range(0));
+        assert_eq!(left(&after_trap, &found(&own), &range(0)), KEPT_TRAP);
         let restart = stretch(seq, &own, &[("Range", 0), ("Restart", 0)], 0);
         unmeasured(&quiet(&own), &found(&own), &restart);
         let mut on_run = found(&own);
@@ -1408,7 +1366,7 @@ mod tests {
         let passed = TestEnd::Passed;
         let range = |log: &mut Log| {
             call(log, Kind::Sequence, "Range");
-            log.drew(key("c"), 3);
+            log.drew();
         };
         let commit = |log: &mut Log| log.commit(Committed::Statement);
         // Empty (Q5) or only rows (H5: the log does not see them), a read (E1), a Commit() (H4), a draw (Q26), both (Q27).
@@ -1428,6 +1386,24 @@ mod tests {
         assert!(after(TestEnd::FailedTrusted, &range));
     }
 
+    /// Which failed test ends the draws served before it ([`Log::note_ended`]): M1 of corpus PR 2379 reads and then fails.
+    #[test]
+    fn a_failed_test_that_only_read_ends_nothing() {
+        let ends = |end, body: &dyn Fn(&mut Log)| {
+            let mut log = Log::default();
+            log.begin_tests();
+            body(&mut log);
+            let test = log.end_test();
+            log.note_ended(Some(test), Some(end)).is_some()
+        };
+        let read = |log: &mut Log| log.call(Kind::Sequence, "Current", key("c"));
+        assert!(!ends(TestEnd::FailedTrusted, &read));
+        assert!(ends(TestEnd::Other, &read));
+        assert!(ends(TestEnd::FailedTrusted, &|log| log.other_step(NotKept::PageOperation)));
+        assert!(ends(TestEnd::FailedTrusted, &|log| log.commit(Committed::Statement)));
+        assert!(ends(TestEnd::FailedTrusted, &|log| log.went_beyond(Beyond::TrappedError)));
+    }
+
     /// What a test with a run or a trapped error tells the tests after it: `None`, they are refused.
     #[test]
     fn a_test_before_may_have_runs_and_trapped_errors() {
@@ -1441,7 +1417,7 @@ mod tests {
         };
         let range = |log: &mut Log| {
             log.call(Kind::Sequence, "Range", key("c"));
-            log.drew(key("c"), 3);
+            log.drew();
         };
         // J1: a guarded run. P1: the draws inside a run. C9: that, then a trapped error. The order does not matter.
         let run = |log: &mut Log| {
@@ -1534,7 +1510,6 @@ mod tests {
                 commits_before: statements,
                 all_commits_before: before,
                 world_commits_before: worlds,
-                taken: 1,
             };
             s.calls.insert((seq, k.clone()), vec![call; n]);
             (s.commits, s.all_commits, s.world_commits) = (statements + after, before + after, worlds);

@@ -464,7 +464,7 @@ impl Session {
                     args[2] = Value::BigInteger(s.increment);
                 }
                 self.note_numbers_taken(&key);
-                self.runner_log_drew(&key, count, descending);
+                self.runner_log_drew(descending);
                 Ok(Value::BigInteger(first))
             }
             "Restart" => {
