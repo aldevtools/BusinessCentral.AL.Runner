@@ -712,7 +712,6 @@ impl Session {
         }
     }
 
-    /// Whether closing part page `st` runs AL code: its or a page extension's OnQueryClosePage or OnClosePage, or a subscriber
     /// `close_with` refuses to close the parts of `st`: a part page with parts of its own, or shown and hidden parts that
     /// both run close code.
     pub(in crate::pages) fn part_close_refused(&self, st: &St) -> bool {
@@ -730,6 +729,7 @@ impl Session {
         observes(true) && observes(false)
     }
 
+    /// Whether closing part page `st` runs AL code: its or a page extension's OnQueryClosePage or OnClosePage, or a subscriber
     /// of their events.
     pub(in crate::pages) fn runs_close_code(&self, st: &St) -> bool {
         ["onqueryclosepage", "onclosepage"]

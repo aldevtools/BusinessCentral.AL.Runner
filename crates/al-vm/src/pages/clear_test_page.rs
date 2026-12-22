@@ -20,6 +20,10 @@ impl Session {
     ///   open." (`ClearPg_view`; "HR Held Host" S2 `var_open`, `var_close`);
     /// - the Page variable cleared, an unsaved change: the `Clear` only saves it, the TestPage stays open and the close events
     ///   run at the end of the test (`ClearPg_val`, `ClearPg_key`).
+    ///
+    /// The same page of type Card after a SetValue on it raised: the `Clear` of either variable runs nothing, the page stays
+    /// as it is (the TestPage readable when the Page variable was cleared), and nothing runs at the end of the test
+    /// (`ClearTP_raise`, `ClearPg_raise` on "R2 CardT" and "R2 CardN").
     pub(crate) fn cleared_test_page(
         &mut self,
         page: &al_builtins::page_handle::PageHandle,
@@ -27,14 +31,21 @@ impl Session {
     ) -> Result<al_builtins::page_handle::PageHandle, Signal> {
         let st = st_of(page);
         let object = st.borrow().object;
-        if st.borrow().open && Rc::strong_count(st) > 1 && self.closes_like_test_close(st) {
-            if page_variable && st.borrow().dirty {
+        if st.borrow().open && Rc::strong_count(st) > 1 && self.held_by_test_client(st) {
+            let raised = st.borrow().set_value_raised;
+            if raised && self.is_card(st) {
                 assume(Assumption::HeldHostClosedAtTestEnd);
-                self.save_record_now(st, PageOp::PageSaveRecord)?;
-            } else {
-                self.close_held_host_in_clear(st)?;
+                return Ok(state::closed_page(object));
             }
-            return Ok(state::closed_page(object));
+            if !raised {
+                if page_variable && st.borrow().dirty {
+                    assume(Assumption::HeldHostClosedAtTestEnd);
+                    self.save_record_now(st, PageOp::PageSaveRecord)?;
+                } else {
+                    self.close_held_host_in_clear(st)?;
+                }
+                return Ok(state::closed_page(object));
+            }
         }
         let busy = {
             let s = st.borrow();

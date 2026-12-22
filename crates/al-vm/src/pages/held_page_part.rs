@@ -61,18 +61,23 @@ impl Session {
 
     /// The one owner of "the test client closes this page as `TestPage.Close()` does" outside a `TestPage.Close()` call: at
     /// the end of the test (`test_end.rs`) and at a `Clear` while another variable holds the page (`clear_test_page.rs`).
-    /// Each fact by equality: a top-level Card, Document or List with a source table that the test opened, not run modally,
-    /// on which no SetValue raised, in a run that is not under Disabled isolation (corpus-pr2432:"R2 H3 Errors",
-    /// "R2 H4 Documents": the three types alike, with both, one or no close trigger, an own part or none, OpenView, OpenEdit
-    /// and OpenNew; "R2 H1 Ops After Close": a temporary source, extension triggers). After a SetValue that raised nothing
-    /// runs (corpus:"LT SC Tests"/Y7345_Write3_EditInvalid_NoQuery; corpus-pr2432:"R2 H2 Clear" `raise`): main's answer stays,
-    /// and also for parts `close_with` refuses to close (`part_close_refused`).
+    /// The page is one the cells hold (`held_by_test_client`) on which no SetValue raised. After a SetValue that raised
+    /// nothing runs (corpus:"LT SC Tests"/Y7345_Write3_EditInvalid_NoQuery; corpus-pr2432:"R2 H2 Clear" `raise`): main's
+    /// answer stays at the end of the test, and a `Clear` runs nothing (`cleared_test_page`).
     pub(super) fn closes_like_test_close(&self, st: &St) -> bool {
+        self.held_by_test_client(st) && !st.borrow().set_value_raised
+    }
+
+    /// The pages the cells of the close at the end of the test and at a `Clear` hold, each fact by equality: a top-level
+    /// Card, Document or List with a source table that the test opened, not run modally, in a run that is not under
+    /// Disabled isolation (corpus-pr2432:"R2 H3 Errors", "R2 H4 Documents": the three types alike, with both, one or no
+    /// close trigger, an own part or none, OpenView, OpenEdit and OpenNew; "R2 H1 Ops After Close": a temporary source,
+    /// extension triggers), and no part `close_with` refuses to close (`part_close_refused`).
+    pub(super) fn held_by_test_client(&self, st: &St) -> bool {
         let s = st.borrow();
         s.host.is_none()
             && s.opened_by_test
             && !s.modal
-            && !s.set_value_raised
             && !self.hub_disabled
             && self.has_source(st)
             && !self.part_close_refused(st)

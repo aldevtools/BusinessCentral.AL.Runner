@@ -709,7 +709,7 @@ pub struct PageState {
     /// is the line left behind by Previous()/First(), whose insert fails again at Close().
     pub refused: bool,
     /// A SetValue on the page, or on a part of it, raised since the page opened: neither the end of the test nor a `Clear`
-    /// closes such a page (`Session::closes_like_test_close`).
+    /// closes such a page (`Session::closes_like_test_close`, `Session::cleared_test_page`).
     pub set_value_raised: bool,
     /// How the last close ended (`close.rs`).
     pub close: CloseOutcome,
