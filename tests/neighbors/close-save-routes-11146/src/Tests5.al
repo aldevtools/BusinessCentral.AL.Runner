@@ -487,6 +487,49 @@ codeunit 50115 "MC Tests 5"
     end;
 
     [Test]
+    procedure OK_None_N_I_DLG_NONE_E()
+    var
+        Row: Record "MC Row";
+        Log: Codeunit "MC Log";
+        P: TestPage "MC None N";
+    begin
+        Seed('DLG');
+        P.OpenEdit();
+        P.New();
+        P."Code".SetValue('BAD');
+        Log.Take();
+        ClearLastError();
+        asserterror
+        begin
+            P.OK().Invoke();
+            Commit();
+            Error('NOERR');
+        end;
+        Log.Note('err=' + Log.Err());
+        Log.Note('trg=' + Log.Take());
+        Log.Note('row=' + Log.Rows('N'));
+        if IsOpen_NoneN(P) then begin
+            Log.Note('open=Y');
+            asserterror
+            begin
+                P.Close();
+                Commit();
+                Error('NOERR');
+            end;
+            Log.Note('err2=' + Log.Err());
+            Log.Note('trg2=' + Log.Take());
+            Log.Note('row2=' + Log.Rows('N'));
+            if IsOpen_NoneN(P) then
+                Log.Note('open2=Y')
+            else
+                Log.Note('open2=N');
+        end else
+            Log.Note('open=N');
+        ClearLastError();
+        Error('OBS ' + Log.AllNotes());
+    end;
+
+    [Test]
     procedure TC_Card_N_I_TF_NONE_E()
     var
         Row: Record "MC Row";
@@ -739,6 +782,49 @@ codeunit 50115 "MC Tests 5"
                 Error('NOERR');
             end;
             Log.Note('fix=' + Log.Err() + ' ' + Log.Take());
+            asserterror
+            begin
+                P.Close();
+                Commit();
+                Error('NOERR');
+            end;
+            Log.Note('err2=' + Log.Err());
+            Log.Note('trg2=' + Log.Take());
+            Log.Note('row2=' + Log.Rows('N'));
+            if IsOpen_ListN(P) then
+                Log.Note('open2=Y')
+            else
+                Log.Note('open2=N');
+        end else
+            Log.Note('open=N');
+        ClearLastError();
+        Error('OBS ' + Log.AllNotes());
+    end;
+
+    [Test]
+    procedure TC_List_N_I_EMPTY_NONE_E()
+    var
+        Row: Record "MC Row";
+        Log: Codeunit "MC Log";
+        P: TestPage "MC List N";
+    begin
+        Seed('EMPTY');
+        P.OpenEdit();
+        P.New();
+        P."Code".SetValue('BAD');
+        Log.Take();
+        ClearLastError();
+        asserterror
+        begin
+            P.Close();
+            Commit();
+            Error('NOERR');
+        end;
+        Log.Note('err=' + Log.Err());
+        Log.Note('trg=' + Log.Take());
+        Log.Note('row=' + Log.Rows('N'));
+        if IsOpen_ListN(P) then begin
+            Log.Note('open=Y');
             asserterror
             begin
                 P.Close();

@@ -3904,7 +3904,8 @@ codeunit 52030 "NLC Round4 Tests"
         P: TestPage "NLC ApiT";
     begin
         P.OpenEdit();
-        P.New();
+        asserterror P.New();
+        Steps.Check('api new', GetLastErrorCode(), 'DB:ClientInsertDenied');
         P.Close();
     end;
 

@@ -1200,6 +1200,50 @@ codeunit 50111 "MC Tests 1"
     end;
 
     [Test]
+    procedure OK_Std_N_C_DLG_NONE_E()
+    var
+        Row: Record "MC Row";
+        Log: Codeunit "MC Log";
+        P: TestPage "MC Std N";
+    begin
+        Seed('DLG');
+        P.OpenEdit();
+        Row.Get('R1');
+        P.GoToRecord(Row);
+        P.Name.SetValue('BAD');
+        Log.Take();
+        ClearLastError();
+        asserterror
+        begin
+            P.OK().Invoke();
+            Commit();
+            Error('NOERR');
+        end;
+        Log.Note('err=' + Log.Err());
+        Log.Note('trg=' + Log.Take());
+        Log.Note('row=' + Log.Rows('N'));
+        if IsOpen_StdN(P) then begin
+            Log.Note('open=Y');
+            asserterror
+            begin
+                P.Close();
+                Commit();
+                Error('NOERR');
+            end;
+            Log.Note('err2=' + Log.Err());
+            Log.Note('trg2=' + Log.Take());
+            Log.Note('row2=' + Log.Rows('N'));
+            if IsOpen_StdN(P) then
+                Log.Note('open2=Y')
+            else
+                Log.Note('open2=N');
+        end else
+            Log.Note('open=N');
+        ClearLastError();
+        Error('OBS ' + Log.AllNotes());
+    end;
+
+    [Test]
     procedure CANCEL_Std_N_C_DLG_NONE_E()
     var
         Row: Record "MC Row";

@@ -93,7 +93,7 @@ NLC Round4 Tests::H4_ConfirmDelayed_TableSubscriberRaises	ASSUMED close-save-err
 NLC Round4 Tests::H4_Confirm_QueryCloseVetoes	ASSUMED close-save-error-page-types (corpus PR 2066 E_ConfirmDlg_CleanEdit_Close; the test asserts main's answer)
 NLC Round4 Tests::H5_ConfirmDelayed_FailinsInTheKey	ASSUMED close-save-error-page-types (corpus PR 2066 F_ConfirmDlgDelayed_TableModifyError_Close; the test asserts main's answer)
 NLC Round4 Tests::H5_ConfirmInsert_BoundedLog	ASSUMED close-save-error-page-types (corpus PR 2066 E_ConfirmDlg_CleanInsert_Close; the test asserts main's answer)
-NLC Round4 Tests::H6_Api_TemporarySource_New	ASSUMED close-save-error-page-types (corpus PR 2066 E_Api_CleanInsert_Close; the test asserts main's answer)
+NLC Round4 Tests::H6_Api_TemporarySource_New	ASSUMED close-save-error-page-types (corpus PR 2066 E_Api_CleanInsert_Close and corpus PR 2507 TC_Api_S_N_OK_NONE_E; BC fails New() on an API page over a temporary source too, main answered it)
 NLC Round4 Tests::H9_Prompt_PromptShowsAnotherField	ASSUMED close-save-error-page-types,ran-after-refused-step (corpus PR 2066 A_Prompt_PageModifyError_LeftOpen; the test asserts main's answer)
 NLC Round4 Tests::H9_Prompt_VariableBoundPrompt	ASSUMED close-save-error-page-types,ran-after-refused-step (corpus PR 2066 A_Prompt_PageModifyError_LeftOpen; the test asserts main's answer)
 NLC Round5 Tests::K10_ConfirmInsert_BlankKey	ASSUMED close-save-error-page-types (corpus PR 2066 E_ConfirmDlg_CleanInsert_Close; the test asserts main's answer)
