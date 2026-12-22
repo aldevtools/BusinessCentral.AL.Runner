@@ -2,6 +2,7 @@
 //! (corpus:"LT PG Jit Load Gone", al-runner issue 6924).
 
 use crate::Session;
+use crate::hostvalues::SYSTEM_CREATED_AT;
 use crate::records::Rec;
 use crate::transactions::al_error_code;
 use al_builtins::assumptions::{Assumption, assume};
@@ -42,25 +43,32 @@ impl Session {
 
     /// A read of field `p` that is not loaded, whose row was deleted and inserted again under the same key: the row has another
     /// SystemId, so BC raises InconsistentRead instead of loading it (P170JitLoadGone.al:1006-1020
-    /// PG_RowDeletedAndInsertedAgainWithSameKey). `None` when the SystemId is the same or either side has none.
+    /// PG_RowDeletedAndInsertedAgainWithSameKey). A row of another company with the same SystemId that was created at another time
+    /// raises it for SystemCreatedAt (corpus PR 2461, L13); in the session company that is not measured. `None` when these are the
+    /// same or a side has none.
     pub(crate) fn jit_inconsistent_read(
         &self,
+        rec: &Rec,
         t: &TableDef,
         fields: &[Value],
         stored: &[Value],
         p: usize,
     ) -> Result<Option<Signal>, Signal> {
-        let Some(sid) = t.fields.iter().position(|f| f.id == SYSTEM_ID) else {
+        let differs = |id: u32| {
+            let at = t.fields.iter().position(|f| f.id == id);
+            at.is_some_and(|at| !fields[at].identical(&stored[at]))
+        };
+        let changed = if differs(SYSTEM_ID) {
+            "$systemId"
+        } else if differs(SYSTEM_CREATED_AT) && self.cx_for(rec, t)?.company != self.cx.company {
+            "SystemCreatedAt"
+        } else {
             return Ok(None);
         };
-        match (fields.get(sid), stored.get(sid)) {
-            (Some(Value::Guid(a)), Some(Value::Guid(b))) if a != b => {}
-            _ => return Ok(None),
-        }
         let key = self.identification(t, fields)?;
         Ok(Some(al_error_code(
             &format!(
-                "The field '$systemId' on table '{}' has changed in the database between initial and JIT load. The fields causing the JIT load are: '{}'.\\\\The error may be transient if multiple users are editing the same record or permanent if the same user edits the record while keeping an old record.\\\\Identification values: '{key}'\\    ",
+                "The field '{changed}' on table '{}' has changed in the database between initial and JIT load. The fields causing the JIT load are: '{}'.\\\\The error may be transient if multiple users are editing the same record or permanent if the same user edits the record while keeping an old record.\\\\Identification values: '{key}'\\    ",
                 self.caption(t),
                 t.fields[p].name
             ),

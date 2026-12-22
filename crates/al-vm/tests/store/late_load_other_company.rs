@@ -330,7 +330,10 @@ fn issue_11100_a_later_load_reads_the_records_company() {
             format!("No||JustInTimeFieldLoad|{}", &GONE[..GONE.len().min(90)]),
         ),
         // The same SystemId, but the row of the new company was created later.
-        ("L13", CHANGED.replace("'$systemId'", "'SystemCreatedAt'")[..CHANGED.len()].into()),
+        (
+            "L13",
+            CHANGED.replace("'$systemId'", "'SystemCreatedAt'")[..CHANGED.len()].into(),
+        ),
         ("G1", format!("JustInTimeFieldLoad|{GONE}")),
         ("G2", "other".into()),
         ("G3", format!("JustInTimeFieldLoad|{GONE}")),

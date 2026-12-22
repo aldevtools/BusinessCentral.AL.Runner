@@ -402,7 +402,7 @@ impl Session {
         let mut stored = stored;
         crate::sqltime::read_back(&mut stored);
         if let Some(p) = read {
-            if let Some(e) = self.jit_inconsistent_read(&t, &fields, &stored, p)? {
+            if let Some(e) = self.jit_inconsistent_read(rec, &t, &fields, &stored, p)? {
                 return Err(e);
             }
         }

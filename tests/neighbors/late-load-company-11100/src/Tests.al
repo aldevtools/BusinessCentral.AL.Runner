@@ -58,7 +58,7 @@ codeunit 53802 "NLL Tests"
     procedure L12() begin Equal(RunL12(), 'No||JustInTimeFieldLoad|JIT loading of field(s): ''Name'' failed for table: ''NLL Row'' identification values: ''Id=''1'''); end;
 
     [Test]
-    procedure L13() begin Equal(RunL13(), 'Yes|other||'); end;
+    procedure L13() begin Equal(RunL13(), 'No||InconsistentRead|The field ''SystemCreatedAt'' on table ''NLL Row'' has changed in the database between initial'); end;
 
     [Test]
     procedure G1() begin Equal(RunG1(), 'JustInTimeFieldLoad|JIT loading of field(s): ''Name'' failed for table: ''NLL Row'' identification values: ''Id=''1'''''); end;
@@ -293,7 +293,7 @@ codeunit 53802 "NLL Tests"
         exit(Format(RR.Field(2).Value));
     end;
     local procedure RunC2(): Text var Row: Record "NLL Row"; begin Setup(); GetPartial(Row, ''); exit(Row.Name); end;
-    local procedure SameRows(OtherName: Text)
+    local procedure SameRows(OtherName: Text; Pause: Integer)
     var
         Row: Record "NLL Row";
         SameId: Guid;
@@ -311,10 +311,11 @@ codeunit 53802 "NLL Tests"
                 Row.Name := OtherName;
             Row.Amount := 10;
             Row.SystemId := SameId;
+            Sleep(Pause);
             Row.Insert(false, true);
         end;
     end;
-    local procedure RunL13(): Text var Row: Record "NLL Row"; begin Setup(); SameRows('other'); GetPartial(Row, ''); Row.ChangeCompany(OtherCo); exit(Tried(Row)); end;
+    local procedure RunL13(): Text var Row: Record "NLL Row"; begin Setup(); SameRows('other', 100); GetPartial(Row, ''); Row.ChangeCompany(OtherCo); exit(Tried(Row)); end;
     local procedure RunShared(): Text
     var
         Row: Record "NLL Shared";
