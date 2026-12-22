@@ -21,11 +21,13 @@ table 69980 "PIN Row"
                 if Mode = 2 then
                     Get(Id);
                 Log.Add(xRec.Note + ' ' + xRec.GetFilters());
+                if Mode = 3 then
+                    Log.Add(Format(xRec.Count()));
             end;
         }
         field(4; Mode; Integer) { }
     }
-    keys { key(PK; Id) { } }
+    keys { key(PK; Id) { } key(ByNote; Note) { } }
     trigger OnDelete()
     begin
         Note := 'TRIG';
@@ -53,7 +55,29 @@ codeunit 69982 C
         R.DeleteAll(true);
         Error(Log.Take());
     end;
+    procedure Marked()
+    var R: Record "PIN Row"; Log: Codeunit "PIN Log";
+    begin
+        R.Id := 1; R.Note := 'ROW1'; R.Insert(false);
+        R.Mark(true);
+        R.MarkedOnly(true);
+        Log.Take();
+        R.DeleteAll(true);
+        Error(Log.Take());
+    end;
+    procedure Sorted()
+    var R: Record "PIN Row"; Log: Codeunit "PIN Log";
+    begin
+        R.Id := 1; R.Note := 'ROW1'; R.Insert(false);
+        R.SetCurrentKey(Note);
+        Log.Take();
+        R.DeleteAll(true);
+        Error(Log.Take());
+    end;
     [Test] procedure Plain() begin Rows(0); end;
+    [Test] procedure CountOfXRec() begin Rows(3); end;
+    [Test] procedure MarkedRows() begin Marked(); end;
+    [Test] procedure SortedRows() begin Sorted(); end;
     [Test] procedure GetBefore() begin Rows(1); end;
     [Test] procedure GetAfter() begin Rows(2); end;
 }
@@ -79,4 +103,19 @@ fn a_get_on_rec_before_the_validate_marks_the_copy() {
 #[test]
 fn a_get_on_rec_after_the_copy_was_given_marks_it() {
     assert_eq!(run("GetAfter"), ("ROW1 Id: 1..2;ROW2 Id: 1..2;".into(), true));
+}
+
+#[test]
+fn a_record_method_on_the_copy_marks_it() {
+    assert!(run("CountOfXRec").1);
+}
+
+#[test]
+fn a_row_of_a_marked_only_record_marks_the_copy() {
+    assert!(run("MarkedRows").1);
+}
+
+#[test]
+fn a_row_under_another_key_marks_the_copy() {
+    assert_eq!(run("SortedRows"), ("ROW1 ;".into(), true));
 }
