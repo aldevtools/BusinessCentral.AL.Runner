@@ -1883,9 +1883,11 @@ impl Session {
                     .or_else(|| self.card_insert_validate_xrec(rec, entry.1, args.get(1).is_some(), field.on_validate))
                     .unwrap_or_else(|| Self::validate_xrec_handle(rec, &before));
                 let outermost = outer.is_none().then_some(before);
-                self.while_validating(entry, args.get(1).is_some(), rec, &xrec, outermost, |s| {
+                let validated = self.while_validating(entry, args.get(1).is_some(), rec, &xrec, outermost, |s| {
                     s.validate_hooks(&t, rec, &xrec, field, snapshot)
-                })?;
+                });
+                self.card_xrec_back(&xrec);
+                validated?;
                 if sum_flowfield {
                     self.finish_flowfield_validate(rec, &t, pos, flowfield_error, args.get(1).cloned(), old_value)?;
                 }

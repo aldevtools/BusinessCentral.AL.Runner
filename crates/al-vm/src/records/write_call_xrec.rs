@@ -849,6 +849,7 @@ fn caller_group_2_measured(r: &RecordState) -> bool {
 pub(crate) fn note_buffer_read(rec: &Rec) {
     if let Some(a) = rec.borrow().buffer_assumption {
         al_builtins::assumptions::assume(a);
+        super::page_insert_xrec::note_lent_read(a);
     }
 }
 
