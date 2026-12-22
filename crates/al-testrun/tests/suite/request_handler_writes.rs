@@ -3,6 +3,7 @@
 
 use al_sema::workspace::AppSource;
 use al_testrun::Outcome;
+use al_testrun::isolation::TestIsolation;
 use al_testrun::runtime::{CorpusRuntime, RunOptions, SuiteRun};
 
 const OBJECTS: &str = r#"
@@ -40,11 +41,21 @@ codeunit 50801 "RH Place"
     procedure Raise() begin OnRaised(); end;
     [IntegrationEvent(false, false)]
     local procedure OnRaised() begin end;
+    procedure RaiseIsolated() begin OnRaisedIsolated(); end;
+    [IntegrationEvent(false, false, true)]
+    local procedure OnRaisedIsolated() begin end;
 }
 codeunit 50802 "RH Subscriber"
 {
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"RH Place", 'OnRaised', '', false, false)]
     local procedure OnRaised()
+    var
+        Place: Codeunit "RH Place";
+    begin
+        Place.Write(2);
+    end;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"RH Place", 'OnRaisedIsolated', '', false, false)]
+    local procedure OnRaisedIsolated()
     var
         Place: Codeunit "RH Place";
     begin
@@ -138,6 +149,23 @@ codeunit 50806 "RH Tests"
             Report.Run(Report::"RH Report");
     end;
 
+    // The TryFunction is the test's, around the run: it is not the handler's.
+    local procedure TryAt(NewPlace: Text)
+    var
+        Place: Codeunit "RH Place";
+    begin
+        Commit();
+        ClearLastError();
+        Place.Set(NewPlace);
+        if TryCall() then
+            Error('the run succeeded');
+        if GetLastErrorCode() <> 'DB:BWTMissing' then
+            Error('%1: %2', GetLastErrorCode(), GetLastErrorText());
+    end;
+
+    [TryFunction]
+    local procedure TryCall() begin Call(false); end;
+
     local procedure CheckTryText()
     begin
         if GetLastErrorText() <> 'Call to the function ''INSERT'' is not allowed inside the call to ''Report 50805 - RH Report'' when it is used as a TryFunction.' then
@@ -148,6 +176,12 @@ codeunit 50806 "RH Tests"
     [Test] [HandlerFunctions('PageOk')] procedure Run_ModifyAll() begin At('modifyall', false, 'DB:BWTMissing:1'); end;
     [Test] [HandlerFunctions('PageOk')] procedure Run_Helper() begin At('helper', false, 'DB:BWTMissing:1'); end;
     [Test] [HandlerFunctions('PageOk')] procedure Run_Subscriber() begin At('subscriber', false, 'DB:BWTMissing:1'); end;
+    [Test] [HandlerFunctions('PageOk')] procedure Run_Isolated() begin At('isolated', false, ':12'); end;
+    [Test] [HandlerFunctions('PageOk')] procedure Page_Isolated() begin At('isolated', true, ':12'); end;
+    [Test] [HandlerFunctions('PageOk')] procedure Run_Session() begin At('session', false, ':12'); end;
+    [Test] [HandlerFunctions('PageOk')] procedure Run_RecordRef() begin At('recordref', false, 'DB:BWTMissing:1'); end;
+    [Test] [HandlerFunctions('PageOk')] procedure Try_Insert() begin TryAt('insert'); end;
+    [Test] [HandlerFunctions('PageOk')] procedure Try_LockTable() begin TryAt('lock'); end;
     [Test] [HandlerFunctions('PageOk')] procedure Run_TableTrigger() begin At('trigger', false, 'DB:BWTMissing:1'); end;
     [Test] [HandlerFunctions('PageOk')] procedure Run_LockTable() begin At('lock', false, 'DB:BWTMissing:1'); end;
     [Test] [HandlerFunctions('PageOk')] procedure Run_Try() begin At('try', false, 'TryFunctionWrite:1'); CheckTryText(); end;
@@ -192,6 +226,8 @@ codeunit 50806 "RH Tests"
     var
         Row: Record "RH Row";
         TempRow: Record "RH Row" temporary;
+        RowRef: RecordRef;
+        SessionNo: Integer;
         Place: Codeunit "RH Place";
     begin
         case Place.Get() of
@@ -206,6 +242,16 @@ codeunit 50806 "RH Tests"
                 Place.Write(2);
             'subscriber':
                 Place.Raise();
+            'isolated':
+                Place.RaiseIsolated();
+            'session':
+                StartSession(SessionNo, Codeunit::"RH Writer");
+            'recordref':
+                begin
+                    RowRef.Open(Database::"RH Row");
+                    RowRef.Field(1).Value := 2;
+                    RowRef.Insert();
+                end;
             'trigger':
                 Row.Validate(Note, 'x');
             'lock':
@@ -252,7 +298,11 @@ fn issue_11124_the_own_code_of_a_request_page_handler_finds_no_transaction() {
         None,
         Default::default(),
         &[SuiteRun::everything()],
-        &RunOptions::default(),
+        &RunOptions {
+            // StartSession runs under this isolation only.
+            isolation: Some(TestIsolation::Disabled),
+            ..RunOptions::default()
+        },
     );
     let assumed = Some("request-page-handler-no-transaction");
     let mut wrong = Vec::new();
@@ -261,6 +311,12 @@ fn issue_11124_the_own_code_of_a_request_page_handler_finds_no_transaction() {
         ("Run_ModifyAll", assumed),
         ("Run_Helper", assumed),
         ("Run_Subscriber", assumed),
+        ("Run_Isolated", None),
+        ("Page_Isolated", assumed),
+        ("Run_Session", None),
+        ("Run_RecordRef", assumed),
+        ("Try_Insert", None),
+        ("Try_LockTable", assumed),
         ("Run_TableTrigger", assumed),
         ("Run_LockTable", assumed),
         ("Run_Try", assumed),
