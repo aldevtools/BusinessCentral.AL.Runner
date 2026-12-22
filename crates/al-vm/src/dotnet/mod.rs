@@ -560,13 +560,12 @@ impl Session {
         // `[RunOnClient]` bookkeeping, not a .NET call: it leaves the null-string flag of the value it passes on.
         match op {
             ir::DotNetOp::ClientNull => return Ok(run_on_client_null()),
-            ir::DotNetOp::ClientAssign => {
+            ir::DotNetOp::ClientAssign | ir::DotNetOp::MockParamAssign => {
                 mock_param::refuse_shared(&recv, &values, &places, self.dotnet.shared_in_event > 0, f)?;
-                return self.run_on_client_assign(recv, &values);
-            }
-            ir::DotNetOp::MockParamAssign => {
-                mock_param::refuse_shared(&recv, &values, &places, self.dotnet.shared_in_event > 0, f)?;
-                return Ok(self.dotnet.mock_param_assign(recv, &values, &places, f));
+                return match op {
+                    ir::DotNetOp::ClientAssign => self.run_on_client_assign(recv, &values),
+                    _ => Ok(self.dotnet.mock_param_assign(recv, &values, &places, f)),
+                };
             }
             ir::DotNetOp::ClientCall(why) => return unsupported(why.clone()),
             _ => {}
