@@ -58,7 +58,7 @@ fn measured_report(engine: &crate::Engine, object: usize) -> bool {
         && !report.processing_only
         && report.use_request_page == Some(false)
         && !report.has_request_page
-        && report.extensions.is_empty()
+        && super::excel_sheets::extensions_of(&engine.program.objects, object).next().is_none()
         && report.on_pre.is_some()
         && report.on_init.is_none()
         && report.on_post.is_none()
@@ -72,7 +72,7 @@ fn measured_report(engine: &crate::Engine, object: usize) -> bool {
         // anything else (a call of a codeunit) has no field, and the report's other routine is its OnPreReport.
         && o.routines.len() == 1 + column_routines
         && report.items.iter().all(|i| i.columns.iter().all(|c| c.field.is_some() && c.unsupported.is_none()))
-        && report.items.iter().all(|i| i.table.is_some_and(|t| is_row_table(engine, t)))
+        && report.items.iter().all(|i| i.table.is_some_and(|t| is_row_table(engine, t)) && !report_features::temporary_table(engine, i))
         && report.on_pre.is_some_and(|r| log_insert_only(engine, &o.routines[r]))
 }
 

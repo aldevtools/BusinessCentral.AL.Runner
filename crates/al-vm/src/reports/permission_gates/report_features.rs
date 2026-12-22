@@ -396,7 +396,7 @@ fn temporary_record(o: &ir::Object, i: &ir::ReportItem) -> bool {
 }
 
 /// The table of the item has `TableType = Temporary`.
-fn temporary_table(engine: &crate::Engine, i: &ir::ReportItem) -> bool {
+pub(super) fn temporary_table(engine: &crate::Engine, i: &ir::ReportItem) -> bool {
     i.table
         .is_some_and(|t| engine.object_facts[t].table_type == Some(ir::TableType::Temporary))
 }

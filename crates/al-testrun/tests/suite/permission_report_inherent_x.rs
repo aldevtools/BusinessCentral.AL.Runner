@@ -787,6 +787,44 @@ report 52117 "RX Long Literal X"
     trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'; Log.Insert(); end;
 }
 
+table 52122 "RX Row Temp"
+{
+    TableType = Temporary;
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Data; Blob) { }
+    }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
+report 52123 "RX Row Temp X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row Temp") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+report 52124 "RX Ext Page X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
+}
+
+reportextension 52125 "RX Ext Page" extends "RX Ext Page X"
+{
+    requestpage { layout { area(Content) { field(ExtF; ExtF) { ApplicationArea = All; } } } }
+    var
+        ExtF: Text;
+}
+
 codeunit 52111 "RX Pick" { procedure Pick(): Integer begin Error('Pick ran'); end; }
 
 report 51623 "RX Init X"
@@ -986,6 +1024,10 @@ codeunit 51620 "RX Cell"
                 Report.Run(Report::"RX Heard X");
             215:
                 Report.Run(Report::"RX Long Literal X");
+            216:
+                Report.Run(Report::"RX Row Temp X");
+            217:
+                Report.Run(Report::"RX Ext Page X");
             213:
                 Report.Run(Report::"RX With Body X");
             210:
@@ -1237,6 +1279,10 @@ codeunit 52118 "RX V215" { Subtype = Test; TestPermissions = Disabled; [Test] pr
 codeunit 52119 "RX V216" { Subtype = Test; TestPermissions = Disabled; [Test] procedure HeardLog_X_Lowered() var Cell: Codeunit "RX Cell"; HeardLog: Record "RX Heard Log"; begin HeardLog.DeleteAll(); Cell.Lowered('RX A', '', 214); end; }
 codeunit 52120 "RX V217" { Subtype = Test; TestPermissions = Disabled; [Test] procedure LongLiteral_X_Granted() var Cell: Codeunit "RX Cell"; HeardLog: Record "RX Heard Log"; begin HeardLog.DeleteAll(); Cell.Lowered('RX C', '', 215); end; }
 codeunit 52121 "RX V218" { Subtype = Test; TestPermissions = Disabled; [Test] procedure LongLiteral_X_Lowered() var Cell: Codeunit "RX Cell"; HeardLog: Record "RX Heard Log"; begin HeardLog.DeleteAll(); Cell.Lowered('RX A', '', 215); end; }
+codeunit 52126 "RX V219" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RowTemp_X_Granted() var Cell: Codeunit "RX Cell"; HeardLog: Record "RX Heard Log"; begin HeardLog.DeleteAll(); Cell.Lowered('RX C', '', 216); end; }
+codeunit 52127 "RX V220" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RowTemp_X_Lowered() var Cell: Codeunit "RX Cell"; HeardLog: Record "RX Heard Log"; begin HeardLog.DeleteAll(); Cell.Lowered('RX A', '', 216); end; }
+codeunit 52128 "RX V221" { Subtype = Test; TestPermissions = Disabled; [Test] procedure ExtPage_X_Granted() var Cell: Codeunit "RX Cell"; HeardLog: Record "RX Heard Log"; begin HeardLog.DeleteAll(); Cell.Lowered('RX C', '', 217); end; }
+codeunit 52129 "RX V222" { Subtype = Test; TestPermissions = Disabled; [Test] procedure ExtPage_X_Lowered() var Cell: Codeunit "RX Cell"; HeardLog: Record "RX Heard Log"; begin HeardLog.DeleteAll(); Cell.Lowered('RX A', '', 217); end; }
 codeunit 51973 "RX V151" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RowOtherTable_X_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 151); end; }
 codeunit 51981 "RX V160" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Permissions_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(160); end; }
 codeunit 51982 "RX V161" { Subtype = Test; TestPermissions = Disabled; [Test] procedure UseTemporary_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(161); end; }
@@ -1710,6 +1756,11 @@ fn a_report_whose_body_differs_from_the_probes_is_not_served() {
     refused("HeardLog_X_Lowered");
     refused_granted("LongLiteral_X_Granted");
     refused("LongLiteral_X_Lowered");
+    // The probe's row table is a normal one, and its report has no reportextension, a request page alone included.
+    refused_granted("RowTemp_X_Granted");
+    refused("RowTemp_X_Lowered");
+    refused_granted("ExtPage_X_Granted");
+    refused("ExtPage_X_Lowered");
 }
 
 #[test]
