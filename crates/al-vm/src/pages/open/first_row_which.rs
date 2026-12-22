@@ -25,8 +25,7 @@ const TEXT_30: RtType = RtType::Text(Some(30));
 enum Held {
     /// Every field as stored.
     Exactly,
-    /// One field (its index) differs, of a kind a cell measured: a count, a Date FlowFilter, SystemId, a Blob not loaded, a
-    /// Copy's SystemRowVersion.
+    /// One field (its index) differs, of a kind a cell measured: a count, a Date FlowFilter, SystemId, a Blob not loaded.
     Field(usize),
 }
 
@@ -204,16 +203,11 @@ impl Session {
     /// - a FlowField of the cells' kind, an Integer `count`, calculated (:1562, :1835) or assigned (:1585, :1858), or a
     ///   FlowFilter of the cells' type, a Date, assigned (:1608, :1881);
     /// - SystemId assigned (:1631, :1904);
-    /// - on a temporary source, the SystemRowVersion that a `Copy(Buffer, false)` brought in from another temporary store
-    ///   whose Buffer held its stored row (2141 :778 List_OpenView_CopyNoShareFirstRow), while the buffer still holds
-    ///   exactly that value, with no method called on it, no read into it and no field of it written since, and the row
-    ///   of Rec's own store is not written since (`RecordState::copied_row_version`, `forget_copied_row_version`,
-    ///   `copied_row_versions`);
     /// - on a database source, a Blob field as a read leaves it, not loaded and not written since (2156 :1654
     ///   BlobList_OpenView_FirstRow; the runner hands each read its own copy, so it never equals the stored one).
     ///
     /// Two fields that differ, any other field that differs (a field of the table, a primary key assigned with no read,
-    /// another FlowField or FlowFilter, another system field, a SystemRowVersion assigned or stale), or a field that
+    /// another FlowField or FlowFilter, another system field, a SystemRowVersion that differs), or a field that
     /// differs on another route, is not measured. Which code made the difference is not a fact: the Which is decided before
     /// the read, from the buffer as it stands then.
     fn rec_holds_its_stored_row(&mut self, rec: &Rec, list_open_view: bool) -> Result<Option<Held>, Signal> {
@@ -227,12 +221,6 @@ impl Session {
         }
         let table = self.table(rec)?;
         let (stored, buffer) = (probe.borrow(), rec.borrow());
-        // The SystemRowVersion a Copy without sharing brought in, still held, over an own row not written since.
-        let version = |fields: &[Value]| crate::stale_rename::row_version(&table, fields);
-        let carried = buffer.temporary
-            && buffer
-                .copied_row_version
-                .is_some_and(|(v, own)| version(&buffer.fields) == Some(v) && version(&stored.fields) == Some(own));
         let differs: Vec<usize> = (0..table.fields.len())
             .filter(|&i| !Self::same_values(&stored.fields[i..=i], &buffer.fields[i..=i]))
             .collect();
@@ -265,11 +253,7 @@ impl Session {
                     let b = b.borrow();
                     !b.loaded && !b.written
                 }
-                _ => {
-                    (!f.stored && flow_measured(i))
-                        || f.id == crate::hostvalues::SYSTEM_ID
-                        || (carried && f.id == crate::hostvalues::SYSTEM_ROW_VERSION)
-                }
+                _ => (!f.stored && flow_measured(i)) || f.id == crate::hostvalues::SYSTEM_ID,
             }
         };
         Ok(match differs.as_slice() {
@@ -277,34 +261,6 @@ impl Session {
             [i] if list_open_view && measured(*i) => Some(Held::Field(*i)),
             _ => None,
         })
-    }
-
-    /// What a `Copy(Source, false)` of record `s` into record `d` (before its fields move) keeps for
-    /// `rec_holds_its_stored_row`: with both temporary, in two stores, and `s` holding its stored row exactly (as the
-    /// FindFirst of :778 leaves it), the SystemRowVersion it brings in and the version of that row in `d`'s own store.
-    pub(crate) fn copied_row_versions(
-        &self,
-        t: &al_data::TableDef,
-        s: &RecordState,
-        d: &RecordState,
-        share: bool,
-    ) -> Option<(i64, i64)> {
-        use al_data::Store;
-        let (Some(from), Some(own)) = (s.temp_id.as_ref().map(|i| i.id()), d.temp_id.as_ref().map(|i| i.id())) else {
-            return None;
-        };
-        if share || from == own {
-            return None;
-        }
-        let pk = t.primary_key(&s.fields);
-        let stored = |id: u64| self.temps.get(&id).and_then(|m| m.get(&self.cx, t, &pk).ok().flatten());
-        let source_row = stored(from)?;
-        if !Self::same_values(&source_row, &s.fields) {
-            return None;
-        }
-        let own_row = stored(own)?;
-        let version = |fields: &[Value]| crate::stale_rename::row_version(t, fields);
-        Some((version(&s.fields)?, version(&own_row)?))
     }
 
     /// The open of `st` is one of the measured routes: a List of its own opened by the test's OpenView or OpenEdit, by
@@ -354,7 +310,7 @@ impl Session {
     /// (`later_part`) each of a kind measured next to the first part (`later_parts_measured`). Host code that runs before the part's first fill
     /// (a host OnAfterGetRecord with code, a field expression) is not served: there :1027 and :1046 measure a Get and a
     /// `CurrPage.Update(false)` of the part from the host's OnAfterGetRecord, and :1167 that Update from a field
-    /// expression, whose reads the runner does not give yet.
+    /// expression, where the runner's first find is not yet the measured one.
     fn host_measured(&self, object: usize, control: usize, first: FirstPart) -> bool {
         use crate::pages::pinned_body::{Names, routine_text};
         const HOST_OPEN: &str = "begin Rec.Init(); Rec.\"No.\" := '«a»'; Rec.Insert(); end";

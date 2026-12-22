@@ -2250,7 +2250,6 @@ impl Session {
         r.assigned = false;
         r.fields_from_other = false;
         r.copied_in = false;
-        r.forget_copied_row_version();
         r.inserted = false;
         r.filters.clear();
         r.filter_group = 0;
