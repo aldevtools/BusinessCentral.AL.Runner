@@ -61,6 +61,39 @@ pub(crate) fn measured_uncreated(r: Result<Value, Signal>) -> Result<Value, Sign
     r.map_err(crate::native::flag_same_text)
 }
 
+/// `InStream.ReadText` and `Read(Text)`: a cleared stream refuses; with one argument, one never created has the measured
+/// flag text ([`measured_uncreated`]).
+pub(crate) fn refuse_cleared_read_text(r: Option<&Value>, a: &[Value]) -> Result<(), Signal> {
+    let cleared = refuse_cleared(r);
+    if a.len() == 1 && never_created(r) {
+        cleared.map_err(crate::native::flag_same_text)
+    } else {
+        cleared
+    }
+}
+
+/// `InStream.Read(Integer)` as a statement on a stream never created ([`measured_uncreated`]).
+pub(crate) fn read_integer_uncreated(r: Option<&Value>, a: &[Value], used: bool) -> Result<(), Signal> {
+    if matches!(a, [Value::Integer(_)]) && !used && never_created(r) {
+        return measured_uncreated(Err(crate::xml::uninitialized("InStream"))).map(|_| ());
+    }
+    Ok(())
+}
+
+/// `OutStream.WriteText` on a stream never created: `WriteText(Text)` is measured used and as a statement
+/// ([`uncreated_result`]), `WriteText()` as a statement. `None`: the call goes on.
+pub(crate) fn write_text_uncreated(r: Option<&Value>, a: &[Value], used: bool) -> Option<Result<Value, Signal>> {
+    let measured = matches!(a, [Value::Text(_) | Value::Code(_)]) || (a.is_empty() && !used);
+    (measured && never_created(r)).then(|| measured_uncreated(uncreated_result(used, "OutStream", Value::Integer(0))))
+}
+
+/// `OutStream.Write` on a stream never created: `Write(Integer)` is measured used and as a statement
+/// ([`uncreated_result`]), `Write(Text)` as a statement. `None`: the call goes on.
+pub(crate) fn write_uncreated(r: Option<&Value>, a: &[Value], used: bool) -> Option<Result<Value, Signal>> {
+    let measured = matches!(a, [Value::Integer(_)]) || (matches!(a, [Value::Text(_)]) && !used);
+    (measured && never_created(r)).then(|| measured_uncreated(uncreated_result(used, "OutStream", Value::Integer(0))))
+}
+
 /// `InStream.ResetPosition()` as a statement on an InStream never created raises NotInitialized naming NavInStream
 /// (corpus:"LT UH Untouched Streams"/Untouched_InStream_ResetPosition `Untouched_InStream_ResetPosition`, step `inreset`
 /// corpus:"LT UH Untouched Streams"/Try). Other forms and a cleared stream go on (and refuse there).

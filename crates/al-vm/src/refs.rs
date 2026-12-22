@@ -1113,6 +1113,18 @@ impl Session {
         Ok(Value::Boolean(false))
     }
 
+    /// [`Self::field_not_found`] for `RecordRef.Field(no)`. Below the system fields and not 0 the flag leaves the text
+    /// (corpus PR 2462, LTExRaiseSitesExcludeFlag.al `RecRefFieldNotFound_AssertError`: 999, -1 and 999 on a temporary
+    /// record).
+    fn field_number_not_found(&self, t: &TableDef, no: i64) -> Signal {
+        let e = self.field_not_found(t, &no.to_string());
+        if no < i64::from(SYSTEM_FIELD_BASE) && no != 0 {
+            al_builtins::native::flag_same_text(e)
+        } else {
+            e
+        }
+    }
+
     /// `The supplied field number '<supplied>' cannot be found in the '<table caption>' table.`, code FieldNotFound
     /// (corpus:"LT RfT Meta"/Field_Invalid_Numbers names the table by its caption; corpus:"LT P107 RecRef Names"/P107_FieldByName by a name given as text).
     pub(crate) fn field_not_found(&self, t: &TableDef, supplied: &str) -> Signal {
@@ -1483,14 +1495,7 @@ impl Session {
                     // A number no field has: -1, a gap, 99999, the largest Integer and 10000 raise FieldNotFound
                     // (corpus:"LT RfT Meta"/Field_Invalid_Numbers). The rest of the system range is not pinned.
                     None if no < i64::from(SYSTEM_FIELD_BASE) || no == i64::from(i32::MAX) => {
-                        let e = self.field_not_found(&t, &no.to_string());
-                        // The flag: corpus PR 2462, LTExRaiseSitesExcludeFlag.al `RecRefFieldNotFound_AssertError`
-                        // (999, -1 and 999 on a temporary record).
-                        Err(if no < i64::from(SYSTEM_FIELD_BASE) && no != 0 {
-                            al_builtins::native::flag_same_text(e)
-                        } else {
-                            e
-                        })
+                        Err(self.field_number_not_found(&t, no))
                     }
                     None => unsupported(format!(
                         "RecordRef.Field({no}) on a field {} does not have (error text not pinned yet)",
