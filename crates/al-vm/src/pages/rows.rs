@@ -1988,6 +1988,11 @@ impl Session {
         if how == PageMethod::First && self.first_on_first_row(st)? {
             return Ok(true);
         }
+        if how == PageMethod::First {
+            if let Some(answer) = self.first_on_no_row(st, None)? {
+                return Ok(answer);
+            }
+        }
         let cursor = st.borrow().cursor;
         let landed = match how {
             PageMethod::First => self.nav_find(st, "-")?,
@@ -2061,6 +2066,10 @@ impl Session {
         if landed {
             st.borrow_mut().cursor = Cursor::Row;
             self.arrive(st)?;
+        } else if how == PageMethod::First {
+            if let Some(answer) = self.first_on_no_row(st, Some(false))? {
+                return Ok(answer);
+            }
         }
         Ok(landed)
     }
