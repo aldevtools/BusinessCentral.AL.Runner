@@ -444,7 +444,7 @@ fn fresh_view(s: &RecordState) -> bool {
 /// SetAscending (corpus:"BVE Event View Tests"/EventView_TwoParams_FindSetNext_Group2_SetAscendingFalse,
 /// corpus:"BVE Event View Tests"/EventView_ThreeParams_FindMinus_Group0_AscendingFalse), marks with MarkedOnly on or off, no
 /// SetLoadFields, SetAutoCalcFields or ReadIsolation ([`plain_state`]), in the session company with no link filter of a page
-/// ([`session_table_view`]). The cells hand a fresh record and one after Find,
+/// ([`session_table_view`]) and no ChangeCompany call, also one that names the session company. The cells hand a fresh record and one after Find,
 /// FindSet and Next, FindFirst, FindLast, FindMinus and Get; a FindSet loop under two filters in group 0 is
 /// corpus:"BTC Four Param Event Tests"/FourParams_LoopLine_VariantGetTable.
 fn event_view_measured(table: Option<&ir::Table>, s: &RecordState) -> bool {
@@ -456,6 +456,8 @@ fn event_view_measured(table: Option<&ir::Table>, s: &RecordState) -> bool {
         && s.load.list.request().is_none()
         && plain_state(s)
         && session_table_view(s)
+        // No cell calls ChangeCompany; naming the session company leaves `company` empty.
+        && !s.change_company_called
 }
 
 /// The view of `copy`, the by-value copy of `s` for a Record parameter of an event subscriber, of which
@@ -915,7 +917,9 @@ impl Session {
                     let same_record = matches!(p.locals[j].ty, RtType::Record(t, false) if !engine.object_facts[t as usize].temporary())
                         && r.by_var.get(i) == Some(&false)
                         && r.locals[i].ty == p.locals[j].ty;
-                    if publisher.routine_variables && event_subscriber && same_record {
+                    // A CRM table is in no event cell: it keeps the older cell's answer (main).
+                    let crm = matches!(p.locals[j].ty, RtType::Record(t, _) if engine.object_facts[t as usize].crm());
+                    if publisher.routine_variables && event_subscriber && same_record && !crm {
                         EventArg::CodeunitEvent
                     } else if publisher.measured && measured_subscriber && same_record {
                         EventArg::Measured
