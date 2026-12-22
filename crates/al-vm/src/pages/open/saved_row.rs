@@ -16,6 +16,7 @@
 //! (`values_of_standing_row`, `apply_saved_without_page` in `values.rs`). The values themselves stay in
 //! `PageClients::saved_values`; state: `PageClients::saved_rows`.
 
+use super::values::Stored;
 use super::*;
 use crate::platform::{blank, pos};
 use std::sync::Arc;
@@ -36,9 +37,6 @@ const F_CREATED_BY: u32 = 9;
 const UNREAD_STAMPS: [u32; 4] = [2_000_000_001, 2_000_000_002, 2_000_000_003, 2_000_000_004];
 /// SystemModifiedAt and SystemModifiedBy, which a save over a standing row writes again.
 const MODIFIED_STAMPS: [u32; 2] = [2_000_000_003, 2_000_000_004];
-
-/// What a SaveValues page stored (`PageClients::saved_values`): (owner, global slot, value).
-type Stored = Vec<(Option<usize>, usize, Value)>;
 
 /// The Object Options row the runtime wrote for a report's saved values.
 #[derive(Clone, Debug)]
@@ -83,14 +81,18 @@ impl SavedRow {
 }
 
 impl Session {
+    /// The innermost request page is that of `Run` or `RunModal`, not of `RunRequestPage`
+    /// (corpus:"Rpt RequestPage SaveValues"/SourceReport_SaveValues_RunRequestPageReturnsTheValueWithoutSavingIt).
+    pub(super) fn of_run_request_page(&self) -> bool {
+        self.report.report_preview_pinned.last() == Some(&crate::state::ReportStart::Run)
+    }
+
     /// The request page of `st` confirmed a save (OK, or the handler's `SaveAs*`): on a SaveValues page of a run, the
     /// Object Options row is written and committed at once, before the report runs (corpus-pr2464:"SRR Saved Row Tests": the
     /// triggers see it, and it stands after the run fails). `by_ok`: the OK action closed the page, not a `SaveAs*`.
     /// `main_wrote`: `main_wrote_row`.
     pub(in crate::pages) fn write_saved_row(&mut self, st: &St, by_ok: bool, main_wrote: bool) -> Result<(), Signal> {
-        // `Run` and `RunModal`, not `RunRequestPage` (corpus:"Rpt RequestPage SaveValues"/SourceReport_SaveValues_RunRequestPageReturnsTheValueWithoutSavingIt).
-        let of_run = self.report.report_preview_pinned.last() == Some(&crate::state::ReportStart::Run);
-        if !of_run || !self.save_values(st) {
+        if !self.of_run_request_page() || !self.save_values(st) {
             return Ok(());
         }
         // Nothing in the program can read the rows: the stored values are all there is.
@@ -104,12 +106,10 @@ impl Session {
             self.pages.saved_rows.remove(&object);
             return Ok(());
         }
-        let cx = self.cx.clone();
-        let key = self.saved_row_key(&t, object as usize);
-        let pk: Vec<Value> = key.iter().map(|(_, v)| v.clone()).collect();
         // A row under the key keeps every other column, its SystemId too (corpus-pr2464:"SRR Saved Row Tests": a row AL wrote
         // keeps Public Visible and Created By).
-        let standing = self.store.get(&cx, &t, &pk)?;
+        let (key, standing) = self.session_saved_row(&t, object)?;
+        let cx = self.cx.clone();
         let insert = standing.is_none();
         if !main_wrote && self.save_awaits_probe(st, by_ok, insert) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SavedRequestValuesRow);
@@ -213,6 +213,20 @@ impl Session {
             && self.report.report_preview_pinned.last() == Some(&crate::state::ReportStart::Run)
     }
 
+    /// The key of this session's row of report `object` (`saved_row_key`) and the row standing under it.
+    #[allow(clippy::type_complexity)]
+    fn session_saved_row(
+        &mut self,
+        t: &al_data::TableDef,
+        object: u32,
+    ) -> Result<([(u32, Value); 5], Option<al_data::Row>), Signal> {
+        let key = self.saved_row_key(t, object as usize);
+        let cx = self.cx.clone();
+        let pk: Vec<Value> = key.iter().map(|(_, v)| v.clone()).collect();
+        let row = self.store.get(&cx, t, &pk)?;
+        Ok((key, row))
+    }
+
     /// The primary key of the row of report `object` for this session: Parameter Name, Object ID, Object Type Report, User Name =
     /// UserId and Company Name = CompanyName (:203-207), as (field id, value).
     fn saved_row_key(&self, t: &al_data::TableDef, object: usize) -> [(u32, Value); 5] {
@@ -248,7 +262,7 @@ impl Session {
         ) else {
             return Ok(saved);
         };
-        let name = &self.engine.program.objects[object as usize].name;
+        let name = self.engine.program.objects[object as usize].name.clone();
         let refuse = |what: &str| {
             unsupported(format!(
                 "the request page of report \"{name}\" after {what} (Object Options rows of saved values, not measured)"
@@ -260,10 +274,7 @@ impl Session {
         if !entry.al_changed && !self.store.tables_changed_since(entry.since).contains(&t.object) {
             return Ok(saved);
         }
-        let key = self.saved_row_key(&t, object as usize);
-        let cx = self.cx.clone();
-        let pk: Vec<Value> = key.iter().map(|(_, v)| v.clone()).collect();
-        let row = self.store.get(&cx, &t, &pk)?;
+        let (_, row) = self.session_saved_row(&t, object)?;
         match row {
             // The row the runtime wrote, with every column as written, also after it was deleted and inserted again: what
             // was stored (:218, :277).
@@ -290,10 +301,7 @@ impl Session {
         ) else {
             return Ok(None);
         };
-        let key = self.saved_row_key(&t, object as usize);
-        let cx = self.cx.clone();
-        let pk: Vec<Value> = key.iter().map(|(_, v)| v.clone()).collect();
-        let row = self.store.get(&cx, &t, &pk)?;
+        let (_, row) = self.session_saved_row(&t, object)?;
         Ok(match row {
             Some(r) if entry.is_written_row(&t, &r) => self.pages.saved_values.get(&object).cloned(),
             _ => None,

@@ -498,9 +498,9 @@ impl Session {
                             let outer = self.report.start_variable_run(id == ids::REPORT_RUNMODAL_1);
                             // `UseRequestPage(false)` and `RunModal` (corpus:"OBV Var Run
                             // Tests"/NoRequestPage_WithRow_RunsWithSavedValuesAndKeepsOneRow); `Run` is not measured.
-                            self.report.unshown_reads_saved = !window && id == ids::REPORT_RUNMODAL_1;
-                            let ran = self.report_run_entered(&inst, &schema, Entry::Run, window, enters, None);
-                            self.report.unshown_reads_saved = false;
+                            let ran = self.reading_saved_values(!window && id == ids::REPORT_RUNMODAL_1, |s| {
+                                s.report_run_entered(&inst, &schema, Entry::Run, window, enters, None)
+                            });
                             self.report.end_run(outer);
                             ran
                         }
@@ -594,10 +594,7 @@ impl Session {
                 let reads_saved =
                     id == ids::REPORT_RUNMODAL_3 && args.len() == 2 && number.is_none() && explicit == Some(false);
                 let run = |s: &mut Self| {
-                    s.report.unshown_reads_saved = reads_saved;
-                    let ran = s.report_run(&inst, &schema, Entry::Run, window, None);
-                    s.report.unshown_reads_saved = false;
-                    ran
+                    s.reading_saved_values(reads_saved, |s| s.report_run(&inst, &schema, Entry::Run, window, None))
                 };
                 let bare = args.len() == 1 && number.is_none();
                 self.run_started_as(id == ids::REPORT_RUNMODAL_3, args.get(2), bare, run)
@@ -623,11 +620,9 @@ impl Session {
                     false => {
                         // A variable's `Execute('')` reads the saved values (corpus:"OBV Var Run
                         // Tests"/VarExecute_WithRow_RunsWithSavedValues); `Report.Execute(Id, '')` does not.
-                        self.report.unshown_reads_saved = parameters.is_none() && args.get(1).is_none();
-                        let ran =
-                            self.report_execute_run(&inst, &schema, parameters, args.get(1), RefCall::VariableExecute);
-                        self.report.unshown_reads_saved = false;
-                        ran
+                        self.reading_saved_values(parameters.is_none() && args.get(1).is_none(), |s| {
+                            s.report_execute_run(&inst, &schema, parameters, args.get(1), RefCall::VariableExecute)
+                        })
                     }
                 };
                 // After an Execute the getter of a variable whose UseRequestPage was never set answers false
@@ -1363,6 +1358,14 @@ impl Session {
         let shows_page = entry == Entry::Run && window;
         let enters = self.report_enter_world(schema, shows_page, ReportCall::Other)?;
         self.report_run_entered(inst, schema, entry, window, enters, record_ref)
+    }
+
+    /// Runs `run` with `reads`: its report body takes the saved values when it shows no request page (`report_body`).
+    fn reading_saved_values<T>(&mut self, reads: bool, run: impl FnOnce(&mut Self) -> T) -> T {
+        self.report.unshown_reads_saved = reads;
+        let ran = run(self);
+        self.report.unshown_reads_saved = false;
+        ran
     }
 
     /// `report_run` once the transaction world is decided (`enters`).

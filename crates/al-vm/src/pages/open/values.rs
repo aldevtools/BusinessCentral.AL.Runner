@@ -1,7 +1,7 @@
 use super::*;
 
-/// What a SaveValues page stored: (owner, global slot, value).
-type Stored = Vec<(Option<usize>, usize, Value)>;
+/// What a SaveValues page stored (`PageClients::saved_values`): (owner, global slot, value).
+pub(super) type Stored = Vec<(Option<usize>, usize, Value)>;
 use al_builtins::value::Instance;
 
 type Inst = Rc<RefCell<Instance>>;
@@ -77,7 +77,7 @@ impl Session {
             close == "OK"
                 && matches!(c.prop(ir::EXT_MIRROR_SAVED_PROPERTY), Some(ir::PropVal::Lit(v)) if v == ir::EXT_MIRROR_SAVED_OK)
         };
-        let of_run = self.report.report_preview_pinned.last() == Some(&crate::state::ReportStart::Run);
+        let of_run = self.of_run_request_page();
         let ok_own_variable = |c: &ir::Control| {
             close == "OK"
                 && of_run
