@@ -235,8 +235,8 @@ impl Session {
         self.profile_enter(object, routine, true);
         self.events.publish_frame = true;
         self.events.blob_publisher = blob_publisher;
-        let var_param_arg = std::mem::take(&mut self.events.raise_arg_var_param);
-        self.events.by_value_publisher = Some((object, routine, var_param_arg, item_row));
+        let raise_args = std::mem::take(&mut self.events.raise_args);
+        self.events.by_value_publisher = Some((object, routine, raise_args, item_row));
         self.events.sender_refused = sender_refused;
         self.events.var_origins = origins;
         self.events.publisher_var_lens = lens;
@@ -799,8 +799,9 @@ impl Session {
         but: Option<usize>,
         active: &dyn Fn(&crate::events::Unraised) -> bool,
     ) -> Option<(&str, &str)> {
-        let test = self.test_object.and_then(|t| self.engine.program.objects.get(t));
-        (self.engine.events).unraised_subscriber(publisher, event, test, self.test_object, but, active)
+        let object = self.test_object();
+        let test = object.and_then(|t| self.engine.program.objects.get(t));
+        (self.engine.events).unraised_subscriber(publisher, event, test, object, but, active)
     }
 
     /// Live bound instances of codeunit `object`, oldest binding first.

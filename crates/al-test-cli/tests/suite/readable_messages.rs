@@ -71,7 +71,7 @@ const KEPT: &[(&str, &str, &str)] = &[
     ),
     (
         "al-testrun/src/login_replay/difference.rs",
-        r#"v => Cell::Value(format!("{v:?}")),"#,
+        r#"v => Cell::Value(format!("{v:?}").into()),"#,
         "a field of a committed row, compared across sessions by the login replay check (ALRUNNER_LOGIN_REPLAY_CHECK), never shown: the report names only where rows differ",
     ),
     (
