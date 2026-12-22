@@ -68,8 +68,10 @@ pub fn keys(program: &Program, t: &Touches) -> Vec<String> {
             out.insert(format!("event {p} {event}"));
         }
     }
+    // A table read without a record operation (a FlowField, a TableRelation check, a query) is a table used.
     for (set, what) in [
         (&t.tables, "table"),
+        (&t.indirect_reads, "table"),
         (&t.writes, "write"),
         (&t.pages, "page"),
         (&t.reports, "report"),

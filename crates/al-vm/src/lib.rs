@@ -74,6 +74,7 @@ pub use exec::{disassemble as exec_disassemble, report as exec_report};
 pub use faultsite::FaultFrame;
 pub(crate) use interp::constant;
 #[doc(hidden)]
+pub use platform::objects::listed_facts;
 pub use platform::{FieldGetByKey, RECORD_LINK, field_get_by_key_pairs};
 pub use profile::frame_name as profile_frame_name;
 pub use profile::{

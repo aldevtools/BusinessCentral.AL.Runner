@@ -355,6 +355,10 @@ fn differential(a: &Apps, edits: &[Edit], rule: Arc<Rule>) -> Found {
                     codeunits: &tc.codeunits,
                     include_failing: false,
                     stubbed: &[],
+                    baseline: al_testrun::affected::Baseline {
+                        keys: input.baseline.unwrap_or_default(),
+                        entered: input.baseline_entered,
+                    },
                 },
             );
             let only = tc.narrow(&selection);

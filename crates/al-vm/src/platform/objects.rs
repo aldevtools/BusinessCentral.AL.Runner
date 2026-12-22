@@ -308,13 +308,7 @@ impl<'a> Catalog<'a> {
     /// The manifest id of the app that owns `o`; empty for the platform's own objects, which no
     /// app owns (AL Runner leaves them without an owner).
     pub(super) fn owner<O: ObjectInfo + ?Sized>(&self, o: &O) -> [u8; 16] {
-        let Some(app) = self.apps.get(o.app() as usize) else {
-            return [0; 16];
-        };
-        if app.id.eq_ignore_ascii_case(al_sema_platform_app_id()) {
-            return [0; 16];
-        }
-        al_builtins::ops::parse_guid(&app.id).unwrap_or([0; 16])
+        owner_of(self.apps, o)
     }
 
     /// The id of the object of `kind` that a property value names: a number, `Page::"X"` or a name.
@@ -474,7 +468,7 @@ pub(super) fn platform_object<O: ObjectInfo + ?Sized>(o: &O) -> bool {
 
 /// The App Package ID and App Runtime Package ID AllObj reports for `o`.
 pub(super) fn package_ids<O: ObjectInfo + ?Sized>(c: &Catalog, o: &O) -> ([u8; 16], [u8; 16]) {
-    (package_of(c, o), runtime_package_id(c, o))
+    (package_of(c.apps, o), runtime_package_id(c.apps, o))
 }
 
 fn namespace(o: &ObjectHead) -> String {
@@ -484,7 +478,7 @@ fn namespace(o: &ObjectHead) -> String {
 // ---- AllObj and AllObjWithCaption -----------------------------------------------------------------
 
 /// The text of "Object Subtype" for an object (AllObjWithCaption).
-fn subtype_text(c: &Catalog, o: &ObjectHead) -> Result<String, String> {
+fn subtype_text(o: &ObjectHead) -> Result<String, String> {
     let kind = o.kind;
     let unknown = |what: &str, v: &str| format!("{kind} '{}': {what} `{v}` is not understood", o.name);
     Ok(match kind {
@@ -514,10 +508,7 @@ fn subtype_text(c: &Catalog, o: &ObjectHead) -> Result<String, String> {
         | al_ir::ObjKind::TableExtension
         | al_ir::ObjKind::EnumExtension
         | al_ir::ObjKind::PermissionSetExtension
-        | al_ir::ObjKind::ReportExtension => {
-            let _ = c;
-            o.extends_id.map(|id| id.to_string()).unwrap_or_default()
-        }
+        | al_ir::ObjKind::ReportExtension => o.extends_id.map(|id| id.to_string()).unwrap_or_default(),
         _ => String::new(),
     })
 }
@@ -561,24 +552,35 @@ fn platform_package() -> [u8; 16] {
     ids::package_id([0x70; 16])
 }
 
+/// The id of the app that declares `o`; blank for the platform app's own.
+fn owner_of<O: ObjectInfo + ?Sized>(apps: &[al_ir::AppInfo], o: &O) -> [u8; 16] {
+    let Some(app) = apps.get(o.app() as usize) else {
+        return [0; 16];
+    };
+    if app.id.eq_ignore_ascii_case(al_sema_platform_app_id()) {
+        return [0; 16];
+    }
+    al_builtins::ops::parse_guid(&app.id).unwrap_or([0; 16])
+}
+
 /// The package id AllObj reports for `o`: the owning app's, or the platform's own for a platform object.
-fn package_of<O: ObjectInfo + ?Sized>(c: &Catalog, o: &O) -> [u8; 16] {
+fn package_of<O: ObjectInfo + ?Sized>(apps: &[al_ir::AppInfo], o: &O) -> [u8; 16] {
     if is_platform(o) {
         platform_package()
     } else {
-        ids::package_id(c.owner(o))
+        ids::package_id(owner_of(apps, o))
     }
 }
 
 /// "App Runtime Package ID": the package id for an object of the app under test, a different one for an object of a
 /// dependency app (Base Application), and none for a platform object (corpus:"W6 AllObj Probe":
 /// AllObj_PackageIds_ThisApp_BaseApp_Platform, BC 27.5 and 29.0).
-fn runtime_package_id<O: ObjectInfo + ?Sized>(c: &Catalog, o: &O) -> [u8; 16] {
+fn runtime_package_id<O: ObjectInfo + ?Sized>(apps: &[al_ir::AppInfo], o: &O) -> [u8; 16] {
     if is_platform(o) {
         return [0; 16];
     }
-    let dependency = c.apps.get(o.app() as usize).is_some_and(|a| a.dependency);
-    ids::runtime_package_id(c.owner(o), dependency)
+    let dependency = apps.get(o.app() as usize).is_some_and(|a| a.dependency);
+    ids::runtime_package_id(owner_of(apps, o), dependency)
 }
 
 /// The codeunits of Microsoft's Test Runner app that BC's test environment has (corpus:"LT BA TP Env"/BaTpEnv_InstalledFrameworkCodeunits).
@@ -607,11 +609,7 @@ pub(super) fn all_obj_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             Some(vec![(1, option(t, 1, ty)), (3, Value::Integer(id as i32))])
         },
         |o, r| {
-            let pkg = package_of(&c, o);
-            r[pos(t, 4)] = Value::Text(o.name.clone().into());
-            r[pos(t, 60)] = Value::Guid(pkg);
-            r[pos(t, 61)] = Value::Guid(runtime_package_id(&c, o));
-            r[pos(t, 62)] = Value::Text(namespace(o).into());
+            fill(t, r, ALL_OBJ, |col| all_obj_value(c.apps, o, col));
             Ok(())
         },
     );
@@ -648,10 +646,7 @@ pub(super) fn all_obj_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             let mut k = Blank::new(t).row();
             k[pos(t, 1)] = option(t, 1, 0);
             k[pos(t, 3)] = Value::Integer(id as i32);
-            k[pos(t, 4)] = Value::Text(o.name.clone().into());
-            k[pos(t, 60)] = Value::Guid(package_of(&c, o));
-            k[pos(t, 61)] = Value::Guid(runtime_package_id(&c, o));
-            k[pos(t, 62)] = Value::Text(namespace(o).into());
+            fill(t, &mut k, ALL_OBJ, |col| all_obj_value(c.apps, o, col));
             out.push(Entry::ok(k));
         }
     }
@@ -680,27 +675,86 @@ pub(super) fn all_obj_with_caption_rows(p: &Providers, t: &TableDef) -> Vec<Entr
     out
 }
 
+const ALL_OBJ: u32 = 2_000_000_038;
+const ALL_OBJ_WITH_CAPTION: u32 = 2_000_000_058;
+/// Object Type and Object ID: the key of both tables.
+const OBJECT_KEY: [u32; 2] = [1, 3];
+
+/// The columns the runtime serves of `table` after the key (`al_builtins::platform::PINNED_COLUMNS`, their one list).
+fn served(table: u32) -> impl Iterator<Item = u32> {
+    al_builtins::platform::PINNED_COLUMNS
+        .iter()
+        .filter(move |(t, _)| *t == table)
+        .flat_map(|(_, columns)| columns.iter().copied())
+        .filter(|c| !OBJECT_KEY.contains(c))
+}
+
+/// Writes each served column of `table` into `r`.
+fn fill(t: &TableDef, r: &mut Row, table: u32, value: impl Fn(u32) -> Option<Value>) {
+    for col in served(table) {
+        if let Some(v) = value(col) {
+            r[pos(t, col)] = v;
+        }
+    }
+}
+
+/// What AllObj holds in column `col` for object `o`.
+fn all_obj_value(apps: &[al_ir::AppInfo], o: &ObjectHead, col: u32) -> Option<Value> {
+    Some(match col {
+        4 => Value::Text(o.name.clone().into()),
+        60 => Value::Guid(package_of(apps, o)),
+        61 => Value::Guid(runtime_package_id(apps, o)),
+        62 => Value::Text(namespace(o).into()),
+        _ => return None,
+    })
+}
+
+/// What AllObjWithCaption holds in column `col` for object `o`.
+fn caption_column(apps: &[al_ir::AppInfo], o: &ObjectHead, col: u32) -> Option<Value> {
+    Some(match col {
+        20 => caption_value(o, 249),
+        // A subtype the runtime has no pinned text for (a CDS table) leaves only that column unknown: the other
+        // columns still answer a filter or a count (corpus:"LT CM Install"/CountOwnObjects).
+        30 => match subtype_text(o) {
+            Ok(s) => Value::Text(s.into()),
+            Err(why) => Value::Unknown(format!("AllObjWithCaption: {why}").into()),
+        },
+        62 => Value::Guid(if carries_app_id(o.kind) {
+            owner_of(apps, o)
+        } else {
+            [0; 16]
+        }),
+        63 => Value::Text(namespace(o).into()),
+        _ => return all_obj_value(apps, o, col),
+    })
+}
+
 /// The columns of the AllObjWithCaption row of object `o` after its key.
 fn caption_row(c: &Catalog, t: &TableDef, o: &ObjectHead, r: &mut Row) -> Result<(), String> {
-    let owner = c.owner(o);
-    r[pos(t, 4)] = Value::Text(o.name.clone().into());
+    fill(t, r, ALL_OBJ_WITH_CAPTION, |col| caption_column(c.apps, o, col));
     // "Name" (5, BC 29 on, Text[100]): the object name, as Metadata Permission's "AL Object Name" looks it up
     // (corpus:"LT Y59 Metadata Perm Names"/Y59_ObjectName_ThroughRecordRef_FieldRef, corpus:"LT Y59 Metadata Perm Names"/Y59_OtherColumns_Values, corpus master 9cf26907).
     if let Some(p) = t.fields.iter().position(|f| f.id == 5) {
         r[p] = Value::Text(o.name.chars().take(100).collect());
     }
-    r[pos(t, 20)] = caption_value(o, 249);
-    // A subtype the runtime has no pinned text for (a CDS table) leaves only that column unknown: the other
-    // columns still answer a filter or a count (corpus:"LT CM Install"/CountOwnObjects).
-    r[pos(t, 30)] = match subtype_text(c, o) {
-        Ok(s) => Value::Text(s.into()),
-        Err(why) => Value::Unknown(format!("AllObjWithCaption: {why}").into()),
-    };
-    r[pos(t, 60)] = Value::Guid(package_of(c, o));
-    r[pos(t, 61)] = Value::Guid(runtime_package_id(c, o));
-    r[pos(t, 62)] = Value::Guid(if carries_app_id(o.kind) { owner } else { [0; 16] });
-    r[pos(t, 63)] = Value::Text(namespace(o).into());
     Ok(())
+}
+
+/// What the rows of object `o` in AllObj and in AllObjWithCaption hold, one text per table, `None` for an object
+/// without rows. Two compiles whose texts are equal serve the same rows for it (`--affected`, ADR-050 decision 4).
+pub fn listed_facts(apps: &[al_ir::AppInfo], o: &ObjectHead) -> Option<(String, String)> {
+    if object_type(o.kind).is_none() || o.id.is_none() || moved(o) {
+        return None;
+    }
+    let text = |table: u32, value: &dyn Fn(u32) -> Option<Value>| {
+        served(table)
+            .map(|col| format!("{col}={:?};", value(col)))
+            .collect::<String>()
+    };
+    Some((
+        text(ALL_OBJ, &|col| all_obj_value(apps, o, col)),
+        text(ALL_OBJ_WITH_CAPTION, &|col| caption_column(apps, o, col)),
+    ))
 }
 
 // ---- Application Object Metadata -------------------------------------------------------------------
@@ -727,7 +781,7 @@ pub(super) fn application_object_metadata_rows(p: &Providers, t: &TableDef) -> V
                 return None;
             }
             Some(vec![
-                (1, Value::Guid(runtime_package_id(&c, o))),
+                (1, Value::Guid(runtime_package_id(c.apps, o))),
                 (3, option(t, 3, ty)),
                 (4, Value::Integer(id as i32)),
             ])
@@ -957,6 +1011,32 @@ mod tests {
     #[test]
     fn the_platform_app_id_is_al_semas() {
         assert_eq!(al_sema_platform_app_id(), al_sema::workspace::PLATFORM_APP_ID);
+    }
+
+    /// `--affected` compares `listed_facts` (ADR-050 decision 4): each column the runtime serves of AllObj and
+    /// AllObjWithCaption has a value there, so a column added to `PINNED_COLUMNS` cannot be forgotten.
+    #[test]
+    fn every_served_column_of_all_obj_has_a_fact() {
+        let apps = [al_ir::AppInfo::default()];
+        for kind in [al_ir::ObjKind::Table, al_ir::ObjKind::Codeunit, al_ir::ObjKind::TableExtension] {
+            let o = ObjectHead {
+                kind,
+                id: Some(50000),
+                name: "X".into(),
+                ..Default::default()
+            };
+            for col in served(ALL_OBJ) {
+                assert!(all_obj_value(&apps, &o, col).is_some(), "AllObj column {col}");
+            }
+            for col in served(ALL_OBJ_WITH_CAPTION) {
+                assert!(caption_column(&apps, &o, col).is_some(), "AllObjWithCaption column {col}");
+            }
+            let (all_obj, with_caption) = listed_facts(&apps, &o).expect("a listed object");
+            assert_eq!(all_obj.matches(';').count(), served(ALL_OBJ).count());
+            assert_eq!(with_caption.matches(';').count(), served(ALL_OBJ_WITH_CAPTION).count());
+            assert!(!all_obj.contains("None"), "{all_obj}");
+        }
+        assert!(served(ALL_OBJ).count() > 0 && served(ALL_OBJ_WITH_CAPTION).count() > 0);
     }
 
     /// Two catalogs of one engine share one set of lookups: a page with guarded controls asks for a guard's object

@@ -27,6 +27,8 @@ fn obj(kind: ObjKind, id: u32, hash: &str) -> ObjectFacts {
         id: Some(id),
         name: format!("O{id}"),
         hash: hash.into(),
+        all_obj: format!("4=O{id};"),
+        all_obj_caption: format!("20=O{id};"),
         uses,
         subscribes: Vec::new(),
         global_triggers: false,
@@ -115,6 +117,7 @@ fn select_with(
         codeunits,
         include_failing,
         stubbed,
+        baseline: Baseline::default(),
     })
 }
 
@@ -326,6 +329,7 @@ fn a_header_difference_is_a_full_run_with_its_reason() {
             codeunits: &all(),
             include_failing: false,
             stubbed: &[],
+            baseline: Baseline::default(),
         });
         assert_eq!(s.full.as_deref(), Some(reason));
         assert_eq!(s.run.len(), 3);
@@ -360,14 +364,90 @@ fn a_cut_or_refused_run_runs_again() {
     assert_eq!(ran(&select(&stored, &now)), vec![60000, 60001]);
 }
 
+/// The stored result with codeunit 60002 also reading platform table `table`.
+fn reader_of(table: u32) -> (Stored, Vec<ObjectFacts>) {
+    let (mut stored, now) = base();
+    stored.codeunits[2].keys.push(format!("table {table}"));
+    (stored, now)
+}
+
+/// Whether the reader of `table` runs after `change`.
+fn reader_runs(table: u32, change: impl FnOnce(&mut Vec<ObjectFacts>)) -> bool {
+    let (stored, mut now) = reader_of(table);
+    assert!(!ran(&select(&stored, &now)).contains(&60002), "nothing changed");
+    change(&mut now);
+    let s = select(&stored, &now);
+    s.full.is_some() || ran(&s).contains(&60002)
+}
+
+const ALL_OBJ: u32 = 2_000_000_038;
+const WITH_CAPTION: u32 = 2_000_000_058;
+
+fn object(objects: &mut [ObjectFacts], id: u32) -> &mut ObjectFacts {
+    objects.iter_mut().find(|o| o.id == Some(id)).expect("object")
+}
+
 #[test]
-fn a_metadata_table_reader_runs_on_any_change() {
-    // Test plan 11.
-    let (mut stored, mut now) = base();
-    stored.codeunits[2].keys.push("table 2000000038".into());
-    assert!(select(&stored, &now).run.is_empty());
-    set_hash(&mut now, 50001, "t1'");
-    assert_eq!(ran(&select(&stored, &now)), vec![60001, 60002]);
+fn a_reader_of_all_obj_runs_only_when_an_objects_row_changes() {
+    // Test plan 11. A changed body leaves the rows of both tables as they were.
+    for table in [ALL_OBJ, WITH_CAPTION] {
+        assert!(!reader_runs(table, |o| set_hash(o, 50000, "c0'")), "{table}");
+        let renamed = |o: &mut Vec<ObjectFacts>| {
+            let f = object(o, 50000);
+            f.hash = "c0'".into();
+            f.all_obj = "4=New;".into();
+            f.all_obj_caption = "20=New;".into();
+        };
+        assert!(reader_runs(table, renamed), "{table}");
+    }
+    let captioned = |o: &mut Vec<ObjectFacts>| {
+        let f = object(o, 50001);
+        f.hash = "t1'".into();
+        f.all_obj_caption = "20=New caption;".into();
+    };
+    assert!(reader_runs(WITH_CAPTION, captioned));
+    assert!(!reader_runs(ALL_OBJ, captioned));
+    // A new test codeunit is a new row.
+    assert!(reader_runs(ALL_OBJ, |o| o.push(test_cu(60009, "new"))));
+}
+
+#[test]
+fn a_reader_of_another_virtual_table_runs_on_any_change() {
+    // Field, Key; a stored table the runtime derives from the objects (All Profile); a table the registry has not.
+    for table in [2_000_000_041, 2_000_000_063, 2_000_000_178, 2_000_999_999] {
+        assert!(reader_runs(table, |o| set_hash(o, 50000, "c0'")), "{table}");
+    }
+}
+
+#[test]
+fn a_stored_platform_table_holds_only_what_code_wrote() {
+    // API Webhook Subscription, which every table's first write reads (`GetDatabaseTableTriggerSetup`).
+    assert!(!reader_runs(2_000_000_095, |o| set_hash(o, 50000, "c0'")));
+}
+
+#[test]
+fn a_change_the_install_baseline_reaches_is_a_full_run() {
+    let (stored, mut now) = base();
+    set_hash(&mut now, 50000, "c0'");
+    let h = header();
+    let select = |keys: &[String], entered: &[String], now: &[ObjectFacts]| {
+        stored.select(&Current {
+            header: &h,
+            objects: now,
+            codeunits: &all(),
+            include_failing: false,
+            stubbed: &[],
+            baseline: Baseline { keys, entered },
+        })
+    };
+    let reason = Some("the install baseline reaches a change");
+    let entered = [key(ObjKind::Codeunit, 50000)];
+    assert_eq!(select(&[], &entered, &now).full.as_deref(), reason);
+    assert_eq!(select(&[], &[key(ObjKind::Codeunit, 60000)], &now).full, None);
+    // A subscriber the change removes is not entered any more; the event is still raised.
+    object(&mut now, 50000).subscribes = vec!["event codeunit 1 oncompanyinitialize".into()];
+    let raised = ["event codeunit 1 oncompanyinitialize".to_string()];
+    assert_eq!(select(&raised, &[], &now).full.as_deref(), reason);
 }
 
 #[test]

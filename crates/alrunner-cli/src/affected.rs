@@ -243,6 +243,10 @@ impl Affected {
                     codeunits: &tc.codeunits,
                     include_failing,
                     stubbed: &s.stubbed(),
+                    baseline: al_testrun::affected::Baseline {
+                        keys: input.baseline.unwrap_or_default(),
+                        entered: input.baseline_entered,
+                    },
                 }),
                 Err(reason) => Selection {
                     full: Some(reason.clone()),

@@ -641,3 +641,132 @@ fn a_serve_store_option_alone_is_accepted_and_the_flags_are_not() {
     assert_eq!(code(&o), 0, "{}", text(&o));
     assert!(String::from_utf8_lossy(&o.stdout).contains("\"ready\":true"));
 }
+
+// A stored table's rows change only through code (ADR-050 decision 4), so a change of the code that writes them must
+// select the readers: that is why reading a stored platform table selects nothing by itself. One test per way changed
+// code writes a row. The table is a workspace one, because these fixtures load no platform symbols.
+
+const ROW_TABLE: &str = r#"table 50102 "Row"
+{
+    fields
+    {
+        field(1; "No."; Integer) { }
+        field(2; Description; Text[30]) { }
+    }
+    keys
+    {
+        key(PK; "No.") { }
+    }
+}
+"#;
+
+const ROW_WRITER: &str = r#"codeunit 50102 "Row Writer"
+{
+    procedure Write()
+    var
+        L: Record "Row";
+    begin
+        if L.IsEmpty() then begin
+            L."No." := 1;
+            L.Description := 'one';
+            L.Insert();
+        end;
+    end;
+}
+"#;
+
+const ROW_READER: &str = r#"codeunit 50113 "Tests Row"
+{
+    Subtype = Test;
+    [Test]
+    procedure SeesTheRow()
+    var
+        L: Record "Row";
+    begin
+        if L.IsEmpty() then Error('no row');
+    end;
+}
+"#;
+
+/// The reader, `Lib B` with its tests (which nothing writes for), the writer, and `way`, the object that calls it.
+fn row_app(name: &str, way: &str) -> PathBuf {
+    let dir = scratch(name);
+    write_app(&dir, false);
+    let app = dir.join("app");
+    std::fs::write(app.join("Row.Table.al"), ROW_TABLE).unwrap();
+    std::fs::write(app.join("RowWriter.Codeunit.al"), ROW_WRITER).unwrap();
+    std::fs::write(app.join("TestsRow.Codeunit.al"), ROW_READER).unwrap();
+    std::fs::write(app.join("Way.Codeunit.al"), way).unwrap();
+    dir
+}
+
+/// Changes the value the writer writes, and expects the reader of the row to run.
+fn a_changed_writer_runs_the_reader(dir: &Path) {
+    let (doc, o) = json_run(dir, &[]);
+    assert_eq!(code(&o), 0, "{}", text(&o));
+    edit(dir, "RowWriter.Codeunit.al", "'one'", "'two'");
+    let (doc2, o) = json_run(dir, &[]);
+    assert_eq!(code(&o), 0, "{}", text(&o));
+    assert!(methods(&doc2).contains(&"SeesTheRow".to_string()), "{doc:#}\n{doc2:#}");
+    eprintln!("DOC2 {doc2:#}");
+}
+
+#[test]
+fn a_changed_codeunit_a_test_enters_runs_that_test_for_the_platform_row_it_writes() {
+    let dir = row_app(
+        "row_entered",
+        r#"codeunit 50114 "Tests Writes"
+{
+    Subtype = Test;
+    [Test]
+    procedure Writes()
+    var
+        W: Codeunit "Row Writer";
+    begin
+        W.Write();
+    end;
+}
+"#,
+    );
+    // The reader is the writer's caller here: it reads what it wrote.
+    edit(&dir, "TestsRow.Codeunit.al", "    begin\n", "        W: Codeunit \"Row Writer\";\n    begin\n        W.Write();\n");
+    a_changed_writer_runs_the_reader(&dir);
+}
+
+#[test]
+fn a_changed_helper_of_install_code_runs_the_readers_of_the_platform_row_it_writes() {
+    let dir = row_app(
+        "row_install",
+        r#"codeunit 50103 "Way"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    var
+        W: Codeunit "Row Writer";
+    begin
+        W.Write();
+    end;
+}
+"#,
+    );
+    a_changed_writer_runs_the_reader(&dir);
+}
+
+#[test]
+fn a_changed_helper_of_a_company_open_subscriber_runs_the_readers_of_the_platform_row_it_writes() {
+    let dir = row_app(
+        "row_company_open",
+        r#"codeunit 50103 "Way"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", OnCompanyOpenCompleted, '', false, false)]
+    local procedure Opened()
+    var
+        W: Codeunit "Row Writer";
+    begin
+        W.Write();
+    end;
+}
+"#,
+    );
+    a_changed_writer_runs_the_reader(&dir);
+}

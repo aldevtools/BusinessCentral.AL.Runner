@@ -485,6 +485,8 @@ pub struct NarrowInput<'a> {
     pub only: Option<&'a [(usize, u32)]>,
     /// What the install baseline raised and touched (`impact_trace::keys`); `None`: it did not run.
     pub baseline: Option<&'a [String]>,
+    /// The workspace objects the install baseline entered (`affected::entered_keys`); empty: it did not run.
+    pub baseline_entered: &'a [String],
 }
 
 /// The test codeunits to run instead, as (caller's app index, codeunit id); `None` keeps the selection.

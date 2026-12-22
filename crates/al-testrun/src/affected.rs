@@ -26,7 +26,7 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The format of the stored result. A file of another format is not read: the run is full.
-pub const FORMAT: u64 = 1;
+pub const FORMAT: u64 = 2;
 
 /// What the stored result must agree with before any of it is used (ADR-050 decision 10): a difference in any part is
 /// a full run with the part's reason.
@@ -52,6 +52,10 @@ pub struct ObjectFacts {
     pub kind: ObjKind,
     pub id: Option<u32>,
     pub name: String,
+    /// What its rows of AllObj and of AllObjWithCaption hold (`al_vm::listed_facts`), and for an extension also what the
+    /// extended object's AllObjWithCaption row holds; both empty for an object without rows.
+    pub all_obj: String,
+    pub all_obj_caption: String,
     /// The hash of its symbolic IR with its source positions (positions relative to the app root).
     pub hash: String,
     /// The trace keys whose use a change of this object can change besides entering its code: `table <id>` for a
@@ -154,6 +158,7 @@ pub struct Current<'a> {
     pub include_failing: bool,
     /// `--tdd`: the codeunits with a test that calls a stub; they run every time (decision 8).
     pub stubbed: &'a [(String, u32)],
+    pub baseline: Baseline<'a>,
 }
 
 /// The answer of the rule.
@@ -167,9 +172,50 @@ pub struct Selection {
     pub changed: Vec<String>,
 }
 
-/// Table ids from this one up are the platform's: the metadata virtual tables (AllObj, Field, Key, ...) among them.
-/// A test that read one reads rows about the objects, so any change of an object can change what it reads.
+/// What a test that read table `id` reads of the workspace (ADR-050 decision 4).
+#[derive(PartialEq, Eq)]
+enum Reads {
+    /// Only rows that AL wrote, so the code that writes them selects by the other rules.
+    Rows,
+    /// The names, ids and subtypes of the objects (AllObj).
+    ObjectList,
+    /// The same with the captions (AllObjWithCaption).
+    ObjectCaptions,
+    /// Anything about the objects: any change can change what it reads.
+    Objects,
+}
+
+/// The stored platform tables whose rows the runtime derives from the workspace's objects (`al-vm`
+/// `platform/seed.rs`, `program_seed_rows`): All Profile, one row per `profile` object. The other seed rows are
+/// constants of a fresh tenant.
+const DERIVED_STORED: [u32; 1] = [2_000_000_178];
+
+/// Table ids from this one up are the platform's.
 const PLATFORM_TABLES: u32 = 2_000_000_000;
+
+fn reads(table: u32) -> Reads {
+    use al_builtins::platform::{Provider, Virtual, provider};
+    if table < PLATFORM_TABLES {
+        return Reads::Rows;
+    }
+    match provider(table) {
+        Some(Provider::Virtual(Virtual::AllObj)) => Reads::ObjectList,
+        Some(Provider::Virtual(Virtual::AllObjWithCaption)) => Reads::ObjectCaptions,
+        Some(Provider::Stored) if !DERIVED_STORED.contains(&table) => Reads::Rows,
+        // The other virtual tables, the derived stored ones, and a table the registry does not know.
+        _ => Reads::Objects,
+    }
+}
+
+/// What the install baseline of the current compile raised, touched and entered: it ran before every test, so a change
+/// that would select a codeunit with this record is a full run.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Baseline<'a> {
+    /// `impact_trace::keys`.
+    pub keys: &'a [String],
+    /// `entered_keys`.
+    pub entered: &'a [String],
+}
 
 /// The object kinds a change of which the trace can follow (decision 4). A change of any other kind is a full run.
 fn covered(kind: ObjKind) -> bool {
@@ -306,6 +352,33 @@ impl Stored {
             }
         }
         let stored: BTreeMap<(String, u32), &StoredCodeunit> = self.codeunits.iter().map(|c| (c.id_key(), c)).collect();
+        // A platform table was read and a changed object differs in what that table shows.
+        let read_changed = |key: &str| {
+            let Some(table) = key.strip_prefix("table ").and_then(|id| id.parse().ok()) else {
+                return false;
+            };
+            match reads(table) {
+                Reads::Rows => false,
+                Reads::Objects => !changed.is_empty(),
+                Reads::ObjectList => changed
+                    .iter()
+                    .any(|(b, n)| b.map(|f| &f.all_obj) != n.map(|f| &f.all_obj)),
+                Reads::ObjectCaptions => changed
+                    .iter()
+                    .any(|(b, n)| b.map(|f| &f.all_obj_caption) != n.map(|f| &f.all_obj_caption)),
+            }
+        };
+        // Code that raised and touched `keys` and entered `entered` can act differently after the change.
+        let reaches = |keys: &[String], entered: &[String]| {
+            entered.iter().any(|e| reached.contains(e))
+                || keys
+                    .iter()
+                    .any(|k| uses.contains(k.as_str()) || events.contains(k.as_str()) || read_changed(k))
+                || (global_triggers && keys.iter().any(|k| k.starts_with("write ")))
+        };
+        if reaches(current.baseline.keys, current.baseline.entered) {
+            return full("the install baseline reaches a change".into(), names);
+        }
         let stubbed: BTreeSet<&(String, u32)> = current.stubbed.iter().collect();
         let mut run = BTreeSet::new();
         for cu in &all {
@@ -325,12 +398,7 @@ impl Stored {
                         n.test && n.kind == ObjKind::Codeunit && (n.app.clone(), n.id.unwrap_or(0)) == *cu
                     })
                 })
-                || s.entered.iter().any(|e| reached.contains(e))
-                || s.keys
-                    .iter()
-                    .any(|k| uses.contains(k.as_str()) || events.contains(k.as_str()))
-                || (global_triggers && s.keys.iter().any(|k| k.starts_with("write ")))
-                || (!changed.is_empty() && s.keys.iter().any(|k| platform_table(k)));
+                || reaches(&s.keys, &s.entered);
             if selected {
                 run.insert(cu.clone());
             }
@@ -386,7 +454,9 @@ impl Stored {
                 "id": o.id,
                 "name": o.name,
                 "hash": o.hash,
-                "uses": o.uses,
+                "allObj": o.all_obj,
+                        "allObjCaption": o.all_obj_caption,
+                        "uses": o.uses,
                 "subscribes": o.subscribes,
                 "globalTriggers": o.global_triggers,
                 "install": o.install,
@@ -453,6 +523,8 @@ impl Stored {
                 id: o["id"].as_u64().map(|i| i as u32),
                 name: text(&o["name"]),
                 hash: text(&o["hash"]),
+                all_obj: text(&o["allObj"]),
+                all_obj_caption: text(&o["allObjCaption"]),
                 uses: texts(&o["uses"]),
                 subscribes: texts(&o["subscribes"]),
                 global_triggers: o["globalTriggers"].as_bool().unwrap_or(true),
@@ -713,6 +785,12 @@ pub fn facts(lowered: &al_sema::lower::Lowered) -> Vec<ObjectFacts> {
             .filter_map(|r| object_key(program, r))
             .collect();
         let key = object_key(program, oi).unwrap_or_default();
+        let listed = |oi: usize| al_vm::listed_facts(&program.apps, &program.objects.heads()[oi]).unwrap_or_default();
+        let (all_obj, mut all_obj_caption) = listed(oi);
+        // An extension can change what the row of the object it extends holds (a tableextension's Caption).
+        if let Some(&b) = base.get(&oi) {
+            all_obj_caption.push_str(&listed(b).1);
+        }
         out.insert(
             oi,
             ObjectFacts {
@@ -721,6 +799,8 @@ pub fn facts(lowered: &al_sema::lower::Lowered) -> Vec<ObjectFacts> {
                 id: o.id,
                 name: o.name.clone(),
                 hash: h.hash.clone(),
+                all_obj,
+                all_obj_caption,
                 uses,
                 subscribes: Vec::new(),
                 global_triggers: false,
@@ -803,13 +883,6 @@ pub fn facts(lowered: &al_sema::lower::Lowered) -> Vec<ObjectFacts> {
             f
         })
         .collect()
-}
-
-/// `table <id>` of a platform table (see [`PLATFORM_TABLES`]).
-fn platform_table(key: &str) -> bool {
-    key.strip_prefix("table ")
-        .and_then(|id| id.parse::<u32>().ok())
-        .is_some_and(|id| id >= PLATFORM_TABLES)
 }
 
 #[cfg(test)]
