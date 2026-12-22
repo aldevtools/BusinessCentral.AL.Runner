@@ -432,7 +432,7 @@ impl Session {
             s.focus = None;
             s.focus_in_row = false;
             s.reset_failures();
-            s.blank_on_open = false;
+            s.set_no_row(crate::pages::blank_record::NoRow::Off);
             s.reset_empty_open();
             s.pending = None;
             s.result = None;
@@ -1090,8 +1090,8 @@ impl Session {
             // (corpus:"LT OpenNew FindRecord", a card and a list, empty and with rows).
             self.ret_used = true;
             let rec = self.page_rec(st);
-            self.record_op(RecordOp::FindLast, &rec, &mut [])?;
-            self.start_draft(st, false)?;
+            let last = self.record_op(RecordOp::FindLast, &rec, &mut [])?;
+            self.open_new_draft(st, !matches!(last, Value::Boolean(true)))?;
             st.borrow_mut().draft_from_open = true;
             return Ok(());
         }

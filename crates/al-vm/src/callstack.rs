@@ -124,6 +124,8 @@ impl Session {
     /// is the test session's last error from here on (`pages/background.rs` `bg_error_left_routine`).
     pub(crate) fn add_leaving_frame(&mut self, e: &mut AlError, object: usize, frame: CallFrame) {
         self.add_frame(e, object, frame);
+        let routine = self.engine.program.objects[object].routines.get(frame.routine);
+        e.raised_by.handler |= routine.is_some_and(crate::ui::is_handler_routine);
         self.bg_error_left_routine();
     }
 }

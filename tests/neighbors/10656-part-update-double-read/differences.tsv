@@ -1,0 +1,17 @@
+# key	entry
+PF Tests::StoredCard_FactBox_FiveRows_ReadsTwice	ASSUMED host-open-read-part-finds-again
+PF Tests::LinkedPart_ReadsOnce	ASSUMED host-open-read-part-finds-again
+PF Tests::ListHost_ReadsOnce	ASSUMED host-open-read-part-finds-again
+PF Tests::TwoAsks_ReadsOnce	ASSUMED host-open-read-part-finds-again
+PF Tests::UpdateTrue_ReadsOnce	ASSUMED host-open-read-part-finds-again
+PF Tests::PartRecNotOnFirstRow_ReadsOnce	ASSUMED host-open-read-part-finds-again
+PF Tests::EmptyPart_ReadsOnce	ASSUMED host-open-read-part-finds-again
+PF Tests::FirstOpenInSession_ReadsOnce	ASSUMED host-open-read-part-finds-again
+PF Tests::OpenEdit_Reopen_ReadsOnce	ASSUMED host-open-read-part-finds-again
+PF Tests::PartWithAfterGetCurrRecord_ReadsOnce	ASSUMED host-open-read-part-finds-again
+PF Tests::PartRowsPastTheWindow_ReadsOnce	ASSUMED host-open-read-part-finds-again
+PF Tests::SecondFindNoRow_OpenPasses	ASSUMED host-open-read-part-finds-again
+PF Tests::ListPartInFactBoxes_ReadsOnce	ASSUMED host-open-read-part-finds-again
+PF Tests::TwoPartsAsked_ReadsOnce	ASSUMED host-open-read-part-finds-again
+PF Tests::EarlierOpenEdit_ReadsOnce	ASSUMED host-open-read-part-finds-again
+PF Tests::PartExtAfterGetCurrRecord_ReadsOnce	ASSUMED host-open-read-part-finds-again
