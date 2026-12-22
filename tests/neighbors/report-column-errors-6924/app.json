@@ -1,0 +1,11 @@
+{
+  "id": "6d1f3c20-6924-4c3d-9e8f-100210006924",
+  "name": "Neighbors 6924 report column errors",
+  "publisher": "AL Runner",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [{ "from": 72700, "to": 72749 }],
+  "dependencies": []
+}
