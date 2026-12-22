@@ -70,6 +70,9 @@ pub struct RowBlock {
     /// ends inside one load, a GoToKey that read on to the end): Next on the last row then answers false without asking the
     /// page (see `move_in_client_rows`).
     pub read_to_end: bool,
+    /// The cursor stands on the last row because `Last` put it there (`grow_block_last`). Every move, New and every new
+    /// set of rows clears it.
+    pub by_last: bool,
 }
 
 impl Deref for RowBlock {
@@ -89,6 +92,7 @@ impl RowBlock {
     /// Replaces the rows. What the reads showed about the view stays as it is.
     pub fn set_rows(&mut self, rows: Vec<WindowRow>) {
         self.rows = rows.into();
+        self.by_last = false;
     }
 
     /// Whether no row is held and no read showed anything about the view.
@@ -100,6 +104,11 @@ impl RowBlock {
     pub fn mark_end_known(&mut self) {
         self.eof = true;
         self.whole = true;
+    }
+
+    /// Drops the last row held (the table no longer has it).
+    pub fn pop(&mut self) {
+        self.rows.pop();
     }
 
     /// The last row of the first load. The block holds at least a load (`holds_a_load`).

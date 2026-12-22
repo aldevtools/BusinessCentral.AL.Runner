@@ -11,9 +11,10 @@
 //! in their direction (the plain move: `R:t;R:t;C:t`). Either way the gone row is no longer held afterwards.
 //! Pinned only for the shape of those pages: a plain editable list on a database table in its primary key, no host, no
 //! OnFindRecord or OnNextRecord, a whole view of fewer rows than a window, exactly one row gone, `c` alive. Anything else
-//! keeps the old refusal (`reread_held_row`).
+//! keeps the old refusal (`reread_held_row`). A block of a load or more has its own measured shape (`moved_onto_deleted`).
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
 
@@ -68,7 +69,14 @@ impl Session {
         target: usize,
         line_ran: bool,
     ) -> Result<Option<bool>, Signal> {
-        if !self.moved_onto_deleted_shape(st) || self.still_reads_once_more(st) {
+        // A block of a load or more (`grows_one_block`): Next stays on the row it moved from and Previous goes on past the
+        // gone row, each with that row as the xRec of the last OnAfterGetCurrRecord (corpus PR 2470, assumption
+        // `list-moves-grow-one-block`). Its First and Last are not served here.
+        let block = self.grows_one_block(st)?;
+        if block && !matches!(how, PageMethod::Next | PageMethod::Previous) {
+            return Ok(None);
+        }
+        if !(block || self.moved_onto_deleted_shape(st)) || self.still_reads_once_more(st) {
             return Ok(None);
         }
         let len = st.borrow().window.len();
@@ -82,6 +90,15 @@ impl Session {
         if !alive[at] || alive.iter().filter(|a| !**a).count() != 1 {
             return Ok(None);
         }
+        let gone = block.then(|| st.borrow().window[target].stored.clone());
+        let kept: Vec<usize> = (0..len).filter(|i| alive[*i]).collect();
+        let c_in_kept = kept.iter().position(|i| *i == at).unwrap_or(0);
+        if block {
+            if how == PageMethod::Previous && c_in_kept == 0 {
+                return Ok(None);
+            }
+            assume(Assumption::ListMovesGrowOneBlock);
+        }
         let rec = self.page_rec(st);
         let before = self.xrec_before_move(st);
         // The client re-reads the row the cursor stands on.
@@ -92,20 +109,19 @@ impl Session {
             Ok(())
         };
         on_row(self, &rec)?;
-        let kept: Vec<usize> = (0..len).filter(|i| alive[*i]).collect();
-        let c_in_kept = kept.iter().position(|i| *i == at).unwrap_or(0);
         if !line_ran {
             self.populate_current(st)?;
             self.current_record_trigger(st, before.clone())?;
         }
-        let stays = self.has(al_version::Gate::MovedOntoDeletedStaysFrom28)
-            && !self.has(al_version::Gate::MovedOntoDeletedRefreshesAgainFrom29);
+        let stays = block
+            || (self.has(al_version::Gate::MovedOntoDeletedStaysFrom28)
+                && !self.has(al_version::Gate::MovedOntoDeletedRefreshesAgainFrom29));
         if stays {
             st.borrow_mut().window.remove(target);
             if how == PageMethod::Next {
                 on_row(self, &rec)?;
                 self.populate_current(st)?;
-                self.current_record_trigger(st, before)?;
+                self.current_record_trigger(st, gone.or(before))?;
                 return Ok(Some(true));
             }
             let now = kept.len();
@@ -121,6 +137,10 @@ impl Session {
             };
             if next_target == c_in_kept {
                 return unsupported("a move onto a deleted row that ends on the row the cursor stands on (not pinned)");
+            }
+            if let Some(gone) = gone {
+                self.read_client_row_from(st, next_target, false, Some(gone))?;
+                return Ok(Some(true));
             }
             self.read_client_row(st, next_target)?;
             // Previous from the blank line afterwards reads the row (Y80_Moved_All_LastOntoDeleted BC 28 `previous log`).

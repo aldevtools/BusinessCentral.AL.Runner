@@ -39,6 +39,18 @@ impl Session {
 
     pub(super) fn read_client_row_in(&mut self, st: &St, target: usize, once_more: bool) -> Result<(), Signal> {
         let before = self.xrec_before_move(st);
+        self.read_client_row_from(st, target, once_more, before)
+    }
+
+    /// `read_client_row_in` where OnAfterGetCurrRecord sees `before` as xRec: the row the cursor left, when the page's
+    /// xRec no longer holds it.
+    pub(super) fn read_client_row_from(
+        &mut self,
+        st: &St,
+        target: usize,
+        once_more: bool,
+        before: Option<Vec<Value>>,
+    ) -> Result<(), Signal> {
         let rec = self.page_rec(st);
         let stored = st.borrow().window[target].stored.clone();
         rec.borrow_mut().fields = stored.into();
@@ -100,6 +112,9 @@ impl Session {
         if origin == 0 && at_key(self, 0) == Some(true) {
             return Ok(None);
         }
+        let grows = self.grows_one_block(st)?;
+        st.borrow_mut().window.by_last = false;
+        let mut origin = origin;
         let mut found = false;
         if origin != 0 {
             let r = self.arrive_held(st, 0);
@@ -117,6 +132,16 @@ impl Session {
                 if gone_seen {
                     continue;
                 }
+            }
+            // A held row the table no longer has: the scan steps over it as Next does (corpus PR 2470).
+            if grows
+                && !self.held_row_alive(st, idx)?
+                && self.moved_onto_deleted(st, PageMethod::Next, idx - 1, idx, false)?.is_some()
+            {
+                if idx < origin {
+                    origin -= 1;
+                }
+                continue;
             }
             let r = self.arrive_held(st, idx);
             self.torn_down_on_error(st, r)?;

@@ -1,23 +1,38 @@
 //! The loads that grow the one block of rows the client holds (`state/row_block.rs`): a move onto the last row held reads
-//! that row again and up to a load of rows after it, `Last` reads on to the end of the view in one load, and a move onto
-//! any other row held loads nothing. Entry points: `grows_one_block` (the shape the moves of a list are measured on),
-//! `grow_block_at`, `grow_block_to_view_end`, and `load_after_last_held` (the reads, also of a GoToKey scan).
+//! that row again and up to a load of rows after it, `Last` reads on to the end of the view in one load, `New()` reads one
+//! load when only one is held. Whether the end of the view is known is the block's own flag, set by the open and by a load.
+//! Entry points: `grows_one_block` (the shape measured), `note_end_at_full_open`, `grow_block_last`, `grow_block_at_new`,
+//! and `load_after_last_held` (the reads, also of a GoToKey scan).
 
 use super::pinned_shape::PinnedCode;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
-    /// Whether Next, Previous and Last on this page are measured to move in one growing block (assumption
-    /// `list-moves-grow-one-block`, corpus PR 2470). Every fact is one the cells have, and all of them are required:
-    /// - the page: PageType List or ListPart; no property but its source table; its only code the page triggers
-    ///   OnAfterGetRecord and OnAfterGetCurrRecord; a repeater of fields of Rec; no part, no action, no page extension, no
-    ///   subscriber; not a tree; on its own, not a part of a host; a stored table without code, in its primary key, ascending,
-    ///   no filter, no marks;
-    /// - how it opened: `TestPage.OpenEdit`, so it shows the blank line;
-    /// - where it stands: on a stored row with nothing typed, the block read from the first row of the view on, a load of
-    ///   rows or more held (a shorter view ends inside its first load and no move loads: pinned, see `move_in_client_rows`).
+    /// Whether Next, Previous, Last and New on this page are measured to move in one growing block (assumption
+    /// `list-moves-grow-one-block`, corpus PR 2470): a page of that shape (`page_grows_one_block`) standing on a stored row
+    /// with nothing typed, the block read from the first row of the view on, a load of rows or more held (a shorter view
+    /// keeps the earlier moves).
     pub(super) fn grows_one_block(&mut self, st: &St) -> Result<bool, Signal> {
+        let stands = {
+            let s = st.borrow();
+            s.cursor == Cursor::Row
+                && !s.draft
+                && !s.dirty
+                && !s.stale
+                && s.window.from_start
+                && s.window.holds_a_load()
+        };
+        Ok(stands && self.page_grows_one_block(st)?)
+    }
+
+    /// The part of `grows_one_block` that no move changes. Every fact is one the cells have, and all of them are required:
+    /// - the page: PageType List or ListPart; no property but its source table; its only code the page triggers
+    ///   OnAfterGetRecord and OnAfterGetCurrRecord, with or without OnNewRecord; a repeater of fields of Rec; no part, no
+    ///   action, no page extension, no subscriber; not a tree; on its own, not a part of a host; a stored table without
+    ///   code, in its primary key, ascending, no filter, no marks;
+    /// - how it opened: `TestPage.OpenEdit`, so it shows the blank line.
+    fn page_grows_one_block(&mut self, st: &St) -> Result<bool, Signal> {
         const CODE: PinnedCode = PinnedCode {
             triggers: &["onaftergetrecord", "onaftergetcurrrecord"],
             control_triggers: &[],
@@ -26,6 +41,10 @@ impl Session {
             part_props: None,
             table_triggers: &[],
             action_groups: false,
+        };
+        const WITH_NEW_RECORD: PinnedCode = PinnedCode {
+            triggers: &["onaftergetrecord", "onaftergetcurrrecord", "onnewrecord"],
+            ..CODE
         };
         let opened = {
             let s = st.borrow();
@@ -37,73 +56,109 @@ impl Session {
                 && s.editable_preset.is_none()
                 && s.new_line
         };
-        let stands = {
-            let s = st.borrow();
-            s.cursor == Cursor::Row
-                && !s.draft
-                && !s.dirty
-                && !s.stale
-                && s.window.from_start
-                && s.window.holds_a_load()
-        };
         let list_or_list_part = match &self.engine.object_facts[st.borrow().object as usize].page_type {
             Some(al_ir::PageType::List) => true,
             Some(al_ir::PageType::Other(t)) => t == "listpart",
             _ => false,
         };
         Ok(opened
-            && stands
             && list_or_list_part
             && self.tree_indentation(st).is_none()
             && st.borrow().host.is_none()
             && !self.page_rec(st).borrow().temporary
             && self.rec_view_is(st, 0)
-            && self.page_code_is(st, &CODE)?)
+            && (self.page_code_is(st, &CODE)? || self.page_code_is(st, &WITH_NEW_RECORD)?))
     }
 
-    /// The first load of a view of exactly one load showed its end: no later move loads (corpus PR 2470, cells `LT_OW_20`,
-    /// `PT_OW_20`: Next onto row 20 of 20 reads the row only). Marks the end when the block is that load and the view has no
-    /// row more; answers whether the end is known.
-    fn block_end_known(&mut self, st: &St) -> Result<bool, Signal> {
-        if st.borrow().window.holds_one_load() && !st.borrow().window.eof {
-            let held = st.borrow().window.len();
-            if usize::try_from(self.view_row_count(st)?) == Ok(held) {
-                st.borrow_mut().window.mark_end_known();
-            }
+    /// The open has read a full load: on a page of the shape the client also knows whether a row follows (corpus PR 2470:
+    /// a view of 20 rows never loads again, one of 21 does even after a row was deleted). Reads that row without a trigger
+    /// and leaves Rec as it was.
+    pub(super) fn note_end_at_full_open(&mut self, st: &St) -> Result<(), Signal> {
+        if !self.page_grows_one_block(st)? {
+            return Ok(());
         }
-        Ok(st.borrow().window.eof)
-    }
-
-    /// Next onto row `idx` of the block of a page `grows_one_block` holds for: on the last row held, with the end of the view
-    /// not known, the client loads on from it (corpus PR 2470, cells `LT_OW_21` to `_200`: `[20]r+0..+20`, at 40 rows
-    /// `[40]r+0` alone, which shows the end).
-    pub(super) fn grow_block_at(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
-        if idx + 1 == st.borrow().window.len() && !self.block_end_known(st)? {
-            assume(Assumption::ListMovesGrowOneBlock);
-            self.load_after_last_held(st, LoadRows::ALoad)?;
+        let rec = self.page_rec(st);
+        let held = rec.borrow().fields.clone();
+        let more = self.nav_next(st, 1);
+        rec.borrow_mut().fields = held;
+        if !more? {
+            st.borrow_mut().window.mark_end_known();
         }
         Ok(())
     }
 
-    /// `Last` on a page `grows_one_block` holds for: with the end of the view not known the client reads the last row held
-    /// again and every row after it in one load (corpus PR 2470, cells `LT_LA_21` to `_200`: `r20..200;c0;r200;r200;c200`);
-    /// with the end known it loads nothing and reads the last row as any held row (`LT_LA_20`: `c0;r20;r20;c20`).
-    pub(super) fn grow_block_to_view_end(&mut self, st: &St) -> Result<(), Signal> {
+    /// The last row of the view as the table holds it now; no trigger runs and Rec is left as it was.
+    fn last_row_of_view(&mut self, st: &St) -> Result<Option<Vec<Value>>, Signal> {
+        let rec = self.page_rec(st);
+        let held = rec.borrow().fields.clone();
+        let found = self.nav_find(st, "+");
+        let last = rec.borrow().fields.to_vec();
+        rec.borrow_mut().fields = held;
+        Ok(found?.then_some(last))
+    }
+
+    /// `Last` on a page `grows_one_block` holds for (corpus PR 2470): with the end of the view not known the client reads
+    /// the last row held again and every row after it in one load; then it visits the blank line, where OnNewRecord sees the
+    /// last row of the view as xRec, and reads the last row held that the table still has, with the row it left as the xRec
+    /// of OnAfterGetCurrRecord. Right after another `Last` (`by_last`) the blank line is visited once more, measured on a
+    /// page without OnNewRecord only.
+    pub(super) fn grow_block_last(&mut self, st: &St, by_last: bool) -> Result<(), Signal> {
         assume(Assumption::ListMovesGrowOneBlock);
-        if !self.block_end_known(st)? {
+        let left = self.xrec_before_move(st);
+        if !st.borrow().window.eof {
             self.load_after_last_held(st, LoadRows::ToEnd)?;
         }
+        while st.borrow().window.len() > 1 {
+            let last = st.borrow().window.len() - 1;
+            if self.held_row_alive(st, last)? {
+                break;
+            }
+            st.borrow_mut().window.pop();
+        }
+        if self.declares(st, "onnewrecord") {
+            if let Some(last) = self.last_row_of_view(st)? {
+                self.set_xrec_fields(st, last);
+            }
+        } else if by_last {
+            self.land_on_new_line(st)?;
+        }
+        self.land_on_new_line(st)?;
+        {
+            let mut s = st.borrow_mut();
+            s.draft = false;
+            s.cursor = Cursor::Row;
+        }
+        self.set_xrec(st);
+        let target = st.borrow().window.len() - 1;
+        self.read_client_row_from(st, target, false, left)?;
+        st.borrow_mut().window.by_last = true;
         Ok(())
+    }
+
+    /// `New()` on a page `grows_one_block` holds for (corpus PR 2470): with exactly one load held and the end of the view
+    /// not known the client reads one load on, never further. Answers the row OnNewRecord sees as xRec, the last of the
+    /// view, on a page that declares it.
+    pub(super) fn grow_block_at_new(&mut self, st: &St) -> Result<Option<Vec<Value>>, Signal> {
+        assume(Assumption::ListMovesGrowOneBlock);
+        if st.borrow().window.one_load_from_start() {
+            self.load_after_last_held(st, LoadRows::ALoad)?;
+        }
+        if self.declares(st, "onnewrecord") {
+            return self.last_row_of_view(st);
+        }
+        Ok(None)
     }
 
     /// One load that starts again at the last row the client holds: that row is read, then the rows after it, one call each,
     /// as far as `rows` says. Fewer new rows than a load reads show the end of the view; a full load leaves it open. Pinned for
     /// a GoToKey scan by testpage/ListRowsWindow.al:GoToKeyLastThenRow2_Both41Rows, _Both60Rows (the probe read `G60` at the end
     /// of a full load) and _Both61Rows, and by corpus:"W1 Nav Tests"/GoToKey_List_FiftyRows_RowsReadByAFarJump.
-    pub(super) fn load_after_last_held(&mut self, st: &St, rows: LoadRows) -> Result<(), Signal> {
+    ///
+    /// Answers how many rows were new.
+    pub(super) fn load_after_last_held(&mut self, st: &St, rows: LoadRows) -> Result<usize, Signal> {
         let rec = self.page_rec(st);
         let Some(last) = st.borrow().window.last().map(|w| w.stored.clone()) else {
-            return Ok(());
+            return Ok(0);
         };
         rec.borrow_mut().fields = last.into();
         self.populate_current(st)?;
@@ -121,6 +176,6 @@ impl Session {
         if rows.shows_the_end(new_rows) {
             st.borrow_mut().window.mark_end_known();
         }
-        Ok(())
+        Ok(new_rows)
     }
 }
