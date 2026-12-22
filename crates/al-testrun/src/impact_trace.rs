@@ -419,11 +419,18 @@ mod tests {
             id: "app".into(),
             name: "app".into(),
             dependencies: Vec::new(),
-            files: vec![("t.al".into(), "table 50100 Read { fields { field(1; Id; Integer) { } } }".into())],
+            files: vec![(
+                "t.al".into(),
+                "table 50100 Read { fields { field(1; Id; Integer) { } } }".into(),
+            )],
         };
         let (_, l) = al_sema::lower::compile(vec![source], &Default::default());
         let program = l.program;
-        let read = program.objects.iter().position(|o| o.name == "Read").expect("the table");
+        let read = program
+            .objects
+            .iter()
+            .position(|o| o.name == "Read")
+            .expect("the table");
         let touches = Touches {
             indirect_reads: [read as u32].into_iter().collect(),
             ..Default::default()

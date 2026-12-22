@@ -166,9 +166,13 @@ impl crate::Session {
             return;
         }
         let program = &self.engine.program;
-        let started = (self.opening_company || self.in_install_scope()).then_some(0).or(self.events.db_setup_ask);
+        let started = (self.opening_company || self.in_install_scope())
+            .then_some(0)
+            .or(self.events.db_setup_ask);
         if let Some(from) = started
-            && self.frames[from..].iter().all(|&o| program.apps[program.objects[o].app as usize].dependency)
+            && self.frames[from..]
+                .iter()
+                .all(|&o| program.apps[program.objects[o].app as usize].dependency)
         {
             return;
         }

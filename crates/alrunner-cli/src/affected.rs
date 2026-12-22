@@ -437,7 +437,10 @@ mod tests {
                     dependencies: Vec::new(),
                     files: vec![("a.al".into(), text.into())],
                 }],
-                manifests: vec![al_testrun::runtime::Manifest { version: version.into(), ..Default::default() }],
+                manifests: vec![al_testrun::runtime::Manifest {
+                    version: version.into(),
+                    ..Default::default()
+                }],
                 summary: Vec::new(),
                 log: Vec::new(),
                 build: None,

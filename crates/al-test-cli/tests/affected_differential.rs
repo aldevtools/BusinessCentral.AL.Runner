@@ -620,10 +620,7 @@ fn corpus_differential() {
         found.codeunits
     );
     assert!(found.narrowed > 0, "no edit was narrowed: the check checked nothing");
-    assert!(
-        found.skipped > 0,
-        "no codeunit was skipped: the check checked nothing"
-    );
+    assert!(found.skipped > 0, "no codeunit was skipped: the check checked nothing");
     assert!(
         found.changed > 0,
         "no edit changed an outcome: the check checked nothing"

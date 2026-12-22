@@ -756,7 +756,12 @@ fn a_changed_codeunit_a_test_enters_runs_that_test_for_the_platform_row_it_write
 "#,
     );
     // The reader is the writer's caller here: it reads what it wrote.
-    edit(&dir, "TestsRow.Codeunit.al", "    begin\n", "        W: Codeunit \"Row Writer\";\n    begin\n        W.Write();\n");
+    edit(
+        &dir,
+        "TestsRow.Codeunit.al",
+        "    begin\n",
+        "        W: Codeunit \"Row Writer\";\n    begin\n        W.Write();\n",
+    );
     let doc = a_changed_writer_runs_the_reader(&dir, &[]);
     assert_eq!(doc["selection"]["forcedFull"], false, "{doc:#}");
 }
@@ -795,14 +800,27 @@ fn a_changed_helper_of_install_code_the_baseline_runs_is_a_full_run() {
     std::fs::create_dir_all(&dep).unwrap();
     std::fs::write(dep.join("app.json"), DEP_APP_JSON).unwrap();
     std::fs::write(dep.join("Install.Codeunit.al"), DEP_INSTALL).unwrap();
-    edit(&dir, "app.json", r#""dependencies": []"#, r#""dependencies": [{ "id": "5a1f0c3e-0000-4000-8000-00000000d001", "name": "Affected Dependency", "publisher": "AL Runner Tests", "version": "1.0.0.0" }]"#);
-    edit(&dir, "TestsRow.Codeunit.al", "if L.IsEmpty() then Error('no row');", "L.Get(1);\n        if L.Description <> 'one' then Error(L.Description);");
+    edit(
+        &dir,
+        "app.json",
+        r#""dependencies": []"#,
+        r#""dependencies": [{ "id": "5a1f0c3e-0000-4000-8000-00000000d001", "name": "Affected Dependency", "publisher": "AL Runner Tests", "version": "1.0.0.0" }]"#,
+    );
+    edit(
+        &dir,
+        "TestsRow.Codeunit.al",
+        "if L.IsEmpty() then Error('no row');",
+        "L.Get(1);\n        if L.Description <> 'one' then Error(L.Description);",
+    );
     // The reader enters no changed object, and the other tests read no table: only the baseline's trace reaches the
     // helper, so without it the run would keep the reader's pass.
     let (doc, doc2) = runs_around_a_changed_writer(&dir, &["--dep", &s(&dep)]);
     assert_eq!(status(&doc, "SeesTheRow"), "pass", "{doc:#}");
     assert_eq!(status(&doc2, "SeesTheRow"), "fail", "{doc2:#}");
-    assert_eq!(doc2["selection"]["reason"], "the install baseline reaches a change", "{doc2:#}");
+    assert_eq!(
+        doc2["selection"]["reason"], "the install baseline reaches a change",
+        "{doc2:#}"
+    );
 }
 
 #[test]
@@ -825,7 +843,11 @@ fn a_reader_refused_for_a_company_open_subscriber_runs_again_after_a_changed_hel
     // a codeunit with a test that was not run runs again in every narrowed run.
     let (doc, doc2) = runs_around_a_changed_writer(&dir, &[]);
     for d in [&doc, &doc2] {
-        let t = d["tests"].as_array().unwrap().iter().find(|t| t["method"] == "SeesTheRow");
+        let t = d["tests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["method"] == "SeesTheRow");
         let message = t.and_then(|t| t["message"].as_str()).unwrap_or_default();
         assert!(message.starts_with("NotRun: "), "{doc:#}\n{doc2:#}");
     }
