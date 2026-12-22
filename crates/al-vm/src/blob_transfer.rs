@@ -835,6 +835,8 @@ pub(crate) fn written_into_field(cur: Option<&Value>, v: Value) -> Value {
         Value::Blob(b) if b.borrow().saved_write && !b.borrow().bytes.is_empty() => {
             let own = matches!(cur, Some(Value::Blob(c)) if std::sync::Arc::ptr_eq(c, &b));
             if !own && std::sync::Arc::strong_count(&b) > 1 {
+                // A move that would leave both holders on one buffer now answers with a copy: the target keeps these bytes.
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlobCompareRecordStates);
                 return Value::Blob(copy_for_assignment(&b));
             }
             b.borrow_mut().saved_write = false;

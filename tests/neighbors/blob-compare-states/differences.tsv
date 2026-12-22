@@ -22,4 +22,4 @@ NB Blob Moves::RecordFromVariant_Saved	ASSUMED blob-compare-record-states (corpu
 NB Blob Moves::RecordValidateWithoutValue_Saved	ASSUMED blob-compare-record-states (corpus PR 2497)
 NB Blob Moves::RolledBack_Saved	ASSUMED blob-compare-record-states (corpus PR 2497)
 NB Blob Moves::TransferFields_TargetLoaded_SourceSaved	ASSUMED blob-compare-record-states (corpus PR 2497)
-NB Blob Moves::TransferredThenSourceWritten_TargetKeepsContent	ASSUMED blob-compare-record-states (corpus PR 2497); head compares the bytes C holds
+NB Blob Moves::TransferredThenSourceWritten_TargetKeepsContent	ASSUMED blob-compare-record-states (corpus PR 2497)
