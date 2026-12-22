@@ -8,6 +8,11 @@
 //! (`admit_part_read`; `None` is main's path), the host with one part (`reload_shape`), the order of the reads, and the
 //! question main's first-read refusal asks of a reloaded part (`first_read_follows_reload`). The reads themselves are
 //! `part_reload_reads.rs`, the host with two parts `part_reload_two_parts.rs`.
+//!
+//! Not served, main's path stays: a RecordRef write on the part's table, Rename, Truncate, more than one statement on the
+//! table, a descending or filtered view, a standing row the write moved out of the view, a part standing on a row after the
+//! first of more than 40 rows, a ModifyAll or DeleteAll on a view of 20 rows or more (issue 11066), a validate that asks
+//! `CurrPage.Update`; with a relinked part or a second part, every write but the one the probe ran (`admit_part_read`).
 use super::part_reload_reads::{PART_LOAD, PartRead};
 use super::parts::LINK_GROUP;
 use super::*;
@@ -23,6 +28,8 @@ struct PartStmt {
     company: Option<String>,
     kind: TxWriteKind,
     pk: Vec<Value>,
+    /// The write ran through a RecordRef.
+    through_recordref: bool,
 }
 
 /// What the SetValue asked besides its writes.
@@ -38,6 +45,8 @@ struct SetValueAsks {
 pub(super) struct ValidateStart {
     /// The write mark the validate's statements are counted from.
     pub(super) mark: WriteLogMark,
+    /// The fields of the record of the page whose control is set (empty without a source table).
+    host_row: Vec<Value>,
 }
 
 /// Why one part reads again after the validate.
@@ -46,6 +55,17 @@ struct PartWhy {
     part: St,
     /// The validate's statements on the part's source table, in every company.
     stmts: Vec<PartStmt>,
+    /// The validate changed a host field the part's link reads, or the link has a Provider.
+    link_moved: bool,
+}
+
+/// The host a part belongs to: the shape whose probe the reads rest on.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum HostShape {
+    /// One visible part (probe-part-reload-r1).
+    OnePart,
+    /// Two parts (probe-part-reload-two-parts).
+    TwoParts,
 }
 
 impl Session {
@@ -125,8 +145,14 @@ impl Session {
         self.save_parts_before_host_edit(st)?;
         self.save_host_before_part_edit(st)?;
         st.borrow_mut().part_pass.saved_first = self.tx.writes_since(before).is_some_and(|w| !w.is_empty());
+        let host_row = if self.has_source(st) {
+            self.page_rec(st).borrow().fields.to_vec()
+        } else {
+            Vec::new()
+        };
         Ok(ValidateStart {
             mark: self.tx.write_log_mark(),
+            host_row,
         })
     }
 
@@ -179,7 +205,7 @@ impl Session {
         }
     }
 
-    /// The statements since `mark` that change rows of a table, in order: every Record write, with the writes a ModifyAll or a
+    /// The statements since `mark` that change rows of a table, in order: every Record and RecordRef write, with the writes a ModifyAll or a
     /// DeleteAll made to its rows (and the triggers they ran) left out. `None` when a Commit ended the transaction since
     /// `mark` (the log is incomplete: main's path stays).
     fn part_statements(&self, mark: WriteLogMark) -> Option<Vec<PartStmt>> {
@@ -189,26 +215,50 @@ impl Session {
         while i < writes.len() {
             let w = &writes[i];
             i += 1 + w.bulk.map_or(0, |b| b.entries);
-            if !w.through_recordref {
-                out.push(PartStmt {
-                    table: w.table,
-                    company: w.company.clone(),
-                    kind: w.kind,
-                    pk: w.pk.clone(),
-                });
-            }
+            out.push(PartStmt {
+                table: w.table,
+                company: w.company.clone(),
+                kind: w.kind,
+                pk: w.pk.clone(),
+                through_recordref: w.through_recordref,
+            });
         }
         Some(out)
     }
 
     /// The one admission: the read part `why.part` gives its statements, `None` when they are not a measured shape (main's
     /// path stays). `asks`: what the SetValue asked besides its writes.
-    fn admit_part_read(&mut self, why: &PartWhy, asks: SetValueAsks) -> Result<Option<PartRead>, Signal> {
+    fn admit_part_read(
+        &mut self,
+        shape: HostShape,
+        why: &PartWhy,
+        asks: SetValueAsks,
+    ) -> Result<Option<PartRead>, Signal> {
         let child = &why.part;
         let rec = self.page_rec(child);
         let table = self.table(&rec)?;
         let company = rec.borrow().company.clone();
-        let (own, other): (Vec<&PartStmt>, Vec<&PartStmt>) = why.stmts.iter().partition(|s| s.company == company);
+        // No probe wrote a part's table through a RecordRef.
+        if why.stmts.iter().any(|s| s.through_recordref) {
+            return Ok(None);
+        }
+        // Two parts: the probe's validates ran a ModifyAll in the part's company and nothing else
+        // (corpus-pr2431:"LT PRT Card Tests").
+        if shape == HostShape::TwoParts
+            && !why
+                .stmts
+                .iter()
+                .all(|s| s.kind == TxWriteKind::ModifyAll && s.company == company)
+        {
+            return Ok(None);
+        }
+        // A relinked part: the probe wrote with one ModifyAll, of the new or the old link's lines, in the part's own company
+        // (corpus-pr2430:"LT PRR S6 Relink" `S6_RelinkModNew`, `S6_RelinkModOld`).
+        let own_modify_all =
+            matches!(why.stmts.as_slice(), [s] if s.kind == TxWriteKind::ModifyAll && s.company == company);
+        if why.link_moved && !own_modify_all {
+            return Ok(None);
+        }
         let stand_pk = table.primary_key(&rec.borrow().fields);
         let standing = self.stored_row(&rec)?;
         // The primary key's order, and no view other than the link (a SourceTableView or a descending sort is not served).
@@ -216,11 +266,14 @@ impl Session {
             let r = rec.borrow();
             r.ascending && r.key == 0 && r.filters.iter().all(|f| f.group == LINK_GROUP)
         };
-        let rows = self.view_rows(&rec, PART_LOAD + 1)?;
-        if rows.is_empty() || !plain_view {
+        let view = self.view_rows(&rec, usize::MAX)?;
+        let rows = &view[..view.len().min(PART_LOAD + 1)];
+        let key = |r: &[Value]| table.primary_key(r);
+        // The standing row is stored but the view no longer holds it: a write moved it out (not measured).
+        let left_view = standing.is_some() && !view.iter().any(|r| Self::same_key(&key(r), &stand_pk));
+        if rows.is_empty() || !plain_view || left_view {
             return Ok(None);
         }
-        let key = |r: &[Value]| table.primary_key(r);
         let first_is_standing = Self::same_key(&key(&rows[0]), &stand_pk);
         // The part stands on its first row, or on another of a view the load holds whole.
         let placed = standing.is_some() && (first_is_standing || rows.len() <= PART_LOAD);
@@ -228,6 +281,7 @@ impl Session {
         // The pass over the part's rows is the part's own load or a walk of its view: BC loads 40 rows and the runner's window is
         // 20, so views of the window's size or more keep main's answer (S1Counts N20 and N60 ModAll differ in the set log; issue 11066).
         let pass_ok = placed && rows.len() < Self::WINDOW;
+        let (own, other): (Vec<&PartStmt>, Vec<&PartStmt>) = why.stmts.iter().partition(|s| s.company == company);
         let read = match (own.as_slice(), other.as_slice()) {
             // A validate that asks `CurrPage.Update` gives one pass over the part's rows whatever it wrote (S5 `PgUpdBefore` and
             // `PgUpdAfter`: ModAll, Insert, Delete, NoWrite): the host's refresh reads it, the statements add no read.
@@ -259,12 +313,12 @@ impl Session {
                 (!Self::same_key(&s.pk, &stand_pk)).then_some(PartRead::Gone)
             }
             ([s], []) if s.kind == TxWriteKind::Delete => {
-                // The row before the one that went, else the first.
-                let before = rows
+                // The row before the one that went in the whole view, else the first.
+                let before = view
                     .iter()
                     .rev()
                     .find(|r| key_cmp(&key(r), &s.pk).is_lt())
-                    .or(rows.first());
+                    .or(view.first());
                 before.map(|row| PartRead::Replaced { row: row.clone() })
             }
             ([s], []) if s.kind == TxWriteKind::DeleteAll && pass_ok => standing.map(|stand| PartRead::Pass { stand }),
@@ -297,7 +351,7 @@ impl Session {
         let Some(stmts) = self.part_statements(start.mark) else {
             return Ok(());
         };
-        if stmts.is_empty() || self.reload_two_parts(host, &stmts, asks)? {
+        if stmts.is_empty() || self.reload_two_parts(host, &stmts, &start, asks)? {
             return Ok(());
         }
         let tables: Vec<u32> = stmts.iter().map(|s| s.table).collect();
@@ -305,20 +359,49 @@ impl Session {
             return Ok(());
         };
         let table = self.table(&self.page_rec(&part))?.object;
-        let why = Self::part_why(control, part, table, &stmts);
-        if let Some(read) = self.admit_part_read(&why, asks)? {
+        let why = self.part_why(host, control, part, table, &stmts, &start);
+        if let Some(read) = self.admit_part_read(HostShape::OnePart, &why, asks)? {
             self.run_part_read(host, why.control, &why.part, read)?;
         }
         Ok(())
     }
 
-    fn part_why(control: usize, part: St, table: u32, stmts: &[PartStmt]) -> PartWhy {
+    fn part_why(
+        &mut self,
+        host: &St,
+        control: usize,
+        part: St,
+        table: u32,
+        stmts: &[PartStmt],
+        start: &ValidateStart,
+    ) -> PartWhy {
         let stmts = stmts.iter().filter(|s| s.table == table).cloned().collect();
-        PartWhy { control, part, stmts }
+        let engine = self.engine();
+        let link = page_of(&engine, host).controls[control].part_link.as_ref();
+        let link_moved = link.is_some_and(|l| {
+            l.provider.is_some()
+                || l.entries.iter().filter_map(al_ir::LinkEntry::host_field).any(|f| {
+                    let now = self.page_rec(host).borrow().fields[f].clone();
+                    !Self::same_values(std::slice::from_ref(&start.host_row[f]), std::slice::from_ref(&now))
+                })
+        });
+        PartWhy {
+            control,
+            part,
+            stmts,
+            link_moved,
+        }
     }
 
-    /// The reads of a measured two-part host (`two_part_host`). `true` when this served the SetValue.
-    fn reload_two_parts(&mut self, host: &St, stmts: &[PartStmt], asks: SetValueAsks) -> Result<bool, Signal> {
+    /// The reads of a measured two-part host (`two_part_host`). `true` when the host is one: a SetValue its reads do not admit
+    /// keeps main's path for both parts.
+    fn reload_two_parts(
+        &mut self,
+        host: &St,
+        stmts: &[PartStmt],
+        start: &ValidateStart,
+        asks: SetValueAsks,
+    ) -> Result<bool, Signal> {
         if asks.update {
             return Ok(false);
         }
@@ -329,13 +412,13 @@ impl Session {
         // Every written part is planned first: a part whose statements are not measured keeps main's path with its sibling.
         let mut reads = Vec::new();
         for (control, part, table) in parts {
-            let why = Self::part_why(control, part, table, stmts);
+            let why = self.part_why(host, control, part, table, stmts, start);
             let read = if why.stmts.is_empty() {
                 None
             } else {
-                match self.admit_part_read(&why, asks)? {
+                match self.admit_part_read(HostShape::TwoParts, &why, asks)? {
                     Some(read) => Some(read),
-                    None => return Ok(false),
+                    None => return Ok(true),
                 }
             };
             reads.push((why, read));

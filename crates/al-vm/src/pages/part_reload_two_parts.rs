@@ -1,5 +1,5 @@
 //! The two-part host shape of `part_reads_again.rs`: a host with exactly two linked ListParts after a host field's validate wrote
-//! the table of a part (runner issues 11049, 11038). Measured by the probe branch probe-part-reload-two-parts (no open probe pull request;
+//! the table of a part (runner issues 11049, 11038). Measured by the probe branch probe-part-reload-two-parts (corpus PR 2431;
 //! objects 99852-99887; local BC, identical values and logs on every supported major), served under assumption
 //! `host-validate-two-parts-reload` until its pull request is pinned.
 //!
@@ -7,8 +7,8 @@
 //! `sync_parts_after_update`, `run_deferred_part_pass`). A group is the part's triggers for one reload of its two rows
 //! (`r B;r D;r B;r B;c B`), what `sync_part` logs for a part standing on its first row.
 //!
-//! The rule: during the SetValue each part whose source table the validate wrote (Insert, Modify, Delete, ModifyAll; Rename and Truncate keep main's path)
-//! reloads once; a part over another table keeps its rows and runs nothing; a hidden second part reloads like a shown one
+//! The rule: during the SetValue each part whose source table the validate wrote with a ModifyAll reloads once (other writes
+//! keep main's path); a part over another table keeps its rows and runs nothing; a hidden second part reloads like a shown one
 //! (matrix cells `<Host>_<S|T>_<V|H|S>_R*_W*`). A second part shown by a field's DrillDown that called `CurrPage.Update(false)`
 //! reads its rows at the drilldown (one group of part 2), and both parts read once more at the first call on any part or at the
 //! next host SetValue, before the SetValue's own reloads (`Card_S_S_Rnone_WA` setvalue log `P1;P2;P1;P2`, `Card_S_S_Rfirst_WA`
