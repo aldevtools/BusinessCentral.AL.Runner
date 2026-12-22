@@ -1,5 +1,5 @@
-// Refused at the read, as on main: a draw that failed in a trapped procedure or in a failed run; an error trapped inside another
-// asserterror, inside a run, inside a TryFunction, in OnRun or under TransactionModel None; a test that fails after its trapped error (A_Draws
+// Refused at the read, as on main: a draw that failed in a trapped procedure or in a failed run; an error trapped inside a
+// run, inside a TryFunction, in OnRun or under TransactionModel None; a test that fails after its trapped error (A_Draws
 // fails on purpose).
 codeunit 55750 "RC Zero In Trap C"
 {
@@ -41,6 +41,7 @@ codeunit 55751 "RC Zero In Failed Run C"
     end;
 }
 
+// Served, where main refuses it: an asserterror inside an asserterror (corpus PR 2346, "LT SQAE N1 C").
 codeunit 55752 "RC Nested Trap C"
 {
     Subtype = Test;
@@ -61,6 +62,7 @@ codeunit 55752 "RC Nested Trap C"
     end;
 }
 
+// Refused, as on main.
 codeunit 55753 "RC Trap In Run C"
 {
     Subtype = Test;
