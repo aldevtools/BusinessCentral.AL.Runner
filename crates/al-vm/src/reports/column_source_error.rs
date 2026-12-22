@@ -1,10 +1,9 @@
 //! An error raised while a report column's source expression runs, as the platform leaves it: "The SourceExpr for report
 //! control '<column>' is not valid. The following error occurred: <message>", code ReportSourceExpression. A conversion error
 //! is pinned (corpus:"LT QW Tern Column Tests"/QW_TernaryColumn_IntegerOrDecimal, `Session::dataset_column`). Every other
-//! error runs through the assumption `report-column-source-error` (corpus cells: the probe branch
-//! p1220-probe-report-column-errors, ColumnSourceErrorsRaise.al, ColumnSourceErrorsMore.al, ColumnSourceErrorsArgs.al,
-//! ColumnSourceErrorsFormats.al and ColumnSourceErrorsFiles.al, and pull request 2404, ColumnSourceErrors.al, on BC 27.5, 28.5 and
-//! 29.0); this file is the one place that decides it, in two steps.
+//! error runs through the assumption `report-column-source-error` (corpus cells: pull request 2460, ColumnSourceErrorsRaise.al,
+//! ColumnSourceErrorsMore.al, ColumnSourceErrorsArgs.al, ColumnSourceErrorsFormats.al and ColumnSourceErrorsFiles.al, and pull
+//! request 2404, ColumnSourceErrors.al, on BC 27.5, 28.5 and 29.0); this file is the one place that decides it, in two steps.
 //!
 //! 1. The wrap ([`Session::column_source_error`]): the source is a call of a procedure of the report or of a global Record or
 //!    Codeunit variable, with an argument list or without (`ir::ReportColumn::source_calls_procedure`). An error with a message
