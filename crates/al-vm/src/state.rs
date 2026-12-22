@@ -861,9 +861,10 @@ pub(crate) struct EventState {
     pub(crate) skip_dependency_subscribers: bool,
     /// Apps whose subscribers do not run, because they are not installed yet (`Session::set_apps_not_installed`).
     pub(crate) not_installed_apps: Option<std::collections::BTreeSet<u32>>,
-    /// While the subscribers of `GetDatabaseTableTriggerSetup` answer for one table: that table (object index), for the read
-    /// they make under a restricted set (permission_trigger_setup.rs).
-    pub(crate) db_setup_table: Option<usize>,
+    /// While the subscribers of `GetDatabaseTableTriggerSetup` answer for one table: the number of `Session::frames` below
+    /// the ask, so that the frames from there on are the ask's own (`Session::note_dotnet`). Also marks the read the
+    /// subscribers make under a restricted set (permission_trigger_setup.rs).
+    pub(crate) db_setup_ask: Option<usize>,
     /// While `Session::marked_uses_in` runs: the codeunits whose marked single instance had a global read or written
     /// (single_unmeasured.rs). `None`: none runs.
     pub(crate) marked_uses: Option<crate::MarkedUses>,
