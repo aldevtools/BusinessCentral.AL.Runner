@@ -1,0 +1,1 @@
+Speed only: no answer, mark or refusal of any AL code changes (a step over assumed rows returns earlier, a key comparison makes no vector); the Rust test counts the rows a step looks at.
