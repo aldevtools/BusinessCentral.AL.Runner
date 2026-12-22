@@ -4,10 +4,13 @@
   coverage_select.py [--base REV] [--head REV] [--budget-rust 30] [--map FILE] [--usable | --run]
 
 The map (~/.cache/al-runtime/coverage-map/map.sqlite, not committed) says which Rust functions each test executed.
-The selection is a local pre-check. The full run stays with PR CI. It selects Rust tests only, no corpus codeunits.
+The selection selects Rust tests only, no corpus codeunits.
 
-It answers "these tests" only when every changed file is explained completely. What it cannot prove is exit code 3,
-and the caller runs the full tests. `gaps` owns that decision before the build, `run_selection` after it.
+Contract (owner, 2026-12-22): this is a local pre-check. It aims to catch about 95 % of failures and MAY miss one,
+because PR CI runs the full suite on every pull request. So a gap does not force the full suite: the selection runs,
+and one line names the gap ("not covered by the selection, left to CI: ..."). Exit 3, the caller runs the full
+tests, only when there is no usable map (no file, wrong format, a program of OWN without a mapped test) or a git,
+build or test-list command failed. Judge a change to this tool against that, not against the full suite.
 
 Rules, in this order:
   1. A changed line inside a function selects that function, at both ends of the diff (old lines in BASE, new in HEAD).
@@ -15,23 +18,21 @@ Rules, in this order:
   2. A changed line outside every function (const, static, type, field, use, macro_rules) selects every function of
      that file, at a lower weight (FILE_WEIGHT): the map does not know who reads a const or expands a macro.
   3. A changed function the map does not hold (new, renamed, or never executed) falls back to rule 2 for its file.
-  4. Exit code 3, with one line that says why: a build file (Cargo.toml, Cargo.lock, build.rs, rust-toolchain*,
-     .cargo/); no map, or a map with a hole in a program of OWN (a test listed but not measured or not mapped, a profile
-     that could not be read, a test that failed while measured, no record of this at all); a Rust file outside
-     crates/X/tests/ that rule 2 or 3 needs and of which the map holds no function; a file that rule 8 does not cover;
-     a failed git, build or test program; a wanted test name or module prefix that the built program does not list.
+  4. Named as not covered: a build file (Cargo.toml, Cargo.lock, build.rs, rust-toolchain*, .cargo/), a file that
+     rule 8 does not cover, a Rust file outside crates/X/tests/ that rule 2 or 3 needs and of which the map holds no
+     function, a hole in the map (a test not measured or not mapped, an unread profile, a test that failed while
+     measured), and a module prefix that the built program lists no test for.
   5. A test is ranked by the sum of the inverse frequency of the changed functions it executes: a function that most
      tests execute adds almost nothing. The sum is divided by the square root of the test's seconds (a long test
      executes much and would win every time). The best tests are taken until the time budget is used.
   6. Always selected, outside the budget: the text rules (ALWAYS), which read files and not code, and every test of
-     a test file the diff adds or changes (also tests the map does not hold yet). A file of the suite also selects
-     the test that every file of the suite is a module (GUARD): a file without a `mod` line has no test to list.
+     a test file the diff adds or changes (also tests the map does not hold yet).
   7. It builds only the test programs that finish-pr's full step 4 builds too (OWN). A test of another program (IF_BUILT,
      a changed test file) runs only when the diff touches its crate and the program is already built from these sources.
   8. A file that is not Rust, or a Rust fixture, executes in no function. Its readers are searched in the Rust sources
      of HEAD (a string that resolves to the file; for a script also a script that calls it), and READERS names the
      modules that read a folder. A test module with a string that is only the file's name runs too; it proves no reader.
-     No reader and no row of READERS: exit code 3.
+     No reader and no row of READERS: not covered (rule 4).
 Python 3 only, no dependency. Run it in a checkout of the repository.
 """
 import argparse
@@ -58,7 +59,8 @@ ALWAYS = [("al-test-cli", "suite", m + "::")
           for m in ("citations", "codemap", "readable_messages", "refusal_keys", "awaiting_assumptions") + EVERY_FILE]
 # It scans the Rust sources for session state, and prepush does not run it.
 ALWAYS.append(("al-test-cli", "outside_session_state", ""))
-GUARD = ("al-test-cli", "suite", "every_file_of_the_suite_is_a_module")
+# A suite file without a `mod` line compiles into no test, so only this test sees it.
+ALWAYS.append(("al-test-cli", "suite", "every_file_of_the_suite_is_a_module"))
 IF_BUILT = [
     # A table check: the declared .NET result types against the registry. It reads tables, no changed function.
     ("al-vm", "dotnet", "the_declared_result_types_match_the_registry"),
@@ -297,7 +299,7 @@ def add_readers(repo, head, res):
 
 
 def changed(repo, base, head):
-    """What the diff changes: {"fns": {(file, fn)}, "files": {file}, "full": {crate}, "tests": {(pkg, target, prefix)},
+    """What the diff changes: {"fns": {(file, fn)}, "files": {file}, "full": {build file}, "tests": {(pkg, target, prefix)},
     "other": [file], "unknown": [file], "crates": {crate}}. `files` are the files with a change outside every function,
     "other" the files that are read and not executed, "unknown" those of them that no rule covers."""
     res = {"fns": set(), "files": set(), "full": set(), "tests": set(), "other": [], "unknown": [], "crates": set()}
@@ -310,13 +312,11 @@ def changed(repo, base, head):
         if m:
             res["crates"].add(m.group(1))
         if BUILD_FILE.search(f):
-            res["full"].add(m.group(1) if m else "*")
+            res["full"].add(f)
             continue
         t = test_prefix(f)
         if t and has:  # a deleted file has no test to list
             res["tests"].add(t)
-            if t[:2] == GUARD[:2]:
-                res["tests"].add(GUARD)
         if not f.endswith(".rs") or RUST_FIXTURE.match(f):
             res["other"].append(f)
             continue
@@ -374,16 +374,26 @@ class Map:
             yield fid, file, name, ids
 
     def missing(self):
-        """What the map lacks for a selection, or None: each program of OWN must be measured and mapped in full."""
+        """Why the map cannot be used at all, or None."""
+        ran = set()
+        for _fid, _file, _name, ids in self.rows("1", ()):
+            ran.update(self.tests[t][:2] for t in ids if t in self.tests)
         for pkg, target in OWN:
-            record = self.meta.get(f"target:{pkg}:{target}")
-            if record is None:
+            if f"target:{pkg}:{target}" not in self.meta:
                 return f"the map has no record of what it measured of {pkg} {target} (not measured, or an old map)"
-            r = json.loads(record)
-            if not r["listed"] or r["measured"] != r["listed"] or r["mapped"] != r["listed"] or r["unread"] or r["failed"]:
-                return (f"the map has a hole in {pkg} {target}: {r['listed']} listed, {r['measured']} measured, "
-                        f"{r['mapped']} mapped, {len(r['unread'])} with an unread profile, {len(r['failed'])} failed")
+            if (pkg, target) not in ran:
+                return f"the map holds no mapped test of {pkg} {target}"
         return None
+
+    def holes(self):
+        """What a measurement of a program of OWN left out, one text per program with a hole."""
+        out = []
+        for pkg, target in OWN:
+            r = json.loads(self.meta[f"target:{pkg}:{target}"])
+            if r["measured"] != r["listed"] or r["mapped"] != r["listed"] or r["unread"] or r["failed"]:
+                out.append(f"tests of {pkg} {target} with a hole in the map ({r['listed']} listed, {r['measured']} measured, "
+                           f"{r['mapped']} mapped, {len(r['unread'])} unread profiles, {len(r['failed'])} failed)")
+        return out
 
     def holds(self, file):
         """Whether the map holds a function of `file`."""
@@ -391,16 +401,17 @@ class Map:
 
 
 def gaps(mp, ch):
-    """Why the diff is not explained completely, or None."""
-    mapped = mp.missing()
-    if mapped:
-        return mapped
-    # A file of crates/X/tests/ is explained by its module prefix. Every other changed Rust file needs its functions.
-    blind = sorted(f for f in ch["files"] | {f for f, _n in ch["fns"]} if not test_prefix(f) and not mp.holds(f))
-    if blind:
-        more = f" and {len(blind) - 3} more" if len(blind) > 3 else ""
-        return f"the map holds no function of {', '.join(blind[:3])}{more}, so it cannot say which tests run it"
-    return None
+    """What the selection cannot follow: files and holes of the map."""
+    # A file of crates/X/tests/ is followed by its module prefix. Every other changed Rust file needs its functions.
+    blind = {f for f in ch["files"] | {f for f, _n in ch["fns"]} if not test_prefix(f) and not mp.holds(f)}
+    return sorted(ch["full"] | set(ch["unknown"]) | blind) + mp.holes()
+
+
+def name_gaps(names):
+    """One line for what is left to CI."""
+    if names:
+        more = f" and {len(names) - 8} more" if len(names) > 8 else ""
+        print(f"coverage_select: not covered by the selection, left to CI: {', '.join(names[:8])}{more}", flush=True)
 
 
 def select(mp, ch, budget, jobs=None):
@@ -543,10 +554,7 @@ def run_selection(repo, want):
             return 3
         tests = [ln[:-6] for ln in listed.stdout.splitlines() if ln.endswith(": test")]
         chosen, prefixes = want[(pkg, target)]
-        gone = sorted(chosen - set(tests)) + sorted(p for p in prefixes if not any(n.startswith(p) for n in tests))
-        if gone:
-            print(f"coverage_select: no selection: {pkg} {target} lists no test for {', '.join(gone[:3])}: run the full tests")
-            return 3
+        name_gaps([f"{pkg} {target} {p} (lists no test)" for p in sorted(prefixes) if not any(n.startswith(p) for n in tests)])
         names = picked(tests, chosen, prefixes)
         if names:
             runs.append((pkg, target, exe, cwd, env, names))
@@ -599,16 +607,8 @@ def selection(a):
         return 3
     base = git(repo, "merge-base", a.base, a.head).strip()
     ch = changed(repo, base, a.head)
-    if ch["full"]:
-        print(f"coverage_select: a build file changed ({' '.join(sorted(ch['full']))}): run the full tests")
-        return 3
-    if ch["unknown"]:
-        more = f" and {len(ch['unknown']) - 3} more" if len(ch["unknown"]) > 3 else ""
-        print(f"coverage_select: no rule says which tests read {', '.join(ch['unknown'][:3])}"
-              f"{more}: run the full tests")
-        return 3
     mp = Map(a.map)
-    why = gaps(mp, ch)
+    why = mp.missing()
     if why:
         print(f"coverage_select: {why}: run the full tests")
         return 3
@@ -620,6 +620,7 @@ def selection(a):
           f"{len(ch['fns'])} changed functions, {len(ch['files'])} files changed outside a function")
     print(f"coverage_select: {len(chosen)} tests by coverage ({sum(mp.tests[t][3] for _s, t in chosen):.0f} test-seconds), "
           "plus always-run and changed test files; CI runs all", flush=True)
+    name_gaps(gaps(mp, ch))
     if a.run:
         return run_selection(repo, want)
     print("  " + " ".join(build_command(want)))

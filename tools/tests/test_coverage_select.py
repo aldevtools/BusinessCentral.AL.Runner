@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Test of tools/coverage_select.py and the map format of tools/coverage_map.py: python3 tools/tests/test_coverage_select.py"""
+import contextlib
+import io
 import os
 import subprocess
 import sys
@@ -152,7 +154,7 @@ class Diff(unittest.TestCase):
             ch = cs.changed(repo, "HEAD~1", "HEAD")
         self.assertEqual(ch["fns"], {("crates/a/src/x.rs", "first"), ("crates/a/src/x.rs", "inner"), ("crates/a/tests/suite/new_case.rs", "t")})
         self.assertEqual(ch["files"], {"crates/a/src/x.rs"})
-        self.assertEqual(ch["full"], {"a"})
+        self.assertEqual(ch["full"], {"crates/a/Cargo.toml"})
         self.assertEqual(ch["tests"], {("a", "suite", "new_case::")})
         self.assertEqual(ch["crates"], {"a"})
 
@@ -279,18 +281,14 @@ class NonRustFiles(Repo):
 
 
 class SuiteFiles(Repo):
-    GUARD = ("al-test-cli", "suite", "every_file_of_the_suite_is_a_module")
-
-    def test_a_new_or_changed_suite_file_selects_the_module_guard(self):
-        for name, text in (("orphan", "#[test]\nfn t() {}\n"), ("fixture_test", "// changed\n")):
-            ch = self.changed({f"crates/al-test-cli/tests/suite/{name}.rs": text})
-            self.assertIn(self.GUARD, ch["tests"], name)
+    def test_the_module_guard_always_runs(self):
+        self.assertIn(("al-test-cli", "suite", "every_file_of_the_suite_is_a_module"), cs.ALWAYS)
 
     def test_a_deleted_suite_file_wants_no_tests_of_its_own(self):
         git(self.repo, "rm", "-q", "crates/al-test-cli/tests/suite/tool_test.rs")
         self.assertNotIn("tool_test", self.modules(self.changed({})))
 
-    def test_a_wanted_module_that_lists_no_test_exits_3_and_runs_nothing(self):
+    def test_a_wanted_module_that_lists_no_test_is_named_and_the_rest_runs(self):
         exe = os.path.join(self.repo, "fake")
         ran = os.path.join(self.repo, "ran")
         write(exe, '#!/bin/sh\nif [ "$1" = --list ]; then echo "citations::c: test"; else touch "%s"; fi\n' % ran)
@@ -300,9 +298,10 @@ class SuiteFiles(Repo):
                 '"target":{"kind":["test"],"name":"suite"},"profile":{"test":true}}' % exe)
         with mock.patch.object(cs, "build_command", lambda want: ["printf", "%s\\n", line]):
             want = {("al-test-cli", "suite"): (set(), {"citations::", "orphan::"})}
-            self.assertEqual(cs.run_selection(self.repo, want), 3)
-            self.assertFalse(os.path.exists(ran))
-            self.assertEqual(cs.run_selection(self.repo, {("al-test-cli", "suite"): (set(), {"citations::"})}), 0)
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(cs.run_selection(self.repo, want), 0)
+            self.assertTrue(os.path.exists(ran))
+            self.assertIn("not covered by the selection, left to CI: al-test-cli suite orphan::", out.getvalue())
 
 
 class NoSelection(Repo):
@@ -318,18 +317,17 @@ class NoSelection(Repo):
         db.close()
         return path
 
-    def usable(self, *args):
-        p = subprocess.run([sys.executable, os.path.join(HERE, "..", "coverage_select.py"), "--usable", *args],
+    def usable(self, *args, mode="--usable"):
+        p = subprocess.run([sys.executable, os.path.join(HERE, "..", "coverage_select.py"), mode, *args],
                            cwd=self.repo, capture_output=True, text=True)
         return p.returncode, p.stdout.strip().splitlines()
 
     def test_a_complete_map_and_a_known_diff_are_usable(self):
         self.assertEqual(self.usable("--base", "HEAD", "--map", self.map()), (0, []))
 
-    def test_a_bad_base_an_unknown_file_or_a_bad_map_exit_3_with_one_line(self):
+    def test_a_bad_base_or_a_bad_map_exit_3_with_one_line(self):
         good = self.map()
-        self.commit({"release/pack.cfg": "x\n"})
-        cases = [("--base", "no-such-rev", "--map", good), ("--base", "HEAD~1", "--map", good),
+        cases = [("--base", "no-such-rev", "--map", good), ("--base", "HEAD", "--map", good + ".none"),
                  ("--base", "HEAD", "--map", os.path.join(self.repo, "crates/a/src/x.rs"))]
         for args in cases:
             rc, out = self.usable(*args)
@@ -345,19 +343,24 @@ class NoSelection(Repo):
         db.close()
         self.assertEqual(self.usable("--base", "HEAD", "--map", path)[0], 3)
 
-    def test_a_target_with_a_hole_exits_3_and_says_which(self):
+    def gap(self, *args):
+        """The exit code and the "not covered" lines of a selection (without --run)."""
+        rc, out = self.usable(*args, mode="--budget-rust=30")
+        return rc, [ln for ln in out if "not covered by the selection, left to CI: " in ln]
+
+    def test_a_target_with_a_hole_is_named_and_the_selection_still_applies(self):
         unread = [("t", 1.0, {"s"}, 0, 0), ("u", 1.0, {"s"}, 0, 1)]
         not_ok = [("t", 1.0, {"s"}, 0, 0), ("u", 1.0, {"s"}, -1, 0)]
         unmapped = [("t", 1.0, {"s"}, 0, 0), ("u", 1.0, set(), 0, 0)]
         trial = [("t", 1.0, {"s"}, 0, 0)]
-        for rows, listed in ((unread, 2), (not_ok, 2), (unmapped, 2), (trial, 2)):
+        for rows in (unread, not_ok, unmapped, trial):
             path = self.map()
             db = cm.open_db(path)
-            cm.store(db, *cs.OWN[1], rows, {"s": ("crates/a/src/x.rs", "text")}, {}, listed=listed)
+            cm.store(db, *cs.OWN[1], rows, {"s": ("crates/a/src/x.rs", "text")}, {}, listed=2)
             db.close()
-            rc, out = self.usable("--base", "HEAD", "--map", path)
-            self.assertEqual(rc, 3, rows)
-            self.assertIn("al-test-cli suite", out[0])
+            rc, lines = self.gap("--base", "HEAD", "--map", path)
+            self.assertEqual((rc, len(lines)), (0, 1), rows)
+            self.assertIn("al-test-cli suite", lines[0])
             os.remove(path)
 
     def test_a_map_of_the_old_format_exits_3(self):
@@ -368,20 +371,21 @@ class NoSelection(Repo):
         db.close()
         self.assertEqual(self.usable("--base", "HEAD", "--map", path)[0], 3)
 
-    def test_a_change_in_code_the_map_holds_no_function_of_exits_3(self):
+    def test_a_file_the_selection_cannot_follow_is_named_and_left_to_ci(self):
         good = self.map()
-        self.assertEqual(self.usable("--base", "HEAD", "--map", good)[0], 0)
-        for files in ({"crates/a/src/types.rs": "pub const N: u8 = 1;\n"}, {"crates/a/src/new.rs": "fn n() {}\n"},
-                      {"crates/a/data/table.txt": "2\n"}):  # its reader is a const that no function of the map stands for
-            self.commit(files)
-            rc, out = self.usable("--base", "HEAD~1", "--map", good)
-            self.assertEqual((rc, len(out)), (3, 1), (files, out))
+        for file, text in (("crates/a/src/types.rs", "pub const N: u8 = 1;\n"), ("crates/a/src/new.rs", "fn n() {}\n"),
+                           ("crates/a/src/new_tests.rs", "#[test]\nfn t() {}\n"), ("release/pack.cfg", "x\n"),
+                           ("crates/a/Cargo.toml", "[package]\n")):
+            self.commit({file: text})
+            rc, lines = self.gap("--base", "HEAD~1", "--map", good)
+            self.assertEqual((rc, len(lines)), (0, 1), file)
+            self.assertIn(file, lines[0])
 
-    def test_a_change_in_mapped_code_and_a_new_suite_file_are_usable(self):
+    def test_a_change_in_mapped_code_names_no_gap(self):
         good = self.map()
         self.commit({"crates/a/src/x.rs": self.BASE["crates/a/src/x.rs"] + "fn added() {}\n",
                      "crates/al-test-cli/tests/suite/orphan.rs": "const N: u8 = 1;\n"})
-        self.assertEqual(self.usable("--base", "HEAD~1", "--map", good), (0, []))
+        self.assertEqual(self.gap("--base", "HEAD~1", "--map", good), (0, []))
 
     def test_a_program_that_cannot_list_its_tests_exits_3(self):
         exe = os.path.join(self.repo, "broken")

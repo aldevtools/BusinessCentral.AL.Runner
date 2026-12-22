@@ -16,7 +16,7 @@ enclosing function. Raw profiles go to /dev/shm, one folder per test, and are de
 The map is ~/.cache/al-runtime/coverage-map/map.sqlite; a new run replaces only the targets it measured. It works on a
 copy and renames it at the end: a failed command or an empty result leaves the old map.
 For each target it records how many tests were listed (ignored ones left out), measured and mapped, which had a profile
-that could not be read and which failed. The selector refuses a map with such a hole. A trial (--limit) writes to the
+that could not be read and which failed. The selector names such a hole as not covered. A trial (--limit) writes to the
 map path with `.trial` added, never to the path itself.
 Python 3 only; needs llvm-profdata and llvm-cov of the rustc LLVM version on PATH.
 """
