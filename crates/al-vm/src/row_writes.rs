@@ -7,7 +7,8 @@
 //! (al-data `MemStore::mark_next_write`), so a point in time is a value of that clock (`Session::write_mark`), not a
 //! SystemRowVersion. A row an earlier session wrote (a carried baseline, a moved temporary table) reads 0 in this one:
 //! its mark holds that session's clock. A write that stamps nothing (a Modify that changes nothing, a temporary table
-//! that never stamps, a table without a row version, a platform row the runtime writes) leaves a row's mark as it was,
+//! with an SQLTimestamp field, a table without a row version, a platform row the runtime writes) leaves a row's mark as it
+//! was (a temporary table without an SQLTimestamp field never stamps either, but still counts a version and marks, as on main),
 //! and a row it puts on a key (an Insert, a Rename) has none. Page code that asks whether a row was written reads the
 //! mark ([`Session::row_written_at`], [`Session::db_row_written_at`]); page code that reads the SystemRowVersion as a
 //! value reads the field.
