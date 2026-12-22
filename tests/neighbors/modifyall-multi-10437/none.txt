@@ -1,0 +1,1 @@
+The change is BC 30 only and CI runs neighbor apps on BC 29, where the app does not compile; its shapes are Rust tests (crates/al-testrun/tests/suite/modify_all_pairs.rs).

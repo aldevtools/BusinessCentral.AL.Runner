@@ -1710,3 +1710,18 @@ fn a_recordref_that_is_not_a_local_as_the_record_of_page_run_below_runtime_17_co
     let local = cu(&format!("procedure P() var RecRef: RecordRef; begin {three} end;"));
     assert_eq!(diags_declared("29", "16.1", &[RECREF_RUN_OBJECTS, &local]).len(), 3);
 }
+
+// The assumption `modifyall-several-pairs`: the field positions of a ModifyAll with several pairs (compiler 30.0.47).
+#[test]
+fn modify_all_with_several_pairs_takes_a_field_once_in_each_field_position() {
+    let table = r#"table 50000 "T" { fields { field(1; "No."; Integer) { } field(2; A; Integer) { } field(3; B; Integer) { } } }"#;
+    let call = |args: &str| {
+        let body = format!("procedure P() var R: Record T; V: Integer; begin R.ModifyAll({args}); end;");
+        diags_for("30.0", &[table, &cu(&body)])
+    };
+    assert!(call("A, 1, B, 2").is_empty(), "{:?}", call("A, 1, B, 2"));
+    for (args, code) in [("A, 1, A, 2", "AL0937"), ("A, 1, V, 2", "AL0166"), ("A, 1, 3, 2", "AL0166")] {
+        let found = call(args);
+        assert!(found.iter().any(|d| d.contains(code)), "{args}: {found:?}");
+    }
+}

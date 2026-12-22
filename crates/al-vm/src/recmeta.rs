@@ -14,7 +14,6 @@ use crate::Session;
 use crate::blob_transfer::BlobMove;
 use crate::permission_bulk_no_match::RecordCaller;
 use crate::recordid_key_values::{KeyReader, KeyText, split_key_text};
-use crate::records::same_dep_cell::{BulkRow, BulkServe};
 use crate::records::transfer_removed::{
     AppRel, Layout, MoveState, Rows, TransferApps, enum_facts, removed_pair_measured,
 };
