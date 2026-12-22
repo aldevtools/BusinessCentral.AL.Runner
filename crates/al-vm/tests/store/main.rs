@@ -61,6 +61,7 @@ mod flowfields;
 mod format_record_std9;
 mod fresh_record_template;
 mod general_journal;
+mod get_by_system_id_other_company;
 mod get_by_system_id_unused;
 mod get_filters_flow_classes;
 mod get_recordid_other_table;
