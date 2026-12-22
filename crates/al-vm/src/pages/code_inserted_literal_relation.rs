@@ -452,6 +452,10 @@ impl Session {
     /// InitValue on a table field, a StyleExpr on another field of Rec, MainParityNeighbors.al and corpus pull request
     /// 1981), and keeps the assumption.
     pub(super) fn literal_relation_page_pinned(&self, st: &St) -> Result<bool, Signal> {
+        let table = self.table(&self.page_rec(st))?;
+        if !table_as_plain(&self.engine(), &table) {
+            return Ok(false);
+        }
         Ok(self
             .literal_relation_changes(st)?
             .is_some_and(|(changes, base)| nt8_fact_set(&changes, base) || measured_together(changes, base)))
@@ -579,7 +583,12 @@ const PART_CONTROLS: [&[(ir::ControlKind, &str)]; 3] = [
 /// Whether the page of part `i` (object `part_object`, over `table`) has the controls of `PART_CONTROLS`, in their order,
 /// each field control bound to the field of Rec or the unbounded Text variable of its name. Their properties and
 /// triggers are `coded_extra_parts`'.
-fn part_controls_as_base(engine: &crate::Engine, part_object: usize, table: &al_data::TableDef, i: usize) -> bool {
+pub(super) fn part_controls_as_base(
+    engine: &crate::Engine,
+    part_object: usize,
+    table: &al_data::TableDef,
+    i: usize,
+) -> bool {
     let object = &engine.program.objects[part_object];
     let Some(page) = object.page.as_ref() else {
         return false;
@@ -712,6 +721,43 @@ fn table_changes(
         };
         typed && validate
     })
+}
+
+/// Whether `table` declares, beside its fields and key columns, what the line tables of the literal cells declare (LT NT8
+/// Line :1422-:1447): DataClassification = CustomerContent, data per company, a clustered
+/// primary key and no other key property, such as Unique, and the OnInsert that numbers "Sort No." on the tables that
+/// have the field, no other table trigger or extension. Asked for the literal mark alone; the walk serves as before.
+pub(super) fn table_as_plain(engine: &crate::Engine, table: &al_data::TableDef) -> bool {
+    let object = &engine.program.objects[table.object as usize];
+    let Some(declared) = object.table.as_ref() else {
+        return false;
+    };
+    let classified = matches!(object.properties.as_slice(), [(k, v)]
+        if k.eq_ignore_ascii_case("DataClassification") && v.trim().eq_ignore_ascii_case("CustomerContent"));
+    let triggers: Vec<String> = object
+        .routines
+        .iter()
+        .filter(|r| r.is_trigger && r.field.is_none())
+        .map(|r| r.name.to_ascii_lowercase())
+        .collect();
+    // The line tables with "Sort No." number it in OnInsert.
+    let numbered = table.fields.iter().any(|d| name_is(&d.name, "Sort No."));
+    let expected: &[&str] = if numbered { &["oninsert"] } else { &[] };
+    let keys = declared
+        .key_props
+        .iter()
+        .enumerate()
+        .all(|(i, props)| match props.as_slice() {
+            [] => i > 0,
+            [(k, v)] => i == 0 && k.eq_ignore_ascii_case("Clustered") && v.trim().eq_ignore_ascii_case("true"),
+            _ => false,
+        });
+    classified
+        && triggers == expected
+        && keys
+        && declared.unique_keys.iter().skip(1).all(|unique| !unique)
+        && declared.per_company
+        && declared.extensions.is_empty()
 }
 
 /// The fields of `table` as the line tables of the literal cells have them, each with its definition: the fields `names`
@@ -950,7 +996,7 @@ fn push(changes: &mut Vec<Change>, change: Change) -> bool {
 /// (LT YA0), cleared by a ClearAll in another trigger (LT YB0) and passed by `var` to a procedure that sets it false
 /// (LT YC0) keep main's refusal (EditableNeighbors.al). A page extension, which could clear or write the variable, never
 /// reaches here: `coded_extra_shape_as` takes only a page without one.
-fn variable_set_true_on_open(engine: &crate::Engine, object: usize, v: &ir::PropVal) -> bool {
+pub(super) fn variable_set_true_on_open(engine: &crate::Engine, object: usize, v: &ir::PropVal) -> bool {
     let Some(o) = engine.program.objects.get(object) else {
         return false;
     };

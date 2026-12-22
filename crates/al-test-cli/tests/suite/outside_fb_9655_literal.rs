@@ -49,6 +49,19 @@ pub(super) fn passes_pinned(source: &str, codeunit: &str, n: usize) {
     passes_with_literal_mark(source, codeunit, n, false);
 }
 
+/// Whether the cell `name` is on a page with a property kind of the field controls, the actions or the parts, which keeps
+/// the literal entry (review of al-runner PR 11071).
+pub(super) fn kind_page(name: &str) -> bool {
+    let kinds = [
+        "EveryPropertyKind",
+        "ControlProperties",
+        "ActionProperties",
+        "PartProperties",
+    ];
+    // A kind page without a literal control, a copied base cell, has nothing to mark.
+    name.contains("Literal") && kinds.iter().any(|k| name.contains(k))
+}
+
 /// Each of the `n` tests of codeunit `codeunit` in `source` passes, flagged with the entries of the page with code, and
 /// with the literal entry when `literal`.
 fn passes_with_literal_mark(source: &str, codeunit: &str, n: usize, literal: bool) {
@@ -148,8 +161,8 @@ const BESIDE_RELATION: &str =
 const SET_NEIGHBORS: &str =
     include_str!("../../../../tests/neighbors/9655-literal-properties/src/LiteralSetNeighbors.al");
 
-/// The cells of corpus pull request 1852 pass, flagged with the page-properties entry and not with the literal entry:
-/// each shape of the literal controls on the page with every property kind, and the copied base cell of 1682.
+/// The cells of corpus pull request 1852 pass, flagged with the page-properties entry, and with the literal entry on the
+/// page with every property kind: each shape of the literal controls on the page with every property kind, and the copied base cell of 1682.
 #[test]
 fn issue_9666_literal_every_kind_cells() {
     let o = super::outside_fb_8712::outcomes(EVERY_KIND, "LT NQ6 Tests");
@@ -160,8 +173,9 @@ fn issue_9666_literal_every_kind_cells() {
             marks.contains(&ListNewLineExtraCodeCodedPageProperties),
             "{name}: {marks:?}"
         );
-        assert!(
-            !marks.contains(&ListNewLineExtraCodeCodedLiteralProperties),
+        assert_eq!(
+            marks.contains(&ListNewLineExtraCodeCodedLiteralProperties),
+            kind_page(name),
             "{name}: {marks:?}"
         );
     }
@@ -207,8 +221,8 @@ const RELATION_SHAPES: &str =
 
 /// The cells of corpus pull request 1871 pass: each literal shape on 1682's pages with one property kind (LT NA1), 1692's two
 /// literal controls in the other slots (LT NB1), the two literal controls in the other slots of the page with every property
-/// kind (LT NB2), and the Remark pair in the other slots beside 1737's landing and later relations (LT NB5, LT NB6). No
-/// cell is flagged with the literal entry: each literal control stands where the cell measures it.
+/// kind (LT NB2), and the Remark pair in the other slots beside 1737's landing and later relations (LT NB5, LT NB6). Only
+/// the cells on a page with a control, action or part property kind are flagged with the literal entry.
 #[test]
 fn issue_9666_literal_kinds_and_slots_cells() {
     for (codeunit, n) in [
@@ -222,8 +236,9 @@ fn issue_9666_literal_kinds_and_slots_cells() {
         assert_eq!(o.len(), n, "{codeunit}");
         for (name, r, marks) in &o {
             assert_eq!(*r, Outcome::Pass, "{name}");
-            assert!(
-                !marks.contains(&ListNewLineExtraCodeCodedLiteralProperties),
+            assert_eq!(
+                marks.contains(&ListNewLineExtraCodeCodedLiteralProperties),
+                kind_page(name),
                 "{name}: {marks:?}"
             );
         }
@@ -303,10 +318,10 @@ fn issue_10348_one_fact_beside_a_pinned_layout_keeps_the_assumption() {
     for n in [0, 1, 2, 3, 5, 6, 7, 8, 9] {
         passes_flagged(&source, &format!("LT NB1 M{n:02} Tests"), 1);
     }
-    for n in 10..16 {
+    for n in 10..17 {
         passes_flagged(&source, &format!("LT NB1T{n} Tests"), 1);
     }
-    for n in [0, 1, 2] {
+    for n in 0..6 {
         passes_flagged(&source, &format!("LT NB2 V{n:02} Tests"), 1);
     }
 }

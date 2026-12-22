@@ -25,7 +25,9 @@
 //! (`al-vm` pages/code_inserted_literal_slots.rs, al-runner issue 10348). The probes and the neighbor files are read
 //! from the neighbor app.
 
-use super::outside_fb_9655_literal::{MAIN_REFUSAL, keeps_main_refusal, passes_flagged, passes_pinned, refused};
+use super::outside_fb_9655_literal::{
+    MAIN_REFUSAL, keeps_main_refusal, kind_page, passes_flagged, passes_pinned, refused,
+};
 use al_builtins::assumptions::Assumption::ListNewLineExtraCodeCodedLiteralProperties;
 use al_test_cli::report::Outcome;
 
@@ -46,13 +48,14 @@ const KINDS: &str = include_str!("../../../../tests/neighbors/10024-sorted-liter
 const RELATION: &str =
     include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralRelation.al");
 
-/// Every cell passes clean of the literal entry: the cells of corpus pull requests 1692 and 1754 with the sorted view,
+/// Every cell passes, clean of the literal entry but on the page with every property kind (LT NS8): the cells of corpus pull requests 1692 and 1754 with the sorted view,
 /// and each literal shape on the sorted page with the page properties (the repro of 10024 among them).
 #[test]
 fn issue_10024_sorted_literal_cells() {
-    for (codeunit, count) in [("LT NS6 Tests", 4), ("LT NS7 Tests", 4), ("LT NS8 Tests", 5)] {
+    for (codeunit, count) in [("LT NS6 Tests", 4), ("LT NS7 Tests", 4)] {
         passes_pinned(PROBE, codeunit, count);
     }
+    passes_flagged(PROBE, "LT NS8 Tests", 5);
 }
 
 /// A literal on the related later control of a sorted page keeps main's refusal at the landing's refresh.
@@ -63,17 +66,19 @@ fn issue_10024_literal_on_a_related_control_of_a_sorted_page_keeps_main() {
 
 /// The cells of corpus pull request 1872 pass: each literal shape on 1761's sorted pages with one property kind (LT NA2),
 /// 1847's two literal controls in the other slots (LT NB3), and two literal controls in every slot of the sorted page with
-/// every property kind (LT NB4). No cell is flagged with the literal entry, the copied base cells of 1761 among them.
+/// every property kind (LT NB4). The cells on a page with a control, action or part property kind are flagged with the
+/// literal entry.
 #[test]
 fn issue_10040_sorted_literal_kinds_and_slots_cells() {
     passes_pinned(KINDS, "LT NB3 Tests", 5);
-    passes_pinned(KINDS, "LT NB4 Tests", 6);
+    passes_flagged(KINDS, "LT NB4 Tests", 6);
     let o = super::outside_fb_8712::outcomes(KINDS, "LT NA2 Tests");
     assert_eq!(o.len(), 28);
     for (name, r, marks) in &o {
         assert_eq!(*r, Outcome::Pass, "{name}");
-        assert!(
-            !marks.contains(&ListNewLineExtraCodeCodedLiteralProperties),
+        assert_eq!(
+            marks.contains(&ListNewLineExtraCodeCodedLiteralProperties),
+            kind_page(name),
             "{name}: {marks:?}"
         );
     }
@@ -189,8 +194,8 @@ const LANDING_SHAPES: &str =
 const KIND_SETS_SLOTS: &str =
     include_str!("../../../../tests/neighbors/10024-sorted-literal/src/ProbeSortedLiteralKindSetsSlots.al");
 
-/// Each `(codeunit, served, refused)` of `units` in `probe`, compiled once: `served` tests pass clean of the literal
-/// entry, and `refused` tests, each a cell of the Value control on the Mark field, keep main's refusal at the landing's
+/// Each `(codeunit, served, refused)` of `units` in `probe`, compiled once: `served` tests pass, with the literal
+/// entry only on a `kind_page`, and `refused` tests, each a cell of the Value control on the Mark field, keep main's refusal at the landing's
 /// refresh.
 fn cells(probe: &str, units: &[(&str, usize, usize)]) {
     let names: Vec<&str> = units.iter().map(|u| u.0).collect();
@@ -208,8 +213,9 @@ fn cells(probe: &str, units: &[(&str, usize, usize)]) {
                 continue;
             }
             assert_eq!(*r, Outcome::Pass, "{name}");
-            assert!(
-                !marks.contains(&ListNewLineExtraCodeCodedLiteralProperties),
+            assert_eq!(
+                marks.contains(&ListNewLineExtraCodeCodedLiteralProperties),
+                kind_page(name),
                 "{name}: {marks:?}"
             );
         }
@@ -283,7 +289,7 @@ fn issue_10040_single_changes_on_the_landing_page_cells() {
     );
 }
 
-/// The cells of corpus pull request 1968 pass clean of the literal entry.
+/// The cells of corpus pull request 1968 pass, with the literal entry only on a `kind_page`.
 #[test]
 fn issue_10040_literal_slots_on_the_kind_set_pages_cells() {
     let units: Vec<(String, usize)> = KIND_SET_UNITS
@@ -569,7 +575,7 @@ fn issue_10348_one_fact_beside_a_pinned_sorted_layout_keeps_the_assumption() {
     for n in [0, 1, 2, 3, 5, 6, 7, 8, 9] {
         passes_flagged(&source, &format!("LT SB0 M{n:02} Tests"), 1);
     }
-    for n in 10..17 {
+    for n in 10..19 {
         passes_flagged(&source, &format!("LT SB0T{n} Tests"), 1);
     }
 }

@@ -5985,7 +5985,7 @@ table 89620 "LT SB0T16 Line"
         field(7; Shown; Text[30]) { }
         field(8; Status; Text[10]) { }
         field(9; "Style Text"; Text[30]) { }
-        field(10; "Order No."; Integer) { }
+        field(10; "Sort No."; Integer) { }
         field(11; Remark; Text[30]) { }
         field(12; Hint; Text[30]) { }
     }
@@ -5993,20 +5993,10 @@ table 89620 "LT SB0T16 Line"
     keys
     {
         key(PK; "Group Code", "Entry No.") { Clustered = true; }
-        key(BySort; "Group Code", "Order No.") { }
+        key(BySort; "Group Code", "Sort No.") { }
     }
 
     // Numbers a new line after the last line of its group.
-    trigger OnInsert()
-    var
-        Last: Record "LT SB0T16 Line";
-    begin
-        Last.SetCurrentKey("Order No.");
-        Last.SetRange("Group Code", "Group Code");
-        if Last.FindLast() then
-            "Order No." := Last."Order No." + 10;
-    end;
-
     // Sets the field that shows the value, as the page's Value control asks.
     procedure ApplyValue()
     begin
@@ -6338,7 +6328,7 @@ page 89632 "LT SB0T16 Lines"
 {
     PageType = List;
     SourceTable = "LT SB0T16 Line";
-    SourceTableView = sorting("Order No.") order(ascending);
+    SourceTableView = sorting("Sort No.") order(ascending);
     AutoSplitKey = true;
     ApplicationArea = All;
     UsageCategory = None;
@@ -6488,7 +6478,7 @@ codeunit 89634 "LT SB0T16 Tests"
 
     [Test]
     [HandlerFunctions('H')]
-    procedure NewLine_SortViewOnAnotherField_KeepsTheAssumption()
+    procedure NewLine_TableOnInsert_KeepsTheAssumption()
     var
         Opener: Codeunit "LT SB0T16 Opener";
     begin
@@ -6552,6 +6542,1214 @@ codeunit 89634 "LT SB0T16 Tests"
     local procedure Stamps() Result: Text
     var
         Stamp: Record "LT SB0T16 Stamp";
+    begin
+        if Stamp.FindSet() then
+            repeat
+                Result += Stamp.Text + ';';
+            until Stamp.Next() = 0;
+    end;
+
+    local procedure Check(What: Text; Expected: Text; Actual: Text)
+    begin
+        if Expected <> Actual then
+            Error('%1: expected <%2>, found <%3>.', What, Expected, Actual);
+    end;
+}
+
+table 89635 "LT SB0T17 Line"
+{
+    DataClassification = CustomerContent;
+
+    fields
+    {
+        field(1; "Group Code"; Code[10]) { }
+        field(2; "Entry No."; Integer) { AutoIncrement = true; }
+        field(3; Name; Text[30])
+        {
+            trigger OnValidate()
+            begin
+                if "Entry No." = 0 then
+                    Insert(true);
+                CopyDefaults();
+            end;
+        }
+        field(4; Note; Text[30]) { }
+        field(5; Mark; Text[30]) { }
+        field(6; Value; Text[30]) { }
+        field(7; Shown; Text[30]) { }
+        field(8; Status; Text[10]) { }
+        field(9; "Style Text"; Text[30]) { }
+        field(10; "Order No."; Integer) { }
+        field(11; Remark; Text[30]) { }
+        field(12; Hint; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; "Group Code", "Entry No.") { Clustered = true; }
+        key(BySort; "Group Code", "Order No.") { }
+    }
+
+    // Numbers a new line after the last line of its group.
+    trigger OnInsert()
+    var
+        Last: Record "LT SB0T17 Line";
+    begin
+        Last.SetCurrentKey("Order No.");
+        Last.SetRange("Group Code", "Group Code");
+        if Last.FindLast() then
+            "Order No." := Last."Order No." + 10;
+    end;
+
+    // Sets the field that shows the value, as the page's Value control asks.
+    procedure ApplyValue()
+    begin
+        Shown := 'Value ' + Value;
+    end;
+
+    // Writes the default detail rows of the line into another table.
+    local procedure CopyDefaults()
+    var
+        Detail: Record "LT SB0T17 Detail";
+        Index: Integer;
+    begin
+        for Index := 1 to 2 do begin
+            Detail.Init();
+            Detail."Entry No." := 0;
+            Detail."Line Entry No." := "Entry No.";
+            Detail.Text := Name + Format(Index);
+            Detail.Insert();
+        end;
+    end;
+}
+
+table 89636 "LT SB0T17 Detail"
+{
+    DataClassification = CustomerContent;
+
+    fields
+    {
+        field(1; "Entry No."; Integer) { AutoIncrement = true; }
+        field(2; "Line Entry No."; Integer) { }
+        field(3; Text; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}
+
+table 89637 "LT SB0T17 Stamp"
+{
+    DataClassification = CustomerContent;
+
+    fields
+    {
+        field(1; "Entry No."; Integer) { AutoIncrement = true; }
+        field(2; "Line Entry No."; Integer) { }
+        field(3; Text; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}
+
+codeunit 89638 "LT SB0T17 Applier"
+{
+    procedure Apply(var Line: Record "LT SB0T17 Line")
+    begin
+        Line.Status := 'Applied';
+        Line.Modify();
+    end;
+}
+
+codeunit 89639 "LT SB0T17 Stamper"
+{
+    procedure Stamp(Line: Record "LT SB0T17 Line")
+    var
+        Stamp: Record "LT SB0T17 Stamp";
+    begin
+        Stamp.Init();
+        Stamp."Line Entry No." := Line."Entry No.";
+        Stamp.Text := Line.Shown;
+        Stamp.Insert();
+    end;
+}
+
+page 89640 "LT SB0T17 Info"
+{
+    Caption = 'Line Info';
+    Editable = false;
+    PageType = CardPart;
+    SourceTable = "LT SB0T17 Line";
+    UsageCategory = None;
+    ApplicationArea = All;
+    Extensible = false;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Note; Rec.Note) { ApplicationArea = All; Caption = 'Note'; ToolTip = 'Specifies the note.'; }
+            field(Mark; Rec.Mark) { ApplicationArea = All; Caption = 'Mark'; ToolTip = 'Specifies the mark.'; }
+            field(Info; Info) { ApplicationArea = All; MultiLine = true; ShowCaption = false; ToolTip = 'Specifies the name.'; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Info := Rec.Name;
+    end;
+
+    var
+        Info: Text;
+}
+
+page 89641 "LT SB0T17 Picture"
+{
+    Caption = 'Line Picture';
+    Editable = false;
+    PageType = CardPart;
+    SourceTable = "LT SB0T17 Line";
+    UsageCategory = None;
+    ApplicationArea = All;
+    Extensible = false;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Value; Rec.Value) { ApplicationArea = All; ShowCaption = false; ToolTip = 'Specifies the value.'; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(ClearValue)
+            {
+                ApplicationArea = All;
+                Caption = 'Clear Value';
+                Image = Delete;
+                ToolTip = 'Clears the value.';
+
+                trigger OnAction()
+                begin
+                    Rec.Value := '';
+                    Rec.Modify();
+                end;
+            }
+        }
+    }
+}
+
+page 89642 "LT SB0T17 Usage"
+{
+    Caption = 'Line Usage';
+    Editable = false;
+    Extensible = false;
+    PageType = CardPart;
+    SourceTable = "LT SB0T17 Line";
+    UsageCategory = None;
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Counts)
+            {
+                Caption = 'Counts';
+                field(Usage; Usage)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Usage';
+                    ToolTip = 'Specifies how many detail rows the line has.';
+                    StyleExpr = UsageStyle;
+
+                    trigger OnDrillDown()
+                    begin
+                        Message(Usage);
+                    end;
+                }
+                field(Total; TempTotal."Entry No.")
+                {
+                    ApplicationArea = All;
+                    Caption = 'Total';
+                    ToolTip = 'Specifies a total.';
+                    StyleExpr = UsageStyle;
+                }
+            }
+        }
+    }
+
+    trigger OnAfterGetCurrRecord()
+    var
+        Parameters: Dictionary of [Text, Text];
+    begin
+        Usage := '';
+        if Rec."Entry No." = 0 then
+            exit;
+        Parameters.Add('Entry', Format(Rec."Entry No."));
+        CurrPage.EnqueueBackgroundTask(TaskId, Codeunit::"LT SB0T17 Usage Task", Parameters);
+    end;
+
+    trigger OnPageBackgroundTaskCompleted(CompletedTaskId: Integer; Results: Dictionary of [Text, Text])
+    begin
+        if CompletedTaskId = TaskId then
+            Usage := Results.Get('Count');
+    end;
+
+    // Clears the count, which the next refresh recomputes.
+    procedure ClearUsage()
+    begin
+        Usage := '';
+    end;
+
+    var
+        TaskId: Integer;
+        Usage: Text;
+        UsageStyle: Text;
+        TempTotal: Record "LT SB0T17 Detail" temporary;
+}
+
+codeunit 89643 "LT SB0T17 Usage Task"
+{
+    trigger OnRun()
+    var
+        Detail: Record "LT SB0T17 Detail";
+        EntryNo: Integer;
+        Results: Dictionary of [Text, Text];
+    begin
+        Evaluate(EntryNo, Page.GetBackgroundParameters().Get('Entry'));
+        Detail.SetRange("Line Entry No.", EntryNo);
+        Results.Add('Count', Format(Detail.Count()));
+        Page.SetBackgroundTaskResult(Results);
+    end;
+}
+
+page 89644 "LT SB0T17 Plain Info"
+{
+    PageType = CardPart;
+    SourceTable = "LT SB0T17 Line";
+
+    layout
+    {
+        area(Content)
+        {
+            field(Note; Rec.Note) { ApplicationArea = All; }
+            field(Mark; Rec.Mark) { ApplicationArea = All; }
+            field(Info; Info) { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Info := Rec.Name;
+    end;
+
+    var
+        Info: Text;
+}
+
+page 89645 "LT SB0T17 Plain Picture"
+{
+    PageType = CardPart;
+    SourceTable = "LT SB0T17 Line";
+
+    layout
+    {
+        area(Content)
+        {
+            field(Value; Rec.Value) { ApplicationArea = All; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(ClearValue)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Rec.Value := '';
+                    Rec.Modify();
+                end;
+            }
+        }
+    }
+}
+
+page 89646 "LT SB0T17 Plain Usage"
+{
+    PageType = CardPart;
+    SourceTable = "LT SB0T17 Line";
+
+    layout
+    {
+        area(Content)
+        {
+            field(Usage; Usage) { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetCurrRecord()
+    var
+        Parameters: Dictionary of [Text, Text];
+    begin
+        Usage := '';
+        if Rec."Entry No." = 0 then
+            exit;
+        Parameters.Add('Entry', Format(Rec."Entry No."));
+        CurrPage.EnqueueBackgroundTask(TaskId, Codeunit::"LT SB0T17 Usage Task", Parameters);
+    end;
+
+    trigger OnPageBackgroundTaskCompleted(CompletedTaskId: Integer; Results: Dictionary of [Text, Text])
+    begin
+        if CompletedTaskId = TaskId then
+            Usage := Results.Get('Count');
+    end;
+
+    // Clears the count, which the next refresh recomputes.
+    procedure ClearUsage()
+    begin
+        Usage := '';
+    end;
+
+    var
+        TaskId: Integer;
+        Usage: Text;
+}
+
+page 89647 "LT SB0T17 Lines"
+{
+    PageType = List;
+    SourceTable = "LT SB0T17 Line";
+    SourceTableView = sorting("Order No.") order(ascending);
+    AutoSplitKey = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(Name; Rec.Name)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        Rec.Note := 'Resolved';
+                        CurrPage.SaveRecord();
+                        StampMark(Rec);
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+                field(Mark; Rec.Mark) { ApplicationArea = All; }
+                field(Value; Rec.Value)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    var
+                        Stamper: Codeunit "LT SB0T17 Stamper";
+                        Applier: Codeunit "LT SB0T17 Applier";
+                    begin
+                        Rec.ApplyValue();
+                        CurrPage.SaveRecord();
+                        Rec.GetBySystemId(Rec.SystemId);
+                        Stamper.Stamp(Rec);
+                        Applier.Apply(Rec);
+                        CurrPage.Usage.Page.ClearUsage();
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Shown; Rec.Shown) { ApplicationArea = All; }
+                field(Status; Rec.Status) { ApplicationArea = All; }
+                field(Kind; Kind) { ApplicationArea = All; Editable = false; }
+                field(Remark; Rec.Remark) { ApplicationArea = All; Editable = true; Style = None; }
+                field(Hint; Rec.Hint) { ApplicationArea = All; Visible = false; Editable = true; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Info; "LT SB0T17 Plain Info")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+            part(Picture; "LT SB0T17 Plain Picture")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+            part(Usage; "LT SB0T17 Plain Usage")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(MarkLine)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    StampMark(Rec);
+                    CurrPage.Update(false);
+                end;
+            }
+            action(ClearNote)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Rec.Note := '';
+                    CurrPage.Update(true);
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Opened := true;
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Kind := '';
+        if Opened and (Rec.Note <> '') then
+            Kind := 'Noted';
+    end;
+
+    trigger OnDeleteRecord(): Boolean
+    begin
+        exit(true);
+    end;
+
+    local procedure StampMark(Line: Record "LT SB0T17 Line")
+    var
+        Other: Record "LT SB0T17 Line";
+    begin
+        Other.Get(Line."Group Code", Line."Entry No.");
+        Other.Mark := 'Stamped';
+        Other.Modify();
+    end;
+
+    var
+        Opened: Boolean;
+        Kind: Text;
+}
+
+codeunit 89648 "LT SB0T17 Opener"
+{
+    procedure Open(GroupCode: Code[10])
+    var
+        Line: Record "LT SB0T17 Line";
+    begin
+        Line.SetRange("Group Code", GroupCode);
+        Page.RunModal(Page::"LT SB0T17 Lines", Line);
+    end;
+}
+
+codeunit 89649 "LT SB0T17 Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Shown: Text;
+        TypedValue: Text;
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure NewLine_SortViewOnAnotherField_KeepsTheAssumption()
+    var
+        Opener: Codeunit "LT SB0T17 Opener";
+    begin
+        Initialize();
+        Opener.Open('G1');
+        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Noted part=Resolved/Stamped/A usage=2 remark= ', Shown);
+        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied;', Rows());
+        Check('details', 'A1;A2;', Details());
+        Check('stamps', 'Value V;', Stamps());
+    end;
+
+    [ModalPageHandler]
+    procedure H(var Lines: TestPage "LT SB0T17 Lines")
+    begin
+        Lines.New();
+        Lines.Name.SetValue('A');
+        Shown += 'name=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' ';
+        Lines.Value.SetValue(TypedValue);
+        Shown += 'value=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Shown.Value() + '/' + Lines.Status.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' usage=' + Lines.Usage.Usage.Value() + ' ';
+        Shown += 'remark=' + Lines.Remark.Value() + ' ';
+        Lines.OK().Invoke();
+    end;
+
+    local procedure Initialize()
+    var
+        Line: Record "LT SB0T17 Line";
+        Detail: Record "LT SB0T17 Detail";
+        Stamp: Record "LT SB0T17 Stamp";
+    begin
+        Line.DeleteAll();
+        Detail.DeleteAll();
+        Stamp.DeleteAll();
+        Commit();
+        Shown := '';
+        TypedValue := 'V';
+    end;
+
+    local procedure Rows() Result: Text
+    var
+        Line: Record "LT SB0T17 Line";
+    begin
+        Line.SetRange("Group Code", 'G1');
+        if Line.FindSet() then
+            repeat
+                Result += Line.Name + '/' + Line.Note + '/' + Line.Mark + '/' + Line.Value + '/' + Line.Shown + '/' + Line.Status + ';';
+            until Line.Next() = 0;
+    end;
+
+    local procedure Details() Result: Text
+    var
+        Detail: Record "LT SB0T17 Detail";
+    begin
+        if Detail.FindSet() then
+            repeat
+                Result += Detail.Text + ';';
+            until Detail.Next() = 0;
+    end;
+
+    local procedure Stamps() Result: Text
+    var
+        Stamp: Record "LT SB0T17 Stamp";
+    begin
+        if Stamp.FindSet() then
+            repeat
+                Result += Stamp.Text + ';';
+            until Stamp.Next() = 0;
+    end;
+
+    local procedure Check(What: Text; Expected: Text; Actual: Text)
+    begin
+        if Expected <> Actual then
+            Error('%1: expected <%2>, found <%3>.', What, Expected, Actual);
+    end;
+}
+
+table 89650 "LT SB0T18 Line"
+{
+    DataClassification = CustomerContent;
+
+    fields
+    {
+        field(1; "Group Code"; Code[10]) { }
+        field(2; "Entry No."; Integer) { AutoIncrement = true; }
+        field(3; Name; Text[30])
+        {
+            trigger OnValidate()
+            begin
+                if "Entry No." = 0 then
+                    Insert(true);
+                CopyDefaults();
+            end;
+        }
+        field(4; Note; Text[30]) { }
+        field(5; Mark; Text[30]) { }
+        field(6; Value; Text[30]) { }
+        field(7; Shown; Text[30]) { }
+        field(8; Status; Text[10]) { }
+        field(9; "Style Text"; Text[30]) { }
+        field(10; "Sort No."; Integer) { }
+        field(11; Remark; Text[30]) { }
+        field(12; Hint; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; "Group Code", "Entry No.") { Clustered = true; }
+        key(BySort; "Group Code", "Sort No.") { Unique = true; }
+    }
+
+    // Numbers a new line after the last line of its group.
+    trigger OnInsert()
+    var
+        Last: Record "LT SB0T18 Line";
+    begin
+        Last.SetCurrentKey("Sort No.");
+        Last.SetRange("Group Code", "Group Code");
+        if Last.FindLast() then
+            "Sort No." := Last."Sort No." + 10;
+    end;
+
+    // Sets the field that shows the value, as the page's Value control asks.
+    procedure ApplyValue()
+    begin
+        Shown := 'Value ' + Value;
+    end;
+
+    // Writes the default detail rows of the line into another table.
+    local procedure CopyDefaults()
+    var
+        Detail: Record "LT SB0T18 Detail";
+        Index: Integer;
+    begin
+        for Index := 1 to 2 do begin
+            Detail.Init();
+            Detail."Entry No." := 0;
+            Detail."Line Entry No." := "Entry No.";
+            Detail.Text := Name + Format(Index);
+            Detail.Insert();
+        end;
+    end;
+}
+
+table 89651 "LT SB0T18 Detail"
+{
+    DataClassification = CustomerContent;
+
+    fields
+    {
+        field(1; "Entry No."; Integer) { AutoIncrement = true; }
+        field(2; "Line Entry No."; Integer) { }
+        field(3; Text; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}
+
+table 89652 "LT SB0T18 Stamp"
+{
+    DataClassification = CustomerContent;
+
+    fields
+    {
+        field(1; "Entry No."; Integer) { AutoIncrement = true; }
+        field(2; "Line Entry No."; Integer) { }
+        field(3; Text; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}
+
+codeunit 89653 "LT SB0T18 Applier"
+{
+    procedure Apply(var Line: Record "LT SB0T18 Line")
+    begin
+        Line.Status := 'Applied';
+        Line.Modify();
+    end;
+}
+
+codeunit 89654 "LT SB0T18 Stamper"
+{
+    procedure Stamp(Line: Record "LT SB0T18 Line")
+    var
+        Stamp: Record "LT SB0T18 Stamp";
+    begin
+        Stamp.Init();
+        Stamp."Line Entry No." := Line."Entry No.";
+        Stamp.Text := Line.Shown;
+        Stamp.Insert();
+    end;
+}
+
+page 89655 "LT SB0T18 Info"
+{
+    Caption = 'Line Info';
+    Editable = false;
+    PageType = CardPart;
+    SourceTable = "LT SB0T18 Line";
+    UsageCategory = None;
+    ApplicationArea = All;
+    Extensible = false;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Note; Rec.Note) { ApplicationArea = All; Caption = 'Note'; ToolTip = 'Specifies the note.'; }
+            field(Mark; Rec.Mark) { ApplicationArea = All; Caption = 'Mark'; ToolTip = 'Specifies the mark.'; }
+            field(Info; Info) { ApplicationArea = All; MultiLine = true; ShowCaption = false; ToolTip = 'Specifies the name.'; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Info := Rec.Name;
+    end;
+
+    var
+        Info: Text;
+}
+
+page 89656 "LT SB0T18 Picture"
+{
+    Caption = 'Line Picture';
+    Editable = false;
+    PageType = CardPart;
+    SourceTable = "LT SB0T18 Line";
+    UsageCategory = None;
+    ApplicationArea = All;
+    Extensible = false;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Value; Rec.Value) { ApplicationArea = All; ShowCaption = false; ToolTip = 'Specifies the value.'; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(ClearValue)
+            {
+                ApplicationArea = All;
+                Caption = 'Clear Value';
+                Image = Delete;
+                ToolTip = 'Clears the value.';
+
+                trigger OnAction()
+                begin
+                    Rec.Value := '';
+                    Rec.Modify();
+                end;
+            }
+        }
+    }
+}
+
+page 89657 "LT SB0T18 Usage"
+{
+    Caption = 'Line Usage';
+    Editable = false;
+    Extensible = false;
+    PageType = CardPart;
+    SourceTable = "LT SB0T18 Line";
+    UsageCategory = None;
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Counts)
+            {
+                Caption = 'Counts';
+                field(Usage; Usage)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Usage';
+                    ToolTip = 'Specifies how many detail rows the line has.';
+                    StyleExpr = UsageStyle;
+
+                    trigger OnDrillDown()
+                    begin
+                        Message(Usage);
+                    end;
+                }
+                field(Total; TempTotal."Entry No.")
+                {
+                    ApplicationArea = All;
+                    Caption = 'Total';
+                    ToolTip = 'Specifies a total.';
+                    StyleExpr = UsageStyle;
+                }
+            }
+        }
+    }
+
+    trigger OnAfterGetCurrRecord()
+    var
+        Parameters: Dictionary of [Text, Text];
+    begin
+        Usage := '';
+        if Rec."Entry No." = 0 then
+            exit;
+        Parameters.Add('Entry', Format(Rec."Entry No."));
+        CurrPage.EnqueueBackgroundTask(TaskId, Codeunit::"LT SB0T18 Usage Task", Parameters);
+    end;
+
+    trigger OnPageBackgroundTaskCompleted(CompletedTaskId: Integer; Results: Dictionary of [Text, Text])
+    begin
+        if CompletedTaskId = TaskId then
+            Usage := Results.Get('Count');
+    end;
+
+    // Clears the count, which the next refresh recomputes.
+    procedure ClearUsage()
+    begin
+        Usage := '';
+    end;
+
+    var
+        TaskId: Integer;
+        Usage: Text;
+        UsageStyle: Text;
+        TempTotal: Record "LT SB0T18 Detail" temporary;
+}
+
+codeunit 89658 "LT SB0T18 Usage Task"
+{
+    trigger OnRun()
+    var
+        Detail: Record "LT SB0T18 Detail";
+        EntryNo: Integer;
+        Results: Dictionary of [Text, Text];
+    begin
+        Evaluate(EntryNo, Page.GetBackgroundParameters().Get('Entry'));
+        Detail.SetRange("Line Entry No.", EntryNo);
+        Results.Add('Count', Format(Detail.Count()));
+        Page.SetBackgroundTaskResult(Results);
+    end;
+}
+
+page 89659 "LT SB0T18 Plain Info"
+{
+    PageType = CardPart;
+    SourceTable = "LT SB0T18 Line";
+
+    layout
+    {
+        area(Content)
+        {
+            field(Note; Rec.Note) { ApplicationArea = All; }
+            field(Mark; Rec.Mark) { ApplicationArea = All; }
+            field(Info; Info) { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Info := Rec.Name;
+    end;
+
+    var
+        Info: Text;
+}
+
+page 89660 "LT SB0T18 Plain Picture"
+{
+    PageType = CardPart;
+    SourceTable = "LT SB0T18 Line";
+
+    layout
+    {
+        area(Content)
+        {
+            field(Value; Rec.Value) { ApplicationArea = All; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(ClearValue)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Rec.Value := '';
+                    Rec.Modify();
+                end;
+            }
+        }
+    }
+}
+
+page 89661 "LT SB0T18 Plain Usage"
+{
+    PageType = CardPart;
+    SourceTable = "LT SB0T18 Line";
+
+    layout
+    {
+        area(Content)
+        {
+            field(Usage; Usage) { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetCurrRecord()
+    var
+        Parameters: Dictionary of [Text, Text];
+    begin
+        Usage := '';
+        if Rec."Entry No." = 0 then
+            exit;
+        Parameters.Add('Entry', Format(Rec."Entry No."));
+        CurrPage.EnqueueBackgroundTask(TaskId, Codeunit::"LT SB0T18 Usage Task", Parameters);
+    end;
+
+    trigger OnPageBackgroundTaskCompleted(CompletedTaskId: Integer; Results: Dictionary of [Text, Text])
+    begin
+        if CompletedTaskId = TaskId then
+            Usage := Results.Get('Count');
+    end;
+
+    // Clears the count, which the next refresh recomputes.
+    procedure ClearUsage()
+    begin
+        Usage := '';
+    end;
+
+    var
+        TaskId: Integer;
+        Usage: Text;
+}
+
+page 89662 "LT SB0T18 Lines"
+{
+    PageType = List;
+    SourceTable = "LT SB0T18 Line";
+    SourceTableView = sorting("Sort No.") order(ascending);
+    AutoSplitKey = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(Name; Rec.Name)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        Rec.Note := 'Resolved';
+                        CurrPage.SaveRecord();
+                        StampMark(Rec);
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+                field(Mark; Rec.Mark) { ApplicationArea = All; }
+                field(Value; Rec.Value)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    var
+                        Stamper: Codeunit "LT SB0T18 Stamper";
+                        Applier: Codeunit "LT SB0T18 Applier";
+                    begin
+                        Rec.ApplyValue();
+                        CurrPage.SaveRecord();
+                        Rec.GetBySystemId(Rec.SystemId);
+                        Stamper.Stamp(Rec);
+                        Applier.Apply(Rec);
+                        CurrPage.Usage.Page.ClearUsage();
+                        CurrPage.Update(false);
+                    end;
+                }
+                field(Shown; Rec.Shown) { ApplicationArea = All; }
+                field(Status; Rec.Status) { ApplicationArea = All; }
+                field(Kind; Kind) { ApplicationArea = All; Editable = false; }
+                field(Remark; Rec.Remark) { ApplicationArea = All; Editable = true; Style = None; }
+                field(Hint; Rec.Hint) { ApplicationArea = All; Visible = false; Editable = true; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Info; "LT SB0T18 Plain Info")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+            part(Picture; "LT SB0T18 Plain Picture")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+            part(Usage; "LT SB0T18 Plain Usage")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Group Code" = field("Group Code"), "Entry No." = field("Entry No.");
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(MarkLine)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    StampMark(Rec);
+                    CurrPage.Update(false);
+                end;
+            }
+            action(ClearNote)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Rec.Note := '';
+                    CurrPage.Update(true);
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Opened := true;
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Kind := '';
+        if Opened and (Rec.Note <> '') then
+            Kind := 'Noted';
+    end;
+
+    trigger OnDeleteRecord(): Boolean
+    begin
+        exit(true);
+    end;
+
+    local procedure StampMark(Line: Record "LT SB0T18 Line")
+    var
+        Other: Record "LT SB0T18 Line";
+    begin
+        Other.Get(Line."Group Code", Line."Entry No.");
+        Other.Mark := 'Stamped';
+        Other.Modify();
+    end;
+
+    var
+        Opened: Boolean;
+        Kind: Text;
+}
+
+codeunit 89663 "LT SB0T18 Opener"
+{
+    procedure Open(GroupCode: Code[10])
+    var
+        Line: Record "LT SB0T18 Line";
+    begin
+        Line.SetRange("Group Code", GroupCode);
+        Page.RunModal(Page::"LT SB0T18 Lines", Line);
+    end;
+}
+
+codeunit 89664 "LT SB0T18 Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Shown: Text;
+        TypedValue: Text;
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure NewLine_UniqueSortKey_KeepsTheAssumption()
+    var
+        Opener: Codeunit "LT SB0T18 Opener";
+    begin
+        Initialize();
+        Opener.Open('G1');
+        Check('shown', 'name=A/Resolved/Stamped//Noted part=Resolved/Stamped/A value=A/Resolved/Stamped/V/Value V/Applied/Noted part=Resolved/Stamped/A usage=2 remark= ', Shown);
+        Check('rows', 'A/Resolved/Stamped/V/Value V/Applied;', Rows());
+        Check('details', 'A1;A2;', Details());
+        Check('stamps', 'Value V;', Stamps());
+    end;
+
+    [ModalPageHandler]
+    procedure H(var Lines: TestPage "LT SB0T18 Lines")
+    begin
+        Lines.New();
+        Lines.Name.SetValue('A');
+        Shown += 'name=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' ';
+        Lines.Value.SetValue(TypedValue);
+        Shown += 'value=' + Lines.Name.Value() + '/' + Lines.Note.Value() + '/' + Lines.Mark.Value() + '/' + Lines.Value.Value() + '/' + Lines.Shown.Value() + '/' + Lines.Status.Value() + '/' + Lines.Kind.Value();
+        Shown += ' part=' + Lines.Info.Note.Value() + '/' + Lines.Info.Mark.Value() + '/' + Lines.Info.Info.Value() + ' usage=' + Lines.Usage.Usage.Value() + ' ';
+        Shown += 'remark=' + Lines.Remark.Value() + ' ';
+        Lines.OK().Invoke();
+    end;
+
+    local procedure Initialize()
+    var
+        Line: Record "LT SB0T18 Line";
+        Detail: Record "LT SB0T18 Detail";
+        Stamp: Record "LT SB0T18 Stamp";
+    begin
+        Line.DeleteAll();
+        Detail.DeleteAll();
+        Stamp.DeleteAll();
+        Commit();
+        Shown := '';
+        TypedValue := 'V';
+    end;
+
+    local procedure Rows() Result: Text
+    var
+        Line: Record "LT SB0T18 Line";
+    begin
+        Line.SetRange("Group Code", 'G1');
+        if Line.FindSet() then
+            repeat
+                Result += Line.Name + '/' + Line.Note + '/' + Line.Mark + '/' + Line.Value + '/' + Line.Shown + '/' + Line.Status + ';';
+            until Line.Next() = 0;
+    end;
+
+    local procedure Details() Result: Text
+    var
+        Detail: Record "LT SB0T18 Detail";
+    begin
+        if Detail.FindSet() then
+            repeat
+                Result += Detail.Text + ';';
+            until Detail.Next() = 0;
+    end;
+
+    local procedure Stamps() Result: Text
+    var
+        Stamp: Record "LT SB0T18 Stamp";
     begin
         if Stamp.FindSet() then
             repeat
