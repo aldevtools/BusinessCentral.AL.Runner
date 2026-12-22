@@ -39,7 +39,7 @@ pub(crate) struct UsedTry {
     /// The scope name the TryFunctionWrite error names; `None` where it is not pinned.
     scope: Option<String>,
     /// `tx_world` when the call began.
-    world: usize,
+    pub(crate) world: usize,
     /// `Codeunit.Run` calls begun inside the call that have not ended.
     runs: usize,
     /// The number of frames when the call began: the TryFunction's own frame is at this index.
@@ -144,6 +144,11 @@ const COMMIT_PROHIBITED: &str =
 /// for Modify, Delete, DeleteAll, ModifyAll, Rename and Truncate.
 pub(crate) const NO_TRANSACTION: &str = "A transaction must be started before changes can be made to the database.";
 const NO_TRANSACTION_CODE: &str = "DB:BWTMissing";
+
+/// The error of a write, or a LockTable, that finds no transaction.
+pub(crate) fn no_transaction_error() -> Signal {
+    al_error_code(NO_TRANSACTION, NO_TRANSACTION_CODE)
+}
 
 /// corpus:"Probe Codeunit Run Texts"/Count, corpus:"Probe Codeunit Run Texts"/CodeunitRun_TestCodeunitFromTest_Unguarded_FullTextAndCode, corpus:"Probe Codeunit Run Texts"/CodeunitRun_TestCodeunitFromTest_Guarded_FullTextAndCode, corpus:"Probe Codeunit Run Texts"/CodeunitRun_GuardedWithPendingWrite_FullTextAndCode: the two sentences joined by
 /// one space, with the code `TestCodeUnitNestedInvocation`.
@@ -298,7 +303,7 @@ impl Session {
     /// the error is raised with an unpinned text.
     pub(crate) fn enter_used_try(&mut self, object: usize, routine: usize) {
         let base = self.test_frame_base();
-        let handler = self.snapshot_handler_scope();
+        let handler = self.request_handler_scope();
         let scope = match self.call_stack.len() - base {
             _ if handler.is_some() => handler,
             // The runner's name per major (al_version::test_runner_root_scope, corpus commit ff42e3d3).
@@ -800,9 +805,9 @@ impl Session {
         // Codeunit.Run begins a transaction of its own, so a write is allowed inside it even
         // under TransactionModel::None, and the transaction ends with the run
         // (codeunits/TestWriteTxTestBoundary.al:Test10_ARunCodeunitMayWriteUnderNone).
-        // So it is in the request page handler of a Snapshot report: the run's row stays when the handler's own write is refused
-        // later (corpus PR 2472, ReportSnapshotWritePlaces.al: Snapshot_Handler_CodeunitRunThenInsert_*).
-        let from_handler = self.in_snapshot_handler();
+        // So it is in the own code of a request page handler: the run's row stays when the handler's own write is refused later
+        // (corpus PR 2472, ReportSnapshotWritePlaces.al: Snapshot_Handler_CodeunitRunThenInsert_*).
+        let from_handler = self.in_request_handler();
         let began_world = from_handler || self.no_transaction();
         let marks_before = if guarded { self.mark_snapshot() } else { Vec::new() };
         let commits_before = self.commits;
@@ -898,8 +903,8 @@ impl Session {
             }
             Ok(_) => {
                 if began_world {
-                    if from_handler {
-                        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TransactionTypeReadOnlyWrites);
+                    if from_handler && self.in_write_transaction()? {
+                        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RequestPageHandlerNoTransaction);
                     }
                     self.refuse_inconsistent_end("Codeunit.Run")?;
                     self.commit_as(crate::CommitBy::Other);
@@ -943,15 +948,8 @@ impl Session {
     /// `Insert` is pinned (codeunits/TestWriteTxTestBoundary.al:Test09_NoneTestCannotWriteDirectly);
     /// the other writes are refused as unsupported rather than given a guessed outcome.
     pub(crate) fn gate_write(&self, method: RecordOp) -> Result<(), Signal> {
-        if !self.no_transaction() && !self.report.request_only_page {
-            if !self.in_snapshot_handler() {
-                return Ok(());
-            }
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TransactionTypeReadOnlyWrites);
-            // In a TryFunction of the handler the write raises that error, not this one (`gate_used_try_write`).
-            if self.tx.used_tries.last().is_some_and(|t| t.world == self.tx.tx_world) {
-                return Ok(());
-            }
+        if !self.no_transaction() && !self.request_handler_refuses_write() {
+            return Ok(());
         }
         match method {
             RecordOp::Insert
@@ -960,7 +958,7 @@ impl Session {
             | RecordOp::DeleteAll
             | RecordOp::ModifyAll
             | RecordOp::Rename
-            | RecordOp::Truncate => Err(al_error_code(NO_TRANSACTION, NO_TRANSACTION_CODE)),
+            | RecordOp::Truncate => Err(no_transaction_error()),
             m => unsupported(format!(
                 "{} under TransactionModel::None (the refusal is not pinned)",
                 m.name()

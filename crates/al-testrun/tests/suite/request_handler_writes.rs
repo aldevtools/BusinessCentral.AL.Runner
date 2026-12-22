@@ -172,6 +172,7 @@ codeunit 50806 "RH Tests"
         Row: Record "RH Row";
         Place: Codeunit "RH Place";
     begin
+        Row.DeleteAll();
         Place.Set('insert');
         Call(RequestPageOnly);
         Row.Get(2);
@@ -265,7 +266,7 @@ fn issue_11124_the_own_code_of_a_request_page_handler_finds_no_transaction() {
         ("Run_Try", assumed),
         ("Run_RunThenInsert", assumed),
         ("Run_Temporary", None),
-        ("Run_Codeunit", None),
+        ("Run_Codeunit", assumed),
         ("Run_Report", None),
         ("Run_Validate", None),
         ("Run_Close", None),

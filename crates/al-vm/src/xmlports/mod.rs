@@ -418,7 +418,7 @@ impl Session {
             self.tx.tx_world -= 1;
             return r;
         }
-        self.xp_run_body(inst, dir, ret_used, static_form)
+        self.outside_request_handler(|s| s.xp_run_body(inst, dir, ret_used, static_form))
     }
 
     fn xp_run_body(&mut self, inst: &Inst, dir: Dir, ret_used: bool, static_form: bool) -> Result<Value, Signal> {

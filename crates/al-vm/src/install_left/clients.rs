@@ -387,7 +387,7 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         // Set and restored around each report method call.
         fresh_receiver: _,
         flow_unwind,
-        request_only_page,
+        request_handler,
         // With `print_only_if_detail`: held to false by [`report_as_new`], compared by value by [`report_stop`].
         zero_date_view_failed: _,
         report_executed,
@@ -427,7 +427,7 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         && report_trigger.is_none()
         && report_flow.is_none()
         && flow_unwind.is_none()
-        && !request_only_page
+        && request_handler.is_none()
         && weaks.none(report_executed, reads::lives)
         && execute_parameters.is_none()
         && weaks.none(report_run_modal_done, reads::lives)

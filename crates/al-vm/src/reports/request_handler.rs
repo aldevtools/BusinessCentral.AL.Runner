@@ -1,0 +1,108 @@
+//! The transaction of a running `[RequestPageHandler]`: its own code has none, so a write or a LockTable of it raises
+//! `DB:BWTMissing`; what it starts has one of its own and writes (assumption `request-page-handler-no-transaction`).
+//!
+//! Own code is the handler and what it calls: a procedure of another codeunit, a subscriber, a table trigger. Started are the page's
+//! triggers and a TestPage ([`Session::outside_request_handler`]), and a Codeunit.Run, a report and an import, which run in a
+//! transaction world of their own (`Tx::tx_world`). Under TransactionModel::AutoRollback the test's transaction stays open, so
+//! everything writes. One rule for `Run`, `RunModal` and `RunRequestPage`, with and without TransactionType = Snapshot (corpus PR
+//! 2494, ReportRequestHandlerWrites.al; corpus PR 2472, ReportSnapshotWritePlaces.al: Snapshot_Handler_*).
+
+use crate::transactions::{TxModel, no_transaction_error};
+use crate::{Session, Signal};
+use al_builtins::assumptions::{Assumption, assume};
+
+/// The `[RequestPageHandler]` that runs (`ReportState::request_handler`).
+#[derive(Clone, Copy)]
+pub(crate) struct RequestHandler {
+    /// The report object whose request page it handles.
+    report: usize,
+    /// `RunRequestPage` opened the page, not a run of the report.
+    pub(crate) run_request_page: bool,
+    /// The call stack's length before the handler's frame.
+    depth: usize,
+    /// The transaction world the handler runs in.
+    world: usize,
+    /// The handler's code has control, not a page operation it called; never under AutoRollback.
+    own_code: bool,
+}
+
+impl Session {
+    /// Runs the `[RequestPageHandler]` of `report`'s request page through `call`.
+    pub(crate) fn in_request_handler_call<T>(
+        &mut self,
+        report: usize,
+        run_request_page: bool,
+        call: impl FnOnce(&mut Session) -> T,
+    ) -> T {
+        let handler = RequestHandler {
+            report,
+            run_request_page,
+            depth: self.call_stack.len(),
+            world: self.tx.tx_world,
+            own_code: self.tx_model != TxModel::AutoRollback,
+        };
+        let outer = self.report.request_handler.replace(handler);
+        let r = call(self);
+        self.report.request_handler = outer;
+        r
+    }
+
+    /// Runs what a handler starts and what has no transaction world of its own: a page operation, whose triggers write, and an
+    /// XmlPort export.
+    pub(crate) fn outside_request_handler<T>(&mut self, body: impl FnOnce(&mut Session) -> T) -> T {
+        let Some(handler) = self.report.request_handler else {
+            return body(self);
+        };
+        self.report.request_handler = Some(RequestHandler {
+            own_code: false,
+            ..handler
+        });
+        let r = body(self);
+        self.report.request_handler = Some(handler);
+        r
+    }
+
+    /// The running handler, when its own code runs now.
+    fn own_request_handler(&self) -> Option<&RequestHandler> {
+        (self.report.request_handler.as_ref()).filter(|h| h.own_code && h.world == self.tx.tx_world)
+    }
+
+    /// Whether the own code of a `[RequestPageHandler]` runs now.
+    pub(crate) fn in_request_handler(&self) -> bool {
+        self.own_request_handler().is_some()
+    }
+
+    /// Whether a write now finds no transaction because a handler's own code makes it. In a TryFunction whose result the handler
+    /// uses the write raises that error instead (`gate_used_try_write`). Marked where the answer is not the one from before: the
+    /// own code of a `RunRequestPage`'s handler is pinned (corpus:"PA Report Contracts"/RequestPage_TableWriteInsideHandler), and
+    /// what a handler of a report run starts wrote already.
+    pub(crate) fn request_handler_refuses_write(&self) -> bool {
+        let Some(handler) = self.report.request_handler else {
+            return false;
+        };
+        let own = self.in_request_handler();
+        let in_try = own && self.tx.used_tries.last().is_some_and(|t| t.world == self.tx.tx_world);
+        if own != handler.run_request_page || in_try {
+            assume(Assumption::RequestPageHandlerNoTransaction);
+        }
+        own && !in_try
+    }
+
+    /// `LockTable()` by the own code of a handler, on a table that is not temporary.
+    pub(crate) fn request_handler_lock_check(&self) -> Result<(), Signal> {
+        if !self.in_request_handler() || !self.tx.used_tries.is_empty() {
+            return Ok(());
+        }
+        assume(Assumption::RequestPageHandlerNoTransaction);
+        Err(no_transaction_error())
+    }
+
+    /// What a TryFunctionWrite error names when the handler itself uses the result of the TryFunction: its caller, the report.
+    pub(crate) fn request_handler_scope(&self) -> Option<String> {
+        let handler = self
+            .own_request_handler()
+            .filter(|h| h.depth + 1 == self.call_stack.len())?;
+        let report = &self.engine.program.objects[handler.report];
+        Some(format!("Report {} - {}", report.id.unwrap_or_default(), report.name))
+    }
+}

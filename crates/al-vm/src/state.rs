@@ -965,9 +965,8 @@ pub(crate) struct ReportState {
     pub(crate) fresh_receiver: bool,
     /// A `CurrReport.Skip`, `Break` or `Quit` is leaving the procedures down to the report trigger at this depth.
     pub(crate) flow_unwind: Option<usize>,
-    /// The request page of a `RunRequestPage` is open: a table write in its handler finds no transaction
-    /// (corpus:"PA Report Contracts"/RequestPage_TableWriteInsideHandler).
-    pub(crate) request_only_page: bool,
+    /// The `[RequestPageHandler]` that runs (`reports/request_handler.rs`).
+    pub(crate) request_handler: Option<crate::reports::request_handler::RequestHandler>,
     /// The run failed on a DataItemTableView `const(0D)` (`report_prepare`): a SaveAs whose answer is used keeps that error
     /// as the last error (corpus:"LT CJ Dataset Tests"/ZeroDateView_ConstZeroDate_SaveAsXml).
     pub(crate) zero_date_view_failed: bool,
@@ -1142,10 +1141,8 @@ pub(crate) enum RequestPagePhase {
     /// The page is not open: before it, after it, or a run without it.
     #[default]
     Closed,
-    /// The page runs its own triggers.
+    /// The page is open: its triggers or its `[RequestPageHandler]` run.
     Page,
-    /// The `[RequestPageHandler]` runs; the call stack's length before its frame.
-    Handler(usize),
 }
 
 /// How a running report body was started (`report_preview_pinned`).
