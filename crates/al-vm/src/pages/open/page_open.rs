@@ -30,6 +30,9 @@ impl Session {
                 return Err(self.api_open_new_denied(st)?);
             }
         }
+        if let Some(e) = self.report_preview_open_error(st, mode) {
+            return Err(e);
+        }
         // A reopened variable shows a fresh page.
         st.borrow_mut().instance = None;
         st.borrow_mut().inited = false;
@@ -177,6 +180,12 @@ impl Session {
             let host = child.borrow().host.as_ref().map(|(_, i)| (Rc::downgrade(to), *i));
             child.borrow_mut().host = host;
         }
+        if instance.is_some() {
+            self.pages
+                .trap_adopted
+                .retain(|p| p.strong_count() > 0 && p.as_ptr() != Rc::as_ptr(to));
+            self.pages.trap_adopted.push(Rc::downgrade(to));
+        }
         let mut t = to.borrow_mut();
         t.instance = instance;
         t.ext_instances = exts;
@@ -204,6 +213,7 @@ impl Session {
         let handed_record = record.as_ref().map(|r| r.borrow().clone());
         let handler = self.open_page_as(st, mode, record, bind, false)?;
         self.note_open_end(st, handed_record);
+        self.note_open_new_line_landings(st);
         // A view the open left filtered or ordered on the Field table's RelationFieldNo is not measured.
         if self.has_source(st) {
             self.relation_field_no_page_view(&self.page_rec(st))?;
@@ -336,7 +346,7 @@ impl Session {
             s.visible_route_unmeasured = false;
             s.forget_captions_at_open();
             s.moving_next = false;
-            s.window = Vec::new();
+            s.window = Default::default();
             s.window_from_start = false;
             s.window_eof = false;
             s.window_whole = false;
@@ -1603,18 +1613,22 @@ fn reset_row_line_flags(s: &mut crate::pages::PageState) {
     s.list_view.reset();
 }
 
-/// The flags a new host row, a first part access and New() on a request
-/// page set, and the draft OpenNew started (`draft_from_open`, `draft_start`); a page that runs again starts without them
-/// (al-runner issue 7752: `start_draft` sets both again, so nothing depends on an earlier run's values).
+/// The flags a new host row, a first part access and New() on a request page set, the draft OpenNew or New() started
+/// (`draft_from_open`, `draft_from_new`, `draft_start`) and how the page came onto its new line (`new_line_entry`); a page
+/// that runs again starts without them (al-runner issue 7752: `start_draft` sets them again, so nothing depends on an
+/// earlier run's values).
 fn reset_host_row_flags(s: &mut crate::pages::PageState) {
     s.draft_from_open = false;
+    s.draft_from_new = false;
+    s.new_line_entry = crate::pages::array_element_editable::NewLineEntry::None;
     s.draft_start = None;
     s.part_accessed = false;
     s.new_host_part_rows = false;
     s.trapped_blank_part_edit = false;
     s.trapped_empty_part_skipped = false;
-    s.host_stored_blank_key = false;
+    s.host_stored_by_part_access = false;
     s.part_insert_swallowed = false;
+    s.new_row_stored_by_part_access = false;
     s.blank_key_edit_reread = false;
     s.request_new_blank = false;
 }
@@ -1626,6 +1640,7 @@ impl Session {
     /// test method it opens in (`PageState::opened_in_test_method`).
     fn forget_flags_at_reopen(&self, s: &mut crate::pages::PageState, first_run: bool, now: (bool, PageMode)) {
         let earlier_test_method = std::mem::replace(&mut s.opened_in_test_method, self.pages.test_methods_started);
+        s.open_writes = Some(self.write_mark());
         if first_run {
             return;
         }

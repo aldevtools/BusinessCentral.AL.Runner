@@ -212,6 +212,8 @@ type Handler = (usize, usize, Rc<RefCell<al_builtins::value::Instance>>);
 
 mod action_enabled_row;
 mod areas;
+mod array_element_editable;
+use array_element_editable::{ArrayElementEditable, NewLineEntry};
 mod auto_format_writer_cell;
 mod background;
 mod builtin_mode_action;
@@ -227,6 +229,9 @@ mod filter_link_numbers;
 mod filter_option_ne;
 mod first_last_stays;
 mod first_stay_cells;
+mod hand_on_cells;
+mod hand_on_page_shape;
+mod hand_on_route;
 mod host_moves_quiet_parts;
 mod modal_handler_error;
 mod page_run_close;
@@ -257,6 +262,7 @@ mod request_expr_params;
 mod request_ext_triggers;
 mod request_ok_only;
 pub(crate) mod request_options;
+mod request_query_close;
 pub(crate) use request::{ParamsCall, RequestClosed};
 mod access_by_permission;
 mod action_blob_change;
@@ -266,6 +272,7 @@ mod caption_class;
 mod caption_expr_list;
 mod caption_relation;
 mod caption_runs;
+mod card_insert_xrec;
 pub(crate) use caption_runs::{CaptionDialogs, CaptionWriteGuard};
 mod caption_translation;
 mod clear_test_page;
@@ -284,6 +291,7 @@ mod triggerless_action;
 pub(crate) use code_close_veto::{CodeCloseVeto, PageTrigger, TriggerKind};
 mod client_arithmetic;
 mod controls;
+mod cue_part_visible;
 mod cue_value;
 mod currpage_run_typed_key;
 mod data_caption_get_body;
@@ -297,9 +305,11 @@ mod dirty_step;
 mod draft;
 mod empty_after_action;
 mod empty_view_update;
+mod report_preview_open;
 use empty_view_update::EmptyViewMove;
 mod ext_column_visible;
 mod ext_validate_part_reads;
+mod factbox_part_editable;
 mod failed_step_blank;
 mod fn_controls;
 mod format;
@@ -332,11 +342,13 @@ mod modify_denied;
 pub(crate) mod modify_record_xrec;
 mod moved_onto_deleted;
 mod never_run_update;
+mod new_denied_caption;
 mod next_held_row_read;
 mod no_source_events;
 use no_source_events::NoSourceNew;
 mod open;
 pub(crate) mod pinned_shape;
+pub(crate) mod trace_boolean;
 mod trapped_card_blank_part;
 use trapped_card_blank_part::blank_part_host_refusal;
 mod ui_caption_translate;
@@ -354,6 +366,8 @@ mod go_to_key_read_up;
 mod hidden_part_journal;
 mod hidden_part_journal_code;
 mod list_card_action;
+mod new_host_part_access;
+mod new_host_part_bodies;
 mod no_row_part_cells;
 mod no_row_part_served;
 mod no_source_part_pins;
@@ -363,6 +377,7 @@ mod page_var_modeless_temp;
 mod page_var_view;
 mod pageops;
 mod part_assist_edit;
+mod part_field_gate;
 mod part_filter_find;
 mod part_filter_unsaved_host;
 mod part_host_update;
@@ -397,15 +412,17 @@ mod test_end;
 pub(crate) mod tree_gap;
 mod typed_handler_temp;
 mod typed_new_host_part_visible;
+mod validate_left_row;
 mod validate_view_cells;
 mod validate_view_refresh;
 mod walk_parts;
+pub(crate) mod watched_calls;
 pub(crate) mod ws_trigger_order;
 pub(crate) use shown::ShownNote;
 pub(crate) use state::{
-    ActionSaveCaptions, ById, ChainRefill, ClosedBy, ControlRef, ControlTarget, Cursor, HeldAbove,
+    ActionSaveCaptions, ById, CellRoute, ChainRefill, ClosedBy, ControlRef, ControlTarget, Cursor, HeldAbove,
     LiteralClassesAtOpen, LookupKind, ModalRun, OpenEditable, PageMode, PageState, ReadBackwards, ReadUpFromLast,
-    UnreadEdges, WindowRow, control_of, into_st, page_value, st_of, test_control, test_control_by_id,
+    UnreadEdges, Window, WindowRow, control_of, into_st, page_value, st_of, test_control, test_control_by_id,
 };
 
 impl Session {
@@ -433,6 +450,27 @@ impl Session {
         self.engine.clone()
     }
 
+    /// Whether every page whose `Rec` is `rc` passes `measured`; true for the record of no page. The pages are those with an
+    /// instance (`EventState::pages_with_instance`) and the TestPage variables a trap gave the instance of the page AL code
+    /// ran (`PageClients::trap_adopted`). False when the state of one of them cannot be read now (code is changing it).
+    pub(crate) fn every_page_holding_rec(&self, rc: &Rec, measured: impl Fn(&PageState) -> bool) -> bool {
+        let objects = &self.engine.program.objects;
+        let pages = self.events.pages_with_instance.iter().chain(&self.pages.trap_adopted);
+        pages.filter_map(std::rc::Weak::upgrade).all(|st| {
+            let Ok(s) = st.try_borrow() else {
+                return false;
+            };
+            let (Some(inst), Some(slot)) = (s.instance.as_ref(), objects[s.object as usize].rec_slot) else {
+                return true;
+            };
+            let Ok(inst) = inst.try_borrow() else {
+                return false;
+            };
+            let holds = matches!(inst.globals.get(slot), Some(Value::Record(r)) if Rc::ptr_eq(r, rc));
+            !holds || measured(&s)
+        })
+    }
+
     /// The page's `Rec`.
     fn page_rec(&self, st: &St) -> Rec {
         let object = st.borrow().object as usize;
@@ -445,6 +483,23 @@ impl Session {
             Value::Record(r) => r,
             other => panic!("Rec is {}", other.describe()),
         }
+    }
+
+    /// The page's `Rec` and `xRec`, those it has: none without a source table or before it opens.
+    fn page_records(&self, st: &St) -> Vec<Rec> {
+        let s = st.borrow();
+        let (Some(inst), object) = (s.instance.as_ref(), &self.engine.program.objects[s.object as usize]) else {
+            return Vec::new();
+        };
+        let globals = &inst.borrow().globals;
+        [object.rec_slot, object.xrec_slot]
+            .into_iter()
+            .flatten()
+            .filter_map(|slot| match globals.get(slot) {
+                Some(Value::Record(r)) => Some(r.clone()),
+                _ => None,
+            })
+            .collect()
     }
 
     fn require_open(&self, st: &St) -> Result<(), Signal> {
@@ -1013,11 +1068,27 @@ impl Session {
             names: &names,
             sender: None,
         };
-        self.raise(&call, &mut args)?;
+        self.raise_page_event(&call, &mut args)?;
         Ok(match (allow, args.last()) {
             (Some(_), Some(Value::Boolean(b))) => *b,
             _ => true,
         })
+    }
+
+    /// How many platform page events run now (`raise_page_event`): 0 at rest, and after a call that raised any, with or
+    /// without an error.
+    pub fn page_events_running(&self) -> u32 {
+        self.pages.page_events_running
+    }
+
+    /// Raises a platform event of a page whose subscribers get the page's Rec: the one place that says a page event runs
+    /// (`PageClients::page_events_running`). No cell validates from a subscriber, which has no page frame below it
+    /// (`Session::validate_rec_measured`).
+    fn raise_page_event(&mut self, call: &crate::dispatch::EventCall, args: &mut [Value]) -> Result<(), Signal> {
+        self.pages.page_events_running += 1;
+        let raised = self.raise(call, args);
+        self.pages.page_events_running -= 1;
+        raised
     }
 
     /// `OnBeforeValidateEvent` / `OnAfterValidateEvent` of the control `element` of the page: raised around the control's own
@@ -1049,7 +1120,7 @@ impl Session {
             names: &names,
             sender: None,
         };
-        self.raise(&call, &mut args)
+        self.raise_page_event(&call, &mut args)
     }
 
     /// `OnBeforeActionEvent` / `OnAfterActionEvent` of the action `element` of the page: raised by `TestAction.Invoke` before
@@ -1085,7 +1156,7 @@ impl Session {
         // An error a subscriber raises stops the action (before) or comes after its OnAction (after) and reaches Invoke
         // with its own text (corpus:"LT Page Action Sub Errors": Act_BeforeSubscriberRaises,
         // Act_AfterSubscriberRaises, Act_BothSubscribersRaise).
-        self.raise(&call, &mut args)
+        self.raise_page_event(&call, &mut args)
     }
 
     /// Refuses a page some subscriber listens to for an event the client does not raise yet.
@@ -1170,6 +1241,7 @@ impl Session {
         let hidden = self.hide_tree_cut(st);
         // A routine the page runs reads its row from the server again (`server_row_lag`).
         st.borrow_mut().server_lag = None;
+        self.relation_field_no_put_back(&self.page_records(st));
         let result = self.call(object, r, inst, args);
         if let Some(saved) = hidden
             && st.borrow().instance.is_some()

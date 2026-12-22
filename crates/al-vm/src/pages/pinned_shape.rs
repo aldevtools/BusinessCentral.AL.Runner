@@ -23,8 +23,10 @@
 //! `post_left_new_line.rs`, `end_move_no_read.rs`, `hidden_part_journal.rs` and
 //! `list_factbox_new_line.rs`.
 
+use super::pinned_body::table_lines;
 use super::*;
 use crate::pages::state::PreviousOnTopRow;
+use al_builtins::builtin_id::ids;
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 
 /// One call of the test client on a page (a TestPage, TestField, TestAction or TestFilter method; the page's own `CurrPage`
@@ -204,6 +206,10 @@ pub(super) struct PinnedPart<'a> {
     pub part_expression_controls: bool,
     /// The part may have no SubPageLink.
     pub unlinked: bool,
+    /// The part may be a CardPart (else a ListPart only).
+    pub card_part: bool,
+    /// The part control's SubPageView may filter: its filters land in the link group (`open_page_as`), on any field.
+    pub view_filter: bool,
     /// The host may show other parts next to this one.
     pub sibling_parts: bool,
     /// The test's own filter (filter group 0) may be set on the part, next to the link's.
@@ -377,7 +383,10 @@ impl Session {
             let inserts_only = r
                 .tree_call_end
                 .is_some_and(|end| self.inserts_only_since(end, page.as_ref()));
-            r.tree_gap = r.tree_gap.then(r.tree_calls.len(), inserts_only);
+            let deleted_other_table = r
+                .tree_call_end
+                .is_some_and(|end| self.deletes_other_table_since(end, page.as_ref()));
+            r.tree_gap = r.tree_gap.then(r.tree_calls.len(), inserts_only, deleted_other_table);
             r.tree_calls_unknown = true;
         }
         if nested || r.tree_calls.len() >= KEPT_TREE_CALLS {
@@ -397,8 +406,13 @@ impl Session {
         }
     }
 
-    /// The test's call on `st` ended with `result`: its answer, whether it raised, and the store's write mark are noted.
-    pub(super) fn test_call_ended(&self, st: &St, result: &Result<Value, Signal>) {
+    /// The test's call `method` on `st` ended with `result`: its answer, whether it raised, and the store's write mark are noted.
+    /// A call of the page's own code (`CurrPage.Update` inside a trigger) is no test call (`note_test_call`): the test's call
+    /// that runs it still runs.
+    pub(super) fn test_call_ended(&self, method: PageOp, st: &St, result: &Result<Value, Signal>) {
+        if method.recv() == PageRecv::Page {
+            return;
+        }
         let (root, _) = Self::tree_root(st);
         let stepped_up = Self::stepped_up(st);
         let mut r = root.borrow_mut();
@@ -499,17 +513,17 @@ impl Session {
     /// - the host: a top-level page of `pin.host_type` that declares no property but the plain ones and no trigger outside
     ///   `pin.host_triggers`; its controls are fields of Rec without a trigger, groups and this one part (other parts with
     ///   `pin.sibling_parts`);
-    /// - the part: a ListPart that declares no property outside `pin.part_properties` and no trigger outside
+    /// - the part: a ListPart (with `pin.card_part` also a CardPart) with a SourceTable that declares no property outside `pin.part_properties` and no trigger outside
     ///   `pin.part_triggers`; its controls are a repeater and fields of Rec without a trigger (with
     ///   `pin.part_variable_controls` also page variables, with `pin.part_variable_validate` an OnValidate trigger on them,
     ///   with `pin.part_expression_controls` also expressions);
     /// - neither page has a page extension or an event subscriber, and neither does the part's source table have a table
     ///   extension or a subscriber;
     /// - the part control: a SubPageLink of `field(..)` entries only, on the leading fields of the part's primary key in
-    ///   their order (none at all with `pin.unlinked`), no Provider, and a SubPageView that only sorts (no `where`); the same
-    ///   for the part's own SourceTableView;
+    ///   their order (none at all with `pin.unlinked`), no Provider, and a SubPageView that only sorts (no `where`; with
+    ///   `pin.view_filter` any); the part's own SourceTableView only sorts;
     /// - the part's Rec: a stored table, no marks, and no filter in any filter group but the link's on the link's fields (with
-    ///   `pin.user_filter` also the test's own, filter group 0).
+    ///   `pin.view_filter` on any field, with `pin.user_filter` also the test's own, filter group 0).
     pub(super) fn part_pages_are(&self, part: &St, pin: &PinnedPart) -> Result<bool, Signal> {
         let (host, Some(idx)) = Self::tree_root(part) else {
             return Ok(false);
@@ -533,7 +547,10 @@ impl Session {
                 _ => false,
             });
         let part_page = page_of(&engine, part);
-        let part_ok = page_type(part) == Some(ir::PageType::Other("listpart".into()))
+        let part_type_ok = |t: &str| t == "listpart" || (pin.card_part && t == "cardpart");
+        // A part page without a SourceTable has no Rec to read below.
+        let part_ok = self.has_source(part)
+            && matches!(page_type(part), Some(ir::PageType::Other(t)) if part_type_ok(&t))
             && declares_within(part, pin.part_triggers, pin.part_properties)
             && part_page.controls.iter().all(|c| match c.kind {
                 ir::ControlKind::Repeater => true,
@@ -583,7 +600,7 @@ impl Session {
             return Ok(false);
         };
         let key = &table.keys[0];
-        let link_ok = link.is_none_or(|l| l.provider.is_none() && sorts_only(l.view.as_deref()))
+        let link_ok = link.is_none_or(|l| l.provider.is_none() && (pin.view_filter || sorts_only(l.view.as_deref())))
             && if link_fields.is_empty() {
                 pin.unlinked
             } else {
@@ -600,7 +617,7 @@ impl Session {
         let rec_ok = !r.temporary
             && !r.marked_only
             && r.filters.iter().all(|f| {
-                (f.group == super::parts::LINK_GROUP && link_fields.contains(&f.field))
+                (f.group == super::parts::LINK_GROUP && (pin.view_filter || link_fields.contains(&f.field)))
                     || (pin.user_filter && f.group == 0)
             });
         Ok(table_ok && link_ok && rec_ok)
@@ -786,7 +803,7 @@ impl Session {
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         {
             let mut rows = probe.borrow_mut();
-            rows.filters = filters;
+            rows.filters = filters.into();
             rows.marks.clear();
             rows.marked_only = false;
         }
@@ -895,6 +912,26 @@ pub(super) fn codeunit_var_call(program: &ir::Program, object: usize, e: &ir::Ex
 /// text of its codeunit (`text_log_routine`): the log call of the probe pages of corpus:"PG6 RT Trigger Return" and
 /// corpus:"PG6 FL Reopen State".
 pub(super) fn rec_text_log_call(program: &ir::Program, object: usize, e: &ir::Expr) -> bool {
+    rec_log_call(program, object, e, &|callee, routine| {
+        text_log_routine(program, callee, routine)
+    })
+}
+
+/// As `rec_text_log_call`, and the procedure may also be the shared trace's Add (`trace_log_routine`): the log call of the
+/// pages of corpus:"LT FB Tests" (LTFBLog.Codeunit.al:61, :89, :99 at corpus b9d177abd).
+pub(super) fn rec_text_or_trace_log_call(
+    sess: &crate::Session,
+    object: usize,
+    e: &ir::Expr,
+    page_tables: &[usize],
+) -> bool {
+    let program = &sess.engine.program;
+    rec_log_call(program, object, e, &|callee, routine| {
+        text_log_routine(program, callee, routine) || trace_log_routine(&sess.engine, callee, routine, page_tables)
+    })
+}
+
+fn rec_log_call(program: &ir::Program, object: usize, e: &ir::Expr, callee_ok: &dyn Fn(usize, usize) -> bool) -> bool {
     fn rec_text(rec: usize, e: &ir::Expr) -> bool {
         match e {
             ir::Expr::Const(_) => true,
@@ -909,7 +946,7 @@ pub(super) fn rec_text_log_call(program: &ir::Program, object: usize, e: &ir::Ex
     };
     codeunit_var_call(program, object, e)
         && matches!(e, ir::Expr::Call { object: callee, routine, args, .. }
-            if text_log_routine(program, *callee, *routine)
+            if callee_ok(*callee, *routine)
                 && args.iter().all(|a| matches!(a, ir::Arg::Value(v) if rec_text(rec, v))))
 }
 
@@ -973,6 +1010,106 @@ pub(super) fn text_log_routine(program: &ir::Program, callee: usize, routine: us
             }
             s => same_log(append(s)),
         })
+}
+
+/// The declaration of the shared trace's entry table, as `table_lines` writes it (SHTrace.Codeunit.al, table "SH Trace Entry",
+/// at corpus b9d177abd): an AutoIncrement Integer field, the Text[250] field the trace's Add assigns, and the clustered key on
+/// the first.
+const TRACE_ENTRY_TABLE: &[&str] = &[
+    "DataClassification = SystemMetadata",
+    "field 1 \"Seq\": Integer AutoIncrement",
+    "field 2 \"Line\": Text[250]",
+    "key \"Seq\" {Clustered=true}",
+];
+
+/// Routine `routine` of `callee` is the Add of the shared trace codeunit, as the corpus declares it (SHTrace.Codeunit.al:
+/// codeunit "SH Trace" and its Add, :48-56, at corpus b9d177abd), compared by structure and not by id or name: a SingleInstance
+/// codeunit with a compiled Add of one Text value parameter, one local record variable, no return value, no attribute,
+/// exactly two statements: `<List of [Text] global>.Add(<parameter>)`, then
+/// `if <Boolean global> then begin <local>.<field> := CopyStr(<parameter>, 1, <length of the field>); <local>.Insert(); end;`.
+/// The local's table is declared as the trace's entry table (`TRACE_ENTRY_TABLE`: key, AutoIncrement, the assigned field and
+/// its length), is none of `page_tables` (the tables the rule's pages read: source, part, header, lookup) and neither it nor the
+/// codeunit has a subscriber.
+/// The Boolean is never on: nothing in the program sets it (`trace_boolean::never_on`; no case of the pinned corpus calls
+/// `WriteTable(true)`, corpus b9d177abd), so the answer does not depend on when it is asked; a program that can set it keeps
+/// the answer of main. With it off the call changes nothing a page shows: the pins that
+/// call it are the corpus cases of the issue 11008 (PGORLogH.Codeunit.al:540, OpenNewTempOnOpenPageRow.al:348,
+/// PGR7820Log.Codeunit.al:146, ListValidateViewReads.al:443, LTFBLog.Codeunit.al:136 at corpus b9d177abd), which have the same
+/// asserts as the private log they replaced.
+pub(super) fn trace_log_routine(engine: &crate::Engine, callee: usize, routine: usize, page_tables: &[usize]) -> bool {
+    let program = &engine.program;
+    let o = &program.objects[callee];
+    let Some(r) = o.routines.get(routine) else {
+        return false;
+    };
+    let plain = o.kind == ir::ObjKind::Codeunit
+        && !o.uncompiled
+        && engine.object_facts[callee].single_instance
+        && !r.is_trigger
+        && r.ret.is_none()
+        && r.attributes.is_empty()
+        && r.params == 1
+        && r.by_var == [false]
+        && r.locals.len() == 2
+        && matches!(r.locals[0].ty, RtType::Text(_));
+    let Some(RtType::Record(table, false)) = r.locals.get(1).map(|l| &l.ty) else {
+        return false;
+    };
+    let table = *table as usize;
+    let global = |g: usize, want: fn(&RtType) -> bool| o.globals.get(g).is_some_and(|s| want(&s.ty));
+    let param = |e: &ir::Expr| matches!(e.unconverted(), ir::Expr::Load(ir::Place::Local(0)));
+    let int = |a: &ir::Arg, v: i32| matches!(a, ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(i))) if *i == v);
+    let stmts = code_stmts(program, callee, routine);
+    let [
+        ir::Stmt::Expr(ir::Expr::Builtin {
+            id: add,
+            receiver: Some(list),
+            args: add_args,
+            ..
+        }),
+        ir::Stmt::If(ir::Expr::Load(ir::Place::Global(on)), then, otherwise),
+    ] = stmts.as_slice()
+    else {
+        return false;
+    };
+    let then = without_pos(then);
+    let [
+        ir::Stmt::Assign(ir::Place::Field(base, field), copy),
+        ir::Stmt::Expr(ir::Expr::Builtin {
+            id: insert,
+            receiver: Some(rec),
+            args: insert_args,
+            ..
+        }),
+    ] = then.as_slice()
+    else {
+        return false;
+    };
+    // The assigned field is a Text of the length the CopyStr constant cuts to.
+    let length = |t: &ir::Object| match t.table.as_ref().and_then(|t| t.fields.get(*field)).map(|f| &f.ty) {
+        Some(RtType::Text(Some(n))) => i32::try_from(*n).ok(),
+        _ => None,
+    };
+    plain
+        && *add == ids::LIST_ADD_1
+        && matches!(&**list, ir::Arg::Ref(ir::Place::Global(g)) if global(*g, |t| matches!(t, RtType::List(i) if matches!(**i, RtType::Text(_)))))
+        && matches!(add_args.as_slice(), [ir::Arg::Value(e)] if param(e))
+        && global(*on, |t| matches!(t, RtType::Boolean))
+        && otherwise.is_empty()
+        && matches!(**base, ir::Place::Local(1))
+        && matches!(copy.unconverted(), ir::Expr::Builtin { id, receiver: None, args, .. }
+            if *id == ids::TEXT_COPYSTR_1
+                && matches!(args.as_slice(), [ir::Arg::Value(e), one, ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(n)))]
+                    if param(e) && int(one, 1) && Some(*n) == length(&program.objects[table])))
+        && *insert == ids::RECORD_INSERT_1
+        && matches!(&**rec, ir::Arg::Ref(ir::Place::Local(1)))
+        && insert_args.is_empty()
+        && !page_tables.contains(&table)
+        && table_lines(program, table, &mut Vec::new())
+            .is_some_and(|l| l.iter().map(String::as_str).eq(TRACE_ENTRY_TABLE.iter().copied()))
+        && !engine.events.any_subscriber_of(callee)
+        && !engine.events.any_subscriber_of(table)
+        && super::trace_boolean::never_on(engine, callee, *on)
 }
 
 /// Whether trigger `name` (routine `r`) of page `object` has the body the pages of the close-errors fixtures give it

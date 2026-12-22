@@ -44,6 +44,8 @@ pub(crate) struct TxState {
     pub(crate) commit_counter: u64,
     /// The Record writes noted in the whole session, never reset (`version_entry.rs`).
     pub(crate) write_counts: WriteCounts,
+    /// The rows BC sent in one insert batch with a later row (`records/insert_buffer.rs`, their one owner): a Commit keeps them.
+    pub(crate) followed: crate::records::FollowedRows,
     /// How many open transactions have ended, at a Commit or a rollback (`Session::end_open_transaction`): a position in
     /// `open.writes` holds only while this is unchanged (`WriteLogMark`).
     pub(crate) ended: u64,
@@ -67,8 +69,11 @@ pub(crate) struct TxState {
     pub(crate) failed_sql_rename: Option<std::rc::Weak<std::cell::RefCell<al_builtins::value::RecordState>>>,
     /// Set by an Insert that AL code calls on a Record or a RecordRef, taken by the record method it starts
     /// (`Session::record_op_unprofiled`): only such an Insert goes into the insert queue. The platform's own inserts (an XmlPort
-    /// import, a page's new row, a FlowField's row, a record link) are not measured and stay out of it.
+    /// import, a page's new row, a FlowField's row, a record link) stay out of it.
     pub(crate) insert_from_al: bool,
+    /// Set by the save of an XmlPort import, taken where `insert_from_al` is: its row is one of the batch that waits
+    /// (`InsertKind::Import`).
+    pub(crate) insert_from_import: bool,
     /// Set by a Rename that AL code calls on a Record or a RecordRef, taken by the Rename arm of `record_op_inner`: only such
     /// a Rename is in a measured cell of `rename_blank_key.rs`. The page client's rename at close clears it.
     pub(crate) rename_from_al: bool,
@@ -123,8 +128,8 @@ pub(crate) struct OpenTx {
     pub(crate) rows_touched: Vec<(u32, Option<String>, Vec<Value>)>,
     /// The tables (table object, company) a Record Insert wrote a row of since the last Commit or rollback (`Session::stale_verdict`).
     pub(crate) tables_inserted: Vec<(u32, Option<String>)>,
-    /// The tables a `Record.LockTable` locked since the last Commit or rollback.
-    pub(crate) locked_tables: Vec<u32>,
+    /// The tables a LockTable locked since the last Commit or rollback.
+    pub(crate) locked_tables: Vec<LockedTable>,
     /// The Record writes to the database store since the last Commit or rollback, in order (`Session::stale_verdict`).
     pub(crate) writes: Vec<TxWrite>,
     /// A page of the page-with-code shape saved its new line in this transaction (`Session::code_inserted_saved`): from then on
@@ -133,9 +138,9 @@ pub(crate) struct OpenTx {
     /// Per table and company, what those writes and LockTable did to it, kept as each is noted, so a load reads it
     /// without a scan of `writes` (`Session::load_version_entry`).
     pub(crate) table_writes: TableWrites,
-    /// The database reads (table object, company, the key a Get named; `None` for any other read) since the last rollback, while
-    /// the transaction then open began at it (`Session::note_read_after_rollback`).
-    pub(crate) reads_after_rollback: Vec<(u32, Option<String>, Option<Vec<Value>>)>,
+    /// The database reads of the open transaction, as a summary of fixed size (al-vm `records/stale_rule.rs` notes them):
+    /// what a stale write after a rollback (`after_rollback`) and beside a RecordRef lock (`recordref_chain_elsewhere_measured`) reads.
+    pub(crate) reads: OpenReads,
     /// A duplicate-key Insert into a table without a Blob field does not fail where it is
     /// called: the table (object index) and the error come out at the next access to the table
     /// or at Commit (corpus:"Probe Record Texts":
@@ -193,6 +198,23 @@ pub(crate) struct TxLocks {
     /// (a FindFirst, FindSet, FindLast or another Find under an isolation set in an earlier transaction): `lock_unpinned`
     /// then refuses IsInWriteTransaction. Without it, the pinned reads that set `lock_unpinned` open no write transaction.
     pub(crate) locking_read_tx_unpinned: bool,
+    /// The `RecordRef.LockTable` calls on database tables since the last Commit, in order (al-vm `records/stale_rule.rs`
+    /// `recordref_lock_shape` reads them against the shapes of corpus PR 2335).
+    pub(crate) recordref_locks: Vec<RecordRefLock>,
+}
+
+/// One `RecordRef.LockTable` on a database table (`TxLocks::recordref_locks`).
+#[derive(Debug)]
+pub(crate) struct RecordRefLock {
+    pub(crate) table: u32,
+    pub(crate) company: Option<String>,
+    /// No Wait argument and no filter on the RecordRef: corpus PR 2335 opens or GetTables and locks at once.
+    pub(crate) plain: bool,
+    /// The RecordRef held a current row when it locked (`RecordState::position`): no cell reads a row before the lock (review of
+    /// PR 10898, round 3, MED 1).
+    pub(crate) positioned: bool,
+    /// Its place in `OpenTx::locked_tables`, which holds the Record and the RecordRef locks in order.
+    pub(crate) at: usize,
 }
 
 /// Why a lock's effect on the write transaction is not pinned (`TxLocks::lock_unpinned`).
@@ -200,6 +222,10 @@ pub(crate) struct TxLocks {
 pub(crate) enum UnpinnedLock {
     /// A FindFirst, FindSet, FindLast or another Find under a ReadIsolation RepeatableRead or UpdLock set in an earlier transaction.
     LockingRead,
+    /// A `RecordRef.LockTable`, the first lock of its transaction.
+    RecordRefLockTable,
+    /// A locking `RecordRef.ReadIsolation`, the first lock of its transaction.
+    RecordRefReadIsolation,
     /// Any other cause, by its refusal text.
     Other(&'static str),
 }
@@ -209,8 +235,23 @@ impl UnpinnedLock {
     pub(crate) fn text(self) -> &'static str {
         match self {
             UnpinnedLock::LockingRead => crate::records::UNPINNED_LOCKING_READ,
+            UnpinnedLock::RecordRefLockTable => "a RecordRef.LockTable",
+            UnpinnedLock::RecordRefReadIsolation => "a locking RecordRef.ReadIsolation",
             UnpinnedLock::Other(what) => what,
         }
+    }
+}
+
+impl TxLocks {
+    /// Notes the cause `why`. Beside another cause it is [`UnpinnedLock::Other`], under the text of the first but for a locking read's:
+    /// a rule that serves one cause alone does not see the two as that one.
+    pub(crate) fn note_unpinned(&mut self, why: UnpinnedLock) {
+        self.lock_unpinned = Some(match self.lock_unpinned {
+            None => why,
+            Some(first) if first == why => why,
+            Some(UnpinnedLock::LockingRead) => UnpinnedLock::Other(why.text()),
+            Some(first) => UnpinnedLock::Other(first.text()),
+        });
     }
 }
 
@@ -365,6 +406,16 @@ impl<V: Default> ByTableCompany<V> {
         &mut companies[i].1
     }
 
+    /// Every table and company that holds a value, with the value.
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (u32, &Option<String>, &V)> {
+        (self.0.iter()).flat_map(|(t, companies)| companies.iter().map(|(c, v)| (*t, c, v)))
+    }
+
+    /// [`ByTableCompany::iter`], to change the values.
+    pub(crate) fn iter_mut(&mut self) -> impl Iterator<Item = (u32, &Option<String>, &mut V)> {
+        (self.0.iter_mut()).flat_map(|(t, companies)| companies.iter_mut().map(|(c, v)| (*t, &*c, v)))
+    }
+
     /// How many tables and companies hold a value.
     #[cfg(test)]
     pub(crate) fn len(&self) -> usize {
@@ -419,6 +470,15 @@ impl WriteCounts {
     pub(crate) fn note_unmeasured(&mut self) {
         self.all += 1;
         self.unmeasured += 1;
+    }
+
+    /// The writes of `tables` in every company, so far.
+    pub(crate) fn of_tables(&self, tables: &[u32]) -> u64 {
+        self.tables
+            .iter()
+            .filter(|(t, _, _)| tables.contains(t))
+            .map(|(_, _, n)| *n)
+            .sum()
     }
 
     /// All writes, the unmeasured ones, and those of `table` in `company`, so far.
@@ -523,6 +583,7 @@ impl TxState {
             committed_row_version: 0,
             commit_counter: 0,
             write_counts: WriteCounts::default(),
+            followed: Default::default(),
             ended: 0,
             rolled_back: false,
             rollback_unpinned: None,
@@ -532,6 +593,7 @@ impl TxState {
             open: OpenTx::default(),
             failed_sql_rename: None,
             insert_from_al: false,
+            insert_from_import: false,
             rename_from_al: false,
             get_from_al: false,
             write_of_al: None,
@@ -566,6 +628,8 @@ pub(crate) struct UiState {
     pub(crate) clientless: bool,
     /// The login code that sets WorkDate did not run because of `clientless` (`clientless.rs`).
     pub(crate) clientless_login_skipped: bool,
+    /// The OnRun trigger of a test codeunit the bc-linux websocket runner runs is executing (`Session::in_test_onrun`).
+    pub(crate) in_test_onrun: bool,
 }
 
 /// What the TestPage client keeps between calls.
@@ -616,6 +680,9 @@ pub(crate) struct PageClients {
     /// page saving a row passes its own xRec (corpus
     /// corpus:"TPARPR Tests"/HostSaveAfterTheTargetEditedTheRowCarriesXRec).
     pub(crate) page_xrec: Option<Vec<Value>>,
+    /// The insert a top-level card makes now, when its extensions' insert triggers get the page's xRec
+    /// (`pages/card_insert_xrec.rs`).
+    pub(crate) card_insert: Option<crate::records::page_insert_xrec::CardInsert>,
     /// The page whose OnModifyRecord runs now, innermost last: a `Rec.Validate` of its Rec in its own code takes its xRec
     /// (`pages/modify_record_xrec.rs`).
     pub(crate) modify_record_xrec: Vec<crate::pages::modify_record_xrec::ModifyRecordXRec>,
@@ -639,6 +706,9 @@ pub(crate) struct PageClients {
     /// The last `page_trigger_answer` was the page's own OnInsertRecord vetoing by its named return value
     /// (pages/record_trigger_answer.rs); taken by `insert_draft`.
     pub(crate) named_false_insert: bool,
+    /// The insert `insert_draft` runs next is the one the first call on a part without a link makes
+    /// (`pages/new_host_part_access.rs`): the parts read nothing again; taken by `insert_draft`.
+    pub(crate) insert_keeps_parts: bool,
     /// The open that starts next is a TestPage's own OpenEdit, OpenView or OpenNew (taken by `open_page_as`).
     pub(crate) test_open: bool,
     /// How many test methods the runner started in this session (`Session::start_test_method`): a page records it at each open
@@ -650,6 +720,9 @@ pub(crate) struct PageClients {
     /// How many OnOpenPage triggers of pages an action opened through RunPageLink are running now: a by-value copy of Rec taken
     /// in one is `records::RUN_PAGE_LINK_OPEN_COPY` (see `Session::record_by_value`).
     pub(crate) run_page_link_opening: u32,
+    /// How many platform page events run now (`Session::page_event`, `Session::page_validate_event`): a `Record.Validate` from a
+    /// subscriber has no page frame under it and no cell (`Session::validate_rec_measured`).
+    pub(crate) page_events_running: u32,
     /// The close that starts next is a TestPage's own Close() (taken by `close_with`).
     pub(crate) test_close: bool,
     /// The AL Error the save of the close running now failed with (`pages/close_save_failed.rs`,
@@ -671,12 +744,18 @@ pub(crate) struct PageClients {
     pub(crate) trigger_kinds: Vec<crate::pages::PageTrigger>,
     /// How many pages opened in the session; each open takes the next id (`consistent_marks/page_view.rs`).
     pub(crate) page_opens: u64,
+    /// The calls of AL code BC's client answers while a refilled part with a page extension's OnAfterGetRecord reads
+    /// (`pages/watched_calls.rs`); `None` outside such a read.
+    pub(crate) watched_calls: Option<crate::pages::watched_calls::WatchedCalls>,
     /// How many TestPage calls run now, nested (`pages/code_close_veto.rs`).
     pub(crate) client_depth: u32,
     /// Vetoed `CurrPage.Close()` calls waiting for the end of their TestPage call (`pages/code_close_veto.rs`).
     pub(crate) code_close_vetoes: Vec<crate::pages::CodeCloseVeto>,
     /// Pages whose close, requested by OnAfterGetCurrRecord at OpenView, OnQueryClosePage refused twice (`pages/code_close_veto.rs`).
     pub(crate) open_vetoed: Vec<std::rc::Weak<RefCell<crate::pages::PageState>>>,
+    /// The TestPage variables a `Trap()` gave the instance of the page AL code ran (`adopt_instance`): their state is not in
+    /// `EventState::pages_with_instance`. Read only by `Session::every_page_holding_rec`.
+    pub(crate) trap_adopted: Vec<std::rc::Weak<RefCell<crate::pages::PageState>>>,
     /// The pages whose control OnValidate runs now, innermost last (`Session::run_control_onvalidate`): page code's record calls
     /// on their Rec are recorded in that OnValidate (`Session::note_page_rec_call`).
     pub(crate) onvalidate_pages: Vec<Rc<RefCell<crate::pages::PageState>>>,
@@ -689,6 +768,8 @@ pub(crate) struct EventState {
     pub(crate) bindings: Vec<dispatch::Binding>,
     /// Successful binding and language changes invalidate literal field caption reuse.
     pub(crate) caption_context_revision: u64,
+    /// Moved only by a successful `BindSubscription` and an unbind (`Session::bound_at`), unlike `caption_context_revision`.
+    pub(crate) binding_revision: u64,
     /// The bound instances of the live manual bindings when the test session's login ended (`Session::note_login_end`), as
     /// `Weak` handles so a freed instance's address is never taken by a later one; empty before it and in a session that
     /// opens no company.
@@ -1059,7 +1140,158 @@ pub(crate) enum ReportStart {
     RequestOnly,
 }
 
+/// The database reads of the open transaction (`OpenTx::reads`), noted by `Session::note_open_read`,
+/// `Session::note_system_id_read` and `Session::note_table_read` (al-vm `records/stale_rule.rs`). A loop of reads keeps no
+/// list (review of PR 10898, round 4, MED 1).
+#[derive(Debug, Default)]
+pub(crate) struct OpenReads {
+    /// The reads main's rollback rule saw: every noted read but a RecordRef.GetBySystemId and the field load of a partial
+    /// record (`after_rollback`).
+    pub(crate) rollback: ReadSummary,
+    /// The reads the chains beside a RecordRef lock read (`recordref_chain_elsewhere_measured`): every noted read but of the
+    /// Company table.
+    pub(crate) chain: ReadSummary,
+    /// How many LockTable calls ran before the first read of the Company table.
+    pub(crate) company_read_at: Option<usize>,
+    /// How many reads of the Company table (saturating).
+    pub(crate) company_reads: u32,
+    /// The first read of the Company table was the cells' Record.FindFirst with the filter `Name <> CompanyName()` and without
+    /// MarkedOnly. It finds a row whenever the lock in another company runs: that company is a row of the Company table, and a
+    /// Delete or Rename of it is a write, which no chain has.
+    pub(crate) company_read_as_cells: bool,
+    /// A read of a table's rows that no record method noted (a Query, a TableRelation check): only the chains beside a
+    /// RecordRef lock read it.
+    pub(crate) outside_record_methods: std::cell::Cell<bool>,
+    /// How many record methods that read are running (`Session::note_open_read`, `Session::left_read_method`).
+    pub(crate) in_read_method: u32,
+}
+
+impl OpenReads {
+    /// Nothing noted.
+    pub(crate) fn is_clear(&self) -> bool {
+        self.rollback.count == 0
+            && self.chain.count == 0
+            && self.company_read_at.is_none()
+            && !self.outside_record_methods.get()
+            && self.in_read_method == 0
+    }
+}
+
+/// Reads of the open transaction (`OpenReads`): how many, the first, and whether every one was a Get of the first one's row.
+#[derive(Debug, Default)]
+pub(crate) struct ReadSummary {
+    /// How many reads (saturating).
+    pub(crate) count: u32,
+    /// The first read.
+    pub(crate) first: Option<OpenRead>,
+    /// Every read was a Get with the table, company and key of `first`.
+    pub(crate) all_gets_of_first: bool,
+}
+
+impl ReadSummary {
+    /// Notes a read of `table` in `company`, `key` for a Get: the first one whole, a later one only as whether it is a Get
+    /// of the first one's row.
+    pub(crate) fn note(
+        &mut self,
+        table: u32,
+        company: &Option<String>,
+        key: Option<&[Value]>,
+        locks_before: usize,
+        source: ReadSource,
+    ) {
+        self.count = self.count.saturating_add(1);
+        let same_row = self.first.as_ref().map(|f| {
+            f.table == table
+                && f.company == *company
+                && matches!((&f.key, key), (Some(a), Some(b)) if crate::records::same_key(a, b))
+        });
+        match same_row {
+            Some(same_row) => self.all_gets_of_first &= same_row,
+            None => {
+                self.first = Some(OpenRead {
+                    table,
+                    company: company.clone(),
+                    key: key.map(<[Value]>::to_vec),
+                    locks_before,
+                    source,
+                });
+                self.all_gets_of_first = key.is_some();
+            }
+        }
+    }
+}
+
+/// One database read of the open transaction (`ReadSummary::first`).
+#[derive(Debug)]
+pub(crate) struct OpenRead {
+    pub(crate) table: u32,
+    pub(crate) company: Option<String>,
+    /// The key a Get named; `None` for any other read.
+    pub(crate) key: Option<Vec<Value>>,
+    /// How many LockTable calls of the open transaction ran before it (`OpenTx::locked_tables`).
+    pub(crate) locks_before: usize,
+    pub(crate) source: ReadSource,
+}
+
+/// What made a read of `OpenReads`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ReadSource {
+    /// A Record method, or a RecordRef method that runs it.
+    Record,
+    /// `RecordRef.Get(RecordId)`.
+    RecordRefGet,
+    /// `RecordRef.GetBySystemId`: main's rollback rule did not see it.
+    RecordRefBySystemId,
+    /// The load of a partial record's missing fields, by a field read or by `LoadFields`: main's rollback rule did not see
+    /// it.
+    FieldLoad,
+    /// A find through a RecordRef (`Session::through_recordref`): seen by main's rollback rule as a Record's; no cell reads the
+    /// Company table this way (review of PR 10874, round 6, HIGH 1).
+    RecordRefFind,
+}
+
+/// One LockTable of the open transaction.
+#[derive(Debug)]
+pub(crate) struct LockedTable {
+    pub(crate) table: u32,
+    pub(crate) company: Option<String>,
+}
+
 impl OpenTx {
+    /// A LockTable through `r`, a Record or a RecordRef, ran.
+    pub(crate) fn note_locked_table(&mut self, r: &al_builtins::value::RecordState) {
+        self.locked_tables.push(LockedTable {
+            table: r.table,
+            company: r.company.clone(),
+        });
+    }
+
+    /// Whether a LockTable of `table` holds, in any company.
+    pub(crate) fn table_locked(&self, table: u32) -> bool {
+        self.locked_tables.iter().any(|l| l.table == table)
+    }
+
+    /// Whether the LockTable calls of `table` all lock it in one company other than `company` (as `RecordState::company`, `None`
+    /// the session's), with exactly one of the two the session's: the two companies the cells have, a buffer of the session's
+    /// company and a lock in the other (corpus PR 2293 Q2, corpus PR 2325 F1 to F6, `OtherCompany` in
+    /// FailedInsertEdgeShapes.al:3211-3218), or a buffer of the other and a lock in the session's (corpus PR 2325 P2; corpus PR
+    /// 2335 StaleWriteRecordRefLock.al:1041). Such a lock does not count for a stale buffer (assumption
+    /// `stale-buffer-lock-other-company`); a lock in a third company counts, as on main.
+    pub(crate) fn table_locked_elsewhere_only(&self, table: u32, company: &Option<String>) -> bool {
+        let mut of_table = self.locked_tables.iter().filter(|l| l.table == table);
+        let Some(first) = of_table.next() else {
+            return false;
+        };
+        matches!((&first.company, company), (Some(_), None) | (None, Some(_)))
+            && of_table.all(|l| l.company == first.company)
+    }
+
+    /// Whether a LockTable of `table` is contact with the table for a stale buffer of `company`: any lock of it but one
+    /// [`OpenTx::table_locked_elsewhere_only`] covers.
+    pub(crate) fn table_lock_is_contact(&self, table: u32, company: &Option<String>) -> bool {
+        self.table_locked(table) && !self.table_locked_elsewhere_only(table, company)
+    }
+
     /// Holds what a new session holds (`install_left.rs`). Every field is named: a new one does not compile here until it is
     /// decided.
     pub(crate) fn is_clear(&self) -> bool {
@@ -1070,7 +1302,7 @@ impl OpenTx {
             writes,
             writers_kept,
             table_writes,
-            reads_after_rollback,
+            reads,
             deferred_insert,
             insert_buffer,
             row_versions,
@@ -1085,6 +1317,7 @@ impl OpenTx {
                     locking_reads,
                     db_reads,
                     locking_read_tx_unpinned,
+                    recordref_locks,
                 },
             // `Session::start_test_method` sets them before any test code runs.
             moment: _,
@@ -1096,7 +1329,7 @@ impl OpenTx {
             && writes.is_empty()
             && !writers_kept
             && table_writes.0.is_empty()
-            && reads_after_rollback.is_empty()
+            && reads.is_clear()
             && deferred_insert.is_none()
             && insert_buffer.is_empty()
             && row_versions.pending_inserts.is_empty()
@@ -1114,6 +1347,7 @@ impl OpenTx {
             && locking_reads.is_empty()
             && *db_reads == 0
             && !locking_read_tx_unpinned
+            && recordref_locks.is_empty()
     }
 }
 
@@ -1140,11 +1374,40 @@ mod open_tx_tests {
     fn a_new_session_holds_no_open_transaction_and_a_reset_clears_one() {
         let mut tx = TxState::fresh();
         assert!(tx.open.is_clear());
-        tx.open.locked_tables.push(7);
+        tx.open.locked_tables.push(super::LockedTable {
+            table: 7,
+            company: None,
+        });
         tx.open.locks.lock_unpinned = Some(UnpinnedLock::LockingRead);
         assert!(!tx.open.is_clear());
         tx.open = Default::default();
         assert!(tx.open.is_clear());
+    }
+
+    /// The reads of an open transaction keep a summary of fixed size, not a list (review of PR 10898, round 4, MED 1): however
+    /// many reads, the count, the first read, and whether every read was a Get of the first one's row.
+    #[test]
+    fn open_reads_keep_one_entry_however_many_reads() {
+        use super::{ReadSource, ReadSummary};
+        use al_builtins::value::Value;
+        let (one, two) = ([Value::Integer(1)], [Value::Integer(2)]);
+        let mut gets = ReadSummary::default();
+        for _ in 0..1000 {
+            gets.note(7, &None, Some(&one[..]), 0, ReadSource::Record);
+        }
+        assert_eq!(gets.count, 1000);
+        assert!(gets.all_gets_of_first);
+        let first = gets.first.as_ref().map(|r| (r.table, r.key.as_ref().map(Vec::len)));
+        assert_eq!(first, Some((7, Some(1))));
+        gets.note(7, &None, Some(&two[..]), 0, ReadSource::Record);
+        assert!(!gets.all_gets_of_first);
+        let mut finds = ReadSummary::default();
+        for _ in 0..1000 {
+            finds.note(7, &None, None, 1, ReadSource::Record);
+        }
+        assert_eq!(finds.count, 1000);
+        assert!(!finds.all_gets_of_first);
+        assert_eq!(finds.first.as_ref().map(|r| r.locks_before), Some(1));
     }
 
     /// A position in the write log reads the writes after it only within its transaction: once a Commit or rollback ended
@@ -1182,6 +1445,20 @@ mod open_tx_tests {
     fn an_unpinned_lock_names_its_cause() {
         assert_eq!(UnpinnedLock::LockingRead.text(), crate::records::UNPINNED_LOCKING_READ);
         assert_eq!(UnpinnedLock::Other("a lock").text(), "a lock");
+        // Two causes in either order are neither of them.
+        use UnpinnedLock::{LockingRead, Other, RecordRefLockTable};
+        let both = |first, second| {
+            let mut locks = super::TxLocks::default();
+            locks.note_unpinned(first);
+            locks.note_unpinned(second);
+            locks.lock_unpinned
+        };
+        let refused = Some(Other(RecordRefLockTable.text()));
+        assert_eq!(both(LockingRead, RecordRefLockTable), refused);
+        assert_eq!(both(RecordRefLockTable, LockingRead), refused);
+        assert_eq!(both(RecordRefLockTable, Other("a lock")), refused);
+        assert_eq!(both(Other("a lock"), RecordRefLockTable), Some(Other("a lock")));
+        assert_eq!(both(RecordRefLockTable, RecordRefLockTable), Some(RecordRefLockTable));
     }
 }
 

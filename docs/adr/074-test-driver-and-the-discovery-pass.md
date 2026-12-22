@@ -113,6 +113,8 @@ Windows nightly is `bccontainerhelper`, `al-test-cli` `OracleFormat::driver`), s
 
 ### What was built (first pull request)
 
+The isolation suites run in a pass of their own (`alone` in `oracle/oracle.toml`, `al-test-cli` `main.rs` `passes`): the probe app and its own dependencies only, as the corpus nightly job `isolation-probe` published it (corpus PR 2034).
+
 One owner module, `al-testrun` `runtime/discovery.rs`:
 - `TestDriver::has_hub`: no TestRunnerHub leg under `bccontainerhelper` (`corpus.rs` `hub_path`); `--isolation required`
   with `bccontainerhelper` is an error in `al-runner`.

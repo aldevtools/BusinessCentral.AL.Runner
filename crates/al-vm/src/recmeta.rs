@@ -15,7 +15,9 @@ use crate::blob_transfer::BlobMove;
 use crate::permission_bulk_no_match::RecordCaller;
 use crate::recordid_key_values::{KeyReader, KeyText, split_key_text};
 use crate::records::same_dep_cell::{BulkRow, BulkServe};
-use crate::records::transfer_removed::{AppRel, Layout, TransferApps, enum_facts, removed_pair_measured};
+use crate::records::transfer_removed::{
+    AppRel, Layout, MoveState, Rows, TransferApps, enum_facts, removed_pair_measured,
+};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::native::{AlError, Signal, unsupported};
@@ -570,9 +572,10 @@ impl Session {
                         (ISOLATION_UPDLOCK | ISOLATION_REPEATABLE_READ, false) if before == *i => {
                             if *i == ISOLATION_REPEATABLE_READ
                                 && !self.tx.open.locks.lock_tx
-                                && self.tx.open.locks.lock_unpinned.is_none()
+                                && (self.tx.open.locks.lock_unpinned)
+                                    .is_none_or(|w| w == crate::state::UnpinnedLock::RecordRefLockTable)
                             {
-                                self.tx.open.locks.lock_unpinned = Some(crate::state::UnpinnedLock::Other(
+                                self.tx.open.locks.note_unpinned(crate::state::UnpinnedLock::Other(
                                     crate::records::REPEATABLE_READ_ASSIGNED_AGAIN,
                                 ));
                             }
@@ -793,7 +796,7 @@ impl Session {
                 if !rec.borrow().temporary {
                     self.tx.open.locks.lock_tx = true;
                     let table = rec.borrow().table;
-                    self.tx.open.locked_tables.push(table);
+                    self.tx.open.note_locked_table(&rec.borrow());
                     self.note_table_locked(rec, table);
                     self.note_row_lock_table(table);
                 }
@@ -1152,6 +1155,8 @@ impl Session {
         d.ascending = s.ascending;
         d.field_descending = s.field_descending;
         d.position = s.position;
+        // The row's source comes over with the row (`records/row_source.rs`).
+        d.row_source = self.row_source_carried(src);
         // ReadIsolation comes over with Copy (corpus:"LT CV Read Isolation Tests"/GetterAfterRecordOperations); SecurityFiltering stays the
         // target's (corpus:"LT AC Attributes"/PX_Attr_SecurityFiltering_ClearAndAssign).
         d.read_isolation = s.read_isolation;
@@ -1572,7 +1577,7 @@ impl Session {
         }
         let mut r = rec.borrow_mut();
         for (pos, v) in values {
-            r.fields[pos] = v;
+            crate::platform::relation_field_no_readers::al_write(&mut r.fields, pos, v);
         }
         Ok(())
     }
@@ -1642,6 +1647,11 @@ impl Session {
                 continue;
             };
             if let Some(v) = self.transfer_field(&cx, (dp, sp), &updates)? {
+                // Into another table the value leaves the Field table: it is read here. Into a Field record it keeps its mark
+                // (`relation_field_no_readers::transferred`, below).
+                if src_table != t.object as usize {
+                    crate::platform::relation_field_no_readers::relation_field_no_value_read(&src_fields, sp);
+                }
                 updates.push((dp, v));
             }
         }
@@ -1674,16 +1684,20 @@ impl Session {
             }
         }
         let mut r = rec.borrow_mut();
+        let same_table = src_table == t.object as usize;
+        crate::platform::relation_field_no_readers::transferred(
+            &engine,
+            t.object as usize,
+            &mut r.fields,
+            &updates,
+            &src_fields,
+            same_table,
+        );
         for (dp, v) in updates {
             r.fields[dp] = v;
         }
         // Another record's fields went into the buffer, which keeps its row version (but below).
-        let write = crate::records::whole_write_cells::WholeWrite::TransferFields {
-            same_table: src_table == t.object as usize,
-            args: args.len(),
-            source_temporary: src.borrow().temporary,
-        };
-        self.note_fields_from_other_record(rec, &mut r, write);
+        self.note_fields_from_other_record(rec, &mut r, crate::records::WholeWriter::TransferFields);
         // The row version taken with the key is a copy of a field: the buffer neither read nor wrote that row, so the
         // Modify after a failed Insert keeps its raise (corpus PR 1523,
         // record/crud/TestRecordFailedInsertMovedKey.al:844 R8).
@@ -1727,9 +1741,9 @@ impl Session {
     /// RecordRef: corpus:"LT PnD Removed Field Ref"/Counts_AndExistence). For the cells `removed_pair_measured` names, the
     /// field keeps its value on the assumption transferfields-removed-field (corpus PR 1486), transferfields-removed-source
     /// (corpus PR 1743), transferfields-removed-source-other-app (corpus PR 1796) or transferfields-removed-source-types
-    /// (corpus PR 2026). Any other shape with a removed field keeps main's answer where that answer cannot depend on the
-    /// removed field (a skip, or a copy into a removed target field, which no reader sees) and is refused where main would
-    /// copy a removed source field or raise an error.
+    /// (corpus PR 2026) or transferfields-removed-text-code (corpus PR 2067). Any other shape with a removed field keeps
+    /// main's answer where that answer cannot depend on the removed field (a skip, or a copy into a removed target field,
+    /// which no reader sees) and is refused where main would copy a removed source field or raise an error.
     fn transfer_field(
         &mut self,
         cx: &TransferCall<'_>,
@@ -1779,7 +1793,13 @@ impl Session {
         };
         let args = (cx.skip_mismatch, cx.init_pk);
         let types = (&from.fields[sp].ty, &t.fields[dp].ty);
-        if let Some(entry) = removed_pair_measured(removed, types, args, apps, |e, app| enum_facts(objects, e, app)) {
+        let state = MoveState {
+            rows: Rows::of(&cx.src.borrow(), &cx.rec.borrow(), &self.tx, &self.store),
+            target_pending: self.field_obsolete_state_is(t, dp, "Pending"),
+        };
+        if let Some(entry) =
+            removed_pair_measured(removed, types, args, apps, state, |e, app| enum_facts(objects, e, app))
+        {
             assume(entry);
             return Ok(None);
         }
@@ -2040,7 +2060,7 @@ impl Session {
         }
         let mut r = rec.borrow_mut();
         for (p, v) in updates {
-            r.fields[*p] = v.clone();
+            crate::platform::relation_field_no_readers::al_write(&mut r.fields, *p, v.clone());
         }
         let (to, src) = (&t.fields[dp].name, &from.fields[sp].name);
         Some(crate::transactions::al_error_code(
@@ -2083,7 +2103,7 @@ impl Session {
         }
         let mut r = rec.borrow_mut();
         for (p, v) in updates {
-            r.fields[p] = v;
+            crate::platform::relation_field_no_readers::al_write(&mut r.fields, p, v);
         }
         let (to, src) = (&t.fields[dp].name, &from.fields[sp].name);
         // `Type: Text5 <-- Code10` for a Code source (corpus:"LT Y38 TF XApp Tests"/SA_TF_Pairs_NoSkip_2 p41_long).
@@ -2118,6 +2138,7 @@ impl Session {
         let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_000) else {
             return unsupported("GetBySystemId on a table without SystemId");
         };
+        self.note_system_id_read(rec, caller);
         if !rec.borrow().temporary {
             let company = rec.borrow().company.clone();
             self.refuse_unmeasured_read_while_deferred(t.object as usize, company.as_deref(), "GetBySystemId")?;
@@ -2330,6 +2351,9 @@ impl Session {
             && !declared("onaftermodifyevent")
             && !self.global_enabled(t, crate::globaltriggers::GlobalOp::Modify)?;
         self.modify_all_sql_range(rec, t, pos, &value, (of_al, bulk, rows.is_empty()))?;
+        if !bulk && !rec.borrow().temporary && !self.through_recordref {
+            crate::version_entry::note_modify_all_by_row(&mut self.tx.write_counts);
+        }
         let outer = std::mem::replace(&mut self.bulk_modify, bulk);
         let r = self.modify_all_rows(rec, rows, pos, &value, (run_trigger, of_al), shared);
         self.bulk_modify = outer;
