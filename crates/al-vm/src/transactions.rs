@@ -948,8 +948,11 @@ impl Session {
                 return Ok(());
             }
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TransactionTypeReadOnlyWrites);
-            // In a TryFunction of the handler the write raises that error, not this one (`gate_used_try_write`).
-            if self.tx.used_tries.last().is_some_and(|t| t.world == self.tx.tx_world) {
+            // In a TryFunction of the handler the write raises that error, not this one (`gate_used_try_write`), unless writes are
+            // allowed there.
+            if !self.engine.write_in_try_allowed
+                && self.tx.used_tries.last().is_some_and(|t| t.world == self.tx.tx_world)
+            {
                 return Ok(());
             }
         }

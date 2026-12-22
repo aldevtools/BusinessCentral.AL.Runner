@@ -211,6 +211,21 @@ codeunit 50793 "SR Tests"
             Error(GetLastErrorText());
     end;
 
+    // Only for a run that allows writes in a TryFunction: it catches the error and the row is not there.
+    [Test] [HandlerFunctions('PageOk')] procedure HandlerTriesAllowed()
+    var
+        Row: Record "SR Row";
+        Form: Codeunit "SR Form";
+    begin
+        Row.DeleteAll();
+        Commit();
+        ClearLastError();
+        Form.Set('try');
+        Report.Run(Report::"SR Page Report");
+        if (GetLastErrorCode() <> 'DB:BWTMissing') or not Row.IsEmpty() then
+            Error('%1 %2', GetLastErrorCode(), Row.Count());
+    end;
+
     [TryFunction]
     local procedure TryWrite()
     var
@@ -317,9 +332,6 @@ fn issue_10987_a_try_function_of_the_handler_finds_no_transaction_when_writes_in
         ..RunOptions::default()
     });
     let results = rt.results();
-    let r = results.iter().find(|r| r.test == "HandlerTries").expect("the test");
-    let Outcome::Fail(text) = &r.outcome else {
-        panic!("{:?}", r.outcome);
-    };
-    assert!(text.contains("DB:BWTMissing:1"), "{text}");
+    let r = (results.iter().find(|r| r.test == "HandlerTriesAllowed")).expect("the test");
+    assert!(matches!(r.outcome, Outcome::Pass), "{:?}", r.outcome);
 }
