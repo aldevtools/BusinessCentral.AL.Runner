@@ -337,6 +337,31 @@ impl Session {
         }
     }
 
+    /// A call that only reads, on a page, a control or the filter, and runs no page code: a field's value (`field_read`; a
+    /// `Value` with an argument writes, which the callers tell apart), `AssertEquals`, or a property (Caption, Editable,
+    /// Enabled, Visible, HideValue, ShowMandatory, the options of a control, the validation errors, IsExpanded, the filter's
+    /// GetFilter and CurrentKey). Its answer does not depend on what a part shows, and it changes nothing.
+    pub(super) fn method_only_reads(m: PageMethod) -> bool {
+        Self::field_read(m)
+            || matches!(
+                m,
+                PageMethod::AssertEquals
+                    | PageMethod::Caption
+                    | PageMethod::Editable
+                    | PageMethod::Enabled
+                    | PageMethod::Visible
+                    | PageMethod::HideValue
+                    | PageMethod::ShowMandatory
+                    | PageMethod::OptionCount
+                    | PageMethod::GetOption
+                    | PageMethod::ValidationErrorCount
+                    | PageMethod::GetValidationError
+                    | PageMethod::IsExpanded
+                    | PageMethod::GetFilter
+                    | PageMethod::CurrentKey
+            )
+    }
+
     /// A call that reads a field's value and changes nothing.
     pub(super) fn field_read(name: PageMethod) -> bool {
         matches!(
@@ -883,8 +908,7 @@ impl Session {
                 // Also after a run: P187_SecondRun_Reassigned (corpus:"LT CapOpen Tests") assigns between two runs.
                 if !args.is_empty() && !st.borrow().open {
                     if let Some(t) = args.first().and_then(al_builtins::native::text_of) {
-                        st.borrow_mut().caption = Some(t.to_string());
-                        st.borrow_mut().caption_assigned_closed = true;
+                        st.borrow_mut().assign_caption(t.to_string(), true);
                         return Ok(Value::Null);
                     }
                 }
@@ -895,8 +919,7 @@ impl Session {
                 match args.first() {
                     Some(v) => match al_builtins::native::text_of(v) {
                         Some(t) => {
-                            st.borrow_mut().caption = Some(t.to_string());
-                            st.borrow_mut().caption_assigned_closed = false;
+                            st.borrow_mut().assign_caption(t.to_string(), false);
                             Ok(Value::Null)
                         }
                         None => unsupported(format!("CurrPage.Caption with {}", v.describe())),
