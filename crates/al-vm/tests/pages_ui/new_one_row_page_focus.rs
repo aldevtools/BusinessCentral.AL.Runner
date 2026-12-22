@@ -269,6 +269,41 @@ codeunit 52825 C
         P.Name.SetValue('N1');
         exit(Format(H.Count()));
     end;
+    procedure ValueWriteAfterNew(): Text
+    var P: TestPage "NRF Card"; H: Record "NRF Host"; s: Text;
+    begin
+        P.OpenNew();
+        P.New();
+        P.Name.Value := 'N1';
+        s := Format(H.Count());
+        P.Close();
+        exit(s + ' ' + Format(H.Count()));
+    end;
+    procedure ValueWriteBeforeNew(): Text
+    var P: TestPage "NRF Card"; H: Record "NRF Host"; s: Text;
+    begin
+        Store('H1');
+        P.OpenEdit();
+        P.Code2.Value := 'E';
+        P.New();
+        P.Name.SetValue('N1');
+        s := Format(H.Count());
+        P.Close();
+        exit(s + ' ' + Format(H.Count()));
+    end;
+    procedure SecondFieldAfterSameControl(): Text
+    var P: TestPage "NRF Card"; H: Record "NRF Host"; s: Text;
+    begin
+        Store('H1');
+        P.OpenEdit();
+        P.Name.SetValue('E');
+        P.New();
+        P.Name.SetValue('N1');
+        P.Code2.SetValue('C1');
+        s := Format(H.Count());
+        P.Close();
+        exit(s + ' ' + Format(H.Count()));
+    end;
     procedure PartLineBeforeNew(): Text
     var P: TestPage "NRF Card Lines"; H: Record "NRF Host"; s: Text;
     begin
@@ -434,4 +469,31 @@ fn a_refused_value_after_new_inserts_nothing() {
 #[test]
 fn a_stored_blank_key_row_keeps_the_focus_on_the_old_row() {
     assert_eq!(al_testkit::text(al_testkit::run_in(SRC, "C", "BlankKeyRowStored")), "1");
+}
+
+/// No cell writes a field through Value.
+#[test]
+fn a_value_write_after_new_keeps_the_focus_on_the_old_row() {
+    assert_eq!(
+        al_testkit::text(al_testkit::run_in(SRC, "C", "ValueWriteAfterNew")),
+        "0 1"
+    );
+}
+
+/// Nor before New().
+#[test]
+fn a_value_write_before_new_keeps_the_focus_on_the_old_row() {
+    assert_eq!(
+        al_testkit::text(al_testkit::run_in(SRC, "C", "ValueWriteBeforeNew")),
+        "1 2"
+    );
+}
+
+/// `*_NameThenNew` types one field; a second one is in no cell.
+#[test]
+fn a_second_field_after_the_focused_one_keeps_the_focus_on_the_old_row() {
+    assert_eq!(
+        al_testkit::text(al_testkit::run_in(SRC, "C", "SecondFieldAfterSameControl")),
+        "1 2"
+    );
 }

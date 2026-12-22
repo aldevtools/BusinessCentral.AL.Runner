@@ -418,8 +418,9 @@ impl Session {
         Self::refuse_ws_trigger_order_step(st, call)?;
         // An Invoke of an action of a part that shows no row may be a read of its Rec a List-host cell measured.
         self.before_call_after_new(st, Some((&c.target, args)), method.method());
+        let read = args.is_empty() && Self::field_read(method.method());
         let result = self.reading_empty_list_rec(st, call, |s| s.test_control_op_noted(method, c, args));
-        self.note_control_call_before_new(c, method.method(), result.is_ok());
+        self.note_control_call_before_new(c, method.method(), read, result.is_ok());
         if let Some(next) = scan {
             Self::finish_saved_scan(st, next, result.is_ok());
         }

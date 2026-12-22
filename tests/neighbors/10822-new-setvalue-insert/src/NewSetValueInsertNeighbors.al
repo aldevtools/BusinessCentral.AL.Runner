@@ -1323,4 +1323,57 @@ codeunit 51613 "NB NSI Tests"
         Host.Insert();
         Log.Take();
     end;
+
+    [Test]
+    procedure Kept_Card_ValueWriteAfterNew()
+    var
+        P: TestPage "NB NSI Card";
+    begin
+        Initialize();
+        P.OpenNew();
+        P.New();
+        Log.Take();
+        P.Name.Value := 'N1';
+        Trace += 'typed=' + Log.Take() + ' rows=' + Rows() + ' ';
+        P.Close();
+        Trace += 'close=' + Log.Take() + ' rows=' + Rows();
+        Error('%1', Trace);
+    end;
+
+    [Test]
+    procedure Kept_Card_ValueWriteBeforeNew()
+    var
+        P: TestPage "NB NSI Card";
+    begin
+        Initialize();
+        AddHost();
+        P.OpenEdit();
+        P.Code2.Value := 'E';
+        P.New();
+        Log.Take();
+        P.Name.SetValue('N1');
+        Trace += 'typed=' + Log.Take() + ' rows=' + Rows() + ' ';
+        P.Close();
+        Trace += 'close=' + Log.Take() + ' rows=' + Rows();
+        Error('%1', Trace);
+    end;
+
+    [Test]
+    procedure Kept_Card_SecondFieldAfterSameControl()
+    var
+        P: TestPage "NB NSI Card";
+    begin
+        Initialize();
+        AddHost();
+        P.OpenEdit();
+        P.Name.SetValue('E');
+        P.New();
+        P.Name.SetValue('N1');
+        Log.Take();
+        P.Code2.SetValue('C1');
+        Trace += 'typed=' + Log.Take() + ' rows=' + Rows() + ' ';
+        P.Close();
+        Trace += 'close=' + Log.Take() + ' rows=' + Rows();
+        Error('%1', Trace);
+    end;
 }

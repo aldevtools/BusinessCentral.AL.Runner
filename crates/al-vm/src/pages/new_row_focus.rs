@@ -66,9 +66,9 @@ const PAGE_PROPERTIES: [&str; 3] = ["pagetype", "sourcetable", "usagecategory"];
 fn taken_as_is(ty: &RtType, v: &Value) -> bool {
     match (ty, v) {
         (RtType::Text(n) | RtType::Code(n), Value::Text(s) | Value::Code(s)) => {
-            n.is_some_and(|n| s.chars().count() <= n as usize)
+            !s.is_empty() && n.is_some_and(|n| s.chars().count() <= n as usize)
         }
-        (RtType::Integer, Value::Integer(_)) => true,
+        (RtType::Integer, Value::Integer(i)) => *i != 0,
         _ => false,
     }
 }
@@ -87,26 +87,28 @@ impl Session {
             Some((&ControlTarget::Control(i), args)) if Rc::ptr_eq(&host, st) => Some((i, args)),
             _ => None,
         };
-        if control.is_some() && Self::field_read(m) {
+        if control.is_some_and(|(_, args)| args.is_empty()) && Self::field_read(m) {
             return;
         }
         let typed = control.filter(|_| m == PageMethod::SetValue).filter(|&(i, args)| {
+            if !self.control_outside_key(&host, i) {
+                return false;
+            }
             let rec = self.page_rec(&host);
             let ir::Binding::Field(f) = page_of(&self.engine(), &host).controls[i].binding else {
                 return false;
             };
             self.table(&rec)
-                .is_ok_and(|t| !t.keys[0].contains(&f) && matches!(args, [v] if taken_as_is(&t.fields[f].ty, v)))
+                .is_ok_and(|t| matches!(args, [v] if taken_as_is(&t.fields[f].ty, v)))
         });
         let mut s = host.borrow_mut();
         s.new_row_focus_was = None;
         match typed {
-            // A SetValue on the focused control itself inserts nothing, as on main.
             Some((i, _)) if s.focus != Some(i) => {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NewRowFocusStaysInRow)
             }
-            Some(_) => {}
-            None => {
+            // Also a SetValue on the focused control itself (`*_NameThenNew`), which inserts nothing: main's state.
+            _ => {
                 s.focus = was;
                 s.focus_in_row = false;
             }
@@ -125,26 +127,16 @@ impl Session {
 
     /// Notes a test call on a control of `c`'s page, once it ran: a value read changes nothing; the first SetValue outside
     /// the key on a stored row, taken without an error, is the cells' edit; any other call is in none. A part's calls are seen by its `part_accessed`.
-    pub(super) fn note_control_call_before_new(&mut self, c: &ControlRef, m: PageMethod, taken: bool) {
+    pub(super) fn note_control_call_before_new(&mut self, c: &ControlRef, m: PageMethod, read: bool, taken: bool) {
         let st = &c.page;
-        if Self::field_read(m) || st.borrow().host.is_some() {
+        if read || st.borrow().host.is_some() {
             return;
         }
         let edit = taken && m == PageMethod::SetValue && self.has_source(st) && {
             let s = st.borrow();
             s.before_new == BeforeNew::Untouched && s.mode == PageMode::Edit && !s.draft && s.cursor == Cursor::Row
         };
-        let outside_key = edit
-            && match c.target {
-                ControlTarget::Control(i) => {
-                    let rec = self.page_rec(st);
-                    match (&page_of(&self.engine(), st).controls[i].binding, self.table(&rec)) {
-                        (ir::Binding::Field(f), Ok(table)) => !table.keys[0].contains(f),
-                        _ => false,
-                    }
-                }
-                _ => false,
-            };
+        let outside_key = edit && matches!(c.target, ControlTarget::Control(i) if self.control_outside_key(st, i));
         st.borrow_mut().before_new = if outside_key {
             BeforeNew::Edited
         } else {
