@@ -420,6 +420,9 @@ impl Session {
                 Some(w) if w == served || w == super::page_insert_xrec::XREC_OF_PAGE_INSERT => {
                     Some(ExtXrecMiss::ProcOfTrigger.mark())
                 }
+                // A Validate holds the xRec of a card's insert trigger (`lend_card_xrec` took its mark off): the trigger
+                // still runs, so a procedure called on Rec outside the measured chain keeps main's answer.
+                None if self.card_xrec_lent(x) => Some(ExtXrecMiss::ProcOfTrigger.mark()),
                 _ => None,
             })
     }
