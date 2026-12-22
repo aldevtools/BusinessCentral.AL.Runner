@@ -1,7 +1,7 @@
 //! Opening, closing, tree repeaters, landing on a row and part links of a page (`Session` methods).
 //!
 //! Opening and closing a page, rows loaded on open. Submodules: `page_open`, `close`, `empty_view_open`, `landing`,
-//! `or_group`, `part_links`, `record_refusals`, `saved_row`, `temp_list_key`, `tree`, `values`. Entry
+//! `or_group`, `part_links`, `record_refusals`, `saved_row`, `self_filled_part`, `temp_list_key`, `tree`, `values`. Entry
 //! points: `page_open`, `open_page_as` (page_open.rs), `page_close`, `close_with` (close.rs).
 
 use super::*;
@@ -12,6 +12,7 @@ mod close;
 mod empty_view_open;
 mod handed_moved;
 mod landing;
+pub(in crate::pages) use landing::Landing;
 mod modal_card_find;
 mod or_group;
 mod page_open;
@@ -22,6 +23,8 @@ mod query_close_unhandled;
 mod record_refusals;
 mod repeater_new_line;
 mod saved_row;
+mod self_filled_part;
+mod static_lookup_row;
 pub(in crate::pages) use repeater_new_line::RepeaterLine;
 pub(crate) use saved_row::SavedRow;
 mod temp_list_key;

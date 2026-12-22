@@ -243,28 +243,50 @@ pub fn after_test(
         if probe_ran {
             cp.put_back_page_values(session, al_vm::FunctionRunner::Own, end);
         }
+        session.runner_log_ending_test(routine);
         let Some(unkept) = cp.restore_for_runner(session, probe_ran.then_some(end)) else {
             return;
         };
-        let why = |what: &str, name: &str, only: &str| {
+        let why = |name: &str| {
             format!(
-                "an earlier test of this codeunit, {routine}, changed {what} '{name}' that existed before it: what the \
-                 rollback of TestIsolation = Function leaves of it is not measured (only a new {only} and the shapes of \
-                 assumption runner-function-storage are)"
+                "an earlier test of this codeunit, {routine}, changed isolated storage key '{name}' that existed before \
+                 it: what the rollback of TestIsolation = Function leaves of it is not measured (only a new key's \
+                 IsolatedStorage.Set and the shapes of assumption runner-function-storage are)"
+            )
+        };
+        // A sequence's refusal names the first shape no cell has (al-vm `storage_checkpoint/runner_rollback.rs` `NotKept`),
+        // which travels with it.
+        let sequence_why = |sequence: &al_vm::UnkeptSequence| {
+            format!(
+                "an earlier test of this codeunit, {routine}, changed number sequence '{}' that existed before it: what \
+                 the rollback of TestIsolation = Function leaves of it is not measured; no cell has {}",
+                sequence.key.1, sequence.shape
             )
         };
         for slot in &unkept.isolated {
-            session.refuse_unmeasured_key(slot, why("isolated storage key", &slot.1, "key's IsolatedStorage.Set"));
+            session.refuse_unmeasured_key(slot, why(&slot.1));
         }
-        for key in &unkept.sequences {
-            session.refuse_unmeasured_sequence(key, why("number sequence", &key.1, "NumberSequence.Insert"));
+        for sequence in &unkept.sequences {
+            session.refuse_unmeasured_sequence(&sequence.key, sequence_why(sequence));
         }
         // The cells read a served key or sequence in the next test only: from the test after it on, main's refusal.
         for slot in &unkept.served_isolated {
-            session.refuse_key_after_next_test(slot, why("isolated storage key", &slot.1, "key's IsolatedStorage.Set"));
+            session.refuse_key_after_next_test(slot, why(&slot.1));
         }
-        for key in &unkept.served_sequences {
-            session.refuse_sequence_after_next_test(key, why("number sequence", &key.1, "NumberSequence.Insert"));
+        for sequence in &unkept.served_sequences {
+            session.refuse_sequence_after_next_test(&sequence.key, sequence_why(sequence));
+        }
+        // No cell has a test between the draws and a read that failed or did another step (review of PR 10908, MED 3).
+        for sequence in &unkept.ended_by_test {
+            session.refuse_unmeasured_sequence(
+                &sequence.key,
+                format!(
+                    "an earlier test of this codeunit changed number sequence '{}', and then {routine} ran: what the \
+                     later tests read of it is not measured; no cell of the assumption that served it has {} between \
+                     the draws and a read",
+                    sequence.key.1, sequence.shape
+                ),
+            );
         }
         return;
     }

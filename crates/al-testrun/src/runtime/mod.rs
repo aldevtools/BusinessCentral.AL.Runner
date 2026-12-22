@@ -853,10 +853,16 @@ pub(crate) struct Scratch {
     leak: Option<Arc<std::collections::BTreeSet<u32>>>,
     /// The tables of `leak` a test or the `OnRun` trigger read or wrote.
     leak_hits: std::collections::BTreeSet<u32>,
-    /// The codeunit's OnRun, tests or their handlers made a NumberSequence or IsolatedStorage call (al-vm
-    /// `Session::storage_calls`; `carry_after.rs` `After::read_storage`, `discovery.rs` `unpinned_reach`). The other
+    /// The tables the run's one held login wrote, when this codeunit's session holds it (`held_login.rs` `login_tables`):
+    /// `carry_after.rs` `after_disabled_measured` serves a read of these tables only.
+    login_tables: std::collections::BTreeSet<u32>,
+    /// The NumberSequence and IsolatedStorage calls the codeunit's OnRun, tests or their handlers made (al-vm
+    /// `Session::take_storage_calls`; `carry_after.rs` `After::read_storage`, `discovery.rs` `unpinned_reach`). The other
     /// runner steps do not count, as main's static reach did not walk them.
-    storage_calls: bool,
+    calls: al_vm::StorageCalls,
+    /// What the run's `OnRun` and each test read of what an earlier codeunit left (`test_reads.rs`): a codeunit after a carry
+    /// is refused per test (`carry_after.rs` `After::refused`). `calls` and `leak_hits` are the union.
+    per_test: test_reads::PerTest,
     /// Runner 130450 runs the codeunit and its `OnRun` can write: what OnRun left reaches the later codeunits
     /// (`corpus.rs` `onrun_writes`; run.rs sets CARRIED).
     onrun_carry: bool,
@@ -970,7 +976,9 @@ impl Scratch {
             hub_leg: Default::default(),
             leak: Default::default(),
             leak_hits: Default::default(),
-            storage_calls: false,
+            login_tables: Default::default(),
+            calls: Default::default(),
+            per_test: Default::default(),
             onrun_carry: Default::default(),
             driver: Default::default(),
             read_tables: Default::default(),
@@ -1375,6 +1383,10 @@ mod chain;
 mod chain_walk;
 #[cfg(test)]
 mod company_data_tests;
+#[cfg(test)]
+mod company_open_marks_tests;
+#[cfg(test)]
+mod company_open_task_tests;
 mod compile_halt;
 mod compiled;
 mod corpus;
@@ -1400,6 +1412,8 @@ mod install_reads_tests;
 mod install_snapshot;
 #[cfg(test)]
 mod install_unknown_tests;
+#[cfg(test)]
+mod install_writes_tests;
 mod internals_grant;
 #[cfg(test)]
 mod login_enum_list_cache_tests;
@@ -1452,6 +1466,7 @@ mod suite_rows_tests;
 mod table_reads;
 mod test_handlers;
 mod test_marks;
+mod test_reads;
 #[cfg(test)]
 mod tests;
 mod threads;

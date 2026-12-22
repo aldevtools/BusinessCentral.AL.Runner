@@ -36,8 +36,9 @@
 //! `controls.rs`), `sync_parts_after_host_step` (by `fn_controls.rs`), `factbox_line_after_set_value`
 //! (by `pageops.rs`: a SetValue that raised an error ends the steps).
 
-use super::pinned_shape::{PinnedCode, TestCall, code_stmts, rec_text_log_call};
+use super::pinned_shape::{PinnedCode, TestCall, code_stmts, rec_text_log_call, rec_text_or_trace_log_call};
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 
 /// The last measured step of the host's FactBox around the new line (`PageState::factbox_line`). Each step requires the one
@@ -81,7 +82,7 @@ impl Session {
     ///   OnAfterGetCurrRecord (:78-86), its controls fields of Rec without a trigger and with no property but ApplicationArea
     ///   (:74), no other page property, no page extension, no subscriber; its Rec stored, not marked, filtered by the link only;
     /// - each trigger of both pages only calls a log procedure of a codeunit variable with a text of constants and fields of Rec
-    ///   (`rec_text_log_call`; :57, :80, :85, the procedure :99-102);
+    ///   (`rec_text_or_trace_log_call`; :57, :80, :85, the procedure :99-102);
     /// - the table: no property but DataClassification (:14), its own fields without a property (:18-19), one Code field in its
     ///   primary key (:18, :24), no trigger, no procedure, no table extension, no subscriber.
     pub(super) fn factbox_line_pages(&mut self, host: &St) -> Result<Option<(usize, St)>, Signal> {
@@ -136,6 +137,7 @@ impl Session {
         }
         let engine = self.engine();
         let program = &engine.program;
+        let page_tables = [host_rec.borrow().table as usize];
         let control = &page_of(&engine, host).controls[*idx];
         let link = control.part_link.as_ref().is_some_and(|l| {
             l.provider.is_none()
@@ -149,14 +151,20 @@ impl Session {
                 .all(|(k, _)| k == "applicationarea" || k == "subpagelink")
             && engine.object_facts[part.borrow().object as usize].page_type
                 == Some(ir::PageType::Other("cardpart".into()));
+        // A log call that only the shared trace's Add answers is served under `list-factbox-new-line-shared-trace`.
+        let traced = std::cell::Cell::new(false);
         let logs_only = |p: &St| {
             let object = p.borrow().object as usize;
             page_of(&engine, p).triggers.iter().all(|(_, r)| {
                 let stmts = code_stmts(program, object, *r);
                 !stmts.is_empty()
-                    && stmts
-                        .iter()
-                        .all(|s| matches!(s, ir::Stmt::Expr(e) if rec_text_log_call(program, object, e)))
+                    && stmts.iter().all(|s| match s {
+                        ir::Stmt::Expr(e) if rec_text_or_trace_log_call(self, object, e, &page_tables) => {
+                            traced.set(traced.get() || !rec_text_log_call(program, object, e));
+                            true
+                        }
+                        _ => false,
+                    })
             })
         };
         // The field controls carry no property but ApplicationArea (:41-42, :74), the repeater none (:39-40); the one part
@@ -193,6 +201,9 @@ impl Session {
             && matches!(table.fields[key].ty, RtType::Code(_))
             && logs_only(host)
             && logs_only(part);
+        if pinned && traced.get() {
+            assume(Assumption::ListFactboxNewLineSharedTrace);
+        }
         Ok(pinned.then(|| (*idx, part.clone())))
     }
 
@@ -266,6 +277,8 @@ impl Session {
     /// on the blank record (:162 `open=F.AGCR();`, `part=`).
     pub(super) fn sync_parts_at_list_open(&mut self, st: &St) -> Result<(), Signal> {
         self.refuse_code_inserted_parts_host(st)?;
+        // Which parts had an `Update(false)` asked before they read (`part_find_again_at_open.rs`).
+        self.note_host_row_read_before_parts(st);
         let empty =
             Self::on_untouched_line(st) && self.factbox_line_pages(st)?.is_some() && self.view_row_count(st)? == 0;
         if !empty {

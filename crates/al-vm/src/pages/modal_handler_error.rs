@@ -1,8 +1,8 @@
 //! A modal page its ModalPageHandler left open by raising an error, and a modal close the page's OnQueryClosePage refused
 //! (moved out of `rows.rs`). Owns the close the platform still asks after the handler's error (`close_modal_after_handler_error`).
 //!
-//! A modal page its ModalPageHandler left open by raising an error, and a modal close its
-//! OnQueryClosePage refused (moved out of `rows.rs`). Entry points:
+//! A modal page its ModalPageHandler left open by raising an error, and a modal close its OnQueryClosePage refused
+//! (moved out of `rows.rs`). Owns the close the platform still asks after the handler's error. Entry points:
 //! `close_modal_after_handler_error`, `refuse_unpinned_modal_veto` (both by `answer_page`).
 
 use super::*;
@@ -30,7 +30,8 @@ impl Session {
     /// None, then the page with its own action, and RunModal raises the handler's error (pages/triggers/
     /// corpus:"LT Modal Close Veto"/RP_ListWithFactBox_HandlerCancel_HostVetoes, where the page refuses the close). Pinned only
     /// for a refusal by a page with open parts, and for a close allowed in lookup mode (corpus:"LT WB Modal Close Tests"); a page without
-    /// parts, or one where no close trigger is declared, closes as before without asking; another allowed close, or one with an
+    /// parts, or one where no close trigger is declared, closes as before without asking (a part the page refilled after its
+    /// CurrPage.Update reads the row it stands on first, `read_refilled_parts_after_handler_error`); another allowed close, or one with an
     /// unsaved row, is refused. `caught_before`: the session's count of caught errors before the handler ran (caught_errors.rs).
     pub(super) fn close_modal_after_handler_error(
         &mut self,
@@ -43,6 +44,9 @@ impl Session {
         }
         if self.document_close_pinned(st)? {
             return self.close_document_after_handler_error(st, e, caught_before);
+        }
+        if self.plain_modal_close_pinned(st)? {
+            return self.close_plain_modal_after_handler_error(st, e, caught_before);
         }
         let parts: Vec<St> = st
             .borrow()
@@ -59,7 +63,8 @@ impl Session {
         }
         let asks = self.declares(st, "onqueryclosepage") || parts.iter().any(|p| self.declares(p, "onqueryclosepage"));
         if !asks || parts.is_empty() {
-            return Ok(());
+            // A part the host refilled after CurrPage.Update reads the row it stands on first (part_refill_from_host.rs).
+            return self.read_refilled_parts_after_handler_error(st);
         }
         if st.borrow().dirty || st.borrow().draft || !st.borrow().hidden_parts.is_empty() {
             return unsupported(
@@ -80,6 +85,67 @@ impl Session {
                 "a page left open by a ModalPageHandler that raised an error, whose close is allowed (not pinned)",
             ),
             Err(e) => Err(e),
+        }
+    }
+
+    /// Whether `st` is the Card or the List of the close-errors fixtures run by the static `Page.RunModal` with a record, every
+    /// fact by equality (corpus:page:"CEM Card", corpus:page:"CEM List", corpus:"CEM Modal Handler Tests"/CardStaticRunModal_HandlerError_NoError,
+    /// corpus:"CEM Modal Handler Tests"/ListStaticRunModal_HandlerError_NoError, CemHandlerCaughtErrors.al:370-391):
+    /// - a top-level Card or List of a stored table, run modally in lookup mode by the static `Page.RunModal`, no part;
+    /// - the page code and properties of the pinned Page.Run cells (`cem_plain_page_code`), the table's own code exactly
+    ///   OnInsert and OnModify;
+    /// - the handler made no call on the page and the row is not changed.
+    fn plain_modal_close_pinned(&self, st: &St) -> Result<bool, Signal> {
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        let shape = {
+            let s = st.borrow();
+            s.host.is_none()
+                && s.modal
+                && s.lookup
+                && s.modal_run == ModalRun::Static
+                && !s.tree_calls_unknown
+                && s.tree_calls.is_empty()
+                && s.parts.is_empty()
+                && s.hidden_parts.is_empty()
+                && !s.dirty
+                && !s.draft
+        };
+        if !shape || !Self::cem_plain_page_code(&engine, object) {
+            return Ok(false);
+        }
+        let rec = self.page_rec(st);
+        if rec.borrow().temporary {
+            return Ok(false);
+        }
+        let table = self.table(&rec)?.object as usize;
+        Ok(super::pinned_shape::table_code(&engine, table)
+            .is_some_and(|(triggers, more)| !more && triggers == ["oninsert", "onmodify"]))
+    }
+
+    /// The handler of the pinned Card or List raised an error and left the page open: the platform asks the close with
+    /// LookupCancel, OnQueryClosePage and OnClosePage run, and RunModal raises the handler's error
+    /// (corpus:"CEM Modal Handler Tests"/CardStaticRunModal_HandlerError_NoError `Q-card LookupCancel; C-card; ` `Dialog`, and the same for the List). A handler that
+    /// caught an error first closes the page the same way (CemHandlerCaughtErrors.al:370 and :391 through the assumption
+    /// `page-handler-caught-error-close`, flagged when the count of caught errors moved). A close that fails or is refused,
+    /// and an error that is not an AL Error, keep main's path (`Ok(())`).
+    fn close_plain_modal_after_handler_error(&mut self, st: &St, e: &Signal, caught_before: u64) -> Result<(), Signal> {
+        let Signal::Error(err) = e else { return Ok(()) };
+        // Only the AL Error is measured; any other error keeps main's path (no close asked).
+        if err.code != "Dialog" {
+            return Ok(());
+        }
+        let a = self.unattended_action(st);
+        match self.close_with(st, a, false, false) {
+            Ok(_) if !st.borrow().open => {
+                if self.caught_errors() != caught_before {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PageHandlerCaughtErrorClose);
+                }
+                Ok(())
+            }
+            // A close that fails or is refused is not measured: main's path (return as before, no refusal).
+            Ok(_) | Err(Signal::Error(_)) => Ok(()),
+            Err(other) => Err(other),
         }
     }
 
