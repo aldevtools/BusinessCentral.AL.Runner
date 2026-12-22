@@ -1058,30 +1058,18 @@ fn run_codeunit_inner(
         // The rows of `out` that are results of data-driven procedures: BC reports none of them when it ends the session.
         let mut data_driven_rows: Vec<usize> = Vec::new();
         let mut cases_ok = true;
+        // What the OnRun trigger and the counted runner steps before the first test read: it reaches every test.
+        scratch.per_test.note_before_tests(session, &scratch.leak_hits);
         while let Some(item) = queue.pop_front() {
             let r = item.routine;
             let name = item.name;
             if matches!(item.step, data_driven::Step::Source) {
-                match data_driven::list(session, lowered, object, r, &name) {
-                    data_driven::Listed::Items(items) => {
-                        for it in items.into_iter().rev() {
-                            queue.push_front(it);
-                        }
-                    }
-                    data_driven::Listed::SessionEnds => {
-                        data_driven::end_session(&mut out, &data_driven_rows, &mut queue, r, &obj.routines)
-                    }
+                if data_driven::expand_source(session, lowered, object, r, &name, &mut queue) {
+                    data_driven::end_session(&mut out, &data_driven_rows, &mut queue, r, &obj.routines);
                 }
                 continue;
             }
-            let decided = match &item.step {
-                data_driven::Step::Decided(o) => Some(o.clone()),
-                _ => None,
-            };
-            let case = match item.step {
-                data_driven::Step::Case { source, index, id } => Some((source, index, id)),
-                _ => None,
-            };
+            let (decided, case) = item.step.into_decided_and_case();
             if !matches!((&case, &decided), (None, None)) {
                 data_driven_rows.push(out.len());
             }
@@ -1094,6 +1082,8 @@ fn run_codeunit_inner(
             crate::events::starting(obj.id.unwrap_or(0), &obj.routines[r].name);
             // The number of this test for the SingleInstance notes (ADR-066 amendment 7; 0 without notes).
             let test_no = test_begins(scratch, session);
+            // The calls since the last test ended (the cases of a data-driven source) belong to no test (`scratch.per_test`).
+            scratch.per_test.note_loose(&session.take_storage_calls());
             let test_started = std::time::Instant::now();
             let draws_before = session.inherited_random_draws();
             let carried_before = session.carried_random_draws();
@@ -1393,16 +1383,22 @@ fn run_codeunit_inner(
             let skipped_hit = began
                 .then(|| skipped_install_hit(&skipped_installs, &touched, Marked))
                 .flatten();
-            let outcome = match hit.and_then(|t| company_open.touched(t, lowered)) {
-                Some(why) => Outcome::NotRun(why),
+            // The tables of the carry this test read or wrote: `leak_hits` and the test's own reads (`scratch.per_test`) take the
+            // same set, and a test the company-open rule refuses adds none to either (as on main).
+            let (outcome, carry_tables) = match hit.and_then(|t| company_open.touched(t, lowered)) {
+                Some(why) => (Outcome::NotRun(why), Default::default()),
                 None => {
-                    if began {
-                        scratch.leak_hits.extend(leak.intersection(&touched));
-                    }
-                    outcome
+                    let tables: std::collections::BTreeSet<u32> = if began {
+                        leak.intersection(&touched).copied().collect()
+                    } else {
+                        Default::default()
+                    };
+                    scratch.leak_hits.extend(tables.iter().copied());
+                    (outcome, tables)
                 }
             };
             session.store_mut().watch(Default::default());
+            scratch.per_test.note_test_calls(session, &name, carry_tables);
             let hit_time_limit = began && matches!(&outcome, Outcome::NotRun(m) if is_time_limit(m));
             // ADR-083 decisions 1 and 2: the refused steps this test ran after. An earlier test refused before it started
             // or while it ran (or a runner step around it), and install code that did not run to its end and wrote a table
@@ -1788,9 +1784,10 @@ fn ended(
     if scratch.driver.watches_reads() {
         scratch.note_reads(session.take_impact_trace());
     }
-    scratch.storage_calls = session.storage_calls();
-    scratch.sequence_calls.clone_from(session.sequence_calls());
-    scratch.isolated_calls.clone_from(session.isolated_calls());
+    // What no test owns (the handlers after the last test) reaches every test.
+    scratch.per_test.note_loose(&session.take_storage_calls());
+    scratch.calls = scratch.per_test.all_calls();
+    session.add_storage_calls(&scratch.calls);
     let out = singles_out(session, execute, scratch.refused_mid_run, scratch.hands_on_none());
     // Notes taken only for the partner login subscribers' SingleInstance globals (`run_codeunit_inner`) are not the lane's.
     out.filter(|_| scratch.watch)
