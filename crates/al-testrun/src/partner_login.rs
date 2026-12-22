@@ -650,7 +650,7 @@ impl Left {
 fn seen_by_test(lowered: &Lowered, session: &Session, change: &al_vm::LeftChange) -> Option<String> {
     let left = Left::of(change);
     let first = *left.first()?;
-    let Some(test) = session.test_object else {
+    let Some(test) = session.test_object() else {
         return Some(first.what());
     };
     crate::login::ask_test_reach(&session.engine, lowered, test, |mine| {
