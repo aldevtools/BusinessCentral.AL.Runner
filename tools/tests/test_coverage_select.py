@@ -60,7 +60,7 @@ class Selection(unittest.TestCase):
         res = [(f"t{i}", 1.0, {"s_common"}, 0) for i in range(8)]
         res += [("specific", 1.0, {"s_common", "s_rare"}, 0), ("slow", 500.0, {"s_common", "s_rare"}, 0), ("citations::c", 1.0, {"s_common"}, 0)]
         cm.store(db, "al-test-cli", "suite", res, index, {"commit": "abc", "jobs_rust": 1})
-        cm.store(db, "al-vm", "lib", [("y", 1.0, {"s_other"}, 0)], index, {})
+        cm.store(db, "al-vm", "lib", [("y", 1.0, {"s_other"}, 0), ("w", 1.0, {"s_common"}, 0)], index, {})
         db.close()
         self.map = cs.Map(path)
 
@@ -76,6 +76,10 @@ class Selection(unittest.TestCase):
         self.assertEqual(self.names({"fns": {("crates/a/src/x.rs", "common")}}), ([], ["citations::c"]))
         self.assertEqual(self.names({"fns": {("crates/a/src/x.rs", "rare")}})[0], ["specific"])
 
+    def test_a_test_of_a_program_step_4_does_not_build_is_not_chosen(self):
+        chosen, _a, _s = cs.select(self.map, {"fns": {("crates/a/src/y.rs", "other")}, "files": set(), "tests": set()}, 60)
+        self.assertEqual(chosen, [])
+
     def test_a_test_longer_than_the_budget_is_left_out(self):
         self.assertEqual(self.names({"fns": {("crates/a/src/x.rs", "rare")}}, budget=600)[0], ["specific", "slow"])
 
@@ -87,22 +91,40 @@ class Selection(unittest.TestCase):
         self.assertEqual(sorted(self.names({"tests": {("al-test-cli", "suite", "t1")}})[1]), ["citations::c", "t1"])
 
     def test_a_second_store_keeps_the_other_target(self):
-        self.assertEqual(sorted(self.map.count.items()), [(("al-test-cli", "suite"), 11), (("al-vm", "lib"), 1)])
+        self.assertEqual(sorted(self.map.count.items()), [(("al-test-cli", "suite"), 11), (("al-vm", "lib"), 2)])
 
 
-class Always(unittest.TestCase):
-    def test_a_table_check_that_executes_no_changed_code_is_always_run(self):
+class Programs(unittest.TestCase):
+    """A selection builds only what today's step 4 builds; any other test program runs only when it is already built."""
+
+    def test_only_the_three_programs_of_step_4_are_built(self):
+        want = {("al-test-cli", "lib"): ({"a::one"}, set()), ("al-test-cli", "suite"): (set(), {"citations::"}),
+                ("al-vm", "dotnet"): (set(), {"table"})}
+        self.assertEqual(cs.build_command(want)[4:], ["-p", "al-test-cli", "--lib", "--test", "suite"])
+
+    def test_a_table_check_is_wanted_only_when_its_crate_changed(self):
         # It failed twice in the replay without executing a changed function.
-        self.assertIn(("al-vm", "dotnet", "the_declared_result_types_match_the_registry"), cs.ALWAYS)
+        entry = ("al-vm", "dotnet")
+        self.assertNotIn(entry, cs.wanted(None, [], {"tests": set(), "crates": {"al-builtins"}}))
+        self.assertEqual(cs.wanted(None, [], {"tests": set(), "crates": {"al-vm"}})[entry],
+                         (set(), {"the_declared_result_types_match_the_registry"}))
 
-
-class Run(unittest.TestCase):
-    WANT = {("al-vm", "lib"): ({"a::one"}, set()), ("al-vm", "dotnet"): (set(), {"table"}),
-            ("alrunner-cli", "bin:al-runner"): ({"b"}, set())}
-
-    def test_one_build_names_every_package_and_target(self):
-        self.assertEqual(cs.build_command(self.WANT)[4:],
-                         ["-p", "al-vm", "-p", "alrunner-cli", "--lib", "--bin", "al-runner", "--test", "dotnet"])
+    def test_a_program_is_built_when_it_is_newer_than_every_source(self):
+        with tempfile.TemporaryDirectory() as repo:
+            deps = os.path.join(repo, "target/debug/deps")
+            os.makedirs(deps)
+            os.makedirs(os.path.join(repo, "crates/al-vm/src"))
+            src, exe = os.path.join(repo, "crates/al-vm/src/lib.rs"), os.path.join(deps, "al_vm-0123456789abcdef")
+            write(src, "")
+            self.assertIsNone(cs.built_program(repo, "al-vm", "lib"))
+            write(exe, "")
+            os.chmod(exe, 0o755)
+            write(exe + ".d", "x: crates/al-vm/src/lib.rs\n")
+            os.utime(src, (1000, 1000))
+            self.assertEqual(cs.built_program(repo, "al-vm", "lib"), exe)
+            self.assertIsNone(cs.built_program(repo, "al-testrun", "lib"))
+            os.utime(src, (os.path.getmtime(exe) + 10,) * 2)
+            self.assertIsNone(cs.built_program(repo, "al-vm", "lib"))
 
     def test_a_binary_runs_its_chosen_tests_and_its_prefixes_once(self):
         self.assertEqual(cs.picked(["a::one", "a::two", "table_x"], {"a::one", "gone"}, {"table"}), ["a::one", "table_x"])
@@ -130,6 +152,7 @@ class Diff(unittest.TestCase):
         self.assertEqual(ch["files"], {"crates/a/src/x.rs"})
         self.assertEqual(ch["full"], {"a"})
         self.assertEqual(ch["tests"], {("a", "suite", "new_case::")})
+        self.assertEqual(ch["crates"], {"a"})
 
 
 if __name__ == "__main__":

@@ -19,6 +19,8 @@ Rules, in this order:
      executes much and would win every time). The best tests are taken until the time budget is used.
   6. Always selected, outside the budget: the text rules (ALWAYS), which read files and not code, and every test of
      a test file the diff adds or changes (also tests the map does not hold yet).
+  7. It builds only the test programs that finish-pr's full step 4 builds too (OWN). A test of another program (IF_BUILT,
+     a changed test file) runs only when the diff touches its crate and the program is already built from these sources.
 Python 3 only, no dependency. Run it in a checkout of the repository.
 """
 import argparse
@@ -37,16 +39,10 @@ MAP = os.path.expanduser("~/.cache/al-runtime/coverage-map/map.sqlite")
 FILE_WEIGHT = 0.3
 # Tests that read files and not code: the diff of any file can turn them red, so coverage cannot select them.
 # Every entry here costs its seconds on every run: add one only for a test that failed without executing changed code.
-ALWAYS = [
-    ("al-test-cli", "suite", "citations::"),
-    ("al-test-cli", "suite", "codemap::"),
-    ("al-test-cli", "suite", "readable_messages::"),
-    ("al-test-cli", "suite", "refusal_keys::"),
-    ("al-test-cli", "suite", "awaiting_assumptions::"),
-    ("al-test-cli", "file_size_ratchet", ""),
-    ("al-test-cli", "fn_length_ratchet", ""),
-    ("al-test-cli", "os_access_ratchet", ""),
-    ("al-version", "no_version_literals", ""),
+OWN = [("al-test-cli", t) for t in ("lib", "suite", "outside_session_state")]
+# The ratchets and the version-literal check are not here: tools/prepush.sh runs them.
+ALWAYS = [("al-test-cli", "suite", m + "::") for m in ("citations", "codemap", "readable_messages", "refusal_keys", "awaiting_assumptions")]
+IF_BUILT = [
     # A table check: the declared .NET result types against the registry. It reads tables, no changed function.
     ("al-vm", "dotnet", "the_declared_result_types_match_the_registry"),
     # Tests of memory use and of the build's identity: any change can move them, no function names them.
@@ -178,14 +174,16 @@ def diff_hunks(repo, base, head):
 
 def changed(repo, base, head):
     """What the diff changes: {"fns": {(file, fn)}, "files": {file}, "full": {crate}, "tests": {(pkg, target, prefix)},
-    "other": [file]}. `files` are the files with a change outside every function."""
-    res = {"fns": set(), "files": set(), "full": set(), "tests": set(), "other": []}
+    "other": [file], "crates": {crate}}. `files` are the files with a change outside every function."""
+    res = {"fns": set(), "files": set(), "full": set(), "tests": set(), "other": [], "crates": set()}
     hunks = diff_hunks(repo, base, head)
     for f, (old, new) in list(hunks.items()):
         if f.endswith("\0state"):
             continue
         had, has = hunks[f + "\0state"]
         m = re.match(r"crates/([^/]+)/", f)
+        if m:
+            res["crates"].add(m.group(1))
         if BUILD_FILE.search(f):
             res["full"].add(m.group(1) if m else "*")
             continue
@@ -282,7 +280,7 @@ def select(mp, ch, budget, jobs=None):
         if any(pkg == p and target == t and name.startswith(pre) for p, t, pre in list(ch["tests"]) + ALWAYS):
             always.append(i)
     always_set = set(always)
-    ranked = sorted(((s, t) for t, s in score.items() if t not in always_set), key=lambda x: -x[0] / math.sqrt(max(mp.tests[x[1]][3], 0.05)))
+    ranked = sorted(((s, t) for t, s in score.items() if t not in always_set and mp.tests[t][:2] in OWN), key=lambda x: -x[0] / math.sqrt(max(mp.tests[x[1]][3], 0.05)))
     chosen, used = [], 0.0
     for s, t in ranked:
         cost = mp.tests[t][3] / jobs
@@ -299,9 +297,9 @@ def select(mp, ch, budget, jobs=None):
 
 def wanted(mp, ids, ch):
     """{(package, target): (test names, name prefixes)} of the tests to run: the chosen ones, the changed test files and
-    the always-run rules."""
+    the always-run rules. A program outside OWN among them runs only when built_program finds it."""
     out = {}
-    for pkg, target, prefix in list(ch["tests"]) + ALWAYS:
+    for pkg, target, prefix in list(ch["tests"]) + ALWAYS + [e for e in IF_BUILT if e[0] in ch["crates"]]:
         out.setdefault((pkg, target), (set(), set()))[1].add(prefix)
     for t in ids:
         pkg, target, name, _s = mp.tests[t]
@@ -310,15 +308,33 @@ def wanted(mp, ids, ch):
 
 
 def build_command(want):
-    """One build of every test binary of `want`, so that there is one wait for a slot and one feature resolution."""
-    cmd = ["cargo", "test", "--no-run", "--message-format=json-render-diagnostics"]
-    for pkg in sorted({p for p, _t in want}):
-        cmd += ["-p", pkg]
-    targets = {t for _p, t in want}
+    """One build of the programs of `want` that are in OWN: the full step 4 builds them too, so it costs nothing extra."""
+    targets = [t for p, t in OWN if (p, t) in want]
+    cmd = ["cargo", "test", "--no-run", "--message-format=json-render-diagnostics", "-p", "al-test-cli"]
     cmd += ["--lib"] if "lib" in targets else []
-    for t in sorted(targets - {"lib"}):
-        cmd += ["--bin", t[4:]] if t.startswith("bin:") else ["--test", t]
+    for t in targets:
+        cmd += ["--test", t] if t != "lib" else []
     return cmd
+
+
+def built_program(repo, pkg, target):
+    """The test program of (pkg, target) when one is built and newer than every source under crates/, else None."""
+    deps = os.path.join(os.environ.get("CARGO_TARGET_DIR") or os.path.join(repo, "target"), "debug", "deps")
+    name = re.escape(pkg.replace("-", "_") if target == "lib" else target)
+    found = []
+    for f in os.listdir(deps) if os.path.isdir(deps) else []:
+        exe = os.path.join(deps, f)
+        if re.fullmatch(name + r"-[0-9a-f]{16}", f) and os.access(exe, os.X_OK) and os.path.exists(exe + ".d"):
+            with open(exe + ".d", errors="replace") as d:
+                if f"crates/{pkg}/" in d.read():
+                    found.append(exe)
+    if not found:
+        return None
+    exe = max(found, key=os.path.getmtime)
+    sources = [os.path.join(repo, "Cargo.lock"), os.path.join(repo, "Cargo.toml")]
+    sources += [os.path.join(top, f) for top, _d, files in os.walk(os.path.join(repo, "crates")) for f in files]
+    newest = max((os.path.getmtime(f) for f in sources if os.path.exists(f)), default=0)
+    return exe if os.path.getmtime(exe) > newest else None
 
 
 def executables(lines):
@@ -345,14 +361,18 @@ def picked(listed, names, prefixes):
 def run_selection(repo, want):
     """Builds and runs the tests of `want`. Every binary runs also after a failure; 0 when all passed."""
     t0 = time.time()
+    others = {k: built_program(repo, *k) for k in sorted(want) if k not in OWN}  # before the build touches anything
     build = subprocess.run(build_command(want), cwd=repo, stdout=subprocess.PIPE, text=True, errors="replace")
     if build.returncode != 0:
         print("coverage_select: FAILED: the test build", flush=True)
         return 1
     built, total, failed, crates = time.time() - t0, 0, [], set()
-    for pkg, target, exe, is_test in sorted(executables(build.stdout.splitlines())):
-        if not is_test or (pkg, target) not in want:
-            continue
+    left = [f"{p} {t}" for (p, t), exe in others.items() if not exe]
+    if left:
+        print(f"coverage_select: left to CI, not built from these sources: {', '.join(left)}")
+    programs = [(p, t, exe) for p, t, exe, is_test in executables(build.stdout.splitlines()) if is_test and (p, t) in want]
+    programs += [(p, t, exe) for (p, t), exe in others.items() if exe]
+    for pkg, target, exe in sorted(programs):
         cwd = os.path.join(repo, "crates", pkg)
         env = dict(os.environ, CARGO_MANIFEST_DIR=cwd)
         listed = subprocess.run([exe, "--list", "--format", "terse"], cwd=cwd, env=env, capture_output=True, text=True).stdout
@@ -406,7 +426,7 @@ def main():
     print(f"coverage_select: map of {mp.meta.get('commit', '?')[:12]}, {age(mp.meta.get('built'))}; budget {a.budget_rust:.0f} s; "
           f"{len(ch['fns'])} changed functions, {len(ch['files'])} files changed outside a function")
     print(f"coverage_select: {len(chosen)} tests by coverage ({sum(mp.tests[t][3] for _s, t in chosen):.0f} test-seconds), "
-          f"plus always-run and changed test files; crates {' '.join(sorted({p for p, _t in want}))}; CI runs all", flush=True)
+          "plus always-run and changed test files; CI runs all", flush=True)
     if a.run:
         return run_selection(repo, want)
     print("  " + " ".join(build_command(want)))
