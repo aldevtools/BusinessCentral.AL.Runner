@@ -943,7 +943,7 @@ codeunit 88151 "NB Saved Values"
         Error('rows=%1 seen=%2', N, Seen);
     end;
 
-    // Refuses on head: stays last, so the refusal marks no other test.
+    // Refused (an edit of the row): stays last, so the refusal marks no other test.
     [Test]
     [HandlerFunctions('TextPage')]
     procedure VarSave_Edit_VarRun()
