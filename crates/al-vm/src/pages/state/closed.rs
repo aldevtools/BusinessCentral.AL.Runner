@@ -283,6 +283,7 @@ closed_check! {
     part_insert_swallowed: !*part_insert_swallowed,
     part_save_swallowed: part_save_swallowed.is_none(),
     part_call_saving: !*part_call_saving,
+    before_new: untouched(before_new),
     new_row_stored_by_part_access: !*new_row_stored_by_part_access,
     blank_key_edit_reread: !*blank_key_edit_reread,
     editable_preset: editable_preset.is_none(),

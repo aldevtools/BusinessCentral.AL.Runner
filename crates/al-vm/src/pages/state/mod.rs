@@ -1065,6 +1065,8 @@ pub struct PageState {
     pub shows_sibling_save: Option<Vec<Value>>,
     /// A part: a TestPart call or a call on one of its fields reached it since its host opened.
     pub part_accessed: bool,
+    /// What the test did on this page before `New()` (`new_row_focus.rs`).
+    pub before_new: super::new_row_focus::BeforeNew,
     /// A host that is a new, unsaved record while a part linked by a field shows rows of the blank key: only Close, OK, New()
     /// and a read of a host field are pinned for it, and a part field read or First that inserts it (pages/
     /// corpus:"LT DL Tests" QH_BlankRows_*).

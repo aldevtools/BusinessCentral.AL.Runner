@@ -51,6 +51,26 @@ page 52832 "NRF Card Traced Part" { PageType = Card; SourceTable = "NRF Host";
         part(Lines; "NRF Traced Lines") { SubPageLink = "Doc No." = field("No."); } } } }
 page 52824 "NRF List" { PageType = List; SourceTable = "NRF Host";
     layout { area(Content) { repeater(Rows) { field("No."; Rec."No.") { } field(Name; Rec.Name) { } field(Code2; Rec.Code2) { } } } } }
+table 52833 "NRF Typed Host"
+{
+    fields { field(1; "No."; Code[20]) { } field(2; Name; Text[30]) { } field(3; Code2; Decimal) { } }
+    keys { key(PK; "No.") { Clustered = true; } }
+    trigger OnInsert() var Log: Codeunit "NRF Log"; begin Log.Add('D.OnInsert:' + Show()); end;
+    trigger OnModify() var Log: Codeunit "NRF Log"; begin Log.Add('D.OnModify:' + Show()); end;
+    trigger OnRename() var Log: Codeunit "NRF Log"; begin Log.Add('D.OnRename:' + xRec."No." + '>' + "No."); end;
+    procedure Show(): Text begin exit("No." + '/' + Name); end;
+}
+page 52834 "NRF Typed Card" { PageType = Card; SourceTable = "NRF Typed Host";
+    layout { area(Content) { group(G) { field("No."; Rec."No.") { } field(Name; Rec.Name) { } field(Code2; Rec.Code2) { } } } } }
+page 52835 "NRF Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NRF Line";
+    layout { area(Content) { repeater(R) { field("Line No."; Rec."Line No.") { } field(Note; Rec.Note) { } } } }
+}
+page 52836 "NRF Card Lines" { PageType = Card; SourceTable = "NRF Host";
+    layout { area(Content) { group(G) { field("No."; Rec."No.") { } field(Name; Rec.Name) { } field(Code2; Rec.Code2) { } }
+        part(Lines; "NRF Lines") { SubPageLink = "Doc No." = field("No."); } } } }
 codeunit 52825 C
 {
     procedure Rows(): Text
@@ -124,6 +144,74 @@ codeunit 52825 C
         P.Close();
         exit(s + ' ' + Rows());
     end;
+    procedure Store(No: Code[20])
+    var H: Record "NRF Host";
+    begin
+        H."No." := No;
+        H.Insert();
+    end;
+    procedure Typed(var P: TestPage "NRF Card"): Text
+    var H: Record "NRF Host"; s: Text;
+    begin
+        P.New();
+        P.Name.SetValue('N1');
+        s := Format(H.Count());
+        P.Close();
+        exit(s + ' ' + Format(H.Count()));
+    end;
+    procedure EditThenMove(): Text
+    var P: TestPage "NRF Card";
+    begin
+        Store('H1');
+        Store('H2');
+        P.OpenEdit();
+        P.Code2.SetValue('E');
+        P.Next();
+        exit(Typed(P));
+    end;
+    procedure MoveOnly(): Text
+    var P: TestPage "NRF Card";
+    begin
+        Store('H1');
+        Store('H2');
+        P.OpenEdit();
+        P.Next();
+        exit(Typed(P));
+    end;
+    procedure OtherControlBeforeNew(): Text
+    var P: TestPage "NRF Card"; H: Record "NRF Host"; s: Text;
+    begin
+        Store('H1');
+        P.OpenEdit();
+        P.Code2.SetValue('E');
+        P.New();
+        P.Name.SetValue('N1');
+        s := Format(H.Count());
+        P.Close();
+        exit(s + ' ' + Format(H.Count()));
+    end;
+    procedure PartLineBeforeNew(): Text
+    var P: TestPage "NRF Card Lines"; H: Record "NRF Host"; s: Text;
+    begin
+        Store('H1');
+        P.OpenEdit();
+        P.Lines.Note.SetValue('x');
+        P.New();
+        P.Name.SetValue('N1');
+        s := Format(H.Count());
+        P.Close();
+        exit(s + ' ' + Format(H.Count()));
+    end;
+    procedure DecimalHostNew(): Text
+    var P: TestPage "NRF Typed Card"; H: Record "NRF Typed Host"; s: Text;
+    begin
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        s := Format(H.Count());
+        P.Close();
+        exit(s + ' ' + Format(H.Count()));
+    end;
 }
 "#;
 
@@ -178,5 +266,42 @@ fn a_part_page_with_a_trigger_keeps_the_focus_on_the_old_row() {
     assert_eq!(
         al_testkit::text(al_testkit::run_in(SRC, "C", "TracedPartCardNew")),
         "0 1[|N1|]"
+    );
+}
+
+/// No cell moves to another row before New(), so an edit and a move before it keep main's rule.
+#[test]
+fn an_edit_and_a_row_move_before_new_keep_the_focus_on_the_old_row() {
+    assert_eq!(al_testkit::text(al_testkit::run_in(SRC, "C", "EditThenMove")), "2 3");
+}
+
+/// Nor does any cell move without an edit.
+#[test]
+fn a_row_move_before_new_keeps_the_focus_on_the_old_row() {
+    assert_eq!(al_testkit::text(al_testkit::run_in(SRC, "C", "MoveOnly")), "2 3");
+}
+
+/// No cell calls the part before New(): the focus may still be in it.
+#[test]
+fn a_part_call_before_new_keeps_the_focus_on_the_old_row() {
+    assert_eq!(
+        al_testkit::text(al_testkit::run_in(SRC, "C", "PartLineBeforeNew")),
+        "1 2"
+    );
+}
+
+/// The cells' host fields are Text, Code and Integer over a Code key; a Decimal field keeps main's rule.
+#[test]
+fn a_host_field_of_an_unmeasured_type_keeps_the_focus_on_the_old_row() {
+    assert_eq!(al_testkit::text(al_testkit::run_in(SRC, "C", "DecimalHostNew")), "0 1");
+}
+
+/// Corpus PR 2241, "NSI Tests"/Card_NoPart_OpenEdit_HostRow_Code2ThenNew: after an edit of the stored row in Code2, the Name
+/// SetValue inserts.
+#[test]
+fn an_edit_in_another_control_before_new_still_inserts_at_the_set_value() {
+    assert_eq!(
+        al_testkit::text(al_testkit::run_in(SRC, "C", "OtherControlBeforeNew")),
+        "2 2"
     );
 }

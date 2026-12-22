@@ -581,6 +581,65 @@ page 51625 "NB NSI Card Traced Part"
     }
 }
 
+table 51626 "NB NSI Decimal Host"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; Name; Text[30]) { }
+        field(3; Amount; Decimal) { }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB NSI Log";
+    begin
+        Log.Add('D.OnInsert:' + Show());
+    end;
+
+    trigger OnModify()
+    var
+        Log: Codeunit "NB NSI Log";
+    begin
+        Log.Add('D.OnModify:' + Show());
+    end;
+
+    trigger OnRename()
+    var
+        Log: Codeunit "NB NSI Log";
+    begin
+        Log.Add('D.OnRename:' + xRec."No." + '>' + "No.");
+    end;
+
+    procedure Show(): Text
+    begin
+        exit("No." + '/' + Name);
+    end;
+}
+
+page 51627 "NB NSI Decimal Card"
+{
+    PageType = Card;
+    SourceTable = "NB NSI Decimal Host";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { }
+                field(Name; Rec.Name) { }
+                field(Amount; Rec.Amount) { }
+            }
+        }
+    }
+}
+
 codeunit 51613 "NB NSI Tests"
 {
     Subtype = Test;
@@ -596,11 +655,13 @@ codeunit 51613 "NB NSI Tests"
         Line: Record "NB NSI Line";
         Valid: Record "NB NSI Valid Host";
         Writing: Record "NB NSI Writing Host";
+        DecimalHost: Record "NB NSI Decimal Host";
     begin
         Host.DeleteAll();
         Line.DeleteAll();
         Valid.DeleteAll();
         Writing.DeleteAll();
+        DecimalHost.DeleteAll();
         Log.Take();
         Trace := '';
         Handled := '';
@@ -1027,5 +1088,106 @@ codeunit 51613 "NB NSI Tests"
         P.Close();
         Trace += 'close=' + Log.Take() + ' rows=' + Rows();
         Error('%1', Trace);
+    end;
+
+    [Test]
+    procedure Kept_Card_MoveBeforeNew()
+    var
+        P: TestPage "NB NSI Card";
+    begin
+        Initialize();
+        AddHost();
+        AddSecondHost();
+        P.OpenEdit();
+        P.Next();
+        P.New();
+        Log.Take();
+        P.Name.SetValue('N1');
+        Trace += 'typed=' + Log.Take() + ' rows=' + Rows() + ' ';
+        P.Close();
+        Trace += 'close=' + Log.Take() + ' rows=' + Rows();
+        Error('%1', Trace);
+    end;
+
+    [Test]
+    procedure Kept_Card_EditThenMoveBeforeNew()
+    var
+        P: TestPage "NB NSI Card";
+    begin
+        Initialize();
+        AddHost();
+        AddSecondHost();
+        P.OpenEdit();
+        P.Code2.SetValue('E');
+        P.Next();
+        P.New();
+        Log.Take();
+        P.Name.SetValue('N1');
+        Trace += 'typed=' + Log.Take() + ' rows=' + Rows() + ' ';
+        P.Close();
+        Trace += 'close=' + Log.Take() + ' rows=' + Rows();
+        Error('%1', Trace);
+    end;
+
+    [Test]
+    procedure Kept_Card_KeyEditBeforeNew()
+    var
+        P: TestPage "NB NSI Card";
+    begin
+        Initialize();
+        AddHost();
+        P.OpenEdit();
+        P."No.".SetValue('H9');
+        P.New();
+        Log.Take();
+        P.Name.SetValue('N1');
+        Trace += 'typed=' + Log.Take() + ' rows=' + Rows() + ' ';
+        P.Close();
+        Trace += 'close=' + Log.Take() + ' rows=' + Rows();
+        Error('%1', Trace);
+    end;
+
+    [Test]
+    procedure Kept_ListPlus_PartCallBeforeNew()
+    var
+        P: TestPage "NB NSI ListPlus Part";
+    begin
+        Initialize();
+        AddHost();
+        P.OpenEdit();
+        P.Lines.Note.SetValue('x');
+        P.New();
+        Log.Take();
+        P.Name.SetValue('N1');
+        Trace += 'typed=' + Log.Take() + ' rows=' + Rows() + ' ';
+        P.Close();
+        Trace += 'close=' + Log.Take() + ' rows=' + Rows();
+        Error('%1', Trace);
+    end;
+
+    [Test]
+    procedure Kept_Card_DecimalHostField()
+    var
+        P: TestPage "NB NSI Decimal Card";
+        DecimalHost: Record "NB NSI Decimal Host";
+    begin
+        Initialize();
+        P.OpenNew();
+        P.New();
+        Log.Take();
+        P.Name.SetValue('N1');
+        Trace += 'typed=' + Log.Take() + ' rows=' + Format(DecimalHost.Count()) + ' ';
+        P.Close();
+        Trace += 'close=' + Log.Take() + ' rows=' + Format(DecimalHost.Count());
+        Error('%1', Trace);
+    end;
+
+    local procedure AddSecondHost()
+    var
+        Host: Record "NB NSI Host";
+    begin
+        Host."No." := 'H2';
+        Host.Insert();
+        Log.Take();
     end;
 }

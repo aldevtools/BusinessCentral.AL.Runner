@@ -23,6 +23,8 @@
 //! Every fact the cells keep fixed is required by equality (`page_facts_measured`, `host_table_measured`); any other page keeps
 //! main's rule (the focus stays on the old row):
 //! - the open: the test's own OpenNew or OpenEdit, still as opened (not Page.Run under Trap, RunModal or a mode action);
+//! - before New(): no call on a part, no move or other page call, and at most one SetValue, outside the key, on the stored
+//!   row (`BeforeNew`);
 //! - the page: a ListPlus, Card or Document whose only properties are PageType, SourceTable and UsageCategory (no
 //!   DelayedInsert, SourceTableTemporary, SourceTableView, Editable or InsertAllowed), no trigger (the `*_Traced_*` cells
 //!   measure only logging OnNewRecord, OnInsertRecord and OnModifyRecord bodies), no action, no page extension;
@@ -30,7 +32,7 @@
 //!   control), the first of them on the single key field, and at most one part, with no link or a `field()` link to the
 //!   host key, no Provider and no SubPageView, that shows a plain ListPart over a table with no code (`part_page_measured`);
 //! - its Rec at New(): no filter, no marks, not temporary;
-//! - the host table: DataClassification only, on the table and its fields, one key, no table extension, no subscriber, no
+//! - the host table: Text, Code and Integer fields over a Code key, DataClassification only, on the table and its fields, one key, no table extension, no subscriber, no
 //!   field trigger, and the cells' code exactly: OnInsert, OnModify and OnRename each one log call, and one procedure that
 //!   returns its fields as text (al-runner PR 10826 review, round 2).
 //!
@@ -38,11 +40,61 @@
 
 use super::pinned_shape::{code_stmts, field_of, log_call, log_text};
 use super::*;
+use al_builtins::page_op::PageMethod;
+
+/// What the test's calls on a host page did before `New()`, against what the cells do there: nothing, or one SetValue outside
+/// the key on the stored row (`*_Code2ThenNew`, `*_NameThenNew`).
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+pub(crate) enum BeforeNew {
+    #[default]
+    Untouched,
+    Edited,
+    Unmeasured,
+}
 
 /// The page properties every page of the cells declares, and nothing else.
 const PAGE_PROPERTIES: [&str; 3] = ["pagetype", "sourcetable", "usagecategory"];
 
 impl Session {
+    /// Notes a test call on a page itself: any but the open, New() and Close (a move, a search, a mode action) is in no cell.
+    pub(super) fn note_page_call_before_new(st: &St, m: PageMethod) {
+        if !matches!(
+            m,
+            PageMethod::OpenNew | PageMethod::OpenEdit | PageMethod::New | PageMethod::Close
+        ) {
+            st.borrow_mut().before_new = BeforeNew::Unmeasured;
+        }
+    }
+
+    /// Notes a test call on a control of `c`'s page, once it ran: a value read changes nothing; the first SetValue outside
+    /// the key on a stored row, taken without an error, is the cells' edit; any other call is in none. A part's calls are seen by its `part_accessed`.
+    pub(super) fn note_control_call_before_new(&mut self, c: &ControlRef, m: PageMethod, taken: bool) {
+        let st = &c.page;
+        if Self::field_read(m) || st.borrow().host.is_some() {
+            return;
+        }
+        let edit = taken && m == PageMethod::SetValue && self.has_source(st) && {
+            let s = st.borrow();
+            s.before_new == BeforeNew::Untouched && s.mode == PageMode::Edit && !s.draft && s.cursor == Cursor::Row
+        };
+        let outside_key = edit
+            && match c.target {
+                ControlTarget::Control(i) => {
+                    let rec = self.page_rec(st);
+                    match (&page_of(&self.engine(), st).controls[i].binding, self.table(&rec)) {
+                        (ir::Binding::Field(f), Ok(table)) => !table.keys[0].contains(f),
+                        _ => false,
+                    }
+                }
+                _ => false,
+            };
+        st.borrow_mut().before_new = if outside_key {
+            BeforeNew::Edited
+        } else {
+            BeforeNew::Unmeasured
+        };
+    }
+
     /// For a `New()` on `st`: whether the control that has the focus (or, when none has it, the first field control, which
     /// is the key's) stands in the new row, on the facts the module header lists, each by equality with corpus PRs 2241 and 2213.
     pub(super) fn new_row_takes_focus(&self, st: &St) -> bool {
@@ -51,6 +103,9 @@ impl Session {
             && s.opened_by_test
             && !s.modal
             && s.still_as_opened()
+            // No cell calls a part or moves before New().
+            && s.before_new != BeforeNew::Unmeasured
+            && s.parts.iter().all(|(_, part)| !part.borrow().part_accessed)
             && matches!(s.mode, PageMode::New | PageMode::Edit);
         let object = s.object as usize;
         drop(s);
@@ -72,8 +127,11 @@ impl Session {
                 return false;
             }
         }
+        let code_key = matches!(&table.keys[0][..], [k] if matches!(table.fields[*k].ty, RtType::Code(_)));
         let engine = self.engine();
-        page_facts_measured(&engine, object, &table.keys[0]) && host_table_measured(&engine, table.object as usize)
+        code_key
+            && page_facts_measured(&engine, object, &table.keys[0])
+            && host_table_measured(&engine, table.object as usize)
     }
 }
 
@@ -252,7 +310,15 @@ fn host_table_measured(engine: &crate::Engine, table: usize) -> bool {
         && show_routine.field.is_none()
         && matches!(show_routine.ret, Some(RtType::Text(_)))
         && matches!(show_stmts.as_slice(), [ir::Stmt::Exit(Some(e))] if log_text(e, &rec_field, &rec_field));
-    show_measured
+    // The cells' host fields are Text, Code and Integer, over a Code key.
+    let types_measured = o.table.as_ref().is_some_and(|t| {
+        t.fields
+            .iter()
+            .filter(|f| f.id < 2_000_000_000)
+            .all(|f| matches!(f.ty, RtType::Text(_) | RtType::Code(_) | RtType::Integer))
+    });
+    types_measured
+        && show_measured
         && triggers == ["oninsert", "onmodify", "onrename"]
         && o.routines
             .iter()
