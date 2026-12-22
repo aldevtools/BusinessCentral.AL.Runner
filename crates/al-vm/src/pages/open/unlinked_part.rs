@@ -59,8 +59,8 @@
 //!   (:3105 - :4795). Assumption::NoRowHostUnlinkedPartCloseMore.
 //!
 //! An open that is not served, on a host that stands on no stored row, marks the log's single instance for as long as it
-//! lives (`note_unserved_open`): no later open of that log is served, and a host already served on it lets no further call
-//! or landing through (`refuse_marked_since_open`; `UNSERVED_BEFORE`).
+//! lives (`note_unserved_open`): no later open of that log is served, and a host already served on it runs no more of its
+//! part code (below; `UNSERVED_BEFORE`).
 //!
 //! Served: a part, its table and the whole log codeunit its triggers call that read line for line as a measured one
 //! (`KINDS`, `pinned_body.rs`), on a host of `NO_ROW_HOSTS` (the test's own OpenView on no row, any open of it), landing as
