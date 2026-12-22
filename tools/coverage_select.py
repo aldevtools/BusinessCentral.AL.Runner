@@ -35,6 +35,7 @@ import zlib
 MAP = os.path.expanduser("~/.cache/al-runtime/coverage-map/map.sqlite")
 FILE_WEIGHT = 0.3
 # Tests that read files and not code: the diff of any file can turn them red, so coverage cannot select them.
+# Every entry here costs its seconds on every run: add one only for a test that failed without executing changed code.
 ALWAYS = [
     ("al-test-cli", "suite", "citations::"),
     ("al-test-cli", "suite", "codemap::"),
@@ -45,6 +46,9 @@ ALWAYS = [
     ("al-test-cli", "fn_length_ratchet", ""),
     ("al-test-cli", "os_access_ratchet", ""),
     ("al-version", "no_version_literals", ""),
+    # Tests of memory use and of the build's identity: any change can move them, no function names them.
+    ("alrunner-cli", "cli", "memory::"),
+    ("al-testrun", "lib", "compile_cache::build_identity_tests::"),
 ]
 BUILD_FILE = re.compile(r"(^|/)(Cargo\.toml|Cargo\.lock|build\.rs|rust-toolchain(\.toml)?)$|^\.cargo/")
 FN = re.compile(r"\bfn\s+([A-Za-z_][A-Za-z0-9_]*)")
