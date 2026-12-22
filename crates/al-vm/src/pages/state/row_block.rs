@@ -1,5 +1,9 @@
 //! The rows the client holds of a list's view (`PageState::window`) and every question about how the client loaded them.
-//! Entry point: `RowBlock`. No reader outside this module knows how many rows a load reads.
+//! Entry point: `RowBlock`. The load size constant is private here; most questions about it are asked by name. Callers that
+//! still compute with one fixed load take `load_size()`: the open and arrival reads (`rows.rs`), GoToKey (`gotokey_find.rs`),
+//! the reads past the window (`long_view.rs`), a list's refresh and refill and a part's own reads (`list_refresh.rs`,
+//! `refill.rs`, `parts.rs`, `part_host_update.rs`, `part_find_again_at_open.rs`, `part_tree_typed.rs`) and the walk of
+//! `actions.rs`.
 //!
 //! The load is 20 rows: the corpus pins it only between 20 and 24 (the file header of corpus:"AFT Expression Timing Tests":
 //! a failing row 20 of 120 fails the open, row 30 does not, and a move to row 120 loads again).
