@@ -138,14 +138,14 @@ codeunit 71113 "Chk Current Key Index"
             Error('index %1', RR.CurrentKeyIndex());
     end;
 
-    // Neighbor: Pending without reason and tag is not the measured property set: main's answer.
+    // Served: Pending without reason and tag.
     [Test]
-    procedure DisabledPendingKeyBare_MainsAnswer()
+    procedure DisabledPendingKeyBare_IsNotActive()
     var
         RR: RecordRef;
     begin
         RR.Open(Database::"Chk Current Row");
-        if not RR.KeyIndex(7).Active() then
-            Error('bare pending key not active (main)');
+        if RR.KeyIndex(7).Active() then
+            Error('bare pending key active');
     end;
 }

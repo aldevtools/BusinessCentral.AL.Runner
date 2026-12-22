@@ -27,15 +27,23 @@ pub(crate) enum KeyUse<'a> {
 }
 
 /// Whether a key's properties say `Enabled = false`, next to no property but the ones the probes measure with it
-/// (SumIndexFields, Unique, ObsoleteState = Pending and its ObsoleteReason and ObsoleteTag).
+/// (SumIndexFields, Unique, MaintainSQLIndex, MaintainSIFTIndex, Clustered, ObsoleteState = Pending and its ObsoleteReason and
+/// ObsoleteTag).
 fn declared_disabled(props: &[(String, String)]) -> bool {
     let value = |p: &(String, String), name: &str, v: &str| {
         p.0.eq_ignore_ascii_case(name) && p.1.trim().eq_ignore_ascii_case(v)
     };
     let known = |p: &(String, String)| {
-        ["SumIndexFields", "ObsoleteReason", "ObsoleteTag"]
-            .iter()
-            .any(|n| p.0.eq_ignore_ascii_case(n))
+        [
+            "SumIndexFields",
+            "MaintainSQLIndex",
+            "MaintainSIFTIndex",
+            "Clustered",
+            "ObsoleteReason",
+            "ObsoleteTag",
+        ]
+        .iter()
+        .any(|n| p.0.eq_ignore_ascii_case(n))
             || value(p, "Enabled", "false")
             || value(p, "Unique", "true")
             || value(p, "ObsoleteState", "Pending")
@@ -45,7 +53,7 @@ fn declared_disabled(props: &[(String, String)]) -> bool {
 
 impl Session {
     /// Whether key `k` of the table `t` is enabled for `who`, on a record that is `temporary` or stored. False only for a
-    /// secondary key declared with `Enabled = false` (`declared_disabled`; the primary key is not measured) and:
+    /// secondary key declared with `Enabled = false` (`declared_disabled`; BC does not compile a disabled primary key, AL0263) and:
     /// - `Active` and `CurrentKeyIndex`: every such key, whoever declares it (the table, an extension of any app, a table of a
     ///   dependency app or of Microsoft) and whatever holds the record (Open, temporary Open, GetTable of a stored or temporary
     ///   Record): corpus-pr2224:"LT KRA Disabled Key Tests", "LT KRA Disabled Key More"/PropertyKeys_Open,
