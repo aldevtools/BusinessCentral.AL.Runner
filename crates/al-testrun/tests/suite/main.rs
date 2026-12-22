@@ -104,6 +104,7 @@ mod report_saved_values_isolation;
 mod report_trigger_lazy_refusal;
 mod report_unpinned_errors;
 mod report_view_over_stored_filters;
+mod request_handler_writes;
 mod request_page_array_source;
 mod request_page_expression_setvalue;
 mod request_page_filter_blank;

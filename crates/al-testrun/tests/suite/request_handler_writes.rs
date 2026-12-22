@@ -1,0 +1,287 @@
+//! Which writes a `[RequestPageHandler]` may make: its own code finds no transaction, what it starts has one of its own
+//! (al-vm `reports/request_handler.rs`, assumption `request-page-handler-no-transaction`, al-runner issue 11124).
+
+use al_sema::workspace::AppSource;
+use al_testrun::Outcome;
+use al_testrun::runtime::{CorpusRuntime, RunOptions, SuiteRun};
+
+const OBJECTS: &str = r#"
+table 50800 "RH Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Note; Text[10])
+        {
+            trigger OnValidate()
+            var
+                Place: Codeunit "RH Place";
+            begin
+                Place.Write(2);
+            end;
+        }
+    }
+    keys { key(PK; Id) { } }
+}
+codeunit 50801 "RH Place"
+{
+    SingleInstance = true;
+    var
+        Value: Text;
+    procedure Set(NewValue: Text) begin Value := NewValue; end;
+    procedure Get(): Text begin exit(Value); end;
+    procedure Write(Id: Integer)
+    var
+        Row: Record "RH Row";
+    begin
+        Row.Id := Id;
+        Row.Insert();
+    end;
+    procedure Raise() begin OnRaised(); end;
+    [IntegrationEvent(false, false)]
+    local procedure OnRaised() begin end;
+}
+codeunit 50802 "RH Subscriber"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"RH Place", 'OnRaised', '', false, false)]
+    local procedure OnRaised()
+    var
+        Place: Codeunit "RH Place";
+    begin
+        Place.Write(2);
+    end;
+}
+codeunit 50803 "RH Writer"
+{
+    trigger OnRun()
+    var
+        Place: Codeunit "RH Place";
+    begin
+        Place.Write(2);
+    end;
+}
+report 50804 "RH Inner"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+    dataset { dataitem(Loop; "RH Row") { DataItemTableView = where(Id = const(1)); } }
+    trigger OnPreReport()
+    var
+        Place: Codeunit "RH Place";
+    begin
+        Place.Write(2);
+    end;
+}
+report 50805 "RH Report"
+{
+    ProcessingOnly = true;
+    dataset { dataitem(Loop; "RH Row") { DataItemTableView = where(Id = const(1)); } }
+    requestpage
+    {
+        layout
+        {
+            area(Content)
+            {
+                field(Entry; Entry)
+                {
+                    trigger OnValidate() begin WriteAt('validate'); end;
+                }
+            }
+        }
+        trigger OnClosePage() begin WriteAt('close'); end;
+    }
+    var
+        Place: Codeunit "RH Place";
+        Entry: Text;
+    local procedure WriteAt(Here: Text)
+    begin
+        if Place.Get() = Here then
+            Place.Write(2);
+    end;
+}
+codeunit 50806 "RH Tests"
+{
+    Subtype = Test;
+
+    local procedure At(NewPlace: Text; RequestPageOnly: Boolean; Want: Text)
+    var
+        Row: Record "RH Row";
+        Place: Codeunit "RH Place";
+        Got: Text;
+    begin
+        Row.DeleteAll();
+        Row.Id := 1;
+        Row.Insert();
+        Commit();
+        ClearLastError();
+        Place.Set(NewPlace);
+        if Want.StartsWith(':') then
+            Call(RequestPageOnly)
+        else
+            asserterror Call(RequestPageOnly);
+        Got := GetLastErrorCode() + ':';
+        if Row.FindSet() then
+            repeat
+                Got += Format(Row.Id);
+            until Row.Next() = 0;
+        if Got <> Want then
+            Error('got %1, expected %2', Got, Want);
+    end;
+
+    local procedure Call(RequestPageOnly: Boolean)
+    var
+        Parameters: Text;
+    begin
+        if RequestPageOnly then
+            Parameters := Report.RunRequestPage(Report::"RH Report")
+        else
+            Report.Run(Report::"RH Report");
+    end;
+
+    local procedure CheckTryText()
+    begin
+        if GetLastErrorText() <> 'Call to the function ''INSERT'' is not allowed inside the call to ''Report 50805 - RH Report'' when it is used as a TryFunction.' then
+            Error(GetLastErrorText());
+    end;
+
+    [Test] [HandlerFunctions('PageOk')] procedure Run_Insert() begin At('insert', false, 'DB:BWTMissing:1'); end;
+    [Test] [HandlerFunctions('PageOk')] procedure Run_ModifyAll() begin At('modifyall', false, 'DB:BWTMissing:1'); end;
+    [Test] [HandlerFunctions('PageOk')] procedure Run_Helper() begin At('helper', false, 'DB:BWTMissing:1'); end;
+    [Test] [HandlerFunctions('PageOk')] procedure Run_Subscriber() begin At('subscriber', false, 'DB:BWTMissing:1'); end;
+    [Test] [HandlerFunctions('PageOk')] procedure Run_TableTrigger() begin At('trigger', false, 'DB:BWTMissing:1'); end;
+    [Test] [HandlerFunctions('PageOk')] procedure Run_LockTable() begin At('lock', false, 'DB:BWTMissing:1'); end;
+    [Test] [HandlerFunctions('PageOk')] procedure Run_Try() begin At('try', false, 'TryFunctionWrite:1'); CheckTryText(); end;
+    [Test] [HandlerFunctions('PageOk')] procedure Run_RunThenInsert() begin At('run+insert', false, 'DB:BWTMissing:12'); end;
+    [Test] [HandlerFunctions('PageOk')] procedure Run_Temporary() begin At('temporary', false, ':1'); end;
+    [Test] [HandlerFunctions('PageOk')] procedure Run_Codeunit() begin At('run', false, ':12'); end;
+    [Test] [HandlerFunctions('PageOk')] procedure Run_Report() begin At('report', false, ':12'); end;
+    [Test] [HandlerFunctions('PageOk')] procedure Run_Validate() begin At('validate', false, ':12'); end;
+    [Test] [HandlerFunctions('PageOk')] procedure Run_Close() begin At('close', false, ':12'); end;
+    [Test] [HandlerFunctions('PageOk')] procedure Page_Insert() begin At('insert', true, 'DB:BWTMissing:1'); end;
+    [Test] [HandlerFunctions('PageOk')] procedure Page_Try() begin At('try', true, 'TryFunctionWrite:1'); CheckTryText(); end;
+    [Test] [HandlerFunctions('PageOk')] procedure Page_Codeunit() begin At('run', true, ':12'); end;
+    [Test] [HandlerFunctions('PageOk')] procedure Page_Validate() begin At('validate', true, ':12'); end;
+
+    [Test] [HandlerFunctions('PageOk')] [TransactionModel(TransactionModel::AutoRollback)]
+    procedure Rollback_Run() begin WritesUnderAutoRollback(false); end;
+    [Test] [HandlerFunctions('PageOk')] [TransactionModel(TransactionModel::AutoRollback)]
+    procedure Rollback_Page() begin WritesUnderAutoRollback(true); end;
+
+    local procedure WritesUnderAutoRollback(RequestPageOnly: Boolean)
+    var
+        Row: Record "RH Row";
+        Place: Codeunit "RH Place";
+    begin
+        Place.Set('insert');
+        Call(RequestPageOnly);
+        Row.Get(2);
+    end;
+
+    [TryFunction]
+    local procedure TryWrite()
+    var
+        Row: Record "RH Row";
+    begin
+        Row.Id := 2;
+        Row.Insert();
+    end;
+
+    [RequestPageHandler]
+    procedure PageOk(var Page: TestRequestPage "RH Report")
+    var
+        Row: Record "RH Row";
+        TempRow: Record "RH Row" temporary;
+        Place: Codeunit "RH Place";
+    begin
+        case Place.Get() of
+            'insert':
+                begin
+                    Row.Id := 2;
+                    Row.Insert();
+                end;
+            'modifyall':
+                Row.ModifyAll(Note, 'x');
+            'helper':
+                Place.Write(2);
+            'subscriber':
+                Place.Raise();
+            'trigger':
+                Row.Validate(Note, 'x');
+            'lock':
+                Row.LockTable();
+            'try':
+                if TryWrite() then;
+            'run+insert':
+                begin
+                    Codeunit.Run(Codeunit::"RH Writer");
+                    Row.Id := 3;
+                    Row.Insert();
+                end;
+            'temporary':
+                begin
+                    TempRow.Id := 2;
+                    TempRow.Insert();
+                end;
+            'run':
+                Codeunit.Run(Codeunit::"RH Writer");
+            'report':
+                Report.Run(Report::"RH Inner");
+            'validate':
+                Page.Entry.SetValue('x');
+        end;
+        Page.OK().Invoke();
+    end;
+}
+"#;
+
+/// Corpus PR 2494, ReportRequestHandlerWrites.al, codeunit "LT RHW Tests". Clean where `main` gave the measured answer already: what
+/// the handler starts, and corpus:"PA Report Contracts"/RequestPage_TableWriteInsideHandler (`Page_Insert`).
+#[test]
+fn issue_11124_the_own_code_of_a_request_page_handler_finds_no_transaction() {
+    let rt = CorpusRuntime::run_suites_with(
+        vec![AppSource {
+            id: "a".into(),
+            name: "a".into(),
+            dependencies: vec![],
+            files: vec![("main.al".into(), OBJECTS.to_string())],
+        }],
+        vec![al_sema::AppKind::Workspace],
+        &[],
+        &Default::default(),
+        None,
+        Default::default(),
+        &[SuiteRun::everything()],
+        &RunOptions::default(),
+    );
+    let assumed = Some("request-page-handler-no-transaction");
+    let mut wrong = Vec::new();
+    for (test, id) in [
+        ("Run_Insert", assumed),
+        ("Run_ModifyAll", assumed),
+        ("Run_Helper", assumed),
+        ("Run_Subscriber", assumed),
+        ("Run_TableTrigger", assumed),
+        ("Run_LockTable", assumed),
+        ("Run_Try", assumed),
+        ("Run_RunThenInsert", assumed),
+        ("Run_Temporary", None),
+        ("Run_Codeunit", None),
+        ("Run_Report", None),
+        ("Run_Validate", None),
+        ("Run_Close", None),
+        ("Page_Insert", None),
+        ("Page_Try", assumed),
+        ("Page_Codeunit", assumed),
+        ("Page_Validate", assumed),
+        ("Rollback_Run", None),
+        ("Rollback_Page", assumed),
+    ] {
+        let results = rt.results();
+        let r = results.iter().find(|r| r.test == test).expect(test);
+        let ids: Vec<&str> = r.assumptions.iter().map(|a| a.info().id).collect();
+        if !matches!(r.outcome, Outcome::Pass) || ids != id.into_iter().collect::<Vec<_>>() {
+            wrong.push(format!("{test}: {:?} {ids:?}", r.outcome));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
