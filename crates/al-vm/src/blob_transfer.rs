@@ -828,7 +828,7 @@ fn cell_copy(b: &al_builtins::stream::BlobRef) -> al_builtins::stream::BlobRef {
 /// the source keeps its own. A buffer another holder still has is copied here, because it cannot hold both; the field's own
 /// buffer written back into it loses the state where it is (a stream created on it keeps writing there). A move of a whole
 /// record keeps the state, as do Delete, a rollback and a `Validate` without a value, which write no value into the field
-/// (`blob-compare-record-states`; standalone probe on the 28 series, minor 5, corpus case still to write). Every write of a
+/// (`blob-compare-record-states`; corpus PR 2497, Y49BlobSaveMoves.al). Every write of a
 /// value into one field comes here: through [`moved`], and from `Record.Validate`, which stores its value without it.
 pub(crate) fn written_into_field(cur: Option<&Value>, v: Value) -> Value {
     match v {

@@ -1,8 +1,8 @@
 BlobCompareRecordStates => {
     id: "blob-compare-record-states",
-    assumed: "`=` and `<>` of two Blob values (`FieldRef.Value`): two Blobs without content are equal whether each was loaded or not; a loaded Blob that this variable's successful Insert or Modify stored (no stream write or CalcFields since, also in the copy made by a record assignment, RecordRef.GetTable, SetTable or FieldRef.Value) equals a Blob with content that was not loaded, as well as a loaded Blob with the same bytes; a record assignment's copy of a loaded Blob shows its bytes and not the stored row",
+    assumed: "`=` and `<>` of two Blob values (`FieldRef.Value`): two Blobs without content are equal whether each was loaded or not; a loaded Blob that this variable's successful Insert or Modify stored (no stream write or CalcFields since, also in the copy made by a record assignment, RecordRef.GetTable, SetTable or FieldRef.Value) equals a Blob with content that was not loaded, as well as a loaded Blob with the same bytes; a Delete, a rollback, a failed save and a Validate without a value do not end that state; a move of a whole record keeps it; a write of a value into one Blob field (assignment, Validate, FieldRef.Value or FieldRef.Validate, TransferFields, the field's own value too) ends it for the target and the source keeps it; a record assignment's copy of a loaded Blob shows its bytes and not the stored row",
     tests: "private app tests reaching Change Log Management.LogModification (al-runner issue 11082); the reporter's repros of al-runner issues 11082 and 11083 (the 28 series, minor 5)",
-    probe: "corpus pull requests 2448, Y49BlobCompare.al, and 2467, Y49BlobCompareSaves.al",
+    probe: "corpus pull requests 2448, Y49BlobCompare.al, 2467, Y49BlobCompareSaves.al, and 2497, Y49BlobSaveMoves.al",
     awaiting: Awaiting {
         issues: &[11082, 11083],
         cases: &[
@@ -37,6 +37,11 @@ BlobCompareRecordStates => {
             r#"corpus-pr2467:"LT Y49 Blob Saves"/Blob_WrittenOrLoadedButNotSavedByTheVariable_EqualsOnlyTheLoadedRow"#,
             r#"corpus-pr2467:"LT Y49 Blob Saves"/Blob_CalculatedOrCopiedWithoutSave_EqualsOnlyTheLoadedRow"#,
             r#"corpus-pr2467:"LT Y49 Blob Saves"/Blob_SavedOrUnread_AgainstUnreadRowWithOtherContent_IsEqual"#,
+            r#"corpus-pr2497:"LT Y49 Blob Save Moves"/Blob_WrittenIntoAnotherRecord_ComparesItsBytes_SourceKeepsItsState"#,
+            r#"corpus-pr2497:"LT Y49 Blob Save Moves"/Blob_WrittenIntoItsOwnField_EndsTheState_ValidateWithoutValueDoesNot"#,
+            r#"corpus-pr2497:"LT Y49 Blob Save Moves"/Blob_RecordMovedDeletedOrRolledBack_KeepsTheState"#,
+            r#"corpus-pr2497:"LT Y49 Blob Save Moves"/Blob_TwoSavedValues_CompareTheirBytes"#,
+            r#"corpus-pr2497:"LT Y49 Blob Save Moves"/Blob_TemporarySaved_WriteEndsAndDeleteKeeps"#,
         ],
         since: "2026-12-22",
     },

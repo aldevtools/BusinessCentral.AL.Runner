@@ -152,7 +152,8 @@ fn a_blob_an_insert_or_modify_stored_equals_the_row_loaded_or_not() {
 }
 
 /// Delete and a rollback keep the saved state; a Rename and a `Blob.Import` end it
-/// (`blob-compare-record-states`; an import is a write).
+/// (`blob-compare-record-states`; an import is a write;
+/// corpus-pr2497:"LT Y49 Blob Save Moves"/Blob_RecordMovedDeletedOrRolledBack_KeepsTheState).
 #[test]
 fn a_saved_blob_keeps_its_state_after_delete_and_rollback_and_loses_it_by_rename_and_import() {
     assert_eq!(run("Ended"), "No|Yes;No|Yes;Yes|No;Yes|No;");

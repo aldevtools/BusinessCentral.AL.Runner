@@ -14,8 +14,8 @@
 //! |---|---|
 //! | one has content, the other none | never |
 //! | neither has content | always |
-//! | both have content and both show bytes | when the bytes are |
-//! | both have content and both show the stored row | always: rows `abc` and `xyz` too |
+//! | both have content and both show bytes (two saved values too) | when the bytes are |
+//! | both have content, both show the stored row and one shows no bytes | always: rows `abc` and `xyz` too |
 //! | both have content, one shows only bytes and the other only the row | never |
 //!
 //! Measured: every pair of 17 record states in both directions, and nine temporary states against five database states
@@ -23,8 +23,8 @@
 //! (corpus:"LT Y49 Blob Compare"/BlobCmp_FieldRef_CopyInVariable, corpus:"LT Y49 Blob Compare"/BlobCmp_FieldRef_DifferentRows,
 //! corpus:"LT Y49 Blob Compare"/BlobCmp_FieldRef_TempAgainstStored, corpus:"LT Y49 Blob Compare"/BlobCmp_FieldRef_BothEmpty).
 //! An empty value that shows only bytes against one that shows only the row, and a saved value against the row, run under
-//! `blob-compare-record-states` (the save shapes: corpus-pr2467:"LT Y49 Blob Compare Saves"; a failed save, a `Rename` and
-//! `Media` are not marked here).
+//! `blob-compare-record-states` (the save shapes: corpus-pr2467:"LT Y49 Blob Compare Saves"; a `Rename` and `Media` are not
+//! marked here; what ends the saved state: `blob_transfer::written_into_field`).
 
 use crate::assumptions::{Assumption, assume};
 use crate::native::Signal;
