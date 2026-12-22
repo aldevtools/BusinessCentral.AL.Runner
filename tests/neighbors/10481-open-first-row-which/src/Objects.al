@@ -334,7 +334,7 @@ codeunit 79601 "NB OFR Log"
                     Row.Name := 'zulu';
                 end;
             // Review round 6 (H1), on the temporary List: Rec read on R1, then R1 modified through a record that shares Rec's
-            // store, so Rec's buffer is the stored row with an older SystemRowVersion; or that field assigned.
+            // store, which changes no row version; or that field assigned.
             Mode::StaleRowVersion:
                 begin
                     Row.FindFirst();

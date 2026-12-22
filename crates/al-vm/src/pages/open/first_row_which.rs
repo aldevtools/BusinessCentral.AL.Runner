@@ -196,7 +196,7 @@ impl Session {
     /// Rec's buffer holds its row as stored (found again on a copy), every field (`Held::Exactly`), or one field differs
     /// (which: `Held`), else `None`. The row as stored, every field: what every source of the cells leaves,
     /// a read, an Insert, a shared `Copy`, or a `Copy(Buffer, false)` (OpenFirstRowCopyAndMoves.al, corpus PR 2141, merged
-    /// as 9a79f35, :715 RealList_OpenView_CopyNoShareFirstRow). On a List the test opened with OpenView (`list_open_view`),
+    /// as 9a79f35, :715 RealList_OpenView_CopyNoShareFirstRow, :778 List_OpenView_CopyNoShareFirstRow). On a List the test opened with OpenView (`list_open_view`),
     /// the one route the cells measure it on, one field may differ, of a kind a cell measured, on a temporary source and
     /// on a database one alike (OpenFirstRowLaterParts.al, corpus PR 2156, merged as 342302b; RealList_* on a database
     /// source, List_* on a temporary one):
@@ -310,7 +310,7 @@ impl Session {
     /// (`later_part`) each of a kind measured next to the first part (`later_parts_measured`). Host code that runs before the part's first fill
     /// (a host OnAfterGetRecord with code, a field expression) is not served: there :1027 and :1046 measure a Get and a
     /// `CurrPage.Update(false)` of the part from the host's OnAfterGetRecord, and :1167 that Update from a field
-    /// expression, where the runner's first find is not yet the measured one.
+    /// expression: for :1046 the runner's first find is not yet the measured one, and for :1167 it reads once, not twice.
     fn host_measured(&self, object: usize, control: usize, first: FirstPart) -> bool {
         use crate::pages::pinned_body::{Names, routine_text};
         const HOST_OPEN: &str = "begin Rec.Init(); Rec.\"No.\" := '«a»'; Rec.Insert(); end";
