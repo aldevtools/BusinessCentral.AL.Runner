@@ -63,7 +63,7 @@ impl Session {
         let engine = self.engine();
         let idx = child.borrow().host.as_ref().map(|(_, c)| *c);
         let link = idx.and_then(|i| page_of(&engine, host).controls[i].part_link.as_ref());
-        let field_linked = link.is_some_and(|l| l.entries.iter().any(|e| matches!(e, ir::LinkEntry::Field(..))));
+        let field_linked = self.part_is_linked(host, child);
         let unlinked = link.is_none_or(|l| l.entries.is_empty() && l.provider.is_none());
         // After a swallowed insert nothing tries again (`part_save_swallowed.rs`; corpus:"LT DL Tests" R7031_* `editable_log = []`).
         // For a part without a link only Close is measured after it (corpus PR 2062 Error_* and Veto_*).

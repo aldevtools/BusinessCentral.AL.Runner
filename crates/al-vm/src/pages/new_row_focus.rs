@@ -85,7 +85,7 @@ impl Session {
         };
         let read = control.is_some_and(|(_, args)| args.is_empty()) && Self::field_read(m);
         // Another control outside the key takes the focus: main inserts the row there too.
-        if !read
+        if matches!(m, PageMethod::SetValue | PageMethod::Activate)
             && host.borrow().new_row_inserted_by_focus
             && control.is_some_and(|(i, _)| host.borrow().focus != Some(i) && self.control_outside_key(&host, i))
         {
@@ -125,7 +125,14 @@ impl Session {
 
     /// Notes a test call on a page itself: any but the open, New() and Close (a move, a search, a mode action) is in no cell.
     pub(super) fn note_page_call_before_new(st: &St, m: PageMethod) {
-        if m != PageMethod::Close {
+        if !matches!(
+            m,
+            PageMethod::Close
+                | PageMethod::Caption
+                | PageMethod::Editable
+                | PageMethod::ValidationErrorCount
+                | PageMethod::GetValidationError
+        ) {
             // Another page call leaves the row the SetValue after New() inserted.
             st.borrow_mut().new_row_inserted_by_focus = false;
         }

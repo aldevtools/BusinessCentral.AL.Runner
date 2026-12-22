@@ -76,6 +76,18 @@ page 52837 "NRF ListPlus Linked" { PageType = ListPlus; SourceTable = "NRF Host"
         part(Lines; "NRF Lines") { SubPageLink = "Doc No." = field("No."); } } } }
 codeunit 52825 C
 {
+    procedure PartReadAfterHostAssert(): Text
+    var P: TestPage "NRF Card Lines"; H: Record "NRF Host"; s: Text; n: Integer;
+    begin
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        P.Code2.AssertEquals('');
+        n := P.ValidationErrorCount();
+        s := P.Lines.Note.Value();
+        H.FindFirst();
+        exit(H.Name);
+    end;
     procedure PartReadAfterSecondTyped(): Text
     var P: TestPage "NRF Card Lines"; s: Text;
     begin
@@ -535,6 +547,15 @@ fn a_second_field_after_the_focused_one_keeps_the_focus_on_the_old_row() {
 fn a_linked_part_field_read_saves_the_typed_new_row() {
     assert_eq!(
         al_testkit::text(al_testkit::run_in(SRC, "C", "PartReadAfterTyped")),
+        "N1"
+    );
+}
+
+/// A call that moves nothing keeps the typed new row for the part read.
+#[test]
+fn a_host_call_that_moves_nothing_keeps_the_typed_new_row() {
+    assert_eq!(
+        al_testkit::text(al_testkit::run_in(SRC, "C", "PartReadAfterHostAssert")),
         "N1"
     );
 }

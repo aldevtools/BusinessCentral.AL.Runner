@@ -2337,8 +2337,9 @@ impl Session {
             return Ok(());
         }
         // After the typed insert after New() (`new_row_focus.rs`), corpus PR 2241 "NSI Tests"/*_PartValue: Value() of a
-        // field of a linked part saves the inserted row's edit, of a part without a link saves nothing. No other field
-        // read is in a cell, and main saves and refuses nothing there.
+        // field of a part linked to the host key saves the inserted row's edit, of a FactBox part without a link saves
+        // nothing (a content part without a link is taken above, corpus PR 2213). No other field read is in a cell, and
+        // main saves and refuses nothing there.
         if host.borrow().new_row_inserted_by_focus {
             if m != PageMethod::Value || target.is_none() || other_reached || !self.part_is_linked(&host, child) {
                 return Ok(());
@@ -2355,12 +2356,12 @@ impl Session {
     }
 
     /// Whether `host` shows part `child` with a link to its own fields.
-    fn part_is_linked(&self, host: &St, child: &St) -> bool {
+    pub(super) fn part_is_linked(&self, host: &St, child: &St) -> bool {
         child.borrow().host.as_ref().is_some_and(|&(_, i)| {
             page_of(&self.engine(), host).controls[i]
                 .part_link
                 .as_ref()
-                .is_some_and(|l| !l.entries.is_empty())
+                .is_some_and(|l| l.entries.iter().any(|e| matches!(e, ir::LinkEntry::Field(..))))
         })
     }
 
