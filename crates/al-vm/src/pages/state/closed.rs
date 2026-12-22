@@ -100,6 +100,7 @@ closed_check! {
     data_caption_due: !*data_caption_due,
     static_run_record_only: !*static_run_record_only,
     open_editable: untouched(open_editable),
+    editable_preset_adopted: untouched(editable_preset_adopted),
     editable_set_after_open: !*editable_set_after_open,
     test_filters: test_filters.is_empty(),
     filter_reading: matches!(filter_reading, crate::pages::filter_reading::FilterReading::Main),
