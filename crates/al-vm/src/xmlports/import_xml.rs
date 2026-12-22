@@ -126,7 +126,15 @@ impl Session {
             return unsupported("guarded XmlPort.Import with a pending write under AutoRollback (not pinned)");
         }
         // Whether the trapped refusal becomes the last error, and with what text, is not pinned: reading it is refused.
+        // While the company opens it is the stopped transaction's error (corpus-pr2501:"LT COS Tests", assumption
+        // `company-open-pending-transaction`).
         self.last_error = al_builtins::native::unpinned_error();
+        if self.opening_company {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CompanyOpenPendingTransaction);
+            if let Signal::Error(e) = crate::transactions::transaction_stopped() {
+                self.last_error = *e;
+            }
+        }
         Ok(true)
     }
 

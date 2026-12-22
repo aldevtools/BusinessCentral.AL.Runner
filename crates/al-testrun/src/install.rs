@@ -1818,8 +1818,17 @@ fn open_test_session_company(
     wrote.raised = raise;
     let mut own_wrote = BTreeSet::new();
     let mut followed = crate::company_open_marks::Followed::default();
+    let completed = engine.events.subscribers.get(&(al_vm::events::COMPANY_TRIGGERS, "oncompanyopencompleted".into()));
     for slot in order {
         let start = crate::company_open_marks::Followed::begin(session);
+        let of_completed = match slot {
+            Opens::Login => true,
+            Opens::Subscriber(o, r) => completed.into_iter().flatten().any(|s| (s.object, s.routine) == (o, r)),
+            Opens::Initialization => false,
+        };
+        if of_completed {
+            session.commit_before_completed_step();
+        }
         let (o, r) = match slot {
             Opens::Subscriber(o, r) => (o, r),
             Opens::Initialization => {

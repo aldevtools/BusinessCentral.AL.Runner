@@ -991,6 +991,16 @@ impl Session {
         self.cap_tx_end(crate::TxEndOp::Rollback, Some(crate::TxEndBy::IsolatedSubscriber));
     }
 
+    /// Before a step of OnCompanyOpenCompleted in the company the test session opens: unlike OnCompanyOpen's
+    /// subscribers, which share one transaction, it starts with no write transaction and no lock, what was pending
+    /// committed (corpus-pr2501:"LT COS Tests", assumption `company-open-pending-transaction`).
+    pub fn commit_before_completed_step(&mut self) {
+        if self.tx.phase == TxPhase::Write || self.tx.open.locks.any() {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CompanyOpenPendingTransaction);
+            self.commit_transaction();
+        }
+    }
+
     /// Makes every change so far durable (and a Truncate of this transaction final).
     pub fn commit_transaction(&mut self) {
         self.note_commit_for_version_entries();

@@ -52,6 +52,12 @@ impl Session {
         };
         // After a lock (corpus:"Test Codeunit Run Write Tx"/RN_LockTable_WriteTransactionState, corpus:"Test Codeunit Run Write Tx"/RN_LockTable_Temporary_WriteTransactionState, corpus:"Test Codeunit Run Write Tx"/RN_ReadIsolation_WriteTransactionState) the set is not pinned.
         if self.tx.phase != TxPhase::Write && self.tx.open.locks.any() {
+            // While the company opens, after another subscriber's LockTable, a set to the type it has is accepted
+            // (corpus-pr2501:"LT COS Tests", assumption `company-open-pending-transaction`).
+            if self.opening_company && new == self.transaction_type_seen()? {
+                al_builtins::assumptions::assume(Assumption::CompanyOpenPendingTransaction);
+                return Ok(Value::Null);
+            }
             return unsupported(
                 "Database.CurrentTransactionType set after a LockTable or a locking ReadIsolation (not pinned)",
             );

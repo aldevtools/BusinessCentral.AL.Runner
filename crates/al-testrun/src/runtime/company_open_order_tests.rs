@@ -188,3 +188,69 @@ fn a_dependency_apps_subscriber_outside_the_places_does_not_stop_the_order() {
     let order = slots(&[("A", &[2], &a, true), ("B", &[0], &b, true), ("D", &[], &d, false)]);
     assert_eq!(order, ["A 50990", "B 50920", "D 50999"]);
 }
+
+/// What App B's subscriber of `event` reads after App A, which runs first, wrote a committed row and then did `act` in
+/// its own subscriber of `first`. B records `answer`, an expression of its variables; `call` runs before it.
+fn after(first: &str, act: &str, event: &str, (vars, call, answer): (&str, &str, &str)) -> String {
+    let a = step(
+        50990,
+        "A",
+        "L: Record Seen;",
+        &format!("L.Id := 1; L.E := 'A'; L.Insert(); Commit(); {act}"),
+    )
+    .replace("'OnCompanyOpen'", &format!("'{first}'"));
+    let b = step(
+        50910,
+        "B",
+        &format!("R: Record Seen; {vars}"),
+        &format!("{call} R.Id := 10; R.E := {answer}; R.Insert();"),
+    )
+    .replace("'OnCompanyOpen'", &format!("'{event}'"));
+    let port = "xmlport 50900 P { Direction = Import; schema { textelement(Root) { tableelement(T; Imp) { fieldelement(K; T.K) { } } } } } table 50901 Imp { fields { field(1; K; Code[10]) { } } keys { key(PK; K) { } } } table 50903 Src { fields { field(1; K; Integer) { } field(2; B; Blob) { } } keys { key(PK; K) { } } }";
+    let all = opened(&[
+        ("A", &[], &format!("{LOG} {READER} {port} {a}"), true),
+        ("B", &[0], &b, true),
+    ]);
+    all.rsplit_terminator(';').next().unwrap_or("").to_string()
+}
+
+const INSERT: &str = "L.Id := 2; L.Insert();";
+const LOCK: &str = "L.LockTable();";
+const IN_WRITE: (&str, &str, &str) = ("", "", "Format(Database.IsInWriteTransaction(), 0, 9)");
+const MIN_ROW: (&str, &str, &str) = ("", "", "Format(Database.MinimumActiveRowVersion() > 0, 0, 9)");
+const TX_TYPE: (&str, &str, &str) = (
+    "",
+    "CurrentTransactionType(TransactionType::UpdateNoLocks);",
+    "Format(CurrentTransactionType)",
+);
+const XML: (&str, &str, &str) = (
+    "S: Record Src temporary; I: InStream; O: OutStream; Ok: Boolean;",
+    "S.B.CreateOutStream(O, TextEncoding::UTF8); O.WriteText('<?xml version=\"1.0\"?><Root></Root>'); S.B.CreateInStream(I, TextEncoding::UTF8); Ok := Xmlport.Import(50900, I);",
+    "CopyStr(Format(Ok, 0, 9) + ' ' + GetLastErrorCode(), 1, 30)",
+);
+
+/// The cells of corpus-pr2501:"LT COS Tests": the OnCompanyOpen subscribers share one transaction.
+#[test]
+fn an_on_company_open_subscriber_meets_the_pending_transaction_of_the_one_before() {
+    let ev = "OnCompanyOpen";
+    assert_eq!(after(ev, INSERT, ev, IN_WRITE), "true");
+    for act in [INSERT, LOCK] {
+        assert_eq!(after(ev, act, ev, MIN_ROW), "true", "{act}");
+        assert_eq!(after(ev, act, ev, TX_TYPE), "UpdateNoLocks", "{act}");
+        assert_eq!(after(ev, act, ev, XML), "false DB:Ok", "{act}");
+    }
+}
+
+/// The same cells: every OnCompanyOpenCompleted subscriber starts with no write transaction, what was pending committed.
+#[test]
+fn an_on_company_open_completed_subscriber_starts_with_no_pending_transaction() {
+    let ev = "OnCompanyOpenCompleted";
+    for first in ["OnCompanyOpen", ev] {
+        for act in [INSERT, LOCK] {
+            assert_eq!(after(first, act, ev, IN_WRITE), "false", "{first} {act}");
+            assert_eq!(after(first, act, ev, MIN_ROW), "true", "{first} {act}");
+            assert_eq!(after(first, act, ev, TX_TYPE), "UpdateNoLocks", "{first} {act}");
+            assert_eq!(after(first, act, ev, XML), "true ", "{first} {act}");
+        }
+    }
+}
