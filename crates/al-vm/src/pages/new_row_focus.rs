@@ -79,14 +79,22 @@ impl Session {
     /// row. `target` is the control and arguments of a control call.
     pub(super) fn before_call_after_new(&mut self, st: &St, target: Option<(&ControlTarget, &[Value])>, m: PageMethod) {
         let host = Self::top_page(st);
-        let Some(was) = host.borrow().new_row_focus_was else {
-            return;
-        };
         let control = match target {
             Some((&ControlTarget::Control(i), args)) if Rc::ptr_eq(&host, st) => Some((i, args)),
             _ => None,
         };
-        if control.is_some_and(|(_, args)| args.is_empty()) && Self::field_read(m) {
+        let read = control.is_some_and(|(_, args)| args.is_empty()) && Self::field_read(m);
+        // Another control outside the key takes the focus: main inserts the row there too.
+        if !read
+            && host.borrow().new_row_inserted_by_focus
+            && control.is_some_and(|(i, _)| host.borrow().focus != Some(i) && self.control_outside_key(&host, i))
+        {
+            host.borrow_mut().new_row_inserted_by_focus = false;
+        }
+        let Some(was) = host.borrow().new_row_focus_was else {
+            return;
+        };
+        if read {
             return;
         }
         let typed = control.filter(|_| m == PageMethod::SetValue).filter(|&(i, args)| {

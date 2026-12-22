@@ -161,6 +161,26 @@ page 51606 "NB NSI Document Linked"
     }
 }
 
+page 51613 "NB NSI Card Linked"
+{
+    PageType = Card;
+    SourceTable = "NB NSI Host";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { }
+                field(Name; Rec.Name) { }
+                field(Code2; Rec.Code2) { }
+            }
+            part(Lines; "NB NSI Lines") { SubPageLink = "Doc No." = field("No."); }
+        }
+    }
+}
+
 page 51607 "NB NSI Card FactBox"
 {
     PageType = Card;
@@ -1386,6 +1406,23 @@ codeunit 51613 "NB NSI Tests"
         P.OpenNew();
         P.New();
         P.Name.SetValue('N1');
+        Log.Take();
+        Trace += 'read=' + P.Lines.Note.Value() + Log.Take() + ' ';
+        P.Close();
+        Trace += 'close=' + Log.Take() + ' rows=' + Rows();
+        Error('%1', Trace);
+    end;
+
+    [Test]
+    procedure Kept_Card_PartReadAfterSecondTyped()
+    var
+        P: TestPage "NB NSI Card Linked";
+    begin
+        Initialize();
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        P.Code2.SetValue('C1');
         Log.Take();
         Trace += 'read=' + P.Lines.Note.Value() + Log.Take() + ' ';
         P.Close();
