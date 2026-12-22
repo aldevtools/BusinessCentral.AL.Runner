@@ -99,7 +99,7 @@ codeunit 50430 "NB COO Open Tests"
         if Met.Completed() <> 'write=false' then
             Error('met: %1', Met.Completed());
     end;
-    // After a Record.LockTable with no write, a set of another type is as after a write. Main refused the set.
+    // After a Record.LockTable with no write, a set of another type is as after a write.
     [Test]
     procedure LockTable_SetUpdate_Raises()
     var
