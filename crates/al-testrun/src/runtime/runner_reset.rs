@@ -67,7 +67,7 @@ impl RunnerReset {
         // ClearLastError and ApplicationArea('') (ALTestRunnerResetEnvironment.Codeunit.al:26-27).
         session.last_error = Default::default();
         session.start_test_method();
-        session.test_method_permissions = Some((session.test_object, test_permissions(obj, routine)));
+        session.test_method_permissions = Some((session.test_object(), test_permissions(obj, routine)));
         run(
             session,
             &self.reset_state,

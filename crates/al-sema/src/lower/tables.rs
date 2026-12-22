@@ -163,15 +163,9 @@ impl Lowerer<'_> {
                     });
                     continue;
                 }
-                // `const(" ")` on an Option names its blank member, pinned for a blank FIRST member (OptionMembers = " ",A:
-                // corpus:"LT TR Arms", the arm of the blank member and of A). A blank member
-                // elsewhere is not pinned: the relation is not understood.
-                if let Ty::Option(members) = &own.fields[pos].ty {
-                    if value.trim().trim_matches('"').trim().is_empty()
-                        && members.iter().position(|m| m.trim().is_empty()) != Some(0)
-                    {
-                        return Vec::new();
-                    }
+                // Only a blank member that is the first one has an arm the runtime applies ([`blank_const_member`]).
+                if blank_const_member(&own.fields[pos].ty, value).is_some_and(|p| p != Some(0)) {
+                    return Vec::new();
                 }
                 // `const("Enum"::Value)` on an Enum field of that enum names the member as `const(Value)` does
                 // (corpus:table:"LT SC Rel Host", corpus:"LT SC Enum Const Relation"/Validate_FirstBranch_StandardIsA, corpus:"LT SC Enum Const Relation"/Validate_SecondBranch_StandardNotA_KindIsB, corpus:"LT SC Enum Const Relation"/Validate_NoBranchApplies). Another enum is not pinned.
@@ -380,6 +374,7 @@ impl Lowerer<'_> {
             let mut conditions = Vec::new();
             let mut filters = Vec::new();
             let mut values = Vec::new();
+            let mut blank_member = Vec::new();
             for (k, (name, text)) in a.conditions.iter().enumerate() {
                 let Some(pos) = field_pos(own, name) else {
                     return Vec::new();
@@ -387,6 +382,8 @@ impl Lowerer<'_> {
                 conditions.push(pos);
                 let is_filter = a.filter_conditions.get(k).copied().unwrap_or(false);
                 filters.push(is_filter);
+                let blank = blank_const_member(&own.fields[pos].ty, text).flatten();
+                blank_member.push(blank.filter(|_| !is_filter));
                 // The value the table lists: the ordinal of an option member, the ordinals of an alternative
                 // `A | B` of members joined by `|` (corpus:"PW Platform Tables Probe"/TableRelationsMetadata_FilterCondition). Any other
                 // shape of a filter is not pinned.
@@ -476,6 +473,7 @@ impl Lowerer<'_> {
                 conditions,
                 filters,
                 values,
+                blank_member,
                 table,
                 field,
             });
@@ -1430,4 +1428,16 @@ fn field_qualified_member(raw: &str, name: &str) -> Option<String> {
             .trim_matches('"')
             .eq_ignore_ascii_case(name.trim().trim_matches('"')))
     .then(|| member.to_string())
+}
+
+/// `const(" ")` on an Option field `ty` names its blank member: `Some` of that member's position, `Some(None)` when the Option has
+/// none (BC refuses that relation, AL0383); `None` for any other condition. The arm is pinned only for a blank FIRST member
+/// (OptionMembers = " ",A: corpus:"LT TR Arms", the arm of the blank member and of A).
+fn blank_const_member(ty: &Ty, value: &str) -> Option<Option<usize>> {
+    match ty {
+        Ty::Option(members) if value.trim().trim_matches('"').trim().is_empty() => {
+            Some(members.iter().position(|m| m.trim().is_empty()))
+        }
+        _ => None,
+    }
 }

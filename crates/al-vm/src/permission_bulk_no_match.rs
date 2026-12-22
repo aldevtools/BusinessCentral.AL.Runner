@@ -281,7 +281,7 @@ impl Session {
             return None;
         }
         match &self.test_method_permissions {
-            Some((object, v)) if *object == self.test_object => match v.to_ascii_lowercase().as_str() {
+            Some((object, v)) if *object == self.test_object() => match v.to_ascii_lowercase().as_str() {
                 "disabled" => Some(MethodState::Disabled),
                 "restrictive" | "nonrestrictive" => Some(MethodState::Attribute),
                 _ => None,

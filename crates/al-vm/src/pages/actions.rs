@@ -897,7 +897,7 @@ impl Session {
             && self.card_draft_delayed(st)? == Some((false, true));
         if was_dirty && plain_draft && self.draft_key_changed(st)? {
             let rec = self.page_rec(st);
-            self.reset_table_globals(&rec);
+            self.reset_table_globals(&rec)?;
             self.save_row(st)?;
         }
         let draft_before = (plain_draft && st.borrow().draft).then(|| self.page_rec(st).borrow().fields.clone());
@@ -1240,7 +1240,7 @@ impl Session {
                             "an action that changes a new row of a card but not its key (when the row is stored is not pinned)",
                         );
                     }
-                    self.reset_table_globals(&rec);
+                    self.reset_table_globals(&rec)?;
                     st.borrow_mut().dirty = true;
                     self.save_row(st)?;
                 }
@@ -1750,7 +1750,7 @@ impl Session {
                 s.cursor = Cursor::Row;
                 s.draft = false;
                 s.dirty = false;
-                s.blank_on_open = false;
+                s.set_no_row(super::blank_record::NoRow::Off);
             }
             for r in rows.iter().chain([&rows[0], &rows[0]]) {
                 rec.borrow_mut().fields = r.clone();
@@ -1799,7 +1799,7 @@ impl Session {
             s.cursor = Cursor::Row;
             s.draft = false;
             s.dirty = false;
-            s.blank_on_open = false;
+            s.set_no_row(super::blank_record::NoRow::Off);
         }
         if shape == EmptyShape::ViewCard {
             self.set_xrec(st);

@@ -1,6 +1,6 @@
 //! Opening, closing, tree repeaters, landing on a row and part links of a page (`Session` methods).
 //!
-//! Opening and closing a page, rows loaded on open. Submodules: `page_open`, `close`, `empty_view_open`, `landing`,
+//! Opening and closing a page, rows loaded on open. Submodules: `page_open`, `close`, `empty_view_open`, `first_row_which`, `landing`,
 //! `or_group`, `part_links`, `record_refusals`, `saved_row`, `self_filled_part`, `temp_list_key`, `tree`, `values`. Entry
 //! points: `page_open`, `open_page_as` (page_open.rs), `page_close`, `close_with` (close.rs).
 
@@ -10,12 +10,16 @@ mod caller_slots;
 pub(crate) use caller_slots::written_by_routine;
 mod close;
 mod empty_view_open;
+mod first_find_body;
+mod first_row_which;
 mod handed_moved;
 mod landing;
+pub(in crate::pages) use landing::Landing;
 mod modal_card_find;
 mod or_group;
 mod page_open;
 mod part_links;
+pub(in crate::pages) use part_links::part_call_after_link_validate_failed;
 mod part_rec_row;
 mod plain_first;
 mod query_close_unhandled;

@@ -371,8 +371,13 @@ impl Session {
 
     /// The object index of the source table of the page `st` runs; `None` for a page without one.
     pub(in crate::pages) fn page_source_table(&self, st: &St) -> Option<usize> {
+        self.object_source_table(st.borrow().object as usize)
+    }
+
+    /// The object index of the source table of page object `object`; `None` for a page without one.
+    pub(in crate::pages) fn object_source_table(&self, object: usize) -> Option<usize> {
         let engine = self.engine();
-        let o = &engine.program.objects[st.borrow().object as usize];
+        let o = &engine.program.objects[object];
         o.rec_slot.and_then(|s| match o.globals.get(s).map(|g| &g.ty) {
             Some(al_builtins::value::RtType::Record(t, _)) => Some(*t as usize),
             _ => None,
@@ -433,7 +438,7 @@ impl Session {
             s.focus_in_row = false;
             s.errors = Vec::new();
             s.trigger_errors = Vec::new();
-            s.blank_on_open = false;
+            s.set_no_row(crate::pages::blank_record::NoRow::Off);
             s.reset_empty_open();
             s.refused = false;
             s.pending = None;
@@ -1092,8 +1097,8 @@ impl Session {
             // (corpus:"LT OpenNew FindRecord", a card and a list, empty and with rows).
             self.ret_used = true;
             let rec = self.page_rec(st);
-            self.record_op(RecordOp::FindLast, &rec, &mut [])?;
-            self.start_draft(st, false)?;
+            let last = self.record_op(RecordOp::FindLast, &rec, &mut [])?;
+            self.open_new_draft(st, !matches!(last, Value::Boolean(true)))?;
             st.borrow_mut().draft_from_open = true;
             return Ok(());
         }
@@ -1764,6 +1769,7 @@ fn reset_host_row_flags(s: &mut crate::pages::PageState) {
     s.trapped_empty_part_skipped = false;
     s.host_stored_by_part_access = false;
     s.part_insert_swallowed = false;
+    s.part_save_swallowed = None;
     s.new_row_stored_by_part_access = false;
     s.blank_key_edit_reread = false;
     s.request_new_blank = false;

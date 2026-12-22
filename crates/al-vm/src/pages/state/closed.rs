@@ -116,8 +116,9 @@ closed_check! {
     reads_once_more_in: reads_once_more_in.is_none(),
     open_read: !*open_read,
     before_first_open_row: !*before_first_open_row,
+    part_first_fill: part_first_fill.is_none(),
     ext_columns_shown: ext_columns_shown.is_empty(),
-    blank_on_open: !*blank_on_open,
+    no_row: untouched(no_row),
     empty_open_fields: empty_open_fields.is_none(),
     empty_open_silent: !*empty_open_silent,
     empty_open_line_lookup: !*empty_open_line_lookup,
@@ -287,6 +288,8 @@ closed_check! {
     request_new_blank: !*request_new_blank,
     host_stored_by_part_access: !*host_stored_by_part_access,
     part_insert_swallowed: !*part_insert_swallowed,
+    part_save_swallowed: part_save_swallowed.is_none(),
+    part_call_saving: !*part_call_saving,
     new_row_stored_by_part_access: !*new_row_stored_by_part_access,
     blank_key_edit_reread: !*blank_key_edit_reread,
     editable_preset: editable_preset.is_none(),
@@ -358,6 +361,9 @@ closed_check! {
     trapped_run: trapped_run.is_none(),
     open_end: open_end.is_none(),
     open_writes: open_writes.is_none(),
+    updates_asked: *updates_asked == 0,
+    asked_before_first_read: !*asked_before_first_read,
+    object_opened_before: !*object_opened_before,
 }
 
 #[cfg(test)]
