@@ -775,7 +775,6 @@ impl Session {
     /// `TestAction.Invoke`: runs the action's OnAction when it is enabled; a disabled action does nothing and raises nothing
     /// (corpus:"TPAE Tests", TPAE_ActionEnabledBoolField_FalseRow_IsDisabledAndItsTriggerIsSkipped).
     pub(super) fn action_invoke(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
-        self.drop_fields_run_at_open(st, None);
         // A Card and a NavigatePage run OnAfterGetCurrRecord after the action and read their expression controls live
         // (`no_source_expr_set_action_pinned`; corpus:"W1 Controls Tests"/TempRecordControl_SetValue `buf_log` = `buf=changed;AGCR;`).
         if st.borrow().expr_set_no_source && !self.no_source_expr_set_action_pinned(st) {

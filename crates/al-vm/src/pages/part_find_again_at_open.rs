@@ -81,6 +81,12 @@ impl Session {
         Some(value)
     }
 
+    /// `TestAction.Invoke`: the action ends the values kept from the row read, then runs.
+    pub(super) fn test_action_invoke(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
+        self.drop_fields_run_at_open(st, None);
+        self.action_invoke(st, idx)
+    }
+
     /// The test invokes an action, or sets control `set` of page `st`: the values computed at the open of its host are dropped,
     /// but for a SetValue of a host control that has no trigger (:2920).
     pub(super) fn drop_fields_run_at_open(&self, st: &St, set: Option<usize>) {
