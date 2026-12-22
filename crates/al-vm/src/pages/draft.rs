@@ -815,9 +815,15 @@ impl Session {
             if e.code == "DB:RecordNotFound" && !vetoed && self.typed_key_dropped_on_currpage_run(st)? {
                 return Ok(None);
             }
-            // A trigger's own failed Get raises the same code while the row is stored: at a TestPage.Close() the error is the
-            // trigger's then (assumption `close-save-error-page-types`, GE_GetMissing_*).
-            if e.code == "DB:RecordNotFound" && !vetoed && !(st.borrow().close.saving && matches!(self.stored_row(&rec), Ok(Some(_)))) {
+            // In the save at the first call on a part without a link, a row still stored means a trigger raised it (a Get of
+            // another row): it is the save's own error (corpus PR 2213 NewHostTypedPartCallShapes.al Fail_*_NotFound). The same
+            // holds at a TestPage.Close() (assumption `close-save-error-page-types`, GE_GetMissing_*).
+            let saving = {
+                let st = st.borrow();
+                st.part_call_saving || st.close.saving
+            };
+            let from_trigger = saving && self.stored_row(&rec)?.is_some();
+            if e.code == "DB:RecordNotFound" && !vetoed && !from_trigger {
                 return unsupported(
                     "a page saves a changed row that is no longer stored (whether the client writes it is not pinned)",
                 );

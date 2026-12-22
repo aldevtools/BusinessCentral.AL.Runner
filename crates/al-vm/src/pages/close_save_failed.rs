@@ -348,15 +348,6 @@ impl Session {
         assumed
     }
 
-    /// Whether a SetValue of control `idx` runs no validate trigger: the control has none, nor its field, nor an extension.
-    fn control_runs_no_validate(&self, st: &St, idx: usize) -> bool {
-        let engine = self.engine();
-        page_of(&engine, st).controls[idx].trigger("onvalidate").is_none()
-            && self.control_field(st, idx).is_some_and(|f| {
-                f.on_validate.is_none() && f.ext_before_validate.is_empty() && f.ext_after_validate.is_empty()
-            })
-    }
-
     /// Refuses a TestPage call on a page whose save failed at Close (only a second Close is pinned).
     pub(super) fn refuse_after_failed_close_save(&self, st: &St) -> Result<(), Signal> {
         // A page type only the probe measured: a call it did not measure takes the earlier path, as on a page without the mark.
@@ -380,6 +371,7 @@ impl Session {
         assigns: bool,
     ) -> Result<(), Signal> {
         self.refuse_after_part_insert(&c.page, None, self.static_caption_read(c, method.method()))?;
+        self.refuse_after_swallowed_part_save(&c.page, method.method(), Some(&c.target))?;
         // After a failed Close of a page the probe measured: a field read, the one correction of the edited control and, as it
         // changes nothing, an Editable read keep the failure; any other call forgets it and takes main's path.
         let measured_call = match (method.method(), &c.target) {
