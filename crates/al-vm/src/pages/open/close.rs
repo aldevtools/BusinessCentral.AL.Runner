@@ -741,6 +741,20 @@ impl Session {
             || self.close_events_subscribed(st)
     }
 
+    /// Whether anything can see the close of page `st`: on it or an open part, an unsaved value or new line, a close trigger
+    /// or close-event subscriber, or SaveValues.
+    pub(in crate::pages) fn close_observable(&self, st: &St) -> bool {
+        std::iter::once(st.clone())
+            .chain(open_parts_of(st).into_iter().map(|(_, part, _)| part))
+            .any(|p| {
+                let unsaved = {
+                    let s = p.borrow();
+                    s.dirty || s.pending.is_some()
+                };
+                unsaved || self.runs_close_code(&p) || self.save_values(&p)
+            })
+    }
+
     /// A subscriber listens to the OnQueryClosePageEvent or OnClosePageEvent of page `st`.
     pub(in crate::pages) fn close_events_subscribed(&self, st: &St) -> bool {
         let object = st.borrow().object as usize;

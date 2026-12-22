@@ -108,7 +108,8 @@ impl Session {
             return Ok(true);
         }
         let held = self.closes_like_test_close(st) && self.closes_unmarked(st)?;
-        if held {
+        // A close nothing can see assumes nothing; its part read later asks on its own (`closed_page_part`).
+        if held && self.close_observable(st) {
             assume(Assumption::HeldHostClosedAtTestEnd);
         }
         Ok(held)

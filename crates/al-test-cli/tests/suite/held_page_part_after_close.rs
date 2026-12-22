@@ -316,13 +316,16 @@ codeunit 99624 "LT HS Simple Help"
 
 /// Runs `tests` (the body of a test codeunit) against [`SIMPLE`].
 fn run_simple(tests: &str) -> Vec<(String, Outcome)> {
-    let src = format!(
+    outcomes_in(&simple(tests), "T")
+}
+
+fn simple(tests: &str) -> String {
+    format!(
         "{SIMPLE}\ncodeunit 99625 T {{ Subtype = Test; TestPermissions = Disabled;
         var H: Codeunit \"LT HS Simple Help\"; Holder: Codeunit \"LT HS Holder\";
         {tests}
         }}"
-    );
-    outcomes_in(&src, "T")
+    )
 }
 
 // HS01 + HS02: the held host reached from the test while its TestPage is open, after TestPage.Close in the same test, and in
@@ -389,12 +392,12 @@ fn refused(o: &(String, Outcome), why: &str) -> bool {
 
 const PART_REFUSED: &str = "a part of a page that is not open, reached by the code of that page";
 
-// Closes the probe does not measure stay refused: the built-in OK action, the close at the end of the test (the next test
-// reaches the page), a modal page closed after its handler raised an error. A modal run closed with OK answers (pinned:
-// corpus:"LT WD Part After RunModal").
+// Closes the probe does not measure stay refused: the built-in OK action, a modal page closed after its handler raised an
+// error. After the close at the end of the test the next test reaches the part (held-host-closed-at-test-end). A modal run
+// closed with OK answers (pinned: corpus:"LT WD Part After RunModal").
 #[test]
 fn closes_the_probe_does_not_measure_stay_refused() {
-    let o = run_simple(
+    let src = simple(
         "[Test] procedure D1_OkAction() var Host: TestPage \"LT HS Host\"; begin
             H.Seed(); Holder.Setup(true, false); Host.OpenView(); Host.OK().Invoke(); H.Reach();
         end;
@@ -411,10 +414,18 @@ fn closes_the_probe_does_not_measure_stay_refused() {
         [ModalPageHandler] procedure FailingHandler(var Pg: TestPage \"LT HS Host\") begin Error('handler failed'); end;
         [ModalPageHandler] procedure OkHandler(var Pg: TestPage \"LT HS Host\") begin Pg.OK().Invoke(); end;",
     );
+    let marked = al_testkit::outcomes_and_marks_in(&src, "T");
+    let o: Vec<(String, Outcome)> = marked.iter().map(|(n, r, _)| (n.clone(), r.clone())).collect();
     assert_eq!(o.len(), 5, "{o:?}");
     assert!(refused(&o[0], PART_REFUSED), "{o:?}");
     assert!(matches!(o[1].1, Outcome::Pass), "{o:?}");
-    assert!(refused(&o[2], PART_REFUSED), "{o:?}");
+    assert!(matches!(o[2].1, Outcome::Pass), "{o:?}");
+    assert!(
+        marked[2]
+            .2
+            .contains(&al_builtins::assumptions::Assumption::HeldHostClosedAtTestEnd),
+        "{marked:?}"
+    );
     assert!(refused(&o[3], PART_REFUSED), "{o:?}");
     assert!(matches!(o[4].1, Outcome::Pass), "{o:?}");
 }
