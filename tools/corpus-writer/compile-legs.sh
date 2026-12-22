@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
-# Compile the corpus app with the AL compiler CI pins and the preprocessor symbols and runtime of each CI leg, before every push.
-# The legs differ in preprocessor symbols and app runtime (and some code compiles on one runtime and not on another, for example a
-# FlowField of type Integer over a BigInteger field: AL0427 under runtime 16.1 and 17.1 only). Each leg sets the app
-# runtime the values corpus CI uses (27 -> 16.1, 28 -> 17.1; 29 keeps app.json's). One compiler serves every leg: the one the "test" job
-# of the corpus ci.yml pins (al_tool_version).
-# usage: CORPUS=~/corpus BCLINUX=~/bc-linux tools/corpus-writer/compile-legs.sh
+# Compile the corpus app with the AL compiler CI pins and the preprocessor symbols and runtime of a CI leg, before every push.
+# Default: the BC 29 leg only, because the corpus pull request CI compiles every leg. --all-legs compiles 27, 28 and 29: use it when
+# the code can differ by leg (preprocessor symbols, or a rule of an older runtime, for example a FlowField of type Integer over a
+# BigInteger field: AL0427 under runtime 16.1 and 17.1 only). Each leg sets the app runtime the values corpus CI uses
+# (27 -> 16.1, 28 -> 17.1; 29 keeps app.json's). One compiler serves every leg: the one the "test" job of the corpus ci.yml pins
+# (al_tool_version).
+# usage: CORPUS=~/corpus BCLINUX=~/bc-linux tools/corpus-writer/compile-legs.sh [--all-legs]
 # The preprocessor symbols of each leg come from `al-test-cli --print-symbols VERSION` for the leg version (bc_version) of
 # its major in oracle/oracle.toml: al_version::corpus_symbols is the one owner of the rule (ADR-078 point 3). AL_RUNNER_ROOT
 # (default: this repository) and AL_TEST_CLI (default: its target/release/al-test-cli, so build release first) override them.
-# A failing al-test-cli is exit 2 before any leg.
+# An unknown argument or a failing al-test-cli is exit 2 before any leg.
 # Needs the Microsoft symbols in $CORPUS/tests/al-language/.alpackages (the same ones the 29 compile uses). The fixture apps the
 # corpus app depends on are the app_dirs of the "test" job in $CORPUS/.github/workflows/ci.yml (in that order, except tests/al-language):
 # every leg compiles them first, with its own symbols and runtime, into a scratch copy of .alpackages. Packages that are in none of
@@ -16,6 +17,11 @@
 # EXTRA_PACKAGES (colon-separated, *.app inside). Exit 2 when ci.yml has no al_tool_version or no app_dirs for the "test" job.
 # Exit 1 when any leg or fixture has an error, or the compiler is missing.
 set -uo pipefail
+case "$#:${1:-}" in
+  0:) specs=("29 -") ;;
+  1:--all-legs) specs=("27 16.1" "28 17.1" "29 -") ;;
+  *) echo "usage: compile-legs.sh [--all-legs]" >&2; exit 2 ;;
+esac
 CORPUS=${CORPUS:?set CORPUS to the corpus clone}
 BCLINUX=${BCLINUX:?set BCLINUX to the bc-linux clone}
 APP=$CORPUS/tests/al-language
@@ -98,7 +104,7 @@ ROOT=${AL_RUNNER_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}
 CLI=${AL_TEST_CLI:-$ROOT/target/release/al-test-cli}
 # One line per leg: major, leg version (oracle.toml bc_version), symbols, runtime ("-" keeps app.json's).
 legs=()
-for spec in "27 16.1" "28 17.1" "29 -"; do
+for spec in "${specs[@]}"; do
   set -- $spec
   ver=$(python3 - "$ROOT/oracle/oracle.toml" "$1" <<'PY'
 import sys, tomllib
