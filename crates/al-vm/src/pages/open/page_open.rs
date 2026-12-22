@@ -52,7 +52,7 @@ impl Session {
     /// measured it: BC fails before anything opens with `The table IDs do not match.`, whatever carries the record (a
     /// `Record`, a temporary one, a Variant that holds a Record or a RecordRef, with or without a field argument) and in
     /// every call form (corpus tests/al-language/events/page-events/NoSourceListLookupRecord.al, the `*_TableIdMismatch`
-    /// cases from :300; corpus branch probe-page-run-record-argument at c0a5162a22, PageRunRecordFalse.al,
+    /// cases from :300; corpus PR 2457, PageRunRecordFalse.al,
     /// PageRunRecordUnset.al, PageRunRecordOther.al, PageRunRecordId0Lookup.al). Measured pages: a List, Card or Worksheet
     /// named by its id, and a List with `Editable` unset or `false` (`no_source_list`) taken from the table's LookupPageId
     /// (`id_zero`). Marks the assumption `NoSourceListLookupRecord` when it answers true.
