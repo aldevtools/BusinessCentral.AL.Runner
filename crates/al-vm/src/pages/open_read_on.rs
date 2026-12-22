@@ -208,8 +208,8 @@ impl Session {
     /// the OnAfterGetRecordEvent and OnAfterGetCurrRecordEvent subscribers. The read on steps from the row such a trigger
     /// leaves (`read_on_from_the_last_row_held`); the measured triggers only read fields of Rec (corpus PR 2190 ExtLog30, Sub30
     /// `open`), so a trigger that calls a method of Rec, writes it, hands it on by `var`, runs ClearAll or raises an event of
-    /// its own someone subscribes to keeps main's read, and so does any database write, Commit, ClearAll, interface call, .NET
-    /// call or unknown callee reachable from those row triggers across all objects.
+    /// its own someone subscribes to keeps main's read, and so does any Commit, ClearAll, interface call, .NET call, unknown callee
+    /// or database write that may change the source table (not `writes_another_table`) reachable from those row triggers.
     fn row_triggers_may_touch_rec(&self, st: &St) -> bool {
         let code = self.row_code(st, &["onaftergetrecord", "onaftergetcurrrecord"]);
         let engine = self.engine();
@@ -232,12 +232,13 @@ impl Session {
                     &|p| matches!(p, ir::Place::Local(n) if *n < params),
                 )
             })
-            || Self::reachable_mutates(&engine, &code)
+            || Self::reachable_mutates(&engine, &code, self.page_rec(st).borrow().table)
     }
 
-    /// Whether any routine reachable from `code` across all objects executes a database write, Commit, ClearAll, interface
-    /// call, .NET call, subscribed event or missing routine body.
-    fn reachable_mutates(engine: &crate::Engine, code: &RowCode) -> bool {
+    /// Whether any routine reachable from `code` across all objects may change the rows of `source` (a database write that is
+    /// not `writes_another_table`), or executes Commit, ClearAll, an interface call, a .NET call, a subscribed event or a
+    /// missing routine body.
+    fn reachable_mutates(engine: &crate::Engine, code: &RowCode, source: u32) -> bool {
         let mut seen = std::collections::HashSet::new();
         let mut todo: Vec<(usize, usize)> = code.page_side.iter().chain(&code.subscribers).copied().collect();
         let mut mutates = false;
@@ -250,7 +251,9 @@ impl Session {
             };
             al_ir::types::for_each_expr_post(routine.body.stmts(), &mut |e| match e {
                 ir::Expr::InterfaceCall { .. } | ir::Expr::DotNet { .. } => mutates = true,
-                ir::Expr::Builtin { id, .. } if is_db_write_or_commit_or_clearall(*id) => mutates = true,
+                ir::Expr::Builtin { id, receiver, args, .. } if is_db_write_or_commit_or_clearall(*id) => {
+                    mutates |= !writes_another_table(engine, (o, routine), receiver.as_deref(), args, source)
+                }
                 ir::Expr::Call {
                     object: callee,
                     routine: cr,
@@ -781,6 +784,32 @@ fn root(p: &ir::Place) -> &ir::Place {
         ir::Place::Field(inner, _) | ir::Place::Index(inner, _) | ir::Place::RecGlobal(inner, _, _) => root(inner),
         _ => p,
     }
+}
+
+/// Whether a write called on `receiver` changes rows of a table other than `source` only: a record variable of the routine or
+/// its object of another table, without arguments (no RunTrigger) and no subscriber on that table's events. The rows the read on
+/// reads are then as the measured cells read them (corpus PR 2147 AgcrFlatStored_WalkLog_TriggersOfLandedRow, whose triggers log
+/// through codeunit "SH Trace", which can insert into its own table).
+fn writes_another_table(
+    engine: &crate::Engine,
+    (object, routine): (usize, &ir::Routine),
+    receiver: Option<&ir::Arg>,
+    args: &[ir::Arg],
+    source: u32,
+) -> bool {
+    let place = match receiver {
+        Some(ir::Arg::Ref(p) | ir::Arg::Value(ir::Expr::Load(p))) => p,
+        _ => return false,
+    };
+    let slot = match place {
+        ir::Place::Local(n) => routine.locals.get(*n),
+        ir::Place::Global(g) => engine.program.objects[object].globals.get(*g),
+        _ => None,
+    };
+    let Some(al_builtins::value::RtType::Record(table, _)) = slot.map(|s| &s.ty) else {
+        return false;
+    };
+    args.is_empty() && *table != source && !engine.events.subscribers.keys().any(|(o, _)| *o == *table as usize)
 }
 
 /// Whether `id` is a database write, Commit or ClearAll.

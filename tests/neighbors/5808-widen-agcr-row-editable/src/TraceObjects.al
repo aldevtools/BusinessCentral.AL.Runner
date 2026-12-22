@@ -325,7 +325,7 @@ codeunit 58138 "NB5808 Db Writer"
     end;
 }
 
-// OnAfterGetRecord calls a codeunit that writes the database: keeps main's read (`reachable_mutates`).
+// OnAfterGetRecord calls a codeunit that writes another table: reads on (`writes_another_table`).
 page 58139 "NB5808 Db Callee Trace"
 {
     PageType = Worksheet;

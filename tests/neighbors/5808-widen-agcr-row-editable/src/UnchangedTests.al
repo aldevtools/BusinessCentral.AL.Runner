@@ -670,7 +670,7 @@ codeunit 58092 "NB5808 Unchanged Tests"
         Log.Take();
     end;
 
-    // OnAfterGetRecord writes the database directly: keeps main's read (`reachable_mutates`), clean pass on both.
+    // OnAfterGetRecord inserts into another table: the rows read on are unchanged, so the trigger runs for each of them.
     [Test]
     procedure DbTrace30_OpenRead()
     var
@@ -680,12 +680,12 @@ codeunit 58092 "NB5808 Unchanged Tests"
         Mark.DeleteAll();
         Stored(10);
         P.OpenEdit();
-        Check('open', 'H1|20', P.CodeCtl.Value() + '|' + Format(Mark.Count()));
+        Check('open', 'H1|30', P.CodeCtl.Value() + '|' + Format(Mark.Count()));
         Check('last', 'Yes|C10|30', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Format(Mark.Count()));
         P.Close();
     end;
 
-    // OnAfterGetRecord calls a codeunit that writes the database: keeps main's read (`reachable_mutates`), clean pass on both.
+    // OnAfterGetRecord calls a codeunit that inserts into another table: reads on as the direct insert does.
     [Test]
     procedure DbWriteCallee30_OpenLast()
     var
@@ -695,7 +695,7 @@ codeunit 58092 "NB5808 Unchanged Tests"
         Mark.DeleteAll();
         Stored(10);
         P.OpenEdit();
-        Check('open', 'H1|20', P.CodeCtl.Value() + '|' + Format(Mark.Count()));
+        Check('open', 'H1|30', P.CodeCtl.Value() + '|' + Format(Mark.Count()));
         Check('last', 'Yes|C10|30', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Format(Mark.Count()));
         P.Close();
     end;

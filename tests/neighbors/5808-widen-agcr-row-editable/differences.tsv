@@ -61,3 +61,5 @@ NB5808 Unchanged Tests::ExtTrace30_OpenRead	ASSUMED list-open-reads-on-editable-
 # read on, flagged by that Last (al-vm pages/open_read_on.rs `note_read_on_used`).
 NB5808 Global Page Tests::A_OpenThirtyRows	ASSUMED list-open-reads-on-editable-expression (probe PR 2147 OpenByTest_OpenLog_ReadsOfTheOpen; the same answer as main, through the read on)
 NB5808 Global Page Tests::B_LastInTheNextTest	ASSUMED list-open-reads-on-editable-expression (probe PR 2147 OpenByTest_OpenLog_ReadsOfTheOpen `last`, in the next test)
+NB5808 Unchanged Tests::DbTrace30_OpenRead	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2180 RecExpr30_OpenLastFirst; OnAfterGetRecord leaves a trace: an insert into another table)
+NB5808 Unchanged Tests::DbWriteCallee30_OpenLast	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2180 RecExpr30_OpenLastFirst; OnAfterGetRecord leaves a trace: a codeunit callee inserts into another table)
