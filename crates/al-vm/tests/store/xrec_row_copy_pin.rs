@@ -33,6 +33,8 @@ table 69980 "PIN Row"
             Get(Id);
         if Mode = 4 then
             SetRange(Id, Id);
+        if Mode = 5 then
+            xRec.Note := 'W';
         Validate(Aux, 9);
     end;
 }
@@ -91,6 +93,7 @@ codeunit 69982 C
     end;
     [Test] procedure Plain() begin Rows(0); end;
     [Test] procedure SubscriberWritesTwo() begin Rows(4); end;
+    [Test] procedure XRecWritten() begin Rows(5); end;
     [Test] procedure MarkedRows() begin Marked(); end;
     [Test] procedure SortedRows() begin Sorted(); end;
     [Test] procedure GetBefore() begin Rows(1); end;
@@ -133,4 +136,9 @@ fn a_row_of_a_marked_only_record_marks_the_copy() {
 #[test]
 fn a_row_under_another_key_marks_the_copy() {
     assert_eq!(run("SortedRows"), ("ROW1 ;".into(), true));
+}
+
+#[test]
+fn a_write_to_xrec_before_the_validate_marks_the_copy() {
+    assert!(run("XRecWritten").1);
 }

@@ -150,6 +150,9 @@ pub(crate) struct WriteCall {
     /// on Rec by code outside Microsoft's apps, or the call left its measured shape: no cell of XRecOwnValidateTests.al
     /// runs it, so from then on a copy of the call rests on corpus PR 1912's acts ([`WriteCall::leave_cells`]).
     beyond_cells: Cell<bool>,
+    /// The copies the OnValidates of the call got, kept so that a write into one is seen at the next
+    /// ([`WriteCall::xrec`]).
+    given: RefCell<Vec<Rec>>,
 }
 
 /// The record methods of [`MEASURED_ACTS`] that code outside Microsoft's apps runs on Rec in the cells of the pinned
@@ -910,7 +913,14 @@ impl WriteCall {
     /// extension's), `served` as [`Session::row_view_served`] served it: the copy of the call with the call's view and
     /// Rec's other state ([`Self::give_copy`]).
     fn xrec(&self, rec: &Rec, place: CopyPlace, served: Served) -> Rec {
+        // Code wrote an xRec of the call (a field, or a `Get` of another row): BC has one xRec for the operation, and
+        // no cell writes it.
+        let written = |x: &Rec| x.try_borrow().is_ok_and(|x| !self.holds_call_fields(&x));
+        if (self.xrecs.borrow().iter()).any(|h| h.x.upgrade().is_some_and(|x| written(&x))) {
+            self.leave_cells();
+        }
         let x = Session::xrec_handle(rec, self.fields.clone());
+        self.given.borrow_mut().push(x.clone());
         self.give_copy(
             &x,
             rec,
@@ -1131,6 +1141,7 @@ impl Session {
             cell_touched: Cell::new(false),
             row_subscribers: Cell::new(row_subscribers),
             beyond_cells: Cell::new(false),
+            given: RefCell::new(Vec::new()),
         });
         // A subscriber outside Microsoft's apps on a row the SB cells do not measure: the row keeps main's answer from
         // its start, also in that subscriber's own Validate.
