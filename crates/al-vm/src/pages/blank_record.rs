@@ -212,8 +212,8 @@ impl Session {
     /// The one gate of `blank-record-landing`, `new-record-error-held` and `new-record-abort`: every fact the cells hold beyond the
     /// page type and mode. The landing's count, a held or aborting error and `OpenNew`'s abort all ask it; a page outside it gets
     /// main's answer. The facts: no part control, a record handed over with no filter or with filters on Integer fields only
-    /// (BRY *_HandedFilter*Blank), and not a list page that declares OnFindRecord under RunModal (BC reads OnFindRecord twice there,
-    /// BRY LFind/WFind/XFind_PageRunModal_EmptyView_Quiet_First; the runner reads it once).
+    /// (BRY *_HandedFilter*Blank), and not a page that declares OnFindRecord under RunModal (BC reads OnFindRecord twice there,
+    /// BRY CFind/LFind/WFind/XFind_PageRunModal_EmptyView_Quiet_First; the runner's landing reads it once).
     pub(super) fn blank_row_measured(&self, st: &St) -> bool {
         let engine = self.engine();
         let part_free = st.borrow().parts.is_empty()
@@ -221,7 +221,7 @@ impl Session {
                 .controls
                 .iter()
                 .any(|c| c.kind == ir::ControlKind::Part);
-        let modal_find = st.borrow().modal && self.is_list(st) && self.declares_or_ext_declares(st, "onfindrecord");
+        let modal_find = st.borrow().modal && self.declares_or_ext_declares(st, "onfindrecord");
         let rec = self.page_rec(st);
         let rec = rec.borrow();
         let table = engine.program.objects[rec.table as usize]
