@@ -54,8 +54,8 @@ iterate on either). `./target/release/al-test-cli --help` lists every flag.
 4. Before the push, one run with `--baseline-diff --bc-version 29` (owner, 2026-12-22; it replaces the run on all three
    versions): it lists, by area, the regressions, the stale lines, the cases still listed and the cases without an
    outcome. A change that depends on the BC version also runs the version it names. BC 27, 28 and 29 run in the merge
-   train and in the CI of a pull request that is not a draft. The train deletes the stale lines with
-   `--prune-not-passing --bc-version N`, one run per major (without `--bc-version` it prunes only the newest; it
+   train and in the CI of a pull request that is not a draft. The orchestrator prunes the stale lines while building the
+   train, with `--prune-not-passing --bc-version N`, one run per major (without `--bc-version` it prunes only the newest; it
    refuses while a selection is active).
    On a machine that cannot render reports, `--baseline-diff` first warns once with the renderer's reason: the Word-layout
    report cases it then lists as regressions are the machine's, not the change's.
@@ -117,7 +117,9 @@ one container that stays up between runs (1 to 2 minutes per run). The full corp
 ## Draft pull requests and merge trains
 
 Open the pull request as a draft and without auto-merge (owner, 2026-11-09): CI runs only the `test` job on a draft (owner, 2026-11-10),
-so it takes little of the CI queue. The orchestrator reviews it. Every reviewed PR lands through
+so it takes little of the CI queue. The orchestrator reviews it.
+While building the train, the orchestrator prunes the stale not-passing lines on BC 27, 28 and 29 and commits them on the
+train branch. Every reviewed PR lands through
 a merge train, never on its own (owner, 2026-11-13): the train's pull request runs CI once for all of them. An outside
 PR with one small thing left joins the train as it is, and the orchestrator fixes that thing in the train. The orchestrator fixes or hands back
 what that run reports.
