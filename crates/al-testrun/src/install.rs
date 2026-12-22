@@ -2427,6 +2427,8 @@ impl Stopped {
         let unknown =
             crate::stopped_state::roll_back_stopped_install(lowered, session, self.root, self.before, self.by_runner)
                 .or_else(|| self.leaves.clone());
+        // The reason and the set-back have read the fault site; AL code cannot (`Session::forget_refusal`).
+        session.forget_refusal();
         let why = format!(
             "install code {} did not run to its end and what it wrote was rolled back: {}",
             label(lowered, self.root.0, self.root.1),
@@ -2607,6 +2609,7 @@ fn guarded(
         return Err(stopped(reason, true));
     }
     session.clear_fault_site();
+    session.note_raised_mark();
     match call(session) {
         Ok(()) => Ok(true),
         // The reason names the routine and statement the refusal left from (al-runner issue 8142).
@@ -2614,7 +2617,10 @@ fn guarded(
             let at = crate::explain::site_suffix(&lowered.program, session.refusal_site().unwrap_or_default());
             Err(stopped(format!("{}{at}", r.into_reason()), true))
         }
-        Err(Signal::Error(e)) => Err(stopped(format!("failed (behaviour not pinned): {}", e.message), false)),
+        Err(Signal::Error(e)) => {
+            session.forget_uncaught_raise();
+            Err(stopped(format!("failed (behaviour not pinned): {}", e.message), false))
+        }
         Err(_) => Ok(false),
     }
 }
