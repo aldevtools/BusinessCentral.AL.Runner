@@ -55,6 +55,7 @@ pub struct Baseline {
     /// The sequences a test method of an earlier codeunit under RequiredTestIsolation = Disabled inserted and committed
     /// (al-testrun `numbers_taken.rs` `disabled_unpinned`): every NumberSequence call on one in a session started from this
     /// baseline passes through assumption `disabled-test-sequence-next-codeunit` (`Session::check_unmeasured_sequence`).
+    /// Compared by the loose name (`storage_checkpoint::loose`): a capture hands the names on in that form.
     /// Not part of the bytes (no such baseline goes through them); a frozen copy keeps it.
     pub sequences_from_tests: std::collections::BTreeSet<(String, String)>,
     /// Names what the baseline holds: baselines with the same origin hold the same data. Each baseline made gets a

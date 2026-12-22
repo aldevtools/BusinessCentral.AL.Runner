@@ -145,11 +145,6 @@ pub(crate) struct ReachFacts {
     pub state_reads: u16,
     /// The session state a reached routine changes.
     pub state_writes: u16,
-    /// The number sequences a reached routine can change, by name ([`sequence_name`]): the first argument of a
-    /// NumberSequence call that writes (`state::NUMBER_SEQUENCE` of `state_writes`) when it is a text constant.
-    pub seq_writes: BTreeSet<String>,
-    /// A NumberSequence call that writes names its sequence by anything other than a text constant: it can change any.
-    pub seq_writes_unnamed: bool,
     /// Why part of the reach is not known (a refused routine, a run by an id known only at run time): it may change
     /// anything.
     pub unknown: Option<String>,
@@ -172,8 +167,6 @@ impl ReachFacts {
         self.globals_written.extend(other.globals_written.iter().copied());
         self.state_reads |= other.state_reads;
         self.state_writes |= other.state_writes;
-        self.seq_writes.extend(other.seq_writes.iter().cloned());
-        self.seq_writes_unnamed |= other.seq_writes_unnamed;
         if self.unknown.is_none() {
             self.unknown.clone_from(&other.unknown);
         }
@@ -194,13 +187,6 @@ impl ReachFacts {
 }
 
 /// The routines of `obj` that are triggers whose name contains `word` (every trigger when `None`).
-/// A number sequence's name as [`ReachFacts::seq_writes`] holds it: without trailing spaces and in lower case, the
-/// loosest match the session has for a sequence (al-vm `storage_checkpoint.rs` `loose`), so two names that can be one
-/// sequence are equal here.
-pub(crate) fn sequence_name(name: &str) -> String {
-    name.trim_end_matches(' ').to_lowercase()
-}
-
 fn trigger_routines<'a>(obj: &'a al_ir::Object, word: Option<&'a str>) -> impl Iterator<Item = usize> + 'a {
     (obj.routines.iter().enumerate())
         .filter(move |(_, rt)| rt.is_trigger && word.is_none_or(|w| rt.name.contains(w)))
@@ -1078,8 +1064,6 @@ impl<'a> Walk<'a> {
             self.out.globals_written.extend(s.globals_written.iter().copied());
             self.out.state_reads |= s.state_reads;
             self.out.state_writes |= s.state_writes;
-            self.out.seq_writes.extend(s.seq_writes.iter().cloned());
-            self.out.seq_writes_unnamed |= s.seq_writes_unnamed;
             self.out.reads_any |= s.reads_any;
         }
         for step in &s.steps {
@@ -1115,8 +1099,6 @@ pub(crate) struct Summary {
     globals_written: Vec<(usize, usize)>,
     state_reads: u16,
     state_writes: u16,
-    seq_writes: Vec<String>,
-    seq_writes_unnamed: bool,
     reads_any: bool,
     steps: Vec<Step>,
     /// The routines [`Step::Push`] pushes, by range.
@@ -1192,8 +1174,6 @@ impl Rec<'_> {
         summary.globals_written = out.globals_written.into_iter().collect();
         summary.state_reads = out.state_reads;
         summary.state_writes = out.state_writes;
-        summary.seq_writes = out.seq_writes.into_iter().collect();
-        summary.seq_writes_unnamed = out.seq_writes_unnamed;
         summary.reads_any = out.reads_any;
         summary.steps.shrink_to_fit();
         summary.pushes.shrink_to_fit();
@@ -1735,14 +1715,6 @@ impl Rec<'_> {
             Class::State { reads, writes } => {
                 self.out.state_reads |= reads;
                 self.out.state_writes |= writes;
-                if kind == "NumberSequence" && writes & NUMBER_SEQUENCE != 0 {
-                    match args.first() {
-                        Some(Arg::Value(Expr::Const(Const::Text(name)))) => {
-                            self.out.seq_writes.insert(sequence_name(name));
-                        }
-                        _ => self.out.seq_writes_unnamed = true,
-                    }
-                }
             }
             Class::RecordOp(op) => {
                 let (table, temporary) = self.record_table(o, r, receiver);
@@ -2080,8 +2052,6 @@ mod tests {
             && a.globals_written == b.globals_written
             && a.state_reads == b.state_reads
             && a.state_writes == b.state_writes
-            && a.seq_writes == b.seq_writes
-            && a.seq_writes_unnamed == b.seq_writes_unnamed
             && a.unknown.is_some() == b.unknown.is_some()
             && a.report_cannot_run.is_some() == b.report_cannot_run.is_some()
     }

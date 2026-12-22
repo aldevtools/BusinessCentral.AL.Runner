@@ -700,7 +700,9 @@ fn call_test_onrun(
             s.in_test_onrun(|s| s.call(object, on_run, instance, Vec::new()))
         } else {
             // Where a NumberSequence.Insert and its Commit ran decides what the next codeunit finds (`numbers_taken.rs`).
-            s.at_sequence_site(al_vm::SequenceSite::OnRun, |s| s.call(object, on_run, instance, Vec::new()))
+            s.at_sequence_site(al_vm::SequenceSite::OnRun, |s| {
+                s.call(object, on_run, instance, Vec::new())
+            })
         }
     })
 }

@@ -244,7 +244,13 @@ pub(super) fn follow(left: &mut Carried, before: &Carried, known_run: bool, take
     // A link that is not a known run took its numbers from a state BC may not have had. What it leaves of any sequence is
     // not known when a link before it changed one that is not followed by name (main's rule: it refused every later
     // reader of any sequence there, `numbers_taken.rs` named all of them).
-    let sequences = |seq| al_vm::StorageSet::new(al_vm::StorageKinds::only(al_vm::StorageKind::Sequences), seq, Default::default());
+    let sequences = |seq| {
+        al_vm::StorageSet::new(
+            al_vm::StorageKinds::only(al_vm::StorageKind::Sequences),
+            seq,
+            Default::default(),
+        )
+    };
     if !known_run && before.unpinned.kinds.contains(al_vm::StorageKind::Sequences) {
         left.unpinned.merge(&sequences(al_vm::SeqScope::Any));
         left.followed.clear();
@@ -255,7 +261,8 @@ pub(super) fn follow(left: &mut Carried, before: &Carried, known_run: bool, take
         // with none followed, main's rule above stands alone.
         // A link that cannot take one leaves them as they were: corpus:"LT RQ Handlers Function A" is refused as a whole in
         // BC's order and reaches no NumberSequence call, and the sequence tests after it hold (corpus:"LT Y56 D1 Deletes"/D1_Report).
-        left.unpinned.merge(&sequences(al_vm::SeqScope::Keys(before.followed.clone())));
+        left.unpinned
+            .merge(&sequences(al_vm::SeqScope::Keys(before.followed.clone())));
     } else {
         left.followed.extend(before.followed.iter().cloned());
     }
@@ -730,13 +737,21 @@ mod tests {
         follow(&mut known, &before, true, false);
         assert!(reads(&refused, "S3") && reads(&refused, "S1"));
         assert!(reads(&known, "S1") && !reads(&known, "S3"));
-        // After links that left no sequence unpinned (an inserted one is followed), only a link that can take a number
-        // itself makes them unknown (review round 3, HIGH 2); one that cannot leaves them known.
+        // After links that left a sequence followed by name (`Carried::followed`), only a link that can take a number itself
+        // makes it unknown (review round 3, HIGH 2), and no other sequence; one that cannot hands the name on.
+        let mut inserted = Carried::nothing();
+        inserted.followed = [key("S1")].into();
         let (mut takes, mut cannot, mut known) = (Carried::nothing(), Carried::nothing(), Carried::nothing());
-        follow(&mut takes, &Carried::nothing(), false, true);
-        follow(&mut cannot, &Carried::nothing(), false, false);
-        follow(&mut known, &Carried::nothing(), true, true);
-        assert!(reads(&takes, "S1") && !reads(&cannot, "S1") && !reads(&known, "S1"));
+        follow(&mut takes, &inserted, false, true);
+        follow(&mut cannot, &inserted, false, false);
+        follow(&mut known, &inserted, true, true);
+        assert!(reads(&takes, "S1") && !reads(&takes, "S3") && takes.followed.is_empty());
+        assert!(!reads(&cannot, "S1") && cannot.followed == inserted.followed);
+        assert!(!reads(&known, "S1") && known.followed == inserted.followed);
+        // With no sequence followed, a link that can take a number changes nothing (review round 4, HIGH 1): main's answer.
+        let mut none = Carried::nothing();
+        follow(&mut none, &Carried::nothing(), false, true);
+        assert!(!reads(&none, "S1") && none.unpinned.is_empty());
     }
 
     /// `follow` keeps the kinds of the links before: two links that changed one store each carry both.

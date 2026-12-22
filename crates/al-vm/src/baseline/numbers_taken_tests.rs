@@ -156,16 +156,29 @@ fn a_sequence_marked_on_the_baseline_is_assumed_at_each_call_and_stays_marked() 
     use al_builtins::assumptions::{Assumption, take_hit_bits};
     let (mut first, _) = after("InsertAndCommit");
     let mut b = first.capture_baseline();
-    b.sequences_from_tests = b.sequences.keys().filter(|k| k.1.eq_ignore_ascii_case("NEW")).cloned().collect();
+    b.sequences_from_tests = b
+        .sequences
+        .keys()
+        .filter(|k| k.1.eq_ignore_ascii_case("NEW"))
+        .cloned()
+        .collect();
     assert_eq!(b.sequences_from_tests.len(), 1);
     let mut s = Session::new(first.engine.clone());
     s.restore_baseline(&b);
     take_hit_bits();
     run(&mut s, "TakeOnly");
-    assert!(!take_hit_bits().has(Assumption::DisabledTestSequenceNextCodeunit), "another sequence");
+    assert!(
+        !take_hit_bits().has(Assumption::DisabledTestSequenceNextCodeunit),
+        "another sequence"
+    );
     run(&mut s, "TakeNew");
     assert!(take_hit_bits().has(Assumption::DisabledTestSequenceNextCodeunit));
-    assert_eq!(s.capture_baseline().sequences_from_tests, b.sequences_from_tests);
+    let loose = |b: &Baseline| -> Vec<_> {
+        (b.sequences_from_tests.iter())
+            .map(|k| crate::storage_checkpoint::loose(&k.0, &k.1))
+            .collect()
+    };
+    assert_eq!(loose(&s.capture_baseline()), loose(&b));
 }
 
 #[test]

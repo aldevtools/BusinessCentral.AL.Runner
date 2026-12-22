@@ -186,8 +186,6 @@ impl ChainWalk<'_> {
             };
             // Whether the run of a run link made a NumberSequence call (`carry_after.rs` `follow`).
             let mut called_sequences = false;
-            // What the run of a run link wrote without its database events (`not_run_link::note_stopped`).
-            let mut stopped_run = None;
             let mut left = match link {
                 Link::Run(k) => {
                     let start = match before {
@@ -276,7 +274,7 @@ impl ChainWalk<'_> {
                         r.note_carry(carried.iter().rposition(|c| c.0 == si), Some(carried.len()));
                     }
                     slots(k, r);
-                    let left = left.unwrap_or_else(|| {
+                    left.unwrap_or_else(|| {
                         not_run_link(
                             engine,
                             lowered,
@@ -285,9 +283,7 @@ impl ChainWalk<'_> {
                             "it was not run as a whole".into(),
                             stopped.as_ref(),
                         )
-                    });
-                    stopped_run = stopped;
-                    left
+                    })
                 }
                 Link::Discovery(p) => self.discover(si, &p, &mut taint, report),
                 Link::Refused(oi, why) => {
@@ -317,14 +313,7 @@ impl ChainWalk<'_> {
             if let Some((_, _, _, b)) = before {
                 let takes = !known_run
                     && !b.followed.is_empty()
-                    && (called_sequences
-                        || super::not_run_link::can_change_sequences(
-                            engine,
-                            lowered,
-                            link_oi,
-                            &b.followed,
-                            stopped_run.as_ref(),
-                        ));
+                    && (called_sequences || super::not_run_link::can_change_sequences(engine, lowered, link_oi));
                 super::carry_after::follow(&mut left, b, known_run, takes);
             }
             left.hub_disabled = disabled_writer && before.is_none_or(|(_, _, _, b)| b.hub_disabled);
