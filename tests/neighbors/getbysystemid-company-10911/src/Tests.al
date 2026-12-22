@@ -62,6 +62,47 @@ codeunit 53103 "NSC Tests"
         CheckRecord(OtherCo, true, 'other');
     end;
 
+    // The SystemId of no row: a miss in both companies.
+    [Test]
+    procedure Same_MissInBoth()
+    var
+        Row: Record "NSC Row";
+        RR: RecordRef;
+    begin
+        Setup(true, true);
+        Row.ChangeCompany(OtherCo);
+        RR.Open(Database::"NSC Row", false, OtherCo);
+        Equal(Format(Row.GetBySystemId(CreateGuid())) + Format(RR.GetBySystemId(CreateGuid())), 'NoNo');
+    end;
+
+    // The other company has the SystemId under another primary key: which row the write reaches tells the two lookups apart.
+    [Test]
+    procedure OtherKey_Delete()
+    var
+        Row: Record "NSC Row";
+    begin
+        Setup(true, true);
+        MoveOther();
+        Row.ChangeCompany(OtherCo);
+        Row.GetBySystemId(TheId());
+        Row.Delete();
+        Equal(RowsIn(CompanyName()) + '|' + RowsIn(OtherCo), '1=own|1=second');
+    end;
+
+    [Test]
+    procedure OtherKey_RefModify()
+    var
+        RR: RecordRef;
+    begin
+        Setup(true, true);
+        MoveOther();
+        RR.Open(Database::"NSC Row", false, OtherCo);
+        RR.GetBySystemId(TheId());
+        RR.Field(2).Value := 'changed';
+        RR.Modify();
+        Equal(RowsIn(CompanyName()) + '|' + RowsIn(OtherCo), '1=own|1=second2=changed');
+    end;
+
     [Test]
     procedure R4_MissUnused()
     var
@@ -323,6 +364,25 @@ codeunit 53103 "NSC Tests"
         Row.ChangeCompany(Name);
         Row.Get(1);
         exit(Row.Name);
+    end;
+
+    // In the other company the SystemId belongs to row 2, and row 1 is another row.
+    local procedure MoveOther()
+    var
+        Row: Record "NSC Row";
+    begin
+        Row.ChangeCompany(OtherCo);
+        Row.Get(1);
+        Row.Delete();
+        Row.Init();
+        Row.Id := 2;
+        Row.Name := 'other';
+        Row.SystemId := TheId();
+        Row.Insert(false, true);
+        Clear(Row.SystemId);
+        Row.Id := 1;
+        Row.Name := 'second';
+        Row.Insert();
     end;
 
     // Id=Name of every row of the company.

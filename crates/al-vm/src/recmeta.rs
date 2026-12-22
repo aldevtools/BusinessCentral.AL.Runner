@@ -2261,23 +2261,24 @@ impl Session {
             expr,
             group: 0,
         }];
+        let scan = al_data::Scan {
+            key: 0,
+            filters: &filters,
+            ascending: true,
+            after: None,
+        };
         // The rows of the record's company, as Get reads them (corpus PR 2351, GetBySystemIdOtherCompany.al, R1 to R4 and F1 to F5).
         let cx = self.cx_for(rec, t)?;
-        if t.per_company && cx.company != self.cx.company {
+        let session = self.cx.clone();
+        let store = self.store_for(rec)?;
+        let first_in = |cx| (store.next(cx, t, &scan)).map_err(|e| Signal::unsupported(format!("{e}")));
+        let found = first_in(&cx)?;
+        // The test rests on the company of the lookup only where the session company gives another answer.
+        if t.per_company && cx.company != session.company && !same_row(found.as_deref(), first_in(&session)?.as_deref())
+        {
             assume(Assumption::GetBySystemIdRecordCompany);
         }
-        self.store_for(rec)?
-            .next(
-                &cx,
-                t,
-                &al_data::Scan {
-                    key: 0,
-                    filters: &filters,
-                    ascending: true,
-                    after: None,
-                },
-            )
-            .map_err(|e| Signal::unsupported(format!("{e}")))
+        Ok(found)
     }
 
     /// `ModifyAll(Field, Value [, RunTrigger])`: every row passing the filters, as they stand when
@@ -2945,4 +2946,12 @@ fn not_an_option(v: &str, captions: &[String]) -> Result<Value, Signal> {
         ),
         "InvalidOptionString",
     )
+}
+
+/// Whether two lookups gave the same answer: both nothing, or rows alike in every field, the system fields too.
+fn same_row(a: Option<&[Value]>, b: Option<&[Value]>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.identical(b)),
+        (a, b) => a.is_none() && b.is_none(),
+    }
 }
