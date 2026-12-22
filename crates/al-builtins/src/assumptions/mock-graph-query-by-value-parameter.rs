@@ -1,11 +1,11 @@
 MockGraphQueryByValueParameter => {
     id: "mock-graph-query-by-value-parameter",
     assumed: "A DotNet MockGraphQuery parameter written without var is the caller's variable, as a var parameter is. An assignment to it in the callee shows in the caller's variable when the variable already holds a mock, and when the parameter was bound by an event raise to a subscriber, by an interface call, or to an argument that is no plain variable (an array element), at any number of calls by name further down. A callee may pass it on to a var parameter. The assignment reaches the variable; a global passed by value and read by its name while the call runs still shows the old value (al-runner issue 11080). The pinned part runs unmarked: a parameter bound to a variable by calls by name only, assigned while it holds nothing (corpus:\"LT Y58 AAD Graph With Mock\"/AadGraph_Mock_SaaS_ReadsMock).",
-    tests: "No Microsoft test beyond the pinned one. Measured on a local BC 28.5 with a standalone OnPrem app, 30 shapes each for System.Text.StringBuilder, List`1 and MockGraphQuery, the caller's variable empty and held: the caller sees the callee's new instance in every shape.",
-    probe: "PENDING",
+    tests: "No Microsoft test beyond the pinned one. Measured on a local BC 27.5, 28.5 and 29.0 (corpus PR 2449), 30 shapes each for System.Text.StringBuilder, List`1 and MockGraphQuery, the caller's variable empty and held: the caller sees the callee's new instance in every shape.",
+    probe: "corpus PR 2449",
     awaiting: Awaiting {
         issues: &[],
-        cases: &["no-open-probe:ByValueDotNetParameter"],
+        cases: &[r#"corpus-pr2449:"DN Ref Mock Test""#],
         since: "2026-12-22",
     },
 }

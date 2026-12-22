@@ -263,10 +263,19 @@ impl Lowerer<'_> {
         a: &SyntaxNode,
     ) -> L<Option<ir::Arg>> {
         self.note_mock_param_by_var(by_var, a);
-        Ok(self.run_on_client_arg(by_var, ty, a).or_else(|| {
-            let by_ref = !by_var && self.is_mock_graph_query(self.ws.objects[callee.0].file, ty);
-            by_ref.then(|| self.place(a).ok().map(ir::Arg::Ref)).flatten()
-        }))
+        Ok(self
+            .run_on_client_arg(by_var, ty, a)
+            .or_else(|| self.mock_by_ref(self.ws.objects[callee.0].file, by_var, ty, a)))
+    }
+
+    /// A variable handed to a by-value `MockGraphQuery` parameter (`ty`, written in `file`), by reference; `None` for any
+    /// other parameter and for an argument that is no variable, which keeps the by-value copy. The one rule of a call by
+    /// name (`dotnet_param_arg`) and of an interface call.
+    pub(crate) fn mock_by_ref(&mut self, file: usize, by_var: bool, ty: &Ty, a: &SyntaxNode) -> Option<ir::Arg> {
+        if by_var || !self.is_mock_graph_query(file, ty) {
+            return None;
+        }
+        self.place(a).ok().map(ir::Arg::Ref)
     }
 
     /// Whether `ty`, a type written in `file`, is the DotNet class `MockGraphQuery`. A parameter of this class goes

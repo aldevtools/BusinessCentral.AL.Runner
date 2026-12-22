@@ -4,7 +4,7 @@
 //! the caller's variable then holds the mock (corpus
 //! tests/al-language-onprem-dotnet/dotnet/graph-mock/Y58MockGraphQuery.al, AadGraph_Mock_SaaS_ReadsMock).
 //!
-//! Measured on BC, not pinned yet (assumption `mock-graph-query-by-value-parameter`): the parameter is the caller's variable
+//! Measured on BC, not pinned yet (corpus PR 2449, assumption `mock-graph-query-by-value-parameter`): the parameter is the caller's variable
 //! in every other shape too. So every assignment is served, and one outside the pinned shape marks the assumption. The pinned
 //! shape is decided by how the parameter was bound, not by the routine that holds the assignment: a by-reference DotNet
 //! parameter is "bound directly" when a call by name handed it a variable of the caller (a local that is no parameter, or a

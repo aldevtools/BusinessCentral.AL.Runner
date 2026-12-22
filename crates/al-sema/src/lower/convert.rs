@@ -944,12 +944,8 @@ impl<'a> Lowerer<'a> {
             let p = sig.params.get(i).ok_or("too many arguments")?;
             self.note_mock_param_by_var(p.by_var, a);
             // A by-value `MockGraphQuery` parameter of the interface procedure goes by reference, as in a call by name.
-            // An argument that is no variable keeps the by-value copy, as there.
-            if !p.by_var
-                && self.is_mock_graph_query(self.ws.objects[iface].file, &p.ty)
-                && let Ok(place) = self.place(a)
-            {
-                out.push(ir::Arg::Ref(place));
+            if let Some(arg) = self.mock_by_ref(self.ws.objects[iface].file, p.by_var, &p.ty, a) {
+                out.push(arg);
                 continue;
             }
             if p.by_var {
