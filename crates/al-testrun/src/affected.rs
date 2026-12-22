@@ -181,8 +181,8 @@ enum Reads {
     ObjectList,
     /// The same with the captions (AllObjWithCaption).
     ObjectCaptions,
-    /// Anything about the objects: any change can change what it reads.
-    Objects,
+    /// Rows made from the objects of these kinds (`al_builtins::platform::row_kinds`); `None`: of any kind.
+    Objects(Option<&'static [&'static str]>),
 }
 
 /// The stored platform tables whose rows the runtime derives from the workspace's objects (`al-vm`
@@ -190,11 +190,14 @@ enum Reads {
 /// constants of a fresh tenant.
 const DERIVED_STORED: [u32; 1] = [2_000_000_178];
 
-/// Table ids from this one up are the platform's.
+/// Table ids from this one up are the platform's. A table below it holds only rows that AL code wrote.
 const PLATFORM_TABLES: u32 = 2_000_000_000;
 
+/// What a read of table `table` shows of the workspace's objects (ADR-050 decision 4, supervisor, 2026-12-22). A
+/// stored table shows none: its rows are written by code, and a change of that code selects by the other rules.
+/// Only a virtual table and a derived stored one show objects, and of those only the kinds its rows are made from.
 fn reads(table: u32) -> Reads {
-    use al_builtins::platform::{Provider, Virtual, provider};
+    use al_builtins::platform::{Provider, Virtual, provider, row_kinds};
     if table < PLATFORM_TABLES {
         return Reads::Rows;
     }
@@ -203,7 +206,7 @@ fn reads(table: u32) -> Reads {
         Some(Provider::Virtual(Virtual::AllObjWithCaption)) => Reads::ObjectCaptions,
         Some(Provider::Stored) if !DERIVED_STORED.contains(&table) => Reads::Rows,
         // The other virtual tables, the derived stored ones, and a table the registry does not know.
-        _ => Reads::Objects,
+        _ => Reads::Objects(row_kinds(table)),
     }
 }
 
@@ -359,7 +362,10 @@ impl Stored {
             };
             match reads(table) {
                 Reads::Rows => false,
-                Reads::Objects => !changed.is_empty(),
+                Reads::Objects(None) => !changed.is_empty(),
+                Reads::Objects(Some(kinds)) => changed
+                    .iter()
+                    .any(|(b, n)| kinds.contains(&n.or(*b).expect("one side").kind.label())),
                 Reads::ObjectList => changed
                     .iter()
                     .any(|(b, n)| b.map(|f| &f.all_obj) != n.map(|f| &f.all_obj)),
@@ -455,8 +461,8 @@ impl Stored {
                 "name": o.name,
                 "hash": o.hash,
                 "allObj": o.all_obj,
-                        "allObjCaption": o.all_obj_caption,
-                        "uses": o.uses,
+                "allObjCaption": o.all_obj_caption,
+                "uses": o.uses,
                 "subscribes": o.subscribes,
                 "globalTriggers": o.global_triggers,
                 "install": o.install,

@@ -412,10 +412,52 @@ fn a_reader_of_all_obj_runs_only_when_an_objects_row_changes() {
 }
 
 #[test]
-fn a_reader_of_another_virtual_table_runs_on_any_change() {
-    // Field, Key; a stored table the runtime derives from the objects (All Profile); a table the registry has not.
-    for table in [2_000_000_041, 2_000_000_063, 2_000_000_178, 2_000_999_999] {
+fn a_reader_of_a_virtual_table_without_a_kind_list_runs_on_any_change() {
+    // Table Metadata (no entry in `al_builtins::platform::ROW_KINDS`); a table the registry has not.
+    for table in [2_000_000_136, 2_000_999_999] {
         assert!(reader_runs(table, |o| set_hash(o, 50000, "c0'")), "{table}");
+    }
+}
+
+#[test]
+fn a_reader_of_a_virtual_table_runs_when_an_object_of_a_kind_its_rows_are_made_from_changes() {
+    const FIELD: u32 = 2_000_000_041;
+    const KEY: u32 = 2_000_000_063;
+    const ALL_PROFILE: u32 = 2_000_000_178;
+    // The changed object: codeunit 50000 of `base`, which the reader does not enter, or an object of `kind` that
+    // nothing uses.
+    let runs = |table: u32, kind: ObjKind| {
+        let (mut stored, mut now) = reader_of(table);
+        if kind == ObjKind::Codeunit {
+            set_hash(&mut now, 50000, "c0'");
+        } else {
+            stored.objects.push(obj(kind, 50900, "x"));
+            now.push(obj(kind, 50900, "x'"));
+        }
+        let s = select(&stored, &now);
+        s.full.is_some() || ran(&s).contains(&60002)
+    };
+    for (table, kind, want) in [
+        (FIELD, ObjKind::Codeunit, false),
+        (FIELD, ObjKind::Page, false),
+        (FIELD, ObjKind::Table, true),
+        (FIELD, ObjKind::TableExtension, true),
+        // OptionString of an enum field names the enum's members.
+        (FIELD, ObjKind::Enum, true),
+        (FIELD, ObjKind::EnumExtension, true),
+        (KEY, ObjKind::Codeunit, false),
+        (KEY, ObjKind::Enum, false),
+        (KEY, ObjKind::Table, true),
+        (KEY, ObjKind::TableExtension, true),
+        // All Profile: the page a RoleCenter names.
+        (ALL_PROFILE, ObjKind::Codeunit, false),
+        (ALL_PROFILE, ObjKind::Page, true),
+        // Feature Key, Integer, Date: no object.
+        (2_000_000_211, ObjKind::Table, false),
+        (2_000_000_026, ObjKind::Table, false),
+        (2_000_000_007, ObjKind::Codeunit, false),
+    ] {
+        assert_eq!(runs(table, kind), want, "table {table}, a changed {}", kind.label());
     }
 }
 

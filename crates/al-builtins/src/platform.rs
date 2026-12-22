@@ -400,6 +400,27 @@ pub fn provider(id: u32) -> Option<Provider> {
         .map(|(_, _, p)| *p)
 }
 
+/// The kinds of objects, as `ObjKind::label` names them, that the rows of a platform table are made from: a change of
+/// an object of another kind leaves every row of the table as it was (`--affected`, ADR-050 decision 4). A table
+/// without an entry can show an object of any kind. Each list is what the table's provider in `al-vm` reads:
+/// Field the fields of tables and table extensions and, for OptionString, the members of enums and their extensions
+/// (`platform/fields.rs`); Key the keys of tables and table extensions; All Profile the profiles, their extensions
+/// (kind `object`) and the page a RoleCenter names (`platform/profiles.rs`, `profile_seeds`); Feature Key, Integer and
+/// Date no object at all (`platform/host_tables.rs`, `integer.rs`, `date.rs`).
+pub const ROW_KINDS: &[(u32, &[&str])] = &[
+    (2_000_000_041, &["table", "tableextension", "enum", "enumextension"]),
+    (2_000_000_063, &["table", "tableextension"]),
+    (2_000_000_178, &["profile", "object", "page"]),
+    (2_000_000_211, &[]),
+    (2_000_000_026, &[]),
+    (2_000_000_007, &[]),
+];
+
+/// The object kinds the rows of platform table `id` are made from ([`ROW_KINDS`]); `None`: any kind.
+pub fn row_kinds(id: u32) -> Option<&'static [&'static str]> {
+    ROW_KINDS.iter().find(|(t, _)| *t == id).map(|(_, kinds)| *kinds)
+}
+
 /// The computed-table provider of platform table `id`, if it is one.
 pub fn virtual_table(id: u32) -> Option<Virtual> {
     match provider(id)? {
