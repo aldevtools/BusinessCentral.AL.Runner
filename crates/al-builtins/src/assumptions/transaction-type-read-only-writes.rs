@@ -5,7 +5,7 @@ TransactionTypeReadOnlyWrites => {
     probe: "record/TxTypeSetAfterCall.al TxS16 to TxS34 of corpus pull request 1520, green on a local Business Central container and in the corpus pull request's CI on every supported major. For a Snapshot report: corpus PR 2466 (open), tests/al-language/events/isolated-events/IsolatedSubscriberMoreCommits.al, codeunit \"TxB Ic Tests\", Q5 and Q6, alike on every supported major.",
     awaiting: Awaiting {
         issues: &[8707],
-        cases: &[r#"corpus-pr1520:"TxS Set After Call""#, r#"corpus-pr2466:"TxB Ic Tests"/IsolatedSubscriber_SnapshotReport_Modify"#, r#"corpus-pr2466:"TxB Ic Tests"/IsolatedSubscriber_SnapshotReport_Delete"#],
+        cases: &[r#"corpus-pr1520:"TxS Set After Call""#, r#"corpus-pr2466:"TxB Ic Tests"/IsolatedSubscriber_SnapshotReport_Modify_WriteRefused"#, r#"corpus-pr2466:"TxB Ic Tests"/IsolatedSubscriber_SnapshotReport_Delete_WriteRefused"#],
         since: "2026-11-22",
     },
 }
