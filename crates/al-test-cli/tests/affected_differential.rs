@@ -13,7 +13,9 @@
 //! finds a miss.
 
 use al_sema::workspace::AppSource;
+use al_test_cli::deps::{self, Dependencies};
 use al_test_cli::runtime::{self, CorpusRuntime, Narrow, NarrowInput, RunOptions, SuiteRun};
+use al_test_cli::target;
 use al_testrun::Outcome;
 use al_testrun::affected::{Current, Header, Selection, Stored, TestCodeunits, facts, ran_codeunits};
 use std::collections::{BTreeMap, BTreeSet};
@@ -34,13 +36,17 @@ fn root() -> PathBuf {
         .unwrap()
 }
 
-/// The apps of one differential: the workspace apps (all of kind `Workspace`), their manifests, and the caller's
+/// The apps of one differential: the workspace apps, then their dependencies, all their manifests, and the caller's
 /// index of the app whose test codeunits run and whose routines are edited.
 struct Apps {
     apps: Vec<AppSource>,
+    /// The first `workspace` of `apps` are of kind `Workspace`, the others of kind `Dependency`.
+    workspace: usize,
     manifests: Vec<runtime::Manifest>,
     symbols: BTreeSet<String>,
+    target: Option<al_version::Target>,
     tested: usize,
+    dotnet: al_vm::dotnet::DotNetConfig,
 }
 
 /// One run of `apps`; with `narrow`, the callback decides which test codeunits run.
@@ -52,14 +58,15 @@ fn run(a: &Apps, apps: Vec<AppSource>, narrow: Option<Narrow>) -> CorpusRuntime 
         stop_on_compile_errors: false,
         ..Default::default()
     };
-    let kinds = vec![al_sema::AppKind::Workspace; apps.len()];
+    let mut kinds = vec![al_sema::AppKind::Workspace; a.workspace];
+    kinds.resize(apps.len(), al_sema::AppKind::Dependency);
     CorpusRuntime::run_suites_with(
         apps,
         kinds,
         &a.manifests,
         &a.symbols,
-        None,
-        Default::default(),
+        a.target.as_ref(),
+        a.dotnet.clone(),
         &[SuiteRun {
             name: String::new(),
             app: Some(a.tested),
@@ -319,7 +326,7 @@ fn differential(a: &Apps, edits: &[Edit], rule: Arc<Rule>) -> Found {
         unstable: unstable.len(),
         ..Default::default()
     };
-    let workspace = a.apps.len();
+    let workspace = a.workspace;
     for e in edits {
         let mut apps = a.apps.clone();
         apps[a.tested].files[e.file].1 = e.text.clone();
@@ -389,11 +396,43 @@ fn differential(a: &Apps, edits: &[Edit], rule: Arc<Rule>) -> Found {
     found
 }
 
-/// The newest BC major of the oracle: the corpus runs as that major's symbols define.
-fn newest_major() -> u16 {
+/// The DotNet host of the corpus run: the sidecar, on the .NET major of the BC major. Company initialization of the
+/// Microsoft apps calls .NET.
+fn corpus_dotnet(major: u16) -> al_vm::dotnet::DotNetConfig {
+    let host = al_test_cli::dotnet::SidecarHost::new(al_test_cli::dotnet::SidecarConfig {
+        source_root: Some(root()),
+        bc_major: Some(u32::from(major)),
+        ..Default::default()
+    });
+    al_test_cli::dotnet::sidecar_config(al_host::inproc::wrap(Arc::new(host)))
+}
+
+/// What the corpus run of the newest BC major of the oracle compiles and runs with (`main.rs`, `run_version`): its
+/// target, its symbols and the Microsoft apps of the corpus app, from the artifact cache. Without the target the
+/// Windows Language table is not the pinned one, and without the Microsoft apps objects are outside the workspace: the
+/// corpus' company-open subscribers then refuse, so no test runs and no edit can change an outcome.
+fn corpus_environment(main: &Path, published: &[PathBuf]) -> (al_version::Target, BTreeSet<String>, Dependencies) {
     let text = std::fs::read_to_string(root().join("oracle/oracle.toml")).unwrap();
     let cfg = al_test_cli::config::OracleFile::parse(&text).unwrap();
-    cfg.select(None).unwrap().major
+    let version = cfg.select(None).unwrap();
+    let leg = version.bc();
+    let app_versions = version
+        .app_versions_for_leg(target::read_app_versions(main).unwrap())
+        .unwrap();
+    let chosen = al_version::choose_target(Some(&leg), &app_versions, &leg).unwrap();
+    let provision = deps::Provision {
+        cache_dir: None,
+        download: false,
+        query: target::build_query(Some(&leg.to_string()), &chosen, &app_versions),
+        local_artifacts: None,
+        country: String::new(),
+    };
+    let deps = deps::load_corpus(main, published, &[], Some(&provision), &[]).unwrap();
+    deps::require_platform(&deps).unwrap();
+    // ADR-046 decision 2: the companies of the oracle's database, which install code of the corpus lists.
+    al_test_cli::host::set_companies(cfg.companies_of(version).unwrap());
+    let symbols = al_version::corpus_symbols(&chosen.target.bc, &cfg.released());
+    (chosen.target, symbols, deps)
 }
 
 fn the_rule() -> Arc<Rule> {
@@ -447,9 +486,12 @@ fn small() -> Apps {
             dependencies: vec![],
             files: vec![("main.al".into(), SMALL.into())],
         }],
+        workspace: 1,
         manifests: vec![runtime::Manifest::default()],
         symbols: BTreeSet::new(),
+        target: None,
         tested: 0,
+        dotnet: Default::default(),
     }
 }
 
@@ -488,13 +530,20 @@ fn corpus_differential() {
     let mut dirs = al_test_cli::deps::corpus_publish_dirs(&tests.join("al-language")).unwrap();
     dirs.push(tests.join("al-language"));
     let tested = dirs.len() - 1;
+    let (target, symbols, deps) = corpus_environment(&dirs[tested], &dirs[..tested]);
+    let mut apps: Vec<AppSource> = dirs.iter().map(|d| runtime::load_app(d).unwrap()).collect();
+    let mut manifests: Vec<runtime::Manifest> = dirs.iter().map(|d| runtime::load_manifest(d).unwrap()).collect();
+    // A corpus app with only floors sees what they imply (al-runner issue 10028).
+    runtime::Manifest::set_implied_dependencies(&mut manifests, deps.add_implied_to_folders(&mut apps, &dirs).unwrap());
+    apps.extend(deps.apps);
+    manifests.extend(deps.manifests);
     let a = Apps {
-        apps: dirs.iter().map(|d| runtime::load_app(d).unwrap()).collect(),
-        manifests: dirs.iter().map(|d| runtime::load_manifest(d).unwrap()).collect(),
-        symbols: al_version::corpus_symbols(
-            &al_version::BcVersion::new(newest_major(), 0),
-            &al_version::ReleasedMinors::NotRecorded,
-        ),
+        dotnet: corpus_dotnet(target.bc.major),
+        apps,
+        workspace: dirs.len(),
+        manifests,
+        symbols,
+        target: Some(target),
         tested,
     };
     let n = std::env::var("AL_AFFECTED_DIFF_EDITS")
@@ -523,6 +572,10 @@ fn corpus_differential() {
         found.misses.join("\n")
     );
     assert!(found.narrowed > 0, "no edit was narrowed: the check checked nothing");
+    assert!(
+        found.skipped > 0,
+        "no codeunit was skipped: the check checked nothing"
+    );
     assert!(
         found.changed > 0,
         "no edit changed an outcome: the check checked nothing"
