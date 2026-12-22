@@ -60,7 +60,13 @@ impl Session {
     /// BC's error for a denied read `method` that finds a row, by the code of object `by`; `indirect` when its Permissions
     /// property grants the read. See [`Session::read_denial_of`].
     pub(crate) fn read_denial(&self, method: RecordOp, access: Access, indirect: bool, by: usize) -> Signal {
-        self.read_denial_of(method, true, access, indirect, by)
+        let measured = matches!(method, RecordOp::Get | RecordOp::FindFirst);
+        self.read_denial_of(method, measured, access, indirect, by)
+    }
+
+    /// [`Session::read_denial`] for a `Find('=')` that finds a row.
+    pub(crate) fn read_denial_find_equal(&self, access: Access, indirect: bool, by: usize) -> Signal {
+        self.read_denial_of(RecordOp::Find, true, access, indirect, by)
     }
 
     /// BC's error for a denied FindFirst whose filter matches no row of a table that holds rows (corpus:"LT AE Dependency Reads"
@@ -69,12 +75,11 @@ impl Session {
         self.read_denial_of(RecordOp::FindFirst, false, access, indirect, by)
     }
 
-    /// BC's error for denied read `method`, which finds a row when `found`. Without the grant of the Permissions property the
-    /// text names `Read` (corpus:"LT Y24 Perm Reads" Y24_P14_ReadShapesWithRows; corpus:"LT AE Dependency Reads" for GetBySystemId,
-    /// Find('='), Next and a FindFirst that finds no row). With it, `IndirectRead` for a Get and a FindFirst that find a
-    /// row (tests/al-language/permissions/testpermissions/Y19InherentAttrIndirect.al:59-76, :153-185) in the shapes of [`Session::indirect_read_measured`];
-    /// every other read with the grant is refused.
-    fn read_denial_of(&self, method: RecordOp, found: bool, access: Access, indirect: bool, by: usize) -> Signal {
+    /// BC's error for denied read `method`. Without the grant of the Permissions property the text names `Read`
+    /// (corpus:"LT Y24 Perm Reads" Y24_P14_ReadShapesWithRows; corpus:"LT AE Dependency Reads" for GetBySystemId,
+    /// Find('='), Next and a FindFirst that finds no row). With it, `IndirectRead` when `measured` (the read is one whose
+    /// text a cell measures, [`Session::flag_indirect_read`]); every other read with the grant is refused.
+    fn read_denial_of(&self, method: RecordOp, measured: bool, access: Access, indirect: bool, by: usize) -> Signal {
         if !indirect {
             return self.denial_error(access, "Read", "Read", by);
         }
@@ -85,14 +90,12 @@ impl Session {
             .heads()
             .iter()
             .position(|o| o.kind == al_ir::ObjKind::Table && o.id == Some(access.id));
-        let measured = found
-            && matches!(method, RecordOp::Get | RecordOp::FindFirst)
-            && table.is_some_and(|t| self.indirect_read_measured(access, t, by));
-        if measured {
+        if measured && let Some(t) = table {
+            self.flag_indirect_read(method, access, t);
             return self.denial_error(access, "IndirectRead", "Read", by);
         }
         Signal::unsupported(format!(
-            "a denied read ({}) by code whose Permissions property grants it: Y19InherentAttrIndirect.al measures `IndirectRead` for Get and FindFirst in one shape only",
+            "a denied read ({}) by code whose Permissions property grants it: `IndirectRead` is measured for Get, Find('=') and FindFirst of an existing row only",
             access.describe()
         ))
     }
@@ -323,7 +326,7 @@ impl Session {
 
     /// Whether the InherentPermissions property of table object `table`, or an attribute of a routine on the stack, gives levels on
     /// the table for which `is` holds, or is not read. The levels are those of Read, Insert, Modify, Delete and Execute.
-    fn inherent_right(&self, access: Access, table: usize, is: fn(&[u8; 5]) -> bool) -> bool {
+    pub(super) fn inherent_right(&self, access: Access, table: usize, is: fn(&[u8; 5]) -> bool) -> bool {
         let engine = &self.engine;
         let model = SetModel::of(engine);
         crate::platform::table_inherent(engine, table).is_some_and(|p| p.map_or(true, |l| is(&l)))

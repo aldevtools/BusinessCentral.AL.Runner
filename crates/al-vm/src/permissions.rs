@@ -915,14 +915,14 @@ impl Session {
                 None => {}
             }
         }
-        // The indirect letters of attributes on the stack: (levels, frame index), read once the object grant is known.
-        let mut letters: Vec<(Levels, usize)> = Vec::new();
-        for (i, (&object, frame)) in self.frames.iter().zip(&self.call_stack).enumerate() {
+        // The attributes on the stack with a lower-case letter for this access, read once the object grant is known.
+        let mut lower: Vec<Levels> = Vec::new();
+        for (&object, frame) in self.frames.iter().zip(&self.call_stack) {
             for g in model.inherent_of(&engine, object, frame.routine).iter() {
                 match g {
                     Ok(Some((k, id, l))) if *k == access.kind && *id == access.id => {
                         if l[p] == 2 {
-                            letters.push((*l, i));
+                            lower.push(*l);
                         } else {
                             u = merge(u, l[p]);
                         }
@@ -961,13 +961,11 @@ impl Session {
                 }
             }
         };
-        // An indirect letter in the shape corpus:"LT IA Inherent Lower Case" pins gives the indirect level (`permission_probed/inherent_letter.rs`).
-        let u_before = u;
-        for (l, i) in letters {
-            if self.inherent_letter_measured(access, l, i, caller, target, u_before, grant) {
-                u = merge(u, 2);
-            } else {
-                unpinned = Some("an indirect [InherentPermissions] attribute".into());
+        // A lower-case letter raises a blank level to indirect (`permission_probed/inherent_letter.rs`).
+        if u == 0 && assumed != 2 && !lower.is_empty() {
+            match self.lower_case_level(access, &lower, target, grant) {
+                Ok(level) => u = level,
+                Err(why) => unpinned = Some(why.into()),
             }
         }
         let decision = match decide(u, grant) {
@@ -1830,7 +1828,7 @@ impl Session {
         };
         if method == R::Find && exact {
             return if self.row_exists(rec)? {
-                Err(self.read_denial(method, access, indirect, by))
+                Err(self.read_denial_find_equal(access, indirect, by))
             } else if self.key_is_blank(rec, &t)? {
                 // A blank key finds no row and raises nothing (corpus:"LT AE Dependency Reads" `Customer_find_eq`).
                 Ok(())

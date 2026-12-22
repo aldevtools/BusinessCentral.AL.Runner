@@ -1,6 +1,7 @@
 //! The permission cells corpus:"LT IA Inherent Lower Case"/IA_LowerCaseAttribute and
 //! corpus:"LT PC Probes" pin: each measured shape passes with no assumption marked, and each neighbor below differs
-//! in one fact the probe did not measure and keeps main's refusal.
+//! in one fact the probe did not measure and keeps main's refusal. A lower-case letter outside the pinned cells runs
+//! flagged (corpus PR 2452).
 
 use super::permission_writes::{BASE, run_main_on_target};
 use al_testrun::Outcome;
@@ -548,7 +549,7 @@ codeunit 52430 "PQ Tests"
         C.InsertTwoLetters();
     end;
 
-    // A read denied to code whose Permissions grants it, no attribute on the stack: main named `Read`; not measured.
+    // A read denied to code whose Permissions grants it, no attribute on the stack.
     [Test]
     procedure IndirectReadWithoutAttribute()
     var
@@ -747,6 +748,8 @@ fn result(major: u16, test: &str) -> &'static TestResult {
         .unwrap_or_else(|| panic!("{test} did not run"))
 }
 
+const LETTERS: &str = "inherent-permissions-lower-case-letters";
+
 fn assert_clean(major: u16, test: &str) {
     let r = result(major, test);
     assert_eq!(r.outcome, Outcome::Pass, "{test} on {major}");
@@ -778,16 +781,29 @@ fn measured_indirect_letters_pass_and_neighbors_refuse() {
     ] {
         assert_clean(28, test);
     }
-    assert_refused(28, "TwoLetters", "an indirect [InherentPermissions] attribute");
-    for test in [
-        "LetterISetGrantsRead",
-        "LetterINoPermsSetGrantsRead",
-        "LetterITableWithTrigger",
-    ] {
-        assert_refused(28, test, "an indirect [InherentPermissions] attribute");
+    // Shapes corpus PR 2452 (open) measures: served, and flagged.
+    for test in ["TwoLetters", "LetterISetGrantsRead", "LetterITableWithTrigger"] {
+        let r = result(28, test);
+        assert_eq!(
+            (&r.outcome, r.assumptions.as_slice()),
+            (&Outcome::Pass, &[LETTERS][..]),
+            "{test}"
+        );
     }
+    // No Permissions property: the set's Read does not allow the Insert, which fails with BC's denial.
+    let r = result(28, "LetterINoPermsSetGrantsRead");
+    assert!(
+        matches!(&r.outcome, Outcome::Fail(why) if why.contains("TableData 52400 PQ T Insert")),
+        "{:?}",
+        r.outcome
+    );
+    // A Get denied to code whose Permissions grants it names `IndirectRead`, with or without an attribute (PR 2452).
+    let r = result(28, "IndirectReadWithoutAttribute");
+    assert_eq!(
+        (&r.outcome, r.assumptions.as_slice()),
+        (&Outcome::Pass, &[LETTERS][..])
+    );
     for test in [
-        "IndirectReadWithoutAttribute",
         "IndirectNext",
         "IndirectNoMatchFindFirst",
         "IndirectFindEq",
