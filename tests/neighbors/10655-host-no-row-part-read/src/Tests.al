@@ -596,8 +596,54 @@ codeunit 79670 "NB OFR Tests"
         H.Close();
     end;
 
-    // The last three open the cell's part and log without being served (a host no cell measures), which marks the log for
-    // the rest of its life (unlinked_part.rs `note_unserved_open`), so they run after every served test of this codeunit.
+    // The row the part shows and the log since the last check, which it clears.
+    local procedure CheckCall(Current: Text; Want: Text; WantLog: Text)
+    var
+        Dump: Text;
+    begin
+        Dump := Log.Dump();
+        Log.Clear();
+        if (Current <> Want) or (Dump <> WantLog) then
+            Error('current [%1], want [%2]; log [%3], want [%4]', Current, Want, Dump, WantLog);
+    end;
+
+    local procedure SwitchToFirstRow(): Integer
+    begin
+        Log.SetMode(Mode::FirstRow);
+        exit(1);
+    end;
+}
+
+// These three open the cell's part and log without being served (a host no cell measures), which marks the log for the rest
+// of its life (unlinked_part.rs `note_unserved_open`), so they have a codeunit of their own: a served open after them in
+// one codeunit would be refused.
+codeunit 79693 "NB OFR NoRow Marks Tests"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB OFR Log";
+        LogTrig: Codeunit "NB OFR Log Trig";
+        Mode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared;
+
+    local procedure Start(NewMode: Option)
+    begin
+        Log.Clear();
+        Log.SetMode(NewMode);
+    end;
+
+    // Current: the part's row the test reads; Reads: whether the log shows the part's rows read through R3.
+    local procedure Expect(Current: Text; Want: Text; Reads: Boolean)
+    var
+        Dump: Text;
+    begin
+        Dump := Log.Dump();
+        if Current <> Want then
+            Error('current [%1], want [%2]; log [%3]', Current, Want, Dump);
+        if Reads <> (StrPos(Dump, 'R:R3;') > 0) then
+            Error('reads %1; log [%2]', Reads, Dump);
+    end;
+
     [Test]
     procedure ReadOnlyPartControl_NoRow()
     var
@@ -638,22 +684,5 @@ codeunit 79670 "NB OFR Tests"
         H.OpenView();
         Expect(H.Lines.NoCtl.Value(), '', false);
         H.Close();
-    end;
-
-    // The row the part shows and the log since the last check, which it clears.
-    local procedure CheckCall(Current: Text; Want: Text; WantLog: Text)
-    var
-        Dump: Text;
-    begin
-        Dump := Log.Dump();
-        Log.Clear();
-        if (Current <> Want) or (Dump <> WantLog) then
-            Error('current [%1], want [%2]; log [%3], want [%4]', Current, Want, Dump, WantLog);
-    end;
-
-    local procedure SwitchToFirstRow(): Integer
-    begin
-        Log.SetMode(Mode::FirstRow);
-        exit(1);
     end;
 }

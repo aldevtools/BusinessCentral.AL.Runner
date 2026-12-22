@@ -1,8 +1,4 @@
 # key	entry
-NB OFR Refused Tests::Cell_ModeChangedBetween	REFUSED an unlinked part read on a host that shows no row after an earlier open of it that was not served is not measured
-NB OFR Refused Tests::Cell_ModeChangedBetween_NoClear	REFUSED an unlinked part read on a host that shows no row after an earlier open of it that was not served is not measured
-NB OFR Refused Tests::Cell_OneRowThenArrayClear	REFUSED an unlinked part read on a host that shows no row after an earlier open of it that was not served is not measured
-NB OFR Refused Tests::Cell_OneRowThenArrayClearIndexSetsMode	REFUSED an unlinked part read on a host that shows no row after an earlier open of it that was not served is not measured
 NB OFR Refused Tests::Cell_ThenAscendingTrue	REFUSED a test call after an unlinked part read on a host that shows no row is not measured
 NB OFR Refused Tests::Cell_ThenHostFilterThenPartFilter	REFUSED a test call after an unlinked part read on a host that shows no row is not measured
 NB OFR Refused Tests::Cell_ThenSetFilterThenNext	REFUSED a test call after an unlinked part read on a host that shows no row is not measured
@@ -33,13 +29,3 @@ NB OFR Tests::Document_Reads	ASSUMED host-no-row-self-filled-part-reads,no-row-h
 NB OFR Tests::ListPlusOpenEmpty_Reads	ASSUMED host-no-row-self-filled-part-reads,no-row-host-unlinked-part-any-open,no-row-host-unlinked-part-calls (corpus PR 2179, merged as df927f4, not pinned: NoRowHostCalls.al:2143; corpus PR 2151, merged as 6bf578b, not pinned: NoRowHostNeighborsMore.al:1747)
 NB OFR Tests::ListPlus_Reads	ASSUMED host-no-row-self-filled-part-reads,no-row-host-unlinked-part-any-open,no-row-host-unlinked-part-calls (corpus PR 2179, merged as df927f4, not pinned: NoRowHostCalls.al:2143; corpus PR 2187, merged as b8189c8, not pinned: NoRowHostPartLogs.al:1632, this part)
 NB OFR Tests::Cell_ThenHostFilterThenOK_Keeps	ASSUMED host-no-row-self-filled-part-calls,host-no-row-self-filled-part-reads,no-row-host-unlinked-part-any-open,no-row-host-unlinked-part-calls,no-row-host-unlinked-part-close-kinds (corpus PR 2231, merged as 27139c2, not pinned: NoRowHostClosePartKinds.al:2089)
-NB OFR Unserved Tests::LaterMethod_FirstRowNoClear	REFUSED an unlinked part read on a host that shows no row after an earlier open of it that was not served is not measured
-NB OFR Unserved Tests::LaterMethod_FirstRowCleared	REFUSED an unlinked part read on a host that shows no row after an earlier open of it that was not served is not measured
-NB OFR Other Host Tests::OtherHostOpen_ThenServedOpen	REFUSED an unlinked part read on a host that shows no row after an earlier open of it that was not served is not measured
-NB OFR Edit NoClear::OpenEdit_ThenViewNoClear	REFUSED an unlinked part read on a host that shows no row after an earlier open of it that was not served is not measured
-NB OFR Edit Cleared::OpenEdit_ThenViewCleared	REFUSED an unlinked part read on a host that shows no row after an earlier open of it that was not served is not measured
-NB OFR Edit Viewed::OpenEditViewed_ThenViewCleared	REFUSED an unlinked part read on a host that shows no row after an earlier open of it that was not served is not measured
-NB OFR New::OpenNew_ThenViewNoClear	REFUSED an unlinked part read on a host that shows no row after an earlier open of it that was not served is not measured
-NB OFR OnOpen Method::OnOpenHost_ThenCardNoClear	REFUSED an unlinked part read on a host that shows no row after an earlier open of it that was not served is not measured
-NB OFR OnOpen Methods::Card_Second_NoClear	REFUSED an unlinked part read on a host that shows no row after an earlier open of it that was not served is not measured
-NB OFR OnOpen Methods::Card_Second_Cleared	REFUSED an unlinked part read on a host that shows no row after an earlier open of it that was not served is not measured
