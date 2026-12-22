@@ -83,7 +83,8 @@ pub(crate) const BY_VALUE_VIEW: &str = "a record handed by value whose view the 
 /// The `RecordState::unpinned_buffer` reason of the copy of [`EventArg::OneParameterCell`]: GetFilters and Count of it are
 /// the answers record/filters/ByValueRecordView.al:306 pins. Any other read of its view turns the mark into the assumption
 /// `by-value-subscriber-view` ([`serve_event_reads`]); no read refuses.
-pub(crate) const BY_VALUE_EVENT_READS: &str = "a by-value event subscriber record read other than by GetFilters and Count";
+pub(crate) const BY_VALUE_EVENT_READS: &str =
+    "a by-value event subscriber record read other than by GetFilters and Count";
 
 /// Takes [`BY_VALUE_EVENT_READS`] off `rec` before something other than GetFilters and Count reads its view: the copy is
 /// then what every other served subscriber copy is, under assumption `by-value-subscriber-view`.

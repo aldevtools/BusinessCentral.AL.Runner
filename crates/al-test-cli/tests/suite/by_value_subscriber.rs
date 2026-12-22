@@ -6,7 +6,6 @@
 
 use crate::record_copy_reports::{PASS, check, run};
 
-
 const SUBSCRIBER: &str = r##"
 table 50170 "BS Row"
 {
