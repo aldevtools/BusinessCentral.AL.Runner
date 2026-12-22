@@ -70,8 +70,8 @@ codeunit 52310 "NB3 Tests"
         How.Set('descR');
         Row.DeleteAll(true);
         Row.Reset();
-        if Row.Count() <> 1 then
-            Error('rows left %1, BC leaves 1', Row.Count());
+        if Row.Count() <> 2 then
+            Error('rows left %1, BC leaves 2', Row.Count());
     end;
 
     [Test]
@@ -157,8 +157,8 @@ codeunit 52310 "NB3 Tests"
         Row.ModifyAll(Amount, 9, true);
         Row.Reset();
         Row.SetRange(Amount, 0);
-        if Row.Count() <> 1 then
-            Error('rows left %1, BC leaves 1', Row.Count());
+        if Row.Count() <> 2 then
+            Error('rows left %1, BC leaves 2', Row.Count());
     end;
 
     [Test]

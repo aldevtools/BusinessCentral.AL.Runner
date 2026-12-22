@@ -52,12 +52,10 @@ table 52300 "NB3 Row"
                 end;
             'DESCR':
                 begin
-                    Rec.SetRange(Id, 1, 2);
                     Rec.Ascending(false);
                 end;
             'DESCX':
                 begin
-                    xRec.SetRange(Id, 1, 2);
                     xRec.Ascending(false);
                 end;
             'MARKR':
