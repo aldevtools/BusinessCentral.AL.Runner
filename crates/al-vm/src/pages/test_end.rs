@@ -4,7 +4,7 @@
 //! measured for a page with OnQueryClosePage; a global TestPage is not closed (corpus:"LT Y47 QC Left Open"/Y47_T01_LeftOpen_Enabled_NoHandler, corpus:"LT Y47 QC Left Open"/Y47_T02_Read, corpus:"LT Y47 QC Left Open"/Y47_T03_LeftOpen_NotEnabled_ConfirmYes, corpus:"LT Y47 QC Left Open"/Y47_T04_Read, corpus:"LT Y47 QC Left Open"/Y47_T05_LeftOpen_NotEnabled_ConfirmNo, corpus:"LT Y47 QC Left Open"/Y47_T06_Read, corpus:"LT Y47 QC Left Open"/Y47_T07_LeftOpen_Edited_NoHandler, corpus:"LT Y47 QC Left Open"/Y47_T08_Read, corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler, corpus:"LT Y47 QC Left Open"/Y47_T10_Read, corpus:"LT Y47 QC Left Open"/Y47_T11_GlobalVariable_LeftOpen, corpus:"LT Y47 QC Left Open"/Y47_T12_GlobalVariable_NextTest, corpus:"LT Y47 QC Left Open"/TryReadGlobal, corpus:"LT Y47 QC Left Open"/TryCloseGlobal, corpus:"LT Y47 QC Left Open"/Y47_T13_ExplicitClose_NotEnabled_ConfirmYes;
 //! al-runner issue 6587). Two or more close in reverse order of their declaration, whatever order they were opened in
 //! (corpus:"LT Y86 Close Order"). What the page's code reaches through its part afterwards: `held_page_part.rs`
-//! (`mark_closed_at_test_end`; corpus-pr1983:"PGA HA Held Across Tests"/F02 to F12).
+//! (`closes_like_test_close`, `mark_closed_at_test_end`; corpus-pr1983:"PGA HA Held Across Tests"/F02 to F12).
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -40,10 +40,11 @@ impl Session {
         }
         pages.reverse();
         for st in pages {
-            st.borrow_mut().close.at_test_end(true);
+            let like = self.closes_like_test_close(&st);
+            st.borrow_mut().close.at_test_end(like);
             let closed = self.page_close(&st);
             st.borrow_mut().close.at_test_end(false);
-            self.mark_closed_at_test_end(&st);
+            self.mark_closed_at_test_end(&st, like);
             match closed {
                 Ok(_) => {}
                 // An error of OnQueryClosePage (a Confirm with no ConfirmHandler, an AL Error with no MessageHandler) stops the
@@ -52,6 +53,10 @@ impl Session {
                 // :996 Y65_Open13 and their _Read tests `open card;qc card OK;`; al-runner issue 6673). Not on the pinned corpus
                 // yet: assumption test-page-close-query-close-unhandled.
                 Err(Signal::Error(_)) if st.borrow().close.error() => {}
+                // Every other error of the close is swallowed too, and nothing after it runs: OnClosePage, a subscriber of
+                // OnQueryClosePageEvent or OnClosePageEvent, OnInsertRecord, OnModifyRecord, the table's OnInsert and OnModify
+                // (corpus-pr2432:"R2 H3 Errors", Card, Document and List alike; "HR Held Host" S4 `Ev*Err*`).
+                Err(Signal::Error(_)) if like => assume(Assumption::HeldHostClosedAtTestEnd),
                 Err(Signal::Error(_)) => {
                     return Err(Signal::Unsupported(
                         "an error while an open TestPage closes at the end of the test (not pinned)".into(),
@@ -73,10 +78,8 @@ impl Session {
     /// nothing is saved, a valid value set before the failed one neither, and OnQueryClosePage does not run (corpus:"LT SC Tests"/Y7345_Write3_EditInvalid_NoQuery
     /// _Write3_EditInvalid_NoQuery, corpus:"LT SC Tests"/Y7345_Write4_EditInvalid_Query _Write4, corpus:"LT SC Tests"/Y7345_Write5_EditValidThenInvalid_Query _Write5_EditValidThenInvalid_Query, corpus:"LT SC Tests"/Y7345_Write11_OpenNewNewKeyInvalid_NoQuery _Write11, corpus:"LT SC Tests"/Y7345_Write12_OpenNewNewKeyInvalid_Query _Write12).
     ///
-    /// The probe measured a Card that stands on a stored row and may modify it. A Card without a close trigger, or opened with
-    /// OpenNew, in another state (its row is no longer stored or changed its key, ModifyAllowed is false, a save already
-    /// failed, a new row not inserted yet) is not measured, nor is another page type without a close trigger or opened with
-    /// OpenNew: those pages stay as they were.
+    /// Every other page the test left open closes too, in any mode and with any triggers (`closes_like_test_close`,
+    /// assumption `held-host-closed-at-test-end`), unless a failure marks it (`closes_unmarked`): that page stays as it was.
     fn closes_at_test_end(&mut self, st: &St) -> Result<bool, Signal> {
         let top_card = self.is_card(st) && st.borrow().host.is_none();
         if top_card && !st.borrow().errors.is_empty() {
@@ -99,29 +102,26 @@ impl Session {
         {
             return Ok(true);
         }
-        let held = self.closes_as_held_host(st)?;
+        let held = self.closes_like_test_close(st) && self.closes_unmarked(st)?;
         if held {
             assume(Assumption::HeldHostClosedAtTestEnd);
         }
         Ok(held)
     }
 
-    /// Whether the held-host rule closes a page neither of the pinned rules above closes. A held host closes in any mode and
-    /// with any triggers, as the cells measure (`held_host_shape`), when no failure marks it (a SetValue that raised, a refused
-    /// or failed save, a started line outside an untouched new page) and a changed row is a new one, or still stored, and may
-    /// be modified: the cells hold no such page and main left it open.
-    fn closes_as_held_host(&mut self, st: &St) -> Result<bool, Signal> {
+    /// Whether no state the cells do not hold marks the page `st`, which neither pinned rule above closes: no refused entry,
+    /// no refused or failed save, no started line outside an untouched new page, and a changed row is a new one, or still
+    /// stored, and may be modified. Main left a page in such a state open.
+    fn closes_unmarked(&mut self, st: &St) -> Result<bool, Signal> {
         let (unmarked, dirty, is_new) = {
             let s = st.borrow();
             let is_new = s.mode == crate::pages::PageMode::New;
             // A new page nothing was typed on stands on its started line: the cells close it and insert nothing.
             let draft = s.draft && !(is_new && !s.dirty);
-            let failed =
-                !s.errors.is_empty() || s.save_failed || s.refused || s.close.save_failed() || s.set_value_raised;
+            let failed = !s.errors.is_empty() || s.save_failed || s.refused || s.close.save_failed();
             (!failed && !draft, s.dirty, is_new)
         };
         Ok(unmarked
-            && self.held_host_shape(st).is_some()
             && (!dirty
                 || ((is_new || self.row_is_stored(st)?)
                     && !flag_denied(&self.engine(), st.borrow().object as usize, "ModifyAllowed")?)))

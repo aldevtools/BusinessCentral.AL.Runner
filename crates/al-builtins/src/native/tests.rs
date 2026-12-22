@@ -249,6 +249,7 @@ fn every_registered_id_is_in_the_catalog() {
         "System.FormatRecordId#1",
         "System.FromIsolationLevel#1",
         "System.ClearWithEventsTimer#1",
+        "System.ClearPageVariable#1",
         "System.OptionCaptionML#1",
         "Dialog.ErrorNotLiteral#1",
         "Dialog.ErrorConstant#1",

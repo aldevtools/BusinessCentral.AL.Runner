@@ -159,6 +159,11 @@ impl Lowerer<'_> {
     pub(crate) fn with_events_timer_clear_id(&self, id: &str, args: &[SyntaxNode]) -> Option<&'static str> {
         match args {
             [a] if id == "System.Clear#1" && self.with_events_timer(a).is_some() => Some(CLEAR_WITH_EVENTS_TIMER),
+            // `Clear` of a variable declared as a Page: the VM tells it from the TestPage of the page it holds (al-vm
+            // `pages/clear_test_page.rs`).
+            [a] if id == "System.Clear#1" && matches!(self.ty_ref(a), Ty::Object(ObjKind::Page, _)) => {
+                Some("System.ClearPageVariable#1")
+            }
             _ => None,
         }
     }

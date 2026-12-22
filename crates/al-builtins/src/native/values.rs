@@ -103,6 +103,20 @@ pub fn blob_clears_in_place(ctx: &dyn Ctx, b: &crate::stream::BlobRef) -> bool {
     !b.borrow().temp_inserted && !ctx.xrec_holds_blob(b)
 }
 
+/// `Clear(var X)` of a variable declared as a Page (al-sema `lower/call.rs` picks it): as [`clear`], but the VM is told that
+/// the variable is the Page variable and not the TestPage of the page it holds (`Ctx::clear_page_variable`).
+pub(super) fn clear_page_variable(
+    ctx: &mut dyn Ctx,
+    this: Option<&mut Value>,
+    args: &mut [Value],
+) -> Result<Value, Signal> {
+    if let Value::TestPage(page) = &args[0] {
+        args[0] = Value::TestPage(ctx.clear_page_variable(page)?);
+        return Ok(Value::Null);
+    }
+    clear(ctx, this, args)
+}
+
 /// `Clear(var X)`: the default of the value's own kind. Records go to the VM.
 pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
     let v = &mut args[0];

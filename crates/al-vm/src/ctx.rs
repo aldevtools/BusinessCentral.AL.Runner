@@ -220,7 +220,13 @@ impl al_builtins::native::Ctx for Session {
         &mut self,
         page: &al_builtins::page_handle::PageHandle,
     ) -> Result<al_builtins::page_handle::PageHandle, Signal> {
-        self.cleared_test_page(page)
+        self.cleared_test_page(page, false)
+    }
+    fn clear_page_variable(
+        &mut self,
+        page: &al_builtins::page_handle::PageHandle,
+    ) -> Result<al_builtins::page_handle::PageHandle, Signal> {
+        self.cleared_test_page(page, true)
     }
     fn now_unix_millis(&self) -> Option<i64> {
         Some(self.now_millis())
