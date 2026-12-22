@@ -102,7 +102,8 @@ impl Session {
     /// ([`Session::never_loaded`]) leaves the row's Blob as it is (BlobInsertUnloaded.al C11 a copy under the key of
     /// another row; codeunit 73782 M1 the key it was read under, M2 a stale buffer whose row another variable changed,
     /// M3 Insert then Modify of the same variable, R1 a row another variable cleared; codeunit 73783 M4 Modify(true),
-    /// M5 RecordRef.Modify, M6 a by-value copy modified in the callee). The row as it was read holds the same bytes
+    /// M5 RecordRef.Modify, M6 a by-value copy modified in the callee; BlobInsertUnloadedTempForms.al of corpus pull request
+    /// 2436 H_DatabaseModify_FindSet and H_DatabaseModify_Get, a copy of a temporary row). The row as it was read holds the same bytes
     /// (corpus:"LT BC3 Record Moves"/ByValue_Get#'bv get row' `bv get row`). A temporary record, and one that called ChangeCompany (M7), are
     /// not served and store as before. A database row's Blob that the Modify leaves as it was keeps the row's
     /// `never_loaded_insert` ([`Session::keep_row_mark`]). Then the Blobs are marked as not an Insert's.

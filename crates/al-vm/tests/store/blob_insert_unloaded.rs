@@ -548,6 +548,16 @@ codeunit 50131 C
         exit(Show(C) + ' ' + Stored('XB'));
     end;
 
+    procedure TempFindSetModifyDatabase(): Text
+    var S: Record "Bi Row" temporary; C: Record "Bi Row";
+    begin
+        Seed('XB', 'db');
+        TempRead(S, 'FindSet');
+        C := S;
+        C.Modify();
+        exit(Show(C) + ' ' + Stored('XB'));
+    end;
+
     procedure TempFindSetModify(): Text
     var T: Record "Bi Row" temporary;
     begin
@@ -839,6 +849,12 @@ fn a_copy_of_a_temporary_findset_row_after_calcfields_inserts_its_blob() {
 fn a_temporary_findset_row_copied_into_a_database_record_stores_no_blob() {
     // H_DatabaseTarget: the database row answers HasValue No at once.
     assert_eq!(text(run_in(SRC, "C", "TempFindSetIntoDatabase")), "Yes[] No No[]");
+}
+
+#[test]
+fn a_database_row_modified_from_a_temporary_findset_row_keeps_its_blob() {
+    // H_DatabaseModify_FindSet: main wrote the temporary row's content over it.
+    assert_eq!(text(run_in(SRC, "C", "TempFindSetModifyDatabase")), "Yes[] Yes Yes[db]");
 }
 
 #[test]

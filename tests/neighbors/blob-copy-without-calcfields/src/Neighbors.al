@@ -1703,3 +1703,30 @@ codeunit 50191 "NB BI Case 62"
         L.Expect(L.Show(T) + ' ' + L.StoredTemp(T, 'P1'), 'Yes [] Yes Yes [hello]');
     end;
 }
+
+codeunit 50192 "NB BI Case 63"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        L: Codeunit "NB BI Lib";
+
+    // H_DatabaseModify_FindSet: the database row keeps its own content.
+    [Test]
+    procedure TempFindSet_IntoDatabase_Modify()
+    var
+        T: Record "NB BI Row" temporary;
+        C: Record "NB BI Row";
+    begin
+        L.Seed('P1', 'db');
+        T."No." := 'P1';
+        L.W(T, 'hello');
+        T.Insert();
+        Clear(T);
+        T.FindSet();
+        C := T;
+        C.Modify();
+        L.Expect(L.Show(C) + ' ' + L.Stored('P1'), 'Yes [] hv:db');
+    end;
+}

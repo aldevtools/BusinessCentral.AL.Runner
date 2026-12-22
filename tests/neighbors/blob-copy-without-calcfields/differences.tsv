@@ -8,3 +8,4 @@ NB BI Case 58::TempFindMinus_Insert	ASSUMED blob-never-loaded-not-stored (corpus
 NB BI Case 59::TempNext_Insert	ASSUMED blob-never-loaded-not-stored (corpus PR 2436, BlobInsertUnloadedTempForms.al T12_NextWithoutFind)
 NB BI Case 60::TempRecordRefFindSet_Insert	ASSUMED blob-never-loaded-not-stored (corpus PR 2436, BlobInsertUnloadedTempForms.al T12_RecordRefFindSet)
 NB BI Case 61::TempFindSet_IntoDatabase_Insert	ASSUMED blob-never-loaded-not-stored (corpus PR 2436, BlobInsertUnloadedTempForms.al H_DatabaseTarget)
+NB BI Case 63::TempFindSet_IntoDatabase_Modify	ASSUMED blob-never-loaded-not-stored (corpus PR 2436, BlobInsertUnloadedTempForms.al H_DatabaseModify_FindSet)
