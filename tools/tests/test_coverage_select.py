@@ -58,10 +58,11 @@ class Selection(unittest.TestCase):
         path = os.path.join(self.dir.name, "map.sqlite")
         db = cm.open_db(path)
         index = {"s_common": ("crates/a/src/x.rs", "common"), "s_rare": ("crates/a/src/x.rs", "rare"), "s_other": ("crates/a/src/y.rs", "other")}
-        res = [(f"t{i}", 1.0, {"s_common"}, 0) for i in range(8)]
-        res += [("specific", 1.0, {"s_common", "s_rare"}, 0), ("slow", 500.0, {"s_common", "s_rare"}, 0), ("citations::c", 1.0, {"s_common"}, 0)]
+        res = [(f"t{i}", 1.0, {"s_common"}, 0, 0) for i in range(8)]
+        res += [("specific", 1.0, {"s_common", "s_rare"}, 0, 0), ("slow", 500.0, {"s_common", "s_rare"}, 0, 0),
+                ("citations::c", 1.0, {"s_common"}, 0, 0)]
         cm.store(db, "al-test-cli", "suite", res, index, {"commit": "abc", "jobs_rust": 1})
-        cm.store(db, "al-vm", "lib", [("y", 1.0, {"s_other"}, 0), ("w", 1.0, {"s_common"}, 0)], index, {})
+        cm.store(db, "al-vm", "lib", [("y", 1.0, {"s_other"}, 0, 0), ("w", 1.0, {"s_common"}, 0, 0)], index, {})
         db.close()
         self.map = cs.Map(path)
 
@@ -168,6 +169,11 @@ class Repo(unittest.TestCase):
         "crates/al-test-cli/tests/fixtures/kind/f.al": "a\n",
         "tools/outer.sh": "python3 tools/inner.py\n",
         "tools/inner.py": "pass\n",
+        "crates/al-test-cli/tests/suite/space_test.rs": 'const F: &str = include_str!("../fixtures/my case.al");\nconst D: &str = "docs/my case.md";\n',
+        "crates/al-test-cli/tests/fixtures/my case.al": "a\n",
+        "docs/my case.md": "a\n",
+        "crates/al-test-cli/tests/suite/join_test.rs": 'fn t() { root().join("docs").join("joined.md"); root().join("fixtures").join("walked"); }\n',
+        "crates/al-test-cli/tests/fixtures/walked/one.al": "a\n",
     }
 
     def setUp(self):
@@ -238,22 +244,77 @@ class NonRustFiles(Repo):
 
     def test_prose_selects_only_the_modules_that_read_every_file(self):
         ch = self.changed({"docs/adr/001-x.md": "x\n"})
-        self.assertEqual((self.modules(ch), ch["unknown"]), (set(cs.EVERY_FILE), []))
+        self.assertEqual((self.modules(ch), ch["unknown"]), (set(), []))
 
     def test_a_file_no_rule_covers_needs_the_whole_suite(self):
         self.assertEqual(self.changed({"release/pack.cfg": "x\n"})["unknown"], ["release/pack.cfg"])
 
 
+    def test_a_fixture_name_with_a_space_selects_its_reader(self):
+        ch = self.changed({"crates/al-test-cli/tests/fixtures/my case.al": "b\n"})
+        self.assertEqual((self.modules(ch), ch["unknown"]), ({"space_test"}, []))
+
+    def test_a_named_reader_counts_beside_the_broad_docs_row(self):
+        self.assertIn("space_test", self.modules(self.changed({"docs/my case.md": "b\n"})))
+        self.assertIn("join_test", self.modules(self.changed({"docs/joined.md": "b\n"})))
+
+    def test_a_source_that_only_holds_the_name_of_a_file_is_not_its_reader(self):
+        self.commit({"crates/a/src/loader.rs": 'const MANIFEST: &str = "app.json";\n'})
+        ch = self.changed({"tests/neighbors/t/app.json": "{}\n"})
+        self.assertEqual((ch["files"], ch["unknown"]), (set(), []))
+
+    def test_a_new_file_in_a_fixture_folder_that_is_read_by_name_selects_the_reader(self):
+        ch = self.changed({"crates/al-test-cli/tests/fixtures/walked/two.al": "b\n"})
+        self.assertEqual((self.modules(ch), ch["unknown"]), ({"join_test"}, []))
+
+    def test_a_renamed_fixture_that_nothing_names_needs_the_whole_suite(self):
+        git(self.repo, "mv", "crates/al-test-cli/tests/fixtures/kind/f.al", "crates/al-test-cli/tests/fixtures/kind/g.al")
+        ch = self.changed({})
+        self.assertEqual(ch["unknown"], ["crates/al-test-cli/tests/fixtures/kind/g.al"])
+        self.assertIn("fixture_test", self.modules(ch))  # the old name is still read
+
+    def test_a_rust_fixture_is_a_file_that_is_read(self):
+        ch = self.changed({"crates/al-test-cli/tests/fixtures/scan/x.rs": "static A: u8 = 0;\n"})
+        self.assertEqual(ch["unknown"], ["crates/al-test-cli/tests/fixtures/scan/x.rs"])
+
+
+class SuiteFiles(Repo):
+    GUARD = ("al-test-cli", "suite", "every_file_of_the_suite_is_a_module")
+
+    def test_a_new_or_changed_suite_file_selects_the_module_guard(self):
+        for name, text in (("orphan", "#[test]\nfn t() {}\n"), ("fixture_test", "// changed\n")):
+            ch = self.changed({f"crates/al-test-cli/tests/suite/{name}.rs": text})
+            self.assertIn(self.GUARD, ch["tests"], name)
+
+    def test_a_deleted_suite_file_wants_no_tests_of_its_own(self):
+        git(self.repo, "rm", "-q", "crates/al-test-cli/tests/suite/tool_test.rs")
+        self.assertNotIn("tool_test", self.modules(self.changed({})))
+
+    def test_a_wanted_module_that_lists_no_test_exits_3_and_runs_nothing(self):
+        exe = os.path.join(self.repo, "fake")
+        ran = os.path.join(self.repo, "ran")
+        write(exe, '#!/bin/sh\nif [ "$1" = --list ]; then echo "citations::c: test"; else touch "%s"; fi\n' % ran)
+        os.chmod(exe, 0o755)
+        os.makedirs(os.path.join(self.repo, "crates/al-test-cli"), exist_ok=True)
+        line = ('{"reason":"compiler-artifact","package_id":"path+file:///r/crates/al-test-cli#0.1.0","executable":"%s",'
+                '"target":{"kind":["test"],"name":"suite"},"profile":{"test":true}}' % exe)
+        with mock.patch.object(cs, "build_command", lambda want: ["printf", "%s\\n", line]):
+            want = {("al-test-cli", "suite"): (set(), {"citations::", "orphan::"})}
+            self.assertEqual(cs.run_selection(self.repo, want), 3)
+            self.assertFalse(os.path.exists(ran))
+            self.assertEqual(cs.run_selection(self.repo, {("al-test-cli", "suite"): (set(), {"citations::"})}), 0)
+
+
 class NoSelection(Repo):
     """Every failed command and every incomplete map ends in exit 3."""
 
-    def map(self, targets=cs.OWN, syms=("s",)):
+    def map(self, targets=cs.OWN, syms=("s",), **stored):
         path = os.path.join(self.repo, "..", os.path.basename(self.repo) + ".sqlite")
         self.addCleanup(lambda: os.path.exists(path) and os.remove(path))
         db = cm.open_db(path)
         index = {"s": ("crates/a/src/x.rs", "text")}
         for pkg, target in targets:
-            cm.store(db, pkg, target, [("t", 1.0, set(syms), 0)], index, {})
+            cm.store(db, pkg, target, [("t", 1.0, set(syms), 0, 0)], index, {}, **stored)
         db.close()
         return path
 
@@ -284,6 +345,44 @@ class NoSelection(Repo):
         db.close()
         self.assertEqual(self.usable("--base", "HEAD", "--map", path)[0], 3)
 
+    def test_a_target_with_a_hole_exits_3_and_says_which(self):
+        unread = [("t", 1.0, {"s"}, 0, 0), ("u", 1.0, {"s"}, 0, 1)]
+        not_ok = [("t", 1.0, {"s"}, 0, 0), ("u", 1.0, {"s"}, -1, 0)]
+        unmapped = [("t", 1.0, {"s"}, 0, 0), ("u", 1.0, set(), 0, 0)]
+        trial = [("t", 1.0, {"s"}, 0, 0)]
+        for rows, listed in ((unread, 2), (not_ok, 2), (unmapped, 2), (trial, 2)):
+            path = self.map()
+            db = cm.open_db(path)
+            cm.store(db, *cs.OWN[1], rows, {"s": ("crates/a/src/x.rs", "text")}, {}, listed=listed)
+            db.close()
+            rc, out = self.usable("--base", "HEAD", "--map", path)
+            self.assertEqual(rc, 3, rows)
+            self.assertIn("al-test-cli suite", out[0])
+            os.remove(path)
+
+    def test_a_map_of_the_old_format_exits_3(self):
+        path = self.map()
+        db = cm.open_db(path)
+        db.execute("delete from meta where k like 'target:%'")
+        db.commit()
+        db.close()
+        self.assertEqual(self.usable("--base", "HEAD", "--map", path)[0], 3)
+
+    def test_a_change_in_code_the_map_holds_no_function_of_exits_3(self):
+        good = self.map()
+        self.assertEqual(self.usable("--base", "HEAD", "--map", good)[0], 0)
+        for files in ({"crates/a/src/types.rs": "pub const N: u8 = 1;\n"}, {"crates/a/src/new.rs": "fn n() {}\n"},
+                      {"crates/a/data/table.txt": "2\n"}):  # its reader is a const that no function of the map stands for
+            self.commit(files)
+            rc, out = self.usable("--base", "HEAD~1", "--map", good)
+            self.assertEqual((rc, len(out)), (3, 1), (files, out))
+
+    def test_a_change_in_mapped_code_and_a_new_suite_file_are_usable(self):
+        good = self.map()
+        self.commit({"crates/a/src/x.rs": self.BASE["crates/a/src/x.rs"] + "fn added() {}\n",
+                     "crates/al-test-cli/tests/suite/orphan.rs": "const N: u8 = 1;\n"})
+        self.assertEqual(self.usable("--base", "HEAD~1", "--map", good), (0, []))
+
     def test_a_program_that_cannot_list_its_tests_exits_3(self):
         exe = os.path.join(self.repo, "broken")
         write(exe, "#!/bin/sh\nexit 9\n")
@@ -298,11 +397,28 @@ class NoSelection(Repo):
 
 
 class MapBuild(unittest.TestCase):
+    def test_a_trial_never_writes_the_regular_map(self):
+        self.assertEqual(cm.out_path(cs.MAP, 0), cs.MAP)
+        for path in (cs.MAP, "/x/map.sqlite.new"):
+            self.assertNotIn(cm.out_path(path, 5), (path, cs.MAP))
+
+    def test_a_profile_that_cannot_be_read_is_counted(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(cm, "SHM", d):
+            cmd = ["sh", "-c", 'echo broken >"$(dirname "$LLVM_PROFILE_FILE")/1.profraw"']
+            self.assertEqual(cm.run_unit(cmd, "u", d, 60)[3], 1)
+
+    def test_ignored_tests_are_not_counted_as_listed(self):
+        with tempfile.TemporaryDirectory() as d:
+            exe = os.path.join(d, "fake")
+            write(exe, '#!/bin/sh\ncase "$*" in *--ignored*) echo "b: test";; *) printf "a: test\\nb: test\\n";; esac\n')
+            os.chmod(exe, 0o755)
+            self.assertEqual(cm.test_names(exe), ["a"])
+
     def test_a_result_without_symbols_is_not_stored(self):
         with tempfile.TemporaryDirectory() as d:
             db = cm.open_db(os.path.join(d, "m.sqlite"))
             with self.assertRaises(RuntimeError):
-                cm.store(db, "al-test-cli", "suite", [("t", 1.0, set(), 0)], {}, {})
+                cm.store(db, "al-test-cli", "suite", [("t", 1.0, set(), 0, 0)], {}, {})
             db.close()
 
     def test_a_failed_llvm_command_fails_the_build(self):

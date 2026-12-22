@@ -15,6 +15,9 @@ source at that line, so the selector finds it again by parsing the source of ano
 enclosing function. Raw profiles go to /dev/shm, one folder per test, and are deleted as soon as they are read.
 The map is ~/.cache/al-runtime/coverage-map/map.sqlite; a new run replaces only the targets it measured. It works on a
 copy and renames it at the end: a failed command or an empty result leaves the old map.
+For each target it records how many tests were listed (ignored ones left out), measured and mapped, which had a profile
+that could not be read and which failed. The selector refuses a map with such a hole. A trial (--limit) writes to the
+map path with `.trial` added, never to the path itself.
 Python 3 only; needs llvm-profdata and llvm-cov of the rustc LLVM version on PATH.
 """
 import argparse
@@ -85,8 +88,8 @@ def symbol_index(binary, profraw, root, cache):
 
 
 def run_unit(cmd, tag, cwd, timeout):
-    """Runs one test process; (seconds, executed symbols, exit code). Its raw profiles are read and deleted. A profile
-    that llvm-profdata cannot read is skipped (a killed child leaves a cut one); store() fails when that is all of them."""
+    """Runs one test process; (seconds, executed symbols, exit code, unread profiles). Its raw profiles are read and
+    deleted. A profile that llvm-profdata cannot read is counted (a killed child leaves a cut one)."""
     d = os.path.join(SHM, tag)
     os.makedirs(d, exist_ok=True)
     env = dict(os.environ, LLVM_PROFILE_FILE=os.path.join(d, "%p-%m.profraw"), GIT_CONFIG_PARAMETERS="'commit.gpgsign=false'")
@@ -95,13 +98,15 @@ def run_unit(cmd, tag, cwd, timeout):
         rc = subprocess.run(["nice", "-n", "10", *cmd], cwd=cwd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=timeout).returncode
     except subprocess.TimeoutExpired:
         rc = -1
-    secs, syms = time.time() - t, set()
+    secs, syms, unread = time.time() - t, set(), 0
     for f in os.listdir(d):
         p = sh(["llvm-profdata", "show", "--all-functions", "--covered", os.path.join(d, f)])
         if p.returncode == 0:
             syms.update(COVERED.findall(p.stdout))
+        else:
+            unread += 1
     shutil.rmtree(d, ignore_errors=True)
-    return secs, syms, rc
+    return secs, syms, rc, unread
 
 
 def first_profile(cmd, cwd):
@@ -121,9 +126,10 @@ def open_db(path):
     return db
 
 
-def store(db, pkg, target, results, index, meta):
-    """Replaces the rows of (pkg, target): `results` is [(test name, secs, symbols, rc)]."""
-    known = sum(1 for _n, _s, syms, _rc in results if any(s in index for s in syms))
+def store(db, pkg, target, results, index, meta, listed=None):
+    """Replaces the rows of (pkg, target): `results` is [(test name, secs, symbols, rc, unread profiles)], `listed` the
+    number of tests of the program when `results` can hold fewer."""
+    known = sum(1 for _n, _s, syms, _rc, _u in results if any(s in index for s in syms))
     if known * 2 < len(results) or not known:
         raise RuntimeError(f"{pkg}:{target}: only {known} of {len(results)} tests show an executed function")
     old = [r[0] for r in db.execute("select id from test where pkg=? and target=?", (pkg, target))]
@@ -133,29 +139,45 @@ def store(db, pkg, target, results, index, meta):
         ids.frombytes(zlib.decompress(blob))
         per_fn[(file, name)] = set(ids) - set(old)
     db.execute("delete from test where pkg=? and target=?", (pkg, target))
-    for name, secs, syms, rc in results:
+    for name, secs, syms, rc, _unread in results:
         tid = db.execute("insert into test(pkg,target,name,secs,rc) values(?,?,?,?,?)", (pkg, target, name, secs, rc)).lastrowid
         for key in {index[s] for s in syms if s in index}:
             per_fn.setdefault(key, set()).add(tid)
     db.execute("delete from func")
     db.executemany("insert into func(file,name,tests) values(?,?,?)",
                    ((f, n, zlib.compress(array.array("I", sorted(t)).tobytes())) for (f, n), t in per_fn.items() if t))
-    for k, v in meta.items():
+    record = {"listed": len(results) if listed is None else listed, "measured": len(results), "mapped": known,
+              "unread": sorted(n for n, *_x, unread in results if unread), "failed": sorted(r[0] for r in results if r[3])}
+    for k, v in dict(meta, **{f"target:{pkg}:{target}": json.dumps(record)}).items():
         db.execute("insert or replace into meta values(?,?)", (k, str(v)))
     db.commit()
 
 
 def measure(units, jobs, cwd, timeout, label):
-    """[(name, secs, symbols, rc)] of units = [(name, command)], `jobs` processes at once."""
+    """[(name, secs, symbols, rc, unread)] of units = [(name, command)], `jobs` processes at once."""
     out, t0 = [], time.time()
     with cf.ThreadPoolExecutor(jobs) as ex:
         futs = {ex.submit(run_unit, cmd, f"{os.getpid()}-{i}", cwd, timeout): name for i, (name, cmd) in enumerate(units)}
         for n, fut in enumerate(cf.as_completed(futs), 1):
-            secs, syms, rc = fut.result()
-            out.append((futs[fut], secs, syms, rc))
+            out.append((futs[fut], *fut.result()))
             if n % 200 == 0 or n == len(units):
                 print(f"  {label}: {n}/{len(units)} units, {time.time() - t0:.0f} s", flush=True)
     return out
+
+
+def test_names(exe):
+    """The tests a full run of the program executes: every listed one but the ignored."""
+    def listed(*more):
+        out = must([exe, "--list", "--format", "terse", *more]).stdout
+        return [ln[:-6] for ln in out.splitlines() if ln.endswith(": test")]
+
+    ignored = set(listed("--ignored"))
+    return [n for n in listed() if n not in ignored]
+
+
+def out_path(path, limit):
+    """Where the map goes: a trial never writes the path a selection reads."""
+    return path + ".trial" if limit else path
 
 
 def main():
@@ -167,6 +189,7 @@ def main():
     ap.add_argument("--map", default=cs.MAP)
     ap.add_argument("--limit", type=int, default=0, help="measure only the first N tests of a binary (a trial)")
     a = ap.parse_args()
+    a.map = out_path(a.map, a.limit)
     root = os.path.realpath(must(["git", "rev-parse", "--show-toplevel"]).stdout.strip())
     meta = {"commit": must(["git", "rev-parse", "HEAD"]).stdout.strip(), "built": time.strftime("%Y-%m-%d %H:%M")}
     exes = cs.executables(ln for jf in a.json for ln in open(jf, errors="replace"))
@@ -197,13 +220,13 @@ def measure_all(a, db, exes, root, meta):
     for pkg, target, exe, is_test in exes:
         if not is_test or (a.only and f"{pkg}:{target}" not in a.only):
             continue
-        names = [ln[:-6] for ln in must([exe, "--list", "--format", "terse"]).stdout.splitlines() if ln.endswith(": test")]
-        names = names[:a.limit] if a.limit else names
+        listed = test_names(exe)
+        names = listed[:a.limit] if a.limit else listed
         cwd = os.path.join(root, "crates", pkg)
         t0 = time.time()
         res = measure([(n, [exe, "--exact", n, "--test-threads", "1"]) for n in names], a.jobs, cwd, a.timeout, f"{pkg}:{target}")
         wall = time.time() - t0
-        store(db, pkg, target, res, index, dict(meta, jobs_rust=a.jobs))
+        store(db, pkg, target, res, index, dict(meta, jobs_rust=a.jobs), listed=len(listed))
         print(f"{pkg}:{target}: {len(res)} tests, {sum(1 for r in res if r[3])} not ok, {wall:.0f} s", flush=True)
 
 
