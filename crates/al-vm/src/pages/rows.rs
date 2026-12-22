@@ -349,7 +349,8 @@ impl Session {
         {
             let mut s = st.borrow_mut();
             s.dirty = false;
-            s.row_read_since_open_fields |= !s.fields_run_at_open.is_empty();
+            // A row read again computes the sources again (`part_find_again_at_open.rs`).
+            s.fields_run_at_open.clear();
         }
         self.apply_data_caption_globals(st);
         self.calc_row_flowfields(st)?;

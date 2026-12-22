@@ -18,6 +18,14 @@ PF Tests::Field_ReadAfterTestModifyAll	ASSUMED host-open-read-part-finds-again
 PF Tests::Field_ReadAfterTestDelete	ASSUMED host-open-read-part-finds-again
 PF Tests::Field_ReadAfterTestDeleteAll	ASSUMED host-open-read-part-finds-again
 PF Tests::FieldWithVisible_ComputedAtRead	ASSUMED host-open-read-part-finds-again
-PF Tests::Field_ReadAfterHostNext_Refused	REFUSED reading a TestPage field whose source ran at the open
-PF Tests::Field_ReadAfterEditAction_Refused	REFUSED reading a TestPage field whose source ran at the open
-PF Tests::Field_ReadAfterHostSetValue_Refused	REFUSED reading a TestPage field whose source ran at the open
+PF Tests::Field_ReadAfterHostNext	ASSUMED host-open-read-part-finds-again
+PF Tests::Field_ReadAfterEditAction	ASSUMED host-open-read-part-finds-again
+PF Tests::Field_ReadAfterHostSetValue	ASSUMED host-open-read-part-finds-again
+PF Tests::PartWithAfterGetCurrRecord_ReadsOnce	ASSUMED host-open-read-part-finds-again
+PF Tests::PartRowsPastTheWindow_ReadsOnce	ASSUMED host-open-read-part-finds-again
+PF Tests::SecondFindNoRow_OpenPasses	ASSUMED host-open-read-part-finds-again
+PF Tests::ListPartInFactBoxes_ReadsOnce	ASSUMED host-open-read-part-finds-again
+PF Tests::TwoPartsAsked_ReadsOnce	ASSUMED host-open-read-part-finds-again
+PF Tests::EarlierOpenEdit_ReadsOnce	ASSUMED host-open-read-part-finds-again
+PF Tests::NoListPart_FieldComputedAtRead	ASSUMED host-open-read-part-finds-again
+PF Tests::Field_ReadAfterAction	ASSUMED host-open-read-part-finds-again

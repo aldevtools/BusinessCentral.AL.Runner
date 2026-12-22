@@ -310,7 +310,7 @@ codeunit 70663 "PF Tests"
     end;
 
     [Test]
-    procedure Field_ReadAfterHostNext_Refused()
+    procedure Field_ReadAfterHostNext()
     var
         C: TestPage "PF Card Field";
         H: Record "PF Stored Host";
@@ -321,11 +321,11 @@ codeunit 70663 "PF Tests"
         C.Close();
         C.OpenView();
         C.Next();
-        Check(C.CalcVal.Value(), 'V:H1');
+        Check(C.CalcVal.Value(), 'V:H2');
     end;
 
     [Test]
-    procedure Field_ReadAfterEditAction_Refused()
+    procedure Field_ReadAfterEditAction()
     var
         C: TestPage "PF Card Field";
     begin
@@ -338,7 +338,7 @@ codeunit 70663 "PF Tests"
     end;
 
     [Test]
-    procedure Field_ReadAfterHostSetValue_Refused()
+    procedure Field_ReadAfterHostSetValue()
     var
         C: TestPage "PF Card Field";
     begin
@@ -348,5 +348,114 @@ codeunit 70663 "PF Tests"
         C.OpenView();
         C.Title.SetValue('Changed');
         Check(C.CalcVal.Value(), 'V:H1');
+    end;
+
+    [Test]
+    procedure PartWithAfterGetCurrRecord_ReadsOnce()
+    var
+        C: TestPage "PF Card Curr";
+    begin
+        Seed(0);
+        C.OpenView();
+        C.Close();
+        Log.Clear();
+        C.OpenView();
+        if StrPos(Log.Dump(), 'F:=>=') <> 0 then
+            Error('log %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure PartRowsPastTheWindow_ReadsOnce()
+    var
+        C: TestPage "PF Card Many";
+    begin
+        Seed(0);
+        C.OpenView();
+        C.Close();
+        Log.Clear();
+        C.OpenView();
+        if StrPos(Log.Dump(), 'F:=>=') <> 0 then
+            Error('log %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure SecondFindNoRow_OpenPasses()
+    var
+        C: TestPage "PF Card Find Once";
+    begin
+        Seed(0);
+        C.OpenView();
+        C.Close();
+        Log.Clear();
+        C.OpenView();
+        Check(Log.Dump(), 'U;F:=><=Yes;R:10;N:1=1;R:20;N:1=1;R:30;N:1=1;R:40;N:1=1;R:50;N:1=0;R:10;N:-1=0;F:=>=No;');
+    end;
+
+    [Test]
+    procedure ListPartInFactBoxes_ReadsOnce()
+    var
+        C: TestPage "PF Card FactBox List";
+    begin
+        Seed(0);
+        C.OpenView();
+        C.Close();
+        Log.Clear();
+        C.OpenView();
+        if StrPos(Log.Dump(), 'F:=>=') <> 0 then
+            Error('log %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure TwoPartsAsked_ReadsOnce()
+    var
+        C: TestPage "PF Card Two Parts";
+    begin
+        Seed(0);
+        C.OpenView();
+        C.Close();
+        Log.Clear();
+        C.OpenView();
+        if StrPos(Log.Dump(), 'F:=>=') <> 0 then
+            Error('log %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure EarlierOpenEdit_ReadsOnce()
+    var
+        C: TestPage "PF Card Stored";
+    begin
+        Seed(0);
+        C.OpenEdit();
+        C.Close();
+        Log.Clear();
+        C.OpenView();
+        if StrPos(Log.Dump(), 'F:=>=') <> 0 then
+            Error('log %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure NoListPart_FieldComputedAtRead()
+    var
+        C: TestPage "PF Card FactBox Only";
+    begin
+        Seed(0);
+        C.OpenView();
+        C.Close();
+        Log.Clear();
+        C.OpenView();
+        Check(Log.Dump(), '');
+    end;
+
+    [Test]
+    procedure Field_ReadAfterAction()
+    var
+        C: TestPage "PF Card Global";
+    begin
+        Seed(0);
+        C.OpenView();
+        C.Close();
+        C.OpenView();
+        C.Bump.Invoke();
+        Check(C.Shown.Value(), 'C1');
     end;
 }

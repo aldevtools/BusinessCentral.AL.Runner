@@ -356,6 +356,461 @@ page 71211 "PF Card Save Ask"
     end;
 }
 
+page 71213 "PF Curr Part"
+{
+    PageType = ListPart;
+    SourceTable = "PF Part Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Label; Rec.Label) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "PF Log";
+
+    trigger OnOpenPage()
+    var
+        I: Integer;
+        Count: Integer;
+    begin
+        if Log.Mode() = 2 then
+            exit;
+        if Log.Mode() = 1 then
+            Count := 25
+        else
+            Count := 5;
+        for I := 1 to Count do begin
+            Rec.Init();
+            Rec."Doc Code" := 'H1';
+            Rec."Line No." := I * 10;
+            Rec.Label := 'L' + Format(I);
+            Rec.Insert();
+        end;
+        if Log.Mode() = 1 then begin
+            Rec."Line No." := 20;
+            Rec.Find('=');
+        end else
+            Rec.FindFirst();
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Ok: Boolean;
+    begin
+        Ok := Rec.Find(Which);
+        Log.Add('F:' + Which + '=' + Format(Ok));
+        exit(Ok);
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    var
+        Moved: Integer;
+    begin
+        Moved := Rec.Next(Steps);
+        Log.Add('N:' + Format(Steps) + '=' + Format(Moved));
+        exit(Moved);
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('R:' + Format(Rec."Line No."));
+    end;
+
+    procedure AskOnce()
+    begin
+        Log.Add('U');
+        CurrPage.Update(false);
+    end;
+
+    procedure AskTwice()
+    begin
+        Log.Add('U1');
+        CurrPage.Update(false);
+        Log.Add('U2');
+        CurrPage.Update(false);
+    end;
+
+    procedure AskSave()
+    begin
+        Log.Add('US');
+        CurrPage.Update(true);
+    end;
+}
+
+page 71214 "PF Many Part"
+{
+    PageType = ListPart;
+    SourceTable = "PF Part Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Label; Rec.Label) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "PF Log";
+
+    trigger OnOpenPage()
+    var
+        I: Integer;
+        Count: Integer;
+    begin
+        if Log.Mode() = 2 then
+            exit;
+        if Log.Mode() = 1 then
+            Count := 25
+        else
+            Count := 25;
+        for I := 1 to Count do begin
+            Rec.Init();
+            Rec."Doc Code" := 'H1';
+            Rec."Line No." := I * 10;
+            Rec.Label := 'L' + Format(I);
+            Rec.Insert();
+        end;
+        if Log.Mode() = 1 then begin
+            Rec."Line No." := 20;
+            Rec.Find('=');
+        end else
+            Rec.FindFirst();
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Ok: Boolean;
+    begin
+        Ok := Rec.Find(Which);
+        Log.Add('F:' + Which + '=' + Format(Ok));
+        exit(Ok);
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    var
+        Moved: Integer;
+    begin
+        Moved := Rec.Next(Steps);
+        Log.Add('N:' + Format(Steps) + '=' + Format(Moved));
+        exit(Moved);
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('R:' + Format(Rec."Line No."));
+    end;
+
+    procedure AskOnce()
+    begin
+        Log.Add('U');
+        CurrPage.Update(false);
+    end;
+
+    procedure AskTwice()
+    begin
+        Log.Add('U1');
+        CurrPage.Update(false);
+        Log.Add('U2');
+        CurrPage.Update(false);
+    end;
+
+    procedure AskSave()
+    begin
+        Log.Add('US');
+        CurrPage.Update(true);
+    end;
+}
+
+page 71215 "PF Find Once Part"
+{
+    PageType = ListPart;
+    SourceTable = "PF Part Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Label; Rec.Label) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "PF Log";
+
+    trigger OnOpenPage()
+    var
+        I: Integer;
+        Count: Integer;
+    begin
+        if Log.Mode() = 2 then
+            exit;
+        if Log.Mode() = 1 then
+            Count := 25
+        else
+            Count := 5;
+        for I := 1 to Count do begin
+            Rec.Init();
+            Rec."Doc Code" := 'H1';
+            Rec."Line No." := I * 10;
+            Rec.Label := 'L' + Format(I);
+            Rec.Insert();
+        end;
+        if Log.Mode() = 1 then begin
+            Rec."Line No." := 20;
+            Rec.Find('=');
+        end else
+            Rec.FindFirst();
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Ok: Boolean;
+    begin
+        Ok := false;
+        if Which <> '=>' then
+            Ok := Rec.Find(Which);
+        Log.Add('F:' + Which + '=' + Format(Ok));
+        exit(Ok);
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    var
+        Moved: Integer;
+    begin
+        Moved := Rec.Next(Steps);
+        Log.Add('N:' + Format(Steps) + '=' + Format(Moved));
+        exit(Moved);
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('R:' + Format(Rec."Line No."));
+    end;
+
+    procedure AskOnce()
+    begin
+        Log.Add('U');
+        CurrPage.Update(false);
+    end;
+
+    procedure AskTwice()
+    begin
+        Log.Add('U1');
+        CurrPage.Update(false);
+        Log.Add('U2');
+        CurrPage.Update(false);
+    end;
+
+    procedure AskSave()
+    begin
+        Log.Add('US');
+        CurrPage.Update(true);
+    end;
+}
+
+page 71216 "PF Card Curr"
+{
+    PageType = Card;
+    SourceTable = "PF Stored Host";
+    ApplicationArea = All;
+    UsageCategory = None;
+    layout
+    {
+        area(Content)
+        {
+            field(Code; Rec.Code) { ApplicationArea = All; }
+            part(Lines; "PF Curr Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.AskOnce();
+    end;
+}
+
+page 71217 "PF Card Many"
+{
+    PageType = Card;
+    SourceTable = "PF Stored Host";
+    ApplicationArea = All;
+    UsageCategory = None;
+    layout
+    {
+        area(Content)
+        {
+            field(Code; Rec.Code) { ApplicationArea = All; }
+            part(Lines; "PF Many Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.AskOnce();
+    end;
+}
+
+page 71218 "PF Card Find Once"
+{
+    PageType = Card;
+    SourceTable = "PF Stored Host";
+    ApplicationArea = All;
+    UsageCategory = None;
+    layout
+    {
+        area(Content)
+        {
+            field(Code; Rec.Code) { ApplicationArea = All; }
+            part(Lines; "PF Find Once Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.AskOnce();
+    end;
+}
+
+page 71219 "PF Card FactBox List"
+{
+    PageType = Card;
+    SourceTable = "PF Stored Host";
+    ApplicationArea = All;
+    UsageCategory = None;
+    layout
+    {
+        area(Content)
+        {
+            field(Code; Rec.Code) { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
+            part(Lines; "PF Five Row Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.AskOnce();
+    end;
+}
+
+page 71220 "PF Card Two Parts"
+{
+    PageType = Card;
+    SourceTable = "PF Stored Host";
+    ApplicationArea = All;
+    UsageCategory = None;
+    layout
+    {
+        area(Content)
+        {
+            field(Code; Rec.Code) { ApplicationArea = All; }
+            part(Lines; "PF Five Row Part") { ApplicationArea = All; }
+            part(More; "PF Five Row Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.AskOnce();
+        CurrPage.More.Page.AskOnce();
+    end;
+}
+
+page 71221 "PF Card Global"
+{
+    PageType = Card;
+    SourceTable = "PF Stored Host";
+    ApplicationArea = All;
+    UsageCategory = None;
+    layout
+    {
+        area(Content)
+        {
+            field(Code; Rec.Code) { ApplicationArea = All; }
+            field(Shown; Show()) { ApplicationArea = All; }
+            part(Lines; "PF Five Row Part") { ApplicationArea = All; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Bump)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Counter += 1;
+                end;
+            }
+        }
+    }
+
+    var
+        Counter: Integer;
+
+    local procedure Show(): Text
+    begin
+        exit('C' + Format(Counter));
+    end;
+}
+
+page 71222 "PF Card FactBox Only"
+{
+    PageType = Card;
+    SourceTable = "PF Stored Host";
+    ApplicationArea = All;
+    UsageCategory = None;
+    layout
+    {
+        area(Content)
+        {
+            field(Code; Rec.Code) { ApplicationArea = All; }
+            field(Shown; Show()) { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
+            part(FB; "PF FactBox") { ApplicationArea = All; }
+        }
+    }
+
+    var
+        Log: Codeunit "PF Log";
+
+    local procedure Show(): Text
+    begin
+        Log.Add('Shown');
+        exit('S');
+    end;
+}
+
 codeunit 71212 "PF Runner"
 {
     local procedure SeedOne()
@@ -584,6 +1039,115 @@ codeunit 71212 "PF Runner"
         exit(C.CalcVal.Value());
     end;
 
+    procedure CurrPart_Reopen(): Text
+    var
+        C: TestPage "PF Card Curr";
+        Log: Codeunit "PF Log";
+    begin
+        SeedOne();
+        C.OpenView();
+        C.Close();
+        Log.Clear();
+        C.OpenView();
+        C.Close();
+        exit(Log.Dump());
+    end;
+
+    procedure ManyRows_Reopen(): Text
+    var
+        C: TestPage "PF Card Many";
+        Log: Codeunit "PF Log";
+    begin
+        SeedOne();
+        C.OpenView();
+        C.Close();
+        Log.Clear();
+        C.OpenView();
+        C.Close();
+        exit(Log.Dump());
+    end;
+
+    procedure FindOnce_Reopen(): Text
+    var
+        C: TestPage "PF Card Find Once";
+        Log: Codeunit "PF Log";
+    begin
+        SeedOne();
+        C.OpenView();
+        C.Close();
+        Log.Clear();
+        C.OpenView();
+        C.Close();
+        exit(Log.Dump());
+    end;
+
+    procedure FactBoxList_Reopen(): Text
+    var
+        C: TestPage "PF Card FactBox List";
+        Log: Codeunit "PF Log";
+    begin
+        SeedOne();
+        C.OpenView();
+        C.Close();
+        Log.Clear();
+        C.OpenView();
+        C.Close();
+        exit(Log.Dump());
+    end;
+
+    procedure TwoParts_Reopen(): Text
+    var
+        C: TestPage "PF Card Two Parts";
+        Log: Codeunit "PF Log";
+    begin
+        SeedOne();
+        C.OpenView();
+        C.Close();
+        Log.Clear();
+        C.OpenView();
+        C.Close();
+        exit(Log.Dump());
+    end;
+
+    procedure AfterOpenEdit_Reopen(): Text
+    var
+        C: TestPage "PF Card Stored";
+        Log: Codeunit "PF Log";
+    begin
+        SeedOne();
+        C.OpenEdit();
+        C.Close();
+        Log.Clear();
+        C.OpenView();
+        C.Close();
+        exit(Log.Dump());
+    end;
+
+    procedure FieldAfterAction(): Text
+    var
+        C: TestPage "PF Card Global";
+    begin
+        SeedOne();
+        C.OpenView();
+        C.Close();
+        C.OpenView();
+        C.Bump.Invoke();
+        exit(C.Shown.Value());
+    end;
+
+    procedure FactBoxOnly_Reopen(): Text
+    var
+        C: TestPage "PF Card FactBox Only";
+        Log: Codeunit "PF Log";
+    begin
+        SeedOne();
+        C.OpenView();
+        C.Close();
+        Log.Clear();
+        C.OpenView();
+        exit('open=' + Log.Dump());
+    end;
+
     procedure RetainedLog_Step1()
     var
         C: TestPage "PF Card Stored";
@@ -672,14 +1236,47 @@ fn keep_main_for_linked_list_two_asks_update_true_and_second_row() {
     assert!(!hit);
 }
 
+// A state no cell measures takes main's path: the field is computed when it is read, the part is read once.
 #[test]
-fn reading_open_computed_field_after_edit_dirty_set_value_or_host_next_refuses() {
-    for proc_name in ["FieldAfterEditAction", "FieldAfterSetValueDirty", "FieldAfterHostNext"] {
-        let r = al_testkit::run_in(SRC, "PF Runner", proc_name);
-        match r {
-            Err(Signal::Unsupported(m)) if m.contains("whose source ran at the open") => {}
-            other => panic!("{proc_name}: expected Signal::Unsupported, got {other:?}"),
-        }
+fn open_computed_field_takes_mains_path_after_the_row_or_page_state_changed() {
+    for (proc_name, want) in [
+        ("FieldAfterHostNext", "V:H2"),
+        ("FieldAfterSetValueDirty", "V:H1"),
+        ("FieldAfterAction", "C1"),
+    ] {
+        let (v, _) = run_with_hits(proc_name);
+        assert_eq!(al_testkit::text(v), want, "{proc_name}");
+    }
+}
+
+#[test]
+fn a_host_without_an_unlinked_list_part_computes_its_field_when_read() {
+    let (v, hit) = run_with_hits("FactBoxOnly_Reopen");
+    assert_eq!(al_testkit::text(v), "open=");
+    assert!(!hit);
+}
+
+// A part whose find answers no row the second time keeps its first read; the open does not fail.
+#[test]
+fn a_second_find_that_answers_no_row_keeps_the_first_read() {
+    let (v, hit) = run_with_hits("FindOnce_Reopen");
+    assert_eq!(al_testkit::text(v), format!("U;{FIVE_ROW_BLOCK}F:=>=No;"));
+    assert!(hit);
+}
+
+#[test]
+fn an_unmeasured_part_or_earlier_open_reads_once() {
+    for proc_name in [
+        "CurrPart_Reopen",
+        "ManyRows_Reopen",
+        "FactBoxList_Reopen",
+        "TwoParts_Reopen",
+        "AfterOpenEdit_Reopen",
+    ] {
+        let (v, hit) = run_with_hits(proc_name);
+        let log = al_testkit::text(v);
+        assert_eq!(log.matches("F:=>=").count(), 0, "{proc_name}: {log}");
+        assert!(!hit, "{proc_name}");
     }
 }
 
