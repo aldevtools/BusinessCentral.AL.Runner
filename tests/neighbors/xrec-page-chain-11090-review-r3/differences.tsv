@@ -1,0 +1,8 @@
+# key	entry
+NB3 Tests::Bare_Action	ASSUMED xrec-rec-one-view (corpus PR 2490)
+NB3 Tests::Bare_AssistEdit	ASSUMED xrec-rec-one-view (corpus PR 2490)
+NB3 Tests::Bare_DrillDown	ASSUMED xrec-rec-one-view (corpus PR 2490)
+NB3 Tests::Bare_QueryClose	ASSUMED xrec-rec-one-view (corpus PR 2490)
+NB3 Tests::Bare_Validate	ASSUMED xrec-rec-one-view (corpus PR 2490)
+NB3 Tests::ExtensionAction	ASSUMED xrec-rec-one-view (corpus PR 2490)
+NB3 Tests::OnClosePage	ASSUMED xrec-rec-one-view (corpus PR 2490)
