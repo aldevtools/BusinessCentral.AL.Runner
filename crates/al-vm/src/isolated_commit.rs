@@ -16,6 +16,10 @@
 //! back the save of its last Commit, or the start when none ran ([`Session::isolated_subscriber_restore`], every restore
 //! of a subscriber error). No cell reaches the runner's own demo-table bookkeeping (`records/demo_written.rs`): a write of a
 //! demo table during the invocation keeps the answer from before, the save from its start.
+//!
+//! Under TransactionModel::None the subscriber's own transaction is one the test body does not have: a write is allowed in it, and a
+//! statement Codeunit.Run, a statement import, a TestPage operation and a report run in it and do not commit it (corpus PR 2466,
+//! IsolatedSubscriberMoreCommits.al, the N cells; assumption `isolated-subscriber-own-transaction`).
 
 use crate::Session;
 use crate::records::demo_written::DemoWritten;
@@ -33,6 +37,9 @@ pub(crate) struct IsolatedFrame {
     committed: Option<Box<Saved>>,
     /// `DemoWritten::notes` at its start: a later count is a demo write during the invocation.
     demo_notes: u64,
+    /// The subscriber began a transaction that the test body does not have (TransactionModel::None): `MemStore::writes` at its
+    /// start.
+    began_tx_at: Option<u64>,
 }
 
 impl Session {
@@ -41,20 +48,30 @@ impl Session {
     pub(crate) fn isolated_subscriber_enter(&mut self, start: Option<Saved>) {
         if let Some(start) = start {
             let demo_notes = self.demo_written.notes();
+            let began_tx_at = self.no_transaction().then(|| self.store.writes());
+            self.tx.tx_world += usize::from(began_tx_at.is_some());
             self.events.isolated_subscribers.push(IsolatedFrame {
                 start,
                 committed: None,
                 demo_notes,
+                began_tx_at,
             });
         }
     }
 
     /// The subscriber [`Session::isolated_subscriber_enter`] pushed (`isolate`) returned: its frame.
     pub(crate) fn isolated_subscriber_leave(&mut self, isolate: bool) -> Option<IsolatedFrame> {
-        match isolate {
-            true => self.events.isolated_subscribers.pop(),
-            false => None,
+        if !isolate {
+            return None;
         }
+        let frame = self.events.isolated_subscribers.pop()?;
+        if let Some(writes) = frame.began_tx_at {
+            self.tx.tx_world -= 1;
+            if self.store.writes() != writes {
+                assume(Assumption::IsolatedSubscriberOwnTransaction);
+            }
+        }
+        Some(frame)
     }
 
     /// What the error of the subscriber of `frame` puts back: the save of the last Commit that ran while it ran (corpus

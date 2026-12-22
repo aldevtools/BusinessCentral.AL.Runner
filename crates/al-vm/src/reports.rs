@@ -1391,7 +1391,8 @@ impl Session {
             answers_getter: entry != Entry::Print,
             depth: self.depth,
             page_triggers: self.pages.trigger_kinds.len(),
-            update_world: enters && schema.report().transaction_type.as_deref() == Some("update"),
+            world_type: transaction_world::world_type(schema, enters),
+            world: self.tx.tx_world + 1,
         });
         let ran = self.report_in_world(enters, |s| s.report_body(inst, schema, shows_page, None, record_ref));
         self.report.report_running.pop();

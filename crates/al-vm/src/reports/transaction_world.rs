@@ -22,6 +22,16 @@ const SNAPSHOT: i32 = 2;
 const BROWSE: i32 = 3;
 const REPORT: i32 = 4;
 
+/// `RunningReport::world_type` of a run of `schema`: its own TransactionType when it `enters` a world, Update or Snapshot (any other is
+/// refused by [`Session::report_enter_world`]).
+pub(super) fn world_type(schema: &Schema, enters: bool) -> Option<i32> {
+    match schema.report().transaction_type.as_deref() {
+        Some("update") if enters => Some(UPDATE),
+        Some("snapshot") if enters => Some(SNAPSHOT),
+        _ => None,
+    }
+}
+
 /// Where the open transaction began, and which of the steps the corpus cells vary have run in it since: the moment an
 /// Update report without its request page runs at (`OpenTx::moment`). The start of a test method and an AL `Commit` in the
 /// code of a test (the test method and codeunit procedures it calls: not a trigger, a subscriber, a handler, a TryFunction, a

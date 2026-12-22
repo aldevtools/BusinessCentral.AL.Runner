@@ -1120,9 +1120,11 @@ pub(crate) struct RunningReport {
     /// one page trigger above them belong to this run (`running_page_answer`).
     pub(crate) depth: usize,
     pub(crate) page_triggers: usize,
-    /// The run entered a transaction world of a TransactionType = Update report: its writes run in that world's
-    /// transaction, whatever the session's type (record/TxTypeUpdateReport.al TxU13 to TxU15 of corpus pull request 1488).
-    pub(crate) update_world: bool,
+    /// The TransactionType of the transaction world the run entered, Update or Snapshot: it decides whether a write is allowed
+    /// there, whatever the session's type (`Session::gate_read_only_type`).
+    pub(crate) world_type: Option<i32>,
+    /// `TxState::tx_world` in the report's own code: a higher one is a Codeunit.Run, an import or a report it runs.
+    pub(crate) world: usize,
 }
 
 /// How a running report body was started (`report_preview_pinned`).

@@ -184,9 +184,20 @@ impl Session {
         args: &[Value],
         cx: &al_data::AccessContext,
     ) -> Result<(), Signal> {
-        // A report that entered the world of its TransactionType = Update writes there.
-        if self.report.report_running.last().is_some_and(|r| r.update_world) {
-            return Ok(());
+        let running = self.report.report_running.last();
+        let own_code = running.is_some_and(|r| r.world == self.tx.tx_world);
+        match running.and_then(|r| r.world_type) {
+            // A report that entered the world of its TransactionType = Update writes there (record/TxTypeUpdateReport.al TxU13 to
+            // TxU15 of corpus pull request 1488).
+            Some(UPDATE) => return Ok(()),
+            // One of TransactionType = Snapshot does not (corpus:"W3 Tx Probe"/TransactionTypeSnapshot_ReportThatWrites, an Insert).
+            // Any other write, and one in a Codeunit.Run the report does, keeps the answer from before: no cell is pinned.
+            Some(SNAPSHOT)
+                if own_code && method == RecordOp::Insert && self.no_code_before_write(method, t, args)? =>
+            {
+                return Err(type_is_read_only());
+            }
+            _ => {}
         }
         if !matches!(self.tx.transaction_type, SNAPSHOT | BROWSE | REPORT) {
             return Ok(());
@@ -218,10 +229,37 @@ impl Session {
             ));
         }
         al_builtins::assumptions::assume(Assumption::TransactionTypeReadOnlyWrites);
-        Err(al_error_code(
-            "Write operations in the database (INSERT, DELETE, and MODIFY) are not allowed for the selected transaction type.",
-            "DB:TransActionIsReadOnly",
-        ))
+        Err(type_is_read_only())
+    }
+
+    /// Whether no AL code runs for the write before it reaches the database: no RunTrigger, no subscriber of the table's database
+    /// events and no global database trigger.
+    fn no_code_before_write(
+        &mut self,
+        method: RecordOp,
+        t: &al_data::TableDef,
+        args: &[Value],
+    ) -> Result<bool, Signal> {
+        let events: &[&str] = match method {
+            RecordOp::Insert => &["onbeforeinsertevent", "onafterinsertevent"],
+            RecordOp::Modify | RecordOp::ModifyAll => &["onbeforemodifyevent", "onaftermodifyevent"],
+            RecordOp::Delete | RecordOp::DeleteAll => &["onbeforedeleteevent", "onafterdeleteevent"],
+            _ => return Ok(false),
+        };
+        let run_at = if method == RecordOp::ModifyAll { 2 } else { 0 };
+        let run = match args.get(run_at) {
+            Some(v) => crate::ops::truthy(v)?,
+            None => false,
+        };
+        if run || self.engine.events.has_global_triggers {
+            return Ok(false);
+        }
+        for e in events {
+            if self.listened(t, e, None)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     /// Whether a write at a type that does not write has the shape the cells measure (TxTypeSetAfterCall.al TxS16 to TxS34): a
@@ -243,17 +281,6 @@ impl Session {
             .table
             .as_ref()
             .is_some_and(|s| s.fields.iter().any(|f| f.auto_increment));
-        let events: &[&str] = match method {
-            RecordOp::Insert => &["onbeforeinsertevent", "onafterinsertevent"],
-            RecordOp::Modify | RecordOp::ModifyAll => &["onbeforemodifyevent", "onaftermodifyevent"],
-            RecordOp::Delete | RecordOp::DeleteAll => &["onbeforedeleteevent", "onafterdeleteevent"],
-            _ => return Ok(false),
-        };
-        let run_at = if method == RecordOp::ModifyAll { 2 } else { 0 };
-        let run = match args.get(run_at) {
-            Some(v) => crate::ops::truthy(v)?,
-            None => false,
-        };
         if !(self.report.report_running.is_empty()
             && self.tx.tx_world == 0
             && self.tx.try_depth == 0
@@ -263,15 +290,9 @@ impl Session {
             && !self.ret_used
             && obj.id.is_none_or(|id| id < 2_000_000_000)
             && !auto_increment
-            && !run
-            && !self.engine.events.has_global_triggers)
+            && self.no_code_before_write(method, t, args)?)
         {
             return Ok(false);
-        }
-        for e in events {
-            if self.listened(t, e, None)? {
-                return Ok(false);
-            }
         }
         let mut stored = || -> Result<Option<Vec<Value>>, Signal> {
             let pk: Vec<Value> = {
@@ -373,4 +394,12 @@ impl Session {
     pub fn test_method_ended(&mut self) {
         self.tx.test_ended = true;
     }
+}
+
+/// The error of a write at a type that does not write (corpus:"W3 Tx Probe"/TransactionTypeSnapshot_ReportThatWrites).
+fn type_is_read_only() -> Signal {
+    al_error_code(
+        "Write operations in the database (INSERT, DELETE, and MODIFY) are not allowed for the selected transaction type.",
+        "DB:TransActionIsReadOnly",
+    )
 }
