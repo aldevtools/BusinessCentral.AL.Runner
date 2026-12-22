@@ -40,7 +40,7 @@ impl Session {
     /// and a page's opening and navigation (BlobReadByPlatform.al of corpus pull request 2451, open: Report_*, Page_*).
     /// Its Blobs carry `BlobBuf::temp_read`. An XMLport pass loads its rows itself ([`Session::mark_pass_read`]).
     pub(crate) fn measured_temp_read(&self) -> bool {
-        self.get_load || self.sysid_load || self.find_load
+        self.get_load || self.sysid_load || self.find_load.is_some()
     }
 
     /// `rec` holds the row an XMLport export's pass just loaded: its unloaded temporary Blobs count as a measured read's, in the
