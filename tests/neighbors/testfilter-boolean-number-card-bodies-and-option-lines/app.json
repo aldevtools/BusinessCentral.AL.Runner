@@ -1,0 +1,10 @@
+{
+  "id": "5c1e8a2d-3f4b-4e6a-8d10-10503d3e4f50",
+  "name": "Neighbors TestFilter Boolean number Card bodies and Option lines",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 52000, "to": 52029 }]
+}
