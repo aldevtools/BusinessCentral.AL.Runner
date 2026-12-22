@@ -1442,6 +1442,19 @@ fn slowest_tests(results: &[al_testrun::runtime::TestResult]) -> Vec<report::Slo
         .collect()
 }
 
+/// The cases of the suite's files that only read (`SuiteEntry::readings_only_files`) are left out.
+fn without_readings_only(
+    suite: &config::SuiteEntry,
+    cases: Vec<oracle::OracleCase>,
+    index: &corpus::CorpusIndex,
+) -> Vec<oracle::OracleCase> {
+    select::Selection {
+        files: suite.readings_only_files.clone(),
+        ..Default::default()
+    }
+    .without(cases, index)
+}
+
 /// The awaited cases of one suite's oracle `cases` on BC `bc_version`, with the outcome and the recorded marks the
 /// run gave each (`--awaiting-assumptions`).
 fn awaited_cases(
@@ -1529,12 +1542,7 @@ fn run_version_inner(
         }
         let cases = parse_oracle(&text, suite.format).map_err(|e| format!("{}: {e}", path.display()))?;
         let suite_index = corpus::discover(&root.join(&suite.app)).map_err(|e| format!("{}: {e}", suite.app))?;
-        // The cases of the suite's files that only read (`SuiteEntry::readings_only_files`) are left out.
-        let readings_only = select::Selection {
-            files: suite.readings_only_files.clone(),
-            ..Default::default()
-        };
-        suite_data.push((readings_only.without(cases, &suite_index), suite_index));
+        suite_data.push((without_readings_only(suite, cases, &suite_index), suite_index));
     }
     // The cases this run is about: everything, the selection, or the one `--explain` names.
     let explained = match &args.explain {
