@@ -131,7 +131,13 @@ fn gif_size(b: &[u8]) -> Option<(i32, i32)> {
 
 /// Whether the blocks of a GIF hold an image block with data and end with the trailer, the file's last byte.
 fn has_gif_image(b: &[u8]) -> bool {
-    let table = |flags: u8| if flags & 0x80 == 0 { 0 } else { 3usize << ((flags & 7) + 1) };
+    let table = |flags: u8| {
+        if flags & 0x80 == 0 {
+            0
+        } else {
+            3usize << ((flags & 7) + 1)
+        }
+    };
     let Some(&flags) = b.get(10) else {
         return false;
     };
@@ -172,7 +178,9 @@ fn bmp_size(b: &[u8]) -> Option<(i32, i32)> {
     }
     let (w, h) = (long(18)?, long(22)?);
     let row = (u64::try_from(w).ok()? * 3).div_ceil(4) * 4;
-    let end = u64::try_from(long(10)?).ok()?.checked_add(row.checked_mul(u64::try_from(h).ok()?)?)?;
+    let end = u64::try_from(long(10)?)
+        .ok()?
+        .checked_add(row.checked_mul(u64::try_from(h).ok()?)?)?;
     Some((w, h)).filter(|_| w >= 1 && h >= 1 && end <= b.len() as u64)
 }
 
@@ -195,7 +203,9 @@ fn is_measured_jfif(b: &[u8]) -> bool {
             0xDB | 0xC4 => {}
             0xC0 | 0xC2 if !frame && matches!(frame_header(data), Some((_, 3))) => frame = true,
             0xDA => {
-                let restarts = b[next..].windows(2).any(|w| w[0] == 0xFF && (0xD0..=0xD7).contains(&w[1]));
+                let restarts = b[next..]
+                    .windows(2)
+                    .any(|w| w[0] == 0xFF && (0xD0..=0xD7).contains(&w[1]));
                 return frame && has_scan_data(b, next) && !restarts;
             }
             _ => return false,

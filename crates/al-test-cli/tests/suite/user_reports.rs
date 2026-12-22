@@ -2089,7 +2089,13 @@ codeunit 50000 T {{ Subtype = Test;
             );
         }
     }
-    let o = run_over_system_as(Some("30.0"), MAIN_ID, g(), None, &main("Id", &size(535, 534, "image/jpeg")));
+    let o = run_over_system_as(
+        Some("30.0"),
+        MAIN_ID,
+        g(),
+        None,
+        &main("Id", &size(535, 534, "image/jpeg")),
+    );
     assert_eq!(o[0].1, Outcome::Pass, "30.0: {o:?}");
     assert!(
         o[0].2
@@ -2118,7 +2124,10 @@ codeunit 50000 T {{ Subtype = Test;
     let o = run_over_system_as(Some("28.5"), MAIN_ID, Some(al_ir::AppLogo::File(other)), None, &main);
     assert_eq!(
         (&o[0].1, &o[0].2[..]),
-        (&Outcome::Pass, &[al_builtins::assumptions::Assumption::AppLogoJpegSizes][..]),
+        (
+            &Outcome::Pass,
+            &[al_builtins::assumptions::Assumption::AppLogoJpegSizes][..]
+        ),
         "{o:?}"
     );
 }
