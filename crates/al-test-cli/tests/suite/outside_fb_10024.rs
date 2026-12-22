@@ -558,3 +558,18 @@ fn issue_10348_unmeasured_sorted_slots_keep_the_assumption() {
     let slots = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/SlotNeighbors.al");
     passes_flagged(&format!("{KIND_SETS_SLOTS}\n{slots}"), "LT SE9 Nb Tests", 3);
 }
+
+/// As `issue_10348_one_fact_beside_a_pinned_layout_keeps_the_assumption` on the sorted page (LT SB0 fixtures,
+/// SlotFactNeighbors.al), with a view on another field (review of al-runner PR 11071).
+#[test]
+fn issue_10348_one_fact_beside_a_pinned_sorted_layout_keeps_the_assumption() {
+    let facts = include_str!("../../../../tests/neighbors/10024-sorted-literal/src/SlotFactNeighbors.al");
+    let source = format!("{KIND_SETS_SLOTS}\n{facts}");
+    // M04 (no OnValidate on Value) is refused at a later step, so it is the neighbor app's alone.
+    for n in [0, 1, 2, 3, 5, 6, 7, 8, 9] {
+        passes_flagged(&source, &format!("LT SB0 M{n:02} Tests"), 1);
+    }
+    for n in 10..17 {
+        passes_flagged(&source, &format!("LT SB0T{n} Tests"), 1);
+    }
+}

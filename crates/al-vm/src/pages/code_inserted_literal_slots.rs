@@ -8,13 +8,13 @@
 //! (`Family`): unsorted or sorted (a SourceTableView on one field), no TableRelation or one on the landing control
 //! (Name) or the later control (Value), and which kinds of the page properties of
 //! ListNewLineExtraCodeCodedPageProperties.al the page carries (`Kinds`: the page's own, the field controls', the
-//! actions', the parts'), each whole as the cells carry it or not at all. The value forms of each property within a
-//! kind are the entries of the page properties'. The field
+//! actions', the parts'), each whole as the cells carry it or not at all. Every property is compared with its value
+//! (`facts`; only the text of a Caption, ToolTip or obsolete property is not), every field and part page control with
+//! its triggers, and the source table with the cells' line table (`table_as_cells`). The field
 //! controls are the cells' (`layout`): Name, Note, Mark, Value, Shown, Status, then EntryNo on the pages with the field
 //! controls' kind or Checked on the later-relation pages, then Kind, each bound to the field of its name (Kind to the
 //! page's Text variable), and the literal controls: Remark (Editable = true with Style = None, or one of them) and Hint
-//! (Visible = false with Editable = true, or Visible = false alone), on the Text[30] fields of their names without an
-//! OnValidate of their own in the table. The measured layouts (`measured`), all in the pinned corpus:
+//! (Visible = false with Editable = true, or Visible = false alone), on the fields of their names. The measured layouts (`measured`), all in the pinned corpus:
 //! - unsorted, no kind: ListNewLineExtraCodeCodedLiteralProperties.al (corpus pull request 1692, merged at 7a22983b, LT
 //!   NZ6 Tests :815), the pair after the last control and Editable, Style or Visible alone there;
 //!   ListNewLineExtraCodeCodedLiteralPropertiesValidate.al (1754, merged at 00ce4f82, LT NY2 Tests :860), the same with
@@ -54,7 +54,8 @@
 //! without a kind; a property kind carried in part, one or some of its properties where the cells carry the whole
 //! kind or none of it (`property_kinds`); any other control, field or binding.
 
-use super::code_inserted_coded::{LiteralSet, RELATED_WIDE, SORTED_WIDE_PAGE, field_validates, lit, text_global};
+use super::code_inserted_coded::{LiteralSet, text_global, unconverted};
+use super::code_inserted_literal_relation::{base_type, line_fields, name_is};
 use super::*;
 
 /// The family of a page with literal controls whose cells measure the same layouts: sorted or not, where its
@@ -129,14 +130,12 @@ impl Session {
         let engine = self.engine();
         let object = st.borrow().object as usize;
         let page = page_of(&engine, st);
-        let declared = Self::declared_table(&engine, &table);
-        let properties = &engine.program.objects[object].properties;
-        let sorted = properties
-            .iter()
-            .any(|p| Self::coded_sorting_view_fields(p, declared) == Some(1));
-        if engine.object_facts[object].has_source_table_view && !sorted {
+        let mut properties = page_facts(&engine.program.objects[object].properties);
+        let view = properties.iter().position(|p| p == SORT_VIEW);
+        if engine.object_facts[object].has_source_table_view && view.is_none() {
             return Ok(false);
         }
+        let sorted = view.inspect(|&at| drop(properties.remove(at))).is_some();
         let related: Vec<&ir::Control> = page
             .controls
             .iter()
@@ -151,11 +150,11 @@ impl Session {
         };
         let relation = match related.as_slice() {
             [] => Relation::None,
-            [c] if field_named(c, "Name") && whole_set(c, RELATED_WIDE.0) => Relation::Landing,
-            [c] if field_named(c, "Value") && whole_set(c, RELATED_WIDE.1) => Relation::Later,
+            [c] if field_named(c, "Name") && facts(&engine, object, c) == RELATED_LANDING => Relation::Landing,
+            [c] if field_named(c, "Value") && facts(&engine, object, c) == RELATED_LATER => Relation::Later,
             _ => return Ok(false),
         };
-        let Some(kinds) = self.property_kinds(st, &engine, page, properties, !related.is_empty()) else {
+        let Some(kinds) = self.property_kinds(st, &engine, page, &properties, !related.is_empty()) else {
             return Ok(false);
         };
         let base: &[&str] = match (relation, kinds.control) {
@@ -164,6 +163,10 @@ impl Session {
             (_, false) => &BASE,
             _ => return Ok(false),
         };
+        let declared = Self::declared_table(&engine, &table);
+        if !table_as_cells(&engine, &table, declared, sorted, relation) {
+            return Ok(false);
+        }
         let Some(layout) = layout(&engine, object, page, &table, base) else {
             return Ok(false);
         };
@@ -191,26 +194,23 @@ impl Session {
         st: &St,
         engine: &crate::Engine,
         page: &ir::Page,
-        properties: &[(String, String)],
+        properties: &[String],
         related: bool,
     ) -> Option<Kinds> {
-        let mut names: Vec<String> = properties.iter().map(|(k, _)| k.to_ascii_lowercase()).collect();
-        names.sort_unstable();
-        names.retain(|n| n != "sourcetableview");
-        let page_kind = match names.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
-            PLAIN_PAGE => false,
-            // In the cells' forms: Editable = true, Extensible = false (`coded_wide_page_property`).
-            WHOLE_PAGE if Self::coded_wide_page_set(properties) == SORTED_WIDE_PAGE => true,
+        let object = st.borrow().object as usize;
+        let page_kind = match properties {
+            p if p == PLAIN_PAGE => false,
+            p if p == WHOLE_PAGE => true,
             _ => return None,
         };
         let repeater = page.controls.iter().find(|c| c.kind == ir::ControlKind::Repeater)?;
-        let repeater_props = prop_names(repeater);
+        let repeater_props = facts(engine, object, repeater);
         // On the unsorted and the sorted pages without a TableRelation the page's own kind comes with the repeater's
         // Caption and IndentationColumn (1871 LT NA1 Page Pair Lines :1829-:1832, 1872 and 1923 the same); beside a
         // TableRelation without them (1857 LT NJ1 Lines :271, 1871 LT NB5 and LT NB6).
         let repeater_whole = page_kind && !related;
         let wanted: &[&str] = if repeater_whole {
-            &["caption", "indentationcolumn"]
+            &["caption", "indentationcolumn=0"]
         } else {
             &[]
         };
@@ -224,18 +224,18 @@ impl Session {
                 c.kind == ir::ControlKind::Field && !Self::carries_literal(c) && c.prop("tablerelation").is_none()
             })
             .collect();
-        // Without the kind, Kind's Editable is the literal false (1692 :295).
-        let plain_editable = fields
+        let fields: Vec<(&str, Vec<String>)> = fields
             .iter()
-            .all(|c| c.prop("editable").is_none_or(|v| lit(v, "false")));
-        let control = if fields_as(&fields, &PLAIN_FIELDS, false) && plain_editable {
+            .map(|c| (c.name.as_str(), facts(engine, object, c)))
+            .collect();
+        let control = if fields_as(&fields, &PLAIN_FIELDS, false) {
             false
         } else if fields_as(&fields, &WHOLE_FIELDS, true) {
             true
         } else {
             return None;
         };
-        let actions = action_slots(page);
+        let actions = action_slots(engine, object, page);
         let action = if actions.as_slice() == PLAIN_ACTIONS {
             false
         } else if actions.as_slice() == WHOLE_ACTIONS {
@@ -246,7 +246,7 @@ impl Session {
         let parts = st.borrow().parts.clone();
         let slots: Vec<PartSlot> = parts
             .iter()
-            .map(|(idx, part)| part_slot(engine, &page.controls[*idx], part))
+            .map(|(idx, part)| part_slot(engine, object, &page.controls[*idx], part))
             .collect();
         // The systempart beside the parts is no control of the page (`ir::Page::system_parts`): the cells' pages with the
         // parts' kind have the one Notes systempart (1871 LT NA1 Part Pair Lines :5033), those without it none (1871 LT
@@ -268,62 +268,104 @@ impl Session {
     }
 }
 
-/// The page properties of the cells' pages without the page's own kind, by name, sorted (the SourceTableView aside).
+/// The one SourceTableView of the cells' sorted pages, as `page_facts` writes it (1847 LT NS8).
+const SORT_VIEW: &str = "sourcetableview=sorting(\"sort no.\") order(ascending)";
+
+/// The page properties of the cells' pages without the page's own kind (`page_facts`, the SourceTableView aside).
 const PLAIN_PAGE: &[&str] = &[
-    "applicationarea",
-    "autosplitkey",
-    "pagetype",
+    "applicationarea=all",
+    "autosplitkey=true",
+    "pagetype=list",
     "sourcetable",
-    "usagecategory",
+    "usagecategory=none",
 ];
 /// With it: Caption, Editable = true and Extensible = false (1871 LT NA1 Page Pair Lines :1814-:1823).
 const WHOLE_PAGE: &[&str] = &[
-    "applicationarea",
-    "autosplitkey",
+    "applicationarea=all",
+    "autosplitkey=true",
     "caption",
-    "editable",
-    "extensible",
-    "pagetype",
+    "editable=true",
+    "extensible=false",
+    "pagetype=list",
     "sourcetable",
-    "usagecategory",
+    "usagecategory=none",
 ];
 
 /// The properties of each field control beside the literal and the related ones without the field controls' kind, by
-/// control: ApplicationArea, and Editable on Kind (1692 :261-:295); a control not listed carries ApplicationArea alone.
-const PLAIN_FIELDS: [(&str, &[&str]); 1] = [("Kind", &["applicationarea", "editable"])];
+/// control: ApplicationArea = All, and Editable = false on Kind (1692 :261-:295); a control not listed carries
+/// ApplicationArea = All alone.
+const PLAIN_FIELDS: [(&str, &[&str]); 1] = [("Kind", &["applicationarea=all", "editable=false"])];
 /// With it, on every control (1871 LT NA1 Control Pair Lines :2713-:2805; the same on 1852's, 1872's, 1923's and 1968's
 /// pages with the kind).
 const WHOLE_FIELDS: [(&str, &[&str]); 8] = [
-    ("Name", &["applicationarea", "styleexpr", "tooltip"]),
-    ("Note", &["applicationarea", "caption", "tooltip", "visible"]),
-    ("Mark", &["applicationarea", "caption", "visible"]),
-    ("Value", &["applicationarea", "editable"]),
-    ("Shown", &["applicationarea", "caption", "drilldown", "lookup", "style"]),
+    (
+        "Name",
+        &["applicationarea=all", "styleexpr=rec.\"style text\"", "tooltip"],
+    ),
+    ("Note", &["applicationarea=all", "caption", "tooltip", "visible=var"]),
+    (
+        "Mark",
+        &["applicationarea=all", "caption", "visible=rec.status<>hidden"],
+    ),
+    ("Value", &["applicationarea=all", "editable=var"]),
+    (
+        "Shown",
+        &[
+            "applicationarea=all",
+            "caption",
+            "drilldown=false",
+            "lookup=false",
+            "style=strong",
+        ],
+    ),
     (
         "Status",
         &[
-            "applicationarea",
+            "applicationarea=all",
             "caption",
             "obsoletereason",
-            "obsoletestate",
+            "obsoletestate=pending",
             "obsoletetag",
         ],
     ),
-    ("EntryNo", &["applicationarea", "blankzero", "caption", "editable"]),
-    ("Kind", &["applicationarea", "captionclass", "editable", "tooltip"]),
+    (
+        "EntryNo",
+        &["applicationarea=all", "blankzero=true", "caption", "editable=false"],
+    ),
+    (
+        "Kind",
+        &[
+            "applicationarea=all",
+            "captionclass=var[1]",
+            "editable=false",
+            "tooltip",
+        ],
+    ),
+];
+/// The related control beside a TableRelation: on Name (1857 LT NJ1 Lines :271) and on Value (LT NJ2 Lines :1014). The
+/// relation itself is main's gate's.
+const RELATED_LANDING: &[&str] = &[
+    "applicationarea=all",
+    "styleexpr=rec.status",
+    "tablerelation",
+    "tooltip",
+];
+const RELATED_LATER: &[&str] = &[
+    "applicationarea=all",
+    "editable=var",
+    "lookup=false",
+    "tablerelation",
+    "tooltip",
 ];
 
-/// Whether each control of `fields` carries the properties `table` gives its name (ApplicationArea alone for a name it
-/// does not list), and, when `every`, whether `fields` are the controls of `table`, each once.
-fn fields_as(fields: &[&ir::Control], table: &[(&str, &[&str])], every: bool) -> bool {
-    let own = |c: &ir::Control| {
-        table
-            .iter()
-            .find(|(n, _)| name_is(&c.name, n))
-            .map_or(&["applicationarea"][..], |e| e.1)
-    };
-    let each = fields.iter().all(|c| prop_names(c) == own(c));
-    let whole = fields.len() == table.len() && table.iter().all(|(n, _)| fields.iter().any(|c| name_is(&c.name, n)));
+/// Whether each control of `fields` (name, `facts`) carries the properties `table` gives its name (ApplicationArea = All
+/// alone for a name it does not list), and, when `every`, whether `fields` are the controls of `table`, each once.
+fn fields_as(fields: &[(&str, Vec<String>)], table: &[(&str, &[&str])], every: bool) -> bool {
+    let each = fields.iter().all(|(name, has)| {
+        let want = table.iter().find(|(n, _)| name_is(name, n));
+        has == want.map_or(&["applicationarea=all"][..], |e| e.1)
+    });
+    let whole = fields.len() == table.len() && table.iter().all(|(n, _)| fields.iter().any(|(m, _)| name_is(m, n)));
     each && (!every || whole)
 }
 
@@ -333,7 +375,7 @@ struct ActionSlot<'a> {
     kind: SlotKind<'a>,
     name: &'a str,
     group: &'a str,
-    props: Vec<&'a str>,
+    props: Vec<String>,
     triggers: Vec<&'a str>,
 }
 
@@ -357,8 +399,8 @@ type ActionCells = (
 /// The action-area controls of the cells' pages without the actions' kind: MarkLine and ClearNote with ApplicationArea
 /// and an OnAction (1692 :324-:343).
 const PLAIN_ACTIONS: &[ActionCells] = &[
-    ("action", "MarkLine", "", &["applicationarea"], &["onaction"]),
-    ("action", "ClearNote", "", &["applicationarea"], &["onaction"]),
+    ("action", "MarkLine", "", &["applicationarea=all"], &["onaction"]),
+    ("action", "ClearNote", "", &["applicationarea=all"], &["onaction"]),
 ];
 /// With it: the group Process (:3940) with MarkLine (:3944) and ClearNote (:3958), Suggest in the Prompting area
 /// (:3976), and the group Category_Process with MarkLine's and ClearNote's promoted actionrefs (:3991-:3995) (1871 LT
@@ -369,21 +411,39 @@ const WHOLE_ACTIONS: &[ActionCells] = &[
         "action",
         "MarkLine",
         "Process",
-        &["applicationarea", "caption", "image", "tooltip", "visible"],
+        &[
+            "applicationarea=all",
+            "caption",
+            "image=approve",
+            "tooltip",
+            "visible=var",
+        ],
         &["onaction"],
     ),
     (
         "action",
         "ClearNote",
         "Process",
-        &["applicationarea", "caption", "enabled", "image", "tooltip"],
+        &[
+            "applicationarea=all",
+            "caption",
+            "enabled=var",
+            "image=delete",
+            "tooltip",
+        ],
         &["onaction"],
     ),
     (
         "action",
         "Suggest",
         "",
-        &["applicationarea", "caption", "image", "tooltip", "visible"],
+        &[
+            "applicationarea=all",
+            "caption",
+            "image=sparkle",
+            "tooltip",
+            "visible=var",
+        ],
         &["onaction"],
     ),
     ("group", "Category_Process", "", &["caption"], &[]),
@@ -407,7 +467,7 @@ impl PartialEq<ActionCells> for ActionSlot<'_> {
 }
 
 /// The action groups, actions and promoted actionrefs of `page`, in their order (`ActionSlot`).
-fn action_slots(page: &ir::Page) -> Vec<ActionSlot<'_>> {
+fn action_slots<'a>(engine: &crate::Engine, object: usize, page: &'a ir::Page) -> Vec<ActionSlot<'a>> {
     let name_of = |i: Option<usize>| i.and_then(|i| page.controls.get(i)).map_or("", |c| c.name.as_str());
     page.controls
         .iter()
@@ -428,7 +488,7 @@ fn action_slots(page: &ir::Page) -> Vec<ActionSlot<'_>> {
                 kind,
                 name: c.name.as_str(),
                 group: name_of(group),
-                props: prop_names(c),
+                props: facts(engine, object, c),
                 triggers: c.triggers.iter().map(|(n, _)| n.as_str()).collect(),
             }
         })
@@ -436,36 +496,49 @@ fn action_slots(page: &ir::Page) -> Vec<ActionSlot<'_>> {
 }
 
 /// A FactBox part as the cells' kinds compare it: the properties of its part control, the properties of its page, and
-/// the controls of its page (kind, name, properties), in order.
+/// the controls of its page (kind, name, properties, triggers, and whether a bound field or variable has another name),
+/// in order.
+#[derive(Debug)]
 struct PartSlot<'a> {
-    host: Vec<&'a str>,
+    host: Vec<String>,
     page: Vec<String>,
-    controls: Vec<(ir::ControlKind, &'a str, Vec<&'a str>)>,
+    controls: Vec<PartControl<'a>>,
 }
 
-/// A FactBox part of the cells: its part control's properties, its page's properties, and its page's controls (kind,
-/// name, properties).
+/// A control of a part page: kind, name, properties, triggers, and whether it is bound to another name.
+type PartControl<'a> = (ir::ControlKind, &'a str, Vec<String>, Vec<&'a str>, bool);
+
+/// A part page's control as the cells have it: kind, name, properties, triggers.
+type PartControlCells = (
+    ir::ControlKind,
+    &'static str,
+    &'static [&'static str],
+    &'static [&'static str],
+);
+
+/// A FactBox part of the cells: its part control's properties, its page's properties, and its page's controls.
 type PartCells = (
     &'static [&'static str],
     &'static [&'static str],
-    &'static [(ir::ControlKind, &'static str, &'static [&'static str])],
+    &'static [PartControlCells],
 );
 
 /// The properties of a part page without the parts' kind, and of a part control.
-const PART_PAGE_PLAIN: &[&str] = &["pagetype", "sourcetable"];
-const PART_HOST_PLAIN: &[&str] = &["applicationarea", "subpagelink"];
+const PART_PAGE_PLAIN: &[&str] = &["pagetype=cardpart", "sourcetable"];
+const LINK: &str = "subpagelink=\"group code\" = field(\"group code\"), \"entry no.\" = field(\"entry no.\")";
+const PART_HOST_PLAIN: &[&str] = &["applicationarea=all", LINK];
 /// The part pages' properties with the parts' kind (1871 LT NA1 Info :163-:170, LT NA1 Picture :193, LT NA1 Usage
 /// :233-:240).
 const PART_PAGE_WHOLE: &[&str] = &[
-    "applicationarea",
+    "applicationarea=all",
     "caption",
-    "editable",
-    "extensible",
-    "pagetype",
+    "editable=false",
+    "extensible=false",
+    "pagetype=cardpart",
     "sourcetable",
-    "usagecategory",
+    "usagecategory=none",
 ];
-const AREA: &[&str] = &["applicationarea"];
+const AREA: &[&str] = &["applicationarea=all"];
 
 /// The three FactBoxes of the cells' pages without the parts' kind (1871 LT NA1 Plain Info :319, Plain Picture :344,
 /// Plain Usage :376; the same parts on 1692's, 1852's and 1872's pages without the kind).
@@ -474,23 +547,23 @@ const PLAIN_PARTS: [PartCells; 3] = [
         PART_HOST_PLAIN,
         PART_PAGE_PLAIN,
         &[
-            (ir::ControlKind::Field, "Note", AREA),
-            (ir::ControlKind::Field, "Mark", AREA),
-            (ir::ControlKind::Field, "Info", AREA),
+            (ir::ControlKind::Field, "Note", AREA, &[]),
+            (ir::ControlKind::Field, "Mark", AREA, &[]),
+            (ir::ControlKind::Field, "Info", AREA, &[]),
         ],
     ),
     (
         PART_HOST_PLAIN,
         PART_PAGE_PLAIN,
         &[
-            (ir::ControlKind::Field, "Value", AREA),
-            (ir::ControlKind::Action, "ClearValue", AREA),
+            (ir::ControlKind::Field, "Value", AREA, &[]),
+            (ir::ControlKind::Action, "ClearValue", AREA, &["onaction"]),
         ],
     ),
     (
         PART_HOST_PLAIN,
         PART_PAGE_PLAIN,
-        &[(ir::ControlKind::Field, "Usage", AREA)],
+        &[(ir::ControlKind::Field, "Usage", AREA, &[])],
     ),
 ];
 
@@ -502,23 +575,26 @@ const PLAIN_PARTS: [PartCells; 3] = [
 /// `ir::Page::system_parts`.
 const WHOLE_PARTS: [PartCells; 3] = [
     (
-        &["applicationarea", "subpagelink", "updatepropagation"],
+        &["applicationarea=all", LINK, "updatepropagation=subpart"],
         PART_PAGE_WHOLE,
         &[
             (
                 ir::ControlKind::Field,
                 "Note",
-                &["applicationarea", "caption", "tooltip"],
+                &["applicationarea=all", "caption", "tooltip"],
+                &[],
             ),
             (
                 ir::ControlKind::Field,
                 "Mark",
-                &["applicationarea", "caption", "tooltip"],
+                &["applicationarea=all", "caption", "tooltip"],
+                &[],
             ),
             (
                 ir::ControlKind::Field,
                 "Info",
-                &["applicationarea", "multiline", "showcaption", "tooltip"],
+                &["applicationarea=all", "multiline=true", "showcaption=false", "tooltip"],
+                &[],
             ),
         ],
     ),
@@ -529,29 +605,33 @@ const WHOLE_PARTS: [PartCells; 3] = [
             (
                 ir::ControlKind::Field,
                 "Value",
-                &["applicationarea", "showcaption", "tooltip"],
+                &["applicationarea=all", "showcaption=false", "tooltip"],
+                &[],
             ),
             (
                 ir::ControlKind::Action,
                 "ClearValue",
-                &["applicationarea", "caption", "image", "tooltip"],
+                &["applicationarea=all", "caption", "image=delete", "tooltip"],
+                &["onaction"],
             ),
         ],
     ),
     (
-        &["subpagelink"],
+        &[LINK],
         PART_PAGE_WHOLE,
         &[
-            (ir::ControlKind::Group, "Counts", &["caption"]),
+            (ir::ControlKind::Group, "Counts", &["caption"], &[]),
             (
                 ir::ControlKind::Field,
                 "Usage",
-                &["applicationarea", "caption", "styleexpr", "tooltip"],
+                &["applicationarea=all", "caption", "styleexpr=usagestyle", "tooltip"],
+                &["ondrilldown"],
             ),
             (
                 ir::ControlKind::Field,
                 "Total",
-                &["applicationarea", "caption", "styleexpr", "tooltip"],
+                &["applicationarea=all", "caption", "styleexpr=usagestyle", "tooltip"],
+                &["__sourceset"],
             ),
         ],
     ),
@@ -560,52 +640,160 @@ const WHOLE_PARTS: [PartCells; 3] = [
 impl PartialEq<PartCells> for PartSlot<'_> {
     fn eq(&self, (host, page, controls): &PartCells) -> bool {
         self.host == *host
-            && self.page.iter().map(String::as_str).eq(page.iter().copied())
+            && self.page == *page
             && self.controls.len() == controls.len()
             && self
                 .controls
                 .iter()
                 .zip(controls.iter())
-                .all(|((k, n, p), (wk, wn, wp))| k == wk && name_is(n, wn) && p == wp)
+                .all(|((k, n, p, t, renamed), (wk, wn, wp, wt))| {
+                    k == wk && name_is(n, wn) && p == wp && t == wt && !renamed
+                })
     }
 }
 
-/// Part `part` of a host, shown by part control `host` (`PartSlot`).
-fn part_slot<'a>(engine: &'a crate::Engine, host: &'a ir::Control, part: &St) -> PartSlot<'a> {
+/// Part `part` of a host (object `host_object`), shown by part control `host` (`PartSlot`).
+fn part_slot<'a>(engine: &'a crate::Engine, host_object: usize, host: &'a ir::Control, part: &St) -> PartSlot<'a> {
     let object = part.borrow().object as usize;
-    let mut page: Vec<String> = engine.program.objects[object]
-        .properties
-        .iter()
-        .map(|(k, _)| k.to_ascii_lowercase())
-        .collect();
-    page.sort_unstable();
+    let program = &engine.program.objects[object];
+    let fields = match program.rec_slot.and_then(|r| program.globals.get(r)).map(|g| &g.ty) {
+        Some(RtType::Record(t, _)) => engine.tables.get(*t as usize).and_then(Option::as_ref),
+        _ => None,
+    };
+    let renamed = |c: &ir::Control| match c.binding {
+        ir::Binding::Field(f) => !fields
+            .and_then(|t| t.fields.get(f))
+            .is_some_and(|d| name_is(&c.name, &d.name)),
+        ir::Binding::Var(g) => !program.globals.get(g).is_some_and(|g| name_is(&c.name, &g.name)),
+        _ => false,
+    };
     PartSlot {
-        host: prop_names(host),
-        page,
+        host: facts(engine, host_object, host),
+        page: page_facts(&program.properties),
         controls: page_of(engine, part)
             .controls
             .iter()
-            .map(|c| (c.kind.clone(), c.name.as_str(), prop_names(c)))
+            .map(|c| {
+                let triggers = c.triggers.iter().map(|(n, _)| n.as_str()).collect();
+                (
+                    c.kind.clone(),
+                    c.name.as_str(),
+                    facts(engine, object, c),
+                    triggers,
+                    renamed(c),
+                )
+            })
             .collect(),
     }
 }
 
-/// The names of the properties of control `c`, sorted.
-fn prop_names(c: &ir::Control) -> Vec<&str> {
-    let mut names: Vec<&str> = c.props.iter().map(|(k, _)| k.as_str()).collect();
-    names.sort_unstable();
-    names
+/// The property names whose value is text no step reads, or an object `coded_extra_shape` compares itself.
+const ANY_VALUE: [&str; 6] = [
+    "caption",
+    "tooltip",
+    "obsoletereason",
+    "obsoletetag",
+    "sourcetable",
+    "tablerelation",
+];
+
+/// Property `name` with the value `text` as the cells are compared: `name=value` in lower case, or the name alone for
+/// `ANY_VALUE`.
+fn fact(name: &str, text: &str) -> String {
+    let name = name.to_ascii_lowercase();
+    if ANY_VALUE.contains(&name.as_str()) {
+        return name;
+    }
+    let value = text.trim().trim_matches('\'').to_ascii_lowercase();
+    format!("{name}={value}")
 }
 
-/// Whether the name of a control, quotes trimmed, is `want` in any case.
-fn name_is(name: &str, want: &str) -> bool {
-    name.trim().trim_matches('"').eq_ignore_ascii_case(want)
+/// The properties of a page as `fact`s, sorted.
+fn page_facts(properties: &[(String, String)]) -> Vec<String> {
+    let mut facts: Vec<String> = properties.iter().map(|(k, v)| fact(k, v)).collect();
+    facts.sort_unstable();
+    facts
 }
 
-/// Whether control `c` carries ApplicationArea, its TableRelation and the whole `set` of `RELATED_WIDE`, nothing more,
-/// as the related control of 1857's and 1871's pages does (1857 LT NJ1 Lines :271, LT NJ2 Lines :1014).
-fn whole_set(c: &ir::Control, set: &[&str]) -> bool {
-    c.props.len() == set.len() + 2 && c.prop("applicationarea").is_some() && set.iter().all(|k| c.prop(k).is_some())
+/// The properties of control `c` of object `object` as `fact`s, sorted. An expression is written by its shape: `var` (a
+/// page variable), `var[1]` (its first element) or `rec.<field><>text`; any other is `?`, which no cell has.
+fn facts(engine: &crate::Engine, object: usize, c: &ir::Control) -> Vec<String> {
+    let mut facts: Vec<String> = c
+        .props
+        .iter()
+        .map(|(k, v)| match v {
+            ir::PropVal::Lit(text) => fact(k, text),
+            ir::PropVal::Routine(r) => fact(k, &expression(engine, object, *r).unwrap_or_else(|| "?".into())),
+            ir::PropVal::Ext(..) => fact(k, "?"),
+        })
+        .collect();
+    facts.sort_unstable();
+    facts
+}
+
+/// The shape of the expression routine `r` of object `object` returns (`facts`).
+fn expression(engine: &crate::Engine, object: usize, r: usize) -> Option<String> {
+    use ir::{BinOp, Const, Expr, Place};
+    let global = |p: &Place| matches!(p, Place::Global(_));
+    match Session::exit_expression(engine, object, r)? {
+        Expr::Load(p) if global(p) => Some("var".into()),
+        Expr::Load(Place::Index(p, at)) if global(p) => {
+            matches!(at.as_slice(), [Expr::Const(Const::Integer(1))]).then(|| "var[1]".into())
+        }
+        Expr::Binary(BinOp::Ne, a, b) => {
+            let (Expr::Load(Place::Field(base, f)), Expr::Const(Const::Text(t))) = (unconverted(a), unconverted(b))
+            else {
+                return None;
+            };
+            let o = engine.program.objects.get(object)?;
+            let rec = o.rec_slot.filter(|&rec| **base == Place::Global(rec))?;
+            let RtType::Record(table, _) = &o.globals.get(rec)?.ty else {
+                return None;
+            };
+            let field = engine.tables.get(*table as usize)?.as_ref()?.fields.get(*f)?;
+            Some(format!("rec.{}<>{t}", field.name))
+        }
+        _ => None,
+    }
+}
+
+/// Whether the source table of the page is a line table of the cells (`line_fields`, `base_type`): the fields of the
+/// pages of its family, "Style Text" after Status in the tables that have it (1871 LT NB1 Line, where "Sort No." then
+/// stands before Remark; after Hint without it, 1847's sorted pages), and an OnValidate on
+/// Name, and on Value where the later control carries the TableRelation (1857 LT NJ2 Line), and on no other field.
+fn table_as_cells(
+    engine: &crate::Engine,
+    table: &al_data::TableDef,
+    declared: &al_data::TableDef,
+    sorted: bool,
+    relation: Relation,
+) -> bool {
+    let styled = table.fields.iter().any(|d| name_is(&d.name, "Style Text"));
+    let names: Vec<&'static str> = [
+        ("Group Code", true),
+        ("Entry No.", true),
+        ("Name", true),
+        ("Note", true),
+        ("Mark", true),
+        ("Value", true),
+        ("Shown", true),
+        ("Status", true),
+        ("Checked", relation == Relation::Later),
+        ("Style Text", styled),
+        ("Sort No.", sorted && styled),
+        ("Remark", true),
+        ("Hint", relation == Relation::None),
+        ("Sort No.", sorted && !styled),
+    ]
+    .into_iter()
+    .filter_map(|(name, has)| has.then_some(name))
+    .collect();
+    line_fields(engine, table, declared, &names).is_some_and(|fields| {
+        fields.into_iter().all(|(name, d, field)| {
+            let validated = name == "Name" || (name == "Value" && relation == Relation::Later);
+            base_type(name, &d.ty) && field.on_validate.is_some() == validated
+        })
+    })
 }
 
 /// Where the literal controls of `page` (object `object`, over `table`) stand among its other field controls, when
@@ -643,10 +831,14 @@ fn layout(
                 [(n, _)] if n == "onvalidate" => true,
                 _ => return None,
             };
-            let plain = field.is_some_and(|f| {
-                matches!(table.fields[f].ty, RtType::Text(Some(30))) && !field_validates(&engine.program, table, f)
-            });
-            if !(name.eq_ignore_ascii_case(want) && plain) {
+            let own: &[&str] = match set {
+                LiteralSet::EditableStyle => &["applicationarea=all", "editable=true", "style=none"],
+                LiteralSet::Editable => &["applicationarea=all", "editable=true"],
+                LiteralSet::Style => &["applicationarea=all", "style=none"],
+                LiteralSet::HiddenEditable => &["applicationarea=all", "editable=true", "visible=false"],
+                LiteralSet::Hidden => &["applicationarea=all", "visible=false"],
+            };
+            if !(name.eq_ignore_ascii_case(want) && field.is_some() && facts(engine, object, c) == own) {
                 return None;
             }
             literals.push((set, validate, others));
@@ -656,7 +848,13 @@ fn layout(
                 Some(_) => *want != "Kind",
                 None => *want == "Kind",
             };
-            if !(bound && name.eq_ignore_ascii_case(want)) {
+            let code: &[&str] = if matches!(*want, "Name" | "Value") {
+                &["onvalidate"]
+            } else {
+                &[]
+            };
+            let coded = c.triggers.iter().map(|(n, _)| n.as_str()).eq(code.iter().copied());
+            if !(bound && coded && name.eq_ignore_ascii_case(want)) {
                 return None;
             }
             others += 1;

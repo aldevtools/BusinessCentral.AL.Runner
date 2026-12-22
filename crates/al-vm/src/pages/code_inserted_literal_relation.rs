@@ -659,7 +659,7 @@ fn nt8_fact_set(changes: &[Change], base: Base) -> bool {
 }
 
 /// Whether the name of a control or a field, quotes trimmed, is `want` in any case.
-fn name_is(name: &str, want: &str) -> bool {
+pub(super) fn name_is(name: &str, want: &str) -> bool {
     name.trim().trim_matches('"').eq_ignore_ascii_case(want)
 }
 
@@ -682,9 +682,6 @@ fn table_changes(
     landing: bool,
     changes: &mut Vec<Change>,
 ) -> bool {
-    let Some(table_ir) = engine.program.objects[table.object as usize].table.as_ref() else {
-        return false;
-    };
     let expected: Vec<&str> = [
         "Group Code",
         "Entry No.",
@@ -700,46 +697,79 @@ fn table_changes(
     .filter(|n| !(landing && *n == "Checked"))
     .chain(["Sort No.", "Remark"])
     .collect();
+    let Some(fields) = line_fields(engine, table, declared, &expected) else {
+        return false;
+    };
+    fields.into_iter().all(|(name, d, field)| {
+        let typed = base_type(name, &d.ty)
+            || (matches!((name, &d.ty), ("Name" | "Value" | "Remark", RtType::Code(Some(30))))
+                && push(changes, Change::CodeField(name)));
+        let validate = match (name, field.on_validate.is_some()) {
+            ("Name", own) => own,
+            ("Value", own) if !landing => own,
+            ("Value" | "Remark", true) => push(changes, Change::FieldValidate(name)),
+            (_, own) => !own,
+        };
+        typed && validate
+    })
+}
+
+/// The fields of `table` as the line tables of the literal cells have them, each with its definition: the fields `names`
+/// in that order and no other, "Entry No." with AutoIncrement and no other field property, no TableRelation and no
+/// extension trigger on any field, and as declared (`declared`) the key ("Group Code", "Entry No."), with ("Group Code",
+/// "Sort No.") when `names` has that field (LT NT8 Line :1422-:1445). `None` for any other table. The types
+/// (`base_type`) and the OnValidate triggers are the caller's.
+pub(super) fn line_fields<'a>(
+    engine: &'a crate::Engine,
+    table: &'a al_data::TableDef,
+    declared: &al_data::TableDef,
+    names: &[&'static str],
+) -> Option<Vec<(&'static str, &'a al_data::FieldDef, &'a ir::Field)>> {
+    let table_ir = engine.program.objects[table.object as usize].table.as_ref()?;
     let fields: Vec<(usize, &al_data::FieldDef)> = table
         .fields
         .iter()
         .enumerate()
         .filter(|(_, d)| d.id < SYSTEM_FIELD)
         .collect();
-    if fields.len() != expected.len() {
-        return false;
+    if fields.len() != names.len() {
+        return None;
     }
-    let at = |i: usize| fields[i].0;
-    let keyed = declared.keys.len() == 2
-        && declared.keys[0] == [at(0), at(1)]
-        && declared.keys[1] == [at(0), at(expected.len() - 2)];
-    keyed
-        && fields.into_iter().zip(expected).all(|((f, d), name)| {
-            let Some(field) = table_ir.fields.get(f) else {
-                return false;
-            };
-            let typed = match (name, &d.ty) {
-                ("Group Code", RtType::Code(Some(10))) => true,
-                ("Entry No." | "Sort No.", RtType::Integer) => true,
-                ("Status" | "Checked", RtType::Text(Some(10))) => true,
-                ("Name" | "Note" | "Mark" | "Value" | "Shown" | "Remark", RtType::Text(Some(30))) => true,
-                ("Name" | "Value" | "Remark", RtType::Code(Some(30))) => push(changes, Change::CodeField(name)),
-                _ => false,
-            };
-            let validate = match (name, field.on_validate.is_some()) {
-                ("Name", own) => own,
-                ("Value", own) if !landing => own,
-                ("Value" | "Remark", true) => push(changes, Change::FieldValidate(name)),
-                (_, own) => !own,
-            };
-            name_is(&d.name, name)
-                && typed
-                && validate
+    let mut keys = vec![vec![fields.first()?.0, fields.get(1)?.0]];
+    if let Some(sort) = names.iter().position(|n| *n == "Sort No.") {
+        keys.push(vec![fields[0].0, fields[sort].0]);
+    }
+    if declared.keys != keys {
+        return None;
+    }
+    fields
+        .into_iter()
+        .zip(names)
+        .map(|((f, d), &name)| {
+            let field = table_ir.fields.get(f)?;
+            let plain = name_is(&d.name, name)
                 && field_properties_as_base(field, name)
                 && !field.relation
                 && field.ext_before_validate.is_empty()
-                && field.ext_after_validate.is_empty()
+                && field.ext_after_validate.is_empty();
+            plain.then_some((name, d, field))
         })
+        .collect()
+}
+
+/// Whether `ty` is the type the line tables of the literal cells give their field `name` (LT NT8 Line :1422-:1439, LT
+/// NH8 Line :819).
+pub(super) fn base_type(name: &str, ty: &RtType) -> bool {
+    matches!(
+        (name, ty),
+        ("Group Code", RtType::Code(Some(10)))
+            | ("Entry No." | "Sort No.", RtType::Integer)
+            | ("Status" | "Checked", RtType::Text(Some(10)))
+            | (
+                "Name" | "Note" | "Mark" | "Value" | "Shown" | "Style Text" | "Remark" | "Hint",
+                RtType::Text(Some(30))
+            )
+    )
 }
 
 /// Whether table field `field`, named `name`, declares the properties of its field in 1901: AutoIncrement = true on

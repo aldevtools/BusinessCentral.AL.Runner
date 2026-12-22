@@ -290,3 +290,23 @@ fn issue_10348_unmeasured_slots_keep_the_assumption() {
     let slots = include_str!("../../../../tests/neighbors/9655-literal-properties/src/SlotNeighbors.al");
     passes_flagged(&format!("{KINDS}\n{slots}"), "LT NA6 Nb Tests", 10);
 }
+
+/// One fact each beside a pinned cell's literal layout (SlotFactNeighbors.al on 1871's LT NB1 page, ValueNeighbors.al on
+/// its LT NB2 page): a trigger on a non-literal control, a property value or the source table differs from every pinned
+/// cell. Each passes and keeps the literal entry (review of al-runner PR 11071).
+#[test]
+fn issue_10348_one_fact_beside_a_pinned_layout_keeps_the_assumption() {
+    let facts = include_str!("../../../../tests/neighbors/9655-literal-properties/src/SlotFactNeighbors.al");
+    let values = include_str!("../../../../tests/neighbors/9655-literal-properties/src/ValueNeighbors.al");
+    let source = format!("{KINDS}\n{facts}\n{values}");
+    // M04 (no OnValidate on Value) is refused at a later step, so it is the neighbor app's alone.
+    for n in [0, 1, 2, 3, 5, 6, 7, 8, 9] {
+        passes_flagged(&source, &format!("LT NB1 M{n:02} Tests"), 1);
+    }
+    for n in 10..16 {
+        passes_flagged(&source, &format!("LT NB1T{n} Tests"), 1);
+    }
+    for n in [0, 1, 2] {
+        passes_flagged(&source, &format!("LT NB2 V{n:02} Tests"), 1);
+    }
+}
