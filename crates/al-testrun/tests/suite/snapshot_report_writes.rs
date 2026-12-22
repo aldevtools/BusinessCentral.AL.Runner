@@ -253,11 +253,8 @@ codeunit 50793 "SR Tests"
 }
 "#;
 
-/// Clean: corpus:"W3 Tx Probe"/TransactionTypeSnapshot_ReportThatWrites, whose Insert is a condition. Assumed: the statements, corpus PR 2466
-/// (IsolatedSubscriberMoreCommits.al Q1, Q5 and Q6).
-#[test]
-fn issue_10987_a_snapshot_report_refuses_its_writes_and_only_the_pinned_form_is_clean() {
-    let rt = CorpusRuntime::run_suites_with(
+fn run(options: &RunOptions) -> CorpusRuntime {
+    CorpusRuntime::run_suites_with(
         vec![AppSource {
             id: "a".into(),
             name: "a".into(),
@@ -270,8 +267,15 @@ fn issue_10987_a_snapshot_report_refuses_its_writes_and_only_the_pinned_form_is_
         None,
         Default::default(),
         &[SuiteRun::everything()],
-        &RunOptions::default(),
-    );
+        options,
+    )
+}
+
+/// Clean: corpus:"W3 Tx Probe"/TransactionTypeSnapshot_ReportThatWrites, whose Insert is a condition. Assumed: the statements, corpus PR 2466
+/// (IsolatedSubscriberMoreCommits.al Q1, Q5 and Q6).
+#[test]
+fn issue_10987_a_snapshot_report_refuses_its_writes_and_only_the_pinned_form_is_clean() {
+    let rt = run(&RunOptions::default());
     let assumed = Some("transaction-type-read-only-writes");
     let mut wrong = Vec::new();
     for (test, id) in [
@@ -302,4 +306,20 @@ fn issue_10987_a_snapshot_report_refuses_its_writes_and_only_the_pinned_form_is_
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// With writes in a TryFunction allowed the gate of `gate_used_try_write` is off, so the handler's own write finds no transaction there
+/// as anywhere else.
+#[test]
+fn issue_10987_a_try_function_of_the_handler_finds_no_transaction_when_writes_in_it_are_allowed() {
+    let rt = run(&RunOptions {
+        allow_write_in_try_functions: true,
+        ..RunOptions::default()
+    });
+    let results = rt.results();
+    let r = results.iter().find(|r| r.test == "HandlerTries").expect("the test");
+    let Outcome::Fail(text) = &r.outcome else {
+        panic!("{:?}", r.outcome);
+    };
+    assert!(text.contains("DB:BWTMissing:1"), "{text}");
 }
