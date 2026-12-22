@@ -76,7 +76,10 @@ impl Session {
         let matching = al_data::Store::count(&*self.store_for(rec)?, &cx, &t, &filters)
             .map_err(|e| Signal::unsupported(format!("store error {e}")))?;
         if matching == 0 {
-            return Err(Signal::unsupported(unpinned_denial(access, "a Truncate that removes no row")));
+            return Err(Signal::unsupported(unpinned_denial(
+                access,
+                "a Truncate that removes no row",
+            )));
         }
         assume(Assumption::InherentPermissionsLowerCaseLetters);
         Ok(())

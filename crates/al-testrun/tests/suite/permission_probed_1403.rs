@@ -844,7 +844,8 @@ fn extension_code_grants_follow_the_measured_majors() {
         // A procedure of the extension reads under the extended table's Permissions (corpus PR 2487), which "PQ E" lacks.
         let r = result(major, "TableExtensionModify");
         assert!(
-            matches!(&r.outcome, Outcome::Fail(why) if why.contains("PQ B Read: base")) && r.assumptions.contains(&LETTERS),
+            matches!(&r.outcome, Outcome::Fail(why) if why.contains("PQ B Read: base"))
+                && r.assumptions.contains(&LETTERS),
             "{major}: {:?} {:?}",
             r.outcome,
             r.assumptions

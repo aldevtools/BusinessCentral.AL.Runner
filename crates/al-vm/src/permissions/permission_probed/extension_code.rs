@@ -50,11 +50,11 @@ impl Session {
         let engine = self.engine.clone();
         let heads = engine.program.objects.heads();
         let ext = &engine.program.objects[caller];
-        let kind = ext.kind.extended()?;
-        let base = heads
-            .iter()
-            .position(|o| o.kind == kind && ext.extends_id.is_some() && o.id == ext.extends_id)?;
-        let procedure = ext.routines.get(self.call_stack.last()?.routine).is_some_and(|r| !r.is_trigger);
+        let base = self.extended_base(caller)?;
+        let procedure = ext
+            .routines
+            .get(self.call_stack.last()?.routine)
+            .is_some_and(|r| !r.is_trigger);
         let measured = matches!(ext.kind, al_ir::ObjKind::TableExtension | al_ir::ObjKind::PageExtension)
             && access.kind == 0
             && procedure
@@ -69,7 +69,10 @@ impl Session {
         };
         assume(Assumption::InherentPermissionsLowerCaseLetters);
         let none = ext.kind == al_ir::ObjKind::TableExtension
-            && al_version::gate_on(engine.target.as_ref(), al_version::Gate::ExtensionCodeWithoutBaseTableGrantFrom29);
+            && al_version::gate_on(
+                engine.target.as_ref(),
+                al_version::Gate::ExtensionCodeWithoutBaseTableGrantFrom29,
+            );
         Some(grant && !none)
     }
 
@@ -83,6 +86,17 @@ impl Session {
         }
         let base = self.measured_extension_base(access, by)?;
         Some(self.page_close_for_permission(base))
+    }
+
+    /// The table or page that extension object `caller` extends.
+    fn extended_base(&self, caller: usize) -> Option<usize> {
+        let engine = &self.engine.program.objects;
+        let ext = &engine[caller];
+        let kind = ext.kind.extended()?;
+        engine
+            .heads()
+            .iter()
+            .position(|o| o.kind == kind && ext.extends_id.is_some() && o.id == ext.extends_id)
     }
 
     /// The base object of extension `caller` when its code makes `access` in a shape corpus:"LT PC Probes" measures: an Insert into a
@@ -99,10 +113,7 @@ impl Session {
         let engine = self.engine.clone();
         let heads = engine.program.objects.heads();
         let ext = &engine.program.objects[caller];
-        let base_kind = ext.kind.extended()?;
-        let base = heads
-            .iter()
-            .position(|o| o.kind == base_kind && ext.extends_id.is_some() && o.id == ext.extends_id)?;
+        let base = self.extended_base(caller)?;
         let table = heads
             .iter()
             .position(|o| o.kind == al_ir::ObjKind::Table && o.id == Some(access.id))?;

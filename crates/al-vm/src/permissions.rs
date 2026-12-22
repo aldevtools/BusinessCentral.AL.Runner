@@ -28,9 +28,9 @@ use crate::{Engine, Session};
 
 // The permission cells corpus:"LT PC Probes" and corpus:"LT IA Inherent Lower Case" pin, a child of this module.
 mod permission_probed;
-use permission_probed::grant::Calc;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::Signal;
+use permission_probed::grant::Calc;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -855,7 +855,9 @@ impl Session {
     /// [`Session::license_verdict`] when the license limits some table (license_ceiling.rs).
     fn permission_verdict(&mut self, access: Access, target: Option<usize>, calc: Calc) -> Verdict {
         match self.sets_verdict(access, target, calc) {
-            Verdict::Allow if self.engine.license_caps() => self.license_verdict(access, target, calc == Calc::FlowField),
+            Verdict::Allow if self.engine.license_caps() => {
+                self.license_verdict(access, target, calc == Calc::FlowField)
+            }
             v => v,
         }
     }
@@ -1535,7 +1537,11 @@ impl Session {
         }
         // The reads the runtime makes for a running xmlport count as the xmlport's.
         self.permission_caller = if from_al { None } else { self.permission_run_object };
-        let calc = if method == al_builtins::record_op::RecordOp::CalcSums { Calc::Sums } else { Calc::No };
+        let calc = if method == al_builtins::record_op::RecordOp::CalcSums {
+            Calc::Sums
+        } else {
+            Calc::No
+        };
         let verdict = self.permission_verdict(access, Some(object), calc);
         self.permission_caller = None;
         match verdict {

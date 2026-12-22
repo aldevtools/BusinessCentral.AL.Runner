@@ -59,7 +59,14 @@ enum OneAway {
 impl Session {
     /// BC's error for a denied read `method` that finds a row, by the code of object `by`; `indirect` when its Permissions
     /// property grants the read. See [`Session::read_denial_of`].
-    pub(crate) fn read_denial(&self, method: RecordOp, args: &[Value], access: Access, indirect: bool, by: usize) -> Signal {
+    pub(crate) fn read_denial(
+        &self,
+        method: RecordOp,
+        args: &[Value],
+        access: Access,
+        indirect: bool,
+        by: usize,
+    ) -> Signal {
         self.read_denial_of(method, measured_read(method, args), access, indirect, by)
     }
 
