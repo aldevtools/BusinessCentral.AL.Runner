@@ -41,7 +41,9 @@ impl Session {
             .iter()
             .map(|a| match a {
                 ir::Arg::Ref(ir::Place::Global(_)) => true,
-                ir::Arg::Ref(ir::Place::Local(slot)) if *slot < caller_params => f.direct_dotnet.get(*slot) == Some(&true),
+                ir::Arg::Ref(ir::Place::Local(slot)) if *slot < caller_params => {
+                    f.direct_dotnet.get(*slot) == Some(&true)
+                }
                 ir::Arg::Ref(ir::Place::Local(_)) => true,
                 _ => false,
             })
@@ -64,7 +66,8 @@ impl super::DotNetState {
 /// `Target := recv` where `Target` is a by-value `MockGraphQuery` parameter: `places` names it, `args` holds its value. The
 /// caller's variable takes `recv`. Pinned for a directly bound parameter that holds nothing; assumed otherwise.
 pub(super) fn mock_param_assign(recv: Value, args: &[Value], places: &[Option<ir::Place>], f: &Frame) -> Value {
-    let direct = matches!(places.first(), Some(Some(ir::Place::Local(slot))) if f.direct_dotnet.get(*slot) == Some(&true));
+    let direct =
+        matches!(places.first(), Some(Some(ir::Place::Local(slot))) if f.direct_dotnet.get(*slot) == Some(&true));
     let pinned = direct && matches!(args.first(), Some(Value::Null));
     if !pinned {
         assume(Assumption::MockGraphQueryByValueParameter);
