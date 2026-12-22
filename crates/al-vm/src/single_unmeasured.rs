@@ -138,11 +138,7 @@ impl Session {
     fn in_handler(&self) -> bool {
         let objects = &self.engine.program.objects;
         let handler = |o: usize, r: usize| {
-            (objects.get(o).and_then(|o| o.routines.get(r))).is_some_and(|r| {
-                r.attributes
-                    .iter()
-                    .any(|a| crate::ui::UiKind::from_attribute(&a.name).is_some())
-            })
+            (objects.get(o).and_then(|o| o.routines.get(r))).is_some_and(crate::ui::is_handler_routine)
         };
         (self.call_stack.iter().zip(&self.frames)).any(|(c, &o)| !c.event && handler(o, c.routine))
     }

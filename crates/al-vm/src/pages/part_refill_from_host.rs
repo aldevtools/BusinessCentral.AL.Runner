@@ -142,6 +142,7 @@ fn measured_error(e: &al_builtins::native::AlError, at: ReadsAt) -> bool {
         relation,
         // Not read: the gate answers an error that left an error-collection scope as before the report column PR.
         collection: _,
+        handler: _,
     } = e.raised_by
     else {
         return false;

@@ -1,7 +1,8 @@
 // Neighbors of round 6 of al-runner PR 11000: a column whose source is a call of a procedure of the report. No cell measures
 // the test framework's unhandled dialog (Message, Confirm, StrMenu, Page.RunModal with no handler: MissingUIHandler) or the error a
 // handler raises (TestWrapped:<code>) in the call of a column; they keep main's refusal on the head, in a procedure of the report,
-// of a table and of a codeunit. Also the call on the data item's own record (Row.Method()): no cell measures it, main's answer.
+// of a table and of a codeunit. A raising StrMenu, ModalPage, Hyperlink, SendNotification or Page handler keeps a code the
+// cells list (Dialog): it is told apart by the handler the error left, and keeps main's answer. Also the call on the data item's own record (Row.Method()): no cell measures it, main's answer.
 table 64500 "RC6 Row"
 {
     fields
@@ -99,8 +100,22 @@ report 64502 "RC6 Report"
                 if StrMenu('a,b') = 0 then;
             4:
                 Page.RunModal(Page::"RC6 Card");
+            5:
+                Hyperlink('https://example.com');
+            6:
+                Notify();
+            7:
+                Page.Run(Page::"RC6 Card");
         end;
         exit('ok');
+    end;
+
+    local procedure Notify()
+    var
+        N: Notification;
+    begin
+        N.Message('n');
+        N.Send();
     end;
 }
 
@@ -270,5 +285,98 @@ codeunit 64503 "RC6 Tests"
         asserterror Report.SaveAs(Report::"RC6 Report", '', ReportFormat::Xml, OutStr);
         if StrPos(GetLastErrorText(), 'The SourceExpr for report control') <> 1 then
             Error('the error is "%1", expected the wrapped column error (site %2, mode %3)', GetLastErrorText(), Site, Mode);
+    end;
+
+    [Test]
+    [HandlerFunctions('StrMenuRaises')]
+    procedure Rep_StrMenuHandlerRaises()
+    begin
+        Check(1, 3);
+    end;
+
+    [Test]
+    [HandlerFunctions('ModalRaises')]
+    procedure Rep_ModalPageHandlerRaises()
+    begin
+        Check(1, 4);
+    end;
+
+    [Test]
+    [HandlerFunctions('StrMenuRaises')]
+    procedure Tbl_StrMenuHandlerRaises()
+    begin
+        Check(2, 3);
+    end;
+
+    [Test]
+    [HandlerFunctions('ModalRaises')]
+    procedure Tbl_ModalPageHandlerRaises()
+    begin
+        Check(2, 4);
+    end;
+
+    [Test]
+    [HandlerFunctions('StrMenuRaises')]
+    procedure Cu_StrMenuHandlerRaises()
+    begin
+        Check(3, 3);
+    end;
+
+    [Test]
+    [HandlerFunctions('ModalRaises')]
+    procedure Cu_ModalPageHandlerRaises()
+    begin
+        Check(3, 4);
+    end;
+
+    [Test]
+    [HandlerFunctions('HyperlinkRaises')]
+    procedure Rep_HyperlinkHandlerRaises()
+    begin
+        Check(1, 5);
+    end;
+
+    [Test]
+    [HandlerFunctions('NotificationRaises')]
+    procedure Rep_SendNotificationHandlerRaises()
+    begin
+        Check(1, 6);
+    end;
+
+    [Test]
+    [HandlerFunctions('PageRaises')]
+    procedure Rep_PageHandlerRaises()
+    begin
+        Check(1, 7);
+    end;
+
+    [StrMenuHandler]
+    procedure StrMenuRaises(Options: Text[1024]; var Choice: Integer; Instruction: Text[1024])
+    begin
+        Error('strmenu handler');
+    end;
+
+    [ModalPageHandler]
+    procedure ModalRaises(var P: TestPage "RC6 Card")
+    begin
+        Error('modal handler');
+    end;
+
+    [HyperlinkHandler]
+    procedure HyperlinkRaises(Url: Text[1024])
+    begin
+        Error('hyperlink handler');
+    end;
+
+    [SendNotificationHandler]
+    procedure NotificationRaises(var N: Notification): Boolean
+    begin
+        Error('notification handler');
+    end;
+
+    [PageHandler]
+    procedure PageRaises(var P: TestPage "RC6 Card")
+    begin
+        Error('page handler');
     end;
 }

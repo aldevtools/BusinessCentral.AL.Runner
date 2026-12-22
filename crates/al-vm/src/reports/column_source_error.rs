@@ -48,8 +48,7 @@ const EMPTY_MESSAGE: &str =
 /// The error codes the cells measure as wrapped when they leave a column's source call (ColumnSourceErrorsRaise.al: 74 raise sites
 /// in a procedure of the report, of a table and of a codeunit, 16 in the arguments; BC 27.5, 28.5 and 29.0). Each code is
 /// the code of the error the runner gives the raise site the cell names, and each is served only by equality with it; a code
-/// that is not here keeps main's refusal until a cell measures it (the test framework's `MissingUIHandler` and `TestWrapped:*`
-/// of a handler, a `Message`, `Confirm`, `StrMenu` or `Page.RunModal` with no handler or with a handler that raises, a
+/// that is not here keeps main's refusal until a cell measures it (the test framework's `MissingUIHandler`, a
 /// `DB:RecordExists`, every other `DB:` code, ...).
 const WRAPPED_CODES: &[&str] = &[
     "Dialog", // Error with every form of text and of ErrorInfo, a Validate trigger or a Codeunit.Run that raises it, Error('')
@@ -66,7 +65,8 @@ const WRAPPED_CODES: &[&str] = &[
 ];
 
 /// Whether the cells measure an error that leaves a column's source call as wrapped: its code is one of [`WRAPPED_CODES`], read
-/// by equality, and the facts the cells keep fixed hold: no TableRelation check, no record in another company, no error that left
+/// by equality, and the facts the cells keep fixed hold: no error of a handler function (no cell runs one, and a `StrMenu` or
+/// page handler's error keeps a listed code), no TableRelation check, no record in another company, no error that left
 /// an `ErrorBehavior(Collect)` procedure (its call stack holds a frame of the target, `Scoped_*` cells `target=Yes`, the fresh
 /// error here has none). The platform wraps what AL code raises inside the call, whoever raised it, on a temporary record too.
 /// The one error that leaves the call unwrapped in the cells is the Insert of an existing row: BC queues the Insert and raises
@@ -78,6 +78,7 @@ fn column_error_wrapped(e: &AlError) -> bool {
         record,
         relation: None,
         collection: Collection::None,
+        handler: false,
     } = e.raised_by
     else {
         return false;

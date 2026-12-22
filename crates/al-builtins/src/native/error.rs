@@ -64,6 +64,9 @@ pub struct RaisedBy {
     pub relation: Option<RelationShape>,
     /// How the error relates to the error collection (al-vm `errorcollect.rs`).
     pub collection: Collection,
+    /// Whether the error left a handler function, or is the conversion of a value to a handler's parameter (al-vm
+    /// `callstack.rs` `add_leaving_frame`, `ui.rs`). Noted on the way out, not only while the error has no frame.
+    pub handler: bool,
 }
 
 /// [`RaisedBy::collection`].
@@ -113,6 +116,7 @@ impl std::fmt::Debug for RaisedBy {
             .field("record", &self.record)
             .field("relation", &self.relation)
             .field("collection", &self.collection)
+            .field("handler", &self.handler)
             .finish()
     }
 }
