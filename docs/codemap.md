@@ -478,7 +478,8 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `stale_own_modify.rs`: A Modify through a stale buffer, and the Modify after a failed guarded Insert. Entry: `check_failed_insert_stale`.
 - `version_entry.rs`: A buffer's row version source, for Modify after a failed Insert. Entry: `version_after_table_write`.
 - `reports.rs`: Report objects at run time: dataset walk, triggers. Entry: `report_builtin`.
-- `reports/` (4 files): Report objects. Files: `item_view.rs`, `dependency_items.rs`, `transaction_world.rs`, `property_gates.rs`
+- `reports/`: Report objects. Files: `item_view.rs`, `dependency_items.rs`, `transaction_world.rs`, `property_gates.rs`
+- `reports/request_handler.rs`: Which writes a `[RequestPageHandler]` may make. Entry: `in_request_handler_call`, `request_handler_refuses_write`.
 - `report_placeholder/`: `mod.rs` writes the output of a rendering save.
 - `report_render/`: The Html of a Word layout made by BC's own merger…
 - `report_save/`: Answer of a rendering save as one table of cells.
