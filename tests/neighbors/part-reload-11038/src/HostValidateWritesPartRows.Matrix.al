@@ -1388,7 +1388,7 @@ codeunit 94754 "LT HVP Tests"
         Observer.Verify();
     end;
 
-    // NB6: Document host with one part: main's path.
+    // NB6: Document host with one part: read again as on a Card (corpus PR 2470).
     // CLAIM: the part shows NEW2 (not measured: main's result stays).
     [Test]
     procedure NB6_DocumentHost_OnePart()
