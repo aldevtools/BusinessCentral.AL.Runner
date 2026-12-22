@@ -57,8 +57,8 @@ impl Session {
     /// - `Active` and `CurrentKeyIndex`: every such key, whoever declares it (the table, an extension of any app, a table of a
     ///   dependency app or of Microsoft) and whatever holds the record (Open, temporary Open, GetTable of a stored or temporary
     ///   Record): corpus-pr2224:"LT KRA Disabled Key Tests", "LT KRA Disabled Key More"/PropertyKeys_Open,
-    ///   CurrentKeyIndex_DisabledKey and SetCurrentKey_DisabledKey; the other shapes were measured on a local BC with the cells
-    ///   of corpus-pr2486:"LT KDK Disabled Key Shapes".
+    ///   CurrentKeyIndex_DisabledKey and SetCurrentKey_DisabledKey; the other shapes were measured with a standalone app on a local
+    ///   BC (assumption entries keyref-active-disabled-key and disabled-key-current-key-index).
     /// - `UniqueCheck`: the shape of corpus-pr2226:"LT DKU Disabled Unique Key" (tests `DisabledKey_Insert_Stored`,
     ///   `DisabledKey_Modify_Stored`; the temporary tests there measure the enforced key): a secondary key of one Code field with
     ///   the two properties `Enabled = false` and `Unique = true`, declared by a table of an app under test, a non-blank value,
