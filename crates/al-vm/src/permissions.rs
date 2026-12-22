@@ -24,6 +24,7 @@
 //! `run.rs`). Entry points: `SetModel::compose`, `Session::assign_permission_set`, `permission_gate`,
 //! `permissions_lowered_at_end`.
 
+use crate::globaltriggers::GlobalOp;
 use crate::{Engine, Session};
 
 // The permission cells corpus:"LT PC Probes" and corpus:"LT IA Inherent Lower Case" pin, a child of this module.
@@ -1664,6 +1665,18 @@ impl Session {
                 let filters = rec.borrow().filters.clone();
                 let matching = al_data::Store::count(&*self.store_for(rec)?, &cx, &t, &filters)
                     .map_err(|e| Signal::unsupported(format!("store error {e}")))?;
+                // A bulk write that goes row by row raises nothing over no row: a subscriber of the table's events (also
+                // an unbound manual one), or the table's trigger with RunTrigger (corpus PR 2487).
+                if matching == 0 && self.bulk_goes_by_row(&t, method, triggers) {
+                    // Global triggers are not measured here: refused as a write with triggers.
+                    let global = if method == R::ModifyAll {
+                        GlobalOp::Modify
+                    } else {
+                        GlobalOp::Delete
+                    };
+                    let global = self.global_enabled(&t, global)?;
+                    return self.row_state_write_denial(access, caller, global);
+                }
                 if matching == 0 && !self.bulk_no_match_denied(method, rec, args, access, indirect, by, caller, rows)? {
                     self.row_state_write_denial(access, caller, triggers)?;
                 }
@@ -1672,6 +1685,12 @@ impl Session {
             R::Truncate if self.truncates_empty_table(rec, caller)? => return Ok(()),
             R::Truncate => self.truncate_denial(rec, access, caller)?,
             _ => return refuse("ADR-062 section 2"),
+        }
+        // A write in a TryFunction whose result is used raises TryFunctionWrite before the permission check; a Truncate
+        // there has its own error (corpus PR 2487).
+        match method {
+            R::Truncate => self.refuse_used_try_write(method)?,
+            _ => self.gate_used_try_write(&method.name().to_ascii_uppercase())?,
         }
         let heads = self.engine.program.objects.heads();
         let name = &heads[rec.borrow().table as usize].name;
@@ -1694,6 +1713,16 @@ impl Session {
             ),
             &format!("DB:Client{word}Denied"),
         ))
+    }
+
+    fn bulk_goes_by_row(&self, t: &al_data::TableDef, method: al_builtins::record_op::RecordOp, run_trigger: bool) -> bool {
+        use al_builtins::record_op::RecordOp as R;
+        let (events, trigger) = match method {
+            R::ModifyAll => (["onbeforemodifyevent", "onaftermodifyevent"], "OnModify"),
+            _ => (["onbeforedeleteevent", "onafterdeleteevent"], "OnDelete"),
+        };
+        events.iter().any(|e| self.engine.events.is_subscribed(t.object as usize, e))
+            || (run_trigger && self.table_trigger(t, trigger).is_some())
     }
 
     /// The name of the table object with id `id`, as BC's texts name it.
