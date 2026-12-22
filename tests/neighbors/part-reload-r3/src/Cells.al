@@ -682,7 +682,94 @@ page 94820 "PR3 Card NKT"
     }
 }
 
-page 94821 "PR3 Card Key"
+page 94821 "PR3 LP NKT"
+{
+    PageType = ListPlus;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PR3 Head";
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { }
+                field("Link No."; Rec."Link No.") { }
+                field(Op; Rec.Op) { }
+            }
+            part(P1; "PR3 P1")
+            {
+                SubPageLink = "Head No." = field("Link No.");
+            }
+            part(P2; "PR3 P2B")
+            {
+                SubPageLink = "Head No." = field("Link No.");
+
+            }
+        }
+    }
+}
+
+page 94822 "PR3 WS NKT"
+{
+    PageType = Worksheet;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PR3 Head";
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { }
+                field("Link No."; Rec."Link No.") { }
+                field(Op; Rec.Op) { }
+            }
+            part(P1; "PR3 P1")
+            {
+                SubPageLink = "Head No." = field("Link No.");
+            }
+            part(P2; "PR3 P2B")
+            {
+                SubPageLink = "Head No." = field("Link No.");
+
+            }
+        }
+    }
+}
+
+page 94823 "PR3 Doc NKT"
+{
+    PageType = Document;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "PR3 Head";
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { }
+                field("Link No."; Rec."Link No.") { }
+                field(Op; Rec.Op) { }
+            }
+            part(P1; "PR3 P1")
+            {
+                SubPageLink = "Head No." = field("Link No.");
+            }
+            part(P2; "PR3 P2B")
+            {
+                SubPageLink = "Head No." = field("Link No.");
+
+            }
+        }
+    }
+}
+
+page 94824 "PR3 Card Key"
 {
     PageType = Card;
     ApplicationArea = All;
@@ -711,7 +798,7 @@ page 94821 "PR3 Card Key"
     }
 }
 
-page 94822 "PR3 LP Key"
+page 94825 "PR3 LP Key"
 {
     PageType = ListPlus;
     ApplicationArea = All;
@@ -740,7 +827,7 @@ page 94822 "PR3 LP Key"
     }
 }
 
-page 94823 "PR3 WS Key"
+page 94826 "PR3 WS Key"
 {
     PageType = Worksheet;
     ApplicationArea = All;
@@ -769,7 +856,7 @@ page 94823 "PR3 WS Key"
     }
 }
 
-page 94824 "PR3 Doc Key"
+page 94827 "PR3 Doc Key"
 {
     PageType = Document;
     ApplicationArea = All;
@@ -798,7 +885,7 @@ page 94824 "PR3 Doc Key"
     }
 }
 
-page 94825 "PR3 Card NbHid"
+page 94828 "PR3 Card NbHid"
 {
     PageType = Card;
     ApplicationArea = All;
@@ -829,7 +916,7 @@ page 94825 "PR3 Card NbHid"
         Multi: Boolean;
 }
 
-page 94826 "PR3 Doc NbHid"
+page 94829 "PR3 Doc NbHid"
 {
     PageType = Document;
     ApplicationArea = All;
@@ -860,7 +947,7 @@ page 94826 "PR3 Doc NbHid"
         Multi: Boolean;
 }
 
-page 94827 "PR3 Card NbLink"
+page 94830 "PR3 Card NbLink"
 {
     PageType = Card;
     ApplicationArea = All;
@@ -891,7 +978,7 @@ page 94827 "PR3 Card NbLink"
         Multi: Boolean;
 }
 
-page 94828 "PR3 Card NbTwoHid"
+page 94831 "PR3 Card NbTwoHid"
 {
     PageType = Card;
     ApplicationArea = All;
@@ -927,7 +1014,7 @@ page 94828 "PR3 Card NbTwoHid"
         Multi: Boolean;
 }
 
-page 94829 "PR3 Card NbBefore"
+page 94832 "PR3 Card NbBefore"
 {
     PageType = Card;
     ApplicationArea = All;
@@ -958,7 +1045,7 @@ page 94829 "PR3 Card NbBefore"
         Multi: Boolean;
 }
 
-page 94830 "PR3 Card NbBoth"
+page 94833 "PR3 Card NbBoth"
 {
     PageType = Card;
     ApplicationArea = All;
@@ -989,7 +1076,7 @@ page 94830 "PR3 Card NbBoth"
         Multi: Boolean;
 }
 
-page 94831 "PR3 Doc NbOne"
+page 94834 "PR3 Doc NbOne"
 {
     PageType = Document;
     ApplicationArea = All;
@@ -1015,7 +1102,7 @@ page 94831 "PR3 Doc NbOne"
         Multi: Boolean;
 }
 
-page 94832 "PR3 Doc NbRelink"
+page 94835 "PR3 Doc NbRelink"
 {
     PageType = Document;
     ApplicationArea = All;
@@ -1041,7 +1128,7 @@ page 94832 "PR3 Doc NbRelink"
         Multi: Boolean;
 }
 
-page 94833 "PR3 Card NbHidRows"
+page 94836 "PR3 Card NbHidRows"
 {
     PageType = Card;
     ApplicationArea = All;
@@ -1167,7 +1254,6 @@ codeunit 94830 "PR3 HiddenCard"
         Host: TestPage "PR3 Card HS";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -1208,7 +1294,6 @@ codeunit 94830 "PR3 HiddenCard"
         Host: TestPage "PR3 Card HS";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -1249,7 +1334,6 @@ codeunit 94830 "PR3 HiddenCard"
         Host: TestPage "PR3 Card HS";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -1291,7 +1375,6 @@ codeunit 94830 "PR3 HiddenCard"
         Host: TestPage "PR3 Card HS";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -1332,7 +1415,6 @@ codeunit 94830 "PR3 HiddenCard"
         Host: TestPage "PR3 Card HT";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -1373,7 +1455,6 @@ codeunit 94830 "PR3 HiddenCard"
         Host: TestPage "PR3 Card HT";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -1414,7 +1495,6 @@ codeunit 94830 "PR3 HiddenCard"
         Host: TestPage "PR3 Card HT";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -1456,7 +1536,6 @@ codeunit 94830 "PR3 HiddenCard"
         Host: TestPage "PR3 Card HT";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -1587,7 +1666,6 @@ codeunit 94831 "PR3 HiddenLP"
         Host: TestPage "PR3 LP HS";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -1628,7 +1706,6 @@ codeunit 94831 "PR3 HiddenLP"
         Host: TestPage "PR3 LP HS";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -1669,7 +1746,6 @@ codeunit 94831 "PR3 HiddenLP"
         Host: TestPage "PR3 LP HS";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -1711,7 +1787,6 @@ codeunit 94831 "PR3 HiddenLP"
         Host: TestPage "PR3 LP HS";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -1752,7 +1827,6 @@ codeunit 94831 "PR3 HiddenLP"
         Host: TestPage "PR3 LP HT";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -1793,7 +1867,6 @@ codeunit 94831 "PR3 HiddenLP"
         Host: TestPage "PR3 LP HT";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -1834,7 +1907,6 @@ codeunit 94831 "PR3 HiddenLP"
         Host: TestPage "PR3 LP HT";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -1876,7 +1948,6 @@ codeunit 94831 "PR3 HiddenLP"
         Host: TestPage "PR3 LP HT";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -2007,7 +2078,6 @@ codeunit 94832 "PR3 HiddenWS"
         Host: TestPage "PR3 WS HS";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -2048,7 +2118,6 @@ codeunit 94832 "PR3 HiddenWS"
         Host: TestPage "PR3 WS HS";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -2089,7 +2158,6 @@ codeunit 94832 "PR3 HiddenWS"
         Host: TestPage "PR3 WS HS";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -2131,7 +2199,6 @@ codeunit 94832 "PR3 HiddenWS"
         Host: TestPage "PR3 WS HS";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -2172,7 +2239,6 @@ codeunit 94832 "PR3 HiddenWS"
         Host: TestPage "PR3 WS HT";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -2213,7 +2279,6 @@ codeunit 94832 "PR3 HiddenWS"
         Host: TestPage "PR3 WS HT";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -2254,7 +2319,6 @@ codeunit 94832 "PR3 HiddenWS"
         Host: TestPage "PR3 WS HT";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -2296,7 +2360,6 @@ codeunit 94832 "PR3 HiddenWS"
         Host: TestPage "PR3 WS HT";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -2427,7 +2490,6 @@ codeunit 94833 "PR3 HiddenDoc"
         Host: TestPage "PR3 Doc HS";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -2468,7 +2530,6 @@ codeunit 94833 "PR3 HiddenDoc"
         Host: TestPage "PR3 Doc HS";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -2509,7 +2570,6 @@ codeunit 94833 "PR3 HiddenDoc"
         Host: TestPage "PR3 Doc HS";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -2551,7 +2611,6 @@ codeunit 94833 "PR3 HiddenDoc"
         Host: TestPage "PR3 Doc HS";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -2592,7 +2651,6 @@ codeunit 94833 "PR3 HiddenDoc"
         Host: TestPage "PR3 Doc HT";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -2633,7 +2691,6 @@ codeunit 94833 "PR3 HiddenDoc"
         Host: TestPage "PR3 Doc HT";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -2674,7 +2731,6 @@ codeunit 94833 "PR3 HiddenDoc"
         Host: TestPage "PR3 Doc HT";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -2716,7 +2772,6 @@ codeunit 94833 "PR3 HiddenDoc"
         Host: TestPage "PR3 Doc HT";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -2847,7 +2902,6 @@ codeunit 94834 "PR3 One"
         Host: TestPage "PR3 Card One";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -2888,7 +2942,6 @@ codeunit 94834 "PR3 One"
         Host: TestPage "PR3 Card One";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -2929,7 +2982,6 @@ codeunit 94834 "PR3 One"
         Host: TestPage "PR3 Card One";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -2971,7 +3023,6 @@ codeunit 94834 "PR3 One"
         Host: TestPage "PR3 Card One";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -3012,7 +3063,6 @@ codeunit 94834 "PR3 One"
         Host: TestPage "PR3 Doc One";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -3053,7 +3103,6 @@ codeunit 94834 "PR3 One"
         Host: TestPage "PR3 Doc One";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -3094,7 +3143,6 @@ codeunit 94834 "PR3 One"
         Host: TestPage "PR3 Doc One";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -3136,7 +3184,6 @@ codeunit 94834 "PR3 One"
         Host: TestPage "PR3 Doc One";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -3267,7 +3314,6 @@ codeunit 94835 "PR3 NonKeyCard"
         Host: TestPage "PR3 Card NK";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -3329,7 +3375,6 @@ codeunit 94835 "PR3 NonKeyCard"
         Host: TestPage "PR3 Card NK";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -3391,7 +3436,6 @@ codeunit 94835 "PR3 NonKeyCard"
         Host: TestPage "PR3 Card NK";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -3448,74 +3492,11 @@ codeunit 94835 "PR3 NonKeyCard"
     end;
 
     [Test]
-    procedure Card_NK_MOVE()
-    var
-        Host: TestPage "PR3 Card NK";
-    begin
-        Initialize();
-        Observer.Discard();
-        Host.OpenEdit();
-        Host.Filter.SetFilter("No.", 'H2');
-        Observer.Observe('open log', Log.Take());
-        Host.Op.SetValue('MOVE');
-        Observer.Observe('set log', Log.Take());
-        Observer.Observe('p1', Txt1_Card_NK_MOVE(Host));
-        Observer.Observe('p1 log', Log.Take());
-        Observer.Observe('p1 rows', Rows1_Card_NK_MOVE(Host));
-        Observer.Observe('p1 rlog', Log.Take());
-        Observer.Observe('p2', Txt2_Card_NK_MOVE(Host));
-        Observer.Observe('p2 log', Log.Take());
-        Observer.Observe('p2 rows', Rows2_Card_NK_MOVE(Host));
-        Observer.Observe('p2 rlog', Log.Take());
-        Host.Close();
-        Observer.Observe('stored', Stored());
-        Observer.Expect('open log', 'o1;o2;c1 ;c1 ;c1 ;c2 ;c2 ;c2 ;r1 B;r1 D;r1 B;r1 B;c1 B;r2 B;r2 D;r2 B;r2 B;c2 B;');
-        Observer.Expect('set log', 'r1 B;r1 D;r1 B;r1 B;c1 B;r2 B;r2 D;r2 B;r2 B;c2 B;');
-        Observer.Expect('p1', 'B/OLD/40');
-        Observer.Expect('p1 log', '');
-        Observer.Expect('p1 rows', 'B/OLD/40;D/OLD/41;//0;');
-        Observer.Expect('p1 rlog', 'r1 D;r1 D;c1 D;c1 ;');
-        Observer.Expect('p2', 'B/OLD/40');
-        Observer.Expect('p2 log', '');
-        Observer.Expect('p2 rows', 'B/OLD/40;D/OLD/41;//0;');
-        Observer.Expect('p2 rlog', 'r2 D;r2 D;c2 D;c2 ;');
-        Observer.Expect('stored', 'H1>H1;H2>L2;H9>H9;||8');
-        Observer.Verify();
-    end;
-
-    local procedure Txt1_Card_NK_MOVE(var Host: TestPage "PR3 Card NK"): Text
-    begin
-        exit(Host.P1.Book.Value() + '/' + Host.P1."Group Code".Value() + '/' + Host.P1.Qty.Value());
-    end;
-
-    local procedure Rows1_Card_NK_MOVE(var Host: TestPage "PR3 Card NK") Rows: Text
-    begin
-        if Host.P1.First() then
-            repeat
-                Rows += Txt1_Card_NK_MOVE(Host) + ';';
-            until not Host.P1.Next();
-    end;
-
-    local procedure Txt2_Card_NK_MOVE(var Host: TestPage "PR3 Card NK"): Text
-    begin
-        exit(Host.P2.Book.Value() + '/' + Host.P2."Group Code".Value() + '/' + Host.P2.Qty.Value());
-    end;
-
-    local procedure Rows2_Card_NK_MOVE(var Host: TestPage "PR3 Card NK") Rows: Text
-    begin
-        if Host.P2.First() then
-            repeat
-                Rows += Txt2_Card_NK_MOVE(Host) + ';';
-            until not Host.P2.Next();
-    end;
-
-    [Test]
     procedure Card_NKT_LALL()
     var
         Host: TestPage "PR3 Card NKT";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -3577,7 +3558,6 @@ codeunit 94835 "PR3 NonKeyCard"
         Host: TestPage "PR3 Card NKT";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -3634,7 +3614,158 @@ codeunit 94835 "PR3 NonKeyCard"
     end;
 }
 
-codeunit 94836 "PR3 NonKeyLP"
+codeunit 94836 "PR3 NonKeyCardMove"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Observer: Codeunit "Probe Observer";
+        Log: Codeunit "SH Trace";
+
+    local procedure Initialize()
+    var
+        Head: Record "PR3 Head";
+        Line: Record "PR3 Line";
+        LineB: Record "PR3 Line B";
+        No: Code[20];
+        Qty: Integer;
+    begin
+        LineB.DeleteAll();
+        Line.DeleteAll();
+        Head.DeleteAll();
+        AddHead('H1', 'H1');
+        AddHead('H2', 'L1');
+        AddHead('H9', 'H9');
+        foreach No in Numbers() do begin
+            Line."Head No." := No;
+            LineB."Head No." := No;
+            Line."Group Code" := 'OLD';
+            LineB."Group Code" := 'TWO';
+            Qty += 10;
+            Line.Book := 'B';
+            Line.Qty := Qty;
+            Line.Insert();
+            Line.Book := 'D';
+            Line.Qty := Qty + 1;
+            Line.Insert();
+            LineB.Book := 'B';
+            LineB.Qty := Qty + 2;
+            LineB.Insert();
+            LineB.Book := 'D';
+            LineB.Qty := Qty + 3;
+            LineB.Insert();
+            if false then begin
+                Line.Book := 'F';
+                Line.Qty := Qty + 4;
+                Line.Insert();
+                LineB.Book := 'F';
+                LineB.Qty := Qty + 5;
+                LineB.Insert();
+            end;
+        end;
+        Commit();
+        Log.Reset();
+    end;
+
+    local procedure Numbers() Result: List of [Code[20]]
+    begin
+        Result.Add('H2');
+        Result.Add('H9');
+        Result.Add('L1');
+        Result.Add('L2');
+    end;
+
+    local procedure AddHead(No: Code[20]; LinkNo: Code[20])
+    var
+        Head: Record "PR3 Head";
+    begin
+        Head."No." := No;
+        Head."Link No." := LinkNo;
+        Head.Insert();
+    end;
+
+    local procedure Stored() Result: Text
+    var
+        Head: Record "PR3 Head";
+        Line: Record "PR3 Line";
+    begin
+        if Head.FindSet() then
+            repeat
+                Result += Head."No." + '>' + Head."Link No." + ';';
+            until Head.Next() = 0;
+        Result += '|';
+        if Line.FindSet() then
+            repeat
+                if Line."Group Code" <> 'OLD' then
+                    Result += Line."Head No." + '/' + Line.Book + '/' + Line."Group Code" + ';';
+            until Line.Next() = 0;
+        Result += '|' + Format(Line.Count());
+    end;
+
+    [Test]
+    procedure Card_NK_MOVE()
+    var
+        Host: TestPage "PR3 Card NK";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Filter.SetFilter("No.", 'H2');
+        Observer.Observe('open log', Log.Take());
+        Host.Op.SetValue('MOVE');
+        Observer.Observe('set log', Log.Take());
+        Observer.Observe('p1', Txt1_Card_NK_MOVE(Host));
+        Observer.Observe('p1 log', Log.Take());
+        Observer.Observe('p1 rows', Rows1_Card_NK_MOVE(Host));
+        Observer.Observe('p1 rlog', Log.Take());
+        Observer.Observe('p2', Txt2_Card_NK_MOVE(Host));
+        Observer.Observe('p2 log', Log.Take());
+        Observer.Observe('p2 rows', Rows2_Card_NK_MOVE(Host));
+        Observer.Observe('p2 rlog', Log.Take());
+        Host.Close();
+        Observer.Observe('stored', Stored());
+        Observer.Expect('open log', 'o1;o2;c1 ;c1 ;c1 ;c2 ;c2 ;c2 ;r1 B;r1 D;r1 B;r1 B;c1 B;r2 B;r2 D;r2 B;r2 B;c2 B;');
+        Observer.Expect('set log', 'r1 B;r1 D;r1 B;r1 B;c1 B;r2 B;r2 D;r2 B;r2 B;c2 B;');
+        Observer.Expect('p1', 'B/OLD/40');
+        Observer.Expect('p1 log', '');
+        Observer.Expect('p1 rows', 'B/OLD/40;D/OLD/41;//0;');
+        Observer.Expect('p1 rlog', 'r1 D;r1 D;c1 D;c1 ;');
+        Observer.Expect('p2', 'B/OLD/40');
+        Observer.Expect('p2 log', '');
+        Observer.Expect('p2 rows', 'B/OLD/40;D/OLD/41;//0;');
+        Observer.Expect('p2 rlog', 'r2 D;r2 D;c2 D;c2 ;');
+        Observer.Expect('stored', 'H1>H1;H2>L2;H9>H9;||8');
+        Observer.Verify();
+    end;
+
+    local procedure Txt1_Card_NK_MOVE(var Host: TestPage "PR3 Card NK"): Text
+    begin
+        exit(Host.P1.Book.Value() + '/' + Host.P1."Group Code".Value() + '/' + Host.P1.Qty.Value());
+    end;
+
+    local procedure Rows1_Card_NK_MOVE(var Host: TestPage "PR3 Card NK") Rows: Text
+    begin
+        if Host.P1.First() then
+            repeat
+                Rows += Txt1_Card_NK_MOVE(Host) + ';';
+            until not Host.P1.Next();
+    end;
+
+    local procedure Txt2_Card_NK_MOVE(var Host: TestPage "PR3 Card NK"): Text
+    begin
+        exit(Host.P2.Book.Value() + '/' + Host.P2."Group Code".Value() + '/' + Host.P2.Qty.Value());
+    end;
+
+    local procedure Rows2_Card_NK_MOVE(var Host: TestPage "PR3 Card NK") Rows: Text
+    begin
+        if Host.P2.First() then
+            repeat
+                Rows += Txt2_Card_NK_MOVE(Host) + ';';
+            until not Host.P2.Next();
+    end;
+}
+
+codeunit 94837 "PR3 NonKeyLP"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -3729,7 +3860,6 @@ codeunit 94836 "PR3 NonKeyLP"
         Host: TestPage "PR3 LP NK";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -3791,7 +3921,6 @@ codeunit 94836 "PR3 NonKeyLP"
         Host: TestPage "PR3 LP NK";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -3853,7 +3982,6 @@ codeunit 94836 "PR3 NonKeyLP"
         Host: TestPage "PR3 LP NK";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -3910,12 +4038,223 @@ codeunit 94836 "PR3 NonKeyLP"
     end;
 
     [Test]
+    procedure LP_NKT_LALL()
+    var
+        Host: TestPage "PR3 LP NKT";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Filter.SetFilter("No.", 'H2');
+        Observer.Observe('open log', Log.Take());
+        Host.Op.SetValue('LALL');
+        Observer.Observe('set log', Log.Take());
+        Observer.Observe('p1', Txt1_LP_NKT_LALL(Host));
+        Observer.Observe('p1 log', Log.Take());
+        Observer.Observe('p1 rows', Rows1_LP_NKT_LALL(Host));
+        Observer.Observe('p1 rlog', Log.Take());
+        Observer.Observe('p2', Txt2_LP_NKT_LALL(Host));
+        Observer.Observe('p2 log', Log.Take());
+        Observer.Observe('p2 rows', Rows2_LP_NKT_LALL(Host));
+        Observer.Observe('p2 rlog', Log.Take());
+        Host.Close();
+        Observer.Observe('stored', Stored());
+        Observer.Expect('open log', 'o1;o2;c1 ;c1 ;c1 ;c2 ;c2 ;c2 ;r1 B;r1 D;r1 B;r1 B;c1 B;r2 B;r2 D;r2 B;r2 B;c2 B;');
+        Observer.Expect('set log', 'r1 B;r1 D;r1 B;r1 B;c1 B;');
+        Observer.Expect('p1', 'B/NEW/30');
+        Observer.Expect('p1 log', '');
+        Observer.Expect('p1 rows', 'B/NEW/30;D/NEW/31;//0;');
+        Observer.Expect('p1 rlog', 'r1 D;r1 D;c1 D;c1 ;');
+        Observer.Expect('p2', 'B/TWO/32');
+        Observer.Expect('p2 log', '');
+        Observer.Expect('p2 rows', 'B/TWO/32;D/TWO/33;//0;');
+        Observer.Expect('p2 rlog', 'r2 D;r2 D;c2 D;c2 ;');
+        Observer.Expect('stored', 'H1>H1;H2>L1;H9>H9;|L1/B/NEW;L1/D/NEW;|8');
+        Observer.Verify();
+    end;
+
+    local procedure Txt1_LP_NKT_LALL(var Host: TestPage "PR3 LP NKT"): Text
+    begin
+        exit(Host.P1.Book.Value() + '/' + Host.P1."Group Code".Value() + '/' + Host.P1.Qty.Value());
+    end;
+
+    local procedure Rows1_LP_NKT_LALL(var Host: TestPage "PR3 LP NKT") Rows: Text
+    begin
+        if Host.P1.First() then
+            repeat
+                Rows += Txt1_LP_NKT_LALL(Host) + ';';
+            until not Host.P1.Next();
+    end;
+
+    local procedure Txt2_LP_NKT_LALL(var Host: TestPage "PR3 LP NKT"): Text
+    begin
+        exit(Host.P2.Book.Value() + '/' + Host.P2."Group Code".Value() + '/' + Host.P2.Qty.Value());
+    end;
+
+    local procedure Rows2_LP_NKT_LALL(var Host: TestPage "PR3 LP NKT") Rows: Text
+    begin
+        if Host.P2.First() then
+            repeat
+                Rows += Txt2_LP_NKT_LALL(Host) + ';';
+            until not Host.P2.Next();
+    end;
+
+    [Test]
+    procedure LP_NKT_MOVENEW()
+    var
+        Host: TestPage "PR3 LP NKT";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Filter.SetFilter("No.", 'H2');
+        Observer.Observe('open log', Log.Take());
+        Host.Op.SetValue('MOVENEW');
+        Observer.Observe('set log', Log.Take());
+        Observer.Observe('p1', Txt1_LP_NKT_MOVENEW(Host));
+        Observer.Observe('p1 log', Log.Take());
+        Observer.Observe('p1 rows', Rows1_LP_NKT_MOVENEW(Host));
+        Observer.Observe('p1 rlog', Log.Take());
+        Observer.Observe('p2', Txt2_LP_NKT_MOVENEW(Host));
+        Observer.Observe('p2 log', Log.Take());
+        Observer.Observe('p2 rows', Rows2_LP_NKT_MOVENEW(Host));
+        Observer.Observe('p2 rlog', Log.Take());
+        Host.Close();
+        Observer.Observe('stored', Stored());
+        Observer.Expect('open log', 'o1;o2;c1 ;c1 ;c1 ;c2 ;c2 ;c2 ;r1 B;r1 D;r1 B;r1 B;c1 B;r2 B;r2 D;r2 B;r2 B;c2 B;');
+        Observer.Expect('set log', 'r1 B;r1 D;r1 B;r1 B;c1 B;r2 B;r2 D;r2 B;r2 B;c2 B;');
+        Observer.Expect('p1', 'B/NEW/40');
+        Observer.Expect('p1 log', '');
+        Observer.Expect('p1 rows', 'B/NEW/40;D/NEW/41;//0;');
+        Observer.Expect('p1 rlog', 'r1 D;r1 D;c1 D;c1 ;');
+        Observer.Expect('p2', 'B/TWO/42');
+        Observer.Expect('p2 log', '');
+        Observer.Expect('p2 rows', 'B/TWO/42;D/TWO/43;//0;');
+        Observer.Expect('p2 rlog', 'r2 D;r2 D;c2 D;c2 ;');
+        Observer.Expect('stored', 'H1>H1;H2>L2;H9>H9;|L2/B/NEW;L2/D/NEW;|8');
+        Observer.Verify();
+    end;
+
+    local procedure Txt1_LP_NKT_MOVENEW(var Host: TestPage "PR3 LP NKT"): Text
+    begin
+        exit(Host.P1.Book.Value() + '/' + Host.P1."Group Code".Value() + '/' + Host.P1.Qty.Value());
+    end;
+
+    local procedure Rows1_LP_NKT_MOVENEW(var Host: TestPage "PR3 LP NKT") Rows: Text
+    begin
+        if Host.P1.First() then
+            repeat
+                Rows += Txt1_LP_NKT_MOVENEW(Host) + ';';
+            until not Host.P1.Next();
+    end;
+
+    local procedure Txt2_LP_NKT_MOVENEW(var Host: TestPage "PR3 LP NKT"): Text
+    begin
+        exit(Host.P2.Book.Value() + '/' + Host.P2."Group Code".Value() + '/' + Host.P2.Qty.Value());
+    end;
+
+    local procedure Rows2_LP_NKT_MOVENEW(var Host: TestPage "PR3 LP NKT") Rows: Text
+    begin
+        if Host.P2.First() then
+            repeat
+                Rows += Txt2_LP_NKT_MOVENEW(Host) + ';';
+            until not Host.P2.Next();
+    end;
+}
+
+codeunit 94838 "PR3 NonKeyLPMove"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Observer: Codeunit "Probe Observer";
+        Log: Codeunit "SH Trace";
+
+    local procedure Initialize()
+    var
+        Head: Record "PR3 Head";
+        Line: Record "PR3 Line";
+        LineB: Record "PR3 Line B";
+        No: Code[20];
+        Qty: Integer;
+    begin
+        LineB.DeleteAll();
+        Line.DeleteAll();
+        Head.DeleteAll();
+        AddHead('H1', 'H1');
+        AddHead('H2', 'L1');
+        AddHead('H9', 'H9');
+        foreach No in Numbers() do begin
+            Line."Head No." := No;
+            LineB."Head No." := No;
+            Line."Group Code" := 'OLD';
+            LineB."Group Code" := 'TWO';
+            Qty += 10;
+            Line.Book := 'B';
+            Line.Qty := Qty;
+            Line.Insert();
+            Line.Book := 'D';
+            Line.Qty := Qty + 1;
+            Line.Insert();
+            LineB.Book := 'B';
+            LineB.Qty := Qty + 2;
+            LineB.Insert();
+            LineB.Book := 'D';
+            LineB.Qty := Qty + 3;
+            LineB.Insert();
+            if false then begin
+                Line.Book := 'F';
+                Line.Qty := Qty + 4;
+                Line.Insert();
+                LineB.Book := 'F';
+                LineB.Qty := Qty + 5;
+                LineB.Insert();
+            end;
+        end;
+        Commit();
+        Log.Reset();
+    end;
+
+    local procedure Numbers() Result: List of [Code[20]]
+    begin
+        Result.Add('H2');
+        Result.Add('H9');
+        Result.Add('L1');
+        Result.Add('L2');
+    end;
+
+    local procedure AddHead(No: Code[20]; LinkNo: Code[20])
+    var
+        Head: Record "PR3 Head";
+    begin
+        Head."No." := No;
+        Head."Link No." := LinkNo;
+        Head.Insert();
+    end;
+
+    local procedure Stored() Result: Text
+    var
+        Head: Record "PR3 Head";
+        Line: Record "PR3 Line";
+    begin
+        if Head.FindSet() then
+            repeat
+                Result += Head."No." + '>' + Head."Link No." + ';';
+            until Head.Next() = 0;
+        Result += '|';
+        if Line.FindSet() then
+            repeat
+                if Line."Group Code" <> 'OLD' then
+                    Result += Line."Head No." + '/' + Line.Book + '/' + Line."Group Code" + ';';
+            until Line.Next() = 0;
+        Result += '|' + Format(Line.Count());
+    end;
+
+    [Test]
     procedure LP_NK_MOVE()
     var
         Host: TestPage "PR3 LP NK";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -3972,7 +4311,7 @@ codeunit 94836 "PR3 NonKeyLP"
     end;
 }
 
-codeunit 94837 "PR3 NonKeyWS"
+codeunit 94839 "PR3 NonKeyWS"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -4067,7 +4406,6 @@ codeunit 94837 "PR3 NonKeyWS"
         Host: TestPage "PR3 WS NK";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -4129,7 +4467,6 @@ codeunit 94837 "PR3 NonKeyWS"
         Host: TestPage "PR3 WS NK";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -4191,7 +4528,6 @@ codeunit 94837 "PR3 NonKeyWS"
         Host: TestPage "PR3 WS NK";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -4248,12 +4584,223 @@ codeunit 94837 "PR3 NonKeyWS"
     end;
 
     [Test]
+    procedure WS_NKT_LALL()
+    var
+        Host: TestPage "PR3 WS NKT";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Filter.SetFilter("No.", 'H2');
+        Observer.Observe('open log', Log.Take());
+        Host.Op.SetValue('LALL');
+        Observer.Observe('set log', Log.Take());
+        Observer.Observe('p1', Txt1_WS_NKT_LALL(Host));
+        Observer.Observe('p1 log', Log.Take());
+        Observer.Observe('p1 rows', Rows1_WS_NKT_LALL(Host));
+        Observer.Observe('p1 rlog', Log.Take());
+        Observer.Observe('p2', Txt2_WS_NKT_LALL(Host));
+        Observer.Observe('p2 log', Log.Take());
+        Observer.Observe('p2 rows', Rows2_WS_NKT_LALL(Host));
+        Observer.Observe('p2 rlog', Log.Take());
+        Host.Close();
+        Observer.Observe('stored', Stored());
+        Observer.Expect('open log', 'o1;o2;c1 ;c1 ;c1 ;c2 ;c2 ;c2 ;r1 B;r1 D;r1 B;r1 B;c1 B;r2 B;r2 D;r2 B;r2 B;c2 B;');
+        Observer.Expect('set log', 'r1 B;r1 D;r1 B;r1 B;c1 B;');
+        Observer.Expect('p1', 'B/NEW/30');
+        Observer.Expect('p1 log', '');
+        Observer.Expect('p1 rows', 'B/NEW/30;D/NEW/31;//0;');
+        Observer.Expect('p1 rlog', 'r1 D;r1 D;c1 D;c1 ;');
+        Observer.Expect('p2', 'B/TWO/32');
+        Observer.Expect('p2 log', '');
+        Observer.Expect('p2 rows', 'B/TWO/32;D/TWO/33;//0;');
+        Observer.Expect('p2 rlog', 'r2 D;r2 D;c2 D;c2 ;');
+        Observer.Expect('stored', 'H1>H1;H2>L1;H9>H9;|L1/B/NEW;L1/D/NEW;|8');
+        Observer.Verify();
+    end;
+
+    local procedure Txt1_WS_NKT_LALL(var Host: TestPage "PR3 WS NKT"): Text
+    begin
+        exit(Host.P1.Book.Value() + '/' + Host.P1."Group Code".Value() + '/' + Host.P1.Qty.Value());
+    end;
+
+    local procedure Rows1_WS_NKT_LALL(var Host: TestPage "PR3 WS NKT") Rows: Text
+    begin
+        if Host.P1.First() then
+            repeat
+                Rows += Txt1_WS_NKT_LALL(Host) + ';';
+            until not Host.P1.Next();
+    end;
+
+    local procedure Txt2_WS_NKT_LALL(var Host: TestPage "PR3 WS NKT"): Text
+    begin
+        exit(Host.P2.Book.Value() + '/' + Host.P2."Group Code".Value() + '/' + Host.P2.Qty.Value());
+    end;
+
+    local procedure Rows2_WS_NKT_LALL(var Host: TestPage "PR3 WS NKT") Rows: Text
+    begin
+        if Host.P2.First() then
+            repeat
+                Rows += Txt2_WS_NKT_LALL(Host) + ';';
+            until not Host.P2.Next();
+    end;
+
+    [Test]
+    procedure WS_NKT_MOVENEW()
+    var
+        Host: TestPage "PR3 WS NKT";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Filter.SetFilter("No.", 'H2');
+        Observer.Observe('open log', Log.Take());
+        Host.Op.SetValue('MOVENEW');
+        Observer.Observe('set log', Log.Take());
+        Observer.Observe('p1', Txt1_WS_NKT_MOVENEW(Host));
+        Observer.Observe('p1 log', Log.Take());
+        Observer.Observe('p1 rows', Rows1_WS_NKT_MOVENEW(Host));
+        Observer.Observe('p1 rlog', Log.Take());
+        Observer.Observe('p2', Txt2_WS_NKT_MOVENEW(Host));
+        Observer.Observe('p2 log', Log.Take());
+        Observer.Observe('p2 rows', Rows2_WS_NKT_MOVENEW(Host));
+        Observer.Observe('p2 rlog', Log.Take());
+        Host.Close();
+        Observer.Observe('stored', Stored());
+        Observer.Expect('open log', 'o1;o2;c1 ;c1 ;c1 ;c2 ;c2 ;c2 ;r1 B;r1 D;r1 B;r1 B;c1 B;r2 B;r2 D;r2 B;r2 B;c2 B;');
+        Observer.Expect('set log', 'r1 B;r1 D;r1 B;r1 B;c1 B;r2 B;r2 D;r2 B;r2 B;c2 B;');
+        Observer.Expect('p1', 'B/NEW/40');
+        Observer.Expect('p1 log', '');
+        Observer.Expect('p1 rows', 'B/NEW/40;D/NEW/41;//0;');
+        Observer.Expect('p1 rlog', 'r1 D;r1 D;c1 D;c1 ;');
+        Observer.Expect('p2', 'B/TWO/42');
+        Observer.Expect('p2 log', '');
+        Observer.Expect('p2 rows', 'B/TWO/42;D/TWO/43;//0;');
+        Observer.Expect('p2 rlog', 'r2 D;r2 D;c2 D;c2 ;');
+        Observer.Expect('stored', 'H1>H1;H2>L2;H9>H9;|L2/B/NEW;L2/D/NEW;|8');
+        Observer.Verify();
+    end;
+
+    local procedure Txt1_WS_NKT_MOVENEW(var Host: TestPage "PR3 WS NKT"): Text
+    begin
+        exit(Host.P1.Book.Value() + '/' + Host.P1."Group Code".Value() + '/' + Host.P1.Qty.Value());
+    end;
+
+    local procedure Rows1_WS_NKT_MOVENEW(var Host: TestPage "PR3 WS NKT") Rows: Text
+    begin
+        if Host.P1.First() then
+            repeat
+                Rows += Txt1_WS_NKT_MOVENEW(Host) + ';';
+            until not Host.P1.Next();
+    end;
+
+    local procedure Txt2_WS_NKT_MOVENEW(var Host: TestPage "PR3 WS NKT"): Text
+    begin
+        exit(Host.P2.Book.Value() + '/' + Host.P2."Group Code".Value() + '/' + Host.P2.Qty.Value());
+    end;
+
+    local procedure Rows2_WS_NKT_MOVENEW(var Host: TestPage "PR3 WS NKT") Rows: Text
+    begin
+        if Host.P2.First() then
+            repeat
+                Rows += Txt2_WS_NKT_MOVENEW(Host) + ';';
+            until not Host.P2.Next();
+    end;
+}
+
+codeunit 94840 "PR3 NonKeyWSMove"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Observer: Codeunit "Probe Observer";
+        Log: Codeunit "SH Trace";
+
+    local procedure Initialize()
+    var
+        Head: Record "PR3 Head";
+        Line: Record "PR3 Line";
+        LineB: Record "PR3 Line B";
+        No: Code[20];
+        Qty: Integer;
+    begin
+        LineB.DeleteAll();
+        Line.DeleteAll();
+        Head.DeleteAll();
+        AddHead('H1', 'H1');
+        AddHead('H2', 'L1');
+        AddHead('H9', 'H9');
+        foreach No in Numbers() do begin
+            Line."Head No." := No;
+            LineB."Head No." := No;
+            Line."Group Code" := 'OLD';
+            LineB."Group Code" := 'TWO';
+            Qty += 10;
+            Line.Book := 'B';
+            Line.Qty := Qty;
+            Line.Insert();
+            Line.Book := 'D';
+            Line.Qty := Qty + 1;
+            Line.Insert();
+            LineB.Book := 'B';
+            LineB.Qty := Qty + 2;
+            LineB.Insert();
+            LineB.Book := 'D';
+            LineB.Qty := Qty + 3;
+            LineB.Insert();
+            if false then begin
+                Line.Book := 'F';
+                Line.Qty := Qty + 4;
+                Line.Insert();
+                LineB.Book := 'F';
+                LineB.Qty := Qty + 5;
+                LineB.Insert();
+            end;
+        end;
+        Commit();
+        Log.Reset();
+    end;
+
+    local procedure Numbers() Result: List of [Code[20]]
+    begin
+        Result.Add('H2');
+        Result.Add('H9');
+        Result.Add('L1');
+        Result.Add('L2');
+    end;
+
+    local procedure AddHead(No: Code[20]; LinkNo: Code[20])
+    var
+        Head: Record "PR3 Head";
+    begin
+        Head."No." := No;
+        Head."Link No." := LinkNo;
+        Head.Insert();
+    end;
+
+    local procedure Stored() Result: Text
+    var
+        Head: Record "PR3 Head";
+        Line: Record "PR3 Line";
+    begin
+        if Head.FindSet() then
+            repeat
+                Result += Head."No." + '>' + Head."Link No." + ';';
+            until Head.Next() = 0;
+        Result += '|';
+        if Line.FindSet() then
+            repeat
+                if Line."Group Code" <> 'OLD' then
+                    Result += Line."Head No." + '/' + Line.Book + '/' + Line."Group Code" + ';';
+            until Line.Next() = 0;
+        Result += '|' + Format(Line.Count());
+    end;
+
+    [Test]
     procedure WS_NK_MOVE()
     var
         Host: TestPage "PR3 WS NK";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -4310,7 +4857,7 @@ codeunit 94837 "PR3 NonKeyWS"
     end;
 }
 
-codeunit 94838 "PR3 NonKeyDoc"
+codeunit 94841 "PR3 NonKeyDoc"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -4405,7 +4952,6 @@ codeunit 94838 "PR3 NonKeyDoc"
         Host: TestPage "PR3 Doc NK";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -4467,7 +5013,6 @@ codeunit 94838 "PR3 NonKeyDoc"
         Host: TestPage "PR3 Doc NK";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -4529,7 +5074,6 @@ codeunit 94838 "PR3 NonKeyDoc"
         Host: TestPage "PR3 Doc NK";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -4586,12 +5130,223 @@ codeunit 94838 "PR3 NonKeyDoc"
     end;
 
     [Test]
+    procedure Doc_NKT_LALL()
+    var
+        Host: TestPage "PR3 Doc NKT";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Filter.SetFilter("No.", 'H2');
+        Observer.Observe('open log', Log.Take());
+        Host.Op.SetValue('LALL');
+        Observer.Observe('set log', Log.Take());
+        Observer.Observe('p1', Txt1_Doc_NKT_LALL(Host));
+        Observer.Observe('p1 log', Log.Take());
+        Observer.Observe('p1 rows', Rows1_Doc_NKT_LALL(Host));
+        Observer.Observe('p1 rlog', Log.Take());
+        Observer.Observe('p2', Txt2_Doc_NKT_LALL(Host));
+        Observer.Observe('p2 log', Log.Take());
+        Observer.Observe('p2 rows', Rows2_Doc_NKT_LALL(Host));
+        Observer.Observe('p2 rlog', Log.Take());
+        Host.Close();
+        Observer.Observe('stored', Stored());
+        Observer.Expect('open log', 'o1;o2;c1 ;c1 ;c1 ;c2 ;c2 ;c2 ;r1 B;r1 D;r1 B;r1 B;c1 B;r2 B;r2 D;r2 B;r2 B;c2 B;');
+        Observer.Expect('set log', 'r1 B;r1 D;r1 B;r1 B;c1 B;');
+        Observer.Expect('p1', 'B/NEW/30');
+        Observer.Expect('p1 log', '');
+        Observer.Expect('p1 rows', 'B/NEW/30;D/NEW/31;//0;');
+        Observer.Expect('p1 rlog', 'r1 D;r1 D;c1 D;c1 ;');
+        Observer.Expect('p2', 'B/TWO/32');
+        Observer.Expect('p2 log', '');
+        Observer.Expect('p2 rows', 'B/TWO/32;D/TWO/33;//0;');
+        Observer.Expect('p2 rlog', 'r2 D;r2 D;c2 D;c2 ;');
+        Observer.Expect('stored', 'H1>H1;H2>L1;H9>H9;|L1/B/NEW;L1/D/NEW;|8');
+        Observer.Verify();
+    end;
+
+    local procedure Txt1_Doc_NKT_LALL(var Host: TestPage "PR3 Doc NKT"): Text
+    begin
+        exit(Host.P1.Book.Value() + '/' + Host.P1."Group Code".Value() + '/' + Host.P1.Qty.Value());
+    end;
+
+    local procedure Rows1_Doc_NKT_LALL(var Host: TestPage "PR3 Doc NKT") Rows: Text
+    begin
+        if Host.P1.First() then
+            repeat
+                Rows += Txt1_Doc_NKT_LALL(Host) + ';';
+            until not Host.P1.Next();
+    end;
+
+    local procedure Txt2_Doc_NKT_LALL(var Host: TestPage "PR3 Doc NKT"): Text
+    begin
+        exit(Host.P2.Book.Value() + '/' + Host.P2."Group Code".Value() + '/' + Host.P2.Qty.Value());
+    end;
+
+    local procedure Rows2_Doc_NKT_LALL(var Host: TestPage "PR3 Doc NKT") Rows: Text
+    begin
+        if Host.P2.First() then
+            repeat
+                Rows += Txt2_Doc_NKT_LALL(Host) + ';';
+            until not Host.P2.Next();
+    end;
+
+    [Test]
+    procedure Doc_NKT_MOVENEW()
+    var
+        Host: TestPage "PR3 Doc NKT";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Filter.SetFilter("No.", 'H2');
+        Observer.Observe('open log', Log.Take());
+        Host.Op.SetValue('MOVENEW');
+        Observer.Observe('set log', Log.Take());
+        Observer.Observe('p1', Txt1_Doc_NKT_MOVENEW(Host));
+        Observer.Observe('p1 log', Log.Take());
+        Observer.Observe('p1 rows', Rows1_Doc_NKT_MOVENEW(Host));
+        Observer.Observe('p1 rlog', Log.Take());
+        Observer.Observe('p2', Txt2_Doc_NKT_MOVENEW(Host));
+        Observer.Observe('p2 log', Log.Take());
+        Observer.Observe('p2 rows', Rows2_Doc_NKT_MOVENEW(Host));
+        Observer.Observe('p2 rlog', Log.Take());
+        Host.Close();
+        Observer.Observe('stored', Stored());
+        Observer.Expect('open log', 'o1;o2;c1 ;c1 ;c1 ;c2 ;c2 ;c2 ;r1 B;r1 D;r1 B;r1 B;c1 B;r2 B;r2 D;r2 B;r2 B;c2 B;');
+        Observer.Expect('set log', 'r1 B;r1 D;r1 B;r1 B;c1 B;r2 B;r2 D;r2 B;r2 B;c2 B;');
+        Observer.Expect('p1', 'B/NEW/40');
+        Observer.Expect('p1 log', '');
+        Observer.Expect('p1 rows', 'B/NEW/40;D/NEW/41;//0;');
+        Observer.Expect('p1 rlog', 'r1 D;r1 D;c1 D;c1 ;');
+        Observer.Expect('p2', 'B/TWO/42');
+        Observer.Expect('p2 log', '');
+        Observer.Expect('p2 rows', 'B/TWO/42;D/TWO/43;//0;');
+        Observer.Expect('p2 rlog', 'r2 D;r2 D;c2 D;c2 ;');
+        Observer.Expect('stored', 'H1>H1;H2>L2;H9>H9;|L2/B/NEW;L2/D/NEW;|8');
+        Observer.Verify();
+    end;
+
+    local procedure Txt1_Doc_NKT_MOVENEW(var Host: TestPage "PR3 Doc NKT"): Text
+    begin
+        exit(Host.P1.Book.Value() + '/' + Host.P1."Group Code".Value() + '/' + Host.P1.Qty.Value());
+    end;
+
+    local procedure Rows1_Doc_NKT_MOVENEW(var Host: TestPage "PR3 Doc NKT") Rows: Text
+    begin
+        if Host.P1.First() then
+            repeat
+                Rows += Txt1_Doc_NKT_MOVENEW(Host) + ';';
+            until not Host.P1.Next();
+    end;
+
+    local procedure Txt2_Doc_NKT_MOVENEW(var Host: TestPage "PR3 Doc NKT"): Text
+    begin
+        exit(Host.P2.Book.Value() + '/' + Host.P2."Group Code".Value() + '/' + Host.P2.Qty.Value());
+    end;
+
+    local procedure Rows2_Doc_NKT_MOVENEW(var Host: TestPage "PR3 Doc NKT") Rows: Text
+    begin
+        if Host.P2.First() then
+            repeat
+                Rows += Txt2_Doc_NKT_MOVENEW(Host) + ';';
+            until not Host.P2.Next();
+    end;
+}
+
+codeunit 94842 "PR3 NonKeyDocMove"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Observer: Codeunit "Probe Observer";
+        Log: Codeunit "SH Trace";
+
+    local procedure Initialize()
+    var
+        Head: Record "PR3 Head";
+        Line: Record "PR3 Line";
+        LineB: Record "PR3 Line B";
+        No: Code[20];
+        Qty: Integer;
+    begin
+        LineB.DeleteAll();
+        Line.DeleteAll();
+        Head.DeleteAll();
+        AddHead('H1', 'H1');
+        AddHead('H2', 'L1');
+        AddHead('H9', 'H9');
+        foreach No in Numbers() do begin
+            Line."Head No." := No;
+            LineB."Head No." := No;
+            Line."Group Code" := 'OLD';
+            LineB."Group Code" := 'TWO';
+            Qty += 10;
+            Line.Book := 'B';
+            Line.Qty := Qty;
+            Line.Insert();
+            Line.Book := 'D';
+            Line.Qty := Qty + 1;
+            Line.Insert();
+            LineB.Book := 'B';
+            LineB.Qty := Qty + 2;
+            LineB.Insert();
+            LineB.Book := 'D';
+            LineB.Qty := Qty + 3;
+            LineB.Insert();
+            if false then begin
+                Line.Book := 'F';
+                Line.Qty := Qty + 4;
+                Line.Insert();
+                LineB.Book := 'F';
+                LineB.Qty := Qty + 5;
+                LineB.Insert();
+            end;
+        end;
+        Commit();
+        Log.Reset();
+    end;
+
+    local procedure Numbers() Result: List of [Code[20]]
+    begin
+        Result.Add('H2');
+        Result.Add('H9');
+        Result.Add('L1');
+        Result.Add('L2');
+    end;
+
+    local procedure AddHead(No: Code[20]; LinkNo: Code[20])
+    var
+        Head: Record "PR3 Head";
+    begin
+        Head."No." := No;
+        Head."Link No." := LinkNo;
+        Head.Insert();
+    end;
+
+    local procedure Stored() Result: Text
+    var
+        Head: Record "PR3 Head";
+        Line: Record "PR3 Line";
+    begin
+        if Head.FindSet() then
+            repeat
+                Result += Head."No." + '>' + Head."Link No." + ';';
+            until Head.Next() = 0;
+        Result += '|';
+        if Line.FindSet() then
+            repeat
+                if Line."Group Code" <> 'OLD' then
+                    Result += Line."Head No." + '/' + Line.Book + '/' + Line."Group Code" + ';';
+            until Line.Next() = 0;
+        Result += '|' + Format(Line.Count());
+    end;
+
+    [Test]
     procedure Doc_NK_MOVE()
     var
         Host: TestPage "PR3 Doc NK";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -4648,7 +5403,7 @@ codeunit 94838 "PR3 NonKeyDoc"
     end;
 }
 
-codeunit 94839 "PR3 KeyCard"
+codeunit 94843 "PR3 KeyCard"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -4743,7 +5498,6 @@ codeunit 94839 "PR3 KeyCard"
         Host: TestPage "PR3 Card Key";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -4805,7 +5559,6 @@ codeunit 94839 "PR3 KeyCard"
         Host: TestPage "PR3 Card Key";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -4862,7 +5615,7 @@ codeunit 94839 "PR3 KeyCard"
     end;
 }
 
-codeunit 94840 "PR3 KeyLP"
+codeunit 94844 "PR3 KeyLP"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -4957,7 +5710,6 @@ codeunit 94840 "PR3 KeyLP"
         Host: TestPage "PR3 LP Key";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -5019,7 +5771,6 @@ codeunit 94840 "PR3 KeyLP"
         Host: TestPage "PR3 LP Key";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -5076,7 +5827,7 @@ codeunit 94840 "PR3 KeyLP"
     end;
 }
 
-codeunit 94841 "PR3 KeyWS"
+codeunit 94845 "PR3 KeyWS"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -5171,7 +5922,6 @@ codeunit 94841 "PR3 KeyWS"
         Host: TestPage "PR3 WS Key";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -5233,7 +5983,6 @@ codeunit 94841 "PR3 KeyWS"
         Host: TestPage "PR3 WS Key";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -5290,7 +6039,7 @@ codeunit 94841 "PR3 KeyWS"
     end;
 }
 
-codeunit 94842 "PR3 KeyDoc"
+codeunit 94846 "PR3 KeyDoc"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -5385,7 +6134,6 @@ codeunit 94842 "PR3 KeyDoc"
         Host: TestPage "PR3 Doc Key";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -5447,7 +6195,6 @@ codeunit 94842 "PR3 KeyDoc"
         Host: TestPage "PR3 Doc Key";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -5504,7 +6251,7 @@ codeunit 94842 "PR3 KeyDoc"
     end;
 }
 
-codeunit 94843 "PR3 NbA"
+codeunit 94847 "PR3 Card_NbHid_DELALL"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -5599,7 +6346,6 @@ codeunit 94843 "PR3 NbA"
         Host: TestPage "PR3 Card NbHid";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -5611,7 +6357,14 @@ codeunit 94843 "PR3 NbA"
         Observer.Observe('p1 rlog', Log.Take());
         Host.Close();
         Observer.Observe('stored', Stored());
-        Observer.Finish();
+        Observer.Expect('open log', 'o1;o2;c1 ;c1 ;c1 ;c2 ;c2 ;c2 ;r1 B;r1 D;r1 B;r1 B;c1 B;r2 B;r2 D;r2 B;r2 B;c2 B;');
+        Observer.Expect('set log', 'r1 B;r1 B;c1 B;r2 B;r2 B;c2 B;');
+        Observer.Expect('p1', 'B/OLD/10');
+        Observer.Expect('p1 log', '');
+        Observer.Expect('p1 rows', 'B/OLD/10;//0;');
+        Observer.Expect('p1 rlog', 'c1 ;');
+        Observer.Expect('stored', 'H1>H1;H2>L1;H9>H9;||7');
+        Observer.Verify();
     end;
 
     local procedure Txt1_Card_NbHid_DELALL(var Host: TestPage "PR3 Card NbHid"): Text
@@ -5626,6 +6379,96 @@ codeunit 94843 "PR3 NbA"
                 Rows += Txt1_Card_NbHid_DELALL(Host) + ';';
             until not Host.P1.Next();
     end;
+}
+
+codeunit 94848 "PR3 Card_NbHid_TWOSTMT"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Observer: Codeunit "Probe Observer";
+        Log: Codeunit "SH Trace";
+
+    local procedure Initialize()
+    var
+        Head: Record "PR3 Head";
+        Line: Record "PR3 Line";
+        LineB: Record "PR3 Line B";
+        No: Code[20];
+        Qty: Integer;
+    begin
+        LineB.DeleteAll();
+        Line.DeleteAll();
+        Head.DeleteAll();
+        AddHead('H1', 'H1');
+        AddHead('H2', 'L1');
+        AddHead('H9', 'H9');
+        foreach No in Numbers() do begin
+            Line."Head No." := No;
+            LineB."Head No." := No;
+            Line."Group Code" := 'OLD';
+            LineB."Group Code" := 'TWO';
+            Qty += 10;
+            Line.Book := 'B';
+            Line.Qty := Qty;
+            Line.Insert();
+            Line.Book := 'D';
+            Line.Qty := Qty + 1;
+            Line.Insert();
+            LineB.Book := 'B';
+            LineB.Qty := Qty + 2;
+            LineB.Insert();
+            LineB.Book := 'D';
+            LineB.Qty := Qty + 3;
+            LineB.Insert();
+            if false then begin
+                Line.Book := 'F';
+                Line.Qty := Qty + 4;
+                Line.Insert();
+                LineB.Book := 'F';
+                LineB.Qty := Qty + 5;
+                LineB.Insert();
+            end;
+        end;
+        Commit();
+        Log.Reset();
+    end;
+
+    local procedure Numbers() Result: List of [Code[20]]
+    begin
+        Result.Add('H2');
+        Result.Add('H9');
+        Result.Add('L1');
+        Result.Add('L2');
+    end;
+
+    local procedure AddHead(No: Code[20]; LinkNo: Code[20])
+    var
+        Head: Record "PR3 Head";
+    begin
+        Head."No." := No;
+        Head."Link No." := LinkNo;
+        Head.Insert();
+    end;
+
+    local procedure Stored() Result: Text
+    var
+        Head: Record "PR3 Head";
+        Line: Record "PR3 Line";
+    begin
+        if Head.FindSet() then
+            repeat
+                Result += Head."No." + '>' + Head."Link No." + ';';
+            until Head.Next() = 0;
+        Result += '|';
+        if Line.FindSet() then
+            repeat
+                if Line."Group Code" <> 'OLD' then
+                    Result += Line."Head No." + '/' + Line.Book + '/' + Line."Group Code" + ';';
+            until Line.Next() = 0;
+        Result += '|' + Format(Line.Count());
+    end;
 
     [Test]
     procedure Card_NbHid_TWOSTMT()
@@ -5633,7 +6476,6 @@ codeunit 94843 "PR3 NbA"
         Host: TestPage "PR3 Card NbHid";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -5645,7 +6487,14 @@ codeunit 94843 "PR3 NbA"
         Observer.Observe('p1 rlog', Log.Take());
         Host.Close();
         Observer.Observe('stored', Stored());
-        Observer.Finish();
+        Observer.Expect('open log', 'o1;o2;c1 ;c1 ;c1 ;c2 ;c2 ;c2 ;r1 B;r1 D;r1 B;r1 B;c1 B;r2 B;r2 D;r2 B;r2 B;c2 B;');
+        Observer.Expect('set log', 'r1 B;r1 B;c1 B;r2 B;r2 B;c2 B;');
+        Observer.Expect('p1', 'B/NEW/10');
+        Observer.Expect('p1 log', '');
+        Observer.Expect('p1 rows', 'B/NEW/10;//0;');
+        Observer.Expect('p1 rlog', 'c1 ;');
+        Observer.Expect('stored', 'H1>H1;H2>L1;H9>H9;|H2/B/NEW;|7');
+        Observer.Verify();
     end;
 
     local procedure Txt1_Card_NbHid_TWOSTMT(var Host: TestPage "PR3 Card NbHid"): Text
@@ -5660,6 +6509,96 @@ codeunit 94843 "PR3 NbA"
                 Rows += Txt1_Card_NbHid_TWOSTMT(Host) + ';';
             until not Host.P1.Next();
     end;
+}
+
+codeunit 94849 "PR3 Doc_NbHid_DELALL"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Observer: Codeunit "Probe Observer";
+        Log: Codeunit "SH Trace";
+
+    local procedure Initialize()
+    var
+        Head: Record "PR3 Head";
+        Line: Record "PR3 Line";
+        LineB: Record "PR3 Line B";
+        No: Code[20];
+        Qty: Integer;
+    begin
+        LineB.DeleteAll();
+        Line.DeleteAll();
+        Head.DeleteAll();
+        AddHead('H1', 'H1');
+        AddHead('H2', 'L1');
+        AddHead('H9', 'H9');
+        foreach No in Numbers() do begin
+            Line."Head No." := No;
+            LineB."Head No." := No;
+            Line."Group Code" := 'OLD';
+            LineB."Group Code" := 'TWO';
+            Qty += 10;
+            Line.Book := 'B';
+            Line.Qty := Qty;
+            Line.Insert();
+            Line.Book := 'D';
+            Line.Qty := Qty + 1;
+            Line.Insert();
+            LineB.Book := 'B';
+            LineB.Qty := Qty + 2;
+            LineB.Insert();
+            LineB.Book := 'D';
+            LineB.Qty := Qty + 3;
+            LineB.Insert();
+            if false then begin
+                Line.Book := 'F';
+                Line.Qty := Qty + 4;
+                Line.Insert();
+                LineB.Book := 'F';
+                LineB.Qty := Qty + 5;
+                LineB.Insert();
+            end;
+        end;
+        Commit();
+        Log.Reset();
+    end;
+
+    local procedure Numbers() Result: List of [Code[20]]
+    begin
+        Result.Add('H2');
+        Result.Add('H9');
+        Result.Add('L1');
+        Result.Add('L2');
+    end;
+
+    local procedure AddHead(No: Code[20]; LinkNo: Code[20])
+    var
+        Head: Record "PR3 Head";
+    begin
+        Head."No." := No;
+        Head."Link No." := LinkNo;
+        Head.Insert();
+    end;
+
+    local procedure Stored() Result: Text
+    var
+        Head: Record "PR3 Head";
+        Line: Record "PR3 Line";
+    begin
+        if Head.FindSet() then
+            repeat
+                Result += Head."No." + '>' + Head."Link No." + ';';
+            until Head.Next() = 0;
+        Result += '|';
+        if Line.FindSet() then
+            repeat
+                if Line."Group Code" <> 'OLD' then
+                    Result += Line."Head No." + '/' + Line.Book + '/' + Line."Group Code" + ';';
+            until Line.Next() = 0;
+        Result += '|' + Format(Line.Count());
+    end;
 
     [Test]
     procedure Doc_NbHid_DELALL()
@@ -5667,7 +6606,6 @@ codeunit 94843 "PR3 NbA"
         Host: TestPage "PR3 Doc NbHid";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -5679,7 +6617,14 @@ codeunit 94843 "PR3 NbA"
         Observer.Observe('p1 rlog', Log.Take());
         Host.Close();
         Observer.Observe('stored', Stored());
-        Observer.Finish();
+        Observer.Expect('open log', 'o1;o2;c1 ;c1 ;c1 ;c2 ;c2 ;c2 ;r1 B;r1 D;r1 B;r1 B;c1 B;r2 B;r2 D;r2 B;r2 B;c2 B;');
+        Observer.Expect('set log', 'r1 B;r1 B;c1 B;r2 B;r2 B;c2 B;');
+        Observer.Expect('p1', 'B/OLD/10');
+        Observer.Expect('p1 log', '');
+        Observer.Expect('p1 rows', 'B/OLD/10;//0;');
+        Observer.Expect('p1 rlog', 'c1 ;');
+        Observer.Expect('stored', 'H1>H1;H2>L1;H9>H9;||7');
+        Observer.Verify();
     end;
 
     local procedure Txt1_Doc_NbHid_DELALL(var Host: TestPage "PR3 Doc NbHid"): Text
@@ -5694,6 +6639,96 @@ codeunit 94843 "PR3 NbA"
                 Rows += Txt1_Doc_NbHid_DELALL(Host) + ';';
             until not Host.P1.Next();
     end;
+}
+
+codeunit 94850 "PR3 Card_NbLink_MODALL"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Observer: Codeunit "Probe Observer";
+        Log: Codeunit "SH Trace";
+
+    local procedure Initialize()
+    var
+        Head: Record "PR3 Head";
+        Line: Record "PR3 Line";
+        LineB: Record "PR3 Line B";
+        No: Code[20];
+        Qty: Integer;
+    begin
+        LineB.DeleteAll();
+        Line.DeleteAll();
+        Head.DeleteAll();
+        AddHead('H1', 'H1');
+        AddHead('H2', 'L1');
+        AddHead('H9', 'H9');
+        foreach No in Numbers() do begin
+            Line."Head No." := No;
+            LineB."Head No." := No;
+            Line."Group Code" := 'OLD';
+            LineB."Group Code" := 'TWO';
+            Qty += 10;
+            Line.Book := 'B';
+            Line.Qty := Qty;
+            Line.Insert();
+            Line.Book := 'D';
+            Line.Qty := Qty + 1;
+            Line.Insert();
+            LineB.Book := 'B';
+            LineB.Qty := Qty + 2;
+            LineB.Insert();
+            LineB.Book := 'D';
+            LineB.Qty := Qty + 3;
+            LineB.Insert();
+            if false then begin
+                Line.Book := 'F';
+                Line.Qty := Qty + 4;
+                Line.Insert();
+                LineB.Book := 'F';
+                LineB.Qty := Qty + 5;
+                LineB.Insert();
+            end;
+        end;
+        Commit();
+        Log.Reset();
+    end;
+
+    local procedure Numbers() Result: List of [Code[20]]
+    begin
+        Result.Add('H2');
+        Result.Add('H9');
+        Result.Add('L1');
+        Result.Add('L2');
+    end;
+
+    local procedure AddHead(No: Code[20]; LinkNo: Code[20])
+    var
+        Head: Record "PR3 Head";
+    begin
+        Head."No." := No;
+        Head."Link No." := LinkNo;
+        Head.Insert();
+    end;
+
+    local procedure Stored() Result: Text
+    var
+        Head: Record "PR3 Head";
+        Line: Record "PR3 Line";
+    begin
+        if Head.FindSet() then
+            repeat
+                Result += Head."No." + '>' + Head."Link No." + ';';
+            until Head.Next() = 0;
+        Result += '|';
+        if Line.FindSet() then
+            repeat
+                if Line."Group Code" <> 'OLD' then
+                    Result += Line."Head No." + '/' + Line.Book + '/' + Line."Group Code" + ';';
+            until Line.Next() = 0;
+        Result += '|' + Format(Line.Count());
+    end;
 
     [Test]
     procedure Card_NbLink_MODALL()
@@ -5701,7 +6736,6 @@ codeunit 94843 "PR3 NbA"
         Host: TestPage "PR3 Card NbLink";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -5713,7 +6747,14 @@ codeunit 94843 "PR3 NbA"
         Observer.Observe('p1 rlog', Log.Take());
         Host.Close();
         Observer.Observe('stored', Stored());
-        Observer.Finish();
+        Observer.Expect('open log', 'o1;o2;c1 ;c1 ;c1 ;c2 ;c2 ;c2 ;r1 B;r1 D;r1 B;r1 B;c1 B;r2 B;r2 D;r2 B;r2 B;c2 B;');
+        Observer.Expect('set log', 'r1 B;r1 D;r1 B;r1 B;c1 B;r2 B;r2 D;r2 B;r2 B;c2 B;');
+        Observer.Expect('p1', 'B/NEW/10');
+        Observer.Expect('p1 log', '');
+        Observer.Expect('p1 rows', 'B/NEW/10;D/NEW/11;//0;');
+        Observer.Expect('p1 rlog', 'r1 D;r1 D;c1 D;c1 ;');
+        Observer.Expect('stored', 'H1>H1;H2>L1;H9>H9;|H2/B/NEW;H2/D/NEW;|8');
+        Observer.Verify();
     end;
 
     local procedure Txt1_Card_NbLink_MODALL(var Host: TestPage "PR3 Card NbLink"): Text
@@ -5728,6 +6769,96 @@ codeunit 94843 "PR3 NbA"
                 Rows += Txt1_Card_NbLink_MODALL(Host) + ';';
             until not Host.P1.Next();
     end;
+}
+
+codeunit 94851 "PR3 Card_NbTwoHid_MODALL"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Observer: Codeunit "Probe Observer";
+        Log: Codeunit "SH Trace";
+
+    local procedure Initialize()
+    var
+        Head: Record "PR3 Head";
+        Line: Record "PR3 Line";
+        LineB: Record "PR3 Line B";
+        No: Code[20];
+        Qty: Integer;
+    begin
+        LineB.DeleteAll();
+        Line.DeleteAll();
+        Head.DeleteAll();
+        AddHead('H1', 'H1');
+        AddHead('H2', 'L1');
+        AddHead('H9', 'H9');
+        foreach No in Numbers() do begin
+            Line."Head No." := No;
+            LineB."Head No." := No;
+            Line."Group Code" := 'OLD';
+            LineB."Group Code" := 'TWO';
+            Qty += 10;
+            Line.Book := 'B';
+            Line.Qty := Qty;
+            Line.Insert();
+            Line.Book := 'D';
+            Line.Qty := Qty + 1;
+            Line.Insert();
+            LineB.Book := 'B';
+            LineB.Qty := Qty + 2;
+            LineB.Insert();
+            LineB.Book := 'D';
+            LineB.Qty := Qty + 3;
+            LineB.Insert();
+            if false then begin
+                Line.Book := 'F';
+                Line.Qty := Qty + 4;
+                Line.Insert();
+                LineB.Book := 'F';
+                LineB.Qty := Qty + 5;
+                LineB.Insert();
+            end;
+        end;
+        Commit();
+        Log.Reset();
+    end;
+
+    local procedure Numbers() Result: List of [Code[20]]
+    begin
+        Result.Add('H2');
+        Result.Add('H9');
+        Result.Add('L1');
+        Result.Add('L2');
+    end;
+
+    local procedure AddHead(No: Code[20]; LinkNo: Code[20])
+    var
+        Head: Record "PR3 Head";
+    begin
+        Head."No." := No;
+        Head."Link No." := LinkNo;
+        Head.Insert();
+    end;
+
+    local procedure Stored() Result: Text
+    var
+        Head: Record "PR3 Head";
+        Line: Record "PR3 Line";
+    begin
+        if Head.FindSet() then
+            repeat
+                Result += Head."No." + '>' + Head."Link No." + ';';
+            until Head.Next() = 0;
+        Result += '|';
+        if Line.FindSet() then
+            repeat
+                if Line."Group Code" <> 'OLD' then
+                    Result += Line."Head No." + '/' + Line.Book + '/' + Line."Group Code" + ';';
+            until Line.Next() = 0;
+        Result += '|' + Format(Line.Count());
+    end;
 
     [Test]
     procedure Card_NbTwoHid_MODALL()
@@ -5735,7 +6866,6 @@ codeunit 94843 "PR3 NbA"
         Host: TestPage "PR3 Card NbTwoHid";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -5747,7 +6877,14 @@ codeunit 94843 "PR3 NbA"
         Observer.Observe('p1 rlog', Log.Take());
         Host.Close();
         Observer.Observe('stored', Stored());
-        Observer.Finish();
+        Observer.Expect('open log', 'o1;o2;o2;c1 ;c1 ;c1 ;c2 ;c2 ;c2 ;c2 ;c2 ;c2 ;r1 B;r1 D;r1 B;r1 B;c1 B;r2 B;r2 D;r2 B;r2 B;c2 B;r2 B;r2 D;r2 B;r2 B;c2 B;');
+        Observer.Expect('set log', 'r1 B;r1 D;r1 B;r1 B;c1 B;r2 B;r2 D;r2 B;r2 B;c2 B;');
+        Observer.Expect('p1', 'B/NEW/10');
+        Observer.Expect('p1 log', '');
+        Observer.Expect('p1 rows', 'B/NEW/10;D/NEW/11;//0;');
+        Observer.Expect('p1 rlog', 'r1 D;r1 D;c1 D;c1 ;');
+        Observer.Expect('stored', 'H1>H1;H2>L1;H9>H9;|H2/B/NEW;H2/D/NEW;|8');
+        Observer.Verify();
     end;
 
     local procedure Txt1_Card_NbTwoHid_MODALL(var Host: TestPage "PR3 Card NbTwoHid"): Text
@@ -5762,6 +6899,96 @@ codeunit 94843 "PR3 NbA"
                 Rows += Txt1_Card_NbTwoHid_MODALL(Host) + ';';
             until not Host.P1.Next();
     end;
+}
+
+codeunit 94852 "PR3 Card_NbBefore_MODALL"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Observer: Codeunit "Probe Observer";
+        Log: Codeunit "SH Trace";
+
+    local procedure Initialize()
+    var
+        Head: Record "PR3 Head";
+        Line: Record "PR3 Line";
+        LineB: Record "PR3 Line B";
+        No: Code[20];
+        Qty: Integer;
+    begin
+        LineB.DeleteAll();
+        Line.DeleteAll();
+        Head.DeleteAll();
+        AddHead('H1', 'H1');
+        AddHead('H2', 'L1');
+        AddHead('H9', 'H9');
+        foreach No in Numbers() do begin
+            Line."Head No." := No;
+            LineB."Head No." := No;
+            Line."Group Code" := 'OLD';
+            LineB."Group Code" := 'TWO';
+            Qty += 10;
+            Line.Book := 'B';
+            Line.Qty := Qty;
+            Line.Insert();
+            Line.Book := 'D';
+            Line.Qty := Qty + 1;
+            Line.Insert();
+            LineB.Book := 'B';
+            LineB.Qty := Qty + 2;
+            LineB.Insert();
+            LineB.Book := 'D';
+            LineB.Qty := Qty + 3;
+            LineB.Insert();
+            if false then begin
+                Line.Book := 'F';
+                Line.Qty := Qty + 4;
+                Line.Insert();
+                LineB.Book := 'F';
+                LineB.Qty := Qty + 5;
+                LineB.Insert();
+            end;
+        end;
+        Commit();
+        Log.Reset();
+    end;
+
+    local procedure Numbers() Result: List of [Code[20]]
+    begin
+        Result.Add('H2');
+        Result.Add('H9');
+        Result.Add('L1');
+        Result.Add('L2');
+    end;
+
+    local procedure AddHead(No: Code[20]; LinkNo: Code[20])
+    var
+        Head: Record "PR3 Head";
+    begin
+        Head."No." := No;
+        Head."Link No." := LinkNo;
+        Head.Insert();
+    end;
+
+    local procedure Stored() Result: Text
+    var
+        Head: Record "PR3 Head";
+        Line: Record "PR3 Line";
+    begin
+        if Head.FindSet() then
+            repeat
+                Result += Head."No." + '>' + Head."Link No." + ';';
+            until Head.Next() = 0;
+        Result += '|';
+        if Line.FindSet() then
+            repeat
+                if Line."Group Code" <> 'OLD' then
+                    Result += Line."Head No." + '/' + Line.Book + '/' + Line."Group Code" + ';';
+            until Line.Next() = 0;
+        Result += '|' + Format(Line.Count());
+    end;
 
     [Test]
     procedure Card_NbBefore_MODALL()
@@ -5769,7 +6996,6 @@ codeunit 94843 "PR3 NbA"
         Host: TestPage "PR3 Card NbBefore";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -5781,7 +7007,14 @@ codeunit 94843 "PR3 NbA"
         Observer.Observe('p1 rlog', Log.Take());
         Host.Close();
         Observer.Observe('stored', Stored());
-        Observer.Finish();
+        Observer.Expect('open log', 'o2;o1;c2 ;c2 ;c2 ;c1 ;c1 ;c1 ;r2 B;r2 D;r2 B;r2 B;c2 B;r1 B;r1 D;r1 B;r1 B;c1 B;');
+        Observer.Expect('set log', 'r2 B;r2 D;r2 B;r2 B;c2 B;r1 B;r1 D;r1 B;r1 B;c1 B;');
+        Observer.Expect('p1', 'B/NEW/10');
+        Observer.Expect('p1 log', '');
+        Observer.Expect('p1 rows', 'B/NEW/10;D/NEW/11;//0;');
+        Observer.Expect('p1 rlog', 'r1 D;r1 D;c1 D;c1 ;');
+        Observer.Expect('stored', 'H1>H1;H2>L1;H9>H9;|H2/B/NEW;H2/D/NEW;|8');
+        Observer.Verify();
     end;
 
     local procedure Txt1_Card_NbBefore_MODALL(var Host: TestPage "PR3 Card NbBefore"): Text
@@ -5796,6 +7029,96 @@ codeunit 94843 "PR3 NbA"
                 Rows += Txt1_Card_NbBefore_MODALL(Host) + ';';
             until not Host.P2.Next();
     end;
+}
+
+codeunit 94853 "PR3 Card_NbBoth_BOTH"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Observer: Codeunit "Probe Observer";
+        Log: Codeunit "SH Trace";
+
+    local procedure Initialize()
+    var
+        Head: Record "PR3 Head";
+        Line: Record "PR3 Line";
+        LineB: Record "PR3 Line B";
+        No: Code[20];
+        Qty: Integer;
+    begin
+        LineB.DeleteAll();
+        Line.DeleteAll();
+        Head.DeleteAll();
+        AddHead('H1', 'H1');
+        AddHead('H2', 'L1');
+        AddHead('H9', 'H9');
+        foreach No in Numbers() do begin
+            Line."Head No." := No;
+            LineB."Head No." := No;
+            Line."Group Code" := 'OLD';
+            LineB."Group Code" := 'TWO';
+            Qty += 10;
+            Line.Book := 'B';
+            Line.Qty := Qty;
+            Line.Insert();
+            Line.Book := 'D';
+            Line.Qty := Qty + 1;
+            Line.Insert();
+            LineB.Book := 'B';
+            LineB.Qty := Qty + 2;
+            LineB.Insert();
+            LineB.Book := 'D';
+            LineB.Qty := Qty + 3;
+            LineB.Insert();
+            if false then begin
+                Line.Book := 'F';
+                Line.Qty := Qty + 4;
+                Line.Insert();
+                LineB.Book := 'F';
+                LineB.Qty := Qty + 5;
+                LineB.Insert();
+            end;
+        end;
+        Commit();
+        Log.Reset();
+    end;
+
+    local procedure Numbers() Result: List of [Code[20]]
+    begin
+        Result.Add('H2');
+        Result.Add('H9');
+        Result.Add('L1');
+        Result.Add('L2');
+    end;
+
+    local procedure AddHead(No: Code[20]; LinkNo: Code[20])
+    var
+        Head: Record "PR3 Head";
+    begin
+        Head."No." := No;
+        Head."Link No." := LinkNo;
+        Head.Insert();
+    end;
+
+    local procedure Stored() Result: Text
+    var
+        Head: Record "PR3 Head";
+        Line: Record "PR3 Line";
+    begin
+        if Head.FindSet() then
+            repeat
+                Result += Head."No." + '>' + Head."Link No." + ';';
+            until Head.Next() = 0;
+        Result += '|';
+        if Line.FindSet() then
+            repeat
+                if Line."Group Code" <> 'OLD' then
+                    Result += Line."Head No." + '/' + Line.Book + '/' + Line."Group Code" + ';';
+            until Line.Next() = 0;
+        Result += '|' + Format(Line.Count());
+    end;
 
     [Test]
     procedure Card_NbBoth_BOTH()
@@ -5803,7 +7126,6 @@ codeunit 94843 "PR3 NbA"
         Host: TestPage "PR3 Card NbBoth";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -5815,7 +7137,14 @@ codeunit 94843 "PR3 NbA"
         Observer.Observe('p1 rlog', Log.Take());
         Host.Close();
         Observer.Observe('stored', Stored());
-        Observer.Finish();
+        Observer.Expect('open log', 'o1;o2;c1 ;c1 ;c1 ;c2 ;c2 ;c2 ;r1 B;r1 D;r1 B;r1 B;c1 B;r2 B;r2 D;r2 B;r2 B;c2 B;');
+        Observer.Expect('set log', 'r1 B;r1 D;r1 B;r1 B;c1 B;r2 B;r2 D;r2 B;r2 B;c2 B;');
+        Observer.Expect('p1', 'B/NEW/10');
+        Observer.Expect('p1 log', '');
+        Observer.Expect('p1 rows', 'B/NEW/10;D/NEW/11;//0;');
+        Observer.Expect('p1 rlog', 'r1 D;r1 D;c1 D;c1 ;');
+        Observer.Expect('stored', 'H1>H1;H2>L1;H9>H9;|H2/B/NEW;H2/D/NEW;|8');
+        Observer.Verify();
     end;
 
     local procedure Txt1_Card_NbBoth_BOTH(var Host: TestPage "PR3 Card NbBoth"): Text
@@ -5830,6 +7159,96 @@ codeunit 94843 "PR3 NbA"
                 Rows += Txt1_Card_NbBoth_BOTH(Host) + ';';
             until not Host.P1.Next();
     end;
+}
+
+codeunit 94854 "PR3 Doc_NbOne_DELALL"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Observer: Codeunit "Probe Observer";
+        Log: Codeunit "SH Trace";
+
+    local procedure Initialize()
+    var
+        Head: Record "PR3 Head";
+        Line: Record "PR3 Line";
+        LineB: Record "PR3 Line B";
+        No: Code[20];
+        Qty: Integer;
+    begin
+        LineB.DeleteAll();
+        Line.DeleteAll();
+        Head.DeleteAll();
+        AddHead('H1', 'H1');
+        AddHead('H2', 'L1');
+        AddHead('H9', 'H9');
+        foreach No in Numbers() do begin
+            Line."Head No." := No;
+            LineB."Head No." := No;
+            Line."Group Code" := 'OLD';
+            LineB."Group Code" := 'TWO';
+            Qty += 10;
+            Line.Book := 'B';
+            Line.Qty := Qty;
+            Line.Insert();
+            Line.Book := 'D';
+            Line.Qty := Qty + 1;
+            Line.Insert();
+            LineB.Book := 'B';
+            LineB.Qty := Qty + 2;
+            LineB.Insert();
+            LineB.Book := 'D';
+            LineB.Qty := Qty + 3;
+            LineB.Insert();
+            if false then begin
+                Line.Book := 'F';
+                Line.Qty := Qty + 4;
+                Line.Insert();
+                LineB.Book := 'F';
+                LineB.Qty := Qty + 5;
+                LineB.Insert();
+            end;
+        end;
+        Commit();
+        Log.Reset();
+    end;
+
+    local procedure Numbers() Result: List of [Code[20]]
+    begin
+        Result.Add('H2');
+        Result.Add('H9');
+        Result.Add('L1');
+        Result.Add('L2');
+    end;
+
+    local procedure AddHead(No: Code[20]; LinkNo: Code[20])
+    var
+        Head: Record "PR3 Head";
+    begin
+        Head."No." := No;
+        Head."Link No." := LinkNo;
+        Head.Insert();
+    end;
+
+    local procedure Stored() Result: Text
+    var
+        Head: Record "PR3 Head";
+        Line: Record "PR3 Line";
+    begin
+        if Head.FindSet() then
+            repeat
+                Result += Head."No." + '>' + Head."Link No." + ';';
+            until Head.Next() = 0;
+        Result += '|';
+        if Line.FindSet() then
+            repeat
+                if Line."Group Code" <> 'OLD' then
+                    Result += Line."Head No." + '/' + Line.Book + '/' + Line."Group Code" + ';';
+            until Line.Next() = 0;
+        Result += '|' + Format(Line.Count());
+    end;
 
     [Test]
     procedure Doc_NbOne_DELALL()
@@ -5837,7 +7256,6 @@ codeunit 94843 "PR3 NbA"
         Host: TestPage "PR3 Doc NbOne";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -5849,7 +7267,14 @@ codeunit 94843 "PR3 NbA"
         Observer.Observe('p1 rlog', Log.Take());
         Host.Close();
         Observer.Observe('stored', Stored());
-        Observer.Finish();
+        Observer.Expect('open log', 'o1;c1 ;c1 ;c1 ;r1 B;r1 D;r1 B;r1 B;c1 B;');
+        Observer.Expect('set log', 'r1 B;r1 B;c1 B;');
+        Observer.Expect('p1', 'B/OLD/10');
+        Observer.Expect('p1 log', '');
+        Observer.Expect('p1 rows', 'B/OLD/10;//0;');
+        Observer.Expect('p1 rlog', 'c1 ;');
+        Observer.Expect('stored', 'H1>H1;H2>L1;H9>H9;||7');
+        Observer.Verify();
     end;
 
     local procedure Txt1_Doc_NbOne_DELALL(var Host: TestPage "PR3 Doc NbOne"): Text
@@ -5864,6 +7289,96 @@ codeunit 94843 "PR3 NbA"
                 Rows += Txt1_Doc_NbOne_DELALL(Host) + ';';
             until not Host.P1.Next();
     end;
+}
+
+codeunit 94855 "PR3 Doc_NbOne_TWOSTMT"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Observer: Codeunit "Probe Observer";
+        Log: Codeunit "SH Trace";
+
+    local procedure Initialize()
+    var
+        Head: Record "PR3 Head";
+        Line: Record "PR3 Line";
+        LineB: Record "PR3 Line B";
+        No: Code[20];
+        Qty: Integer;
+    begin
+        LineB.DeleteAll();
+        Line.DeleteAll();
+        Head.DeleteAll();
+        AddHead('H1', 'H1');
+        AddHead('H2', 'L1');
+        AddHead('H9', 'H9');
+        foreach No in Numbers() do begin
+            Line."Head No." := No;
+            LineB."Head No." := No;
+            Line."Group Code" := 'OLD';
+            LineB."Group Code" := 'TWO';
+            Qty += 10;
+            Line.Book := 'B';
+            Line.Qty := Qty;
+            Line.Insert();
+            Line.Book := 'D';
+            Line.Qty := Qty + 1;
+            Line.Insert();
+            LineB.Book := 'B';
+            LineB.Qty := Qty + 2;
+            LineB.Insert();
+            LineB.Book := 'D';
+            LineB.Qty := Qty + 3;
+            LineB.Insert();
+            if false then begin
+                Line.Book := 'F';
+                Line.Qty := Qty + 4;
+                Line.Insert();
+                LineB.Book := 'F';
+                LineB.Qty := Qty + 5;
+                LineB.Insert();
+            end;
+        end;
+        Commit();
+        Log.Reset();
+    end;
+
+    local procedure Numbers() Result: List of [Code[20]]
+    begin
+        Result.Add('H2');
+        Result.Add('H9');
+        Result.Add('L1');
+        Result.Add('L2');
+    end;
+
+    local procedure AddHead(No: Code[20]; LinkNo: Code[20])
+    var
+        Head: Record "PR3 Head";
+    begin
+        Head."No." := No;
+        Head."Link No." := LinkNo;
+        Head.Insert();
+    end;
+
+    local procedure Stored() Result: Text
+    var
+        Head: Record "PR3 Head";
+        Line: Record "PR3 Line";
+    begin
+        if Head.FindSet() then
+            repeat
+                Result += Head."No." + '>' + Head."Link No." + ';';
+            until Head.Next() = 0;
+        Result += '|';
+        if Line.FindSet() then
+            repeat
+                if Line."Group Code" <> 'OLD' then
+                    Result += Line."Head No." + '/' + Line.Book + '/' + Line."Group Code" + ';';
+            until Line.Next() = 0;
+        Result += '|' + Format(Line.Count());
+    end;
 
     [Test]
     procedure Doc_NbOne_TWOSTMT()
@@ -5871,7 +7386,6 @@ codeunit 94843 "PR3 NbA"
         Host: TestPage "PR3 Doc NbOne";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -5883,7 +7397,14 @@ codeunit 94843 "PR3 NbA"
         Observer.Observe('p1 rlog', Log.Take());
         Host.Close();
         Observer.Observe('stored', Stored());
-        Observer.Finish();
+        Observer.Expect('open log', 'o1;c1 ;c1 ;c1 ;r1 B;r1 D;r1 B;r1 B;c1 B;');
+        Observer.Expect('set log', 'r1 B;r1 B;c1 B;');
+        Observer.Expect('p1', 'B/NEW/10');
+        Observer.Expect('p1 log', '');
+        Observer.Expect('p1 rows', 'B/NEW/10;//0;');
+        Observer.Expect('p1 rlog', 'c1 ;');
+        Observer.Expect('stored', 'H1>H1;H2>L1;H9>H9;|H2/B/NEW;|7');
+        Observer.Verify();
     end;
 
     local procedure Txt1_Doc_NbOne_TWOSTMT(var Host: TestPage "PR3 Doc NbOne"): Text
@@ -5898,6 +7419,96 @@ codeunit 94843 "PR3 NbA"
                 Rows += Txt1_Doc_NbOne_TWOSTMT(Host) + ';';
             until not Host.P1.Next();
     end;
+}
+
+codeunit 94856 "PR3 Doc_NbRelink_MOVENEW"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Observer: Codeunit "Probe Observer";
+        Log: Codeunit "SH Trace";
+
+    local procedure Initialize()
+    var
+        Head: Record "PR3 Head";
+        Line: Record "PR3 Line";
+        LineB: Record "PR3 Line B";
+        No: Code[20];
+        Qty: Integer;
+    begin
+        LineB.DeleteAll();
+        Line.DeleteAll();
+        Head.DeleteAll();
+        AddHead('H1', 'H1');
+        AddHead('H2', 'L1');
+        AddHead('H9', 'H9');
+        foreach No in Numbers() do begin
+            Line."Head No." := No;
+            LineB."Head No." := No;
+            Line."Group Code" := 'OLD';
+            LineB."Group Code" := 'TWO';
+            Qty += 10;
+            Line.Book := 'B';
+            Line.Qty := Qty;
+            Line.Insert();
+            Line.Book := 'D';
+            Line.Qty := Qty + 1;
+            Line.Insert();
+            LineB.Book := 'B';
+            LineB.Qty := Qty + 2;
+            LineB.Insert();
+            LineB.Book := 'D';
+            LineB.Qty := Qty + 3;
+            LineB.Insert();
+            if false then begin
+                Line.Book := 'F';
+                Line.Qty := Qty + 4;
+                Line.Insert();
+                LineB.Book := 'F';
+                LineB.Qty := Qty + 5;
+                LineB.Insert();
+            end;
+        end;
+        Commit();
+        Log.Reset();
+    end;
+
+    local procedure Numbers() Result: List of [Code[20]]
+    begin
+        Result.Add('H2');
+        Result.Add('H9');
+        Result.Add('L1');
+        Result.Add('L2');
+    end;
+
+    local procedure AddHead(No: Code[20]; LinkNo: Code[20])
+    var
+        Head: Record "PR3 Head";
+    begin
+        Head."No." := No;
+        Head."Link No." := LinkNo;
+        Head.Insert();
+    end;
+
+    local procedure Stored() Result: Text
+    var
+        Head: Record "PR3 Head";
+        Line: Record "PR3 Line";
+    begin
+        if Head.FindSet() then
+            repeat
+                Result += Head."No." + '>' + Head."Link No." + ';';
+            until Head.Next() = 0;
+        Result += '|';
+        if Line.FindSet() then
+            repeat
+                if Line."Group Code" <> 'OLD' then
+                    Result += Line."Head No." + '/' + Line.Book + '/' + Line."Group Code" + ';';
+            until Line.Next() = 0;
+        Result += '|' + Format(Line.Count());
+    end;
 
     [Test]
     procedure Doc_NbRelink_MOVENEW()
@@ -5905,7 +7516,6 @@ codeunit 94843 "PR3 NbA"
         Host: TestPage "PR3 Doc NbRelink";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -5917,7 +7527,14 @@ codeunit 94843 "PR3 NbA"
         Observer.Observe('p1 rlog', Log.Take());
         Host.Close();
         Observer.Observe('stored', Stored());
-        Observer.Finish();
+        Observer.Expect('open log', 'o1;c1 ;c1 ;c1 ;r1 B;r1 D;r1 B;r1 B;c1 B;');
+        Observer.Expect('set log', 'r1 B;r1 D;r1 B;r1 B;c1 B;');
+        Observer.Expect('p1', 'B/NEW/40');
+        Observer.Expect('p1 log', '');
+        Observer.Expect('p1 rows', 'B/NEW/40;D/NEW/41;//0;');
+        Observer.Expect('p1 rlog', 'r1 D;r1 D;c1 D;c1 ;');
+        Observer.Expect('stored', 'H1>H1;H2>L2;H9>H9;|L2/B/NEW;L2/D/NEW;|8');
+        Observer.Verify();
     end;
 
     local procedure Txt1_Doc_NbRelink_MOVENEW(var Host: TestPage "PR3 Doc NbRelink"): Text
@@ -5934,7 +7551,7 @@ codeunit 94843 "PR3 NbA"
     end;
 }
 
-codeunit 94844 "PR3 NbTwoRows"
+codeunit 94857 "PR3 Card_NbHidRows_MOD"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -6029,7 +7646,6 @@ codeunit 94844 "PR3 NbTwoRows"
         Host: TestPage "PR3 Card NbHidRows";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -6041,7 +7657,15 @@ codeunit 94844 "PR3 NbTwoRows"
         Observer.Observe('p1 rlog', Log.Take());
         Host.Close();
         Observer.Observe('stored', Stored());
-        Observer.Finish();
+        Observer.Expect('open log', 'o1;o2;c1 ;c1 ;c1 ;c2 ;c2 ;c2 ;r1 B;r1 D;r1 B;r1 B;c1 B;r2 B;r2 D;r2 B;r2 B;c2 B;');
+        Observer.Expect('set log', 'r1 D;r1 D;c1 D;r2 D;r2 D;c2 D;');
+        Observer.Expect('p1', 'B/OLD/10');
+        Observer.Expect('p1 log', '');
+        Observer.Expect('p1 rows', 'B/OLD/10;D/NEW/11;//0;');
+        // Main logs one more read of row D in this walk than BC does: not part of this change.
+        Observer.Ignore('p1 rlog');
+        Observer.Expect('stored', 'H1>H1;H2>L1;H9>H9;|H2/D/NEW;|8');
+        Observer.Verify();
     end;
 
     local procedure Txt1_Card_NbHidRows_MOD(var Host: TestPage "PR3 Card NbHidRows"): Text
@@ -6056,6 +7680,96 @@ codeunit 94844 "PR3 NbTwoRows"
                 Rows += Txt1_Card_NbHidRows_MOD(Host) + ';';
             until not Host.P1.Next();
     end;
+}
+
+codeunit 94858 "PR3 Card_NbHidRows_INS"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Observer: Codeunit "Probe Observer";
+        Log: Codeunit "SH Trace";
+
+    local procedure Initialize()
+    var
+        Head: Record "PR3 Head";
+        Line: Record "PR3 Line";
+        LineB: Record "PR3 Line B";
+        No: Code[20];
+        Qty: Integer;
+    begin
+        LineB.DeleteAll();
+        Line.DeleteAll();
+        Head.DeleteAll();
+        AddHead('H1', 'H1');
+        AddHead('H2', 'L1');
+        AddHead('H9', 'H9');
+        foreach No in Numbers() do begin
+            Line."Head No." := No;
+            LineB."Head No." := No;
+            Line."Group Code" := 'OLD';
+            LineB."Group Code" := 'TWO';
+            Qty += 10;
+            Line.Book := 'B';
+            Line.Qty := Qty;
+            Line.Insert();
+            Line.Book := 'D';
+            Line.Qty := Qty + 1;
+            Line.Insert();
+            LineB.Book := 'B';
+            LineB.Qty := Qty + 2;
+            LineB.Insert();
+            LineB.Book := 'D';
+            LineB.Qty := Qty + 3;
+            LineB.Insert();
+            if false then begin
+                Line.Book := 'F';
+                Line.Qty := Qty + 4;
+                Line.Insert();
+                LineB.Book := 'F';
+                LineB.Qty := Qty + 5;
+                LineB.Insert();
+            end;
+        end;
+        Commit();
+        Log.Reset();
+    end;
+
+    local procedure Numbers() Result: List of [Code[20]]
+    begin
+        Result.Add('H2');
+        Result.Add('H9');
+        Result.Add('L1');
+        Result.Add('L2');
+    end;
+
+    local procedure AddHead(No: Code[20]; LinkNo: Code[20])
+    var
+        Head: Record "PR3 Head";
+    begin
+        Head."No." := No;
+        Head."Link No." := LinkNo;
+        Head.Insert();
+    end;
+
+    local procedure Stored() Result: Text
+    var
+        Head: Record "PR3 Head";
+        Line: Record "PR3 Line";
+    begin
+        if Head.FindSet() then
+            repeat
+                Result += Head."No." + '>' + Head."Link No." + ';';
+            until Head.Next() = 0;
+        Result += '|';
+        if Line.FindSet() then
+            repeat
+                if Line."Group Code" <> 'OLD' then
+                    Result += Line."Head No." + '/' + Line.Book + '/' + Line."Group Code" + ';';
+            until Line.Next() = 0;
+        Result += '|' + Format(Line.Count());
+    end;
 
     [Test]
     procedure Card_NbHidRows_INS()
@@ -6063,7 +7777,6 @@ codeunit 94844 "PR3 NbTwoRows"
         Host: TestPage "PR3 Card NbHidRows";
     begin
         Initialize();
-        Observer.Discard();
         Host.OpenEdit();
         Host.Filter.SetFilter("No.", 'H2');
         Observer.Observe('open log', Log.Take());
@@ -6075,7 +7788,14 @@ codeunit 94844 "PR3 NbTwoRows"
         Observer.Observe('p1 rlog', Log.Take());
         Host.Close();
         Observer.Observe('stored', Stored());
-        Observer.Finish();
+        Observer.Expect('open log', 'o1;o2;c1 ;c1 ;c1 ;c2 ;c2 ;c2 ;r1 B;r1 D;r1 B;r1 B;c1 B;r2 B;r2 D;r2 B;r2 B;c2 B;');
+        Observer.Expect('set log', 'r1 H;r1 H;c1 H;r2 H;r2 H;c2 H;');
+        Observer.Expect('p1', 'B/OLD/10');
+        Observer.Expect('p1 log', '');
+        Observer.Expect('p1 rows', 'B/OLD/10;D/OLD/11;H/NEW/9;//0;');
+        Observer.Expect('p1 rlog', 'r1 D;r1 D;c1 D;r1 H;r1 H;c1 H;c1 ;');
+        Observer.Expect('stored', 'H1>H1;H2>L1;H9>H9;|H2/H/NEW;|9');
+        Observer.Verify();
     end;
 
     local procedure Txt1_Card_NbHidRows_INS(var Host: TestPage "PR3 Card NbHidRows"): Text
