@@ -13,7 +13,8 @@ Rules, in this order:
      that file, at a lower weight (FILE_WEIGHT): the map does not know who reads a const or expands a macro.
   3. A changed function the map does not hold (new, renamed, or never executed) falls back to rule 2 for its file.
   4. A build file (Cargo.toml, Cargo.lock, build.rs, rust-toolchain*, .cargo/) cannot be selected for: exit code 3,
-     the caller runs the full tests. The same without a map.
+     the caller runs the full tests. The same without a map, with a map that lacks a program or its functions, when
+     git or a test program fails, and for a file that rule 8 does not cover. One line says why.
   5. A test is ranked by the sum of the inverse frequency of the changed functions it executes: a function that most
      tests execute adds almost nothing. The sum is divided by the square root of the test's seconds (a long test
      executes much and would win every time). The best tests are taken until the time budget is used.
@@ -21,6 +22,9 @@ Rules, in this order:
      a test file the diff adds or changes (also tests the map does not hold yet).
   7. It builds only the test programs that finish-pr's full step 4 builds too (OWN). A test of another program (IF_BUILT,
      a changed test file) runs only when the diff touches its crate and the program is already built from these sources.
+  8. A file that is not Rust executes in no function. Its readers are searched in the Rust sources of HEAD (a string
+     that resolves to the file; for a script also a script that calls it), and READERS names the modules that read a
+     folder. EVERY_FILE reads every tracked file. No reader and no row of READERS: exit code 3.
 Python 3 only, no dependency. Run it in a checkout of the repository.
 """
 import argparse
@@ -49,12 +53,34 @@ IF_BUILT = [
     ("alrunner-cli", "cli", "memory::"),
     ("al-testrun", "lib", "compile_cache::build_identity_tests::"),
 ]
+# The modules that search every tracked file, so any file that is not Rust can turn them red.
+EVERY_FILE = ("legal_guard", "no_microsoft_source_in_repo")
+# Rule 8, the suite modules that read a kind of file without naming the file: they walk a folder, or join its parts.
+# A row with no module means: only the readers that the search finds. So a text file or script that no source names is
+# read by the EVERY_FILE modules alone. A file that matches no row and has no reader needs the whole suite.
+READERS = [
+    (r"^\.github/", ("ci_bc_artifacts", "ci_compile_cache", "ci_neighbors", "ci_per_version_legs", "ci_strict_order",
+                     "corpus_bump_bot", "no_workflow_pushes_main")),
+    (r"^tests/neighbors/", ("neighbor_diff", "neighbor_rule")),
+    (r"^docs/codemap\.md$", ("codemap",)),
+    (r"^docs/probes-needed\.md$", ("refusal_keys",)),
+    (r"^docs/language-catalog\.json$|^tools/language-catalog/", ("language_catalog_current",)),
+    (r"^metrics/", ("awaiting_assumptions",)),  # the ratchet tables there are tools/prepush.sh's
+    (r"^oracle/|^corpus$", ("awaiting_assumptions", "citations", "ci_per_version_legs", "isolation_probe")),
+    (r"^tools/|^docs/|^\.claude/|\.md$|(^|/)(LICENSE|NOTICE|\.gitignore)$", ()),
+]
+STRING = re.compile(r'''"((?:[^"\\\n]|\\.)*)"''')
 BUILD_FILE = re.compile(r"(^|/)(Cargo\.toml|Cargo\.lock|build\.rs|rust-toolchain(\.toml)?)$|^\.cargo/")
 FN = re.compile(r"\bfn\s+([A-Za-z_][A-Za-z0-9_]*)")
 
 
-def blank_comments_and_strings(text):
-    """The text with comments, strings and char literals replaced by spaces (newlines kept), so braces can be counted."""
+class NoSelection(Exception):
+    """The selection cannot be trusted: the caller runs the full tests."""
+
+
+def blank_comments_and_strings(text, keep_strings=False):
+    """The text with comments, strings and char literals replaced by spaces (newlines kept), so braces can be counted.
+    With `keep_strings` only comments are blanked, and every line of a literal stays non-empty."""
     out, i, n = [], 0, len(text)
     while i < n:
         c = text[i]
@@ -94,7 +120,10 @@ def blank_comments_and_strings(text):
             out.append(c)
             i += 1
             continue
-        out.append("".join(ch if ch == "\n" else " " for ch in text[i:j]))
+        if keep_strings and two not in ("//", "/*"):
+            out.append(text[i:j].replace("\n", '"\n"'))  # also a blank line inside a literal is part of its value
+        else:
+            out.append("".join(ch if ch == "\n" else " " for ch in text[i:j]))
         i = j
     return "".join(out)
 
@@ -146,19 +175,25 @@ def fn_at(fns, ln):
     return best[0] if best else None
 
 
-def git(repo, *args):
-    p = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, errors="replace")
-    return p.stdout if p.returncode == 0 else ""
+def git(repo, *args, ok=(0,)):
+    p = subprocess.run(["git", "-C", repo, "-c", "core.quotepath=false", *args], capture_output=True, text=True, errors="replace")
+    if p.returncode not in ok:
+        why = (p.stderr.strip().splitlines() or [f"exit {p.returncode}"])[0]
+        raise NoSelection(f"git {args[0]} failed: {why}")
+    return p.stdout
 
 
 def diff_hunks(repo, base, head):
     """{file: ([old line...], [new line...])} of `git diff -U0 base head`; a pure deletion marks its neighbor line."""
     out, old_f, new_f = {}, None, None
+    status = git(repo, "diff", "--name-status", "-z", "--no-renames", base, head).split("\0")
+    for how, name in zip(status[::2], status[1::2]):  # a binary file has no hunk, so the names come from here
+        out[name], out[name + "\0state"] = ([], []), (how != "A", how != "D")
     for ln in git(repo, "diff", "-U0", "--no-renames", base, head).splitlines():
         if ln.startswith("--- "):
-            old_f = ln[6:] if ln != "--- /dev/null" else None
+            old_f = ln[6:].rstrip("\t") if ln != "--- /dev/null" else None
         elif ln.startswith("+++ "):
-            new_f = ln[6:] if ln != "+++ /dev/null" else None
+            new_f = ln[6:].rstrip("\t") if ln != "+++ /dev/null" else None
         elif ln.startswith("@@"):
             m = re.match(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))?", ln)
             a, an, b, bn = int(m.group(1)), int(m.group(2) or 1), int(m.group(3)), int(m.group(4) or 1)
@@ -168,14 +203,82 @@ def diff_hunks(repo, base, head):
                 o.extend(range(a, a + an))
             if new_f:
                 nw.extend(range(b, b + bn) if bn else [max(b, 1)])
-            out[f + "\0state"] = (old_f is not None, new_f is not None)
     return out
+
+
+def script_names(repo, head, path):
+    """The names under which a test can reach a script: its own, and that of every script of tools/ that calls it."""
+    names, todo = {os.path.basename(path)}, [os.path.basename(path)]
+    while todo and path.startswith("tools/"):
+        for hit in git(repo, "grep", "-l", "-F", "-w", "-e", todo.pop(), head, "--", "tools", ":!tools/tests", ok=(0, 1)).splitlines():
+            name = os.path.basename(hit.split(":", 1)[1])
+            if name.endswith((".sh", ".py")) and name not in names:
+                names.add(name)
+                todo.append(name)
+    return names
+
+
+def reads(path, hit, literal, names):
+    """Whether the string `literal` in the Rust file `hit` names the file `path`."""
+    if path.startswith(("tools/", ".github/")):
+        return any(re.search(r"(^|[/ ])" + re.escape(n) + r"($|[ :])", literal) for n in names)
+    crate = re.match(r"(crates/[^/]+)/", hit)
+    for start in (os.path.dirname(hit), crate.group(1) if crate else "", ""):
+        full = os.path.normpath(os.path.join(start, literal))
+        if full == path or (path.startswith(full + "/") and "/fixtures/" in full):
+            return True
+    if "/" in literal and path.endswith("/" + literal.lstrip("./")):
+        return True
+    # join("fixtures").join(name): a fixture's own name or folder, in the tests of its crate
+    own = re.match(r"(crates/[^/]+/tests/)fixtures/(.+)", path)
+    return bool(own and hit.startswith(own.group(1)) and literal in (own.group(2).split("/")[0], os.path.basename(path)))
+
+
+def named_readers(repo, head, files):
+    """{file: {Rust file of HEAD that holds a string naming it}} for files that are not Rust."""
+    names, terms = {}, {}
+    for f in files:
+        names[f] = script_names(repo, head, f) if f.startswith(("tools/", ".github/")) else set()
+        fixture = re.match(r"crates/[^/]+/tests/fixtures/([^/]+)", f)
+        terms[f] = names[f] | {os.path.basename(f)} | ({fixture.group(1)} if fixture else set())
+    found = {f: set() for f in files}
+    every = sorted(set().union(*terms.values())) if terms else []
+    if not every:
+        return found
+    out = git(repo, "grep", "-n", "-I", "-F", *[a for t in every for a in ("-e", t)], head, "--", "crates", ok=(0, 1))
+    for line in out.splitlines():
+        _rev, hit, _ln, text = line.split(":", 3)
+        if not hit.endswith(".rs") or text.lstrip().startswith("//"):
+            continue
+        for literal in STRING.findall(text):
+            for f in files:
+                if any(t in literal for t in terms[f]) and reads(f, hit, literal, names[f]):
+                    found[f].add(hit)
+    return found
+
+
+def add_readers(repo, head, res):
+    """Rule 8 for every file of res["other"]: its readers into "tests" and "files", else into "unknown"."""
+    found = named_readers(repo, head, res["other"])
+    for f in res["other"]:
+        rows = [modules for pattern, modules in READERS if re.search(pattern, f)]
+        for module in [m for modules in rows for m in modules] + list(EVERY_FILE):
+            res["tests"].add(("al-test-cli", "suite", module + "::"))
+        for hit in found[f]:
+            target = test_prefix(hit)
+            if not target:
+                res["files"].add(hit)  # a source that includes or names the file: rule 2
+            elif not hit.endswith("/suite/main.rs"):
+                res["tests"].add(target)
+        if not rows and not found[f]:
+            res["unknown"].append(f)
 
 
 def changed(repo, base, head):
     """What the diff changes: {"fns": {(file, fn)}, "files": {file}, "full": {crate}, "tests": {(pkg, target, prefix)},
-    "other": [file], "crates": {crate}}. `files` are the files with a change outside every function."""
-    res = {"fns": set(), "files": set(), "full": set(), "tests": set(), "other": [], "crates": set()}
+    "other": [file], "unknown": [file], "crates": {crate}}. `files` are the files with a change outside every function,
+    "other" the files that are not Rust, "unknown" those of them that no rule covers."""
+    res = {"fns": set(), "files": set(), "full": set(), "tests": set(), "other": [], "unknown": [], "crates": set()}
     hunks = diff_hunks(repo, base, head)
     for f, (old, new) in list(hunks.items()):
         if f.endswith("\0state"):
@@ -197,7 +300,7 @@ def changed(repo, base, head):
             if not there or not lines:
                 continue
             text = git(repo, "show", f"{rev}:{f}")
-            fns, code = rust_fns(text), blank_comments_and_strings(text).splitlines()
+            fns, code = rust_fns(text), blank_comments_and_strings(text, keep_strings=True).splitlines()
             for ln in lines:
                 src = code[ln - 1].strip() if ln <= len(code) else ""
                 if not src:  # a comment or blank line changes no behavior
@@ -211,6 +314,7 @@ def changed(repo, base, head):
                     res["fns"].add((f, name))
                 else:
                     res["files"].add(f)
+    add_readers(repo, head, res)
     return res
 
 
@@ -244,6 +348,14 @@ class Map:
             ids = array.array("I")
             ids.frombytes(zlib.decompress(blob))
             yield fid, file, name, ids
+
+    def missing(self):
+        """What the map lacks for a selection, or None."""
+        ran = set()
+        for _fid, _file, _name, ids in self.rows("1", ()):
+            ran.update(self.tests[t][:2] for t in ids if t in self.tests)
+        lacking = [f"{p} {t}" for p, t in OWN if (p, t) not in ran]
+        return f"the map holds no functions for {', '.join(lacking)}" if lacking else None
 
 
 def select(mp, ch, budget, jobs=None):
@@ -364,21 +476,33 @@ def run_selection(repo, want):
     others = {k: built_program(repo, *k) for k in sorted(want) if k not in OWN}  # before the build touches anything
     build = subprocess.run(build_command(want), cwd=repo, stdout=subprocess.PIPE, text=True, errors="replace")
     if build.returncode != 0:
-        print("coverage_select: FAILED: the test build", flush=True)
-        return 1
+        print("coverage_select: no selection: the test build failed: run the full tests", flush=True)
+        return 3
     built, total, failed, crates = time.time() - t0, 0, [], set()
     left = [f"{p} {t}" for (p, t), exe in others.items() if not exe]
     if left:
         print(f"coverage_select: left to CI, not built from these sources: {', '.join(left)}")
     programs = [(p, t, exe) for p, t, exe, is_test in executables(build.stdout.splitlines()) if is_test and (p, t) in want]
     programs += [(p, t, exe) for (p, t), exe in others.items() if exe]
-    for pkg, target, exe in sorted(programs):
+    absent = [f"{p} {t}" for p, t in OWN if (p, t) in want and (p, t) not in {x[:2] for x in programs}]
+    if absent:
+        print(f"coverage_select: no selection: the build gave no program for {', '.join(absent)}: run the full tests")
+        return 3
+    runs = []
+    for pkg, target, exe in sorted(programs):  # every list before the first run: a broken program runs nothing
         cwd = os.path.join(repo, "crates", pkg)
         env = dict(os.environ, CARGO_MANIFEST_DIR=cwd)
-        listed = subprocess.run([exe, "--list", "--format", "terse"], cwd=cwd, env=env, capture_output=True, text=True).stdout
-        names = picked([ln[:-6] for ln in listed.splitlines() if ln.endswith(": test")], *want[(pkg, target)])
-        if not names:
-            continue
+        listed = subprocess.run([exe, "--list", "--format", "terse"], cwd=cwd, env=env, capture_output=True, text=True)
+        if listed.returncode != 0:
+            print(f"coverage_select: no selection: {pkg} {target} cannot list its tests (exit {listed.returncode}): run the full tests")
+            return 3
+        names = picked([ln[:-6] for ln in listed.stdout.splitlines() if ln.endswith(": test")], *want[(pkg, target)])
+        if names:
+            runs.append((pkg, target, exe, cwd, env, names))
+    if want and not runs:
+        print("coverage_select: no selection: no program holds a selected test: run the full tests")
+        return 3
+    for pkg, target, exe, cwd, env, names in runs:
         total += len(names)
         crates.add(pkg)
         print(f"coverage_select: {pkg} {target}: {len(names)} tests", flush=True)
@@ -409,18 +533,35 @@ def main():
     ap.add_argument("--usable", action="store_true", help="only exit 0 when a selection can replace the full run, else 3")
     ap.add_argument("--run", action="store_true", help="build and run the selection; exit 1 when a test fails")
     a = ap.parse_args()
-    repo = git(".", "rev-parse", "--show-toplevel").strip() or "."
+    try:
+        return selection(a)
+    except Exception as e:  # any failure means the selection cannot be trusted
+        why = str(e) if isinstance(e, NoSelection) else f"{type(e).__name__}: {e}"
+        print(f"coverage_select: no selection: {' '.join(why.split())}: run the full tests")
+        return 3
+
+
+def selection(a):
+    repo = git(".", "rev-parse", "--show-toplevel").strip()
     if not os.path.exists(a.map):
         print(f"coverage_select: no map at {a.map}: run the full tests (tools/coverage_map.py builds the map)")
         return 3
-    base = git(repo, "merge-base", a.base, a.head).strip() or a.base
+    base = git(repo, "merge-base", a.base, a.head).strip()
     ch = changed(repo, base, a.head)
     if ch["full"]:
         print(f"coverage_select: a build file changed ({' '.join(sorted(ch['full']))}): run the full tests")
         return 3
+    if ch["unknown"]:
+        more = f" and {len(ch['unknown']) - 3} more" if len(ch["unknown"]) > 3 else ""
+        print(f"coverage_select: no rule says which tests read {', '.join(ch['unknown'][:3])}"
+              f"{more}: run the full tests")
+        return 3
+    mp = Map(a.map)
+    if mp.missing():
+        print(f"coverage_select: {mp.missing()}: run the full tests")
+        return 3
     if a.usable:
         return 0
-    mp = Map(a.map)
     chosen, always, _ = select(mp, ch, a.budget_rust)
     want = wanted(mp, [t for _s, t in chosen] + always, ch)
     print(f"coverage_select: map of {mp.meta.get('commit', '?')[:12]}, {age(mp.meta.get('built'))}; budget {a.budget_rust:.0f} s; "

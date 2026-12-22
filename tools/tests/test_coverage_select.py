@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
@@ -153,6 +154,172 @@ class Diff(unittest.TestCase):
         self.assertEqual(ch["full"], {"a"})
         self.assertEqual(ch["tests"], {("a", "suite", "new_case::")})
         self.assertEqual(ch["crates"], {"a"})
+
+
+class Repo(unittest.TestCase):
+    """A small repository: a base commit, then one commit with the files of a case."""
+
+    BASE = {
+        "crates/a/src/x.rs": 'fn text() -> String {\n    format!(\n        "one {}\\\n         two",\n        1\n    )\n}\n',
+        "crates/a/src/table.rs": 'const T: &str = include_str!(\n    "../data/table.txt"\n);\n',
+        "crates/a/data/table.txt": "1\n",
+        "crates/al-test-cli/tests/suite/tool_test.rs": 'fn t() { root().join("tools/outer.sh"); }\n',
+        "crates/al-test-cli/tests/suite/fixture_test.rs": 'const F: &str = include_str!("../fixtures/kind/f.al");\n',
+        "crates/al-test-cli/tests/fixtures/kind/f.al": "a\n",
+        "tools/outer.sh": "python3 tools/inner.py\n",
+        "tools/inner.py": "pass\n",
+    }
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.repo = self.dir.name
+        git(self.repo, "init", "-q")
+        self.commit(self.BASE)
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def commit(self, files):
+        for name, text in files.items():
+            path = os.path.join(self.repo, name)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as f:
+                f.write(text if isinstance(text, bytes) else text.encode())
+        git(self.repo, "add", ".")
+        git(self.repo, "commit", "-qm", "c")
+
+    def changed(self, files):
+        self.commit(files)
+        return cs.changed(self.repo, "HEAD~1", "HEAD")
+
+    def modules(self, ch):
+        return {prefix[:-2] for _p, target, prefix in ch["tests"] if target == "suite"}
+
+
+class StringLines(Repo):
+    def test_a_line_that_holds_only_a_string_selects_its_function(self):
+        src = self.BASE["crates/a/src/x.rs"]
+        for old, new in (("one {}", "uno {}"), ("         two", "         dos")):
+            ch = self.changed({"crates/a/src/x.rs": src.replace(old, new)})
+            self.assertEqual(ch["fns"], {("crates/a/src/x.rs", "text")}, new)
+
+    def test_a_comment_line_still_selects_nothing(self):
+        ch = self.changed({"crates/a/src/x.rs": self.BASE["crates/a/src/x.rs"].replace("    format!(\n", "    // why\n    format!(\n")})
+        self.assertEqual((ch["fns"], ch["files"]), (set(), set()))
+
+
+class NonRustFiles(Repo):
+    def test_data_that_a_source_includes_selects_that_source(self):
+        ch = self.changed({"crates/a/data/table.txt": "2\n"})
+        self.assertEqual((ch["files"], ch["unknown"]), ({"crates/a/src/table.rs"}, []))
+
+    def test_a_binary_file_is_seen(self):
+        ch = self.changed({"crates/a/data/blob.bin": b"\0\1"})
+        self.assertEqual(ch["unknown"], ["crates/a/data/blob.bin"])
+
+    def test_a_name_with_a_space_keeps_its_name(self):
+        self.commit({"docs/a b.md": "x\n"})
+        self.assertEqual(self.changed({"docs/a b.md": "y\n"})["other"], ["docs/a b.md"])
+
+    def test_a_fixture_selects_the_module_that_reads_it(self):
+        ch = self.changed({"crates/al-test-cli/tests/fixtures/kind/f.al": "b\n"})
+        self.assertIn("fixture_test", self.modules(ch))
+        self.assertEqual(ch["unknown"], [])
+
+    def test_a_script_selects_the_module_that_runs_it_also_through_another_script(self):
+        for name in ("tools/outer.sh", "tools/inner.py"):
+            ch = self.changed({name: "echo changed " + name + "\n" + ("python3 tools/inner.py\n" if name.endswith("sh") else "")})
+            self.assertIn("tool_test", self.modules(ch), name)
+
+    def test_a_workflow_selects_the_workflow_text_modules(self):
+        ch = self.changed({".github/workflows/ci.yml": "on: push\n"})
+        self.assertLessEqual({"ci_strict_order", "no_workflow_pushes_main"}, self.modules(ch))
+        self.assertEqual(ch["unknown"], [])
+
+    def test_prose_selects_only_the_modules_that_read_every_file(self):
+        ch = self.changed({"docs/adr/001-x.md": "x\n"})
+        self.assertEqual((self.modules(ch), ch["unknown"]), (set(cs.EVERY_FILE), []))
+
+    def test_a_file_no_rule_covers_needs_the_whole_suite(self):
+        self.assertEqual(self.changed({"release/pack.cfg": "x\n"})["unknown"], ["release/pack.cfg"])
+
+
+class NoSelection(Repo):
+    """Every failed command and every incomplete map ends in exit 3."""
+
+    def map(self, targets=cs.OWN, syms=("s",)):
+        path = os.path.join(self.repo, "..", os.path.basename(self.repo) + ".sqlite")
+        self.addCleanup(lambda: os.path.exists(path) and os.remove(path))
+        db = cm.open_db(path)
+        index = {"s": ("crates/a/src/x.rs", "text")}
+        for pkg, target in targets:
+            cm.store(db, pkg, target, [("t", 1.0, set(syms), 0)], index, {})
+        db.close()
+        return path
+
+    def usable(self, *args):
+        p = subprocess.run([sys.executable, os.path.join(HERE, "..", "coverage_select.py"), "--usable", *args],
+                           cwd=self.repo, capture_output=True, text=True)
+        return p.returncode, p.stdout.strip().splitlines()
+
+    def test_a_complete_map_and_a_known_diff_are_usable(self):
+        self.assertEqual(self.usable("--base", "HEAD", "--map", self.map()), (0, []))
+
+    def test_a_bad_base_an_unknown_file_or_a_bad_map_exit_3_with_one_line(self):
+        good = self.map()
+        self.commit({"release/pack.cfg": "x\n"})
+        cases = [("--base", "no-such-rev", "--map", good), ("--base", "HEAD~1", "--map", good),
+                 ("--base", "HEAD", "--map", os.path.join(self.repo, "crates/a/src/x.rs"))]
+        for args in cases:
+            rc, out = self.usable(*args)
+            self.assertEqual((rc, len(out)), (3, 1), (args, out))
+
+    def test_a_map_without_a_program_or_without_functions_exits_3(self):
+        for path in (self.map(targets=cs.OWN[:1]), ):
+            self.assertEqual(self.usable("--base", "HEAD", "--map", path)[0], 3)
+        os.remove(path)
+        db = cm.open_db(path)
+        db.executemany("insert into test(pkg,target,name,secs,rc) values(?,?,'t',1,0)", cs.OWN)
+        db.commit()
+        db.close()
+        self.assertEqual(self.usable("--base", "HEAD", "--map", path)[0], 3)
+
+    def test_a_program_that_cannot_list_its_tests_exits_3(self):
+        exe = os.path.join(self.repo, "broken")
+        write(exe, "#!/bin/sh\nexit 9\n")
+        os.chmod(exe, 0o755)
+        os.makedirs(os.path.join(self.repo, "crates/al-test-cli"), exist_ok=True)
+        line = ('{"reason":"compiler-artifact","package_id":"path+file:///r/crates/al-test-cli#0.1.0","executable":"%s",'
+                '"target":{"kind":["test"],"name":"suite"},"profile":{"test":true}}' % exe)
+        with mock.patch.object(cs, "build_command", lambda want: ["printf", "%s\\n", line]):
+            self.assertEqual(cs.run_selection(self.repo, {("al-test-cli", "suite"): (set(), {""})}), 3)
+        with mock.patch.object(cs, "build_command", lambda want: ["false"]):
+            self.assertEqual(cs.run_selection(self.repo, {("al-test-cli", "suite"): (set(), {""})}), 3)
+
+
+class MapBuild(unittest.TestCase):
+    def test_a_result_without_symbols_is_not_stored(self):
+        with tempfile.TemporaryDirectory() as d:
+            db = cm.open_db(os.path.join(d, "m.sqlite"))
+            with self.assertRaises(RuntimeError):
+                cm.store(db, "al-test-cli", "suite", [("t", 1.0, set(), 0)], {}, {})
+            db.close()
+
+    def test_a_failed_llvm_command_fails_the_build(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(cm, "SHM", d), self.assertRaises(RuntimeError):
+            cm.symbol_index(sys.executable, os.path.join(d, "none.profraw"), d, {})
+
+    def test_a_failed_build_keeps_the_old_map(self):
+        with tempfile.TemporaryDirectory() as d:
+            path, lines = os.path.join(d, "m.sqlite"), os.path.join(d, "build.json")
+            cm.open_db(path).close()
+            write(lines, "")
+            with open(path, "rb") as f:
+                old = f.read()
+            p = subprocess.run([sys.executable, os.path.join(HERE, "..", "coverage_map.py"), lines, "--map", path], capture_output=True)
+            self.assertNotEqual(p.returncode, 0)
+            with open(path, "rb") as f:
+                self.assertEqual(f.read(), old)
 
 
 if __name__ == "__main__":

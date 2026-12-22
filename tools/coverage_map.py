@@ -13,7 +13,8 @@
 A function is named (source file, function name): the file and first line come from `llvm-cov export`, the name from the
 source at that line, so the selector finds it again by parsing the source of another commit. Closures count as their
 enclosing function. Raw profiles go to /dev/shm, one folder per test, and are deleted as soon as they are read.
-The map is ~/.cache/al-runtime/coverage-map/map.sqlite; a new run replaces only the targets it measured.
+The map is ~/.cache/al-runtime/coverage-map/map.sqlite; a new run replaces only the targets it measured. It works on a
+copy and renames it at the end: a failed command or an empty result leaves the old map.
 Python 3 only; needs llvm-profdata and llvm-cov of the rustc LLVM version on PATH.
 """
 import argparse
@@ -42,12 +43,22 @@ def sh(cmd, **kw):
     return subprocess.run(cmd, capture_output=True, text=True, errors="replace", **kw)
 
 
+def must(cmd, **kw):
+    """sh(), and the build fails when the command does."""
+    p = sh(cmd, **kw)
+    if p.returncode != 0:
+        raise RuntimeError(f"{cmd[0]} {cmd[1] if len(cmd) > 1 else ''} failed (exit {p.returncode}): {p.stderr.strip()[-300:]}")
+    return p
+
+
 def symbol_index(binary, profraw, root, cache):
     """{mangled symbol: (file relative to root, function name)} of one binary, from `llvm-cov export`."""
     tmp = os.path.join(SHM, f"export-{os.getpid()}")
-    sh(["llvm-profdata", "merge", "-sparse", profraw, "-o", tmp + ".profdata"])
+    must(["llvm-profdata", "merge", "-sparse", profraw, "-o", tmp + ".profdata"])
     with open(tmp + ".json", "wb") as f:
-        subprocess.run(["llvm-cov", "export", "--skip-expansions", "--skip-branches", "-instr-profile", tmp + ".profdata", binary], stdout=f, stderr=subprocess.DEVNULL)
+        rc = subprocess.run(["llvm-cov", "export", "--skip-expansions", "--skip-branches", "-instr-profile", tmp + ".profdata", binary], stdout=f, stderr=subprocess.DEVNULL).returncode
+    if rc != 0:
+        raise RuntimeError(f"llvm-cov export failed (exit {rc}) for {binary}")
     out = {}
     with open(tmp + ".json", "rb") as f:
         if os.path.getsize(tmp + ".json"):
@@ -68,11 +79,14 @@ def symbol_index(binary, profraw, root, cache):
             mm.close()
     for ext in (".json", ".profdata"):
         os.path.exists(tmp + ext) and os.remove(tmp + ext)
+    if not out:
+        raise RuntimeError(f"no function of the checkout in the coverage of {binary}")
     return out
 
 
 def run_unit(cmd, tag, cwd, timeout):
-    """Runs one test process; (seconds, executed symbols, exit code). Its raw profiles are read and deleted."""
+    """Runs one test process; (seconds, executed symbols, exit code). Its raw profiles are read and deleted. A profile
+    that llvm-profdata cannot read is skipped (a killed child leaves a cut one); store() fails when that is all of them."""
     d = os.path.join(SHM, tag)
     os.makedirs(d, exist_ok=True)
     env = dict(os.environ, LLVM_PROFILE_FILE=os.path.join(d, "%p-%m.profraw"), GIT_CONFIG_PARAMETERS="'commit.gpgsign=false'")
@@ -84,7 +98,8 @@ def run_unit(cmd, tag, cwd, timeout):
     secs, syms = time.time() - t, set()
     for f in os.listdir(d):
         p = sh(["llvm-profdata", "show", "--all-functions", "--covered", os.path.join(d, f)])
-        syms.update(COVERED.findall(p.stdout))
+        if p.returncode == 0:
+            syms.update(COVERED.findall(p.stdout))
     shutil.rmtree(d, ignore_errors=True)
     return secs, syms, rc
 
@@ -108,6 +123,9 @@ def open_db(path):
 
 def store(db, pkg, target, results, index, meta):
     """Replaces the rows of (pkg, target): `results` is [(test name, secs, symbols, rc)]."""
+    known = sum(1 for _n, _s, syms, _rc in results if any(s in index for s in syms))
+    if known * 2 < len(results) or not known:
+        raise RuntimeError(f"{pkg}:{target}: only {known} of {len(results)} tests show an executed function")
     old = [r[0] for r in db.execute("select id from test where pkg=? and target=?", (pkg, target))]
     per_fn = {}
     for fid, file, name, blob in db.execute("select id,file,name,tests from func"):
@@ -149,11 +167,29 @@ def main():
     ap.add_argument("--map", default=cs.MAP)
     ap.add_argument("--limit", type=int, default=0, help="measure only the first N tests of a binary (a trial)")
     a = ap.parse_args()
-    root = os.path.realpath(sh(["git", "rev-parse", "--show-toplevel"]).stdout.strip() or ".")
-    meta = {"commit": sh(["git", "rev-parse", "HEAD"]).stdout.strip(), "built": time.strftime("%Y-%m-%d %H:%M")}
-    os.makedirs(SHM, exist_ok=True)
-    db, cache, index = open_db(a.map), {}, {}
+    root = os.path.realpath(must(["git", "rev-parse", "--show-toplevel"]).stdout.strip())
+    meta = {"commit": must(["git", "rev-parse", "HEAD"]).stdout.strip(), "built": time.strftime("%Y-%m-%d %H:%M")}
     exes = cs.executables(ln for jf in a.json for ln in open(jf, errors="replace"))
+    if not any(is_test for *_x, is_test in exes):
+        raise RuntimeError("the build output names no test program")
+    os.makedirs(SHM, exist_ok=True)
+    os.makedirs(os.path.dirname(os.path.abspath(a.map)), exist_ok=True)
+    new = f"{a.map}.tmp-{os.getpid()}"
+    if os.path.exists(a.map):
+        shutil.copyfile(a.map, new)
+    db = open_db(new)
+    try:
+        measure_all(a, db, exes, root, meta)
+        db.close()
+        os.replace(new, a.map)
+    finally:
+        os.path.exists(new) and os.remove(new)
+        shutil.rmtree(SHM, ignore_errors=True)
+    return 0
+
+
+def measure_all(a, db, exes, root, meta):
+    cache, index = {}, {}
     for pkg, target, exe, is_test in exes:  # the symbols of every binary a test can start, the plain bins too
         arg = ["--list"] if is_test else ["--version"]
         index.update(symbol_index(exe, first_profile([exe, *arg], root), root, cache))
@@ -161,7 +197,7 @@ def main():
     for pkg, target, exe, is_test in exes:
         if not is_test or (a.only and f"{pkg}:{target}" not in a.only):
             continue
-        names = [ln[:-6] for ln in sh([exe, "--list", "--format", "terse"]).stdout.splitlines() if ln.endswith(": test")]
+        names = [ln[:-6] for ln in must([exe, "--list", "--format", "terse"]).stdout.splitlines() if ln.endswith(": test")]
         names = names[:a.limit] if a.limit else names
         cwd = os.path.join(root, "crates", pkg)
         t0 = time.time()
@@ -169,8 +205,6 @@ def main():
         wall = time.time() - t0
         store(db, pkg, target, res, index, dict(meta, jobs_rust=a.jobs))
         print(f"{pkg}:{target}: {len(res)} tests, {sum(1 for r in res if r[3])} not ok, {wall:.0f} s", flush=True)
-    shutil.rmtree(SHM, ignore_errors=True)
-    return 0
 
 
 if __name__ == "__main__":
