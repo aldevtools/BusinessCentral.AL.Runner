@@ -181,7 +181,7 @@ fn bmp_size(b: &[u8]) -> Option<(i32, i32)> {
     let end = u64::try_from(long(10)?)
         .ok()?
         .checked_add(row.checked_mul(u64::try_from(h).ok()?)?)?;
-    Some((w, h)).filter(|_| w >= 1 && h >= 1 && end <= b.len() as u64)
+    (w >= 1 && h >= 1 && end <= b.len() as u64).then_some((w, h))
 }
 
 /// The APP0 segment of the logos of open corpus PR 1594 (tests/al-language-xapp-e, -g, -h, -j, -k/logo.jpg), from byte 2,
