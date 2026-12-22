@@ -19,8 +19,7 @@ const PROBE: &str = include_str!("../fixtures/10022-sorted-relation-six/ProbeSor
 
 /// The probe of corpus pull request 1897 (open), whole: the other counts with every value class on the sorted page with
 /// the page properties, and every count in 36 other page shapes with the line's row.
-const SHAPES: &str =
-    include_str!("../fixtures/10022-sorted-relation-six/ProbeSortedRelationSixShapes.al");
+const SHAPES: &str = include_str!("../fixtures/10022-sorted-relation-six/ProbeSortedRelationSixShapes.al");
 
 /// The eight value classes pass, flagged with the conditions entry: no choice row (the repro), the line's row,
 /// inactive, another line's, in another case, starting with the typed value, in another slot and blocked.

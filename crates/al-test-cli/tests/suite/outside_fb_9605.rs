@@ -11,8 +11,7 @@ use al_builtins::assumptions::Assumption::{
 use al_test_cli::report::Outcome;
 
 /// The probe, whole, as the neighbor app holds it (its first line says so).
-const PROBE: &str =
-    include_str!("../fixtures/9605-landing-other-row-modify/ProbeOtherRowModify.al");
+const PROBE: &str = include_str!("../fixtures/9605-landing-other-row-modify/ProbeOtherRowModify.al");
 
 /// The neighbors just past the cells, each with BC's answer (3 runs of 3 on BC 29.1).
 const NEIGHBORS: &str = include_str!("../fixtures/9605-landing-other-row-modify/Neighbors.al");

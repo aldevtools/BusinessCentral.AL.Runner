@@ -13,8 +13,7 @@ const PROBE: &str = include_str!("../fixtures/8434-factboxes-code/Probe.al");
 
 /// A stand-in for the System Application's codeunit the probe's OnOpenPage calls: false, as on the OnPrem container the probe
 /// was measured on.
-const ENVIRONMENT_INFORMATION: &str =
-    include_str!("../fixtures/8434-factboxes-code/EnvironmentInformation.al");
+const ENVIRONMENT_INFORMATION: &str = include_str!("../fixtures/8434-factboxes-code/EnvironmentInformation.al");
 
 /// Main's refusal at the landing of a page that is not a measured cell.
 const MAIN_REFUSAL: &str = "CurrPage.Update on a page that shows no row";

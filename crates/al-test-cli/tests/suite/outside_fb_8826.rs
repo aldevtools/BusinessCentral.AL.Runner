@@ -14,8 +14,7 @@ use al_test_cli::report::Outcome;
 const PROBE: &str = include_str!("../fixtures/8826-new-line-extra-code-coded-page/Probe.al");
 
 /// The neighbors just past the cells, each with BC's answer (3 runs of 3 on BC 29.1).
-const NEIGHBORS: &str =
-    include_str!("../fixtures/8826-new-line-extra-code-coded-page/Neighbors.al");
+const NEIGHBORS: &str = include_str!("../fixtures/8826-new-line-extra-code-coded-page/Neighbors.al");
 
 /// The neighbors of the review of al-runner PR 8834 (21:06Z), each test in a codeunit of its own (3 runs of 3 on BC 29.1).
 const MORE: &str = include_str!("../fixtures/8826-new-line-extra-code-coded-page/MoreNeighbors.al");

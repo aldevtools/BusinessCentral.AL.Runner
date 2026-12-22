@@ -7,8 +7,7 @@ use al_builtins::assumptions::Assumption::{ListNewLineExtraCode, ListNewLineExtr
 use al_test_cli::report::Outcome;
 
 /// The probe, whole, as the neighbor app holds it (its first line says so).
-const PROBE: &str =
-    include_str!("../fixtures/8842-coded-page-manual-subscriber/ProbePageSubscriber.al");
+const PROBE: &str = include_str!("../fixtures/8842-coded-page-manual-subscriber/ProbePageSubscriber.al");
 
 /// The neighbors just past the cells: two hold BC's answer (3 runs of 3 on BC 29.1), and four cover the review's refusal
 /// boundary.

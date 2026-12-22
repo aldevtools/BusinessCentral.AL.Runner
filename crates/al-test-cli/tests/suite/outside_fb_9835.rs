@@ -15,24 +15,20 @@ use al_builtins::assumptions::Assumption::{
 use al_test_cli::report::Outcome;
 
 /// The probe, whole, as the neighbor app holds it.
-const PROBE: &str =
-    include_str!("../fixtures/9835-sorted-view-page-properties/ProbeSortedViewPageProperties.al");
+const PROBE: &str = include_str!("../fixtures/9835-sorted-view-page-properties/ProbeSortedViewPageProperties.al");
 
 /// The probe of the sorted view with the page properties on the pages of the merged relation probes, whole, as the neighbor
 /// app holds it.
-const RELATION: &str = include_str!(
-    "../fixtures/9835-sorted-view-page-properties/ProbeSortedViewPagePropertiesRelation.al"
-);
+const RELATION: &str =
+    include_str!("../fixtures/9835-sorted-view-page-properties/ProbeSortedViewPagePropertiesRelation.al");
 
 /// The probe of the sorted view with the page properties on the page of ListNewLineExtraCodeCodedLandingFieldRelation.al,
 /// whose landing table field declares the control's TableRelation, whole, as the neighbor app holds it.
-const FIELD_RELATION: &str = include_str!(
-    "../fixtures/9835-sorted-view-page-properties/ProbeSortedViewPagePropertiesFieldRelation.al"
-);
+const FIELD_RELATION: &str =
+    include_str!("../fixtures/9835-sorted-view-page-properties/ProbeSortedViewPagePropertiesFieldRelation.al");
 
 /// The neighbors, each with BC's answer (3 runs of 3 on BC 29.1).
-const NEIGHBORS: &str =
-    include_str!("../fixtures/9835-sorted-view-page-properties/SortedWideNeighbors.al");
+const NEIGHBORS: &str = include_str!("../fixtures/9835-sorted-view-page-properties/SortedWideNeighbors.al");
 
 /// Every cell passes, flagged with the new entry: the sorted view of :976 on the page with every property kind (the repro of
 /// 9835) and on the pages with one kind each.

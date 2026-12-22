@@ -22,12 +22,10 @@ const REVIEW: &str = include_str!("../fixtures/9602-page-properties/ReviewNeighb
 
 /// The probe of the properties on pages with a related landing or later control (corpus pull request 1737, merged at 8b14db4a, not pinned yet, 24 of 24
 /// green on BC 29.1 in 3 runs), whole, as the neighbor app holds it.
-const RELATION: &str =
-    include_str!("../fixtures/9602-page-properties/ProbePagePropertiesRelation.al");
+const RELATION: &str = include_str!("../fixtures/9602-page-properties/ProbePagePropertiesRelation.al");
 
 /// The neighbors of that probe, each with BC's answer (BC 29.1).
-const RELATION_NEIGHBORS: &str =
-    include_str!("../fixtures/9602-page-properties/RelationNeighbors.al");
+const RELATION_NEIGHBORS: &str = include_str!("../fixtures/9602-page-properties/RelationNeighbors.al");
 
 /// Every cell passes, flagged with the new entry: every kind at once (the repro of 9602), and each kind alone.
 #[test]

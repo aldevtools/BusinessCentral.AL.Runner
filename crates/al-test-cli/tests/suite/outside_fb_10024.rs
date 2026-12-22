@@ -40,8 +40,7 @@ const KINDS: &str = include_str!("../fixtures/10024-sorted-literal/ProbeSortedLi
 /// The probe of corpus pull request 1901 (merged at b1b2cfab, not pinned yet), whole: the literal pair beside a control
 /// with a TableRelation on the sorted
 /// pages.
-const RELATION: &str =
-    include_str!("../fixtures/10024-sorted-literal/ProbeSortedLiteralRelation.al");
+const RELATION: &str = include_str!("../fixtures/10024-sorted-literal/ProbeSortedLiteralRelation.al");
 
 /// Every cell passes, flagged with the literal entry: the cells of corpus pull requests 1692 and 1754 with the sorted view,
 /// and each literal shape on the sorted page with the page properties (the repro of 10024 among them).
@@ -100,8 +99,7 @@ fn issue_10040_literal_beside_a_relation_on_a_sorted_page_cells() {
 }
 
 /// The probe of corpus pull request 1909 (open), whole: 1901's LT NT8 section with its one-fact sections' facts together.
-const COMBINED: &str =
-    include_str!("../fixtures/10024-sorted-literal/ProbeSortedLiteralRelationCombined.al");
+const COMBINED: &str = include_str!("../fixtures/10024-sorted-literal/ProbeSortedLiteralRelationCombined.al");
 
 /// The cells of corpus pull request 1909 pass, flagged with the literal entry: 1901's LT NT8 section with a Caption on the
 /// first plain control and a ToolTip on the landing relation (LT NK9), Captions on the first two plain controls (LT NL9) and
@@ -114,8 +112,7 @@ fn issue_10040_facts_together_beside_a_relation_on_a_sorted_page_cells() {
 }
 
 /// The probe of corpus pull request 1915 (open), whole: 1901's LT NT8 section with the other 52 sets of the six facts.
-const SETS: &str =
-    include_str!("../fixtures/10024-sorted-literal/ProbeSortedLiteralRelationSets.al");
+const SETS: &str = include_str!("../fixtures/10024-sorted-literal/ProbeSortedLiteralRelationSets.al");
 
 /// The cells of corpus pull request 1915 pass, flagged with the literal entry: every set of the six facts that neither 1901
 /// nor 1909 measures, without the captioned Info part page and the ToolTip (LT QB0, 8 sets), with the ToolTip alone (LT QC0,
@@ -128,8 +125,7 @@ fn issue_10040_facts_in_any_set_beside_a_relation_on_a_sorted_page_cells() {
 }
 
 /// The probe of corpus pull request 1923 (merged at 8a836467, not pinned yet), whole: the shapes beside the literal pair and a relation on the sorted pages.
-const SHAPES: &str =
-    include_str!("../fixtures/10024-sorted-literal/ProbeSortedLiteralRelationShapes.al");
+const SHAPES: &str = include_str!("../fixtures/10024-sorted-literal/ProbeSortedLiteralRelationShapes.al");
 
 /// The cells of corpus pull request 1923 pass, flagged with the literal entry: 1901's landing page without the page
 /// properties with one change each (LT RF0), its later-relation page with one change each (LT RG0), the Remark or Value field
@@ -169,12 +165,10 @@ const FACTS: &str = include_str!("../fixtures/10024-sorted-literal/FactNeighbors
 
 /// The probe of corpus pull request 1964 (open), whole: 1923's single changes on 1901's later page without the page
 /// properties (LT NT9), with 1923's fixtures.
-const LATER_SHAPES: &str =
-    include_str!("../fixtures/10024-sorted-literal/ProbeSortedLiteralRelationLaterShapes.al");
+const LATER_SHAPES: &str = include_str!("../fixtures/10024-sorted-literal/ProbeSortedLiteralRelationLaterShapes.al");
 
 /// The probe of corpus pull request 1965 (open), whole: the same changes on 1901's landing page with the page properties (LT NH7).
-const WIDE_SHAPES: &str =
-    include_str!("../fixtures/10024-sorted-literal/ProbeSortedLiteralRelationWideShapes.al");
+const WIDE_SHAPES: &str = include_str!("../fixtures/10024-sorted-literal/ProbeSortedLiteralRelationWideShapes.al");
 
 /// The probe of corpus pull request 1966 (open), whole: the same changes on 1901's later page with the page properties (LT NH8).
 const WIDE_LATER_SHAPES: &str =
@@ -187,8 +181,7 @@ const LANDING_SHAPES: &str =
 
 /// The probe of corpus pull request 1968 (open), whole: the literal pair and Hint in the slots 1923 and 1872 leave on 1923's
 /// kind-set pages.
-const KIND_SETS_SLOTS: &str =
-    include_str!("../fixtures/10024-sorted-literal/ProbeSortedLiteralKindSetsSlots.al");
+const KIND_SETS_SLOTS: &str = include_str!("../fixtures/10024-sorted-literal/ProbeSortedLiteralKindSetsSlots.al");
 
 /// Each `(codeunit, served, refused)` of `units` in `probe`, compiled once: `served` tests pass, flagged with the literal
 /// entry, and `refused` tests, each a cell of the Value control on the Mark field, keep main's refusal at the landing's
@@ -428,8 +421,7 @@ fn issue_10040_editable_variable_off_the_measured_form_keeps_main_on_the_later_p
 
 /// The Value control's Editable variable on LT NH8, with and without the Value call, and on LT NT9 off the measured
 /// form; they use 1901's and LT XE0's fixtures.
-const EDITABLE_NEIGHBORS: &str =
-    include_str!("../fixtures/10024-sorted-literal/EditableNeighbors.al");
+const EDITABLE_NEIGHBORS: &str = include_str!("../fixtures/10024-sorted-literal/EditableNeighbors.al");
 
 /// The neighbors of the single changes, with BC's answer (BC 29.1); they use the fixtures of 1901 (LT NT9, LT NH8).
 const SHAPE_NEIGHBORS: &str = include_str!("../fixtures/10024-sorted-literal/ShapeNeighbors.al");
@@ -488,8 +480,7 @@ fn issue_10040_action_shapes_answer_as_main() {
 /// :15541) and the literal control Remark (LT ZY1, :15673), on the SC layout of the later and the landing page, is refused at
 /// that SetValue, as main refuses the test (BC shows the row with Shown, Note or Remark typed and Value blank, 3 runs of 3;
 /// no cell types into them).
-const MAIN_PARITY_NEIGHBORS: &str =
-    include_str!("../fixtures/10024-sorted-literal/MainParityNeighbors.al");
+const MAIN_PARITY_NEIGHBORS: &str = include_str!("../fixtures/10024-sorted-literal/MainParityNeighbors.al");
 
 #[test]
 fn issue_10040_facts_main_does_not_compare_answer_as_main() {
@@ -539,8 +530,7 @@ fn issue_10040_facts_main_does_not_compare_answer_as_main() {
 /// pages only the Value control takes it (`literal_relation_write_into`).
 const TYPING_REFUSAL: &str = "a call on a List page with a CardPart FactBox, on the row its new line became";
 
-const AREA_ORDER_NEIGHBORS: &str =
-    include_str!("../fixtures/10024-sorted-literal/AreaOrderNeighbors.al");
+const AREA_ORDER_NEIGHBORS: &str = include_str!("../fixtures/10024-sorted-literal/AreaOrderNeighbors.al");
 
 #[test]
 fn issue_10040_factboxes_before_the_content_keep_mains_way() {

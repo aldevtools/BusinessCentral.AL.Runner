@@ -11,8 +11,7 @@ use al_builtins::assumptions::Assumption::{
 use al_test_cli::report::Outcome;
 
 /// The probe, whole, as the neighbor app holds it.
-const PROBE: &str =
-    include_str!("../fixtures/9655-landing-field-relation/ProbeLandingFieldRelation.al");
+const PROBE: &str = include_str!("../fixtures/9655-landing-field-relation/ProbeLandingFieldRelation.al");
 
 /// The neighbors just past the cells, each with BC's answer (BC 29.1).
 const NEIGHBORS: &str = include_str!("../fixtures/9655-landing-field-relation/Neighbors.al");

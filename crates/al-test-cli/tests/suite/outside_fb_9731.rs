@@ -18,32 +18,26 @@ use al_builtins::assumptions::Assumption::{
 use al_test_cli::report::Outcome;
 
 /// The probe of corpus pull request 1720, whole, as the neighbor app holds it.
-const PROBE: &str =
-    include_str!("../fixtures/9731-action-visible-joined/ProbeActionVisibleJoined.al");
+const PROBE: &str = include_str!("../fixtures/9731-action-visible-joined/ProbeActionVisibleJoined.al");
 
 /// The probe of corpus pull request 1809, whole.
-const CHANGED: &str =
-    include_str!("../fixtures/9731-action-visible-joined/ProbeActionVisibleJoinedChanged.al");
+const CHANGED: &str = include_str!("../fixtures/9731-action-visible-joined/ProbeActionVisibleJoinedChanged.al");
 
 /// The probe of corpus pull request 1853, whole.
-const EVERY_KIND: &str =
-    include_str!("../fixtures/9731-action-visible-joined/ProbeJoinedEveryKind.al");
+const EVERY_KIND: &str = include_str!("../fixtures/9731-action-visible-joined/ProbeJoinedEveryKind.al");
 
 /// The neighbor just past the cells, with BC's answer (BC 29.1).
 const NEIGHBORS: &str = include_str!("../fixtures/9731-action-visible-joined/Neighbors.al");
 
 /// The neighbors of the reviews of al-runner PR 9735, with BC's answer (BC 29.1).
-const REVIEW_NEIGHBORS: &str =
-    include_str!("../fixtures/9731-action-visible-joined/ReviewNeighbors.al");
+const REVIEW_NEIGHBORS: &str = include_str!("../fixtures/9731-action-visible-joined/ReviewNeighbors.al");
 
 /// The joined Visible beside the shapes no cell combines it with, with BC's answer (BC 29.1).
-const COMPOSITION_NEIGHBORS: &str =
-    include_str!("../fixtures/9731-action-visible-joined/CompositionNeighbors.al");
+const COMPOSITION_NEIGHBORS: &str = include_str!("../fixtures/9731-action-visible-joined/CompositionNeighbors.al");
 
 /// The joined Visible true or turning true on the pages of 1853, and a read of the joined action on 1720's page, with BC's
 /// answer (BC 29.1).
-const TRUE_NEIGHBORS: &str =
-    include_str!("../fixtures/9731-action-visible-joined/TrueNeighbors.al");
+const TRUE_NEIGHBORS: &str = include_str!("../fixtures/9731-action-visible-joined/TrueNeighbors.al");
 
 /// The refusal of a joined Visible true at a call off 1720's page (`refuse_joined_visible_true`).
 const JOINED_TRUE: &str = "an action Visible that joins two comparisons true at a call";

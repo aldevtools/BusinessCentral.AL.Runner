@@ -105,8 +105,7 @@ fn issue_8704_reporters_repro_passes_flagged() {
 /// instead of Allocated Qty. (no cell had either; `ObjectNeighbors.al` of the neighbor app) keeps the refusal at its First.
 #[test]
 fn issue_8704_a_styled_part_with_other_code_stays_refused() {
-    const OBJECT_NEIGHBORS: &str =
-        include_str!("../fixtures/fix-8537-part-refill-first/ObjectNeighbors.al");
+    const OBJECT_NEIGHBORS: &str = include_str!("../fixtures/fix-8537-part-refill-first/ObjectNeighbors.al");
     let list = outcomes(&format!("{PROBE}\n{OBJECT_NEIGHBORS}"), "LT PR NB Object Neighbors");
     for name in ["StyledPart_OtherThreshold_First", "StyledPart_StyleOnPeriodStart_First"] {
         assert_refused(&list, name, "First");

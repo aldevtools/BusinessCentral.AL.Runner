@@ -104,8 +104,7 @@ fn issue_10169_joined_visible_true_beside_cells() {
 /// when it fails.
 #[test]
 fn issue_10169_joined_visible_beside_unmeasured_refused() {
-    const REFUSED: &str =
-        include_str!("../fixtures/10169-joined-beside/NeighborsJoinedBesideRefused.al");
+    const REFUSED: &str = include_str!("../fixtures/10169-joined-beside/NeighborsJoinedBesideRefused.al");
     let src = format!("{PROBE}\n{SHAPES}\n{REFUSED}");
     let o = super::outside_fb_8712::outcomes(&src, "LT NW9 Refusal Neighbor Tests");
     assert_eq!(o.len(), 3);
@@ -128,8 +127,7 @@ fn issue_10169_joined_visible_beside_unmeasured_refused() {
 /// and so is a choice row of another line only: the refusal reaches any row of the related table.
 #[test]
 fn issue_10169_joined_visible_beside_claims_refused() {
-    const CLAIMS: &str =
-        include_str!("../fixtures/10169-joined-beside/NeighborsJoinedBesideClaims.al");
+    const CLAIMS: &str = include_str!("../fixtures/10169-joined-beside/NeighborsJoinedBesideClaims.al");
     let src = format!("{PROBE}\n{SHAPES}\n{CLAIMS}");
     let o = super::outside_fb_8712::outcomes(&src, "LT NW9 Claim Neighbor Tests");
     assert_eq!(o.len(), 7);
@@ -157,8 +155,7 @@ fn issue_10169_joined_visible_beside_claims_refused() {
 /// which BC reads Yes, keeps the refusal of a read off the measured steps.
 #[test]
 fn issue_10169_joined_visible_true_unmeasured_refused() {
-    const REFUSED: &str =
-        include_str!("../fixtures/10169-joined-beside/NeighborsJoinedTrueRefused.al");
+    const REFUSED: &str = include_str!("../fixtures/10169-joined-beside/NeighborsJoinedTrueRefused.al");
     let src = format!("{PROBE}\n{TRUE_FORMS}\n{REFUSED}");
     let o = super::outside_fb_8712::outcomes(&src, "LT NV9 True Neighbor Tests");
     assert_eq!(o.len(), 3);

@@ -4217,8 +4217,8 @@ codeunit 52013 T {",
 #[test]
 fn table_id_membership_blank_enum_in_table_subscriber() {
     let dep = include_str!("../fixtures/table-id-membership-blank-enum/deps/External/src/External.al");
-    let src = include_str!("../fixtures/table-id-membership-blank-enum/Checks.al")
-        .replace("\"IP Membership Tests\"", "T");
+    let src =
+        include_str!("../fixtures/table-id-membership-blank-enum/Checks.al").replace("\"IP Membership Tests\"", "T");
     let results = run_with_deps(&[dep], &src);
     assert_eq!(results.len(), 44);
     all_pass(results);

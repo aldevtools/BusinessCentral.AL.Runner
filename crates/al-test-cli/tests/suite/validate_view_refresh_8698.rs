@@ -12,8 +12,7 @@ use al_test_cli::report::Outcome;
 
 const PROBE: &str = include_str!("../fixtures/8698-refresh-filter-update-false/Probe.al");
 const NEIGHBORS: &str = include_str!("../fixtures/8698-refresh-filter-update-false/Neighbors.al");
-const PROBE_READS: &str =
-    include_str!("../fixtures/8698-refresh-filter-update-false/ProbeReads.al");
+const PROBE_READS: &str = include_str!("../fixtures/8698-refresh-filter-update-false/ProbeReads.al");
 
 /// The refusal of a call the cells do not make after the rule ran.
 const UNMEASURED: &str =
