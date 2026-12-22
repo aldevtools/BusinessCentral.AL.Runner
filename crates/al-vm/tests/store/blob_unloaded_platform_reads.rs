@@ -166,20 +166,94 @@ codeunit 50131 C
     procedure StaleGet(): Text begin exit(Stale('get', 'T1')); end;
     procedure StaleFindSet(): Text begin exit(Stale('findset', 'T1')); end;
     procedure StaleOtherRow(): Text begin exit(Stale('get', 'T2')); end;
-    procedure CopyOntoOwnTable(): Text
+    local procedure Stored(var Rec: Record "Bp Row" temporary): Text
+    var R: Record "Bp Row" temporary;
+    begin
+        R.Copy(Rec, true);
+        R.Reset();
+        R.Get('T1');
+        R.CalcFields(Body);
+        exit(R.Note + ' ' + Lib.Show(R));
+    end;
+    local procedure Change(var Rec: Record "Bp Row" temporary; Content: Text)
+    var W: Record "Bp Row" temporary;
+    begin
+        W.Copy(Rec, true);
+        W.Reset();
+        W.Get('T1');
+        Lib.Write(W, Content);
+        W.Modify();
+    end;
+    local procedure Taken(Copied: Boolean; ReadFirst: Boolean): Text
     var A: Record "Bp Row" temporary; C: Record "Bp Row" temporary;
     begin
         Lib.Seed(A);
-        C.K := 'T1';
-        Lib.Write(C, 'own');
-        C.Insert();
+        Lib.Seed(C);
+        Change(C, 'own');
+        if ReadFirst then C.Get('T1');
         A.Get('T1');
+        if Copied then C.Copy(A) else C := A;
+        C.Note := 'copy';
+        C.Modify();
+        exit(Stored(C));
+    end;
+    procedure OtherTable(): Text
+    begin
+        exit(Taken(false, false) + ';' + Taken(false, true) + ';' + Taken(true, false) + ';' + Taken(true, true));
+    end;
+    local procedure TakenShared(ReadFirst: Boolean): Text
+    var A: Record "Bp Row" temporary; C: Record "Bp Row" temporary;
+    begin
+        Lib.Seed(A);
+        C.Copy(A, true);
+        if ReadFirst then C.Get('T1');
+        A.Get('T1');
+        Change(A, 'changed');
         C := A;
         C.Note := 'copy';
         C.Modify();
-        C.Get('T1');
+        exit(Stored(A));
+    end;
+    procedure CopiedInsert(): Text begin exit(Copied(false) + ';' + Copied(true)); end;
+    local procedure Copied(ByGet: Boolean): Text
+    var A: Record "Bp Row" temporary; C: Record "Bp Row" temporary;
+    begin
+        Lib.Seed(A);
+        if ByGet then A.Get('T1') else A.FindSet();
+        C.Copy(A);
+        C.K := 'X';
+        C.Insert();
         C.CalcFields(Body);
-        exit(C.Note + ' ' + Lib.Show(C));
+        exit(Lib.Show(C) + ';' + ByValue(A));
+    end;
+    local procedure ByValue(R: Record "Bp Row" temporary): Text
+    begin
+        R.K := 'Y';
+        R.Insert();
+        R.CalcFields(Body);
+        exit(Lib.Show(R));
+    end;
+    procedure SharedTable(): Text begin exit(TakenShared(false) + ';' + TakenShared(true)); end;
+    local procedure Moved(Form: Text): Text
+    var A: Record "Bp Row" temporary;
+    begin
+        Lib.Seed(A);
+        if Form = 'outside' then A.SetRange(Note, 'x');
+        A.Get('T1');
+        Change(A, 'changed');
+        case Form of
+            'filter': A.SetRange(Note, '');
+            'reset': A.Reset();
+            'view': A.SetView('WHERE(Note=FILTER(z))');
+            'key': begin A.K := 'T2'; A.K := 'T1'; end;
+        end;
+        A.Note := 'by A';
+        A.Modify();
+        exit(Stored(A));
+    end;
+    procedure PositionGone(): Text
+    begin
+        exit(Moved('filter') + ';' + Moved('outside') + ';' + Moved('reset') + ';' + Moved('view') + ';' + Moved('key'));
     end;
 }
 "#;
@@ -207,13 +281,34 @@ fn a_modify_of_a_stale_temporary_record_keeps_the_rows_newer_blob() {
 }
 
 #[test]
-fn a_modify_of_a_temporary_record_under_another_rows_key_is_as_before() {
-    // No cell measures it: main's answer.
-    assert_eq!(text(run_in(SRC, "C", "StaleOtherRow")), "by A Yes[hello-1]");
+fn a_modify_of_a_temporary_record_under_another_rows_key_keeps_that_rows_blob() {
+    // Stale_OtherRowsKey of corpus PR 2465.
+    assert_eq!(text(run_in(SRC, "C", "StaleOtherRow")), "by A Yes[changed]");
 }
 
 #[test]
-fn a_modify_of_a_copy_onto_a_row_of_its_own_temporary_table_is_as_before() {
-    // No cell measures it: main's answer.
-    assert_eq!(text(run_in(SRC, "C", "CopyOntoOwnTable")), "copy Yes[hello-1]");
+fn a_modify_of_a_copy_keeps_the_blob_of_the_row_it_modifies() {
+    // Other_Assign_NeverRead, Other_Assign_AfterGet, Other_Copy_NeverRead and Other_Copy_AfterGet; then Shared_Assign_NeverRead and
+    // Shared_Assign_AfterGet of corpus PR 2465.
+    let own = "copy Yes[own]";
+    assert_eq!(text(run_in(SRC, "C", "OtherTable")), [own; 4].join(";"));
+    assert_eq!(
+        text(run_in(SRC, "C", "SharedTable")),
+        "copy Yes[changed];copy Yes[changed]"
+    );
+}
+
+#[test]
+fn a_stale_modify_keeps_the_newer_blob_whatever_the_filters_and_the_key_did() {
+    // Stale_FilterAfterGet, Stale_RowOutsideFilter, Stale_Reset, Stale_SetView and Stale_KeyChangedAndBack of corpus PR 2465.
+    assert_eq!(
+        text(run_in(SRC, "C", "PositionGone")),
+        ["by A Yes[changed]"; 5].join(";")
+    );
+}
+
+#[test]
+fn a_record_copy_and_a_by_value_copy_of_a_temporary_row_insert_no_blob() {
+    // H_Copy and H_ByValue of corpus PR 2436 (BlobInsertUnloadedTempForms.al), after FindSet and after Get.
+    assert_eq!(text(run_in(SRC, "C", "CopiedInsert")), "No[];No[];No[];No[]");
 }
