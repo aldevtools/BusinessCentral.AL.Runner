@@ -103,6 +103,7 @@ impl Lowerer<'_> {
         let params = locals.len();
         self.var_params.clone_from(&by_var);
         self.reads_var_max_len = false;
+        self.has_with = false;
         let ret_ty = r.return_type().map(|t| Ty::from_type_ref(&t));
         self.ret_decl = ret_ty.clone();
         let ret = match &ret_ty {
@@ -305,6 +306,7 @@ impl Lowerer<'_> {
             begin_pos,
             expr_tys,
             reads_var_max_len: self.reads_var_max_len,
+            has_with: self.has_with,
             local: r.is_local(),
             internal: r.is_internal(),
         }
@@ -791,7 +793,7 @@ impl Lowerer<'_> {
     /// What `[EventSubscriber(ObjectType::<Kind>, <publisher>, ...)]` names as its publisher, resolved in this file
     /// (`Workspace::subscriber_publisher`); [`ir::PublisherRef::NotSubscriber`] for every other attribute. A publisher argument
     /// of another form than [`subscriber_publisher_parts`] reads is [`ir::PublisherRef::Unread`].
-    fn subscriber_publisher(&self, a: &al_syntax::ast::Attribute) -> ir::PublisherRef {
+    pub(super) fn subscriber_publisher(&self, a: &al_syntax::ast::Attribute) -> ir::PublisherRef {
         if !a.name().eq_ignore_ascii_case("EventSubscriber") {
             return ir::PublisherRef::NotSubscriber;
         }
@@ -850,6 +852,7 @@ impl Lowerer<'_> {
             begin_pos: ir::NO_POS,
             expr_tys: Vec::new(),
             reads_var_max_len: false,
+            has_with: false,
             local: r.is_local(),
             internal: r.is_internal(),
         }
@@ -1259,6 +1262,7 @@ impl Lowerer<'_> {
             // (corpus:"LT P114 With Statement",
             // corpus:"LT WithN"). The record is read as a place each time.
             WithStmt => {
+                self.has_with = true;
                 let start = usize::from(n.text_range().start());
                 let place = match self.ty_ref(&kids[0]) {
                     Ty::Record { .. } => self.place(&kids[0]),

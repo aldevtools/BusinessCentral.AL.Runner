@@ -545,6 +545,9 @@ pub struct MovedSingles {
     login_bindings: Vec<std::rc::Weak<RefCell<Instance>>>,
     /// The single instances' `Execute` check state, see [`Session::adopt_single_instances`].
     unclaimed: HashSet<usize>,
+    /// The marks of the moved log instances whose entries lack what BC read at an open that was not served
+    /// (`PageClients::self_filled_unserved`): they last as long as the instances.
+    self_filled_unserved: Vec<std::rc::Weak<RefCell<Instance>>>,
 }
 
 impl MovedSingles {
@@ -600,6 +603,7 @@ impl Session {
             next_temp: self.next_temp,
             temp_release: self.temp_release.clone(),
             unclaimed: HashSet::new(),
+            self_filled_unserved: std::mem::take(&mut self.pages.self_filled_unserved),
         }
     }
 
@@ -626,6 +630,7 @@ impl Session {
             self.blob_sources.table_copy_made();
         }
         self.singles_unclaimed.extend(moved.singletons.keys().copied());
+        (self.pages.self_filled_unserved).extend(moved.self_filled_unserved);
         self.singletons.extend(moved.singletons);
         self.events.bindings.splice(0..0, moved.bindings);
         // The carried instances stand in the place of this session's own login ones (an `only_login_bindings` check
@@ -690,5 +695,33 @@ mod tests {
         assert!(!second.blob_sources.any());
         second.adopt_single_instances(moved);
         assert!(second.blob_sources.any(), "the adopted global record may be marked");
+    }
+
+    /// The mark of a log instance an unserved open of the self-filled part wrote into (`PageClients::self_filled_unserved`)
+    /// moves with the instance to the next session of the serial lane: BC's log keeps those entries as long as it lives.
+    #[test]
+    fn the_unserved_mark_moves_with_its_single_instance() {
+        const SRC: &str = "codeunit 50100 Log { SingleInstance = true; var Entries: Text; }";
+        let (ws, l) = al_sema::lower::compile(
+            vec![al_sema::workspace::AppSource {
+                id: "a".into(),
+                name: "a".into(),
+                dependencies: vec![],
+                files: vec![("f.al".into(), SRC.into())],
+            }],
+            &Default::default(),
+        );
+        assert!(ws.diagnostics.is_empty(), "{:?}", ws.diagnostics);
+        let engine = crate::Engine::new(l.program, Vec::new());
+        let mut first = crate::Session::new(engine.clone());
+        let log = first.codeunit_instance(0);
+        first.pages.self_filled_unserved.push(Rc::downgrade(&log));
+        let moved = first.take_single_instances();
+        assert!(first.pages.self_filled_unserved.is_empty());
+        let mut second = crate::Session::new(engine);
+        second.adopt_single_instances(moved);
+        let marks = &second.pages.self_filled_unserved;
+        assert_eq!(marks.len(), 1);
+        assert!(std::ptr::eq(marks[0].as_ptr(), Rc::as_ptr(&second.singletons[&0])));
     }
 }
