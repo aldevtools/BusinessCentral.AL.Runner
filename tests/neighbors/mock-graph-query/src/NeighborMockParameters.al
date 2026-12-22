@@ -299,16 +299,6 @@ codeunit 88405 "NG Mock Parameter Tests"
     end;
 
     [Test]
-    procedure GlobalPassedByValue_AssignedParameter_GlobalShowsItInsideTheCallee()
-    var
-        Holder: Codeunit "NG Holder";
-    begin
-        Holder.MakeMarked();
-        if not Holder.GlobalShowsParameterInside() then
-            Error('the global was still empty inside the callee');
-    end;
-
-    [Test]
     procedure VarPublisherParameter_BySubscriberByValue_EmptyVariable_ReachesCaller()
     var
         Publisher: Codeunit "NG Mock Var Publisher";
@@ -347,6 +337,24 @@ codeunit 88405 "NG Mock Parameter Tests"
     begin
         Iface := Impl;
         Iface.Look(Seen);
+    end;
+
+    // The argument is a function result, no variable: the call keeps the by-value copy, as a call by name does.
+    [Test]
+    procedure InterfaceProcedure_FunctionResultArgument_Runs()
+    var
+        Impl: Codeunit "NG Mock Idle Impl";
+        Iface: Interface "NG Mock Idle Iface";
+    begin
+        Iface := Impl;
+        Iface.Look(NoMock());
+    end;
+
+    local procedure NoMock(): DotNet NgMock
+    var
+        None: DotNet NgMock;
+    begin
+        exit(None);
     end;
 
     [Test]

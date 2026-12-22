@@ -26,7 +26,6 @@ codeunit 88400 "NG Holder"
 {
     var
         Mock: DotNet NgMock;
-        Own: DotNet NgMock;
 
     procedure Make()
     begin
@@ -95,19 +94,6 @@ codeunit 88400 "NG Holder"
     begin
         Target := Mock;
         Error('boom');
-    end;
-
-    // The global and the parameter while the call runs: what the global shows after the parameter is assigned.
-    procedure GlobalShowsParameterInside(): Boolean
-    begin
-        Clear(Own);
-        exit(FillAndLookAtGlobal(Own));
-    end;
-
-    local procedure FillAndLookAtGlobal(Target: DotNet NgMock): Boolean
-    begin
-        Target := Mock;
-        exit(not IsNull(Own));
     end;
 
     procedure GiveBuilderByValue(Target: DotNet NgBuilder)

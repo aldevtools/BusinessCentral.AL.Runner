@@ -3,9 +3,6 @@
 //! Entry points: `dotnet_arg`, `dotnet_member`.
 use super::*;
 
-// Refusals of a by-value `MockGraphQuery` parameter (`is_mock_graph_query`): each is a shape no corpus cell measures (probe
-// cells: handoff mock-graph-query-r3.md, section 5).
-
 impl Lowerer<'_> {
     /// An argument of a DotNet member: a plain variable goes by place, so a by-reference .NET
     /// parameter can write it back (ADR-014 section 4); anything else by value.
