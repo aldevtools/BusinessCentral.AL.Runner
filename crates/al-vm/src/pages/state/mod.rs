@@ -1868,6 +1868,4 @@ pub struct PartSaveSwallowed {
     pub kind: SwallowedSave,
     /// The host control the test typed before the call (every Fail_* cell types the Name field).
     pub typed: usize,
-    /// One of the later calls the cells measure ran: after it only reads of the host's fields and Close are measured.
-    pub later_call: bool,
 }

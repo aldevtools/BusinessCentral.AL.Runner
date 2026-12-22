@@ -38,8 +38,9 @@
 //! not shown (Fail_*_Changing `read_shown` = `/N1//0`); a row the trigger wrote before the error stays (Fail_*_Writing
 //! `marks` = `1|1`).
 //!
-//! After any of them but TestField, Close runs nothing and stores nothing (`close_log` = `[]`). Each cell makes at most one
-//! later call before its reads and Close (`PartSaveSwallowed::later_call`), and nothing tries again (`again_log` = `[]`).
+//! After any of them but TestField, Close runs nothing and stores nothing (`close_log` = `[]`). Each cell makes one later
+//! call before its reads and Close; it runs nothing and moves nothing (`again_log` = `[]`), so a chain of those calls is a
+//! chain of measured steps and is served at any depth (CLAUDE.md hard rule 3).
 //! After the plain `Error()` of "LT NTC Fail Host" (`SwallowedSave::PlainError`): a second Visible() or Editable() of the
 //! part (Fail_*_PartVisibleTwice, Fail_*_ThenPartEditable), a SetValue of the control the test typed
 //! (Fail_*_ThenTypedAgain), and the host's Next(), Previous() and Last(), which answer false, First(), which answers true,
@@ -145,11 +146,7 @@ impl Session {
         {
             let mut h = host.borrow_mut();
             h.dirty = kind == SwallowedSave::TestField;
-            h.part_save_swallowed = Some(PartSaveSwallowed {
-                kind,
-                typed,
-                later_call: false,
-            });
+            h.part_save_swallowed = Some(PartSaveSwallowed { kind, typed });
         }
         self.last_error = e;
         Ok(())
@@ -192,7 +189,8 @@ impl Session {
 
     /// A call `m` on `st` (on `target` of it, or on the page itself) after the swallowed save of a part call of its host
     /// (`swallow_part_call_save`): only the calls corpus PR 2213 measures afterwards pass (module header). A field read of a
-    /// host control, and Close, after any of them; one later call, and after it only those: after a plain `Error()`
+    /// host control, and Close, after any of them; and any chain of the calls the cells make one of, each of which runs nothing
+    /// and moves nothing: after a plain `Error()`
     /// (`SwallowedSave::PlainError`) the moves of `host_move_after_swallowed_part_save`, a SetValue of the control the test
     /// typed (Fail_*_ThenTypedAgain), and Visible() or Editable() of the part; after the same error with an OnValidate on the
     /// typed field (`SwallowedSave::ValidatedError`) a SetValue of the typed control, which raises TestValidation
@@ -213,12 +211,8 @@ impl Session {
         let Some(swallowed) = host.borrow().part_save_swallowed else {
             return Ok(());
         };
-        let PartSaveSwallowed {
-            kind,
-            typed,
-            later_call,
-        } = swallowed;
-        let plain = kind == SwallowedSave::PlainError && !later_call;
+        let PartSaveSwallowed { kind, typed } = swallowed;
+        let plain = kind == SwallowedSave::PlainError;
         let read = match (on_part, target) {
             (false, None) => m == PageMethod::Close,
             (false, Some(ControlTarget::Control(_))) => m == PageMethod::Value,
@@ -242,7 +236,6 @@ impl Session {
             (false, Some(ControlTarget::Control(idx))) => {
                 m == PageMethod::SetValue
                     && *idx == typed
-                    && !later_call
                     && matches!(kind, SwallowedSave::PlainError | SwallowedSave::ValidatedError)
             }
             (true, None) => plain && matches!(m, PageMethod::Visible | PageMethod::Editable),
@@ -252,9 +245,6 @@ impl Session {
             return unsupported(format!(
                 "TestPage.{m} on a host (or its part) whose save at the first call on a part without a link failed and was swallowed (not pinned)"
             ));
-        }
-        if let Some(p) = host.borrow_mut().part_save_swallowed.as_mut() {
-            p.later_call = true;
         }
         if kind == SwallowedSave::ValidatedError {
             // Fail_*_ThenTypedValidated: no hint on the ListPlus host, the hint on the Card and the Document host.

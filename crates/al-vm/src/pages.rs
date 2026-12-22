@@ -412,6 +412,7 @@ mod temp_list_refill;
 mod test_end;
 pub(crate) mod tree_gap;
 mod typed_handler_temp;
+mod typed_new_host_part_visible;
 mod unlinked_part_saves_host_edit;
 mod validate_left_row;
 mod validate_view_cells;

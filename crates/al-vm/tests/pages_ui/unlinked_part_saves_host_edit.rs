@@ -2,10 +2,10 @@
 //! issues 10511 and 10725; corpus PRs 2053, 2142 and 2213, through assumptions `unlinked-part-call-saves-host-edit` and
 //! `unlinked-part-call-save-failure-swallowed`, al-vm pages/unlinked_part_saves_host_edit.rs). The objects read as the
 //! probes' (pages/part_call_save_pins.rs), renamed. Here: the save on a Document host, the swallowed failure with its last
-//! error, a move after it, and what no cell measures (review of runner PR 10823, round 1), which is refused: a host table
-//! whose OnModify does more than a cell's, a failing save on another route, after a host read, after the key was typed, a
-//! SetValue of another control after the swallow, a second later call, a move after an error other than a plain Error(),
-//! and Close after a swallowed TestField error.
+//! error, a move after it, and what no cell measures (review of runner PR 10823, round 1), which keeps main's path
+//! (a host table whose OnModify does more than a cell's, a failing save on another route or with a second host row) or,
+//! after the swallow, is refused (a SetValue of another control, a move after an error other than a plain Error(), Close
+//! after a swallowed TestField error).
 
 use al_builtins::assumptions::{self, Assumption};
 use al_builtins::native::Signal;
@@ -302,9 +302,7 @@ codeunit 50858 C
         P.OpenNew();
         P.Name.SetValue('N1');
         P.Lines.Visible();
-        P.Next();
-        P.First();
-        exit('no error');
+        exit(Format(P.Next()) + ' ' + Format(P.First()) + ' ' + P.Name.Value());
     end;
 
     procedure FailingDocumentThenOtherField(): Text
@@ -323,8 +321,9 @@ codeunit 50858 C
         P.OpenNew();
         P.Name.SetValue('N1');
         if P."No.".Value() = 'X' then;
+        Log.Take();
         P.Lines.Visible();
-        exit('no error');
+        exit(Log.Take());
     end;
 
     procedure FailingDocumentKeyThenName(): Text
@@ -333,8 +332,9 @@ codeunit 50858 C
         P.OpenNew();
         P."No.".SetValue('K1');
         P.Name.SetValue('N1');
+        Log.Take();
         P.Lines.Visible();
-        exit('no error');
+        exit(Log.Take());
     end;
 
     procedure FailingDocumentOpenEditStored(): Text
@@ -344,8 +344,21 @@ codeunit 50858 C
         H.Insert();
         P.OpenEdit();
         P.Name.SetValue('N1');
+        Log.Take();
         P.Lines.Visible();
-        exit('no error');
+        exit(Log.Take());
+    end;
+
+    procedure FailingDocumentSecondHostRow(): Text
+    var P: TestPage "THV Failing Document"; H: Record "THV Failing Host";
+    begin
+        H."No." := 'H1';
+        H.Insert();
+        P.OpenNew();
+        P.Name.SetValue('N1');
+        Log.Take();
+        P.Lines.Visible();
+        exit(Log.Take());
     end;
 
     procedure DivZeroDocumentThenNext(): Text
@@ -398,13 +411,23 @@ fn the_first_visible_of_an_unlinked_part_saves_the_typed_edit() {
     assert!(hits.contains(&Assumption::UnlinkedPartCallSavesHostEdit), "{hits:?}");
 }
 
-/// A host table whose OnModify assigns a field, which no cell's does, is no pinned cell: refused (review of runner PR 10823,
-/// round 1, H3).
+/// `routine` keeps main's path at the part call: no trigger runs there.
+fn saves_nothing_at_the_call(routine: &str) {
+    let (out, hits) = run(routine);
+    assert_eq!(out.expect("runs"), "[]");
+    assert!(!hits.contains(&Assumption::UnlinkedPartCallSavesHostEdit), "{hits:?}");
+}
+
+/// A host table whose OnModify assigns a field, which no cell's does, is no pinned cell of PR 2213: main's path, the rule of
+/// corpus PR 2053 (review of runner PR 10823, round 2, H1).
 #[test]
-fn a_host_table_whose_on_modify_does_more_than_a_cells_is_refused() {
-    refused(
-        "AssigningDocumentPartVisible",
-        "a page, table or trigger body no cell measures",
+fn a_host_table_whose_on_modify_does_more_than_a_cells_keeps_the_pr_2053_rule() {
+    let (out, hits) = run("AssigningDocumentPartVisible");
+    assert_eq!(out.expect("runs"), "[H.OnModify:/N1//0;]");
+    assert!(
+        hits.contains(&Assumption::TypedNewHostUnlinkedPartVisibleSaves)
+            && !hits.contains(&Assumption::UnlinkedPartCallSavesHostEdit),
+        "{hits:?}"
     );
 }
 
@@ -432,10 +455,10 @@ fn a_host_move_after_the_swallowed_save_answers_without_moving() {
     );
 }
 
-/// Each Fail_* cell makes one later call; a second one is refused.
+/// Each Fail_* cell's later call runs nothing and moves nothing, so a chain of them is served (round 2, H3).
 #[test]
-fn a_second_call_after_the_swallowed_save_is_refused() {
-    refused("FailingDocumentThenTwoMoves", "TestPage.First on a host");
+fn a_chain_of_calls_after_the_swallowed_save_is_served() {
+    assert_eq!(run("FailingDocumentThenTwoMoves").0.expect("runs"), "No Yes N1");
 }
 
 /// Fail_*_ThenTypedAgain types the Name field again; a SetValue of another control is refused (round 1, H2).
@@ -444,23 +467,30 @@ fn a_set_value_of_another_control_after_the_swallowed_save_is_refused() {
     refused("FailingDocumentThenOtherField", "TestPage.SetValue on a host");
 }
 
-/// Every Fail_* cell makes the part call right after the SetValue: a host read between is refused (round 1, H1).
+/// Every Fail_* cell makes the part call right after the SetValue: with a host read between, main's path (round 1, H1;
+/// round 2, H1).
 #[test]
-fn a_failing_save_after_a_host_read_is_refused() {
-    refused("FailingDocumentHostReadFirst", "after steps no cell measures");
+fn a_failing_save_after_a_host_read_saves_nothing_at_the_call() {
+    saves_nothing_at_the_call("FailingDocumentHostReadFirst");
 }
 
-/// Every Fail_* cell leaves the key blank: a failing save after the key was typed is refused (round 1, H1).
+/// Every Fail_* cell leaves the key blank.
 #[test]
-fn a_failing_save_after_the_key_was_typed_is_refused() {
-    refused("FailingDocumentKeyThenName", "after steps no cell measures");
+fn a_failing_save_after_the_key_was_typed_saves_nothing_at_the_call() {
+    saves_nothing_at_the_call("FailingDocumentKeyThenName");
 }
 
-/// The Fail_* cells measure a failing save only on the row OpenNew started and its SetValue inserted: one on a stored row
-/// the test opened with OpenEdit is refused.
+/// The Fail_* cells measure a failing save only on the row OpenNew started and its SetValue inserted.
 #[test]
-fn a_failing_save_on_a_route_no_cell_measures_is_refused() {
-    refused("FailingDocumentOpenEditStored", "after steps no cell measures");
+fn a_failing_save_on_a_route_no_cell_measures_saves_nothing_at_the_call() {
+    saves_nothing_at_the_call("FailingDocumentOpenEditStored");
+}
+
+/// The moves after the swallow are measured with one host row (round 2, H2): with a second one the call takes main's rule,
+/// which refuses the failed save.
+#[test]
+fn a_failing_save_with_a_second_host_row_is_not_swallowed() {
+    refused("FailingDocumentSecondHostRow", "a failed save of a typed new host");
 }
 
 /// After a swallowed division by zero only field reads and Close are measured (NewHostTypedPartCallShapes.al

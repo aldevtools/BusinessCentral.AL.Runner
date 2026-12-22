@@ -16,17 +16,18 @@
 //! give the same answer, so they are not gated: the host type of each cell, the first call (Visible(), Editable(), First(),
 //! Last(), New() of the part, Visible(), Editable(), Value() of a part field), the typed field (Text, Code, Integer, two
 //! fields, the key then a field), a host read or a database write before the call, a part that shows rows, and the routes
-//! OpenNew, OpenNew + New(), OpenEdit + New() with and without a stored host, and OpenEdit on a stored host. Any other
-//! page, table or procedure body on a ListPlus, a Card or a Document host whose part has no link and stands in the
-//! content area is refused (a second part, a part trigger or property, a host trigger, a table body no cell has). A fact
-//! no probe varies outside that class keeps main's path (nothing saved at the call): a filtered or marked host or part,
-//! a modal or lookup page, another host type, and any other call.
+//! OpenNew, OpenNew + New(), OpenEdit + New() with and without a stored host, and OpenEdit on a stored host. What no cell
+//! measures (another page, table or procedure body, a filtered or marked host or part, a modal or lookup page, another host
+//! type, any other call) is not served here: it takes the rule of corpus PR 2053 (`typed_new_host_part_visible.rs`), which
+//! saves at the first Visible() of a bare part on its own shape and otherwise saves nothing at the call (review of runner
+//! PR 10823, round 2, H1).
 //!
 //! On a host whose table's triggers fail (`CallSave::Fails`) only the steps of the Fail_* cells are measured
 //! (`failing_save_measured`, round 1, H1): the test opened the host with OpenNew, typed the Name field once and then made
 //! the call, Visible() or Editable() of the part, with nothing between (no host read, no write to the database), the key
-//! still blank, and the part's table empty. There the failure is swallowed (`part_save_swallowed.rs`
-//! `swallow_part_call_save`); any other step on that host is refused before the save runs. A save that leaves a duplicate
+//! still blank, the part's table empty and the host's table holding that one row (round 2, H2). There the failure is
+//! swallowed (`part_save_swallowed.rs` `swallow_part_call_save`); any other step on that host takes the PR 2053 rule
+//! above. A save that leaves a duplicate
 //! Insert's error waiting is refused. Entry point: `save_host_edit_at_unlinked_part_call`, called by `first_part_access`
 //! (`parts.rs`). The insert of a host nothing was typed into, at a part's first call, is another rule
 //! (`new_host_on_part_access`).
@@ -48,19 +49,16 @@ impl Session {
         m: PageMethod,
         target: Option<&ControlTarget>,
     ) -> Result<bool, Signal> {
-        let Some(save) = self.unlinked_part_call_saves(host, child, m, target)? else {
-            return Ok(false);
+        let measured = match self.unlinked_part_call_saves(host, child, m, target)? {
+            Some(CallSave::Saves) => Some(None),
+            Some(CallSave::Fails(kind)) => self
+                .failing_save_measured(host, child, m, target)?
+                .map(|typed| Some((kind, typed))),
+            None => None,
         };
-        let fails = match save {
-            CallSave::Saves => None,
-            CallSave::Fails(kind) => match self.failing_save_measured(host, child, m, target)? {
-                Some(typed) => Some((kind, typed)),
-                None => {
-                    return unsupported(
-                        "the save at the first call on a part without a link, of a host whose triggers fail, after steps no cell measures (not pinned)",
-                    );
-                }
-            },
+        // What no cell of PR 2213 measures keeps the narrower rule of corpus PR 2053, or saves nothing at the call.
+        let Some(fails) = measured else {
+            return self.save_typed_new_host_at_part_visible(host, child, m, target.is_none());
         };
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::UnlinkedPartCallSavesHostEdit);
         let before = self.page_rec(host).borrow().fields.clone();
@@ -126,7 +124,8 @@ impl Session {
             let h = host.borrow();
             h.mode == PageMode::New && h.draft_from_open && h.tree_calls.iter().all(|c| !c.failed)
         };
-        if call != m || !typed_name || !state || !self.source_table_empty(child) {
+        // The moves after the swallow are measured with the one host row the SetValue inserted.
+        if call != m || !typed_name || !state || !self.source_table_empty(child) || !self.source_table_holds(host, 1) {
             return Ok(None);
         }
         let hrec = self.page_rec(host);
@@ -180,29 +179,6 @@ impl Session {
         if !plain_rec(&self.page_rec(host), None) || !plain_rec(&self.page_rec(child), Some(super::parts::LINK_GROUP)) {
             return Ok(None);
         }
-        if let Some(save) = self.part_call_save_cell(host, child) {
-            return Ok(Some(save));
-        }
-        // The class every cell is in, by its structure: a ListPlus, a Card or a Document host whose part has no SubPageLink
-        // and no Provider and stands in the content area. BC saves the edit at the call on every page, table and trigger
-        // body the probes measure; on another body what it does is not measured, so the call is refused rather than run
-        // as main does (review of runner PR 10823, round 1, H3).
-        let engine = self.engine();
-        let in_class = matches!(
-            engine.object_facts[host.borrow().object as usize].page_type,
-            Some(al_ir::PageType::ListPlus | al_ir::PageType::Card | al_ir::PageType::Document)
-        ) && child.borrow().host.as_ref().is_some_and(|(_, i)| {
-            let c = &page_of(&engine, host).controls[*i];
-            !c.factbox
-                && c.part_link
-                    .as_ref()
-                    .is_none_or(|l| l.entries.is_empty() && l.provider.is_none())
-        });
-        if in_class {
-            return unsupported(
-                "the save of a host's edit at the first call on a part without a link, with a page, table or trigger body no cell measures (not pinned)",
-            );
-        }
-        Ok(None)
+        Ok(self.part_call_save_cell(host, child))
     }
 }
