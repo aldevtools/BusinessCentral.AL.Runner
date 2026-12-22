@@ -54,6 +54,70 @@ codeunit 50792 "SR Form"
         Value: Text;
     procedure Set(NewValue: Text) begin Value := NewValue; end;
     procedure Get(): Text begin exit(Value); end;
+    procedure Write(Id: Integer)
+    var
+        Row: Record "SR Row";
+    begin
+        Row.Id := Id;
+        Row.Insert();
+    end;
+}
+report 50794 "SR Init Report"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+    TransactionType = Snapshot;
+    dataset
+    {
+        dataitem(Loop; "SR Row")
+        {
+            DataItemTableView = where(Id = const(1));
+            trigger OnAfterGetRecord()
+            begin
+                if Place.Get() = 'open+data' then
+                    Place.Write(3);
+            end;
+        }
+    }
+    var
+        Place: Codeunit "SR Form";
+    trigger OnInitReport()
+    begin
+        if Place.Get() = 'init' then
+            Place.Write(2);
+    end;
+}
+report 50795 "SR Page Report"
+{
+    ProcessingOnly = true;
+    TransactionType = Snapshot;
+    dataset
+    {
+        dataitem(Loop; "SR Row")
+        {
+            DataItemTableView = where(Id = const(1));
+            trigger OnAfterGetRecord()
+            begin
+                if Place.Get() = 'open+data' then
+                    Place.Write(3);
+            end;
+        }
+    }
+    requestpage
+    {
+        trigger OnOpenPage()
+        begin
+            if Place.Get() in ['open', 'open+data'] then
+                Place.Write(2);
+        end;
+    }
+    var
+        Place: Codeunit "SR Form";
+    trigger OnInitReport()
+    begin
+        if Place.Get() = 'init' then
+            Place.Write(2);
+    end;
 }
 codeunit 50793 "SR Tests"
 {
@@ -74,6 +138,49 @@ codeunit 50793 "SR Tests"
             Error('%1: %2', GetLastErrorCode(), GetLastErrorText());
         if (Row.Count() <> 1) or not Row.Get(1) or (Row.Note <> '') then
             Error('the rows changed');
+    end;
+
+    local procedure At(Place: Text; ReportId: Integer; Want: Text)
+    var
+        Row: Record "SR Row";
+        Form: Codeunit "SR Form";
+        Got: Text;
+    begin
+        Row.DeleteAll();
+        Row.Id := 1;
+        Row.Insert();
+        Commit();
+        ClearLastError();
+        Form.Set(Place);
+        if Place = 'pending' then
+            Form.Write(2);
+        if Want.StartsWith(':') then
+            Report.Run(ReportId)
+        else
+            asserterror Report.Run(ReportId);
+        Got := GetLastErrorCode() + ':';
+        if Row.FindSet() then
+            repeat
+                Got += Format(Row.Id);
+            until Row.Next() = 0;
+        if Got <> Want then
+            Error('got %1, expected %2', Got, Want);
+    end;
+
+    [Test] procedure InitReport() begin At('init', Report::"SR Init Report", 'DB:Ok:1'); end;
+    [Test] procedure PendingInCaller() begin At('pending', Report::"SR Init Report", 'DB:Ok:1'); end;
+    [Test] [HandlerFunctions('PageOk')] procedure OpenPage() begin At('open', Report::"SR Page Report", ':12'); end;
+    [Test] [HandlerFunctions('PageOk')] procedure OpenPageThenData() begin At('open+data', Report::"SR Page Report", 'DB:TransActionIsReadOnly:12'); end;
+    [Test] [HandlerFunctions('PageOk')] procedure Handler() begin At('handler', Report::"SR Page Report", 'DB:BWTMissing:1'); end;
+
+    [RequestPageHandler]
+    procedure PageOk(var Page: TestRequestPage "SR Page Report")
+    var
+        Form: Codeunit "SR Form";
+    begin
+        if Form.Get() = 'handler' then
+            Form.Write(2);
+        Page.OK().Invoke();
     end;
 
     [Test] procedure Insert() begin Refused('insert'); end;
@@ -109,6 +216,13 @@ fn issue_10987_a_snapshot_report_refuses_its_writes_and_only_the_pinned_form_is_
         ("IfInsert", None),
         ("Modify", assumed),
         ("Delete", assumed),
+        // Corpus PR 2472, ReportSnapshotWritePlaces.al: the places outside the report's own triggers.
+        ("InitReport", assumed),
+        ("PendingInCaller", assumed),
+        // The write stays, as in a report without a TransactionType.
+        ("OpenPage", None),
+        ("OpenPageThenData", assumed),
+        ("Handler", assumed),
     ] {
         let results = rt.results();
         let r = results.iter().find(|r| r.test == test).expect(test);
