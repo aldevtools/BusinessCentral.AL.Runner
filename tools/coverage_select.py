@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """coverage_select.py: from a git diff, the tests most likely to fail, by the coverage map of tools/coverage_map.py.
 
-  coverage_select.py [--base REV] [--head REV] [--budget-rust 60] [--map FILE] [--usable | --run]
+  coverage_select.py [--base REV] [--head REV] [--budget-rust 30] [--map FILE] [--usable | --run]
 
 The map (~/.cache/al-runtime/coverage-map/map.sqlite, not committed) says which Rust functions each test executed.
 The selection is a local pre-check. The full run stays with PR CI. It selects Rust tests only, no corpus codeunits.
@@ -404,7 +404,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--base", default="origin/main")
     ap.add_argument("--head", default="HEAD")
-    ap.add_argument("--budget-rust", type=float, default=60)
+    ap.add_argument("--budget-rust", type=float, default=30)
     ap.add_argument("--map", default=MAP)
     ap.add_argument("--usable", action="store_true", help="only exit 0 when a selection can replace the full run, else 3")
     ap.add_argument("--run", action="store_true", help="build and run the selection; exit 1 when a test fails")

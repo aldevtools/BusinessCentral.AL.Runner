@@ -5,10 +5,9 @@
      variables; the build scripts are instrumented too, so LLVM_PROFILE_FILE must point away from the checkout:
        CARGO_TARGET_DIR=~/.cache/al-runtime/coverage-map/target RUSTFLAGS="-C instrument-coverage"
        CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 LLVM_PROFILE_FILE=/dev/null
-     and these two commands (add --message-format=json and keep each output in a file):
+     and this command (add --message-format=json and keep the output in a file). These are the programs a selection may run:
        cargo test -p al-test-cli --lib --test suite --test outside_session_state --no-run
-       cargo test -p al-vm -p al-testrun -p al-sema -p al-builtins -p alrunner-cli --lib --bins --tests --no-run
-  2. coverage_map.py build.json [build2.json ...] [--only PKG:TARGET] [--jobs 12]
+  2. coverage_map.py build.json [...] [--only PKG:TARGET] [--jobs 12]
      Runs every test in its own process and records the functions it executed.
 
 A function is named (source file, function name): the file and first line come from `llvm-cov export`, the name from the
