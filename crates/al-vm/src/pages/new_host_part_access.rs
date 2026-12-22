@@ -20,7 +20,7 @@
 //!   on other pages refuse; any other first call keeps main's behavior (no insert). The inserts run through assumption `new-host-unlinked-part-read` until a corpus bump pins the
 //!   probes; where BC inserts nothing the call runs as on main, outside it.
 //!
-//! A failed insert is swallowed by `part_insert_swallowed.rs`.
+//! A failed insert is swallowed by `part_save_swallowed.rs`.
 
 use super::new_host_part_bodies::{
     HostTableRoute, unlinked_controls_plain, unlinked_host_table_is, unlinked_part_table_is,
@@ -65,7 +65,7 @@ impl Session {
         let link = idx.and_then(|i| page_of(&engine, host).controls[i].part_link.as_ref());
         let field_linked = link.is_some_and(|l| l.entries.iter().any(|e| matches!(e, ir::LinkEntry::Field(..))));
         let unlinked = link.is_none_or(|l| l.entries.is_empty() && l.provider.is_none());
-        // After a swallowed insert nothing tries again (`part_insert_swallowed.rs`; corpus:"LT DL Tests" R7031_* `editable_log = []`).
+        // After a swallowed insert nothing tries again (`part_save_swallowed.rs`; corpus:"LT DL Tests" R7031_* `editable_log = []`).
         // For a part without a link only Close is measured after it (corpus PR 2062 Error_* and Veto_*).
         if host.borrow().part_insert_swallowed {
             if unlinked {
@@ -130,7 +130,7 @@ impl Session {
         self.pages.insert_keeps_parts = false;
         self.ret_used = used;
         match r {
-            // A failed insert that Visible() or Editable() of a field-linked part tried is swallowed (`part_insert_swallowed.rs`;
+            // A failed insert that Visible() or Editable() of a field-linked part tried is swallowed (`part_save_swallowed.rs`;
             // corpus:"LT DL Tests" R7031_*).
             Err(Signal::Error(e)) if field_linked && matches!(m, PageMethod::Visible | PageMethod::Editable) => {
                 self.swallow_part_prop_insert(host, m, &e, writes, &fields, "TestField")?;
@@ -670,7 +670,7 @@ impl Session {
 
 /// `(factbox, view)` for a part control without a link that is plain: no SubPageLink or Provider, no trigger, and no property
 /// but ApplicationArea and a SubPageView; `factbox`: it stands in the FactBoxes, `view`: it declares a SubPageView.
-fn plain_unlinked_part(c: &ir::Control) -> Option<(bool, bool)> {
+pub(super) fn plain_unlinked_part(c: &ir::Control) -> Option<(bool, bool)> {
     let view = c.part_link.as_ref().is_some_and(|l| l.view.is_some());
     let bare = c.part_link.as_ref().is_none_or(|l| {
         ir::PartLink {

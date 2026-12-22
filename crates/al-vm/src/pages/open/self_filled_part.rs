@@ -1,6 +1,6 @@
 //! A ListPart that fills its own temporary source in its OnOpenPage reads its rows when its host, opened for view, shows no
 //! row (al-runner issue 10668, open item 1, from issue 10655). Business Central reads such a part in full, as on a host that
-//! stands on a row: corpus PR 2072 (merged into corpus master as e5f2752, not in the pin),
+//! stands on a row, from `OnFindRecord('=>')` (al-runner issue 10481): corpus PR 2072 (merged into corpus master as e5f2752, not in the pin),
 //! tests/al-language/pages/onopenpage-moves-rec/OpenFirstRowWhich.al:989 HostNoRow_OpenView_PartFirstRow (`open`
 //! `F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;`, `current` `R1`), the same on BC 27.5, 28.5 and 29.0. Which host
 //! of `HOSTS` it is, and which open of the host, change nothing: corpus PR 2187 (merged into corpus master as b8189c8, not in
