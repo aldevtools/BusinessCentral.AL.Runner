@@ -217,7 +217,9 @@ impl Session {
         let d = self.frames.len().checked_sub(1)?;
         let object = self.frames[d];
         let pin = site == Some(ValidateSite::AlRecordValidate) && with_value && owner.map(|(o, _)| o) == Some(object);
-        let x = self.after_insert_of_card(object, rec, d).filter(|x| pin && !self.card_xrec_lent(x))?;
+        let x = self
+            .after_insert_of_card(object, rec, d)
+            .filter(|x| pin && !self.card_xrec_lent(x))?;
         self.lend_card_xrec(&x);
         Some(x)
     }
