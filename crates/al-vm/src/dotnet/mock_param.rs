@@ -26,7 +26,7 @@
 //!
 //! When a corpus bump pins the assumption, the bindings go with it (`Frame::direct_dotnet`, `RoutineFacts::dotnet_refs`).
 //! Entry points: `Session::direct_dotnet_params` (the call), `DotNetState::take_direct_params` (the callee's frame),
-//! `mock_param_assign` and `refuse_shared` (the assignment), `Session::shared_to_event` (an event raise),
+//! `assign_reference` (the assignment: `refuse_shared`, then `mock_param_assign`), `Session::shared_to_event` (an event raise),
 //! `Session::mock_assigned_then_failed` (a failed call).
 
 use crate::{Frame, Session, Signal};
@@ -132,6 +132,24 @@ impl Session {
     }
 }
 
+impl Session {
+    /// The two assignments of an object reference that pass `refuse_shared` first: `ClientAssign` and `MockParamAssign`.
+    pub(super) fn assign_reference(
+        &mut self,
+        op: &ir::DotNetOp,
+        recv: Value,
+        args: &[Value],
+        places: &[Option<ir::Place>],
+        f: &mut Frame,
+    ) -> Result<Value, Signal> {
+        refuse_shared(&recv, args, places, self.dotnet.shared_in_event > 0, f)?;
+        match op {
+            ir::DotNetOp::ClientAssign => self.run_on_client_assign(recv, args),
+            _ => Ok(self.dotnet.mock_param_assign(recv, args, places, f)),
+        }
+    }
+}
+
 impl super::DotNetState {
     /// The bindings `direct_dotnet_params` left for the frame of `callee`; empty for any other frame (a subscriber, the
     /// routine of an interface call, a routine the platform calls).
@@ -173,7 +191,7 @@ fn bound_of(places: &[Option<ir::Place>], f: &Frame) -> Option<Bound> {
 /// Unsupported: `Target := recv` where `Target` (`places`, its value in `args`) is a shared mock parameter, or any
 /// parameter given or holding a mock while an event that was handed a shared mock parameter runs (`in_event`). Which of the
 /// two parameters the caller's variable follows is not measured. Nothing assigned to nothing keeps main's answer.
-pub(super) fn refuse_shared(
+fn refuse_shared(
     recv: &Value,
     args: &[Value],
     places: &[Option<ir::Place>],

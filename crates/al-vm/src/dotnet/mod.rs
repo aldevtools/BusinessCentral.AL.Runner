@@ -561,11 +561,7 @@ impl Session {
         match op {
             ir::DotNetOp::ClientNull => return Ok(run_on_client_null()),
             ir::DotNetOp::ClientAssign | ir::DotNetOp::MockParamAssign => {
-                mock_param::refuse_shared(&recv, &values, &places, self.dotnet.shared_in_event > 0, f)?;
-                return match op {
-                    ir::DotNetOp::ClientAssign => self.run_on_client_assign(recv, &values),
-                    _ => Ok(self.dotnet.mock_param_assign(recv, &values, &places, f)),
-                };
+                return self.assign_reference(op, recv, &values, &places, f);
             }
             ir::DotNetOp::ClientCall(why) => return unsupported(why.clone()),
             _ => {}
