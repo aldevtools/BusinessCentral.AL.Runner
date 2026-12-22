@@ -18,7 +18,7 @@
 //! count for `--timings`.
 
 use super::carry_after::After;
-use super::corpus::{observed_detail, refuse_all};
+use super::corpus::observed_detail;
 use super::not_run_link::not_run_link;
 use super::*;
 
@@ -167,6 +167,15 @@ impl ChainWalk<'_> {
                 Link::Refused(oi, _) => Some(*oi),
                 _ => None,
             };
+            // Whether this link is a hub writer of the shape measured, as `strict_walk.rs` `groups` counts the writers: one
+            // that leaves nothing or a discovery pass is no writer, a refused one is not measured.
+            let disabled_writer = match &link {
+                Link::Run(k) => {
+                    super::carry_after::writer_disabled(&units[*k]) || super::strict_walk::leaves_nothing(&units[*k])
+                }
+                Link::Discovery(_) => true,
+                Link::Refused(..) => false,
+            };
             // A run link that ran to a result and read nothing a link before it left unknown (`After::refusal`): what it
             // wrote is known (`Carried::unknown`).
             let mut known_run = false;
@@ -241,16 +250,16 @@ impl ChainWalk<'_> {
                         // (`strict_walk.rs` `groups`) is refused when it read what those writers left.
                         let unpinned = (self.unpinned.and_then(|u| u.get(&id)))
                             .and_then(|w| hub_left.refusal(w, lowered, units[k].oi, &r));
-                        let why = after.refusal(&r).cloned().or(unpinned);
-                        known_run = r.result.is_ok() && why.is_none();
-                        match why {
-                            Some(why) => {
-                                if let Ok(done) = &mut r.result {
-                                    refuse_all(&mut done.0, &why);
-                                }
-                            }
-                            None => after.mark(&mut r),
+                        let refused = super::carry_after::Refused::with_whole(
+                            after.refused(&r),
+                            after.login_only(&r).or(unpinned.as_ref()),
+                        );
+                        known_run = r.result.is_ok() && refused.is_none();
+                        if let (Some(refused), Ok(done)) = (&refused, &mut r.result) {
+                            refused.apply(&mut done.0);
                         }
+                        // A run refused in part still ran its other tests from the carry.
+                        after.mark(&mut r);
                     }
                     if !self.sequential {
                         r.note_carry(carried.iter().rposition(|c| c.0 == si), Some(carried.len()));
@@ -295,6 +304,7 @@ impl ChainWalk<'_> {
             if let Some((_, _, _, b)) = before {
                 super::carry_after::follow(&mut left, b, known_run);
             }
+            left.hub_disabled = disabled_writer && before.is_none_or(|(_, _, _, b)| b.hub_disabled);
             carried.push((si, id, leg, left));
             // The sequential walk needs only the last: each carries the tables and flags of the ones before it.
             if self.sequential && carried.len() > 1 {

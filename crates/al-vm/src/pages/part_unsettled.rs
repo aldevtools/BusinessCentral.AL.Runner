@@ -42,6 +42,7 @@ const PAGES: PinnedPart = PinnedPart {
     view_filter: false,
     sibling_parts: false,
     user_filter: false,
+    temporary: false,
 };
 
 impl Session {

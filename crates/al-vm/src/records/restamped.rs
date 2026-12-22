@@ -126,6 +126,7 @@ impl Session {
                 rv.insert_values_read.push(key);
             }
         }
+        self.note_version_read_of_queue(r.table, &r.company, v);
     }
 
     /// Whether field `pos` of table `t` holds the row version: SystemRowVersion, or an SQLTimestamp field, which takes the

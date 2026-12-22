@@ -119,20 +119,20 @@ impl Session {
         }
     }
 
-    /// The error of a `New()` the page denies: the text names the page and its id, the code is DB:ClientInsertDenied (corpus
-    /// corpus:"LT Z Page Ext Props Tests"/ZInsertAllowed_1, corpus:"LT Z Page Ext Props Tests"/ZInsertAllowed_4).
-    pub(super) fn new_denied_error(&self, st: &St) -> Result<Signal, Signal> {
-        let engine = self.engine();
-        let o = &engine.program.objects[st.borrow().object as usize];
-        let id = if self.is_request_page(st) { Some(0) } else { o.id };
+    /// The error of a `New()` the page denies: the text names the page (`new_denied_page_name`) and its id, the code is
+    /// DB:ClientInsertDenied (corpus:"LT Z Page Ext Props Tests"/ZInsertAllowed_1, corpus:"LT Z Page Ext Props Tests"/ZInsertAllowed_4).
+    pub(super) fn new_denied_error(&mut self, st: &St) -> Result<Signal, Signal> {
+        let id = {
+            let engine = self.engine();
+            let o = &engine.program.objects[st.borrow().object as usize];
+            if self.is_request_page(st) { Some(0) } else { o.id }
+        };
         let Some(id) = id else {
             return unsupported("New() on a page without an id denied by InsertAllowed (the text is not pinned)");
         };
+        let page = self.new_denied_page_name(st)?;
         Ok(error_code(
-            format!(
-                "New method failed because Insert is not allowed. Page = {}, Id = {id}.",
-                o.name
-            ),
+            format!("New method failed because Insert is not allowed. Page = {page}, Id = {id}."),
             "DB:ClientInsertDenied",
         ))
     }
@@ -811,7 +811,10 @@ impl Session {
             if e.code == "DB:RecordNotFound" && !vetoed && self.typed_key_dropped_on_currpage_run(st)? {
                 return Ok(None);
             }
-            if e.code == "DB:RecordNotFound" && !vetoed {
+            // In the save at the first call on a part without a link, a row still stored means a trigger raised it (a Get of
+            // another row): it is the save's own error (corpus PR 2213 NewHostTypedPartCallShapes.al Fail_*_NotFound).
+            let from_trigger = st.borrow().part_call_saving && self.stored_row(&rec)?.is_some();
+            if e.code == "DB:RecordNotFound" && !vetoed && !from_trigger {
                 return unsupported(
                     "a page saves a changed row that is no longer stored (whether the client writes it is not pinned)",
                 );
@@ -1151,7 +1154,7 @@ impl Session {
         }
         self.ret_used = false;
         self.tx.immediate_errors = true;
-        let inserted = self.record_op(RecordOp::Insert, &rec, &mut [Value::Boolean(true)]);
+        let inserted = self.insert_typed_card_row(st, &rec);
         self.tx.immediate_errors = false;
         inserted?;
         {

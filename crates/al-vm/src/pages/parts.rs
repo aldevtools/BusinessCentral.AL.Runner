@@ -45,9 +45,13 @@ impl Session {
     /// the cause (`mark_closed_as`).
     pub(super) fn mark_closed(&mut self, st: &St) {
         st.borrow_mut().open = false;
+        st.borrow_mut().card_landed = false;
+        st.borrow_mut().card_landed_flag_field = None;
+        st.borrow_mut().card_set_filter_fields.clear();
         st.borrow_mut().closed_by = Some(ClosedBy::Other);
         st.borrow_mut().page_run = None;
         st.borrow_mut().test_filters = Vec::new();
+        st.borrow_mut().filter_reading = Default::default();
         st.borrow_mut().ws_trigger_order = None;
         st.borrow_mut().factbox_line = Default::default();
         st.borrow_mut().factbox_blank_landing = false;
@@ -788,12 +792,12 @@ impl Session {
                 },
                 stored,
             })
-            .collect();
+            .collect::<Vec<_>>();
         rec.borrow_mut().fields = shown_current.into();
         self.set_xrec_fields(child, current);
         {
             let mut c = child.borrow_mut();
-            c.window = window;
+            c.window = window.into();
             c.window_from_start = true;
             c.window_eof = true;
             c.dirty = false;
@@ -1246,6 +1250,10 @@ impl Session {
         if !child.borrow().open {
             return Ok(());
         }
+        // A self-filled part served at its host's open on no row keeps its row at the host's filter (`self_filled_part.rs`).
+        if self.self_filled_part_keeps_at_host_filter(host, child)? {
+            return Ok(());
+        }
         if child.borrow().link_validate_failed {
             return unsupported(
                 "a part read again after its link value failed its validation as the host opened (not pinned)",
@@ -1313,7 +1321,7 @@ impl Session {
             s.cursor = Cursor::None;
             s.draft = false;
             s.dirty = false;
-            s.window = Vec::new();
+            s.window = Default::default();
             s.empty_part_xrec = None;
             s.blank_after_empty_last = false;
             s.focus = None;
@@ -2268,8 +2276,13 @@ impl Session {
     /// `after-part-read=H.MOD(D1);T.HeadModify(D1);`). A part reached before saves nothing (corpus:"LT QI SP Tests"/QI_PartNewRow_ThenHostSetValue
     /// `after-part-read=` after Lines.Last, New and SetValue, the host saved at Close). A SetValue goes its own way
     /// (`save_host_before_part_edit`); any other first call, a host of another type, and a first call while another part was
-    /// reached before are refused. Every test call on a part passes here (`test_page_op` with no control target, `test_control_op`
-    /// with its target and `args`), so it first asks `refuse_row_access_on_part_left_by_its_view`, then notes a SetValue
+    /// reached before are refused.
+    ///
+    /// A part without a link saves the host's edit at any first call corpus PR 2213 measures, on the ListPlus, Card and
+    /// Document hosts of its cells (`save_host_edit_at_unlinked_part_call`).
+    ///
+    /// Every test call on a part passes here (`test_page_op` with no control target, `test_control_op` with its target and
+    /// `args`), so it first asks `refuse_row_access_on_part_left_by_its_view`, then notes a SetValue
     /// (`note_test_write_on_part`).
     pub(super) fn first_part_access(
         &mut self,
@@ -2311,9 +2324,9 @@ impl Session {
             .iter()
             .chain(host.borrow().hidden_parts.iter())
             .any(|(_, c)| !Rc::ptr_eq(c, child) && c.borrow().part_accessed);
-        // A new host whose typed SetValue inserted it: the first Visible() of a part without a link saves the edit
-        // (`typed_new_host_part_visible.rs`, corpus PR 2053).
-        if !other_reached && self.save_typed_new_host_at_part_visible(&host, child, m, target.is_none())? {
+        // The first call on a part without a link saves the host's edit (`unlinked_part_saves_host_edit.rs`, corpus PRs 2053,
+        // 2142 and 2213).
+        if !other_reached && self.save_host_edit_at_unlinked_part_call(&host, child, m, target)? {
             return Ok(());
         }
         if !field_read {
@@ -2440,7 +2453,7 @@ impl Session {
         }
         let rec = self.page_rec(st);
         let key = self.row_key(&rec)?;
-        let window = st.borrow().window.clone();
+        let window = st.borrow().window.to_vec();
         let Some(at) = window.iter().position(|w| Self::same_key(&w.key, &key)) else {
             return Ok(None);
         };
@@ -2562,7 +2575,7 @@ impl Session {
         }
         let rec = self.page_rec(st);
         let key = self.row_key(&rec)?;
-        let window = st.borrow().window.clone();
+        let window = st.borrow().window.to_vec();
         let Some(at) = window.iter().position(|w| Self::same_key(&w.key, &key)) else {
             return Ok(None);
         };

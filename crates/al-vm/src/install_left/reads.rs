@@ -116,11 +116,9 @@ impl Session {
     pub(crate) fn read_rows(&self) -> Vec<Read> {
         let fresh_guid_key = al_host::seed::fixed_guid_key(self.host.guid_seed.unwrap_or(self.host.random_seed));
         let mut rows = vec![
-            value(
-                self.last_error == al_builtins::native::AlError::default(),
-                "last_error",
-                |s| s.last_error.canon(),
-            ),
+            // Held whatever it is: install code's last error is carried to the session that starts from it
+            // (`InstallLeft::last_error`); the stop compares the value.
+            value(true, "last_error", |s| s.last_error.canon()),
             value(
                 self.isolated_committed == self.isolated_storage,
                 "isolated_committed",

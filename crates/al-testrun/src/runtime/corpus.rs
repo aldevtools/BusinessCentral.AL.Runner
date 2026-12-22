@@ -508,10 +508,25 @@ impl CorpusRuntime {
         // workspace, after the cached dependency apps.
         let on_workspace = dependency_apps_on_workspace(&apps, &kinds);
         let grow_order = grow.order_or_off(&apps, &kinds, manifests, symbols, target);
-        let use_cache = grow_order.is_none()
-            && opts.compile_cache.is_some()
+        let cache_applies = opts.compile_cache.is_some()
             && (0..n_apps).any(|i| kinds[i] == al_sema::AppKind::Dependency && !on_workspace[i])
             && std::env::var_os("AL_EAGER_DEPENDENCIES").is_none();
+        let use_cache = grow_order.is_none() && cache_applies;
+        // A pass that keeps or grows a compile has its kept apps first in its program: its list (the order its apps
+        // install in, ADR-082 decision 1) is the one the same pass compiled from source has (al-runner issue 11002).
+        let list_of_caller: Option<Vec<usize>> =
+            (grow_order.is_some() || (matches!(&*grow, Grow::Keep(_)) && !use_cache)).then(|| {
+                let fresh = if cache_applies {
+                    cache_order(&apps, &kinds, manifests, &on_workspace).0
+                } else {
+                    (0..n_apps).collect()
+                };
+                let mut list = vec![0; n_apps];
+                for (place, &app) in fresh.iter().enumerate() {
+                    list[app] = place;
+                }
+                list
+            });
         // How many apps, from the first of the program, the compile cache holds.
         let mut n_cached = 0;
         let order: Option<Vec<usize>> = if use_cache {
@@ -532,42 +547,26 @@ impl CorpusRuntime {
         } else {
             None
         };
-        let (apps, mut kinds, manifests, suites_in, only, order) = if let Some(order) = order {
-            let mut new_of = vec![0; n_apps];
-            for (new, &old) in order.iter().enumerate() {
-                new_of[old] = new;
-            }
-            let mut slots: Vec<Option<al_sema::workspace::AppSource>> = apps.into_iter().map(Some).collect();
-            let apps: Vec<_> = order.iter().map(|&i| slots[i].take().expect("each app once")).collect();
-            let kinds: Vec<_> = order.iter().map(|&i| kinds[i]).collect();
-            let manifests: Vec<Manifest> = order
-                .iter()
-                .map(|&i| manifests.get(i).cloned().unwrap_or_default())
-                .collect();
-            let suites: Vec<SuiteRun> = suites
-                .iter()
-                .map(|s| SuiteRun {
-                    app: s.app.map(|a| new_of[a]),
-                    ..s.clone()
-                })
-                .collect();
-            let only = opts
-                .only
-                .as_ref()
-                .map(|v| v.iter().map(|&(a, id)| (new_of[a], id)).collect::<Vec<_>>());
-            (apps, kinds, manifests, suites, only, order)
-        } else {
-            (
+        let super::cache::InProgramOrder {
+            apps,
+            mut kinds,
+            manifests,
+            suites: suites_in,
+            only,
+            order,
+        } = super::cache::in_program_order_of(
+            order,
+            super::cache::Caller {
                 apps,
                 kinds,
-                manifests.to_vec(),
-                suites.to_vec(),
-                opts.only.clone(),
-                (0..n_apps).collect(),
-            )
-        };
+                manifests,
+                suites,
+                only: opts.only.as_ref(),
+            },
+        );
         let suites = &suites_in[..];
         let manifests = &manifests[..];
+        let list_position: Option<Vec<usize>> = list_of_caller.map(|list| order.iter().map(|&c| list[c]).collect());
         let dep_symbols = internals_grant::dependency_symbols(&kinds, manifests);
         let load_ws =
             |apps, kinds, lazy| internals_grant::load_workspace(apps, kinds, symbols, &dep_symbols, lazy, manifests);
@@ -922,7 +921,7 @@ impl CorpusRuntime {
             .then(|| (lowered.program.apps.clone(), lowered.program.sources.clone()));
         // Nothing else holds the program yet (a kept compile leaves it to the run, `al_sema::lower::Growable`), so this
         // does not copy it.
-        super::apply_manifests::apply(&mut lowered.program, manifests, opts, &ws);
+        super::apply_manifests::apply(&mut lowered.program, manifests, list_position.as_deref(), opts, &ws);
         // The source lines of an app that includes its source in the symbols (the Code Coverage `Line`).
         {
             let program = std::sync::Arc::make_mut(&mut lowered.program);
@@ -1226,10 +1225,6 @@ impl CorpusRuntime {
         // seed. The baseline itself ran before it knew; with several test threads, which each run
         // the baseline again (its data is not for sharing between threads), the engine that ran it
         // stays as it was and the tests get another.
-        let unseeded = baseline_run
-            .as_ref()
-            .map(crate::baseline::BaselineRun::engine_unseeded)
-            .unwrap_or_default();
         workers = memory.after_baseline(); // The fixed part is loaded (`memory.rs`).
         let baseline_engine = (workers > 1 && baseline_run.is_some()).then(|| engine.clone());
         let mut baseline_ids = crate::baseline::NoteFacts::default();
@@ -1256,9 +1251,7 @@ impl CorpusRuntime {
             if baseline_engine.is_some() {
                 engine = spare_engine.take().unwrap_or_else(|| sibling_of(&engine, opts));
             }
-            if let Some(e) = Arc::get_mut(&mut engine) {
-                e.unseeded = unseeded;
-            }
+            adopt_baseline(&mut engine, lowered, opts, b);
         }
         // A company built by a codeunit in the baseline (`company_data.rs`): when the codeunit did not run to its end, or
         // the baseline did not run, every test runs after it as a refused step (ADR-083, `run.rs`).
@@ -1638,35 +1631,36 @@ impl CorpusRuntime {
                 let after = before.map(|(_, _, leg, c)| (After::new(&engine, lowered, c, units[k].oi, *leg), c));
                 if let Some((after, c)) = after.filter(|(a, _)| a.read(&r)) {
                     let storage = after.read_storage(&r);
-                    let refused = after.outside_refusal(&r).cloned();
-                    match refused {
-                        Some(why) => {
-                            if let Ok(done) = &mut r.result {
-                                refuse_all(&mut done.0, &why);
-                            }
+                    // A refusal of every test ends the run; else the codeunit runs again from what the carry left, and the
+                    // tests a refusal of some tests names are judged again on that run.
+                    if let Some(all @ super::carry_after::Refused::All(_)) = after.outside_refusal(&r) {
+                        if let Ok(done) = &mut r.result {
+                            all.apply(&mut done.0);
                         }
-                        None => {
-                            // The run again is the one reported, so `--explain` names its site.
-                            let (si, id) = (units[k].si, units[k].id);
-                            let mut observe = |name: &str, _: &Outcome, seen: &Observed| {
-                                details.insert((si, id, name.to_lowercase()), observed_detail(lowered, seen));
-                            };
-                            let trace: Option<&mut Observer> = opts.trace.then_some(&mut observe);
-                            r = run_unit(&engine, lowered, c.baseline.as_ref(), &units[k], trace, limit);
-                            after.mark_read(&mut r);
-                            r.note_carry(at, None);
-                            chain_report.reruns.push(super::ChainEntry {
-                                id,
-                                name: lowered.program.objects[units[k].oi].name.clone(),
-                                why: if storage {
-                                    super::RerunWhy::ReachesCarriedStorage
-                                } else {
-                                    super::RerunWhy::ReadCarriedTable
-                                },
-                                took: r.took,
-                                left: false,
-                            });
+                    } else {
+                        // The run again is the one reported, so `--explain` names its site.
+                        let (si, id) = (units[k].si, units[k].id);
+                        let mut observe = |name: &str, _: &Outcome, seen: &Observed| {
+                            details.insert((si, id, name.to_lowercase()), observed_detail(lowered, seen));
+                        };
+                        let trace: Option<&mut Observer> = opts.trace.then_some(&mut observe);
+                        r = run_unit(&engine, lowered, c.baseline.as_ref(), &units[k], trace, limit);
+                        if let (Some(refused), Ok(done)) = (after.refused(&r), &mut r.result) {
+                            refused.apply(&mut done.0);
                         }
+                        after.mark_read(&mut r);
+                        r.note_carry(at, None);
+                        chain_report.reruns.push(super::ChainEntry {
+                            id,
+                            name: lowered.program.objects[units[k].oi].name.clone(),
+                            why: if storage {
+                                super::RerunWhy::ReachesCarriedStorage
+                            } else {
+                                super::RerunWhy::ReadCarriedTable
+                            },
+                            took: r.took,
+                            left: false,
+                        });
                     }
                 }
                 slots[k] = Some(r);
@@ -1948,6 +1942,22 @@ fn run_work(
         cache_layers_built: cache_report.map_or(0, |c| c.layers.iter().filter(|l| l.built).count()),
         baseline_rows,
         tests_run: list.iter().filter(|r| !matches!(r.outcome, Outcome::NotRun(_))).count(),
+    }
+}
+
+/// What the install baseline leaves the tests' engine: the tables it could not seed, and the marks its install code
+/// followed (the engine works out the other install facts itself).
+fn adopt_baseline(
+    engine: &mut Arc<Engine>,
+    lowered: &al_sema::lower::Lowered,
+    opts: &RunOptions,
+    b: &crate::baseline::BaselineRun,
+) {
+    if let Some(marks) = &b.company_triggers_marks {
+        crate::company_open_marks::OtherOpens::restore(engine, lowered, opts.perturb.install_order, marks);
+    }
+    if let Some(e) = Arc::get_mut(engine) {
+        e.unseeded = b.engine_unseeded();
     }
 }
 
@@ -2483,7 +2493,12 @@ fn check_baseline_rule(lowered: &Lowered, units: &mut [Unit]) {
 
 /// Every outcome of a codeunit becomes not run, for `why`.
 pub(super) fn refuse_all(done: &mut [(String, Outcome)], why: &str) {
-    for (_, o) in done.iter_mut() {
+    refuse_from(done, 0, why);
+}
+
+/// The outcomes of a codeunit from index `first` on become not run, for `why`.
+pub(super) fn refuse_from(done: &mut [(String, Outcome)], first: usize, why: &str) {
+    for (_, o) in done.iter_mut().skip(first) {
         // A test the run did not reach before it stopped at its memory limit keeps that reason (ADR-066 amendment 10).
         if !super::memory::stopped_by_limit(o) {
             *o = Outcome::NotRun(why.to_string());
