@@ -134,27 +134,6 @@ codeunit 50116 "MC Tests 6"
         Log.Note('err=' + Log.Err());
         Log.Note('trg=' + Log.Take());
     end;
-    [Test]
-    [HandlerFunctions('H_MTCR_Card_N_C_TF_NONE_E')]
-    procedure MTCR_Card_N_C_TF_NONE_E()
-    var
-        Row: Record "MC Row";
-        Log: Codeunit "MC Log";
-    begin
-        Seed('TF');
-        Row.Get('R1');
-        ClearLastError();
-        asserterror
-        begin
-            Page.RunModal(Page::"MC Card N", Row);
-            Commit();
-            Error('NOERR');
-        end;
-        Log.Note('modal=' + Log.Err());
-        Log.Note('mtrg=' + Log.Take());
-        Log.Note('mrow=' + Log.Rows('N'));
-        Error('OBS ' + Log.AllNotes());
-    end;
 
     [ModalPageHandler]
     procedure H_MTCR_Card_N_C_TF_NONE_E(var P: TestPage "MC Card N")
@@ -233,5 +212,26 @@ codeunit 50116 "MC Tests 6"
         Log.Note('err=' + Log.Err());
         Log.Note('trg=' + Log.Take());
     end;
-}
+
+    [Test]
+    [HandlerFunctions('H_MTCR_Card_N_C_TF_NONE_E')]
+    procedure MTCR_Card_N_C_TF_NONE_E()
+    var
+        Row: Record "MC Row";
+        Log: Codeunit "MC Log";
+    begin
+        Seed('TF');
+        Row.Get('R1');
+        ClearLastError();
+        asserterror
+        begin
+            Page.RunModal(Page::"MC Card N", Row);
+            Commit();
+            Error('NOERR');
+        end;
+        Log.Note('modal=' + Log.Err());
+        Log.Note('mtrg=' + Log.Take());
+        Log.Note('mrow=' + Log.Rows('N'));
+        Error('OBS ' + Log.AllNotes());
+    end;
 }

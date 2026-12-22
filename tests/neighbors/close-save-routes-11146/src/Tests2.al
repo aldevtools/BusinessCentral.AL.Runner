@@ -204,147 +204,6 @@ codeunit 50112 "MC Tests 2"
         Error('OBS ' + Log.AllNotes());
     end;
 
-    [Test]
-    procedure TC_Card_N_D_OK_NONE_E()
-    var
-        Row: Record "MC Row";
-        Log: Codeunit "MC Log";
-        P: TestPage "MC Card N";
-    begin
-        Seed('');
-        P.OpenEdit();
-        Row.Get('R1');
-        P.GoToRecord(Row);
-        P.Name.SetValue('new');
-        Row.Get('R1');
-        Row.Delete(false);
-        Commit();
-        Log.Take();
-        ClearLastError();
-        asserterror
-        begin
-            P.Close();
-            Commit();
-            Error('NOERR');
-        end;
-        Log.Note('err=' + Log.Err());
-        Log.Note('trg=' + Log.Take());
-        Log.Note('row=' + Log.Rows('N'));
-        if IsOpen_CardN(P) then begin
-            Log.Note('open=Y');
-            asserterror
-            begin
-                P.Close();
-                Commit();
-                Error('NOERR');
-            end;
-            Log.Note('err2=' + Log.Err());
-            Log.Note('trg2=' + Log.Take());
-            Log.Note('row2=' + Log.Rows('N'));
-            if IsOpen_CardN(P) then
-                Log.Note('open2=Y')
-            else
-                Log.Note('open2=N');
-        end else
-            Log.Note('open=N');
-        ClearLastError();
-        Error('OBS ' + Log.AllNotes());
-    end;
-
-    [Test]
-    procedure OK_Card_N_D_OK_NONE_E()
-    var
-        Row: Record "MC Row";
-        Log: Codeunit "MC Log";
-        P: TestPage "MC Card N";
-    begin
-        Seed('');
-        P.OpenEdit();
-        Row.Get('R1');
-        P.GoToRecord(Row);
-        P.Name.SetValue('new');
-        Row.Get('R1');
-        Row.Delete(false);
-        Commit();
-        Log.Take();
-        ClearLastError();
-        asserterror
-        begin
-            P.OK().Invoke();
-            Commit();
-            Error('NOERR');
-        end;
-        Log.Note('err=' + Log.Err());
-        Log.Note('trg=' + Log.Take());
-        Log.Note('row=' + Log.Rows('N'));
-        if IsOpen_CardN(P) then begin
-            Log.Note('open=Y');
-            asserterror
-            begin
-                P.Close();
-                Commit();
-                Error('NOERR');
-            end;
-            Log.Note('err2=' + Log.Err());
-            Log.Note('trg2=' + Log.Take());
-            Log.Note('row2=' + Log.Rows('N'));
-            if IsOpen_CardN(P) then
-                Log.Note('open2=Y')
-            else
-                Log.Note('open2=N');
-        end else
-            Log.Note('open=N');
-        ClearLastError();
-        Error('OBS ' + Log.AllNotes());
-    end;
-
-    [Test]
-    procedure ACT_Card_N_D_OK_NONE_E()
-    var
-        Row: Record "MC Row";
-        Log: Codeunit "MC Log";
-        P: TestPage "MC Card N";
-    begin
-        Seed('');
-        P.OpenEdit();
-        Row.Get('R1');
-        P.GoToRecord(Row);
-        P.Name.SetValue('new');
-        Row.Get('R1');
-        Row.Delete(false);
-        Commit();
-        Log.Take();
-        ClearLastError();
-        asserterror
-        begin
-            P.DoClose.Invoke();
-            Commit();
-            Error('NOERR');
-        end;
-        Log.Note('err=' + Log.Err());
-        Log.Note('trg=' + Log.Take());
-        Log.Note('row=' + Log.Rows('N'));
-        if IsOpen_CardN(P) then begin
-            Log.Note('open=Y');
-            asserterror
-            begin
-                P.Close();
-                Commit();
-                Error('NOERR');
-            end;
-            Log.Note('err2=' + Log.Err());
-            Log.Note('trg2=' + Log.Take());
-            Log.Note('row2=' + Log.Rows('N'));
-            if IsOpen_CardN(P) then
-                Log.Note('open2=Y')
-            else
-                Log.Note('open2=N');
-        end else
-            Log.Note('open=N');
-        ClearLastError();
-        Error('OBS ' + Log.AllNotes());
-    end;
-
     [ModalPageHandler]
     procedure H_MOK_Card_N_D_OK_NONE_E(var P: TestPage "MC Card N")
     var
@@ -424,99 +283,6 @@ codeunit 50112 "MC Tests 2"
         end else
             Log.Note('open=N');
         ClearLastError();
-    end;
-    [Test]
-    procedure TC_List_N_D_OK_NONE_E()
-    var
-        Row: Record "MC Row";
-        Log: Codeunit "MC Log";
-        P: TestPage "MC List N";
-    begin
-        Seed('');
-        P.OpenEdit();
-        Row.Get('R1');
-        P.GoToRecord(Row);
-        P.Name.SetValue('new');
-        Row.Get('R1');
-        Row.Delete(false);
-        Commit();
-        Log.Take();
-        ClearLastError();
-        asserterror
-        begin
-            P.Close();
-            Commit();
-            Error('NOERR');
-        end;
-        Log.Note('err=' + Log.Err());
-        Log.Note('trg=' + Log.Take());
-        Log.Note('row=' + Log.Rows('N'));
-        if IsOpen_ListN(P) then begin
-            Log.Note('open=Y');
-            asserterror
-            begin
-                P.Close();
-                Commit();
-                Error('NOERR');
-            end;
-            Log.Note('err2=' + Log.Err());
-            Log.Note('trg2=' + Log.Take());
-            Log.Note('row2=' + Log.Rows('N'));
-            if IsOpen_ListN(P) then
-                Log.Note('open2=Y')
-            else
-                Log.Note('open2=N');
-        end else
-            Log.Note('open=N');
-        ClearLastError();
-        Error('OBS ' + Log.AllNotes());
-    end;
-
-    [Test]
-    procedure TC_Std_N_D_OK_NONE_E()
-    var
-        Row: Record "MC Row";
-        Log: Codeunit "MC Log";
-        P: TestPage "MC Std N";
-    begin
-        Seed('');
-        P.OpenEdit();
-        Row.Get('R1');
-        P.GoToRecord(Row);
-        P.Name.SetValue('new');
-        Row.Get('R1');
-        Row.Delete(false);
-        Commit();
-        Log.Take();
-        ClearLastError();
-        asserterror
-        begin
-            P.Close();
-            Commit();
-            Error('NOERR');
-        end;
-        Log.Note('err=' + Log.Err());
-        Log.Note('trg=' + Log.Take());
-        Log.Note('row=' + Log.Rows('N'));
-        if IsOpen_StdN(P) then begin
-            Log.Note('open=Y');
-            asserterror
-            begin
-                P.Close();
-                Commit();
-                Error('NOERR');
-            end;
-            Log.Note('err2=' + Log.Err());
-            Log.Note('trg2=' + Log.Take());
-            Log.Note('row2=' + Log.Rows('N'));
-            if IsOpen_StdN(P) then
-                Log.Note('open2=Y')
-            else
-                Log.Note('open2=N');
-        end else
-            Log.Note('open=N');
-        ClearLastError();
-        Error('OBS ' + Log.AllNotes());
     end;
 
     [Test]
@@ -823,4 +589,238 @@ codeunit 50112 "MC Tests 2"
         Error('OBS ' + Log.AllNotes());
     end;
 
+    [Test]
+    procedure TC_Card_N_D_OK_NONE_E()
+    var
+        Row: Record "MC Row";
+        Log: Codeunit "MC Log";
+        P: TestPage "MC Card N";
+    begin
+        Seed('');
+        P.OpenEdit();
+        Row.Get('R1');
+        P.GoToRecord(Row);
+        P.Name.SetValue('new');
+        Row.Get('R1');
+        Row.Delete(false);
+        Commit();
+        Log.Take();
+        ClearLastError();
+        asserterror
+        begin
+            P.Close();
+            Commit();
+            Error('NOERR');
+        end;
+        Log.Note('err=' + Log.Err());
+        Log.Note('trg=' + Log.Take());
+        Log.Note('row=' + Log.Rows('N'));
+        if IsOpen_CardN(P) then begin
+            Log.Note('open=Y');
+            asserterror
+            begin
+                P.Close();
+                Commit();
+                Error('NOERR');
+            end;
+            Log.Note('err2=' + Log.Err());
+            Log.Note('trg2=' + Log.Take());
+            Log.Note('row2=' + Log.Rows('N'));
+            if IsOpen_CardN(P) then
+                Log.Note('open2=Y')
+            else
+                Log.Note('open2=N');
+        end else
+            Log.Note('open=N');
+        ClearLastError();
+        Error('OBS ' + Log.AllNotes());
+    end;
+
+    [Test]
+    procedure OK_Card_N_D_OK_NONE_E()
+    var
+        Row: Record "MC Row";
+        Log: Codeunit "MC Log";
+        P: TestPage "MC Card N";
+    begin
+        Seed('');
+        P.OpenEdit();
+        Row.Get('R1');
+        P.GoToRecord(Row);
+        P.Name.SetValue('new');
+        Row.Get('R1');
+        Row.Delete(false);
+        Commit();
+        Log.Take();
+        ClearLastError();
+        asserterror
+        begin
+            P.OK().Invoke();
+            Commit();
+            Error('NOERR');
+        end;
+        Log.Note('err=' + Log.Err());
+        Log.Note('trg=' + Log.Take());
+        Log.Note('row=' + Log.Rows('N'));
+        if IsOpen_CardN(P) then begin
+            Log.Note('open=Y');
+            asserterror
+            begin
+                P.Close();
+                Commit();
+                Error('NOERR');
+            end;
+            Log.Note('err2=' + Log.Err());
+            Log.Note('trg2=' + Log.Take());
+            Log.Note('row2=' + Log.Rows('N'));
+            if IsOpen_CardN(P) then
+                Log.Note('open2=Y')
+            else
+                Log.Note('open2=N');
+        end else
+            Log.Note('open=N');
+        ClearLastError();
+        Error('OBS ' + Log.AllNotes());
+    end;
+
+    [Test]
+    procedure ACT_Card_N_D_OK_NONE_E()
+    var
+        Row: Record "MC Row";
+        Log: Codeunit "MC Log";
+        P: TestPage "MC Card N";
+    begin
+        Seed('');
+        P.OpenEdit();
+        Row.Get('R1');
+        P.GoToRecord(Row);
+        P.Name.SetValue('new');
+        Row.Get('R1');
+        Row.Delete(false);
+        Commit();
+        Log.Take();
+        ClearLastError();
+        asserterror
+        begin
+            P.DoClose.Invoke();
+            Commit();
+            Error('NOERR');
+        end;
+        Log.Note('err=' + Log.Err());
+        Log.Note('trg=' + Log.Take());
+        Log.Note('row=' + Log.Rows('N'));
+        if IsOpen_CardN(P) then begin
+            Log.Note('open=Y');
+            asserterror
+            begin
+                P.Close();
+                Commit();
+                Error('NOERR');
+            end;
+            Log.Note('err2=' + Log.Err());
+            Log.Note('trg2=' + Log.Take());
+            Log.Note('row2=' + Log.Rows('N'));
+            if IsOpen_CardN(P) then
+                Log.Note('open2=Y')
+            else
+                Log.Note('open2=N');
+        end else
+            Log.Note('open=N');
+        ClearLastError();
+        Error('OBS ' + Log.AllNotes());
+    end;
+
+    [Test]
+    procedure TC_List_N_D_OK_NONE_E()
+    var
+        Row: Record "MC Row";
+        Log: Codeunit "MC Log";
+        P: TestPage "MC List N";
+    begin
+        Seed('');
+        P.OpenEdit();
+        Row.Get('R1');
+        P.GoToRecord(Row);
+        P.Name.SetValue('new');
+        Row.Get('R1');
+        Row.Delete(false);
+        Commit();
+        Log.Take();
+        ClearLastError();
+        asserterror
+        begin
+            P.Close();
+            Commit();
+            Error('NOERR');
+        end;
+        Log.Note('err=' + Log.Err());
+        Log.Note('trg=' + Log.Take());
+        Log.Note('row=' + Log.Rows('N'));
+        if IsOpen_ListN(P) then begin
+            Log.Note('open=Y');
+            asserterror
+            begin
+                P.Close();
+                Commit();
+                Error('NOERR');
+            end;
+            Log.Note('err2=' + Log.Err());
+            Log.Note('trg2=' + Log.Take());
+            Log.Note('row2=' + Log.Rows('N'));
+            if IsOpen_ListN(P) then
+                Log.Note('open2=Y')
+            else
+                Log.Note('open2=N');
+        end else
+            Log.Note('open=N');
+        ClearLastError();
+        Error('OBS ' + Log.AllNotes());
+    end;
+
+    [Test]
+    procedure TC_Std_N_D_OK_NONE_E()
+    var
+        Row: Record "MC Row";
+        Log: Codeunit "MC Log";
+        P: TestPage "MC Std N";
+    begin
+        Seed('');
+        P.OpenEdit();
+        Row.Get('R1');
+        P.GoToRecord(Row);
+        P.Name.SetValue('new');
+        Row.Get('R1');
+        Row.Delete(false);
+        Commit();
+        Log.Take();
+        ClearLastError();
+        asserterror
+        begin
+            P.Close();
+            Commit();
+            Error('NOERR');
+        end;
+        Log.Note('err=' + Log.Err());
+        Log.Note('trg=' + Log.Take());
+        Log.Note('row=' + Log.Rows('N'));
+        if IsOpen_StdN(P) then begin
+            Log.Note('open=Y');
+            asserterror
+            begin
+                P.Close();
+                Commit();
+                Error('NOERR');
+            end;
+            Log.Note('err2=' + Log.Err());
+            Log.Note('trg2=' + Log.Take());
+            Log.Note('row2=' + Log.Rows('N'));
+            if IsOpen_StdN(P) then
+                Log.Note('open2=Y')
+            else
+                Log.Note('open2=N');
+        end else
+            Log.Note('open=N');
+        ClearLastError();
+        Error('OBS ' + Log.AllNotes());
+    end;
 }

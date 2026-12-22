@@ -868,27 +868,6 @@ codeunit 50111 "MC Tests 1"
             Log.Note('open=N');
         ClearLastError();
     end;
-    [Test]
-    [HandlerFunctions('H_MCA_Api_N_C_OK_NONE_E')]
-    procedure MCA_Api_N_C_OK_NONE_E()
-    var
-        Row: Record "MC Row";
-        Log: Codeunit "MC Log";
-    begin
-        Seed('');
-        Row.Get('R1');
-        ClearLastError();
-        asserterror
-        begin
-            Page.RunModal(Page::"MC Api N", Row);
-            Commit();
-            Error('NOERR');
-        end;
-        Log.Note('modal=' + Log.Err());
-        Log.Note('mtrg=' + Log.Take());
-        Log.Note('mrow=' + Log.Rows('N'));
-        Error('OBS ' + Log.AllNotes());
-    end;
 
     [ModalPageHandler]
     procedure H_MCA_Api_N_C_OK_NONE_E(var P: TestPage "MC Api N")
@@ -926,27 +905,6 @@ codeunit 50111 "MC Tests 1"
         end else
             Log.Note('open=N');
         ClearLastError();
-    end;
-    [Test]
-    [HandlerFunctions('H_MCA_Api_N_C_DLG_NONE_E')]
-    procedure MCA_Api_N_C_DLG_NONE_E()
-    var
-        Row: Record "MC Row";
-        Log: Codeunit "MC Log";
-    begin
-        Seed('DLG');
-        Row.Get('R1');
-        ClearLastError();
-        asserterror
-        begin
-            Page.RunModal(Page::"MC Api N", Row);
-            Commit();
-            Error('NOERR');
-        end;
-        Log.Note('modal=' + Log.Err());
-        Log.Note('mtrg=' + Log.Take());
-        Log.Note('mrow=' + Log.Rows('N'));
-        Error('OBS ' + Log.AllNotes());
     end;
 
     [ModalPageHandler]
@@ -1535,4 +1493,47 @@ codeunit 50111 "MC Tests 1"
         Error('OBS ' + Log.AllNotes());
     end;
 
+    [Test]
+    [HandlerFunctions('H_MCA_Api_N_C_OK_NONE_E')]
+    procedure MCA_Api_N_C_OK_NONE_E()
+    var
+        Row: Record "MC Row";
+        Log: Codeunit "MC Log";
+    begin
+        Seed('');
+        Row.Get('R1');
+        ClearLastError();
+        asserterror
+        begin
+            Page.RunModal(Page::"MC Api N", Row);
+            Commit();
+            Error('NOERR');
+        end;
+        Log.Note('modal=' + Log.Err());
+        Log.Note('mtrg=' + Log.Take());
+        Log.Note('mrow=' + Log.Rows('N'));
+        Error('OBS ' + Log.AllNotes());
+    end;
+
+    [Test]
+    [HandlerFunctions('H_MCA_Api_N_C_DLG_NONE_E')]
+    procedure MCA_Api_N_C_DLG_NONE_E()
+    var
+        Row: Record "MC Row";
+        Log: Codeunit "MC Log";
+    begin
+        Seed('DLG');
+        Row.Get('R1');
+        ClearLastError();
+        asserterror
+        begin
+            Page.RunModal(Page::"MC Api N", Row);
+            Commit();
+            Error('NOERR');
+        end;
+        Log.Note('modal=' + Log.Err());
+        Log.Note('mtrg=' + Log.Take());
+        Log.Note('mrow=' + Log.Rows('N'));
+        Error('OBS ' + Log.AllNotes());
+    end;
 }

@@ -532,57 +532,6 @@ codeunit 50114 "MC Tests 4"
     end;
 
     [Test]
-    procedure TC_List_N_N_DLG_SET_V()
-    var
-        Row: Record "MC Row";
-        Log: Codeunit "MC Log";
-        P: TestPage "MC List N";
-    begin
-        Seed('DLG');
-        P.OpenView();
-        P.New();
-        P."Code".SetValue('N1');
-        P.Name.SetValue('BAD');
-        Log.Take();
-        ClearLastError();
-        asserterror
-        begin
-            P.Close();
-            Commit();
-            Error('NOERR');
-        end;
-        Log.Note('err=' + Log.Err());
-        Log.Note('trg=' + Log.Take());
-        Log.Note('row=' + Log.Rows('N'));
-        if IsOpen_ListN(P) then begin
-            Log.Note('open=Y');
-            asserterror
-            begin
-                P.Name.SetValue('good');
-                Commit();
-                Error('NOERR');
-            end;
-            Log.Note('fix=' + Log.Err() + ' ' + Log.Take());
-            asserterror
-            begin
-                P.Close();
-                Commit();
-                Error('NOERR');
-            end;
-            Log.Note('err2=' + Log.Err());
-            Log.Note('trg2=' + Log.Take());
-            Log.Note('row2=' + Log.Rows('N'));
-            if IsOpen_ListN(P) then
-                Log.Note('open2=Y')
-            else
-                Log.Note('open2=N');
-        end else
-            Log.Note('open=N');
-        ClearLastError();
-        Error('OBS ' + Log.AllNotes());
-    end;
-
-    [Test]
     procedure TC_Card_N_N_DLG_NONE_V()
     var
         Row: Record "MC Row";
@@ -1003,4 +952,54 @@ codeunit 50114 "MC Tests 4"
         Error('OBS ' + Log.AllNotes());
     end;
 
+    [Test]
+    procedure TC_List_N_N_DLG_SET_V()
+    var
+        Row: Record "MC Row";
+        Log: Codeunit "MC Log";
+        P: TestPage "MC List N";
+    begin
+        Seed('DLG');
+        P.OpenView();
+        P.New();
+        P."Code".SetValue('N1');
+        P.Name.SetValue('BAD');
+        Log.Take();
+        ClearLastError();
+        asserterror
+        begin
+            P.Close();
+            Commit();
+            Error('NOERR');
+        end;
+        Log.Note('err=' + Log.Err());
+        Log.Note('trg=' + Log.Take());
+        Log.Note('row=' + Log.Rows('N'));
+        if IsOpen_ListN(P) then begin
+            Log.Note('open=Y');
+            asserterror
+            begin
+                P.Name.SetValue('good');
+                Commit();
+                Error('NOERR');
+            end;
+            Log.Note('fix=' + Log.Err() + ' ' + Log.Take());
+            asserterror
+            begin
+                P.Close();
+                Commit();
+                Error('NOERR');
+            end;
+            Log.Note('err2=' + Log.Err());
+            Log.Note('trg2=' + Log.Take());
+            Log.Note('row2=' + Log.Rows('N'));
+            if IsOpen_ListN(P) then
+                Log.Note('open2=Y')
+            else
+                Log.Note('open2=N');
+        end else
+            Log.Note('open=N');
+        ClearLastError();
+        Error('OBS ' + Log.AllNotes());
+    end;
 }

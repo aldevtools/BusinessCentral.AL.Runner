@@ -1198,4 +1198,3 @@ codeunit 50115 "MC Tests 5"
         Log.Note('trg=' + Log.Take());
     end;
 }
-}
