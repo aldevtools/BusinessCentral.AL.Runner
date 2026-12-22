@@ -1,7 +1,7 @@
 //! The cells of corpus pull request 1495 for al-runner issues 8637 and 8677 (tests/al-language/pages/background-tasks/
 //! BgTaskQueryCache.al, BQ Tests 4 to 10), the reporters' repros and the neighbors, run here until a bump pins the probe: the
 //! group reads and calculations of page background tasks through the query cache (`al-vm` query_cache.rs). The AL is the
-//! neighbor apps' (8637-bg-cache-filtered-reads of runner PR 8656 and 8677-bg-cache-calcfields), one copy. Delete this file
+//! neighbor apps' (8637-bg-cache-filtered-reads of runner PR 8656 and 8677-bg-cache-calcfields of runner PR 8682), one copy. Delete this file
 //! when the pin is in the corpus.
 
 use al_builtins::assumptions::Assumption::{self, BackgroundTaskQueryCache, BgTaskWorkerFilterGroupOne};
