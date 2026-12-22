@@ -351,7 +351,7 @@ impl Session {
             return Ok(());
         }
         // The client reads the rows again from the row it stands on.
-        st.borrow_mut().window = Default::default();
+        st.borrow_mut().window.clear();
         self.arrive(st)
     }
 }
