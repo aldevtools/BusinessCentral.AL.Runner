@@ -21,7 +21,9 @@
 //! (`page_insert_xrec.rs`), and the source is [`Session::after_insert_of_card`]. There the Validate in the trigger hands its
 //! OnValidate and its validate events that xRec itself, the same object ([`Session::card_insert_validate_xrec`]), not Rec
 //! before the Validate: a write to it there shows in the trigger and along the chain afterwards. What code did to Rec
-//! before the step does not change it. The test is flagged where the xRec is read, not where it is handed out.
+//! before the step does not change it. The test is flagged where the xRec is read, not where it is handed out. The cells for
+//! the OnValidate's uses, the validate events, the acts and the further codeunit procedures are the `XPR_` tests of
+//! "LT XPR Tests" (corpus PR 2485, not pinned).
 //!
 //! With a statement as the caller the copy is the one a procedure called on Rec from the extension's procedure gets
 //! ([`CopyPlace::ExtProcedure`]), read under the same assumption as the trigger's own xRec. Every other chain keeps main's
@@ -101,7 +103,7 @@ impl Session {
 
     /// Whether frame `d` runs a procedure of a codeunit: no trigger, no attribute, no subscription, not raised as an event.
     /// Called directly, or through an interface, or a local procedure (assumption `xrec-ext-trigger-chain-page-caller`,
-    /// corpus PR 2459, the `XPH_` hop cells: one, two and three procedures, a local one and an interface call read the same
+    /// corpus PR 2485, the `XPR_` hop cells: one, two and three procedures, a local one and an interface call read the same
     /// xRec). Under the newest frame, which holds the trigger's Rec as a `var` parameter ([`Self::codeunit_step`]), such a
     /// frame can have got that handle only as a `var` parameter itself.
     fn plain_codeunit_frame(&self, d: usize) -> bool {
@@ -175,8 +177,8 @@ impl Session {
     /// The xRec of the `OnAfterInsert` trigger of table extension `object` that the measured insert of `rc` by a card runs
     /// (`page_insert_xrec.rs`), when frame `base` is that trigger or a procedure it called unqualified (corpus PR 2459,
     /// the card cells: `LogTrigger`, `ChainStep`): the xRec its instance holds, the page's, also while a Validate holds it.
-    /// What the trigger or the codeunit did to Rec before does not change it (the cells with `Modify`, `Get`, `Init`,
-    /// `SetRange` and a field assignment before the step), so no fact about Rec is read.
+    /// What the trigger or the codeunit did to Rec before does not change it (corpus PR 2485, the cells with `Modify`, `Get`,
+    /// `Init`, `SetRange` and a field assignment before the step), so no fact about Rec is read.
     fn after_insert_of_card(&self, object: usize, rc: &Rec, base: usize) -> Option<Rec> {
         let t = self.caller_on_instance(base, 0);
         let (_, r) = self.routine_at(t);
@@ -201,9 +203,9 @@ impl Session {
     /// on a field of that extension (`owner`: the field's OnValidate), in the trigger or a procedure it called unqualified.
     /// The trigger's xRec itself, lent for the Validate (`page_insert_xrec.rs`; the caller gives it back with
     /// `Session::card_xrec_back`): corpus PR 2459, the card cells of mode chain3 (`chain3 V x=` equals the trigger's `x=`)
-    /// and the `XPH_` use cells (a copy from it, a field write, `Init`, a whole assignment, `GetFilters`, `GetPosition`,
-    /// `Find`; the validate subscribers read it; a write shows in the trigger afterwards). Every other Validate keeps
-    /// main's answer.
+    /// and corpus PR 2485, the `XPR_` use cells (a copy from it, a field write, `Init`, a whole assignment, `GetFilters`,
+    /// `GetPosition`, `Find`; the validate subscribers read it; a write shows in the trigger afterwards). Every other
+    /// Validate keeps main's answer.
     pub(crate) fn card_insert_validate_xrec(
         &mut self,
         rec: &Rec,
