@@ -15,7 +15,8 @@
 //! or ListPlus host opened for view on no row keeps the pinned "no row" (`page_first_row_from`;
 //! pages/parts/PartLineBeforeHostKey.al:1797 QH_OpenView_NoRow_BlankKeyLinesExist, a part linked by SubPageLink over a stored
 //! table whose rows have the blank key; :1845 QH_OpenView_NoRow_UnlinkedPart, an unlinked part over an empty stored table).
-//! An open of the cell's part that is not served marks its log for the rest of the log's life (`UNSERVED_BEFORE`).
+//! An open of the cell's part on a host on no row that is not served (OpenEdit and OpenNew too) marks its log for the rest
+//! of the log's life (`UNSERVED_BEFORE`).
 //! After the served open the host lets through what `AFTER_SERVED_OPEN` says: the test's calls that only read the host or
 //! the part run as on main; on the Card host one `Filter.SetFilter("No.", 'H')` on the host, at which the part keeps its
 //! row and reads nothing (`self_filled_part_keeps_at_host_filter`); the host's OK, Close and the next open. Every other call on the host or the
@@ -35,7 +36,7 @@ const NOT_SERVED_AFTER: &str = "a test call after the read of a self-filled part
 
 /// The refusal of a served open of a log that an earlier open of its part, not served, wrote into (`self_filled_part_reads`).
 const UNSERVED_BEFORE: &str = "a self-filled part read on a host that shows no row after an earlier open of it that was not \
-                               served is not measured: the log lacks that open's entries (corpus PR 2187, \
+                               served is not measured: the log may not hold what BC logged there (corpus PR 2187, \
                                NoRowHostPartLogs.al:1522)";
 
 /// The host's `Filter.SetFilter`.
@@ -266,8 +267,8 @@ impl Session {
     /// - The host is the test's own OpenView (`test_open_view`) on no row, and the test made no call on it or its parts yet
     ///   (`part_steps`): the part lands as the host opens. Which open of the host it is changes nothing: a first open, each
     ///   open of OpenView, Close, OpenView with or without the log cleared between, a third open, an open after an earlier
-    ///   one that read the part, called it or was an OpenEdit switched to view all read the same (corpus PR 2179,
-    ///   NoRowHostCalls.al:1887, :1902, :1919, :1940, :1961, :1990; for this part OpenFirstRowWhich.al:989 and corpus PR 2187,
+    ///   one that read the part or called it all read the same (corpus PR 2179,
+    ///   NoRowHostCalls.al:1887, :1902, :1919, :1940, :1961; for this part OpenFirstRowWhich.al:989 and corpus PR 2187,
     ///   NoRowHostPartLogs.al:1450 first, :1465 second with the log kept, :1482 with it taken, :1501 third).
     /// - The host is one of `HOSTS` and the part (layout and triggers, and globals and procedures), the part's table and
     ///   the whole log codeunit the part's triggers call read line for line as the cell's (`PART`, `PART_CODE`, `TABLE`,
@@ -281,6 +282,10 @@ impl Session {
         let Some(host) = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) else {
             return Ok(false);
         };
+        // A host on a stored row: the part reads by main's path. A new record (OpenNew) is not one.
+        if host.borrow().cursor == Cursor::Row && !host.borrow().draft {
+            return Ok(false);
+        }
         // Only the open lands the part here; a later landing of the host keeps main's.
         if !Self::part_steps(st).is_some_and(|steps| steps.is_empty()) {
             return Ok(false);
@@ -296,11 +301,9 @@ impl Session {
         }
         let Some((log, after_open)) = found else {
             // An unserved open of the cell's part, table and log on any no-row host outside `HOSTS` (such as a Document or
-            // ListPlus host with an empty OnOpenPage, or a host with OnOpenPage code) also logs nothing on main's path where
-            // BC may read it, so mark its log for the rest of its life too.
-            if host.borrow().cursor == Cursor::None
-                && let Some(log) = self.cell_log(&host, st, None)?
-            {
+            // ListPlus host with an empty OnOpenPage, or a host with OnOpenPage code) also leaves main's entries where BC's
+            // may differ, so mark its log for the rest of its life too.
+            if let Some(log) = self.cell_log(&host, st, None)? {
                 self.mark_self_filled_unserved(log);
             }
             return Ok(false);
@@ -315,9 +318,10 @@ impl Session {
             r.key == 0 && r.adhoc.is_none() && r.ascending && r.field_descending == 0
         };
         if !route || !self.log_in_first_row(log) || !primary_ascending || !self.on_first_row_of_view(&rec)? {
-            // Main's landing logs nothing where BC reads the part (in OneRow `F:=>=Yes;R:R1;N:1=0;N:-1=0;`, corpus PR 2187
-            // NoRowHostPartLogs.al:1522 for this part, PR 2179 NoRowHostCalls.al:2533 for its part 67229): the log now lacks
-            // those entries, for as long as it lives.
+            // Main's path does not log what BC logs: nothing in another mode, where BC reads the part (in OneRow
+            // `F:=>=Yes;R:R1;N:1=0;N:-1=0;`, corpus PR 2187 NoRowHostPartLogs.al:1522 for this part, PR 2179
+            // NoRowHostCalls.al:2533 for its part 67229), and entries no cell shows equal to BC's on OpenEdit or OpenNew. So
+            // the log may differ from BC's from here on, for as long as it lives.
             self.mark_self_filled_unserved(log);
             return Ok(false);
         }

@@ -294,10 +294,10 @@ impl Session {
         let view_host_no_row = host_shows_no_row_as(true);
         drop(engine);
         // An unlinked ListPart that filled its temporary source in its own OnOpenPage reads its rows on such a Card host
-        // (`self_filled_part.rs`, corpus PR 2072 OpenFirstRowWhich.al:989 HostNoRow_OpenView_PartFirstRow); opened for edit it
-        // is not served, and `self_filled_part_reads` notes that.
-        let host_shows_no_row =
-            ((view_host_no_row || edit_host_no_row) && !self.self_filled_part_reads(st)?) || edit_host_no_row;
+        // (`self_filled_part.rs`, corpus PR 2072 OpenFirstRowWhich.al:989 HostNoRow_OpenView_PartFirstRow). It is asked at every
+        // landing, as an open it does not serve (OpenEdit, OpenNew) marks the part's log there.
+        let cell_reads = self.self_filled_part_reads(st)?;
+        let host_shows_no_row = (view_host_no_row && !cell_reads) || edit_host_no_row;
         if !host_shows_no_row && self.nav_find(st, which)? {
             // A part linked by a field that shows rows of a host that is a new, unsaved record: BC inserts the host at Close although
             // nothing was typed (PartLineBeforeHostKey.al:1057 PYB_OpenNew_LinkedPart_BlankKeyRowsExist `close =

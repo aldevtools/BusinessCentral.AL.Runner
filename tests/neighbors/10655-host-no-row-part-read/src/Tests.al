@@ -110,34 +110,6 @@ codeunit 79670 "NB OFR Tests"
         H.Close();
     end;
 
-    // The first open is an OpenEdit switched to view by the View action: the OpenView after it reads (PR 2179, :1990
-    // CardNoRow_EarlierOpenEditThenView). Served.
-    [Test]
-    procedure Cell_EarlierOpenEditViewed_Reads()
-    var
-        H: TestPage "NB OFR Host No Row";
-    begin
-        Start(Mode::FirstRow);
-        H.OpenEdit();
-        H.View().Invoke();
-        H.Close();
-        Log.Clear();
-        H.OpenView();
-        Expect(H.Lines.NoCtl.Value(), 'R1', true);
-        H.Close();
-    end;
-
-    [Test]
-    procedure Cell_OpenEdit()
-    var
-        H: TestPage "NB OFR Host No Row";
-    begin
-        Start(Mode::FirstRow);
-        H.OpenEdit();
-        Expect(H.Lines.NoCtl.Value(), 'R1', true);
-        H.Close();
-    end;
-
     // Neighbors: the Document and ListPlus hosts read as the Card one (PR 2179, NoRowHostCalls.al:2015, :2143). The
     // cell's part in another mode keeps main's no row: those tests are in "NB OFR Unserved Tests" (Unserved.al), as such an
     // open marks the log for the rest of its life.
