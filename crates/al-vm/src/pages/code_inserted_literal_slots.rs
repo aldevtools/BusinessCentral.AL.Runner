@@ -6,12 +6,14 @@
 //!
 //! What decides is where the literal controls stand among the field controls, on each family of pages the cells measure
 //! (`Family`): unsorted or sorted (a SourceTableView on "Sort No."), no TableRelation or one on the landing control
-//! (Name) or the later control (Value), and whether the page carries its own property kind of
-//! ListNewLineExtraCodeCodedPageProperties.al (Caption, Editable, Extensible). Beside that these are compared with the
+//! (Name) or the later control (Value), whether the page carries its own property kind of
+//! ListNewLineExtraCodeCodedPageProperties.al (Caption, Editable, Extensible), and whether its line table has "Style Text"
+//! (the kind-set tables and those of the pages with the page's kind but the relation pages). Beside that these are compared with the
 //! cells by equality: the properties of the page, its controls and its part pages with their values (`facts`; only the
-//! text of a Caption or ToolTip is not), each control's binding and the names of its triggers, that every field control
+//! text of a Caption, ToolTip or obsolete reason or tag is not; the source table and each TableRelation are compared as
+//! a table and as conditions, `relation_as_cells`), each control's binding and the names of its triggers, that every field control
 //! stands in the repeater, and the source table (`table_as_cells`, `table_as_plain`). Code bodies are not compared, nor
-//! the area an action stands in. The field controls are Name, Note, Mark, Value, Shown, Status, then Checked on the later-relation
+//! the area a part or action stands in. The field controls are Name, Note, Mark, Value, Shown, Status, then Checked on the later-relation
 //! pages, then Kind (on the page's Text variable), and the literal controls: Remark (Editable = true with Style = None,
 //! or one of them) and Hint (Visible = false with Editable = true, or Visible = false alone). The measured layouts
 //! (`measured`), all in the pinned corpus:
@@ -55,6 +57,8 @@ struct Family {
     relation: Relation,
     /// Whether the page carries its own property kind (`WHOLE_PAGE`).
     page: bool,
+    /// Whether the line table has the "Style Text" field.
+    styled: bool,
 }
 
 /// Where the one TableRelation of a page stands: nowhere, on the landing control Name, on the later control Value.
@@ -119,7 +123,9 @@ impl Session {
         };
         let relation = match related.as_slice() {
             [] => Relation::None,
-            [c] if field_named(c, "Name") && facts(c) == RELATED_LANDING => Relation::Landing,
+            [c] if field_named(c, "Name") && facts(c) == RELATED_LANDING && relation_as_cells(&engine, c, true) => {
+                Relation::Landing
+            }
             [c] if field_named(c, "Value") && related_later(&engine, object, c) => Relation::Later,
             _ => return Ok(false),
         };
@@ -142,6 +148,7 @@ impl Session {
                 sorted,
                 relation,
                 page: kind,
+                styled: table.fields.iter().any(|d| name_is(&d.name, "Style Text")),
             },
             layout,
             base.len(),
@@ -205,16 +212,20 @@ impl Session {
         let mut properties = page_facts(&engine.program.objects[object].properties);
         properties.retain(|p| p != SORT_VIEW);
         let plain_page = properties == PLAIN_PAGE || properties == WHOLE_PAGE;
-        Ok(plain_page && fields_in_repeater(page) && self.plain_parts(st, &engine, page, true)?)
+        let related = page.controls.iter().filter(|c| c.prop("tablerelation").is_some());
+        let relations = related
+            .into_iter()
+            .all(|c| relation_as_cells(&engine, c, name_is(&c.name, "Name")));
+        Ok(plain_page && relations && fields_in_repeater(page) && self.plain_parts(st, &engine, page, true)?)
     }
 
     /// Whether the FactBox parts of host `st` are the three of the cells' pages (1871 LT NA1 Plain Info :319, Plain
     /// Picture :344, Plain Usage :376): each over the host's table, linked on its key, with ApplicationArea = All alone
-    /// on every control, each bound as `part_controls_as_base` has it, and no systempart beside them. A part page may carry a
+    /// on every control, each bound as `part_controls_as_base` has it, and no systempart (or other dropped part, `dropped_parts`) beside them. A part page may carry a
     /// Caption when `captioned`.
     fn plain_parts(&self, st: &St, engine: &crate::Engine, page: &ir::Page, captioned: bool) -> Result<bool, Signal> {
         let parts = st.borrow().parts.clone();
-        if parts.len() != 3 || !page.system_parts.is_empty() {
+        if parts.len() != 3 || page.dropped_parts != 0 {
             return Ok(false);
         }
         let line = self.table(&self.page_rec(st))?.object;
@@ -327,6 +338,38 @@ fn related_later(engine: &crate::Engine, object: usize, c: &ir::Control) -> bool
         ]
         && c.prop("editable")
             .is_some_and(|v| variable_set_true_on_open(engine, object, v))
+        && relation_as_cells(engine, c, false)
+}
+
+/// Whether the TableRelation of `c` is one the cells declare: on the landing control the related Name field, with no
+/// filter or `where(Blocked = const(false))` (1857 LT NJ1, 1901 LT NT8 and its Plain Lines); on the later control the
+/// related Value field, linked on "Group Code" and "Entry No." with `Active = const(true)` (1857 LT NJ2).
+fn relation_as_cells(engine: &crate::Engine, c: &ir::Control, landing: bool) -> bool {
+    let Some((related, target, conditions)) = super::relation_lookup::control_relation_target(engine, c) else {
+        return false;
+    };
+    let conditions: Vec<(&str, &str, &str)> = conditions
+        .iter()
+        .map(|(field, kind, value)| (field.as_str(), kind.as_str(), value.as_str()))
+        .collect();
+    let target = related.fields.get(target).map(|d| d.name.as_str());
+    let is = |want: &[(&str, &str, &str)]| {
+        conditions.len() == want.len()
+            && conditions
+                .iter()
+                .zip(want)
+                .all(|(a, b)| name_is(a.0, b.0) && a.1 == b.1 && a.2.trim_matches('"').eq_ignore_ascii_case(b.2))
+    };
+    if landing {
+        target.is_some_and(|n| name_is(n, "Name")) && (is(&[]) || is(&[("Blocked", "const", "false")]))
+    } else {
+        target.is_some_and(|n| name_is(n, "Value"))
+            && is(&[
+                ("Group Code", "field", "Group Code"),
+                ("Line Entry No.", "field", "Entry No."),
+                ("Active", "const", "true"),
+            ])
+    }
 }
 
 /// The property names whose value is text no step reads, or an object `coded_extra_shape` compares itself.
@@ -373,7 +416,7 @@ fn facts(c: &ir::Control) -> Vec<String> {
 }
 
 /// Whether the source table of the page is a line table of the cells (`line_fields`, `base_type`): the fields of the
-/// pages of its family, "Style Text" after Status in the tables that have it (1871 LT NB1 Line, where "Sort No." then
+/// pages of its family, "Style Text" after Status in the tables that have it (1871 LT NB2 Line, where "Sort No." then
 /// stands before Remark; after Hint without it, 1847's sorted pages), and an OnValidate on
 /// Name, and on Value where the later control carries the TableRelation (1857 LT NJ2 Line), and on no other field.
 fn table_as_cells(
@@ -514,46 +557,80 @@ fn measured(family: Family, layout: Layout, last: usize) -> bool {
     let pair_slots = |first: usize, second: usize| {
         (first == second && [0, BEFORE_VALUE, AFTER_VALUE, last].contains(&first)) || (first, second) == (0, last)
     };
-    match (family.sorted, family.relation, layout) {
-        (_, Relation::None, Layout::Single { set, validate, gap }) => {
-            if family.page {
-                alone_before_value(set, validate, gap)
-            } else {
-                alone_last(set, gap)
-            }
-        }
-        // The pair with an OnValidate of its own after the last control, on the page without a kind (1754, 1847 LT
-        // NS7).
+    // The slots 1923 and 1968 fill on the kind-set pages, whose table has "Style Text": the other gaps.
+    let other_slots = |first: usize, second: usize| first == second && [1, 2, 5, 6].contains(&first);
+    match (family.sorted, family.relation, family.page, family.styled, layout) {
+        // The unsorted pages without a kind and the sorted pages of 1847 and 1872: no "Style Text".
+        (_, Relation::None, false, false, Layout::Single { set, gap, .. }) => alone_last(set, gap),
         (
             _,
             Relation::None,
+            false,
+            false,
             Layout::Pair {
-                validate: true,
+                validate,
                 first,
                 second,
             },
-        ) => !family.page && first == last && second == last,
-        // On the sorted pages the pair together in every slot (1847, 1872, 1923, 1968), split first and last (1872,
-        // 1923).
-        (true, Relation::None, Layout::Pair { first, second, .. }) => first == second || (first, second) == (0, last),
-        (false, Relation::None, Layout::Pair { first, second, .. }) => {
-            if family.page {
-                first == BEFORE_VALUE && second == BEFORE_VALUE
+        ) => {
+            if validate {
+                // With OnValidates of their own after the last control only (1754, 1847 LT NS7).
+                first == last && second == last
             } else {
                 pair_slots(first, second)
             }
         }
+        // The pages of 1923 and 1968 with no property kind (sorted).
+        (
+            true,
+            Relation::None,
+            false,
+            true,
+            Layout::Pair {
+                validate,
+                first,
+                second,
+            },
+        ) => !validate && other_slots(first, second),
+        // With the page's own kind: the table has "Style Text" (1871 LT NA1, 1872 LT NA2, 1923, 1968).
+        (_, Relation::None, true, true, Layout::Single { set, validate, gap }) => {
+            alone_before_value(set, validate, gap)
+        }
+        (
+            false,
+            Relation::None,
+            true,
+            true,
+            Layout::Pair {
+                validate,
+                first,
+                second,
+            },
+        ) => !validate && first == BEFORE_VALUE && second == BEFORE_VALUE,
+        (
+            true,
+            Relation::None,
+            true,
+            true,
+            Layout::Pair {
+                validate,
+                first,
+                second,
+            },
+        ) => !validate && (first == second || (first, second) == (0, last)),
         // The Remark pair beside a TableRelation on the page with its own kind: 1857 right before Value, 1871 LT NB5
         // and LT NB6 before Name, right after Value and after the last control.
         (
             false,
             Relation::Landing | Relation::Later,
+            true,
+            false,
             Layout::Single {
                 set: EditableStyle,
                 validate: false,
                 gap,
             },
-        ) => family.page && [0, BEFORE_VALUE, AFTER_VALUE, last].contains(&gap),
+        ) => [0, BEFORE_VALUE, AFTER_VALUE, last].contains(&gap),
         _ => false,
     }
 }

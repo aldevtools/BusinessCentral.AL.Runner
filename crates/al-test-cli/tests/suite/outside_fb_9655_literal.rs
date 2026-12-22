@@ -319,8 +319,8 @@ fn issue_10348_one_fact_beside_a_pinned_layout_keeps_the_assumption() {
     for n in [0, 1, 2, 3, 5, 6, 7, 8, 9] {
         passes_flagged(&source, &format!("LT NB1 M{n:02} Tests"), 1);
     }
-    for n in 10..17 {
-        passes_flagged(&source, &format!("LT NB1T{n} Tests"), 1);
+    for n in (10..17).chain([18]) {
+        passes_flagged(&source, &format!("LT NB1T{n:02} Tests"), 1);
     }
     for n in 0..6 {
         passes_flagged(&source, &format!("LT NB2 V{n:02} Tests"), 1);

@@ -263,35 +263,8 @@ impl Lowerer<'_> {
             if let Some(before) = props_before {
                 self.page_mods.borrow_mut().before.push((controls.len(), before));
             }
-            // What Page Control Field reports for an expression-valued Visible, Enabled or Editable of the page's own control
-            // that no extension changes (crate::pages::control_expr_text). A plain field or variable is no expression.
-            let mut prop_texts = Vec::new();
-            if raw.owner.is_none() {
-                let changed: Vec<String> = raw
-                    .modifies
-                    .iter()
-                    .flat_map(|(_, m)| m.properties().map(|p| p.name().to_ascii_lowercase()))
-                    .collect();
-                for p in sec.properties() {
-                    let name = p.name().to_ascii_lowercase();
-                    if !["visible", "enabled", "editable"].contains(&name.as_str()) || changed.contains(&name) {
-                        continue;
-                    }
-                    let fields = expr_fields.get_or_init(|| {
-                        table
-                            .map(|t| self.members[t].fields.iter().map(|f| f.name.clone()).collect())
-                            .unwrap_or_default()
-                    });
-                    let globals = expr_globals
-                        .get_or_init(|| obj.var_decls().flat_map(|v| v.names()).map(|n| n.to_string()).collect());
-                    if let Some(text) = obj
-                        .id()
-                        .and_then(|id| crate::pages::control_expr_text(&p.value_text(), id, globals, fields))
-                    {
-                        prop_texts.push((name, text));
-                    }
-                }
-            }
+            // What Page Control Field reports for an expression-valued property of the control (`expr_prop_texts`).
+            let prop_texts = self.expr_prop_texts(raw, obj, table, (&expr_fields, &expr_globals));
             let mut binding = ir::Binding::None;
             let mut var_field = None;
             let mut var_slot = None;
@@ -544,15 +517,17 @@ impl Lowerer<'_> {
             });
         }
         let base = owner_of(None);
-        let own_triggers: Vec<ast::Routine> = match request_section {
-            Some(sec) => sec.triggers().collect(),
+        let triggers = match request_section {
+            Some(sec) => sec
+                .triggers()
+                .filter_map(|t| routine_of(&base, &t).map(|r| (t.name().to_ascii_lowercase(), r)))
+                .collect(),
             None if obj.kind().eq_ignore_ascii_case("report") => Vec::new(),
-            None => obj.triggers().collect(),
+            None => obj
+                .triggers()
+                .filter_map(|t| routine_of(&base, &t).map(|r| (t.name().to_ascii_lowercase(), r)))
+                .collect(),
         };
-        let triggers = own_triggers
-            .iter()
-            .filter_map(|t| routine_of(&base, t).map(|r| (t.name().to_ascii_lowercase(), r)))
-            .collect();
         let mut ext_triggers = Vec::new();
         for &e in &extensions {
             let ow = owner_of(Some(e));
@@ -584,8 +559,49 @@ impl Lowerer<'_> {
             action_areas: layout.action_areas.clone(),
             assumes: ext_assumes.into_inner(),
             big_integer_expressions,
-            system_parts: layout.system_parts.clone(),
+            dropped_parts: layout.dropped_parts,
         }
+    }
+
+    /// What Page Control Field reports for an expression-valued Visible, Enabled or Editable of the page's own control
+    /// `raw` that no extension changes (crate::pages::control_expr_text). A plain field or variable is no expression.
+    /// `expr_fields` and `expr_globals` are the table's field names and the page's global names, made once per page, when
+    /// the first control needs them.
+    fn expr_prop_texts(
+        &self,
+        raw: &crate::pages::RawControl,
+        obj: &ast::Object,
+        table: Option<usize>,
+        (expr_fields, expr_globals): (&std::cell::OnceCell<Vec<String>>, &std::cell::OnceCell<Vec<String>>),
+    ) -> Vec<(String, String)> {
+        let mut prop_texts = Vec::new();
+        if raw.owner.is_none() {
+            let changed: Vec<String> = raw
+                .modifies
+                .iter()
+                .flat_map(|(_, m)| m.properties().map(|p| p.name().to_ascii_lowercase()))
+                .collect();
+            for p in raw.section.properties() {
+                let name = p.name().to_ascii_lowercase();
+                if !["visible", "enabled", "editable"].contains(&name.as_str()) || changed.contains(&name) {
+                    continue;
+                }
+                let fields = expr_fields.get_or_init(|| {
+                    table
+                        .map(|t| self.members[t].fields.iter().map(|f| f.name.clone()).collect())
+                        .unwrap_or_default()
+                });
+                let globals = expr_globals
+                    .get_or_init(|| obj.var_decls().flat_map(|v| v.names()).map(|n| n.to_string()).collect());
+                if let Some(text) = obj
+                    .id()
+                    .and_then(|id| crate::pages::control_expr_text(&p.value_text(), id, globals, fields))
+                {
+                    prop_texts.push((name, text));
+                }
+            }
+        }
+        prop_texts
     }
 
     /// The `RunObject` of action `sec` of page `oi` with its `RunPageLink`, `RunPageView`,

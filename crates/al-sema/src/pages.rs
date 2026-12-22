@@ -934,8 +934,8 @@ pub struct Layout {
     pub action_areas: Vec<al_ir::ActionArea>,
     /// The unprobed assumptions this layout rests on (an extension adding into an implicit category group).
     pub assumes: Vec<al_builtins::assumptions::Assumption>,
-    /// The kinds of the `systempart`s of the page and its extensions, lowercase, in declaration order (`ir::Page`).
-    pub system_parts: Vec<String>,
+    /// The `systempart`, `customaction`, `usercontrol` and `fileuploadaction` the tree holds as anchors and no control.
+    pub dropped_parts: usize,
 }
 
 /// A control in the tree the extensions are merged into.
@@ -1034,8 +1034,6 @@ struct Tree {
     assumes: Vec<al_builtins::assumptions::Assumption>,
     /// The nodes of `separator`s: an anchor of `addafter`/`addbefore` only (`find_anchor`).
     separators: Vec<usize>,
-    /// The kinds of the `systempart`s declared (`Layout::system_parts`).
-    system_parts: Vec<String>,
 }
 
 /// Areas of `layout` a page extension may add to on a Card page that declares none: corpus:"BC Implicit Areas"
@@ -1102,7 +1100,6 @@ fn layout_of(
         implicit_assume,
         assumes: Vec::new(),
         separators: Vec::new(),
-        system_parts: Vec::new(),
     };
     for top in sections {
         let n = top.name().to_ascii_lowercase();
@@ -1194,10 +1191,6 @@ impl Tree {
             // `modify` can name them, and are dropped from the controls the page lowers, so a TestPage
             // reference to one is refused ("control ... is not in the page layout"), never answered.
             "systempart" | "customaction" | "usercontrol" | "fileuploadaction" => {
-                if name == "systempart" {
-                    let kind = s.args().get(1).cloned().unwrap_or_default();
-                    self.system_parts.push(kind.trim().to_ascii_lowercase());
-                }
                 let idx = self.nodes.len();
                 self.nodes.push(Node {
                     name: arg0,
@@ -1680,10 +1673,13 @@ impl Tree {
             areas,
             reasons,
             mut assumes,
-            system_parts,
             ..
         } = self;
         assumes.dedup();
+        let dropped_parts = nodes
+            .iter()
+            .filter(|n| n.anchor_only && n.kind == al_ir::ControlKind::Part)
+            .count();
         let mut slots: Vec<Option<Node>> = nodes.into_iter().map(Some).collect();
         let mut controls = Vec::new();
         fn emit(slots: &mut [Option<Node>], idx: usize, parent: Option<usize>, out: &mut Vec<RawControl>) {
@@ -1736,7 +1732,7 @@ impl Tree {
             action_areas,
             // addlast/addfirst on the implicit group of a legacy promoted category: corpus:"LT PCat Tests".
             assumes,
-            system_parts,
+            dropped_parts,
         }
     }
 }
@@ -2302,11 +2298,6 @@ mod tests {
         assert!(l.reasons.is_empty(), "{:?}", l.reasons);
         // A label is a control (corpus:"Probe Page Label Control"); the others are not.
         assert_eq!(names(&l), ["A", "Hint", "AfterNotes", "Flow"]);
-        // The system parts are kept apart, by kind, for the gates that compare a page with a cell's.
-        assert_eq!(l.system_parts, ["notes", "links"]);
-        let ext =
-            "pageextension 50101 E extends P { layout { addlast(FactBoxes) { systempart(MyNotes; MyNotes) { } } } }";
-        assert_eq!(merged(base, &[ext]).system_parts, ["notes", "links", "mynotes"]);
     }
 
     // al-runner issue 8078: an extension anchored on a separator of the base page (Base Application's "Purchase Return Order"

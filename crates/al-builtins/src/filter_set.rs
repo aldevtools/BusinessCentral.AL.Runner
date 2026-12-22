@@ -17,11 +17,14 @@ use crate::filter::FieldFilter;
 /// A set of this many filters or fewer is scanned, as it always was: the normal record holds none to five.
 const INDEX_FROM: usize = 32;
 
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub struct FilterSet {
     items: Vec<FieldFilter>,
     /// The (field, group) of every item, while no `&mut` access to `items` happened since it was built.
     keys: Option<HashSet<(usize, i32)>>,
+    /// The (field, group) of the filters a writer without a reading cell put there ([`FilterSet::note_unread_writer`]). A
+    /// copy of the set carries it.
+    unread_writer: Vec<(usize, i32)>,
 }
 
 impl FilterSet {
@@ -35,6 +38,7 @@ impl FilterSet {
 
     /// Removes the filters of `field` in `group` and keeps the order of the others: `retain` with that predicate.
     pub fn remove_key(&mut self, field: usize, group: i32) {
+        self.unread_writer.retain(|k| *k != (field, group));
         if self.items.len() > INDEX_FROM {
             let items = &self.items;
             let keys = self
@@ -48,10 +52,46 @@ impl FilterSet {
         SCANS.with(|s| s.set(s.get() + 1));
         self.items.retain(|f| !(f.field == field && f.group == group));
     }
+
+    /// Takes every filter off, and the notes on them.
+    pub fn clear(&mut self) {
+        self.items.clear();
+        self.keys = None;
+        self.unread_writer.clear();
+    }
+
+    /// Notes that a writer whose filters no cell reads back through a TestPage wrote the filters `which` names (al-vm
+    /// `records/filter_writer.rs` says which writers those are). `SetRange` and `SetFilter` of the field end the note
+    /// ([`FilterSet::remove_key`]). Runtime bookkeeping AL cannot see.
+    pub fn note_unread_writer(&mut self, which: impl Fn(&FieldFilter) -> bool) {
+        for f in self.items.iter().filter(|f| which(f)) {
+            if !self.unread_writer.contains(&(f.field, f.group)) {
+                self.unread_writer.push((f.field, f.group));
+            }
+        }
+    }
+
+    /// The (field, group) of the filters under a note.
+    pub fn unread_writers(&self) -> &[(usize, i32)] {
+        &self.unread_writer
+    }
+
+    /// Whether `filter`, one of this set, is under a note of [`FilterSet::note_unread_writer`].
+    pub fn has_unread_writer(&self, filter: &FieldFilter) -> bool {
+        self.unread_writer.contains(&(filter.field, filter.group))
+    }
 }
 
 #[cfg(test)]
 thread_local!(static SCANS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) });
+
+/// The filters alone: the index and the notes are no state AL can see, and callers compare this text (al-vm
+/// `temp_rec_position`, `UnlinkedPass`, the login's compared state).
+impl std::fmt::Debug for FilterSet {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.items.fmt(f)
+    }
+}
 
 impl Clone for FilterSet {
     /// The copy has no index: it is built when the copy needs it.
@@ -59,13 +99,18 @@ impl Clone for FilterSet {
         FilterSet {
             items: self.items.clone(),
             keys: None,
+            unread_writer: self.unread_writer.clone(),
         }
     }
 }
 
 impl From<Vec<FieldFilter>> for FilterSet {
     fn from(items: Vec<FieldFilter>) -> FilterSet {
-        FilterSet { items, keys: None }
+        FilterSet {
+            items,
+            keys: None,
+            unread_writer: Vec::new(),
+        }
     }
 }
 
@@ -165,5 +210,30 @@ mod tests {
         assert_eq!(set.len(), 98);
         set.remove_key(0, 0);
         assert_eq!(set.len(), 98);
+    }
+
+    /// The note names one (field, group), goes along with a copy, and ends when SetRange or SetFilter replaces the filter, or
+    /// when every filter goes.
+    #[test]
+    fn an_unread_writer_is_noted_until_the_filter_is_replaced() {
+        let mut set = FilterSet::default();
+        set.push(filter(1, 0));
+        set.push(filter(1, 2));
+        set.note_unread_writer(|f| f.group == 0);
+        let mut copy = set.clone();
+        assert!(copy.has_unread_writer(&filter(1, 0)) && !copy.has_unread_writer(&filter(1, 2)));
+        let mut plain = set.clone();
+        plain.unread_writer.clear();
+        assert_eq!(
+            format!("{set:?}"),
+            format!("{plain:?}"),
+            "the note is no part of the text"
+        );
+        copy.remove_key(1, 0);
+        copy.push(filter(1, 0));
+        assert!(!copy.has_unread_writer(&filter(1, 0)));
+        set.clear();
+        set.push(filter(1, 0));
+        assert!(!set.has_unread_writer(&filter(1, 0)));
     }
 }
