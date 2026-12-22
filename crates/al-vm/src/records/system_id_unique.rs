@@ -43,7 +43,7 @@ impl Session {
             key_first.is_empty(),
             t.fields.iter().position(|f| f.id == 2_000_000_005),
         ) {
-            let pk = Self::sql_key(rec, t, &rec.borrow().fields);
+            let pk = self.sql_key(rec, t, &rec.borrow().fields);
             let cx = self.cx_for(rec, t)?;
             let at_key = (self.store_for(rec)?.get(&cx, t, &pk)).map_err(|e| Signal::unsupported(format!("{e}")))?;
             if at_key.is_some_and(|row| matches!(row[v], Value::BigInteger(now) if key_first.contains(&now))) {
