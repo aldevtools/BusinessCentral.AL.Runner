@@ -256,6 +256,8 @@ pub(crate) struct Stretch {
     beyond: Beyond,
     other: Option<NotKept>,
     wrote: bool,
+    /// It runs under TransactionModel::AutoRollback ([`Log::begins_auto_rollback`]).
+    auto_rollback: bool,
 }
 
 impl Stretch {
@@ -275,6 +277,9 @@ impl Stretch {
     /// Every commit that is no statement is then the end of a guarded run or of a report: the steps that commit otherwise are
     /// noted ([`Log::other_step`]). `Err`: the first shape that is none of these.
     fn only_draws_and_rows(&self) -> Result<(), NotKept> {
+        if self.auto_rollback && !self.idle() {
+            return Err(NotKept::TransactionModel);
+        }
         if let Some(why) = &self.other {
             return Err(why.clone());
         }
@@ -285,6 +290,16 @@ impl Stretch {
             Some((kind, method)) => Err(NotKept::Change(kind, method)),
             None => Ok(()),
         }
+    }
+
+    /// It did nothing the log sees: no call on a sequence or an isolated storage key, no row in the database (temporary records do
+    /// not count), no commit and no step.
+    fn idle(&self) -> bool {
+        self.calls.is_empty()
+            && self.all_commits == 0
+            && self.beyond == Beyond::Nothing
+            && self.other.is_none()
+            && !self.wrote
     }
 
     /// It only read: no number sequence, no row, no isolated storage key changed, no commit and no step of [`Beyond`] (no cell
@@ -497,6 +512,12 @@ impl Log {
         self.changes_before = changes;
     }
 
+    /// The test that begins runs under TransactionModel::AutoRollback. The cells have one before the draws that is [`Stretch::idle`]
+    /// (corpus PR 2437, "LT SQSF E1 F" and "E2 C"), none that does more and none between the draws and a read.
+    pub(crate) fn begins_auto_rollback(&mut self) {
+        self.test.auto_rollback = true;
+    }
+
     /// The running test ended its work with the database's change counter at `changes`: every write raises it, and no rollback
     /// takes it back.
     pub(crate) fn note_rows(&mut self, changes: u64) {
@@ -520,7 +541,7 @@ impl Log {
     /// nothing and then failed ends nothing (corpus PR 2379, "LT SQBS M1 C", "M1 F" and "M4 F"), but the draws of a later test
     /// are not served beside it ([`Log::other_before`]). No cell fails without such a read, or after a row. A report
     /// run is the other way round: the cells have it before the draws (corpus PR 2437, "LT SQBR H1 C" and "H2 F") and none
-    /// between them and a read.
+    /// between them and a read. So is an idle test under AutoRollback ([`Log::begins_auto_rollback`]).
     pub(crate) fn note_ended(&mut self, test: Option<Stretch>, end: Option<TestEnd>) -> Option<NotKept> {
         let why = match (end, &test) {
             // No probe ran this runner (al-testrun passes no end): nothing failed, the runner is the reason.
@@ -534,7 +555,12 @@ impl Log {
         }
         let read_only = |t: &Stretch| t.only_read() && self.kept_values.keys().all(|key| t.read_current(key));
         let read_and_failed = end == Some(TestEnd::FailedTrusted) && test.as_ref().is_some_and(read_only);
-        let ran_report = test.as_ref().is_some_and(|t| t.beyond == Beyond::Report);
+        // What the cells have before the draws only.
+        let before_only = test.as_ref().and_then(|t| match t {
+            t if t.beyond == Beyond::Report => Some(NotKept::Report),
+            t if t.auto_rollback => Some(NotKept::TransactionModel),
+            _ => None,
+        });
         self.beyond_before = self
             .beyond_before
             .max(test.as_ref().map_or(Beyond::Nothing, |t| t.beyond));
@@ -542,8 +568,7 @@ impl Log {
             self.first = test;
         }
         self.tests_ended += 1;
-        why.or(ran_report.then_some(NotKept::Report))
-            .filter(|_| !read_and_failed)
+        why.or(before_only).filter(|_| !read_and_failed)
     }
 
     /// The first test that ended and did something else than draw, read, write rows and Commit(), or did not pass.
@@ -1600,6 +1625,33 @@ mod tests {
             log.begin_tests();
             log.report_begins(not_measured);
             assert!(log.end_test().only_draws_and_rows().is_err());
+        }
+    }
+
+    /// E1 and E2 of corpus PR 2437, and what no cell has beside them.
+    #[test]
+    fn an_idle_auto_rollback_test_ends_draws_but_serves_the_next_ones() {
+        let ended = |body: &dyn Fn(&mut Log)| {
+            let mut log = Log::default();
+            log.begin_tests();
+            log.begins_test(5);
+            log.begins_auto_rollback();
+            log.note_rows(5);
+            body(&mut log);
+            let test = log.end_test();
+            let ends = log.note_ended(Some(test), Some(TestEnd::Passed));
+            (log.other_before().is_none(), ends)
+        };
+        assert_eq!(ended(&|_| {}), (true, Some(NotKept::TransactionModel)));
+        for body in [
+            &(|log: &mut Log| log.note_rows(6)) as &dyn Fn(&mut Log),
+            &|log| log.call(Kind::Sequence, "Current", key("c")),
+            &|log| log.call(Kind::Storage, "Get", key("c")),
+            &|log| log.commit(Committed::Run),
+            &|log| log.went_beyond(Beyond::TrappedError),
+            &|log| log.other_step(NotKept::PageOperation),
+        ] {
+            assert_eq!(ended(body), (false, Some(NotKept::TransactionModel)));
         }
     }
 

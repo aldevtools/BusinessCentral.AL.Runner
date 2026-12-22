@@ -188,21 +188,19 @@ impl Session {
         self.unmeasured.runner_log = on.then(runner_rollback::Log::storage_only);
     }
 
-    /// A test method begins under the TransactionModel `model`. A model other than AutoCommit is a step no cell of corpus PRs
-    /// 2260 and 2286 has, whether or not the test draws or calls IsolatedStorage: it is noted here, at the test's entry
-    /// (pull request 10827, review round 2), so a test before the drawing one that only writes rows under AutoRollback is
-    /// no test that "did nothing else" (`runner_rollback::Log::other_step`).
+    /// A test method begins under the TransactionModel `model`. It is noted here, at the test's entry (pull request 10827, review
+    /// round 2): None is a step no cell has, and of AutoRollback the cells have only a test that does nothing the log sees
+    /// (`runner_rollback::Log::begins_auto_rollback`).
     pub fn begin_test_model(&mut self, model: crate::transactions::TxModel) {
         self.tx_model = model;
         let changes = self.store.change_counter();
         if let Some(log) = &mut self.unmeasured.runner_log {
             log.begins_test(changes);
-        }
-        if let (Some(log), false) = (
-            &mut self.unmeasured.runner_log,
-            model == crate::transactions::TxModel::AutoCommit,
-        ) {
-            log.other_step(NotKept::TransactionModel);
+            match model {
+                crate::transactions::TxModel::AutoCommit => {}
+                crate::transactions::TxModel::AutoRollback => log.begins_auto_rollback(),
+                crate::transactions::TxModel::None => log.other_step(NotKept::TransactionModel),
+            }
         }
     }
 

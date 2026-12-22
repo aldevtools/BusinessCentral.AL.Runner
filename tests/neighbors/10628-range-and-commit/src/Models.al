@@ -1,7 +1,8 @@
 // The TransactionModel of the test before the drawing one (pull request 10827, review round 2): an empty test and one that writes
 // a row (and makes no NumberSequence call), each under AutoCommit and AutoRollback, and an empty test under None. The drawing test and its readers are the same in
 // each. The cells of corpus PRs 2260 and 2286 have tests before under AutoCommit only (Q5 to Q7, Z7, H5): Before Empty and Before
-// Row are served, the other three keep main's refusal.
+// Row are served. Before Empty Rollback is served too, where main refuses it (corpus PR 2437, "LT SQSF E1 F"); the other two keep main's
+// refusal.
 
 codeunit 55784 "RC Before Empty C"
 {
