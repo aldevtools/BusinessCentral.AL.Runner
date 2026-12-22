@@ -166,12 +166,15 @@ impl fmt::Display for BcVersion {
 }
 
 impl Runtime {
-    /// The runtime that ships with a BC major (BC 27 is 16.0).
+    /// The runtime that ships with a BC major: BC 27 is 16.0, and from BC 30 on the runtime has the major's own number
+    /// (compiler 30.0.47 takes `"runtime": "30.0"` and rejects 19.0 and 18.1 with AL1043).
     pub fn for_bc(major: u16) -> Runtime {
-        Runtime {
-            major: major.saturating_sub(RUNTIME_OFFSET),
-            minor: 0,
-        }
+        let major = if major >= FIRST_ALIGNED_MAJOR {
+            major
+        } else {
+            major.saturating_sub(RUNTIME_OFFSET)
+        };
+        Runtime { major, minor: 0 }
     }
 
     /// The newest runtime the real service tier of a BC major publishes. It is higher than `for_bc`
@@ -330,6 +333,13 @@ mod tests {
         assert_eq!(Runtime::for_bc(28), Runtime { major: 17, minor: 0 });
         assert_eq!(Runtime::for_bc(29), Runtime { major: 18, minor: 0 });
         assert_eq!(Runtime::floor(), Runtime::for_bc(27));
+    }
+
+    #[test]
+    fn runtime_is_the_bc_major_from_30_on() {
+        assert_eq!(Runtime::for_bc(30), Runtime { major: 30, minor: 0 });
+        assert_eq!(Runtime::max_for_bc(30), Runtime { major: 30, minor: 0 });
+        assert_eq!(Runtime::for_bc(31), Runtime { major: 31, minor: 0 });
     }
 
     #[test]

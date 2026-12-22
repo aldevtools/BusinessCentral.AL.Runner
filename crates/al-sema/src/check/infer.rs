@@ -1684,7 +1684,12 @@ impl<'a> Checker<'a> {
                         arg_tys.push(t);
                         continue;
                     }
-                    let field_pos = cands.iter().any(|c| c.is_field_pos(i));
+                    // An overload that cannot take this many arguments names no field here: the third argument of
+                    // `ModifyAll(F, V, RunTrigger)` is a field only in the two-pair form.
+                    let any_fits = cands.iter().any(|c| c.takes(args.len()));
+                    let field_pos = cands
+                        .iter()
+                        .any(|c| (!any_fits || c.takes(args.len())) && c.is_field_pos(i));
                     // `Page.FindFirstField(Code, 'x')`: a bare name in a field position of a test page
                     // method is a control of that page (corpus
                     // corpus:"Test Page Platform Src Tests"/PositionsOnTheNamedRow).
@@ -1742,7 +1747,7 @@ impl<'a> Checker<'a> {
                         // `Rec.SetRange(F, ...)`, `Rec.TestField(F, ...)` and the other record methods that name a
                         // field names one the table lacks: a stub field site, as `Rec.F` is. Its type comes from the
                         // value arguments (`tdd_settle_field_args`).
-                        if super::tdd::field_arg_method(&member_name(callee), i)
+                        if super::tdd::field_arg_method(&member_name(callee), i, args.len())
                             && self.tdd_field_arg(sc, a, &kids[0], receiver.as_ref())
                         {
                             arg_tys.push(Ty::Unknown);

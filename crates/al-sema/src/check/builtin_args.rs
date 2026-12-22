@@ -10,6 +10,8 @@
 //! - `XmlDocument.ReadFrom` with an OutStream as its first argument: AL0133 (must-not-compile
 //!   3878-xmldocument-readfrom-outstream.al:1): two arguments, a local OutStream and a local XmlDocument,
 //!   the result assigned. The forms with XmlReadOptions and other argument types compile as before.
+//! - `Record.ModifyAll` with 2 to 5 pairs (runtime 30.0): AL0937 for a field named twice and AL0166 for a variable or a
+//!   literal where a field is named (compiler 30.0.47, the assumption `modifyall-several-pairs`).
 use super::fold_overflow::literal_text;
 use super::*;
 
@@ -39,8 +41,39 @@ impl Checker<'_> {
                     self.al_xml_read_from_outstream(sc, node, &nodes, args)
                 }
             }
+            // `#1` is the one-pair form.
+            "Record.ModifyAll#2" | "Record.ModifyAll#3" | "Record.ModifyAll#4" | "Record.ModifyAll#5" => {
+                if let Some(nodes) = arg_nodes() {
+                    self.al_modify_all_pairs(sc, &nodes)
+                }
+            }
             _ => {}
         }
+    }
+
+    /// The field positions of a `ModifyAll` with several pairs: each names a field, and no field twice.
+    fn al_modify_all_pairs(&mut self, sc: &Scope, nodes: &[SyntaxNode]) {
+        let mut seen: Vec<(usize, u32)> = Vec::new();
+        for i in (0..nodes.len() - 1).step_by(2) {
+            let node = &nodes[i];
+            match self.res_at(sc, node) {
+                Some(&Res::Field { table, id }) if seen.contains(&(table, id)) => {
+                    let field = self.members[table].fields.iter().find(|f| f.id == id);
+                    let name = field.map(|f| f.name.clone()).unwrap_or_default();
+                    let text = format!("The field '{name}' cannot be specified more than once in a Record.ModifyAll call.");
+                    self.diag(sc, node, "AL0937", text);
+                }
+                Some(&Res::Field { table, id }) => seen.push((table, id)),
+                Some(Res::Local(_) | Res::Global(_)) => self.diag_not_a_member(sc, node, i),
+                _ if node.kind() == SyntaxKind::Literal => self.diag_not_a_member(sc, node, i),
+                _ => {}
+            }
+        }
+    }
+
+    fn diag_not_a_member(&mut self, sc: &Scope, node: &SyntaxNode, i: usize) {
+        let text = format!("Argument {}: must be a member (field, property, or variable), not an expression or constant.", i + 1);
+        self.diag(sc, node, "AL0166", text);
     }
 
     /// AL0130 for the argument of `Clear` in the shapes 2628, 2640 and 2718 pin.
