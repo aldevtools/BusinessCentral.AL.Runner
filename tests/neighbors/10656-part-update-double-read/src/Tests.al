@@ -1,158 +1,350 @@
-// Tests of the neighbor app of al-runner issue 10668 (open item 2, from 10656) whose opens keep main's path: the first open of a
-// cell's host in the session, OpenEdit, and hosts whose code differs from the cells'. Each test opens a host of Objects.al and
-// checks the log of its open against main's answer (`NB10656 Check`). The tests whose open runs through the second read are in
-// ServedTests.al, and the keep-main tests that vary one fact of a measured open in KeepTests.al, one per page and codeunit.
-codeunit 70660 "NB10656 Tests"
+// Neighbor shapes of al-runner PR 10673 (issue 10668): a part's second read and a Card's call-source field at the host's row
+// read, served by state (pages/part_find_again_at_open.rs), over pages that are no probe's. A test that serves expects the
+// second read; a test of a state no cell measures expects main's one read. Each test opens its page itself before the open
+// it checks, since only an open of a page the session opened before is served.
+codeunit 70663 "PF Tests"
 {
     Subtype = Test;
     TestPermissions = Disabled;
 
     var
-        Log: Codeunit "NB10656 Log";
-        LogWide: Codeunit "NB10656 Log Wide";
-        Mode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared;
+        Log: Codeunit "PF Log";
 
-    local procedure Initialize(NewMode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared)
+    local procedure Seed(Mode: Integer)
+    var
+        H: Record "PF Stored Host";
+        L: Record "PF Part Row";
     begin
+        H.DeleteAll();
+        L.DeleteAll();
+        H.Init(); H.Code := 'H1'; H.Title := 'One'; H.Note := 'N1'; H.Insert();
+        Log.SetMode(Mode);
         Log.Clear();
-        Log.SetMode(NewMode);
     end;
 
     local procedure Check(Have: Text; Want: Text)
-    var
-        Checker: Codeunit "NB10656 Check";
     begin
-        Checker.Open(Have, Want);
+        if Have <> Want then
+            Error('have %1, want %2', Have, Want);
     end;
 
-    // The page's first open in the session (no cell observes one): main's one read.
     [Test]
-    procedure Update_FirstOpen_ReadsOnce()
+    procedure StoredCard_FactBox_FiveRows_ReadsTwice()
     var
-        H: TestPage "NB10656 Host Update";
+        C: TestPage "PF Card Stored";
     begin
-        Initialize(Mode::FirstRow);
-        H.OpenView();
-        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
-        H.Close();
-    end;
-
-    // The field host's first open in the session: main's, the field does not run at the open.
-    [Test]
-    procedure Field_FirstOpen_ReadsOnce()
-    var
-        H: TestPage "NB10656 Host Field";
-    begin
-        Initialize(Mode::FirstRow);
-        H.OpenView();
-        Check(Log.Dump(), 'F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
-        H.Close();
-    end;
-
-    // Two host rows: main's one read.
-    [Test]
-    procedure Update_TwoHostRows_ReadsOnce()
-    var
-        H: TestPage "NB10656 Host Two Rows";
-    begin
-        Initialize(Mode::FirstRow);
-        H.OpenView();
-        H.Close();
+        Seed(0);
+        C.OpenView();
+        C.Close();
         Log.Clear();
-        H.OpenView();
-        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
-        H.Close();
+        C.OpenView();
+        Check(Log.Dump(), 'U;F:=><=Yes;R:10;N:1=1;R:20;N:1=1;R:30;N:1=1;R:40;N:1=1;R:50;N:1=0;R:10;N:-1=0;F:=>=Yes;R:10;N:1=1;R:20;N:1=1;R:30;N:1=1;R:40;N:1=1;R:50;N:1=0;R:10;N:-1=0;');
     end;
 
-    // The host also declares OnAfterGetCurrRecord: main's one read.
     [Test]
-    procedure Update_HostCurrRecord_ReadsOnce()
+    procedure FieldAsks_ReadsTwice()
     var
-        H: TestPage "NB10656 Host Curr";
+        C: TestPage "PF Card Field";
     begin
-        Initialize(Mode::FirstRow);
-        H.OpenView();
-        H.Close();
+        Seed(0);
+        C.OpenView();
+        C.Close();
         Log.Clear();
-        H.OpenView();
-        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
-        H.Close();
+        C.OpenView();
+        Check(Log.Dump(), 'U;F:=><=Yes;R:10;N:1=1;R:20;N:1=1;R:30;N:1=1;R:40;N:1=1;R:50;N:1=0;R:10;N:-1=0;F:=>=Yes;R:10;N:1=1;R:20;N:1=1;R:30;N:1=1;R:40;N:1=1;R:50;N:1=0;R:10;N:-1=0;');
     end;
 
-    // The part's procedure asks CurrPage.Update(true): main's one read.
+    [Test]
+    procedure LinkedPart_ReadsOnce()
+    var
+        C: TestPage "PF Card Linked";
+    begin
+        Seed(0);
+        C.OpenView();
+        C.Close();
+        Log.Clear();
+        C.OpenView();
+        Check(Log.Dump(), 'LU;LF:=><=No;');
+    end;
+
+    [Test]
+    procedure ListHost_ReadsOnce()
+    var
+        C: TestPage "PF List Host";
+    begin
+        Seed(0);
+        C.OpenView();
+        C.Close();
+        Log.Clear();
+        C.OpenView();
+        Check(Log.Dump(), 'U;F:=><=Yes;R:10;N:1=1;R:20;N:1=1;R:30;N:1=1;R:40;N:1=1;R:50;N:1=0;R:10;N:-1=0;');
+    end;
+
+    [Test]
+    procedure TwoAsks_ReadsOnce()
+    var
+        C: TestPage "PF Card Two Asks";
+    begin
+        Seed(0);
+        C.OpenView();
+        C.Close();
+        Log.Clear();
+        C.OpenView();
+        Check(Log.Dump(), 'U1;U2;F:=><=Yes;R:10;N:1=1;R:20;N:1=1;R:30;N:1=1;R:40;N:1=1;R:50;N:1=0;R:10;N:-1=0;');
+    end;
+
     [Test]
     procedure UpdateTrue_ReadsOnce()
     var
-        H: TestPage "NB10656 Host Save";
+        C: TestPage "PF Card Save Ask";
     begin
-        Initialize(Mode::FirstRow);
-        H.OpenView();
-        H.Close();
+        Seed(0);
+        C.OpenView();
+        C.Close();
         Log.Clear();
-        H.OpenView();
-        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
-        H.Close();
+        C.OpenView();
+        Check(Log.Dump(), 'US;F:=><=Yes;R:10;N:1=1;R:20;N:1=1;R:30;N:1=1;R:40;N:1=1;R:50;N:1=0;R:10;N:-1=0;');
     end;
 
-    // The field host with two rows: main's, the field does not run at the open.
     [Test]
-    procedure Field_TwoHostRows_ReadsOnce()
+    procedure PartRecNotOnFirstRow_ReadsOnce()
     var
-        H: TestPage "NB10656 Host Field Two Rows";
+        C: TestPage "PF Card Stored";
     begin
-        Initialize(Mode::FirstRow);
-        H.OpenView();
-        H.Close();
+        Seed(1);
+        C.OpenView();
+        C.Close();
         Log.Clear();
-        H.OpenView();
-        Check(Log.Dump(), 'F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
-        H.Close();
+        C.OpenView();
+        Check(Log.Dump(), 'U;F:=><=Yes;R:20;N:1=1;');
     end;
 
-    // The cells' shape, but the log codeunit declares `Entries: Text[1000]`: the gate pins the log whole, so main's one read.
     [Test]
-    procedure Update_LogDeclaredOtherwise_ReadsOnce()
+    procedure EmptyPart_ReadsOnce()
     var
-        H: TestPage "NB10656 Host Wide";
+        C: TestPage "PF Card Stored";
     begin
-        LogWide.Clear();
-        LogWide.SetMode(Mode::FirstRow);
-        H.OpenView();
-        H.Close();
-        LogWide.Clear();
-        H.OpenView();
-        Check(LogWide.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
-        H.Close();
+        Seed(2);
+        C.OpenView();
+        C.Close();
+        Log.Clear();
+        C.OpenView();
+        Check(Log.Dump(), 'U;F:=><=No;');
     end;
 
-    // OpenEdit both times, after the measured open of Update_FirstOpen_ReadsOnce: main's one read. Last on its page: every
-    // later open of it in the codeunit keeps main's path.
     [Test]
-    procedure Update_OpenEdit_Reopen_ReadsOnce()
+    procedure FirstOpenInSession_ReadsOnce()
     var
-        H: TestPage "NB10656 Host Update";
+        C: TestPage "PF Card Cold";
     begin
-        Initialize(Mode::FirstRow);
-        H.OpenEdit();
-        H.Close();
-        Log.Clear();
-        H.OpenEdit();
-        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
-        H.Close();
+        Seed(0);
+        C.OpenView();
+        Check(Log.Dump(), 'U;F:=><=Yes;R:10;N:1=1;R:20;N:1=1;R:30;N:1=1;R:40;N:1=1;R:50;N:1=0;R:10;N:-1=0;');
     end;
 
-    // The field host with OpenEdit both times: main's, the field does not run at the open. Last on its page.
     [Test]
-    procedure Field_OpenEdit_Reopen_ReadsOnce()
+    procedure OpenEdit_Reopen_ReadsOnce()
     var
-        H: TestPage "NB10656 Host Field";
+        C: TestPage "PF Card Stored";
     begin
-        Initialize(Mode::FirstRow);
-        H.OpenEdit();
-        H.Close();
+        Seed(0);
+        C.OpenView();
+        C.Close();
         Log.Clear();
-        H.OpenEdit();
-        Check(Log.Dump(), 'F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
-        H.Close();
+        C.OpenEdit();
+        Check(Log.Dump(), 'U;F:=><=Yes;R:10;N:1=1;R:20;N:1=1;R:30;N:1=1;R:40;N:1=1;R:50;N:1=0;R:10;N:-1=0;');
+    end;
+
+    // The field's source ran at the open: a later read runs nothing.
+    [Test]
+    procedure Field_Read()
+    var
+        C: TestPage "PF Card Field";
+        H: Record "PF Stored Host";
+    begin
+        Seed(0);
+        C.OpenView();
+        C.Close();
+        C.OpenView();
+        Log.Clear();
+        Check(C.CalcVal.Value(), 'V:H1');
+        Check(Log.Dump(), '');
+    end;
+
+    // The field's source ran at the open: a later read runs nothing.
+    [Test]
+    procedure Field_ReadAfterPartNext()
+    var
+        C: TestPage "PF Card Field";
+        H: Record "PF Stored Host";
+    begin
+        Seed(0);
+        C.OpenView();
+        C.Close();
+        C.OpenView();
+        C.Lines.Next();
+        Log.Clear();
+        Check(C.CalcVal.Value(), 'V:H1');
+        Check(Log.Dump(), '');
+    end;
+
+    // The field's source ran at the open: a later read runs nothing.
+    [Test]
+    procedure Field_ReadAfterPartFilter()
+    var
+        C: TestPage "PF Card Field";
+        H: Record "PF Stored Host";
+    begin
+        Seed(0);
+        C.OpenView();
+        C.Close();
+        C.OpenView();
+        C.Lines.Filter.SetFilter("Line No.", '20');
+        Log.Clear();
+        Check(C.CalcVal.Value(), 'V:H1');
+        Check(Log.Dump(), '');
+    end;
+
+    // The field's source ran at the open: a later read runs nothing.
+    [Test]
+    procedure Field_ReadAfterTestInsert()
+    var
+        C: TestPage "PF Card Field";
+        H: Record "PF Stored Host";
+    begin
+        Seed(0);
+        C.OpenView();
+        C.Close();
+        C.OpenView();
+        H.Init(); H.Code := 'H2'; H.Insert();
+        Log.Clear();
+        Check(C.CalcVal.Value(), 'V:H1');
+        Check(Log.Dump(), '');
+    end;
+
+    // The field's source ran at the open: a later read runs nothing.
+    [Test]
+    procedure Field_ReadAfterTestModify()
+    var
+        C: TestPage "PF Card Field";
+        H: Record "PF Stored Host";
+    begin
+        Seed(0);
+        C.OpenView();
+        C.Close();
+        C.OpenView();
+        H.Get('H1'); H.Note := 'x'; H.Modify();
+        Log.Clear();
+        Check(C.CalcVal.Value(), 'V:H1');
+        Check(Log.Dump(), '');
+    end;
+
+    // The field's source ran at the open: a later read runs nothing.
+    [Test]
+    procedure Field_ReadAfterTestModifyAll()
+    var
+        C: TestPage "PF Card Field";
+        H: Record "PF Stored Host";
+    begin
+        Seed(0);
+        C.OpenView();
+        C.Close();
+        C.OpenView();
+        H.ModifyAll(Note, 'x');
+        Log.Clear();
+        Check(C.CalcVal.Value(), 'V:H1');
+        Check(Log.Dump(), '');
+    end;
+
+    // The field's source ran at the open: a later read runs nothing.
+    [Test]
+    procedure Field_ReadAfterTestDelete()
+    var
+        C: TestPage "PF Card Field";
+        H: Record "PF Stored Host";
+    begin
+        Seed(0);
+        C.OpenView();
+        C.Close();
+        C.OpenView();
+        H.Init(); H.Code := 'H2'; H.Insert();
+        H.Get('H2'); H.Delete();
+        Log.Clear();
+        Check(C.CalcVal.Value(), 'V:H1');
+        Check(Log.Dump(), '');
+    end;
+
+    // The field's source ran at the open: a later read runs nothing.
+    [Test]
+    procedure Field_ReadAfterTestDeleteAll()
+    var
+        C: TestPage "PF Card Field";
+        H: Record "PF Stored Host";
+    begin
+        Seed(0);
+        C.OpenView();
+        C.Close();
+        C.OpenView();
+        H.Init(); H.Code := 'H2'; H.Insert();
+        H.SetRange(Code, 'H2'); H.DeleteAll();
+        Log.Clear();
+        Check(C.CalcVal.Value(), 'V:H1');
+        Check(Log.Dump(), '');
+    end;
+
+    // A content field with a Visible property is computed when read, as before.
+    [Test]
+    procedure FieldWithVisible_ComputedAtRead()
+    var
+        C: TestPage "PF Card Field";
+    begin
+        Seed(0);
+        C.OpenView();
+        C.Close();
+        C.OpenView();
+        Log.Clear();
+        Check(C.VisVal.Value(), 'VIS');
+        Check(Log.Dump(), 'VisCalc;');
+    end;
+
+    [Test]
+    procedure Field_ReadAfterHostNext_Refused()
+    var
+        C: TestPage "PF Card Field";
+        H: Record "PF Stored Host";
+    begin
+        Seed(0);
+        H.Init(); H.Code := 'H2'; H.Insert();
+        C.OpenView();
+        C.Close();
+        C.OpenView();
+        C.Next();
+        Check(C.CalcVal.Value(), 'V:H1');
+    end;
+
+    [Test]
+    procedure Field_ReadAfterEditAction_Refused()
+    var
+        C: TestPage "PF Card Field";
+    begin
+        Seed(0);
+        C.OpenView();
+        C.Close();
+        C.OpenView();
+        C.Edit().Invoke();
+        Check(C.CalcVal.Value(), 'V:H1');
+    end;
+
+    [Test]
+    procedure Field_ReadAfterHostSetValue_Refused()
+    var
+        C: TestPage "PF Card Field";
+    begin
+        Seed(0);
+        C.OpenView();
+        C.Close();
+        C.OpenView();
+        C.Title.SetValue('Changed');
+        Check(C.CalcVal.Value(), 'V:H1');
     end;
 }
