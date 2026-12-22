@@ -67,4 +67,5 @@ codeunit 51250 "BVM Company Tests"
         Observer.Expect('var caller', 'temp=No co=other loaded=YesYes iso=Default row=5/SUB/Open/0 g0={Name: AWAY*, Status: Open} grp=0 key=Id asc=Yes view=VERSION(1) SORTING(Id) WHERE(Name=FILTER(AWAY*),Status=FILTER(Open)) n=2 mark=Yes mo=No marked=1 total=0');
         Observer.Verify();
     end;
+
 }

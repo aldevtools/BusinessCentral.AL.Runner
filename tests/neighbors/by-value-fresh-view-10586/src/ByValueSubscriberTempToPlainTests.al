@@ -74,6 +74,28 @@ codeunit 51252 "BVM Temp To Plain Tests"
     end;
 
     [Test]
+    procedure C13_TempToPlainParameter_Var()
+    var
+        Row: Record "BVM Row";
+        Observer: Codeunit "Probe Observer";
+        TempRow: Record "BVM Row" temporary;
+    begin
+        Seed();
+        FillTemp(TempRow);
+        Standard(TempRow);
+        Pub.RaiseBase(TempRow, true);
+        Observer.Observe('sub', Log.Take('sub'));
+        Observer.Observe('reads', Log.Take('reads'));
+        Observer.Observe('caller', D.State(TempRow));
+        Observer.Observe('caller rows', D.Rows(TempRow));
+        Observer.Expect('sub', 'temp=Yes co=session loaded=YesYes iso=Default row=3/A-NAME/Open/10 g0={Status: Open} grp=0 key=Name asc=Yes view=VERSION(1) SORTING(Name) WHERE(Status=FILTER(Open)) n=2 mark=Yes mo=No marked=1 total=0');
+        Observer.Expect('reads', 'next=1:1 find=Yes:1 first=Yes:3 get3=Yes total=0 loaded=Yes calc=12 copied={Status: Open}');
+        Observer.Expect('caller', 'temp=Yes co=session loaded=YesYes iso=Default row=3/SUB/Open/10 g0={Status: Open} grp=0 key=Name asc=Yes view=VERSION(1) SORTING(Name) WHERE(Status=FILTER(Open)) n=2 mark=Yes mo=No marked=1 total=12');
+        Observer.Expect('caller rows', '1/C-NAME/30 2/B-NAME/20 3/A-NAME/10 4/D-NAME/40 ');
+        Observer.Verify();
+    end;
+
+    [Test]
     procedure C13_TempToPlainParameter_ByValue()
     var
         Row: Record "BVM Row";
@@ -95,25 +117,4 @@ codeunit 51252 "BVM Temp To Plain Tests"
         Observer.Verify();
     end;
 
-    [Test]
-    procedure C13_TempToPlainParameter_Var()
-    var
-        Row: Record "BVM Row";
-        Observer: Codeunit "Probe Observer";
-        TempRow: Record "BVM Row" temporary;
-    begin
-        Seed();
-        FillTemp(TempRow);
-        Standard(TempRow);
-        Pub.RaiseBase(TempRow, true);
-        Observer.Observe('sub', Log.Take('sub'));
-        Observer.Observe('reads', Log.Take('reads'));
-        Observer.Observe('caller', D.State(TempRow));
-        Observer.Observe('caller rows', D.Rows(TempRow));
-        Observer.Expect('sub', 'temp=Yes co=session loaded=YesYes iso=Default row=3/A-NAME/Open/10 g0={Status: Open} grp=0 key=Name asc=Yes view=VERSION(1) SORTING(Name) WHERE(Status=FILTER(Open)) n=2 mark=Yes mo=No marked=1 total=0');
-        Observer.Expect('reads', 'next=1:1 find=Yes:1 first=Yes:3 get3=Yes total=0 loaded=Yes calc=12 copied={Status: Open}');
-        Observer.Expect('caller', 'temp=Yes co=session loaded=YesYes iso=Default row=3/SUB/Open/10 g0={Status: Open} grp=0 key=Name asc=Yes view=VERSION(1) SORTING(Name) WHERE(Status=FILTER(Open)) n=2 mark=Yes mo=No marked=1 total=12');
-        Observer.Expect('caller rows', '1/C-NAME/30 2/B-NAME/20 3/A-NAME/10 4/D-NAME/40 ');
-        Observer.Verify();
-    end;
 }

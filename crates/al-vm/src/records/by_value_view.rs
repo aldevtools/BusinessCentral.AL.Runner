@@ -500,7 +500,8 @@ fn subscriber_view(s: &RecordState, c: &mut RecordState, arg: EventArg, pinned: 
     if !c.unpinned_buffer.is_none_or(view_mark) {
         return;
     }
-    let changed = !holds_fresh_view(s);
+    // A mark taken off the copy is a change too: main refused the reads it now answers.
+    let changed = !holds_fresh_view(s) || s.unpinned_buffer.is_some();
     let session_filters: Vec<_> = s.filters.iter().filter(|f| f.group == 1).cloned().collect();
     primary_view(c);
     for f in session_filters {
@@ -522,8 +523,9 @@ fn subscriber_view(s: &RecordState, c: &mut RecordState, arg: EventArg, pinned: 
         Assumption::ByValueSubscriberView
     };
     c.view_assumption = Some(assumption);
-    // A Get or a write of the copy reads no view and runs in the session company where the caller's record did not.
-    if s.company.is_some() {
+    // A Get or a write of the copy reads no view, yet runs in the session company where the caller's record did not, and
+    // without the caller's SetAutoCalcFields and ReadIsolation, which `Reset` is not what drops.
+    if s.company.is_some() || !plain_state(s) {
         al_builtins::assumptions::assume(assumption);
     }
 }

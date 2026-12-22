@@ -52,33 +52,6 @@ codeunit 51254 "BVM Page Link Tests"
     end;
 
     [Test]
-    procedure C18_RunPageLink_ByValue()
-    var
-        Row: Record "BVM Row";
-        Observer: Codeunit "Probe Observer";
-        Head: Record "BVM Head";
-        Heads: TestPage "BVM Heads";
-        Lines: TestPage "BVM Lines";
-    begin
-        Seed();
-        Head.DeleteAll();
-        Head."Code" := 'H';
-        Head.Kind := Head.Kind::Open;
-        Head.Insert();
-        Heads.OpenView();
-        Lines.Trap();
-        Heads.Lines.Invoke();
-        Lines.RaiseValue.Invoke();
-        Observer.Observe('sub', Log.Take('sub'));
-        Observer.Observe('reads', Log.Take('reads'));
-        Observer.Observe('caller', Log.Take('caller'));
-        Observer.Expect('sub', 'temp=No co=session loaded=YesYes iso=Default row=1/C-NAME/Open/30 grp=0 key=Id asc=Yes view=VERSION(1) SORTING(Id) n=4 mark=No mo=No marked=0 total=0');
-        Observer.Expect('reads', 'next=1:2 find=Yes:2 first=Yes:1 get3=Yes total=0 loaded=Yes calc=12 copied={Status: Open}');
-        Observer.Expect('caller', 'temp=No co=session loaded=YesYes iso=Default row=1/C-NAME/Open/30 g0={Status: Open} grp=0 key=Id asc=Yes view=VERSION(1) SORTING(Id) WHERE(Status=FILTER(Open)) n=2 mark=No mo=No marked=0 total=0');
-        Observer.Verify();
-    end;
-
-    [Test]
     procedure C18_SubPageLink_ByValue()
     var
         Row: Record "BVM Row";
@@ -152,4 +125,32 @@ codeunit 51254 "BVM Page Link Tests"
         Observer.Expect('caller', 'temp=No co=session loaded=YesYes iso=Default row=3/SUB/Open/10 g0={Status: Open} g4={Status: Open} grp=0 key=Id asc=Yes view=VERSION(1) SORTING(Id) WHERE(Status=FILTER(Open)) n=2 mark=Yes mo=No marked=1 total=12');
         Observer.Verify();
     end;
+
+    [Test]
+    procedure C18_RunPageLink_ByValue()
+    var
+        Row: Record "BVM Row";
+        Observer: Codeunit "Probe Observer";
+        Head: Record "BVM Head";
+        Heads: TestPage "BVM Heads";
+        Lines: TestPage "BVM Lines";
+    begin
+        Seed();
+        Head.DeleteAll();
+        Head."Code" := 'H';
+        Head.Kind := Head.Kind::Open;
+        Head.Insert();
+        Heads.OpenView();
+        Lines.Trap();
+        Heads.Lines.Invoke();
+        Lines.RaiseValue.Invoke();
+        Observer.Observe('sub', Log.Take('sub'));
+        Observer.Observe('reads', Log.Take('reads'));
+        Observer.Observe('caller', Log.Take('caller'));
+        Observer.Expect('sub', 'temp=No co=session loaded=YesYes iso=Default row=1/C-NAME/Open/30 grp=0 key=Id asc=Yes view=VERSION(1) SORTING(Id) n=4 mark=No mo=No marked=0 total=0');
+        Observer.Expect('reads', 'next=1:2 find=Yes:2 first=Yes:1 get3=Yes total=0 loaded=Yes calc=12 copied={Status: Open}');
+        Observer.Expect('caller', 'temp=No co=session loaded=YesYes iso=Default row=1/C-NAME/Open/30 g0={Status: Open} grp=0 key=Id asc=Yes view=VERSION(1) SORTING(Id) WHERE(Status=FILTER(Open)) n=2 mark=No mo=No marked=0 total=0');
+        Observer.Verify();
+    end;
+
 }

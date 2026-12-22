@@ -124,4 +124,5 @@ codeunit 51251 "BVM Temporary Tests"
         Observer.Expect('table rows', '4');
         Observer.Verify();
     end;
+
 }

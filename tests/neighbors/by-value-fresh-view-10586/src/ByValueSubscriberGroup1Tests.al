@@ -117,4 +117,5 @@ codeunit 51256 "BVM Filter Group 1 Tests"
         Observer.Expect('other variable after removing', 'g1={} n=4');
         Observer.Verify();
     end;
+
 }

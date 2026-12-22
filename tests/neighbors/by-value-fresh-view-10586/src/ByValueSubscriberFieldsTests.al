@@ -64,26 +64,6 @@ codeunit 51253 "BVM Loaded Field Tests"
     end;
 
     [Test]
-    procedure C16_LoadFields_ByValue()
-    var
-        Row: Record "BVM Row";
-        Observer: Codeunit "Probe Observer";
-    begin
-        Seed();
-        Standard(Row);
-        Row.SetLoadFields(Name);
-        Row.FindFirst();
-        Pub.RaiseBase(Row, false);
-        Observer.Observe('sub', Log.Take('sub'));
-        Observer.Observe('reads', Log.Take('reads'));
-        Observer.Observe('caller', D.State(Row));
-        Observer.Expect('sub', 'temp=No co=session loaded=YesNo iso=Default row=3/A-NAME/Open/10 grp=0 key=Id asc=Yes view=VERSION(1) SORTING(Id) n=4 mark=No mo=No marked=0 total=0');
-        Observer.Expect('reads', 'next=1:4 find=Yes:4 first=Yes:1 get3=Yes total=0 loaded=Yes calc=12 copied={Status: Open}');
-        Observer.Expect('caller', 'temp=No co=session loaded=YesNo iso=Default row=3/A-NAME/Open/10 g0={Status: Open} grp=0 key=Name asc=Yes view=VERSION(1) SORTING(Name) WHERE(Status=FILTER(Open)) n=2 mark=Yes mo=No marked=1 total=0');
-        Observer.Verify();
-    end;
-
-    [Test]
     procedure C16_LoadFields_Var()
     var
         Row: Record "BVM Row";
@@ -100,26 +80,6 @@ codeunit 51253 "BVM Loaded Field Tests"
         Observer.Expect('sub', 'temp=No co=session loaded=YesNo iso=Default row=3/A-NAME/Open/10 g0={Status: Open} grp=0 key=Name asc=Yes view=VERSION(1) SORTING(Name) WHERE(Status=FILTER(Open)) n=2 mark=Yes mo=No marked=1 total=0');
         Observer.Expect('reads', 'next=1:1 find=Yes:1 first=Yes:3 get3=Yes total=0 loaded=Yes calc=12 copied={Status: Open}');
         Observer.Expect('caller', 'temp=No co=session loaded=YesYes iso=Default row=3/SUB/Open/10 g0={Status: Open} grp=0 key=Name asc=Yes view=VERSION(1) SORTING(Name) WHERE(Status=FILTER(Open)) n=2 mark=Yes mo=No marked=1 total=12');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure C16_AutoCalcFields_ByValue()
-    var
-        Row: Record "BVM Row";
-        Observer: Codeunit "Probe Observer";
-    begin
-        Seed();
-        Standard(Row);
-        Row.SetAutoCalcFields(Total);
-        Row.FindFirst();
-        Pub.RaiseBase(Row, false);
-        Observer.Observe('sub', Log.Take('sub'));
-        Observer.Observe('reads', Log.Take('reads'));
-        Observer.Observe('caller', D.State(Row));
-        Observer.Expect('sub', 'temp=No co=session loaded=YesYes iso=Default row=3/A-NAME/Open/10 grp=0 key=Id asc=Yes view=VERSION(1) SORTING(Id) n=4 mark=No mo=No marked=0 total=12');
-        Observer.Expect('reads', 'next=1:4 find=Yes:4 first=Yes:1 get3=Yes total=0 loaded=Yes calc=12 copied={Status: Open}');
-        Observer.Expect('caller', 'temp=No co=session loaded=YesYes iso=Default row=3/A-NAME/Open/10 g0={Status: Open} grp=0 key=Name asc=Yes view=VERSION(1) SORTING(Name) WHERE(Status=FILTER(Open)) n=2 mark=Yes mo=No marked=1 total=12');
         Observer.Verify();
     end;
 
@@ -144,6 +104,64 @@ codeunit 51253 "BVM Loaded Field Tests"
     end;
 
     [Test]
+    procedure C16_AutoCalcSetting_Var()
+    var
+        Row: Record "BVM Row";
+        Observer: Codeunit "Probe Observer";
+    begin
+        Seed();
+        Standard(Row);
+        Row.SetAutoCalcFields(Total);
+        Row.FindFirst();
+        Kinds.RaiseSetting(Row, true);
+        Observer.Observe('setting', Log.Take('setting'));
+        Observer.Observe('caller', D.State(Row));
+        Observer.Expect('setting', 'get=Yes:12 findfirst=Yes:12 findset=Yes:12 find=Yes:12');
+        Observer.Expect('caller', 'temp=No co=session loaded=YesYes iso=Default row=3/A-NAME/Open/10 g0={Id: 3} grp=0 key=Id asc=Yes view=VERSION(1) SORTING(Id) WHERE(Id=FILTER(3)) n=1 mark=No mo=No marked=0 total=12');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure C16_LoadFields_ByValue()
+    var
+        Row: Record "BVM Row";
+        Observer: Codeunit "Probe Observer";
+    begin
+        Seed();
+        Standard(Row);
+        Row.SetLoadFields(Name);
+        Row.FindFirst();
+        Pub.RaiseBase(Row, false);
+        Observer.Observe('sub', Log.Take('sub'));
+        Observer.Observe('reads', Log.Take('reads'));
+        Observer.Observe('caller', D.State(Row));
+        Observer.Expect('sub', 'temp=No co=session loaded=YesNo iso=Default row=3/A-NAME/Open/10 grp=0 key=Id asc=Yes view=VERSION(1) SORTING(Id) n=4 mark=No mo=No marked=0 total=0');
+        Observer.Expect('reads', 'next=1:4 find=Yes:4 first=Yes:1 get3=Yes total=0 loaded=Yes calc=12 copied={Status: Open}');
+        Observer.Expect('caller', 'temp=No co=session loaded=YesNo iso=Default row=3/A-NAME/Open/10 g0={Status: Open} grp=0 key=Name asc=Yes view=VERSION(1) SORTING(Name) WHERE(Status=FILTER(Open)) n=2 mark=Yes mo=No marked=1 total=0');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure C16_AutoCalcFields_ByValue()
+    var
+        Row: Record "BVM Row";
+        Observer: Codeunit "Probe Observer";
+    begin
+        Seed();
+        Standard(Row);
+        Row.SetAutoCalcFields(Total);
+        Row.FindFirst();
+        Pub.RaiseBase(Row, false);
+        Observer.Observe('sub', Log.Take('sub'));
+        Observer.Observe('reads', Log.Take('reads'));
+        Observer.Observe('caller', D.State(Row));
+        Observer.Expect('sub', 'temp=No co=session loaded=YesYes iso=Default row=3/A-NAME/Open/10 grp=0 key=Id asc=Yes view=VERSION(1) SORTING(Id) n=4 mark=No mo=No marked=0 total=12');
+        Observer.Expect('reads', 'next=1:4 find=Yes:4 first=Yes:1 get3=Yes total=0 loaded=Yes calc=12 copied={Status: Open}');
+        Observer.Expect('caller', 'temp=No co=session loaded=YesYes iso=Default row=3/A-NAME/Open/10 g0={Status: Open} grp=0 key=Name asc=Yes view=VERSION(1) SORTING(Name) WHERE(Status=FILTER(Open)) n=2 mark=Yes mo=No marked=1 total=12');
+        Observer.Verify();
+    end;
+
+    [Test]
     procedure C16_AutoCalcSetting_ByValue()
     var
         Row: Record "BVM Row";
@@ -161,21 +179,4 @@ codeunit 51253 "BVM Loaded Field Tests"
         Observer.Verify();
     end;
 
-    [Test]
-    procedure C16_AutoCalcSetting_Var()
-    var
-        Row: Record "BVM Row";
-        Observer: Codeunit "Probe Observer";
-    begin
-        Seed();
-        Standard(Row);
-        Row.SetAutoCalcFields(Total);
-        Row.FindFirst();
-        Kinds.RaiseSetting(Row, true);
-        Observer.Observe('setting', Log.Take('setting'));
-        Observer.Observe('caller', D.State(Row));
-        Observer.Expect('setting', 'get=Yes:12 findfirst=Yes:12 findset=Yes:12 find=Yes:12');
-        Observer.Expect('caller', 'temp=No co=session loaded=YesYes iso=Default row=3/A-NAME/Open/10 g0={Id: 3} grp=0 key=Id asc=Yes view=VERSION(1) SORTING(Id) WHERE(Id=FILTER(3)) n=1 mark=No mo=No marked=0 total=12');
-        Observer.Verify();
-    end;
 }
