@@ -1278,7 +1278,9 @@ impl Session {
             && prev.is_some()
             && !delayed
             && non_key
-            && self.saves_nothing_at_close(st).is_none()
+            && self
+                .saves_nothing_at_close(st, super::close_save_failed::Route::TestClose)
+                .is_none()
         {
             self.insert_at_second_control(st, setting_value)?;
             self.inserted_outside_view(st, idx)?;

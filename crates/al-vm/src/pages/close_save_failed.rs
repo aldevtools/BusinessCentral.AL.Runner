@@ -34,18 +34,31 @@ enum Row {
     New,
 }
 
+/// How the page is asked to close (`close_with`'s caller).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Route {
+    /// `TestPage.Close()`.
+    TestClose,
+    /// A built-in action the test invokes: OK, Cancel, Yes, No.
+    Builtin,
+    /// Every other close: `CurrPage.Close()`, the platform's close after a handler, a page run.
+    Other,
+}
+
 const EDIT: (Opened, Row) = (Opened::Edit, Row::Changed);
 const VIEW: (Opened, Row) = (Opened::View, Row::Changed);
 const VIEW_EDIT: (Opened, Row) = (Opened::ViewThenEdit, Row::Changed);
 const NEW: (Opened, Row) = (Opened::Edit, Row::New);
+const VIEW_NEW: (Opened, Row) = (Opened::View, Row::New);
 
 /// The page type ("" states none) and the states measured on it, each with a cell of datatypes/testpage/close/LTY67CSLog.Codeunit.al
 /// (corpus PR 2066). The Edit action on the other list types is refused earlier by main.
 const MEASURED: &[(&str, &[(Opened, Row)])] = &[
     // Card_ cells; B_Card_TableInsertError_SecondClose; Y67CloseSaveError.al:244 pins the Card's existing row.
-    ("card", &[EDIT, VIEW, VIEW_EDIT, NEW]),
-    // List_TableModifyError_SecondClose, C_List_ViewMode_*, B_List_*
-    ("list", &[EDIT, VIEW, NEW]),
+    // New() after OpenView: corpus PR PROBE_PR TC_Card_N_N_DLG_NONE_V.
+    ("card", &[EDIT, VIEW, VIEW_EDIT, NEW, VIEW_NEW]),
+    // List_TableModifyError_SecondClose, C_List_ViewMode_*, B_List_*; TC_List_N_I_DLG_SET_V
+    ("list", &[EDIT, VIEW, NEW, VIEW_NEW]),
     // Worksheet_*, B_Worksheet_*
     ("worksheet", &[EDIT, VIEW, NEW]),
     // ListPlus_*, B_ListPlus_*
@@ -60,8 +73,8 @@ const MEASURED: &[(&str, &[(Opened, Row)])] = &[
     ("navigatepage", &[EDIT, VIEW, NEW]),
     // StdDialog_*, B_StdDialog_*
     ("standarddialog", &[EDIT, VIEW, NEW]),
-    // A_Default_*
-    ("", &[EDIT]),
+    // A_Default_*; corpus PR PROBE_PR TC_None_N_C_DLG_SET_V, TC_None_N_I_DLG
+    ("", &[EDIT, VIEW, NEW]),
     // A_Headline_*
     ("headlinepart", &[EDIT]),
     // A_ConfigDlg_*
@@ -71,8 +84,9 @@ const MEASURED: &[(&str, &[(Opened, Row)])] = &[
     ("promptdialog", &[EDIT]),
 ];
 
-/// The page types on which `Error('')` was measured, an existing row after OpenEdit (Y67CloseSaveErrorBodies.al
-/// GE_EmptyError_List_SecondClose and _Card_SecondClose).
+/// The page types on which `Error('')` was measured after OpenEdit: an existing row (Y67CloseSaveErrorBodies.al
+/// GE_EmptyError_List_SecondClose and _Card_SecondClose) and a new row whose insert is pending (corpus PR PROBE_PR
+/// TC_Card_N_I_EMPTY, TC_List_N_I_EMPTY).
 const MEASURED_EMPTY: [&str; 2] = ["list", "card"];
 
 /// The error codes the failing save was measured with (Y67CloseSaveErrorBodies.al, the G0 and GE_ cells).
@@ -80,29 +94,31 @@ const MEASURED_EMPTY: [&str; 2] = ["list", "card"];
 enum Source {
     /// `Error` with a text or an ErrorInfo, `FieldError`, a failed `Get`: a second Close saves nothing.
     Plain,
-    /// `TestField`: a second Close runs the save once more and drops its error (GE_TestField_*_SecondClose). Changed row only.
+    /// `TestField`: a second Close runs the save once more and drops its error (GE_TestField_*_SecondClose; a new row,
+    /// corpus PR PROBE_PR TC_Card_N_I_TF). A save that succeeds then goes on with the close (TC_Card_N_C_TF_SET).
     TestField,
-    /// A duplicate key, on the insert of a new row (GE_InsertDup_*_SecondClose).
-    Duplicate,
 }
 
 const SOURCES: &[(&str, Source, &[Row])] = &[
     ("Dialog", Source::Plain, &[Row::Changed, Row::New]),
     ("NCLCSRTS:TableErrorStr", Source::Plain, &[Row::Changed, Row::New]),
     ("DB:RecordNotFound", Source::Plain, &[Row::Changed, Row::New]),
-    ("TestField", Source::TestField, &[Row::Changed]),
-    ("DB:RecordExists", Source::Duplicate, &[Row::New]),
+    ("TestField", Source::TestField, &[Row::Changed, Row::New]),
+    // GE_InsertDup_*_SecondClose; a changed row, corpus PR PROBE_PR TC_List_N_C_EXISTS.
+    ("DB:RecordExists", Source::Plain, &[Row::Changed, Row::New]),
 ];
 
 impl Session {
     /// The client's save of the row at a close (`close_with`): an AL Error of the save is noted for `page_close` and
     /// `close_modal_left_open`. A page that saves nothing at Close keeps the stored row.
-    pub(super) fn close_save_row(&mut self, st: &St) -> Result<(), Signal> {
-        if self.saves_nothing_at_close(st).is_some() {
+    pub(super) fn close_save_row(&mut self, st: &St, route: Route) -> Result<(), Signal> {
+        if self.saves_nothing_at_close(st, route).is_some() {
             st.borrow_mut().dirty = false;
             return Ok(());
         }
-        st.borrow_mut().close.saving = true;
+        // A trigger's DB:RecordNotFound is the save's own error (draft.rs) only where a cell measures the failed save.
+        let measured = route == Route::TestClose && self.top_level(st) && self.measured_state(st).is_some();
+        st.borrow_mut().close.saving = measured;
         let r = self.save_row(st);
         st.borrow_mut().close.saving = false;
         if let Err(Signal::Error(e)) = &r {
@@ -129,10 +145,15 @@ impl Session {
         let page_type = engine.object_facts[object].page_type_lower();
         let card = page_type == "card";
         // The pinned Card: main's condition. Everything else is measured by the probe only.
-        let pinned = card && code == "Dialog" && !e.message.is_empty() && st.borrow().mode != PageMode::New;
+        // The pin's Card has no part; a Card with parts answers the same under the assumption (TC_PartShown_N_C_DLG).
+        let pinned = card
+            && code == "Dialog"
+            && !e.message.is_empty()
+            && st.borrow().mode != PageMode::New
+            && st.borrow().parts.is_empty();
         let state = self.close_state(st);
         if code == "Dialog" && e.message.is_empty() {
-            if state != Some(EDIT) || !MEASURED_EMPTY.contains(&page_type) {
+            if !matches!(state, Some(s) if s == EDIT || s == NEW) || !MEASURED_EMPTY.contains(&page_type) {
                 return None;
             }
             assume(Assumption::CloseSaveErrorPageTypes);
@@ -142,29 +163,82 @@ impl Session {
         }
         let mut retries = false;
         if !pinned {
-            let (opened, row) = state?;
-            let measured = MEASURED
-                .iter()
-                .any(|(t, states)| *t == page_type && states.contains(&(opened, row)));
+            let (_, row) = self.measured_state(st)?;
             let (_, source, _) = SOURCES.iter().find(|(c, _, rows)| *c == code && rows.contains(&row))?;
-            if !measured || (page_type == "promptdialog" && !self.page_rec(st).borrow().temporary) {
-                return None;
-            }
             retries = *source == Source::TestField;
             assume(Assumption::CloseSaveErrorPageTypes);
         }
         st.borrow_mut().close.save_failed_at_close(!pinned);
         if !pinned {
-            // The control the failed Close wrote last: the one correction of it is the measured follow-up.
-            let edited = match Self::test_calls_all_succeeded(st).as_deref() {
-                Some([.., TestCall::Write(i), TestCall::Page(PageMethod::Close)]) => Some(*i),
-                _ => None,
-            };
-            st.borrow_mut().close.note_assumed_edit(edited, retries);
+            self.note_failed_edit(st, retries, PageMethod::Close);
         }
         let mut wrapped = (**e).clone();
         wrapped.code = "TestWrapped".into();
         Some(Err(Signal::Error(Box::new(wrapped))))
+    }
+
+    /// The control the failed close wrote last: the one correction of it is the measured follow-up. A changed row's
+    /// change is dropped by then; a new row whose insert is pending is inserted at the next Close once corrected
+    /// (corpus PR PROBE_PR TC_Card_N_C_DLG_SET, TC_List_N_I_DLG_SET).
+    fn note_failed_edit(&mut self, st: &St, retries: bool, closed_by: PageMethod) {
+        let edited = match Self::test_calls_all_succeeded(st).as_deref() {
+            Some([.., TestCall::Write(i), TestCall::Page(m)]) if *m == closed_by => Some(*i),
+            _ => None,
+        };
+        let insert_pending = st.borrow().draft;
+        st.borrow_mut().close.note_assumed_edit(edited, retries, insert_pending);
+    }
+
+    /// The failed save of a built-in action (`close_with`'s swallowed error) on a page the test opened: nothing is raised
+    /// and the page stays open, and the next `TestPage.Close()` answers as after a failed Close (corpus PR PROBE_PR
+    /// OK_Card_N_C_DLG, OK_List_N_C_DLG, OK_None_N_I_DLG, OK_Std_N_C_DLG, CANCEL_Std_N_C_DLG, OK_Prompt_S_C_DLG,
+    /// OK_PartShown_N_C_DLG). After a TestField error and `Error('')` the action runs the save a second time
+    /// (OK_Card_N_C_TF, OK_Card_N_C_EMPTY). A ConfirmationDialog's next Close is its own (`saves_nothing_at_close`).
+    pub(super) fn after_failed_builtin_save(
+        &mut self,
+        st: &St,
+        e: &al_builtins::native::AlError,
+    ) -> Result<(), Signal> {
+        const TYPES: [&str; 5] = ["card", "list", "", "standarddialog", "promptdialog"];
+        let object = st.borrow().object as usize;
+        let engine = self.engine();
+        let page_type = engine.object_facts[object].page_type_lower();
+        if !self.top_level(st) || !TYPES.contains(&page_type) {
+            return Ok(());
+        }
+        let Some((_, row)) = self.measured_state(st) else {
+            return Ok(());
+        };
+        let empty = e.code == "Dialog" && e.message.is_empty();
+        let Some((_, source, _)) = SOURCES.iter().find(|(c, _, rows)| *c == e.code && rows.contains(&row)) else {
+            return Ok(());
+        };
+        if empty && !(page_type == "card" && row == Row::Changed) {
+            return Ok(());
+        }
+        assume(Assumption::CloseSaveErrorPageTypes);
+        let retries = empty || *source == Source::TestField;
+        if retries
+            && let Err(again) = self.save_row(st)
+            && !matches!(again, Signal::Error(_))
+        {
+            return Err(again);
+        }
+        st.borrow_mut().close.save_failed_at_close(true);
+        self.note_failed_edit(st, retries, PageMethod::Invoke);
+        Ok(())
+    }
+
+    /// `close_state` when `MEASURED` holds it for the page's type.
+    fn measured_state(&mut self, st: &St) -> Option<(Opened, Row)> {
+        let state = self.close_state(st)?;
+        let object = st.borrow().object as usize;
+        let engine = self.engine();
+        let page_type = engine.object_facts[object].page_type_lower();
+        let measured = MEASURED
+            .iter()
+            .any(|(t, states)| *t == page_type && states.contains(&state));
+        (measured && (page_type != "promptdialog" || self.page_rec(st).borrow().temporary)).then_some(state)
     }
 
     /// How the test opened the page and which row its save writes, `None` for a state outside `MEASURED`'s.
@@ -180,6 +254,7 @@ impl Session {
             (PageMode::Edit, PageMode::Edit) => Opened::Edit,
             (PageMode::Edit, PageMode::New) if draft => Opened::Edit,
             (PageMode::View, PageMode::View) => Opened::View,
+            (PageMode::View, PageMode::New) if draft => Opened::View,
             (PageMode::View, PageMode::Edit) => Opened::ViewThenEdit,
             _ => return None,
         };
@@ -229,7 +304,11 @@ impl Session {
     /// E_ConfirmDlg_CleanEdit_Close, _CleanInsert_Close, E_Api_CleanEdit_Close; with DelayedInsert on a ConfirmationDialog,
     /// Y67CloseSaveErrorDelayed.al:394-505; the failing saves, LTY67CSLog A_ConfirmDlg_* and A_Api_*). `None` keeps
     /// `page_close`'s earlier path, also for a page with nothing to save. After a denied `New()` the API page asks OK too.
-    pub(super) fn saves_nothing_at_close(&self, st: &St) -> Option<&'static str> {
+    ///
+    /// The route decides on a ConfirmationDialog: only `TestPage.Close()` saves nothing, Yes and No save (corpus PR
+    /// PROBE_PR YES_Dlg_N_C_OK, NO_Dlg_N_C_OK). An API page saves nothing at OK either (OK_Api_N_C_OK). A temporary source
+    /// answers the same on both (TC_Dlg_S_C_OK, TC_Dlg_T_C_OK, TC_Api_S_C_OK, TC_Api_T_C_OK).
+    pub(super) fn saves_nothing_at_close(&self, st: &St, route: Route) -> Option<&'static str> {
         let (object, pending) = {
             let s = st.borrow();
             let by_edit = s.opened_by_test && s.opened_in() == PageMode::Edit;
@@ -238,9 +317,9 @@ impl Session {
         if !pending || !self.top_level(st) {
             return None;
         }
-        let action = match self.engine.object_facts[object].page_type_lower() {
-            "confirmationdialog" => "Cancel",
-            "api" if self.delayed_insert_true(object) => "OK",
+        let action = match (self.engine.object_facts[object].page_type_lower(), route) {
+            ("confirmationdialog", Route::TestClose) => "Cancel",
+            ("api", Route::TestClose | Route::Builtin) if self.delayed_insert_true(object) => "OK",
             _ => return None,
         };
         assume(Assumption::CloseSaveErrorPageTypes);
@@ -320,11 +399,18 @@ impl Session {
             return None;
         }
         // A TestField failure saves once more here and drops the error (`Source::TestField`).
-        if st.borrow().close.retries_save()
-            && let Err(e) = self.close_save_row(st)
-            && !matches!(e, Signal::Error(_))
-        {
-            return Some(Err(e));
+        // A save that succeeds now goes on with the close: OnQueryClosePage and OnClosePage run (corpus PR PROBE_PR
+        // TC_Card_N_C_TF_SET, TC_List_N_I_DLG_SET).
+        if st.borrow().close.retries_save() {
+            match self.close_save_row(st, Route::TestClose) {
+                Ok(()) => {
+                    assume(Assumption::CloseSaveErrorPageTypes);
+                    st.borrow_mut().close.save_failure_cleared();
+                    return None;
+                }
+                Err(Signal::Error(_)) => {}
+                Err(e) => return Some(Err(e)),
+            }
         }
         self.pages.close_save_error = None;
         {
@@ -400,9 +486,10 @@ impl Session {
             };
             let set_value_pinned =
                 self.control_runs_no_validate(&c.page, idx) && !c.page.borrow().close.save_failed_at_set_value();
-            let assumed_assign = assigns && c.page.borrow().close.save_failed_assumed() && measured_call;
             let assumed_read = method.method() == PageMethod::Editable && c.page.borrow().close.save_failed_assumed();
-            if !(method.method() == PageMethod::Value && (!assigns || assumed_assign)
+            // A page the probe measured reaches here only with a measured call; the pinned Card takes `Value`, read or
+            // assigned, as main did.
+            if !(method.method() == PageMethod::Value
                 || method.method() == PageMethod::SetValue && set_value_pinned
                 || assumed_read)
             {

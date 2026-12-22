@@ -35,6 +35,8 @@ pub struct CloseOutcome {
     assumed_corrections: u8,
     /// A second Close runs the save once more (a TestField failure).
     retries_save: bool,
+    /// A second Close runs the save once more only after the correction (a new row whose insert is still pending).
+    retries_once_corrected: bool,
     /// The client's save at a close runs now (`Session::close_save_row`).
     pub saving: bool,
     /// A `TestPage.Close()` in the modal page's handler was refused by OnQueryClosePage and closed the TestPage all the same.
@@ -72,8 +74,9 @@ impl CloseOutcome {
     }
 
     /// The failed save wrote control `idx` last (a page type only the open probe measured).
-    pub fn note_assumed_edit(&mut self, idx: Option<usize>, retries_save: bool) {
+    pub fn note_assumed_edit(&mut self, idx: Option<usize>, retries_save: bool, retries_once_corrected: bool) {
         self.retries_save = retries_save;
+        self.retries_once_corrected = retries_once_corrected;
         self.assumed_edit = idx;
         self.assumed_corrections = 0;
     }
@@ -84,6 +87,7 @@ impl CloseOutcome {
         let allowed = self.assumed_edit == Some(idx) && self.assumed_corrections == 0;
         if allowed {
             self.assumed_corrections = 1;
+            self.retries_save |= self.retries_once_corrected;
         }
         allowed
     }
@@ -109,6 +113,7 @@ impl CloseOutcome {
         self.save_failed_assumed = false;
         self.assumed_edit = None;
         self.retries_save = false;
+        self.retries_once_corrected = false;
         self.assumed_corrections = 0;
     }
 
@@ -235,9 +240,9 @@ mod tests {
     fn one_correction_of_the_edited_control_is_measured() {
         let mut c = CloseOutcome::default();
         c.save_failed_at_close(true);
-        c.note_assumed_edit(Some(2), false);
-        assert!(!c.take_assumed_correction(1));
-        assert!(c.take_assumed_correction(2));
+        c.note_assumed_edit(Some(2), false, true);
+        assert!(!c.take_assumed_correction(1) && !c.retries_save());
+        assert!(c.take_assumed_correction(2) && c.retries_save());
         assert!(!c.take_assumed_correction(2));
     }
 
