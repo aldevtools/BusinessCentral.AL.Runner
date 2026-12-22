@@ -13,6 +13,7 @@
 //! row (`conditional_modify_refused`).
 
 mod families;
+mod filter_branch;
 mod main_shapes;
 
 use super::objects::{Catalog, prop};
@@ -76,6 +77,17 @@ pub(super) fn relation_columns(
             // EnumConditionRef; a `where(...)` clause does not make a relation conditional, :FilterConditionRef).
             ([arm], _) if !arm.conditions.is_empty() => return Ok(None),
             ([arm], _) => Some((arm.table, arm.field, arm.table_name.clone())),
+            // The same with conditions that leave no arm the runtime understands, each of a kind a cell has
+            // ([`filter_branch::measured`]): 0 and 0, also when the branch names a field (corpus PR 2287,
+            // FieldRelationFieldNoMoreShapes.al, its FilterOneBranch cells; corpus PR 2324, FieldRelationFieldNoTypePairs.al,
+            // FieldTable_FlowFilter, ConstBranch, BranchWhere, ModifyFilter and ExtensionFilter). Any other condition keeps main's
+            // answer, the arm below (review of PR 10864, round 1, HIGH 1).
+            ([], [m]) if !m.conditions.is_empty() && filter_branch::measured(table, m) => {
+                return Ok(Some(Rest {
+                    assumption: Assumption::RelationColumnsFilterBranch,
+                    table_too: true,
+                }));
+            }
             ([], [m]) => Some((Some(m.table), m.field, c.objects[m.table].name.clone())),
             // A conditional relation (if ... else if ...) reads 0 and 0 (record/
             // corpus:"Probe Metadata Declaration"/Field_RelationTableAndField_PlainAndConditional, corpus:"Probe Metadata Declaration"/Key_MaintainSIFTIndexAndObsoleteState_FromTheDeclaration).
