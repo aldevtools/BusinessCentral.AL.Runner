@@ -566,6 +566,14 @@ impl Session {
         Ok(true)
     }
 
+    /// The view's row count as an action starts, for a list whose open read on (`leave_an_unmeasured_refresh_to_main`).
+    pub(super) fn rows_before_action(&mut self, st: &St) -> Result<Option<i32>, Signal> {
+        if st.borrow().open_read_on == OpenReadOn::No || !self.has_source(st) {
+            return Ok(None);
+        }
+        self.view_row_count(st).map(Some)
+    }
+
     /// Before the refresh after an action reads the rows again: a list whose open read on gets main's rows first when the refresh
     /// is not one the cells measure (`read_on_after_the_refresh`), so main's code reads them as main does. Measured: a Worksheet
     /// with OnAfterGetCurrRecord, without OnFindRecord and OnNextRecord, not a part, whose view the action left as it was, on
@@ -591,7 +599,7 @@ impl Session {
                     s.open_read_on == OpenReadOn::ToTheEnd
                         && s.window.len() + s.tree_hidden.len() == 30
                         && pos == Some(0)
-                        && before == Some(30)
+                        // The rows held, the ones the cut hides too, are the count before the action: `before` counts the cut view.
                         && rows_after == 30
                 } else {
                     match pos {

@@ -811,12 +811,7 @@ impl Session {
                 .as_ref()
                 .map(|v| (v.filters.clone(), v.key.0, v.key.1.clone(), v.ascending)),
         );
-        let action_rows_before =
-            if st.borrow().open_read_on != crate::pages::state::OpenReadOn::No && self.has_source(st) {
-                Some(self.view_row_count(st)?)
-            } else {
-                None
-            };
+        let action_rows_before = self.rows_before_action(st)?;
         let outer_action_rows = std::mem::replace(&mut st.borrow_mut().open_read_on_action_rows, action_rows_before);
         // Refused once it ran (`part_tree_typed.rs`).
         let empty_tree_part_in_key = self.empty_tree_part_in_key(st);
