@@ -227,9 +227,11 @@ pub(super) fn published_application_listing(
     Ok(m)
 }
 
-/// The served logo ([`served_logo`]) under the media id `media_id`: bytes, size, Mime Type and assumption. Only that app's
-/// logo is looked at.
-fn logo_under(engine: &Engine, media_id: [u8; 16]) -> Option<(&[u8], (i32, i32), &'static str, Option<Assumption>)> {
+/// A served logo's bytes, size, Mime Type and assumption.
+type ServedPicture<'a> = (&'a [u8], (i32, i32), &'static str, Option<Assumption>);
+
+/// The served logo ([`served_logo`]) under the media id `media_id`. Only that app's logo is looked at.
+fn logo_under(engine: &Engine, media_id: [u8; 16]) -> Option<ServedPicture<'_>> {
     engine
         .program
         .apps
@@ -320,6 +322,7 @@ enum Logo<'a> {
 ///   before the 29 series and `image/jpeg` from it (corpus:"LT US App Logo Jpeg"/UsLogo_Jpeg_AppE);
 /// - every other JPEG, GIF or BMP is served with the type and size of its bytes, by assumption `app-logo-jpeg-sizes` (open
 ///   corpus PR 2282, LTUSAppLogoMatrixRead.Codeunit.al; open corpus PR 1594).
+///
 /// Any other bytes, a picture other than a PNG on a row that rests on an assumption, and an app whose manifest was not
 /// read, are not pinned.
 fn served_logo<'a>(
