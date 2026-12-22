@@ -21,6 +21,7 @@ use crate::caught_errors::TrappedBy;
 use crate::{Session, sessionops};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::{Signal, unsupported};
+use al_builtins::value::Value;
 pub(crate) use runner_rollback::NotKept;
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
@@ -139,6 +140,24 @@ fn loose(scope: &str, name: &str) -> Key {
     (scope.to_string(), name.trim_end_matches(' ').to_lowercase())
 }
 
+/// The report calls the cells of corpus PR 2437 have: the static Report.Run and Report.RunModal, and a static Report.SaveAs
+/// without parameters into a stream as Xml or Pdf ("LT SQBR J1 C" to "J8 C", "LT SQSF R1 F").
+fn measured_report_call(id: al_ir::BuiltinId, args: &[Value]) -> bool {
+    use al_builtins::builtin_id::ids;
+    match id {
+        ids::REPORT_RUN_3 | ids::REPORT_RUNMODAL_3 => true,
+        ids::REPORT_SAVEAS_2 => {
+            let no_parameters = matches!(args.get(1), Some(Value::Text(t)) if t.is_empty());
+            let format = match args.get(2) {
+                Some(Value::Option(n, names)) => names.get(*n as usize).map(|name| name.to_string()),
+                _ => None,
+            };
+            no_parameters && matches!(format.as_deref(), Some("Xml" | "Pdf"))
+        }
+        _ => false,
+    }
+}
+
 impl Session {
     /// The isolated storage and the number sequences now, for [`Session::restore_storage_checkpoint`] (a test runner's
     /// TestIsolation = Function, al-testrun `isolation::Checkpoint`).
@@ -226,14 +245,32 @@ impl Session {
         (self.tx_model != crate::transactions::TxModel::AutoCommit).then_some(NotKept::TransactionModel)
     }
 
+    /// Runs `body`, the report method `id` with `args`: a report run it starts is one the cells have only when the method is
+    /// ([`measured_report_call`]). The outer call's answer comes back after it.
+    pub(crate) fn runner_logged_report_call<T>(
+        &mut self,
+        (id, args): (al_ir::BuiltinId, &[Value]),
+        body: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        let set = |s: &mut Self, measured| match &mut s.unmeasured.runner_log {
+            Some(log) => std::mem::replace(&mut log.measured_report_call, measured),
+            None => false,
+        };
+        let outer = set(self, measured_report_call(id, args));
+        let result = body(self);
+        set(self, outer);
+        result
+    }
+
     /// Runs `body`, a report run, between its begin and its end in the log (`runner_rollback::Log::report_begins`).
     pub(crate) fn runner_logged_report<T>(
         &mut self,
         body: impl FnOnce(&mut Self) -> Result<T, Signal>,
     ) -> Result<T, Signal> {
+        let not_measured = self.used_try_running().then_some(NotKept::ReportInTryFunction);
         let own = self.outside_uncounted_step();
         if let (Some(log), true) = (&mut self.unmeasured.runner_log, own) {
-            log.report_begins();
+            log.report_begins(not_measured);
         }
         let result = body(self);
         if let (Some(log), true) = (&mut self.unmeasured.runner_log, own) {

@@ -125,6 +125,9 @@ pub(crate) enum NotKept {
     /// A report run that shows a request page, or that a `[ReportHandler]` answers.
     ReportPage,
     ReportFailed,
+    /// A report run that no measured call started (`storage_checkpoint::measured_report_call`).
+    ReportRoute,
+    ReportInTryFunction,
     /// A Commit(), a Codeunit.Run, a trapped error or a report while a report ran.
     InsideReport,
     XmlPort,
@@ -192,6 +195,10 @@ impl std::fmt::Display for NotKept {
             NotKept::Report => "a report run",
             NotKept::ReportPage => "a report run that shows a request page or that a handler answers",
             NotKept::ReportFailed => "a report that raised an error",
+            NotKept::ReportRoute => {
+                "a report run by another call than Report.Run, Report.RunModal or a Report.SaveAs of the report's number"
+            }
+            NotKept::ReportInTryFunction => "a report run inside a TryFunction whose result is used",
             NotKept::InsideReport => "a Commit(), a Codeunit.Run, a trapped error or another report inside a report",
             NotKept::XmlPort => "an XMLport run",
             NotKept::PageOperation => "a page or TestPage operation",
@@ -348,6 +355,8 @@ pub(crate) struct Log {
     isolated_subscribers: u32,
     /// The report runs that run now, one inside the other ([`Log::report_begins`]).
     reports_running: u32,
+    /// The report call that runs now is one the cells have (`Session::runner_logged_report_call`).
+    pub(crate) measured_report_call: bool,
     /// Only IsolatedStorage calls are kept: the log of the hub's Function isolation (`hub_rollback.rs`), which keeps its own
     /// log of NumberSequence calls (`hub_sequences.rs`).
     storage_only: bool,
@@ -408,9 +417,16 @@ impl Log {
     }
 
     /// A report run begins. No cell has one in the codeunit's OnRun.
-    pub(crate) fn report_begins(&mut self) {
+    /// `not_measured`: why no cell has this one.
+    pub(crate) fn report_begins(&mut self, not_measured: Option<NotKept>) {
         if !self.in_tests {
             self.other_step(NotKept::Report);
+        }
+        if !self.measured_report_call {
+            self.other_step(NotKept::ReportRoute);
+        }
+        if let Some(why) = not_measured {
+            self.other_step(why);
         }
         self.went_beyond(Beyond::Report);
         self.reports_running += 1;
@@ -1495,7 +1511,8 @@ mod tests {
         let ended = |body: &dyn Fn(&mut Log)| {
             let mut log = Log::default();
             log.begin_tests();
-            log.report_begins();
+            log.measured_report_call = true;
+            log.report_begins(None);
             body(&mut log);
             let test = log.end_test();
             let ends = log.note_ended(Some(test), Some(TestEnd::Passed));
@@ -1508,9 +1525,19 @@ mod tests {
             &(|log: &mut Log| log.report_ended(true)) as &dyn Fn(&mut Log),
             &|log| log.commit(Committed::Statement),
             &|log| log.went_beyond(Beyond::Run),
-            &|log| log.report_begins(),
+            &|log| log.report_begins(None),
         ] {
             assert_eq!(ended(body).0, None);
+        }
+        // A report run that no measured call started, and one inside a used TryFunction.
+        for (measured_report_call, not_measured) in [(false, None), (true, Some(NotKept::ReportInTryFunction))] {
+            let mut log = Log {
+                measured_report_call,
+                ..Log::default()
+            };
+            log.begin_tests();
+            log.report_begins(not_measured);
+            assert!(log.end_test().only_draws_and_rows().is_err());
         }
     }
 
