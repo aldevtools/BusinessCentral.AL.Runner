@@ -1,5 +1,5 @@
 // Issue 11072: a temporary row the PLATFORM read (a report's dataitem loop, a page, an XMLport's export) and a stale temporary Modify.
-// Corpus pull request 2451, BlobReadByPlatform.al. Shared_StaleModify_OtherKey and Copy_Modify_OwnTemporaryRow have no cell: main's answer.
+// Corpus pull request 2451, BlobReadByPlatform.al. The other temporary Modifies are in Modify.al.
 table 50193 "NB PF Row"
 {
     fields { field(1; K; Code[20]) { } field(2; Body; Blob) { } field(3; Note; Text[100]) { } }
@@ -294,40 +294,6 @@ codeunit 50199 "NB PF Tests"
         B.Get('T1');
         B.CalcFields(Body);
         L.Expect(B.Note + ' ' + Lib.Show(B), 'by A Yes[changed]');
-    end;
-
-    [Test]
-    procedure Shared_StaleModify_OtherKey()
-    var A: Record "NB PF Row" temporary; B: Record "NB PF Row" temporary;
-    begin
-        Lib.Seed(A);
-        A.Get('T1');
-        B.Copy(A, true);
-        B.Get('T2');
-        Lib.Write(B, 'changed');
-        B.Modify();
-        A.K := 'T2';
-        A.Note := 'by A';
-        A.Modify();
-        B.Get('T2');
-        B.CalcFields(Body);
-        L.Expect(B.Note + ' ' + Lib.Show(B), 'by A Yes[hello-1]');
-    end;
-
-    [Test]
-    procedure Copy_Modify_OwnTemporaryRow()
-    var A: Record "NB PF Row" temporary; C: Record "NB PF Row" temporary;
-    begin
-        Lib.Seed(A);
-        C.K := 'T1';
-        Lib.Write(C, 'own');
-        C.Insert();
-        A.Get('T1');
-        C := A;
-        C.Modify();
-        C.Get('T1');
-        C.CalcFields(Body);
-        L.Expect(Lib.Show(C), 'Yes[hello-1]');
     end;
 
     local procedure RunReport(Mode: Text; Want: Text)
