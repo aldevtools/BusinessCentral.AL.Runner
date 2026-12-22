@@ -73,7 +73,7 @@ pub(crate) use running_call_xrec::{WriteTriggerRun, XREC_CHANGED_UNDER_NESTED_VA
 mod by_value_view;
 mod codeunit_read;
 pub(crate) mod row_source;
-pub(crate) use by_value_view::{ByValueCall, EventArg, NextCall, RefStep, by_value_mark, primary_view};
+pub(crate) use by_value_view::{ByValueCall, EventArg, NextCall, RaiseArgs, RefStep, by_value_mark, primary_view};
 mod appended_key;
 mod op_inner;
 mod other_company_stale;
