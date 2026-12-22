@@ -56,7 +56,7 @@ pub use storage_kind::{IsoScope, SeqScope, StorageCalls, StorageKind, StorageKin
 mod storage_checkpoint;
 pub use autoinc::AutoIncrementCounters;
 pub use pages::{FunctionRunner, PageValuesCheckpoint};
-pub use storage_checkpoint::{StorageCheckpoint, TestEnd, Unkept};
+pub use storage_checkpoint::{StorageCheckpoint, TestEnd, Unkept, UnkeptSequence};
 mod capture;
 mod ctx;
 mod debug;
