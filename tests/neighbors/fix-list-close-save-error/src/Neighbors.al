@@ -5215,6 +5215,22 @@ codeunit 52090 "NLC Round5 Tests"
     Subtype = Test;
 
     [Test]
+    procedure K4_OnModifyRecordFalse()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ListMf";
+        Row: Record "NLC Row";
+    begin
+        Steps.Seed();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Name.SetValue('changed');
+        P.Close();
+        Steps.Check('stored', Steps.StoredName(), 'start');
+    end;
+
+    [Test]
     procedure W1_MrAbsent()
     var
         Steps: Codeunit "NLC Steps";
@@ -5565,22 +5581,6 @@ codeunit 52090 "NLC Round5 Tests"
         P.Close();
     end;
 
-
-    [Test]
-    procedure K4_OnModifyRecordFalse()
-    var
-        Steps: Codeunit "NLC Steps";
-        P: TestPage "NLC ListMf";
-        Row: Record "NLC Row";
-    begin
-        Steps.Seed();
-        Row.Get('R1');
-        P.OpenEdit();
-        P.GoToRecord(Row);
-        P.Name.SetValue('changed');
-        P.Close();
-        Steps.Check('stored', Steps.StoredName(), 'start');
-    end;
 
 
     [Test]

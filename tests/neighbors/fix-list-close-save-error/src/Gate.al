@@ -1,5 +1,5 @@
 // One test per choice of the gate that no other test of this app reaches: each keeps main's answer.
-table 52180 "NLC RowG"
+table 52180 "NLC GateRow"
 {
     fields
     {
@@ -11,7 +11,7 @@ table 52180 "NLC RowG"
 
     trigger OnModify()
     var
-        Other: Record "NLC RowG2";
+        Other: Record "NLC GateRow2";
     begin
         if Rec.Name = 'EMPTY' then
             Error('');
@@ -28,16 +28,16 @@ table 52180 "NLC RowG"
     end;
 }
 
-table 52181 "NLC RowG2"
+table 52181 "NLC GateRow2"
 {
     fields { field(1; "Code"; Code[10]) { } }
     keys { key(PK; "Code") { } }
 }
 
-page 52182 "NLC WsG"
+page 52182 "NLC GateWs"
 {
     PageType = Worksheet;
-    SourceTable = "NLC RowG";
+    SourceTable = "NLC GateRow";
     ApplicationArea = All;
     UsageCategory = None;
 
@@ -61,7 +61,7 @@ codeunit 52183 "NLC Gate Tests"
 
     local procedure Seed()
     var
-        Row: Record "NLC RowG";
+        Row: Record "NLC GateRow";
     begin
         Row.DeleteAll();
         Row."Code" := 'R1';
@@ -72,8 +72,8 @@ codeunit 52183 "NLC Gate Tests"
 
     local procedure Failing(NewName: Text)
     var
-        Row: Record "NLC RowG";
-        P: TestPage "NLC WsG";
+        Row: Record "NLC GateRow";
+        P: TestPage "NLC GateWs";
         First: Text;
     begin
         Seed();
@@ -104,7 +104,7 @@ codeunit 52183 "NLC Gate Tests"
     [Test]
     procedure Worksheet_TestFieldOnInsert()
     var
-        P: TestPage "NLC WsG";
+        P: TestPage "NLC GateWs";
     begin
         Seed();
         P.OpenEdit();
