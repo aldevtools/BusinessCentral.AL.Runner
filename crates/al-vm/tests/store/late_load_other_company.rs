@@ -290,14 +290,153 @@ codeunit 50100 C
         Row.Get(1);
         exit(Row.Name);
     end;
-    procedure OwnRename(): Text
+    procedure Modify_ToOther(): Text begin exit(RunCall('Modify', '', 'B', 'Plain')); end;
+    procedure Modify_ToOwn(): Text begin exit(RunCall('Modify', 'B', '', 'Plain')); end;
+    procedure Read_ToOther_WithoutBlob(): Text begin exit(RunCall('ReadName', '', 'B', 'NoBlob')); end;
+    procedure Read_Own_SameId(): Text begin exit(RunCall('ReadName', '', '', 'AgainSameId')); end;
+    procedure Read_Own_SameIdWithoutBlob(): Text begin exit(RunCall('ReadName', '', '', 'AgainNoBlob')); end;
+    procedure Read_Other_SameId(): Text begin exit(RunCall('ReadName', 'B', 'B', 'AgainSameId')); end;
+    procedure Read_Other_SameIdWithoutBlob(): Text begin exit(RunCall('ReadName', 'B', 'B', 'AgainNoBlob')); end;
+    procedure LoadFields_ToOther_OtherId(): Text begin exit(RunCall('LoadFields', '', 'B', 'Plain')); end;
+    procedure LoadFields_ToOther_SameId(): Text begin exit(RunCall('LoadFields', '', 'B', 'SameId')); end;
+    procedure LoadFields_ToOwn_OtherId(): Text begin exit(RunCall('LoadFields', 'B', '', 'Plain')); end;
+    procedure LoadFields_ToOwn_SameId(): Text begin exit(RunCall('LoadFields', 'B', '', 'SameId')); end;
+    procedure Validate_ToOther_OtherId(): Text begin exit(RunCall('Validate', '', 'B', 'Plain')); end;
+    procedure Validate_ToOther_SameId(): Text begin exit(RunCall('Validate', '', 'B', 'SameId')); end;
+    procedure Validate_ToOwn_OtherId(): Text begin exit(RunCall('Validate', 'B', '', 'Plain')); end;
+    procedure Validate_ToOwn_SameId(): Text begin exit(RunCall('Validate', 'B', '', 'SameId')); end;
+    procedure Rename_ToOther_OtherId(): Text begin exit(RunCall('Rename', '', 'B', 'Plain')); end;
+    procedure Rename_ToOther_SameId(): Text begin exit(RunCall('Rename', '', 'B', 'SameId')); end;
+    procedure Rename_ToOwn_OtherId(): Text begin exit(RunCall('Rename', 'B', '', 'Plain')); end;
+    procedure Rename_ToOwn_SameId(): Text begin exit(RunCall('Rename', 'B', '', 'SameId')); end;
+    procedure Delete_ToOther_OtherId(): Text begin exit(RunCall('Delete', '', 'B', 'Plain')); end;
+    procedure Delete_ToOther_SameId(): Text begin exit(RunCall('Delete', '', 'B', 'SameId')); end;
+    procedure Delete_ToOwn_OtherId(): Text begin exit(RunCall('Delete', 'B', '', 'Plain')); end;
+    procedure Delete_ToOwn_SameId(): Text begin exit(RunCall('Delete', 'B', '', 'SameId')); end;
+    procedure Delete_ToOther_Gone(): Text begin exit(RunCall('Delete', '', 'B', 'Gone')); end;
+    procedure Delete_Other_Gone(): Text begin exit(RunCall('Delete', 'B', 'B', 'Gone')); end;
+    procedure Delete_Own_Gone(): Text begin exit(RunCall('Delete', '', '', 'Gone')); end;
+    procedure Rename_Own_Gone(): Text begin exit(RunCall('Rename', '', '', 'Gone')); end;
+    procedure Rename_Own_GoneBlobOnly(): Text begin exit(RunCall('Rename', '', '', 'GoneBlobOnly')); end;
+    procedure Rename_Other_GoneBlobOnly(): Text begin exit(RunCall('Rename', 'B', 'B', 'GoneBlobOnly')); end;
+    // CallName on a partial record of row 1, fetched in the company Fetched; the call reaches the row of the company Reached.
+    local procedure RunCall(CallName: Text; Fetched: Text; Reached: Text; State: Text): Text
+    var
+        Row: Record "LL Row";
+        Parts: List of [Text];
+        Answer: Text;
+    begin
+        SetupBlobs(State);
+        if Fetched <> '' then
+            Row.ChangeCompany(Fetched);
+        if State = 'GoneBlobOnly' then
+            Row.SetLoadFields(Name, Amount)
+        else
+            Row.SetLoadFields(Id);
+        Row.Get(1);
+        case State of
+            'Gone', 'GoneBlobOnly':
+                DeleteRow(Reached);
+            'AgainSameId':
+                Again(Reached, 'b');
+            'AgainNoBlob':
+                Again(Reached, '');
+        end;
+        if Reached <> Fetched then
+            if Reached = '' then
+                Row.ChangeCompany(CompanyName())
+            else
+                Row.ChangeCompany(Reached);
+        Commit();
+        asserterror begin
+            CallOn(Row, CallName);
+            Answer := 'done ' + Describe('') + ' ' + Describe('B');
+            Error('');
+        end;
+        if Answer <> '' then
+            exit(Answer);
+        // The code, then the quoted parts: the field that differs and the fields that were to load.
+        Parts := GetLastErrorText().Split('''');
+        case GetLastErrorCode() of
+            'InconsistentRead':
+                exit('InconsistentRead|' + Parts.Get(2) + '|' + Parts.Get(6));
+            'JustInTimeFieldLoad':
+                exit('JustInTimeFieldLoad|' + Parts.Get(2));
+        end;
+        exit(GetLastErrorCode());
+    end;
+
+    local procedure CallOn(var Row: Record "LL Row"; CallName: Text)
+    var
+        Value: Text;
+    begin
+        case CallName of
+            'ReadName':
+                Value := Row.Name;
+            'LoadFields':
+                Row.LoadFields(Name);
+            'Validate':
+                Row.Validate(Name, 'val');
+            'Rename':
+                Row.Rename(9);
+            'Delete':
+                if Row.Delete() then;
+            'Modify':
+                begin
+                    Row.Amount := 77;
+                    Row.Modify();
+                end;
+        end;
+    end;
+
+    local procedure SetupBlobs(State: Text)
     var
         Row: Record "LL Row";
     begin
-        Setup();
-        GetPartial(Row, '');
+        if not Row.Get(1) then
+            Setup();
         DeleteRow('');
-        Row.Rename(5);
+        DeleteRow('B');
+        InsertBlobRow('', 'own', 10, 'b', State = 'SameId');
+        Sleep(20);
+        if State = 'NoBlob' then
+            InsertBlobRow('B', 'other', 200, '', false)
+        else
+            InsertBlobRow('B', 'other', 200, 'b', State = 'SameId');
+        if State in ['AgainSameId', 'AgainNoBlob'] then begin
+            Again('', 'b');
+            Again('B', 'b');
+            Sleep(20);
+        end;
+    end;
+
+    local procedure Again(InCompany: Text; Data: Text)
+    begin
+        DeleteRow(InCompany);
+        InsertBlobRow(InCompany, 'again', 5, Data, true);
+    end;
+
+    local procedure InsertBlobRow(InCompany: Text; Name: Text; Amount: Integer; Data: Text; SameId: Boolean)
+    var
+        Row: Record "LL Row";
+        Id: Guid;
+        OutStr: OutStream;
+    begin
+        if InCompany <> '' then
+            Row.ChangeCompany(InCompany);
+        Row.Id := 1;
+        Row.Name := CopyStr(Name, 1, 30);
+        Row.Amount := Amount;
+        if Data <> '' then begin
+            Row.Data.CreateOutStream(OutStr);
+            OutStr.WriteText(Data);
+        end;
+        if SameId then
+            Evaluate(Id, '{5A0D3C71-2B4E-4F19-9C6A-7E1B8D2A1110}')
+        else
+            Id := CreateGuid();
+        Row.SystemId := Id;
+        Row.Insert(false, true);
     end;
 }
 "#;
@@ -372,12 +511,49 @@ fn a_later_load_outside_another_companys_rows_rests_on_no_assumption() {
     }
 }
 
-/// A Rename in the session company whose row is gone, with the Blob not loaded, stays refused: not measured there.
+/// LateLoadOtherCompanyCalls.al, and L14 to L17 and G5: every call that loads late names the fields it needs. A row that is gone and another
+/// row under the key are the same errors for all of them; a Modify goes by the row version instead.
 #[test]
-fn a_rename_in_the_session_company_with_an_unloaded_blob_is_refused() {
-    let got = al_testkit::run_in(SRC, "C", "OwnRename");
-    assert!(
-        matches!(&got, Err(Signal::Unsupported(why)) if why.contains("with a Blob field not loaded")),
-        "{got:?}"
-    );
+fn issue_11100_every_call_that_loads_late_checks_the_row_it_reaches() {
+    let mut wrong = Vec::new();
+    for (cell, want) in [
+        ("Modify_ToOther", "DB:RecordChanged"),
+        ("Modify_ToOwn", "done own/77 other/200"),
+        ("Read_ToOther_WithoutBlob", "InconsistentRead|Data|Name"),
+        ("Read_Own_SameId", "InconsistentRead|SystemCreatedAt|Name"),
+        ("Read_Own_SameIdWithoutBlob", "InconsistentRead|Data|Name"),
+        ("Read_Other_SameId", "InconsistentRead|SystemCreatedAt|Name"),
+        ("Read_Other_SameIdWithoutBlob", "InconsistentRead|Data|Name"),
+        ("LoadFields_ToOther_OtherId", "InconsistentRead|$systemId|Name"),
+        ("LoadFields_ToOther_SameId", "InconsistentRead|SystemCreatedAt|Name"),
+        ("LoadFields_ToOwn_OtherId", "InconsistentRead|$systemId|Name"),
+        ("LoadFields_ToOwn_SameId", "InconsistentRead|SystemCreatedAt|Name"),
+        ("Validate_ToOther_OtherId", "InconsistentRead|$systemId|Name"),
+        ("Validate_ToOther_SameId", "InconsistentRead|SystemCreatedAt|Name"),
+        ("Validate_ToOwn_OtherId", "InconsistentRead|$systemId|Name"),
+        ("Validate_ToOwn_SameId", "InconsistentRead|SystemCreatedAt|Name"),
+        ("Rename_ToOther_OtherId", "InconsistentRead|$systemId|Name, Amount"),
+        ("Rename_ToOther_SameId", "InconsistentRead|SystemCreatedAt|Name, Amount"),
+        ("Rename_ToOwn_OtherId", "InconsistentRead|$systemId|Name, Amount"),
+        ("Rename_ToOwn_SameId", "InconsistentRead|SystemCreatedAt|Name, Amount"),
+        ("Delete_ToOther_OtherId", "InconsistentRead|$systemId|Name, Amount"),
+        ("Delete_ToOther_SameId", "InconsistentRead|SystemCreatedAt|Name, Amount"),
+        ("Delete_ToOwn_OtherId", "InconsistentRead|$systemId|Name, Amount"),
+        ("Delete_ToOwn_SameId", "InconsistentRead|SystemCreatedAt|Name, Amount"),
+        ("Delete_ToOther_Gone", "JustInTimeFieldLoad|Name, Amount"),
+        ("Delete_Other_Gone", "JustInTimeFieldLoad|Name, Amount"),
+        ("Delete_Own_Gone", "JustInTimeFieldLoad|Name, Amount"),
+        ("Rename_Own_Gone", "JustInTimeFieldLoad|Name, Amount"),
+        ("Rename_Own_GoneBlobOnly", "DB:RecordNotFound"),
+        ("Rename_Other_GoneBlobOnly", "DB:RecordNotFound"),
+    ] {
+        take_hits();
+        let got = answer(cell);
+        let flagged = take_hits().contains(&Assumption::LateLoadRecordCompany);
+        // A Modify is main's answer, but its load from the other company's row is flagged.
+        if got != want || (!flagged && !cell.starts_with("Modify")) {
+            wrong.push(format!("{cell}: {got} (flagged {flagged})\n   want {want}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

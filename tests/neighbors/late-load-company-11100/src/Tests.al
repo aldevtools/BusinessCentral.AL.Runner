@@ -90,6 +90,93 @@ codeunit 53802 "NLL Tests"
     [Test]
     procedure B1() begin Equal(RunB1(), 'blob-other'); end;
 
+    [Test]
+    procedure Modify_ToOther() begin Equal(RunCall('Modify', '', OtherCo, 'Plain'), 'DB:RecordChanged'); end;
+
+    [Test]
+    procedure Modify_ToOwn() begin Equal(RunCall('Modify', OtherCo, '', 'Plain'), 'done own/77 other/200'); end;
+
+    [Test]
+    procedure Read_ToOther_WithoutBlob() begin Equal(RunCall('ReadName', '', OtherCo, 'NoBlob'), 'InconsistentRead|Data|Name'); end;
+
+    [Test]
+    procedure Read_Own_SameId() begin Equal(RunCall('ReadName', '', '', 'AgainSameId'), 'InconsistentRead|SystemCreatedAt|Name'); end;
+
+    [Test]
+    procedure Read_Own_SameIdWithoutBlob() begin Equal(RunCall('ReadName', '', '', 'AgainNoBlob'), 'InconsistentRead|Data|Name'); end;
+
+    [Test]
+    procedure Read_Other_SameId() begin Equal(RunCall('ReadName', OtherCo, OtherCo, 'AgainSameId'), 'InconsistentRead|SystemCreatedAt|Name'); end;
+
+    [Test]
+    procedure Read_Other_SameIdWithoutBlob() begin Equal(RunCall('ReadName', OtherCo, OtherCo, 'AgainNoBlob'), 'InconsistentRead|Data|Name'); end;
+
+    [Test]
+    procedure LoadFields_ToOther_OtherId() begin Equal(RunCall('LoadFields', '', OtherCo, 'Plain'), 'InconsistentRead|$systemId|Name'); end;
+
+    [Test]
+    procedure LoadFields_ToOther_SameId() begin Equal(RunCall('LoadFields', '', OtherCo, 'SameId'), 'InconsistentRead|SystemCreatedAt|Name'); end;
+
+    [Test]
+    procedure LoadFields_ToOwn_OtherId() begin Equal(RunCall('LoadFields', OtherCo, '', 'Plain'), 'InconsistentRead|$systemId|Name'); end;
+
+    [Test]
+    procedure LoadFields_ToOwn_SameId() begin Equal(RunCall('LoadFields', OtherCo, '', 'SameId'), 'InconsistentRead|SystemCreatedAt|Name'); end;
+
+    [Test]
+    procedure Validate_ToOther_OtherId() begin Equal(RunCall('Validate', '', OtherCo, 'Plain'), 'InconsistentRead|$systemId|Name'); end;
+
+    [Test]
+    procedure Validate_ToOther_SameId() begin Equal(RunCall('Validate', '', OtherCo, 'SameId'), 'InconsistentRead|SystemCreatedAt|Name'); end;
+
+    [Test]
+    procedure Validate_ToOwn_OtherId() begin Equal(RunCall('Validate', OtherCo, '', 'Plain'), 'InconsistentRead|$systemId|Name'); end;
+
+    [Test]
+    procedure Validate_ToOwn_SameId() begin Equal(RunCall('Validate', OtherCo, '', 'SameId'), 'InconsistentRead|SystemCreatedAt|Name'); end;
+
+    [Test]
+    procedure Rename_ToOther_OtherId() begin Equal(RunCall('Rename', '', OtherCo, 'Plain'), 'InconsistentRead|$systemId|Name, Amount'); end;
+
+    [Test]
+    procedure Rename_ToOther_SameId() begin Equal(RunCall('Rename', '', OtherCo, 'SameId'), 'InconsistentRead|SystemCreatedAt|Name, Amount'); end;
+
+    [Test]
+    procedure Rename_ToOwn_OtherId() begin Equal(RunCall('Rename', OtherCo, '', 'Plain'), 'InconsistentRead|$systemId|Name, Amount'); end;
+
+    [Test]
+    procedure Rename_ToOwn_SameId() begin Equal(RunCall('Rename', OtherCo, '', 'SameId'), 'InconsistentRead|SystemCreatedAt|Name, Amount'); end;
+
+    [Test]
+    procedure Delete_ToOther_OtherId() begin Equal(RunCall('Delete', '', OtherCo, 'Plain'), 'InconsistentRead|$systemId|Name, Amount'); end;
+
+    [Test]
+    procedure Delete_ToOther_SameId() begin Equal(RunCall('Delete', '', OtherCo, 'SameId'), 'InconsistentRead|SystemCreatedAt|Name, Amount'); end;
+
+    [Test]
+    procedure Delete_ToOwn_OtherId() begin Equal(RunCall('Delete', OtherCo, '', 'Plain'), 'InconsistentRead|$systemId|Name, Amount'); end;
+
+    [Test]
+    procedure Delete_ToOwn_SameId() begin Equal(RunCall('Delete', OtherCo, '', 'SameId'), 'InconsistentRead|SystemCreatedAt|Name, Amount'); end;
+
+    [Test]
+    procedure Delete_ToOther_Gone() begin Equal(RunCall('Delete', '', OtherCo, 'Gone'), 'JustInTimeFieldLoad|Name, Amount'); end;
+
+    [Test]
+    procedure Delete_Other_Gone() begin Equal(RunCall('Delete', OtherCo, OtherCo, 'Gone'), 'JustInTimeFieldLoad|Name, Amount'); end;
+
+    [Test]
+    procedure Delete_Own_Gone() begin Equal(RunCall('Delete', '', '', 'Gone'), 'JustInTimeFieldLoad|Name, Amount'); end;
+
+    [Test]
+    procedure Rename_Own_Gone() begin Equal(RunCall('Rename', '', '', 'Gone'), 'JustInTimeFieldLoad|Name, Amount'); end;
+
+    [Test]
+    procedure Rename_Own_GoneBlobOnly() begin Equal(RunCall('Rename', '', '', 'GoneBlobOnly'), 'DB:RecordNotFound'); end;
+
+    [Test]
+    procedure Rename_Other_GoneBlobOnly() begin Equal(RunCall('Rename', OtherCo, OtherCo, 'GoneBlobOnly'), 'DB:RecordNotFound'); end;
+
     local procedure Setup()
     var
         Row: Record "NLL Row";
@@ -364,6 +451,125 @@ codeunit 53802 "NLL Tests"
         Row.Data.CreateInStream(InStr);
         InStr.ReadText(Value);
         exit(Value);
+    end;
+
+    // CallName on a partial record of row 1, fetched in the company Fetched; the call reaches the row of the company Reached.
+    local procedure RunCall(CallName: Text; Fetched: Text; Reached: Text; State: Text): Text
+    var
+        Row: Record "NLL Row";
+        Parts: List of [Text];
+        Answer: Text;
+    begin
+        SetupBlobs(State);
+        if Fetched <> '' then
+            Row.ChangeCompany(Fetched);
+        if State = 'GoneBlobOnly' then
+            Row.SetLoadFields(Name, Amount)
+        else
+            Row.SetLoadFields(Id);
+        Row.Get(1);
+        case State of
+            'Gone', 'GoneBlobOnly':
+                DeleteRow(Reached);
+            'AgainSameId':
+                Again(Reached, 'b');
+            'AgainNoBlob':
+                Again(Reached, '');
+        end;
+        if Reached <> Fetched then
+            if Reached = '' then
+                Row.ChangeCompany(CompanyName())
+            else
+                Row.ChangeCompany(Reached);
+        Commit();
+        asserterror begin
+            CallOn(Row, CallName);
+            Answer := 'done ' + Describe('') + ' ' + Describe(OtherCo);
+            Error('');
+        end;
+        if Answer <> '' then
+            exit(Answer);
+        // The code, then the quoted parts: the field that differs and the fields that were to load.
+        Parts := GetLastErrorText().Split('''');
+        case GetLastErrorCode() of
+            'InconsistentRead':
+                exit('InconsistentRead|' + Parts.Get(2) + '|' + Parts.Get(6));
+            'JustInTimeFieldLoad':
+                exit('JustInTimeFieldLoad|' + Parts.Get(2));
+        end;
+        exit(GetLastErrorCode());
+    end;
+
+    local procedure CallOn(var Row: Record "NLL Row"; CallName: Text)
+    var
+        Value: Text;
+    begin
+        case CallName of
+            'ReadName':
+                Value := Row.Name;
+            'LoadFields':
+                Row.LoadFields(Name);
+            'Validate':
+                Row.Validate(Name, 'val');
+            'Rename':
+                Row.Rename(9);
+            'Delete':
+                if Row.Delete() then;
+            'Modify':
+                begin
+                    Row.Amount := 77;
+                    Row.Modify();
+                end;
+        end;
+    end;
+
+    local procedure SetupBlobs(State: Text)
+    var
+        Row: Record "NLL Row";
+    begin
+        Setup();
+        DeleteRow('');
+        DeleteRow(OtherCo);
+        InsertBlobRow('', 'own', 10, 'b', State = 'SameId');
+        Sleep(20);
+        if State = 'NoBlob' then
+            InsertBlobRow(OtherCo, 'other', 200, '', false)
+        else
+            InsertBlobRow(OtherCo, 'other', 200, 'b', State = 'SameId');
+        if State in ['AgainSameId', 'AgainNoBlob'] then begin
+            Again('', 'b');
+            Again(OtherCo, 'b');
+            Sleep(20);
+        end;
+    end;
+
+    local procedure Again(InCompany: Text; Data: Text)
+    begin
+        DeleteRow(InCompany);
+        InsertBlobRow(InCompany, 'again', 5, Data, true);
+    end;
+
+    local procedure InsertBlobRow(InCompany: Text; Name: Text; Amount: Integer; Data: Text; SameId: Boolean)
+    var
+        Row: Record "NLL Row";
+        Id: Guid;
+        OutStr: OutStream;
+    begin
+        if InCompany <> '' then
+            Row.ChangeCompany(InCompany);
+        Row.Id := 1;
+        Row.Name := CopyStr(Name, 1, 30);
+        Row.Amount := Amount;
+        if Data <> '' then begin
+            Row.Data.CreateOutStream(OutStr);
+            OutStr.WriteText(Data);
+        end;
+        if SameId then
+            Evaluate(Id, '{5A0D3C71-2B4E-4F19-9C6A-7E1B8D2A1110}')
+        else
+            Id := CreateGuid();
+        Row.SystemId := Id;
+        Row.Insert(false, true);
     end;
 
     local procedure Equal(Got: Text; Want: Text)
