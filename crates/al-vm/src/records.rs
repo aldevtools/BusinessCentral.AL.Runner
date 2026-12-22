@@ -2003,6 +2003,11 @@ impl Session {
         let cx = self.cx_for(rec, &t)?;
         let mut stored: Option<Vec<Value>> = None;
         for &pos in positions {
+            if let Value::Blob(b) = &mut rec.borrow_mut().fields[pos]
+                && b.borrow().saved_write
+            {
+                al_builtins::stream::own_save_state(b);
+            }
             let buf = match rec.borrow().fields[pos].clone() {
                 Value::Blob(buf) => buf,
                 // A platform row's column no corpus test pins: its own reason.
@@ -2129,8 +2134,11 @@ impl Session {
     /// A successful Insert or Modify makes the Blobs of the buffer what is stored: none counts as written any more, and the
     /// loaded ones are marked `BlobBuf::saved_write`.
     fn clear_blob_written(rec: &Rec) {
-        for v in &rec.borrow().fields {
+        for v in &mut rec.borrow_mut().fields {
             if let Value::Blob(b) = v {
+                if b.borrow().loaded != b.borrow().saved_write {
+                    al_builtins::stream::own_save_state(b);
+                }
                 let mut b = b.borrow_mut();
                 b.saved_write = b.loaded;
                 b.written = false;

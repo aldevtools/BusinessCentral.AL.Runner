@@ -41,12 +41,27 @@ impl BlobBuf {
 /// the saved state (`BlobBuf::saved_write`), and one buffer cannot hold both. Everything else stays as the shared buffer has
 /// it, and the two stay linked ([`SharedBefore`]).
 pub fn copy_for_field_write(b: &BlobRef) -> BlobRef {
+    let copy = linked_copy(b);
+    copy.borrow_mut().saved_write = false;
+    copy
+}
+
+/// The saved state belongs to the record variable that saved (`BlobBuf::saved_write`, corpus PR 2497): before a save or a
+/// `CalcFields` changes it on the field value `b`, a record whose buffer a second record can hold takes its own, linked
+/// ([`SharedBefore`]).
+pub fn own_save_state(b: &mut BlobRef) {
+    if b.borrow().in_two_records && Arc::strong_count(b) > 1 {
+        *b = linked_copy(b);
+    }
+}
+
+fn linked_copy(b: &BlobRef) -> BlobRef {
     let mut copy = {
         let mut source = b.borrow_mut();
         source.shared_before.get_or_insert_default();
         source.clone()
     };
-    copy.saved_write = false;
+    copy.in_two_records = false;
     Arc::new(BlobCell::new(copy))
 }
 
@@ -92,6 +107,7 @@ pub fn copy_for_assignment(b: &BlobRef) -> BlobRef {
     copy.temp_inserted = false;
     copy.saved_write = false;
     copy.shared_before = None;
+    copy.in_two_records = false;
     copy.assigned_unsaved = false;
     copy.never_loaded_insert = false;
     copy.temp_read = false;

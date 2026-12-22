@@ -115,6 +115,10 @@ pub struct BlobBuf {
     /// after: a comparison sees both the bytes and the stored row (`blob_compare`). A record assignment's copy
     /// keeps it, and so do the measured `RecordRef` transfers (al-vm `blob_transfer::moved`); every other copy drops it.
     pub saved_write: bool,
+    /// A record move or field write left this buffer in a second record's field. Set by al-vm `blob_transfer`; where it is
+    /// set, a change of `saved_write` takes the record its own buffer first (`blob_copies::own_save_state`). A stream on
+    /// the buffer does not set it: a record with streams only keeps the buffer they write into.
+    pub in_two_records: bool,
     /// Set on the buffers that a field write split (`blob_copies::copy_for_field_write`); other copies drop it.
     pub shared_before: Option<crate::blob_copies::SharedBefore>,
     /// The empty Blob `FieldRef.Value` hands out for a stored row's Blob that holds content and was not read with CalcFields
@@ -475,6 +479,7 @@ pub fn new_blob() -> BlobRef {
         dotnet_rewritten: false,
         unread_content: false,
         saved_write: false,
+        in_two_records: false,
         shared_before: None,
         never_loaded_insert: false,
         temp_read: false,
@@ -1292,6 +1297,7 @@ pub(crate) fn create_empty_in_stream(a: &mut [Value]) -> Result<(), Signal> {
         dotnet_rewritten: false,
         unread_content: false,
         saved_write: false,
+        in_two_records: false,
         shared_before: None,
         never_loaded_insert: false,
         temp_read: false,

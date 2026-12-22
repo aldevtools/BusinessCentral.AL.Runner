@@ -73,6 +73,7 @@ pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
         // A link between live buffers (`stream_live_view`): a baseline has no reader, so the bytes form keeps none.
         live_view: _,
         shared_before: _,
+        in_two_records: _,
     } = b;
     put_bytes(out, bytes);
     put_u64(out, *write_pos as u64);
@@ -192,6 +193,7 @@ pub(crate) fn read(r: &mut Reader) -> Option<BlobBuf> {
         line_breaks: LineBreakHistory::read(r)?,
         live_view: Default::default(),
         shared_before: None,
+        in_two_records: false,
     })
 }
 
@@ -266,6 +268,7 @@ impl BlobBuf {
             line_breaks,
             live_view,
             shared_before: _,
+            in_two_records: _,
         } = self;
         let same = [
             ("bytes", *bytes == other.bytes),
@@ -359,6 +362,7 @@ mod tests {
             // A copy stands in no view, so the set buffer keeps the default: the one field this test cannot set apart.
             live_view: Default::default(),
             shared_before: Default::default(),
+            in_two_records: false,
         }
     }
 

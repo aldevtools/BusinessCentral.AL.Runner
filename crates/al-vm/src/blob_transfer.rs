@@ -724,9 +724,18 @@ pub(crate) fn moved(
     holder: Holder,
     kind: impl FnOnce() -> FieldKind,
 ) -> Result<Value, Signal> {
+    let source = match &v {
+        Value::Blob(b) => Some(std::sync::Arc::as_ptr(b)),
+        _ => None,
+    };
     let mut out = moved_blob(cur, v, how, holder, kind)?;
     if how.writes_a_field() {
         out = written_into_field(cur, out);
+    } else if let Value::Blob(b) = &out
+        && source == Some(std::sync::Arc::as_ptr(b))
+        && !matches!(cur, Some(Value::Blob(c)) if std::sync::Arc::ptr_eq(c, b))
+    {
+        b.borrow_mut().in_two_records = true;
     }
     unmeasured_after_move(how, &out);
     Ok(out)
@@ -832,17 +841,22 @@ fn cell_copy(b: &al_builtins::stream::BlobRef) -> al_builtins::stream::BlobRef {
 /// (`blob-compare-record-states`; corpus PR 2497, Y49BlobSaveMoves.al). Every write of a
 /// value into one field comes here: through [`moved`], and from `Record.Validate`, which stores its value without it.
 pub(crate) fn written_into_field(cur: Option<&Value>, v: Value) -> Value {
-    match v {
-        Value::Blob(b) if b.borrow().saved_write && !b.borrow().bytes.is_empty() => {
-            let own = matches!(cur, Some(Value::Blob(c)) if std::sync::Arc::ptr_eq(c, &b));
-            if !own && std::sync::Arc::strong_count(&b) > 1 {
-                return Value::Blob(copy_for_field_write(&b));
-            }
-            b.borrow_mut().saved_write = false;
-            Value::Blob(b)
-        }
-        v => v,
+    let Value::Blob(b) = v else { return v };
+    let own = matches!(cur, Some(Value::Blob(c)) if std::sync::Arc::ptr_eq(c, &b));
+    let (saved, two) = {
+        let b = b.borrow();
+        (b.saved_write && !b.bytes.is_empty(), b.in_two_records)
+    };
+    // `b` is one holder, the field's own slot a second one.
+    if saved && (!own || two) && std::sync::Arc::strong_count(&b) > 1 + usize::from(own) {
+        return Value::Blob(copy_for_field_write(&b));
     }
+    if saved {
+        b.borrow_mut().saved_write = false;
+    } else if !own {
+        b.borrow_mut().in_two_records = true;
+    }
+    Value::Blob(b)
 }
 
 impl BlobMove {

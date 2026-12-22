@@ -1,6 +1,6 @@
 BlobCompareRecordStates => {
     id: "blob-compare-record-states",
-    assumed: "`=` and `<>` of two Blob values (`FieldRef.Value`): two Blobs without content are equal whether each was loaded or not; a loaded Blob that this variable's successful Insert or Modify stored (no stream write or CalcFields since, also in the copy made by a record assignment, RecordRef.GetTable, SetTable or FieldRef.Value) equals a Blob with content that was not loaded, as well as a loaded Blob with the same bytes; a Delete, a rollback, a failed save and a Validate without a value do not end that state; a move of a whole record keeps it; a write of a value into one Blob field (assignment, Validate, FieldRef.Value or FieldRef.Validate, TransferFields, the field's own value too) ends it for the target and the source keeps it; where the two would otherwise stay one buffer, the target takes its own, so a later content write into one does not reach the other; a record assignment's copy of a loaded Blob shows its bytes and not the stored row",
+    assumed: "`=` and `<>` of two Blob values (`FieldRef.Value`): two Blobs without content are equal whether each was loaded or not; a loaded Blob that this variable's successful Insert or Modify stored (no stream write or CalcFields since, also in the copy made by a record assignment, RecordRef.GetTable, SetTable or FieldRef.Value) equals a Blob with content that was not loaded, as well as a loaded Blob with the same bytes; a Delete, a rollback, a failed save and a Validate without a value do not end that state; a move of a whole record keeps it; the state belongs to one record variable: where two hold one Blob value (Validate, Copy, TransferFields, ':='), a save by one does not give it to the other, and a CalcFields or field write by one ends only its own; a write of a value into one Blob field (assignment, Validate, FieldRef.Value or FieldRef.Validate, TransferFields, the field's own value too) ends it for the target and the source keeps it; where the two would otherwise stay one buffer, the target takes its own, so a later content write into one does not reach the other; a record assignment's copy of a loaded Blob shows its bytes and not the stored row",
     tests: "private app tests reaching Change Log Management.LogModification (al-runner issue 11082); the reporter's repros of al-runner issues 11082 and 11083 (the 28 series, minor 5)",
     probe: "corpus pull requests 2448, Y49BlobCompare.al, 2467, Y49BlobCompareSaves.al, and 2497, Y49BlobSaveMoves.al",
     awaiting: Awaiting {
@@ -42,6 +42,9 @@ BlobCompareRecordStates => {
             r#"corpus-pr2497:"LT Y49 Blob Save Moves"/Blob_RecordMovedDeletedOrRolledBack_KeepsTheState"#,
             r#"corpus-pr2497:"LT Y49 Blob Save Moves"/Blob_TwoSavedValues_CompareTheirBytes"#,
             r#"corpus-pr2497:"LT Y49 Blob Save Moves"/Blob_TemporarySaved_WriteEndsAndDeleteKeeps"#,
+            r#"corpus-pr2497:"LT Y49 Blob Save Moves"/Blob_LoadedValueHandedOverAndSavedByTheTarget_SourceStaysLoaded"#,
+            r#"corpus-pr2497:"LT Y49 Blob Save Moves"/Blob_SavedValueHandedOver_WholeRecordKeepsTheStateFieldWriteDoesNot"#,
+            r#"corpus-pr2497:"LT Y49 Blob Save Moves"/Blob_SavedRecordCopied_EachVariableEndsOnlyItsOwnState"#,
         ],
         since: "2026-12-22",
     },
