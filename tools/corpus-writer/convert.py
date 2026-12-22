@@ -58,15 +58,17 @@ def main():
         body = m.group(1)
         k = 1
         while body.endswith('<MORE>'):
-            nxt = obs.get((key[0], '%s_More%d' % (key[1], k)))
+            nxt = obs.get((key[0], '%s_More%d' % (key[1], k)), '')
             body = body[:-len('<MORE>')]
-            if nxt is None or not nxt.startswith('OBSERVEMORE:'):
-                problems.append('missing continuation %d of %s %s' % (k, key[0], key[1])); break
-            body += nxt[len('OBSERVEMORE:'):]
+            rest = nxt[len('OBSERVEMORE:'):] if nxt.startswith('OBSERVEMORE:') else ''
+            if not rest:  # <MORE> is raised only while text remains
+                cut.append('%s %s: missing or empty continuation %d' % (key[0], key[1], k)); break
+            body += rest
             k += 1
-        # every pair ends with the record separator: a body that does not was cut (a missing or empty continuation, a message limit)
-        if body and not body.endswith(RS):
-            cut.append('%s %s: the observation is cut (ends with %r after %d continuation(s))' % (key[0], key[1], body[-30:], k - 1))
+        else:
+            # every pair ends with the record separator: a body that does not was cut by a message limit
+            if body and not body.endswith(RS):
+                cut.append('%s %s: the observation is cut (ends with %r after %d continuation(s))' % (key[0], key[1], body[-30:], k - 1))
         pairs[key] = body
     if cut:
         for c in cut: print('CUT', c)

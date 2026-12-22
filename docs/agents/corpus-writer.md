@@ -91,10 +91,11 @@ You write tests that only **observe**, run them once on the container, and a scr
 
 1. **Draft** the AL in `$DRAFTS/<topic>/` (any sub folders). Every test ends with `Observer.Finish();` and records facts with the helper `"Probe Observer"` (codeunit 69160, in `corpus:"Probe Observer"`):
    ```al
+   var
+       Observer: Codeunit "Probe Observer"; // global: a `_More` test reads the rest of a cut observation from it
+
    [Test]
    procedure Label_Split_OneSeparator()
-   var
-       Observer: Codeunit "Probe Observer";
    begin
        Observer.Observe('parts', Format(MyLabel.Split(',').Count()));   // a fact: name and value (Text)
        asserterror SomethingThatShouldFail();

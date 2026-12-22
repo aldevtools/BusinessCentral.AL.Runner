@@ -46,8 +46,10 @@ for rnd in range(10):
                 open(f, 'w').write(t)
                 subprocess.check_call(['python3', TOOLS + '/addmore.py', f, name, str(want + 3)])
                 break
-print(subprocess.run(['python3', TOOLS + '/convert.py', obs, '-'] + files, capture_output=True, text=True).stdout)
+conv = subprocess.run(['python3', TOOLS + '/convert.py', obs, '-'] + files, capture_output=True, text=True)
+print(conv.stdout)
 subprocess.check_call(['python3', TOOLS + '/obsmode.py', 'off'])
+if conv.returncode: sys.exit(conv.stderr)
 print(subprocess.run(['python3', TOOLS + '/dropempty.py'] + files, capture_output=True, text=True).stdout)
 ver = run('verify')
 bad = []
